@@ -1,0 +1,56 @@
+'use client';
+
+import { useRouter } from 'next/navigation';
+import { useAppStore } from '@/store';
+import Modal from '@/components/ui/Modal';
+import ProjectForm from '@/components/projects/ProjectForm';
+import FolderForm from '@/components/folders/FolderForm';
+import type { Project, Folder } from '@/types';
+
+export default function GlobalModals() {
+  const { activeModal, modalPayload, closeModal, refreshProjects } = useAppStore();
+  const router = useRouter();
+
+  const handleProjectSuccess = (_p: Project) => {
+    closeModal();
+    refreshProjects();
+    router.refresh();
+  };
+
+  const handleFolderSuccess = (_f: Folder) => {
+    closeModal();
+    router.refresh();
+  };
+
+  return (
+    <>
+      <Modal
+        open={activeModal === 'create-project' || activeModal === 'edit-project'}
+        onClose={closeModal}
+        title={activeModal === 'edit-project' ? 'Edit Project' : 'New Project'}
+      >
+        <ProjectForm
+          project={activeModal === 'edit-project' ? (modalPayload as Project) : undefined}
+          onSuccess={handleProjectSuccess}
+          onCancel={closeModal}
+        />
+      </Modal>
+
+      <Modal
+        open={activeModal === 'create-folder' || activeModal === 'edit-folder'}
+        onClose={closeModal}
+        title={activeModal === 'edit-folder' ? 'Edit Folder' : 'New Folder'}
+      >
+        {(activeModal === 'create-folder' || activeModal === 'edit-folder') && (
+          <FolderForm
+            projectId={(modalPayload as any)?.projectId}
+            parentId={(modalPayload as any)?.parentId}
+            folder={activeModal === 'edit-folder' ? (modalPayload as any)?.folder : undefined}
+            onSuccess={handleFolderSuccess}
+            onCancel={closeModal}
+          />
+        )}
+      </Modal>
+    </>
+  );
+}

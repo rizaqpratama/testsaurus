@@ -1,0 +1,160 @@
+'use client';
+
+import Link from 'next/link';
+import { useRouter, useSearchParams, usePathname } from 'next/navigation';
+import { useCallback } from 'react';
+import type { TestCase } from '@/types';
+import Badge from '@/components/ui/badge';
+import Button from '@/components/ui/button';
+import EmptyState from '@/components/ui/empty-state';
+
+const STATUS_COLORS: Record<string, string> = {
+  draft: '#94a3b8',
+  active: '#22c55e',
+  deprecated: '#f97316',
+};
+
+const PRIORITY_COLORS: Record<string, string> = {
+  low: '#94a3b8',
+  medium: '#3b82f6',
+  high: '#f59e0b',
+  critical: '#ef4444',
+};
+
+interface TestCaseListProps {
+  projectId: number;
+  testCases: TestCase[];
+  total: number;
+  page: number;
+  pages: number;
+}
+
+export default function TestCaseList({
+  projectId,
+  testCases,
+  total,
+  page,
+  pages,
+}: TestCaseListProps) {
+  const router = useRouter();
+  const pathname = usePathname();
+  const searchParams = useSearchParams();
+
+  const updateParam = useCallback(
+    (key: string, value: string) => {
+      const params = new URLSearchParams(searchParams.toString());
+      if (value) params.set(key, value);
+      else params.delete(key);
+      params.delete('page');
+      router.push(`${pathname}?${params}`);
+    },
+    [pathname, router, searchParams],
+  );
+
+  const goPage = (p: number) => {
+    const params = new URLSearchParams(searchParams.toString());
+    params.set('page', String(p));
+    router.push(`${pathname}?${params}`);
+  };
+
+  if (testCases.length === 0) {
+    return (
+      <EmptyState
+        title="No test cases found"
+        description="Create a test case to get started"
+        action={
+          <Link href={`/projects/${projectId}/test-cases/new`}>
+            <Button size="sm">New Test Case</Button>
+          </Link>
+        }
+      />
+    );
+  }
+
+  return (
+    <div className="flex flex-col gap-4">
+      <div className="flex items-center justify-between">
+        <div className="flex items-center gap-3">
+          <span className="text-sm text-gray-500">{total} test case{total !== 1 ? 's' : ''}</span>
+          <select
+            className="text-sm border border-gray-200 rounded px-2 py-1"
+            value={searchParams.get('status') || ''}
+            onChange={(e) => updateParam('status', e.target.value)}
+          >
+            <option value="">All statuses</option>
+            <option value="draft">Draft</option>
+            <option value="active">Active</option>
+            <option value="deprecated">Deprecated</option>
+          </select>
+          <select
+            className="text-sm border border-gray-200 rounded px-2 py-1"
+            value={searchParams.get('priority') || ''}
+            onChange={(e) => updateParam('priority', e.target.value)}
+          >
+            <option value="">All priorities</option>
+            <option value="low">Low</option>
+            <option value="medium">Medium</option>
+            <option value="high">High</option>
+            <option value="critical">Critical</option>
+          </select>
+        </div>
+        <Link href={`/projects/${projectId}/test-cases/new`}>
+          <Button size="sm">+ New Test Case</Button>
+        </Link>
+      </div>
+
+      <div className="bg-white rounded-lg border border-gray-200 divide-y divide-gray-100 overflow-hidden">
+        {testCases.map((tc) => (
+          <Link
+            key={tc.id}
+            href={`/projects/${projectId}/test-cases/${tc.id}`}
+            className="flex items-center gap-4 px-4 py-3 hover:bg-gray-50 transition-colors"
+          >
+            <div className="flex-1 min-w-0">
+              <p className="text-sm font-medium text-gray-900 truncate">{tc.title}</p>
+              <div className="flex items-center gap-2 mt-1">
+                {tc.folder && (
+                  <span className="text-xs text-gray-400">{tc.folder.name}</span>
+                )}
+                {tc.tags?.map((tag) => (
+                  <Badge key={tag.id} label={tag.name} color={tag.color} />
+                ))}
+              </div>
+            </div>
+            <div className="flex items-center gap-2 shrink-0">
+              <Badge label={tc.priority} color={PRIORITY_COLORS[tc.priority]} />
+              <Badge label={tc.status} color={STATUS_COLORS[tc.status]} />
+              <span className="text-xs text-gray-400">
+                {new Date(tc.updatedAt).toLocaleDateString()}
+              </span>
+            </div>
+          </Link>
+        ))}
+      </div>
+
+      {pages > 1 && (
+        <div className="flex justify-center gap-2">
+          <Button
+            variant="secondary"
+            size="sm"
+            disabled={page <= 1}
+            onClick={() => goPage(page - 1)}
+          >
+            Prev
+          </Button>
+          <span className="px-3 py-1.5 text-sm text-gray-600">
+            {page} / {pages}
+          </span>
+          <Button
+            variant="secondary"
+            size="sm"
+            disabled={page >= pages}
+            onClick={() => goPage(page + 1)}
+          >
+            Next
+          </Button>
+        </div>
+      )}
+    </div>
+  );
+}

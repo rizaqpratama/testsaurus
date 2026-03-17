@@ -1,0 +1,16 @@
+import { Module } from '@nestjs/common';
+import { TypeOrmModule } from '@nestjs/typeorm';
+import { TestCase } from './test-case.entity';
+import { TestCaseMetadata } from './test-case-metadata.entity';
+import { Tag } from '../tags/tag.entity';
+import { Folder } from '../folders/folder.entity';
+import { TestCasesController } from './test-cases.controller';
+import { TestCasesService } from './test-cases.service';
+
+@Module({
+  imports: [TypeOrmModule.forFeature([TestCase, TestCaseMetadata, Tag, Folder])],
+  controllers: [TestCasesController],
+  providers: [TestCasesService],
+  exports: [TestCasesService],
+})
+export class TestCasesModule {}

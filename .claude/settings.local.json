@@ -1,0 +1,21 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(npm install:*)",
+      "Bash(npm run:*)",
+      "Bash(npm rebuild:*)",
+      "Bash(grep -r pipe /c/Users/tekek/work/qa/testsaurus/frontend/src --include=*.ts --include=*.tsx)",
+      "Bash(xargs grep:*)",
+      "Bash(ls -la /c/Users/tekek/work/qa/testsaurus/frontend/src/app/projects/[projectId]/test-cases/)",
+      "mcp__ide__getDiagnostics",
+      "Bash(npx tsc:*)",
+      "Bash(find \"C:/Users/tekek/work/qa/testsaurus/frontend/src\" -name \"*.tsx\" -o -name \"*.ts\" | xargs sed -i \\\\\n  -e \"s|@/components/ui/Button|@/components/ui/button|g\" \\\\\n  -e \"s|@/components/ui/Input|@/components/ui/input|g\" \\\\\n  -e \"s|@/components/ui/Select|@/components/ui/select|g\" \\\\\n  -e \"s|@/components/ui/Badge|@/components/ui/badge|g\" \\\\\n  -e \"s|@/components/ui/Spinner|@/components/ui/spinner|g\" \\\\\n  -e \"s|@/components/ui/EmptyState|@/components/ui/empty-state|g\" \\\\\n  2>&1)",
+      "Bash(cd \"C:/Users/tekek/work/qa/testsaurus/frontend\" && npx shadcn@latest init --preset radix-nova --force --reinstall 2>&1)",
+      "Bash(cd \"C:/Users/tekek/work/qa/testsaurus/frontend\" && npx shadcn@latest init --preset nova --force --reinstall --base radix 2>&1)",
+      "Bash(cd \"C:/Users/tekek/work/qa/testsaurus/frontend\" && echo \"y\" | npx shadcn@latest init --preset nova --force --reinstall --base radix 2>&1)",
+      "Bash(cd \"C:\\\\Users\\\\tekek\\\\work\\\\qa\\\\testsaurus\\\\frontend\" && npx next build 2>&1 | tail -20)",
+      "Bash(cd \"C:\\\\Users\\\\tekek\\\\work\\\\qa\\\\testsaurus\\\\frontend\" && rmdir /s /q .next 2>nul; npx next build 2>&1 | grep -E \"\\(error|Error|warn|compiled|Route|Page\\)\" | head -30)",
+      "Bash(npx next:*)"
+    ]
+  }
+}

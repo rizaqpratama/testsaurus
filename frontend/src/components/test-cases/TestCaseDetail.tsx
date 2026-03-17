@@ -1,0 +1,234 @@
+'use client';
+
+import dynamic from 'next/dynamic';
+import Link from 'next/link';
+import { useState, useCallback } from 'react';
+import type { TestCase } from '@/types';
+import Badge from '@/components/ui/badge';
+import Button from '@/components/ui/button';
+import { injectTagsIntoContent, compileScenarioOutline } from '@/lib/gherkin';
+import type { CompiledScenario } from '@/lib/gherkin';
+
+const GherkinEditor = dynamic(
+  () => import('@/components/editor/GherkinEditor'),
+  { ssr: false },
+);
+
+const STATUS_COLORS: Record<string, string> = {
+  draft: '#94a3b8',
+  active: '#22c55e',
+  deprecated: '#f97316',
+};
+
+const PRIORITY_COLORS: Record<string, string> = {
+  low: '#94a3b8',
+  medium: '#3b82f6',
+  high: '#f59e0b',
+  critical: '#ef4444',
+};
+
+interface TestCaseDetailProps {
+  testCase: TestCase;
+  projectId: number;
+}
+
+const STEP_KEYWORD_COLORS: Record<string, string> = {
+  given: 'text-blue-600 dark:text-blue-400',
+  when: 'text-amber-600 dark:text-amber-400',
+  then: 'text-green-600 dark:text-green-400',
+  and: 'text-purple-500 dark:text-purple-400',
+  but: 'text-red-500 dark:text-red-400',
+};
+
+function colorizeStep(step: string) {
+  const match = step.match(/^(\s*)(Given|When|Then|And|But)(\s+)(.*)$/i);
+  if (!match) return <span className="text-gray-700 dark:text-gray-300">{step}</span>;
+  const [, indent, keyword, space, rest] = match;
+  const colorClass = STEP_KEYWORD_COLORS[keyword.toLowerCase()] ?? 'text-gray-700 dark:text-gray-300';
+  return (
+    <>
+      <span className="select-none">{indent}</span>
+      <span className={`font-semibold ${colorClass}`}>{keyword}</span>
+      {space}
+      <span className="text-gray-800 dark:text-gray-200">{rest}</span>
+    </>
+  );
+}
+
+function ScenarioOutlineExpanded({ scenarios }: { scenarios: CompiledScenario[] }) {
+  const [expanded, setExpanded] = useState(true);
+
+  return (
+    <div className="flex flex-col gap-2">
+      <button
+        type="button"
+        className="flex items-center gap-2 text-sm font-semibold text-gray-700 dark:text-gray-300 w-fit"
+        onClick={() => setExpanded((v) => !v)}
+      >
+        <svg
+          className={`w-3.5 h-3.5 transition-transform text-gray-400 ${expanded ? 'rotate-90' : ''}`}
+          fill="none" viewBox="0 0 24 24" stroke="currentColor"
+        >
+          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
+        </svg>
+        Expanded Scenarios
+        <span className="text-xs font-normal text-gray-400 dark:text-gray-500">
+          ({scenarios.length} {scenarios.length === 1 ? 'case' : 'cases'})
+        </span>
+      </button>
+
+      {expanded && (
+        <div className="flex flex-col gap-3">
+          {scenarios.map((s, i) => (
+            <div
+              key={i}
+              className="rounded-lg border border-gray-200 dark:border-gray-700 overflow-hidden"
+            >
+              {/* Scenario header */}
+              <div className="flex items-center justify-between px-4 py-2 bg-gray-50 dark:bg-gray-800 border-b border-gray-200 dark:border-gray-700">
+                <span className="text-sm font-medium text-gray-800 dark:text-gray-200">
+                  <span className="text-gray-400 dark:text-gray-500 font-normal mr-1">#{i + 1}</span>
+                  {s.title}
+                </span>
+                {/* Data values */}
+                <div className="flex items-center gap-2">
+                  {Object.entries(s.rowData).map(([k, v]) => (
+                    <span key={k} className="text-xs text-gray-500 dark:text-gray-400">
+                      <span className="text-gray-400 dark:text-gray-600">{k}:</span>{' '}
+                      <span className="font-medium text-gray-700 dark:text-gray-300">{v}</span>
+                    </span>
+                  ))}
+                </div>
+              </div>
+
+              {/* Steps */}
+              <div className="px-4 py-3 font-mono text-sm leading-6 bg-white dark:bg-gray-900">
+                {s.steps.map((step, j) => (
+                  <div key={j}>{colorizeStep(step)}</div>
+                ))}
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function handleExport(testCase: TestCaseDetailProps['testCase']) {
+  const content = injectTagsIntoContent(testCase.content || '', testCase.tags ?? []);
+  const blob = new Blob([content], { type: 'text/plain' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `${testCase.title.replace(/[^a-z0-9_\-]/gi, '_')}.feature`;
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
+export default function TestCaseDetail({ testCase, projectId }: TestCaseDetailProps) {
+  const compiledScenarios = testCase.content ? compileScenarioOutline(testCase.content) : null;
+  const ref = testCase.refId ?? `TC-${testCase.id}`;
+  const [copied, setCopied] = useState(false);
+  const copyRef = useCallback(() => {
+    navigator.clipboard.writeText(ref);
+    setCopied(true);
+    setTimeout(() => setCopied(false), 1500);
+  }, [ref]);
+
+  return (
+    <div className="flex flex-col gap-6">
+      <div className="flex items-start justify-between gap-4">
+        <div>
+          <h1 className="text-xl font-bold text-gray-900 dark:text-gray-100">{testCase.title}</h1>
+          <div className="flex items-center gap-2 mt-2 flex-wrap">
+            <button
+              type="button"
+              onClick={copyRef}
+              title="Copy reference ID"
+              className="inline-flex items-center gap-1.5 font-mono text-xs px-2 py-0.5 rounded border border-gray-200 dark:border-gray-700 bg-gray-100 dark:bg-gray-800 text-gray-500 dark:text-gray-400 hover:border-indigo-400 hover:text-indigo-600 dark:hover:text-indigo-400 transition-colors"
+            >
+              {ref}
+              {copied ? (
+                <svg className="w-3 h-3 text-green-500" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M5 13l4 4L19 7" />
+                </svg>
+              ) : (
+                <svg className="w-3 h-3" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z" />
+                </svg>
+              )}
+            </button>
+            <Badge label={testCase.status} color={STATUS_COLORS[testCase.status]} />
+            <Badge label={testCase.priority} color={PRIORITY_COLORS[testCase.priority]} />
+            {testCase.folder && (
+              <span className="text-sm text-gray-500 dark:text-gray-400">in {testCase.folder.name}</span>
+            )}
+          </div>
+        </div>
+        <div className="flex items-center gap-2">
+          <Button variant="secondary" size="sm" onClick={() => handleExport(testCase)}>
+            Export .feature
+          </Button>
+          <Link href={`/projects/${projectId}/test-cases/${testCase.id}/edit`}>
+            <Button variant="secondary" size="sm">Edit</Button>
+          </Link>
+        </div>
+      </div>
+
+      {testCase.tags?.length > 0 && (
+        <div className="flex flex-wrap gap-2">
+          {testCase.tags.map((tag) => (
+            <Badge key={tag.id} label={tag.name} color={tag.color} />
+          ))}
+        </div>
+      )}
+
+      <div className="flex flex-col gap-2">
+        <h2 className="text-sm font-semibold text-gray-700 dark:text-gray-300">Gherkin Specification</h2>
+        {testCase.content ? (
+          <GherkinEditor
+            value={testCase.content}
+            readOnly
+            height="auto"
+          />
+        ) : (
+          <div className="text-sm text-gray-400 dark:text-gray-500 italic border border-gray-100 dark:border-gray-800 rounded-md px-4 py-6 text-center bg-gray-50 dark:bg-gray-800/50">
+            No content yet — click Edit to add Gherkin steps
+          </div>
+        )}
+      </div>
+
+      {compiledScenarios && compiledScenarios.length > 0 && (
+        <ScenarioOutlineExpanded scenarios={compiledScenarios} />
+      )}
+
+      {testCase.metadata?.length > 0 && (
+        <div className="flex flex-col gap-2">
+          <h2 className="text-sm font-semibold text-gray-700 dark:text-gray-300">Metadata</h2>
+          <table className="w-full text-sm border border-gray-200 dark:border-gray-700 rounded-md overflow-hidden">
+            <thead className="bg-gray-50 dark:bg-gray-800">
+              <tr>
+                <th className="text-left px-4 py-2 text-xs font-medium text-gray-500 dark:text-gray-400 uppercase">Key</th>
+                <th className="text-left px-4 py-2 text-xs font-medium text-gray-500 dark:text-gray-400 uppercase">Value</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-gray-100 dark:divide-gray-700">
+              {testCase.metadata.map((m) => (
+                <tr key={m.id}>
+                  <td className="px-4 py-2 text-gray-700 dark:text-gray-300 font-medium">{m.key}</td>
+                  <td className="px-4 py-2 text-gray-600 dark:text-gray-400">{m.value}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      <div className="text-xs text-gray-400 dark:text-gray-500 border-t border-gray-100 dark:border-gray-800 pt-4">
+        Created: {new Date(testCase.createdAt).toLocaleString()} ·
+        Updated: {new Date(testCase.updatedAt).toLocaleString()}
+      </div>
+    </div>
+  );
+}

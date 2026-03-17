@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
+  <defs>
+    <clipPath id="c">
+      <rect x="3" y="3" width="94" height="94" rx="17"/>
+    </clipPath>
+  </defs>
+
+  <!-- Background -->
+  <rect x="3" y="3" width="94" height="94" rx="17" fill="#12274a"/>
+
+  <!-- Dino body clipped inside frame -->
+  <g clip-path="url(#c)">
+    <!-- Low-poly T-Rex head - body/neck -->
+    <polygon points="30,95 45,65 55,80 70,95" fill="#1e4080"/>
+    <!-- Head -->
+    <polygon points="28,62 42,30 68,22 72,42 58,55 48,68" fill="#1e4080"/>
+    <!-- Jaw lower -->
+    <polygon points="28,62 40,70 48,68 42,58" fill="#1a3870"/>
+    <!-- Snout top -->
+    <polygon points="42,30 68,22 65,35 50,40" fill="#2450a0"/>
+    <!-- Eye socket area -->
+    <polygon points="55,30 68,22 72,35 62,38" fill="#1a3870"/>
+    <!-- Face detail -->
+    <polygon points="42,45 55,40 58,55 45,55" fill="#2450a0"/>
+    <!-- Teeth hint -->
+    <polygon points="40,68 44,72 48,68 44,65" fill="#e8f0ff"/>
+
+    <!-- Green checkmark slash over the dino -->
+    <!-- Thick diagonal stroke from top-right to bottom-left then up-right -->
+    <polyline
+      points="40,25 58,58 72,40"
+      fill="none"
+      stroke="#4eed6a"
+      stroke-width="10"
+      stroke-linecap="round"
+      stroke-linejoin="round"
+    />
+  </g>
+
+  <!-- Green border frame -->
+  <rect x="3" y="3" width="94" height="94" rx="17" fill="none" stroke="#4eed6a" stroke-width="5"/>
+</svg>

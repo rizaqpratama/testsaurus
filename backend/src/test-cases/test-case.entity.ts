@@ -1,0 +1,71 @@
+import {
+  Entity,
+  PrimaryGeneratedColumn,
+  Column,
+  CreateDateColumn,
+  UpdateDateColumn,
+  ManyToOne,
+  OneToMany,
+  ManyToMany,
+  JoinTable,
+  JoinColumn,
+} from 'typeorm';
+import { Project } from '../projects/project.entity';
+import { Folder } from '../folders/folder.entity';
+import { TestCaseMetadata } from './test-case-metadata.entity';
+import { Tag } from '../tags/tag.entity';
+
+export type TestCaseStatus = 'draft' | 'active' | 'deprecated';
+export type TestCasePriority = 'low' | 'medium' | 'high' | 'critical';
+
+@Entity('test_cases')
+export class TestCase {
+  @PrimaryGeneratedColumn()
+  id: number;
+
+  @Column({ nullable: true, unique: true })
+  refId: string;
+
+  @Column()
+  title: string;
+
+  @Column({ type: 'text', default: '' })
+  content: string;
+
+  @Column()
+  folderId: number;
+
+  @ManyToOne(() => Folder, (f) => f.testCases, { onDelete: 'CASCADE' })
+  @JoinColumn({ name: 'folderId' })
+  folder: Folder;
+
+  @Column()
+  projectId: number;
+
+  @ManyToOne(() => Project, (p) => p.testCases, { onDelete: 'CASCADE' })
+  @JoinColumn({ name: 'projectId' })
+  project: Project;
+
+  @Column({ default: 'draft' })
+  status: TestCaseStatus;
+
+  @Column({ default: 'medium' })
+  priority: TestCasePriority;
+
+  @OneToMany(() => TestCaseMetadata, (m) => m.testCase, { cascade: true })
+  metadata: TestCaseMetadata[];
+
+  @ManyToMany(() => Tag, (tag) => tag.testCases, { cascade: ['insert'] })
+  @JoinTable({
+    name: 'test_case_tags',
+    joinColumn: { name: 'testCaseId' },
+    inverseJoinColumn: { name: 'tagId' },
+  })
+  tags: Tag[];
+
+  @CreateDateColumn()
+  createdAt: Date;
+
+  @UpdateDateColumn()
+  updatedAt: Date;
+}
