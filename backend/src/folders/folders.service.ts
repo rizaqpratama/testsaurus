@@ -8,6 +8,8 @@ import { UpdateFolderDto } from './dto/update-folder.dto';
 export interface FolderNode {
   id: number;
   name: string;
+  description?: string;
+  background?: string;
   projectId: number;
   parentId: number | null;
   position: number;

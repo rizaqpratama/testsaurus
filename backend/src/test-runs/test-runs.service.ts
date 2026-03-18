@@ -43,6 +43,8 @@ export class TestRunsService {
         'items',
         'items.testCase',
         'items.testCase.folder',
+        'items.testCase.folder.parent',
+        'items.testCase.folder.parent.parent',
         'items.artifacts',
       ],
     });
@@ -115,6 +117,7 @@ export class TestRunsService {
   async uploadArtifact(
     itemId: number,
     file: Express.Multer.File,
+    stepIndex: number | null = null,
   ): Promise<TestRunArtifact> {
     const item = await this.itemRepo.findOne({ where: { id: itemId } });
     if (!item) throw new NotFoundException(`Test run item #${itemId} not found`);
@@ -125,6 +128,7 @@ export class TestRunsService {
       storedName: file.filename,
       mimeType: file.mimetype,
       size: file.size,
+      stepIndex,
     });
     return this.artifactRepo.save(artifact);
   }

@@ -274,14 +274,15 @@ function ProjectPicker({
   const ref = useRef<HTMLDivElement>(null);
   const active = projects.find((p) => p.id === activeProjectId) ?? null;
 
-  // Close on outside click
+  // Close on outside click — only register when open
   useEffect(() => {
+    if (!open) return;
     function handler(e: MouseEvent) {
       if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false);
     }
     document.addEventListener('mousedown', handler);
     return () => document.removeEventListener('mousedown', handler);
-  }, []);
+  }, [open]);
 
   return (
     <div ref={ref} className="relative">

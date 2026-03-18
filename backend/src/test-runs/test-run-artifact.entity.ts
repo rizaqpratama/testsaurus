@@ -32,6 +32,9 @@ export class TestRunArtifact {
   @Column()
   size: number;
 
+  @Column({ type: 'int', nullable: true })
+  stepIndex: number | null;
+
   @CreateDateColumn()
   createdAt: Date;
 }

@@ -20,4 +20,8 @@ export class CreateFolderDto {
   @IsOptional()
   @IsString()
   description?: string;
+
+  @IsOptional()
+  @IsString()
+  background?: string;
 }

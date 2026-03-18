@@ -5,6 +5,7 @@ import { useAppStore } from '@/store';
 import Modal from '@/components/ui/Modal';
 import ProjectForm from '@/components/projects/ProjectForm';
 import FolderForm from '@/components/folders/FolderForm';
+import SearchDialog from '@/components/search/SearchDialog';
 import type { Project, Folder } from '@/types';
 
 export default function GlobalModals() {
@@ -24,6 +25,8 @@ export default function GlobalModals() {
 
   return (
     <>
+      <SearchDialog />
+
       <Modal
         open={activeModal === 'create-project' || activeModal === 'edit-project'}
         onClose={closeModal}

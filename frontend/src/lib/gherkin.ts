@@ -1,5 +1,28 @@
 import type { Tag } from '@/types';
 
+const STEP_KEYWORD_COLORS: Record<string, string> = {
+  given: 'text-blue-600 dark:text-blue-400',
+  when: 'text-amber-600 dark:text-amber-400',
+  then: 'text-green-600 dark:text-green-400',
+  and: 'text-purple-500 dark:text-purple-400',
+  but: 'text-red-500 dark:text-red-400',
+};
+
+export function colorizeStep(step: string) {
+  const match = step.match(/^(\s*)(Given|When|Then|And|But)(\s+)(.*)$/i);
+  if (!match) return { keyword: null, colorClass: '', rest: step, indent: '' };
+  const [, indent, keyword, , rest] = match;
+  const colorClass = STEP_KEYWORD_COLORS[keyword.toLowerCase()] ?? 'text-gray-700 dark:text-gray-300';
+  return { keyword, colorClass, rest, indent };
+}
+
+/** Extracts step lines from Gherkin content (Given/When/Then/And/But). */
+export function parseSteps(content: string): string[] {
+  return content
+    .split('\n')
+    .filter((line) => /^\s*(Given|When|Then|And|But)\s+/i.test(line));
+}
+
 export interface CompiledScenario {
   title: string;
   steps: string[];

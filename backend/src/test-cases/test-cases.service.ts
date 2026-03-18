@@ -34,7 +34,7 @@ export class TestCasesService {
       .leftJoinAndSelect('tc.metadata', 'meta');
 
     if (q) {
-      qb.andWhere('(tc.title LIKE :q OR tc.content LIKE :q)', { q: `%${q}%` });
+      qb.andWhere('(tc.title LIKE :q OR tc.content LIKE :q OR tc.refId LIKE :q OR folder.name LIKE :q)', { q: `%${q}%` });
     }
     if (projectId) qb.andWhere('tc.projectId = :projectId', { projectId });
     if (folderId) qb.andWhere('tc.folderId = :folderId', { folderId });
@@ -65,7 +65,7 @@ export class TestCasesService {
   async findOne(id: number): Promise<TestCase> {
     const tc = await this.repo.findOne({
       where: { id },
-      relations: ['folder', 'tags', 'metadata'],
+      relations: ['folder', 'folder.parent', 'folder.parent.parent', 'tags', 'metadata'],
     });
     if (!tc) throw new NotFoundException(`Test case #${id} not found`);
     return tc;

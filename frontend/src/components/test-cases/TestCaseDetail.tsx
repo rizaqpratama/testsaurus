@@ -6,7 +6,7 @@ import { useState, useCallback } from 'react';
 import type { TestCase } from '@/types';
 import Badge from '@/components/ui/Badge';
 import Button from '@/components/ui/Button';
-import { injectTagsIntoContent, compileScenarioOutline } from '@/lib/gherkin';
+import { injectTagsIntoContent, compileScenarioOutline, colorizeStep as colorizeStepData } from '@/lib/gherkin';
 import type { CompiledScenario } from '@/lib/gherkin';
 
 const GherkinEditor = dynamic(
@@ -32,24 +32,14 @@ interface TestCaseDetailProps {
   projectId: number;
 }
 
-const STEP_KEYWORD_COLORS: Record<string, string> = {
-  given: 'text-blue-600 dark:text-blue-400',
-  when: 'text-amber-600 dark:text-amber-400',
-  then: 'text-green-600 dark:text-green-400',
-  and: 'text-purple-500 dark:text-purple-400',
-  but: 'text-red-500 dark:text-red-400',
-};
-
 function colorizeStep(step: string) {
-  const match = step.match(/^(\s*)(Given|When|Then|And|But)(\s+)(.*)$/i);
-  if (!match) return <span className="text-gray-700 dark:text-gray-300">{step}</span>;
-  const [, indent, keyword, space, rest] = match;
-  const colorClass = STEP_KEYWORD_COLORS[keyword.toLowerCase()] ?? 'text-gray-700 dark:text-gray-300';
+  const { keyword, colorClass, rest, indent } = colorizeStepData(step);
+  if (!keyword) return <span className="text-gray-700 dark:text-gray-300">{step}</span>;
   return (
     <>
       <span className="select-none">{indent}</span>
       <span className={`font-semibold ${colorClass}`}>{keyword}</span>
-      {space}
+      {' '}
       <span className="text-gray-800 dark:text-gray-200">{rest}</span>
     </>
   );
@@ -126,8 +116,18 @@ function handleExport(testCase: TestCaseDetailProps['testCase']) {
   URL.revokeObjectURL(url);
 }
 
+function nearestBackground(folder: TestCase['folder']): { background: string; folderName: string } | null {
+  let f = folder;
+  while (f) {
+    if (f.background) return { background: f.background, folderName: f.name };
+    f = f.parent;
+  }
+  return null;
+}
+
 export default function TestCaseDetail({ testCase, projectId }: TestCaseDetailProps) {
   const compiledScenarios = testCase.content ? compileScenarioOutline(testCase.content) : null;
+  const inheritedBackground = nearestBackground(testCase.folder);
   const ref = testCase.refId ?? `TC-${testCase.id}`;
   const [copied, setCopied] = useState(false);
   const copyRef = useCallback(() => {
@@ -181,6 +181,18 @@ export default function TestCaseDetail({ testCase, projectId }: TestCaseDetailPr
           {testCase.tags.map((tag) => (
             <Badge key={tag.id} label={tag.name} color={tag.color} />
           ))}
+        </div>
+      )}
+
+      {inheritedBackground && (
+        <div className="flex flex-col gap-2">
+          <div className="flex items-center gap-2">
+            <h2 className="text-sm font-semibold text-gray-700 dark:text-gray-300">Background</h2>
+            <span className="text-xs text-gray-400 dark:text-gray-500">from {inheritedBackground.folderName}</span>
+          </div>
+          <pre className="text-sm font-mono bg-amber-50 dark:bg-amber-900/10 border border-amber-200 dark:border-amber-800/40 rounded-lg px-4 py-3 text-gray-800 dark:text-gray-200 whitespace-pre-wrap overflow-x-auto">
+            {inheritedBackground.background}
+          </pre>
         </div>
       )}
 

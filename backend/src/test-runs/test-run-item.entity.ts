@@ -48,6 +48,9 @@ export class TestRunItem {
   @Column({ type: 'text', nullable: true })
   notes: string | null;
 
+  @Column({ type: 'text', nullable: true })
+  stepStatuses: string | null;
+
   @OneToMany(() => TestRunArtifact, (a) => a.testRunItem, { cascade: true })
   artifacts: TestRunArtifact[];
 

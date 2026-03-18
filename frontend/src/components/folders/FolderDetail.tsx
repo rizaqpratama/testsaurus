@@ -1,11 +1,14 @@
 'use client';
 
 import { useState } from 'react';
+import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import ReactMarkdown from 'react-markdown';
 import type { Folder, TestCase } from '@/types';
 import { foldersApi } from '@/lib/api/folders';
 import Badge from '@/components/ui/Badge';
+
+const GherkinEditor = dynamic(() => import('@/components/editor/GherkinEditor'), { ssr: false });
 
 const STATUS_COLORS: Record<string, string> = {
   draft: '#94a3b8',
@@ -121,6 +124,93 @@ function DescriptionSection({
   );
 }
 
+function BackgroundSection({
+  folder,
+  projectId,
+  onSaved,
+}: {
+  folder: Folder;
+  projectId: number;
+  onSaved: (updated: Folder) => void;
+}) {
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState(folder.background ?? '');
+  const [saving, setSaving] = useState(false);
+
+  const handleSave = async () => {
+    setSaving(true);
+    try {
+      const res = await foldersApi.update(projectId, folder.id, { background: draft });
+      onSaved(res.data);
+      setEditing(false);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleCancel = () => {
+    setDraft(folder.background ?? '');
+    setEditing(false);
+  };
+
+  return (
+    <div className="flex flex-col gap-2">
+      <div className="flex items-center justify-between">
+        <div>
+          <h2 className="text-sm font-semibold text-gray-700 dark:text-gray-300">Background</h2>
+          <p className="text-xs text-gray-400 dark:text-gray-500">Shared preconditions — runs before every test case in this folder</p>
+        </div>
+        {!editing && (
+          <button
+            type="button"
+            onClick={() => { setDraft(folder.background ?? ''); setEditing(true); }}
+            className="flex items-center gap-1 text-xs text-gray-400 dark:text-gray-500 hover:text-indigo-500 dark:hover:text-indigo-400"
+          >
+            <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2}
+                d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z" />
+            </svg>
+            Edit
+          </button>
+        )}
+      </div>
+
+      {editing ? (
+        <div className="flex flex-col gap-2">
+          <div className="border border-gray-200 dark:border-gray-700 rounded-lg overflow-hidden">
+            <GherkinEditor value={draft} onChange={setDraft} />
+          </div>
+          <div className="flex gap-2 justify-end">
+            <button
+              type="button"
+              onClick={handleCancel}
+              className="text-xs px-3 py-1.5 rounded-md border border-gray-200 dark:border-gray-700 text-gray-600 dark:text-gray-400 hover:bg-gray-50 dark:hover:bg-gray-800"
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              onClick={handleSave}
+              disabled={saving}
+              className="text-xs px-3 py-1.5 rounded-md bg-indigo-600 text-white hover:bg-indigo-700 disabled:opacity-50"
+            >
+              {saving ? 'Saving...' : 'Save'}
+            </button>
+          </div>
+        </div>
+      ) : folder.background ? (
+        <pre className="text-sm font-mono bg-gray-50 dark:bg-gray-800/60 border border-gray-200 dark:border-gray-700 rounded-lg px-4 py-3 text-gray-800 dark:text-gray-200 whitespace-pre-wrap overflow-x-auto">
+          {folder.background}
+        </pre>
+      ) : (
+        <p className="text-sm text-gray-400 dark:text-gray-500 italic">
+          No background yet — click Edit to add shared preconditions (Cucumber Background syntax).
+        </p>
+      )}
+    </div>
+  );
+}
+
 export default function FolderDetail({ folder, testCases, projectId, onFolderUpdated }: FolderDetailProps) {
   const subfolders = folder.children ?? [];
 
@@ -146,6 +236,15 @@ export default function FolderDetail({ folder, testCases, projectId, onFolderUpd
             )}
           </div>
         </div>
+        <Link
+          href={`/projects/${projectId}/test-cases/new?folderId=${folder.id}`}
+          className="flex items-center gap-1.5 px-3 py-1.5 text-sm font-medium rounded-lg bg-indigo-600 text-white hover:bg-indigo-700 transition-colors shrink-0"
+        >
+          <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
+          </svg>
+          New Test Case
+        </Link>
       </div>
 
       {/* Metadata strip */}
@@ -180,6 +279,9 @@ export default function FolderDetail({ folder, testCases, projectId, onFolderUpd
 
       {/* Description */}
       <DescriptionSection folder={folder} projectId={projectId} onSaved={onFolderUpdated} />
+
+      {/* Background */}
+      <BackgroundSection folder={folder} projectId={projectId} onSaved={onFolderUpdated} />
 
       {/* Subfolders */}
       {subfolders.length > 0 && (

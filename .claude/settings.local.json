@@ -17,7 +17,8 @@
       "Bash(cd \"C:\\\\Users\\\\tekek\\\\work\\\\qa\\\\testsaurus\\\\frontend\" && rmdir /s /q .next 2>nul; npx next build 2>&1 | grep -E \"\\(error|Error|warn|compiled|Route|Page\\)\" | head -30)",
       "Bash(npx next:*)",
       "Bash(grep -rn \"from ''\\\\./\\\\\\(button\\\\|dialog\\\\|input\\\\|badge\\\\|label\\\\|select\\\\|separator\\\\|empty-state\\\\\\)''\" /c/Users/tekek/work/qa/testsaurus/frontend/src/)",
-      "Bash(grep -rn \"useSearchParams\\\\|useParams\\\\|Suspense\" /c/Users/tekek/work/qa/testsaurus/frontend/src/app/projects/[projectId]/test-runs/ --include=\"*.tsx\")"
+      "Bash(grep -rn \"useSearchParams\\\\|useParams\\\\|Suspense\" /c/Users/tekek/work/qa/testsaurus/frontend/src/app/projects/[projectId]/test-runs/ --include=\"*.tsx\")",
+      "Bash(grep -l \"\\\\.filter\\\\|\\\\.map\" /c/Users/tekek/work/qa/testsaurus/frontend/src/components/**/*.tsx)"
     ]
   }
 }

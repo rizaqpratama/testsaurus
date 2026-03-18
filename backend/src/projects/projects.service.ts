@@ -74,22 +74,17 @@ export class ProjectsService {
     await this.findOne(projectId);
 
     const [
-      tcTotal,
       tcByStatusRaw,
       tcByPriorityRaw,
       recentTcs,
-      runTotal,
       runByStatusRaw,
       recentRunsRaw,
       completedRunsRaw,
       coveredRaw,
-      activeTcCount,
       tagsRaw,
       folderBreakdownRaw,
       teamWorkloadRaw,
     ] = await Promise.all([
-      this.tcRepo.count({ where: { projectId } }),
-
       this.tcRepo
         .createQueryBuilder('tc')
         .select('tc.status', 'status')
@@ -112,8 +107,6 @@ export class ProjectsService {
         take: 5,
         select: ['id', 'refId', 'title', 'status', 'priority', 'createdAt'],
       }),
-
-      this.runRepo.count({ where: { projectId } }),
 
       this.runRepo
         .createQueryBuilder('r')
@@ -141,6 +134,7 @@ export class ProjectsService {
         .limit(5)
         .getRawMany(),
 
+      // ASC so the frontend trend chart shows oldest → newest left to right
       this.runRepo
         .createQueryBuilder('r')
         .leftJoin('r.items', 'item')
@@ -152,7 +146,7 @@ export class ProjectsService {
         .where('r.projectId = :projectId', { projectId })
         .andWhere('r.status = :completed', { completed: 'completed' })
         .groupBy('r.id')
-        .orderBy('r.createdAt', 'DESC')
+        .orderBy('r.createdAt', 'ASC')
         .limit(5)
         .getRawMany(),
 
@@ -163,8 +157,6 @@ export class ProjectsService {
         .where('tc.projectId = :projectId', { projectId })
         .andWhere('tc.status = :active', { active: 'active' })
         .getRawOne(),
-
-      this.tcRepo.count({ where: { projectId, status: 'active' } }),
 
       this.tagRepo
         .createQueryBuilder('tag')
@@ -209,12 +201,15 @@ export class ProjectsService {
 
     const tcByStatus = { draft: 0, active: 0, deprecated: 0 };
     tcByStatusRaw.forEach((r) => { tcByStatus[r.status] = Number(r.count); });
+    const tcTotal = tcByStatus.draft + tcByStatus.active + tcByStatus.deprecated;
+    const activeTcCount = tcByStatus.active;
 
     const tcByPriority = { low: 0, medium: 0, high: 0, critical: 0 };
     tcByPriorityRaw.forEach((r) => { tcByPriority[r.priority] = Number(r.count); });
 
     const runByStatus = { not_started: 0, in_progress: 0, completed: 0 };
     runByStatusRaw.forEach((r) => { runByStatus[r.status] = Number(r.count); });
+    const runTotal = runByStatus.not_started + runByStatus.in_progress + runByStatus.completed;
 
     return {
       testCases: {

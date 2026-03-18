@@ -12,4 +12,8 @@ export class UpdateTestRunItemDto {
   @IsString()
   @IsOptional()
   notes?: string;
+
+  @IsString()
+  @IsOptional()
+  stepStatuses?: string;
 }

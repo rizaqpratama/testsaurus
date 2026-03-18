@@ -5,6 +5,7 @@ import type {
   TestRunArtifact,
   TestRunStatus,
   ExecutionStatus,
+  StepStatus,
   ApiResponse,
 } from '@/types';
 
@@ -31,12 +32,13 @@ export const testRunsApi = {
 
   updateItem: (
     id: number,
-    data: { executionStatus?: ExecutionStatus; assignedTo?: string; notes?: string },
+    data: { executionStatus?: ExecutionStatus; assignedTo?: string; notes?: string; stepStatuses?: string },
   ) => api.patch<ApiResponse<TestRunItem>>(`/test-run-items/${id}`, data),
 
-  uploadArtifact: async (itemId: number, file: File): Promise<ApiResponse<TestRunArtifact>> => {
+  uploadArtifact: async (itemId: number, file: File, stepIndex?: number): Promise<ApiResponse<TestRunArtifact>> => {
     const formData = new FormData();
     formData.append('file', file);
+    if (stepIndex !== undefined) formData.append('stepIndex', String(stepIndex));
     const res = await fetch(`${BASE_URL}/test-run-items/${itemId}/artifacts`, {
       method: 'POST',
       body: formData,

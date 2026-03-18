@@ -1,7 +1,6 @@
 'use client';
 
-import { useRouter, useSearchParams } from 'next/navigation';
-import { useState, useTransition, useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useAppStore } from '@/store';
 import { useUser } from '@auth0/nextjs-auth0/client';
 import Link from 'next/link';
@@ -87,25 +86,20 @@ function UserMenu({ user }: { user: { name?: string | null; email?: string | nul
 }
 
 export default function TopBar() {
-  const router = useRouter();
-  const searchParams = useSearchParams();
-  const { sidebarCollapsed, toggleSidebar, activeProjectId } = useAppStore();
-  const [q, setQ] = useState(searchParams.get('q') || '');
-  const [, startTransition] = useTransition();
+  const { sidebarCollapsed, toggleSidebar, openModal } = useAppStore();
   const { user, isLoading } = useUser();
 
-  const handleSearch = (value: string) => {
-    setQ(value);
-    startTransition(() => {
-      const params = new URLSearchParams();
-      if (value) params.set('q', value);
-      if (activeProjectId) {
-        router.push(`/projects/${activeProjectId}/test-cases?${params}`);
-      } else {
-        router.push(`/test-cases?${params}`);
+  // Global Cmd+K / Ctrl+K shortcut
+  useEffect(() => {
+    const handler = (e: KeyboardEvent) => {
+      if (e.key === 'k' && (e.metaKey || e.ctrlKey)) {
+        e.preventDefault();
+        openModal('search');
       }
-    });
-  };
+    };
+    document.addEventListener('keydown', handler);
+    return () => document.removeEventListener('keydown', handler);
+  }, [openModal]);
 
   return (
     <header className="h-14 border-b border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 flex items-center gap-4 px-4 shrink-0">
@@ -117,23 +111,18 @@ export default function TopBar() {
         </button>
       )}
 
-      <div className="flex-1 max-w-xl relative">
-        <svg
-          className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400 dark:text-gray-500"
-          fill="none"
-          viewBox="0 0 24 24"
-          stroke="currentColor"
-        >
+      <button
+        onClick={() => openModal('search')}
+        className="flex items-center gap-2 px-3 py-1.5 text-sm border border-gray-200 dark:border-gray-700 rounded-lg bg-gray-50 dark:bg-gray-800 text-gray-400 dark:text-gray-500 hover:border-gray-300 dark:hover:border-gray-600 hover:text-gray-600 dark:hover:text-gray-400 transition-colors"
+      >
+        <svg className="w-3.5 h-3.5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
           <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
         </svg>
-        <input
-          type="text"
-          placeholder="Search test cases..."
-          value={q}
-          onChange={(e) => handleSearch(e.target.value)}
-          className="w-full pl-9 pr-4 py-2 text-sm border border-gray-200 dark:border-gray-700 rounded-lg bg-gray-50 dark:bg-gray-800 text-gray-900 dark:text-gray-100 placeholder:text-gray-400 dark:placeholder:text-gray-500 focus:bg-white dark:focus:bg-gray-800 focus:outline-none focus:ring-2 focus:ring-brand-500"
-        />
-      </div>
+        <span className="hidden sm:inline">Search</span>
+        <kbd className="hidden sm:inline-flex items-center px-1.5 py-0.5 text-xs font-mono rounded border border-gray-200 dark:border-gray-600 text-gray-400 dark:text-gray-500 bg-white dark:bg-gray-800">
+          ⌘K
+        </kbd>
+      </button>
 
       {/* User section — right side */}
       <div className="ml-auto flex items-center gap-3">

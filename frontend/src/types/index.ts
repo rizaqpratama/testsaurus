@@ -12,6 +12,7 @@ export interface Folder {
   id: number;
   name: string;
   description?: string;
+  background?: string;
   projectId: number;
   parentId: number | null;
   position: number;
@@ -55,6 +56,13 @@ export interface TestCase {
 
 export type TestRunStatus = 'not_started' | 'in_progress' | 'completed';
 export type ExecutionStatus = 'not_executed' | 'passed' | 'failed' | 'skipped' | 'error' | 'other';
+export type StepExecutionStatus = 'not_executed' | 'passed' | 'failed' | 'skipped';
+
+export interface StepStatus {
+  index: number;
+  status: StepExecutionStatus;
+  outlineRow?: number;
+}
 
 export interface TestRunArtifact {
   id: number;
@@ -63,6 +71,7 @@ export interface TestRunArtifact {
   storedName: string;
   mimeType: string;
   size: number;
+  stepIndex: number | null;
   createdAt: string;
 }
 
@@ -73,6 +82,7 @@ export interface TestRunItem {
   executionStatus: ExecutionStatus;
   assignedTo: string | null;
   notes: string | null;
+  stepStatuses: string | null;
   testCase: TestCase;
   artifacts: TestRunArtifact[];
   createdAt: string;

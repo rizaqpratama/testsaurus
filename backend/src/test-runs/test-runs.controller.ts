@@ -78,8 +78,9 @@ export class TestRunsController {
   uploadArtifact(
     @Param('id', ParseIntPipe) id: number,
     @UploadedFile() file: Express.Multer.File,
+    @Body('stepIndex') stepIndex?: string,
   ) {
-    return this.service.uploadArtifact(id, file);
+    return this.service.uploadArtifact(id, file, stepIndex != null ? Number(stepIndex) : null);
   }
 
   @Delete('test-run-artifacts/:id')

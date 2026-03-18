@@ -5,7 +5,7 @@ interface AppState {
   activeProjectId: number | null;
   activeFolderId: number | null;
   sidebarCollapsed: boolean;
-  activeModal: 'create-project' | 'edit-project' | 'create-folder' | 'edit-folder' | 'create-tag' | null;
+  activeModal: 'create-project' | 'edit-project' | 'create-folder' | 'edit-folder' | 'create-tag' | 'search' | null;
   modalPayload: unknown;
   projectsVersion: number;
   setActiveProject: (id: number | null) => void;

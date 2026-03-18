@@ -22,6 +22,9 @@ export class Folder {
   @Column({ nullable: true, type: 'text' })
   description: string;
 
+  @Column({ nullable: true, type: 'text' })
+  background: string;
+
   @Column()
   projectId: number;
 

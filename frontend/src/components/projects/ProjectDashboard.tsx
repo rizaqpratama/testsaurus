@@ -2,7 +2,6 @@
 
 import Link from 'next/link';
 import type { Project, ProjectStats, TestRunStatus, TestCaseStatus, TestCasePriority } from '@/types';
-import { Badge } from '@/components/ui/Badge';
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
 
@@ -111,51 +110,57 @@ export default function ProjectDashboard({ project, stats }: Props) {
       {/* Row 2 — Status/Priority/Coverage */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
         {/* TC by Status */}
-        <Card>
-          <SectionTitle>Test Cases by Status</SectionTitle>
-          <StackedBar
-            segments={[
-              { label: 'Active', count: tc.byStatus.active, total: tc.total, color: 'bg-green-500' },
-              { label: 'Draft', count: tc.byStatus.draft, total: tc.total, color: 'bg-gray-400' },
-              { label: 'Deprecated', count: tc.byStatus.deprecated, total: tc.total, color: 'bg-red-400' },
-            ]}
-          />
-          <div className="mt-3 space-y-1">
-            {([['Active', tc.byStatus.active, 'bg-green-500'], ['Draft', tc.byStatus.draft, 'bg-gray-400'], ['Deprecated', tc.byStatus.deprecated, 'bg-red-400']] as [string, number, string][]).map(([label, count, color]) => (
-              <div key={label} className="flex items-center justify-between text-xs text-gray-600 dark:text-gray-400">
-                <span className="flex items-center gap-1.5">
-                  <span className={`inline-block w-2 h-2 rounded-full ${color}`} />
-                  {label}
-                </span>
-                <span className="font-medium">{count}</span>
+        {(() => {
+          const segments = [
+            { label: 'Active', count: tc.byStatus.active, total: tc.total, color: 'bg-green-500' },
+            { label: 'Draft', count: tc.byStatus.draft, total: tc.total, color: 'bg-gray-400' },
+            { label: 'Deprecated', count: tc.byStatus.deprecated, total: tc.total, color: 'bg-red-400' },
+          ];
+          return (
+            <Card>
+              <SectionTitle>Test Cases by Status</SectionTitle>
+              <StackedBar segments={segments} />
+              <div className="mt-3 space-y-1">
+                {segments.map(({ label, count, color }) => (
+                  <div key={label} className="flex items-center justify-between text-xs text-gray-600 dark:text-gray-400">
+                    <span className="flex items-center gap-1.5">
+                      <span className={`inline-block w-2 h-2 rounded-full ${color}`} />
+                      {label}
+                    </span>
+                    <span className="font-medium">{count}</span>
+                  </div>
+                ))}
               </div>
-            ))}
-          </div>
-        </Card>
+            </Card>
+          );
+        })()}
 
         {/* TC by Priority */}
-        <Card>
-          <SectionTitle>Test Cases by Priority</SectionTitle>
-          <StackedBar
-            segments={[
-              { label: 'Critical', count: tc.byPriority.critical, total: tc.total, color: 'bg-red-500' },
-              { label: 'High', count: tc.byPriority.high, total: tc.total, color: 'bg-orange-500' },
-              { label: 'Medium', count: tc.byPriority.medium, total: tc.total, color: 'bg-yellow-500' },
-              { label: 'Low', count: tc.byPriority.low, total: tc.total, color: 'bg-sky-400' },
-            ]}
-          />
-          <div className="mt-3 space-y-1">
-            {([['Critical', tc.byPriority.critical, 'bg-red-500'], ['High', tc.byPriority.high, 'bg-orange-500'], ['Medium', tc.byPriority.medium, 'bg-yellow-500'], ['Low', tc.byPriority.low, 'bg-sky-400']] as [string, number, string][]).map(([label, count, color]) => (
-              <div key={label} className="flex items-center justify-between text-xs text-gray-600 dark:text-gray-400">
-                <span className="flex items-center gap-1.5">
-                  <span className={`inline-block w-2 h-2 rounded-full ${color}`} />
-                  {label}
-                </span>
-                <span className="font-medium">{count}</span>
+        {(() => {
+          const segments = [
+            { label: 'Critical', count: tc.byPriority.critical, total: tc.total, color: 'bg-red-500' },
+            { label: 'High', count: tc.byPriority.high, total: tc.total, color: 'bg-orange-500' },
+            { label: 'Medium', count: tc.byPriority.medium, total: tc.total, color: 'bg-yellow-500' },
+            { label: 'Low', count: tc.byPriority.low, total: tc.total, color: 'bg-sky-400' },
+          ];
+          return (
+            <Card>
+              <SectionTitle>Test Cases by Priority</SectionTitle>
+              <StackedBar segments={segments} />
+              <div className="mt-3 space-y-1">
+                {segments.map(({ label, count, color }) => (
+                  <div key={label} className="flex items-center justify-between text-xs text-gray-600 dark:text-gray-400">
+                    <span className="flex items-center gap-1.5">
+                      <span className={`inline-block w-2 h-2 rounded-full ${color}`} />
+                      {label}
+                    </span>
+                    <span className="font-medium">{count}</span>
+                  </div>
+                ))}
               </div>
-            ))}
-          </div>
-        </Card>
+            </Card>
+          );
+        })()}
 
         {/* Test Coverage */}
         <Card>
@@ -298,7 +303,7 @@ export default function ProjectDashboard({ project, stats }: Props) {
           <SectionTitle>Pass Rate Trend (Last {tr.passRateTrend.length} Completed Runs)</SectionTitle>
           <Card>
             <div className="flex items-end gap-3 h-20">
-              {tr.passRateTrend.slice().reverse().map((run) => (
+              {tr.passRateTrend.map((run) => (
                 <div key={run.id} className="flex-1 flex flex-col items-center gap-1">
                   <span className="text-xs font-medium text-gray-700 dark:text-gray-300">{run.passRate}%</span>
                   <div className="w-full flex items-end" style={{ height: '48px' }}>
