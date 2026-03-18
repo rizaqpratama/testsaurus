@@ -6,6 +6,11 @@ import {
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { Project } from './project.entity';
+import { TestCase } from '../test-cases/test-case.entity';
+import { TestRun } from '../test-runs/test-run.entity';
+import { TestRunItem } from '../test-runs/test-run-item.entity';
+import { Tag } from '../tags/tag.entity';
+import { Folder } from '../folders/folder.entity';
 import { CreateProjectDto } from './dto/create-project.dto';
 import { UpdateProjectDto } from './dto/update-project.dto';
 
@@ -14,6 +19,16 @@ export class ProjectsService {
   constructor(
     @InjectRepository(Project)
     private readonly repo: Repository<Project>,
+    @InjectRepository(TestCase)
+    private readonly tcRepo: Repository<TestCase>,
+    @InjectRepository(TestRun)
+    private readonly runRepo: Repository<TestRun>,
+    @InjectRepository(TestRunItem)
+    private readonly runItemRepo: Repository<TestRunItem>,
+    @InjectRepository(Tag)
+    private readonly tagRepo: Repository<Tag>,
+    @InjectRepository(Folder)
+    private readonly folderRepo: Repository<Folder>,
   ) {}
 
   async findAll(): Promise<Project[]> {
@@ -53,6 +68,205 @@ export class ProjectsService {
   async remove(id: number): Promise<void> {
     const project = await this.findOne(id);
     await this.repo.remove(project);
+  }
+
+  async getStats(projectId: number) {
+    await this.findOne(projectId);
+
+    const [
+      tcTotal,
+      tcByStatusRaw,
+      tcByPriorityRaw,
+      recentTcs,
+      runTotal,
+      runByStatusRaw,
+      recentRunsRaw,
+      completedRunsRaw,
+      coveredRaw,
+      activeTcCount,
+      tagsRaw,
+      folderBreakdownRaw,
+      teamWorkloadRaw,
+    ] = await Promise.all([
+      this.tcRepo.count({ where: { projectId } }),
+
+      this.tcRepo
+        .createQueryBuilder('tc')
+        .select('tc.status', 'status')
+        .addSelect('COUNT(*)', 'count')
+        .where('tc.projectId = :projectId', { projectId })
+        .groupBy('tc.status')
+        .getRawMany(),
+
+      this.tcRepo
+        .createQueryBuilder('tc')
+        .select('tc.priority', 'priority')
+        .addSelect('COUNT(*)', 'count')
+        .where('tc.projectId = :projectId', { projectId })
+        .groupBy('tc.priority')
+        .getRawMany(),
+
+      this.tcRepo.find({
+        where: { projectId },
+        order: { createdAt: 'DESC' },
+        take: 5,
+        select: ['id', 'refId', 'title', 'status', 'priority', 'createdAt'],
+      }),
+
+      this.runRepo.count({ where: { projectId } }),
+
+      this.runRepo
+        .createQueryBuilder('r')
+        .select('r.status', 'status')
+        .addSelect('COUNT(*)', 'count')
+        .where('r.projectId = :projectId', { projectId })
+        .groupBy('r.status')
+        .getRawMany(),
+
+      this.runRepo
+        .createQueryBuilder('r')
+        .leftJoin('r.items', 'item')
+        .select('r.id', 'id')
+        .addSelect('r.name', 'name')
+        .addSelect('r.status', 'status')
+        .addSelect('r.createdAt', 'createdAt')
+        .addSelect('COUNT(item.id)', 'itemCount')
+        .addSelect(`SUM(CASE WHEN item.executionStatus = 'passed' THEN 1 ELSE 0 END)`, 'passCount')
+        .addSelect(`SUM(CASE WHEN item.executionStatus = 'failed' THEN 1 ELSE 0 END)`, 'failCount')
+        .addSelect(`SUM(CASE WHEN item.executionStatus = 'skipped' THEN 1 ELSE 0 END)`, 'skipCount')
+        .addSelect(`SUM(CASE WHEN item.executionStatus = 'error' THEN 1 ELSE 0 END)`, 'errorCount')
+        .where('r.projectId = :projectId', { projectId })
+        .groupBy('r.id')
+        .orderBy('r.createdAt', 'DESC')
+        .limit(5)
+        .getRawMany(),
+
+      this.runRepo
+        .createQueryBuilder('r')
+        .leftJoin('r.items', 'item')
+        .select('r.id', 'id')
+        .addSelect('r.name', 'name')
+        .addSelect('r.createdAt', 'createdAt')
+        .addSelect('COUNT(item.id)', 'itemCount')
+        .addSelect(`SUM(CASE WHEN item.executionStatus = 'passed' THEN 1 ELSE 0 END)`, 'passCount')
+        .where('r.projectId = :projectId', { projectId })
+        .andWhere('r.status = :completed', { completed: 'completed' })
+        .groupBy('r.id')
+        .orderBy('r.createdAt', 'DESC')
+        .limit(5)
+        .getRawMany(),
+
+      this.tcRepo
+        .createQueryBuilder('tc')
+        .innerJoin('test_run_items', 'tri', 'tri.testCaseId = tc.id')
+        .select('COUNT(DISTINCT tc.id)', 'count')
+        .where('tc.projectId = :projectId', { projectId })
+        .andWhere('tc.status = :active', { active: 'active' })
+        .getRawOne(),
+
+      this.tcRepo.count({ where: { projectId, status: 'active' } }),
+
+      this.tagRepo
+        .createQueryBuilder('tag')
+        .leftJoin('test_case_tags', 'tct', 'tct.tagId = tag.id')
+        .select('tag.id', 'id')
+        .addSelect('tag.name', 'name')
+        .addSelect('tag.color', 'color')
+        .addSelect('COUNT(tct.testCaseId)', 'count')
+        .where('tag.projectId = :projectId', { projectId })
+        .groupBy('tag.id')
+        .orderBy('count', 'DESC')
+        .limit(8)
+        .getRawMany(),
+
+      this.folderRepo
+        .createQueryBuilder('f')
+        .leftJoin('test_cases', 'tc', 'tc.folderId = f.id')
+        .select('f.id', 'id')
+        .addSelect('f.name', 'name')
+        .addSelect('COUNT(tc.id)', 'testCaseCount')
+        .where('f.projectId = :projectId', { projectId })
+        .andWhere('f.parentId IS NULL')
+        .groupBy('f.id')
+        .orderBy('f.position', 'ASC')
+        .getRawMany(),
+
+      this.runItemRepo
+        .createQueryBuilder('item')
+        .innerJoin('item.testRun', 'run')
+        .select('item.assignedTo', 'assignedTo')
+        .addSelect('COUNT(item.id)', 'total')
+        .addSelect(
+          `SUM(CASE WHEN item.executionStatus NOT IN ('not_executed') THEN 1 ELSE 0 END)`,
+          'done',
+        )
+        .where('run.projectId = :projectId', { projectId })
+        .andWhere('run.status = :inProgress', { inProgress: 'in_progress' })
+        .andWhere('item.assignedTo IS NOT NULL')
+        .groupBy('item.assignedTo')
+        .getRawMany(),
+    ]);
+
+    const tcByStatus = { draft: 0, active: 0, deprecated: 0 };
+    tcByStatusRaw.forEach((r) => { tcByStatus[r.status] = Number(r.count); });
+
+    const tcByPriority = { low: 0, medium: 0, high: 0, critical: 0 };
+    tcByPriorityRaw.forEach((r) => { tcByPriority[r.priority] = Number(r.count); });
+
+    const runByStatus = { not_started: 0, in_progress: 0, completed: 0 };
+    runByStatusRaw.forEach((r) => { runByStatus[r.status] = Number(r.count); });
+
+    return {
+      testCases: {
+        total: tcTotal,
+        byStatus: tcByStatus,
+        byPriority: tcByPriority,
+        recentlyAdded: recentTcs,
+      },
+      testRuns: {
+        total: runTotal,
+        byStatus: runByStatus,
+        recent: recentRunsRaw.map((r) => ({
+          id: r.id,
+          name: r.name,
+          status: r.status,
+          createdAt: r.createdAt,
+          itemCount: Number(r.itemCount),
+          passCount: Number(r.passCount),
+          failCount: Number(r.failCount),
+          skipCount: Number(r.skipCount),
+          errorCount: Number(r.errorCount),
+        })),
+        passRateTrend: completedRunsRaw.map((r) => ({
+          id: r.id,
+          name: r.name,
+          createdAt: r.createdAt,
+          passRate: Number(r.itemCount) > 0
+            ? Math.round((Number(r.passCount) / Number(r.itemCount)) * 100)
+            : 0,
+        })),
+      },
+      coverage: {
+        coveredTcCount: Number(coveredRaw?.count ?? 0),
+        activeTcCount,
+      },
+      tags: tagsRaw.map((t) => ({
+        id: t.id,
+        name: t.name,
+        color: t.color,
+        count: Number(t.count),
+      })),
+      folderBreakdown: folderBreakdownRaw.map((f) => ({
+        id: f.id,
+        name: f.name,
+        testCaseCount: Number(f.testCaseCount),
+      })),
+      teamWorkload: teamWorkloadRaw.map((w) => ({
+        assignedTo: w.assignedTo,
+        total: Number(w.total),
+        done: Number(w.done),
+      })),
+    };
   }
 
   private slugify(name: string): string {

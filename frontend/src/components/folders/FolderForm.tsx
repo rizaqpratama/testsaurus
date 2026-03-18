@@ -3,8 +3,8 @@
 import { useState } from 'react';
 import { foldersApi } from '@/lib/api/folders';
 import type { Folder } from '@/types';
-import Input from '@/components/ui/input';
-import Button from '@/components/ui/button';
+import Input from '@/components/ui/Input';
+import Button from '@/components/ui/Button';
 
 interface FolderFormProps {
   projectId: number;

@@ -53,6 +53,65 @@ export interface TestCase {
   updatedAt: string;
 }
 
+export type TestRunStatus = 'not_started' | 'in_progress' | 'completed';
+export type ExecutionStatus = 'not_executed' | 'passed' | 'failed' | 'skipped' | 'error' | 'other';
+
+export interface TestRunArtifact {
+  id: number;
+  testRunItemId: number;
+  originalName: string;
+  storedName: string;
+  mimeType: string;
+  size: number;
+  createdAt: string;
+}
+
+export interface TestRunItem {
+  id: number;
+  testRunId: number;
+  testCaseId: number;
+  executionStatus: ExecutionStatus;
+  assignedTo: string | null;
+  notes: string | null;
+  testCase: TestCase;
+  artifacts: TestRunArtifact[];
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface TestRun {
+  id: number;
+  name: string;
+  description: string | null;
+  status: TestRunStatus;
+  projectId: number;
+  items: TestRunItem[];
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ProjectStats {
+  testCases: {
+    total: number;
+    byStatus: { draft: number; active: number; deprecated: number };
+    byPriority: { low: number; medium: number; high: number; critical: number };
+    recentlyAdded: Pick<TestCase, 'id' | 'refId' | 'title' | 'status' | 'priority' | 'createdAt'>[];
+  };
+  testRuns: {
+    total: number;
+    byStatus: { not_started: number; in_progress: number; completed: number };
+    recent: {
+      id: number; name: string; status: TestRunStatus; createdAt: string;
+      itemCount: number; passCount: number; failCount: number; skipCount: number; errorCount: number;
+    }[];
+    passRateTrend: { id: number; name: string; createdAt: string; passRate: number }[];
+  };
+  coverage: { coveredTcCount: number; activeTcCount: number };
+  tags: { id: number; name: string; color: string; count: number }[];
+  folderBreakdown: { id: number; name: string; testCaseCount: number }[];
+  teamWorkload: { assignedTo: string; total: number; done: number }[];
+}
+
 export interface PaginatedResponse<T> {
   data: T[];
   meta: {

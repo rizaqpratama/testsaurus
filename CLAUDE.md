@@ -107,6 +107,18 @@ POST   /api/v1/projects/:projectId/tags
 DELETE /api/v1/tags/:id
 ```
 
+**Test Runs** — `src/test-runs/`
+```
+GET    /api/v1/projects/:projectId/test-runs          list runs (newest first)
+POST   /api/v1/projects/:projectId/test-runs          create run (body: name, description?, testCaseIds[])
+GET    /api/v1/test-runs/:id                          get run with items + artifacts
+PATCH  /api/v1/test-runs/:id                          update name/description/status
+DELETE /api/v1/test-runs/:id                          delete run (cascade)
+PATCH  /api/v1/test-run-items/:id                     update executionStatus/assignedTo/notes
+POST   /api/v1/test-run-items/:id/artifacts           upload file (multipart, field: "file")
+DELETE /api/v1/test-run-artifacts/:id                 delete artifact + file from disk
+```
+
 ### Data Model
 
 ```
@@ -127,6 +139,21 @@ TestCase
 
 Tag
   id, name, projectId, color
+
+TestRun
+  id, name, description, projectId
+  status: 'not_started' | 'in_progress' | 'completed'
+  → items: TestRunItem[]
+
+TestRunItem
+  id, testRunId, testCaseId
+  executionStatus: 'not_executed' | 'passed' | 'failed' | 'skipped' | 'error' | 'other'
+  assignedTo (nullable string), notes (nullable text)
+  → artifacts: TestRunArtifact[]
+
+TestRunArtifact
+  id, testRunItemId, originalName, storedName, mimeType, size
+  Files stored at backend/uploads/, served at GET /uploads/<storedName>
 ```
 
 ### Adding a new backend module
@@ -193,6 +220,9 @@ Use `r.data` to access the payload and `r.meta` for pagination info.
 ---
 
 ## Important Patterns & Gotchas
+
+### Frontend file naming convention
+All frontend component files use **PascalCase** (`Button.tsx`, `EmptyState.tsx`). This applies to everything under `src/components/` and `src/app/`. Non-component utility/config files (e.g. `gherkin-lang.ts`) use kebab-case. Next.js route segments (`page.tsx`, `layout.tsx`, `globals.css`) follow Next.js conventions and stay lowercase.
 
 ### useSearchParams requires Suspense
 Any page/component using `useSearchParams()` **must** be wrapped in `<Suspense>`, otherwise the page loads forever in Next.js App Router.

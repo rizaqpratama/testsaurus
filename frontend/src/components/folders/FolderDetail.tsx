@@ -5,7 +5,7 @@ import Link from 'next/link';
 import ReactMarkdown from 'react-markdown';
 import type { Folder, TestCase } from '@/types';
 import { foldersApi } from '@/lib/api/folders';
-import Badge from '@/components/ui/badge';
+import Badge from '@/components/ui/Badge';
 
 const STATUS_COLORS: Record<string, string> = {
   draft: '#94a3b8',

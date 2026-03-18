@@ -3,7 +3,7 @@
 import { useState, useRef } from 'react';
 import Link from 'next/link';
 import type { Folder, TestCase } from '@/types';
-import Badge from '@/components/ui/badge';
+import Badge from '@/components/ui/Badge';
 import FolderForm from '@/components/folders/FolderForm';
 import { testCasesApi } from '@/lib/api/test-cases';
 import { foldersApi } from '@/lib/api/folders';

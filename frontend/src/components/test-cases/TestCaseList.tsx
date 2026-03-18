@@ -4,9 +4,9 @@ import Link from 'next/link';
 import { useRouter, useSearchParams, usePathname } from 'next/navigation';
 import { useCallback } from 'react';
 import type { TestCase } from '@/types';
-import Badge from '@/components/ui/badge';
-import Button from '@/components/ui/button';
-import EmptyState from '@/components/ui/empty-state';
+import Badge from '@/components/ui/Badge';
+import Button from '@/components/ui/Button';
+import EmptyState from '@/components/ui/EmptyState';
 
 const STATUS_COLORS: Record<string, string> = {
   draft: '#94a3b8',

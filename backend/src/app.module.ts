@@ -5,6 +5,7 @@ import { ProjectsModule } from './projects/projects.module';
 import { FoldersModule } from './folders/folders.module';
 import { TestCasesModule } from './test-cases/test-cases.module';
 import { TagsModule } from './tags/tags.module';
+import { TestRunsModule } from './test-runs/test-runs.module';
 
 @Module({
   imports: [
@@ -14,6 +15,7 @@ import { TagsModule } from './tags/tags.module';
     FoldersModule,
     TestCasesModule,
     TagsModule,
+    TestRunsModule,
   ],
 })
 export class AppModule {}

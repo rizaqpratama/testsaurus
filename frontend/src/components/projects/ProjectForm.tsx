@@ -3,8 +3,8 @@
 import { useState } from 'react';
 import { projectsApi } from '@/lib/api/projects';
 import type { Project } from '@/types';
-import Input from '@/components/ui/input';
-import Button from '@/components/ui/button';
+import Input from '@/components/ui/Input';
+import Button from '@/components/ui/Button';
 
 const COLORS = ['#6366f1', '#ec4899', '#f59e0b', '#10b981', '#3b82f6', '#8b5cf6', '#ef4444', '#14b8a6'];
 

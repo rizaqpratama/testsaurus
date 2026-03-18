@@ -1,14 +1,73 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import Link from 'next/link';
-import { usePathname } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
 import { useAppStore } from '@/store';
 import { projectsApi } from '@/lib/api/projects';
 import { foldersApi } from '@/lib/api/folders';
 import type { Project, Folder } from '@/types';
 import { cn } from '@/lib/cn';
-import Button from '@/components/ui/button';
+
+// ─── Icons ────────────────────────────────────────────────────────────────────
+
+function IconTestCases({ className }: { className?: string }) {
+  return (
+    <svg className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor">
+      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2" />
+    </svg>
+  );
+}
+
+function IconTestRuns({ className }: { className?: string }) {
+  return (
+    <svg className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor">
+      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4" />
+    </svg>
+  );
+}
+
+function IconReport({ className }: { className?: string }) {
+  return (
+    <svg className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor">
+      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z" />
+    </svg>
+  );
+}
+
+function IconEmbedded({ className }: { className?: string }) {
+  return (
+    <svg className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor">
+      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10 20l4-16m4 4l4 4-4 4M6 16l-4-4 4-4" />
+    </svg>
+  );
+}
+
+function IconSettings({ className }: { className?: string }) {
+  return (
+    <svg className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor">
+      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" /><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+    </svg>
+  );
+}
+
+function IconChevron({ className }: { className?: string }) {
+  return (
+    <svg className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor">
+      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
+    </svg>
+  );
+}
+
+function IconFolder({ className }: { className?: string }) {
+  return (
+    <svg className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor">
+      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 7a2 2 0 012-2h4l2 2h8a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2V7z" />
+    </svg>
+  );
+}
+
+// ─── Folder tree ──────────────────────────────────────────────────────────────
 
 function FolderNode({
   folder,
@@ -21,48 +80,34 @@ function FolderNode({
 }) {
   const [expanded, setExpanded] = useState(true);
   const { activeFolderId, setActiveFolder } = useAppStore();
-  const pathname = usePathname();
-
   const hasChildren = folder.children && folder.children.length > 0;
 
   return (
     <div>
       <div
         className={cn(
-          'flex items-center gap-1 px-2 py-1 rounded-md text-sm cursor-pointer group',
+          'flex items-center gap-1 py-1 rounded-md text-sm cursor-pointer group',
           activeFolderId === folder.id
-            ? 'bg-brand-50 text-brand-700'
+            ? 'bg-brand-50 text-brand-700 dark:bg-brand-900/20 dark:text-brand-400'
             : 'text-gray-600 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-800',
         )}
-        style={{ paddingLeft: `${8 + depth * 16}px` }}
+        style={{ paddingLeft: `${12 + depth * 14}px`, paddingRight: '8px' }}
         onClick={() => setActiveFolder(folder.id)}
       >
         {hasChildren ? (
           <button
-            onClick={(e) => {
-              e.stopPropagation();
-              setExpanded((v) => !v);
-            }}
-            className="text-gray-400 dark:text-gray-600 hover:text-gray-600 dark:hover:text-gray-400"
+            onClick={(e) => { e.stopPropagation(); setExpanded((v) => !v); }}
+            className="text-gray-400 dark:text-gray-600 hover:text-gray-600 dark:hover:text-gray-400 shrink-0"
           >
-            <svg
-              className={cn('w-3 h-3 transition-transform', expanded && 'rotate-90')}
-              fill="none"
-              viewBox="0 0 24 24"
-              stroke="currentColor"
-            >
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
-            </svg>
+            <IconChevron className={cn('w-3 h-3 transition-transform', expanded && 'rotate-90')} />
           </button>
         ) : (
-          <span className="w-3" />
+          <span className="w-3 shrink-0" />
         )}
-        <svg className="w-4 h-4 shrink-0 text-gray-400 dark:text-gray-600" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 7a2 2 0 012-2h4l2 2h8a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2V7z" />
-        </svg>
+        <IconFolder className="w-3.5 h-3.5 shrink-0 text-gray-400 dark:text-gray-600" />
         <Link
           href={`/projects/${projectId}/test-cases?folderId=${folder.id}`}
-          className="flex-1 truncate"
+          className="flex-1 truncate text-xs"
           onClick={() => setActiveFolder(folder.id)}
         >
           {folder.name}
@@ -79,104 +124,288 @@ function FolderNode({
   );
 }
 
-function ProjectSection({ project }: { project: Project }) {
-  const [folders, setFolders] = useState<Folder[]>([]);
-  const [expanded, setExpanded] = useState(true);
-  const { activeProjectId, setActiveProject, openModal } = useAppStore();
-  const isActive = activeProjectId === project.id;
+// ─── Nav item ─────────────────────────────────────────────────────────────────
 
-  useEffect(() => {
-    if (isActive) {
-      foldersApi.getTree(project.id).then((r) => setFolders(r.data));
-    }
-  }, [isActive, project.id]);
+function NavItem({
+  href,
+  icon,
+  label,
+  isActive,
+  disabled,
+  badge,
+  children,
+}: {
+  href: string;
+  icon: React.ReactNode;
+  label: string;
+  isActive?: boolean;
+  disabled?: boolean;
+  badge?: string;
+  children?: React.ReactNode;
+}) {
+  const [expanded, setExpanded] = useState(true);
+  const hasChildren = !!children;
 
   return (
-    <div className="mb-1">
+    <div>
       <div
         className={cn(
-          'flex items-center gap-2 px-2 py-1.5 rounded-md cursor-pointer group',
-          isActive ? 'bg-brand-100 text-brand-800' : 'text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-800',
+          'flex items-center gap-2 px-2 py-1.5 rounded-md text-sm group',
+          isActive
+            ? 'bg-brand-50 text-brand-700 dark:bg-brand-900/20 dark:text-brand-400'
+            : disabled
+            ? 'text-gray-400 dark:text-gray-600 cursor-default'
+            : 'text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-800 cursor-pointer',
         )}
-        onClick={() => setActiveProject(project.id)}
       >
-        <button
-          onClick={(e) => {
-            e.stopPropagation();
-            setExpanded((v) => !v);
-          }}
-          className="text-gray-400 dark:text-gray-600"
-        >
-          <svg
-            className={cn('w-3 h-3 transition-transform', expanded && 'rotate-90')}
-            fill="none"
-            viewBox="0 0 24 24"
-            stroke="currentColor"
+        {hasChildren && (
+          <button
+            onClick={() => setExpanded((v) => !v)}
+            className="text-gray-400 shrink-0 -ml-1"
           >
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
-          </svg>
-        </button>
-        <span
-          className="w-3 h-3 rounded-full shrink-0"
-          style={{ backgroundColor: project.color }}
-        />
-        <Link
-          href={`/projects/${project.id}/test-cases`}
-          className="flex-1 truncate text-sm font-medium"
-          onClick={() => setActiveProject(project.id)}
-        >
-          {project.name}
-        </Link>
-        <button
-          className="hidden group-hover:flex text-gray-400 dark:text-gray-600 hover:text-brand-500 ml-auto"
-          title="Add folder"
-          onClick={(e) => {
-            e.stopPropagation();
-            openModal('create-folder', { projectId: project.id });
-          }}
-        >
-          <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
-          </svg>
-        </button>
+            <IconChevron className={cn('w-3 h-3 transition-transform', expanded && 'rotate-90')} />
+          </button>
+        )}
+        <span className={cn('shrink-0', isActive ? 'text-brand-600 dark:text-brand-400' : disabled ? 'text-gray-400 dark:text-gray-600' : 'text-gray-500 dark:text-gray-400')}>
+          {icon}
+        </span>
+        {disabled ? (
+          <span className="flex-1 truncate font-medium">{label}</span>
+        ) : (
+          <Link href={href} className="flex-1 truncate font-medium">
+            {label}
+          </Link>
+        )}
+        {badge && (
+          <span className="text-[10px] px-1 py-0.5 rounded bg-gray-100 dark:bg-gray-800 text-gray-400 dark:text-gray-500 font-medium shrink-0">
+            {badge}
+          </span>
+        )}
       </div>
-      {expanded && isActive && (
-        <div className="ml-2">
+      {hasChildren && expanded && (
+        <div className="mt-0.5">{children}</div>
+      )}
+    </div>
+  );
+}
+
+// ─── Project navigation ────────────────────────────────────────────────────────
+
+function ProjectNav({ project, folders }: { project: Project; folders: Folder[] }) {
+  const pathname = usePathname();
+  const { openModal } = useAppStore();
+
+  const isTestCases = pathname.includes('/test-cases');
+  const isTestRuns = pathname.includes('/test-runs');
+
+  return (
+    <div className="space-y-0.5">
+      <NavItem
+        href={`/projects/${project.id}/test-cases`}
+        icon={<IconTestCases className="w-4 h-4" />}
+        label="Test Cases"
+        isActive={isTestCases}
+      >
+        <div className="pb-1">
           {folders.map((f) => (
             <FolderNode key={f.id} folder={f} projectId={project.id} />
           ))}
+          <button
+            className="flex items-center gap-1.5 pl-3 py-1 text-xs text-gray-400 dark:text-gray-600 hover:text-brand-500 dark:hover:text-brand-400 w-full"
+            onClick={() => openModal('create-folder', { projectId: project.id })}
+          >
+            <svg className="w-3 h-3" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
+            </svg>
+            Add folder
+          </button>
+        </div>
+      </NavItem>
+
+      <NavItem
+        href={`/projects/${project.id}/test-runs`}
+        icon={<IconTestRuns className="w-4 h-4" />}
+        label="Test Runs"
+        isActive={isTestRuns}
+      />
+
+      <NavItem
+        href={`/projects/${project.id}/reports`}
+        icon={<IconReport className="w-4 h-4" />}
+        label="Report"
+        disabled
+        badge="soon"
+      />
+
+      <NavItem
+        href={`/projects/${project.id}/embedded-scenarios`}
+        icon={<IconEmbedded className="w-4 h-4" />}
+        label="Embedded Scenario"
+        disabled
+        badge="soon"
+      />
+
+      <div className="my-2 border-t border-gray-100 dark:border-gray-800" />
+
+      <NavItem
+        href="/settings"
+        icon={<IconSettings className="w-4 h-4" />}
+        label="Settings"
+        isActive={pathname === '/settings'}
+      />
+    </div>
+  );
+}
+
+// ─── Project picker ────────────────────────────────────────────────────────────
+
+function ProjectPicker({
+  projects,
+  activeProjectId,
+  onSelect,
+  onNew,
+}: {
+  projects: Project[];
+  activeProjectId: number | null;
+  onSelect: (id: number) => void;
+  onNew: () => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+  const active = projects.find((p) => p.id === activeProjectId) ?? null;
+
+  // Close on outside click
+  useEffect(() => {
+    function handler(e: MouseEvent) {
+      if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false);
+    }
+    document.addEventListener('mousedown', handler);
+    return () => document.removeEventListener('mousedown', handler);
+  }, []);
+
+  return (
+    <div ref={ref} className="relative">
+      {/* Trigger */}
+      <button
+        className={cn(
+          'w-full flex items-center gap-2 px-2 py-1.5 rounded-md text-sm text-left',
+          'border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900',
+          'hover:border-gray-300 dark:hover:border-gray-600 transition-colors',
+        )}
+        onClick={() => setOpen((v) => !v)}
+      >
+        {active ? (
+          <>
+            <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ backgroundColor: active.color }} />
+            <span className="flex-1 truncate text-gray-800 dark:text-gray-200 font-medium">{active.name}</span>
+          </>
+        ) : (
+          <span className="flex-1 truncate text-gray-400 dark:text-gray-500">Select project…</span>
+        )}
+        <svg className={cn('w-3.5 h-3.5 text-gray-400 shrink-0 transition-transform', open && 'rotate-180')} fill="none" viewBox="0 0 24 24" stroke="currentColor">
+          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
+        </svg>
+      </button>
+
+      {/* Dropdown */}
+      {open && (
+        <div className="absolute left-0 right-0 top-full mt-1 z-50 rounded-md border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 shadow-lg py-1 max-h-64 overflow-y-auto">
+          {projects.length === 0 ? (
+            <p className="text-xs text-gray-400 px-3 py-2">No projects yet</p>
+          ) : (
+            projects.map((p) => (
+              <button
+                key={p.id}
+                className={cn(
+                  'w-full flex items-center gap-2 px-3 py-1.5 text-sm text-left',
+                  activeProjectId === p.id
+                    ? 'bg-brand-50 dark:bg-brand-900/20 text-brand-800 dark:text-brand-300 font-medium'
+                    : 'text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-800',
+                )}
+                onClick={() => { onSelect(p.id); setOpen(false); }}
+              >
+                <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ backgroundColor: p.color }} />
+                <span className="flex-1 truncate">{p.name}</span>
+                {activeProjectId === p.id && (
+                  <svg className="w-3.5 h-3.5 text-brand-500 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M5 13l4 4L19 7" />
+                  </svg>
+                )}
+              </button>
+            ))
+          )}
+          <div className="border-t border-gray-100 dark:border-gray-800 mt-1 pt-1">
+            <button
+              className="w-full flex items-center gap-2 px-3 py-1.5 text-sm text-gray-500 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-800"
+              onClick={() => { onNew(); setOpen(false); }}
+            >
+              <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
+              </svg>
+              New project
+            </button>
+          </div>
         </div>
       )}
     </div>
   );
 }
 
+// ─── Sidebar ──────────────────────────────────────────────────────────────────
+
 export default function Sidebar() {
   const [projects, setProjects] = useState<Project[]>([]);
-  const { sidebarCollapsed, toggleSidebar, openModal, projectsVersion } = useAppStore();
-
-  const loadProjects = () => {
-    projectsApi.list().then((r) => setProjects(r.data));
-  };
+  const [folders, setFolders] = useState<Folder[]>([]);
+  const { activeProjectId, setActiveProject, sidebarCollapsed, toggleSidebar, openModal, projectsVersion } = useAppStore();
+  const router = useRouter();
 
   useEffect(() => {
-    loadProjects();
+    projectsApi.list().then((r) => setProjects(r.data));
   }, [projectsVersion]);
+
+  useEffect(() => {
+    if (activeProjectId) {
+      foldersApi.getTree(activeProjectId).then((r) => setFolders(r.data));
+    } else {
+      setFolders([]);
+    }
+  }, [activeProjectId]);
+
+  const activeProject = projects.find((p) => p.id === activeProjectId) ?? null;
 
   if (sidebarCollapsed) {
     return (
-      <div className="w-12 border-r border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 flex flex-col items-center py-3 gap-3">
+      <div className="w-12 border-r border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 flex flex-col items-center py-3 gap-4">
         <button onClick={toggleSidebar} className="text-gray-400 dark:text-gray-500 hover:text-gray-600 dark:hover:text-gray-300">
           <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 6h16M4 12h16M4 18h16" />
           </svg>
         </button>
+        {activeProject && (
+          <>
+            <div className="w-px h-4 bg-gray-200 dark:bg-gray-700" />
+            <Link href={`/projects/${activeProject.id}/test-cases`} title="Test Cases">
+              <IconTestCases className="w-5 h-5 text-gray-500 dark:text-gray-400 hover:text-brand-600" />
+            </Link>
+            <Link href={`/projects/${activeProject.id}/test-runs`} title="Test Runs">
+              <IconTestRuns className="w-5 h-5 text-gray-500 dark:text-gray-400 hover:text-brand-600" />
+            </Link>
+            <IconReport className="w-5 h-5 text-gray-300 dark:text-gray-600" />
+            <IconEmbedded className="w-5 h-5 text-gray-300 dark:text-gray-600" />
+            <div className="mt-auto">
+              <Link href="/settings" title="Settings">
+                <IconSettings className="w-5 h-5 text-gray-500 dark:text-gray-400 hover:text-brand-600" />
+              </Link>
+            </div>
+          </>
+        )}
       </div>
     );
   }
 
   return (
     <aside className="w-64 border-r border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 flex flex-col shrink-0">
+      {/* Header */}
       <div className="flex items-center justify-between px-4 py-3 border-b border-gray-100 dark:border-gray-800">
         <Link href="/" className="flex items-center gap-2">
           {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -195,24 +424,31 @@ export default function Sidebar() {
         </button>
       </div>
 
+      {/* Project picker */}
+      <div className="p-2 border-b border-gray-100 dark:border-gray-800">
+        <ProjectPicker
+          projects={projects}
+          activeProjectId={activeProjectId}
+          onSelect={(id) => { setActiveProject(id); router.push(`/projects/${id}`); }}
+          onNew={() => openModal('create-project')}
+        />
+      </div>
+
+      {/* Project navigation */}
       <div className="flex-1 overflow-y-auto p-2">
-        <div className="flex items-center justify-between px-2 py-1 mb-1">
-          <span className="text-xs font-semibold text-gray-400 dark:text-gray-500 uppercase tracking-wider">Projects</span>
-          <button
-            className="text-gray-400 dark:text-gray-500 hover:text-brand-500"
-            title="New project"
-            onClick={() => openModal('create-project')}
-          >
-            <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
-            </svg>
-          </button>
-        </div>
-        {projects.map((p) => (
-          <ProjectSection key={p.id} project={p} />
-        ))}
-        {projects.length === 0 && (
-          <p className="text-xs text-gray-400 dark:text-gray-500 px-2 py-2">No projects yet</p>
+        {activeProject ? (
+          <>
+            <div className="px-2 py-1 mb-2">
+              <span className="text-xs font-semibold text-gray-400 dark:text-gray-500 uppercase tracking-wider truncate block">
+                {activeProject.name}
+              </span>
+            </div>
+            <ProjectNav project={activeProject} folders={folders} />
+          </>
+        ) : (
+          <p className="text-xs text-gray-400 dark:text-gray-500 px-2 py-3 text-center">
+            Select a project to get started
+          </p>
         )}
       </div>
     </aside>

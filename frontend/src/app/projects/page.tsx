@@ -4,8 +4,8 @@ import { useState, useEffect } from 'react';
 import { projectsApi } from '@/lib/api/projects';
 import type { Project } from '@/types';
 import { useAppStore } from '@/store';
-import Button from '@/components/ui/button';
-import EmptyState from '@/components/ui/empty-state';
+import Button from '@/components/ui/Button';
+import EmptyState from '@/components/ui/EmptyState';
 import Link from 'next/link';
 
 export default function ProjectsPage() {

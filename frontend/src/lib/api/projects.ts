@@ -1,5 +1,5 @@
 import { api } from './client';
-import type { Project, ApiResponse, PaginatedResponse, Folder } from '@/types';
+import type { Project, ApiResponse, PaginatedResponse, Folder, ProjectStats } from '@/types';
 
 export const projectsApi = {
   list: () => api.get<ApiResponse<Project[]>>('/projects'),
@@ -12,4 +12,7 @@ export const projectsApi = {
 
   getFolders: (projectId: number) =>
     api.get<ApiResponse<Folder[]>>(`/projects/${projectId}/folders`),
+
+  getStats: (projectId: number) =>
+    api.get<ApiResponse<ProjectStats>>(`/projects/${projectId}/stats`),
 };

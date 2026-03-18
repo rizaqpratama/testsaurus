@@ -4,8 +4,8 @@ import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { useState, useCallback } from 'react';
 import type { TestCase } from '@/types';
-import Badge from '@/components/ui/badge';
-import Button from '@/components/ui/button';
+import Badge from '@/components/ui/Badge';
+import Button from '@/components/ui/Button';
 import { injectTagsIntoContent, compileScenarioOutline } from '@/lib/gherkin';
 import type { CompiledScenario } from '@/lib/gherkin';
 

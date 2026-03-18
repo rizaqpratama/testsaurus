@@ -7,7 +7,7 @@ import { foldersApi } from '@/lib/api/folders';
 import { testCasesApi } from '@/lib/api/test-cases';
 import type { Folder, TestCase } from '@/types';
 import ProjectTree from '@/components/test-cases/ProjectTree';
-import Button from '@/components/ui/button';
+import Button from '@/components/ui/Button';
 import Spinner from '@/components/ui/spinner';
 
 export default function TestCasesPage() {

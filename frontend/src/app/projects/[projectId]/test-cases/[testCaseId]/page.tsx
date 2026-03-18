@@ -7,7 +7,7 @@ import type { TestCase } from '@/types';
 import TestCaseDetail from '@/components/test-cases/TestCaseDetail';
 import ConfirmDialog from '@/components/ui/ConfirmDialog';
 import Spinner from '@/components/ui/spinner';
-import Button from '@/components/ui/button';
+import Button from '@/components/ui/Button';
 
 export default function TestCaseViewPage() {
   const params = useParams();

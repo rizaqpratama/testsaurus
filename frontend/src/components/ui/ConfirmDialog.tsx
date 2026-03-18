@@ -1,7 +1,7 @@
 'use client';
 
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from './dialog';
-import Button from './button';
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from './Dialog';
+import Button from './Button';
 
 interface ConfirmDialogProps {
   open: boolean;
