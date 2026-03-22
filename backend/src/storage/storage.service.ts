@@ -1,0 +1,71 @@
+import { Injectable, OnModuleInit, Logger } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import {
+  S3Client,
+  PutObjectCommand,
+  DeleteObjectCommand,
+  GetObjectCommand,
+  CreateBucketCommand,
+  HeadBucketCommand,
+} from '@aws-sdk/client-s3';
+import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
+
+@Injectable()
+export class StorageService implements OnModuleInit {
+  private readonly logger = new Logger(StorageService.name);
+  private readonly client: S3Client;
+  private readonly bucket: string;
+
+  constructor(private readonly config: ConfigService) {
+    this.bucket = this.config.get<string>('S3_BUCKET', 'testsaurus');
+    this.client = new S3Client({
+      endpoint: this.config.get<string>('S3_ENDPOINT', 'http://localhost:9000'),
+      region: this.config.get<string>('S3_REGION', 'us-east-1'),
+      credentials: {
+        accessKeyId: this.config.get<string>('S3_ACCESS_KEY', 'rustfsadmin'),
+        secretAccessKey: this.config.get<string>('S3_SECRET_KEY', 'rustfsadmin'),
+      },
+      forcePathStyle: true,
+    });
+  }
+
+  async onModuleInit() {
+    try {
+      await this.client.send(new HeadBucketCommand({ Bucket: this.bucket }));
+    } catch {
+      try {
+        await this.client.send(new CreateBucketCommand({ Bucket: this.bucket }));
+        this.logger.log(`Bucket "${this.bucket}" created`);
+      } catch (err: any) {
+        if (err?.Code !== 'BucketAlreadyOwnedByYou') {
+          this.logger.error(`Failed to create bucket "${this.bucket}"`, err);
+        }
+      }
+    }
+  }
+
+  async upload(buffer: Buffer, key: string, mimeType: string): Promise<void> {
+    await this.client.send(
+      new PutObjectCommand({
+        Bucket: this.bucket,
+        Key: key,
+        Body: buffer,
+        ContentType: mimeType,
+      }),
+    );
+  }
+
+  async delete(key: string): Promise<void> {
+    await this.client.send(
+      new DeleteObjectCommand({ Bucket: this.bucket, Key: key }),
+    );
+  }
+
+  async getPresignedUrl(key: string, expiresIn = 3600): Promise<string> {
+    return getSignedUrl(
+      this.client,
+      new GetObjectCommand({ Bucket: this.bucket, Key: key }),
+      { expiresIn },
+    );
+  }
+}

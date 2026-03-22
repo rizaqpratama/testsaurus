@@ -23,6 +23,75 @@ export function parseSteps(content: string): string[] {
     .filter((line) => /^\s*(Given|When|Then|And|But)\s+/i.test(line));
 }
 
+export interface ParsedScenario {
+  title: string;
+  content: string;
+}
+
+export interface ParsedFeature {
+  featureTitle: string;
+  background: string | null;
+  scenarios: ParsedScenario[];
+}
+
+/**
+ * Parses a .feature file into its Feature title, optional Background block,
+ * and individual Scenario / Scenario Outline blocks.
+ */
+export function parseFeatureFile(text: string): ParsedFeature {
+  const lines = text.split('\n');
+  let featureTitle = '';
+  let background: string | null = null;
+  const scenarios: ParsedScenario[] = [];
+
+  const isScenarioLine = (l: string) =>
+    /^\s*(Scenario Outline|Scenario Outline Template|Scenario|Example)\s*:/i.test(l);
+  const isBlockBoundary = (l: string) =>
+    isScenarioLine(l) || /^\s*(Rule)\s*:/i.test(l);
+
+  let i = 0;
+
+  // Find Feature line
+  while (i < lines.length) {
+    const m = lines[i].match(/^\s*Feature\s*:\s*(.*)/i);
+    if (m) { featureTitle = m[1].trim(); i++; break; }
+    i++;
+  }
+
+  // Scan for Background and Scenarios
+  while (i < lines.length) {
+    const line = lines[i];
+
+    if (/^\s*Background\s*:/i.test(line)) {
+      const bgLines: string[] = [line];
+      i++;
+      while (i < lines.length && !isBlockBoundary(lines[i])) {
+        bgLines.push(lines[i]);
+        i++;
+      }
+      background = bgLines.join('\n').trim();
+      continue;
+    }
+
+    if (isScenarioLine(line)) {
+      const titleMatch = line.match(/^\s*(?:Scenario Outline Template|Scenario Outline|Scenario|Example)\s*:\s*(.*)/i);
+      const title = titleMatch ? titleMatch[1].trim() : 'Untitled';
+      const scenarioLines: string[] = [line];
+      i++;
+      while (i < lines.length && !isBlockBoundary(lines[i])) {
+        scenarioLines.push(lines[i]);
+        i++;
+      }
+      scenarios.push({ title, content: scenarioLines.join('\n').trim() });
+      continue;
+    }
+
+    i++;
+  }
+
+  return { featureTitle, background, scenarios };
+}
+
 export interface CompiledScenario {
   title: string;
   steps: string[];
@@ -77,6 +146,72 @@ export function compileScenarioOutline(content: string): CompiledScenario[] | nu
       rowData,
     };
   });
+}
+
+// ─── Embedded scenario expansion ────────────────────────────────────────────
+
+export interface ExpandedStep {
+  text: string;
+  /** Title of the embedded scenario this step came from (if any). */
+  fromEmbedded?: string;
+  /** True when the call() target was not found or a circular reference was detected. */
+  isMissing?: boolean;
+}
+
+const CALL_PATTERN = /^\s*(?:Given|When|Then|And|But)\s+call\s*\(\s*"([^"]+)"\s*\)/i;
+
+/** Returns the list of embedded scenario names referenced via `When call("name")` in the content. */
+export function parseEmbeddedCalls(content: string): string[] {
+  return parseSteps(content)
+    .map((line) => line.match(CALL_PATTERN)?.[1])
+    .filter((name): name is string => name !== undefined);
+}
+
+/**
+ * Recursively replaces `call("name")` steps with the actual steps from the
+ * named embedded scenario.
+ *
+ * @param steps     Raw Gherkin step lines to expand.
+ * @param embeddedMap  Map from lowercased title → step lines of that embedded scenario.
+ * @param seen      Titles currently on the call stack (for circular-ref detection).
+ * @param maxDepth  Hard recursion limit.
+ */
+export function expandEmbeddedCalls(
+  steps: string[],
+  embeddedMap: Map<string, string[]>,
+  seen: Set<string> = new Set(),
+  maxDepth = 10,
+): ExpandedStep[] {
+  if (maxDepth <= 0) return steps.map((text) => ({ text }));
+
+  const result: ExpandedStep[] = [];
+
+  for (const step of steps) {
+    const m = step.match(CALL_PATTERN);
+    if (!m) {
+      result.push({ text: step });
+      continue;
+    }
+
+    const calledName = m[1];
+    const key = calledName.toLowerCase();
+    const embeddedSteps = embeddedMap.get(key);
+
+    if (!embeddedSteps || seen.has(key)) {
+      // Missing or circular → show original step with warning flag
+      result.push({ text: step, fromEmbedded: calledName, isMissing: true });
+      continue;
+    }
+
+    const nextSeen = new Set(seen);
+    nextSeen.add(key);
+
+    for (const s of expandEmbeddedCalls(embeddedSteps, embeddedMap, nextSeen, maxDepth - 1)) {
+      result.push({ text: s.text, fromEmbedded: s.fromEmbedded ?? calledName, isMissing: s.isMissing });
+    }
+  }
+
+  return result;
 }
 
 /**

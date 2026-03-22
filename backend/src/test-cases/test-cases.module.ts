@@ -6,9 +6,10 @@ import { Tag } from '../tags/tag.entity';
 import { Folder } from '../folders/folder.entity';
 import { TestCasesController } from './test-cases.controller';
 import { TestCasesService } from './test-cases.service';
+import { EmbeddingModule } from '../embedding/embedding.module';
 
 @Module({
-  imports: [TypeOrmModule.forFeature([TestCase, TestCaseMetadata, Tag, Folder])],
+  imports: [TypeOrmModule.forFeature([TestCase, TestCaseMetadata, Tag, Folder]), EmbeddingModule],
   controllers: [TestCasesController],
   providers: [TestCasesService],
   exports: [TestCasesService],

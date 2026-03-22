@@ -1,13 +1,16 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { Injectable, NotFoundException, Optional } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, DataSource } from 'typeorm';
 import { TestCase } from './test-case.entity';
 import { TestCaseMetadata } from './test-case-metadata.entity';
 import { Tag } from '../tags/tag.entity';
 import { Folder } from '../folders/folder.entity';
+import { ProjectMember } from '../users/project-member.entity';
+import { User } from '../users/user.entity';
 import { CreateTestCaseDto } from './dto/create-test-case.dto';
 import { UpdateTestCaseDto } from './dto/update-test-case.dto';
 import { TestCaseQueryDto } from './dto/test-case-query.dto';
+import { EmbeddingService, SimilarTestCase } from '../embedding/embedding.service';
 
 @Injectable()
 export class TestCasesService {
@@ -21,10 +24,11 @@ export class TestCasesService {
     @InjectRepository(Folder)
     private readonly folderRepo: Repository<Folder>,
     private readonly dataSource: DataSource,
+    @Optional() private readonly embeddingService?: EmbeddingService,
   ) {}
 
-  async search(query: TestCaseQueryDto) {
-    const { q, projectId, folderId, status, priority, tags, page = 1, limit = 20 } = query;
+  async search(query: TestCaseQueryDto, currentUser: User | null) {
+    const { q, projectId, folderId, status, priority, tags, isEmbedded, page = 1, limit = 20 } = query;
     const skip = (page - 1) * limit;
 
     const qb = this.repo
@@ -43,6 +47,21 @@ export class TestCasesService {
     if (tags && tags.length > 0) {
       qb.andWhere('tag.name IN (:...tags)', { tags });
     }
+    if (isEmbedded !== undefined) {
+      qb.andWhere('tc.isEmbedded = :isEmbedded', { isEmbedded });
+    }
+
+    // Scope global search to projects the user is a member of (unless super admin or projectId already set)
+    if (!projectId && currentUser && !currentUser.isSuperAdmin) {
+      const memberships = await this.dataSource
+        .getRepository(ProjectMember)
+        .find({ where: { userId: currentUser.id }, select: ['projectId'] });
+      const ids = memberships.map((m) => m.projectId);
+      if (ids.length === 0) {
+        return { data: [], meta: { page, limit, total: 0, pages: 0 } };
+      }
+      qb.andWhere('tc.projectId IN (:...memberProjectIds)', { memberProjectIds: ids });
+    }
 
     qb.orderBy('tc.updatedAt', 'DESC').skip(skip).take(limit);
 
@@ -55,11 +74,11 @@ export class TestCasesService {
   }
 
   async findByProject(projectId: number, query: TestCaseQueryDto) {
-    return this.search({ ...query, projectId });
+    return this.search({ ...query, projectId }, null);
   }
 
   async findByFolder(folderId: number, query: TestCaseQueryDto) {
-    return this.search({ ...query, folderId });
+    return this.search({ ...query, folderId }, null);
   }
 
   async findOne(id: number): Promise<TestCase> {
@@ -69,6 +88,38 @@ export class TestCasesService {
     });
     if (!tc) throw new NotFoundException(`Test case #${id} not found`);
     return tc;
+  }
+
+  async createEmbedded(projectId: number, dto: CreateTestCaseDto): Promise<TestCase> {
+    const tags = dto.tagIds?.length
+      ? await this.tagRepo.findByIds(dto.tagIds)
+      : [];
+
+    const tc = this.repo.create({
+      title: dto.title,
+      content: dto.content || '',
+      status: dto.status as any || 'draft',
+      priority: dto.priority as any || 'medium',
+      isEmbedded: true,
+      folderId: null,
+      projectId,
+      tags,
+    });
+
+    const saved = await this.repo.save(tc);
+    saved.refId = `TC-${saved.id}`;
+    await this.repo.save(saved);
+
+    if (dto.metadata?.length) {
+      const metaEntities = dto.metadata.map((m) =>
+        this.metaRepo.create({ ...m, testCaseId: saved.id }),
+      );
+      await this.metaRepo.save(metaEntities);
+    }
+
+    const result = await this.findOne(saved.id);
+    this.embeddingService?.scheduleEmbed(result.id, result.title, result.content);
+    return result;
   }
 
   async create(folderId: number, dto: CreateTestCaseDto): Promise<TestCase> {
@@ -100,12 +151,21 @@ export class TestCasesService {
       await this.metaRepo.save(metaEntities);
     }
 
-    return this.findOne(saved.id);
+    const result = await this.findOne(saved.id);
+    this.embeddingService?.scheduleEmbed(result.id, result.title, result.content);
+    return result;
   }
 
   async update(id: number, dto: UpdateTestCaseDto): Promise<TestCase> {
     const tc = await this.findOne(id);
     const d = dto as any;
+
+    if (d.folderId !== undefined && d.folderId !== tc.folderId) {
+      const newFolder = await this.folderRepo.findOne({ where: { id: d.folderId } });
+      if (!newFolder) throw new NotFoundException(`Folder #${d.folderId} not found`);
+      d.projectId = newFolder.projectId;
+      tc.folder = newFolder;
+    }
 
     if (d.tagIds !== undefined) {
       tc.tags = d.tagIds.length
@@ -127,7 +187,12 @@ export class TestCasesService {
     Object.assign(tc, rest);
     await this.repo.save(tc);
 
-    return this.findOne(id);
+    const updated = await this.findOne(id);
+    const contentChanged = rest.title !== undefined || rest.content !== undefined;
+    if (contentChanged) {
+      this.embeddingService?.scheduleEmbed(updated.id, updated.title, updated.content);
+    }
+    return updated;
   }
 
   async remove(id: number): Promise<void> {
@@ -168,5 +233,44 @@ export class TestCasesService {
     tc.tags = tc.tags.filter((t) => t.id !== tagId);
     await this.repo.save(tc);
     return this.findOne(testCaseId);
+  }
+
+  async getProjectSteps(projectId: number): Promise<string[]> {
+    const rows = await this.repo.find({
+      where: { projectId },
+      select: ['content'],
+    });
+
+    const stepPattern = /^\s*(Given|When|Then|And|But)\s+.+/i;
+    const seen = new Set<string>();
+
+    for (const row of rows) {
+      if (!row.content) continue;
+      for (const line of row.content.split('\n')) {
+        if (stepPattern.test(line)) {
+          seen.add(line.trim());
+        }
+      }
+    }
+
+    return Array.from(seen).sort();
+  }
+
+  async findSimilar(id: number, limit: number): Promise<SimilarTestCase[]> {
+    const tc = await this.findOne(id);
+    if (!this.embeddingService?.isEnabled) return [];
+    return this.embeddingService.findSimilar(id, tc.projectId, Math.min(limit, 50));
+  }
+
+  async searchSemantic(projectId: number, q: string, limit: number): Promise<SimilarTestCase[]> {
+    if (!this.embeddingService?.isEnabled) return [];
+    return this.embeddingService.searchByText(projectId, q.trim(), Math.min(limit, 50));
+  }
+
+  async reembedProject(projectId: number) {
+    if (!this.embeddingService?.isEnabled) {
+      return { total: 0, succeeded: 0, failed: 0, message: 'Embedding service not available' };
+    }
+    return this.embeddingService.reembedProject(projectId);
   }
 }

@@ -6,6 +6,9 @@ import { usePathname, useRouter } from 'next/navigation';
 import { useAppStore } from '@/store';
 import { projectsApi } from '@/lib/api/projects';
 import { foldersApi } from '@/lib/api/folders';
+import { usersApi } from '@/lib/api/users';
+import { useHasScope } from '@/lib/useProjectScope';
+import { Scope } from '@/lib/scopes';
 import type { Project, Folder } from '@/types';
 import { cn } from '@/lib/cn';
 
@@ -191,12 +194,27 @@ function NavItem({
 
 // ─── Project navigation ────────────────────────────────────────────────────────
 
-function ProjectNav({ project, folders }: { project: Project; folders: Folder[] }) {
+function IconUsers({ className }: { className?: string }) {
+  return (
+    <svg className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor">
+      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4.354a4 4 0 110 5.292M15 21H3v-1a6 6 0 0112 0v1zm0 0h6v-1a6 6 0 00-9-5.197M13 7a4 4 0 11-8 0 4 4 0 018 0z" />
+    </svg>
+  );
+}
+
+function ProjectNav({ project, folders, isSuperAdmin }: {
+  project: Project;
+  folders: Folder[];
+  isSuperAdmin: boolean;
+}) {
   const pathname = usePathname();
   const { openModal } = useAppStore();
+  const canWriteFolders = useHasScope(Scope.WRITE_FOLDERS);
 
   const isTestCases = pathname.includes('/test-cases');
   const isTestRuns = pathname.includes('/test-runs');
+  const isEmbedded = pathname.includes('/embedded-scenarios');
+  const isMembers = pathname.includes('/members');
 
   return (
     <div className="space-y-0.5">
@@ -210,15 +228,17 @@ function ProjectNav({ project, folders }: { project: Project; folders: Folder[] 
           {folders.map((f) => (
             <FolderNode key={f.id} folder={f} projectId={project.id} />
           ))}
-          <button
-            className="flex items-center gap-1.5 pl-3 py-1 text-xs text-gray-400 dark:text-gray-600 hover:text-brand-500 dark:hover:text-brand-400 w-full"
-            onClick={() => openModal('create-folder', { projectId: project.id })}
-          >
-            <svg className="w-3 h-3" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
-            </svg>
-            Add folder
-          </button>
+          {canWriteFolders && (
+            <button
+              className="flex items-center gap-1.5 pl-3 py-1 text-xs text-gray-400 dark:text-gray-600 hover:text-brand-500 dark:hover:text-brand-400 w-full"
+              onClick={() => openModal('create-folder', { projectId: project.id })}
+            >
+              <svg className="w-3 h-3" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
+              </svg>
+              Add folder
+            </button>
+          )}
         </div>
       </NavItem>
 
@@ -240,10 +260,18 @@ function ProjectNav({ project, folders }: { project: Project; folders: Folder[] 
       <NavItem
         href={`/projects/${project.id}/embedded-scenarios`}
         icon={<IconEmbedded className="w-4 h-4" />}
-        label="Embedded Scenario"
-        disabled
-        badge="soon"
+        label="Embedded Scenarios"
+        isActive={isEmbedded}
       />
+
+      {isSuperAdmin && (
+        <NavItem
+          href={`/projects/${project.id}/members`}
+          icon={<IconUsers className="w-4 h-4" />}
+          label="Members"
+          isActive={isMembers}
+        />
+      )}
 
       <div className="my-2 border-t border-gray-100 dark:border-gray-800" />
 
@@ -253,6 +281,23 @@ function ProjectNav({ project, folders }: { project: Project; folders: Folder[] 
         label="Settings"
         isActive={pathname === '/settings'}
       />
+
+      {isSuperAdmin && (
+        <>
+          <NavItem
+            href="/admin/users"
+            icon={<IconUsers className="w-4 h-4" />}
+            label="Users"
+            isActive={pathname.startsWith('/admin/users')}
+          />
+          <NavItem
+            href="/admin/roles"
+            icon={<IconSettings className="w-4 h-4" />}
+            label="Roles"
+            isActive={pathname.startsWith('/admin/roles')}
+          />
+        </>
+      )}
     </div>
   );
 }
@@ -264,11 +309,13 @@ function ProjectPicker({
   activeProjectId,
   onSelect,
   onNew,
+  isSuperAdmin,
 }: {
   projects: Project[];
   activeProjectId: number | null;
   onSelect: (id: number) => void;
   onNew: () => void;
+  isSuperAdmin: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
@@ -335,17 +382,19 @@ function ProjectPicker({
               </button>
             ))
           )}
-          <div className="border-t border-gray-100 dark:border-gray-800 mt-1 pt-1">
-            <button
-              className="w-full flex items-center gap-2 px-3 py-1.5 text-sm text-gray-500 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-800"
-              onClick={() => { onNew(); setOpen(false); }}
-            >
-              <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
-              </svg>
-              New project
-            </button>
-          </div>
+          {isSuperAdmin && (
+            <div className="border-t border-gray-100 dark:border-gray-800 mt-1 pt-1">
+              <button
+                className="w-full flex items-center gap-2 px-3 py-1.5 text-sm text-gray-500 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-800"
+                onClick={() => { onNew(); setOpen(false); }}
+              >
+                <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
+                </svg>
+                New project
+              </button>
+            </div>
+          )}
         </div>
       )}
     </div>
@@ -357,20 +406,51 @@ function ProjectPicker({
 export default function Sidebar() {
   const [projects, setProjects] = useState<Project[]>([]);
   const [folders, setFolders] = useState<Folder[]>([]);
-  const { activeProjectId, setActiveProject, sidebarCollapsed, toggleSidebar, openModal, projectsVersion } = useAppStore();
+  const {
+    activeProjectId,
+    setActiveProject,
+    sidebarCollapsed,
+    toggleSidebar,
+    openModal,
+    projectsVersion,
+    currentUser,
+    userReady,
+    setCurrentProjectScopes,
+  } = useAppStore();
   const router = useRouter();
 
-  useEffect(() => {
-    projectsApi.list().then((r) => setProjects(r.data));
-  }, [projectsVersion]);
+  const isSuperAdmin = currentUser?.isSuperAdmin ?? false;
 
   useEffect(() => {
-    if (activeProjectId) {
-      foldersApi.getTree(activeProjectId).then((r) => setFolders(r.data));
-    } else {
+    if (!userReady) return;
+    projectsApi.list().then((r) => setProjects(r.data));
+  }, [projectsVersion, userReady]);
+
+  useEffect(() => {
+    if (!userReady || !activeProjectId) {
       setFolders([]);
+      return;
     }
-  }, [activeProjectId]);
+    foldersApi.getTree(activeProjectId).then((r) => setFolders(r.data));
+  }, [activeProjectId, userReady]);
+
+  useEffect(() => {
+    if (!userReady || !activeProjectId || !currentUser) {
+      setCurrentProjectScopes([]);
+      return;
+    }
+    if (isSuperAdmin) {
+      // Super admin bypasses scope checks — no need to fetch
+      setCurrentProjectScopes([]);
+      return;
+    }
+    usersApi.getMyProjectRoles(activeProjectId)
+      .then((r) => {
+        const scopes = [...new Set(r.data.flatMap((role) => role.scopes))];
+        setCurrentProjectScopes(scopes);
+      })
+      .catch(() => setCurrentProjectScopes([]));
+  }, [activeProjectId, currentUser, isSuperAdmin, userReady, setCurrentProjectScopes]);
 
   const activeProject = projects.find((p) => p.id === activeProjectId) ?? null;
 
@@ -392,7 +472,9 @@ export default function Sidebar() {
               <IconTestRuns className="w-5 h-5 text-gray-500 dark:text-gray-400 hover:text-brand-600" />
             </Link>
             <IconReport className="w-5 h-5 text-gray-300 dark:text-gray-600" />
-            <IconEmbedded className="w-5 h-5 text-gray-300 dark:text-gray-600" />
+            <Link href={`/projects/${activeProject.id}/embedded-scenarios`} title="Embedded Scenarios">
+              <IconEmbedded className="w-5 h-5 text-gray-500 dark:text-gray-400 hover:text-brand-600" />
+            </Link>
             <div className="mt-auto">
               <Link href="/settings" title="Settings">
                 <IconSettings className="w-5 h-5 text-gray-500 dark:text-gray-400 hover:text-brand-600" />
@@ -432,6 +514,7 @@ export default function Sidebar() {
           activeProjectId={activeProjectId}
           onSelect={(id) => { setActiveProject(id); router.push(`/projects/${id}`); }}
           onNew={() => openModal('create-project')}
+          isSuperAdmin={isSuperAdmin}
         />
       </div>
 
@@ -444,7 +527,7 @@ export default function Sidebar() {
                 {activeProject.name}
               </span>
             </div>
-            <ProjectNav project={activeProject} folders={folders} />
+            <ProjectNav project={activeProject} folders={folders} isSuperAdmin={isSuperAdmin} />
           </>
         ) : (
           <p className="text-xs text-gray-400 dark:text-gray-500 px-2 py-3 text-center">

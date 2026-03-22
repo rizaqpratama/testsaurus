@@ -5,8 +5,6 @@ import {
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
-import * as path from 'path';
-import * as fs from 'fs';
 import { TestRun } from './test-run.entity';
 import { TestRunItem } from './test-run-item.entity';
 import { TestRunArtifact } from './test-run-artifact.entity';
@@ -14,6 +12,7 @@ import { TestCase } from '../test-cases/test-case.entity';
 import { CreateTestRunDto } from './dto/create-test-run.dto';
 import { UpdateTestRunDto } from './dto/update-test-run.dto';
 import { UpdateTestRunItemDto } from './dto/update-test-run-item.dto';
+import { StorageService } from '../storage/storage.service';
 
 @Injectable()
 export class TestRunsService {
@@ -26,6 +25,7 @@ export class TestRunsService {
     private readonly artifactRepo: Repository<TestRunArtifact>,
     @InjectRepository(TestCase)
     private readonly testCaseRepo: Repository<TestCase>,
+    private readonly storage: StorageService,
   ) {}
 
   async findByProject(projectId: number): Promise<TestRun[]> {
@@ -95,10 +95,9 @@ export class TestRunsService {
 
   async remove(id: number): Promise<void> {
     const run = await this.findOne(id);
-    // Delete artifact files from disk before removing the run
     for (const item of run.items) {
       for (const artifact of item.artifacts) {
-        this.deleteFileFromDisk(artifact.storedName);
+        await this.storage.delete(artifact.storedName);
       }
     }
     await this.runRepo.remove(run);
@@ -117,15 +116,18 @@ export class TestRunsService {
   async uploadArtifact(
     itemId: number,
     file: Express.Multer.File,
+    key: string,
     stepIndex: number | null = null,
   ): Promise<TestRunArtifact> {
     const item = await this.itemRepo.findOne({ where: { id: itemId } });
     if (!item) throw new NotFoundException(`Test run item #${itemId} not found`);
 
+    await this.storage.upload(file.buffer, key, file.mimetype);
+
     const artifact = this.artifactRepo.create({
       testRunItemId: itemId,
       originalName: file.originalname,
-      storedName: file.filename,
+      storedName: key,
       mimeType: file.mimetype,
       size: file.size,
       stepIndex,
@@ -136,14 +138,7 @@ export class TestRunsService {
   async deleteArtifact(id: number): Promise<void> {
     const artifact = await this.artifactRepo.findOne({ where: { id } });
     if (!artifact) throw new NotFoundException(`Artifact #${id} not found`);
-    this.deleteFileFromDisk(artifact.storedName);
+    await this.storage.delete(artifact.storedName);
     await this.artifactRepo.remove(artifact);
-  }
-
-  private deleteFileFromDisk(storedName: string): void {
-    const filePath = path.join(process.cwd(), 'uploads', storedName);
-    if (fs.existsSync(filePath)) {
-      fs.unlinkSync(filePath);
-    }
   }
 }

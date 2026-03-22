@@ -32,12 +32,12 @@ export class TestCase {
   @Column({ type: 'text', default: '' })
   content: string;
 
-  @Column()
-  folderId: number;
+  @Column({ nullable: true })
+  folderId: number | null;
 
-  @ManyToOne(() => Folder, (f) => f.testCases, { onDelete: 'CASCADE' })
+  @ManyToOne(() => Folder, (f) => f.testCases, { onDelete: 'CASCADE', nullable: true })
   @JoinColumn({ name: 'folderId' })
-  folder: Folder;
+  folder: Folder | null;
 
   @Column()
   projectId: number;
@@ -51,6 +51,9 @@ export class TestCase {
 
   @Column({ default: 'medium' })
   priority: TestCasePriority;
+
+  @Column({ default: false })
+  isEmbedded: boolean;
 
   @OneToMany(() => TestCaseMetadata, (m) => m.testCase, { cascade: true })
   metadata: TestCaseMetadata[];

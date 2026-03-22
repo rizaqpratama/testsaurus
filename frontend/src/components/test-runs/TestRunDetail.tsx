@@ -1,9 +1,11 @@
 'use client';
 
-import { useState, useRef, useCallback } from 'react';
+import { useState, useRef, useCallback, useEffect } from 'react';
 import type { TestRun, TestRunItem, TestRunArtifact, ExecutionStatus, TestRunStatus, StepStatus, StepExecutionStatus, Folder } from '@/types';
 import { testRunsApi } from '@/lib/api/test-runs';
-import { parseSteps, colorizeStep, compileScenarioOutline } from '@/lib/gherkin';
+import { testCasesApi } from '@/lib/api/test-cases';
+import { parseSteps, colorizeStep, compileScenarioOutline, expandEmbeddedCalls } from '@/lib/gherkin';
+import type { ExpandedStep } from '@/lib/gherkin';
 import Button from '@/components/ui/Button';
 
 const BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001/api/v1';
@@ -52,7 +54,7 @@ function deriveOverallStatus(statuses: StepStatus[], totalSteps: number): Execut
   if (statuses.some((s) => s.status === 'failed')) return 'failed';
   const done = statuses.filter((s) => s.status !== 'not_executed').length;
   if (done === totalSteps && statuses.every((s) => s.status === 'passed' || s.status === 'skipped')) return 'passed';
-  if (done > 0) return 'in_progress' as ExecutionStatus;
+  if (done > 0) return 'not_executed';
   return 'not_executed';
 }
 
@@ -75,32 +77,75 @@ function StepLine({ step }: { step: string }) {
 
 function ArtifactRow({ artifact, onDelete }: { artifact: TestRunArtifact; onDelete: (id: number) => void }) {
   const url = `${BASE_URL.replace('/api/v1', '')}/uploads/${artifact.storedName}`;
+  const [lightbox, setLightbox] = useState(false);
+  const isImage = artifact.mimeType?.startsWith('image/');
   const sizeLabel =
     artifact.size < 1024 ? `${artifact.size} B`
     : artifact.size < 1024 * 1024 ? `${(artifact.size / 1024).toFixed(1)} KB`
     : `${(artifact.size / 1024 / 1024).toFixed(1)} MB`;
 
   return (
-    <div className="flex items-center gap-2 py-1 px-2 rounded bg-gray-50 dark:bg-gray-700/50 text-xs">
-      <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="shrink-0 text-gray-400">
-        <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" /><polyline points="14 2 14 8 20 8" />
-      </svg>
-      <a href={url} target="_blank" rel="noopener noreferrer" className="flex-1 truncate text-blue-600 dark:text-blue-400 hover:underline">
-        {artifact.originalName}
-      </a>
-      <span className="text-gray-400 shrink-0">{sizeLabel}</span>
-      <button type="button" onClick={() => onDelete(artifact.id)} className="text-gray-400 hover:text-red-500 shrink-0">
-        <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-          <line x1="18" y1="6" x2="6" y2="18" /><line x1="6" y1="6" x2="18" y2="18" />
-        </svg>
-      </button>
-    </div>
+    <>
+      <div className="flex items-center gap-2 py-1 px-2 rounded bg-gray-50 dark:bg-gray-700/50 text-xs">
+        {isImage ? (
+          <button type="button" onClick={() => setLightbox(true)} className="shrink-0">
+            <img src={url} alt={artifact.originalName} className="h-8 w-12 object-cover rounded border border-gray-200 dark:border-gray-600 hover:opacity-80 transition-opacity" />
+          </button>
+        ) : (
+          <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="shrink-0 text-gray-400">
+            <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" /><polyline points="14 2 14 8 20 8" />
+          </svg>
+        )}
+        {isImage ? (
+          <button type="button" onClick={() => setLightbox(true)} className="flex-1 truncate text-left text-blue-600 dark:text-blue-400 hover:underline">
+            {artifact.originalName}
+          </button>
+        ) : (
+          <a href={url} target="_blank" rel="noopener noreferrer" className="flex-1 truncate text-blue-600 dark:text-blue-400 hover:underline">
+            {artifact.originalName}
+          </a>
+        )}
+        <span className="text-gray-400 shrink-0">{sizeLabel}</span>
+        <button type="button" onClick={() => onDelete(artifact.id)} className="text-gray-400 hover:text-red-500 shrink-0">
+          <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+            <line x1="18" y1="6" x2="6" y2="18" /><line x1="6" y1="6" x2="18" y2="18" />
+          </svg>
+        </button>
+      </div>
+
+      {lightbox && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4"
+          onClick={() => setLightbox(false)}
+        >
+          <img
+            src={url}
+            alt={artifact.originalName}
+            className="max-h-full max-w-full rounded shadow-2xl object-contain"
+            onClick={(e) => e.stopPropagation()}
+          />
+          <button
+            type="button"
+            onClick={() => setLightbox(false)}
+            className="absolute top-4 right-4 text-white/80 hover:text-white"
+          >
+            <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+              <line x1="18" y1="6" x2="6" y2="18" /><line x1="6" y1="6" x2="18" y2="18" />
+            </svg>
+          </button>
+        </div>
+      )}
+    </>
   );
 }
 
 // ─── Item row ─────────────────────────────────────────────────────────────────
 
-function ItemRow({ item, onUpdate }: { item: TestRunItem; onUpdate: (id: number, patch: Partial<TestRunItem>) => void }) {
+function ItemRow({ item, onUpdate, embeddedMap }: {
+  item: TestRunItem;
+  onUpdate: (id: number, patch: Partial<TestRunItem>) => void;
+  embeddedMap: Map<string, string[]>;
+}) {
   const [expanded, setExpanded] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [uploadingStepIdx, setUploadingStepIdx] = useState<number | null>(null);
@@ -110,15 +155,16 @@ function ItemRow({ item, onUpdate }: { item: TestRunItem; onUpdate: (id: number,
 
   const tc = item.testCase;
   const folder = tc?.folder;
-  const bg = nearestBackground(folder);
-  const bgSteps = bg ? parseSteps(bg.background) : [];
+  const bg = nearestBackground(folder ?? undefined);
+  const bgSteps: ExpandedStep[] = bg ? parseSteps(bg.background).map((t) => ({ text: t })) : [];
   const compiledOutline = tc?.content ? compileScenarioOutline(tc.content) : null;
-  const scenarioSteps = compiledOutline ? [] : (tc?.content ? parseSteps(tc.content) : []);
-  const allStepCount = compiledOutline ? 0 : bgSteps.length + scenarioSteps.length;
+  const expandedScenarioSteps: ExpandedStep[] = compiledOutline ? [] : expandEmbeddedCalls(tc?.content ? parseSteps(tc.content) : [], embeddedMap);
+  const allStepCount = compiledOutline ? 0 : bgSteps.length + expandedScenarioSteps.length;
 
   const [selectedOutlineRow, setSelectedOutlineRow] = useState(0);
-  const outlineRowSteps = compiledOutline ? compiledOutline[selectedOutlineRow]?.steps ?? [] : [];
-  const outlineStepCount = compiledOutline ? bgSteps.length + outlineRowSteps.length : 0;
+  const rawOutlineRowSteps = compiledOutline ? compiledOutline[selectedOutlineRow]?.steps ?? [] : [];
+  const expandedOutlineRowSteps: ExpandedStep[] = expandEmbeddedCalls(rawOutlineRowSteps, embeddedMap);
+  const outlineStepCount = compiledOutline ? bgSteps.length + expandedOutlineRowSteps.length : 0;
   const totalSteps = compiledOutline ? outlineStepCount : allStepCount;
 
   const stepStatuses = parseStepStatuses(item.stepStatuses);
@@ -147,7 +193,7 @@ function ItemRow({ item, onUpdate }: { item: TestRunItem; onUpdate: (id: number,
       updated.push(outlineRow !== undefined ? { index, status: newStatus, outlineRow } : { index, status: newStatus });
     }
 
-    const stepsForStatus = compiledOutline ? outlineRowSteps : scenarioSteps;
+    const stepsForStatus = compiledOutline ? expandedOutlineRowSteps : expandedScenarioSteps;
     const overallStatus = deriveOverallStatus(
       outlineRow !== undefined ? updated.filter((s) => s.outlineRow === outlineRow) : updated.filter((s) => s.outlineRow === undefined),
       bgSteps.length + stepsForStatus.length,
@@ -223,54 +269,65 @@ function ItemRow({ item, onUpdate }: { item: TestRunItem; onUpdate: (id: number,
   const statusOpt = EXEC_OPTIONS.find((o) => o.value === item.executionStatus) ?? EXEC_OPTIONS[0];
   const itemArtifacts = item.artifacts.filter((a) => a.stepIndex === null || a.stepIndex === undefined);
 
-  const renderSteps = (steps: string[], indexOffset: number, isBackground: boolean, outlineRow?: number) =>
-    steps.map((step, i) => {
+  const renderSteps = (steps: ExpandedStep[], indexOffset: number, isBackground: boolean, outlineRow?: number) => {
+    return steps.map((step, i) => {
       const globalIdx = indexOffset + i;
       const status = getStepStatus(globalIdx, outlineRow);
       const stepArtifacts = item.artifacts.filter((a) => a.stepIndex === globalIdx);
+
       return (
-        <div key={globalIdx} className={`flex flex-col gap-1 px-3 py-1.5 rounded ${isBackground ? 'bg-amber-50 dark:bg-amber-900/10' : 'bg-white dark:bg-gray-900'} border border-transparent ${status === 'passed' ? 'border-l-2 border-l-green-400' : status === 'failed' ? 'border-l-2 border-l-red-400' : status === 'skipped' ? 'border-l-2 border-l-yellow-400' : 'border-l-2 border-l-transparent'}`}>
-          <div className="flex items-center gap-2">
-            <code className="flex-1 text-xs font-mono leading-5">
-              <StepLine step={step} />
-            </code>
-            <div className="flex items-center gap-1 shrink-0">
-              {STEP_STATUS_BUTTONS.map((btn) => (
+        <div key={globalIdx}>
+          <div className={`flex flex-col gap-1 px-3 py-1.5 rounded ${
+            isBackground ? 'bg-amber-50 dark:bg-amber-900/10' : 'bg-white dark:bg-gray-900'
+          } border border-transparent ${
+            status === 'passed' ? 'border-l-2 border-l-green-400' :
+            status === 'failed' ? 'border-l-2 border-l-red-400' :
+            status === 'skipped' ? 'border-l-2 border-l-yellow-400' :
+            'border-l-2 border-l-transparent'
+          }`}>
+            <div className="flex items-center gap-2">
+              <code className="flex-1 text-xs font-mono leading-5">
+                <StepLine step={step.text} />
+              </code>
+              <div className="flex items-center gap-1 shrink-0">
+                {STEP_STATUS_BUTTONS.map((btn) => (
+                  <button
+                    key={btn.value}
+                    type="button"
+                    onClick={() => handleStepStatus(globalIdx, btn.value, outlineRow)}
+                    title={btn.label}
+                    className={`text-xs px-1.5 py-0.5 rounded border transition-colors ${status === btn.value ? btn.active : 'border-gray-200 dark:border-gray-700 text-gray-400 dark:text-gray-500 hover:border-gray-300'}`}
+                  >
+                    {btn.icon}
+                  </button>
+                ))}
                 <button
-                  key={btn.value}
                   type="button"
-                  onClick={() => handleStepStatus(globalIdx, btn.value, outlineRow)}
-                  title={btn.label}
-                  className={`text-xs px-1.5 py-0.5 rounded border transition-colors ${status === btn.value ? btn.active : 'border-gray-200 dark:border-gray-700 text-gray-400 dark:text-gray-500 hover:border-gray-300'}`}
+                  title="Attach file to this step"
+                  onClick={() => stepFileRefs.current[globalIdx]?.click()}
+                  disabled={uploadingStepIdx === globalIdx}
+                  className="text-xs px-1 py-0.5 rounded border border-gray-200 dark:border-gray-700 text-gray-400 hover:text-indigo-500 hover:border-indigo-300 transition-colors"
                 >
-                  {btn.icon}
+                  {uploadingStepIdx === globalIdx ? '…' : '📎'}
                 </button>
-              ))}
-              <button
-                type="button"
-                title="Attach file to this step"
-                onClick={() => stepFileRefs.current[globalIdx]?.click()}
-                disabled={uploadingStepIdx === globalIdx}
-                className="text-xs px-1 py-0.5 rounded border border-gray-200 dark:border-gray-700 text-gray-400 hover:text-indigo-500 hover:border-indigo-300 transition-colors"
-              >
-                {uploadingStepIdx === globalIdx ? '…' : '📎'}
-              </button>
-              <input
-                type="file"
-                className="hidden"
-                ref={(el) => { stepFileRefs.current[globalIdx] = el; }}
-                onChange={handleStepFileChange(globalIdx)}
-              />
+                <input
+                  type="file"
+                  className="hidden"
+                  ref={(el) => { stepFileRefs.current[globalIdx] = el; }}
+                  onChange={handleStepFileChange(globalIdx)}
+                />
+              </div>
             </div>
+            {stepArtifacts.length > 0 && (
+              <div className="pl-2 space-y-0.5">
+                {stepArtifacts.map((a) => <ArtifactRow key={a.id} artifact={a} onDelete={handleDeleteArtifact} />)}
+              </div>
+            )}
           </div>
-          {stepArtifacts.length > 0 && (
-            <div className="pl-2 space-y-0.5">
-              {stepArtifacts.map((a) => <ArtifactRow key={a.id} artifact={a} onDelete={handleDeleteArtifact} />)}
-            </div>
-          )}
         </div>
       );
     });
+  };
 
   return (
     <div className="border border-gray-200 dark:border-gray-700 rounded-lg overflow-hidden">
@@ -365,7 +422,7 @@ function ItemRow({ item, onUpdate }: { item: TestRunItem; onUpdate: (id: number,
               )}
 
               {/* Scenario steps */}
-              {(compiledOutline ? outlineRowSteps : scenarioSteps).length > 0 && (
+              {(compiledOutline ? expandedOutlineRowSteps : expandedScenarioSteps).length > 0 && (
                 <div className="space-y-0.5 mt-1">
                   {compiledOutline && (
                     <p className="text-xs font-medium text-gray-500 dark:text-gray-400 mb-1">
@@ -373,7 +430,7 @@ function ItemRow({ item, onUpdate }: { item: TestRunItem; onUpdate: (id: number,
                     </p>
                   )}
                   {renderSteps(
-                    compiledOutline ? outlineRowSteps : scenarioSteps,
+                    compiledOutline ? expandedOutlineRowSteps : expandedScenarioSteps,
                     bgSteps.length,
                     false,
                     compiledOutline ? selectedOutlineRow : undefined,
@@ -425,6 +482,13 @@ export default function TestRunDetail({ run: initialRun }: { run: TestRun }) {
   const [run, setRun] = useState<TestRun>(initialRun);
   const [editingName, setEditingName] = useState(false);
   const [nameVal, setNameVal] = useState(run.name);
+  const [embeddedMap, setEmbeddedMap] = useState<Map<string, string[]>>(new Map());
+
+  useEffect(() => {
+    testCasesApi.listEmbedded(run.projectId).then((r) => {
+      setEmbeddedMap(new Map(r.data.map((es) => [es.title.toLowerCase(), parseSteps(es.content)])));
+    });
+  }, [run.projectId]);
 
   const handleStatusChange = async (status: TestRunStatus) => {
     try {
@@ -518,7 +582,7 @@ export default function TestRunDetail({ run: initialRun }: { run: TestRun }) {
         <div key={folderId} className="space-y-2">
           <h2 className="text-sm font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wide">{group.name}</h2>
           <div className="space-y-1.5">
-            {group.items.map((item) => <ItemRow key={item.id} item={item} onUpdate={handleItemUpdate} />)}
+            {group.items.map((item) => <ItemRow key={item.id} item={item} onUpdate={handleItemUpdate} embeddedMap={embeddedMap} />)}
           </div>
         </div>
       ))}

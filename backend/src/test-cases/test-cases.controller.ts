@@ -9,24 +9,32 @@ import {
   Param,
   Query,
   ParseIntPipe,
+  DefaultValuePipe,
   HttpCode,
   HttpStatus,
+  UseGuards,
+  Req,
 } from '@nestjs/common';
 import { TestCasesService } from './test-cases.service';
 import { CreateTestCaseDto } from './dto/create-test-case.dto';
 import { UpdateTestCaseDto } from './dto/update-test-case.dto';
 import { TestCaseQueryDto } from './dto/test-case-query.dto';
+import { RequireScope } from '../common/decorators/require-scope.decorator';
+import { Scope } from '../common/scopes';
+import { SuperAdminGuard } from '../common/guards/super-admin.guard';
+import { User } from '../users/user.entity';
 
 @Controller()
 export class TestCasesController {
   constructor(private readonly service: TestCasesService) {}
 
   @Get('test-cases')
-  search(@Query() query: TestCaseQueryDto) {
-    return this.service.search(query);
+  search(@Query() query: TestCaseQueryDto, @Req() req: { user: User }) {
+    return this.service.search(query, req.user);
   }
 
   @Get('projects/:projectId/test-cases')
+  @RequireScope(Scope.READ_TEST_CASES)
   findByProject(
     @Param('projectId', ParseIntPipe) projectId: number,
     @Query() query: TestCaseQueryDto,
@@ -35,6 +43,7 @@ export class TestCasesController {
   }
 
   @Get('folders/:folderId/test-cases')
+  @RequireScope(Scope.READ_TEST_CASES)
   findByFolder(
     @Param('folderId', ParseIntPipe) folderId: number,
     @Query() query: TestCaseQueryDto,
@@ -42,7 +51,48 @@ export class TestCasesController {
     return this.service.findByFolder(folderId, query);
   }
 
+  @Get('projects/:projectId/steps')
+  @RequireScope(Scope.READ_TEST_CASES)
+  getSteps(@Param('projectId', ParseIntPipe) projectId: number) {
+    return this.service.getProjectSteps(projectId);
+  }
+
+  @Get('projects/:projectId/embedded-scenarios')
+  @RequireScope(Scope.READ_EMBEDDED_SCENARIOS)
+  findEmbedded(
+    @Param('projectId', ParseIntPipe) projectId: number,
+    @Query() query: TestCaseQueryDto,
+  ) {
+    return this.service.search({ ...query, projectId, isEmbedded: true }, null);
+  }
+
+  // Literal suffixes before :projectId catch-all routes
+  @Post('projects/:projectId/test-cases/search-semantic')
+  @RequireScope(Scope.READ_TEST_CASES)
+  searchSemantic(
+    @Param('projectId', ParseIntPipe) projectId: number,
+    @Body() body: { q: string; limit?: number },
+  ) {
+    return this.service.searchSemantic(projectId, body.q ?? '', body.limit ?? 20);
+  }
+
+  @Post('projects/:projectId/test-cases/reembed')
+  @UseGuards(SuperAdminGuard)
+  reembedProject(@Param('projectId', ParseIntPipe) projectId: number) {
+    return this.service.reembedProject(projectId);
+  }
+
+  @Post('projects/:projectId/embedded-scenarios')
+  @RequireScope(Scope.WRITE_EMBEDDED_SCENARIOS)
+  createEmbedded(
+    @Param('projectId', ParseIntPipe) projectId: number,
+    @Body() dto: CreateTestCaseDto,
+  ) {
+    return this.service.createEmbedded(projectId, dto);
+  }
+
   @Post('folders/:folderId/test-cases')
+  @RequireScope(Scope.WRITE_TEST_CASES)
   create(
     @Param('folderId', ParseIntPipe) folderId: number,
     @Body() dto: CreateTestCaseDto,
@@ -50,12 +100,23 @@ export class TestCasesController {
     return this.service.create(folderId, dto);
   }
 
+  @Get('test-cases/:id/similar')
+  @RequireScope(Scope.READ_TEST_CASES, 'TestCase')
+  findSimilar(
+    @Param('id', ParseIntPipe) id: number,
+    @Query('limit', new DefaultValuePipe(10), ParseIntPipe) limit: number,
+  ) {
+    return this.service.findSimilar(id, limit);
+  }
+
   @Get('test-cases/:id')
+  @RequireScope(Scope.READ_TEST_CASES, 'TestCase')
   findOne(@Param('id', ParseIntPipe) id: number) {
     return this.service.findOne(id);
   }
 
   @Patch('test-cases/:id')
+  @RequireScope(Scope.WRITE_TEST_CASES, 'TestCase')
   update(
     @Param('id', ParseIntPipe) id: number,
     @Body() dto: UpdateTestCaseDto,
@@ -65,16 +126,19 @@ export class TestCasesController {
 
   @Delete('test-cases/:id')
   @HttpCode(HttpStatus.NO_CONTENT)
+  @RequireScope(Scope.DELETE_TEST_CASES, 'TestCase')
   remove(@Param('id', ParseIntPipe) id: number) {
     return this.service.remove(id);
   }
 
   @Get('test-cases/:id/metadata')
+  @RequireScope(Scope.READ_TEST_CASES, 'TestCase')
   getMetadata(@Param('id', ParseIntPipe) id: number) {
     return this.service.findOne(id).then((tc) => tc.metadata);
   }
 
   @Put('test-cases/:id/metadata')
+  @RequireScope(Scope.WRITE_TEST_CASES, 'TestCase')
   upsertMetadata(
     @Param('id', ParseIntPipe) id: number,
     @Body() body: { items: { key: string; value: string }[] },
@@ -84,6 +148,7 @@ export class TestCasesController {
 
   @Delete('test-cases/:id/metadata/:key')
   @HttpCode(HttpStatus.NO_CONTENT)
+  @RequireScope(Scope.DELETE_TEST_CASES, 'TestCase')
   deleteMetadataKey(
     @Param('id', ParseIntPipe) id: number,
     @Param('key') key: string,
@@ -92,6 +157,7 @@ export class TestCasesController {
   }
 
   @Post('test-cases/:testCaseId/tags/:tagId')
+  @RequireScope(Scope.WRITE_TEST_CASES, 'TestCase')
   addTag(
     @Param('testCaseId', ParseIntPipe) testCaseId: number,
     @Param('tagId', ParseIntPipe) tagId: number,
@@ -100,6 +166,7 @@ export class TestCasesController {
   }
 
   @Delete('test-cases/:testCaseId/tags/:tagId')
+  @RequireScope(Scope.WRITE_TEST_CASES, 'TestCase')
   removeTag(
     @Param('testCaseId', ParseIntPipe) testCaseId: number,
     @Param('tagId', ParseIntPipe) tagId: number,

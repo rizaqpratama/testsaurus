@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useCallback } from 'react';
+import { useEffect, useRef } from 'react';
 import { EditorState, Extension } from '@codemirror/state';
 import { EditorView, lineNumbers, highlightActiveLine, keymap, drawSelection } from '@codemirror/view';
 import { defaultKeymap, history, historyKeymap, indentWithTab } from '@codemirror/commands';
@@ -8,7 +8,7 @@ import { autocompletion } from '@codemirror/autocomplete';
 import { searchKeymap, highlightSelectionMatches } from '@codemirror/search';
 import { gherkinLanguage } from './gherkin-lang';
 import { gherkinTheme, editorBaseTheme } from './gherkin-theme';
-import { gherkinCompletions } from './gherkin-completions';
+import { createGherkinCompletions } from './gherkin-completions';
 
 interface GherkinEditorProps {
   value: string;
@@ -16,6 +16,8 @@ interface GherkinEditorProps {
   readOnly?: boolean;
   height?: string;
   placeholder?: string;
+  completionSteps?: string[];
+  embeddedTitles?: string[];
 }
 
 export default function GherkinEditor({
@@ -23,15 +25,29 @@ export default function GherkinEditor({
   onChange,
   readOnly = false,
   height = '400px',
+  completionSteps,
+  embeddedTitles,
 }: GherkinEditorProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const viewRef = useRef<EditorView | null>(null);
   const onChangeRef = useRef(onChange);
+  const stepsRef = useRef<string[]>([]);
+  const embeddedRef = useRef<string[]>([]);
 
   // Keep callback ref fresh without recreating the editor
   useEffect(() => {
     onChangeRef.current = onChange;
   }, [onChange]);
+
+  // Keep steps ref fresh without recreating the editor
+  useEffect(() => {
+    stepsRef.current = completionSteps ?? [];
+  }, [completionSteps]);
+
+  // Keep embedded titles ref fresh without recreating the editor
+  useEffect(() => {
+    embeddedRef.current = embeddedTitles ?? [];
+  }, [embeddedTitles]);
 
   useEffect(() => {
     if (!containerRef.current) return;
@@ -45,7 +61,7 @@ export default function GherkinEditor({
       drawSelection(),
       history(),
       highlightSelectionMatches(),
-      autocompletion({ override: [gherkinCompletions] }),
+      autocompletion({ override: [createGherkinCompletions(stepsRef, embeddedRef)] }),
       keymap.of([indentWithTab, ...defaultKeymap, ...historyKeymap, ...searchKeymap]),
       EditorState.readOnly.of(readOnly),
       EditorView.updateListener.of((update) => {

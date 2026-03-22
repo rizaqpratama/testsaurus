@@ -1,8 +1,9 @@
 'use client';
 
-import { useState, useRef } from 'react';
+import { useState, useRef, useCallback, useEffect } from 'react';
 import Link from 'next/link';
 import type { Folder, TestCase } from '@/types';
+import Modal from '@/components/ui/Modal';
 import Badge from '@/components/ui/Badge';
 import FolderForm from '@/components/folders/FolderForm';
 import { testCasesApi } from '@/lib/api/test-cases';
@@ -12,6 +13,16 @@ import ConfirmDialog from '@/components/ui/ConfirmDialog';
 import { cn } from '@/lib/cn';
 import { injectTagsIntoContent } from '@/lib/gherkin';
 import type { Tag } from '@/types';
+
+interface SelectionInfo {
+  type: 'folder' | 'tc';
+  id: number;
+  parentFolderId: number | null;
+}
+
+interface DragState {
+  items: SelectionInfo[];
+}
 
 const STATUS_COLORS: Record<string, string> = {
   draft: '#94a3b8',
@@ -136,11 +147,21 @@ function TestCaseRow({
   projectId,
   depth,
   onRefresh,
+  onDragStart,
+  onDragEnd,
+  isDragging,
+  isSelected,
+  onToggleSelect,
 }: {
   tc: TestCase;
   projectId: number;
   depth: number;
   onRefresh: () => void;
+  onDragStart: (info: SelectionInfo) => void;
+  onDragEnd: () => void;
+  isDragging: boolean;
+  isSelected: boolean;
+  onToggleSelect: (info: SelectionInfo) => void;
 }) {
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [deleting, setDeleting] = useState(false);
@@ -159,9 +180,35 @@ function TestCaseRow({
   return (
     <>
       <div
-        className="flex items-center gap-3 py-2 rounded-md hover:bg-gray-50 dark:hover:bg-gray-800 group"
-        style={{ paddingLeft: `${depth * 20 + 28}px` }}
+        draggable
+        onDragStart={(e) => { e.stopPropagation(); e.dataTransfer.effectAllowed = 'move'; onDragStart({ type: 'tc', id: tc.id, parentFolderId: tc.folderId }); }}
+        onDragEnd={onDragEnd}
+        className={cn(
+          'flex items-center gap-3 py-2 rounded-md group cursor-grab',
+          isSelected ? 'bg-indigo-50 dark:bg-indigo-950/30' : 'hover:bg-gray-50 dark:hover:bg-gray-800',
+          isDragging && 'opacity-40',
+        )}
+        style={{ paddingLeft: `${depth * 20 + 8}px` }}
       >
+        {/* Checkbox */}
+        <button
+          type="button"
+          title={isSelected ? 'Deselect' : 'Select'}
+          onClick={(e) => { e.preventDefault(); e.stopPropagation(); onToggleSelect({ type: 'tc', id: tc.id, parentFolderId: tc.folderId }); }}
+          className={cn(
+            'shrink-0 w-4 h-4 rounded border flex items-center justify-center transition-colors',
+            isSelected
+              ? 'border-indigo-500 bg-indigo-500'
+              : 'border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-800 opacity-0 group-hover:opacity-100',
+          )}
+        >
+          {isSelected && (
+            <svg className="w-2.5 h-2.5 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={3} d="M5 13l4 4L19 7" />
+            </svg>
+          )}
+        </button>
+
         <Link
           href={`/projects/${projectId}/test-cases/${tc.id}`}
           className="flex items-center gap-3 flex-1 min-w-0"
@@ -231,6 +278,14 @@ function FolderNode({
   selectedFolderId,
   onSelectFolder,
   onRefresh,
+  dragState,
+  dropTarget,
+  onDragStart,
+  onDragEnd,
+  onDragOver,
+  onDrop,
+  selectedItems,
+  onToggleSelect,
 }: {
   folder: Folder;
   tcMap: Map<number, TestCase[]>;
@@ -239,6 +294,14 @@ function FolderNode({
   selectedFolderId: number | null;
   onSelectFolder: (id: number | null) => void;
   onRefresh: () => void;
+  dragState: DragState | null;
+  dropTarget: number | null;
+  onDragStart: (info: SelectionInfo) => void;
+  onDragEnd: () => void;
+  onDragOver: (folderId: number) => void;
+  onDrop: (targetFolderId: number) => void;
+  selectedItems: Map<string, SelectionInfo>;
+  onToggleSelect: (info: SelectionInfo) => void;
 }) {
   const [expanded, setExpanded] = useState(true);
   const [creatingChild, setCreatingChild] = useState(false);
@@ -254,6 +317,9 @@ function FolderNode({
   const isSelected = selectedFolderId === folder.id;
   const isFiltering = selectedFolderId !== null;
   const visibleTests = isFiltering ? (isSelected ? tests : []) : tests;
+  const isDropTarget = dropTarget === folder.id;
+  const isDraggingThis = dragState?.items.some(i => i.type === 'folder' && i.id === folder.id) ?? false;
+  const isFolderSelected = selectedItems.has(`folder-${folder.id}`);
 
   const handleImport = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = Array.from(e.target.files ?? []);
@@ -346,9 +412,22 @@ function FolderNode({
     <div>
       {/* Folder row */}
       <div
+        draggable
+        onDragStart={(e) => { e.stopPropagation(); e.dataTransfer.effectAllowed = 'move'; onDragStart({ type: 'folder', id: folder.id, parentFolderId: folder.parentId ?? null }); }}
+        onDragEnd={onDragEnd}
+        onDragOver={(e) => { e.preventDefault(); e.stopPropagation(); e.dataTransfer.dropEffect = 'move'; onDragOver(folder.id); }}
+        onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node)) onDragOver(-1); }}
+        onDrop={(e) => { e.preventDefault(); e.stopPropagation(); onDrop(folder.id); }}
         className={cn(
-          'flex items-center gap-2 py-1.5 rounded-md cursor-pointer group select-none',
-          isSelected ? 'bg-indigo-50 dark:bg-indigo-950/40' : 'hover:bg-gray-50 dark:hover:bg-gray-800',
+          'flex items-center gap-2 py-1.5 rounded-md cursor-grab group select-none',
+          isDropTarget
+            ? 'bg-indigo-100 dark:bg-indigo-900/40 ring-1 ring-indigo-400 dark:ring-indigo-600'
+            : isFolderSelected
+            ? 'bg-indigo-50 dark:bg-indigo-950/30'
+            : isSelected
+            ? 'bg-indigo-50 dark:bg-indigo-950/40'
+            : 'hover:bg-gray-50 dark:hover:bg-gray-800',
+          isDraggingThis && 'opacity-40',
         )}
         style={{ paddingLeft: `${depth * 20 + 8}px` }}
         onClick={() => {
@@ -356,6 +435,25 @@ function FolderNode({
           onSelectFolder(isSelected ? null : folder.id);
         }}
       >
+        {/* Checkbox */}
+        <button
+          type="button"
+          title={isFolderSelected ? 'Deselect' : 'Select'}
+          onClick={(e) => { e.stopPropagation(); onToggleSelect({ type: 'folder', id: folder.id, parentFolderId: folder.parentId ?? null }); }}
+          className={cn(
+            'shrink-0 w-4 h-4 rounded border flex items-center justify-center transition-colors',
+            isFolderSelected
+              ? 'border-indigo-500 bg-indigo-500'
+              : 'border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-800 opacity-0 group-hover:opacity-100',
+          )}
+        >
+          {isFolderSelected && (
+            <svg className="w-2.5 h-2.5 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={3} d="M5 13l4 4L19 7" />
+            </svg>
+          )}
+        </button>
+
         {/* Chevron */}
         <span className="w-4 h-4 flex items-center justify-center shrink-0 text-gray-400 dark:text-gray-600">
           {hasChildren ? (
@@ -518,12 +616,31 @@ function FolderNode({
               selectedFolderId={selectedFolderId}
               onSelectFolder={onSelectFolder}
               onRefresh={onRefresh}
+              dragState={dragState}
+              dropTarget={dropTarget}
+              onDragStart={onDragStart}
+              onDragEnd={onDragEnd}
+              onDragOver={onDragOver}
+              onDrop={onDrop}
+              selectedItems={selectedItems}
+              onToggleSelect={onToggleSelect}
             />
           ))}
 
           {/* Test cases */}
           {visibleTests.map((tc) => (
-            <TestCaseRow key={tc.id} tc={tc} projectId={projectId} depth={depth} onRefresh={onRefresh} />
+            <TestCaseRow
+              key={tc.id}
+              tc={tc}
+              projectId={projectId}
+              depth={depth}
+              onRefresh={onRefresh}
+              onDragStart={onDragStart}
+              onDragEnd={onDragEnd}
+              isDragging={dragState?.items.some(i => i.type === 'tc' && i.id === tc.id) ?? false}
+              isSelected={selectedItems.has(`tc-${tc.id}`)}
+              onToggleSelect={onToggleSelect}
+            />
           ))}
 
           {/* Empty state */}
@@ -551,6 +668,11 @@ interface ProjectTreeProps {
 export default function ProjectTree({ folders, testCases, projectId, onRefresh }: ProjectTreeProps) {
   const [selectedFolderId, setSelectedFolderId] = useState<number | null>(null);
   const [creatingRoot, setCreatingRoot] = useState(false);
+  const [dragState, setDragState] = useState<DragState | null>(null);
+  const [dropTarget, setDropTarget] = useState<number | null>(null);
+  const [selectedItems, setSelectedItems] = useState<Map<string, SelectionInfo>>(new Map());
+  const [movePickerOpen, setMovePickerOpen] = useState(false);
+  const [movingSaving, setMovingSaving] = useState(false);
 
   const tcMap = new Map<number, TestCase[]>();
   for (const tc of testCases) {
@@ -560,6 +682,66 @@ export default function ProjectTree({ folders, testCases, projectId, onRefresh }
 
   const selectedFolder = selectedFolderId ? findFolder(folders, selectedFolderId) : null;
   const selectedTests = selectedFolderId ? (tcMap.get(selectedFolderId) ?? []) : [];
+
+  const handleToggleSelect = useCallback((info: SelectionInfo) => {
+    const key = `${info.type}-${info.id}`;
+    setSelectedItems(prev => {
+      const next = new Map(prev);
+      if (next.has(key)) next.delete(key);
+      else next.set(key, info);
+      return next;
+    });
+  }, []);
+
+  const handleDragStart = useCallback((info: SelectionInfo) => {
+    const key = `${info.type}-${info.id}`;
+    setSelectedItems(prev => {
+      if (prev.has(key)) {
+        setDragState({ items: [...prev.values()] });
+      } else {
+        setDragState({ items: [info] });
+      }
+      return prev;
+    });
+  }, []);
+
+  const handleDragEnd = useCallback(() => { setDragState(null); setDropTarget(null); }, []);
+  const handleDragOver = useCallback((folderId: number) => setDropTarget(folderId === -1 ? null : folderId), []);
+
+  const moveItems = useCallback(async (items: SelectionInfo[], targetFolderId: number) => {
+    for (const item of items) {
+      if (item.type === 'tc') {
+        if (item.parentFolderId === targetFolderId) continue;
+        await testCasesApi.update(item.id, { folderId: targetFolderId });
+      } else {
+        if (item.id === targetFolderId) continue;
+        if (item.parentFolderId === targetFolderId) continue;
+        if (isDescendant(folders, item.id, targetFolderId)) continue;
+        await foldersApi.update(projectId, item.id, { parentId: targetFolderId });
+      }
+    }
+  }, [folders, projectId]);
+
+  const handleDrop = useCallback(async (targetFolderId: number) => {
+    if (!dragState) return;
+    setDragState(null);
+    setDropTarget(null);
+    await moveItems(dragState.items, targetFolderId);
+    setSelectedItems(new Map());
+    onRefresh();
+  }, [dragState, moveItems, onRefresh]);
+
+  const handleMultiMove = useCallback(async (targetFolderId: number) => {
+    setMovingSaving(true);
+    try {
+      await moveItems([...selectedItems.values()], targetFolderId);
+      setSelectedItems(new Map());
+      setMovePickerOpen(false);
+      onRefresh();
+    } finally {
+      setMovingSaving(false);
+    }
+  }, [selectedItems, moveItems, onRefresh]);
 
   return (
     <div className="flex flex-col">
@@ -641,8 +823,138 @@ export default function ProjectTree({ folders, testCases, projectId, onRefresh }
           selectedFolderId={selectedFolderId}
           onSelectFolder={setSelectedFolderId}
           onRefresh={onRefresh}
+          dragState={dragState}
+          dropTarget={dropTarget}
+          onDragStart={handleDragStart}
+          onDragEnd={handleDragEnd}
+          onDragOver={handleDragOver}
+          onDrop={handleDrop}
+          selectedItems={selectedItems}
+          onToggleSelect={handleToggleSelect}
         />
       ))}
+
+      {/* Selection bar */}
+      {selectedItems.size > 0 && (
+        <div className="sticky bottom-0 flex items-center gap-3 px-3 py-2 bg-indigo-50 dark:bg-indigo-950/70 border-t border-indigo-200 dark:border-indigo-800 rounded-b-lg mt-1">
+          <span className="text-sm font-medium text-indigo-700 dark:text-indigo-300 flex-1">
+            {selectedItems.size} item{selectedItems.size !== 1 ? 's' : ''} selected
+          </span>
+          <button
+            type="button"
+            onClick={() => setMovePickerOpen(true)}
+            className="flex items-center gap-1.5 text-xs px-2.5 py-1 rounded-md bg-indigo-600 text-white hover:bg-indigo-700"
+          >
+            <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 7h12m0 0l-4-4m4 4l-4 4m0 6H4m0 0l4 4m-4-4l4-4" />
+            </svg>
+            Move to…
+          </button>
+          <button
+            type="button"
+            onClick={() => setSelectedItems(new Map())}
+            className="text-xs text-indigo-600 dark:text-indigo-400 hover:text-indigo-800 dark:hover:text-indigo-300"
+          >
+            Clear
+          </button>
+        </div>
+      )}
+
+      <Modal
+        open={movePickerOpen}
+        onClose={() => setMovePickerOpen(false)}
+        title={`Move ${selectedItems.size} item${selectedItems.size !== 1 ? 's' : ''} to…`}
+      >
+        {movePickerOpen && (
+          <FolderPicker
+            projectId={projectId}
+            saving={movingSaving}
+            onConfirm={handleMultiMove}
+            onCancel={() => setMovePickerOpen(false)}
+          />
+        )}
+      </Modal>
+    </div>
+  );
+}
+
+function flattenForPicker(folders: Folder[], depth: number): { folder: Folder; depth: number }[] {
+  return folders.flatMap(f => [{ folder: f, depth }, ...flattenForPicker(f.children ?? [], depth + 1)]);
+}
+
+function FolderPicker({
+  projectId,
+  saving,
+  onConfirm,
+  onCancel,
+}: {
+  projectId: number;
+  saving: boolean;
+  onConfirm: (folderId: number) => void;
+  onCancel: () => void;
+}) {
+  const [flatFolders, setFlatFolders] = useState<{ folder: Folder; depth: number }[]>([]);
+  const [selected, setSelected] = useState<number | null>(null);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    foldersApi.getTree(projectId).then(res => {
+      setFlatFolders(flattenForPicker(res.data, 0));
+      setLoading(false);
+    });
+  }, [projectId]);
+
+  return (
+    <div className="flex flex-col gap-4">
+      {loading ? (
+        <div className="py-8 text-center text-sm text-gray-400">Loading folders…</div>
+      ) : (
+        <div className="border border-gray-200 dark:border-gray-700 rounded-lg overflow-hidden max-h-72 overflow-y-auto">
+          {flatFolders.length === 0 && (
+            <div className="py-6 text-center text-sm text-gray-400">No folders available.</div>
+          )}
+          {flatFolders.map(({ folder, depth }) => (
+            <button
+              key={folder.id}
+              type="button"
+              onClick={() => setSelected(folder.id)}
+              className={cn(
+                'w-full flex items-center gap-2 px-3 py-2 text-sm text-left transition-colors',
+                selected === folder.id
+                  ? 'bg-indigo-50 dark:bg-indigo-950/40 text-indigo-700 dark:text-indigo-400'
+                  : 'hover:bg-gray-50 dark:hover:bg-gray-800 text-gray-700 dark:text-gray-300',
+              )}
+              style={{ paddingLeft: `${12 + depth * 16}px` }}
+            >
+              <svg
+                className={cn('w-4 h-4 shrink-0', selected === folder.id ? 'text-indigo-400' : 'text-amber-400')}
+                fill="currentColor"
+                viewBox="0 0 20 20"
+              >
+                <path d="M2 6a2 2 0 012-2h5l2 2h5a2 2 0 012 2v6a2 2 0 01-2 2H4a2 2 0 01-2-2V6z" />
+              </svg>
+              <span className="truncate">{folder.name}</span>
+            </button>
+          ))}
+        </div>
+      )}
+      <div className="flex justify-end gap-2">
+        <button
+          type="button"
+          onClick={onCancel}
+          className="px-3 py-1.5 text-sm rounded-md border border-gray-200 dark:border-gray-700 text-gray-600 dark:text-gray-400 hover:bg-gray-50 dark:hover:bg-gray-800"
+        >
+          Cancel
+        </button>
+        <button
+          type="button"
+          onClick={() => selected !== null && onConfirm(selected)}
+          disabled={selected === null || saving}
+          className="px-3 py-1.5 text-sm rounded-md bg-indigo-600 text-white hover:bg-indigo-700 disabled:opacity-50"
+        >
+          {saving ? 'Moving…' : 'Move here'}
+        </button>
+      </div>
     </div>
   );
 }
@@ -654,4 +966,18 @@ function findFolder(folders: Folder[], id: number): Folder | null {
     if (found) return found;
   }
   return null;
+}
+
+function isDescendant(folders: Folder[], ancestorId: number, targetId: number): boolean {
+  const ancestor = findFolder(folders, ancestorId);
+  if (!ancestor) return false;
+  return _hasDescendant(ancestor, targetId);
+}
+
+function _hasDescendant(folder: Folder, targetId: number): boolean {
+  for (const child of folder.children ?? []) {
+    if (child.id === targetId) return true;
+    if (_hasDescendant(child, targetId)) return true;
+  }
+  return false;
 }

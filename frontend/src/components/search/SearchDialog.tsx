@@ -5,10 +5,22 @@ import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { useAppStore } from '@/store';
 import { testCasesApi } from '@/lib/api/test-cases';
-import type { TestCase, TestCaseStatus, TestCasePriority } from '@/types';
+import type { TestCaseStatus, TestCasePriority } from '@/types';
 import { Dialog, DialogContent } from '@/components/ui/Dialog';
 import Spinner from '@/components/ui/Spinner';
 import { cn } from '@/lib/cn';
+
+type SearchResult = {
+  id: number;
+  refId: string;
+  title: string;
+  projectId: number;
+  folderId?: number | null;
+  status: string;
+  priority: string;
+  similarity?: number;
+  folder?: { name: string } | null;
+};
 
 // ─── Status / priority class maps ────────────────────────────────────────────
 
@@ -32,7 +44,7 @@ function ResultRow({
   highlighted,
   onClick,
 }: {
-  tc: TestCase;
+  tc: SearchResult;
   highlighted: boolean;
   onClick: () => void;
 }) {
@@ -64,11 +76,16 @@ function ResultRow({
           </span>
         )}
       </div>
-      <div className="flex items-center gap-1 shrink-0 mt-0.5">
-        <span className={cn('inline-flex items-center rounded-full px-1.5 py-0.5 text-xs font-medium', TC_STATUS_CLASS[tc.status])}>
+      <div className="flex items-center gap-1.5 shrink-0 mt-0.5">
+        {tc.similarity !== undefined && (
+          <span className="text-xs text-gray-400 dark:text-gray-500 font-mono">
+            {Math.round(tc.similarity * 100)}%
+          </span>
+        )}
+        <span className={cn('inline-flex items-center rounded-full px-1.5 py-0.5 text-xs font-medium', TC_STATUS_CLASS[tc.status as TestCaseStatus])}>
           {tc.status}
         </span>
-        <span className={cn('inline-flex items-center rounded-full px-1.5 py-0.5 text-xs font-medium', TC_PRIORITY_CLASS[tc.priority])}>
+        <span className={cn('inline-flex items-center rounded-full px-1.5 py-0.5 text-xs font-medium', TC_PRIORITY_CLASS[tc.priority as TestCasePriority])}>
           {tc.priority}
         </span>
       </div>
@@ -85,7 +102,8 @@ export default function SearchDialog() {
 
   const [q, setQ] = useState('');
   const [scopeToProject, setScopeToProject] = useState(true);
-  const [results, setResults] = useState<TestCase[]>([]);
+  const [semanticMode, setSemanticMode] = useState(false);
+  const [results, setResults] = useState<SearchResult[]>([]);
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(false);
   const [highlighted, setHighlighted] = useState(0);
@@ -100,6 +118,7 @@ export default function SearchDialog() {
       setResults([]);
       setTotal(0);
       setHighlighted(0);
+      setSemanticMode(false);
       setTimeout(() => inputRef.current?.focus(), 50);
     }
   }, [open]);
@@ -114,12 +133,19 @@ export default function SearchDialog() {
       return;
     }
     setLoading(true);
+    const delay = semanticMode ? 500 : 300;
     debounceRef.current = setTimeout(async () => {
       try {
-        const projectId = scopeToProject && activeProjectId ? activeProjectId : undefined;
-        const res = await testCasesApi.search({ q: q.trim(), projectId, limit: 10 });
-        setResults(res.data);
-        setTotal(res.meta.total);
+        if (semanticMode && activeProjectId) {
+          const res = await testCasesApi.searchSemantic(activeProjectId, q.trim(), 10);
+          setResults(res.data as SearchResult[]);
+          setTotal(res.data.length);
+        } else {
+          const projectId = scopeToProject && activeProjectId ? activeProjectId : undefined;
+          const res = await testCasesApi.search({ q: q.trim(), projectId, limit: 10 });
+          setResults(res.data as SearchResult[]);
+          setTotal(res.meta.total);
+        }
         setHighlighted(0);
       } catch {
         setResults([]);
@@ -127,11 +153,11 @@ export default function SearchDialog() {
       } finally {
         setLoading(false);
       }
-    }, 300);
+    }, delay);
     return () => { if (debounceRef.current) clearTimeout(debounceRef.current); };
-  }, [q, scopeToProject, activeProjectId]);
+  }, [q, scopeToProject, semanticMode, activeProjectId]);
 
-  function navigate(tc: TestCase) {
+  function navigate(tc: SearchResult) {
     router.push(`/projects/${tc.projectId}/test-cases/${tc.id}`);
     closeModal();
   }
@@ -175,7 +201,12 @@ export default function SearchDialog() {
           {loading && <Spinner className="w-4 h-4 shrink-0" />}
           {activeProjectId && (
             <button
-              onClick={() => { setScopeToProject((v) => !v); setHighlighted(0); }}
+              onClick={() => {
+                const next = !scopeToProject;
+                setScopeToProject(next);
+                if (!next) setSemanticMode(false);
+                setHighlighted(0);
+              }}
               className={cn(
                 'shrink-0 text-xs px-2 py-0.5 rounded-full border transition-colors',
                 scopeToProject
@@ -184,6 +215,20 @@ export default function SearchDialog() {
               )}
             >
               {scopeToProject ? 'This project' : 'All projects'}
+            </button>
+          )}
+          {activeProjectId && scopeToProject && (
+            <button
+              onClick={() => { setSemanticMode((v) => !v); setHighlighted(0); setResults([]); }}
+              title={semanticMode ? 'Switch to keyword search' : 'Switch to semantic (AI) search'}
+              className={cn(
+                'shrink-0 text-xs px-2 py-0.5 rounded-full border transition-colors',
+                semanticMode
+                  ? 'border-purple-300 bg-purple-50 text-purple-700 dark:border-purple-700 dark:bg-purple-900/20 dark:text-purple-400'
+                  : 'border-gray-200 dark:border-gray-700 text-gray-500 dark:text-gray-400 hover:border-gray-300',
+              )}
+            >
+              {semanticMode ? '✦ AI' : 'AI'}
             </button>
           )}
         </div>
@@ -228,7 +273,7 @@ export default function SearchDialog() {
               close
             </span>
           </div>
-          {results.length > 0 && total > 10 && (
+          {results.length > 0 && !semanticMode && total > 10 && (
             <Link
               href={viewAllHref}
               onClick={closeModal}
@@ -237,8 +282,10 @@ export default function SearchDialog() {
               {total} results · View all →
             </Link>
           )}
-          {results.length > 0 && total <= 10 && (
-            <span className="text-xs text-gray-400 dark:text-gray-500">{total} result{total !== 1 ? 's' : ''}</span>
+          {results.length > 0 && (semanticMode || total <= 10) && (
+            <span className="text-xs text-gray-400 dark:text-gray-500">
+              {semanticMode ? `${total} semantic match${total !== 1 ? 'es' : ''}` : `${total} result${total !== 1 ? 's' : ''}`}
+            </span>
           )}
         </div>
       </DialogContent>

@@ -6,9 +6,10 @@ import { TestRunArtifact } from './test-run-artifact.entity';
 import { TestCase } from '../test-cases/test-case.entity';
 import { TestRunsService } from './test-runs.service';
 import { TestRunsController } from './test-runs.controller';
+import { StorageModule } from '../storage/storage.module';
 
 @Module({
-  imports: [TypeOrmModule.forFeature([TestRun, TestRunItem, TestRunArtifact, TestCase])],
+  imports: [TypeOrmModule.forFeature([TestRun, TestRunItem, TestRunArtifact, TestCase]), StorageModule],
   controllers: [TestRunsController],
   providers: [TestRunsService],
 })

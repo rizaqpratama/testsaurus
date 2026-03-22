@@ -5,6 +5,7 @@ import {
   IsIn,
   IsArray,
   IsInt,
+  IsBoolean,
   ValidateNested,
 } from 'class-validator';
 import { Type } from 'class-transformer';
@@ -45,4 +46,8 @@ export class CreateTestCaseDto {
   @IsArray()
   @IsInt({ each: true })
   tagIds?: number[];
+
+  @IsOptional()
+  @IsBoolean()
+  isEmbedded?: boolean;
 }

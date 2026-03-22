@@ -1,6 +1,17 @@
 import { api } from './client';
 import type { TestCase, ApiResponse, PaginatedResponse, MetadataItem, Tag } from '@/types';
 
+export interface SimilarTestCase {
+  id: number;
+  refId: string;
+  title: string;
+  projectId: number;
+  folderId: number | null;
+  status: string;
+  priority: string;
+  similarity: number;
+}
+
 export interface TestCaseQuery {
   q?: string;
   projectId?: number;
@@ -8,6 +19,7 @@ export interface TestCaseQuery {
   status?: string;
   priority?: string;
   tags?: string[];
+  isEmbedded?: boolean;
   page?: number;
   limit?: number;
 }
@@ -70,9 +82,29 @@ export const testCasesApi = {
     content: string;
     status: string;
     priority: string;
+    isEmbedded: boolean;
+    folderId: number;
     metadata: { key: string; value: string }[];
     tagIds: number[];
   }>) => api.patch<ApiResponse<TestCase>>(`/test-cases/${id}`, data),
+
+  createEmbedded: (
+    projectId: number,
+    data: {
+      title: string;
+      content?: string;
+      status?: string;
+      priority?: string;
+      metadata?: { key: string; value: string }[];
+      tagIds?: number[];
+    },
+  ) => api.post<ApiResponse<TestCase>>(`/projects/${projectId}/embedded-scenarios`, data),
+
+  listEmbedded: (projectId: number) =>
+    api.get<PaginatedResponse<TestCase>>(`/projects/${projectId}/embedded-scenarios`),
+
+  getSteps: (projectId: number) =>
+    api.get<ApiResponse<string[]>>(`/projects/${projectId}/steps`),
 
   delete: (id: number) => api.delete<void>(`/test-cases/${id}`),
 
@@ -80,4 +112,13 @@ export const testCasesApi = {
     api.get<ApiResponse<MetadataItem[]>>(`/test-cases/${id}/metadata`),
   upsertMetadata: (id: number, items: { key: string; value: string }[]) =>
     api.put<ApiResponse<MetadataItem[]>>(`/test-cases/${id}/metadata`, { items }),
+
+  getSimilar: (id: number, limit = 10) =>
+    api.get<ApiResponse<SimilarTestCase[]>>(`/test-cases/${id}/similar?limit=${limit}`),
+
+  searchSemantic: (projectId: number, q: string, limit = 20) =>
+    api.post<ApiResponse<SimilarTestCase[]>>(
+      `/projects/${projectId}/test-cases/search-semantic`,
+      { q, limit },
+    ),
 };

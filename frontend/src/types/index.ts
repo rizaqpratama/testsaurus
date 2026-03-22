@@ -43,11 +43,12 @@ export interface TestCase {
   refId?: string;
   title: string;
   content: string;
-  folderId: number;
+  folderId: number | null;
   projectId: number;
   status: TestCaseStatus;
   priority: TestCasePriority;
-  folder?: Folder;
+  isEmbedded: boolean;
+  folder?: Folder | null;
   tags: Tag[];
   metadata: MetadataItem[];
   createdAt: string;

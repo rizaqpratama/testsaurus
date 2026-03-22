@@ -5,8 +5,10 @@ import { useAppStore } from '@/store';
 import Modal from '@/components/ui/Modal';
 import ProjectForm from '@/components/projects/ProjectForm';
 import FolderForm from '@/components/folders/FolderForm';
+import MoveToFolderModal from '@/components/folders/MoveToFolderModal';
 import SearchDialog from '@/components/search/SearchDialog';
 import type { Project, Folder } from '@/types';
+import type { MoveItemPayload } from '@/components/folders/MoveToFolderModal';
 
 export default function GlobalModals() {
   const { activeModal, modalPayload, closeModal, refreshProjects } = useAppStore();
@@ -50,6 +52,20 @@ export default function GlobalModals() {
             parentId={(modalPayload as any)?.parentId}
             folder={activeModal === 'edit-folder' ? (modalPayload as any)?.folder : undefined}
             onSuccess={handleFolderSuccess}
+            onCancel={closeModal}
+          />
+        )}
+      </Modal>
+
+      <Modal
+        open={activeModal === 'move-item'}
+        onClose={closeModal}
+        title={`Move ${(modalPayload as MoveItemPayload)?.itemType === 'folder' ? 'Folder' : 'Test Case'}`}
+      >
+        {activeModal === 'move-item' && (
+          <MoveToFolderModal
+            payload={modalPayload as MoveItemPayload}
+            onSuccess={() => { closeModal(); router.refresh(); }}
             onCancel={closeModal}
           />
         )}

@@ -1,18 +1,15 @@
 'use client';
 
-import dynamic from 'next/dynamic';
 import Link from 'next/link';
-import { useState, useCallback } from 'react';
+import { useState, useCallback, useEffect } from 'react';
 import type { TestCase } from '@/types';
 import Badge from '@/components/ui/Badge';
 import Button from '@/components/ui/Button';
-import { injectTagsIntoContent, compileScenarioOutline, colorizeStep as colorizeStepData } from '@/lib/gherkin';
-import type { CompiledScenario } from '@/lib/gherkin';
-
-const GherkinEditor = dynamic(
-  () => import('@/components/editor/GherkinEditor'),
-  { ssr: false },
-);
+import { injectTagsIntoContent, compileScenarioOutline, colorizeStep as colorizeStepData, parseSteps, expandEmbeddedCalls } from '@/lib/gherkin';
+import type { CompiledScenario, ExpandedStep } from '@/lib/gherkin';
+import { testCasesApi } from '@/lib/api/test-cases';
+import type { SimilarTestCase } from '@/lib/api/test-cases';
+import { useAppStore } from '@/store';
 
 const STATUS_COLORS: Record<string, string> = {
   draft: '#94a3b8',
@@ -30,6 +27,24 @@ const PRIORITY_COLORS: Record<string, string> = {
 interface TestCaseDetailProps {
   testCase: TestCase;
   projectId: number;
+}
+
+function StepsView({ steps }: { steps: ExpandedStep[] }) {
+  return (
+    <div className="rounded-lg border border-gray-200 dark:border-gray-700 px-4 py-3 bg-white dark:bg-gray-900 space-y-0.5">
+      {steps.map((s, i) =>
+        s.isMissing ? (
+          <div key={i} className="font-mono text-sm leading-6 pl-1 text-amber-600 dark:text-amber-400 italic opacity-70">
+            {colorizeStep(s.text)}
+          </div>
+        ) : (
+          <div key={i} className="font-mono text-sm leading-6 pl-1">
+            {colorizeStep(s.text)}
+          </div>
+        )
+      )}
+    </div>
+  );
 }
 
 function colorizeStep(step: string) {
@@ -125,11 +140,81 @@ function nearestBackground(folder: TestCase['folder']): { background: string; fo
   return null;
 }
 
+function SimilarPanel({ testCaseId }: { testCaseId: number }) {
+  const [open, setOpen] = useState(false);
+  const [loaded, setLoaded] = useState(false);
+  const [items, setItems] = useState<SimilarTestCase[]>([]);
+
+  function toggle() {
+    if (!open && !loaded) {
+      testCasesApi.getSimilar(testCaseId, 5).then((r) => {
+        setItems(r.data);
+        setLoaded(true);
+      }).catch(() => setLoaded(true));
+    }
+    setOpen((v) => !v);
+  }
+
+  return (
+    <div className="flex flex-col gap-2">
+      <button
+        type="button"
+        className="flex items-center gap-2 text-sm font-semibold text-gray-700 dark:text-gray-300 w-fit"
+        onClick={toggle}
+      >
+        <svg
+          className={`w-3.5 h-3.5 transition-transform text-gray-400 ${open ? 'rotate-90' : ''}`}
+          fill="none" viewBox="0 0 24 24" stroke="currentColor"
+        >
+          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
+        </svg>
+        Similar Test Cases
+        <span className="text-xs font-normal text-purple-500 dark:text-purple-400">AI</span>
+      </button>
+      {open && (
+        <div className="rounded-lg border border-gray-200 dark:border-gray-700 overflow-hidden">
+          {!loaded ? (
+            <p className="px-4 py-3 text-xs text-gray-400 dark:text-gray-500">Loading…</p>
+          ) : items.length === 0 ? (
+            <p className="px-4 py-3 text-xs text-gray-400 dark:text-gray-500">No similar test cases found.</p>
+          ) : (
+            items.map((item) => (
+              <Link
+                key={item.id}
+                href={`/projects/${item.projectId}/test-cases/${item.id}`}
+                className="flex items-center gap-3 px-4 py-2.5 border-b last:border-b-0 border-gray-100 dark:border-gray-800 hover:bg-gray-50 dark:hover:bg-gray-800/50 transition-colors"
+              >
+                <span className="font-mono text-xs text-gray-400 dark:text-gray-500 shrink-0">{item.refId}</span>
+                <span className="flex-1 text-sm text-gray-800 dark:text-gray-200 truncate">{item.title}</span>
+                <span className="text-xs text-gray-400 dark:text-gray-500 shrink-0 font-mono">
+                  {Math.round(item.similarity * 100)}%
+                </span>
+              </Link>
+            ))
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
 export default function TestCaseDetail({ testCase, projectId }: TestCaseDetailProps) {
   const compiledScenarios = testCase.content ? compileScenarioOutline(testCase.content) : null;
-  const inheritedBackground = nearestBackground(testCase.folder);
+  const inheritedBackground = nearestBackground(testCase.folder ?? null);
   const ref = testCase.refId ?? `TC-${testCase.id}`;
   const [copied, setCopied] = useState(false);
+  const [embeddedMap, setEmbeddedMap] = useState<Map<string, string[]>>(new Map());
+  const openModal = useAppStore((s) => s.openModal);
+
+  useEffect(() => {
+    testCasesApi.listEmbedded(projectId).then((r) => {
+      setEmbeddedMap(new Map(r.data.map((es) => [es.title.toLowerCase(), parseSteps(es.content)])));
+    });
+  }, [projectId]);
+
+  const rawSteps = testCase.content ? parseSteps(testCase.content) : [];
+  const expandedSteps = expandEmbeddedCalls(rawSteps, embeddedMap);
+
   const copyRef = useCallback(() => {
     navigator.clipboard.writeText(ref);
     setCopied(true);
@@ -161,6 +246,14 @@ export default function TestCaseDetail({ testCase, projectId }: TestCaseDetailPr
             </button>
             <Badge label={testCase.status} color={STATUS_COLORS[testCase.status]} />
             <Badge label={testCase.priority} color={PRIORITY_COLORS[testCase.priority]} />
+            {testCase.isEmbedded && (
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium bg-violet-100 text-violet-700 dark:bg-violet-900/30 dark:text-violet-400 border border-violet-200 dark:border-violet-800">
+                <svg className="w-3 h-3" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13.828 10.172a4 4 0 00-5.656 0l-4 4a4 4 0 105.656 5.656l1.102-1.101m-.758-4.899a4 4 0 005.656 0l4-4a4 4 0 00-5.656-5.656l-1.1 1.1" />
+                </svg>
+                Reusable
+              </span>
+            )}
             {testCase.folder && (
               <span className="text-sm text-gray-500 dark:text-gray-400">in {testCase.folder.name}</span>
             )}
@@ -169,6 +262,13 @@ export default function TestCaseDetail({ testCase, projectId }: TestCaseDetailPr
         <div className="flex items-center gap-2">
           <Button variant="secondary" size="sm" onClick={() => handleExport(testCase)}>
             Export .feature
+          </Button>
+          <Button
+            variant="secondary"
+            size="sm"
+            onClick={() => openModal('move-item', { itemType: 'test-case', itemId: testCase.id, projectId })}
+          >
+            Move
           </Button>
           <Link href={`/projects/${projectId}/test-cases/${testCase.id}/edit`}>
             <Button variant="secondary" size="sm">Edit</Button>
@@ -197,16 +297,12 @@ export default function TestCaseDetail({ testCase, projectId }: TestCaseDetailPr
       )}
 
       <div className="flex flex-col gap-2">
-        <h2 className="text-sm font-semibold text-gray-700 dark:text-gray-300">Gherkin Specification</h2>
-        {testCase.content ? (
-          <GherkinEditor
-            value={testCase.content}
-            readOnly
-            height="auto"
-          />
+        <h2 className="text-sm font-semibold text-gray-700 dark:text-gray-300">Steps</h2>
+        {expandedSteps.length > 0 ? (
+          <StepsView steps={expandedSteps} />
         ) : (
           <div className="text-sm text-gray-400 dark:text-gray-500 italic border border-gray-100 dark:border-gray-800 rounded-md px-4 py-6 text-center bg-gray-50 dark:bg-gray-800/50">
-            No content yet — click Edit to add Gherkin steps
+            No steps yet — click Edit to add Gherkin steps
           </div>
         )}
       </div>
@@ -236,6 +332,8 @@ export default function TestCaseDetail({ testCase, projectId }: TestCaseDetailPr
           </table>
         </div>
       )}
+
+      <SimilarPanel testCaseId={testCase.id} />
 
       <div className="text-xs text-gray-400 dark:text-gray-500 border-t border-gray-100 dark:border-gray-800 pt-4">
         Created: {new Date(testCase.createdAt).toLocaleString()} ·

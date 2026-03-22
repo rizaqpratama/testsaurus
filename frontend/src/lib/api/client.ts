@@ -1,5 +1,8 @@
 const BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001/api/v1';
 
+let _userSub: string | null = null;
+export function setUserSub(sub: string) { _userSub = sub; }
+
 class ApiError extends Error {
   constructor(
     public status: number,
@@ -14,8 +17,9 @@ async function request<T>(
   path: string,
   options?: RequestInit,
 ): Promise<T> {
+  const authHeader: Record<string, string> = _userSub ? { 'X-User-Sub': _userSub } : {};
   const res = await fetch(`${BASE_URL}${path}`, {
-    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    headers: { 'Content-Type': 'application/json', ...authHeader, ...options?.headers },
     ...options,
   });
 

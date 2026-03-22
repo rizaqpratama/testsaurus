@@ -13,6 +13,7 @@ import { Tag } from '../tags/tag.entity';
 import { Folder } from '../folders/folder.entity';
 import { CreateProjectDto } from './dto/create-project.dto';
 import { UpdateProjectDto } from './dto/update-project.dto';
+import { User } from '../users/user.entity';
 
 @Injectable()
 export class ProjectsService {
@@ -31,8 +32,15 @@ export class ProjectsService {
     private readonly folderRepo: Repository<Folder>,
   ) {}
 
-  async findAll(): Promise<Project[]> {
-    return this.repo.find({ order: { createdAt: 'ASC' } });
+  async findAll(user: User): Promise<Project[]> {
+    if (user.isSuperAdmin) {
+      return this.repo.find({ order: { createdAt: 'ASC' } });
+    }
+    return this.repo
+      .createQueryBuilder('p')
+      .innerJoin('project_members', 'pm', 'pm.projectId = p.id AND pm.userId = :userId', { userId: user.id })
+      .orderBy('p.createdAt', 'ASC')
+      .getMany();
   }
 
   async findOne(id: number): Promise<Project> {

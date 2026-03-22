@@ -31,7 +31,7 @@ export default function NewTestRunPage() {
       };
       flatten(foldersRes.data);
       setFolders(flat);
-      setTestCases(tcRes.data);
+      setTestCases(tcRes.data.filter((tc) => !tc.isEmbedded));
     }).finally(() => setLoading(false));
   }, [pid]);
 

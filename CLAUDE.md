@@ -1,6 +1,6 @@
 # Testsaurus — Claude Code Guide
 
-Web-based test case management tool. NestJS backend + Next.js frontend, SQLite database.
+Web-based test case management tool. NestJS backend + Next.js frontend, PostgreSQL database.
 
 ---
 
@@ -39,7 +39,7 @@ Frontend: `http://localhost:3000`
 |---|---|
 | Framework | NestJS 10 |
 | ORM | TypeORM 0.3 |
-| Database | better-sqlite3 (SQLite) |
+| Database | PostgreSQL (via `pg`) |
 | Validation | class-validator + class-transformer |
 | Config | @nestjs/config |
 
@@ -72,6 +72,7 @@ All routes: `/api/v1/...`
 GET    /api/v1/projects
 POST   /api/v1/projects
 GET    /api/v1/projects/:id
+GET    /api/v1/projects/:id/stats        # dashboard stats
 PATCH  /api/v1/projects/:id
 DELETE /api/v1/projects/:id
 ```
@@ -86,7 +87,7 @@ DELETE /api/v1/projects/:projectId/folders/:id
 
 **Test Cases** — `src/test-cases/`
 ```
-GET    /api/v1/test-cases                        # search across all
+GET    /api/v1/test-cases                        # search across all (q, projectId, folderId, status, priority, tags)
 GET    /api/v1/projects/:projectId/test-cases    # list by project
 GET    /api/v1/folders/:folderId/test-cases      # list by folder
 POST   /api/v1/folders/:folderId/test-cases      # create (folder required)
@@ -114,8 +115,8 @@ POST   /api/v1/projects/:projectId/test-runs          create run (body: name, de
 GET    /api/v1/test-runs/:id                          get run with items + artifacts
 PATCH  /api/v1/test-runs/:id                          update name/description/status
 DELETE /api/v1/test-runs/:id                          delete run (cascade)
-PATCH  /api/v1/test-run-items/:id                     update executionStatus/assignedTo/notes
-POST   /api/v1/test-run-items/:id/artifacts           upload file (multipart, field: "file")
+PATCH  /api/v1/test-run-items/:id                     update executionStatus/assignedTo/notes/stepStatuses
+POST   /api/v1/test-run-items/:id/artifacts           upload file (multipart, field: "file", optional: stepIndex)
 DELETE /api/v1/test-run-artifacts/:id                 delete artifact + file from disk
 ```
 
@@ -126,12 +127,13 @@ Project
   id, name, slug, description, color
 
 Folder
-  id, name, projectId, parentId (nullable), position
+  id, name, description (markdown), background (Gherkin), projectId, parentId (nullable), position
   → children: Folder[]        (self-referential tree)
   → testCases: TestCase[]
+  background: Gherkin text shared as preconditions for all test cases in this folder (Cucumber Background concept)
 
 TestCase
-  id, title, content (Gherkin text), folderId, projectId
+  id, refId (TC-N), title, content (Gherkin text), folderId, projectId
   status: 'draft' | 'active' | 'deprecated'
   priority: 'low' | 'medium' | 'high' | 'critical'
   → metadata: TestCaseMetadata[]   (key-value pairs, unique per testCase)
@@ -149,10 +151,12 @@ TestRunItem
   id, testRunId, testCaseId
   executionStatus: 'not_executed' | 'passed' | 'failed' | 'skipped' | 'error' | 'other'
   assignedTo (nullable string), notes (nullable text)
+  stepStatuses (nullable JSON text): [{ index, status, outlineRow? }]  — per-step execution state
   → artifacts: TestRunArtifact[]
 
 TestRunArtifact
   id, testRunItemId, originalName, storedName, mimeType, size
+  stepIndex (nullable int): null = execution-level, N = attached to step N
   Files stored at backend/uploads/, served at GET /uploads/<storedName>
 ```
 
@@ -169,40 +173,61 @@ TestRunArtifact
 
 ### Pages (`src/app/`)
 ```
-/                                          → redirect or home
-/projects/[projectId]/test-cases           → ProjectTree (hierarchical folder+TC view)
-/projects/[projectId]/test-cases/new       → TestCaseForm (create)
-/projects/[projectId]/test-cases/[id]      → TestCaseDetail (read)
-/projects/[projectId]/test-cases/[id]/edit → TestCaseForm (edit)
+/                                                   → redirect or home
+/projects/[projectId]                               → ProjectDashboard (stats, charts, recent activity)
+/projects/[projectId]/test-cases                    → ProjectTree (hierarchical folder+TC view)
+/projects/[projectId]/test-cases/new                → TestCaseForm (create, supports ?folderId=)
+/projects/[projectId]/test-cases/[id]               → TestCaseDetail (read + delete)
+/projects/[projectId]/test-cases/[id]/edit          → TestCaseForm (edit)
+/projects/[projectId]/folders/[folderId]            → FolderDetail (description, background, subfolders, TCs)
+/projects/[projectId]/test-runs                     → test run list
+/projects/[projectId]/test-runs/new                 → TestRunForm (create with TC selector)
+/projects/[projectId]/test-runs/[runId]             → TestRunDetail (manual execution view)
 ```
 
 ### Key Components
 
 | Component | Path | Purpose |
 |---|---|---|
-| `Sidebar` | `layout/Sidebar.tsx` | Project list + folder tree nav |
+| `Sidebar` | `layout/Sidebar.tsx` | Project picker dropdown + folder tree nav |
+| `TopBar` | `layout/TopBar.tsx` | Search trigger (Cmd+K) + user menu |
+| `SearchDialog` | `search/SearchDialog.tsx` | Command-palette search (title, content, refId, folder name) |
+| `ProjectDashboard` | `projects/ProjectDashboard.tsx` | Stats cards, TC breakdown, pass rate trend, tag/folder/team charts |
 | `ProjectTree` | `test-cases/ProjectTree.tsx` | Main hierarchical folder+TC view |
 | `TestCaseForm` | `test-cases/TestCaseForm.tsx` | Create/edit form with inline folder creation |
-| `TestCaseDetail` | `test-cases/TestCaseDetail.tsx` | Read-only detail view |
+| `TestCaseDetail` | `test-cases/TestCaseDetail.tsx` | Read-only view; shows inherited Background from folder ancestors |
+| `FolderDetail` | `folders/FolderDetail.tsx` | Folder page: description (markdown), background (Gherkin), subfolders, TCs, import .feature button |
 | `GherkinEditor` | `editor/GherkinEditor.tsx` | CodeMirror 6, loaded dynamically (no SSR) |
 | `MetadataEditor` | `test-cases/MetadataEditor.tsx` | Dynamic key-value pairs |
-| `FolderForm` | `folders/FolderForm.tsx` | Create/edit folder |
+| `FolderForm` | `folders/FolderForm.tsx` | Create/edit folder modal (name only) |
+| `TestRunDetail` | `test-runs/TestRunDetail.tsx` | Manual execution: step-by-step with pass/fail/skip per step, drag-and-drop attachments |
 | `GlobalModals` | `app/GlobalModals.tsx` | Modal orchestration via Zustand store |
+
+### Gherkin utilities (`src/lib/gherkin.ts`)
+| Function | Purpose |
+|---|---|
+| `parseSteps(content)` | Extract step lines (Given/When/Then/And/But) from Gherkin text |
+| `colorizeStep(step)` | Return `{ keyword, colorClass, rest, indent }` for syntax-colored rendering |
+| `compileScenarioOutline(content)` | Expand Scenario Outline × Examples into `CompiledScenario[]` |
+| `injectTagsIntoContent(content, tags)` | Insert `@tag` line before Scenario in content |
+| `parseFeatureFile(text)` | Parse a full `.feature` file into `{ featureTitle, background, scenarios[] }` |
 
 ### API Client (`src/lib/api/`)
 Typed wrappers around fetch. All return typed responses.
-- `projects.ts` — CRUD for projects
+- `projects.ts` — CRUD + `getStats(projectId)`
 - `folders.ts` — CRUD + `getTree(projectId)` returning full nested tree
 - `test-cases.ts` — CRUD, search, metadata, tags
 - `tags.ts` — CRUD per project
+- `test-runs.ts` — CRUD, `updateItem`, `uploadArtifact(itemId, file, stepIndex?)`, `deleteArtifact`
 
 ### Global State (Zustand — `src/store/index.ts`)
 ```ts
 activeProjectId: number | null
 activeFolderId: number | null
 sidebarCollapsed: boolean
-activeModal: 'create-project' | 'edit-project' | 'create-folder' | 'edit-folder' | 'create-tag' | null
-modalPayload: Record<string, any>
+activeModal: 'create-project' | 'edit-project' | 'create-folder' | 'edit-folder' | 'create-tag' | 'search' | null
+modalPayload: unknown
+projectsVersion: number   // increment to trigger project list refresh
 ```
 
 ### API Response shape
@@ -245,16 +270,30 @@ Always import with `dynamic(..., { ssr: false })`. Do not import directly — it
 `foldersApi.getTree(projectId)` returns the full nested tree (children pre-populated). No need to build the tree client-side.
 
 ### Creating a test case requires a folderId
-`POST /folders/:folderId/test-cases` — a folder must exist first. The `TestCaseForm` has inline folder creation for this case.
+`POST /folders/:folderId/test-cases` — a folder must exist first. The `TestCaseForm` has inline folder creation for this case. The new test case page also accepts `?folderId=` as a query param for pre-selection.
 
-### native module rebuild after Node version change
-If `better-sqlite3` fails with `NODE_MODULE_VERSION` mismatch:
-```bash
-npm rebuild better-sqlite3
-```
+### Folder Background
+`Folder.background` stores Gherkin text representing shared preconditions (Cucumber `Background:` concept). It is:
+- Edited inline on `FolderDetail` using `GherkinEditor`
+- Displayed in `TestCaseDetail` when an ancestor folder has a background (walks `folder.parent.parent.parent`)
+- Displayed in `TestRunDetail` execution view above the scenario steps
+- Populated automatically when importing a `.feature` file via the "Import .feature" button on `FolderDetail`
+
+### Search
+Global search (`Cmd+K` / `Ctrl+K`) opens `SearchDialog`. The backend matches against `title`, `content`, `refId`, and `folder.name`. The frontend scopes to the active project by default with a toggle to search all projects.
+
+### Test run step tracking
+`TestRunItem.stepStatuses` is a JSON string: `StepStatus[]` where `StepStatus = { index, status, outlineRow? }`. `index` is the merged step index (background steps first, then scenario steps). `outlineRow` is set for Scenario Outline rows. The overall `executionStatus` is auto-derived from step statuses when any step is updated.
 
 ### TypeORM synchronize
-`synchronize: true` is enabled in dev — adding/changing entities auto-updates the SQLite schema. Do not use in production.
+`synchronize: true` is enabled in dev — adding/changing entities auto-migrates the PostgreSQL schema. Do not use in production; generate migrations instead.
+
+### PostgreSQL permissions (first-time setup)
+If you create a new database user and get `permission denied for schema public`, grant permissions:
+```sql
+GRANT ALL ON SCHEMA public TO <username>;
+ALTER DATABASE <dbname> OWNER TO <username>;
+```
 
 ---
 
@@ -265,9 +304,24 @@ npm rebuild better-sqlite3
 |---|---|---|
 | `PORT` | `3001` | HTTP port |
 | `FRONTEND_URL` | `http://localhost:3000` | CORS allowed origin |
-| `DATABASE_PATH` | `./testsaurus.db` | SQLite file path |
+| `DB_HOST` | `localhost` | PostgreSQL host |
+| `DB_PORT` | `5432` | PostgreSQL port |
+| `DB_USERNAME` | `testsaurus_dev` | PostgreSQL user |
+| `DB_PASSWORD` | `testsaurus_dev` | PostgreSQL password |
+| `DB_NAME` | `testsaurus` | PostgreSQL database name |
 
 ### Frontend
 | Variable | Default | Description |
 |---|---|---|
 | `NEXT_PUBLIC_API_URL` | `http://localhost:3001/api/v1` | Backend base URL |
+
+---
+
+## Debugging Guidelines
+
+When stuck on a bug and cannot pinpoint the cause after a quick look, **stop and ask the user for more information** instead of continuing to explore blindly. Useful things to ask for:
+- What network calls are being made (curl from DevTools)
+- What the backend logs show
+- What the API response looks like
+
+Do not spend multiple rounds of file reads and reasoning in circles — ask first.

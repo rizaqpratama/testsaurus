@@ -9,16 +9,23 @@ import { Tag } from '../tags/tag.entity';
 import { TestRun } from '../test-runs/test-run.entity';
 import { TestRunItem } from '../test-runs/test-run-item.entity';
 import { TestRunArtifact } from '../test-runs/test-run-artifact.entity';
+import { User } from '../users/user.entity';
+import { ProjectMember } from '../users/project-member.entity';
+import { Role } from '../roles/role.entity';
 
 @Module({
   imports: [
     TypeOrmModule.forRootAsync({
       imports: [ConfigModule],
       useFactory: (config: ConfigService) => ({
-        type: 'better-sqlite3',
-        database: config.get('DATABASE_PATH', './data/testsaurus.sqlite'),
-        entities: [Project, Folder, TestCase, TestCaseMetadata, Tag, TestRun, TestRunItem, TestRunArtifact],
-        synchronize: true, // use migrations in production
+        type: 'postgres',
+        host: config.get('DB_HOST', 'localhost'),
+        port: config.get<number>('DB_PORT', 5432),
+        username: config.get('DB_USERNAME', 'testsaurus_dev'),
+        password: config.get('DB_PASSWORD', 'testsaurus_dev'),
+        database: config.get('DB_NAME', 'testsaurus'),
+        entities: [Project, Folder, TestCase, TestCaseMetadata, Tag, TestRun, TestRunItem, TestRunArtifact, User, ProjectMember, Role],
+        synchronize: true,
         logging: config.get('NODE_ENV') !== 'production',
       }),
       inject: [ConfigService],

@@ -18,7 +18,16 @@
       "Bash(npx next:*)",
       "Bash(grep -rn \"from ''\\\\./\\\\\\(button\\\\|dialog\\\\|input\\\\|badge\\\\|label\\\\|select\\\\|separator\\\\|empty-state\\\\\\)''\" /c/Users/tekek/work/qa/testsaurus/frontend/src/)",
       "Bash(grep -rn \"useSearchParams\\\\|useParams\\\\|Suspense\" /c/Users/tekek/work/qa/testsaurus/frontend/src/app/projects/[projectId]/test-runs/ --include=\"*.tsx\")",
-      "Bash(grep -l \"\\\\.filter\\\\|\\\\.map\" /c/Users/tekek/work/qa/testsaurus/frontend/src/components/**/*.tsx)"
+      "Bash(grep -l \"\\\\.filter\\\\|\\\\.map\" /c/Users/tekek/work/qa/testsaurus/frontend/src/components/**/*.tsx)",
+      "WebFetch(domain:docs.rustfs.com)",
+      "Bash(find c:/Users/tekek/work/qa/testsaurus -name *auth* -type f)",
+      "Bash(find c:/Users/tekek/work/qa/testsaurus -path *node_modules -prune -o -type f -name route.ts -print)",
+      "Bash(find c:/Users/tekek/work/qa/testsaurus -name .env* -not -path */node_modules/* -exec cat {})",
+      "Bash(2)",
+      "Bash(grep -r \"userId\\\\|user_id\\\\|UserId\" c:/Users/tekek/work/qa/testsaurus/backend/src --include=*.ts)",
+      "Bash(grep -r \"ownerId\\\\|owner_id\\\\|createdBy\" c:/Users/tekek/work/qa/testsaurus/backend/src --include=*.ts)",
+      "Bash(grep -r \"X-User-Sub\\\\|x-user-sub\" frontend/src --include=*.ts --include=*.tsx)",
+      "Bash(curl -X POST http://localhost:3001/api/v1/projects/1/test-cases/reembed -H \"x-user-sub: google-oauth2|101333729098085049826\")"
     ]
   }
 }

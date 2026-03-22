@@ -37,6 +37,8 @@ export default function TestCaseForm({ projectId, testCase, initialFolderId }: T
 
   const [folders, setFolders] = useState<Folder[]>([]);
   const [tags, setTags] = useState<Tag[]>([]);
+  const [completionSteps, setCompletionSteps] = useState<string[]>([]);
+  const [embeddedTitles, setEmbeddedTitles] = useState<string[]>([]);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
 
@@ -53,6 +55,8 @@ export default function TestCaseForm({ projectId, testCase, initialFolderId }: T
       if (!folderId && flat.length > 0) setFolderId(flat[0].id);
     });
     tagsApi.listByProject(projectId).then((r) => setTags(r.data));
+    testCasesApi.getSteps(projectId).then((r) => setCompletionSteps(r.data));
+    testCasesApi.listEmbedded(projectId).then((r) => setEmbeddedTitles(r.data.map((es) => es.title)));
   }, [projectId]);
 
   const flattenFolders = (tree: Folder[], depth = 0): (Folder & { depth: number })[] => {
@@ -229,7 +233,7 @@ export default function TestCaseForm({ projectId, testCase, initialFolderId }: T
         <label className="text-sm font-medium text-gray-700 dark:text-gray-300">
           Gherkin Content
         </label>
-        <GherkinEditor value={content} onChange={setContent} height="400px" />
+        <GherkinEditor value={content} onChange={setContent} height="400px" completionSteps={completionSteps} embeddedTitles={embeddedTitles} />
         <p className="text-xs text-gray-400 dark:text-gray-500">
           Supports Gherkin syntax: Feature, Scenario, Given, When, Then, And, But
         </p>

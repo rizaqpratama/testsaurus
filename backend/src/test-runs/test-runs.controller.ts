@@ -11,34 +11,36 @@ import {
   HttpStatus,
   UseInterceptors,
   UploadedFile,
+  Res,
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
-import { diskStorage } from 'multer';
+import { memoryStorage } from 'multer';
 import { extname } from 'path';
 import { v4 as uuidv4 } from 'uuid';
+import { Response } from 'express';
 import { TestRunsService } from './test-runs.service';
+import { StorageService } from '../storage/storage.service';
 import { CreateTestRunDto } from './dto/create-test-run.dto';
 import { UpdateTestRunDto } from './dto/update-test-run.dto';
 import { UpdateTestRunItemDto } from './dto/update-test-run-item.dto';
-
-const multerStorage = diskStorage({
-  destination: './uploads',
-  filename: (_req, file, cb) => {
-    const ext = extname(file.originalname);
-    cb(null, `${uuidv4()}${ext}`);
-  },
-});
+import { RequireScope } from '../common/decorators/require-scope.decorator';
+import { Scope } from '../common/scopes';
 
 @Controller()
 export class TestRunsController {
-  constructor(private readonly service: TestRunsService) {}
+  constructor(
+    private readonly service: TestRunsService,
+    private readonly storage: StorageService,
+  ) {}
 
   @Get('projects/:projectId/test-runs')
+  @RequireScope(Scope.READ_TEST_RUNS)
   findByProject(@Param('projectId', ParseIntPipe) projectId: number) {
     return this.service.findByProject(projectId);
   }
 
   @Post('projects/:projectId/test-runs')
+  @RequireScope(Scope.WRITE_TEST_RUNS)
   create(
     @Param('projectId', ParseIntPipe) projectId: number,
     @Body() dto: CreateTestRunDto,
@@ -47,11 +49,13 @@ export class TestRunsController {
   }
 
   @Get('test-runs/:id')
+  @RequireScope(Scope.READ_TEST_RUNS, 'TestRun')
   findOne(@Param('id', ParseIntPipe) id: number) {
     return this.service.findOne(id);
   }
 
   @Patch('test-runs/:id')
+  @RequireScope(Scope.WRITE_TEST_RUNS, 'TestRun')
   update(
     @Param('id', ParseIntPipe) id: number,
     @Body() dto: UpdateTestRunDto,
@@ -61,11 +65,13 @@ export class TestRunsController {
 
   @Delete('test-runs/:id')
   @HttpCode(HttpStatus.NO_CONTENT)
+  @RequireScope(Scope.DELETE_TEST_RUNS, 'TestRun')
   remove(@Param('id', ParseIntPipe) id: number) {
     return this.service.remove(id);
   }
 
   @Patch('test-run-items/:id')
+  @RequireScope(Scope.EXECUTE_TEST_RUNS, 'TestRunItem')
   updateItem(
     @Param('id', ParseIntPipe) id: number,
     @Body() dto: UpdateTestRunItemDto,
@@ -74,18 +80,28 @@ export class TestRunsController {
   }
 
   @Post('test-run-items/:id/artifacts')
-  @UseInterceptors(FileInterceptor('file', { storage: multerStorage }))
+  @UseInterceptors(FileInterceptor('file', { storage: memoryStorage() }))
+  @RequireScope(Scope.EXECUTE_TEST_RUNS, 'TestRunItem')
   uploadArtifact(
     @Param('id', ParseIntPipe) id: number,
     @UploadedFile() file: Express.Multer.File,
     @Body('stepIndex') stepIndex?: string,
   ) {
-    return this.service.uploadArtifact(id, file, stepIndex != null ? Number(stepIndex) : null);
+    const key = `${uuidv4()}${extname(file.originalname)}`;
+    return this.service.uploadArtifact(id, file, key, stepIndex != null ? Number(stepIndex) : null);
   }
 
   @Delete('test-run-artifacts/:id')
   @HttpCode(HttpStatus.NO_CONTENT)
+  @RequireScope(Scope.EXECUTE_TEST_RUNS, 'TestRunArtifact')
   deleteArtifact(@Param('id', ParseIntPipe) id: number) {
     return this.service.deleteArtifact(id);
+  }
+
+  // Served outside the api/v1 prefix via setGlobalPrefix exclusion in main.ts
+  @Get('uploads/:key')
+  async serveFile(@Param('key') key: string, @Res() res: Response) {
+    const url = await this.storage.getPresignedUrl(key);
+    res.redirect(url);
   }
 }

@@ -1,0 +1,111 @@
+import {
+  Injectable,
+  CanActivate,
+  ExecutionContext,
+  UnauthorizedException,
+  ForbiddenException,
+} from '@nestjs/common';
+import { Reflector } from '@nestjs/core';
+import { DataSource } from 'typeorm';
+import { User } from '../../users/user.entity';
+import { ProjectMember } from '../../users/project-member.entity';
+import { Folder } from '../../folders/folder.entity';
+import { TestCase } from '../../test-cases/test-case.entity';
+import { TestRun } from '../../test-runs/test-run.entity';
+import { TestRunItem } from '../../test-runs/test-run-item.entity';
+import { TestRunArtifact } from '../../test-runs/test-run-artifact.entity';
+import { Tag } from '../../tags/tag.entity';
+import { REQUIRED_SCOPE_KEY, ScopeMeta } from '../decorators/require-scope.decorator';
+
+@Injectable()
+export class ProjectScopeGuard implements CanActivate {
+  constructor(
+    private readonly reflector: Reflector,
+    private readonly dataSource: DataSource,
+  ) {}
+
+  async canActivate(context: ExecutionContext): Promise<boolean> {
+    const meta = this.reflector.get<ScopeMeta>(REQUIRED_SCOPE_KEY, context.getHandler());
+    if (!meta) return true;
+
+    const req = context.switchToHttp().getRequest();
+    const user: User = req.user;
+    if (!user) throw new UnauthorizedException();
+    if (user.isSuperAdmin) return true;
+
+    const projectId = await this.resolveProjectId(req, meta);
+    if (!projectId) throw new ForbiddenException('Cannot resolve project');
+
+    const member = await this.dataSource.getRepository(ProjectMember).findOne({
+      where: { projectId, userId: user.id },
+      relations: ['roles'],
+    });
+
+    if (!member) throw new ForbiddenException('Not a member of this project');
+
+    const scopes = new Set(member.roles.flatMap((r) => r.scopes ?? []));
+    if (!scopes.has(meta.scope)) {
+      throw new ForbiddenException(`Requires scope: ${meta.scope}`);
+    }
+    return true;
+  }
+
+  private async resolveProjectId(req: any, meta: ScopeMeta): Promise<number | null> {
+    const params = req.params ?? {};
+
+    if (params.projectId) return Number(params.projectId);
+
+    if (params.folderId) {
+      const f = await this.dataSource
+        .getRepository(Folder)
+        .findOne({ where: { id: Number(params.folderId) }, select: ['projectId'] });
+      return f?.projectId ?? null;
+    }
+
+    const entityId = params.id ?? params.testCaseId ?? params.itemId;
+    if (entityId) {
+      if (meta.entityType) {
+        return this.resolveByEntityType(Number(entityId), meta.entityType);
+      }
+    }
+
+    return null;
+  }
+
+  private async resolveByEntityType(id: number, type: ScopeMeta['entityType']): Promise<number | null> {
+    switch (type) {
+      case 'TestCase': {
+        const tc = await this.dataSource
+          .getRepository(TestCase)
+          .findOne({ where: { id }, select: ['projectId'] });
+        return tc?.projectId ?? null;
+      }
+      case 'TestRun': {
+        const run = await this.dataSource
+          .getRepository(TestRun)
+          .findOne({ where: { id }, select: ['projectId'] });
+        return run?.projectId ?? null;
+      }
+      case 'TestRunItem': {
+        const item = await this.dataSource
+          .getRepository(TestRunItem)
+          .findOne({ where: { id }, relations: ['testRun'] });
+        return item?.testRun?.projectId ?? null;
+      }
+      case 'TestRunArtifact': {
+        const artifact = await this.dataSource
+          .getRepository(TestRunArtifact)
+          .findOne({ where: { id }, relations: ['testRunItem', 'testRunItem.testRun'] });
+        return artifact?.testRunItem?.testRun?.projectId ?? null;
+      }
+      case 'Tag': {
+        const tag = await this.dataSource
+          .getRepository(Tag)
+          .findOne({ where: { id }, select: ['projectId'] });
+        return tag?.projectId ?? null;
+      }
+      default:
+        return null;
+    }
+  }
+}

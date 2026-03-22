@@ -1,12 +1,15 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, useRef } from 'react';
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import ReactMarkdown from 'react-markdown';
 import type { Folder, TestCase } from '@/types';
 import { foldersApi } from '@/lib/api/folders';
+import { testCasesApi } from '@/lib/api/test-cases';
+import { parseFeatureFile } from '@/lib/gherkin';
 import Badge from '@/components/ui/Badge';
+import { useAppStore } from '@/store';
 
 const GherkinEditor = dynamic(() => import('@/components/editor/GherkinEditor'), { ssr: false });
 
@@ -213,6 +216,45 @@ function BackgroundSection({
 
 export default function FolderDetail({ folder, testCases, projectId, onFolderUpdated }: FolderDetailProps) {
   const subfolders = folder.children ?? [];
+  const importRef = useRef<HTMLInputElement>(null);
+  const openModal = useAppStore((s) => s.openModal);
+  const [importing, setImporting] = useState(false);
+  const [importResult, setImportResult] = useState<{ created: number; backgroundUpdated: boolean } | null>(null);
+  const [importError, setImportError] = useState<string | null>(null);
+
+  const handleImport = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (importRef.current) importRef.current.value = '';
+
+    setImporting(true);
+    setImportResult(null);
+    setImportError(null);
+
+    try {
+      const text = await file.text();
+      const parsed = parseFeatureFile(text);
+
+      let backgroundUpdated = false;
+      if (parsed.background) {
+        const res = await foldersApi.update(projectId, folder.id, { background: parsed.background });
+        onFolderUpdated(res.data);
+        backgroundUpdated = true;
+      }
+
+      await Promise.all(
+        parsed.scenarios.map((s) =>
+          testCasesApi.create(folder.id, { title: s.title, content: s.content, status: 'active' }),
+        ),
+      );
+
+      setImportResult({ created: parsed.scenarios.length, backgroundUpdated });
+    } catch {
+      setImportError('Import failed. Make sure the file is a valid .feature file.');
+    } finally {
+      setImporting(false);
+    }
+  };
 
   return (
     <div className="flex flex-col gap-6">
@@ -236,16 +278,68 @@ export default function FolderDetail({ folder, testCases, projectId, onFolderUpd
             )}
           </div>
         </div>
-        <Link
-          href={`/projects/${projectId}/test-cases/new?folderId=${folder.id}`}
-          className="flex items-center gap-1.5 px-3 py-1.5 text-sm font-medium rounded-lg bg-indigo-600 text-white hover:bg-indigo-700 transition-colors shrink-0"
-        >
-          <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
-          </svg>
-          New Test Case
-        </Link>
+        <div className="flex items-center gap-2 shrink-0">
+          <button
+            type="button"
+            onClick={() => openModal('move-item', { itemType: 'folder', itemId: folder.id, projectId, excludeFolderId: folder.id })}
+            className="flex items-center gap-1.5 px-3 py-1.5 text-sm font-medium rounded-lg border border-gray-200 dark:border-gray-700 text-gray-600 dark:text-gray-300 hover:border-gray-300 dark:hover:border-gray-600 hover:bg-gray-50 dark:hover:bg-gray-800 transition-colors"
+          >
+            <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 7h12m0 0l-4-4m4 4l-4 4m0 6H4m0 0l4 4m-4-4l4-4" />
+            </svg>
+            Move
+          </button>
+          <button
+            type="button"
+            onClick={() => importRef.current?.click()}
+            disabled={importing}
+            className="flex items-center gap-1.5 px-3 py-1.5 text-sm font-medium rounded-lg border border-gray-200 dark:border-gray-700 text-gray-600 dark:text-gray-300 hover:border-gray-300 dark:hover:border-gray-600 hover:bg-gray-50 dark:hover:bg-gray-800 transition-colors disabled:opacity-50"
+          >
+            <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12" />
+            </svg>
+            {importing ? 'Importing…' : 'Import .feature'}
+          </button>
+          <input ref={importRef} type="file" accept=".feature" className="hidden" onChange={handleImport} />
+          <Link
+            href={`/projects/${projectId}/test-cases/new?folderId=${folder.id}`}
+            className="flex items-center gap-1.5 px-3 py-1.5 text-sm font-medium rounded-lg bg-indigo-600 text-white hover:bg-indigo-700 transition-colors"
+          >
+            <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
+            </svg>
+            New Test Case
+          </Link>
+        </div>
       </div>
+
+      {/* Import result banner */}
+      {importResult && (
+        <div className="flex items-center gap-3 px-4 py-3 rounded-lg bg-green-50 dark:bg-green-900/20 border border-green-200 dark:border-green-800">
+          <svg className="w-4 h-4 text-green-600 dark:text-green-400 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
+          </svg>
+          <p className="text-sm text-green-700 dark:text-green-300 flex-1">
+            Imported <strong>{importResult.created}</strong> scenario{importResult.created !== 1 ? 's' : ''}
+            {importResult.backgroundUpdated ? ' and updated the Background block' : ''}.
+            {' '}Refresh the page to see the new test cases.
+          </p>
+          <button type="button" onClick={() => setImportResult(null)} className="text-green-500 hover:text-green-700">
+            <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" /></svg>
+          </button>
+        </div>
+      )}
+      {importError && (
+        <div className="flex items-center gap-3 px-4 py-3 rounded-lg bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800">
+          <svg className="w-4 h-4 text-red-500 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+          </svg>
+          <p className="text-sm text-red-600 dark:text-red-400 flex-1">{importError}</p>
+          <button type="button" onClick={() => setImportError(null)} className="text-red-400 hover:text-red-600">
+            <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" /></svg>
+          </button>
+        </div>
+      )}
 
       {/* Metadata strip */}
       <div className="flex flex-wrap items-center gap-4 text-xs text-gray-500 dark:text-gray-400 pb-4 border-b border-gray-100 dark:border-gray-800">
