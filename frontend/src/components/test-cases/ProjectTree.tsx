@@ -14,6 +14,7 @@ import ConfirmDialog from '@/components/ui/ConfirmDialog';
 import { cn } from '@/lib/cn';
 import { injectTagsIntoContent } from '@/lib/gherkin';
 import type { Tag } from '@/types';
+import { useAppStore } from '@/store';
 
 interface SelectionInfo {
   type: 'folder' | 'tc';
@@ -166,6 +167,7 @@ function TestCaseRow({
 }) {
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  const openSplitView = useAppStore((s) => s.openSplitView);
 
   const handleDelete = async () => {
     setDeleting(true);
@@ -244,6 +246,18 @@ function TestCaseRow({
           <span className="text-xs text-gray-400 w-20 text-right">
             {new Date(tc.updatedAt).toLocaleDateString()}
           </span>
+
+          {/* Split view button on hover */}
+          <button
+            title="Open in split view"
+            onClick={(e) => { e.preventDefault(); e.stopPropagation(); openSplitView(tc.id); }}
+            className="hidden group-hover:flex items-center p-1 text-gray-400 hover:text-indigo-500 rounded ml-1"
+          >
+            <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2}
+                d="M9 3H5a2 2 0 00-2 2v14a2 2 0 002 2h4M15 3h4a2 2 0 012 2v14a2 2 0 01-2 2h-4M9 3v18M15 3v18" />
+            </svg>
+          </button>
 
           {/* Delete button on hover */}
           <button

@@ -9,6 +9,8 @@ import { injectTagsIntoContent, compileScenarioOutline, colorizeStep as colorize
 import type { CompiledScenario, ExpandedStep } from '@/lib/gherkin';
 import { testCasesApi } from '@/lib/api/test-cases';
 import type { SimilarTestCase } from '@/lib/api/test-cases';
+import { auditLogsApi } from '@/lib/api/audit-logs';
+import type { EntityActors } from '@/lib/api/audit-logs';
 import { useAppStore } from '@/store';
 
 const STATUS_COLORS: Record<string, string> = {
@@ -211,26 +213,44 @@ function SimilarPanel({ testCaseId }: { testCaseId: number }) {
         <span className="text-xs font-normal text-purple-500 dark:text-purple-400">AI</span>
       </button>
       {open && (
-        <div className="rounded-lg border border-gray-200 dark:border-gray-700 overflow-hidden">
-          {!loaded ? (
-            <p className="px-4 py-3 text-xs text-gray-400 dark:text-gray-500">Loading…</p>
-          ) : items.length === 0 ? (
-            <p className="px-4 py-3 text-xs text-gray-400 dark:text-gray-500">No similar test cases found.</p>
-          ) : (
-            items.map((item) => (
-              <Link
-                key={item.id}
-                href={`/projects/${item.projectId}/test-cases/${item.id}`}
-                className="flex items-center gap-3 px-4 py-2.5 border-b last:border-b-0 border-gray-100 dark:border-gray-800 hover:bg-gray-50 dark:hover:bg-gray-800/50 transition-colors"
-              >
-                <span className="font-mono text-xs text-gray-400 dark:text-gray-500 shrink-0">{item.refId}</span>
-                <span className="flex-1 text-sm text-gray-800 dark:text-gray-200 truncate">{item.title}</span>
-                <span className="text-xs text-gray-400 dark:text-gray-500 shrink-0 font-mono">
-                  {Math.round(item.similarity * 100)}%
-                </span>
-              </Link>
-            ))
-          )}
+        <div className="flex flex-col gap-2">
+          <p className="text-xs text-gray-400 dark:text-gray-500">
+            Ranked by semantic similarity — the percentage reflects how closely the Gherkin content matches this test case, based on AI embeddings of the scenario text.
+          </p>
+          <div className="rounded-lg border border-gray-200 dark:border-gray-700 overflow-hidden">
+            {!loaded ? (
+              <p className="px-4 py-3 text-xs text-gray-400 dark:text-gray-500">Loading…</p>
+            ) : items.length === 0 ? (
+              <p className="px-4 py-3 text-xs text-gray-400 dark:text-gray-500">No similar test cases found.</p>
+            ) : (
+              items.map((item) => (
+                <Link
+                  key={item.id}
+                  href={`/projects/${item.projectId}/test-cases/${item.id}`}
+                  className="flex items-center gap-3 px-4 py-2.5 border-b last:border-b-0 border-gray-100 dark:border-gray-800 hover:bg-gray-50 dark:hover:bg-gray-800/50 transition-colors"
+                >
+                  <span className="font-mono text-xs text-gray-400 dark:text-gray-500 shrink-0">{item.refId}</span>
+                  <span className="flex-1 text-sm text-gray-800 dark:text-gray-200 truncate">{item.title}</span>
+                  <span
+                    className="text-xs shrink-0 font-mono px-1.5 py-0.5 rounded"
+                    style={{
+                      background: `color-mix(in srgb, ${item.similarity >= 0.85 ? '#ef4444' : item.similarity >= 0.7 ? '#f59e0b' : '#6b7280'} 15%, transparent)`,
+                      color: item.similarity >= 0.85 ? '#ef4444' : item.similarity >= 0.7 ? '#f59e0b' : '#9ca3af',
+                    }}
+                    title={
+                      item.similarity >= 0.85
+                        ? 'Very high similarity — possible duplicate'
+                        : item.similarity >= 0.7
+                        ? 'High similarity — overlapping coverage'
+                        : 'Moderate similarity'
+                    }
+                  >
+                    {Math.round(item.similarity * 100)}%
+                  </span>
+                </Link>
+              ))
+            )}
+          </div>
         </div>
       )}
     </div>
@@ -243,6 +263,7 @@ export default function TestCaseDetail({ testCase, projectId }: TestCaseDetailPr
   const ref = testCase.refId ?? `TC-${testCase.id}`;
   const [copied, setCopied] = useState(false);
   const [embeddedMap, setEmbeddedMap] = useState<Map<string, string[]>>(new Map());
+  const [actors, setActors] = useState<EntityActors | null>(null);
   const openModal = useAppStore((s) => s.openModal);
 
   useEffect(() => {
@@ -250,6 +271,10 @@ export default function TestCaseDetail({ testCase, projectId }: TestCaseDetailPr
       setEmbeddedMap(new Map(r.data.map((es) => [es.title.toLowerCase(), parseSteps(es.content)])));
     });
   }, [projectId]);
+
+  useEffect(() => {
+    auditLogsApi.getEntityActors(projectId, 'TestCase', testCase.id).then((r) => setActors(r.data)).catch(() => {});
+  }, [projectId, testCase.id]);
 
   const rawSteps = testCase.content ? parseStepsWithTables(testCase.content) : [];
   const expandedSteps = expandEmbeddedCalls(rawSteps, embeddedMap);
@@ -374,9 +399,19 @@ export default function TestCaseDetail({ testCase, projectId }: TestCaseDetailPr
 
       <SimilarPanel testCaseId={testCase.id} />
 
-      <div className="text-xs text-gray-400 dark:text-gray-500 border-t border-gray-100 dark:border-gray-800 pt-4">
-        Created: {new Date(testCase.createdAt).toLocaleString()} ·
-        Updated: {new Date(testCase.updatedAt).toLocaleString()}
+      <div className="text-xs text-gray-400 dark:text-gray-500 border-t border-gray-100 dark:border-gray-800 pt-4 flex flex-col gap-1">
+        <span>
+          Created: {new Date(testCase.createdAt).toLocaleString()}
+          {actors?.createdBy && (
+            <> · by <span className="text-gray-500 dark:text-gray-400">{actors.createdBy.name}</span></>
+          )}
+        </span>
+        <span>
+          Updated: {new Date(testCase.updatedAt).toLocaleString()}
+          {actors?.updatedBy && (
+            <> · by <span className="text-gray-500 dark:text-gray-400">{actors.updatedBy.name}</span></>
+          )}
+        </span>
       </div>
     </div>
   );

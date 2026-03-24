@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
+import { CacheModule } from '@nestjs/cache-manager';
 import { DatabaseModule } from './database/database.module';
 import { ProjectsModule } from './projects/projects.module';
 import { FoldersModule } from './folders/folders.module';
@@ -15,12 +16,15 @@ import { GenerationProfilesModule } from './generation-profiles/generation-profi
 import { ProductKnowledgeModule } from './product-knowledge/product-knowledge.module';
 import { AiChatModule } from './ai-chat/ai-chat.module';
 import { GuardsModule } from './common/guards/guards.module';
+import { AuditLogModule } from './audit-log/audit-log.module';
 
 @Module({
   imports: [
     ConfigModule.forRoot({ isGlobal: true }),
+    CacheModule.register({ isGlobal: true }),
     DatabaseModule,
     GuardsModule,
+    AuditLogModule,
     RolesModule,
     EmbeddingModule,
     JiraModule,

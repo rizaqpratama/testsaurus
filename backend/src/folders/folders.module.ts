@@ -3,9 +3,10 @@ import { TypeOrmModule } from '@nestjs/typeorm';
 import { Folder } from './folder.entity';
 import { FoldersController } from './folders.controller';
 import { FoldersService } from './folders.service';
+import { AuditLogModule } from '../audit-log/audit-log.module';
 
 @Module({
-  imports: [TypeOrmModule.forFeature([Folder])],
+  imports: [TypeOrmModule.forFeature([Folder]), AuditLogModule],
   controllers: [FoldersController],
   providers: [FoldersService],
   exports: [FoldersService],

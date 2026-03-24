@@ -10,7 +10,7 @@ import type { ExpandedStep } from '@/lib/gherkin';
 import Badge from '@/components/ui/Badge';
 import Button from '@/components/ui/Button';
 import ConfirmDialog from '@/components/ui/ConfirmDialog';
-import Spinner from '@/components/ui/spinner';
+import Spinner from '@/components/ui/Spinner';
 
 
 const STATUS_COLORS: Record<string, string> = {

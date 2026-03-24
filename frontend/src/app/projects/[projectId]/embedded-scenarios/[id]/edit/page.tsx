@@ -5,7 +5,7 @@ import { useParams } from 'next/navigation';
 import type { TestCase } from '@/types';
 import { testCasesApi } from '@/lib/api/test-cases';
 import EmbeddedScenarioForm from '@/components/embedded-scenarios/EmbeddedScenarioForm';
-import Spinner from '@/components/ui/spinner';
+import Spinner from '@/components/ui/Spinner';
 
 export default function EditEmbeddedScenarioPage() {
   const { projectId, id } = useParams<{ projectId: string; id: string }>();

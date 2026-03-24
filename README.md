@@ -1,6 +1,6 @@
 # Testsaurus
 
-A web-based test case management tool built around the Gherkin / Cucumber BDD workflow. Organize test cases in feature-file-style folders, run manual test executions with step-by-step tracking, and import existing `.feature` files directly.
+A web-based test case management tool built around the Gherkin / Cucumber BDD workflow. Organize test cases in feature-file-style folders, run manual test executions with step-by-step tracking, and generate test cases from requirements using AI.
 
 ---
 
@@ -8,17 +8,24 @@ A web-based test case management tool built around the Gherkin / Cucumber BDD wo
 
 - **Project dashboard** — test case counts by status/priority, pass-rate trend, coverage, tag breakdown, folder breakdown, team workload
 - **Folder hierarchy** — mirrors the `.feature` file structure; each folder has a description and a **Background** block (shared preconditions for all scenarios inside)
-- **Test cases** — Gherkin editor with syntax highlighting, tags, metadata, refId (TC-N), status and priority
+- **Test cases** — Gherkin editor with syntax highlighting, datatable rendering, tags, metadata, refId (TC-N), status and priority
 - **Global search** — `Cmd+K` / `Ctrl+K` command palette; searches title, content, refId, and folder name
 - **Test runs** — select test cases, assign testers, execute step-by-step with Pass / Fail / Skip per step, attach files to steps or the whole execution (drag-and-drop)
 - **Import `.feature` files** — upload a `.feature` file into any folder; Background block and all Scenarios are parsed and created automatically
+- **Embedded scenarios** — reusable Gherkin snippets referenced via `When call("name")` in other test cases; expanded inline in the detail and execution views
+- **AI generation** — generate Gherkin test cases from a Jira ticket ID or raw acceptance criteria text; uses Gemini Flash 2.5
+- **Product knowledge (RAG)** — upload documents, Confluence pages, or plain text; top relevant chunks are automatically injected into the AI generation prompt
+- **Generation profiles** — save plain-text writing guidelines (tone, naming conventions, etc.) and select one per generation request
+- **Semantic similarity** — test cases are embedded with `gemini-embedding-001`; similar cases are surfaced on the detail page and duplicate warnings are shown during save
+- **Roles & scopes** — fine-grained per-project access control; roles carry a set of scopes that gate individual API endpoints
 
 ---
 
 ## Prerequisites
 
 - Node.js 20+
-- PostgreSQL 15+ running locally
+- PostgreSQL 15+ with the [pgvector](https://github.com/pgvector/pgvector) extension
+- MinIO (or any S3-compatible service) for file storage
 
 ---
 
@@ -26,12 +33,14 @@ A web-based test case management tool built around the Gherkin / Cucumber BDD wo
 
 ### 1. Database
 
-Create the database and user:
+Create the database and user, then enable the pgvector extension:
 
 ```sql
 CREATE USER testsaurus_dev WITH PASSWORD 'testsaurus_dev';
 CREATE DATABASE testsaurus OWNER testsaurus_dev;
 GRANT ALL ON SCHEMA public TO testsaurus_dev;
+\c testsaurus
+CREATE EXTENSION IF NOT EXISTS vector;
 ```
 
 ### 2. Install dependencies
@@ -42,21 +51,18 @@ npm install
 
 ### 3. Configure environment
 
-The backend ships with a working `.env` for local development — no changes needed if your Postgres instance matches the defaults:
-
-```
-DB_HOST=localhost
-DB_PORT=5432
-DB_USERNAME=testsaurus_dev
-DB_PASSWORD=testsaurus_dev
-DB_NAME=testsaurus
-```
-
-Copy and adjust if needed:
-
 ```bash
 cp backend/.env.example backend/.env
 ```
+
+The defaults work out of the box for a local Postgres + MinIO setup. Key variables:
+
+| Variable | Default | Description |
+|---|---|---|
+| `DB_*` | see `.env.example` | PostgreSQL connection |
+| `S3_ENDPOINT` / `S3_ACCESS_KEY` / `S3_SECRET_KEY` / `S3_BUCKET` | MinIO defaults | File storage |
+| `GOOGLE_API_KEY` | _(empty)_ | Enables AI generation and semantic search |
+| `JIRA_BASE_URL` / `JIRA_USER_EMAIL` / `JIRA_API_TOKEN` | _(empty)_ | Jira/Confluence integration |
 
 ### 4. Run
 
@@ -82,15 +88,22 @@ testsaurus/
 │   │   ├── database/           # TypeORM connection + entity registry
 │   │   ├── projects/           # Projects + dashboard stats
 │   │   ├── folders/            # Folder tree (description, background)
-│   │   ├── test-cases/         # Test cases, metadata, tags
+│   │   ├── test-cases/         # Test cases, metadata, tags, embeddings
 │   │   ├── tags/               # Project-scoped tags
-│   │   └── test-runs/          # Test runs, items, artifacts
+│   │   ├── test-runs/          # Test runs, items, artifacts
+│   │   ├── users/              # Users, project members, roles
+│   │   ├── roles/              # Role definitions with scope arrays
+│   │   ├── ai-generation/      # Gemini-powered test case generation
+│   │   ├── generation-profiles/# Writing guidelines for AI generation
+│   │   ├── product-knowledge/  # Document ingestion + RAG chunks
+│   │   └── embedding/          # Shared embedding service (pgvector)
 │   └── uploads/                # Uploaded artifacts (served as static files)
 │
 ├── frontend/                   # Next.js 15 (App Router)
 │   └── src/
 │       ├── app/                # Pages / routes
 │       ├── components/         # UI components
+│       │   ├── ai/             # GenerateFromJiraModal
 │       │   ├── editor/         # CodeMirror Gherkin editor
 │       │   ├── folders/        # FolderDetail, FolderForm
 │       │   ├── layout/         # Sidebar, TopBar
@@ -116,12 +129,14 @@ testsaurus/
 |---|---|
 | Backend framework | NestJS 10 |
 | ORM | TypeORM 0.3 |
-| Database | PostgreSQL |
+| Database | PostgreSQL + pgvector |
 | Frontend framework | Next.js 15 (App Router) |
 | Styling | Tailwind CSS |
 | State management | Zustand |
 | Gherkin editor | CodeMirror 6 |
 | Validation | class-validator + class-transformer |
+| AI / Embeddings | Google Gemini (`gemini-2.5-flash`, `gemini-embedding-001`) |
+| File storage | S3-compatible (MinIO in dev) |
 
 ---
 
@@ -133,12 +148,20 @@ Project
         background: Gherkin text (Cucumber Background concept)
         └── TestCase
               content: Gherkin scenario text
+              isEmbedded: true for reusable embedded scenarios
               → tags, metadata (key-value)
+              → embedding (pgvector, 768-dim)
 
 TestRun
   └── TestRunItem  (one per TestCase)
         stepStatuses: JSON  (per-step pass/fail/skip)
         └── TestRunArtifact  (files, attached to item or specific step)
+
+KnowledgeDocument
+  └── KnowledgeChunk  (1500-char chunks, pgvector embeddings)
+
+User → ProjectMember → Role (scopes[])
+GenerationProfile  (plain-text writing guidelines per project)
 ```
 
 ---
@@ -156,3 +179,15 @@ On any folder detail page, click **Import .feature** to upload an existing featu
 
 ### Manual test execution
 A test run selects a set of test cases and lets testers execute them step by step. For each test case, the execution view merges the folder Background steps with the Scenario steps and lets the tester mark each step as Pass, Fail, or Skip. The overall item status is auto-derived. Files can be attached to individual steps or to the overall execution via drag-and-drop.
+
+### Embedded scenarios
+Test cases with `isEmbedded = true` are reusable Gherkin snippets. Reference them in any other test case with `When call("scenario title")`. The detail view and execution view expand the call inline. Embedded scenarios are excluded from semantic similarity search.
+
+### AI generation
+Open the generation modal (`✦` button or Jira icon in the toolbar), paste acceptance criteria text or enter a Jira ticket ID, optionally pick a generation profile, and Testsaurus generates a set of Gherkin scenarios. The pipeline retrieves the top-3 most relevant product knowledge chunks (RAG) and a sample of existing test cases to guide the model. Requires `GOOGLE_API_KEY`.
+
+### Product knowledge
+Upload `.pdf` / `.txt` files, paste plain text, or import a Confluence page. Documents are split into overlapping 1500-character chunks and embedded with `gemini-embedding-001`. During AI generation the most relevant chunks are automatically retrieved and injected as context — no manual selection needed.
+
+### Roles & scopes
+Each project member has one or more roles. A role carries a list of scopes (e.g. `WRITE_TEST_CASES`, `READ_TEST_RUNS`). API endpoints are guarded by `@RequireScope`. SuperAdmin users bypass all scope checks.

@@ -7,9 +7,10 @@ import { Folder } from '../folders/folder.entity';
 import { TestCasesController } from './test-cases.controller';
 import { TestCasesService } from './test-cases.service';
 import { EmbeddingModule } from '../embedding/embedding.module';
+import { AuditLogModule } from '../audit-log/audit-log.module';
 
 @Module({
-  imports: [TypeOrmModule.forFeature([TestCase, TestCaseMetadata, Tag, Folder]), EmbeddingModule],
+  imports: [TypeOrmModule.forFeature([TestCase, TestCaseMetadata, Tag, Folder]), EmbeddingModule, AuditLogModule],
   controllers: [TestCasesController],
   providers: [TestCasesService],
   exports: [TestCasesService],

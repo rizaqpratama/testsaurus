@@ -6,7 +6,7 @@ import { foldersApi } from '@/lib/api/folders';
 import { testCasesApi } from '@/lib/api/test-cases';
 import type { Folder, TestCase } from '@/types';
 import FolderDetail from '@/components/folders/FolderDetail';
-import Spinner from '@/components/ui/spinner';
+import Spinner from '@/components/ui/Spinner';
 
 export default function FolderDetailPage() {
   const params = useParams();

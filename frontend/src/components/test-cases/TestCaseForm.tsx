@@ -12,7 +12,7 @@ import Select from '@/components/ui/Select';
 import Button from '@/components/ui/Button';
 import TagSelector from '@/components/ui/TagSelector';
 import MetadataEditor from './MetadataEditor';
-import Spinner from '@/components/ui/spinner';
+import Spinner from '@/components/ui/Spinner';
 
 const GherkinEditor = dynamic(
   () => import('@/components/editor/GherkinEditor'),

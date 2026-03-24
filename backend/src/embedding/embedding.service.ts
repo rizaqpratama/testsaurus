@@ -1,7 +1,8 @@
-import { Injectable, OnModuleInit, Logger, Optional } from '@nestjs/common';
+import { Injectable, OnModuleInit, Logger, Inject } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { DataSource } from 'typeorm';
 import { GoogleGenAI } from "@google/genai";
+import { CACHE_MANAGER, Cache } from '@nestjs/cache-manager';
 
 
 export interface SimilarTestCase {
@@ -26,6 +27,7 @@ export class EmbeddingService implements OnModuleInit {
   constructor(
     private readonly dataSource: DataSource,
     private readonly config: ConfigService,
+    @Inject(CACHE_MANAGER) private readonly cache: Cache,
   ) {}
 
   async onModuleInit(): Promise<void> {
@@ -68,6 +70,7 @@ export class EmbeddingService implements OnModuleInit {
    */
   scheduleEmbed(testCaseId: number, title: string, content: string): void {
     if (!this.vectorEnabled || !this.genAI) return;
+    this.cache.del(`similar:${testCaseId}`);
     this.embedOne(testCaseId, title, content).catch((err) =>
       this.logger.error(`Failed to embed TC-${testCaseId}: ${err.message}`),
     );
@@ -83,13 +86,17 @@ export class EmbeddingService implements OnModuleInit {
   ): Promise<SimilarTestCase[]> {
     if (!this.vectorEnabled || !this.genAI) return [];
 
+    const cacheKey = `similar:${testCaseId}`;
+    const hit = await this.cache.get<SimilarTestCase[]>(cacheKey);
+    if (hit) return hit;
+
     const rows = await this.dataSource.query<{ embedding: string }[]>(
       `SELECT embedding FROM test_case_embeddings WHERE test_case_id = $1`,
       [testCaseId],
     );
     if (!rows.length) return [];
 
-    return this.dataSource.query<SimilarTestCase[]>(
+    const result = await this.dataSource.query<SimilarTestCase[]>(
       `
       SELECT
         tc.id,
@@ -110,6 +117,8 @@ export class EmbeddingService implements OnModuleInit {
       `,
       [rows[0].embedding, projectId, testCaseId, limit],
     );
+    await this.cache.set(cacheKey, result, 1_800_000);
+    return result;
   }
 
   /**

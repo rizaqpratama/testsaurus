@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { ConfigModule, ConfigService } from '@nestjs/config';
+import { QueryLogger } from './query.logger';
 import { Project } from '../projects/project.entity';
 import { Folder } from '../folders/folder.entity';
 import { TestCase } from '../test-cases/test-case.entity';
@@ -16,6 +17,7 @@ import { GenerationProfile } from '../generation-profiles/generation-profile.ent
 import { KnowledgeDocument } from '../product-knowledge/knowledge-document.entity';
 import { AiChatSession } from '../ai-chat/ai-chat-session.entity';
 import { AiChatMessage } from '../ai-chat/ai-chat-message.entity';
+import { AuditLog } from '../audit-log/audit-log.entity';
 
 @Module({
   imports: [
@@ -28,9 +30,10 @@ import { AiChatMessage } from '../ai-chat/ai-chat-message.entity';
         username: config.get('DB_USERNAME', 'testsaurus_dev'),
         password: config.get('DB_PASSWORD', 'testsaurus_dev'),
         database: config.get('DB_NAME', 'testsaurus'),
-        entities: [Project, Folder, TestCase, TestCaseMetadata, Tag, TestRun, TestRunItem, TestRunArtifact, User, ProjectMember, Role, GenerationProfile, KnowledgeDocument, AiChatSession, AiChatMessage],
+        entities: [Project, Folder, TestCase, TestCaseMetadata, Tag, TestRun, TestRunItem, TestRunArtifact, User, ProjectMember, Role, GenerationProfile, KnowledgeDocument, AiChatSession, AiChatMessage, AuditLog],
         synchronize: true,
-        logging: config.get('NODE_ENV') !== 'production',
+        logger: config.get('NODE_ENV') !== 'production' ? new QueryLogger() : undefined,
+        logging: false,
       }),
       inject: [ConfigService],
     }),

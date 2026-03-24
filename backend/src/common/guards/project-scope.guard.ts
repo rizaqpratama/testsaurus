@@ -7,8 +7,8 @@ import {
 } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { DataSource } from 'typeorm';
+import { UsersService } from '../../users/users.service';
 import { User } from '../../users/user.entity';
-import { ProjectMember } from '../../users/project-member.entity';
 import { Folder } from '../../folders/folder.entity';
 import { TestCase } from '../../test-cases/test-case.entity';
 import { TestRun } from '../../test-runs/test-run.entity';
@@ -25,6 +25,7 @@ export class ProjectScopeGuard implements CanActivate {
   constructor(
     private readonly reflector: Reflector,
     private readonly dataSource: DataSource,
+    private readonly usersService: UsersService,
   ) {}
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
@@ -39,14 +40,10 @@ export class ProjectScopeGuard implements CanActivate {
     const projectId = await this.resolveProjectId(req, meta);
     if (!projectId) throw new ForbiddenException('Cannot resolve project');
 
-    const member = await this.dataSource.getRepository(ProjectMember).findOne({
-      where: { projectId, userId: user.id },
-      relations: ['roles'],
-    });
+    const roles = await this.usersService.getUserProjectRoles(user.id, projectId);
+    if (!roles.length) throw new ForbiddenException('Not a member of this project');
 
-    if (!member) throw new ForbiddenException('Not a member of this project');
-
-    const scopes = new Set(member.roles.flatMap((r) => r.scopes ?? []));
+    const scopes = new Set(roles.flatMap((r) => r.scopes ?? []));
     if (!scopes.has(meta.scope)) {
       throw new ForbiddenException(`Requires scope: ${meta.scope}`);
     }

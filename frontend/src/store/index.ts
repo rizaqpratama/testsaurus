@@ -10,6 +10,20 @@ export interface CurrentUser {
   isSuperAdmin: boolean;
 }
 
+export interface AppTab {
+  id: string;
+  title: string;
+  path: string;
+  projectId: number;
+  type: 'test-case' | 'folder' | 'page';
+}
+
+interface SplitViewState {
+  open: boolean;
+  testCaseId: number | null;
+  width: number;
+}
+
 interface AppState {
   activeProjectId: number | null;
   activeFolderId: number | null;
@@ -20,6 +34,9 @@ interface AppState {
   currentUser: CurrentUser | null;
   userReady: boolean;
   currentProjectScopes: string[];
+  tabs: AppTab[];
+  activeTabId: string | null;
+  splitView: SplitViewState;
   setActiveProject: (id: number | null) => void;
   setActiveFolder: (id: number | null) => void;
   toggleSidebar: () => void;
@@ -28,6 +45,12 @@ interface AppState {
   refreshProjects: () => void;
   setCurrentUser: (user: CurrentUser | null) => void;
   setCurrentProjectScopes: (scopes: string[]) => void;
+  openTab: (tab: Omit<AppTab, 'id'>) => void;
+  closeTab: (id: string) => void;
+  setActiveTab: (id: string) => void;
+  openSplitView: (testCaseId: number) => void;
+  closeSplitView: () => void;
+  setSplitViewWidth: (width: number) => void;
 }
 
 export const useAppStore = create<AppState>()(
@@ -42,6 +65,9 @@ export const useAppStore = create<AppState>()(
       currentUser: null,
       userReady: false,
       currentProjectScopes: [],
+      tabs: [],
+      activeTabId: null,
+      splitView: { open: false, testCaseId: null, width: 480 },
 
       setActiveProject: (id) => set({ activeProjectId: id, activeFolderId: null, currentProjectScopes: [] }),
       setActiveFolder: (id) => set({ activeFolderId: id }),
@@ -53,12 +79,37 @@ export const useAppStore = create<AppState>()(
       refreshProjects: () => set((s) => ({ projectsVersion: s.projectsVersion + 1 })),
       setCurrentUser: (user) => set({ currentUser: user, userReady: true }),
       setCurrentProjectScopes: (scopes) => set({ currentProjectScopes: scopes }),
+
+      openTab: (tab) =>
+        set((s) => {
+          const existing = s.tabs.find((t) => t.path === tab.path);
+          if (existing) return { activeTabId: existing.id };
+          const newTab: AppTab = { ...tab, id: crypto.randomUUID() };
+          const updated = [newTab, ...s.tabs].slice(0, 10);
+          return { tabs: updated, activeTabId: newTab.id };
+        }),
+      closeTab: (id) =>
+        set((s) => {
+          const tabs = s.tabs.filter((t) => t.id !== id);
+          const activeTabId = s.activeTabId === id ? (tabs[0]?.id ?? null) : s.activeTabId;
+          return { tabs, activeTabId };
+        }),
+      setActiveTab: (id) => set({ activeTabId: id }),
+
+      openSplitView: (testCaseId) =>
+        set((s) => ({ splitView: { ...s.splitView, open: true, testCaseId } })),
+      closeSplitView: () =>
+        set((s) => ({ splitView: { ...s.splitView, open: false, testCaseId: null } })),
+      setSplitViewWidth: (width) =>
+        set((s) => ({ splitView: { ...s.splitView, width } })),
     }),
     {
       name: 'testsaurus-ui',
       partialize: (s) => ({
         activeProjectId: s.activeProjectId,
         sidebarCollapsed: s.sidebarCollapsed,
+        tabs: s.tabs,
+        activeTabId: s.activeTabId,
       }),
     },
   ),

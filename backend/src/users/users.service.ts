@@ -3,9 +3,11 @@ import {
   NotFoundException,
   ConflictException,
   OnModuleInit,
+  Inject,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { DataSource, Repository } from 'typeorm';
+import { CACHE_MANAGER, Cache } from '@nestjs/cache-manager';
 import { User } from './user.entity';
 import { ProjectMember } from './project-member.entity';
 import { Role } from '../roles/role.entity';
@@ -19,6 +21,7 @@ export class UsersService implements OnModuleInit {
     @InjectRepository(ProjectMember)
     private readonly memberRepo: Repository<ProjectMember>,
     private readonly dataSource: DataSource,
+    @Inject(CACHE_MANAGER) private readonly cache: Cache,
   ) {}
 
   async onModuleInit() {
@@ -45,11 +48,18 @@ export class UsersService implements OnModuleInit {
       if (dto.picture) user.picture = dto.picture;
     }
 
-    return this.userRepo.save(user);
+    const saved = await this.userRepo.save(user);
+    await this.cache.del(`user:sub:${saved.auth0Sub}`);
+    return saved;
   }
 
   async findByAuth0Sub(sub: string): Promise<User | null> {
-    return this.userRepo.findOne({ where: { auth0Sub: sub } });
+    const cacheKey = `user:sub:${sub}`;
+    const hit = await this.cache.get<User>(cacheKey);
+    if (hit) return hit;
+    const user = await this.userRepo.findOne({ where: { auth0Sub: sub } });
+    if (user) await this.cache.set(cacheKey, user, 300_000);
+    return user;
   }
 
   async findAll(): Promise<User[]> {
@@ -82,6 +92,10 @@ export class UsersService implements OnModuleInit {
 
     const member = this.memberRepo.create({ projectId, userId, roles });
     const saved = await this.memberRepo.save(member);
+    await Promise.all([
+      this.cache.del(`user:roles:${userId}:${projectId}`),
+      this.cache.set('projects:gen', Date.now(), 3_600_000),
+    ]);
     return this.memberRepo.findOne({ where: { id: saved.id }, relations: ['user', 'roles'] });
   }
 
@@ -94,6 +108,7 @@ export class UsersService implements OnModuleInit {
 
     member.roles = await this.dataSource.getRepository(Role).findByIds(roleIds);
     await this.memberRepo.save(member);
+    await this.cache.del(`user:roles:${userId}:${projectId}`);
     return this.memberRepo.findOne({ where: { id: member.id }, relations: ['user', 'roles'] });
   }
 
@@ -101,13 +116,22 @@ export class UsersService implements OnModuleInit {
     const member = await this.memberRepo.findOne({ where: { projectId, userId } });
     if (!member) throw new NotFoundException('Member not found');
     await this.memberRepo.remove(member);
+    await Promise.all([
+      this.cache.del(`user:roles:${userId}:${projectId}`),
+      this.cache.set('projects:gen', Date.now(), 3_600_000),
+    ]);
   }
 
   async getUserProjectRoles(userId: number, projectId: number): Promise<Role[]> {
+    const cacheKey = `user:roles:${userId}:${projectId}`;
+    const hit = await this.cache.get<Role[]>(cacheKey);
+    if (hit) return hit;
     const member = await this.memberRepo.findOne({
       where: { projectId, userId },
       relations: ['roles'],
     });
-    return member?.roles ?? [];
+    const roles = member?.roles ?? [];
+    await this.cache.set(cacheKey, roles, 600_000);
+    return roles;
   }
 }

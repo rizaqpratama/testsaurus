@@ -87,8 +87,9 @@ export class TestCasesController {
   createEmbedded(
     @Param('projectId', ParseIntPipe) projectId: number,
     @Body() dto: CreateTestCaseDto,
+    @Req() req: { user?: User },
   ) {
-    return this.service.createEmbedded(projectId, dto);
+    return this.service.createEmbedded(projectId, dto, { id: req.user?.id ?? null, sub: req.user?.auth0Sub ?? null });
   }
 
   @Post('folders/:folderId/test-cases')
@@ -96,8 +97,9 @@ export class TestCasesController {
   create(
     @Param('folderId', ParseIntPipe) folderId: number,
     @Body() dto: CreateTestCaseDto,
+    @Req() req: { user?: User },
   ) {
-    return this.service.create(folderId, dto);
+    return this.service.create(folderId, dto, { id: req.user?.id ?? null, sub: req.user?.auth0Sub ?? null });
   }
 
   @Get('test-cases/:id/similar')
@@ -120,15 +122,16 @@ export class TestCasesController {
   update(
     @Param('id', ParseIntPipe) id: number,
     @Body() dto: UpdateTestCaseDto,
+    @Req() req: { user?: User },
   ) {
-    return this.service.update(id, dto);
+    return this.service.update(id, dto, { id: req.user?.id ?? null, sub: req.user?.auth0Sub ?? null });
   }
 
   @Delete('test-cases/:id')
   @HttpCode(HttpStatus.NO_CONTENT)
   @RequireScope(Scope.DELETE_TEST_CASES, 'TestCase')
-  remove(@Param('id', ParseIntPipe) id: number) {
-    return this.service.remove(id);
+  remove(@Param('id', ParseIntPipe) id: number, @Req() req: { user?: User }) {
+    return this.service.remove(id, { id: req.user?.id ?? null, sub: req.user?.auth0Sub ?? null });
   }
 
   @Get('test-cases/:id/metadata')

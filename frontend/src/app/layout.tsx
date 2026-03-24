@@ -2,6 +2,8 @@ import type { Metadata } from 'next';
 import './globals.css';
 import Sidebar from '@/components/layout/Sidebar';
 import TopBar from '@/components/layout/TopBar';
+import TabBar from '@/components/layout/TabBar';
+import ContentArea from '@/components/layout/ContentArea';
 import { Suspense } from 'react';
 import GlobalModals from './GlobalModals';
 import AiAssistantPanelLoader from '@/components/ai/AiAssistantPanelLoader';
@@ -47,13 +49,16 @@ export default async function RootLayout({ children }: { children: React.ReactNo
         )}
         <div className="flex h-screen overflow-hidden">
           <Sidebar />
-          <div className="flex flex-col flex-1 min-w-0">
+          <div className="flex flex-col flex-1 min-w-0 overflow-hidden">
             <Suspense>
               <TopBar />
             </Suspense>
-            <main className="flex-1 overflow-y-auto">
+            <Suspense fallback={null}>
+              <TabBar />
+            </Suspense>
+            <ContentArea>
               {user ? <UserGate>{children}</UserGate> : children}
-            </main>
+            </ContentArea>
           </div>
         </div>
         <GlobalModals />

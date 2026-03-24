@@ -3,7 +3,7 @@
 import { Suspense } from 'react';
 import { useParams, useSearchParams } from 'next/navigation';
 import TestCaseForm from '@/components/test-cases/TestCaseForm';
-import Spinner from '@/components/ui/spinner';
+import Spinner from '@/components/ui/Spinner';
 
 function NewTestCaseContent() {
   const params = useParams();

@@ -9,12 +9,14 @@ import {
   ParseIntPipe,
   HttpCode,
   HttpStatus,
+  Req,
 } from '@nestjs/common';
 import { FoldersService } from './folders.service';
 import { CreateFolderDto } from './dto/create-folder.dto';
 import { UpdateFolderDto } from './dto/update-folder.dto';
 import { RequireScope } from '../common/decorators/require-scope.decorator';
 import { Scope } from '../common/scopes';
+import { User } from '../users/user.entity';
 
 @Controller('projects/:projectId/folders')
 export class FoldersController {
@@ -40,8 +42,9 @@ export class FoldersController {
   create(
     @Param('projectId', ParseIntPipe) projectId: number,
     @Body() dto: CreateFolderDto,
+    @Req() req: { user?: User },
   ) {
-    return this.service.create(projectId, dto);
+    return this.service.create(projectId, dto, { id: req.user?.id ?? null, sub: req.user?.auth0Sub ?? null });
   }
 
   @Patch(':id')
@@ -50,8 +53,9 @@ export class FoldersController {
     @Param('projectId', ParseIntPipe) projectId: number,
     @Param('id', ParseIntPipe) id: number,
     @Body() dto: UpdateFolderDto,
+    @Req() req: { user?: User },
   ) {
-    return this.service.update(projectId, id, dto);
+    return this.service.update(projectId, id, dto, { id: req.user?.id ?? null, sub: req.user?.auth0Sub ?? null });
   }
 
   @Delete(':id')
@@ -60,7 +64,8 @@ export class FoldersController {
   remove(
     @Param('projectId', ParseIntPipe) projectId: number,
     @Param('id', ParseIntPipe) id: number,
+    @Req() req: { user?: User },
   ) {
-    return this.service.remove(projectId, id);
+    return this.service.remove(projectId, id, { id: req.user?.id ?? null, sub: req.user?.auth0Sub ?? null });
   }
 }

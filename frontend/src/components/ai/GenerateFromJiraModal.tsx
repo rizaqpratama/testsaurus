@@ -305,26 +305,36 @@ export default function GenerateFromJiraModal({ open, onClose, projectId }: Prop
             </div>
 
             {/* Generation Profile selector */}
-            {profiles.length > 0 && (
-              <div className="flex flex-col gap-1">
+            <div className="flex flex-col gap-1">
+              <div className="flex items-center justify-between">
                 <label className="text-xs font-medium text-gray-600 dark:text-gray-400">
                   Generation Profile
                   <span className="text-gray-400 font-normal ml-1">— optional</span>
                 </label>
-                <select
-                  value={profileId}
-                  onChange={(e) => setProfileId(e.target.value ? Number(e.target.value) : '')}
-                  className="rounded-md border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 px-3 py-2 text-sm text-gray-900 dark:text-gray-100 outline-none focus:ring-1 focus:ring-purple-400"
-                >
-                  <option value="">— None —</option>
-                  {profiles.map((p) => (
-                    <option key={p.id} value={p.id}>
-                      {p.name}{p.description ? ` — ${p.description}` : ''}
-                    </option>
-                  ))}
-                </select>
+                {profiles.length === 0 && (
+                  <Link
+                    href={`/projects/${projectId}/generation-profiles`}
+                    onClick={onClose}
+                    className="text-xs text-purple-500 hover:text-purple-600 dark:hover:text-purple-400"
+                  >
+                    Create one ↗
+                  </Link>
+                )}
               </div>
-            )}
+              <select
+                value={profileId}
+                onChange={(e) => setProfileId(e.target.value ? Number(e.target.value) : '')}
+                disabled={profiles.length === 0}
+                className="rounded-md border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 px-3 py-2 text-sm text-gray-900 dark:text-gray-100 outline-none focus:ring-1 focus:ring-purple-400 disabled:opacity-50 disabled:cursor-not-allowed"
+              >
+                <option value="">— None —</option>
+                {profiles.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.name}{p.description ? ` — ${p.description}` : ''}
+                  </option>
+                ))}
+              </select>
+            </div>
 
             {genError && <p className="text-xs text-red-500">{genError}</p>}
 

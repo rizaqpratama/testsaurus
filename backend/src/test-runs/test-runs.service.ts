@@ -2,6 +2,7 @@ import {
   Injectable,
   NotFoundException,
   BadRequestException,
+  Optional,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
@@ -13,6 +14,25 @@ import { CreateTestRunDto } from './dto/create-test-run.dto';
 import { UpdateTestRunDto } from './dto/update-test-run.dto';
 import { UpdateTestRunItemDto } from './dto/update-test-run-item.dto';
 import { StorageService } from '../storage/storage.service';
+import { AuditLogService, AuditActor, computeDiff } from '../audit-log/audit-log.service';
+
+function snapshotTestRun(run: TestRun): Record<string, any> {
+  return {
+    name: run.name,
+    description: run.description ?? null,
+    status: run.status,
+    projectId: run.projectId,
+  };
+}
+
+function snapshotTestRunItem(item: TestRunItem): Record<string, any> {
+  return {
+    executionStatus: item.executionStatus,
+    assignedTo: item.assignedTo ?? null,
+    notes: item.notes ?? null,
+    stepStatuses: item.stepStatuses ?? null,
+  };
+}
 
 @Injectable()
 export class TestRunsService {
@@ -26,6 +46,7 @@ export class TestRunsService {
     @InjectRepository(TestCase)
     private readonly testCaseRepo: Repository<TestCase>,
     private readonly storage: StorageService,
+    @Optional() private readonly auditLog?: AuditLogService,
   ) {}
 
   async findByProject(projectId: number): Promise<TestRun[]> {
@@ -52,7 +73,7 @@ export class TestRunsService {
     return run;
   }
 
-  async create(projectId: number, dto: CreateTestRunDto): Promise<TestRun> {
+  async create(projectId: number, dto: CreateTestRunDto, actor: AuditActor = { id: null, sub: null }): Promise<TestRun> {
     if (!dto.testCaseIds?.length) {
       throw new BadRequestException('At least one test case must be selected');
     }
@@ -83,34 +104,57 @@ export class TestRunsService {
     );
     await this.itemRepo.save(items);
 
-    return this.findOne(savedRun.id);
+    const result = await this.findOne(savedRun.id);
+    this.auditLog?.log('TestRun', result.id, result.projectId, 'created', actor, {
+      after: snapshotTestRun(result),
+      testCaseIds: dto.testCaseIds,
+    });
+    return result;
   }
 
-  async update(id: number, dto: UpdateTestRunDto): Promise<TestRun> {
+  async update(id: number, dto: UpdateTestRunDto, actor: AuditActor = { id: null, sub: null }): Promise<TestRun> {
     const run = await this.findOne(id);
+    const before = snapshotTestRun(run);
     Object.assign(run, dto);
     await this.runRepo.save(run);
-    return this.findOne(id);
+    const updated = await this.findOne(id);
+    const after = snapshotTestRun(updated);
+    const changes = computeDiff(before, after);
+    if (Object.keys(changes).length > 0) {
+      this.auditLog?.log('TestRun', updated.id, updated.projectId, 'updated', actor, { before, after, changes });
+    }
+    return updated;
   }
 
-  async remove(id: number): Promise<void> {
+  async remove(id: number, actor: AuditActor = { id: null, sub: null }): Promise<void> {
     const run = await this.findOne(id);
+    const before = snapshotTestRun(run);
+    const { id: runId, projectId } = run;
     for (const item of run.items) {
       for (const artifact of item.artifacts) {
         await this.storage.delete(artifact.storedName);
       }
     }
     await this.runRepo.remove(run);
+    this.auditLog?.log('TestRun', runId, projectId, 'deleted', actor, { before });
   }
 
-  async updateItem(id: number, dto: UpdateTestRunItemDto): Promise<TestRunItem> {
+  async updateItem(id: number, dto: UpdateTestRunItemDto, actor: AuditActor = { id: null, sub: null }): Promise<TestRunItem> {
     const item = await this.itemRepo.findOne({
       where: { id },
       relations: ['artifacts', 'testCase', 'testCase.folder'],
     });
     if (!item) throw new NotFoundException(`Test run item #${id} not found`);
+    const before = snapshotTestRunItem(item);
     Object.assign(item, dto);
-    return this.itemRepo.save(item);
+    const saved = await this.itemRepo.save(item);
+    const after = snapshotTestRunItem(saved);
+    const changes = computeDiff(before, after);
+    if (Object.keys(changes).length > 0) {
+      const projectId = item.testCase?.projectId ?? 0;
+      this.auditLog?.log('TestRunItem', saved.id, projectId, 'updated', actor, { before, after, changes });
+    }
+    return saved;
   }
 
   async uploadArtifact(

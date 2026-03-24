@@ -8,7 +8,7 @@ import { testCasesApi } from '@/lib/api/test-cases';
 import type { Folder, TestCase } from '@/types';
 import ProjectTree from '@/components/test-cases/ProjectTree';
 import Button from '@/components/ui/Button';
-import Spinner from '@/components/ui/spinner';
+import Spinner from '@/components/ui/Spinner';
 
 export default function TestCasesPage() {
   const params = useParams();

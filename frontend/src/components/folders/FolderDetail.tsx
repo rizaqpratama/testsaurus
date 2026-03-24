@@ -1,12 +1,14 @@
 'use client';
 
-import { useState, useRef } from 'react';
+import { useState, useRef, useEffect } from 'react';
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import ReactMarkdown from 'react-markdown';
 import type { Folder, TestCase } from '@/types';
 import { foldersApi } from '@/lib/api/folders';
 import { testCasesApi } from '@/lib/api/test-cases';
+import { auditLogsApi } from '@/lib/api/audit-logs';
+import type { EntityActors } from '@/lib/api/audit-logs';
 import { parseFeatureFile } from '@/lib/gherkin';
 import Badge from '@/components/ui/Badge';
 import { useAppStore } from '@/store';
@@ -221,6 +223,11 @@ export default function FolderDetail({ folder, testCases, projectId, onFolderUpd
   const [importing, setImporting] = useState(false);
   const [importResult, setImportResult] = useState<{ created: number; backgroundUpdated: boolean } | null>(null);
   const [importError, setImportError] = useState<string | null>(null);
+  const [actors, setActors] = useState<EntityActors | null>(null);
+
+  useEffect(() => {
+    auditLogsApi.getEntityActors(projectId, 'Folder', folder.id).then((r) => setActors(r.data)).catch(() => {});
+  }, [projectId, folder.id]);
 
   const handleImport = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -364,10 +371,16 @@ export default function FolderDetail({ folder, testCases, projectId, onFolderUpd
         <span>
           <span className="text-gray-400 dark:text-gray-500">Created: </span>
           <span className="text-gray-600 dark:text-gray-300">{new Date(folder.createdAt).toLocaleDateString()}</span>
+          {actors?.createdBy && (
+            <span className="text-gray-400 dark:text-gray-500"> by {actors.createdBy.name}</span>
+          )}
         </span>
         <span>
           <span className="text-gray-400 dark:text-gray-500">Updated: </span>
           <span className="text-gray-600 dark:text-gray-300">{new Date(folder.updatedAt).toLocaleDateString()}</span>
+          {actors?.updatedBy && (
+            <span className="text-gray-400 dark:text-gray-500"> by {actors.updatedBy.name}</span>
+          )}
         </span>
       </div>
 

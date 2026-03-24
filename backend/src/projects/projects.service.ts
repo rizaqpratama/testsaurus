@@ -2,8 +2,10 @@ import {
   Injectable,
   NotFoundException,
   ConflictException,
+  Inject,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
+import { CACHE_MANAGER, Cache } from '@nestjs/cache-manager';
 import { Repository } from 'typeorm';
 import { Project } from './project.entity';
 import { TestCase } from '../test-cases/test-case.entity';
@@ -30,17 +32,29 @@ export class ProjectsService {
     private readonly tagRepo: Repository<Tag>,
     @InjectRepository(Folder)
     private readonly folderRepo: Repository<Folder>,
+    @Inject(CACHE_MANAGER) private readonly cache: Cache,
   ) {}
 
   async findAll(user: User): Promise<Project[]> {
-    if (user.isSuperAdmin) {
-      return this.repo.find({ order: { createdAt: 'ASC' } });
-    }
-    return this.repo
-      .createQueryBuilder('p')
-      .innerJoin('project_members', 'pm', 'pm.projectId = p.id AND pm.userId = :userId', { userId: user.id })
-      .orderBy('p.createdAt', 'ASC')
-      .getMany();
+    const gen = (await this.cache.get<number>('projects:gen')) ?? 0;
+    const cacheKey = `projects:user:${user.id}:v${gen}`;
+    const hit = await this.cache.get<Project[]>(cacheKey);
+    if (hit) return hit;
+
+    const projects = user.isSuperAdmin
+      ? await this.repo.find({ order: { createdAt: 'ASC' } })
+      : await this.repo
+          .createQueryBuilder('p')
+          .innerJoin('project_members', 'pm', 'pm.projectId = p.id AND pm.userId = :userId', { userId: user.id })
+          .orderBy('p.createdAt', 'ASC')
+          .getMany();
+
+    await this.cache.set(cacheKey, projects, 300_000);
+    return projects;
+  }
+
+  async bumpProjectsGen(): Promise<void> {
+    await this.cache.set('projects:gen', Date.now(), 3_600_000);
   }
 
   async findOne(id: number): Promise<Project> {
@@ -54,7 +68,9 @@ export class ProjectsService {
     const existing = await this.repo.findOne({ where: [{ name: dto.name }, { slug }] });
     if (existing) throw new ConflictException('Project name or slug already exists');
     const project = this.repo.create({ ...dto, slug });
-    return this.repo.save(project);
+    const saved = await this.repo.save(project);
+    await this.bumpProjectsGen();
+    return saved;
   }
 
   async update(id: number, dto: UpdateProjectDto): Promise<Project> {
@@ -70,15 +86,22 @@ export class ProjectsService {
       project.slug = this.slugify(d.name);
     }
     Object.assign(project, dto);
-    return this.repo.save(project);
+    const saved = await this.repo.save(project);
+    await this.bumpProjectsGen();
+    return saved;
   }
 
   async remove(id: number): Promise<void> {
     const project = await this.findOne(id);
     await this.repo.remove(project);
+    await this.bumpProjectsGen();
   }
 
   async getStats(projectId: number) {
+    const cacheKey = `stats:${projectId}`;
+    const hit = await this.cache.get(cacheKey);
+    if (hit) return hit;
+
     await this.findOne(projectId);
 
     const [
@@ -219,7 +242,7 @@ export class ProjectsService {
     runByStatusRaw.forEach((r) => { runByStatus[r.status] = Number(r.count); });
     const runTotal = runByStatus.not_started + runByStatus.in_progress + runByStatus.completed;
 
-    return {
+    const result = {
       testCases: {
         total: tcTotal,
         byStatus: tcByStatus,
@@ -270,6 +293,9 @@ export class ProjectsService {
         done: Number(w.done),
       })),
     };
+
+    await this.cache.set(cacheKey, result, 300_000);
+    return result;
   }
 
   private slugify(name: string): string {

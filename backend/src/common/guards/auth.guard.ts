@@ -5,17 +5,14 @@ import {
   UnauthorizedException,
 } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
-import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
-import { User } from '../../users/user.entity';
+import { UsersService } from '../../users/users.service';
 import { IS_PUBLIC_KEY } from '../decorators/skip-auth.decorator';
 
 @Injectable()
 export class AuthGuard implements CanActivate {
   constructor(
-    private reflector: Reflector,
-    @InjectRepository(User)
-    private readonly userRepo: Repository<User>,
+    private readonly reflector: Reflector,
+    private readonly usersService: UsersService,
   ) {}
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
@@ -29,7 +26,7 @@ export class AuthGuard implements CanActivate {
     const sub = req.headers['x-user-sub'];
     if (!sub) throw new UnauthorizedException('Missing X-User-Sub header');
 
-    const user = await this.userRepo.findOne({ where: { auth0Sub: sub } });
+    const user = await this.usersService.findByAuth0Sub(sub);
     if (!user) throw new UnauthorizedException('User not found — please sync first');
 
     req.user = user;

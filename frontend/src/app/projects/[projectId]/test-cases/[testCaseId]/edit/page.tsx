@@ -5,7 +5,7 @@ import { useParams } from 'next/navigation';
 import { testCasesApi } from '@/lib/api/test-cases';
 import type { TestCase } from '@/types';
 import TestCaseForm from '@/components/test-cases/TestCaseForm';
-import Spinner from '@/components/ui/spinner';
+import Spinner from '@/components/ui/Spinner';
 
 export default function EditTestCasePage() {
   const params = useParams();

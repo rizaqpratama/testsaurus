@@ -12,6 +12,7 @@ import {
   UseInterceptors,
   UploadedFile,
   Res,
+  Req,
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { memoryStorage } from 'multer';
@@ -25,6 +26,7 @@ import { UpdateTestRunDto } from './dto/update-test-run.dto';
 import { UpdateTestRunItemDto } from './dto/update-test-run-item.dto';
 import { RequireScope } from '../common/decorators/require-scope.decorator';
 import { Scope } from '../common/scopes';
+import { User } from '../users/user.entity';
 
 @Controller()
 export class TestRunsController {
@@ -44,8 +46,9 @@ export class TestRunsController {
   create(
     @Param('projectId', ParseIntPipe) projectId: number,
     @Body() dto: CreateTestRunDto,
+    @Req() req: { user?: User },
   ) {
-    return this.service.create(projectId, dto);
+    return this.service.create(projectId, dto, { id: req.user?.id ?? null, sub: req.user?.auth0Sub ?? null });
   }
 
   @Get('test-runs/:id')
@@ -59,15 +62,16 @@ export class TestRunsController {
   update(
     @Param('id', ParseIntPipe) id: number,
     @Body() dto: UpdateTestRunDto,
+    @Req() req: { user?: User },
   ) {
-    return this.service.update(id, dto);
+    return this.service.update(id, dto, { id: req.user?.id ?? null, sub: req.user?.auth0Sub ?? null });
   }
 
   @Delete('test-runs/:id')
   @HttpCode(HttpStatus.NO_CONTENT)
   @RequireScope(Scope.DELETE_TEST_RUNS, 'TestRun')
-  remove(@Param('id', ParseIntPipe) id: number) {
-    return this.service.remove(id);
+  remove(@Param('id', ParseIntPipe) id: number, @Req() req: { user?: User }) {
+    return this.service.remove(id, { id: req.user?.id ?? null, sub: req.user?.auth0Sub ?? null });
   }
 
   @Patch('test-run-items/:id')
@@ -75,8 +79,9 @@ export class TestRunsController {
   updateItem(
     @Param('id', ParseIntPipe) id: number,
     @Body() dto: UpdateTestRunItemDto,
+    @Req() req: { user?: User },
   ) {
-    return this.service.updateItem(id, dto);
+    return this.service.updateItem(id, dto, { id: req.user?.id ?? null, sub: req.user?.auth0Sub ?? null });
   }
 
   @Post('test-run-items/:id/artifacts')

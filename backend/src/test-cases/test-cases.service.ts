@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException, Optional } from '@nestjs/common';
+import { Injectable, NotFoundException, Optional, Inject } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, DataSource } from 'typeorm';
 import { TestCase } from './test-case.entity';
@@ -11,6 +11,21 @@ import { CreateTestCaseDto } from './dto/create-test-case.dto';
 import { UpdateTestCaseDto } from './dto/update-test-case.dto';
 import { TestCaseQueryDto } from './dto/test-case-query.dto';
 import { EmbeddingService, SimilarTestCase } from '../embedding/embedding.service';
+import { AuditLogService, AuditActor, computeDiff } from '../audit-log/audit-log.service';
+import { CACHE_MANAGER, Cache } from '@nestjs/cache-manager';
+
+function snapshotTestCase(tc: TestCase): Record<string, any> {
+  return {
+    title: tc.title,
+    content: tc.content,
+    status: tc.status,
+    priority: tc.priority,
+    folderId: tc.folderId,
+    projectId: tc.projectId,
+    isEmbedded: tc.isEmbedded,
+    tags: tc.tags?.map((t) => t.name) ?? [],
+  };
+}
 
 @Injectable()
 export class TestCasesService {
@@ -24,12 +39,51 @@ export class TestCasesService {
     @InjectRepository(Folder)
     private readonly folderRepo: Repository<Folder>,
     private readonly dataSource: DataSource,
+    @Inject(CACHE_MANAGER) private readonly cache: Cache,
     @Optional() private readonly embeddingService?: EmbeddingService,
+    @Optional() private readonly auditLog?: AuditLogService,
   ) {}
+
+  private async getTcGeneration(projectId: number): Promise<number> {
+    return (await this.cache.get<number>(`tc:gen:${projectId}`)) ?? 0;
+  }
+
+  private async bumpTcGeneration(projectId: number): Promise<void> {
+    await this.cache.set(`tc:gen:${projectId}`, Date.now(), 3_600_000);
+  }
 
   async search(query: TestCaseQueryDto, currentUser: User | null) {
     const { q, projectId, folderId, status, priority, tags, isEmbedded, page = 1, limit = 20 } = query;
     const skip = (page - 1) * limit;
+
+    // Cache project-scoped queries. Cross-project searches depend on user membership so are not cached.
+    if (projectId) {
+      const gen = await this.getTcGeneration(projectId);
+      const tagKey = tags?.length ? tags.slice().sort().join(',') : '';
+      const cacheKey = `tc:list:${projectId}:v${gen}:p${page}:l${limit}:q${q ?? ''}:f${folderId ?? ''}:s${status ?? ''}:pr${priority ?? ''}:t${tagKey}:ie${isEmbedded ?? ''}`;
+      const hit = await this.cache.get(cacheKey);
+      if (hit) return hit;
+
+      const qb = this.repo
+        .createQueryBuilder('tc')
+        .leftJoinAndSelect('tc.folder', 'folder')
+        .leftJoinAndSelect('tc.tags', 'tag')
+        .leftJoinAndSelect('tc.metadata', 'meta')
+        .andWhere('tc.projectId = :projectId', { projectId });
+
+      if (q) qb.andWhere('(tc.title LIKE :q OR tc.content LIKE :q OR tc.refId LIKE :q OR folder.name LIKE :q)', { q: `%${q}%` });
+      if (folderId) qb.andWhere('tc.folderId = :folderId', { folderId });
+      if (status) qb.andWhere('tc.status = :status', { status });
+      if (priority) qb.andWhere('tc.priority = :priority', { priority });
+      if (tags && tags.length > 0) qb.andWhere('tag.name IN (:...tags)', { tags });
+      if (isEmbedded !== undefined) qb.andWhere('tc.isEmbedded = :isEmbedded', { isEmbedded });
+
+      qb.orderBy('tc.updatedAt', 'DESC').skip(skip).take(limit);
+      const [data, total] = await qb.getManyAndCount();
+      const result = { data, meta: { page, limit, total, pages: Math.ceil(total / limit) } };
+      await this.cache.set(cacheKey, result, 300_000);
+      return result;
+    }
 
     const qb = this.repo
       .createQueryBuilder('tc')
@@ -90,7 +144,7 @@ export class TestCasesService {
     return tc;
   }
 
-  async createEmbedded(projectId: number, dto: CreateTestCaseDto): Promise<TestCase> {
+  async createEmbedded(projectId: number, dto: CreateTestCaseDto, actor: AuditActor = { id: null, sub: null }): Promise<TestCase> {
     const tags = dto.tagIds?.length
       ? await this.tagRepo.findByIds(dto.tagIds)
       : [];
@@ -118,11 +172,13 @@ export class TestCasesService {
     }
 
     const result = await this.findOne(saved.id);
+    await Promise.all([this.cache.del(`steps:${result.projectId}`), this.bumpTcGeneration(result.projectId)]);
     this.embeddingService?.scheduleEmbed(result.id, result.title, result.content);
+    this.auditLog?.log('TestCase', result.id, result.projectId, 'created', actor, { after: snapshotTestCase(result) });
     return result;
   }
 
-  async create(folderId: number, dto: CreateTestCaseDto): Promise<TestCase> {
+  async create(folderId: number, dto: CreateTestCaseDto, actor: AuditActor = { id: null, sub: null }): Promise<TestCase> {
     const folder = await this.folderRepo.findOne({ where: { id: folderId } });
     if (!folder) throw new NotFoundException(`Folder #${folderId} not found`);
 
@@ -152,12 +208,15 @@ export class TestCasesService {
     }
 
     const result = await this.findOne(saved.id);
+    await Promise.all([this.cache.del(`steps:${result.projectId}`), this.bumpTcGeneration(result.projectId)]);
     this.embeddingService?.scheduleEmbed(result.id, result.title, result.content);
+    this.auditLog?.log('TestCase', result.id, result.projectId, 'created', actor, { after: snapshotTestCase(result) });
     return result;
   }
 
-  async update(id: number, dto: UpdateTestCaseDto): Promise<TestCase> {
+  async update(id: number, dto: UpdateTestCaseDto, actor: AuditActor = { id: null, sub: null }): Promise<TestCase> {
     const tc = await this.findOne(id);
+    const before = snapshotTestCase(tc);
     const d = dto as any;
 
     if (d.folderId !== undefined && d.folderId !== tc.folderId) {
@@ -188,16 +247,26 @@ export class TestCasesService {
     await this.repo.save(tc);
 
     const updated = await this.findOne(id);
+    await Promise.all([this.cache.del(`steps:${updated.projectId}`), this.bumpTcGeneration(updated.projectId)]);
     const contentChanged = rest.title !== undefined || rest.content !== undefined;
     if (contentChanged) {
       this.embeddingService?.scheduleEmbed(updated.id, updated.title, updated.content);
     }
+    const after = snapshotTestCase(updated);
+    const changes = computeDiff(before, after);
+    if (Object.keys(changes).length > 0) {
+      this.auditLog?.log('TestCase', updated.id, updated.projectId, 'updated', actor, { before, after, changes });
+    }
     return updated;
   }
 
-  async remove(id: number): Promise<void> {
+  async remove(id: number, actor: AuditActor = { id: null, sub: null }): Promise<void> {
     const tc = await this.findOne(id);
+    const before = snapshotTestCase(tc);
+    const { id: tcId, projectId } = tc;
     await this.repo.remove(tc);
+    await Promise.all([this.cache.del(`steps:${projectId}`), this.bumpTcGeneration(projectId)]);
+    this.auditLog?.log('TestCase', tcId, projectId, 'deleted', actor, { before });
   }
 
   async upsertMetadata(
@@ -236,6 +305,10 @@ export class TestCasesService {
   }
 
   async getProjectSteps(projectId: number): Promise<string[]> {
+    const cacheKey = `steps:${projectId}`;
+    const hit = await this.cache.get<string[]>(cacheKey);
+    if (hit) return hit;
+
     const rows = await this.repo.find({
       where: { projectId },
       select: ['content'],
@@ -253,7 +326,9 @@ export class TestCasesService {
       }
     }
 
-    return Array.from(seen).sort();
+    const result = Array.from(seen).sort();
+    await this.cache.set(cacheKey, result, 900_000);
+    return result;
   }
 
   async findSimilar(id: number, limit: number): Promise<SimilarTestCase[]> {
