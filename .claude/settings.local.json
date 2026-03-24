@@ -27,7 +27,12 @@
       "Bash(grep -r \"userId\\\\|user_id\\\\|UserId\" c:/Users/tekek/work/qa/testsaurus/backend/src --include=*.ts)",
       "Bash(grep -r \"ownerId\\\\|owner_id\\\\|createdBy\" c:/Users/tekek/work/qa/testsaurus/backend/src --include=*.ts)",
       "Bash(grep -r \"X-User-Sub\\\\|x-user-sub\" frontend/src --include=*.ts --include=*.tsx)",
-      "Bash(curl -X POST http://localhost:3001/api/v1/projects/1/test-cases/reembed -H \"x-user-sub: google-oauth2|101333729098085049826\")"
+      "Bash(curl -X POST http://localhost:3001/api/v1/projects/1/test-cases/reembed -H \"x-user-sub: google-oauth2|101333729098085049826\")",
+      "Bash(find c:Userstekekworkqatestsaurusbackendsrc -type f -name *ai-generation*)",
+      "Bash(ls -la c:Userstekekworkqatestsaurusfrontendsrcappprojects[projectId]*)",
+      "Bash(curl -s http://localhost:3001/api/v1/projects/1 -H \"x-user-sub: google-oauth2|101333729098085049826\")",
+      "Bash(curl -s http://localhost:3001/api/v1/projects/1/stats -H \"x-user-sub: google-oauth2|101333729098085049826\")",
+      "Bash(ls /c/Users/tekek/work/qa/testsaurus/frontend/src/app/projects/[projectId]/generation-profiles/)"
     ]
   }
 }

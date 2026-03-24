@@ -15,6 +15,9 @@ import { TestRun } from '../../test-runs/test-run.entity';
 import { TestRunItem } from '../../test-runs/test-run-item.entity';
 import { TestRunArtifact } from '../../test-runs/test-run-artifact.entity';
 import { Tag } from '../../tags/tag.entity';
+import { GenerationProfile } from '../../generation-profiles/generation-profile.entity';
+import { KnowledgeDocument } from '../../product-knowledge/knowledge-document.entity';
+import { AiChatSession } from '../../ai-chat/ai-chat-session.entity';
 import { REQUIRED_SCOPE_KEY, ScopeMeta } from '../decorators/require-scope.decorator';
 
 @Injectable()
@@ -67,6 +70,8 @@ export class ProjectScopeGuard implements CanActivate {
       if (meta.entityType) {
         return this.resolveByEntityType(Number(entityId), meta.entityType);
       }
+      // No entityType: params.id is the projectId directly (e.g. GET /projects/:id)
+      return Number(entityId);
     }
 
     return null;
@@ -103,6 +108,24 @@ export class ProjectScopeGuard implements CanActivate {
           .getRepository(Tag)
           .findOne({ where: { id }, select: ['projectId'] });
         return tag?.projectId ?? null;
+      }
+      case 'GenerationProfile': {
+        const profile = await this.dataSource
+          .getRepository(GenerationProfile)
+          .findOne({ where: { id }, select: ['projectId'] });
+        return profile?.projectId ?? null;
+      }
+      case 'KnowledgeDocument': {
+        const doc = await this.dataSource
+          .getRepository(KnowledgeDocument)
+          .findOne({ where: { id }, select: ['projectId'] });
+        return doc?.projectId ?? null;
+      }
+      case 'AiChatSession': {
+        const session = await this.dataSource
+          .getRepository(AiChatSession)
+          .findOne({ where: { id }, select: ['projectId'] });
+        return session?.projectId ?? null;
       }
       default:
         return null;

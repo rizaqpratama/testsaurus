@@ -93,7 +93,7 @@ export default function EmbeddedScenarioDetailPage() {
   }
 
   const ref = scenario.refId ?? `TC-${scenario.id}`;
-  const steps = scenario.content ? parseSteps(scenario.content) : [];
+  const steps = scenario.content ? parseSteps(scenario.content).map((t) => ({ text: t })) : [];
   const expandedSteps = expandEmbeddedCalls(steps, embeddedMap);
 
   const copyCallSyntax = () => {

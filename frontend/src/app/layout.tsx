@@ -4,6 +4,7 @@ import Sidebar from '@/components/layout/Sidebar';
 import TopBar from '@/components/layout/TopBar';
 import { Suspense } from 'react';
 import GlobalModals from './GlobalModals';
+import AiAssistantPanelLoader from '@/components/ai/AiAssistantPanelLoader';
 import { Geist } from "next/font/google";
 import { cn } from "@/lib/utils";
 import { auth0 } from '@/lib/auth0';
@@ -56,6 +57,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
           </div>
         </div>
         <GlobalModals />
+        {user && <AiAssistantPanelLoader />}
       </body>
     </html>
   );

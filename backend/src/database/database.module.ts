@@ -12,6 +12,10 @@ import { TestRunArtifact } from '../test-runs/test-run-artifact.entity';
 import { User } from '../users/user.entity';
 import { ProjectMember } from '../users/project-member.entity';
 import { Role } from '../roles/role.entity';
+import { GenerationProfile } from '../generation-profiles/generation-profile.entity';
+import { KnowledgeDocument } from '../product-knowledge/knowledge-document.entity';
+import { AiChatSession } from '../ai-chat/ai-chat-session.entity';
+import { AiChatMessage } from '../ai-chat/ai-chat-message.entity';
 
 @Module({
   imports: [
@@ -24,7 +28,7 @@ import { Role } from '../roles/role.entity';
         username: config.get('DB_USERNAME', 'testsaurus_dev'),
         password: config.get('DB_PASSWORD', 'testsaurus_dev'),
         database: config.get('DB_NAME', 'testsaurus'),
-        entities: [Project, Folder, TestCase, TestCaseMetadata, Tag, TestRun, TestRunItem, TestRunArtifact, User, ProjectMember, Role],
+        entities: [Project, Folder, TestCase, TestCaseMetadata, Tag, TestRun, TestRunItem, TestRunArtifact, User, ProjectMember, Role, GenerationProfile, KnowledgeDocument, AiChatSession, AiChatMessage],
         synchronize: true,
         logging: config.get('NODE_ENV') !== 'production',
       }),

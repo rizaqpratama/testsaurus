@@ -158,12 +158,12 @@ function ItemRow({ item, onUpdate, embeddedMap }: {
   const bg = nearestBackground(folder ?? undefined);
   const bgSteps: ExpandedStep[] = bg ? parseSteps(bg.background).map((t) => ({ text: t })) : [];
   const compiledOutline = tc?.content ? compileScenarioOutline(tc.content) : null;
-  const expandedScenarioSteps: ExpandedStep[] = compiledOutline ? [] : expandEmbeddedCalls(tc?.content ? parseSteps(tc.content) : [], embeddedMap);
+  const expandedScenarioSteps: ExpandedStep[] = compiledOutline ? [] : expandEmbeddedCalls(tc?.content ? parseSteps(tc.content).map((t) => ({ text: t })) : [], embeddedMap);
   const allStepCount = compiledOutline ? 0 : bgSteps.length + expandedScenarioSteps.length;
 
   const [selectedOutlineRow, setSelectedOutlineRow] = useState(0);
   const rawOutlineRowSteps = compiledOutline ? compiledOutline[selectedOutlineRow]?.steps ?? [] : [];
-  const expandedOutlineRowSteps: ExpandedStep[] = expandEmbeddedCalls(rawOutlineRowSteps, embeddedMap);
+  const expandedOutlineRowSteps: ExpandedStep[] = expandEmbeddedCalls(rawOutlineRowSteps.map((t) => ({ text: t })), embeddedMap);
   const outlineStepCount = compiledOutline ? bgSteps.length + expandedOutlineRowSteps.length : 0;
   const totalSteps = compiledOutline ? outlineStepCount : allStepCount;
 

@@ -1,0 +1,921 @@
+openapi: 3.0.3
+info:
+  title: Testsaurus — Test Runs API
+  description: |
+    REST API for managing test runs and reporting execution results.
+    Designed for CI/CD pipeline integration — create a run before the suite,
+    report each test result as it completes, then mark the run finished.
+
+    ## Authentication
+    Every request must include the `X-User-Sub` header containing the Auth0
+    subject identifier (`sub`) of the service account. The account must be a
+    project member with the appropriate scopes:
+
+    | Scope | Required for |
+    |---|---|
+    | `READ_TEST_RUNS` | GET endpoints |
+    | `WRITE_TEST_RUNS` | Create / update run metadata |
+    | `EXECUTE_TEST_RUNS` | Update item results, upload artifacts |
+    | `DELETE_TEST_RUNS` | Delete a run |
+
+    ## Typical CI/CD workflow
+    ```
+    1. POST /api/v1/projects/{projectId}/test-runs          → create run, get run.id + item IDs
+    2. For each test result:
+         PATCH /api/v1/test-run-items/{itemId}              → set executionStatus (passed/failed/…)
+         POST  /api/v1/test-run-items/{itemId}/artifacts    → (optional) attach screenshot/log
+    3. PATCH /api/v1/test-runs/{runId}                      → set status: "completed"
+    ```
+
+    ## Base URL
+    `http://<host>:3001/api/v1`
+
+  version: 1.0.0
+  contact:
+    name: Testsaurus
+
+servers:
+  - url: http://localhost:3001/api/v1
+    description: Local development
+
+# ─── Security ────────────────────────────────────────────────────────────────
+
+security:
+  - UserSub: []
+
+components:
+  securitySchemes:
+    UserSub:
+      type: apiKey
+      in: header
+      name: X-User-Sub
+      description: Auth0 `sub` of the calling user (e.g. `auth0|abc123`)
+
+  # ─── Reusable schemas ──────────────────────────────────────────────────────
+
+  schemas:
+
+    # ── Enums ─────────────────────────────────────────────────────────────────
+
+    TestRunStatus:
+      type: string
+      enum: [not_started, in_progress, completed]
+      description: |
+        - `not_started` — run created, no items executed yet
+        - `in_progress` — at least one item has been executed
+        - `completed`   — all intended items have been processed; set this explicitly when done
+
+    ExecutionStatus:
+      type: string
+      enum: [not_executed, passed, failed, skipped, error, other]
+      description: |
+        - `not_executed` — default; item has not been run yet
+        - `passed`       — test case passed
+        - `failed`       — assertion failure or unexpected result
+        - `skipped`      — test was intentionally skipped (e.g. feature flag off)
+        - `error`        — test threw an unexpected error / crashed
+        - `other`        — any other outcome; use `notes` to explain
+
+    # ── StepStatus (element of stepStatuses JSON array) ──────────────────────
+
+    StepStatus:
+      type: object
+      description: |
+        Execution result for a single Gherkin step.
+        Send the full array in `stepStatuses`; the backend stores it as JSON text.
+      required: [index, status]
+      properties:
+        index:
+          type: integer
+          description: |
+            Zero-based merged step index. Background steps come first,
+            then the scenario steps in document order.
+          example: 0
+        status:
+          $ref: '#/components/schemas/ExecutionStatus'
+        outlineRow:
+          type: integer
+          nullable: true
+          description: >
+            Only set for Scenario Outline rows. Zero-based row index into
+            the Examples table. Null for regular scenarios.
+          example: null
+
+    # ── TestRun ───────────────────────────────────────────────────────────────
+
+    TestRun:
+      type: object
+      properties:
+        id:
+          type: integer
+          example: 42
+        name:
+          type: string
+          example: "Regression — sprint 24"
+        description:
+          type: string
+          nullable: true
+          example: "Triggered by merge to main, commit abc1234"
+        status:
+          $ref: '#/components/schemas/TestRunStatus'
+        projectId:
+          type: integer
+          example: 1
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/TestRunItem'
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+
+    TestRunSummary:
+      description: Lightweight run object returned by the list endpoint (items omitted).
+      type: object
+      properties:
+        id:
+          type: integer
+          example: 42
+        name:
+          type: string
+          example: "Regression — sprint 24"
+        description:
+          type: string
+          nullable: true
+        status:
+          $ref: '#/components/schemas/TestRunStatus'
+        projectId:
+          type: integer
+          example: 1
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+
+    # ── TestRunItem ───────────────────────────────────────────────────────────
+
+    TestRunItem:
+      type: object
+      properties:
+        id:
+          type: integer
+          example: 101
+        testRunId:
+          type: integer
+          example: 42
+        testCaseId:
+          type: integer
+          example: 7
+        executionStatus:
+          $ref: '#/components/schemas/ExecutionStatus'
+        assignedTo:
+          type: string
+          nullable: true
+          description: Free-form name or identifier of the person/bot that ran this item.
+          example: "ci-bot"
+        notes:
+          type: string
+          nullable: true
+          description: Free-form markdown notes; use for failure summaries, error messages, etc.
+          example: "AssertionError: expected 200 but got 404\n  at checkout.spec.ts:38"
+        stepStatuses:
+          type: string
+          nullable: true
+          description: |
+            JSON-encoded array of `StepStatus` objects. Pass a serialized string,
+            e.g. `JSON.stringify(stepStatuses)`.
+          example: '[{"index":0,"status":"passed"},{"index":1,"status":"failed","outlineRow":null}]'
+        artifacts:
+          type: array
+          items:
+            $ref: '#/components/schemas/TestRunArtifact'
+        testCase:
+          $ref: '#/components/schemas/TestCaseRef'
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+
+    # ── TestRunArtifact ───────────────────────────────────────────────────────
+
+    TestRunArtifact:
+      type: object
+      properties:
+        id:
+          type: integer
+          example: 5
+        testRunItemId:
+          type: integer
+          example: 101
+        originalName:
+          type: string
+          example: "screenshot.png"
+        storedName:
+          type: string
+          description: Internal storage key; use with `GET /uploads/{storedName}` to retrieve the file.
+          example: "f47ac10b-58cc-4372-a567-0e02b2c3d479.png"
+        mimeType:
+          type: string
+          example: "image/png"
+        size:
+          type: integer
+          description: File size in bytes.
+          example: 204800
+        stepIndex:
+          type: integer
+          nullable: true
+          description: >
+            When set, the artifact is attached to this specific step (zero-based merged index).
+            Null means it is attached to the overall item execution.
+          example: 1
+        createdAt:
+          type: string
+          format: date-time
+
+    # ── TestCase reference (nested in item) ───────────────────────────────────
+
+    TestCaseRef:
+      type: object
+      description: Minimal test case info attached to a run item.
+      properties:
+        id:
+          type: integer
+          example: 7
+        refId:
+          type: string
+          example: "TC-7"
+        title:
+          type: string
+          example: "User can complete checkout with a valid card"
+        status:
+          type: string
+          enum: [draft, active, deprecated]
+        priority:
+          type: string
+          enum: [low, medium, high, critical]
+        folder:
+          type: object
+          nullable: true
+          properties:
+            id:
+              type: integer
+            name:
+              type: string
+
+    # ── Request bodies ────────────────────────────────────────────────────────
+
+    CreateTestRunRequest:
+      type: object
+      required: [name, testCaseIds]
+      properties:
+        name:
+          type: string
+          description: Human-readable name for this run (e.g. pipeline name + build number).
+          example: "Regression / build #1042"
+        description:
+          type: string
+          description: Optional context — commit SHA, branch, environment, trigger, etc.
+          example: "Branch: main | Commit: abc1234 | Env: staging"
+        testCaseIds:
+          type: array
+          description: IDs of the test cases to include. At least one required.
+          items:
+            type: integer
+          minItems: 1
+          example: [7, 8, 9, 14]
+
+    UpdateTestRunRequest:
+      type: object
+      description: All fields optional. Send only the fields you want to change.
+      properties:
+        name:
+          type: string
+          example: "Regression / build #1042 (re-run)"
+        description:
+          type: string
+          example: "Re-run after flaky fix"
+        status:
+          $ref: '#/components/schemas/TestRunStatus'
+
+    UpdateTestRunItemRequest:
+      type: object
+      description: |
+        Report the outcome of a single test case execution.
+        All fields optional; send only what changed.
+      properties:
+        executionStatus:
+          $ref: '#/components/schemas/ExecutionStatus'
+        assignedTo:
+          type: string
+          description: Name or identifier of the executor (person or bot).
+          example: "ci-bot"
+        notes:
+          type: string
+          description: Markdown notes — stack trace, assertion diff, failure reason, etc.
+          example: |
+            **Failed:** expected status 200, received 500
+            ```
+            Error: Internal Server Error
+              at PaymentService.charge (payment.service.ts:42)
+            ```
+        stepStatuses:
+          type: string
+          description: |
+            Serialized JSON array of `StepStatus` objects. Include ALL steps for this
+            item in a single update; the array replaces the previous value.
+
+            Build the array from your test runner's step-level results, then
+            call `JSON.stringify(stepStatuses)` before sending.
+          example: '[{"index":0,"status":"passed"},{"index":1,"status":"passed"},{"index":2,"status":"failed"}]'
+
+    # ── Envelope wrappers (TransformInterceptor) ──────────────────────────────
+
+    WrappedTestRun:
+      type: object
+      properties:
+        data:
+          $ref: '#/components/schemas/TestRun'
+        meta:
+          $ref: '#/components/schemas/ResponseMeta'
+
+    WrappedTestRunSummaryList:
+      type: object
+      properties:
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/TestRunSummary'
+        meta:
+          $ref: '#/components/schemas/ResponseMeta'
+
+    WrappedTestRunItem:
+      type: object
+      properties:
+        data:
+          $ref: '#/components/schemas/TestRunItem'
+        meta:
+          $ref: '#/components/schemas/ResponseMeta'
+
+    WrappedTestRunArtifact:
+      type: object
+      properties:
+        data:
+          $ref: '#/components/schemas/TestRunArtifact'
+        meta:
+          $ref: '#/components/schemas/ResponseMeta'
+
+    ResponseMeta:
+      type: object
+      properties:
+        timestamp:
+          type: string
+          format: date-time
+          example: "2025-06-01T10:00:00.000Z"
+
+    ErrorResponse:
+      type: object
+      properties:
+        error:
+          type: object
+          properties:
+            message:
+              oneOf:
+                - type: string
+                - type: array
+                  items:
+                    type: string
+            statusCode:
+              type: integer
+            timestamp:
+              type: string
+              format: date-time
+
+  # ─── Reusable parameters ───────────────────────────────────────────────────
+
+  parameters:
+    projectId:
+      name: projectId
+      in: path
+      required: true
+      schema:
+        type: integer
+      description: Project ID.
+      example: 1
+
+    runId:
+      name: runId
+      in: path
+      required: true
+      schema:
+        type: integer
+      description: Test run ID returned by the create endpoint.
+      example: 42
+
+    itemId:
+      name: itemId
+      in: path
+      required: true
+      schema:
+        type: integer
+      description: Test run item ID (from the `items` array of a test run).
+      example: 101
+
+    artifactId:
+      name: artifactId
+      in: path
+      required: true
+      schema:
+        type: integer
+      description: Artifact ID.
+      example: 5
+
+  # ─── Reusable responses ────────────────────────────────────────────────────
+
+  responses:
+    Unauthorized:
+      description: Missing or invalid `X-User-Sub` header.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          example:
+            error:
+              message: "Missing X-User-Sub header"
+              statusCode: 401
+              timestamp: "2025-06-01T10:00:00.000Z"
+
+    Forbidden:
+      description: The user does not have the required scope for this project.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          example:
+            error:
+              message: "Requires scope: EXECUTE_TEST_RUNS"
+              statusCode: 403
+              timestamp: "2025-06-01T10:00:00.000Z"
+
+    NotFound:
+      description: The requested resource does not exist.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          example:
+            error:
+              message: "Test run #42 not found"
+              statusCode: 404
+              timestamp: "2025-06-01T10:00:00.000Z"
+
+    NoContent:
+      description: Resource deleted successfully. No body returned.
+
+# ─── Paths ───────────────────────────────────────────────────────────────────
+
+paths:
+
+  # ── List runs ────────────────────────────────────────────────────────────────
+
+  /projects/{projectId}/test-runs:
+    parameters:
+      - $ref: '#/components/parameters/projectId'
+
+    get:
+      operationId: listTestRuns
+      summary: List test runs for a project
+      description: Returns all runs newest-first. Items are not included — use `getTestRun` to fetch a run with full item detail.
+      tags: [Test Runs]
+      security:
+        - UserSub: []   # READ_TEST_RUNS
+      responses:
+        '200':
+          description: List of test run summaries.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WrappedTestRunSummaryList'
+              example:
+                data:
+                  - id: 42
+                    name: "Regression — sprint 24"
+                    description: "Commit abc1234"
+                    status: "completed"
+                    projectId: 1
+                    createdAt: "2025-06-01T09:00:00.000Z"
+                    updatedAt: "2025-06-01T09:45:00.000Z"
+                meta:
+                  timestamp: "2025-06-01T10:00:00.000Z"
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+    # ── Create run ─────────────────────────────────────────────────────────────
+
+    post:
+      operationId: createTestRun
+      summary: Create a test run
+      description: |
+        Creates a new run and populates it with one item per test case in `testCaseIds`.
+        All items start with `executionStatus: "not_executed"`.
+
+        **CI/CD tip:** call this at the very start of your pipeline. Store the returned
+        `run.id` and the `items[].id` → `items[].testCase.refId` mapping to report
+        results efficiently.
+      tags: [Test Runs]
+      security:
+        - UserSub: []   # WRITE_TEST_RUNS
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateTestRunRequest'
+            example:
+              name: "Regression / build #1042"
+              description: "Branch: main | Commit: abc1234 | Env: staging"
+              testCaseIds: [7, 8, 9, 14]
+      responses:
+        '201':
+          description: Run created. Response includes all items with their IDs.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WrappedTestRun'
+              example:
+                data:
+                  id: 42
+                  name: "Regression / build #1042"
+                  description: "Branch: main | Commit: abc1234 | Env: staging"
+                  status: "not_started"
+                  projectId: 1
+                  items:
+                    - id: 101
+                      testCaseId: 7
+                      executionStatus: "not_executed"
+                      assignedTo: null
+                      notes: null
+                      stepStatuses: null
+                      artifacts: []
+                      testCase:
+                        id: 7
+                        refId: "TC-7"
+                        title: "User can complete checkout with a valid card"
+                        status: "active"
+                        priority: "critical"
+                  createdAt: "2025-06-01T09:00:00.000Z"
+                  updatedAt: "2025-06-01T09:00:00.000Z"
+                meta:
+                  timestamp: "2025-06-01T09:00:00.000Z"
+        '400':
+          description: Validation error (missing fields, empty testCaseIds, etc.).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              example:
+                error:
+                  message: "At least one test case must be selected"
+                  statusCode: 400
+                  timestamp: "2025-06-01T09:00:00.000Z"
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          description: One or more testCaseIds do not exist.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              example:
+                error:
+                  message: "Test cases not found: 99, 100"
+                  statusCode: 404
+                  timestamp: "2025-06-01T09:00:00.000Z"
+
+  # ── Single run ───────────────────────────────────────────────────────────────
+
+  /test-runs/{runId}:
+    parameters:
+      - $ref: '#/components/parameters/runId'
+
+    get:
+      operationId: getTestRun
+      summary: Get a test run with all items
+      description: |
+        Returns the full run including every item, its test case details, and any
+        attached artifacts. Use this after creation to build the `itemId → refId`
+        mapping, or to poll overall status.
+      tags: [Test Runs]
+      security:
+        - UserSub: []   # READ_TEST_RUNS
+      responses:
+        '200':
+          description: Full test run with items.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WrappedTestRun'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+    patch:
+      operationId: updateTestRun
+      summary: Update run metadata or status
+      description: |
+        Update the run's name, description, or status. All fields are optional.
+
+        **Marking a run complete:**
+        ```json
+        { "status": "completed" }
+        ```
+        Call this as the final step of your pipeline once all items have been reported.
+      tags: [Test Runs]
+      security:
+        - UserSub: []   # WRITE_TEST_RUNS
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateTestRunRequest'
+            examples:
+              markComplete:
+                summary: Mark the run as completed
+                value:
+                  status: "completed"
+              updateName:
+                summary: Rename after a re-run
+                value:
+                  name: "Regression / build #1042 (re-run)"
+                  description: "Re-triggered after infra fix"
+      responses:
+        '200':
+          description: Updated test run.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WrappedTestRun'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+    delete:
+      operationId: deleteTestRun
+      summary: Delete a test run
+      description: Permanently deletes the run, all items, and all uploaded artifacts.
+      tags: [Test Runs]
+      security:
+        - UserSub: []   # DELETE_TEST_RUNS
+      responses:
+        '204':
+          $ref: '#/components/responses/NoContent'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  # ── Test run items ────────────────────────────────────────────────────────────
+
+  /test-run-items/{itemId}:
+    parameters:
+      - $ref: '#/components/parameters/itemId'
+
+    patch:
+      operationId: updateTestRunItem
+      summary: Report the result of a single test case
+      description: |
+        The primary endpoint for CI/CD result reporting. Call once per test case
+        after it finishes executing.
+
+        ### Minimal usage (overall result only)
+        ```json
+        { "executionStatus": "passed" }
+        ```
+
+        ### With step-level detail
+        Build `stepStatuses` from your runner's step events. The `index` field
+        is the **merged** zero-based position: background steps come first (indices
+        0…N-1), then the scenario's own steps.
+
+        ```json
+        {
+          "executionStatus": "failed",
+          "assignedTo": "ci-bot",
+          "notes": "AssertionError at step 2: expected 'Welcome' but got 'Error'",
+          "stepStatuses": "[{\"index\":0,\"status\":\"passed\"},{\"index\":1,\"status\":\"passed\"},{\"index\":2,\"status\":\"failed\"}]"
+        }
+        ```
+
+        ### Execution status values
+        | Value | When to use |
+        |---|---|
+        | `passed` | All assertions passed |
+        | `failed` | Assertion failure |
+        | `error` | Test threw an unexpected exception |
+        | `skipped` | Test was skipped (feature flag, precondition not met) |
+        | `other` | Any other outcome; explain in `notes` |
+      tags: [Test Run Items]
+      security:
+        - UserSub: []   # EXECUTE_TEST_RUNS
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateTestRunItemRequest'
+            examples:
+              passed:
+                summary: Test passed (no step detail)
+                value:
+                  executionStatus: "passed"
+                  assignedTo: "ci-bot"
+              failed:
+                summary: Test failed with step detail and notes
+                value:
+                  executionStatus: "failed"
+                  assignedTo: "ci-bot"
+                  notes: "AssertionError: expected status 200, received 500 at checkout.spec.ts:38"
+                  stepStatuses: '[{"index":0,"status":"passed"},{"index":1,"status":"passed"},{"index":2,"status":"failed"}]'
+              skipped:
+                summary: Test skipped
+                value:
+                  executionStatus: "skipped"
+                  notes: "Skipped: CHECKOUT_V2 feature flag disabled in staging"
+      responses:
+        '200':
+          description: Updated test run item.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WrappedTestRunItem'
+              example:
+                data:
+                  id: 101
+                  testRunId: 42
+                  testCaseId: 7
+                  executionStatus: "failed"
+                  assignedTo: "ci-bot"
+                  notes: "AssertionError: expected status 200, received 500"
+                  stepStatuses: '[{"index":0,"status":"passed"},{"index":1,"status":"passed"},{"index":2,"status":"failed"}]'
+                  artifacts: []
+                  createdAt: "2025-06-01T09:00:00.000Z"
+                  updatedAt: "2025-06-01T09:31:00.000Z"
+                meta:
+                  timestamp: "2025-06-01T09:31:00.000Z"
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  # ── Artifacts ─────────────────────────────────────────────────────────────────
+
+  /test-run-items/{itemId}/artifacts:
+    parameters:
+      - $ref: '#/components/parameters/itemId'
+
+    post:
+      operationId: uploadArtifact
+      summary: Attach a file artifact to a test run item
+      description: |
+        Upload a screenshot, log file, video, or other artifact produced during
+        test execution.
+
+        Set `stepIndex` to attach the artifact to a specific step (zero-based
+        merged index). Omit it to attach the artifact to the overall item execution.
+
+        **Size limit:** configured by the server (default multer memory limit).
+        Keep individual files under 10 MB; use log truncation for large outputs.
+      tags: [Test Run Items]
+      security:
+        - UserSub: []   # EXECUTE_TEST_RUNS
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file:
+                  type: string
+                  format: binary
+                  description: The file to upload.
+                stepIndex:
+                  type: integer
+                  description: >
+                    Zero-based merged step index to attach this artifact to.
+                    Omit to attach at the item (execution) level.
+                  example: 2
+            encoding:
+              file:
+                contentType: image/png, image/jpeg, text/plain, application/zip, video/mp4
+      responses:
+        '201':
+          description: Artifact uploaded and associated with the item.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WrappedTestRunArtifact'
+              example:
+                data:
+                  id: 5
+                  testRunItemId: 101
+                  originalName: "checkout-failure.png"
+                  storedName: "f47ac10b-58cc-4372-a567-0e02b2c3d479.png"
+                  mimeType: "image/png"
+                  size: 204800
+                  stepIndex: 2
+                  createdAt: "2025-06-01T09:31:05.000Z"
+                meta:
+                  timestamp: "2025-06-01T09:31:05.000Z"
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /test-run-artifacts/{artifactId}:
+    parameters:
+      - $ref: '#/components/parameters/artifactId'
+
+    delete:
+      operationId: deleteArtifact
+      summary: Delete an artifact
+      description: Permanently removes the artifact and its stored file.
+      tags: [Test Run Items]
+      security:
+        - UserSub: []   # EXECUTE_TEST_RUNS
+      responses:
+        '204':
+          $ref: '#/components/responses/NoContent'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  # ── File retrieval ────────────────────────────────────────────────────────────
+
+  /uploads/{storedName}:
+    parameters:
+      - name: storedName
+        in: path
+        required: true
+        schema:
+          type: string
+        description: The `storedName` value from an artifact object.
+        example: "f47ac10b-58cc-4372-a567-0e02b2c3d479.png"
+
+    get:
+      operationId: downloadArtifact
+      summary: Retrieve an uploaded artifact file
+      description: |
+        Redirects (302) to the actual file URL. The redirect target is either
+        a local file path (default dev setup) or a pre-signed object storage URL
+        (production).
+
+        **Note:** This endpoint is served at the root (`/uploads/{storedName}`),
+        not under `/api/v1`.
+      tags: [Files]
+      security: []   # No auth — URL is treated as capability-based
+      responses:
+        '302':
+          description: Redirect to the file URL.
+          headers:
+            Location:
+              schema:
+                type: string
+                format: uri
+
+# ─── Tags ─────────────────────────────────────────────────────────────────────
+
+tags:
+  - name: Test Runs
+    description: Create and manage test runs (metadata, status).
+  - name: Test Run Items
+    description: Report per-test-case results and attach artifacts.
+  - name: Files
+    description: Retrieve uploaded artifact files.

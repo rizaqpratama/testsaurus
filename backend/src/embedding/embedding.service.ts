@@ -104,6 +104,7 @@ export class EmbeddingService implements OnModuleInit {
       JOIN test_cases tc ON tc.id = tce.test_case_id
       WHERE tc."projectId" = $2
         AND tce.test_case_id <> $3
+        AND tc."isEmbedded" = false
       ORDER BY tce.embedding <=> $1::vector
       LIMIT $4
       `,
@@ -140,6 +141,7 @@ export class EmbeddingService implements OnModuleInit {
       FROM test_case_embeddings tce
       JOIN test_cases tc ON tc.id = tce.test_case_id
       WHERE tc."projectId" = $2
+        AND tc."isEmbedded" = false
       ORDER BY tce.embedding <=> $1::vector
       LIMIT $3
       `,
@@ -207,7 +209,7 @@ export class EmbeddingService implements OnModuleInit {
     );
   }
 
-  private async generateEmbedding(text: string): Promise<number[] | null> {
+  async generateEmbedding(text: string): Promise<number[] | null> {
     try {
       const response = await this.genAI!.models.embedContent({
         model: this.MODEL,

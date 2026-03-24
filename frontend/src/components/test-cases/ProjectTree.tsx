@@ -6,6 +6,7 @@ import type { Folder, TestCase } from '@/types';
 import Modal from '@/components/ui/Modal';
 import Badge from '@/components/ui/Badge';
 import FolderForm from '@/components/folders/FolderForm';
+import GenerateFromJiraModal from '@/components/ai/GenerateFromJiraModal';
 import { testCasesApi } from '@/lib/api/test-cases';
 import { foldersApi } from '@/lib/api/folders';
 import { tagsApi } from '@/lib/api/tags';
@@ -673,6 +674,7 @@ export default function ProjectTree({ folders, testCases, projectId, onRefresh }
   const [selectedItems, setSelectedItems] = useState<Map<string, SelectionInfo>>(new Map());
   const [movePickerOpen, setMovePickerOpen] = useState(false);
   const [movingSaving, setMovingSaving] = useState(false);
+  const [generateOpen, setGenerateOpen] = useState(false);
 
   const tcMap = new Map<number, TestCase[]>();
   for (const tc of testCases) {
@@ -768,16 +770,25 @@ export default function ProjectTree({ folders, testCases, projectId, onRefresh }
           <span className="text-xs font-semibold text-gray-400 dark:text-gray-500 uppercase tracking-wider">Folders</span>
         )}
 
-        <button
-          onClick={() => setCreatingRoot(true)}
-          className="flex items-center gap-1 text-xs text-indigo-600 hover:text-indigo-800 font-medium"
-        >
-          <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2}
-              d="M9 13h6m-3-3v6m-9 1V7a2 2 0 012-2h6l2 2h4a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2z" />
-          </svg>
-          New Folder
-        </button>
+        <div className="flex items-center gap-3">
+          <button
+            onClick={() => setCreatingRoot(true)}
+            className="flex items-center gap-1 text-xs text-indigo-600 hover:text-indigo-800 font-medium"
+          >
+            <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2}
+                d="M9 13h6m-3-3v6m-9 1V7a2 2 0 012-2h6l2 2h4a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2z" />
+            </svg>
+            New Folder
+          </button>
+          <button
+            onClick={() => setGenerateOpen(true)}
+            className="flex items-center gap-1 text-xs text-purple-600 hover:text-purple-800 dark:text-purple-400 dark:hover:text-purple-300 font-medium"
+          >
+            <span>✦</span>
+            Generate
+          </button>
+        </div>
       </div>
 
       {/* Root folder creation form */}
@@ -874,6 +885,12 @@ export default function ProjectTree({ folders, testCases, projectId, onRefresh }
           />
         )}
       </Modal>
+
+      <GenerateFromJiraModal
+        open={generateOpen}
+        onClose={() => { setGenerateOpen(false); onRefresh(); }}
+        projectId={projectId}
+      />
     </div>
   );
 }

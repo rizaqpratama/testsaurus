@@ -150,12 +150,50 @@ export function compileScenarioOutline(content: string): CompiledScenario[] | nu
 
 // ─── Embedded scenario expansion ────────────────────────────────────────────
 
+export interface StepWithTable {
+  text: string;
+  /** Datatable rows attached to this step (pipe-delimited), if any. */
+  table?: string[][];
+}
+
 export interface ExpandedStep {
   text: string;
   /** Title of the embedded scenario this step came from (if any). */
   fromEmbedded?: string;
   /** True when the call() target was not found or a circular reference was detected. */
   isMissing?: boolean;
+  /** Datatable rows attached to this step, if any. */
+  table?: string[][];
+}
+
+/**
+ * Parses step lines from Gherkin content, keeping any datatable rows that
+ * immediately follow a step line attached to that step.
+ */
+export function parseStepsWithTables(content: string): StepWithTable[] {
+  const lines = content.split('\n');
+  const results: StepWithTable[] = [];
+
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
+    if (!/^\s*(Given|When|Then|And|But)\s+/i.test(line)) continue;
+
+    const step: StepWithTable = { text: line };
+    const tableRows: string[][] = [];
+    let j = i + 1;
+    while (j < lines.length && /^\s*\|/.test(lines[j])) {
+      const row = lines[j].split('|').slice(1, -1).map((cell) => cell.trim());
+      tableRows.push(row);
+      j++;
+    }
+    if (tableRows.length > 0) {
+      step.table = tableRows;
+      i = j - 1;
+    }
+    results.push(step);
+  }
+
+  return results;
 }
 
 const CALL_PATTERN = /^\s*(?:Given|When|Then|And|But)\s+call\s*\(\s*"([^"]+)"\s*\)/i;
@@ -171,25 +209,25 @@ export function parseEmbeddedCalls(content: string): string[] {
  * Recursively replaces `call("name")` steps with the actual steps from the
  * named embedded scenario.
  *
- * @param steps     Raw Gherkin step lines to expand.
+ * @param steps     Steps to expand (with optional datatable).
  * @param embeddedMap  Map from lowercased title → step lines of that embedded scenario.
  * @param seen      Titles currently on the call stack (for circular-ref detection).
  * @param maxDepth  Hard recursion limit.
  */
 export function expandEmbeddedCalls(
-  steps: string[],
+  steps: StepWithTable[],
   embeddedMap: Map<string, string[]>,
   seen: Set<string> = new Set(),
   maxDepth = 10,
 ): ExpandedStep[] {
-  if (maxDepth <= 0) return steps.map((text) => ({ text }));
+  if (maxDepth <= 0) return steps.map((s) => ({ text: s.text, table: s.table }));
 
   const result: ExpandedStep[] = [];
 
   for (const step of steps) {
-    const m = step.match(CALL_PATTERN);
+    const m = step.text.match(CALL_PATTERN);
     if (!m) {
-      result.push({ text: step });
+      result.push({ text: step.text, table: step.table });
       continue;
     }
 
@@ -199,15 +237,15 @@ export function expandEmbeddedCalls(
 
     if (!embeddedSteps || seen.has(key)) {
       // Missing or circular → show original step with warning flag
-      result.push({ text: step, fromEmbedded: calledName, isMissing: true });
+      result.push({ text: step.text, fromEmbedded: calledName, isMissing: true });
       continue;
     }
 
     const nextSeen = new Set(seen);
     nextSeen.add(key);
 
-    for (const s of expandEmbeddedCalls(embeddedSteps, embeddedMap, nextSeen, maxDepth - 1)) {
-      result.push({ text: s.text, fromEmbedded: s.fromEmbedded ?? calledName, isMissing: s.isMissing });
+    for (const s of expandEmbeddedCalls(embeddedSteps.map((t) => ({ text: t })), embeddedMap, nextSeen, maxDepth - 1)) {
+      result.push({ text: s.text, fromEmbedded: s.fromEmbedded ?? calledName, isMissing: s.isMissing, table: s.table });
     }
   }
 

@@ -6,6 +6,7 @@ import Modal from '@/components/ui/Modal';
 import ProjectForm from '@/components/projects/ProjectForm';
 import FolderForm from '@/components/folders/FolderForm';
 import MoveToFolderModal from '@/components/folders/MoveToFolderModal';
+import GenerateFromJiraModal from '@/components/ai/GenerateFromJiraModal';
 import SearchDialog from '@/components/search/SearchDialog';
 import type { Project, Folder } from '@/types';
 import type { MoveItemPayload } from '@/components/folders/MoveToFolderModal';
@@ -70,6 +71,14 @@ export default function GlobalModals() {
           />
         )}
       </Modal>
+
+      {activeModal === 'generate-from-jira' && (modalPayload as any)?.projectId && (
+        <GenerateFromJiraModal
+          open
+          onClose={closeModal}
+          projectId={(modalPayload as any).projectId}
+        />
+      )}
     </>
   );
 }

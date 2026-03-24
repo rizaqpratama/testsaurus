@@ -1,0 +1,97 @@
+import {
+  Controller,
+  Get,
+  Post,
+  Patch,
+  Delete,
+  Body,
+  Param,
+  ParseIntPipe,
+  HttpCode,
+  HttpStatus,
+  UseInterceptors,
+  UploadedFile,
+} from '@nestjs/common';
+import { FileInterceptor } from '@nestjs/platform-express';
+import { memoryStorage } from 'multer';
+import { ProductKnowledgeService } from './product-knowledge.service';
+import { CreateKnowledgeDocumentDto } from './dto/create-knowledge-document.dto';
+import { UpdateKnowledgeDocumentDto } from './dto/update-knowledge-document.dto';
+import { RequireScope } from '../common/decorators/require-scope.decorator';
+import { Scope } from '../common/scopes';
+
+@Controller()
+export class ProductKnowledgeController {
+  constructor(private readonly service: ProductKnowledgeService) {}
+
+  @Get('projects/:projectId/knowledge')
+  @RequireScope(Scope.READ_TEST_CASES)
+  findByProject(@Param('projectId', ParseIntPipe) projectId: number) {
+    return this.service.findByProject(projectId);
+  }
+
+  @Post('projects/:projectId/knowledge')
+  @RequireScope(Scope.WRITE_TEST_CASES)
+  createFromText(
+    @Param('projectId', ParseIntPipe) projectId: number,
+    @Body() dto: CreateKnowledgeDocumentDto,
+  ) {
+    return this.service.createFromText(projectId, dto);
+  }
+
+  @Post('projects/:projectId/knowledge/upload')
+  @RequireScope(Scope.WRITE_TEST_CASES)
+  @UseInterceptors(FileInterceptor('file', { storage: memoryStorage() }))
+  createFromFile(
+    @Param('projectId', ParseIntPipe) projectId: number,
+    @UploadedFile() file: Express.Multer.File,
+    @Body('name') name: string,
+    @Body('description') description?: string,
+  ) {
+    if (!file) throw new Error('file is required');
+    if (!name?.trim()) throw new Error('name is required');
+    return this.service.createFromFile(projectId, name.trim(), description, file);
+  }
+
+  @Post('projects/:projectId/knowledge/confluence')
+  @RequireScope(Scope.WRITE_TEST_CASES)
+  createFromConfluence(
+    @Param('projectId', ParseIntPipe) projectId: number,
+    @Body() body: { name: string; description?: string; url: string },
+  ) {
+    return this.service.createFromConfluence(
+      projectId,
+      body.name,
+      body.description,
+      body.url,
+    );
+  }
+
+  @Get('knowledge/:id')
+  @RequireScope(Scope.READ_TEST_CASES, 'KnowledgeDocument')
+  findOne(@Param('id', ParseIntPipe) id: number) {
+    return this.service.findOne(id);
+  }
+
+  @Patch('knowledge/:id')
+  @RequireScope(Scope.WRITE_TEST_CASES, 'KnowledgeDocument')
+  update(
+    @Param('id', ParseIntPipe) id: number,
+    @Body() dto: UpdateKnowledgeDocumentDto,
+  ) {
+    return this.service.update(id, dto);
+  }
+
+  @Delete('knowledge/:id')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @RequireScope(Scope.WRITE_TEST_CASES, 'KnowledgeDocument')
+  remove(@Param('id', ParseIntPipe) id: number) {
+    return this.service.remove(id);
+  }
+
+  @Post('knowledge/:id/reindex')
+  @RequireScope(Scope.WRITE_TEST_CASES, 'KnowledgeDocument')
+  reindex(@Param('id', ParseIntPipe) id: number) {
+    return this.service.reindex(id);
+  }
+}

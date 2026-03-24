@@ -14,6 +14,14 @@ import { cn } from '@/lib/cn';
 
 // ─── Icons ────────────────────────────────────────────────────────────────────
 
+function IconDashboard({ className }: { className?: string }) {
+  return (
+    <svg className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor">
+      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2V6zM14 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2V6zM4 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2v-2zM14 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2v-2z" />
+    </svg>
+  );
+}
+
 function IconTestCases({ className }: { className?: string }) {
   return (
     <svg className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -42,6 +50,14 @@ function IconEmbedded({ className }: { className?: string }) {
   return (
     <svg className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor">
       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10 20l4-16m4 4l4 4-4 4M6 16l-4-4 4-4" />
+    </svg>
+  );
+}
+
+function IconKnowledge({ className }: { className?: string }) {
+  return (
+    <svg className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor">
+      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253" />
     </svg>
   );
 }
@@ -109,7 +125,7 @@ function FolderNode({
         )}
         <IconFolder className="w-3.5 h-3.5 shrink-0 text-gray-400 dark:text-gray-600" />
         <Link
-          href={`/projects/${projectId}/test-cases?folderId=${folder.id}`}
+          href={`/projects/${projectId}/folders/${folder.id}`}
           className="flex-1 truncate text-xs"
           onClick={() => setActiveFolder(folder.id)}
         >
@@ -210,14 +226,25 @@ function ProjectNav({ project, folders, isSuperAdmin }: {
   const pathname = usePathname();
   const { openModal } = useAppStore();
   const canWriteFolders = useHasScope(Scope.WRITE_FOLDERS);
+  const canWriteTestCases = useHasScope(Scope.WRITE_TEST_CASES);
 
+  const isDashboard = pathname === `/projects/${project.id}`;
   const isTestCases = pathname.includes('/test-cases');
   const isTestRuns = pathname.includes('/test-runs');
   const isEmbedded = pathname.includes('/embedded-scenarios');
   const isMembers = pathname.includes('/members');
+  const isGenProfiles = pathname.includes('/generation-profiles');
+  const isKnowledge = pathname.includes('/knowledge');
 
   return (
     <div className="space-y-0.5">
+      <NavItem
+        href={`/projects/${project.id}`}
+        icon={<IconDashboard className="w-4 h-4" />}
+        label="Dashboard"
+        isActive={isDashboard}
+      />
+
       <NavItem
         href={`/projects/${project.id}/test-cases`}
         icon={<IconTestCases className="w-4 h-4" />}
@@ -270,6 +297,24 @@ function ProjectNav({ project, folders, isSuperAdmin }: {
           icon={<IconUsers className="w-4 h-4" />}
           label="Members"
           isActive={isMembers}
+        />
+      )}
+
+      {(isSuperAdmin || canWriteTestCases) && (
+        <NavItem
+          href={`/projects/${project.id}/generation-profiles`}
+          icon={<span className="w-4 h-4 flex items-center justify-center text-[13px] leading-none">✦</span>}
+          label="Generation Profiles"
+          isActive={isGenProfiles}
+        />
+      )}
+
+      {(isSuperAdmin || canWriteTestCases) && (
+        <NavItem
+          href={`/projects/${project.id}/knowledge`}
+          icon={<IconKnowledge className="w-4 h-4" />}
+          label="Product Knowledge"
+          isActive={isKnowledge}
         />
       )}
 
@@ -465,6 +510,9 @@ export default function Sidebar() {
         {activeProject && (
           <>
             <div className="w-px h-4 bg-gray-200 dark:bg-gray-700" />
+            <Link href={`/projects/${activeProject.id}`} title="Dashboard">
+              <IconDashboard className="w-5 h-5 text-gray-500 dark:text-gray-400 hover:text-brand-600" />
+            </Link>
             <Link href={`/projects/${activeProject.id}/test-cases`} title="Test Cases">
               <IconTestCases className="w-5 h-5 text-gray-500 dark:text-gray-400 hover:text-brand-600" />
             </Link>
@@ -474,6 +522,9 @@ export default function Sidebar() {
             <IconReport className="w-5 h-5 text-gray-300 dark:text-gray-600" />
             <Link href={`/projects/${activeProject.id}/embedded-scenarios`} title="Embedded Scenarios">
               <IconEmbedded className="w-5 h-5 text-gray-500 dark:text-gray-400 hover:text-brand-600" />
+            </Link>
+            <Link href={`/projects/${activeProject.id}/knowledge`} title="Product Knowledge">
+              <IconKnowledge className="w-5 h-5 text-gray-500 dark:text-gray-400 hover:text-brand-600" />
             </Link>
             <div className="mt-auto">
               <Link href="/settings" title="Settings">

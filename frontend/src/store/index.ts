@@ -14,7 +14,7 @@ interface AppState {
   activeProjectId: number | null;
   activeFolderId: number | null;
   sidebarCollapsed: boolean;
-  activeModal: 'create-project' | 'edit-project' | 'create-folder' | 'edit-folder' | 'create-tag' | 'search' | 'move-item' | null;
+  activeModal: 'create-project' | 'edit-project' | 'create-folder' | 'edit-folder' | 'search' | 'move-item' | 'generate-from-jira' | null;
   modalPayload: unknown;
   projectsVersion: number;
   currentUser: CurrentUser | null;

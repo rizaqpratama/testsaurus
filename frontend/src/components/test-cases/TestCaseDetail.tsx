@@ -5,7 +5,7 @@ import { useState, useCallback, useEffect } from 'react';
 import type { TestCase } from '@/types';
 import Badge from '@/components/ui/Badge';
 import Button from '@/components/ui/Button';
-import { injectTagsIntoContent, compileScenarioOutline, colorizeStep as colorizeStepData, parseSteps, expandEmbeddedCalls } from '@/lib/gherkin';
+import { injectTagsIntoContent, compileScenarioOutline, colorizeStep as colorizeStepData, parseSteps, parseStepsWithTables, expandEmbeddedCalls } from '@/lib/gherkin';
 import type { CompiledScenario, ExpandedStep } from '@/lib/gherkin';
 import { testCasesApi } from '@/lib/api/test-cases';
 import type { SimilarTestCase } from '@/lib/api/test-cases';
@@ -29,17 +29,56 @@ interface TestCaseDetailProps {
   projectId: number;
 }
 
+function DataTable({ rows }: { rows: string[][] }) {
+  if (rows.length === 0) return null;
+  const hasHeader = rows.length > 1;
+  const [header, ...body] = hasHeader ? rows : [[], ...rows];
+  return (
+    <div className="mt-1 mb-1 ml-6 overflow-x-auto">
+      <table className="text-xs font-mono border border-gray-200 dark:border-gray-700 rounded">
+        {hasHeader && header.length > 0 && (
+          <thead>
+            <tr className="bg-gray-50 dark:bg-gray-800">
+              {header.map((cell, i) => (
+                <th key={i} className="px-3 py-1 text-left font-semibold text-gray-600 dark:text-gray-400 border-b border-gray-200 dark:border-gray-700 whitespace-nowrap">
+                  {cell}
+                </th>
+              ))}
+            </tr>
+          </thead>
+        )}
+        <tbody>
+          {(hasHeader ? body : rows).map((row, ri) => (
+            <tr key={ri} className="border-b last:border-b-0 border-gray-100 dark:border-gray-800">
+              {row.map((cell, ci) => (
+                <td key={ci} className="px-3 py-1 text-gray-700 dark:text-gray-300 whitespace-nowrap">
+                  {cell}
+                </td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
 function StepsView({ steps }: { steps: ExpandedStep[] }) {
   return (
     <div className="rounded-lg border border-gray-200 dark:border-gray-700 px-4 py-3 bg-white dark:bg-gray-900 space-y-0.5">
       {steps.map((s, i) =>
         s.isMissing ? (
-          <div key={i} className="font-mono text-sm leading-6 pl-1 text-amber-600 dark:text-amber-400 italic opacity-70">
-            {colorizeStep(s.text)}
+          <div key={i}>
+            <div className="font-mono text-sm leading-6 pl-1 text-amber-600 dark:text-amber-400 italic opacity-70">
+              {colorizeStep(s.text)}
+            </div>
           </div>
         ) : (
-          <div key={i} className="font-mono text-sm leading-6 pl-1">
-            {colorizeStep(s.text)}
+          <div key={i}>
+            <div className="font-mono text-sm leading-6 pl-1">
+              {colorizeStep(s.text)}
+            </div>
+            {s.table && <DataTable rows={s.table} />}
           </div>
         )
       )}
@@ -212,7 +251,7 @@ export default function TestCaseDetail({ testCase, projectId }: TestCaseDetailPr
     });
   }, [projectId]);
 
-  const rawSteps = testCase.content ? parseSteps(testCase.content) : [];
+  const rawSteps = testCase.content ? parseStepsWithTables(testCase.content) : [];
   const expandedSteps = expandEmbeddedCalls(rawSteps, embeddedMap);
 
   const copyRef = useCallback(() => {

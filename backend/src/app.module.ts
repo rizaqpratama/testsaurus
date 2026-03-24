@@ -9,6 +9,11 @@ import { TestRunsModule } from './test-runs/test-runs.module';
 import { UsersModule } from './users/users.module';
 import { RolesModule } from './roles/roles.module';
 import { EmbeddingModule } from './embedding/embedding.module';
+import { JiraModule } from './jira/jira.module';
+import { AiGenerationModule } from './ai-generation/ai-generation.module';
+import { GenerationProfilesModule } from './generation-profiles/generation-profiles.module';
+import { ProductKnowledgeModule } from './product-knowledge/product-knowledge.module';
+import { AiChatModule } from './ai-chat/ai-chat.module';
 import { GuardsModule } from './common/guards/guards.module';
 
 @Module({
@@ -18,6 +23,11 @@ import { GuardsModule } from './common/guards/guards.module';
     GuardsModule,
     RolesModule,
     EmbeddingModule,
+    JiraModule,
+    GenerationProfilesModule,
+    ProductKnowledgeModule,
+    AiGenerationModule,
+    AiChatModule,
     UsersModule,
     ProjectsModule,
     FoldersModule,
