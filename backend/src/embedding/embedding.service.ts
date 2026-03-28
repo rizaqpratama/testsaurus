@@ -1,9 +1,16 @@
 import { Injectable, OnModuleInit, Logger, Inject } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { DataSource } from 'typeorm';
-import { GoogleGenAI } from "@google/genai";
+import { GoogleGenAI } from '@google/genai';
 import { CACHE_MANAGER, Cache } from '@nestjs/cache-manager';
-
+import {
+  parseGherkin,
+  buildEmbedText,
+  generateFingerprint,
+  buildSearchVectorParts,
+  buildActionHashes,
+  MetadataEntry,
+} from './gherkin-parser';
 
 export interface SimilarTestCase {
   id: number;
@@ -53,6 +60,24 @@ export class EmbeddingService implements OnModuleInit {
           ON test_case_embeddings
           USING hnsw (embedding vector_cosine_ops)
       `);
+      // Add search_vector and fingerprint columns for hybrid search
+      await this.dataSource.query(`
+        ALTER TABLE test_cases ADD COLUMN IF NOT EXISTS search_vector TSVECTOR
+      `);
+      await this.dataSource.query(`
+        CREATE INDEX IF NOT EXISTS idx_test_cases_search_vector
+          ON test_cases USING gin(search_vector)
+      `);
+      await this.dataSource.query(`
+        ALTER TABLE test_cases ADD COLUMN IF NOT EXISTS fingerprint TEXT
+      `);
+      await this.dataSource.query(`
+        CREATE INDEX IF NOT EXISTS idx_test_cases_fingerprint
+          ON test_cases(fingerprint)
+      `);
+      await this.dataSource.query(`
+        ALTER TABLE test_cases ADD COLUMN IF NOT EXISTS action_hashes TEXT[] DEFAULT '{}'
+      `);
       this.vectorEnabled = true;
       this.logger.log('pgvector extension ready, embedding service active');
     } catch (err: any) {
@@ -68,61 +93,57 @@ export class EmbeddingService implements OnModuleInit {
    * Fire-and-forget: generate and persist embedding for one test case.
    * Called after create/update when title or content changes.
    */
-  scheduleEmbed(testCaseId: number, title: string, content: string): void {
+  scheduleEmbed(testCaseId: number): void {
     if (!this.vectorEnabled || !this.genAI) return;
     this.cache.del(`similar:${testCaseId}`);
-    this.embedOne(testCaseId, title, content).catch((err) =>
+    this.embedOne(testCaseId).catch((err) =>
       this.logger.error(`Failed to embed TC-${testCaseId}: ${err.message}`),
     );
   }
 
   /**
-   * Find semantically similar test cases in the same project.
+   * Re-embed all test cases in a project (batch job, SuperAdmin only).
+   * Rate-limited to max 50 embeddings per minute.
    */
-  async findSimilar(
-    testCaseId: number,
+  async reembedProject(
     projectId: number,
-    limit = 10,
-  ): Promise<SimilarTestCase[]> {
-    if (!this.vectorEnabled || !this.genAI) return [];
+  ): Promise<{ total: number; succeeded: number; failed: number }> {
+    if (!this.vectorEnabled || !this.genAI) {
+      return { total: 0, succeeded: 0, failed: 0 };
+    }
 
-    const cacheKey = `similar:${testCaseId}`;
-    const hit = await this.cache.get<SimilarTestCase[]>(cacheKey);
-    if (hit) return hit;
-
-    const rows = await this.dataSource.query<{ embedding: string }[]>(
-      `SELECT embedding FROM test_case_embeddings WHERE test_case_id = $1`,
-      [testCaseId],
+    const rows = await this.dataSource.query<{ id: number }[]>(
+      `SELECT id FROM test_cases WHERE "projectId" = $1`,
+      [projectId],
     );
-    if (!rows.length) return [];
 
-    const result = await this.dataSource.query<SimilarTestCase[]>(
-      `
-      SELECT
-        tc.id,
-        tc."refId",
-        tc.title,
-        tc."projectId",
-        tc."folderId",
-        tc.status,
-        tc.priority,
-        1 - (tce.embedding <=> $1::vector) AS similarity
-      FROM test_case_embeddings tce
-      JOIN test_cases tc ON tc.id = tce.test_case_id
-      WHERE tc."projectId" = $2
-        AND tce.test_case_id <> $3
-        AND tc."isEmbedded" = false
-      ORDER BY tce.embedding <=> $1::vector
-      LIMIT $4
-      `,
-      [rows[0].embedding, projectId, testCaseId, limit],
-    );
-    await this.cache.set(cacheKey, result, 1_800_000);
-    return result;
+    let succeeded = 0;
+    let failed = 0;
+
+    for (let i = 0; i < rows.length; i++) {
+      try {
+        await this.embedOne(rows[i].id);
+        succeeded++;
+      } catch (err: any) {
+        this.logger.error(`reembed TC-${rows[i].id}: ${err.message}`);
+        failed++;
+      }
+      // Rate limit: pause 60 s after every 50 embeddings
+      if ((i + 1) % 50 === 0 && i + 1 < rows.length) {
+        await new Promise((r) => setTimeout(r, 60_000));
+      }
+    }
+
+    return { total: rows.length, succeeded, failed };
+  }
+
+  get isEnabled(): boolean {
+    return this.vectorEnabled && this.genAI !== null;
   }
 
   /**
-   * Semantic search by free-form text query within a project.
+   * Pure vector similarity search — used by AI generation/chat services for context lookup.
+   * For user-facing search, prefer SemanticSearchService.search() which adds BM25 + tag scoring.
    */
   async searchByText(
     projectId: number,
@@ -131,7 +152,7 @@ export class EmbeddingService implements OnModuleInit {
   ): Promise<SimilarTestCase[]> {
     if (!this.vectorEnabled || !this.genAI) return [];
 
-    const queryEmbedding = await this.generateEmbedding(queryText);
+    const queryEmbedding = await this.generateEmbedding(queryText, 'RETRIEVAL_QUERY');
     if (!queryEmbedding) return [];
 
     const vectorLiteral = `[${queryEmbedding.join(',')}]`;
@@ -159,54 +180,117 @@ export class EmbeddingService implements OnModuleInit {
   }
 
   /**
-   * Re-embed all test cases in a project (batch job, SuperAdmin only).
+   * Find similar test cases by vector distance — used by AI chat for context lookup.
+   * For user-facing search, prefer SemanticSearchService.findSimilar() which adds hybrid scoring.
    */
-  async reembedProject(
+  async findSimilar(
+    testCaseId: number,
     projectId: number,
-  ): Promise<{ total: number; succeeded: number; failed: number }> {
-    if (!this.vectorEnabled || !this.genAI) {
-      return { total: 0, succeeded: 0, failed: 0 };
-    }
+    limit = 10,
+  ): Promise<SimilarTestCase[]> {
+    if (!this.vectorEnabled || !this.genAI) return [];
 
-    const rows = await this.dataSource.query<
-      { id: number; title: string; content: string }[]
-    >(
-      `SELECT id, title, content FROM test_cases WHERE "projectId" = $1`,
-      [projectId],
+    const rows = await this.dataSource.query<{ embedding: string }[]>(
+      `SELECT embedding FROM test_case_embeddings WHERE test_case_id = $1`,
+      [testCaseId],
     );
+    if (!rows.length) return [];
 
-    let succeeded = 0;
-    let failed = 0;
-
-    for (const row of rows) {
-      try {
-        await this.embedOne(row.id, row.title, row.content);
-        succeeded++;
-      } catch (err: any) {
-        this.logger.error(`reembed TC-${row.id}: ${err.message}`);
-        failed++;
-      }
-    }
-
-    return { total: rows.length, succeeded, failed };
+    return this.dataSource.query<SimilarTestCase[]>(
+      `
+      SELECT
+        tc.id,
+        tc."refId",
+        tc.title,
+        tc."projectId",
+        tc."folderId",
+        tc.status,
+        tc.priority,
+        1 - (tce.embedding <=> $1::vector) AS similarity
+      FROM test_case_embeddings tce
+      JOIN test_cases tc ON tc.id = tce.test_case_id
+      WHERE tc."projectId" = $2
+        AND tce.test_case_id <> $3
+        AND tc."isEmbedded" = false
+      ORDER BY tce.embedding <=> $1::vector
+      LIMIT $4
+      `,
+      [rows[0].embedding, projectId, testCaseId, limit],
+    );
   }
 
-  get isEnabled(): boolean {
-    return this.vectorEnabled && this.genAI !== null;
+  // ── Embedding generation ──────────────────────────────────────────────────
+
+  async generateEmbedding(
+    text: string,
+    taskType: 'RETRIEVAL_DOCUMENT' | 'RETRIEVAL_QUERY' = 'RETRIEVAL_DOCUMENT',
+  ): Promise<number[] | null> {
+    try {
+      const response = await this.genAI!.models.embedContent({
+        model: this.MODEL,
+        contents: text,
+        config: { outputDimensionality: this.DIMENSIONS, taskType },
+      });
+      return response.embeddings[0].values;
+    } catch (err: any) {
+      this.logger.error(`Gemini embedding error: ${err.message}`);
+      return null;
+    }
   }
 
   // ── Private helpers ───────────────────────────────────────────────────────
 
-  private async embedOne(
-    testCaseId: number,
-    title: string,
-    content: string,
-  ): Promise<void> {
-    const text = `${title}\n\n${content}`.trim();
-    const vector = await this.generateEmbedding(text);
+  /**
+   * Load the full test case (with tags + metadata), parse Gherkin, build weighted
+   * embed text, generate & store embedding, then update search_vector and fingerprint.
+   */
+  async embedOne(testCaseId: number): Promise<void> {
+    // Load TC with tags and metadata in one query
+    const rows = await this.dataSource.query<
+      {
+        id: number;
+        title: string;
+        content: string;
+        tag_names: string | null;
+        metadata: string | null;
+      }[]
+    >(
+      `
+      SELECT
+        tc.id,
+        tc.title,
+        tc.content,
+        array_to_json(array_agg(DISTINCT t.name) FILTER (WHERE t.id IS NOT NULL)) AS tag_names,
+        json_agg(DISTINCT jsonb_build_object('key', tcm.key, 'value', tcm.value))
+          FILTER (WHERE tcm.id IS NOT NULL) AS metadata
+      FROM test_cases tc
+      LEFT JOIN test_case_tags tct ON tct."testCaseId" = tc.id
+      LEFT JOIN tags t ON t.id = tct."tagId"
+      LEFT JOIN test_case_metadata tcm ON tcm."testCaseId" = tc.id
+      WHERE tc.id = $1
+      GROUP BY tc.id
+      `,
+      [testCaseId],
+    );
+    if (!rows.length) throw new Error(`TestCase ${testCaseId} not found`);
+
+    const row = rows[0];
+    const tagNames: string[] = row.tag_names ? JSON.parse(row.tag_names as any) : [];
+    const metadata: MetadataEntry[] = row.metadata ? (JSON.parse(row.metadata as any) as MetadataEntry[]) : [];
+
+    // Parse Gherkin and build weighted embed text
+    const parsed = parseGherkin(row.content ?? '');
+    const embedText = buildEmbedText(parsed, tagNames, metadata);
+    const fallbackText = `${row.title}\n\n${row.content ?? ''}`.trim();
+    const textToEmbed = embedText.trim() || fallbackText;
+
+    // Generate embedding
+    const vector = await this.generateEmbedding(textToEmbed, 'RETRIEVAL_DOCUMENT');
     if (!vector) throw new Error('Gemini returned null embedding');
 
     const vectorLiteral = `[${vector.join(',')}]`;
+
+    // Upsert embedding
     await this.dataSource.query(
       `
       INSERT INTO test_case_embeddings (test_case_id, embedding, embedded_at)
@@ -216,20 +300,35 @@ export class EmbeddingService implements OnModuleInit {
       `,
       [testCaseId, vectorLiteral],
     );
-  }
 
-  async generateEmbedding(text: string): Promise<number[] | null> {
-    try {
-      const response = await this.genAI!.models.embedContent({
-        model: this.MODEL,
-        contents: text,
-        config: { outputDimensionality: 768 },
-      });
+    // Generate fingerprint, search_vector parts, and action hashes
+    const fingerprint = generateFingerprint(parsed.whenSteps, parsed.thenSteps);
+    const actionHashes = buildActionHashes(parsed.whenSteps, parsed.thenSteps);
+    const sv = buildSearchVectorParts(parsed, tagNames);
 
-      return response.embeddings[0].values;
-    } catch (err: any) {
-      this.logger.error(`Gemini embedding error: ${err.message}`);
-      return null;
-    }
+    await this.dataSource.query(
+      `
+      UPDATE test_cases SET
+        fingerprint = $2,
+        action_hashes = $3,
+        search_vector =
+          setweight(to_tsvector('english', $4), 'A') ||
+          setweight(to_tsvector('english', $5), 'B') ||
+          setweight(to_tsvector('english', $6), 'B') ||
+          setweight(to_tsvector('english', $7), 'C') ||
+          setweight(to_tsvector('english', $8), 'D')
+      WHERE id = $1
+      `,
+      [
+        testCaseId,
+        fingerprint ?? '',
+        actionHashes,
+        sv.titleA || '',
+        sv.whenB || '',
+        sv.thenB || '',
+        sv.givenC || '',
+        sv.tagsD || '',
+      ],
+    );
   }
 }

@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException, Optional, Inject } from '@nestjs/common';
+import { Injectable, NotFoundException, Optional, Inject, Logger } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, DataSource } from 'typeorm';
 import { TestCase } from './test-case.entity';
@@ -11,6 +11,8 @@ import { CreateTestCaseDto } from './dto/create-test-case.dto';
 import { UpdateTestCaseDto } from './dto/update-test-case.dto';
 import { TestCaseQueryDto } from './dto/test-case-query.dto';
 import { EmbeddingService, SimilarTestCase } from '../embedding/embedding.service';
+import { SemanticSearchService } from '../embedding/semantic-search.service';
+import { parseGherkin, generateFingerprint } from '../embedding/gherkin-parser';
 import { AuditLogService, AuditActor, computeDiff } from '../audit-log/audit-log.service';
 import { CACHE_MANAGER, Cache } from '@nestjs/cache-manager';
 
@@ -41,6 +43,7 @@ export class TestCasesService {
     private readonly dataSource: DataSource,
     @Inject(CACHE_MANAGER) private readonly cache: Cache,
     @Optional() private readonly embeddingService?: EmbeddingService,
+    @Optional() private readonly semanticSearchService?: SemanticSearchService,
     @Optional() private readonly auditLog?: AuditLogService,
   ) {}
 
@@ -173,7 +176,7 @@ export class TestCasesService {
 
     const result = await this.findOne(saved.id);
     await Promise.all([this.cache.del(`steps:${result.projectId}`), this.bumpTcGeneration(result.projectId)]);
-    this.embeddingService?.scheduleEmbed(result.id, result.title, result.content);
+    this.embeddingService?.scheduleEmbed(result.id);
     this.auditLog?.log('TestCase', result.id, result.projectId, 'created', actor, { after: snapshotTestCase(result) });
     return result;
   }
@@ -209,7 +212,8 @@ export class TestCasesService {
 
     const result = await this.findOne(saved.id);
     await Promise.all([this.cache.del(`steps:${result.projectId}`), this.bumpTcGeneration(result.projectId)]);
-    this.embeddingService?.scheduleEmbed(result.id, result.title, result.content);
+    this.embeddingService?.scheduleEmbed(result.id);
+    this.checkAndWarnDuplicate(result.id, result.content, result.projectId);
     this.auditLog?.log('TestCase', result.id, result.projectId, 'created', actor, { after: snapshotTestCase(result) });
     return result;
   }
@@ -250,7 +254,7 @@ export class TestCasesService {
     await Promise.all([this.cache.del(`steps:${updated.projectId}`), this.bumpTcGeneration(updated.projectId)]);
     const contentChanged = rest.title !== undefined || rest.content !== undefined;
     if (contentChanged) {
-      this.embeddingService?.scheduleEmbed(updated.id, updated.title, updated.content);
+      this.embeddingService?.scheduleEmbed(updated.id);
     }
     const after = snapshotTestCase(updated);
     const changes = computeDiff(before, after);
@@ -333,13 +337,35 @@ export class TestCasesService {
 
   async findSimilar(id: number, limit: number): Promise<SimilarTestCase[]> {
     const tc = await this.findOne(id);
-    if (!this.embeddingService?.isEnabled) return [];
-    return this.embeddingService.findSimilar(id, tc.projectId, Math.min(limit, 50));
+    if (!this.semanticSearchService?.isEnabled) return [];
+    try {
+      const results = await this.semanticSearchService.findSimilar(id, tc.projectId, Math.min(limit, 50));
+      // r.testCase.similarity already contains the Jaccard-blended score from rerankWithJaccard
+      return results.map((r) => ({ ...r.testCase }));
+    } catch (err: any) {
+      this.logger.error(`findSimilar TC-${id}: ${err?.message ?? err}`, err?.stack);
+      return [];
+    }
   }
 
-  async searchSemantic(projectId: number, q: string, limit: number): Promise<SimilarTestCase[]> {
-    if (!this.embeddingService?.isEnabled) return [];
-    return this.embeddingService.searchByText(projectId, q.trim(), Math.min(limit, 50));
+  async searchSemantic(
+    projectId: number,
+    query: string,
+    limit: number,
+    tags?: string[],
+    status?: string,
+    priority?: string,
+  ): Promise<SimilarTestCase[]> {
+    if (!this.semanticSearchService?.isEnabled) return [];
+    const results = await this.semanticSearchService.search({
+      query: query.trim(),
+      projectId,
+      tags,
+      status,
+      priority,
+      topK: Math.min(limit, 50),
+    });
+    return results.map((r) => ({ ...r.testCase, similarity: r.vectorScore }));
   }
 
   async reembedProject(projectId: number) {
@@ -348,4 +374,30 @@ export class TestCasesService {
     }
     return this.embeddingService.reembedProject(projectId);
   }
+
+  // ── Private helpers ────────────────────────────────────────────────────────
+
+  private checkAndWarnDuplicate(
+    testCaseId: number,
+    content: string,
+    projectId: number,
+  ): void {
+    if (!this.semanticSearchService) return;
+    const parsed = parseGherkin(content ?? '');
+    const fingerprint = generateFingerprint(parsed.whenSteps, parsed.thenSteps);
+    if (!fingerprint) return;
+    this.semanticSearchService
+      .checkDuplicate(fingerprint, projectId, testCaseId)
+      .then((dupes) => {
+        if (dupes.length > 0) {
+          const refs = dupes.map((d) => `${d.refId} "${d.title}"`).join(', ');
+          this.logger.warn(
+            `TC-${testCaseId} fingerprint matches existing test case(s): ${refs}`,
+          );
+        }
+      })
+      .catch(() => undefined);
+  }
+
+  private readonly logger = new Logger(TestCasesService.name);
 }

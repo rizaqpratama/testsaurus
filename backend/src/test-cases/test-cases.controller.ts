@@ -71,9 +71,25 @@ export class TestCasesController {
   @RequireScope(Scope.READ_TEST_CASES)
   searchSemantic(
     @Param('projectId', ParseIntPipe) projectId: number,
-    @Body() body: { q: string; limit?: number },
+    @Body()
+    body: {
+      query?: string;
+      q?: string;             // backwards-compat alias
+      limit?: number;
+      tags?: string[];
+      status?: string;
+      priority?: string;
+    },
   ) {
-    return this.service.searchSemantic(projectId, body.q ?? '', body.limit ?? 20);
+    const query = body.query ?? body.q ?? '';
+    return this.service.searchSemantic(
+      projectId,
+      query,
+      body.limit ?? 20,
+      body.tags,
+      body.status,
+      body.priority,
+    );
   }
 
   @Post('projects/:projectId/test-cases/reembed')
