@@ -135,7 +135,7 @@ testsaurus/
 | State management | Zustand |
 | Gherkin editor | CodeMirror 6 |
 | Validation | class-validator + class-transformer |
-| AI / Embeddings | Google Gemini (`gemini-2.5-flash`, `gemini-embedding-001`) |
+| AI / Embeddings | Google Gemini (`gemini-3-flash-preview`, `gemini-embedding-001`) |
 | File storage | S3-compatible (MinIO in dev) |
 
 ---

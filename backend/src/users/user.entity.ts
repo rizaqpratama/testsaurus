@@ -34,6 +34,15 @@ export class User {
   @Column({ nullable: true })
   jiraBaseUrl: string | null;
 
+  @Column({ type: 'text', nullable: true, select: false })
+  confluenceToken: string | null;
+
+  @Column({ nullable: true })
+  confluenceBaseUrl: string | null;
+
+  @Column({ nullable: true })
+  confluenceEmail: string | null;
+
   @CreateDateColumn()
   createdAt: Date;
 

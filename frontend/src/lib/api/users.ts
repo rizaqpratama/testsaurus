@@ -35,6 +35,9 @@ export interface UserMe {
   name: string;
   hasJiraToken: boolean;
   jiraBaseUrl: string | null;
+  hasConfluenceToken: boolean;
+  confluenceBaseUrl: string | null;
+  confluenceEmail: string | null;
 }
 
 export const usersApi = {
@@ -46,6 +49,9 @@ export const usersApi = {
 
   updateJiraSettings: (data: { jiraToken?: string | null; jiraBaseUrl?: string | null }) =>
     api.patch<ApiResponse<{ hasJiraToken: boolean; jiraBaseUrl: string | null }>>('/users/me/jira-settings', data),
+
+  updateConfluenceSettings: (data: { confluenceToken?: string | null; confluenceBaseUrl?: string | null; confluenceEmail?: string | null }) =>
+    api.patch<ApiResponse<{ hasConfluenceToken: boolean; confluenceBaseUrl: string | null; confluenceEmail: string | null }>>('/users/me/confluence-settings', data),
 
   listUsers: () =>
     api.get<ApiResponse<AppUser[]>>('/users'),

@@ -451,7 +451,7 @@ ALTER DATABASE <dbname> OWNER TO <username>;
 | `S3_SECRET_KEY` | — | S3 secret key |
 | `S3_BUCKET` | `testsaurus` | S3 bucket name |
 | `S3_REGION` | `us-east-1` | S3 region |
-| `GOOGLE_API_KEY` | — | Enables semantic embedding (`gemini-embedding-001`) and AI generation (`gemini-2.5-flash`). Leave empty to disable both. |
+| `GOOGLE_API_KEY` | — | Enables semantic embedding (`gemini-embedding-001`) and AI generation (`gemini-3-flash-preview`). Leave empty to disable both. |
 | `JIRA_BASE_URL` | — | Jira instance base URL (e.g. `https://your-org.atlassian.net`) |
 | `JIRA_USER_EMAIL` | — | Atlassian account email for Jira/Confluence API auth |
 | `JIRA_API_TOKEN` | — | Atlassian API token |

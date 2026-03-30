@@ -57,11 +57,11 @@ services:
         NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-https://api-testsaurus.qa.tech.nv/api/v1}
     environment:
       # Auth0 — required for authentication
-      AUTH0_SECRET: ${AUTH0_SECRET:-}
+      AUTH0_SECRET: ${AUTH0_SECRET}
       AUTH0_BASE_URL: ${AUTH0_BASE_URL:-https://testsaurus.qa.tech.nv}
-      AUTH0_ISSUER_BASE_URL: ${AUTH0_ISSUER_BASE_URL:-}
-      AUTH0_CLIENT_ID: ${AUTH0_CLIENT_ID:-}
-      AUTH0_CLIENT_SECRET: ${AUTH0_CLIENT_SECRET:-}
+      AUTH0_ISSUER_BASE_URL: ${AUTH0_ISSUER_BASE_URL}
+      AUTH0_CLIENT_ID: ${AUTH0_CLIENT_ID}
+      AUTH0_CLIENT_SECRET: ${AUTH0_CLIENT_SECRET}
     ports:
       - "3000:3000"
     depends_on:

@@ -58,7 +58,7 @@ export interface SendMessageResult {
 export class AiChatService {
   private readonly logger = new Logger(AiChatService.name);
   private readonly genAI: GoogleGenAI | null;
-  private readonly MODEL = 'gemini-2.5-flash';
+  private readonly MODEL = 'gemini-3-flash-preview';
 
   constructor(
     private readonly config: ConfigService,
@@ -143,11 +143,6 @@ export class AiChatService {
       this.messageRepo.create({ sessionId, role: 'user', content }),
     );
 
-    // 3. Auto-title from first message
-    if (!session.title) {
-      await this.sessionRepo.update(sessionId, { title: content.slice(0, 80) });
-    }
-
     // 4. Load full history (including the message we just saved)
     const history = await this.messageRepo.find({
       where: { sessionId },
@@ -183,8 +178,11 @@ export class AiChatService {
       }),
     );
 
-    // 9. Touch session updatedAt
+    // 9. Touch session updatedAt; generate title on first exchange
     await this.sessionRepo.update(sessionId, { updatedAt: new Date() });
+    if (!session.title) {
+      this.generateAndSaveTitle(sessionId, content, reply);
+    }
 
     return { reply, references, messageId: assistantMsg.id, pendingProposals, pendingFolderOptions };
   }
@@ -449,6 +447,22 @@ export class AiChatService {
       [refId, projectId],
     );
     return rows[0] ?? null;
+  }
+
+  private generateAndSaveTitle(sessionId: number, userMessage: string, assistantReply: string): void {
+    if (!this.genAI) return;
+    this.genAI.models.generateContent({
+      model: this.MODEL,
+      contents: `Summarize the following conversation in 4 to 7 words as a concise chat title. Return only the title, no punctuation, no quotes.
+
+User: ${userMessage.slice(0, 300)}
+Assistant: ${assistantReply.slice(0, 300)}`,
+    }).then((res) => {
+      const title = (res.text ?? '').trim().slice(0, 80);
+      if (title) return this.sessionRepo.update(sessionId, { title });
+    }).catch((err) => {
+      this.logger.warn(`Failed to generate session title: ${err.message}`);
+    });
   }
 
   private async reformatGherkin(content: string): Promise<string> {

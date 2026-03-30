@@ -13,6 +13,7 @@ import { ProjectMember } from './project-member.entity';
 import { Role } from '../roles/role.entity';
 import { SyncUserDto } from './dto/sync-user.dto';
 import { UpdateJiraSettingsDto } from './dto/update-jira-settings.dto';
+import { UpdateConfluenceSettingsDto } from './dto/update-confluence-settings.dto';
 
 @Injectable()
 export class UsersService implements OnModuleInit {
@@ -123,10 +124,11 @@ export class UsersService implements OnModuleInit {
     ]);
   }
 
-  async getMe(userId: number): Promise<{ id: number; email: string; name: string; hasJiraToken: boolean; jiraBaseUrl: string | null }> {
+  async getMe(userId: number): Promise<{ id: number; email: string; name: string; hasJiraToken: boolean; jiraBaseUrl: string | null; hasConfluenceToken: boolean; confluenceBaseUrl: string | null; confluenceEmail: string | null }> {
     const user = await this.userRepo
       .createQueryBuilder('u')
       .addSelect('u.jiraToken')
+      .addSelect('u.confluenceToken')
       .where('u.id = :id', { id: userId })
       .getOne();
     if (!user) throw new NotFoundException(`User #${userId} not found`);
@@ -136,6 +138,9 @@ export class UsersService implements OnModuleInit {
       name: user.name,
       hasJiraToken: !!user.jiraToken,
       jiraBaseUrl: user.jiraBaseUrl ?? null,
+      hasConfluenceToken: !!user.confluenceToken,
+      confluenceBaseUrl: user.confluenceBaseUrl ?? null,
+      confluenceEmail: user.confluenceEmail ?? null,
     };
   }
 
@@ -156,10 +161,40 @@ export class UsersService implements OnModuleInit {
     return { hasJiraToken: !!user.jiraToken, jiraBaseUrl: user.jiraBaseUrl };
   }
 
+  async updateConfluenceSettings(userId: number, dto: UpdateConfluenceSettingsDto): Promise<{ hasConfluenceToken: boolean; confluenceBaseUrl: string | null; confluenceEmail: string | null }> {
+    const user = await this.userRepo.findOne({ where: { id: userId } });
+    if (!user) throw new NotFoundException(`User #${userId} not found`);
+
+    if (dto.confluenceToken !== undefined) {
+      user.confluenceToken = dto.confluenceToken?.trim() || null;
+    }
+    if (dto.confluenceBaseUrl !== undefined) {
+      user.confluenceBaseUrl = dto.confluenceBaseUrl?.trim() || null;
+    }
+    if (dto.confluenceEmail !== undefined) {
+      user.confluenceEmail = dto.confluenceEmail?.trim() || null;
+    }
+
+    await this.userRepo.save(user);
+    await this.cache.del(`user:sub:${user.auth0Sub}`);
+
+    return { hasConfluenceToken: !!user.confluenceToken, confluenceBaseUrl: user.confluenceBaseUrl, confluenceEmail: user.confluenceEmail };
+  }
+
   async loadUserWithJiraToken(userId: number): Promise<User> {
     const user = await this.userRepo
       .createQueryBuilder('u')
       .addSelect('u.jiraToken')
+      .where('u.id = :id', { id: userId })
+      .getOne();
+    if (!user) throw new NotFoundException(`User #${userId} not found`);
+    return user;
+  }
+
+  async loadUserWithConfluenceToken(userId: number): Promise<User> {
+    const user = await this.userRepo
+      .createQueryBuilder('u')
+      .addSelect('u.confluenceToken')
       .where('u.id = :id', { id: userId })
       .getOne();
     if (!user) throw new NotFoundException(`User #${userId} not found`);

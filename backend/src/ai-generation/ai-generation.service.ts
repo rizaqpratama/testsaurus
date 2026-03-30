@@ -17,7 +17,7 @@ export interface ProposedTestCase {
 export class AiGenerationService {
   private readonly logger = new Logger(AiGenerationService.name);
   private readonly genAI: GoogleGenerativeAI | null;
-  private readonly MODEL = 'gemini-2.5-flash';
+  private readonly MODEL = 'gemini-3-flash-preview';
 
   constructor(
     private readonly config: ConfigService,

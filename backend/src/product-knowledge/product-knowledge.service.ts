@@ -152,14 +152,16 @@ export class ProductKnowledgeService implements OnModuleInit {
     name: string,
     description: string | undefined,
     url: string,
+    userCreds?: { confluenceToken: string; confluenceBaseUrl: string; confluenceEmail: string | null },
   ): Promise<KnowledgeDocument> {
-    if (!this.confluenceBaseUrl || !this.confluenceAuthHeader) {
+    const { baseUrl, authHeader } = this.resolveConfluenceCreds(userCreds);
+    if (!baseUrl || !authHeader) {
       throw new BadRequestException(
-        'Confluence is not configured. Set CONFLUENCE_BASE_URL (or JIRA_BASE_URL), JIRA_USER_EMAIL, and JIRA_API_TOKEN.',
+        'Confluence is not configured. Set your Confluence Base URL and Personal Access Token in Settings → Integrations.',
       );
     }
     const pageId = this.parseConfluencePageId(url);
-    const text = await this.fetchConfluencePage(pageId);
+    const text = await this.fetchConfluencePage(pageId, baseUrl, authHeader);
 
     const doc = await this.docRepo.save(
       this.docRepo.create({
@@ -205,7 +207,7 @@ export class ProductKnowledgeService implements OnModuleInit {
     await this.docRepo.remove(doc);
   }
 
-  async reindex(id: number): Promise<{ documentId: number; chunksCreated: number; contentLength: number; indexedAt: string }> {
+  async reindex(id: number, userCreds?: { confluenceToken: string; confluenceBaseUrl: string; confluenceEmail: string | null }): Promise<{ documentId: number; chunksCreated: number; contentLength: number; indexedAt: string }> {
     const doc = await this.docRepo.findOne({ where: { id } });
     if (!doc) throw new NotFoundException(`Knowledge document #${id} not found`);
 
@@ -230,11 +232,12 @@ export class ProductKnowledgeService implements OnModuleInit {
       text = await this.extractTextFromBuffer(buffer, mime, doc.storedFileKey);
     } else {
       // confluence: re-fetch live
-      if (!this.confluenceBaseUrl || !this.confluenceAuthHeader) {
-        throw new BadRequestException('Confluence not configured — cannot reindex');
+      const { baseUrl, authHeader } = this.resolveConfluenceCreds(userCreds);
+      if (!baseUrl || !authHeader) {
+        throw new BadRequestException('Confluence not configured — set your Confluence credentials in Settings → Integrations.');
       }
       const pageId = this.parseConfluencePageId(doc.sourceUrl!);
-      text = await this.fetchConfluencePage(pageId);
+      text = await this.fetchConfluencePage(pageId, baseUrl, authHeader);
     }
 
     await this.indexDocument(doc, text);
@@ -399,6 +402,18 @@ export class ProductKnowledgeService implements OnModuleInit {
 
   // ── Confluence ────────────────────────────────────────────────────────────
 
+  private resolveConfluenceCreds(userCreds?: { confluenceToken: string; confluenceBaseUrl: string; confluenceEmail: string | null }): { baseUrl: string | null; authHeader: string | null } {
+    if (userCreds?.confluenceToken && userCreds?.confluenceBaseUrl) {
+      const base = userCreds.confluenceBaseUrl.replace(/\/$/, '');
+      const isCloud = base.includes('.atlassian.net');
+      const authHeader = isCloud && userCreds.confluenceEmail
+        ? `Basic ${Buffer.from(`${userCreds.confluenceEmail}:${userCreds.confluenceToken}`).toString('base64')}`
+        : `Bearer ${userCreds.confluenceToken}`;
+      return { baseUrl: base, authHeader };
+    }
+    return { baseUrl: this.confluenceBaseUrl, authHeader: this.confluenceAuthHeader };
+  }
+
   private parseConfluencePageId(url: string): string {
     const newFormat = url.match(/\/pages\/(\d+)/);
     if (newFormat) return newFormat[1];
@@ -416,22 +431,27 @@ export class ProductKnowledgeService implements OnModuleInit {
     );
   }
 
-  private async fetchConfluencePage(pageId: string): Promise<string> {
-    const url = `${this.confluenceBaseUrl}/wiki/api/v2/pages/${pageId}?body-format=storage`;
+  private async fetchConfluencePage(pageId: string, baseUrl: string, authHeader: string): Promise<string> {
+    const url = `${baseUrl}/wiki/rest/api/content/${pageId}?expand=body.storage`;
     let res: Response;
     try {
       res = await fetch(url, {
         headers: {
-          Authorization: this.confluenceAuthHeader!,
+          Authorization: authHeader,
           Accept: 'application/json',
         },
       });
     } catch (err: any) {
-      throw new ServiceUnavailableException(`Confluence request failed: ${err.message}`);
+      throw new ServiceUnavailableException(`Confluence request failed (URL: ${url}): ${err.message}`);
     }
 
-    if (res.status === 404) throw new NotFoundException(`Confluence page ${pageId} not found`);
-    if (!res.ok) throw new ServiceUnavailableException(`Confluence API returned ${res.status}`);
+    if (res.status === 401) throw new ServiceUnavailableException('Confluence authentication failed — check your email and API token in Settings → Integrations.');
+    if (res.status === 403) throw new ServiceUnavailableException('Confluence access denied — your account may not have permission to read this page.');
+    if (res.status === 404) throw new NotFoundException(`Confluence page ${pageId} not found — verify the URL and that your account can access it.`);
+    if (!res.ok) {
+      const text = await res.text().catch(() => '');
+      throw new ServiceUnavailableException(`Confluence API returned ${res.status}: ${text.slice(0, 200)}`);
+    }
 
     const body = await res.json();
     const rawHtml: string = body?.body?.storage?.value ?? '';

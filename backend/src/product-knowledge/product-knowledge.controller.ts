@@ -11,6 +11,7 @@ import {
   HttpStatus,
   UseInterceptors,
   UploadedFile,
+  Req,
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { memoryStorage } from 'multer';
@@ -19,10 +20,15 @@ import { CreateKnowledgeDocumentDto } from './dto/create-knowledge-document.dto'
 import { UpdateKnowledgeDocumentDto } from './dto/update-knowledge-document.dto';
 import { RequireScope } from '../common/decorators/require-scope.decorator';
 import { Scope } from '../common/scopes';
+import { UsersService } from '../users/users.service';
+import { User } from '../users/user.entity';
 
 @Controller()
 export class ProductKnowledgeController {
-  constructor(private readonly service: ProductKnowledgeService) {}
+  constructor(
+    private readonly service: ProductKnowledgeService,
+    private readonly usersService: UsersService,
+  ) {}
 
   @Get('projects/:projectId/knowledge')
   @RequireScope(Scope.READ_TEST_CASES)
@@ -55,16 +61,16 @@ export class ProductKnowledgeController {
 
   @Post('projects/:projectId/knowledge/confluence')
   @RequireScope(Scope.WRITE_TEST_CASES)
-  createFromConfluence(
+  async createFromConfluence(
     @Param('projectId', ParseIntPipe) projectId: number,
     @Body() body: { name: string; description?: string; url: string },
+    @Req() req: { user: User },
   ) {
-    return this.service.createFromConfluence(
-      projectId,
-      body.name,
-      body.description,
-      body.url,
-    );
+    const user = await this.usersService.loadUserWithConfluenceToken(req.user.id);
+    const userCreds = user.confluenceToken && user.confluenceBaseUrl
+      ? { confluenceToken: user.confluenceToken, confluenceBaseUrl: user.confluenceBaseUrl, confluenceEmail: user.confluenceEmail ?? null }
+      : undefined;
+    return this.service.createFromConfluence(projectId, body.name, body.description, body.url, userCreds);
   }
 
   @Get('knowledge/:id')
@@ -91,7 +97,14 @@ export class ProductKnowledgeController {
 
   @Post('knowledge/:id/reindex')
   @RequireScope(Scope.WRITE_TEST_CASES, 'KnowledgeDocument')
-  reindex(@Param('id', ParseIntPipe) id: number) {
-    return this.service.reindex(id);
+  async reindex(
+    @Param('id', ParseIntPipe) id: number,
+    @Req() req: { user: User },
+  ) {
+    const user = await this.usersService.loadUserWithConfluenceToken(req.user.id);
+    const userCreds = user.confluenceToken && user.confluenceBaseUrl
+      ? { confluenceToken: user.confluenceToken, confluenceBaseUrl: user.confluenceBaseUrl, confluenceEmail: user.confluenceEmail ?? null }
+      : undefined;
+    return this.service.reindex(id, userCreds);
   }
 }

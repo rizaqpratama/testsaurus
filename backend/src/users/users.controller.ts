@@ -15,6 +15,7 @@ import {
 import { UsersService } from './users.service';
 import { SyncUserDto } from './dto/sync-user.dto';
 import { UpdateJiraSettingsDto } from './dto/update-jira-settings.dto';
+import { UpdateConfluenceSettingsDto } from './dto/update-confluence-settings.dto';
 import { SkipAuth } from '../common/decorators/skip-auth.decorator';
 import { SuperAdminGuard } from '../common/guards/super-admin.guard';
 import { User } from './user.entity';
@@ -55,6 +56,14 @@ export class UsersController {
     @Body() dto: UpdateJiraSettingsDto,
   ) {
     return this.service.updateJiraSettings(req.user.id, dto);
+  }
+
+  @Patch('users/me/confluence-settings')
+  updateConfluenceSettings(
+    @Req() req: { user: User },
+    @Body() dto: UpdateConfluenceSettingsDto,
+  ) {
+    return this.service.updateConfluenceSettings(req.user.id, dto);
   }
 
   @Get('projects/:projectId/members/me')
