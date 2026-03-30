@@ -84,6 +84,9 @@ export interface TestRunItem {
   assignedTo: string | null;
   notes: string | null;
   stepStatuses: string | null;
+  jiraTicketId: string | null;
+  jiraCommentId: string | null;
+  jiraPostedAt: string | null;
   testCase: TestCase;
   artifacts: TestRunArtifact[];
   createdAt: string;

@@ -11,5 +11,6 @@ import { ProductKnowledgeModule } from '../product-knowledge/product-knowledge.m
   imports: [ConfigModule, EmbeddingModule, JiraModule, GenerationProfilesModule, ProductKnowledgeModule],
   providers: [AiGenerationService],
   controllers: [AiGenerationController],
+  exports: [AiGenerationService],
 })
 export class AiGenerationModule {}

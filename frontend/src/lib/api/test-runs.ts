@@ -51,4 +51,9 @@ export const testRunsApi = {
   },
 
   deleteArtifact: (id: number) => api.delete<void>(`/test-run-artifacts/${id}`),
+
+  postJiraComment: (
+    itemId: number,
+    data: { ticketId: string; commentBody?: string },
+  ) => api.post<ApiResponse<TestRunItem>>(`/test-run-items/${itemId}/jira-comment`, data),
 };

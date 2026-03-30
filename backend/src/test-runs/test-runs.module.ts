@@ -8,9 +8,11 @@ import { TestRunsService } from './test-runs.service';
 import { TestRunsController } from './test-runs.controller';
 import { StorageModule } from '../storage/storage.module';
 import { AuditLogModule } from '../audit-log/audit-log.module';
+import { JiraModule } from '../jira/jira.module';
+import { UsersModule } from '../users/users.module';
 
 @Module({
-  imports: [TypeOrmModule.forFeature([TestRun, TestRunItem, TestRunArtifact, TestCase]), StorageModule, AuditLogModule],
+  imports: [TypeOrmModule.forFeature([TestRun, TestRunItem, TestRunArtifact, TestCase]), StorageModule, AuditLogModule, JiraModule, UsersModule],
   controllers: [TestRunsController],
   providers: [TestRunsService],
 })

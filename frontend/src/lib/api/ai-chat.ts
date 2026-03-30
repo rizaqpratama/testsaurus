@@ -1,5 +1,6 @@
 import { api } from './client';
 import type { ApiResponse } from '@/types';
+import type { ProposedTestCase } from './ai-generation';
 
 export interface MessageReference {
   id: number;
@@ -28,6 +29,19 @@ export interface SessionWithMessages extends ChatSession {
   messages: ChatMessage[];
 }
 
+export interface PendingProposalsPayload {
+  proposals: ProposedTestCase[];
+  folderId: number;
+  folderName: string;
+  ticketRef?: string;
+}
+
+export interface FolderOption {
+  id: number;
+  name: string;
+  depth: number;
+}
+
 export const aiChatApi = {
   createSession: (projectId: number) =>
     api.post<ApiResponse<ChatSession>>(`/projects/${projectId}/ai/sessions`, {}),
@@ -46,7 +60,13 @@ export const aiChatApi = {
     content: string,
     context?: { testCaseId?: number },
   ) =>
-    api.post<ApiResponse<{ reply: string; references: MessageReference[]; messageId: number }>>(
+    api.post<ApiResponse<{
+      reply: string;
+      references: MessageReference[];
+      messageId: number;
+      pendingProposals?: PendingProposalsPayload;
+      pendingFolderOptions?: FolderOption[];
+    }>>(
       `/ai/sessions/${sessionId}/messages`,
       { content, ...(context ? { context } : {}) },
     ),

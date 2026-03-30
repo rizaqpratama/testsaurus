@@ -7,6 +7,10 @@ import { AiChatSession } from './ai-chat-session.entity';
 import { AiChatMessage } from './ai-chat-message.entity';
 import { EmbeddingModule } from '../embedding/embedding.module';
 import { ProductKnowledgeModule } from '../product-knowledge/product-knowledge.module';
+import { AiGenerationModule } from '../ai-generation/ai-generation.module';
+import { FoldersModule } from '../folders/folders.module';
+import { GenerationProfilesModule } from '../generation-profiles/generation-profiles.module';
+import { JiraModule } from '../jira/jira.module';
 
 @Module({
   imports: [
@@ -14,6 +18,10 @@ import { ProductKnowledgeModule } from '../product-knowledge/product-knowledge.m
     TypeOrmModule.forFeature([AiChatSession, AiChatMessage]),
     EmbeddingModule,
     ProductKnowledgeModule,
+    AiGenerationModule,
+    FoldersModule,
+    GenerationProfilesModule,
+    JiraModule,
   ],
   providers: [AiChatService],
   controllers: [AiChatController],

@@ -14,6 +14,7 @@ import {
 } from '@nestjs/common';
 import { UsersService } from './users.service';
 import { SyncUserDto } from './dto/sync-user.dto';
+import { UpdateJiraSettingsDto } from './dto/update-jira-settings.dto';
 import { SkipAuth } from '../common/decorators/skip-auth.decorator';
 import { SuperAdminGuard } from '../common/guards/super-admin.guard';
 import { User } from './user.entity';
@@ -41,6 +42,19 @@ export class UsersController {
     @Body('isSuperAdmin') isSuperAdmin: boolean,
   ) {
     return this.service.updateSuperAdmin(id, isSuperAdmin);
+  }
+
+  @Get('users/me')
+  getMe(@Req() req: { user: User }) {
+    return this.service.getMe(req.user.id);
+  }
+
+  @Patch('users/me/jira-settings')
+  updateJiraSettings(
+    @Req() req: { user: User },
+    @Body() dto: UpdateJiraSettingsDto,
+  ) {
+    return this.service.updateJiraSettings(req.user.id, dto);
   }
 
   @Get('projects/:projectId/members/me')

@@ -7,6 +7,7 @@ import { testCasesApi } from '@/lib/api/test-cases';
 import { parseSteps, colorizeStep, compileScenarioOutline, expandEmbeddedCalls } from '@/lib/gherkin';
 import type { ExpandedStep } from '@/lib/gherkin';
 import Button from '@/components/ui/Button';
+import JiraCommentModal from './JiraCommentModal';
 
 const BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001/api/v1';
 
@@ -150,6 +151,7 @@ function ItemRow({ item, onUpdate, embeddedMap }: {
   const [uploading, setUploading] = useState(false);
   const [uploadingStepIdx, setUploadingStepIdx] = useState<number | null>(null);
   const [dragOver, setDragOver] = useState(false);
+  const [jiraModalOpen, setJiraModalOpen] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
   const stepFileRefs = useRef<Record<number, HTMLInputElement | null>>({});
 
@@ -371,8 +373,31 @@ function ItemRow({ item, onUpdate, embeddedMap }: {
           </svg>
           {item.artifacts.length > 0 && <span>{item.artifacts.length}</span>}
         </button>
+        <button
+          type="button"
+          onClick={() => setJiraModalOpen(true)}
+          title={item.jiraPostedAt
+            ? `Posted to ${item.jiraTicketId} · ${new Date(item.jiraPostedAt).toLocaleString()} — click to re-post`
+            : 'Post to JIRA'}
+          className={`flex items-center gap-0.5 text-xs shrink-0 transition-colors ${item.jiraPostedAt ? 'text-green-500 hover:text-green-600' : 'text-gray-400 hover:text-blue-500'}`}
+        >
+          <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+            <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71" />
+            <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71" />
+          </svg>
+          {item.jiraPostedAt && <span>✓</span>}
+        </button>
         <input ref={fileRef} type="file" className="hidden" onChange={handleItemFileChange} />
       </div>
+
+      {jiraModalOpen && (
+        <JiraCommentModal
+          item={item}
+          open={jiraModalOpen}
+          onClose={() => setJiraModalOpen(false)}
+          onPosted={(updated) => { onUpdate(item.id, updated); setJiraModalOpen(false); }}
+        />
+      )}
 
       {/* Expanded panel */}
       {expanded && (

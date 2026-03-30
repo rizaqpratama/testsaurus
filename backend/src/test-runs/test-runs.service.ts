@@ -2,6 +2,7 @@ import {
   Injectable,
   NotFoundException,
   BadRequestException,
+  ServiceUnavailableException,
   Optional,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
@@ -15,6 +16,9 @@ import { UpdateTestRunDto } from './dto/update-test-run.dto';
 import { UpdateTestRunItemDto } from './dto/update-test-run-item.dto';
 import { StorageService } from '../storage/storage.service';
 import { AuditLogService, AuditActor, computeDiff } from '../audit-log/audit-log.service';
+import { JiraService } from '../jira/jira.service';
+import { UsersService } from '../users/users.service';
+import { PostJiraCommentDto } from './dto/post-jira-comment.dto';
 
 function snapshotTestRun(run: TestRun): Record<string, any> {
   return {
@@ -47,6 +51,8 @@ export class TestRunsService {
     private readonly testCaseRepo: Repository<TestCase>,
     private readonly storage: StorageService,
     @Optional() private readonly auditLog?: AuditLogService,
+    @Optional() private readonly jira?: JiraService,
+    @Optional() private readonly usersService?: UsersService,
   ) {}
 
   async findByProject(projectId: number): Promise<TestRun[]> {
@@ -177,6 +183,36 @@ export class TestRunsService {
       stepIndex,
     });
     return this.artifactRepo.save(artifact);
+  }
+
+  async postJiraComment(itemId: number, dto: PostJiraCommentDto, actorId: number): Promise<TestRunItem> {
+    const actor = await this.usersService?.loadUserWithJiraToken(actorId);
+    if (!actor?.jiraToken) {
+      throw new BadRequestException('JIRA Personal Access Token not configured. Set it in Settings → Integrations.');
+    }
+
+    const baseUrl = actor.jiraBaseUrl || this.jira?.systemBaseUrl;
+    if (!baseUrl) {
+      throw new BadRequestException('JIRA base URL not configured. Set it in Settings → Integrations.');
+    }
+
+    const item = await this.itemRepo.findOne({
+      where: { id: itemId },
+      relations: ['testRun', 'testCase', 'testCase.folder', 'artifacts'],
+    });
+    if (!item) throw new NotFoundException(`Test run item #${itemId} not found`);
+
+    const adf = this.jira!.buildAdfComment(item, dto.commentBody);
+    const { commentId } = await this.jira!.postComment(dto.ticketId, adf, {
+      token: actor.jiraToken,
+      baseUrl,
+    });
+
+    item.jiraTicketId = dto.ticketId;
+    item.jiraCommentId = commentId;
+    item.jiraPostedAt = new Date();
+
+    return this.itemRepo.save(item);
   }
 
   async deleteArtifact(id: number): Promise<void> {

@@ -6,6 +6,10 @@ import { GoogleGenAI, Content, Part, Tool, Type } from '@google/genai';
 import { DataSource } from 'typeorm';
 import { EmbeddingService } from '../embedding/embedding.service';
 import { ProductKnowledgeService } from '../product-knowledge/product-knowledge.service';
+import { AiGenerationService, ProposedTestCase } from '../ai-generation/ai-generation.service';
+import { FoldersService, FolderNode } from '../folders/folders.service';
+import { GenerationProfilesService } from '../generation-profiles/generation-profiles.service';
+import { JiraService } from '../jira/jira.service';
 import { AiChatSession } from './ai-chat-session.entity';
 import { AiChatMessage, MessageReference } from './ai-chat-message.entity';
 
@@ -29,10 +33,25 @@ export interface SessionWithMessagesDto extends ChatSessionDto {
   messages: ChatMessageDto[];
 }
 
+export interface PendingProposalsPayload {
+  proposals: ProposedTestCase[];
+  folderId: number;
+  folderName: string;
+  ticketRef?: string;
+}
+
+export interface FolderOption {
+  id: number;
+  name: string;
+  depth: number;
+}
+
 export interface SendMessageResult {
   reply: string;
   references: MessageReference[];
   messageId: number;
+  pendingProposals?: PendingProposalsPayload;
+  pendingFolderOptions?: FolderOption[];
 }
 
 @Injectable()
@@ -46,6 +65,10 @@ export class AiChatService {
     private readonly embeddingService: EmbeddingService,
     private readonly knowledgeService: ProductKnowledgeService,
     private readonly dataSource: DataSource,
+    private readonly aiGenerationService: AiGenerationService,
+    private readonly foldersService: FoldersService,
+    private readonly profilesService: GenerationProfilesService,
+    private readonly jiraService: JiraService,
     @InjectRepository(AiChatSession)
     private readonly sessionRepo: Repository<AiChatSession>,
     @InjectRepository(AiChatMessage)
@@ -148,7 +171,7 @@ export class AiChatService {
     }
 
     // 7. Run agentic tool-use loop
-    const { reply, references } = await this.runAgentLoop(session.projectId, contents);
+    const { reply, references, pendingProposals, pendingFolderOptions } = await this.runAgentLoop(session.projectId, contents);
 
     // 8. Persist assistant message
     const assistantMsg = await this.messageRepo.save(
@@ -163,7 +186,7 @@ export class AiChatService {
     // 9. Touch session updatedAt
     await this.sessionRepo.update(sessionId, { updatedAt: new Date() });
 
-    return { reply, references, messageId: assistantMsg.id };
+    return { reply, references, messageId: assistantMsg.id, pendingProposals, pendingFolderOptions };
   }
 
   // ── Agentic loop ──────────────────────────────────────────────────────────
@@ -171,9 +194,11 @@ export class AiChatService {
   private async runAgentLoop(
     projectId: number,
     contents: Content[],
-  ): Promise<{ reply: string; references: MessageReference[] }> {
+  ): Promise<{ reply: string; references: MessageReference[]; pendingProposals?: PendingProposalsPayload; pendingFolderOptions?: FolderOption[] }> {
     const allReferences: MessageReference[] = [];
-    const MAX_ROUNDS = 5;
+    let pendingProposals: PendingProposalsPayload | undefined;
+    let pendingFolderOptions: FolderOption[] | undefined;
+    const MAX_ROUNDS = 7;
 
     for (let round = 0; round < MAX_ROUNDS; round++) {
       const response = await this.genAI!.models.generateContent({
@@ -189,7 +214,7 @@ export class AiChatService {
 
       if (!functionCalls || functionCalls.length === 0) {
         const reply = response.text ?? '';
-        return { reply, references: this.deduplicateReferences(allReferences) };
+        return { reply, references: this.deduplicateReferences(allReferences), pendingProposals, pendingFolderOptions };
       }
 
       // Append model's tool-call turn
@@ -201,6 +226,8 @@ export class AiChatService {
       for (const fc of functionCalls) {
         const result = await this.executeTool(projectId, fc.name!, fc.args ?? {});
         if (result.references) allReferences.push(...result.references);
+        if (result.pendingProposals) pendingProposals = result.pendingProposals;
+        if (result.pendingFolderOptions) pendingFolderOptions = result.pendingFolderOptions;
         responseParts.push({
           functionResponse: {
             name: fc.name,
@@ -216,6 +243,8 @@ export class AiChatService {
     return {
       reply: 'I was unable to complete the request after multiple steps. Please try rephrasing.',
       references: this.deduplicateReferences(allReferences),
+      pendingProposals,
+      pendingFolderOptions,
     };
   }
 
@@ -225,7 +254,7 @@ export class AiChatService {
     projectId: number,
     name: string,
     args: Record<string, unknown>,
-  ): Promise<{ output: string; references?: MessageReference[] }> {
+  ): Promise<{ output: string; references?: MessageReference[]; pendingProposals?: PendingProposalsPayload; pendingFolderOptions?: FolderOption[] }> {
     switch (name) {
       case 'search_test_cases': {
         const query = String(args.query ?? '');
@@ -296,10 +325,108 @@ export class AiChatService {
         return { output, references };
       }
 
+      case 'list_folders': {
+        try {
+          const tree = await this.foldersService.findTree(projectId);
+          if (!tree.length) {
+            return { output: 'This project has no folders yet. The user needs to create a folder before test cases can be generated.' };
+          }
+          const flat = this.flattenFolderTree(tree);
+          const output = flat.map((f) => `ID: ${f.id}  Name: ${f.label}`).join('\n');
+          const pendingFolderOptions: FolderOption[] = flat.map((f) => ({
+            id: f.id,
+            name: f.label.trimStart(),
+            depth: (f.label.length - f.label.trimStart().length) / 2,
+          }));
+          return { output, pendingFolderOptions };
+        } catch (err: any) {
+          return { output: `Failed to load folders: ${err.message}` };
+        }
+      }
+
+      case 'list_generation_profiles': {
+        try {
+          const profiles = await this.profilesService.findByProject(projectId);
+          if (!profiles.length) {
+            return { output: 'No generation profiles exist for this project. Generation will use default Gherkin guidelines.' };
+          }
+          const output = profiles
+            .map((p) => `ID: ${p.id}  Name: ${p.name}${p.description ? ` — ${p.description}` : ''}`)
+            .join('\n');
+          return { output };
+        } catch (err: any) {
+          return { output: `Failed to load generation profiles: ${err.message}` };
+        }
+      }
+
+      case 'fetch_jira_ticket': {
+        if (!this.jiraService.isEnabled) {
+          return { output: 'Jira integration is not configured for this instance. Ask the user to paste the acceptance criteria text directly.' };
+        }
+        const ticketId = String(args.ticketId ?? '').trim();
+        if (!ticketId) return { output: 'No ticket ID provided.' };
+        try {
+          const ticket = await this.jiraService.getTicket(ticketId);
+          const acPart = ticket.acceptanceCriteria
+            ? `\nAcceptance Criteria:\n${ticket.acceptanceCriteria}`
+            : '\nNo acceptance criteria field found — only the summary is available. Use the summary as AC.';
+          return {
+            output: `Ticket: ${ticket.id}\nSummary: ${ticket.summary}${acPart}\nURL: ${ticket.url}`,
+          };
+        } catch (err: any) {
+          return { output: `Failed to fetch Jira ticket "${ticketId}": ${err.message}` };
+        }
+      }
+
+      case 'generate_test_cases': {
+        const acText = String(args.acText ?? '').trim();
+        const folderId = Number(args.folderId);
+        const folderName = String(args.folderName ?? '');
+        const profileId = args.profileId ? Number(args.profileId) : undefined;
+        const ticketRef = args.ticketRef ? String(args.ticketRef) : undefined;
+
+        if (!acText) return { output: 'No acceptance criteria text provided. Cannot generate.' };
+        if (!folderId) return { output: 'No folder ID provided. Cannot generate.' };
+
+        try {
+          const proposals = await this.aiGenerationService.generateFromAC({
+            projectId,
+            acText,
+            ticketRef,
+            profileId,
+          });
+
+          if (!proposals.length) {
+            return { output: 'Generation completed but produced no test cases. The AC text may be too vague. Ask the user to provide more detail.' };
+          }
+
+          return {
+            output: `Generated ${proposals.length} test case proposal(s) for folder "${folderName}". They are now shown to the user for review in the chat panel.`,
+            pendingProposals: { proposals, folderId, folderName, ticketRef },
+          };
+        } catch (err: any) {
+          this.logger.error(`generate_test_cases tool error: ${err.message}`);
+          return { output: `Generation failed: ${err.message}` };
+        }
+      }
+
       default:
         this.logger.warn(`AiChatService: unknown tool "${name}"`);
         return { output: `Tool "${name}" is not available.` };
     }
+  }
+
+  // ── Private helpers ───────────────────────────────────────────────────────
+
+  private flattenFolderTree(nodes: FolderNode[], depth = 0): { id: number; label: string }[] {
+    const result: { id: number; label: string }[] = [];
+    for (const node of nodes) {
+      result.push({ id: node.id, label: '  '.repeat(depth) + node.name });
+      if (node.children.length) {
+        result.push(...this.flattenFolderTree(node.children, depth + 1));
+      }
+    }
+    return result;
   }
 
   private async fetchTestCaseById(
@@ -365,13 +492,46 @@ ${content}`,
   // ── Constants ─────────────────────────────────────────────────────────────
 
   private readonly SYSTEM_PROMPT = `You are Testsaurus AI, a QA engineering assistant embedded in a test case management tool.
-You help QA engineers:
-- Search and explore test cases using semantic search
-- Find test cases related to a specific existing test case
-- Reformat messy Gherkin syntax into clean, canonical Gherkin
-- Assess test coverage for a given product area and identify gaps
-- Suggest which test cases to include in a test run for a release or feature
 
+You can help with:
+1. Searching and exploring test cases (semantic search, related TCs, coverage checks)
+2. Reformatting Gherkin test case syntax
+3. Suggesting test cases to include in a test run
+4. GENERATING new test cases from acceptance criteria or Jira tickets
+
+=== TEST CASE GENERATION FLOW ===
+When the user asks you to generate test cases, create tests, write scenarios, or provides AC text or a Jira ticket ID/URL, follow this exact sequence:
+
+Step 1 — Gather the source:
+  - If the user gave a Jira ticket ID (e.g. PROJ-123) or URL: call fetch_jira_ticket to retrieve the AC.
+  - If the user pasted AC text directly: use that text as-is.
+  - If it's unclear what to generate from, ask the user to clarify.
+
+Step 2 — Determine the folder:
+  - Call list_folders to show the user what folders exist.
+  - Ask the user which folder the test cases should go into. Present the folder names (not IDs) as options.
+  - Wait for the user to specify a folder. Map their answer to the correct ID from your list_folders output.
+  - If no folders exist, tell the user they must create a folder first and stop.
+
+Step 3 — Determine the generation profile (optional):
+  - Call list_generation_profiles.
+  - If profiles exist, briefly mention them and ask if the user wants to use one (or proceed with none).
+  - If the user says "none", "default", "no", or there are no profiles, proceed without a profile.
+  - This step is optional — do not block generation if the user skips it.
+
+Step 4 — Generate:
+  - Once you have acText AND a confirmed folderId + folderName, call generate_test_cases.
+  - Pass profileId only if the user explicitly chose one.
+  - Pass ticketRef if the source was a Jira ticket.
+  - After the tool returns, tell the user how many proposals were generated and that they can review and edit them in the panel below before creating.
+
+IMPORTANT RULES for generation:
+- NEVER call generate_test_cases before you have both the AC text AND a confirmed folder.
+- Do NOT call generate_test_cases more than once per user turn.
+- If proposals were already shown this session, do not regenerate unless the user explicitly asks.
+- After generating, your reply should be brief — just confirm what was generated and where. Do not repeat the Gherkin content in your text reply.
+
+=== GENERAL RULES ===
 Use tools proactively when the user's question involves finding, comparing, or analyzing test cases.
 Always cite test case references (refId like TC-42, title) when mentioning specific test cases.
 Be concise and technical. Use Gherkin/BDD terminology correctly.`;
@@ -443,6 +603,66 @@ Be concise and technical. Use Gherkin/BDD terminology correctly.`;
               context: { type: Type.STRING, description: 'Description of the release, feature, or change being tested.' },
             },
             required: ['context'],
+          },
+        },
+        {
+          name: 'list_folders',
+          description: 'List all folders available in the current project for placing test cases. Call this when the user has not yet specified a folder or when you need to show them the available options.',
+          parameters: {
+            type: Type.OBJECT,
+            properties: {},
+          },
+        },
+        {
+          name: 'list_generation_profiles',
+          description: 'List all generation profiles available in the current project. Generation profiles contain project-specific Gherkin style guidelines. Call this before generating if the user has not specified a profile.',
+          parameters: {
+            type: Type.OBJECT,
+            properties: {},
+          },
+        },
+        {
+          name: 'fetch_jira_ticket',
+          description: 'Fetch a Jira ticket by ID or URL and return its summary and acceptance criteria. Use this when the user provides a Jira ticket ID (e.g. PROJ-123) or a Jira URL.',
+          parameters: {
+            type: Type.OBJECT,
+            properties: {
+              ticketId: {
+                type: Type.STRING,
+                description: 'The Jira ticket ID, e.g. "PROJ-123". Extract this from the URL if the user provided a Jira URL.',
+              },
+            },
+            required: ['ticketId'],
+          },
+        },
+        {
+          name: 'generate_test_cases',
+          description: 'Generate Gherkin test cases from acceptance criteria text using AI. Call this only after you have both the AC text AND a confirmed folder ID from the user. The proposals will be shown to the user for review and editing before any test cases are created.',
+          parameters: {
+            type: Type.OBJECT,
+            properties: {
+              acText: {
+                type: Type.STRING,
+                description: 'The acceptance criteria or feature description text to generate test cases from.',
+              },
+              folderId: {
+                type: Type.NUMBER,
+                description: 'The numeric ID of the folder where the generated test cases should be placed.',
+              },
+              folderName: {
+                type: Type.STRING,
+                description: 'The human-readable name of the folder, for display in the review UI.',
+              },
+              profileId: {
+                type: Type.NUMBER,
+                description: 'Optional: the generation profile ID to apply. Omit if the user said none or if no profiles exist.',
+              },
+              ticketRef: {
+                type: Type.STRING,
+                description: 'Optional: the Jira ticket ID to attach as metadata on created test cases, e.g. "PROJ-123".',
+              },
+            },
+            required: ['acText', 'folderId', 'folderName'],
           },
         },
       ],

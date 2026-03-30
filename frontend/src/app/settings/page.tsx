@@ -1,5 +1,6 @@
 import { auth0 } from '@/lib/auth0';
 import DarkModeToggle from '@/components/ui/DarkModeToggle';
+import JiraSettingsForm from '@/components/settings/JiraSettingsForm';
 
 export default async function SettingsPage() {
   const session = await auth0.getSession();
@@ -51,10 +52,10 @@ export default async function SettingsPage() {
         </div>
       </section>
 
-      {/* Integrations — placeholder */}
-      <section className="bg-white dark:bg-gray-900 rounded-xl border border-gray-200 dark:border-gray-700 p-6 flex flex-col gap-3">
+      {/* Integrations */}
+      <section className="bg-white dark:bg-gray-900 rounded-xl border border-gray-200 dark:border-gray-700 p-6 flex flex-col gap-4">
         <h2 className="text-sm font-semibold text-gray-700 dark:text-gray-300 uppercase tracking-wider">Integrations</h2>
-        <p className="text-sm text-gray-400 dark:text-gray-500 italic">API keys and external tool connections — coming soon</p>
+        <JiraSettingsForm />
       </section>
     </div>
   );

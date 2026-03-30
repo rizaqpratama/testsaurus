@@ -51,6 +51,15 @@ export class TestRunItem {
   @Column({ type: 'text', nullable: true })
   stepStatuses: string | null;
 
+  @Column({ nullable: true })
+  jiraTicketId: string | null;
+
+  @Column({ nullable: true })
+  jiraCommentId: string | null;
+
+  @Column({ type: 'timestamp', nullable: true })
+  jiraPostedAt: Date | null;
+
   @OneToMany(() => TestRunArtifact, (a) => a.testRunItem, { cascade: true })
   artifacts: TestRunArtifact[];
 

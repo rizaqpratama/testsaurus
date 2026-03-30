@@ -12,6 +12,7 @@ import { User } from './user.entity';
 import { ProjectMember } from './project-member.entity';
 import { Role } from '../roles/role.entity';
 import { SyncUserDto } from './dto/sync-user.dto';
+import { UpdateJiraSettingsDto } from './dto/update-jira-settings.dto';
 
 @Injectable()
 export class UsersService implements OnModuleInit {
@@ -120,6 +121,49 @@ export class UsersService implements OnModuleInit {
       this.cache.del(`user:roles:${userId}:${projectId}`),
       this.cache.set('projects:gen', Date.now(), 3_600_000),
     ]);
+  }
+
+  async getMe(userId: number): Promise<{ id: number; email: string; name: string; hasJiraToken: boolean; jiraBaseUrl: string | null }> {
+    const user = await this.userRepo
+      .createQueryBuilder('u')
+      .addSelect('u.jiraToken')
+      .where('u.id = :id', { id: userId })
+      .getOne();
+    if (!user) throw new NotFoundException(`User #${userId} not found`);
+    return {
+      id: user.id,
+      email: user.email,
+      name: user.name,
+      hasJiraToken: !!user.jiraToken,
+      jiraBaseUrl: user.jiraBaseUrl ?? null,
+    };
+  }
+
+  async updateJiraSettings(userId: number, dto: UpdateJiraSettingsDto): Promise<{ hasJiraToken: boolean; jiraBaseUrl: string | null }> {
+    const user = await this.userRepo.findOne({ where: { id: userId } });
+    if (!user) throw new NotFoundException(`User #${userId} not found`);
+
+    if (dto.jiraToken !== undefined) {
+      user.jiraToken = dto.jiraToken?.trim() || null;
+    }
+    if (dto.jiraBaseUrl !== undefined) {
+      user.jiraBaseUrl = dto.jiraBaseUrl?.trim() || null;
+    }
+
+    await this.userRepo.save(user);
+    await this.cache.del(`user:sub:${user.auth0Sub}`);
+
+    return { hasJiraToken: !!user.jiraToken, jiraBaseUrl: user.jiraBaseUrl };
+  }
+
+  async loadUserWithJiraToken(userId: number): Promise<User> {
+    const user = await this.userRepo
+      .createQueryBuilder('u')
+      .addSelect('u.jiraToken')
+      .where('u.id = :id', { id: userId })
+      .getOne();
+    if (!user) throw new NotFoundException(`User #${userId} not found`);
+    return user;
   }
 
   async getUserProjectRoles(userId: number, projectId: number): Promise<Role[]> {

@@ -28,6 +28,12 @@ export class User {
   @Column({ default: false })
   isSuperAdmin: boolean;
 
+  @Column({ type: 'text', nullable: true, select: false })
+  jiraToken: string | null;
+
+  @Column({ nullable: true })
+  jiraBaseUrl: string | null;
+
   @CreateDateColumn()
   createdAt: Date;
 

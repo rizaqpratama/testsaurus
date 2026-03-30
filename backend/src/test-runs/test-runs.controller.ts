@@ -24,6 +24,7 @@ import { StorageService } from '../storage/storage.service';
 import { CreateTestRunDto } from './dto/create-test-run.dto';
 import { UpdateTestRunDto } from './dto/update-test-run.dto';
 import { UpdateTestRunItemDto } from './dto/update-test-run-item.dto';
+import { PostJiraCommentDto } from './dto/post-jira-comment.dto';
 import { RequireScope } from '../common/decorators/require-scope.decorator';
 import { Scope } from '../common/scopes';
 import { User } from '../users/user.entity';
@@ -96,6 +97,16 @@ export class TestRunsController {
     return this.service.uploadArtifact(id, file, key, stepIndex != null ? Number(stepIndex) : null);
   }
 
+  @Post('test-run-items/:id/jira-comment')
+  @RequireScope(Scope.EXECUTE_TEST_RUNS, 'TestRunItem')
+  postJiraComment(
+    @Param('id', ParseIntPipe) id: number,
+    @Body() dto: PostJiraCommentDto,
+    @Req() req: { user: User },
+  ) {
+    return this.service.postJiraComment(id, dto, req.user.id);
+  }
+
   @Delete('test-run-artifacts/:id')
   @HttpCode(HttpStatus.NO_CONTENT)
   @RequireScope(Scope.EXECUTE_TEST_RUNS, 'TestRunArtifact')
@@ -106,7 +117,10 @@ export class TestRunsController {
   // Served outside the api/v1 prefix via setGlobalPrefix exclusion in main.ts
   @Get('uploads/:key')
   async serveFile(@Param('key') key: string, @Res() res: Response) {
-    const url = await this.storage.getPresignedUrl(key);
-    res.redirect(url);
+    const { body, contentType, contentLength } = await this.storage.getObjectStream(key);
+    res.setHeader('Content-Type', contentType);
+    if (contentLength) res.setHeader('Content-Length', contentLength);
+    res.setHeader('Cache-Control', 'private, max-age=3600');
+    body.pipe(res);
   }
 }

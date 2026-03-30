@@ -29,9 +29,23 @@ export interface ProjectMember {
   user: AppUser;
 }
 
+export interface UserMe {
+  id: number;
+  email: string;
+  name: string;
+  hasJiraToken: boolean;
+  jiraBaseUrl: string | null;
+}
+
 export const usersApi = {
   sync: (data: { sub: string; email: string; name: string; picture?: string }) =>
     api.post<ApiResponse<AppUser>>('/users/sync', data),
+
+  getMe: () =>
+    api.get<ApiResponse<UserMe>>('/users/me'),
+
+  updateJiraSettings: (data: { jiraToken?: string | null; jiraBaseUrl?: string | null }) =>
+    api.patch<ApiResponse<{ hasJiraToken: boolean; jiraBaseUrl: string | null }>>('/users/me/jira-settings', data),
 
   listUsers: () =>
     api.get<ApiResponse<AppUser[]>>('/users'),

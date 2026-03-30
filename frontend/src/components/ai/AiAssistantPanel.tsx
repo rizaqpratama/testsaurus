@@ -6,7 +6,9 @@ import { usePathname } from 'next/navigation';
 import ReactMarkdown from 'react-markdown';
 import { useAppStore } from '@/store';
 import { aiChatApi } from '@/lib/api/ai-chat';
-import type { ChatSession, ChatMessage, MessageReference } from '@/lib/api/ai-chat';
+import type { ChatSession, ChatMessage, MessageReference, PendingProposalsPayload, FolderOption } from '@/lib/api/ai-chat';
+import type { ProposedTestCase } from '@/lib/api/ai-generation';
+import { testCasesApi } from '@/lib/api/test-cases';
 import Spinner from '@/components/ui/Spinner';
 import { cn } from '@/lib/cn';
 
@@ -16,6 +18,7 @@ const SUGGESTED_PROMPTS = [
   'Find login test cases',
   'Check coverage for checkout flow',
   'Suggest test run for auth release',
+  'Generate test cases from AC',
 ];
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
@@ -241,6 +244,264 @@ function MessageBubble({
   );
 }
 
+// ─── Priority styles ──────────────────────────────────────────────────────────
+
+const PRIORITY_STYLES: Record<string, string> = {
+  low: 'bg-sky-100 text-sky-700 dark:bg-sky-900/30 dark:text-sky-400',
+  medium: 'bg-yellow-100 text-yellow-700 dark:bg-yellow-900/30 dark:text-yellow-400',
+  high: 'bg-orange-100 text-orange-700 dark:bg-orange-900/30 dark:text-orange-400',
+  critical: 'bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-400',
+};
+
+const PRIORITIES = ['low', 'medium', 'high', 'critical'] as const;
+
+// ─── Folder picker card ───────────────────────────────────────────────────────
+
+function FolderPickerCard({
+  options,
+  onSelect,
+}: {
+  options: FolderOption[];
+  onSelect: (folder: FolderOption) => void;
+}) {
+  return (
+    <div className="w-full mt-1 rounded-xl border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-800/50 overflow-hidden text-sm">
+      <div className="px-3 py-2 border-b border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900/50">
+        <span className="text-xs font-medium text-gray-600 dark:text-gray-400">Select a folder</span>
+      </div>
+      <div className="p-2 flex flex-col gap-1 max-h-48 overflow-y-auto">
+        {options.map((f) => (
+          <button
+            key={f.id}
+            onClick={() => onSelect(f)}
+            className="text-left text-xs px-3 py-1.5 rounded-lg hover:bg-white dark:hover:bg-gray-700 border border-transparent hover:border-gray-200 dark:hover:border-gray-600 text-gray-700 dark:text-gray-300 transition-colors truncate"
+            style={{ paddingLeft: `${12 + f.depth * 16}px` }}
+          >
+            {f.depth > 0 && <span className="text-gray-300 dark:text-gray-600 mr-1">{'└'}</span>}
+            {f.name}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+// ─── Proposal review card ─────────────────────────────────────────────────────
+
+interface EditableProposal extends ProposedTestCase {
+  selected: boolean;
+}
+
+function ProposalReviewCard({
+  payload,
+  projectId,
+  onDismiss,
+}: {
+  payload: PendingProposalsPayload;
+  projectId: number;
+  onDismiss: () => void;
+}) {
+  const [proposals, setProposals] = useState<EditableProposal[]>(() =>
+    payload.proposals.map((p) => ({ ...p, selected: true })),
+  );
+  const [expanded, setExpanded] = useState<Set<number>>(new Set());
+  const [creating, setCreating] = useState(false);
+  const [createdTcs, setCreatedTcs] = useState<{ id: number; projectId: number; title: string }[] | null>(null);
+
+  const selectedCount = proposals.filter((p) => p.selected).length;
+
+  function updateProposal(i: number, patch: Partial<EditableProposal>) {
+    setProposals((prev) => prev.map((p, idx) => (idx === i ? { ...p, ...patch } : p)));
+  }
+
+  function toggleExpand(i: number) {
+    setExpanded((prev) => {
+      const next = new Set(prev);
+      next.has(i) ? next.delete(i) : next.add(i);
+      return next;
+    });
+  }
+
+  async function handleCreate() {
+    const selected = proposals.filter((p) => p.selected);
+    if (!selected.length) return;
+    setCreating(true);
+    const created: { id: number; projectId: number; title: string }[] = [];
+    for (const p of selected) {
+      try {
+        const metadata: { key: string; value: string }[] = [];
+        if (payload.ticketRef) metadata.push({ key: 'jiraTicketRef', value: payload.ticketRef });
+        const res = await testCasesApi.create(payload.folderId, {
+          title: p.title,
+          content: p.content,
+          priority: p.priority,
+          metadata,
+        });
+        created.push({ id: res.data.id, projectId: res.data.projectId, title: p.title });
+      } catch {
+        // skip individual failures silently
+      }
+    }
+    setCreatedTcs(created);
+    setCreating(false);
+  }
+
+  return (
+    <div className="w-full mt-1 rounded-xl border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-800/50 overflow-hidden text-sm">
+      {/* Header */}
+      <div className="flex items-center justify-between px-3 py-2 border-b border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900/50">
+        <div className="flex items-center gap-1.5 text-xs font-medium text-gray-700 dark:text-gray-300">
+          <span className="text-purple-500">✦</span>
+          <span>
+            {createdTcs
+              ? `Created ${createdTcs.length} test case${createdTcs.length !== 1 ? 's' : ''}`
+              : `${proposals.length} proposal${proposals.length !== 1 ? 's' : ''} · ${payload.folderName}`}
+          </span>
+          {payload.ticketRef && !createdTcs && (
+            <span className="text-gray-400 font-normal">· {payload.ticketRef}</span>
+          )}
+        </div>
+        {!createdTcs && (
+          <button
+            onClick={() => {
+              const allSelected = proposals.every((p) => p.selected);
+              setProposals((prev) => prev.map((p) => ({ ...p, selected: !allSelected })));
+            }}
+            className="text-[11px] text-gray-500 hover:text-gray-700 dark:hover:text-gray-300"
+          >
+            {proposals.every((p) => p.selected) ? 'Deselect all' : 'Select all'}
+          </button>
+        )}
+      </div>
+
+      {/* Success state */}
+      {createdTcs ? (
+        <div className="px-3 py-3 flex flex-col gap-2">
+          <div className="flex items-center gap-1.5 text-xs text-green-600 dark:text-green-400">
+            <svg className="w-3.5 h-3.5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
+            </svg>
+            <span>Test cases created successfully</span>
+          </div>
+          <div className="flex flex-col gap-1">
+            {createdTcs.map((tc) => (
+              <Link
+                key={tc.id}
+                href={`/projects/${tc.projectId}/test-cases/${tc.id}`}
+                className="text-xs text-blue-600 dark:text-blue-400 hover:underline truncate"
+              >
+                {tc.title}
+              </Link>
+            ))}
+          </div>
+          <div className="flex justify-end pt-1">
+            <button
+              onClick={onDismiss}
+              className="text-xs px-2.5 py-1 rounded-md border border-gray-200 dark:border-gray-700 text-gray-600 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-800"
+            >
+              Dismiss
+            </button>
+          </div>
+        </div>
+      ) : (
+        <>
+          {/* Proposal list */}
+          <div className="max-h-72 overflow-y-auto divide-y divide-gray-100 dark:divide-gray-800">
+            {proposals.map((p, i) => (
+              <div key={i} className={cn('px-3 py-2.5', !p.selected && 'opacity-50')}>
+                <div className="flex items-start gap-2">
+                  <input
+                    type="checkbox"
+                    checked={p.selected}
+                    onChange={(e) => updateProposal(i, { selected: e.target.checked })}
+                    className="mt-0.5 shrink-0 accent-purple-500"
+                  />
+                  <div className="flex-1 min-w-0">
+                    {/* Title */}
+                    <input
+                      type="text"
+                      value={p.title}
+                      onChange={(e) => updateProposal(i, { title: e.target.value })}
+                      className="w-full text-xs font-medium text-gray-900 dark:text-gray-100 bg-transparent border-b border-transparent hover:border-gray-200 dark:hover:border-gray-700 focus:border-purple-400 outline-none pb-0.5 mb-1.5"
+                    />
+
+                    {/* Priority + expand toggle */}
+                    <div className="flex items-center gap-1.5 mb-1.5">
+                      <div className="flex gap-1">
+                        {PRIORITIES.map((pri) => (
+                          <button
+                            key={pri}
+                            onClick={() => updateProposal(i, { priority: pri })}
+                            className={cn(
+                              'text-[10px] px-1.5 py-0.5 rounded-full border transition-colors',
+                              p.priority === pri
+                                ? PRIORITY_STYLES[pri]
+                                : 'border-gray-200 dark:border-gray-700 text-gray-400 hover:border-gray-300',
+                            )}
+                          >
+                            {pri}
+                          </button>
+                        ))}
+                      </div>
+                      <button
+                        onClick={() => toggleExpand(i)}
+                        className="text-[10px] text-gray-400 hover:text-gray-600 dark:hover:text-gray-300 ml-auto"
+                      >
+                        {expanded.has(i) ? 'Hide ▲' : 'Steps ▼'}
+                      </button>
+                    </div>
+
+                    {/* Similarity warning */}
+                    {p.similarExisting.length > 0 && p.similarExisting[0].similarity > 0.85 && (
+                      <div className="mb-1.5 flex items-center gap-1 text-[10px] text-amber-600 dark:text-amber-400 bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800/40 rounded px-2 py-1">
+                        <svg className="w-3 h-3 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v2m0 4h.01M12 4a8 8 0 100 16 8 8 0 000-16z" />
+                        </svg>
+                        Similar to {p.similarExisting[0].refId} ({Math.round(p.similarExisting[0].similarity * 100)}% match)
+                      </div>
+                    )}
+
+                    {/* Gherkin content */}
+                    {expanded.has(i) && (
+                      <textarea
+                        rows={Math.min(p.content.split('\n').length + 1, 10)}
+                        value={p.content}
+                        onChange={(e) => updateProposal(i, { content: e.target.value })}
+                        className="w-full font-mono text-[11px] rounded border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 px-2 py-1.5 text-gray-800 dark:text-gray-200 outline-none focus:ring-1 focus:ring-purple-400 resize-y"
+                      />
+                    )}
+                  </div>
+                </div>
+              </div>
+            ))}
+          </div>
+
+          {/* Footer */}
+          <div className="flex items-center justify-between gap-2 px-3 py-2 border-t border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900/50">
+            <button
+              onClick={onDismiss}
+              className="text-[11px] text-gray-400 hover:text-gray-600 dark:hover:text-gray-300"
+            >
+              Dismiss
+            </button>
+            <button
+              onClick={handleCreate}
+              disabled={creating || selectedCount === 0}
+              className="flex items-center gap-1.5 text-xs px-3 py-1.5 rounded-lg bg-purple-600 hover:bg-purple-700 disabled:bg-gray-300 dark:disabled:bg-gray-700 text-white font-medium transition-colors"
+            >
+              {creating ? (
+                <><Spinner className="w-3 h-3" /> Creating…</>
+              ) : (
+                `Create ${selectedCount} test case${selectedCount !== 1 ? 's' : ''}`
+              )}
+            </button>
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
+
 // ─── Main panel ───────────────────────────────────────────────────────────────
 
 export default function AiAssistantPanel() {
@@ -257,6 +518,8 @@ export default function AiAssistantPanel() {
   const [loading, setLoading] = useState(false);
   const [sessionsLoading, setSessionsLoading] = useState(false);
   const [deletingId, setDeletingId] = useState<number | null>(null);
+  const [pendingProposalsMap, setPendingProposalsMap] = useState<Map<number, PendingProposalsPayload>>(new Map());
+  const [pendingFolderOptionsMap, setPendingFolderOptionsMap] = useState<Map<number, FolderOption[]>>(new Map());
 
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
@@ -304,6 +567,8 @@ export default function AiAssistantPanel() {
     setActiveSession(session);
     setView('chat');
     setMessages([]);
+    setPendingProposalsMap(new Map());
+    setPendingFolderOptionsMap(new Map());
     try {
       const res = await aiChatApi.getSession(session.id);
       setMessages(res.data.messages);
@@ -316,6 +581,8 @@ export default function AiAssistantPanel() {
     setActiveSession(null);
     setMessages([]);
     setInput('');
+    setPendingProposalsMap(new Map());
+    setPendingFolderOptionsMap(new Map());
     setView('chat');
   }, []);
 
@@ -349,7 +616,7 @@ export default function AiAssistantPanel() {
       }
 
       const res = await aiChatApi.sendMessage(sessionId, trimmed, testCaseId ? { testCaseId } : undefined);
-      const { reply, references, messageId } = res.data;
+      const { reply, references, messageId, pendingProposals, pendingFolderOptions } = res.data;
 
       const assistantMsg: ChatMessage = {
         id: messageId,
@@ -359,6 +626,24 @@ export default function AiAssistantPanel() {
         createdAt: new Date().toISOString(),
       };
       setMessages((prev) => [...prev, assistantMsg]);
+
+      // Store proposals keyed by the assistant message ID
+      if (pendingProposals) {
+        setPendingProposalsMap((prev) => {
+          const next = new Map(prev);
+          next.set(messageId, pendingProposals);
+          return next;
+        });
+      }
+
+      // Store folder options keyed by the assistant message ID
+      if (pendingFolderOptions?.length) {
+        setPendingFolderOptionsMap((prev) => {
+          const next = new Map(prev);
+          next.set(messageId, pendingFolderOptions);
+          return next;
+        });
+      }
 
       // Update session title if it was just set (first message)
       if (!activeSession?.title) {
@@ -565,7 +850,7 @@ export default function AiAssistantPanel() {
                 {messages.length === 0 && !loading && (
                   <div className="flex flex-col gap-3">
                     <p className="text-xs text-gray-500 dark:text-gray-400 text-center pt-2">
-                      I have context about the test cases in this project. Ask me to find scenarios, check coverage, suggest a test run, or reformat a test case.
+                      I can search test cases, check coverage, suggest test runs, and generate new test cases from AC or Jira tickets.
                     </p>
                     <div className="flex flex-col gap-1.5 mt-1">
                       {SUGGESTED_PROMPTS.map((prompt) => (
@@ -582,12 +867,40 @@ export default function AiAssistantPanel() {
                 )}
 
                 {messages.map((msg) => (
-                  <MessageBubble
-                    key={msg.id}
-                    message={msg}
-                    projectId={projectId}
-                    onNavigate={closePanel}
-                  />
+                  <div key={msg.id}>
+                    <MessageBubble
+                      message={msg}
+                      projectId={projectId}
+                      onNavigate={closePanel}
+                    />
+                    {msg.role === 'assistant' && pendingFolderOptionsMap.has(msg.id) && (
+                      <FolderPickerCard
+                        options={pendingFolderOptionsMap.get(msg.id)!}
+                        onSelect={(folder) => {
+                          // Dismiss the picker then auto-send the selection as a user message
+                          setPendingFolderOptionsMap((prev) => {
+                            const next = new Map(prev);
+                            next.delete(msg.id);
+                            return next;
+                          });
+                          sendMessage(`Use folder: ${folder.name} (ID: ${folder.id})`);
+                        }}
+                      />
+                    )}
+                    {msg.role === 'assistant' && pendingProposalsMap.has(msg.id) && (
+                      <ProposalReviewCard
+                        payload={pendingProposalsMap.get(msg.id)!}
+                        projectId={projectId}
+                        onDismiss={() =>
+                          setPendingProposalsMap((prev) => {
+                            const next = new Map(prev);
+                            next.delete(msg.id);
+                            return next;
+                          })
+                        }
+                      />
+                    )}
+                  </div>
                 ))}
 
                 {loading && (
@@ -614,7 +927,7 @@ export default function AiAssistantPanel() {
                     value={input}
                     onChange={(e) => setInput(e.target.value)}
                     onKeyDown={handleKeyDown}
-                    placeholder="Ask anything… (Enter to send)"
+                    placeholder="Ask anything or paste AC to generate test cases…"
                     disabled={loading}
                     className="flex-1 resize-none bg-transparent text-sm text-gray-900 dark:text-gray-100 placeholder:text-gray-400 outline-none leading-5 max-h-24 overflow-y-auto"
                     style={{ height: '20px' }}
