@@ -23,15 +23,23 @@ A web-based test case management tool built around the Gherkin / Cucumber BDD wo
 
 ## Prerequisites
 
+### Local development
 - Node.js 20+
 - PostgreSQL 15+ with the [pgvector](https://github.com/pgvector/pgvector) extension
-- MinIO (or any S3-compatible service) for file storage
+- An S3-compatible service (e.g. MinIO) for file storage
+
+### Docker (production / staging)
+- Docker and Docker Compose
+- An S3-compatible service accessible from the containers
+- An [Auth0](https://auth0.com) application (for authentication)
 
 ---
 
 ## Setup
 
-### 1. Database
+### Option A — Local development
+
+#### 1. Database
 
 Create the database and user, then enable the pgvector extension:
 
@@ -43,28 +51,29 @@ GRANT ALL ON SCHEMA public TO testsaurus_dev;
 CREATE EXTENSION IF NOT EXISTS vector;
 ```
 
-### 2. Install dependencies
+#### 2. Install dependencies
 
 ```bash
 npm install
 ```
 
-### 3. Configure environment
+#### 3. Configure environment
 
 ```bash
 cp backend/.env.example backend/.env
 ```
 
-The defaults work out of the box for a local Postgres + MinIO setup. Key variables:
+Key variables:
 
 | Variable | Default | Description |
 |---|---|---|
 | `DB_*` | see `.env.example` | PostgreSQL connection |
-| `S3_ENDPOINT` / `S3_ACCESS_KEY` / `S3_SECRET_KEY` / `S3_BUCKET` | MinIO defaults | File storage |
+| `S3_ENDPOINT` / `S3_ACCESS_KEY` / `S3_SECRET_KEY` / `S3_BUCKET` | — | S3-compatible file storage |
 | `GOOGLE_API_KEY` | _(empty)_ | Enables AI generation and semantic search |
 | `JIRA_BASE_URL` / `JIRA_USER_EMAIL` / `JIRA_API_TOKEN` | _(empty)_ | Jira/Confluence integration |
+| `CONFLUENCE_BASE_URL` | _(falls back to `JIRA_BASE_URL`)_ | Confluence base URL if different from Jira |
 
-### 4. Run
+#### 4. Run
 
 ```bash
 npm run dev
@@ -76,6 +85,50 @@ npm run dev
 | Backend API | http://localhost:3001/api/v1 |
 
 The database schema is created automatically on first start (`synchronize: true`).
+
+---
+
+### Option B — Docker Compose
+
+The `docker-compose.yml` runs PostgreSQL (with pgvector), the backend, and the frontend. S3 storage must be provided externally.
+
+#### 1. Create a `.env` file in the project root
+
+```env
+# S3 storage (required)
+S3_ENDPOINT=http://your-minio-host:9000
+S3_ACCESS_KEY=your-access-key
+S3_SECRET_KEY=your-secret-key
+S3_BUCKET=testsaurus
+
+# Auth0 (required for the frontend)
+AUTH0_SECRET=a-long-random-string
+AUTH0_BASE_URL=https://testsaurus.example.com
+AUTH0_ISSUER_BASE_URL=https://your-tenant.auth0.com
+AUTH0_CLIENT_ID=your-client-id
+AUTH0_CLIENT_SECRET=your-client-secret
+
+# Optional — AI features
+GOOGLE_API_KEY=
+
+# Optional — Jira/Confluence integration
+JIRA_BASE_URL=https://your-org.atlassian.net
+JIRA_USER_EMAIL=you@example.com
+JIRA_API_TOKEN=
+```
+
+#### 2. Start
+
+```bash
+docker compose up -d
+```
+
+| Service | Default URL |
+|---|---|
+| Frontend | https://testsaurus.example.com |
+| Backend API | https://api-testsaurus.example.com/api/v1 |
+
+Override `FRONTEND_URL` and `NEXT_PUBLIC_API_URL` in your `.env` if your hostnames differ from the defaults in `docker-compose.yml`.
 
 ---
 
@@ -135,7 +188,7 @@ testsaurus/
 | State management | Zustand |
 | Gherkin editor | CodeMirror 6 |
 | Validation | class-validator + class-transformer |
-| AI / Embeddings | Google Gemini (`gemini-3-flash-preview`, `gemini-embedding-001`) |
+| AI / Embeddings | Google Gemini (`gemini-2.5-flash`, `gemini-embedding-001`) |
 | File storage | S3-compatible (MinIO in dev) |
 
 ---
