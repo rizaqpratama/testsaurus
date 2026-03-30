@@ -36,12 +36,17 @@ export class JiraService {
     return this.baseUrl !== null;
   }
 
+  private apiVersion(baseUrl: string): '2' | '3' {
+    return baseUrl.includes('.atlassian.net') ? '3' : '2';
+  }
+
   async getTicket(ticketId: string): Promise<JiraTicket> {
     if (!this.isEnabled) {
       throw new ServiceUnavailableException('Jira integration not configured');
     }
 
-    const url = `${this.baseUrl}/rest/api/3/issue/${encodeURIComponent(ticketId)}?fields=summary,description,customfield_10016,customfield_10014`;
+    const v = this.apiVersion(this.baseUrl!);
+    const url = `${this.baseUrl}/rest/api/${v}/issue/${encodeURIComponent(ticketId)}?fields=summary,description,customfield_10016,customfield_10014`;
 
     let body: any;
     try {
@@ -80,25 +85,39 @@ export class JiraService {
 
   async postComment(
     ticketId: string,
-    adfBody: object,
-    creds: { token: string; baseUrl: string },
+    adfBody: object | string,
+    creds: { token: string; baseUrl: string; userEmail?: string },
   ): Promise<{ commentId: string }> {
-    const url = `${creds.baseUrl.replace(/\/$/, '')}/rest/api/3/issue/${encodeURIComponent(ticketId)}/comment`;
+    const base = creds.baseUrl.replace(/\/$/, '');
+    const isCloud = base.includes('.atlassian.net');
+    const v = this.apiVersion(base);
+    const url = `${base}/rest/api/${v}/issue/${encodeURIComponent(ticketId)}/comment`;
+    const authHeader = isCloud && creds.userEmail
+      ? `Basic ${Buffer.from(`${creds.userEmail}:${creds.token}`).toString('base64')}`
+      : `Bearer ${creds.token}`;
+
+    // API v2 (Data Center) expects a plain text/wiki string; v3 (Cloud) uses ADF object
+    const commentBody = v === '2'
+      ? { body: typeof adfBody === 'string' ? adfBody : this.adfToText(adfBody) }
+      : { body: adfBody };
 
     let body: any;
     try {
       const res = await fetch(url, {
         method: 'POST',
         headers: {
-          Authorization: `Bearer ${creds.token}`,
+          Authorization: authHeader,
           'Content-Type': 'application/json',
           Accept: 'application/json',
         },
-        body: JSON.stringify({ body: adfBody }),
+        body: JSON.stringify(commentBody),
       });
 
       if (res.status === 404) throw new NotFoundException(`Jira ticket ${ticketId} not found`);
-      if (!res.ok) throw new Error(`Jira API returned ${res.status}`);
+      if (!res.ok) {
+        const text = await res.text().catch(() => '');
+        throw new Error(`Jira API returned ${res.status}: ${text.slice(0, 300)}`);
+      }
 
       body = await res.json();
     } catch (err: any) {
@@ -114,15 +133,99 @@ export class JiraService {
     return this.baseUrl;
   }
 
+  async uploadAttachment(
+    ticketId: string,
+    filename: string,
+    buffer: Buffer,
+    mimeType: string,
+    creds: { token: string; baseUrl: string; userEmail?: string },
+  ): Promise<{ id: string; filename: string; url: string }> {
+    const base = creds.baseUrl.replace(/\/$/, '');
+    const isCloud = base.includes('.atlassian.net');
+    const authHeader = isCloud && creds.userEmail
+      ? `Basic ${Buffer.from(`${creds.userEmail}:${creds.token}`).toString('base64')}`
+      : `Bearer ${creds.token}`;
+
+    const form = new FormData();
+    form.append('file', new Blob([new Uint8Array(buffer)], { type: mimeType }), filename);
+
+    const url = `${base}/rest/api/2/issue/${encodeURIComponent(ticketId)}/attachments`;
+    const res = await fetch(url, {
+      method: 'POST',
+      headers: {
+        Authorization: authHeader,
+        'X-Atlassian-Token': 'no-check',
+      },
+      body: form,
+    });
+
+    if (!res.ok) {
+      const text = await res.text().catch(() => '');
+      throw new Error(`Failed to upload attachment "${filename}": Jira returned ${res.status}: ${text.slice(0, 200)}`);
+    }
+
+    const data = await res.json();
+    const att = Array.isArray(data) ? data[0] : data;
+    return { id: att.id, filename: att.filename, url: att.content };
+  }
+
   // ── Build ADF comment ─────────────────────────────────────────────────────────
 
-  buildAdfComment(item: TestRunItem, override?: string): object {
+  buildTextComment(item: TestRunItem, jiraAttachments: { filename: string; url: string }[] = [], override?: string): string {
+    if (override) return override;
+
+    const tc = (item as any).testCase;
+    const refId: string = tc?.refId ?? '';
+    const title: string = tc?.title ?? '';
+    const status = item.executionStatus;
+
+    const statusIconMap: Record<string, string> = {
+      passed: '✓', failed: '✗', skipped: '→', error: '✗', other: '?', not_executed: '○',
+    };
+
+    const stepLines: string[] = tc?.content
+      ? tc.content.split('\n').map((l: string) => l.trim()).filter((l: string) => /^(Given|When|Then|And|But|\*)\s/i.test(l))
+      : [];
+
+    let stepStatuses: Array<{ index: number; status: string }> = [];
+    if (item.stepStatuses) {
+      try { stepStatuses = JSON.parse(item.stepStatuses); } catch { /* ignore */ }
+    }
+
+    const lines: string[] = [];
+    lines.push(`*${refId} — ${title}*`);
+    lines.push(`Status: *${status.toUpperCase()}*`);
+
+    if (stepLines.length > 0) {
+      lines.push('');
+      lines.push('*Steps*');
+      stepLines.forEach((line, i) => {
+        const st = stepStatuses.find((s) => s.index === i)?.status ?? 'not_executed';
+        lines.push(`${statusIconMap[st] ?? '○'} ${line}`);
+      });
+    }
+
+    if (item.notes) {
+      lines.push('');
+      lines.push('*Notes*');
+      lines.push(item.notes);
+    }
+
+    if (jiraAttachments.length > 0) {
+      lines.push('');
+      lines.push('*Attachments*');
+      jiraAttachments.forEach((a) => lines.push(`[${a.filename}|${a.url}]`));
+    }
+
+    lines.push('');
+    lines.push('----');
+    lines.push(`_Posted from Testsaurus · ${new Date().toISOString()}_`);
+    return lines.join('\n');
+  }
+
+  buildAdfComment(item: TestRunItem, jiraAttachments: { filename: string; url: string }[] = [], override?: string): object {
     if (override) {
-      return {
-        version: 1,
-        type: 'doc',
-        content: [{ type: 'paragraph', content: [{ type: 'text', text: override }] }],
-      };
+      return { version: 1, type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: override }] }] };
     }
 
     const tc = (item as any).testCase;
@@ -223,8 +326,7 @@ export class JiraService {
     }
 
     // Attachments
-    const artifacts: any[] = (item as any).artifacts ?? [];
-    if (artifacts.length > 0) {
+    if (jiraAttachments.length > 0) {
       content.push({
         type: 'heading',
         attrs: { level: 3 },
@@ -232,9 +334,16 @@ export class JiraService {
       });
       content.push({
         type: 'bulletList',
-        content: artifacts.map((a) => ({
+        content: jiraAttachments.map((a) => ({
           type: 'listItem',
-          content: [{ type: 'paragraph', content: [{ type: 'text', text: a.originalName }] }],
+          content: [{
+            type: 'paragraph',
+            content: [{
+              type: 'text',
+              text: a.filename,
+              marks: [{ type: 'link', attrs: { href: a.url } }],
+            }],
+          }],
         })),
       });
     }

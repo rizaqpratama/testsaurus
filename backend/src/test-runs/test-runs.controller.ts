@@ -27,6 +27,7 @@ import { UpdateTestRunItemDto } from './dto/update-test-run-item.dto';
 import { PostJiraCommentDto } from './dto/post-jira-comment.dto';
 import { RequireScope } from '../common/decorators/require-scope.decorator';
 import { Scope } from '../common/scopes';
+import { SkipAuth } from '../common/decorators/skip-auth.decorator';
 import { User } from '../users/user.entity';
 
 @Controller()
@@ -116,6 +117,7 @@ export class TestRunsController {
 
   // Served outside the api/v1 prefix via setGlobalPrefix exclusion in main.ts
   @Get('uploads/:key')
+  @SkipAuth()
   async serveFile(@Param('key') key: string, @Res() res: Response) {
     const { body, contentType, contentLength } = await this.storage.getObjectStream(key);
     res.setHeader('Content-Type', contentType);

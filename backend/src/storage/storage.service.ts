@@ -80,4 +80,13 @@ export class StorageService implements OnModuleInit {
       contentLength: response.ContentLength ?? 0,
     };
   }
+
+  async getObjectBuffer(key: string): Promise<{ buffer: Buffer; contentType: string }> {
+    const { body, contentType } = await this.getObjectStream(key);
+    const chunks: Buffer[] = [];
+    for await (const chunk of body) {
+      chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
+    }
+    return { buffer: Buffer.concat(chunks), contentType };
+  }
 }

@@ -202,11 +202,27 @@ export class TestRunsService {
     });
     if (!item) throw new NotFoundException(`Test run item #${itemId} not found`);
 
-    const adf = this.jira!.buildAdfComment(item, dto.commentBody);
-    const { commentId } = await this.jira!.postComment(dto.ticketId, adf, {
-      token: actor.jiraToken,
-      baseUrl,
-    });
+    const creds = { token: actor.jiraToken, baseUrl, userEmail: actor.email };
+
+    // Upload artifacts to Jira and collect links
+    const jiraAttachments: { filename: string; url: string }[] = [];
+    for (const artifact of item.artifacts ?? []) {
+      try {
+        const { buffer, contentType } = await this.storage.getObjectBuffer(artifact.storedName);
+        const uploaded = await this.jira!.uploadAttachment(dto.ticketId, artifact.originalName, buffer, contentType, creds);
+        jiraAttachments.push({ filename: uploaded.filename, url: uploaded.url });
+      } catch (err: any) {
+        // Log but don't block comment posting if an attachment upload fails
+        console.warn(`Failed to upload artifact "${artifact.originalName}" to Jira: ${err.message}`);
+      }
+    }
+
+    const isCloud = baseUrl.includes('.atlassian.net');
+    const commentBody = isCloud
+      ? this.jira!.buildAdfComment(item, jiraAttachments, dto.commentBody)
+      : this.jira!.buildTextComment(item, jiraAttachments, dto.commentBody);
+
+    const { commentId } = await this.jira!.postComment(dto.ticketId, commentBody, creds);
 
     item.jiraTicketId = dto.ticketId;
     item.jiraCommentId = commentId;

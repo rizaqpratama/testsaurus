@@ -2,6 +2,7 @@ const BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001/api/v
 
 let _userSub: string | null = null;
 export function setUserSub(sub: string) { _userSub = sub; }
+export function getAuthHeaders(): Record<string, string> { return _userSub ? { 'X-User-Sub': _userSub } : {}; }
 
 class ApiError extends Error {
   constructor(

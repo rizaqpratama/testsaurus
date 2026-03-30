@@ -1,4 +1,4 @@
-import { api } from './client';
+import { api, getAuthHeaders } from './client';
 import type {
   TestRun,
   TestRunItem,
@@ -41,6 +41,7 @@ export const testRunsApi = {
     if (stepIndex !== undefined) formData.append('stepIndex', String(stepIndex));
     const res = await fetch(`${BASE_URL}/test-run-items/${itemId}/artifacts`, {
       method: 'POST',
+      headers: getAuthHeaders(),
       body: formData,
     });
     if (!res.ok) {
