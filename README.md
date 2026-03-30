@@ -128,7 +128,7 @@ docker compose up -d
 | Frontend | https://testsaurus.example.com |
 | Backend API | https://api-testsaurus.example.com/api/v1 |
 
-Override `FRONTEND_URL` and `NEXT_PUBLIC_API_URL` in your `.env` if your hostnames differ from the defaults in `docker-compose.yml`.
+`FRONTEND_URL`, `NEXT_PUBLIC_API_URL`, and `AUTH0_BASE_URL` must be set — there are no defaults in the compose file.
 
 ---
 
