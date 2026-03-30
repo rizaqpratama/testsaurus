@@ -692,6 +692,7 @@ export default function ProjectTree({ folders, testCases, projectId, onRefresh }
 
   const tcMap = new Map<number, TestCase[]>();
   for (const tc of testCases) {
+    if (tc.folderId == null) continue;
     if (!tcMap.has(tc.folderId)) tcMap.set(tc.folderId, []);
     tcMap.get(tc.folderId)!.push(tc);
   }
