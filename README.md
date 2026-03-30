@@ -92,43 +92,26 @@ The database schema is created automatically on first start (`synchronize: true`
 
 The `docker-compose.yml` runs PostgreSQL (with pgvector), the backend, and the frontend. S3 storage must be provided externally.
 
-#### 1. Create a `.env` file in the project root
+#### 1. Configure `.env` in the project root
 
-```env
-# S3 storage (required)
-S3_ENDPOINT=http://your-minio-host:9000
-S3_ACCESS_KEY=your-access-key
-S3_SECRET_KEY=your-secret-key
-S3_BUCKET=testsaurus
+A `.env` file is already provided. Fill in the required values:
 
-# Auth0 (required for the frontend)
-AUTH0_SECRET=a-long-random-string
-AUTH0_BASE_URL=https://testsaurus.example.com
-AUTH0_ISSUER_BASE_URL=https://your-tenant.auth0.com
-AUTH0_CLIENT_ID=your-client-id
-AUTH0_CLIENT_SECRET=your-client-secret
+| Variable | Required | Description |
+|---|---|---|
+| `FRONTEND_URL` | yes | Public URL of the frontend (used for CORS) |
+| `S3_ENDPOINT` / `S3_ACCESS_KEY` / `S3_SECRET_KEY` / `S3_BUCKET` | yes | S3-compatible file storage |
+| `AUTH0_SECRET` / `AUTH0_ISSUER_BASE_URL` / `AUTH0_CLIENT_ID` / `AUTH0_CLIENT_SECRET` | yes | Auth0 application credentials |
+| `AUTH0_BASE_URL` | yes | Public URL of the frontend (Auth0 callback base) |
+| `GOOGLE_API_KEY` | no | Enables AI generation and semantic search |
+| `JIRA_BASE_URL` / `JIRA_USER_EMAIL` / `JIRA_API_TOKEN` | no | Jira/Confluence integration |
 
-# Optional — AI features
-GOOGLE_API_KEY=
-
-# Optional — Jira/Confluence integration
-JIRA_BASE_URL=https://your-org.atlassian.net
-JIRA_USER_EMAIL=you@example.com
-JIRA_API_TOKEN=
-```
+The `NEXT_PUBLIC_API_URL` build arg is hardcoded in `docker-compose.yml` — edit it there if your backend URL differs.
 
 #### 2. Start
 
 ```bash
 docker compose up -d
 ```
-
-| Service | Default URL |
-|---|---|
-| Frontend | https://testsaurus.example.com |
-| Backend API | https://api-testsaurus.example.com/api/v1 |
-
-`FRONTEND_URL`, `NEXT_PUBLIC_API_URL`, and `AUTH0_BASE_URL` must be set — there are no defaults in the compose file.
 
 ---
 
