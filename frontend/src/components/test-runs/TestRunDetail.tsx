@@ -7,6 +7,8 @@ import { testCasesApi } from '@/lib/api/test-cases';
 import { parseSteps, colorizeStep, compileScenarioOutline, expandEmbeddedCalls } from '@/lib/gherkin';
 import type { ExpandedStep } from '@/lib/gherkin';
 import Button from '@/components/ui/Button';
+import Spinner from '@/components/ui/Spinner';
+import ConfirmDialog from '@/components/ui/ConfirmDialog';
 import JiraCommentModal from './JiraCommentModal';
 import Link from 'next/link';
 
@@ -110,7 +112,7 @@ function ArtifactRow({ artifact, onDelete }: { artifact: TestRunArtifact; onDele
         <span className="text-gray-400 shrink-0">{sizeLabel}</span>
         <button type="button" onClick={() => onDelete(artifact.id)} className="text-gray-400 hover:text-red-500 shrink-0">
           <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-            <line x1="18" y1="6" x2="6" y2="18" /><line x1="6" y1="6" x2="18" y2="18" />
+            <path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/><line x1="10" x2="10" y1="11" y2="17"/><line x1="14" x2="14" y1="11" y2="17"/>
           </svg>
         </button>
       </div>
@@ -143,9 +145,10 @@ function ArtifactRow({ artifact, onDelete }: { artifact: TestRunArtifact; onDele
 
 // ─── Item row ─────────────────────────────────────────────────────────────────
 
-function ItemRow({ item, onUpdate, embeddedMap }: {
+function ItemRow({ item, onUpdate, onDelete, embeddedMap }: {
   item: TestRunItem;
   onUpdate: (id: number, patch: Partial<TestRunItem>) => void;
+  onDelete: (id: number) => void;
   embeddedMap: Map<string, string[]>;
 }) {
   const [expanded, setExpanded] = useState(false);
@@ -397,6 +400,16 @@ function ItemRow({ item, onUpdate, embeddedMap }: {
           </svg>
           {item.jiraPostedAt && <span>✓</span>}
         </button>
+        <button
+          type="button"
+          onClick={() => onDelete(item.id)}
+          title="Remove from run"
+          className="text-gray-300 hover:text-red-500 transition-colors ml-1 shrink-0 px-1"
+        >
+          <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+            <path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/><line x1="10" x2="10" y1="11" y2="17"/><line x1="14" x2="14" y1="11" y2="17"/>
+          </svg>
+        </button>
         <input ref={fileRef} type="file" className="hidden" onChange={handleItemFileChange} />
       </div>
 
@@ -519,6 +532,70 @@ export default function TestRunDetail({ run: initialRun }: { run: TestRun }) {
   const [nameVal, setNameVal] = useState(run.name);
   const [embeddedMap, setEmbeddedMap] = useState<Map<string, string[]>>(new Map());
 
+  // Search state for adding test cases
+  const [searchQ, setSearchQ] = useState('');
+  const [searchResults, setSearchResults] = useState<any[]>([]);
+  const [searching, setSearching] = useState(false);
+  const [addingIds, setAddingIds] = useState<Set<number>>(new Set());
+
+  // Delete confirmation state
+  const [deletingItemId, setDeletingItemId] = useState<number | null>(null);
+
+  useEffect(() => {
+    if (searchQ.trim().length < 2) {
+      setSearchResults([]);
+      return;
+    }
+    const timer = setTimeout(async () => {
+      setSearching(true);
+      try {
+        const res = await testCasesApi.listByProject(run.projectId, { q: searchQ, limit: 10 });
+        const existingIds = new Set(run.items.map((i) => i.testCaseId));
+        setSearchResults(res.data.filter((tc: any) => !existingIds.has(tc.id)));
+      } catch {
+        setSearchResults([]);
+      } finally {
+        setSearching(false);
+      }
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [searchQ, run.projectId, run.items]);
+
+  const handleAddItem = async (testCaseId: number) => {
+    setAddingIds(new Set([...addingIds, testCaseId]));
+    try {
+      const res = await testRunsApi.addItems(run.id, [testCaseId]);
+      // server returns the newly created items with relationships loaded
+      setRun((r) => ({ ...r, items: [...r.items, ...res.data] }));
+      setSearchQ('');
+      setSearchResults([]);
+    } catch (e: any) {
+      alert(e.message || 'Failed to add test case to run');
+    } finally {
+      setAddingIds((prev) => {
+        const next = new Set(prev);
+        next.delete(testCaseId);
+        return next;
+      });
+    }
+  };
+
+  const handleItemDeleteClick = (itemId: number) => {
+    setDeletingItemId(itemId);
+  };
+
+  const handleItemDeleteConfirm = async () => {
+    if (!deletingItemId) return;
+    try {
+      await testRunsApi.removeItem(deletingItemId);
+      setRun((r) => ({ ...r, items: r.items.filter((item) => item.id !== deletingItemId) }));
+      setDeletingItemId(null);
+    } catch (e: any) {
+      alert(e.message || 'Failed to remove test case');
+      setDeletingItemId(null);
+    }
+  };
+
   useEffect(() => {
     testCasesApi.listEmbedded(run.projectId).then((r) => {
       setEmbeddedMap(new Map(r.data.map((es) => [es.title.toLowerCase(), parseSteps(es.content)])));
@@ -610,6 +687,40 @@ export default function TestRunDetail({ run: initialRun }: { run: TestRun }) {
             )}
           </div>
         )}
+
+        {/* Add Test Case Combobox */}
+        <div className="pt-2 relative max-w-sm">
+          <div className="relative">
+            <input
+              type="text"
+              value={searchQ}
+              onChange={(e) => setSearchQ(e.target.value)}
+              placeholder="+ Add another test case to this run…"
+              className="w-full text-sm rounded-md border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 px-3 py-1.5 outline-none focus:ring-2 focus:ring-brand-500/50"
+            />
+            {searching && (
+              <div className="absolute right-3 top-2.5 opacity-50"><Spinner className="w-3.5 h-3.5" /></div>
+            )}
+          </div>
+          {searchResults.length > 0 && (
+            <div className="absolute z-10 left-0 right-0 top-full mt-1 max-h-48 overflow-y-auto rounded-md border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 shadow-xl p-1 text-sm">
+              {searchResults.map((tc) => (
+                <button
+                  key={tc.id}
+                  onClick={() => handleAddItem(tc.id)}
+                  disabled={addingIds.has(tc.id)}
+                  className="flex flex-col w-full text-left px-2 py-1.5 rounded hover:bg-gray-100 dark:hover:bg-gray-700 truncate disabled:opacity-50"
+                >
+                  <div className="flex items-center gap-2">
+                    <span className="font-mono text-[10px] text-brand-600 dark:text-brand-400">{tc.refId}</span>
+                    <span className="truncate flex-1">{tc.title}</span>
+                    {addingIds.has(tc.id) && <Spinner className="w-3 h-3 text-brand-500" />}
+                  </div>
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
       </div>
 
       {/* Items grouped by folder */}
@@ -617,10 +728,20 @@ export default function TestRunDetail({ run: initialRun }: { run: TestRun }) {
         <div key={folderId} className="space-y-2">
           <h2 className="text-sm font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wide">{group.name}</h2>
           <div className="space-y-1.5">
-            {group.items.map((item) => <ItemRow key={item.id} item={item} onUpdate={handleItemUpdate} embeddedMap={embeddedMap} />)}
+            {group.items.map((item) => <ItemRow key={item.id} item={item} onUpdate={handleItemUpdate} onDelete={handleItemDeleteClick} embeddedMap={embeddedMap} />)}
           </div>
         </div>
       ))}
+
+      {/* Delete Confirmation */}
+      <ConfirmDialog
+        open={deletingItemId !== null}
+        title="Remove Test Case"
+        description="Are you sure you want to remove this test case from the run? This cannot be undone."
+        confirmLabel="Remove"
+        onConfirm={handleItemDeleteConfirm}
+        onCancel={() => setDeletingItemId(null)}
+      />
     </div>
   );
 }

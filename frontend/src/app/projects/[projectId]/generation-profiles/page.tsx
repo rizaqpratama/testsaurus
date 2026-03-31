@@ -214,15 +214,20 @@ export default function GenerationProfilesPage({ params }: { params: Promise<{ p
                   </div>
                   <div className="flex items-center gap-2 shrink-0">
                     <Button variant="secondary" size="sm" onClick={() => startEdit(profile)}>Edit</Button>
-                    <Button
-                      variant="secondary"
-                      size="sm"
+                    <button
                       onClick={() => handleDelete(profile.id)}
                       disabled={deletingId === profile.id}
-                      className="text-red-500 hover:text-red-700 border-red-200 dark:border-red-800/40 hover:border-red-300"
+                      className="p-1 rounded text-gray-400 hover:text-red-500 transition-colors disabled:opacity-50"
+                      title="Delete profile"
                     >
-                      {deletingId === profile.id ? 'Deleting…' : 'Delete'}
-                    </Button>
+                      {deletingId === profile.id ? (
+                        <span className="text-xs">...</span>
+                      ) : (
+                        <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
+                          <path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/><line x1="10" x2="10" y1="11" y2="17"/><line x1="14" x2="14" y1="11" y2="17"/>
+                        </svg>
+                      )}
+                    </button>
                   </div>
                 </div>
               )}

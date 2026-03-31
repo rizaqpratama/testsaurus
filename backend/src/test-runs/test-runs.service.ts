@@ -256,4 +256,78 @@ export class TestRunsService {
     await this.storage.delete(artifact.storedName);
     await this.artifactRepo.remove(artifact);
   }
+
+  async addItems(testRunId: number, testCaseIds: number[], actor: AuditActor = { id: null, sub: null }): Promise<TestRunItem[]> {
+    if (!testCaseIds || testCaseIds.length === 0) {
+      throw new BadRequestException('At least one test case must be provided');
+    }
+    const run = await this.findOne(testRunId);
+    
+    // Check if test cases exist and belong to the same project
+    const testCases = await this.testCaseRepo.findByIds(testCaseIds);
+    const validIds = new Set(testCases.map((tc) => tc.id));
+    const invalid = testCaseIds.filter((id) => !validIds.has(id));
+    if (invalid.length) {
+      throw new NotFoundException(`Test cases not found: ${invalid.join(', ')}`);
+    }
+    const wrongProject = testCases.filter((tc) => tc.projectId !== run.projectId);
+    if (wrongProject.length) {
+      throw new BadRequestException('All test cases must belong to the same project as the test run');
+    }
+
+    // Check for existing items to avoid duplicates
+    const existingItems = run.items.map((item) => item.testCaseId);
+    const existingSet = new Set(existingItems);
+    const newTestCases = testCases.filter((tc) => !existingSet.has(tc.id));
+
+    if (newTestCases.length === 0) {
+      return run.items; // All test cases are already in the run
+    }
+
+    const newItems = newTestCases.map((tc) =>
+      this.itemRepo.create({
+        testRunId: run.id,
+        testCaseId: tc.id,
+        executionStatus: 'not_executed',
+        assignedTo: null,
+        notes: null,
+      }),
+    );
+    const savedItems = await this.itemRepo.save(newItems);
+    
+    // Log audit
+    const addedIds = newTestCases.map(tc => tc.id);
+    this.auditLog?.log('TestRun', run.id, run.projectId, 'updated', actor, { 
+      action: 'add_items',
+      addedTestCaseIds: addedIds,
+    });
+
+    const refreshedItems = await this.itemRepo.find({
+      where: { id: savedItems.map((i) => i.id) as any },
+      relations: ['testCase', 'testCase.folder', 'testCase.folder.parent', 'testCase.folder.parent.parent', 'artifacts'],
+    });
+
+    return refreshedItems;
+  }
+
+  async removeItem(itemId: number, actor: AuditActor = { id: null, sub: null }): Promise<void> {
+    const item = await this.itemRepo.findOne({
+      where: { id: itemId },
+      relations: ['testRun', 'artifacts'],
+    });
+    if (!item) throw new NotFoundException(`Test run item #${itemId} not found`);
+
+    const { testRunId, testCaseId } = item;
+    const projectId = item.testRun.projectId;
+
+    for (const artifact of item.artifacts) {
+      await this.storage.delete(artifact.storedName);
+    }
+    await this.itemRepo.remove(item);
+
+    this.auditLog?.log('TestRun', testRunId, projectId, 'updated', actor, { 
+      action: 'remove_item',
+      removedTestCaseId: testCaseId,
+    });
+  }
 }

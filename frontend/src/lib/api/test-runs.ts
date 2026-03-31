@@ -40,6 +40,11 @@ export const testRunsApi = {
     data: { executionStatus?: ExecutionStatus; assignedTo?: string; notes?: string; stepStatuses?: string },
   ) => api.patch<ApiResponse<TestRunItem>>(`/test-run-items/${id}`, data),
 
+  addItems: (id: number, testCaseIds: number[]) =>
+    api.post<ApiResponse<TestRunItem[]>>(`/test-runs/${id}/items`, { testCaseIds }),
+
+  removeItem: (itemId: number) => api.delete<void>(`/test-run-items/${itemId}`),
+
   uploadArtifact: async (itemId: number, file: File, stepIndex?: number): Promise<ApiResponse<TestRunArtifact>> => {
     const formData = new FormData();
     formData.append('file', file);
