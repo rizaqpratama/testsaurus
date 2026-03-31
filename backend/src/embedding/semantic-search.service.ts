@@ -126,7 +126,9 @@ export class SemanticSearchService {
 
     const src = sourceRows[0];
     const queryEmbedding = parseVectorString(src.embedding_str);
-    const tagNames: string[] = src.tag_names ? JSON.parse(src.tag_names as any) : [];
+    const tagNames: string[] = Array.isArray(src.tag_names)
+      ? src.tag_names
+      : src.tag_names ? JSON.parse(src.tag_names) : [];
     const sourceActionHashes: string[] = parseActionHashes(src.action_hashes);
 
     // Build BM25 query text from source TC's parsed Gherkin
