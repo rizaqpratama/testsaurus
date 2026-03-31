@@ -9,6 +9,11 @@ export interface MessageReference {
   similarity?: number;
 }
 
+export interface KnowledgeReference {
+  id: number;
+  name: string;
+}
+
 export interface ChatSession {
   id: number;
   projectId: number;
@@ -22,6 +27,7 @@ export interface ChatMessage {
   role: 'user' | 'assistant';
   content: string;
   references: MessageReference[] | null;
+  knowledgeReferences: KnowledgeReference[] | null;
   createdAt: string;
 }
 
@@ -63,6 +69,7 @@ export const aiChatApi = {
     api.post<ApiResponse<{
       reply: string;
       references: MessageReference[];
+      knowledgeReferences: KnowledgeReference[];
       messageId: number;
       pendingProposals?: PendingProposalsPayload;
       pendingFolderOptions?: FolderOption[];

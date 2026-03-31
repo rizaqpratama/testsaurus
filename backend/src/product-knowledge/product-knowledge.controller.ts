@@ -79,6 +79,12 @@ export class ProductKnowledgeController {
     return this.service.findOne(id);
   }
 
+  @Get('knowledge/:id/content')
+  @RequireScope(Scope.READ_TEST_CASES, 'KnowledgeDocument')
+  getContent(@Param('id', ParseIntPipe) id: number) {
+    return this.service.getContent(id);
+  }
+
   @Patch('knowledge/:id')
   @RequireScope(Scope.WRITE_TEST_CASES, 'KnowledgeDocument')
   update(

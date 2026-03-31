@@ -77,6 +77,7 @@ export default function GlobalModals() {
           open
           onClose={closeModal}
           projectId={(modalPayload as any).projectId}
+          initialFolderId={(modalPayload as any).folderId}
         />
       )}
     </>

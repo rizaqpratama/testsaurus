@@ -9,7 +9,9 @@ import {
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, DataSource } from 'typeorm';
 import { ConfigService } from '@nestjs/config';
-import * as pdfParse from 'pdf-parse';
+// pdf-parse v1 exports its function as module.exports directly
+// eslint-disable-next-line @typescript-eslint/no-require-imports
+const pdfParse: (buffer: Buffer) => Promise<{ text: string }> = require('pdf-parse');
 import { v4 as uuidv4 } from 'uuid';
 import { extname } from 'path';
 import { KnowledgeDocument } from './knowledge-document.entity';
@@ -17,6 +19,7 @@ import { EmbeddingService } from '../embedding/embedding.service';
 import { StorageService } from '../storage/storage.service';
 import { CreateKnowledgeDocumentDto } from './dto/create-knowledge-document.dto';
 import { UpdateKnowledgeDocumentDto } from './dto/update-knowledge-document.dto';
+import { ConfluenceHtmlParser } from './confluence-html-parser';
 
 // ── Chunking constants ────────────────────────────────────────────────────────
 const CHUNK_SIZE = 1500;
@@ -25,6 +28,8 @@ const MIN_CHUNK = 100;
 
 export interface KnowledgeChunkResult {
   content: string;
+  documentId: number;
+  documentName: string;
 }
 
 @Injectable()
@@ -32,6 +37,7 @@ export class ProductKnowledgeService implements OnModuleInit {
   private readonly logger = new Logger(ProductKnowledgeService.name);
   private readonly confluenceBaseUrl: string | null;
   private readonly confluenceAuthHeader: string | null;
+  private readonly confluenceParser = new ConfluenceHtmlParser();
 
   constructor(
     @InjectRepository(KnowledgeDocument)
@@ -250,6 +256,33 @@ export class ProductKnowledgeService implements OnModuleInit {
     };
   }
 
+  async getContent(id: number): Promise<{ content: string }> {
+    const doc = await this.docRepo.findOne({ where: { id } });
+    if (!doc) throw new NotFoundException(`Knowledge document #${id} not found`);
+
+    const rows = await this.dataSource.query<{ content: string }[]>(
+      `SELECT content FROM knowledge_chunks WHERE document_id = $1 ORDER BY chunk_index`,
+      [id],
+    );
+    if (!rows.length) return { content: '' };
+
+    // Re-assemble: chunks overlap by OVERLAP chars, so trim the overlap from each subsequent chunk
+    let assembled = rows[0].content;
+    for (let i = 1; i < rows.length; i++) {
+      const prev = rows[i - 1].content;
+      const curr = rows[i].content;
+      // Find where current chunk continues after overlap with previous
+      const overlapText = prev.slice(-OVERLAP);
+      const idx = curr.indexOf(overlapText);
+      if (idx === 0) {
+        assembled += '\n\n' + curr.slice(OVERLAP).trimStart();
+      } else {
+        assembled += '\n\n' + curr;
+      }
+    }
+    return { content: assembled };
+  }
+
   // ── RAG retrieval (called by AiGenerationService) ─────────────────────────
 
   async searchChunks(
@@ -266,7 +299,7 @@ export class ProductKnowledgeService implements OnModuleInit {
 
     return this.dataSource.query<KnowledgeChunkResult[]>(
       `
-      SELECT kc.content
+      SELECT kc.content, kd.id AS "documentId", kd.name AS "documentName"
       FROM knowledge_chunks kc
       JOIN knowledge_documents kd ON kc.document_id = kd.id
       WHERE kd."projectId" = $2
@@ -386,7 +419,7 @@ export class ProductKnowledgeService implements OnModuleInit {
 
   private async extractPdfText(buffer: Buffer): Promise<string> {
     try {
-      const data = await (pdfParse as any)(buffer);
+      const data = await pdfParse(buffer);
       const text = data.text?.trim();
       if (!text || text.length < 10) {
         throw new BadRequestException(
@@ -456,23 +489,7 @@ export class ProductKnowledgeService implements OnModuleInit {
     const body = await res.json();
     const rawHtml: string = body?.body?.storage?.value ?? '';
     const title: string = body?.title ?? '';
-    return `# ${title}\n\n${this.htmlToText(rawHtml)}`;
+    return `# ${title}\n\n${this.confluenceParser.convert(rawHtml)}`;
   }
 
-  private htmlToText(html: string): string {
-    return html
-      .replace(/<br\s*\/?>/gi, '\n')
-      .replace(/<\/p>/gi, '\n\n')
-      .replace(/<\/h[1-6]>/gi, '\n\n')
-      .replace(/<\/li>/gi, '\n')
-      .replace(/<[^>]+>/g, '')
-      .replace(/&amp;/g, '&')
-      .replace(/&lt;/g, '<')
-      .replace(/&gt;/g, '>')
-      .replace(/&nbsp;/g, ' ')
-      .replace(/&quot;/g, '"')
-      .replace(/&#39;/g, "'")
-      .replace(/\n{3,}/g, '\n\n')
-      .trim();
-  }
 }

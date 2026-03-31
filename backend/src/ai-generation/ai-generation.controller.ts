@@ -4,11 +4,12 @@ import {
   Post,
   Param,
   Body,
-  Query,
+  Req,
   ParseIntPipe,
 } from '@nestjs/common';
 import { AiGenerationService } from './ai-generation.service';
 import { JiraService } from '../jira/jira.service';
+import { UsersService } from '../users/users.service';
 import { RequireScope } from '../common/decorators/require-scope.decorator';
 import { Scope } from '../common/scopes';
 
@@ -17,12 +18,14 @@ export class AiGenerationController {
   constructor(
     private readonly aiService: AiGenerationService,
     private readonly jiraService: JiraService,
+    private readonly usersService: UsersService,
   ) {}
 
   @Get('projects/:projectId/jira/tickets/:ticketId')
   @RequireScope(Scope.READ_TEST_CASES)
-  getJiraTicket(@Param('ticketId') ticketId: string) {
-    return this.jiraService.getTicket(ticketId);
+  async getJiraTicket(@Param('ticketId') ticketId: string, @Req() req: any) {
+    const creds = await this.resolveJiraCreds(req.user?.id);
+    return this.jiraService.getTicket(ticketId, creds);
   }
 
   @Post('projects/:projectId/ai/generate')
@@ -36,10 +39,29 @@ export class AiGenerationController {
 
   @Post('projects/:projectId/ai/generate-from-jira')
   @RequireScope(Scope.WRITE_TEST_CASES)
-  generateFromJira(
+  async generateFromJira(
     @Param('projectId', ParseIntPipe) projectId: number,
     @Body() body: { ticketId: string; profileId?: number },
+    @Req() req: any,
   ) {
-    return this.aiService.generateFromJira({ projectId, ticketId: body.ticketId, profileId: body.profileId });
+    const jiraCreds = await this.resolveJiraCreds(req.user?.id);
+    return this.aiService.generateFromJira({ projectId, ticketId: body.ticketId, profileId: body.profileId, jiraCreds });
+  }
+
+  // ── Helpers ────────────────────────────────────────────────────────────────
+
+  private async resolveJiraCreds(
+    userId?: number,
+  ): Promise<{ token: string; baseUrl: string; userEmail?: string } | undefined> {
+    if (!userId) return undefined;
+    try {
+      const user = await this.usersService.loadUserWithJiraToken(userId);
+      if (user.jiraToken && user.jiraBaseUrl) {
+        return { token: user.jiraToken, baseUrl: user.jiraBaseUrl, userEmail: user.email };
+      }
+    } catch {
+      // user not found or no creds — fall through to env-var credentials
+    }
+    return undefined;
   }
 }

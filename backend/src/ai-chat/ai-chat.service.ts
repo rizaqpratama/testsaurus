@@ -10,8 +10,9 @@ import { AiGenerationService, ProposedTestCase } from '../ai-generation/ai-gener
 import { FoldersService, FolderNode } from '../folders/folders.service';
 import { GenerationProfilesService } from '../generation-profiles/generation-profiles.service';
 import { JiraService } from '../jira/jira.service';
+import { UsersService } from '../users/users.service';
 import { AiChatSession } from './ai-chat-session.entity';
-import { AiChatMessage, MessageReference } from './ai-chat-message.entity';
+import { AiChatMessage, MessageReference, KnowledgeReference } from './ai-chat-message.entity';
 
 export interface ChatSessionDto {
   id: number;
@@ -26,6 +27,7 @@ export interface ChatMessageDto {
   role: 'user' | 'assistant';
   content: string;
   references: MessageReference[] | null;
+  knowledgeReferences: KnowledgeReference[] | null;
   createdAt: Date;
 }
 
@@ -49,6 +51,7 @@ export interface FolderOption {
 export interface SendMessageResult {
   reply: string;
   references: MessageReference[];
+  knowledgeReferences: KnowledgeReference[];
   messageId: number;
   pendingProposals?: PendingProposalsPayload;
   pendingFolderOptions?: FolderOption[];
@@ -69,6 +72,7 @@ export class AiChatService {
     private readonly foldersService: FoldersService,
     private readonly profilesService: GenerationProfilesService,
     private readonly jiraService: JiraService,
+    private readonly usersService: UsersService,
     @InjectRepository(AiChatSession)
     private readonly sessionRepo: Repository<AiChatSession>,
     @InjectRepository(AiChatMessage)
@@ -165,8 +169,11 @@ export class AiChatService {
       last.parts = [{ text: hint + (last.parts?.[0]?.text ?? '') }];
     }
 
-    // 7. Run agentic tool-use loop
-    const { reply, references, pendingProposals, pendingFolderOptions } = await this.runAgentLoop(session.projectId, contents);
+    // 7. Resolve user's Jira credentials (best-effort, used by fetch_jira_ticket tool)
+    const jiraCreds = await this.resolveJiraCreds(userId);
+
+    // 8. Run agentic tool-use loop
+    const { reply, references, knowledgeReferences, pendingProposals, pendingFolderOptions } = await this.runAgentLoop(session.projectId, contents, jiraCreds);
 
     // 8. Persist assistant message
     const assistantMsg = await this.messageRepo.save(
@@ -175,6 +182,7 @@ export class AiChatService {
         role: 'assistant',
         content: reply,
         references: references.length > 0 ? references : null,
+        knowledgeReferences: knowledgeReferences.length > 0 ? knowledgeReferences : null,
       }),
     );
 
@@ -184,7 +192,7 @@ export class AiChatService {
       this.generateAndSaveTitle(sessionId, content, reply);
     }
 
-    return { reply, references, messageId: assistantMsg.id, pendingProposals, pendingFolderOptions };
+    return { reply, references, knowledgeReferences, messageId: assistantMsg.id, pendingProposals, pendingFolderOptions };
   }
 
   // ── Agentic loop ──────────────────────────────────────────────────────────
@@ -192,8 +200,10 @@ export class AiChatService {
   private async runAgentLoop(
     projectId: number,
     contents: Content[],
-  ): Promise<{ reply: string; references: MessageReference[]; pendingProposals?: PendingProposalsPayload; pendingFolderOptions?: FolderOption[] }> {
+    jiraCreds?: { token: string; baseUrl: string; userEmail?: string },
+  ): Promise<{ reply: string; references: MessageReference[]; knowledgeReferences: KnowledgeReference[]; pendingProposals?: PendingProposalsPayload; pendingFolderOptions?: FolderOption[] }> {
     const allReferences: MessageReference[] = [];
+    const allKnowledgeRefs = new Map<number, KnowledgeReference>();
     let pendingProposals: PendingProposalsPayload | undefined;
     let pendingFolderOptions: FolderOption[] | undefined;
     const MAX_ROUNDS = 7;
@@ -212,7 +222,7 @@ export class AiChatService {
 
       if (!functionCalls || functionCalls.length === 0) {
         const reply = response.text ?? '';
-        return { reply, references: this.deduplicateReferences(allReferences), pendingProposals, pendingFolderOptions };
+        return { reply, references: this.deduplicateReferences(allReferences), knowledgeReferences: [...allKnowledgeRefs.values()], pendingProposals, pendingFolderOptions };
       }
 
       // Append model's tool-call turn
@@ -222,8 +232,9 @@ export class AiChatService {
       // Execute tools and build function-response turn
       const responseParts: Part[] = [];
       for (const fc of functionCalls) {
-        const result = await this.executeTool(projectId, fc.name!, fc.args ?? {});
+        const result = await this.executeTool(projectId, fc.name!, fc.args ?? {}, jiraCreds);
         if (result.references) allReferences.push(...result.references);
+        if (result.knowledgeReferences) result.knowledgeReferences.forEach((r) => allKnowledgeRefs.set(r.id, r));
         if (result.pendingProposals) pendingProposals = result.pendingProposals;
         if (result.pendingFolderOptions) pendingFolderOptions = result.pendingFolderOptions;
         responseParts.push({
@@ -241,6 +252,7 @@ export class AiChatService {
     return {
       reply: 'I was unable to complete the request after multiple steps. Please try rephrasing.',
       references: this.deduplicateReferences(allReferences),
+      knowledgeReferences: [...allKnowledgeRefs.values()],
       pendingProposals,
       pendingFolderOptions,
     };
@@ -252,7 +264,8 @@ export class AiChatService {
     projectId: number,
     name: string,
     args: Record<string, unknown>,
-  ): Promise<{ output: string; references?: MessageReference[]; pendingProposals?: PendingProposalsPayload; pendingFolderOptions?: FolderOption[] }> {
+    jiraCreds?: { token: string; baseUrl: string; userEmail?: string },
+  ): Promise<{ output: string; references?: MessageReference[]; knowledgeReferences?: KnowledgeReference[]; pendingProposals?: PendingProposalsPayload; pendingFolderOptions?: FolderOption[] }> {
     switch (name) {
       case 'search_test_cases': {
         const query = String(args.query ?? '');
@@ -293,6 +306,16 @@ export class AiChatService {
         const content = String(args.content ?? '');
         const formatted = await this.reformatGherkin(content);
         return { output: formatted };
+      }
+
+      case 'search_knowledge': {
+        const query = String(args.query ?? '');
+        const chunks = await this.knowledgeService.searchChunks(projectId, query, 5).catch(() => []);
+        if (!chunks.length) return { output: 'No relevant product knowledge found for that query.' };
+        const seen = new Map<number, string>();
+        chunks.forEach((c) => { if (!seen.has(c.documentId)) seen.set(c.documentId, c.documentName); });
+        const knowledgeReferences: KnowledgeReference[] = [...seen.entries()].map(([id, name]) => ({ id, name }));
+        return { output: chunks.map((c, i) => `[Chunk ${i + 1} — ${c.documentName}]\n${c.content}`).join('\n\n---\n\n'), knowledgeReferences };
       }
 
       case 'check_coverage': {
@@ -358,13 +381,16 @@ export class AiChatService {
       }
 
       case 'fetch_jira_ticket': {
-        if (!this.jiraService.isEnabled) {
+        if (!jiraCreds && !this.jiraService.isEnabled) {
           return { output: 'Jira integration is not configured for this instance. Ask the user to paste the acceptance criteria text directly.' };
         }
-        const ticketId = String(args.ticketId ?? '').trim();
-        if (!ticketId) return { output: 'No ticket ID provided.' };
+        const rawTicketId = String(args.ticketId ?? '').trim();
+        if (!rawTicketId) return { output: 'No ticket ID provided.' };
+        // Extract ticket ID from a full URL (e.g. https://jira.example.com/browse/PROJ-123)
+        const urlMatch = rawTicketId.match(/\/browse\/([A-Z][A-Z0-9_]+-\d+)/i) ?? rawTicketId.match(/([A-Z][A-Z0-9_]+-\d+)$/i);
+        const ticketId = urlMatch ? urlMatch[1].toUpperCase() : rawTicketId;
         try {
-          const ticket = await this.jiraService.getTicket(ticketId);
+          const ticket = await this.jiraService.getTicket(ticketId, jiraCreds);
           const acPart = ticket.acceptanceCriteria
             ? `\nAcceptance Criteria:\n${ticket.acceptanceCriteria}`
             : '\nNo acceptance criteria field found — only the summary is available. Use the summary as AC.';
@@ -415,6 +441,20 @@ export class AiChatService {
   }
 
   // ── Private helpers ───────────────────────────────────────────────────────
+
+  private async resolveJiraCreds(
+    userId: number,
+  ): Promise<{ token: string; baseUrl: string; userEmail?: string } | undefined> {
+    try {
+      const user = await this.usersService.loadUserWithJiraToken(userId);
+      if (user.jiraToken && user.jiraBaseUrl) {
+        return { token: user.jiraToken, baseUrl: user.jiraBaseUrl, userEmail: user.email };
+      }
+    } catch {
+      // user not found or no creds — fall through to env-var credentials
+    }
+    return undefined;
+  }
 
   private flattenFolderTree(nodes: FolderNode[], depth = 0): { id: number; label: string }[] {
     const result: { id: number; label: string }[] = [];
@@ -500,7 +540,7 @@ ${content}`,
   }
 
   private toMessageDto(m: AiChatMessage): ChatMessageDto {
-    return { id: m.id, role: m.role, content: m.content, references: m.references, createdAt: m.createdAt };
+    return { id: m.id, role: m.role, content: m.content, references: m.references, knowledgeReferences: m.knowledgeReferences, createdAt: m.createdAt };
   }
 
   // ── Constants ─────────────────────────────────────────────────────────────
@@ -544,6 +584,11 @@ IMPORTANT RULES for generation:
 - Do NOT call generate_test_cases more than once per user turn.
 - If proposals were already shown this session, do not regenerate unless the user explicitly asks.
 - After generating, your reply should be brief — just confirm what was generated and where. Do not repeat the Gherkin content in your text reply.
+
+=== PRODUCT KNOWLEDGE ===
+The project has a product knowledge base containing documentation, specs, and business rules.
+Use search_knowledge proactively whenever the user asks domain or product questions (e.g. "what are the ticket types?", "how does X work?", "what are the rules for Y?").
+Do not rely on your own general knowledge for project-specific details — always search first.
 
 === GENERAL RULES ===
 Use tools proactively when the user's question involves finding, comparing, or analyzing test cases.
@@ -595,6 +640,17 @@ Be concise and technical. Use Gherkin/BDD terminology correctly.`;
               content: { type: Type.STRING, description: 'The raw Gherkin content to reformat.' },
             },
             required: ['content'],
+          },
+        },
+        {
+          name: 'search_knowledge',
+          description: 'Search the project product knowledge base (documentation, specs, business rules) using a natural language query. Use this when the user asks domain or product questions, or when you need context about how the product works before generating test cases.',
+          parameters: {
+            type: Type.OBJECT,
+            properties: {
+              query: { type: Type.STRING, description: 'Natural language query describing what product information to find.' },
+            },
+            required: ['query'],
           },
         },
         {

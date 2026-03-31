@@ -15,6 +15,11 @@ export interface MessageReference {
   similarity?: number;
 }
 
+export interface KnowledgeReference {
+  id: number;
+  name: string;
+}
+
 @Entity('ai_chat_messages')
 export class AiChatMessage {
   @PrimaryGeneratedColumn()
@@ -35,6 +40,9 @@ export class AiChatMessage {
 
   @Column({ type: 'jsonb', nullable: true })
   references: MessageReference[] | null;
+
+  @Column({ type: 'jsonb', nullable: true })
+  knowledgeReferences: KnowledgeReference[] | null;
 
   @CreateDateColumn()
   createdAt: Date;

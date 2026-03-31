@@ -6,9 +6,10 @@ import { EmbeddingModule } from '../embedding/embedding.module';
 import { JiraModule } from '../jira/jira.module';
 import { GenerationProfilesModule } from '../generation-profiles/generation-profiles.module';
 import { ProductKnowledgeModule } from '../product-knowledge/product-knowledge.module';
+import { UsersModule } from '../users/users.module';
 
 @Module({
-  imports: [ConfigModule, EmbeddingModule, JiraModule, GenerationProfilesModule, ProductKnowledgeModule],
+  imports: [ConfigModule, EmbeddingModule, JiraModule, GenerationProfilesModule, ProductKnowledgeModule, UsersModule],
   providers: [AiGenerationService],
   controllers: [AiGenerationController],
   exports: [AiGenerationService],

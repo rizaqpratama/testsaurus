@@ -298,6 +298,14 @@ export default function FolderDetail({ folder, testCases, projectId, onFolderUpd
           </button>
           <button
             type="button"
+            onClick={() => openModal('generate-from-jira', { projectId, folderId: folder.id })}
+            className="flex items-center gap-1.5 px-3 py-1.5 text-sm font-medium rounded-lg border border-purple-200 dark:border-purple-800/50 text-purple-700 dark:text-purple-400 hover:border-purple-300 dark:hover:border-purple-700 hover:bg-purple-50 dark:hover:bg-purple-900/20 transition-colors"
+          >
+            <span className="text-sm leading-none">✦</span>
+            Generate
+          </button>
+          <button
+            type="button"
             onClick={() => importRef.current?.click()}
             disabled={importing}
             className="flex items-center gap-1.5 px-3 py-1.5 text-sm font-medium rounded-lg border border-gray-200 dark:border-gray-700 text-gray-600 dark:text-gray-300 hover:border-gray-300 dark:hover:border-gray-600 hover:bg-gray-50 dark:hover:bg-gray-800 transition-colors disabled:opacity-50"
