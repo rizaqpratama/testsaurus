@@ -244,6 +244,8 @@ export class TestCasesService {
         );
         await this.metaRepo.save(metaEntities);
       }
+      // Remove the relation from the entity so TypeORM's cascade skips it entirely
+      delete (tc as any).metadata;
     }
 
     const { metadata: _meta, tagIds: _tags, ...rest } = d;

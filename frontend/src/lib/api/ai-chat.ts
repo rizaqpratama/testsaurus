@@ -40,12 +40,18 @@ export interface PendingProposalsPayload {
   folderId: number;
   folderName: string;
   ticketRef?: string;
+  suggestedBackground?: string;
 }
 
 export interface FolderOption {
   id: number;
   name: string;
   depth: number;
+}
+
+export interface PendingTestRunPayload {
+  testCases: { id: number; refId: string; title: string }[];
+  context: string;
 }
 
 export const aiChatApi = {
@@ -73,6 +79,7 @@ export const aiChatApi = {
       messageId: number;
       pendingProposals?: PendingProposalsPayload;
       pendingFolderOptions?: FolderOption[];
+      pendingTestRun?: PendingTestRunPayload;
     }>>(
       `/ai/sessions/${sessionId}/messages`,
       { content, ...(context ? { context } : {}) },

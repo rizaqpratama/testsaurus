@@ -1,0 +1,127 @@
+# Test Cases Module
+
+**Path**: `backend/src/test-cases/`  
+**Controller**: `TestCasesController`  
+**Service**: `TestCasesService`  
+**Entities**: `TestCase`, `TestCaseMetadata`
+
+---
+
+## Entity Schema
+
+```ts
+@Entity('test_cases')
+class TestCase {
+  id: number
+  refId: string           // unique, auto-set to "TC-{id}" after first save
+  title: string
+  content: string         // full Gherkin text (steps only, no Feature/Scenario headers)
+  folderId: number | null // nullable for embedded scenarios
+  folder: Folder | null
+  projectId: number
+  project: Project
+  status: 'draft' | 'active' | 'deprecated'   // default: draft
+  priority: 'low' | 'medium' | 'high' | 'critical'  // default: medium
+  isEmbedded: boolean     // true = Embedded Scenario, excluded from similarity checks
+  metadata: TestCaseMetadata[]
+  tags: Tag[]             // many-to-many via test_case_tags join table
+  createdAt: Date
+  updatedAt: Date
+}
+
+@Entity('test_case_metadata')
+class TestCaseMetadata {
+  id: number
+  testCaseId: number
+  key: string
+  value: string
+}
+```
+
+Extra columns managed by raw SQL (EmbeddingService):
+- `fingerprint TEXT` — SHA-256 hash of normalized When+Then steps (for exact duplicate detection)
+- `action_hashes TEXT[]` — array of hashes per When/Then step (for Jaccard similarity)
+- `search_vector TSVECTOR` — weighted full-text index: title (A), when/then (B), given (C), tags (D)
+
+---
+
+## API Endpoints
+
+| Method | Path | Scope | Description |
+|---|---|---|---|
+| `GET` | `/test-cases` | Auth | Global search with filters |
+| `GET` | `/projects/:projectId/test-cases` | `READ_TEST_CASES` | All TCs in project |
+| `GET` | `/folders/:folderId/test-cases` | `READ_TEST_CASES` | TCs in a folder |
+| `GET` | `/test-cases/:id` | `READ_TEST_CASES` | Single TC with folder, tags, metadata |
+| `POST` | `/folders/:folderId/test-cases` | `WRITE_TEST_CASES` | Create a test case |
+| `PATCH` | `/test-cases/:id` | `WRITE_TEST_CASES` | Update test case |
+| `DELETE` | `/test-cases/:id` | `DELETE_TEST_CASES` | Delete a test case |
+| `GET` | `/test-cases/:id/metadata` | `READ_TEST_CASES` | Get metadata key-values |
+| `PUT` | `/test-cases/:id/metadata` | `WRITE_TEST_CASES` | Replace all metadata |
+| `DELETE` | `/test-cases/:id/metadata/:key` | `WRITE_TEST_CASES` | Delete a single metadata key |
+| `POST` | `/test-cases/:testCaseId/tags/:tagId` | `WRITE_TEST_CASES` | Add a tag |
+| `DELETE` | `/test-cases/:testCaseId/tags/:tagId` | `WRITE_TEST_CASES` | Remove a tag |
+| `GET` | `/test-cases/:id/similar` | `READ_TEST_CASES` | Find semantically similar TCs |
+| `POST` | `/projects/:projectId/test-cases/search-semantic` | `READ_TEST_CASES` | Semantic search by text query |
+| `POST` | `/projects/:projectId/test-cases/reembed` | SuperAdmin | Reembed all TCs in a project |
+| `GET` | `/projects/:projectId/steps` | `READ_TEST_CASES` | Unique Gherkin steps for autocomplete |
+
+### Embedded Scenario Endpoints
+
+| Method | Path | Description |
+|---|---|---|
+| `GET` | `/projects/:projectId/embedded-scenarios` | List embedded scenarios |
+| `POST` | `/projects/:projectId/embedded-scenarios` | Create an embedded scenario |
+
+---
+
+## Service Logic
+
+### `search(query, currentUser): PaginatedResult`
+
+Supports filtering by: `q` (text: title, content, refId, folder name), `projectId`, `folderId`, `status`, `priority`, `tags[]`, `isEmbedded`, `page`, `limit`.
+
+- Project-scoped queries are cached.
+- Cross-project global search is scoped to the user's member projects (SuperAdmin sees all).
+
+### `create(folderId, dto): TestCase`
+
+1. Verifies folder exists.
+2. Resolves tags if `tagIds` provided.
+3. Saves TC with `status: 'draft'`.
+4. Sets `refId = "TC-{id}"` in a second save.
+5. Saves metadata entries.
+6. Bumps TC generation cache and invalidates steps cache.
+7. Fire-and-forgets `EmbeddingService.scheduleEmbed(id)`.
+8. Fire-and-forgets `SemanticSearchService.checkDuplicate()` — logs a warning if fingerprint matches an existing TC.
+
+### `createEmbedded(projectId, dto): TestCase`
+
+Same as `create` but `folderId = null` and `isEmbedded = true`. No duplicate check.
+
+### `update(id, dto): TestCase`
+
+- If `folderId` changes, resolves the new folder and updates `projectId`.
+- If `tagIds` changes, replaces the tag set.
+- If `metadata` changes, deletes all existing metadata and re-inserts.
+- Re-embeds if `title` or `content` changes.
+- Computes diff and logs to audit log if anything changed.
+
+### `getProjectSteps(projectId): string[]`
+
+Extracts all unique Gherkin step lines (matching `Given|When|Then|And|But`) from all TCs in the project. Used by the frontend editor for autocomplete. Cached for 15 minutes under `steps:{projectId}`.
+
+### `findSimilar(id, limit): SimilarTestCase[]`
+
+Delegates to `SemanticSearchService.findSimilar()` — uses hybrid vector+BM25+Jaccard scoring with MMR reranking. Returns empty array if embedding is disabled or unavailable.
+
+---
+
+## Caching
+
+```
+tc:gen:{projectId}                  — generation key, bumped on create/update/delete
+tc:list:{projectId}:v{gen}:…        — paginated list results, 5 min TTL
+steps:{projectId}                   — unique step autocomplete list, 15 min TTL
+similar:{testCaseId}                — cleared when TC is re-embedded
+```

@@ -23,6 +23,7 @@ import { RequireScope } from '../common/decorators/require-scope.decorator';
 import { Scope } from '../common/scopes';
 import { SuperAdminGuard } from '../common/guards/super-admin.guard';
 import { User } from '../users/user.entity';
+import { ApiExcludeEndpoint } from '@nestjs/swagger';
 
 @Controller()
 export class TestCasesController {
@@ -94,6 +95,7 @@ export class TestCasesController {
 
   @Post('projects/:projectId/test-cases/reembed')
   @UseGuards(SuperAdminGuard)
+  @ApiExcludeEndpoint()
   reembedProject(@Param('projectId', ParseIntPipe) projectId: number) {
     return this.service.reembedProject(projectId);
   }

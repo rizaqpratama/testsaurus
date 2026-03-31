@@ -15,7 +15,9 @@ import { RolesService } from './roles.service';
 import { CreateRoleDto } from './dto/create-role.dto';
 import { UpdateRoleDto } from './dto/update-role.dto';
 import { SuperAdminGuard } from '../common/guards/super-admin.guard';
+import { ApiExcludeController } from '@nestjs/swagger';
 
+@ApiExcludeController()
 @Controller('roles')
 @UseGuards(SuperAdminGuard)
 export class RolesController {

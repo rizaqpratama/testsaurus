@@ -11,6 +11,7 @@ import { testCasesApi } from '@/lib/api/test-cases';
 import type { SimilarTestCase } from '@/lib/api/test-cases';
 import { auditLogsApi } from '@/lib/api/audit-logs';
 import type { EntityActors } from '@/lib/api/audit-logs';
+import { testRunsApi } from '@/lib/api/test-runs';
 import { useAppStore } from '@/store';
 
 const STATUS_COLORS: Record<string, string> = {
@@ -257,6 +258,73 @@ function SimilarPanel({ testCaseId }: { testCaseId: number }) {
   );
 }
 
+const EXECUTION_STATUS_STYLES: Record<string, { bg: string; text: string; label: string }> = {
+  not_executed: { bg: 'bg-gray-100 dark:bg-gray-800', text: 'text-gray-500 dark:text-gray-400', label: 'Not run' },
+  passed: { bg: 'bg-green-100 dark:bg-green-900/30', text: 'text-green-700 dark:text-green-400', label: 'Passed' },
+  failed: { bg: 'bg-red-100 dark:bg-red-900/30', text: 'text-red-700 dark:text-red-400', label: 'Failed' },
+  skipped: { bg: 'bg-yellow-100 dark:bg-yellow-900/30', text: 'text-yellow-700 dark:text-yellow-400', label: 'Skipped' },
+  error: { bg: 'bg-orange-100 dark:bg-orange-900/30', text: 'text-orange-700 dark:text-orange-400', label: 'Error' },
+  other: { bg: 'bg-gray-100 dark:bg-gray-800', text: 'text-gray-500 dark:text-gray-400', label: 'Other' },
+};
+
+const RUN_STATUS_DOT: Record<string, string> = {
+  not_started: 'bg-gray-400',
+  in_progress: 'bg-blue-500',
+  completed: 'bg-green-500',
+};
+
+type TestRunRef = { id: number; name: string; status: string; executionStatus: string; createdAt: string };
+
+function TestRunsPanel({ testCaseId, projectId }: { testCaseId: number; projectId: number }) {
+  const [runs, setRuns] = useState<TestRunRef[]>([]);
+  const [loaded, setLoaded] = useState(false);
+
+  useEffect(() => {
+    testRunsApi.listByTestCase(testCaseId)
+      .then((r) => setRuns(r.data))
+      .catch(() => {})
+      .finally(() => setLoaded(true));
+  }, [testCaseId]);
+
+  if (loaded && runs.length === 0) return null;
+
+  return (
+    <div className="flex flex-col gap-2">
+      <h2 className="text-sm font-semibold text-gray-700 dark:text-gray-300">Test Run History</h2>
+      <div className="rounded-lg border border-gray-200 dark:border-gray-700 overflow-hidden">
+        {!loaded ? (
+          <p className="px-4 py-3 text-xs text-gray-400 dark:text-gray-500">Loading…</p>
+        ) : (
+          runs.map((run) => {
+            const exec = EXECUTION_STATUS_STYLES[run.executionStatus] ?? EXECUTION_STATUS_STYLES.other;
+            const dotClass = RUN_STATUS_DOT[run.status] ?? 'bg-gray-400';
+            return (
+              <Link
+                key={run.id}
+                href={`/projects/${projectId}/test-runs/${run.id}`}
+                className="flex items-center gap-3 px-4 py-2.5 border-b last:border-b-0 border-gray-100 dark:border-gray-800 hover:bg-gray-50 dark:hover:bg-gray-800/50 transition-colors"
+              >
+                {/* Run status dot */}
+                <span className={`w-2 h-2 rounded-full shrink-0 ${dotClass}`} />
+                {/* Run name */}
+                <span className="flex-1 text-sm text-gray-800 dark:text-gray-200 truncate">{run.name}</span>
+                {/* Executed at */}
+                <span className="text-xs text-gray-400 dark:text-gray-500 shrink-0">
+                  {new Date(run.createdAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })}
+                </span>
+                {/* Execution status badge */}
+                <span className={`text-xs font-medium px-2 py-0.5 rounded-full shrink-0 ${exec.bg} ${exec.text}`}>
+                  {exec.label}
+                </span>
+              </Link>
+            );
+          })
+        )}
+      </div>
+    </div>
+  );
+}
+
 export default function TestCaseDetail({ testCase, projectId }: TestCaseDetailProps) {
   const compiledScenarios = testCase.content ? compileScenarioOutline(testCase.content) : null;
   const inheritedBackground = nearestBackground(testCase.folder ?? null);
@@ -398,6 +466,8 @@ export default function TestCaseDetail({ testCase, projectId }: TestCaseDetailPr
       )}
 
       <SimilarPanel testCaseId={testCase.id} />
+
+      <TestRunsPanel testCaseId={testCase.id} projectId={projectId} />
 
       <div className="text-xs text-gray-400 dark:text-gray-500 border-t border-gray-100 dark:border-gray-800 pt-4 flex flex-col gap-1">
         <span>

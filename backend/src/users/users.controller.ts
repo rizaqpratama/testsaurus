@@ -19,6 +19,7 @@ import { UpdateConfluenceSettingsDto } from './dto/update-confluence-settings.dt
 import { SkipAuth } from '../common/decorators/skip-auth.decorator';
 import { SuperAdminGuard } from '../common/guards/super-admin.guard';
 import { User } from './user.entity';
+import { ApiExcludeEndpoint } from '@nestjs/swagger';
 
 @Controller()
 export class UsersController {
@@ -32,12 +33,14 @@ export class UsersController {
 
   @Get('users')
   @UseGuards(SuperAdminGuard)
+  @ApiExcludeEndpoint()
   findAll() {
     return this.service.findAll();
   }
 
   @Patch('users/:id/super-admin')
   @UseGuards(SuperAdminGuard)
+  @ApiExcludeEndpoint()
   updateSuperAdmin(
     @Param('id', ParseIntPipe) id: number,
     @Body('isSuperAdmin') isSuperAdmin: boolean,
@@ -76,12 +79,14 @@ export class UsersController {
 
   @Get('projects/:projectId/members')
   @UseGuards(SuperAdminGuard)
+  @ApiExcludeEndpoint()
   getProjectMembers(@Param('projectId', ParseIntPipe) projectId: number) {
     return this.service.getProjectMembers(projectId);
   }
 
   @Post('projects/:projectId/members')
   @UseGuards(SuperAdminGuard)
+  @ApiExcludeEndpoint()
   addProjectMember(
     @Param('projectId', ParseIntPipe) projectId: number,
     @Body('userId') userId: number,
@@ -92,6 +97,7 @@ export class UsersController {
 
   @Patch('projects/:projectId/members/:userId')
   @UseGuards(SuperAdminGuard)
+  @ApiExcludeEndpoint()
   updateMemberRoles(
     @Param('projectId', ParseIntPipe) projectId: number,
     @Param('userId', ParseIntPipe) userId: number,
@@ -103,6 +109,7 @@ export class UsersController {
   @Delete('projects/:projectId/members/:userId')
   @HttpCode(HttpStatus.NO_CONTENT)
   @UseGuards(SuperAdminGuard)
+  @ApiExcludeEndpoint()
   removeProjectMember(
     @Param('projectId', ParseIntPipe) projectId: number,
     @Param('userId', ParseIntPipe) userId: number,

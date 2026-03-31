@@ -86,6 +86,7 @@ export default function GenerateFromJiraModal({ open, onClose, projectId, initia
   const [generating, setGenerating] = useState(false);
   const [genError, setGenError] = useState('');
   const [proposals, setProposals] = useState<EditableProposal[]>([]);
+  const [suggestedBackground, setSuggestedBackground] = useState<string | null>(null);
 
   // Creating
   const [creating, setCreating] = useState(false);
@@ -124,6 +125,7 @@ export default function GenerateFromJiraModal({ open, onClose, projectId, initia
       setGenerating(false);
       setGenError('');
       setProposals([]);
+      setSuggestedBackground(null);
       setCreatedIds([]);
       setExpanded(new Set());
     }
@@ -160,7 +162,8 @@ export default function GenerateFromJiraModal({ open, onClose, projectId, initia
         ticketRef: ticket?.id,
         profileId: profileId || undefined,
       });
-      setProposals(res.data.map((p) => ({ ...p, selected: true })));
+      setProposals(res.data.proposals.map((p) => ({ ...p, selected: true })));
+      setSuggestedBackground(res.data.suggestedBackground);
       setStep('review');
     } catch (e: any) {
       setGenError(e?.message ?? 'Generation failed');
@@ -189,6 +192,13 @@ export default function GenerateFromJiraModal({ open, onClose, projectId, initia
         created.push({ id: res.data.id, projectId: res.data.projectId, title: p.title });
       } catch {
         // skip failed individual creates
+      }
+    }
+    if (suggestedBackground && folderId) {
+      try {
+        await foldersApi.update(projectId, folderId as number, { background: suggestedBackground });
+      } catch {
+        // best-effort
       }
     }
     setCreatedIds(created);

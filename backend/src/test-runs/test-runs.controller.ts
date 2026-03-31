@@ -24,6 +24,7 @@ import { StorageService } from '../storage/storage.service';
 import { CreateTestRunDto } from './dto/create-test-run.dto';
 import { UpdateTestRunDto } from './dto/update-test-run.dto';
 import { UpdateTestRunItemDto } from './dto/update-test-run-item.dto';
+import { AddTestRunItemsDto } from './dto/add-test-run-items.dto';
 import { PostJiraCommentDto } from './dto/post-jira-comment.dto';
 import { RequireScope } from '../common/decorators/require-scope.decorator';
 import { Scope } from '../common/scopes';
@@ -41,6 +42,12 @@ export class TestRunsController {
   @RequireScope(Scope.READ_TEST_RUNS)
   findByProject(@Param('projectId', ParseIntPipe) projectId: number) {
     return this.service.findByProject(projectId);
+  }
+
+  @Get('test-cases/:id/test-runs')
+  @RequireScope(Scope.READ_TEST_RUNS, 'TestCase')
+  findByTestCase(@Param('id', ParseIntPipe) id: number) {
+    return this.service.findByTestCase(id);
   }
 
   @Post('projects/:projectId/test-runs')
@@ -84,6 +91,26 @@ export class TestRunsController {
     @Req() req: { user?: User },
   ) {
     return this.service.updateItem(id, dto, { id: req.user?.id ?? null, sub: req.user?.auth0Sub ?? null });
+  }
+
+  @Post('test-runs/:id/items')
+  @RequireScope(Scope.WRITE_TEST_RUNS, 'TestRun')
+  addItems(
+    @Param('id', ParseIntPipe) id: number,
+    @Body() dto: AddTestRunItemsDto,
+    @Req() req: { user?: User },
+  ) {
+    return this.service.addItems(id, dto.testCaseIds, { id: req.user?.id ?? null, sub: req.user?.auth0Sub ?? null });
+  }
+
+  @Delete('test-run-items/:id')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @RequireScope(Scope.EXECUTE_TEST_RUNS, 'TestRunItem')
+  removeItem(
+    @Param('id', ParseIntPipe) id: number,
+    @Req() req: { user?: User },
+  ) {
+    return this.service.removeItem(id, { id: req.user?.id ?? null, sub: req.user?.auth0Sub ?? null });
   }
 
   @Post('test-run-items/:id/artifacts')

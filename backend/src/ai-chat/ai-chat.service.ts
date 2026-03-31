@@ -40,12 +40,18 @@ export interface PendingProposalsPayload {
   folderId: number;
   folderName: string;
   ticketRef?: string;
+  suggestedBackground?: string;
 }
 
 export interface FolderOption {
   id: number;
   name: string;
   depth: number;
+}
+
+export interface PendingTestRunPayload {
+  testCases: { id: number; refId: string; title: string }[];
+  context: string;
 }
 
 export interface SendMessageResult {
@@ -55,6 +61,7 @@ export interface SendMessageResult {
   messageId: number;
   pendingProposals?: PendingProposalsPayload;
   pendingFolderOptions?: FolderOption[];
+  pendingTestRun?: PendingTestRunPayload;
 }
 
 @Injectable()
@@ -173,7 +180,7 @@ export class AiChatService {
     const jiraCreds = await this.resolveJiraCreds(userId);
 
     // 8. Run agentic tool-use loop
-    const { reply, references, knowledgeReferences, pendingProposals, pendingFolderOptions } = await this.runAgentLoop(session.projectId, contents, jiraCreds);
+    const { reply, references, knowledgeReferences, pendingProposals, pendingFolderOptions, pendingTestRun } = await this.runAgentLoop(session.projectId, contents, jiraCreds);
 
     // 8. Persist assistant message
     const assistantMsg = await this.messageRepo.save(
@@ -192,7 +199,7 @@ export class AiChatService {
       this.generateAndSaveTitle(sessionId, content, reply);
     }
 
-    return { reply, references, knowledgeReferences, messageId: assistantMsg.id, pendingProposals, pendingFolderOptions };
+    return { reply, references, knowledgeReferences, messageId: assistantMsg.id, pendingProposals, pendingFolderOptions, pendingTestRun };
   }
 
   // ── Agentic loop ──────────────────────────────────────────────────────────
@@ -201,11 +208,12 @@ export class AiChatService {
     projectId: number,
     contents: Content[],
     jiraCreds?: { token: string; baseUrl: string; userEmail?: string },
-  ): Promise<{ reply: string; references: MessageReference[]; knowledgeReferences: KnowledgeReference[]; pendingProposals?: PendingProposalsPayload; pendingFolderOptions?: FolderOption[] }> {
+  ): Promise<{ reply: string; references: MessageReference[]; knowledgeReferences: KnowledgeReference[]; pendingProposals?: PendingProposalsPayload; pendingFolderOptions?: FolderOption[]; pendingTestRun?: PendingTestRunPayload }> {
     const allReferences: MessageReference[] = [];
     const allKnowledgeRefs = new Map<number, KnowledgeReference>();
     let pendingProposals: PendingProposalsPayload | undefined;
     let pendingFolderOptions: FolderOption[] | undefined;
+    let pendingTestRun: PendingTestRunPayload | undefined;
     const MAX_ROUNDS = 7;
 
     for (let round = 0; round < MAX_ROUNDS; round++) {
@@ -222,7 +230,7 @@ export class AiChatService {
 
       if (!functionCalls || functionCalls.length === 0) {
         const reply = response.text ?? '';
-        return { reply, references: this.deduplicateReferences(allReferences), knowledgeReferences: [...allKnowledgeRefs.values()], pendingProposals, pendingFolderOptions };
+        return { reply, references: this.deduplicateReferences(allReferences), knowledgeReferences: [...allKnowledgeRefs.values()], pendingProposals, pendingFolderOptions, pendingTestRun };
       }
 
       // Append model's tool-call turn
@@ -237,6 +245,7 @@ export class AiChatService {
         if (result.knowledgeReferences) result.knowledgeReferences.forEach((r) => allKnowledgeRefs.set(r.id, r));
         if (result.pendingProposals) pendingProposals = result.pendingProposals;
         if (result.pendingFolderOptions) pendingFolderOptions = result.pendingFolderOptions;
+        if (result.pendingTestRun) pendingTestRun = result.pendingTestRun;
         responseParts.push({
           functionResponse: {
             name: fc.name,
@@ -255,6 +264,7 @@ export class AiChatService {
       knowledgeReferences: [...allKnowledgeRefs.values()],
       pendingProposals,
       pendingFolderOptions,
+      pendingTestRun,
     };
   }
 
@@ -265,7 +275,7 @@ export class AiChatService {
     name: string,
     args: Record<string, unknown>,
     jiraCreds?: { token: string; baseUrl: string; userEmail?: string },
-  ): Promise<{ output: string; references?: MessageReference[]; knowledgeReferences?: KnowledgeReference[]; pendingProposals?: PendingProposalsPayload; pendingFolderOptions?: FolderOption[] }> {
+  ): Promise<{ output: string; references?: MessageReference[]; knowledgeReferences?: KnowledgeReference[]; pendingProposals?: PendingProposalsPayload; pendingFolderOptions?: FolderOption[]; pendingTestRun?: PendingTestRunPayload }> {
     switch (name) {
       case 'search_test_cases': {
         const query = String(args.query ?? '');
@@ -343,7 +353,10 @@ export class AiChatService {
           ? `Suggested test cases for "${context}":\n` +
             hits.map((h) => `${h.refId}: ${h.title} [priority: ${h.priority}]`).join('\n')
           : `No test cases found relevant to "${context}".`;
-        return { output, references };
+        const pendingTestRun: PendingTestRunPayload | undefined = hits.length
+          ? { testCases: references.map((r) => ({ id: r.id, refId: r.refId, title: r.title })), context }
+          : undefined;
+        return { output, references, pendingTestRun };
       }
 
       case 'list_folders': {
@@ -413,7 +426,7 @@ export class AiChatService {
         if (!folderId) return { output: 'No folder ID provided. Cannot generate.' };
 
         try {
-          const proposals = await this.aiGenerationService.generateFromAC({
+          const { proposals, suggestedBackground } = await this.aiGenerationService.generateFromAC({
             projectId,
             acText,
             ticketRef,
@@ -426,7 +439,7 @@ export class AiChatService {
 
           return {
             output: `Generated ${proposals.length} test case proposal(s) for folder "${folderName}". They are now shown to the user for review in the chat panel.`,
-            pendingProposals: { proposals, folderId, folderName, ticketRef },
+            pendingProposals: { proposals, folderId, folderName, ticketRef, ...(suggestedBackground ? { suggestedBackground } : {}) },
           };
         } catch (err: any) {
           this.logger.error(`generate_test_cases tool error: ${err.message}`);

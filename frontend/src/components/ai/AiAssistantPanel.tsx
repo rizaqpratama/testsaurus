@@ -6,9 +6,11 @@ import { usePathname } from 'next/navigation';
 import ReactMarkdown from 'react-markdown';
 import { useAppStore } from '@/store';
 import { aiChatApi } from '@/lib/api/ai-chat';
-import type { ChatSession, ChatMessage, MessageReference, KnowledgeReference, PendingProposalsPayload, FolderOption } from '@/lib/api/ai-chat';
+import type { ChatSession, ChatMessage, MessageReference, KnowledgeReference, PendingProposalsPayload, FolderOption, PendingTestRunPayload } from '@/lib/api/ai-chat';
 import type { ProposedTestCase } from '@/lib/api/ai-generation';
 import { testCasesApi } from '@/lib/api/test-cases';
+import { testRunsApi } from '@/lib/api/test-runs';
+import { foldersApi } from '@/lib/api/folders';
 import Spinner from '@/components/ui/Spinner';
 import { cn } from '@/lib/cn';
 
@@ -381,6 +383,13 @@ function ProposalReviewCard({
         // skip individual failures silently
       }
     }
+    if (payload.suggestedBackground && payload.folderId) {
+      try {
+        await foldersApi.update(projectId, payload.folderId, { background: payload.suggestedBackground });
+      } catch {
+        // best-effort
+      }
+    }
     setCreatedTcs(created);
     setCreating(false);
   }
@@ -541,6 +550,202 @@ function ProposalReviewCard({
   );
 }
 
+// ─── Test run review card ─────────────────────────────────────────────────────
+
+function TestRunReviewCard({
+  payload,
+  projectId,
+  onDismiss,
+}: {
+  payload: PendingTestRunPayload;
+  projectId: number;
+  onDismiss: () => void;
+}) {
+  const [name, setName] = useState(() => `Test Run — ${payload.context.slice(0, 40)}`);
+  const [testCases, setTestCases] = useState(payload.testCases);
+  const [creating, setCreating] = useState(false);
+  const [createdRunId, setCreatedRunId] = useState<number | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  // Search state
+  const [searchQ, setSearchQ] = useState('');
+  const [searchResults, setSearchResults] = useState<any[]>([]);
+  const [searching, setSearching] = useState(false);
+
+  useEffect(() => {
+    if (searchQ.trim().length < 2) {
+      setSearchResults([]);
+      return;
+    }
+    const timer = setTimeout(async () => {
+      setSearching(true);
+      try {
+        const res = await testCasesApi.listByProject(projectId, { q: searchQ, limit: 10 });
+        setSearchResults(res.data.filter((tc: any) => !testCases.find(existing => existing.id === tc.id)));
+      } catch {
+        setSearchResults([]);
+      } finally {
+        setSearching(false);
+      }
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [searchQ, projectId, testCases]);
+
+  async function handleCreate() {
+    if (!name.trim()) return;
+    setCreating(true);
+    setError(null);
+    try {
+      const res = await testRunsApi.create(projectId, {
+        name: name.trim(),
+        testCaseIds: testCases.map((tc) => tc.id),
+      });
+      setCreatedRunId(res.data.id);
+    } catch (err: any) {
+      setError(err?.message ?? 'Failed to create test run');
+    } finally {
+      setCreating(false);
+    }
+  }
+
+  return (
+    <div className="w-full mt-1 rounded-xl border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-800/50 overflow-hidden text-sm">
+      {/* Header */}
+      <div className="flex items-center justify-between px-3 py-2 border-b border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900/50">
+        <div className="flex items-center gap-1.5 text-xs font-medium text-gray-700 dark:text-gray-300">
+          <span className="text-green-500">▶</span>
+          <span>
+            {createdRunId
+              ? 'Test run created'
+              : `${testCases.length} test case${testCases.length !== 1 ? 's' : ''} suggested`}
+          </span>
+        </div>
+        <button
+          onClick={onDismiss}
+          className="text-gray-400 hover:text-gray-600 dark:hover:text-gray-300 text-[11px]"
+        >
+          ✕
+        </button>
+      </div>
+
+      {createdRunId ? (
+        /* Success state */
+        <div className="px-3 py-3 flex flex-col gap-2">
+          <div className="flex items-center gap-1.5 text-xs text-green-600 dark:text-green-400">
+            <svg className="w-3.5 h-3.5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
+            </svg>
+            <span>Test run created successfully</span>
+          </div>
+          <a
+            href={`/projects/${projectId}/test-runs/${createdRunId}`}
+            className="text-xs text-blue-600 dark:text-blue-400 hover:underline"
+          >
+            Open test run →
+          </a>
+          <div className="flex justify-end pt-1">
+            <button
+              onClick={onDismiss}
+              className="text-xs px-2.5 py-1 rounded-md border border-gray-200 dark:border-gray-700 text-gray-600 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-800"
+            >
+              Dismiss
+            </button>
+          </div>
+        </div>
+      ) : (
+        <>
+          {/* Test case list */}
+          <div className="max-h-40 overflow-y-auto divide-y divide-gray-100 dark:divide-gray-800">
+            {testCases.map((tc) => (
+              <div key={tc.id} className="flex items-center gap-2 px-3 py-1.5 group hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors">
+                <span className="text-[11px] font-mono text-brand-600 dark:text-brand-400 shrink-0">{tc.refId}</span>
+                <span className="text-[11px] text-gray-700 dark:text-gray-300 truncate flex-1">{tc.title}</span>
+                <button
+                  type="button"
+                  onClick={() => setTestCases((prev) => prev.filter((t) => t.id !== tc.id))}
+                  className="text-gray-400 hover:text-red-500 opacity-0 group-hover:opacity-100 transition-opacity p-0.5 rounded"
+                  title="Remove"
+                >
+                  <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                    <path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/><line x1="10" x2="10" y1="11" y2="17"/><line x1="14" x2="14" y1="11" y2="17"/>
+                  </svg>
+                </button>
+              </div>
+            ))}
+            {testCases.length === 0 && (
+              <div className="text-center py-4 text-xs text-gray-500">No test cases selected</div>
+            )}
+          </div>
+
+          <div className="px-3 pb-2 pt-1 border-t border-gray-100 dark:border-gray-800 relative">
+            <div className="relative">
+              <input
+                type="text"
+                value={searchQ}
+                onChange={(e) => setSearchQ(e.target.value)}
+                placeholder="Search to add test case…"
+                className="w-full text-xs rounded border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 px-2 py-1 outline-none focus:ring-1 focus:ring-green-400"
+              />
+              {searching && (
+                <div className="absolute right-2 top-1.5 opacity-50"><Spinner className="w-3 h-3" /></div>
+              )}
+            </div>
+            {searchResults.length > 0 && (
+              <div className="absolute z-10 left-3 right-3 top-full mt-1 max-h-48 overflow-y-auto rounded-md border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 shadow-lg p-1 text-xs">
+                {searchResults.map((tc) => (
+                  <button
+                    key={tc.id}
+                    onClick={() => {
+                      setTestCases((prev) => [...prev, tc]);
+                      setSearchQ('');
+                      setSearchResults([]);
+                    }}
+                    className="flex flex-col w-full text-left px-2 py-1.5 rounded hover:bg-gray-100 dark:hover:bg-gray-700 truncate"
+                  >
+                    <span className="font-mono text-[10px] text-brand-600 dark:text-brand-400">{tc.refId}</span>
+                    <span className="truncate">{tc.title}</span>
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+
+          {/* Name input + footer */}
+          <div className="px-3 py-2 border-t border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900/50 flex flex-col gap-2">
+            <input
+              type="text"
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              placeholder="Test run name"
+              className="w-full text-xs rounded-md border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-800 px-2.5 py-1.5 text-gray-900 dark:text-gray-100 outline-none focus:ring-1 focus:ring-green-400"
+            />
+            {error && <p className="text-[11px] text-red-500">{error}</p>}
+            <div className="flex items-center justify-between gap-2">
+              <button
+                onClick={onDismiss}
+                className="text-[11px] text-gray-400 hover:text-gray-600 dark:hover:text-gray-300"
+              >
+                Dismiss
+              </button>
+              <button
+                onClick={handleCreate}
+                disabled={creating || !name.trim()}
+                className="flex items-center gap-1.5 text-xs px-3 py-1.5 rounded-lg bg-green-600 hover:bg-green-700 disabled:bg-gray-300 dark:disabled:bg-gray-700 text-white font-medium transition-colors"
+              >
+                {creating ? (
+                  <><Spinner className="w-3 h-3" /> Creating…</>
+                ) : (
+                  'Create Test Run'
+                )}
+              </button>
+            </div>
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
+
 // ─── Main panel ───────────────────────────────────────────────────────────────
 
 export default function AiAssistantPanel() {
@@ -559,6 +764,7 @@ export default function AiAssistantPanel() {
   const [deletingId, setDeletingId] = useState<number | null>(null);
   const [pendingProposalsMap, setPendingProposalsMap] = useState<Map<number, PendingProposalsPayload>>(new Map());
   const [pendingFolderOptionsMap, setPendingFolderOptionsMap] = useState<Map<number, FolderOption[]>>(new Map());
+  const [pendingTestRunMap, setPendingTestRunMap] = useState<Map<number, PendingTestRunPayload>>(new Map());
 
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
@@ -608,6 +814,7 @@ export default function AiAssistantPanel() {
     setMessages([]);
     setPendingProposalsMap(new Map());
     setPendingFolderOptionsMap(new Map());
+    setPendingTestRunMap(new Map());
     try {
       const res = await aiChatApi.getSession(session.id);
       setMessages(res.data.messages);
@@ -622,6 +829,7 @@ export default function AiAssistantPanel() {
     setInput('');
     setPendingProposalsMap(new Map());
     setPendingFolderOptionsMap(new Map());
+    setPendingTestRunMap(new Map());
     setView('chat');
   }, []);
 
@@ -656,7 +864,7 @@ export default function AiAssistantPanel() {
       }
 
       const res = await aiChatApi.sendMessage(sessionId, trimmed, testCaseId ? { testCaseId } : undefined);
-      const { reply, references, knowledgeReferences, messageId, pendingProposals, pendingFolderOptions } = res.data;
+      const { reply, references, knowledgeReferences, messageId, pendingProposals, pendingFolderOptions, pendingTestRun } = res.data;
 
       const assistantMsg: ChatMessage = {
         id: messageId,
@@ -682,6 +890,15 @@ export default function AiAssistantPanel() {
         setPendingFolderOptionsMap((prev) => {
           const next = new Map(prev);
           next.set(messageId, pendingFolderOptions);
+          return next;
+        });
+      }
+
+      // Store pending test run keyed by the assistant message ID
+      if (pendingTestRun) {
+        setPendingTestRunMap((prev) => {
+          const next = new Map(prev);
+          next.set(messageId, pendingTestRun);
           return next;
         });
       }
@@ -876,8 +1093,8 @@ export default function AiAssistantPanel() {
                         className="opacity-0 group-hover:opacity-100 text-gray-400 hover:text-red-500 p-1 rounded shrink-0 transition-opacity"
                         title="Delete"
                       >
-                        <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+                        <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
+                          <path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/><line x1="10" x2="10" y1="11" y2="17"/><line x1="14" x2="14" y1="11" y2="17"/>
                         </svg>
                       </button>
                     </div>
@@ -935,6 +1152,19 @@ export default function AiAssistantPanel() {
                         projectId={projectId}
                         onDismiss={() =>
                           setPendingProposalsMap((prev) => {
+                            const next = new Map(prev);
+                            next.delete(msg.id);
+                            return next;
+                          })
+                        }
+                      />
+                    )}
+                    {msg.role === 'assistant' && pendingTestRunMap.has(msg.id) && (
+                      <TestRunReviewCard
+                        payload={pendingTestRunMap.get(msg.id)!}
+                        projectId={projectId}
+                        onDismiss={() =>
+                          setPendingTestRunMap((prev) => {
                             const next = new Map(prev);
                             next.delete(msg.id);
                             return next;

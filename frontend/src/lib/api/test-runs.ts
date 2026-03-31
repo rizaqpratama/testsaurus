@@ -15,6 +15,11 @@ export const testRunsApi = {
   list: (projectId: number) =>
     api.get<ApiResponse<TestRun[]>>(`/projects/${projectId}/test-runs`),
 
+  listByTestCase: (testCaseId: number) =>
+    api.get<ApiResponse<{ id: number; name: string; status: string; executionStatus: string; createdAt: string }[]>>(
+      `/test-cases/${testCaseId}/test-runs`,
+    ),
+
   get: (id: number) =>
     api.get<ApiResponse<TestRun>>(`/test-runs/${id}`),
 
@@ -34,6 +39,11 @@ export const testRunsApi = {
     id: number,
     data: { executionStatus?: ExecutionStatus; assignedTo?: string; notes?: string; stepStatuses?: string },
   ) => api.patch<ApiResponse<TestRunItem>>(`/test-run-items/${id}`, data),
+
+  addItems: (id: number, testCaseIds: number[]) =>
+    api.post<ApiResponse<TestRunItem[]>>(`/test-runs/${id}/items`, { testCaseIds }),
+
+  removeItem: (itemId: number) => api.delete<void>(`/test-run-items/${itemId}`),
 
   uploadArtifact: async (itemId: number, file: File, stepIndex?: number): Promise<ApiResponse<TestRunArtifact>> => {
     const formData = new FormData();
