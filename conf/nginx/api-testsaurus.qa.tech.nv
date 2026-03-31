@@ -2,6 +2,8 @@ server {
     listen 80;
     server_name api-testsaurus.qa.tech.nv;
 
+    client_max_body_size 50M;
+
     location / {
         proxy_pass http://localhost:3001;
         proxy_http_version 1.1;
