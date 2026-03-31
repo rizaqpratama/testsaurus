@@ -25,7 +25,7 @@ services:
     env_file: .env
     environment:
       NODE_ENV: ${NODE_ENV}
-      PORT: ${PORT}
+      PORT: ${BACKEND_PORT}
       FRONTEND_URL: ${FRONTEND_URL}
       DB_HOST: postgres
       DB_PORT: ${DB_PORT}
@@ -42,7 +42,7 @@ services:
       - default
       - minio_minionetwork
     ports:
-      - "3001:3001"
+      - "${BACKEND_PORT}:${BACKEND_PORT}"
     depends_on:
       postgres:
         condition: service_healthy
@@ -56,13 +56,14 @@ services:
         NEXT_PUBLIC_API_URL: https://api-testsaurus.qa.tech.nv/api/v1
     env_file: .env
     environment:
+      PORT: ${FRONTEND_PORT}
       APP_BASE_URL: ${APP_BASE_URL}
       AUTH0_DOMAIN: ${AUTH0_DOMAIN}
       AUTH0_CLIENT_ID: ${AUTH0_CLIENT_ID}
       AUTH0_CLIENT_SECRET: ${AUTH0_CLIENT_SECRET}
       AUTH0_SECRET: ${AUTH0_SECRET}
     ports:
-      - "3000:3000"
+      - "${FRONTEND_PORT}:${FRONTEND_PORT}"
     depends_on:
       - backend
     restart: unless-stopped
