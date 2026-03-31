@@ -6,7 +6,7 @@ import { usePathname } from 'next/navigation';
 import ReactMarkdown from 'react-markdown';
 import { useAppStore } from '@/store';
 import { aiChatApi } from '@/lib/api/ai-chat';
-import type { ChatSession, ChatMessage, MessageReference, PendingProposalsPayload, FolderOption } from '@/lib/api/ai-chat';
+import type { ChatSession, ChatMessage, MessageReference, KnowledgeReference, PendingProposalsPayload, FolderOption } from '@/lib/api/ai-chat';
 import type { ProposedTestCase } from '@/lib/api/ai-generation';
 import { testCasesApi } from '@/lib/api/test-cases';
 import Spinner from '@/components/ui/Spinner';
@@ -204,6 +204,36 @@ function ReferenceChips({
   );
 }
 
+// ─── Knowledge reference chips ────────────────────────────────────────────────
+
+function KnowledgeReferenceChips({
+  references,
+  projectId,
+  onNavigate,
+}: {
+  references: KnowledgeReference[];
+  projectId: number;
+  onNavigate: () => void;
+}) {
+  if (!references.length) return null;
+  return (
+    <div className="flex flex-wrap gap-1 mt-1">
+      {references.map((r) => (
+        <Link
+          key={r.id}
+          href={`/projects/${projectId}/knowledge/${r.id}`}
+          onClick={onNavigate}
+          title={r.name}
+          className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-medium bg-teal-50 text-teal-700 dark:bg-teal-900/30 dark:text-teal-300 hover:bg-teal-100 dark:hover:bg-teal-800/40 border border-teal-200 dark:border-teal-700/40 transition-colors"
+        >
+          <span>⬡</span>
+          {r.name}
+        </Link>
+      ))}
+    </div>
+  );
+}
+
 // ─── Message bubble ───────────────────────────────────────────────────────────
 
 function MessageBubble({
@@ -235,6 +265,15 @@ function MessageBubble({
         <div className="w-full mt-1">
           <ReferenceChips
             references={message.references}
+            projectId={projectId}
+            onNavigate={onNavigate}
+          />
+        </div>
+      )}
+      {!isUser && message.knowledgeReferences && message.knowledgeReferences.length > 0 && (
+        <div className="w-full">
+          <KnowledgeReferenceChips
+            references={message.knowledgeReferences}
             projectId={projectId}
             onNavigate={onNavigate}
           />
@@ -598,6 +637,7 @@ export default function AiAssistantPanel() {
       role: 'user',
       content: trimmed,
       references: null,
+      knowledgeReferences: null,
       createdAt: new Date().toISOString(),
     };
     setMessages((prev) => [...prev, tempUserMsg]);
@@ -616,13 +656,14 @@ export default function AiAssistantPanel() {
       }
 
       const res = await aiChatApi.sendMessage(sessionId, trimmed, testCaseId ? { testCaseId } : undefined);
-      const { reply, references, messageId, pendingProposals, pendingFolderOptions } = res.data;
+      const { reply, references, knowledgeReferences, messageId, pendingProposals, pendingFolderOptions } = res.data;
 
       const assistantMsg: ChatMessage = {
         id: messageId,
         role: 'assistant',
         content: reply,
         references: references.length > 0 ? references : null,
+        knowledgeReferences: knowledgeReferences.length > 0 ? knowledgeReferences : null,
         createdAt: new Date().toISOString(),
       };
       setMessages((prev) => [...prev, assistantMsg]);
@@ -660,6 +701,7 @@ export default function AiAssistantPanel() {
         role: 'assistant',
         content: err?.message ?? 'Something went wrong. Please try again.',
         references: null,
+        knowledgeReferences: null,
         createdAt: new Date().toISOString(),
       };
       setMessages((prev) => [...prev, errorMsg]);

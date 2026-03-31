@@ -40,19 +40,30 @@ export class JiraService {
     return baseUrl.includes('.atlassian.net') ? '3' : '2';
   }
 
-  async getTicket(ticketId: string): Promise<JiraTicket> {
-    if (!this.isEnabled) {
+  async getTicket(
+    ticketId: string,
+    creds?: { token: string; baseUrl: string; userEmail?: string },
+  ): Promise<JiraTicket> {
+    // Prefer caller-supplied credentials; fall back to env-var credentials
+    const baseUrl = creds?.baseUrl ? creds.baseUrl.replace(/\/$/, '') : this.baseUrl;
+    const authHeader = creds
+      ? (creds.baseUrl.includes('.atlassian.net') && creds.userEmail
+          ? `Basic ${Buffer.from(`${creds.userEmail}:${creds.token}`).toString('base64')}`
+          : `Bearer ${creds.token}`)
+      : this.authHeader;
+
+    if (!baseUrl || !authHeader) {
       throw new ServiceUnavailableException('Jira integration not configured');
     }
 
-    const v = this.apiVersion(this.baseUrl!);
-    const url = `${this.baseUrl}/rest/api/${v}/issue/${encodeURIComponent(ticketId)}?fields=summary,description,customfield_10016,customfield_10014`;
+    const v = this.apiVersion(baseUrl);
+    const url = `${baseUrl}/rest/api/${v}/issue/${encodeURIComponent(ticketId)}?fields=summary,description,customfield_10016,customfield_10014`;
 
     let body: any;
     try {
       const res = await fetch(url, {
         headers: {
-          Authorization: this.authHeader!,
+          Authorization: authHeader,
           Accept: 'application/json',
         },
       });
@@ -77,7 +88,7 @@ export class JiraService {
       id: ticketId,
       summary: fields.summary ?? ticketId,
       acceptanceCriteria: ac,
-      url: `${this.baseUrl}/browse/${ticketId}`,
+      url: `${baseUrl}/browse/${ticketId}`,
     };
   }
 

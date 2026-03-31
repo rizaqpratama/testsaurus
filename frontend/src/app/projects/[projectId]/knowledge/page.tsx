@@ -1,6 +1,9 @@
 'use client';
 
 import { useState, useEffect, use, useRef } from 'react';
+import Link from 'next/link';
+import ReactMarkdown from 'react-markdown';
+import remarkGfm from 'remark-gfm';
 import { productKnowledgeApi } from '@/lib/api/product-knowledge';
 import type { KnowledgeDocument } from '@/lib/api/product-knowledge';
 import Button from '@/components/ui/Button';
@@ -282,6 +285,9 @@ export default function KnowledgePage({ params }: { params: Promise<{ projectId:
   const [editingId, setEditingId] = useState<number | null>(null);
   const [deletingId, setDeletingId] = useState<number | null>(null);
   const [reindexingId, setReindexingId] = useState<number | null>(null);
+  const [viewingId, setViewingId] = useState<number | null>(null);
+  const [contentMap, setContentMap] = useState<Record<number, string>>({});
+  const [loadingContentId, setLoadingContentId] = useState<number | null>(null);
 
   async function loadDocs() {
     setLoading(true);
@@ -302,6 +308,22 @@ export default function KnowledgePage({ params }: { params: Promise<{ projectId:
       loadDocs();
     } finally {
       setDeletingId(null);
+    }
+  }
+
+  async function handleToggleContent(id: number) {
+    if (viewingId === id) {
+      setViewingId(null);
+      return;
+    }
+    setViewingId(id);
+    if (contentMap[id] !== undefined) return;
+    setLoadingContentId(id);
+    try {
+      const res = await productKnowledgeApi.getContent(id);
+      setContentMap((prev) => ({ ...prev, [id]: res.data.content }));
+    } finally {
+      setLoadingContentId(null);
     }
   }
 
@@ -378,44 +400,91 @@ export default function KnowledgePage({ params }: { params: Promise<{ projectId:
                   />
                 </div>
               ) : (
-                <div className="px-5 py-4 flex items-start justify-between gap-4">
-                  <div className="flex-1 min-w-0">
-                    <div className="flex items-center gap-2 mb-0.5 flex-wrap">
-                      <span className="text-sm font-semibold text-gray-900 dark:text-gray-100">{doc.name}</span>
-                      <span className={cn('text-[10px] font-medium px-1.5 py-0.5 rounded-full', SOURCE_COLORS[doc.sourceType])}>
-                        {SOURCE_LABELS[doc.sourceType]}
-                      </span>
+                <>
+                  <div className="px-5 py-4 flex items-start justify-between gap-4">
+                    <div className="flex-1 min-w-0">
+                      <div className="flex items-center gap-2 mb-0.5 flex-wrap">
+                        <Link
+                          href={`/projects/${projectId}/knowledge/${doc.id}`}
+                          className="text-sm font-semibold text-gray-900 dark:text-gray-100 hover:text-purple-600 dark:hover:text-purple-400 transition-colors"
+                        >
+                          {doc.name}
+                        </Link>
+                        <span className={cn('text-[10px] font-medium px-1.5 py-0.5 rounded-full', SOURCE_COLORS[doc.sourceType])}>
+                          {SOURCE_LABELS[doc.sourceType]}
+                        </span>
+                      </div>
+                      {doc.description && (
+                        <p className="text-xs text-gray-500 dark:text-gray-400 mt-0.5">{doc.description}</p>
+                      )}
+                      {doc.sourceType === 'confluence' && doc.sourceUrl && (
+                        <a
+                          href={doc.sourceUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="text-xs text-teal-600 dark:text-teal-400 hover:underline mt-0.5 block truncate"
+                        >
+                          {doc.sourceUrl}
+                        </a>
+                      )}
+                      <div className="flex items-center gap-3 mt-1.5 text-[11px] text-gray-400 dark:text-gray-500">
+                        <span>{doc.chunkCount} chunk{doc.chunkCount !== 1 ? 's' : ''}</span>
+                        <span>·</span>
+                        <span>Indexed: {formatDate(doc.indexedAt)}</span>
+                      </div>
                     </div>
-                    {doc.description && (
-                      <p className="text-xs text-gray-500 dark:text-gray-400 mt-0.5">{doc.description}</p>
-                    )}
-                    <div className="flex items-center gap-3 mt-1.5 text-[11px] text-gray-400 dark:text-gray-500">
-                      <span>{doc.chunkCount} chunk{doc.chunkCount !== 1 ? 's' : ''}</span>
-                      <span>·</span>
-                      <span>Indexed: {formatDate(doc.indexedAt)}</span>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <Button
+                        variant="secondary"
+                        size="sm"
+                        onClick={() => handleToggleContent(doc.id)}
+                        disabled={loadingContentId === doc.id}
+                      >
+                        {loadingContentId === doc.id ? 'Loading…' : viewingId === doc.id ? 'Hide' : 'View'}
+                      </Button>
+                      <Button variant="secondary" size="sm" onClick={() => setEditingId(doc.id)}>Edit</Button>
+                      <Button
+                        variant="secondary"
+                        size="sm"
+                        onClick={() => handleReindex(doc.id)}
+                        disabled={reindexingId === doc.id}
+                      >
+                        {reindexingId === doc.id ? 'Indexing…' : 'Reindex'}
+                      </Button>
+                      <Button
+                        variant="secondary"
+                        size="sm"
+                        onClick={() => handleDelete(doc.id)}
+                        disabled={deletingId === doc.id}
+                        className="text-red-500 hover:text-red-700 border-red-200 dark:border-red-800/40 hover:border-red-300"
+                      >
+                        {deletingId === doc.id ? 'Deleting…' : 'Delete'}
+                      </Button>
                     </div>
                   </div>
-                  <div className="flex items-center gap-1.5 shrink-0">
-                    <Button variant="secondary" size="sm" onClick={() => setEditingId(doc.id)}>Edit</Button>
-                    <Button
-                      variant="secondary"
-                      size="sm"
-                      onClick={() => handleReindex(doc.id)}
-                      disabled={reindexingId === doc.id}
-                    >
-                      {reindexingId === doc.id ? 'Indexing…' : 'Reindex'}
-                    </Button>
-                    <Button
-                      variant="secondary"
-                      size="sm"
-                      onClick={() => handleDelete(doc.id)}
-                      disabled={deletingId === doc.id}
-                      className="text-red-500 hover:text-red-700 border-red-200 dark:border-red-800/40 hover:border-red-300"
-                    >
-                      {deletingId === doc.id ? 'Deleting…' : 'Delete'}
-                    </Button>
-                  </div>
-                </div>
+                  {viewingId === doc.id && (
+                    <div className="border-t border-gray-100 dark:border-gray-700/50 px-5 py-4">
+                      {contentMap[doc.id] ? (
+                        <div className="max-h-96 overflow-y-auto rounded-md bg-gray-50 dark:bg-gray-800/50 px-4 py-3
+                          prose prose-sm dark:prose-invert max-w-none
+                          prose-headings:text-gray-900 dark:prose-headings:text-gray-100
+                          prose-p:text-gray-700 dark:prose-p:text-gray-300
+                          prose-a:text-indigo-600 dark:prose-a:text-indigo-400
+                          prose-code:bg-gray-200 dark:prose-code:bg-gray-700 prose-code:px-1 prose-code:rounded prose-code:text-xs prose-code:before:content-none prose-code:after:content-none
+                          prose-pre:bg-gray-200 dark:prose-pre:bg-gray-700
+                          prose-blockquote:border-purple-300 dark:prose-blockquote:border-purple-700
+                          prose-table:text-xs prose-th:bg-gray-100 dark:prose-th:bg-gray-700/50
+                          prose-strong:text-gray-900 dark:prose-strong:text-gray-100">
+                          <ReactMarkdown remarkPlugins={[remarkGfm]}>
+                            {contentMap[doc.id]}
+                          </ReactMarkdown>
+                        </div>
+                      ) : (
+                        <p className="text-xs text-gray-400 dark:text-gray-500 italic">No content indexed yet.</p>
+                      )}
+                    </div>
+                  )}
+                </>
               )}
             </div>
           ))}

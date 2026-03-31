@@ -1,4 +1,4 @@
-import { api } from './client';
+import { api, getAuthHeaders } from './client';
 import type { ApiResponse } from '@/types';
 
 export interface KnowledgeDocument {
@@ -49,6 +49,7 @@ export const productKnowledgeApi = {
     formData.append('file', file);
     const res = await fetch(`${BASE_URL}/projects/${projectId}/knowledge/upload`, {
       method: 'POST',
+      headers: getAuthHeaders(),
       body: formData,
     });
     if (!res.ok) {
@@ -63,6 +64,9 @@ export const productKnowledgeApi = {
 
   delete: (id: number) =>
     api.delete<void>(`/knowledge/${id}`),
+
+  getContent: (id: number) =>
+    api.get<ApiResponse<{ content: string }>>(`/knowledge/${id}/content`),
 
   reindex: (id: number) =>
     api.post<ApiResponse<ReindexResult>>(`/knowledge/${id}/reindex`, {}),

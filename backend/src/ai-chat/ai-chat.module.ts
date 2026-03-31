@@ -11,6 +11,7 @@ import { AiGenerationModule } from '../ai-generation/ai-generation.module';
 import { FoldersModule } from '../folders/folders.module';
 import { GenerationProfilesModule } from '../generation-profiles/generation-profiles.module';
 import { JiraModule } from '../jira/jira.module';
+import { UsersModule } from '../users/users.module';
 
 @Module({
   imports: [
@@ -22,6 +23,7 @@ import { JiraModule } from '../jira/jira.module';
     FoldersModule,
     GenerationProfilesModule,
     JiraModule,
+    UsersModule,
   ],
   providers: [AiChatService],
   controllers: [AiChatController],

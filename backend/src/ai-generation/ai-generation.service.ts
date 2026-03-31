@@ -121,8 +121,9 @@ export class AiGenerationService {
     projectId: number;
     ticketId: string;
     profileId?: number;
+    jiraCreds?: { token: string; baseUrl: string; userEmail?: string };
   }): Promise<{ ticket: { id: string; summary: string; acceptanceCriteria: string | null; url: string }; proposed: ProposedTestCase[] }> {
-    const ticket = await this.jiraService.getTicket(params.ticketId);
+    const ticket = await this.jiraService.getTicket(params.ticketId, params.jiraCreds);
     const acText = ticket.acceptanceCriteria || ticket.summary;
     const proposed = await this.generateFromAC({
       projectId: params.projectId,

@@ -19,6 +19,7 @@ interface Props {
   open: boolean;
   onClose: () => void;
   projectId: number;
+  initialFolderId?: number;
 }
 
 type Step = 'source' | 'review' | 'done';
@@ -26,6 +27,15 @@ type SourceTab = 'jira' | 'paste';
 
 interface EditableProposal extends ProposedTestCase {
   selected: boolean;
+}
+
+// ── Extract ticket ID from URL or raw ID ──────────────────────────────────
+
+function extractTicketId(input: string): string {
+  const trimmed = input.trim();
+  // Match /browse/PROJ-123 or /PROJ-123 at end of URL
+  const match = trimmed.match(/\/browse\/([A-Z][A-Z0-9_]+-\d+)/i) || trimmed.match(/([A-Z][A-Z0-9_]+-\d+)$/i);
+  return match ? match[1].toUpperCase() : trimmed;
 }
 
 // ── Flatten folder tree ────────────────────────────────────────────────────
@@ -50,7 +60,7 @@ const PRIORITY_STYLES: Record<string, string> = {
 
 const PRIORITIES = ['low', 'medium', 'high', 'critical'] as const;
 
-export default function GenerateFromJiraModal({ open, onClose, projectId }: Props) {
+export default function GenerateFromJiraModal({ open, onClose, projectId, initialFolderId }: Props) {
   const router = useRouter();
 
   // Steps
@@ -88,8 +98,13 @@ export default function GenerateFromJiraModal({ open, onClose, projectId }: Prop
   useEffect(() => {
     if (!open) return;
     foldersApi.getTree(projectId).then((r) => {
-      setFolders(flattenFolders(r.data));
-      if (r.data.length > 0) setFolderId(r.data[0].id);
+      const flat = flattenFolders(r.data);
+      setFolders(flat);
+      if (initialFolderId && flat.some((f) => f.id === initialFolderId)) {
+        setFolderId(initialFolderId);
+      } else if (flat.length > 0) {
+        setFolderId(flat[0].id);
+      }
     }).catch(() => {});
     generationProfilesApi.list(projectId).then((r) => {
       setProfiles(r.data);
@@ -122,7 +137,7 @@ export default function GenerateFromJiraModal({ open, onClose, projectId }: Prop
     setFetchError('');
     setTicket(null);
     try {
-      const res = await aiGenerationApi.fetchJiraTicket(projectId, ticketId.trim());
+      const res = await aiGenerationApi.fetchJiraTicket(projectId, extractTicketId(ticketId));
       setTicket(res.data);
       if (res.data.acceptanceCriteria) setAcText(res.data.acceptanceCriteria);
     } catch (e: any) {
