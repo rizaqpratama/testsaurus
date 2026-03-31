@@ -40,7 +40,7 @@ services:
       GOOGLE_API_KEY: ${GOOGLE_API_KEY}
     networks:
       - default
-      - minio_default
+      - minio_minionetwork
     ports:
       - "3001:3001"
     depends_on:
@@ -72,5 +72,5 @@ volumes:
 
 networks:
   default: {}
-  minio_default:
+  minio_minionetwork:
     external: true
