@@ -8,6 +8,7 @@ import { parseSteps, colorizeStep, compileScenarioOutline, expandEmbeddedCalls }
 import type { ExpandedStep } from '@/lib/gherkin';
 import Button from '@/components/ui/Button';
 import JiraCommentModal from './JiraCommentModal';
+import Link from 'next/link';
 
 const BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001/api/v1';
 
@@ -340,8 +341,17 @@ function ItemRow({ item, onUpdate, embeddedMap }: {
             <polyline points="9 18 15 12 9 6" />
           </svg>
         </button>
-        <span className="text-xs font-mono text-gray-400 shrink-0">{tc?.refId}</span>
-        <span className="text-sm text-gray-800 dark:text-gray-200 flex-1 truncate">{tc?.title}</span>
+        {tc ? (
+          <Link href={`/projects/${tc.projectId}/test-cases/${tc.id}`} className="flex items-center gap-2 flex-1 min-w-0 group" title="View test case details">
+            <span className="text-xs font-mono text-gray-400 shrink-0 group-hover:text-blue-500 transition-colors">{tc.refId}</span>
+            <span className="text-sm text-gray-800 dark:text-gray-200 truncate group-hover:text-blue-600 dark:group-hover:text-blue-400 transition-colors">{tc.title}</span>
+          </Link>
+        ) : (
+          <div className="flex items-center gap-2 flex-1 min-w-0">
+            <span className="text-xs font-mono text-gray-400 shrink-0">Unknown</span>
+            <span className="text-sm text-gray-500 truncate">Test Case not found</span>
+          </div>
+        )}
 
         {totalSteps > 0 && (
           <span className="hidden sm:inline text-xs text-gray-400 dark:text-gray-500 shrink-0">

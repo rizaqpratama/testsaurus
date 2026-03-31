@@ -43,6 +43,12 @@ export class TestRunsController {
     return this.service.findByProject(projectId);
   }
 
+  @Get('test-cases/:id/test-runs')
+  @RequireScope(Scope.READ_TEST_RUNS, 'TestCase')
+  findByTestCase(@Param('id', ParseIntPipe) id: number) {
+    return this.service.findByTestCase(id);
+  }
+
   @Post('projects/:projectId/test-runs')
   @RequireScope(Scope.WRITE_TEST_RUNS)
   create(

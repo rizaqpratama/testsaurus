@@ -49,6 +49,11 @@ export interface FolderOption {
   depth: number;
 }
 
+export interface PendingTestRunPayload {
+  testCases: { id: number; refId: string; title: string }[];
+  context: string;
+}
+
 export const aiChatApi = {
   createSession: (projectId: number) =>
     api.post<ApiResponse<ChatSession>>(`/projects/${projectId}/ai/sessions`, {}),
@@ -74,6 +79,7 @@ export const aiChatApi = {
       messageId: number;
       pendingProposals?: PendingProposalsPayload;
       pendingFolderOptions?: FolderOption[];
+      pendingTestRun?: PendingTestRunPayload;
     }>>(
       `/ai/sessions/${sessionId}/messages`,
       { content, ...(context ? { context } : {}) },

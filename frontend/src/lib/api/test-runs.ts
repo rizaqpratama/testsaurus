@@ -15,6 +15,11 @@ export const testRunsApi = {
   list: (projectId: number) =>
     api.get<ApiResponse<TestRun[]>>(`/projects/${projectId}/test-runs`),
 
+  listByTestCase: (testCaseId: number) =>
+    api.get<ApiResponse<{ id: number; name: string; status: string; executionStatus: string; createdAt: string }[]>>(
+      `/test-cases/${testCaseId}/test-runs`,
+    ),
+
   get: (id: number) =>
     api.get<ApiResponse<TestRun>>(`/test-runs/${id}`),
 

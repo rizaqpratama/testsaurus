@@ -63,6 +63,25 @@ export class TestRunsService {
     });
   }
 
+  async findByTestCase(
+    testCaseId: number,
+    limit = 6,
+  ): Promise<{ id: number; name: string; status: string; executionStatus: string; createdAt: Date }[]> {
+    const items = await this.itemRepo.find({
+      where: { testCaseId },
+      relations: ['testRun'],
+      order: { testRun: { createdAt: 'DESC' } },
+      take: limit,
+    });
+    return items.map((item) => ({
+      id: item.testRun.id,
+      name: item.testRun.name,
+      status: item.testRun.status,
+      executionStatus: item.executionStatus,
+      createdAt: item.testRun.createdAt,
+    }));
+  }
+
   async findOne(id: number): Promise<TestRun> {
     const run = await this.runRepo.findOne({
       where: { id },
