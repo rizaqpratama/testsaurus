@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
+import { v4 as uuidv4 } from 'uuid';
 
 export interface CurrentUser {
   id: number;
@@ -84,7 +85,7 @@ export const useAppStore = create<AppState>()(
         set((s) => {
           const existing = s.tabs.find((t) => t.path === tab.path);
           if (existing) return { activeTabId: existing.id };
-          const newTab: AppTab = { ...tab, id: crypto.randomUUID() };
+          const newTab: AppTab = { ...tab, id: uuidv4() };
           const updated = [newTab, ...s.tabs].slice(0, 10);
           return { tabs: updated, activeTabId: newTab.id };
         }),
