@@ -33,12 +33,22 @@ export class StorageService implements OnModuleInit {
   async onModuleInit() {
     try {
       await this.client.send(new HeadBucketCommand({ Bucket: this.bucket }));
-    } catch {
+    } catch (headErr: any) {
+      // AccessDenied means the bucket exists but credentials can't verify it — that's fine
+      const code = headErr?.name ?? headErr?.Code ?? '';
+      if (code === 'AccessDenied' || code === '403') {
+        this.logger.warn(
+          `Bucket "${this.bucket}" exists but credentials lack HeadBucket permission — continuing`,
+        );
+        return;
+      }
+      // Otherwise the bucket probably doesn't exist — try to create it
       try {
         await this.client.send(new CreateBucketCommand({ Bucket: this.bucket }));
         this.logger.log(`Bucket "${this.bucket}" created`);
       } catch (err: any) {
-        if (err?.Code !== 'BucketAlreadyOwnedByYou') {
+        const errCode = err?.name ?? err?.Code ?? '';
+        if (errCode !== 'BucketAlreadyOwnedByYou' && errCode !== 'BucketAlreadyExists') {
           this.logger.error(`Failed to create bucket "${this.bucket}"`, err);
         }
       }
