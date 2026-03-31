@@ -9,6 +9,7 @@ import { aiChatApi } from '@/lib/api/ai-chat';
 import type { ChatSession, ChatMessage, MessageReference, KnowledgeReference, PendingProposalsPayload, FolderOption } from '@/lib/api/ai-chat';
 import type { ProposedTestCase } from '@/lib/api/ai-generation';
 import { testCasesApi } from '@/lib/api/test-cases';
+import { foldersApi } from '@/lib/api/folders';
 import Spinner from '@/components/ui/Spinner';
 import { cn } from '@/lib/cn';
 
@@ -379,6 +380,13 @@ function ProposalReviewCard({
         created.push({ id: res.data.id, projectId: res.data.projectId, title: p.title });
       } catch {
         // skip individual failures silently
+      }
+    }
+    if (payload.suggestedBackground && payload.folderId) {
+      try {
+        await foldersApi.update(projectId, payload.folderId, { background: payload.suggestedBackground });
+      } catch {
+        // best-effort
       }
     }
     setCreatedTcs(created);

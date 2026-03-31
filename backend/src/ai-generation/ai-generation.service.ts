@@ -1,7 +1,7 @@
 import { Injectable, Logger, ServiceUnavailableException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { GoogleGenerativeAI } from '@google/generative-ai';
-import { EmbeddingService, SimilarTestCase } from '../embedding/embedding.service';
+import { EmbeddingService } from '../embedding/embedding.service';
 import { JiraService } from '../jira/jira.service';
 import { GenerationProfilesService } from '../generation-profiles/generation-profiles.service';
 import { ProductKnowledgeService } from '../product-knowledge/product-knowledge.service';
@@ -20,7 +20,7 @@ export class AiGenerationService {
   private readonly MODEL = 'gemini-3-flash-preview';
 
   constructor(
-    private readonly config: ConfigService,
+    config: ConfigService,
     private readonly embeddingService: EmbeddingService,
     private readonly jiraService: JiraService,
     private readonly profilesService: GenerationProfilesService,
@@ -39,7 +39,7 @@ export class AiGenerationService {
     acText: string;
     ticketRef?: string;
     profileId?: number;
-  }): Promise<ProposedTestCase[]> {
+  }): Promise<{ proposals: ProposedTestCase[]; suggestedBackground: string | null }> {
     if (!this.isEnabled) {
       throw new ServiceUnavailableException('AI generation not available — GOOGLE_API_KEY not set');
     }
@@ -94,12 +94,20 @@ export class AiGenerationService {
     }
 
     // 6. Parse JSON from response
-    const proposed = this.parseProposed(rawJson);
-    if (!proposed.length) return [];
+    const rawProposed = this.parseProposed(rawJson);
+    if (!rawProposed.length) return { proposals: [], suggestedBackground: null };
 
-    // 7. Attach similarity warnings per proposed TC
-    const results: ProposedTestCase[] = [];
-    for (const tc of proposed) {
+    // 7. Extract background from first TC that has one, then strip from all content
+    let suggestedBackground: string | null = null;
+    const cleaned = rawProposed.map((tc) => {
+      const bg = this.extractBackground(tc.content);
+      if (bg && !suggestedBackground) suggestedBackground = bg;
+      return { ...tc, content: this.stripGherkinHeaders(tc.content) };
+    });
+
+    // 8. Attach similarity warnings per proposed TC
+    const proposals: ProposedTestCase[] = [];
+    for (const tc of cleaned) {
       let similarExisting: ProposedTestCase['similarExisting'] = [];
       if (this.embeddingService.isEnabled) {
         const hits = await this.embeddingService.searchByText(
@@ -111,10 +119,10 @@ export class AiGenerationService {
           .filter((h) => h.similarity > 0.75)
           .map((h) => ({ id: h.id, refId: h.refId, title: h.title, similarity: h.similarity }));
       }
-      results.push({ ...tc, similarExisting });
+      proposals.push({ ...tc, similarExisting });
     }
 
-    return results;
+    return { proposals, suggestedBackground };
   }
 
   async generateFromJira(params: {
@@ -122,16 +130,16 @@ export class AiGenerationService {
     ticketId: string;
     profileId?: number;
     jiraCreds?: { token: string; baseUrl: string; userEmail?: string };
-  }): Promise<{ ticket: { id: string; summary: string; acceptanceCriteria: string | null; url: string }; proposed: ProposedTestCase[] }> {
+  }): Promise<{ ticket: { id: string; summary: string; acceptanceCriteria: string | null; url: string }; proposals: ProposedTestCase[]; suggestedBackground: string | null }> {
     const ticket = await this.jiraService.getTicket(params.ticketId, params.jiraCreds);
     const acText = ticket.acceptanceCriteria || ticket.summary;
-    const proposed = await this.generateFromAC({
+    const { proposals, suggestedBackground } = await this.generateFromAC({
       projectId: params.projectId,
       acText,
       ticketRef: params.ticketId,
       profileId: params.profileId,
     });
-    return { ticket, proposed };
+    return { ticket, proposals, suggestedBackground };
   }
 
   // ── Private helpers ─────────────────────────────────────────────────────────
@@ -161,11 +169,50 @@ ${acText}
 ${existingSection}
 Generate Gherkin scenarios that fully cover all acceptance criteria above.
 Rules:
-- Use Feature/Scenario or Scenario Outline/Given/When/Then/And structure
+- Do NOT include a Feature: line — the project structure provides that context.
+- Do NOT include a Background: section — shared preconditions are managed at the folder level separately.
+- Start content with Scenario: or Scenario Outline: followed by the steps (Given/When/Then/And/But).
+- For data-driven tests, use Scenario Outline: with an Examples: table.
 - One scenario per distinct acceptance criterion
 - Do not duplicate the existing test cases listed above
 - Return ONLY a valid JSON array with no markdown code fences, no explanation:
   [{ "title": string, "content": string, "priority": "low"|"medium"|"high"|"critical" }]`;
+  }
+
+  private extractBackground(content: string): string | null {
+    const lines = content.split('\n');
+    let inBackground = false;
+    const steps: string[] = [];
+    for (const line of lines) {
+      if (/^\s*Background\s*:/i.test(line)) {
+        inBackground = true;
+        continue;
+      }
+      if (inBackground) {
+        if (/^\s*Scenario(?:\s+Outline)?\s*:/i.test(line)) break;
+        if (line.trim()) steps.push(line);
+      }
+    }
+    return steps.length > 0 ? steps.join('\n').trim() : null;
+  }
+
+  private stripGherkinHeaders(content: string): string {
+    const lines = content.split('\n');
+    const result: string[] = [];
+    let skipBackground = false;
+    for (const line of lines) {
+      if (/^\s*Feature\s*:/i.test(line)) continue;
+      if (/^\s*Background\s*:/i.test(line)) { skipBackground = true; continue; }
+      if (skipBackground) {
+        if (/^\s*Scenario(?:\s+Outline)?\s*:/i.test(line)) {
+          skipBackground = false;
+          result.push(line);
+        }
+        continue;
+      }
+      result.push(line);
+    }
+    return result.join('\n').replace(/\n{3,}/g, '\n\n').trim();
   }
 
   private parseProposed(raw: string): Omit<ProposedTestCase, 'similarExisting'>[] {

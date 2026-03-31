@@ -40,6 +40,7 @@ export interface PendingProposalsPayload {
   folderId: number;
   folderName: string;
   ticketRef?: string;
+  suggestedBackground?: string;
 }
 
 export interface FolderOption {

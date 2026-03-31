@@ -40,6 +40,7 @@ export interface PendingProposalsPayload {
   folderId: number;
   folderName: string;
   ticketRef?: string;
+  suggestedBackground?: string;
 }
 
 export interface FolderOption {
@@ -413,7 +414,7 @@ export class AiChatService {
         if (!folderId) return { output: 'No folder ID provided. Cannot generate.' };
 
         try {
-          const proposals = await this.aiGenerationService.generateFromAC({
+          const { proposals, suggestedBackground } = await this.aiGenerationService.generateFromAC({
             projectId,
             acText,
             ticketRef,
@@ -426,7 +427,7 @@ export class AiChatService {
 
           return {
             output: `Generated ${proposals.length} test case proposal(s) for folder "${folderName}". They are now shown to the user for review in the chat panel.`,
-            pendingProposals: { proposals, folderId, folderName, ticketRef },
+            pendingProposals: { proposals, folderId, folderName, ticketRef, ...(suggestedBackground ? { suggestedBackground } : {}) },
           };
         } catch (err: any) {
           this.logger.error(`generate_test_cases tool error: ${err.message}`);

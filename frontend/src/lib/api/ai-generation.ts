@@ -25,10 +25,10 @@ export const aiGenerationApi = {
     api.get<ApiResponse<JiraTicket>>(`/projects/${projectId}/jira/tickets/${encodeURIComponent(ticketId)}`),
 
   generate: (projectId: number, body: { acText: string; ticketRef?: string; profileId?: number }) =>
-    api.post<ApiResponse<ProposedTestCase[]>>(`/projects/${projectId}/ai/generate`, body),
+    api.post<ApiResponse<{ proposals: ProposedTestCase[]; suggestedBackground: string | null }>>(`/projects/${projectId}/ai/generate`, body),
 
   generateFromJira: (projectId: number, ticketId: string, profileId?: number) =>
-    api.post<ApiResponse<{ ticket: JiraTicket; proposed: ProposedTestCase[] }>>(
+    api.post<ApiResponse<{ ticket: JiraTicket; proposals: ProposedTestCase[]; suggestedBackground: string | null }>>(
       `/projects/${projectId}/ai/generate-from-jira`,
       { ticketId, ...(profileId ? { profileId } : {}) },
     ),

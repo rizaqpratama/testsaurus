@@ -13,6 +13,7 @@ import Button from '@/components/ui/Button';
 import TagSelector from '@/components/ui/TagSelector';
 import MetadataEditor from './MetadataEditor';
 import Spinner from '@/components/ui/Spinner';
+import { formatGherkin } from '@/lib/gherkin';
 
 const GherkinEditor = dynamic(
   () => import('@/components/editor/GherkinEditor'),
@@ -230,9 +231,18 @@ export default function TestCaseForm({ projectId, testCase, initialFolderId }: T
       </div>
 
       <div className="flex flex-col gap-1">
-        <label className="text-sm font-medium text-gray-700 dark:text-gray-300">
-          Gherkin Content
-        </label>
+        <div className="flex items-center justify-between">
+          <label className="text-sm font-medium text-gray-700 dark:text-gray-300">
+            Gherkin Content
+          </label>
+          <button
+            type="button"
+            onClick={() => setContent((prev) => formatGherkin(prev))}
+            className="text-xs text-indigo-600 hover:text-indigo-800 dark:text-indigo-400 dark:hover:text-indigo-200 font-medium"
+          >
+            Format
+          </button>
+        </div>
         <GherkinEditor value={content} onChange={setContent} height="400px" completionSteps={completionSteps} embeddedTitles={embeddedTitles} />
         <p className="text-xs text-gray-400 dark:text-gray-500">
           Supports Gherkin syntax: Feature, Scenario, Given, When, Then, And, But

@@ -253,6 +253,79 @@ export function expandEmbeddedCalls(
 }
 
 /**
+ * Formats / beautifies Gherkin content by normalising indentation.
+ *
+ * Handles two modes automatically:
+ *  - **Feature-file mode** (content contains a `Feature:` keyword):
+ *    Feature at col 0, Background/Scenario at 2 spaces, steps at 4, tables/doc-strings at 6.
+ *  - **Scenario-only mode** (no Feature keyword, typical for test case content):
+ *    Scenario at col 0, steps at 2, tables/doc-strings at 4.
+ */
+export function formatGherkin(content: string): string {
+  const rawLines = content.split('\n').map((l) => l.trimEnd());
+  const hasFeature = rawLines.some((l) => /^\s*Feature\s*:/i.test(l));
+
+  const scenarioIndent = hasFeature ? '  ' : '';
+  const stepIndent     = hasFeature ? '    ' : '  ';
+  const tableIndent    = hasFeature ? '      ' : '    ';
+  const tagIndent      = hasFeature ? '  ' : '';
+  const commentIndent  = hasFeature ? '  ' : '';
+
+  const result: string[] = [];
+  let inDocString = false;
+  let prevWasBlank = false;
+
+  for (const line of rawLines) {
+    const raw = line.trim();
+
+    if (raw === '') {
+      if (!prevWasBlank && result.length > 0) result.push('');
+      prevWasBlank = true;
+      continue;
+    }
+    prevWasBlank = false;
+
+    // Doc-string delimiters and contents keep deep indent
+    if (raw.startsWith('"""') || raw.startsWith("'''")) {
+      inDocString = !inDocString;
+      result.push(tableIndent + raw);
+      continue;
+    }
+    if (inDocString) {
+      result.push(tableIndent + raw);
+      continue;
+    }
+
+    if (/^Feature\s*:/i.test(raw)) {
+      result.push(raw);
+    } else if (/^(Background|Rule)\s*:/i.test(raw)) {
+      result.push(scenarioIndent + raw);
+    } else if (/^(Scenario Outline Template|Scenario Outline|Scenario|Example)\s*:/i.test(raw)) {
+      result.push(scenarioIndent + raw);
+    } else if (/^Examples\s*:/i.test(raw)) {
+      // Examples: sits at step level inside a Scenario Outline
+      result.push(stepIndent + raw);
+    } else if (/^(Given|When|Then|And|But)\s+/i.test(raw)) {
+      result.push(stepIndent + raw);
+    } else if (raw.startsWith('|')) {
+      result.push(tableIndent + raw);
+    } else if (raw.startsWith('@')) {
+      result.push(tagIndent + raw);
+    } else if (raw.startsWith('#')) {
+      result.push(commentIndent + raw);
+    } else {
+      // Description lines (e.g. Feature/Scenario description text)
+      result.push(scenarioIndent + raw);
+    }
+  }
+
+  // Strip trailing blank lines
+  while (result.length > 0 && result[result.length - 1] === '') result.pop();
+
+  return result.join('\n');
+}
+
+/**
  * Injects `@tag1 @tag2 ...` on the line immediately before the first
  * Scenario / Scenario Outline keyword in the content.
  * If there are no tags or no Scenario line, the content is returned as-is.
