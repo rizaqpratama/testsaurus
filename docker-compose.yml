@@ -53,7 +53,7 @@ services:
       context: ./frontend
       dockerfile: Dockerfile
       args:
-        NEXT_PUBLIC_API_URL: https://api-testsaurus.qa.tech.nv/api/v1
+        NEXT_PUBLIC_API_URL: http://api-testsaurus.qa.tech.nv/api/v1
     env_file: .env
     environment:
       PORT: ${FRONTEND_PORT}
