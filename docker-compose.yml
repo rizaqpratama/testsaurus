@@ -38,6 +38,9 @@ services:
       S3_BUCKET: ${S3_BUCKET}
       S3_REGION: ${S3_REGION}
       GOOGLE_API_KEY: ${GOOGLE_API_KEY}
+    networks:
+      - default
+      - minio_default
     ports:
       - "3001:3001"
     depends_on:
@@ -66,3 +69,8 @@ services:
 
 volumes:
   postgres_data:
+
+networks:
+  default: {}
+  minio_default:
+    external: true
