@@ -1,0 +1,137 @@
+# Test Runs Module
+
+**Path**: `backend/src/test-runs/`  
+**Controller**: `TestRunsController`  
+**Service**: `TestRunsService`  
+**Entities**: `TestRun`, `TestRunItem`, `TestRunArtifact`
+
+---
+
+## Entity Schema
+
+```ts
+@Entity('test_runs')
+class TestRun {
+  id: number
+  name: string
+  description: string | null
+  status: 'not_started' | 'in_progress' | 'completed'  // default: not_started
+  projectId: number
+  items: TestRunItem[]
+  createdAt: Date
+  updatedAt: Date
+}
+
+@Entity('test_run_items')
+class TestRunItem {
+  id: number
+  testRunId: number
+  testRun: TestRun
+  testCaseId: number
+  testCase: TestCase
+  executionStatus: 'not_executed' | 'passed' | 'failed' | 'skipped' | 'error' | 'other'
+  assignedTo: string | null   // free-text name/email of assignee
+  notes: string | null
+  stepStatuses: StepStatus[] | null   // JSON column
+  jiraTicketId: string | null
+  jiraCommentId: string | null
+  jiraPostedAt: Date | null
+  artifacts: TestRunArtifact[]
+}
+
+// stepStatuses JSON shape
+interface StepStatus {
+  index: number;        // merged step index (background steps first, then scenario steps)
+  status: 'not_executed' | 'passed' | 'failed' | 'skipped' | 'error' | 'other';
+  outlineRow?: number;  // set for Scenario Outline rows
+}
+
+@Entity('test_run_artifacts')
+class TestRunArtifact {
+  id: number
+  testRunItemId: number
+  originalName: string    // original filename from upload
+  storedName: string      // S3 object key (UUID-based)
+  mimeType: string
+  size: number            // bytes
+  stepIndex: number | null  // null = run-level, number = attached to specific step
+}
+```
+
+---
+
+## API Endpoints
+
+| Method | Path | Scope | Description |
+|---|---|---|---|
+| `GET` | `/projects/:projectId/test-runs` | `READ_TEST_RUNS` | List all runs for a project |
+| `POST` | `/projects/:projectId/test-runs` | `WRITE_TEST_RUNS` | Create a new run |
+| `GET` | `/test-runs/:id` | `READ_TEST_RUNS` | Get run with all items, TCs, and artifacts |
+| `PATCH` | `/test-runs/:id` | `WRITE_TEST_RUNS` | Update run name/status |
+| `DELETE` | `/test-runs/:id` | `DELETE_TEST_RUNS` | Delete run + all S3 artifacts |
+| `PATCH` | `/test-run-items/:id` | `EXECUTE_TEST_RUNS` | Update item status/notes/stepStatuses |
+| `POST` | `/test-run-items/:id/artifacts` | `EXECUTE_TEST_RUNS` | Upload a file attachment |
+| `DELETE` | `/test-run-artifacts/:id` | `EXECUTE_TEST_RUNS` | Delete a file attachment |
+| `POST` | `/test-run-items/:id/jira-comment` | `EXECUTE_TEST_RUNS` | Post test result to Jira |
+
+---
+
+## Service Logic
+
+### `create(projectId, dto): TestRun`
+
+1. Validates `dto.testCaseIds` is non-empty — throws `BadRequestException` otherwise.
+2. Fetches all test cases by ID — throws `NotFoundException` for any missing IDs.
+3. Creates `TestRun` with `status: 'not_started'`.
+4. Bulk-creates `TestRunItem` rows, one per test case, all with `executionStatus: 'not_executed'`.
+5. Logs a `created` audit event including `testCaseIds`.
+
+### `findOne(id): TestRun`
+
+Returns a deeply-loaded run with:
+- `items → testCase → folder → parent → parent.parent`
+- `items → artifacts`
+
+This 4-level folder ancestor chain is needed by `TestRunDetail` to display inherited Background steps.
+
+### `updateItem(id, dto): TestRunItem`
+
+Updates `executionStatus`, `assignedTo`, `notes`, and/or `stepStatuses`. Diffs before/after and logs the audit event only if something changed.
+
+> **Note**: `executionStatus` can be auto-derived on the frontend based on `stepStatuses`, but the backend persists whatever value is sent.
+
+### `uploadArtifact(itemId, file, key, stepIndex?): TestRunArtifact`
+
+1. Verifies the `TestRunItem` exists.
+2. Uploads the file buffer to S3 using `StorageService.upload(buffer, key, mimeType)`.
+3. Persists a `TestRunArtifact` record with `stepIndex` (null = run-level attachment).
+
+### `deleteArtifact(id): void`
+
+1. Finds the artifact by ID.
+2. Deletes the file from S3 via `StorageService.delete(storedName)`.
+3. Removes the database record.
+
+### `remove(id): void`
+
+Iterates all items and their artifacts, calling `StorageService.delete()` on each S3 object before removing the run from the database.
+
+### `postJiraComment(itemId, dto, actorId): TestRunItem`
+
+1. Loads the actor's Jira credentials (`jiraToken`, `jiraBaseUrl`) from the database.
+2. Uploads any artifacts attached to the item to the Jira ticket.
+3. Builds a comment body — ADF format for Jira Cloud (`.atlassian.net`), plain text for Server.
+4. Posts the comment via `JiraService.postComment()`.
+5. Stores `jiraTicketId`, `jiraCommentId`, `jiraPostedAt` on the item.
+
+---
+
+## File Storage
+
+Artifacts are stored in S3 with a UUID-based key (set by the controller, prefixed `artifacts/`). The original filename is preserved in the `originalName` column for display. Files can be served directly (dev: MinIO at `GET /uploads/:key`; prod: via signed URL or reverse proxy).
+
+---
+
+## stepStatuses JSON
+
+Step indices are **merged** — background steps come first, then scenario steps. For Scenario Outline test cases, each row of the Examples table maps to a separate `outlineRow` number. The frontend `TestRunDetail` component handles rendering these correctly.
