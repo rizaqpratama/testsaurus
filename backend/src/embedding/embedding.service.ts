@@ -275,8 +275,12 @@ export class EmbeddingService implements OnModuleInit {
     if (!rows.length) throw new Error(`TestCase ${testCaseId} not found`);
 
     const row = rows[0];
-    const tagNames: string[] = row.tag_names ? JSON.parse(row.tag_names as any) : [];
-    const metadata: MetadataEntry[] = row.metadata ? (JSON.parse(row.metadata as any) as MetadataEntry[]) : [];
+    const tagNames: string[] = Array.isArray(row.tag_names)
+      ? row.tag_names
+      : row.tag_names ? JSON.parse(row.tag_names) : [];
+    const metadata: MetadataEntry[] = Array.isArray(row.metadata)
+      ? row.metadata
+      : row.metadata ? (JSON.parse(row.metadata) as MetadataEntry[]) : [];
 
     // Parse Gherkin and build weighted embed text
     const parsed = parseGherkin(row.content ?? '');

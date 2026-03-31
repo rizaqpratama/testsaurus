@@ -249,11 +249,9 @@ export default function FolderDetail({ folder, testCases, projectId, onFolderUpd
         backgroundUpdated = true;
       }
 
-      await Promise.all(
-        parsed.scenarios.map((s) =>
-          testCasesApi.create(folder.id, { title: s.title, content: s.content, status: 'active' }),
-        ),
-      );
+      for (const s of parsed.scenarios) {
+        await testCasesApi.create(folder.id, { title: s.title, content: s.content, status: 'active' });
+      }
 
       setImportResult({ created: parsed.scenarios.length, backgroundUpdated });
     } catch {
