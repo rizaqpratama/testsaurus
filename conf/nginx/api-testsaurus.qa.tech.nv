@@ -1,17 +1,6 @@
 server {
     listen 80;
     server_name api-testsaurus.qa.tech.nv;
-    return 301 https://$host$request_uri;
-}
-
-server {
-    listen 443 ssl;
-    server_name api-testsaurus.qa.tech.nv;
-
-    ssl_certificate     /etc/nginx/ssl/testsaurus.crt;
-    ssl_certificate_key /etc/nginx/ssl/testsaurus.key;
-    ssl_protocols       TLSv1.2 TLSv1.3;
-    ssl_ciphers         HIGH:!aNULL:!MD5;
 
     client_max_body_size 50M;
 
