@@ -14,6 +14,7 @@ A web-based test case management tool built around the Gherkin / Cucumber BDD wo
 - **Import `.feature` files** — upload a `.feature` file into any folder; Background block and all Scenarios are parsed and created automatically
 - **Embedded scenarios** — reusable Gherkin snippets referenced via `When call("name")` in other test cases; expanded inline in the detail and execution views
 - **AI generation** — generate Gherkin test cases from a Jira ticket ID or raw acceptance criteria text; uses Gemini Flash 2.5
+- **AI assistant (chat)** — conversational AI assistant scoped to a project; supports multi-turn sessions and optional test case context
 - **Product knowledge (RAG)** — upload documents, Confluence pages, or plain text; top relevant chunks are automatically injected into the AI generation prompt
 - **Generation profiles** — save plain-text writing guidelines (tone, naming conventions, etc.) and select one per generation request
 - **Semantic similarity** — test cases are embedded with `gemini-embedding-001`; similar cases are surfaced on the detail page and duplicate warnings are shown during save
@@ -122,18 +123,24 @@ testsaurus/
 ├── backend/                    # NestJS 10 REST API
 │   ├── src/
 │   │   ├── database/           # TypeORM connection + entity registry
+│   │   ├── common/             # Guards, decorators, interceptors, filters
 │   │   ├── projects/           # Projects + dashboard stats
 │   │   ├── folders/            # Folder tree (description, background)
 │   │   ├── test-cases/         # Test cases, metadata, tags, embeddings
+│   │   ├── metadata/           # TestCase key-value metadata
 │   │   ├── tags/               # Project-scoped tags
 │   │   ├── test-runs/          # Test runs, items, artifacts
 │   │   ├── users/              # Users, project members, roles
 │   │   ├── roles/              # Role definitions with scope arrays
 │   │   ├── ai-generation/      # Gemini-powered test case generation
+│   │   ├── ai-chat/            # Conversational AI assistant (sessions + messages)
 │   │   ├── generation-profiles/# Writing guidelines for AI generation
 │   │   ├── product-knowledge/  # Document ingestion + RAG chunks
-│   │   └── embedding/          # Shared embedding service (pgvector)
-│   └── uploads/                # Uploaded artifacts (served as static files)
+│   │   ├── embedding/          # Shared embedding service (pgvector)
+│   │   ├── jira/               # Jira/Confluence API integration
+│   │   ├── storage/            # S3-compatible file storage service
+│   │   └── audit-log/          # Audit trail
+│   └── uploads/                # Uploaded artifacts (served as static files in dev)
 │
 ├── frontend/                   # Next.js 15 (App Router)
 │   └── src/
@@ -141,10 +148,12 @@ testsaurus/
 │       ├── components/         # UI components
 │       │   ├── ai/             # GenerateFromJiraModal
 │       │   ├── editor/         # CodeMirror Gherkin editor
+│       │   ├── embedded-scenarios/ # EmbeddedScenarioForm
 │       │   ├── folders/        # FolderDetail, FolderForm
 │       │   ├── layout/         # Sidebar, TopBar
 │       │   ├── projects/       # ProjectDashboard, ProjectForm
 │       │   ├── search/         # SearchDialog (Cmd+K)
+│       │   ├── settings/       # JiraSettingsForm, ConfluenceSettingsForm
 │       │   ├── test-cases/     # TestCaseDetail, TestCaseForm, …
 │       │   ├── test-runs/      # TestRunDetail, TestRunForm, …
 │       │   └── ui/             # Shared primitives (Button, Badge, Dialog, …)
@@ -227,3 +236,6 @@ Upload `.pdf` / `.txt` files, paste plain text, or import a Confluence page. Doc
 
 ### Roles & scopes
 Each project member has one or more roles. A role carries a list of scopes (e.g. `WRITE_TEST_CASES`, `READ_TEST_RUNS`). API endpoints are guarded by `@RequireScope`. SuperAdmin users bypass all scope checks.
+
+### AI assistant (chat)
+Each project has a multi-turn conversational AI assistant. Users create sessions and send messages; the backend uses Gemini to answer questions about the project's test cases. An optional `context.testCaseId` parameter scopes the conversation to a specific test case.
