@@ -6,6 +6,8 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
+    "start:prod": "nest start --path ./dist/main.js",
+    "test": "echo \"No tests yet\" && exit 0",
     "lint": "next lint"
   },
   "dependencies": {

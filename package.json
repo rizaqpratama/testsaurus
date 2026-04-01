@@ -15,7 +15,10 @@
     "build:frontend": "npm run build --workspace=frontend",
     "start": "concurrently \"npm run start:backend\" \"npm run start:frontend\"",
     "start:backend": "npm run start:prod --workspace=backend",
-    "start:frontend": "npm run start --workspace=frontend"
+    "start:frontend": "npm run start --workspace=frontend",
+    "test": "npm run test:backend && npm run test:frontend",
+    "test:backend": "npm run test --workspace=backend",
+    "test:frontend": "npm run test --workspace=frontend"
   },
   "engines": {
     "node": ">=20.0.0"
