@@ -2,6 +2,7 @@ import {
   Controller,
   Get,
   Post,
+  Patch,
   Delete,
   Param,
   Body,
@@ -61,5 +62,24 @@ export class AiChatController {
     @Body() body: { content: string; context?: { testCaseId?: number } },
   ) {
     return this.service.sendMessage(id, req.user.id, body.content, body.context);
+  }
+
+  @Patch('ai/messages/:id/feedback')
+  @RequireScope(Scope.READ_TEST_CASES, 'AiChatMessage')
+  submitFeedback(
+    @Param('id', ParseIntPipe) id: number,
+    @Req() req: { user: User },
+    @Body() body: { rating: 'thumbs_up' | 'thumbs_down' },
+  ) {
+    return this.service.submitFeedback(id, req.user.id, body.rating);
+  }
+
+  @Post('ai/messages/:id/regenerate')
+  @RequireScope(Scope.READ_TEST_CASES, 'AiChatMessage')
+  regenerateMessage(
+    @Param('id', ParseIntPipe) id: number,
+    @Req() req: { user: User },
+  ) {
+    return this.service.regenerateMessage(id, req.user.id);
   }
 }

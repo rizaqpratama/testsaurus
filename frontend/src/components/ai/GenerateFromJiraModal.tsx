@@ -152,7 +152,7 @@ export default function GenerateFromJiraModal({ open, onClose, projectId, initia
   // ── Generate ────────────────────────────────────────────────────────────
 
   async function handleGenerate() {
-    const text = acText.trim();
+    const text = acText.trim() || ticket?.summary?.trim() || '';
     if (!text) return;
     setGenerating(true);
     setGenError('');

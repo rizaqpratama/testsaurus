@@ -2,7 +2,7 @@ import { SetMetadata, UseGuards, applyDecorators } from '@nestjs/common';
 import { Scope } from '../scopes';
 import { ProjectScopeGuard } from '../guards/project-scope.guard';
 
-export type EntityType = 'TestCase' | 'TestRun' | 'TestRunItem' | 'TestRunArtifact' | 'Tag' | 'GenerationProfile' | 'KnowledgeDocument' | 'AiChatSession';
+export type EntityType = 'TestCase' | 'TestRun' | 'TestRunItem' | 'TestRunArtifact' | 'Tag' | 'GenerationProfile' | 'KnowledgeDocument' | 'AiChatSession' | 'AiChatMessage';
 
 export interface ScopeMeta {
   scope: Scope;
