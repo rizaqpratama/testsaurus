@@ -43,7 +43,7 @@ export class EmbeddingService implements OnModuleInit {
       this.logger.warn('GOOGLE_API_KEY not set — semantic embedding disabled');
       return;
     }
-    this.genAI = new GoogleGenAI({ apiKey });
+    this.genAI = new GoogleGenAI({ apiKey }); // wrapGemini not used here — it doesn't cover embedContent
 
     try {
       await this.dataSource.query('CREATE EXTENSION IF NOT EXISTS vector');

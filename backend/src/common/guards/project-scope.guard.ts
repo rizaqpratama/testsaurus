@@ -18,6 +18,7 @@ import { Tag } from '../../tags/tag.entity';
 import { GenerationProfile } from '../../generation-profiles/generation-profile.entity';
 import { KnowledgeDocument } from '../../product-knowledge/knowledge-document.entity';
 import { AiChatSession } from '../../ai-chat/ai-chat-session.entity';
+import { AiChatMessage } from '../../ai-chat/ai-chat-message.entity';
 import { REQUIRED_SCOPE_KEY, ScopeMeta } from '../decorators/require-scope.decorator';
 
 @Injectable()
@@ -123,6 +124,12 @@ export class ProjectScopeGuard implements CanActivate {
           .getRepository(AiChatSession)
           .findOne({ where: { id }, select: ['projectId'] });
         return session?.projectId ?? null;
+      }
+      case 'AiChatMessage': {
+        const msg = await this.dataSource
+          .getRepository(AiChatMessage)
+          .findOne({ where: { id }, relations: { session: true } });
+        return msg?.session?.projectId ?? null;
       }
       default:
         return null;

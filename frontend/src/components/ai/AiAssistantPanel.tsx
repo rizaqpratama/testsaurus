@@ -76,6 +76,38 @@ function IconFloat() {
   );
 }
 
+function IconThumbUp({ filled }: { filled: boolean }) {
+  return filled ? (
+    <svg className="w-3.5 h-3.5" viewBox="0 0 24 24" fill="currentColor">
+      <path d="M7.493 18.75c-.425 0-.82-.236-.975-.632A7.48 7.48 0 016 15.375c0-1.75.599-3.358 1.602-4.634.151-.192.373-.309.6-.397.473-.183.89-.514 1.212-.924a9.042 9.042 0 012.861-2.4c.723-.384 1.35-.956 1.653-1.715a4.498 4.498 0 00.322-1.672V3a.75.75 0 01.75-.75 2.25 2.25 0 012.25 2.25c0 1.152-.26 2.243-.723 3.218-.266.558.107 1.282.725 1.282h3.126c1.026 0 1.945.694 2.054 1.715.045.422.068.85.068 1.285a11.95 11.95 0 01-2.649 7.521c-.388.482-.987.729-1.605.729H14.23c-.483 0-.964-.078-1.423-.23l-3.114-1.04a4.501 4.501 0 00-1.423-.23h-.777zM2.331 10.977a11.969 11.969 0 00-.831 4.398 12 12 0 00.52 3.507c.26.85 1.084 1.368 1.973 1.368H4.9c.445 0 .72-.498.523-.898a8.963 8.963 0 01-.924-3.977c0-1.708.476-3.305 1.302-4.666.245-.403-.028-.959-.5-.959H4.25c-.832 0-1.612.453-1.918 1.227z" />
+    </svg>
+  ) : (
+    <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}>
+      <path strokeLinecap="round" strokeLinejoin="round" d="M6.633 10.5c.806 0 1.533-.446 2.031-1.08a9.041 9.041 0 012.861-2.4c.723-.384 1.35-.956 1.653-1.715a4.498 4.498 0 00.322-1.672V3a.75.75 0 01.75-.75A2.25 2.25 0 0116.5 4.5c0 1.152-.26 2.243-.723 3.218-.266.558.107 1.282.725 1.282h3.126c1.026 0 1.945.694 2.054 1.715.045.422.068.85.068 1.285a11.95 11.95 0 01-2.649 7.521c-.388.482-.987.729-1.605.729H13.48c-.483 0-.964-.078-1.423-.23l-3.114-1.04a4.501 4.501 0 00-1.423-.23H5.909M14.25 9h2.25M5.909 18.75c.446 0 .72-.498.523-.898a8.963 8.963 0 01-.924-3.977c0-1.708.476-3.305 1.302-4.666.245-.403-.028-.959-.5-.959H4.25c-.832 0-1.612.453-1.918 1.227a12.012 12.012 0 00-.831 4.398 11.95 11.95 0 00.52 3.507c.26.85 1.084 1.368 1.973 1.368H5.91z" />
+    </svg>
+  );
+}
+
+function IconThumbDown({ filled }: { filled: boolean }) {
+  return filled ? (
+    <svg className="w-3.5 h-3.5" style={{ transform: 'scaleY(-1)' }} viewBox="0 0 24 24" fill="currentColor">
+      <path d="M7.493 18.75c-.425 0-.82-.236-.975-.632A7.48 7.48 0 016 15.375c0-1.75.599-3.358 1.602-4.634.151-.192.373-.309.6-.397.473-.183.89-.514 1.212-.924a9.042 9.042 0 012.861-2.4c.723-.384 1.35-.956 1.653-1.715a4.498 4.498 0 00.322-1.672V3a.75.75 0 01.75-.75 2.25 2.25 0 012.25 2.25c0 1.152-.26 2.243-.723 3.218-.266.558.107 1.282.725 1.282h3.126c1.026 0 1.945.694 2.054 1.715.045.422.068.85.068 1.285a11.95 11.95 0 01-2.649 7.521c-.388.482-.987.729-1.605.729H14.23c-.483 0-.964-.078-1.423-.23l-3.114-1.04a4.501 4.501 0 00-1.423-.23h-.777zM2.331 10.977a11.969 11.969 0 00-.831 4.398 12 12 0 00.52 3.507c.26.85 1.084 1.368 1.973 1.368H4.9c.445 0 .72-.498.523-.898a8.963 8.963 0 01-.924-3.977c0-1.708.476-3.305 1.302-4.666.245-.403-.028-.959-.5-.959H4.25c-.832 0-1.612.453-1.918 1.227z" />
+    </svg>
+  ) : (
+    <svg className="w-3.5 h-3.5" style={{ transform: 'scaleY(-1)' }} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}>
+      <path strokeLinecap="round" strokeLinejoin="round" d="M6.633 10.5c.806 0 1.533-.446 2.031-1.08a9.041 9.041 0 012.861-2.4c.723-.384 1.35-.956 1.653-1.715a4.498 4.498 0 00.322-1.672V3a.75.75 0 01.75-.75A2.25 2.25 0 0116.5 4.5c0 1.152-.26 2.243-.723 3.218-.266.558.107 1.282.725 1.282h3.126c1.026 0 1.945.694 2.054 1.715.045.422.068.85.068 1.285a11.95 11.95 0 01-2.649 7.521c-.388.482-.987.729-1.605.729H13.48c-.483 0-.964-.078-1.423-.23l-3.114-1.04a4.501 4.501 0 00-1.423-.23H5.909M14.25 9h2.25M5.909 18.75c.446 0 .72-.498.523-.898a8.963 8.963 0 01-.924-3.977c0-1.708.476-3.305 1.302-4.666.245-.403-.028-.959-.5-.959H4.25c-.832 0-1.612.453-1.918 1.227a12.012 12.012 0 00-.831 4.398 11.95 11.95 0 00.52 3.507c.26.85 1.084 1.368 1.973 1.368H5.91z" />
+    </svg>
+  );
+}
+
+function IconRegenerate() {
+  return (
+    <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}>
+      <path strokeLinecap="round" strokeLinejoin="round" d="M16.023 9.348h4.992v-.001M2.985 19.644v-4.992m0 0h4.992m-4.993 0l3.181 3.183a8.25 8.25 0 0013.803-3.7M4.031 9.865a8.25 8.25 0 0113.803-3.7l3.181 3.182m0-4.991v4.99" />
+    </svg>
+  );
+}
+
 // ─── Code block with copy button ─────────────────────────────────────────────
 
 function CodeBlock({ language, children }: { language: string; children: string }) {
@@ -280,6 +312,64 @@ function MessageBubble({
             onNavigate={onNavigate}
           />
         </div>
+      )}
+    </div>
+  );
+}
+
+// ─── Message action bar (feedback + regenerate) ───────────────────────────────
+
+function MessageActions({
+  message,
+  isLastAssistant,
+  onFeedback,
+  onRegenerate,
+  regenerating,
+}: {
+  message: ChatMessage;
+  isLastAssistant: boolean;
+  onFeedback: (messageId: number, rating: 'thumbs_up' | 'thumbs_down') => void;
+  onRegenerate: (messageId: number) => void;
+  regenerating: boolean;
+}) {
+  return (
+    <div className="flex items-center gap-0.5 mt-1 pl-0.5">
+      <button
+        onClick={() => onFeedback(message.id, 'thumbs_up')}
+        title="Helpful"
+        className={cn(
+          'p-1 rounded-md transition-colors',
+          message.feedback === 'thumbs_up'
+            ? 'text-brand-600 dark:text-brand-400'
+            : 'text-gray-300 dark:text-gray-600 hover:text-gray-500 dark:hover:text-gray-400',
+        )}
+      >
+        <IconThumbUp filled={message.feedback === 'thumbs_up'} />
+      </button>
+      <button
+        onClick={() => onFeedback(message.id, 'thumbs_down')}
+        title="Not helpful"
+        className={cn(
+          'p-1 rounded-md transition-colors',
+          message.feedback === 'thumbs_down'
+            ? 'text-red-500 dark:text-red-400'
+            : 'text-gray-300 dark:text-gray-600 hover:text-gray-500 dark:hover:text-gray-400',
+        )}
+      >
+        <IconThumbDown filled={message.feedback === 'thumbs_down'} />
+      </button>
+      {isLastAssistant && (
+        <>
+          <div className="w-px h-3 bg-gray-200 dark:bg-gray-700 mx-0.5" />
+          <button
+            onClick={() => onRegenerate(message.id)}
+            disabled={regenerating}
+            title="Regenerate response"
+            className="p-1 rounded-md text-gray-300 dark:text-gray-600 hover:text-gray-500 dark:hover:text-gray-400 disabled:opacity-50 transition-colors"
+          >
+            {regenerating ? <Spinner className="w-3.5 h-3.5" /> : <IconRegenerate />}
+          </button>
+        </>
       )}
     </div>
   );
@@ -765,6 +855,7 @@ export default function AiAssistantPanel() {
   const [pendingProposalsMap, setPendingProposalsMap] = useState<Map<number, PendingProposalsPayload>>(new Map());
   const [pendingFolderOptionsMap, setPendingFolderOptionsMap] = useState<Map<number, FolderOption[]>>(new Map());
   const [pendingTestRunMap, setPendingTestRunMap] = useState<Map<number, PendingTestRunPayload>>(new Map());
+  const [regeneratingMessageId, setRegeneratingMessageId] = useState<number | null>(null);
 
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
@@ -847,6 +938,7 @@ export default function AiAssistantPanel() {
       references: null,
       knowledgeReferences: null,
       createdAt: new Date().toISOString(),
+      feedback: null,
     };
     setMessages((prev) => [...prev, tempUserMsg]);
     setLoading(true);
@@ -873,6 +965,7 @@ export default function AiAssistantPanel() {
         references: references.length > 0 ? references : null,
         knowledgeReferences: knowledgeReferences.length > 0 ? knowledgeReferences : null,
         createdAt: new Date().toISOString(),
+        feedback: null,
       };
       setMessages((prev) => [...prev, assistantMsg]);
 
@@ -920,6 +1013,7 @@ export default function AiAssistantPanel() {
         references: null,
         knowledgeReferences: null,
         createdAt: new Date().toISOString(),
+        feedback: null,
       };
       setMessages((prev) => [...prev, errorMsg]);
     } finally {
@@ -935,6 +1029,40 @@ export default function AiAssistantPanel() {
       setSessions((prev) => prev.filter((s) => s.id !== sessionId));
     } finally {
       setDeletingId(null);
+    }
+  }, []);
+
+  const handleFeedback = useCallback(async (messageId: number, rating: 'thumbs_up' | 'thumbs_down') => {
+    setMessages((prev) => prev.map((m) => m.id === messageId ? { ...m, feedback: rating } : m));
+    try {
+      await aiChatApi.submitFeedback(messageId, rating);
+    } catch {
+      setMessages((prev) => prev.map((m) => m.id === messageId ? { ...m, feedback: null } : m));
+    }
+  }, []);
+
+  const handleRegenerate = useCallback(async (messageId: number) => {
+    setRegeneratingMessageId(messageId);
+    try {
+      const res = await aiChatApi.regenerateMessage(messageId);
+      const { reply, references, knowledgeReferences, messageId: newMsgId, pendingProposals, pendingFolderOptions, pendingTestRun } = res.data;
+      const newMsg: ChatMessage = {
+        id: newMsgId,
+        role: 'assistant',
+        content: reply,
+        references: references.length > 0 ? references : null,
+        knowledgeReferences: knowledgeReferences.length > 0 ? knowledgeReferences : null,
+        createdAt: new Date().toISOString(),
+        feedback: null,
+      };
+      setMessages((prev) => prev.filter((m) => m.id !== messageId).concat(newMsg));
+      setPendingProposalsMap((prev) => { const n = new Map(prev); n.delete(messageId); if (pendingProposals) n.set(newMsgId, pendingProposals); return n; });
+      setPendingFolderOptionsMap((prev) => { const n = new Map(prev); n.delete(messageId); if (pendingFolderOptions?.length) n.set(newMsgId, pendingFolderOptions); return n; });
+      setPendingTestRunMap((prev) => { const n = new Map(prev); n.delete(messageId); if (pendingTestRun) n.set(newMsgId, pendingTestRun); return n; });
+    } catch {
+      // silently ignore — old message stays
+    } finally {
+      setRegeneratingMessageId(null);
     }
   }, []);
 
@@ -1125,13 +1253,24 @@ export default function AiAssistantPanel() {
                   </div>
                 )}
 
-                {messages.map((msg) => (
+                {(() => {
+                  const lastAssistantMsgId = [...messages].reverse().find((m) => m.role === 'assistant')?.id;
+                  return messages.map((msg) => (
                   <div key={msg.id}>
                     <MessageBubble
                       message={msg}
                       projectId={projectId}
                       onNavigate={closePanel}
                     />
+                    {msg.role === 'assistant' && (
+                      <MessageActions
+                        message={msg}
+                        isLastAssistant={msg.id === lastAssistantMsgId && !loading}
+                        onFeedback={handleFeedback}
+                        onRegenerate={handleRegenerate}
+                        regenerating={regeneratingMessageId === msg.id}
+                      />
+                    )}
                     {msg.role === 'assistant' && pendingFolderOptionsMap.has(msg.id) && (
                       <FolderPickerCard
                         options={pendingFolderOptionsMap.get(msg.id)!}
@@ -1173,7 +1312,8 @@ export default function AiAssistantPanel() {
                       />
                     )}
                   </div>
-                ))}
+                  ));
+                })()}
 
                 {loading && (
                   <div className="flex items-start gap-2">

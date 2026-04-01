@@ -29,6 +29,7 @@ export interface ChatMessage {
   references: MessageReference[] | null;
   knowledgeReferences: KnowledgeReference[] | null;
   createdAt: string;
+  feedback: 'thumbs_up' | 'thumbs_down' | null;
 }
 
 export interface SessionWithMessages extends ChatSession {
@@ -84,4 +85,18 @@ export const aiChatApi = {
       `/ai/sessions/${sessionId}/messages`,
       { content, ...(context ? { context } : {}) },
     ),
+
+  submitFeedback: (messageId: number, rating: 'thumbs_up' | 'thumbs_down') =>
+    api.patch<void>(`/ai/messages/${messageId}/feedback`, { rating }),
+
+  regenerateMessage: (messageId: number) =>
+    api.post<ApiResponse<{
+      reply: string;
+      references: MessageReference[];
+      knowledgeReferences: KnowledgeReference[];
+      messageId: number;
+      pendingProposals?: PendingProposalsPayload;
+      pendingFolderOptions?: FolderOption[];
+      pendingTestRun?: PendingTestRunPayload;
+    }>>(`/ai/messages/${messageId}/regenerate`, {}),
 };

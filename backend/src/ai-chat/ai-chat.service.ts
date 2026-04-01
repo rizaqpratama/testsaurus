@@ -3,6 +3,7 @@ import { ConfigService } from '@nestjs/config';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { GoogleGenAI, Content, Part, Tool, Type } from '@google/genai';
+import { wrapGemini } from 'langsmith/wrappers/gemini';
 import { DataSource } from 'typeorm';
 import { EmbeddingService } from '../embedding/embedding.service';
 import { ProductKnowledgeService } from '../product-knowledge/product-knowledge.service';
@@ -13,6 +14,7 @@ import { JiraService } from '../jira/jira.service';
 import { UsersService } from '../users/users.service';
 import { AiChatSession } from './ai-chat-session.entity';
 import { AiChatMessage, MessageReference, KnowledgeReference } from './ai-chat-message.entity';
+import { AiChatFeedback } from './ai-chat-feedback.entity';
 
 export interface ChatSessionDto {
   id: number;
@@ -29,6 +31,7 @@ export interface ChatMessageDto {
   references: MessageReference[] | null;
   knowledgeReferences: KnowledgeReference[] | null;
   createdAt: Date;
+  feedback: 'thumbs_up' | 'thumbs_down' | null;
 }
 
 export interface SessionWithMessagesDto extends ChatSessionDto {
@@ -67,7 +70,7 @@ export interface SendMessageResult {
 @Injectable()
 export class AiChatService {
   private readonly logger = new Logger(AiChatService.name);
-  private readonly genAI: GoogleGenAI | null;
+  private readonly genAI: ReturnType<typeof wrapGemini> | null;
   private readonly MODEL = 'gemini-3-flash-preview';
 
   constructor(
@@ -84,9 +87,11 @@ export class AiChatService {
     private readonly sessionRepo: Repository<AiChatSession>,
     @InjectRepository(AiChatMessage)
     private readonly messageRepo: Repository<AiChatMessage>,
+    @InjectRepository(AiChatFeedback)
+    private readonly feedbackRepo: Repository<AiChatFeedback>,
   ) {
     const apiKey = config.get<string>('GOOGLE_API_KEY');
-    this.genAI = apiKey ? new GoogleGenAI({ apiKey }) : null;
+    this.genAI = apiKey ? wrapGemini(new GoogleGenAI({ apiKey })) : null;
   }
 
   get isEnabled(): boolean {
@@ -119,10 +124,94 @@ export class AiChatService {
       order: { createdAt: 'ASC' },
     });
 
+    const feedbackRows = await this.feedbackRepo.find({ where: { sessionId } });
+    const feedbackMap = new Map(feedbackRows.map((f) => [f.messageId, f.rating] as const));
+
     return {
       ...this.toSessionDto(session),
-      messages: messages.map(this.toMessageDto),
+      messages: messages.map((m) => this.toMessageDto(m, feedbackMap)),
     };
+  }
+
+  // ── Feedback ──────────────────────────────────────────────────────────────
+
+  async submitFeedback(messageId: number, userId: number, rating: 'thumbs_up' | 'thumbs_down'): Promise<void> {
+    const message = await this.messageRepo.findOne({ where: { id: messageId }, relations: { session: true } });
+    if (!message) throw new NotFoundException('Message not found');
+    if (message.session.userId !== userId) throw new ForbiddenException('Not your session');
+    if (message.role !== 'assistant') throw new ForbiddenException('Can only rate assistant messages');
+
+    const existing = await this.feedbackRepo.findOne({ where: { messageId } });
+    if (existing) {
+      await this.feedbackRepo.update(existing.id, { rating });
+    } else {
+      const history = await this.messageRepo.find({
+        where: { sessionId: message.sessionId },
+        order: { createdAt: 'ASC' },
+      });
+      const msgIndex = history.findIndex((m) => m.id === messageId);
+      const precedingUserMsg = msgIndex > 0
+        ? [...history.slice(0, msgIndex)].reverse().find((m) => m.role === 'user')
+        : null;
+
+      const payload = {
+        prompt: precedingUserMsg?.content ?? '',
+        response: message.content,
+        context: { projectId: message.session.projectId, sessionId: message.sessionId },
+      };
+
+      await this.feedbackRepo.save(
+        this.feedbackRepo.create({ messageId, sessionId: message.sessionId, projectId: message.session.projectId, userId, rating, payload }),
+      );
+    }
+  }
+
+  // ── Regenerate ────────────────────────────────────────────────────────────
+
+  async regenerateMessage(messageId: number, userId: number): Promise<SendMessageResult> {
+    if (!this.isEnabled) {
+      throw new ServiceUnavailableException('AI chat not available — GOOGLE_API_KEY not set');
+    }
+
+    const message = await this.messageRepo.findOne({ where: { id: messageId }, relations: { session: true } });
+    if (!message) throw new NotFoundException('Message not found');
+    if (message.session.userId !== userId) throw new ForbiddenException('Not your session');
+    if (message.role !== 'assistant') throw new ForbiddenException('Can only regenerate assistant messages');
+
+    const session = message.session;
+
+    // Load history up to (but not including) this assistant message
+    const history = await this.messageRepo.find({
+      where: { sessionId: session.id },
+      order: { createdAt: 'ASC' },
+    });
+    const msgIndex = history.findIndex((m) => m.id === messageId);
+    const historyBeforeRegen = msgIndex > 0 ? history.slice(0, msgIndex) : history.slice(0, -1);
+
+    // Delete the old assistant message (and its feedback if any)
+    await this.messageRepo.remove(message);
+
+    const contents: Content[] = historyBeforeRegen.map((m) => ({
+      role: m.role === 'assistant' ? 'model' : 'user',
+      parts: [{ text: m.content }],
+    }));
+
+    const jiraCreds = await this.resolveJiraCreds(userId);
+    const { reply, references, knowledgeReferences, pendingProposals, pendingFolderOptions, pendingTestRun } = await this.runAgentLoop(session.projectId, contents, jiraCreds);
+
+    const assistantMsg = await this.messageRepo.save(
+      this.messageRepo.create({
+        sessionId: session.id,
+        role: 'assistant',
+        content: reply,
+        references: references.length > 0 ? references : null,
+        knowledgeReferences: knowledgeReferences.length > 0 ? knowledgeReferences : null,
+      }),
+    );
+
+    await this.sessionRepo.update(session.id, { updatedAt: new Date() });
+
+    return { reply, references, knowledgeReferences, messageId: assistantMsg.id, pendingProposals, pendingFolderOptions, pendingTestRun };
   }
 
   async deleteSession(sessionId: number, userId: number): Promise<void> {
@@ -552,8 +641,8 @@ ${content}`,
     return { id: s.id, projectId: s.projectId, title: s.title, createdAt: s.createdAt, updatedAt: s.updatedAt };
   }
 
-  private toMessageDto(m: AiChatMessage): ChatMessageDto {
-    return { id: m.id, role: m.role, content: m.content, references: m.references, knowledgeReferences: m.knowledgeReferences, createdAt: m.createdAt };
+  private toMessageDto(m: AiChatMessage, feedbackMap?: Map<number, 'thumbs_up' | 'thumbs_down'>): ChatMessageDto {
+    return { id: m.id, role: m.role, content: m.content, references: m.references, knowledgeReferences: m.knowledgeReferences, createdAt: m.createdAt, feedback: feedbackMap?.get(m.id) ?? null };
   }
 
   // ── Constants ─────────────────────────────────────────────────────────────

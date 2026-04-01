@@ -1,6 +1,7 @@
 import { Injectable, Logger, ServiceUnavailableException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { GoogleGenerativeAI } from '@google/generative-ai';
+import { GoogleGenAI } from '@google/genai';
+import { wrapGemini } from 'langsmith/wrappers/gemini';
 import { EmbeddingService } from '../embedding/embedding.service';
 import { JiraService } from '../jira/jira.service';
 import { GenerationProfilesService } from '../generation-profiles/generation-profiles.service';
@@ -16,7 +17,7 @@ export interface ProposedTestCase {
 @Injectable()
 export class AiGenerationService {
   private readonly logger = new Logger(AiGenerationService.name);
-  private readonly genAI: GoogleGenerativeAI | null;
+  private readonly genAI: ReturnType<typeof wrapGemini> | null;
   private readonly MODEL = 'gemini-3-flash-preview';
 
   constructor(
@@ -27,7 +28,7 @@ export class AiGenerationService {
     private readonly knowledgeService: ProductKnowledgeService,
   ) {
     const apiKey = config.get<string>('GOOGLE_API_KEY');
-    this.genAI = apiKey ? new GoogleGenerativeAI(apiKey) : null;
+    this.genAI = apiKey ? wrapGemini(new GoogleGenAI({ apiKey })) : null;
   }
 
   get isEnabled(): boolean {
@@ -85,9 +86,8 @@ export class AiGenerationService {
     // 5. Call Gemini Flash 2.5
     let rawJson: string;
     try {
-      const model = this.genAI!.getGenerativeModel({ model: this.MODEL });
-      const result = await model.generateContent(prompt);
-      rawJson = result.response.text();
+      const result = await this.genAI!.models.generateContent({ model: this.MODEL, contents: prompt });
+      rawJson = result.text ?? '';
     } catch (err: any) {
       this.logger.error(`Gemini generation error: ${err.message}`);
       throw new ServiceUnavailableException(`AI generation failed: ${err.message}`);

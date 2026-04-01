@@ -5,6 +5,7 @@ import { AiChatService } from './ai-chat.service';
 import { AiChatController } from './ai-chat.controller';
 import { AiChatSession } from './ai-chat-session.entity';
 import { AiChatMessage } from './ai-chat-message.entity';
+import { AiChatFeedback } from './ai-chat-feedback.entity';
 import { EmbeddingModule } from '../embedding/embedding.module';
 import { ProductKnowledgeModule } from '../product-knowledge/product-knowledge.module';
 import { AiGenerationModule } from '../ai-generation/ai-generation.module';
@@ -16,7 +17,7 @@ import { UsersModule } from '../users/users.module';
 @Module({
   imports: [
     ConfigModule,
-    TypeOrmModule.forFeature([AiChatSession, AiChatMessage]),
+    TypeOrmModule.forFeature([AiChatSession, AiChatMessage, AiChatFeedback]),
     EmbeddingModule,
     ProductKnowledgeModule,
     AiGenerationModule,
