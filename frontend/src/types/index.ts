@@ -4,6 +4,7 @@ export interface Project {
   slug: string;
   description?: string;
   color: string;
+  tcPrefix?: string | null;
   createdAt: string;
   updatedAt: string;
 }

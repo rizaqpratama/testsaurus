@@ -29,4 +29,13 @@ export class CreateProjectDto {
   @IsOptional()
   @IsString()
   color?: string;
+
+  /**
+   * Short prefix for test case references, e.g. "CS" → CS-1, CS-2
+   * @example "CS"
+   */
+  @IsOptional()
+  @IsString()
+  @Matches(/^[A-Z0-9]{1,10}$/, { message: 'tcPrefix must be 1–10 uppercase alphanumeric characters' })
+  tcPrefix?: string;
 }

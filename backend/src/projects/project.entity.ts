@@ -27,6 +27,12 @@ export class Project {
   @Column({ default: '#6366f1' })
   color: string;
 
+  @Column({ nullable: true, length: 10, unique: true })
+  tcPrefix: string | null;
+
+  @Column({ default: 0 })
+  nextRefNumber: number;
+
   @OneToMany(() => Folder, (folder) => folder.project)
   folders: Folder[];
 

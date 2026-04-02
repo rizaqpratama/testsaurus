@@ -5,6 +5,7 @@ import { TestCase } from './test-case.entity';
 import { TestCaseMetadata } from './test-case-metadata.entity';
 import { Tag } from '../tags/tag.entity';
 import { Folder } from '../folders/folder.entity';
+import { Project } from '../projects/project.entity';
 import { ProjectMember } from '../users/project-member.entity';
 import { User } from '../users/user.entity';
 import { CreateTestCaseDto } from './dto/create-test-case.dto';
@@ -49,6 +50,19 @@ export class TestCasesService {
 
   private async getTcGeneration(projectId: number): Promise<number> {
     return (await this.cache.get<number>(`tc:gen:${projectId}`)) ?? 0;
+  }
+
+  private async claimNextRef(projectId: number): Promise<{ prefix: string; num: number } | null> {
+    return this.dataSource.transaction(async (em) => {
+      const project = await em.findOne(Project, {
+        where: { id: projectId },
+        lock: { mode: 'pessimistic_write' },
+      });
+      if (!project?.tcPrefix) return null;
+      project.nextRefNumber += 1;
+      await em.save(Project, project);
+      return { prefix: project.tcPrefix, num: project.nextRefNumber };
+    });
   }
 
   private async bumpTcGeneration(projectId: number): Promise<void> {
@@ -164,7 +178,8 @@ export class TestCasesService {
     });
 
     const saved = await this.repo.save(tc);
-    saved.refId = `TC-${saved.id}`;
+    const ref = await this.claimNextRef(projectId);
+    saved.refId = ref ? `${ref.prefix}-${ref.num}` : `TC-${saved.id}`;
     await this.repo.save(saved);
 
     if (dto.metadata?.length) {
@@ -200,7 +215,8 @@ export class TestCasesService {
     });
 
     const saved = await this.repo.save(tc);
-    saved.refId = `TC-${saved.id}`;
+    const ref = await this.claimNextRef(folder.projectId);
+    saved.refId = ref ? `${ref.prefix}-${ref.num}` : `TC-${saved.id}`;
     await this.repo.save(saved);
 
     if (dto.metadata?.length) {
