@@ -12,7 +12,7 @@ Navigate to the Testsaurus URL. You will be prompted to log in. Once authenticat
 ### The Project Dashboard
 The Dashboard provides a bird's-eye view of your project's health:
 
-![Dashboard](/Users/rizaqpratama/.gemini/antigravity/brain/e6e6c685-a5ee-4392-961f-07d4e6a4958e/dashboard_png_1775114239205.png)
+![Dashboard](./.images/dashboard.png)
 
 - **Test Case Stats**: Total count, recently updated, and distribution.
 - **Test Run Trends**: Success/failure rates over time.
@@ -27,18 +27,18 @@ Testsaurus uses a folder-based hierarchy to organize your test cases.
 ### Creating Folders
 1. Navigate to **Test Cases** in the sidebar.
 
-![Test Cases](/Users/rizaqpratama/.gemini/antigravity/brain/e6e6c685-a5ee-4392-961f-07d4e6a4958e/test_cases_png_1775114250315.png)
+![Test Cases](./.images/test_cases.png)
 
 2. Click the **+ Folder** button or right-click an existing folder to create a sub-folder.
 
-![Folder Detail](/Users/rizaqpratama/.gemini/antigravity/brain/e6e6c685-a5ee-4392-961f-07d4e6a4958e/folder_detail_png_1775114284579.png)
+![Folder Detail](./.images/folder_detail.png)
 
 3. Folders can store **Background Gherkin** which is automatically inherited by all test cases within that folder (and its sub-folders).
 
 ### Creating and Editing Test Cases
 Testsaurus uses the **Gherkin** syntax (Given/When/Then) for test definitions.
 
-![Test Case Detail](/Users/rizaqpratama/.gemini/antigravity/brain/e6e6c685-a5ee-4392-961f-07d4e6a4958e/test_case_detail_png_1775114267353.png)
+![Test Case Detail](./.images/test_case_detail.png)
 
 - **Gherkin Editor**: Enjoy syntax highlighting and intelligent **Step Autocomplete** based on existing tests in your project.
 - **Metadata**: Add key-value pairs (e.g., `Priority: High`, `Component: Auth`) to filter and categorize tests.
@@ -54,7 +54,7 @@ You can import existing `.feature` files directly into a folder. Testsaurus will
 
 If you have common test steps that are repeated across many test cases (e.g., "Login as an Admin"), you can create an **Embedded Scenario**.
 
-![Embedded Scenarios](/Users/rizaqpratama/.gemini/antigravity/brain/e6e6c685-a5ee-4392-961f-07d4e6a4958e/embedded_scenarios_png_1775114351806.png)
+![Embedded Scenarios](./.images/embedded_scenarios.png)
 
 - **Reusable Snippets**: Embedded Scenarios are Gherkin snippets that are not meant to be executed on their own.
 - **How to Reference**: Use the `When call("Scenario Title")` syntax in any other test case. 
@@ -67,7 +67,7 @@ If you have common test steps that are repeated across many test cases (e.g., "L
 
 Accelerate your test writing using our Gemini-powered AI tools.
 
-![Generation Profiles](/Users/rizaqpratama/.gemini/antigravity/brain/e6e6c685-a5ee-4392-961f-07d4e6a4958e/generation_profiles_png_1775114378479.png)
+![Generation Profiles](./.images/generation_profiles.png)
 
 ### Generate from Jira
 1. Open the **AI Generation** modal (or click "Generate from Jira" in the test case form).
@@ -99,7 +99,7 @@ You can give a thumbs-up or thumbs-down to the AI's responses to help improve it
 
 Track your testing progress with integrated Test Runs.
 
-![Test Runs](/Users/rizaqpratama/.gemini/antigravity/brain/e6e6c685-a5ee-4392-961f-07d4e6a4958e/test_runs_png_1775114303015.png)
+![Test Runs](./.images/test_runs.png)
 
 ### Creating a Run
 1. Go to **Test Runs** and click **New Run**.
@@ -108,7 +108,7 @@ Track your testing progress with integrated Test Runs.
 
 ### Executing Steps
 
-![Test Run Detail](/Users/rizaqpratama/.gemini/antigravity/brain/e6e6c685-a5ee-4392-961f-07d4e6a4958e/test_run_detail_png_1775114325339.png)
+![Test Run Detail](./.images/test_run_detail.png)
 
 - **Step-by-Step Status**: Mark individual steps as *Passed*, *Failed*, or *Skipped*.
 - **Notes & Artifacts**: Add execution notes or upload screenshots/logs for specific steps or the entire run.
@@ -121,7 +121,7 @@ Track your testing progress with integrated Test Runs.
 
 The **Product Knowledge** section allows you to build a local knowledge base that the AI uses to generate better, more context-aware test cases.
 
-![Product Knowledge](/Users/rizaqpratama/.gemini/antigravity/brain/e6e6c685-a5ee-4392-961f-07d4e6a4958e/product_knowledge_png_1775114402414.png)
+![Product Knowledge](./.images/product_knowledge.png)
 
 - **Uploads**: Add text snippets or upload PDF/Markdown files.
 - **Confluence Sync**: Connect to your Confluence space to automatically ingest product requirements.
@@ -140,7 +140,7 @@ The **Product Knowledge** section allows you to build a local knowledge base tha
 
 ### Project Members & Roles
 
-![Members](/Users/rizaqpratama/.gemini/antigravity/brain/e6e6c685-a5ee-4392-961f-07d4e6a4958e/members_png_1775114438846.png)
+![Members](./.images/members.png)
 
 (For SuperAdmins and Project Leads)
 - **Manage Members**: Invite team members and assign them roles (e.g., Viewer, Editor, Lead).
