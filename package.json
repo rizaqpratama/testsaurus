@@ -2,28 +2,23 @@
   "name": "testsaurus",
   "version": "0.1.0",
   "private": true,
+  "packageManager": "npm@10.8.2",
   "workspaces": [
     "backend",
-    "frontend"
+    "frontend",
+    "shared"
   ],
   "scripts": {
-    "dev": "concurrently \"npm run dev:backend\" \"npm run dev:frontend\"",
-    "dev:backend": "npm run start:dev --workspace=backend",
-    "dev:frontend": "npm run dev --workspace=frontend",
-    "build": "npm run build --workspace=backend && npm run build --workspace=frontend",
-    "build:backend": "npm run build --workspace=backend",
-    "build:frontend": "npm run build --workspace=frontend",
-    "start": "concurrently \"npm run start:backend\" \"npm run start:frontend\"",
-    "start:backend": "npm run start:prod --workspace=backend",
-    "start:frontend": "npm run start --workspace=frontend",
-    "test": "npm run test:backend && npm run test:frontend",
-    "test:backend": "npm run test --workspace=backend",
-    "test:frontend": "npm run test --workspace=frontend"
+    "dev": "turbo dev",
+    "build": "turbo build",
+    "test": "turbo test",
+    "start": "turbo start"
   },
   "engines": {
     "node": ">=20.0.0"
   },
   "devDependencies": {
-    "concurrently": "^9.1.2"
+    "concurrently": "^9.1.2",
+    "turbo": "^2.4.2"
   }
 }

@@ -14,9 +14,7 @@ import { Project } from '../projects/project.entity';
 import { Folder } from '../folders/folder.entity';
 import { TestCaseMetadata } from './test-case-metadata.entity';
 import { Tag } from '../tags/tag.entity';
-
-export type TestCaseStatus = 'draft' | 'active' | 'deprecated';
-export type TestCasePriority = 'low' | 'medium' | 'high' | 'critical';
+import { TestCaseStatus, TestCasePriority } from '@testsaurus/shared';
 
 @Entity('test_cases')
 export class TestCase {
