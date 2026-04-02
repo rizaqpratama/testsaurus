@@ -7,9 +7,18 @@ import { JiraModule } from '../jira/jira.module';
 import { GenerationProfilesModule } from '../generation-profiles/generation-profiles.module';
 import { ProductKnowledgeModule } from '../product-knowledge/product-knowledge.module';
 import { UsersModule } from '../users/users.module';
+import { TestCasesModule } from '../test-cases/test-cases.module';
 
 @Module({
-  imports: [ConfigModule, EmbeddingModule, JiraModule, GenerationProfilesModule, ProductKnowledgeModule, UsersModule],
+  imports: [
+    ConfigModule,
+    EmbeddingModule,
+    JiraModule,
+    GenerationProfilesModule,
+    ProductKnowledgeModule,
+    UsersModule,
+    TestCasesModule,
+  ],
   providers: [AiGenerationService],
   controllers: [AiGenerationController],
   exports: [AiGenerationService],

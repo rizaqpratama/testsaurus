@@ -32,4 +32,7 @@ export const aiGenerationApi = {
       `/projects/${projectId}/ai/generate-from-jira`,
       { ticketId, ...(profileId ? { profileId } : {}) },
     ),
+
+  generateProfileSuggestion: (projectId: number, body: { prompt: string; folderId?: number }) =>
+    api.post<ApiResponse<string>>(`/projects/${projectId}/ai/generate-profile-suggestion`, body),
 };

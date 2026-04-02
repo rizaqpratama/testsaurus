@@ -6,6 +6,7 @@ import { EmbeddingService } from '../embedding/embedding.service';
 import { JiraService } from '../jira/jira.service';
 import { GenerationProfilesService } from '../generation-profiles/generation-profiles.service';
 import { ProductKnowledgeService } from '../product-knowledge/product-knowledge.service';
+import { TestCasesService } from '../test-cases/test-cases.service';
 
 export interface ProposedTestCase {
   title: string;
@@ -26,6 +27,7 @@ export class AiGenerationService {
     private readonly jiraService: JiraService,
     private readonly profilesService: GenerationProfilesService,
     private readonly knowledgeService: ProductKnowledgeService,
+    private readonly testCasesService: TestCasesService,
   ) {
     const apiKey = config.get<string>('GOOGLE_API_KEY');
     this.genAI = apiKey ? wrapGemini(new GoogleGenAI({ apiKey })) : null;
@@ -140,6 +142,57 @@ export class AiGenerationService {
       profileId: params.profileId,
     });
     return { ticket, proposals, suggestedBackground };
+  }
+
+  async generateProfileSuggestion(params: {
+    projectId: number;
+    prompt: string;
+    folderId?: number;
+  }): Promise<string> {
+    if (!this.isEnabled) {
+      throw new ServiceUnavailableException('AI services not available — GOOGLE_API_KEY not set');
+    }
+
+    const { projectId, prompt, folderId } = params;
+    let patternContext = '';
+
+    if (folderId) {
+      const result = await this.testCasesService.findByFolder(folderId, { projectId, limit: 10 }) as any;
+      const tcs = result.data;
+      if (tcs && tcs.length > 0) {
+        patternContext = tcs
+          .map((tc: any) => `Title: ${tc.title}\nContent:\n${tc.content.slice(0, 300)}...`)
+          .join('\n\n---\n\n');
+      }
+    }
+
+    const systemPrompt = `You are a QA Architect. Your task is to generate a set of "Generation Profile Guidelines".
+These guidelines will be used by an AI to generate Gherkin test cases.
+Guidelines should be concise, actionable, and formatted as a list or a set of rules.
+
+Focus on:
+- Terminology and naming conventions.
+- Tone and style (how detailed the steps should be).
+- Specific coverage requirements (e.g., negative scenarios, security, edge cases).
+- Gherkin best practices.
+
+${patternContext ? `\nExisting test patterns found in this module:\n${patternContext}\n` : ''}
+
+Generate guidelines based on the following user intent:
+"${prompt}"
+
+Return ONLY the plain-text guidelines with no markdown fences, no introduction, and no explanation.`;
+
+    try {
+      const result = await this.genAI!.models.generateContent({
+        model: this.MODEL,
+        contents: systemPrompt,
+      });
+      return result.text ?? '';
+    } catch (err: any) {
+      this.logger.error(`Gemini profile suggestion error: ${err.message}`);
+      throw new ServiceUnavailableException(`AI suggestion failed: ${err.message}`);
+    }
   }
 
   // ── Private helpers ─────────────────────────────────────────────────────────

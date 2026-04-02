@@ -48,6 +48,19 @@ export class AiGenerationController {
     return this.aiService.generateFromJira({ projectId, ticketId: body.ticketId, profileId: body.profileId, jiraCreds });
   }
 
+  @Post('projects/:projectId/ai/generate-profile-suggestion')
+  @RequireScope(Scope.WRITE_TEST_CASES)
+  generateProfileSuggestion(
+    @Param('projectId', ParseIntPipe) projectId: number,
+    @Body() body: { prompt: string; folderId?: number },
+  ) {
+    return this.aiService.generateProfileSuggestion({
+      projectId,
+      prompt: body.prompt,
+      folderId: body.folderId,
+    });
+  }
+
   // ── Helpers ────────────────────────────────────────────────────────────────
 
   private async resolveJiraCreds(
