@@ -142,3 +142,45 @@ export interface ApiResponse<T> {
   data: T;
   meta: { timestamp: string };
 }
+
+// TEMPORARY: Cucumber Studio import types — remove after migration is complete.
+
+export interface CucumberFolder {
+  id: string;
+  name: string;
+  parentId: string | null;
+}
+
+export interface CucumberTag {
+  id: string;
+  key: string;
+  value: string;
+}
+
+export interface CucumberScenario {
+  id: string;
+  name: string;
+  description: string;
+  folderId: string;
+  folderName: string | null;
+  /** Gherkin text reconstructed from steps by the backend */
+  content: string;
+  priority: string | null;
+  tags: CucumberTag[];
+}
+
+export interface CucumberScenariosPage {
+  data: CucumberScenario[];
+  meta: {
+    total: number;
+    page: number;
+    perPage: number;
+    pages: number;
+  };
+}
+
+export interface CucumberImportResult {
+  imported: number;
+  skipped: number;
+  errors: { scenarioId: string; message: string }[];
+}
