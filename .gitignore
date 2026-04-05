@@ -6,3 +6,4 @@ dist/
 .env.local
 backend/data/
 frontend/.next/
+.turbo/

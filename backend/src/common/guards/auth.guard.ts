@@ -1,19 +1,23 @@
 import {
-  Injectable,
-  CanActivate,
   ExecutionContext,
+  Injectable,
   UnauthorizedException,
 } from '@nestjs/common';
+import { AuthGuard as PassportAuthGuard } from '@nestjs/passport';
 import { Reflector } from '@nestjs/core';
 import { UsersService } from '../../users/users.service';
 import { IS_PUBLIC_KEY } from '../decorators/skip-auth.decorator';
+import { ALLOW_NEW_USER_KEY } from '../decorators/allow-new-user.decorator';
+import { JwtPayload } from './jwt.strategy';
 
 @Injectable()
-export class AuthGuard implements CanActivate {
+export class AuthGuard extends PassportAuthGuard('jwt') {
   constructor(
     private readonly reflector: Reflector,
     private readonly usersService: UsersService,
-  ) {}
+  ) {
+    super();
+  }
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
     const isPublic = this.reflector.getAllAndOverride<boolean>(IS_PUBLIC_KEY, [
@@ -22,14 +26,28 @@ export class AuthGuard implements CanActivate {
     ]);
     if (isPublic) return true;
 
+    // Validates JWT signature, audience, and issuer. Throws 401 if invalid/missing.
+    await super.canActivate(context);
+
     const req = context.switchToHttp().getRequest();
-    const sub = req.headers['x-user-sub'];
-    if (!sub) throw new UnauthorizedException('Missing X-User-Sub header');
+    const payload = req.user as JwtPayload;
 
-    const user = await this.usersService.findByAuth0Sub(sub);
-    if (!user) throw new UnauthorizedException('User not found — please sync first');
+    if (!payload?.sub) throw new UnauthorizedException('Invalid token payload');
 
-    req.user = user;
+    req.jwtPayload = payload;
+
+    const user = await this.usersService.findByAuth0Sub(payload.sub);
+
+    const allowNewUser = this.reflector.getAllAndOverride<boolean>(
+      ALLOW_NEW_USER_KEY,
+      [context.getHandler(), context.getClass()],
+    );
+
+    if (!user && !allowNewUser) {
+      throw new UnauthorizedException('User not found — please sync first');
+    }
+
+    req.user = user ?? null;
     return true;
   }
 }

@@ -32,8 +32,8 @@ export default function Home() {
   const {siteConfig} = useDocusaurusContext();
   return (
     <Layout
-      title={`Hello from ${siteConfig.title}`}
-      description="Documentation for Testsaurus test case management">
+      title={siteConfig.title}
+      description="Current documentation for the Testsaurus workspace">
       <HomepageHeader />
       <main>
         <section className="container padding-vert--xl">
@@ -44,7 +44,7 @@ export default function Home() {
             </div>
             <div className="col col--4">
               <h3>AI-Powered Features</h3>
-              <p>Learn how to use Gemini for test case generation and semantic search.</p>
+              <p>Learn how Gemini-backed generation, product knowledge retrieval, and AI chat work today.</p>
             </div>
             <div className="col col--4">
               <h3>Developer Guides</h3>

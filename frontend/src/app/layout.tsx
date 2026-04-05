@@ -27,6 +27,17 @@ export const metadata: Metadata = {
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
   const session = await auth0.getSession();
   const user = session?.user;
+  let accessToken: string | undefined;
+  if (user) {
+    try {
+      const result = await auth0.getAccessToken({ audience: process.env.AUTH0_AUDIENCE });
+      accessToken = result.token;
+    } catch {
+      // Stale session — force logout so the user gets a fresh token with the correct audience
+      const { redirect } = await import('next/navigation');
+      redirect('/auth/logout');
+    }
+  }
 
   return (
     <html lang="en" className={cn("font-sans", geist.variable)}>
@@ -39,9 +50,9 @@ export default async function RootLayout({ children }: { children: React.ReactNo
         />
       </head>
       <body>
-        {user && (
+        {user && accessToken && (
           <UserProvider
-            sub={user.sub}
+            accessToken={accessToken}
             email={user.email ?? ''}
             name={user.name ?? user.email ?? ''}
             picture={user.picture}

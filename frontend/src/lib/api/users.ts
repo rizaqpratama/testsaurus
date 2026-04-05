@@ -41,7 +41,7 @@ export interface UserMe {
 }
 
 export const usersApi = {
-  sync: (data: { sub: string; email: string; name: string; picture?: string }) =>
+  sync: (data: { email: string; name: string; picture?: string }) =>
     api.post<ApiResponse<AppUser>>('/users/sync', data),
 
   getMe: () =>

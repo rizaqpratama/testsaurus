@@ -1,8 +1,8 @@
 const BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001/api/v1';
 
-let _userSub: string | null = null;
-export function setUserSub(sub: string) { _userSub = sub; }
-export function getAuthHeaders(): Record<string, string> { return _userSub ? { 'X-User-Sub': _userSub } : {}; }
+let _accessToken: string | null = null;
+export function setAccessToken(token: string) { _accessToken = token; }
+export function getAuthHeaders(): Record<string, string> { return _accessToken ? { 'Authorization': `Bearer ${_accessToken}` } : {}; }
 
 class ApiError extends Error {
   constructor(
@@ -18,7 +18,7 @@ async function request<T>(
   path: string,
   options?: RequestInit,
 ): Promise<T> {
-  const authHeader: Record<string, string> = _userSub ? { 'X-User-Sub': _userSub } : {};
+  const authHeader: Record<string, string> = _accessToken ? { 'Authorization': `Bearer ${_accessToken}` } : {};
   const res = await fetch(`${BASE_URL}${path}`, {
     headers: { 'Content-Type': 'application/json', ...authHeader, ...options?.headers },
     ...options,
@@ -29,6 +29,10 @@ async function request<T>(
   const json = await res.json();
 
   if (!res.ok) {
+    if (res.status === 401) {
+      window.location.href = '/auth/logout';
+      return undefined as T;
+    }
     const message = json?.error?.message || `Request failed with status ${res.status}`;
     throw new ApiError(res.status, Array.isArray(message) ? message.join(', ') : message);
   }
