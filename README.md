@@ -12,7 +12,7 @@ Testsaurus is a web-based test case management tool built around Gherkin / BDD w
 | Frontend | Next.js 15 App Router + React 19 + Zustand + Tailwind CSS |
 | Shared types | `shared/` workspace package |
 | Docs site | Docusaurus in `docs-site/` |
-| Auth | Auth0 on the frontend, `X-User-Sub` bridge on backend API requests |
+| Auth | Auth0 sessions on the frontend, Auth0 bearer JWT validation on the backend |
 | AI | Google Gemini via `@google/genai`, embeddings + generation |
 
 ## Workspace Layout
@@ -87,11 +87,13 @@ These are current repository facts, not intended production-state guarantees.
 Current auth is split across frontend and backend:
 
 - The frontend uses Auth0 sessions via `@auth0/nextjs-auth0`.
-- `UserProvider` syncs the authenticated user to the backend with `POST /users/sync`.
-- The frontend API client forwards the user identity using `X-User-Sub`.
-- The backend `AuthGuard` currently resolves the user from `X-User-Sub` and does not verify bearer tokens itself.
+- `frontend/src/app/layout.tsx` obtains an Auth0 access token for authenticated users.
+- `UserProvider` stores that bearer token in the frontend API client and syncs the authenticated user to the backend with `POST /users/sync`.
+- The frontend API client sends `Authorization: Bearer <token>` on API requests.
+- The backend `AuthGuard` validates the JWT against the Auth0 issuer, audience, and JWKS, then resolves the local user from `payload.sub`.
+- `@AllowNewUser()` allows first-time user sync before the local user record exists.
 
-This is the current implementation and should be treated as an internal auth bridge, not as a finalized backend token-validation design.
+This is the current implementation and should be treated as the active auth design in the repository.
 
 Authorization on the backend is scope-based:
 
@@ -136,6 +138,8 @@ Current compose facts:
 - `frontend` bakes `NEXT_PUBLIC_API_URL` as a build arg
 - `backend` expects S3 connectivity through the configured endpoint
 - compose references an external network: `minio_minionetwork`
+
+The frontend also rewrites `/docs` requests to the docs-site service.
 
 ## Documentation
 

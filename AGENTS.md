@@ -28,7 +28,7 @@ npm run dev:docs
 
 - Root scripts are Turbo-based, not `concurrently`-based.
 - Backend runtime is NestJS 11, not NestJS 10.
-- Frontend auth uses Auth0 sessions, but backend auth currently resolves users from `X-User-Sub`.
+- Frontend auth uses Auth0 sessions and backend auth validates Auth0 bearer JWTs.
 - `shared/` exists as a workspace package for common types.
 - The repo currently has known build/test gaps around shared package resolution, frontend type exports, and frontend test/lint coverage.
 
@@ -49,9 +49,11 @@ npm run dev:docs
 Current implementation:
 
 - Frontend authenticates the browser with Auth0
-- Frontend syncs user data through `POST /users/sync`
-- Frontend API client sends `X-User-Sub`
-- Backend `AuthGuard` loads the user via `UsersService.findByAuth0Sub(sub)`
+- Frontend obtains an Auth0 access token in `frontend/src/app/layout.tsx`
+- `UserProvider` stores the bearer token for frontend API requests and syncs user data through `POST /users/sync`
+- Frontend API calls send `Authorization: Bearer <token>`
+- Backend `AuthGuard` validates the JWT using Auth0 JWKS, stores the JWT payload on the request, and loads the local user via `UsersService.findByAuth0Sub(payload.sub)`
+- `@AllowNewUser()` is used for first-time sync so a user can be created before normal guarded access
 
 ### Major backend modules
 
@@ -67,6 +69,7 @@ Current implementation:
 - `embedding`
 - `ai-generation`
 - `ai-chat`
+- `cucumber-import`
 - `jira`
 - `audit-log`
 - `storage`
@@ -96,6 +99,7 @@ Current implementation:
 - Zustand store includes tabs and split-view state in addition to project/modal state
 - `GherkinEditor` is client-only
 - `useSearchParams` consumers still need `Suspense`
+- `/docs` is rewritten through the frontend to `docs-site`
 
 ## Infrastructure
 
