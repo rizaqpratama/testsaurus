@@ -9,6 +9,15 @@ export interface JiraTicket {
   url: string;
 }
 
+export interface JiraCommentAttachment {
+  id: string;
+  filename: string;
+  url: string;
+  mimeType: string;
+  stepIndex: number | null;
+  thumbnailUrl?: string | null;
+}
+
 @Injectable()
 export class JiraService {
   private readonly logger = new Logger(JiraService.name);
@@ -150,7 +159,7 @@ export class JiraService {
     buffer: Buffer,
     mimeType: string,
     creds: { token: string; baseUrl: string; userEmail?: string },
-  ): Promise<{ id: string; filename: string; url: string }> {
+  ): Promise<{ id: string; filename: string; url: string; thumbnailUrl?: string | null }> {
     const base = creds.baseUrl.replace(/\/$/, '');
     const isCloud = base.includes('.atlassian.net');
     const authHeader = isCloud && creds.userEmail
@@ -177,12 +186,12 @@ export class JiraService {
 
     const data = await res.json();
     const att = Array.isArray(data) ? data[0] : data;
-    return { id: att.id, filename: att.filename, url: att.content };
+    return { id: att.id, filename: att.filename, url: att.content, thumbnailUrl: att.thumbnail ?? null };
   }
 
   // ── Build ADF comment ─────────────────────────────────────────────────────────
 
-  buildTextComment(item: TestRunItem, jiraAttachments: { filename: string; url: string }[] = [], override?: string): string {
+  buildTextComment(item: TestRunItem, jiraAttachments: JiraCommentAttachment[] = [], override?: string): string {
     if (override) return override;
 
     const tc = (item as any).testCase;
@@ -213,6 +222,9 @@ export class JiraService {
       stepLines.forEach((line, i) => {
         const st = stepStatuses.find((s) => s.index === i)?.status ?? 'not_executed';
         lines.push(`${statusIconMap[st] ?? '○'} ${line}`);
+        this.getAttachmentsForStep(jiraAttachments, i).forEach((attachment) => {
+          lines.push(this.formatTextAttachment(attachment));
+        });
       });
     }
 
@@ -222,10 +234,11 @@ export class JiraService {
       lines.push(item.notes);
     }
 
-    if (jiraAttachments.length > 0) {
+    const generalAttachments = this.getGeneralAttachments(jiraAttachments);
+    if (generalAttachments.length > 0) {
       lines.push('');
       lines.push('*Attachments*');
-      jiraAttachments.forEach((a) => lines.push(`[${a.filename}|${a.url}]`));
+      generalAttachments.forEach((attachment) => lines.push(this.formatTextAttachment(attachment)));
     }
 
     lines.push('');
@@ -234,7 +247,7 @@ export class JiraService {
     return lines.join('\n');
   }
 
-  buildAdfComment(item: TestRunItem, jiraAttachments: { filename: string; url: string }[] = [], override?: string): object {
+  buildAdfComment(item: TestRunItem, jiraAttachments: JiraCommentAttachment[] = [], override?: string): object {
     if (override) {
       return { version: 1, type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: override }] }] };
     }
@@ -303,24 +316,24 @@ export class JiraService {
         content: [{ type: 'text', text: 'Steps' }],
       });
 
-      const listItems = stepLines.map((line, i) => {
+      stepLines.forEach((line, i) => {
         const stepStatus = stepStatuses.find((s) => s.index === i && s.outlineRow === undefined);
         const stepSt = stepStatus?.status ?? 'not_executed';
         const icon = statusIconMap[stepSt] ?? '○';
         const color = statusColorMap[stepSt] ?? '#6b778c';
-        return {
-          type: 'listItem',
-          content: [{
-            type: 'paragraph',
-            content: [
-              { type: 'text', text: `${icon} `, marks: [{ type: 'textColor', attrs: { color } }] },
-              { type: 'text', text: line },
-            ],
-          }],
-        };
-      });
 
-      content.push({ type: 'bulletList', content: listItems });
+        content.push({
+          type: 'paragraph',
+          content: [
+            { type: 'text', text: `${icon} `, marks: [{ type: 'textColor', attrs: { color } }] },
+            { type: 'text', text: line },
+          ],
+        });
+
+        this.getAttachmentsForStep(jiraAttachments, i).forEach((attachment) => {
+          content.push(...this.buildAdfAttachmentNodes(attachment));
+        });
+      });
     }
 
     // Notes
@@ -337,25 +350,15 @@ export class JiraService {
     }
 
     // Attachments
-    if (jiraAttachments.length > 0) {
+    const generalAttachments = this.getGeneralAttachments(jiraAttachments);
+    if (generalAttachments.length > 0) {
       content.push({
         type: 'heading',
         attrs: { level: 3 },
         content: [{ type: 'text', text: 'Attachments' }],
       });
-      content.push({
-        type: 'bulletList',
-        content: jiraAttachments.map((a) => ({
-          type: 'listItem',
-          content: [{
-            type: 'paragraph',
-            content: [{
-              type: 'text',
-              text: a.filename,
-              marks: [{ type: 'link', attrs: { href: a.url } }],
-            }],
-          }],
-        })),
+      generalAttachments.forEach((attachment) => {
+        content.push(...this.buildAdfAttachmentNodes(attachment));
       });
     }
 
@@ -371,6 +374,63 @@ export class JiraService {
     });
 
     return { version: 1, type: 'doc', content };
+  }
+
+  private getAttachmentsForStep(jiraAttachments: JiraCommentAttachment[], stepIndex: number): JiraCommentAttachment[] {
+    return jiraAttachments.filter((attachment) => attachment.stepIndex === stepIndex);
+  }
+
+  private getGeneralAttachments(jiraAttachments: JiraCommentAttachment[]): JiraCommentAttachment[] {
+    return jiraAttachments.filter((attachment) => attachment.stepIndex === null || attachment.stepIndex === undefined);
+  }
+
+  private isImageAttachment(attachment: JiraCommentAttachment): boolean {
+    return attachment.mimeType.toLowerCase().startsWith('image/');
+  }
+
+  private formatTextAttachment(attachment: JiraCommentAttachment): string {
+    if (this.isImageAttachment(attachment)) {
+      return `!${attachment.filename}|thumbnail!`;
+    }
+
+    return `[${attachment.filename}|${attachment.url}]`;
+  }
+
+  private buildAdfAttachmentNodes(attachment: JiraCommentAttachment): object[] {
+    const nodes: object[] = [
+      {
+        type: 'paragraph',
+        content: [{
+          type: 'text',
+          text: attachment.filename,
+          marks: [{ type: 'link', attrs: { href: attachment.url } }],
+        }],
+      },
+    ];
+
+    if (!this.isImageAttachment(attachment)) {
+      return nodes;
+    }
+
+    const mediaUrl = attachment.thumbnailUrl || attachment.url;
+    nodes.push({
+      type: 'mediaSingle',
+      attrs: { layout: 'center' },
+      content: [{
+        type: 'media',
+        attrs: {
+          type: 'link',
+          id: mediaUrl,
+          collection: '',
+          alt: attachment.filename,
+          width: 240,
+          height: 180,
+        },
+        marks: [{ type: 'link', attrs: { href: attachment.url } }],
+      }],
+    });
+
+    return nodes;
   }
 
   // ── ADF → plain text ───────────────────────────────────────────────────────

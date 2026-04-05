@@ -2,11 +2,11 @@
 // TEMPORARY — remove when Cucumber Studio migration is complete.
 
 import { useState, useEffect, useCallback, useRef } from 'react';
-import { useParams, useRouter } from 'next/navigation';
+import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import { cucumberImportApi } from '@/lib/api/cucumber-import';
 import { foldersApi } from '@/lib/api/folders';
-import type { CucumberFolder, CucumberScenario, CucumberImportResult, Folder } from '@/types';
+import type { CucumberFolder, CucumberScenario, CucumberImportResult, CucumberMigrationState, Folder } from '@/types';
 import type { CucumberScenariosResponse } from '@/lib/api/cucumber-import';
 import Button from '@/components/ui/Button';
 import Spinner from '@/components/ui/Spinner';
@@ -45,9 +45,44 @@ function PriorityBadge({ priority }: { priority: string | null }) {
   );
 }
 
+function MigrationBadge({ migration }: { migration?: CucumberMigrationState }) {
+  if (!migration || migration.status === 'pending') return null;
+
+  if (migration.status === 'imported') {
+    return (
+      <span className="text-xs font-medium px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400">
+        Imported
+      </span>
+    );
+  }
+
+  const label = migration.skipMode === 'inherited' ? 'Skipped by parent' : 'Skipped';
+  return (
+    <span
+      title={migration.skipReason ?? undefined}
+      className="text-xs font-medium px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300"
+    >
+      {label}
+    </span>
+  );
+}
+
+function isScenarioSelectable(scenario: CucumberScenario) {
+  return scenario.migration?.status !== 'imported' && scenario.migration?.status !== 'skipped';
+}
+
+function canToggleSkip(migration: CucumberMigrationState | undefined, entityType: 'folder' | 'scenario') {
+  if (!migration || migration.status === 'pending') return true;
+  if (migration.status === 'imported') return false;
+  if (entityType === 'folder') return migration.skipMode !== 'inherited';
+  if (migration.skipSource === 'folder' && migration.skipMode === 'inherited') return false;
+  return true;
+}
+
 export default function CucumberImportPage() {
   const params = useParams();
   const router = useRouter();
+  const searchParams = useSearchParams();
   const projectId = Number(params.projectId);
 
   const [step, setStep] = useState<Step>('configure');
@@ -70,6 +105,7 @@ export default function CucumberImportPage() {
   const [loadingScenarios, setLoadingScenarios] = useState(false);
   // Map of id → full scenario object so selection persists across pages
   const [selectedScenarios, setSelectedScenarios] = useState<Map<string, CucumberScenario>>(new Map());
+  const [skipActionKey, setSkipActionKey] = useState<string | null>(null);
 
   // Review step
   const [targetFolderId, setTargetFolderId] = useState<number | ''>('');
@@ -80,6 +116,9 @@ export default function CucumberImportPage() {
 
   // Done step
   const [importResult, setImportResult] = useState<CucumberImportResult | null>(null);
+  const restoredFromUrl = useRef(false);
+  const currentFolderIdForPagination =
+    breadcrumbs.length > 0 ? breadcrumbs[breadcrumbs.length - 1].id : undefined;
 
   // Load Testsaurus folders for review step
   useEffect(() => {
@@ -103,11 +142,50 @@ export default function CucumberImportPage() {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [debouncedSearch]);
 
+  useEffect(() => {
+    const query = new URLSearchParams();
+    query.set('step', step);
+    if (cucumberProjectId.trim()) query.set('cucumberProjectId', cucumberProjectId.trim());
+    if (startFolderId.trim()) query.set('startFolderId', startFolderId.trim());
+    if (currentFolderIdForPagination) query.set('folderId', currentFolderIdForPagination);
+    if (searchTerm.trim()) query.set('search', searchTerm.trim());
+    if (targetFolderId) query.set('targetFolderId', String(targetFolderId));
+
+    const nextUrl = query.toString()
+      ? `/projects/${projectId}/cucumber-import?${query.toString()}`
+      : `/projects/${projectId}/cucumber-import`;
+
+    router.replace(nextUrl, { scroll: false });
+  }, [
+    cucumberProjectId,
+    currentFolderIdForPagination,
+    projectId,
+    router,
+    searchTerm,
+    startFolderId,
+    step,
+    targetFolderId,
+  ]);
+
+  useEffect(() => {
+    setSelectedScenarios((prev) => {
+      const next = new Map(prev);
+      for (const scenario of scenarios) {
+        if (!isScenarioSelectable(scenario)) {
+          next.delete(scenario.id);
+        } else if (next.has(scenario.id)) {
+          next.set(scenario.id, scenario);
+        }
+      }
+      return next;
+    });
+  }, [scenarios]);
+
   const loadScenarios = useCallback(
     async (folderId: string | undefined, page: number, search = '') => {
       setLoadingScenarios(true);
       try {
-        const sRes = await cucumberImportApi.listScenarios(cucumberProjectId, {
+        const sRes = await cucumberImportApi.listScenarios(projectId, cucumberProjectId, {
           folderId,
           page,
           search: search || undefined,
@@ -121,7 +199,7 @@ export default function CucumberImportPage() {
         setLoadingScenarios(false);
       }
     },
-    [cucumberProjectId],
+    [cucumberProjectId, projectId],
   );
 
   const loadFoldersAndScenarios = useCallback(
@@ -131,8 +209,8 @@ export default function CucumberImportPage() {
       setError('');
       try {
         const [fRes, sRes] = await Promise.all([
-          cucumberImportApi.listFolders(cucumberProjectId, folderId),
-          cucumberImportApi.listScenarios(cucumberProjectId, { folderId, page: 1, search: search || undefined }),
+          cucumberImportApi.listFolders(projectId, cucumberProjectId, folderId),
+          cucumberImportApi.listScenarios(projectId, cucumberProjectId, { folderId, page: 1, search: search || undefined }),
         ]);
         setCurrentFolders(fRes.data);
         setScenarios(sRes.data);
@@ -145,8 +223,45 @@ export default function CucumberImportPage() {
         setLoadingScenarios(false);
       }
     },
-    [cucumberProjectId],
+    [cucumberProjectId, projectId],
   );
+
+  useEffect(() => {
+    if (restoredFromUrl.current) return;
+    restoredFromUrl.current = true;
+
+    const stepParam = searchParams.get('step');
+    const cucumberProjectIdParam = searchParams.get('cucumberProjectId');
+    const startFolderIdParam = searchParams.get('startFolderId');
+    const currentFolderIdParam = searchParams.get('folderId');
+    const searchParam = searchParams.get('search');
+    const targetFolderIdParam = searchParams.get('targetFolderId');
+
+    if (cucumberProjectIdParam) setCucumberProjectId(cucumberProjectIdParam);
+    if (startFolderIdParam) setStartFolderId(startFolderIdParam);
+    if (searchParam) {
+      setSearchTerm(searchParam);
+      setDebouncedSearch(searchParam);
+    }
+    if (targetFolderIdParam) {
+      const parsed = Number(targetFolderIdParam);
+      if (!Number.isNaN(parsed) && parsed > 0) {
+        setTargetFolderId(parsed);
+      }
+    }
+
+    if (stepParam === 'browse' || stepParam === 'review') {
+      if (!cucumberProjectIdParam) return;
+
+      const folderId = currentFolderIdParam ?? startFolderIdParam ?? undefined;
+      if (folderId) {
+        setBreadcrumbs([{ id: folderId, name: `Folder ${folderId}`, parentId: null }]);
+      }
+
+      setStep(stepParam);
+      loadFoldersAndScenarios(folderId, searchParam ?? '');
+    }
+  }, [loadFoldersAndScenarios, searchParams]);
 
   async function handleBrowse() {
     if (!cucumberProjectId.trim()) {
@@ -158,8 +273,8 @@ export default function CucumberImportPage() {
     try {
       const folderId = startFolderId.trim() || undefined;
       const [fRes, sRes] = await Promise.all([
-        cucumberImportApi.listFolders(cucumberProjectId.trim(), folderId),
-        cucumberImportApi.listScenarios(cucumberProjectId.trim(), { folderId, page: 1 }),
+        cucumberImportApi.listFolders(projectId, cucumberProjectId.trim(), folderId),
+        cucumberImportApi.listScenarios(projectId, cucumberProjectId.trim(), { folderId, page: 1 }),
       ]);
       setCurrentFolders(fRes.data);
       setScenarios(sRes.data);
@@ -190,6 +305,7 @@ export default function CucumberImportPage() {
   }
 
   function toggleScenario(scenario: CucumberScenario) {
+    if (!isScenarioSelectable(scenario)) return;
     setSelectedScenarios((prev) => {
       const next = new Map(prev);
       if (next.has(scenario.id)) next.delete(scenario.id);
@@ -199,7 +315,8 @@ export default function CucumberImportPage() {
   }
 
   function toggleAllOnPage() {
-    const allOnPage = scenarios;
+    const allOnPage = scenarios.filter(isScenarioSelectable);
+    if (allOnPage.length === 0) return;
     const allSelected = allOnPage.every((s) => selectedScenarios.has(s.id));
     setSelectedScenarios((prev) => {
       const next = new Map(prev);
@@ -210,6 +327,49 @@ export default function CucumberImportPage() {
       }
       return next;
     });
+  }
+
+  async function handleSkipToggle(
+    entityType: 'folder' | 'scenario',
+    item: CucumberFolder | CucumberScenario,
+  ) {
+    if (!cucumberProjectId.trim()) return;
+
+    const key = `${entityType}:${item.id}`;
+    setSkipActionKey(key);
+    setError('');
+
+    try {
+      const migration = item.migration;
+      const isDirectSkip = migration?.status === 'skipped' && migration.skipMode !== 'inherited';
+
+      if (isDirectSkip) {
+        await cucumberImportApi.removeSkip(projectId, {
+          cucumberProjectId: cucumberProjectId.trim(),
+          entityType,
+          entityId: item.id,
+        });
+      } else {
+        await cucumberImportApi.createSkip(projectId, {
+          cucumberProjectId: cucumberProjectId.trim(),
+          entityType,
+          entityId: item.id,
+        });
+        if (entityType === 'scenario') {
+          setSelectedScenarios((prev) => {
+            const next = new Map(prev);
+            next.delete(item.id);
+            return next;
+          });
+        }
+      }
+
+      await loadFoldersAndScenarios(currentFolderIdForPagination, debouncedSearch);
+    } catch (e: any) {
+      setError(e?.message ?? 'Failed to update skip state');
+    } finally {
+      setSkipActionKey(null);
+    }
   }
 
   async function handleImport() {
@@ -252,10 +412,8 @@ export default function CucumberImportPage() {
     setImportResult(null);
     setError('');
     setImportError('');
+    setSkipActionKey(null);
   }
-
-  const currentFolderIdForPagination =
-    breadcrumbs.length > 0 ? breadcrumbs[breadcrumbs.length - 1].id : undefined;
 
   return (
     <div className="p-6 max-w-5xl mx-auto flex flex-col gap-4">
@@ -361,16 +519,29 @@ export default function CucumberImportPage() {
                 <p className="text-sm text-gray-400 italic">No sub-folders</p>
               ) : (
                 currentFolders.map((folder) => (
-                  <button
+                  <div
                     key={folder.id}
-                    onClick={() => handleFolderNavigate(folder)}
-                    className="flex items-center gap-2 text-left px-3 py-2 rounded-lg text-sm hover:bg-gray-50 dark:hover:bg-gray-800 transition-colors"
+                    className="flex items-center gap-2 px-3 py-2 rounded-lg text-sm hover:bg-gray-50 dark:hover:bg-gray-800 transition-colors"
                   >
-                    <svg className="w-4 h-4 text-amber-500 shrink-0" fill="currentColor" viewBox="0 0 20 20">
-                      <path d="M2 6a2 2 0 012-2h5l2 2h5a2 2 0 012 2v6a2 2 0 01-2 2H4a2 2 0 01-2-2V6z" />
-                    </svg>
-                    <span className="truncate">{folder.name}</span>
-                  </button>
+                    <button
+                      onClick={() => handleFolderNavigate(folder)}
+                      className="flex flex-1 items-center gap-2 min-w-0 text-left"
+                    >
+                      <svg className="w-4 h-4 text-amber-500 shrink-0" fill="currentColor" viewBox="0 0 20 20">
+                        <path d="M2 6a2 2 0 012-2h5l2 2h5a2 2 0 012 2v6a2 2 0 01-2 2H4a2 2 0 01-2-2V6z" />
+                      </svg>
+                      <span className="truncate">{folder.name}</span>
+                    </button>
+                    <MigrationBadge migration={folder.migration} />
+                    <button
+                      type="button"
+                      disabled={!canToggleSkip(folder.migration, 'folder') || skipActionKey === `folder:${folder.id}`}
+                      onClick={() => handleSkipToggle('folder', folder)}
+                      className="text-xs text-slate-500 hover:text-slate-700 dark:text-slate-400 dark:hover:text-slate-200 disabled:opacity-40"
+                    >
+                      {folder.migration?.status === 'skipped' && folder.migration.skipMode !== 'inherited' ? 'Unskip' : 'Skip'}
+                    </button>
+                  </div>
                 ))
               )}
             </div>
@@ -381,12 +552,12 @@ export default function CucumberImportPage() {
                 <p className="text-xs font-semibold uppercase tracking-wide text-gray-400">
                   Scenarios{scenariosMeta ? ` (${scenariosMeta.total})` : ''}
                 </p>
-                {scenarios.length > 0 && (
+                {scenarios.some(isScenarioSelectable) && (
                   <button
                     onClick={toggleAllOnPage}
                     className="text-xs text-indigo-600 dark:text-indigo-400 hover:underline"
                   >
-                    {scenarios.every((s) => selectedScenarios.has(s.id)) ? 'Deselect page' : 'Select page'}
+                    {scenarios.filter(isScenarioSelectable).every((s) => selectedScenarios.has(s.id)) ? 'Deselect page' : 'Select page'}
                   </button>
                 )}
               </div>
@@ -431,12 +602,13 @@ export default function CucumberImportPage() {
                   scenarios.map((s) => (
                     <label
                       key={s.id}
-                      className="flex items-start gap-3 px-4 py-3 cursor-pointer hover:bg-gray-50 dark:hover:bg-gray-800 transition-colors"
+                      className={`flex items-start gap-3 px-4 py-3 transition-colors ${isScenarioSelectable(s) ? 'cursor-pointer hover:bg-gray-50 dark:hover:bg-gray-800' : 'opacity-80'}`}
                     >
                       <input
                         type="checkbox"
                         checked={selectedScenarios.has(s.id)}
                         onChange={() => toggleScenario(s)}
+                        disabled={!isScenarioSelectable(s)}
                         className="mt-0.5 h-4 w-4 rounded border-gray-300 text-indigo-600 focus:ring-indigo-500"
                       />
                       <div className="flex-1 min-w-0">
@@ -454,7 +626,21 @@ export default function CucumberImportPage() {
                           </div>
                         )}
                       </div>
-                      <PriorityBadge priority={s.priority} />
+                      <div className="flex flex-col items-end gap-2 shrink-0">
+                        <PriorityBadge priority={s.priority} />
+                        <MigrationBadge migration={s.migration} />
+                        <button
+                          type="button"
+                          disabled={!canToggleSkip(s.migration, 'scenario') || skipActionKey === `scenario:${s.id}`}
+                          onClick={(e) => {
+                            e.preventDefault();
+                            handleSkipToggle('scenario', s);
+                          }}
+                          className="text-xs text-slate-500 hover:text-slate-700 dark:text-slate-400 dark:hover:text-slate-200 disabled:opacity-40"
+                        >
+                          {s.migration?.status === 'skipped' && s.migration.skipMode !== 'inherited' ? 'Unskip' : 'Skip'}
+                        </button>
+                      </div>
                     </label>
                   ))
                 )}

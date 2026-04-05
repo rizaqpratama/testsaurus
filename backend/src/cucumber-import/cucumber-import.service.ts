@@ -1,8 +1,23 @@
 // TEMPORARY — remove when Cucumber Studio migration is complete.
 
-import { Injectable, Logger, ServiceUnavailableException } from '@nestjs/common';
+import { Inject, Injectable, Logger, ServiceUnavailableException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import type { CucumberFolder, CucumberScenario, CucumberScenariosPage, CucumberTag } from '@testsaurus/shared';
+import { CACHE_MANAGER, Cache } from '@nestjs/cache-manager';
+import { InjectRepository } from '@nestjs/typeorm';
+import { Repository } from 'typeorm';
+import type {
+  CucumberFolder,
+  CucumberImportResult,
+  CucumberMigrationState,
+  CucumberScenario,
+  CucumberScenariosPage,
+  CucumberTag,
+} from '@testsaurus/shared';
+import { TestCasesService } from '../test-cases/test-cases.service';
+import { TestCaseMetadata } from '../test-cases/test-case-metadata.entity';
+import { TestCase } from '../test-cases/test-case.entity';
+import { CucumberImportBodyDto } from './dto/cucumber-import-body.dto';
+import { CucumberMigrationSkip } from './cucumber-migration-skip.entity';
 
 interface JsonApiResource {
   id: string;
@@ -24,6 +39,50 @@ interface RawStep {
   value?: string;
 }
 
+type DefinitionStep =
+  | { kind: 'action'; value: string }
+  | { kind: 'result'; value: string }
+  | {
+      kind: 'call';
+      value: string;
+      keyword?: 'Given' | 'When' | 'Then' | 'And' | 'But';
+      targetName: string;
+      args: Record<string, string>;
+    };
+
+interface ParsedActionWord {
+  id: string;
+  name: string;
+  params: Record<string, string>;
+  steps: DefinitionStep[];
+}
+
+interface ImportedScenarioRow {
+  scenarioId: string;
+  testCaseId: number;
+}
+
+interface ActionWordResource {
+  id: string;
+  type: string;
+  attributes?: {
+    name?: string;
+    definition?: string;
+  };
+}
+
+type AuditActor = { id: number | null; sub: string | null };
+type TestCasePriority = 'low' | 'medium' | 'high' | 'critical';
+
+const VALID_PRIORITIES = new Set<string>(['low', 'medium', 'high', 'critical']);
+
+function normalizePriority(raw: string | null): TestCasePriority {
+  if (raw && VALID_PRIORITIES.has(raw.toLowerCase())) {
+    return raw.toLowerCase() as TestCasePriority;
+  }
+  return 'medium';
+}
+
 @Injectable()
 export class CucumberImportService {
   private readonly logger = new Logger(CucumberImportService.name);
@@ -32,7 +91,15 @@ export class CucumberImportService {
   private readonly clientId: string | null;
   private readonly uid: string | null;
 
-  constructor(private readonly config: ConfigService) {
+  constructor(
+    private readonly config: ConfigService,
+    private readonly testCasesService: TestCasesService,
+    @InjectRepository(CucumberMigrationSkip)
+    private readonly skipRepo: Repository<CucumberMigrationSkip>,
+    @InjectRepository(TestCaseMetadata)
+    private readonly metaRepo: Repository<TestCaseMetadata>,
+    @Inject(CACHE_MANAGER) private readonly cache: Cache,
+  ) {
     this.accessToken = config.get<string>('CUCUMBER_ACCESS_TOKEN') ?? null;
     this.clientId = config.get<string>('CUCUMBER_CLIENT_ID') ?? null;
     this.uid = config.get<string>('CUCUMBER_UID') ?? null;
@@ -57,10 +124,32 @@ export class CucumberImportService {
     };
   }
 
+  private getRawCacheKey(path: string): string {
+    return `cucumber:raw:${path}`;
+  }
+
+  private getStateGenerationKey(projectId: number, cucumberProjectId: string): string {
+    return `cucumber:state:gen:${projectId}:${cucumberProjectId}`;
+  }
+
+  private async getStateGeneration(projectId?: number, cucumberProjectId?: string): Promise<number> {
+    if (!projectId || !cucumberProjectId) return 0;
+    return (await this.cache.get<number>(this.getStateGenerationKey(projectId, cucumberProjectId))) ?? 0;
+  }
+
+  private async bumpStateGeneration(projectId: number, cucumberProjectId: string): Promise<void> {
+    await this.cache.set(this.getStateGenerationKey(projectId, cucumberProjectId), Date.now(), 3_600_000);
+  }
+
   private async cucumberFetch(path: string): Promise<JsonApiResponse> {
     if (!this.isEnabled) {
       throw new ServiceUnavailableException('Cucumber Studio credentials not configured');
     }
+
+    const cacheKey = this.getRawCacheKey(path);
+    const hit = await this.cache.get<JsonApiResponse>(cacheKey);
+    if (hit) return hit;
+
     const url = `${this.baseUrl}${path}`;
     let res: Response;
     try {
@@ -74,18 +163,255 @@ export class CucumberImportService {
         `Cucumber Studio returned ${res.status} for ${path}`,
       );
     }
-    return res.json() as Promise<JsonApiResponse>;
+
+    const body = await res.json() as JsonApiResponse;
+    await this.cache.set(cacheKey, body, 600_000);
+    return body;
   }
 
-  async listFolders(cucumberProjectId: string, parentFolderId?: string): Promise<CucumberFolder[]> {
+  private async getAllFolders(cucumberProjectId: string): Promise<JsonApiResource[]> {
+    const body = await this.cucumberFetch(`/api/projects/${cucumberProjectId}/folders`);
+    return Array.isArray(body.data) ? body.data : body.data ? [body.data] : [];
+  }
+
+  private async getActionWordsRaw(cucumberProjectId: string): Promise<ActionWordResource[]> {
+    const cacheKey = `cucumber:actionwords:raw:${cucumberProjectId}`;
+    const hit = await this.cache.get<ActionWordResource[]>(cacheKey);
+    if (hit) return hit;
+
+    const body = await this.cucumberFetch(`/api/projects/${cucumberProjectId}/actionwords`);
+    const items = Array.isArray(body.data) ? body.data : body.data ? [body.data] : [];
+    await this.cache.set(cacheKey, items, 600_000);
+    return items as ActionWordResource[];
+  }
+
+  private async getParsedActionWordMap(cucumberProjectId: string): Promise<Map<string, ParsedActionWord>> {
+    const cacheKey = `cucumber:actionwords:parsed:${cucumberProjectId}`;
+    const hit = await this.cache.get<[string, ParsedActionWord][]>(cacheKey);
+    if (hit) return new Map(hit);
+
+    const items = await this.getActionWordsRaw(cucumberProjectId);
+    const map = new Map<string, ParsedActionWord>();
+
+    for (const item of items) {
+      const definition = item.attributes?.definition;
+      const name = item.attributes?.name;
+      if (!definition || !name) continue;
+
+      const parsed = this.parseActionWordDefinition(item.id, name, definition);
+      map.set(parsed.name, parsed);
+    }
+
+    await this.cache.set(cacheKey, Array.from(map.entries()), 600_000);
+    return map;
+  }
+
+  private async getFolderName(
+    cucumberProjectId: string,
+    folderId: string,
+  ): Promise<string | null> {
+    const folders = await this.getAllFolders(cucumberProjectId);
+    const folder = folders.find((item) => item.id === folderId);
+    return folder?.attributes?.name ?? null;
+  }
+
+  private async getFolderParentMap(cucumberProjectId: string): Promise<Map<string, string | null>> {
+    const cacheKey = `cucumber:folders:parents:${cucumberProjectId}`;
+    const hit = await this.cache.get<[string, string | null][]>(cacheKey);
+    if (hit) return new Map(hit);
+
+    const folders = await this.getAllFolders(cucumberProjectId);
+    const parentMap = new Map<string, string | null>();
+    for (const folder of folders) {
+      const parentRel = folder.relationships?.parent?.data;
+      const parentId = parentRel && !Array.isArray(parentRel) ? parentRel.id : null;
+      parentMap.set(folder.id, parentId);
+    }
+
+    await this.cache.set(cacheKey, Array.from(parentMap.entries()), 600_000);
+    return parentMap;
+  }
+
+  private async getImportedScenarioRows(
+    testsaurusProjectId: number,
+    cucumberProjectId: string,
+    scenarioIds: string[],
+  ): Promise<ImportedScenarioRow[]> {
+    if (!scenarioIds.length) return [];
+
+    return this.metaRepo
+      .createQueryBuilder('scenarioMeta')
+      .innerJoin(
+        TestCaseMetadata,
+        'projectMeta',
+        'projectMeta.testCaseId = scenarioMeta.testCaseId AND projectMeta.key = :projectKey AND projectMeta.value = :cucumberProjectId',
+        {
+          projectKey: 'cucumberStudioProjectId',
+          cucumberProjectId,
+        },
+      )
+      .innerJoin(
+        TestCase,
+        'tc',
+        'tc.id = scenarioMeta.testCaseId AND tc.projectId = :testsaurusProjectId',
+        { testsaurusProjectId },
+      )
+      .select('scenarioMeta.value', 'scenarioId')
+      .addSelect('tc.id', 'testCaseId')
+      .where('scenarioMeta.key = :scenarioKey', { scenarioKey: 'cucumberStudioId' })
+      .andWhere('scenarioMeta.value IN (:...scenarioIds)', { scenarioIds })
+      .getRawMany<ImportedScenarioRow>();
+  }
+
+  private async getSkipMaps(testsaurusProjectId: number, cucumberProjectId: string) {
+    const rows = await this.skipRepo.find({
+      where: { projectId: testsaurusProjectId, cucumberProjectId },
+      order: { createdAt: 'ASC' },
+    });
+
+    const folderSkips = new Map<string, CucumberMigrationSkip>();
+    const scenarioSkips = new Map<string, CucumberMigrationSkip>();
+
+    for (const row of rows) {
+      if (row.entityType === 'folder') folderSkips.set(row.entityId, row);
+      if (row.entityType === 'scenario') scenarioSkips.set(row.entityId, row);
+    }
+
+    return { folderSkips, scenarioSkips };
+  }
+
+  private findFolderSkip(
+    folderId: string,
+    folderParentMap: Map<string, string | null>,
+    folderSkips: Map<string, CucumberMigrationSkip>,
+  ): { row: CucumberMigrationSkip; mode: 'direct' | 'inherited' } | null {
+    let currentId: string | null = folderId;
+    let depth = 0;
+
+    while (currentId && depth < 1000) {
+      const row = folderSkips.get(currentId);
+      if (row) {
+        return {
+          row,
+          mode: currentId === folderId ? 'direct' : 'inherited',
+        };
+      }
+      currentId = folderParentMap.get(currentId) ?? null;
+      depth++;
+    }
+
+    return null;
+  }
+
+  private async getScenarioMigrationStates(
+    testsaurusProjectId: number,
+    cucumberProjectId: string,
+    scenarios: Pick<CucumberScenario, 'id' | 'folderId'>[],
+  ): Promise<Map<string, CucumberMigrationState>> {
+    const importedRows = await this.getImportedScenarioRows(
+      testsaurusProjectId,
+      cucumberProjectId,
+      scenarios.map((scenario) => scenario.id),
+    );
+    const importedMap = new Map<string, number>();
+    for (const row of importedRows) {
+      importedMap.set(String(row.scenarioId), Number(row.testCaseId));
+    }
+
+    const { folderSkips, scenarioSkips } = await this.getSkipMaps(testsaurusProjectId, cucumberProjectId);
+    const folderParentMap =
+      folderSkips.size > 0 ? await this.getFolderParentMap(cucumberProjectId) : new Map<string, string | null>();
+
+    const stateMap = new Map<string, CucumberMigrationState>();
+
+    for (const scenario of scenarios) {
+      const importedTestCaseId = importedMap.get(scenario.id);
+      if (importedTestCaseId) {
+        stateMap.set(scenario.id, {
+          status: 'imported',
+          testsaurusTestCaseId: importedTestCaseId,
+        });
+        continue;
+      }
+
+      const scenarioSkip = scenarioSkips.get(scenario.id);
+      if (scenarioSkip) {
+        stateMap.set(scenario.id, {
+          status: 'skipped',
+          skipSource: 'scenario',
+          skipMode: 'direct',
+          skipReason: scenarioSkip.reason,
+        });
+        continue;
+      }
+
+      const folderSkip = this.findFolderSkip(scenario.folderId, folderParentMap, folderSkips);
+      if (folderSkip) {
+        stateMap.set(scenario.id, {
+          status: 'skipped',
+          skipSource: 'folder',
+          skipMode: folderSkip.mode,
+          skipReason: folderSkip.row.reason,
+        });
+        continue;
+      }
+
+      stateMap.set(scenario.id, { status: 'pending' });
+    }
+
+    return stateMap;
+  }
+
+  private async annotateFolders(
+    folders: CucumberFolder[],
+    testsaurusProjectId?: number,
+    cucumberProjectId?: string,
+  ): Promise<CucumberFolder[]> {
+    if (!testsaurusProjectId || !cucumberProjectId || folders.length === 0) return folders;
+
+    const { folderSkips } = await this.getSkipMaps(testsaurusProjectId, cucumberProjectId);
+    if (folderSkips.size === 0) return folders;
+
+    const folderParentMap = await this.getFolderParentMap(cucumberProjectId);
+
+    return folders.map((folder) => {
+      const folderSkip = this.findFolderSkip(folder.id, folderParentMap, folderSkips);
+      if (!folderSkip) {
+        return { ...folder, migration: { status: 'pending' } };
+      }
+
+      return {
+        ...folder,
+        migration: {
+          status: 'skipped',
+          skipSource: 'folder',
+          skipMode: folderSkip.mode,
+          skipReason: folderSkip.row.reason,
+        },
+      };
+    });
+  }
+
+  async listFolders(
+    cucumberProjectId: string,
+    parentFolderId?: string,
+    testsaurusProjectId?: number,
+  ): Promise<CucumberFolder[]> {
     const path = parentFolderId
       ? `/api/projects/${cucumberProjectId}/folders/${parentFolderId}/children`
       : `/api/projects/${cucumberProjectId}/folders`;
 
+    const gen = await this.getStateGeneration(testsaurusProjectId, cucumberProjectId);
+    const cacheKey = testsaurusProjectId
+      ? `cucumber:folders:view:${testsaurusProjectId}:${cucumberProjectId}:${parentFolderId ?? 'root'}:v${gen}`
+      : null;
+    const hit = cacheKey ? await this.cache.get<CucumberFolder[]>(cacheKey) : null;
+    if (hit) return hit;
+
     const body = await this.cucumberFetch(path);
     const items = Array.isArray(body.data) ? body.data : [body.data];
 
-    return items.map((item) => {
+    const folders = items.map((item) => {
       const parentRel = item.relationships?.parent?.data;
       const parentId = parentRel && !Array.isArray(parentRel) ? parentRel.id : null;
       return {
@@ -94,16 +420,40 @@ export class CucumberImportService {
         parentId,
       };
     });
+
+    const annotated = await this.annotateFolders(folders, testsaurusProjectId, cucumberProjectId);
+    if (cacheKey) await this.cache.set(cacheKey, annotated, 300_000);
+    return annotated;
   }
 
   async listScenarios(
     cucumberProjectId: string,
-    options: { folderId?: string; page?: number; perPage?: number; search?: string } = {},
+    options: {
+      folderId?: string;
+      page?: number;
+      perPage?: number;
+      search?: string;
+      testsaurusProjectId?: number;
+    } = {},
   ): Promise<CucumberScenariosPage> {
-    const { folderId, page = 1, perPage = 50, search } = options;
+    const { folderId, page = 1, perPage = 50, search, testsaurusProjectId } = options;
 
     if (search?.trim()) {
-      return this.searchScenarios(cucumberProjectId, search.trim(), { folderId, page, perPage });
+      return this.searchScenarios(cucumberProjectId, search.trim(), {
+        folderId,
+        page,
+        perPage,
+        testsaurusProjectId,
+      });
+    }
+
+    if (folderId) {
+      return this.filterScenariosByFolder(cucumberProjectId, {
+        folderId,
+        page,
+        perPage,
+        testsaurusProjectId,
+      });
     }
 
     const qs = new URLSearchParams({
@@ -113,6 +463,13 @@ export class CucumberImportService {
     });
     if (folderId) qs.set('filter[folder-id]', folderId);
 
+    const gen = await this.getStateGeneration(testsaurusProjectId, cucumberProjectId);
+    const cacheKey = testsaurusProjectId
+      ? `cucumber:scenarios:view:${testsaurusProjectId}:${cucumberProjectId}:${folderId ?? 'root'}:${page}:${perPage}:v${gen}`
+      : null;
+    const hit = cacheKey ? await this.cache.get<CucumberScenariosPage>(cacheKey) : null;
+    if (hit) return hit;
+
     const body = await this.cucumberFetch(
       `/api/projects/${cucumberProjectId}/scenarios?${qs.toString()}`,
     );
@@ -120,51 +477,144 @@ export class CucumberImportService {
     const items = Array.isArray(body.data) ? body.data : body.data ? [body.data] : [];
     const included = body.included ?? [];
     const total: number = body.meta?.['total-count'] ?? body.meta?.['record-count'] ?? items.length;
-    const scenarios = this.mapScenarios(items, included);
+    const scenarios = await this.mapScenarios(items, included, cucumberProjectId);
 
-    return {
-      data: scenarios,
+    const annotatedScenarios =
+      testsaurusProjectId
+        ? await this.annotateScenarios(testsaurusProjectId, cucumberProjectId, scenarios)
+        : scenarios;
+
+    const result = {
+      data: annotatedScenarios,
       meta: { total, page, perPage, pages: Math.ceil(total / perPage) || 1 },
     };
+
+    if (cacheKey) await this.cache.set(cacheKey, result, 300_000);
+    return result;
+  }
+
+  private async filterScenariosByFolder(
+    cucumberProjectId: string,
+    options: {
+      folderId: string;
+      page: number;
+      perPage: number;
+      testsaurusProjectId?: number;
+    },
+  ): Promise<CucumberScenariosPage> {
+    const { folderId, page, perPage, testsaurusProjectId } = options;
+    const gen = await this.getStateGeneration(testsaurusProjectId, cucumberProjectId);
+    const cacheKey = testsaurusProjectId
+      ? `cucumber:scenarios:folder:${testsaurusProjectId}:${cucumberProjectId}:${folderId}:${page}:${perPage}:v${gen}`
+      : null;
+    const hit = cacheKey ? await this.cache.get<CucumberScenariosPage>(cacheKey) : null;
+    if (hit) return hit;
+
+    const qs = new URLSearchParams({ include: 'tags' });
+    const [body, folderName] = await Promise.all([
+      this.cucumberFetch(
+        `/api/projects/${cucumberProjectId}/folders/${folderId}/scenarios?${qs.toString()}`,
+      ),
+      this.getFolderName(cucumberProjectId, folderId),
+    ]);
+
+    const items = Array.isArray(body.data) ? body.data : body.data ? [body.data] : [];
+    const included = body.included ?? [];
+    const allScenarios = (await this.mapScenarios(items, included, cucumberProjectId)).map((scenario) => ({
+      ...scenario,
+      folderId: scenario.folderId || folderId,
+      folderName: scenario.folderName ?? folderName,
+    }));
+
+    const start = (page - 1) * perPage;
+    const paged = allScenarios.slice(start, start + perPage);
+    const annotated =
+      testsaurusProjectId
+        ? await this.annotateScenarios(testsaurusProjectId, cucumberProjectId, paged)
+        : paged;
+
+    const result = {
+      data: annotated,
+      meta: {
+        total: allScenarios.length,
+        page,
+        perPage,
+        pages: Math.ceil(allScenarios.length / perPage) || 1,
+      },
+    };
+
+    if (cacheKey) await this.cache.set(cacheKey, result, 300_000);
+    return result;
   }
 
   private async searchScenarios(
     cucumberProjectId: string,
     search: string,
-    options: { folderId?: string; page: number; perPage: number },
+    options: {
+      folderId?: string;
+      page: number;
+      perPage: number;
+      testsaurusProjectId?: number;
+    },
   ): Promise<CucumberScenariosPage> {
-    const { folderId, page, perPage } = options;
+    const { folderId, page, perPage, testsaurusProjectId } = options;
+    const gen = await this.getStateGeneration(testsaurusProjectId, cucumberProjectId);
+    const cacheKey = testsaurusProjectId
+      ? `cucumber:scenarios:search:${testsaurusProjectId}:${cucumberProjectId}:${folderId ?? 'root'}:${search}:${page}:${perPage}:v${gen}`
+      : null;
+    const hit = cacheKey ? await this.cache.get<CucumberScenariosPage>(cacheKey) : null;
+    if (hit) return hit;
 
-    // Fetch all scenarios in one large page (cap at 1000 for safety)
-    const qs = new URLSearchParams({ include: 'tags,folder', 'page[size]': '1000', 'page[number]': '1' });
-    const [bodyResult, allFoldersBody] = await Promise.all([
+    const qs = new URLSearchParams({
+      include: 'tags,folder',
+      'page[size]': '1000',
+      'page[number]': '1',
+    });
+
+    const [bodyResult, folderParentMap] = await Promise.all([
       this.cucumberFetch(`/api/projects/${cucumberProjectId}/scenarios?${qs.toString()}`),
-      folderId ? this.cucumberFetch(`/api/projects/${cucumberProjectId}/folders`) : Promise.resolve(null),
+      folderId ? this.getFolderParentMap(cucumberProjectId) : Promise.resolve(new Map<string, string | null>()),
     ]);
 
     const items = Array.isArray(bodyResult.data) ? bodyResult.data : bodyResult.data ? [bodyResult.data] : [];
     const included = bodyResult.included ?? [];
-    const allScenarios = this.mapScenarios(items, included);
+    const allScenarios = await this.mapScenarios(items, included, cucumberProjectId);
 
-    // Build folder subtree filter when a starting folder is given
     let subtreeIds: Set<string> | null = null;
-    if (folderId && allFoldersBody) {
-      const folderItems = Array.isArray(allFoldersBody.data) ? allFoldersBody.data : allFoldersBody.data ? [allFoldersBody.data] : [];
-      subtreeIds = this.buildSubtreeIds(folderItems, folderId);
+    if (folderId) {
+      subtreeIds = new Set<string>([folderId]);
+      let changed = true;
+      while (changed) {
+        changed = false;
+        for (const [candidateId, parentId] of folderParentMap.entries()) {
+          if (parentId && subtreeIds.has(parentId) && !subtreeIds.has(candidateId)) {
+            subtreeIds.add(candidateId);
+            changed = true;
+          }
+        }
+      }
     }
 
     const q = search.toLowerCase();
-    const filtered = allScenarios.filter((s) => {
-      if (subtreeIds && !subtreeIds.has(s.folderId)) return false;
-      if (s.name.toLowerCase().includes(q)) return true;
-      if (s.folderName?.toLowerCase().includes(q)) return true;
-      if (s.tags.some((t) => t.key.toLowerCase().includes(q) || t.value.toLowerCase().includes(q))) return true;
+    const filtered = allScenarios.filter((scenario) => {
+      if (subtreeIds && !subtreeIds.has(scenario.folderId)) return false;
+      if (scenario.name.toLowerCase().includes(q)) return true;
+      if (scenario.folderName?.toLowerCase().includes(q)) return true;
+      if (scenario.tags.some((tag) => tag.key.toLowerCase().includes(q) || tag.value.toLowerCase().includes(q))) {
+        return true;
+      }
       return false;
     });
 
     const start = (page - 1) * perPage;
-    return {
-      data: filtered.slice(start, start + perPage),
+    const paged = filtered.slice(start, start + perPage);
+    const annotated =
+      testsaurusProjectId
+        ? await this.annotateScenarios(testsaurusProjectId, cucumberProjectId, paged)
+        : paged;
+
+    const result = {
+      data: annotated,
       meta: {
         total: filtered.length,
         page,
@@ -172,28 +622,148 @@ export class CucumberImportService {
         pages: Math.ceil(filtered.length / perPage) || 1,
       },
     };
+
+    if (cacheKey) await this.cache.set(cacheKey, result, 300_000);
+    return result;
   }
 
-  private buildSubtreeIds(folders: JsonApiResource[], rootId: string): Set<string> {
-    const ids = new Set<string>([rootId]);
-    let changed = true;
-    while (changed) {
-      changed = false;
-      for (const f of folders) {
-        const parentData = f.relationships?.parent?.data;
-        const parentId = parentData && !Array.isArray(parentData) ? (parentData as any).id : null;
-        if (parentId && ids.has(parentId) && !ids.has(f.id)) {
-          ids.add(f.id);
-          changed = true;
-        }
+  private async annotateScenarios(
+    testsaurusProjectId: number,
+    cucumberProjectId: string,
+    scenarios: CucumberScenario[],
+  ): Promise<CucumberScenario[]> {
+    if (scenarios.length === 0) return scenarios;
+
+    const states = await this.getScenarioMigrationStates(
+      testsaurusProjectId,
+      cucumberProjectId,
+      scenarios.map((scenario) => ({ id: scenario.id, folderId: scenario.folderId })),
+    );
+
+    return scenarios.map((scenario) => ({
+      ...scenario,
+      migration: states.get(scenario.id) ?? { status: 'pending' },
+    }));
+  }
+
+  async createSkip(
+    testsaurusProjectId: number,
+    body: { cucumberProjectId: string; entityType: 'folder' | 'scenario'; entityId: string; reason?: string },
+    actor: AuditActor,
+  ): Promise<CucumberMigrationSkip> {
+    const existing = await this.skipRepo.findOne({
+      where: {
+        projectId: testsaurusProjectId,
+        cucumberProjectId: body.cucumberProjectId,
+        entityType: body.entityType,
+        entityId: body.entityId,
+      },
+    });
+
+    if (existing) {
+      existing.reason = body.reason?.trim() || null;
+      existing.actorId = actor.id;
+      existing.actorSub = actor.sub;
+      const saved = await this.skipRepo.save(existing);
+      await this.bumpStateGeneration(testsaurusProjectId, body.cucumberProjectId);
+      return saved;
+    }
+
+    const saved = await this.skipRepo.save(
+      this.skipRepo.create({
+        projectId: testsaurusProjectId,
+        cucumberProjectId: body.cucumberProjectId,
+        entityType: body.entityType,
+        entityId: body.entityId,
+        reason: body.reason?.trim() || null,
+        actorId: actor.id,
+        actorSub: actor.sub,
+      }),
+    );
+    await this.bumpStateGeneration(testsaurusProjectId, body.cucumberProjectId);
+    return saved;
+  }
+
+  async removeSkip(
+    testsaurusProjectId: number,
+    body: { cucumberProjectId: string; entityType: 'folder' | 'scenario'; entityId: string },
+  ): Promise<void> {
+    const existing = await this.skipRepo.findOne({
+      where: {
+        projectId: testsaurusProjectId,
+        cucumberProjectId: body.cucumberProjectId,
+        entityType: body.entityType,
+        entityId: body.entityId,
+      },
+    });
+    if (!existing) return;
+
+    await this.skipRepo.remove(existing);
+    await this.bumpStateGeneration(testsaurusProjectId, body.cucumberProjectId);
+  }
+
+  async importScenarios(
+    testsaurusProjectId: number,
+    body: CucumberImportBodyDto,
+    actor: AuditActor,
+  ): Promise<CucumberImportResult> {
+    const result: CucumberImportResult = { imported: 0, skipped: 0, errors: [] };
+
+    const states = await this.getScenarioMigrationStates(
+      testsaurusProjectId,
+      body.cucumberProjectId,
+      body.scenarios.map((scenario) => ({ id: scenario.id, folderId: scenario.folderId })),
+    );
+
+    for (const scenario of body.scenarios) {
+      const state = states.get(scenario.id) ?? { status: 'pending' as const };
+      if (state.status !== 'pending') {
+        result.skipped++;
+        continue;
+      }
+
+      try {
+        const metadata = [
+          { key: 'cucumberStudioId', value: scenario.id },
+          { key: 'cucumberStudioProjectId', value: body.cucumberProjectId },
+          ...(scenario.folderName
+            ? [{ key: 'cucumberStudioFolder', value: scenario.folderName }]
+            : []),
+          ...scenario.tags.map((tag) => ({ key: `cucumber_tag_${tag.key}`, value: tag.value })),
+        ];
+
+        await this.testCasesService.create(
+          body.targetFolderId,
+          {
+            title: scenario.name,
+            content: scenario.content,
+            status: 'draft',
+            priority: normalizePriority(scenario.priority),
+            metadata,
+          },
+          actor,
+        );
+        result.imported++;
+      } catch (err: any) {
+        result.errors.push({ scenarioId: scenario.id, message: err?.message ?? 'Unknown error' });
       }
     }
-    return ids;
+
+    if (result.imported > 0 || result.skipped > 0) {
+      await this.bumpStateGeneration(testsaurusProjectId, body.cucumberProjectId);
+    }
+
+    return result;
   }
 
-  private mapScenarios(items: JsonApiResource[], included: JsonApiResource[]): CucumberScenario[] {
+  private async mapScenarios(
+    items: JsonApiResource[],
+    included: JsonApiResource[],
+    cucumberProjectId: string,
+  ): Promise<CucumberScenario[]> {
     const tagMap = new Map<string, CucumberTag>();
     const folderMap = new Map<string, string>();
+    const actionWords = await this.getParsedActionWordMap(cucumberProjectId);
 
     for (const inc of included) {
       if (inc.type === 'tags') {
@@ -207,7 +777,7 @@ export class CucumberImportService {
       }
     }
 
-    return items.map((item) => {
+    return Promise.all(items.map(async (item) => {
       const attrs = item.attributes ?? {};
       const scenarioFolderId = String(attrs['folder-id'] ?? '');
 
@@ -215,7 +785,7 @@ export class CucumberImportService {
       const tagRelsArray = Array.isArray(tagRels) ? tagRels : tagRels ? [tagRels] : [];
       const tags: CucumberTag[] = tagRelsArray
         .map((ref) => tagMap.get((ref as any).id))
-        .filter((t): t is CucumberTag => t !== undefined);
+        .filter((tag): tag is CucumberTag => tag !== undefined);
 
       return {
         id: item.id,
@@ -223,11 +793,274 @@ export class CucumberImportService {
         description: attrs.description ?? '',
         folderId: scenarioFolderId,
         folderName: folderMap.get(scenarioFolderId) ?? null,
-        content: this.reconstructGherkin(attrs.steps ?? [], attrs.name ?? ''),
-        priority: tags.find((t) => t.key === 'priority')?.value ?? null,
+        content: await this.buildScenarioContent(attrs, attrs.name ?? '', actionWords),
+        priority: tags.find((tag) => tag.key === 'priority')?.value ?? null,
         tags,
       };
-    });
+    }));
+  }
+
+  private async buildScenarioContent(
+    attrs: Record<string, any>,
+    scenarioName: string,
+    actionWords: Map<string, ParsedActionWord>,
+  ): Promise<string> {
+    const definition = typeof attrs.definition === 'string' ? attrs.definition : '';
+    if (definition.trim()) {
+      const parsed = this.parseDefinition(definition);
+      if (parsed.length > 0) {
+        return this.reconstructDefinitionGherkin(parsed, scenarioName, actionWords);
+      }
+    }
+
+    return this.reconstructGherkin(attrs.steps ?? [], scenarioName);
+  }
+
+  private parseActionWordDefinition(
+    id: string,
+    name: string,
+    definition: string,
+  ): ParsedActionWord {
+    const lines = definition.split(/\r?\n/);
+    const firstLine = lines.find((line) => line.trim().length > 0)?.trim() ?? '';
+    const headerMatch = firstLine.match(/^actionword\s+'(.+?)'(?:\s+\((.*)\))?\s+do$/i);
+    const params = headerMatch?.[2]
+      ? this.parseAssignmentList(headerMatch[2])
+      : {};
+    const steps = this.parseDefinition(definition);
+
+    return {
+      id,
+      name,
+      params,
+      steps,
+    };
+  }
+
+  private parseAssignmentList(input: string): Record<string, string> {
+    const result: Record<string, string> = {};
+    const parts: string[] = [];
+    let current = '';
+    let inQuotes = false;
+
+    for (let i = 0; i < input.length; i++) {
+      const char = input[i];
+      const prev = i > 0 ? input[i - 1] : '';
+
+      if (char === '"' && prev !== '\\') {
+        inQuotes = !inQuotes;
+      }
+
+      if (char === ',' && !inQuotes) {
+        if (current.trim()) parts.push(current.trim());
+        current = '';
+        continue;
+      }
+
+      current += char;
+    }
+
+    if (current.trim()) parts.push(current.trim());
+
+    for (const part of parts) {
+      const eqIndex = part.indexOf('=');
+      if (eqIndex === -1) continue;
+      const key = part.slice(0, eqIndex).trim();
+      let value = part.slice(eqIndex + 1).trim();
+      if (value.startsWith('"') && value.endsWith('"')) {
+        value = value.slice(1, -1);
+      }
+      result[key] = value;
+    }
+
+    return result;
+  }
+
+  private resolveTemplateValue(value: string, bindings: Record<string, string>): string {
+    let resolved = value;
+
+    for (const [key, boundValue] of Object.entries(bindings)) {
+      const escaped = key.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      resolved = resolved.replace(new RegExp(`"${escaped}"`, 'g'), `"${boundValue}"`);
+      resolved = resolved.replace(new RegExp(`\\b${escaped}\\b`, 'g'), boundValue);
+    }
+
+    return resolved;
+  }
+
+  private formatCallFallback(
+    step: Extract<DefinitionStep, { kind: 'call' }>,
+    bindings: Record<string, string>,
+    includeArgs = false,
+  ): string {
+    const resolvedName = this.resolveTemplateValue(step.targetName, bindings);
+    if (!includeArgs) return resolvedName;
+
+    const args = Object.entries(step.args)
+      .map(([key, value]) => `${key} = "${this.resolveTemplateValue(value, bindings)}"`)
+      .join(', ');
+    return args ? `${resolvedName} (${args})` : resolvedName;
+  }
+
+  private parseDefinition(definition: string): DefinitionStep[] {
+    const lines = definition
+      .split(/\r?\n/)
+      .map((line) => line.trim())
+      .filter((line) => line.length > 0);
+
+    const result: DefinitionStep[] = [];
+
+    for (const line of lines) {
+      if (/^scenario\b/i.test(line) || /^end$/i.test(line)) {
+        continue;
+      }
+
+      const actionMatch = line.match(/^step\s+\{action:\s*"(.+?)"\s*\}$/i);
+      if (actionMatch) {
+        result.push({ kind: 'action', value: actionMatch[1] });
+        continue;
+      }
+
+      const resultMatch = line.match(/^step\s+\{result:\s*"(.+?)"\s*\}$/i);
+      if (resultMatch) {
+        result.push({ kind: 'result', value: resultMatch[1] });
+        continue;
+      }
+
+      const callMatch = line.match(/^call(?:\s+(given|when|then|and|but))?\s+'(.+?)'(?:\s+\((.+)\))?$/i);
+      if (callMatch) {
+        const keyword = callMatch[1]
+          ? `${callMatch[1].charAt(0).toUpperCase()}${callMatch[1].slice(1).toLowerCase()}` as 'Given' | 'When' | 'Then' | 'And' | 'But'
+          : undefined;
+        const callee = callMatch[2];
+        const args = callMatch[3]?.trim();
+        result.push({
+          kind: 'call',
+          value: args ? `${callee} (${args})` : callee,
+          keyword,
+          targetName: callee,
+          args: args ? this.parseAssignmentList(args) : {},
+        });
+        continue;
+      }
+    }
+
+    return result;
+  }
+
+  private reconstructDefinitionGherkin(
+    steps: DefinitionStep[],
+    scenarioName: string,
+    actionWords: Map<string, ParsedActionWord>,
+    bindings: Record<string, string> = {},
+    depth = 0,
+  ): string {
+    if (!steps.length) return `  Scenario: ${scenarioName}`;
+    if (depth > 10) return `  Scenario: ${scenarioName}`;
+
+    const lines: string[] = [`  Scenario: ${scenarioName}`];
+    let hasGiven = false;
+
+    for (const step of steps) {
+      const value = this.resolveTemplateValue(step.value, bindings).trim();
+      if (!value) continue;
+
+      if (/^(Given|When|Then|And|But)\s/i.test(value)) {
+        lines.push(`    ${value}`);
+        if (/^Given\s/i.test(value)) hasGiven = true;
+        continue;
+      }
+
+      if (step.kind === 'result') {
+        lines.push(`    Then ${value}`);
+        continue;
+      }
+
+      if (step.kind === 'action') {
+        lines.push(`    ${hasGiven ? 'When' : 'Given'} ${value}`);
+        hasGiven = true;
+        continue;
+      }
+
+      const actionWord = actionWords.get(step.targetName);
+      const stepBindings: Record<string, string> = { ...bindings };
+      for (const [key, rawValue] of Object.entries(step.args)) {
+        stepBindings[key] = this.resolveTemplateValue(rawValue, bindings);
+      }
+
+      if (!actionWord) {
+        lines.push(`    ${step.keyword ?? 'When'} ${this.formatCallFallback(step, stepBindings)}`);
+        hasGiven = true;
+        continue;
+      }
+
+      const childBindings: Record<string, string> = { ...actionWord.params, ...stepBindings };
+
+      const expanded = this.expandActionWord(actionWord, actionWords, childBindings, depth + 1);
+      if (expanded.length === 0) {
+        lines.push(`    ${step.keyword ?? 'When'} ${this.formatCallFallback(step, stepBindings)}`);
+        hasGiven = true;
+        continue;
+      }
+      for (const expandedLine of expanded) {
+        if (!expandedLine.trim()) continue;
+        lines.push(`    ${expandedLine}`);
+        if (/^Given\s/i.test(expandedLine)) hasGiven = true;
+      }
+
+      hasGiven = true;
+    }
+
+    return lines.join('\n');
+  }
+
+  private expandActionWord(
+    actionWord: ParsedActionWord,
+    actionWords: Map<string, ParsedActionWord>,
+    bindings: Record<string, string>,
+    depth: number,
+  ): string[] {
+    if (depth > 10) return [];
+
+    const lines: string[] = [];
+
+    for (const step of actionWord.steps) {
+      const value = this.resolveTemplateValue(step.value, bindings).trim();
+      if (!value) continue;
+
+      if (step.kind === 'action') {
+        lines.push(`When ${value}`);
+        continue;
+      }
+
+      if (step.kind === 'result') {
+        lines.push(`Then ${value}`);
+        continue;
+      }
+
+      const nested = actionWords.get(step.targetName);
+      const stepBindings: Record<string, string> = { ...bindings };
+      for (const [key, rawValue] of Object.entries(step.args)) {
+        stepBindings[key] = this.resolveTemplateValue(rawValue, bindings);
+      }
+
+      if (!nested) {
+        lines.push(`${step.keyword ?? 'When'} ${this.formatCallFallback(step, stepBindings)}`);
+        continue;
+      }
+
+      const childBindings: Record<string, string> = { ...nested.params, ...stepBindings };
+
+      const nestedLines = this.expandActionWord(nested, actionWords, childBindings, depth + 1);
+      if (nestedLines.length === 0) {
+        lines.push(`${step.keyword ?? 'When'} ${this.formatCallFallback(step, stepBindings)}`);
+        continue;
+      }
+
+      lines.push(...nestedLines);
+    }
+
+    return lines;
   }
 
   private reconstructGherkin(steps: RawStep[], scenarioName: string): string {
@@ -236,16 +1069,13 @@ export class CucumberImportService {
     const lines: string[] = [`  Scenario: ${scenarioName}`];
 
     for (const step of steps) {
-      // Shape B: explicit keyword + value
       if (step.keyword !== undefined && step.value !== undefined) {
         lines.push(`    ${step.keyword} ${step.value}`);
         continue;
       }
-      // Shape A: action contains the full step line (e.g. "Given I am on the login page")
       if (step.action) {
         lines.push(`    ${step.action.trim()}`);
       }
-      // Shape A: result is the expected outcome — treat as a Then step if it doesn't start with a keyword
       if (step.result) {
         const result = step.result.trim();
         const hasKeyword = /^(Given|When|Then|And|But)\s/i.test(result);

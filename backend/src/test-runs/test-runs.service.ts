@@ -16,7 +16,7 @@ import { UpdateTestRunDto } from './dto/update-test-run.dto';
 import { UpdateTestRunItemDto } from './dto/update-test-run-item.dto';
 import { StorageService } from '../storage/storage.service';
 import { AuditLogService, AuditActor, computeDiff } from '../audit-log/audit-log.service';
-import { JiraService } from '../jira/jira.service';
+import { JiraCommentAttachment, JiraService } from '../jira/jira.service';
 import { UsersService } from '../users/users.service';
 import { PostJiraCommentDto } from './dto/post-jira-comment.dto';
 
@@ -224,12 +224,19 @@ export class TestRunsService {
     const creds = { token: actor.jiraToken, baseUrl, userEmail: actor.email };
 
     // Upload artifacts to Jira and collect links
-    const jiraAttachments: { filename: string; url: string }[] = [];
+    const jiraAttachments: JiraCommentAttachment[] = [];
     for (const artifact of item.artifacts ?? []) {
       try {
         const { buffer, contentType } = await this.storage.getObjectBuffer(artifact.storedName);
         const uploaded = await this.jira!.uploadAttachment(dto.ticketId, artifact.originalName, buffer, contentType, creds);
-        jiraAttachments.push({ filename: uploaded.filename, url: uploaded.url });
+        jiraAttachments.push({
+          id: uploaded.id,
+          filename: uploaded.filename,
+          url: uploaded.url,
+          mimeType: artifact.mimeType || contentType,
+          stepIndex: artifact.stepIndex,
+          thumbnailUrl: uploaded.thumbnailUrl ?? null,
+        });
       } catch (err: any) {
         // Log but don't block comment posting if an attachment upload fails
         console.warn(`Failed to upload artifact "${artifact.originalName}" to Jira: ${err.message}`);
