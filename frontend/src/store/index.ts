@@ -48,6 +48,7 @@ interface AppState {
   setCurrentProjectScopes: (scopes: string[]) => void;
   openTab: (tab: Omit<AppTab, 'id'>) => void;
   closeTab: (id: string) => void;
+  closeTabsByType: (type: AppTab['type']) => void;
   setActiveTab: (id: string) => void;
   openSplitView: (testCaseId: number) => void;
   closeSplitView: () => void;
@@ -93,6 +94,15 @@ export const useAppStore = create<AppState>()(
         set((s) => {
           const tabs = s.tabs.filter((t) => t.id !== id);
           const activeTabId = s.activeTabId === id ? (tabs[0]?.id ?? null) : s.activeTabId;
+          return { tabs, activeTabId };
+        }),
+      closeTabsByType: (type) =>
+        set((s) => {
+          const tabs = s.tabs.filter((t) => t.type !== type);
+          const activeTabId =
+            s.activeTabId && s.tabs.some((t) => t.id === s.activeTabId && t.type === type)
+              ? (tabs[0]?.id ?? null)
+              : s.activeTabId;
           return { tabs, activeTabId };
         }),
       setActiveTab: (id) => set({ activeTabId: id }),
