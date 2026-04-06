@@ -588,7 +588,18 @@ export default function Sidebar() {
         )}
       </div>
       <div className="px-4 py-2 border-t border-gray-100 dark:border-gray-800">
-        <p className="text-[11px] text-gray-400 dark:text-gray-500">Testsaurus v{testsaurusVersion}</p>
+        <p className="text-[11px] text-gray-400 dark:text-gray-500 flex items-center gap-2">
+          <span>Testsaurus v{testsaurusVersion}</span>
+          <span aria-hidden="true">|</span>
+          <a
+            href="https://forms.gle/k6gr8TnLHPu2L7UbA"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="hover:text-brand-500 dark:hover:text-brand-400 underline underline-offset-2"
+          >
+            Feedback
+          </a>
+        </p>
       </div>
     </aside>
   );
