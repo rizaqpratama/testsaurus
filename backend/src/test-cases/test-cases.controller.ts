@@ -163,8 +163,9 @@ export class TestCasesController {
   upsertMetadata(
     @Param('id', ParseIntPipe) id: number,
     @Body() body: { items: { key: string; value: string }[] },
+    @Req() req: { user?: User },
   ) {
-    return this.service.upsertMetadata(id, body.items || []);
+    return this.service.upsertMetadata(id, body.items || [], { id: req.user?.id ?? null, sub: req.user?.auth0Sub ?? null });
   }
 
   @Delete('test-cases/:id/metadata/:key')
@@ -173,8 +174,9 @@ export class TestCasesController {
   deleteMetadataKey(
     @Param('id', ParseIntPipe) id: number,
     @Param('key') key: string,
+    @Req() req: { user?: User },
   ) {
-    return this.service.deleteMetadataKey(id, key);
+    return this.service.deleteMetadataKey(id, key, { id: req.user?.id ?? null, sub: req.user?.auth0Sub ?? null });
   }
 
   @Post('test-cases/:testCaseId/tags/:tagId')
@@ -182,8 +184,9 @@ export class TestCasesController {
   addTag(
     @Param('testCaseId', ParseIntPipe) testCaseId: number,
     @Param('tagId', ParseIntPipe) tagId: number,
+    @Req() req: { user?: User },
   ) {
-    return this.service.addTag(testCaseId, tagId);
+    return this.service.addTag(testCaseId, tagId, { id: req.user?.id ?? null, sub: req.user?.auth0Sub ?? null });
   }
 
   @Delete('test-cases/:testCaseId/tags/:tagId')
@@ -191,7 +194,8 @@ export class TestCasesController {
   removeTag(
     @Param('testCaseId', ParseIntPipe) testCaseId: number,
     @Param('tagId', ParseIntPipe) tagId: number,
+    @Req() req: { user?: User },
   ) {
-    return this.service.removeTag(testCaseId, tagId);
+    return this.service.removeTag(testCaseId, tagId, { id: req.user?.id ?? null, sub: req.user?.auth0Sub ?? null });
   }
 }

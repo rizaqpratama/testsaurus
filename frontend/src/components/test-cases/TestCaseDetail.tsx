@@ -10,7 +10,7 @@ import type { CompiledScenario, ExpandedStep } from '@/lib/gherkin';
 import { testCasesApi } from '@/lib/api/test-cases';
 import type { SimilarTestCase } from '@/lib/api/test-cases';
 import { auditLogsApi } from '@/lib/api/audit-logs';
-import type { EntityActors } from '@/lib/api/audit-logs';
+import type { AuditLogEntry, EntityActors } from '@/lib/api/audit-logs';
 import { testRunsApi } from '@/lib/api/test-runs';
 import { useAppStore } from '@/store';
 
@@ -275,6 +275,99 @@ const RUN_STATUS_DOT: Record<string, string> = {
 
 type TestRunRef = { id: number; name: string; status: string; executionStatus: string; createdAt: string };
 
+type AuditChange = { old: unknown; new: unknown };
+
+function formatAuditValue(value: unknown): string {
+  if (value === null || value === undefined) return 'empty';
+  if (typeof value === 'string') return value.trim() ? value : 'empty';
+  if (typeof value === 'number' || typeof value === 'boolean') return String(value);
+  if (Array.isArray(value)) {
+    if (value.length === 0) return 'empty';
+    return value
+      .map((item) => formatAuditValue(item))
+      .join(', ');
+  }
+  if (typeof value === 'object') {
+    return JSON.stringify(value);
+  }
+  return String(value);
+}
+
+function getChangeLabel(key: string, change: AuditChange): string {
+  switch (key) {
+    case 'title':
+      return `Title: ${formatAuditValue(change.old)} -> ${formatAuditValue(change.new)}`;
+    case 'content':
+      return 'Scenario content changed, including any Scenario Outline examples';
+    case 'priority':
+      return `Priority: ${formatAuditValue(change.old)} -> ${formatAuditValue(change.new)}`;
+    case 'status':
+      return `Status: ${formatAuditValue(change.old)} -> ${formatAuditValue(change.new)}`;
+    case 'folderId':
+      return `Folder changed: ${formatAuditValue(change.old)} -> ${formatAuditValue(change.new)}`;
+    case 'tags':
+      return `Tags: ${formatAuditValue(change.old)} -> ${formatAuditValue(change.new)}`;
+    case 'metadata':
+      return `Metadata: ${formatAuditValue(change.old)} -> ${formatAuditValue(change.new)}`;
+    case 'isEmbedded':
+      return `Reusable scenario: ${formatAuditValue(change.old)} -> ${formatAuditValue(change.new)}`;
+    default:
+      return `${key}: ${formatAuditValue(change.old)} -> ${formatAuditValue(change.new)}`;
+  }
+}
+
+function getActorName(log: AuditLogEntry): string {
+  return log.actor?.name || log.actor?.email || log.actorSub || 'Unknown user';
+}
+
+function AuditHistoryPanel({ logs }: { logs: AuditLogEntry[] }) {
+  if (logs.length === 0) return null;
+
+  return (
+    <div className="flex flex-col gap-2">
+      <h2 className="text-sm font-semibold text-gray-700 dark:text-gray-300">Audit History</h2>
+      <div className="rounded-lg border border-gray-200 dark:border-gray-700 overflow-hidden">
+        {logs.map((log) => {
+          const changes = (log.diff?.changes ?? {}) as Record<string, AuditChange>;
+          const entries = Object.entries(changes);
+          const summary =
+            log.action === 'created'
+              ? ['Test case created']
+              : log.action === 'deleted'
+              ? ['Test case deleted']
+              : entries.length > 0
+              ? entries.map(([key, change]) => getChangeLabel(key, change))
+              : ['Updated'];
+
+          return (
+            <div
+              key={log.id}
+              className="px-4 py-3 border-b last:border-b-0 border-gray-100 dark:border-gray-800 bg-white dark:bg-gray-900"
+            >
+              <div className="flex items-center justify-between gap-3 mb-2">
+                <div className="text-sm text-gray-800 dark:text-gray-200">
+                  <span className="font-medium">{getActorName(log)}</span>
+                  <span className="text-gray-400 dark:text-gray-500"> · {log.action}</span>
+                </div>
+                <span className="text-xs text-gray-400 dark:text-gray-500 shrink-0">
+                  {new Date(log.createdAt).toLocaleString()}
+                </span>
+              </div>
+              <div className="flex flex-col gap-1">
+                {summary.map((item, index) => (
+                  <p key={index} className="text-sm text-gray-600 dark:text-gray-400">
+                    {item}
+                  </p>
+                ))}
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
 function TestRunsPanel({ testCaseId, projectId }: { testCaseId: number; projectId: number }) {
   const [runs, setRuns] = useState<TestRunRef[]>([]);
   const [loaded, setLoaded] = useState(false);
@@ -332,6 +425,7 @@ export default function TestCaseDetail({ testCase, projectId }: TestCaseDetailPr
   const [copied, setCopied] = useState(false);
   const [embeddedMap, setEmbeddedMap] = useState<Map<string, string[]>>(new Map());
   const [actors, setActors] = useState<EntityActors | null>(null);
+  const [auditLogs, setAuditLogs] = useState<AuditLogEntry[]>([]);
   const openModal = useAppStore((s) => s.openModal);
 
   useEffect(() => {
@@ -342,6 +436,12 @@ export default function TestCaseDetail({ testCase, projectId }: TestCaseDetailPr
 
   useEffect(() => {
     auditLogsApi.getEntityActors(projectId, 'TestCase', testCase.id).then((r) => setActors(r.data)).catch(() => {});
+  }, [projectId, testCase.id]);
+
+  useEffect(() => {
+    auditLogsApi.listByEntity(projectId, 'TestCase', testCase.id)
+      .then((r) => setAuditLogs(r.data))
+      .catch(() => {});
   }, [projectId, testCase.id]);
 
   const rawSteps = testCase.content ? parseStepsWithTables(testCase.content) : [];
@@ -464,6 +564,8 @@ export default function TestCaseDetail({ testCase, projectId }: TestCaseDetailPr
           </table>
         </div>
       )}
+
+      <AuditHistoryPanel logs={auditLogs} />
 
       <SimilarPanel testCaseId={testCase.id} />
 
