@@ -1,23 +1,37 @@
 # ---- Build stage ----
-FROM node:20-alpine AS builder
+# Context: monorepo root (set in docker-compose.yml)
+FROM node:24-alpine AS builder
 WORKDIR /app
 
+# Install workspace manifests first for better layer caching
 COPY package*.json ./
-RUN npm install
+COPY shared/package*.json ./shared/
+COPY backend/package*.json ./backend/
 
-COPY . .
-RUN npm run build
+RUN npm install --workspace=shared --workspace=backend
+
+# Build @testsaurus/shared first — backend depends on it
+COPY shared/ ./shared/
+RUN npm run build --workspace=shared
+
+COPY backend/ ./backend/
+RUN npm run build --workspace=backend
 
 # ---- Production stage ----
-FROM node:20-alpine AS production
+FROM node:24-alpine AS production
 WORKDIR /app
 
 ENV NODE_ENV=production
 
 COPY package*.json ./
-RUN npm install --omit=dev && npm cache clean --force
+COPY shared/package*.json ./shared/
+COPY backend/package*.json ./backend/
 
-COPY --from=builder /app/dist ./dist
+RUN npm install --workspace=shared --workspace=backend --omit=dev && npm cache clean --force
 
+COPY --from=builder /app/shared/dist ./shared/dist
+COPY --from=builder /app/backend/dist ./backend/dist
+
+WORKDIR /app/backend
 EXPOSE 3001
 CMD ["node", "dist/main"]

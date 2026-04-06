@@ -20,8 +20,8 @@ services:
 
   backend:
     build:
-      context: ./backend
-      dockerfile: Dockerfile
+      context: .
+      dockerfile: backend/Dockerfile
     env_file: .env
     environment:
       NODE_ENV: ${NODE_ENV}
@@ -38,6 +38,11 @@ services:
       S3_BUCKET: ${S3_BUCKET}
       S3_REGION: ${S3_REGION}
       GOOGLE_API_KEY: ${GOOGLE_API_KEY}
+      AUTH0_DOMAIN: ${AUTH0_DOMAIN}
+      AUTH0_AUDIENCE: ${AUTH0_AUDIENCE}
+      CUCUMBER_ACCESS_TOKEN: ${CUCUMBER_ACCESS_TOKEN}
+      CUCUMBER_CLIENT_ID: ${CUCUMBER_CLIENT_ID}
+      CUCUMBER_UID: ${CUCUMBER_UID}
     networks:
       - default
       - minio_minionetwork
@@ -50,8 +55,8 @@ services:
 
   frontend:
     build:
-      context: ./frontend
-      dockerfile: Dockerfile
+      context: .
+      dockerfile: frontend/Dockerfile
       args:
         NEXT_PUBLIC_API_URL: http://api-testsaurus.qa.tech.nv/api/v1
     env_file: .env
