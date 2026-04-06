@@ -27,6 +27,11 @@ function snapshotTestCase(tc: TestCase): Record<string, any> {
     projectId: tc.projectId,
     isEmbedded: tc.isEmbedded,
     tags: tc.tags?.map((t) => t.name) ?? [],
+    metadata:
+      tc.metadata?.map((item) => ({
+        key: item.key,
+        value: item.value,
+      })) ?? [],
   };
 }
 
@@ -294,36 +299,71 @@ export class TestCasesService {
   async upsertMetadata(
     id: number,
     items: { key: string; value: string }[],
+    actor: AuditActor = { id: null, sub: null },
   ): Promise<TestCaseMetadata[]> {
-    await this.findOne(id);
+    const tc = await this.findOne(id);
+    const before = snapshotTestCase(tc);
     await this.metaRepo.delete({ testCaseId: id });
-    if (!items.length) return [];
-    const entities = items.map((m) =>
-      this.metaRepo.create({ ...m, testCaseId: id }),
-    );
-    return this.metaRepo.save(entities);
+    let saved: TestCaseMetadata[] = [];
+    if (items.length) {
+      const entities = items.map((m) =>
+        this.metaRepo.create({ ...m, testCaseId: id }),
+      );
+      saved = await this.metaRepo.save(entities);
+    }
+
+    const updated = await this.findOne(id);
+    const after = snapshotTestCase(updated);
+    const changes = computeDiff(before, after);
+    if (Object.keys(changes).length > 0) {
+      this.auditLog?.log('TestCase', updated.id, updated.projectId, 'updated', actor, { before, after, changes });
+    }
+
+    return saved;
   }
 
-  async deleteMetadataKey(id: number, key: string): Promise<void> {
+  async deleteMetadataKey(id: number, key: string, actor: AuditActor = { id: null, sub: null }): Promise<void> {
+    const tc = await this.findOne(id);
+    const before = snapshotTestCase(tc);
     await this.metaRepo.delete({ testCaseId: id, key });
+    const updated = await this.findOne(id);
+    const after = snapshotTestCase(updated);
+    const changes = computeDiff(before, after);
+    if (Object.keys(changes).length > 0) {
+      this.auditLog?.log('TestCase', updated.id, updated.projectId, 'updated', actor, { before, after, changes });
+    }
   }
 
-  async addTag(testCaseId: number, tagId: number): Promise<TestCase> {
+  async addTag(testCaseId: number, tagId: number, actor: AuditActor = { id: null, sub: null }): Promise<TestCase> {
     const tc = await this.findOne(testCaseId);
+    const before = snapshotTestCase(tc);
     const tag = await this.tagRepo.findOne({ where: { id: tagId } });
     if (!tag) throw new NotFoundException(`Tag #${tagId} not found`);
     if (!tc.tags.find((t) => t.id === tagId)) {
       tc.tags.push(tag);
       await this.repo.save(tc);
     }
-    return this.findOne(testCaseId);
+    const updated = await this.findOne(testCaseId);
+    const after = snapshotTestCase(updated);
+    const changes = computeDiff(before, after);
+    if (Object.keys(changes).length > 0) {
+      this.auditLog?.log('TestCase', updated.id, updated.projectId, 'updated', actor, { before, after, changes });
+    }
+    return updated;
   }
 
-  async removeTag(testCaseId: number, tagId: number): Promise<TestCase> {
+  async removeTag(testCaseId: number, tagId: number, actor: AuditActor = { id: null, sub: null }): Promise<TestCase> {
     const tc = await this.findOne(testCaseId);
+    const before = snapshotTestCase(tc);
     tc.tags = tc.tags.filter((t) => t.id !== tagId);
     await this.repo.save(tc);
-    return this.findOne(testCaseId);
+    const updated = await this.findOne(testCaseId);
+    const after = snapshotTestCase(updated);
+    const changes = computeDiff(before, after);
+    if (Object.keys(changes).length > 0) {
+      this.auditLog?.log('TestCase', updated.id, updated.projectId, 'updated', actor, { before, after, changes });
+    }
+    return updated;
   }
 
   async getProjectSteps(projectId: number): Promise<string[]> {
