@@ -4,6 +4,8 @@ import { useState, useRef, useCallback, useEffect } from 'react';
 import type { TestRun, TestRunItem, TestRunArtifact, ExecutionStatus, TestRunStatus, StepStatus, StepExecutionStatus, Folder } from '@/types';
 import { testRunsApi } from '@/lib/api/test-runs';
 import { testCasesApi } from '@/lib/api/test-cases';
+import { usersApi } from '@/lib/api/users';
+import type { ProjectMember } from '@/lib/api/users';
 import { parseSteps, parseStepsWithTables, colorizeStep, compileScenarioOutline, expandEmbeddedCalls } from '@/lib/gherkin';
 import type { ExpandedStep } from '@/lib/gherkin';
 import Button from '@/components/ui/Button';
@@ -202,20 +204,94 @@ function ArtifactRow({ artifact, onDelete }: { artifact: TestRunArtifact; onDele
   );
 }
 
+// ─── AssigneeSelect ───────────────────────────────────────────────────────────
+
+function AssigneeSelect({
+  value,
+  members,
+  onSave,
+  className,
+}: {
+  value: string;
+  members: ProjectMember[];
+  onSave: (val: string) => void;
+  className?: string;
+}) {
+  const [query, setQuery] = useState(value);
+  const [open, setOpen] = useState(false);
+
+  useEffect(() => { setQuery(value); }, [value]);
+
+  const filtered = query.trim()
+    ? members.filter(
+        (m) =>
+          m.user.name.toLowerCase().includes(query.toLowerCase()) ||
+          m.user.email.toLowerCase().includes(query.toLowerCase()),
+      )
+    : members;
+
+  const handleSelect = (member: ProjectMember) => {
+    setQuery(member.user.name);
+    setOpen(false);
+    onSave(member.user.name);
+  };
+
+  const handleBlur = () => {
+    setTimeout(() => {
+      setOpen(false);
+      if (query.trim() !== (value ?? '').trim()) onSave(query.trim());
+    }, 150);
+  };
+
+  return (
+    <div className={`relative ${className ?? ''}`}>
+      <input
+        type="text"
+        value={query}
+        onChange={(e) => { setQuery(e.target.value); setOpen(true); }}
+        onFocus={() => setOpen(true)}
+        onBlur={handleBlur}
+        placeholder="Assignee"
+        className="w-full rounded border border-gray-200 dark:border-gray-600 bg-transparent px-2 py-0.5 text-xs text-gray-600 dark:text-gray-400 placeholder-gray-300 dark:placeholder-gray-600 focus:border-gray-400 focus:outline-none"
+      />
+      {open && filtered.length > 0 && (
+        <div className="absolute z-50 top-full left-0 mt-0.5 min-w-[160px] rounded-md border border-border bg-popover shadow-md overflow-hidden">
+          {filtered.slice(0, 8).map((m) => (
+            <button
+              key={m.id}
+              type="button"
+              onMouseDown={(e) => { e.preventDefault(); handleSelect(m); }}
+              className="flex w-full items-center gap-2 px-2 py-1.5 text-xs hover:bg-accent text-left text-popover-foreground"
+            >
+              <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary text-[10px] font-medium">
+                {m.user.name.charAt(0).toUpperCase()}
+              </span>
+              <span className="flex-1 truncate">{m.user.name}</span>
+              <span className="text-muted-foreground truncate text-[10px]">{m.user.email}</span>
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
 // ─── Item row ─────────────────────────────────────────────────────────────────
 
-export function ItemRow({ item, onUpdate, onDelete, embeddedMap, defaultExpanded = false, hideDelete = false }: {
+export function ItemRow({ item, onUpdate, onDelete, embeddedMap, defaultExpanded = false, hideDelete = false, projectMembers = [] }: {
   item: TestRunItem;
   onUpdate: (id: number, patch: Partial<TestRunItem>) => void;
   onDelete: (id: number) => void;
   embeddedMap: Map<string, string[]>;
   defaultExpanded?: boolean;
   hideDelete?: boolean;
+  projectMembers?: ProjectMember[];
 }) {
   const [expanded, setExpanded] = useState(defaultExpanded);
   const [uploading, setUploading] = useState(false);
   const [uploadingStepIdx, setUploadingStepIdx] = useState<number | null>(null);
   const [dragOver, setDragOver] = useState(false);
+  const [dragOverStepIdx, setDragOverStepIdx] = useState<number | null>(null);
   const [jiraModalOpen, setJiraModalOpen] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
   const stepFileRefs = useRef<Record<number, HTMLInputElement | null>>({});
@@ -280,11 +356,10 @@ export function ItemRow({ item, onUpdate, onDelete, embeddedMap, defaultExpanded
     } catch {}
   };
 
-  const handleAssignedTo = useCallback(async (e: React.FocusEvent<HTMLInputElement>) => {
-    const val = e.target.value.trim();
+  const handleAssignedTo = useCallback(async (val: string) => {
     if (val === (item.assignedTo ?? '')) return;
     try {
-      const res = await testRunsApi.updateItem(item.id, { assignedTo: val || '' });
+      const res = await testRunsApi.updateItem(item.id, { assignedTo: val });
       onUpdate(item.id, res.data);
     } catch {}
   }, [item.id, item.assignedTo, onUpdate]);
@@ -343,10 +418,16 @@ export function ItemRow({ item, onUpdate, onDelete, embeddedMap, defaultExpanded
       const stepArtifacts = item.artifacts.filter((a) => a.stepIndex === globalIdx);
 
       return (
-        <div key={globalIdx}>
-          <div className={`flex flex-col gap-1 px-3 py-1.5 rounded ${
+        <div
+          key={globalIdx}
+          onDragOver={(e) => { e.preventDefault(); setDragOverStepIdx(globalIdx); }}
+          onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node)) setDragOverStepIdx(null); }}
+          onDrop={(e) => { e.preventDefault(); setDragOverStepIdx(null); const file = e.dataTransfer.files[0]; if (file) doUpload(file, globalIdx); }}
+        >
+          <div className={`flex flex-col gap-1 px-3 py-1.5 rounded transition-colors ${
             isBackground ? 'bg-amber-50 dark:bg-amber-900/10' : 'bg-white dark:bg-gray-900'
           } border border-transparent ${
+            dragOverStepIdx === globalIdx ? 'ring-1 ring-inset ring-indigo-400 !bg-indigo-50/50 dark:!bg-indigo-900/10' :
             status === 'passed' ? 'border-l-2 border-l-green-400' :
             status === 'failed' ? 'border-l-2 border-l-red-400' :
             status === 'skipped' ? 'border-l-2 border-l-yellow-400' :
@@ -436,12 +517,11 @@ export function ItemRow({ item, onUpdate, onDelete, embeddedMap, defaultExpanded
           </span>
         )}
 
-        <input
-          type="text"
-          defaultValue={item.assignedTo ?? ''}
-          onBlur={handleAssignedTo}
-          placeholder="Assignee"
-          className="hidden sm:block w-28 rounded border border-gray-200 dark:border-gray-600 bg-transparent px-2 py-0.5 text-xs text-gray-600 dark:text-gray-400 placeholder-gray-300 dark:placeholder-gray-600 focus:border-gray-400 focus:outline-none"
+        <AssigneeSelect
+          value={item.assignedTo ?? ''}
+          members={projectMembers}
+          onSave={handleAssignedTo}
+          className="hidden sm:block w-28"
         />
 
         <select
@@ -505,8 +585,12 @@ export function ItemRow({ item, onUpdate, onDelete, embeddedMap, defaultExpanded
           {/* Assignee (mobile) */}
           <div className="sm:hidden space-y-1">
             <label className="text-xs text-gray-500 dark:text-gray-400">Assigned to</label>
-            <input type="text" defaultValue={item.assignedTo ?? ''} onBlur={handleAssignedTo} placeholder="Assignee name"
-              className="w-full rounded border border-gray-200 dark:border-gray-600 bg-transparent px-2 py-1 text-sm focus:border-gray-400 focus:outline-none dark:text-gray-300" />
+            <AssigneeSelect
+              value={item.assignedTo ?? ''}
+              members={projectMembers}
+              onSave={handleAssignedTo}
+              className="w-full"
+            />
           </div>
 
           {/* Steps section */}
@@ -617,6 +701,9 @@ export default function TestRunDetail({ run: initialRun }: { run: TestRun }) {
   // Delete confirmation state
   const [deletingItemId, setDeletingItemId] = useState<number | null>(null);
 
+  // Project members for assignee autocomplete
+  const [projectMembers, setProjectMembers] = useState<ProjectMember[]>([]);
+
   useEffect(() => {
     if (searchQ.trim().length < 2) {
       setSearchResults([]);
@@ -676,6 +763,10 @@ export default function TestRunDetail({ run: initialRun }: { run: TestRun }) {
     testCasesApi.listEmbedded(run.projectId).then((r) => {
       setEmbeddedMap(new Map(r.data.map((es) => [es.title.toLowerCase(), parseSteps(es.content)])));
     });
+  }, [run.projectId]);
+
+  useEffect(() => {
+    usersApi.getProjectMembers(run.projectId).then((r) => setProjectMembers(r.data)).catch(() => {});
   }, [run.projectId]);
 
   const handleStatusChange = async (status: TestRunStatus) => {
@@ -804,7 +895,7 @@ export default function TestRunDetail({ run: initialRun }: { run: TestRun }) {
         <div key={folderId} className="space-y-2">
           <h2 className="text-sm font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wide">{group.name}</h2>
           <div className="space-y-1.5">
-            {group.items.map((item) => <ItemRow key={item.id} item={item} onUpdate={handleItemUpdate} onDelete={handleItemDeleteClick} embeddedMap={embeddedMap} />)}
+            {group.items.map((item) => <ItemRow key={item.id} item={item} onUpdate={handleItemUpdate} onDelete={handleItemDeleteClick} embeddedMap={embeddedMap} projectMembers={projectMembers} />)}
           </div>
         </div>
       ))}

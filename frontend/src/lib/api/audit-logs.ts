@@ -1,5 +1,5 @@
 import { api } from './client';
-import type { ApiResponse } from '@/types';
+import type { ApiResponse, PaginatedResponse } from '@/types';
 
 export interface AuditActor {
   name: string;
@@ -12,10 +12,32 @@ export interface EntityActors {
   updatedBy: AuditActor | null;
 }
 
+export type AuditAction = 'created' | 'updated' | 'deleted';
+
+export interface AuditLogEntry {
+  id: number;
+  entityType: string;
+  entityId: number;
+  projectId: number;
+  action: AuditAction;
+  actorId: number | null;
+  actorSub: string | null;
+  /** created: { after }  |  updated: { before, after, changes: { field: { old, new } } }  |  deleted: { before } */
+  diff: Record<string, any>;
+  createdAt: string;
+  actor: { id: number; name: string; email: string } | null;
+}
+
 export const auditLogsApi = {
   getEntityActors(projectId: number, entityType: string, entityId: number) {
     return api.get<ApiResponse<EntityActors>>(
       `/projects/${projectId}/audit-logs/actors?entityType=${entityType}&entityId=${entityId}`,
+    );
+  },
+
+  listForEntity(projectId: number, entityType: string, entityId: number, limit = 5) {
+    return api.get<PaginatedResponse<AuditLogEntry>>(
+      `/projects/${projectId}/audit-logs?entityType=${entityType}&entityId=${entityId}&limit=${limit}`,
     );
   },
 };

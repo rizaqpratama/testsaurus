@@ -6,6 +6,8 @@ import Link from 'next/link';
 import type { TestRun, TestRunItem } from '@/types';
 import { testRunsApi } from '@/lib/api/test-runs';
 import { testCasesApi } from '@/lib/api/test-cases';
+import { usersApi } from '@/lib/api/users';
+import type { ProjectMember } from '@/lib/api/users';
 import { parseSteps } from '@/lib/gherkin';
 import Spinner from '@/components/ui/Spinner';
 import { ItemRow } from '@/components/test-runs/TestRunDetail';
@@ -20,6 +22,7 @@ export default function TestRunTestCaseExecutionPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [embeddedMap, setEmbeddedMap] = useState<Map<string, string[]>>(new Map());
+  const [projectMembers, setProjectMembers] = useState<ProjectMember[]>([]);
 
   useEffect(() => {
     testRunsApi
@@ -33,6 +36,10 @@ export default function TestRunTestCaseExecutionPage() {
     testCasesApi.listEmbedded(pid).then((r) => {
       setEmbeddedMap(new Map(r.data.map((es) => [es.title.toLowerCase(), parseSteps(es.content)])));
     });
+  }, [pid]);
+
+  useEffect(() => {
+    usersApi.getProjectMembers(pid).then((r) => setProjectMembers(r.data)).catch(() => {});
   }, [pid]);
 
   const items = run?.items ?? [];
@@ -143,6 +150,7 @@ export default function TestRunTestCaseExecutionPage() {
         embeddedMap={embeddedMap}
         defaultExpanded
         hideDelete
+        projectMembers={projectMembers}
       />
     </div>
   );
