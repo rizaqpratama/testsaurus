@@ -6,7 +6,7 @@ import {
   Optional,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { In, Repository } from 'typeorm';
 import { TestRun } from './test-run.entity';
 import { TestRunItem } from './test-run-item.entity';
 import { TestRunArtifact } from './test-run-artifact.entity';
@@ -314,8 +314,9 @@ export class TestRunsService {
       addedTestCaseIds: addedIds,
     });
 
+    const refreshedItemIds = savedItems.map((i) => i.id);
     const refreshedItems = await this.itemRepo.find({
-      where: { id: savedItems.map((i) => i.id) as any },
+      where: { id: In(refreshedItemIds) },
       relations: ['testCase', 'testCase.folder', 'testCase.folder.parent', 'testCase.folder.parent.parent', 'artifacts'],
     });
 

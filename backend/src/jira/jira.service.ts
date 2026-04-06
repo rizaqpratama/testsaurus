@@ -5,6 +5,11 @@ import type { TestRunItem } from '../test-runs/test-run-item.entity';
 interface StepWithTable {
   text: string;
   table?: string[][];
+  docString?: {
+    delimiter: '"""' | '```';
+    content: string;
+    mediaType?: string;
+  };
 }
 
 interface JiraCommentAttachment {
@@ -237,9 +242,14 @@ export class JiraService {
           });
           lines.push('{code}');
         }
+        if (step.docString) {
+          lines.push('{code}');
+          step.docString.content.split('\n').forEach((line) => lines.push(line));
+          lines.push('{code}');
+        }
 
         const stepAttachments = jiraAttachments.filter((a) => a.stepIndex === i);
-        if (step.table && step.table.length > 0 && stepAttachments.length > 0) {
+        if ((step.table && step.table.length > 0 || step.docString) && stepAttachments.length > 0) {
           // Break out of wiki table context before posting attachment markup.
           lines.push('');
         }
@@ -360,6 +370,23 @@ export class JiraService {
         if (step.table && step.table.length > 0) {
           listContent.push(this.buildAdfTable(step.table));
         }
+        if (step.docString) {
+          if (step.docString.mediaType) {
+            listContent.push({
+              type: 'paragraph',
+              content: [{
+                type: 'text',
+                text: step.docString.mediaType,
+                marks: [{ type: 'em' }],
+              }],
+            });
+          }
+          listContent.push({
+            type: 'codeBlock',
+            attrs: step.docString.mediaType ? { language: step.docString.mediaType } : {},
+            content: [{ type: 'text', text: step.docString.content || ' ' }],
+          });
+        }
 
         stepAttachments.forEach((a) => {
           if ((a.mimeType ?? '').startsWith('image/')) {
@@ -479,6 +506,7 @@ export class JiraService {
   private parseStepsWithTables(content: string): StepWithTable[] {
     const lines = content.split('\n');
     const results: StepWithTable[] = [];
+    const escapeRegex = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
     for (let i = 0; i < lines.length; i++) {
       const raw = lines[i].trim();
@@ -496,6 +524,32 @@ export class JiraService {
 
       if (table.length > 0) {
         step.table = table;
+      }
+
+      const docStart = lines[j]?.match(/^\s*("""|```)\s*(.*)$/);
+      if (docStart) {
+        const delimiter = docStart[1] as '"""' | '```';
+        const mediaType = docStart[2]?.trim() || undefined;
+        const endPattern = new RegExp(`^\\s*${escapeRegex(delimiter)}\\s*$`);
+        const docLines: string[] = [];
+        j += 1;
+
+        while (j < lines.length && !endPattern.test(lines[j])) {
+          docLines.push(lines[j]);
+          j++;
+        }
+        if (j < lines.length && endPattern.test(lines[j])) {
+          j += 1;
+        }
+
+        step.docString = {
+          delimiter,
+          content: docLines.join('\n'),
+          mediaType,
+        };
+      }
+
+      if (j > i + 1) {
         i = j - 1;
       }
 

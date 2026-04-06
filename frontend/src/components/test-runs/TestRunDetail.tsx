@@ -204,13 +204,15 @@ function ArtifactRow({ artifact, onDelete }: { artifact: TestRunArtifact; onDele
 
 // ─── Item row ─────────────────────────────────────────────────────────────────
 
-function ItemRow({ item, onUpdate, onDelete, embeddedMap }: {
+export function ItemRow({ item, onUpdate, onDelete, embeddedMap, defaultExpanded = false, hideDelete = false }: {
   item: TestRunItem;
   onUpdate: (id: number, patch: Partial<TestRunItem>) => void;
   onDelete: (id: number) => void;
   embeddedMap: Map<string, string[]>;
+  defaultExpanded?: boolean;
+  hideDelete?: boolean;
 }) {
-  const [expanded, setExpanded] = useState(false);
+  const [expanded, setExpanded] = useState(defaultExpanded);
   const [uploading, setUploading] = useState(false);
   const [uploadingStepIdx, setUploadingStepIdx] = useState<number | null>(null);
   const [dragOver, setDragOver] = useState(false);
@@ -418,6 +420,15 @@ function ItemRow({ item, onUpdate, onDelete, embeddedMap }: {
             <span className="text-sm text-gray-500 truncate">Test Case not found</span>
           </div>
         )}
+        {tc && (
+          <Link
+            href={`/projects/${tc.projectId}/test-runs/${item.testRunId}/test-cases/${tc.id}`}
+            className="text-xs text-gray-400 hover:text-blue-600 dark:hover:text-blue-400 shrink-0"
+            title="Open individual execution page"
+          >
+            Open
+          </Link>
+        )}
 
         {totalSteps > 0 && (
           <span className="hidden sm:inline text-xs text-gray-400 dark:text-gray-500 shrink-0">
@@ -463,16 +474,18 @@ function ItemRow({ item, onUpdate, onDelete, embeddedMap }: {
           </svg>
           {item.jiraPostedAt && <span>✓</span>}
         </button>
-        <button
-          type="button"
-          onClick={() => onDelete(item.id)}
-          title="Remove from run"
-          className="text-gray-300 hover:text-red-500 transition-colors ml-1 shrink-0 px-1"
-        >
-          <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-            <path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/><line x1="10" x2="10" y1="11" y2="17"/><line x1="14" x2="14" y1="11" y2="17"/>
-          </svg>
-        </button>
+        {!hideDelete && (
+          <button
+            type="button"
+            onClick={() => onDelete(item.id)}
+            title="Remove from run"
+            className="text-gray-300 hover:text-red-500 transition-colors ml-1 shrink-0 px-1"
+          >
+            <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/><line x1="10" x2="10" y1="11" y2="17"/><line x1="14" x2="14" y1="11" y2="17"/>
+            </svg>
+          </button>
+        )}
         <input ref={fileRef} type="file" className="hidden" onChange={handleItemFileChange} />
       </div>
 

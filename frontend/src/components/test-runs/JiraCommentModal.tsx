@@ -40,6 +40,11 @@ function buildPreviewText(item: TestRunItem): string {
       if (step.table && step.table.length > 0) {
         step.table.forEach((row) => lines.push(`    | ${row.join(' | ')} |`));
       }
+      if (step.docString) {
+        lines.push('    {code}');
+        step.docString.content.split('\n').forEach((line) => lines.push(`    ${line}`));
+        lines.push('    {code}');
+      }
       const stepArtifacts = (item.artifacts ?? []).filter((a) => a.stepIndex === i);
       stepArtifacts.forEach((a) => {
         const prefix = a.mimeType?.startsWith('image/') ? '[image]' : '[file]';
