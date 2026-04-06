@@ -115,6 +115,27 @@ function DataTable({ rows }: { rows: string[][] }) {
   );
 }
 
+function DocStringBlock({
+  content,
+  mediaType,
+}: {
+  content: string;
+  mediaType?: string;
+}) {
+  return (
+    <div className="ml-6 mt-1 mb-1 rounded border border-indigo-200 dark:border-indigo-800/50 bg-indigo-50/60 dark:bg-indigo-900/10">
+      {mediaType && (
+        <div className="px-3 py-1 border-b border-indigo-200 dark:border-indigo-800/50 text-[10px] uppercase tracking-wide text-indigo-600 dark:text-indigo-400 font-semibold">
+          {mediaType}
+        </div>
+      )}
+      <pre className="px-3 py-2 text-xs font-mono text-gray-700 dark:text-gray-300 whitespace-pre-wrap overflow-x-auto">
+        {content}
+      </pre>
+    </div>
+  );
+}
+
 // ─── Artifact row ─────────────────────────────────────────────────────────────
 
 function ArtifactRow({ artifact, onDelete }: { artifact: TestRunArtifact; onDelete: (id: number) => void }) {
@@ -200,7 +221,7 @@ function ItemRow({ item, onUpdate, onDelete, embeddedMap }: {
   const tc = item.testCase;
   const folder = tc?.folder;
   const bg = nearestBackground(folder ?? undefined);
-  const bgSteps: ExpandedStep[] = bg ? parseStepsWithTables(bg.background).map((s) => ({ text: s.text, table: s.table })) : [];
+  const bgSteps: ExpandedStep[] = bg ? parseStepsWithTables(bg.background).map((s) => ({ text: s.text, table: s.table, docString: s.docString })) : [];
   const compiledOutline = tc?.content ? compileScenarioOutline(tc.content) : null;
   const expandedScenarioSteps: ExpandedStep[] = compiledOutline ? [] : expandEmbeddedCalls(tc?.content ? parseStepsWithTables(tc.content) : [], embeddedMap);
   const allStepCount = compiledOutline ? 0 : bgSteps.length + expandedScenarioSteps.length;
@@ -363,6 +384,9 @@ function ItemRow({ item, onUpdate, onDelete, embeddedMap }: {
               </div>
             </div>
             {step.table && step.table.length > 0 && <DataTable rows={step.table} />}
+            {step.docString && (
+              <DocStringBlock content={step.docString.content} mediaType={step.docString.mediaType} />
+            )}
             {stepArtifacts.length > 0 && (
               <div className="pl-2 space-y-0.5">
                 {stepArtifacts.map((a) => <ArtifactRow key={a.id} artifact={a} onDelete={handleDeleteArtifact} />)}

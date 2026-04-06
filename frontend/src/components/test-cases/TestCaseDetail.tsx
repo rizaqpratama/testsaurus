@@ -66,6 +66,27 @@ function DataTable({ rows }: { rows: string[][] }) {
   );
 }
 
+function DocStringBlock({
+  content,
+  mediaType,
+}: {
+  content: string;
+  mediaType?: string;
+}) {
+  return (
+    <div className="mt-1 mb-1 ml-6 rounded border border-indigo-200 dark:border-indigo-800/50 bg-indigo-50/60 dark:bg-indigo-900/10">
+      {mediaType && (
+        <div className="px-3 py-1 border-b border-indigo-200 dark:border-indigo-800/50 text-[10px] uppercase tracking-wide text-indigo-600 dark:text-indigo-400 font-semibold">
+          {mediaType}
+        </div>
+      )}
+      <pre className="px-3 py-2 text-xs font-mono text-gray-700 dark:text-gray-300 whitespace-pre-wrap overflow-x-auto">
+        {content}
+      </pre>
+    </div>
+  );
+}
+
 function StepsView({ steps }: { steps: ExpandedStep[] }) {
   return (
     <div className="rounded-lg border border-gray-200 dark:border-gray-700 px-4 py-3 bg-white dark:bg-gray-900 space-y-0.5">
@@ -82,6 +103,9 @@ function StepsView({ steps }: { steps: ExpandedStep[] }) {
               {colorizeStep(s.text)}
             </div>
             {s.table && <DataTable rows={s.table} />}
+            {s.docString && (
+              <DocStringBlock content={s.docString.content} mediaType={s.docString.mediaType} />
+            )}
           </div>
         )
       )}

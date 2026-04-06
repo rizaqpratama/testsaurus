@@ -233,9 +233,9 @@ function ProjectNav({ project, folders, isSuperAdmin }: {
   const isTestCases = pathname.includes('/test-cases');
   const isTestRuns = pathname.includes('/test-runs');
   const isEmbedded = pathname.includes('/embedded-scenarios');
-  const isMembers = pathname.includes('/members');
   const isGenProfiles = pathname.includes('/generation-profiles');
   const isKnowledge = pathname.includes('/knowledge');
+  const isProjectSettings = pathname.includes(`/projects/${project.id}/settings`);
 
   return (
     <div className="space-y-0.5">
@@ -292,15 +292,6 @@ function ProjectNav({ project, folders, isSuperAdmin }: {
         isActive={isEmbedded}
       />
 
-      {isSuperAdmin && (
-        <NavItem
-          href={`/projects/${project.id}/members`}
-          icon={<IconUsers className="w-4 h-4" />}
-          label="Members"
-          isActive={isMembers}
-        />
-      )}
-
       {(isSuperAdmin || canWriteTestCases) && (
         <NavItem
           href={`/projects/${project.id}/generation-profiles`}
@@ -316,6 +307,15 @@ function ProjectNav({ project, folders, isSuperAdmin }: {
           icon={<IconKnowledge className="w-4 h-4" />}
           label="Product Knowledge"
           isActive={isKnowledge}
+        />
+      )}
+
+      {isSuperAdmin && (
+        <NavItem
+          href={`/projects/${project.id}/settings`}
+          icon={<IconSettings className="w-4 h-4" />}
+          label="Project Settings"
+          isActive={isProjectSettings}
         />
       )}
 
