@@ -46,9 +46,14 @@ export default function TestCasesPage() {
             </p>
           )}
         </div>
-        <Link href={`/projects/${projectId}/test-cases/new`}>
-          <Button size="sm">+ New Test Case</Button>
-        </Link>
+        <div className="flex items-center gap-2">
+          <Link href={`/projects/${projectId}/cucumber-import`}>
+            <Button size="sm" variant="secondary">Import from Cucumber Studio</Button>
+          </Link>
+          <Link href={`/projects/${projectId}/test-cases/new`}>
+            <Button size="sm">+ New Test Case</Button>
+          </Link>
+        </div>
       </div>
 
       <div className="bg-white dark:bg-gray-900 rounded-xl border border-gray-200 dark:border-gray-700 p-3 min-h-48">

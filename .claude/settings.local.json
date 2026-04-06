@@ -34,7 +34,8 @@
       "Bash(curl -s http://localhost:3001/api/v1/projects/1/stats -H \"x-user-sub: google-oauth2|101333729098085049826\")",
       "Bash(ls /c/Users/tekek/work/qa/testsaurus/frontend/src/app/projects/[projectId]/generation-profiles/)",
       "Bash(node -e \"const p = require\\(''pdf-parse''\\); console.log\\(typeof p\\); console.log\\(Object.keys\\(p\\)\\);\")",
-      "Bash(node -e \"const p = require\\(''pdf-parse''\\); console.log\\(typeof p.PDFParse\\);\")"
+      "Bash(node -e \"const p = require\\(''pdf-parse''\\); console.log\\(typeof p.PDFParse\\);\")",
+      "Bash(grep -E \"\\\\.\\(go\\)$\")"
     ],
     "additionalDirectories": [
       "c:\\Users\\tekek\\work\\qa\\testsaurus\\frontend\\src\\app\\projects\\[projectId]\\knowledge"

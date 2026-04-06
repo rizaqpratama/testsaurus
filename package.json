@@ -10,17 +10,15 @@
     "docs-site"
   ],
   "scripts": {
-    "dev": "concurrently \"npm run dev:backend\" \"npm run dev:frontend\"",
+    "dev": "turbo dev",
+    "build": "turbo build",
+    "start": "turbo start",
+    "test": "turbo test",
     "dev:backend": "npm run start:dev --workspace=backend",
     "dev:frontend": "npm run dev --workspace=frontend",
     "dev:docs": "npm run start --workspace=docs-site",
-    "build": "npm run build --workspace=backend && npm run build --workspace=frontend",
     "build:backend": "npm run build --workspace=backend",
     "build:frontend": "npm run build --workspace=frontend",
-    "start": "concurrently \"npm run start:backend\" \"npm run start:frontend\"",
-    "start:backend": "npm run start:prod --workspace=backend",
-    "start:frontend": "npm run start --workspace=frontend",
-    "test": "npm run test:backend && npm run test:frontend",
     "test:backend": "npm run test --workspace=backend",
     "test:frontend": "npm run test --workspace=frontend"
   },
@@ -32,7 +30,6 @@
     "@nestjs/core": "^11.0.0"
   },
   "devDependencies": {
-    "concurrently": "^9.1.2",
     "turbo": "^2.4.2"
   }
 }

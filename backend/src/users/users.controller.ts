@@ -17,7 +17,9 @@ import { SyncUserDto } from './dto/sync-user.dto';
 import { UpdateJiraSettingsDto } from './dto/update-jira-settings.dto';
 import { UpdateConfluenceSettingsDto } from './dto/update-confluence-settings.dto';
 import { SkipAuth } from '../common/decorators/skip-auth.decorator';
+import { AllowNewUser } from '../common/decorators/allow-new-user.decorator';
 import { SuperAdminGuard } from '../common/guards/super-admin.guard';
+import { JwtPayload } from '../common/guards/jwt.strategy';
 import { User } from './user.entity';
 import { ApiExcludeEndpoint } from '@nestjs/swagger';
 
@@ -26,9 +28,12 @@ export class UsersController {
   constructor(private readonly service: UsersService) {}
 
   @Post('users/sync')
-  @SkipAuth()
-  syncUser(@Body() dto: SyncUserDto) {
-    return this.service.syncUser(dto);
+  @AllowNewUser()
+  syncUser(
+    @Req() req: { jwtPayload: JwtPayload },
+    @Body() dto: Omit<SyncUserDto, 'sub'>,
+  ) {
+    return this.service.syncUser({ sub: req.jwtPayload.sub, ...dto });
   }
 
   @Get('users')

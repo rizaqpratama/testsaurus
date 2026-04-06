@@ -9,7 +9,7 @@ import { themes as prismThemes } from 'prism-react-renderer';
 const config = {
   title: 'Testsaurus Docs',
   tagline: 'Modern test case management documentation',
-  favicon: 'img/favicon.ico',
+  favicon: 'img/logo.png',
 
   // Set the production url of your site here
   url: 'http://testsaurus.qa.tech.nv',
@@ -69,13 +69,21 @@ const config = {
         title: 'Testsaurus',
         logo: {
           alt: 'Testsaurus Logo',
-          src: 'img/logo.svg',
+          src: 'img/logo.png',
+          href: '/',
+          target: '_self',
         },
         items: [
           {
             to: '/intro',
             position: 'left',
             label: 'Documentation',
+          },
+          {
+            href: '/',
+            label: '← Back to App',
+            position: 'right',
+            target: '_self',
           },
           {
             href: 'https://github.com/rizaqpratama/testsaurus',

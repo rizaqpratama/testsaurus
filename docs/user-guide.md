@@ -1,13 +1,13 @@
 # Testsaurus User Guide
 
-Welcome to **Testsaurus**, a modern, web-based test case management system featuring AI-assisted generation, hybrid search, and integrated test execution. This guide will help you navigate and master the platform.
+Welcome to **Testsaurus**, a web-based test case management system featuring AI-assisted generation, semantic search, and integrated test execution. This guide explains the product as it exists in the current repository.
 
 ---
 
 ## 1. Getting Started
 
 ### Accessing the App
-Navigate to the Testsaurus URL. You will be prompted to log in. Once authenticated, you will be redirected to the **Project Picker** or your last active project.
+Navigate to the Testsaurus URL. You will be prompted to log in. Once authenticated, you will enter the main app shell and can open the **Projects** page or a specific project.
 
 ### The Project Dashboard
 The Dashboard provides a bird's-eye view of your project's health:
@@ -16,7 +16,7 @@ The Dashboard provides a bird's-eye view of your project's health:
 
 - **Test Case Stats**: Total count, recently updated, and distribution.
 - **Test Run Trends**: Success/failure rates over time.
-- **Recent Activity**: A feed of recent changes made by team members.
+- **Coverage & Workload**: Folder, tag, and team-level summaries based on current project data.
 
 ---
 
@@ -104,7 +104,7 @@ Track your testing progress with integrated Test Runs.
 ### Creating a Run
 1. Go to **Test Runs** and click **New Run**.
 2. Select the test cases or folders you want to include.
-3. Assign a name and environment to the run.
+3. Assign a name, optional description, and the test cases to include.
 
 ### Executing Steps
 
@@ -125,7 +125,7 @@ The **Product Knowledge** section allows you to build a local knowledge base tha
 
 - **Uploads**: Add text snippets or upload PDF/Markdown files.
 - **Confluence Sync**: Connect to your Confluence space to automatically ingest product requirements.
-- **Hybrid Search**: Use the global search to find relevant knowledge chunks using both keyword and semantic (vector) search.
+- **Retrieval For AI**: Product knowledge is indexed so AI generation and AI chat can pull relevant chunks automatically.
 
 ---
 
@@ -144,7 +144,7 @@ The **Product Knowledge** section allows you to build a local knowledge base tha
 
 (For SuperAdmins and Project Leads)
 - **Manage Members**: Invite team members and assign them roles (e.g., Viewer, Editor, Lead).
-- **Scopes**: Control fine-grained permissions like `WRITE_TEST_CASES` or `EXECUTE_RUNS`.
+- **Scopes**: Control fine-grained permissions like `WRITE_TEST_CASES` or `EXECUTE_TEST_RUNS`.
 
 ---
 
@@ -152,7 +152,7 @@ The **Product Knowledge** section allows you to build a local knowledge base tha
 
 ### Common Questions
 - **Why can't I see the "Post to Jira" button?**
-    Ensure the project has a linked Jira ticket and that you have the `EXECUTE_RUNS` scope.
+    Ensure Jira credentials are configured for your user and that you have the `EXECUTE_TEST_RUNS` scope.
 - **Why is the AI not generating good test cases?**
     Try updating your **Generation Profile** with more specific guidelines or adding more context to your **Product Knowledge** base.
 - **How do I recover a deleted test case?**
