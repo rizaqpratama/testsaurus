@@ -87,9 +87,9 @@ The monospace stack (`JetBrains Mono, Fira Code, Cascadia Code`) applies **only*
 
 | Class | Use |
 |---|---|
-| `rounded-lg` | Standard containers, cards, default buttons |
-| `rounded-md` | Small controls (sm/xs buttons) |
-| `rounded-sm` | Minimal rounding |
+| `rounded-lg` | Standard containers, cards, larger surfaces |
+| `rounded-md` | Default buttons, inputs, selects, standard controls |
+| `rounded-sm` | Small buttons and compact controls |
 | `rounded-xl` | Dialog content (`DialogContent` uses this) |
 | `rounded-full` | Tags, badges, chips, avatar indicators |
 
@@ -123,12 +123,13 @@ All UI components live in `frontend/src/components/ui/`.
 import Button from '@/components/ui/Button';
 // or: import { Button } from '@/components/ui/Button';
 
-// variants: 'default' | 'outline' | 'secondary' | 'ghost' | 'destructive' | 'link'
+// variants: 'default' | 'outline' | 'secondary' | 'subtle' | 'ghost' | 'destructive' | 'link'
 // sizes:    'default' | 'xs' | 'sm' | 'lg' | 'icon' | 'icon-xs' | 'icon-sm' | 'icon-lg'
 
 <Button>Save</Button>
 <Button variant="outline" size="sm">Cancel</Button>
 <Button variant="destructive" size="sm">Delete</Button>
+<Button variant="subtle" size="sm">Close all</Button>
 <Button variant="ghost" size="icon"><TrashIcon /></Button>
 
 // Navigation — use asChild + Link, never onClick={() => router.push(...)}

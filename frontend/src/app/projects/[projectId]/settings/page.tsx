@@ -114,9 +114,9 @@ export default function ProjectSettingsPage({ params }: { params: Promise<{ proj
   if (loading) return <div className="p-8 text-gray-400">Loading…</div>;
 
   return (
-    <div className="max-w-6xl mx-auto px-6 py-8">
+    <div className="mx-auto max-w-5xl px-6 py-8">
       <div className="mb-6">
-        <h1 className="text-xl font-bold text-gray-900 dark:text-gray-100">Project Settings</h1>
+        <h1 className="text-lg font-semibold text-gray-900 dark:text-gray-100">Project Settings</h1>
         <p className="text-sm text-gray-500 dark:text-gray-400 mt-1">
           Configure settings for this project.
         </p>

@@ -119,7 +119,7 @@ export default function KnowledgeDetailPage({
 
   if (loadingDoc) {
     return (
-      <div className="max-w-3xl mx-auto px-6 py-8">
+      <div className="mx-auto max-w-5xl px-6 py-8">
         <p className="text-sm text-gray-400 dark:text-gray-500">Loading…</p>
       </div>
     );
@@ -127,7 +127,7 @@ export default function KnowledgeDetailPage({
 
   if (!doc) {
     return (
-      <div className="max-w-3xl mx-auto px-6 py-8">
+      <div className="mx-auto max-w-5xl px-6 py-8">
         <p className="text-sm text-red-500">Document not found.</p>
         <Link href={`/projects/${projectId}/knowledge`} className="text-sm text-indigo-600 dark:text-indigo-400 hover:underline mt-2 inline-block">
           ← Back to Knowledge
@@ -137,7 +137,7 @@ export default function KnowledgeDetailPage({
   }
 
   return (
-    <div className="max-w-3xl mx-auto px-6 py-8 flex flex-col gap-6">
+    <div className="mx-auto flex max-w-5xl flex-col gap-6 px-6 py-8">
       {/* Breadcrumb */}
       <div>
         <Link
@@ -183,7 +183,7 @@ export default function KnowledgeDetailPage({
           <div className="px-5 py-4 flex items-start justify-between gap-4">
             <div className="flex-1 min-w-0">
               <div className="flex items-center gap-2 flex-wrap mb-0.5">
-                <h1 className="text-base font-bold text-gray-900 dark:text-gray-100">{doc.name}</h1>
+                <h1 className="text-lg font-semibold text-gray-900 dark:text-gray-100">{doc.name}</h1>
                 <span className={cn('text-[10px] font-medium px-1.5 py-0.5 rounded-full', SOURCE_COLORS[doc.sourceType])}>
                   {SOURCE_LABELS[doc.sourceType]}
                 </span>

@@ -4,6 +4,7 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import Link from 'next/link';
+import { CheckCircle2, ChevronLeft, ChevronRight, Folder, Search, Sparkles, X } from 'lucide-react';
 import { cucumberImportApi } from '@/lib/api/cucumber-import';
 import { foldersApi } from '@/lib/api/folders';
 import type { CucumberFolder, CucumberScenario, CucumberImportResult, Folder } from '@/types';
@@ -329,24 +330,28 @@ export default function CucumberImportPage() {
       {step === 'browse' && (
         <div className="flex flex-col gap-4">
           {/* Breadcrumbs */}
-          <nav className="flex items-center gap-1 text-sm text-gray-500">
-            <button
+          <nav className="flex items-center gap-1 text-sm text-muted-foreground">
+            <Button
               onClick={() => handleBreadcrumbNav(-1)}
-              className="hover:text-indigo-600 dark:hover:text-indigo-400"
+              variant="ghost"
+              size="xs"
+              className="h-auto px-0 text-muted-foreground hover:bg-transparent hover:text-brand-600 dark:hover:text-brand-400"
             >
               Root
-            </button>
+            </Button>
             {breadcrumbs.map((crumb, i) => (
               <span key={crumb.id} className="flex items-center gap-1">
-                <span className="text-gray-300 dark:text-gray-600">/</span>
-                <button
+                <span className="text-border">/</span>
+                <Button
                   onClick={() => handleBreadcrumbNav(i)}
-                  className={`hover:text-indigo-600 dark:hover:text-indigo-400 ${
-                    i === breadcrumbs.length - 1 ? 'font-medium text-gray-700 dark:text-gray-200' : ''
+                  variant="ghost"
+                  size="xs"
+                  className={`h-auto px-0 hover:bg-transparent hover:text-brand-600 dark:hover:text-brand-400 ${
+                    i === breadcrumbs.length - 1 ? 'font-medium text-foreground' : 'text-muted-foreground'
                   }`}
                 >
                   {crumb.name}
-                </button>
+                </Button>
               </span>
             ))}
           </nav>
@@ -361,16 +366,16 @@ export default function CucumberImportPage() {
                 <p className="text-sm text-gray-400 italic">No sub-folders</p>
               ) : (
                 currentFolders.map((folder) => (
-                  <button
+                  <Button
                     key={folder.id}
                     onClick={() => handleFolderNavigate(folder)}
-                    className="flex items-center gap-2 text-left px-3 py-2 rounded-lg text-sm hover:bg-gray-50 dark:hover:bg-gray-800 transition-colors"
+                    variant="ghost"
+                    size="sm"
+                    className="w-full justify-start px-3 text-left text-foreground"
                   >
-                    <svg className="w-4 h-4 text-amber-500 shrink-0" fill="currentColor" viewBox="0 0 20 20">
-                      <path d="M2 6a2 2 0 012-2h5l2 2h5a2 2 0 012 2v6a2 2 0 01-2 2H4a2 2 0 01-2-2V6z" />
-                    </svg>
+                    <Folder className="size-4 shrink-0 text-amber-500" />
                     <span className="truncate">{folder.name}</span>
-                  </button>
+                  </Button>
                 ))
               )}
             </div>
@@ -382,21 +387,21 @@ export default function CucumberImportPage() {
                   Scenarios{scenariosMeta ? ` (${scenariosMeta.total})` : ''}
                 </p>
                 {scenarios.length > 0 && (
-                  <button
+                  <Button
                     onClick={toggleAllOnPage}
-                    className="text-xs text-indigo-600 dark:text-indigo-400 hover:underline"
+                    variant="link"
+                    size="xs"
+                    className="h-auto p-0 text-brand-600 dark:text-brand-400"
                   >
                     {scenarios.every((s) => selectedScenarios.has(s.id)) ? 'Deselect page' : 'Select page'}
-                  </button>
+                  </Button>
                 )}
               </div>
 
               {/* Search bar */}
               <div className="px-3 py-2 border-b border-gray-100 dark:border-gray-800">
                 <div className="relative">
-                  <svg className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-gray-400 pointer-events-none" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-4.35-4.35M17 11A6 6 0 1 1 5 11a6 6 0 0 1 12 0z" />
-                  </svg>
+                  <Search className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
                   <input
                     type="text"
                     value={searchTerm}
@@ -405,14 +410,14 @@ export default function CucumberImportPage() {
                     className="w-full pl-7 pr-7 py-1.5 text-xs rounded-md border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-gray-700 dark:text-gray-200 placeholder-gray-400 focus:outline-none focus:ring-1 focus:ring-indigo-500"
                   />
                   {searchTerm && (
-                    <button
+                    <Button
                       onClick={() => setSearchTerm('')}
-                      className="absolute right-2 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 dark:hover:text-gray-200"
+                      variant="ghost"
+                      size="icon-xs"
+                      className="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
                     >
-                      <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
-                      </svg>
-                    </button>
+                      <X className="size-3.5" />
+                    </Button>
                   )}
                 </div>
                 {debouncedSearch && (
@@ -467,20 +472,24 @@ export default function CucumberImportPage() {
                     Page {scenariosMeta.page} of {scenariosMeta.pages}
                   </span>
                   <div className="flex items-center gap-1">
-                    <button
+                    <Button
                       disabled={scenariosMeta.page <= 1 || loadingScenarios}
                       onClick={() => loadScenarios(currentFolderIdForPagination, scenariosMeta.page - 1, debouncedSearch)}
-                      className="px-2 py-1 text-xs rounded border border-gray-200 dark:border-gray-700 disabled:opacity-40 hover:bg-white dark:hover:bg-gray-700 transition-colors"
+                      variant="outline"
+                      size="xs"
                     >
-                      ‹ Prev
-                    </button>
-                    <button
+                      <ChevronLeft className="size-3" />
+                      Prev
+                    </Button>
+                    <Button
                       disabled={scenariosMeta.page >= scenariosMeta.pages || loadingScenarios}
                       onClick={() => loadScenarios(currentFolderIdForPagination, scenariosMeta.page + 1, debouncedSearch)}
-                      className="px-2 py-1 text-xs rounded border border-gray-200 dark:border-gray-700 disabled:opacity-40 hover:bg-white dark:hover:bg-gray-700 transition-colors"
+                      variant="outline"
+                      size="xs"
                     >
-                      Next ›
-                    </button>
+                      Next
+                      <ChevronRight className="size-3" />
+                    </Button>
                   </div>
                 </div>
               )}
@@ -512,12 +521,14 @@ export default function CucumberImportPage() {
               <p className="text-sm font-semibold text-gray-700 dark:text-gray-200">
                 {selectedScenarios.size} scenario{selectedScenarios.size !== 1 ? 's' : ''} selected for import
               </p>
-              <button
+              <Button
                 onClick={() => setSelectedScenarios(new Map())}
-                className="text-xs text-indigo-600 dark:text-indigo-400 hover:underline"
+                variant="link"
+                size="xs"
+                className="h-auto p-0 text-brand-600 dark:text-brand-400"
               >
                 Deselect all
-              </button>
+              </Button>
             </div>
             <div className="overflow-y-auto max-h-[600px] divide-y divide-gray-100 dark:divide-gray-800">
               {Array.from(selectedScenarios.values()).map((s) => {
@@ -547,7 +558,7 @@ export default function CucumberImportPage() {
                       </div>
                       <div className="flex items-center gap-2 shrink-0">
                         <PriorityBadge priority={s.priority} />
-                        <button
+                        <Button
                           onClick={() =>
                             setExpandedIds((prev) => {
                               const next = new Set(prev);
@@ -556,10 +567,12 @@ export default function CucumberImportPage() {
                               return next;
                             })
                           }
-                          className="text-xs text-indigo-600 dark:text-indigo-400 hover:underline whitespace-nowrap"
+                          variant="link"
+                          size="xs"
+                          className="h-auto whitespace-nowrap p-0 text-brand-600 dark:text-brand-400"
                         >
                           {expanded ? 'Hide detail' : 'View detail'}
-                        </button>
+                        </Button>
                       </div>
                     </div>
 
@@ -633,21 +646,21 @@ export default function CucumberImportPage() {
             ) : (
               <div className="border border-gray-200 dark:border-gray-700 rounded-lg max-h-56 overflow-y-auto">
                 {tsaurusFolders.map((f) => (
-                  <button
+                  <Button
                     key={f.id}
                     onClick={() => setTargetFolderId(f.id)}
-                    className={`w-full flex items-center gap-2 px-3 py-2 text-sm text-left transition-colors ${
+                    variant="ghost"
+                    size="sm"
+                    className={`w-full justify-start gap-2 px-3 text-left ${
                       targetFolderId === f.id
-                        ? 'bg-indigo-50 dark:bg-indigo-900/30 text-indigo-700 dark:text-indigo-300'
-                        : 'hover:bg-gray-50 dark:hover:bg-gray-800 text-gray-700 dark:text-gray-300'
+                        ? 'bg-brand-50 text-brand-700 dark:bg-brand-900/20 dark:text-brand-300'
+                        : 'text-foreground'
                     }`}
                     style={{ paddingLeft: `${12 + f.depth * 16}px` }}
                   >
-                    <svg className="w-4 h-4 text-amber-500 shrink-0" fill="currentColor" viewBox="0 0 20 20">
-                      <path d="M2 6a2 2 0 012-2h5l2 2h5a2 2 0 012 2v6a2 2 0 01-2 2H4a2 2 0 01-2-2V6z" />
-                    </svg>
+                    <Folder className="size-4 shrink-0 text-amber-500" />
                     <span className="truncate">{f.label}</span>
-                  </button>
+                  </Button>
                 ))}
               </div>
             )}
@@ -670,10 +683,8 @@ export default function CucumberImportPage() {
       {step === 'done' && importResult && (
         <div className="bg-white dark:bg-gray-900 rounded-xl border border-gray-200 dark:border-gray-700 p-6 flex flex-col gap-4">
           <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-full bg-green-100 dark:bg-green-900/30 flex items-center justify-center shrink-0">
-              <svg className="w-5 h-5 text-green-600 dark:text-green-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
-              </svg>
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-green-100 dark:bg-green-900/30">
+              <CheckCircle2 className="size-5 text-green-600 dark:text-green-400" />
             </div>
             <div>
               <p className="font-semibold text-gray-900 dark:text-gray-100">

@@ -3,6 +3,8 @@
 import { useState, useEffect, useRef } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
+import { Menu, PanelLeftClose } from 'lucide-react';
+import Button from '@/components/ui/Button';
 import { useAppStore } from '@/store';
 import { projectsApi } from '@/lib/api/projects';
 import { foldersApi } from '@/lib/api/folders';
@@ -503,11 +505,9 @@ export default function Sidebar() {
   if (sidebarCollapsed) {
     return (
       <div className="w-12 border-r border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 flex flex-col items-center py-3 gap-4">
-        <button onClick={toggleSidebar} className="text-gray-400 dark:text-gray-500 hover:text-gray-600 dark:hover:text-gray-300">
-          <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 6h16M4 12h16M4 18h16" />
-          </svg>
-        </button>
+        <Button variant="ghost" size="icon-sm" className="text-muted-foreground hover:text-foreground" onClick={toggleSidebar}>
+          <Menu className="size-5" />
+        </Button>
         {activeProject && (
           <>
             <div className="w-px h-4 bg-gray-200 dark:bg-gray-700" />
@@ -552,11 +552,9 @@ export default function Sidebar() {
           />
           <span className="text-lg font-bold text-brand-600">Testsaurus</span>
         </Link>
-        <button onClick={toggleSidebar} className="text-gray-400 dark:text-gray-500 hover:text-gray-600 dark:hover:text-gray-300">
-          <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M11 19l-7-7 7-7m8 14l-7-7 7-7" />
-          </svg>
-        </button>
+        <Button variant="ghost" size="icon-sm" className="text-muted-foreground hover:text-foreground" onClick={toggleSidebar}>
+          <PanelLeftClose className="size-4" />
+        </Button>
       </div>
 
       {/* Project picker */}

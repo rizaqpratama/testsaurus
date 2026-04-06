@@ -2,40 +2,30 @@
 
 import { usePathname, useRouter } from 'next/navigation';
 import { useEffect } from 'react';
+import { FileText, Folder, X } from 'lucide-react';
+import Button from '@/components/ui/Button';
 import { useAppStore } from '@/store';
 import { cn } from '@/lib/utils';
 
-function XIcon() {
-  return (
-    <svg className="w-3 h-3" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-      <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
-    </svg>
-  );
-}
-
 function getTabIcon(type: string) {
   if (type === 'test-case') {
-    return (
-      <svg className="w-3 h-3 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-        <path strokeLinecap="round" strokeLinejoin="round" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
-      </svg>
-    );
+    return <FileText className="size-3 shrink-0" />;
   }
   if (type === 'folder') {
-    return (
-      <svg className="w-3 h-3 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-        <path strokeLinecap="round" strokeLinejoin="round" d="M3 7a2 2 0 012-2h4l2 2h8a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2V7z" />
-      </svg>
-    );
+    return <Folder className="size-3 shrink-0" />;
   }
   return null;
+}
+
+function isTestCaseTab(tab: { type: string; path: string }) {
+  return tab.type === 'test-case' || /\/test-cases\/\d+$/.test(tab.path);
 }
 
 export default function TabBar() {
   const pathname = usePathname();
   const router = useRouter();
-  const { tabs, activeTabId, closeTab, closeTabsByType, setActiveTab } = useAppStore();
-  const hasTestCaseTabs = tabs.some((tab) => tab.type === 'test-case');
+  const { tabs, activeTabId, closeTab, closeAllTestCaseTabs, setActiveTab } = useAppStore();
+  const hasTestCaseTabs = tabs.some(isTestCaseTab);
 
   // Sync active tab with current pathname
   useEffect(() => {
@@ -67,12 +57,14 @@ export default function TabBar() {
                 {getTabIcon(tab.type)}
               </span>
               <span className="truncate">{tab.title}</span>
-              <button
+              <Button
+                variant="ghost"
+                size="icon-xs"
                 className={cn(
-                  'ml-0.5 p-0.5 rounded transition-colors shrink-0',
+                  'ml-0.5 shrink-0 rounded-sm',
                   isActive
-                    ? 'text-gray-400 hover:text-gray-700 dark:hover:text-gray-200 hover:bg-gray-100 dark:hover:bg-gray-700'
-                    : 'text-transparent group-hover:text-gray-400 hover:!text-gray-700 dark:hover:!text-gray-200 hover:bg-gray-100 dark:hover:bg-gray-700',
+                    ? 'text-muted-foreground hover:text-foreground'
+                    : 'text-transparent group-hover:text-muted-foreground hover:!text-foreground',
                 )}
                 onClick={(e) => {
                   e.stopPropagation();
@@ -80,21 +72,22 @@ export default function TabBar() {
                 }}
                 title="Close tab"
               >
-                <XIcon />
-              </button>
+                <X className="size-3" />
+              </Button>
             </div>
           );
         })}
       </div>
       {hasTestCaseTabs ? (
         <div className="ml-2 flex shrink-0 items-center pb-1">
-          <button
-            className="h-7 rounded-md border border-transparent px-2 text-xs font-medium text-gray-500 transition-colors hover:border-gray-200 hover:bg-white hover:text-gray-700 dark:text-gray-400 dark:hover:border-gray-700 dark:hover:bg-gray-800 dark:hover:text-gray-200"
-            onClick={() => closeTabsByType('test-case')}
+          <Button
+            variant="subtle"
+            size="sm"
+            onClick={() => closeAllTestCaseTabs()}
             title="Close all test case tabs"
           >
             Close all
-          </button>
+          </Button>
         </div>
       ) : null}
     </div>

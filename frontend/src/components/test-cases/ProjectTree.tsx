@@ -3,6 +3,7 @@
 import { useState, useRef, useCallback, useEffect } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
+import { ChevronLeft, FolderPlus, Sparkles } from 'lucide-react';
 import type { Folder, TestCase } from '@/types';
 import Modal from '@/components/ui/Modal';
 import Badge from '@/components/ui/Badge';
@@ -788,11 +789,9 @@ export default function ProjectTree({ folders, testCases, projectId, onRefresh }
           <div className="flex items-center gap-2 text-sm">
             <button
               onClick={() => setSelectedFolderId(null)}
-              className="flex items-center gap-1 text-indigo-600 hover:text-indigo-800 font-medium"
+              className="flex items-center gap-1 font-medium text-brand-600 hover:text-brand-700 dark:text-brand-400 dark:hover:text-brand-300"
             >
-              <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" />
-              </svg>
+              <ChevronLeft className="size-3.5" />
               All
             </button>
             <span className="text-gray-300 dark:text-gray-600">/</span>
@@ -806,23 +805,24 @@ export default function ProjectTree({ folders, testCases, projectId, onRefresh }
         )}
 
         <div className="flex items-center gap-3">
-          <button
+          <Button
             onClick={() => setCreatingRoot(true)}
-            className="flex items-center gap-1 text-xs text-indigo-600 hover:text-indigo-800 font-medium"
+            variant="subtle"
+            size="xs"
+            className="text-brand-600 hover:text-brand-700 dark:text-brand-400 dark:hover:text-brand-300"
           >
-            <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2}
-                d="M9 13h6m-3-3v6m-9 1V7a2 2 0 012-2h6l2 2h4a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2z" />
-            </svg>
+            <FolderPlus className="size-3.5" />
             New Folder
-          </button>
-          <button
+          </Button>
+          <Button
             onClick={() => setGenerateOpen(true)}
-            className="flex items-center gap-1 text-xs text-purple-600 hover:text-purple-800 dark:text-purple-400 dark:hover:text-purple-300 font-medium"
+            variant="subtle"
+            size="xs"
+            className="text-brand-600 hover:text-brand-700 dark:text-brand-400 dark:hover:text-brand-300"
           >
-            <span>✦</span>
+            <Sparkles className="size-3.5" />
             Generate
-          </button>
+          </Button>
         </div>
       </div>
 
