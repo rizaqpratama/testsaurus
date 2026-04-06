@@ -4,7 +4,7 @@ import { useState, useRef, useCallback, useEffect } from 'react';
 import type { TestRun, TestRunItem, TestRunArtifact, ExecutionStatus, TestRunStatus, StepStatus, StepExecutionStatus, Folder } from '@/types';
 import { testRunsApi } from '@/lib/api/test-runs';
 import { testCasesApi } from '@/lib/api/test-cases';
-import { parseSteps, colorizeStep, compileScenarioOutline, expandEmbeddedCalls } from '@/lib/gherkin';
+import { parseSteps, parseStepsWithTables, colorizeStep, compileScenarioOutline, expandEmbeddedCalls } from '@/lib/gherkin';
 import type { ExpandedStep } from '@/lib/gherkin';
 import Button from '@/components/ui/Button';
 import Spinner from '@/components/ui/Spinner';
@@ -74,6 +74,44 @@ function StepLine({ step }: { step: string }) {
       {' '}
       <span className="text-gray-800 dark:text-gray-200">{rest}</span>
     </>
+  );
+}
+
+function DataTable({ rows }: { rows: string[][] }) {
+  if (rows.length === 0) return null;
+  const hasHeader = rows.length > 1;
+  const [header, ...body] = hasHeader ? rows : [[], ...rows];
+
+  return (
+    <div className="ml-6 mt-1 mb-1 overflow-x-auto">
+      <table className="text-xs font-mono border border-gray-200 dark:border-gray-700 rounded">
+        {hasHeader && header.length > 0 && (
+          <thead>
+            <tr className="bg-gray-50 dark:bg-gray-800">
+              {header.map((cell, i) => (
+                <th
+                  key={i}
+                  className="px-3 py-1 text-left font-semibold text-gray-600 dark:text-gray-400 border-b border-gray-200 dark:border-gray-700 whitespace-nowrap"
+                >
+                  {cell}
+                </th>
+              ))}
+            </tr>
+          </thead>
+        )}
+        <tbody>
+          {(hasHeader ? body : rows).map((row, ri) => (
+            <tr key={ri} className="border-b last:border-b-0 border-gray-100 dark:border-gray-800">
+              {row.map((cell, ci) => (
+                <td key={ci} className="px-3 py-1 text-gray-700 dark:text-gray-300 whitespace-nowrap">
+                  {cell}
+                </td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
   );
 }
 
@@ -162,14 +200,14 @@ function ItemRow({ item, onUpdate, onDelete, embeddedMap }: {
   const tc = item.testCase;
   const folder = tc?.folder;
   const bg = nearestBackground(folder ?? undefined);
-  const bgSteps: ExpandedStep[] = bg ? parseSteps(bg.background).map((t) => ({ text: t })) : [];
+  const bgSteps: ExpandedStep[] = bg ? parseStepsWithTables(bg.background).map((s) => ({ text: s.text, table: s.table })) : [];
   const compiledOutline = tc?.content ? compileScenarioOutline(tc.content) : null;
-  const expandedScenarioSteps: ExpandedStep[] = compiledOutline ? [] : expandEmbeddedCalls(tc?.content ? parseSteps(tc.content).map((t) => ({ text: t })) : [], embeddedMap);
+  const expandedScenarioSteps: ExpandedStep[] = compiledOutline ? [] : expandEmbeddedCalls(tc?.content ? parseStepsWithTables(tc.content) : [], embeddedMap);
   const allStepCount = compiledOutline ? 0 : bgSteps.length + expandedScenarioSteps.length;
 
   const [selectedOutlineRow, setSelectedOutlineRow] = useState(0);
   const rawOutlineRowSteps = compiledOutline ? compiledOutline[selectedOutlineRow]?.steps ?? [] : [];
-  const expandedOutlineRowSteps: ExpandedStep[] = expandEmbeddedCalls(rawOutlineRowSteps.map((t) => ({ text: t })), embeddedMap);
+  const expandedOutlineRowSteps: ExpandedStep[] = expandEmbeddedCalls(parseStepsWithTables(rawOutlineRowSteps.join('\n')), embeddedMap);
   const outlineStepCount = compiledOutline ? bgSteps.length + expandedOutlineRowSteps.length : 0;
   const totalSteps = compiledOutline ? outlineStepCount : allStepCount;
 
@@ -324,6 +362,7 @@ function ItemRow({ item, onUpdate, onDelete, embeddedMap }: {
                 />
               </div>
             </div>
+            {step.table && step.table.length > 0 && <DataTable rows={step.table} />}
             {stepArtifacts.length > 0 && (
               <div className="pl-2 space-y-0.5">
                 {stepArtifacts.map((a) => <ArtifactRow key={a.id} artifact={a} onDelete={handleDeleteArtifact} />)}

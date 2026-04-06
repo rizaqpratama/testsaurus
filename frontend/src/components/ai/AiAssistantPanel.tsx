@@ -141,7 +141,7 @@ export default function AiAssistantPanel() {
       const res = await aiChatApi.sendMessage(
         sessionId,
         trimmed,
-        testCaseId ? { testCaseId } : undefined,
+        { ...(testCaseId ? { testCaseId } : {}), ...(pathname ? { pathname } : {}) },
       );
       const {
         reply,
@@ -218,7 +218,7 @@ export default function AiAssistantPanel() {
     } finally {
       setLoading(false);
     }
-  }, [activeSession, loading, projectId, testCaseId]);
+  }, [activeSession, loading, pathname, projectId, testCaseId]);
 
   const handleDelete = useCallback(async (sessionId: number, event: MouseEvent) => {
     event.stopPropagation();

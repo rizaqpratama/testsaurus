@@ -11,6 +11,7 @@ import { useHasScope } from '@/lib/useProjectScope';
 import { Scope } from '@/lib/scopes';
 import type { Project, Folder } from '@/types';
 import { cn } from '@/lib/cn';
+import { version as testsaurusVersion } from '../../../package.json';
 
 // ─── Icons ────────────────────────────────────────────────────────────────────
 
@@ -585,6 +586,9 @@ export default function Sidebar() {
             Select a project to get started
           </p>
         )}
+      </div>
+      <div className="px-4 py-2 border-t border-gray-100 dark:border-gray-800">
+        <p className="text-[11px] text-gray-400 dark:text-gray-500">Testsaurus v{testsaurusVersion}</p>
       </div>
     </aside>
   );
