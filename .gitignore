@@ -7,3 +7,4 @@ dist/
 backend/data/
 frontend/.next/
 .turbo/
+shared/.turbo/
