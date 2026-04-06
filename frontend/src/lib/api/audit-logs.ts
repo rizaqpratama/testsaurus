@@ -12,26 +12,14 @@ export interface EntityActors {
   updatedBy: AuditActor | null;
 }
 
-<<<<<<< HEAD
 export type AuditAction = 'created' | 'updated' | 'deleted';
 
-=======
->>>>>>> c13f4d1
 export interface AuditLogEntry {
   id: number;
   entityType: string;
   entityId: number;
   projectId: number;
-<<<<<<< HEAD
   action: AuditAction;
-  actorId: number | null;
-  actorSub: string | null;
-  /** created: { after }  |  updated: { before, after, changes: { field: { old, new } } }  |  deleted: { before } */
-  diff: Record<string, any>;
-  createdAt: string;
-  actor: { id: number; name: string; email: string } | null;
-=======
-  action: 'created' | 'updated' | 'deleted';
   actorId: number | null;
   actorSub: string | null;
   diff: Record<string, unknown>;
@@ -41,7 +29,6 @@ export interface AuditLogEntry {
     name: string;
     email: string;
   } | null;
->>>>>>> c13f4d1
 }
 
 export const auditLogsApi = {
@@ -68,4 +55,3 @@ export const auditLogsApi = {
     );
   },
 };
-
