@@ -11,14 +11,7 @@ import {
 import { TestRun } from './test-run.entity';
 import { TestCase } from '../test-cases/test-case.entity';
 import { TestRunArtifact } from './test-run-artifact.entity';
-
-export type ExecutionStatus =
-  | 'not_executed'
-  | 'passed'
-  | 'failed'
-  | 'skipped'
-  | 'error'
-  | 'other';
+import { ExecutionStatus } from '@testsaurus/shared';
 
 @Entity('test_run_items')
 export class TestRunItem {

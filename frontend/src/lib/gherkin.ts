@@ -154,6 +154,12 @@ export interface StepWithTable {
   text: string;
   /** Datatable rows attached to this step (pipe-delimited), if any. */
   table?: string[][];
+  /** Doc string attached to this step, if any. */
+  docString?: {
+    delimiter: '"""' | '```';
+    content: string;
+    mediaType?: string;
+  };
 }
 
 export interface ExpandedStep {
@@ -164,6 +170,16 @@ export interface ExpandedStep {
   isMissing?: boolean;
   /** Datatable rows attached to this step, if any. */
   table?: string[][];
+  /** Doc string attached to this step, if any. */
+  docString?: {
+    delimiter: '"""' | '```';
+    content: string;
+    mediaType?: string;
+  };
+}
+
+function escapeRegex(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
 /**
@@ -188,6 +204,32 @@ export function parseStepsWithTables(content: string): StepWithTable[] {
     }
     if (tableRows.length > 0) {
       step.table = tableRows;
+    }
+
+    const docStart = lines[j]?.match(/^\s*("""|```)\s*(.*)$/);
+    if (docStart) {
+      const delimiter = docStart[1] as '"""' | '```';
+      const mediaType = docStart[2]?.trim() || undefined;
+      const endPattern = new RegExp(`^\\s*${escapeRegex(delimiter)}\\s*$`);
+      const docLines: string[] = [];
+      j += 1;
+
+      while (j < lines.length && !endPattern.test(lines[j])) {
+        docLines.push(lines[j]);
+        j += 1;
+      }
+      if (j < lines.length && endPattern.test(lines[j])) {
+        j += 1;
+      }
+
+      step.docString = {
+        delimiter,
+        content: docLines.join('\n'),
+        mediaType,
+      };
+    }
+
+    if (j > i + 1) {
       i = j - 1;
     }
     results.push(step);
@@ -220,14 +262,14 @@ export function expandEmbeddedCalls(
   seen: Set<string> = new Set(),
   maxDepth = 10,
 ): ExpandedStep[] {
-  if (maxDepth <= 0) return steps.map((s) => ({ text: s.text, table: s.table }));
+  if (maxDepth <= 0) return steps.map((s) => ({ text: s.text, table: s.table, docString: s.docString }));
 
   const result: ExpandedStep[] = [];
 
   for (const step of steps) {
     const m = step.text.match(CALL_PATTERN);
     if (!m) {
-      result.push({ text: step.text, table: step.table });
+      result.push({ text: step.text, table: step.table, docString: step.docString });
       continue;
     }
 
@@ -245,7 +287,7 @@ export function expandEmbeddedCalls(
     nextSeen.add(key);
 
     for (const s of expandEmbeddedCalls(embeddedSteps.map((t) => ({ text: t })), embeddedMap, nextSeen, maxDepth - 1)) {
-      result.push({ text: s.text, fromEmbedded: s.fromEmbedded ?? calledName, isMissing: s.isMissing, table: s.table });
+      result.push({ text: s.text, fromEmbedded: s.fromEmbedded ?? calledName, isMissing: s.isMissing, table: s.table, docString: s.docString });
     }
   }
 

@@ -1,8 +1,11 @@
 'use client';
 
 import { useState, useEffect, use } from 'react';
+import { Plus } from 'lucide-react';
 import { generationProfilesApi } from '@/lib/api/generation-profiles';
 import type { GenerationProfile } from '@/lib/api/generation-profiles';
+import { aiGenerationApi } from '@/lib/api/ai-generation';
+import { foldersApi } from '@/lib/api/folders';
 import Button from '@/components/ui/Button';
 import { cn } from '@/lib/cn';
 
@@ -14,17 +17,64 @@ const PLACEHOLDER = `Examples of what you can write here:
 - Steps should reference UI elements by their label, not by position.`;
 
 interface ProfileFormProps {
+  projectId: number;
   initial?: GenerationProfile;
   onSave: (data: { name: string; description: string; content: string }) => Promise<void>;
   onCancel: () => void;
 }
 
-function ProfileForm({ initial, onSave, onCancel }: ProfileFormProps) {
+function ProfileForm({ projectId, initial, onSave, onCancel }: ProfileFormProps) {
   const [name, setName] = useState(initial?.name ?? '');
   const [description, setDescription] = useState(initial?.description ?? '');
   const [content, setContent] = useState(initial?.content ?? '');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
+
+  // AI Assistant state
+  const [showAi, setShowAi] = useState(false);
+  const [aiPrompt, setAiPrompt] = useState('');
+  const [aiFolderId, setAiFolderId] = useState<number | undefined>();
+  const [aiLoading, setAiLoading] = useState(false);
+  const [folders, setFolders] = useState<{ id: number; name: string }[]>([]);
+
+  useEffect(() => {
+    async function loadFolders() {
+      try {
+        const res = await foldersApi.getTree(projectId); // getTree returns the full structure
+        // Simple flatten of the tree for the dropdown
+        const flattened: { id: number; name: string }[] = [];
+        const traverse = (items: any[], depth = 0) => {
+          items.forEach((item) => {
+            flattened.push({ id: item.id, name: `${'—'.repeat(depth)} ${item.name}` });
+            if (item.children) traverse(item.children, depth + 1);
+          });
+        };
+        traverse(res.data);
+        setFolders(flattened);
+      } catch {
+        // ignore folder load errors for the assistant
+      }
+    }
+    loadFolders();
+  }, [projectId]);
+
+  async function handleAiSuggest() {
+    if (!aiPrompt.trim()) return;
+    setAiLoading(true);
+    setError('');
+    try {
+      const res = await aiGenerationApi.generateProfileSuggestion(projectId, {
+        prompt: aiPrompt.trim(),
+        folderId: aiFolderId,
+      });
+      setContent(res.data);
+      setShowAi(false);
+    } catch (err: any) {
+      setError(err?.message ?? 'AI suggestion failed');
+    } finally {
+      setAiLoading(false);
+    }
+  }
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -65,10 +115,59 @@ function ProfileForm({ initial, onSave, onCancel }: ProfileFormProps) {
       </div>
 
       <div className="flex flex-col gap-1">
-        <label className="text-xs font-medium text-gray-600 dark:text-gray-400">
-          Guidelines <span className="text-red-400">*</span>
-          <span className="text-gray-400 font-normal ml-1">— written in plain text, injected into the AI prompt</span>
-        </label>
+        <div className="flex items-center justify-between">
+          <label className="text-xs font-medium text-gray-600 dark:text-gray-400">
+            Guidelines <span className="text-red-400">*</span>
+            <span className="text-gray-400 font-normal ml-1">— written in plain text, injected into the AI prompt</span>
+          </label>
+          <button
+            type="button"
+            onClick={() => setShowAi(!showAi)}
+            className="text-[10px] uppercase tracking-wider font-bold text-purple-500 hover:text-purple-600 dark:text-purple-400 flex items-center gap-1 transition-colors"
+          >
+            {showAi ? '✕ Close Assistant' : '✨ AI Assistant'}
+          </button>
+        </div>
+
+        {showAi && (
+          <div className="mt-2 mb-3 p-4 rounded-md border border-purple-100 dark:border-purple-900/50 bg-purple-50/50 dark:bg-purple-900/10 flex flex-col gap-3 animate-in fade-in slide-in-from-top-2 duration-200">
+            <div className="flex flex-col gap-1">
+              <label className="text-[10px] font-bold text-purple-600/70 dark:text-purple-400/70 uppercase">What should this profile focus on?</label>
+              <textarea
+                rows={2}
+                value={aiPrompt}
+                onChange={(e) => setAiPrompt(e.target.value)}
+                placeholder="e.g. Focus on edge cases for mobile checkout, follow biometric authentication patterns..."
+                className="rounded border border-purple-200 dark:border-purple-800 bg-white dark:bg-gray-900 px-3 py-2 text-sm text-gray-900 dark:text-gray-100 placeholder:text-gray-400 outline-none focus:ring-1 focus:ring-purple-400"
+              />
+            </div>
+            
+            <div className="flex flex-col gap-1">
+              <label className="text-[10px] font-bold text-purple-600/70 dark:text-purple-400/70 uppercase">Learn style from folder (optional)</label>
+              <select
+                value={aiFolderId ?? ''}
+                onChange={(e) => setAiFolderId(e.target.value ? Number(e.target.value) : undefined)}
+                className="rounded border border-purple-200 dark:border-purple-800 bg-white dark:bg-gray-900 px-3 py-2 text-sm text-gray-900 dark:text-gray-100 outline-none focus:ring-1 focus:ring-purple-400"
+              >
+                <option value="">None (General style)</option>
+                {folders.map((f) => (
+                  <option key={f.id} value={f.id}>{f.name}</option>
+                ))}
+              </select>
+            </div>
+
+            <Button
+              type="button"
+              size="sm"
+              disabled={aiLoading || !aiPrompt.trim()}
+              onClick={handleAiSuggest}
+            >
+              {aiLoading ? 'Generating...' : '✨ Generate Guidelines'}
+            </Button>
+            <p className="text-[10px] text-gray-500 italic">This will replace the current guidelines text.</p>
+          </div>
+        )}
+
         <textarea
           rows={10}
           value={content}
@@ -142,10 +241,10 @@ export default function GenerationProfilesPage({ params }: { params: Promise<{ p
   }
 
   return (
-    <div className="max-w-3xl mx-auto px-6 py-8 flex flex-col gap-6">
+    <div className="mx-auto flex max-w-5xl flex-col gap-6 px-6 py-8">
       <div className="flex items-start justify-between">
         <div>
-          <h1 className="text-xl font-bold text-gray-900 dark:text-gray-100 flex items-center gap-2">
+          <h1 className="flex items-center gap-2 text-lg font-semibold text-gray-900 dark:text-gray-100">
             <span className="text-purple-500">✦</span>
             Generation Profiles
           </h1>
@@ -155,7 +254,8 @@ export default function GenerationProfilesPage({ params }: { params: Promise<{ p
         </div>
         {!creating && (
           <Button size="sm" onClick={() => setCreating(true)}>
-            + New Profile
+            <Plus className="size-3.5" />
+            New Profile
           </Button>
         )}
       </div>
@@ -165,6 +265,7 @@ export default function GenerationProfilesPage({ params }: { params: Promise<{ p
         <div className="rounded-lg border border-purple-200 dark:border-purple-800/40 bg-purple-50/30 dark:bg-purple-900/10 p-5">
           <h2 className="text-sm font-semibold text-gray-800 dark:text-gray-200 mb-4">New Profile</h2>
           <ProfileForm
+            projectId={projectId}
             onSave={handleCreate}
             onCancel={() => setCreating(false)}
           />
@@ -197,6 +298,7 @@ export default function GenerationProfilesPage({ params }: { params: Promise<{ p
                 <div className="p-5">
                   <h2 className="text-sm font-semibold text-gray-800 dark:text-gray-200 mb-4">Edit Profile</h2>
                   <ProfileForm
+                    projectId={projectId}
                     initial={{ ...profile, content: editingContent }}
                     onSave={(data) => handleUpdate(profile.id, data)}
                     onCancel={() => setEditingId(null)}

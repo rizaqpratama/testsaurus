@@ -4,7 +4,9 @@ import { useState, useRef, useCallback, useEffect } from 'react';
 import type { TestRun, TestRunItem, TestRunArtifact, ExecutionStatus, TestRunStatus, StepStatus, StepExecutionStatus, Folder } from '@/types';
 import { testRunsApi } from '@/lib/api/test-runs';
 import { testCasesApi } from '@/lib/api/test-cases';
-import { parseSteps, colorizeStep, compileScenarioOutline, expandEmbeddedCalls } from '@/lib/gherkin';
+import { usersApi } from '@/lib/api/users';
+import type { ProjectMember } from '@/lib/api/users';
+import { parseSteps, parseStepsWithTables, colorizeStep, compileScenarioOutline, expandEmbeddedCalls } from '@/lib/gherkin';
 import type { ExpandedStep } from '@/lib/gherkin';
 import Button from '@/components/ui/Button';
 import Spinner from '@/components/ui/Spinner';
@@ -77,6 +79,65 @@ function StepLine({ step }: { step: string }) {
   );
 }
 
+function DataTable({ rows }: { rows: string[][] }) {
+  if (rows.length === 0) return null;
+  const hasHeader = rows.length > 1;
+  const [header, ...body] = hasHeader ? rows : [[], ...rows];
+
+  return (
+    <div className="ml-6 mt-1 mb-1 overflow-x-auto">
+      <table className="text-xs font-mono border border-gray-200 dark:border-gray-700 rounded">
+        {hasHeader && header.length > 0 && (
+          <thead>
+            <tr className="bg-gray-50 dark:bg-gray-800">
+              {header.map((cell, i) => (
+                <th
+                  key={i}
+                  className="px-3 py-1 text-left font-semibold text-gray-600 dark:text-gray-400 border-b border-gray-200 dark:border-gray-700 whitespace-nowrap"
+                >
+                  {cell}
+                </th>
+              ))}
+            </tr>
+          </thead>
+        )}
+        <tbody>
+          {(hasHeader ? body : rows).map((row, ri) => (
+            <tr key={ri} className="border-b last:border-b-0 border-gray-100 dark:border-gray-800">
+              {row.map((cell, ci) => (
+                <td key={ci} className="px-3 py-1 text-gray-700 dark:text-gray-300 whitespace-nowrap">
+                  {cell}
+                </td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+function DocStringBlock({
+  content,
+  mediaType,
+}: {
+  content: string;
+  mediaType?: string;
+}) {
+  return (
+    <div className="ml-6 mt-1 mb-1 rounded border border-indigo-200 dark:border-indigo-800/50 bg-indigo-50/60 dark:bg-indigo-900/10">
+      {mediaType && (
+        <div className="px-3 py-1 border-b border-indigo-200 dark:border-indigo-800/50 text-[10px] uppercase tracking-wide text-indigo-600 dark:text-indigo-400 font-semibold">
+          {mediaType}
+        </div>
+      )}
+      <pre className="px-3 py-2 text-xs font-mono text-gray-700 dark:text-gray-300 whitespace-pre-wrap overflow-x-auto">
+        {content}
+      </pre>
+    </div>
+  );
+}
+
 // ─── Artifact row ─────────────────────────────────────────────────────────────
 
 function ArtifactRow({ artifact, onDelete }: { artifact: TestRunArtifact; onDelete: (id: number) => void }) {
@@ -143,18 +204,94 @@ function ArtifactRow({ artifact, onDelete }: { artifact: TestRunArtifact; onDele
   );
 }
 
+// ─── AssigneeSelect ───────────────────────────────────────────────────────────
+
+function AssigneeSelect({
+  value,
+  members,
+  onSave,
+  className,
+}: {
+  value: string;
+  members: ProjectMember[];
+  onSave: (val: string) => void;
+  className?: string;
+}) {
+  const [query, setQuery] = useState(value);
+  const [open, setOpen] = useState(false);
+
+  useEffect(() => { setQuery(value); }, [value]);
+
+  const filtered = query.trim()
+    ? members.filter(
+        (m) =>
+          m.user.name.toLowerCase().includes(query.toLowerCase()) ||
+          m.user.email.toLowerCase().includes(query.toLowerCase()),
+      )
+    : members;
+
+  const handleSelect = (member: ProjectMember) => {
+    setQuery(member.user.name);
+    setOpen(false);
+    onSave(member.user.name);
+  };
+
+  const handleBlur = () => {
+    setTimeout(() => {
+      setOpen(false);
+      if (query.trim() !== (value ?? '').trim()) onSave(query.trim());
+    }, 150);
+  };
+
+  return (
+    <div className={`relative ${className ?? ''}`}>
+      <input
+        type="text"
+        value={query}
+        onChange={(e) => { setQuery(e.target.value); setOpen(true); }}
+        onFocus={() => setOpen(true)}
+        onBlur={handleBlur}
+        placeholder="Assignee"
+        className="w-full rounded border border-gray-200 dark:border-gray-600 bg-transparent px-2 py-0.5 text-xs text-gray-600 dark:text-gray-400 placeholder-gray-300 dark:placeholder-gray-600 focus:border-gray-400 focus:outline-none"
+      />
+      {open && filtered.length > 0 && (
+        <div className="absolute z-50 top-full left-0 mt-0.5 min-w-[160px] rounded-md border border-border bg-popover shadow-md overflow-hidden">
+          {filtered.slice(0, 8).map((m) => (
+            <button
+              key={m.id}
+              type="button"
+              onMouseDown={(e) => { e.preventDefault(); handleSelect(m); }}
+              className="flex w-full items-center gap-2 px-2 py-1.5 text-xs hover:bg-accent text-left text-popover-foreground"
+            >
+              <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary text-[10px] font-medium">
+                {m.user.name.charAt(0).toUpperCase()}
+              </span>
+              <span className="flex-1 truncate">{m.user.name}</span>
+              <span className="text-muted-foreground truncate text-[10px]">{m.user.email}</span>
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
 // ─── Item row ─────────────────────────────────────────────────────────────────
 
-function ItemRow({ item, onUpdate, onDelete, embeddedMap }: {
+export function ItemRow({ item, onUpdate, onDelete, embeddedMap, defaultExpanded = false, hideDelete = false, projectMembers = [] }: {
   item: TestRunItem;
   onUpdate: (id: number, patch: Partial<TestRunItem>) => void;
   onDelete: (id: number) => void;
   embeddedMap: Map<string, string[]>;
+  defaultExpanded?: boolean;
+  hideDelete?: boolean;
+  projectMembers?: ProjectMember[];
 }) {
-  const [expanded, setExpanded] = useState(false);
+  const [expanded, setExpanded] = useState(defaultExpanded);
   const [uploading, setUploading] = useState(false);
   const [uploadingStepIdx, setUploadingStepIdx] = useState<number | null>(null);
   const [dragOver, setDragOver] = useState(false);
+  const [dragOverStepIdx, setDragOverStepIdx] = useState<number | null>(null);
   const [jiraModalOpen, setJiraModalOpen] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
   const stepFileRefs = useRef<Record<number, HTMLInputElement | null>>({});
@@ -162,14 +299,14 @@ function ItemRow({ item, onUpdate, onDelete, embeddedMap }: {
   const tc = item.testCase;
   const folder = tc?.folder;
   const bg = nearestBackground(folder ?? undefined);
-  const bgSteps: ExpandedStep[] = bg ? parseSteps(bg.background).map((t) => ({ text: t })) : [];
+  const bgSteps: ExpandedStep[] = bg ? parseStepsWithTables(bg.background).map((s) => ({ text: s.text, table: s.table, docString: s.docString })) : [];
   const compiledOutline = tc?.content ? compileScenarioOutline(tc.content) : null;
-  const expandedScenarioSteps: ExpandedStep[] = compiledOutline ? [] : expandEmbeddedCalls(tc?.content ? parseSteps(tc.content).map((t) => ({ text: t })) : [], embeddedMap);
+  const expandedScenarioSteps: ExpandedStep[] = compiledOutline ? [] : expandEmbeddedCalls(tc?.content ? parseStepsWithTables(tc.content) : [], embeddedMap);
   const allStepCount = compiledOutline ? 0 : bgSteps.length + expandedScenarioSteps.length;
 
   const [selectedOutlineRow, setSelectedOutlineRow] = useState(0);
   const rawOutlineRowSteps = compiledOutline ? compiledOutline[selectedOutlineRow]?.steps ?? [] : [];
-  const expandedOutlineRowSteps: ExpandedStep[] = expandEmbeddedCalls(rawOutlineRowSteps.map((t) => ({ text: t })), embeddedMap);
+  const expandedOutlineRowSteps: ExpandedStep[] = expandEmbeddedCalls(parseStepsWithTables(rawOutlineRowSteps.join('\n')), embeddedMap);
   const outlineStepCount = compiledOutline ? bgSteps.length + expandedOutlineRowSteps.length : 0;
   const totalSteps = compiledOutline ? outlineStepCount : allStepCount;
 
@@ -219,11 +356,10 @@ function ItemRow({ item, onUpdate, onDelete, embeddedMap }: {
     } catch {}
   };
 
-  const handleAssignedTo = useCallback(async (e: React.FocusEvent<HTMLInputElement>) => {
-    const val = e.target.value.trim();
+  const handleAssignedTo = useCallback(async (val: string) => {
     if (val === (item.assignedTo ?? '')) return;
     try {
-      const res = await testRunsApi.updateItem(item.id, { assignedTo: val || '' });
+      const res = await testRunsApi.updateItem(item.id, { assignedTo: val });
       onUpdate(item.id, res.data);
     } catch {}
   }, [item.id, item.assignedTo, onUpdate]);
@@ -282,10 +418,16 @@ function ItemRow({ item, onUpdate, onDelete, embeddedMap }: {
       const stepArtifacts = item.artifacts.filter((a) => a.stepIndex === globalIdx);
 
       return (
-        <div key={globalIdx}>
-          <div className={`flex flex-col gap-1 px-3 py-1.5 rounded ${
+        <div
+          key={globalIdx}
+          onDragOver={(e) => { e.preventDefault(); setDragOverStepIdx(globalIdx); }}
+          onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node)) setDragOverStepIdx(null); }}
+          onDrop={(e) => { e.preventDefault(); setDragOverStepIdx(null); const file = e.dataTransfer.files[0]; if (file) doUpload(file, globalIdx); }}
+        >
+          <div className={`flex flex-col gap-1 px-3 py-1.5 rounded transition-colors ${
             isBackground ? 'bg-amber-50 dark:bg-amber-900/10' : 'bg-white dark:bg-gray-900'
           } border border-transparent ${
+            dragOverStepIdx === globalIdx ? 'ring-1 ring-inset ring-indigo-400 !bg-indigo-50/50 dark:!bg-indigo-900/10' :
             status === 'passed' ? 'border-l-2 border-l-green-400' :
             status === 'failed' ? 'border-l-2 border-l-red-400' :
             status === 'skipped' ? 'border-l-2 border-l-yellow-400' :
@@ -324,6 +466,10 @@ function ItemRow({ item, onUpdate, onDelete, embeddedMap }: {
                 />
               </div>
             </div>
+            {step.table && step.table.length > 0 && <DataTable rows={step.table} />}
+            {step.docString && (
+              <DocStringBlock content={step.docString.content} mediaType={step.docString.mediaType} />
+            )}
             {stepArtifacts.length > 0 && (
               <div className="pl-2 space-y-0.5">
                 {stepArtifacts.map((a) => <ArtifactRow key={a.id} artifact={a} onDelete={handleDeleteArtifact} />)}
@@ -355,6 +501,15 @@ function ItemRow({ item, onUpdate, onDelete, embeddedMap }: {
             <span className="text-sm text-gray-500 truncate">Test Case not found</span>
           </div>
         )}
+        {tc && (
+          <Link
+            href={`/projects/${tc.projectId}/test-runs/${item.testRunId}/test-cases/${tc.id}`}
+            className="text-xs text-gray-400 hover:text-blue-600 dark:hover:text-blue-400 shrink-0"
+            title="Open individual execution page"
+          >
+            Open
+          </Link>
+        )}
 
         {totalSteps > 0 && (
           <span className="hidden sm:inline text-xs text-gray-400 dark:text-gray-500 shrink-0">
@@ -362,12 +517,11 @@ function ItemRow({ item, onUpdate, onDelete, embeddedMap }: {
           </span>
         )}
 
-        <input
-          type="text"
-          defaultValue={item.assignedTo ?? ''}
-          onBlur={handleAssignedTo}
-          placeholder="Assignee"
-          className="hidden sm:block w-28 rounded border border-gray-200 dark:border-gray-600 bg-transparent px-2 py-0.5 text-xs text-gray-600 dark:text-gray-400 placeholder-gray-300 dark:placeholder-gray-600 focus:border-gray-400 focus:outline-none"
+        <AssigneeSelect
+          value={item.assignedTo ?? ''}
+          members={projectMembers}
+          onSave={handleAssignedTo}
+          className="hidden sm:block w-28"
         />
 
         <select
@@ -400,16 +554,18 @@ function ItemRow({ item, onUpdate, onDelete, embeddedMap }: {
           </svg>
           {item.jiraPostedAt && <span>✓</span>}
         </button>
-        <button
-          type="button"
-          onClick={() => onDelete(item.id)}
-          title="Remove from run"
-          className="text-gray-300 hover:text-red-500 transition-colors ml-1 shrink-0 px-1"
-        >
-          <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-            <path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/><line x1="10" x2="10" y1="11" y2="17"/><line x1="14" x2="14" y1="11" y2="17"/>
-          </svg>
-        </button>
+        {!hideDelete && (
+          <button
+            type="button"
+            onClick={() => onDelete(item.id)}
+            title="Remove from run"
+            className="text-gray-300 hover:text-red-500 transition-colors ml-1 shrink-0 px-1"
+          >
+            <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/><line x1="10" x2="10" y1="11" y2="17"/><line x1="14" x2="14" y1="11" y2="17"/>
+            </svg>
+          </button>
+        )}
         <input ref={fileRef} type="file" className="hidden" onChange={handleItemFileChange} />
       </div>
 
@@ -429,8 +585,12 @@ function ItemRow({ item, onUpdate, onDelete, embeddedMap }: {
           {/* Assignee (mobile) */}
           <div className="sm:hidden space-y-1">
             <label className="text-xs text-gray-500 dark:text-gray-400">Assigned to</label>
-            <input type="text" defaultValue={item.assignedTo ?? ''} onBlur={handleAssignedTo} placeholder="Assignee name"
-              className="w-full rounded border border-gray-200 dark:border-gray-600 bg-transparent px-2 py-1 text-sm focus:border-gray-400 focus:outline-none dark:text-gray-300" />
+            <AssigneeSelect
+              value={item.assignedTo ?? ''}
+              members={projectMembers}
+              onSave={handleAssignedTo}
+              className="w-full"
+            />
           </div>
 
           {/* Steps section */}
@@ -541,6 +701,9 @@ export default function TestRunDetail({ run: initialRun }: { run: TestRun }) {
   // Delete confirmation state
   const [deletingItemId, setDeletingItemId] = useState<number | null>(null);
 
+  // Project members for assignee autocomplete
+  const [projectMembers, setProjectMembers] = useState<ProjectMember[]>([]);
+
   useEffect(() => {
     if (searchQ.trim().length < 2) {
       setSearchResults([]);
@@ -600,6 +763,10 @@ export default function TestRunDetail({ run: initialRun }: { run: TestRun }) {
     testCasesApi.listEmbedded(run.projectId).then((r) => {
       setEmbeddedMap(new Map(r.data.map((es) => [es.title.toLowerCase(), parseSteps(es.content)])));
     });
+  }, [run.projectId]);
+
+  useEffect(() => {
+    usersApi.getProjectMembers(run.projectId).then((r) => setProjectMembers(r.data)).catch(() => {});
   }, [run.projectId]);
 
   const handleStatusChange = async (status: TestRunStatus) => {
@@ -728,7 +895,7 @@ export default function TestRunDetail({ run: initialRun }: { run: TestRun }) {
         <div key={folderId} className="space-y-2">
           <h2 className="text-sm font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wide">{group.name}</h2>
           <div className="space-y-1.5">
-            {group.items.map((item) => <ItemRow key={item.id} item={item} onUpdate={handleItemUpdate} onDelete={handleItemDeleteClick} embeddedMap={embeddedMap} />)}
+            {group.items.map((item) => <ItemRow key={item.id} item={item} onUpdate={handleItemUpdate} onDelete={handleItemDeleteClick} embeddedMap={embeddedMap} projectMembers={projectMembers} />)}
           </div>
         </div>
       ))}

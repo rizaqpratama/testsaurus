@@ -1,12 +1,7 @@
-# ---- Deps stage ----
-FROM node:20-alpine AS deps
-WORKDIR /app
-
-COPY package*.json ./
-RUN npm install
-
-# ---- Build stage ----
-FROM node:20-alpine AS builder
+# ---- Deps + Build stage ----
+# Context: monorepo root (set in docker-compose.yml)
+# npm workspaces hoists all node_modules to the root — no per-workspace node_modules dirs.
+FROM node:24-alpine AS builder
 WORKDIR /app
 
 # NEXT_PUBLIC_* vars are baked in at build time — pass via --build-arg
@@ -14,13 +9,22 @@ ARG NEXT_PUBLIC_API_URL=http://localhost:3001/api/v1
 ENV NEXT_PUBLIC_API_URL=${NEXT_PUBLIC_API_URL}
 ENV NEXT_TELEMETRY_DISABLED=1
 
-COPY --from=deps /app/node_modules ./node_modules
-COPY . .
+# Copy manifests first for layer caching
+COPY package*.json ./
+COPY shared/package*.json ./shared/
+COPY frontend/package*.json ./frontend/
 
-RUN npm run build
+RUN npm install --workspace=shared --workspace=frontend
+
+# Build @testsaurus/shared first — frontend depends on it
+COPY shared/ ./shared/
+RUN npm run build --workspace=shared
+
+COPY frontend/ ./frontend/
+RUN npm run build --workspace=frontend
 
 # ---- Production stage ----
-FROM node:20-alpine AS runner
+FROM node:24-alpine AS runner
 WORKDIR /app
 
 ENV NODE_ENV=production
@@ -29,12 +33,12 @@ ENV NEXT_TELEMETRY_DISABLED=1
 RUN addgroup --system --gid 1001 nodejs \
  && adduser --system --uid 1001 nextjs
 
-COPY --from=builder /app/public ./public
+COPY --from=builder /app/frontend/public ./public
 
 RUN mkdir .next && chown nextjs:nodejs .next
 
-COPY --from=builder --chown=nextjs:nodejs /app/.next/standalone ./
-COPY --from=builder --chown=nextjs:nodejs /app/.next/static ./.next/static
+COPY --from=builder --chown=nextjs:nodejs /app/frontend/.next/standalone ./
+COPY --from=builder --chown=nextjs:nodejs /app/frontend/.next/static ./.next/static
 
 USER nextjs
 

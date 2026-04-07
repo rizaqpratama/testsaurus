@@ -2,6 +2,8 @@ import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { ConfigModule } from '@nestjs/config';
 import { AiChatService } from './ai-chat.service';
+import { AppManualService } from './app-manual.service';
+import { PromptComposerService } from './prompt-composer.service';
 import { AiChatController } from './ai-chat.controller';
 import { AiChatSession } from './ai-chat-session.entity';
 import { AiChatMessage } from './ai-chat-message.entity';
@@ -13,6 +15,7 @@ import { FoldersModule } from '../folders/folders.module';
 import { GenerationProfilesModule } from '../generation-profiles/generation-profiles.module';
 import { JiraModule } from '../jira/jira.module';
 import { UsersModule } from '../users/users.module';
+import { TestCasesModule } from '../test-cases/test-cases.module';
 
 @Module({
   imports: [
@@ -25,8 +28,9 @@ import { UsersModule } from '../users/users.module';
     GenerationProfilesModule,
     JiraModule,
     UsersModule,
+    TestCasesModule,
   ],
-  providers: [AiChatService],
+  providers: [AiChatService, AppManualService, PromptComposerService],
   controllers: [AiChatController],
 })
 export class AiChatModule {}

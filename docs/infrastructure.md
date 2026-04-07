@@ -1,152 +1,125 @@
 # Infrastructure
 
-This document covers the Docker Compose setup, Nginx configuration, and environment variables for Testsaurus.
+This document describes the current repository infrastructure and deployment-oriented wiring.
 
----
+## Docker Compose
 
-## Docker Compose (`docker-compose.yml`)
+Current `docker-compose.yml` defines:
 
-```
-Services:
-├── postgres   — PostgreSQL 18 with pgvector extension
-├── minio      — S3-compatible object storage (dev only)
-└── (backend and frontend run locally via npm run dev)
-```
+- `postgres`
+- `backend`
+- `frontend`
+- `docs-site`
 
 ### PostgreSQL
 
-```yaml
-image: pgvector/pgvector:pg17
-ports: 5432:5432
-environment:
-  POSTGRES_DB: testsaurus
-  POSTGRES_USER: testsaurus_dev
-  POSTGRES_PASSWORD: testsaurus_dev
-volumes:
-  - postgres_data:/var/lib/postgresql/data
-```
+Current compose configuration:
 
-> The `pgvector/pgvector:pg17` image includes the `pgvector` extension pre-installed. TypeORM `synchronize: true` auto-creates all tables and indexes on first boot.
+- image: `pgvector/pgvector:0.8.2-pg18-trixie`
+- container port: `5432`
+- host port: `5433`
+- database: `testsaurus`
+- user: `testsaurus_dev`
 
-### MinIO (S3-Compatible Storage)
+The compose file stores data in the `postgres_data` volume.
 
-```yaml
-image: minio/minio
-ports:
-  - 9000:9000   # S3 API endpoint
-  - 9001:9001   # MinIO web console
-command: server /data --console-address ":9001"
-```
+### Backend
 
-Artifacts (test run file uploads) and product knowledge files are stored here in development. The bucket is auto-created by `StorageService.onModuleInit()` on backend startup.
+The backend service:
 
----
+- builds from `backend/Dockerfile`
+- reads env values from root `.env`
+- connects to the `postgres` compose service
+- expects S3 connectivity from configured env values
+- exposes `${BACKEND_PORT}`
 
-## Nginx Configuration
+### Frontend
 
-Production Nginx config is at `conf/nginx/testsaurus.qa.tech.nv`.
+The frontend service:
 
-Key routing:
-```nginx
-# Frontend (Next.js)
-location / {
-    proxy_pass http://localhost:3000;
-}
+- builds from `frontend/Dockerfile`
+- reads env values from root `.env`
+- exposes `${FRONTEND_PORT}`
+- bakes `NEXT_PUBLIC_API_URL` at build time via `build.args`
 
-# Backend API
-location /api/ {
-    proxy_pass http://localhost:3001;
-}
+Current auth envs used by the frontend container are:
 
-# File uploads (served from MinIO or S3)
-location /uploads/ {
-    proxy_pass http://localhost:9000/testsaurus/;
-}
-```
+- `APP_BASE_URL`
+- `AUTH0_DOMAIN`
+- `AUTH0_CLIENT_ID`
+- `AUTH0_CLIENT_SECRET`
+- `AUTH0_SECRET`
 
-SSL termination, gzip compression, and WebSocket upgrade headers should be configured per environment.
+### Docs Site
 
----
+`docs-site` builds the Docusaurus documentation site and mounts `./docs` read-only into the container.
+
+### Networks
+
+Current compose networking:
+
+- default internal network
+- external network: `minio_minionetwork`
+
+If that external network does not exist on the host, compose startup for dependent services will fail until it is created or the compose file is adjusted.
+
+## Ports
+
+Current exposed ports:
+
+| Service | Host port | Container port |
+|---|---|---|
+| PostgreSQL | `5433` | `5432` |
+| Frontend | `${FRONTEND_PORT}` | `${FRONTEND_PORT}` |
+| Backend | `${BACKEND_PORT}` | `${BACKEND_PORT}` |
+| Docs site | `3005` | `80` |
 
 ## Environment Variables
 
-### Backend (`backend/.env`)
+### Root `.env.example`
 
-| Variable | Default | Required | Description |
-|---|---|---|---|
-| `PORT` | `3001` | No | HTTP server port |
-| `FRONTEND_URL` | `http://localhost:3000` | No | CORS allowed origin |
-| `DB_HOST` | `localhost` | Yes | PostgreSQL host |
-| `DB_PORT` | `5432` | No | PostgreSQL port |
-| `DB_USERNAME` | `testsaurus_dev` | Yes | DB username |
-| `DB_PASSWORD` | `testsaurus_dev` | Yes | DB password |
-| `DB_NAME` | `testsaurus` | Yes | Database name |
-| `S3_ENDPOINT` | `http://localhost:9000` | Yes | S3/MinIO endpoint |
-| `S3_ACCESS_KEY` | — | Yes | S3 access key |
-| `S3_SECRET_KEY` | — | Yes | S3 secret key |
-| `S3_BUCKET` | `testsaurus` | No | S3 bucket name |
-| `S3_REGION` | `us-east-1` | No | S3 region |
-| `GOOGLE_API_KEY` | — | No | Enables AI embedding + generation. Leave empty to disable. |
-| `JIRA_BASE_URL` | — | No | Jira instance URL (system-wide default) |
-| `JIRA_USER_EMAIL` | — | No | Jira user email (system-wide default) |
-| `JIRA_API_TOKEN` | — | No | Jira API token (system-wide default) |
-| `CONFLUENCE_BASE_URL` | _(falls back to JIRA_BASE_URL)_ | No | Confluence base URL if different |
+The root `.env.example` is the current env reference for compose-driven deployments.
 
-### Frontend (`frontend/.env.local`)
+Important groups:
 
-| Variable | Default | Required | Description |
-|---|---|---|---|
-| `NEXT_PUBLIC_API_URL` | `http://localhost:3001/api/v1` | No | Backend base URL |
+- General: `NODE_ENV`, `FRONTEND_PORT`, `BACKEND_PORT`, `FRONTEND_URL`
+- Database: `DB_PORT`, `DB_USERNAME`, `DB_PASSWORD`, `DB_NAME`
+- Storage: `S3_ENDPOINT`, `S3_ACCESS_KEY`, `S3_SECRET_KEY`, `S3_BUCKET`, `S3_REGION`
+- AI: `GOOGLE_API_KEY`
+- Jira / Confluence: `JIRA_BASE_URL`, `JIRA_USER_EMAIL`, `JIRA_API_TOKEN`, `CONFLUENCE_BASE_URL`
+- Frontend Auth0: `APP_BASE_URL`, `AUTH0_DOMAIN`, `AUTH0_CLIENT_ID`, `AUTH0_CLIENT_SECRET`, `AUTH0_SECRET`
 
----
+### Frontend local env
 
-## Local Development
+For standalone frontend development, `frontend/.env.local` still uses:
+
+| Variable | Default | Description |
+|---|---|---|
+| `NEXT_PUBLIC_API_URL` | `http://localhost:3001/api/v1` | backend base URL |
+
+## Local Development Notes
+
+Typical local usage:
 
 ```bash
-# Start infrastructure (PostgreSQL + MinIO)
-docker compose up -d
-
-# Start both frontend and backend with hot reload
+npm install
 npm run dev
-
-# Start only backend
-npm run dev:backend
-
-# Start only frontend
-npm run dev:frontend
 ```
 
-Access:
-- Frontend: http://localhost:3000
-- Backend API: http://localhost:3001/api/v1
-- MinIO Console: http://localhost:9001
+If you want infrastructure from compose, start the pieces you need explicitly. The current compose file is closer to deployment wiring than to a minimal local dev stack.
 
----
+## Database Behavior
 
-## Database
+Current backend database behavior still uses `synchronize: true`.
 
-Testsaurus uses **TypeORM `synchronize: true`** in development. This means:
-- All entity changes are automatically applied to the database on startup.
-- No migration files exist — the schema is derived entirely from entity decorators.
+That means:
 
-> **Warning**: `synchronize: true` must be set to `false` in production. In production, generate migrations with `typeorm migration:generate` and run them explicitly.
+- entity changes are auto-applied at startup
+- migration scripts exist, but are not the active runtime mechanism
+- docs should describe this as the current implementation, not as best practice
 
-### PostgreSQL Permissions (if using a non-default user)
+## Current Caveats
 
-```sql
-GRANT ALL ON SCHEMA public TO testsaurus_dev;
-ALTER DATABASE testsaurus OWNER TO testsaurus_dev;
-```
-
----
-
-## Feature Flags
-
-AI features are auto-disabled when `GOOGLE_API_KEY` is not set:
-
-| Feature | Controlled by |
-|---|---|
-| Vector embeddings | `EmbeddingService.isEnabled` (requires `GOOGLE_API_KEY` + pgvector) |
-| Semantic search | `SemanticSearchService.isEnabled` (same gate) |
-| AI test generation | `AiGenerationService.isEnabled` (requires `GOOGLE_API_KEY`) |
-| RAG knowledge chunks | Embedded with Gemini, only indexed when key is set |
+- PostgreSQL host port is `5433`, not `5432`, when using compose
+- compose expects an external MinIO-related network instead of defining MinIO itself
+- object storage is external from the compose file’s perspective

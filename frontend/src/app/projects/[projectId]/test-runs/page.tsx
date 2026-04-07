@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { Plus } from 'lucide-react';
 import { useParams, useRouter } from 'next/navigation';
 import Link from 'next/link';
 import type { TestRun } from '@/types';
@@ -39,14 +40,17 @@ export default function TestRunsPage() {
   };
 
   return (
-    <div className="max-w-3xl mx-auto px-4 py-8 space-y-6">
+    <div className="mx-auto flex max-w-5xl flex-col gap-6 px-6 py-8">
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-xl font-semibold text-gray-900 dark:text-gray-100">Test Runs</h1>
+          <h1 className="text-lg font-semibold text-gray-900 dark:text-gray-100">Test Runs</h1>
           <p className="text-sm text-gray-500 dark:text-gray-400 mt-0.5">{runs.length} run{runs.length !== 1 ? 's' : ''}</p>
         </div>
         <Link href={`/projects/${pid}/test-runs/new`}>
-          <Button>New Test Run</Button>
+          <Button size="sm">
+            <Plus className="size-3.5" />
+            New Test Run
+          </Button>
         </Link>
       </div>
 

@@ -18,6 +18,7 @@ import { ProductKnowledgeModule } from './product-knowledge/product-knowledge.mo
 import { AiChatModule } from './ai-chat/ai-chat.module';
 import { GuardsModule } from './common/guards/guards.module';
 import { AuditLogModule } from './audit-log/audit-log.module';
+import { CucumberImportModule } from './cucumber-import/cucumber-import.module';
 
 @Module({
   controllers: [AppController],
@@ -30,6 +31,7 @@ import { AuditLogModule } from './audit-log/audit-log.module';
     RolesModule,
     EmbeddingModule,
     JiraModule,
+    CucumberImportModule,
     GenerationProfilesModule,
     ProductKnowledgeModule,
     AiGenerationModule,

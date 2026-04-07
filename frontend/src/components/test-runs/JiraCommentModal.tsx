@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import type { TestRunItem, StepStatus } from '@/types';
 import { testRunsApi } from '@/lib/api/test-runs';
+import { parseStepsWithTables } from '@/lib/gherkin';
 
 const STATUS_ICON: Record<string, string> = {
   passed: '✓',
@@ -18,13 +19,6 @@ function parseStepStatuses(raw: string | null): StepStatus[] {
   try { return JSON.parse(raw) as StepStatus[]; } catch { return []; }
 }
 
-function extractStepLines(content: string): string[] {
-  return content
-    .split('\n')
-    .map((l) => l.trim())
-    .filter((l) => /^(Given|When|Then|And|But|\*)\s/i.test(l));
-}
-
 function buildPreviewText(item: TestRunItem): string {
   const tc = item.testCase;
   const refId = tc?.refId ?? '';
@@ -34,15 +28,28 @@ function buildPreviewText(item: TestRunItem): string {
   lines.push(`${refId} — ${title}`);
   lines.push(`Status: ${item.executionStatus.toUpperCase()}`);
 
-  const stepLines = tc?.content ? extractStepLines(tc.content) : [];
-  if (stepLines.length > 0) {
+  const steps = tc?.content ? parseStepsWithTables(tc.content) : [];
+  if (steps.length > 0) {
     lines.push('');
     lines.push('Steps:');
     const stepStatuses = parseStepStatuses(item.stepStatuses);
-    stepLines.forEach((line, i) => {
+    steps.forEach((step, i) => {
       const ss = stepStatuses.find((s) => s.index === i && s.outlineRow === undefined);
       const icon = STATUS_ICON[ss?.status ?? 'not_executed'] ?? '○';
-      lines.push(`  [${icon}] ${line}`);
+      lines.push(`  [${icon}] ${step.text}`);
+      if (step.table && step.table.length > 0) {
+        step.table.forEach((row) => lines.push(`    | ${row.join(' | ')} |`));
+      }
+      if (step.docString) {
+        lines.push('    {code}');
+        step.docString.content.split('\n').forEach((line) => lines.push(`    ${line}`));
+        lines.push('    {code}');
+      }
+      const stepArtifacts = (item.artifacts ?? []).filter((a) => a.stepIndex === i);
+      stepArtifacts.forEach((a) => {
+        const prefix = a.mimeType?.startsWith('image/') ? '[image]' : '[file]';
+        lines.push(`    ${prefix} ${a.originalName}`);
+      });
     });
   }
 
@@ -52,7 +59,7 @@ function buildPreviewText(item: TestRunItem): string {
     lines.push(item.notes);
   }
 
-  const artifacts = item.artifacts ?? [];
+  const artifacts = (item.artifacts ?? []).filter((a) => a.stepIndex === null || a.stepIndex === undefined);
   if (artifacts.length > 0) {
     lines.push('');
     lines.push(`Attachments: ${artifacts.map((a) => a.originalName).join(', ')}`);

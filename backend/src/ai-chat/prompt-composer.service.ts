@@ -1,0 +1,43 @@
+import { Injectable } from '@nestjs/common';
+import { BASE_SKILL, PROMPT_SKILLS } from './prompt-skills';
+
+interface ComposeInput {
+  userMessage: string;
+  pathname?: string;
+}
+
+@Injectable()
+export class PromptComposerService {
+  compose(input: ComposeInput): string {
+    const msg = (input.userMessage || '').toLowerCase();
+    const p = (input.pathname || '').toLowerCase();
+
+    const selected = new Set<string>(['core', 'knowledge']);
+
+    if (this.isGenerationIntent(msg)) selected.add('generation');
+    if (this.isPageGuidanceIntent(msg, p)) selected.add('pageGuidance');
+    if (this.isDeletionIntent(msg)) selected.add('deletion');
+
+    const sections = [BASE_SKILL];
+    for (const key of selected) {
+      sections.push(PROMPT_SKILLS[key]);
+    }
+
+    return sections.join('\n\n');
+  }
+
+  private isGenerationIntent(message: string): boolean {
+    const hints = ['generate', 'generation', 'acceptance criteria', 'ac ', 'jira', 'ticket', 'create test case'];
+    return hints.some((h) => message.includes(h));
+  }
+
+  private isPageGuidanceIntent(message: string, pathname: string): boolean {
+    const hints = ['how to use', 'this page', 'where to click', 'guide me', 'how do i'];
+    return hints.some((h) => message.includes(h));
+  }
+
+  private isDeletionIntent(message: string): boolean {
+    const hints = ['delete', 'remove folder', 'remove test case', 'hapus'];
+    return hints.some((h) => message.includes(h));
+  }
+}

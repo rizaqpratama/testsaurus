@@ -67,6 +67,10 @@ export class ProjectsService {
     const slug = dto.slug || this.slugify(dto.name);
     const existing = await this.repo.findOne({ where: [{ name: dto.name }, { slug }] });
     if (existing) throw new ConflictException('Project name or slug already exists');
+    if (dto.tcPrefix) {
+      const prefixConflict = await this.repo.findOne({ where: { tcPrefix: dto.tcPrefix } });
+      if (prefixConflict) throw new ConflictException(`Prefix "${dto.tcPrefix}" is already in use`);
+    }
     const project = this.repo.create({ ...dto, slug });
     const saved = await this.repo.save(project);
     await this.bumpProjectsGen();
@@ -79,6 +83,14 @@ export class ProjectsService {
     if (d.name && d.name !== project.name) {
       const existing = await this.repo.findOne({ where: { name: d.name } });
       if (existing) throw new ConflictException('Project name already exists');
+    }
+    if ('tcPrefix' in d) {
+      // Normalize empty string to null
+      if (!d.tcPrefix) d.tcPrefix = null;
+      if (d.tcPrefix && d.tcPrefix !== project.tcPrefix) {
+        const prefixConflict = await this.repo.findOne({ where: { tcPrefix: d.tcPrefix } });
+        if (prefixConflict) throw new ConflictException(`Prefix "${d.tcPrefix}" is already in use`);
+      }
     }
     if (d.slug) {
       project.slug = d.slug;

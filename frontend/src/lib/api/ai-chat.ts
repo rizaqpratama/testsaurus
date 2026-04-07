@@ -71,7 +71,7 @@ export const aiChatApi = {
   sendMessage: (
     sessionId: number,
     content: string,
-    context?: { testCaseId?: number },
+    context?: { testCaseId?: number; pathname?: string },
   ) =>
     api.post<ApiResponse<{
       reply: string;

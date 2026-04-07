@@ -6,7 +6,7 @@ import {
   Optional,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { In, Repository } from 'typeorm';
 import { TestRun } from './test-run.entity';
 import { TestRunItem } from './test-run-item.entity';
 import { TestRunArtifact } from './test-run-artifact.entity';
@@ -224,12 +224,24 @@ export class TestRunsService {
     const creds = { token: actor.jiraToken, baseUrl, userEmail: actor.email };
 
     // Upload artifacts to Jira and collect links
-    const jiraAttachments: { filename: string; url: string }[] = [];
+    const jiraAttachments: {
+      filename: string;
+      url: string;
+      thumbnailUrl: string | null;
+      stepIndex: number | null;
+      mimeType: string;
+    }[] = [];
     for (const artifact of item.artifacts ?? []) {
       try {
         const { buffer, contentType } = await this.storage.getObjectBuffer(artifact.storedName);
         const uploaded = await this.jira!.uploadAttachment(dto.ticketId, artifact.originalName, buffer, contentType, creds);
-        jiraAttachments.push({ filename: uploaded.filename, url: uploaded.url });
+        jiraAttachments.push({
+          filename: uploaded.filename,
+          url: uploaded.url,
+          thumbnailUrl: uploaded.thumbnailUrl,
+          stepIndex: artifact.stepIndex,
+          mimeType: artifact.mimeType,
+        });
       } catch (err: any) {
         // Log but don't block comment posting if an attachment upload fails
         console.warn(`Failed to upload artifact "${artifact.originalName}" to Jira: ${err.message}`);
@@ -302,8 +314,9 @@ export class TestRunsService {
       addedTestCaseIds: addedIds,
     });
 
+    const refreshedItemIds = savedItems.map((i) => i.id);
     const refreshedItems = await this.itemRepo.find({
-      where: { id: savedItems.map((i) => i.id) as any },
+      where: { id: In(refreshedItemIds) },
       relations: ['testCase', 'testCase.folder', 'testCase.folder.parent', 'testCase.folder.parent.parent', 'artifacts'],
     });
 

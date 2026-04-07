@@ -1,241 +1,157 @@
 # Testsaurus
 
-A web-based test case management tool built around the Gherkin / Cucumber BDD workflow. Organize test cases in feature-file-style folders, run manual test executions with step-by-step tracking, and generate test cases from requirements using AI.
+Testsaurus is a web-based test case management tool built around Gherkin / BDD workflows. It combines project and folder-based test organization, manual test run execution, AI-assisted test generation, product knowledge retrieval, and a project-scoped AI assistant.
 
----
+## Current Stack
 
-## Features
+| Layer | Current state |
+|---|---|
+| Monorepo | npm workspaces + Turbo |
+| Runtime | Node.js 24+ |
+| Backend | NestJS 11 + TypeORM 0.3 + PostgreSQL + pgvector |
+| Frontend | Next.js 15 App Router + React 19 + Zustand + Tailwind CSS |
+| Shared types | `shared/` workspace package |
+| Docs site | Docusaurus in `docs-site/` |
+| Auth | Auth0 sessions on the frontend, Auth0 bearer JWT validation on the backend |
+| AI | Google Gemini via `@google/genai`, embeddings + generation |
 
-- **Project dashboard** — test case counts by status/priority, pass-rate trend, coverage, tag breakdown, folder breakdown, team workload
-- **Folder hierarchy** — mirrors the `.feature` file structure; each folder has a description and a **Background** block (shared preconditions for all scenarios inside)
-- **Test cases** — Gherkin editor with syntax highlighting, datatable rendering, tags, metadata, refId (TC-N), status and priority
-- **Global search** — `Cmd+K` / `Ctrl+K` command palette; searches title, content, refId, and folder name
-- **Test runs** — select test cases, assign testers, execute step-by-step with Pass / Fail / Skip per step, attach files to steps or the whole execution (drag-and-drop)
-- **Import `.feature` files** — upload a `.feature` file into any folder; Background block and all Scenarios are parsed and created automatically
-- **Embedded scenarios** — reusable Gherkin snippets referenced via `When call("name")` in other test cases; expanded inline in the detail and execution views
-- **AI generation** — generate Gherkin test cases from a Jira ticket ID or raw acceptance criteria text; uses Gemini Flash 2.5
-- **AI assistant (chat)** — conversational AI assistant scoped to a project; supports multi-turn sessions and optional test case context
-- **Product knowledge (RAG)** — upload documents, Confluence pages, or plain text; top relevant chunks are automatically injected into the AI generation prompt
-- **Generation profiles** — save plain-text writing guidelines (tone, naming conventions, etc.) and select one per generation request
-- **Semantic similarity** — test cases are embedded with `gemini-embedding-001`; similar cases are surfaced on the detail page and duplicate warnings are shown during save
-- **Roles & scopes** — fine-grained per-project access control; roles carry a set of scopes that gate individual API endpoints
+## Workspace Layout
 
----
-
-## Prerequisites
-
-### Local development
-- Node.js 20+
-- PostgreSQL 15+ with the [pgvector](https://github.com/pgvector/pgvector) extension
-- An S3-compatible service (e.g. MinIO) for file storage
-
-### Docker (production / staging)
-- Docker and Docker Compose
-- An S3-compatible service accessible from the containers
-- An [Auth0](https://auth0.com) application (for authentication)
-
----
-
-## Setup
-
-### Option A — Local development
-
-#### 1. Database
-
-Create the database and user, then enable the pgvector extension:
-
-```sql
-CREATE USER testsaurus_dev WITH PASSWORD 'testsaurus_dev';
-CREATE DATABASE testsaurus OWNER testsaurus_dev;
-GRANT ALL ON SCHEMA public TO testsaurus_dev;
-\c testsaurus
-CREATE EXTENSION IF NOT EXISTS vector;
+```text
+testsaurus/
+├── backend/      NestJS API
+├── frontend/     Next.js app
+├── shared/       shared TypeScript types
+├── docs/         markdown documentation
+├── docs-site/    Docusaurus site for docs/
+├── conf/         nginx configs
+└── docker-compose.yml
 ```
 
-#### 2. Install dependencies
+## Scripts
+
+Root scripts are Turbo-powered:
 
 ```bash
-npm install
+npm run dev            # turbo dev
+npm run build          # turbo build
+npm run test           # turbo test
+
+npm run dev:backend
+npm run dev:frontend
+npm run dev:docs
+
+npm run build:backend
+npm run build:frontend
+npm run test:backend
+npm run test:frontend
 ```
 
-#### 3. Configure environment
-
-```bash
-cp backend/.env.example backend/.env
-```
-
-Key variables:
-
-| Variable | Default | Description |
-|---|---|---|
-| `DB_*` | see `.env.example` | PostgreSQL connection |
-| `S3_ENDPOINT` / `S3_ACCESS_KEY` / `S3_SECRET_KEY` / `S3_BUCKET` | — | S3-compatible file storage |
-| `GOOGLE_API_KEY` | _(empty)_ | Enables AI generation and semantic search |
-| `JIRA_BASE_URL` / `JIRA_USER_EMAIL` / `JIRA_API_TOKEN` | _(empty)_ | Jira/Confluence integration |
-| `CONFLUENCE_BASE_URL` | _(falls back to `JIRA_BASE_URL`)_ | Confluence base URL if different from Jira |
-
-#### 4. Run
-
-```bash
-npm run dev
-```
+Default local URLs:
 
 | Service | URL |
 |---|---|
-| Frontend | http://localhost:3000 |
-| Backend API | http://localhost:3001/api/v1 |
+| Frontend | `http://localhost:3000` |
+| Backend API | `http://localhost:3001/api/v1` |
+| Swagger | `http://localhost:3001/api/docs` |
+| Docs site | `http://localhost:3005/docs/` |
 
-The database schema is created automatically on first start (`synchronize: true`).
+## Current Workspace Status
 
----
+The repository is active but not fully green at the moment:
 
-### Option B — Docker Compose
+- `backend` currently depends on `@testsaurus/shared`, but the shared package is not yet wired cleanly into the backend build/test flow.
+- `frontend` still has a type-export issue around `@/types` during production build.
+- `frontend` test coverage is still a placeholder.
+- `frontend` linting is not fully configured yet and `next lint` prompts interactively.
 
-The `docker-compose.yml` runs PostgreSQL (with pgvector), the backend, and the frontend. S3 storage must be provided externally.
+These are current repository facts, not intended production-state guarantees.
 
-#### 1. Configure `.env` in the project root
+## Core Features
 
-A `.env` file is already provided. Fill in the required values:
+- Projects and nested folders for organizing Gherkin test cases
+- Folder-level `Background` support inherited by descendant test cases
+- Test case metadata, tags, status, and priority
+- Embedded scenarios (`isEmbedded`) for reusable Gherkin snippets
+- Manual test runs with per-step execution state and attachments
+- Jira comment posting from test run items
+- Product knowledge ingestion from text, files, and Confluence
+- AI generation from raw acceptance criteria or Jira tickets
+- Project-scoped AI chat with session history, references, and proposal payloads
+- Semantic similarity search and re-embedding support
+- Roles, scopes, project membership, and super-admin behavior
+- Audit log for key entity changes
 
-| Variable | Required | Description |
-|---|---|---|
-| `FRONTEND_URL` | yes | Public URL of the frontend (used for CORS) |
-| `S3_ENDPOINT` / `S3_ACCESS_KEY` / `S3_SECRET_KEY` / `S3_BUCKET` | yes | S3-compatible file storage |
-| `AUTH0_SECRET` / `AUTH0_ISSUER_BASE_URL` / `AUTH0_CLIENT_ID` / `AUTH0_CLIENT_SECRET` | yes | Auth0 application credentials |
-| `AUTH0_BASE_URL` | yes | Public URL of the frontend (Auth0 callback base) |
-| `GOOGLE_API_KEY` | no | Enables AI generation and semantic search |
-| `JIRA_BASE_URL` / `JIRA_USER_EMAIL` / `JIRA_API_TOKEN` | no | Jira/Confluence integration |
+## Authentication And Authorization
 
-The `NEXT_PUBLIC_API_URL` build arg is hardcoded in `docker-compose.yml` — edit it there if your backend URL differs.
+Current auth is split across frontend and backend:
 
-#### 2. Start
+- The frontend uses Auth0 sessions via `@auth0/nextjs-auth0`.
+- `frontend/src/app/layout.tsx` obtains an Auth0 access token for authenticated users.
+- `UserProvider` stores that bearer token in the frontend API client and syncs the authenticated user to the backend with `POST /users/sync`.
+- The frontend API client sends `Authorization: Bearer <token>` on API requests.
+- The backend `AuthGuard` validates the JWT against the Auth0 issuer, audience, and JWKS, then resolves the local user from `payload.sub`.
+- `@AllowNewUser()` allows first-time user sync before the local user record exists.
 
-```bash
-docker compose up -d
-```
+This is the current implementation and should be treated as the active auth design in the repository.
 
----
+Authorization on the backend is scope-based:
 
-## Project Structure
+- `User.isSuperAdmin` bypasses project scope checks
+- `@RequireScope(scope, entityType?)` protects endpoints
+- `ProjectScopeGuard` resolves project ownership from route params or entity lookups
 
-```
-testsaurus/
-├── backend/                    # NestJS 10 REST API
-│   ├── src/
-│   │   ├── database/           # TypeORM connection + entity registry
-│   │   ├── common/             # Guards, decorators, interceptors, filters
-│   │   ├── projects/           # Projects + dashboard stats
-│   │   ├── folders/            # Folder tree (description, background)
-│   │   ├── test-cases/         # Test cases, metadata, tags, embeddings
-│   │   ├── metadata/           # TestCase key-value metadata
-│   │   ├── tags/               # Project-scoped tags
-│   │   ├── test-runs/          # Test runs, items, artifacts
-│   │   ├── users/              # Users, project members, roles
-│   │   ├── roles/              # Role definitions with scope arrays
-│   │   ├── ai-generation/      # Gemini-powered test case generation
-│   │   ├── ai-chat/            # Conversational AI assistant (sessions + messages)
-│   │   ├── generation-profiles/# Writing guidelines for AI generation
-│   │   ├── product-knowledge/  # Document ingestion + RAG chunks
-│   │   ├── embedding/          # Shared embedding service (pgvector)
-│   │   ├── jira/               # Jira/Confluence API integration
-│   │   ├── storage/            # S3-compatible file storage service
-│   │   └── audit-log/          # Audit trail
-│   └── uploads/                # Uploaded artifacts (served as static files in dev)
-│
-├── frontend/                   # Next.js 15 (App Router)
-│   └── src/
-│       ├── app/                # Pages / routes
-│       ├── components/         # UI components
-│       │   ├── ai/             # GenerateFromJiraModal
-│       │   ├── editor/         # CodeMirror Gherkin editor
-│       │   ├── embedded-scenarios/ # EmbeddedScenarioForm
-│       │   ├── folders/        # FolderDetail, FolderForm
-│       │   ├── layout/         # Sidebar, TopBar
-│       │   ├── projects/       # ProjectDashboard, ProjectForm
-│       │   ├── search/         # SearchDialog (Cmd+K)
-│       │   ├── settings/       # JiraSettingsForm, ConfluenceSettingsForm
-│       │   ├── test-cases/     # TestCaseDetail, TestCaseForm, …
-│       │   ├── test-runs/      # TestRunDetail, TestRunForm, …
-│       │   └── ui/             # Shared primitives (Button, Badge, Dialog, …)
-│       ├── lib/
-│       │   ├── api/            # Typed API clients
-│       │   └── gherkin.ts      # Gherkin parsing utilities
-│       ├── store/              # Zustand global state
-│       └── types/              # Shared TypeScript interfaces
-│
-└── package.json                # npm workspaces root
-```
+## Environment
 
----
+### Root `.env`
 
-## Tech Stack
+`docker-compose.yml` reads the root `.env`. See `.env.example` for the current shape.
 
-| Layer | Technology |
-|---|---|
-| Backend framework | NestJS 10 |
-| ORM | TypeORM 0.3 |
-| Database | PostgreSQL + pgvector |
-| Frontend framework | Next.js 15 (App Router) |
-| Styling | Tailwind CSS |
-| State management | Zustand |
-| Gherkin editor | CodeMirror 6 |
-| Validation | class-validator + class-transformer |
-| AI / Embeddings | Google Gemini (`gemini-2.5-flash`, `gemini-embedding-001`) |
-| File storage | S3-compatible (MinIO in dev) |
+Key groups:
 
----
+- General: `NODE_ENV`, `FRONTEND_PORT`, `BACKEND_PORT`, `FRONTEND_URL`
+- Database: `DB_PORT`, `DB_USERNAME`, `DB_PASSWORD`, `DB_NAME`
+- Storage: `S3_ENDPOINT`, `S3_ACCESS_KEY`, `S3_SECRET_KEY`, `S3_BUCKET`, `S3_REGION`
+- AI: `GOOGLE_API_KEY`
+- Jira / Confluence: `JIRA_BASE_URL`, `JIRA_USER_EMAIL`, `JIRA_API_TOKEN`, `CONFLUENCE_BASE_URL`
+- Frontend Auth0: `APP_BASE_URL`, `AUTH0_DOMAIN`, `AUTH0_CLIENT_ID`, `AUTH0_CLIENT_SECRET`, `AUTH0_SECRET`
 
-## Data Model (summary)
+### Frontend local env
 
-```
-Project
-  └── Folder (tree, self-referential)
-        background: Gherkin text (Cucumber Background concept)
-        └── TestCase
-              content: Gherkin scenario text
-              isEmbedded: true for reusable embedded scenarios
-              → tags, metadata (key-value)
-              → embedding (pgvector, 768-dim)
+For standalone frontend development, `frontend/.env.local` uses:
 
-TestRun
-  └── TestRunItem  (one per TestCase)
-        stepStatuses: JSON  (per-step pass/fail/skip)
-        └── TestRunArtifact  (files, attached to item or specific step)
+- `NEXT_PUBLIC_API_URL`
 
-KnowledgeDocument
-  └── KnowledgeChunk  (1500-char chunks, pgvector embeddings)
+## Docker Compose Notes
 
-User → ProjectMember → Role (scopes[])
-GenerationProfile  (plain-text writing guidelines per project)
-```
+Current `docker-compose.yml` includes:
 
----
+- `postgres`
+- `backend`
+- `frontend`
+- `docs-site`
 
-## Key Concepts
+Current compose facts:
 
-### Folder = Feature file
-A folder represents a Cucumber `.feature` file. Its **Background** field stores Gherkin preconditions that logically apply to all scenarios (test cases) inside it. When viewing a test case, the nearest ancestor background is shown automatically.
+- PostgreSQL uses `pgvector/pgvector:0.8.2-pg18-trixie`
+- PostgreSQL is exposed on host port `5433`
+- `frontend` bakes `NEXT_PUBLIC_API_URL` as a build arg
+- `backend` expects S3 connectivity through the configured endpoint
+- compose references an external network: `minio_minionetwork`
 
-### Test case = Scenario
-Each test case stores a single Gherkin `Scenario` or `Scenario Outline` block. The `content` field is plain Gherkin text edited with syntax highlighting.
+The frontend also rewrites `/docs` requests to the docs-site service.
 
-### Import `.feature`
-On any folder detail page, click **Import .feature** to upload an existing feature file. The parser extracts the `Background:` block (saved to the folder) and creates one test case per `Scenario:` / `Scenario Outline:`.
+## Documentation
 
-### Manual test execution
-A test run selects a set of test cases and lets testers execute them step by step. For each test case, the execution view merges the folder Background steps with the Scenario steps and lets the tester mark each step as Pass, Fail, or Skip. The overall item status is auto-derived. Files can be attached to individual steps or to the overall execution via drag-and-drop.
+Main docs live in:
 
-### Embedded scenarios
-Test cases with `isEmbedded = true` are reusable Gherkin snippets. Reference them in any other test case with `When call("scenario title")`. The detail view and execution view expand the call inline. Embedded scenarios are excluded from semantic similarity search.
+- `docs/intro.md`
+- `docs/backend/overview.md`
+- `docs/frontend/overview.md`
+- `docs/infrastructure.md`
+- `docs/user-guide.md`
 
-### AI generation
-Open the generation modal (`✦` button or Jira icon in the toolbar), paste acceptance criteria text or enter a Jira ticket ID, optionally pick a generation profile, and Testsaurus generates a set of Gherkin scenarios. The pipeline retrieves the top-3 most relevant product knowledge chunks (RAG) and a sample of existing test cases to guide the model. Requires `GOOGLE_API_KEY`.
+Agent-oriented repo guides:
 
-### Product knowledge
-Upload `.pdf` / `.txt` files, paste plain text, or import a Confluence page. Documents are split into overlapping 1500-character chunks and embedded with `gemini-embedding-001`. During AI generation the most relevant chunks are automatically retrieved and injected as context — no manual selection needed.
-
-### Roles & scopes
-Each project member has one or more roles. A role carries a list of scopes (e.g. `WRITE_TEST_CASES`, `READ_TEST_RUNS`). API endpoints are guarded by `@RequireScope`. SuperAdmin users bypass all scope checks.
-
-### AI assistant (chat)
-Each project has a multi-turn conversational AI assistant. Users create sessions and send messages; the backend uses Gemini to answer questions about the project's test cases. An optional `context.testCaseId` parameter scopes the conversation to a specific test case.
+- `AGENTS.md`
+- `CLAUDE.md`

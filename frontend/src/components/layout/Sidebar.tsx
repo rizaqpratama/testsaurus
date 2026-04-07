@@ -3,6 +3,8 @@
 import { useState, useEffect, useRef } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
+import { Menu, PanelLeftClose } from 'lucide-react';
+import Button from '@/components/ui/Button';
 import { useAppStore } from '@/store';
 import { projectsApi } from '@/lib/api/projects';
 import { foldersApi } from '@/lib/api/folders';
@@ -11,6 +13,7 @@ import { useHasScope } from '@/lib/useProjectScope';
 import { Scope } from '@/lib/scopes';
 import type { Project, Folder } from '@/types';
 import { cn } from '@/lib/cn';
+import { version as testsaurusVersion } from '../../../package.json';
 
 // ─── Icons ────────────────────────────────────────────────────────────────────
 
@@ -232,9 +235,9 @@ function ProjectNav({ project, folders, isSuperAdmin }: {
   const isTestCases = pathname.includes('/test-cases');
   const isTestRuns = pathname.includes('/test-runs');
   const isEmbedded = pathname.includes('/embedded-scenarios');
-  const isMembers = pathname.includes('/members');
   const isGenProfiles = pathname.includes('/generation-profiles');
   const isKnowledge = pathname.includes('/knowledge');
+  const isProjectSettings = pathname.includes(`/projects/${project.id}/settings`);
 
   return (
     <div className="space-y-0.5">
@@ -291,15 +294,6 @@ function ProjectNav({ project, folders, isSuperAdmin }: {
         isActive={isEmbedded}
       />
 
-      {isSuperAdmin && (
-        <NavItem
-          href={`/projects/${project.id}/members`}
-          icon={<IconUsers className="w-4 h-4" />}
-          label="Members"
-          isActive={isMembers}
-        />
-      )}
-
       {(isSuperAdmin || canWriteTestCases) && (
         <NavItem
           href={`/projects/${project.id}/generation-profiles`}
@@ -315,6 +309,15 @@ function ProjectNav({ project, folders, isSuperAdmin }: {
           icon={<IconKnowledge className="w-4 h-4" />}
           label="Product Knowledge"
           isActive={isKnowledge}
+        />
+      )}
+
+      {isSuperAdmin && (
+        <NavItem
+          href={`/projects/${project.id}/settings`}
+          icon={<IconSettings className="w-4 h-4" />}
+          label="Project Settings"
+          isActive={isProjectSettings}
         />
       )}
 
@@ -502,11 +505,9 @@ export default function Sidebar() {
   if (sidebarCollapsed) {
     return (
       <div className="w-12 border-r border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 flex flex-col items-center py-3 gap-4">
-        <button onClick={toggleSidebar} className="text-gray-400 dark:text-gray-500 hover:text-gray-600 dark:hover:text-gray-300">
-          <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 6h16M4 12h16M4 18h16" />
-          </svg>
-        </button>
+        <Button variant="ghost" size="icon-sm" className="text-muted-foreground hover:text-foreground" onClick={toggleSidebar}>
+          <Menu className="size-5" />
+        </Button>
         {activeProject && (
           <>
             <div className="w-px h-4 bg-gray-200 dark:bg-gray-700" />
@@ -551,11 +552,9 @@ export default function Sidebar() {
           />
           <span className="text-lg font-bold text-brand-600">Testsaurus</span>
         </Link>
-        <button onClick={toggleSidebar} className="text-gray-400 dark:text-gray-500 hover:text-gray-600 dark:hover:text-gray-300">
-          <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M11 19l-7-7 7-7m8 14l-7-7 7-7" />
-          </svg>
-        </button>
+        <Button variant="ghost" size="icon-sm" className="text-muted-foreground hover:text-foreground" onClick={toggleSidebar}>
+          <PanelLeftClose className="size-4" />
+        </Button>
       </div>
 
       {/* Project picker */}
@@ -585,6 +584,20 @@ export default function Sidebar() {
             Select a project to get started
           </p>
         )}
+      </div>
+      <div className="px-4 py-2 border-t border-gray-100 dark:border-gray-800">
+        <p className="text-[11px] text-gray-400 dark:text-gray-500 flex items-center gap-2">
+          <span>Testsaurus v{testsaurusVersion}</span>
+          <span aria-hidden="true">|</span>
+          <a
+            href="https://forms.gle/k6gr8TnLHPu2L7UbA"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="hover:text-brand-500 dark:hover:text-brand-400 underline underline-offset-2"
+          >
+            Feedback
+          </a>
+        </p>
       </div>
     </aside>
   );

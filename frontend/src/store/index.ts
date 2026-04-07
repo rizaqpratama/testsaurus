@@ -19,6 +19,10 @@ export interface AppTab {
   type: 'test-case' | 'folder' | 'page';
 }
 
+function isTestCaseTab(tab: Pick<AppTab, 'type' | 'path'>) {
+  return tab.type === 'test-case' || /\/test-cases\/\d+$/.test(tab.path);
+}
+
 interface SplitViewState {
   open: boolean;
   testCaseId: number | null;
@@ -48,6 +52,8 @@ interface AppState {
   setCurrentProjectScopes: (scopes: string[]) => void;
   openTab: (tab: Omit<AppTab, 'id'>) => void;
   closeTab: (id: string) => void;
+  closeTabsByType: (type: AppTab['type']) => void;
+  closeAllTestCaseTabs: () => void;
   setActiveTab: (id: string) => void;
   openSplitView: (testCaseId: number) => void;
   closeSplitView: () => void;
@@ -84,7 +90,19 @@ export const useAppStore = create<AppState>()(
       openTab: (tab) =>
         set((s) => {
           const existing = s.tabs.find((t) => t.path === tab.path);
-          if (existing) return { activeTabId: existing.id };
+          if (existing) {
+            const tabs = s.tabs.map((t) =>
+              t.id === existing.id
+                ? {
+                    ...t,
+                    title: tab.title,
+                    projectId: tab.projectId,
+                    type: tab.type,
+                  }
+                : t,
+            );
+            return { tabs, activeTabId: existing.id };
+          }
           const newTab: AppTab = { ...tab, id: uuidv4() };
           const updated = [newTab, ...s.tabs].slice(0, 10);
           return { tabs: updated, activeTabId: newTab.id };
@@ -93,6 +111,24 @@ export const useAppStore = create<AppState>()(
         set((s) => {
           const tabs = s.tabs.filter((t) => t.id !== id);
           const activeTabId = s.activeTabId === id ? (tabs[0]?.id ?? null) : s.activeTabId;
+          return { tabs, activeTabId };
+        }),
+      closeTabsByType: (type) =>
+        set((s) => {
+          const tabs = s.tabs.filter((t) => t.type !== type);
+          const activeTabId =
+            s.activeTabId && s.tabs.some((t) => t.id === s.activeTabId && t.type === type)
+              ? (tabs[0]?.id ?? null)
+              : s.activeTabId;
+          return { tabs, activeTabId };
+        }),
+      closeAllTestCaseTabs: () =>
+        set((s) => {
+          const tabs = s.tabs.filter((t) => !isTestCaseTab(t));
+          const activeTabId =
+            s.activeTabId && s.tabs.some((t) => t.id === s.activeTabId && isTestCaseTab(t))
+              ? (tabs[0]?.id ?? null)
+              : s.activeTabId;
           return { tabs, activeTabId };
         }),
       setActiveTab: (id) => set({ activeTabId: id }),

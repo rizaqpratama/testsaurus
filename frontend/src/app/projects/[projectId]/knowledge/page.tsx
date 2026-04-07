@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useEffect, use, useRef } from 'react';
+import { Plus } from 'lucide-react';
 import Link from 'next/link';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
@@ -338,10 +339,10 @@ export default function KnowledgePage({ params }: { params: Promise<{ projectId:
   }
 
   return (
-    <div className="max-w-3xl mx-auto px-6 py-8 flex flex-col gap-6">
+    <div className="mx-auto flex max-w-5xl flex-col gap-6 px-6 py-8">
       <div className="flex items-start justify-between">
         <div>
-          <h1 className="text-xl font-bold text-gray-900 dark:text-gray-100 flex items-center gap-2">
+          <h1 className="flex items-center gap-2 text-lg font-semibold text-gray-900 dark:text-gray-100">
             <span className="text-purple-500">⬡</span>
             Product Knowledge
           </h1>
@@ -351,7 +352,8 @@ export default function KnowledgePage({ params }: { params: Promise<{ projectId:
         </div>
         {!adding && (
           <Button size="sm" onClick={() => setAdding(true)}>
-            + Add document
+            <Plus className="size-3.5" />
+            Add Document
           </Button>
         )}
       </div>

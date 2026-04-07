@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { Plus } from 'lucide-react';
 import { useParams, useRouter } from 'next/navigation';
 import Link from 'next/link';
 import type { TestCase } from '@/types';
@@ -53,21 +54,24 @@ export default function EmbeddedScenariosPage() {
   };
 
   return (
-    <div className="max-w-4xl mx-auto px-4 py-8 space-y-6">
+    <div className="mx-auto flex max-w-5xl flex-col gap-6 px-6 py-8">
       <div className="flex items-center justify-between">
         <div>
           <div className="flex items-center gap-2">
             <svg className="w-5 h-5 text-violet-500" fill="none" viewBox="0 0 24 24" stroke="currentColor">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13.828 10.172a4 4 0 00-5.656 0l-4 4a4 4 0 105.656 5.656l1.102-1.101m-.758-4.899a4 4 0 005.656 0l4-4a4 4 0 00-5.656-5.656l-1.1 1.1" />
             </svg>
-            <h1 className="text-xl font-semibold text-gray-900 dark:text-gray-100">Embedded Scenarios</h1>
+            <h1 className="text-lg font-semibold text-gray-900 dark:text-gray-100">Embedded Scenarios</h1>
           </div>
           <p className="text-sm text-gray-500 dark:text-gray-400 mt-0.5">
             Reusable step sequences callable via <code className="font-mono text-xs bg-gray-100 dark:bg-gray-800 px-1 rounded">When call("name")</code>
           </p>
         </div>
         <Link href={`/projects/${pid}/embedded-scenarios/new`}>
-          <Button>New Embedded Scenario</Button>
+          <Button size="sm">
+            <Plus className="size-3.5" />
+            New Embedded Scenario
+          </Button>
         </Link>
       </div>
 

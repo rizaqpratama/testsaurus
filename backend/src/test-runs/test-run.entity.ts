@@ -10,8 +10,7 @@ import {
 } from 'typeorm';
 import { Project } from '../projects/project.entity';
 import { TestRunItem } from './test-run-item.entity';
-
-export type TestRunStatus = 'not_started' | 'in_progress' | 'completed';
+import { TestRunStatus } from '@testsaurus/shared';
 
 @Entity('test_runs')
 export class TestRun {

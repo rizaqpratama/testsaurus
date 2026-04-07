@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useEffect } from 'react';
+import { Plus } from 'lucide-react';
 import { useParams } from 'next/navigation';
 import Link from 'next/link';
 import { foldersApi } from '@/lib/api/folders';
@@ -35,7 +36,7 @@ export default function TestCasesPage() {
   }, [projectId]);
 
   return (
-    <div className="p-6 max-w-5xl mx-auto flex flex-col gap-4">
+    <div className="mx-auto flex max-w-5xl flex-col gap-6 px-6 py-8">
       <div className="flex items-center justify-between">
         <div>
           <h1 className="text-lg font-semibold text-gray-900 dark:text-gray-100">Test Cases</h1>
@@ -46,9 +47,17 @@ export default function TestCasesPage() {
             </p>
           )}
         </div>
-        <Link href={`/projects/${projectId}/test-cases/new`}>
-          <Button size="sm">+ New Test Case</Button>
-        </Link>
+        <div className="flex items-center gap-2">
+          <Link href={`/projects/${projectId}/cucumber-import`}>
+            <Button size="sm" variant="secondary">Import from Cucumber Studio</Button>
+          </Link>
+          <Link href={`/projects/${projectId}/test-cases/new`}>
+            <Button size="sm">
+              <Plus className="size-3.5" />
+              New Test Case
+            </Button>
+          </Link>
+        </div>
       </div>
 
       <div className="bg-white dark:bg-gray-900 rounded-xl border border-gray-200 dark:border-gray-700 p-3 min-h-48">
