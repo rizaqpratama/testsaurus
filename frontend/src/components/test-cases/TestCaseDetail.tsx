@@ -533,23 +533,40 @@ function ContentDiff({ oldVal, newVal }: { oldVal: string; newVal: string }) {
 function ChangeHistoryPanel({ testCaseId, projectId }: { testCaseId: number; projectId: number }) {
   const [entries, setEntries] = useState<AuditLogEntry[]>([]);
   const [loaded, setLoaded] = useState(false);
+  const [open, setOpen] = useState(false);
 
-  useEffect(() => {
-    auditLogsApi
-      .listForEntity(projectId, 'TestCase', testCaseId, 5)
-      .then((r) => setEntries(r.data))
-      .catch(() => {})
-      .finally(() => setLoaded(true));
-  }, [testCaseId, projectId]);
-
-  if (loaded && entries.length === 0) return null;
+  function toggle() {
+    if (!open && !loaded) {
+      auditLogsApi
+        .listForEntity(projectId, 'TestCase', testCaseId, 5)
+        .then((r) => setEntries(r.data))
+        .catch(() => {})
+        .finally(() => setLoaded(true));
+    }
+    setOpen((v) => !v);
+  }
 
   return (
     <div className="flex flex-col gap-2">
-      <h2 className="text-sm font-semibold text-gray-700 dark:text-gray-300">Change History</h2>
+      <button
+        type="button"
+        className="flex items-center gap-2 text-sm font-semibold text-gray-700 dark:text-gray-300 w-fit"
+        onClick={toggle}
+      >
+        <svg
+          className={`w-3.5 h-3.5 transition-transform text-gray-400 ${open ? 'rotate-90' : ''}`}
+          fill="none" viewBox="0 0 24 24" stroke="currentColor"
+        >
+          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
+        </svg>
+        Change History
+      </button>
+      {open && (
       <div className="rounded-lg border border-border overflow-hidden divide-y divide-border">
         {!loaded ? (
           <p className="px-4 py-3 text-xs text-muted-foreground">Loading…</p>
+        ) : entries.length === 0 ? (
+          <p className="px-4 py-3 text-xs text-muted-foreground">No history found.</p>
         ) : (
           entries.map((entry) => {
             const actor = entry.actor?.name ?? entry.actorSub ?? 'System';
@@ -624,6 +641,7 @@ function ChangeHistoryPanel({ testCaseId, projectId }: { testCaseId: number; pro
           })
         )}
       </div>
+      )}
     </div>
   );
 }
