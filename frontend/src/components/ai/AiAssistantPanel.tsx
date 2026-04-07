@@ -9,6 +9,7 @@ import type {
   ChatSession,
   FolderOption,
   PendingProposalsPayload,
+  PendingTestCaseUpdatePayload,
   PendingTestRunPayload,
 } from '@/lib/api/ai-chat';
 import { cn } from '@/lib/cn';
@@ -19,6 +20,7 @@ import MessageActions from './MessageActions';
 import MessageBubble from './MessageBubble';
 import ProposalReviewCard from './ProposalReviewCard';
 import SessionList from './SessionList';
+import TestCaseUpdateReviewCard from './TestCaseUpdateReviewCard';
 import TestRunReviewCard from './TestRunReviewCard';
 import { parseTestCaseIdFromPath } from './utils';
 
@@ -39,6 +41,7 @@ export default function AiAssistantPanel() {
   const [pendingProposalsMap, setPendingProposalsMap] = useState<Map<number, PendingProposalsPayload>>(new Map());
   const [pendingFolderOptionsMap, setPendingFolderOptionsMap] = useState<Map<number, FolderOption[]>>(new Map());
   const [pendingTestRunMap, setPendingTestRunMap] = useState<Map<number, PendingTestRunPayload>>(new Map());
+  const [pendingTestCaseUpdateMap, setPendingTestCaseUpdateMap] = useState<Map<number, PendingTestCaseUpdatePayload>>(new Map());
   const [regeneratingMessageId, setRegeneratingMessageId] = useState<number | null>(null);
 
   const messagesEndRef = useRef<HTMLDivElement>(null);
@@ -63,6 +66,7 @@ export default function AiAssistantPanel() {
     setPendingProposalsMap(new Map());
     setPendingFolderOptionsMap(new Map());
     setPendingTestRunMap(new Map());
+    setPendingTestCaseUpdateMap(new Map());
   }, []);
 
   const loadSessions = useCallback(async () => {
@@ -151,6 +155,7 @@ export default function AiAssistantPanel() {
         pendingProposals,
         pendingFolderOptions,
         pendingTestRun,
+        pendingTestCaseUpdate,
       } = res.data;
 
       const assistantMsg: ChatMessage = {
@@ -185,6 +190,14 @@ export default function AiAssistantPanel() {
         setPendingTestRunMap((prev) => {
           const next = new Map(prev);
           next.set(messageId, pendingTestRun);
+          return next;
+        });
+      }
+
+      if (pendingTestCaseUpdate) {
+        setPendingTestCaseUpdateMap((prev) => {
+          const next = new Map(prev);
+          next.set(messageId, pendingTestCaseUpdate);
           return next;
         });
       }
@@ -259,6 +272,7 @@ export default function AiAssistantPanel() {
         pendingProposals,
         pendingFolderOptions,
         pendingTestRun,
+        pendingTestCaseUpdate,
       } = res.data;
 
       const newMsg: ChatMessage = {
@@ -288,6 +302,12 @@ export default function AiAssistantPanel() {
         const next = new Map(prev);
         next.delete(messageId);
         if (pendingTestRun) next.set(newMsgId, pendingTestRun);
+        return next;
+      });
+      setPendingTestCaseUpdateMap((prev) => {
+        const next = new Map(prev);
+        next.delete(messageId);
+        if (pendingTestCaseUpdate) next.set(newMsgId, pendingTestCaseUpdate);
         return next;
       });
     } catch {
@@ -424,7 +444,7 @@ export default function AiAssistantPanel() {
                 {messages.length === 0 && !loading && (
                   <div className="flex flex-col gap-3">
                     <p className="pt-2 text-center text-xs text-gray-500 dark:text-gray-400">
-                      I can search test cases, check coverage, suggest test runs, and generate new test cases from AC or Jira tickets.
+                      I can search test cases, improve existing ones with your approval, check coverage, suggest test runs, and generate new test cases from AC or Jira tickets.
                     </p>
                     <div className="mt-1 flex flex-col gap-1.5">
                       {SUGGESTED_PROMPTS.map((prompt) => (
@@ -488,6 +508,18 @@ export default function AiAssistantPanel() {
                         projectId={projectId}
                         onDismiss={() =>
                           setPendingTestRunMap((prev) => {
+                            const next = new Map(prev);
+                            next.delete(message.id);
+                            return next;
+                          })
+                        }
+                      />
+                    )}
+                    {message.role === 'assistant' && pendingTestCaseUpdateMap.has(message.id) && (
+                      <TestCaseUpdateReviewCard
+                        payload={pendingTestCaseUpdateMap.get(message.id)!}
+                        onDismiss={() =>
+                          setPendingTestCaseUpdateMap((prev) => {
                             const next = new Map(prev);
                             next.delete(message.id);
                             return next;

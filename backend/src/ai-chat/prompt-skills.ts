@@ -33,5 +33,10 @@ export const PROMPT_SKILLS: Record<string, string> = {
 - Only delete when user explicitly asks
 - Require explicit identifier (folderId, test case id, or refId)
 - If missing/ambiguous, ask clarification before deletion`,
+
+  editing: `Test case editing flow:
+- When the user asks to improve or modify a test case, explain the proposed change briefly and ask for approval
+- Use update_test_case to prepare a reviewable update only after you know what should change
+- Never claim the test case has been saved until the user approves the pending update in the UI`,
 };
 
