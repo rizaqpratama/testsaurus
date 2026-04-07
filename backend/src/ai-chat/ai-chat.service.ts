@@ -60,6 +60,31 @@ export interface PendingTestRunPayload {
   context: string;
 }
 
+export interface PendingTestCaseUpdatePayload {
+  testCase: {
+    id: number;
+    projectId: number;
+    refId?: string;
+    title: string;
+  };
+  current: {
+    title: string;
+    content: string;
+    status: string;
+    priority: string;
+    isEmbedded: boolean;
+  };
+  proposed: {
+    title: string;
+    content: string;
+    status: string;
+    priority: string;
+    isEmbedded: boolean;
+  };
+  changedFields: string[];
+  reason?: string;
+}
+
 export interface SendMessageResult {
   reply: string;
   references: MessageReference[];
@@ -68,6 +93,7 @@ export interface SendMessageResult {
   pendingProposals?: PendingProposalsPayload;
   pendingFolderOptions?: FolderOption[];
   pendingTestRun?: PendingTestRunPayload;
+  pendingTestCaseUpdate?: PendingTestCaseUpdatePayload;
 }
 
 @Injectable()
@@ -207,13 +233,14 @@ export class AiChatService {
     const jiraCreds = await this.resolveJiraCreds(userId);
     const lastUserForRegen = [...historyBeforeRegen].reverse().find((m) => m.role === 'user');
     const prompt = this.promptComposer.compose({ userMessage: lastUserForRegen?.content ?? '', pathname: undefined });
-    const { reply, references, knowledgeReferences, pendingProposals, pendingFolderOptions, pendingTestRun } = await this.runAgentLoop(
+    const { reply, references, knowledgeReferences, pendingProposals, pendingFolderOptions, pendingTestRun, pendingTestCaseUpdate } = await this.runAgentLoop(
       session.projectId,
       session.id,
       contents,
       userId,
       lastUserForRegen?.content ?? '',
       prompt,
+      undefined,
       jiraCreds,
     );
 
@@ -229,7 +256,7 @@ export class AiChatService {
 
     await this.sessionRepo.update(session.id, { updatedAt: new Date() });
 
-    return { reply, references, knowledgeReferences, messageId: assistantMsg.id, pendingProposals, pendingFolderOptions, pendingTestRun };
+    return { reply, references, knowledgeReferences, messageId: assistantMsg.id, pendingProposals, pendingFolderOptions, pendingTestRun, pendingTestCaseUpdate };
   }
 
   async deleteSession(sessionId: number, userId: number): Promise<void> {
@@ -303,13 +330,14 @@ export class AiChatService {
     const prompt = this.promptComposer.compose({ userMessage: content, pathname: context?.pathname });
 
     // 8. Run agentic tool-use loop
-    const { reply, references, knowledgeReferences, pendingProposals, pendingFolderOptions, pendingTestRun } = await this.runAgentLoop(
+    const { reply, references, knowledgeReferences, pendingProposals, pendingFolderOptions, pendingTestRun, pendingTestCaseUpdate } = await this.runAgentLoop(
       session.projectId,
       sessionId,
       contents,
       userId,
       content,
       prompt,
+      context?.testCaseId,
       jiraCreds,
     );
 
@@ -330,7 +358,7 @@ export class AiChatService {
       this.generateAndSaveTitle(sessionId, content, reply);
     }
 
-    return { reply, references, knowledgeReferences, messageId: assistantMsg.id, pendingProposals, pendingFolderOptions, pendingTestRun };
+    return { reply, references, knowledgeReferences, messageId: assistantMsg.id, pendingProposals, pendingFolderOptions, pendingTestRun, pendingTestCaseUpdate };
   }
 
   // ── Agentic loop ──────────────────────────────────────────────────────────
@@ -342,13 +370,15 @@ export class AiChatService {
     actorId: number,
     userMessage: string,
     systemPrompt: string,
+    activeTestCaseId?: number,
     jiraCreds?: { token: string; baseUrl: string; userEmail?: string },
-  ): Promise<{ reply: string; references: MessageReference[]; knowledgeReferences: KnowledgeReference[]; pendingProposals?: PendingProposalsPayload; pendingFolderOptions?: FolderOption[]; pendingTestRun?: PendingTestRunPayload }> {
+  ): Promise<{ reply: string; references: MessageReference[]; knowledgeReferences: KnowledgeReference[]; pendingProposals?: PendingProposalsPayload; pendingFolderOptions?: FolderOption[]; pendingTestRun?: PendingTestRunPayload; pendingTestCaseUpdate?: PendingTestCaseUpdatePayload }> {
     const allReferences: MessageReference[] = [];
     const allKnowledgeRefs = new Map<number, KnowledgeReference>();
     let pendingProposals: PendingProposalsPayload | undefined;
     let pendingFolderOptions: FolderOption[] | undefined;
     let pendingTestRun: PendingTestRunPayload | undefined;
+    let pendingTestCaseUpdate: PendingTestCaseUpdatePayload | undefined;
     const MAX_ROUNDS = 7;
 
     for (let round = 0; round < MAX_ROUNDS; round++) {
@@ -365,7 +395,7 @@ export class AiChatService {
 
       if (!functionCalls || functionCalls.length === 0) {
         const reply = response.text ?? '';
-        return { reply, references: this.deduplicateReferences(allReferences), knowledgeReferences: [...allKnowledgeRefs.values()], pendingProposals, pendingFolderOptions, pendingTestRun };
+        return { reply, references: this.deduplicateReferences(allReferences), knowledgeReferences: [...allKnowledgeRefs.values()], pendingProposals, pendingFolderOptions, pendingTestRun, pendingTestCaseUpdate };
       }
 
       // Append model's tool-call turn
@@ -375,12 +405,13 @@ export class AiChatService {
       // Execute tools and build function-response turn
       const responseParts: Part[] = [];
       for (const fc of functionCalls) {
-        const result = await this.executeTool(projectId, sessionId, fc.name!, fc.args ?? {}, actorId, userMessage, jiraCreds);
+        const result = await this.executeTool(projectId, sessionId, fc.name!, fc.args ?? {}, actorId, userMessage, activeTestCaseId, jiraCreds);
         if (result.references) allReferences.push(...result.references);
         if (result.knowledgeReferences) result.knowledgeReferences.forEach((r) => allKnowledgeRefs.set(r.id, r));
         if (result.pendingProposals) pendingProposals = result.pendingProposals;
         if (result.pendingFolderOptions) pendingFolderOptions = result.pendingFolderOptions;
         if (result.pendingTestRun) pendingTestRun = result.pendingTestRun;
+        if (result.pendingTestCaseUpdate) pendingTestCaseUpdate = result.pendingTestCaseUpdate;
         responseParts.push({
           functionResponse: {
             name: fc.name,
@@ -400,6 +431,7 @@ export class AiChatService {
       pendingProposals,
       pendingFolderOptions,
       pendingTestRun,
+      pendingTestCaseUpdate,
     };
   }
 
@@ -412,8 +444,9 @@ export class AiChatService {
     args: Record<string, unknown>,
     actorId: number,
     userMessage: string,
+    activeTestCaseId?: number,
     jiraCreds?: { token: string; baseUrl: string; userEmail?: string },
-  ): Promise<{ output: string; references?: MessageReference[]; knowledgeReferences?: KnowledgeReference[]; pendingProposals?: PendingProposalsPayload; pendingFolderOptions?: FolderOption[]; pendingTestRun?: PendingTestRunPayload }> {
+  ): Promise<{ output: string; references?: MessageReference[]; knowledgeReferences?: KnowledgeReference[]; pendingProposals?: PendingProposalsPayload; pendingFolderOptions?: FolderOption[]; pendingTestRun?: PendingTestRunPayload; pendingTestCaseUpdate?: PendingTestCaseUpdatePayload }> {
     switch (name) {
       case 'search_test_cases': {
         const query = String(args.query ?? '');
@@ -638,6 +671,69 @@ export class AiChatService {
         }
       }
 
+      case 'update_test_case': {
+        const idArg = args.id !== undefined ? Number(args.id) : null;
+        const refIdArg = args.refId !== undefined ? String(args.refId).trim() : null;
+        const targetId = idArg || activeTestCaseId || null;
+
+        if (!targetId && !refIdArg) {
+          return { output: 'To update a test case, provide id or refId, or open the target test case first.' };
+        }
+
+        const tc = targetId
+          ? await this.testCasesService.findOne(targetId).catch(() => null)
+          : refIdArg
+          ? await this.fetchFullTestCaseByRefId(refIdArg, projectId)
+          : null;
+
+        if (!tc || tc.projectId !== projectId || tc.isEmbedded) {
+          return { output: 'Test case not found in this project.' };
+        }
+
+        const proposed = {
+          title: args.title !== undefined ? String(args.title) : tc.title,
+          content: args.content !== undefined ? String(args.content) : tc.content,
+          status: args.status !== undefined ? String(args.status) : tc.status,
+          priority: args.priority !== undefined ? String(args.priority) : tc.priority,
+          isEmbedded: args.isEmbedded !== undefined ? Boolean(args.isEmbedded) : tc.isEmbedded,
+        };
+
+        const changedFields = [
+          proposed.title !== tc.title ? 'title' : null,
+          proposed.content !== tc.content ? 'content' : null,
+          proposed.status !== tc.status ? 'status' : null,
+          proposed.priority !== tc.priority ? 'priority' : null,
+          proposed.isEmbedded !== tc.isEmbedded ? 'isEmbedded' : null,
+        ].filter((field): field is string => Boolean(field));
+
+        if (changedFields.length === 0) {
+          return { output: `No changes detected for ${tc.refId ?? `test case #${tc.id}`}.` };
+        }
+
+        return {
+          output: `Prepared a proposed update for ${tc.refId ?? `test case #${tc.id}`}. The user must review and approve it before any changes are saved.`,
+          references: [{ id: tc.id, refId: tc.refId ?? `TC-${tc.id}`, title: tc.title }],
+          pendingTestCaseUpdate: {
+            testCase: {
+              id: tc.id,
+              projectId: tc.projectId,
+              refId: tc.refId,
+              title: tc.title,
+            },
+            current: {
+              title: tc.title,
+              content: tc.content,
+              status: tc.status,
+              priority: tc.priority,
+              isEmbedded: tc.isEmbedded,
+            },
+            proposed,
+            changedFields,
+            ...(args.reason !== undefined ? { reason: String(args.reason) } : {}),
+          },
+        };
+      }
+
       case 'delete_test_case': {
         const idArg = args.id !== undefined ? Number(args.id) : null;
         const refIdArg = args.refId !== undefined ? String(args.refId).trim() : null;
@@ -719,6 +815,15 @@ export class AiChatService {
       [refId, projectId],
     );
     return rows[0] ?? null;
+  }
+
+  private async fetchFullTestCaseByRefId(refId: string, projectId: number) {
+    const rows = await this.dataSource.query<{ id: number }[]>(
+      `SELECT id FROM test_cases WHERE "refId" = $1 AND "projectId" = $2 AND "isEmbedded" = false LIMIT 1`,
+      [refId, projectId],
+    );
+    if (!rows[0]?.id) return null;
+    return this.testCasesService.findOne(rows[0].id).catch(() => null);
   }
 
   private buildPageGuideHint(pathname: string): string {
@@ -933,6 +1038,23 @@ ${content}`,
               content: { type: Type.STRING, description: 'The raw Gherkin content to reformat.' },
             },
             required: ['content'],
+          },
+        },
+        {
+          name: 'update_test_case',
+          description: 'Prepare a reviewed update for a test case. Use this when the user asks you to improve or change a test case. This does not save immediately; the user must approve the update in the UI before it is applied.',
+          parameters: {
+            type: Type.OBJECT,
+            properties: {
+              id: { type: Type.NUMBER, description: 'Numeric ID of the test case to update. Optional when the user is currently viewing the target test case.' },
+              refId: { type: Type.STRING, description: 'RefId of the test case to update, e.g. "TC-12".' },
+              title: { type: Type.STRING, description: 'Optional replacement title.' },
+              content: { type: Type.STRING, description: 'Optional replacement Gherkin content.' },
+              status: { type: Type.STRING, description: 'Optional replacement status: draft, active, or deprecated.' },
+              priority: { type: Type.STRING, description: 'Optional replacement priority: low, medium, high, or critical.' },
+              isEmbedded: { type: Type.BOOLEAN, description: 'Optional replacement embedded-scenario flag.' },
+              reason: { type: Type.STRING, description: 'Optional short explanation of why this change is being proposed.' },
+            },
           },
         },
         {
