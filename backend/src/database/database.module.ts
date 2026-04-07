@@ -19,6 +19,7 @@ import { AiChatSession } from '../ai-chat/ai-chat-session.entity';
 import { AiChatMessage } from '../ai-chat/ai-chat-message.entity';
 import { AiChatFeedback } from '../ai-chat/ai-chat-feedback.entity';
 import { AuditLog } from '../audit-log/audit-log.entity';
+import { CucumberMigrationSkip } from '../cucumber-import/cucumber-migration-skip.entity';
 
 @Module({
   imports: [
@@ -31,7 +32,7 @@ import { AuditLog } from '../audit-log/audit-log.entity';
         username: config.get('DB_USERNAME', 'testsaurus_dev'),
         password: config.get('DB_PASSWORD', 'testsaurus_dev'),
         database: config.get('DB_NAME', 'testsaurus'),
-        entities: [Project, Folder, TestCase, TestCaseMetadata, Tag, TestRun, TestRunItem, TestRunArtifact, User, ProjectMember, Role, GenerationProfile, KnowledgeDocument, AiChatSession, AiChatMessage, AiChatFeedback, AuditLog],
+        entities: [Project, Folder, TestCase, TestCaseMetadata, Tag, TestRun, TestRunItem, TestRunArtifact, User, ProjectMember, Role, GenerationProfile, KnowledgeDocument, AiChatSession, AiChatMessage, AiChatFeedback, AuditLog, CucumberMigrationSkip],
         synchronize: true,
         logger: config.get('NODE_ENV') !== 'production' ? new QueryLogger() : undefined,
         logging: false,

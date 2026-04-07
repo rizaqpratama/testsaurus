@@ -8,15 +8,19 @@
 
 ### Current behavior
 
-The current implementation does **not** verify bearer tokens.
+The current implementation verifies Auth0 bearer tokens through Passport JWT.
 
 It currently:
 
 1. checks for `@SkipAuth()`
-2. reads `req.headers['x-user-sub']`
-3. calls `UsersService.findByAuth0Sub(sub)`
-4. stores the resolved user on `req.user`
-5. throws `401` if the header is missing or the user is not found
+2. runs the `jwt` Passport strategy against the `Authorization: Bearer <token>` header
+3. validates token signature, issuer, and audience using the Auth0 JWKS endpoint
+4. stores the validated payload on `req.jwtPayload`
+5. calls `UsersService.findByAuth0Sub(payload.sub)`
+6. stores the resolved user on `req.user`
+7. throws `401` if the token is missing, invalid, or the user is not found
+
+`@AllowNewUser()` is the exception for first-time sync: it still requires a valid JWT, but it allows `req.user` to remain `null` on `POST /users/sync` so the user record can be created.
 
 This guard should be documented exactly as implemented today.
 

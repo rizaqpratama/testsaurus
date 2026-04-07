@@ -4,7 +4,7 @@
 **Runtime**: React 19  
 **State**: Zustand  
 **Styling**: Tailwind CSS  
-**Auth**: Auth0 session handling in Next.js, backend bridge via `X-User-Sub`
+**Auth**: Auth0 session handling in Next.js, backend API access via Auth0 bearer tokens
 
 ## Directory Structure
 
@@ -48,6 +48,7 @@ frontend/src/
 | `/` | root app entry |
 | `/projects` | project list |
 | `/projects/[projectId]` | dashboard |
+| `/projects/[projectId]/cucumber-import` | import Cucumber Studio scenarios into the project |
 | `/projects/[projectId]/test-cases` | tree/list view |
 | `/projects/[projectId]/test-cases/new` | create test case |
 | `/projects/[projectId]/test-cases/[testCaseId]` | test case detail |
@@ -56,13 +57,19 @@ frontend/src/
 | `/projects/[projectId]/test-runs` | test run list |
 | `/projects/[projectId]/test-runs/new` | create run |
 | `/projects/[projectId]/test-runs/[runId]` | execution view |
+| `/projects/[projectId]/test-runs/[runId]/test-cases/[testCaseId]` | focused execution/detail view for a run item |
 | `/projects/[projectId]/embedded-scenarios` | embedded scenario management |
+| `/projects/[projectId]/embedded-scenarios/new` | create embedded scenario |
+| `/projects/[projectId]/embedded-scenarios/[id]` | embedded scenario detail |
+| `/projects/[projectId]/embedded-scenarios/[id]/edit` | edit embedded scenario |
 | `/projects/[projectId]/generation-profiles` | AI generation profiles |
 | `/projects/[projectId]/knowledge` | product knowledge docs |
+| `/projects/[projectId]/knowledge/[id]` | product knowledge document detail |
 | `/projects/[projectId]/members` | project member management |
+| `/projects/[projectId]/settings` | project settings and member administration |
 | `/admin/users` | global user administration |
 | `/admin/roles` | global role administration |
-| `/settings` | Jira / Confluence settings |
+| `/settings` | profile, appearance, Jira, and Confluence settings |
 
 ## App Shell
 
@@ -81,11 +88,11 @@ Current frontend auth behavior:
 
 1. Next.js middleware uses Auth0 session helpers
 2. layout reads the current session with `auth0.getSession()`
-3. `UserProvider` calls `usersApi.sync({ sub, email, name, picture })`
-4. API client stores the user `sub` in memory
-5. API calls forward `X-User-Sub`
-
-This matches the current code even though the backend Swagger setup still advertises bearer auth.
+3. layout requests an Auth0 access token with `auth0.getAccessToken({ audience: process.env.AUTH0_AUDIENCE })`
+4. `UserProvider` stores that token in the frontend API client
+5. `UserProvider` calls `usersApi.sync({ email, name, picture })`
+6. API calls send `Authorization: Bearer <token>`
+7. the API client redirects to `/auth/logout` on `401` responses so stale sessions are refreshed cleanly
 
 ## Key Components
 

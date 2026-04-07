@@ -12,19 +12,20 @@ interface StepWithTable {
   };
 }
 
-interface JiraCommentAttachment {
-  filename: string;
-  url: string;
-  thumbnailUrl?: string | null;
-  stepIndex?: number | null;
-  mimeType?: string | null;
-}
-
 export interface JiraTicket {
   id: string;
   summary: string;
   acceptanceCriteria: string | null;
   url: string;
+}
+
+export interface JiraCommentAttachment {
+  id: string;
+  filename: string;
+  url: string;
+  mimeType: string;
+  stepIndex: number | null;
+  thumbnailUrl?: string | null;
 }
 
 @Injectable()
@@ -415,7 +416,10 @@ export class JiraService {
         };
       });
 
-      content.push({ type: 'bulletList', content: listItems });
+      content.push({
+        type: 'bulletList',
+        content: listItems,
+      });
     }
 
     // Notes
@@ -473,6 +477,63 @@ export class JiraService {
     });
 
     return { version: 1, type: 'doc', content };
+  }
+
+  private getAttachmentsForStep(jiraAttachments: JiraCommentAttachment[], stepIndex: number): JiraCommentAttachment[] {
+    return jiraAttachments.filter((attachment) => attachment.stepIndex === stepIndex);
+  }
+
+  private getGeneralAttachments(jiraAttachments: JiraCommentAttachment[]): JiraCommentAttachment[] {
+    return jiraAttachments.filter((attachment) => attachment.stepIndex === null || attachment.stepIndex === undefined);
+  }
+
+  private isImageAttachment(attachment: JiraCommentAttachment): boolean {
+    return attachment.mimeType.toLowerCase().startsWith('image/');
+  }
+
+  private formatTextAttachment(attachment: JiraCommentAttachment): string {
+    if (this.isImageAttachment(attachment)) {
+      return `!${attachment.filename}|thumbnail!`;
+    }
+
+    return `[${attachment.filename}|${attachment.url}]`;
+  }
+
+  private buildAdfAttachmentNodes(attachment: JiraCommentAttachment): object[] {
+    const nodes: object[] = [
+      {
+        type: 'paragraph',
+        content: [{
+          type: 'text',
+          text: attachment.filename,
+          marks: [{ type: 'link', attrs: { href: attachment.url } }],
+        }],
+      },
+    ];
+
+    if (!this.isImageAttachment(attachment)) {
+      return nodes;
+    }
+
+    const mediaUrl = attachment.thumbnailUrl || attachment.url;
+    nodes.push({
+      type: 'mediaSingle',
+      attrs: { layout: 'center' },
+      content: [{
+        type: 'media',
+        attrs: {
+          type: 'link',
+          id: mediaUrl,
+          collection: '',
+          alt: attachment.filename,
+          width: 240,
+          height: 180,
+        },
+        marks: [{ type: 'link', attrs: { href: attachment.url } }],
+      }],
+    });
+
+    return nodes;
   }
 
   // ── ADF → plain text ───────────────────────────────────────────────────────
