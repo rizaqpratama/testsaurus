@@ -1,48 +1,37 @@
 // TEMPORARY — remove when Cucumber Studio migration is complete.
 
 import {
-  Controller,
-  Get,
-  Post,
-  Param,
-  Query,
   Body,
-  Req,
-  ParseIntPipe,
+  Controller,
+  Delete,
   DefaultValuePipe,
-  ParseIntPipe as ParseInt,
+  Get,
+  Param,
+  ParseIntPipe,
+  Post,
+  Query,
+  Req,
 } from '@nestjs/common';
 import { CucumberImportService } from './cucumber-import.service';
-import { TestCasesService } from '../test-cases/test-cases.service';
 import { RequireScope } from '../common/decorators/require-scope.decorator';
 import { Scope } from '../common/scopes';
 import { CucumberImportBodyDto } from './dto/cucumber-import-body.dto';
+import { CucumberSkipDto } from './dto/cucumber-skip.dto';
 import type { CucumberImportResult } from '@testsaurus/shared';
 import type { User } from '../users/user.entity';
 
-type TestCasePriority = 'low' | 'medium' | 'high' | 'critical';
-const VALID_PRIORITIES = new Set<string>(['low', 'medium', 'high', 'critical']);
-
-function normalizePriority(raw: string | null): TestCasePriority {
-  if (raw && VALID_PRIORITIES.has(raw.toLowerCase())) {
-    return raw.toLowerCase() as TestCasePriority;
-  }
-  return 'medium';
-}
-
 @Controller()
 export class CucumberImportController {
-  constructor(
-    private readonly cucumberService: CucumberImportService,
-    private readonly testCasesService: TestCasesService,
-  ) {}
+  constructor(private readonly cucumberService: CucumberImportService) {}
 
   @Get('cucumber-import/projects/:cucumberProjectId/folders')
   async listFolders(
     @Param('cucumberProjectId') cucumberProjectId: string,
     @Query('parentFolderId') parentFolderId?: string,
+    @Query('testsaurusProjectId') testsaurusProjectIdRaw?: string,
   ) {
-    return this.cucumberService.listFolders(cucumberProjectId, parentFolderId);
+    const testsaurusProjectId = testsaurusProjectIdRaw ? Number(testsaurusProjectIdRaw) : undefined;
+    return this.cucumberService.listFolders(cucumberProjectId, parentFolderId, testsaurusProjectId);
   }
 
   @Get('cucumber-import/projects/:cucumberProjectId/scenarios')
@@ -50,50 +39,58 @@ export class CucumberImportController {
     @Param('cucumberProjectId') cucumberProjectId: string,
     @Query('folderId') folderId?: string,
     @Query('search') search?: string,
-    @Query('page', new DefaultValuePipe(1), ParseInt) page = 1,
-    @Query('perPage', new DefaultValuePipe(50), ParseInt) perPage = 50,
+    @Query('testsaurusProjectId') testsaurusProjectIdRaw?: string,
+    @Query('page', new DefaultValuePipe(1), ParseIntPipe) page = 1,
+    @Query('perPage', new DefaultValuePipe(50), ParseIntPipe) perPage = 50,
   ) {
-    return this.cucumberService.listScenarios(cucumberProjectId, { folderId, page, perPage, search });
+    const testsaurusProjectId = testsaurusProjectIdRaw ? Number(testsaurusProjectIdRaw) : undefined;
+    return this.cucumberService.listScenarios(cucumberProjectId, {
+      folderId,
+      page,
+      perPage,
+      search,
+      testsaurusProjectId,
+    });
   }
 
   @Post('projects/:projectId/cucumber-import')
   @RequireScope(Scope.WRITE_TEST_CASES)
-  async importScenarios(
+  importScenarios(
     @Param('projectId', ParseIntPipe) projectId: number,
     @Body() body: CucumberImportBodyDto,
     @Req() req: { user?: User },
   ): Promise<CucumberImportResult> {
-    const actor = { id: req.user?.id ?? null, sub: req.user?.auth0Sub ?? null };
-    const result: CucumberImportResult = { imported: 0, skipped: 0, errors: [] };
+    return this.cucumberService.importScenarios(projectId, body, {
+      id: req.user?.id ?? null,
+      sub: req.user?.auth0Sub ?? null,
+    });
+  }
 
-    for (const scenario of body.scenarios) {
-      try {
-        const metadata = [
-          { key: 'cucumberStudioId', value: scenario.id },
-          { key: 'cucumberStudioProjectId', value: body.cucumberProjectId },
-          ...(scenario.folderName
-            ? [{ key: 'cucumberStudioFolder', value: scenario.folderName }]
-            : []),
-          ...scenario.tags.map((t) => ({ key: `cucumber_tag_${t.key}`, value: t.value })),
-        ];
+  @Post('projects/:projectId/cucumber-import/skips')
+  @RequireScope(Scope.WRITE_TEST_CASES)
+  createSkip(
+    @Param('projectId', ParseIntPipe) projectId: number,
+    @Body() body: CucumberSkipDto,
+    @Req() req: { user?: User },
+  ) {
+    return this.cucumberService.createSkip(projectId, body, {
+      id: req.user?.id ?? null,
+      sub: req.user?.auth0Sub ?? null,
+    });
+  }
 
-        await this.testCasesService.create(
-          body.targetFolderId,
-          {
-            title: scenario.name,
-            content: scenario.content,
-            status: 'draft',
-            priority: normalizePriority(scenario.priority),
-            metadata,
-          },
-          actor,
-        );
-        result.imported++;
-      } catch (err: any) {
-        result.errors.push({ scenarioId: scenario.id, message: err?.message ?? 'Unknown error' });
-      }
-    }
-
-    return result;
+  @Delete('projects/:projectId/cucumber-import/skips/:entityType/:entityId')
+  @RequireScope(Scope.WRITE_TEST_CASES)
+  removeSkip(
+    @Param('projectId', ParseIntPipe) projectId: number,
+    @Param('entityType') entityType: 'folder' | 'scenario',
+    @Param('entityId') entityId: string,
+    @Query('cucumberProjectId') cucumberProjectId: string,
+  ) {
+    return this.cucumberService.removeSkip(projectId, {
+      cucumberProjectId,
+      entityType,
+      entityId,
+    });
   }
 }

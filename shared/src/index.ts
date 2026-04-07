@@ -149,6 +149,7 @@ export interface CucumberFolder {
   id: string;
   name: string;
   parentId: string | null;
+  migration?: CucumberMigrationState;
 }
 
 export interface CucumberTag {
@@ -167,6 +168,7 @@ export interface CucumberScenario {
   content: string;
   priority: string | null;
   tags: CucumberTag[];
+  migration?: CucumberMigrationState;
 }
 
 export interface CucumberScenariosPage {
@@ -183,4 +185,16 @@ export interface CucumberImportResult {
   imported: number;
   skipped: number;
   errors: { scenarioId: string; message: string }[];
+}
+
+export type CucumberMigrationStatus = 'pending' | 'imported' | 'skipped';
+export type CucumberSkipSource = 'scenario' | 'folder';
+export type CucumberSkipMode = 'direct' | 'inherited';
+
+export interface CucumberMigrationState {
+  status: CucumberMigrationStatus;
+  testsaurusTestCaseId?: number | null;
+  skipSource?: CucumberSkipSource | null;
+  skipMode?: CucumberSkipMode | null;
+  skipReason?: string | null;
 }
