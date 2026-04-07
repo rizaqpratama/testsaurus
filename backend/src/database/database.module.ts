@@ -24,6 +24,7 @@ import { CucumberMigrationSkip } from '../cucumber-import/cucumber-migration-ski
 import { PromptVersion } from '../prompt-templates/prompt-version.entity';
 import { PromptBlock } from '../prompt-templates/prompt-block.entity';
 import { ApiKey } from '../users/api-key.entity';
+import { ProjectBackup } from '../project-backups/project-backup.entity';
 
 @Module({
   imports: [
@@ -38,7 +39,7 @@ import { ApiKey } from '../users/api-key.entity';
           username: config.get('DB_USERNAME', 'testsaurus_dev'),
           password: config.get('DB_PASSWORD', 'testsaurus_dev'),
           database: config.get('DB_NAME', 'testsaurus'),
-          entities: [Project, Folder, TestCase, TestCaseMetadata, Tag, TestRun, TestRunItem, TestRunArtifact, User, ProjectMember, Role, GenerationProfile, KnowledgeDocument, AiChatSession, AiChatMessage, AiChatFeedback, AuditLog, CucumberMigrationSkip, PromptVersion, PromptBlock, ApiKey],
+          entities: [Project, Folder, TestCase, TestCaseMetadata, Tag, TestRun, TestRunItem, TestRunArtifact, User, ProjectMember, Role, GenerationProfile, KnowledgeDocument, AiChatSession, AiChatMessage, AiChatFeedback, AuditLog, ProjectBackup, CucumberMigrationSkip, PromptVersion, PromptBlock, ApiKey],
           migrations: isProduction
             ? [join(process.cwd(), 'dist/src/database/migrations/*.js')]
             : [join(process.cwd(), 'src/database/migrations/*.ts')],

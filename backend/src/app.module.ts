@@ -20,6 +20,7 @@ import { GuardsModule } from './common/guards/guards.module';
 import { AuditLogModule } from './audit-log/audit-log.module';
 import { CucumberImportModule } from './cucumber-import/cucumber-import.module';
 import { PromptTemplatesModule } from './prompt-templates/prompt-templates.module';
+import { ProjectBackupsModule } from './project-backups/project-backups.module';
 
 @Module({
   controllers: [AppController],
@@ -33,6 +34,7 @@ import { PromptTemplatesModule } from './prompt-templates/prompt-templates.modul
     EmbeddingModule,
     JiraModule,
     CucumberImportModule,
+    ProjectBackupsModule,
     GenerationProfilesModule,
     ProductKnowledgeModule,
     AiGenerationModule,

@@ -283,6 +283,12 @@ export class ProductKnowledgeService implements OnModuleInit {
     return { content: assembled };
   }
 
+  async restoreContent(id: number, content: string): Promise<void> {
+    const doc = await this.docRepo.findOne({ where: { id } });
+    if (!doc) throw new NotFoundException(`Knowledge document #${id} not found`);
+    await this.indexDocument(doc, content);
+  }
+
   // ── RAG retrieval (called by AiGenerationService) ─────────────────────────
 
   async searchChunks(

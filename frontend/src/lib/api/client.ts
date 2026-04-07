@@ -19,8 +19,16 @@ async function request<T>(
   options?: RequestInit,
 ): Promise<T> {
   const authHeader: Record<string, string> = _accessToken ? { 'Authorization': `Bearer ${_accessToken}` } : {};
+  const headers = new Headers(options?.headers);
+  if (!headers.has('Authorization') && authHeader.Authorization) {
+    headers.set('Authorization', authHeader.Authorization);
+  }
+  const isFormData = typeof FormData !== 'undefined' && options?.body instanceof FormData;
+  if (!isFormData && !headers.has('Content-Type')) {
+    headers.set('Content-Type', 'application/json');
+  }
   const res = await fetch(`${BASE_URL}${path}`, {
-    headers: { 'Content-Type': 'application/json', ...authHeader, ...options?.headers },
+    headers,
     ...options,
   });
 
@@ -44,11 +52,35 @@ export const api = {
   get: <T>(path: string) => request<T>(path),
   post: <T>(path: string, body: unknown) =>
     request<T>(path, { method: 'POST', body: JSON.stringify(body) }),
+  postForm: <T>(path: string, body: FormData) =>
+    request<T>(path, { method: 'POST', body }),
   patch: <T>(path: string, body: unknown) =>
     request<T>(path, { method: 'PATCH', body: JSON.stringify(body) }),
   put: <T>(path: string, body: unknown) =>
     request<T>(path, { method: 'PUT', body: JSON.stringify(body) }),
   delete: <T>(path: string) => request<T>(path, { method: 'DELETE' }),
+  download: async (path: string) => {
+    const authHeader: Record<string, string> = _accessToken ? { 'Authorization': `Bearer ${_accessToken}` } : {};
+    const res = await fetch(`${BASE_URL}${path}`, { headers: authHeader });
+    if (!res.ok) {
+      if (res.status === 401) {
+        window.location.href = '/auth/logout';
+        throw new ApiError(401, 'Unauthorized');
+      }
+      let message = `Request failed with status ${res.status}`;
+      try {
+        const json = await res.json();
+        message = json?.error?.message || message;
+      } catch {
+        // ignore non-json error responses
+      }
+      throw new ApiError(res.status, Array.isArray(message) ? message.join(', ') : message);
+    }
+    return {
+      blob: await res.blob(),
+      filename: res.headers.get('content-disposition')?.match(/filename="([^"]+)"/)?.[1] ?? 'download.bin',
+    };
+  },
 };
 
 export { ApiError };
