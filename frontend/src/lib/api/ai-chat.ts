@@ -55,6 +55,31 @@ export interface PendingTestRunPayload {
   context: string;
 }
 
+export interface PendingTestCaseUpdatePayload {
+  testCase: {
+    id: number;
+    projectId: number;
+    refId?: string;
+    title: string;
+  };
+  current: {
+    title: string;
+    content: string;
+    status: string;
+    priority: string;
+    isEmbedded: boolean;
+  };
+  proposed: {
+    title: string;
+    content: string;
+    status: string;
+    priority: string;
+    isEmbedded: boolean;
+  };
+  changedFields: string[];
+  reason?: string;
+}
+
 export const aiChatApi = {
   createSession: (projectId: number) =>
     api.post<ApiResponse<ChatSession>>(`/projects/${projectId}/ai/sessions`, {}),
@@ -81,6 +106,7 @@ export const aiChatApi = {
       pendingProposals?: PendingProposalsPayload;
       pendingFolderOptions?: FolderOption[];
       pendingTestRun?: PendingTestRunPayload;
+      pendingTestCaseUpdate?: PendingTestCaseUpdatePayload;
     }>>(
       `/ai/sessions/${sessionId}/messages`,
       { content, ...(context ? { context } : {}) },
@@ -98,5 +124,6 @@ export const aiChatApi = {
       pendingProposals?: PendingProposalsPayload;
       pendingFolderOptions?: FolderOption[];
       pendingTestRun?: PendingTestRunPayload;
+      pendingTestCaseUpdate?: PendingTestCaseUpdatePayload;
     }>>(`/ai/messages/${messageId}/regenerate`, {}),
 };
