@@ -7,9 +7,10 @@ info:
     report each test result as it completes, then mark the run finished.
 
     ## Authentication
-    Every request must include the `X-User-Sub` header containing the Auth0
-    subject identifier (`sub`) of the service account. The account must be a
-    project member with the appropriate scopes:
+    Every request must include an `Authorization: Bearer <token>` header using
+    an Auth0 access token with the configured API audience. The token's `sub`
+    must resolve to a local Testsaurus user, and that user must be a project
+    member with the appropriate scopes:
 
     | Scope | Required for |
     |---|---|
@@ -41,15 +42,15 @@ servers:
 # ─── Security ────────────────────────────────────────────────────────────────
 
 security:
-  - UserSub: []
+  - BearerAuth: []
 
 components:
   securitySchemes:
-    UserSub:
-      type: apiKey
-      in: header
-      name: X-User-Sub
-      description: Auth0 `sub` of the calling user (e.g. `auth0|abc123`)
+    BearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: Auth0 access token for the configured API audience
 
   # ─── Reusable schemas ──────────────────────────────────────────────────────
 
@@ -440,14 +441,14 @@ components:
 
   responses:
     Unauthorized:
-      description: Missing or invalid `X-User-Sub` header.
+      description: Missing or invalid bearer token, or the token does not map to a synced user.
       content:
         application/json:
           schema:
             $ref: '#/components/schemas/ErrorResponse'
           example:
             error:
-              message: "Missing X-User-Sub header"
+              message: "Unauthorized"
               statusCode: 401
               timestamp: "2025-06-01T10:00:00.000Z"
 
@@ -494,7 +495,7 @@ paths:
       description: Returns all runs newest-first. Items are not included — use `getTestRun` to fetch a run with full item detail.
       tags: [Test Runs]
       security:
-        - UserSub: []   # READ_TEST_RUNS
+        - BearerAuth: []   # READ_TEST_RUNS
       responses:
         '200':
           description: List of test run summaries.
@@ -532,7 +533,7 @@ paths:
         results efficiently.
       tags: [Test Runs]
       security:
-        - UserSub: []   # WRITE_TEST_RUNS
+        - BearerAuth: []   # WRITE_TEST_RUNS
       requestBody:
         required: true
         content:
@@ -617,7 +618,7 @@ paths:
         mapping, or to poll overall status.
       tags: [Test Runs]
       security:
-        - UserSub: []   # READ_TEST_RUNS
+        - BearerAuth: []   # READ_TEST_RUNS
       responses:
         '200':
           description: Full test run with items.
@@ -645,7 +646,7 @@ paths:
         Call this as the final step of your pipeline once all items have been reported.
       tags: [Test Runs]
       security:
-        - UserSub: []   # WRITE_TEST_RUNS
+        - BearerAuth: []   # WRITE_TEST_RUNS
       requestBody:
         required: true
         content:
@@ -682,7 +683,7 @@ paths:
       description: Permanently deletes the run, all items, and all uploaded artifacts.
       tags: [Test Runs]
       security:
-        - UserSub: []   # DELETE_TEST_RUNS
+        - BearerAuth: []   # DELETE_TEST_RUNS
       responses:
         '204':
           $ref: '#/components/responses/NoContent'
@@ -735,7 +736,7 @@ paths:
         | `other` | Any other outcome; explain in `notes` |
       tags: [Test Run Items]
       security:
-        - UserSub: []   # EXECUTE_TEST_RUNS
+        - BearerAuth: []   # EXECUTE_TEST_RUNS
       requestBody:
         required: true
         content:
@@ -808,7 +809,7 @@ paths:
         Keep individual files under 10 MB; use log truncation for large outputs.
       tags: [Test Run Items]
       security:
-        - UserSub: []   # EXECUTE_TEST_RUNS
+        - BearerAuth: []   # EXECUTE_TEST_RUNS
       requestBody:
         required: true
         content:
@@ -866,7 +867,7 @@ paths:
       description: Permanently removes the artifact and its stored file.
       tags: [Test Run Items]
       security:
-        - UserSub: []   # EXECUTE_TEST_RUNS
+        - BearerAuth: []   # EXECUTE_TEST_RUNS
       responses:
         '204':
           $ref: '#/components/responses/NoContent'

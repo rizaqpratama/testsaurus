@@ -63,9 +63,11 @@ The store uses `persist(...)` and currently persists:
 Current flow:
 
 1. Auth0 session is available in layout
-2. `UserProvider` calls `usersApi.sync`
-3. `setCurrentUser` stores the synced backend user and sets `userReady = true`
-4. `UserGate` blocks rendering until that sync is complete
+2. layout obtains an Auth0 access token for the configured API audience
+3. `UserProvider` stores that token in the API client
+4. `UserProvider` calls `usersApi.sync`
+5. `setCurrentUser` stores the synced backend user and sets `userReady = true`
+6. `UserGate` blocks rendering until that sync is complete
 
 ## Scope Handling
 
@@ -78,9 +80,10 @@ The base client is `frontend/src/lib/api/client.ts`.
 Current behavior:
 
 - uses `NEXT_PUBLIC_API_URL` for the base URL
-- stores the active user subject in memory
-- sends `X-User-Sub` on API requests
+- stores the active Auth0 access token in memory
+- sends `Authorization: Bearer <token>` on API requests
 - returns the full response envelope rather than auto-unwrapping `data`
+- redirects the browser to `/auth/logout` on `401` responses
 - throws `ApiError` for non-2xx responses
 
 This is the current implementation and should be documented as such.

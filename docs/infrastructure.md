@@ -46,6 +46,7 @@ Current auth envs used by the frontend container are:
 
 - `APP_BASE_URL`
 - `AUTH0_DOMAIN`
+- `AUTH0_AUDIENCE`
 - `AUTH0_CLIENT_ID`
 - `AUTH0_CLIENT_SECRET`
 - `AUTH0_SECRET`
@@ -86,8 +87,11 @@ Important groups:
 - Database: `DB_PORT`, `DB_USERNAME`, `DB_PASSWORD`, `DB_NAME`
 - Storage: `S3_ENDPOINT`, `S3_ACCESS_KEY`, `S3_SECRET_KEY`, `S3_BUCKET`, `S3_REGION`
 - AI: `GOOGLE_API_KEY`
+- Tracing: `LANGSMITH_TRACING`, `LANGSMITH_ENDPOINT`, `LANGSMITH_API_KEY`, `LANGSMITH_PROJECT`
+- Cucumber import: `CUCUMBER_ACCESS_TOKEN`, `CUCUMBER_CLIENT_ID`, `CUCUMBER_UID`
+- Shared Auth0 API config: `AUTH0_DOMAIN`, `AUTH0_AUDIENCE`
 - Jira / Confluence: `JIRA_BASE_URL`, `JIRA_USER_EMAIL`, `JIRA_API_TOKEN`, `CONFLUENCE_BASE_URL`
-- Frontend Auth0: `APP_BASE_URL`, `AUTH0_DOMAIN`, `AUTH0_CLIENT_ID`, `AUTH0_CLIENT_SECRET`, `AUTH0_SECRET`
+- Frontend Auth0 session: `APP_BASE_URL`, `AUTH0_CLIENT_ID`, `AUTH0_CLIENT_SECRET`, `AUTH0_SECRET`
 
 ### Frontend local env
 
@@ -123,3 +127,4 @@ That means:
 - PostgreSQL host port is `5433`, not `5432`, when using compose
 - compose expects an external MinIO-related network instead of defining MinIO itself
 - object storage is external from the compose file’s perspective
+- the frontend rewrites `/docs` and `/docs/:path*` to the docs-site service, so the app expects docs to be served under the `/docs` base path

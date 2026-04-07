@@ -9,7 +9,7 @@ Current repo baseline:
 - Node.js 24+
 - npm workspaces + Turbo
 - PostgreSQL + pgvector
-- Auth0 on the frontend with a backend `X-User-Sub` bridge
+- Auth0 sessions on the frontend with Auth0 bearer JWT validation on the backend
 
 ## Current Workspace Notes
 
@@ -17,7 +17,7 @@ The repository is under active development. At the moment:
 
 - root scripts run through Turbo
 - backend and frontend documentation should reflect current code, not intended future design
-- backend auth currently resolves `req.user` from `X-User-Sub`
+- backend auth currently validates `Authorization: Bearer <token>` via Auth0 JWKS and resolves the local user from `payload.sub`
 - some build and quality-gate issues are still open in the workspace
 
 ## Contents
