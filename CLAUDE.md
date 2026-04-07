@@ -161,6 +161,19 @@ Key state: `activeProjectId`, `activeFolderId`, `activeModal`, `modalPayload`, `
 
 Key actions: `openModal`, `closeModal`, `refreshProjects`, `setCurrentUser`, `setCurrentProjectScopes`, `openTab`, `openSplitView`.
 
+### Design System
+
+Full spec: `docs/frontend/design-system.md`. Key rules for quick reference:
+
+- Styling: Tailwind CSS + CVA. `cn()` from `@/lib/utils`. No CSS modules.
+- Colors: semantic tokens only (`bg-primary`, `text-muted-foreground`, `border-border`). No raw `gray-*` in new code.
+- Components: `Modal` for simple dialogs, `ConfirmDialog` for destructive confirms, `EmptyState` for zero-result states, `Spinner` for loading. All from `@/components/ui/`.
+- Form pattern: validate → `setLoading(true)` → try/catch/finally. Error banner: `bg-destructive/10 border-destructive/30 text-destructive`.
+- Icons: `lucide-react` only. `Button asChild` + `<Link>` for navigation buttons.
+- Dark mode: semantic tokens handle it automatically; `dark:` prefix only for manual overrides.
+- `GherkinEditor` MUST always be `dynamic(..., { ssr: false })`.
+- All modals: centralized in `app/GlobalModals.tsx` via `openModal('name', payload)`.
+
 ### Shared Types (`@testsaurus/shared` → `shared/src/index.ts`)
 
 Exports: `Project`, `Folder`, `Tag`, `MetadataItem`, `TestCase`, `TestCaseStatus`, `TestCasePriority`, `TestRun`, `TestRunItem`, `TestRunArtifact`, `ExecutionStatus`, `StepStatus`, `ProjectStats`, `ApiResponse<T>`, `PaginatedResponse<T>`.

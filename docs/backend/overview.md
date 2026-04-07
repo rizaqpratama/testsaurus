@@ -41,6 +41,7 @@ Current `AppModule` imports:
 - `RolesModule`
 - `EmbeddingModule`
 - `JiraModule`
+- `CucumberImportModule`
 - `GenerationProfilesModule`
 - `ProductKnowledgeModule`
 - `AiGenerationModule`
@@ -83,18 +84,18 @@ Current TypeORM entities include:
 
 ## Authentication Flow
 
-Current backend auth is not bearer-token verification.
+Current backend auth uses Auth0 bearer-token verification.
 
 Actual current flow:
 
 1. frontend authenticates with Auth0
-2. frontend syncs the user into backend storage
-3. frontend sends `X-User-Sub`
-4. `AuthGuard` reads `req.headers['x-user-sub']`
-5. backend loads the user with `UsersService.findByAuth0Sub(sub)`
-6. `req.user` is populated for downstream guards and handlers
-
-This should be documented as the current implementation, even if it is later replaced.
+2. `frontend/src/app/layout.tsx` requests an Auth0 access token with the configured audience
+3. the frontend API client sends `Authorization: Bearer <token>`
+4. `JwtStrategy` validates the token signature, issuer, and audience using the Auth0 JWKS endpoint
+5. `AuthGuard` stores the JWT payload on `req.jwtPayload`
+6. backend loads the local user with `UsersService.findByAuth0Sub(payload.sub)`
+7. `req.user` is populated for downstream guards and handlers
+8. `@AllowNewUser()` is used on `POST /users/sync` so first-time users can be created before `req.user` exists
 
 ## Authorization
 
@@ -120,9 +121,10 @@ Current AI implementation:
 
 - AI generation model: `gemini-3-flash-preview`
 - AI chat model: `gemini-3-flash-preview`
+- embedding model: `gemini-embedding-001`
 - embeddings back semantic test case search and knowledge retrieval
 
 ## Current Notes
 
 - migration scripts exist, but runtime schema management is still `synchronize: true`
-- Swagger is enabled, but auth docs there do not fully match the current `X-User-Sub` backend guard behavior
+- Swagger is enabled at `/api/docs` and currently advertises bearer auth, which matches the active JWT-based guard flow

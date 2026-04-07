@@ -3,6 +3,7 @@
 import { useState, useRef, useEffect } from 'react';
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import ReactMarkdown from 'react-markdown';
 import type { Folder, TestCase } from '@/types';
 import { foldersApi } from '@/lib/api/folders';
@@ -11,6 +12,8 @@ import { auditLogsApi } from '@/lib/api/audit-logs';
 import type { EntityActors } from '@/lib/api/audit-logs';
 import { parseFeatureFile } from '@/lib/gherkin';
 import Badge from '@/components/ui/Badge';
+import Button from '@/components/ui/Button';
+import Modal from '@/components/ui/Modal';
 import { useAppStore } from '@/store';
 
 const GherkinEditor = dynamic(() => import('@/components/editor/GherkinEditor'), { ssr: false });
@@ -217,11 +220,13 @@ function BackgroundSection({
 }
 
 export default function FolderDetail({ folder, testCases, projectId, onFolderUpdated }: FolderDetailProps) {
+  const router = useRouter();
   const subfolders = folder.children ?? [];
   const importRef = useRef<HTMLInputElement>(null);
   const openModal = useAppStore((s) => s.openModal);
   const [importing, setImporting] = useState(false);
   const [importResult, setImportResult] = useState<{ created: number; backgroundUpdated: boolean } | null>(null);
+  const [importDialogOpen, setImportDialogOpen] = useState(false);
   const [importError, setImportError] = useState<string | null>(null);
   const [actors, setActors] = useState<EntityActors | null>(null);
 
@@ -254,6 +259,7 @@ export default function FolderDetail({ folder, testCases, projectId, onFolderUpd
       }
 
       setImportResult({ created: parsed.scenarios.length, backgroundUpdated });
+      setImportDialogOpen(true);
     } catch {
       setImportError('Import failed. Make sure the file is a valid .feature file.');
     } finally {
@@ -326,22 +332,6 @@ export default function FolderDetail({ folder, testCases, projectId, onFolderUpd
         </div>
       </div>
 
-      {/* Import result banner */}
-      {importResult && (
-        <div className="flex items-center gap-3 px-4 py-3 rounded-lg bg-green-50 dark:bg-green-900/20 border border-green-200 dark:border-green-800">
-          <svg className="w-4 h-4 text-green-600 dark:text-green-400 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
-          </svg>
-          <p className="text-sm text-green-700 dark:text-green-300 flex-1">
-            Imported <strong>{importResult.created}</strong> scenario{importResult.created !== 1 ? 's' : ''}
-            {importResult.backgroundUpdated ? ' and updated the Background block' : ''}.
-            {' '}Refresh the page to see the new test cases.
-          </p>
-          <button type="button" onClick={() => setImportResult(null)} className="text-green-500 hover:text-green-700">
-            <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" /></svg>
-          </button>
-        </div>
-      )}
       {importError && (
         <div className="flex items-center gap-3 px-4 py-3 rounded-lg bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800">
           <svg className="w-4 h-4 text-red-500 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -456,6 +446,48 @@ export default function FolderDetail({ folder, testCases, projectId, onFolderUpd
           </div>
         )}
       </div>
+
+      <Modal
+        open={importDialogOpen && importResult !== null}
+        onClose={() => {
+          setImportDialogOpen(false);
+          setImportResult(null);
+          router.refresh();
+        }}
+        title="Import complete"
+        size="sm"
+      >
+        {importResult && (
+          <div className="flex flex-col gap-4">
+            <p className="text-sm text-gray-700 dark:text-gray-300">
+              <strong>{importResult.created}</strong> test case
+              {importResult.created !== 1 ? 's' : ''} imported successfully
+              {importResult.backgroundUpdated ? ', and Background was updated.' : '.'}
+            </p>
+            <div className="flex items-center justify-end gap-2">
+              <Button
+                variant="secondary"
+                onClick={() => {
+                  setImportDialogOpen(false);
+                  setImportResult(null);
+                  router.refresh();
+                }}
+              >
+                Close
+              </Button>
+              <Button
+                onClick={() => {
+                  setImportDialogOpen(false);
+                  setImportResult(null);
+                  router.push(`/projects/${projectId}/folders/${folder.id}`);
+                }}
+              >
+                Go to test
+              </Button>
+            </div>
+          </div>
+        )}
+      </Modal>
     </div>
   );
 }

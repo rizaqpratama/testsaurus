@@ -151,6 +151,7 @@ export class CucumberImportService {
     if (hit) return hit;
 
     const url = `${this.baseUrl}${path}`;
+    const start = Date.now();
     let res: Response;
     try {
       res = await fetch(url, { headers: this.authHeaders });
@@ -158,7 +159,9 @@ export class CucumberImportService {
       this.logger.error(`Cucumber Studio request failed: ${url}`, err?.message);
       throw new ServiceUnavailableException('Cucumber Studio is unreachable');
     }
+    const ms = Date.now() - start;
     if (!res.ok) {
+      this.logger.debug(`GET ${path} → ${res.status} (${ms}ms)`);
       throw new ServiceUnavailableException(
         `Cucumber Studio returned ${res.status} for ${path}`,
       );

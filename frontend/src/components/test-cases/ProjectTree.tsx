@@ -2,9 +2,12 @@
 
 import { useState, useRef, useCallback, useEffect } from 'react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
+import { ChevronLeft, FolderPlus, Sparkles } from 'lucide-react';
 import type { Folder, TestCase } from '@/types';
 import Modal from '@/components/ui/Modal';
 import Badge from '@/components/ui/Badge';
+import Button from '@/components/ui/Button';
 import FolderForm from '@/components/folders/FolderForm';
 import GenerateFromJiraModal from '@/components/ai/GenerateFromJiraModal';
 import { testCasesApi } from '@/lib/api/test-cases';
@@ -49,6 +52,11 @@ interface ParsedFeature {
   featureName: string;
   featureTags: string[];
   scenarios: ParsedScenario[];
+}
+
+interface ImportSummary {
+  importedCount: number;
+  targetFolderId: number;
 }
 
 /** Collect @tag names from lines immediately above `endIdx` (stops at first non-tag/non-blank line). */
@@ -300,6 +308,7 @@ function FolderNode({
   onDrop,
   selectedItems,
   onToggleSelect,
+  onImportComplete,
 }: {
   folder: Folder;
   tcMap: Map<number, TestCase[]>;
@@ -316,6 +325,7 @@ function FolderNode({
   onDrop: (targetFolderId: number) => void;
   selectedItems: Map<string, SelectionInfo>;
   onToggleSelect: (info: SelectionInfo) => void;
+  onImportComplete: (summary: ImportSummary) => void;
 }) {
   const [expanded, setExpanded] = useState(true);
   const [creatingChild, setCreatingChild] = useState(false);
@@ -341,6 +351,9 @@ function FolderNode({
     setImporting(true);
     setImportError('');
     try {
+      let importedCount = 0;
+      let targetFolderId: number | null = null;
+
       // Fetch project tags once; used as a mutable cache for find-or-create
       const tagCache: Tag[] = (await tagsApi.listByProject(folder.projectId)).data;
 
@@ -360,6 +373,7 @@ function FolderNode({
           parentId: folder.id,
         });
         const newFolderId = folderRes.data.id;
+        if (targetFolderId === null) targetFolderId = newFolderId;
 
         // Create one test case per Scenario
         for (const scenario of scenarios) {
@@ -377,10 +391,16 @@ function FolderNode({
             content: scenario.content,
             tagIds,
           });
+          importedCount += 1;
         }
       }
-      onRefresh();
       setExpanded(true);
+      if (importedCount > 0) {
+        onImportComplete({
+          importedCount,
+          targetFolderId: targetFolderId ?? folder.id,
+        });
+      }
     } catch (err: any) {
       setImportError(err.message || 'Import failed');
     } finally {
@@ -637,6 +657,7 @@ function FolderNode({
               onDrop={onDrop}
               selectedItems={selectedItems}
               onToggleSelect={onToggleSelect}
+              onImportComplete={onImportComplete}
             />
           ))}
 
@@ -679,6 +700,7 @@ interface ProjectTreeProps {
 }
 
 export default function ProjectTree({ folders, testCases, projectId, onRefresh }: ProjectTreeProps) {
+  const router = useRouter();
   const [selectedFolderId, setSelectedFolderId] = useState<number | null>(null);
   const [creatingRoot, setCreatingRoot] = useState(false);
   const [dragState, setDragState] = useState<DragState | null>(null);
@@ -687,6 +709,7 @@ export default function ProjectTree({ folders, testCases, projectId, onRefresh }
   const [movePickerOpen, setMovePickerOpen] = useState(false);
   const [movingSaving, setMovingSaving] = useState(false);
   const [generateOpen, setGenerateOpen] = useState(false);
+  const [importSummary, setImportSummary] = useState<ImportSummary | null>(null);
 
   const tcMap = new Map<number, TestCase[]>();
   for (const tc of testCases) {
@@ -766,11 +789,9 @@ export default function ProjectTree({ folders, testCases, projectId, onRefresh }
           <div className="flex items-center gap-2 text-sm">
             <button
               onClick={() => setSelectedFolderId(null)}
-              className="flex items-center gap-1 text-indigo-600 hover:text-indigo-800 font-medium"
+              className="flex items-center gap-1 font-medium text-brand-600 hover:text-brand-700 dark:text-brand-400 dark:hover:text-brand-300"
             >
-              <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" />
-              </svg>
+              <ChevronLeft className="size-3.5" />
               All
             </button>
             <span className="text-gray-300 dark:text-gray-600">/</span>
@@ -784,23 +805,24 @@ export default function ProjectTree({ folders, testCases, projectId, onRefresh }
         )}
 
         <div className="flex items-center gap-3">
-          <button
+          <Button
             onClick={() => setCreatingRoot(true)}
-            className="flex items-center gap-1 text-xs text-indigo-600 hover:text-indigo-800 font-medium"
+            variant="subtle"
+            size="xs"
+            className="text-brand-600 hover:text-brand-700 dark:text-brand-400 dark:hover:text-brand-300"
           >
-            <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2}
-                d="M9 13h6m-3-3v6m-9 1V7a2 2 0 012-2h6l2 2h4a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2z" />
-            </svg>
+            <FolderPlus className="size-3.5" />
             New Folder
-          </button>
-          <button
+          </Button>
+          <Button
             onClick={() => setGenerateOpen(true)}
-            className="flex items-center gap-1 text-xs text-purple-600 hover:text-purple-800 dark:text-purple-400 dark:hover:text-purple-300 font-medium"
+            variant="subtle"
+            size="xs"
+            className="text-brand-600 hover:text-brand-700 dark:text-brand-400 dark:hover:text-brand-300"
           >
-            <span>✦</span>
+            <Sparkles className="size-3.5" />
             Generate
-          </button>
+          </Button>
         </div>
       </div>
 
@@ -855,6 +877,7 @@ export default function ProjectTree({ folders, testCases, projectId, onRefresh }
           onDrop={handleDrop}
           selectedItems={selectedItems}
           onToggleSelect={handleToggleSelect}
+          onImportComplete={setImportSummary}
         />
       ))}
 
@@ -904,6 +927,45 @@ export default function ProjectTree({ folders, testCases, projectId, onRefresh }
         onClose={() => { setGenerateOpen(false); onRefresh(); }}
         projectId={projectId}
       />
+
+      <Modal
+        open={importSummary !== null}
+        onClose={() => {
+          setImportSummary(null);
+          onRefresh();
+        }}
+        title="Import complete"
+        size="sm"
+      >
+        {importSummary && (
+          <div className="flex flex-col gap-4">
+            <p className="text-sm text-gray-600 dark:text-gray-300">
+              <strong>{importSummary.importedCount}</strong> test case
+              {importSummary.importedCount !== 1 ? 's' : ''} imported successfully.
+            </p>
+            <div className="flex items-center justify-end gap-2">
+              <Button
+                variant="secondary"
+                onClick={() => {
+                  setImportSummary(null);
+                  onRefresh();
+                }}
+              >
+                Close
+              </Button>
+              <Button
+                onClick={() => {
+                  const targetFolderId = importSummary.targetFolderId;
+                  setImportSummary(null);
+                  router.push(`/projects/${projectId}/folders/${targetFolderId}`);
+                }}
+              >
+                Go to test
+              </Button>
+            </div>
+          </div>
+        )}
+      </Modal>
     </div>
   );
 }

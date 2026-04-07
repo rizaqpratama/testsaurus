@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useEffect } from 'react';
+import { Plus } from 'lucide-react';
 import { projectsApi } from '@/lib/api/projects';
 import type { Project } from '@/types';
 import { useAppStore } from '@/store';
@@ -32,13 +33,16 @@ export default function ProjectsPage() {
   }
 
   return (
-    <div className="p-8 max-w-5xl mx-auto">
-      <div className="flex items-center justify-between mb-6">
+    <div className="mx-auto flex max-w-5xl flex-col gap-6 px-6 py-8">
+      <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-2xl font-bold text-gray-900">Projects</h1>
+          <h1 className="text-lg font-semibold text-gray-900">Projects</h1>
           <p className="text-sm text-gray-500 mt-1">Organize your test cases by project</p>
         </div>
-        <Button onClick={() => openModal('create-project')}>+ New Project</Button>
+        <Button size="sm" onClick={() => openModal('create-project')}>
+          <Plus className="size-3.5" />
+          New Project
+        </Button>
       </div>
 
       {projects.length === 0 ? (
@@ -46,7 +50,10 @@ export default function ProjectsPage() {
           title="No projects yet"
           description="Create your first project to start organizing test cases"
           action={
-            <Button onClick={() => openModal('create-project')}>Create Project</Button>
+            <Button size="sm" onClick={() => openModal('create-project')}>
+              <Plus className="size-3.5" />
+              Create Project
+            </Button>
           }
         />
       ) : (

@@ -12,9 +12,12 @@ import { FoldersService, FolderNode } from '../folders/folders.service';
 import { GenerationProfilesService } from '../generation-profiles/generation-profiles.service';
 import { JiraService } from '../jira/jira.service';
 import { UsersService } from '../users/users.service';
+import { TestCasesService } from '../test-cases/test-cases.service';
 import { AiChatSession } from './ai-chat-session.entity';
 import { AiChatMessage, MessageReference, KnowledgeReference } from './ai-chat-message.entity';
 import { AiChatFeedback } from './ai-chat-feedback.entity';
+import { AppManualService } from './app-manual.service';
+import { PromptComposerService } from './prompt-composer.service';
 
 export interface ChatSessionDto {
   id: number;
@@ -72,6 +75,8 @@ export class AiChatService {
   private readonly logger = new Logger(AiChatService.name);
   private readonly genAI: ReturnType<typeof wrapGemini> | null;
   private readonly MODEL = 'gemini-3-flash-preview';
+  private readonly pendingProposalCache = new Map<number, { payload: PendingProposalsPayload; expiresAt: number }>();
+  private static readonly PROPOSAL_CACHE_TTL_MS = 24 * 60 * 60 * 1000;
 
   constructor(
     private readonly config: ConfigService,
@@ -83,6 +88,9 @@ export class AiChatService {
     private readonly profilesService: GenerationProfilesService,
     private readonly jiraService: JiraService,
     private readonly usersService: UsersService,
+    private readonly appManualService: AppManualService,
+    private readonly testCasesService: TestCasesService,
+    private readonly promptComposer: PromptComposerService,
     @InjectRepository(AiChatSession)
     private readonly sessionRepo: Repository<AiChatSession>,
     @InjectRepository(AiChatMessage)
@@ -197,7 +205,17 @@ export class AiChatService {
     }));
 
     const jiraCreds = await this.resolveJiraCreds(userId);
-    const { reply, references, knowledgeReferences, pendingProposals, pendingFolderOptions, pendingTestRun } = await this.runAgentLoop(session.projectId, contents, jiraCreds);
+    const lastUserForRegen = [...historyBeforeRegen].reverse().find((m) => m.role === 'user');
+    const prompt = this.promptComposer.compose({ userMessage: lastUserForRegen?.content ?? '', pathname: undefined });
+    const { reply, references, knowledgeReferences, pendingProposals, pendingFolderOptions, pendingTestRun } = await this.runAgentLoop(
+      session.projectId,
+      session.id,
+      contents,
+      userId,
+      lastUserForRegen?.content ?? '',
+      prompt,
+      jiraCreds,
+    );
 
     const assistantMsg = await this.messageRepo.save(
       this.messageRepo.create({
@@ -219,6 +237,7 @@ export class AiChatService {
     if (!session) throw new NotFoundException('Session not found');
     if (session.userId !== userId) throw new ForbiddenException('Not your session');
     await this.sessionRepo.remove(session);
+    this.pendingProposalCache.delete(sessionId);
   }
 
   // ── Send message ──────────────────────────────────────────────────────────
@@ -227,7 +246,7 @@ export class AiChatService {
     sessionId: number,
     userId: number,
     content: string,
-    context?: { testCaseId?: number },
+    context?: { testCaseId?: number; pathname?: string },
   ): Promise<SendMessageResult> {
     if (!this.isEnabled) {
       throw new ServiceUnavailableException('AI chat not available — GOOGLE_API_KEY not set');
@@ -265,11 +284,34 @@ export class AiChatService {
       last.parts = [{ text: hint + (last.parts?.[0]?.text ?? '') }];
     }
 
+    // 6b. Inject current page context only when user explicitly asks page-usage guidance.
+    if (context?.pathname && this.shouldInjectPageGuide(content)) {
+      const pageHint = this.buildPageGuideHint(context.pathname);
+      const last = contents[contents.length - 1];
+      last.parts = [{ text: pageHint + (last.parts?.[0]?.text ?? '') }];
+    }
+
+    // 6c. Inject curated app manual snippets from docs/ using lexical matching.
+    const manualHint = this.appManualService.getContextForPrompt(content, context?.pathname);
+    if (manualHint) {
+      const last = contents[contents.length - 1];
+      last.parts = [{ text: manualHint + (last.parts?.[0]?.text ?? '') }];
+    }
+
     // 7. Resolve user's Jira credentials (best-effort, used by fetch_jira_ticket tool)
     const jiraCreds = await this.resolveJiraCreds(userId);
+    const prompt = this.promptComposer.compose({ userMessage: content, pathname: context?.pathname });
 
     // 8. Run agentic tool-use loop
-    const { reply, references, knowledgeReferences, pendingProposals, pendingFolderOptions, pendingTestRun } = await this.runAgentLoop(session.projectId, contents, jiraCreds);
+    const { reply, references, knowledgeReferences, pendingProposals, pendingFolderOptions, pendingTestRun } = await this.runAgentLoop(
+      session.projectId,
+      sessionId,
+      contents,
+      userId,
+      content,
+      prompt,
+      jiraCreds,
+    );
 
     // 8. Persist assistant message
     const assistantMsg = await this.messageRepo.save(
@@ -295,7 +337,11 @@ export class AiChatService {
 
   private async runAgentLoop(
     projectId: number,
+    sessionId: number,
     contents: Content[],
+    actorId: number,
+    userMessage: string,
+    systemPrompt: string,
     jiraCreds?: { token: string; baseUrl: string; userEmail?: string },
   ): Promise<{ reply: string; references: MessageReference[]; knowledgeReferences: KnowledgeReference[]; pendingProposals?: PendingProposalsPayload; pendingFolderOptions?: FolderOption[]; pendingTestRun?: PendingTestRunPayload }> {
     const allReferences: MessageReference[] = [];
@@ -310,7 +356,7 @@ export class AiChatService {
         model: this.MODEL,
         contents,
         config: {
-          systemInstruction: this.SYSTEM_PROMPT,
+          systemInstruction: systemPrompt,
           tools: this.TOOL_DECLARATIONS,
         },
       });
@@ -329,7 +375,7 @@ export class AiChatService {
       // Execute tools and build function-response turn
       const responseParts: Part[] = [];
       for (const fc of functionCalls) {
-        const result = await this.executeTool(projectId, fc.name!, fc.args ?? {}, jiraCreds);
+        const result = await this.executeTool(projectId, sessionId, fc.name!, fc.args ?? {}, actorId, userMessage, jiraCreds);
         if (result.references) allReferences.push(...result.references);
         if (result.knowledgeReferences) result.knowledgeReferences.forEach((r) => allKnowledgeRefs.set(r.id, r));
         if (result.pendingProposals) pendingProposals = result.pendingProposals;
@@ -361,8 +407,11 @@ export class AiChatService {
 
   private async executeTool(
     projectId: number,
+    sessionId: number,
     name: string,
     args: Record<string, unknown>,
+    actorId: number,
+    userMessage: string,
     jiraCreds?: { token: string; baseUrl: string; userEmail?: string },
   ): Promise<{ output: string; references?: MessageReference[]; knowledgeReferences?: KnowledgeReference[]; pendingProposals?: PendingProposalsPayload; pendingFolderOptions?: FolderOption[]; pendingTestRun?: PendingTestRunPayload }> {
     switch (name) {
@@ -467,6 +516,38 @@ export class AiChatService {
         }
       }
 
+      case 'create_folder': {
+        const name = String(args.name ?? '').trim();
+        if (!name) return { output: 'Folder name is required.' };
+
+        const parentIdRaw = args.parentId;
+        const parentId = parentIdRaw === undefined || parentIdRaw === null ? undefined : Number(parentIdRaw);
+        const description = args.description !== undefined ? String(args.description) : undefined;
+        const background = args.background !== undefined ? String(args.background) : undefined;
+
+        if (parentIdRaw !== undefined && Number.isNaN(parentId)) {
+          return { output: 'parentId must be a valid number when provided.' };
+        }
+
+        try {
+          const folder = await this.foldersService.create(
+            projectId,
+            {
+              name,
+              ...(parentId !== undefined ? { parentId } : {}),
+              ...(description !== undefined ? { description } : {}),
+              ...(background !== undefined ? { background } : {}),
+            },
+            { id: actorId, sub: null },
+          );
+          return {
+            output: `Created folder "${folder.name}" with ID ${folder.id}${folder.parentId ? ` under parent ${folder.parentId}` : ' at root level'}.`,
+          };
+        } catch (err: any) {
+          return { output: `Failed to create folder: ${err.message}` };
+        }
+      }
+
       case 'list_generation_profiles': {
         try {
           const profiles = await this.profilesService.findByProject(projectId);
@@ -511,6 +592,15 @@ export class AiChatService {
         const profileId = args.profileId ? Number(args.profileId) : undefined;
         const ticketRef = args.ticketRef ? String(args.ticketRef) : undefined;
 
+        const cached = this.getCachedProposals(sessionId);
+        const wantsRegenerate = this.isExplicitRegenerationRequest(userMessage);
+        if (cached && !wantsRegenerate) {
+          return {
+            output: `Using cached proposals (${cached.proposals.length}) from this session. Say "regenerate proposals" if you want a new set.`,
+            pendingProposals: cached,
+          };
+        }
+
         if (!acText) return { output: 'No acceptance criteria text provided. Cannot generate.' };
         if (!folderId) return { output: 'No folder ID provided. Cannot generate.' };
 
@@ -526,14 +616,54 @@ export class AiChatService {
             return { output: 'Generation completed but produced no test cases. The AC text may be too vague. Ask the user to provide more detail.' };
           }
 
+          const payload: PendingProposalsPayload = {
+            proposals,
+            folderId,
+            folderName,
+            ticketRef,
+            ...(suggestedBackground ? { suggestedBackground } : {}),
+          };
+          this.pendingProposalCache.set(sessionId, {
+            payload,
+            expiresAt: Date.now() + AiChatService.PROPOSAL_CACHE_TTL_MS,
+          });
+
           return {
             output: `Generated ${proposals.length} test case proposal(s) for folder "${folderName}". They are now shown to the user for review in the chat panel.`,
-            pendingProposals: { proposals, folderId, folderName, ticketRef, ...(suggestedBackground ? { suggestedBackground } : {}) },
+            pendingProposals: payload,
           };
         } catch (err: any) {
           this.logger.error(`generate_test_cases tool error: ${err.message}`);
           return { output: `Generation failed: ${err.message}` };
         }
+      }
+
+      case 'delete_test_case': {
+        const idArg = args.id !== undefined ? Number(args.id) : null;
+        const refIdArg = args.refId !== undefined ? String(args.refId).trim() : null;
+        if (!idArg && !refIdArg) {
+          return { output: 'To delete a test case, provide id or refId (for example "TC-42").' };
+        }
+
+        const tc = idArg
+          ? await this.fetchTestCaseById(idArg, projectId)
+          : refIdArg
+          ? await this.fetchTestCaseByRefId(refIdArg, projectId)
+          : null;
+
+        if (!tc) return { output: 'Test case not found in this project.' };
+
+        await this.testCasesService.remove(tc.id, { id: actorId, sub: null });
+        return { output: `Deleted test case ${tc.refId} (${tc.title}).` };
+      }
+
+      case 'delete_folder': {
+        const folderId = Number(args.folderId);
+        if (!folderId) {
+          return { output: 'To delete a folder, provide folderId.' };
+        }
+        await this.foldersService.remove(projectId, folderId, { id: actorId, sub: null });
+        return { output: `Deleted folder #${folderId}.` };
       }
 
       default:
@@ -591,6 +721,95 @@ export class AiChatService {
     return rows[0] ?? null;
   }
 
+  private buildPageGuideHint(pathname: string): string {
+    const p = pathname.trim();
+    const exact: Record<string, string> = {
+      '/projects': 'Projects list page. Guide the user to open or create projects, then navigate to project modules.',
+      '/admin/users': 'Admin users page. Guide user/role administration tasks and access control implications.',
+      '/admin/roles': 'Admin roles page. Explain scope-based permissions and role assignment flow.',
+      '/settings': 'Settings page. Guide integrations and personal configuration (for example Jira/Confluence credentials).',
+    };
+
+    const patterns: Array<{ re: RegExp; guide: string }> = [
+      {
+        re: /^\/projects\/\d+$/,
+        guide: 'Project dashboard page. Explain metrics, recent activity, and where to navigate for test cases, test runs, members, and knowledge.',
+      },
+      {
+        re: /^\/projects\/\d+\/test-cases$/,
+        guide: 'Test cases page. Explain folder tree usage, create/edit test cases, filtering/searching, imports, and running coverage checks.',
+      },
+      {
+        re: /^\/projects\/\d+\/test-cases\/new$/,
+        guide: 'Create test case page. Explain required fields, Gherkin content, tags/metadata, and how to save.',
+      },
+      {
+        re: /^\/projects\/\d+\/test-cases\/\d+$/,
+        guide: 'Test case detail page. Explain how to review steps, metadata, linked runs, and where to edit/move/export.',
+      },
+      {
+        re: /^\/projects\/\d+\/test-cases\/\d+\/edit$/,
+        guide: 'Edit test case page. Guide how to update Gherkin, tags, metadata, and avoid accidental scope regressions.',
+      },
+      {
+        re: /^\/projects\/\d+\/folders\/\d+$/,
+        guide: 'Folder detail page. Explain background usage, subfolders, test case organization, and .feature import behavior.',
+      },
+      {
+        re: /^\/projects\/\d+\/test-runs$/,
+        guide: 'Test runs list page. Explain run statuses, selecting existing runs, and creating a new run.',
+      },
+      {
+        re: /^\/projects\/\d+\/test-runs\/new$/,
+        guide: 'New test run page. Explain naming, selecting test cases, and filtering by folder/name/tags.',
+      },
+      {
+        re: /^\/projects\/\d+\/test-runs\/\d+$/,
+        guide: 'Test run execution page. Explain step execution statuses, per-step attachments, notes, and Jira posting.',
+      },
+      {
+        re: /^\/projects\/\d+\/embedded-scenarios$/,
+        guide: 'Embedded scenarios page. Explain reusable scenario patterns and call("name") usage.',
+      },
+      {
+        re: /^\/projects\/\d+\/generation-profiles$/,
+        guide: 'Generation profiles page. Explain profile purpose and when to apply one for AI generation.',
+      },
+      {
+        re: /^\/projects\/\d+\/knowledge$/,
+        guide: 'Knowledge page. Explain how product docs are indexed and used by AI-assisted generation/chat.',
+      },
+      {
+        re: /^\/projects\/\d+\/members$/,
+        guide: 'Project members page. Explain membership, roles/scopes, and collaboration access setup.',
+      },
+      {
+        re: /^\/projects\/\d+\/cucumber-import$/,
+        guide: 'Cucumber import page. Explain source browsing, scenario selection, target folder selection, and import confirmation actions.',
+      },
+    ];
+
+    const matched = exact[p] ?? patterns.find((x) => x.re.test(p))?.guide;
+    const generic = matched
+      ? `${matched} Prioritize practical click-by-click guidance for this page.`
+      : 'Unknown page route. Ask one concise clarifying question, then provide best-effort guidance.';
+
+    return `[Context: user is currently on route "${p}"]\n[Page guidance: ${generic}]\n\n`;
+  }
+
+  private shouldInjectPageGuide(message: string): boolean {
+    const m = message.toLowerCase();
+    const hints = [
+      'how to use',
+      'this page',
+      'where to click',
+      'guide me',
+      'walk me through',
+      'how do i use',
+    ];
+    return hints.some((h) => m.includes(h));
+  }
+
   private generateAndSaveTitle(sessionId: number, userMessage: string, assistantReply: string): void {
     if (!this.genAI) return;
     this.genAI.models.generateContent({
@@ -635,6 +854,28 @@ ${content}`,
     return [...map.values()];
   }
 
+  private isExplicitRegenerationRequest(message: string): boolean {
+    const m = (message || '').toLowerCase();
+    return [
+      'regenerate',
+      're-generate',
+      'generate again',
+      'new proposals',
+      'refresh proposals',
+      'rerun generation',
+    ].some((hint) => m.includes(hint));
+  }
+
+  private getCachedProposals(sessionId: number): PendingProposalsPayload | undefined {
+    const entry = this.pendingProposalCache.get(sessionId);
+    if (!entry) return undefined;
+    if (entry.expiresAt <= Date.now()) {
+      this.pendingProposalCache.delete(sessionId);
+      return undefined;
+    }
+    return entry.payload;
+  }
+
   // ── Mappers ───────────────────────────────────────────────────────────────
 
   private toSessionDto(s: AiChatSession): ChatSessionDto {
@@ -645,57 +886,7 @@ ${content}`,
     return { id: m.id, role: m.role, content: m.content, references: m.references, knowledgeReferences: m.knowledgeReferences, createdAt: m.createdAt, feedback: feedbackMap?.get(m.id) ?? null };
   }
 
-  // ── Constants ─────────────────────────────────────────────────────────────
-
-  private readonly SYSTEM_PROMPT = `You are Testsaurus AI, a QA engineering assistant embedded in a test case management tool.
-
-You can help with:
-1. Searching and exploring test cases (semantic search, related TCs, coverage checks)
-2. Reformatting Gherkin test case syntax
-3. Suggesting test cases to include in a test run
-4. GENERATING new test cases from acceptance criteria or Jira tickets
-
-=== TEST CASE GENERATION FLOW ===
-When the user asks you to generate test cases, create tests, write scenarios, or provides AC text or a Jira ticket ID/URL, follow this exact sequence:
-
-Step 1 — Gather the source:
-  - If the user gave a Jira ticket ID (e.g. PROJ-123) or URL: call fetch_jira_ticket to retrieve the AC.
-  - If the user pasted AC text directly: use that text as-is.
-  - If it's unclear what to generate from, ask the user to clarify.
-
-Step 2 — Determine the folder:
-  - Call list_folders to show the user what folders exist.
-  - Ask the user which folder the test cases should go into. Present the folder names (not IDs) as options.
-  - Wait for the user to specify a folder. Map their answer to the correct ID from your list_folders output.
-  - If no folders exist, tell the user they must create a folder first and stop.
-
-Step 3 — Determine the generation profile (optional):
-  - Call list_generation_profiles.
-  - If profiles exist, briefly mention them and ask if the user wants to use one (or proceed with none).
-  - If the user says "none", "default", "no", or there are no profiles, proceed without a profile.
-  - This step is optional — do not block generation if the user skips it.
-
-Step 4 — Generate:
-  - Once you have acText AND a confirmed folderId + folderName, call generate_test_cases.
-  - Pass profileId only if the user explicitly chose one.
-  - Pass ticketRef if the source was a Jira ticket.
-  - After the tool returns, tell the user how many proposals were generated and that they can review and edit them in the panel below before creating.
-
-IMPORTANT RULES for generation:
-- NEVER call generate_test_cases before you have both the AC text AND a confirmed folder.
-- Do NOT call generate_test_cases more than once per user turn.
-- If proposals were already shown this session, do not regenerate unless the user explicitly asks.
-- After generating, your reply should be brief — just confirm what was generated and where. Do not repeat the Gherkin content in your text reply.
-
-=== PRODUCT KNOWLEDGE ===
-The project has a product knowledge base containing documentation, specs, and business rules.
-Use search_knowledge proactively whenever the user asks domain or product questions (e.g. "what are the ticket types?", "how does X work?", "what are the rules for Y?").
-Do not rely on your own general knowledge for project-specific details — always search first.
-
-=== GENERAL RULES ===
-Use tools proactively when the user's question involves finding, comparing, or analyzing test cases.
-Always cite test case references (refId like TC-42, title) when mentioning specific test cases.
-Be concise and technical. Use Gherkin/BDD terminology correctly.`;
+  // ── Constants ─────────────────────────────────────────────────────────────
 
   private readonly TOOL_DECLARATIONS: Tool[] = [
     {
@@ -786,6 +977,32 @@ Be concise and technical. Use Gherkin/BDD terminology correctly.`;
           },
         },
         {
+          name: 'create_folder',
+          description: 'Create a new folder in the current project. Can create at root or under a parent folder.',
+          parameters: {
+            type: Type.OBJECT,
+            properties: {
+              name: {
+                type: Type.STRING,
+                description: 'Folder name.',
+              },
+              parentId: {
+                type: Type.NUMBER,
+                description: 'Optional parent folder ID. Omit to create at root level.',
+              },
+              description: {
+                type: Type.STRING,
+                description: 'Optional folder description.',
+              },
+              background: {
+                type: Type.STRING,
+                description: 'Optional shared background steps for this folder.',
+              },
+            },
+            required: ['name'],
+          },
+        },
+        {
           name: 'list_generation_profiles',
           description: 'List all generation profiles available in the current project. Generation profiles contain project-specific Gherkin style guidelines. Call this before generating if the user has not specified a profile.',
           parameters: {
@@ -837,7 +1054,39 @@ Be concise and technical. Use Gherkin/BDD terminology correctly.`;
             required: ['acText', 'folderId', 'folderName'],
           },
         },
+        {
+          name: 'delete_test_case',
+          description: 'Delete a test case in the current project. Use only when the user explicitly asks for deletion.',
+          parameters: {
+            type: Type.OBJECT,
+            properties: {
+              id: {
+                type: Type.NUMBER,
+                description: 'Numeric ID of the test case to delete.',
+              },
+              refId: {
+                type: Type.STRING,
+                description: 'RefId of the test case to delete, e.g. "TC-42".',
+              },
+            },
+          },
+        },
+        {
+          name: 'delete_folder',
+          description: 'Delete a folder in the current project by folder ID. Use only when the user explicitly asks for deletion.',
+          parameters: {
+            type: Type.OBJECT,
+            properties: {
+              folderId: {
+                type: Type.NUMBER,
+                description: 'Numeric ID of the folder to delete.',
+              },
+            },
+            required: ['folderId'],
+          },
+        },
       ],
     },
   ];
 }
+

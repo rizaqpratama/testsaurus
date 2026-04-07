@@ -2,6 +2,16 @@ import { Injectable, Logger, NotFoundException, ServiceUnavailableException } fr
 import { ConfigService } from '@nestjs/config';
 import type { TestRunItem } from '../test-runs/test-run-item.entity';
 
+interface StepWithTable {
+  text: string;
+  table?: string[][];
+  docString?: {
+    delimiter: '"""' | '```';
+    content: string;
+    mediaType?: string;
+  };
+}
+
 export interface JiraTicket {
   id: string;
   summary: string;
@@ -159,7 +169,7 @@ export class JiraService {
     buffer: Buffer,
     mimeType: string,
     creds: { token: string; baseUrl: string; userEmail?: string },
-  ): Promise<{ id: string; filename: string; url: string; thumbnailUrl?: string | null }> {
+  ): Promise<{ id: string; filename: string; url: string; thumbnailUrl: string | null }> {
     const base = creds.baseUrl.replace(/\/$/, '');
     const isCloud = base.includes('.atlassian.net');
     const authHeader = isCloud && creds.userEmail
@@ -186,7 +196,12 @@ export class JiraService {
 
     const data = await res.json();
     const att = Array.isArray(data) ? data[0] : data;
-    return { id: att.id, filename: att.filename, url: att.content, thumbnailUrl: att.thumbnail ?? null };
+    return {
+      id: att.id,
+      filename: att.filename,
+      url: att.content,
+      thumbnailUrl: att.thumbnail ?? null,
+    };
   }
 
   // ── Build ADF comment ─────────────────────────────────────────────────────────
@@ -203,9 +218,7 @@ export class JiraService {
       passed: '✓', failed: '✗', skipped: '→', error: '✗', other: '?', not_executed: '○',
     };
 
-    const stepLines: string[] = tc?.content
-      ? tc.content.split('\n').map((l: string) => l.trim()).filter((l: string) => /^(Given|When|Then|And|But|\*)\s/i.test(l))
-      : [];
+    const steps: StepWithTable[] = tc?.content ? this.parseStepsWithTables(tc.content) : [];
 
     let stepStatuses: Array<{ index: number; status: string }> = [];
     if (item.stepStatuses) {
@@ -216,14 +229,37 @@ export class JiraService {
     lines.push(`*${refId} — ${title}*`);
     lines.push(`Status: *${status.toUpperCase()}*`);
 
-    if (stepLines.length > 0) {
+    if (steps.length > 0) {
       lines.push('');
       lines.push('*Steps*');
-      stepLines.forEach((line, i) => {
+      steps.forEach((step, i) => {
         const st = stepStatuses.find((s) => s.index === i)?.status ?? 'not_executed';
-        lines.push(`${statusIconMap[st] ?? '○'} ${line}`);
-        this.getAttachmentsForStep(jiraAttachments, i).forEach((attachment) => {
-          lines.push(this.formatTextAttachment(attachment));
+        lines.push(`${statusIconMap[st] ?? '○'} ${step.text}`);
+
+        if (step.table && step.table.length > 0) {
+          lines.push('{code}');
+          step.table.forEach((row) => {
+            lines.push(`| ${row.join(' | ')} |`);
+          });
+          lines.push('{code}');
+        }
+        if (step.docString) {
+          lines.push('{code}');
+          step.docString.content.split('\n').forEach((line) => lines.push(line));
+          lines.push('{code}');
+        }
+
+        const stepAttachments = jiraAttachments.filter((a) => a.stepIndex === i);
+        if ((step.table && step.table.length > 0 || step.docString) && stepAttachments.length > 0) {
+          // Break out of wiki table context before posting attachment markup.
+          lines.push('');
+        }
+        stepAttachments.forEach((a) => {
+          if ((a.mimeType ?? '').startsWith('image/')) {
+            lines.push(`!${a.filename}|thumbnail!`);
+          } else {
+            lines.push(`[${a.filename}|${a.url}]`);
+          }
         });
       });
     }
@@ -234,11 +270,17 @@ export class JiraService {
       lines.push(item.notes);
     }
 
-    const generalAttachments = this.getGeneralAttachments(jiraAttachments);
-    if (generalAttachments.length > 0) {
+    const runLevelAttachments = jiraAttachments.filter((a) => a.stepIndex === null || a.stepIndex === undefined);
+    if (runLevelAttachments.length > 0) {
       lines.push('');
       lines.push('*Attachments*');
-      generalAttachments.forEach((attachment) => lines.push(this.formatTextAttachment(attachment)));
+      runLevelAttachments.forEach((a) => {
+        if ((a.mimeType ?? '').startsWith('image/')) {
+          lines.push(`!${a.filename}|thumbnail!`);
+        } else {
+          lines.push(`[${a.filename}|${a.url}]`);
+        }
+      });
     }
 
     lines.push('');
@@ -277,12 +319,7 @@ export class JiraService {
     const statusColor = statusColorMap[status] ?? '#6b778c';
 
     // Parse step lines from Gherkin content
-    const stepLines: string[] = tc?.content
-      ? tc.content
-          .split('\n')
-          .map((l: string) => l.trim())
-          .filter((l: string) => /^(Given|When|Then|And|But|\*)\s/i.test(l))
-      : [];
+    const steps: StepWithTable[] = tc?.content ? this.parseStepsWithTables(tc.content) : [];
 
     // Parse stored stepStatuses JSON
     let stepStatuses: Array<{ index: number; status: string; outlineRow?: number }> = [];
@@ -309,30 +346,79 @@ export class JiraService {
     });
 
     // Steps
-    if (stepLines.length > 0) {
+    if (steps.length > 0) {
       content.push({
         type: 'heading',
         attrs: { level: 3 },
         content: [{ type: 'text', text: 'Steps' }],
       });
 
-      stepLines.forEach((line, i) => {
+      const listItems = steps.map((step, i) => {
         const stepStatus = stepStatuses.find((s) => s.index === i && s.outlineRow === undefined);
         const stepSt = stepStatus?.status ?? 'not_executed';
         const icon = statusIconMap[stepSt] ?? '○';
         const color = statusColorMap[stepSt] ?? '#6b778c';
+        const stepAttachments = jiraAttachments.filter((a) => a.stepIndex === i);
 
-        content.push({
+        const listContent: any[] = [{
           type: 'paragraph',
           content: [
             { type: 'text', text: `${icon} `, marks: [{ type: 'textColor', attrs: { color } }] },
-            { type: 'text', text: line },
+            { type: 'text', text: step.text },
           ],
+        }];
+
+        if (step.table && step.table.length > 0) {
+          listContent.push(this.buildAdfTable(step.table));
+        }
+        if (step.docString) {
+          if (step.docString.mediaType) {
+            listContent.push({
+              type: 'paragraph',
+              content: [{
+                type: 'text',
+                text: step.docString.mediaType,
+                marks: [{ type: 'em' }],
+              }],
+            });
+          }
+          listContent.push({
+            type: 'codeBlock',
+            attrs: step.docString.mediaType ? { language: step.docString.mediaType } : {},
+            content: [{ type: 'text', text: step.docString.content || ' ' }],
+          });
+        }
+
+        stepAttachments.forEach((a) => {
+          if ((a.mimeType ?? '').startsWith('image/')) {
+            const imageUrl = a.thumbnailUrl || a.url;
+            if (imageUrl) {
+              listContent.push({
+                type: 'paragraph',
+                content: [{ type: 'inlineCard', attrs: { url: imageUrl } }],
+              });
+            }
+          } else {
+            listContent.push({
+              type: 'paragraph',
+              content: [{
+                type: 'text',
+                text: a.filename,
+                marks: [{ type: 'link', attrs: { href: a.url } }],
+              }],
+            });
+          }
         });
 
-        this.getAttachmentsForStep(jiraAttachments, i).forEach((attachment) => {
-          content.push(...this.buildAdfAttachmentNodes(attachment));
-        });
+        return {
+          type: 'listItem',
+          content: listContent,
+        };
+      });
+
+      content.push({
+        type: 'bulletList',
+        content: listItems,
       });
     }
 
@@ -350,15 +436,32 @@ export class JiraService {
     }
 
     // Attachments
-    const generalAttachments = this.getGeneralAttachments(jiraAttachments);
-    if (generalAttachments.length > 0) {
+    const runLevelAttachments = jiraAttachments.filter((a) => a.stepIndex === null || a.stepIndex === undefined);
+    if (runLevelAttachments.length > 0) {
       content.push({
         type: 'heading',
         attrs: { level: 3 },
         content: [{ type: 'text', text: 'Attachments' }],
       });
-      generalAttachments.forEach((attachment) => {
-        content.push(...this.buildAdfAttachmentNodes(attachment));
+      runLevelAttachments.forEach((a) => {
+        if ((a.mimeType ?? '').startsWith('image/')) {
+          const imageUrl = a.thumbnailUrl || a.url;
+          if (imageUrl) {
+            content.push({
+              type: 'paragraph',
+              content: [{ type: 'inlineCard', attrs: { url: imageUrl } }],
+            });
+          }
+          return;
+        }
+        content.push({
+          type: 'paragraph',
+          content: [{
+            type: 'text',
+            text: a.filename,
+            marks: [{ type: 'link', attrs: { href: a.url } }],
+          }],
+        });
       });
     }
 
@@ -459,5 +562,78 @@ export class JiraService {
       return node.content.map((c: any) => this.adfToText(c)).join('');
     }
     return '';
+  }
+
+  private parseStepsWithTables(content: string): StepWithTable[] {
+    const lines = content.split('\n');
+    const results: StepWithTable[] = [];
+    const escapeRegex = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+    for (let i = 0; i < lines.length; i++) {
+      const raw = lines[i].trim();
+      if (!/^(Given|When|Then|And|But|\*)\s+/i.test(raw)) continue;
+
+      const step: StepWithTable = { text: raw };
+      const table: string[][] = [];
+
+      let j = i + 1;
+      while (j < lines.length && /^\s*\|/.test(lines[j])) {
+        const row = lines[j].split('|').slice(1, -1).map((cell) => cell.trim());
+        table.push(row);
+        j++;
+      }
+
+      if (table.length > 0) {
+        step.table = table;
+      }
+
+      const docStart = lines[j]?.match(/^\s*("""|```)\s*(.*)$/);
+      if (docStart) {
+        const delimiter = docStart[1] as '"""' | '```';
+        const mediaType = docStart[2]?.trim() || undefined;
+        const endPattern = new RegExp(`^\\s*${escapeRegex(delimiter)}\\s*$`);
+        const docLines: string[] = [];
+        j += 1;
+
+        while (j < lines.length && !endPattern.test(lines[j])) {
+          docLines.push(lines[j]);
+          j++;
+        }
+        if (j < lines.length && endPattern.test(lines[j])) {
+          j += 1;
+        }
+
+        step.docString = {
+          delimiter,
+          content: docLines.join('\n'),
+          mediaType,
+        };
+      }
+
+      if (j > i + 1) {
+        i = j - 1;
+      }
+
+      results.push(step);
+    }
+
+    return results;
+  }
+
+  private buildAdfTable(rows: string[][]): object {
+    return {
+      type: 'table',
+      attrs: { isNumberColumnEnabled: false, layout: 'default' },
+      content: rows.map((row, rowIndex) => ({
+        type: 'tableRow',
+        content: row.map((cell) => ({
+          type: rowIndex === 0 ? 'tableHeader' : 'tableCell',
+          content: [{
+            type: 'paragraph',
+            content: [{ type: 'text', text: cell || ' ' }],
+          }],
+        })),
+      })),
+    };
   }
 }

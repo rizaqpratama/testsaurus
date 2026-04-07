@@ -4,6 +4,8 @@ import { useEffect, useRef, useState } from 'react';
 import { useAppStore } from '@/store';
 import { useUser } from '@auth0/nextjs-auth0/client';
 import Link from 'next/link';
+import { BookOpen, Search } from 'lucide-react';
+import Button from '@/components/ui/Button';
 
 function getInitials(name?: string | null, email?: string | null): string {
   if (name) {
@@ -32,7 +34,7 @@ function UserMenu({ user }: { user: { name?: string | null; email?: string | nul
     <div ref={ref} className="relative">
       <button
         onClick={() => setOpen((v) => !v)}
-        className="flex items-center justify-center w-8 h-8 rounded-full overflow-hidden ring-2 ring-gray-200 hover:ring-brand-400 transition-all focus:outline-none"
+        className="flex h-8 w-8 items-center justify-center overflow-hidden rounded-full ring-2 ring-border transition-all hover:ring-brand-400 focus:outline-none"
         aria-label="User menu"
       >
         {user.picture ? (
@@ -46,20 +48,20 @@ function UserMenu({ user }: { user: { name?: string | null; email?: string | nul
       </button>
 
       {open && (
-        <div className="absolute right-0 mt-2 w-52 rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 shadow-lg z-50 py-1">
+        <div className="absolute right-0 z-50 mt-2 w-52 rounded-lg border border-border bg-popover py-1 text-popover-foreground shadow-lg">
           {/* User info header */}
-          <div className="px-3 py-2 border-b border-gray-100 dark:border-gray-800">
-            {user.name && <p className="text-sm font-medium text-gray-900 dark:text-gray-100 truncate">{user.name}</p>}
-            {user.email && <p className="text-xs text-gray-500 dark:text-gray-400 truncate">{user.email}</p>}
+          <div className="border-b border-border px-3 py-2">
+            {user.name && <p className="truncate text-sm font-medium text-foreground">{user.name}</p>}
+            {user.email && <p className="truncate text-xs text-muted-foreground">{user.email}</p>}
           </div>
 
           {/* Menu items */}
           <Link
             href="/settings"
             onClick={() => setOpen(false)}
-            className="flex items-center gap-2 px-3 py-2 text-sm text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-800"
+            className="flex items-center gap-2 px-3 py-2 text-sm text-foreground transition-colors hover:bg-muted"
           >
-            <svg className="w-4 h-4 text-gray-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <svg className="h-4 w-4 text-muted-foreground" fill="none" viewBox="0 0 24 24" stroke="currentColor">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2}
                 d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" />
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
@@ -67,12 +69,12 @@ function UserMenu({ user }: { user: { name?: string | null; email?: string | nul
             Settings
           </Link>
 
-          <div className="border-t border-gray-100 dark:border-gray-800 mt-1 pt-1">
+          <div className="mt-1 border-t border-border pt-1">
             <a
               href="/auth/logout"
-              className="flex items-center gap-2 px-3 py-2 text-sm text-red-600 hover:bg-red-50 dark:hover:bg-red-950/30"
+              className="flex items-center gap-2 px-3 py-2 text-sm text-destructive transition-colors hover:bg-destructive/10"
             >
-              <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2}
                   d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1" />
               </svg>
@@ -103,18 +105,18 @@ export default function TopBar() {
 
   return (
     <header className="h-14 border-b border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 flex items-center gap-4 px-4 shrink-0">
-      <button
+      <Button
         onClick={() => openModal('search')}
-        className="flex items-center gap-2 px-3 py-1.5 text-sm border border-gray-200 dark:border-gray-700 rounded-lg bg-gray-50 dark:bg-gray-800 text-gray-400 dark:text-gray-500 hover:border-gray-300 dark:hover:border-gray-600 hover:text-gray-600 dark:hover:text-gray-400 transition-colors"
+        variant="outline"
+        size="sm"
+        className="text-muted-foreground"
       >
-        <svg className="w-3.5 h-3.5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
-        </svg>
+        <Search className="size-3.5 shrink-0" />
         <span className="hidden sm:inline">Search</span>
-        <kbd className="hidden sm:inline-flex items-center px-1.5 py-0.5 text-xs font-mono rounded border border-gray-200 dark:border-gray-600 text-gray-400 dark:text-gray-500 bg-white dark:bg-gray-800">
+        <kbd className="hidden sm:inline-flex items-center rounded border border-border bg-background px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground">
           ⌘K
         </kbd>
-      </button>
+      </Button>
 
       {/* User section — right side */}
       <div className="ml-auto flex items-center gap-3">
@@ -122,17 +124,14 @@ export default function TopBar() {
           href="/docs"
           target="_blank"
           rel="noopener noreferrer"
-          className="flex items-center gap-1.5 text-sm text-gray-500 dark:text-gray-400 hover:text-gray-800 dark:hover:text-gray-200 transition-colors"
+          className="flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground transition-colors"
           aria-label="Documentation"
         >
-          <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2}
-              d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253" />
-          </svg>
+          <BookOpen className="size-4" />
           <span className="hidden sm:inline">Docs</span>
         </a>
         {isLoading ? (
-          <div className="w-8 h-8 rounded-full bg-gray-200 dark:bg-gray-700 animate-pulse" />
+          <div className="h-8 w-8 animate-pulse rounded-full bg-muted" />
         ) : user ? (
           <UserMenu user={user} />
         ) : (
