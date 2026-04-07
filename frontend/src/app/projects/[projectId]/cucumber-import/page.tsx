@@ -4,7 +4,7 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import Link from 'next/link';
-import { CheckCircle2, ChevronLeft, ChevronRight, Folder, Search, Sparkles, X } from 'lucide-react';
+import { CheckCircle2, ChevronLeft, ChevronRight, Folder as FolderIcon, Search, Sparkles, X } from 'lucide-react';
 import { cucumberImportApi } from '@/lib/api/cucumber-import';
 import { foldersApi } from '@/lib/api/folders';
 import type { CucumberFolder, CucumberScenario, CucumberImportResult, Folder } from '@/types';
@@ -373,7 +373,7 @@ export default function CucumberImportPage() {
                     size="sm"
                     className="w-full justify-start px-3 text-left text-foreground"
                   >
-                    <Folder className="size-4 shrink-0 text-amber-500" />
+                    <FolderIcon className="size-4 shrink-0 text-amber-500" />
                     <span className="truncate">{folder.name}</span>
                   </Button>
                 ))
@@ -658,7 +658,7 @@ export default function CucumberImportPage() {
                     }`}
                     style={{ paddingLeft: `${12 + f.depth * 16}px` }}
                   >
-                    <Folder className="size-4 shrink-0 text-amber-500" />
+                    <FolderIcon className="size-4 shrink-0 text-amber-500" />
                     <span className="truncate">{f.label}</span>
                   </Button>
                 ))}
