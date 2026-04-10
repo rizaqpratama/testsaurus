@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { ConfigModule } from '@nestjs/config';
+import { ThrottlerModule } from '@nestjs/throttler';
 import { AiChatService } from './ai-chat.service';
 import { AppManualService } from './app-manual.service';
 import { PromptComposerService } from './prompt-composer.service';
@@ -20,6 +21,7 @@ import { TestCasesModule } from '../test-cases/test-cases.module';
 @Module({
   imports: [
     ConfigModule,
+    ThrottlerModule.forRoot([{ ttl: 60000, limit: 20 }]),
     TypeOrmModule.forFeature([AiChatSession, AiChatMessage, AiChatFeedback]),
     EmbeddingModule,
     ProductKnowledgeModule,
