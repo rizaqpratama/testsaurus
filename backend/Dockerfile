@@ -31,7 +31,7 @@ RUN npm install --workspace=shared --workspace=backend --omit=dev && npm cache c
 
 COPY --from=builder /app/shared/dist ./shared/dist
 COPY --from=builder /app/backend/dist ./backend/dist
-COPY docs/ ./backend/docs/
+COPY docs/ ./docs/
 
 WORKDIR /app/backend
 EXPOSE 3001
