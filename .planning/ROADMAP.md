@@ -13,11 +13,13 @@
 
 **Requirements:** FOUND-01, FOUND-02, FOUND-03, FOUND-04
 
-**Plans:**
-- 01-01: Fix frontend production build type export issue (`@/types`)
-- 01-02: Replace TypeORM `synchronize:true` with database migrations
-- 01-03: Fix `@testsaurus/shared` packaging for reliable backend build/test
-- 01-04: Add rate limiting to AI generation and chat endpoints
+**Plans:** 4 plans
+
+Plans:
+- [ ] 01-01-PLAN.md — Fix frontend production build type export issue (`@/types`)
+- [ ] 01-02-PLAN.md — Replace TypeORM `synchronize:true` with database migrations
+- [ ] 01-03-PLAN.md — Fix `@testsaurus/shared` packaging for reliable backend build/test
+- [ ] 01-04-PLAN.md — Add rate limiting to AI generation and chat endpoints
 
 **Success Criteria:**
 - `npm run build` succeeds for all workspaces without errors
