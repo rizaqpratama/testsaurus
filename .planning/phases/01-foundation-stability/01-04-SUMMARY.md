@@ -79,7 +79,7 @@ Each task was committed atomically:
 1. **Task 1: Install @nestjs/throttler and create UserThrottlerGuard** - `4aeb8d1` (feat)
 2. **Task 2: Register ThrottlerModule and apply guard to AI controllers** - `2a3ad42` (feat)
 
-**Plan metadata:** (docs commit — see final commit after this summary)
+**Plan metadata:** (docs commit — see final commit hash after this summary is committed)
 
 ## Files Created/Modified
 
@@ -114,13 +114,6 @@ None - no external service configuration required.
 - AI endpoint rate limiting is fully operational; HTTP 429 will be returned after the 21st request within 60 seconds per authenticated user
 - Non-AI endpoints remain unthrottled as intended
 - Phase 2 (Folder Intelligence) can proceed — no blockers from this plan
-
-## Self-Check: PASSED
-
-- FOUND: .planning/phases/01-foundation-stability/01-04-SUMMARY.md
-- FOUND: backend/src/common/guards/user-throttler.guard.ts
-- FOUND: commit 4aeb8d1 (Task 1)
-- FOUND: commit 2a3ad42 (Task 2)
 
 ---
 *Phase: 01-foundation-stability*
