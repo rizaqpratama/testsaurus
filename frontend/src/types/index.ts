@@ -1,1 +1,1 @@
-export * from '@testsaurus/shared';
+export type * from '@testsaurus/shared';
