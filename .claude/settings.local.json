@@ -35,7 +35,9 @@
       "Bash(ls /c/Users/tekek/work/qa/testsaurus/frontend/src/app/projects/[projectId]/generation-profiles/)",
       "Bash(node -e \"const p = require\\(''pdf-parse''\\); console.log\\(typeof p\\); console.log\\(Object.keys\\(p\\)\\);\")",
       "Bash(node -e \"const p = require\\(''pdf-parse''\\); console.log\\(typeof p.PDFParse\\);\")",
-      "Bash(grep -E \"\\\\.\\(go\\)$\")"
+      "Bash(grep -E \"\\\\.\\(go\\)$\")",
+      "Bash(rtk git:*)",
+      "Bash(rtk ls:*)"
     ],
     "additionalDirectories": [
       "c:\\Users\\tekek\\work\\qa\\testsaurus\\frontend\\src\\app\\projects\\[projectId]\\knowledge"
