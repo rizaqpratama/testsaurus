@@ -7,12 +7,14 @@ import { testCasesApi } from '@/lib/api/test-cases';
 import type { Folder, TestCase } from '@/types';
 import FolderDetail from '@/components/folders/FolderDetail';
 import Spinner from '@/components/ui/Spinner';
+import { useAppStore } from '@/store';
 
 export default function FolderDetailPage() {
   const params = useParams();
   const router = useRouter();
   const projectId = Number(params.projectId);
   const folderId = Number(params.folderId);
+  const foldersVersion = useAppStore((s) => s.foldersVersion);
 
   const [folder, setFolder] = useState<Folder | null>(null);
   const [testCases, setTestCases] = useState<TestCase[]>([]);
@@ -28,7 +30,7 @@ export default function FolderDetailPage() {
       setTestCases(tcRes.data);
       setLoading(false);
     });
-  }, [projectId, folderId]);
+  }, [projectId, folderId, foldersVersion]);
 
   if (loading) {
     return (

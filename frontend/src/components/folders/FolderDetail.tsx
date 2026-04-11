@@ -293,6 +293,16 @@ export default function FolderDetail({ folder, testCases, projectId, onFolderUpd
           <Button
             variant="outline"
             size="sm"
+            onClick={() => openModal('create-folder', { projectId, parentId: folder.id })}
+          >
+            <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 13h6m-3-3v6m-9 1V7a2 2 0 012-2h6l2 2h6a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2z" />
+            </svg>
+            Add Folder
+          </Button>
+          <Button
+            variant="outline"
+            size="sm"
             onClick={() => openModal('move-item', { itemType: 'folder', itemId: folder.id, projectId, excludeFolderId: folder.id })}
           >
             <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
