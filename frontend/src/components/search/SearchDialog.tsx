@@ -25,16 +25,16 @@ type SearchResult = {
 // ─── Status / priority class maps ────────────────────────────────────────────
 
 const TC_STATUS_CLASS: Record<TestCaseStatus, string> = {
-  draft: 'bg-gray-100 text-gray-600 dark:bg-gray-700 dark:text-gray-400',
-  active: 'bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400',
-  deprecated: 'bg-red-100 text-red-600 dark:bg-red-900/30 dark:text-red-400',
+  draft: 'bg-[var(--surface-400)] text-[var(--muted-foreground)]',
+  active: 'bg-[var(--chart-2)]/20 text-[var(--chart-2)]',
+  deprecated: 'bg-[#cf2d56]/20 text-[#cf2d56]',
 };
 
 const TC_PRIORITY_CLASS: Record<TestCasePriority, string> = {
-  low: 'bg-sky-100 text-sky-700 dark:bg-sky-900/30 dark:text-sky-400',
-  medium: 'bg-yellow-100 text-yellow-700 dark:bg-yellow-900/30 dark:text-yellow-400',
-  high: 'bg-orange-100 text-orange-700 dark:bg-orange-900/30 dark:text-orange-400',
-  critical: 'bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-400',
+  low: 'bg-[var(--surface-400)] text-[var(--muted-foreground)]',
+  medium: 'bg-[var(--chart-4)]/20 text-[var(--chart-4)]',
+  high: 'bg-[var(--gold)]/20 text-[var(--gold)]',
+  critical: 'bg-[#cf2d56]/20 text-[#cf2d56]',
 };
 
 // ─── Result row ───────────────────────────────────────────────────────────────
@@ -53,32 +53,32 @@ function ResultRow({
       className={cn(
         'w-full flex items-start gap-3 px-4 py-3 text-left transition-colors',
         highlighted
-          ? 'bg-brand-50 dark:bg-brand-900/20'
-          : 'hover:bg-gray-50 dark:hover:bg-gray-800/60',
+          ? 'bg-[var(--accent)]/10'
+          : 'hover:bg-[var(--surface-300)]',
       )}
       onClick={onClick}
     >
       <div className="flex-1 min-w-0">
         <div className="flex items-center gap-1.5 mb-0.5">
           {tc.refId && (
-            <span className="font-mono text-xs text-gray-400 dark:text-gray-500 shrink-0">
+            <span className="font-mono text-xs text-[var(--muted-foreground)] shrink-0">
               {tc.refId}
             </span>
           )}
-          {tc.refId && <span className="text-gray-300 dark:text-gray-600 text-xs">·</span>}
-          <span className="text-sm font-medium text-gray-900 dark:text-gray-100 truncate">
+          {tc.refId && <span className="text-[var(--border)] text-xs">·</span>}
+          <span className="text-sm font-medium text-[var(--foreground)] truncate">
             {tc.title}
           </span>
         </div>
         {tc.folder && (
-          <span className="text-xs text-gray-400 dark:text-gray-500">
+          <span className="text-xs text-[var(--muted-foreground)]">
             {tc.folder.name}
           </span>
         )}
       </div>
       <div className="flex items-center gap-1.5 shrink-0 mt-0.5">
         {tc.similarity !== undefined && (
-          <span className="text-xs text-gray-400 dark:text-gray-500 font-mono">
+          <span className="text-xs text-[var(--muted-foreground)] font-mono">
             {Math.round(tc.similarity * 100)}%
           </span>
         )}
@@ -185,8 +185,8 @@ export default function SearchDialog() {
         className="sm:max-w-xl p-0 gap-0 overflow-hidden top-[15%] -translate-y-0"
       >
         {/* Search input row */}
-        <div className="flex items-center gap-2 border-b border-gray-200 dark:border-gray-700 px-4 py-3">
-          <svg className="w-4 h-4 text-gray-400 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+        <div className="flex items-center gap-2 border-b border-[var(--border)] px-4 py-3">
+          <svg className="w-4 h-4 text-[var(--muted-foreground)] shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
           </svg>
           <input
@@ -196,7 +196,7 @@ export default function SearchDialog() {
             value={q}
             onChange={(e) => setQ(e.target.value)}
             onKeyDown={handleKeyDown}
-            className="flex-1 bg-transparent text-sm text-gray-900 dark:text-gray-100 placeholder:text-gray-400 dark:placeholder:text-gray-500 outline-none"
+            className="flex-1 bg-transparent text-sm text-[var(--foreground)] placeholder:text-[var(--muted-foreground)] outline-none"
           />
           {loading && <Spinner className="w-4 h-4 shrink-0" />}
           {activeProjectId && (
@@ -210,8 +210,8 @@ export default function SearchDialog() {
               className={cn(
                 'shrink-0 text-xs px-2 py-0.5 rounded-full border transition-colors',
                 scopeToProject
-                  ? 'border-brand-300 bg-brand-50 text-brand-700 dark:border-brand-700 dark:bg-brand-900/20 dark:text-brand-400'
-                  : 'border-gray-200 dark:border-gray-700 text-gray-500 dark:text-gray-400 hover:border-gray-300',
+                  ? 'border-[var(--accent)] bg-[var(--accent)]/10 text-[var(--accent)]'
+                  : 'border-[var(--border)] text-[var(--muted-foreground)] hover:border-[var(--border-medium)]',
               )}
             >
               {scopeToProject ? 'This project' : 'All projects'}
@@ -224,8 +224,8 @@ export default function SearchDialog() {
               className={cn(
                 'shrink-0 text-xs px-2 py-0.5 rounded-full border transition-colors',
                 semanticMode
-                  ? 'border-purple-300 bg-purple-50 text-purple-700 dark:border-purple-700 dark:bg-purple-900/20 dark:text-purple-400'
-                  : 'border-gray-200 dark:border-gray-700 text-gray-500 dark:text-gray-400 hover:border-gray-300',
+                  ? 'border-[var(--chart-3)] bg-[var(--chart-3)]/20 text-[var(--chart-3)]'
+                  : 'border-[var(--border)] text-[var(--muted-foreground)] hover:border-[var(--border-medium)]',
               )}
             >
               {semanticMode ? '✦ AI' : 'AI'}
@@ -236,11 +236,11 @@ export default function SearchDialog() {
         {/* Results area */}
         <div className="max-h-[55vh] overflow-y-auto">
           {!q.trim() ? (
-            <p className="text-xs text-gray-400 dark:text-gray-500 px-4 py-6 text-center">
+            <p className="text-xs text-[var(--muted-foreground)] px-4 py-6 text-center">
               Start typing to search…
             </p>
           ) : results.length === 0 && !loading ? (
-            <p className="text-xs text-gray-400 dark:text-gray-500 px-4 py-6 text-center">
+            <p className="text-xs text-[var(--muted-foreground)] px-4 py-6 text-center">
               No results for &ldquo;{q}&rdquo;
             </p>
           ) : (
@@ -258,18 +258,18 @@ export default function SearchDialog() {
         </div>
 
         {/* Footer */}
-        <div className="border-t border-gray-100 dark:border-gray-800 px-4 py-2 flex items-center justify-between">
-          <div className="flex items-center gap-3 text-xs text-gray-400 dark:text-gray-500">
+        <div className="border-t border-[var(--border)] px-4 py-2 flex items-center justify-between">
+          <div className="flex items-center gap-3 text-xs text-[var(--muted-foreground)]">
             <span className="flex items-center gap-1">
-              <kbd className="px-1 py-0.5 rounded border border-gray-200 dark:border-gray-700 font-mono text-[10px]">↑↓</kbd>
+              <kbd className="px-1 py-0.5 rounded border border-[var(--border)] font-mono text-[10px]">↑↓</kbd>
               navigate
             </span>
             <span className="flex items-center gap-1">
-              <kbd className="px-1 py-0.5 rounded border border-gray-200 dark:border-gray-700 font-mono text-[10px]">↩</kbd>
+              <kbd className="px-1 py-0.5 rounded border border-[var(--border)] font-mono text-[10px]">↩</kbd>
               open
             </span>
             <span className="flex items-center gap-1">
-              <kbd className="px-1 py-0.5 rounded border border-gray-200 dark:border-gray-700 font-mono text-[10px]">esc</kbd>
+              <kbd className="px-1 py-0.5 rounded border border-[var(--border)] font-mono text-[10px]">esc</kbd>
               close
             </span>
           </div>
@@ -277,13 +277,13 @@ export default function SearchDialog() {
             <Link
               href={viewAllHref}
               onClick={closeModal}
-              className="text-xs text-blue-600 hover:underline"
+              className="text-xs text-[var(--accent)] hover:underline"
             >
               {total} results · View all →
             </Link>
           )}
           {results.length > 0 && (semanticMode || total <= 10) && (
-            <span className="text-xs text-gray-400 dark:text-gray-500">
+            <span className="text-xs text-[var(--muted-foreground)]">
               {semanticMode ? `${total} semantic match${total !== 1 ? 'es' : ''}` : `${total} result${total !== 1 ? 's' : ''}`}
             </span>
           )}

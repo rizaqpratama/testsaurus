@@ -5,20 +5,20 @@ import { Slot } from "radix-ui"
 import { cn } from "@/lib/utils"
 
 const badgeVariants = cva(
-  "group/badge inline-flex h-5 w-fit shrink-0 items-center justify-center gap-1 overflow-hidden rounded-4xl border border-transparent px-2 py-0.5 text-xs font-medium whitespace-nowrap transition-all focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 has-data-[icon=inline-end]:pr-1.5 has-data-[icon=inline-start]:pl-1.5 aria-invalid:border-destructive aria-invalid:ring-destructive/20 dark:aria-invalid:ring-destructive/40 [&>svg]:pointer-events-none [&>svg]:size-3!",
+  "group/badge inline-flex h-5 w-fit shrink-0 items-center justify-center gap-1 overflow-hidden rounded-full border px-2.5 py-0.5 text-xs font-medium whitespace-nowrap transition-all focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 has-data-[icon=inline-end]:pr-1.5 has-data-[icon=inline-start]:pl-1.5 aria-invalid:border-destructive aria-invalid:ring-destructive/20 dark:aria-invalid:ring-destructive/40 [&>svg]:pointer-events-none [&>svg]:size-3!",
   {
     variants: {
       variant: {
-        default: "bg-primary text-primary-foreground [a]:hover:bg-primary/80",
+        default: "bg-[var(--surface-400)] text-[var(--primary)] border-[var(--border)]",
         secondary:
-          "bg-secondary text-secondary-foreground [a]:hover:bg-secondary/80",
+          "bg-[var(--surface-500)] text-[rgba(38,37,30,0.6)] border-[var(--border)] dark:text-[rgba(242,241,237,0.6)]",
         destructive:
-          "bg-destructive/10 text-destructive focus-visible:ring-destructive/20 dark:bg-destructive/20 dark:focus-visible:ring-destructive/40 [a]:hover:bg-destructive/20",
+          "bg-[#cf2d56]/10 text-[#cf2d56] border-[rgba(207,45,86,0.2)] focus-visible:ring-[#cf2d56]/20",
         outline:
-          "border-border text-foreground [a]:hover:bg-muted [a]:hover:text-muted-foreground",
+          "border-[var(--border-medium)] text-[rgba(38,37,30,0.6)] bg-transparent dark:text-[rgba(242,241,237,0.6)]",
         ghost:
-          "hover:bg-muted hover:text-muted-foreground dark:hover:bg-muted/50",
-        link: "text-primary underline-offset-4 hover:underline",
+          "bg-[rgba(38,37,30,0.06)] text-[rgba(38,37,30,0.55)] border-transparent hover:bg-[rgba(38,37,30,0.1)] dark:bg-[rgba(242,241,237,0.06)] dark:text-[rgba(242,241,237,0.55)] dark:hover:bg-[rgba(242,241,237,0.1)]",
+        link: "text-[#f54e00] underline-offset-4 hover:underline border-transparent",
       },
     },
     defaultVariants: {
@@ -57,7 +57,7 @@ function ColorBadge({ label, color, className }: ColorBadgeProps) {
     return (
       <span
         className={cn(
-          "inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium",
+          "inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium",
           className
         )}
         style={{

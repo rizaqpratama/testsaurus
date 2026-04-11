@@ -38,7 +38,7 @@ export default function ContentArea({ children }: { children: React.ReactNode })
         <>
           <div
             ref={dividerRef}
-            className="w-1 bg-gray-200 dark:bg-gray-700 hover:bg-indigo-400 dark:hover:bg-indigo-500 cursor-col-resize shrink-0 transition-colors"
+            className="w-1 bg-[var(--border)] hover:bg-[#f54e00] cursor-col-resize shrink-0 transition-colors"
             onPointerDown={handleDividerPointerDown}
           />
           <SplitViewPanel
