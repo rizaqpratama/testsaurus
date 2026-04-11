@@ -12,7 +12,7 @@ import type { Project, Folder } from '@/types';
 import type { MoveItemPayload } from '@/components/folders/MoveToFolderModal';
 
 export default function GlobalModals() {
-  const { activeModal, modalPayload, closeModal, refreshProjects } = useAppStore();
+  const { activeModal, modalPayload, closeModal, refreshProjects, refreshFolders } = useAppStore();
   const router = useRouter();
 
   const handleProjectSuccess = (_p: Project) => {
@@ -23,6 +23,7 @@ export default function GlobalModals() {
 
   const handleFolderSuccess = (_f: Folder) => {
     closeModal();
+    refreshFolders();
     router.refresh();
   };
 

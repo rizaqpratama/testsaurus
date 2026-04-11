@@ -7,11 +7,10 @@ import { Menu, PanelLeftClose } from 'lucide-react';
 import Button from '@/components/ui/Button';
 import { useAppStore } from '@/store';
 import { projectsApi } from '@/lib/api/projects';
-import { foldersApi } from '@/lib/api/folders';
 import { usersApi } from '@/lib/api/users';
 import { useHasScope } from '@/lib/useProjectScope';
 import { Scope } from '@/lib/scopes';
-import type { Project, Folder } from '@/types';
+import type { Project } from '@/types';
 import { cn } from '@/lib/cn';
 import { version as testsaurusVersion } from '../../../package.json';
 
@@ -78,71 +77,6 @@ function IconChevron({ className }: { className?: string }) {
     <svg className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor">
       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
     </svg>
-  );
-}
-
-function IconFolder({ className }: { className?: string }) {
-  return (
-    <svg className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor">
-      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 7a2 2 0 012-2h4l2 2h8a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2V7z" />
-    </svg>
-  );
-}
-
-// ─── Folder tree ──────────────────────────────────────────────────────────────
-
-function FolderNode({
-  folder,
-  projectId,
-  depth = 0,
-}: {
-  folder: Folder;
-  projectId: number;
-  depth?: number;
-}) {
-  const [expanded, setExpanded] = useState(true);
-  const { activeFolderId, setActiveFolder } = useAppStore();
-  const hasChildren = folder.children && folder.children.length > 0;
-
-  return (
-    <div>
-      <div
-        className={cn(
-          'flex items-center gap-1 py-1 rounded-md text-sm cursor-pointer group',
-          activeFolderId === folder.id
-            ? 'bg-[var(--secondary)] text-[var(--foreground)]'
-            : 'text-[var(--muted-foreground)] hover:bg-[var(--secondary)] hover:text-[var(--foreground)]',
-        )}
-        style={{ paddingLeft: `${12 + depth * 14}px`, paddingRight: '8px' }}
-        onClick={() => setActiveFolder(folder.id)}
-      >
-        {hasChildren ? (
-          <button
-            onClick={(e) => { e.stopPropagation(); setExpanded((v) => !v); }}
-            className="text-[var(--muted-foreground)] hover:text-[var(--foreground)] shrink-0"
-          >
-            <IconChevron className={cn('w-3 h-3 transition-transform', expanded && 'rotate-90')} />
-          </button>
-        ) : (
-          <span className="w-3 shrink-0" />
-        )}
-        <IconFolder className="w-3.5 h-3.5 shrink-0 text-[var(--muted-foreground)]" />
-        <Link
-          href={`/projects/${projectId}/folders/${folder.id}`}
-          className="flex-1 truncate text-xs"
-          onClick={() => setActiveFolder(folder.id)}
-        >
-          {folder.name}
-        </Link>
-      </div>
-      {expanded && hasChildren && (
-        <div>
-          {folder.children.map((child) => (
-            <FolderNode key={child.id} folder={child} projectId={projectId} depth={depth + 1} />
-          ))}
-        </div>
-      )}
-    </div>
   );
 }
 
@@ -221,16 +155,12 @@ function IconUsers({ className }: { className?: string }) {
   );
 }
 
-function ProjectNav({ project, folders, isSuperAdmin }: {
+function ProjectNav({ project, isSuperAdmin }: {
   project: Project;
-  folders: Folder[];
   isSuperAdmin: boolean;
 }) {
   const pathname = usePathname();
   const { openModal } = useAppStore();
-  const canWriteFolders = useHasScope(Scope.WRITE_FOLDERS);
-  const canWriteTestCases = useHasScope(Scope.WRITE_TEST_CASES);
-
   const isDashboard = pathname === `/projects/${project.id}`;
   const isTestCases = pathname.includes('/test-cases');
   const isTestRuns = pathname.includes('/test-runs');
@@ -253,24 +183,7 @@ function ProjectNav({ project, folders, isSuperAdmin }: {
         icon={<IconTestCases className="w-4 h-4" />}
         label="Test Cases"
         isActive={isTestCases}
-      >
-        <div className="pb-1">
-          {folders.map((f) => (
-            <FolderNode key={f.id} folder={f} projectId={project.id} />
-          ))}
-          {canWriteFolders && (
-            <button
-              className="flex items-center gap-1.5 pl-3 py-1 text-xs text-[var(--muted-foreground)] hover:text-[var(--accent)] w-full"
-              onClick={() => openModal('create-folder', { projectId: project.id })}
-            >
-              <svg className="w-3 h-3" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
-              </svg>
-              Add folder
-            </button>
-          )}
-        </div>
-      </NavItem>
+      />
 
       <NavItem
         href={`/projects/${project.id}/test-runs`}
@@ -453,7 +366,6 @@ function ProjectPicker({
 
 export default function Sidebar() {
   const [projects, setProjects] = useState<Project[]>([]);
-  const [folders, setFolders] = useState<Folder[]>([]);
   const {
     activeProjectId,
     setActiveProject,
@@ -473,14 +385,6 @@ export default function Sidebar() {
     if (!userReady) return;
     projectsApi.list().then((r) => setProjects(r.data));
   }, [projectsVersion, userReady]);
-
-  useEffect(() => {
-    if (!userReady || !activeProjectId) {
-      setFolders([]);
-      return;
-    }
-    foldersApi.getTree(activeProjectId).then((r) => setFolders(r.data));
-  }, [activeProjectId, userReady]);
 
   useEffect(() => {
     if (!userReady || !activeProjectId || !currentUser) {
@@ -577,7 +481,7 @@ export default function Sidebar() {
                 {activeProject.name}
               </span>
             </div>
-            <ProjectNav project={activeProject} folders={folders} isSuperAdmin={isSuperAdmin} />
+            <ProjectNav project={activeProject} isSuperAdmin={isSuperAdmin} />
           </>
         ) : (
           <p className="text-xs text-[var(--muted-foreground)] px-2 py-3 text-center">
