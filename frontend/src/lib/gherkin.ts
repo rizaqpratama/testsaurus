@@ -1,18 +1,19 @@
 import type { Tag } from '@/types';
 
+// Keys only — actual color classes live in TestCaseDetail.tsx where Tailwind can scan them.
 const STEP_KEYWORD_COLORS: Record<string, string> = {
-  given: 'text-blue-600 dark:text-blue-400',
-  when: 'text-amber-600 dark:text-amber-400',
-  then: 'text-green-600 dark:text-green-400',
-  and: 'text-purple-500 dark:text-purple-400',
-  but: 'text-red-500 dark:text-red-400',
+  given: 'given',
+  when:  'when',
+  then:  'then',
+  and:   'and',
+  but:   'but',
 };
 
 export function colorizeStep(step: string) {
   const match = step.match(/^(\s*)(Given|When|Then|And|But)(\s+)(.*)$/i);
   if (!match) return { keyword: null, colorClass: '', rest: step, indent: '' };
   const [, indent, keyword, , rest] = match;
-  const colorClass = STEP_KEYWORD_COLORS[keyword.toLowerCase()] ?? 'text-gray-700 dark:text-gray-300';
+  const colorClass = STEP_KEYWORD_COLORS[keyword.toLowerCase()] ?? '';
   return { keyword, colorClass, rest, indent };
 }
 

@@ -38,7 +38,7 @@ export default function TabBar() {
   if (tabs.length === 0) return null;
 
   return (
-    <div className="flex items-end border-b border-[var(--border)] bg-[var(--surface-100)] dark:bg-[var(--surface-200)] px-1 shrink-0 h-9">
+    <div className="flex items-end border-b border-[var(--border)] bg-[var(--surface-300)] dark:bg-[var(--surface-300)] px-1 shrink-0 h-9">
       <div className="flex min-w-0 flex-1 items-end gap-px overflow-x-auto">
         {tabs.map((tab) => {
           const isActive = tab.path === pathname;
@@ -81,7 +81,7 @@ export default function TabBar() {
       {hasTestCaseTabs ? (
         <div className="ml-2 flex shrink-0 items-center pb-1">
           <Button
-            variant="subtle"
+            variant="ghost"
             size="sm"
             onClick={() => closeAllTestCaseTabs()}
             title="Close all test case tabs"

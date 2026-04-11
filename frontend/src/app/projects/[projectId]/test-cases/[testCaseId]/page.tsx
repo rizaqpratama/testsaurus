@@ -58,16 +58,16 @@ export default function TestCaseViewPage() {
 
   return (
     <div className="p-6 max-w-4xl mx-auto">
-      <div className="flex items-center gap-2 mb-4 text-sm text-gray-500 dark:text-gray-400">
-        <button onClick={() => router.push(`/projects/${projectId}/test-cases`)} className="hover:text-gray-700 dark:hover:text-gray-200">
+      <div className="flex items-center gap-2 mb-4 text-sm text-[var(--muted-foreground)]">
+        <button onClick={() => router.push(`/projects/${projectId}/test-cases`)} className="hover:text-[var(--foreground)] transition-colors">
           ← Test Cases
         </button>
         <span>/</span>
-        <span className="text-gray-900 dark:text-gray-100 truncate">{testCase.title}</span>
+        <span className="text-[var(--foreground)] truncate">{testCase.title}</span>
         <button
           onClick={() => openSplitView(testCase.id)}
           title="Open in split view"
-          className="ml-auto p-1.5 text-gray-400 hover:text-indigo-500 rounded transition-colors"
+          className="ml-auto p-1.5 text-[var(--muted-foreground)] hover:text-[var(--foreground)] rounded transition-colors"
         >
           <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
             <path strokeLinecap="round" strokeLinejoin="round"
@@ -75,9 +75,9 @@ export default function TestCaseViewPage() {
           </svg>
         </button>
       </div>
-      <div className="bg-white dark:bg-gray-900 rounded-xl border border-gray-200 dark:border-gray-700 p-6">
+      <div className="bg-[var(--card)] rounded-xl border border-[var(--border)] p-6">
         <TestCaseDetail testCase={testCase} projectId={projectId} />
-        <div className="flex justify-end mt-6 pt-4 border-t border-gray-100 dark:border-gray-800">
+        <div className="flex justify-end mt-6 pt-4 border-t border-[var(--border)]">
           <Button variant="destructive" size="sm" onClick={() => setConfirmOpen(true)}>Delete</Button>
         </div>
         <ConfirmDialog

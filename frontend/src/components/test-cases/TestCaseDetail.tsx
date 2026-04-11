@@ -15,16 +15,16 @@ import { testRunsApi } from '@/lib/api/test-runs';
 import { useAppStore } from '@/store';
 
 const STATUS_COLORS: Record<string, string> = {
-  draft: '#94a3b8',
-  active: '#22c55e',
-  deprecated: '#f97316',
+  draft: 'rgba(38, 37, 30, 0.4)',
+  active: '#1f8a65',
+  deprecated: '#f54e00',
 };
 
 const PRIORITY_COLORS: Record<string, string> = {
-  low: '#94a3b8',
-  medium: '#3b82f6',
-  high: '#f59e0b',
-  critical: '#ef4444',
+  low: 'rgba(38, 37, 30, 0.4)',
+  medium: '#9fbbe0',
+  high: '#c08532',
+  critical: '#cf2d56',
 };
 
 interface TestCaseDetailProps {
@@ -32,18 +32,149 @@ interface TestCaseDetailProps {
   projectId: number;
 }
 
+// ─── Syntax highlight helpers ─────────────────────────────────────────────────
+
+// Tailwind must scan these classes in JSX — do NOT move to a plain TS file.
+const KEYWORD_COLOR: Record<string, string> = {
+  given: 'text-[#2d6a4f] dark:text-[#9fc9a2]',
+  when:  'text-[#9a6700] dark:text-[#dfa88f]',
+  then:  'text-[#1a65a8] dark:text-[#9fbbe0]',
+  and:   'text-[#6741d9] dark:text-[#c0a8dd]',
+  but:   'text-[#cf2d56] dark:text-[#cf2d56]',
+};
+
+/** Highlights quoted strings and <parameters> within step text. */
+function highlightText(text: string) {
+  const parts = text.split(/("(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|<[^>]+>)/g);
+  return (
+    <>
+      {parts.map((part, i) => {
+        if ((part.startsWith('"') && part.endsWith('"')) || (part.startsWith("'") && part.endsWith("'"))) {
+          return <span key={i} className="text-[#c08532]">{part}</span>;
+        }
+        if (part.startsWith('<') && part.endsWith('>')) {
+          return <span key={i} className="text-[#f54e00]">{part}</span>;
+        }
+        return <span key={i}>{part}</span>;
+      })}
+    </>
+  );
+}
+
+/** Renders a step line with keyword colour + string/param highlighting. */
+function colorizeStep(step: string) {
+  const { keyword, rest, indent } = colorizeStepData(step);
+  if (!keyword) return <span className="text-[var(--foreground)]">{highlightText(step)}</span>;
+  const kwColor = KEYWORD_COLOR[keyword.toLowerCase()] ?? 'text-[var(--foreground)]';
+  return (
+    <>
+      <span className="select-none">{indent}</span>
+      <span className={`font-bold ${kwColor}`}>{keyword}</span>
+      {' '}
+      <span className="text-[var(--foreground)]">{highlightText(rest)}</span>
+    </>
+  );
+}
+
+/** Renders a single Gherkin line with full syntax colouring. */
+function renderGherkinLine(line: string, i: number) {
+  const trimmed = line.trim();
+
+  if (trimmed === '') return <div key={i} className="h-3" />;
+
+  // Comment
+  if (trimmed.startsWith('#')) {
+    return (
+      <div key={i} className="font-mono text-sm leading-6 text-[rgba(38,37,30,0.4)] dark:text-[rgba(242,241,237,0.4)] italic">
+        {line}
+      </div>
+    );
+  }
+
+  // Tags
+  if (trimmed.startsWith('@')) {
+    return (
+      <div key={i} className="font-mono text-sm leading-6">
+        {trimmed.split(/\s+/).map((t, ti) => (
+          <span key={ti} className={t.startsWith('@') ? 'text-[#f54e00] mr-1.5' : 'text-[var(--muted-foreground)] mr-1.5'}>
+            {t}
+          </span>
+        ))}
+      </div>
+    );
+  }
+
+  // Block keywords (Feature:, Scenario:, Background:, Examples:, Rule:)
+  if (/^\s*(Feature|Background|Scenario Outline Template|Scenario Outline|Scenario|Example|Examples|Rule)\s*:/i.test(line)) {
+    const colonIdx = line.indexOf(':');
+    const kw = line.slice(0, colonIdx + 1);
+    const rest = line.slice(colonIdx + 1);
+    return (
+      <div key={i} className="font-mono text-sm leading-6">
+        <span className="font-bold text-[var(--foreground)]">{kw}</span>
+        <span className="text-[var(--foreground)]">{rest}</span>
+      </div>
+    );
+  }
+
+  // Step lines
+  if (/^\s*(Given|When|Then|And|But)\s+/i.test(line)) {
+    return (
+      <div key={i} className="font-mono text-sm leading-6 pl-1">
+        {colorizeStep(line)}
+      </div>
+    );
+  }
+
+  // Table rows — muted pipes, normal cell text
+  if (trimmed.startsWith('|')) {
+    const raw = trimmed.split('|');
+    const cells = raw.slice(1, raw.length - 1);
+    return (
+      <div key={i} className="font-mono text-sm leading-6">
+        <span className="text-[rgba(38,37,30,0.35)] dark:text-[rgba(242,241,237,0.35)]">|</span>
+        {cells.map((cell, ci) => (
+          <span key={ci}>
+            <span className="text-[var(--foreground)] px-2">{cell}</span>
+            <span className="text-[rgba(38,37,30,0.35)] dark:text-[rgba(242,241,237,0.35)]">|</span>
+          </span>
+        ))}
+      </div>
+    );
+  }
+
+  // Docstring delimiters
+  if (trimmed.startsWith('"""') || trimmed.startsWith('```')) {
+    return <div key={i} className="font-mono text-sm leading-6 text-[#c08532]">{line}</div>;
+  }
+
+  // Description / fallback
+  return <div key={i} className="font-mono text-sm leading-6 text-[var(--muted-foreground)]">{line}</div>;
+}
+
+/** Full Gherkin block renderer — used for Background and any raw content display. */
+function GherkinBlock({ content, className }: { content: string; className?: string }) {
+  return (
+    <div className={`rounded-lg border border-[var(--border)] bg-card px-4 py-3 overflow-x-auto ${className ?? ''}`}>
+      {content.split('\n').map((line, i) => renderGherkinLine(line, i))}
+    </div>
+  );
+}
+
+// ─── Sub-components ───────────────────────────────────────────────────────────
+
 function DataTable({ rows }: { rows: string[][] }) {
   if (rows.length === 0) return null;
   const hasHeader = rows.length > 1;
   const [header, ...body] = hasHeader ? rows : [[], ...rows];
   return (
     <div className="mt-1 mb-1 ml-6 overflow-x-auto">
-      <table className="text-xs font-mono border border-gray-200 dark:border-gray-700 rounded">
+      <table className="text-xs font-mono border border-[var(--border)] rounded">
         {hasHeader && header.length > 0 && (
           <thead>
-            <tr className="bg-gray-50 dark:bg-gray-800">
+            <tr className="bg-[var(--surface-500)] dark:bg-[var(--surface-300)]">
               {header.map((cell, i) => (
-                <th key={i} className="px-3 py-1 text-left font-semibold text-gray-600 dark:text-gray-400 border-b border-gray-200 dark:border-gray-700 whitespace-nowrap">
+                <th key={i} className="px-3 py-1 text-left font-semibold text-[var(--muted-foreground)] border-b border-[var(--border)] whitespace-nowrap">
                   {cell}
                 </th>
               ))}
@@ -52,9 +183,9 @@ function DataTable({ rows }: { rows: string[][] }) {
         )}
         <tbody>
           {(hasHeader ? body : rows).map((row, ri) => (
-            <tr key={ri} className="border-b last:border-b-0 border-gray-100 dark:border-gray-800">
+            <tr key={ri} className="border-b last:border-b-0 border-[var(--border)]">
               {row.map((cell, ci) => (
-                <td key={ci} className="px-3 py-1 text-gray-700 dark:text-gray-300 whitespace-nowrap">
+                <td key={ci} className="px-3 py-1 text-[var(--foreground)] whitespace-nowrap">
                   {cell}
                 </td>
               ))}
@@ -66,21 +197,15 @@ function DataTable({ rows }: { rows: string[][] }) {
   );
 }
 
-function DocStringBlock({
-  content,
-  mediaType,
-}: {
-  content: string;
-  mediaType?: string;
-}) {
+function DocStringBlock({ content, mediaType }: { content: string; mediaType?: string }) {
   return (
-    <div className="mt-1 mb-1 ml-6 rounded border border-indigo-200 dark:border-indigo-800/50 bg-indigo-50/60 dark:bg-indigo-900/10">
+    <div className="mt-1 mb-1 ml-6 rounded border border-[var(--border)] bg-[var(--surface-200)] dark:bg-[var(--surface-300)]">
       {mediaType && (
-        <div className="px-3 py-1 border-b border-indigo-200 dark:border-indigo-800/50 text-[10px] uppercase tracking-wide text-indigo-600 dark:text-indigo-400 font-semibold">
+        <div className="px-3 py-1 border-b border-[var(--border)] text-[10px] uppercase tracking-wide text-[#f54e00] font-semibold">
           {mediaType}
         </div>
       )}
-      <pre className="px-3 py-2 text-xs font-mono text-gray-700 dark:text-gray-300 whitespace-pre-wrap overflow-x-auto">
+      <pre className="px-3 py-2 text-xs font-mono text-[var(--foreground)] whitespace-pre-wrap overflow-x-auto">
         {content}
       </pre>
     </div>
@@ -89,11 +214,11 @@ function DocStringBlock({
 
 function StepsView({ steps }: { steps: ExpandedStep[] }) {
   return (
-    <div className="rounded-lg border border-gray-200 dark:border-gray-700 px-4 py-3 bg-white dark:bg-gray-900 space-y-0.5">
+    <div className="rounded-lg border border-[var(--border)] px-4 py-3 bg-card space-y-0.5">
       {steps.map((s, i) =>
         s.isMissing ? (
           <div key={i}>
-            <div className="font-mono text-sm leading-6 pl-1 text-amber-600 dark:text-amber-400 italic opacity-70">
+            <div className="font-mono text-sm leading-6 pl-1 text-[#c08532] italic opacity-70">
               {colorizeStep(s.text)}
             </div>
           </div>
@@ -113,19 +238,6 @@ function StepsView({ steps }: { steps: ExpandedStep[] }) {
   );
 }
 
-function colorizeStep(step: string) {
-  const { keyword, colorClass, rest, indent } = colorizeStepData(step);
-  if (!keyword) return <span className="text-gray-700 dark:text-gray-300">{step}</span>;
-  return (
-    <>
-      <span className="select-none">{indent}</span>
-      <span className={`font-semibold ${colorClass}`}>{keyword}</span>
-      {' '}
-      <span className="text-gray-800 dark:text-gray-200">{rest}</span>
-    </>
-  );
-}
-
 function ExamplesCard({ scenarios }: { scenarios: CompiledScenario[] }) {
   if (scenarios.length === 0) return null;
   const headers = Object.keys(scenarios[0].rowData);
@@ -133,30 +245,30 @@ function ExamplesCard({ scenarios }: { scenarios: CompiledScenario[] }) {
 
   return (
     <div className="flex flex-col gap-2">
-      <h2 className="text-sm font-semibold text-gray-700 dark:text-gray-300">
+      <h2 className="text-sm font-semibold text-[var(--foreground)]">
         Examples
-        <span className="ml-2 text-xs font-normal text-muted-foreground">
+        <span className="ml-2 text-xs font-normal text-[var(--muted-foreground)]">
           {scenarios.length} {scenarios.length === 1 ? 'row' : 'rows'}
         </span>
       </h2>
-      <div className="rounded-lg border border-border overflow-x-auto">
+      <div className="rounded-lg border border-[var(--border)] overflow-x-auto">
         <table className="w-full text-sm">
           <thead>
-            <tr className="bg-muted border-b border-border">
-              <th className="px-3 py-2 text-left text-xs font-semibold text-muted-foreground w-8">#</th>
+            <tr className="bg-[var(--surface-500)] dark:bg-[var(--surface-300)] border-b border-[var(--border)]">
+              <th className="px-3 py-2 text-left text-xs font-semibold text-[var(--muted-foreground)] w-8">#</th>
               {headers.map((h) => (
-                <th key={h} className="px-3 py-2 text-left text-xs font-semibold text-muted-foreground font-mono whitespace-nowrap">
+                <th key={h} className="px-3 py-2 text-left text-xs font-semibold text-[var(--muted-foreground)] font-mono whitespace-nowrap">
                   {h}
                 </th>
               ))}
             </tr>
           </thead>
-          <tbody className="divide-y divide-border">
+          <tbody className="divide-y divide-[var(--border)]">
             {scenarios.map((s, i) => (
-              <tr key={i} className="hover:bg-accent/50 transition-colors">
-                <td className="px-3 py-2 text-xs font-mono text-muted-foreground">{i + 1}</td>
+              <tr key={i} className="hover:bg-[var(--surface-200)] transition-colors">
+                <td className="px-3 py-2 text-xs font-mono text-[var(--muted-foreground)]">{i + 1}</td>
                 {headers.map((h) => (
-                  <td key={h} className="px-3 py-2 text-sm font-mono text-foreground whitespace-nowrap">
+                  <td key={h} className="px-3 py-2 text-sm font-mono text-[var(--foreground)] whitespace-nowrap">
                     {s.rowData[h]}
                   </td>
                 ))}
@@ -176,17 +288,17 @@ function ScenarioOutlineExpanded({ scenarios, embeddedMap }: { scenarios: Compil
     <div className="flex flex-col gap-2">
       <button
         type="button"
-        className="flex items-center gap-2 text-sm font-semibold text-gray-700 dark:text-gray-300 w-fit"
+        className="flex items-center gap-2 text-sm font-semibold text-[var(--foreground)] w-fit"
         onClick={() => setExpanded((v) => !v)}
       >
         <svg
-          className={`w-3.5 h-3.5 transition-transform text-gray-400 ${expanded ? 'rotate-90' : ''}`}
+          className={`w-3.5 h-3.5 transition-transform text-[var(--muted-foreground)] ${expanded ? 'rotate-90' : ''}`}
           fill="none" viewBox="0 0 24 24" stroke="currentColor"
         >
           <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
         </svg>
         Expanded Scenarios
-        <span className="text-xs font-normal text-gray-400 dark:text-gray-500">
+        <span className="text-xs font-normal text-[var(--muted-foreground)]">
           ({scenarios.length} {scenarios.length === 1 ? 'case' : 'cases'})
         </span>
       </button>
@@ -196,28 +308,22 @@ function ScenarioOutlineExpanded({ scenarios, embeddedMap }: { scenarios: Compil
           {scenarios.map((s, i) => {
             const steps = expandEmbeddedCalls(parseStepsWithTables(s.steps.join('\n')), embeddedMap);
             return (
-              <div
-                key={i}
-                className="rounded-lg border border-gray-200 dark:border-gray-700 overflow-hidden"
-              >
-                {/* Scenario header */}
-                <div className="flex items-center justify-between px-4 py-2 bg-gray-50 dark:bg-gray-800 border-b border-gray-200 dark:border-gray-700">
-                  <span className="text-sm font-medium text-gray-800 dark:text-gray-200">
-                    <span className="text-gray-400 dark:text-gray-500 font-normal mr-1">#{i + 1}</span>
+              <div key={i} className="rounded-lg border border-[var(--border)] overflow-hidden">
+                <div className="flex items-center justify-between px-4 py-2 bg-[var(--surface-500)] dark:bg-[var(--surface-300)] border-b border-[var(--border)]">
+                  <span className="text-sm font-medium text-[var(--foreground)]">
+                    <span className="text-[var(--muted-foreground)] font-normal mr-1">#{i + 1}</span>
                     {s.title}
                   </span>
-                  <div className="flex items-center gap-2">
+                  <div className="flex items-center gap-3">
                     {Object.entries(s.rowData).map(([k, v]) => (
-                      <span key={k} className="text-xs text-gray-500 dark:text-gray-400">
-                        <span className="text-gray-400 dark:text-gray-600">{k}:</span>{' '}
-                        <span className="font-medium text-gray-700 dark:text-gray-300">{v}</span>
+                      <span key={k} className="text-xs text-[var(--muted-foreground)]">
+                        <span className="opacity-60">{k}:</span>{' '}
+                        <span className="font-medium text-[var(--foreground)]">{v}</span>
                       </span>
                     ))}
                   </div>
                 </div>
-
-                {/* Steps — same renderer as the main test case */}
-                <div className="px-4 py-3">
+                <div className="px-4 py-3 bg-card">
                   <StepsView steps={steps} />
                 </div>
               </div>
@@ -268,42 +374,42 @@ function SimilarPanel({ testCaseId }: { testCaseId: number }) {
     <div className="flex flex-col gap-2">
       <button
         type="button"
-        className="flex items-center gap-2 text-sm font-semibold text-gray-700 dark:text-gray-300 w-fit"
+        className="flex items-center gap-2 text-sm font-semibold text-[var(--foreground)] w-fit"
         onClick={toggle}
       >
         <svg
-          className={`w-3.5 h-3.5 transition-transform text-gray-400 ${open ? 'rotate-90' : ''}`}
+          className={`w-3.5 h-3.5 transition-transform text-[var(--muted-foreground)] ${open ? 'rotate-90' : ''}`}
           fill="none" viewBox="0 0 24 24" stroke="currentColor"
         >
           <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
         </svg>
         Similar Test Cases
-        <span className="text-xs font-normal text-purple-500 dark:text-purple-400">AI</span>
+        <span className="text-xs font-normal text-[#c0a8dd]">AI</span>
       </button>
       {open && (
         <div className="flex flex-col gap-2">
-          <p className="text-xs text-gray-400 dark:text-gray-500">
+          <p className="text-xs text-[var(--muted-foreground)]">
             Ranked by semantic similarity — the percentage reflects how closely the Gherkin content matches this test case, based on AI embeddings of the scenario text.
           </p>
-          <div className="rounded-lg border border-gray-200 dark:border-gray-700 overflow-hidden">
+          <div className="rounded-lg border border-[var(--border)] overflow-hidden">
             {!loaded ? (
-              <p className="px-4 py-3 text-xs text-gray-400 dark:text-gray-500">Loading…</p>
+              <p className="px-4 py-3 text-xs text-[var(--muted-foreground)]">Loading…</p>
             ) : items.length === 0 ? (
-              <p className="px-4 py-3 text-xs text-gray-400 dark:text-gray-500">No similar test cases found.</p>
+              <p className="px-4 py-3 text-xs text-[var(--muted-foreground)]">No similar test cases found.</p>
             ) : (
               items.map((item) => (
                 <Link
                   key={item.id}
                   href={`/projects/${item.projectId}/test-cases/${item.id}`}
-                  className="flex items-center gap-3 px-4 py-2.5 border-b last:border-b-0 border-gray-100 dark:border-gray-800 hover:bg-gray-50 dark:hover:bg-gray-800/50 transition-colors"
+                  className="flex items-center gap-3 px-4 py-2.5 border-b last:border-b-0 border-[var(--border)] hover:bg-[var(--surface-200)] transition-colors"
                 >
-                  <span className="font-mono text-xs text-gray-400 dark:text-gray-500 shrink-0">{item.refId}</span>
-                  <span className="flex-1 text-sm text-gray-800 dark:text-gray-200 truncate">{item.title}</span>
+                  <span className="font-mono text-xs text-[var(--muted-foreground)] shrink-0">{item.refId}</span>
+                  <span className="flex-1 text-sm text-[var(--foreground)] truncate">{item.title}</span>
                   <span
                     className="text-xs shrink-0 font-mono px-1.5 py-0.5 rounded"
                     style={{
-                      background: `color-mix(in srgb, ${item.similarity >= 0.85 ? '#ef4444' : item.similarity >= 0.7 ? '#f59e0b' : '#6b7280'} 15%, transparent)`,
-                      color: item.similarity >= 0.85 ? '#ef4444' : item.similarity >= 0.7 ? '#f59e0b' : '#9ca3af',
+                      background: `color-mix(in srgb, ${item.similarity >= 0.85 ? '#cf2d56' : item.similarity >= 0.7 ? '#c08532' : 'rgba(38,37,30,0.4)'} 12%, transparent)`,
+                      color: item.similarity >= 0.85 ? '#cf2d56' : item.similarity >= 0.7 ? '#c08532' : 'rgba(38,37,30,0.45)',
                     }}
                     title={
                       item.similarity >= 0.85
@@ -326,18 +432,18 @@ function SimilarPanel({ testCaseId }: { testCaseId: number }) {
 }
 
 const EXECUTION_STATUS_STYLES: Record<string, { bg: string; text: string; label: string }> = {
-  not_executed: { bg: 'bg-gray-100 dark:bg-gray-800', text: 'text-gray-500 dark:text-gray-400', label: 'Not run' },
-  passed: { bg: 'bg-green-100 dark:bg-green-900/30', text: 'text-green-700 dark:text-green-400', label: 'Passed' },
-  failed: { bg: 'bg-red-100 dark:bg-red-900/30', text: 'text-red-700 dark:text-red-400', label: 'Failed' },
-  skipped: { bg: 'bg-yellow-100 dark:bg-yellow-900/30', text: 'text-yellow-700 dark:text-yellow-400', label: 'Skipped' },
-  error: { bg: 'bg-orange-100 dark:bg-orange-900/30', text: 'text-orange-700 dark:text-orange-400', label: 'Error' },
-  other: { bg: 'bg-gray-100 dark:bg-gray-800', text: 'text-gray-500 dark:text-gray-400', label: 'Other' },
+  not_executed: { bg: 'bg-[var(--surface-300)]', text: 'text-[var(--muted-foreground)]', label: 'Not run' },
+  passed:       { bg: 'bg-[#1f8a65]/10',         text: 'text-[#1f8a65]',                 label: 'Passed' },
+  failed:       { bg: 'bg-[#cf2d56]/10',         text: 'text-[#cf2d56]',                 label: 'Failed' },
+  skipped:      { bg: 'bg-[#c08532]/10',         text: 'text-[#c08532]',                 label: 'Skipped' },
+  error:        { bg: 'bg-[#f54e00]/10',         text: 'text-[#f54e00]',                 label: 'Error' },
+  other:        { bg: 'bg-[var(--surface-300)]', text: 'text-[var(--muted-foreground)]', label: 'Other' },
 };
 
 const RUN_STATUS_DOT: Record<string, string> = {
-  not_started: 'bg-gray-400',
-  in_progress: 'bg-blue-500',
-  completed: 'bg-green-500',
+  not_started: 'bg-[var(--muted-foreground)]',
+  in_progress: 'bg-[#9fbbe0]',
+  completed:   'bg-[#1f8a65]',
 };
 
 type TestRunRef = { id: number; name: string; status: string; executionStatus: string; createdAt: string };
@@ -357,29 +463,25 @@ function TestRunsPanel({ testCaseId, projectId }: { testCaseId: number; projectI
 
   return (
     <div className="flex flex-col gap-2">
-      <h2 className="text-sm font-semibold text-gray-700 dark:text-gray-300">Test Run History</h2>
-      <div className="rounded-lg border border-gray-200 dark:border-gray-700 overflow-hidden">
+      <h2 className="text-sm font-semibold text-[var(--foreground)]">Test Run History</h2>
+      <div className="rounded-lg border border-[var(--border)] overflow-hidden">
         {!loaded ? (
-          <p className="px-4 py-3 text-xs text-gray-400 dark:text-gray-500">Loading…</p>
+          <p className="px-4 py-3 text-xs text-[var(--muted-foreground)]">Loading…</p>
         ) : (
           runs.map((run) => {
             const exec = EXECUTION_STATUS_STYLES[run.executionStatus] ?? EXECUTION_STATUS_STYLES.other;
-            const dotClass = RUN_STATUS_DOT[run.status] ?? 'bg-gray-400';
+            const dotClass = RUN_STATUS_DOT[run.status] ?? 'bg-[var(--muted-foreground)]';
             return (
               <Link
                 key={run.id}
                 href={`/projects/${projectId}/test-runs/${run.id}`}
-                className="flex items-center gap-3 px-4 py-2.5 border-b last:border-b-0 border-gray-100 dark:border-gray-800 hover:bg-gray-50 dark:hover:bg-gray-800/50 transition-colors"
+                className="flex items-center gap-3 px-4 py-2.5 border-b last:border-b-0 border-[var(--border)] hover:bg-[var(--surface-200)] transition-colors"
               >
-                {/* Run status dot */}
                 <span className={`w-2 h-2 rounded-full shrink-0 ${dotClass}`} />
-                {/* Run name */}
-                <span className="flex-1 text-sm text-gray-800 dark:text-gray-200 truncate">{run.name}</span>
-                {/* Executed at */}
-                <span className="text-xs text-gray-400 dark:text-gray-500 shrink-0">
+                <span className="flex-1 text-sm text-[var(--foreground)] truncate">{run.name}</span>
+                <span className="text-xs text-[var(--muted-foreground)] shrink-0">
                   {new Date(run.createdAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })}
                 </span>
-                {/* Execution status badge */}
                 <span className={`text-xs font-medium px-2 py-0.5 rounded-full shrink-0 ${exec.bg} ${exec.text}`}>
                   {exec.label}
                 </span>
@@ -481,29 +583,29 @@ function ContentDiff({ oldVal, newVal }: { oldVal: string; newVal: string }) {
   const removeCount = diff.filter((d) => d.type === 'remove').length;
   const hasChanges = addCount > 0 || removeCount > 0;
 
-  if (!hasChanges) return <span className="ml-1.5 text-xs text-muted-foreground italic">no changes detected</span>;
+  if (!hasChanges) return <span className="ml-1.5 text-xs text-[var(--muted-foreground)] italic">no changes detected</span>;
 
   return (
     <div className="mt-1">
       <button
         type="button"
         onClick={() => setOpen((v) => !v)}
-        className="flex items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground transition-colors"
+        className="flex items-center gap-1.5 text-xs text-[var(--muted-foreground)] hover:text-[var(--foreground)] transition-colors"
       >
         <svg className={`w-3 h-3 shrink-0 transition-transform ${open ? 'rotate-90' : ''}`} fill="none" viewBox="0 0 24 24" stroke="currentColor">
           <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
         </svg>
-        <span className="font-mono text-green-600 dark:text-green-400">+{addCount}</span>
-        <span className="font-mono text-red-500 dark:text-red-400">-{removeCount}</span>
+        <span className="font-mono text-[#1f8a65]">+{addCount}</span>
+        <span className="font-mono text-[#cf2d56]">-{removeCount}</span>
         <span>lines — click to {open ? 'collapse' : 'expand'}</span>
       </button>
 
       {open && (
-        <div className="mt-1.5 rounded-md border border-border overflow-x-auto font-mono text-xs leading-5">
+        <div className="mt-1.5 rounded-md border border-[var(--border)] overflow-x-auto font-mono text-xs leading-5">
           {collapseContext(diff).map((entry, idx) => {
             if (entry.type === 'ellipsis') {
               return (
-                <div key={idx} className="px-3 py-px bg-muted/50 text-muted-foreground text-center select-none">
+                <div key={idx} className="px-3 py-px bg-[var(--surface-200)] text-[var(--muted-foreground)] text-center select-none">
                   ··· {entry.count} unchanged line{entry.count !== 1 ? 's' : ''}
                 </div>
               );
@@ -511,9 +613,9 @@ function ContentDiff({ oldVal, newVal }: { oldVal: string; newVal: string }) {
             const { type, line } = entry as DiffLine;
             return (
               <div key={idx} className={`flex px-2 py-px whitespace-pre ${
-                type === 'add' ? 'bg-green-50 dark:bg-green-900/20 text-green-800 dark:text-green-300' :
-                type === 'remove' ? 'bg-red-50 dark:bg-red-900/20 text-red-800 dark:text-red-300' :
-                'bg-background text-muted-foreground'
+                type === 'add'    ? 'bg-[#1f8a65]/8 text-[#1f8a65]' :
+                type === 'remove' ? 'bg-[#cf2d56]/8 text-[#cf2d56]' :
+                'bg-[var(--background)] text-[var(--muted-foreground)]'
               }`}>
                 <span className="w-4 shrink-0 text-center select-none opacity-50">
                   {type === 'add' ? '+' : type === 'remove' ? '-' : ' '}
@@ -550,11 +652,11 @@ function ChangeHistoryPanel({ testCaseId, projectId }: { testCaseId: number; pro
     <div className="flex flex-col gap-2">
       <button
         type="button"
-        className="flex items-center gap-2 text-sm font-semibold text-gray-700 dark:text-gray-300 w-fit"
+        className="flex items-center gap-2 text-sm font-semibold text-[var(--foreground)] w-fit"
         onClick={toggle}
       >
         <svg
-          className={`w-3.5 h-3.5 transition-transform text-gray-400 ${open ? 'rotate-90' : ''}`}
+          className={`w-3.5 h-3.5 transition-transform text-[var(--muted-foreground)] ${open ? 'rotate-90' : ''}`}
           fill="none" viewBox="0 0 24 24" stroke="currentColor"
         >
           <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
@@ -562,85 +664,81 @@ function ChangeHistoryPanel({ testCaseId, projectId }: { testCaseId: number; pro
         Change History
       </button>
       {open && (
-      <div className="rounded-lg border border-border overflow-hidden divide-y divide-border">
-        {!loaded ? (
-          <p className="px-4 py-3 text-xs text-muted-foreground">Loading…</p>
-        ) : entries.length === 0 ? (
-          <p className="px-4 py-3 text-xs text-muted-foreground">No history found.</p>
-        ) : (
-          entries.map((entry) => {
-            const actor = entry.actor?.name ?? entry.actorSub ?? 'System';
-            const changes = entry.diff?.changes as Record<string, { old: any; new: any }> | undefined;
-            const changedFields = changes ? Object.keys(changes).filter((k) => k in FIELD_LABELS) : [];
+        <div className="rounded-lg border border-[var(--border)] overflow-hidden divide-y divide-[var(--border)]">
+          {!loaded ? (
+            <p className="px-4 py-3 text-xs text-[var(--muted-foreground)]">Loading…</p>
+          ) : entries.length === 0 ? (
+            <p className="px-4 py-3 text-xs text-[var(--muted-foreground)]">No history found.</p>
+          ) : (
+            entries.map((entry) => {
+              const actor = entry.actor?.name ?? entry.actorSub ?? 'System';
+              const changes = entry.diff?.changes as Record<string, { old: any; new: any }> | undefined;
+              const changedFields = changes ? Object.keys(changes).filter((k) => k in FIELD_LABELS) : [];
 
-            return (
-              <div key={entry.id} className="px-4 py-3 flex gap-3">
-                {/* Action icon */}
-                <div className={`mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[11px] font-bold ${
-                  entry.action === 'created'
-                    ? 'bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400'
-                    : entry.action === 'deleted'
-                    ? 'bg-destructive/10 text-destructive'
-                    : 'bg-muted text-muted-foreground'
-                }`}>
-                  {entry.action === 'created' ? '+' : entry.action === 'deleted' ? '×' : '~'}
-                </div>
-
-                <div className="flex-1 min-w-0 space-y-1">
-                  {/* Header row */}
-                  <div className="flex items-baseline justify-between gap-2">
-                    <span className="text-sm text-foreground font-medium truncate">{actor}</span>
-                    <span
-                      className="text-xs text-muted-foreground shrink-0"
-                      title={new Date(entry.createdAt).toLocaleString()}
-                    >
-                      {timeAgo(entry.createdAt)}
-                    </span>
+              return (
+                <div key={entry.id} className="px-4 py-3 flex gap-3">
+                  <div className={`mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[11px] font-bold ${
+                    entry.action === 'created'
+                      ? 'bg-[#1f8a65]/12 text-[#1f8a65]'
+                      : entry.action === 'deleted'
+                      ? 'bg-[#cf2d56]/10 text-[#cf2d56]'
+                      : 'bg-[var(--surface-300)] text-[var(--muted-foreground)]'
+                  }`}>
+                    {entry.action === 'created' ? '+' : entry.action === 'deleted' ? '×' : '~'}
                   </div>
 
-                  {/* Action label */}
-                  {entry.action === 'created' && (
-                    <p className="text-xs text-muted-foreground">Created test case</p>
-                  )}
-                  {entry.action === 'deleted' && (
-                    <p className="text-xs text-destructive">Deleted test case</p>
-                  )}
-
-                  {/* Changed fields */}
-                  {entry.action === 'updated' && changedFields.length > 0 && (
-                    <div className="space-y-1.5 pt-0.5">
-                      {changedFields.map((field) => {
-                        const change = changes![field];
-                        return (
-                          <div key={field} className="text-xs">
-                            <span className="font-medium text-muted-foreground">{FIELD_LABELS[field]}</span>
-                            {field === 'content' ? (
-                              <ContentDiff oldVal={change.old ?? ''} newVal={change.new ?? ''} />
-                            ) : (
-                              <span className="ml-1.5 space-x-1">
-                                <span className="line-through text-muted-foreground/70 font-mono">
-                                  {formatFieldValue(field, change.old)}
-                                </span>
-                                <span className="text-muted-foreground">→</span>
-                                <span className="font-mono text-foreground">
-                                  {formatFieldValue(field, change.new)}
-                                </span>
-                              </span>
-                            )}
-                          </div>
-                        );
-                      })}
+                  <div className="flex-1 min-w-0 space-y-1">
+                    <div className="flex items-baseline justify-between gap-2">
+                      <span className="text-sm text-[var(--foreground)] font-medium truncate">{actor}</span>
+                      <span
+                        className="text-xs text-[var(--muted-foreground)] shrink-0"
+                        title={new Date(entry.createdAt).toLocaleString()}
+                      >
+                        {timeAgo(entry.createdAt)}
+                      </span>
                     </div>
-                  )}
-                  {entry.action === 'updated' && changedFields.length === 0 && (
-                    <p className="text-xs text-muted-foreground italic">Minor update</p>
-                  )}
+
+                    {entry.action === 'created' && (
+                      <p className="text-xs text-[var(--muted-foreground)]">Created test case</p>
+                    )}
+                    {entry.action === 'deleted' && (
+                      <p className="text-xs text-[#cf2d56]">Deleted test case</p>
+                    )}
+
+                    {entry.action === 'updated' && changedFields.length > 0 && (
+                      <div className="space-y-1.5 pt-0.5">
+                        {changedFields.map((field) => {
+                          const change = changes![field];
+                          return (
+                            <div key={field} className="text-xs">
+                              <span className="font-medium text-[var(--muted-foreground)]">{FIELD_LABELS[field]}</span>
+                              {field === 'content' ? (
+                                <ContentDiff oldVal={change.old ?? ''} newVal={change.new ?? ''} />
+                              ) : (
+                                <span className="ml-1.5 space-x-1">
+                                  <span className="line-through text-[var(--muted-foreground)] opacity-60 font-mono">
+                                    {formatFieldValue(field, change.old)}
+                                  </span>
+                                  <span className="text-[var(--muted-foreground)]">→</span>
+                                  <span className="font-mono text-[var(--foreground)]">
+                                    {formatFieldValue(field, change.new)}
+                                  </span>
+                                </span>
+                              )}
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
+                    {entry.action === 'updated' && changedFields.length === 0 && (
+                      <p className="text-xs text-[var(--muted-foreground)] italic">Minor update</p>
+                    )}
+                  </div>
                 </div>
-              </div>
-            );
-          })
-        )}
-      </div>
+              );
+            })
+          )}
+        </div>
       )}
     </div>
   );
@@ -678,17 +776,17 @@ export default function TestCaseDetail({ testCase, projectId }: TestCaseDetailPr
     <div className="flex flex-col gap-6">
       <div className="flex items-start justify-between gap-4">
         <div>
-          <h1 className="text-xl font-bold text-gray-900 dark:text-gray-100">{testCase.title}</h1>
+          <h1 className="text-xl font-bold text-[var(--foreground)]">{testCase.title}</h1>
           <div className="flex items-center gap-2 mt-2 flex-wrap">
             <button
               type="button"
               onClick={copyRef}
               title="Copy reference ID"
-              className="inline-flex items-center gap-1.5 font-mono text-xs px-2 py-0.5 rounded border border-gray-200 dark:border-gray-700 bg-gray-100 dark:bg-gray-800 text-gray-500 dark:text-gray-400 hover:border-indigo-400 hover:text-indigo-600 dark:hover:text-indigo-400 transition-colors"
+              className="inline-flex items-center gap-1.5 font-mono text-xs px-2 py-0.5 rounded border border-[var(--border)] bg-[var(--surface-300)] text-[var(--muted-foreground)] hover:border-[var(--border-medium)] hover:text-[#f54e00] transition-colors"
             >
               {ref}
               {copied ? (
-                <svg className="w-3 h-3 text-green-500" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                <svg className="w-3 h-3 text-[#1f8a65]" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M5 13l4 4L19 7" />
                 </svg>
               ) : (
@@ -700,7 +798,7 @@ export default function TestCaseDetail({ testCase, projectId }: TestCaseDetailPr
             <Badge label={testCase.status} color={STATUS_COLORS[testCase.status]} />
             <Badge label={testCase.priority} color={PRIORITY_COLORS[testCase.priority]} />
             {testCase.isEmbedded && (
-              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium bg-violet-100 text-violet-700 dark:bg-violet-900/30 dark:text-violet-400 border border-violet-200 dark:border-violet-800">
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium bg-[#c0a8dd]/15 text-[#6741d9] dark:text-[#c0a8dd] border border-[#c0a8dd]/30">
                 <svg className="w-3 h-3" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13.828 10.172a4 4 0 00-5.656 0l-4 4a4 4 0 105.656 5.656l1.102-1.101m-.758-4.899a4 4 0 005.656 0l4-4a4 4 0 00-5.656-5.656l-1.1 1.1" />
                 </svg>
@@ -708,7 +806,7 @@ export default function TestCaseDetail({ testCase, projectId }: TestCaseDetailPr
               </span>
             )}
             {testCase.folder && (
-              <span className="text-sm text-gray-500 dark:text-gray-400">in {testCase.folder.name}</span>
+              <span className="text-sm text-[var(--muted-foreground)]">in {testCase.folder.name}</span>
             )}
           </div>
         </div>
@@ -740,21 +838,19 @@ export default function TestCaseDetail({ testCase, projectId }: TestCaseDetailPr
       {inheritedBackground && (
         <div className="flex flex-col gap-2">
           <div className="flex items-center gap-2">
-            <h2 className="text-sm font-semibold text-gray-700 dark:text-gray-300">Background</h2>
-            <span className="text-xs text-gray-400 dark:text-gray-500">from {inheritedBackground.folderName}</span>
+            <h2 className="text-sm font-semibold text-[var(--foreground)]">Background</h2>
+            <span className="text-xs text-[var(--muted-foreground)]">from {inheritedBackground.folderName}</span>
           </div>
-          <pre className="text-sm font-mono bg-amber-50 dark:bg-amber-900/10 border border-amber-200 dark:border-amber-800/40 rounded-lg px-4 py-3 text-gray-800 dark:text-gray-200 whitespace-pre-wrap overflow-x-auto">
-            {inheritedBackground.background}
-          </pre>
+          <GherkinBlock content={inheritedBackground.background} />
         </div>
       )}
 
       <div className="flex flex-col gap-2">
-        <h2 className="text-sm font-semibold text-gray-700 dark:text-gray-300">Steps</h2>
+        <h2 className="text-sm font-semibold text-[var(--foreground)]">Steps</h2>
         {expandedSteps.length > 0 ? (
           <StepsView steps={expandedSteps} />
         ) : (
-          <div className="text-sm text-gray-400 dark:text-gray-500 italic border border-gray-100 dark:border-gray-800 rounded-md px-4 py-6 text-center bg-gray-50 dark:bg-gray-800/50">
+          <div className="text-sm text-[var(--muted-foreground)] italic border border-[var(--border)] rounded-md px-4 py-6 text-center bg-[var(--surface-200)]">
             No steps yet — click Edit to add Gherkin steps
           </div>
         )}
@@ -770,19 +866,19 @@ export default function TestCaseDetail({ testCase, projectId }: TestCaseDetailPr
 
       {testCase.metadata?.length > 0 && (
         <div className="flex flex-col gap-2">
-          <h2 className="text-sm font-semibold text-gray-700 dark:text-gray-300">Metadata</h2>
-          <table className="w-full text-sm border border-gray-200 dark:border-gray-700 rounded-md overflow-hidden">
-            <thead className="bg-gray-50 dark:bg-gray-800">
+          <h2 className="text-sm font-semibold text-[var(--foreground)]">Metadata</h2>
+          <table className="w-full text-sm border border-[var(--border)] rounded-md overflow-hidden">
+            <thead className="bg-[var(--surface-500)] dark:bg-[var(--surface-300)]">
               <tr>
-                <th className="text-left px-4 py-2 text-xs font-medium text-gray-500 dark:text-gray-400 uppercase">Key</th>
-                <th className="text-left px-4 py-2 text-xs font-medium text-gray-500 dark:text-gray-400 uppercase">Value</th>
+                <th className="text-left px-4 py-2 text-xs font-medium text-[var(--muted-foreground)] uppercase">Key</th>
+                <th className="text-left px-4 py-2 text-xs font-medium text-[var(--muted-foreground)] uppercase">Value</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-gray-100 dark:divide-gray-700">
+            <tbody className="divide-y divide-[var(--border)]">
               {testCase.metadata.map((m) => (
                 <tr key={m.id}>
-                  <td className="px-4 py-2 text-gray-700 dark:text-gray-300 font-medium">{m.key}</td>
-                  <td className="px-4 py-2 text-gray-600 dark:text-gray-400">{m.value}</td>
+                  <td className="px-4 py-2 text-[var(--foreground)] font-medium">{m.key}</td>
+                  <td className="px-4 py-2 text-[var(--muted-foreground)]">{m.value}</td>
                 </tr>
               ))}
             </tbody>
@@ -796,21 +892,20 @@ export default function TestCaseDetail({ testCase, projectId }: TestCaseDetailPr
 
       <ChangeHistoryPanel testCaseId={testCase.id} projectId={projectId} />
 
-      <div className="text-xs text-gray-400 dark:text-gray-500 border-t border-gray-100 dark:border-gray-800 pt-4 flex flex-col gap-1">
+      <div className="text-xs text-[var(--muted-foreground)] border-t border-[var(--border)] pt-4 flex flex-col gap-1">
         <span>
           Created: {new Date(testCase.createdAt).toLocaleString()}
           {actors?.createdBy && (
-            <> · by <span className="text-gray-500 dark:text-gray-400">{actors.createdBy.name}</span></>
+            <> · by <span className="text-[var(--foreground)]">{actors.createdBy.name}</span></>
           )}
         </span>
         <span>
           Updated: {new Date(testCase.updatedAt).toLocaleString()}
           {actors?.updatedBy && (
-            <> · by <span className="text-gray-500 dark:text-gray-400">{actors.updatedBy.name}</span></>
+            <> · by <span className="text-[var(--foreground)]">{actors.updatedBy.name}</span></>
           )}
         </span>
       </div>
     </div>
   );
 }
-
