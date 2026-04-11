@@ -5,9 +5,14 @@ import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { useAppStore } from '@/store';
 import { testCasesApi } from '@/lib/api/test-cases';
-import type { TestCaseStatus, TestCasePriority } from '@/types';
+import { foldersApi } from '@/lib/api/folders';
+import { tagsApi } from '@/lib/api/tags';
+import type { TestCaseStatus, TestCasePriority, Folder, Tag } from '@/types';
 import { Dialog, DialogContent } from '@/components/ui/Dialog';
+import Input from '@/components/ui/Input';
 import Spinner from '@/components/ui/Spinner';
+import TagSelector from '@/components/ui/TagSelector';
+import FolderSelector from '@/components/ui/FolderSelector';
 import { cn } from '@/lib/cn';
 
 type SearchResult = {
@@ -108,8 +113,31 @@ export default function SearchDialog() {
   const [loading, setLoading] = useState(false);
   const [highlighted, setHighlighted] = useState(0);
 
+  // Filter state
+  const [filtersExpanded, setFiltersExpanded] = useState(false);
+  const [selectedFolderId, setSelectedFolderId] = useState<number | null>(null);
+  const [selectedTagIds, setSelectedTagIds] = useState<number[]>([]);
+  const [metadataFilters, setMetadataFilters] = useState<{ key: string; value: string }[]>([]);
+  const [folders, setFolders] = useState<Folder[]>([]);
+  const [tags, setTags] = useState<Tag[]>([]);
+
   const inputRef = useRef<HTMLInputElement>(null);
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const activeFilterCount = (selectedFolderId ? 1 : 0) + selectedTagIds.length + metadataFilters.length;
+
+  // Load folders and tags when dialog opens
+  useEffect(() => {
+    if (open && activeProjectId) {
+      Promise.all([
+        foldersApi.getTree(activeProjectId).then(r => r.data),
+        tagsApi.listByProject(activeProjectId).then(r => r.data),
+      ]).then(([foldersData, tagsData]) => {
+        setFolders(foldersData || []);
+        setTags(tagsData || []);
+      }).catch(() => {});
+    }
+  }, [open, activeProjectId]);
 
   // Reset state when dialog opens/closes
   useEffect(() => {
@@ -119,6 +147,10 @@ export default function SearchDialog() {
       setTotal(0);
       setHighlighted(0);
       setSemanticMode(false);
+      setSelectedFolderId(null);
+      setSelectedTagIds([]);
+      setMetadataFilters([]);
+      setFiltersExpanded(false);
       setTimeout(() => inputRef.current?.focus(), 50);
     }
   }, [open]);
@@ -137,12 +169,28 @@ export default function SearchDialog() {
     debounceRef.current = setTimeout(async () => {
       try {
         if (semanticMode && activeProjectId) {
-          const res = await testCasesApi.searchSemantic(activeProjectId, q.trim(), 10);
+          const tagNames = selectedTagIds.length > 0 
+            ? tags.filter(t => selectedTagIds.includes(t.id)).map(t => t.name)
+            : undefined;
+          const res = await testCasesApi.searchSemantic(activeProjectId, q.trim(), 10, {
+            tags: tagNames,
+            folderId: selectedFolderId || undefined,
+          });
           setResults(res.data as SearchResult[]);
           setTotal(res.data.length);
         } else {
           const projectId = scopeToProject && activeProjectId ? activeProjectId : undefined;
-          const res = await testCasesApi.search({ q: q.trim(), projectId, limit: 10 });
+          const tagNames = selectedTagIds.length > 0 
+            ? tags.filter(t => selectedTagIds.includes(t.id)).map(t => t.name)
+            : undefined;
+          const res = await testCasesApi.search({ 
+            q: q.trim(), 
+            projectId, 
+            folderId: selectedFolderId || undefined,
+            tags: tagNames,
+            metadata: metadataFilters.length > 0 ? metadataFilters : undefined,
+            limit: 10 
+          });
           setResults(res.data as SearchResult[]);
           setTotal(res.meta.total);
         }
@@ -155,7 +203,7 @@ export default function SearchDialog() {
       }
     }, delay);
     return () => { if (debounceRef.current) clearTimeout(debounceRef.current); };
-  }, [q, scopeToProject, semanticMode, activeProjectId]);
+  }, [q, scopeToProject, semanticMode, activeProjectId, selectedFolderId, selectedTagIds, metadataFilters, tags]);
 
   function navigate(tc: SearchResult) {
     router.push(`/projects/${tc.projectId}/test-cases/${tc.id}`);
@@ -182,22 +230,24 @@ export default function SearchDialog() {
     <Dialog open={open} onOpenChange={(v) => { if (!v) closeModal(); }}>
       <DialogContent
         showCloseButton={false}
-        className="sm:max-w-xl p-0 gap-0 overflow-hidden top-[15%] -translate-y-0"
+        className="sm:max-w-xl p-0 overflow-hidden top-[15%] -translate-y-0 shadow-none ring-0 [&_[data-slot=dialog-content]]:p-0 [&_[data-slot=dialog-content]]:shadow-none [&_[data-slot=dialog-content]]:ring-0"
       >
         {/* Search input row */}
         <div className="flex items-center gap-2 border-b border-[var(--border)] px-4 py-3">
           <svg className="w-4 h-4 text-[var(--muted-foreground)] shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
           </svg>
-          <input
-            ref={inputRef}
-            type="text"
-            placeholder="Search test cases…"
-            value={q}
-            onChange={(e) => setQ(e.target.value)}
-            onKeyDown={handleKeyDown}
-            className="flex-1 bg-transparent text-sm text-[var(--foreground)] placeholder:text-[var(--muted-foreground)] outline-none"
-          />
+          <div className="flex-1 min-w-0">
+            <Input
+              ref={inputRef}
+              type="text"
+              placeholder="Search test cases…"
+              value={q}
+              onChange={(e) => setQ(e.target.value)}
+              onKeyDown={handleKeyDown}
+              className="w-full focus-visible:ring-0 focus-visible:border-0"
+            />
+          </div>
           {loading && <Spinner className="w-4 h-4 shrink-0" />}
           {activeProjectId && (
             <button
@@ -217,7 +267,7 @@ export default function SearchDialog() {
               {scopeToProject ? 'This project' : 'All projects'}
             </button>
           )}
-          {activeProjectId && scopeToProject && (
+            {activeProjectId && scopeToProject && (
             <button
               onClick={() => { setSemanticMode((v) => !v); setHighlighted(0); setResults([]); }}
               title={semanticMode ? 'Switch to keyword search' : 'Switch to semantic (AI) search'}
@@ -232,6 +282,103 @@ export default function SearchDialog() {
             </button>
           )}
         </div>
+
+        {/* Filters section */}
+        {activeProjectId && (
+          <div className="border-b border-[var(--border)]">
+            <button
+              onClick={() => setFiltersExpanded(!filtersExpanded)}
+              className="flex items-center gap-1.5 px-4 py-2 text-xs text-[var(--muted-foreground)] hover:text-[var(--foreground)] transition-colors w-full"
+            >
+              <svg 
+                className={cn('w-3 h-3 transition-transform', filtersExpanded && 'rotate-90')} 
+                fill="none" viewBox="0 0 24 24" stroke="currentColor"
+              >
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
+              </svg>
+              <span>Filters</span>
+              {activeFilterCount > 0 && (
+                <span className="bg-[var(--accent)] text-[var(--accent-foreground)] px-1.5 py-0.5 rounded-full text-[10px]">
+                  {activeFilterCount}
+                </span>
+              )}
+            </button>
+            
+            {filtersExpanded && (
+              <div className="px-4 pb-3 flex flex-wrap gap-3 items-start">
+                {/* Folder filter */}
+                <div className="flex flex-col gap-1">
+                  <label className="text-[10px] text-[var(--muted-foreground)] uppercase tracking-wide">Folder</label>
+                  <FolderSelector
+                    folders={folders}
+                    selectedId={selectedFolderId}
+                    onSelect={(id) => { setSelectedFolderId(id); setHighlighted(0); }}
+                  />
+                </div>
+
+                {/* Tags filter */}
+                <div className="flex flex-col gap-1">
+                  <label className="text-[10px] text-[var(--muted-foreground)] uppercase tracking-wide">Tags</label>
+                  <TagSelector
+                    allTags={tags}
+                    selectedIds={selectedTagIds}
+                    onSelect={(id) => { setSelectedTagIds(prev => [...prev, id]); setHighlighted(0); }}
+                    onDeselect={(id) => { setSelectedTagIds(prev => prev.filter(i => i !== id)); setHighlighted(0); }}
+                    onCreate={async (name) => {
+                      const res = await tagsApi.create(activeProjectId!, { name });
+                      return res.data;
+                    }}
+                  />
+                </div>
+
+                {/* Metadata filters */}
+                <div className="flex flex-col gap-1">
+                  <label className="text-[10px] text-[var(--muted-foreground)] uppercase tracking-wide">Metadata</label>
+                  <div className="flex flex-wrap gap-1">
+                    {metadataFilters.map((meta, idx) => (
+                      <div key={idx} className="flex items-center gap-1 bg-[var(--surface-300)] rounded px-1.5 py-0.5">
+                        <span className="text-[10px] text-[var(--foreground)]">{meta.key}:{meta.value}</span>
+                        <button
+                          onClick={() => { setMetadataFilters(f => f.filter((_, i) => i !== idx)); setHighlighted(0); }}
+                          className="text-[var(--muted-foreground)] hover:text-[var(--destructive)]"
+                        >
+                          <svg className="w-3 h-3" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+                          </svg>
+                        </button>
+                      </div>
+                    ))}
+                    <button
+                      onClick={() => {
+                        const key = prompt('Metadata key:');
+                        if (key) {
+                          const value = prompt('Metadata value:');
+                          if (value) {
+                            setMetadataFilters([...metadataFilters, { key, value }]);
+                            setHighlighted(0);
+                          }
+                        }
+                      }}
+                      className="text-[10px] text-[var(--accent)] hover:underline"
+                    >
+                      + Add
+                    </button>
+                  </div>
+                </div>
+
+                {/* Clear filters */}
+                {activeFilterCount > 0 && (
+                  <button
+                    onClick={() => { setSelectedFolderId(null); setSelectedTagIds([]); setMetadataFilters([]); setHighlighted(0); }}
+                    className="text-[10px] text-[var(--muted-foreground)] hover:text-[var(--destructive)] self-end"
+                  >
+                    Clear all
+                  </button>
+                )}
+              </div>
+            )}
+          </div>
+        )}
 
         {/* Results area */}
         <div className="max-h-[55vh] overflow-y-auto">

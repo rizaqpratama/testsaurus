@@ -70,12 +70,12 @@ function DescriptionSection({
   return (
     <div className="flex flex-col gap-2">
       <div className="flex items-center justify-between">
-        <h2 className="text-sm font-semibold text-[#26251e]">Description</h2>
+        <h2 className="text-sm font-semibold text-[var(--foreground)]">Description</h2>
         {!editing && (
           <button
             type="button"
             onClick={() => { setDraft(folder.description ?? ''); setEditing(true); }}
-            className="flex items-center gap-1 text-xs text-[rgba(38,37,30,0.55)] hover:text-[#f54e00]"
+            className="flex items-center gap-1 text-xs text-[var(--muted-foreground)] hover:text-[var(--accent)]"
           >
             <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2}
@@ -94,13 +94,13 @@ function DescriptionSection({
             rows={8}
             autoFocus
             placeholder="Write a description using Markdown..."
-            className="w-full text-sm border border-[rgba(38,37,30,0.1)] rounded-md px-3 py-2 bg-[#f7f7f4] text-[#26251e] placeholder:text-[rgba(38,37,30,0.55)] focus:outline-none focus:ring-2 focus:ring-[#f54e00]/30 focus:border-[#f54e00] resize-y font-mono"
+            className="w-full text-sm border border-[var(--border)] rounded-md px-3 py-2 bg-[var(--surface-100)] text-[var(--foreground)] placeholder:text-[var(--muted-foreground)] focus:outline-none focus:ring-2 focus:ring-[var(--accent)]/30 focus:border-[var(--accent)] resize-y font-mono"
           />
           <div className="flex gap-2 justify-end">
             <button
               type="button"
               onClick={handleCancel}
-              className="text-xs px-3 py-1.5 rounded-md border border-[rgba(38,37,30,0.1)] text-[rgba(38,37,30,0.55)] hover:bg-[#ebeae5]"
+              className="text-xs px-3 py-1.5 rounded-md border border-[var(--border)] text-[var(--muted-foreground)] hover:bg-[var(--surface-300)]"
             >
               Cancel
             </button>
@@ -108,23 +108,23 @@ function DescriptionSection({
               type="button"
               onClick={handleSave}
               disabled={saving}
-              className="text-xs px-3 py-1.5 rounded-md bg-[#26251e] text-[#f2f1ed] hover:bg-[#cf2d56] disabled:opacity-50"
+              className="text-xs px-3 py-1.5 rounded-md bg-[var(--foreground)] text-[var(--background)] hover:bg-[var(--destructive)] disabled:opacity-50"
             >
               {saving ? 'Saving...' : 'Save'}
             </button>
           </div>
         </div>
       ) : folder.description ? (
-        <div className="prose prose-sm max-w-none text-[rgba(38,37,30,0.55)]
-          prose-headings:text-[#26251e]
-          prose-a:text-[#f54e00]
-          prose-code:bg-[#ebeae5] prose-code:px-1 prose-code:rounded
-          prose-pre:bg-[#ebeae5]
-          prose-blockquote:border-[#f54e00]">
+        <div className="prose prose-sm max-w-none text-[var(--muted-foreground)]
+          prose-headings:text-[var(--foreground)]
+          prose-a:text-[var(--accent)]
+          prose-code:bg-[var(--surface-300)] prose-code:px-1 prose-code:rounded
+          prose-pre:bg-[var(--surface-300)]
+          prose-blockquote:border-[var(--accent)]">
           <ReactMarkdown>{folder.description}</ReactMarkdown>
         </div>
       ) : (
-        <p className="text-sm text-[rgba(38,37,30,0.4)] italic">
+        <p className="text-sm text-[var(--muted-foreground)] italic">
           No description yet — click Edit to add context for this folder.
         </p>
       )}
@@ -165,14 +165,14 @@ function BackgroundSection({
     <div className="flex flex-col gap-2">
       <div className="flex items-center justify-between">
         <div>
-          <h2 className="text-sm font-semibold text-[#26251e]">Background</h2>
-          <p className="text-xs text-[rgba(38,37,30,0.55)]">Shared preconditions — runs before every test case in this folder</p>
+          <h2 className="text-sm font-semibold text-[var(--foreground)]">Background</h2>
+          <p className="text-xs text-[var(--muted-foreground)]">Shared preconditions — runs before every test case in this folder</p>
         </div>
         {!editing && (
           <button
             type="button"
             onClick={() => { setDraft(folder.background ?? ''); setEditing(true); }}
-            className="flex items-center gap-1 text-xs text-[rgba(38,37,30,0.55)] hover:text-[#f54e00]"
+            className="flex items-center gap-1 text-xs text-[var(--muted-foreground)] hover:text-[var(--accent)]"
           >
             <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2}
@@ -185,14 +185,14 @@ function BackgroundSection({
 
       {editing ? (
         <div className="flex flex-col gap-2">
-          <div className="border border-[rgba(38,37,30,0.1)] rounded-lg overflow-hidden">
+          <div className="border border-[var(--border)] rounded-lg overflow-hidden">
             <GherkinEditor value={draft} onChange={setDraft} />
           </div>
           <div className="flex gap-2 justify-end">
             <button
               type="button"
               onClick={handleCancel}
-              className="text-xs px-3 py-1.5 rounded-md border border-[rgba(38,37,30,0.1)] text-[rgba(38,37,30,0.55)] hover:bg-[#ebeae5]"
+              className="text-xs px-3 py-1.5 rounded-md border border-[var(--border)] text-[var(--muted-foreground)] hover:bg-[var(--surface-300)]"
             >
               Cancel
             </button>
@@ -200,18 +200,18 @@ function BackgroundSection({
               type="button"
               onClick={handleSave}
               disabled={saving}
-              className="text-xs px-3 py-1.5 rounded-md bg-[#26251e] text-[#f2f1ed] hover:bg-[#cf2d56] disabled:opacity-50"
+              className="text-xs px-3 py-1.5 rounded-md bg-[var(--foreground)] text-[var(--background)] hover:bg-[var(--destructive)] disabled:opacity-50"
             >
               {saving ? 'Saving...' : 'Save'}
             </button>
           </div>
         </div>
       ) : folder.background ? (
-        <pre className="text-sm font-mono bg-[#f7f7f4] border border-[rgba(38,37,30,0.1)] rounded-md px-4 py-3 text-[#26251e] whitespace-pre-wrap overflow-x-auto">
+        <pre className="text-sm font-mono bg-[var(--surface-100)] border border-[var(--border)] rounded-md px-4 py-3 text-[var(--foreground)] whitespace-pre-wrap overflow-x-auto">
           {folder.background}
         </pre>
       ) : (
-        <p className="text-sm text-[rgba(38,37,30,0.4)] italic">
+        <p className="text-sm text-[var(--muted-foreground)] italic">
           No background yet — click Edit to add shared preconditions (Cucumber Background syntax).
         </p>
       )}
@@ -272,17 +272,17 @@ export default function FolderDetail({ folder, testCases, projectId, onFolderUpd
       {/* Header */}
       <div className="flex items-start justify-between gap-4">
         <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-lg bg-[#f7f7f4] flex items-center justify-center shrink-0 border border-[rgba(38,37,30,0.1)]">
-            <svg className="w-5 h-5 text-[#c08532]" fill="currentColor" viewBox="0 0 20 20">
+          <div className="w-10 h-10 rounded-lg bg-[var(--surface-100)] flex items-center justify-center shrink-0 border border-[var(--border)]">
+            <svg className="w-5 h-5 text-[var(--gold)]" fill="currentColor" viewBox="0 0 20 20">
               <path d="M2 6a2 2 0 012-2h5l2 2h5a2 2 0 012 2v6a2 2 0 01-2 2H4a2 2 0 01-2-2V6z" />
             </svg>
           </div>
           <div>
-            <h1 className="text-xl font-bold text-[#26251e]">{folder.name}</h1>
+            <h1 className="text-xl font-bold text-[var(--foreground)]">{folder.name}</h1>
             {folder.parent && (
               <Link
                 href={`/projects/${projectId}/folders/${folder.parent.id}`}
-                className="text-sm text-[#f54e00] hover:underline"
+                className="text-sm text-[var(--accent)] hover:underline"
               >
                 ↑ {folder.parent.name}
               </Link>
@@ -290,92 +290,95 @@ export default function FolderDetail({ folder, testCases, projectId, onFolderUpd
           </div>
         </div>
         <div className="flex items-center gap-2 shrink-0">
-          <button
-            type="button"
+          <Button
+            variant="outline"
+            size="sm"
             onClick={() => openModal('move-item', { itemType: 'folder', itemId: folder.id, projectId, excludeFolderId: folder.id })}
-            className="flex items-center gap-1.5 px-3 py-1.5 text-sm font-medium rounded-md border border-[rgba(38,37,30,0.1)] text-[rgba(38,37,30,0.55)] hover:border-[rgba(38,37,30,0.2)] hover:bg-[#ebeae5] transition-colors"
           >
-            <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 7h12m0 0l-4-4m4 4l-4 4m0 6H4m0 0l4 4m-4-4l4-4" />
             </svg>
             Move
-          </button>
-          <button
-            type="button"
+          </Button>
+          <Button
+            variant="outline"
+            size="sm"
             onClick={() => openModal('generate-from-jira', { projectId, folderId: folder.id })}
-            className="flex items-center gap-1.5 px-3 py-1.5 text-sm font-medium rounded-md border border-[rgba(245,78,0,0.2)] text-[#f54e00] hover:border-[#f54e00] hover:bg-[rgba(245,78,0,0.1)] transition-colors"
           >
-            <span className="text-sm leading-none">✦</span>
+            <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 3v4M3 5h4M6 17v4m-2-2h4m5-8l-1-1m-3 3l-1-1m-3 3l-1-1" />
+            </svg>
             Generate
-          </button>
-          <button
-            type="button"
+          </Button>
+          <Button
+            variant="outline"
+            size="sm"
             onClick={() => importRef.current?.click()}
             disabled={importing}
-            className="flex items-center gap-1.5 px-3 py-1.5 text-sm font-medium rounded-md border border-[rgba(38,37,30,0.1)] text-[rgba(38,37,30,0.55)] hover:border-[rgba(38,37,30,0.2)] hover:bg-[#ebeae5] transition-colors disabled:opacity-50"
           >
-            <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12" />
             </svg>
             {importing ? 'Importing…' : 'Import .feature'}
-          </button>
+          </Button>
           <input ref={importRef} type="file" accept=".feature" className="hidden" onChange={handleImport} />
           <Link
             href={`/projects/${projectId}/test-cases/new?folderId=${folder.id}`}
-            className="flex items-center gap-1.5 px-3 py-1.5 text-sm font-medium rounded-md bg-[#ebeae5] text-[#26251e] hover:text-[#cf2d56] transition-colors"
           >
-            <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
-            </svg>
-            New Test Case
+            <Button size="sm" variant="cta">
+              <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
+              </svg>
+              New Test Case
+            </Button>
           </Link>
         </div>
       </div>
 
       {importError && (
-        <div className="flex items-center gap-3 px-4 py-3 rounded-lg bg-[#cf2d56]/10 border border-[#cf2d56]/20">
-          <svg className="w-4 h-4 text-[#cf2d56] shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+        <div className="flex items-center gap-3 px-4 py-3 rounded-lg bg-[var(--destructive)]/10 border border-[var(--destructive)]/20">
+          <svg className="w-4 h-4 text-[var(--destructive)] shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
           </svg>
-          <p className="text-sm text-[#cf2d56] flex-1">{importError}</p>
-          <button type="button" onClick={() => setImportError(null)} className="text-[#cf2d56] hover:text-[#26251e]">
+          <p className="text-sm text-[var(--destructive)] flex-1">{importError}</p>
+          <button type="button" onClick={() => setImportError(null)} className="text-[var(--destructive)] hover:text-[var(--foreground)]">
             <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" /></svg>
           </button>
         </div>
       )}
 
       {/* Metadata strip */}
-      <div className="flex flex-wrap items-center gap-4 text-xs text-[rgba(38,37,30,0.55)] pb-4 border-b border-[rgba(38,37,30,0.1)]">
+      <div className="flex flex-wrap items-center gap-4 text-xs text-[var(--muted-foreground)] pb-4 border-b border-[var(--border)]">
         <span>
-          <span className="text-[rgba(38,37,30,0.4)]">Parent: </span>
+          <span className="text-[var(--muted-foreground)]">Parent: </span>
           {folder.parent ? (
-            <Link href={`/projects/${projectId}/folders/${folder.parent.id}`} className="text-[#f54e00] hover:underline">
+            <Link href={`/projects/${projectId}/folders/${folder.parent.id}`} className="text-[var(--accent)] hover:underline">
               {folder.parent.name}
             </Link>
           ) : (
-            <span className="text-[#26251e]">Root</span>
+            <span className="text-[var(--foreground)]">Root</span>
           )}
         </span>
         <span>
-          <span className="text-[rgba(38,37,30,0.4)]">Subfolders: </span>
-          <span className="text-[#26251e]">{subfolders.length}</span>
+          <span className="text-[var(--muted-foreground)]">Subfolders: </span>
+          <span className="text-[var(--foreground)]">{subfolders.length}</span>
         </span>
         <span>
-          <span className="text-[rgba(38,37,30,0.4)]">Test cases: </span>
-          <span className="text-[#26251e]">{testCases.length}</span>
+          <span className="text-[var(--muted-foreground)]">Test cases: </span>
+          <span className="text-[var(--foreground)]">{testCases.length}</span>
         </span>
         <span>
-          <span className="text-[rgba(38,37,30,0.4)]">Created: </span>
-          <span className="text-[#26251e]">{new Date(folder.createdAt).toLocaleDateString()}</span>
+          <span className="text-[var(--muted-foreground)]">Created: </span>
+          <span className="text-[var(--foreground)]">{new Date(folder.createdAt).toLocaleDateString()}</span>
           {actors?.createdBy && (
-            <span className="text-[rgba(38,37,30,0.4)]"> by {actors.createdBy.name}</span>
+            <span className="text-[var(--muted-foreground)]"> by {actors.createdBy.name}</span>
           )}
         </span>
         <span>
-          <span className="text-[rgba(38,37,30,0.4)]">Updated: </span>
-          <span className="text-[#26251e]">{new Date(folder.updatedAt).toLocaleDateString()}</span>
+          <span className="text-[var(--muted-foreground)]">Updated: </span>
+          <span className="text-[var(--foreground)]">{new Date(folder.updatedAt).toLocaleDateString()}</span>
           {actors?.updatedBy && (
-            <span className="text-[rgba(38,37,30,0.4)]"> by {actors.updatedBy.name}</span>
+            <span className="text-[var(--muted-foreground)]"> by {actors.updatedBy.name}</span>
           )}
         </span>
       </div>
@@ -389,20 +392,20 @@ export default function FolderDetail({ folder, testCases, projectId, onFolderUpd
       {/* Subfolders */}
       {subfolders.length > 0 && (
         <div className="flex flex-col gap-3">
-          <h2 className="text-sm font-semibold text-[#26251e]">
-            Subfolders <span className="font-normal text-[rgba(38,37,30,0.4)]">({subfolders.length})</span>
+          <h2 className="text-sm font-semibold text-[var(--foreground)]">
+            Subfolders <span className="font-normal text-[var(--muted-foreground)]">({subfolders.length})</span>
           </h2>
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
             {subfolders.map((sub) => (
               <Link
                 key={sub.id}
                 href={`/projects/${projectId}/folders/${sub.id}`}
-                className="flex items-center gap-3 p-3 rounded-lg border border-[rgba(38,37,30,0.1)] bg-[#f7f7f4] hover:border-[#f54e00] hover:shadow-sm transition-all group"
+                className="flex items-center gap-3 p-3 rounded-lg border border-[var(--border)] bg-[var(--surface-100)] hover:border-[var(--accent)] hover:shadow-sm transition-all group"
               >
-                <svg className="w-5 h-5 text-[#c08532] shrink-0" fill="currentColor" viewBox="0 0 20 20">
+                <svg className="w-5 h-5 text-[var(--gold)] shrink-0" fill="currentColor" viewBox="0 0 20 20">
                   <path d="M2 6a2 2 0 012-2h5l2 2h5a2 2 0 012 2v6a2 2 0 01-2 2H4a2 2 0 01-2-2V6z" />
                 </svg>
-                <span className="text-sm font-medium text-[#26251e] group-hover:text-[#f54e00] truncate">
+                <span className="text-sm font-medium text-[var(--foreground)] group-hover:text-[var(--accent)] truncate">
                   {sub.name}
                 </span>
               </Link>
@@ -413,31 +416,31 @@ export default function FolderDetail({ folder, testCases, projectId, onFolderUpd
 
       {/* Test Cases */}
       <div className="flex flex-col gap-3">
-        <h2 className="text-sm font-semibold text-[#26251e]">
-          Test Cases <span className="font-normal text-[rgba(38,37,30,0.4)]">({testCases.length})</span>
+        <h2 className="text-sm font-semibold text-[var(--foreground)]">
+          Test Cases <span className="font-normal text-[var(--muted-foreground)]">({testCases.length})</span>
         </h2>
 
         {testCases.length === 0 ? (
-          <p className="text-sm text-[rgba(38,37,30,0.4)] italic">No test cases in this folder yet.</p>
+          <p className="text-sm text-[var(--muted-foreground)] italic">No test cases in this folder yet.</p>
         ) : (
-          <div className="flex flex-col divide-y divide-[rgba(38,37,30,0.1)] border border-[rgba(38,37,30,0.1)] rounded-lg overflow-hidden">
+          <div className="flex flex-col divide-y divide-[var(--border)] border border-[var(--border)] rounded-lg overflow-hidden">
             {testCases.map((tc) => (
               <Link
                 key={tc.id}
                 href={`/projects/${projectId}/test-cases/${tc.id}`}
-                className="flex items-center gap-3 px-4 py-2.5 bg-[#f7f7f4] hover:bg-[#ebeae5] transition-colors"
+                className="flex items-center gap-3 px-4 py-2.5 bg-[var(--surface-100)] hover:bg-[var(--surface-300)] transition-colors"
               >
-                <span className="font-mono text-xs text-[rgba(38,37,30,0.4)] shrink-0 w-14">
+                <span className="font-mono text-xs text-[var(--muted-foreground)] shrink-0 w-14">
                   {tc.refId ?? `TC-${tc.id}`}
                 </span>
-                <span className="flex-1 text-sm text-[#26251e] truncate">{tc.title}</span>
+                <span className="flex-1 text-sm text-[var(--foreground)] truncate">{tc.title}</span>
                 <div className="flex items-center gap-2 shrink-0">
                   {tc.tags?.slice(0, 2).map((tag) => (
                     <Badge key={tag.id} label={tag.name} color={tag.color} />
                   ))}
                   <Badge label={tc.priority} color={PRIORITY_COLORS[tc.priority]} />
                   <Badge label={tc.status} color={STATUS_COLORS[tc.status]} />
-                  <span className="text-xs text-[rgba(38,37,30,0.4)] w-20 text-right">
+                  <span className="text-xs text-[var(--muted-foreground)] w-20 text-right">
                     {new Date(tc.updatedAt).toLocaleDateString()}
                   </span>
                 </div>
@@ -459,7 +462,7 @@ export default function FolderDetail({ folder, testCases, projectId, onFolderUpd
       >
         {importResult && (
           <div className="flex flex-col gap-4">
-            <p className="text-sm text-[rgba(38,37,30,0.55)]">
+            <p className="text-sm text-[var(--foreground)]">
               <strong>{importResult.created}</strong> test case
               {importResult.created !== 1 ? 's' : ''} imported successfully
               {importResult.backgroundUpdated ? ', and Background was updated.' : '.'}

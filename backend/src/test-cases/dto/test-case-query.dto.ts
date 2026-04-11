@@ -1,6 +1,14 @@
-import { IsOptional, IsString, IsIn, IsArray, IsBoolean } from 'class-validator';
+import { IsOptional, IsString, IsIn, IsArray, IsBoolean, ValidateNested } from 'class-validator';
 import { Type, Transform } from 'class-transformer';
 import { PaginationDto } from '../../common/dto/pagination.dto';
+
+export class MetadataFilterDto {
+  @IsString()
+  key: string;
+
+  @IsString()
+  value: string;
+}
 
 export class TestCaseQueryDto extends PaginationDto {
   @IsOptional()
@@ -28,4 +36,10 @@ export class TestCaseQueryDto extends PaginationDto {
   @Transform(({ value }) => (value === 'true' ? true : value === 'false' ? false : undefined))
   @IsBoolean()
   isEmbedded?: boolean;
+
+  @IsOptional()
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => MetadataFilterDto)
+  metadata?: MetadataFilterDto[];
 }

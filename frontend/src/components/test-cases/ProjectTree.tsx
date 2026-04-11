@@ -195,10 +195,10 @@ function TestCaseRow({
         onDragStart={(e) => { e.stopPropagation(); e.dataTransfer.effectAllowed = 'move'; onDragStart({ type: 'tc', id: tc.id, parentFolderId: tc.folderId }); }}
         onDragEnd={onDragEnd}
         className={cn(
-          'flex items-center gap-3 py-2 rounded-md group cursor-grab',
-          isSelected ? 'bg-[#f54e00]/10' : 'hover:bg-[#ebeae5]',
-          isDragging && 'opacity-40',
-        )}
+           'flex items-center gap-3 py-2 rounded-md group cursor-grab',
+           isSelected ? 'bg-[var(--accent)]/10' : 'hover:bg-[var(--surface-300)]',
+           isDragging && 'opacity-40',
+         )}
         style={{ paddingLeft: `${depth * 20 + 8}px` }}
       >
         {/* Checkbox */}
@@ -209,8 +209,8 @@ function TestCaseRow({
           className={cn(
             'shrink-0 w-4 h-4 rounded border flex items-center justify-center transition-colors',
             isSelected
-              ? 'border-[#f54e00] bg-[#f54e00]'
-              : 'border-[rgba(38,37,30,0.2)] bg-[#f7f7f4] opacity-0 group-hover:opacity-100',
+               ? 'border-[var(--accent)] bg-[var(--accent)]'
+              : 'border-[var(--border-medium)] bg-[var(--surface-100)] opacity-0 group-hover:opacity-100',
           )}
         >
           {isSelected && (
@@ -225,7 +225,7 @@ function TestCaseRow({
           className="flex items-center gap-3 flex-1 min-w-0"
         >
           <svg
-            className="w-4 h-4 shrink-0 text-[rgba(38,37,30,0.3)] group-hover:text-[rgba(38,37,30,0.5)]"
+            className="w-4 h-4 shrink-0 text-[var(--muted-foreground)] group-hover:text-[var(--foreground)]"
             fill="none"
             viewBox="0 0 24 24"
             stroke="currentColor"
@@ -237,10 +237,10 @@ function TestCaseRow({
               d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"
             />
           </svg>
-          <span className="font-mono text-xs text-[rgba(38,37,30,0.4)] shrink-0">
+          <span className="font-mono text-xs text-[var(--muted-foreground)] shrink-0">
             {tc.refId ?? `TC-${tc.id}`}
           </span>
-          <span className="flex-1 text-sm text-[#26251e] truncate group-hover:text-[#f54e00]">
+          <span className="flex-1 text-sm text-[var(--foreground)] truncate group-hover:text-[var(--accent)]">
             {tc.title}
           </span>
         </Link>
@@ -251,7 +251,7 @@ function TestCaseRow({
           ))}
           <Badge label={tc.priority} color={PRIORITY_COLORS[tc.priority]} />
           <Badge label={tc.status} color={STATUS_COLORS[tc.status]} />
-          <span className="text-xs text-[rgba(38,37,30,0.4)] w-20 text-right">
+          <span className="text-xs text-[var(--muted-foreground)] w-20 text-right">
             {new Date(tc.updatedAt).toLocaleDateString()}
           </span>
 
@@ -259,7 +259,7 @@ function TestCaseRow({
           <button
             title="Open in split view"
             onClick={(e) => { e.preventDefault(); e.stopPropagation(); openSplitView(tc.id); }}
-            className="hidden group-hover:flex items-center p-1 text-[rgba(38,37,30,0.4)] hover:text-[#f54e00] rounded ml-1"
+            className="hidden group-hover:flex items-center p-1 text-[var(--muted-foreground)] hover:text-[var(--accent)] rounded ml-1"
           >
             <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2}
@@ -271,7 +271,7 @@ function TestCaseRow({
           <button
             title="Delete test case"
             onClick={() => setConfirmOpen(true)}
-            className="hidden group-hover:flex items-center p-1 text-[rgba(38,37,30,0.4)] hover:text-[#cf2d56] rounded ml-1"
+            className="hidden group-hover:flex items-center p-1 text-[var(--muted-foreground)] hover:text-[var(--destructive)] rounded ml-1"
           >
             <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
               <path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/><line x1="10" x2="10" y1="11" y2="17"/><line x1="14" x2="14" y1="11" y2="17"/>
@@ -453,16 +453,16 @@ function FolderNode({
         onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node)) onDragOver(-1); }}
         onDrop={(e) => { e.preventDefault(); e.stopPropagation(); onDrop(folder.id); }}
         className={cn(
-          'flex items-center gap-2 py-1.5 rounded-md cursor-grab group select-none',
-          isDropTarget
-            ? 'bg-[#f54e00]/10 ring-1 ring-[#f54e00]'
-            : isFolderSelected
-            ? 'bg-[#f54e00]/10'
-            : isSelected
-            ? 'bg-[#f54e00]/10'
-            : 'hover:bg-[#ebeae5]',
-          isDraggingThis && 'opacity-40',
-        )}
+           'flex items-center gap-2 py-1.5 rounded-md cursor-grab group select-none',
+           isDropTarget
+             ? 'bg-[var(--accent)]/10 ring-1 ring-[var(--accent)]'
+             : isFolderSelected
+             ? 'bg-[var(--accent)]/10'
+             : isSelected
+             ? 'bg-[var(--accent)]/10'
+             : 'hover:bg-[var(--surface-300)]',
+           isDraggingThis && 'opacity-40',
+         )}
         style={{ paddingLeft: `${depth * 20 + 8}px` }}
         onClick={() => {
           setExpanded((v) => !v);
@@ -477,8 +477,8 @@ function FolderNode({
           className={cn(
             'shrink-0 w-4 h-4 rounded border flex items-center justify-center transition-colors',
             isFolderSelected
-              ? 'border-[#f54e00] bg-[#f54e00]'
-              : 'border-[rgba(38,37,30,0.2)] bg-[#f7f7f4] opacity-0 group-hover:opacity-100',
+               ? 'border-[var(--accent)] bg-[var(--accent)]'
+              : 'border-[var(--border-medium)] bg-[var(--surface-100)] opacity-0 group-hover:opacity-100',
           )}
         >
           {isFolderSelected && (
@@ -489,7 +489,7 @@ function FolderNode({
         </button>
 
         {/* Chevron */}
-        <span className="w-4 h-4 flex items-center justify-center shrink-0 text-[rgba(38,37,30,0.4)]">
+        <span className="w-4 h-4 flex items-center justify-center shrink-0 text-[var(--muted-foreground)]">
           {hasChildren ? (
             <svg
               className={cn('w-3 h-3 transition-transform', expanded && 'rotate-90')}
@@ -504,7 +504,7 @@ function FolderNode({
 
         {/* Folder icon */}
         <svg
-          className={cn('w-4 h-4 shrink-0', isSelected ? 'text-[#f54e00]' : 'text-[#c08532]')}
+          className={cn('w-4 h-4 shrink-0', isSelected ? 'text-[var(--accent)]' : 'text-[var(--gold)]')}
           fill="currentColor"
           viewBox="0 0 20 20"
         >
@@ -514,18 +514,18 @@ function FolderNode({
         <Link
           href={`/projects/${projectId}/folders/${folder.id}`}
           onClick={(e) => e.stopPropagation()}
-          className={cn('flex-1 text-sm font-medium hover:underline underline-offset-2', isSelected ? 'text-[#f54e00]' : 'text-[#26251e]')}
+          className={cn('flex-1 text-sm font-medium hover:underline underline-offset-2', isSelected ? 'text-[var(--accent)]' : 'text-[var(--foreground)]')}
         >
           {folder.name}
         </Link>
 
         {/* Status indicators */}
-        {importing && <span className="text-xs text-[#f54e00] opacity-100">Importing...</span>}
-        {exporting && <span className="text-xs text-[#f54e00] opacity-100">Exporting...</span>}
+          {importing && <span className="text-xs text-[var(--accent)] opacity-100">Importing...</span>}
+          {exporting && <span className="text-xs text-[var(--accent)] opacity-100">Exporting...</span>}
 
         {/* Test count on hover */}
         {!importing && !exporting && (
-          <span className="text-xs text-[rgba(38,37,30,0.4)] opacity-0 group-hover:opacity-100 transition-opacity">
+          <span className="text-xs text-[var(--muted-foreground)] opacity-0 group-hover:opacity-100 transition-opacity">
             {tests.length} {tests.length === 1 ? 'test' : 'tests'}
           </span>
         )}
@@ -537,7 +537,7 @@ function FolderNode({
             title="Import .feature files"
             onClick={() => fileInputRef.current?.click()}
             disabled={importing}
-            className="flex items-center p-1 text-[rgba(38,37,30,0.4)] hover:text-[#f54e00] rounded disabled:opacity-40"
+            className="flex items-center p-1 text-[var(--muted-foreground)] hover:text-[var(--accent)] rounded disabled:opacity-40"
           >
             <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2}
@@ -550,7 +550,7 @@ function FolderNode({
             title="Export folder as .zip"
             onClick={handleExportFolder}
             disabled={exporting || tests.length === 0}
-            className="flex items-center p-1 text-[rgba(38,37,30,0.4)] hover:text-[#f54e00] rounded disabled:opacity-40"
+            className="flex items-center p-1 text-[var(--muted-foreground)] hover:text-[var(--accent)] rounded disabled:opacity-40"
           >
             <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2}
@@ -562,7 +562,7 @@ function FolderNode({
           <button
             title="New subfolder"
             onClick={() => { setCreatingChild(true); setExpanded(true); }}
-            className="flex items-center p-1 text-[rgba(38,37,30,0.4)] hover:text-[#f54e00] rounded"
+            className="flex items-center p-1 text-[var(--muted-foreground)] hover:text-[var(--accent)] rounded"
           >
             <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2}
@@ -574,7 +574,7 @@ function FolderNode({
           <Link
             href={`/projects/${projectId}/test-cases/new?folderId=${folder.id}`}
             title="New test case in this folder"
-            className="flex items-center p-1 text-[rgba(38,37,30,0.4)] hover:text-[#f54e00] rounded"
+            className="flex items-center p-1 text-[var(--muted-foreground)] hover:text-[var(--accent)] rounded"
           >
             <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
@@ -585,7 +585,7 @@ function FolderNode({
           <button
             title="Delete folder"
             onClick={() => setConfirmDeleteOpen(true)}
-            className="flex items-center p-1 text-[rgba(38,37,30,0.4)] hover:text-[#cf2d56] rounded"
+            className="flex items-center p-1 text-[var(--muted-foreground)] hover:text-[var(--destructive)] rounded"
           >
             <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
               <path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/><line x1="10" x2="10" y1="11" y2="17"/><line x1="14" x2="14" y1="11" y2="17"/>
@@ -616,7 +616,7 @@ function FolderNode({
       {/* Import error */}
       {importError && (
         <div
-          className="text-xs text-[#cf2d56] py-1"
+          className="text-xs text-[var(--destructive)] py-1"
           style={{ paddingLeft: `${depth * 20 + 36}px` }}
         >
           {importError}
@@ -680,7 +680,7 @@ function FolderNode({
           {/* Empty state */}
           {!hasChildren && !creatingChild && (
             <div
-              className="text-xs text-[rgba(38,37,30,0.4)] py-2 italic"
+              className="text-xs text-[var(--muted-foreground)] py-2 italic"
               style={{ paddingLeft: `${(depth + 1) * 20 + 28}px` }}
             >
               Empty folder
@@ -784,24 +784,24 @@ export default function ProjectTree({ folders, testCases, projectId, onRefresh }
   return (
     <div className="flex flex-col">
       {/* Tree header */}
-      <div className="flex items-center justify-between px-2 py-1.5 mb-1 border-b border-[rgba(38,37,30,0.1)]">
+      <div className="flex items-center justify-between px-2 py-1.5 mb-1 border-b border-[var(--border)]">
         {selectedFolder ? (
           <div className="flex items-center gap-2 text-sm">
             <button
               onClick={() => setSelectedFolderId(null)}
-              className="flex items-center gap-1 font-medium text-[#f54e00] hover:text-[#cf2d56]"
+              className="flex items-center gap-1 font-medium text-[var(--accent)] hover:text-[var(--destructive)]"
             >
               <ChevronLeft className="size-3.5" />
               All
             </button>
-            <span className="text-[rgba(38,37,30,0.2)]">/</span>
-            <span className="text-[#26251e] font-medium">{selectedFolder.name}</span>
-            <span className="text-[rgba(38,37,30,0.4)] text-xs">
+            <span className="text-[var(--muted-foreground)]">/</span>
+            <span className="text-[var(--foreground)] font-medium">{selectedFolder.name}</span>
+            <span className="text-[var(--muted-foreground)] text-xs">
               ({selectedTests.length} test{selectedTests.length !== 1 ? 's' : ''})
             </span>
           </div>
         ) : (
-          <span className="text-xs font-semibold text-[rgba(38,37,30,0.4)] uppercase tracking-wider">Folders</span>
+          <span className="text-xs font-semibold text-[var(--muted-foreground)] uppercase tracking-wider">Folders</span>
         )}
 
         <div className="flex items-center gap-3">
@@ -809,7 +809,7 @@ export default function ProjectTree({ folders, testCases, projectId, onRefresh }
             onClick={() => setCreatingRoot(true)}
             variant="subtle"
             size="xs"
-            className="text-[#f54e00] hover:text-[#cf2d56]"
+            className="text-[var(--accent)] hover:text-[var(--destructive)]"
           >
             <FolderPlus className="size-3.5" />
             New Folder
@@ -818,7 +818,7 @@ export default function ProjectTree({ folders, testCases, projectId, onRefresh }
             onClick={() => setGenerateOpen(true)}
             variant="subtle"
             size="xs"
-            className="text-[#f54e00] hover:text-[#cf2d56]"
+            className="text-[var(--accent)] hover:text-[var(--destructive)]"
           >
             <Sparkles className="size-3.5" />
             Generate
@@ -828,7 +828,7 @@ export default function ProjectTree({ folders, testCases, projectId, onRefresh }
 
       {/* Root folder creation form */}
       {creatingRoot && (
-        <div className="px-2 py-2 mb-1 border-b border-[rgba(38,37,30,0.1)]">
+        <div className="px-2 py-2 mb-1 border-b border-[var(--border)]">
           <FolderForm
             projectId={projectId}
             onSuccess={() => { onRefresh(); setCreatingRoot(false); }}
@@ -841,7 +841,7 @@ export default function ProjectTree({ folders, testCases, projectId, onRefresh }
       {folders.length === 0 && !creatingRoot && (
         <div className="flex flex-col items-center justify-center py-12 text-center">
           <svg
-            className="w-10 h-10 mb-3 text-[rgba(38,37,30,0.15)]"
+            className="w-10 h-10 mb-3 text-[var(--muted-foreground)]/20"
             fill="none"
             viewBox="0 0 24 24"
             stroke="currentColor"
@@ -853,8 +853,8 @@ export default function ProjectTree({ folders, testCases, projectId, onRefresh }
               d="M3 7a2 2 0 012-2h4l2 2h8a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2V7z"
             />
           </svg>
-          <p className="text-sm text-[rgba(38,37,30,0.55)]">No folders yet</p>
-          <p className="text-xs text-[rgba(38,37,30,0.4)] mt-1">Click "New Folder" above to get started</p>
+          <p className="text-sm text-[var(--foreground)]">No folders yet</p>
+          <p className="text-xs text-[var(--muted-foreground)] mt-1">Click "New Folder" above to get started</p>
         </div>
       )}
 
@@ -883,8 +883,8 @@ export default function ProjectTree({ folders, testCases, projectId, onRefresh }
 
       {/* Selection bar */}
       {selectedItems.size > 0 && (
-        <div className="sticky bottom-0 flex items-center gap-3 px-3 py-2 bg-[#f54e00]/10 border-t border-[#f54e00]/20 rounded-b-lg mt-1">
-          <span className="text-sm font-medium text-[#f54e00] flex-1">
+        <div className="sticky bottom-0 flex items-center gap-3 px-3 py-2 bg-[var(--accent)]/10 border-t border-[var(--accent)]/20 rounded-b-lg mt-1">
+          <span className="text-sm font-medium text-[var(--accent)] flex-1">
             {selectedItems.size} item{selectedItems.size !== 1 ? 's' : ''} selected
           </span>
           <button
@@ -939,7 +939,7 @@ export default function ProjectTree({ folders, testCases, projectId, onRefresh }
       >
         {importSummary && (
           <div className="flex flex-col gap-4">
-            <p className="text-sm text-[rgba(38,37,30,0.55)]">
+            <p className="text-sm text-[var(--foreground)]">
               <strong>{importSummary.importedCount}</strong> test case
               {importSummary.importedCount !== 1 ? 's' : ''} imported successfully.
             </p>
@@ -999,11 +999,11 @@ function FolderPicker({
   return (
     <div className="flex flex-col gap-4">
       {loading ? (
-        <div className="py-8 text-center text-sm text-[rgba(38,37,30,0.4)]">Loading folders…</div>
+        <div className="py-8 text-center text-sm text-[var(--muted-foreground)]">Loading folders…</div>
       ) : (
-        <div className="border border-[rgba(38,37,30,0.1)] rounded-lg overflow-hidden max-h-72 overflow-y-auto">
+        <div className="border border-[var(--border)] rounded-lg overflow-hidden max-h-72 overflow-y-auto">
           {flatFolders.length === 0 && (
-            <div className="py-6 text-center text-sm text-[rgba(38,37,30,0.4)]">No folders available.</div>
+            <div className="py-6 text-center text-sm text-[var(--muted-foreground)]">No folders available.</div>
           )}
           {flatFolders.map(({ folder, depth }) => (
             <button
@@ -1034,7 +1034,7 @@ function FolderPicker({
         <button
           type="button"
           onClick={onCancel}
-          className="px-3 py-1.5 text-sm rounded-md border border-[rgba(38,37,30,0.1)] text-[rgba(38,37,30,0.55)] hover:bg-[#ebeae5]"
+          className="px-3 py-1.5 text-sm rounded-md border border-[var(--border)] text-[var(--foreground)] hover:bg-[var(--surface-300)]"
         >
           Cancel
         </button>

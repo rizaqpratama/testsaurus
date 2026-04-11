@@ -43,18 +43,18 @@ export default function FolderDetailPage() {
   return (
     <div className="p-6 max-w-4xl mx-auto">
       {/* Breadcrumb */}
-      <div className="flex items-center gap-2 mb-4 text-sm text-[rgba(38,37,30,0.55)]">
+      <div className="flex items-center gap-2 mb-4 text-sm text-[var(--muted-foreground)]">
         <button
           onClick={() => router.push(`/projects/${projectId}/test-cases`)}
-          className="hover:text-[#26251e]"
+          className="hover:text-[var(--foreground)]"
         >
           ← Test Cases
         </button>
         <span>/</span>
-        <span className="text-[#26251e] truncate">{folder.name}</span>
+        <span className="text-[var(--foreground)] truncate">{folder.name}</span>
       </div>
 
-      <div className="bg-[#e6e5e0] rounded-lg border border-[rgba(38,37,30,0.1)] p-6">
+      <div className="bg-[var(--surface-400)] rounded-lg border border-[var(--border)] p-6">
         <FolderDetail
           folder={folder}
           testCases={testCases}

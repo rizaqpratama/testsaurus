@@ -27,7 +27,7 @@ export default function ProjectsPage() {
   if (loading) {
     return (
       <div className="flex items-center justify-center h-64">
-        <div className="animate-pulse text-gray-400">Loading projects...</div>
+        <div className="animate-pulse text-[var(--muted-foreground)]">Loading projects...</div>
       </div>
     );
   }
@@ -36,10 +36,10 @@ export default function ProjectsPage() {
     <div className="mx-auto flex max-w-5xl flex-col gap-6 px-6 py-8">
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-lg font-semibold text-gray-900">Projects</h1>
-          <p className="text-sm text-gray-500 mt-1">Organize your test cases by project</p>
+          <h1 className="text-lg font-semibold text-[var(--foreground)]">Projects</h1>
+          <p className="text-sm text-[var(--muted-foreground)] mt-1">Organize your test cases by project</p>
         </div>
-        <Button size="sm" onClick={() => openModal('create-project')}>
+        <Button size="sm" variant="cta" onClick={() => openModal('create-project')}>
           <Plus className="size-3.5" />
           New Project
         </Button>
@@ -50,7 +50,7 @@ export default function ProjectsPage() {
           title="No projects yet"
           description="Create your first project to start organizing test cases"
           action={
-            <Button size="sm" onClick={() => openModal('create-project')}>
+            <Button size="sm" variant="cta" onClick={() => openModal('create-project')}>
               <Plus className="size-3.5" />
               Create Project
             </Button>
@@ -62,23 +62,23 @@ export default function ProjectsPage() {
             <Link
               key={p.id}
               href={`/projects/${p.id}/test-cases`}
-              className="bg-white border border-gray-200 rounded-xl p-5 hover:shadow-md transition-shadow group"
+              className="bg-[var(--card)] border border-[var(--border)] rounded-xl p-5 hover:shadow-md transition-shadow group"
             >
               <div className="flex items-start gap-3">
                 <span
-                  className="w-10 h-10 rounded-lg shrink-0 flex items-center justify-center text-white font-bold text-lg"
+                  className="w-10 h-10 rounded-lg shrink-0 flex items-center justify-center text-[var(--accent-foreground)] font-bold text-lg"
                   style={{ backgroundColor: p.color }}
                 >
                   {p.name[0].toUpperCase()}
                 </span>
                 <div className="flex-1 min-w-0">
-                  <h2 className="font-semibold text-gray-900 group-hover:text-brand-600 truncate">
+                  <h2 className="font-semibold text-[var(--foreground)] group-hover:text-[var(--accent)] truncate">
                     {p.name}
                   </h2>
                   {p.description && (
-                    <p className="text-sm text-gray-500 mt-1 line-clamp-2">{p.description}</p>
+                    <p className="text-sm text-[var(--muted-foreground)] mt-1 line-clamp-2">{p.description}</p>
                   )}
-                  <p className="text-xs text-gray-400 mt-2">
+                  <p className="text-xs text-[var(--muted-foreground)] mt-2 opacity-60">
                     Created {new Date(p.createdAt).toLocaleDateString()}
                   </p>
                 </div>

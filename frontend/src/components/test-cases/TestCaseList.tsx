@@ -64,7 +64,7 @@ export default function TestCaseList({
         description="Create a test case to get started"
         action={
           <Link href={`/projects/${projectId}/test-cases/new`}>
-            <Button size="sm">New Test Case</Button>
+            <Button size="sm" variant="cta">New Test Case</Button>
           </Link>
         }
       />
@@ -99,7 +99,7 @@ export default function TestCaseList({
           </select>
         </div>
         <Link href={`/projects/${projectId}/test-cases/new`}>
-          <Button size="sm">+ New Test Case</Button>
+          <Button size="sm" variant="cta">+ New Test Case</Button>
         </Link>
       </div>
 
