@@ -19,7 +19,7 @@ const STATUS_COLORS: Record<string, string> = {
 
 const EXEC_COLORS: Record<ExecutionStatus, string> = {
   passed: 'bg-[var(--chart-2)]',
-  failed: 'bg-[#cf2d56]',
+  failed: 'bg-[var(--destructive)]',
   error: 'bg-[var(--gold)]',
   skipped: 'bg-[var(--chart-3)]',
   other: 'bg-[var(--chart-3)]',
@@ -46,7 +46,7 @@ function RunProgress({ items }: { items: TestRun['items'] }) {
         <span>{executed}/{total} executed</span>
         <span className="flex gap-2">
           {counts.passed ? <span className="text-[var(--chart-2)]">{counts.passed} passed</span> : null}
-          {counts.failed ? <span className="text-[#cf2d56]">{counts.failed} failed</span> : null}
+          {counts.failed ? <span className="text-[var(--destructive)]">{counts.failed} failed</span> : null}
           {counts.error ? <span className="text-[var(--gold)]">{counts.error} error</span> : null}
         </span>
       </div>
@@ -112,7 +112,7 @@ export default function TestRunList({ runs, projectId, onDelete }: Props) {
                 variant="ghost"
                 size="icon-sm"
                 onClick={() => onDelete(run.id)}
-                className="text-[var(--muted-foreground)] hover:text-[#cf2d56]"
+                className="text-[var(--muted-foreground)] hover:text-[var(--destructive)]"
                 title="Delete run"
               >
                 <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">

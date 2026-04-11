@@ -9,19 +9,19 @@ const buttonVariants = cva(
   {
     variants: {
       variant: {
-        default: "bg-[var(--surface-300)] text-[var(--primary)] hover:text-[#cf2d56] border-[var(--border-primary)] dark:bg-[var(--surface-300)] dark:text-[var(--primary-foreground)] dark:hover:text-[#cf2d56]",
+        default: "bg-[var(--surface-300)] text-[var(--primary)] hover:text-[var(--destructive)] border-[var(--border-primary)] dark:bg-[var(--surface-300)] dark:text-[var(--primary-foreground)] dark:hover:text-[var(--destructive)]",
         cta: "bg-[var(--accent)] text-[var(--accent-foreground)] hover:bg-[var(--accent)]/90 hover:text-[var(--foreground)] border-[var(--border)] dark:bg-[var(--accent)] dark:text-[var(--accent-foreground)]",
         outline:
-          "border-[var(--border-primary)] bg-transparent hover:bg-[var(--surface-300)] hover:text-[var(--primary)] dark:border-[var(--border)] dark:hover:bg-[var(--surface-300)] dark:hover:text-[var(--primary-foreground)]",
+          "border-[var(--border-primary)] bg-transparent hover:bg-[var(--surface-300)] hover:text-[var(--destructive)] dark:border-[var(--border)] dark:hover:bg-[var(--surface-300)] dark:hover:text-[var(--destructive)]",
         secondary:
-          "bg-[var(--surface-400)] text-[rgba(38,37,30,0.6)] hover:text-[#cf2d56] rounded-full dark:text-[rgba(242,241,237,0.6)] dark:hover:text-[#cf2d56]",
+          "bg-[var(--surface-400)] text-[rgba(38,37,30,0.6)] hover:text-[var(--destructive)] rounded-full dark:text-[rgba(242,241,237,0.6)] dark:hover:text-[var(--destructive)]",
         subtle:
           "bg-transparent text-[rgba(38,37,30,0.55)] hover:bg-[rgba(38,37,30,0.06)] hover:text-[var(--primary)] dark:text-[rgba(242,241,237,0.55)] dark:hover:bg-[rgba(242,241,237,0.06)] dark:hover:text-[var(--primary-foreground)]",
         ghost:
           "bg-[rgba(38,37,30,0.06)] text-[rgba(38,37,30,0.55)] hover:text-[var(--primary)] hover:bg-[rgba(38,37,30,0.1)] dark:bg-[rgba(242,241,237,0.06)] dark:text-[rgba(242,241,237,0.55)] dark:hover:text-[var(--primary-foreground)] dark:hover:bg-[rgba(242,241,237,0.1)]",
         destructive:
-          "bg-[#cf2d56]/10 text-[#cf2d56] hover:bg-[#cf2d56]/20 focus-visible:border-[#cf2d56]/40 focus-visible:ring-[#cf2d56]/20",
-        link: "text-[#f54e00] underline-offset-4 hover:underline",
+          "bg-[var(--destructive)]/10 text-[var(--destructive)] hover:bg-[var(--destructive)]/20 focus-visible:border-[var(--destructive)]/40 focus-visible:ring-[var(--destructive)]/20",
+        link: "text-[var(--accent)] underline-offset-4 hover:underline",
       },
       size: {
         default:

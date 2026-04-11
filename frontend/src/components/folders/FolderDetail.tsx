@@ -19,16 +19,16 @@ import { useAppStore } from '@/store';
 const GherkinEditor = dynamic(() => import('@/components/editor/GherkinEditor'), { ssr: false });
 
 const STATUS_COLORS: Record<string, string> = {
-  draft: '#94a3b8',
-  active: '#22c55e',
-  deprecated: '#f97316',
+  draft: '#c08532',
+  active: '#1f8a65',
+  deprecated: '#cf2d56',
 };
 
 const PRIORITY_COLORS: Record<string, string> = {
-  low: '#94a3b8',
-  medium: '#3b82f6',
-  high: '#f59e0b',
-  critical: '#ef4444',
+  low: '#a09e96',
+  medium: '#c08532',
+  high: '#f54e00',
+  critical: '#cf2d56',
 };
 
 interface FolderDetailProps {

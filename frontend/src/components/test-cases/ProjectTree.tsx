@@ -30,16 +30,16 @@ interface DragState {
 }
 
 const STATUS_COLORS: Record<string, string> = {
-  draft: '#94a3b8',
-  active: '#22c55e',
-  deprecated: '#f97316',
+  draft: '#c08532',
+  active: '#1f8a65',
+  deprecated: '#cf2d56',
 };
 
 const PRIORITY_COLORS: Record<string, string> = {
-  low: '#94a3b8',
-  medium: '#3b82f6',
-  high: '#f59e0b',
-  critical: '#ef4444',
+  low: '#a09e96',
+  medium: '#c08532',
+  high: '#f54e00',
+  critical: '#cf2d56',
 };
 
 interface ParsedScenario {
@@ -890,7 +890,7 @@ export default function ProjectTree({ folders, testCases, projectId, onRefresh }
           <button
             type="button"
             onClick={() => setMovePickerOpen(true)}
-            className="flex items-center gap-1.5 text-xs px-2.5 py-1 rounded-md bg-[#26251e] text-[#f2f1ed] hover:bg-[#cf2d56]"
+            className="flex items-center gap-1.5 text-xs px-2.5 py-1 rounded-md bg-[var(--primary)] text-[var(--primary-foreground)] hover:text-[var(--destructive)]"
           >
             <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 7h12m0 0l-4-4m4 4l-4 4m0 6H4m0 0l4 4m-4-4l4-4" />
@@ -900,7 +900,7 @@ export default function ProjectTree({ folders, testCases, projectId, onRefresh }
           <button
             type="button"
             onClick={() => setSelectedItems(new Map())}
-            className="text-xs text-[#f54e00] hover:text-[#cf2d56]"
+            className="text-xs text-[var(--accent)] hover:text-[var(--destructive)]"
           >
             Clear
           </button>
@@ -1042,7 +1042,7 @@ function FolderPicker({
           type="button"
           onClick={() => selected !== null && onConfirm(selected)}
           disabled={selected === null || saving}
-          className="px-3 py-1.5 text-sm rounded-md bg-[#26251e] text-[#f2f1ed] hover:bg-[#cf2d56] disabled:opacity-50"
+          className="px-3 py-1.5 text-sm rounded-md bg-[var(--primary)] text-[var(--primary-foreground)] hover:text-[var(--destructive)] disabled:opacity-50"
         >
           {saving ? 'Moving…' : 'Move here'}
         </button>
