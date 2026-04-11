@@ -27,14 +27,14 @@ type SearchResult = {
 const TC_STATUS_CLASS: Record<TestCaseStatus, string> = {
   draft: 'bg-[var(--surface-400)] text-[var(--muted-foreground)]',
   active: 'bg-[var(--chart-2)]/20 text-[var(--chart-2)]',
-  deprecated: 'bg-[#cf2d56]/20 text-[#cf2d56]',
+  deprecated: 'bg-[var(--destructive)]/20 text-[var(--destructive)]',
 };
 
 const TC_PRIORITY_CLASS: Record<TestCasePriority, string> = {
   low: 'bg-[var(--surface-400)] text-[var(--muted-foreground)]',
   medium: 'bg-[var(--chart-4)]/20 text-[var(--chart-4)]',
   high: 'bg-[var(--gold)]/20 text-[var(--gold)]',
-  critical: 'bg-[#cf2d56]/20 text-[#cf2d56]',
+  critical: 'bg-[var(--destructive)]/20 text-[var(--destructive)]',
 };
 
 // ─── Result row ───────────────────────────────────────────────────────────────

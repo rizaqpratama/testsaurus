@@ -105,16 +105,16 @@ export default function TopBar() {
   }, [openModal]);
 
   return (
-    <header className="h-14 border-b border-[rgba(38,37,30,0.1)] bg-[#f2f1ed] dark:bg-[#26251e] flex items-center gap-4 px-4 shrink-0">
+    <header className="h-14 border-b border-[var(--border)] bg-[var(--background)] dark:bg-[var(--background)] flex items-center gap-4 px-4 shrink-0">
       <Button
         onClick={() => openModal('search')}
         variant="outline"
         size="sm"
-        className="text-[rgba(38,37,30,0.55)]"
+        className="text-[var(--muted-foreground)]"
       >
         <Search className="size-3.5 shrink-0" />
         <span className="hidden sm:inline">Search</span>
-        <kbd className="hidden sm:inline-flex items-center rounded border border-[rgba(38,37,30,0.1)] bg-[#f7f7f4] dark:bg-[#3a352d] px-1.5 py-0.5 text-[10px] font-medium text-[rgba(38,37,30,0.55)]">
+        <kbd className="hidden sm:inline-flex items-center rounded border border-[var(--border)] bg-[var(--surface-100)] dark:bg-[var(--surface-300)] px-1.5 py-0.5 text-[10px] font-medium text-[var(--muted-foreground)]">
           ⌘K
         </kbd>
       </Button>
