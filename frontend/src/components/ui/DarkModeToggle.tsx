@@ -4,7 +4,7 @@ import { useEffect, useState, useCallback } from 'react';
 import { Sun, Moon } from 'lucide-react';
 
 export default function DarkModeToggle() {
-  const [dark, setDark] = useState<boolean | null>(null);
+  const [dark, setDark] = useState(false);
 
   useEffect(() => {
     const stored = localStorage.getItem('theme');
@@ -30,8 +30,6 @@ export default function DarkModeToggle() {
       localStorage.setItem('theme', 'light');
     }
   }, [dark]);
-
-  if (dark === null) return null;
 
   return (
     <button

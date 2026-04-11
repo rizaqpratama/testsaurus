@@ -15,19 +15,6 @@ import type { Project, Folder } from '@/types';
 import { cn } from '@/lib/cn';
 import { version as testsaurusVersion } from '../../../package.json';
 
-// ─── Colors from DESIGN.md ─────────────────────────────────────────────────────
-const colors = {
-  cream: '#f2f1ed',
-  creamLight: '#f7f7f4',
-  creamDarker: '#e6e5e0',
-  dark: '#26251e',
-  orange: '#f54e00',
-  border: 'rgba(38, 37, 30, 0.1)',
-  borderMedium: 'rgba(38, 37, 30, 0.2)',
-  muted: 'rgba(38, 37, 30, 0.55)',
-  mutedDark: 'rgba(38, 37, 30, 0.4)',
-};
-
 // ─── Icons ────────────────────────────────────────────────────────────────────
 
 function IconDashboard({ className }: { className?: string }) {
@@ -123,8 +110,8 @@ function FolderNode({
         className={cn(
           'flex items-center gap-1 py-1 rounded-md text-sm cursor-pointer group',
           activeFolderId === folder.id
-            ? 'bg-[#ebeae5] dark:bg-[#3a352d] text-[#26251e] dark:text-[#f2f1ed]'
-            : 'text-[rgba(38,37,30,0.55)] dark:text-[rgba(242,241,237,0.55)] hover:bg-[#ebeae5] dark:hover:bg-[#3a352d] hover:text-[#26251e] dark:hover:text-[#f2f1ed]',
+            ? 'bg-[var(--secondary)] text-[var(--foreground)]'
+            : 'text-[var(--muted-foreground)] hover:bg-[var(--secondary)] hover:text-[var(--foreground)]',
         )}
         style={{ paddingLeft: `${12 + depth * 14}px`, paddingRight: '8px' }}
         onClick={() => setActiveFolder(folder.id)}
@@ -132,14 +119,14 @@ function FolderNode({
         {hasChildren ? (
           <button
             onClick={(e) => { e.stopPropagation(); setExpanded((v) => !v); }}
-            className="text-[rgba(38,37,30,0.4)] dark:text-[rgba(242,241,237,0.4)] hover:text-[#26251e] dark:hover:text-[#f2f1ed] shrink-0"
+            className="text-[var(--muted-foreground)] hover:text-[var(--foreground)] shrink-0"
           >
             <IconChevron className={cn('w-3 h-3 transition-transform', expanded && 'rotate-90')} />
           </button>
         ) : (
           <span className="w-3 shrink-0" />
         )}
-        <IconFolder className="w-3.5 h-3.5 shrink-0 text-[rgba(38,37,30,0.4)] dark:text-[rgba(242,241,237,0.4)]" />
+        <IconFolder className="w-3.5 h-3.5 shrink-0 text-[var(--muted-foreground)]" />
         <Link
           href={`/projects/${projectId}/folders/${folder.id}`}
           className="flex-1 truncate text-xs"
@@ -187,21 +174,21 @@ function NavItem({
         className={cn(
           'flex items-center gap-2 px-2 py-1.5 rounded-md text-sm group',
           isActive
-            ? 'bg-[#ebeae5] dark:bg-[#3a352d] text-[#26251e] dark:text-[#f2f1ed] font-medium'
+            ? 'bg-[var(--secondary)] text-[var(--foreground)] font-medium'
             : disabled
-            ? 'text-[rgba(38,37,30,0.4)] dark:text-[rgba(242,241,237,0.4)] cursor-default'
-            : 'text-[rgba(38,37,30,0.55)] dark:text-[rgba(242,241,237,0.55)] hover:bg-[#ebeae5] dark:hover:bg-[#3a352d] hover:text-[#26251e] dark:hover:text-[#f2f1ed] cursor-pointer',
+            ? 'text-[var(--muted-foreground)] cursor-default'
+            : 'text-[var(--muted-foreground)] hover:bg-[var(--secondary)] hover:text-[var(--foreground)] cursor-pointer',
         )}
       >
         {hasChildren && (
           <button
             onClick={() => setExpanded((v) => !v)}
-            className="text-[rgba(38,37,30,0.4)] dark:text-[rgba(242,241,237,0.4)] shrink-0 -ml-1"
+            className="text-[var(--muted-foreground)] shrink-0 -ml-1"
           >
             <IconChevron className={cn('w-3 h-3 transition-transform', expanded && 'rotate-90')} />
           </button>
         )}
-        <span className={cn('shrink-0', isActive ? 'text-[#f54e00]' : disabled ? 'text-[rgba(38,37,30,0.4)] dark:text-[rgba(242,241,237,0.4)]' : 'text-[rgba(38,37,30,0.55)] dark:text-[rgba(242,241,237,0.55)]')}>
+        <span className={cn('shrink-0', isActive ? 'text-[var(--accent)]' : disabled ? 'text-[var(--muted-foreground)]' : 'text-[var(--muted-foreground)]')}>
           {icon}
         </span>
         {disabled ? (
@@ -212,7 +199,7 @@ function NavItem({
           </Link>
         )}
         {badge && (
-          <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-[#e6e5e0] text-[rgba(38,37,30,0.6)] font-medium shrink-0">
+          <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-[var(--muted)] text-[var(--muted-foreground)] font-medium shrink-0">
             {badge}
           </span>
         )}
@@ -273,7 +260,7 @@ function ProjectNav({ project, folders, isSuperAdmin }: {
           ))}
           {canWriteFolders && (
             <button
-              className="flex items-center gap-1.5 pl-3 py-1 text-xs text-[rgba(38,37,30,0.4)] hover:text-[#f54e00] w-full"
+              className="flex items-center gap-1.5 pl-3 py-1 text-xs text-[var(--muted-foreground)] hover:text-[var(--accent)] w-full"
               onClick={() => openModal('create-folder', { projectId: project.id })}
             >
               <svg className="w-3 h-3" fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -334,7 +321,7 @@ function ProjectNav({ project, folders, isSuperAdmin }: {
         />
       )}
 
-      <div className="my-2 border-t border-[rgba(38,37,30,0.1)]" />
+      <div className="my-2 border-t border-[var(--border)]" />
 
       <NavItem
         href="/settings"
@@ -398,29 +385,29 @@ function ProjectPicker({
       <button
         className={cn(
           'w-full flex items-center gap-2 px-2 py-1.5 rounded-md text-sm text-left',
-          'border border-[rgba(38,37,30,0.1)] dark:border-[rgba(242,241,237,0.1)] bg-[#f7f7f4] dark:bg-[#3a352d]',
-          'hover:border-[rgba(38,37,30,0.2)] dark:hover:border-[rgba(242,241,237,0.2)] transition-colors',
+          'border border-[var(--border)] bg-[var(--popover)]',
+          'hover:border-[var(--border-medium)] transition-colors',
         )}
         onClick={() => setOpen((v) => !v)}
       >
         {active ? (
           <>
             <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ backgroundColor: active.color }} />
-            <span className="flex-1 truncate text-[#26251e] dark:text-[#f2f1ed] font-medium">{active.name}</span>
+            <span className="flex-1 truncate text-[var(--foreground)] font-medium">{active.name}</span>
           </>
         ) : (
-          <span className="flex-1 truncate text-[rgba(38,37,30,0.4)] dark:text-[rgba(242,241,237,0.4)]">Select project…</span>
+          <span className="flex-1 truncate text-[var(--muted-foreground)]">Select project…</span>
         )}
-        <svg className={cn('w-3.5 h-3.5 text-[rgba(38,37,30,0.4)] shrink-0 transition-transform', open && 'rotate-180')} fill="none" viewBox="0 0 24 24" stroke="currentColor">
+        <svg className={cn('w-3.5 h-3.5 text-[var(--muted-foreground)] shrink-0 transition-transform', open && 'rotate-180')} fill="none" viewBox="0 0 24 24" stroke="currentColor">
           <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
         </svg>
       </button>
 
       {/* Dropdown */}
       {open && (
-        <div className="absolute left-0 right-0 top-full mt-1 z-50 rounded-md border border-[rgba(38,37,30,0.1)] dark:border-[rgba(242,241,237,0.1)] bg-[#f7f7f4] dark:bg-[#3a352d] shadow-lg py-1 max-h-64 overflow-y-auto">
+        <div className="absolute left-0 right-0 top-full mt-1 z-50 rounded-md border border-[var(--border)] bg-[var(--popover)] shadow-lg py-1 max-h-64 overflow-y-auto">
           {projects.length === 0 ? (
-            <p className="text-xs text-[rgba(38,37,30,0.4)] dark:text-[rgba(242,241,237,0.4)] px-3 py-2">No projects yet</p>
+            <p className="text-xs text-[var(--muted-foreground)] px-3 py-2">No projects yet</p>
           ) : (
             projects.map((p) => (
               <button
@@ -428,15 +415,15 @@ function ProjectPicker({
                 className={cn(
                   'w-full flex items-center gap-2 px-3 py-1.5 text-sm text-left',
                   activeProjectId === p.id
-                    ? 'bg-[#ebeae5] dark:bg-[#26251e] text-[#26251e] dark:text-[#f2f1ed] font-medium'
-                    : 'text-[rgba(38,37,30,0.55)] dark:text-[rgba(242,241,237,0.55)] hover:bg-[#ebeae5] dark:hover:bg-[#26251e] hover:text-[#26251e] dark:hover:text-[#f2f1ed]',
+                    ? 'bg-[var(--secondary)] dark:bg-[var(--background)] text-[var(--foreground)] font-medium'
+                    : 'text-[var(--muted-foreground)] hover:bg-[var(--secondary)] dark:hover:bg-[var(--background)] hover:text-[var(--foreground)]',
                 )}
                 onClick={() => { onSelect(p.id); setOpen(false); }}
               >
                 <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ backgroundColor: p.color }} />
                 <span className="flex-1 truncate">{p.name}</span>
                 {activeProjectId === p.id && (
-                  <svg className="w-3.5 h-3.5 text-[#f54e00] shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                  <svg className="w-3.5 h-3.5 text-[var(--accent)] shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M5 13l4 4L19 7" />
                   </svg>
                 )}
@@ -444,9 +431,9 @@ function ProjectPicker({
             ))
           )}
           {isSuperAdmin && (
-            <div className="border-t border-[rgba(38,37,30,0.1)] dark:border-[rgba(242,241,237,0.1)] mt-1 pt-1">
+            <div className="border-t border-[var(--border)] mt-1 pt-1">
               <button
-                className="w-full flex items-center gap-2 px-3 py-1.5 text-sm text-[rgba(38,37,30,0.55)] dark:text-[rgba(242,241,237,0.55)] hover:bg-[#ebeae5] dark:hover:bg-[#26251e] hover:text-[#26251e] dark:hover:text-[#f2f1ed]"
+                className="w-full flex items-center gap-2 px-3 py-1.5 text-sm text-[var(--muted-foreground)] hover:bg-[var(--secondary)] dark:hover:bg-[var(--background)] hover:text-[var(--foreground)]"
                 onClick={() => { onNew(); setOpen(false); }}
               >
                 <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -517,32 +504,32 @@ export default function Sidebar() {
 
   if (sidebarCollapsed) {
     return (
-      <div className="w-12 border-r border-[rgba(38,37,30,0.1)] dark:border-[rgba(242,241,237,0.1)] bg-[#f2f1ed] dark:bg-[#26251e] flex flex-col items-center py-3 gap-4">
-        <Button variant="ghost" size="icon-sm" className="text-[rgba(38,37,30,0.55)] dark:text-[rgba(242,241,237,0.55)] hover:text-[#26251e] dark:hover:text-[#f2f1ed]" onClick={toggleSidebar}>
+      <div className="w-12 border-r border-[var(--border)] bg-[var(--sidebar)] flex flex-col items-center py-3 gap-4">
+        <Button variant="ghost" size="icon-sm" className="text-[var(--muted-foreground)] hover:text-[var(--foreground)]" onClick={toggleSidebar}>
           <Menu className="size-5" />
         </Button>
         {activeProject && (
           <>
-            <div className="w-px h-4 bg-[rgba(38,37,30,0.1)]" />
+            <div className="w-px h-4 bg-[var(--border)]" />
             <Link href={`/projects/${activeProject.id}`} title="Dashboard">
-              <IconDashboard className="w-5 h-5 text-[rgba(38,37,30,0.55)] hover:text-[#f54e00]" />
+              <IconDashboard className="w-5 h-5 text-[var(--muted-foreground)] hover:text-[var(--accent)]" />
             </Link>
             <Link href={`/projects/${activeProject.id}/test-cases`} title="Test Cases">
-              <IconTestCases className="w-5 h-5 text-[rgba(38,37,30,0.55)] hover:text-[#f54e00]" />
+              <IconTestCases className="w-5 h-5 text-[var(--muted-foreground)] hover:text-[var(--accent)]" />
             </Link>
             <Link href={`/projects/${activeProject.id}/test-runs`} title="Test Runs">
-              <IconTestRuns className="w-5 h-5 text-[rgba(38,37,30,0.55)] hover:text-[#f54e00]" />
+              <IconTestRuns className="w-5 h-5 text-[var(--muted-foreground)] hover:text-[var(--accent)]" />
             </Link>
             <IconReport className="w-5 h-5 text-[rgba(38,37,30,0.25)]" />
             <Link href={`/projects/${activeProject.id}/embedded-scenarios`} title="Embedded Scenarios">
-              <IconEmbedded className="w-5 h-5 text-[rgba(38,37,30,0.55)] hover:text-[#f54e00]" />
+              <IconEmbedded className="w-5 h-5 text-[var(--muted-foreground)] hover:text-[var(--accent)]" />
             </Link>
             <Link href={`/projects/${activeProject.id}/knowledge`} title="Product Knowledge">
-              <IconKnowledge className="w-5 h-5 text-[rgba(38,37,30,0.55)] hover:text-[#f54e00]" />
+              <IconKnowledge className="w-5 h-5 text-[var(--muted-foreground)] hover:text-[var(--accent)]" />
             </Link>
             <div className="mt-auto">
               <Link href="/settings" title="Settings">
-                <IconSettings className="w-5 h-5 text-[rgba(38,37,30,0.55)] hover:text-[#f54e00]" />
+                <IconSettings className="w-5 h-5 text-[var(--muted-foreground)] hover:text-[var(--accent)]" />
               </Link>
             </div>
           </>
@@ -552,9 +539,9 @@ export default function Sidebar() {
   }
 
   return (
-    <aside className="w-64 border-r border-[rgba(38,37,30,0.1)] dark:border-[rgba(242,241,237,0.1)] bg-[#f2f1ed] dark:bg-[#26251e] flex flex-col shrink-0">
+    <aside className="w-64 border-r border-[var(--border)] bg-[var(--sidebar)] flex flex-col shrink-0">
       {/* Header */}
-      <div className="flex items-center justify-between px-4 py-3 border-b border-[rgba(38,37,30,0.1)] dark:border-[rgba(242,241,237,0.1)]">
+      <div className="flex items-center justify-between px-4 py-3 border-b border-[var(--border)]">
         <Link href="/" className="flex items-center gap-2">
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
@@ -563,15 +550,15 @@ export default function Sidebar() {
             className="w-7 h-7 rounded-md object-cover"
             onError={(e) => { (e.currentTarget as HTMLImageElement).style.display = 'none'; }}
           />
-          <span className="text-lg font-bold text-[#26251e] dark:text-[#f2f1ed]">Testsaurus</span>
+          <span className="text-lg font-bold text-[var(--foreground)]">Testsaurus</span>
         </Link>
-        <Button variant="ghost" size="icon-sm" className="text-[rgba(38,37,30,0.55)] dark:text-[rgba(242,241,237,0.55)] hover:text-[#26251e] dark:hover:text-[#f2f1ed]" onClick={toggleSidebar}>
+        <Button variant="ghost" size="icon-sm" className="text-[var(--muted-foreground)] hover:text-[var(--foreground)]" onClick={toggleSidebar}>
           <PanelLeftClose className="size-4" />
         </Button>
       </div>
 
       {/* Project picker */}
-      <div className="p-2 border-b border-[rgba(38,37,30,0.1)] dark:border-[rgba(242,241,237,0.1)]">
+      <div className="p-2 border-b border-[var(--border)]">
         <ProjectPicker
           projects={projects}
           activeProjectId={activeProjectId}
@@ -586,27 +573,27 @@ export default function Sidebar() {
         {activeProject ? (
           <>
             <div className="px-2 py-1 mb-2">
-              <span className="text-xs font-semibold text-[rgba(38,37,30,0.4)] dark:text-[rgba(242,241,237,0.4)] uppercase tracking-wider truncate block">
+              <span className="text-xs font-semibold text-[var(--muted-foreground)] uppercase tracking-wider truncate block">
                 {activeProject.name}
               </span>
             </div>
             <ProjectNav project={activeProject} folders={folders} isSuperAdmin={isSuperAdmin} />
           </>
         ) : (
-          <p className="text-xs text-[rgba(38,37,30,0.4)] dark:text-[rgba(242,241,237,0.4)] px-2 py-3 text-center">
+          <p className="text-xs text-[var(--muted-foreground)] px-2 py-3 text-center">
             Select a project to get started
           </p>
         )}
       </div>
-      <div className="px-4 py-2 border-t border-[rgba(38,37,30,0.1)] dark:border-[rgba(242,241,237,0.1)]">
-        <p className="text-[11px] text-[rgba(38,37,30,0.4)] dark:text-[rgba(242,241,237,0.4)] flex items-center gap-2">
+      <div className="px-4 py-2 border-t border-[var(--border)]">
+        <p className="text-[11px] text-[var(--muted-foreground)] flex items-center gap-2">
           <span>Testsaurus v{testsaurusVersion}</span>
           <span aria-hidden="true">|</span>
           <a
             href="https://forms.gle/k6gr8TnLHPu2L7UbA"
             target="_blank"
             rel="noopener noreferrer"
-            className="hover:text-[#f54e00] underline underline-offset-2"
+            className="hover:text-[var(--accent)] underline underline-offset-2"
           >
             Feedback
           </a>

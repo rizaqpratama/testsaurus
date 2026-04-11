@@ -8,17 +8,18 @@ import Badge from '@/components/ui/Badge';
 import Button from '@/components/ui/Button';
 import EmptyState from '@/components/ui/EmptyState';
 
+// Colors aligned with DESIGN.md warm palette
 const STATUS_COLORS: Record<string, string> = {
-  draft: '#94a3b8',
-  active: '#22c55e',
-  deprecated: '#f97316',
+  draft: '#c08532',    // gold — neutral/pending
+  active: '#1f8a65',  // success green from design system
+  deprecated: '#cf2d56', // destructive crimson from design system
 };
 
 const PRIORITY_COLORS: Record<string, string> = {
-  low: '#94a3b8',
-  medium: '#3b82f6',
-  high: '#f59e0b',
-  critical: '#ef4444',
+  low: '#a09e96',     // warm muted gray
+  medium: '#c08532',  // gold
+  high: '#f54e00',    // accent orange from design system
+  critical: '#cf2d56', // destructive crimson from design system
 };
 
 interface TestCaseListProps {
