@@ -8,7 +8,7 @@ function Input({ className, type, ...props }: React.ComponentProps<"input">) {
       type={type}
       data-slot="input"
       className={cn(
-        "h-8 w-full min-w-0 rounded-md border bg-transparent px-3 py-1.5 text-base transition-colors outline-none file:inline-flex file:h-6 file:border-0 file:bg-transparent file:text-sm file:font-medium file:text-foreground placeholder:text-[var(--muted-foreground)] focus-visible:border-[#f54e00] focus-visible:ring-2 focus-visible:ring-[#f54e00]/30 disabled:pointer-events-none disabled:cursor-not-allowed disabled:opacity-50 aria-invalid:border-[#cf2d56] aria-invalid:ring-2 aria-invalid:ring-[#cf2d56]/20",
+        "h-8 w-full min-w-0 rounded-md border bg-transparent px-3 py-1.5 text-base transition-colors outline-none file:inline-flex file:h-6 file:border-0 file:bg-transparent file:text-sm file:font-medium file:text-foreground placeholder:text-[var(--muted-foreground)] focus-visible:border-[var(--accent)] focus-visible:ring-2 focus-visible:ring-[var(--accent)]/30 disabled:pointer-events-none disabled:cursor-not-allowed disabled:opacity-50 aria-invalid:border-[var(--destructive)] aria-invalid:ring-2 aria-invalid:ring-[var(--destructive)]/20",
         "border-[var(--border)]",
         className
       )}
@@ -29,11 +29,11 @@ function InputField({ label, error, className, ...props }: InputFieldProps) {
         <label className="text-sm font-medium text-[var(--primary)]">{label}</label>
       )}
       <Input
-        className={cn(error && "border-[#cf2d56]", className)}
+        className={cn(error && "border-[var(--destructive)]", className)}
         aria-invalid={!!error}
         {...props}
       />
-      {error && <p className="text-xs text-[#cf2d56]">{error}</p>}
+      {error && <p className="text-xs text-[var(--destructive)]">{error}</p>}
     </div>
   )
 }
