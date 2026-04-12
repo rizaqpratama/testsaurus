@@ -93,61 +93,61 @@ function ProfileForm({ projectId, initial, onSave, onCancel }: ProfileFormProps)
   return (
     <form onSubmit={handleSubmit} className="flex flex-col gap-4">
       <div className="flex flex-col gap-1">
-        <label className="text-xs font-medium text-gray-600 dark:text-gray-400">Name <span className="text-red-400">*</span></label>
+        <label className="text-xs font-medium text-[var(--foreground)]">Name <span className="text-[var(--destructive)]">*</span></label>
         <input
           type="text"
           value={name}
           onChange={(e) => setName(e.target.value)}
           placeholder="e.g. Mobile Team Style, Jira AC Conventions"
-          className="rounded-md border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 px-3 py-2 text-sm text-gray-900 dark:text-gray-100 placeholder:text-gray-400 outline-none focus:ring-1 focus:ring-purple-400"
+          className="rounded-md border border-[var(--border)] bg-[var(--card)] px-3 py-2 text-sm text-[var(--foreground)] placeholder:text-[var(--muted-foreground)] outline-none focus:border-[var(--ring)] focus:ring-2 focus:ring-[var(--ring)]/20"
         />
       </div>
 
       <div className="flex flex-col gap-1">
-        <label className="text-xs font-medium text-gray-600 dark:text-gray-400">Description <span className="text-gray-400 font-normal">(optional)</span></label>
+        <label className="text-xs font-medium text-[var(--foreground)]">Description <span className="text-[var(--muted-foreground)] font-normal">(optional)</span></label>
         <input
           type="text"
           value={description}
           onChange={(e) => setDescription(e.target.value)}
           placeholder="Short note shown in the profile selector"
-          className="rounded-md border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 px-3 py-2 text-sm text-gray-900 dark:text-gray-100 placeholder:text-gray-400 outline-none focus:ring-1 focus:ring-purple-400"
+          className="rounded-md border border-[var(--border)] bg-[var(--card)] px-3 py-2 text-sm text-[var(--foreground)] placeholder:text-[var(--muted-foreground)] outline-none focus:border-[var(--ring)] focus:ring-2 focus:ring-[var(--ring)]/20"
         />
       </div>
 
       <div className="flex flex-col gap-1">
         <div className="flex items-center justify-between">
-          <label className="text-xs font-medium text-gray-600 dark:text-gray-400">
-            Guidelines <span className="text-red-400">*</span>
-            <span className="text-gray-400 font-normal ml-1">— written in plain text, injected into the AI prompt</span>
+          <label className="text-xs font-medium text-[var(--foreground)]">
+            Guidelines <span className="text-[var(--destructive)]">*</span>
+            <span className="text-[var(--muted-foreground)] font-normal ml-1">— written in plain text, injected into the AI prompt</span>
           </label>
           <button
             type="button"
             onClick={() => setShowAi(!showAi)}
-            className="text-[10px] uppercase tracking-wider font-bold text-purple-500 hover:text-purple-600 dark:text-purple-400 flex items-center gap-1 transition-colors"
+            className="text-[10px] uppercase tracking-wider font-bold text-[var(--chart-3)] hover:opacity-80 flex items-center gap-1 transition-colors"
           >
             {showAi ? '✕ Close Assistant' : '✨ AI Assistant'}
           </button>
         </div>
 
         {showAi && (
-          <div className="mt-2 mb-3 p-4 rounded-md border border-purple-100 dark:border-purple-900/50 bg-purple-50/50 dark:bg-purple-900/10 flex flex-col gap-3 animate-in fade-in slide-in-from-top-2 duration-200">
+          <div className="mt-2 mb-3 p-4 rounded-md border border-[var(--chart-3)]/20 bg-[var(--chart-3)]/10 flex flex-col gap-3 animate-in fade-in slide-in-from-top-2 duration-200">
             <div className="flex flex-col gap-1">
-              <label className="text-[10px] font-bold text-purple-600/70 dark:text-purple-400/70 uppercase">What should this profile focus on?</label>
+              <label className="text-[10px] font-bold text-[var(--chart-3)]/70 uppercase">What should this profile focus on?</label>
               <textarea
                 rows={2}
                 value={aiPrompt}
                 onChange={(e) => setAiPrompt(e.target.value)}
                 placeholder="e.g. Focus on edge cases for mobile checkout, follow biometric authentication patterns..."
-                className="rounded border border-purple-200 dark:border-purple-800 bg-white dark:bg-gray-900 px-3 py-2 text-sm text-gray-900 dark:text-gray-100 placeholder:text-gray-400 outline-none focus:ring-1 focus:ring-purple-400"
+                className="rounded border border-[var(--chart-3)]/20 bg-[var(--card)] px-3 py-2 text-sm text-[var(--foreground)] placeholder:text-[var(--muted-foreground)] outline-none focus:border-[var(--ring)] focus:ring-2 focus:ring-[var(--ring)]/20"
               />
             </div>
-            
+
             <div className="flex flex-col gap-1">
-              <label className="text-[10px] font-bold text-purple-600/70 dark:text-purple-400/70 uppercase">Learn style from folder (optional)</label>
+              <label className="text-[10px] font-bold text-[var(--chart-3)]/70 uppercase">Learn style from folder (optional)</label>
               <select
                 value={aiFolderId ?? ''}
                 onChange={(e) => setAiFolderId(e.target.value ? Number(e.target.value) : undefined)}
-                className="rounded border border-purple-200 dark:border-purple-800 bg-white dark:bg-gray-900 px-3 py-2 text-sm text-gray-900 dark:text-gray-100 outline-none focus:ring-1 focus:ring-purple-400"
+                className="rounded border border-[var(--chart-3)]/20 bg-[var(--card)] px-3 py-2 text-sm text-[var(--foreground)] outline-none focus:border-[var(--ring)] focus:ring-2 focus:ring-[var(--ring)]/20"
               >
                 <option value="">None (General style)</option>
                 {folders.map((f) => (
@@ -158,13 +158,14 @@ function ProfileForm({ projectId, initial, onSave, onCancel }: ProfileFormProps)
 
             <Button
               type="button"
+              variant="cta"
               size="sm"
               disabled={aiLoading || !aiPrompt.trim()}
               onClick={handleAiSuggest}
             >
               {aiLoading ? 'Generating...' : '✨ Generate Guidelines'}
             </Button>
-            <p className="text-[10px] text-gray-500 italic">This will replace the current guidelines text.</p>
+            <p className="text-[10px] text-[var(--muted-foreground)] italic">This will replace the current guidelines text.</p>
           </div>
         )}
 
@@ -173,15 +174,15 @@ function ProfileForm({ projectId, initial, onSave, onCancel }: ProfileFormProps)
           value={content}
           onChange={(e) => setContent(e.target.value)}
           placeholder={PLACEHOLDER}
-          className="rounded-md border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 px-3 py-2 text-sm font-mono text-gray-900 dark:text-gray-100 placeholder:text-gray-400 outline-none focus:ring-1 focus:ring-purple-400 resize-y"
+          className="rounded-md border border-[var(--border)] bg-[var(--card)] px-3 py-2 text-sm font-mono text-[var(--foreground)] placeholder:text-[var(--muted-foreground)] outline-none focus:border-[var(--ring)] focus:ring-2 focus:ring-[var(--ring)]/20 resize-y"
         />
       </div>
 
-      {error && <p className="text-xs text-red-500">{error}</p>}
+      {error && <p className="text-xs text-[var(--destructive)]">{error}</p>}
 
       <div className="flex justify-end gap-2">
         <Button type="button" variant="secondary" size="sm" onClick={onCancel}>Cancel</Button>
-        <Button type="submit" size="sm" disabled={saving || !name.trim() || !content.trim()}>
+        <Button type="submit" variant="cta" size="sm" disabled={saving || !name.trim() || !content.trim()}>
           {saving ? 'Saving…' : initial ? 'Save changes' : 'Create profile'}
         </Button>
       </div>
@@ -244,16 +245,16 @@ export default function GenerationProfilesPage({ params }: { params: Promise<{ p
     <div className="mx-auto flex max-w-5xl flex-col gap-6 px-6 py-8">
       <div className="flex items-start justify-between">
         <div>
-          <h1 className="flex items-center gap-2 text-lg font-semibold text-gray-900 dark:text-gray-100">
-            <span className="text-purple-500">✦</span>
+          <h1 className="flex items-center gap-2 text-lg font-semibold text-[var(--foreground)]">
+            <span className="text-[var(--chart-3)]">✦</span>
             Generation Profiles
           </h1>
-          <p className="text-sm text-gray-500 dark:text-gray-400 mt-1">
+          <p className="text-sm text-[var(--muted-foreground)] mt-1">
             Project-specific writing guidelines injected into the AI prompt during test case generation.
           </p>
         </div>
         {!creating && (
-          <Button size="sm" onClick={() => setCreating(true)}>
+          <Button size="sm" variant="cta" onClick={() => setCreating(true)}>
             <Plus className="size-3.5" />
             New Profile
           </Button>
@@ -262,8 +263,8 @@ export default function GenerationProfilesPage({ params }: { params: Promise<{ p
 
       {/* New profile form */}
       {creating && (
-        <div className="rounded-lg border border-purple-200 dark:border-purple-800/40 bg-purple-50/30 dark:bg-purple-900/10 p-5">
-          <h2 className="text-sm font-semibold text-gray-800 dark:text-gray-200 mb-4">New Profile</h2>
+        <div className="rounded-lg border border-[var(--chart-3)]/20 bg-[var(--chart-3)]/5 p-5">
+          <h2 className="text-sm font-semibold text-[var(--foreground)] mb-4">New Profile</h2>
           <ProfileForm
             projectId={projectId}
             onSave={handleCreate}
@@ -276,9 +277,9 @@ export default function GenerationProfilesPage({ params }: { params: Promise<{ p
       {loading ? (
         <p className="text-sm text-gray-400 dark:text-gray-500">Loading…</p>
       ) : profiles.length === 0 && !creating ? (
-        <div className="text-center py-16 border border-dashed border-gray-200 dark:border-gray-700 rounded-lg">
-          <p className="text-sm text-gray-500 dark:text-gray-400">No generation profiles yet.</p>
-          <p className="text-xs text-gray-400 dark:text-gray-500 mt-1">
+        <div className="text-center py-16 border border-dashed border-[var(--border)] rounded-lg">
+          <p className="text-sm text-[var(--muted-foreground)]">No generation profiles yet.</p>
+          <p className="text-xs text-[var(--muted-foreground)] mt-1">
             Create one to customize how the AI generates test cases for this project.
           </p>
         </div>
@@ -288,15 +289,15 @@ export default function GenerationProfilesPage({ params }: { params: Promise<{ p
             <div
               key={profile.id}
               className={cn(
-                'rounded-lg border bg-white dark:bg-gray-900 overflow-hidden',
+                'rounded-lg border bg-[var(--card)] overflow-hidden',
                 editingId === profile.id
-                  ? 'border-purple-200 dark:border-purple-800/40'
-                  : 'border-gray-200 dark:border-gray-700',
+                  ? 'border-[var(--chart-3)]/20'
+                  : 'border-[var(--border)]',
               )}
             >
               {editingId === profile.id ? (
                 <div className="p-5">
-                  <h2 className="text-sm font-semibold text-gray-800 dark:text-gray-200 mb-4">Edit Profile</h2>
+                  <h2 className="text-sm font-semibold text-[var(--foreground)] mb-4">Edit Profile</h2>
                   <ProfileForm
                     projectId={projectId}
                     initial={{ ...profile, content: editingContent }}
@@ -308,10 +309,10 @@ export default function GenerationProfilesPage({ params }: { params: Promise<{ p
                 <div className="px-5 py-4 flex items-start justify-between gap-4">
                   <div className="flex-1 min-w-0">
                     <div className="flex items-center gap-2 mb-0.5">
-                      <span className="text-sm font-semibold text-gray-900 dark:text-gray-100">{profile.name}</span>
+                      <span className="text-sm font-semibold text-[var(--foreground)]">{profile.name}</span>
                     </div>
                     {profile.description && (
-                      <p className="text-xs text-gray-500 dark:text-gray-400">{profile.description}</p>
+                      <p className="text-xs text-[var(--muted-foreground)]">{profile.description}</p>
                     )}
                   </div>
                   <div className="flex items-center gap-2 shrink-0">
@@ -319,7 +320,7 @@ export default function GenerationProfilesPage({ params }: { params: Promise<{ p
                     <button
                       onClick={() => handleDelete(profile.id)}
                       disabled={deletingId === profile.id}
-                      className="p-1 rounded text-gray-400 hover:text-red-500 transition-colors disabled:opacity-50"
+                      className="p-1 rounded text-[var(--muted-foreground)] hover:text-[var(--destructive)] transition-colors disabled:opacity-50"
                       title="Delete profile"
                     >
                       {deletingId === profile.id ? (

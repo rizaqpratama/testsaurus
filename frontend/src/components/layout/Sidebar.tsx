@@ -12,7 +12,8 @@ import { useHasScope } from '@/lib/useProjectScope';
 import { Scope } from '@/lib/scopes';
 import type { Project } from '@/types';
 import { cn } from '@/lib/cn';
-import { version as testsaurusVersion } from '../../../package.json';
+import pkg from '../../../../package.json';
+const testsaurusVersion = pkg.version;
 
 // ─── Icons ────────────────────────────────────────────────────────────────────
 
@@ -161,6 +162,7 @@ function ProjectNav({ project, isSuperAdmin }: {
 }) {
   const pathname = usePathname();
   const { openModal } = useAppStore();
+  const canWriteTestCases = useHasScope(Scope.WRITE_TEST_CASES);
   const isDashboard = pathname === `/projects/${project.id}`;
   const isTestCases = pathname.includes('/test-cases');
   const isTestRuns = pathname.includes('/test-runs');
