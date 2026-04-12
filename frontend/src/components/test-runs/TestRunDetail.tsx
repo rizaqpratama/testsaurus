@@ -19,12 +19,12 @@ const BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001/api/v
 // ─── Status config ────────────────────────────────────────────────────────────
 
 const EXEC_OPTIONS: { value: ExecutionStatus; label: string; color: string }[] = [
-  { value: 'not_executed', label: 'Not Executed', color: 'bg-gray-100 text-gray-600 dark:bg-gray-700 dark:text-gray-400' },
-  { value: 'passed', label: 'Passed', color: 'bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400' },
-  { value: 'failed', label: 'Failed', color: 'bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-400' },
-  { value: 'skipped', label: 'Skipped', color: 'bg-yellow-100 text-yellow-700 dark:bg-yellow-900/30 dark:text-yellow-400' },
-  { value: 'error', label: 'Error', color: 'bg-orange-100 text-orange-700 dark:bg-orange-900/30 dark:text-orange-400' },
-  { value: 'other', label: 'Other', color: 'bg-purple-100 text-purple-700 dark:bg-purple-900/30 dark:text-purple-400' },
+  { value: 'not_executed', label: 'Not Executed', color: 'bg-[var(--surface-400)] text-[var(--muted-foreground)]' },
+  { value: 'passed', label: 'Passed', color: 'bg-[var(--chart-2)]/20 text-[var(--chart-2)]' },
+  { value: 'failed', label: 'Failed', color: 'bg-[var(--destructive)]/20 text-[var(--destructive)]' },
+  { value: 'skipped', label: 'Skipped', color: 'bg-[var(--gold)]/20 text-[var(--gold)]' },
+  { value: 'error', label: 'Error', color: 'bg-[var(--thinking)]/30 text-[var(--thinking)]' },
+  { value: 'other', label: 'Other', color: 'bg-[var(--chart-3)]/20 text-[var(--chart-3)]' },
 ];
 
 const RUN_STATUS_OPTIONS: { value: TestRunStatus; label: string }[] = [
@@ -34,9 +34,9 @@ const RUN_STATUS_OPTIONS: { value: TestRunStatus; label: string }[] = [
 ];
 
 const STEP_STATUS_BUTTONS: { value: StepExecutionStatus; label: string; active: string; icon: string }[] = [
-  { value: 'passed', label: 'Pass', icon: '✓', active: 'bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400 border-green-300 dark:border-green-700' },
-  { value: 'failed', label: 'Fail', icon: '✗', active: 'bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-400 border-red-300 dark:border-red-700' },
-  { value: 'skipped', label: 'Skip', icon: '→', active: 'bg-yellow-100 text-yellow-700 dark:bg-yellow-900/30 dark:text-yellow-400 border-yellow-300 dark:border-yellow-700' },
+  { value: 'passed', label: 'Pass', icon: '✓', active: 'bg-[var(--chart-2)]/20 text-[var(--chart-2)] border-[var(--chart-2)]/40' },
+  { value: 'failed', label: 'Fail', icon: '✗', active: 'bg-[var(--destructive)]/20 text-[var(--destructive)] border-[var(--destructive)]/40' },
+  { value: 'skipped', label: 'Skip', icon: '→', active: 'bg-[var(--gold)]/20 text-[var(--gold)] border-[var(--gold)]/40' },
 ];
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
@@ -68,13 +68,13 @@ function deriveOverallStatus(statuses: StepStatus[], totalSteps: number): Execut
 
 function StepLine({ step }: { step: string }) {
   const { keyword, colorClass, rest, indent } = colorizeStep(step);
-  if (!keyword) return <span className="text-gray-700 dark:text-gray-300">{step}</span>;
+  if (!keyword) return <span className="text-[var(--muted-foreground)]">{step}</span>;
   return (
     <>
       <span className="select-none">{indent}</span>
       <span className={`font-semibold ${colorClass}`}>{keyword}</span>
       {' '}
-      <span className="text-gray-800 dark:text-gray-200">{rest}</span>
+      <span className="text-[var(--foreground)]">{rest}</span>
     </>
   );
 }
@@ -86,14 +86,14 @@ function DataTable({ rows }: { rows: string[][] }) {
 
   return (
     <div className="ml-6 mt-1 mb-1 overflow-x-auto">
-      <table className="text-xs font-mono border border-gray-200 dark:border-gray-700 rounded">
+      <table className="text-xs font-mono border border-[var(--border)] rounded">
         {hasHeader && header.length > 0 && (
           <thead>
-            <tr className="bg-gray-50 dark:bg-gray-800">
+            <tr className="bg-[var(--surface-300)]">
               {header.map((cell, i) => (
                 <th
                   key={i}
-                  className="px-3 py-1 text-left font-semibold text-gray-600 dark:text-gray-400 border-b border-gray-200 dark:border-gray-700 whitespace-nowrap"
+                  className="px-3 py-1 text-left font-semibold text-[var(--muted-foreground)] border-b border-[var(--border)] whitespace-nowrap"
                 >
                   {cell}
                 </th>
@@ -103,9 +103,9 @@ function DataTable({ rows }: { rows: string[][] }) {
         )}
         <tbody>
           {(hasHeader ? body : rows).map((row, ri) => (
-            <tr key={ri} className="border-b last:border-b-0 border-gray-100 dark:border-gray-800">
+            <tr key={ri} className="border-b last:border-b-0 border-[var(--border)]">
               {row.map((cell, ci) => (
-                <td key={ci} className="px-3 py-1 text-gray-700 dark:text-gray-300 whitespace-nowrap">
+                <td key={ci} className="px-3 py-1 text-[var(--foreground)] whitespace-nowrap">
                   {cell}
                 </td>
               ))}
@@ -125,13 +125,13 @@ function DocStringBlock({
   mediaType?: string;
 }) {
   return (
-    <div className="ml-6 mt-1 mb-1 rounded border border-indigo-200 dark:border-indigo-800/50 bg-indigo-50/60 dark:bg-indigo-900/10">
+    <div className="ml-6 mt-1 mb-1 rounded border border-[var(--border)] bg-[var(--surface-300)]">
       {mediaType && (
-        <div className="px-3 py-1 border-b border-indigo-200 dark:border-indigo-800/50 text-[10px] uppercase tracking-wide text-indigo-600 dark:text-indigo-400 font-semibold">
+        <div className="px-3 py-1 border-b border-[var(--border)] text-[10px] uppercase tracking-wide text-[var(--muted-foreground)] font-semibold">
           {mediaType}
         </div>
       )}
-      <pre className="px-3 py-2 text-xs font-mono text-gray-700 dark:text-gray-300 whitespace-pre-wrap overflow-x-auto">
+      <pre className="px-3 py-2 text-xs font-mono text-[var(--foreground)] whitespace-pre-wrap overflow-x-auto">
         {content}
       </pre>
     </div>
@@ -151,27 +151,27 @@ function ArtifactRow({ artifact, onDelete }: { artifact: TestRunArtifact; onDele
 
   return (
     <>
-      <div className="flex items-center gap-2 py-1 px-2 rounded bg-gray-50 dark:bg-gray-700/50 text-xs">
+      <div className="flex items-center gap-2 py-1 px-2 rounded bg-[var(--surface-300)] text-xs">
         {isImage ? (
           <button type="button" onClick={() => setLightbox(true)} className="shrink-0">
-            <img src={url} alt={artifact.originalName} className="h-8 w-12 object-cover rounded border border-gray-200 dark:border-gray-600 hover:opacity-80 transition-opacity" />
+            <img src={url} alt={artifact.originalName} className="h-8 w-12 object-cover rounded border border-[var(--border)] hover:opacity-80 transition-opacity" />
           </button>
         ) : (
-          <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="shrink-0 text-gray-400">
+          <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="shrink-0 text-[var(--muted-foreground)]">
             <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" /><polyline points="14 2 14 8 20 8" />
           </svg>
         )}
         {isImage ? (
-          <button type="button" onClick={() => setLightbox(true)} className="flex-1 truncate text-left text-blue-600 dark:text-blue-400 hover:underline">
+          <button type="button" onClick={() => setLightbox(true)} className="flex-1 truncate text-left text-[var(--accent)] hover:underline">
             {artifact.originalName}
           </button>
         ) : (
-          <a href={url} target="_blank" rel="noopener noreferrer" className="flex-1 truncate text-blue-600 dark:text-blue-400 hover:underline">
+          <a href={url} target="_blank" rel="noopener noreferrer" className="flex-1 truncate text-[var(--accent)] hover:underline">
             {artifact.originalName}
           </a>
         )}
-        <span className="text-gray-400 shrink-0">{sizeLabel}</span>
-        <button type="button" onClick={() => onDelete(artifact.id)} className="text-gray-400 hover:text-red-500 shrink-0">
+        <span className="text-[var(--muted-foreground)] shrink-0">{sizeLabel}</span>
+        <button type="button" onClick={() => onDelete(artifact.id)} className="text-[var(--muted-foreground)] hover:text-[var(--destructive)] shrink-0">
           <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
             <path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/><line x1="10" x2="10" y1="11" y2="17"/><line x1="14" x2="14" y1="11" y2="17"/>
           </svg>
@@ -252,7 +252,7 @@ function AssigneeSelect({
         onFocus={() => setOpen(true)}
         onBlur={handleBlur}
         placeholder="Assignee"
-        className="w-full rounded border border-gray-200 dark:border-gray-600 bg-transparent px-2 py-0.5 text-xs text-gray-600 dark:text-gray-400 placeholder-gray-300 dark:placeholder-gray-600 focus:border-gray-400 focus:outline-none"
+        className="w-full rounded border border-[var(--border)] bg-transparent px-2 py-0.5 text-xs text-[var(--foreground)] placeholder:text-[var(--muted-foreground)] focus:border-[var(--ring)] focus:outline-none"
       />
       {open && filtered.length > 0 && (
         <div className="absolute z-50 top-full left-0 mt-0.5 min-w-[160px] rounded-md border border-border bg-popover shadow-md overflow-hidden">
@@ -425,12 +425,12 @@ export function ItemRow({ item, onUpdate, onDelete, embeddedMap, defaultExpanded
           onDrop={(e) => { e.preventDefault(); setDragOverStepIdx(null); const file = e.dataTransfer.files[0]; if (file) doUpload(file, globalIdx); }}
         >
           <div className={`flex flex-col gap-1 px-3 py-1.5 rounded transition-colors ${
-            isBackground ? 'bg-amber-50 dark:bg-amber-900/10' : 'bg-white dark:bg-gray-900'
+            isBackground ? 'bg-[var(--thinking)]/10' : 'bg-[var(--card)]'
           } border border-transparent ${
-            dragOverStepIdx === globalIdx ? 'ring-1 ring-inset ring-indigo-400 !bg-indigo-50/50 dark:!bg-indigo-900/10' :
-            status === 'passed' ? 'border-l-2 border-l-green-400' :
-            status === 'failed' ? 'border-l-2 border-l-red-400' :
-            status === 'skipped' ? 'border-l-2 border-l-yellow-400' :
+            dragOverStepIdx === globalIdx ? 'ring-1 ring-inset ring-[var(--ring)] !bg-[var(--surface-300)]' :
+            status === 'passed' ? 'border-l-2 border-l-[var(--chart-2)]' :
+            status === 'failed' ? 'border-l-2 border-l-[var(--destructive)]' :
+            status === 'skipped' ? 'border-l-2 border-l-[var(--gold)]' :
             'border-l-2 border-l-transparent'
           }`}>
             <div className="flex items-center gap-2">
@@ -444,7 +444,7 @@ export function ItemRow({ item, onUpdate, onDelete, embeddedMap, defaultExpanded
                     type="button"
                     onClick={() => handleStepStatus(globalIdx, btn.value, outlineRow)}
                     title={btn.label}
-                    className={`text-xs px-1.5 py-0.5 rounded border transition-colors ${status === btn.value ? btn.active : 'border-gray-200 dark:border-gray-700 text-gray-400 dark:text-gray-500 hover:border-gray-300'}`}
+                    className={`text-xs px-1.5 py-0.5 rounded border transition-colors ${status === btn.value ? btn.active : 'border-[var(--border)] text-[var(--muted-foreground)] hover:border-[var(--ring)]'}`}
                   >
                     {btn.icon}
                   </button>
@@ -454,7 +454,7 @@ export function ItemRow({ item, onUpdate, onDelete, embeddedMap, defaultExpanded
                   title="Attach file to this step"
                   onClick={() => stepFileRefs.current[globalIdx]?.click()}
                   disabled={uploadingStepIdx === globalIdx}
-                  className="text-xs px-1 py-0.5 rounded border border-gray-200 dark:border-gray-700 text-gray-400 hover:text-indigo-500 hover:border-indigo-300 transition-colors"
+                  className="text-xs px-1 py-0.5 rounded border border-[var(--border)] text-[var(--muted-foreground)] hover:text-[var(--accent)] hover:border-[var(--accent)]/50 transition-colors"
                 >
                   {uploadingStepIdx === globalIdx ? '…' : '📎'}
                 </button>
@@ -482,29 +482,29 @@ export function ItemRow({ item, onUpdate, onDelete, embeddedMap, defaultExpanded
   };
 
   return (
-    <div className="border border-gray-200 dark:border-gray-700 rounded-lg overflow-hidden">
+    <div className="border border-[var(--border)] rounded-lg overflow-hidden">
       {/* Collapsed row */}
-      <div className="flex items-center gap-3 px-3 py-2 bg-white dark:bg-gray-800">
-        <button type="button" onClick={() => setExpanded((v) => !v)} className="text-gray-400 hover:text-gray-600 dark:hover:text-gray-300 shrink-0">
+      <div className="flex items-center gap-3 px-3 py-2 bg-[var(--card)]">
+        <button type="button" onClick={() => setExpanded((v) => !v)} className="text-[var(--muted-foreground)] hover:text-[var(--foreground)] shrink-0">
           <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={`transition-transform ${expanded ? 'rotate-90' : ''}`}>
             <polyline points="9 18 15 12 9 6" />
           </svg>
         </button>
         {tc ? (
           <Link href={`/projects/${tc.projectId}/test-cases/${tc.id}`} className="flex items-center gap-2 flex-1 min-w-0 group" title="View test case details">
-            <span className="text-xs font-mono text-gray-400 shrink-0 group-hover:text-blue-500 transition-colors">{tc.refId}</span>
-            <span className="text-sm text-gray-800 dark:text-gray-200 truncate group-hover:text-blue-600 dark:group-hover:text-blue-400 transition-colors">{tc.title}</span>
+            <span className="text-xs font-mono text-[var(--muted-foreground)] shrink-0 group-hover:text-[var(--accent)] transition-colors">{tc.refId}</span>
+            <span className="text-sm text-[var(--foreground)] truncate group-hover:text-[var(--accent)] transition-colors">{tc.title}</span>
           </Link>
         ) : (
           <div className="flex items-center gap-2 flex-1 min-w-0">
-            <span className="text-xs font-mono text-gray-400 shrink-0">Unknown</span>
-            <span className="text-sm text-gray-500 truncate">Test Case not found</span>
+            <span className="text-xs font-mono text-[var(--muted-foreground)] shrink-0">Unknown</span>
+            <span className="text-sm text-[var(--muted-foreground)] truncate">Test Case not found</span>
           </div>
         )}
         {tc && (
           <Link
             href={`/projects/${tc.projectId}/test-runs/${item.testRunId}/test-cases/${tc.id}`}
-            className="text-xs text-gray-400 hover:text-blue-600 dark:hover:text-blue-400 shrink-0"
+            className="text-xs text-[var(--muted-foreground)] hover:text-[var(--accent)] shrink-0"
             title="Open individual execution page"
           >
             Open
@@ -512,7 +512,7 @@ export function ItemRow({ item, onUpdate, onDelete, embeddedMap, defaultExpanded
         )}
 
         {totalSteps > 0 && (
-          <span className="hidden sm:inline text-xs text-gray-400 dark:text-gray-500 shrink-0">
+          <span className="hidden sm:inline text-xs text-[var(--muted-foreground)] shrink-0">
             {doneCount}/{totalSteps} steps
           </span>
         )}
@@ -534,7 +534,7 @@ export function ItemRow({ item, onUpdate, onDelete, embeddedMap, defaultExpanded
           ))}
         </select>
 
-        <button type="button" onClick={() => { setExpanded(true); fileRef.current?.click(); }} className="flex items-center gap-1 text-xs text-gray-400 hover:text-gray-600 dark:hover:text-gray-300 shrink-0" title="Upload artifact">
+        <button type="button" onClick={() => { setExpanded(true); fileRef.current?.click(); }} className="flex items-center gap-1 text-xs text-[var(--muted-foreground)] hover:text-[var(--foreground)] shrink-0" title="Upload artifact">
           <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
             <path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48" />
           </svg>
@@ -546,7 +546,7 @@ export function ItemRow({ item, onUpdate, onDelete, embeddedMap, defaultExpanded
           title={item.jiraPostedAt
             ? `Posted to ${item.jiraTicketId} · ${new Date(item.jiraPostedAt).toLocaleString()} — click to re-post`
             : 'Post to JIRA'}
-          className={`flex items-center gap-0.5 text-xs shrink-0 transition-colors ${item.jiraPostedAt ? 'text-green-500 hover:text-green-600' : 'text-gray-400 hover:text-blue-500'}`}
+          className={`flex items-center gap-0.5 text-xs shrink-0 transition-colors ${item.jiraPostedAt ? 'text-[var(--chart-2)] hover:opacity-80' : 'text-[var(--muted-foreground)] hover:text-[var(--accent)]'}`}
         >
           <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
             <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71" />
@@ -559,7 +559,7 @@ export function ItemRow({ item, onUpdate, onDelete, embeddedMap, defaultExpanded
             type="button"
             onClick={() => onDelete(item.id)}
             title="Remove from run"
-            className="text-gray-300 hover:text-red-500 transition-colors ml-1 shrink-0 px-1"
+            className="text-[var(--muted-foreground)] hover:text-[var(--destructive)] transition-colors ml-1 shrink-0 px-1"
           >
             <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
               <path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/><line x1="10" x2="10" y1="11" y2="17"/><line x1="14" x2="14" y1="11" y2="17"/>
@@ -580,11 +580,11 @@ export function ItemRow({ item, onUpdate, onDelete, embeddedMap, defaultExpanded
 
       {/* Expanded panel */}
       {expanded && (
-        <div className="border-t border-gray-100 dark:border-gray-700 bg-gray-50 dark:bg-gray-800/50 space-y-4 p-3">
+        <div className="border-t border-[var(--border)] bg-[var(--surface-200)] space-y-4 p-3">
 
           {/* Assignee (mobile) */}
           <div className="sm:hidden space-y-1">
-            <label className="text-xs text-gray-500 dark:text-gray-400">Assigned to</label>
+            <label className="text-xs text-[var(--muted-foreground)]">Assigned to</label>
             <AssigneeSelect
               value={item.assignedTo ?? ''}
               members={projectMembers}
@@ -599,13 +599,13 @@ export function ItemRow({ item, onUpdate, onDelete, embeddedMap, defaultExpanded
               {/* Outline row selector */}
               {compiledOutline && compiledOutline.length > 0 && (
                 <div className="flex items-center gap-1.5 mb-2 flex-wrap">
-                  <span className="text-xs text-gray-400 dark:text-gray-500 shrink-0">Row:</span>
+                  <span className="text-xs text-[var(--muted-foreground)] shrink-0">Row:</span>
                   {compiledOutline.map((row, i) => (
                     <button
                       key={i}
                       type="button"
                       onClick={() => setSelectedOutlineRow(i)}
-                      className={`text-xs px-2 py-0.5 rounded-full border transition-colors ${selectedOutlineRow === i ? 'bg-indigo-600 text-white border-indigo-600' : 'border-gray-200 dark:border-gray-700 text-gray-500 dark:text-gray-400 hover:border-gray-300'}`}
+                      className={`text-xs px-2 py-0.5 rounded-full border transition-colors ${selectedOutlineRow === i ? 'bg-[var(--primary)] text-[var(--primary-foreground)] border-[var(--primary)]' : 'border-[var(--border)] text-[var(--muted-foreground)] hover:border-[var(--ring)]'}`}
                     >
                       Row {i + 1}
                       {Object.keys(row.rowData).length > 0 && (
@@ -621,9 +621,9 @@ export function ItemRow({ item, onUpdate, onDelete, embeddedMap, defaultExpanded
               {/* Background steps */}
               {bg && bgSteps.length > 0 && (
                 <div className="space-y-0.5">
-                  <p className="text-xs font-medium text-amber-600 dark:text-amber-400 mb-1">
+                  <p className="text-xs font-medium text-[var(--thinking)] mb-1">
                     Background
-                    <span className="font-normal text-amber-500/70 dark:text-amber-500/50 ml-1">· from {bg.folderName}</span>
+                    <span className="font-normal text-[var(--thinking)]/70 ml-1">· from {bg.folderName}</span>
                   </p>
                   {renderSteps(bgSteps, 0, true, compiledOutline ? selectedOutlineRow : undefined)}
                 </div>
@@ -633,7 +633,7 @@ export function ItemRow({ item, onUpdate, onDelete, embeddedMap, defaultExpanded
               {(compiledOutline ? expandedOutlineRowSteps : expandedScenarioSteps).length > 0 && (
                 <div className="space-y-0.5 mt-1">
                   {compiledOutline && (
-                    <p className="text-xs font-medium text-gray-500 dark:text-gray-400 mb-1">
+                    <p className="text-xs font-medium text-[var(--muted-foreground)] mb-1">
                       Scenario: {compiledOutline[selectedOutlineRow]?.title}
                     </p>
                   )}
@@ -650,15 +650,15 @@ export function ItemRow({ item, onUpdate, onDelete, embeddedMap, defaultExpanded
 
           {/* Notes */}
           <div className="space-y-1">
-            <label className="text-xs text-gray-500 dark:text-gray-400">Notes</label>
+            <label className="text-xs text-[var(--muted-foreground)]">Notes</label>
             <textarea defaultValue={item.notes ?? ''} onBlur={handleNotes} placeholder="Add notes…" rows={3}
-              className="w-full rounded border border-gray-200 dark:border-gray-600 bg-white dark:bg-gray-800 px-2 py-1 text-sm resize-none focus:border-gray-400 focus:outline-none dark:text-gray-300" />
+              className="w-full rounded border border-[var(--border)] bg-[var(--background)] px-2 py-1 text-sm text-[var(--foreground)] resize-none focus:border-[var(--ring)] focus:outline-none" />
           </div>
 
           {/* Execution-level attachments */}
           <div className="space-y-1">
             <div className="flex items-center justify-between">
-              <label className="text-xs text-gray-500 dark:text-gray-400">Attachments</label>
+              <label className="text-xs text-[var(--muted-foreground)]">Attachments</label>
               <Button type="button" variant="ghost" size="xs" onClick={() => fileRef.current?.click()} disabled={uploading}>
                 {uploading ? 'Uploading…' : '+ Upload'}
               </Button>
@@ -668,7 +668,7 @@ export function ItemRow({ item, onUpdate, onDelete, embeddedMap, defaultExpanded
               onDragOver={(e) => { e.preventDefault(); setDragOver(true); }}
               onDragLeave={() => setDragOver(false)}
               onDrop={handleDrop}
-              className={`rounded border-2 border-dashed px-3 py-4 text-center text-xs transition-colors ${dragOver ? 'border-indigo-400 bg-indigo-50 dark:bg-indigo-900/10 text-indigo-500' : 'border-gray-200 dark:border-gray-700 text-gray-400 dark:text-gray-500'}`}
+              className={`rounded border-2 border-dashed px-3 py-4 text-center text-xs transition-colors ${dragOver ? 'border-[var(--ring)] bg-[var(--surface-300)] text-[var(--foreground)]' : 'border-[var(--border)] text-[var(--muted-foreground)]'}`}
             >
               Drop files here to attach to this execution
             </div>
@@ -820,22 +820,22 @@ export default function TestRunDetail({ run: initialRun }: { run: TestRun }) {
             <input autoFocus value={nameVal} onChange={(e) => setNameVal(e.target.value)}
               onBlur={handleNameBlur}
               onKeyDown={(e) => { if (e.key === 'Enter') handleNameBlur(); if (e.key === 'Escape') { setNameVal(run.name); setEditingName(false); } }}
-              className="text-2xl font-bold bg-transparent border-b-2 border-blue-500 outline-none text-gray-900 dark:text-gray-100 flex-1" />
+              className="text-2xl font-bold bg-transparent border-b-2 border-[var(--ring)] outline-none text-[var(--foreground)] flex-1" />
           ) : (
-            <h1 className="text-2xl font-bold text-gray-900 dark:text-gray-100 cursor-pointer hover:opacity-80" onClick={() => setEditingName(true)} title="Click to edit">
+            <h1 className="text-2xl font-bold text-[var(--foreground)] cursor-pointer hover:opacity-80" onClick={() => setEditingName(true)} title="Click to edit">
               {run.name}
             </h1>
           )}
           <select value={run.status} onChange={(e) => handleStatusChange(e.target.value as TestRunStatus)}
-            className="rounded-full px-3 py-1 text-sm font-medium border border-gray-200 dark:border-gray-600 bg-white dark:bg-gray-800 text-gray-700 dark:text-gray-300 cursor-pointer outline-none">
+            className="rounded-full px-3 py-1 text-sm font-medium border border-[var(--border)] bg-[var(--card)] text-[var(--foreground)] cursor-pointer outline-none">
             {RUN_STATUS_OPTIONS.map((opt) => <option key={opt.value} value={opt.value}>{opt.label}</option>)}
           </select>
         </div>
 
-        {run.description && <p className="text-sm text-gray-500 dark:text-gray-400">{run.description}</p>}
+        {run.description && <p className="text-sm text-[var(--muted-foreground)]">{run.description}</p>}
 
         <div className="flex flex-wrap items-center gap-4 text-sm">
-          <span className="text-gray-600 dark:text-gray-400"><strong>{executed}</strong>/{total} executed</span>
+          <span className="text-[var(--muted-foreground)]"><strong>{executed}</strong>/{total} executed</span>
           {EXEC_OPTIONS.filter((o) => o.value !== 'not_executed' && counts[o.value]).map((opt) => (
             <span key={opt.value} className={`inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium ${opt.color}`}>
               {counts[opt.value]} {opt.label}
@@ -844,7 +844,7 @@ export default function TestRunDetail({ run: initialRun }: { run: TestRun }) {
         </div>
 
         {total > 0 && (
-          <div className="flex h-2 w-full overflow-hidden rounded-full bg-gray-200 dark:bg-gray-700">
+          <div className="flex h-2 w-full overflow-hidden rounded-full bg-[var(--surface-400)]">
             {EXEC_OPTIONS.map((opt) =>
               counts[opt.value] ? (
                 <div key={opt.value}
@@ -863,25 +863,25 @@ export default function TestRunDetail({ run: initialRun }: { run: TestRun }) {
               value={searchQ}
               onChange={(e) => setSearchQ(e.target.value)}
               placeholder="+ Add another test case to this run…"
-              className="w-full text-sm rounded-md border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 px-3 py-1.5 outline-none focus:ring-2 focus:ring-brand-500/50"
+              className="w-full text-sm rounded-md border border-[var(--border)] bg-[var(--card)] text-[var(--foreground)] px-3 py-1.5 outline-none focus:ring-2 focus:ring-[var(--ring)]/30 placeholder:text-[var(--muted-foreground)]"
             />
             {searching && (
               <div className="absolute right-3 top-2.5 opacity-50"><Spinner className="w-3.5 h-3.5" /></div>
             )}
           </div>
           {searchResults.length > 0 && (
-            <div className="absolute z-10 left-0 right-0 top-full mt-1 max-h-48 overflow-y-auto rounded-md border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 shadow-xl p-1 text-sm">
+            <div className="absolute z-10 left-0 right-0 top-full mt-1 max-h-48 overflow-y-auto rounded-md border border-[var(--border)] bg-[var(--card)] shadow-xl p-1 text-sm">
               {searchResults.map((tc) => (
                 <button
                   key={tc.id}
                   onClick={() => handleAddItem(tc.id)}
                   disabled={addingIds.has(tc.id)}
-                  className="flex flex-col w-full text-left px-2 py-1.5 rounded hover:bg-gray-100 dark:hover:bg-gray-700 truncate disabled:opacity-50"
+                  className="flex flex-col w-full text-left px-2 py-1.5 rounded hover:bg-[var(--surface-300)] truncate disabled:opacity-50"
                 >
                   <div className="flex items-center gap-2">
-                    <span className="font-mono text-[10px] text-brand-600 dark:text-brand-400">{tc.refId}</span>
+                    <span className="font-mono text-[10px] text-[var(--accent)]">{tc.refId}</span>
                     <span className="truncate flex-1">{tc.title}</span>
-                    {addingIds.has(tc.id) && <Spinner className="w-3 h-3 text-brand-500" />}
+                    {addingIds.has(tc.id) && <Spinner className="w-3 h-3 text-[var(--accent)]" />}
                   </div>
                 </button>
               ))}
@@ -893,7 +893,7 @@ export default function TestRunDetail({ run: initialRun }: { run: TestRun }) {
       {/* Items grouped by folder */}
       {Object.entries(byFolder).map(([folderId, group]) => (
         <div key={folderId} className="space-y-2">
-          <h2 className="text-sm font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wide">{group.name}</h2>
+          <h2 className="text-sm font-semibold text-[var(--muted-foreground)] uppercase tracking-wide">{group.name}</h2>
           <div className="space-y-1.5">
             {group.items.map((item) => <ItemRow key={item.id} item={item} onUpdate={handleItemUpdate} onDelete={handleItemDeleteClick} embeddedMap={embeddedMap} projectMembers={projectMembers} />)}
           </div>
