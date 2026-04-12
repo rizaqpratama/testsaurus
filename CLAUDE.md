@@ -27,10 +27,16 @@ npm run dev:docs
 
 ## Known Current Gaps
 
-- Backend build/test currently depends on unresolved `@testsaurus/shared` packaging.
-- Frontend production build currently fails on a type-export issue around `@/types`.
-- Frontend tests are still a placeholder.
-- Frontend linting is not fully configured.
+These are tracked in the active GSD plan — Phase 1 (Foundation Stability) addresses all four before new feature work begins.
+
+| # | Gap | Plan |
+|---|-----|------|
+| 1 | Frontend production build fails on `export *` type re-export from `@testsaurus/shared` | `01-01` |
+| 2 | TypeORM `synchronize:true` is a production footgun — no migration path | `01-02` |
+| 3 | `@testsaurus/shared` packaging is unreliable for backend build/test | `01-03` |
+| 4 | No rate limiting on AI generation and chat endpoints | `01-04` |
+
+Frontend tests are still a placeholder. Frontend linting is not fully configured.
 
 ## Backend Summary
 
