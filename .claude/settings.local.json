@@ -37,7 +37,10 @@
       "Bash(node -e \"const p = require\\(''pdf-parse''\\); console.log\\(typeof p.PDFParse\\);\")",
       "Bash(grep -E \"\\\\.\\(go\\)$\")",
       "Bash(rtk git:*)",
-      "Bash(rtk ls:*)"
+      "Bash(rtk ls:*)",
+      "Bash(git add:*)",
+      "Bash(git commit -m ':*)",
+      "Bash(git push:*)"
     ],
     "additionalDirectories": [
       "c:\\Users\\tekek\\work\\qa\\testsaurus\\frontend\\src\\app\\projects\\[projectId]\\knowledge"
