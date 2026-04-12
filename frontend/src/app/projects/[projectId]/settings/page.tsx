@@ -111,40 +111,40 @@ export default function ProjectSettingsPage({ params }: { params: Promise<{ proj
     }
   }
 
-  if (loading) return <div className="p-8 text-gray-400">Loading…</div>;
+  if (loading) return <div className="p-8 text-[var(--muted-foreground)]">Loading…</div>;
 
   return (
     <div className="mx-auto max-w-5xl px-6 py-8">
       <div className="mb-6">
-        <h1 className="text-lg font-semibold text-gray-900 dark:text-gray-100">Project Settings</h1>
-        <p className="text-sm text-gray-500 dark:text-gray-400 mt-1">
+        <h1 className="text-lg font-semibold text-[var(--foreground)]">Project Settings</h1>
+        <p className="text-sm text-[var(--muted-foreground)] mt-1">
           Configure settings for this project.
         </p>
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-[240px_1fr] gap-6">
-        <aside className="lg:sticky lg:top-6 self-start rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 p-3">
+        <aside className="lg:sticky lg:top-6 self-start rounded-lg border border-[var(--border)] bg-[var(--card)] p-3">
           <nav className="space-y-1 text-sm">
             <a
               href="#general"
               className={cn(
                 'block rounded-md px-2 py-1.5 font-medium',
                 activeSection === 'general'
-                  ? 'bg-brand-50 text-brand-700 dark:bg-brand-900/20 dark:text-brand-400'
-                  : 'text-gray-600 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-800',
+                  ? 'bg-[var(--accent)]/10 text-[var(--accent)]'
+                  : 'text-[var(--muted-foreground)] hover:text-[var(--foreground)] hover:bg-[var(--surface-200)]',
               )}
             >
               1. General
             </a>
             <a
               href="#general-name"
-              className="block rounded-md px-5 py-1 text-xs text-gray-500 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-800"
+              className="block rounded-md px-5 py-1 text-xs text-[var(--muted-foreground)] hover:text-[var(--foreground)] hover:bg-[var(--surface-200)]"
             >
               a. Update Project name
             </a>
             <a
               href="#general-prefix"
-              className="block rounded-md px-5 py-1 text-xs text-gray-500 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-800"
+              className="block rounded-md px-5 py-1 text-xs text-[var(--muted-foreground)] hover:text-[var(--foreground)] hover:bg-[var(--surface-200)]"
             >
               b. Set tcRef prefix
             </a>
@@ -153,8 +153,8 @@ export default function ProjectSettingsPage({ params }: { params: Promise<{ proj
               className={cn(
                 'block rounded-md px-2 py-1.5 font-medium',
                 activeSection === 'members'
-                  ? 'bg-brand-50 text-brand-700 dark:bg-brand-900/20 dark:text-brand-400'
-                  : 'text-gray-600 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-800',
+                  ? 'bg-[var(--accent)]/10 text-[var(--accent)]'
+                  : 'text-[var(--muted-foreground)] hover:text-[var(--foreground)] hover:bg-[var(--surface-200)]',
               )}
             >
               2. Members setting
@@ -164,8 +164,8 @@ export default function ProjectSettingsPage({ params }: { params: Promise<{ proj
               className={cn(
                 'block rounded-md px-2 py-1.5 font-medium',
                 activeSection === 'export'
-                  ? 'bg-brand-50 text-brand-700 dark:bg-brand-900/20 dark:text-brand-400'
-                  : 'text-gray-600 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-800',
+                  ? 'bg-[var(--accent)]/10 text-[var(--accent)]'
+                  : 'text-[var(--muted-foreground)] hover:text-[var(--foreground)] hover:bg-[var(--surface-200)]',
               )}
             >
               3. Export (soon)
@@ -175,21 +175,21 @@ export default function ProjectSettingsPage({ params }: { params: Promise<{ proj
 
         <main className="space-y-6">
           {error && (
-            <div className="px-3 py-2 rounded bg-red-50 dark:bg-red-900/20 text-red-600 dark:text-red-400 text-sm">
+            <div className="px-3 py-2 rounded bg-[var(--destructive)]/10 text-[var(--destructive)] text-sm">
               {error}
             </div>
           )}
           {success && (
-            <div className="px-3 py-2 rounded bg-green-50 dark:bg-green-900/20 text-green-700 dark:text-green-400 text-sm">
+            <div className="px-3 py-2 rounded bg-[var(--accent)]/10 text-[var(--accent)] text-sm">
               {success}
             </div>
           )}
 
-          <section id="general" className="rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 p-5 scroll-mt-6">
-            <h2 className="text-sm font-semibold text-gray-900 dark:text-gray-100">1. General</h2>
+          <section id="general" className="rounded-lg border border-[var(--border)] bg-[var(--card)] p-5 scroll-mt-6">
+            <h2 className="text-sm font-semibold text-[var(--foreground)]">1. General</h2>
             <form className="mt-4 space-y-4" onSubmit={handleSaveGeneral}>
               <div id="general-name" className="scroll-mt-6">
-                <label htmlFor="project-name" className="block text-xs font-medium text-gray-600 dark:text-gray-400 mb-1">
+                <label htmlFor="project-name" className="block text-xs font-medium text-[var(--foreground)] mb-1">
                   a. Update Project name
                 </label>
                 <input
@@ -197,12 +197,12 @@ export default function ProjectSettingsPage({ params }: { params: Promise<{ proj
                   value={projectName}
                   onChange={(e) => setProjectName(e.target.value)}
                   placeholder="Project name"
-                  className="w-full rounded-md border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 px-3 py-2 text-sm text-gray-900 dark:text-gray-100 outline-none focus:ring-1 focus:ring-brand-400"
+                  className="w-full rounded-md border border-[var(--border)] bg-[var(--card)] px-3 py-2 text-sm text-[var(--foreground)] placeholder:text-[var(--muted-foreground)] outline-none focus:border-[var(--ring)] focus:ring-2 focus:ring-[var(--ring)]/20"
                 />
               </div>
 
               <div id="general-prefix" className="scroll-mt-6">
-                <label htmlFor="tc-prefix" className="block text-xs font-medium text-gray-600 dark:text-gray-400 mb-1">
+                <label htmlFor="tc-prefix" className="block text-xs font-medium text-[var(--foreground)] mb-1">
                   b. Set tcRef prefix
                 </label>
                 <input
@@ -211,25 +211,25 @@ export default function ProjectSettingsPage({ params }: { params: Promise<{ proj
                   onChange={(e) => setTcPrefix(e.target.value.toUpperCase())}
                   placeholder="e.g. AUTH, CHECKOUT, API1"
                   maxLength={10}
-                  className="w-full rounded-md border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 px-3 py-2 text-sm font-mono text-gray-900 dark:text-gray-100 outline-none focus:ring-1 focus:ring-brand-400"
+                  className="w-full rounded-md border border-[var(--border)] bg-[var(--card)] px-3 py-2 text-sm font-mono text-[var(--foreground)] placeholder:text-[var(--muted-foreground)] outline-none focus:border-[var(--ring)] focus:ring-2 focus:ring-[var(--ring)]/20"
                 />
-                <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">
+                <p className="text-xs text-[var(--muted-foreground)] mt-1">
                   Optional. If set, test case references will look like <span className="font-mono">{tcPrefixNormalized || 'TC'}-1</span>.
                 </p>
-                {tcPrefixError && <p className="text-xs text-red-500 mt-1">{tcPrefixError}</p>}
+                {tcPrefixError && <p className="text-xs text-[var(--destructive)] mt-1">{tcPrefixError}</p>}
               </div>
 
               <div className="flex justify-end">
-                <Button type="submit" disabled={saving}>
+                <Button type="submit" variant="cta" disabled={saving}>
                   {saving ? 'Saving…' : 'Save General Settings'}
                 </Button>
               </div>
             </form>
           </section>
 
-          <section id="members" className="rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 p-5 scroll-mt-6">
-            <h2 className="text-sm font-semibold text-gray-900 dark:text-gray-100">2. Members setting</h2>
-            <p className="text-sm text-gray-500 dark:text-gray-400 mt-2">
+          <section id="members" className="rounded-lg border border-[var(--border)] bg-[var(--card)] p-5 scroll-mt-6">
+            <h2 className="text-sm font-semibold text-[var(--foreground)]">2. Members setting</h2>
+            <p className="text-sm text-[var(--muted-foreground)] mt-2">
               Manage project members and assign project roles/scopes.
             </p>
             <div className="mt-4">
@@ -237,9 +237,9 @@ export default function ProjectSettingsPage({ params }: { params: Promise<{ proj
             </div>
           </section>
 
-          <section id="export" className="rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 p-5 scroll-mt-6">
-            <h2 className="text-sm font-semibold text-gray-900 dark:text-gray-100">3. Export (soon)</h2>
-            <p className="text-sm text-gray-500 dark:text-gray-400 mt-2">
+          <section id="export" className="rounded-lg border border-[var(--border)] bg-[var(--card)] p-5 scroll-mt-6">
+            <h2 className="text-sm font-semibold text-[var(--foreground)]">3. Export (soon)</h2>
+            <p className="text-sm text-[var(--muted-foreground)] mt-2">
               Export project data and artifacts.
             </p>
             <div className="mt-4">
