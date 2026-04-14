@@ -22,21 +22,17 @@ const mockContext = (reqOverrides: Record<string, any> = {}): ExecutionContext =
   } as unknown as ExecutionContext;
 };
 
-describe('ProjectScopeGuard — API key auth branch', () => {
+const regularUser = { id: 5, email: 't@t.com', name: 'T', auth0Sub: 'auth0|1', isSuperAdmin: false } as User;
+const superAdminUser = { id: 1, email: 'a@a.com', name: 'A', auth0Sub: 'auth0|admin', isSuperAdmin: true } as User;
+
+const makeReflector = (meta: any) =>
+  jest.fn().mockReturnValue(meta);
+
+describe('ProjectScopeGuard', () => {
   let guard: ProjectScopeGuard;
   let mockDataSource: { getRepository: jest.Mock };
   let mockUsersService: { getUserProjectRoles: jest.Mock };
-  let reflector: Reflector;
-
-  const regularUser = { id: 5, email: 't@t.com', name: 'T', auth0Sub: 'auth0|1', isSuperAdmin: false } as User;
-
-  const makeApiKeyCtx = (scopes: string[], projectIds: number[] | null, user: User = regularUser) =>
-    mockContext({
-      [API_KEY_AUTH_FLAG]: true,
-      [API_KEY_REQUEST_KEY]: { scopes, projectIds },
-      user,
-      params: { projectId: '10' },
-    });
+  let reflector: { get: jest.Mock };
 
   beforeEach(async () => {
     mockDataSource = {
@@ -51,61 +47,150 @@ describe('ProjectScopeGuard — API key auth branch', () => {
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         ProjectScopeGuard,
-        Reflector,
+        { provide: Reflector, useValue: { get: jest.fn() } },
         { provide: DataSource, useValue: mockDataSource },
         { provide: UsersService, useValue: mockUsersService },
       ],
     }).compile();
 
     guard = module.get<ProjectScopeGuard>(ProjectScopeGuard);
-    reflector = module.get<Reflector>(Reflector);
-    jest.spyOn(reflector, 'get').mockReturnValue({ scope: Scope.READ_TEST_CASES, entityType: null });
+    reflector = module.get(Reflector) as { get: jest.Mock };
   });
 
-  it('should throw UnauthorizedException when req.user is missing', async () => {
-    const ctx = mockContext({ user: undefined, params: { projectId: '10' } });
-    await expect(guard.canActivate(ctx)).rejects.toThrow(UnauthorizedException);
+  describe('preconditions', () => {
+    it('throws UnauthorizedException when req.user is missing', async () => {
+      reflector.get.mockReturnValue({ scope: Scope.READ_TEST_CASES, entityType: null });
+      const ctx = mockContext({ user: undefined, params: { projectId: '10' } });
+
+      await expect(guard.canActivate(ctx)).rejects.toThrow(UnauthorizedException);
+    });
+
+    it('allows when @RequireScope is not present (no metadata)', async () => {
+      reflector.get.mockReturnValue(undefined);
+      const ctx = mockContext({ user: regularUser, params: { projectId: '10' } });
+
+      const result = await guard.canActivate(ctx);
+
+      expect(result).toBe(true);
+    });
   });
 
-  describe('when API key auth is active', () => {
-    it('should allow access when key has the required scope', async () => {
+  describe('API key auth branch — when req.apiKeyAuth is true', () => {
+    const makeApiKeyCtx = (scopes: string[], projectIds: number[] | null, user: User = regularUser) =>
+      mockContext({
+        [API_KEY_AUTH_FLAG]: true,
+        [API_KEY_REQUEST_KEY]: { scopes, projectIds },
+        user,
+        params: { projectId: '10' },
+      });
+
+    beforeEach(() => {
+      reflector.get.mockReturnValue({ scope: Scope.READ_TEST_CASES, entityType: null });
+    });
+
+    it('allows access when key has the required scope', async () => {
       const ctx = makeApiKeyCtx([Scope.READ_TEST_CASES, Scope.WRITE_TEST_CASES], null);
       const result = await guard.canActivate(ctx);
       expect(result).toBe(true);
-      // getUserProjectRoles should NOT be called for API key auth
       expect(mockUsersService.getUserProjectRoles).not.toHaveBeenCalled();
     });
 
-    it('should throw ForbiddenException when key lacks required scope', async () => {
+    it('throws ForbiddenException when key lacks required scope', async () => {
+      reflector.get.mockReturnValue({ scope: Scope.WRITE_TEST_CASES, entityType: null });
       const ctx = makeApiKeyCtx([Scope.READ_TEST_CASES], null);
-      // Guard checks for WRITE_TEST_CASES but key only has READ_TEST_CASES
-      jest.spyOn(reflector, 'get').mockReturnValue({ scope: Scope.WRITE_TEST_CASES, entityType: null });
 
       await expect(guard.canActivate(ctx)).rejects.toThrow(ForbiddenException);
     });
 
-    it('should throw ForbiddenException when key is restricted to different projectIds', async () => {
+    it('throws ForbiddenException when key.projectIds does not include the target project', async () => {
       const ctx = makeApiKeyCtx([Scope.READ_TEST_CASES], [99, 88]);
-      const result = await guard.canActivate(ctx);
-      await expect(result).rejects.toThrow(ForbiddenException);
+
+      await expect(guard.canActivate(ctx)).rejects.toThrow(ForbiddenException);
     });
 
-    it('should allow access when key has null projectIds (all projects)', async () => {
+    it('allows when key.projectIds is null (all projects)', async () => {
       const ctx = makeApiKeyCtx([Scope.READ_TEST_CASES], null);
       const result = await guard.canActivate(ctx);
       expect(result).toBe(true);
     });
 
-    it('should allow access when projectId is in key.projectIds array', async () => {
+    it('allows when projectId is in key.projectIds array', async () => {
       const ctx = makeApiKeyCtx([Scope.READ_TEST_CASES], [10, 20]);
       const result = await guard.canActivate(ctx);
       expect(result).toBe(true);
     });
 
-    it('should skip JWT role check entirely for API key auth', async () => {
+    it('skips getUserProjectRoles entirely for API key auth', async () => {
       const ctx = makeApiKeyCtx([Scope.READ_TEST_CASES], null);
       await guard.canActivate(ctx);
       expect(mockUsersService.getUserProjectRoles).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('JWT auth branch — super-admin bypass', () => {
+    it('allows super-admin regardless of project membership', async () => {
+      reflector.get.mockReturnValue({ scope: Scope.WRITE_TEST_CASES, entityType: null });
+      const ctx = mockContext({ user: superAdminUser, params: { projectId: '10' } });
+
+      const result = await guard.canActivate(ctx);
+
+      expect(result).toBe(true);
+      expect(mockUsersService.getUserProjectRoles).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('JWT auth branch — role-based scope check', () => {
+    beforeEach(() => {
+      reflector.get.mockReturnValue({ scope: Scope.WRITE_TEST_CASES, entityType: null });
+    });
+
+    it('allows when user has a role with the required scope', async () => {
+      const ctx = mockContext({ user: regularUser, params: { projectId: '10' } });
+      mockUsersService.getUserProjectRoles.mockResolvedValue([
+        { id: 1, name: 'Member', scopes: [Scope.WRITE_TEST_CASES, Scope.READ_TEST_CASES] } as any,
+      ]);
+
+      const result = await guard.canActivate(ctx);
+
+      expect(result).toBe(true);
+    });
+
+    it('throws ForbiddenException when user has no roles on the project', async () => {
+      const ctx = mockContext({ user: regularUser, params: { projectId: '10' } });
+      mockUsersService.getUserProjectRoles.mockResolvedValue([]);
+
+      await expect(guard.canActivate(ctx)).rejects.toThrow(ForbiddenException);
+    });
+
+    it('throws ForbiddenException when user role lacks the required scope', async () => {
+      const ctx = mockContext({ user: regularUser, params: { projectId: '10' } });
+      mockUsersService.getUserProjectRoles.mockResolvedValue([
+        { id: 1, name: 'Viewer', scopes: [Scope.READ_TEST_CASES] } as any,
+      ]);
+
+      await expect(guard.canActivate(ctx)).rejects.toThrow(ForbiddenException);
+    });
+  });
+
+  describe('projectId resolution from params', () => {
+    beforeEach(() => {
+      reflector.get.mockReturnValue({ scope: Scope.READ_TEST_CASES, entityType: null });
+    });
+
+    it('resolves projectId from params.projectId directly', async () => {
+      const ctx = mockContext({ user: superAdminUser, params: { projectId: '42' } });
+
+      const result = await guard.canActivate(ctx);
+
+      expect(result).toBe(true);
+    });
+
+    it('throws ForbiddenException when projectId cannot be resolved', async () => {
+      reflector.get.mockReturnValue({ scope: Scope.READ_TEST_CASES, entityType: null });
+      const ctx = mockContext({ user: regularUser, params: {} });
+      mockUsersService.getUserProjectRoles.mockResolvedValue([]);
+
+      await expect(guard.canActivate(ctx)).rejects.toThrow(ForbiddenException);
     });
   });
 });
