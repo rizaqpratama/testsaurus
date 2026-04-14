@@ -11,8 +11,10 @@ import { Tag } from '../tags/tag.entity';
 import { Folder } from '../folders/folder.entity';
 import { User } from '../users/user.entity';
 
+const fixedDate = new Date('2026-04-14T10:46:04.332Z');
+
 const mockProject = (overrides: Partial<Project> = {}): Project =>
-  ({ id: 10, name: 'Test Project', slug: 'test-project', color: '#fff', description: null, tcPrefix: null, createdAt: new Date(), updatedAt: new Date(), ...overrides } as Project);
+  ({ id: 10, name: 'Test Project', slug: 'test-project', color: '#fff', description: null, tcPrefix: null, createdAt: fixedDate, updatedAt: fixedDate, ...overrides } as Project);
 
 const mockUser = (isSuperAdmin = false): User =>
   ({ id: 5, email: 't@t.com', name: 'T', auth0Sub: 'auth0|1', isSuperAdmin, picture: null, jiraToken: null, jiraBaseUrl: null, confluenceToken: null, confluenceBaseUrl: null, confluenceEmail: null, createdAt: new Date(), updatedAt: new Date(), projectMembers: [] } as User);
@@ -50,6 +52,7 @@ describe('ProjectsService', () => {
   let cache: { get: jest.Mock; set: jest.Mock; del: jest.Mock };
 
   beforeEach(async () => {
+    jest.resetAllMocks();
     projectRepo = makeMockRepo();
     tcRepo = makeMockRepo();
     runRepo = makeMockRepo();
@@ -153,17 +156,14 @@ describe('ProjectsService', () => {
     });
 
     it('throws ConflictException when slug already exists', async () => {
-      projectRepo.findOne
-        .mockResolvedValueOnce(null)   // name uniqueness check
-        .mockResolvedValueOnce(mockProject());  // slug uniqueness check
+      projectRepo.findOne.mockResolvedValueOnce(mockProject());  // name OR slug conflict
 
       await expect(service.create({ name: 'Another Project', slug: 'test-project' })).rejects.toThrow(ConflictException);
     });
 
     it('throws ConflictException when tcPrefix already in use', async () => {
       projectRepo.findOne
-        .mockResolvedValueOnce(null)   // name
-        .mockResolvedValueOnce(null)  // slug
+        .mockResolvedValueOnce(null)   // name + slug
         .mockResolvedValueOnce(mockProject({ tcPrefix: 'TCP' }));  // prefix
 
       await expect(service.create({ name: 'X', tcPrefix: 'TCP' })).rejects.toThrow(ConflictException);
@@ -181,7 +181,9 @@ describe('ProjectsService', () => {
 
   describe('update()', () => {
     it('regenerates slug when name changes', async () => {
-      projectRepo.findOne.mockResolvedValue(mockProject({ name: 'Old Name' }));
+      projectRepo.findOne
+        .mockResolvedValueOnce(mockProject({ name: 'Old Name' }))
+        .mockResolvedValueOnce(null); // no name conflict
       projectRepo.save.mockImplementation((p) => Promise.resolve(p));
 
       const result = await service.update(10, { name: 'Renamed' });
@@ -209,15 +211,16 @@ describe('ProjectsService', () => {
 
     it('throws ConflictException on tcPrefix conflict during update', async () => {
       projectRepo.findOne
-        .mockResolvedValueOnce(mockProject({ id: 10 }))
-        .mockResolvedValueOnce(null)  // name check
+        .mockResolvedValueOnce(mockProject({ id: 10 }))  // findOne(id)
         .mockResolvedValueOnce(mockProject({ id: 99, tcPrefix: 'TCP' })); // prefix conflict
 
       await expect(service.update(10, { tcPrefix: 'TCP' } as any)).rejects.toThrow(ConflictException);
     });
 
     it('bumps projects:gen after update', async () => {
-      projectRepo.findOne.mockResolvedValue(mockProject());
+      projectRepo.findOne
+        .mockResolvedValueOnce(mockProject())
+        .mockResolvedValueOnce(null); // no name conflict
       projectRepo.save.mockImplementation((p) => Promise.resolve(p));
 
       await service.update(10, { name: 'Updated' });
