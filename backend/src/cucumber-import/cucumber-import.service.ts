@@ -14,6 +14,7 @@ import type {
   CucumberTag,
 } from '@testsaurus/shared';
 import { TestCasesService } from '../test-cases/test-cases.service';
+import { UsersService } from '../users/users.service';
 import { TestCaseMetadata } from '../test-cases/test-case-metadata.entity';
 import { TestCase } from '../test-cases/test-case.entity';
 import { CucumberImportBodyDto } from './dto/cucumber-import-body.dto';
@@ -87,39 +88,58 @@ function normalizePriority(raw: string | null): TestCasePriority {
 export class CucumberImportService {
   private readonly logger = new Logger(CucumberImportService.name);
   private readonly baseUrl = 'https://studio.cucumberstudio.com';
-  private readonly accessToken: string | null;
-  private readonly clientId: string | null;
-  private readonly uid: string | null;
+  private readonly fallbackAccessToken: string | null;
+  private readonly fallbackClientId: string | null;
+  private readonly fallbackUid: string | null;
 
   constructor(
     private readonly config: ConfigService,
     private readonly testCasesService: TestCasesService,
+    private readonly usersService: UsersService,
     @InjectRepository(CucumberMigrationSkip)
     private readonly skipRepo: Repository<CucumberMigrationSkip>,
     @InjectRepository(TestCaseMetadata)
     private readonly metaRepo: Repository<TestCaseMetadata>,
     @Inject(CACHE_MANAGER) private readonly cache: Cache,
   ) {
-    this.accessToken = config.get<string>('CUCUMBER_ACCESS_TOKEN') ?? null;
-    this.clientId = config.get<string>('CUCUMBER_CLIENT_ID') ?? null;
-    this.uid = config.get<string>('CUCUMBER_UID') ?? null;
+    this.fallbackAccessToken = config.get<string>('CUCUMBER_ACCESS_TOKEN') ?? null;
+    this.fallbackClientId = config.get<string>('CUCUMBER_CLIENT_ID') ?? null;
+    this.fallbackUid = config.get<string>('CUCUMBER_UID') ?? null;
 
-    if (!this.accessToken || !this.clientId || !this.uid) {
+    if (!this.fallbackAccessToken || !this.fallbackClientId || !this.fallbackUid) {
       this.logger.warn(
-        'Cucumber Studio not fully configured — CUCUMBER_ACCESS_TOKEN, CUCUMBER_CLIENT_ID, CUCUMBER_UID all required',
+        'Cucumber Studio env vars not set — CUCUMBER_ACCESS_TOKEN, CUCUMBER_CLIENT_ID, CUCUMBER_UID',
       );
     }
   }
 
-  get isEnabled(): boolean {
-    return !!(this.accessToken && this.clientId && this.uid);
+  async isEnabled(userId?: number): Promise<boolean> {
+    if (userId) {
+      const creds = await this.getCredentials(userId);
+      return !!(creds.accessToken && creds.clientId && creds.uid);
+    }
+    return !!(this.fallbackAccessToken && this.fallbackClientId && this.fallbackUid);
   }
 
-  private get authHeaders(): Record<string, string> {
+  private async getCredentials(userId: number) {
+    const user = await this.usersService.loadUserWithCucumberCredentials(userId);
     return {
-      'access-token': this.accessToken ?? '',
-      client: this.clientId ?? '',
-      uid: this.uid ?? '',
+      accessToken: user.cucumberAccessToken ?? this.fallbackAccessToken,
+      clientId: user.cucumberClientId ?? this.fallbackClientId,
+      uid: user.cucumberUid ?? this.fallbackUid,
+    };
+  }
+
+  private async authHeaders(userId?: number): Promise<Record<string, string>> {
+    const creds = userId ? await this.getCredentials(userId) : {
+      accessToken: this.fallbackAccessToken,
+      clientId: this.fallbackClientId,
+      uid: this.fallbackUid,
+    };
+    return {
+      'access-token': creds.accessToken ?? '',
+      client: creds.clientId ?? '',
+      uid: creds.uid ?? '',
       Accept: 'application/vnd.api+json; version=1',
     };
   }
@@ -141,8 +161,8 @@ export class CucumberImportService {
     await this.cache.set(this.getStateGenerationKey(projectId, cucumberProjectId), Date.now(), 3_600_000);
   }
 
-  private async cucumberFetch(path: string): Promise<JsonApiResponse> {
-    if (!this.isEnabled) {
+  private async cucumberFetch(path: string, userId?: number): Promise<JsonApiResponse> {
+    if (!(await this.isEnabled(userId))) {
       throw new ServiceUnavailableException('Cucumber Studio credentials not configured');
     }
 
@@ -154,7 +174,7 @@ export class CucumberImportService {
     const start = Date.now();
     let res: Response;
     try {
-      res = await fetch(url, { headers: this.authHeaders });
+      res = await fetch(url, { headers: await this.authHeaders(userId) });
     } catch (err: any) {
       this.logger.error(`Cucumber Studio request failed: ${url}`, err?.message);
       throw new ServiceUnavailableException('Cucumber Studio is unreachable');
@@ -172,28 +192,28 @@ export class CucumberImportService {
     return body;
   }
 
-  private async getAllFolders(cucumberProjectId: string): Promise<JsonApiResource[]> {
-    const body = await this.cucumberFetch(`/api/projects/${cucumberProjectId}/folders`);
+  private async getAllFolders(cucumberProjectId: string, userId?: number): Promise<JsonApiResource[]> {
+    const body = await this.cucumberFetch(`/api/projects/${cucumberProjectId}/folders`, userId);
     return Array.isArray(body.data) ? body.data : body.data ? [body.data] : [];
   }
 
-  private async getActionWordsRaw(cucumberProjectId: string): Promise<ActionWordResource[]> {
+  private async getActionWordsRaw(cucumberProjectId: string, userId?: number): Promise<ActionWordResource[]> {
     const cacheKey = `cucumber:actionwords:raw:${cucumberProjectId}`;
     const hit = await this.cache.get<ActionWordResource[]>(cacheKey);
     if (hit) return hit;
 
-    const body = await this.cucumberFetch(`/api/projects/${cucumberProjectId}/actionwords`);
+    const body = await this.cucumberFetch(`/api/projects/${cucumberProjectId}/actionwords`, userId);
     const items = Array.isArray(body.data) ? body.data : body.data ? [body.data] : [];
     await this.cache.set(cacheKey, items, 600_000);
     return items as ActionWordResource[];
   }
 
-  private async getParsedActionWordMap(cucumberProjectId: string): Promise<Map<string, ParsedActionWord>> {
+  private async getParsedActionWordMap(cucumberProjectId: string, userId?: number): Promise<Map<string, ParsedActionWord>> {
     const cacheKey = `cucumber:actionwords:parsed:${cucumberProjectId}`;
     const hit = await this.cache.get<[string, ParsedActionWord][]>(cacheKey);
     if (hit) return new Map(hit);
 
-    const items = await this.getActionWordsRaw(cucumberProjectId);
+    const items = await this.getActionWordsRaw(cucumberProjectId, userId);
     const map = new Map<string, ParsedActionWord>();
 
     for (const item of items) {
@@ -212,18 +232,19 @@ export class CucumberImportService {
   private async getFolderName(
     cucumberProjectId: string,
     folderId: string,
+    userId?: number,
   ): Promise<string | null> {
-    const folders = await this.getAllFolders(cucumberProjectId);
+    const folders = await this.getAllFolders(cucumberProjectId, userId);
     const folder = folders.find((item) => item.id === folderId);
     return folder?.attributes?.name ?? null;
   }
 
-  private async getFolderParentMap(cucumberProjectId: string): Promise<Map<string, string | null>> {
+  private async getFolderParentMap(cucumberProjectId: string, userId?: number): Promise<Map<string, string | null>> {
     const cacheKey = `cucumber:folders:parents:${cucumberProjectId}`;
     const hit = await this.cache.get<[string, string | null][]>(cacheKey);
     if (hit) return new Map(hit);
 
-    const folders = await this.getAllFolders(cucumberProjectId);
+    const folders = await this.getAllFolders(cucumberProjectId, userId);
     const parentMap = new Map<string, string | null>();
     for (const folder of folders) {
       const parentRel = folder.relationships?.parent?.data;
@@ -399,6 +420,7 @@ export class CucumberImportService {
     cucumberProjectId: string,
     parentFolderId?: string,
     testsaurusProjectId?: number,
+    userId?: number,
   ): Promise<CucumberFolder[]> {
     const path = parentFolderId
       ? `/api/projects/${cucumberProjectId}/folders/${parentFolderId}/children`
@@ -411,7 +433,7 @@ export class CucumberImportService {
     const hit = cacheKey ? await this.cache.get<CucumberFolder[]>(cacheKey) : null;
     if (hit) return hit;
 
-    const body = await this.cucumberFetch(path);
+    const body = await this.cucumberFetch(path, userId);
     const items = Array.isArray(body.data) ? body.data : [body.data];
 
     const folders = items.map((item) => {
@@ -437,9 +459,10 @@ export class CucumberImportService {
       perPage?: number;
       search?: string;
       testsaurusProjectId?: number;
+      userId?: number;
     } = {},
   ): Promise<CucumberScenariosPage> {
-    const { folderId, page = 1, perPage = 50, search, testsaurusProjectId } = options;
+    const { folderId, page = 1, perPage = 50, search, testsaurusProjectId, userId } = options;
 
     if (search?.trim()) {
       return this.searchScenarios(cucumberProjectId, search.trim(), {
@@ -447,6 +470,7 @@ export class CucumberImportService {
         page,
         perPage,
         testsaurusProjectId,
+        userId,
       });
     }
 
@@ -456,6 +480,7 @@ export class CucumberImportService {
         page,
         perPage,
         testsaurusProjectId,
+        userId,
       });
     }
 
@@ -475,12 +500,13 @@ export class CucumberImportService {
 
     const body = await this.cucumberFetch(
       `/api/projects/${cucumberProjectId}/scenarios?${qs.toString()}`,
+      userId,
     );
 
     const items = Array.isArray(body.data) ? body.data : body.data ? [body.data] : [];
     const included = body.included ?? [];
     const total: number = body.meta?.['total-count'] ?? body.meta?.['record-count'] ?? items.length;
-    const scenarios = await this.mapScenarios(items, included, cucumberProjectId);
+    const scenarios = await this.mapScenarios(items, included, cucumberProjectId, userId);
 
     const annotatedScenarios =
       testsaurusProjectId
@@ -503,9 +529,10 @@ export class CucumberImportService {
       page: number;
       perPage: number;
       testsaurusProjectId?: number;
+      userId?: number;
     },
   ): Promise<CucumberScenariosPage> {
-    const { folderId, page, perPage, testsaurusProjectId } = options;
+    const { folderId, page, perPage, testsaurusProjectId, userId } = options;
     const gen = await this.getStateGeneration(testsaurusProjectId, cucumberProjectId);
     const cacheKey = testsaurusProjectId
       ? `cucumber:scenarios:folder:${testsaurusProjectId}:${cucumberProjectId}:${folderId}:${page}:${perPage}:v${gen}`
@@ -517,13 +544,14 @@ export class CucumberImportService {
     const [body, folderName] = await Promise.all([
       this.cucumberFetch(
         `/api/projects/${cucumberProjectId}/folders/${folderId}/scenarios?${qs.toString()}`,
+        userId,
       ),
-      this.getFolderName(cucumberProjectId, folderId),
+      this.getFolderName(cucumberProjectId, folderId, userId),
     ]);
 
     const items = Array.isArray(body.data) ? body.data : body.data ? [body.data] : [];
     const included = body.included ?? [];
-    const allScenarios = (await this.mapScenarios(items, included, cucumberProjectId)).map((scenario) => ({
+    const allScenarios = (await this.mapScenarios(items, included, cucumberProjectId, userId)).map((scenario) => ({
       ...scenario,
       folderId: scenario.folderId || folderId,
       folderName: scenario.folderName ?? folderName,
@@ -558,9 +586,10 @@ export class CucumberImportService {
       page: number;
       perPage: number;
       testsaurusProjectId?: number;
+      userId?: number;
     },
   ): Promise<CucumberScenariosPage> {
-    const { folderId, page, perPage, testsaurusProjectId } = options;
+    const { folderId, page, perPage, testsaurusProjectId, userId } = options;
     const gen = await this.getStateGeneration(testsaurusProjectId, cucumberProjectId);
     const cacheKey = testsaurusProjectId
       ? `cucumber:scenarios:search:${testsaurusProjectId}:${cucumberProjectId}:${folderId ?? 'root'}:${search}:${page}:${perPage}:v${gen}`
@@ -575,13 +604,13 @@ export class CucumberImportService {
     });
 
     const [bodyResult, folderParentMap] = await Promise.all([
-      this.cucumberFetch(`/api/projects/${cucumberProjectId}/scenarios?${qs.toString()}`),
-      folderId ? this.getFolderParentMap(cucumberProjectId) : Promise.resolve(new Map<string, string | null>()),
+      this.cucumberFetch(`/api/projects/${cucumberProjectId}/scenarios?${qs.toString()}`, userId),
+      folderId ? this.getFolderParentMap(cucumberProjectId, userId) : Promise.resolve(new Map<string, string | null>()),
     ]);
 
     const items = Array.isArray(bodyResult.data) ? bodyResult.data : bodyResult.data ? [bodyResult.data] : [];
     const included = bodyResult.included ?? [];
-    const allScenarios = await this.mapScenarios(items, included, cucumberProjectId);
+    const allScenarios = await this.mapScenarios(items, included, cucumberProjectId, userId);
 
     let subtreeIds: Set<string> | null = null;
     if (folderId) {
@@ -763,10 +792,11 @@ export class CucumberImportService {
     items: JsonApiResource[],
     included: JsonApiResource[],
     cucumberProjectId: string,
+    userId?: number,
   ): Promise<CucumberScenario[]> {
     const tagMap = new Map<string, CucumberTag>();
     const folderMap = new Map<string, string>();
-    const actionWords = await this.getParsedActionWordMap(cucumberProjectId);
+    const actionWords = await this.getParsedActionWordMap(cucumberProjectId, userId);
 
     for (const inc of included) {
       if (inc.type === 'tags') {

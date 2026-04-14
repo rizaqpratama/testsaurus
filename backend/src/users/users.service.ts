@@ -14,6 +14,7 @@ import { Role } from '../roles/role.entity';
 import { SyncUserDto } from './dto/sync-user.dto';
 import { UpdateJiraSettingsDto } from './dto/update-jira-settings.dto';
 import { UpdateConfluenceSettingsDto } from './dto/update-confluence-settings.dto';
+import { UpdateCucumberSettingsDto } from './dto/update-cucumber-settings.dto';
 
 @Injectable()
 export class UsersService implements OnModuleInit {
@@ -124,7 +125,7 @@ export class UsersService implements OnModuleInit {
     ]);
   }
 
-  async getMe(userId: number): Promise<{ id: number; email: string; name: string; hasJiraToken: boolean; jiraBaseUrl: string | null; hasConfluenceToken: boolean; confluenceBaseUrl: string | null; confluenceEmail: string | null }> {
+  async getMe(userId: number): Promise<{ id: number; email: string; name: string; hasJiraToken: boolean; jiraBaseUrl: string | null; hasConfluenceToken: boolean; confluenceBaseUrl: string | null; confluenceEmail: string | null; hasCucumberCredentials: boolean }> {
     const user = await this.userRepo
       .createQueryBuilder('u')
       .addSelect('u.jiraToken')
@@ -141,6 +142,7 @@ export class UsersService implements OnModuleInit {
       hasConfluenceToken: !!user.confluenceToken,
       confluenceBaseUrl: user.confluenceBaseUrl ?? null,
       confluenceEmail: user.confluenceEmail ?? null,
+      hasCucumberCredentials: !!(user.cucumberAccessToken && user.cucumberClientId && user.cucumberUid),
     };
   }
 
@@ -179,6 +181,38 @@ export class UsersService implements OnModuleInit {
     await this.cache.del(`user:sub:${user.auth0Sub}`);
 
     return { hasConfluenceToken: !!user.confluenceToken, confluenceBaseUrl: user.confluenceBaseUrl, confluenceEmail: user.confluenceEmail };
+  }
+
+  async updateCucumberSettings(userId: number, dto: UpdateCucumberSettingsDto): Promise<{ hasCucumberCredentials: boolean }> {
+    const user = await this.userRepo.findOne({ where: { id: userId } });
+    if (!user) throw new NotFoundException(`User #${userId} not found`);
+
+    if (dto.cucumberAccessToken !== undefined) {
+      user.cucumberAccessToken = dto.cucumberAccessToken?.trim() || null;
+    }
+    if (dto.cucumberClientId !== undefined) {
+      user.cucumberClientId = dto.cucumberClientId?.trim() || null;
+    }
+    if (dto.cucumberUid !== undefined) {
+      user.cucumberUid = dto.cucumberUid?.trim() || null;
+    }
+
+    await this.userRepo.save(user);
+    await this.cache.del(`user:sub:${user.auth0Sub}`);
+
+    return { hasCucumberCredentials: !!(user.cucumberAccessToken && user.cucumberClientId && user.cucumberUid) };
+  }
+
+  async loadUserWithCucumberCredentials(userId: number): Promise<User> {
+    const user = await this.userRepo
+      .createQueryBuilder('u')
+      .addSelect('u.cucumberAccessToken')
+      .addSelect('u.cucumberClientId')
+      .addSelect('u.cucumberUid')
+      .where('u.id = :id', { id: userId })
+      .getOne();
+    if (!user) throw new NotFoundException(`User #${userId} not found`);
+    return user;
   }
 
   async loadUserWithJiraToken(userId: number): Promise<User> {

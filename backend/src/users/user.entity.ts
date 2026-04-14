@@ -43,6 +43,15 @@ export class User {
   @Column({ nullable: true })
   confluenceEmail: string | null;
 
+  @Column({ type: 'text', nullable: true, select: false })
+  cucumberAccessToken: string | null;
+
+  @Column({ nullable: true })
+  cucumberClientId: string | null;
+
+  @Column({ nullable: true })
+  cucumberUid: string | null;
+
   @CreateDateColumn()
   createdAt: Date;
 

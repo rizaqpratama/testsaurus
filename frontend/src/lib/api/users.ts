@@ -38,6 +38,7 @@ export interface UserMe {
   hasConfluenceToken: boolean;
   confluenceBaseUrl: string | null;
   confluenceEmail: string | null;
+  hasCucumberCredentials: boolean;
 }
 
 export const usersApi = {
@@ -52,6 +53,9 @@ export const usersApi = {
 
   updateConfluenceSettings: (data: { confluenceToken?: string | null; confluenceBaseUrl?: string | null; confluenceEmail?: string | null }) =>
     api.patch<ApiResponse<{ hasConfluenceToken: boolean; confluenceBaseUrl: string | null; confluenceEmail: string | null }>>('/users/me/confluence-settings', data),
+
+  updateCucumberSettings: (data: { cucumberAccessToken?: string | null; cucumberClientId?: string | null; cucumberUid?: string | null }) =>
+    api.patch<ApiResponse<{ hasCucumberCredentials: boolean }>>('/users/me/cucumber-settings', data),
 
   listUsers: () =>
     api.get<ApiResponse<AppUser[]>>('/users'),

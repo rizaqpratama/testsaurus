@@ -2,6 +2,7 @@ import { auth0 } from '@/lib/auth0';
 import DarkModeToggle from '@/components/ui/DarkModeToggle';
 import JiraSettingsForm from '@/components/settings/JiraSettingsForm';
 import ConfluenceSettingsForm from '@/components/settings/ConfluenceSettingsForm';
+import CucumberSettingsForm from '@/components/settings/CucumberSettingsForm';
 
 export default async function SettingsPage() {
   const session = await auth0.getSession();
@@ -59,6 +60,8 @@ export default async function SettingsPage() {
         <JiraSettingsForm />
         <hr className="border-gray-200 dark:border-gray-700" />
         <ConfluenceSettingsForm />
+        <hr className="border-gray-200 dark:border-gray-700" />
+        <CucumberSettingsForm />
       </section>
     </div>
   );

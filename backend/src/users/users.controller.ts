@@ -16,6 +16,7 @@ import { UsersService } from './users.service';
 import { SyncUserDto } from './dto/sync-user.dto';
 import { UpdateJiraSettingsDto } from './dto/update-jira-settings.dto';
 import { UpdateConfluenceSettingsDto } from './dto/update-confluence-settings.dto';
+import { UpdateCucumberSettingsDto } from './dto/update-cucumber-settings.dto';
 import { SkipAuth } from '../common/decorators/skip-auth.decorator';
 import { AllowNewUser } from '../common/decorators/allow-new-user.decorator';
 import { SuperAdminGuard } from '../common/guards/super-admin.guard';
@@ -72,6 +73,14 @@ export class UsersController {
     @Body() dto: UpdateConfluenceSettingsDto,
   ) {
     return this.service.updateConfluenceSettings(req.user.id, dto);
+  }
+
+  @Patch('users/me/cucumber-settings')
+  updateCucumberSettings(
+    @Req() req: { user: User },
+    @Body() dto: UpdateCucumberSettingsDto,
+  ) {
+    return this.service.updateCucumberSettings(req.user.id, dto);
   }
 
   @Get('projects/:projectId/members/me')
