@@ -685,6 +685,8 @@ export default function TestCaseDetail({ testCase, projectId }: TestCaseDetailPr
               onClick={copyRef}
               title="Copy reference ID"
               className="inline-flex items-center gap-1.5 font-mono text-xs px-2 py-0.5 rounded border border-gray-200 dark:border-gray-700 bg-gray-100 dark:bg-gray-800 text-gray-500 dark:text-gray-400 hover:border-indigo-400 hover:text-indigo-600 dark:hover:text-indigo-400 transition-colors"
+              data-testid="test-case-copy-ref"
+              aria-label="Copy reference ID"
             >
               {ref}
               {copied ? (
@@ -713,18 +715,19 @@ export default function TestCaseDetail({ testCase, projectId }: TestCaseDetailPr
           </div>
         </div>
         <div className="flex items-center gap-2">
-          <Button variant="secondary" size="sm" onClick={() => handleExport(testCase)}>
+          <Button variant="secondary" size="sm" onClick={() => handleExport(testCase)} data-testid="test-case-export">
             Export .feature
           </Button>
           <Button
             variant="secondary"
             size="sm"
             onClick={() => openModal('move-item', { itemType: 'test-case', itemId: testCase.id, projectId })}
+            data-testid="test-case-move"
           >
             Move
           </Button>
           <Link href={`/projects/${projectId}/test-cases/${testCase.id}/edit`}>
-            <Button variant="secondary" size="sm">Edit</Button>
+            <Button variant="secondary" size="sm" data-testid="test-case-edit">Edit</Button>
           </Link>
         </div>
       </div>

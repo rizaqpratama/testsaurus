@@ -120,6 +120,8 @@ function FolderNode({
           <button
             onClick={(e) => { e.stopPropagation(); setExpanded((v) => !v); }}
             className="text-gray-400 dark:text-gray-600 hover:text-gray-600 dark:hover:text-gray-400 shrink-0"
+            data-testid={`folder-expand-${folder.id}`}
+            aria-label={expanded ? 'Collapse folder' : 'Expand folder'}
           >
             <IconChevron className={cn('w-3 h-3 transition-transform', expanded && 'rotate-90')} />
           </button>
@@ -262,6 +264,7 @@ function ProjectNav({ project, folders, isSuperAdmin }: {
             <button
               className="flex items-center gap-1.5 pl-3 py-1 text-xs text-gray-400 dark:text-gray-600 hover:text-brand-500 dark:hover:text-brand-400 w-full"
               onClick={() => openModal('create-folder', { projectId: project.id })}
+              data-testid="sidebar-add-folder"
             >
               <svg className="w-3 h-3" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
@@ -389,6 +392,9 @@ function ProjectPicker({
           'hover:border-gray-300 dark:hover:border-gray-600 transition-colors',
         )}
         onClick={() => setOpen((v) => !v)}
+        data-testid="sidebar-project-picker"
+        aria-label="Select project"
+        aria-expanded={open}
       >
         {active ? (
           <>
@@ -419,6 +425,7 @@ function ProjectPicker({
                     : 'text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-800',
                 )}
                 onClick={() => { onSelect(p.id); setOpen(false); }}
+                data-testid={`sidebar-project-${p.id}`}
               >
                 <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ backgroundColor: p.color }} />
                 <span className="flex-1 truncate">{p.name}</span>
@@ -435,6 +442,7 @@ function ProjectPicker({
               <button
                 className="w-full flex items-center gap-2 px-3 py-1.5 text-sm text-gray-500 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-800"
                 onClick={() => { onNew(); setOpen(false); }}
+                data-testid="sidebar-new-project"
               >
                 <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
@@ -505,7 +513,7 @@ export default function Sidebar() {
   if (sidebarCollapsed) {
     return (
       <div className="w-12 border-r border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 flex flex-col items-center py-3 gap-4">
-        <Button variant="ghost" size="icon-sm" className="text-muted-foreground hover:text-foreground" onClick={toggleSidebar}>
+        <Button variant="ghost" size="icon-sm" className="text-muted-foreground hover:text-foreground" onClick={toggleSidebar} data-testid="sidebar-expand" aria-label="Expand sidebar">
           <Menu className="size-5" />
         </Button>
         {activeProject && (
@@ -552,7 +560,7 @@ export default function Sidebar() {
           />
           <span className="text-lg font-bold text-brand-600">Testsaurus</span>
         </Link>
-        <Button variant="ghost" size="icon-sm" className="text-muted-foreground hover:text-foreground" onClick={toggleSidebar}>
+        <Button variant="ghost" size="icon-sm" className="text-muted-foreground hover:text-foreground" onClick={toggleSidebar} data-testid="sidebar-collapse" aria-label="Collapse sidebar">
           <PanelLeftClose className="size-4" />
         </Button>
       </div>

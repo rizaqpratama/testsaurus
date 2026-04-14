@@ -32,10 +32,10 @@ export default function ConfirmDialog({
         </DialogHeader>
         {description && <p className="text-sm text-gray-500 -mt-2">{description}</p>}
         <div className="flex justify-end gap-2 pt-1">
-          <Button variant="secondary" size="sm" onClick={onCancel} disabled={loading}>
+          <Button variant="secondary" size="sm" onClick={onCancel} disabled={loading} data-testid="confirm-dialog-cancel">
             Cancel
           </Button>
-          <Button variant={confirmVariant} size="sm" onClick={onConfirm} disabled={loading}>
+          <Button variant={confirmVariant} size="sm" onClick={onConfirm} disabled={loading} data-testid="confirm-dialog-confirm">
             {loading ? 'Deleting...' : confirmLabel}
           </Button>
         </div>

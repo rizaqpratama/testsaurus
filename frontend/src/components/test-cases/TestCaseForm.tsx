@@ -148,6 +148,7 @@ export default function TestCaseForm({ projectId, testCase, initialFolderId }: T
             onChange={(e) => setTitle(e.target.value)}
             placeholder="Describe the test case..."
             autoFocus
+            data-testid="test-case-form-title"
           />
         </div>
 
@@ -156,6 +157,7 @@ export default function TestCaseForm({ projectId, testCase, initialFolderId }: T
             label="Folder"
             value={folderId}
             onChange={(e) => setFolderId(Number(e.target.value))}
+            data-testid="test-case-form-folder"
           >
             <option value="">Select folder...</option>
             {(folders as any[]).map((f) => (
@@ -170,6 +172,7 @@ export default function TestCaseForm({ projectId, testCase, initialFolderId }: T
               type="button"
               onClick={() => setShowCreateFolder(true)}
               className="self-start text-xs text-indigo-600 hover:text-indigo-800 mt-1"
+              data-testid="test-case-form-new-folder-btn"
             >
               + New folder
             </button>
@@ -184,12 +187,14 @@ export default function TestCaseForm({ projectId, testCase, initialFolderId }: T
                   placeholder="Folder name..."
                   autoFocus
                   className="flex-1 text-sm border border-gray-300 dark:border-gray-600 rounded-md px-2 py-1 bg-white dark:bg-gray-800 text-gray-900 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                  data-testid="test-case-form-new-folder-input"
                 />
                 <button
                   type="button"
                   onClick={handleCreateFolder}
                   disabled={creatingFolder}
                   className="text-xs bg-indigo-600 text-white px-3 py-1 rounded-md hover:bg-indigo-700 disabled:opacity-50"
+                  data-testid="test-case-form-new-folder-confirm"
                 >
                   {creatingFolder ? 'Creating...' : 'Create'}
                 </button>
@@ -197,6 +202,7 @@ export default function TestCaseForm({ projectId, testCase, initialFolderId }: T
                   type="button"
                   onClick={() => { setShowCreateFolder(false); setNewFolderName(''); setFolderError(''); }}
                   className="text-xs text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-200 px-2 py-1"
+                  data-testid="test-case-form-new-folder-cancel"
                 >
                   Cancel
                 </button>
@@ -239,6 +245,7 @@ export default function TestCaseForm({ projectId, testCase, initialFolderId }: T
             type="button"
             onClick={() => setContent((prev) => formatGherkin(prev))}
             className="text-xs text-indigo-600 hover:text-indigo-800 dark:text-indigo-400 dark:hover:text-indigo-200 font-medium"
+            data-testid="test-case-form-format-gherkin"
           >
             Format
           </button>
@@ -267,10 +274,11 @@ export default function TestCaseForm({ projectId, testCase, initialFolderId }: T
           type="button"
           variant="secondary"
           onClick={() => router.back()}
+          data-testid="test-case-form-cancel"
         >
           Cancel
         </Button>
-        <Button type="submit" disabled={loading}>
+        <Button type="submit" disabled={loading} data-testid="test-case-form-submit">
           {loading ? <><Spinner className="w-4 h-4" /> Saving...</> : testCase ? 'Update Test Case' : 'Create Test Case'}
         </Button>
       </div>

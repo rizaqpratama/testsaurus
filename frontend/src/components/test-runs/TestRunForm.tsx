@@ -55,6 +55,7 @@ export default function TestRunForm({ projectId, folders, testCases }: Props) {
           onChange={(e) => setName(e.target.value)}
           placeholder="e.g. Sprint 12 Regression"
           required
+          data-testid="test-run-form-name"
         />
       </div>
 
@@ -68,6 +69,7 @@ export default function TestRunForm({ projectId, folders, testCases }: Props) {
           placeholder="Optional description…"
           rows={3}
           className="w-full rounded-lg border border-input bg-transparent px-3 py-2 text-sm shadow-xs outline-none placeholder:text-muted-foreground focus:border-ring focus:ring-3 focus:ring-ring/20 dark:bg-input/30 resize-none"
+          data-testid="test-run-form-description"
         />
       </div>
 
@@ -88,13 +90,14 @@ export default function TestRunForm({ projectId, folders, testCases }: Props) {
       )}
 
       <div className="flex gap-3 pt-2">
-        <Button type="submit" disabled={saving || !name.trim()}>
+        <Button type="submit" disabled={saving || !name.trim()} data-testid="test-run-form-submit">
           {saving ? 'Creating…' : 'Create Test Run'}
         </Button>
         <Button
           type="button"
           variant="outline"
           onClick={() => router.push(`/projects/${projectId}/test-runs`)}
+          data-testid="test-run-form-cancel"
         >
           Cancel
         </Button>
