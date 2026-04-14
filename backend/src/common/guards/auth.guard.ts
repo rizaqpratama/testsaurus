@@ -9,6 +9,7 @@ import { UsersService } from '../../users/users.service';
 import { IS_PUBLIC_KEY } from '../decorators/skip-auth.decorator';
 import { ALLOW_NEW_USER_KEY } from '../decorators/allow-new-user.decorator';
 import { JwtPayload } from './jwt.strategy';
+import { API_KEY_AUTH_FLAG } from './api-key.guard';
 
 @Injectable()
 export class AuthGuard extends PassportAuthGuard('jwt') {
@@ -26,10 +27,14 @@ export class AuthGuard extends PassportAuthGuard('jwt') {
     ]);
     if (isPublic) return true;
 
+    const req = context.switchToHttp().getRequest();
+
+    // API key already authenticated — skip JWT validation entirely
+    if ((req as any)[API_KEY_AUTH_FLAG] === true) return true;
+
     // Validates JWT signature, audience, and issuer. Throws 401 if invalid/missing.
     await super.canActivate(context);
 
-    const req = context.switchToHttp().getRequest();
     const payload = req.user as JwtPayload;
 
     if (!payload?.sub) throw new UnauthorizedException('Invalid token payload');

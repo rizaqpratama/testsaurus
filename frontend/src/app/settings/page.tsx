@@ -2,6 +2,7 @@ import { auth0 } from '@/lib/auth0';
 import DarkModeToggle from '@/components/ui/DarkModeToggle';
 import JiraSettingsForm from '@/components/settings/JiraSettingsForm';
 import ConfluenceSettingsForm from '@/components/settings/ConfluenceSettingsForm';
+import ApiKeysSettingsForm from '@/components/settings/ApiKeysSettingsForm';
 
 export default async function SettingsPage() {
   const session = await auth0.getSession();
@@ -59,6 +60,11 @@ export default async function SettingsPage() {
         <JiraSettingsForm />
         <hr className="border-gray-200 dark:border-gray-700" />
         <ConfluenceSettingsForm />
+      </section>
+
+      {/* API Keys */}
+      <section className="bg-white dark:bg-gray-900 rounded-xl border border-gray-200 dark:border-gray-700 p-6 flex flex-col gap-4">
+        <ApiKeysSettingsForm />
       </section>
     </div>
   );
