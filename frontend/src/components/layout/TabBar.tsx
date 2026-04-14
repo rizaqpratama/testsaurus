@@ -52,6 +52,7 @@ export default function TabBar() {
                   : 'bg-transparent border-transparent text-gray-500 dark:text-gray-400 hover:bg-white/60 dark:hover:bg-gray-800/60 hover:text-gray-700 dark:hover:text-gray-200',
               )}
               onClick={() => router.push(tab.path)}
+              data-testid={`tab-${tab.id}`}
             >
               <span className={cn('text-gray-400 dark:text-gray-500', isActive && 'text-indigo-500 dark:text-indigo-400')}>
                 {getTabIcon(tab.type)}
@@ -71,6 +72,8 @@ export default function TabBar() {
                   closeTab(tab.id);
                 }}
                 title="Close tab"
+                data-testid={`tab-${tab.id}-close`}
+                aria-label={`Close ${tab.title} tab`}
               >
                 <X className="size-3" />
               </Button>
@@ -85,6 +88,7 @@ export default function TabBar() {
             size="sm"
             onClick={() => closeAllTestCaseTabs()}
             title="Close all test case tabs"
+            data-testid="close-all-tabs"
           >
             Close all
           </Button>

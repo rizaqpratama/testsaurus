@@ -36,6 +36,7 @@ function UserMenu({ user }: { user: { name?: string | null; email?: string | nul
         onClick={() => setOpen((v) => !v)}
         className="flex h-8 w-8 items-center justify-center overflow-hidden rounded-full ring-2 ring-border transition-all hover:ring-brand-400 focus:outline-none"
         aria-label="User menu"
+        data-testid="topbar-user-menu"
       >
         {user.picture ? (
           // eslint-disable-next-line @next/next/no-img-element
@@ -60,6 +61,7 @@ function UserMenu({ user }: { user: { name?: string | null; email?: string | nul
             href="/settings"
             onClick={() => setOpen(false)}
             className="flex items-center gap-2 px-3 py-2 text-sm text-foreground transition-colors hover:bg-muted"
+            data-testid="user-menu-settings"
           >
             <svg className="h-4 w-4 text-muted-foreground" fill="none" viewBox="0 0 24 24" stroke="currentColor">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2}
@@ -73,6 +75,7 @@ function UserMenu({ user }: { user: { name?: string | null; email?: string | nul
             <a
               href="/auth/logout"
               className="flex items-center gap-2 px-3 py-2 text-sm text-destructive transition-colors hover:bg-destructive/10"
+              data-testid="user-menu-logout"
             >
               <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2}
@@ -110,6 +113,8 @@ export default function TopBar() {
         variant="outline"
         size="sm"
         className="text-muted-foreground"
+        data-testid="topbar-search"
+        aria-label="Open search"
       >
         <Search className="size-3.5 shrink-0" />
         <span className="hidden sm:inline">Search</span>

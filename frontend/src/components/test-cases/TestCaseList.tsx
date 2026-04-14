@@ -64,7 +64,7 @@ export default function TestCaseList({
         description="Create a test case to get started"
         action={
           <Link href={`/projects/${projectId}/test-cases/new`}>
-            <Button size="sm">New Test Case</Button>
+            <Button size="sm" data-testid="test-case-list-new">New Test Case</Button>
           </Link>
         }
       />
@@ -80,6 +80,7 @@ export default function TestCaseList({
             className="text-sm border border-gray-200 rounded px-2 py-1"
             value={searchParams.get('status') || ''}
             onChange={(e) => updateParam('status', e.target.value)}
+            data-testid="test-case-filter-status"
           >
             <option value="">All statuses</option>
             <option value="draft">Draft</option>
@@ -90,6 +91,7 @@ export default function TestCaseList({
             className="text-sm border border-gray-200 rounded px-2 py-1"
             value={searchParams.get('priority') || ''}
             onChange={(e) => updateParam('priority', e.target.value)}
+            data-testid="test-case-filter-priority"
           >
             <option value="">All priorities</option>
             <option value="low">Low</option>
@@ -109,6 +111,7 @@ export default function TestCaseList({
             key={tc.id}
             href={`/projects/${projectId}/test-cases/${tc.id}`}
             className="flex items-center gap-4 px-4 py-3 hover:bg-gray-50 transition-colors"
+            data-testid={`test-case-row-${tc.id}`}
           >
             <div className="flex-1 min-w-0">
               <p className="text-sm font-medium text-gray-900 truncate">{tc.title}</p>
@@ -139,6 +142,7 @@ export default function TestCaseList({
             size="sm"
             disabled={page <= 1}
             onClick={() => goPage(page - 1)}
+            data-testid="test-case-list-prev"
           >
             Prev
           </Button>
@@ -150,6 +154,7 @@ export default function TestCaseList({
             size="sm"
             disabled={page >= pages}
             onClick={() => goPage(page + 1)}
+            data-testid="test-case-list-next"
           >
             Next
           </Button>
