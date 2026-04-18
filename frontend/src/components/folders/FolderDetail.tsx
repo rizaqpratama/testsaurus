@@ -11,6 +11,7 @@ import { testCasesApi } from '@/lib/api/test-cases';
 import { auditLogsApi } from '@/lib/api/audit-logs';
 import type { EntityActors } from '@/lib/api/audit-logs';
 import { parseFeatureFile } from '@/lib/gherkin';
+import { ArrowLeftRight, Sparkles, Upload, Plus, FolderPlus, X } from 'lucide-react';
 import Badge from '@/components/ui/Badge';
 import Button from '@/components/ui/Button';
 import Modal from '@/components/ui/Modal';
@@ -289,58 +290,57 @@ export default function FolderDetail({ folder, testCases, projectId, onFolderUpd
             )}
           </div>
         </div>
-        <div className="flex items-center gap-2 shrink-0">
-          <button
-            type="button"
+        <div className="flex items-center gap-2 shrink-0 flex-wrap">
+          <Button
+            variant="outline"
+            size="sm"
             onClick={() => openModal('move-item', { itemType: 'folder', itemId: folder.id, projectId, excludeFolderId: folder.id })}
-            className="flex items-center gap-1.5 px-3 py-1.5 text-sm font-medium rounded-lg border border-gray-200 dark:border-gray-700 text-gray-600 dark:text-gray-300 hover:border-gray-300 dark:hover:border-gray-600 hover:bg-gray-50 dark:hover:bg-gray-800 transition-colors"
           >
-            <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 7h12m0 0l-4-4m4 4l-4 4m0 6H4m0 0l4 4m-4-4l4-4" />
-            </svg>
+            <ArrowLeftRight />
             Move
-          </button>
-          <button
-            type="button"
+          </Button>
+          <Button
+            variant="outline"
+            size="sm"
+            className="border-brand-200 text-brand-600 hover:bg-brand-50 hover:border-brand-300 dark:border-brand-800/50 dark:text-brand-400 dark:hover:bg-brand-900/20"
             onClick={() => openModal('generate-from-jira', { projectId, folderId: folder.id })}
-            className="flex items-center gap-1.5 px-3 py-1.5 text-sm font-medium rounded-lg border border-purple-200 dark:border-purple-800/50 text-purple-700 dark:text-purple-400 hover:border-purple-300 dark:hover:border-purple-700 hover:bg-purple-50 dark:hover:bg-purple-900/20 transition-colors"
           >
-            <span className="text-sm leading-none">✦</span>
+            <Sparkles />
             Generate
-          </button>
-          <button
-            type="button"
-            onClick={() => importRef.current?.click()}
+          </Button>
+          <Button
+            variant="outline"
+            size="sm"
             disabled={importing}
-            className="flex items-center gap-1.5 px-3 py-1.5 text-sm font-medium rounded-lg border border-gray-200 dark:border-gray-700 text-gray-600 dark:text-gray-300 hover:border-gray-300 dark:hover:border-gray-600 hover:bg-gray-50 dark:hover:bg-gray-800 transition-colors disabled:opacity-50"
+            onClick={() => importRef.current?.click()}
           >
-            <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12" />
-            </svg>
+            <Upload />
             {importing ? 'Importing…' : 'Import .feature'}
-          </button>
+          </Button>
           <input ref={importRef} type="file" accept=".feature" className="hidden" onChange={handleImport} />
-          <Link
-            href={`/projects/${projectId}/test-cases/new?folderId=${folder.id}`}
-            className="flex items-center gap-1.5 px-3 py-1.5 text-sm font-medium rounded-lg bg-indigo-600 text-white hover:bg-indigo-700 transition-colors"
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => openModal('create-folder', { projectId, parentId: folder.id })}
           >
-            <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
-            </svg>
-            New Test Case
-          </Link>
+            <FolderPlus />
+            New Subfolder
+          </Button>
+          <Button size="sm" asChild>
+            <Link href={`/projects/${projectId}/test-cases/new?folderId=${folder.id}`}>
+              <Plus />
+              New Test Case
+            </Link>
+          </Button>
         </div>
       </div>
 
       {importError && (
-        <div className="flex items-center gap-3 px-4 py-3 rounded-lg bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800">
-          <svg className="w-4 h-4 text-red-500 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
-          </svg>
-          <p className="text-sm text-red-600 dark:text-red-400 flex-1">{importError}</p>
-          <button type="button" onClick={() => setImportError(null)} className="text-red-400 hover:text-red-600">
-            <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" /></svg>
-          </button>
+        <div className="flex items-center gap-3 px-4 py-3 rounded-md bg-destructive/10 border border-destructive/30 text-destructive">
+          <p className="text-sm flex-1">{importError}</p>
+          <Button variant="ghost" size="icon-sm" onClick={() => setImportError(null)}>
+            <X />
+          </Button>
         </div>
       )}
 

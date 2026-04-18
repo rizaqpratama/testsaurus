@@ -1,0 +1,237 @@
+import { Test, TestingModule } from '@nestjs/testing';
+import { getRepositoryToken } from '@nestjs/typeorm';
+import { ApiKeyService } from './api-key.service';
+import { ApiKey } from './api-key.entity';
+import { Scope } from '../common/scopes';
+
+interface MockRepo {
+  save: jest.Mock;
+  create: jest.Mock;
+  findOne: jest.Mock;
+  find: jest.Mock;
+  remove: jest.Mock;
+  createQueryBuilder: jest.Mock;
+}
+
+const makeMockRepo = (): MockRepo => {
+  const repo = {
+    save: jest.fn(),
+    create: jest.fn((data: any) => data),
+    findOne: jest.fn(),
+    find: jest.fn(),
+    remove: jest.fn(),
+    createQueryBuilder: jest.fn(() => ({
+      update: jest.fn().mockReturnThis(),
+      set: jest.fn().mockReturnThis(),
+      whereInIds: jest.fn().mockReturnThis(),
+      execute: jest.fn().mockResolvedValue({}),
+    })),
+  } as MockRepo;
+  return repo;
+};
+
+describe('ApiKeyService', () => {
+  let service: ApiKeyService;
+  let repo: MockRepo;
+
+  beforeEach(async () => {
+    repo = makeMockRepo();
+
+    const module: TestingModule = await Test.createTestingModule({
+      providers: [
+        ApiKeyService,
+        { provide: getRepositoryToken(ApiKey), useValue: repo },
+      ],
+    }).compile();
+
+    service = module.get<ApiKeyService>(ApiKeyService);
+    jest.spyOn(console, 'warn').mockImplementation(() => {});
+  });
+
+  afterEach(() => {
+    jest.restoreAllMocks();
+    service.onModuleDestroy();
+  });
+
+  describe('generate()', () => {
+    it('should generate a key with tstsk_live_ prefix and 32 hex chars', async () => {
+      repo.save.mockImplementation((entity) => Promise.resolve({ ...entity, id: 1, createdAt: new Date(), lastUsedAt: null, expiresAt: null }));
+
+      const result = await service.generate(5, { name: 'test key' });
+
+      expect(result.plainKey).toMatch(/^tstsk_live_[a-f0-9]{32}$/);
+      expect(result.key.keyPrefix).toBe(result.plainKey.substring(0, 16));
+    });
+
+    it('should default scopes to WRITE_TEST_CASES + READ_TEST_RUNS when none provided', async () => {
+      let savedData: any;
+      repo.save.mockImplementation((entity) => { savedData = entity; return Promise.resolve({ ...entity, id: 1, createdAt: new Date(), lastUsedAt: null, expiresAt: null }); });
+
+      await service.generate(5, { name: 'test' });
+
+      expect(savedData.scopes).toEqual([Scope.WRITE_TEST_CASES, Scope.READ_TEST_RUNS]);
+    });
+
+    it('should use provided scopes when given', async () => {
+      let savedData: any;
+      repo.save.mockImplementation((entity) => { savedData = entity; return Promise.resolve({ ...entity, id: 1, createdAt: new Date(), lastUsedAt: null, expiresAt: null }); });
+
+      await service.generate(5, { name: 'test', scopes: [Scope.READ_TEST_CASES] });
+
+      expect(savedData.scopes).toEqual([Scope.READ_TEST_CASES]);
+    });
+
+    it('should set expiry date when expiresInDays is provided', async () => {
+      let savedData: any;
+      repo.save.mockImplementation((entity) => { savedData = entity; return Promise.resolve({ ...entity, id: 1, createdAt: new Date(), lastUsedAt: null }); });
+
+      await service.generate(5, { name: 'test', expiresInDays: 30 });
+
+      expect(savedData.expiresAt).toBeInstanceOf(Date);
+      const diff = savedData.expiresAt.getTime() - Date.now();
+      expect(diff).toBeGreaterThan(29 * 86_400_000);
+      expect(diff).toBeLessThan(31 * 86_400_000);
+    });
+  });
+
+  describe('validate()', () => {
+    it('should return null for keys that do not start with the correct prefix', async () => {
+      const result = await service.validate('invalid_key_no_prefix');
+      expect(result).toBeNull();
+    });
+
+    it('should return null for empty string', async () => {
+      const result = await service.validate('');
+      expect(result).toBeNull();
+    });
+
+    it('should return null when key is not found in DB', async () => {
+      repo.findOne.mockResolvedValue(null);
+
+      const result = await service.validate('tstsk_live_abc12345xxxxxxxxxxxxxxxx');
+
+      expect(result).toBeNull();
+    });
+
+    it('should return null when key has expired', async () => {
+      repo.findOne.mockResolvedValue({
+        id: 1,
+        keyPrefix: 'tstsk_live_abc12345',
+        keyHash: 'hash',
+        user: { id: 5 },
+        expiresAt: new Date(Date.now() - 86_400_000),
+      });
+
+      const result = await service.validate('tstsk_live_abc12345xxxxxxxxxxxxxxxx');
+
+      expect(result).toBeNull();
+    });
+
+    it('should return null when bcrypt compare fails', async () => {
+      const { hashSync } = await import('bcryptjs');
+      repo.findOne.mockResolvedValue({
+        id: 1,
+        keyPrefix: 'tstsk_live_abc12345',
+        keyHash: hashSync('correct_key', 12),
+        user: { id: 5 },
+        expiresAt: null,
+      });
+
+      const result = await service.validate('tstsk_live_abc12345xxxxxxxxxxxxxxxx');
+
+      expect(result).toBeNull();
+    });
+
+    it('should return the key when validation succeeds', async () => {
+      const { hashSync } = await import('bcryptjs');
+      const user = { id: 5, email: 't@t.com', name: 'T', auth0Sub: 'auth0', isSuperAdmin: false };
+      repo.findOne.mockResolvedValue({
+        id: 1,
+        keyPrefix: 'tstsk_live_abc12345',
+        keyHash: hashSync('tstsk_live_abc12345xxxxxxxxxxxxxxxx', 12),
+        user,
+        expiresAt: null,
+      });
+
+      const result = await service.validate('tstsk_live_abc12345xxxxxxxxxxxxxxxx');
+
+      expect(result).not.toBeNull();
+      expect(result!.user.id).toBe(5);
+    });
+  });
+
+  describe('revoke()', () => {
+    it('should delete the key when found and owned by user', async () => {
+      repo.findOne.mockResolvedValue({ id: 1, userId: 5 });
+      repo.remove.mockResolvedValue(undefined);
+
+      await service.revoke(1, 5);
+
+      expect(repo.remove).toHaveBeenCalledWith({ id: 1, userId: 5 });
+    });
+
+    it('should throw NotFoundException when key does not exist', async () => {
+      repo.findOne.mockResolvedValue(null);
+
+      await expect(service.revoke(999, 5)).rejects.toThrow('API key not found');
+    });
+
+    it('should throw NotFoundException when user does not own the key', async () => {
+      // findOne with { where: { id: 1, userId: 5 } } → DB has { id: 1, userId: 99 } → no match → null
+      repo.findOne.mockImplementation((opts: any) => {
+        if (opts?.where?.userId !== 5) return Promise.resolve({ id: 1, userId: opts?.where?.userId ?? 99 });
+        return Promise.resolve(null);
+      });
+
+      await expect(service.revoke(1, 5)).rejects.toThrow('API key not found');
+    });
+  });
+
+  describe('listForUser()', () => {
+    it('should return keys ordered by createdAt DESC, never including hash', async () => {
+      const keys = [
+        { id: 2, keyPrefix: 'tstsk_live_bcd', name: 'key 2', scopes: [], projectIds: null, expiresAt: null, lastUsedAt: null, createdAt: new Date('2025-01-02') },
+        { id: 1, keyPrefix: 'tstsk_live_abc', name: 'key 1', scopes: [Scope.READ_TEST_CASES], projectIds: null, expiresAt: null, lastUsedAt: null, createdAt: new Date('2025-01-01') },
+      ];
+      repo.find.mockResolvedValue(keys);
+
+      const result = await service.listForUser(5);
+
+      expect(result).toHaveLength(2);
+      expect(result[0].id).toBe(2);
+      expect(result[1].id).toBe(1);
+      // Hash should never appear in response
+      expect(JSON.stringify(result)).not.toContain('keyHash');
+    });
+  });
+
+  describe('onModuleDestroy() flush', () => {
+    it('should flush dirty lastUsedAt entries to DB on destroy', async () => {
+      const { hashSync } = await import('bcryptjs');
+      const user = { id: 5, email: 't@t.com', name: 'T', auth0Sub: 'auth0', isSuperAdmin: false };
+      repo.findOne.mockResolvedValue({
+        id: 1,
+        keyPrefix: 'tstsk_live_abc12345',
+        keyHash: hashSync('tstsk_live_abc12345xxxxxxxxxxxxxxxx', 12),
+        user,
+        expiresAt: null,
+      });
+
+      // Touch the key to mark it dirty
+      await service.validate('tstsk_live_abc12345xxxxxxxxxxxxxxxx');
+
+      // Spy on createQueryBuilder to intercept the call made by flushDirtyKeys
+      const executeSpy = jest.fn();
+      jest.spyOn(repo, 'createQueryBuilder').mockReturnValue({
+        update: jest.fn().mockReturnThis(),
+        set: jest.fn().mockReturnThis(),
+        whereInIds: jest.fn().mockReturnThis(),
+        execute: executeSpy,
+      } as any);
+
+      service.onModuleDestroy();
+
+      expect(executeSpy).toHaveBeenCalled();
+    });
+  });
+});
