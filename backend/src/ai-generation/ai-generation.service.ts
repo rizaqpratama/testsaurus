@@ -9,6 +9,7 @@ import { JiraService } from '../jira/jira.service';
 import { GenerationProfilesService } from '../generation-profiles/generation-profiles.service';
 import { ProductKnowledgeService } from '../product-knowledge/product-knowledge.service';
 import { TestCasesService } from '../test-cases/test-cases.service';
+import { FoldersService } from '../folders/folders.service';
 
 export interface ProposedTestCase {
   title: string;
@@ -30,6 +31,7 @@ export class AiGenerationService {
     private readonly profilesService: GenerationProfilesService,
     private readonly knowledgeService: ProductKnowledgeService,
     private readonly testCasesService: TestCasesService,
+    private readonly foldersService: FoldersService,
   ) {
     const apiKey = config.get<string>('GOOGLE_API_KEY');
     this.genAI = apiKey ? wrapGemini(new GoogleGenAI({ apiKey })) : null;
@@ -44,12 +46,13 @@ export class AiGenerationService {
     acText: string;
     ticketRef?: string;
     profileId?: number;
+    folderId?: number;
   }): Promise<{ proposals: ProposedTestCase[]; suggestedBackground: string | null }> {
     if (!this.isEnabled) {
       throw new ServiceUnavailableException('AI generation not available — GOOGLE_API_KEY not set');
     }
 
-    const { projectId, acText, profileId } = params;
+    const { projectId, acText, profileId, folderId } = params;
 
     // 1. Fetch generation profile content if selected
     let profileContent: string | undefined;
@@ -62,7 +65,18 @@ export class AiGenerationService {
       }
     }
 
-    // 2. Fetch similar existing TCs for context
+    // 2. Fetch folder background (shared Given steps) if folder specified
+    let folderBackground: string | undefined;
+    if (folderId) {
+      try {
+        const folder = await this.foldersService.findOne(folderId);
+        if (folder.background?.trim()) folderBackground = folder.background.trim();
+      } catch {
+        // folder not found — proceed without background
+      }
+    }
+
+    // 3. Fetch similar existing TCs for context
     let existingContext = '';
     if (this.embeddingService.isEnabled) {
       const similar = await this.embeddingService.searchByText(projectId, acText, 5);
@@ -73,7 +87,7 @@ export class AiGenerationService {
       }
     }
 
-    // 3. Retrieve relevant product knowledge chunks (RAG)
+    // 4. Retrieve relevant product knowledge chunks (RAG)
     let knowledgeContext: string | undefined;
     try {
       const chunks = await this.knowledgeService.searchChunks(projectId, acText, 3);
@@ -84,10 +98,10 @@ export class AiGenerationService {
       // knowledge retrieval is best-effort
     }
 
-    // 4. Build prompt
-    const prompt = this.buildPrompt(acText, existingContext, profileContent, knowledgeContext);
+    // 5. Build prompt
+    const prompt = this.buildPrompt(acText, existingContext, profileContent, knowledgeContext, folderBackground);
 
-    // 5. Call Gemini Flash 2.5
+    // 6. Call Gemini Flash
     let rawJson: string;
     try {
       const result = await this.genAI!.models.generateContent({ model: this.MODEL, contents: prompt });
@@ -97,7 +111,7 @@ export class AiGenerationService {
       throw new ServiceUnavailableException(`AI generation failed: ${err.message}`);
     }
 
-    // 6. Parse JSON from response
+    // 7. Parse JSON from response
     const rawProposed = this.parseProposed(rawJson);
     if (!rawProposed.length) return { proposals: [], suggestedBackground: null };
 
@@ -256,6 +270,7 @@ ${content}`,
     existingContext: string,
     profileContent?: string,
     knowledgeContext?: string,
+    folderBackground?: string,
   ): string {
     const profileSection = profileContent
       ? `\nProject-specific guidelines (follow these precisely):\n${profileContent}\n`
@@ -265,12 +280,16 @@ ${content}`,
       ? `\nRelevant product knowledge (use this to inform edge cases, domain terminology, and business rules):\n${knowledgeContext}\n`
       : '';
 
+    const backgroundSection = folderBackground
+      ? `\nShared folder background (these Given steps are already applied to every scenario in this folder — do NOT repeat them in individual scenarios):\n${folderBackground}\n`
+      : '';
+
     const existingSection = existingContext
       ? `\nExisting test cases in this project (do NOT duplicate these):\n${existingContext}\n`
       : '';
 
     return `You are a QA engineer writing Gherkin test cases for a software project.
-${profileSection}${knowledgeSection}
+${profileSection}${knowledgeSection}${backgroundSection}
 Acceptance Criteria:
 ${acText}
 ${existingSection}

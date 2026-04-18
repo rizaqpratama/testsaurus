@@ -877,6 +877,7 @@ export class AiChatService {
             acText,
             ticketRef,
             profileId,
+            folderId,
           });
 
           if (!proposals.length) {
