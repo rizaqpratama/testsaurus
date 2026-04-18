@@ -19,24 +19,29 @@ const mockTc = (overrides: Partial<TestCase> = {}): TestCase =>
 const mockUser = (isSuperAdmin = false): User =>
   ({ id: 5, email: 't@t.com', name: 'T', auth0Sub: 'auth0|1', isSuperAdmin, picture: null, jiraToken: null, jiraBaseUrl: null, confluenceToken: null, confluenceBaseUrl: null, confluenceEmail: null, createdAt: new Date(), updatedAt: new Date(), projectMembers: [] } as User);
 
-const makeRepo = () => ({
-  find: jest.fn(),
-  findOne: jest.fn(),
-  save: jest.fn(),
-  remove: jest.fn(),
-  create: jest.fn((d) => d),
-  findByIds: jest.fn(),
-  createQueryBuilder: jest.fn(() => ({
-    leftJoinAndSelect: jest.fn().mockReturnThis(),
-    leftJoin: jest.fn().mockReturnThis(),
-    andWhere: jest.fn().mockReturnThis(),
-    where: jest.fn().mockReturnThis(),
-    orderBy: jest.fn().mockReturnThis(),
-    skip: jest.fn().mockReturnThis(),
-    take: jest.fn().mockReturnThis(),
-    getManyAndCount: jest.fn().mockResolvedValue([[], 0]),
-  })),
+const makeQb = () => ({
+  leftJoinAndSelect: jest.fn().mockReturnThis(),
+  leftJoin: jest.fn().mockReturnThis(),
+  andWhere: jest.fn().mockReturnThis(),
+  where: jest.fn().mockReturnThis(),
+  orderBy: jest.fn().mockReturnThis(),
+  skip: jest.fn().mockReturnThis(),
+  take: jest.fn().mockReturnThis(),
+  getManyAndCount: jest.fn().mockResolvedValue([[], 0]),
 });
+
+const makeRepo = () => {
+  const qb = makeQb();
+  return {
+    find: jest.fn(),
+    findOne: jest.fn(),
+    save: jest.fn(),
+    remove: jest.fn(),
+    create: jest.fn((d) => d),
+    findByIds: jest.fn(),
+    createQueryBuilder: jest.fn(() => qb),
+  };
+};
 
 describe('TestCasesService', () => {
   let service: TestCasesService;
@@ -101,7 +106,9 @@ describe('TestCasesService', () => {
   describe('search() — project-scoped', () => {
     it('returns cached results on cache hit', async () => {
       const cached = { data: [mockTc()], meta: { page: 1, limit: 20, total: 1, pages: 1 } } as any;
-      cache.get.mockResolvedValueOnce(cached);
+      cache.get
+        .mockResolvedValueOnce(0)      // tc:gen:10 lookup
+        .mockResolvedValueOnce(cached); // cache hit
 
       const result = await service.search({ projectId: 10 }, null);
 
@@ -111,7 +118,7 @@ describe('TestCasesService', () => {
 
     it('queries DB and caches on cache miss', async () => {
       cache.get.mockResolvedValue(null);
-      const qb = repo.createQueryBuilder();
+      const qb = repo.createQueryBuilder() as any;
       qb.getManyAndCount.mockResolvedValue([[mockTc()], 1]);
 
       const result = await service.search({ projectId: 10 }, null) as any;
@@ -121,7 +128,7 @@ describe('TestCasesService', () => {
     });
 
     it('applies folderId filter', async () => {
-      const qb = repo.createQueryBuilder();
+      const qb = repo.createQueryBuilder() as any;
       qb.getManyAndCount.mockResolvedValue([[], 0]);
 
       await service.search({ projectId: 10, folderId: 5 }, null);
@@ -140,7 +147,7 @@ describe('TestCasesService', () => {
     });
 
     it('allows super-admin to search globally', async () => {
-      const qb = repo.createQueryBuilder();
+      const qb = repo.createQueryBuilder() as any;
       qb.getManyAndCount.mockResolvedValue([[mockTc()], 1]);
 
       const result = await service.search({ q: 'test' }, mockUser(true)) as any;

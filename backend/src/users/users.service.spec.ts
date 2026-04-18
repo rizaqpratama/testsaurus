@@ -49,10 +49,8 @@ describe('UsersService', () => {
     dataSource = { getRepository: jest.fn() };
     cache = { get: jest.fn().mockResolvedValue(null), set: jest.fn().mockResolvedValue(undefined), del: jest.fn().mockResolvedValue(undefined) };
 
-    dataSource.getRepository
-      .mockReturnValueOnce(userRepo)
-      .mockReturnValueOnce(memberRepo)
-      .mockReturnValueOnce({ findByIds: jest.fn().mockResolvedValue([]) });
+    // getRepository is only called for Role (to resolve roleIds) — always return findByIds stub
+    dataSource.getRepository.mockReturnValue({ findByIds: jest.fn().mockResolvedValue([]) });
 
     const module: TestingModule = await Test.createTestingModule({
       providers: [
@@ -185,10 +183,11 @@ describe('UsersService', () => {
 
     it('adds member and invalidates role and projects cache', async () => {
       userRepo.findOne.mockResolvedValue(mockUser({ id: 5 }));
-      memberRepo.findOne.mockResolvedValue(null);
       const savedMember = mockMember({ userId: 5, roles: [] });
+      memberRepo.findOne
+        .mockResolvedValueOnce(null)          // existing check — not yet a member
+        .mockResolvedValueOnce(savedMember);  // reload after save
       memberRepo.save.mockResolvedValue(savedMember);
-      memberRepo.findOne.mockResolvedValue(savedMember);
 
       await service.addProjectMember(10, 5, []);
 
