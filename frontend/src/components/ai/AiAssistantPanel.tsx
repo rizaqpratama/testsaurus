@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type MouseEvent } from 'react';
 import { usePathname } from 'next/navigation';
 import { useAppStore } from '@/store';
-import { aiChatApi } from '@/lib/api/ai-chat';
+import { aiChatApi, streamMessage } from '@/lib/api/ai-chat';
 import type {
   ChatMessage,
   ChatSession,
@@ -36,6 +36,8 @@ export default function AiAssistantPanel() {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [input, setInput] = useState('');
   const [loading, setLoading] = useState(false);
+  const [streamingContent, setStreamingContent] = useState('');
+  const [streamingStatus, setStreamingStatus] = useState<string | null>(null);
   const [sessionsLoading, setSessionsLoading] = useState(false);
   const [deletingId, setDeletingId] = useState<number | null>(null);
   const [pendingProposalsMap, setPendingProposalsMap] = useState<Map<number, PendingProposalsPayload>>(new Map());
@@ -130,6 +132,8 @@ export default function AiAssistantPanel() {
 
     setMessages((prev) => [...prev, tempUserMsg]);
     setLoading(true);
+    setStreamingContent('');
+    setStreamingStatus(null);
 
     try {
       let sessionId = activeSession?.id;
@@ -142,83 +146,77 @@ export default function AiAssistantPanel() {
         setSessions((prev) => [newSession, ...prev]);
       }
 
-      const res = await aiChatApi.sendMessage(
-        sessionId,
-        trimmed,
-        { ...(testCaseId ? { testCaseId } : {}), ...(pathname ? { pathname } : {}) },
-      );
-      const {
-        reply,
-        references,
-        knowledgeReferences,
-        messageId,
-        pendingProposals,
-        pendingFolderOptions,
-        pendingTestRun,
-        pendingTestCaseUpdate,
-      } = res.data;
+      let fullContent = '';
+      const ctx = { ...(testCaseId ? { testCaseId } : {}), ...(pathname ? { pathname } : {}) };
 
-      const assistantMsg: ChatMessage = {
-        id: messageId,
-        role: 'assistant',
-        content: reply,
-        references: references.length > 0 ? references : null,
-        knowledgeReferences: knowledgeReferences.length > 0 ? knowledgeReferences : null,
-        createdAt: new Date().toISOString(),
-        feedback: null,
-      };
+      for await (const event of streamMessage(sessionId, trimmed, ctx)) {
+        if (event.type === 'token') {
+          fullContent += event.data.text;
+          setStreamingContent(fullContent);
+          setStreamingStatus(null);
+        } else if (event.type === 'status') {
+          setStreamingStatus(event.data.text);
+        } else if (event.type === 'clear_tokens') {
+          fullContent = '';
+          setStreamingContent('');
+        } else if (event.type === 'done') {
+          const { messageId, references, knowledgeReferences, pendingProposals, pendingFolderOptions, pendingTestRun, pendingTestCaseUpdate } = event.data;
 
-      setMessages((prev) => [...prev, assistantMsg]);
+          const finalMsg: ChatMessage = {
+            id: messageId,
+            role: 'assistant',
+            content: fullContent,
+            references: references.length > 0 ? references : null,
+            knowledgeReferences: knowledgeReferences.length > 0 ? knowledgeReferences : null,
+            createdAt: new Date().toISOString(),
+            feedback: null,
+          };
 
-      if (pendingProposals) {
-        setPendingProposalsMap((prev) => {
-          const next = new Map(prev);
-          next.set(messageId, pendingProposals);
-          return next;
-        });
-      }
+          setMessages((prev) => [...prev, finalMsg]);
+          setStreamingContent('');
+          setStreamingStatus(null);
 
-      if (pendingFolderOptions?.length) {
-        setPendingFolderOptionsMap((prev) => {
-          const next = new Map(prev);
-          next.set(messageId, pendingFolderOptions);
-          return next;
-        });
-      }
+          if (pendingProposals) {
+            setPendingProposalsMap((prev) => { const next = new Map(prev); next.set(messageId, pendingProposals); return next; });
+          }
+          if (pendingFolderOptions?.length) {
+            setPendingFolderOptionsMap((prev) => { const next = new Map(prev); next.set(messageId, pendingFolderOptions); return next; });
+          }
+          if (pendingTestRun) {
+            setPendingTestRunMap((prev) => { const next = new Map(prev); next.set(messageId, pendingTestRun); return next; });
+          }
+          if (pendingTestCaseUpdate) {
+            setPendingTestCaseUpdateMap((prev) => { const next = new Map(prev); next.set(messageId, pendingTestCaseUpdate); return next; });
+          }
 
-      if (pendingTestRun) {
-        setPendingTestRunMap((prev) => {
-          const next = new Map(prev);
-          next.set(messageId, pendingTestRun);
-          return next;
-        });
-      }
-
-      if (pendingTestCaseUpdate) {
-        setPendingTestCaseUpdateMap((prev) => {
-          const next = new Map(prev);
-          next.set(messageId, pendingTestCaseUpdate);
-          return next;
-        });
-      }
-
-      if (!activeSession?.title) {
-        setSessions((prev) =>
-          prev.map((session) => (
-            session.id === sessionId
-              ? { ...session, title: trimmed.slice(0, 80), updatedAt: new Date().toISOString() }
-              : session
-          )),
-        );
-
-        if (activeSession) {
-          setActiveSession((session) => (
-            session ? { ...session, title: trimmed.slice(0, 80) } : session
-          ));
+          if (!activeSession?.title) {
+            setSessions((prev) =>
+              prev.map((session) => (
+                session.id === sessionId
+                  ? { ...session, title: trimmed.slice(0, 80), updatedAt: new Date().toISOString() }
+                  : session
+              )),
+            );
+            if (activeSession) {
+              setActiveSession((session) => (session ? { ...session, title: trimmed.slice(0, 80) } : session));
+            }
+          }
+        } else if (event.type === 'error') {
+          setMessages((prev) => [...prev, {
+            id: Date.now() + 1,
+            role: 'assistant',
+            content: event.data.message,
+            references: null,
+            knowledgeReferences: null,
+            createdAt: new Date().toISOString(),
+            feedback: null,
+          }]);
+          setStreamingContent('');
+          setStreamingStatus(null);
         }
       }
     } catch (err: any) {
-      const errorMsg: ChatMessage = {
+      setMessages((prev) => [...prev, {
         id: Date.now() + 1,
         role: 'assistant',
         content: err?.message ?? 'Something went wrong. Please try again.',
@@ -226,10 +224,12 @@ export default function AiAssistantPanel() {
         knowledgeReferences: null,
         createdAt: new Date().toISOString(),
         feedback: null,
-      };
-      setMessages((prev) => [...prev, errorMsg]);
+      }]);
+      setStreamingContent('');
+      setStreamingStatus(null);
     } finally {
       setLoading(false);
+      setStreamingStatus(null);
     }
   }, [activeSession, loading, pathname, projectId, testCaseId]);
 
@@ -530,14 +530,34 @@ export default function AiAssistantPanel() {
                   </div>
                 ))}
 
-                {loading && (
+                {loading && streamingContent && (
+                  <MessageBubble
+                    message={{
+                      id: -1,
+                      role: 'assistant',
+                      content: streamingContent,
+                      references: null,
+                      knowledgeReferences: null,
+                      createdAt: new Date().toISOString(),
+                      feedback: null,
+                    }}
+                    projectId={projectId}
+                    onNavigate={closePanel}
+                  />
+                )}
+
+                {loading && !streamingContent && (
                   <div className="flex items-start gap-2">
                     <div className="rounded-2xl rounded-bl-sm bg-gray-100 px-3 py-2 dark:bg-gray-800">
-                      <div className="flex h-4 items-center gap-1">
-                        <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-gray-400" style={{ animationDelay: '0ms' }} />
-                        <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-gray-400" style={{ animationDelay: '150ms' }} />
-                        <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-gray-400" style={{ animationDelay: '300ms' }} />
-                      </div>
+                      {streamingStatus ? (
+                        <p className="text-xs text-gray-500 dark:text-gray-400">{streamingStatus}</p>
+                      ) : (
+                        <div className="flex h-4 items-center gap-1">
+                          <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-gray-400" style={{ animationDelay: '0ms' }} />
+                          <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-gray-400" style={{ animationDelay: '150ms' }} />
+                          <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-gray-400" style={{ animationDelay: '300ms' }} />
+                        </div>
+                      )}
                     </div>
                   </div>
                 )}

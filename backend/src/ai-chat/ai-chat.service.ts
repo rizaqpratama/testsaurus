@@ -96,6 +96,41 @@ export interface SendMessageResult {
   pendingTestCaseUpdate?: PendingTestCaseUpdatePayload;
 }
 
+export type StreamEvent =
+  | { type: 'token'; data: { text: string } }
+  | { type: 'status'; data: { text: string } }
+  | { type: 'clear_tokens'; data: Record<string, never> }
+  | { type: 'done'; data: Omit<SendMessageResult, 'reply'> }
+  | { type: 'error'; data: { message: string } };
+
+interface AgentLoopResult {
+  reply: string;
+  references: MessageReference[];
+  knowledgeReferences: KnowledgeReference[];
+  pendingProposals?: PendingProposalsPayload;
+  pendingFolderOptions?: FolderOption[];
+  pendingTestRun?: PendingTestRunPayload;
+  pendingTestCaseUpdate?: PendingTestCaseUpdatePayload;
+}
+
+const TOOL_STATUS_TEXT: Record<string, string> = {
+  search_test_cases: 'Searching test cases…',
+  find_related_test_cases: 'Finding related test cases…',
+  get_test_case: 'Fetching test case…',
+  reformat_test_case: 'Reformatting Gherkin…',
+  update_test_case: 'Preparing update…',
+  delete_test_case: 'Deleting test case…',
+  search_knowledge: 'Searching knowledge base…',
+  check_coverage: 'Checking coverage…',
+  suggest_test_run_scenarios: 'Suggesting test scenarios…',
+  list_folders: 'Loading folders…',
+  create_folder: 'Creating folder…',
+  delete_folder: 'Deleting folder…',
+  list_generation_profiles: 'Loading generation profiles…',
+  fetch_jira_ticket: 'Fetching Jira ticket…',
+  generate_test_cases: 'Generating test cases…',
+};
+
 @Injectable()
 export class AiChatService {
   private readonly logger = new Logger(AiChatService.name);
@@ -359,6 +394,205 @@ export class AiChatService {
     }
 
     return { reply, references, knowledgeReferences, messageId: assistantMsg.id, pendingProposals, pendingFolderOptions, pendingTestRun, pendingTestCaseUpdate };
+  }
+
+  // ── Streaming send ────────────────────────────────────────────────────────
+
+  async *sendMessageStream(
+    sessionId: number,
+    userId: number,
+    content: string,
+    context?: { testCaseId?: number; pathname?: string },
+  ): AsyncGenerator<StreamEvent> {
+    if (!this.isEnabled) {
+      yield { type: 'error', data: { message: 'AI chat not available — GOOGLE_API_KEY not set' } };
+      return;
+    }
+
+    const session = await this.sessionRepo.findOne({ where: { id: sessionId } });
+    if (!session) { yield { type: 'error', data: { message: 'Session not found' } }; return; }
+    if (session.userId !== userId) { yield { type: 'error', data: { message: 'Not your session' } }; return; }
+
+    await this.messageRepo.save(this.messageRepo.create({ sessionId, role: 'user', content }));
+
+    const history = await this.messageRepo.find({ where: { sessionId }, order: { createdAt: 'ASC' } });
+    const contents: Content[] = history.map((m) => ({
+      role: m.role === 'assistant' ? 'model' : 'user',
+      parts: [{ text: m.content }],
+    }));
+
+    if (context?.testCaseId) {
+      const tc = await this.fetchTestCaseById(context.testCaseId, session.projectId);
+      const hint = tc
+        ? `[Context: user is currently viewing this test case]\nrefId: ${tc.refId}\ntitle: ${tc.title}\ncontent:\n${tc.content}\n\n`
+        : `[Context: user is currently viewing test case ID ${context.testCaseId}]\n`;
+      const last = contents[contents.length - 1];
+      last.parts = [{ text: hint + (last.parts?.[0]?.text ?? '') }];
+    }
+
+    if (context?.pathname && this.shouldInjectPageGuide(content)) {
+      const pageHint = this.buildPageGuideHint(context.pathname);
+      const last = contents[contents.length - 1];
+      last.parts = [{ text: pageHint + (last.parts?.[0]?.text ?? '') }];
+    }
+
+    const manualHint = this.appManualService.getContextForPrompt(content, context?.pathname);
+    if (manualHint) {
+      const last = contents[contents.length - 1];
+      last.parts = [{ text: manualHint + (last.parts?.[0]?.text ?? '') }];
+    }
+
+    const jiraCreds = await this.resolveJiraCreds(userId);
+    const prompt = this.promptComposer.compose({ userMessage: content, pathname: context?.pathname });
+
+    let fullReply = '';
+    let loopResult: AgentLoopResult = { reply: '', references: [], knowledgeReferences: [] };
+
+    try {
+      for await (const event of this.runAgentLoopStream(
+        session.projectId, sessionId, contents, userId, content, prompt, context?.testCaseId, jiraCreds,
+      )) {
+        if (event.type === 'token') {
+          fullReply += event.data.text;
+        } else if (event.type === 'clear_tokens') {
+          fullReply = '';
+        } else if (event.type === '_result' as any) {
+          loopResult = (event as any).data as AgentLoopResult;
+          continue;
+        }
+        yield event;
+      }
+    } catch (err: any) {
+      yield { type: 'error', data: { message: err.message ?? 'Stream error' } };
+      return;
+    }
+
+    const assistantMsg = await this.messageRepo.save(
+      this.messageRepo.create({
+        sessionId,
+        role: 'assistant',
+        content: fullReply,
+        references: loopResult.references.length > 0 ? loopResult.references : null,
+        knowledgeReferences: loopResult.knowledgeReferences.length > 0 ? loopResult.knowledgeReferences : null,
+      }),
+    );
+
+    await this.sessionRepo.update(sessionId, { updatedAt: new Date() });
+    if (!session.title) this.generateAndSaveTitle(sessionId, content, fullReply);
+
+    yield {
+      type: 'done',
+      data: {
+        messageId: assistantMsg.id,
+        references: loopResult.references,
+        knowledgeReferences: loopResult.knowledgeReferences,
+        ...(loopResult.pendingProposals ? { pendingProposals: loopResult.pendingProposals } : {}),
+        ...(loopResult.pendingFolderOptions ? { pendingFolderOptions: loopResult.pendingFolderOptions } : {}),
+        ...(loopResult.pendingTestRun ? { pendingTestRun: loopResult.pendingTestRun } : {}),
+        ...(loopResult.pendingTestCaseUpdate ? { pendingTestCaseUpdate: loopResult.pendingTestCaseUpdate } : {}),
+      },
+    };
+  }
+
+  private async *runAgentLoopStream(
+    projectId: number,
+    sessionId: number,
+    contents: Content[],
+    actorId: number,
+    userMessage: string,
+    systemPrompt: string,
+    activeTestCaseId?: number,
+    jiraCreds?: { token: string; baseUrl: string; userEmail?: string },
+  ): AsyncGenerator<StreamEvent> {
+    const allReferences: MessageReference[] = [];
+    const allKnowledgeRefs = new Map<number, KnowledgeReference>();
+    let pendingProposals: PendingProposalsPayload | undefined;
+    let pendingFolderOptions: FolderOption[] | undefined;
+    let pendingTestRun: PendingTestRunPayload | undefined;
+    let pendingTestCaseUpdate: PendingTestCaseUpdatePayload | undefined;
+    const MAX_ROUNDS = 12;
+
+    for (let round = 0; round < MAX_ROUNDS; round++) {
+      const stream = this.genAI!.models.generateContentStream({
+        model: this.MODEL,
+        contents,
+        config: { systemInstruction: systemPrompt, tools: this.TOOL_DECLARATIONS },
+      });
+
+      let roundText = '';
+      const roundFunctionCalls: Array<{ name?: string; args?: Record<string, unknown>; id?: string }> = [];
+      const tokenBuffer: string[] = [];
+
+      for await (const chunk of stream) {
+        if (chunk.text) {
+          roundText += chunk.text;
+          tokenBuffer.push(chunk.text);
+          yield { type: 'token', data: { text: chunk.text } };
+        }
+        if (chunk.functionCalls?.length) {
+          roundFunctionCalls.push(...chunk.functionCalls as any[]);
+        }
+      }
+
+      // If tokens were streamed but function calls also appeared, clear them — they were thinking tokens
+      if (roundFunctionCalls.length > 0 && tokenBuffer.length > 0) {
+        roundText = '';
+        yield { type: 'clear_tokens', data: {} };
+      }
+
+      const modelParts: Part[] = [];
+      if (roundText) modelParts.push({ text: roundText });
+      for (const fc of roundFunctionCalls) {
+        modelParts.push({ functionCall: { name: fc.name, args: fc.args } } as Part);
+      }
+      contents.push({ role: 'model', parts: modelParts });
+
+      if (roundFunctionCalls.length === 0) {
+        // Final round — text already streamed
+        const result: AgentLoopResult = {
+          reply: roundText,
+          references: this.deduplicateReferences(allReferences),
+          knowledgeReferences: [...allKnowledgeRefs.values()],
+          pendingProposals,
+          pendingFolderOptions,
+          pendingTestRun,
+          pendingTestCaseUpdate,
+        };
+        yield { type: '_result' as any, data: result as any };
+        return;
+      }
+
+      const responseParts: Part[] = [];
+      for (const fc of roundFunctionCalls) {
+        yield { type: 'status', data: { text: TOOL_STATUS_TEXT[fc.name!] ?? `Using ${fc.name}…` } };
+        const result = await this.executeTool(
+          projectId, sessionId, fc.name!, fc.args ?? {}, actorId, userMessage, activeTestCaseId, jiraCreds,
+        );
+        if (result.references) allReferences.push(...result.references);
+        if (result.knowledgeReferences) result.knowledgeReferences.forEach((r) => allKnowledgeRefs.set(r.id, r));
+        if (result.pendingProposals) pendingProposals = result.pendingProposals;
+        if (result.pendingFolderOptions) pendingFolderOptions = result.pendingFolderOptions;
+        if (result.pendingTestRun) pendingTestRun = result.pendingTestRun;
+        if (result.pendingTestCaseUpdate) pendingTestCaseUpdate = result.pendingTestCaseUpdate;
+        responseParts.push({
+          functionResponse: { name: fc.name, id: fc.id, response: { output: result.output } },
+        } as Part);
+      }
+      contents.push({ role: 'user', parts: responseParts });
+    }
+
+    // Max rounds exceeded
+    const fallback = 'I was unable to complete the request after multiple steps. Please try rephrasing.';
+    yield { type: 'token', data: { text: fallback } };
+    yield {
+      type: '_result' as any,
+      data: {
+        reply: fallback,
+        references: this.deduplicateReferences(allReferences),
+        knowledgeReferences: [...allKnowledgeRefs.values()],
+        pendingProposals, pendingFolderOptions, pendingTestRun, pendingTestCaseUpdate,
+      } as any,
+    };
   }
 
   // ── Agentic loop ──────────────────────────────────────────────────────────
@@ -991,7 +1225,7 @@ ${content}`,
     return { id: m.id, role: m.role, content: m.content, references: m.references, knowledgeReferences: m.knowledgeReferences, createdAt: m.createdAt, feedback: feedbackMap?.get(m.id) ?? null };
   }
 
-  // ── Constants ─────────────────────────────────────────────────────────────
+  // ── Constants ─────────────────────────────────────────────────────────────
 
   private readonly TOOL_DECLARATIONS: Tool[] = [
     {
