@@ -18,7 +18,12 @@ export const PROMPT_SKILLS: Record<string, string> = {
 - Determine target folder: call list_folders, then confirm folder with user
 - Optional profile: call list_generation_profiles; proceed with none if skipped
 - Generate once: call generate_test_cases only after AC + confirmed folder
-- Do not regenerate unless user explicitly asks`,
+- Do not regenerate unless user explicitly asks
+
+Refinement flow (when proposals already exist):
+- If the user wants to change the proposals (e.g. "make them more detailed", "add a negative test", "remove scenario 2"), call refine_proposals with their feedback
+- refine_proposals preserves the original AC and folder context while revising the proposal set
+- Do not call generate_test_cases again for refinement requests`,
 
   pageGuidance: `Current page guidance:
 - If route context is provided and user asks how to use "this page", give concrete click-by-click UI instructions

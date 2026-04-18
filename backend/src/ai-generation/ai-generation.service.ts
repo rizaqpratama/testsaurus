@@ -227,6 +227,125 @@ Return ONLY the plain-text guidelines with no markdown fences, no introduction, 
     }
   }
 
+  async refineProposals(params: {
+    projectId: number;
+    acText: string;
+    feedback: string;
+    existingProposals: ProposedTestCase[];
+    folderId?: number;
+    profileId?: number;
+  }): Promise<{ proposals: ProposedTestCase[]; suggestedBackground: string | null }> {
+    if (!this.isEnabled) {
+      throw new ServiceUnavailableException('AI generation not available — GOOGLE_API_KEY not set');
+    }
+
+    const { projectId, acText, feedback, existingProposals, folderId, profileId } = params;
+
+    let profileContent: string | undefined;
+    if (profileId) {
+      try {
+        const profile = await this.profilesService.findOne(profileId);
+        profileContent = profile.content;
+      } catch { /* proceed without profile */ }
+    }
+
+    let folderBackground: string | undefined;
+    if (folderId) {
+      try {
+        const folder = await this.foldersService.findOne(folderId);
+        if (folder.background?.trim()) folderBackground = folder.background.trim();
+      } catch { /* proceed without background */ }
+    }
+
+    let knowledgeContext: string | undefined;
+    try {
+      const chunks = await this.knowledgeService.searchChunks(projectId, acText, 3);
+      if (chunks.length > 0) knowledgeContext = chunks.map((c) => c.content).join('\n\n---\n\n');
+    } catch { /* best-effort */ }
+
+    const existingSection = existingProposals
+      .map((p, i) => `Proposal ${i + 1} — ${p.title}\n${p.content}`)
+      .join('\n\n---\n\n');
+
+    const prompt = this.buildRefinementPrompt(acText, feedback, existingSection, profileContent, knowledgeContext, folderBackground);
+
+    let rawJson: string;
+    try {
+      const result = await this.genAI!.models.generateContent({ model: this.MODEL, contents: prompt });
+      rawJson = result.text ?? '';
+    } catch (err: any) {
+      this.logger.error(`Gemini refinement error: ${err.message}`);
+      throw new ServiceUnavailableException(`AI refinement failed: ${err.message}`);
+    }
+
+    const rawProposed = this.parseProposed(rawJson);
+    if (!rawProposed.length) return { proposals: [], suggestedBackground: null };
+
+    let suggestedBackground: string | null = null;
+    const cleaned = rawProposed.map((tc) => {
+      const bg = this.extractBackground(tc.content);
+      if (bg && !suggestedBackground) suggestedBackground = bg;
+      return { ...tc, content: this.stripGherkinHeaders(tc.content) };
+    });
+
+    const validated: typeof cleaned = [];
+    for (const tc of cleaned) {
+      if (this.validateProposalGherkin(tc.content)) {
+        validated.push(tc);
+        continue;
+      }
+      const fixed = await this.fixGherkinProposal(tc.title, tc.content);
+      if (fixed) validated.push({ ...tc, content: fixed });
+    }
+
+    const proposals: ProposedTestCase[] = [];
+    for (const tc of validated) {
+      let similarExisting: ProposedTestCase['similarExisting'] = [];
+      if (this.embeddingService.isEnabled) {
+        const hits = await this.embeddingService.searchByText(projectId, `${tc.title}\n\n${tc.content}`, 3);
+        similarExisting = hits
+          .filter((h) => h.similarity > 0.75)
+          .map((h) => ({ id: h.id, refId: h.refId, title: h.title, similarity: h.similarity }));
+      }
+      proposals.push({ ...tc, similarExisting });
+    }
+
+    return { proposals, suggestedBackground };
+  }
+
+  private buildRefinementPrompt(
+    acText: string,
+    feedback: string,
+    existingSection: string,
+    profileContent?: string,
+    knowledgeContext?: string,
+    folderBackground?: string,
+  ): string {
+    const profileSection = profileContent ? `\nGuidelines:\n${profileContent}\n` : '';
+    const knowledgeSection = knowledgeContext ? `\nProduct knowledge:\n${knowledgeContext}\n` : '';
+    const backgroundSection = folderBackground
+      ? `\nShared folder background (do NOT repeat these steps in individual scenarios):\n${folderBackground}\n`
+      : '';
+
+    return `You are a QA engineer refining Gherkin test cases based on user feedback.
+${profileSection}${knowledgeSection}${backgroundSection}
+Original acceptance criteria:
+${acText}
+
+Current proposals:
+${existingSection}
+
+User feedback: ${feedback}
+
+Revise the proposals to address the feedback. You may modify, add, or remove scenarios.
+Rules:
+- Do NOT include Feature: or Background: lines.
+- Start each scenario with Scenario: or Scenario Outline:
+- For data-driven tests use Scenario Outline: with an Examples: table.
+- Return ONLY a valid JSON array with no markdown fences:
+  [{ "title": string, "content": string, "priority": "low"|"medium"|"high"|"critical" }]`;
+  }
+
   // ── Private helpers ─────────────────────────────────────────────────────────
 
   private validateProposalGherkin(content: string): boolean {

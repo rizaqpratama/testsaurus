@@ -129,6 +129,7 @@ const TOOL_STATUS_TEXT: Record<string, string> = {
   list_generation_profiles: 'Loading generation profiles…',
   fetch_jira_ticket: 'Fetching Jira ticket…',
   generate_test_cases: 'Generating test cases…',
+  refine_proposals: 'Refining proposals…',
 };
 
 @Injectable()
@@ -136,7 +137,12 @@ export class AiChatService {
   private readonly logger = new Logger(AiChatService.name);
   private readonly genAI: ReturnType<typeof wrapGemini> | null;
   private readonly MODEL = 'gemini-3-flash-preview';
-  private readonly pendingProposalCache = new Map<number, { payload: PendingProposalsPayload; expiresAt: number }>();
+  private readonly pendingProposalCache = new Map<number, {
+    payload: PendingProposalsPayload;
+    expiresAt: number;
+    acText: string;
+    profileId?: number;
+  }>();
   private static readonly PROPOSAL_CACHE_TTL_MS = 24 * 60 * 60 * 1000;
 
   constructor(
@@ -894,6 +900,8 @@ export class AiChatService {
           this.pendingProposalCache.set(sessionId, {
             payload,
             expiresAt: Date.now() + AiChatService.PROPOSAL_CACHE_TTL_MS,
+            acText,
+            profileId,
           });
 
           return {
@@ -986,6 +994,52 @@ export class AiChatService {
 
         await this.testCasesService.remove(tc.id, { id: actorId, sub: null });
         return { output: `Deleted test case ${tc.refId} (${tc.title}).` };
+      }
+
+      case 'refine_proposals': {
+        const entry = this.pendingProposalCache.get(sessionId);
+        if (!entry || entry.expiresAt <= Date.now()) {
+          this.pendingProposalCache.delete(sessionId);
+          return { output: 'No proposals found to refine. Please generate proposals first.' };
+        }
+
+        const feedback = String(args.feedback ?? '').trim();
+        if (!feedback) return { output: 'Please describe what you want to change about the proposals.' };
+
+        try {
+          const { proposals, suggestedBackground } = await this.aiGenerationService.refineProposals({
+            projectId,
+            acText: entry.acText,
+            feedback,
+            existingProposals: entry.payload.proposals,
+            folderId: entry.payload.folderId,
+            profileId: entry.profileId,
+          });
+
+          if (!proposals.length) {
+            return { output: 'Refinement produced no proposals. Try rephrasing your feedback.' };
+          }
+
+          const payload: PendingProposalsPayload = {
+            ...entry.payload,
+            proposals,
+            ...(suggestedBackground ? { suggestedBackground } : {}),
+          };
+
+          this.pendingProposalCache.set(sessionId, {
+            ...entry,
+            payload,
+            expiresAt: Date.now() + AiChatService.PROPOSAL_CACHE_TTL_MS,
+          });
+
+          return {
+            output: `Refined ${proposals.length} proposal(s) based on your feedback. Updated proposals are shown for review.`,
+            pendingProposals: payload,
+          };
+        } catch (err: any) {
+          this.logger.error(`refine_proposals tool error: ${err.message}`);
+          return { output: `Refinement failed: ${err.message}` };
+        }
       }
 
       case 'delete_folder': {
@@ -1409,6 +1463,20 @@ ${content}`,
               },
             },
             required: ['acText', 'folderId', 'folderName'],
+          },
+        },
+        {
+          name: 'refine_proposals',
+          description: 'Revise the previously generated test case proposals based on user feedback. Call this when the user wants to modify, add to, or remove from the current proposal set — for example "make the scenarios more detailed", "add a negative test", or "remove the last scenario".',
+          parameters: {
+            type: Type.OBJECT,
+            properties: {
+              feedback: {
+                type: Type.STRING,
+                description: 'The user\'s feedback describing what to change in the proposals.',
+              },
+            },
+            required: ['feedback'],
           },
         },
         {

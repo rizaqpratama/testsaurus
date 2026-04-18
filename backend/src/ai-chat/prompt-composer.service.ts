@@ -14,7 +14,7 @@ export class PromptComposerService {
 
     const selected = new Set<string>(['core', 'knowledge']);
 
-    if (this.isGenerationIntent(msg)) selected.add('generation');
+    if (this.isGenerationIntent(msg) || this.isRefinementIntent(msg)) selected.add('generation');
     if (this.isPageGuidanceIntent(msg, p)) selected.add('pageGuidance');
     if (this.isDeletionIntent(msg)) selected.add('deletion');
 
@@ -33,6 +33,12 @@ export class PromptComposerService {
 
   private isPageGuidanceIntent(message: string, pathname: string): boolean {
     const hints = ['how to use', 'this page', 'where to click', 'guide me', 'how do i'];
+    return hints.some((h) => message.includes(h));
+  }
+
+  private isRefinementIntent(message: string): boolean {
+    const hints = ['refine', 'revise', 'change the proposal', 'update the proposal', 'modify the scenario',
+      'add a negative', 'add negative', 'more detail', 'make it more', 'remove scenario', 'remove the last'];
     return hints.some((h) => message.includes(h));
   }
 
