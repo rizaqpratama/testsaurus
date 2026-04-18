@@ -2,6 +2,8 @@ import { Injectable, Logger, ServiceUnavailableException } from '@nestjs/common'
 import { ConfigService } from '@nestjs/config';
 import { GoogleGenAI } from '@google/genai';
 import { wrapGemini } from 'langsmith/wrappers/gemini';
+import { Parser, AstBuilder, GherkinClassicTokenMatcher } from '@cucumber/gherkin';
+import { IdGenerator } from '@cucumber/messages';
 import { EmbeddingService } from '../embedding/embedding.service';
 import { JiraService } from '../jira/jira.service';
 import { GenerationProfilesService } from '../generation-profiles/generation-profiles.service';
@@ -107,9 +109,25 @@ export class AiGenerationService {
       return { ...tc, content: this.stripGherkinHeaders(tc.content) };
     });
 
-    // 8. Attach similarity warnings per proposed TC
-    const proposals: ProposedTestCase[] = [];
+    // 8. Validate Gherkin syntax; attempt Gemini fix for malformed proposals
+    const validated: typeof cleaned = [];
     for (const tc of cleaned) {
+      if (this.validateProposalGherkin(tc.content)) {
+        validated.push(tc);
+        continue;
+      }
+      this.logger.warn(`Invalid Gherkin for proposal "${tc.title}" — attempting fix`);
+      const fixed = await this.fixGherkinProposal(tc.title, tc.content);
+      if (fixed) {
+        validated.push({ ...tc, content: fixed });
+      } else {
+        this.logger.warn(`Could not fix Gherkin for proposal "${tc.title}" — skipping`);
+      }
+    }
+
+    // 9. Attach similarity warnings per proposed TC
+    const proposals: ProposedTestCase[] = [];
+    for (const tc of validated) {
       let similarExisting: ProposedTestCase['similarExisting'] = [];
       if (this.embeddingService.isEnabled) {
         const hits = await this.embeddingService.searchByText(
@@ -196,6 +214,42 @@ Return ONLY the plain-text guidelines with no markdown fences, no introduction, 
   }
 
   // ── Private helpers ─────────────────────────────────────────────────────────
+
+  private validateProposalGherkin(content: string): boolean {
+    try {
+      const parser = new Parser(new AstBuilder(IdGenerator.uuid()), new GherkinClassicTokenMatcher());
+      parser.parse(`Feature: Validation\n${content}`);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  private async fixGherkinProposal(title: string, content: string): Promise<string | null> {
+    if (!this.genAI) return null;
+    try {
+      const result = await this.genAI.models.generateContent({
+        model: this.MODEL,
+        contents: `The following Gherkin scenario has a syntax error. Fix it so it is valid Gherkin.
+Rules:
+- Keep the original intent and steps intact.
+- Do NOT add a Feature: or Background: line.
+- Start directly with Scenario: or Scenario Outline:
+- Use proper 2-space indentation.
+- Return ONLY the corrected Gherkin, no explanation or markdown fences.
+
+Title: ${title}
+Content:
+${content}`,
+      });
+      const fixed = (result.text ?? '').trim();
+      if (!fixed || !this.validateProposalGherkin(fixed)) return null;
+      return fixed;
+    } catch (err: any) {
+      this.logger.warn(`fixGherkinProposal failed: ${err.message}`);
+      return null;
+    }
+  }
 
   private buildPrompt(
     acText: string,
