@@ -40,6 +40,17 @@ export interface UserMe {
   confluenceEmail: string | null;
 }
 
+export interface ApiKey {
+  id: number;
+  keyPrefix: string;
+  name: string;
+  scopes: string[];
+  projectIds: number[] | null;
+  expiresAt: string | null;
+  lastUsedAt: string | null;
+  createdAt: string;
+}
+
 export const usersApi = {
   sync: (data: { email: string; name: string; picture?: string }) =>
     api.post<ApiResponse<AppUser>>('/users/sync', data),
@@ -73,4 +84,18 @@ export const usersApi = {
 
   removeMember: (projectId: number, userId: number) =>
     api.delete<void>(`/projects/${projectId}/members/${userId}`),
+
+  createApiKey: (data: {
+    name: string;
+    scopes?: string[];
+    projectIds?: number[];
+    expiresInDays?: number;
+  }) =>
+    api.post<ApiResponse<{ key: ApiKey; plainKey: string }>>('/users/me/api-keys', data),
+
+  listApiKeys: () =>
+    api.get<ApiResponse<ApiKey[]>>('/users/me/api-keys'),
+
+  revokeApiKey: (id: number) =>
+    api.delete<void>(`/users/me/api-keys/${id}`),
 };

@@ -20,6 +20,8 @@ import { KnowledgeDocument } from '../../product-knowledge/knowledge-document.en
 import { AiChatSession } from '../../ai-chat/ai-chat-session.entity';
 import { AiChatMessage } from '../../ai-chat/ai-chat-message.entity';
 import { REQUIRED_SCOPE_KEY, ScopeMeta } from '../decorators/require-scope.decorator';
+import { API_KEY_AUTH_FLAG, API_KEY_REQUEST_KEY } from './api-key.guard';
+import { ApiKey } from '../../users/api-key.entity';
 
 @Injectable()
 export class ProjectScopeGuard implements CanActivate {
@@ -36,10 +38,24 @@ export class ProjectScopeGuard implements CanActivate {
     const req = context.switchToHttp().getRequest();
     const user: User = req.user;
     if (!user) throw new UnauthorizedException();
-    if (user.isSuperAdmin) return true;
 
     const projectId = await this.resolveProjectId(req, meta);
     if (!projectId) throw new ForbiddenException('Cannot resolve project');
+
+    // ── API key auth: use the key's embedded scopes and projectIds ─────────
+    if ((req as any)[API_KEY_AUTH_FLAG] === true) {
+      const apiKey: ApiKey = (req as any)[API_KEY_REQUEST_KEY];
+      if (apiKey.projectIds !== null && !apiKey.projectIds.includes(projectId)) {
+        throw new ForbiddenException('API key does not have access to this project');
+      }
+      if (!apiKey.scopes.includes(meta.scope)) {
+        throw new ForbiddenException(`API key requires scope: ${meta.scope}`);
+      }
+      return true;
+    }
+
+    // ── JWT auth: use role-based scopes from DB ────────────────────────────
+    if (user.isSuperAdmin) return true;
 
     const roles = await this.usersService.getUserProjectRoles(user.id, projectId);
     if (!roles.length) throw new ForbiddenException('Not a member of this project');
@@ -68,7 +84,6 @@ export class ProjectScopeGuard implements CanActivate {
       if (meta.entityType) {
         return this.resolveByEntityType(Number(entityId), meta.entityType);
       }
-      // No entityType: params.id is the projectId directly (e.g. GET /projects/:id)
       return Number(entityId);
     }
 
