@@ -18,6 +18,7 @@ import { AiChatMessage, MessageReference, KnowledgeReference } from './ai-chat-m
 import { AiChatFeedback } from './ai-chat-feedback.entity';
 import { AppManualService } from './app-manual.service';
 import { PromptComposerService } from './prompt-composer.service';
+import { PROMPT_VERSION } from './prompt-skills';
 
 export interface ChatSessionDto {
   id: number;
@@ -314,6 +315,7 @@ export class AiChatService {
         content: reply,
         references: references.length > 0 ? references : null,
         knowledgeReferences: knowledgeReferences.length > 0 ? knowledgeReferences : null,
+        promptVersion: PROMPT_VERSION,
       }),
     );
 
@@ -409,6 +411,7 @@ export class AiChatService {
         content: reply,
         references: references.length > 0 ? references : null,
         knowledgeReferences: knowledgeReferences.length > 0 ? knowledgeReferences : null,
+        promptVersion: PROMPT_VERSION,
       }),
     );
 
@@ -496,6 +499,7 @@ export class AiChatService {
         content: fullReply,
         references: loopResult.references.length > 0 ? loopResult.references : null,
         knowledgeReferences: loopResult.knowledgeReferences.length > 0 ? loopResult.knowledgeReferences : null,
+        promptVersion: PROMPT_VERSION,
       }),
     );
 
