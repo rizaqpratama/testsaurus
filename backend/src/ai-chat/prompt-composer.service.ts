@@ -1,5 +1,5 @@
-import { Injectable } from '@nestjs/common';
-import { BASE_SKILL, PROMPT_SKILLS } from './prompt-skills';
+import { Injectable, Logger } from '@nestjs/common';
+import { BASE_SKILL, PROMPT_SKILLS, PROMPT_VERSION } from './prompt-skills';
 
 interface ComposeInput {
   userMessage: string;
@@ -8,6 +8,8 @@ interface ComposeInput {
 
 @Injectable()
 export class PromptComposerService {
+  private readonly logger = new Logger(PromptComposerService.name);
+
   compose(input: ComposeInput): string {
     const msg = (input.userMessage || '').toLowerCase();
     const p = (input.pathname || '').toLowerCase();
@@ -18,8 +20,11 @@ export class PromptComposerService {
     if (this.isPageGuidanceIntent(msg, p)) selected.add('pageGuidance');
     if (this.isDeletionIntent(msg)) selected.add('deletion');
 
+    const skillKeys = [...selected];
+    this.logger.debug(`Prompt v${PROMPT_VERSION} — skills: ${skillKeys.join(', ')}`);
+
     const sections = [BASE_SKILL];
-    for (const key of selected) {
+    for (const key of skillKeys) {
       sections.push(PROMPT_SKILLS[key]);
     }
 

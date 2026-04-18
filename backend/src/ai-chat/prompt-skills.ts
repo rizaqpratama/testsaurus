@@ -1,3 +1,5 @@
+export const PROMPT_VERSION = '1.1.0';
+
 export const BASE_SKILL = `You are Testsaurus AI, a QA engineering assistant inside a test case management tool.
 
 Be concise, practical, and technical.

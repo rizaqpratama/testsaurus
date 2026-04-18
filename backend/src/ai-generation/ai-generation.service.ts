@@ -4,6 +4,15 @@ import { GoogleGenAI } from '@google/genai';
 import { wrapGemini } from 'langsmith/wrappers/gemini';
 import { Parser, AstBuilder, GherkinClassicTokenMatcher } from '@cucumber/gherkin';
 import { IdGenerator } from '@cucumber/messages';
+import { z } from 'zod';
+
+const ProposedTestCaseSchema = z.array(
+  z.object({
+    title: z.string().min(1),
+    content: z.string().min(1),
+    priority: z.enum(['low', 'medium', 'high', 'critical']).default('medium'),
+  }),
+);
 import { EmbeddingService } from '../embedding/embedding.service';
 import { JiraService } from '../jira/jira.service';
 import { GenerationProfilesService } from '../generation-profiles/generation-profiles.service';
@@ -461,27 +470,29 @@ Rules:
   }
 
   private parseProposed(raw: string): Omit<ProposedTestCase, 'similarExisting'>[] {
-    // Strip markdown code fences if model added them
     const cleaned = raw
       .replace(/^```(?:json)?\s*/i, '')
       .replace(/\s*```$/, '')
       .trim();
 
+    let parsed: unknown;
     try {
-      const parsed = JSON.parse(cleaned);
-      if (!Array.isArray(parsed)) return [];
-      return parsed
-        .filter((item: any) => item && typeof item.title === 'string' && typeof item.content === 'string')
-        .map((item: any) => ({
-          title: String(item.title).trim(),
-          content: String(item.content).trim(),
-          priority: (['low', 'medium', 'high', 'critical'].includes(item.priority)
-            ? item.priority
-            : 'medium') as ProposedTestCase['priority'],
-        }));
+      parsed = JSON.parse(cleaned);
     } catch (err: any) {
       this.logger.warn(`Failed to parse Gemini JSON response: ${err.message}\nRaw: ${cleaned.slice(0, 200)}`);
       return [];
     }
+
+    const result = ProposedTestCaseSchema.safeParse(parsed);
+    if (!result.success) {
+      this.logger.warn(`Gemini response failed schema validation: ${result.error.message}\nRaw: ${cleaned.slice(0, 200)}`);
+      return [];
+    }
+
+    return result.data.map((item) => ({
+      title: item.title.trim(),
+      content: item.content.trim(),
+      priority: item.priority,
+    }));
   }
 }

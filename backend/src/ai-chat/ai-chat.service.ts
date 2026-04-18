@@ -137,6 +137,28 @@ export class AiChatService {
   private readonly logger = new Logger(AiChatService.name);
   private readonly genAI: ReturnType<typeof wrapGemini> | null;
   private readonly MODEL = 'gemini-3-flash-preview';
+  private readonly toolResultCache = new Map<string, { output: unknown; expiresAt: number }>();
+  private static readonly TOOL_CACHE_TTL_MS = 5 * 60 * 1000;
+  private static readonly CACHEABLE_TOOLS = new Set(['search_test_cases', 'search_knowledge', 'check_coverage', 'list_folders', 'list_generation_profiles']);
+
+  private getToolCacheKey(sessionId: number, name: string, args: Record<string, unknown>): string {
+    return `${sessionId}:${name}:${JSON.stringify(args)}`;
+  }
+
+  private getCachedToolResult(sessionId: number, name: string, args: Record<string, unknown>): unknown | undefined {
+    if (!AiChatService.CACHEABLE_TOOLS.has(name)) return undefined;
+    const key = this.getToolCacheKey(sessionId, name, args);
+    const entry = this.toolResultCache.get(key);
+    if (!entry || entry.expiresAt <= Date.now()) { this.toolResultCache.delete(key); return undefined; }
+    return entry.output;
+  }
+
+  private setCachedToolResult(sessionId: number, name: string, args: Record<string, unknown>, output: unknown): void {
+    if (!AiChatService.CACHEABLE_TOOLS.has(name)) return;
+    const key = this.getToolCacheKey(sessionId, name, args);
+    this.toolResultCache.set(key, { output, expiresAt: Date.now() + AiChatService.TOOL_CACHE_TTL_MS });
+  }
+
   private readonly pendingProposalCache = new Map<number, {
     payload: PendingProposalsPayload;
     expiresAt: number;
@@ -336,11 +358,8 @@ export class AiChatService {
       order: { createdAt: 'ASC' },
     });
 
-    // 5. Convert to Gemini Contents[]
-    const contents: Content[] = history.map((m) => ({
-      role: m.role === 'assistant' ? 'model' : 'user',
-      parts: [{ text: m.content }],
-    }));
+    // 5. Convert to Gemini Contents[] (compress if history is long)
+    const contents: Content[] = await this.compressHistory(history);
 
     // 6. Inject context — fetch full TC content when viewing a specific test case
     if (context?.testCaseId) {
@@ -422,10 +441,7 @@ export class AiChatService {
     await this.messageRepo.save(this.messageRepo.create({ sessionId, role: 'user', content }));
 
     const history = await this.messageRepo.find({ where: { sessionId }, order: { createdAt: 'ASC' } });
-    const contents: Content[] = history.map((m) => ({
-      role: m.role === 'assistant' ? 'model' : 'user',
-      parts: [{ text: m.content }],
-    }));
+    const contents: Content[] = await this.compressHistory(history);
 
     if (context?.testCaseId) {
       const tc = await this.fetchTestCaseById(context.testCaseId, session.projectId);
@@ -664,8 +680,11 @@ export class AiChatService {
     }
 
     this.logger.warn(`AiChatService: tool loop exceeded ${MAX_ROUNDS} rounds for project ${projectId}`);
+    const partialSummary = allReferences.length
+      ? `I found ${allReferences.length} relevant test case(s) but ran out of steps to complete the full request. Try breaking the task into smaller steps.`
+      : 'I ran out of steps before completing your request. Try breaking it into smaller parts or rephrasing.';
     return {
-      reply: 'I was unable to complete the request after multiple steps. Please try rephrasing.',
+      reply: partialSummary,
       references: this.deduplicateReferences(allReferences),
       knowledgeReferences: [...allKnowledgeRefs.values()],
       pendingProposals,
@@ -678,6 +697,27 @@ export class AiChatService {
   // ── Tool execution ────────────────────────────────────────────────────────
 
   private async executeTool(
+    projectId: number,
+    sessionId: number,
+    name: string,
+    args: Record<string, unknown>,
+    actorId: number,
+    userMessage: string,
+    activeTestCaseId?: number,
+    jiraCreds?: { token: string; baseUrl: string; userEmail?: string },
+  ): Promise<{ output: string; references?: MessageReference[]; knowledgeReferences?: KnowledgeReference[]; pendingProposals?: PendingProposalsPayload; pendingFolderOptions?: FolderOption[]; pendingTestRun?: PendingTestRunPayload; pendingTestCaseUpdate?: PendingTestCaseUpdatePayload }> {
+    const cachedOutput = this.getCachedToolResult(sessionId, name, args);
+    if (cachedOutput !== undefined) {
+      this.logger.debug(`Tool cache hit: ${name}`);
+      return cachedOutput as any;
+    }
+
+    const result = await this.executeToolInner(projectId, sessionId, name, args, actorId, userMessage, activeTestCaseId, jiraCreds);
+    this.setCachedToolResult(sessionId, name, args, result);
+    return result;
+  }
+
+  private async executeToolInner(
     projectId: number,
     sessionId: number,
     name: string,
@@ -1202,6 +1242,52 @@ export class AiChatService {
       'how do i use',
     ];
     return hints.some((h) => m.includes(h));
+  }
+
+  private static readonly SUMMARY_THRESHOLD = 24;
+  private static readonly RECENT_KEEP = 10;
+
+  private async compressHistory(messages: AiChatMessage[]): Promise<Content[]> {
+    if (messages.length <= AiChatService.SUMMARY_THRESHOLD) {
+      return messages.map((m) => ({
+        role: m.role === 'assistant' ? 'model' : 'user',
+        parts: [{ text: m.content }],
+      }));
+    }
+
+    const toSummarize = messages.slice(0, messages.length - AiChatService.RECENT_KEEP);
+    const recent = messages.slice(messages.length - AiChatService.RECENT_KEEP);
+
+    const summaryText = await this.summarizeMessages(toSummarize);
+
+    const contents: Content[] = [
+      { role: 'user', parts: [{ text: `[Earlier conversation summary]\n${summaryText}` }] },
+      { role: 'model', parts: [{ text: 'Understood. I have the context from our earlier conversation.' }] },
+    ];
+
+    for (const m of recent) {
+      contents.push({ role: m.role === 'assistant' ? 'model' : 'user', parts: [{ text: m.content }] });
+    }
+
+    return contents;
+  }
+
+  private async summarizeMessages(messages: AiChatMessage[]): Promise<string> {
+    if (!this.genAI) {
+      return messages.map((m) => `${m.role === 'user' ? 'User' : 'Assistant'}: ${m.content.slice(0, 200)}`).join('\n');
+    }
+    const transcript = messages
+      .map((m) => `${m.role === 'user' ? 'User' : 'Assistant'}: ${m.content.slice(0, 500)}`)
+      .join('\n');
+    try {
+      const res = await this.genAI.models.generateContent({
+        model: this.MODEL,
+        contents: `Summarize the following QA assistant conversation in 3-5 bullet points. Focus on what was discussed, what was found or generated, and any pending actions. Be concise.\n\n${transcript}`,
+      });
+      return (res.text ?? '').trim() || transcript.slice(0, 800);
+    } catch {
+      return transcript.slice(0, 800);
+    }
   }
 
   private generateAndSaveTitle(sessionId: number, userMessage: string, assistantReply: string): void {
