@@ -1,5 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { BASE_SKILL, PROMPT_SKILLS, PROMPT_VERSION } from './prompt-skills';
+import { PromptTemplatesService } from '../prompt-templates/prompt-templates.service';
 
 interface ComposeInput {
   userMessage: string;
@@ -10,7 +11,9 @@ interface ComposeInput {
 export class PromptComposerService {
   private readonly logger = new Logger(PromptComposerService.name);
 
-  compose(input: ComposeInput): string {
+  constructor(private readonly promptTemplates: PromptTemplatesService) {}
+
+  async compose(input: ComposeInput): Promise<string> {
     const msg = (input.userMessage || '').toLowerCase();
     const p = (input.pathname || '').toLowerCase();
 
@@ -21,11 +24,16 @@ export class PromptComposerService {
     if (this.isDeletionIntent(msg)) selected.add('deletion');
 
     const skillKeys = [...selected];
-    this.logger.debug(`Prompt v${PROMPT_VERSION} — skills: ${skillKeys.join(', ')}`);
 
-    const sections = [BASE_SKILL];
+    const dbBlocks = await this.promptTemplates.getActiveBlocks();
+    const source = dbBlocks ? 'db' : 'fallback';
+    this.logger.debug(`Prompt v${PROMPT_VERSION} — skills: ${skillKeys.join(', ')} (${source})`);
+
+    const baseSkill = dbBlocks?.['base'] ?? BASE_SKILL;
+    const sections = [baseSkill];
     for (const key of skillKeys) {
-      sections.push(PROMPT_SKILLS[key]);
+      const block = dbBlocks?.[key] ?? PROMPT_SKILLS[key];
+      if (block) sections.push(block);
     }
 
     return sections.join('\n\n');

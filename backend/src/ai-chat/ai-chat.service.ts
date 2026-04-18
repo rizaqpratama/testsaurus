@@ -296,7 +296,7 @@ export class AiChatService {
 
     const jiraCreds = await this.resolveJiraCreds(userId);
     const lastUserForRegen = [...historyBeforeRegen].reverse().find((m) => m.role === 'user');
-    const prompt = this.promptComposer.compose({ userMessage: lastUserForRegen?.content ?? '', pathname: undefined });
+    const prompt = await this.promptComposer.compose({ userMessage: lastUserForRegen?.content ?? '', pathname: undefined });
     const { reply, references, knowledgeReferences, pendingProposals, pendingFolderOptions, pendingTestRun, pendingTestCaseUpdate } = await this.runAgentLoop(
       session.projectId,
       session.id,
@@ -389,7 +389,7 @@ export class AiChatService {
 
     // 7. Resolve user's Jira credentials (best-effort, used by fetch_jira_ticket tool)
     const jiraCreds = await this.resolveJiraCreds(userId);
-    const prompt = this.promptComposer.compose({ userMessage: content, pathname: context?.pathname });
+    const prompt = await this.promptComposer.compose({ userMessage: content, pathname: context?.pathname });
 
     // 8. Run agentic tool-use loop
     const { reply, references, knowledgeReferences, pendingProposals, pendingFolderOptions, pendingTestRun, pendingTestCaseUpdate } = await this.runAgentLoop(
@@ -468,7 +468,7 @@ export class AiChatService {
     }
 
     const jiraCreds = await this.resolveJiraCreds(userId);
-    const prompt = this.promptComposer.compose({ userMessage: content, pathname: context?.pathname });
+    const prompt = await this.promptComposer.compose({ userMessage: content, pathname: context?.pathname });
 
     let fullReply = '';
     let loopResult: AgentLoopResult = { reply: '', references: [], knowledgeReferences: [] };
