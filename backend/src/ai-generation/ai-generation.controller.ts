@@ -32,9 +32,9 @@ export class AiGenerationController {
   @RequireScope(Scope.WRITE_TEST_CASES)
   generate(
     @Param('projectId', ParseIntPipe) projectId: number,
-    @Body() body: { acText: string; ticketRef?: string; profileId?: number },
+    @Body() body: { acText: string; ticketRef?: string; profileId?: number; folderId?: number },
   ) {
-    return this.aiService.generateFromAC({ projectId, acText: body.acText, ticketRef: body.ticketRef, profileId: body.profileId });
+    return this.aiService.generateFromAC({ projectId, acText: body.acText, ticketRef: body.ticketRef, profileId: body.profileId, folderId: body.folderId });
   }
 
   @Post('projects/:projectId/ai/generate-from-jira')

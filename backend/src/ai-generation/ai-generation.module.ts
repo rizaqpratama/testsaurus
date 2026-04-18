@@ -8,6 +8,7 @@ import { GenerationProfilesModule } from '../generation-profiles/generation-prof
 import { ProductKnowledgeModule } from '../product-knowledge/product-knowledge.module';
 import { UsersModule } from '../users/users.module';
 import { TestCasesModule } from '../test-cases/test-cases.module';
+import { FoldersModule } from '../folders/folders.module';
 
 @Module({
   imports: [
@@ -18,6 +19,7 @@ import { TestCasesModule } from '../test-cases/test-cases.module';
     ProductKnowledgeModule,
     UsersModule,
     TestCasesModule,
+    FoldersModule,
   ],
   providers: [AiGenerationService],
   controllers: [AiGenerationController],
