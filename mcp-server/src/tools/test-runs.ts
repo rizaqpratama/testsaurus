@@ -1,0 +1,102 @@
+import { McpServer } from '@modelcontextprotocol/sdk/server/mcp';
+import { z } from 'zod';
+import { BackendClient } from '../client';
+import { ok, err } from '../utils';
+
+export function registerTestRunTools(server: McpServer, client: BackendClient): void {
+  server.tool(
+    'list_test_runs',
+    'List all test runs for a project, with their status and summary.',
+    {
+      projectId: z.number().int().positive().describe('The numeric project ID'),
+    },
+    async ({ projectId }) => {
+      try {
+        const runs = await client.get(`/projects/${projectId}/test-runs`);
+        return ok(runs);
+      } catch (e) {
+        return err(e);
+      }
+    },
+  );
+
+  server.tool(
+    'get_test_run',
+    'Get full detail for a test run, including all its items, their execution statuses, notes, and artifacts.',
+    {
+      testRunId: z.number().int().positive().describe('The numeric test run ID'),
+    },
+    async ({ testRunId }) => {
+      try {
+        const run = await client.get(`/test-runs/${testRunId}`);
+        return ok(run);
+      } catch (e) {
+        return err(e);
+      }
+    },
+  );
+
+  server.tool(
+    'update_test_run',
+    "Update a test run's name, description, or overall status.",
+    {
+      testRunId: z.number().int().positive().describe('The numeric test run ID'),
+      name: z.string().optional().describe('New name for the test run'),
+      description: z.string().optional().describe('New description'),
+      status: z
+        .enum(['not_started', 'in_progress', 'completed'])
+        .optional()
+        .describe('New overall status'),
+    },
+    async ({ testRunId, name, description, status }) => {
+      try {
+        const body: Record<string, unknown> = {};
+        if (name !== undefined) body.name = name;
+        if (description !== undefined) body.description = description;
+        if (status !== undefined) body.status = status;
+
+        const run = await client.patch(`/test-runs/${testRunId}`, body);
+        return ok(run);
+      } catch (e) {
+        return err(e);
+      }
+    },
+  );
+
+  server.tool(
+    'update_test_run_item',
+    'Update the execution result for a specific test case item within a test run. Use this to record pass/fail/skip results, add notes, or assign the item to a team member.',
+    {
+      itemId: z.number().int().positive().describe('The numeric test run item ID'),
+      executionStatus: z
+        .enum(['not_executed', 'passed', 'failed', 'skipped', 'error', 'other'])
+        .optional()
+        .describe('Execution outcome for this item'),
+      assignedTo: z
+        .string()
+        .optional()
+        .describe('Name or email of the person responsible'),
+      notes: z.string().optional().describe('Freeform execution notes or failure description'),
+      stepStatuses: z
+        .string()
+        .optional()
+        .describe(
+          'JSON string of step-level statuses, e.g. [{"index":0,"status":"passed"}]',
+        ),
+    },
+    async ({ itemId, executionStatus, assignedTo, notes, stepStatuses }) => {
+      try {
+        const body: Record<string, unknown> = {};
+        if (executionStatus !== undefined) body.executionStatus = executionStatus;
+        if (assignedTo !== undefined) body.assignedTo = assignedTo;
+        if (notes !== undefined) body.notes = notes;
+        if (stepStatuses !== undefined) body.stepStatuses = stepStatuses;
+
+        const item = await client.patch(`/test-run-items/${itemId}`, body);
+        return ok(item);
+      } catch (e) {
+        return err(e);
+      }
+    },
+  );
+}

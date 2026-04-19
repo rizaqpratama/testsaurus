@@ -7,7 +7,8 @@
     "backend",
     "frontend",
     "shared",
-    "docs-site"
+    "docs-site",
+    "mcp-server"
   ],
   "scripts": {
     "dev": "turbo dev",
@@ -20,7 +21,9 @@
     "build:backend": "npm run build --workspace=backend",
     "build:frontend": "npm run build --workspace=frontend",
     "test:backend": "npm run test --workspace=backend",
-    "test:frontend": "npm run test --workspace=frontend"
+    "test:frontend": "npm run test --workspace=frontend",
+    "dev:mcp": "npm run dev --workspace=mcp-server",
+    "build:mcp": "npm run build --workspace=mcp-server"
   },
   "engines": {
     "node": ">=24.0.0"
