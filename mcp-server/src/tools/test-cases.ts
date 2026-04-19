@@ -108,4 +108,78 @@ export function registerTestCaseTools(server: McpServer, client: BackendClient):
       }
     },
   );
+
+  server.tool(
+    'create_test_case',
+    'Create a new test case inside a folder. Provide Gherkin content in the content field.',
+    {
+      folderId: z.number().int().positive().describe('The folder to create the test case in'),
+      title: z.string().min(1).describe('Title of the test case'),
+      content: z.string().optional().describe('Gherkin scenario content'),
+      status: z
+        .enum(['draft', 'active', 'deprecated'])
+        .optional()
+        .describe('Status (default: draft)'),
+      priority: z
+        .enum(['low', 'medium', 'high', 'critical'])
+        .optional()
+        .describe('Priority (default: medium)'),
+      tagIds: z.array(z.number().int().positive()).optional().describe('Tag IDs to attach'),
+      metadata: z
+        .array(z.object({ key: z.string(), value: z.string() }))
+        .optional()
+        .describe('Key-value metadata pairs'),
+    },
+    async ({ folderId, title, content, status, priority, tagIds, metadata }) => {
+      try {
+        const body: Record<string, unknown> = { title };
+        if (content !== undefined) body.content = content;
+        if (status !== undefined) body.status = status;
+        if (priority !== undefined) body.priority = priority;
+        if (tagIds?.length) body.tagIds = tagIds;
+        if (metadata?.length) body.metadata = metadata;
+
+        const testCase = await client.post(`/folders/${folderId}/test-cases`, body);
+        return ok(testCase);
+      } catch (e) {
+        return err(e);
+      }
+    },
+  );
+
+  server.tool(
+    'update_test_case',
+    'Update an existing test case. All fields are optional — only provided fields are changed.',
+    {
+      testCaseId: z.number().int().positive().describe('The numeric test case ID'),
+      title: z.string().optional().describe('New title'),
+      content: z.string().optional().describe('New Gherkin content'),
+      status: z.enum(['draft', 'active', 'deprecated']).optional().describe('New status'),
+      priority: z
+        .enum(['low', 'medium', 'high', 'critical'])
+        .optional()
+        .describe('New priority'),
+      folderId: z
+        .number()
+        .int()
+        .positive()
+        .optional()
+        .describe('Move to a different folder by ID'),
+    },
+    async ({ testCaseId, title, content, status, priority, folderId }) => {
+      try {
+        const body: Record<string, unknown> = {};
+        if (title !== undefined) body.title = title;
+        if (content !== undefined) body.content = content;
+        if (status !== undefined) body.status = status;
+        if (priority !== undefined) body.priority = priority;
+        if (folderId !== undefined) body.folderId = folderId;
+
+        const testCase = await client.patch(`/test-cases/${testCaseId}`, body);
+        return ok(testCase);
+      } catch (e) {
+        return err(e);
+      }
+    },
+  );
 }
