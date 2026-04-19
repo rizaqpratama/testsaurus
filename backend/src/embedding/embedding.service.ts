@@ -1,7 +1,5 @@
 import { Injectable, OnModuleInit, Logger, Inject } from '@nestjs/common';
-import { ConfigService } from '@nestjs/config';
 import { DataSource } from 'typeorm';
-import { GoogleGenAI } from '@google/genai';
 import { CACHE_MANAGER, Cache } from '@nestjs/cache-manager';
 import {
   parseGherkin,
@@ -11,6 +9,8 @@ import {
   buildActionHashes,
   MetadataEntry,
 } from './gherkin-parser';
+import { EmbeddingProvider, EMBEDDING_PROVIDER } from './embedding-provider.interface';
+import { GeminiEmbeddingProvider } from './providers/gemini-embedding.provider';
 
 export interface SimilarTestCase {
   id: number;
@@ -27,23 +27,18 @@ export interface SimilarTestCase {
 export class EmbeddingService implements OnModuleInit {
   private readonly logger = new Logger(EmbeddingService.name);
   private vectorEnabled = false;
-  private genAI: GoogleGenAI | null = null;
-  private readonly MODEL = 'gemini-embedding-001';
-  private readonly DIMENSIONS = 768;
 
   constructor(
     private readonly dataSource: DataSource,
-    private readonly config: ConfigService,
+    @Inject(EMBEDDING_PROVIDER) private readonly provider: EmbeddingProvider,
     @Inject(CACHE_MANAGER) private readonly cache: Cache,
   ) {}
 
   async onModuleInit(): Promise<void> {
-    const apiKey = this.config.get<string>('GOOGLE_API_KEY');
-    if (!apiKey) {
-      this.logger.warn('GOOGLE_API_KEY not set — semantic embedding disabled');
+    if (!(this.provider as GeminiEmbeddingProvider).isReady) {
+      this.logger.warn('Embedding provider not ready — semantic embedding disabled');
       return;
     }
-    this.genAI = new GoogleGenAI({ apiKey }); // wrapGemini not used here — it doesn't cover embedContent
 
     try {
       await this.dataSource.query('CREATE EXTENSION IF NOT EXISTS vector');
@@ -51,7 +46,7 @@ export class EmbeddingService implements OnModuleInit {
         CREATE TABLE IF NOT EXISTS test_case_embeddings (
           test_case_id INTEGER PRIMARY KEY
             REFERENCES test_cases(id) ON DELETE CASCADE,
-          embedding    vector(${this.DIMENSIONS}) NOT NULL,
+          embedding    vector(768) NOT NULL,
           embedded_at  TIMESTAMPTZ NOT NULL DEFAULT NOW()
         )
       `);
@@ -94,7 +89,7 @@ export class EmbeddingService implements OnModuleInit {
    * Called after create/update when title or content changes.
    */
   scheduleEmbed(testCaseId: number): void {
-    if (!this.vectorEnabled || !this.genAI) return;
+    if (!this.vectorEnabled) return;
     this.cache.del(`similar:${testCaseId}`);
     this.embedOne(testCaseId).catch((err) =>
       this.logger.error(`Failed to embed TC-${testCaseId}: ${err.message}`),
@@ -108,7 +103,7 @@ export class EmbeddingService implements OnModuleInit {
   async reembedProject(
     projectId: number,
   ): Promise<{ total: number; succeeded: number; failed: number }> {
-    if (!this.vectorEnabled || !this.genAI) {
+    if (!this.vectorEnabled) {
       return { total: 0, succeeded: 0, failed: 0 };
     }
 
@@ -138,7 +133,7 @@ export class EmbeddingService implements OnModuleInit {
   }
 
   get isEnabled(): boolean {
-    return this.vectorEnabled && this.genAI !== null;
+    return this.vectorEnabled;
   }
 
   /**
@@ -150,7 +145,7 @@ export class EmbeddingService implements OnModuleInit {
     queryText: string,
     limit = 20,
   ): Promise<SimilarTestCase[]> {
-    if (!this.vectorEnabled || !this.genAI) return [];
+    if (!this.vectorEnabled) return [];
 
     const queryEmbedding = await this.generateEmbedding(queryText, 'RETRIEVAL_QUERY');
     if (!queryEmbedding) return [];
@@ -188,7 +183,7 @@ export class EmbeddingService implements OnModuleInit {
     projectId: number,
     limit = 10,
   ): Promise<SimilarTestCase[]> {
-    if (!this.vectorEnabled || !this.genAI) return [];
+    if (!this.vectorEnabled) return [];
 
     const rows = await this.dataSource.query<{ embedding: string }[]>(
       `SELECT embedding FROM test_case_embeddings WHERE test_case_id = $1`,
@@ -225,17 +220,7 @@ export class EmbeddingService implements OnModuleInit {
     text: string,
     taskType: 'RETRIEVAL_DOCUMENT' | 'RETRIEVAL_QUERY' = 'RETRIEVAL_DOCUMENT',
   ): Promise<number[] | null> {
-    try {
-      const response = await this.genAI!.models.embedContent({
-        model: this.MODEL,
-        contents: text,
-        config: { outputDimensionality: this.DIMENSIONS, taskType },
-      });
-      return response.embeddings[0].values;
-    } catch (err: any) {
-      this.logger.error(`Gemini embedding error: ${err.message}`);
-      return null;
-    }
+    return this.provider.embed(text, taskType);
   }
 
   // ── Private helpers ───────────────────────────────────────────────────────
@@ -290,7 +275,7 @@ export class EmbeddingService implements OnModuleInit {
 
     // Generate embedding
     const vector = await this.generateEmbedding(textToEmbed, 'RETRIEVAL_DOCUMENT');
-    if (!vector) throw new Error('Gemini returned null embedding');
+    if (!vector) throw new Error('Embedding provider returned null');
 
     const vectorLiteral = `[${vector.join(',')}]`;
 
