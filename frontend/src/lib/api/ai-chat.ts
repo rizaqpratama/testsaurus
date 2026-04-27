@@ -96,6 +96,7 @@ export type StreamEvent =
       pendingTestCaseUpdate?: PendingTestCaseUpdatePayload;
     }
   }
+  | { type: 'interrupt'; data: { payload: PendingProposalsPayload } }
   | { type: 'error'; data: { message: string } };
 
 function parseSSEEvent(raw: string): StreamEvent | null {
@@ -150,6 +151,45 @@ export async function* streamMessage(
     }
   }
 
+  if (buffer.trim()) {
+    const event = parseSSEEvent(buffer);
+    if (event) yield event;
+  }
+}
+
+export async function* resumeSession(
+  sessionId: number,
+  decision: 'approved' | 'rejected',
+): AsyncGenerator<StreamEvent> {
+  const res = await fetch(`${BASE_URL}/ai/sessions/${sessionId}/resume`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
+    body: JSON.stringify({ decision }),
+  });
+
+  if (!res.ok || !res.body) {
+    const json = await res.json().catch(() => ({}));
+    const message = (json as any)?.error?.message ?? `Resume failed with status ${res.status}`;
+    yield { type: 'error', data: { message } };
+    return;
+  }
+
+  const reader = res.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = '';
+
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    buffer += decoder.decode(value, { stream: true });
+    const parts = buffer.split('\n\n');
+    buffer = parts.pop() ?? '';
+    for (const part of parts) {
+      if (!part.trim()) continue;
+      const event = parseSSEEvent(part);
+      if (event) yield event;
+    }
+  }
   if (buffer.trim()) {
     const event = parseSSEEvent(buffer);
     if (event) yield event;

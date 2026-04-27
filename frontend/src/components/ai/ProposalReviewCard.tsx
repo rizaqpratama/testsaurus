@@ -26,10 +26,12 @@ export default function ProposalReviewCard({
   payload,
   projectId,
   onDismiss,
+  onSuccess,
 }: {
   payload: PendingProposalsPayload;
   projectId: number;
   onDismiss: () => void;
+  onSuccess?: () => void;
 }) {
   const [proposals, setProposals] = useState<EditableProposal[]>(() =>
     payload.proposals.map((proposal) => ({ ...proposal, selected: true })),
@@ -89,6 +91,7 @@ export default function ProposalReviewCard({
 
     setCreatedTcs(created);
     setCreating(false);
+    onSuccess?.();
   }
 
   return (

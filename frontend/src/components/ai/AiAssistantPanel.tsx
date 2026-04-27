@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type MouseEvent } from 'react';
 import { usePathname } from 'next/navigation';
 import { useAppStore } from '@/store';
-import { aiChatApi, streamMessage } from '@/lib/api/ai-chat';
+import { aiChatApi, streamMessage, resumeSession } from '@/lib/api/ai-chat';
 import type {
   ChatMessage,
   ChatSession,
@@ -45,6 +45,7 @@ export default function AiAssistantPanel() {
   const [pendingTestRunMap, setPendingTestRunMap] = useState<Map<number, PendingTestRunPayload>>(new Map());
   const [pendingTestCaseUpdateMap, setPendingTestCaseUpdateMap] = useState<Map<number, PendingTestCaseUpdatePayload>>(new Map());
   const [regeneratingMessageId, setRegeneratingMessageId] = useState<number | null>(null);
+  const [interruptedSession, setInterruptedSession] = useState<{ sessionId: number; payload: PendingProposalsPayload; messageId: number } | null>(null);
 
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
@@ -69,6 +70,7 @@ export default function AiAssistantPanel() {
     setPendingFolderOptionsMap(new Map());
     setPendingTestRunMap(new Map());
     setPendingTestCaseUpdateMap(new Map());
+    setInterruptedSession(null);
   }, []);
 
   const loadSessions = useCallback(async () => {
@@ -201,6 +203,23 @@ export default function AiAssistantPanel() {
               setActiveSession((session) => (session ? { ...session, title: trimmed.slice(0, 80) } : session));
             }
           }
+        } else if (event.type === 'interrupt') {
+          const payload = (event as any).data.payload as PendingProposalsPayload;
+          const interruptMsgId = Date.now();
+          setStreamingContent('');
+          setStreamingStatus(null);
+          setMessages((prev) => [...prev, {
+            id: interruptMsgId,
+            role: 'assistant',
+            content: `Generated ${payload.proposals.length} test case proposal(s) for folder "${payload.folderName}". Please review below.`,
+            references: null,
+            knowledgeReferences: null,
+            createdAt: new Date().toISOString(),
+            feedback: null,
+          }]);
+          setPendingProposalsMap((prev) => { const next = new Map(prev); next.set(interruptMsgId, payload); return next; });
+          setInterruptedSession({ sessionId: sessionId!, payload, messageId: interruptMsgId });
+          break;
         } else if (event.type === 'error') {
           setMessages((prev) => [...prev, {
             id: Date.now() + 1,
@@ -316,6 +335,68 @@ export default function AiAssistantPanel() {
       setRegeneratingMessageId(null);
     }
   }, []);
+
+  const handleProposalDecision = useCallback(async (decision: 'approved' | 'rejected') => {
+    if (!interruptedSession) return;
+    const { sessionId } = interruptedSession;
+    setInterruptedSession(null);
+    setLoading(true);
+    setStreamingContent('');
+    setStreamingStatus(null);
+
+    try {
+      let fullContent = '';
+      for await (const event of resumeSession(sessionId, decision)) {
+        if (event.type === 'token') {
+          fullContent += event.data.text;
+          setStreamingContent(fullContent);
+          setStreamingStatus(null);
+        } else if (event.type === 'status') {
+          setStreamingStatus(event.data.text);
+        } else if (event.type === 'done') {
+          const { messageId, references, knowledgeReferences } = event.data;
+          setMessages((prev) => [...prev, {
+            id: messageId,
+            role: 'assistant',
+            content: fullContent,
+            references: references?.length > 0 ? references : null,
+            knowledgeReferences: knowledgeReferences?.length > 0 ? knowledgeReferences : null,
+            createdAt: new Date().toISOString(),
+            feedback: null,
+          }]);
+          setStreamingContent('');
+          setStreamingStatus(null);
+        } else if (event.type === 'error') {
+          setMessages((prev) => [...prev, {
+            id: Date.now() + 1,
+            role: 'assistant',
+            content: event.data.message,
+            references: null,
+            knowledgeReferences: null,
+            createdAt: new Date().toISOString(),
+            feedback: null,
+          }]);
+          setStreamingContent('');
+          setStreamingStatus(null);
+        }
+      }
+    } catch (err: any) {
+      setMessages((prev) => [...prev, {
+        id: Date.now() + 1,
+        role: 'assistant',
+        content: err?.message ?? 'Something went wrong. Please try again.',
+        references: null,
+        knowledgeReferences: null,
+        createdAt: new Date().toISOString(),
+        feedback: null,
+      }]);
+      setStreamingContent('');
+      setStreamingStatus(null);
+    } finally {
+      setLoading(false);
+      setStreamingStatus(null);
+    }
+  }, [interruptedSession]);
 
   const handleKeyDown = useCallback((event: KeyboardEvent<HTMLTextAreaElement>) => {
     if (event.key === 'Enter' && !event.shiftKey) {
@@ -493,13 +574,17 @@ export default function AiAssistantPanel() {
                       <ProposalReviewCard
                         payload={pendingProposalsMap.get(message.id)!}
                         projectId={projectId}
-                        onDismiss={() =>
+                        onSuccess={interruptedSession?.messageId === message.id ? () => handleProposalDecision('approved') : undefined}
+                        onDismiss={() => {
                           setPendingProposalsMap((prev) => {
                             const next = new Map(prev);
                             next.delete(message.id);
                             return next;
-                          })
-                        }
+                          });
+                          if (interruptedSession?.messageId === message.id) {
+                            handleProposalDecision('rejected');
+                          }
+                        }}
                       />
                     )}
                     {message.role === 'assistant' && pendingTestRunMap.has(message.id) && (
@@ -573,8 +658,8 @@ export default function AiAssistantPanel() {
                     value={input}
                     onChange={(event) => setInput(event.target.value)}
                     onKeyDown={handleKeyDown}
-                    placeholder="Ask anything or paste AC to generate test cases…"
-                    disabled={loading}
+                    placeholder={interruptedSession ? 'Review the proposals above before continuing…' : 'Ask anything or paste AC to generate test cases…'}
+                    disabled={loading || !!interruptedSession}
                     className="max-h-24 flex-1 resize-none overflow-y-auto bg-transparent text-sm leading-5 text-gray-900 outline-none placeholder:text-gray-400 dark:text-gray-100"
                     style={{ height: '20px' }}
                     onInput={(event) => {
@@ -585,7 +670,7 @@ export default function AiAssistantPanel() {
                   />
                   <button
                     onClick={() => sendMessage(input)}
-                    disabled={!input.trim() || loading}
+                    disabled={!input.trim() || loading || !!interruptedSession}
                     className="shrink-0 text-brand-600 transition-colors hover:text-brand-700 disabled:text-gray-300 dark:text-brand-400 dark:disabled:text-gray-600"
                   >
                     <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">

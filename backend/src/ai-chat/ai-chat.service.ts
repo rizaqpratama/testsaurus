@@ -19,6 +19,7 @@ import { AiChatFeedback } from './ai-chat-feedback.entity';
 import { AppManualService } from './app-manual.service';
 import { PromptComposerService } from './prompt-composer.service';
 import { PROMPT_VERSION } from './prompt-skills';
+import { ChatGraphService } from './graph/chat-graph.service';
 
 export interface ChatSessionDto {
   id: number;
@@ -102,6 +103,7 @@ export type StreamEvent =
   | { type: 'status'; data: { text: string } }
   | { type: 'clear_tokens'; data: Record<string, never> }
   | { type: 'done'; data: Omit<SendMessageResult, 'reply'> }
+  | { type: 'interrupt'; data: { payload: PendingProposalsPayload } }
   | { type: 'error'; data: { message: string } };
 
 interface AgentLoopResult {
@@ -181,6 +183,7 @@ export class AiChatService {
     private readonly appManualService: AppManualService,
     private readonly testCasesService: TestCasesService,
     private readonly promptComposer: PromptComposerService,
+    private readonly chatGraph: ChatGraphService,
     @InjectRepository(AiChatSession)
     private readonly sessionRepo: Repository<AiChatSession>,
     @InjectRepository(AiChatMessage)
@@ -424,7 +427,7 @@ export class AiChatService {
     return { reply, references, knowledgeReferences, messageId: assistantMsg.id, pendingProposals, pendingFolderOptions, pendingTestRun, pendingTestCaseUpdate };
   }
 
-  // ── Streaming send ────────────────────────────────────────────────────────
+  // ── Streaming send (LangGraph) ────────────────────────────────────────────
 
   async *sendMessageStream(
     sessionId: number,
@@ -432,7 +435,7 @@ export class AiChatService {
     content: string,
     context?: { testCaseId?: number; pathname?: string },
   ): AsyncGenerator<StreamEvent> {
-    if (!this.isEnabled) {
+    if (!this.chatGraph.isReady) {
       yield { type: 'error', data: { message: 'AI chat not available — GOOGLE_API_KEY not set' } };
       return;
     }
@@ -444,80 +447,140 @@ export class AiChatService {
     await this.messageRepo.save(this.messageRepo.create({ sessionId, role: 'user', content }));
 
     const history = await this.messageRepo.find({ where: { sessionId }, order: { createdAt: 'ASC' } });
-    const contents: Content[] = await this.compressHistory(history);
+    const jiraCreds = await this.resolveJiraCreds(userId);
+    const systemPrompt = await this.promptComposer.compose({ userMessage: content, pathname: context?.pathname });
 
+    // Build enriched user message with context hints
+    let enrichedContent = content;
     if (context?.testCaseId) {
       const tc = await this.fetchTestCaseById(context.testCaseId, session.projectId);
-      const hint = tc
-        ? `[Context: user is currently viewing this test case]\nrefId: ${tc.refId}\ntitle: ${tc.title}\ncontent:\n${tc.content}\n\n`
-        : `[Context: user is currently viewing test case ID ${context.testCaseId}]\n`;
-      const last = contents[contents.length - 1];
-      last.parts = [{ text: hint + (last.parts?.[0]?.text ?? '') }];
+      if (tc) {
+        enrichedContent = `[Context: user is currently viewing this test case]\nrefId: ${tc.refId}\ntitle: ${tc.title}\ncontent:\n${tc.content}\n\n${content}`;
+      }
     }
-
     if (context?.pathname && this.shouldInjectPageGuide(content)) {
-      const pageHint = this.buildPageGuideHint(context.pathname);
-      const last = contents[contents.length - 1];
-      last.parts = [{ text: pageHint + (last.parts?.[0]?.text ?? '') }];
+      enrichedContent = this.buildPageGuideHint(context.pathname) + enrichedContent;
     }
-
     const manualHint = this.appManualService.getContextForPrompt(content, context?.pathname);
-    if (manualHint) {
-      const last = contents[contents.length - 1];
-      last.parts = [{ text: manualHint + (last.parts?.[0]?.text ?? '') }];
-    }
+    if (manualHint) enrichedContent = manualHint + enrichedContent;
 
-    const jiraCreds = await this.resolveJiraCreds(userId);
-    const prompt = await this.promptComposer.compose({ userMessage: content, pathname: context?.pathname });
+    // Retrieve pending proposals for the refine_proposals tool
+    const cachedEntry = this.pendingProposalCache.get(sessionId);
+    const pendingProposals = cachedEntry && cachedEntry.expiresAt > Date.now() ? cachedEntry.payload : undefined;
 
     let fullReply = '';
-    let loopResult: AgentLoopResult = { reply: '', references: [], knowledgeReferences: [] };
+    let interrupted = false;
+    let doneData: Omit<SendMessageResult, 'reply'> | null = null;
 
-    try {
-      for await (const event of this.runAgentLoopStream(
-        session.projectId, sessionId, contents, userId, content, prompt, context?.testCaseId, jiraCreds,
-      )) {
-        if (event.type === 'token') {
-          fullReply += event.data.text;
-        } else if (event.type === 'clear_tokens') {
-          fullReply = '';
-        } else if (event.type === '_result' as any) {
-          loopResult = (event as any).data as AgentLoopResult;
-          continue;
-        }
+    for await (const event of this.chatGraph.stream(
+      sessionId,
+      enrichedContent,
+      systemPrompt,
+      history,
+      {
+        projectId: session.projectId,
+        actorId: userId,
+        jiraCreds,
+        activeTestCaseId: context?.testCaseId,
+        pendingProposals,
+        acText: cachedEntry?.acText,
+        profileId: cachedEntry?.profileId,
+      },
+    )) {
+      if (event.type === 'token') {
+        fullReply += event.data.text;
         yield event;
+      } else if (event.type === 'status') {
+        yield event;
+      } else if (event.type === 'interrupt') {
+        interrupted = true;
+        if ((event as any).data?.payload) {
+          const payload = (event as any).data.payload as PendingProposalsPayload;
+          this.pendingProposalCache.set(sessionId, {
+            payload,
+            expiresAt: Date.now() + AiChatService.PROPOSAL_CACHE_TTL_MS,
+            acText: pendingProposals?.proposals ? cachedEntry?.acText ?? '' : '',
+          });
+        }
+        yield event as any;
+        return;
+      } else if (event.type === 'done') {
+        doneData = event.data;
+      } else if (event.type === 'error') {
+        yield event;
+        return;
       }
-    } catch (err: any) {
-      yield { type: 'error', data: { message: err.message ?? 'Stream error' } };
-      return;
     }
+
+    if (!doneData && !interrupted) return;
 
     const assistantMsg = await this.messageRepo.save(
       this.messageRepo.create({
         sessionId,
         role: 'assistant',
         content: fullReply,
-        references: loopResult.references.length > 0 ? loopResult.references : null,
-        knowledgeReferences: loopResult.knowledgeReferences.length > 0 ? loopResult.knowledgeReferences : null,
+        references: doneData?.references?.length ? doneData.references : null,
+        knowledgeReferences: doneData?.knowledgeReferences?.length ? doneData.knowledgeReferences : null,
         promptVersion: PROMPT_VERSION,
       }),
     );
 
     await this.sessionRepo.update(sessionId, { updatedAt: new Date() });
-    if (!session.title) this.generateAndSaveTitle(sessionId, content, fullReply);
+    if (!session.title) {
+      this.chatGraph.generateTitle(content, fullReply).then((title) => {
+        if (title) this.sessionRepo.update(sessionId, { title });
+      });
+    }
 
     yield {
       type: 'done',
       data: {
+        ...doneData,
         messageId: assistantMsg.id,
-        references: loopResult.references,
-        knowledgeReferences: loopResult.knowledgeReferences,
-        ...(loopResult.pendingProposals ? { pendingProposals: loopResult.pendingProposals } : {}),
-        ...(loopResult.pendingFolderOptions ? { pendingFolderOptions: loopResult.pendingFolderOptions } : {}),
-        ...(loopResult.pendingTestRun ? { pendingTestRun: loopResult.pendingTestRun } : {}),
-        ...(loopResult.pendingTestCaseUpdate ? { pendingTestCaseUpdate: loopResult.pendingTestCaseUpdate } : {}),
-      },
+      } as Omit<SendMessageResult, 'reply'>,
     };
+  }
+
+  // ── Resume after interrupt ────────────────────────────────────────────────
+
+  async *resumeMessageStream(
+    sessionId: number,
+    userId: number,
+    decision: 'approved' | 'rejected',
+  ): AsyncGenerator<StreamEvent> {
+    const session = await this.sessionRepo.findOne({ where: { id: sessionId } });
+    if (!session) { yield { type: 'error', data: { message: 'Session not found' } }; return; }
+    if (session.userId !== userId) { yield { type: 'error', data: { message: 'Not your session' } }; return; }
+
+    let fullReply = '';
+    let doneData: Omit<SendMessageResult, 'reply'> | null = null;
+
+    for await (const event of this.chatGraph.resume(sessionId, decision)) {
+      if (event.type === 'token') {
+        fullReply += event.data.text;
+        yield event;
+      } else if (event.type === 'done') {
+        doneData = event.data;
+      } else {
+        yield event;
+      }
+    }
+
+    if (!doneData) return;
+
+    const assistantMsg = await this.messageRepo.save(
+      this.messageRepo.create({
+        sessionId,
+        role: 'assistant',
+        content: fullReply,
+        references: doneData.references?.length ? doneData.references : null,
+        knowledgeReferences: doneData.knowledgeReferences?.length ? doneData.knowledgeReferences : null,
+        promptVersion: PROMPT_VERSION,
+      }),
+    );
+
+    await this.sessionRepo.update(sessionId, { updatedAt: new Date() });
+    yield { type: 'done', data: { ...doneData, messageId: assistantMsg.id } };
   }
 
   private async *runAgentLoopStream(
