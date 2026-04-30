@@ -17,6 +17,9 @@ import { AiChatMessage } from '../ai-chat/ai-chat-message.entity';
 import { AiChatFeedback } from '../ai-chat/ai-chat-feedback.entity';
 import { AuditLog } from '../audit-log/audit-log.entity';
 import { CucumberMigrationSkip } from '../cucumber-import/cucumber-migration-skip.entity';
+import { PromptVersion } from '../prompt-templates/prompt-version.entity';
+import { PromptBlock } from '../prompt-templates/prompt-block.entity';
+import { ApiKey } from '../users/api-key.entity';
 
 export const AppDataSource = new DataSource({
   type: 'postgres',
@@ -44,6 +47,9 @@ export const AppDataSource = new DataSource({
     AiChatFeedback,
     AuditLog,
     CucumberMigrationSkip,
+    PromptVersion,
+    PromptBlock,
+    ApiKey,
   ],
   migrations: ['src/database/migrations/*.ts'],
   synchronize: false,
