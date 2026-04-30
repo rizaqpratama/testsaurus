@@ -24,7 +24,7 @@ export const aiGenerationApi = {
   fetchJiraTicket: (projectId: number, ticketId: string) =>
     api.get<ApiResponse<JiraTicket>>(`/projects/${projectId}/jira/tickets/${encodeURIComponent(ticketId)}`),
 
-  generate: (projectId: number, body: { acText: string; ticketRef?: string; profileId?: number }) =>
+  generate: (projectId: number, body: { acText: string; ticketRef?: string; profileId?: number; folderId?: number }) =>
     api.post<ApiResponse<{ proposals: ProposedTestCase[]; suggestedBackground: string | null }>>(`/projects/${projectId}/ai/generate`, body),
 
   generateFromJira: (projectId: number, ticketId: string, profileId?: number) =>

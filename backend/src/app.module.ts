@@ -19,6 +19,7 @@ import { AiChatModule } from './ai-chat/ai-chat.module';
 import { GuardsModule } from './common/guards/guards.module';
 import { AuditLogModule } from './audit-log/audit-log.module';
 import { CucumberImportModule } from './cucumber-import/cucumber-import.module';
+import { PromptTemplatesModule } from './prompt-templates/prompt-templates.module';
 
 @Module({
   controllers: [AppController],
@@ -35,6 +36,7 @@ import { CucumberImportModule } from './cucumber-import/cucumber-import.module';
     GenerationProfilesModule,
     ProductKnowledgeModule,
     AiGenerationModule,
+    PromptTemplatesModule,
     AiChatModule,
     UsersModule,
     ProjectsModule,

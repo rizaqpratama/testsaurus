@@ -20,6 +20,8 @@ import { AiChatMessage } from '../ai-chat/ai-chat-message.entity';
 import { AiChatFeedback } from '../ai-chat/ai-chat-feedback.entity';
 import { AuditLog } from '../audit-log/audit-log.entity';
 import { CucumberMigrationSkip } from '../cucumber-import/cucumber-migration-skip.entity';
+import { PromptVersion } from '../prompt-templates/prompt-version.entity';
+import { PromptBlock } from '../prompt-templates/prompt-block.entity';
 import { ApiKey } from '../users/api-key.entity';
 
 @Module({
@@ -33,7 +35,7 @@ import { ApiKey } from '../users/api-key.entity';
         username: config.get('DB_USERNAME', 'testsaurus_dev'),
         password: config.get('DB_PASSWORD', 'testsaurus_dev'),
         database: config.get('DB_NAME', 'testsaurus'),
-        entities: [Project, Folder, TestCase, TestCaseMetadata, Tag, TestRun, TestRunItem, TestRunArtifact, User, ProjectMember, Role, GenerationProfile, KnowledgeDocument, AiChatSession, AiChatMessage, AiChatFeedback, AuditLog, CucumberMigrationSkip, ApiKey],
+        entities: [Project, Folder, TestCase, TestCaseMetadata, Tag, TestRun, TestRunItem, TestRunArtifact, User, ProjectMember, Role, GenerationProfile, KnowledgeDocument, AiChatSession, AiChatMessage, AiChatFeedback, AuditLog, CucumberMigrationSkip, PromptVersion, PromptBlock, ApiKey],
         synchronize: true,
         logger: config.get('NODE_ENV') !== 'production' ? new QueryLogger() : undefined,
         logging: false,

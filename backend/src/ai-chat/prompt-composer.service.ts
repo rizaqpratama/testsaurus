@@ -1,5 +1,6 @@
-import { Injectable } from '@nestjs/common';
-import { BASE_SKILL, PROMPT_SKILLS } from './prompt-skills';
+import { Injectable, Logger } from '@nestjs/common';
+import { BASE_SKILL, PROMPT_SKILLS, PROMPT_VERSION } from './prompt-skills';
+import { PromptTemplatesService } from '../prompt-templates/prompt-templates.service';
 
 interface ComposeInput {
   userMessage: string;
@@ -8,19 +9,31 @@ interface ComposeInput {
 
 @Injectable()
 export class PromptComposerService {
-  compose(input: ComposeInput): string {
+  private readonly logger = new Logger(PromptComposerService.name);
+
+  constructor(private readonly promptTemplates: PromptTemplatesService) {}
+
+  async compose(input: ComposeInput): Promise<string> {
     const msg = (input.userMessage || '').toLowerCase();
     const p = (input.pathname || '').toLowerCase();
 
     const selected = new Set<string>(['core', 'knowledge']);
 
-    if (this.isGenerationIntent(msg)) selected.add('generation');
+    if (this.isGenerationIntent(msg) || this.isRefinementIntent(msg)) selected.add('generation');
     if (this.isPageGuidanceIntent(msg, p)) selected.add('pageGuidance');
     if (this.isDeletionIntent(msg)) selected.add('deletion');
 
-    const sections = [BASE_SKILL];
-    for (const key of selected) {
-      sections.push(PROMPT_SKILLS[key]);
+    const skillKeys = [...selected];
+
+    const dbBlocks = await this.promptTemplates.getActiveBlocks();
+    const source = dbBlocks ? 'db' : 'fallback';
+    this.logger.debug(`Prompt v${PROMPT_VERSION} — skills: ${skillKeys.join(', ')} (${source})`);
+
+    const baseSkill = dbBlocks?.['base'] ?? BASE_SKILL;
+    const sections = [baseSkill];
+    for (const key of skillKeys) {
+      const block = dbBlocks?.[key] ?? PROMPT_SKILLS[key];
+      if (block) sections.push(block);
     }
 
     return sections.join('\n\n');
@@ -33,6 +46,12 @@ export class PromptComposerService {
 
   private isPageGuidanceIntent(message: string, pathname: string): boolean {
     const hints = ['how to use', 'this page', 'where to click', 'guide me', 'how do i'];
+    return hints.some((h) => message.includes(h));
+  }
+
+  private isRefinementIntent(message: string): boolean {
+    const hints = ['refine', 'revise', 'change the proposal', 'update the proposal', 'modify the scenario',
+      'add a negative', 'add negative', 'more detail', 'make it more', 'remove scenario', 'remove the last'];
     return hints.some((h) => message.includes(h));
   }
 
