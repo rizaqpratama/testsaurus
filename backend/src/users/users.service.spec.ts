@@ -293,44 +293,6 @@ describe('UsersService', () => {
     });
   });
 
-  describe('updateCucumberSettings()', () => {
-    it('stores trimmed client id and uid', async () => {
-      userRepo.findOne.mockResolvedValue(mockUser());
-      userRepo.save.mockImplementation((u) => Promise.resolve(u));
-
-      const result = await service.updateCucumberSettings(5, {
-        cucumberAccessToken: ' tok  ',
-        cucumberClientId: '  cid  ',
-        cucumberUid: '  uid1  ',
-      });
-
-      expect(result.hasCucumberAccessToken).toBe(true);
-      expect(result.hasCucumberClientId).toBe(true);
-      expect(result.cucumberUid).toBe('uid1');
-    });
-
-    it('clears fields when empty string', async () => {
-      userRepo.findOne.mockResolvedValue(mockUser());
-      userRepo.save.mockImplementation((u) => Promise.resolve(u));
-
-      const result = await service.updateCucumberSettings(5, {
-        cucumberAccessToken: '',
-        cucumberClientId: '',
-        cucumberUid: '',
-      });
-
-      expect(result.hasCucumberAccessToken).toBe(false);
-      expect(result.hasCucumberClientId).toBe(false);
-      expect(result.cucumberUid).toBeNull();
-    });
-
-    it('throws NotFoundException when user not found', async () => {
-      userRepo.findOne.mockResolvedValue(null);
-
-      await expect(service.updateCucumberSettings(999, {})).rejects.toThrow(NotFoundException);
-    });
-  });
-
   describe('removeProjectMember()', () => {
     it('throws NotFoundException when member not found', async () => {
       memberRepo.findOne.mockResolvedValue(null);

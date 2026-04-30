@@ -6,8 +6,9 @@ import { FoldersService, FolderNode } from './folders.service';
 import { Folder } from './folder.entity';
 import { AuditLogService } from '../audit-log/audit-log.service';
 
+const fixedDate = new Date('2026-04-30T06:23:55.561Z');
 const mockFolder = (overrides: Partial<Folder> = {}): Folder =>
-  ({ id: 1, name: 'Folder', description: null, background: null, projectId: 10, parentId: null, position: 0, createdAt: new Date(), updatedAt: new Date(), ...overrides } as Folder);
+  ({ id: 1, name: 'Folder', description: null, background: null, projectId: 10, parentId: null, position: 0, createdAt: fixedDate, updatedAt: fixedDate, ...overrides } as Folder);
 
 const mockAuditLog = () => ({
   log: jest.fn(),

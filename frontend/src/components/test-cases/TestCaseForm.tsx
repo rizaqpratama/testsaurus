@@ -173,6 +173,7 @@ export default function TestCaseForm({ projectId, testCase, initialFolderId }: T
               onClick={() => setShowCreateFolder(true)}
               className="self-start text-xs text-indigo-600 hover:text-indigo-800 mt-1"
               data-testid="test-case-form-new-folder-btn"
+              aria-label="Create new folder"
             >
               + New folder
             </button>

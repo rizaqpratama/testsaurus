@@ -502,7 +502,7 @@ export class ProductKnowledgeService implements OnModuleInit {
       throw new ServiceUnavailableException(`Confluence API returned ${res.status}: ${text.slice(0, 200)}`);
     }
 
-    const body = await res.json();
+    const body = await res.json() as { body?: { storage?: { value?: string } }; title?: string };
     const rawHtml: string = body?.body?.storage?.value ?? '';
     const title: string = body?.title ?? '';
     return `# ${title}\n\n${this.confluenceParser.convert(rawHtml)}`;

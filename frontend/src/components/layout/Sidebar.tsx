@@ -194,6 +194,8 @@ function NavItem({
           <button
             onClick={() => setExpanded((v) => !v)}
             className="text-gray-400 shrink-0 -ml-1"
+            data-testid="nav-expand"
+            aria-label={expanded ? 'Collapse section' : 'Expand section'}
           >
             <IconChevron className={cn('w-3 h-3 transition-transform', expanded && 'rotate-90')} />
           </button>
@@ -273,6 +275,7 @@ function ProjectNav({ project, folders, isSuperAdmin }: {
               className="flex items-center gap-1.5 pl-3 py-1 text-xs text-gray-400 dark:text-gray-600 hover:text-brand-500 dark:hover:text-brand-400 w-full"
               onClick={() => openModal('create-folder', { projectId: project.id })}
               data-testid="sidebar-add-folder"
+              aria-label="Add folder"
             >
               <svg className="w-3 h-3" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />

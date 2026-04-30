@@ -5,7 +5,7 @@ import { useRouter, useParams } from 'next/navigation';
 import Link from 'next/link';
 import { useAppStore } from '@/store';
 import { promptTemplatesApi, PromptVersionDetail, PromptBlockSummary } from '@/lib/api/prompt-templates';
-import { Spinner } from '@/components/ui/Spinner';
+import Spinner from '@/components/ui/Spinner';
 
 export default function AdminPromptDetailPage() {
   const router = useRouter();
