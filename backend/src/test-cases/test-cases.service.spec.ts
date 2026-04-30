@@ -1,0 +1,185 @@
+import { Test, TestingModule } from '@nestjs/testing';
+import { getRepositoryToken } from '@nestjs/typeorm';
+import { NotFoundException, BadRequestException } from '@nestjs/common';
+import { DataSource } from 'typeorm';
+import { CACHE_MANAGER } from '@nestjs/cache-manager';
+import { TestCasesService } from './test-cases.service';
+import { TestCase } from './test-case.entity';
+import { TestCaseMetadata } from './test-case-metadata.entity';
+import { Tag } from '../tags/tag.entity';
+import { Folder } from '../folders/folder.entity';
+import { Project } from '../projects/project.entity';
+import { User } from '../users/user.entity';
+
+const FIXED_DATE = new Date('2026-01-01T00:00:00.000Z');
+
+const mockTc = (overrides: Partial<TestCase> = {}): TestCase =>
+  ({ id: 1, title: 'Test Case', content: 'Given I am a user', refId: 'TC-1', status: 'draft', priority: 'medium', isEmbedded: false, folderId: 1, projectId: 10, tags: [], metadata: [], createdAt: FIXED_DATE, updatedAt: FIXED_DATE, ...overrides } as TestCase);
+
+const mockUser = (isSuperAdmin = false): User =>
+  ({ id: 5, email: 't@t.com', name: 'T', auth0Sub: 'auth0|1', isSuperAdmin, picture: null, jiraToken: null, jiraBaseUrl: null, confluenceToken: null, confluenceBaseUrl: null, confluenceEmail: null, createdAt: new Date(), updatedAt: new Date(), projectMembers: [] } as User);
+
+const sharedQueryBuilder = {
+  leftJoinAndSelect: jest.fn().mockReturnThis(),
+  leftJoin: jest.fn().mockReturnThis(),
+  andWhere: jest.fn().mockReturnThis(),
+  where: jest.fn().mockReturnThis(),
+  orderBy: jest.fn().mockReturnThis(),
+  skip: jest.fn().mockReturnThis(),
+  take: jest.fn().mockReturnThis(),
+  getManyAndCount: jest.fn().mockResolvedValue([[], 0]),
+};
+
+const makeRepo = () => ({
+  find: jest.fn(),
+  findOne: jest.fn(),
+  save: jest.fn(),
+  remove: jest.fn(),
+  create: jest.fn((d) => d),
+  findByIds: jest.fn(),
+  createQueryBuilder: jest.fn(() => ({ ...sharedQueryBuilder })),
+});
+
+describe('TestCasesService', () => {
+  let service: TestCasesService;
+  let repo: ReturnType<typeof makeRepo>;
+  let metaRepo: ReturnType<typeof makeRepo>;
+  let tagRepo: ReturnType<typeof makeRepo>;
+  let folderRepo: ReturnType<typeof makeRepo>;
+  let dataSource: { transaction: jest.Mock; getRepository: jest.Mock };
+  let cache: { get: jest.Mock; set: jest.Mock; del: jest.Mock };
+  let embeddingService: { scheduleEmbed: jest.Mock; isEnabled: jest.Mock };
+  let semanticSearchService: { isEnabled: jest.Mock };
+  let auditLog: { log: jest.Mock };
+
+  beforeEach(async () => {
+    repo = makeRepo();
+    metaRepo = makeRepo();
+    tagRepo = makeRepo();
+    folderRepo = makeRepo();
+    cache = { get: jest.fn(), set: jest.fn().mockResolvedValue(undefined), del: jest.fn().mockResolvedValue(undefined) };
+    dataSource = {
+      transaction: jest.fn(),
+      getRepository: jest.fn().mockReturnValue({ find: jest.fn().mockResolvedValue([]) }),
+    };
+    embeddingService = { scheduleEmbed: jest.fn(), isEnabled: jest.fn().mockReturnValue(false) };
+    semanticSearchService = { isEnabled: jest.fn().mockReturnValue(false) };
+    auditLog = { log: jest.fn() };
+
+    const module: TestingModule = await Test.createTestingModule({
+      providers: [
+        TestCasesService,
+        { provide: getRepositoryToken(TestCase), useValue: repo },
+        { provide: getRepositoryToken(TestCaseMetadata), useValue: metaRepo },
+        { provide: getRepositoryToken(Tag), useValue: tagRepo },
+        { provide: getRepositoryToken(Folder), useValue: folderRepo },
+        { provide: DataSource, useValue: dataSource },
+        { provide: CACHE_MANAGER, useValue: cache },
+        { provide: 'EmbeddingService', useValue: embeddingService },
+        { provide: 'SemanticSearchService', useValue: semanticSearchService },
+        { provide: 'AuditLogService', useValue: auditLog },
+      ],
+    }).compile();
+
+    service = module.get<TestCasesService>(TestCasesService);
+  });
+
+  describe('findOne()', () => {
+    it('returns test case when found', async () => {
+      repo.findOne.mockResolvedValue(mockTc());
+
+      const result = await service.findOne(1);
+
+      expect(result).toEqual(mockTc());
+    });
+
+    it('throws NotFoundException when not found', async () => {
+      repo.findOne.mockResolvedValue(null);
+
+      await expect(service.findOne(999)).rejects.toThrow(NotFoundException);
+    });
+  });
+
+  describe('search() — project-scoped', () => {
+    it('returns cached results on cache hit', async () => {
+      const cached = { data: [mockTc()], meta: { page: 1, limit: 20, total: 1, pages: 1 } } as any;
+      cache.get.mockImplementation((key: string) => {
+        if (key.startsWith('tc:gen:')) return Promise.resolve(0);
+        return Promise.resolve(cached);
+      });
+
+      const result = await service.search({ projectId: 10 }, null);
+
+      expect(result).toEqual(cached);
+      expect(repo.createQueryBuilder).not.toHaveBeenCalled();
+    });
+
+    it('queries DB and caches on cache miss', async () => {
+      // Return null for all cache keys so the service falls through to DB
+      cache.get.mockResolvedValue(null);
+      const qb = repo.createQueryBuilder();
+      qb.getManyAndCount.mockResolvedValue([[mockTc()], 1]);
+
+      const result = await service.search({ projectId: 10 }, null) as any;
+
+      expect(result.data).toHaveLength(1);
+      expect(cache.set).toHaveBeenCalled();
+    });
+
+    it('applies folderId filter', async () => {
+      cache.get.mockResolvedValue(null);
+      const qb = repo.createQueryBuilder();
+      qb.getManyAndCount.mockResolvedValue([[], 0]);
+
+      await service.search({ projectId: 10, folderId: 5 }, null);
+
+      expect(qb.andWhere).toHaveBeenCalled();
+    });
+  });
+
+  describe('search() — global search', () => {
+    it('returns empty for non-super-admin with no project memberships', async () => {
+      dataSource.getRepository.mockReturnValue({ find: jest.fn().mockResolvedValue([]) });
+
+      const result = await service.search({}, mockUser(false)) as any;
+
+      expect(result.data).toEqual([]);
+    });
+
+    it('allows super-admin to search globally', async () => {
+      cache.get.mockResolvedValue(null);
+      const qb = repo.createQueryBuilder();
+      qb.getManyAndCount.mockResolvedValue([[mockTc()], 1]);
+
+      const result = await service.search({ q: 'test' }, mockUser(true)) as any;
+
+      expect(result.data).toHaveLength(1);
+    });
+  });
+
+  describe('create()', () => {
+    it('throws NotFoundException when folder not found', async () => {
+      folderRepo.findOne.mockResolvedValue(null);
+
+      await expect(service.create(999, { title: 'TC' } as any, { id: null, sub: null })).rejects.toThrow(NotFoundException);
+    });
+
+    it('validates folder exists before creating', async () => {
+      folderRepo.findOne.mockResolvedValue({ id: 1, projectId: 10 });
+      repo.save.mockImplementation((tc) => Promise.resolve({ ...tc, id: 1 }));
+      repo.findOne.mockResolvedValue({ id: 1, title: 'New TC', content: '', refId: 'TC-1', status: 'draft', priority: 'medium', folderId: 1, projectId: 10, tags: [], metadata: [], createdAt: FIXED_DATE, updatedAt: FIXED_DATE });
+
+      await service.create(1, { title: 'New TC', content: '' } as any, { id: null, sub: null });
+
+      expect(folderRepo.findOne).toHaveBeenCalledWith({ where: { id: 1 } });
+    });
+  });
+
+  describe('remove()', () => {
+    it('throws NotFoundException when test case not found', async () => {
+      repo.findOne.mockResolvedValue(null);
+
+      await expect(service.remove(999, { id: null, sub: null })).rejects.toThrow(NotFoundException);
+    });
+  });
+});

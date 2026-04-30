@@ -161,6 +161,7 @@ export default function GenerateFromJiraModal({ open, onClose, projectId, initia
         acText: text,
         ticketRef: ticket?.id,
         profileId: profileId || undefined,
+        folderId: folderId || undefined,
       });
       setProposals(res.data.proposals.map((p) => ({ ...p, selected: true })));
       setSuggestedBackground(res.data.suggestedBackground);

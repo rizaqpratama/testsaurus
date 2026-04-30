@@ -16,6 +16,7 @@ import { GenerationProfilesModule } from '../generation-profiles/generation-prof
 import { JiraModule } from '../jira/jira.module';
 import { UsersModule } from '../users/users.module';
 import { TestCasesModule } from '../test-cases/test-cases.module';
+import { PromptTemplatesModule } from '../prompt-templates/prompt-templates.module';
 
 @Module({
   imports: [
@@ -29,6 +30,7 @@ import { TestCasesModule } from '../test-cases/test-cases.module';
     JiraModule,
     UsersModule,
     TestCasesModule,
+    PromptTemplatesModule,
   ],
   providers: [AiChatService, AppManualService, PromptComposerService],
   controllers: [AiChatController],
