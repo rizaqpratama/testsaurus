@@ -89,6 +89,8 @@ export default function TagSelector({ allTags, selectedIds, onSelect, onDeselect
               type="button"
               onClick={(e) => { e.stopPropagation(); onDeselect(tag.id); }}
               className="leading-none hover:opacity-70"
+              data-testid={`tag-remove-${tag.id}`}
+              aria-label={`Remove tag ${tag.name}`}
             >
               ×
             </button>
@@ -116,6 +118,7 @@ export default function TagSelector({ allTags, selectedIds, onSelect, onDeselect
               type="button"
               onClick={() => toggleTag(tag)}
               className="w-full flex items-center gap-2 px-3 py-2 hover:bg-gray-50 dark:hover:bg-gray-800 text-left"
+              data-testid={`tag-option-${tag.id}`}
             >
               <span className="w-3 h-3 rounded-full shrink-0" style={{ backgroundColor: tag.color }} />
               <span className="flex-1 text-sm text-gray-800 dark:text-gray-200">{tag.name}</span>
@@ -133,6 +136,7 @@ export default function TagSelector({ allTags, selectedIds, onSelect, onDeselect
               onClick={handleCreate}
               disabled={creating}
               className="w-full flex items-center gap-2 px-3 py-2 text-left border-t border-gray-100 dark:border-gray-800 hover:bg-indigo-50 dark:hover:bg-indigo-950/30 disabled:opacity-50"
+              data-testid="tag-create"
             >
               <svg className="w-4 h-4 text-indigo-500 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />

@@ -1,6 +1,7 @@
 'use client';
 
 import { useRouter } from 'next/navigation';
+import { toast } from 'sonner';
 import { useAppStore } from '@/store';
 import Modal from '@/components/ui/Modal';
 import ProjectForm from '@/components/projects/ProjectForm';
@@ -12,7 +13,7 @@ import type { Project, Folder } from '@/types';
 import type { MoveItemPayload } from '@/components/folders/MoveToFolderModal';
 
 export default function GlobalModals() {
-  const { activeModal, modalPayload, closeModal, refreshProjects } = useAppStore();
+  const { activeModal, modalPayload, closeModal, refreshProjects, refreshFolders } = useAppStore();
   const router = useRouter();
 
   const handleProjectSuccess = (_p: Project) => {
@@ -21,9 +22,10 @@ export default function GlobalModals() {
     router.refresh();
   };
 
-  const handleFolderSuccess = (_f: Folder) => {
+  const handleFolderSuccess = (f: Folder) => {
     closeModal();
-    router.refresh();
+    refreshFolders();
+    toast.success(activeModal === 'edit-folder' ? `"${f.name}" updated` : `"${f.name}" created`);
   };
 
   return (

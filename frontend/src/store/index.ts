@@ -36,6 +36,7 @@ interface AppState {
   activeModal: 'create-project' | 'edit-project' | 'create-folder' | 'edit-folder' | 'search' | 'move-item' | 'generate-from-jira' | null;
   modalPayload: unknown;
   projectsVersion: number;
+  foldersVersion: number;
   currentUser: CurrentUser | null;
   userReady: boolean;
   currentProjectScopes: string[];
@@ -48,6 +49,7 @@ interface AppState {
   openModal: (type: AppState['activeModal'], payload?: unknown) => void;
   closeModal: () => void;
   refreshProjects: () => void;
+  refreshFolders: () => void;
   setCurrentUser: (user: CurrentUser | null) => void;
   setCurrentProjectScopes: (scopes: string[]) => void;
   openTab: (tab: Omit<AppTab, 'id'>) => void;
@@ -69,6 +71,7 @@ export const useAppStore = create<AppState>()(
       activeModal: null,
       modalPayload: null,
       projectsVersion: 0,
+      foldersVersion: 0,
       currentUser: null,
       userReady: false,
       currentProjectScopes: [],
@@ -84,6 +87,7 @@ export const useAppStore = create<AppState>()(
         set({ activeModal: type, modalPayload: payload }),
       closeModal: () => set({ activeModal: null, modalPayload: null }),
       refreshProjects: () => set((s) => ({ projectsVersion: s.projectsVersion + 1 })),
+      refreshFolders: () => set((s) => ({ foldersVersion: s.foldersVersion + 1 })),
       setCurrentUser: (user) => set({ currentUser: user, userReady: true }),
       setCurrentProjectScopes: (scopes) => set({ currentProjectScopes: scopes }),
 

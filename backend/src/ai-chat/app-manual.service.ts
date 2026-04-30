@@ -47,14 +47,15 @@ export class AppManualService implements OnModuleInit {
 
   private async loadDocs(): Promise<void> {
     try {
-      const root = process.cwd();
-      const docsDir = join(root, 'docs');
+      // __dirname is backend/src/ai-chat (dev) or backend/dist/ai-chat (prod)
+      // Navigate up 3 levels to reach the monorepo root, then into docs/
+      const docsDir = join(__dirname, '..', '..', '..', '..', 'docs');
       const files = await this.listMarkdownFiles(docsDir);
       const sections: ManualSection[] = [];
 
       for (const file of files) {
         const raw = await fs.readFile(file, 'utf8');
-        sections.push(...this.extractSections(raw, relative(root, file)));
+        sections.push(...this.extractSections(raw, relative(docsDir, file)));
       }
 
       this.sections = sections;

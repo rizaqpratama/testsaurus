@@ -44,6 +44,9 @@ export class AiChatMessage {
   @Column({ type: 'jsonb', nullable: true })
   knowledgeReferences: KnowledgeReference[] | null;
 
+  @Column({ length: 20, nullable: true })
+  promptVersion: string | null;
+
   @CreateDateColumn()
   createdAt: Date;
 }

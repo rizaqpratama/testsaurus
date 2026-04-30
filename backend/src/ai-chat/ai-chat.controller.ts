@@ -7,8 +7,11 @@ import {
   Param,
   Body,
   Req,
+  Res,
   ParseIntPipe,
+  HttpCode,
 } from '@nestjs/common';
+import type { Response } from 'express';
 import { AiChatService } from './ai-chat.service';
 import { RequireScope } from '../common/decorators/require-scope.decorator';
 import { Scope } from '../common/scopes';
@@ -52,6 +55,37 @@ export class AiChatController {
     @Req() req: { user: User },
   ) {
     return this.service.deleteSession(id, req.user.id);
+  }
+
+  @Post('ai/sessions/:id/messages/stream')
+  @RequireScope(Scope.READ_TEST_CASES, 'AiChatSession')
+  @HttpCode(200)
+  async streamMessage(
+    @Param('id', ParseIntPipe) id: number,
+    @Req() req: { user: User },
+    @Body() body: { content: string; context?: { testCaseId?: number; pathname?: string } },
+    @Res() res: Response,
+  ): Promise<void> {
+    res.setHeader('Content-Type', 'text/event-stream');
+    res.setHeader('Cache-Control', 'no-cache');
+    res.setHeader('Connection', 'keep-alive');
+    res.setHeader('X-Accel-Buffering', 'no');
+    res.flushHeaders();
+
+    const write = (eventType: string, data: unknown) => {
+      res.write(`event: ${eventType}\ndata: ${JSON.stringify(data)}\n\n`);
+    };
+
+    try {
+      for await (const event of this.service.sendMessageStream(id, req.user.id, body.content, body.context)) {
+        write(event.type, event.data);
+        if (typeof (res as any).flush === 'function') (res as any).flush();
+      }
+    } catch (err: any) {
+      write('error', { message: err?.message ?? 'Stream error' });
+    } finally {
+      res.end();
+    }
   }
 
   @Post('ai/sessions/:id/messages')

@@ -124,6 +124,8 @@ export default function JiraCommentModal({ item, open, onClose, onPosted }: Prop
             type="button"
             onClick={onClose}
             className="text-gray-400 hover:text-gray-600 dark:hover:text-gray-300"
+            data-testid="jira-modal-close"
+            aria-label="Close"
           >
             <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
               <line x1="18" y1="6" x2="6" y2="18" /><line x1="6" y1="6" x2="18" y2="18" />
@@ -140,6 +142,7 @@ export default function JiraCommentModal({ item, open, onClose, onPosted }: Prop
             placeholder="e.g. PROJ-123"
             autoFocus
             className="w-full rounded border border-gray-200 dark:border-gray-600 bg-white dark:bg-gray-700 px-3 py-1.5 text-sm text-gray-900 dark:text-gray-100 focus:border-blue-400 focus:outline-none"
+            data-testid="jira-modal-ticket-id"
           />
         </div>
 
@@ -153,6 +156,7 @@ export default function JiraCommentModal({ item, open, onClose, onPosted }: Prop
             onChange={(e) => setCommentBody(e.target.value)}
             rows={10}
             className="w-full rounded border border-gray-200 dark:border-gray-600 bg-gray-50 dark:bg-gray-900 px-3 py-2 text-xs font-mono text-gray-800 dark:text-gray-200 resize-y focus:border-gray-400 focus:outline-none"
+            data-testid="jira-modal-comment"
           />
         </div>
 
@@ -165,6 +169,7 @@ export default function JiraCommentModal({ item, open, onClose, onPosted }: Prop
             type="button"
             onClick={onClose}
             className="rounded px-3 py-1.5 text-sm text-gray-600 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-700 transition-colors"
+            data-testid="jira-modal-cancel"
           >
             Cancel
           </button>
@@ -173,6 +178,7 @@ export default function JiraCommentModal({ item, open, onClose, onPosted }: Prop
             onClick={handlePost}
             disabled={posting}
             className="rounded bg-blue-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50 transition-colors"
+            data-testid="jira-modal-submit"
           >
             {posting ? 'Posting…' : 'Post to JIRA'}
           </button>

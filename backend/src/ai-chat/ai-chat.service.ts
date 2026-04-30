@@ -18,6 +18,7 @@ import { AiChatMessage, MessageReference, KnowledgeReference } from './ai-chat-m
 import { AiChatFeedback } from './ai-chat-feedback.entity';
 import { AppManualService } from './app-manual.service';
 import { PromptComposerService } from './prompt-composer.service';
+import { PROMPT_VERSION } from './prompt-skills';
 
 export interface ChatSessionDto {
   id: number;
@@ -96,12 +97,75 @@ export interface SendMessageResult {
   pendingTestCaseUpdate?: PendingTestCaseUpdatePayload;
 }
 
+export type StreamEvent =
+  | { type: 'token'; data: { text: string } }
+  | { type: 'status'; data: { text: string } }
+  | { type: 'clear_tokens'; data: Record<string, never> }
+  | { type: 'done'; data: Omit<SendMessageResult, 'reply'> }
+  | { type: 'error'; data: { message: string } };
+
+interface AgentLoopResult {
+  reply: string;
+  references: MessageReference[];
+  knowledgeReferences: KnowledgeReference[];
+  pendingProposals?: PendingProposalsPayload;
+  pendingFolderOptions?: FolderOption[];
+  pendingTestRun?: PendingTestRunPayload;
+  pendingTestCaseUpdate?: PendingTestCaseUpdatePayload;
+}
+
+const TOOL_STATUS_TEXT: Record<string, string> = {
+  search_test_cases: 'Searching test cases…',
+  find_related_test_cases: 'Finding related test cases…',
+  get_test_case: 'Fetching test case…',
+  reformat_test_case: 'Reformatting Gherkin…',
+  update_test_case: 'Preparing update…',
+  delete_test_case: 'Deleting test case…',
+  search_knowledge: 'Searching knowledge base…',
+  check_coverage: 'Checking coverage…',
+  suggest_test_run_scenarios: 'Suggesting test scenarios…',
+  list_folders: 'Loading folders…',
+  create_folder: 'Creating folder…',
+  delete_folder: 'Deleting folder…',
+  list_generation_profiles: 'Loading generation profiles…',
+  fetch_jira_ticket: 'Fetching Jira ticket…',
+  generate_test_cases: 'Generating test cases…',
+  refine_proposals: 'Refining proposals…',
+};
+
 @Injectable()
 export class AiChatService {
   private readonly logger = new Logger(AiChatService.name);
   private readonly genAI: ReturnType<typeof wrapGemini> | null;
   private readonly MODEL = 'gemini-3-flash-preview';
-  private readonly pendingProposalCache = new Map<number, { payload: PendingProposalsPayload; expiresAt: number }>();
+  private readonly toolResultCache = new Map<string, { output: unknown; expiresAt: number }>();
+  private static readonly TOOL_CACHE_TTL_MS = 5 * 60 * 1000;
+  private static readonly CACHEABLE_TOOLS = new Set(['search_test_cases', 'search_knowledge', 'check_coverage', 'list_folders', 'list_generation_profiles']);
+
+  private getToolCacheKey(sessionId: number, name: string, args: Record<string, unknown>): string {
+    return `${sessionId}:${name}:${JSON.stringify(args)}`;
+  }
+
+  private getCachedToolResult(sessionId: number, name: string, args: Record<string, unknown>): unknown | undefined {
+    if (!AiChatService.CACHEABLE_TOOLS.has(name)) return undefined;
+    const key = this.getToolCacheKey(sessionId, name, args);
+    const entry = this.toolResultCache.get(key);
+    if (!entry || entry.expiresAt <= Date.now()) { this.toolResultCache.delete(key); return undefined; }
+    return entry.output;
+  }
+
+  private setCachedToolResult(sessionId: number, name: string, args: Record<string, unknown>, output: unknown): void {
+    if (!AiChatService.CACHEABLE_TOOLS.has(name)) return;
+    const key = this.getToolCacheKey(sessionId, name, args);
+    this.toolResultCache.set(key, { output, expiresAt: Date.now() + AiChatService.TOOL_CACHE_TTL_MS });
+  }
+
+  private readonly pendingProposalCache = new Map<number, {
+    payload: PendingProposalsPayload;
+    expiresAt: number;
+    acText: string;
+    profileId?: number;
+  }>();
   private static readonly PROPOSAL_CACHE_TTL_MS = 24 * 60 * 60 * 1000;
 
   constructor(
@@ -232,7 +296,7 @@ export class AiChatService {
 
     const jiraCreds = await this.resolveJiraCreds(userId);
     const lastUserForRegen = [...historyBeforeRegen].reverse().find((m) => m.role === 'user');
-    const prompt = this.promptComposer.compose({ userMessage: lastUserForRegen?.content ?? '', pathname: undefined });
+    const prompt = await this.promptComposer.compose({ userMessage: lastUserForRegen?.content ?? '', pathname: undefined });
     const { reply, references, knowledgeReferences, pendingProposals, pendingFolderOptions, pendingTestRun, pendingTestCaseUpdate } = await this.runAgentLoop(
       session.projectId,
       session.id,
@@ -251,6 +315,7 @@ export class AiChatService {
         content: reply,
         references: references.length > 0 ? references : null,
         knowledgeReferences: knowledgeReferences.length > 0 ? knowledgeReferences : null,
+        promptVersion: PROMPT_VERSION,
       }),
     );
 
@@ -295,11 +360,8 @@ export class AiChatService {
       order: { createdAt: 'ASC' },
     });
 
-    // 5. Convert to Gemini Contents[]
-    const contents: Content[] = history.map((m) => ({
-      role: m.role === 'assistant' ? 'model' : 'user',
-      parts: [{ text: m.content }],
-    }));
+    // 5. Convert to Gemini Contents[] (compress if history is long)
+    const contents: Content[] = await this.compressHistory(history);
 
     // 6. Inject context — fetch full TC content when viewing a specific test case
     if (context?.testCaseId) {
@@ -327,7 +389,7 @@ export class AiChatService {
 
     // 7. Resolve user's Jira credentials (best-effort, used by fetch_jira_ticket tool)
     const jiraCreds = await this.resolveJiraCreds(userId);
-    const prompt = this.promptComposer.compose({ userMessage: content, pathname: context?.pathname });
+    const prompt = await this.promptComposer.compose({ userMessage: content, pathname: context?.pathname });
 
     // 8. Run agentic tool-use loop
     const { reply, references, knowledgeReferences, pendingProposals, pendingFolderOptions, pendingTestRun, pendingTestCaseUpdate } = await this.runAgentLoop(
@@ -349,6 +411,7 @@ export class AiChatService {
         content: reply,
         references: references.length > 0 ? references : null,
         knowledgeReferences: knowledgeReferences.length > 0 ? knowledgeReferences : null,
+        promptVersion: PROMPT_VERSION,
       }),
     );
 
@@ -359,6 +422,203 @@ export class AiChatService {
     }
 
     return { reply, references, knowledgeReferences, messageId: assistantMsg.id, pendingProposals, pendingFolderOptions, pendingTestRun, pendingTestCaseUpdate };
+  }
+
+  // ── Streaming send ────────────────────────────────────────────────────────
+
+  async *sendMessageStream(
+    sessionId: number,
+    userId: number,
+    content: string,
+    context?: { testCaseId?: number; pathname?: string },
+  ): AsyncGenerator<StreamEvent> {
+    if (!this.isEnabled) {
+      yield { type: 'error', data: { message: 'AI chat not available — GOOGLE_API_KEY not set' } };
+      return;
+    }
+
+    const session = await this.sessionRepo.findOne({ where: { id: sessionId } });
+    if (!session) { yield { type: 'error', data: { message: 'Session not found' } }; return; }
+    if (session.userId !== userId) { yield { type: 'error', data: { message: 'Not your session' } }; return; }
+
+    await this.messageRepo.save(this.messageRepo.create({ sessionId, role: 'user', content }));
+
+    const history = await this.messageRepo.find({ where: { sessionId }, order: { createdAt: 'ASC' } });
+    const contents: Content[] = await this.compressHistory(history);
+
+    if (context?.testCaseId) {
+      const tc = await this.fetchTestCaseById(context.testCaseId, session.projectId);
+      const hint = tc
+        ? `[Context: user is currently viewing this test case]\nrefId: ${tc.refId}\ntitle: ${tc.title}\ncontent:\n${tc.content}\n\n`
+        : `[Context: user is currently viewing test case ID ${context.testCaseId}]\n`;
+      const last = contents[contents.length - 1];
+      last.parts = [{ text: hint + (last.parts?.[0]?.text ?? '') }];
+    }
+
+    if (context?.pathname && this.shouldInjectPageGuide(content)) {
+      const pageHint = this.buildPageGuideHint(context.pathname);
+      const last = contents[contents.length - 1];
+      last.parts = [{ text: pageHint + (last.parts?.[0]?.text ?? '') }];
+    }
+
+    const manualHint = this.appManualService.getContextForPrompt(content, context?.pathname);
+    if (manualHint) {
+      const last = contents[contents.length - 1];
+      last.parts = [{ text: manualHint + (last.parts?.[0]?.text ?? '') }];
+    }
+
+    const jiraCreds = await this.resolveJiraCreds(userId);
+    const prompt = await this.promptComposer.compose({ userMessage: content, pathname: context?.pathname });
+
+    let fullReply = '';
+    let loopResult: AgentLoopResult = { reply: '', references: [], knowledgeReferences: [] };
+
+    try {
+      for await (const event of this.runAgentLoopStream(
+        session.projectId, sessionId, contents, userId, content, prompt, context?.testCaseId, jiraCreds,
+      )) {
+        if (event.type === 'token') {
+          fullReply += event.data.text;
+        } else if (event.type === 'clear_tokens') {
+          fullReply = '';
+        } else if (event.type === '_result' as any) {
+          loopResult = (event as any).data as AgentLoopResult;
+          continue;
+        }
+        yield event;
+      }
+    } catch (err: any) {
+      yield { type: 'error', data: { message: err.message ?? 'Stream error' } };
+      return;
+    }
+
+    const assistantMsg = await this.messageRepo.save(
+      this.messageRepo.create({
+        sessionId,
+        role: 'assistant',
+        content: fullReply,
+        references: loopResult.references.length > 0 ? loopResult.references : null,
+        knowledgeReferences: loopResult.knowledgeReferences.length > 0 ? loopResult.knowledgeReferences : null,
+        promptVersion: PROMPT_VERSION,
+      }),
+    );
+
+    await this.sessionRepo.update(sessionId, { updatedAt: new Date() });
+    if (!session.title) this.generateAndSaveTitle(sessionId, content, fullReply);
+
+    yield {
+      type: 'done',
+      data: {
+        messageId: assistantMsg.id,
+        references: loopResult.references,
+        knowledgeReferences: loopResult.knowledgeReferences,
+        ...(loopResult.pendingProposals ? { pendingProposals: loopResult.pendingProposals } : {}),
+        ...(loopResult.pendingFolderOptions ? { pendingFolderOptions: loopResult.pendingFolderOptions } : {}),
+        ...(loopResult.pendingTestRun ? { pendingTestRun: loopResult.pendingTestRun } : {}),
+        ...(loopResult.pendingTestCaseUpdate ? { pendingTestCaseUpdate: loopResult.pendingTestCaseUpdate } : {}),
+      },
+    };
+  }
+
+  private async *runAgentLoopStream(
+    projectId: number,
+    sessionId: number,
+    contents: Content[],
+    actorId: number,
+    userMessage: string,
+    systemPrompt: string,
+    activeTestCaseId?: number,
+    jiraCreds?: { token: string; baseUrl: string; userEmail?: string },
+  ): AsyncGenerator<StreamEvent> {
+    const allReferences: MessageReference[] = [];
+    const allKnowledgeRefs = new Map<number, KnowledgeReference>();
+    let pendingProposals: PendingProposalsPayload | undefined;
+    let pendingFolderOptions: FolderOption[] | undefined;
+    let pendingTestRun: PendingTestRunPayload | undefined;
+    let pendingTestCaseUpdate: PendingTestCaseUpdatePayload | undefined;
+    const MAX_ROUNDS = 12;
+
+    for (let round = 0; round < MAX_ROUNDS; round++) {
+      const stream = this.genAI!.models.generateContentStream({
+        model: this.MODEL,
+        contents,
+        config: { systemInstruction: systemPrompt, tools: this.TOOL_DECLARATIONS },
+      });
+
+      let roundText = '';
+      const roundFunctionCalls: Array<{ name?: string; args?: Record<string, unknown>; id?: string }> = [];
+      const tokenBuffer: string[] = [];
+
+      for await (const chunk of stream) {
+        if (chunk.text) {
+          roundText += chunk.text;
+          tokenBuffer.push(chunk.text);
+          yield { type: 'token', data: { text: chunk.text } };
+        }
+        if (chunk.functionCalls?.length) {
+          roundFunctionCalls.push(...chunk.functionCalls as any[]);
+        }
+      }
+
+      // If tokens were streamed but function calls also appeared, clear them — they were thinking tokens
+      if (roundFunctionCalls.length > 0 && tokenBuffer.length > 0) {
+        roundText = '';
+        yield { type: 'clear_tokens', data: {} };
+      }
+
+      const modelParts: Part[] = [];
+      if (roundText) modelParts.push({ text: roundText });
+      for (const fc of roundFunctionCalls) {
+        modelParts.push({ functionCall: { name: fc.name, args: fc.args } } as Part);
+      }
+      contents.push({ role: 'model', parts: modelParts });
+
+      if (roundFunctionCalls.length === 0) {
+        // Final round — text already streamed
+        const result: AgentLoopResult = {
+          reply: roundText,
+          references: this.deduplicateReferences(allReferences),
+          knowledgeReferences: [...allKnowledgeRefs.values()],
+          pendingProposals,
+          pendingFolderOptions,
+          pendingTestRun,
+          pendingTestCaseUpdate,
+        };
+        yield { type: '_result' as any, data: result as any };
+        return;
+      }
+
+      const responseParts: Part[] = [];
+      for (const fc of roundFunctionCalls) {
+        yield { type: 'status', data: { text: TOOL_STATUS_TEXT[fc.name!] ?? `Using ${fc.name}…` } };
+        const result = await this.executeTool(
+          projectId, sessionId, fc.name!, fc.args ?? {}, actorId, userMessage, activeTestCaseId, jiraCreds,
+        );
+        if (result.references) allReferences.push(...result.references);
+        if (result.knowledgeReferences) result.knowledgeReferences.forEach((r) => allKnowledgeRefs.set(r.id, r));
+        if (result.pendingProposals) pendingProposals = result.pendingProposals;
+        if (result.pendingFolderOptions) pendingFolderOptions = result.pendingFolderOptions;
+        if (result.pendingTestRun) pendingTestRun = result.pendingTestRun;
+        if (result.pendingTestCaseUpdate) pendingTestCaseUpdate = result.pendingTestCaseUpdate;
+        responseParts.push({
+          functionResponse: { name: fc.name, id: fc.id, response: { output: result.output } },
+        } as Part);
+      }
+      contents.push({ role: 'user', parts: responseParts });
+    }
+
+    // Max rounds exceeded
+    const fallback = 'I was unable to complete the request after multiple steps. Please try rephrasing.';
+    yield { type: 'token', data: { text: fallback } };
+    yield {
+      type: '_result' as any,
+      data: {
+        reply: fallback,
+        references: this.deduplicateReferences(allReferences),
+        knowledgeReferences: [...allKnowledgeRefs.values()],
+        pendingProposals, pendingFolderOptions, pendingTestRun, pendingTestCaseUpdate,
+      } as any,
+    };
   }
 
   // ── Agentic loop ──────────────────────────────────────────────────────────
@@ -424,8 +684,11 @@ export class AiChatService {
     }
 
     this.logger.warn(`AiChatService: tool loop exceeded ${MAX_ROUNDS} rounds for project ${projectId}`);
+    const partialSummary = allReferences.length
+      ? `I found ${allReferences.length} relevant test case(s) but ran out of steps to complete the full request. Try breaking the task into smaller steps.`
+      : 'I ran out of steps before completing your request. Try breaking it into smaller parts or rephrasing.';
     return {
-      reply: 'I was unable to complete the request after multiple steps. Please try rephrasing.',
+      reply: partialSummary,
       references: this.deduplicateReferences(allReferences),
       knowledgeReferences: [...allKnowledgeRefs.values()],
       pendingProposals,
@@ -438,6 +701,27 @@ export class AiChatService {
   // ── Tool execution ────────────────────────────────────────────────────────
 
   private async executeTool(
+    projectId: number,
+    sessionId: number,
+    name: string,
+    args: Record<string, unknown>,
+    actorId: number,
+    userMessage: string,
+    activeTestCaseId?: number,
+    jiraCreds?: { token: string; baseUrl: string; userEmail?: string },
+  ): Promise<{ output: string; references?: MessageReference[]; knowledgeReferences?: KnowledgeReference[]; pendingProposals?: PendingProposalsPayload; pendingFolderOptions?: FolderOption[]; pendingTestRun?: PendingTestRunPayload; pendingTestCaseUpdate?: PendingTestCaseUpdatePayload }> {
+    const cachedOutput = this.getCachedToolResult(sessionId, name, args);
+    if (cachedOutput !== undefined) {
+      this.logger.debug(`Tool cache hit: ${name}`);
+      return cachedOutput as any;
+    }
+
+    const result = await this.executeToolInner(projectId, sessionId, name, args, actorId, userMessage, activeTestCaseId, jiraCreds);
+    this.setCachedToolResult(sessionId, name, args, result);
+    return result;
+  }
+
+  private async executeToolInner(
     projectId: number,
     sessionId: number,
     name: string,
@@ -643,6 +927,7 @@ export class AiChatService {
             acText,
             ticketRef,
             profileId,
+            folderId,
           });
 
           if (!proposals.length) {
@@ -659,6 +944,8 @@ export class AiChatService {
           this.pendingProposalCache.set(sessionId, {
             payload,
             expiresAt: Date.now() + AiChatService.PROPOSAL_CACHE_TTL_MS,
+            acText,
+            profileId,
           });
 
           return {
@@ -751,6 +1038,52 @@ export class AiChatService {
 
         await this.testCasesService.remove(tc.id, { id: actorId, sub: null });
         return { output: `Deleted test case ${tc.refId} (${tc.title}).` };
+      }
+
+      case 'refine_proposals': {
+        const entry = this.pendingProposalCache.get(sessionId);
+        if (!entry || entry.expiresAt <= Date.now()) {
+          this.pendingProposalCache.delete(sessionId);
+          return { output: 'No proposals found to refine. Please generate proposals first.' };
+        }
+
+        const feedback = String(args.feedback ?? '').trim();
+        if (!feedback) return { output: 'Please describe what you want to change about the proposals.' };
+
+        try {
+          const { proposals, suggestedBackground } = await this.aiGenerationService.refineProposals({
+            projectId,
+            acText: entry.acText,
+            feedback,
+            existingProposals: entry.payload.proposals,
+            folderId: entry.payload.folderId,
+            profileId: entry.profileId,
+          });
+
+          if (!proposals.length) {
+            return { output: 'Refinement produced no proposals. Try rephrasing your feedback.' };
+          }
+
+          const payload: PendingProposalsPayload = {
+            ...entry.payload,
+            proposals,
+            ...(suggestedBackground ? { suggestedBackground } : {}),
+          };
+
+          this.pendingProposalCache.set(sessionId, {
+            ...entry,
+            payload,
+            expiresAt: Date.now() + AiChatService.PROPOSAL_CACHE_TTL_MS,
+          });
+
+          return {
+            output: `Refined ${proposals.length} proposal(s) based on your feedback. Updated proposals are shown for review.`,
+            pendingProposals: payload,
+          };
+        } catch (err: any) {
+          this.logger.error(`refine_proposals tool error: ${err.message}`);
+          return { output: `Refinement failed: ${err.message}` };
+        }
       }
 
       case 'delete_folder': {
@@ -915,6 +1248,52 @@ export class AiChatService {
     return hints.some((h) => m.includes(h));
   }
 
+  private static readonly SUMMARY_THRESHOLD = 24;
+  private static readonly RECENT_KEEP = 10;
+
+  private async compressHistory(messages: AiChatMessage[]): Promise<Content[]> {
+    if (messages.length <= AiChatService.SUMMARY_THRESHOLD) {
+      return messages.map((m) => ({
+        role: m.role === 'assistant' ? 'model' : 'user',
+        parts: [{ text: m.content }],
+      }));
+    }
+
+    const toSummarize = messages.slice(0, messages.length - AiChatService.RECENT_KEEP);
+    const recent = messages.slice(messages.length - AiChatService.RECENT_KEEP);
+
+    const summaryText = await this.summarizeMessages(toSummarize);
+
+    const contents: Content[] = [
+      { role: 'user', parts: [{ text: `[Earlier conversation summary]\n${summaryText}` }] },
+      { role: 'model', parts: [{ text: 'Understood. I have the context from our earlier conversation.' }] },
+    ];
+
+    for (const m of recent) {
+      contents.push({ role: m.role === 'assistant' ? 'model' : 'user', parts: [{ text: m.content }] });
+    }
+
+    return contents;
+  }
+
+  private async summarizeMessages(messages: AiChatMessage[]): Promise<string> {
+    if (!this.genAI) {
+      return messages.map((m) => `${m.role === 'user' ? 'User' : 'Assistant'}: ${m.content.slice(0, 200)}`).join('\n');
+    }
+    const transcript = messages
+      .map((m) => `${m.role === 'user' ? 'User' : 'Assistant'}: ${m.content.slice(0, 500)}`)
+      .join('\n');
+    try {
+      const res = await this.genAI.models.generateContent({
+        model: this.MODEL,
+        contents: `Summarize the following QA assistant conversation in 3-5 bullet points. Focus on what was discussed, what was found or generated, and any pending actions. Be concise.\n\n${transcript}`,
+      });
+      return (res.text ?? '').trim() || transcript.slice(0, 800);
+    } catch {
+      return transcript.slice(0, 800);
+    }
+  }
+
   private generateAndSaveTitle(sessionId: number, userMessage: string, assistantReply: string): void {
     if (!this.genAI) return;
     this.genAI.models.generateContent({
@@ -991,7 +1370,7 @@ ${content}`,
     return { id: m.id, role: m.role, content: m.content, references: m.references, knowledgeReferences: m.knowledgeReferences, createdAt: m.createdAt, feedback: feedbackMap?.get(m.id) ?? null };
   }
 
-  // ── Constants ─────────────────────────────────────────────────────────────
+  // ── Constants ─────────────────────────────────────────────────────────────
 
   private readonly TOOL_DECLARATIONS: Tool[] = [
     {
@@ -1174,6 +1553,20 @@ ${content}`,
               },
             },
             required: ['acText', 'folderId', 'folderName'],
+          },
+        },
+        {
+          name: 'refine_proposals',
+          description: 'Revise the previously generated test case proposals based on user feedback. Call this when the user wants to modify, add to, or remove from the current proposal set — for example "make the scenarios more detailed", "add a negative test", or "remove the last scenario".',
+          parameters: {
+            type: Type.OBJECT,
+            properties: {
+              feedback: {
+                type: Type.STRING,
+                description: 'The user\'s feedback describing what to change in the proposals.',
+              },
+            },
+            required: ['feedback'],
           },
         },
         {
