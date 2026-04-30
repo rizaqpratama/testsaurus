@@ -19,7 +19,7 @@ const mockTc = (overrides: Partial<TestCase> = {}): TestCase =>
 const mockUser = (isSuperAdmin = false): User =>
   ({ id: 5, email: 't@t.com', name: 'T', auth0Sub: 'auth0|1', isSuperAdmin, picture: null, jiraToken: null, jiraBaseUrl: null, confluenceToken: null, confluenceBaseUrl: null, confluenceEmail: null, createdAt: new Date(), updatedAt: new Date(), projectMembers: [] } as User);
 
-const makeQb = () => ({
+const sharedQueryBuilder = {
   leftJoinAndSelect: jest.fn().mockReturnThis(),
   leftJoin: jest.fn().mockReturnThis(),
   andWhere: jest.fn().mockReturnThis(),
@@ -28,20 +28,17 @@ const makeQb = () => ({
   skip: jest.fn().mockReturnThis(),
   take: jest.fn().mockReturnThis(),
   getManyAndCount: jest.fn().mockResolvedValue([[], 0]),
-});
-
-const makeRepo = () => {
-  const qb = makeQb();
-  return {
-    find: jest.fn(),
-    findOne: jest.fn(),
-    save: jest.fn(),
-    remove: jest.fn(),
-    create: jest.fn((d) => d),
-    findByIds: jest.fn(),
-    createQueryBuilder: jest.fn(() => qb),
-  };
 };
+
+const makeRepo = () => ({
+  find: jest.fn(),
+  findOne: jest.fn(),
+  save: jest.fn(),
+  remove: jest.fn(),
+  create: jest.fn((d) => d),
+  findByIds: jest.fn(),
+  createQueryBuilder: jest.fn(() => ({ ...sharedQueryBuilder })),
+});
 
 describe('TestCasesService', () => {
   let service: TestCasesService;
@@ -60,7 +57,7 @@ describe('TestCasesService', () => {
     metaRepo = makeRepo();
     tagRepo = makeRepo();
     folderRepo = makeRepo();
-    cache = { get: jest.fn().mockResolvedValue(null), set: jest.fn().mockResolvedValue(undefined), del: jest.fn().mockResolvedValue(undefined) };
+    cache = { get: jest.fn(), set: jest.fn().mockResolvedValue(undefined), del: jest.fn().mockResolvedValue(undefined) };
     dataSource = {
       transaction: jest.fn(),
       getRepository: jest.fn().mockReturnValue({ find: jest.fn().mockResolvedValue([]) }),
@@ -106,9 +103,10 @@ describe('TestCasesService', () => {
   describe('search() — project-scoped', () => {
     it('returns cached results on cache hit', async () => {
       const cached = { data: [mockTc()], meta: { page: 1, limit: 20, total: 1, pages: 1 } } as any;
-      cache.get
-        .mockResolvedValueOnce(0)      // tc:gen:10 lookup
-        .mockResolvedValueOnce(cached); // cache hit
+      cache.get.mockImplementation((key: string) => {
+        if (key.startsWith('tc:gen:')) return Promise.resolve(0);
+        return Promise.resolve(cached);
+      });
 
       const result = await service.search({ projectId: 10 }, null);
 
@@ -117,8 +115,9 @@ describe('TestCasesService', () => {
     });
 
     it('queries DB and caches on cache miss', async () => {
+      // Return null for all cache keys so the service falls through to DB
       cache.get.mockResolvedValue(null);
-      const qb = repo.createQueryBuilder() as any;
+      const qb = repo.createQueryBuilder();
       qb.getManyAndCount.mockResolvedValue([[mockTc()], 1]);
 
       const result = await service.search({ projectId: 10 }, null) as any;
@@ -128,7 +127,8 @@ describe('TestCasesService', () => {
     });
 
     it('applies folderId filter', async () => {
-      const qb = repo.createQueryBuilder() as any;
+      cache.get.mockResolvedValue(null);
+      const qb = repo.createQueryBuilder();
       qb.getManyAndCount.mockResolvedValue([[], 0]);
 
       await service.search({ projectId: 10, folderId: 5 }, null);
@@ -147,7 +147,8 @@ describe('TestCasesService', () => {
     });
 
     it('allows super-admin to search globally', async () => {
-      const qb = repo.createQueryBuilder() as any;
+      cache.get.mockResolvedValue(null);
+      const qb = repo.createQueryBuilder();
       qb.getManyAndCount.mockResolvedValue([[mockTc()], 1]);
 
       const result = await service.search({ q: 'test' }, mockUser(true)) as any;

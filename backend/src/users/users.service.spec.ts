@@ -3,13 +3,33 @@ import { getRepositoryToken } from '@nestjs/typeorm';
 import { NotFoundException, ConflictException } from '@nestjs/common';
 import { DataSource } from 'typeorm';
 import { CACHE_MANAGER } from '@nestjs/cache-manager';
+import { ConfigService } from '@nestjs/config';
 import { UsersService } from './users.service';
 import { User } from './user.entity';
 import { ProjectMember } from './project-member.entity';
 import { Role } from '../roles/role.entity';
 
 const mockUser = (overrides: Partial<User> = {}): User =>
-  ({ id: 1, email: 't@t.com', name: 'Test', auth0Sub: 'auth0|123', isSuperAdmin: false, picture: null, jiraToken: null, jiraBaseUrl: null, confluenceToken: null, confluenceBaseUrl: null, confluenceEmail: null, createdAt: new Date(), updatedAt: new Date(), projectMembers: [], ...overrides } as User);
+  ({
+    id: 1,
+    email: 't@t.com',
+    name: 'Test',
+    auth0Sub: 'auth0|123',
+    isSuperAdmin: false,
+    picture: null,
+    jiraToken: null,
+    jiraBaseUrl: null,
+    confluenceToken: null,
+    confluenceBaseUrl: null,
+    confluenceEmail: null,
+    cucumberAccessToken: null,
+    cucumberClientId: null,
+    cucumberUid: null,
+    createdAt: new Date(),
+    updatedAt: new Date(),
+    projectMembers: [],
+    ...overrides,
+  } as User);
 
 const mockMember = (overrides: Partial<ProjectMember> = {}): ProjectMember =>
   ({ id: 1, projectId: 10, userId: 5, roles: [], createdAt: new Date(), ...overrides } as any);
@@ -46,11 +66,20 @@ describe('UsersService', () => {
       create: jest.fn((d) => d),
       createQueryBuilder: jest.fn(),
     };
+    const roleRepo = { findByIds: jest.fn().mockResolvedValue([]) };
     dataSource = { getRepository: jest.fn() };
     cache = { get: jest.fn().mockResolvedValue(null), set: jest.fn().mockResolvedValue(undefined), del: jest.fn().mockResolvedValue(undefined) };
 
-    // getRepository is only called for Role (to resolve roleIds) — always return findByIds stub
-    dataSource.getRepository.mockReturnValue({ findByIds: jest.fn().mockResolvedValue([]) });
+    // Use mockImplementation to ensure every call returns the correct repo
+    dataSource.getRepository
+      .mockImplementation((entity: any) => {
+        if (entity === User || entity === ProjectMember || entity === Role) {
+          return roleRepo;
+        }
+        return userRepo;
+      });
+
+    const config = { get: jest.fn().mockReturnValue(undefined) };
 
     const module: TestingModule = await Test.createTestingModule({
       providers: [
@@ -59,6 +88,7 @@ describe('UsersService', () => {
         { provide: getRepositoryToken(ProjectMember), useValue: memberRepo },
         { provide: DataSource, useValue: dataSource },
         { provide: CACHE_MANAGER, useValue: cache },
+        { provide: ConfigService, useValue: config },
       ],
     }).compile();
 
@@ -183,10 +213,10 @@ describe('UsersService', () => {
 
     it('adds member and invalidates role and projects cache', async () => {
       userRepo.findOne.mockResolvedValue(mockUser({ id: 5 }));
-      const savedMember = mockMember({ userId: 5, roles: [] });
       memberRepo.findOne
-        .mockResolvedValueOnce(null)          // existing check — not yet a member
-        .mockResolvedValueOnce(savedMember);  // reload after save
+        .mockResolvedValueOnce(null)   // check for existing member
+        .mockResolvedValueOnce(mockMember({ userId: 5, roles: [] })); // re-fetch after save
+      const savedMember = mockMember({ userId: 5, roles: [] });
       memberRepo.save.mockResolvedValue(savedMember);
 
       await service.addProjectMember(10, 5, []);
@@ -260,6 +290,44 @@ describe('UsersService', () => {
       userRepo.findOne.mockResolvedValue(null);
 
       await expect(service.updateJiraSettings(999, {})).rejects.toThrow(NotFoundException);
+    });
+  });
+
+  describe('updateCucumberSettings()', () => {
+    it('stores trimmed client id and uid', async () => {
+      userRepo.findOne.mockResolvedValue(mockUser());
+      userRepo.save.mockImplementation((u) => Promise.resolve(u));
+
+      const result = await service.updateCucumberSettings(5, {
+        cucumberAccessToken: ' tok  ',
+        cucumberClientId: '  cid  ',
+        cucumberUid: '  uid1  ',
+      });
+
+      expect(result.hasCucumberAccessToken).toBe(true);
+      expect(result.hasCucumberClientId).toBe(true);
+      expect(result.cucumberUid).toBe('uid1');
+    });
+
+    it('clears fields when empty string', async () => {
+      userRepo.findOne.mockResolvedValue(mockUser());
+      userRepo.save.mockImplementation((u) => Promise.resolve(u));
+
+      const result = await service.updateCucumberSettings(5, {
+        cucumberAccessToken: '',
+        cucumberClientId: '',
+        cucumberUid: '',
+      });
+
+      expect(result.hasCucumberAccessToken).toBe(false);
+      expect(result.hasCucumberClientId).toBe(false);
+      expect(result.cucumberUid).toBeNull();
+    });
+
+    it('throws NotFoundException when user not found', async () => {
+      userRepo.findOne.mockResolvedValue(null);
+
+      await expect(service.updateCucumberSettings(999, {})).rejects.toThrow(NotFoundException);
     });
   });
 

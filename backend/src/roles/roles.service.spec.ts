@@ -5,9 +5,10 @@ import { RolesService } from './roles.service';
 import { Role } from './role.entity';
 import { Scope } from '../common/scopes';
 
-const FIXED_DATE = new Date('2026-01-01T00:00:00.000Z');
+const fixedDate = new Date('2026-04-14T10:46:04.332Z');
+
 const mockRole = (overrides: Partial<Role> = {}): Role =>
-  ({ id: 1, name: 'Member', description: 'Desc', scopes: [Scope.READ_TEST_CASES], isSystem: false, createdAt: FIXED_DATE, updatedAt: FIXED_DATE, ...overrides } as Role);
+  ({ id: 1, name: 'Member', description: 'Desc', scopes: [Scope.READ_TEST_CASES], isSystem: false, createdAt: fixedDate, updatedAt: fixedDate, ...overrides } as Role);
 
 describe('RolesService', () => {
   let service: RolesService;
