@@ -1,4 +1,4 @@
-import { MigrationInterface, QueryRunner } from 'typeorm';
+import type { MigrationInterface, QueryRunner } from 'typeorm';
 
 export class AddPromptTemplatesAndApiKeys1704175800000 implements MigrationInterface {
   name = 'AddPromptTemplatesAndApiKeys1704175800000';

@@ -1,4 +1,4 @@
-import { MigrationInterface, QueryRunner } from 'typeorm';
+import type { MigrationInterface, QueryRunner } from 'typeorm';
 
 export class InitialSchema1704120000000 implements MigrationInterface {
   name = 'InitialSchema1704120000000';
@@ -6,7 +6,7 @@ export class InitialSchema1704120000000 implements MigrationInterface {
   public async up(queryRunner: QueryRunner): Promise<void> {
     // Projects
     await queryRunner.query(`
-      CREATE TABLE "projects" (
+      CREATE TABLE IF NOT EXISTS "projects" (
         "id" SERIAL PRIMARY KEY,
         "name" character varying NOT NULL,
         "description" text,
@@ -17,7 +17,7 @@ export class InitialSchema1704120000000 implements MigrationInterface {
 
     // Folders
     await queryRunner.query(`
-      CREATE TABLE "folders" (
+      CREATE TABLE IF NOT EXISTS "folders" (
         "id" SERIAL PRIMARY KEY,
         "name" character varying NOT NULL,
         "description" text,
@@ -29,12 +29,12 @@ export class InitialSchema1704120000000 implements MigrationInterface {
         "updatedAt" TIMESTAMP NOT NULL DEFAULT now()
       )
     `);
-    await queryRunner.query(`CREATE INDEX "IDX_folders_projectId" ON "folders" ("projectId")`);
-    await queryRunner.query(`CREATE INDEX "IDX_folders_parentId" ON "folders" ("parentId")`);
+    await queryRunner.query(`CREATE INDEX IF NOT EXISTS "IDX_folders_projectId" ON "folders" ("projectId")`);
+    await queryRunner.query(`CREATE INDEX IF NOT EXISTS "IDX_folders_parentId" ON "folders" ("parentId")`);
 
     // Tags
     await queryRunner.query(`
-      CREATE TABLE "tags" (
+      CREATE TABLE IF NOT EXISTS "tags" (
         "id" SERIAL PRIMARY KEY,
         "name" character varying NOT NULL,
         "projectId" integer NOT NULL,
@@ -42,11 +42,11 @@ export class InitialSchema1704120000000 implements MigrationInterface {
         "createdAt" TIMESTAMP NOT NULL DEFAULT now()
       )
     `);
-    await queryRunner.query(`CREATE INDEX "IDX_tags_projectId" ON "tags" ("projectId")`);
+    await queryRunner.query(`CREATE INDEX IF NOT EXISTS "IDX_tags_projectId" ON "tags" ("projectId")`);
 
     // Test Cases
     await queryRunner.query(`
-      CREATE TABLE "test_cases" (
+      CREATE TABLE IF NOT EXISTS "test_cases" (
         "id" SERIAL PRIMARY KEY,
         "refId" character varying,
         "title" character varying NOT NULL,
@@ -60,12 +60,12 @@ export class InitialSchema1704120000000 implements MigrationInterface {
         "updatedAt" TIMESTAMP NOT NULL DEFAULT now()
       )
     `);
-    await queryRunner.query(`CREATE INDEX "IDX_test_cases_projectId" ON "test_cases" ("projectId")`);
-    await queryRunner.query(`CREATE INDEX "IDX_test_cases_folderId" ON "test_cases" ("folderId")`);
+    await queryRunner.query(`CREATE INDEX IF NOT EXISTS "IDX_test_cases_projectId" ON "test_cases" ("projectId")`);
+    await queryRunner.query(`CREATE INDEX IF NOT EXISTS "IDX_test_cases_folderId" ON "test_cases" ("folderId")`);
 
     // Test Case Metadata
     await queryRunner.query(`
-      CREATE TABLE "test_case_metadata" (
+      CREATE TABLE IF NOT EXISTS "test_case_metadata" (
         "id" SERIAL PRIMARY KEY,
         "testCaseId" integer NOT NULL,
         "key" character varying NOT NULL,
@@ -73,11 +73,11 @@ export class InitialSchema1704120000000 implements MigrationInterface {
         UNIQUE ("testCaseId", "key")
       )
     `);
-    await queryRunner.query(`CREATE INDEX "IDX_test_case_metadata_testCaseId" ON "test_case_metadata" ("testCaseId")`);
+    await queryRunner.query(`CREATE INDEX IF NOT EXISTS "IDX_test_case_metadata_testCaseId" ON "test_case_metadata" ("testCaseId")`);
 
     // Test Runs
     await queryRunner.query(`
-      CREATE TABLE "test_runs" (
+      CREATE TABLE IF NOT EXISTS "test_runs" (
         "id" SERIAL PRIMARY KEY,
         "name" character varying NOT NULL,
         "description" text,
@@ -87,11 +87,11 @@ export class InitialSchema1704120000000 implements MigrationInterface {
         "updatedAt" TIMESTAMP NOT NULL DEFAULT now()
       )
     `);
-    await queryRunner.query(`CREATE INDEX "IDX_test_runs_projectId" ON "test_runs" ("projectId")`);
+    await queryRunner.query(`CREATE INDEX IF NOT EXISTS "IDX_test_runs_projectId" ON "test_runs" ("projectId")`);
 
     // Test Run Items
     await queryRunner.query(`
-      CREATE TABLE "test_run_items" (
+      CREATE TABLE IF NOT EXISTS "test_run_items" (
         "id" SERIAL PRIMARY KEY,
         "testRunId" integer NOT NULL,
         "testCaseId" integer NOT NULL,
@@ -104,12 +104,12 @@ export class InitialSchema1704120000000 implements MigrationInterface {
         "updatedAt" TIMESTAMP NOT NULL DEFAULT now()
       )
     `);
-    await queryRunner.query(`CREATE INDEX "IDX_test_run_items_testRunId" ON "test_run_items" ("testRunId")`);
-    await queryRunner.query(`CREATE INDEX "IDX_test_run_items_testCaseId" ON "test_run_items" ("testCaseId")`);
+    await queryRunner.query(`CREATE INDEX IF NOT EXISTS "IDX_test_run_items_testRunId" ON "test_run_items" ("testRunId")`);
+    await queryRunner.query(`CREATE INDEX IF NOT EXISTS "IDX_test_run_items_testCaseId" ON "test_run_items" ("testCaseId")`);
 
     // Test Run Artifacts
     await queryRunner.query(`
-      CREATE TABLE "test_run_artifacts" (
+      CREATE TABLE IF NOT EXISTS "test_run_artifacts" (
         "id" SERIAL PRIMARY KEY,
         "testRunItemId" integer NOT NULL,
         "fileName" character varying NOT NULL,
@@ -119,11 +119,11 @@ export class InitialSchema1704120000000 implements MigrationInterface {
         "createdAt" TIMESTAMP NOT NULL DEFAULT now()
       )
     `);
-    await queryRunner.query(`CREATE INDEX "IDX_test_run_artifacts_testRunItemId" ON "test_run_artifacts" ("testRunItemId")`);
+    await queryRunner.query(`CREATE INDEX IF NOT EXISTS "IDX_test_run_artifacts_testRunItemId" ON "test_run_artifacts" ("testRunItemId")`);
 
     // Users
     await queryRunner.query(`
-      CREATE TABLE "users" (
+      CREATE TABLE IF NOT EXISTS "users" (
         "id" SERIAL PRIMARY KEY,
         "auth0Sub" character varying NOT NULL UNIQUE,
         "email" character varying NOT NULL,
@@ -145,19 +145,19 @@ export class InitialSchema1704120000000 implements MigrationInterface {
 
     // Project Members
     await queryRunner.query(`
-      CREATE TABLE "project_members" (
+      CREATE TABLE IF NOT EXISTS "project_members" (
         "id" SERIAL PRIMARY KEY,
         "projectId" integer NOT NULL,
         "userId" integer NOT NULL,
         "createdAt" TIMESTAMP NOT NULL DEFAULT now()
       )
     `);
-    await queryRunner.query(`CREATE INDEX "IDX_project_members_projectId" ON "project_members" ("projectId")`);
-    await queryRunner.query(`CREATE INDEX "IDX_project_members_userId" ON "project_members" ("userId")`);
+    await queryRunner.query(`CREATE INDEX IF NOT EXISTS "IDX_project_members_projectId" ON "project_members" ("projectId")`);
+    await queryRunner.query(`CREATE INDEX IF NOT EXISTS "IDX_project_members_userId" ON "project_members" ("userId")`);
 
     // Roles
     await queryRunner.query(`
-      CREATE TABLE "roles" (
+      CREATE TABLE IF NOT EXISTS "roles" (
         "id" SERIAL PRIMARY KEY,
         "name" character varying NOT NULL,
         "description" text,
@@ -169,7 +169,7 @@ export class InitialSchema1704120000000 implements MigrationInterface {
 
     // Project Member Roles (join table)
     await queryRunner.query(`
-      CREATE TABLE "project_member_roles" (
+      CREATE TABLE IF NOT EXISTS "project_member_roles" (
         "projectMemberId" integer NOT NULL,
         "roleId" integer NOT NULL,
         PRIMARY KEY ("projectMemberId", "roleId")
@@ -178,7 +178,7 @@ export class InitialSchema1704120000000 implements MigrationInterface {
 
     // Generation Profiles
     await queryRunner.query(`
-      CREATE TABLE "generation_profiles" (
+      CREATE TABLE IF NOT EXISTS "generation_profiles" (
         "id" SERIAL PRIMARY KEY,
         "name" character varying NOT NULL,
         "model" character varying NOT NULL DEFAULT 'gemini-3-flash-preview',
@@ -189,11 +189,11 @@ export class InitialSchema1704120000000 implements MigrationInterface {
         "updatedAt" TIMESTAMP NOT NULL DEFAULT now()
       )
     `);
-    await queryRunner.query(`CREATE INDEX "IDX_generation_profiles_projectId" ON "generation_profiles" ("projectId")`);
+    await queryRunner.query(`CREATE INDEX IF NOT EXISTS "IDX_generation_profiles_projectId" ON "generation_profiles" ("projectId")`);
 
     // Knowledge Documents
     await queryRunner.query(`
-      CREATE TABLE "knowledge_documents" (
+      CREATE TABLE IF NOT EXISTS "knowledge_documents" (
         "id" SERIAL PRIMARY KEY,
         "title" character varying NOT NULL,
         "content" text,
@@ -203,11 +203,11 @@ export class InitialSchema1704120000000 implements MigrationInterface {
         "updatedAt" TIMESTAMP NOT NULL DEFAULT now()
       )
     `);
-    await queryRunner.query(`CREATE INDEX "IDX_knowledge_documents_projectId" ON "knowledge_documents" ("projectId")`);
+    await queryRunner.query(`CREATE INDEX IF NOT EXISTS "IDX_knowledge_documents_projectId" ON "knowledge_documents" ("projectId")`);
 
     // AI Chat Sessions
     await queryRunner.query(`
-      CREATE TABLE "ai_chat_sessions" (
+      CREATE TABLE IF NOT EXISTS "ai_chat_sessions" (
         "id" SERIAL PRIMARY KEY,
         "projectId" integer NOT NULL,
         "userId" integer NOT NULL,
@@ -215,12 +215,12 @@ export class InitialSchema1704120000000 implements MigrationInterface {
         "updatedAt" TIMESTAMP NOT NULL DEFAULT now()
       )
     `);
-    await queryRunner.query(`CREATE INDEX "IDX_ai_chat_sessions_projectId" ON "ai_chat_sessions" ("projectId")`);
-    await queryRunner.query(`CREATE INDEX "IDX_ai_chat_sessions_userId" ON "ai_chat_sessions" ("userId")`);
+    await queryRunner.query(`CREATE INDEX IF NOT EXISTS "IDX_ai_chat_sessions_projectId" ON "ai_chat_sessions" ("projectId")`);
+    await queryRunner.query(`CREATE INDEX IF NOT EXISTS "IDX_ai_chat_sessions_userId" ON "ai_chat_sessions" ("userId")`);
 
     // AI Chat Messages
     await queryRunner.query(`
-      CREATE TABLE "ai_chat_messages" (
+      CREATE TABLE IF NOT EXISTS "ai_chat_messages" (
         "id" SERIAL PRIMARY KEY,
         "sessionId" integer NOT NULL,
         "role" character varying NOT NULL,
@@ -228,11 +228,11 @@ export class InitialSchema1704120000000 implements MigrationInterface {
         "createdAt" TIMESTAMP NOT NULL DEFAULT now()
       )
     `);
-    await queryRunner.query(`CREATE INDEX "IDX_ai_chat_messages_sessionId" ON "ai_chat_messages" ("sessionId")`);
+    await queryRunner.query(`CREATE INDEX IF NOT EXISTS "IDX_ai_chat_messages_sessionId" ON "ai_chat_messages" ("sessionId")`);
 
     // AI Chat Feedback
     await queryRunner.query(`
-      CREATE TABLE "ai_chat_feedback" (
+      CREATE TABLE IF NOT EXISTS "ai_chat_feedback" (
         "id" SERIAL PRIMARY KEY,
         "messageId" integer NOT NULL,
         "rating" character varying,
@@ -240,11 +240,11 @@ export class InitialSchema1704120000000 implements MigrationInterface {
         "createdAt" TIMESTAMP NOT NULL DEFAULT now()
       )
     `);
-    await queryRunner.query(`CREATE INDEX "IDX_ai_chat_feedback_messageId" ON "ai_chat_feedback" ("messageId")`);
+    await queryRunner.query(`CREATE INDEX IF NOT EXISTS "IDX_ai_chat_feedback_messageId" ON "ai_chat_feedback" ("messageId")`);
 
     // Audit Log
     await queryRunner.query(`
-      CREATE TABLE "audit_log" (
+      CREATE TABLE IF NOT EXISTS "audit_log" (
         "id" SERIAL PRIMARY KEY,
         "userId" integer,
         "action" character varying NOT NULL,
@@ -256,12 +256,12 @@ export class InitialSchema1704120000000 implements MigrationInterface {
         "createdAt" TIMESTAMP NOT NULL DEFAULT now()
       )
     `);
-    await queryRunner.query(`CREATE INDEX "IDX_audit_log_userId" ON "audit_log" ("userId")`);
-    await queryRunner.query(`CREATE INDEX "IDX_audit_log_entity" ON "audit_log" ("entityType", "entityId")`);
+    await queryRunner.query(`CREATE INDEX IF NOT EXISTS "IDX_audit_log_userId" ON "audit_log" ("userId")`);
+    await queryRunner.query(`CREATE INDEX IF NOT EXISTS "IDX_audit_log_entity" ON "audit_log" ("entityType", "entityId")`);
 
     // Cucumber Migration Skip
     await queryRunner.query(`
-      CREATE TABLE "cucumber_migration_skip" (
+      CREATE TABLE IF NOT EXISTS "cucumber_migration_skip" (
         "id" SERIAL PRIMARY KEY,
         "projectId" integer NOT NULL,
         "cucumberProjectId" character varying NOT NULL,
@@ -274,7 +274,7 @@ export class InitialSchema1704120000000 implements MigrationInterface {
         "updatedAt" TIMESTAMP NOT NULL DEFAULT now()
       )
     `);
-    await queryRunner.query(`CREATE INDEX "IDX_cucumber_migration_skip_projectId" ON "cucumber_migration_skip" ("projectId")`);
+    await queryRunner.query(`CREATE INDEX IF NOT EXISTS "IDX_cucumber_migration_skip_projectId" ON "cucumber_migration_skip" ("projectId")`);
   }
 
   public async down(queryRunner: QueryRunner): Promise<void> {
@@ -299,3 +299,4 @@ export class InitialSchema1704120000000 implements MigrationInterface {
     await queryRunner.query(`DROP TABLE IF EXISTS "projects"`);
   }
 }
+

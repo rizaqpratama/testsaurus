@@ -13,7 +13,8 @@ import { useHasScope } from '@/lib/useProjectScope';
 import { Scope } from '@/lib/scopes';
 import type { Project, Folder } from '@/types';
 import { cn } from '@/lib/cn';
-import { version as testsaurusVersion } from '../../../package.json';
+import packageJson from '../../../package.json';
+const testsaurusVersion = packageJson.version;
 
 // ─── Icons ────────────────────────────────────────────────────────────────────
 
