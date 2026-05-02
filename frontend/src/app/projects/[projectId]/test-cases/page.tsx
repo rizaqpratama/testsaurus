@@ -39,9 +39,9 @@ export default function TestCasesPage() {
     <div className="mx-auto flex max-w-5xl flex-col gap-6 px-6 py-8">
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-lg font-semibold text-gray-900 dark:text-gray-100">Test Cases</h1>
+          <h1 className="text-lg font-semibold text-[var(--foreground)]">Test Cases</h1>
           {!loading && (
-            <p className="text-sm text-gray-400 dark:text-gray-500">
+            <p className="text-sm text-[var(--muted-foreground)]">
               {testCases.length} test case{testCases.length !== 1 ? 's' : ''} across{' '}
               {folders.length} folder{folders.length !== 1 ? 's' : ''}
             </p>
@@ -52,7 +52,7 @@ export default function TestCasesPage() {
             <Button size="sm" variant="secondary">Import from Cucumber Studio</Button>
           </Link>
           <Link href={`/projects/${projectId}/test-cases/new`}>
-            <Button size="sm">
+            <Button size="sm" variant="cta">
               <Plus className="size-3.5" />
               New Test Case
             </Button>
@@ -60,7 +60,7 @@ export default function TestCasesPage() {
         </div>
       </div>
 
-      <div className="bg-white dark:bg-gray-900 rounded-xl border border-gray-200 dark:border-gray-700 p-3 min-h-48">
+      <div className="bg-[var(--card)] rounded-lg border border-[var(--border)] p-3 min-h-48">
         {loading ? (
           <div className="flex justify-center py-12">
             <Spinner />

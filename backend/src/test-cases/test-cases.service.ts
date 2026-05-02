@@ -75,14 +75,31 @@ export class TestCasesService {
   }
 
   async search(query: TestCaseQueryDto, currentUser: User | null) {
-    const { q, projectId, folderId, status, priority, tags, isEmbedded, page = 1, limit = 20 } = query;
+    const { q, projectId, folderId, status, priority, tags, metadata, isEmbedded, page = 1, limit = 20 } = query;
     const skip = (page - 1) * limit;
+
+    const applyMetadataFilters = (qb: any) => {
+      if (metadata && metadata.length > 0) {
+        metadata.forEach((m, i) => {
+          qb.andWhere(`EXISTS (
+            SELECT 1 FROM test_case_metadata m${i}
+            WHERE m${i}.testCaseId = tc.id
+            AND m${i}.key = :metaKey${i}
+            AND m${i}.value LIKE :metaValue${i}
+          )`, {
+            [`metaKey${i}`]: m.key,
+            [`metaValue${i}`]: `%${m.value}%`
+          });
+        });
+      }
+    };
 
     // Cache project-scoped queries. Cross-project searches depend on user membership so are not cached.
     if (projectId) {
       const gen = await this.getTcGeneration(projectId);
       const tagKey = tags?.length ? tags.slice().sort().join(',') : '';
-      const cacheKey = `tc:list:${projectId}:v${gen}:p${page}:l${limit}:q${q ?? ''}:f${folderId ?? ''}:s${status ?? ''}:pr${priority ?? ''}:t${tagKey}:ie${isEmbedded ?? ''}`;
+      const metaKey = metadata?.length ? JSON.stringify(metadata) : '';
+      const cacheKey = `tc:list:${projectId}:v${gen}:p${page}:l${limit}:q${q ?? ''}:f${folderId ?? ''}:s${status ?? ''}:pr${priority ?? ''}:t${tagKey}:m${metaKey}:ie${isEmbedded ?? ''}`;
       const hit = await this.cache.get(cacheKey);
       if (hit) return hit;
 
@@ -99,6 +116,7 @@ export class TestCasesService {
       if (priority) qb.andWhere('tc.priority = :priority', { priority });
       if (tags && tags.length > 0) qb.andWhere('tag.name IN (:...tags)', { tags });
       if (isEmbedded !== undefined) qb.andWhere('tc.isEmbedded = :isEmbedded', { isEmbedded });
+      applyMetadataFilters(qb);
 
       qb.orderBy('tc.updatedAt', 'DESC').skip(skip).take(limit);
       const [data, total] = await qb.getManyAndCount();
@@ -126,6 +144,7 @@ export class TestCasesService {
     if (isEmbedded !== undefined) {
       qb.andWhere('tc.isEmbedded = :isEmbedded', { isEmbedded });
     }
+    applyMetadataFilters(qb);
 
     // Scope global search to projects the user is a member of (unless super admin or projectId already set)
     if (!projectId && currentUser && !currentUser.isSuperAdmin) {
@@ -413,6 +432,7 @@ export class TestCasesService {
     tags?: string[],
     status?: string,
     priority?: string,
+    folderId?: number,
   ): Promise<SimilarTestCase[]> {
     if (!this.semanticSearchService?.isEnabled) return [];
     const results = await this.semanticSearchService.search({
@@ -421,6 +441,7 @@ export class TestCasesService {
       tags,
       status,
       priority,
+      folderId,
       topK: Math.min(limit, 50),
     });
     return results.map((r) => ({ ...r.testCase, similarity: r.vectorScore }));

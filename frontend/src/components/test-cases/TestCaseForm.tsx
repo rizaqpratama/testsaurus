@@ -17,7 +17,7 @@ import { formatGherkin } from '@/lib/gherkin';
 
 const GherkinEditor = dynamic(
   () => import('@/components/editor/GherkinEditor'),
-  { ssr: false, loading: () => <div className="h-96 bg-gray-50 rounded-md animate-pulse" /> },
+  { ssr: false, loading: () => <div className="h-96 bg-[var(--surface-300)] rounded-md animate-pulse" /> },
 );
 
 interface TestCaseFormProps {
@@ -135,7 +135,7 @@ export default function TestCaseForm({ projectId, testCase, initialFolderId }: T
   return (
     <form onSubmit={handleSubmit} className="flex flex-col gap-6">
       {error && (
-        <div className="bg-red-50 dark:bg-red-950/30 border border-red-200 dark:border-red-800 text-red-700 dark:text-red-400 text-sm px-4 py-3 rounded-md">
+        <div className="bg-destructive/10 border border-destructive/30 text-destructive text-sm px-4 py-3 rounded-md">
           {error}
         </div>
       )}
@@ -148,7 +148,6 @@ export default function TestCaseForm({ projectId, testCase, initialFolderId }: T
             onChange={(e) => setTitle(e.target.value)}
             placeholder="Describe the test case..."
             autoFocus
-            data-testid="test-case-form-title"
           />
         </div>
 
@@ -157,7 +156,6 @@ export default function TestCaseForm({ projectId, testCase, initialFolderId }: T
             label="Folder"
             value={folderId}
             onChange={(e) => setFolderId(Number(e.target.value))}
-            data-testid="test-case-form-folder"
           >
             <option value="">Select folder...</option>
             {(folders as any[]).map((f) => (
@@ -171,9 +169,7 @@ export default function TestCaseForm({ projectId, testCase, initialFolderId }: T
             <button
               type="button"
               onClick={() => setShowCreateFolder(true)}
-              className="self-start text-xs text-indigo-600 hover:text-indigo-800 mt-1"
-              data-testid="test-case-form-new-folder-btn"
-              aria-label="Create new folder"
+              className="self-start text-xs text-[var(--accent)] hover:opacity-80 mt-1"
             >
               + New folder
             </button>
@@ -187,23 +183,20 @@ export default function TestCaseForm({ projectId, testCase, initialFolderId }: T
                   onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); handleCreateFolder(); } if (e.key === 'Escape') { setShowCreateFolder(false); setNewFolderName(''); } }}
                   placeholder="Folder name..."
                   autoFocus
-                  className="flex-1 text-sm border border-gray-300 dark:border-gray-600 rounded-md px-2 py-1 bg-white dark:bg-gray-800 text-gray-900 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-indigo-500"
-                  data-testid="test-case-form-new-folder-input"
+                  className="flex-1 text-sm border border-[var(--border)] rounded-md px-2 py-1 bg-[var(--background)] text-[var(--foreground)] focus:outline-none focus:ring-2 focus:ring-[var(--ring)]"
                 />
                 <button
                   type="button"
                   onClick={handleCreateFolder}
                   disabled={creatingFolder}
-                  className="text-xs bg-indigo-600 text-white px-3 py-1 rounded-md hover:bg-indigo-700 disabled:opacity-50"
-                  data-testid="test-case-form-new-folder-confirm"
+                  className="text-xs bg-[var(--primary)] text-[var(--primary-foreground)] px-3 py-1 rounded-md hover:opacity-90 disabled:opacity-50"
                 >
                   {creatingFolder ? 'Creating...' : 'Create'}
                 </button>
                 <button
                   type="button"
                   onClick={() => { setShowCreateFolder(false); setNewFolderName(''); setFolderError(''); }}
-                  className="text-xs text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-200 px-2 py-1"
-                  data-testid="test-case-form-new-folder-cancel"
+                  className="text-xs text-[var(--muted-foreground)] hover:text-[var(--foreground)] px-2 py-1"
                 >
                   Cancel
                 </button>
@@ -239,26 +232,25 @@ export default function TestCaseForm({ projectId, testCase, initialFolderId }: T
 
       <div className="flex flex-col gap-1">
         <div className="flex items-center justify-between">
-          <label className="text-sm font-medium text-gray-700 dark:text-gray-300">
+          <label className="text-sm font-medium text-[var(--foreground)]">
             Gherkin Content
           </label>
           <button
             type="button"
             onClick={() => setContent((prev) => formatGherkin(prev))}
-            className="text-xs text-indigo-600 hover:text-indigo-800 dark:text-indigo-400 dark:hover:text-indigo-200 font-medium"
-            data-testid="test-case-form-format-gherkin"
+            className="text-xs text-[var(--accent)] hover:opacity-80 font-medium"
           >
             Format
           </button>
         </div>
         <GherkinEditor value={content} onChange={setContent} height="400px" completionSteps={completionSteps} embeddedTitles={embeddedTitles} />
-        <p className="text-xs text-gray-400 dark:text-gray-500">
+        <p className="text-xs text-[var(--muted-foreground)]">
           Supports Gherkin syntax: Feature, Scenario, Given, When, Then, And, But
         </p>
       </div>
 
       <div className="flex flex-col gap-1.5">
-        <label className="text-sm font-medium text-gray-700 dark:text-gray-300">Labels</label>
+        <label className="text-sm font-medium text-[var(--foreground)]">Labels</label>
         <TagSelector
           allTags={tags}
           selectedIds={selectedTagIds}
@@ -270,16 +262,15 @@ export default function TestCaseForm({ projectId, testCase, initialFolderId }: T
 
       <MetadataEditor items={metadata} onChange={setMetadata} />
 
-      <div className="flex justify-end gap-3 pt-2 border-t border-gray-100 dark:border-gray-800">
+      <div className="flex justify-end gap-3 pt-2 border-t border-[var(--border)]">
         <Button
           type="button"
           variant="secondary"
           onClick={() => router.back()}
-          data-testid="test-case-form-cancel"
         >
           Cancel
         </Button>
-        <Button type="submit" disabled={loading} data-testid="test-case-form-submit">
+        <Button type="submit" disabled={loading}>
           {loading ? <><Spinner className="w-4 h-4" /> Saving...</> : testCase ? 'Update Test Case' : 'Create Test Case'}
         </Button>
       </div>

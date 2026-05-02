@@ -10,14 +10,19 @@ import {
   Res,
   ParseIntPipe,
   HttpCode,
+  UseGuards,
 } from '@nestjs/common';
+import { Throttle } from '@nestjs/throttler';
 import type { Response } from 'express';
 import { AiChatService } from './ai-chat.service';
 import { RequireScope } from '../common/decorators/require-scope.decorator';
 import { Scope } from '../common/scopes';
 import { User } from '../users/user.entity';
+import { UserThrottlerGuard } from '../common/guards/user-throttler.guard';
 
 @Controller()
+@UseGuards(UserThrottlerGuard)
+@Throttle({ default: { ttl: 60000, limit: 20 } })
 export class AiChatController {
   constructor(private readonly service: AiChatService) {}
 

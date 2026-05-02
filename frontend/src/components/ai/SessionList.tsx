@@ -23,7 +23,7 @@ export default function SessionList({
   if (sessionsLoading) {
     return (
       <div className="flex justify-center pt-8">
-        <Spinner className="h-5 w-5 text-gray-300" />
+        <Spinner className="h-5 w-5 text-[var(--muted-foreground)]" />
       </div>
     );
   }
@@ -31,11 +31,11 @@ export default function SessionList({
   if (sessions.length === 0) {
     return (
       <div className="flex h-full flex-col items-center justify-center gap-3 px-6 text-center">
-        <span className="text-3xl">✦</span>
-        <p className="text-sm text-gray-500 dark:text-gray-400">No conversations yet.</p>
+        <span className="text-3xl text-[var(--chart-3)]">✦</span>
+        <p className="text-sm text-[var(--muted-foreground)]">No conversations yet.</p>
         <button
           onClick={onStartNewChat}
-          className="text-sm font-medium text-brand-600 hover:underline dark:text-brand-400"
+          className="text-sm font-medium text-[var(--accent)] hover:underline"
         >
           Start a new chat
         </button>
@@ -48,21 +48,21 @@ export default function SessionList({
       {sessions.map((session) => (
         <div
           key={session.id}
-          className="group flex cursor-pointer items-center gap-2 px-4 py-3 hover:bg-gray-50 dark:hover:bg-gray-800/50"
+          className="group flex cursor-pointer items-center gap-2 px-4 py-3 hover:bg-[var(--surface-200)]"
           onClick={() => onOpenSession(session)}
         >
           <div className="min-w-0 flex-1">
-            <p className="truncate text-sm font-medium text-gray-800 dark:text-gray-200">
+            <p className="truncate text-sm font-medium text-[var(--foreground)]">
               {session.title ?? 'New chat'}
             </p>
-            <p className="mt-0.5 text-[11px] text-gray-400 dark:text-gray-500">
+            <p className="mt-0.5 text-[11px] text-[var(--muted-foreground)]">
               {formatRelativeTime(session.updatedAt)}
             </p>
           </div>
           <button
             onClick={(event) => onDelete(session.id, event)}
             disabled={deletingId === session.id}
-            className="shrink-0 rounded p-1 text-gray-400 opacity-0 transition-opacity hover:text-red-500 group-hover:opacity-100"
+            className="shrink-0 rounded p-1 text-[var(--muted-foreground)] opacity-0 transition-opacity hover:text-[var(--destructive)] group-hover:opacity-100"
             title="Delete"
           >
             <svg className="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">

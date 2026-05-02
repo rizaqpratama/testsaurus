@@ -47,8 +47,8 @@ export default function TestRunForm({ projectId, folders, testCases }: Props) {
   return (
     <form onSubmit={handleSubmit} className="space-y-5">
       <div className="space-y-1">
-        <label className="block text-sm font-medium text-gray-700 dark:text-gray-300">
-          Name <span className="text-red-500">*</span>
+        <label className="block text-sm font-medium text-[var(--foreground)]">
+          Name <span className="text-[var(--destructive)]">*</span>
         </label>
         <Input
           value={name}
@@ -60,7 +60,7 @@ export default function TestRunForm({ projectId, folders, testCases }: Props) {
       </div>
 
       <div className="space-y-1">
-        <label className="block text-sm font-medium text-gray-700 dark:text-gray-300">
+        <label className="block text-sm font-medium text-[var(--foreground)]">
           Description
         </label>
         <textarea
@@ -74,8 +74,8 @@ export default function TestRunForm({ projectId, folders, testCases }: Props) {
       </div>
 
       <div className="space-y-1">
-        <label className="block text-sm font-medium text-gray-700 dark:text-gray-300">
-          Test Cases <span className="text-red-500">*</span>
+        <label className="block text-sm font-medium text-[var(--foreground)]">
+          Test Cases <span className="text-[var(--destructive)]">*</span>
         </label>
         <TestCaseSelector
           folders={folders}
@@ -86,7 +86,7 @@ export default function TestRunForm({ projectId, folders, testCases }: Props) {
       </div>
 
       {error && (
-        <p className="text-sm text-red-600 dark:text-red-400">{error}</p>
+        <p className="text-sm text-[var(--destructive)]">{error}</p>
       )}
 
       <div className="flex gap-3 pt-2">

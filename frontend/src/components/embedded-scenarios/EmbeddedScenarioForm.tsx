@@ -15,7 +15,7 @@ import Spinner from '@/components/ui/Spinner';
 
 const GherkinEditor = dynamic(
   () => import('@/components/editor/GherkinEditor'),
-  { ssr: false, loading: () => <div className="h-96 bg-gray-50 rounded-md animate-pulse" /> },
+  { ssr: false, loading: () => <div className="h-96 bg-[var(--surface-300)] rounded-md animate-pulse" /> },
 );
 
 interface EmbeddedScenarioFormProps {
@@ -78,17 +78,17 @@ export default function EmbeddedScenarioForm({ projectId, scenario }: EmbeddedSc
   return (
     <form onSubmit={handleSubmit} className="flex flex-col gap-6">
       {error && (
-        <div className="bg-red-50 dark:bg-red-950/30 border border-red-200 dark:border-red-800 text-red-700 dark:text-red-400 text-sm px-4 py-3 rounded-md">
+        <div className="bg-destructive/10 border border-destructive/30 text-destructive text-sm px-4 py-3 rounded-md">
           {error}
         </div>
       )}
 
       {title && (
-        <div className="flex items-center gap-2 px-3 py-2 rounded-lg bg-violet-50 dark:bg-violet-900/20 border border-violet-200 dark:border-violet-800 text-sm text-violet-700 dark:text-violet-300">
+        <div className="flex items-center gap-2 px-3 py-2 rounded-lg bg-[var(--accent)]/10 border border-[var(--accent)]/20 text-sm text-[var(--accent)]">
           <svg className="w-3.5 h-3.5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13.828 10.172a4 4 0 00-5.656 0l-4 4a4 4 0 105.656 5.656l1.102-1.101m-.758-4.899a4 4 0 005.656 0l4-4a4 4 0 00-5.656-5.656l-1.1 1.1" />
           </svg>
-          <span>Call this scenario with: <code className="font-mono bg-violet-100 dark:bg-violet-800/40 px-1 rounded">When call("{title}")</code></span>
+          <span>Call this scenario with: <code className="font-mono bg-[var(--surface-400)] text-[var(--foreground)] px-1 rounded">When call("{title}")</code></span>
         </div>
       )}
 
@@ -119,17 +119,17 @@ export default function EmbeddedScenarioForm({ projectId, scenario }: EmbeddedSc
       </div>
 
       <div className="flex flex-col gap-1">
-        <label className="text-sm font-medium text-gray-700 dark:text-gray-300">
+        <label className="text-sm font-medium text-[var(--foreground)]">
           Gherkin Steps
         </label>
         <GherkinEditor value={content} onChange={setContent} height="400px" completionSteps={completionSteps} embeddedTitles={embeddedTitles} />
-        <p className="text-xs text-gray-400 dark:text-gray-500">
+        <p className="text-xs text-[var(--muted-foreground)]">
           Write the reusable steps using Given, When, Then, And, But keywords.
         </p>
       </div>
 
       <div className="flex flex-col gap-1.5">
-        <label className="text-sm font-medium text-gray-700 dark:text-gray-300">Labels</label>
+        <label className="text-sm font-medium text-[var(--foreground)]">Labels</label>
         <TagSelector
           allTags={tags}
           selectedIds={selectedTagIds}
@@ -141,9 +141,9 @@ export default function EmbeddedScenarioForm({ projectId, scenario }: EmbeddedSc
 
       <MetadataEditor items={metadata} onChange={setMetadata} />
 
-      <div className="flex justify-end gap-3 pt-2 border-t border-gray-100 dark:border-gray-800">
+      <div className="flex justify-end gap-3 pt-2 border-t border-[var(--border)]">
         <Button type="button" variant="secondary" onClick={() => router.back()}>Cancel</Button>
-        <Button type="submit" disabled={loading}>
+        <Button type="submit" variant="cta" disabled={loading}>
           {loading ? <><Spinner className="w-4 h-4" /> Saving...</> : scenario ? 'Update Scenario' : 'Create Scenario'}
         </Button>
       </div>

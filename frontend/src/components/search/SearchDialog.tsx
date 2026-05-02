@@ -5,9 +5,14 @@ import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { useAppStore } from '@/store';
 import { testCasesApi } from '@/lib/api/test-cases';
-import type { TestCaseStatus, TestCasePriority } from '@/types';
+import { foldersApi } from '@/lib/api/folders';
+import { tagsApi } from '@/lib/api/tags';
+import type { TestCaseStatus, TestCasePriority, Folder, Tag } from '@/types';
 import { Dialog, DialogContent } from '@/components/ui/Dialog';
+import Input from '@/components/ui/Input';
 import Spinner from '@/components/ui/Spinner';
+import TagSelector from '@/components/ui/TagSelector';
+import FolderSelector from '@/components/ui/FolderSelector';
 import { cn } from '@/lib/cn';
 
 type SearchResult = {
@@ -25,16 +30,16 @@ type SearchResult = {
 // ─── Status / priority class maps ────────────────────────────────────────────
 
 const TC_STATUS_CLASS: Record<TestCaseStatus, string> = {
-  draft: 'bg-gray-100 text-gray-600 dark:bg-gray-700 dark:text-gray-400',
-  active: 'bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400',
-  deprecated: 'bg-red-100 text-red-600 dark:bg-red-900/30 dark:text-red-400',
+  draft: 'bg-[var(--surface-400)] text-[var(--muted-foreground)]',
+  active: 'bg-[var(--chart-2)]/20 text-[var(--chart-2)]',
+  deprecated: 'bg-[var(--destructive)]/20 text-[var(--destructive)]',
 };
 
 const TC_PRIORITY_CLASS: Record<TestCasePriority, string> = {
-  low: 'bg-sky-100 text-sky-700 dark:bg-sky-900/30 dark:text-sky-400',
-  medium: 'bg-yellow-100 text-yellow-700 dark:bg-yellow-900/30 dark:text-yellow-400',
-  high: 'bg-orange-100 text-orange-700 dark:bg-orange-900/30 dark:text-orange-400',
-  critical: 'bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-400',
+  low: 'bg-[var(--surface-400)] text-[var(--muted-foreground)]',
+  medium: 'bg-[var(--chart-4)]/20 text-[var(--chart-4)]',
+  high: 'bg-[var(--gold)]/20 text-[var(--gold)]',
+  critical: 'bg-[var(--destructive)]/20 text-[var(--destructive)]',
 };
 
 // ─── Result row ───────────────────────────────────────────────────────────────
@@ -53,32 +58,32 @@ function ResultRow({
       className={cn(
         'w-full flex items-start gap-3 px-4 py-3 text-left transition-colors',
         highlighted
-          ? 'bg-brand-50 dark:bg-brand-900/20'
-          : 'hover:bg-gray-50 dark:hover:bg-gray-800/60',
+          ? 'bg-[var(--accent)]/10'
+          : 'hover:bg-[var(--surface-300)]',
       )}
       onClick={onClick}
     >
       <div className="flex-1 min-w-0">
         <div className="flex items-center gap-1.5 mb-0.5">
           {tc.refId && (
-            <span className="font-mono text-xs text-gray-400 dark:text-gray-500 shrink-0">
+            <span className="font-mono text-xs text-[var(--muted-foreground)] shrink-0">
               {tc.refId}
             </span>
           )}
-          {tc.refId && <span className="text-gray-300 dark:text-gray-600 text-xs">·</span>}
-          <span className="text-sm font-medium text-gray-900 dark:text-gray-100 truncate">
+          {tc.refId && <span className="text-[var(--border)] text-xs">·</span>}
+          <span className="text-sm font-medium text-[var(--foreground)] truncate">
             {tc.title}
           </span>
         </div>
         {tc.folder && (
-          <span className="text-xs text-gray-400 dark:text-gray-500">
+          <span className="text-xs text-[var(--muted-foreground)]">
             {tc.folder.name}
           </span>
         )}
       </div>
       <div className="flex items-center gap-1.5 shrink-0 mt-0.5">
         {tc.similarity !== undefined && (
-          <span className="text-xs text-gray-400 dark:text-gray-500 font-mono">
+          <span className="text-xs text-[var(--muted-foreground)] font-mono">
             {Math.round(tc.similarity * 100)}%
           </span>
         )}
@@ -108,8 +113,31 @@ export default function SearchDialog() {
   const [loading, setLoading] = useState(false);
   const [highlighted, setHighlighted] = useState(0);
 
+  // Filter state
+  const [filtersExpanded, setFiltersExpanded] = useState(false);
+  const [selectedFolderId, setSelectedFolderId] = useState<number | null>(null);
+  const [selectedTagIds, setSelectedTagIds] = useState<number[]>([]);
+  const [metadataFilters, setMetadataFilters] = useState<{ key: string; value: string }[]>([]);
+  const [folders, setFolders] = useState<Folder[]>([]);
+  const [tags, setTags] = useState<Tag[]>([]);
+
   const inputRef = useRef<HTMLInputElement>(null);
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const activeFilterCount = (selectedFolderId ? 1 : 0) + selectedTagIds.length + metadataFilters.length;
+
+  // Load folders and tags when dialog opens
+  useEffect(() => {
+    if (open && activeProjectId) {
+      Promise.all([
+        foldersApi.getTree(activeProjectId).then(r => r.data),
+        tagsApi.listByProject(activeProjectId).then(r => r.data),
+      ]).then(([foldersData, tagsData]) => {
+        setFolders(foldersData || []);
+        setTags(tagsData || []);
+      }).catch(() => {});
+    }
+  }, [open, activeProjectId]);
 
   // Reset state when dialog opens/closes
   useEffect(() => {
@@ -119,6 +147,10 @@ export default function SearchDialog() {
       setTotal(0);
       setHighlighted(0);
       setSemanticMode(false);
+      setSelectedFolderId(null);
+      setSelectedTagIds([]);
+      setMetadataFilters([]);
+      setFiltersExpanded(false);
       setTimeout(() => inputRef.current?.focus(), 50);
     }
   }, [open]);
@@ -137,12 +169,28 @@ export default function SearchDialog() {
     debounceRef.current = setTimeout(async () => {
       try {
         if (semanticMode && activeProjectId) {
-          const res = await testCasesApi.searchSemantic(activeProjectId, q.trim(), 10);
+          const tagNames = selectedTagIds.length > 0 
+            ? tags.filter(t => selectedTagIds.includes(t.id)).map(t => t.name)
+            : undefined;
+          const res = await testCasesApi.searchSemantic(activeProjectId, q.trim(), 10, {
+            tags: tagNames,
+            folderId: selectedFolderId || undefined,
+          });
           setResults(res.data as SearchResult[]);
           setTotal(res.data.length);
         } else {
           const projectId = scopeToProject && activeProjectId ? activeProjectId : undefined;
-          const res = await testCasesApi.search({ q: q.trim(), projectId, limit: 10 });
+          const tagNames = selectedTagIds.length > 0 
+            ? tags.filter(t => selectedTagIds.includes(t.id)).map(t => t.name)
+            : undefined;
+          const res = await testCasesApi.search({ 
+            q: q.trim(), 
+            projectId, 
+            folderId: selectedFolderId || undefined,
+            tags: tagNames,
+            metadata: metadataFilters.length > 0 ? metadataFilters : undefined,
+            limit: 10 
+          });
           setResults(res.data as SearchResult[]);
           setTotal(res.meta.total);
         }
@@ -155,7 +203,7 @@ export default function SearchDialog() {
       }
     }, delay);
     return () => { if (debounceRef.current) clearTimeout(debounceRef.current); };
-  }, [q, scopeToProject, semanticMode, activeProjectId]);
+  }, [q, scopeToProject, semanticMode, activeProjectId, selectedFolderId, selectedTagIds, metadataFilters, tags]);
 
   function navigate(tc: SearchResult) {
     router.push(`/projects/${tc.projectId}/test-cases/${tc.id}`);
@@ -182,22 +230,24 @@ export default function SearchDialog() {
     <Dialog open={open} onOpenChange={(v) => { if (!v) closeModal(); }}>
       <DialogContent
         showCloseButton={false}
-        className="sm:max-w-xl p-0 gap-0 overflow-hidden top-[15%] -translate-y-0"
+        className="sm:max-w-xl p-0 overflow-hidden top-[15%] -translate-y-0 shadow-none ring-0 [&_[data-slot=dialog-content]]:p-0 [&_[data-slot=dialog-content]]:shadow-none [&_[data-slot=dialog-content]]:ring-0"
       >
         {/* Search input row */}
-        <div className="flex items-center gap-2 border-b border-gray-200 dark:border-gray-700 px-4 py-3">
-          <svg className="w-4 h-4 text-gray-400 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+        <div className="flex items-center gap-2 border-b border-[var(--border)] px-4 py-3">
+          <svg className="w-4 h-4 text-[var(--muted-foreground)] shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
           </svg>
-          <input
-            ref={inputRef}
-            type="text"
-            placeholder="Search test cases…"
-            value={q}
-            onChange={(e) => setQ(e.target.value)}
-            onKeyDown={handleKeyDown}
-            className="flex-1 bg-transparent text-sm text-gray-900 dark:text-gray-100 placeholder:text-gray-400 dark:placeholder:text-gray-500 outline-none"
-          />
+          <div className="flex-1 min-w-0">
+            <Input
+              ref={inputRef}
+              type="text"
+              placeholder="Search test cases…"
+              value={q}
+              onChange={(e) => setQ(e.target.value)}
+              onKeyDown={handleKeyDown}
+              className="w-full focus-visible:ring-0 focus-visible:border-0"
+            />
+          </div>
           {loading && <Spinner className="w-4 h-4 shrink-0" />}
           {activeProjectId && (
             <button
@@ -210,22 +260,22 @@ export default function SearchDialog() {
               className={cn(
                 'shrink-0 text-xs px-2 py-0.5 rounded-full border transition-colors',
                 scopeToProject
-                  ? 'border-brand-300 bg-brand-50 text-brand-700 dark:border-brand-700 dark:bg-brand-900/20 dark:text-brand-400'
-                  : 'border-gray-200 dark:border-gray-700 text-gray-500 dark:text-gray-400 hover:border-gray-300',
+                  ? 'border-[var(--accent)] bg-[var(--accent)]/10 text-[var(--accent)]'
+                  : 'border-[var(--border)] text-[var(--muted-foreground)] hover:border-[var(--border-medium)]',
               )}
             >
               {scopeToProject ? 'This project' : 'All projects'}
             </button>
           )}
-          {activeProjectId && scopeToProject && (
+            {activeProjectId && scopeToProject && (
             <button
               onClick={() => { setSemanticMode((v) => !v); setHighlighted(0); setResults([]); }}
               title={semanticMode ? 'Switch to keyword search' : 'Switch to semantic (AI) search'}
               className={cn(
                 'shrink-0 text-xs px-2 py-0.5 rounded-full border transition-colors',
                 semanticMode
-                  ? 'border-purple-300 bg-purple-50 text-purple-700 dark:border-purple-700 dark:bg-purple-900/20 dark:text-purple-400'
-                  : 'border-gray-200 dark:border-gray-700 text-gray-500 dark:text-gray-400 hover:border-gray-300',
+                  ? 'border-[var(--chart-3)] bg-[var(--chart-3)]/20 text-[var(--chart-3)]'
+                  : 'border-[var(--border)] text-[var(--muted-foreground)] hover:border-[var(--border-medium)]',
               )}
             >
               {semanticMode ? '✦ AI' : 'AI'}
@@ -233,14 +283,111 @@ export default function SearchDialog() {
           )}
         </div>
 
+        {/* Filters section */}
+        {activeProjectId && (
+          <div className="border-b border-[var(--border)]">
+            <button
+              onClick={() => setFiltersExpanded(!filtersExpanded)}
+              className="flex items-center gap-1.5 px-4 py-2 text-xs text-[var(--muted-foreground)] hover:text-[var(--foreground)] transition-colors w-full"
+            >
+              <svg 
+                className={cn('w-3 h-3 transition-transform', filtersExpanded && 'rotate-90')} 
+                fill="none" viewBox="0 0 24 24" stroke="currentColor"
+              >
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
+              </svg>
+              <span>Filters</span>
+              {activeFilterCount > 0 && (
+                <span className="bg-[var(--accent)] text-[var(--accent-foreground)] px-1.5 py-0.5 rounded-full text-[10px]">
+                  {activeFilterCount}
+                </span>
+              )}
+            </button>
+            
+            {filtersExpanded && (
+              <div className="px-4 pb-3 flex flex-wrap gap-3 items-start">
+                {/* Folder filter */}
+                <div className="flex flex-col gap-1">
+                  <label className="text-[10px] text-[var(--muted-foreground)] uppercase tracking-wide">Folder</label>
+                  <FolderSelector
+                    folders={folders}
+                    selectedId={selectedFolderId}
+                    onSelect={(id) => { setSelectedFolderId(id); setHighlighted(0); }}
+                  />
+                </div>
+
+                {/* Tags filter */}
+                <div className="flex flex-col gap-1">
+                  <label className="text-[10px] text-[var(--muted-foreground)] uppercase tracking-wide">Tags</label>
+                  <TagSelector
+                    allTags={tags}
+                    selectedIds={selectedTagIds}
+                    onSelect={(id) => { setSelectedTagIds(prev => [...prev, id]); setHighlighted(0); }}
+                    onDeselect={(id) => { setSelectedTagIds(prev => prev.filter(i => i !== id)); setHighlighted(0); }}
+                    onCreate={async (name) => {
+                      const res = await tagsApi.create(activeProjectId!, { name });
+                      return res.data;
+                    }}
+                  />
+                </div>
+
+                {/* Metadata filters */}
+                <div className="flex flex-col gap-1">
+                  <label className="text-[10px] text-[var(--muted-foreground)] uppercase tracking-wide">Metadata</label>
+                  <div className="flex flex-wrap gap-1">
+                    {metadataFilters.map((meta, idx) => (
+                      <div key={idx} className="flex items-center gap-1 bg-[var(--surface-300)] rounded px-1.5 py-0.5">
+                        <span className="text-[10px] text-[var(--foreground)]">{meta.key}:{meta.value}</span>
+                        <button
+                          onClick={() => { setMetadataFilters(f => f.filter((_, i) => i !== idx)); setHighlighted(0); }}
+                          className="text-[var(--muted-foreground)] hover:text-[var(--destructive)]"
+                        >
+                          <svg className="w-3 h-3" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+                          </svg>
+                        </button>
+                      </div>
+                    ))}
+                    <button
+                      onClick={() => {
+                        const key = prompt('Metadata key:');
+                        if (key) {
+                          const value = prompt('Metadata value:');
+                          if (value) {
+                            setMetadataFilters([...metadataFilters, { key, value }]);
+                            setHighlighted(0);
+                          }
+                        }
+                      }}
+                      className="text-[10px] text-[var(--accent)] hover:underline"
+                    >
+                      + Add
+                    </button>
+                  </div>
+                </div>
+
+                {/* Clear filters */}
+                {activeFilterCount > 0 && (
+                  <button
+                    onClick={() => { setSelectedFolderId(null); setSelectedTagIds([]); setMetadataFilters([]); setHighlighted(0); }}
+                    className="text-[10px] text-[var(--muted-foreground)] hover:text-[var(--destructive)] self-end"
+                  >
+                    Clear all
+                  </button>
+                )}
+              </div>
+            )}
+          </div>
+        )}
+
         {/* Results area */}
         <div className="max-h-[55vh] overflow-y-auto">
           {!q.trim() ? (
-            <p className="text-xs text-gray-400 dark:text-gray-500 px-4 py-6 text-center">
+            <p className="text-xs text-[var(--muted-foreground)] px-4 py-6 text-center">
               Start typing to search…
             </p>
           ) : results.length === 0 && !loading ? (
-            <p className="text-xs text-gray-400 dark:text-gray-500 px-4 py-6 text-center">
+            <p className="text-xs text-[var(--muted-foreground)] px-4 py-6 text-center">
               No results for &ldquo;{q}&rdquo;
             </p>
           ) : (
@@ -258,18 +405,18 @@ export default function SearchDialog() {
         </div>
 
         {/* Footer */}
-        <div className="border-t border-gray-100 dark:border-gray-800 px-4 py-2 flex items-center justify-between">
-          <div className="flex items-center gap-3 text-xs text-gray-400 dark:text-gray-500">
+        <div className="border-t border-[var(--border)] px-4 py-2 flex items-center justify-between">
+          <div className="flex items-center gap-3 text-xs text-[var(--muted-foreground)]">
             <span className="flex items-center gap-1">
-              <kbd className="px-1 py-0.5 rounded border border-gray-200 dark:border-gray-700 font-mono text-[10px]">↑↓</kbd>
+              <kbd className="px-1 py-0.5 rounded border border-[var(--border)] font-mono text-[10px]">↑↓</kbd>
               navigate
             </span>
             <span className="flex items-center gap-1">
-              <kbd className="px-1 py-0.5 rounded border border-gray-200 dark:border-gray-700 font-mono text-[10px]">↩</kbd>
+              <kbd className="px-1 py-0.5 rounded border border-[var(--border)] font-mono text-[10px]">↩</kbd>
               open
             </span>
             <span className="flex items-center gap-1">
-              <kbd className="px-1 py-0.5 rounded border border-gray-200 dark:border-gray-700 font-mono text-[10px]">esc</kbd>
+              <kbd className="px-1 py-0.5 rounded border border-[var(--border)] font-mono text-[10px]">esc</kbd>
               close
             </span>
           </div>
@@ -277,13 +424,13 @@ export default function SearchDialog() {
             <Link
               href={viewAllHref}
               onClick={closeModal}
-              className="text-xs text-blue-600 hover:underline"
+              className="text-xs text-[var(--accent)] hover:underline"
             >
               {total} results · View all →
             </Link>
           )}
           {results.length > 0 && (semanticMode || total <= 10) && (
-            <span className="text-xs text-gray-400 dark:text-gray-500">
+            <span className="text-xs text-[var(--muted-foreground)]">
               {semanticMode ? `${total} semantic match${total !== 1 ? 'es' : ''}` : `${total} result${total !== 1 ? 's' : ''}`}
             </span>
           )}

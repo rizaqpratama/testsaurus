@@ -6,14 +6,19 @@ import {
   Body,
   Req,
   ParseIntPipe,
+  UseGuards,
 } from '@nestjs/common';
+import { Throttle } from '@nestjs/throttler';
 import { AiGenerationService } from './ai-generation.service';
 import { JiraService } from '../jira/jira.service';
 import { UsersService } from '../users/users.service';
 import { RequireScope } from '../common/decorators/require-scope.decorator';
 import { Scope } from '../common/scopes';
+import { UserThrottlerGuard } from '../common/guards/user-throttler.guard';
 
 @Controller()
+@UseGuards(UserThrottlerGuard)
+@Throttle({ default: { ttl: 60000, limit: 20 } })
 export class AiGenerationController {
   constructor(
     private readonly aiService: AiGenerationService,

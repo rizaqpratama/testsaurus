@@ -12,7 +12,6 @@ import { cn } from "@/lib/utils";
 import { auth0 } from '@/lib/auth0';
 import UserProvider from '@/components/providers/UserProvider';
 import UserGate from '@/components/providers/UserGate';
-import { Toaster } from 'sonner';
 
 const geist = Geist({subsets:['latin'],variable:'--font-sans'});
 
@@ -75,7 +74,6 @@ export default async function RootLayout({ children }: { children: React.ReactNo
         </div>
         <GlobalModals />
         {user && <AiAssistantPanelLoader />}
-        <Toaster richColors position="bottom-right" />
       </body>
     </html>
   );
