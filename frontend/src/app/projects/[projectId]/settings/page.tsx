@@ -7,13 +7,14 @@ import { projectsApi } from '@/lib/api/projects';
 import { useAppStore } from '@/store';
 import { cn } from '@/lib/cn';
 import ProjectMembersSettings from '@/components/projects/ProjectMembersSettings';
+import ProjectBackupSettings from '@/components/projects/ProjectBackupSettings';
 
 const TC_PREFIX_REGEX = /^[A-Z0-9]{1,10}$/;
 
 const SECTIONS = [
   { id: 'general', label: '1. General' },
   { id: 'members', label: '2. Members setting' },
-  { id: 'export', label: '3. Export (soon)' },
+  { id: 'backup', label: '3. Backup & Restore' },
 ] as const;
 
 export default function ProjectSettingsPage({ params }: { params: Promise<{ projectId: string }> }) {
@@ -160,15 +161,15 @@ export default function ProjectSettingsPage({ params }: { params: Promise<{ proj
               2. Members setting
             </a>
             <a
-              href="#export"
+              href="#backup"
               className={cn(
                 'block rounded-md px-2 py-1.5 font-medium',
-                activeSection === 'export'
+                activeSection === 'backup'
                   ? 'bg-[var(--accent)]/10 text-[var(--accent)]'
                   : 'text-[var(--muted-foreground)] hover:text-[var(--foreground)] hover:bg-[var(--surface-200)]',
               )}
             >
-              3. Export (soon)
+              3. Backup & Restore
             </a>
           </nav>
         </aside>
@@ -237,13 +238,13 @@ export default function ProjectSettingsPage({ params }: { params: Promise<{ proj
             </div>
           </section>
 
-          <section id="export" className="rounded-lg border border-[var(--border)] bg-[var(--card)] p-5 scroll-mt-6">
-            <h2 className="text-sm font-semibold text-[var(--foreground)]">3. Export (soon)</h2>
+          <section id="backup" className="rounded-lg border border-[var(--border)] bg-[var(--card)] p-5 scroll-mt-6">
+            <h2 className="text-sm font-semibold text-[var(--foreground)]">3. Backup & Restore</h2>
             <p className="text-sm text-[var(--muted-foreground)] mt-2">
-              Export project data and artifacts.
+              Create project backups, review backup history, and restore a backup ZIP.
             </p>
             <div className="mt-4">
-              <Button variant="secondary" disabled>Coming soon</Button>
+              <ProjectBackupSettings projectId={projectId} />
             </div>
           </section>
         </main>

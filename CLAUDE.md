@@ -6,12 +6,13 @@ Testsaurus is a Turbo-based monorepo for Gherkin test management, manual test ex
 
 | Area | Current state |
 |---|---|
-| Monorepo | npm workspaces + Turbo |
+| Monorepo | npm workspaces + Turbo (v2.4.2) |
 | Node | 24+ |
 | Backend | NestJS 11 |
 | Frontend | Next.js 15 + React 19 |
 | Shared package | `@testsaurus/shared` in `shared/` |
 | Docs | markdown in `docs/`, Docusaurus app in `docs-site/` |
+| MCP server | `@testsaurus/mcp-server` in `mcp-server/` |
 
 ## Commands
 
@@ -23,20 +24,8 @@ npm run test
 npm run dev:backend
 npm run dev:frontend
 npm run dev:docs
+npm run dev:mcp
 ```
-
-## Known Current Gaps
-
-These are tracked in the active GSD plan — Phase 1 (Foundation Stability) addresses all four before new feature work begins.
-
-| # | Gap | Plan |
-|---|-----|------|
-| 1 | Frontend production build fails on `export *` type re-export from `@testsaurus/shared` | `01-01` |
-| 2 | TypeORM `synchronize:true` is a production footgun — no migration path | `01-02` |
-| 3 | `@testsaurus/shared` packaging is unreliable for backend build/test | `01-03` |
-| 4 | No rate limiting on AI generation and chat endpoints | `01-04` |
-
-Frontend tests are still a placeholder. Frontend linting is not fully configured.
 
 ## Backend Summary
 
@@ -61,7 +50,9 @@ Frontend tests are still a placeholder. Frontend linting is not fully configured
 | `embedding/` | Vector DB, semantic search, Gherkin parser |
 | `jira/` | Jira Cloud + Data Center integration (fetch tickets, post comments, upload) |
 | `ai-generation/` | AI test case generation from Jira/AC text |
-| `ai-chat/` | AI conversation sessions |
+| `ai-chat/` | AI conversation sessions + prompt composer + feedback tracking |
+| `prompt-templates/` | Prompt block/version templates for AI compositing |
+| `cucumber-import/` | Cucumber user migration and import tracking |
 | `generation-profiles/` | AI generation configuration profiles |
 | `product-knowledge/` | Confluence-sourced knowledge base |
 | `storage/` | S3/MinIO file storage (presigned URLs, streaming) |
@@ -117,8 +108,9 @@ app/                    # Next.js App Router pages
     embedded-scenarios/ # AI-generated scenarios
     knowledge/          # Confluence knowledge base
     generation-profiles/
+    cucumber-import/    # Cucumber user migration UI
     members/
-  admin/roles|users/
+  admin/roles|users|prompts/
   settings/
 components/
   ui/                   # Button, Modal, Dialog, Badge, Input, Spinner, EmptyState, ConfirmDialog
