@@ -3,25 +3,24 @@
 RequestFeedback = true
 
 ## Goal
-Add `mcp-server/README.md` with usage and setup instructions for local developers and MCP clients.
+Create a technical architecture document for the current AI graph implementation (LangGraph-based chat and generation flows) in the backend docs.
 
-## Root Cause
-- MCP server package currently has no README, so setup, auth env vars, and available tools are undocumented.
+## Proposed Changes
+1. Add a new backend module documentation page focused on AI graph architecture:
+   - Purpose and scope of AI chat graph and AI generation graph
+   - Runtime components (`AiChatService`, `ChatGraphService`, graph nodes/tools, generation graphs)
+   - End-to-end request flows (chat stream, interrupt/resume, proposal refinement, generation)
+   - State model and side-effect payloads (`references`, `pendingProposals`, etc.)
+   - Reliability considerations (checkpointing, readiness gating, failure modes)
+   - Extension points (adding tools, adjusting prompts, new pending payload types)
+2. Keep document style aligned with existing docs under `docs/backend/modules`.
 
-## Proposed Fix
-1. Create `mcp-server/README.md` with:
-   - package purpose
-   - prerequisites
-   - install/build/start commands
-   - required env vars (`BACKEND_URL`, `BACKEND_API_KEY`, `BACKEND_TOKEN`)
-   - auth precedence (API key preferred)
-   - list of MCP tools exposed by this server
-   - troubleshooting section for common auth/connectivity errors
-2. Keep implementation code unchanged.
-
-## Files To Change
-- `mcp-server/README.md`
+## File To Add
+- `docs/backend/modules/ai-graph.md`
 
 ## Verification
-1. Validate README commands/paths against current `mcp-server/package.json`.
-2. Ensure listed tools match files under `mcp-server/src/tools`.
+1. Ensure terminology and file references match actual implementation in:
+   - `backend/src/ai-chat/graph/*`
+   - `backend/src/ai-generation/graph/*`
+   - `backend/src/ai-chat/ai-chat.service.ts`
+2. Verify markdown formatting and section clarity.

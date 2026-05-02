@@ -1,138 +1,61 @@
 
-
-> testsaurus-frontend@0.1.0 build
+> testsaurus-frontend@0.2.0 build
 > next build
 
-[1G[0K[33m [33m[1m⚠[22m[39m Warning: Next.js inferred your workspace root, but it may not be correct.
- We detected multiple lockfiles and selected the directory of /Users/rizaqpratama/package-lock.json as the root directory.
- To silence this warning, set `outputFileTracingRoot` in your Next.js config, or consider removing one of the lockfiles if it's not needed.
-   See https://nextjs.org/docs/app/api-reference/config/next-config-js/output#caveats for more information.
- Detected additional lockfiles: 
-   * /Users/rizaqpratama/WORKS/qa/tools/testsaurus/package-lock.json
-[39m
-   [1m[38;2;173;127;168m▲ Next.js 15.5.12[39m[22m
+   ▲ Next.js 15.5.14
+   - Environments: .env
 
- [37m[1m [22m[39m Creating an optimized production build ...
+   Creating an optimized production build ...
 <w> [webpack.cache.PackFileCacheStrategy] Serializing big strings (110kiB) impacts deserialization performance (consider using Buffer instead and decode when needed)
- ⚠ Compiled with warnings in 880ms
+ ✓ Compiled successfully in 5.2s
+   Linting and checking validity of types ...
+   Collecting page data ...
+   Generating static pages (0/10) ...
+   Generating static pages (2/10) 
+   Generating static pages (4/10) 
+   Generating static pages (7/10) 
+ ✓ Generating static pages (10/10)
+   Finalizing page optimization ...
+   Collecting build traces ...
 
-../node_modules/@auth0/nextjs-auth0/dist/utils/dpopUtils.js
-A Node.js module is loaded ('crypto' at line 1) which is not supported in the Edge Runtime.
-Learn More: https://nextjs.org/docs/messages/node-module-in-edge-runtime
-
-Import trace for requested module:
-../node_modules/@auth0/nextjs-auth0/dist/utils/dpopUtils.js
-../node_modules/@auth0/nextjs-auth0/dist/server/client.js
-../node_modules/@auth0/nextjs-auth0/dist/server/index.js
-./src/lib/auth0.ts
-
-../node_modules/jose/dist/webapi/lib/deflate.js
-A Node.js API is used (CompressionStream at line: 10) which is not supported in the Edge Runtime.
-Learn more: https://nextjs.org/docs/api-reference/edge-runtime
-
-Import trace for requested module:
-../node_modules/jose/dist/webapi/lib/deflate.js
-../node_modules/jose/dist/webapi/jwe/flattened/decrypt.js
-../node_modules/jose/dist/webapi/index.js
-../node_modules/@auth0/nextjs-auth0/dist/server/auth-client.js
-../node_modules/@auth0/nextjs-auth0/dist/server/client.js
-../node_modules/@auth0/nextjs-auth0/dist/server/index.js
-./src/lib/auth0.ts
-
-../node_modules/jose/dist/webapi/lib/deflate.js
-A Node.js API is used (DecompressionStream at line: 26) which is not supported in the Edge Runtime.
-Learn more: https://nextjs.org/docs/api-reference/edge-runtime
-
-Import trace for requested module:
-../node_modules/jose/dist/webapi/lib/deflate.js
-../node_modules/jose/dist/webapi/jwe/flattened/decrypt.js
-../node_modules/jose/dist/webapi/index.js
-../node_modules/@auth0/nextjs-auth0/dist/server/auth-client.js
-../node_modules/@auth0/nextjs-auth0/dist/server/client.js
-../node_modules/@auth0/nextjs-auth0/dist/server/index.js
-./src/lib/auth0.ts
-
- [32m[1m✓[22m[39m Compiled successfully in 8.4s
-[?25l [37m[1m [22m[39m Linting and checking validity of types  [36m.[39m[2K[1G [37m[1m [22m[39m Linting and checking validity of types  [36m..[39m[2K[1G [37m[1m [22m[39m Linting and checking validity of types  [36m...[39m[2K[1G [37m[1m [22m[39m Linting and checking validity of types  [36m.[39m[2K[1G [37m[1m [22m[39m Linting and checking validity of types  [36m..[39m[2K[1G [37m[1m [22m[39m Linting and checking validity of types  [36m...[39m[2K[1G [37m[1m [22m[39m Linting and checking validity of types  [36m.[39m[2K[1G [37m[1m [22m[39m Linting and checking validity of types  [36m..[39m[2K[1G [37m[1m [22m[39m Linting and checking validity of types  [36m...[39m[2K[1G [37m[1m [22m[39m Linting and checking validity of types  [36m.[39m[2K[1G [37m[1m [22m[39m Linting and checking validity of types  [36m..[39m[2K[1G [37m[1m [22m[39m Linting and checking validity of types  [36m...[39m[2K[1G [37m[1m [22m[39m Linting and checking validity of types  [36m.[39m[2K[1G [37m[1m [22m[39m Linting and checking validity of types  [36m..[39m[2K[1G [37m[1m [22m[39m Linting and checking validity of types  [36m...[39m[2K[1G[?25h [37m[1m [22m[39m Linting and checking validity of types     [32m[1m✓[22m[39m Linting and checking validity of types 
-[?25l [37m[1m [22m[39m Collecting page data  [36m.[39m[2K[1G [37m[1m [22m[39m Collecting page data  [36m..[39mWARNING: Not all required options were provided when creating an instance of Auth0Client. Ensure to provide all missing options, either by passing it to the Auth0Client constructor, or by setting the corresponding environment variable.
-Missing: domain: Set AUTH0_DOMAIN env var or pass domain in options
-Missing: clientId: Set AUTH0_CLIENT_ID env var or pass clientId in options
-Missing: secret: Set AUTH0_SECRET env var or pass secret in options
-Missing: clientAuthentication: Set either AUTH0_CLIENT_SECRET env var or AUTH0_CLIENT_ASSERTION_SIGNING_KEY env var, or pass clientSecret or clientAssertionSigningKey in options
-WARNING: Not all required options were provided when creating an instance of Auth0Client. Ensure to provide all missing options, either by passing it to the Auth0Client constructor, or by setting the corresponding environment variable.
-Missing: domain: Set AUTH0_DOMAIN env var or pass domain in options
-Missing: clientId: Set AUTH0_CLIENT_ID env var or pass clientId in options
-Missing: secret: Set AUTH0_SECRET env var or pass secret in options
-Missing: clientAuthentication: Set either AUTH0_CLIENT_SECRET env var or AUTH0_CLIENT_ASSERTION_SIGNING_KEY env var, or pass clientSecret or clientAssertionSigningKey in options
-WARNING: Not all required options were provided when creating an instance of Auth0Client. Ensure to provide all missing options, either by passing it to the Auth0Client constructor, or by setting the corresponding environment variable.
-Missing: domain: Set AUTH0_DOMAIN env var or pass domain in options
-Missing: clientId: Set AUTH0_CLIENT_ID env var or pass clientId in options
-Missing: secret: Set AUTH0_SECRET env var or pass secret in options
-Missing: clientAuthentication: Set either AUTH0_CLIENT_SECRET env var or AUTH0_CLIENT_ASSERTION_SIGNING_KEY env var, or pass clientSecret or clientAssertionSigningKey in options
-WARNING: Not all required options were provided when creating an instance of Auth0Client. Ensure to provide all missing options, either by passing it to the Auth0Client constructor, or by setting the corresponding environment variable.
-Missing: domain: Set AUTH0_DOMAIN env var or pass domain in options
-Missing: clientId: Set AUTH0_CLIENT_ID env var or pass clientId in options
-Missing: secret: Set AUTH0_SECRET env var or pass secret in options
-Missing: clientAuthentication: Set either AUTH0_CLIENT_SECRET env var or AUTH0_CLIENT_ASSERTION_SIGNING_KEY env var, or pass clientSecret or clientAssertionSigningKey in options
-WARNING: Not all required options were provided when creating an instance of Auth0Client. Ensure to provide all missing options, either by passing it to the Auth0Client constructor, or by setting the corresponding environment variable.
-Missing: domain: Set AUTH0_DOMAIN env var or pass domain in options
-Missing: clientId: Set AUTH0_CLIENT_ID env var or pass clientId in options
-Missing: secret: Set AUTH0_SECRET env var or pass secret in options
-Missing: clientAuthentication: Set either AUTH0_CLIENT_SECRET env var or AUTH0_CLIENT_ASSERTION_SIGNING_KEY env var, or pass clientSecret or clientAssertionSigningKey in options
-WARNING: Not all required options were provided when creating an instance of Auth0Client. Ensure to provide all missing options, either by passing it to the Auth0Client constructor, or by setting the corresponding environment variable.
-Missing: domain: Set AUTH0_DOMAIN env var or pass domain in options
-Missing: clientId: Set AUTH0_CLIENT_ID env var or pass clientId in options
-Missing: secret: Set AUTH0_SECRET env var or pass secret in options
-Missing: clientAuthentication: Set either AUTH0_CLIENT_SECRET env var or AUTH0_CLIENT_ASSERTION_SIGNING_KEY env var, or pass clientSecret or clientAssertionSigningKey in options
-WARNING: Not all required options were provided when creating an instance of Auth0Client. Ensure to provide all missing options, either by passing it to the Auth0Client constructor, or by setting the corresponding environment variable.
-Missing: domain: Set AUTH0_DOMAIN env var or pass domain in options
-Missing: clientId: Set AUTH0_CLIENT_ID env var or pass clientId in options
-Missing: secret: Set AUTH0_SECRET env var or pass secret in options
-Missing: clientAuthentication: Set either AUTH0_CLIENT_SECRET env var or AUTH0_CLIENT_ASSERTION_SIGNING_KEY env var, or pass clientSecret or clientAssertionSigningKey in options
-[2K[1G[?25h [37m[1m [22m[39m Collecting page data     [32m[1m✓[22m[39m Collecting page data 
-[?25l [37m[1m [22m[39m Generating static pages (0/9)  [36m[    ][39m[2K[1G [37m[1m [22m[39m Generating static pages (0/9)  [36m[=   ][39m[2K[1G[?25hWARNING: Not all required options were provided when creating an instance of Auth0Client. Ensure to provide all missing options, either by passing it to the Auth0Client constructor, or by setting the corresponding environment variable.
-Missing: domain: Set AUTH0_DOMAIN env var or pass domain in options
-Missing: clientId: Set AUTH0_CLIENT_ID env var or pass clientId in options
-Missing: secret: Set AUTH0_SECRET env var or pass secret in options
-Missing: clientAuthentication: Set either AUTH0_CLIENT_SECRET env var or AUTH0_CLIENT_ASSERTION_SIGNING_KEY env var, or pass clientSecret or clientAssertionSigningKey in options
-[?25h [32m[1m✓[22m[39m Generating static pages (9/9)
-[?25l [37m[1m [22m[39m Finalizing page optimization  [36m.[39m[?25l [37m[1m [22m[39m Collecting build traces  [36m.[39m[2K[1G [37m[1m [22m[39m Finalizing page optimization  [36m..[39m[2K[1G [37m[1m [22m[39m Collecting build traces  [36m..[39m[2K[1G [37m[1m [22m[39m Finalizing page optimization  [36m...[39m[2K[1G [37m[1m [22m[39m Collecting build traces  [36m...[39m[2K[1G [37m[1m [22m[39m Finalizing page optimization  [36m.[39m[2K[1G [37m[1m [22m[39m Collecting build traces  [36m.[39m[2K[1G [37m[1m [22m[39m Finalizing page optimization  [36m..[39m[2K[1G [37m[1m [22m[39m Collecting build traces  [36m..[39m[2K[1G [37m[1m [22m[39m Finalizing page optimization  [36m...[39m[2K[1G [37m[1m [22m[39m Collecting build traces  [36m...[39m[2K[1G [37m[1m [22m[39m Finalizing page optimization  [36m.[39m[2K[1G [37m[1m [22m[39m Collecting build traces  [36m.[39m[2K[1G [37m[1m [22m[39m Finalizing page optimization  [36m..[39m[2K[1G [37m[1m [22m[39m Collecting build traces  [36m..[39m[2K[1G [37m[1m [22m[39m Finalizing page optimization  [36m...[39m[2K[1G [37m[1m [22m[39m Collecting build traces  [36m...[39m[2K[1G [37m[1m [22m[39m Finalizing page optimization  [36m.[39m[2K[1G [37m[1m [22m[39m Collecting build traces  [36m.[39m[2K[1G [37m[1m [22m[39m Finalizing page optimization  [36m..[39m[2K[1G [37m[1m [22m[39m Collecting build traces  [36m..[39m[2K[1G [37m[1m [22m[39m Finalizing page optimization  [36m...[39m[2K[1G [37m[1m [22m[39m Collecting build traces  [36m...[39m[2K[1G [37m[1m [22m[39m Finalizing page optimization  [36m.[39m[2K[1G [37m[1m [22m[39m Collecting build traces  [36m.[39m[2K[1G [37m[1m [22m[39m Finalizing page optimization  [36m..[39m[2K[1G [37m[1m [22m[39m Collecting build traces  [36m..[39m[2K[1G [37m[1m [22m[39m Finalizing page optimization  [36m...[39m[2K[1G [37m[1m [22m[39m Collecting build traces  [36m...[39m[2K[1G [37m[1m [22m[39m Finalizing page optimization  [36m.[39m[2K[1G [37m[1m [22m[39m Collecting build traces  [36m.[39m[2K[1G [37m[1m [22m[39m Finalizing page optimization  [36m..[39m[2K[1G [37m[1m [22m[39m Collecting build traces  [36m..[39m[2K[1G [37m[1m [22m[39m Finalizing page optimization  [36m...[39m[2K[1G [37m[1m [22m[39m Collecting build traces  [36m...[39m[2K[1G [37m[1m [22m[39m Finalizing page optimization  [36m.[39m[2K[1G [37m[1m [22m[39m Collecting build traces  [36m.[39m[2K[1G [37m[1m [22m[39m Finalizing page optimization  [36m..[39m[2K[1G [37m[1m [22m[39m Collecting build traces  [36m..[39m[2K[1G [37m[1m [22m[39m Finalizing page optimization  [36m...[39m[2K[1G [37m[1m [22m[39m Collecting build traces  [36m...[39m[2K[1G [37m[1m [22m[39m Finalizing page optimization  [36m.[39m[2K[1G [37m[1m [22m[39m Collecting build traces  [36m.[39m[2K[1G [37m[1m [22m[39m Finalizing page optimization  [36m..[39m[2K[1G [37m[1m [22m[39m Collecting build traces  [36m..[39m[2K[1G [37m[1m [22m[39m Finalizing page optimization  [36m...[39m[2K[1G [37m[1m [22m[39m Collecting build traces  [36m...[39m[2K[1G [37m[1m [22m[39m Finalizing page optimization  [36m.[39m[2K[1G [37m[1m [22m[39m Collecting build traces  [36m.[39m[2K[1G [37m[1m [22m[39m Finalizing page optimization  [36m..[39m[2K[1G [37m[1m [22m[39m Collecting build traces  [36m..[39m[2K[1G [37m[1m [22m[39m Finalizing page optimization  [36m...[39m[2K[1G [37m[1m [22m[39m Collecting build traces  [36m...[39m[2K[1G [37m[1m [22m[39m Finalizing page optimization  [36m.[39m[2K[1G [37m[1m [22m[39m Collecting build traces  [36m.[39m[2K[1G [37m[1m [22m[39m Finalizing page optimization  [36m..[39m[2K[1G [37m[1m [22m[39m Collecting build traces  [36m..[39m[2K[1G [37m[1m [22m[39m Finalizing page optimization  [36m...[39m[2K[1G [37m[1m [22m[39m Collecting build traces  [36m...[39m[2K[1G [37m[1m [22m[39m Finalizing page optimization  [36m.[39m[2K[1G [37m[1m [22m[39m Collecting build traces  [36m.[39m[2K[1G [37m[1m [22m[39m Finalizing page optimization  [36m..[39m[2K[1G [37m[1m [22m[39m Collecting build traces  [36m..[39m[2K[1G [37m[1m [22m[39m Finalizing page optimization  [36m...[39m[2K[1G [37m[1m [22m[39m Collecting build traces  [36m...[39m[2K[1G [37m[1m [22m[39m Finalizing page optimization  [36m.[39m[2K[1G [37m[1m [22m[39m Collecting build traces  [36m.[39m[2K[1G [37m[1m [22m[39m Finalizing page optimization  [36m..[39m[2K[1G [37m[1m [22m[39m Collecting build traces  [36m..[39m[2K[1G [37m[1m [22m[39m Finalizing page optimization  [36m...[39m[2K[1G [37m[1m [22m[39m Collecting build traces  [36m...[39m[2K[1G [37m[1m [22m[39m Finalizing page optimization  [36m.[39m[2K[1G [37m[1m [22m[39m Collecting build traces  [36m.[39m[2K[1G [37m[1m [22m[39m Finalizing page optimization  [36m..[39m[2K[1G [37m[1m [22m[39m Collecting build traces  [36m..[39m[2K[1G [37m[1m [22m[39m Finalizing page optimization  [36m...[39m[2K[1G [37m[1m [22m[39m Collecting build traces  [36m...[39m[2K[1G [37m[1m [22m[39m Finalizing page optimization  [36m.[39m[2K[1G [37m[1m [22m[39m Collecting build traces  [36m.[39m[2K[1G [37m[1m [22m[39m Finalizing page optimization  [36m..[39m[2K[1G [37m[1m [22m[39m Collecting build traces  [36m..[39m[2K[1G [37m[1m [22m[39m Finalizing page optimization  [36m...[39m[2K[1G [37m[1m [22m[39m Collecting build traces  [36m...[39m[2K[1G [37m[1m [22m[39m Finalizing page optimization  [36m.[39m[2K[1G [37m[1m [22m[39m Collecting build traces  [36m.[39m[2K[1G [37m[1m [22m[39m Finalizing page optimization  [36m..[39m[2K[1G [37m[1m [22m[39m Collecting build traces  [36m..[39m[2K[1G [37m[1m [22m[39m Finalizing page optimization  [36m...[39m[2K[1G [37m[1m [22m[39m Collecting build traces  [36m...[39m[2K[1G [37m[1m [22m[39m Finalizing page optimization  [36m.[39m[2K[1G [37m[1m [22m[39m Collecting build traces  [36m.[39m[2K[1G[?25h [37m[1m [22m[39m Collecting build traces     [32m[1m✓[22m[39m Collecting build traces 
-[2K[1G [37m[1m [22m[39m Finalizing page optimization  [36m..[39m[2K[1G [37m[1m [22m[39m Finalizing page optimization  [36m...[39m[2K[1G [37m[1m [22m[39m Finalizing page optimization  [36m.[39m[2K[1G[?25h [37m[1m [22m[39m Finalizing page optimization     [32m[1m✓[22m[39m Finalizing page optimization 
-
-[4mRoute (app)[24m                                                [4mSize[24m  [4mFirst Load JS[24m  [4m[24m  [4m[24m
-┌ ƒ /                                                     127 B         [37m[1m102 kB[22m[39m
-├ ƒ /_not-found                                           999 B         [37m[1m103 kB[22m[39m
-├ ƒ /admin/roles                                        3.54 kB         [37m[1m107 kB[22m[39m
-├ ƒ /admin/users                                        2.54 kB         [37m[1m106 kB[22m[39m
-├ ○ /icon.svg                                               0 B            [37m[1m0 B[22m[39m
-├ ƒ /projects                                           4.29 kB         [37m[1m119 kB[22m[39m
-├ ƒ /projects/[projectId]                               3.87 kB         [37m[1m117 kB[22m[39m
-├ ƒ /projects/[projectId]/embedded-scenarios             6.1 kB         [37m[1m131 kB[22m[39m
-├ ƒ /projects/[projectId]/embedded-scenarios/[id]       6.73 kB         [37m[1m132 kB[22m[39m
-├ ƒ /projects/[projectId]/embedded-scenarios/[id]/edit  2.38 kB         [37m[1m118 kB[22m[39m
-├ ƒ /projects/[projectId]/embedded-scenarios/new        2.33 kB         [37m[1m118 kB[22m[39m
-├ ƒ /projects/[projectId]/folders/[folderId]            6.14 kB         [37m[1m160 kB[22m[39m
-├ ƒ /projects/[projectId]/generation-profiles           4.82 kB         [37m[1m115 kB[22m[39m
-├ ƒ /projects/[projectId]/knowledge                      5.3 kB         [37m[1m163 kB[22m[39m
-├ ƒ /projects/[projectId]/knowledge/[id]                3.99 kB         [37m[1m162 kB[22m[39m
-├ ƒ /projects/[projectId]/members                       3.75 kB         [37m[1m107 kB[22m[39m
-├ ƒ /projects/[projectId]/test-cases                    10.1 kB         [37m[1m143 kB[22m[39m
-├ ƒ /projects/[projectId]/test-cases/[testCaseId]       2.73 kB         [37m[1m138 kB[22m[39m
-├ ƒ /projects/[projectId]/test-cases/[testCaseId]/edit    598 B         [37m[1m120 kB[22m[39m
-├ ƒ /projects/[projectId]/test-cases/new                  615 B         [37m[1m120 kB[22m[39m
-├ ƒ /projects/[projectId]/test-runs                     4.75 kB         [37m[1m130 kB[22m[39m
-├ ƒ /projects/[projectId]/test-runs/[runId]             11.8 kB         [37m[1m137 kB[22m[39m
-├ ƒ /projects/[projectId]/test-runs/new                 5.96 kB         [37m[1m116 kB[22m[39m
-└ ƒ /settings                                           2.91 kB         [37m[1m104 kB[22m[39m
-+ First Load JS shared by all                            [37m[1m102 kB[22m[39m
-  ├ chunks/3131-3a019e121a131395.js                     45.1 kB
-  ├ chunks/c7879cf7-ce6cc72fe8fad416.js                 54.2 kB
-  └ other shared chunks (total)                         2.12 kB
+Route (app)                                                             Size  First Load JS
+┌ ƒ /                                                                  127 B         102 kB
+├ ƒ /_not-found                                                        998 B         103 kB
+├ ƒ /admin/prompts                                                   5.44 kB         132 kB
+├ ƒ /admin/prompts/[id]                                              3.45 kB         118 kB
+├ ƒ /admin/roles                                                     4.17 kB         107 kB
+├ ƒ /admin/users                                                     3.17 kB         106 kB
+├ ○ /icon.svg                                                            0 B            0 B
+├ ƒ /projects                                                        5.41 kB         120 kB
+├ ƒ /projects/[projectId]                                            4.27 kB         118 kB
+├ ƒ /projects/[projectId]/cucumber-import                            9.98 kB         123 kB
+├ ƒ /projects/[projectId]/embedded-scenarios                         3.36 kB         133 kB
+├ ƒ /projects/[projectId]/embedded-scenarios/[id]                    3.97 kB         133 kB
+├ ƒ /projects/[projectId]/embedded-scenarios/[id]/edit                 597 B         119 kB
+├ ƒ /projects/[projectId]/embedded-scenarios/new                       516 B         119 kB
+├ ƒ /projects/[projectId]/folders/[folderId]                         7.83 kB         174 kB
+├ ƒ /projects/[projectId]/generation-profiles                        6.63 kB         116 kB
+├ ƒ /projects/[projectId]/knowledge                                  6.24 kB         164 kB
+├ ƒ /projects/[projectId]/knowledge/[id]                             4.39 kB         162 kB
+├ ƒ /projects/[projectId]/members                                      489 B         102 kB
+├ ƒ /projects/[projectId]/settings                                   9.69 kB         133 kB
+├ ƒ /projects/[projectId]/test-cases                                  9.4 kB         145 kB
+├ ƒ /projects/[projectId]/test-cases/[testCaseId]                    1.58 kB         141 kB
+├ ƒ /projects/[projectId]/test-cases/[testCaseId]/edit                 599 B         122 kB
+├ ƒ /projects/[projectId]/test-cases/new                               616 B         122 kB
+├ ƒ /projects/[projectId]/test-runs                                   5.4 kB         131 kB
+├ ƒ /projects/[projectId]/test-runs/[runId]                            859 B         140 kB
+├ ƒ /projects/[projectId]/test-runs/[runId]/test-cases/[testCaseId]  1.49 kB         141 kB
+├ ƒ /projects/[projectId]/test-runs/new                              7.68 kB         118 kB
+└ ƒ /settings                                                        6.73 kB         128 kB
++ First Load JS shared by all                                         102 kB
+  ├ chunks/3131-a1fb12bff6c5a499.js                                  45.1 kB
+  ├ chunks/c7879cf7-ce6cc72fe8fad416.js                              54.2 kB
+  └ other shared chunks (total)                                      2.16 kB
 
 
-ƒ Middleware                                            [37m[1m87.2 kB[22m[39m
+ƒ Middleware                                                         85.6 kB
 
 ○  (Static)   prerendered as static content
 ƒ  (Dynamic)  server-rendered on demand
 
-[?25h[1G[0K⠙[1G[0K

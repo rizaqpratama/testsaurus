@@ -27,6 +27,7 @@ export class ChatGraphService implements OnModuleInit {
   private graph!: ReturnType<typeof buildChatGraph>;
   private checkpointer!: PostgresSaver;
   private llm!: ChatGoogleGenerativeAI;
+  private initialized = false;
 
   constructor(
     private readonly config: ConfigService,
@@ -44,9 +45,14 @@ export class ChatGraphService implements OnModuleInit {
     const apiKey = this.config.get<string>('GOOGLE_API_KEY');
     const dbUrl = this.config.get<string>('DATABASE_URL');
 
+    if (!apiKey) {
+      this.logger.warn('GOOGLE_API_KEY not set — chat graph disabled');
+      return;
+    }
+
     this.llm = new ChatGoogleGenerativeAI({
       model: MODEL,
-      apiKey: apiKey ?? undefined,
+      apiKey,
     });
 
     const tools = makeChatTools({
@@ -74,11 +80,12 @@ export class ChatGraphService implements OnModuleInit {
     }
 
     this.graph = buildChatGraph(tools, this.llm, this.checkpointer);
+    this.initialized = true;
     this.logger.log('Chat agent graph compiled');
   }
 
   get isReady(): boolean {
-    return !!this.llm && !!this.graph;
+    return this.initialized;
   }
 
   // ── Context building helpers ──────────────────────────────────────────────
@@ -154,10 +161,9 @@ export class ChatGraphService implements OnModuleInit {
     };
 
     let fullText = '';
-    const state = { references: [], knowledgeReferences: [], pendingProposals: undefined as PendingProposalsPayload | undefined };
 
     try {
-      for await (const [msg, meta] of this.graph.stream(input, graphConfig) as any) {
+      for await (const [msg] of this.graph.stream(input, graphConfig) as any) {
         if (msg instanceof AIMessageChunk) {
           const text = typeof msg.content === 'string' ? msg.content : '';
           if (text) {
@@ -175,38 +181,46 @@ export class ChatGraphService implements OnModuleInit {
             }
           }
         }
-        // Accumulate side-effects from state updates (passed via meta)
-        if (meta?.langgraph_node === 'run_tools') {
-          const s = (meta as any).state;
-          if (s?.references) state.references.push(...s.references);
-          if (s?.knowledgeReferences) state.knowledgeReferences.push(...s.knowledgeReferences);
-          if (s?.pendingProposals) state.pendingProposals = s.pendingProposals;
-        }
       }
     } catch (err: any) {
       yield { type: 'error', data: { message: err.message ?? 'Stream error' } };
       return;
     }
 
-    // Check if graph was interrupted
-    if (this.checkpointer) {
-      const snapshot = await this.graph.getState({ configurable: { thread_id: threadId } });
-      const interrupts = snapshot?.tasks?.[0]?.interrupts ?? [];
-      if (interrupts.length > 0) {
-        const payload = interrupts[0].value as PendingProposalsPayload;
-        state.pendingProposals = payload;
+    const snapshot = await this.graph.getState({ configurable: { thread_id: threadId } });
+    const snapshotValues = (snapshot?.values ?? {}) as {
+      references?: { id: number; similarity?: number }[];
+      knowledgeReferences?: any[];
+      pendingProposals?: PendingProposalsPayload;
+      pendingFolderOptions?: any[];
+      pendingTestRun?: any;
+      pendingTestCaseUpdate?: any;
+    };
+
+    const interrupts = snapshot?.tasks?.[0]?.interrupts ?? [];
+    if (interrupts.length > 0) {
+      const payload =
+        (interrupts[0].value as PendingProposalsPayload | undefined) ??
+        snapshotValues.pendingProposals;
+      if (payload) {
         yield { type: 'interrupt' as unknown as 'done', data: { payload } as any };
         return;
       }
     }
 
+    const references = deduplicateRefs(snapshotValues.references ?? []);
+    const knowledgeReferences = snapshotValues.knowledgeReferences ?? [];
+
     yield {
       type: 'done',
       data: {
         messageId: -1, // will be set by caller after persisting
-        references: deduplicateRefs(state.references),
-        knowledgeReferences: state.knowledgeReferences,
-        ...(state.pendingProposals ? { pendingProposals: state.pendingProposals } : {}),
+        references,
+        knowledgeReferences,
+        ...(snapshotValues.pendingProposals ? { pendingProposals: snapshotValues.pendingProposals } : {}),
+        ...(snapshotValues.pendingFolderOptions ? { pendingFolderOptions: snapshotValues.pendingFolderOptions } : {}),
+        ...(snapshotValues.pendingTestRun ? { pendingTestRun: snapshotValues.pendingTestRun } : {}),
+        ...(snapshotValues.pendingTestCaseUpdate ? { pendingTestCaseUpdate: snapshotValues.pendingTestCaseUpdate } : {}),
       },
     };
   }
@@ -224,7 +238,6 @@ export class ChatGraphService implements OnModuleInit {
     };
 
     let fullText = '';
-    const state = { references: [], knowledgeReferences: [], pendingProposals: undefined as PendingProposalsPayload | undefined };
 
     try {
       for await (const [msg] of this.graph.stream(new Command({ resume: decision }), graphConfig) as any) {
@@ -241,12 +254,29 @@ export class ChatGraphService implements OnModuleInit {
       return;
     }
 
+    const snapshot = await this.graph.getState({ configurable: { thread_id: threadId } });
+    const snapshotValues = (snapshot?.values ?? {}) as {
+      references?: { id: number; similarity?: number }[];
+      knowledgeReferences?: any[];
+      pendingProposals?: PendingProposalsPayload;
+      pendingFolderOptions?: any[];
+      pendingTestRun?: any;
+      pendingTestCaseUpdate?: any;
+    };
+
+    const references = deduplicateRefs(snapshotValues.references ?? []);
+    const knowledgeReferences = snapshotValues.knowledgeReferences ?? [];
+
     yield {
       type: 'done',
       data: {
         messageId: -1,
-        references: deduplicateRefs(state.references),
-        knowledgeReferences: state.knowledgeReferences,
+        references,
+        knowledgeReferences,
+        ...(snapshotValues.pendingProposals ? { pendingProposals: snapshotValues.pendingProposals } : {}),
+        ...(snapshotValues.pendingFolderOptions ? { pendingFolderOptions: snapshotValues.pendingFolderOptions } : {}),
+        ...(snapshotValues.pendingTestRun ? { pendingTestRun: snapshotValues.pendingTestRun } : {}),
+        ...(snapshotValues.pendingTestCaseUpdate ? { pendingTestCaseUpdate: snapshotValues.pendingTestCaseUpdate } : {}),
       },
     };
   }

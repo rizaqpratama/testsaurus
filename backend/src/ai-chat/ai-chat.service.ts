@@ -409,7 +409,8 @@ export class AiChatService {
           this.pendingProposalCache.set(sessionId, {
             payload,
             expiresAt: Date.now() + AiChatService.PROPOSAL_CACHE_TTL_MS,
-            acText: pendingProposals?.proposals ? cachedEntry?.acText ?? '' : '',
+            acText: enrichedContent,
+            ...(cachedEntry?.profileId !== undefined ? { profileId: cachedEntry.profileId } : {}),
           });
         }
         yield event as any;
