@@ -1,6 +1,7 @@
 import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { PostgresSaver } from '@langchain/langgraph-checkpoint-postgres';
+import { MemorySaver } from '@langchain/langgraph-checkpoint';
 import { Command } from '@langchain/langgraph';
 import { ChatGoogleGenerativeAI } from '@langchain/google-genai';
 import { HumanMessage, AIMessageChunk, BaseMessage } from '@langchain/core/messages';
@@ -25,7 +26,7 @@ const RECENT_KEEP = 10;
 export class ChatGraphService implements OnModuleInit {
   private readonly logger = new Logger(ChatGraphService.name);
   private graph!: ReturnType<typeof buildChatGraph>;
-  private checkpointer!: PostgresSaver;
+  private checkpointer!: PostgresSaver | MemorySaver;
   private llm!: ChatGoogleGenerativeAI;
   private initialized = false;
 
@@ -43,7 +44,6 @@ export class ChatGraphService implements OnModuleInit {
 
   async onModuleInit(): Promise<void> {
     const apiKey = this.config.get<string>('GOOGLE_API_KEY');
-    const dbUrl = this.config.get<string>('DATABASE_URL');
 
     if (!apiKey) {
       this.logger.warn('GOOGLE_API_KEY not set — chat graph disabled');
@@ -67,16 +67,20 @@ export class ChatGraphService implements OnModuleInit {
       llm: this.llm,
     });
 
-    if (dbUrl) {
-      this.checkpointer = PostgresSaver.fromConnString(dbUrl);
-      try {
-        await this.checkpointer.setup();
-        this.logger.log('LangGraph PostgresSaver checkpointer ready');
-      } catch (err: any) {
-        this.logger.warn(`LangGraph checkpointer setup failed: ${err.message}`);
-      }
-    } else {
-      this.logger.warn('DATABASE_URL not set — LangGraph checkpointing unavailable');
+    const dbHost = this.config.get<string>('DB_HOST', 'localhost');
+    const dbPort = this.config.get<string>('DB_PORT', '5432');
+    const dbUser = this.config.get<string>('DB_USERNAME', 'postgres');
+    const dbPass = this.config.get<string>('DB_PASSWORD', 'postgres');
+    const dbName = this.config.get<string>('DB_NAME', 'testsaurus');
+    const dbUrl = `postgresql://${dbUser}:${dbPass}@${dbHost}:${dbPort}/${dbName}`;
+
+    this.checkpointer = PostgresSaver.fromConnString(dbUrl);
+    try {
+      await this.checkpointer.setup();
+      this.logger.log('LangGraph PostgresSaver checkpointer ready');
+    } catch (err: any) {
+      this.logger.warn(`LangGraph checkpointer setup failed: ${err.message} — falling back to in-memory`);
+      this.checkpointer = new MemorySaver();
     }
 
     this.graph = buildChatGraph(tools, this.llm, this.checkpointer);
@@ -163,7 +167,7 @@ export class ChatGraphService implements OnModuleInit {
     let fullText = '';
 
     try {
-      for await (const [msg] of this.graph.stream(input, graphConfig) as any) {
+      for await (const [msg] of await this.graph.stream(input, graphConfig) as any) {
         if (msg instanceof AIMessageChunk) {
           const text = typeof msg.content === 'string' ? msg.content : '';
           if (text) {
@@ -240,7 +244,7 @@ export class ChatGraphService implements OnModuleInit {
     let fullText = '';
 
     try {
-      for await (const [msg] of this.graph.stream(new Command({ resume: decision }), graphConfig) as any) {
+      for await (const [msg] of await this.graph.stream(new Command({ resume: decision }), graphConfig) as any) {
         if (msg instanceof AIMessageChunk) {
           const text = typeof msg.content === 'string' ? msg.content : '';
           if (text) {
