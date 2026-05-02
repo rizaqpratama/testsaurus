@@ -3,12 +3,14 @@
   "tasks": {
     "build": {
       "dependsOn": ["^build"],
-      "outputs": [".next/**", "dist/**"]
+      "outputs": [".next/**", "dist/**"],
+      "inputs": ["backend/**", "frontend/**", "shared/**", "docs-site/**"]
     },
     "dev": {
       "dependsOn": ["^build"],
       "cache": false,
-      "persistent": true
+      "persistent": true,
+      "inputs": ["backend/**", "frontend/**", "shared/**", "docs-site/**"]
     },
     "test": {
       "dependsOn": ["^build"],
