@@ -2,6 +2,7 @@
 
 import { useState, useEffect } from 'react';
 import { usersApi } from '@/lib/api/users';
+import Input from '@/components/ui/Input';
 
 export default function JiraSettingsForm() {
   const [baseUrl, setBaseUrl] = useState('');
@@ -69,67 +70,65 @@ export default function JiraSettingsForm() {
   };
 
   if (loading) {
-    return <p className="text-sm text-gray-400 dark:text-gray-500">Loading…</p>;
+    return <p className="text-sm text-[var(--muted-foreground)]">Loading…</p>;
   }
 
   return (
     <div className="flex flex-col gap-4">
       <div className="flex items-center gap-3">
-        <span className="text-sm font-medium text-gray-900 dark:text-gray-100">JIRA</span>
+        <span className="text-sm font-medium text-[var(--foreground)]">JIRA</span>
         {hasToken ? (
-          <span className="inline-flex items-center gap-1 text-xs text-green-600 dark:text-green-400 font-medium">
+          <span className="inline-flex items-center gap-1 text-xs text-[var(--success)] font-medium">
             <svg className="w-3.5 h-3.5" fill="currentColor" viewBox="0 0 20 20">
               <path fillRule="evenodd" d="M16.707 5.293a1 1 0 010 1.414l-8 8a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L8 12.586l7.293-7.293a1 1 0 011.414 0z" clipRule="evenodd" />
             </svg>
             Connected
           </span>
         ) : (
-          <span className="text-xs text-gray-400 dark:text-gray-500">Not configured</span>
+          <span className="text-xs text-[var(--muted-foreground)]">Not configured</span>
         )}
       </div>
 
       <div className="space-y-3">
         <div className="space-y-1">
-          <label className="text-xs font-medium text-gray-600 dark:text-gray-400">
+          <label className="text-xs font-medium text-[var(--foreground)]">
             JIRA Base URL
           </label>
-          <input
+          <Input
             type="url"
             value={baseUrl}
             onChange={(e) => setBaseUrl(e.target.value)}
             placeholder="https://your-org.atlassian.net"
-            className="w-full rounded-lg border border-gray-200 dark:border-gray-600 bg-white dark:bg-gray-800 px-3 py-2 text-sm text-gray-900 dark:text-gray-100 focus:border-blue-400 focus:outline-none"
           />
         </div>
 
         <div className="space-y-1">
-          <label className="text-xs font-medium text-gray-600 dark:text-gray-400">
+          <label className="text-xs font-medium text-[var(--foreground)]">
             Personal Access Token
-            {hasToken && <span className="font-normal text-gray-400 dark:text-gray-500 ml-1">— leave blank to keep existing token</span>}
+            {hasToken && <span className="font-normal text-[var(--muted-foreground)] ml-1">— leave blank to keep existing token</span>}
           </label>
-          <input
+          <Input
             type="password"
             value={token}
             onChange={(e) => setToken(e.target.value)}
             placeholder={hasToken ? '••••••••••••••••' : 'Paste your JIRA PAT here'}
             autoComplete="new-password"
-            className="w-full rounded-lg border border-gray-200 dark:border-gray-600 bg-white dark:bg-gray-800 px-3 py-2 text-sm text-gray-900 dark:text-gray-100 focus:border-blue-400 focus:outline-none"
           />
-          <p className="text-xs text-gray-400 dark:text-gray-500">
+          <p className="text-xs text-[var(--muted-foreground)]">
             Generate a PAT in JIRA: Profile → Personal Access Tokens
           </p>
         </div>
       </div>
 
-      {error && <p className="text-xs text-red-600 dark:text-red-400">{error}</p>}
-      {success && <p className="text-xs text-green-600 dark:text-green-400">Settings saved.</p>}
+      {error && <p className="text-xs text-[var(--destructive)]">{error}</p>}
+      {success && <p className="text-xs text-[var(--success)]">Settings saved.</p>}
 
       <div className="flex items-center gap-2">
         <button
           type="button"
           onClick={handleSave}
           disabled={saving}
-          className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50 transition-colors"
+          className="rounded-lg bg-[var(--accent)] px-4 py-2 text-sm font-medium text-white hover:opacity-90 disabled:opacity-50 transition-colors"
         >
           {saving ? 'Saving…' : 'Save'}
         </button>
@@ -138,7 +137,7 @@ export default function JiraSettingsForm() {
             type="button"
             onClick={handleClear}
             disabled={saving}
-            className="rounded-lg px-4 py-2 text-sm text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-900/20 disabled:opacity-50 transition-colors"
+            className="rounded-lg px-4 py-2 text-sm text-[var(--destructive)] hover:bg-[var(--destructive)]/10 disabled:opacity-50 transition-colors"
           >
             Disconnect
           </button>

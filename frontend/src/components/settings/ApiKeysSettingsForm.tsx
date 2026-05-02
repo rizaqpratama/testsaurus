@@ -53,29 +53,29 @@ export default function ApiKeysSettingsForm() {
   };
 
   if (loading) {
-    return <p className="text-sm text-gray-400 dark:text-gray-500">Loading…</p>;
+    return <p className="text-sm text-[var(--muted-foreground)]">Loading…</p>;
   }
 
   return (
     <div className="flex flex-col gap-4">
       <div className="flex items-center justify-between">
         <div>
-          <p className="text-sm font-medium text-gray-900 dark:text-gray-100">API Keys</p>
-          <p className="text-xs text-gray-500 dark:text-gray-400 mt-0.5">
+          <p className="text-sm font-medium text-[var(--foreground)]">API Keys</p>
+          <p className="text-xs text-[var(--muted-foreground)] mt-0.5">
             For CI/CD, automation scripts, and machine-to-machine access
           </p>
         </div>
         <button
           type="button"
           onClick={() => setShowCreate(true)}
-          className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 transition-colors"
+          className="rounded-lg bg-[var(--accent)] px-4 py-2 text-sm font-medium text-white hover:opacity-90 transition-colors"
         >
           Create Key
         </button>
       </div>
 
       {keys.length === 0 ? (
-        <p className="text-sm text-gray-400 dark:text-gray-500">No API keys yet.</p>
+        <p className="text-sm text-[var(--muted-foreground)]">No API keys yet.</p>
       ) : (
         <div className="space-y-2">
           {keys.map((key) => {
@@ -83,23 +83,23 @@ export default function ApiKeysSettingsForm() {
             return (
               <div
                 key={key.id}
-                className="flex items-center justify-between rounded-lg border border-gray-200 dark:border-gray-700 p-3"
+                className="flex items-center justify-between rounded-lg border border-[var(--border)] bg-[var(--card)] p-3"
               >
                 <div className="flex flex-col gap-1 min-w-0">
                   <div className="flex items-center gap-2">
-                    <code className="text-sm font-mono text-gray-800 dark:text-gray-200 truncate">
+                    <code className="text-sm font-mono text-[var(--foreground)] truncate">
                       {key.keyPrefix}&hellip;
                     </code>
-                    <span className="text-sm font-medium text-gray-900 dark:text-gray-100 truncate">
+                    <span className="text-sm font-medium text-[var(--foreground)] truncate">
                       {key.name}
                     </span>
                   </div>
-                  <div className="flex items-center gap-3 text-xs text-gray-500 dark:text-gray-400 flex-wrap">
+                  <div className="flex items-center gap-3 text-xs text-[var(--muted-foreground)] flex-wrap">
                     <span className="inline-flex gap-1">
                       {key.scopes.slice(0, 3).map((s) => (
                         <span
                           key={s}
-                          className="rounded bg-gray-100 dark:bg-gray-700 px-1.5 py-0.5 font-medium"
+                          className="rounded bg-[var(--surface-300)] px-1.5 py-0.5 font-medium"
                         >
                           {s.replace(/_/g, ' ')}
                         </span>
@@ -112,7 +112,7 @@ export default function ApiKeysSettingsForm() {
                       <span>Last used {new Date(key.lastUsedAt).toLocaleDateString()}</span>
                     )}
                     {key.expiresAt && (
-                      <span className="text-amber-600 dark:text-amber-400">
+                      <span className="text-[var(--warning)]">
                         Expires {new Date(key.expiresAt).toLocaleDateString()}
                       </span>
                     )}
@@ -124,7 +124,7 @@ export default function ApiKeysSettingsForm() {
                     <button
                       type="button"
                       onClick={() => handleCopy(newPlainKey, key.id)}
-                      className="rounded-lg px-3 py-1.5 text-xs text-blue-600 dark:text-blue-400 hover:bg-blue-50 dark:hover:bg-blue-900/20 transition-colors"
+                      className="rounded-lg px-3 py-1.5 text-xs text-[var(--accent)] hover:bg-[var(--accent)]/10 transition-colors"
                     >
                       {copiedId === key.id ? 'Copied!' : 'Copy key'}
                     </button>
@@ -133,7 +133,7 @@ export default function ApiKeysSettingsForm() {
                     type="button"
                     onClick={() => handleRevoke(key.id)}
                     disabled={revokingId === key.id}
-                    className="rounded-lg px-3 py-1.5 text-xs text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-900/20 disabled:opacity-50 transition-colors"
+                    className="rounded-lg px-3 py-1.5 text-xs text-[var(--destructive)] hover:bg-[var(--destructive)]/10 disabled:opacity-50 transition-colors"
                   >
                     {revokingId === key.id ? 'Revoking…' : 'Revoke'}
                   </button>
