@@ -76,9 +76,20 @@ export const api = {
       }
       throw new ApiError(res.status, Array.isArray(message) ? message.join(', ') : message);
     }
+    const contentDisposition = res.headers.get('content-disposition') || '';
+    const filenameStarMatch = contentDisposition.match(/filename\*\s*=\s*UTF-8''([^;]+)/i);
+    const filenameQuotedMatch = contentDisposition.match(/filename\s*=\s*"([^"]+)"/i);
+    const filenamePlainMatch = contentDisposition.match(/filename\s*=\s*([^;]+)/i);
+    const parsedName = filenameStarMatch?.[1]
+      ? decodeURIComponent(filenameStarMatch[1])
+      : filenameQuotedMatch?.[1] ?? filenamePlainMatch?.[1]?.trim();
+    const fallbackName = path.includes('/backups/') && path.endsWith('/download')
+      ? 'backup.zip'
+      : 'download.bin';
+    const filename = parsedName && parsedName.length > 0 ? parsedName : fallbackName;
     return {
       blob: await res.blob(),
-      filename: res.headers.get('content-disposition')?.match(/filename="([^"]+)"/)?.[1] ?? 'download.bin',
+      filename,
     };
   },
 };

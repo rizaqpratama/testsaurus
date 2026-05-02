@@ -11,6 +11,8 @@ export const projectBackupsApi = {
     api.get<ApiResponse<ProjectBackupRecord[]>>(`/projects/${projectId}/backups`),
   create: (projectId: number) =>
     api.post<ApiResponse<ProjectBackupRecord>>(`/projects/${projectId}/backups`, {}),
+  remove: (projectId: number, backupId: number) =>
+    api.delete<ApiResponse<{ deleted: true }>>(`/projects/${projectId}/backups/${backupId}`),
   download: (projectId: number, backupId: number) =>
     api.download(`/projects/${projectId}/backups/${backupId}/download`),
   validateRestore: (projectId: number, file: File) => {

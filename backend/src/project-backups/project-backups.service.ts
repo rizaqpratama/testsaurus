@@ -2,7 +2,7 @@ import { BadRequestException, Injectable, Logger, NotFoundException } from '@nes
 import { Cron, CronExpression } from '@nestjs/schedule';
 import { InjectRepository } from '@nestjs/typeorm';
 import { createHash, randomUUID } from 'crypto';
-import JSZip from 'jszip';
+import * as JSZip from 'jszip';
 import { extname } from 'path';
 import { DataSource, In, Repository } from 'typeorm';
 import type {
@@ -82,6 +82,7 @@ export class ProjectBackupsService {
   }
 
   async createBackup(projectId: number, trigger: 'manual' | 'scheduled'): Promise<ProjectBackupRecord> {
+    this.logger.log(`Backup start: projectId=${projectId}, trigger=${trigger}`);
     const project = await this.getProject(projectId);
     const record = await this.backupRepo.save(this.backupRepo.create({
       projectId,
@@ -95,10 +96,17 @@ export class ProjectBackupsService {
       completedAt: null,
       errorSummary: null,
     }));
+    this.logger.log(`Backup record created: backupId=${record.id}, projectId=${projectId}`);
     try {
+      this.logger.log(`Backup zip build start: backupId=${record.id}`);
       const { buffer, checksum } = await this.buildZip(projectId);
+      this.logger.log(
+        `Backup zip build complete: backupId=${record.id}, sizeBytes=${buffer.length}, checksumPrefix=${checksum.slice(0, 12)}`,
+      );
       const storageKey = `project-backups/${projectId}/${randomUUID()}.zip`;
+      this.logger.log(`Backup upload start: backupId=${record.id}, storageKey=${storageKey}`);
       await this.storage.upload(buffer, storageKey, 'application/zip');
+      this.logger.log(`Backup upload complete: backupId=${record.id}, storageKey=${storageKey}`);
       Object.assign(record, {
         status: 'completed',
         storageKey,
@@ -108,7 +116,13 @@ export class ProjectBackupsService {
         errorSummary: null,
       });
       const saved = await this.backupRepo.save(record);
-      if (trigger === 'scheduled') await this.cleanupScheduledBackups(projectId);
+      this.logger.log(`Backup status saved: backupId=${saved.id}, status=${saved.status}`);
+      if (trigger === 'scheduled') {
+        this.logger.log(`Scheduled backup cleanup start: projectId=${projectId}`);
+        await this.cleanupScheduledBackups(projectId);
+        this.logger.log(`Scheduled backup cleanup complete: projectId=${projectId}`);
+      }
+      this.logger.log(`Backup success: backupId=${saved.id}, projectId=${projectId}`);
       return saved;
     } catch (error: any) {
       Object.assign(record, {
@@ -117,6 +131,10 @@ export class ProjectBackupsService {
         errorSummary: error?.message ?? 'Backup failed',
       });
       await this.backupRepo.save(record);
+      this.logger.error(
+        `Backup failed: projectId=${projectId}, backupId=${record.id}, trigger=${trigger}, message=${error?.message ?? error}`,
+        error?.stack,
+      );
       throw error;
     }
   }
@@ -128,6 +146,23 @@ export class ProjectBackupsService {
     }
     const { body, contentLength } = await this.storage.getObjectStream(backup.storageKey);
     return { backup, stream: body, contentLength };
+  }
+
+  async remove(projectId: number, backupId: number): Promise<{ deleted: true }> {
+    const backup = await this.backupRepo.findOne({ where: { id: backupId, projectId } });
+    if (!backup) {
+      throw new NotFoundException(`Backup #${backupId} not found`);
+    }
+    if (backup.storageKey) {
+      await this.storage.delete(backup.storageKey).catch((error: any) => {
+        this.logger.warn(
+          `Backup storage cleanup warning: backupId=${backupId}, key=${backup.storageKey}, message=${error?.message ?? error}`,
+        );
+      });
+    }
+    await this.backupRepo.remove(backup);
+    this.logger.log(`Backup deleted: projectId=${projectId}, backupId=${backupId}`);
+    return { deleted: true };
   }
 
   async validateRestore(projectId: number, buffer: Buffer): Promise<ProjectBackupValidationResult> {
@@ -330,6 +365,7 @@ export class ProjectBackupsService {
   }
 
   private async buildZip(projectId: number) {
+    this.logger.log(`Build zip start: projectId=${projectId}`);
     const bundle = await this.collectBundle(projectId);
     const zip = new JSZip();
     const write = (path: string, value: unknown) => zip.file(path, JSON.stringify(value, null, 2));
@@ -347,10 +383,15 @@ export class ProjectBackupsService {
     write('data/project-members.json', bundle.members);
     for (const [path, file] of bundle.files.entries()) zip.file(path, file);
     const buffer = await zip.generateAsync({ type: 'nodebuffer', compression: 'DEFLATE' });
-    return { buffer, checksum: createHash('sha256').update(buffer).digest('hex') };
+    const checksum = createHash('sha256').update(buffer).digest('hex');
+    this.logger.log(
+      `Build zip complete: projectId=${projectId}, sections={folders:${bundle.folders.length},tags:${bundle.tags.length},testCases:${bundle.testCases.length},testRuns:${bundle.testRuns.length},knowledgeDocuments:${bundle.knowledgeDocuments.length}}, fileCount=${bundle.files.size}, zipBytes=${buffer.length}`,
+    );
+    return { buffer, checksum };
   }
 
   private async collectBundle(projectId: number): Promise<BackupBundle> {
+    this.logger.log(`Collect bundle start: projectId=${projectId}`);
     const project = await this.getProject(projectId);
     const [folders, tags, profiles, testCases, testRuns, docs, sessions, feedback, logs, members] = await Promise.all([
       this.folderRepo.find({ where: { projectId }, order: { position: 'ASC', createdAt: 'ASC' } }),
@@ -406,7 +447,7 @@ export class ProjectBackupsService {
       });
     }
 
-    return {
+    const bundle = {
       manifest: {
         schemaVersion: SCHEMA_VERSION,
         appVersion: APP_VERSION,
@@ -432,6 +473,10 @@ export class ProjectBackupsService {
       members: members.map((item) => ({ id: item.id, userEmail: item.user?.email ?? null, userName: item.user?.name ?? null, roleNames: (item.roles ?? []).map((role) => role.name) })),
       files,
     };
+    this.logger.log(
+      `Collect bundle complete: projectId=${projectId}, folders=${bundle.folders.length}, tags=${bundle.tags.length}, profiles=${bundle.generationProfiles.length}, testCases=${bundle.testCases.length}, testRuns=${bundle.testRuns.length}, docs=${bundle.knowledgeDocuments.length}, sessions=${bundle.aiChatSessions.length}, feedback=${bundle.aiChatFeedback.length}, auditLogs=${bundle.auditLogs.length}, members=${bundle.members.length}, fileCount=${bundle.files.size}`,
+    );
+    return bundle;
   }
 
   private async loadBundle(buffer: Buffer): Promise<BackupBundle> {

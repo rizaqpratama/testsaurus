@@ -1,8 +1,9 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useState } from 'react';
 import Button from '@/components/ui/Button';
 import Spinner from '@/components/ui/Spinner';
+import ConfirmDialog from '@/components/ui/ConfirmDialog';
 import { projectBackupsApi } from '@/lib/api/project-backups';
 import { projectsApi } from '@/lib/api/projects';
 import type {
@@ -26,25 +27,21 @@ function formatBytes(value: number | null | undefined) {
 }
 
 export default function ProjectBackupSettings({ projectId }: { projectId: number }) {
-  const [projects, setProjects] = useState<Project[]>([]);
+  const [currentProject, setCurrentProject] = useState<Project | null>(null);
   const [backups, setBackups] = useState<ProjectBackupRecord[]>([]);
   const [loading, setLoading] = useState(true);
   const [creating, setCreating] = useState(false);
   const [validating, setValidating] = useState(false);
   const [restoring, setRestoring] = useState(false);
   const [downloadingId, setDownloadingId] = useState<number | null>(null);
+  const [deletingId, setDeletingId] = useState<number | null>(null);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
   const [restoreFile, setRestoreFile] = useState<File | null>(null);
-  const [targetProjectId, setTargetProjectId] = useState(projectId);
   const [validation, setValidation] = useState<ProjectBackupValidationResult | null>(null);
   const [restoreResult, setRestoreResult] = useState<ProjectBackupRestoreResult | null>(null);
   const [confirmText, setConfirmText] = useState('');
-
-  const targetProject = useMemo(
-    () => projects.find((item) => item.id === targetProjectId) ?? null,
-    [projects, targetProjectId],
-  );
 
   async function load() {
     setLoading(true);
@@ -54,9 +51,8 @@ export default function ProjectBackupSettings({ projectId }: { projectId: number
         projectsApi.list(),
         projectBackupsApi.list(projectId),
       ]);
-      setProjects(projectsRes.data);
+      setCurrentProject(projectsRes.data.find((item) => item.id === projectId) ?? null);
       setBackups(backupsRes.data);
-      setTargetProjectId((current) => projectsRes.data.some((item) => item.id === current) ? current : projectId);
     } catch (e: unknown) {
       setError(e instanceof Error ? e.message : 'Failed to load backup settings.');
     } finally {
@@ -103,6 +99,22 @@ export default function ProjectBackupSettings({ projectId }: { projectId: number
     }
   }
 
+  async function handleDelete(backupId: number) {
+    setDeletingId(backupId);
+    setError(null);
+    setSuccess(null);
+    try {
+      await projectBackupsApi.remove(projectId, backupId);
+      setSuccess('Backup deleted.');
+      await load();
+    } catch (e: unknown) {
+      setError(e instanceof Error ? e.message : 'Failed to delete backup.');
+    } finally {
+      setDeletingId(null);
+      setConfirmDeleteId(null);
+    }
+  }
+
   async function handleValidate() {
     if (!restoreFile) {
       setError('Choose a backup ZIP file first.');
@@ -113,7 +125,7 @@ export default function ProjectBackupSettings({ projectId }: { projectId: number
     setSuccess(null);
     setRestoreResult(null);
     try {
-      const res = await projectBackupsApi.validateRestore(targetProjectId, restoreFile);
+      const res = await projectBackupsApi.validateRestore(projectId, restoreFile);
       setValidation(res.data);
       setSuccess('Backup validated. Review the warnings before restore.');
     } catch (e: unknown) {
@@ -125,19 +137,19 @@ export default function ProjectBackupSettings({ projectId }: { projectId: number
   }
 
   async function handleRestore() {
-    if (!restoreFile || !targetProject) {
-      setError('Choose a backup ZIP and target project first.');
+    if (!restoreFile || !currentProject) {
+      setError('Choose a backup ZIP first.');
       return;
     }
-    if (confirmText.trim() !== targetProject.name) {
-      setError(`Type "${targetProject.name}" to confirm the destructive restore.`);
+    if (confirmText.trim() !== currentProject.name) {
+      setError(`Type "${currentProject.name}" to confirm the destructive restore.`);
       return;
     }
     setRestoring(true);
     setError(null);
     setSuccess(null);
     try {
-      const res = await projectBackupsApi.restore(targetProjectId, restoreFile);
+      const res = await projectBackupsApi.restore(projectId, restoreFile);
       setRestoreResult(res.data);
       setSuccess(`Restore completed for ${res.data.projectName}.`);
       await load();
@@ -215,14 +227,24 @@ export default function ProjectBackupSettings({ projectId }: { projectId: number
                     <td className="px-3 py-3 text-gray-700 dark:text-gray-300">{formatBytes(backup.sizeBytes)}</td>
                     <td className="px-3 py-3 text-gray-700 dark:text-gray-300">{backup.filename}</td>
                     <td className="px-3 py-3 text-right">
-                      <Button
-                        variant="secondary"
-                        size="sm"
-                        disabled={backup.status !== 'completed' || downloadingId === backup.id}
-                        onClick={() => handleDownload(backup.id)}
-                      >
-                        {downloadingId === backup.id ? 'Downloading…' : 'Download'}
-                      </Button>
+                      <div className="inline-flex items-center gap-2">
+                        <Button
+                          variant="secondary"
+                          size="sm"
+                          disabled={backup.status !== 'completed' || downloadingId === backup.id || deletingId === backup.id}
+                          onClick={() => handleDownload(backup.id)}
+                        >
+                          {downloadingId === backup.id ? 'Downloading…' : 'Download'}
+                        </Button>
+                        <Button
+                          variant="secondary"
+                          size="sm"
+                          disabled={deletingId === backup.id || downloadingId === backup.id}
+                          onClick={() => setConfirmDeleteId(backup.id)}
+                        >
+                          {deletingId === backup.id ? 'Deleting…' : 'Delete'}
+                        </Button>
+                      </div>
                     </td>
                   </tr>
                 ))}
@@ -232,13 +254,30 @@ export default function ProjectBackupSettings({ projectId }: { projectId: number
         </div>
       </div>
 
+      <ConfirmDialog
+        open={confirmDeleteId !== null}
+        title="Delete Backup?"
+        description="This will permanently remove the backup record and its stored ZIP file."
+        confirmLabel="Delete"
+        confirmVariant="destructive"
+        loading={deletingId !== null}
+        onCancel={() => {
+          if (deletingId === null) setConfirmDeleteId(null);
+        }}
+        onConfirm={() => {
+          if (confirmDeleteId !== null) {
+            void handleDelete(confirmDeleteId);
+          }
+        }}
+      />
+
       <div className="rounded-lg border border-red-200 bg-red-50/40 dark:border-red-900/50 dark:bg-red-950/20 p-4">
         <h3 className="text-sm font-semibold text-red-800 dark:text-red-300">Restore backup</h3>
         <p className="mt-1 text-sm text-red-700/80 dark:text-red-300/80">
-          Restoring replaces all current content in the selected project.
+          Restoring replaces all current content in this project.
         </p>
 
-        <div className="mt-4 grid gap-4 md:grid-cols-2">
+        <div className="mt-4 grid gap-4">
           <div>
             <label className="mb-1 block text-xs font-medium text-gray-600 dark:text-gray-400">
               Backup ZIP
@@ -254,26 +293,6 @@ export default function ProjectBackupSettings({ projectId }: { projectId: number
               className="w-full rounded-md border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 px-3 py-2 text-sm text-gray-700 dark:text-gray-300"
             />
           </div>
-          <div>
-            <label className="mb-1 block text-xs font-medium text-gray-600 dark:text-gray-400">
-              Target project
-            </label>
-            <select
-              value={targetProjectId}
-              onChange={(e) => {
-                setTargetProjectId(Number(e.target.value));
-                setValidation(null);
-                setRestoreResult(null);
-              }}
-              className="w-full rounded-md border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 px-3 py-2 text-sm text-gray-700 dark:text-gray-300"
-            >
-              {projects.map((project) => (
-                <option key={project.id} value={project.id}>
-                  {project.name}
-                </option>
-              ))}
-            </select>
-          </div>
         </div>
 
         <div className="mt-4 flex flex-wrap gap-3">
@@ -286,8 +305,8 @@ export default function ProjectBackupSettings({ projectId }: { projectId: number
               restoring ||
               !restoreFile ||
               !validation?.canRestore ||
-              !targetProject ||
-              confirmText.trim() !== targetProject.name
+              !currentProject ||
+              confirmText.trim() !== currentProject.name
             }
           >
             {restoring ? 'Restoring…' : 'Restore Backup'}
@@ -325,13 +344,13 @@ export default function ProjectBackupSettings({ projectId }: { projectId: number
             )}
             <div className="mt-4">
               <label className="mb-1 block text-xs font-medium text-gray-600 dark:text-gray-400">
-                Type <span className="font-mono">{targetProject?.name ?? 'project name'}</span> to confirm overwrite
+                Type <span className="font-mono">{currentProject?.name ?? 'project name'}</span> to confirm overwrite
               </label>
               <input
                 value={confirmText}
                 onChange={(e) => setConfirmText(e.target.value)}
                 className="w-full rounded-md border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 px-3 py-2 text-sm text-gray-700 dark:text-gray-300"
-                placeholder={targetProject?.name ?? ''}
+                placeholder={currentProject?.name ?? ''}
               />
             </div>
           </div>

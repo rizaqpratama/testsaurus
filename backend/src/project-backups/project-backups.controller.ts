@@ -1,6 +1,7 @@
 import {
   BadRequestException,
   Controller,
+  Delete,
   Get,
   Param,
   ParseIntPipe,
@@ -29,6 +30,14 @@ export class ProjectBackupsController {
   @Post('backups')
   create(@Param('projectId', ParseIntPipe) projectId: number) {
     return this.service.createBackup(projectId, 'manual');
+  }
+
+  @Delete('backups/:backupId')
+  remove(
+    @Param('projectId', ParseIntPipe) projectId: number,
+    @Param('backupId', ParseIntPipe) backupId: number,
+  ) {
+    return this.service.remove(projectId, backupId);
   }
 
   @Get('backups/:backupId/download')
