@@ -3,27 +3,25 @@
 RequestFeedback = true
 
 ## Goal
-Allow MCP server authentication via Testsaurus API key (`x-api-key`) instead of requiring Auth0 JWT bearer token.
+Add `mcp-server/README.md` with usage and setup instructions for local developers and MCP clients.
 
 ## Root Cause
-- MCP server currently hardcodes `Authorization: Bearer <BACKEND_TOKEN>` and fails when only API key is provided.
-- Backend already supports API key auth in `ApiKeyGuard` (header `x-api-key`), so client-side auth header selection is the missing piece.
+- MCP server package currently has no README, so setup, auth env vars, and available tools are undocumented.
 
 ## Proposed Fix
-1. Update MCP entrypoint env handling:
-   - accept `BACKEND_API_KEY` (preferred) and `BACKEND_TOKEN` (fallback for compatibility)
-   - fail startup if neither is provided
-2. Update MCP backend client auth header behavior:
-   - if API key provided: send `x-api-key: <key>`
-   - else: send `Authorization: Bearer <token>`
-3. Update MCP server instructions/error text to mention API key support.
-4. Keep MCP tool behavior unchanged.
+1. Create `mcp-server/README.md` with:
+   - package purpose
+   - prerequisites
+   - install/build/start commands
+   - required env vars (`BACKEND_URL`, `BACKEND_API_KEY`, `BACKEND_TOKEN`)
+   - auth precedence (API key preferred)
+   - list of MCP tools exposed by this server
+   - troubleshooting section for common auth/connectivity errors
+2. Keep implementation code unchanged.
 
 ## Files To Change
-- `mcp-server/src/index.ts`
-- `mcp-server/src/client.ts`
+- `mcp-server/README.md`
 
 ## Verification
-1. `npm.cmd run build --workspace=@testsaurus/mcp-server`
-2. Start MCP server with `BACKEND_API_KEY` only and confirm startup succeeds.
-3. Execute one MCP read tool call to confirm authenticated backend access.
+1. Validate README commands/paths against current `mcp-server/package.json`.
+2. Ensure listed tools match files under `mcp-server/src/tools`.
