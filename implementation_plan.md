@@ -3,33 +3,27 @@
 RequestFeedback = true
 
 ## Goal
-Add a “Delete backup” option so users can remove backup records (and underlying stored zip objects) from backup history.
+Allow MCP server authentication via Testsaurus API key (`x-api-key`) instead of requiring Auth0 JWT bearer token.
 
 ## Root Cause
-- Backup module currently supports list/create/download/restore, but no delete API or UI action exists.
+- MCP server currently hardcodes `Authorization: Bearer <BACKEND_TOKEN>` and fails when only API key is provided.
+- Backend already supports API key auth in `ApiKeyGuard` (header `x-api-key`), so client-side auth header selection is the missing piece.
 
 ## Proposed Fix
-1. Backend:
-   - Add `DELETE /projects/:projectId/backups/:backupId` in `ProjectBackupsController`.
-   - Add `ProjectBackupsService.remove(projectId, backupId)`:
-     - ensure backup exists for project
-     - if `storageKey` exists, delete object from storage (best-effort, then proceed)
-     - delete DB row
-2. Frontend API:
-   - Add `projectBackupsApi.remove(projectId, backupId)`.
-3. Frontend UI:
-   - Add per-row `Delete` button in backup history table.
-   - Disable while deleting and refresh list on success.
-   - Keep current `Download` action unchanged.
-4. Keep authorization behavior unchanged (`SuperAdminGuard`).
+1. Update MCP entrypoint env handling:
+   - accept `BACKEND_API_KEY` (preferred) and `BACKEND_TOKEN` (fallback for compatibility)
+   - fail startup if neither is provided
+2. Update MCP backend client auth header behavior:
+   - if API key provided: send `x-api-key: <key>`
+   - else: send `Authorization: Bearer <token>`
+3. Update MCP server instructions/error text to mention API key support.
+4. Keep MCP tool behavior unchanged.
 
 ## Files To Change
-- `backend/src/project-backups/project-backups.controller.ts`
-- `backend/src/project-backups/project-backups.service.ts`
-- `frontend/src/lib/api/project-backups.ts`
-- `frontend/src/components/projects/ProjectBackupSettings.tsx`
+- `mcp-server/src/index.ts`
+- `mcp-server/src/client.ts`
 
 ## Verification
-1. `npm.cmd run build`
-2. Create backup, then delete it from UI.
-3. Confirm deleted backup disappears from list and download no longer works for deleted ID.
+1. `npm.cmd run build --workspace=@testsaurus/mcp-server`
+2. Start MCP server with `BACKEND_API_KEY` only and confirm startup succeeds.
+3. Execute one MCP read tool call to confirm authenticated backend access.

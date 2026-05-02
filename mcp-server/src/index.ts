@@ -9,21 +9,22 @@ import { registerTestRunTools } from './tools/test-runs';
 import { registerKnowledgeTools } from './tools/knowledge';
 
 const backendUrl = process.env.BACKEND_URL ?? 'http://localhost:3001';
+const apiKey = process.env.BACKEND_API_KEY;
 const token = process.env.BACKEND_TOKEN;
 
-if (!token) {
-  process.stderr.write('Error: BACKEND_TOKEN environment variable is required\n');
+if (!apiKey && !token) {
+  process.stderr.write('Error: BACKEND_API_KEY or BACKEND_TOKEN environment variable is required\n');
   process.exit(1);
 }
 
-const client = new BackendClient(backendUrl, token);
+const client = new BackendClient(backendUrl, { apiKey, token });
 
 const server = new McpServer(
   { name: 'testsaurus', version: '1.0.0' },
   {
     capabilities: { tools: {} },
     instructions:
-      'Testsaurus MCP server. Provides tools to read test cases, browse folder structures, read and update test runs, and read product knowledge documents. All operations require a valid BACKEND_TOKEN (Auth0 JWT) for the user on whose behalf the agent acts.',
+      'Testsaurus MCP server. Provides tools to read test cases, browse folder structures, read and update test runs, and read product knowledge documents. All operations require BACKEND_API_KEY (preferred) or BACKEND_TOKEN.',
   },
 );
 

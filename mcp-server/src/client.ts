@@ -2,12 +2,14 @@ export class BackendClient {
   private readonly baseUrl: string;
   private readonly headers: Record<string, string>;
 
-  constructor(baseUrl: string, token: string) {
+  constructor(baseUrl: string, auth: { apiKey?: string; token?: string }) {
     this.baseUrl = `${baseUrl.replace(/\/$/, '')}/api/v1`;
-    this.headers = {
-      Authorization: `Bearer ${token}`,
-      'Content-Type': 'application/json',
-    };
+    this.headers = { 'Content-Type': 'application/json' };
+    if (auth.apiKey) {
+      this.headers['x-api-key'] = auth.apiKey;
+    } else if (auth.token) {
+      this.headers.Authorization = `Bearer ${auth.token}`;
+    }
   }
 
   async get<T>(path: string): Promise<T> {
