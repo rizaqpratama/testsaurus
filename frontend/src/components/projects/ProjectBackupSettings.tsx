@@ -192,7 +192,7 @@ export default function ProjectBackupSettings({ projectId }: { projectId: number
       </div>
 
       <div className="rounded-xl border border-[var(--hairline)] bg-[var(--surface-card)] p-6">
-        <h3 className="text-[var(--title-md)] font-semibold text-[var(--ink)]">Backup History</h3>
+        <h3 className="text-[var(--title-md)] font-semibold text-[var(--ink)]">Backup history</h3>
         <div className="mt-4 overflow-x-auto">
           {backups.length === 0 ? (
             <p className="text-[var(--body-md)] text-[var(--muted)]">No backups yet.</p>
@@ -279,9 +279,6 @@ export default function ProjectBackupSettings({ projectId }: { projectId: number
 
         <div className="mt-4 grid gap-4">
           <div>
-            <label className="mb-2 block text-[var(--caption-uppercase)] font-semibold uppercase tracking-[0.88px] text-[var(--ink)]">
-              Backup ZIP
-            </label>
             <input
               type="file"
               accept=".zip,application/zip"

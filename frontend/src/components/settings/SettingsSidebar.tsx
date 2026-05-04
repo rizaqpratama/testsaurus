@@ -47,16 +47,16 @@ export default function SettingsSidebar() {
   const pathname = usePathname();
 
   return (
-    <nav className="space-y-1 text-sm">
+    <nav className="space-y-1">
       {NAV_ITEMS.map(({ href, label, icon }) => (
         <Link
           key={href}
           href={href}
           className={cn(
-            'flex items-center gap-2 rounded-md px-2 py-1.5 font-medium',
+            'flex items-center gap-2 rounded-[var(--rounded-md)] px-3 py-2 text-[var(--nav-link-size)] font-medium transition-colors',
             pathname === href
-              ? 'bg-[var(--accent)]/10 text-[var(--accent)]'
-              : 'text-[var(--muted-foreground)] hover:text-[var(--foreground)] hover:bg-[var(--surface-200)]',
+              ? 'border border-[var(--hairline)] bg-[var(--primary)]/10 text-[var(--primary)]'
+              : 'border border-transparent text-[var(--body)] hover:border-[var(--hairline-soft)] hover:bg-[var(--canvas-soft)] hover:text-[var(--ink)]',
           )}
         >
           {icon}
