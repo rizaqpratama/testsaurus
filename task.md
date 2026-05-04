@@ -1,13 +1,33 @@
 # Task Tracking
 
 ## Task
-Create technical documentation for the current AI graph architecture (LangGraph chat + generation flows).
+Restore two missing UI capabilities after ui-revamp merge:
+1. Project Backup & Restore in project settings.
+2. Prompt management navigation for super-admin.
 
 ## Status
-- [x] Reviewed existing backend docs format and style.
-- [x] Added `docs/backend/modules/ai-graph.md`.
-- [x] Documented chat graph runtime, stream/interrupt/resume flow, and state-derived side effects.
-- [x] Documented generation graph pipeline and extension points.
+- [x] Restored `ProjectBackupSettings` import/render in project settings page.
+- [x] Changed section 3 from `Export (soon)` back to `Backup & Restore` with `#backup` anchor.
+- [x] Restored super-admin sidebar `Prompts` nav item linking to `/admin/prompts`.
+- [x] Preserved ui-revamp design-token styling.
 
-## Output
-- `docs/backend/modules/ai-graph.md`
+## Files Changed
+- `frontend/src/app/projects/[projectId]/settings/page.tsx`
+- `frontend/src/components/layout/Sidebar.tsx`
+
+## Task
+Align project settings UI to `DESIGN.md` tokens and typography system.
+
+## Status
+- [x] Updated settings shell to `canvas` background with `surface-card` panels and `hairline` borders.
+- [x] Switched settings headings to display typography tokens (editorial weight/tracking).
+- [x] Updated sidebar active/hover states to canonical `primary`/surface tokens.
+- [x] Updated form controls to `text-input`-aligned sizing/radius/token usage.
+- [x] Fixed malformed ellipsis strings in general settings loading/saving labels.
+
+## Files Changed
+- `frontend/src/app/projects/[projectId]/settings/layout.tsx`
+- `frontend/src/components/projects/ProjectSettingsSidebar.tsx`
+- `frontend/src/components/projects/ProjectGeneralSettings.tsx`
+- `frontend/src/app/projects/[projectId]/settings/members/page.tsx`
+- `frontend/src/app/projects/[projectId]/settings/backup/page.tsx`

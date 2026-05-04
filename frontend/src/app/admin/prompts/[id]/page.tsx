@@ -22,8 +22,12 @@ export default function AdminPromptDetailPage() {
 
   useEffect(() => {
     if (!userReady) return;
-    if (!isSuperAdmin) { router.replace('/'); return; }
-    promptTemplatesApi.getVersion(Number(id))
+    if (!isSuperAdmin) {
+      router.replace('/');
+      return;
+    }
+    promptTemplatesApi
+      .getVersion(Number(id))
       .then((res) => {
         setVersion(res.data);
         const initial: Record<number, string> = {};
@@ -50,46 +54,44 @@ export default function AdminPromptDetailPage() {
 
   if (loading) return <div className="p-8"><Spinner /></div>;
 
-  if (!version) return (
-    <div className="p-8 text-muted-foreground">Version not found.</div>
-  );
+  if (!version) {
+    return <div className="p-8 text-muted-foreground">Version not found.</div>;
+  }
 
   return (
-    <div className="max-w-3xl mx-auto p-8">
-      <div className="flex items-center gap-3 mb-6">
+    <div className="mx-auto max-w-3xl p-8">
+      <div className="mb-6 flex items-center gap-3">
         <Link href="/admin/prompts" className="text-sm text-muted-foreground hover:text-foreground">
-          ← Prompts
+          {'<- Prompts'}
         </Link>
         <span className="text-muted-foreground">/</span>
         <span className="text-sm font-semibold text-foreground">{version.label}</span>
         {version.isActive && (
-          <span className="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400">
+          <span className="inline-flex items-center rounded px-2 py-0.5 text-xs font-medium bg-[var(--success-bg)] text-[var(--success-text)]">
             Active
           </span>
         )}
       </div>
 
       {error && (
-        <div className="mb-4 px-3 py-2 rounded bg-destructive/10 border border-destructive/30 text-destructive text-sm">
+        <div className="mb-4 rounded border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive">
           {error}
         </div>
       )}
 
       <div className="space-y-6">
         {version.blocks.map((block) => (
-          <div key={block.id} className="border border-border rounded-lg overflow-hidden">
-            <div className="px-4 py-2 bg-muted border-b border-border flex items-center justify-between">
+          <div key={block.id} className="overflow-hidden rounded-lg border border-border">
+            <div className="flex items-center justify-between border-b border-border bg-muted px-4 py-2">
               <span className="text-xs font-mono font-semibold text-foreground">{block.key}</span>
               <div className="flex items-center gap-2">
-                {saved === block.id && (
-                  <span className="text-xs text-green-600 dark:text-green-400">Saved</span>
-                )}
+                {saved === block.id && <span className="text-xs text-[var(--success-text)]">Saved</span>}
                 <button
                   onClick={() => handleSave(block)}
                   disabled={saving === block.id || drafts[block.id] === block.content}
-                  className="text-xs px-2.5 py-1 rounded bg-brand-600 text-white hover:bg-brand-700 disabled:opacity-50"
+                  className="rounded bg-brand-600 px-2.5 py-1 text-xs text-white hover:bg-brand-700 disabled:opacity-50"
                 >
-                  {saving === block.id ? 'Saving…' : 'Save'}
+                  {saving === block.id ? 'Saving...' : 'Save'}
                 </button>
               </div>
             </div>
@@ -97,7 +99,7 @@ export default function AdminPromptDetailPage() {
               value={drafts[block.id] ?? block.content}
               onChange={(e) => setDrafts((prev) => ({ ...prev, [block.id]: e.target.value }))}
               rows={Math.max(6, (drafts[block.id] ?? block.content).split('\n').length + 2)}
-              className="w-full px-4 py-3 font-mono text-sm bg-background text-foreground focus:outline-none resize-y"
+              className="w-full resize-y bg-background px-4 py-3 font-mono text-sm text-foreground focus:outline-none"
             />
           </div>
         ))}

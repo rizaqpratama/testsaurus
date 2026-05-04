@@ -19,9 +19,9 @@ const SOURCE_LABELS: Record<string, string> = {
 };
 
 const SOURCE_COLORS: Record<string, string> = {
-  manual: 'bg-[var(--chart-4)]/20 text-[var(--chart-4)]',
-  file: 'bg-[var(--gold)]/20 text-[var(--gold)]',
-  confluence: 'bg-[var(--chart-2)]/20 text-[var(--chart-2)]',
+  manual: 'bg-[var(--surface-strong)] text-[var(--ink)]',
+  file: 'bg-[var(--surface-strong)] text-[var(--ink)]',
+  confluence: 'bg-[var(--surface-strong)] text-[var(--ink)]',
 };
 
 function formatDate(iso: string | null): string {
@@ -31,8 +31,6 @@ function formatDate(iso: string | null): string {
     timeStyle: 'short',
   });
 }
-
-// ─── Add document form ────────────────────────────────────────────────────────
 
 interface AddFormProps {
   projectId: number;
@@ -90,18 +88,17 @@ function AddDocumentForm({ projectId, onSaved, onCancel }: AddFormProps) {
 
   return (
     <form onSubmit={handleSubmit} className="flex flex-col gap-4">
-      {/* Tab switcher */}
-      <div className="flex gap-1 rounded-lg bg-[var(--surface-200)] p-1 w-fit">
+      <div className="flex w-fit gap-1 rounded-[var(--rounded-md)] border border-[var(--hairline)] bg-[var(--canvas-soft)] p-1">
         {([['text', 'Paste text'], ['file', 'Upload file'], ['confluence', 'Confluence URL']] as [Tab, string][]).map(
           ([t, label]) => (
             <button
               key={t}
               type="button"
               className={cn(
-                'px-3 py-1.5 text-xs font-medium rounded-md transition-colors',
+                'rounded-[var(--rounded-sm)] px-3 py-1.5 text-[var(--caption)] font-medium transition-colors',
                 tab === t
-                  ? 'bg-[var(--card)] text-[var(--foreground)] shadow-sm'
-                  : 'text-[var(--muted-foreground)] hover:text-[var(--foreground)]',
+                  ? 'border border-[var(--hairline)] bg-[var(--surface-card)] text-[var(--ink)]'
+                  : 'text-[var(--muted)] hover:text-[var(--ink)]',
               )}
               onClick={() => setTab(t)}
             >
@@ -111,65 +108,63 @@ function AddDocumentForm({ projectId, onSaved, onCancel }: AddFormProps) {
         )}
       </div>
 
-      {/* Common fields */}
       <div className="flex flex-col gap-1">
-        <label className="text-xs font-medium text-[var(--foreground)]">
-          Name <span className="text-[var(--destructive)]">*</span>
+        <label className="mb-1 block text-[var(--caption-uppercase)] font-semibold uppercase tracking-[0.88px] text-[var(--ink)]">
+          Name <span className="text-[var(--semantic-error)]">*</span>
         </label>
         <input
           type="text"
           value={name}
           onChange={(e) => setName(e.target.value)}
           placeholder="e.g. Booking Flow Spec, Payment Rules"
-          className="rounded-md border border-[var(--border)] bg-[var(--card)] px-3 py-2 text-sm text-[var(--foreground)] placeholder:text-[var(--muted-foreground)] outline-none focus:border-[var(--ring)] focus:ring-2 focus:ring-[var(--ring)]/20"
+          className="h-[44px] rounded-[var(--rounded-md)] border border-[var(--hairline)] bg-[var(--surface-card)] px-4 py-3 text-[var(--body-md)] text-[var(--ink)] placeholder:text-[var(--muted-soft)] outline-none focus:border-[var(--hairline-strong)]"
         />
       </div>
 
       <div className="flex flex-col gap-1">
-        <label className="text-xs font-medium text-[var(--foreground)]">
-          Description <span className="text-[var(--muted-foreground)] font-normal">(optional)</span>
+        <label className="mb-1 block text-[var(--caption-uppercase)] font-semibold uppercase tracking-[0.88px] text-[var(--ink)]">
+          Description <span className="font-normal text-[var(--muted)]">(optional)</span>
         </label>
         <input
           type="text"
           value={description}
           onChange={(e) => setDescription(e.target.value)}
           placeholder="Short note about this document"
-          className="rounded-md border border-[var(--border)] bg-[var(--card)] px-3 py-2 text-sm text-[var(--foreground)] placeholder:text-[var(--muted-foreground)] outline-none focus:border-[var(--ring)] focus:ring-2 focus:ring-[var(--ring)]/20"
+          className="h-[44px] rounded-[var(--rounded-md)] border border-[var(--hairline)] bg-[var(--surface-card)] px-4 py-3 text-[var(--body-md)] text-[var(--ink)] placeholder:text-[var(--muted-soft)] outline-none focus:border-[var(--hairline-strong)]"
         />
       </div>
 
-      {/* Tab-specific input */}
       {tab === 'text' && (
         <div className="flex flex-col gap-1">
-          <label className="text-xs font-medium text-[var(--foreground)]">
-            Content <span className="text-[var(--destructive)]">*</span>
+          <label className="mb-1 block text-[var(--caption-uppercase)] font-semibold uppercase tracking-[0.88px] text-[var(--ink)]">
+            Content <span className="text-[var(--semantic-error)]">*</span>
           </label>
           <textarea
             rows={10}
             value={content}
             onChange={(e) => setContent(e.target.value)}
-            placeholder="Paste your product documentation, business rules, or domain knowledge here…"
-            className="rounded-md border border-[var(--border)] bg-[var(--card)] px-3 py-2 text-sm text-[var(--foreground)] placeholder:text-[var(--muted-foreground)] outline-none focus:border-[var(--ring)] focus:ring-2 focus:ring-[var(--ring)]/20 resize-y"
+            placeholder="Paste your product documentation, business rules, or domain knowledge here..."
+            className="resize-y rounded-[var(--rounded-md)] border border-[var(--hairline)] bg-[var(--surface-card)] px-4 py-3 text-[var(--body-md)] text-[var(--ink)] placeholder:text-[var(--muted-soft)] outline-none focus:border-[var(--hairline-strong)]"
           />
         </div>
       )}
 
       {tab === 'file' && (
         <div className="flex flex-col gap-1">
-          <label className="text-xs font-medium text-[var(--foreground)]">
-            File <span className="text-[var(--destructive)]">*</span>
-            <span className="text-[var(--muted-foreground)] font-normal ml-1">— .txt, .md, or .pdf</span>
+          <label className="mb-1 block text-[var(--caption-uppercase)] font-semibold uppercase tracking-[0.88px] text-[var(--ink)]">
+            File <span className="text-[var(--semantic-error)]">*</span>
+            <span className="ml-1 font-normal text-[var(--muted)]">- .txt, .md, or .pdf</span>
           </label>
           <div
-            className="rounded-md border border-dashed border-[var(--border)] bg-[var(--surface-200)] px-4 py-6 text-center cursor-pointer hover:border-[var(--chart-3)] transition-colors"
+            className="cursor-pointer rounded-[var(--rounded-md)] border border-dashed border-[var(--hairline)] bg-[var(--canvas-soft)] px-4 py-6 text-center transition-colors hover:border-[var(--hairline-strong)]"
             onClick={() => fileRef.current?.click()}
           >
             {file ? (
-              <p className="text-sm text-[var(--foreground)] font-medium">{file.name}</p>
+              <p className="text-[var(--body-md)] font-medium text-[var(--ink)]">{file.name}</p>
             ) : (
               <>
-                <p className="text-sm text-[var(--muted-foreground)]">Click to select a file</p>
-                <p className="text-xs text-[var(--muted-foreground)] mt-1">Supported: .txt, .md, .pdf</p>
+                <p className="text-[var(--body-sm)] text-[var(--muted)]">Click to select a file</p>
+                <p className="mt-1 text-[var(--caption)] text-[var(--muted)]">Supported: .txt, .md, .pdf</p>
               </>
             )}
           </div>
@@ -185,32 +180,30 @@ function AddDocumentForm({ projectId, onSaved, onCancel }: AddFormProps) {
 
       {tab === 'confluence' && (
         <div className="flex flex-col gap-1">
-          <label className="text-xs font-medium text-[var(--foreground)]">
-            Confluence page URL <span className="text-[var(--destructive)]">*</span>
+          <label className="mb-1 block text-[var(--caption-uppercase)] font-semibold uppercase tracking-[0.88px] text-[var(--ink)]">
+            Confluence page URL <span className="text-[var(--semantic-error)]">*</span>
           </label>
           <input
             type="url"
             value={confluenceUrl}
             onChange={(e) => setConfluenceUrl(e.target.value)}
             placeholder="https://your-org.atlassian.net/wiki/spaces/PROJ/pages/123456789"
-            className="rounded-md border border-[var(--border)] bg-[var(--card)] px-3 py-2 text-sm text-[var(--foreground)] placeholder:text-[var(--muted-foreground)] outline-none focus:border-[var(--ring)] focus:ring-2 focus:ring-[var(--ring)]/20"
+            className="h-[44px] rounded-[var(--rounded-md)] border border-[var(--hairline)] bg-[var(--surface-card)] px-4 py-3 text-[var(--body-md)] text-[var(--ink)] placeholder:text-[var(--muted-soft)] outline-none focus:border-[var(--hairline-strong)]"
           />
         </div>
       )}
 
-      {error && <p className="text-xs text-[var(--destructive)]">{error}</p>}
+      {error && <p className="text-[var(--caption)] text-[var(--semantic-error)]">{error}</p>}
 
       <div className="flex justify-end gap-2">
         <Button type="button" variant="secondary" size="sm" onClick={onCancel}>Cancel</Button>
         <Button type="submit" variant="cta" size="sm" disabled={saving || !canSubmit}>
-          {saving ? 'Saving…' : 'Add document'}
+          {saving ? 'Saving...' : 'Add document'}
         </Button>
       </div>
     </form>
   );
 }
-
-// ─── Edit form ────────────────────────────────────────────────────────────────
 
 interface EditFormProps {
   doc: KnowledgeDocument;
@@ -245,36 +238,34 @@ function EditDocumentForm({ doc, onSaved, onCancel }: EditFormProps) {
   return (
     <form onSubmit={handleSubmit} className="flex flex-col gap-3">
       <div className="flex flex-col gap-1">
-        <label className="text-xs font-medium text-[var(--foreground)]">Name</label>
+        <label className="mb-1 block text-[var(--caption-uppercase)] font-semibold uppercase tracking-[0.88px] text-[var(--ink)]">Name</label>
         <input
           type="text"
           value={name}
           onChange={(e) => setName(e.target.value)}
-          className="rounded-md border border-[var(--border)] bg-[var(--card)] px-3 py-2 text-sm text-[var(--foreground)] placeholder:text-[var(--muted-foreground)] outline-none focus:border-[var(--ring)] focus:ring-2 focus:ring-[var(--ring)]/20"
+          className="h-[44px] rounded-[var(--rounded-md)] border border-[var(--hairline)] bg-[var(--surface-card)] px-4 py-3 text-[var(--body-md)] text-[var(--ink)] placeholder:text-[var(--muted-soft)] outline-none focus:border-[var(--hairline-strong)]"
         />
       </div>
       <div className="flex flex-col gap-1">
-        <label className="text-xs font-medium text-[var(--foreground)]">Description</label>
+        <label className="mb-1 block text-[var(--caption-uppercase)] font-semibold uppercase tracking-[0.88px] text-[var(--ink)]">Description</label>
         <input
           type="text"
           value={description}
           onChange={(e) => setDescription(e.target.value)}
           placeholder="Optional"
-          className="rounded-md border border-[var(--border)] bg-[var(--card)] px-3 py-2 text-sm text-[var(--foreground)] placeholder:text-[var(--muted-foreground)] outline-none focus:border-[var(--ring)] focus:ring-2 focus:ring-[var(--ring)]/20"
+          className="h-[44px] rounded-[var(--rounded-md)] border border-[var(--hairline)] bg-[var(--surface-card)] px-4 py-3 text-[var(--body-md)] text-[var(--ink)] placeholder:text-[var(--muted-soft)] outline-none focus:border-[var(--hairline-strong)]"
         />
       </div>
-      {error && <p className="text-xs text-[var(--destructive)]">{error}</p>}
+      {error && <p className="text-[var(--caption)] text-[var(--semantic-error)]">{error}</p>}
       <div className="flex justify-end gap-2">
         <Button type="button" variant="secondary" size="sm" onClick={onCancel}>Cancel</Button>
         <Button type="submit" variant="cta" size="sm" disabled={saving || !name.trim()}>
-          {saving ? 'Saving…' : 'Save'}
+          {saving ? 'Saving...' : 'Save'}
         </Button>
       </div>
     </form>
   );
 }
-
-// ─── Page ─────────────────────────────────────────────────────────────────────
 
 export default function KnowledgePage({ params }: { params: Promise<{ projectId: string }> }) {
   const { projectId: projectIdStr } = use(params);
@@ -339,14 +330,13 @@ export default function KnowledgePage({ params }: { params: Promise<{ projectId:
   }
 
   return (
-    <div className="mx-auto flex max-w-5xl flex-col gap-6 px-6 py-8">
+    <div className="mx-auto flex max-w-6xl flex-col gap-8 bg-[var(--canvas)] px-6 py-[var(--space-section)]">
       <div className="flex items-start justify-between">
         <div>
-          <h1 className="flex items-center gap-2 text-lg font-semibold text-[var(--foreground)]">
-            <span className="text-[var(--chart-3)]">⬡</span>
+          <h1 className="font-display text-[var(--display-lg)] font-normal leading-[1.2] tracking-[-0.72px] text-[var(--ink)]">
             Product Knowledge
           </h1>
-          <p className="text-sm text-[var(--muted-foreground)] mt-1">
+          <p className="mt-2 text-[var(--body-md)] text-[var(--body)]">
             Store documentation, specs, and business rules. Relevant content is automatically injected when generating test cases from Jira.
           </p>
         </div>
@@ -358,91 +348,93 @@ export default function KnowledgePage({ params }: { params: Promise<{ projectId:
         )}
       </div>
 
-      {/* Add form */}
       {adding && (
-        <div className="rounded-lg border border-[var(--chart-3)]/20 bg-[var(--chart-3)]/5 p-5">
-          <h2 className="text-sm font-semibold text-[var(--foreground)] mb-4">New Document</h2>
-          <AddDocumentForm
-            projectId={projectId}
-            onSaved={() => { setAdding(false); loadDocs(); }}
-            onCancel={() => setAdding(false)}
-          />
+        <div className="rounded-[var(--rounded-lg)] border border-[var(--hairline)] bg-[var(--surface-card)] p-6">
+          <h2 className="font-display text-[var(--display-sm)] font-normal leading-[1.3] tracking-[-0.11px] text-[var(--ink)]">New Document</h2>
+          <div className="mt-4">
+            <AddDocumentForm
+              projectId={projectId}
+              onSaved={() => { setAdding(false); loadDocs(); }}
+              onCancel={() => setAdding(false)}
+            />
+          </div>
         </div>
       )}
 
-      {/* List */}
       {loading ? (
-        <p className="text-sm text-[var(--muted-foreground)]">Loading…</p>
+        <p className="text-[var(--body-sm)] text-[var(--muted)]">Loading...</p>
       ) : docs.length === 0 && !adding ? (
-        <div className="text-center py-16 border border-dashed border-[var(--border)] rounded-lg">
-          <p className="text-sm text-[var(--muted-foreground)]">No knowledge documents yet.</p>
-          <p className="text-xs text-[var(--muted-foreground)] mt-1">
+        <div className="rounded-[var(--rounded-lg)] border border-dashed border-[var(--hairline)] bg-[var(--surface-card)] py-16 text-center">
+          <p className="text-[var(--body-md)] text-[var(--muted)]">No knowledge documents yet.</p>
+          <p className="mt-1 text-[var(--caption)] text-[var(--muted)]">
             Add Confluence pages, PDFs, or paste text to give the AI more context when generating test cases.
           </p>
         </div>
       ) : (
-        <div className="flex flex-col gap-3">
+        <div className="flex flex-col gap-4">
           {docs.map((doc) => (
             <div
               key={doc.id}
               className={cn(
-                'rounded-lg border bg-[var(--card)] overflow-hidden',
+                'overflow-hidden rounded-[var(--rounded-lg)] border bg-[var(--surface-card)]',
                 editingId === doc.id
-                  ? 'border-[var(--chart-3)]/20'
-                  : 'border-[var(--border)]',
+                  ? 'border-[var(--hairline-strong)]'
+                  : 'border-[var(--hairline)]',
               )}
             >
               {editingId === doc.id ? (
-                <div className="p-5">
-                  <h2 className="text-sm font-semibold text-[var(--foreground)] mb-4">Edit Document</h2>
-                  <EditDocumentForm
-                    doc={doc}
-                    onSaved={() => { setEditingId(null); loadDocs(); }}
-                    onCancel={() => setEditingId(null)}
-                  />
+                <div className="p-6">
+                  <h2 className="text-[var(--title-md)] font-semibold text-[var(--ink)]">Edit Document</h2>
+                  <div className="mt-4">
+                    <EditDocumentForm
+                      doc={doc}
+                      onSaved={() => { setEditingId(null); loadDocs(); }}
+                      onCancel={() => setEditingId(null)}
+                    />
+                  </div>
                 </div>
               ) : (
                 <>
-                  <div className="px-5 py-4 flex items-start justify-between gap-4">
-                    <div className="flex-1 min-w-0">
-                      <div className="flex items-center gap-2 mb-0.5 flex-wrap">
+                  <div className="flex items-start justify-between gap-4 px-6 py-5">
+                    <div className="min-w-0 flex-1">
+                      <div className="mb-1 flex flex-wrap items-center gap-2">
                         <Link
                           href={`/projects/${projectId}/knowledge/${doc.id}`}
-                          className="text-sm font-semibold text-[var(--foreground)] hover:text-[var(--chart-3)] transition-colors"
+                          className="text-[var(--title-md)] font-semibold text-[var(--ink)] transition-colors hover:text-[var(--primary)]"
                         >
                           {doc.name}
                         </Link>
-                        <span className={cn('text-[10px] font-medium px-1.5 py-0.5 rounded-full', SOURCE_COLORS[doc.sourceType])}>
+                        <span className={cn('rounded-[var(--rounded-pill)] px-2 py-0.5 text-[var(--caption)] font-medium', SOURCE_COLORS[doc.sourceType])}>
                           {SOURCE_LABELS[doc.sourceType]}
                         </span>
                       </div>
                       {doc.description && (
-                        <p className="text-xs text-[var(--muted-foreground)] mt-0.5">{doc.description}</p>
+                        <p className="mt-0.5 text-[var(--body-sm)] text-[var(--muted)]">{doc.description}</p>
                       )}
                       {doc.sourceType === 'confluence' && doc.sourceUrl && (
                         <a
                           href={doc.sourceUrl}
                           target="_blank"
                           rel="noopener noreferrer"
-                          className="text-xs text-[var(--chart-2)] hover:underline mt-0.5 block truncate"
+                          className="mt-0.5 block truncate text-[var(--body-sm)] text-[var(--body)] hover:underline"
                         >
                           {doc.sourceUrl}
                         </a>
                       )}
-                      <div className="flex items-center gap-3 mt-1.5 text-[11px] text-[var(--muted-foreground)]">
+                      <div className="mt-2 flex items-center gap-3 text-[var(--caption)] text-[var(--muted)]">
                         <span>{doc.chunkCount} chunk{doc.chunkCount !== 1 ? 's' : ''}</span>
-                        <span>·</span>
+                        <span>-</span>
                         <span>Indexed: {formatDate(doc.indexedAt)}</span>
                       </div>
                     </div>
-                    <div className="flex items-center gap-1.5 shrink-0">
+                    <div className="flex shrink-0 items-center gap-1.5">
                       <Button
                         variant="secondary"
                         size="sm"
                         onClick={() => handleToggleContent(doc.id)}
                         disabled={loadingContentId === doc.id}
                       >
-                        {loadingContentId === doc.id ? 'Loading…' : viewingId === doc.id ? 'Hide' : 'View'}
+                        {loadingContentId === doc.id ? 'Loading...' : viewingId === doc.id ? 'Hide' : 'View'}
                       </Button>
                       <Button variant="secondary" size="sm" onClick={() => setEditingId(doc.id)}>Edit</Button>
                       <Button
@@ -451,18 +443,18 @@ export default function KnowledgePage({ params }: { params: Promise<{ projectId:
                         onClick={() => handleReindex(doc.id)}
                         disabled={reindexingId === doc.id}
                       >
-                        {reindexingId === doc.id ? 'Indexing…' : 'Reindex'}
+                        {reindexingId === doc.id ? 'Indexing...' : 'Reindex'}
                       </Button>
                       <button
                         onClick={() => handleDelete(doc.id)}
                         disabled={deletingId === doc.id}
-                        className="p-1 rounded text-[var(--muted-foreground)] hover:text-[var(--destructive)] transition-colors disabled:opacity-50"
+                        className="rounded-[var(--rounded-sm)] p-1 text-[var(--muted)] transition-colors hover:text-[var(--semantic-error)] disabled:opacity-50"
                         title="Delete document"
                       >
                         {deletingId === doc.id ? (
-                          <span className="text-xs">...</span>
+                          <span className="text-[var(--caption)]">...</span>
                         ) : (
-                          <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
+                          <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
                             <path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/><line x1="10" x2="10" y1="11" y2="17"/><line x1="14" x2="14" y1="11" y2="17"/>
                           </svg>
                         )}
@@ -470,24 +462,15 @@ export default function KnowledgePage({ params }: { params: Promise<{ projectId:
                     </div>
                   </div>
                   {viewingId === doc.id && (
-                    <div className="border-t border-[var(--border)] px-5 py-4">
+                    <div className="border-t border-[var(--hairline)] px-6 py-5">
                       {contentMap[doc.id] ? (
-                        <div className="max-h-96 overflow-y-auto rounded-md bg-[var(--surface-200)] px-4 py-3
-                          prose prose-sm dark:prose-invert max-w-none
-                          prose-headings:text-[var(--foreground)]
-                          prose-p:text-[var(--foreground)]
-                          prose-a:text-[var(--chart-3)]
-                          prose-code:bg-[var(--surface-400)] prose-code:px-1 prose-code:rounded prose-code:text-xs prose-code:before:content-none prose-code:after:content-none
-                          prose-pre:bg-[var(--surface-400)]
-                          prose-blockquote:border-[var(--chart-3)]
-                          prose-table:text-xs prose-th:bg-[var(--surface-300)]
-                          prose-strong:text-[var(--foreground)]">
+                        <div className="prose prose-sm max-w-none rounded-[var(--rounded-md)] border border-[var(--hairline)] bg-[var(--canvas-soft)] px-4 py-3 prose-headings:text-[var(--ink)] prose-p:text-[var(--body)] prose-a:text-[var(--primary)] prose-code:rounded prose-code:bg-[var(--surface-card)] prose-code:px-1 prose-code:text-xs prose-code:before:content-none prose-code:after:content-none prose-pre:bg-[var(--surface-card)] prose-blockquote:border-[var(--hairline-strong)] prose-table:text-xs prose-th:bg-[var(--surface-card)] prose-strong:text-[var(--ink)]">
                           <ReactMarkdown remarkPlugins={[remarkGfm]}>
                             {contentMap[doc.id]}
                           </ReactMarkdown>
                         </div>
                       ) : (
-                        <p className="text-xs text-[var(--muted-foreground)] italic">No content indexed yet.</p>
+                        <p className="italic text-[var(--caption)] text-[var(--muted)]">No content indexed yet.</p>
                       )}
                     </div>
                   )}

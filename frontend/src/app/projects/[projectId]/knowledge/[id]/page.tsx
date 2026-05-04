@@ -17,9 +17,9 @@ const SOURCE_LABELS: Record<string, string> = {
 };
 
 const SOURCE_COLORS: Record<string, string> = {
-  manual: 'bg-[var(--chart-4)]/20 text-[var(--chart-4)]',
-  file: 'bg-[var(--gold)]/20 text-[var(--gold)]',
-  confluence: 'bg-[var(--chart-2)]/20 text-[var(--chart-2)]',
+  manual: 'bg-[var(--surface-strong)] text-[var(--ink)]',
+  file: 'bg-[var(--surface-strong)] text-[var(--ink)]',
+  confluence: 'bg-[var(--surface-strong)] text-[var(--ink)]',
 };
 
 function formatDate(iso: string | null): string {
@@ -119,100 +119,98 @@ export default function KnowledgeDetailPage({
 
   if (loadingDoc) {
     return (
-      <div className="mx-auto max-w-5xl px-6 py-8">
-        <p className="text-sm text-[var(--muted-foreground)]">Loading…</p>
+      <div className="mx-auto max-w-6xl bg-[var(--canvas)] px-6 py-[var(--space-section)]">
+        <p className="text-[var(--body-sm)] text-[var(--muted)]">Loading...</p>
       </div>
     );
   }
 
   if (!doc) {
     return (
-      <div className="mx-auto max-w-5xl px-6 py-8">
-        <p className="text-sm text-[var(--destructive)]">Document not found.</p>
-        <Link href={`/projects/${projectId}/knowledge`} className="text-sm text-[var(--chart-3)] hover:underline mt-2 inline-block">
-          ← Back to Knowledge
+      <div className="mx-auto max-w-6xl bg-[var(--canvas)] px-6 py-[var(--space-section)]">
+        <p className="text-[var(--body-sm)] text-[var(--semantic-error)]">Document not found.</p>
+        <Link href={`/projects/${projectId}/knowledge`} className="mt-2 inline-block text-[var(--body-sm)] text-[var(--primary)] hover:underline">
+          Back to Knowledge
         </Link>
       </div>
     );
   }
 
   return (
-    <div className="mx-auto flex max-w-5xl flex-col gap-6 px-6 py-8">
-      {/* Breadcrumb */}
+    <div className="mx-auto flex max-w-6xl flex-col gap-8 bg-[var(--canvas)] px-6 py-[var(--space-section)]">
       <div>
         <Link
           href={`/projects/${projectId}/knowledge`}
-          className="text-xs text-[var(--muted-foreground)] hover:text-[var(--foreground)] transition-colors"
+          className="text-[var(--caption)] text-[var(--muted)] transition-colors hover:text-[var(--ink)]"
         >
-          ← Product Knowledge
+          Back to Product Knowledge
         </Link>
       </div>
 
-      {/* Header */}
-      <div className="rounded-lg border border-[var(--border)] bg-[var(--card)] overflow-hidden">
+      <div className="overflow-hidden rounded-[var(--rounded-lg)] border border-[var(--hairline)] bg-[var(--surface-card)]">
         {editing ? (
-          <form onSubmit={handleSave} className="p-5 flex flex-col gap-3">
+          <form onSubmit={handleSave} className="flex flex-col gap-4 p-6">
             <div className="flex flex-col gap-1">
-              <label className="text-xs font-medium text-[var(--foreground)]">Name</label>
+              <label className="mb-1 block text-[var(--caption-uppercase)] font-semibold uppercase tracking-[0.88px] text-[var(--ink)]">Name</label>
               <input
                 type="text"
                 value={editName}
                 onChange={(e) => setEditName(e.target.value)}
-                className="rounded-md border border-[var(--border)] bg-[var(--card)] px-3 py-2 text-sm text-[var(--foreground)] placeholder:text-[var(--muted-foreground)] outline-none focus:border-[var(--ring)] focus:ring-2 focus:ring-[var(--ring)]/20"
+                className="h-[44px] rounded-[var(--rounded-md)] border border-[var(--hairline)] bg-[var(--surface-card)] px-4 py-3 text-[var(--body-md)] text-[var(--ink)] placeholder:text-[var(--muted-soft)] outline-none focus:border-[var(--hairline-strong)]"
               />
             </div>
             <div className="flex flex-col gap-1">
-              <label className="text-xs font-medium text-[var(--foreground)]">Description</label>
+              <label className="mb-1 block text-[var(--caption-uppercase)] font-semibold uppercase tracking-[0.88px] text-[var(--ink)]">Description</label>
               <input
                 type="text"
                 value={editDescription}
                 onChange={(e) => setEditDescription(e.target.value)}
                 placeholder="Optional"
-                className="rounded-md border border-[var(--border)] bg-[var(--card)] px-3 py-2 text-sm text-[var(--foreground)] placeholder:text-[var(--muted-foreground)] outline-none focus:border-[var(--ring)] focus:ring-2 focus:ring-[var(--ring)]/20"
+                className="h-[44px] rounded-[var(--rounded-md)] border border-[var(--hairline)] bg-[var(--surface-card)] px-4 py-3 text-[var(--body-md)] text-[var(--ink)] placeholder:text-[var(--muted-soft)] outline-none focus:border-[var(--hairline-strong)]"
               />
             </div>
-            {error && <p className="text-xs text-[var(--destructive)]">{error}</p>}
+            {error && <p className="text-[var(--caption)] text-[var(--semantic-error)]">{error}</p>}
             <div className="flex justify-end gap-2">
               <Button type="button" variant="secondary" size="sm" onClick={() => setEditing(false)}>Cancel</Button>
               <Button type="submit" variant="cta" size="sm" disabled={saving || !editName.trim()}>
-                {saving ? 'Saving…' : 'Save'}
+                {saving ? 'Saving...' : 'Save'}
               </Button>
             </div>
           </form>
         ) : (
-          <div className="px-5 py-4 flex items-start justify-between gap-4">
-            <div className="flex-1 min-w-0">
-              <div className="flex items-center gap-2 flex-wrap mb-0.5">
-                <h1 className="text-lg font-semibold text-[var(--foreground)]">{doc.name}</h1>
-                <span className={cn('text-[10px] font-medium px-1.5 py-0.5 rounded-full', SOURCE_COLORS[doc.sourceType])}>
+          <div className="flex items-start justify-between gap-4 px-6 py-5">
+            <div className="min-w-0 flex-1">
+              <div className="mb-1 flex flex-wrap items-center gap-2">
+                <h1 className="font-display text-[var(--display-sm)] font-normal leading-[1.3] tracking-[-0.11px] text-[var(--ink)]">{doc.name}</h1>
+                <span className={cn('rounded-[var(--rounded-pill)] px-2 py-0.5 text-[var(--caption)] font-medium', SOURCE_COLORS[doc.sourceType])}>
                   {SOURCE_LABELS[doc.sourceType]}
                 </span>
               </div>
               {doc.description && (
-                <p className="text-xs text-[var(--muted-foreground)] mt-0.5">{doc.description}</p>
+                <p className="mt-0.5 text-[var(--body-sm)] text-[var(--muted)]">{doc.description}</p>
               )}
               {doc.sourceType === 'confluence' && doc.sourceUrl && (
                 <a
                   href={doc.sourceUrl}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="text-xs text-[var(--chart-2)] hover:underline mt-0.5 block truncate"
+                  className="mt-0.5 block truncate text-[var(--body-sm)] text-[var(--body)] hover:underline"
                 >
                   {doc.sourceUrl}
                 </a>
               )}
               {doc.sourceType === 'file' && doc.sourceUrl && (
-                <p className="text-xs text-[var(--muted-foreground)] mt-0.5">{doc.sourceUrl}</p>
+                <p className="mt-0.5 text-[var(--body-sm)] text-[var(--muted)]">{doc.sourceUrl}</p>
               )}
-              <div className="flex items-center gap-3 mt-2 text-[11px] text-[var(--muted-foreground)]">
+              <div className="mt-2 flex items-center gap-3 text-[var(--caption)] text-[var(--muted)]">
                 <span>{doc.chunkCount} chunk{doc.chunkCount !== 1 ? 's' : ''}</span>
-                <span>·</span>
+                <span>-</span>
                 <span>{doc.contentLength.toLocaleString()} chars</span>
-                <span>·</span>
+                <span>-</span>
                 <span>Indexed: {formatDate(doc.indexedAt)}</span>
               </div>
             </div>
-            <div className="flex items-center gap-1.5 shrink-0">
+            <div className="flex shrink-0 items-center gap-1.5">
               <Button variant="secondary" size="sm" onClick={() => setEditing(true)}>Edit</Button>
               <Button
                 variant="secondary"
@@ -220,7 +218,7 @@ export default function KnowledgeDetailPage({
                 onClick={handleReindex}
                 disabled={reindexing}
               >
-                {reindexing ? 'Indexing…' : 'Reindex'}
+                {reindexing ? 'Indexing...' : 'Reindex'}
               </Button>
               <Button
                 variant="destructive"
@@ -228,35 +226,26 @@ export default function KnowledgeDetailPage({
                 onClick={handleDelete}
                 disabled={deleting}
               >
-                {deleting ? 'Deleting…' : 'Delete'}
+                {deleting ? 'Deleting...' : 'Delete'}
               </Button>
             </div>
           </div>
         )}
       </div>
 
-      {/* Content */}
-      <div className="rounded-lg border border-[var(--border)] bg-[var(--card)] overflow-hidden">
-        <div className="px-5 py-3 border-b border-[var(--border)] flex items-center justify-between">
-          <h2 className="text-xs font-semibold text-[var(--muted-foreground)] uppercase tracking-wide">Content</h2>
+      <div className="overflow-hidden rounded-[var(--rounded-lg)] border border-[var(--hairline)] bg-[var(--surface-card)]">
+        <div className="flex items-center justify-between border-b border-[var(--hairline)] px-6 py-3">
+          <h2 className="text-[var(--caption-uppercase)] font-semibold uppercase tracking-[0.88px] text-[var(--muted)]">Content</h2>
         </div>
-        <div className="px-5 py-4">
+        <div className="px-6 py-5">
           {loadingContent ? (
-            <p className="text-sm text-[var(--muted-foreground)]">Loading content…</p>
+            <p className="text-[var(--body-sm)] text-[var(--muted)]">Loading content...</p>
           ) : content ? (
-            <div className="prose prose-sm dark:prose-invert max-w-none
-              prose-headings:text-[var(--foreground)]
-              prose-p:text-[var(--foreground)]
-              prose-a:text-[var(--chart-3)]
-              prose-code:bg-[var(--surface-400)] prose-code:px-1 prose-code:rounded prose-code:text-xs prose-code:before:content-none prose-code:after:content-none
-              prose-pre:bg-[var(--surface-400)]
-              prose-blockquote:border-[var(--chart-3)]
-              prose-table:text-xs prose-th:bg-[var(--surface-300)]
-              prose-strong:text-[var(--foreground)]">
+            <div className="prose prose-sm max-w-none rounded-[var(--rounded-md)] border border-[var(--hairline)] bg-[var(--canvas-soft)] px-4 py-3 prose-headings:text-[var(--ink)] prose-p:text-[var(--body)] prose-a:text-[var(--primary)] prose-code:rounded prose-code:bg-[var(--surface-card)] prose-code:px-1 prose-code:text-xs prose-code:before:content-none prose-code:after:content-none prose-pre:bg-[var(--surface-card)] prose-blockquote:border-[var(--hairline-strong)] prose-table:text-xs prose-th:bg-[var(--surface-card)] prose-strong:text-[var(--ink)]">
               <ReactMarkdown remarkPlugins={[remarkGfm]}>{content}</ReactMarkdown>
             </div>
           ) : (
-            <p className="text-sm text-[var(--muted-foreground)] italic">No content indexed yet. Click Reindex to process this document.</p>
+            <p className="italic text-[var(--body-sm)] text-[var(--muted)]">No content indexed yet. Click Reindex to process this document.</p>
           )}
         </div>
       </div>

@@ -7,7 +7,7 @@
 
    Creating an optimized production build ...
 <w> [webpack.cache.PackFileCacheStrategy] Serializing big strings (110kiB) impacts deserialization performance (consider using Buffer instead and decode when needed)
- ✓ Compiled successfully in 5.2s
+ ✓ Compiled successfully in 12.1s
    Linting and checking validity of types ...
    Collecting page data ...
    Generating static pages (0/10) ...
@@ -21,33 +21,33 @@
 Route (app)                                                             Size  First Load JS
 ┌ ƒ /                                                                  127 B         102 kB
 ├ ƒ /_not-found                                                        998 B         103 kB
-├ ƒ /admin/prompts                                                   5.44 kB         132 kB
+├ ƒ /admin/prompts                                                   5.54 kB         132 kB
 ├ ƒ /admin/prompts/[id]                                              3.45 kB         118 kB
 ├ ƒ /admin/roles                                                     4.17 kB         107 kB
 ├ ƒ /admin/users                                                     3.17 kB         106 kB
 ├ ○ /icon.svg                                                            0 B            0 B
-├ ƒ /projects                                                        5.41 kB         120 kB
-├ ƒ /projects/[projectId]                                            4.27 kB         118 kB
-├ ƒ /projects/[projectId]/cucumber-import                            9.98 kB         123 kB
+├ ƒ /projects                                                         5.5 kB         120 kB
+├ ƒ /projects/[projectId]                                            4.17 kB         117 kB
+├ ƒ /projects/[projectId]/cucumber-import                            10.1 kB         123 kB
 ├ ƒ /projects/[projectId]/embedded-scenarios                         3.36 kB         133 kB
-├ ƒ /projects/[projectId]/embedded-scenarios/[id]                    3.97 kB         133 kB
-├ ƒ /projects/[projectId]/embedded-scenarios/[id]/edit                 597 B         119 kB
-├ ƒ /projects/[projectId]/embedded-scenarios/new                       516 B         119 kB
-├ ƒ /projects/[projectId]/folders/[folderId]                         7.83 kB         174 kB
-├ ƒ /projects/[projectId]/generation-profiles                        6.63 kB         116 kB
-├ ƒ /projects/[projectId]/knowledge                                  6.24 kB         164 kB
-├ ƒ /projects/[projectId]/knowledge/[id]                             4.39 kB         162 kB
+├ ƒ /projects/[projectId]/embedded-scenarios/[id]                    3.96 kB         133 kB
+├ ƒ /projects/[projectId]/embedded-scenarios/[id]/edit                 583 B         119 kB
+├ ƒ /projects/[projectId]/embedded-scenarios/new                       504 B         119 kB
+├ ƒ /projects/[projectId]/folders/[folderId]                         7.23 kB         173 kB
+├ ƒ /projects/[projectId]/generation-profiles                        6.67 kB         117 kB
+├ ƒ /projects/[projectId]/knowledge                                  6.17 kB         164 kB
+├ ƒ /projects/[projectId]/knowledge/[id]                             4.33 kB         162 kB
 ├ ƒ /projects/[projectId]/members                                      489 B         102 kB
-├ ƒ /projects/[projectId]/settings                                   9.69 kB         133 kB
-├ ƒ /projects/[projectId]/test-cases                                  9.4 kB         145 kB
-├ ƒ /projects/[projectId]/test-cases/[testCaseId]                    1.58 kB         141 kB
-├ ƒ /projects/[projectId]/test-cases/[testCaseId]/edit                 599 B         122 kB
-├ ƒ /projects/[projectId]/test-cases/new                               616 B         122 kB
-├ ƒ /projects/[projectId]/test-runs                                   5.4 kB         131 kB
-├ ƒ /projects/[projectId]/test-runs/[runId]                            859 B         140 kB
+├ ƒ /projects/[projectId]/settings                                   9.75 kB         133 kB
+├ ƒ /projects/[projectId]/test-cases                                 9.14 kB         145 kB
+├ ƒ /projects/[projectId]/test-cases/[testCaseId]                    1.56 kB         141 kB
+├ ƒ /projects/[projectId]/test-cases/[testCaseId]/edit               2.85 kB         121 kB
+├ ƒ /projects/[projectId]/test-cases/new                             2.87 kB         121 kB
+├ ƒ /projects/[projectId]/test-runs                                  5.47 kB         131 kB
+├ ƒ /projects/[projectId]/test-runs/[runId]                            865 B         140 kB
 ├ ƒ /projects/[projectId]/test-runs/[runId]/test-cases/[testCaseId]  1.49 kB         141 kB
-├ ƒ /projects/[projectId]/test-runs/new                              7.68 kB         118 kB
-└ ƒ /settings                                                        6.73 kB         128 kB
+├ ƒ /projects/[projectId]/test-runs/new                              7.84 kB         118 kB
+└ ƒ /settings                                                        7.21 kB         129 kB
 + First Load JS shared by all                                         102 kB
   ├ chunks/3131-a1fb12bff6c5a499.js                                  45.1 kB
   ├ chunks/c7879cf7-ce6cc72fe8fad416.js                              54.2 kB

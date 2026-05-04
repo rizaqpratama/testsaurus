@@ -121,7 +121,7 @@ export default function AdminPromptsPage() {
                 <td className="px-4 py-3 font-medium text-foreground">{v.label}</td>
                 <td className="px-4 py-3">
                   {v.isActive ? (
-                    <span className="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400">
+                    <span className="inline-flex items-center rounded px-2 py-0.5 text-xs font-medium bg-[var(--success-bg)] text-[var(--success-text)]">
                       Active
                     </span>
                   ) : (

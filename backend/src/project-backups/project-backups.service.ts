@@ -422,7 +422,11 @@ export class ProjectBackupsService {
       let filePath: string | null = null;
       let mimeType: string | null = null;
       if (item.storedFileKey) {
-        const stored = await this.storage.getObjectBuffer(item.storedFileKey);
+        const stored = await this.storage.getObjectBuffer(item.storedFileKey).catch((err: any) => {
+          this.logger.warn(`Backup: skipping missing knowledge file key="${item.storedFileKey}" for doc ${item.id}: ${err?.message ?? err}`);
+          return null;
+        });
+        if (!stored) { knowledgeDocuments.push({ id: item.id, name: item.name, description: item.description, sourceType: item.sourceType, sourceUrl: item.sourceUrl, filePath: null, mimeType: null, content: content.content }); continue; }
         filePath = `files/knowledge/${item.id}-${this.safeName(item.name)}${extname(item.sourceUrl || item.storedFileKey)}`;
         mimeType = stored.contentType;
         pushFile(filePath, stored.buffer);
@@ -438,7 +442,11 @@ export class ProjectBackupsService {
           id: item.id, testCaseId: item.testCaseId, executionStatus: item.executionStatus, assignedTo: item.assignedTo,
           notes: item.notes, stepStatuses: item.stepStatuses, jiraTicketId: item.jiraTicketId, jiraCommentId: item.jiraCommentId, jiraPostedAt: item.jiraPostedAt,
           artifacts: await Promise.all((item.artifacts ?? []).map(async (artifact) => {
-            const stored = await this.storage.getObjectBuffer(artifact.storedName);
+            const stored = await this.storage.getObjectBuffer(artifact.storedName).catch((err: any) => {
+              this.logger.warn(`Backup: skipping missing artifact key="${artifact.storedName}" for artifact ${artifact.id}: ${err?.message ?? err}`);
+              return null;
+            });
+            if (!stored) return { id: artifact.id, originalName: artifact.originalName, mimeType: artifact.mimeType, size: artifact.size, stepIndex: artifact.stepIndex, filePath: null };
             const filePath = `files/test-run-artifacts/${artifact.id}-${this.safeName(artifact.originalName)}`;
             pushFile(filePath, stored.buffer);
             return { id: artifact.id, originalName: artifact.originalName, mimeType: artifact.mimeType, size: artifact.size, stepIndex: artifact.stepIndex, filePath };

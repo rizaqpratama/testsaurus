@@ -3,24 +3,35 @@
 RequestFeedback = true
 
 ## Goal
-Create a technical architecture document for the current AI graph implementation (LangGraph-based chat and generation flows) in the backend docs.
+Align `frontend/src/app/globals.css` with `DESIGN.md` by adding missing design tokens and removing direct style patterns that conflict with the token system.
 
-## Proposed Changes
-1. Add a new backend module documentation page focused on AI graph architecture:
-   - Purpose and scope of AI chat graph and AI generation graph
-   - Runtime components (`AiChatService`, `ChatGraphService`, graph nodes/tools, generation graphs)
-   - End-to-end request flows (chat stream, interrupt/resume, proposal refinement, generation)
-   - State model and side-effect payloads (`references`, `pendingProposals`, etc.)
-   - Reliability considerations (checkpointing, readiness gating, failure modes)
-   - Extension points (adding tools, adjusting prompts, new pending payload types)
-2. Keep document style aligned with existing docs under `docs/backend/modules`.
+## Scope
+1. `frontend/src/app/globals.css`
+- Add missing token variables called out in review:
+  - Timeline `--timeline-done`
+  - Full typography scale tokens from `DESIGN.md`
+  - Spacing token scale
+  - Radius token scale (`none/xs/sm/md/lg/xl/pill/full`)
+- Replace font utility mappings to design-intended families:
+  - Display/body family token usage
+  - Mono family set to JetBrains Mono fallback chain
+- Remove/neutralize shadow-driven focus treatment to match hairline-only depth rule.
+- Convert hardcoded CodeMirror syntax hex colors to token-based variables where feasible.
 
-## File To Add
-- `docs/backend/modules/ai-graph.md`
+## Out of Scope
+- Component-level JSX refactors outside `globals.css`
+- Broad Tailwind config rewrites unless required for `globals.css` compatibility
+
+## Design Alignment Targets
+- Keep `DESIGN.md` token names as canonical source where possible
+- Preserve existing legacy aliases only when needed for backward compatibility
+- Prefer token references over inline hex values
+
+## Files To Modify
+- `frontend/src/app/globals.css`
 
 ## Verification
-1. Ensure terminology and file references match actual implementation in:
-   - `backend/src/ai-chat/graph/*`
-   - `backend/src/ai-generation/graph/*`
-   - `backend/src/ai-chat/ai-chat.service.ts`
-2. Verify markdown formatting and section clarity.
+1. `globals.css` contains all missing tokens from review findings.
+2. `globals.css` no longer uses shadow-based focus style as the default.
+3. CodeMirror token colors no longer rely on raw hardcoded hex values.
+4. No syntax errors in CSS after edits.

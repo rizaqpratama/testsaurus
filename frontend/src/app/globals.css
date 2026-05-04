@@ -1,6 +1,5 @@
 @import "tw-animate-css";
-@import url('https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&display=swap');
-@import url('https://fonts.googleapis.com/css2?family=Libre+Baskerville:ital,wght@0,400;0,700;1,400&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Inter:ital,opsz,wght@0,14..32,100..900;1,14..32,100..900&family=JetBrains+Mono:wght@400;500;600&display=swap');
 
 @tailwind base;
 @tailwind components;
@@ -10,91 +9,157 @@
   :root {
     --sidebar-width: 260px;
     --radius: 0.5rem;
-    
+
+    /* === NEW DESIGN.MD TOKENS === */
+    /* Colors - Brand & Accent */
+    --primary: #f54e00;
+    --primary-active: #d04200;
+    --ink: #26251e;
+    --body: #5a5852;
+    --body-strong: #26251e;
+    --muted: #807d72;
+    --muted-soft: #a09c92;
+    --on-primary: #ffffff;
+
+    /* Colors - Surface */
+    --canvas: #f7f7f4;
+    --canvas-soft: #fafaf7;
+    --surface-card: #ffffff;
+    --surface-strong: #e6e5e0;
+
+    /* Colors - Hairlines */
+    --hairline: #e6e5e0;
+    --hairline-soft: #efeee8;
+    --hairline-strong: #cfcdc4;
+
+    /* Colors - Semantic */
+    --semantic-error: #cf2d56;
+    --semantic-success: #1f8a65;
+
+    /* Colors - Timeline */
+    --timeline-thinking: #dfa88f;
+    --timeline-grep: #9fc9a2;
+    --timeline-read: #9fbbe0;
+    --timeline-edit: #c0a8dd;
+    --timeline-done: #c08532;
+
+    /* Typography */
+    --font-display: 'Inter', system-ui, 'Helvetica Neue', Helvetica, Arial, sans-serif;
+    --font-body: 'Inter', system-ui, 'Helvetica Neue', Helvetica, Arial, sans-serif;
+    --font-code: 'JetBrains Mono', 'Fira Code', monospace;
+    --display-mega: 72px;
+    --display-lg: 36px;
+    --display-md: 26px;
+    --display-sm: 22px;
+    --title-md: 18px;
+    --title-sm: 16px;
+    --body-md: 16px;
+    --body-tracked: 16px;
+    --body-sm: 14px;
+    --caption: 13px;
+    --caption-uppercase: 11px;
+    --code-size: 13px;
+    --button-size: 14px;
+    --nav-link-size: 14px;
+
+    /* Radius */
+    --rounded-none: 0px;
+    --rounded-xs: 4px;
+    --rounded-sm: 6px;
+    --rounded-md: 8px;
+    --rounded-lg: 12px;
+    --rounded-xl: 16px;
+    --rounded-pill: 9999px;
+    --rounded-full: 9999px;
+
+    /* Spacing */
+    --space-xxs: 4px;
+    --space-xs: 8px;
+    --space-sm: 12px;
+    --space-base: 16px;
+    --space-md: 20px;
+    --space-lg: 24px;
+    --space-xl: 32px;
+    --space-xxl: 48px;
+    --space-section: 80px;
+
+    /* === LEGACY TOKENS (keep for backward compat) === */
     /* Primary - Warm Near-Black */
     --cursor-dark: #26251e;
     /* Primary - Warm Cream */
     --cursor-cream: #f2f1ed;
     /* Primary - Light */
     --cursor-light: #e6e5e0;
-    
-    /* Surface Scale */
+
+    /* Surface Scale (legacy) */
     --surface-100: #f7f7f4;
     --surface-200: #f2f1ed;
     --surface-300: #ebeae5;
     --surface-400: #e6e5e0;
     --surface-500: #e1e0db;
-    
+
     /* Accent */
     --cursor-orange: #f54e00;
     --gold: #c08532;
-    
-    /* Semantic */
+
+    /* Semantic (legacy) */
     --color-error: #cf2d56;
     --color-success: #1f8a65;
-    
-    /* Timeline Colors */
-    --thinking: #dfa88f;
-    --grep: #9fc9a2;
-    --read: #9fbbe0;
-    --edit: #c0a8dd;
-    
+
+    /* Timeline Colors (legacy aliases) */
+    --thinking: var(--timeline-thinking);
+    --grep: var(--timeline-grep);
+    --read: var(--timeline-read);
+    --edit: var(--timeline-edit);
+    --done: var(--timeline-done);
+
     /* Border Colors - oklab warm brown */
     --border-primary: oklab(0.263084 -0.00230259 0.0124794 / 0.1);
     --border-medium: oklab(0.263084 -0.00230259 0.0124794 / 0.2);
     --border-strong: rgba(38, 37, 30, 0.55);
     --border-solid: #26251e;
     --border-light: #f2f1ed;
-    
-    /* Shadows */
-    --card-shadow: rgba(0,0,0,0.14) 0px 28px 70px, rgba(0,0,0,0.1) 0px 14px 32px;
-    --ambient-shadow: rgba(0,0,0,0.02) 0px 0px 16px, rgba(0,0,0,0.008) 0px 0px 8px;
-    --focus-shadow: rgba(0,0,0,0.1) 0px 4px 12px;
-    
-    /* Background */
-    --background: #f2f1ed;
+
+    /* Shadows intentionally neutralized per hairline-only depth rule */
+    --card-shadow: none;
+    --ambient-shadow: none;
+    --focus-shadow: none;
+
+    /* Background / Foreground (legacy) */
+    --background: #f7f7f4;
     --foreground: #26251e;
-    
-    /* Card */
-    --card: #e6e5e0;
+
+    /* Card (legacy) */
+    --card: #ffffff;
     --card-foreground: #26251e;
-    
-    /* Popover */
+
+    /* Popover (legacy) */
     --popover: #f7f7f4;
     --popover-foreground: #26251e;
-    
-    /* Primary */
-    --primary: #26251e;
-    --primary-foreground: #f2f1ed;
-    
-    /* Secondary */
-    --secondary: #ebeae5;
-    --secondary-foreground: #26251e;
-    
-    /* Muted */
-    --muted: #e6e5e0;
+
+    /* Muted (legacy) */
     --muted-foreground: rgba(38, 37, 30, 0.55);
-    
-    /* Accent */
+
+    /* Accent (legacy) */
     --accent: #f54e00;
     --accent-foreground: #f2f1ed;
-    
-    /* Destructive */
+
+    /* Destructive (legacy) */
     --destructive: #cf2d56;
     --destructive-foreground: #f2f1ed;
-    
-    /* Border */
+
+    /* Border (legacy) */
     --border: oklab(0.263084 -0.00230259 0.0124794 / 0.1);
     --input: oklab(0.263084 -0.00230259 0.0124794 / 0.1);
     --ring: #26251e;
-    
+
     /* Chart colors */
     --chart-1: #dfa88f;
     --chart-2: #9fc9a2;
     --chart-3: #c0a8dd;
     --chart-4: #9fbbe0;
     --chart-5: #f54e00;
-    
+
     /* Sidebar */
     --sidebar: #f2f1ed;
     --sidebar-foreground: #26251e;
@@ -107,62 +172,158 @@
   }
 
   .dark {
-    /* Dark mode - warm inverted palette */
-    --background: #26251e;
-    --foreground: #f2f1ed;
-    
+    /* === NEW DESIGN.MD TOKENS (dark mode) === */
+    /* Colors - Brand & Accent */
+    --primary: #f54e00;
+    --primary-active: #d04200;
+    --ink: #f2f1ed;
+    --body: #a09c92;
+    --body-strong: #f2f1ed;
+    --muted: #807d72;
+    --muted-soft: #5a5852;
+    --on-primary: #ffffff;
+
+    /* Colors - Surface (inverted) */
+    --canvas: #26251e;
+    --canvas-soft: #322c26;
+    --surface-card: #3a352d;
+    --surface-strong: #3a352d;
+
+    /* Colors - Hairlines (inverted) */
+    --hairline: rgba(242, 241, 237, 0.1);
+    --hairline-soft: rgba(242, 241, 237, 0.06);
+    --hairline-strong: rgba(242, 241, 237, 0.55);
+
+    /* Colors - Semantic (keep same) */
+    --semantic-error: #cf2d56;
+    --semantic-success: #1f8a65;
+
+    /* Typography */
+    --font-display: 'Inter', system-ui, 'Helvetica Neue', Helvetica, Arial, sans-serif;
+    --font-body: 'Inter', system-ui, 'Helvetica Neue', Helvetica, Arial, sans-serif;
+    --font-code: 'JetBrains Mono', 'Fira Code', monospace;
+    --display-mega: 72px;
+    --display-lg: 36px;
+    --display-md: 26px;
+    --display-sm: 22px;
+    --title-md: 18px;
+    --title-sm: 16px;
+    --body-md: 16px;
+    --body-tracked: 16px;
+    --body-sm: 14px;
+    --caption: 13px;
+    --caption-uppercase: 11px;
+    --code-size: 13px;
+    --button-size: 14px;
+    --nav-link-size: 14px;
+
+    /* Radius */
+    --rounded-none: 0px;
+    --rounded-xs: 4px;
+    --rounded-sm: 6px;
+    --rounded-md: 8px;
+    --rounded-lg: 12px;
+    --rounded-xl: 16px;
+    --rounded-pill: 9999px;
+    --rounded-full: 9999px;
+
+    /* Spacing */
+    --space-xxs: 4px;
+    --space-xs: 8px;
+    --space-sm: 12px;
+    --space-base: 16px;
+    --space-md: 20px;
+    --space-lg: 24px;
+    --space-xl: 32px;
+    --space-xxl: 48px;
+    --space-section: 80px;
+
+    /* === LEGACY TOKENS (dark mode) === */
     /* Surface scale (inverted) */
     --surface-100: #3a352d;
     --surface-200: #322c26;
     --surface-300: #2a2520;
     --surface-400: #26251e;
     --surface-500: #1e1b17;
-    
-    /* Card - slightly lighter than background */
-    --card: #3a352d;
-    --card-foreground: #f2f1ed;
-    
-    /* Popover */
-    --popover: #3a352d;
-    --popover-foreground: #f2f1ed;
-    
-    /* Primary - inverted */
-    --primary: #f2f1ed;
-    --primary-foreground: #26251e;
-    
-    /* Secondary */
-    --secondary: #3a352d;
-    --secondary-foreground: #f2f1ed;
-    
-    /* Muted */
-    --muted: #3a352d;
-    --muted-foreground: rgba(242, 241, 237, 0.55);
-    
-    /* Accent - keeps orange */
-    --accent: #f54e00;
-    --accent-foreground: #f2f1ed;
-    
-    /* Destructive */
-    --destructive: #cf2d56;
-    --destructive-foreground: #f2f1ed;
-    
-    /* Border - warm brown at 10% */
-    --border: rgba(242, 241, 237, 0.1);
+
+    /* Cursor colors */
+    --cursor-dark: #f2f1ed;
+    --cursor-cream: #26251e;
+    --cursor-light: #3a352d;
+
+    /* Accent (keep orange) */
+    --cursor-orange: #f54e00;
+    --gold: #c08532;
+
+    /* Semantic (legacy) */
+    --color-error: #cf2d56;
+    --color-success: #1f8a65;
+
+    /* Timeline Colors (keep same) */
+    --timeline-thinking: #dfa88f;
+    --timeline-grep: #9fc9a2;
+    --timeline-read: #9fbbe0;
+    --timeline-edit: #c0a8dd;
+    --timeline-done: #c08532;
+    --thinking: var(--timeline-thinking);
+    --grep: var(--timeline-grep);
+    --read: var(--timeline-read);
+    --edit: var(--timeline-edit);
+    --done: var(--timeline-done);
+
+    /* Border Colors */
     --border-primary: rgba(242, 241, 237, 0.1);
     --border-medium: rgba(242, 241, 237, 0.2);
     --border-strong: rgba(242, 241, 237, 0.55);
-    
+    --border-solid: #f2f1ed;
+    --border-light: #26251e;
+
+    /* Shadows intentionally neutralized per hairline-only depth rule */
+    --card-shadow: none;
+    --ambient-shadow: none;
+    --focus-shadow: none;
+
+    /* Background / Foreground (inverted) */
+    --background: #26251e;
+    --foreground: #f2f1ed;
+
+    /* Card (inverted) */
+    --card: #3a352d;
+    --card-foreground: #f2f1ed;
+
+    /* Popover (inverted) */
+    --popover: #3a352d;
+    --popover-foreground: #f2f1ed;
+
+    /* Primary (inverted - but accent keeps orange) */
+    --primary-foreground: #f2f1ed;
+
+    /* Secondary (inverted) */
+    --secondary: #3a352d;
+    --secondary-foreground: #f2f1ed;
+
+    /* Muted (inverted) */
+    --muted-foreground: rgba(242, 241, 237, 0.55);
+
+    /* Accent (keep orange) */
+    --accent-foreground: #f2f1ed;
+
+    /* Destructive (keep same) */
+    --destructive-foreground: #f2f1ed;
+
+    /* Border (inverted) */
+    --border: rgba(242, 241, 237, 0.1);
     --input: rgba(242, 241, 237, 0.1);
     --ring: #f2f1ed;
-    
-    /* Chart colors - keep timeline colors */
+
+    /* Chart colors (keep timeline colors) */
     --chart-1: #dfa88f;
     --chart-2: #9fc9a2;
     --chart-3: #c0a8dd;
     --chart-4: #9fbbe0;
     --chart-5: #f54e00;
-    
-    /* Sidebar - dark */
+
+    /* Sidebar (dark) */
     --sidebar: #26251e;
     --sidebar-foreground: #f2f1ed;
     --sidebar-primary: #f2f1ed;
@@ -174,7 +335,7 @@
   }
 
   html {
-    font-family: 'Space Grotesk', system-ui, -apple-system, sans-serif;
+    font-family: var(--font-body);
   }
 
   body {
@@ -191,15 +352,15 @@
 /* Typography Scale based on DESIGN.md */
 @layer utilities {
   .font-display {
-    font-family: 'Space Grotesk', system-ui, -apple-system, sans-serif;
+    font-family: var(--font-display);
   }
   
   .font-body {
-    font-family: 'Libre Baskerville', Iowan Old Style, Palatino, serif;
+    font-family: var(--font-body);
   }
   
   .font-mono {
-    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    font-family: var(--font-code);
   }
 }
 
@@ -218,7 +379,7 @@
 }
 
 .cm-scroller {
-  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-family: var(--font-code);
   line-height: 1.6;
 }
 
@@ -229,13 +390,13 @@
 }
 
 /* Gherkin syntax colors */
-.cm-gherkin-keyword { color: #7c3aed; font-weight: 600; }
-.cm-gherkin-comment { color: #9ca3af; font-style: italic; }
-.cm-gherkin-tag     { color: #d97706; }
-.cm-gherkin-string  { color: #059669; }
-.cm-gherkin-table   { color: #2563eb; }
-.cm-gherkin-heading { color: #1e3a8a; font-weight: 600; }
-.cm-gherkin-number  { color: #dc2626; }
+.cm-gherkin-keyword { color: var(--timeline-edit); font-weight: 600; }
+.cm-gherkin-comment { color: var(--muted-soft); font-style: italic; }
+.cm-gherkin-tag     { color: var(--timeline-done); }
+.cm-gherkin-string  { color: var(--semantic-success); }
+.cm-gherkin-table   { color: var(--timeline-read); }
+.cm-gherkin-heading { color: var(--ink); font-weight: 600; }
+.cm-gherkin-number  { color: var(--semantic-error); }
 
 /* Button hover effect - warm crimson shift */
 button:hover,
@@ -265,7 +426,8 @@ button:hover,
 /* Focus states - warm shadow */
 *:focus-visible {
   outline: none;
-  box-shadow: var(--focus-shadow);
+  box-shadow: none;
+  border-color: var(--hairline-strong);
 }
 
 /* Selection - warm accent */
