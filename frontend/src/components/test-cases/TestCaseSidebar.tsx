@@ -112,7 +112,7 @@ export default function TestCaseSidebar({ projectId }: { projectId: number }) {
         <Link
           href={`/projects/${projectId}/test-cases`}
           className={cn(
-            'text-xs font-semibold uppercase tracking-wider transition-colors',
+            'text-xs font-semibold transition-colors',
             isOnRoot
               ? 'text-[var(--foreground)]'
               : 'text-[var(--muted-foreground)] hover:text-[var(--foreground)]',

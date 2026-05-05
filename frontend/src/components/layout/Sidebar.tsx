@@ -493,7 +493,7 @@ export default function Sidebar() {
         {activeProject ? (
           <>
             <div className="px-2 py-1 mb-2">
-              <span className="text-xs font-semibold text-[var(--muted-foreground)] uppercase tracking-wider truncate block">
+              <span className="text-[var(--caption)] font-semibold text-[var(--ink)] truncate block">
                 {activeProject.name}
               </span>
             </div>

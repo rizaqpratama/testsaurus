@@ -161,8 +161,8 @@ export default function ProjectMembersSettings({ projectId }: { projectId: numbe
           <table className="w-full text-sm">
             <thead className="bg-[var(--surface-200)] border-b border-[var(--border)]">
               <tr>
-                <th className="px-4 py-2 text-left text-xs font-medium text-[var(--muted-foreground)] uppercase">User</th>
-                <th className="px-4 py-2 text-left text-xs font-medium text-[var(--muted-foreground)] uppercase">Roles</th>
+                <th className="px-4 py-2 text-left text-[var(--caption)] font-semibold text-[var(--ink)]">User</th>
+                <th className="px-4 py-2 text-left text-[var(--caption)] font-semibold text-[var(--ink)]">Roles</th>
                 <th className="px-4 py-2" />
               </tr>
             </thead>

@@ -127,7 +127,7 @@ function DocStringBlock({
   return (
     <div className="ml-6 mt-1 mb-1 rounded border border-[var(--border)] bg-[var(--surface-300)]">
       {mediaType && (
-        <div className="px-3 py-1 border-b border-[var(--border)] text-[10px] uppercase tracking-wide text-[var(--muted-foreground)] font-semibold">
+        <div className="px-3 py-1 border-b border-[var(--border)] text-[var(--caption)] font-semibold text-[var(--ink)]">
           {mediaType}
         </div>
       )}
@@ -504,7 +504,7 @@ export function ItemRow({ item, onUpdate, onDelete, embeddedMap, defaultExpanded
         {tc && (
           <Link
             href={`/projects/${tc.projectId}/test-runs/${item.testRunId}/test-cases/${tc.id}`}
-            className="text-xs text-[var(--muted-foreground)] hover:text-[var(--accent)] shrink-0"
+            className="text-[var(--title-sm)] font-semibold leading-[1.4] text-[var(--ink)] hover:text-[var(--accent)] shrink-0"
             title="Open individual execution page"
           >
             Open
@@ -512,7 +512,7 @@ export function ItemRow({ item, onUpdate, onDelete, embeddedMap, defaultExpanded
         )}
 
         {totalSteps > 0 && (
-          <span className="hidden sm:inline text-xs text-[var(--muted-foreground)] shrink-0">
+          <span className="hidden sm:inline text-[var(--title-sm)] font-semibold leading-[1.4] text-[var(--ink)] shrink-0">
             {doneCount}/{totalSteps} steps
           </span>
         )}
@@ -534,7 +534,7 @@ export function ItemRow({ item, onUpdate, onDelete, embeddedMap, defaultExpanded
           ))}
         </select>
 
-        <button type="button" onClick={() => { setExpanded(true); fileRef.current?.click(); }} className="flex items-center gap-1 text-xs text-[var(--muted-foreground)] hover:text-[var(--foreground)] shrink-0" title="Upload artifact">
+        <button type="button" onClick={() => { setExpanded(true); fileRef.current?.click(); }} className="flex items-center gap-1 text-[var(--title-sm)] font-semibold leading-[1.4] text-[var(--ink)] hover:text-[var(--foreground)] shrink-0" title="Upload artifact">
           <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
             <path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48" />
           </svg>
@@ -584,7 +584,7 @@ export function ItemRow({ item, onUpdate, onDelete, embeddedMap, defaultExpanded
 
           {/* Assignee (mobile) */}
           <div className="sm:hidden space-y-1">
-            <label className="text-xs text-[var(--muted-foreground)]">Assigned to</label>
+            <label className="text-[var(--title-sm)] font-semibold leading-[1.4] text-[var(--ink)]">Assigned to</label>
             <AssigneeSelect
               value={item.assignedTo ?? ''}
               members={projectMembers}
@@ -599,7 +599,7 @@ export function ItemRow({ item, onUpdate, onDelete, embeddedMap, defaultExpanded
               {/* Outline row selector */}
               {compiledOutline && compiledOutline.length > 0 && (
                 <div className="flex items-center gap-1.5 mb-2 flex-wrap">
-                  <span className="text-xs text-[var(--muted-foreground)] shrink-0">Row:</span>
+                  <span className="text-[var(--title-sm)] font-semibold leading-[1.4] text-[var(--ink)] shrink-0">Row:</span>
                   {compiledOutline.map((row, i) => (
                     <button
                       key={i}
@@ -650,7 +650,7 @@ export function ItemRow({ item, onUpdate, onDelete, embeddedMap, defaultExpanded
 
           {/* Notes */}
           <div className="space-y-1">
-            <label className="text-xs text-[var(--muted-foreground)]">Notes</label>
+            <label className="text-[var(--title-sm)] font-semibold leading-[1.4] text-[var(--ink)]">Notes</label>
             <textarea defaultValue={item.notes ?? ''} onBlur={handleNotes} placeholder="Add notes…" rows={3}
               className="w-full rounded border border-[var(--border)] bg-[var(--background)] px-2 py-1 text-sm text-[var(--foreground)] resize-none focus:border-[var(--ring)] focus:outline-none" />
           </div>
@@ -658,7 +658,7 @@ export function ItemRow({ item, onUpdate, onDelete, embeddedMap, defaultExpanded
           {/* Execution-level attachments */}
           <div className="space-y-1">
             <div className="flex items-center justify-between">
-              <label className="text-xs text-[var(--muted-foreground)]">Attachments</label>
+              <label className="text-[var(--title-sm)] font-semibold leading-[1.4] text-[var(--ink)]">Attachments</label>
               <Button type="button" variant="ghost" size="xs" onClick={() => fileRef.current?.click()} disabled={uploading}>
                 {uploading ? 'Uploading…' : '+ Upload'}
               </Button>
@@ -893,7 +893,7 @@ export default function TestRunDetail({ run: initialRun }: { run: TestRun }) {
       {/* Items grouped by folder */}
       {Object.entries(byFolder).map(([folderId, group]) => (
         <div key={folderId} className="space-y-2">
-          <h2 className="text-sm font-semibold text-[var(--muted-foreground)] uppercase tracking-wide">{group.name}</h2>
+          <h2 className="text-[var(--caption)] font-semibold text-[var(--ink)]">{group.name}</h2>
           <div className="space-y-1.5">
             {group.items.map((item) => <ItemRow key={item.id} item={item} onUpdate={handleItemUpdate} onDelete={handleItemDeleteClick} embeddedMap={embeddedMap} projectMembers={projectMembers} />)}
           </div>

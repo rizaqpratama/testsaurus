@@ -95,7 +95,7 @@ export default function JiraSettingsForm() {
 
       <div className="space-y-4">
         <div className="space-y-1">
-          <label className="mb-1 block text-[var(--caption-uppercase)] font-semibold uppercase tracking-[0.88px] text-[var(--ink)]">
+          <label className="mb-1 block text-[var(--title-sm)] font-semibold leading-[1.4] text-[var(--ink)]">
             JIRA Base URL
           </label>
           <Input
@@ -108,7 +108,7 @@ export default function JiraSettingsForm() {
         </div>
 
         <div className="space-y-1">
-          <label className="mb-1 block text-[var(--caption-uppercase)] font-semibold uppercase tracking-[0.88px] text-[var(--ink)]">
+          <label className="mb-1 block text-[var(--title-sm)] font-semibold leading-[1.4] text-[var(--ink)]">
             Personal Access Token
             {hasToken && <span className="ml-1 font-normal text-[var(--muted)]">- leave blank to keep existing token</span>}
           </label>

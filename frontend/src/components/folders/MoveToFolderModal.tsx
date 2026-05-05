@@ -4,6 +4,7 @@ import { useState, useEffect } from 'react';
 import type { Folder } from '@/types';
 import { foldersApi } from '@/lib/api/folders';
 import { testCasesApi } from '@/lib/api/test-cases';
+import Button from '@/components/ui/Button';
 
 export interface MoveItemPayload {
   itemType: 'folder' | 'test-case';
@@ -81,25 +82,25 @@ export default function MoveToFolderModal({ payload, onSuccess, onCancel }: Prop
 
   return (
     <div className="flex flex-col gap-4">
-      <p className="text-sm text-gray-500 dark:text-gray-400">
+      <p className="text-sm text-[var(--muted-foreground)]">
         Select a destination folder{itemType === 'folder' ? ' (or move to root)' : ''}.
       </p>
 
       {loading ? (
-        <div className="py-8 text-center text-sm text-gray-400">Loading folders…</div>
+        <div className="py-8 text-center text-sm text-[var(--muted-foreground)]">Loading folders…</div>
       ) : (
-        <div className="border border-gray-200 dark:border-gray-700 rounded-lg overflow-hidden max-h-72 overflow-y-auto">
+        <div className="border border-[var(--border)] rounded-md overflow-hidden max-h-72 overflow-y-auto">
           {canSelectRoot && (
             <button
               type="button"
               onClick={() => setSelectedId('root')}
-              className={`w-full flex items-center gap-2 px-3 py-2 text-sm text-left hover:bg-gray-50 dark:hover:bg-gray-800 transition-colors ${
+              className={`w-full flex items-center gap-2 px-3 py-2 text-sm text-left transition-colors ${
                 selectedId === 'root'
-                  ? 'bg-indigo-50 dark:bg-indigo-950/40 text-indigo-700 dark:text-indigo-400'
-                  : 'text-gray-700 dark:text-gray-300'
+                  ? 'bg-[var(--accent)]/10 text-[var(--accent)]'
+                  : 'text-[var(--foreground)] hover:bg-[var(--surface-300)]'
               }`}
             >
-              <svg className="w-4 h-4 text-gray-400 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <svg className="w-4 h-4 text-[var(--muted-foreground)] shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6" />
               </svg>
               <span className="font-medium">Root (no parent)</span>
@@ -107,7 +108,7 @@ export default function MoveToFolderModal({ payload, onSuccess, onCancel }: Prop
           )}
 
           {folders.length === 0 && !canSelectRoot && (
-            <div className="py-6 text-center text-sm text-gray-400">No folders available.</div>
+            <div className="py-6 text-center text-sm text-[var(--muted-foreground)]">No folders available.</div>
           )}
 
           {folders.map(({ folder, depth, excluded }) => (
@@ -118,15 +119,15 @@ export default function MoveToFolderModal({ payload, onSuccess, onCancel }: Prop
               onClick={() => !excluded && setSelectedId(folder.id)}
               className={`w-full flex items-center gap-2 px-3 py-2 text-sm text-left transition-colors ${
                 excluded
-                  ? 'opacity-40 cursor-not-allowed text-gray-400 dark:text-gray-600'
+                  ? 'opacity-40 cursor-not-allowed text-[var(--muted-foreground)]'
                   : selectedId === folder.id
-                  ? 'bg-indigo-50 dark:bg-indigo-950/40 text-indigo-700 dark:text-indigo-400'
-                  : 'hover:bg-gray-50 dark:hover:bg-gray-800 text-gray-700 dark:text-gray-300'
+                  ? 'bg-[var(--accent)]/10 text-[var(--accent)]'
+                  : 'hover:bg-[var(--surface-300)] text-[var(--foreground)]'
               }`}
               style={{ paddingLeft: `${12 + depth * 16}px` }}
             >
               <svg
-                className={`w-4 h-4 shrink-0 ${selectedId === folder.id ? 'text-indigo-400' : 'text-amber-400'}`}
+                className={`w-4 h-4 shrink-0 ${selectedId === folder.id ? 'text-[var(--accent)]' : 'text-[var(--gold)]'}`}
                 fill="currentColor"
                 viewBox="0 0 20 20"
               >
@@ -138,24 +139,21 @@ export default function MoveToFolderModal({ payload, onSuccess, onCancel }: Prop
         </div>
       )}
 
-      {error && <p className="text-sm text-red-500">{error}</p>}
+      {error && <p className="text-sm text-[var(--destructive)]">{error}</p>}
 
       <div className="flex justify-end gap-2">
-        <button
-          type="button"
-          onClick={onCancel}
-          className="px-3 py-1.5 text-sm rounded-md border border-gray-200 dark:border-gray-700 text-gray-600 dark:text-gray-400 hover:bg-gray-50 dark:hover:bg-gray-800"
-        >
+        <Button type="button" variant="secondary" size="sm" onClick={onCancel}>
           Cancel
-        </button>
-        <button
+        </Button>
+        <Button
           type="button"
+          variant="cta"
+          size="sm"
           onClick={handleConfirm}
           disabled={selectedId === null || saving}
-          className="px-3 py-1.5 text-sm rounded-md bg-indigo-600 text-white hover:bg-indigo-700 disabled:opacity-50"
         >
           {saving ? 'Moving…' : 'Move here'}
-        </button>
+        </Button>
       </div>
     </div>
   );

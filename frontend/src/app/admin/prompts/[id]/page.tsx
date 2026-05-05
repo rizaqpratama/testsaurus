@@ -59,7 +59,7 @@ export default function AdminPromptDetailPage() {
   }
 
   return (
-    <div className="mx-auto max-w-3xl p-8">
+    <div className="mx-auto max-w-6xl p-8">
       <div className="mb-6 flex items-center gap-3">
         <Link href="/admin/prompts" className="text-sm text-muted-foreground hover:text-foreground">
           {'<- Prompts'}

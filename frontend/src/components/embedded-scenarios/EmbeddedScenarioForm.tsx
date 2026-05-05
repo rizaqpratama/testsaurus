@@ -119,7 +119,7 @@ export default function EmbeddedScenarioForm({ projectId, scenario }: EmbeddedSc
       </div>
 
       <div className="flex flex-col gap-1">
-        <label className="text-[var(--caption-uppercase)] font-semibold uppercase tracking-[0.88px] text-[var(--ink)]">
+        <label className="text-[var(--title-sm)] font-semibold leading-[1.4] text-[var(--ink)]">
           Gherkin Steps
         </label>
         <GherkinEditor value={content} onChange={setContent} height="400px" completionSteps={completionSteps} embeddedTitles={embeddedTitles} />
@@ -129,7 +129,7 @@ export default function EmbeddedScenarioForm({ projectId, scenario }: EmbeddedSc
       </div>
 
       <div className="flex flex-col gap-1.5">
-        <label className="text-[var(--caption-uppercase)] font-semibold uppercase tracking-[0.88px] text-[var(--ink)]">Labels</label>
+        <label className="text-[var(--title-sm)] font-semibold leading-[1.4] text-[var(--ink)]">Labels</label>
         <TagSelector
           allTags={tags}
           selectedIds={selectedTagIds}

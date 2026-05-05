@@ -57,7 +57,7 @@ export default function TestCaseViewPage() {
   }
 
   return (
-    <div className="p-6 max-w-4xl mx-auto">
+    <div className="p-6 max-w-6xl mx-auto">
       <div className="flex items-center gap-2 mb-4 text-sm text-[var(--muted-foreground)]">
         <button onClick={() => router.push(`/projects/${projectId}/test-cases`)} className="hover:text-[var(--foreground)] transition-colors">
           ← Test Cases

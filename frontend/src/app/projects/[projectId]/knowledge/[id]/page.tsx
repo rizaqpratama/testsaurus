@@ -151,7 +151,7 @@ export default function KnowledgeDetailPage({
         {editing ? (
           <form onSubmit={handleSave} className="flex flex-col gap-4 p-6">
             <div className="flex flex-col gap-1">
-              <label className="mb-1 block text-[var(--caption-uppercase)] font-semibold uppercase tracking-[0.88px] text-[var(--ink)]">Name</label>
+              <label className="mb-1 block text-[var(--title-sm)] font-semibold leading-[1.4] text-[var(--ink)]">Name</label>
               <input
                 type="text"
                 value={editName}
@@ -160,7 +160,7 @@ export default function KnowledgeDetailPage({
               />
             </div>
             <div className="flex flex-col gap-1">
-              <label className="mb-1 block text-[var(--caption-uppercase)] font-semibold uppercase tracking-[0.88px] text-[var(--ink)]">Description</label>
+              <label className="mb-1 block text-[var(--title-sm)] font-semibold leading-[1.4] text-[var(--ink)]">Description</label>
               <input
                 type="text"
                 value={editDescription}
@@ -235,7 +235,7 @@ export default function KnowledgeDetailPage({
 
       <div className="overflow-hidden rounded-[var(--rounded-lg)] border border-[var(--hairline)] bg-[var(--surface-card)]">
         <div className="flex items-center justify-between border-b border-[var(--hairline)] px-6 py-3">
-          <h2 className="text-[var(--caption-uppercase)] font-semibold uppercase tracking-[0.88px] text-[var(--muted)]">Content</h2>
+          <h2 className="text-[var(--title-sm)] font-semibold leading-[1.4] text-[var(--muted)]">Content</h2>
         </div>
         <div className="px-6 py-5">
           {loadingContent ? (

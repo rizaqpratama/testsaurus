@@ -54,7 +54,7 @@ function flattenFolders(folders: Folder[], depth = 0): { id: number; label: stri
 const PRIORITY_STYLES: Record<string, string> = {
   low: 'bg-[var(--chart-1)]/20 text-[var(--chart-1)]',
   medium: 'bg-[var(--gold)]/20 text-[var(--gold)]',
-  high: 'bg-orange-500/20 text-orange-500',
+  high: 'bg-[var(--primary)]/20 text-[var(--primary)]',
   critical: 'bg-[var(--destructive)]/20 text-[var(--destructive)]',
 };
 
@@ -317,7 +317,7 @@ export default function GenerateFromJiraModal({ open, onClose, projectId, initia
 
             {/* Folder selector */}
             <div className="flex flex-col gap-1">
-              <label className="text-xs font-medium text-[var(--muted-foreground)]">Target folder</label>
+              <label className="text-[var(--title-sm)] font-semibold leading-[1.4] text-[var(--ink)]">Target folder</label>
               <select
                 value={folderId}
                 onChange={(e) => setFolderId(Number(e.target.value))}
@@ -333,7 +333,7 @@ export default function GenerateFromJiraModal({ open, onClose, projectId, initia
             {/* Generation Profile selector */}
             <div className="flex flex-col gap-1">
               <div className="flex items-center justify-between">
-                <label className="text-xs font-medium text-[var(--muted-foreground)]">
+                <label className="text-[var(--title-sm)] font-semibold leading-[1.4] text-[var(--ink)]">
                   Generation Profile
                   <span className="text-[var(--muted-foreground)] font-normal ml-1 opacity-70">— optional</span>
                 </label>

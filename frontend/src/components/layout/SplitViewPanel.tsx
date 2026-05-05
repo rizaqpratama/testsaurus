@@ -34,7 +34,7 @@ export default function SplitViewPanel({ testCaseId, width, onClose }: SplitView
       style={{ width }}
     >
       <div className="flex items-center justify-between px-4 h-10 border-b border-gray-200 dark:border-gray-700 shrink-0">
-        <span className="text-xs font-semibold text-gray-400 dark:text-gray-500 uppercase tracking-widest">
+        <span className="text-[var(--caption)] font-semibold text-[var(--muted)]">
           Split View
         </span>
         <button

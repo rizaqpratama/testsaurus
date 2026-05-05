@@ -95,7 +95,7 @@ export default function ProjectGeneralSettings({ projectId }: { projectId: numbe
           <div>
             <label
               htmlFor="project-name"
-              className="mb-2 block text-[var(--caption-uppercase)] font-semibold uppercase tracking-[0.88px] text-[var(--ink)]"
+              className="mb-2 block text-[var(--title-sm)] font-semibold leading-[1.4] text-[var(--ink)]"
             >
               Project Name
             </label>
@@ -111,7 +111,7 @@ export default function ProjectGeneralSettings({ projectId }: { projectId: numbe
           <div>
             <label
               htmlFor="tc-prefix"
-              className="mb-2 block text-[var(--caption-uppercase)] font-semibold uppercase tracking-[0.88px] text-[var(--ink)]"
+              className="mb-2 block text-[var(--title-sm)] font-semibold leading-[1.4] text-[var(--ink)]"
             >
               TC Ref Prefix
             </label>

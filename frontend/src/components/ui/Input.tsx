@@ -30,7 +30,7 @@ function InputField({ label, error, className, ...props }: InputFieldProps) {
   return (
     <div className="flex flex-col gap-1.5">
       {label && (
-        <label className="text-sm font-medium text-[var(--primary)]">{label}</label>
+        <label className="text-[var(--title-sm)] font-semibold leading-[1.4] text-[var(--ink)]">{label}</label>
       )}
       <Input
         className={cn(error && "border-[var(--destructive)]", className)}

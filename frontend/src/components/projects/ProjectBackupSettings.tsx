@@ -198,7 +198,7 @@ export default function ProjectBackupSettings({ projectId }: { projectId: number
             <p className="text-[var(--body-md)] text-[var(--muted)]">No backups yet.</p>
           ) : (
             <table className="w-full text-[var(--body-md)] text-[var(--body)]">
-              <thead className="border-b border-[var(--hairline)] text-[var(--caption-uppercase)] font-semibold uppercase tracking-[0.88px] text-[var(--muted)]">
+              <thead className="border-b border-[var(--hairline)] text-[var(--title-sm)] font-semibold leading-[1.4] text-[var(--muted)]">
                 <tr>
                   <th className="px-3 py-2 text-left">Created</th>
                   <th className="px-3 py-2 text-left">Trigger</th>
@@ -341,7 +341,7 @@ export default function ProjectBackupSettings({ projectId }: { projectId: number
               </div>
             )}
             <div className="mt-4">
-              <label className="mb-2 block text-[var(--caption-uppercase)] font-semibold uppercase tracking-[0.88px] text-[var(--ink)]">
+              <label className="mb-2 block text-[var(--title-sm)] font-semibold leading-[1.4] text-[var(--ink)]">
                 Type <span className="font-mono">{currentProject?.name ?? 'project name'}</span> to confirm overwrite
               </label>
               <input

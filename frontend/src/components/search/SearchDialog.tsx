@@ -308,7 +308,7 @@ export default function SearchDialog() {
               <div className="px-4 pb-3 flex flex-wrap gap-3 items-start">
                 {/* Folder filter */}
                 <div className="flex flex-col gap-1">
-                  <label className="text-[10px] text-[var(--muted-foreground)] uppercase tracking-wide">Folder</label>
+                  <label className="text-[var(--caption)] font-semibold text-[var(--ink)]">Folder</label>
                   <FolderSelector
                     folders={folders}
                     selectedId={selectedFolderId}
@@ -318,7 +318,7 @@ export default function SearchDialog() {
 
                 {/* Tags filter */}
                 <div className="flex flex-col gap-1">
-                  <label className="text-[10px] text-[var(--muted-foreground)] uppercase tracking-wide">Tags</label>
+                  <label className="text-[var(--caption)] font-semibold text-[var(--ink)]">Tags</label>
                   <TagSelector
                     allTags={tags}
                     selectedIds={selectedTagIds}
@@ -333,7 +333,7 @@ export default function SearchDialog() {
 
                 {/* Metadata filters */}
                 <div className="flex flex-col gap-1">
-                  <label className="text-[10px] text-[var(--muted-foreground)] uppercase tracking-wide">Metadata</label>
+                  <label className="text-[var(--caption)] font-semibold text-[var(--ink)]">Metadata</label>
                   <div className="flex flex-wrap gap-1">
                     {metadataFilters.map((meta, idx) => (
                       <div key={idx} className="flex items-center gap-1 bg-[var(--surface-300)] rounded px-1.5 py-0.5">

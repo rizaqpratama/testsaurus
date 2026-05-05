@@ -31,7 +31,7 @@ export default function TestRunDetailPage() {
 
   if (error || !run) {
     return (
-      <div className="max-w-3xl mx-auto px-4 py-8">
+      <div className="max-w-6xl mx-auto px-6 py-8">
         <p className="text-sm text-[var(--destructive)]">{error ?? 'Not found.'}</p>
         <Link href={`/projects/${pid}/test-runs`} className="text-sm text-[var(--accent)] hover:underline mt-2 inline-block">
           ← Back to test runs
@@ -41,7 +41,7 @@ export default function TestRunDetailPage() {
   }
 
   return (
-    <div className="max-w-3xl mx-auto px-4 py-8">
+    <div className="max-w-6xl mx-auto px-6 py-8">
       <Link
         href={`/projects/${pid}/test-runs`}
         className="inline-flex items-center gap-1 text-sm text-[var(--muted-foreground)] hover:text-[var(--foreground)] mb-6"

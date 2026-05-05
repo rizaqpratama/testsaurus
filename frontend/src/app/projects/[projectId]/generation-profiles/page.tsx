@@ -93,7 +93,7 @@ function ProfileForm({ projectId, initial, onSave, onCancel }: ProfileFormProps)
   return (
     <form onSubmit={handleSubmit} className="flex flex-col gap-4">
       <div className="flex flex-col gap-1">
-        <label className="text-xs font-medium text-[var(--foreground)]">Name <span className="text-[var(--destructive)]">*</span></label>
+        <label className="text-[var(--title-sm)] font-semibold leading-[1.4] text-[var(--ink)]">Name <span className="text-[var(--destructive)]">*</span></label>
         <input
           type="text"
           value={name}
@@ -104,7 +104,7 @@ function ProfileForm({ projectId, initial, onSave, onCancel }: ProfileFormProps)
       </div>
 
       <div className="flex flex-col gap-1">
-        <label className="text-xs font-medium text-[var(--foreground)]">Description <span className="text-[var(--muted-foreground)] font-normal">(optional)</span></label>
+        <label className="text-[var(--title-sm)] font-semibold leading-[1.4] text-[var(--ink)]">Description <span className="text-[var(--muted-foreground)] font-normal">(optional)</span></label>
         <input
           type="text"
           value={description}
@@ -116,14 +116,14 @@ function ProfileForm({ projectId, initial, onSave, onCancel }: ProfileFormProps)
 
       <div className="flex flex-col gap-1">
         <div className="flex items-center justify-between">
-          <label className="text-xs font-medium text-[var(--foreground)]">
+          <label className="text-[var(--title-sm)] font-semibold leading-[1.4] text-[var(--ink)]">
             Guidelines <span className="text-[var(--destructive)]">*</span>
             <span className="text-[var(--muted-foreground)] font-normal ml-1">— written in plain text, injected into the AI prompt</span>
           </label>
           <button
             type="button"
             onClick={() => setShowAi(!showAi)}
-            className="text-[10px] uppercase tracking-wider font-bold text-[var(--chart-3)] hover:opacity-80 flex items-center gap-1 transition-colors"
+            className="text-[var(--caption)] font-semibold text-[var(--ink)] hover:opacity-80 flex items-center gap-1 transition-colors"
           >
             {showAi ? '✕ Close Assistant' : '✨ AI Assistant'}
           </button>
@@ -132,7 +132,7 @@ function ProfileForm({ projectId, initial, onSave, onCancel }: ProfileFormProps)
         {showAi && (
           <div className="mt-2 mb-3 p-4 rounded-md border border-[var(--chart-3)]/20 bg-[var(--chart-3)]/10 flex flex-col gap-3 animate-in fade-in slide-in-from-top-2 duration-200">
             <div className="flex flex-col gap-1">
-              <label className="text-[10px] font-bold text-[var(--chart-3)]/70 uppercase">What should this profile focus on?</label>
+              <label className="text-[var(--title-sm)] font-semibold leading-[1.4] text-[var(--ink)]">What should this profile focus on?</label>
               <textarea
                 rows={2}
                 value={aiPrompt}
@@ -143,7 +143,7 @@ function ProfileForm({ projectId, initial, onSave, onCancel }: ProfileFormProps)
             </div>
 
             <div className="flex flex-col gap-1">
-              <label className="text-[10px] font-bold text-[var(--chart-3)]/70 uppercase">Learn style from folder (optional)</label>
+              <label className="text-[var(--title-sm)] font-semibold leading-[1.4] text-[var(--ink)]">Learn style from folder (optional)</label>
               <select
                 value={aiFolderId ?? ''}
                 onChange={(e) => setAiFolderId(e.target.value ? Number(e.target.value) : undefined)}
@@ -242,7 +242,7 @@ export default function GenerationProfilesPage({ params }: { params: Promise<{ p
   }
 
   return (
-    <div className="mx-auto flex max-w-5xl flex-col gap-6 px-6 py-8">
+    <div className="mx-auto flex max-w-6xl flex-col gap-6 px-6 py-8">
       <div className="flex items-start justify-between">
         <div>
           <h1 className="flex items-center gap-2 text-lg font-semibold text-[var(--foreground)]">

@@ -121,7 +121,7 @@ export class PromptTemplatesService implements OnModuleInit {
     const target = await this.findOne(id);
 
     await this.dataSource.transaction(async (em) => {
-      await em.update(PromptVersion, {}, { isActive: false });
+      await em.createQueryBuilder().update(PromptVersion).set({ isActive: false }).execute();
       await em.update(PromptVersion, { id }, { isActive: true });
     });
 

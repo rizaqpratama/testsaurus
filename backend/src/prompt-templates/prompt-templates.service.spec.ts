@@ -165,8 +165,18 @@ describe('PromptTemplatesService', () => {
       const version = makeVersion({ id: 5 });
       versionRepo.findOne.mockResolvedValue(version);
       dataSource.transaction.mockImplementation(async (fn) => {
-        const em = { update: jest.fn() };
+        const execute = jest.fn().mockResolvedValue(undefined);
+        const set = jest.fn().mockReturnValue({ execute });
+        const updateQb = jest.fn().mockReturnValue({ set });
+        const createQueryBuilder = jest.fn().mockReturnValue({ update: updateQb });
+        const update = jest.fn().mockResolvedValue(undefined);
+        const em = { createQueryBuilder, update };
         await fn(em);
+        expect(createQueryBuilder).toHaveBeenCalledTimes(1);
+        expect(updateQb).toHaveBeenCalledWith(PromptVersion);
+        expect(set).toHaveBeenCalledWith({ isActive: false });
+        expect(execute).toHaveBeenCalledTimes(1);
+        expect(update).toHaveBeenCalledWith(PromptVersion, { id: 5 }, { isActive: true });
       });
 
       await service.activateVersion(5);
@@ -177,7 +187,16 @@ describe('PromptTemplatesService', () => {
     it('invalidates cache after activation', async () => {
       const version = makeVersion({ blocks: [makeBlock()] });
       versionRepo.findOne.mockResolvedValue(version);
-      dataSource.transaction.mockImplementation(async (fn) => fn({ update: jest.fn() }));
+      dataSource.transaction.mockImplementation(async (fn) =>
+        fn({
+          createQueryBuilder: () => ({
+            update: () => ({
+              set: () => ({ execute: jest.fn().mockResolvedValue(undefined) }),
+            }),
+          }),
+          update: jest.fn().mockResolvedValue(undefined),
+        }),
+      );
 
       await service.getActiveBlocks();
       await service.activateVersion(1);

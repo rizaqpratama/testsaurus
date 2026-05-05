@@ -65,7 +65,7 @@ export default function CreateApiKeyModal({ onClose, onCreated }: Props) {
     <Modal open onClose={onClose} title="Create API Key" size="md">
       <div className="flex flex-col gap-5 mt-2">
         <div>
-          <label className="text-xs font-medium text-gray-600 dark:text-gray-400 block mb-1">
+          <label className="text-[var(--title-sm)] font-semibold leading-[1.4] text-[var(--ink)] block mb-1">
             Name
           </label>
           <input
@@ -78,7 +78,7 @@ export default function CreateApiKeyModal({ onClose, onCreated }: Props) {
         </div>
 
         <div>
-          <label className="text-xs font-medium text-gray-600 dark:text-gray-400 block mb-2">
+          <label className="text-[var(--title-sm)] font-semibold leading-[1.4] text-[var(--ink)] block mb-2">
             Scopes
           </label>
           <div className="flex flex-wrap gap-2">
@@ -103,7 +103,7 @@ export default function CreateApiKeyModal({ onClose, onCreated }: Props) {
         </div>
 
         <div>
-          <label className="text-xs font-medium text-gray-600 dark:text-gray-400 block mb-1">
+          <label className="text-[var(--title-sm)] font-semibold leading-[1.4] text-[var(--ink)] block mb-1">
             Expires in (days)
           </label>
           <input

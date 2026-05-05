@@ -186,7 +186,7 @@ function NativeSelect({ label, className, children, ...props }: NativeSelectProp
   return (
     <div className="flex flex-col gap-1">
       {label && (
-        <label className="text-sm font-medium text-[var(--foreground)]">{label}</label>
+        <label className="text-[var(--title-sm)] font-semibold leading-[1.4] text-[var(--ink)]">{label}</label>
       )}
       <select
         className={cn(

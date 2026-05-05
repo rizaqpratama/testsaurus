@@ -179,8 +179,8 @@ export default function EmbeddedScenarioDetailPage() {
             <table className="w-full overflow-hidden rounded-[var(--rounded-md)] border border-[var(--hairline)] text-[var(--body-sm)]">
               <thead className="bg-[var(--canvas-soft)]">
                 <tr>
-                  <th className="px-4 py-2 text-left text-[var(--caption-uppercase)] font-semibold uppercase tracking-[0.88px] text-[var(--muted)]">Key</th>
-                  <th className="px-4 py-2 text-left text-[var(--caption-uppercase)] font-semibold uppercase tracking-[0.88px] text-[var(--muted)]">Value</th>
+                  <th className="px-4 py-2 text-left text-[var(--caption)] font-semibold text-[var(--ink)]">Key</th>
+                  <th className="px-4 py-2 text-left text-[var(--caption)] font-semibold text-[var(--ink)]">Value</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[var(--hairline)]">

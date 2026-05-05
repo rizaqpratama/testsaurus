@@ -110,7 +110,7 @@ export default function TestCaseUpdateReviewCard({
             </div>
 
             <div>
-              <label className="mb-1 block text-[11px] font-medium text-[var(--muted-foreground)]">Title</label>
+              <label className="mb-1 block text-[var(--title-sm)] font-semibold leading-[1.4] text-[var(--ink)]">Title</label>
               <input
                 type="text"
                 value={proposed.title}
@@ -121,7 +121,7 @@ export default function TestCaseUpdateReviewCard({
 
             <div className="grid grid-cols-2 gap-2">
               <div>
-                <label className="mb-1 block text-[11px] font-medium text-[var(--muted-foreground)]">Status</label>
+                <label className="mb-1 block text-[var(--title-sm)] font-semibold leading-[1.4] text-[var(--ink)]">Status</label>
                 <select
                   value={proposed.status}
                   onChange={(event) => setProposed((prev) => ({ ...prev, status: event.target.value as 'draft' | 'active' | 'deprecated' }))}
@@ -133,7 +133,7 @@ export default function TestCaseUpdateReviewCard({
                 </select>
               </div>
               <div>
-                <label className="mb-1 block text-[11px] font-medium text-[var(--muted-foreground)]">Priority</label>
+                <label className="mb-1 block text-[var(--title-sm)] font-semibold leading-[1.4] text-[var(--ink)]">Priority</label>
                 <select
                   value={proposed.priority}
                   onChange={(event) => setProposed((prev) => ({ ...prev, priority: event.target.value as 'low' | 'medium' | 'high' | 'critical' }))}
@@ -146,7 +146,7 @@ export default function TestCaseUpdateReviewCard({
               </div>
             </div>
 
-            <label className="flex items-center gap-2 text-[11px] text-[var(--muted-foreground)]">
+            <label className="flex items-center gap-2 text-[var(--title-sm)] font-semibold leading-[1.4] text-[var(--ink)]">
               <input
                 type="checkbox"
                 checked={proposed.isEmbedded}
@@ -157,7 +157,7 @@ export default function TestCaseUpdateReviewCard({
             </label>
 
             <div>
-              <label className="mb-1 block text-[11px] font-medium text-[var(--muted-foreground)]">Content</label>
+              <label className="mb-1 block text-[var(--title-sm)] font-semibold leading-[1.4] text-[var(--ink)]">Content</label>
               <textarea
                 rows={Math.min(Math.max(proposed.content.split('\n').length + 1, 8), 18)}
                 value={proposed.content}

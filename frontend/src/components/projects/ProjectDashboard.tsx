@@ -35,7 +35,7 @@ const TC_PRIORITY_CLASS: Record<TestCasePriority, string> = {
 function StatCard({ label, value, sub }: { label: string; value: string | number; sub?: string }) {
   return (
     <div className="rounded-lg border border-[var(--border)] bg-[var(--card)] p-4">
-      <p className="text-xs font-medium text-[var(--muted-foreground)] uppercase tracking-wide">{label}</p>
+      <p className="text-[var(--caption)] font-semibold text-[var(--ink)]">{label}</p>
       <p className="mt-1 text-2xl font-bold text-[var(--foreground)]">{value}</p>
       {sub && <p className="text-xs text-[var(--muted-foreground)] mt-0.5 opacity-60">{sub}</p>}
     </div>
@@ -89,7 +89,7 @@ export default function ProjectDashboard({ project, stats }: Props) {
   const activePct = tc.total > 0 ? Math.round((tc.byStatus.active / tc.total) * 100) : 0;
 
   return (
-    <div className="max-w-5xl mx-auto px-4 py-8 space-y-8">
+    <div className="max-w-6xl mx-auto px-6 py-8 space-y-8">
 
       {/* Header */}
       <div>

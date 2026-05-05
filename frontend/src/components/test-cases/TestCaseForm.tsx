@@ -232,7 +232,7 @@ export default function TestCaseForm({ projectId, testCase, initialFolderId }: T
 
       <div className="flex flex-col gap-1">
         <div className="flex items-center justify-between">
-          <label className="text-sm font-medium text-[var(--foreground)]">
+          <label className="text-[var(--title-sm)] font-semibold leading-[1.4] text-[var(--ink)]">
             Gherkin Content
           </label>
           <button
@@ -250,7 +250,7 @@ export default function TestCaseForm({ projectId, testCase, initialFolderId }: T
       </div>
 
       <div className="flex flex-col gap-1.5">
-        <label className="text-sm font-medium text-[var(--foreground)]">Labels</label>
+        <label className="text-[var(--title-sm)] font-semibold leading-[1.4] text-[var(--ink)]">Labels</label>
         <TagSelector
           allTags={tags}
           selectedIds={selectedTagIds}

@@ -201,7 +201,7 @@ function DocStringBlock({ content, mediaType }: { content: string; mediaType?: s
   return (
     <div className="mt-1 mb-1 ml-6 rounded border border-[var(--border)] bg-[var(--surface-200)] dark:bg-[var(--surface-300)]">
       {mediaType && (
-        <div className="px-3 py-1 border-b border-[var(--border)] text-[10px] uppercase tracking-wide text-[#f54e00] font-semibold">
+        <div className="px-3 py-1 border-b border-[var(--border)] text-[var(--caption)] font-semibold text-[var(--primary)]">
           {mediaType}
         </div>
       )}
@@ -870,8 +870,8 @@ export default function TestCaseDetail({ testCase, projectId }: TestCaseDetailPr
           <table className="w-full text-sm border border-[var(--border)] rounded-md overflow-hidden">
             <thead className="bg-[var(--surface-500)] dark:bg-[var(--surface-300)]">
               <tr>
-                <th className="text-left px-4 py-2 text-xs font-medium text-[var(--muted-foreground)] uppercase">Key</th>
-                <th className="text-left px-4 py-2 text-xs font-medium text-[var(--muted-foreground)] uppercase">Value</th>
+                <th className="text-left px-4 py-2 text-[var(--caption)] font-semibold text-[var(--ink)]">Key</th>
+                <th className="text-left px-4 py-2 text-[var(--caption)] font-semibold text-[var(--ink)]">Value</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-[var(--border)]">

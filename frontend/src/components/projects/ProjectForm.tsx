@@ -89,7 +89,7 @@ export default function ProjectForm({ project, onSuccess, onCancel }: ProjectFor
         )}
       </div>
       <div className="flex flex-col gap-1">
-        <label className="text-sm font-medium text-gray-700">Color</label>
+        <label className="text-[var(--title-sm)] font-semibold leading-[1.4] text-[var(--ink)]">Color</label>
         <div className="flex gap-2 flex-wrap">
           {COLORS.map((c) => (
             <button

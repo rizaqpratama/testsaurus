@@ -223,9 +223,11 @@ export default function FolderDetail({ folder, testCases, projectId, onFolderUpd
   const router = useRouter();
   const subfolders = folder.children ?? [];
   const importRef = useRef<HTMLInputElement>(null);
+  const dropdownRef = useRef<HTMLDivElement>(null);
   const openModal = useAppStore((s) => s.openModal);
   const [importing, setImporting] = useState(false);
   const [importResult, setImportResult] = useState<{ created: number; backgroundUpdated: boolean } | null>(null);
+  const [actionsOpen, setActionsOpen] = useState(false);
   const [importDialogOpen, setImportDialogOpen] = useState(false);
   const [importError, setImportError] = useState<string | null>(null);
   const [actors, setActors] = useState<EntityActors | null>(null);
@@ -233,6 +235,17 @@ export default function FolderDetail({ folder, testCases, projectId, onFolderUpd
   useEffect(() => {
     auditLogsApi.getEntityActors(projectId, 'Folder', folder.id).then((r) => setActors(r.data)).catch(() => {});
   }, [projectId, folder.id]);
+
+  useEffect(() => {
+    if (!actionsOpen) return;
+    const handle = (e: MouseEvent) => {
+      if (dropdownRef.current && !dropdownRef.current.contains(e.target as Node)) {
+        setActionsOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handle);
+    return () => document.removeEventListener('mousedown', handle);
+  }, [actionsOpen]);
 
   const handleImport = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -277,8 +290,19 @@ export default function FolderDetail({ folder, testCases, projectId, onFolderUpd
               <path d="M2 6a2 2 0 012-2h5l2 2h5a2 2 0 012 2v6a2 2 0 01-2 2H4a2 2 0 01-2-2V6z" />
             </svg>
           </div>
-          <div>
+          <div className="flex items-center gap-2">
             <h1 className="text-xl font-bold text-[var(--foreground)]">{folder.name}</h1>
+            <button
+              type="button"
+              onClick={() => openModal('edit-folder', { projectId, folder })}
+              className="flex items-center gap-1 text-xs text-[var(--muted-foreground)] hover:text-[var(--accent)]"
+              aria-label="Edit folder name"
+            >
+              <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2}
+                  d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z" />
+              </svg>
+            </button>
             {folder.parent && (
               <Link
                 href={`/projects/${projectId}/folders/${folder.parent.id}`}
@@ -290,51 +314,65 @@ export default function FolderDetail({ folder, testCases, projectId, onFolderUpd
           </div>
         </div>
         <div className="flex items-center gap-2 shrink-0">
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => openModal('create-folder', { projectId, parentId: folder.id })}
-          >
-            <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 13h6m-3-3v6m-9 1V7a2 2 0 012-2h6l2 2h6a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2z" />
-            </svg>
-            Add Folder
-          </Button>
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => openModal('move-item', { itemType: 'folder', itemId: folder.id, projectId, excludeFolderId: folder.id })}
-          >
-            <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 7h12m0 0l-4-4m4 4l-4 4m0 6H4m0 0l4 4m-4-4l4-4" />
-            </svg>
-            Move
-          </Button>
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => openModal('generate-from-jira', { projectId, folderId: folder.id })}
-          >
-            <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 3v4M3 5h4M6 17v4m-2-2h4m5-8l-1-1m-3 3l-1-1m-3 3l-1-1" />
-            </svg>
-            Generate
-          </Button>
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => importRef.current?.click()}
-            disabled={importing}
-          >
-            <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12" />
-            </svg>
-            {importing ? 'Importing…' : 'Import .feature'}
-          </Button>
+          <div className="relative" ref={dropdownRef}>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => setActionsOpen((v) => !v)}
+            >
+              <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 5v.01M12 12v.01M12 19v.01M12 6a1 1 0 110-2 1 1 0 010 2zm0 7a1 1 0 110-2 1 1 0 010 2zm0 7a1 1 0 110-2 1 1 0 010 2z" />
+              </svg>
+              Actions
+            </Button>
+            {actionsOpen && (
+              <div className="absolute right-0 top-full mt-1 z-50 w-48 rounded-md border border-[var(--border)] bg-[var(--popover)] shadow-lg py-1">
+                <button
+                  type="button"
+                  className="w-full flex items-center gap-2 px-3 py-1.5 text-sm text-[var(--muted-foreground)] hover:bg-[var(--secondary)] dark:hover:bg-[var(--background)] hover:text-[var(--foreground)] text-left"
+                  onClick={() => { setActionsOpen(false); openModal('create-folder', { projectId, parentId: folder.id }); }}
+                >
+                  <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 13h6m-3-3v6m-9 1V7a2 2 0 012-2h6l2 2h6a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2z" />
+                  </svg>
+                  Add Folder
+                </button>
+                <button
+                  type="button"
+                  className="w-full flex items-center gap-2 px-3 py-1.5 text-sm text-[var(--muted-foreground)] hover:bg-[var(--secondary)] dark:hover:bg-[var(--background)] hover:text-[var(--foreground)] text-left"
+                  onClick={() => { setActionsOpen(false); openModal('move-item', { itemType: 'folder', itemId: folder.id, projectId, excludeFolderId: folder.id }); }}
+                >
+                  <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 7h12m0 0l-4-4m4 4l-4 4m0 6H4m0 0l4 4m-4-4l4-4" />
+                  </svg>
+                  Move
+                </button>
+                <button
+                  type="button"
+                  className="w-full flex items-center gap-2 px-3 py-1.5 text-sm text-[var(--muted-foreground)] hover:bg-[var(--secondary)] dark:hover:bg-[var(--background)] hover:text-[var(--foreground)] text-left"
+                  onClick={() => { setActionsOpen(false); openModal('generate-from-jira', { projectId, folderId: folder.id }); }}
+                >
+                  <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 3v4M3 5h4M6 17v4m-2-2h4m5-8l-1-1m-3 3l-1-1m-3 3l-1-1" />
+                  </svg>
+                  Generate
+                </button>
+                <button
+                  type="button"
+                  className="w-full flex items-center gap-2 px-3 py-1.5 text-sm text-[var(--muted-foreground)] hover:bg-[var(--secondary)] dark:hover:bg-[var(--background)] hover:text-[var(--foreground)] text-left"
+                  onClick={() => { setActionsOpen(false); importRef.current?.click(); }}
+                  disabled={importing}
+                >
+                  <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12" />
+                  </svg>
+                  {importing ? 'Importing…' : 'Import .feature'}
+                </button>
+              </div>
+            )}
+          </div>
           <input ref={importRef} type="file" accept=".feature" className="hidden" onChange={handleImport} />
-          <Link
-            href={`/projects/${projectId}/test-cases/new?folderId=${folder.id}`}
-          >
+          <Link href={`/projects/${projectId}/test-cases/new?folderId=${folder.id}`}>
             <Button size="sm" variant="cta">
               <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />

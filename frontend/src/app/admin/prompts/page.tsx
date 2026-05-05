@@ -85,7 +85,7 @@ export default function AdminPromptsPage() {
   if (loading) return <div className="p-8"><Spinner /></div>;
 
   return (
-    <div className="max-w-3xl mx-auto p-8">
+    <div className="max-w-6xl mx-auto p-8">
       <div className="flex items-center justify-between mb-6">
         <h1 className="text-xl font-bold text-gray-900 dark:text-gray-100">Prompt Versions</h1>
         {activeVersion && (
@@ -108,10 +108,10 @@ export default function AdminPromptsPage() {
         <table className="w-full text-sm">
           <thead className="bg-muted border-b border-border">
             <tr>
-              <th className="px-4 py-2 text-left text-xs font-medium text-muted-foreground uppercase">Label</th>
-              <th className="px-4 py-2 text-left text-xs font-medium text-muted-foreground uppercase">Status</th>
-              <th className="px-4 py-2 text-left text-xs font-medium text-muted-foreground uppercase">Blocks</th>
-              <th className="px-4 py-2 text-left text-xs font-medium text-muted-foreground uppercase">Created</th>
+              <th className="px-4 py-2 text-left text-[var(--caption)] font-semibold text-[var(--ink)]">Label</th>
+              <th className="px-4 py-2 text-left text-[var(--caption)] font-semibold text-[var(--ink)]">Status</th>
+              <th className="px-4 py-2 text-left text-[var(--caption)] font-semibold text-[var(--ink)]">Blocks</th>
+              <th className="px-4 py-2 text-left text-[var(--caption)] font-semibold text-[var(--ink)]">Created</th>
               <th className="px-4 py-2" />
             </tr>
           </thead>

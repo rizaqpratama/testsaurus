@@ -801,7 +801,7 @@ export default function ProjectTree({ folders, testCases, projectId, onRefresh }
             </span>
           </div>
         ) : (
-          <span className="text-xs font-semibold text-[var(--muted-foreground)] uppercase tracking-wider">Folders</span>
+          <span className="text-[var(--caption)] font-semibold text-[var(--ink)]">Folders</span>
         )}
 
         <div className="flex items-center gap-3">

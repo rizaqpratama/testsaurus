@@ -109,7 +109,7 @@ function AddDocumentForm({ projectId, onSaved, onCancel }: AddFormProps) {
       </div>
 
       <div className="flex flex-col gap-1">
-        <label className="mb-1 block text-[var(--caption-uppercase)] font-semibold uppercase tracking-[0.88px] text-[var(--ink)]">
+        <label className="mb-1 block text-[var(--title-sm)] font-semibold leading-[1.4] text-[var(--ink)]">
           Name <span className="text-[var(--semantic-error)]">*</span>
         </label>
         <input
@@ -122,7 +122,7 @@ function AddDocumentForm({ projectId, onSaved, onCancel }: AddFormProps) {
       </div>
 
       <div className="flex flex-col gap-1">
-        <label className="mb-1 block text-[var(--caption-uppercase)] font-semibold uppercase tracking-[0.88px] text-[var(--ink)]">
+        <label className="mb-1 block text-[var(--title-sm)] font-semibold leading-[1.4] text-[var(--ink)]">
           Description <span className="font-normal text-[var(--muted)]">(optional)</span>
         </label>
         <input
@@ -136,7 +136,7 @@ function AddDocumentForm({ projectId, onSaved, onCancel }: AddFormProps) {
 
       {tab === 'text' && (
         <div className="flex flex-col gap-1">
-          <label className="mb-1 block text-[var(--caption-uppercase)] font-semibold uppercase tracking-[0.88px] text-[var(--ink)]">
+          <label className="mb-1 block text-[var(--title-sm)] font-semibold leading-[1.4] text-[var(--ink)]">
             Content <span className="text-[var(--semantic-error)]">*</span>
           </label>
           <textarea
@@ -151,7 +151,7 @@ function AddDocumentForm({ projectId, onSaved, onCancel }: AddFormProps) {
 
       {tab === 'file' && (
         <div className="flex flex-col gap-1">
-          <label className="mb-1 block text-[var(--caption-uppercase)] font-semibold uppercase tracking-[0.88px] text-[var(--ink)]">
+          <label className="mb-1 block text-[var(--title-sm)] font-semibold leading-[1.4] text-[var(--ink)]">
             File <span className="text-[var(--semantic-error)]">*</span>
             <span className="ml-1 font-normal text-[var(--muted)]">- .txt, .md, or .pdf</span>
           </label>
@@ -180,7 +180,7 @@ function AddDocumentForm({ projectId, onSaved, onCancel }: AddFormProps) {
 
       {tab === 'confluence' && (
         <div className="flex flex-col gap-1">
-          <label className="mb-1 block text-[var(--caption-uppercase)] font-semibold uppercase tracking-[0.88px] text-[var(--ink)]">
+          <label className="mb-1 block text-[var(--title-sm)] font-semibold leading-[1.4] text-[var(--ink)]">
             Confluence page URL <span className="text-[var(--semantic-error)]">*</span>
           </label>
           <input
@@ -238,7 +238,7 @@ function EditDocumentForm({ doc, onSaved, onCancel }: EditFormProps) {
   return (
     <form onSubmit={handleSubmit} className="flex flex-col gap-3">
       <div className="flex flex-col gap-1">
-        <label className="mb-1 block text-[var(--caption-uppercase)] font-semibold uppercase tracking-[0.88px] text-[var(--ink)]">Name</label>
+        <label className="mb-1 block text-[var(--title-sm)] font-semibold leading-[1.4] text-[var(--ink)]">Name</label>
         <input
           type="text"
           value={name}
@@ -247,7 +247,7 @@ function EditDocumentForm({ doc, onSaved, onCancel }: EditFormProps) {
         />
       </div>
       <div className="flex flex-col gap-1">
-        <label className="mb-1 block text-[var(--caption-uppercase)] font-semibold uppercase tracking-[0.88px] text-[var(--ink)]">Description</label>
+        <label className="mb-1 block text-[var(--title-sm)] font-semibold leading-[1.4] text-[var(--ink)]">Description</label>
         <input
           type="text"
           value={description}

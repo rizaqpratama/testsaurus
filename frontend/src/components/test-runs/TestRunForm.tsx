@@ -47,7 +47,7 @@ export default function TestRunForm({ projectId, folders, testCases }: Props) {
   return (
     <form onSubmit={handleSubmit} className="space-y-5">
       <div className="space-y-1">
-        <label className="block text-sm font-medium text-[var(--foreground)]">
+        <label className="block text-[var(--title-sm)] font-semibold leading-[1.4] text-[var(--ink)]">
           Name <span className="text-[var(--destructive)]">*</span>
         </label>
         <Input
@@ -60,7 +60,7 @@ export default function TestRunForm({ projectId, folders, testCases }: Props) {
       </div>
 
       <div className="space-y-1">
-        <label className="block text-sm font-medium text-[var(--foreground)]">
+        <label className="block text-[var(--title-sm)] font-semibold leading-[1.4] text-[var(--ink)]">
           Description
         </label>
         <textarea
@@ -74,7 +74,7 @@ export default function TestRunForm({ projectId, folders, testCases }: Props) {
       </div>
 
       <div className="space-y-1">
-        <label className="block text-sm font-medium text-[var(--foreground)]">
+        <label className="block text-[var(--title-sm)] font-semibold leading-[1.4] text-[var(--ink)]">
           Test Cases <span className="text-[var(--destructive)]">*</span>
         </label>
         <TestCaseSelector

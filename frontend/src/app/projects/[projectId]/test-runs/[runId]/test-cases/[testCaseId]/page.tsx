@@ -68,7 +68,7 @@ export default function TestRunTestCaseExecutionPage() {
 
   if (error || !run) {
     return (
-      <div className="max-w-4xl mx-auto px-4 py-8">
+      <div className="max-w-6xl mx-auto px-6 py-8">
         <p className="text-sm text-red-600">{error ?? 'Not found.'}</p>
         <Link href={`/projects/${pid}/test-runs`} className="text-sm text-blue-600 hover:underline mt-2 inline-block">
           ← Back to test runs
@@ -79,7 +79,7 @@ export default function TestRunTestCaseExecutionPage() {
 
   if (!currentItem) {
     return (
-      <div className="max-w-4xl mx-auto px-4 py-8">
+      <div className="max-w-6xl mx-auto px-6 py-8">
         <p className="text-sm text-red-600">Test case execution not found in this test run.</p>
         <Link href={`/projects/${pid}/test-runs/${rid}`} className="text-sm text-blue-600 hover:underline mt-2 inline-block">
           ← Back to test run
@@ -89,7 +89,7 @@ export default function TestRunTestCaseExecutionPage() {
   }
 
   return (
-    <div className="max-w-4xl mx-auto px-4 py-8 space-y-4">
+    <div className="max-w-6xl mx-auto px-6 py-8 space-y-4">
       <div className="flex items-center justify-between gap-3 flex-wrap">
         <div className="space-y-1">
           <Link
