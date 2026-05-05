@@ -3,6 +3,10 @@
 import { useState, useEffect } from 'react';
 import { usersApi } from '@/lib/api/users';
 import Input from '@/components/ui/Input';
+import Button from '@/components/ui/Button';
+
+const INPUT_CLASS =
+  'h-[44px] border-[var(--hairline)] bg-[var(--surface-card)] px-4 py-3 text-[var(--body-md)] text-[var(--ink)] placeholder:text-[var(--muted-soft)] focus-visible:border-[var(--hairline-strong)] focus-visible:ring-0';
 
 export default function CucumberSettingsForm() {
   const [accessToken, setAccessToken] = useState('');
@@ -78,90 +82,83 @@ export default function CucumberSettingsForm() {
   };
 
   if (loading) {
-    return <p className="text-sm text-[var(--muted-foreground)]">Loading…</p>;
+    return <p className="text-[var(--body-sm)] text-[var(--muted)]">Loading...</p>;
   }
 
   return (
-    <div className="flex flex-col gap-4">
+    <div className="flex flex-col gap-5">
       <div className="flex items-center gap-3">
-        <span className="text-sm font-medium text-[var(--foreground)]">Cucumber Studio</span>
+        <span className="text-[var(--title-md)] font-semibold text-[var(--ink)]">Cucumber Studio</span>
         {hasCredentials ? (
-          <span className="inline-flex items-center gap-1 text-xs text-[var(--success)] font-medium">
-            <svg className="w-3.5 h-3.5" fill="currentColor" viewBox="0 0 20 20">
+          <span className="inline-flex items-center gap-1 text-[var(--caption)] font-medium text-[var(--semantic-success)]">
+            <svg className="h-3.5 w-3.5" fill="currentColor" viewBox="0 0 20 20">
               <path fillRule="evenodd" d="M16.707 5.293a1 1 0 010 1.414l-8 8a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L8 12.586l7.293-7.293a1 1 0 011.414 0z" clipRule="evenodd" />
             </svg>
             Connected
           </span>
         ) : (
-          <span className="text-xs text-[var(--muted-foreground)]">Not configured</span>
+          <span className="text-[var(--caption)] text-[var(--muted)]">Not configured</span>
         )}
       </div>
 
-      <div className="space-y-3">
+      <div className="space-y-4">
         <div className="space-y-1">
-          <label className="text-xs font-medium text-[var(--foreground)]">
+          <label className="mb-1 block text-[var(--caption-uppercase)] font-semibold uppercase tracking-[0.88px] text-[var(--ink)]">
             Access Token
           </label>
           <Input
+            className={INPUT_CLASS}
             type="password"
             value={accessToken}
             onChange={(e) => setAccessToken(e.target.value)}
-            placeholder={hasCredentials ? '••••••••••••••••' : 'Paste your Cucumber Studio access token here'}
+            placeholder={hasCredentials ? '****************' : 'Paste your Cucumber Studio access token here'}
             autoComplete="new-password"
           />
         </div>
 
         <div className="space-y-1">
-          <label className="text-xs font-medium text-[var(--foreground)]">
+          <label className="mb-1 block text-[var(--caption-uppercase)] font-semibold uppercase tracking-[0.88px] text-[var(--ink)]">
             Client ID
           </label>
           <Input
+            className={INPUT_CLASS}
             type="text"
             value={clientId}
             onChange={(e) => setClientId(e.target.value)}
-            placeholder={hasCredentials ? '••••••••' : 'Paste your Cucumber Studio client ID here'}
+            placeholder={hasCredentials ? '********' : 'Paste your Cucumber Studio client ID here'}
             autoComplete="off"
           />
         </div>
 
         <div className="space-y-1">
-          <label className="text-xs font-medium text-[var(--foreground)]">
+          <label className="mb-1 block text-[var(--caption-uppercase)] font-semibold uppercase tracking-[0.88px] text-[var(--ink)]">
             UID
           </label>
           <Input
+            className={INPUT_CLASS}
             type="text"
             value={uid}
             onChange={(e) => setUid(e.target.value)}
-            placeholder={hasCredentials ? '••••••••' : 'Paste your Cucumber Studio UID here'}
+            placeholder={hasCredentials ? '********' : 'Paste your Cucumber Studio UID here'}
             autoComplete="off"
           />
-          <p className="text-xs text-[var(--muted-foreground)]">
-            Find these credentials in your Cucumber Studio account settings
+          <p className="text-[var(--caption)] text-[var(--muted)]">
+            Find these credentials in your Cucumber Studio account settings.
           </p>
         </div>
       </div>
 
-      {error && <p className="text-xs text-[var(--destructive)]">{error}</p>}
-      {success && <p className="text-xs text-[var(--success)]">Settings saved.</p>}
+      {error && <p className="text-[var(--caption)] text-[var(--semantic-error)]">{error}</p>}
+      {success && <p className="text-[var(--caption)] text-[var(--semantic-success)]">Settings saved.</p>}
 
       <div className="flex items-center gap-2">
-        <button
-          type="button"
-          onClick={handleSave}
-          disabled={saving}
-          className="rounded-lg bg-[var(--accent)] px-4 py-2 text-sm font-medium text-white hover:opacity-90 disabled:opacity-50 transition-colors"
-        >
-          {saving ? 'Saving…' : 'Save'}
-        </button>
+        <Button type="button" variant="cta" size="sm" onClick={handleSave} disabled={saving}>
+          {saving ? 'Saving...' : 'Save'}
+        </Button>
         {hasCredentials && (
-          <button
-            type="button"
-            onClick={handleClear}
-            disabled={saving}
-            className="rounded-lg px-4 py-2 text-sm text-[var(--destructive)] hover:bg-[var(--destructive)]/10 disabled:opacity-50 transition-colors"
-          >
+          <Button type="button" variant="secondary" size="sm" onClick={handleClear} disabled={saving}>
             Disconnect
-          </button>
+          </Button>
         )}
       </div>
     </div>

@@ -3,6 +3,7 @@
 import { useState, useEffect } from 'react';
 import { usersApi, type ApiKey } from '@/lib/api/users';
 import CreateApiKeyModal from './CreateApiKeyModal';
+import Button from '@/components/ui/Button';
 
 export default function ApiKeysSettingsForm() {
   const [keys, setKeys] = useState<ApiKey[]>([]);
@@ -47,35 +48,30 @@ export default function ApiKeysSettingsForm() {
   const handleCreated = (newKey: ApiKey, plainKey: string) => {
     setKeys((prev) => [newKey, ...prev]);
     setShowCreate(false);
-    // Store plain key temporarily for copy — cleared when user navigates away
     sessionStorage.setItem(`apikey_new_${newKey.id}`, plainKey);
     handleCopy(plainKey, newKey.id);
   };
 
   if (loading) {
-    return <p className="text-sm text-[var(--muted-foreground)]">Loading…</p>;
+    return <p className="text-[var(--body-sm)] text-[var(--muted)]">Loading...</p>;
   }
 
   return (
     <div className="flex flex-col gap-4">
       <div className="flex items-center justify-between">
         <div>
-          <p className="text-sm font-medium text-[var(--foreground)]">API Keys</p>
-          <p className="text-xs text-[var(--muted-foreground)] mt-0.5">
+          <p className="text-[var(--title-md)] font-semibold text-[var(--ink)]">API Keys</p>
+          <p className="mt-0.5 text-[var(--caption)] text-[var(--muted)]">
             For CI/CD, automation scripts, and machine-to-machine access
           </p>
         </div>
-        <button
-          type="button"
-          onClick={() => setShowCreate(true)}
-          className="rounded-lg bg-[var(--accent)] px-4 py-2 text-sm font-medium text-white hover:opacity-90 transition-colors"
-        >
+        <Button type="button" variant="cta" size="sm" onClick={() => setShowCreate(true)}>
           Create Key
-        </button>
+        </Button>
       </div>
 
       {keys.length === 0 ? (
-        <p className="text-sm text-[var(--muted-foreground)]">No API keys yet.</p>
+        <p className="text-[var(--body-sm)] text-[var(--muted)]">No API keys yet.</p>
       ) : (
         <div className="space-y-2">
           {keys.map((key) => {
@@ -83,23 +79,23 @@ export default function ApiKeysSettingsForm() {
             return (
               <div
                 key={key.id}
-                className="flex items-center justify-between rounded-lg border border-[var(--border)] bg-[var(--card)] p-3"
+                className="flex items-center justify-between rounded-[var(--rounded-md)] border border-[var(--hairline)] bg-[var(--surface-card)] p-3"
               >
-                <div className="flex flex-col gap-1 min-w-0">
+                <div className="min-w-0 flex flex-col gap-1">
                   <div className="flex items-center gap-2">
-                    <code className="text-sm font-mono text-[var(--foreground)] truncate">
+                    <code className="truncate font-mono text-[var(--body-sm)] text-[var(--ink)]">
                       {key.keyPrefix}&hellip;
                     </code>
-                    <span className="text-sm font-medium text-[var(--foreground)] truncate">
+                    <span className="truncate text-[var(--body-sm)] font-medium text-[var(--ink)]">
                       {key.name}
                     </span>
                   </div>
-                  <div className="flex items-center gap-3 text-xs text-[var(--muted-foreground)] flex-wrap">
+                  <div className="flex flex-wrap items-center gap-3 text-[var(--caption)] text-[var(--muted)]">
                     <span className="inline-flex gap-1">
                       {key.scopes.slice(0, 3).map((s) => (
                         <span
                           key={s}
-                          className="rounded bg-[var(--surface-300)] px-1.5 py-0.5 font-medium"
+                          className="rounded-[var(--rounded-xs)] bg-[var(--surface-strong)] px-1.5 py-0.5 font-medium text-[var(--ink)]"
                         >
                           {s.replace(/_/g, ' ')}
                         </span>
@@ -112,19 +108,19 @@ export default function ApiKeysSettingsForm() {
                       <span>Last used {new Date(key.lastUsedAt).toLocaleDateString()}</span>
                     )}
                     {key.expiresAt && (
-                      <span className="text-[var(--warning)]">
+                      <span className="text-[var(--semantic-error)]">
                         Expires {new Date(key.expiresAt).toLocaleDateString()}
                       </span>
                     )}
                   </div>
                 </div>
 
-                <div className="flex items-center gap-2 shrink-0 ml-4">
+                <div className="ml-4 flex shrink-0 items-center gap-2">
                   {newPlainKey && (
                     <button
                       type="button"
                       onClick={() => handleCopy(newPlainKey, key.id)}
-                      className="rounded-lg px-3 py-1.5 text-xs text-[var(--accent)] hover:bg-[var(--accent)]/10 transition-colors"
+                      className="rounded-[var(--rounded-sm)] px-3 py-1.5 text-[var(--caption)] text-[var(--primary)] transition-colors hover:bg-[var(--primary)]/10"
                     >
                       {copiedId === key.id ? 'Copied!' : 'Copy key'}
                     </button>
@@ -133,9 +129,9 @@ export default function ApiKeysSettingsForm() {
                     type="button"
                     onClick={() => handleRevoke(key.id)}
                     disabled={revokingId === key.id}
-                    className="rounded-lg px-3 py-1.5 text-xs text-[var(--destructive)] hover:bg-[var(--destructive)]/10 disabled:opacity-50 transition-colors"
+                    className="rounded-[var(--rounded-sm)] px-3 py-1.5 text-[var(--caption)] text-[var(--semantic-error)] transition-colors hover:bg-[var(--semantic-error)]/10 disabled:opacity-50"
                   >
-                    {revokingId === key.id ? 'Revoking…' : 'Revoke'}
+                    {revokingId === key.id ? 'Revoking...' : 'Revoke'}
                   </button>
                 </div>
               </div>

@@ -3,6 +3,10 @@
 import { useState, useEffect } from 'react';
 import { usersApi } from '@/lib/api/users';
 import Input from '@/components/ui/Input';
+import Button from '@/components/ui/Button';
+
+const INPUT_CLASS =
+  'h-[44px] border-[var(--hairline)] bg-[var(--surface-card)] px-4 py-3 text-[var(--body-md)] text-[var(--ink)] placeholder:text-[var(--muted-soft)] focus-visible:border-[var(--hairline-strong)] focus-visible:ring-0';
 
 export default function ConfluenceSettingsForm() {
   const [baseUrl, setBaseUrl] = useState('');
@@ -80,31 +84,32 @@ export default function ConfluenceSettingsForm() {
   };
 
   if (loading) {
-    return <p className="text-sm text-[var(--muted-foreground)]">Loading…</p>;
+    return <p className="text-[var(--body-sm)] text-[var(--muted)]">Loading...</p>;
   }
 
   return (
-    <div className="flex flex-col gap-4">
+    <div className="flex flex-col gap-5">
       <div className="flex items-center gap-3">
-        <span className="text-sm font-medium text-[var(--foreground)]">Confluence</span>
+        <span className="text-[var(--title-md)] font-semibold text-[var(--ink)]">Confluence</span>
         {hasToken ? (
-          <span className="inline-flex items-center gap-1 text-xs text-[var(--success)] font-medium">
-            <svg className="w-3.5 h-3.5" fill="currentColor" viewBox="0 0 20 20">
+          <span className="inline-flex items-center gap-1 text-[var(--caption)] font-medium text-[var(--semantic-success)]">
+            <svg className="h-3.5 w-3.5" fill="currentColor" viewBox="0 0 20 20">
               <path fillRule="evenodd" d="M16.707 5.293a1 1 0 010 1.414l-8 8a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L8 12.586l7.293-7.293a1 1 0 011.414 0z" clipRule="evenodd" />
             </svg>
             Connected
           </span>
         ) : (
-          <span className="text-xs text-[var(--muted-foreground)]">Not configured</span>
+          <span className="text-[var(--caption)] text-[var(--muted)]">Not configured</span>
         )}
       </div>
 
-      <div className="space-y-3">
+      <div className="space-y-4">
         <div className="space-y-1">
-          <label className="text-xs font-medium text-[var(--foreground)]">
+          <label className="mb-1 block text-[var(--caption-uppercase)] font-semibold uppercase tracking-[0.88px] text-[var(--ink)]">
             Confluence Base URL
           </label>
           <Input
+            className={INPUT_CLASS}
             type="url"
             value={baseUrl}
             onChange={(e) => setBaseUrl(e.target.value)}
@@ -113,59 +118,51 @@ export default function ConfluenceSettingsForm() {
         </div>
 
         <div className="space-y-1">
-          <label className="text-xs font-medium text-[var(--foreground)]">
+          <label className="mb-1 block text-[var(--caption-uppercase)] font-semibold uppercase tracking-[0.88px] text-[var(--ink)]">
             Atlassian Account Email
           </label>
           <Input
+            className={INPUT_CLASS}
             type="email"
             value={email}
             onChange={(e) => setEmail(e.target.value)}
             placeholder="you@company.com"
           />
-          <p className="text-xs text-[var(--muted-foreground)]">
+          <p className="text-[var(--caption)] text-[var(--muted)]">
             The email you use to log in to Atlassian / Confluence Cloud
           </p>
         </div>
 
         <div className="space-y-1">
-          <label className="text-xs font-medium text-[var(--foreground)]">
+          <label className="mb-1 block text-[var(--caption-uppercase)] font-semibold uppercase tracking-[0.88px] text-[var(--ink)]">
             API Token
-            {hasToken && <span className="font-normal text-[var(--muted-foreground)] ml-1">— leave blank to keep existing token</span>}
+            {hasToken && <span className="ml-1 font-normal text-[var(--muted)]">- leave blank to keep existing token</span>}
           </label>
           <Input
+            className={INPUT_CLASS}
             type="password"
             value={token}
             onChange={(e) => setToken(e.target.value)}
-            placeholder={hasToken ? '••••••••••••••••' : 'Paste your Atlassian API token here'}
+            placeholder={hasToken ? '****************' : 'Paste your Atlassian API token here'}
             autoComplete="new-password"
           />
-          <p className="text-xs text-[var(--muted-foreground)]">
-            Generate an API token at id.atlassian.com → Security → API tokens
+          <p className="text-[var(--caption)] text-[var(--muted)]">
+            Generate an API token at id.atlassian.com - Security - API tokens
           </p>
         </div>
       </div>
 
-      {error && <p className="text-xs text-[var(--destructive)]">{error}</p>}
-      {success && <p className="text-xs text-[var(--success)]">Settings saved.</p>}
+      {error && <p className="text-[var(--caption)] text-[var(--semantic-error)]">{error}</p>}
+      {success && <p className="text-[var(--caption)] text-[var(--semantic-success)]">Settings saved.</p>}
 
       <div className="flex items-center gap-2">
-        <button
-          type="button"
-          onClick={handleSave}
-          disabled={saving}
-          className="rounded-lg bg-[var(--accent)] px-4 py-2 text-sm font-medium text-white hover:opacity-90 disabled:opacity-50 transition-colors"
-        >
-          {saving ? 'Saving…' : 'Save'}
-        </button>
+        <Button type="button" variant="cta" size="sm" onClick={handleSave} disabled={saving}>
+          {saving ? 'Saving...' : 'Save'}
+        </Button>
         {hasToken && (
-          <button
-            type="button"
-            onClick={handleClear}
-            disabled={saving}
-            className="rounded-lg px-4 py-2 text-sm text-[var(--destructive)] hover:bg-[var(--destructive)]/10 disabled:opacity-50 transition-colors"
-          >
+          <Button type="button" variant="secondary" size="sm" onClick={handleClear} disabled={saving}>
             Disconnect
-          </button>
+          </Button>
         )}
       </div>
     </div>
