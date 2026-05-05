@@ -81,10 +81,10 @@ export default function MarkdownContent({ content }: { content: string }) {
           return <strong className="font-semibold">{children}</strong>;
         },
         h1({ children }) {
-          return <h1 className="mb-2 mt-3 text-base font-bold first:mt-0">{children}</h1>;
+          return <h1 className="mb-2 mt-3 text-base font-semibold first:mt-0">{children}</h1>;
         },
         h2({ children }) {
-          return <h2 className="mb-1.5 mt-3 text-sm font-bold first:mt-0">{children}</h2>;
+          return <h2 className="mb-1.5 mt-3 text-sm font-semibold first:mt-0">{children}</h2>;
         },
         h3({ children }) {
           return <h3 className="mb-1 mt-2 text-sm font-semibold first:mt-0">{children}</h3>;

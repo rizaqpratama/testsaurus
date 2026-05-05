@@ -408,10 +408,10 @@ export default function AiAssistantPanel() {
   if (!projectId) return null;
 
   const panelContainerClass = cn(
-    'z-50 flex flex-col overflow-hidden border border-gray-200 bg-white dark:border-gray-700 dark:bg-gray-900',
-    mode === 'float' && 'fixed bottom-[72px] right-4 h-[520px] max-h-[calc(100vh-88px)] w-80 rounded-2xl shadow-2xl',
-    mode === 'maximized' && 'fixed inset-4 rounded-2xl shadow-2xl',
-    mode === 'docked' && 'fixed right-0 top-0 h-screen w-96 border-b-0 border-r-0 border-t-0 shadow-xl',
+    'z-50 flex flex-col overflow-hidden border border-[var(--border)] bg-[var(--surface-card)]',
+    mode === 'float' && 'fixed bottom-[72px] right-4 h-[520px] max-h-[calc(100vh-88px)] w-80 rounded-2xl',
+    mode === 'maximized' && 'fixed inset-4 rounded-2xl',
+    mode === 'docked' && 'fixed right-0 top-0 h-screen w-96 border-b-0 border-r-0 border-t-0',
   );
 
   const lastAssistantMsgId = [...messages].reverse().find((message) => message.role === 'assistant')?.id;
@@ -420,14 +420,14 @@ export default function AiAssistantPanel() {
     <>
       {open && mode === 'maximized' && (
         <div
-          className="fixed inset-0 z-40 bg-black/30 dark:bg-black/50"
+          className="fixed inset-0 z-40 bg-black/30"
           onClick={closePanel}
         />
       )}
 
       {open && (
         <div className={panelContainerClass}>
-          <div className="shrink-0 border-b border-gray-100 px-4 py-3 dark:border-gray-800">
+          <div className="shrink-0 border-b border-[var(--border)] px-4 py-3">
             <div className="flex items-center justify-between">
               <div className="flex min-w-0 items-center gap-2">
                 {view === 'chat' && (
@@ -436,7 +436,7 @@ export default function AiAssistantPanel() {
                       setView('list');
                       loadSessions();
                     }}
-                    className="mr-1 shrink-0 text-gray-400 hover:text-gray-600 dark:hover:text-gray-300"
+                    className="mr-1 shrink-0 text-[var(--muted-foreground)] hover:text-[var(--foreground)]"
                     title="Back to sessions"
                   >
                     <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -444,8 +444,8 @@ export default function AiAssistantPanel() {
                     </svg>
                   </button>
                 )}
-                <span className="shrink-0 text-sm text-purple-500">✦</span>
-                <span className="truncate text-sm font-semibold text-gray-900 dark:text-gray-100">
+                <span className="shrink-0 text-sm text-[var(--accent)]">✦</span>
+                <span className="truncate text-sm font-semibold text-[var(--foreground)]">
                   {view === 'chat' && activeSession?.title ? activeSession.title : 'AI Assistant'}
                 </span>
               </div>
@@ -454,7 +454,7 @@ export default function AiAssistantPanel() {
                 {view === 'list' && (
                   <button
                     onClick={startNewChat}
-                    className="mr-1 rounded-md px-2 py-1 text-xs font-medium text-brand-600 hover:bg-brand-50 hover:text-brand-700 dark:text-brand-400 dark:hover:bg-brand-900/20"
+                    className="mr-1 rounded-md px-2 py-1 text-[13px] font-medium text-[var(--accent)] hover:bg-[var(--accent)]/10 hover:text-[var(--primary-active)]"
                   >
                     + New
                   </button>
@@ -462,7 +462,7 @@ export default function AiAssistantPanel() {
                 {mode !== 'float' && (
                   <button
                     onClick={() => setMode('float')}
-                    className="rounded-md p-1.5 text-gray-400 hover:bg-gray-100 hover:text-gray-600 dark:hover:bg-gray-800 dark:hover:text-gray-300"
+                    className="rounded-md p-1.5 text-[var(--muted-foreground)] hover:bg-[var(--surface-200)] hover:text-[var(--foreground)]"
                     title="Float"
                   >
                     <IconFloat />
@@ -471,7 +471,7 @@ export default function AiAssistantPanel() {
                 {mode !== 'docked' && (
                   <button
                     onClick={() => setMode('docked')}
-                    className="rounded-md p-1.5 text-gray-400 hover:bg-gray-100 hover:text-gray-600 dark:hover:bg-gray-800 dark:hover:text-gray-300"
+                    className="rounded-md p-1.5 text-[var(--muted-foreground)] hover:bg-[var(--surface-200)] hover:text-[var(--foreground)]"
                     title="Dock to right"
                   >
                     <IconDockRight />
@@ -480,7 +480,7 @@ export default function AiAssistantPanel() {
                 {mode !== 'maximized' && (
                   <button
                     onClick={() => setMode('maximized')}
-                    className="rounded-md p-1.5 text-gray-400 hover:bg-gray-100 hover:text-gray-600 dark:hover:bg-gray-800 dark:hover:text-gray-300"
+                    className="rounded-md p-1.5 text-[var(--muted-foreground)] hover:bg-[var(--surface-200)] hover:text-[var(--foreground)]"
                     title="Maximize"
                   >
                     <IconMaximize />
@@ -489,7 +489,7 @@ export default function AiAssistantPanel() {
                 {mode === 'maximized' && (
                   <button
                     onClick={() => setMode('float')}
-                    className="rounded-md p-1.5 text-gray-400 hover:bg-gray-100 hover:text-gray-600 dark:hover:bg-gray-800 dark:hover:text-gray-300"
+                    className="rounded-md p-1.5 text-[var(--muted-foreground)] hover:bg-[var(--surface-200)] hover:text-[var(--foreground)]"
                     title="Restore"
                   >
                     <IconRestore />
@@ -497,7 +497,7 @@ export default function AiAssistantPanel() {
                 )}
                 <button
                   onClick={closePanel}
-                  className="rounded-md p-1.5 text-gray-400 hover:bg-gray-100 hover:text-gray-600 dark:hover:bg-gray-800 dark:hover:text-gray-300"
+                  className="rounded-md p-1.5 text-[var(--muted-foreground)] hover:bg-[var(--surface-200)] hover:text-[var(--foreground)]"
                   title="Close"
                 >
                   <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -524,7 +524,7 @@ export default function AiAssistantPanel() {
               <div className="flex flex-1 flex-col gap-3 overflow-y-auto px-4 py-3">
                 {messages.length === 0 && !loading && (
                   <div className="flex flex-col gap-3">
-                    <p className="pt-2 text-center text-xs text-gray-500 dark:text-gray-400">
+                    <p className="pt-2 text-center text-[13px] text-[var(--muted-foreground)]">
                       I can search test cases, improve existing ones with your approval, check coverage, suggest test runs, and generate new test cases from AC or Jira tickets.
                     </p>
                     <div className="mt-1 flex flex-col gap-1.5">
@@ -532,7 +532,7 @@ export default function AiAssistantPanel() {
                         <button
                           key={prompt}
                           onClick={() => sendMessage(prompt)}
-                          className="rounded-lg border border-gray-200 px-3 py-2 text-left text-xs text-gray-600 transition-colors hover:border-gray-300 hover:bg-gray-50 dark:border-gray-700 dark:text-gray-400 dark:hover:border-gray-600 dark:hover:bg-gray-800"
+                          className="rounded-lg border border-[var(--border)] px-3 py-2 text-left text-[13px] text-[var(--body)] transition-colors hover:border-[var(--hairline-strong)] hover:bg-[var(--surface-200)]"
                         >
                           {prompt}
                         </button>
@@ -633,14 +633,14 @@ export default function AiAssistantPanel() {
 
                 {loading && !streamingContent && (
                   <div className="flex items-start gap-2">
-                    <div className="rounded-2xl rounded-bl-sm bg-gray-100 px-3 py-2 dark:bg-gray-800">
+                    <div className="rounded-2xl rounded-bl-sm bg-[var(--surface-200)] px-3 py-2">
                       {streamingStatus ? (
-                        <p className="text-xs text-gray-500 dark:text-gray-400">{streamingStatus}</p>
+                        <p className="text-[13px] text-[var(--muted-foreground)]">{streamingStatus}</p>
                       ) : (
                         <div className="flex h-4 items-center gap-1">
-                          <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-gray-400" style={{ animationDelay: '0ms' }} />
-                          <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-gray-400" style={{ animationDelay: '150ms' }} />
-                          <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-gray-400" style={{ animationDelay: '300ms' }} />
+                          <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-[var(--muted-foreground)]" style={{ animationDelay: '0ms' }} />
+                          <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-[var(--muted-foreground)]" style={{ animationDelay: '150ms' }} />
+                          <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-[var(--muted-foreground)]" style={{ animationDelay: '300ms' }} />
                         </div>
                       )}
                     </div>
@@ -650,8 +650,8 @@ export default function AiAssistantPanel() {
                 <div ref={messagesEndRef} />
               </div>
 
-              <div className="shrink-0 border-t border-gray-100 px-3 py-3 dark:border-gray-800">
-                <div className="flex items-end gap-2 rounded-xl border border-gray-200 bg-gray-50 px-3 py-2 transition-colors focus-within:border-brand-400 dark:border-gray-700 dark:bg-gray-800 dark:focus-within:border-brand-500">
+              <div className="shrink-0 border-t border-[var(--border)] px-3 py-3">
+                <div className="flex items-end gap-2 rounded-xl border border-[var(--border)] bg-[var(--surface-200)] px-3 py-2 transition-colors focus-within:border-[var(--hairline-strong)]">
                   <textarea
                     ref={inputRef}
                     rows={1}
@@ -660,7 +660,7 @@ export default function AiAssistantPanel() {
                     onKeyDown={handleKeyDown}
                     placeholder={interruptedSession ? 'Review the proposals above before continuing…' : 'Ask anything or paste AC to generate test cases…'}
                     disabled={loading || !!interruptedSession}
-                    className="max-h-24 flex-1 resize-none overflow-y-auto bg-transparent text-sm leading-5 text-gray-900 outline-none placeholder:text-gray-400 dark:text-gray-100"
+                    className="max-h-24 flex-1 resize-none overflow-y-auto bg-transparent text-sm leading-5 text-[var(--foreground)] outline-none placeholder:text-[var(--muted-foreground)]"
                     style={{ height: '20px' }}
                     onInput={(event) => {
                       const target = event.currentTarget;
@@ -671,7 +671,7 @@ export default function AiAssistantPanel() {
                   <button
                     onClick={() => sendMessage(input)}
                     disabled={!input.trim() || loading || !!interruptedSession}
-                    className="shrink-0 text-brand-600 transition-colors hover:text-brand-700 disabled:text-gray-300 dark:text-brand-400 dark:disabled:text-gray-600"
+                    className="shrink-0 text-[var(--accent)] transition-colors hover:text-[var(--primary-active)] disabled:text-[var(--muted-soft)]"
                   >
                     <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 19l9 2-9-18-9 18 9-2zm0 0v-8" />
@@ -689,10 +689,10 @@ export default function AiAssistantPanel() {
           <button
             onClick={() => (open ? closePanel() : openPanel())}
             className={cn(
-              'flex items-center gap-2 rounded-full px-4 py-2.5 text-sm font-semibold shadow-lg transition-all',
+              'flex items-center gap-2 rounded-full px-4 py-2.5 text-sm font-semibold transition-all',
               open
-                ? 'bg-gray-100 text-gray-700 hover:bg-gray-200 dark:bg-gray-800 dark:text-gray-300 dark:hover:bg-gray-700'
-                : 'bg-brand-600 text-white hover:bg-brand-700',
+                ? 'bg-[var(--surface-200)] text-[var(--foreground)] hover:bg-[var(--surface-300)]'
+                : 'bg-[var(--primary)] text-[var(--on-primary)] hover:bg-[var(--primary-active)]',
             )}
           >
             <span className="text-base leading-none">✦</span>

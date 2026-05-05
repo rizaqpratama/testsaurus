@@ -77,7 +77,7 @@ export default function TestRunReviewCard({
   return (
     <div className="mt-1 w-full overflow-hidden rounded-xl border bg-[var(--surface-200)] text-sm border-[var(--border)]">
       <div className="flex items-center justify-between border-b border-[var(--border)] bg-[var(--card)] px-3 py-2">
-        <div className="flex items-center gap-1.5 text-xs font-medium text-[var(--foreground)]">
+        <div className="flex items-center gap-1.5 text-[13px] font-medium text-[var(--foreground)]">
           <span className="text-[var(--accent)]">▶</span>
           <span>
             {createdRunId
@@ -95,22 +95,22 @@ export default function TestRunReviewCard({
 
       {createdRunId ? (
         <div className="flex flex-col gap-2 px-3 py-3">
-          <div className="flex items-center gap-1.5 text-xs text-[var(--accent)]">
+          <div className="flex items-center gap-1.5 text-[13px] text-[var(--accent)]">
             <svg className="h-3.5 w-3.5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
             </svg>
             <span>Test run created successfully</span>
           </div>
-          <a
+            <a
             href={`/projects/${projectId}/test-runs/${createdRunId}`}
-            className="text-xs text-[var(--chart-3)] hover:underline"
+            className="text-[13px] text-[var(--chart-3)] hover:underline"
           >
             Open test run →
           </a>
           <div className="flex justify-end pt-1">
             <button
               onClick={onDismiss}
-              className="rounded-md border border-[var(--border)] px-2.5 py-1 text-xs text-[var(--muted-foreground)] hover:bg-[var(--surface-200)]"
+              className="rounded-md border border-[var(--border)] px-2.5 py-1 text-[13px] text-[var(--muted-foreground)] hover:bg-[var(--surface-200)]"
             >
               Dismiss
             </button>
@@ -118,16 +118,16 @@ export default function TestRunReviewCard({
         </div>
       ) : (
         <>
-          <div className="max-h-40 divide-y overflow-y-auto dark:divide-gray-800">
+          <div className="max-h-40 divide-y overflow-y-auto divide-[var(--border)]">
             {testCases.map((testCase) => (
               <div
                 key={testCase.id}
                 className="group flex items-center gap-2 px-3 py-1.5 transition-colors hover:bg-[var(--surface-300)]"
               >
-                <span className="shrink-0 font-mono text-[11px] text-[var(--accent)]">
+                <span className="shrink-0 font-mono text-[13px] text-[var(--accent)]">
                   {testCase.refId}
                 </span>
-                <span className="flex-1 truncate text-[11px] text-[var(--foreground)]">
+                <span className="flex-1 truncate text-[13px] text-[var(--foreground)]">
                   {testCase.title}
                 </span>
                 <button
@@ -147,11 +147,11 @@ export default function TestRunReviewCard({
               </div>
             ))}
             {testCases.length === 0 && (
-              <div className="py-4 text-center text-xs text-[var(--muted-foreground)]">No test cases selected</div>
+              <div className="py-4 text-center text-[13px] text-[var(--muted-foreground)]">No test cases selected</div>
             )}
           </div>
 
-          <div className="relative border-t border-[var(--border)] px-3 pb-2 pt-1 dark:border-gray-800">
+          <div className="relative border-t border-[var(--border)] px-3 pb-2 pt-1">
             <div className="relative">
               <input
                 type="text"
@@ -201,14 +201,14 @@ export default function TestRunReviewCard({
             <div className="flex items-center justify-between gap-2">
               <button
                 onClick={onDismiss}
-                className="text-[11px] text-[var(--muted-foreground)] hover:text-[var(--foreground)]"
+                className="text-[13px] text-[var(--muted-foreground)] hover:text-[var(--foreground)]"
               >
                 Dismiss
               </button>
               <button
                 onClick={handleCreate}
                 disabled={creating || !name.trim()}
-                className="flex items-center gap-1.5 rounded-lg bg-[var(--accent)] px-3 py-1.5 text-xs font-medium text-[var(--card)] transition-colors hover:opacity-90 disabled:opacity-50"
+                className="flex items-center gap-1.5 rounded-lg bg-[var(--accent)] px-3 py-1.5 text-[13px] font-medium text-[var(--card)] transition-colors hover:opacity-90 disabled:opacity-50"
               >
                 {creating ? (
                   <>

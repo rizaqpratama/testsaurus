@@ -99,7 +99,7 @@ export default function TestCaseUpdateReviewCard({
               {changedFields.map((field) => (
                 <span
                   key={field}
-                  className="rounded-full bg-[var(--gold)]/20 px-2 py-0.5 text-[10px] font-medium text-[var(--gold)]"
+                  className="rounded-full bg-[var(--gold)]/20 px-2 py-0.5 text-[11px] font-medium text-[var(--gold)]"
                 >
                   {field}
                 </span>
@@ -110,7 +110,7 @@ export default function TestCaseUpdateReviewCard({
             </div>
 
             <div>
-              <label className="mb-1 block text-[var(--title-sm)] font-semibold leading-[1.4] text-[var(--ink)]">Title</label>
+              <label className="mb-1 block text-[13px] font-semibold leading-[1.4] text-[var(--ink)]">Title</label>
               <input
                 type="text"
                 value={proposed.title}
@@ -121,7 +121,7 @@ export default function TestCaseUpdateReviewCard({
 
             <div className="grid grid-cols-2 gap-2">
               <div>
-                <label className="mb-1 block text-[var(--title-sm)] font-semibold leading-[1.4] text-[var(--ink)]">Status</label>
+                <label className="mb-1 block text-[13px] font-semibold leading-[1.4] text-[var(--ink)]">Status</label>
                 <select
                   value={proposed.status}
                   onChange={(event) => setProposed((prev) => ({ ...prev, status: event.target.value as 'draft' | 'active' | 'deprecated' }))}
@@ -133,7 +133,7 @@ export default function TestCaseUpdateReviewCard({
                 </select>
               </div>
               <div>
-                <label className="mb-1 block text-[var(--title-sm)] font-semibold leading-[1.4] text-[var(--ink)]">Priority</label>
+                <label className="mb-1 block text-[13px] font-semibold leading-[1.4] text-[var(--ink)]">Priority</label>
                 <select
                   value={proposed.priority}
                   onChange={(event) => setProposed((prev) => ({ ...prev, priority: event.target.value as 'low' | 'medium' | 'high' | 'critical' }))}
@@ -146,7 +146,7 @@ export default function TestCaseUpdateReviewCard({
               </div>
             </div>
 
-            <label className="flex items-center gap-2 text-[var(--title-sm)] font-semibold leading-[1.4] text-[var(--ink)]">
+            <label className="flex items-center gap-2 text-[13px] font-semibold leading-[1.4] text-[var(--ink)]">
               <input
                 type="checkbox"
                 checked={proposed.isEmbedded}
@@ -157,7 +157,7 @@ export default function TestCaseUpdateReviewCard({
             </label>
 
             <div>
-              <label className="mb-1 block text-[var(--title-sm)] font-semibold leading-[1.4] text-[var(--ink)]">Content</label>
+                <label className="mb-1 block text-[13px] font-semibold leading-[1.4] text-[var(--ink)]">Content</label>
               <textarea
                 rows={Math.min(Math.max(proposed.content.split('\n').length + 1, 8), 18)}
                 value={proposed.content}
@@ -170,14 +170,14 @@ export default function TestCaseUpdateReviewCard({
           <div className="flex items-center justify-between gap-2 border-t border-[var(--border)] bg-[var(--card)] px-3 py-2">
             <button
               onClick={onDismiss}
-              className="text-[11px] text-[var(--muted-foreground)] hover:text-[var(--foreground)]"
+              className="text-[13px] text-[var(--muted-foreground)] hover:text-[var(--foreground)]"
             >
               Cancel
             </button>
             <button
               onClick={handleUpdate}
               disabled={saving || changedFields.length === 0}
-              className="flex items-center gap-1.5 rounded-lg bg-[var(--accent)] px-3 py-1.5 text-xs font-medium text-[var(--card)] transition-colors hover:opacity-90 disabled:opacity-50"
+              className="flex items-center gap-1.5 rounded-lg bg-[var(--accent)] px-3 py-1.5 text-[13px] font-medium text-[var(--card)] transition-colors hover:opacity-90 disabled:opacity-50"
             >
               {saving ? (
                 <>

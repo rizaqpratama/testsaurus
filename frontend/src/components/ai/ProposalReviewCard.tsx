@@ -12,7 +12,7 @@ import Spinner from '@/components/ui/Spinner';
 const PRIORITY_STYLES: Record<string, string> = {
   low: 'bg-[var(--chart-1)]/20 text-[var(--chart-1)]',
   medium: 'bg-[var(--gold)]/20 text-[var(--gold)]',
-  high: 'bg-orange-500/20 text-orange-500',
+  high: 'bg-[var(--primary)]/20 text-[var(--primary)]',
   critical: 'bg-[var(--destructive)]/20 text-[var(--destructive)]',
 };
 
@@ -96,8 +96,8 @@ export default function ProposalReviewCard({
 
   return (
     <div className="mt-1 w-full overflow-hidden rounded-xl border bg-[var(--surface-200)] text-sm border-[var(--border)]">
-      <div className="flex items-center justify-between border-b bg-[var(--card)] px-3 py-2 border-[var(--border)]">
-        <div className="flex items-center gap-1.5 text-xs font-medium text-[var(--foreground)]">
+          <div className="flex items-center justify-between border-b bg-[var(--card)] px-3 py-2 border-[var(--border)]">
+        <div className="flex items-center gap-1.5 text-[13px] font-medium text-[var(--foreground)]">
           <span className="text-[var(--chart-3)]">✦</span>
           <span>
             {createdTcs
@@ -123,27 +123,34 @@ export default function ProposalReviewCard({
 
       {createdTcs ? (
         <div className="flex flex-col gap-2 px-3 py-3">
-          <div className="flex items-center gap-1.5 text-xs text-[var(--accent)]">
+          <div className="flex items-center gap-1.5 text-[13px] text-[var(--accent)]">
             <svg className="h-3.5 w-3.5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
             </svg>
             <span>Test cases created successfully</span>
           </div>
-          <div className="flex flex-col gap-1">
-            {createdTcs.map((testCase) => (
-              <Link
-                key={testCase.id}
-                href={`/projects/${testCase.projectId}/test-cases/${testCase.id}`}
-                className="truncate text-xs text-[var(--chart-3)] hover:underline"
-              >
+            <div className="flex flex-col gap-1">
+          {createdTcs.map((testCase) => (
+            <Link
+              key={testCase.id}
+              href={`/projects/${testCase.projectId}/test-cases/${testCase.id}`}
+              className="truncate text-[13px] text-[var(--chart-3)] hover:underline"
+            >
                 {testCase.title}
               </Link>
             ))}
           </div>
           <div className="flex justify-end pt-1">
-            <button
+              <button
               onClick={onDismiss}
-              className="rounded-md border border-[var(--border)] px-2.5 py-1 text-xs text-[var(--muted-foreground)] hover:bg-[var(--surface-200)]"
+              className="rounded-md border border-[var(--border)] px-2.5 py-1 text-[13px] text-[var(--muted-foreground)] hover:bg-[var(--surface-200)]"
+            >
+              Dismiss
+            </button>
+            <button
+              onClick={handleCreate}
+              disabled={creating || selectedCount === 0}
+              className="flex items-center gap-1.5 rounded-lg bg-[var(--accent)] px-3 py-1.5 text-[13px] font-medium text-[var(--card)] transition-colors hover:opacity-90 disabled:opacity-50"
             >
               Dismiss
             </button>
@@ -151,7 +158,7 @@ export default function ProposalReviewCard({
         </div>
       ) : (
         <>
-          <div className="max-h-72 divide-y overflow-y-auto dark:divide-gray-800">
+          <div className="max-h-72 divide-y overflow-y-auto divide-[var(--border)]">
             {proposals.map((proposal, index) => (
               <div key={index} className={cn('px-3 py-2.5', !proposal.selected && 'opacity-50')}>
                 <div className="flex items-start gap-2">
@@ -172,11 +179,11 @@ export default function ProposalReviewCard({
                     <div className="mb-1.5 flex items-center gap-1.5">
                       <div className="flex gap-1">
                         {PRIORITIES.map((priority) => (
-                          <button
-                            key={priority}
-                            onClick={() => updateProposal(index, { priority })}
-                            className={cn(
-                              'rounded-full border px-1.5 py-0.5 text-[10px] transition-colors',
+                        <button
+                    key={priority}
+                    onClick={() => updateProposal(index, { priority })}
+                    className={cn(
+                      'rounded-full border px-1.5 py-0.5 text-[11px] transition-colors',
                               proposal.priority === priority
                                 ? PRIORITY_STYLES[priority]
                                 : 'border-[var(--border)] text-[var(--muted-foreground)]',
@@ -188,14 +195,14 @@ export default function ProposalReviewCard({
                       </div>
                       <button
                         onClick={() => toggleExpand(index)}
-                        className="ml-auto text-[10px] text-[var(--muted-foreground)] hover:text-[var(--foreground)]"
+                        className="ml-auto text-[11px] text-[var(--muted-foreground)] hover:text-[var(--foreground)]"
                       >
                         {expanded.has(index) ? 'Hide ▲' : 'Steps ▼'}
                       </button>
                     </div>
 
                     {proposal.similarExisting.length > 0 && proposal.similarExisting[0].similarity > 0.85 && (
-                      <div className="mb-1.5 flex items-center gap-1 rounded border border-orange-500/20 bg-orange-500/10 px-2 py-1 text-[10px] text-orange-500">
+                      <div className="mb-1.5 flex items-center gap-1 rounded border border-[var(--primary)]/20 bg-[var(--primary)]/10 px-2 py-1 text-[11px] text-[var(--primary)]">
                         <svg className="h-3 w-3 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                           <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v2m0 4h.01M12 4a8 8 0 100 16 8 8 0 000-16z" />
                         </svg>
