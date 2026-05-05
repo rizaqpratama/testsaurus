@@ -54,17 +54,17 @@ export default function EmbeddedScenariosPage() {
   };
 
   return (
-    <div className="mx-auto flex max-w-5xl flex-col gap-6 px-6 py-8">
+    <div className="mx-auto flex max-w-6xl flex-col gap-8 bg-[var(--canvas)] px-6 py-[var(--space-section)]">
       <div className="flex items-center justify-between">
         <div>
           <div className="flex items-center gap-2">
-            <svg className="w-5 h-5 text-[var(--accent)]" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <svg className="w-5 h-5 text-[var(--primary)]" fill="none" viewBox="0 0 24 24" stroke="currentColor">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13.828 10.172a4 4 0 00-5.656 0l-4 4a4 4 0 105.656 5.656l1.102-1.101m-.758-4.899a4 4 0 005.656 0l4-4a4 4 0 00-5.656-5.656l-1.1 1.1" />
             </svg>
-            <h1 className="text-lg font-semibold text-[var(--foreground)]">Embedded Scenarios</h1>
+            <h1 className="font-display text-[var(--display-lg)] font-normal leading-[1.2] tracking-[-0.72px] text-[var(--ink)]">Embedded Scenarios</h1>
           </div>
-          <p className="text-sm text-[var(--muted-foreground)] mt-0.5">
-            Reusable step sequences callable via <code className="font-mono text-xs bg-[var(--surface-400)] text-[var(--foreground)] px-1 rounded">When call("name")</code>
+          <p className="mt-2 text-[var(--body-md)] text-[var(--body)]">
+            Reusable step sequences callable via <code className="rounded-[var(--rounded-xs)] bg-[var(--surface-strong)] px-1 font-mono text-[var(--caption)] text-[var(--ink)]">When call("name")</code>
           </p>
         </div>
         <Link href={`/projects/${pid}/embedded-scenarios/new`}>
@@ -78,33 +78,33 @@ export default function EmbeddedScenariosPage() {
       {loading ? (
         <div className="flex justify-center py-16"><Spinner /></div>
       ) : scenarios.length === 0 ? (
-        <div className="text-center py-20 text-[var(--muted-foreground)] border border-dashed border-[var(--border)] rounded-xl">
+        <div className="rounded-[var(--rounded-lg)] border border-dashed border-[var(--hairline)] bg-[var(--surface-card)] py-20 text-center text-[var(--muted)]">
           <svg className="w-10 h-10 mx-auto mb-3 text-[var(--border-medium)]" fill="none" viewBox="0 0 24 24" stroke="currentColor">
             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M13.828 10.172a4 4 0 00-5.656 0l-4 4a4 4 0 105.656 5.656l1.102-1.101m-.758-4.899a4 4 0 005.656 0l4-4a4 4 0 00-5.656-5.656l-1.1 1.1" />
           </svg>
-          <p className="text-sm font-medium">No embedded scenarios yet</p>
-          <p className="text-xs mt-1">Create one to start reusing step sequences across test cases</p>
+          <p className="text-[var(--body-md)] font-medium text-[var(--ink)]">No embedded scenarios yet</p>
+          <p className="mt-1 text-[var(--caption)]">Create one to start reusing step sequences across test cases</p>
         </div>
       ) : (
-        <div className="flex flex-col divide-y divide-[var(--border)] border border-[var(--border)] rounded-xl overflow-hidden bg-[var(--card)]">
+        <div className="flex flex-col divide-y divide-[var(--hairline)] overflow-hidden rounded-[var(--rounded-lg)] border border-[var(--hairline)] bg-[var(--surface-card)]">
           {scenarios.map((s) => {
             const stepCount = s.content ? parseSteps(s.content).length : 0;
             return (
               <div
                 key={s.id}
-                className="flex items-center gap-4 px-4 py-3 hover:bg-[var(--surface-300)] cursor-pointer group"
+                className="group flex cursor-pointer items-center gap-4 px-4 py-3 hover:bg-[var(--canvas-soft)]"
                 onClick={() => router.push(`/projects/${pid}/embedded-scenarios/${s.id}`)}
               >
-                <svg className="w-4 h-4 shrink-0 text-[var(--accent)]" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                <svg className="w-4 h-4 shrink-0 text-[var(--primary)]" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13.828 10.172a4 4 0 00-5.656 0l-4 4a4 4 0 105.656 5.656l1.102-1.101m-.758-4.899a4 4 0 005.656 0l4-4a4 4 0 00-5.656-5.656l-1.1 1.1" />
                 </svg>
                 <div className="flex-1 min-w-0">
                   <div className="flex items-center gap-2">
-                    <span className="font-mono text-xs text-[var(--muted-foreground)]">{s.refId}</span>
-                    <span className="text-sm font-medium text-[var(--foreground)] truncate">{s.title}</span>
+                    <span className="font-mono text-[var(--caption)] text-[var(--muted)]">{s.refId}</span>
+                    <span className="truncate text-[var(--body-md)] font-medium text-[var(--ink)]">{s.title}</span>
                   </div>
                   {stepCount > 0 && (
-                    <span className="text-xs text-[var(--muted-foreground)]">{stepCount} step{stepCount !== 1 ? 's' : ''}</span>
+                    <span className="text-[var(--caption)] text-[var(--muted)]">{stepCount} step{stepCount !== 1 ? 's' : ''}</span>
                   )}
                 </div>
                 <div className="flex items-center gap-2 shrink-0">
@@ -112,7 +112,7 @@ export default function EmbeddedScenariosPage() {
                   <Badge variant={PRIORITY_BADGE_VARIANT[s.priority] as any}>{s.priority}</Badge>
                   <button
                     type="button"
-                    className="opacity-0 group-hover:opacity-100 p-1 rounded text-[var(--muted-foreground)] hover:text-[var(--destructive)] transition-opacity"
+                    className="rounded-[var(--rounded-sm)] p-1 text-[var(--muted)] opacity-0 transition-opacity hover:text-[var(--semantic-error)] group-hover:opacity-100"
                     onClick={(e) => { e.stopPropagation(); setDeleteId(s.id); }}
                     title="Delete"
                   >

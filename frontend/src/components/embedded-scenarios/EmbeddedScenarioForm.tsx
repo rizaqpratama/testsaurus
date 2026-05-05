@@ -78,17 +78,17 @@ export default function EmbeddedScenarioForm({ projectId, scenario }: EmbeddedSc
   return (
     <form onSubmit={handleSubmit} className="flex flex-col gap-6">
       {error && (
-        <div className="bg-destructive/10 border border-destructive/30 text-destructive text-sm px-4 py-3 rounded-md">
+        <div className="rounded-[var(--rounded-md)] border border-[var(--semantic-error)]/25 bg-[var(--semantic-error)]/10 px-4 py-3 text-[var(--body-sm)] text-[var(--semantic-error)]">
           {error}
         </div>
       )}
 
       {title && (
-        <div className="flex items-center gap-2 px-3 py-2 rounded-lg bg-[var(--accent)]/10 border border-[var(--accent)]/20 text-sm text-[var(--accent)]">
+        <div className="flex items-center gap-2 rounded-[var(--rounded-md)] border border-[var(--primary)]/20 bg-[var(--primary)]/10 px-3 py-2 text-[var(--body-sm)] text-[var(--primary)]">
           <svg className="w-3.5 h-3.5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13.828 10.172a4 4 0 00-5.656 0l-4 4a4 4 0 105.656 5.656l1.102-1.101m-.758-4.899a4 4 0 005.656 0l4-4a4 4 0 00-5.656-5.656l-1.1 1.1" />
           </svg>
-          <span>Call this scenario with: <code className="font-mono bg-[var(--surface-400)] text-[var(--foreground)] px-1 rounded">When call("{title}")</code></span>
+          <span>Call this scenario with: <code className="rounded-[var(--rounded-xs)] bg-[var(--surface-strong)] px-1 font-mono text-[var(--caption)] text-[var(--ink)]">When call("{title}")</code></span>
         </div>
       )}
 
@@ -119,17 +119,17 @@ export default function EmbeddedScenarioForm({ projectId, scenario }: EmbeddedSc
       </div>
 
       <div className="flex flex-col gap-1">
-        <label className="text-sm font-medium text-[var(--foreground)]">
+        <label className="text-[var(--caption-uppercase)] font-semibold uppercase tracking-[0.88px] text-[var(--ink)]">
           Gherkin Steps
         </label>
         <GherkinEditor value={content} onChange={setContent} height="400px" completionSteps={completionSteps} embeddedTitles={embeddedTitles} />
-        <p className="text-xs text-[var(--muted-foreground)]">
+        <p className="text-[var(--caption)] text-[var(--muted)]">
           Write the reusable steps using Given, When, Then, And, But keywords.
         </p>
       </div>
 
       <div className="flex flex-col gap-1.5">
-        <label className="text-sm font-medium text-[var(--foreground)]">Labels</label>
+        <label className="text-[var(--caption-uppercase)] font-semibold uppercase tracking-[0.88px] text-[var(--ink)]">Labels</label>
         <TagSelector
           allTags={tags}
           selectedIds={selectedTagIds}
@@ -141,7 +141,7 @@ export default function EmbeddedScenarioForm({ projectId, scenario }: EmbeddedSc
 
       <MetadataEditor items={metadata} onChange={setMetadata} />
 
-      <div className="flex justify-end gap-3 pt-2 border-t border-[var(--border)]">
+      <div className="flex justify-end gap-3 border-t border-[var(--hairline)] pt-2">
         <Button type="button" variant="secondary" onClick={() => router.back()}>Cancel</Button>
         <Button type="submit" variant="cta" disabled={loading}>
           {loading ? <><Spinner className="w-4 h-4" /> Saving...</> : scenario ? 'Update Scenario' : 'Create Scenario'}

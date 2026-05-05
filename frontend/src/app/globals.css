@@ -1,5 +1,4 @@
 @import "tw-animate-css";
-@import url('https://fonts.googleapis.com/css2?family=Inter:ital,opsz,wght@0,14..32,100..900;1,14..32,100..900&family=JetBrains+Mono:wght@400;500;600&display=swap');
 
 @tailwind base;
 @tailwind components;
@@ -44,9 +43,9 @@
     --timeline-done: #c08532;
 
     /* Typography */
-    --font-display: 'Inter', system-ui, 'Helvetica Neue', Helvetica, Arial, sans-serif;
-    --font-body: 'Inter', system-ui, 'Helvetica Neue', Helvetica, Arial, sans-serif;
-    --font-code: 'JetBrains Mono', 'Fira Code', monospace;
+    --font-display: var(--font-inter), 'Helvetica Neue', Helvetica, Arial, sans-serif;
+    --font-body: var(--font-inter), 'Helvetica Neue', Helvetica, Arial, sans-serif;
+    --font-code: var(--font-jetbrains-mono), 'Fira Code', monospace;
     --display-mega: 72px;
     --display-lg: 36px;
     --display-md: 26px;
@@ -199,9 +198,9 @@
     --semantic-success: #1f8a65;
 
     /* Typography */
-    --font-display: 'Inter', system-ui, 'Helvetica Neue', Helvetica, Arial, sans-serif;
-    --font-body: 'Inter', system-ui, 'Helvetica Neue', Helvetica, Arial, sans-serif;
-    --font-code: 'JetBrains Mono', 'Fira Code', monospace;
+    --font-display: var(--font-inter), system-ui, 'Helvetica Neue', Helvetica, Arial, sans-serif;
+    --font-body: var(--font-inter), system-ui, 'Helvetica Neue', Helvetica, Arial, sans-serif;
+    --font-code: var(--font-jetbrains-mono), 'Fira Code', monospace;
     --display-mega: 72px;
     --display-lg: 36px;
     --display-md: 26px;

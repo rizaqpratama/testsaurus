@@ -23,12 +23,12 @@ export default function EditEmbeddedScenarioPage() {
   }
 
   return (
-    <div className="p-6 max-w-4xl mx-auto">
-      <div className="mb-6">
-        <h1 className="text-xl font-bold text-[var(--foreground)]">Edit Embedded Scenario</h1>
-        <p className="text-sm text-[var(--muted-foreground)] mt-1 font-mono">{scenario.title}</p>
+    <div className="mx-auto max-w-6xl bg-[var(--canvas)] px-6 py-[var(--space-section)]">
+      <div className="mb-8">
+        <h1 className="font-display text-[var(--display-lg)] font-normal leading-[1.2] tracking-[-0.72px] text-[var(--ink)]">Edit Embedded Scenario</h1>
+        <p className="mt-2 font-mono text-[var(--body-sm)] text-[var(--muted)]">{scenario.title}</p>
       </div>
-      <div className="bg-[var(--card)] rounded-xl border border-[var(--border)] p-6">
+      <div className="rounded-[var(--rounded-lg)] border border-[var(--hairline)] bg-[var(--surface-card)] p-6">
         <EmbeddedScenarioForm projectId={pid} scenario={scenario} />
       </div>
     </div>
