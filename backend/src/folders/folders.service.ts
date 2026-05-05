@@ -3,6 +3,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { CACHE_MANAGER, Cache } from '@nestjs/cache-manager';
 import { Repository } from 'typeorm';
 import { Folder } from './folder.entity';
+import { TestSuite } from '../test-suites/test-suite.entity';
 import { CreateFolderDto } from './dto/create-folder.dto';
 import { UpdateFolderDto } from './dto/update-folder.dto';
 import { AuditLogService, AuditActor, computeDiff } from '../audit-log/audit-log.service';
@@ -13,6 +14,7 @@ function snapshotFolder(f: Folder): Record<string, any> {
     description: f.description ?? null,
     background: f.background ?? null,
     parentId: f.parentId ?? null,
+    testSuiteId: f.testSuiteId,
     position: f.position,
     projectId: f.projectId,
   };
@@ -24,6 +26,7 @@ export interface FolderNode {
   description?: string;
   background?: string;
   projectId: number;
+  testSuiteId: number;
   parentId: number | null;
   position: number;
   children: FolderNode[];
@@ -36,16 +39,22 @@ export class FoldersService {
   constructor(
     @InjectRepository(Folder)
     private readonly repo: Repository<Folder>,
+    @InjectRepository(TestSuite)
+    private readonly suiteRepo: Repository<TestSuite>,
     @Inject(CACHE_MANAGER) private readonly cache: Cache,
     @Optional() private readonly auditLog?: AuditLogService,
   ) {}
 
-  async findTree(projectId: number): Promise<FolderNode[]> {
-    const cacheKey = `tree:${projectId}`;
+  async findTree(projectId: number, testSuiteId?: number): Promise<FolderNode[]> {
+    const cacheKey = testSuiteId ? `tree:${projectId}:${testSuiteId}` : `tree:${projectId}`;
     const hit = await this.cache.get<FolderNode[]>(cacheKey);
     if (hit) return hit;
+    const where: any = { projectId };
+    if (testSuiteId) {
+      where.testSuiteId = testSuiteId;
+    }
     const folders = await this.repo.find({
-      where: { projectId },
+      where,
       order: { position: 'ASC', name: 'ASC' },
     });
     const result = this.buildTree(folders);
@@ -69,13 +78,35 @@ export class FoldersService {
   }
 
   async create(projectId: number, dto: CreateFolderDto, actor: AuditActor = { id: null, sub: null }): Promise<Folder> {
+    let testSuiteId = dto.testSuiteId;
+
+    // If creating a subfolder without explicit suite, inherit from parent
+    if (!testSuiteId && dto.parentId) {
+      const parent = await this.repo.findOne({ where: { id: dto.parentId } });
+      if (parent) {
+        testSuiteId = parent.testSuiteId;
+      }
+    }
+
+    // Fallback: if still no suite, use the project's default suite
+    if (!testSuiteId) {
+      const defaultSuite = await this.suiteRepo.findOne({ where: { projectId, isDefault: true } });
+      if (defaultSuite) {
+        testSuiteId = defaultSuite.id;
+      }
+    }
+
     const folder = this.repo.create({
       ...dto,
       projectId,
+      testSuiteId,
       position: dto.position ?? 0,
     });
     const saved = await this.repo.save(folder);
     await this.cache.del(`tree:${projectId}`);
+    if (saved.testSuiteId) {
+      await this.cache.del(`tree:${projectId}:${saved.testSuiteId}`);
+    }
     this.auditLog?.log('Folder', saved.id, saved.projectId, 'created', actor, { after: snapshotFolder(saved) });
     return saved;
   }
@@ -92,6 +123,12 @@ export class FoldersService {
     Object.assign(folder, dto);
     const saved = await this.repo.save(folder);
     await this.cache.del(`tree:${saved.projectId}`);
+    if (before.testSuiteId) {
+      await this.cache.del(`tree:${saved.projectId}:${before.testSuiteId}`);
+    }
+    if (saved.testSuiteId && saved.testSuiteId !== before.testSuiteId) {
+      await this.cache.del(`tree:${saved.projectId}:${saved.testSuiteId}`);
+    }
     const after = snapshotFolder(saved);
     const changes = computeDiff(before, after);
     if (Object.keys(changes).length > 0) {
@@ -105,8 +142,12 @@ export class FoldersService {
     if (!folder) throw new NotFoundException(`Folder #${id} not found`);
     const before = snapshotFolder(folder);
     const folderId = folder.id;
+    const suiteId = folder.testSuiteId;
     await this.repo.remove(folder);
     await this.cache.del(`tree:${projectId}`);
+    if (suiteId) {
+      await this.cache.del(`tree:${projectId}:${suiteId}`);
+    }
     this.auditLog?.log('Folder', folderId, projectId, 'deleted', actor, { before });
   }
 

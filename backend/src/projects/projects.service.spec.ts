@@ -9,6 +9,7 @@ import { TestRun } from '../test-runs/test-run.entity';
 import { TestRunItem } from '../test-runs/test-run-item.entity';
 import { Tag } from '../tags/tag.entity';
 import { Folder } from '../folders/folder.entity';
+import { TestSuite } from '../test-suites/test-suite.entity';
 import { User } from '../users/user.entity';
 
 const fixedDate = new Date('2026-04-14T10:46:04.332Z');
@@ -59,6 +60,11 @@ describe('ProjectsService', () => {
     runItemRepo = makeMockRepo();
     tagRepo = makeMockRepo();
     folderRepo = makeMockRepo();
+    const suiteRepo = {
+      findOne: jest.fn(),
+      save: jest.fn(),
+      create: jest.fn((d) => ({ ...d, id: 1, createdAt: new Date(), updatedAt: new Date() })),
+    };
     cache = { get: jest.fn().mockResolvedValue(null), set: jest.fn().mockResolvedValue(undefined), del: jest.fn().mockResolvedValue(undefined) };
 
     const module: TestingModule = await Test.createTestingModule({
@@ -70,6 +76,7 @@ describe('ProjectsService', () => {
         { provide: getRepositoryToken(TestRunItem), useValue: runItemRepo },
         { provide: getRepositoryToken(Tag), useValue: tagRepo },
         { provide: getRepositoryToken(Folder), useValue: folderRepo },
+        { provide: getRepositoryToken(TestSuite), useValue: suiteRepo },
         { provide: CACHE_MANAGER, useValue: cache },
       ],
     }).compile();

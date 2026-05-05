@@ -22,6 +22,7 @@ import { CucumberImportModule } from './cucumber-import/cucumber-import.module';
 import { PromptTemplatesModule } from './prompt-templates/prompt-templates.module';
 import { ProjectBackupsModule } from './project-backups/project-backups.module';
 import { SchedulerModule } from './scheduler/scheduler.module';
+import { TestSuitesModule } from './test-suites/test-suites.module';
 
 @Module({
   controllers: [AppController],
@@ -48,6 +49,7 @@ import { SchedulerModule } from './scheduler/scheduler.module';
     TestCasesModule,
     TagsModule,
     TestRunsModule,
+    TestSuitesModule,
   ],
 })
 export class AppModule {}

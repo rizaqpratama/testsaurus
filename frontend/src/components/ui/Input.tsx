@@ -23,14 +23,15 @@ Input.displayName = "Input"
 
 interface InputFieldProps extends React.ComponentProps<"input"> {
   label?: string
+  labelClassName?: string
   error?: string
 }
 
-function InputField({ label, error, className, ...props }: InputFieldProps) {
+function InputField({ label, labelClassName, error, className, ...props }: InputFieldProps) {
   return (
     <div className="flex flex-col gap-1.5">
       {label && (
-        <label className="text-[var(--title-sm)] font-semibold leading-[1.4] text-[var(--ink)]">{label}</label>
+        <label className={cn("text-[var(--title-sm)] font-medium leading-[1.4] text-[var(--ink)]", labelClassName)}>{label}</label>
       )}
       <Input
         className={cn(error && "border-[var(--destructive)]", className)}

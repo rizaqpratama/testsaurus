@@ -5,6 +5,7 @@ import { NotFoundException } from '@nestjs/common';
 import { Repository } from 'typeorm';
 import { FoldersService } from '../../src/folders/folders.service';
 import { Folder } from '../../src/folders/folder.entity';
+import { TestSuite } from '../../src/test-suites/test-suite.entity';
 import { AuditLogService } from '../../src/audit-log/audit-log.service';
 
 describe('FoldersService', () => {
@@ -41,6 +42,10 @@ describe('FoldersService', () => {
     log: jest.fn(),
   };
 
+  const mockSuiteRepo = {
+    findOne: jest.fn(),
+  };
+
   beforeEach(async () => {
     const module: TestingModule = await Test.createTestingModule({
       providers: [
@@ -48,6 +53,10 @@ describe('FoldersService', () => {
         {
           provide: getRepositoryToken(Folder),
           useValue: mockRepo,
+        },
+        {
+          provide: getRepositoryToken(TestSuite),
+          useValue: mockSuiteRepo,
         },
         {
           provide: CACHE_MANAGER,

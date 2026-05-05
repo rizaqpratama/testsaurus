@@ -696,10 +696,11 @@ interface ProjectTreeProps {
   folders: Folder[];
   testCases: TestCase[];
   projectId: number;
+  testSuiteId?: number;
   onRefresh: () => void;
 }
 
-export default function ProjectTree({ folders, testCases, projectId, onRefresh }: ProjectTreeProps) {
+export default function ProjectTree({ folders, testCases, projectId, testSuiteId, onRefresh }: ProjectTreeProps) {
   const router = useRouter();
   const [selectedFolderId, setSelectedFolderId] = useState<number | null>(null);
   const [creatingRoot, setCreatingRoot] = useState(false);
@@ -831,6 +832,7 @@ export default function ProjectTree({ folders, testCases, projectId, onRefresh }
         <div className="px-2 py-2 mb-1 border-b border-[var(--border)]">
           <FolderForm
             projectId={projectId}
+            testSuiteId={testSuiteId}
             onSuccess={() => { onRefresh(); setCreatingRoot(false); }}
             onCancel={() => setCreatingRoot(false)}
           />

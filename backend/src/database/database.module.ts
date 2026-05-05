@@ -27,6 +27,7 @@ import { ApiKey } from '../users/api-key.entity';
 import { ProjectBackup } from '../project-backups/project-backup.entity';
 import { Schedule } from '../scheduler/entities/schedule.entity';
 import { ScheduleExecution } from '../scheduler/entities/schedule-execution.entity';
+import { TestSuite } from '../test-suites/test-suite.entity';
 
 @Module({
   imports: [
@@ -41,7 +42,7 @@ import { ScheduleExecution } from '../scheduler/entities/schedule-execution.enti
           username: config.get('DB_USERNAME', 'testsaurus_dev'),
           password: config.get('DB_PASSWORD', 'testsaurus_dev'),
           database: config.get('DB_NAME', 'testsaurus'),
-          entities: [Project, Folder, TestCase, TestCaseMetadata, Tag, TestRun, TestRunItem, TestRunArtifact, User, ProjectMember, Role, GenerationProfile, KnowledgeDocument, AiChatSession, AiChatMessage, AiChatFeedback, AuditLog, ProjectBackup, CucumberMigrationSkip, PromptVersion, PromptBlock, ApiKey, Schedule, ScheduleExecution],
+          entities: [Project, Folder, TestCase, TestCaseMetadata, Tag, TestRun, TestRunItem, TestRunArtifact, User, ProjectMember, Role, GenerationProfile, KnowledgeDocument, AiChatSession, AiChatMessage, AiChatFeedback, AuditLog, ProjectBackup, CucumberMigrationSkip, PromptVersion, PromptBlock, ApiKey, Schedule, ScheduleExecution, TestSuite],
           migrations: isProduction
             ? [join(process.cwd(), 'dist/src/database/migrations/*.js')]
             : [join(process.cwd(), 'src/database/migrations/*.ts')],

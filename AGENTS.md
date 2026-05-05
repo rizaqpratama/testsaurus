@@ -24,6 +24,12 @@ npm run test
 npm run dev:backend
 npm run dev:frontend
 npm run dev:docs
+
+# TypeScript type checking
+npm run typecheck        # runs tsc --noEmit in each workspace
+# or run directly:
+npx tsc --noEmit         # frontend
+npx tsc --noEmit         # backend
 ```
 
 ## Current Repo State

@@ -4,11 +4,12 @@ import { NotFoundException } from '@nestjs/common';
 import { CACHE_MANAGER } from '@nestjs/cache-manager';
 import { FoldersService, FolderNode } from './folders.service';
 import { Folder } from './folder.entity';
+import { TestSuite } from '../test-suites/test-suite.entity';
 import { AuditLogService } from '../audit-log/audit-log.service';
 
 const fixedDate = new Date('2026-04-30T06:23:55.561Z');
 const mockFolder = (overrides: Partial<Folder> = {}): Folder =>
-  ({ id: 1, name: 'Folder', description: null, background: null, projectId: 10, parentId: null, position: 0, createdAt: fixedDate, updatedAt: fixedDate, ...overrides } as Folder);
+  ({ id: 1, name: 'Folder', description: null, background: null, projectId: 10, testSuiteId: 5, parentId: null, position: 0, createdAt: fixedDate, updatedAt: fixedDate, ...overrides } as Folder);
 
 const mockAuditLog = () => ({
   log: jest.fn(),
@@ -17,6 +18,7 @@ const mockAuditLog = () => ({
 describe('FoldersService', () => {
   let service: FoldersService;
   let repo: any;
+  let suiteRepo: any;
   let cache: { get: jest.Mock; set: jest.Mock; del: jest.Mock };
   let auditLog: ReturnType<typeof mockAuditLog>;
 
@@ -28,6 +30,9 @@ describe('FoldersService', () => {
       remove: jest.fn(),
       create: jest.fn((d) => ({ ...d, id: 1, createdAt: new Date(), updatedAt: new Date() })),
     };
+    suiteRepo = {
+      findOne: jest.fn(),
+    };
     cache = { get: jest.fn().mockResolvedValue(null), set: jest.fn().mockResolvedValue(undefined), del: jest.fn().mockResolvedValue(undefined) };
     auditLog = mockAuditLog();
 
@@ -35,6 +40,7 @@ describe('FoldersService', () => {
       providers: [
         FoldersService,
         { provide: getRepositoryToken(Folder), useValue: repo },
+        { provide: getRepositoryToken(TestSuite), useValue: suiteRepo },
         { provide: CACHE_MANAGER, useValue: cache },
         { provide: AuditLogService, useValue: auditLog },
       ],
@@ -45,7 +51,7 @@ describe('FoldersService', () => {
 
   describe('findTree()', () => {
     it('returns cached tree when available', async () => {
-      const cachedTree: FolderNode[] = [{ id: 1, name: 'Cached', projectId: 10, parentId: null, position: 0, children: [], createdAt: new Date(), updatedAt: new Date() }];
+      const cachedTree: FolderNode[] = [{ id: 1, name: 'Cached', projectId: 10, testSuiteId: 5, parentId: null, position: 0, children: [], createdAt: new Date(), updatedAt: new Date() }];
       cache.get.mockResolvedValueOnce(cachedTree);
 
       const result = await service.findTree(10);

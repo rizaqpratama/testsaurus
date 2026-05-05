@@ -66,7 +66,7 @@ describe('FoldersController', () => {
       const result = await controller.findTree(projectId);
 
       expect(result).toBe(expectedTree);
-      expect(mockService.findTree).toHaveBeenCalledWith(projectId);
+      expect(mockService.findTree).toHaveBeenCalledWith(projectId, undefined);
     });
   });
 

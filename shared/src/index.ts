@@ -9,12 +9,24 @@ export interface Project {
   updatedAt: string | Date;
 }
 
+export interface TestSuite {
+  id: number;
+  name: string;
+  description?: string;
+  projectId: number;
+  position: number;
+  isDefault: boolean;
+  createdAt: string | Date;
+  updatedAt: string | Date;
+}
+
 export interface Folder {
   id: number;
   name: string;
   description?: string;
   background?: string;
   projectId: number;
+  testSuiteId: number;
   parentId: number | null;
   position: number;
   parent?: Folder;

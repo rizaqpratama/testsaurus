@@ -9,6 +9,7 @@ import {
 import { Folder } from '../folders/folder.entity';
 import { TestCase } from '../test-cases/test-case.entity';
 import { Tag } from '../tags/tag.entity';
+import { TestSuite } from '../test-suites/test-suite.entity';
 
 @Entity('projects')
 export class Project {
@@ -41,6 +42,9 @@ export class Project {
 
   @OneToMany(() => Tag, (tag) => tag.project)
   tags: Tag[];
+
+  @OneToMany(() => TestSuite, (ts) => ts.project)
+  testSuites: TestSuite[];
 
   @CreateDateColumn()
   createdAt: Date;

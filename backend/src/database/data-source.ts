@@ -20,6 +20,7 @@ import { CucumberMigrationSkip } from '../cucumber-import/cucumber-migration-ski
 import { PromptVersion } from '../prompt-templates/prompt-version.entity';
 import { PromptBlock } from '../prompt-templates/prompt-block.entity';
 import { ApiKey } from '../users/api-key.entity';
+import { TestSuite } from '../test-suites/test-suite.entity';
 
 export const AppDataSource = new DataSource({
   type: 'postgres',
@@ -50,6 +51,7 @@ export const AppDataSource = new DataSource({
     PromptVersion,
     PromptBlock,
     ApiKey,
+    TestSuite,
   ],
   migrations: ['src/database/migrations/*.ts'],
   synchronize: false,

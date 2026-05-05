@@ -6,6 +6,8 @@ import { useParams } from 'next/navigation';
 import Link from 'next/link';
 import { foldersApi } from '@/lib/api/folders';
 import { testCasesApi } from '@/lib/api/test-cases';
+import { testSuitesApi } from '@/lib/api/test-suites';
+import { useAppStore } from '@/store';
 import type { Folder, TestCase } from '@/types';
 import ProjectTree from '@/components/test-cases/ProjectTree';
 import Button from '@/components/ui/Button';
@@ -14,15 +16,23 @@ import Spinner from '@/components/ui/Spinner';
 export default function TestCasesPage() {
   const params = useParams();
   const projectId = Number(params.projectId);
+  const { selectedTestSuiteIds } = useAppStore();
 
   const [folders, setFolders] = useState<Folder[]>([]);
   const [testCases, setTestCases] = useState<TestCase[]>([]);
   const [loading, setLoading] = useState(true);
 
-  const load = () => {
+  const load = async () => {
     setLoading(true);
+    // Determine selected suite
+    let suiteId: number | undefined = selectedTestSuiteIds[projectId];
+    if (!suiteId) {
+      const suitesRes = await testSuitesApi.list(projectId);
+      const defaultSuite = suitesRes.data.find((s) => s.isDefault);
+      suiteId = defaultSuite?.id;
+    }
     Promise.all([
-      foldersApi.getTree(projectId),
+      foldersApi.getTree(projectId, suiteId),
       testCasesApi.listByProject(projectId, { limit: 1000 }),
     ]).then(([foldersRes, tcRes]) => {
       setFolders(foldersRes.data);
@@ -33,7 +43,9 @@ export default function TestCasesPage() {
 
   useEffect(() => {
     load();
-  }, [projectId]);
+  }, [projectId, selectedTestSuiteIds]);
+
+  const suiteId = selectedTestSuiteIds[projectId];
 
   return (
     <div className="mx-auto flex max-w-6xl flex-col gap-6 px-6 py-8">
@@ -66,7 +78,7 @@ export default function TestCasesPage() {
             <Spinner />
           </div>
         ) : (
-          <ProjectTree folders={folders} testCases={testCases} projectId={projectId} onRefresh={load} />
+          <ProjectTree folders={folders} testCases={testCases} projectId={projectId} testSuiteId={suiteId} onRefresh={load} />
         )}
       </div>
     </div>

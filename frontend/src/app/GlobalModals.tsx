@@ -52,6 +52,7 @@ export default function GlobalModals() {
           <FolderForm
             projectId={(modalPayload as any)?.projectId}
             parentId={(modalPayload as any)?.parentId}
+            testSuiteId={(modalPayload as any)?.testSuiteId}
             folder={activeModal === 'edit-folder' ? (modalPayload as any)?.folder : undefined}
             onSuccess={handleFolderSuccess}
             onCancel={closeModal}

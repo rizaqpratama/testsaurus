@@ -2,10 +2,12 @@
 
 import { useState, useEffect } from 'react';
 import dynamic from 'next/dynamic';
-import { useRouter } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { testCasesApi } from '@/lib/api/test-cases';
 import { tagsApi } from '@/lib/api/tags';
 import { foldersApi } from '@/lib/api/folders';
+import { testSuitesApi } from '@/lib/api/test-suites';
+import { useAppStore } from '@/store';
 import type { TestCase, Tag, Folder } from '@/types';
 import Input from '@/components/ui/Input';
 import Select from '@/components/ui/Select';
@@ -28,6 +30,17 @@ interface TestCaseFormProps {
 
 export default function TestCaseForm({ projectId, testCase, initialFolderId }: TestCaseFormProps) {
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const { selectedTestSuiteIds } = useAppStore();
+  const urlSuiteId = searchParams.get('suiteId');
+  const [suiteId, setSuiteId] = useState<number | undefined>(undefined);
+
+  useEffect(() => {
+    const saved = selectedTestSuiteIds[projectId];
+    if (saved) { setSuiteId(saved); return; }
+    if (urlSuiteId) { const id = Number(urlSuiteId); if (!isNaN(id)) setSuiteId(id); }
+  }, []);
+
   const [title, setTitle] = useState(testCase?.title || '');
   const [content, setContent] = useState(testCase?.content || '');
   const [status, setStatus] = useState(testCase?.status || 'draft');
@@ -38,6 +51,7 @@ export default function TestCaseForm({ projectId, testCase, initialFolderId }: T
 
   const [folders, setFolders] = useState<Folder[]>([]);
   const [tags, setTags] = useState<Tag[]>([]);
+  const [suites, setSuites] = useState<{ id: number; name: string }[]>([]);
   const [completionSteps, setCompletionSteps] = useState<string[]>([]);
   const [embeddedTitles, setEmbeddedTitles] = useState<string[]>([]);
   const [error, setError] = useState('');
@@ -50,15 +64,26 @@ export default function TestCaseForm({ projectId, testCase, initialFolderId }: T
 
 
   useEffect(() => {
-    foldersApi.getTree(projectId).then((r) => {
+    testSuitesApi.list(projectId).then((r) => {
+      setSuites(r.data);
+      if (!suiteId && r.data.length > 0) {
+        const defaultSuite = r.data.find((s: any) => s.isDefault);
+        setSuiteId(defaultSuite?.id ?? r.data[0].id);
+      }
+    });
+  }, [projectId, suiteId]);
+
+  useEffect(() => {
+    if (!suiteId) return;
+    foldersApi.getTree(projectId, suiteId).then((r) => {
       const flat = flattenFolders(r.data);
       setFolders(flat);
-      if (!folderId && flat.length > 0) setFolderId(flat[0].id);
+      setFolderId(flat.length > 0 ? flat[0].id : 0);
     });
     tagsApi.listByProject(projectId).then((r) => setTags(r.data));
     testCasesApi.getSteps(projectId).then((r) => setCompletionSteps(r.data));
     testCasesApi.listEmbedded(projectId).then((r) => setEmbeddedTitles(r.data.map((es) => es.title)));
-  }, [projectId]);
+  }, [projectId, suiteId]);
 
   const flattenFolders = (tree: Folder[], depth = 0): (Folder & { depth: number })[] => {
     return tree.flatMap((f) => [
@@ -72,7 +97,7 @@ export default function TestCaseForm({ projectId, testCase, initialFolderId }: T
     setCreatingFolder(true);
     setFolderError('');
     try {
-      const res = await foldersApi.create(projectId, { name: newFolderName.trim() });
+      const res = await foldersApi.create(projectId, { name: newFolderName.trim(), testSuiteId: suiteId });
       const newFolder = { ...res.data, depth: 0 };
       setFolders((prev) => [...prev, newFolder]);
       setFolderId(res.data.id);
@@ -153,6 +178,22 @@ export default function TestCaseForm({ projectId, testCase, initialFolderId }: T
 
         <div className="flex flex-col gap-1">
           <Select
+            label="Test Suite"
+            value={suiteId ?? ''}
+            onChange={(e) => {
+              const id = Number(e.target.value);
+              setSuiteId(id);
+              setFolderId(0);
+              setFolders([]);
+            }}
+          >
+            <option value="">Select suite...</option>
+            {suites.map((s) => (
+              <option key={s.id} value={s.id}>{s.name}</option>
+            ))}
+          </Select>
+
+          <Select
             label="Folder"
             value={folderId}
             onChange={(e) => setFolderId(Number(e.target.value))}
@@ -232,7 +273,7 @@ export default function TestCaseForm({ projectId, testCase, initialFolderId }: T
 
       <div className="flex flex-col gap-1">
         <div className="flex items-center justify-between">
-          <label className="text-[var(--title-sm)] font-semibold leading-[1.4] text-[var(--ink)]">
+          <label className="text-[var(--title-sm)] font-medium leading-[1.4] text-[var(--ink)]">
             Gherkin Content
           </label>
           <button
@@ -250,7 +291,7 @@ export default function TestCaseForm({ projectId, testCase, initialFolderId }: T
       </div>
 
       <div className="flex flex-col gap-1.5">
-        <label className="text-[var(--title-sm)] font-semibold leading-[1.4] text-[var(--ink)]">Labels</label>
+        <label className="text-[var(--title-sm)] font-medium leading-[1.4] text-[var(--ink)]">Labels</label>
         <TagSelector
           allTags={tags}
           selectedIds={selectedTagIds}

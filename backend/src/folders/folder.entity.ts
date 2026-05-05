@@ -9,6 +9,7 @@ import {
   JoinColumn,
 } from 'typeorm';
 import { Project } from '../projects/project.entity';
+import { TestSuite } from '../test-suites/test-suite.entity';
 import { TestCase } from '../test-cases/test-case.entity';
 
 @Entity('folders')
@@ -31,6 +32,13 @@ export class Folder {
   @ManyToOne(() => Project, (p) => p.folders, { onDelete: 'CASCADE' })
   @JoinColumn({ name: 'projectId' })
   project: Project;
+
+  @Column()
+  testSuiteId: number;
+
+  @ManyToOne(() => TestSuite, (ts) => ts.folders, { onDelete: 'CASCADE' })
+  @JoinColumn({ name: 'testSuiteId' })
+  testSuite: TestSuite;
 
   @Column({ nullable: true, type: 'int' })
   parentId: number;

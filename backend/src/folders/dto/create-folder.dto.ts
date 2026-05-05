@@ -11,6 +11,14 @@ export class CreateFolderDto {
   name: string;
 
   /**
+   * @example 5
+   */
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  testSuiteId?: number;
+
+  /**
    * @example 42
    */
   @IsOptional()

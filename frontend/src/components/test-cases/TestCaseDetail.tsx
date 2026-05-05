@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useState, useCallback, useEffect, useMemo } from 'react';
 import type { TestCase } from '@/types';
 import Badge from '@/components/ui/Badge';
+import ColorBadge from '@/components/ui/Badge';
 import Button from '@/components/ui/Button';
 import { injectTagsIntoContent, compileScenarioOutline, colorizeStep as colorizeStepData, parseSteps, parseStepsWithTables, expandEmbeddedCalls } from '@/lib/gherkin';
 import type { CompiledScenario, ExpandedStep } from '@/lib/gherkin';
@@ -15,14 +16,14 @@ import { testRunsApi } from '@/lib/api/test-runs';
 import { useAppStore } from '@/store';
 
 const STATUS_COLORS: Record<string, string> = {
-  draft: 'rgba(38, 37, 30, 0.4)',
+  draft: '#c08532',
   active: '#1f8a65',
-  deprecated: '#f54e00',
+  deprecated: '#cf2d56',
 };
 
 const PRIORITY_COLORS: Record<string, string> = {
-  low: 'rgba(38, 37, 30, 0.4)',
-  medium: '#9fbbe0',
+  low: '#a09e96',
+  medium: '#c08532',
   high: '#c08532',
   critical: '#cf2d56',
 };
@@ -77,7 +78,7 @@ function colorizeStep(step: string) {
 }
 
 /** Renders a single Gherkin line with full syntax colouring. */
-function renderGherkinLine(line: string, i: number) {
+function renderGherkinLine(line: string, i: number, lineNumber: number) {
   const trimmed = line.trim();
 
   if (trimmed === '') return <div key={i} className="h-3" />;
@@ -85,8 +86,9 @@ function renderGherkinLine(line: string, i: number) {
   // Comment
   if (trimmed.startsWith('#')) {
     return (
-      <div key={i} className="font-mono text-sm leading-6 text-[rgba(38,37,30,0.4)] dark:text-[rgba(242,241,237,0.4)] italic">
-        {line}
+      <div key={i} className="font-mono text-sm leading-6 text-[rgba(38,37,30,0.4)] dark:text-[rgba(242,241,237,0.4)] italic flex gap-3">
+        <span className="w-6 text-right select-none text-[rgba(38,37,30,0.25)] dark:text-[rgba(242,241,237,0.25)] shrink-0">{lineNumber}</span>
+        <span className="flex-1">{line}</span>
       </div>
     );
   }
@@ -94,12 +96,15 @@ function renderGherkinLine(line: string, i: number) {
   // Tags
   if (trimmed.startsWith('@')) {
     return (
-      <div key={i} className="font-mono text-sm leading-6">
-        {trimmed.split(/\s+/).map((t, ti) => (
-          <span key={ti} className={t.startsWith('@') ? 'text-[#f54e00] mr-1.5' : 'text-[var(--muted-foreground)] mr-1.5'}>
-            {t}
-          </span>
-        ))}
+      <div key={i} className="font-mono text-sm leading-6 flex gap-3">
+        <span className="w-6 text-right select-none text-[rgba(38,37,30,0.25)] dark:text-[rgba(242,241,237,0.25)] shrink-0">{lineNumber}</span>
+        <span className="flex-1">
+          {trimmed.split(/\s+/).map((t, ti) => (
+            <span key={ti} className={t.startsWith('@') ? 'text-[#f54e00] mr-1.5' : 'text-[var(--muted-foreground)] mr-1.5'}>
+              {t}
+            </span>
+          ))}
+        </span>
       </div>
     );
   }
@@ -110,9 +115,12 @@ function renderGherkinLine(line: string, i: number) {
     const kw = line.slice(0, colonIdx + 1);
     const rest = line.slice(colonIdx + 1);
     return (
-      <div key={i} className="font-mono text-sm leading-6">
-        <span className="font-bold text-[var(--foreground)]">{kw}</span>
-        <span className="text-[var(--foreground)]">{rest}</span>
+      <div key={i} className="font-mono text-sm leading-6 flex gap-3">
+        <span className="w-6 text-right select-none text-[rgba(38,37,30,0.25)] dark:text-[rgba(242,241,237,0.25)] shrink-0">{lineNumber}</span>
+        <span className="flex-1">
+          <span className="font-bold text-[var(--foreground)]">{kw}</span>
+          <span className="text-[var(--foreground)]">{rest}</span>
+        </span>
       </div>
     );
   }
@@ -120,8 +128,9 @@ function renderGherkinLine(line: string, i: number) {
   // Step lines
   if (/^\s*(Given|When|Then|And|But)\s+/i.test(line)) {
     return (
-      <div key={i} className="font-mono text-sm leading-6 pl-1">
-        {colorizeStep(line)}
+      <div key={i} className="font-mono text-sm leading-6 pl-1 flex gap-3">
+        <span className="w-6 text-right select-none text-[rgba(38,37,30,0.25)] dark:text-[rgba(242,241,237,0.25)] shrink-0">{lineNumber}</span>
+        <span className="flex-1">{colorizeStep(line)}</span>
       </div>
     );
   }
@@ -131,32 +140,45 @@ function renderGherkinLine(line: string, i: number) {
     const raw = trimmed.split('|');
     const cells = raw.slice(1, raw.length - 1);
     return (
-      <div key={i} className="font-mono text-sm leading-6">
-        <span className="text-[rgba(38,37,30,0.35)] dark:text-[rgba(242,241,237,0.35)]">|</span>
-        {cells.map((cell, ci) => (
-          <span key={ci}>
-            <span className="text-[var(--foreground)] px-2">{cell}</span>
-            <span className="text-[rgba(38,37,30,0.35)] dark:text-[rgba(242,241,237,0.35)]">|</span>
-          </span>
-        ))}
+      <div key={i} className="font-mono text-sm leading-6 flex gap-3">
+        <span className="w-6 text-right select-none text-[rgba(38,37,30,0.25)] dark:text-[rgba(242,241,237,0.25)] shrink-0">{lineNumber}</span>
+        <span className="flex-1">
+          <span className="text-[rgba(38,37,30,0.35)] dark:text-[rgba(242,241,237,0.35)]">|</span>
+          {cells.map((cell, ci) => (
+            <span key={ci}>
+              <span className="text-[var(--foreground)] px-2">{cell}</span>
+              <span className="text-[rgba(38,37,30,0.35)] dark:text-[rgba(242,241,237,0.35)]">|</span>
+            </span>
+          ))}
+        </span>
       </div>
     );
   }
 
   // Docstring delimiters
   if (trimmed.startsWith('"""') || trimmed.startsWith('```')) {
-    return <div key={i} className="font-mono text-sm leading-6 text-[#c08532]">{line}</div>;
+    return (
+      <div key={i} className="font-mono text-sm leading-6 text-[#c08532] flex gap-3">
+        <span className="w-6 text-right select-none text-[rgba(38,37,30,0.25)] dark:text-[rgba(242,241,237,0.25)] shrink-0">{lineNumber}</span>
+        <span className="flex-1">{line}</span>
+      </div>
+    );
   }
 
   // Description / fallback
-  return <div key={i} className="font-mono text-sm leading-6 text-[var(--muted-foreground)]">{line}</div>;
+  return (
+    <div key={i} className="font-mono text-sm leading-6 text-[var(--muted-foreground)] flex gap-3">
+      <span className="w-6 text-right select-none text-[rgba(38,37,30,0.25)] dark:text-[rgba(242,241,237,0.25)] shrink-0">{lineNumber}</span>
+      <span className="flex-1">{line}</span>
+    </div>
+  );
 }
 
 /** Full Gherkin block renderer — used for Background and any raw content display. */
 function GherkinBlock({ content, className }: { content: string; className?: string }) {
   return (
-    <div className={`rounded-lg border border-[var(--border)] bg-card px-4 py-3 overflow-x-auto ${className ?? ''}`}>
-      {content.split('\n').map((line, i) => renderGherkinLine(line, i))}
+    <div className="rounded-lg border border-[var(--border)] bg-card px-4 py-3 overflow-x-auto">
+      {content.split('\n').map((line, i) => renderGherkinLine(line, i, i + 1))}
     </div>
   );
 }
@@ -218,14 +240,16 @@ function StepsView({ steps }: { steps: ExpandedStep[] }) {
       {steps.map((s, i) =>
         s.isMissing ? (
           <div key={i}>
-            <div className="font-mono text-sm leading-6 pl-1 text-[#c08532] italic opacity-70">
-              {colorizeStep(s.text)}
+            <div className="font-mono text-sm leading-6 pl-1 text-[#c08532] italic opacity-70 flex gap-3">
+              <span className="w-6 text-right select-none text-[rgba(38,37,30,0.25)] dark:text-[rgba(242,241,237,0.25)] shrink-0">{i + 1}</span>
+              <span className="flex-1">{colorizeStep(s.text)}</span>
             </div>
           </div>
         ) : (
           <div key={i}>
-            <div className="font-mono text-sm leading-6 pl-1">
-              {colorizeStep(s.text)}
+            <div className="font-mono text-sm leading-6 pl-1 flex gap-3">
+              <span className="w-6 text-right select-none text-[rgba(38,37,30,0.25)] dark:text-[rgba(242,241,237,0.25)] shrink-0">{i + 1}</span>
+              <span className="flex-1">{colorizeStep(s.text)}</span>
             </div>
             {s.table && <DataTable rows={s.table} />}
             {s.docString && (
@@ -795,8 +819,8 @@ export default function TestCaseDetail({ testCase, projectId }: TestCaseDetailPr
                 </svg>
               )}
             </button>
-            <Badge label={testCase.status} color={STATUS_COLORS[testCase.status]} />
-            <Badge label={testCase.priority} color={PRIORITY_COLORS[testCase.priority]} />
+            <ColorBadge label={testCase.status} color={STATUS_COLORS[testCase.status]} />
+            <ColorBadge label={testCase.priority} color={PRIORITY_COLORS[testCase.priority]} />
             {testCase.isEmbedded && (
               <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium bg-[#c0a8dd]/15 text-[#6741d9] dark:text-[#c0a8dd] border border-[#c0a8dd]/30">
                 <svg className="w-3 h-3" fill="none" viewBox="0 0 24 24" stroke="currentColor">
