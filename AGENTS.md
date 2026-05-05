@@ -1,4 +1,6 @@
-# Testsaurus — Project Guide
+# Testsaurus — Agent Guide
+
+> **Canonical project guide for all AI agents.** Covers stack, commands, auth, design system, and architecture. For Claude Code deep-dive specifics (entity schemas, DTOs, module scaffolding patterns, Zustand internals), see `CLAUDE.md`.
 
 Testsaurus is a workspace-based QA platform for Gherkin test case management, manual execution, AI-assisted generation, product knowledge retrieval, and project-scoped AI chat.
 
@@ -90,6 +92,17 @@ Current implementation:
 - `/admin/users`
 - `/admin/roles`
 - `/settings`
+
+### Design System Reference
+
+**All UI work MUST reference `DESIGN.md` at repo root.** This file defines the canonical color tokens, typography scale, spacing system, radius scale, and component specs. Before implementing any frontend feature, read `DESIGN.md` and use the project's CSS custom properties (defined in `frontend/src/app/globals.css`).
+
+Key guidelines:
+- **No raw Tailwind colors** (`gray-*`, `red-*`, `indigo-*`, `purple-*`, `orange-*`, `brand-*`). Use `var(--*)` tokens.
+- **No `font-bold`** (700). Maximum weight is `font-semibold` (600).
+- **No `dark:` prefixes**. CSS variables auto-invert in dark mode.
+- **Page width**: `max-w-6xl` for all pages.
+- **Error states**: `bg-[var(--destructive)]/10 text-[var(--destructive)]`.
 
 ### Frontend architecture notes
 

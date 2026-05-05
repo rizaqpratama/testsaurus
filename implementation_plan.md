@@ -2,36 +2,25 @@
 
 RequestFeedback = true
 
-## Goal
-Align `frontend/src/app/globals.css` with `DESIGN.md` by adding missing design tokens and removing direct style patterns that conflict with the token system.
+## Issue Summary
+Activating a prompt version from `/admin/prompts` triggers a transaction rollback in `PromptTemplatesService.activateVersion`.
 
-## Scope
-1. `frontend/src/app/globals.css`
-- Add missing token variables called out in review:
-  - Timeline `--timeline-done`
-  - Full typography scale tokens from `DESIGN.md`
-  - Spacing token scale
-  - Radius token scale (`none/xs/sm/md/lg/xl/pill/full`)
-- Replace font utility mappings to design-intended families:
-  - Display/body family token usage
-  - Mono family set to JetBrains Mono fallback chain
-- Remove/neutralize shadow-driven focus treatment to match hairline-only depth rule.
-- Convert hardcoded CodeMirror syntax hex colors to token-based variables where feasible.
+## Likely Root Cause
+`em.update(PromptVersion, {}, { isActive: false })` uses an empty criteria object. In current TypeORM behavior this can raise an error (empty criteria not allowed), so the transaction rolls back before the target version is activated.
 
-## Out of Scope
-- Component-level JSX refactors outside `globals.css`
-- Broad Tailwind config rewrites unless required for `globals.css` compatibility
-
-## Design Alignment Targets
-- Keep `DESIGN.md` token names as canonical source where possible
-- Preserve existing legacy aliases only when needed for backward compatibility
-- Prefer token references over inline hex values
+## Proposed Changes
+1. Update activation logic to deactivate all rows using a query builder update (safe full-table update) inside the transaction instead of repository `update` with empty criteria.
+2. Keep target activation as scoped update by `id`.
+3. Add/adjust unit test assertions for `activateVersion` to verify both updates are called as intended and prevent regressions.
 
 ## Files To Modify
-- `frontend/src/app/globals.css`
+- `backend/src/prompt-templates/prompt-templates.service.ts`
+- `backend/src/prompt-templates/prompt-templates.service.spec.ts`
+- `task.md` (progress tracking after approval)
 
-## Verification
-1. `globals.css` contains all missing tokens from review findings.
-2. `globals.css` no longer uses shadow-based focus style as the default.
-3. CodeMirror token colors no longer rely on raw hardcoded hex values.
-4. No syntax errors in CSS after edits.
+## Validation Plan
+- Run backend unit test file for prompt templates service.
+- Optionally run a focused backend dev check for prompt activation endpoint behavior.
+
+## Trade-offs
+- Query-builder full-table update is explicit and compatible, but still updates all rows each activation (acceptable for this small admin-managed table).

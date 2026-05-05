@@ -31,3 +31,15 @@ Align project settings UI to `DESIGN.md` tokens and typography system.
 - `frontend/src/components/projects/ProjectGeneralSettings.tsx`
 - `frontend/src/app/projects/[projectId]/settings/members/page.tsx`
 - `frontend/src/app/projects/[projectId]/settings/backup/page.tsx`
+
+## Task
+Fix prompt version activation rollback in backend prompt templates service.
+
+## Status
+- [x] Replaced empty-criteria `em.update(PromptVersion, {}, ...)` with query-builder full-table update.
+- [x] Updated `activateVersion` tests to assert deactivation + target activation behavior.
+- [x] Run targeted backend tests for prompt templates service.
+
+## Files Changed
+- `backend/src/prompt-templates/prompt-templates.service.ts`
+- `backend/src/prompt-templates/prompt-templates.service.spec.ts`

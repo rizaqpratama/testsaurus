@@ -5,6 +5,7 @@ import { useRouter, useParams } from 'next/navigation';
 import Link from 'next/link';
 import { useAppStore } from '@/store';
 import { promptTemplatesApi, PromptVersionDetail, PromptBlockSummary } from '@/lib/api/prompt-templates';
+import Button from '@/components/ui/Button';
 import Spinner from '@/components/ui/Spinner';
 
 export default function AdminPromptDetailPage() {
@@ -55,51 +56,52 @@ export default function AdminPromptDetailPage() {
   if (loading) return <div className="p-8"><Spinner /></div>;
 
   if (!version) {
-    return <div className="p-8 text-muted-foreground">Version not found.</div>;
+    return <div className="p-8 text-[var(--muted-foreground)]">Version not found.</div>;
   }
 
   return (
     <div className="mx-auto max-w-6xl p-8">
       <div className="mb-6 flex items-center gap-3">
-        <Link href="/admin/prompts" className="text-sm text-muted-foreground hover:text-foreground">
+        <Link href="/admin/prompts" className="text-sm text-[var(--muted-foreground)] hover:text-[var(--foreground)]">
           {'<- Prompts'}
         </Link>
-        <span className="text-muted-foreground">/</span>
-        <span className="text-sm font-semibold text-foreground">{version.label}</span>
+        <span className="text-[var(--muted-foreground)]">/</span>
+        <span className="text-sm font-semibold text-[var(--foreground)]">{version.label}</span>
         {version.isActive && (
-          <span className="inline-flex items-center rounded px-2 py-0.5 text-xs font-medium bg-[var(--success-bg)] text-[var(--success-text)]">
+          <span className="inline-flex items-center rounded px-2 py-0.5 text-[13px] font-medium bg-[var(--semantic-success)]/10 text-[var(--semantic-success)]">
             Active
           </span>
         )}
       </div>
 
       {error && (
-        <div className="mb-4 rounded border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive">
+        <div className="mb-4 rounded bg-[var(--destructive)]/10 px-3 py-2 text-sm text-[var(--destructive)]">
           {error}
         </div>
       )}
 
       <div className="space-y-6">
         {version.blocks.map((block) => (
-          <div key={block.id} className="overflow-hidden rounded-lg border border-border">
-            <div className="flex items-center justify-between border-b border-border bg-muted px-4 py-2">
-              <span className="text-xs font-mono font-semibold text-foreground">{block.key}</span>
+          <div key={block.id} className="overflow-hidden rounded-lg border border-[var(--border)]">
+            <div className="flex items-center justify-between border-b border-[var(--border)] bg-[var(--surface-100)] px-4 py-2">
+              <span className="text-[13px] font-mono font-semibold text-[var(--foreground)]">{block.key}</span>
               <div className="flex items-center gap-2">
-                {saved === block.id && <span className="text-xs text-[var(--success-text)]">Saved</span>}
-                <button
+                {saved === block.id && <span className="text-[13px] text-[var(--semantic-success)]">Saved</span>}
+                <Button
+                  variant="cta"
+                  size="xs"
                   onClick={() => handleSave(block)}
                   disabled={saving === block.id || drafts[block.id] === block.content}
-                  className="rounded bg-brand-600 px-2.5 py-1 text-xs text-white hover:bg-brand-700 disabled:opacity-50"
                 >
                   {saving === block.id ? 'Saving...' : 'Save'}
-                </button>
+                </Button>
               </div>
             </div>
             <textarea
               value={drafts[block.id] ?? block.content}
               onChange={(e) => setDrafts((prev) => ({ ...prev, [block.id]: e.target.value }))}
               rows={Math.max(6, (drafts[block.id] ?? block.content).split('\n').length + 2)}
-              className="w-full resize-y bg-background px-4 py-3 font-mono text-sm text-foreground focus:outline-none"
+              className="w-full resize-y bg-[var(--surface-card)] px-4 py-3 font-mono text-sm text-[var(--foreground)] focus:outline-none focus:ring-2 focus:ring-[var(--ring)]/20"
             />
           </div>
         ))}
