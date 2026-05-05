@@ -1,18 +1,19 @@
 'use client';
 
 import { useState, useEffect } from 'react';
+import { useRouter } from 'next/navigation';
 import { Plus } from 'lucide-react';
 import { projectsApi } from '@/lib/api/projects';
 import type { Project } from '@/types';
 import { useAppStore } from '@/store';
 import Button from '@/components/ui/Button';
 import EmptyState from '@/components/ui/EmptyState';
-import Link from 'next/link';
 
 export default function ProjectsPage() {
+  const router = useRouter();
   const [projects, setProjects] = useState<Project[]>([]);
   const [loading, setLoading] = useState(true);
-  const { openModal, projectsVersion } = useAppStore();
+  const { openModal, setActiveProject, projectsVersion } = useAppStore();
 
   const load = () => {
     setLoading(true);
@@ -59,14 +60,14 @@ export default function ProjectsPage() {
       ) : (
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
           {projects.map((p) => (
-            <Link
+            <button
               key={p.id}
-              href={`/projects/${p.id}/test-cases`}
-              className="bg-[var(--card)] border border-[var(--border)] rounded-xl p-5 hover:shadow-md transition-shadow group"
+              onClick={() => { setActiveProject(p.id); router.push(`/projects/${p.id}/test-cases`); }}
+              className="bg-[var(--card)] border border-[var(--border)] rounded-xl p-5 text-left hover:border-[var(--accent)] transition-colors group w-full"
             >
               <div className="flex items-start gap-3">
                 <span
-                  className="w-10 h-10 rounded-lg shrink-0 flex items-center justify-center text-[var(--accent-foreground)] font-bold text-lg"
+                  className="w-10 h-10 rounded-lg shrink-0 flex items-center justify-center text-[var(--accent-foreground)] font-semibold text-lg"
                   style={{ backgroundColor: p.color }}
                 >
                   {p.name[0].toUpperCase()}
@@ -78,12 +79,12 @@ export default function ProjectsPage() {
                   {p.description && (
                     <p className="text-sm text-[var(--muted-foreground)] mt-1 line-clamp-2">{p.description}</p>
                   )}
-                  <p className="text-xs text-[var(--muted-foreground)] mt-2 opacity-60">
+                  <p className="text-[13px] text-[var(--muted-foreground)] mt-2 opacity-60">
                     Created {new Date(p.createdAt).toLocaleDateString()}
                   </p>
                 </div>
               </div>
-            </Link>
+            </button>
           ))}
         </div>
       )}

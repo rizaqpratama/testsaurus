@@ -15,24 +15,30 @@ import { FileInterceptor } from '@nestjs/platform-express';
 import { memoryStorage } from 'multer';
 import { Response } from 'express';
 import { ProjectBackupsService } from './project-backups.service';
-import { SuperAdminGuard } from '../common/guards/super-admin.guard';
+import { AuthGuard } from '../common/guards/auth.guard';
+import { ProjectScopeGuard } from '../common/guards/project-scope.guard';
+import { RequireScope } from '../common/decorators/require-scope.decorator';
+import { Scope } from '../common/scopes';
 
 @Controller('projects/:projectId')
-@UseGuards(SuperAdminGuard)
+@UseGuards(AuthGuard, ProjectScopeGuard)
 export class ProjectBackupsController {
   constructor(private readonly service: ProjectBackupsService) {}
 
   @Get('backups')
+  @RequireScope(Scope.MANAGE_PROJECT_BACKUPS)
   list(@Param('projectId', ParseIntPipe) projectId: number) {
     return this.service.list(projectId);
   }
 
   @Post('backups')
+  @RequireScope(Scope.MANAGE_PROJECT_BACKUPS)
   create(@Param('projectId', ParseIntPipe) projectId: number) {
     return this.service.createBackup(projectId, 'manual');
   }
 
   @Delete('backups/:backupId')
+  @RequireScope(Scope.MANAGE_PROJECT_BACKUPS)
   remove(
     @Param('projectId', ParseIntPipe) projectId: number,
     @Param('backupId', ParseIntPipe) backupId: number,
@@ -41,6 +47,7 @@ export class ProjectBackupsController {
   }
 
   @Get('backups/:backupId/download')
+  @RequireScope(Scope.MANAGE_PROJECT_BACKUPS)
   async download(
     @Param('projectId', ParseIntPipe) projectId: number,
     @Param('backupId', ParseIntPipe) backupId: number,
@@ -57,6 +64,7 @@ export class ProjectBackupsController {
 
   @Post('restore/validate')
   @UseInterceptors(FileInterceptor('file', { storage: memoryStorage() }))
+  @RequireScope(Scope.MANAGE_PROJECT_BACKUPS)
   validate(
     @Param('projectId', ParseIntPipe) projectId: number,
     @UploadedFile() file?: Express.Multer.File,
@@ -67,6 +75,7 @@ export class ProjectBackupsController {
 
   @Post('restore')
   @UseInterceptors(FileInterceptor('file', { storage: memoryStorage() }))
+  @RequireScope(Scope.RESTORE_PROJECT_BACKUPS)
   restore(
     @Param('projectId', ParseIntPipe) projectId: number,
     @UploadedFile() file?: Express.Multer.File,

@@ -1,9 +1,9 @@
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
-import { ScheduleModule } from '@nestjs/schedule';
 import { ProjectBackup } from './project-backup.entity';
 import { ProjectBackupsController } from './project-backups.controller';
 import { ProjectBackupsService } from './project-backups.service';
+import { ProjectBackupExecutor } from './project-backup-executor';
 import { Project } from '../projects/project.entity';
 import { Folder } from '../folders/folder.entity';
 import { TestCase } from '../test-cases/test-case.entity';
@@ -26,7 +26,6 @@ import { EmbeddingModule } from '../embedding/embedding.module';
 
 @Module({
   imports: [
-    ScheduleModule.forRoot(),
     TypeOrmModule.forFeature([
       ProjectBackup,
       Project,
@@ -51,6 +50,7 @@ import { EmbeddingModule } from '../embedding/embedding.module';
     EmbeddingModule,
   ],
   controllers: [ProjectBackupsController],
-  providers: [ProjectBackupsService],
+  providers: [ProjectBackupsService, ProjectBackupExecutor],
+  exports: [ProjectBackupsService],
 })
 export class ProjectBackupsModule {}

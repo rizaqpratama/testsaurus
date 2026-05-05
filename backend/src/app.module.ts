@@ -21,6 +21,7 @@ import { AuditLogModule } from './audit-log/audit-log.module';
 import { CucumberImportModule } from './cucumber-import/cucumber-import.module';
 import { PromptTemplatesModule } from './prompt-templates/prompt-templates.module';
 import { ProjectBackupsModule } from './project-backups/project-backups.module';
+import { SchedulerModule } from './scheduler/scheduler.module';
 
 @Module({
   controllers: [AppController],
@@ -34,6 +35,7 @@ import { ProjectBackupsModule } from './project-backups/project-backups.module';
     EmbeddingModule,
     JiraModule,
     CucumberImportModule,
+    SchedulerModule,
     ProjectBackupsModule,
     GenerationProfilesModule,
     ProductKnowledgeModule,

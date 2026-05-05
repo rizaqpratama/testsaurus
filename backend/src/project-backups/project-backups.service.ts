@@ -1,5 +1,4 @@
 import { BadRequestException, Injectable, Logger, NotFoundException } from '@nestjs/common';
-import { Cron, CronExpression } from '@nestjs/schedule';
 import { InjectRepository } from '@nestjs/typeorm';
 import { createHash, randomUUID } from 'crypto';
 import * as JSZip from 'jszip';
@@ -353,17 +352,6 @@ export class ProjectBackupsService {
     }
   }
 
-  @Cron(CronExpression.EVERY_MINUTE)
-  async runScheduledBackups(): Promise<void> {
-    if (!this.isEnabled('BACKUP_AUTO_ENABLED')) return;
-    const intervalMinutes = this.getNumber('BACKUP_INTERVAL_MINUTES', 60);
-    const last = await this.backupRepo.findOne({ where: { trigger: 'scheduled', status: 'completed' }, order: { completedAt: 'DESC' } });
-    if (last?.completedAt && Date.now() - last.completedAt.getTime() < intervalMinutes * 60_000) return;
-    for (const project of await this.projectRepo.find({ order: { id: 'ASC' } })) {
-      try { await this.createBackup(project.id, 'scheduled'); } catch (error: any) { this.logger.error(`Scheduled backup failed for ${project.id}: ${error?.message ?? error}`); }
-    }
-  }
-
   private async buildZip(projectId: number) {
     this.logger.log(`Build zip start: projectId=${projectId}`);
     const bundle = await this.collectBundle(projectId);
@@ -596,10 +584,6 @@ export class ProjectBackupsService {
 
   private safeName(value: string) {
     return value.replace(/[^a-zA-Z0-9._-]+/g, '-').replace(/-+/g, '-').replace(/^-|-$/g, '') || 'file';
-  }
-
-  private isEnabled(name: string) {
-    return ['1', 'true', 'yes', 'on'].includes(String(process.env[name] || '').toLowerCase());
   }
 
   private getNumber(name: string, fallback: number) {
