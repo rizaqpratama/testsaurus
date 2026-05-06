@@ -9,12 +9,24 @@ export interface Project {
   updatedAt: string | Date;
 }
 
+export interface TestSuite {
+  id: number;
+  name: string;
+  description?: string;
+  projectId: number;
+  position: number;
+  isDefault: boolean;
+  createdAt: string | Date;
+  updatedAt: string | Date;
+}
+
 export interface Folder {
   id: number;
   name: string;
   description?: string;
   background?: string;
   projectId: number;
+  testSuiteId: number;
   parentId: number | null;
   position: number;
   parent?: Folder;
@@ -141,6 +153,66 @@ export interface PaginatedResponse<T> {
 export interface ApiResponse<T> {
   data: T;
   meta: { timestamp: string };
+}
+
+export type ProjectBackupTrigger = 'manual' | 'scheduled';
+export type ProjectBackupStatus = 'pending' | 'completed' | 'failed';
+
+export interface ProjectBackupRecord {
+  id: number;
+  projectId: number;
+  trigger: ProjectBackupTrigger;
+  status: ProjectBackupStatus;
+  filename: string;
+  storageKey: string | null;
+  sizeBytes: number | null;
+  checksumSha256: string | null;
+  startedAt: string | Date;
+  completedAt: string | Date | null;
+  errorSummary: string | null;
+  createdAt: string | Date;
+  updatedAt: string | Date;
+}
+
+export interface ProjectBackupManifest {
+  schemaVersion: number;
+  appVersion: string;
+  createdAt: string;
+  sourceProject: {
+    id: number;
+    name: string;
+    slug: string;
+  };
+  sections: Record<string, number>;
+  files: Array<{
+    path: string;
+    size: number;
+    sha256: string;
+  }>;
+}
+
+export interface ProjectBackupValidationResult {
+  schemaVersion: number;
+  sourceProjectName: string;
+  targetProjectId: number;
+  targetProjectName: string;
+  sections: Record<string, number>;
+  unmatchedMemberEmails: string[];
+  unmatchedChatUserEmails: string[];
+  missingRoleNames: string[];
+  missingFiles: string[];
+  warnings: string[];
+  canRestore: boolean;
+}
+
+export interface ProjectBackupRestoreResult {
+  projectId: number;
+  projectName: string;
+  restoredBackupId?: number | null;
+  restoredAt: string;
+  warnings: string[];
+  skippedMemberEmails: string[];
+  skippedChatUserEmails: string[];
 }
 
 // TEMPORARY: Cucumber Studio import types — remove after migration is complete.

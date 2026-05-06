@@ -24,7 +24,7 @@ function ReferenceChips({
           href={`/projects/${projectId}/test-cases/${reference.id}`}
           onClick={onNavigate}
           title={reference.title}
-          className="inline-flex items-center rounded-full border border-brand-200 bg-brand-50 px-2 py-0.5 text-[11px] font-medium text-brand-700 transition-colors hover:bg-brand-100 dark:border-brand-700/40 dark:bg-brand-900/30 dark:text-brand-300 dark:hover:bg-brand-800/40"
+          className="inline-flex items-center rounded-full border px-2 py-0.5 text-[11px] font-medium transition-colors border-[var(--accent)]/20 bg-[var(--accent)]/10 text-[var(--accent)] hover:bg-[var(--accent)]/20"
         >
           {reference.refId}
         </Link>
@@ -52,7 +52,7 @@ function KnowledgeReferenceChips({
           href={`/projects/${projectId}/knowledge/${reference.id}`}
           onClick={onNavigate}
           title={reference.name}
-          className="inline-flex items-center gap-1 rounded-full border border-teal-200 bg-teal-50 px-2 py-0.5 text-[11px] font-medium text-teal-700 transition-colors hover:bg-teal-100 dark:border-teal-700/40 dark:bg-teal-900/30 dark:text-teal-300 dark:hover:bg-teal-800/40"
+          className="inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-medium transition-colors border-[var(--chart-2)]/20 bg-[var(--chart-2)]/10 text-[var(--chart-2)] hover:bg-[var(--chart-2)]/20"
         >
           <span>⬡</span>
           {reference.name}
@@ -79,8 +79,8 @@ export default function MessageBubble({
         className={cn(
           'rounded-2xl px-3 py-2 text-sm',
           isUser
-            ? 'max-w-[85%] rounded-br-sm bg-brand-600 text-white leading-relaxed'
-            : 'w-full rounded-bl-sm bg-gray-100 text-gray-900 dark:bg-gray-800 dark:text-gray-100',
+            ? 'max-w-[85%] rounded-br-sm bg-[var(--accent)] text-[var(--card)] leading-relaxed'
+            : 'w-full rounded-bl-sm bg-[var(--surface-200)] text-[var(--foreground)]',
         )}
       >
         {isUser ? (

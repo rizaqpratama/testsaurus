@@ -6,14 +6,19 @@ const config: Config = {
   darkMode: 'class',
   theme: {
     extend: {
+      fontFamily: {
+        sans: ['var(--font-body)', 'system-ui', 'Helvetica Neue', 'Helvetica', 'Arial', 'sans-serif'],
+        display: ['var(--font-display)', 'system-ui', 'Helvetica Neue', 'Helvetica', 'Arial', 'sans-serif'],
+        mono: ['var(--font-code)', 'Fira Code', 'monospace'],
+      },
       colors: {
         brand: {
-          50:  '#f5f3ff',
-          100: '#ede9fe',
-          500: '#6366f1',
-          600: '#4f46e5',
-          700: '#4338ca',
-          800: '#3730a3',
+          50: '#fff4ee',
+          100: '#ffe6d9',
+          500: '#f54e00',
+          600: '#d04200',
+          700: '#ab3600',
+          800: '#872b00',
         },
         background: 'var(--background)',
         foreground: 'var(--foreground)',

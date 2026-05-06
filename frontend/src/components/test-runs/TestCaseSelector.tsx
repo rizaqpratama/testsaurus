@@ -63,6 +63,8 @@ function FolderGroup({
           type="button"
           onClick={() => setExpanded((v) => !v)}
           className="text-gray-400 hover:text-gray-600 dark:hover:text-gray-300"
+          data-testid={`testcase-selector-folder-${folder.id}-toggle`}
+          aria-label={expanded ? 'Collapse folder' : 'Expand folder'}
         >
           <svg
             xmlns="http://www.w3.org/2000/svg"
@@ -86,6 +88,8 @@ function FolderGroup({
             checked={allChecked}
             ref={(el) => { if (el) el.indeterminate = someChecked && !allChecked; }}
             onChange={() => onToggleFolder(folderIds)}
+            data-testid={`testcase-selector-folder-${folder.id}-checkbox`}
+            aria-label={`Select all in folder ${folder.name}`}
           />
         )}
         <span className="text-sm font-medium text-gray-700 dark:text-gray-300 flex-1 select-none" onClick={() => setExpanded((v) => !v)}>
@@ -109,6 +113,7 @@ function FolderGroup({
                 className="rounded border-gray-300 dark:border-gray-600"
                 checked={selected.has(tc.id)}
                 onChange={() => onToggle(tc.id)}
+                data-testid={`testcase-selector-tc-${tc.id}`}
               />
               <span className="text-xs text-gray-400 font-mono">{tc.refId}</span>
               <span className="text-sm text-gray-700 dark:text-gray-300 truncate">{tc.title}</span>
@@ -233,11 +238,13 @@ export default function TestCaseSelector({ folders, testCases, selected, onChang
             onChange={(e) => setNameQuery(e.target.value)}
             placeholder="Filter by test name, ref, or folder…"
             className="w-full rounded border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 px-2 py-1.5 text-sm text-gray-700 dark:text-gray-300 focus:outline-none focus:ring-1 focus:ring-indigo-500"
+            data-testid="testcase-selector-name-filter"
           />
           <select
             value={folderFilter}
             onChange={(e) => setFolderFilter(e.target.value)}
             className="w-full rounded border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 px-2 py-1.5 text-sm text-gray-700 dark:text-gray-300 focus:outline-none focus:ring-1 focus:ring-indigo-500"
+            data-testid="testcase-selector-folder-filter"
           >
             <option value="all">All folders</option>
             {folders.map((f) => (
@@ -270,6 +277,8 @@ export default function TestCaseSelector({ folders, testCases, selected, onChang
                       setTagFilters((prev) => prev.filter((t) => t !== tag));
                     }}
                     className="leading-none hover:opacity-70"
+                    data-testid={`testcase-selector-tag-remove-${tag}`}
+                    aria-label={`Remove tag filter ${tag}`}
                   >
                     ×
                   </button>
@@ -331,6 +340,7 @@ export default function TestCaseSelector({ folders, testCases, selected, onChang
               setTagOpen(false);
             }}
             className="text-xs text-indigo-600 dark:text-indigo-400 hover:underline"
+            data-testid="testcase-selector-clear-filters"
           >
             Clear filters
           </button>
@@ -343,6 +353,7 @@ export default function TestCaseSelector({ folders, testCases, selected, onChang
           type="button"
           onClick={handleSelectAll}
           className="text-xs text-blue-600 dark:text-blue-400 hover:underline"
+          data-testid="testcase-selector-toggle-visible"
         >
           {selectedVisibleCount === filteredTestCases.length && filteredTestCases.length > 0
             ? 'Deselect visible'

@@ -14,14 +14,14 @@ function CodeBlock({ language, children }: { language: string; children: string 
   };
 
   return (
-    <div className="my-2 overflow-hidden rounded-lg border border-gray-200 text-xs dark:border-gray-700">
-      <div className="flex items-center justify-between border-b border-gray-200 bg-gray-100 px-3 py-1.5 dark:border-gray-700 dark:bg-gray-800">
-        <span className="font-mono text-[10px] text-gray-500 dark:text-gray-400">
+    <div className="my-2 overflow-hidden rounded-lg border text-xs border-[var(--border)]">
+      <div className="flex items-center justify-between border-b border-[var(--border)] bg-[var(--surface-200)] px-3 py-1.5">
+        <span className="font-mono text-[10px] text-[var(--muted-foreground)]">
           {language || 'code'}
         </span>
         <button
           onClick={handleCopy}
-          className="flex items-center gap-1 text-[10px] text-gray-500 transition-colors hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-200"
+          className="flex items-center gap-1 text-[10px] text-[var(--muted-foreground)] transition-colors hover:text-[var(--foreground)]"
         >
           {copied ? (
             <>
@@ -40,8 +40,8 @@ function CodeBlock({ language, children }: { language: string; children: string 
           )}
         </button>
       </div>
-      <pre className="overflow-x-auto bg-gray-50 p-3 leading-relaxed dark:bg-gray-950">
-        <code className="whitespace-pre font-mono text-gray-800 dark:text-gray-200">{children}</code>
+      <pre className="overflow-x-auto bg-[var(--surface-100)] p-3 leading-relaxed">
+        <code className="whitespace-pre font-mono text-[var(--foreground)]">{children}</code>
       </pre>
     </div>
   );
@@ -60,7 +60,7 @@ export default function MarkdownContent({ content }: { content: string }) {
         },
         code({ children }) {
           return (
-            <code className="rounded bg-gray-100 px-1.5 py-0.5 font-mono text-[11px] text-gray-800 dark:bg-gray-800 dark:text-gray-200">
+            <code className="rounded bg-[var(--surface-200)] px-1.5 py-0.5 font-mono text-[11px] text-[var(--foreground)]">
               {children}
             </code>
           );
@@ -81,16 +81,16 @@ export default function MarkdownContent({ content }: { content: string }) {
           return <strong className="font-semibold">{children}</strong>;
         },
         h1({ children }) {
-          return <h1 className="mb-2 mt-3 text-base font-bold first:mt-0">{children}</h1>;
+          return <h1 className="mb-2 mt-3 text-base font-semibold first:mt-0">{children}</h1>;
         },
         h2({ children }) {
-          return <h2 className="mb-1.5 mt-3 text-sm font-bold first:mt-0">{children}</h2>;
+          return <h2 className="mb-1.5 mt-3 text-sm font-semibold first:mt-0">{children}</h2>;
         },
         h3({ children }) {
           return <h3 className="mb-1 mt-2 text-sm font-semibold first:mt-0">{children}</h3>;
         },
         hr() {
-          return <hr className="my-3 border-gray-200 dark:border-gray-700" />;
+          return <hr className="my-3 border-[var(--border)]" />;
         },
       }}
     >

@@ -12,23 +12,23 @@ const STATUS_LABELS: Record<string, string> = {
 };
 
 const STATUS_COLORS: Record<string, string> = {
-  not_started: 'bg-gray-100 text-gray-600 dark:bg-gray-800 dark:text-gray-400',
-  in_progress: 'bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-400',
-  completed: 'bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400',
+  not_started: 'bg-[var(--surface-400)] text-[var(--muted-foreground)]',
+  in_progress: 'bg-[var(--chart-4)]/20 text-[var(--chart-4)]',
+  completed: 'bg-[var(--chart-2)]/20 text-[var(--chart-2)]',
 };
 
 const EXEC_COLORS: Record<ExecutionStatus, string> = {
-  passed: 'bg-green-500',
-  failed: 'bg-red-500',
-  error: 'bg-orange-500',
-  skipped: 'bg-yellow-500',
-  other: 'bg-purple-500',
-  not_executed: 'bg-gray-300 dark:bg-gray-600',
+  passed: 'bg-[var(--chart-2)]',
+  failed: 'bg-[var(--destructive)]',
+  error: 'bg-[var(--gold)]',
+  skipped: 'bg-[var(--chart-3)]',
+  other: 'bg-[var(--chart-3)]',
+  not_executed: 'bg-[var(--surface-500)]',
 };
 
 function RunProgress({ items }: { items: TestRun['items'] }) {
   const total = items.length;
-  if (total === 0) return <span className="text-xs text-gray-400">No test cases</span>;
+  if (total === 0) return <span className="text-xs text-[var(--muted-foreground)]">No test cases</span>;
 
   const counts = items.reduce(
     (acc, item) => {
@@ -42,15 +42,15 @@ function RunProgress({ items }: { items: TestRun['items'] }) {
 
   return (
     <div className="space-y-1">
-      <div className="flex items-center justify-between text-xs text-gray-500 dark:text-gray-400">
+      <div className="flex items-center justify-between text-xs text-[var(--muted-foreground)]">
         <span>{executed}/{total} executed</span>
         <span className="flex gap-2">
-          {counts.passed ? <span className="text-green-600">{counts.passed} passed</span> : null}
-          {counts.failed ? <span className="text-red-600">{counts.failed} failed</span> : null}
-          {counts.error ? <span className="text-orange-600">{counts.error} error</span> : null}
+          {counts.passed ? <span className="text-[var(--chart-2)]">{counts.passed} passed</span> : null}
+          {counts.failed ? <span className="text-[var(--destructive)]">{counts.failed} failed</span> : null}
+          {counts.error ? <span className="text-[var(--gold)]">{counts.error} error</span> : null}
         </span>
       </div>
-      <div className="flex h-1.5 w-full overflow-hidden rounded-full bg-gray-200 dark:bg-gray-700">
+      <div className="flex h-1.5 w-full overflow-hidden rounded-full bg-[var(--surface-400)]">
         {(Object.entries(EXEC_COLORS) as [ExecutionStatus, string][]).map(([status, color]) =>
           counts[status] ? (
             <div
@@ -75,8 +75,8 @@ export default function TestRunList({ runs, projectId, onDelete }: Props) {
   if (runs.length === 0) {
     return (
       <div className="flex flex-col items-center justify-center py-16 text-center">
-        <p className="text-sm font-semibold text-gray-900 dark:text-gray-100">No test runs yet</p>
-        <p className="text-sm text-gray-500 mt-1">Create your first test run to start executing tests.</p>
+        <p className="text-sm font-semibold text-[var(--foreground)]">No test runs yet</p>
+        <p className="text-sm text-[var(--muted-foreground)] mt-1">Create your first test run to start executing tests.</p>
       </div>
     );
   }
@@ -86,14 +86,14 @@ export default function TestRunList({ runs, projectId, onDelete }: Props) {
       {runs.map((run) => (
         <div
           key={run.id}
-          className="rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 p-4 hover:border-gray-300 dark:hover:border-gray-600 transition-colors"
+          className="rounded-lg border border-[var(--border)] bg-[var(--card)] p-4 hover:border-[var(--border-medium)] transition-colors"
         >
           <div className="flex items-start justify-between gap-3">
             <div className="flex-1 min-w-0">
               <div className="flex items-center gap-2 mb-1">
                 <Link
                   href={`/projects/${projectId}/test-runs/${run.id}`}
-                  className="font-medium text-gray-900 dark:text-gray-100 hover:underline truncate"
+                  className="font-medium text-[var(--foreground)] hover:underline truncate"
                 >
                   {run.name}
                 </Link>
@@ -102,7 +102,7 @@ export default function TestRunList({ runs, projectId, onDelete }: Props) {
                 </span>
               </div>
               {run.description && (
-                <p className="text-sm text-gray-500 dark:text-gray-400 mb-2 truncate">{run.description}</p>
+                <p className="text-sm text-[var(--muted-foreground)] mb-2 truncate">{run.description}</p>
               )}
               <RunProgress items={run.items} />
             </div>
@@ -112,8 +112,10 @@ export default function TestRunList({ runs, projectId, onDelete }: Props) {
                 variant="ghost"
                 size="icon-sm"
                 onClick={() => onDelete(run.id)}
-                className="text-gray-400 hover:text-red-500"
+                className="text-[var(--muted-foreground)] hover:text-[var(--destructive)]"
                 title="Delete run"
+                data-testid={`test-run-delete-${run.id}`}
+                aria-label="Delete test run"
               >
                 <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                   <path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/><line x1="10" x2="10" y1="11" y2="17"/><line x1="14" x2="14" y1="11" y2="17"/>
@@ -121,7 +123,7 @@ export default function TestRunList({ runs, projectId, onDelete }: Props) {
               </Button>
             </div>
           </div>
-          <div className="mt-2 text-xs text-gray-400 dark:text-gray-500">
+          <div className="mt-2 text-xs text-[var(--muted-foreground)]">
             Created {new Date(run.createdAt).toLocaleDateString()}
           </div>
         </div>

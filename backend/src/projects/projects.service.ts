@@ -13,6 +13,7 @@ import { TestRun } from '../test-runs/test-run.entity';
 import { TestRunItem } from '../test-runs/test-run-item.entity';
 import { Tag } from '../tags/tag.entity';
 import { Folder } from '../folders/folder.entity';
+import { TestSuite } from '../test-suites/test-suite.entity';
 import { CreateProjectDto } from './dto/create-project.dto';
 import { UpdateProjectDto } from './dto/update-project.dto';
 import { User } from '../users/user.entity';
@@ -32,6 +33,8 @@ export class ProjectsService {
     private readonly tagRepo: Repository<Tag>,
     @InjectRepository(Folder)
     private readonly folderRepo: Repository<Folder>,
+    @InjectRepository(TestSuite)
+    private readonly suiteRepo: Repository<TestSuite>,
     @Inject(CACHE_MANAGER) private readonly cache: Cache,
   ) {}
 
@@ -73,6 +76,17 @@ export class ProjectsService {
     }
     const project = this.repo.create({ ...dto, slug });
     const saved = await this.repo.save(project);
+
+    // Auto-create default test suite for the project
+    const defaultSuite = this.suiteRepo.create({
+      name: 'Default TestSuite',
+      description: 'Default test suite',
+      projectId: saved.id,
+      position: 0,
+      isDefault: true,
+    });
+    await this.suiteRepo.save(defaultSuite);
+
     await this.bumpProjectsGen();
     return saved;
   }

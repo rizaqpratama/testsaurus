@@ -9,9 +9,10 @@ import { TestCasesModule } from '../test-cases/test-cases.module';
 import { CucumberMigrationSkip } from './cucumber-migration-skip.entity';
 import { TestCaseMetadata } from '../test-cases/test-case-metadata.entity';
 import { TestCase } from '../test-cases/test-case.entity';
+import { UsersModule } from '../users/users.module';
 
 @Module({
-  imports: [ConfigModule, TestCasesModule, TypeOrmModule.forFeature([CucumberMigrationSkip, TestCaseMetadata, TestCase])],
+  imports: [ConfigModule, TestCasesModule, UsersModule, TypeOrmModule.forFeature([CucumberMigrationSkip, TestCaseMetadata, TestCase])],
   providers: [CucumberImportService],
   controllers: [CucumberImportController],
 })

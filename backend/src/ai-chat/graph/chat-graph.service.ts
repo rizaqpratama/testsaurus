@@ -1,0 +1,330 @@
+import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import { PostgresSaver } from '@langchain/langgraph-checkpoint-postgres';
+import { MemorySaver } from '@langchain/langgraph-checkpoint';
+import { Command } from '@langchain/langgraph';
+import { ChatGoogleGenerativeAI } from '@langchain/google-genai';
+import { HumanMessage, AIMessageChunk, BaseMessage } from '@langchain/core/messages';
+import { DataSource } from 'typeorm';
+import { EmbeddingService } from '../../embedding/embedding.service';
+import { ProductKnowledgeService } from '../../product-knowledge/product-knowledge.service';
+import { AiGenerationService } from '../../ai-generation/ai-generation.service';
+import { FoldersService } from '../../folders/folders.service';
+import { GenerationProfilesService } from '../../generation-profiles/generation-profiles.service';
+import { JiraService } from '../../jira/jira.service';
+import { TestCasesService } from '../../test-cases/test-cases.service';
+import { buildChatGraph } from './chat-graph';
+import { makeChatTools, ChatToolConfigurable } from './chat-tools';
+import { AiChatMessage } from '../ai-chat-message.entity';
+import { StreamEvent, PendingProposalsPayload } from '../ai-chat.service';
+
+const MODEL = 'gemini-2.0-flash';
+const SUMMARY_THRESHOLD = 24;
+const RECENT_KEEP = 10;
+
+@Injectable()
+export class ChatGraphService implements OnModuleInit {
+  private readonly logger = new Logger(ChatGraphService.name);
+  private graph!: ReturnType<typeof buildChatGraph>;
+  private checkpointer!: PostgresSaver | MemorySaver;
+  private llm!: ChatGoogleGenerativeAI;
+  private initialized = false;
+
+  constructor(
+    private readonly config: ConfigService,
+    private readonly dataSource: DataSource,
+    private readonly embeddingService: EmbeddingService,
+    private readonly knowledgeService: ProductKnowledgeService,
+    private readonly aiGenerationService: AiGenerationService,
+    private readonly foldersService: FoldersService,
+    private readonly profilesService: GenerationProfilesService,
+    private readonly jiraService: JiraService,
+    private readonly testCasesService: TestCasesService,
+  ) {}
+
+  async onModuleInit(): Promise<void> {
+    const apiKey = this.config.get<string>('GOOGLE_API_KEY');
+
+    if (!apiKey) {
+      this.logger.warn('GOOGLE_API_KEY not set — chat graph disabled');
+      return;
+    }
+
+    this.llm = new ChatGoogleGenerativeAI({
+      model: MODEL,
+      apiKey,
+    });
+
+    const tools = makeChatTools({
+      embeddingService: this.embeddingService,
+      knowledgeService: this.knowledgeService,
+      aiGenerationService: this.aiGenerationService,
+      foldersService: this.foldersService,
+      profilesService: this.profilesService,
+      jiraService: this.jiraService,
+      testCasesService: this.testCasesService,
+      dataSource: this.dataSource,
+      llm: this.llm,
+    });
+
+    const dbHost = this.config.get<string>('DB_HOST', 'localhost');
+    const dbPort = this.config.get<string>('DB_PORT', '5432');
+    const dbUser = this.config.get<string>('DB_USERNAME', 'postgres');
+    const dbPass = this.config.get<string>('DB_PASSWORD', 'postgres');
+    const dbName = this.config.get<string>('DB_NAME', 'testsaurus');
+    const dbUrl = `postgresql://${dbUser}:${dbPass}@${dbHost}:${dbPort}/${dbName}`;
+
+    this.checkpointer = PostgresSaver.fromConnString(dbUrl);
+    try {
+      await this.checkpointer.setup();
+      this.logger.log('LangGraph PostgresSaver checkpointer ready');
+    } catch (err: any) {
+      this.logger.warn(`LangGraph checkpointer setup failed: ${err.message} — falling back to in-memory`);
+      this.checkpointer = new MemorySaver();
+    }
+
+    this.graph = buildChatGraph(tools, this.llm, this.checkpointer);
+    this.initialized = true;
+    this.logger.log('Chat agent graph compiled');
+  }
+
+  get isReady(): boolean {
+    return this.initialized;
+  }
+
+  // ── Context building helpers ──────────────────────────────────────────────
+
+  buildHistory(messages: AiChatMessage[]): BaseMessage[] {
+    if (messages.length <= SUMMARY_THRESHOLD) {
+      return messages.map((m) =>
+        m.role === 'user' ? new HumanMessage(m.content) : new AIMessageChunk(m.content),
+      );
+    }
+
+    const toSummarize = messages.slice(0, messages.length - RECENT_KEEP);
+    const recent = messages.slice(messages.length - RECENT_KEEP);
+
+    const summaryText = toSummarize
+      .map((m) => `${m.role === 'user' ? 'User' : 'Assistant'}: ${m.content.slice(0, 500)}`)
+      .join('\n');
+
+    const result: BaseMessage[] = [
+      new HumanMessage(`[Earlier conversation summary]\n${summaryText}`),
+      new AIMessageChunk('Understood. I have the context from our earlier conversation.'),
+    ];
+    result.push(
+      ...recent.map((m) =>
+        m.role === 'user' ? new HumanMessage(m.content) : new AIMessageChunk(m.content),
+      ),
+    );
+    return result;
+  }
+
+  buildSummaryAsync(messages: AiChatMessage[]): void {
+    if (messages.length <= SUMMARY_THRESHOLD) return;
+    const toSummarize = messages.slice(0, messages.length - RECENT_KEEP);
+    const transcript = toSummarize
+      .map((m) => `${m.role === 'user' ? 'User' : 'Assistant'}: ${m.content.slice(0, 500)}`)
+      .join('\n');
+    this.llm
+      .invoke(
+        `Summarize the following QA assistant conversation in 3-5 bullet points. Focus on what was discussed, what was found or generated, and any pending actions. Be concise.\n\n${transcript}`,
+      )
+      .catch(() => null);
+  }
+
+  // ── Stream a new message ──────────────────────────────────────────────────
+
+  async *stream(
+    sessionId: number,
+    userMessage: string,
+    systemPrompt: string,
+    history: AiChatMessage[],
+    configurable: Omit<ChatToolConfigurable, 'thread_id' | 'userMessage' | 'sessionId'>,
+  ): AsyncGenerator<StreamEvent> {
+    const threadId = String(sessionId);
+    const baseMessages = this.buildHistory(history);
+
+    const graphConfig = {
+      configurable: {
+        thread_id: threadId,
+        sessionId,
+        userMessage,
+        ...configurable,
+      } satisfies ChatToolConfigurable,
+      streamMode: 'messages' as const,
+    };
+
+    const input = {
+      messages: [...baseMessages, new HumanMessage(userMessage)],
+      projectId: configurable.projectId,
+      sessionId,
+      actorId: configurable.actorId,
+      systemPrompt,
+      jiraCreds: configurable.jiraCreds,
+    };
+
+    let fullText = '';
+
+    try {
+      for await (const [msg] of await this.graph.stream(input, graphConfig) as any) {
+        if (msg instanceof AIMessageChunk) {
+          const text = typeof msg.content === 'string' ? msg.content : '';
+          if (text) {
+            fullText += text;
+            yield { type: 'token', data: { text } };
+          }
+          // Collect tool status messages
+          if (msg.additional_kwargs?.tool_calls) {
+            for (const tc of msg.additional_kwargs.tool_calls as any[]) {
+              const name = tc?.function?.name as string | undefined;
+              if (name) {
+                const statusText = TOOL_STATUS[name];
+                if (statusText) yield { type: 'status', data: { text: statusText } };
+              }
+            }
+          }
+        }
+      }
+    } catch (err: any) {
+      yield { type: 'error', data: { message: err.message ?? 'Stream error' } };
+      return;
+    }
+
+    const snapshot = await this.graph.getState({ configurable: { thread_id: threadId } });
+    const snapshotValues = (snapshot?.values ?? {}) as {
+      references?: { id: number; similarity?: number }[];
+      knowledgeReferences?: any[];
+      pendingProposals?: PendingProposalsPayload;
+      pendingFolderOptions?: any[];
+      pendingTestRun?: any;
+      pendingTestCaseUpdate?: any;
+    };
+
+    const interrupts = snapshot?.tasks?.[0]?.interrupts ?? [];
+    if (interrupts.length > 0) {
+      const payload =
+        (interrupts[0].value as PendingProposalsPayload | undefined) ??
+        snapshotValues.pendingProposals;
+      if (payload) {
+        yield { type: 'interrupt' as unknown as 'done', data: { payload } as any };
+        return;
+      }
+    }
+
+    const references = deduplicateRefs(snapshotValues.references ?? []);
+    const knowledgeReferences = snapshotValues.knowledgeReferences ?? [];
+
+    yield {
+      type: 'done',
+      data: {
+        messageId: -1, // will be set by caller after persisting
+        references,
+        knowledgeReferences,
+        ...(snapshotValues.pendingProposals ? { pendingProposals: snapshotValues.pendingProposals } : {}),
+        ...(snapshotValues.pendingFolderOptions ? { pendingFolderOptions: snapshotValues.pendingFolderOptions } : {}),
+        ...(snapshotValues.pendingTestRun ? { pendingTestRun: snapshotValues.pendingTestRun } : {}),
+        ...(snapshotValues.pendingTestCaseUpdate ? { pendingTestCaseUpdate: snapshotValues.pendingTestCaseUpdate } : {}),
+      },
+    };
+  }
+
+  // ── Resume after interrupt ────────────────────────────────────────────────
+
+  async *resume(
+    sessionId: number,
+    decision: 'approved' | 'rejected',
+  ): AsyncGenerator<StreamEvent> {
+    const threadId = String(sessionId);
+    const graphConfig = {
+      configurable: { thread_id: threadId },
+      streamMode: 'messages' as const,
+    };
+
+    let fullText = '';
+
+    try {
+      for await (const [msg] of await this.graph.stream(new Command({ resume: decision }), graphConfig) as any) {
+        if (msg instanceof AIMessageChunk) {
+          const text = typeof msg.content === 'string' ? msg.content : '';
+          if (text) {
+            fullText += text;
+            yield { type: 'token', data: { text } };
+          }
+        }
+      }
+    } catch (err: any) {
+      yield { type: 'error', data: { message: err.message ?? 'Resume stream error' } };
+      return;
+    }
+
+    const snapshot = await this.graph.getState({ configurable: { thread_id: threadId } });
+    const snapshotValues = (snapshot?.values ?? {}) as {
+      references?: { id: number; similarity?: number }[];
+      knowledgeReferences?: any[];
+      pendingProposals?: PendingProposalsPayload;
+      pendingFolderOptions?: any[];
+      pendingTestRun?: any;
+      pendingTestCaseUpdate?: any;
+    };
+
+    const references = deduplicateRefs(snapshotValues.references ?? []);
+    const knowledgeReferences = snapshotValues.knowledgeReferences ?? [];
+
+    yield {
+      type: 'done',
+      data: {
+        messageId: -1,
+        references,
+        knowledgeReferences,
+        ...(snapshotValues.pendingProposals ? { pendingProposals: snapshotValues.pendingProposals } : {}),
+        ...(snapshotValues.pendingFolderOptions ? { pendingFolderOptions: snapshotValues.pendingFolderOptions } : {}),
+        ...(snapshotValues.pendingTestRun ? { pendingTestRun: snapshotValues.pendingTestRun } : {}),
+        ...(snapshotValues.pendingTestCaseUpdate ? { pendingTestCaseUpdate: snapshotValues.pendingTestCaseUpdate } : {}),
+      },
+    };
+  }
+
+  // ── Title generation ──────────────────────────────────────────────────────
+
+  async generateTitle(userMessage: string, assistantReply: string): Promise<string | null> {
+    try {
+      const response = await this.llm.invoke(
+        `Summarize the following conversation in 4 to 7 words as a concise chat title. Return only the title, no punctuation, no quotes.\n\nUser: ${userMessage.slice(0, 300)}\nAssistant: ${assistantReply.slice(0, 300)}`,
+      );
+      return (typeof response.content === 'string' ? response.content : '').trim().slice(0, 80) || null;
+    } catch {
+      return null;
+    }
+  }
+}
+
+// ── Helpers ───────────────────────────────────────────────────────────────────
+
+function deduplicateRefs(refs: { id: number; similarity?: number }[]) {
+  const map = new Map<number, any>();
+  for (const r of refs) {
+    const ex = map.get(r.id);
+    if (!ex || (r.similarity ?? 0) > (ex.similarity ?? 0)) map.set(r.id, r);
+  }
+  return [...map.values()];
+}
+
+const TOOL_STATUS: Record<string, string> = {
+  search_test_cases: 'Searching test cases…',
+  find_related_test_cases: 'Finding related test cases…',
+  get_test_case: 'Fetching test case…',
+  reformat_test_case: 'Reformatting Gherkin…',
+  update_test_case: 'Preparing update…',
+  delete_test_case: 'Deleting test case…',
+  search_knowledge: 'Searching knowledge base…',
+  check_coverage: 'Checking coverage…',
+  suggest_test_run_scenarios: 'Suggesting test scenarios…',
+  list_folders: 'Loading folders…',
+  create_folder: 'Creating folder…',
+  delete_folder: 'Deleting folder…',
+  list_generation_profiles: 'Loading generation profiles…',
+  fetch_jira_ticket: 'Fetching Jira ticket…',
+  generate_test_cases: 'Generating test cases…',
+  refine_proposals: 'Refining proposals…',
+};

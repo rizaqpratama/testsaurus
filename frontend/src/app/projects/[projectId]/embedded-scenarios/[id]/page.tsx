@@ -7,51 +7,45 @@ import type { TestCase } from '@/types';
 import { testCasesApi } from '@/lib/api/test-cases';
 import { parseSteps, expandEmbeddedCalls, colorizeStep as colorizeStepData } from '@/lib/gherkin';
 import type { ExpandedStep } from '@/lib/gherkin';
-import Badge from '@/components/ui/Badge';
+import ColorBadge from '@/components/ui/Badge';
 import Button from '@/components/ui/Button';
 import ConfirmDialog from '@/components/ui/ConfirmDialog';
 import Spinner from '@/components/ui/Spinner';
 
-
-const STATUS_COLORS: Record<string, string> = {
-  draft: '#94a3b8',
-  active: '#22c55e',
-  deprecated: '#f97316',
-};
-
-const PRIORITY_COLORS: Record<string, string> = {
-  low: '#94a3b8',
-  medium: '#3b82f6',
-  high: '#f59e0b',
-  critical: '#ef4444',
+const KEYWORD_COLOR: Record<string, string> = {
+  given: 'text-[#2d6a4f] dark:text-[#9fc9a2]',
+  when: 'text-[#9a6700] dark:text-[#dfa88f]',
+  then: 'text-[#1a65a8] dark:text-[#9fbbe0]',
+  and: 'text-[#6741d9] dark:text-[#c0a8dd]',
+  but: 'text-[#cf2d56] dark:text-[#cf2d56]',
 };
 
 function renderColorizedStep(step: string) {
-  const { keyword, colorClass, rest, indent } = colorizeStepData(step);
-  if (!keyword) return <span className="text-gray-700 dark:text-gray-300">{step}</span>;
+  const { keyword, rest, indent } = colorizeStepData(step);
+  if (!keyword) return <span className="text-[var(--ink)]">{step}</span>;
+  const colorClass = KEYWORD_COLOR[keyword.toLowerCase()] ?? '';
   return (
     <>
       <span className="select-none">{indent}</span>
-      <span className={`font-semibold ${colorClass}`}>{keyword}</span>
-      {' '}
-      <span className="text-gray-800 dark:text-gray-200">{rest}</span>
+      <span className={`font-semibold ${colorClass}`}>{keyword}</span>{' '}
+      <span className="text-[var(--ink)]">{rest}</span>
     </>
   );
 }
 
 function StepsView({ steps }: { steps: ExpandedStep[] }) {
   return (
-    <div className="rounded-lg border border-gray-200 dark:border-gray-700 px-4 py-3 bg-white dark:bg-gray-900 space-y-0.5">
+    <div className="space-y-0.5 rounded-[var(--rounded-md)] border border-[var(--hairline)] bg-[var(--canvas-soft)] px-4 py-3">
       {steps.map((s, i) =>
         s.isMissing ? (
-          <div key={i} className="font-mono text-sm leading-6 pl-1 text-amber-600 dark:text-amber-400 italic opacity-70">
+          <div key={i} className="pl-1 font-mono text-sm italic leading-6 text-[var(--timeline-done)] opacity-75">
             {renderColorizedStep(s.text)}
           </div>
         ) : (
-          <div key={i} className="font-mono text-sm leading-6 pl-1">
+          <div key={i} className="pl-1 font-mono text-sm leading-6">
             {renderColorizedStep(s.text)}
           </div>
-        )
+        ),
       )}
     </div>
   );
@@ -89,7 +83,7 @@ export default function EmbeddedScenarioDetailPage() {
   };
 
   if (!scenario) {
-    return <div className="flex items-center justify-center h-64"><Spinner /></div>;
+    return <div className="flex h-64 items-center justify-center"><Spinner /></div>;
   }
 
   const ref = scenario.refId ?? `TC-${scenario.id}`;
@@ -103,32 +97,31 @@ export default function EmbeddedScenarioDetailPage() {
   };
 
   return (
-    <div className="p-6 max-w-4xl mx-auto">
-      <div className="flex items-center gap-2 mb-4 text-sm text-gray-500 dark:text-gray-400">
-        <button onClick={() => router.push(`/projects/${pid}/embedded-scenarios`)} className="hover:text-gray-700 dark:hover:text-gray-200">
-          ← Embedded Scenarios
+    <div className="mx-auto max-w-6xl bg-[var(--canvas)] px-6 py-[var(--space-section)]">
+      <div className="mb-4 flex items-center gap-2 text-[var(--caption)] text-[var(--muted)]">
+        <button onClick={() => router.push(`/projects/${pid}/embedded-scenarios`)} className="hover:text-[var(--ink)]">
+          Back to Embedded Scenarios
         </button>
         <span>/</span>
-        <span className="text-gray-900 dark:text-gray-100 truncate">{scenario.title}</span>
+        <span className="truncate text-[var(--ink)]">{scenario.title}</span>
       </div>
 
-      <div className="bg-white dark:bg-gray-900 rounded-xl border border-gray-200 dark:border-gray-700 p-6 flex flex-col gap-6">
-        {/* Header */}
+      <div className="flex flex-col gap-6 rounded-[var(--rounded-lg)] border border-[var(--hairline)] bg-[var(--surface-card)] p-6">
         <div className="flex items-start justify-between gap-4">
           <div>
-            <div className="flex items-center gap-2 mb-1">
-              <svg className="w-5 h-5 text-violet-500 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13.828 10.172a4 4 0 00-5.656 0l-4 4a4 4 0 105.656 5.656l1.102-1.101m-.758-4.899a4 4 0 005.656 0l4-4a4 4 0 00-5.656-5.656l-1.1 1.1" />
+            <div className="mb-1 flex items-center gap-2">
+              <svg className="h-5 w-5 shrink-0 text-[var(--primary)]" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10 20l4-16m4 4l4 4-4 4M6 16l-4-4 4-4" />
               </svg>
-              <h1 className="text-xl font-bold text-gray-900 dark:text-gray-100">{scenario.title}</h1>
+              <h1 className="font-display text-[var(--display-sm)] font-normal leading-[1.3] tracking-[-0.11px] text-[var(--ink)]">{scenario.title}</h1>
             </div>
-            <div className="flex items-center gap-2 mt-2 flex-wrap">
-              <span className="font-mono text-xs px-2 py-0.5 rounded border border-gray-200 dark:border-gray-700 bg-gray-100 dark:bg-gray-800 text-gray-500 dark:text-gray-400">
+            <div className="mt-2 flex flex-wrap items-center gap-2">
+              <span className="rounded-[var(--rounded-xs)] border border-[var(--hairline)] bg-[var(--surface-strong)] px-2 py-0.5 font-mono text-[var(--caption)] text-[var(--muted)]">
                 {ref}
               </span>
-              <Badge label={scenario.status} color={STATUS_COLORS[scenario.status]} />
-              <Badge label={scenario.priority} color={PRIORITY_COLORS[scenario.priority]} />
-              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium bg-violet-100 text-violet-700 dark:bg-violet-900/30 dark:text-violet-400 border border-violet-200 dark:border-violet-800">
+              <ColorBadge label={scenario.status} color={scenario.status === 'active' ? 'var(--chart-2)' : scenario.status === 'deprecated' ? 'var(--gold)' : 'var(--muted-foreground)'} />
+              <ColorBadge label={scenario.priority} color={scenario.priority === 'critical' ? 'var(--destructive)' : scenario.priority === 'high' ? 'var(--gold)' : scenario.priority === 'medium' ? 'var(--chart-4)' : 'var(--muted-foreground)'} />
+              <span className="inline-flex items-center gap-1 rounded-[var(--rounded-pill)] border border-[var(--primary)]/20 bg-[var(--primary)]/10 px-2 py-0.5 text-[var(--caption)] font-medium text-[var(--primary)]">
                 Reusable
               </span>
             </div>
@@ -140,23 +133,22 @@ export default function EmbeddedScenarioDetailPage() {
           </div>
         </div>
 
-        {/* Call syntax hint */}
         <button
           type="button"
           onClick={copyCallSyntax}
-          className="flex items-center gap-2 px-3 py-2 rounded-lg bg-violet-50 dark:bg-violet-900/20 border border-violet-200 dark:border-violet-800 text-sm text-violet-700 dark:text-violet-300 hover:bg-violet-100 dark:hover:bg-violet-900/30 transition-colors text-left"
+          className="flex items-center gap-2 rounded-[var(--rounded-md)] border border-[var(--hairline)] bg-[var(--canvas-soft)] px-3 py-2 text-left text-[var(--body-sm)] text-[var(--ink)] transition-colors hover:border-[var(--hairline-strong)]"
           title="Click to copy"
         >
-          <svg className="w-3.5 h-3.5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13.828 10.172a4 4 0 00-5.656 0l-4 4a4 4 0 105.656 5.656l1.102-1.101m-.758-4.899a4 4 0 005.656 0l4-4a4 4 0 00-5.656-5.656l-1.1 1.1" />
+          <svg className="h-3.5 w-3.5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10 20l4-16m4 4l4 4-4 4M6 16l-4-4 4-4" />
           </svg>
-          <span>Call with: <code className="font-mono bg-violet-100 dark:bg-violet-800/40 px-1 rounded">When call(&quot;{scenario.title}&quot;)</code></span>
+          <span>Call with: <code className="rounded-[var(--rounded-xs)] bg-[var(--surface-strong)] px-1 font-mono text-[var(--caption)] text-[var(--ink)]">When call(&quot;{scenario.title}&quot;)</code></span>
           {copied ? (
-            <svg className="w-3.5 h-3.5 text-green-500 ml-auto" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <svg className="ml-auto h-3.5 w-3.5 text-[var(--semantic-success)]" fill="none" viewBox="0 0 24 24" stroke="currentColor">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M5 13l4 4L19 7" />
             </svg>
           ) : (
-            <svg className="w-3.5 h-3.5 text-violet-400 ml-auto" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <svg className="ml-auto h-3.5 w-3.5 text-[var(--primary)]" fill="none" viewBox="0 0 24 24" stroke="currentColor">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z" />
             </svg>
           )}
@@ -165,38 +157,37 @@ export default function EmbeddedScenarioDetailPage() {
         {scenario.tags?.length > 0 && (
           <div className="flex flex-wrap gap-2">
             {scenario.tags.map((tag) => (
-              <Badge key={tag.id} label={tag.name} color={tag.color} />
+              <ColorBadge key={tag.id} label={tag.name} color={tag.color} />
             ))}
           </div>
         )}
 
-        {/* Steps */}
         <div className="flex flex-col gap-2">
-          <h2 className="text-sm font-semibold text-gray-700 dark:text-gray-300">Steps</h2>
+          <h2 className="text-[var(--title-md)] font-semibold text-[var(--ink)]">Steps</h2>
           {expandedSteps.length > 0 ? (
             <StepsView steps={expandedSteps} />
           ) : (
-            <div className="text-sm text-gray-400 dark:text-gray-500 italic border border-gray-100 dark:border-gray-800 rounded-md px-4 py-6 text-center bg-gray-50 dark:bg-gray-800/50">
-              No steps yet — click Edit to add Gherkin steps
+            <div className="rounded-[var(--rounded-md)] border border-[var(--hairline)] bg-[var(--canvas-soft)] px-4 py-6 text-center text-[var(--body-sm)] italic text-[var(--muted)]">
+              No steps yet - click Edit to add Gherkin steps
             </div>
           )}
         </div>
 
         {scenario.metadata?.length > 0 && (
           <div className="flex flex-col gap-2">
-            <h2 className="text-sm font-semibold text-gray-700 dark:text-gray-300">Metadata</h2>
-            <table className="w-full text-sm border border-gray-200 dark:border-gray-700 rounded-md overflow-hidden">
-              <thead className="bg-gray-50 dark:bg-gray-800">
+            <h2 className="text-[var(--title-md)] font-semibold text-[var(--ink)]">Metadata</h2>
+            <table className="w-full overflow-hidden rounded-[var(--rounded-md)] border border-[var(--hairline)] text-[var(--body-sm)]">
+              <thead className="bg-[var(--canvas-soft)]">
                 <tr>
-                  <th className="text-left px-4 py-2 text-xs font-medium text-gray-500 dark:text-gray-400 uppercase">Key</th>
-                  <th className="text-left px-4 py-2 text-xs font-medium text-gray-500 dark:text-gray-400 uppercase">Value</th>
+                  <th className="px-4 py-2 text-left text-[var(--caption)] font-semibold text-[var(--ink)]">Key</th>
+                  <th className="px-4 py-2 text-left text-[var(--caption)] font-semibold text-[var(--ink)]">Value</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-gray-100 dark:divide-gray-700">
+              <tbody className="divide-y divide-[var(--hairline)]">
                 {scenario.metadata.map((m) => (
                   <tr key={m.id}>
-                    <td className="px-4 py-2 text-gray-700 dark:text-gray-300 font-medium">{m.key}</td>
-                    <td className="px-4 py-2 text-gray-600 dark:text-gray-400">{m.value}</td>
+                    <td className="px-4 py-2 font-medium text-[var(--ink)]">{m.key}</td>
+                    <td className="px-4 py-2 text-[var(--body)]">{m.value}</td>
                   </tr>
                 ))}
               </tbody>
@@ -204,9 +195,9 @@ export default function EmbeddedScenarioDetailPage() {
           </div>
         )}
 
-        <div className="flex justify-between items-center pt-4 border-t border-gray-100 dark:border-gray-800">
-          <span className="text-xs text-gray-400 dark:text-gray-500">
-            Created: {new Date(scenario.createdAt).toLocaleString()} · Updated: {new Date(scenario.updatedAt).toLocaleString()}
+        <div className="flex items-center justify-between border-t border-[var(--hairline)] pt-4">
+          <span className="text-[var(--caption)] text-[var(--muted)]">
+            Created: {new Date(scenario.createdAt).toLocaleString()} - Updated: {new Date(scenario.updatedAt).toLocaleString()}
           </span>
           <Button variant="destructive" size="sm" onClick={() => setConfirmOpen(true)}>Delete</Button>
         </div>

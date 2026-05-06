@@ -1,4 +1,6 @@
-# Testsaurus — Project Guide
+# Testsaurus — Agent Guide
+
+> **Canonical project guide for all AI agents.** Covers stack, commands, auth, design system, and architecture. For Claude Code deep-dive specifics (entity schemas, DTOs, module scaffolding patterns, Zustand internals), see `CLAUDE.md`.
 
 Testsaurus is a workspace-based QA platform for Gherkin test case management, manual execution, AI-assisted generation, product knowledge retrieval, and project-scoped AI chat.
 
@@ -22,6 +24,12 @@ npm run test
 npm run dev:backend
 npm run dev:frontend
 npm run dev:docs
+
+# TypeScript type checking
+npm run typecheck        # runs tsc --noEmit in each workspace
+# or run directly:
+npx tsc --noEmit         # frontend
+npx tsc --noEmit         # backend
 ```
 
 ## Current Repo State
@@ -91,6 +99,17 @@ Current implementation:
 - `/admin/roles`
 - `/settings`
 
+### Design System Reference
+
+**All UI work MUST reference `DESIGN.md` at repo root.** This file defines the canonical color tokens, typography scale, spacing system, radius scale, and component specs. Before implementing any frontend feature, read `DESIGN.md` and use the project's CSS custom properties (defined in `frontend/src/app/globals.css`).
+
+Key guidelines:
+- **No raw Tailwind colors** (`gray-*`, `red-*`, `indigo-*`, `purple-*`, `orange-*`, `brand-*`). Use `var(--*)` tokens.
+- **No `font-bold`** (700). Maximum weight is `font-semibold` (600).
+- **No `dark:` prefixes**. CSS variables auto-invert in dark mode.
+- **Page width**: `max-w-6xl` for all pages.
+- **Error states**: `bg-[var(--destructive)]/10 text-[var(--destructive)]`.
+
 ### Frontend architecture notes
 
 - App shell is built in `frontend/src/app/layout.tsx`
@@ -116,3 +135,48 @@ Current compose-specific facts:
 - PostgreSQL image is `pgvector/pgvector:0.8.2-pg18-trixie`
 - compose expects external network `minio_minionetwork`
 - frontend image build bakes `NEXT_PUBLIC_API_URL`
+
+---
+
+## Planning & GSD System
+
+The project uses a structured "Get Shit Done" (GSD) planning system for milestone execution.
+
+### Planning Directory Structure
+
+```
+.planning/
+  PROJECT.md          # Project definition, core value, constraints
+  ROADMAP.md          # 7-phase roadmap for v1.0 milestone
+  STATE.md           # Current project position and session continuity
+  REQUIREMENTS.md    # All requirements (validated, active, out-of-scope)
+  codebase/         # Codebase maps (concerns, stack, patterns)
+  config.json       # Planning system configuration
+  phases/           # Phase-by-phase plans (type: execute | defer)
+    01-foundation-stability/
+      01-CONTEXT.md    # Phase context: decisions, specifics, integration points
+      01-01-PLAN.md    # Sub-plan 1 (execute)
+      01-02-PLAN.md    # Sub-plan 2 (execute)
+      ...
+```
+
+### GSD Workflow
+
+1. Each phase has a `*-CONTEXT.md` with implementation decisions and canonical refs
+2. Sub-plans (`*-0N-PLAN.md`) are authored before execution begins
+3. Plans are executed in wave order within each phase
+4. After completing a phase, update ROADMAP.md progress table and STATE.md
+
+### Current Phase
+
+- **Phase 1: Foundation Stability** — 4 plans (01-01 through 01-04), all ready, not yet executed
+- Wave 1: `01-01` (frontend type export fix — no dependencies)
+- Wave 2: `01-02`, `01-03`, `01-04` (DB migrations, shared packaging, rate limiting — no dependencies, can run in parallel)
+
+### always-plan-first Workflow
+
+`.agents/workflows/always-plan-first.md` is active — for every code change, no matter how small:
+1. Research affected files
+2. Write an `implementation_plan.md` artifact
+3. Set `RequestFeedback = true` and **wait for approval** before writing code
+4. After approval, implement and track in `task.md`

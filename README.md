@@ -1,6 +1,6 @@
 # Testsaurus
 
-Testsaurus is a web-based test case management tool built around Gherkin / BDD workflows. It combines project and folder-based test organization, manual test run execution, AI-assisted test generation, product knowledge retrieval, and a project-scoped AI assistant.
+Testsaurus is a web-based QA platform built around Gherkin/BDD workflows. It combines project and folder-based test organization, manual test run execution, AI-assisted generation, product knowledge retrieval, and a project-scoped AI assistant.
 
 ## Current Stack
 
@@ -13,19 +13,19 @@ Testsaurus is a web-based test case management tool built around Gherkin / BDD w
 | Shared types | `shared/` workspace package |
 | Docs site | Docusaurus in `docs-site/` |
 | Auth | Auth0 sessions on the frontend, Auth0 bearer JWT validation on the backend |
-| AI | Google Gemini via `@google/genai`, embeddings + generation |
+| AI | Google Gemini + LangGraph (chat + generation pipelines) |
 
 ## Workspace Layout
 
 ```text
 testsaurus/
-├── backend/      NestJS API
-├── frontend/     Next.js app
-├── shared/       shared TypeScript types
-├── docs/         markdown documentation
-├── docs-site/    Docusaurus site for docs/
-├── conf/         nginx configs
-└── docker-compose.yml
+|-- backend/      NestJS API
+|-- frontend/     Next.js app
+|-- shared/       shared TypeScript types
+|-- docs/         markdown documentation
+|-- docs-site/    Docusaurus site for docs/
+|-- conf/         nginx configs
+`-- docker-compose.yml
 ```
 
 ## Scripts
@@ -60,12 +60,18 @@ Default local URLs:
 
 The repository is active but not fully green at the moment:
 
-- `backend` currently depends on `@testsaurus/shared`, but the shared package is not yet wired cleanly into the backend build/test flow.
+- `backend` build currently fails in this workspace due to unresolved LangChain package/module resolution (`@langchain/*`) after the LangGraph integration.
 - `frontend` still has a type-export issue around `@/types` during production build.
 - `frontend` test coverage is still a placeholder.
 - `frontend` linting is not fully configured yet and `next lint` prompts interactively.
 
 These are current repository facts, not intended production-state guarantees.
+
+## Recent Changes
+
+- Merged `origin/feature/langgraph` into `dev`.
+- AI chat and AI generation were migrated to LangGraph-based orchestration.
+- Added backend architecture documentation for the AI graph stack at `docs/backend/modules/ai-graph.md`.
 
 ## Core Features
 
@@ -92,8 +98,6 @@ Current auth is split across frontend and backend:
 - The frontend API client sends `Authorization: Bearer <token>` on API requests.
 - The backend `AuthGuard` validates the JWT against the Auth0 issuer, audience, and JWKS, then resolves the local user from `payload.sub`.
 - `@AllowNewUser()` allows first-time user sync before the local user record exists.
-
-This is the current implementation and should be treated as the active auth design in the repository.
 
 Authorization on the backend is scope-based:
 
@@ -147,6 +151,7 @@ Main docs live in:
 
 - `docs/intro.md`
 - `docs/backend/overview.md`
+- `docs/backend/modules/ai-graph.md`
 - `docs/frontend/overview.md`
 - `docs/infrastructure.md`
 - `docs/user-guide.md`

@@ -283,6 +283,12 @@ export class ProductKnowledgeService implements OnModuleInit {
     return { content: assembled };
   }
 
+  async restoreContent(id: number, content: string): Promise<void> {
+    const doc = await this.docRepo.findOne({ where: { id } });
+    if (!doc) throw new NotFoundException(`Knowledge document #${id} not found`);
+    await this.indexDocument(doc, content);
+  }
+
   // ── RAG retrieval (called by AiGenerationService) ─────────────────────────
 
   async searchChunks(
@@ -296,18 +302,34 @@ export class ProductKnowledgeService implements OnModuleInit {
     if (!embedding) return [];
 
     const vectorLiteral = `[${embedding.join(',')}]`;
+    // Strip non-word characters so plainto_tsquery never throws
+    const bm25Query = queryText.replace(/[^\w\s]/g, ' ').trim();
 
+    if (!bm25Query) {
+      // Pure vector fallback when query has no text tokens
+      return this.dataSource.query<KnowledgeChunkResult[]>(
+        `SELECT kc.content, kd.id AS "documentId", kd.name AS "documentName"
+         FROM knowledge_chunks kc
+         JOIN knowledge_documents kd ON kc.document_id = kd.id
+         WHERE kd."projectId" = $2 AND kc.embedding IS NOT NULL
+         ORDER BY kc.embedding <=> $1::vector
+         LIMIT $3`,
+        [vectorLiteral, projectId, limit],
+      );
+    }
+
+    // Hybrid: 70% vector similarity + 30% BM25 (ts_rank via inline tsvector)
     return this.dataSource.query<KnowledgeChunkResult[]>(
-      `
-      SELECT kc.content, kd.id AS "documentId", kd.name AS "documentName"
-      FROM knowledge_chunks kc
-      JOIN knowledge_documents kd ON kc.document_id = kd.id
-      WHERE kd."projectId" = $2
-        AND kc.embedding IS NOT NULL
-      ORDER BY kc.embedding <=> $1::vector
-      LIMIT $3
-      `,
-      [vectorLiteral, projectId, limit],
+      `SELECT kc.content, kd.id AS "documentId", kd.name AS "documentName"
+       FROM knowledge_chunks kc
+       JOIN knowledge_documents kd ON kc.document_id = kd.id
+       WHERE kd."projectId" = $2 AND kc.embedding IS NOT NULL
+       ORDER BY (
+         0.7 * (1 - (kc.embedding <=> $1::vector)) +
+         0.3 * ts_rank(to_tsvector('english', kc.content), plainto_tsquery('english', $4))
+       ) DESC
+       LIMIT $3`,
+      [vectorLiteral, projectId, limit, bm25Query],
     );
   }
 
@@ -486,7 +508,7 @@ export class ProductKnowledgeService implements OnModuleInit {
       throw new ServiceUnavailableException(`Confluence API returned ${res.status}: ${text.slice(0, 200)}`);
     }
 
-    const body = await res.json();
+    const body = await res.json() as { body?: { storage?: { value?: string } }; title?: string };
     const rawHtml: string = body?.body?.storage?.value ?? '';
     const title: string = body?.title ?? '';
     return `# ${title}\n\n${this.confluenceParser.convert(rawHtml)}`;

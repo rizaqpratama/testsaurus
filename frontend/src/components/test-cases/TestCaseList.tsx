@@ -8,17 +8,18 @@ import Badge from '@/components/ui/Badge';
 import Button from '@/components/ui/Button';
 import EmptyState from '@/components/ui/EmptyState';
 
+// Colors aligned with DESIGN.md warm palette
 const STATUS_COLORS: Record<string, string> = {
-  draft: '#94a3b8',
-  active: '#22c55e',
-  deprecated: '#f97316',
+  draft: '#c08532',    // gold — neutral/pending
+  active: '#1f8a65',  // success green from design system
+  deprecated: '#cf2d56', // destructive crimson from design system
 };
 
 const PRIORITY_COLORS: Record<string, string> = {
-  low: '#94a3b8',
-  medium: '#3b82f6',
-  high: '#f59e0b',
-  critical: '#ef4444',
+  low: '#a09e96',     // warm muted gray
+  medium: '#c08532',  // gold
+  high: '#f54e00',    // accent orange from design system
+  critical: '#cf2d56', // destructive crimson from design system
 };
 
 interface TestCaseListProps {
@@ -64,7 +65,7 @@ export default function TestCaseList({
         description="Create a test case to get started"
         action={
           <Link href={`/projects/${projectId}/test-cases/new`}>
-            <Button size="sm">New Test Case</Button>
+            <Button size="sm" variant="cta">New Test Case</Button>
           </Link>
         }
       />
@@ -75,9 +76,9 @@ export default function TestCaseList({
     <div className="flex flex-col gap-4">
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-3">
-          <span className="text-sm text-gray-500">{total} test case{total !== 1 ? 's' : ''}</span>
+          <span className="text-sm text-[var(--muted-foreground)]">{total} test case{total !== 1 ? 's' : ''}</span>
           <select
-            className="text-sm border border-gray-200 rounded px-2 py-1"
+            className="text-sm border border-[var(--border)] rounded px-2 py-1 bg-[var(--background)] text-[var(--foreground)]"
             value={searchParams.get('status') || ''}
             onChange={(e) => updateParam('status', e.target.value)}
           >
@@ -87,7 +88,7 @@ export default function TestCaseList({
             <option value="deprecated">Deprecated</option>
           </select>
           <select
-            className="text-sm border border-gray-200 rounded px-2 py-1"
+            className="text-sm border border-[var(--border)] rounded px-2 py-1 bg-[var(--background)] text-[var(--foreground)]"
             value={searchParams.get('priority') || ''}
             onChange={(e) => updateParam('priority', e.target.value)}
           >
@@ -99,22 +100,22 @@ export default function TestCaseList({
           </select>
         </div>
         <Link href={`/projects/${projectId}/test-cases/new`}>
-          <Button size="sm">+ New Test Case</Button>
+          <Button size="sm" variant="cta">+ New Test Case</Button>
         </Link>
       </div>
 
-      <div className="bg-white rounded-lg border border-gray-200 divide-y divide-gray-100 overflow-hidden">
+      <div className="bg-[var(--card)] rounded-lg border border-[var(--border)] divide-[var(--border)] overflow-hidden">
         {testCases.map((tc) => (
           <Link
             key={tc.id}
             href={`/projects/${projectId}/test-cases/${tc.id}`}
-            className="flex items-center gap-4 px-4 py-3 hover:bg-gray-50 transition-colors"
+            className="flex items-center gap-4 px-4 py-3 hover:bg-[var(--surface-300)] dark:hover:bg-[var(--surface-300)] transition-colors"
           >
             <div className="flex-1 min-w-0">
-              <p className="text-sm font-medium text-gray-900 truncate">{tc.title}</p>
+              <p className="text-sm font-medium text-[var(--foreground)] truncate">{tc.title}</p>
               <div className="flex items-center gap-2 mt-1">
                 {tc.folder && (
-                  <span className="text-xs text-gray-400">{tc.folder.name}</span>
+                  <span className="text-xs text-[var(--muted-foreground)]">{tc.folder.name}</span>
                 )}
                 {tc.tags?.map((tag) => (
                   <Badge key={tag.id} label={tag.name} color={tag.color} />
@@ -124,7 +125,7 @@ export default function TestCaseList({
             <div className="flex items-center gap-2 shrink-0">
               <Badge label={tc.priority} color={PRIORITY_COLORS[tc.priority]} />
               <Badge label={tc.status} color={STATUS_COLORS[tc.status]} />
-              <span className="text-xs text-gray-400">
+              <span className="text-xs text-[var(--muted-foreground)]">
                 {new Date(tc.updatedAt).toLocaleDateString()}
               </span>
             </div>
@@ -142,7 +143,7 @@ export default function TestCaseList({
           >
             Prev
           </Button>
-          <span className="px-3 py-1.5 text-sm text-gray-600">
+          <span className="px-3 py-1.5 text-sm text-[var(--muted-foreground)]">
             {page} / {pages}
           </span>
           <Button

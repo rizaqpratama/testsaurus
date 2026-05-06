@@ -32,7 +32,7 @@ export default function MetadataEditor({ items, onChange }: MetadataEditorProps)
     <div className="flex flex-col gap-2">
       <div className="flex items-center justify-between">
         <label className="text-sm font-medium text-gray-700 dark:text-gray-300">Metadata</label>
-        <Button type="button" variant="ghost" size="sm" onClick={add}>
+        <Button type="button" variant="ghost" size="sm" onClick={add} data-testid="metadata-add-field">
           + Add field
         </Button>
       </div>
@@ -49,16 +49,20 @@ export default function MetadataEditor({ items, onChange }: MetadataEditorProps)
                 value={item.key}
                 onChange={(e) => update(i, 'key', e.target.value)}
                 placeholder="author"
+                data-testid={`metadata-key-${i}`}
               />
               <Input
                 value={item.value}
                 onChange={(e) => update(i, 'value', e.target.value)}
                 placeholder="value"
+                data-testid={`metadata-value-${i}`}
               />
               <button
                 type="button"
                 onClick={() => remove(i)}
                 className="text-gray-400 hover:text-red-500 transition-colors p-1"
+                data-testid={`metadata-remove-${i}`}
+                aria-label="Remove metadata field"
               >
                 <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />

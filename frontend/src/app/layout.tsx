@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import { Inter, JetBrains_Mono } from 'next/font/google';
 import './globals.css';
 import Sidebar from '@/components/layout/Sidebar';
 import TopBar from '@/components/layout/TopBar';
@@ -7,13 +8,9 @@ import ContentArea from '@/components/layout/ContentArea';
 import { Suspense } from 'react';
 import GlobalModals from './GlobalModals';
 import AiAssistantPanelLoader from '@/components/ai/AiAssistantPanelLoader';
-import { Geist } from "next/font/google";
-import { cn } from "@/lib/utils";
 import { auth0 } from '@/lib/auth0';
 import UserProvider from '@/components/providers/UserProvider';
 import UserGate from '@/components/providers/UserGate';
-
-const geist = Geist({subsets:['latin'],variable:'--font-sans'});
 
 export const metadata: Metadata = {
   title: 'Testsaurus',
@@ -23,6 +20,19 @@ export const metadata: Metadata = {
     apple: '/logo.png',
   },
 };
+
+const inter = Inter({
+  subsets: ['latin'],
+  variable: '--font-inter',
+  display: 'swap',
+});
+
+const jetbrainsMono = JetBrains_Mono({
+  subsets: ['latin'],
+  variable: '--font-jetbrains-mono',
+  weight: ['400', '500', '600'],
+  display: 'swap',
+});
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
   const session = await auth0.getSession();
@@ -40,7 +50,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   }
 
   return (
-    <html lang="en" className={cn("font-sans", geist.variable)}>
+      <html lang="en" className={`${inter.variable} ${jetbrainsMono.variable} font-sans`}>
       <head>
         {/* Apply saved dark mode before first paint to avoid flash */}
         <script

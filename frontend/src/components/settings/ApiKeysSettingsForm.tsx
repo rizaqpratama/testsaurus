@@ -1,0 +1,151 @@
+'use client';
+
+import { useState, useEffect } from 'react';
+import { usersApi, type ApiKey } from '@/lib/api/users';
+import CreateApiKeyModal from './CreateApiKeyModal';
+import Button from '@/components/ui/Button';
+
+export default function ApiKeysSettingsForm() {
+  const [keys, setKeys] = useState<ApiKey[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [showCreate, setShowCreate] = useState(false);
+  const [revokingId, setRevokingId] = useState<number | null>(null);
+  const [copiedId, setCopiedId] = useState<number | null>(null);
+
+  const loadKeys = () => {
+    setLoading(true);
+    usersApi
+      .listApiKeys()
+      .then((res) => setKeys(res.data))
+      .catch(() => {})
+      .finally(() => setLoading(false));
+  };
+
+  useEffect(() => {
+    loadKeys();
+  }, []);
+
+  const handleRevoke = async (id: number) => {
+    if (!confirm('Revoke this API key? This cannot be undone.')) return;
+    setRevokingId(id);
+    try {
+      await usersApi.revokeApiKey(id);
+      setKeys((prev) => prev.filter((k) => k.id !== id));
+    } catch {
+      alert('Failed to revoke API key.');
+    } finally {
+      setRevokingId(null);
+    }
+  };
+
+  const handleCopy = (plainKey: string, id: number) => {
+    navigator.clipboard.writeText(plainKey).then(() => {
+      setCopiedId(id);
+      setTimeout(() => setCopiedId(null), 2000);
+    });
+  };
+
+  const handleCreated = (newKey: ApiKey, plainKey: string) => {
+    setKeys((prev) => [newKey, ...prev]);
+    setShowCreate(false);
+    sessionStorage.setItem(`apikey_new_${newKey.id}`, plainKey);
+    handleCopy(plainKey, newKey.id);
+  };
+
+  if (loading) {
+    return <p className="text-[var(--body-sm)] text-[var(--muted)]">Loading...</p>;
+  }
+
+  return (
+    <div className="flex flex-col gap-4">
+      <div className="flex items-center justify-between">
+        <div>
+          <p className="text-[var(--title-md)] font-semibold text-[var(--ink)]">API Keys</p>
+          <p className="mt-0.5 text-[var(--caption)] text-[var(--muted)]">
+            For CI/CD, automation scripts, and machine-to-machine access
+          </p>
+        </div>
+        <Button type="button" variant="cta" size="sm" onClick={() => setShowCreate(true)}>
+          Create Key
+        </Button>
+      </div>
+
+      {keys.length === 0 ? (
+        <p className="text-[var(--body-sm)] text-[var(--muted)]">No API keys yet.</p>
+      ) : (
+        <div className="space-y-2">
+          {keys.map((key) => {
+            const newPlainKey = typeof window !== 'undefined' ? sessionStorage.getItem(`apikey_new_${key.id}`) : null;
+            return (
+              <div
+                key={key.id}
+                className="flex items-center justify-between rounded-[var(--rounded-md)] border border-[var(--hairline)] bg-[var(--surface-card)] p-3"
+              >
+                <div className="min-w-0 flex flex-col gap-1">
+                  <div className="flex items-center gap-2">
+                    <code className="truncate font-mono text-[var(--body-sm)] text-[var(--ink)]">
+                      {key.keyPrefix}&hellip;
+                    </code>
+                    <span className="truncate text-[var(--body-sm)] font-medium text-[var(--ink)]">
+                      {key.name}
+                    </span>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-3 text-[var(--caption)] text-[var(--muted)]">
+                    <span className="inline-flex gap-1">
+                      {key.scopes.slice(0, 3).map((s) => (
+                        <span
+                          key={s}
+                          className="rounded-[var(--rounded-xs)] bg-[var(--surface-strong)] px-1.5 py-0.5 font-medium text-[var(--ink)]"
+                        >
+                          {s.replace(/_/g, ' ')}
+                        </span>
+                      ))}
+                      {key.scopes.length > 3 && (
+                        <span>+{key.scopes.length - 3} more</span>
+                      )}
+                    </span>
+                    {key.lastUsedAt && (
+                      <span>Last used {new Date(key.lastUsedAt).toLocaleDateString()}</span>
+                    )}
+                    {key.expiresAt && (
+                      <span className="text-[var(--semantic-error)]">
+                        Expires {new Date(key.expiresAt).toLocaleDateString()}
+                      </span>
+                    )}
+                  </div>
+                </div>
+
+                <div className="ml-4 flex shrink-0 items-center gap-2">
+                  {newPlainKey && (
+                    <button
+                      type="button"
+                      onClick={() => handleCopy(newPlainKey, key.id)}
+                      className="rounded-[var(--rounded-sm)] px-3 py-1.5 text-[var(--caption)] text-[var(--primary)] transition-colors hover:bg-[var(--primary)]/10"
+                    >
+                      {copiedId === key.id ? 'Copied!' : 'Copy key'}
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => handleRevoke(key.id)}
+                    disabled={revokingId === key.id}
+                    className="rounded-[var(--rounded-sm)] px-3 py-1.5 text-[var(--caption)] text-[var(--semantic-error)] transition-colors hover:bg-[var(--semantic-error)]/10 disabled:opacity-50"
+                  >
+                    {revokingId === key.id ? 'Revoking...' : 'Revoke'}
+                  </button>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
+
+      {showCreate && (
+        <CreateApiKeyModal
+          onClose={() => setShowCreate(false)}
+          onCreated={handleCreated}
+        />
+      )}
+    </div>
+  );
+}

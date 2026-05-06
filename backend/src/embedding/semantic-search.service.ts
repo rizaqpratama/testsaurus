@@ -12,6 +12,7 @@ export interface SearchOptions {
   tags?: string[];
   status?: string;
   priority?: string;
+  folderId?: number;
   scope?: 'project' | 'all';
   topK?: number;
 }
@@ -62,7 +63,7 @@ export class SemanticSearchService {
   async search(options: SearchOptions): Promise<SearchResult[]> {
     if (!this.isEnabled) return [];
 
-    const { query, projectId, tags = [], status, priority, scope = 'project', topK = 10 } = options;
+    const { query, projectId, tags = [], status, priority, folderId, scope = 'project', topK = 10 } = options;
 
     const queryEmbedding = await this.embeddingService.generateEmbedding(
       query,
@@ -77,6 +78,7 @@ export class SemanticSearchService {
       projectId: scope === 'all' ? null : projectId,
       status: status ?? null,
       priority: priority ?? null,
+      folderId: folderId ?? null,
       excludeId: null,
       limit: 20,
     });
@@ -144,6 +146,7 @@ export class SemanticSearchService {
       projectId,
       status: null,
       priority: null,
+      folderId: null,
       excludeId: testCaseId,
       limit: 20,
     });
@@ -186,10 +189,11 @@ export class SemanticSearchService {
     projectId: number | null;
     status: string | null;
     priority: string | null;
+    folderId: number | null;
     excludeId: number | null;
     limit: number;
   }): Promise<HybridRow[]> {
-    const { queryEmbedding, queryText, queryTags, projectId, status, priority, excludeId, limit } =
+    const { queryEmbedding, queryText, queryTags, projectId, status, priority, folderId, excludeId, limit } =
       params;
 
     const vectorLiteral = `[${queryEmbedding.join(',')}]`;
@@ -215,6 +219,10 @@ export class SemanticSearchService {
     if (priority) {
       conditions.push(`tc.priority = $${paramIdx++}`);
       queryParams.push(priority);
+    }
+    if (folderId != null) {
+      conditions.push(`tc."folderId" = $${paramIdx++}`);
+      queryParams.push(folderId);
     }
     if (excludeId != null) {
       conditions.push(`tc.id != $${paramIdx++}`);

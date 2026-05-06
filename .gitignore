@@ -8,3 +8,6 @@ backend/data/
 frontend/.next/
 .turbo/
 shared/.turbo/
+docs-site/build/
+.playwright-cli/
+.playwright/

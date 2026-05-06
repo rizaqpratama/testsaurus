@@ -9,12 +9,13 @@ import Button from '@/components/ui/Button';
 interface FolderFormProps {
   projectId: number;
   parentId?: number;
+  testSuiteId?: number;
   folder?: Folder;
   onSuccess: (f: Folder) => void;
   onCancel: () => void;
 }
 
-export default function FolderForm({ projectId, parentId, folder, onSuccess, onCancel }: FolderFormProps) {
+export default function FolderForm({ projectId, parentId, testSuiteId, folder, onSuccess, onCancel }: FolderFormProps) {
   const [name, setName] = useState(folder?.name || '');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
@@ -27,7 +28,7 @@ export default function FolderForm({ projectId, parentId, folder, onSuccess, onC
     try {
       const res = folder
         ? await foldersApi.update(projectId, folder.id, { name })
-        : await foldersApi.create(projectId, { name, parentId });
+        : await foldersApi.create(projectId, { name, parentId, testSuiteId });
       onSuccess(res.data);
     } catch (err: any) {
       setError(err.message || 'Failed to save folder');

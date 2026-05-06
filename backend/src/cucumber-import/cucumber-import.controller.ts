@@ -27,16 +27,18 @@ export class CucumberImportController {
   @Get('cucumber-import/projects/:cucumberProjectId/folders')
   async listFolders(
     @Param('cucumberProjectId') cucumberProjectId: string,
+    @Req() req: { user?: User },
     @Query('parentFolderId') parentFolderId?: string,
     @Query('testsaurusProjectId') testsaurusProjectIdRaw?: string,
   ) {
     const testsaurusProjectId = testsaurusProjectIdRaw ? Number(testsaurusProjectIdRaw) : undefined;
-    return this.cucumberService.listFolders(cucumberProjectId, parentFolderId, testsaurusProjectId);
+    return this.cucumberService.listFolders(cucumberProjectId, parentFolderId, testsaurusProjectId, req.user?.id);
   }
 
   @Get('cucumber-import/projects/:cucumberProjectId/scenarios')
   async listScenarios(
     @Param('cucumberProjectId') cucumberProjectId: string,
+    @Req() req: { user?: User },
     @Query('folderId') folderId?: string,
     @Query('search') search?: string,
     @Query('testsaurusProjectId') testsaurusProjectIdRaw?: string,
@@ -50,6 +52,7 @@ export class CucumberImportController {
       perPage,
       search,
       testsaurusProjectId,
+      userId: req.user?.id,
     });
   }
 

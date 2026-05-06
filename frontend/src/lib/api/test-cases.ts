@@ -19,6 +19,7 @@ export interface TestCaseQuery {
   status?: string;
   priority?: string;
   tags?: string[];
+  metadata?: { key: string; value: string }[];
   isEmbedded?: boolean;
   page?: number;
   limit?: number;
@@ -30,6 +31,7 @@ export const testCasesApi = {
     Object.entries(query).forEach(([k, v]) => {
       if (v !== undefined && v !== null && v !== '') {
         if (Array.isArray(v)) v.forEach((item) => params.append(k, item));
+        else if (k === 'metadata' && typeof v === 'object') params.set(k, JSON.stringify(v));
         else params.set(k, String(v));
       }
     });
@@ -116,9 +118,9 @@ export const testCasesApi = {
   getSimilar: (id: number, limit = 10) =>
     api.get<ApiResponse<SimilarTestCase[]>>(`/test-cases/${id}/similar?limit=${limit}`),
 
-  searchSemantic: (projectId: number, q: string, limit = 20) =>
+  searchSemantic: (projectId: number, q: string, limit = 20, filters?: { tags?: string[]; status?: string; priority?: string; folderId?: number }) =>
     api.post<ApiResponse<SimilarTestCase[]>>(
       `/projects/${projectId}/test-cases/search-semantic`,
-      { q, limit },
+      { q, limit, ...filters },
     ),
 };

@@ -80,6 +80,7 @@ export class TestCasesController {
       tags?: string[];
       status?: string;
       priority?: string;
+      folderId?: number;
     },
   ) {
     const query = body.query ?? body.q ?? '';
@@ -90,6 +91,7 @@ export class TestCasesController {
       body.tags,
       body.status,
       body.priority,
+      body.folderId,
     );
   }
 

@@ -417,7 +417,7 @@ export default function CucumberImportPage() {
   }
 
   return (
-    <div className="p-6 max-w-5xl mx-auto flex flex-col gap-4">
+    <div className="p-6 max-w-6xl mx-auto flex flex-col gap-4">
       {/* Temporary feature banner */}
       <div className="rounded-lg border border-amber-200 bg-amber-50 dark:bg-amber-900/20 dark:border-amber-800 px-4 py-3 text-sm text-amber-700 dark:text-amber-400">
         <strong>Temporary feature</strong> — this import tool will be removed once the migration is complete.
@@ -467,7 +467,7 @@ export default function CucumberImportPage() {
       {step === 'configure' && (
         <div className="bg-white dark:bg-gray-900 rounded-xl border border-gray-200 dark:border-gray-700 p-6 flex flex-col gap-4">
           <div className="flex flex-col gap-1">
-            <label className="text-sm font-medium text-gray-700 dark:text-gray-300">
+            <label className="text-[var(--title-sm)] font-semibold leading-[1.4] text-[var(--ink)]">
               Cucumber Studio Project ID <span className="text-red-500">*</span>
             </label>
             <input
@@ -479,7 +479,7 @@ export default function CucumberImportPage() {
             />
           </div>
           <div className="flex flex-col gap-1">
-            <label className="text-sm font-medium text-gray-700 dark:text-gray-300">
+            <label className="text-[var(--title-sm)] font-semibold leading-[1.4] text-[var(--ink)]">
               Start from Folder ID{' '}
               <span className="text-gray-400 font-normal">(optional — leave blank to start from root)</span>
             </label>
@@ -533,7 +533,7 @@ export default function CucumberImportPage() {
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
             {/* Folders panel */}
             <div className="bg-white dark:bg-gray-900 rounded-xl border border-gray-200 dark:border-gray-700 p-4 flex flex-col gap-2">
-              <p className="text-xs font-semibold uppercase tracking-wide text-gray-400">Folders</p>
+              <p className="text-[var(--caption)] font-semibold text-[var(--muted)]">Folders</p>
               {loadingFolders ? (
                 <div className="flex justify-center py-4"><Spinner /></div>
               ) : currentFolders.length === 0 ? (
@@ -570,7 +570,7 @@ export default function CucumberImportPage() {
             {/* Scenarios panel */}
             <div className="md:col-span-2 bg-white dark:bg-gray-900 rounded-xl border border-gray-200 dark:border-gray-700 flex flex-col">
               <div className="flex items-center justify-between px-4 py-3 border-b border-gray-100 dark:border-gray-800">
-                <p className="text-xs font-semibold uppercase tracking-wide text-gray-400">
+                <p className="text-[var(--caption)] font-semibold text-[var(--muted)]">
                   Scenarios{scenariosMeta ? ` (${scenariosMeta.total})` : ''}
                 </p>
                 {scenarios.some(isScenarioSelectable) && (
@@ -783,7 +783,7 @@ export default function CucumberImportPage() {
                       <div className="mx-4 mb-3 rounded-lg border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-800/50 text-sm divide-y divide-gray-200 dark:divide-gray-700">
                         {/* Steps / Gherkin */}
                         <div className="p-3 flex flex-col gap-1">
-                          <p className="text-xs font-semibold uppercase tracking-wide text-gray-400 mb-1">Steps</p>
+                          <p className="text-[var(--caption)] font-semibold text-[var(--muted)] mb-1">Steps</p>
                           {s.content ? (
                             <pre className="text-xs font-mono text-gray-700 dark:text-gray-300 whitespace-pre-wrap leading-5">
                               {s.content}
@@ -795,7 +795,7 @@ export default function CucumberImportPage() {
 
                         {/* Tags from Cucumber Studio */}
                         <div className="p-3 flex flex-col gap-1">
-                          <p className="text-xs font-semibold uppercase tracking-wide text-gray-400 mb-1">Cucumber Tags</p>
+                          <p className="text-[var(--caption)] font-semibold text-[var(--muted)] mb-1">Cucumber Tags</p>
                           {s.tags.length > 0 ? (
                             <div className="flex flex-wrap gap-1.5">
                               {s.tags.map((t) => (
@@ -815,7 +815,7 @@ export default function CucumberImportPage() {
 
                         {/* Metadata that will be stored on import */}
                         <div className="p-3 flex flex-col gap-1">
-                          <p className="text-xs font-semibold uppercase tracking-wide text-gray-400 mb-1">
+                          <p className="text-[var(--caption)] font-semibold text-[var(--muted)] mb-1">
                             Metadata on import
                           </p>
                           <div className="grid grid-cols-1 gap-0.5">
@@ -838,7 +838,7 @@ export default function CucumberImportPage() {
 
           {/* Target folder picker */}
           <div className="bg-white dark:bg-gray-900 rounded-xl border border-gray-200 dark:border-gray-700 p-4 flex flex-col gap-3">
-            <p className="text-sm font-medium text-gray-700 dark:text-gray-300">
+            <p className="text-[var(--title-sm)] font-semibold leading-[1.4] text-[var(--ink)]">
               Import into folder <span className="text-red-500">*</span>
             </p>
             {tsaurusFolders.length === 0 ? (

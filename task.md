@@ -1,0 +1,45 @@
+# Task Tracking
+
+## Task
+Restore two missing UI capabilities after ui-revamp merge:
+1. Project Backup & Restore in project settings.
+2. Prompt management navigation for super-admin.
+
+## Status
+- [x] Restored `ProjectBackupSettings` import/render in project settings page.
+- [x] Changed section 3 from `Export (soon)` back to `Backup & Restore` with `#backup` anchor.
+- [x] Restored super-admin sidebar `Prompts` nav item linking to `/admin/prompts`.
+- [x] Preserved ui-revamp design-token styling.
+
+## Files Changed
+- `frontend/src/app/projects/[projectId]/settings/page.tsx`
+- `frontend/src/components/layout/Sidebar.tsx`
+
+## Task
+Align project settings UI to `DESIGN.md` tokens and typography system.
+
+## Status
+- [x] Updated settings shell to `canvas` background with `surface-card` panels and `hairline` borders.
+- [x] Switched settings headings to display typography tokens (editorial weight/tracking).
+- [x] Updated sidebar active/hover states to canonical `primary`/surface tokens.
+- [x] Updated form controls to `text-input`-aligned sizing/radius/token usage.
+- [x] Fixed malformed ellipsis strings in general settings loading/saving labels.
+
+## Files Changed
+- `frontend/src/app/projects/[projectId]/settings/layout.tsx`
+- `frontend/src/components/projects/ProjectSettingsSidebar.tsx`
+- `frontend/src/components/projects/ProjectGeneralSettings.tsx`
+- `frontend/src/app/projects/[projectId]/settings/members/page.tsx`
+- `frontend/src/app/projects/[projectId]/settings/backup/page.tsx`
+
+## Task
+Fix prompt version activation rollback in backend prompt templates service.
+
+## Status
+- [x] Replaced empty-criteria `em.update(PromptVersion, {}, ...)` with query-builder full-table update.
+- [x] Updated `activateVersion` tests to assert deactivation + target activation behavior.
+- [x] Run targeted backend tests for prompt templates service.
+
+## Files Changed
+- `backend/src/prompt-templates/prompt-templates.service.ts`
+- `backend/src/prompt-templates/prompt-templates.service.spec.ts`

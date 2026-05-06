@@ -40,14 +40,14 @@ export default function TestRunsPage() {
   };
 
   return (
-    <div className="mx-auto flex max-w-5xl flex-col gap-6 px-6 py-8">
+    <div className="mx-auto flex max-w-6xl flex-col gap-6 px-6 py-8">
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-lg font-semibold text-gray-900 dark:text-gray-100">Test Runs</h1>
-          <p className="text-sm text-gray-500 dark:text-gray-400 mt-0.5">{runs.length} run{runs.length !== 1 ? 's' : ''}</p>
+          <h1 className="text-lg font-semibold text-[var(--foreground)]">Test Runs</h1>
+          <p className="text-sm text-[var(--muted-foreground)] mt-0.5">{runs.length} run{runs.length !== 1 ? 's' : ''}</p>
         </div>
         <Link href={`/projects/${pid}/test-runs/new`}>
-          <Button size="sm">
+          <Button size="sm" variant="cta">
             <Plus className="size-3.5" />
             New Test Run
           </Button>

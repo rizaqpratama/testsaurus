@@ -26,8 +26,8 @@ export default function MessageActions({
         className={cn(
           'rounded-md p-1 transition-colors',
           message.feedback === 'thumbs_up'
-            ? 'text-brand-600 dark:text-brand-400'
-            : 'text-gray-300 hover:text-gray-500 dark:text-gray-600 dark:hover:text-gray-400',
+            ? 'text-[var(--accent)]'
+            : 'text-[var(--muted-foreground)] hover:text-[var(--foreground)]',
         )}
       >
         <IconThumbUp filled={message.feedback === 'thumbs_up'} />
@@ -38,20 +38,20 @@ export default function MessageActions({
         className={cn(
           'rounded-md p-1 transition-colors',
           message.feedback === 'thumbs_down'
-            ? 'text-red-500 dark:text-red-400'
-            : 'text-gray-300 hover:text-gray-500 dark:text-gray-600 dark:hover:text-gray-400',
+            ? 'text-[var(--destructive)]'
+            : 'text-[var(--muted-foreground)] hover:text-[var(--foreground)]',
         )}
       >
         <IconThumbDown filled={message.feedback === 'thumbs_down'} />
       </button>
       {isLastAssistant && (
         <>
-          <div className="mx-0.5 h-3 w-px bg-gray-200 dark:bg-gray-700" />
+          <div className="mx-0.5 h-3 w-px bg-[var(--border)]" />
           <button
             onClick={() => onRegenerate(message.id)}
             disabled={regenerating}
             title="Regenerate response"
-            className="rounded-md p-1 text-gray-300 transition-colors hover:text-gray-500 disabled:opacity-50 dark:text-gray-600 dark:hover:text-gray-400"
+            className="rounded-md p-1 text-[var(--muted-foreground)] transition-colors hover:text-[var(--foreground)] disabled:opacity-50"
           >
             {regenerating ? <Spinner className="h-3.5 w-3.5" /> : <IconRegenerate />}
           </button>

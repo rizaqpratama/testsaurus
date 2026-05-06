@@ -1,65 +1,15 @@
 # Testsaurus — Claude Code Guide
 
-Testsaurus is a Turbo-based monorepo for Gherkin test management, manual test execution, AI generation, and product knowledge retrieval.
+> For project basics (stack, commands, auth, design system, infra), see **`AGENTS.md`** first. This file is a **deep-dive addendum** for Claude Code only.
 
-## Current Platform State
+---
 
-| Area | Current state |
-|---|---|
-| Monorepo | npm workspaces + Turbo |
-| Node | 24+ |
-| Backend | NestJS 11 |
-| Frontend | Next.js 15 + React 19 |
-| Shared package | `@testsaurus/shared` in `shared/` |
-| Docs | markdown in `docs/`, Docusaurus app in `docs-site/` |
+## Backend Deep-Dive
 
-## Commands
+### Auth & Authorization
 
-```bash
-npm run dev
-npm run build
-npm run test
-
-npm run dev:backend
-npm run dev:frontend
-npm run dev:docs
-```
-
-## Known Current Gaps
-
-- Backend build/test currently depends on unresolved `@testsaurus/shared` packaging.
-- Frontend production build currently fails on a type-export issue around `@/types`.
-- Frontend tests are still a placeholder.
-- Frontend linting is not fully configured.
-
-## Backend Summary
-
-- API base: `/api/v1`
-- Swagger: `/api/docs`
-- Response shape: `{ data, meta }` — applied globally by `TransformInterceptor` in `common/interceptors/`
-- Global validation/interceptor/filter stack is enabled
 - Auth: JWT (Auth0). Guard lives in `common/guards/auth.guard.ts`. Use `@SkipAuth()` for public endpoints, `@AllowNewUser()` for first-time sync.
 - `ProjectScopeGuard` enforces scope-based authorization — decorates handlers with `@RequireScope(Scope.X)`. **The guard resolves project from `params.projectId` first**, then `params.folderId` (DB lookup), then `params.id`/`params.testCaseId`. If the route uses a different param name than `projectId`, the guard will fail with 403.
-
-### Backend Modules (all in `src/`)
-
-| Module | Purpose |
-|---|---|
-| `users/` | User sync, project membership, Jira/Confluence credentials |
-| `projects/` | Project CRUD + stats dashboard |
-| `folders/` | Folder tree management |
-| `test-cases/` | Test case CRUD, search, metadata, tags |
-| `test-runs/` | Test run execution, items, artifacts, Jira posting |
-| `tags/` | Tag management |
-| `roles/` | RBAC roles with scopes |
-| `embedding/` | Vector DB, semantic search, Gherkin parser |
-| `jira/` | Jira Cloud + Data Center integration (fetch tickets, post comments, upload) |
-| `ai-generation/` | AI test case generation from Jira/AC text |
-| `ai-chat/` | AI conversation sessions |
-| `generation-profiles/` | AI generation configuration profiles |
-| `product-knowledge/` | Confluence-sourced knowledge base |
-| `storage/` | S3/MinIO file storage (presigned URLs, streaming) |
-| `audit-log/` | Audit trail |
 
 ### Key Entities
 
@@ -92,15 +42,9 @@ npm run dev:docs
 
 ---
 
-## Frontend Summary
+## Frontend Deep-Dive
 
-- Auth0 session handling lives in middleware and app layout
-- `UserProvider` syncs the Auth0 user to the backend
-- `UserGate` blocks app rendering until sync completes
-- Zustand store includes project state, modal state, tabs, and split view — `store/index.ts`
-- `GherkinEditor` must stay SSR-disabled
-
-### Frontend Directory Structure (`src/`)
+### Directory Structure (`src/`)
 
 ```
 app/                    # Next.js App Router pages
@@ -111,8 +55,9 @@ app/                    # Next.js App Router pages
     embedded-scenarios/ # AI-generated scenarios
     knowledge/          # Confluence knowledge base
     generation-profiles/
+    cucumber-import/    # Cucumber user migration UI
     members/
-  admin/roles|users/
+  admin/roles|users|prompts/
   settings/
 components/
   ui/                   # Button, Modal, Dialog, Badge, Input, Spinner, EmptyState, ConfirmDialog
@@ -161,32 +106,8 @@ Key state: `activeProjectId`, `activeFolderId`, `activeModal`, `modalPayload`, `
 
 Key actions: `openModal`, `closeModal`, `refreshProjects`, `setCurrentUser`, `setCurrentProjectScopes`, `openTab`, `openSplitView`.
 
-### Design System
-
-Full spec: `docs/frontend/design-system.md`. Key rules for quick reference:
-
-- Styling: Tailwind CSS + CVA. `cn()` from `@/lib/utils`. No CSS modules.
-- Colors: semantic tokens only (`bg-primary`, `text-muted-foreground`, `border-border`). No raw `gray-*` in new code.
-- Components: `Modal` for simple dialogs, `ConfirmDialog` for destructive confirms, `EmptyState` for zero-result states, `Spinner` for loading. All from `@/components/ui/`.
-- Form pattern: validate → `setLoading(true)` → try/catch/finally. Error banner: `bg-destructive/10 border-destructive/30 text-destructive`.
-- Icons: `lucide-react` only. `Button asChild` + `<Link>` for navigation buttons.
-- Dark mode: semantic tokens handle it automatically; `dark:` prefix only for manual overrides.
-- `GherkinEditor` MUST always be `dynamic(..., { ssr: false })`.
-- All modals: centralized in `app/GlobalModals.tsx` via `openModal('name', payload)`.
-
 ### Shared Types (`@testsaurus/shared` → `shared/src/index.ts`)
 
 Exports: `Project`, `Folder`, `Tag`, `MetadataItem`, `TestCase`, `TestCaseStatus`, `TestCasePriority`, `TestRun`, `TestRunItem`, `TestRunArtifact`, `ExecutionStatus`, `StepStatus`, `ProjectStats`, `ApiResponse<T>`, `PaginatedResponse<T>`.
 
 Available in frontend as `import type { X } from '@/types'`.
-
----
-
-## Infrastructure Notes
-
-Current `docker-compose.yml`:
-
-- runs `postgres`, `backend`, `frontend`, and `docs-site`
-- uses PostgreSQL host port `5433`
-- depends on external network `minio_minionetwork`
-- bakes `NEXT_PUBLIC_API_URL` into the frontend build

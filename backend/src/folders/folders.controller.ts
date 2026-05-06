@@ -7,6 +7,7 @@ import {
   Body,
   Param,
   ParseIntPipe,
+  Query,
   HttpCode,
   HttpStatus,
   Req,
@@ -24,8 +25,12 @@ export class FoldersController {
 
   @Get()
   @RequireScope(Scope.READ_FOLDERS)
-  findTree(@Param('projectId', ParseIntPipe) projectId: number) {
-    return this.service.findTree(projectId);
+  findTree(
+    @Param('projectId', ParseIntPipe) projectId: number,
+    @Query('testSuiteId') testSuiteId?: string,
+  ) {
+    const suiteId = testSuiteId ? parseInt(testSuiteId, 10) : undefined;
+    return this.service.findTree(projectId, suiteId);
   }
 
   @Get(':id')

@@ -47,19 +47,20 @@ export default function TestRunForm({ projectId, folders, testCases }: Props) {
   return (
     <form onSubmit={handleSubmit} className="space-y-5">
       <div className="space-y-1">
-        <label className="block text-sm font-medium text-gray-700 dark:text-gray-300">
-          Name <span className="text-red-500">*</span>
+        <label className="block text-[var(--title-sm)] font-semibold leading-[1.4] text-[var(--ink)]">
+          Name <span className="text-[var(--destructive)]">*</span>
         </label>
         <Input
           value={name}
           onChange={(e) => setName(e.target.value)}
           placeholder="e.g. Sprint 12 Regression"
           required
+          data-testid="test-run-form-name"
         />
       </div>
 
       <div className="space-y-1">
-        <label className="block text-sm font-medium text-gray-700 dark:text-gray-300">
+        <label className="block text-[var(--title-sm)] font-semibold leading-[1.4] text-[var(--ink)]">
           Description
         </label>
         <textarea
@@ -68,12 +69,13 @@ export default function TestRunForm({ projectId, folders, testCases }: Props) {
           placeholder="Optional description…"
           rows={3}
           className="w-full rounded-lg border border-input bg-transparent px-3 py-2 text-sm shadow-xs outline-none placeholder:text-muted-foreground focus:border-ring focus:ring-3 focus:ring-ring/20 dark:bg-input/30 resize-none"
+          data-testid="test-run-form-description"
         />
       </div>
 
       <div className="space-y-1">
-        <label className="block text-sm font-medium text-gray-700 dark:text-gray-300">
-          Test Cases <span className="text-red-500">*</span>
+        <label className="block text-[var(--title-sm)] font-semibold leading-[1.4] text-[var(--ink)]">
+          Test Cases <span className="text-[var(--destructive)]">*</span>
         </label>
         <TestCaseSelector
           folders={folders}
@@ -84,17 +86,18 @@ export default function TestRunForm({ projectId, folders, testCases }: Props) {
       </div>
 
       {error && (
-        <p className="text-sm text-red-600 dark:text-red-400">{error}</p>
+        <p className="text-sm text-[var(--destructive)]">{error}</p>
       )}
 
       <div className="flex gap-3 pt-2">
-        <Button type="submit" disabled={saving || !name.trim()}>
+        <Button type="submit" disabled={saving || !name.trim()} data-testid="test-run-form-submit">
           {saving ? 'Creating…' : 'Create Test Run'}
         </Button>
         <Button
           type="button"
           variant="outline"
           onClick={() => router.push(`/projects/${projectId}/test-runs`)}
+          data-testid="test-run-form-cancel"
         >
           Cancel
         </Button>

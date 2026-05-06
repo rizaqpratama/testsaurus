@@ -6,11 +6,12 @@ import { TestRun } from '../test-runs/test-run.entity';
 import { TestRunItem } from '../test-runs/test-run-item.entity';
 import { Tag } from '../tags/tag.entity';
 import { Folder } from '../folders/folder.entity';
+import { TestSuite } from '../test-suites/test-suite.entity';
 import { ProjectsController } from './projects.controller';
 import { ProjectsService } from './projects.service';
 
 @Module({
-  imports: [TypeOrmModule.forFeature([Project, TestCase, TestRun, TestRunItem, Tag, Folder])],
+  imports: [TypeOrmModule.forFeature([Project, TestCase, TestRun, TestRunItem, Tag, Folder, TestSuite])],
   controllers: [ProjectsController],
   providers: [ProjectsService],
   exports: [ProjectsService],

@@ -1,0 +1,21 @@
+import JiraSettingsForm from '@/components/settings/JiraSettingsForm';
+import ConfluenceSettingsForm from '@/components/settings/ConfluenceSettingsForm';
+import CucumberSettingsForm from '@/components/settings/CucumberSettingsForm';
+
+export default function IntegrationsPage() {
+  return (
+    <div className="space-y-8">
+      <section className="flex flex-col gap-4 rounded-[var(--rounded-lg)] border border-[var(--hairline)] bg-[var(--surface-card)] p-6">
+        <JiraSettingsForm />
+      </section>
+
+      <section className="flex flex-col gap-4 rounded-[var(--rounded-lg)] border border-[var(--hairline)] bg-[var(--surface-card)] p-6">
+        <ConfluenceSettingsForm />
+      </section>
+
+      <section className="flex flex-col gap-4 rounded-[var(--rounded-lg)] border border-[var(--hairline)] bg-[var(--surface-card)] p-6">
+        <CucumberSettingsForm />
+      </section>
+    </div>
+  );
+}
