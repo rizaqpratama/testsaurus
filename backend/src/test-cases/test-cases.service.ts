@@ -75,7 +75,7 @@ export class TestCasesService {
   }
 
   async search(query: TestCaseQueryDto, currentUser: User | null) {
-    const { q, projectId, folderId, status, priority, tags, metadata, isEmbedded, page = 1, limit = 20 } = query;
+    const { q, tcRef, projectId, folderId, status, priority, tags, metadata, isEmbedded, page = 1, limit = 20 } = query;
     const skip = (page - 1) * limit;
 
     const applyMetadataFilters = (qb: any) => {
@@ -99,7 +99,7 @@ export class TestCasesService {
       const gen = await this.getTcGeneration(projectId);
       const tagKey = tags?.length ? tags.slice().sort().join(',') : '';
       const metaKey = metadata?.length ? JSON.stringify(metadata) : '';
-      const cacheKey = `tc:list:${projectId}:v${gen}:p${page}:l${limit}:q${q ?? ''}:f${folderId ?? ''}:s${status ?? ''}:pr${priority ?? ''}:t${tagKey}:m${metaKey}:ie${isEmbedded ?? ''}`;
+      const cacheKey = `tc:list:${projectId}:v${gen}:p${page}:l${limit}:q${q ?? ''}:r${tcRef ?? ''}:f${folderId ?? ''}:s${status ?? ''}:pr${priority ?? ''}:t${tagKey}:m${metaKey}:ie${isEmbedded ?? ''}`;
       const hit = await this.cache.get(cacheKey);
       if (hit) return hit;
 
@@ -111,6 +111,7 @@ export class TestCasesService {
         .andWhere('tc.projectId = :projectId', { projectId });
 
       if (q) qb.andWhere('(tc.title LIKE :q OR tc.content LIKE :q OR tc.refId LIKE :q OR folder.name LIKE :q)', { q: `%${q}%` });
+      if (tcRef) qb.andWhere('tc.refId = :tcRef', { tcRef });
       if (folderId) qb.andWhere('tc.folderId = :folderId', { folderId });
       if (status) qb.andWhere('tc.status = :status', { status });
       if (priority) qb.andWhere('tc.priority = :priority', { priority });
@@ -134,6 +135,7 @@ export class TestCasesService {
     if (q) {
       qb.andWhere('(tc.title LIKE :q OR tc.content LIKE :q OR tc.refId LIKE :q OR folder.name LIKE :q)', { q: `%${q}%` });
     }
+    if (tcRef) qb.andWhere('tc.refId = :tcRef', { tcRef });
     if (projectId) qb.andWhere('tc.projectId = :projectId', { projectId });
     if (folderId) qb.andWhere('tc.folderId = :folderId', { folderId });
     if (status) qb.andWhere('tc.status = :status', { status });

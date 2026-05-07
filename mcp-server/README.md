@@ -73,6 +73,7 @@ At least one of `BACKEND_API_KEY` or `BACKEND_TOKEN` is required.
 
 ### Test Cases
 - `list_test_cases`
+  - Supports optional filters including `folderId`, exact `tcRef` (e.g. `MM-47`), `status`, `priority`, `tags`, `page`, and `limit`
 - `get_test_case`
 - `search_test_cases`
 - `create_test_case`

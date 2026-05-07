@@ -6,10 +6,14 @@ import { ok, err } from '../utils';
 export function registerTestCaseTools(server: McpServer, client: BackendClient): void {
   server.tool(
     'list_test_cases',
-    'List test cases in a project with optional filtering by folder, status, priority, and tags. Supports pagination.',
+    'List test cases in a project with optional filtering by folder, tcRef, status, priority, and tags. Supports pagination.',
     {
       projectId: z.number().int().positive().describe('The numeric project ID'),
       folderId: z.number().int().positive().optional().describe('Filter to a specific folder ID'),
+      tcRef: z
+        .string()
+        .optional()
+        .describe('Filter by exact test case reference ID (e.g. MM-47)'),
       status: z
         .enum(['draft', 'active', 'deprecated'])
         .optional()
@@ -28,11 +32,12 @@ export function registerTestCaseTools(server: McpServer, client: BackendClient):
         .optional()
         .describe('Items per page (default 20, max 100)'),
     },
-    async ({ projectId, folderId, status, priority, tags, page, limit }) => {
+    async ({ projectId, folderId, tcRef, status, priority, tags, page, limit }) => {
       try {
         const params = new URLSearchParams();
         params.set('page', String(page ?? 1));
         params.set('limit', String(limit ?? 20));
+        if (tcRef) params.set('tcRef', tcRef);
         if (status) params.set('status', status);
         if (priority) params.set('priority', priority);
         if (tags?.length) tags.forEach((t) => params.append('tags', t));
