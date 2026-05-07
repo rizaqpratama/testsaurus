@@ -711,6 +711,8 @@ export default function ProjectTree({ folders, testCases, projectId, testSuiteId
   const [movingSaving, setMovingSaving] = useState(false);
   const [generateOpen, setGenerateOpen] = useState(false);
   const [importSummary, setImportSummary] = useState<ImportSummary | null>(null);
+  const [bulkDeleteConfirmOpen, setBulkDeleteConfirmOpen] = useState(false);
+  const [bulkDeleting, setBulkDeleting] = useState(false);
 
   const tcMap = new Map<number, TestCase[]>();
   for (const tc of testCases) {
@@ -781,6 +783,24 @@ export default function ProjectTree({ folders, testCases, projectId, testSuiteId
       setMovingSaving(false);
     }
   }, [selectedItems, moveItems, onRefresh]);
+
+  const handleBulkDelete = useCallback(async () => {
+    setBulkDeleting(true);
+    try {
+      for (const item of selectedItems.values()) {
+        if (item.type === 'tc') {
+          await testCasesApi.delete(item.id);
+        } else {
+          await foldersApi.delete(projectId, item.id);
+        }
+      }
+      setSelectedItems(new Map());
+      setBulkDeleteConfirmOpen(false);
+      onRefresh();
+    } finally {
+      setBulkDeleting(false);
+    }
+  }, [selectedItems, projectId, onRefresh]);
 
   return (
     <div className="flex flex-col">
@@ -889,16 +909,26 @@ export default function ProjectTree({ folders, testCases, projectId, testSuiteId
           <span className="text-sm font-medium text-[var(--accent)] flex-1">
             {selectedItems.size} item{selectedItems.size !== 1 ? 's' : ''} selected
           </span>
-          <button
-            type="button"
+          <Button
+            size="xs"
+            variant="default"
             onClick={() => setMovePickerOpen(true)}
-            className="flex items-center gap-1.5 text-xs px-2.5 py-1 rounded-md bg-[var(--primary)] text-[var(--primary-foreground)] hover:text-[var(--destructive)]"
           >
             <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 7h12m0 0l-4-4m4 4l-4 4m0 6H4m0 0l4 4m-4-4l4-4" />
             </svg>
             Move to…
-          </button>
+          </Button>
+          <Button
+            size="xs"
+            variant="destructive"
+            onClick={() => setBulkDeleteConfirmOpen(true)}
+          >
+            <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
+              <path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/><line x1="10" x2="10" y1="11" y2="17"/><line x1="14" x2="14" y1="11" y2="17"/>
+            </svg>
+            Delete
+          </Button>
           <button
             type="button"
             onClick={() => setSelectedItems(new Map())}
@@ -908,6 +938,15 @@ export default function ProjectTree({ folders, testCases, projectId, testSuiteId
           </button>
         </div>
       )}
+
+      <ConfirmDialog
+        open={bulkDeleteConfirmOpen}
+        title={`Delete ${selectedItems.size} item${selectedItems.size !== 1 ? 's' : ''}?`}
+        description="Selected items will be permanently deleted. This action cannot be undone."
+        loading={bulkDeleting}
+        onConfirm={handleBulkDelete}
+        onCancel={() => setBulkDeleteConfirmOpen(false)}
+      />
 
       <Modal
         open={movePickerOpen}

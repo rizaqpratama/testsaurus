@@ -71,6 +71,9 @@ export default function ApiKeysSettingsForm() {
           <p className="mt-0.5 text-[var(--caption)] text-[var(--muted)]">
             For CI/CD, automation scripts, and machine-to-machine access
           </p>
+          <p className="mt-2 rounded-[var(--rounded-sm)] bg-[var(--destructive)]/10 px-2.5 py-1.5 text-[11px] text-[var(--destructive)]">
+            API keys are only shown once right after creation. If you lose a key, create a new one.
+          </p>
         </div>
         <Button type="button" variant="cta" size="sm" onClick={() => setShowCreate(true)}>
           Create Key
