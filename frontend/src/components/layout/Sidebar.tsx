@@ -164,6 +164,14 @@ function IconUsers({ className }: { className?: string }) {
   );
 }
 
+function NavSectionLabel({ label }: { label: string }) {
+  return (
+    <p className="px-2 pt-3 pb-1 text-[11px] font-medium tracking-[0.02em] text-[var(--muted-foreground)]">
+      {label}
+    </p>
+  );
+}
+
 function ProjectNav({ project, isSuperAdmin }: {
   project: Project;
   isSuperAdmin: boolean;
@@ -171,43 +179,38 @@ function ProjectNav({ project, isSuperAdmin }: {
   const pathname = usePathname();
   const { openModal } = useAppStore();
   const canWriteTestCases = useHasScope(Scope.WRITE_TEST_CASES);
-  const isDashboard = pathname === `/projects/${project.id}`;
+  const isOverview = pathname === `/projects/${project.id}`;
+  const isProjects = pathname === '/projects';
   const isTestCases = pathname.includes('/test-cases');
   const isTestRuns = pathname.includes('/test-runs');
   const isEmbedded = pathname.includes('/embedded-scenarios');
   const isGenProfiles = pathname.includes('/generation-profiles');
   const isKnowledge = pathname.includes('/knowledge');
+  const isMembers = pathname.includes('/members');
   const isProjectSettings = pathname.includes(`/projects/${project.id}/settings`);
 
   return (
     <div className="space-y-0.5">
+      <NavSectionLabel label="Workspace" />
       <NavItem
         href={`/projects/${project.id}`}
         icon={<IconDashboard className="w-4 h-4" />}
-        label="Dashboard"
-        isActive={isDashboard}
+        label="Overview"
+        isActive={isOverview}
+      />
+      <NavItem
+        href="/projects"
+        icon={<IconDashboard className="w-4 h-4" />}
+        label="Projects"
+        isActive={isProjects}
       />
 
+      <NavSectionLabel label="Test Design" />
       <NavItem
         href={`/projects/${project.id}/test-cases`}
         icon={<IconTestCases className="w-4 h-4" />}
         label="Test Cases"
         isActive={isTestCases}
-      />
-
-      <NavItem
-        href={`/projects/${project.id}/test-runs`}
-        icon={<IconTestRuns className="w-4 h-4" />}
-        label="Test Runs"
-        isActive={isTestRuns}
-      />
-
-      <NavItem
-        href={`/projects/${project.id}/reports`}
-        icon={<IconReport className="w-4 h-4" />}
-        label="Report"
-        disabled
-        badge="soon"
       />
 
       <NavItem
@@ -217,6 +220,22 @@ function ProjectNav({ project, isSuperAdmin }: {
         isActive={isEmbedded}
       />
 
+      <NavSectionLabel label="Execution" />
+      <NavItem
+        href={`/projects/${project.id}/test-runs`}
+        icon={<IconTestRuns className="w-4 h-4" />}
+        label="Test Runs"
+        isActive={isTestRuns}
+      />
+      <NavItem
+        href={`/projects/${project.id}/reports`}
+        icon={<IconReport className="w-4 h-4" />}
+        label="Report"
+        disabled
+        badge="soon"
+      />
+
+      <NavSectionLabel label="Knowledge & AI" />
       {(isSuperAdmin || canWriteTestCases) && (
         <NavItem
           href={`/projects/${project.id}/generation-profiles`}
@@ -225,7 +244,6 @@ function ProjectNav({ project, isSuperAdmin }: {
           isActive={isGenProfiles}
         />
       )}
-
       {(isSuperAdmin || canWriteTestCases) && (
         <NavItem
           href={`/projects/${project.id}/knowledge`}
@@ -234,6 +252,14 @@ function ProjectNav({ project, isSuperAdmin }: {
           isActive={isKnowledge}
         />
       )}
+
+      <NavSectionLabel label="Team & Access" />
+      <NavItem
+        href={`/projects/${project.id}/members`}
+        icon={<IconUsers className="w-4 h-4" />}
+        label="Members"
+        isActive={isMembers}
+      />
 
       {isSuperAdmin && (
         <NavItem
@@ -244,17 +270,9 @@ function ProjectNav({ project, isSuperAdmin }: {
         />
       )}
 
-      <div className="my-2 border-t border-[var(--border)]" />
-
-      <NavItem
-        href="/settings"
-        icon={<IconSettings className="w-4 h-4" />}
-        label="Settings"
-        isActive={pathname === '/settings'}
-      />
-
       {isSuperAdmin && (
         <>
+          <NavSectionLabel label="Administration" />
           <NavItem
             href="/admin/users"
             icon={<IconUsers className="w-4 h-4" />}

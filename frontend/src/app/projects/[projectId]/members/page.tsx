@@ -1,16 +1,25 @@
 'use client';
 
-import { use, useEffect } from 'react';
-import { useRouter } from 'next/navigation';
+import { use } from 'react';
+import ProjectMembersSettings from '@/components/projects/ProjectMembersSettings';
 
-export default function MembersPageRedirect({ params }: { params: Promise<{ projectId: string }> }) {
-  const { projectId } = use(params);
-  const router = useRouter();
+export default function MembersPage({ params }: { params: Promise<{ projectId: string }> }) {
+  const { projectId: projectIdStr } = use(params);
 
-  useEffect(() => {
-    router.replace(`/projects/${projectId}/settings#members`);
-  }, [projectId, router]);
+  return (
+    <div className="mx-auto max-w-6xl bg-[var(--canvas)] px-6 py-[var(--space-section)]">
+      <div className="mb-8">
+        <h1 className="font-display text-[var(--display-lg)] font-normal leading-[1.2] tracking-[-0.72px] text-[var(--ink)]">
+          Project Members
+        </h1>
+        <p className="mt-2 text-[var(--body-md)] text-[var(--body)]">
+          Manage project members and assign project roles/scopes.
+        </p>
+      </div>
 
-  return <div className="p-8 text-gray-400">Redirecting to Project Settings…</div>;
+      <section className="rounded-[var(--rounded-lg)] border border-[var(--hairline)] bg-[var(--surface-card)] p-6">
+        <ProjectMembersSettings projectId={Number(projectIdStr)} />
+      </section>
+    </div>
+  );
 }
-
