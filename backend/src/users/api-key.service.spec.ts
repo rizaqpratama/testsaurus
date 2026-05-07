@@ -25,6 +25,10 @@ const makeMockRepo = (): MockRepo => {
       set: jest.fn().mockReturnThis(),
       whereInIds: jest.fn().mockReturnThis(),
       execute: jest.fn().mockResolvedValue({}),
+      addSelect: jest.fn().mockReturnThis(),
+      leftJoinAndSelect: jest.fn().mockReturnThis(),
+      where: jest.fn().mockReturnThis(),
+      getOne: jest.fn().mockResolvedValue(null),
     })),
   } as MockRepo;
   return repo;
@@ -52,6 +56,15 @@ describe('ApiKeyService', () => {
     jest.restoreAllMocks();
     service.onModuleDestroy();
   });
+
+  const mockValidateQueryResult = (value: any) => {
+    repo.createQueryBuilder.mockReturnValue({
+      addSelect: jest.fn().mockReturnThis(),
+      leftJoinAndSelect: jest.fn().mockReturnThis(),
+      where: jest.fn().mockReturnThis(),
+      getOne: jest.fn().mockResolvedValue(value),
+    });
+  };
 
   describe('generate()', () => {
     it('should generate a key with tstsk_live_ prefix and 32 hex chars', async () => {
@@ -106,7 +119,7 @@ describe('ApiKeyService', () => {
     });
 
     it('should return null when key is not found in DB', async () => {
-      repo.findOne.mockResolvedValue(null);
+      mockValidateQueryResult(null);
 
       const result = await service.validate('tstsk_live_abc12345xxxxxxxxxxxxxxxx');
 
@@ -114,7 +127,7 @@ describe('ApiKeyService', () => {
     });
 
     it('should return null when key has expired', async () => {
-      repo.findOne.mockResolvedValue({
+      mockValidateQueryResult({
         id: 1,
         keyPrefix: 'tstsk_live_abc12345',
         keyHash: 'hash',
@@ -127,9 +140,45 @@ describe('ApiKeyService', () => {
       expect(result).toBeNull();
     });
 
+    it('should return null when key exists but linked user is missing', async () => {
+      const warnSpy = jest
+        .spyOn((service as any).log, 'warn')
+        .mockImplementation(() => undefined);
+      mockValidateQueryResult({
+        id: 9,
+        keyPrefix: 'tstsk_live_abc12345',
+        keyHash: 'hash',
+        user: null,
+        expiresAt: null,
+      });
+
+      const result = await service.validate('tstsk_live_abc12345xxxxxxxxxxxxxxxx');
+
+      expect(result).toBeNull();
+      expect(warnSpy).toHaveBeenCalled();
+    });
+
+    it('should return null when key exists but keyHash is missing', async () => {
+      const warnSpy = jest
+        .spyOn((service as any).log, 'warn')
+        .mockImplementation(() => undefined);
+      mockValidateQueryResult({
+        id: 10,
+        keyPrefix: 'tstsk_live_abc12345',
+        keyHash: undefined,
+        user: { id: 5 },
+        expiresAt: null,
+      });
+
+      const result = await service.validate('tstsk_live_abc12345xxxxxxxxxxxxxxxx');
+
+      expect(result).toBeNull();
+      expect(warnSpy).toHaveBeenCalled();
+    });
+
     it('should return null when bcrypt compare fails', async () => {
       const { hashSync } = await import('bcryptjs');
-      repo.findOne.mockResolvedValue({
+      mockValidateQueryResult({
         id: 1,
         keyPrefix: 'tstsk_live_abc12345',
         keyHash: hashSync('correct_key', 12),
@@ -145,7 +194,7 @@ describe('ApiKeyService', () => {
     it('should return the key when validation succeeds', async () => {
       const { hashSync } = await import('bcryptjs');
       const user = { id: 5, email: 't@t.com', name: 'T', auth0Sub: 'auth0', isSuperAdmin: false };
-      repo.findOne.mockResolvedValue({
+      mockValidateQueryResult({
         id: 1,
         keyPrefix: 'tstsk_live_abc12345',
         keyHash: hashSync('tstsk_live_abc12345xxxxxxxxxxxxxxxx', 12),
@@ -209,7 +258,7 @@ describe('ApiKeyService', () => {
     it('should flush dirty lastUsedAt entries to DB on destroy', async () => {
       const { hashSync } = await import('bcryptjs');
       const user = { id: 5, email: 't@t.com', name: 'T', auth0Sub: 'auth0', isSuperAdmin: false };
-      repo.findOne.mockResolvedValue({
+      mockValidateQueryResult({
         id: 1,
         keyPrefix: 'tstsk_live_abc12345',
         keyHash: hashSync('tstsk_live_abc12345xxxxxxxxxxxxxxxx', 12),

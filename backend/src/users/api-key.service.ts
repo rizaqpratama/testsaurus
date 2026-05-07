@@ -87,11 +87,27 @@ export class ApiKeyService implements OnModuleInit, OnModuleDestroy {
 
     const candidatePrefix = rawKey.substring(0, 16);
 
-    const key = await this.apiKeyRepo.findOne({
-      where: { keyPrefix: candidatePrefix },
-      relations: ['user'],
-    });
+    const key = await this.apiKeyRepo
+      .createQueryBuilder('apiKey')
+      .addSelect('apiKey.keyHash')
+      .leftJoinAndSelect('apiKey.user', 'user')
+      .where('apiKey.keyPrefix = :candidatePrefix', { candidatePrefix })
+      .getOne();
     if (!key) return null;
+
+    if (!key.user) {
+      this.log.warn(
+        `API key ${key.id} resolved without linked user (prefix=${key.keyPrefix})`,
+      );
+      return null;
+    }
+
+    if (!key.keyHash) {
+      this.log.warn(
+        `API key ${key.id} resolved without keyHash selected (prefix=${key.keyPrefix})`,
+      );
+      return null;
+    }
 
     if (key.expiresAt && key.expiresAt < new Date()) return null;
 

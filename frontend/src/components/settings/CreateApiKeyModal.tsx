@@ -73,7 +73,7 @@ export default function CreateApiKeyModal({ onClose, onCreated }: Props) {
             value={name}
             onChange={(e) => setName(e.target.value)}
             placeholder="e.g. GitHub Actions CI"
-            className="w-full rounded-lg border border-gray-200 dark:border-gray-600 bg-white dark:bg-gray-800 px-3 py-2 text-sm text-gray-900 dark:text-gray-100 focus:border-blue-400 focus:outline-none"
+            className="w-full rounded-[var(--rounded-md)] border border-[var(--hairline)] bg-[var(--surface)] px-3 py-2 text-[var(--body-sm)] text-[var(--ink)] outline-none transition-colors focus:border-[var(--primary)]"
           />
         </div>
 
@@ -87,17 +87,17 @@ export default function CreateApiKeyModal({ onClose, onCreated }: Props) {
                 key={value}
                 type="button"
                 onClick={() => toggleScope(value)}
-                className={`rounded-full px-3 py-1 text-xs font-medium transition-colors ${
+                className={`inline-flex items-center rounded-full border px-3 py-1 text-[11px] font-medium transition-colors ${
                   selectedScopes.includes(value)
-                    ? 'bg-blue-600 text-white'
-                    : 'bg-gray-100 dark:bg-gray-700 text-gray-600 dark:text-gray-300 hover:bg-gray-200 dark:hover:bg-gray-600'
+                    ? 'border-[var(--primary)] bg-[var(--primary)]/12 text-[var(--primary)]'
+                    : 'border-[var(--hairline)] bg-[var(--surface-2)] text-[var(--muted)] hover:bg-[var(--surface-strong)]'
                 }`}
               >
                 {label}
               </button>
             ))}
           </div>
-          <p className="text-xs text-gray-400 dark:text-gray-500 mt-1.5">
+          <p className="mt-1.5 text-[var(--caption)] text-[var(--muted)]">
             Default scopes (Write Test Cases + Read Test Runs) are suitable for most CI pipelines.
           </p>
         </div>
@@ -112,17 +112,21 @@ export default function CreateApiKeyModal({ onClose, onCreated }: Props) {
             onChange={(e) => setExpiresInDays(e.target.value)}
             placeholder="Leave empty for no expiration"
             min="1"
-            className="w-full rounded-lg border border-gray-200 dark:border-gray-600 bg-white dark:bg-gray-800 px-3 py-2 text-sm text-gray-900 dark:text-gray-100 focus:border-blue-400 focus:outline-none"
+            className="w-full rounded-[var(--rounded-md)] border border-[var(--hairline)] bg-[var(--surface)] px-3 py-2 text-[var(--body-sm)] text-[var(--ink)] outline-none transition-colors focus:border-[var(--primary)]"
           />
         </div>
 
-        {error && <p className="text-xs text-red-600 dark:text-red-400">{error}</p>}
+        {error && (
+          <p className="rounded-[var(--rounded-sm)] bg-[var(--destructive)]/10 px-2 py-1 text-[var(--caption)] text-[var(--destructive)]">
+            {error}
+          </p>
+        )}
 
         <div className="flex justify-end gap-2 pt-2">
           <button
             type="button"
             onClick={onClose}
-            className="rounded-lg px-4 py-2 text-sm text-gray-600 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-700 transition-colors"
+            className="rounded-[var(--rounded-md)] px-4 py-2 text-[var(--body-sm)] text-[var(--muted)] transition-colors hover:bg-[var(--surface-2)]"
           >
             Cancel
           </button>
@@ -130,7 +134,7 @@ export default function CreateApiKeyModal({ onClose, onCreated }: Props) {
             type="button"
             onClick={handleCreate}
             disabled={creating}
-            className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50 transition-colors"
+            className="rounded-[var(--rounded-md)] bg-[var(--primary)] px-4 py-2 text-[var(--body-sm)] font-medium text-[var(--surface)] transition-opacity hover:opacity-90 disabled:opacity-50"
           >
             {creating ? 'Creating…' : 'Create Key'}
           </button>
