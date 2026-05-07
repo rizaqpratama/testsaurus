@@ -8,6 +8,13 @@ import { useAppStore } from '@/store';
 import { ALL_SCOPES, SCOPE_GROUPS } from '@/lib/scopes';
 import Button from '@/components/ui/Button';
 
+const formatScopeLabel = (scope: string) =>
+  scope
+    .toLowerCase()
+    .split('_')
+    .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
+    .join(' ');
+
 function ScopeCheckboxes({
   selected,
   onChange,
@@ -48,7 +55,7 @@ function ScopeCheckboxes({
                   onChange={() => toggle(scope)}
                   className="rounded"
                 />
-                {scope.replace(/_/g, ' ').toLowerCase().replace(/^\w/, (c) => c.toUpperCase())}
+                {formatScopeLabel(scope)}
               </label>
             ))}
           </div>
@@ -241,12 +248,15 @@ export default function AdminRolesPage() {
                     )}
                     <div className="flex flex-wrap gap-1">
                       {role.scopes.slice(0, 8).map((s) => (
-                        <span key={s} className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-medium bg-[var(--accent)]/10 text-[var(--accent)]">
-                          {s}
+                        <span
+                          key={s}
+                          className="inline-flex items-center rounded-full border border-[var(--hairline)] bg-[var(--surface-2)] px-2 py-0.5 text-[10px] font-medium text-[var(--ink)]"
+                        >
+                          {formatScopeLabel(s)}
                         </span>
                       ))}
                       {role.scopes.length > 8 && (
-                        <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-medium bg-[var(--surface-strong)] text-[var(--muted)]">
+                        <span className="inline-flex items-center rounded-full border border-[var(--hairline)] bg-[var(--surface-2)] px-2 py-0.5 text-[10px] font-medium text-[var(--muted)]">
                           +{role.scopes.length - 8} more
                         </span>
                       )}

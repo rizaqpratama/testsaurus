@@ -5,6 +5,13 @@ import { usersApi, type ApiKey } from '@/lib/api/users';
 import CreateApiKeyModal from './CreateApiKeyModal';
 import Button from '@/components/ui/Button';
 
+const formatScopeLabel = (scope: string) =>
+  scope
+    .toLowerCase()
+    .split('_')
+    .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
+    .join(' ');
+
 export default function ApiKeysSettingsForm() {
   const [keys, setKeys] = useState<ApiKey[]>([]);
   const [loading, setLoading] = useState(true);
@@ -91,21 +98,23 @@ export default function ApiKeysSettingsForm() {
                     </span>
                   </div>
                   <div className="flex flex-wrap items-center gap-3 text-[var(--caption)] text-[var(--muted)]">
-                    <span className="inline-flex gap-1">
+                    <span className="inline-flex flex-wrap gap-1.5">
                       {key.scopes.slice(0, 3).map((s) => (
                         <span
                           key={s}
-                          className="rounded-[var(--rounded-xs)] bg-[var(--surface-strong)] px-1.5 py-0.5 font-medium text-[var(--ink)]"
+                          className="inline-flex items-center rounded-full border border-[var(--hairline)] bg-[var(--surface-2)] px-2 py-0.5 text-[11px] font-medium text-[var(--ink)]"
                         >
-                          {s.replace(/_/g, ' ')}
+                          {formatScopeLabel(s)}
                         </span>
                       ))}
                       {key.scopes.length > 3 && (
-                        <span>+{key.scopes.length - 3} more</span>
+                        <span className="inline-flex items-center rounded-full border border-[var(--hairline)] bg-[var(--surface-2)] px-2 py-0.5 text-[11px] font-medium text-[var(--muted)]">
+                          +{key.scopes.length - 3} more
+                        </span>
                       )}
                     </span>
                     {key.lastUsedAt && (
-                      <span>Last used {new Date(key.lastUsedAt).toLocaleDateString()}</span>
+                      <span className="text-[11px]">Last used {new Date(key.lastUsedAt).toLocaleDateString()}</span>
                     )}
                     {key.expiresAt && (
                       <span className="text-[var(--semantic-error)]">
@@ -129,7 +138,7 @@ export default function ApiKeysSettingsForm() {
                     type="button"
                     onClick={() => handleRevoke(key.id)}
                     disabled={revokingId === key.id}
-                    className="rounded-[var(--rounded-sm)] px-3 py-1.5 text-[var(--caption)] text-[var(--semantic-error)] transition-colors hover:bg-[var(--semantic-error)]/10 disabled:opacity-50"
+                    className="rounded-[var(--rounded-sm)] px-2 py-1 text-[11px] text-[var(--semantic-error)] transition-colors hover:bg-[var(--semantic-error)]/10 disabled:opacity-50"
                   >
                     {revokingId === key.id ? 'Revoking...' : 'Revoke'}
                   </button>

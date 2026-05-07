@@ -5,7 +5,9 @@ import { ApiKeyGuard, API_KEY_AUTH_FLAG, API_KEY_REQUEST_KEY } from './api-key.g
 import { ApiKeyService } from '../../users/api-key.service';
 import { User } from '../../users/user.entity';
 
-const mockContext = (headers: Record<string, string> = {}): ExecutionContext => {
+const mockContext = (
+  headers: Record<string, string | string[]> = {},
+): ExecutionContext => {
   const req = { headers, user: undefined as any, jwtPayload: undefined as any };
   return {
     switchToHttp: () => ({ getRequest: () => req }),
@@ -82,6 +84,16 @@ describe('ApiKeyGuard', () => {
 
       await guard.canActivate(ctx);
       expect(validateSpy).toHaveBeenCalledWith('tstsk_live_validkey');
+    });
+
+    it('should accept x-api-key header as string array and use first non-empty value', async () => {
+      const ctx = mockContext({
+        'x-api-key': ['', '  ', 'tstsk_live_array_key', 'tstsk_live_other'],
+      });
+      validateSpy.mockResolvedValue(mockApiKey);
+
+      await guard.canActivate(ctx);
+      expect(validateSpy).toHaveBeenCalledWith('tstsk_live_array_key');
     });
   });
 });
