@@ -40,6 +40,12 @@ npm run start --workspace=@testsaurus/mcp-server
 
 This starts an MCP stdio server process.
 
+To run the published package directly:
+
+```bash
+npx @testsaurus/mcp-server
+```
+
 ## Environment Variables
 
 - `BACKEND_URL`:

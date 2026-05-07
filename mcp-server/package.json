@@ -1,10 +1,21 @@
 {
   "name": "@testsaurus/mcp-server",
   "version": "1.0.0",
-  "private": true,
+  "private": false,
+  "description": "MCP server for Testsaurus backend tools",
   "main": "./dist/index.js",
   "bin": {
     "testsaurus-mcp": "dist/index.js"
+  },
+  "files": [
+    "dist",
+    "README.md"
+  ],
+  "publishConfig": {
+    "access": "public"
+  },
+  "engines": {
+    "node": ">=24.0.0"
   },
   "scripts": {
     "build": "tsc --noCheck",

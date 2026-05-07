@@ -1,6 +1,6 @@
 {
   "name": "testsaurus",
-  "version": "0.2.0",
+  "version": "0.3.1",
   "private": true,
   "packageManager": "npm@10.8.2",
   "workspaces": [
@@ -22,7 +22,6 @@
     "build:frontend": "npm run build --workspace=frontend",
     "test:backend": "npm run test --workspace=backend",
     "test:frontend": "npm run test --workspace=frontend",
-    "dev:mcp": "npm run dev --workspace=mcp-server",
     "build:mcp": "npm run build --workspace=mcp-server"
   },
   "engines": {

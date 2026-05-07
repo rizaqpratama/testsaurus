@@ -1,6 +1,6 @@
 #!/usr/bin/env node
-import { McpServer } from '@modelcontextprotocol/sdk/server/mcp';
-import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio';
+import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { BackendClient } from './client';
 import { registerProjectTools } from './tools/projects';
 import { registerFolderTools } from './tools/folders';
@@ -20,7 +20,7 @@ if (!apiKey && !token) {
 const client = new BackendClient(backendUrl, { apiKey, token });
 
 const server = new McpServer(
-  { name: 'testsaurus', version: '1.0.0' },
+  { name: 'testsaurus-mcp-server', version: '1.0.0' },
   {
     capabilities: { tools: {} },
     instructions:
