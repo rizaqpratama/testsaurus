@@ -28,6 +28,22 @@ const PRIORITY_COLORS: Record<string, string> = {
   critical: '#cf2d56',
 };
 
+const AUTOMATION_COVERAGE_LABELS: Record<string, string> = {
+  manual: 'Manual',
+  auto: 'Auto',
+  modified: 'Modified',
+  skipped: 'Skipped',
+  other: 'Other',
+};
+
+const AUTOMATION_COVERAGE_COLORS: Record<string, string> = {
+  manual: '#c08532',
+  auto: '#1f8a65',
+  modified: '#f54e00',
+  skipped: '#a09e96',
+  other: '#8d8a7d',
+};
+
 interface TestCaseDetailProps {
   testCase: TestCase;
   projectId: number;
@@ -820,6 +836,10 @@ export default function TestCaseDetail({ testCase, projectId }: TestCaseDetailPr
               )}
             </button>
             <ColorBadge label={testCase.status} color={STATUS_COLORS[testCase.status]} />
+            <ColorBadge
+              label={AUTOMATION_COVERAGE_LABELS[testCase.automationTestCoverage] ?? 'Other'}
+              color={AUTOMATION_COVERAGE_COLORS[testCase.automationTestCoverage] ?? AUTOMATION_COVERAGE_COLORS.other}
+            />
             <ColorBadge label={testCase.priority} color={PRIORITY_COLORS[testCase.priority]} />
             {testCase.isEmbedded && (
               <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium bg-[#c0a8dd]/15 text-[#6741d9] dark:text-[#c0a8dd] border border-[#c0a8dd]/30">

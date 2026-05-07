@@ -50,6 +50,7 @@ export interface MetadataItem {
 
 export type TestCaseStatus = 'draft' | 'active' | 'deprecated';
 export type TestCasePriority = 'low' | 'medium' | 'high' | 'critical';
+export type TestCaseAutomationCoverage = 'manual' | 'auto' | 'modified' | 'skipped' | 'other';
 
 export interface TestCase {
   id: number;
@@ -60,6 +61,7 @@ export interface TestCase {
   projectId: number;
   status: TestCaseStatus;
   priority: TestCasePriority;
+  automationTestCoverage: TestCaseAutomationCoverage;
   isEmbedded: boolean;
   folder?: Folder | null;
   tags: Tag[];
@@ -133,7 +135,16 @@ export interface ProjectStats {
     }[];
     passRateTrend: { id: number; name: string; createdAt: string | Date; passRate: number }[];
   };
-  coverage: { coveredTcCount: number; activeTcCount: number };
+  coverage: {
+    coveredTcCount: number;
+    activeTcCount: number;
+    autoCount: number;
+    manualCount: number;
+    modifiedCount: number;
+    skippedCount: number;
+    otherCount: number;
+    coveragePercent: number;
+  };
   tags: { id: number; name: string; color: string; count: number }[];
   folderBreakdown: { id: number; name: string; testCaseCount: number }[];
   teamWorkload: { assignedTo: string; total: number; done: number }[];

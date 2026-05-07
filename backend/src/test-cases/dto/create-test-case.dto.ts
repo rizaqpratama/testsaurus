@@ -49,6 +49,13 @@ export class CreateTestCaseDto {
   priority?: string;
 
   /**
+   * @example "manual"
+   */
+  @IsOptional()
+  @IsIn(['manual', 'auto', 'modified', 'skipped', 'other'])
+  automationTestCoverage?: string;
+
+  /**
    * @example [{"key": "JiraTicket", "value": "TS-123"}]
    */
   @IsOptional()

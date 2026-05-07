@@ -1,8 +1,24 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import dynamic from 'next/dynamic';
 import { useRouter, useSearchParams } from 'next/navigation';
+import {
+  ChevronDown,
+  Circle,
+  CheckCircle2,
+  Archive,
+  Bot,
+  Wrench,
+  Ban,
+  HelpCircle,
+  ArrowDown,
+  Minus,
+  ArrowUp,
+  AlertTriangle,
+  Layers,
+  Folder as FolderIcon,
+} from 'lucide-react';
 import { testCasesApi } from '@/lib/api/test-cases';
 import { tagsApi } from '@/lib/api/tags';
 import { foldersApi } from '@/lib/api/folders';
@@ -10,7 +26,13 @@ import { testSuitesApi } from '@/lib/api/test-suites';
 import { useAppStore } from '@/store';
 import type { TestCase, Tag, Folder } from '@/types';
 import Input from '@/components/ui/Input';
-import Select from '@/components/ui/Select';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/Select';
 import Button from '@/components/ui/Button';
 import TagSelector from '@/components/ui/TagSelector';
 import MetadataEditor from './MetadataEditor';
@@ -27,6 +49,27 @@ interface TestCaseFormProps {
   testCase?: TestCase;
   initialFolderId?: number;
 }
+
+const STATUS_OPTIONS = [
+  { value: 'draft', label: 'Draft', icon: Circle },
+  { value: 'active', label: 'Active', icon: CheckCircle2 },
+  { value: 'deprecated', label: 'Deprecated', icon: Archive },
+] as const;
+
+const COVERAGE_OPTIONS = [
+  { value: 'manual', label: 'Manual', icon: Circle },
+  { value: 'auto', label: 'Auto', icon: Bot },
+  { value: 'modified', label: 'Modified', icon: Wrench },
+  { value: 'skipped', label: 'Skipped', icon: Ban },
+  { value: 'other', label: 'Other', icon: HelpCircle },
+] as const;
+
+const PRIORITY_OPTIONS = [
+  { value: 'low', label: 'Low', icon: ArrowDown },
+  { value: 'medium', label: 'Medium', icon: Minus },
+  { value: 'high', label: 'High', icon: ArrowUp },
+  { value: 'critical', label: 'Critical', icon: AlertTriangle },
+] as const;
 
 export default function TestCaseForm({ projectId, testCase, initialFolderId }: TestCaseFormProps) {
   const router = useRouter();
@@ -45,6 +88,7 @@ export default function TestCaseForm({ projectId, testCase, initialFolderId }: T
   const [content, setContent] = useState(testCase?.content || '');
   const [status, setStatus] = useState(testCase?.status || 'draft');
   const [priority, setPriority] = useState(testCase?.priority || 'medium');
+  const [automationTestCoverage, setAutomationTestCoverage] = useState(testCase?.automationTestCoverage || 'manual');
   const [folderId, setFolderId] = useState<number>(testCase?.folderId || initialFolderId || 0);
   const [metadata, setMetadata] = useState(testCase?.metadata?.map(m => ({ key: m.key, value: m.value })) || []);
   const [selectedTagIds, setSelectedTagIds] = useState<number[]>(testCase?.tags?.map(t => t.id) || []);
@@ -61,6 +105,10 @@ export default function TestCaseForm({ projectId, testCase, initialFolderId }: T
   const [newFolderName, setNewFolderName] = useState('');
   const [creatingFolder, setCreatingFolder] = useState(false);
   const [folderError, setFolderError] = useState('');
+  const [folderQuery, setFolderQuery] = useState('');
+  const [folderDropdownOpen, setFolderDropdownOpen] = useState(false);
+  const [folderHighlightedIndex, setFolderHighlightedIndex] = useState(0);
+  const folderDropdownRef = useRef<HTMLDivElement | null>(null);
 
 
   useEffect(() => {
@@ -72,6 +120,26 @@ export default function TestCaseForm({ projectId, testCase, initialFolderId }: T
       }
     });
   }, [projectId, suiteId]);
+
+  useEffect(() => {
+    const selected = folders.find((f) => f.id === folderId);
+    if (selected) {
+      setFolderQuery(`${'—'.repeat((selected as any).depth)} ${selected.name}`.trim());
+      return;
+    }
+    setFolderQuery('');
+  }, [folderId, folders]);
+
+  useEffect(() => {
+    const onMouseDown = (event: MouseEvent) => {
+      if (!folderDropdownRef.current) return;
+      if (!folderDropdownRef.current.contains(event.target as Node)) {
+        setFolderDropdownOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', onMouseDown);
+    return () => document.removeEventListener('mousedown', onMouseDown);
+  }, []);
 
   useEffect(() => {
     if (!suiteId) return;
@@ -112,6 +180,32 @@ export default function TestCaseForm({ projectId, testCase, initialFolderId }: T
 
   const TAG_COLORS = ['#6366f1', '#ec4899', '#f59e0b', '#10b981', '#3b82f6', '#8b5cf6', '#ef4444', '#14b8a6'];
 
+  const selectedStatus = STATUS_OPTIONS.find((o) => o.value === status) ?? STATUS_OPTIONS[0];
+  const selectedCoverage = COVERAGE_OPTIONS.find((o) => o.value === automationTestCoverage) ?? COVERAGE_OPTIONS[0];
+  const selectedPriority = PRIORITY_OPTIONS.find((o) => o.value === priority) ?? PRIORITY_OPTIONS[1];
+  const filteredFolders = folders.filter((f: any) =>
+    `${'—'.repeat(f.depth)} ${f.name}`.toLowerCase().includes(folderQuery.toLowerCase()),
+  );
+
+  const selectFolderOption = (folder: any) => {
+    const label = `${'—'.repeat(folder.depth)} ${folder.name}`.trim();
+    setFolderId(folder.id);
+    setFolderQuery(label);
+    setFolderDropdownOpen(false);
+  };
+
+  useEffect(() => {
+    if (!folderDropdownOpen) {
+      setFolderHighlightedIndex(0);
+      return;
+    }
+    if (filteredFolders.length === 0) {
+      setFolderHighlightedIndex(0);
+      return;
+    }
+    setFolderHighlightedIndex((prev) => Math.min(prev, filteredFolders.length - 1));
+  }, [folderDropdownOpen, filteredFolders.length]);
+
   const handleCreateTag = async (name: string) => {
     const color = TAG_COLORS[tags.length % TAG_COLORS.length];
     const res = await tagsApi.create(projectId, { name, color });
@@ -134,6 +228,8 @@ export default function TestCaseForm({ projectId, testCase, initialFolderId }: T
           content,
           status,
           priority,
+          folderId,
+          automationTestCoverage,
           metadata,
           tagIds: selectedTagIds,
         });
@@ -144,6 +240,7 @@ export default function TestCaseForm({ projectId, testCase, initialFolderId }: T
           content,
           status,
           priority,
+          automationTestCoverage,
           metadata,
           tagIds: selectedTagIds,
         });
@@ -165,8 +262,8 @@ export default function TestCaseForm({ projectId, testCase, initialFolderId }: T
         </div>
       )}
 
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-        <div className="md:col-span-2">
+      <div className="flex flex-col gap-5">
+        <div>
           <Input
             label="Title"
             value={title}
@@ -176,98 +273,241 @@ export default function TestCaseForm({ projectId, testCase, initialFolderId }: T
           />
         </div>
 
-        <div className="flex flex-col gap-1">
-          <Select
-            label="Test Suite"
-            value={suiteId ?? ''}
-            onChange={(e) => {
-              const id = Number(e.target.value);
-              setSuiteId(id);
-              setFolderId(0);
-              setFolders([]);
-            }}
-          >
-            <option value="">Select suite...</option>
-            {suites.map((s) => (
-              <option key={s.id} value={s.id}>{s.name}</option>
-            ))}
-          </Select>
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+          <div className="flex flex-col gap-1">
+            <label className="text-[var(--title-sm)] font-semibold leading-[1.4] text-[var(--ink)]">Status</label>
+            <Select value={status} onValueChange={(v) => setStatus(v as any)}>
+              <SelectTrigger className="w-full h-9 bg-[var(--background)]">
+                <SelectValue>
+                  <span className="inline-flex items-center gap-2">
+                    <selectedStatus.icon className="size-4 text-[var(--muted-foreground)]" />
+                    <span>{selectedStatus.label}</span>
+                  </span>
+                </SelectValue>
+              </SelectTrigger>
+              <SelectContent position="popper" align="start">
+                {STATUS_OPTIONS.map((option) => (
+                  <SelectItem key={option.value} value={option.value}>
+                    <span className="inline-flex items-center gap-2">
+                      <option.icon className="size-4 text-[var(--muted-foreground)]" />
+                      <span>{option.label}</span>
+                    </span>
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
 
-          <Select
-            label="Folder"
-            value={folderId}
-            onChange={(e) => setFolderId(Number(e.target.value))}
-          >
-            <option value="">Select folder...</option>
-            {(folders as any[]).map((f) => (
-              <option key={f.id} value={f.id}>
-                {'—'.repeat(f.depth)} {f.name}
-              </option>
-            ))}
-          </Select>
+          <div className="flex flex-col gap-1">
+            <label className="text-[var(--title-sm)] font-semibold leading-[1.4] text-[var(--ink)]">Automation Test Coverage</label>
+            <Select value={automationTestCoverage} onValueChange={(v) => setAutomationTestCoverage(v as any)}>
+              <SelectTrigger className="w-full h-9 bg-[var(--background)]">
+                <SelectValue>
+                  <span className="inline-flex items-center gap-2">
+                    <selectedCoverage.icon className="size-4 text-[var(--muted-foreground)]" />
+                    <span>{selectedCoverage.label}</span>
+                  </span>
+                </SelectValue>
+              </SelectTrigger>
+              <SelectContent position="popper" align="start">
+                {COVERAGE_OPTIONS.map((option) => (
+                  <SelectItem key={option.value} value={option.value}>
+                    <span className="inline-flex items-center gap-2">
+                      <option.icon className="size-4 text-[var(--muted-foreground)]" />
+                      <span>{option.label}</span>
+                    </span>
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
 
-          {!showCreateFolder ? (
-            <button
-              type="button"
-              onClick={() => setShowCreateFolder(true)}
-              className="self-start text-xs text-[var(--accent)] hover:opacity-80 mt-1"
-            >
-              + New folder
-            </button>
-          ) : (
-            <div className="mt-1 flex flex-col gap-1">
-              <div className="flex gap-2 items-center">
-                <input
-                  type="text"
-                  value={newFolderName}
-                  onChange={(e) => { setNewFolderName(e.target.value); setFolderError(''); }}
-                  onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); handleCreateFolder(); } if (e.key === 'Escape') { setShowCreateFolder(false); setNewFolderName(''); } }}
-                  placeholder="Folder name..."
-                  autoFocus
-                  className="flex-1 text-sm border border-[var(--border)] rounded-md px-2 py-1 bg-[var(--background)] text-[var(--foreground)] focus:outline-none focus:ring-2 focus:ring-[var(--ring)]"
-                />
-                <button
-                  type="button"
-                  onClick={handleCreateFolder}
-                  disabled={creatingFolder}
-                  className="text-xs bg-[var(--primary)] text-[var(--primary-foreground)] px-3 py-1 rounded-md hover:opacity-90 disabled:opacity-50"
-                >
-                  {creatingFolder ? 'Creating...' : 'Create'}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => { setShowCreateFolder(false); setNewFolderName(''); setFolderError(''); }}
-                  className="text-xs text-[var(--muted-foreground)] hover:text-[var(--foreground)] px-2 py-1"
-                >
-                  Cancel
-                </button>
-              </div>
-              {folderError && <p className="text-xs text-red-600">{folderError}</p>}
-            </div>
-          )}
+          <div className="flex flex-col gap-1">
+            <label className="text-[var(--title-sm)] font-semibold leading-[1.4] text-[var(--ink)]">Priority</label>
+            <Select value={priority} onValueChange={(v) => setPriority(v as any)}>
+              <SelectTrigger className="w-full h-9 bg-[var(--background)]">
+                <SelectValue>
+                  <span className="inline-flex items-center gap-2">
+                    <selectedPriority.icon className="size-4 text-[var(--muted-foreground)]" />
+                    <span>{selectedPriority.label}</span>
+                  </span>
+                </SelectValue>
+              </SelectTrigger>
+              <SelectContent position="popper" align="start">
+                {PRIORITY_OPTIONS.map((option) => (
+                  <SelectItem key={option.value} value={option.value}>
+                    <span className="inline-flex items-center gap-2">
+                      <option.icon className="size-4 text-[var(--muted-foreground)]" />
+                      <span>{option.label}</span>
+                    </span>
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
         </div>
 
-        <div className="grid grid-cols-2 gap-4">
-          <Select
-            label="Status"
-            value={status}
-            onChange={(e) => setStatus(e.target.value as any)}
-          >
-            <option value="draft">Draft</option>
-            <option value="active">Active</option>
-            <option value="deprecated">Deprecated</option>
-          </Select>
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-4 items-start">
+          <div className="md:col-span-1 flex flex-col gap-1">
+            <label className="text-[var(--title-sm)] font-semibold leading-[1.4] text-[var(--ink)]">Test Suite</label>
+            <Select
+              value={suiteId ? String(suiteId) : undefined}
+              onValueChange={(v) => {
+                const id = Number(v);
+                setSuiteId(id);
+                setFolderId(0);
+                setFolders([]);
+              }}
+            >
+              <SelectTrigger className="w-full h-9 bg-[var(--background)]">
+                <SelectValue placeholder="Select suite..." />
+              </SelectTrigger>
+              <SelectContent position="popper" align="start">
+                {suites.map((s) => (
+                  <SelectItem key={s.id} value={String(s.id)}>
+                    <span className="inline-flex items-center gap-2">
+                      <Layers className="size-4 text-[var(--muted-foreground)]" />
+                      <span>{s.name}</span>
+                    </span>
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
 
-          <Select
-            label="Priority"
-            value={priority}
-            onChange={(e) => setPriority(e.target.value as any)}
-          >
-            <option value="low">Low</option>
-            <option value="medium">Medium</option>
-            <option value="high">High</option>
-            <option value="critical">Critical</option>
-          </Select>
+          <div className="md:col-span-2 flex flex-col gap-1">
+            <label className="text-[var(--title-sm)] font-semibold leading-[1.4] text-[var(--ink)]">Folder</label>
+            <div className="relative" ref={folderDropdownRef}>
+              <div className="flex h-9 w-full items-center rounded-lg border border-[var(--border)] bg-[var(--background)] px-2.5">
+                <FolderIcon className="mr-2 size-4 text-[var(--muted-foreground)]" />
+                <input
+                  value={folderQuery}
+                  onFocus={() => setFolderDropdownOpen(true)}
+                  onChange={(e) => {
+                    setFolderQuery(e.target.value);
+                    setFolderDropdownOpen(true);
+                    setFolderHighlightedIndex(0);
+                  }}
+                  onKeyDown={(e) => {
+                    if (!folderDropdownOpen && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) {
+                      e.preventDefault();
+                      setFolderDropdownOpen(true);
+                      return;
+                    }
+
+                    if (!folderDropdownOpen) return;
+
+                    if (e.key === 'ArrowDown') {
+                      e.preventDefault();
+                      setFolderHighlightedIndex((prev) =>
+                        filteredFolders.length === 0 ? 0 : Math.min(prev + 1, filteredFolders.length - 1),
+                      );
+                      return;
+                    }
+
+                    if (e.key === 'ArrowUp') {
+                      e.preventDefault();
+                      setFolderHighlightedIndex((prev) =>
+                        filteredFolders.length === 0 ? 0 : Math.max(prev - 1, 0),
+                      );
+                      return;
+                    }
+
+                    if (e.key === 'Enter') {
+                      if (filteredFolders.length === 0) return;
+                      e.preventDefault();
+                      selectFolderOption(filteredFolders[folderHighlightedIndex]);
+                      return;
+                    }
+
+                    if (e.key === 'Tab') {
+                      if (filteredFolders.length > 0) {
+                        selectFolderOption(filteredFolders[folderHighlightedIndex]);
+                      } else {
+                        setFolderDropdownOpen(false);
+                      }
+                      return;
+                    }
+
+                    if (e.key === 'Escape') {
+                      e.preventDefault();
+                      setFolderDropdownOpen(false);
+                    }
+                  }}
+                  placeholder="Search folder..."
+                  className="w-full bg-transparent text-sm outline-none placeholder:text-[var(--muted-foreground)]"
+                />
+                <ChevronDown className="size-4 text-[var(--muted-foreground)]" />
+              </div>
+
+              {folderDropdownOpen && (
+                <div className="absolute z-50 mt-1 max-h-64 w-full overflow-auto rounded-lg border border-[var(--border)] bg-[var(--popover)] shadow-md">
+                  {filteredFolders.length === 0 ? (
+                    <div className="px-3 py-2 text-xs text-[var(--muted-foreground)]">No folders found</div>
+                  ) : (
+                    filteredFolders.map((f: any) => {
+                      const label = `${'—'.repeat(f.depth)} ${f.name}`.trim();
+                      const isHighlighted = filteredFolders[folderHighlightedIndex]?.id === f.id;
+                      return (
+                        <button
+                          key={f.id}
+                          type="button"
+                          onMouseEnter={() => setFolderHighlightedIndex(filteredFolders.findIndex((x: any) => x.id === f.id))}
+                          onClick={() => selectFolderOption(f)}
+                          className={`flex w-full items-center gap-2 px-3 py-2 text-left text-sm hover:bg-[var(--accent)] hover:text-[var(--accent-foreground)] ${
+                            isHighlighted ? 'bg-[var(--accent)] text-[var(--accent-foreground)]' : ''
+                          }`}
+                        >
+                          <FolderIcon className="size-4 text-[var(--muted-foreground)]" />
+                          <span className="truncate">{label}</span>
+                        </button>
+                      );
+                    })
+                  )}
+                </div>
+              )}
+            </div>
+
+            {!showCreateFolder ? (
+              <button
+                type="button"
+                onClick={() => setShowCreateFolder(true)}
+                className="self-start text-xs text-[var(--accent)] hover:opacity-80 mt-1"
+              >
+                + New folder
+              </button>
+            ) : (
+              <div className="mt-1 flex flex-col gap-1">
+                <div className="flex gap-2 items-center">
+                  <input
+                    type="text"
+                    value={newFolderName}
+                    onChange={(e) => { setNewFolderName(e.target.value); setFolderError(''); }}
+                    onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); handleCreateFolder(); } if (e.key === 'Escape') { setShowCreateFolder(false); setNewFolderName(''); } }}
+                    placeholder="Folder name..."
+                    autoFocus
+                    className="flex-1 text-sm border border-[var(--border)] rounded-md px-2 py-1 bg-[var(--background)] text-[var(--foreground)] focus:outline-none focus:ring-2 focus:ring-[var(--ring)]"
+                  />
+                  <button
+                    type="button"
+                    onClick={handleCreateFolder}
+                    disabled={creatingFolder}
+                    className="text-xs bg-[var(--primary)] text-[var(--primary-foreground)] px-3 py-1 rounded-md hover:opacity-90 disabled:opacity-50"
+                  >
+                    {creatingFolder ? 'Creating...' : 'Create'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => { setShowCreateFolder(false); setNewFolderName(''); setFolderError(''); }}
+                    className="text-xs text-[var(--muted-foreground)] hover:text-[var(--foreground)] px-2 py-1"
+                  >
+                    Cancel
+                  </button>
+                </div>
+                {folderError && <p className="text-xs text-red-600">{folderError}</p>}
+              </div>
+            )}
+          </div>
         </div>
       </div>
 

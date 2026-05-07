@@ -166,24 +166,24 @@ export default function ProjectDashboard({ project, stats }: Props) {
         <Card>
           <SectionTitle>Test Coverage</SectionTitle>
           {coverage.activeTcCount === 0 ? (
-            <p className="text-xs text-[var(--muted-foreground)] opacity-60">No active test cases.</p>
+            <p className="text-xs text-[var(--muted-foreground)] opacity-60">No manual or modified test cases.</p>
           ) : (
             <>
               <div className="flex items-end justify-between mb-2">
                 <span className="text-2xl font-bold text-[var(--foreground)]">
-                  {Math.round((coverage.coveredTcCount / coverage.activeTcCount) * 100)}%
+                  {coverage.coveragePercent}%
                 </span>
                 <span className="text-xs text-[var(--muted-foreground)] opacity-60">
-                  {coverage.coveredTcCount}/{coverage.activeTcCount} active TCs
+                  {coverage.coveredTcCount}/{coverage.activeTcCount} (auto / manual+modified)
                 </span>
               </div>
               <div className="h-2 w-full overflow-hidden rounded-full bg-[var(--surface-400)]">
                 <div
                   className="h-full bg-[var(--accent)] transition-all"
-                  style={{ width: `${(coverage.coveredTcCount / coverage.activeTcCount) * 100}%` }}
+                  style={{ width: `${coverage.coveragePercent}%` }}
                 />
               </div>
-              <p className="text-xs text-[var(--muted-foreground)] mt-2 opacity-60">Active TCs included in at least one run</p>
+              <p className="text-xs text-[var(--muted-foreground)] mt-2 opacity-60">Deprecated and skipped test cases are excluded from coverage %.</p>
             </>
           )}
         </Card>

@@ -137,7 +137,7 @@ export class ProjectsService {
       runByStatusRaw,
       recentRunsRaw,
       completedRunsRaw,
-      coveredRaw,
+      coverageByAutomationRaw,
       tagsRaw,
       folderBreakdownRaw,
       teamWorkloadRaw,
@@ -209,11 +209,12 @@ export class ProjectsService {
 
       this.tcRepo
         .createQueryBuilder('tc')
-        .innerJoin('test_run_items', 'tri', 'tri.testCaseId = tc.id')
-        .select('COUNT(DISTINCT tc.id)', 'count')
+        .select('tc.automationTestCoverage', 'coverage')
+        .addSelect('COUNT(*)', 'count')
         .where('tc.projectId = :projectId', { projectId })
-        .andWhere('tc.status = :active', { active: 'active' })
-        .getRawOne(),
+        .andWhere('tc.status != :deprecated', { deprecated: 'deprecated' })
+        .groupBy('tc.automationTestCoverage')
+        .getRawMany(),
 
       this.tagRepo
         .createQueryBuilder('tag')
@@ -259,10 +260,32 @@ export class ProjectsService {
     const tcByStatus = { draft: 0, active: 0, deprecated: 0 };
     tcByStatusRaw.forEach((r) => { tcByStatus[r.status] = Number(r.count); });
     const tcTotal = tcByStatus.draft + tcByStatus.active + tcByStatus.deprecated;
-    const activeTcCount = tcByStatus.active;
 
     const tcByPriority = { low: 0, medium: 0, high: 0, critical: 0 };
     tcByPriorityRaw.forEach((r) => { tcByPriority[r.priority] = Number(r.count); });
+
+    const coverageByAutomation = {
+      auto: 0,
+      manual: 0,
+      modified: 0,
+      skipped: 0,
+      other: 0,
+    };
+    coverageByAutomationRaw.forEach((r) => {
+      const key = String(r.coverage ?? 'manual').toLowerCase();
+      const count = Number(r.count);
+      if (key in coverageByAutomation) {
+        coverageByAutomation[key as keyof typeof coverageByAutomation] = count;
+      } else {
+        coverageByAutomation.other += count;
+      }
+    });
+
+    const coveredTcCount = coverageByAutomation.auto;
+    const denominatorTcCount = coverageByAutomation.manual + coverageByAutomation.modified;
+    const coveragePercent = denominatorTcCount > 0
+      ? Math.round((coveredTcCount / denominatorTcCount) * 100)
+      : 0;
 
     const runByStatus = { not_started: 0, in_progress: 0, completed: 0 };
     runByStatusRaw.forEach((r) => { runByStatus[r.status] = Number(r.count); });
@@ -299,8 +322,14 @@ export class ProjectsService {
         })),
       },
       coverage: {
-        coveredTcCount: Number(coveredRaw?.count ?? 0),
-        activeTcCount,
+        coveredTcCount,
+        activeTcCount: denominatorTcCount,
+        autoCount: coverageByAutomation.auto,
+        manualCount: coverageByAutomation.manual,
+        modifiedCount: coverageByAutomation.modified,
+        skippedCount: coverageByAutomation.skipped,
+        otherCount: coverageByAutomation.other,
+        coveragePercent,
       },
       tags: tagsRaw.map((t) => ({
         id: t.id,

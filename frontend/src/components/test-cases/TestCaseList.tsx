@@ -22,6 +22,22 @@ const PRIORITY_COLORS: Record<string, string> = {
   critical: '#cf2d56', // destructive crimson from design system
 };
 
+const AUTOMATION_COVERAGE_LABELS: Record<string, string> = {
+  manual: 'Manual',
+  auto: 'Auto',
+  modified: 'Modified',
+  skipped: 'Skipped',
+  other: 'Other',
+};
+
+const AUTOMATION_COVERAGE_COLORS: Record<string, string> = {
+  manual: '#c08532',
+  auto: '#1f8a65',
+  modified: '#f54e00',
+  skipped: '#a09e96',
+  other: '#8d8a7d',
+};
+
 interface TestCaseListProps {
   projectId: number;
   testCases: TestCase[];
@@ -123,6 +139,10 @@ export default function TestCaseList({
               </div>
             </div>
             <div className="flex items-center gap-2 shrink-0">
+              <Badge
+                label={AUTOMATION_COVERAGE_LABELS[tc.automationTestCoverage] ?? 'Other'}
+                color={AUTOMATION_COVERAGE_COLORS[tc.automationTestCoverage] ?? AUTOMATION_COVERAGE_COLORS.other}
+              />
               <Badge label={tc.priority} color={PRIORITY_COLORS[tc.priority]} />
               <Badge label={tc.status} color={STATUS_COLORS[tc.status]} />
               <span className="text-xs text-[var(--muted-foreground)]">

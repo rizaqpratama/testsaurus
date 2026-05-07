@@ -12,6 +12,7 @@ import type {
   CucumberScenario,
   CucumberScenariosPage,
   CucumberTag,
+  TestCaseAutomationCoverage,
 } from '@testsaurus/shared';
 import { TestCasesService } from '../test-cases/test-cases.service';
 import { UsersService } from '../users/users.service';
@@ -741,6 +742,12 @@ export class CucumberImportService {
   ): Promise<CucumberImportResult> {
     const result: CucumberImportResult = { imported: 0, skipped: 0, errors: [] };
 
+    const hydratedTags = await this.hydrateScenarioTags(
+      body.cucumberProjectId,
+      body.scenarios.map((scenario) => scenario.id),
+      actor.id ?? undefined,
+    );
+
     const states = await this.getScenarioMigrationStates(
       testsaurusProjectId,
       body.cucumberProjectId,
@@ -755,13 +762,15 @@ export class CucumberImportService {
       }
 
       try {
+        const scenarioTags = scenario.tags?.length ? scenario.tags : (hydratedTags.get(scenario.id) ?? []);
+        const automationTestCoverage = this.mapCoverageTagToAutomationStatus(scenarioTags);
         const metadata = [
           { key: 'cucumberStudioId', value: scenario.id },
           { key: 'cucumberStudioProjectId', value: body.cucumberProjectId },
           ...(scenario.folderName
             ? [{ key: 'cucumberStudioFolder', value: scenario.folderName }]
             : []),
-          ...scenario.tags.map((tag) => ({ key: `cucumber_tag_${tag.key}`, value: tag.value })),
+          ...scenarioTags.map((tag) => ({ key: `cucumber_tag_${tag.key}`, value: tag.value })),
         ];
 
         await this.testCasesService.create(
@@ -771,6 +780,7 @@ export class CucumberImportService {
             content: scenario.content,
             status: 'draft',
             priority: normalizePriority(scenario.priority),
+            automationTestCoverage,
             metadata,
           },
           actor,
@@ -786,6 +796,83 @@ export class CucumberImportService {
     }
 
     return result;
+  }
+
+  private async hydrateScenarioTags(
+    cucumberProjectId: string,
+    scenarioIds: string[],
+    userId?: number,
+  ): Promise<Map<string, CucumberTag[]>> {
+    const wanted = new Set(scenarioIds);
+    const result = new Map<string, CucumberTag[]>();
+    if (wanted.size === 0) return result;
+
+    let page = 1;
+    const pageSize = 1000;
+
+    while (wanted.size > 0) {
+      const qs = new URLSearchParams({
+        include: 'tags',
+        'page[number]': String(page),
+        'page[size]': String(pageSize),
+      });
+
+      const body = await this.cucumberFetch(
+        `/api/projects/${cucumberProjectId}/scenarios?${qs.toString()}`,
+        userId,
+      );
+
+      const items = Array.isArray(body.data) ? body.data : body.data ? [body.data] : [];
+      if (items.length === 0) break;
+
+      const tagMap = new Map<string, CucumberTag>();
+      for (const inc of body.included ?? []) {
+        if (inc.type !== 'tags') continue;
+        tagMap.set(String(inc.id), {
+          id: String(inc.id),
+          key: String(inc.attributes?.key ?? ''),
+          value: String(inc.attributes?.value ?? ''),
+        });
+      }
+
+      for (const item of items) {
+        const scenarioId = String(item.id);
+        if (!wanted.has(scenarioId)) continue;
+
+        const tagRels = item.relationships?.tags?.data;
+        const tagRelsArray = Array.isArray(tagRels) ? tagRels : tagRels ? [tagRels] : [];
+        const tags: CucumberTag[] = tagRelsArray
+          .map((ref) => tagMap.get(String((ref as any).id)))
+          .filter((tag): tag is CucumberTag => tag !== undefined);
+
+        result.set(scenarioId, tags);
+        wanted.delete(scenarioId);
+      }
+
+      if (items.length < pageSize) break;
+      page += 1;
+    }
+
+    return result;
+  }
+
+  private mapCoverageTagToAutomationStatus(tags: CucumberTag[]): TestCaseAutomationCoverage {
+    const coverageTag = tags.find((tag) => tag.key.toLowerCase() === 'coverage');
+    const raw = coverageTag?.value?.trim().toLowerCase() ?? '';
+
+    switch (raw) {
+      case 'auto':
+        return 'auto';
+      case 'modified':
+        return 'modified';
+      case 'skipped':
+        return 'skipped';
+      case 'manual':
+      case '':
+        return 'manual';
+      default:
+        return 'other';
+    }
   }
 
   private async mapScenarios(
@@ -921,25 +1008,83 @@ export class CucumberImportService {
     return resolved;
   }
 
-  private formatCallFallback(
-    step: Extract<DefinitionStep, { kind: 'call' }>,
-    bindings: Record<string, string>,
-    includeArgs = false,
-  ): string {
-    const resolvedName = this.resolveTemplateValue(step.targetName, bindings);
-    if (!includeArgs) return resolvedName;
+  private renderStepExtras(bindings: Record<string, string>): string[] {
+    const lines: string[] = [];
+    if (bindings.__datatable) {
+      const rows = bindings.__datatable
+        .split('\n')
+        .map((r) => r.trim())
+        .filter((r) => r.length > 0);
+      for (const row of rows) {
+        lines.push(`  ${row}`);
+      }
+    }
+    if (bindings.__free_text) {
+      lines.push(`  """`);
+      const freeTextLines = bindings.__free_text.split('\n');
+      for (const ftLine of freeTextLines) {
+        lines.push(`  ${ftLine}`);
+      }
+      lines.push(`  """`);
+    }
+    return lines;
+  }
 
-    const args = Object.entries(step.args)
-      .map(([key, value]) => `${key} = "${this.resolveTemplateValue(value, bindings)}"`)
-      .join(', ');
-    return args ? `${resolvedName} (${args})` : resolvedName;
+  private renderCallStep(
+    keyword: string | undefined,
+    stepText: string,
+    bindings: Record<string, string>,
+  ): string[] {
+    return [`${keyword ?? 'When'} ${stepText}`, ...this.renderStepExtras(bindings)];
   }
 
   private parseDefinition(definition: string): DefinitionStep[] {
-    const lines = definition
-      .split(/\r?\n/)
-      .map((line) => line.trim())
-      .filter((line) => line.length > 0);
+    const rawLines = definition.split(/\r?\n/);
+    const lines: string[] = [];
+
+    // Accumulate multi-line call statements by tracking parentheses balance
+    let buffer = '';
+    let parenDepth = 0;
+    for (const rawLine of rawLines) {
+      const line = rawLine.trim();
+      if (!line.length) continue;
+
+      // Start of a call statement that may span multiple lines
+      if (!buffer && /^call\b/i.test(line)) {
+        buffer = line;
+        parenDepth = 0;
+        for (const ch of line) {
+          if (ch === '(') parenDepth++;
+          else if (ch === ')') parenDepth--;
+        }
+        if (parenDepth <= 0) {
+          lines.push(buffer);
+          buffer = '';
+          parenDepth = 0;
+        }
+        continue;
+      }
+
+      if (buffer) {
+        buffer += '\n' + rawLine; // keep original indentation for quoted content
+        for (const ch of rawLine) {
+          if (ch === '(') parenDepth++;
+          else if (ch === ')') parenDepth--;
+        }
+        if (parenDepth <= 0) {
+          lines.push(buffer.trim());
+          buffer = '';
+          parenDepth = 0;
+        }
+        continue;
+      }
+
+      lines.push(line);
+    }
+    // If we still have a dangling buffer, push it so it's not lost
+    if (buffer) {
+      lines.push(buffer.trim());
+    }
 
     const result: DefinitionStep[] = [];
 
@@ -948,19 +1093,20 @@ export class CucumberImportService {
         continue;
       }
 
-      const actionMatch = line.match(/^step\s+\{action:\s*"(.+?)"\s*\}$/i);
+      const actionMatch = line.match(/^step\s+\{action:\s*"(.+?)"\s*\}$/im);
       if (actionMatch) {
         result.push({ kind: 'action', value: actionMatch[1] });
         continue;
       }
 
-      const resultMatch = line.match(/^step\s+\{result:\s*"(.+?)"\s*\}$/i);
+      const resultMatch = line.match(/^step\s+\{result:\s*"(.+?)"\s*\}$/im);
       if (resultMatch) {
         result.push({ kind: 'result', value: resultMatch[1] });
         continue;
       }
 
-      const callMatch = line.match(/^call(?:\s+(given|when|then|and|but))?\s+'(.+?)'(?:\s+\((.+)\))?$/i);
+      // Multiline-safe: use the /s (dotAll) flag so . matches newlines inside the parens
+      const callMatch = line.match(/^call(?:\s+(given|when|then|and|but))?\s+'(.+?)'(?:\s+\((.+)\))?$/is);
       if (callMatch) {
         const keyword = callMatch[1]
           ? `${callMatch[1].charAt(0).toUpperCase()}${callMatch[1].slice(1).toLowerCase()}` as 'Given' | 'When' | 'Then' | 'And' | 'But'
@@ -1022,7 +1168,15 @@ export class CucumberImportService {
       }
 
       if (!actionWord) {
-        lines.push(`    ${step.keyword ?? 'When'} ${this.formatCallFallback(step, stepBindings)}`);
+        const stepLines = this.renderCallStep(
+          step.keyword,
+          this.resolveTemplateValue(step.targetName, stepBindings),
+          stepBindings,
+        );
+        for (const l of stepLines) {
+          lines.push(`    ${l}`);
+          if (/^Given\s/i.test(l)) hasGiven = true;
+        }
         hasGiven = true;
         continue;
       }
@@ -1031,7 +1185,15 @@ export class CucumberImportService {
 
       const expanded = this.expandActionWord(actionWord, actionWords, childBindings, depth + 1);
       if (expanded.length === 0) {
-        lines.push(`    ${step.keyword ?? 'When'} ${this.formatCallFallback(step, stepBindings)}`);
+        const stepLines = this.renderCallStep(
+          step.keyword,
+          this.resolveTemplateValue(step.targetName, stepBindings),
+          stepBindings,
+        );
+        for (const l of stepLines) {
+          lines.push(`    ${l}`);
+          if (/^Given\s/i.test(l)) hasGiven = true;
+        }
         hasGiven = true;
         continue;
       }
@@ -1039,6 +1201,11 @@ export class CucumberImportService {
         if (!expandedLine.trim()) continue;
         lines.push(`    ${expandedLine}`);
         if (/^Given\s/i.test(expandedLine)) hasGiven = true;
+      }
+
+      const extras = this.renderStepExtras(stepBindings);
+      for (const extra of extras) {
+        lines.push(`    ${extra}`);
       }
 
       hasGiven = true;
@@ -1078,7 +1245,12 @@ export class CucumberImportService {
       }
 
       if (!nested) {
-        lines.push(`${step.keyword ?? 'When'} ${this.formatCallFallback(step, stepBindings)}`);
+        const stepLines = this.renderCallStep(
+          step.keyword,
+          this.resolveTemplateValue(step.targetName, stepBindings),
+          stepBindings,
+        );
+        lines.push(...stepLines);
         continue;
       }
 
@@ -1086,11 +1258,20 @@ export class CucumberImportService {
 
       const nestedLines = this.expandActionWord(nested, actionWords, childBindings, depth + 1);
       if (nestedLines.length === 0) {
-        lines.push(`${step.keyword ?? 'When'} ${this.formatCallFallback(step, stepBindings)}`);
+        const stepLines = this.renderCallStep(
+          step.keyword,
+          this.resolveTemplateValue(step.targetName, stepBindings),
+          stepBindings,
+        );
+        lines.push(...stepLines);
         continue;
       }
 
       lines.push(...nestedLines);
+      const extras = this.renderStepExtras(stepBindings);
+      if (extras.length > 0) {
+        lines.push(...extras);
+      }
     }
 
     return lines;

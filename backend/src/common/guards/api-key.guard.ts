@@ -23,7 +23,6 @@ export class ApiKeyGuard implements CanActivate {
     const rawKey = this.normalizeApiKeyHeader(rawHeader);
 
     if (!rawKey) {
-      this.logger.debug('No x-api-key header, falling through to JWT auth');
       return true; // no API key — fall through to AuthGuard
     }
 
@@ -33,7 +32,6 @@ export class ApiKeyGuard implements CanActivate {
       throw new UnauthorizedException('Invalid API key');
     }
 
-    this.logger.debug(`API key validated (keyId=${key.id}, userId=${key.userId})`);
 
     // Attach auth context so downstream guards/handlers can distinguish
     // API-key auth from JWT auth.
