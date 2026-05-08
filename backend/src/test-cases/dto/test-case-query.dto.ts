@@ -16,6 +16,10 @@ export class TestCaseQueryDto extends PaginationDto {
   projectId?: number;
 
   @IsOptional()
+  @IsString()
+  tcRef?: string;
+
+  @IsOptional()
   @Type(() => Number)
   folderId?: number;
 

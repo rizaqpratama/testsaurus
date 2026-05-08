@@ -3,11 +3,18 @@
 import { useState, useRef, useCallback, useEffect } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { ChevronLeft, FolderPlus, Sparkles } from 'lucide-react';
+import { ChevronLeft, FolderPlus, Sparkles, Circle, Bot, Wrench, Ban, HelpCircle } from 'lucide-react';
 import type { Folder, TestCase } from '@/types';
 import Modal from '@/components/ui/Modal';
 import Badge from '@/components/ui/Badge';
 import Button from '@/components/ui/Button';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/Select';
 import FolderForm from '@/components/folders/FolderForm';
 import GenerateFromJiraModal from '@/components/ai/GenerateFromJiraModal';
 import { testCasesApi } from '@/lib/api/test-cases';
@@ -42,6 +49,22 @@ const PRIORITY_COLORS: Record<string, string> = {
   critical: '#cf2d56',
 };
 
+const AUTOMATION_COVERAGE_LABELS: Record<string, string> = {
+  manual: 'Manual',
+  auto: 'Auto',
+  modified: 'Modified',
+  skipped: 'Skipped',
+  other: 'Other',
+};
+
+const AUTOMATION_COVERAGE_COLORS: Record<string, string> = {
+  manual: '#c08532',
+  auto: '#1f8a65',
+  modified: '#f54e00',
+  skipped: '#a09e96',
+  other: '#8d8a7d',
+};
+
 interface ParsedScenario {
   title: string;
   content: string;
@@ -58,6 +81,14 @@ interface ImportSummary {
   importedCount: number;
   targetFolderId: number;
 }
+
+const BULK_COVERAGE_OPTIONS = [
+  { value: 'manual', label: 'Manual', icon: Circle },
+  { value: 'auto', label: 'Auto', icon: Bot },
+  { value: 'modified', label: 'Modified', icon: Wrench },
+  { value: 'skipped', label: 'Skipped', icon: Ban },
+  { value: 'other', label: 'Other', icon: HelpCircle },
+] as const;
 
 /** Collect @tag names from lines immediately above `endIdx` (stops at first non-tag/non-blank line). */
 function extractTagLines(lines: string[], endIdx: number): string[] {
@@ -249,6 +280,10 @@ function TestCaseRow({
           {tc.tags?.map((tag) => (
             <Badge key={tag.id} label={tag.name} color={tag.color} />
           ))}
+          <Badge
+            label={AUTOMATION_COVERAGE_LABELS[tc.automationTestCoverage] ?? 'Other'}
+            color={AUTOMATION_COVERAGE_COLORS[tc.automationTestCoverage] ?? AUTOMATION_COVERAGE_COLORS.other}
+          />
           <Badge label={tc.priority} color={PRIORITY_COLORS[tc.priority]} />
           <Badge label={tc.status} color={STATUS_COLORS[tc.status]} />
           <span className="text-xs text-[var(--muted-foreground)] w-20 text-right">
@@ -711,6 +746,11 @@ export default function ProjectTree({ folders, testCases, projectId, testSuiteId
   const [movingSaving, setMovingSaving] = useState(false);
   const [generateOpen, setGenerateOpen] = useState(false);
   const [importSummary, setImportSummary] = useState<ImportSummary | null>(null);
+  const [bulkDeleteConfirmOpen, setBulkDeleteConfirmOpen] = useState(false);
+  const [bulkDeleting, setBulkDeleting] = useState(false);
+  const [coveragePickerOpen, setCoveragePickerOpen] = useState(false);
+  const [coverageSaving, setCoverageSaving] = useState(false);
+  const [coverageValue, setCoverageValue] = useState<'manual' | 'auto' | 'modified' | 'skipped' | 'other'>('manual');
 
   const tcMap = new Map<number, TestCase[]>();
   for (const tc of testCases) {
@@ -726,11 +766,36 @@ export default function ProjectTree({ folders, testCases, projectId, testSuiteId
     const key = `${info.type}-${info.id}`;
     setSelectedItems(prev => {
       const next = new Map(prev);
-      if (next.has(key)) next.delete(key);
-      else next.set(key, info);
+
+      if (info.type !== 'folder') {
+        if (next.has(key)) next.delete(key);
+        else next.set(key, info);
+        return next;
+      }
+
+      const selectedFolder = findFolder(folders, info.id);
+      if (!selectedFolder) {
+        if (next.has(key)) next.delete(key);
+        else next.set(key, info);
+        return next;
+      }
+
+      const branchItems = collectFolderBranchSelections(selectedFolder, tcMap);
+      const shouldDeselect = next.has(key);
+
+      if (shouldDeselect) {
+        for (const item of branchItems) {
+          next.delete(`${item.type}-${item.id}`);
+        }
+      } else {
+        for (const item of branchItems) {
+          next.set(`${item.type}-${item.id}`, item);
+        }
+      }
+
       return next;
     });
-  }, []);
+  }, [folders, tcMap]);
 
   const handleDragStart = useCallback((info: SelectionInfo) => {
     const key = `${info.type}-${info.id}`;
@@ -781,6 +846,42 @@ export default function ProjectTree({ folders, testCases, projectId, testSuiteId
       setMovingSaving(false);
     }
   }, [selectedItems, moveItems, onRefresh]);
+
+  const handleBulkDelete = useCallback(async () => {
+    setBulkDeleting(true);
+    try {
+      for (const item of selectedItems.values()) {
+        if (item.type === 'tc') {
+          await testCasesApi.delete(item.id);
+        } else {
+          await foldersApi.delete(projectId, item.id);
+        }
+      }
+      setSelectedItems(new Map());
+      setBulkDeleteConfirmOpen(false);
+      onRefresh();
+    } finally {
+      setBulkDeleting(false);
+    }
+  }, [selectedItems, projectId, onRefresh]);
+
+  const selectedTcItems = [...selectedItems.values()].filter((item) => item.type === 'tc');
+  const selectedCoverageOption = BULK_COVERAGE_OPTIONS.find((o) => o.value === coverageValue) ?? BULK_COVERAGE_OPTIONS[0];
+
+  const handleBulkCoverageUpdate = useCallback(async () => {
+    if (selectedTcItems.length === 0) return;
+    setCoverageSaving(true);
+    try {
+      for (const item of selectedTcItems) {
+        await testCasesApi.update(item.id, { automationTestCoverage: coverageValue });
+      }
+      setCoveragePickerOpen(false);
+      setSelectedItems(new Map());
+      onRefresh();
+    } finally {
+      setCoverageSaving(false);
+    }
+  }, [coverageValue, onRefresh, selectedTcItems]);
 
   return (
     <div className="flex flex-col">
@@ -885,20 +986,39 @@ export default function ProjectTree({ folders, testCases, projectId, testSuiteId
 
       {/* Selection bar */}
       {selectedItems.size > 0 && (
-        <div className="sticky bottom-0 flex items-center gap-3 px-3 py-2 bg-[var(--accent)]/10 border-t border-[var(--accent)]/20 rounded-b-lg mt-1">
+        <div className="sticky bottom-0 z-20 flex items-center gap-3 px-3 py-2 bg-[var(--surface-300)]/85 backdrop-blur-sm border-t border-[var(--border-medium)] rounded-b-lg mt-1 shadow-[0_-8px_20px_rgba(0,0,0,0.08)]">
           <span className="text-sm font-medium text-[var(--accent)] flex-1">
             {selectedItems.size} item{selectedItems.size !== 1 ? 's' : ''} selected
           </span>
-          <button
-            type="button"
+          <Button
+            size="xs"
+            variant="default"
             onClick={() => setMovePickerOpen(true)}
-            className="flex items-center gap-1.5 text-xs px-2.5 py-1 rounded-md bg-[var(--primary)] text-[var(--primary-foreground)] hover:text-[var(--destructive)]"
           >
             <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 7h12m0 0l-4-4m4 4l-4 4m0 6H4m0 0l4 4m-4-4l4-4" />
             </svg>
             Move to…
-          </button>
+          </Button>
+          <Button
+            size="xs"
+            variant="outline"
+            onClick={() => setCoveragePickerOpen(true)}
+            disabled={selectedTcItems.length === 0}
+            title={selectedTcItems.length === 0 ? 'Select at least one test case' : undefined}
+          >
+            Coverage…
+          </Button>
+          <Button
+            size="xs"
+            variant="destructive"
+            onClick={() => setBulkDeleteConfirmOpen(true)}
+          >
+            <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
+              <path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/><line x1="10" x2="10" y1="11" y2="17"/><line x1="14" x2="14" y1="11" y2="17"/>
+            </svg>
+            Delete
+          </Button>
           <button
             type="button"
             onClick={() => setSelectedItems(new Map())}
@@ -908,6 +1028,15 @@ export default function ProjectTree({ folders, testCases, projectId, testSuiteId
           </button>
         </div>
       )}
+
+      <ConfirmDialog
+        open={bulkDeleteConfirmOpen}
+        title={`Delete ${selectedItems.size} item${selectedItems.size !== 1 ? 's' : ''}?`}
+        description="Selected items will be permanently deleted. This action cannot be undone."
+        loading={bulkDeleting}
+        onConfirm={handleBulkDelete}
+        onCancel={() => setBulkDeleteConfirmOpen(false)}
+      />
 
       <Modal
         open={movePickerOpen}
@@ -922,6 +1051,46 @@ export default function ProjectTree({ folders, testCases, projectId, testSuiteId
             onCancel={() => setMovePickerOpen(false)}
           />
         )}
+      </Modal>
+
+      <Modal
+        open={coveragePickerOpen}
+        onClose={() => setCoveragePickerOpen(false)}
+        title={`Set coverage for ${selectedTcItems.length} test case${selectedTcItems.length !== 1 ? 's' : ''}`}
+        size="sm"
+      >
+        <div className="flex flex-col gap-4">
+          <div className="flex flex-col gap-1">
+            <label className="text-[var(--title-sm)] font-semibold leading-[1.4] text-[var(--ink)]">Automation Test Coverage</label>
+            <Select value={coverageValue} onValueChange={(value) => setCoverageValue(value as any)}>
+              <SelectTrigger className="h-9 w-full bg-[var(--background)]">
+                <SelectValue>
+                  <span className="inline-flex items-center gap-2">
+                    <selectedCoverageOption.icon className="size-4 text-[var(--muted-foreground)]" />
+                    <span>{selectedCoverageOption.label}</span>
+                  </span>
+                </SelectValue>
+              </SelectTrigger>
+              <SelectContent position="popper" align="start">
+                {BULK_COVERAGE_OPTIONS.map((option) => (
+                  <SelectItem key={option.value} value={option.value}>
+                    <span className="inline-flex items-center gap-2">
+                      <option.icon className="size-4 text-[var(--muted-foreground)]" />
+                      <span>{option.label}</span>
+                    </span>
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+
+          <div className="flex items-center justify-end gap-2">
+            <Button variant="secondary" onClick={() => setCoveragePickerOpen(false)} disabled={coverageSaving}>Cancel</Button>
+            <Button onClick={handleBulkCoverageUpdate} disabled={coverageSaving || selectedTcItems.length === 0}>
+              {coverageSaving ? 'Updating…' : 'Update Coverage'}
+            </Button>
+          </div>
+        </div>
       </Modal>
 
       <GenerateFromJiraModal
@@ -1060,6 +1229,23 @@ function findFolder(folders: Folder[], id: number): Folder | null {
     if (found) return found;
   }
   return null;
+}
+
+function collectFolderBranchSelections(folder: Folder, tcMap: Map<number, TestCase[]>): SelectionInfo[] {
+  const items: SelectionInfo[] = [
+    { type: 'folder', id: folder.id, parentFolderId: folder.parentId ?? null },
+  ];
+
+  const tests = tcMap.get(folder.id) ?? [];
+  for (const tc of tests) {
+    items.push({ type: 'tc', id: tc.id, parentFolderId: tc.folderId });
+  }
+
+  for (const child of folder.children ?? []) {
+    items.push(...collectFolderBranchSelections(child, tcMap));
+  }
+
+  return items;
 }
 
 function isDescendant(folders: Folder[], ancestorId: number, targetId: number): boolean {

@@ -74,6 +74,7 @@ export const testCasesApi = {
       content?: string;
       status?: string;
       priority?: string;
+      automationTestCoverage?: string;
       metadata?: { key: string; value: string }[];
       tagIds?: number[];
     },
@@ -84,6 +85,7 @@ export const testCasesApi = {
     content: string;
     status: string;
     priority: string;
+    automationTestCoverage: string;
     isEmbedded: boolean;
     folderId: number;
     metadata: { key: string; value: string }[];

@@ -14,7 +14,11 @@ import { Project } from '../projects/project.entity';
 import { Folder } from '../folders/folder.entity';
 import { TestCaseMetadata } from './test-case-metadata.entity';
 import { Tag } from '../tags/tag.entity';
-import { TestCaseStatus, TestCasePriority } from '@testsaurus/shared';
+import {
+  TestCaseStatus,
+  TestCasePriority,
+  TestCaseAutomationCoverage,
+} from '@testsaurus/shared';
 
 @Entity('test_cases')
 export class TestCase {
@@ -49,6 +53,9 @@ export class TestCase {
 
   @Column({ default: 'medium' })
   priority: TestCasePriority;
+
+  @Column({ default: 'manual' })
+  automationTestCoverage: TestCaseAutomationCoverage;
 
   @Column({ default: false })
   isEmbedded: boolean;

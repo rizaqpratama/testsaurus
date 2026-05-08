@@ -135,6 +135,27 @@ describe('TestCasesService', () => {
 
       expect(qb.andWhere).toHaveBeenCalled();
     });
+
+    it('applies exact tcRef filter', async () => {
+      cache.get.mockResolvedValue(null);
+      const qb = repo.createQueryBuilder();
+      qb.getManyAndCount.mockResolvedValue([[], 0]);
+
+      await service.search({ projectId: 10, tcRef: 'MM-47' }, null);
+
+      expect(qb.andWhere).toHaveBeenCalledWith('tc.refId = :tcRef', { tcRef: 'MM-47' });
+    });
+
+    it('includes tcRef in project cache key', async () => {
+      cache.get.mockResolvedValue(null);
+      const qb = repo.createQueryBuilder();
+      qb.getManyAndCount.mockResolvedValue([[], 0]);
+
+      await service.search({ projectId: 10, tcRef: 'MM-47' }, null);
+
+      const cacheGetCalls = cache.get.mock.calls.map((call) => String(call[0]));
+      expect(cacheGetCalls.some((key) => key.includes(':rMM-47:'))).toBe(true);
+    });
   });
 
   describe('search() — global search', () => {
