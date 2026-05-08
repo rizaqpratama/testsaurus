@@ -11,6 +11,7 @@ import { TestRun } from './test-run.entity';
 import { TestRunItem } from './test-run-item.entity';
 import { TestRunArtifact } from './test-run-artifact.entity';
 import { TestCase } from '../test-cases/test-case.entity';
+import { TestSuite } from '../test-suites/test-suite.entity';
 import { CreateTestRunDto } from './dto/create-test-run.dto';
 import { UpdateTestRunDto } from './dto/update-test-run.dto';
 import { UpdateTestRunItemDto } from './dto/update-test-run-item.dto';
@@ -26,6 +27,17 @@ function snapshotTestRun(run: TestRun): Record<string, any> {
     description: run.description ?? null,
     status: run.status,
     projectId: run.projectId,
+    testSuiteId: run.testSuiteId ?? null,
+    executionMode: run.executionMode,
+    scope: run.scope,
+    scopeFilter: run.scopeFilter ?? null,
+    branch: run.branch ?? null,
+    commit: run.commit ?? null,
+    githubRunId: run.githubRunId ?? null,
+    githubWorkflowUrl: run.githubWorkflowUrl ?? null,
+    callbackReceivedAt: run.callbackReceivedAt ?? null,
+    startedAt: run.startedAt ?? null,
+    finishedAt: run.finishedAt ?? null,
   };
 }
 
@@ -49,6 +61,8 @@ export class TestRunsService {
     private readonly artifactRepo: Repository<TestRunArtifact>,
     @InjectRepository(TestCase)
     private readonly testCaseRepo: Repository<TestCase>,
+    @InjectRepository(TestSuite)
+    private readonly testSuiteRepo: Repository<TestSuite>,
     private readonly storage: StorageService,
     @Optional() private readonly auditLog?: AuditLogService,
     @Optional() private readonly jira?: JiraService,
@@ -110,11 +124,28 @@ export class TestRunsService {
       throw new NotFoundException(`Test cases not found: ${invalid.join(', ')}`);
     }
 
+    let testSuiteId = dto.testSuiteId ?? null;
+    if (testSuiteId) {
+      const suite = await this.testSuiteRepo.findOne({ where: { id: testSuiteId, projectId } });
+      if (!suite) {
+        throw new NotFoundException(`Test suite #${testSuiteId} not found`);
+      }
+    } else {
+      const defaultSuite = await this.testSuiteRepo.findOne({ where: { projectId, isDefault: true } });
+      testSuiteId = defaultSuite?.id ?? null;
+    }
+
     const run = this.runRepo.create({
       name: dto.name,
       description: dto.description ?? null,
       status: 'not_started',
       projectId,
+      testSuiteId,
+      executionMode: dto.executionMode ?? 'manual',
+      scope: dto.scope ?? 'full',
+      scopeFilter: dto.scopeFilter ?? null,
+      branch: dto.branch ?? null,
+      commit: dto.commit ?? null,
     });
     const savedRun = await this.runRepo.save(run);
 
@@ -140,6 +171,14 @@ export class TestRunsService {
   async update(id: number, dto: UpdateTestRunDto, actor: AuditActor = { id: null, sub: null }): Promise<TestRun> {
     const run = await this.findOne(id);
     const before = snapshotTestRun(run);
+
+    if (dto.testSuiteId !== undefined) {
+      const suite = await this.testSuiteRepo.findOne({ where: { id: dto.testSuiteId, projectId: run.projectId } });
+      if (!suite) {
+        throw new NotFoundException(`Test suite #${dto.testSuiteId} not found`);
+      }
+    }
+
     Object.assign(run, dto);
     await this.runRepo.save(run);
     const updated = await this.findOne(id);

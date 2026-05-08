@@ -23,4 +23,40 @@ export class CreateTestSuiteDto {
   @Type(() => Number)
   @IsInt()
   position?: number;
+
+  @IsOptional()
+  @IsString()
+  githubInstallationId?: string;
+
+  @IsOptional()
+  @IsString()
+  githubRepoUrl?: string;
+
+  @IsOptional()
+  @IsString()
+  githubRepoOwner?: string;
+
+  @IsOptional()
+  @IsString()
+  githubRepoName?: string;
+
+  @IsOptional()
+  @IsString()
+  defaultBranch?: string;
+
+  @IsOptional()
+  @IsString()
+  workflowFile?: string;
+
+  @IsOptional()
+  @IsString()
+  bambooPlanUrl?: string;
+
+  @IsOptional()
+  @IsString()
+  bambooBuildUrl?: string;
+
+  @IsOptional()
+  @IsString()
+  bitbucketUrl?: string;
 }

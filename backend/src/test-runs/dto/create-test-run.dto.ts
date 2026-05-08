@@ -1,4 +1,4 @@
-import { IsString, IsNotEmpty, IsOptional, IsArray, IsInt } from 'class-validator';
+import { IsString, IsNotEmpty, IsOptional, IsArray, IsInt, IsIn, IsObject } from 'class-validator';
 import { Type } from 'class-transformer';
 
 export class CreateTestRunDto {
@@ -23,4 +23,29 @@ export class CreateTestRunDto {
   @IsInt({ each: true })
   @Type(() => Number)
   testCaseIds: number[];
+
+  @IsOptional()
+  @IsInt()
+  @Type(() => Number)
+  testSuiteId?: number;
+
+  @IsOptional()
+  @IsIn(['manual', 'automated'])
+  executionMode?: 'manual' | 'automated';
+
+  @IsOptional()
+  @IsIn(['full', 'subset'])
+  scope?: 'full' | 'subset';
+
+  @IsOptional()
+  @IsObject()
+  scopeFilter?: Record<string, unknown>;
+
+  @IsOptional()
+  @IsString()
+  branch?: string;
+
+  @IsOptional()
+  @IsString()
+  commit?: string;
 }

@@ -11,6 +11,7 @@ import {
 import { Project } from '../projects/project.entity';
 import { TestRunItem } from './test-run-item.entity';
 import { TestRunStatus } from '@testsaurus/shared';
+import { TestSuite } from '../test-suites/test-suite.entity';
 
 @Entity('test_runs')
 export class TestRun {
@@ -32,6 +33,43 @@ export class TestRun {
   @ManyToOne(() => Project, { onDelete: 'CASCADE' })
   @JoinColumn({ name: 'projectId' })
   project: Project;
+
+  @Column({ nullable: true })
+  testSuiteId: number | null;
+
+  @ManyToOne(() => TestSuite, { onDelete: 'SET NULL', eager: false, nullable: true })
+  @JoinColumn({ name: 'testSuiteId' })
+  testSuite: TestSuite | null;
+
+  @Column({ default: 'manual' })
+  executionMode: 'manual' | 'automated';
+
+  @Column({ default: 'full' })
+  scope: 'full' | 'subset';
+
+  @Column({ type: 'jsonb', nullable: true })
+  scopeFilter: Record<string, unknown> | null;
+
+  @Column({ nullable: true })
+  branch: string | null;
+
+  @Column({ nullable: true })
+  commit: string | null;
+
+  @Column({ nullable: true })
+  githubRunId: string | null;
+
+  @Column({ nullable: true })
+  githubWorkflowUrl: string | null;
+
+  @Column({ type: 'timestamp', nullable: true })
+  callbackReceivedAt: Date | null;
+
+  @Column({ type: 'timestamp', nullable: true })
+  startedAt: Date | null;
+
+  @Column({ type: 'timestamp', nullable: true })
+  finishedAt: Date | null;
 
   @OneToMany(() => TestRunItem, (item) => item.testRun, { cascade: true })
   items: TestRunItem[];

@@ -8,6 +8,7 @@ import { TestRun } from './test-run.entity';
 import { TestRunItem } from './test-run-item.entity';
 import { TestRunArtifact } from './test-run-artifact.entity';
 import { TestCase } from '../test-cases/test-case.entity';
+import { TestSuite } from '../test-suites/test-suite.entity';
 import { StorageService } from '../storage/storage.service';
 import { AuditLogService } from '../audit-log/audit-log.service';
 
@@ -34,6 +35,7 @@ describe('TestRunsService', () => {
   let itemRepo: ReturnType<typeof makeRepo>;
   let artifactRepo: ReturnType<typeof makeRepo>;
   let testCaseRepo: ReturnType<typeof makeRepo>;
+  let testSuiteRepo: ReturnType<typeof makeRepo>;
   let storage: { upload: jest.Mock; delete: jest.Mock; getPresignedUrl: jest.Mock; getObjectStream: jest.Mock; getObjectBuffer: jest.Mock };
   let auditLog: { log: jest.Mock };
   let jira: { getTicket: jest.Mock; postComment: jest.Mock; uploadAttachment: jest.Mock; buildTextComment: jest.Mock; buildAdfComment: jest.Mock; isEnabled: jest.Mock };
@@ -44,6 +46,7 @@ describe('TestRunsService', () => {
     itemRepo = makeRepo();
     artifactRepo = makeRepo();
     testCaseRepo = makeRepo();
+    testSuiteRepo = makeRepo();
     storage = { upload: jest.fn(), delete: jest.fn(), getPresignedUrl: jest.fn(), getObjectStream: jest.fn(), getObjectBuffer: jest.fn() };
     auditLog = { log: jest.fn() };
     jira = { getTicket: jest.fn(), postComment: jest.fn(), uploadAttachment: jest.fn(), buildTextComment: jest.fn(), buildAdfComment: jest.fn(), isEnabled: jest.fn() };
@@ -56,6 +59,7 @@ describe('TestRunsService', () => {
         { provide: getRepositoryToken(TestRunItem), useValue: itemRepo },
         { provide: getRepositoryToken(TestRunArtifact), useValue: artifactRepo },
         { provide: getRepositoryToken(TestCase), useValue: testCaseRepo },
+        { provide: getRepositoryToken(TestSuite), useValue: testSuiteRepo },
         { provide: StorageService, useValue: storage },
         { provide: AuditLogService, useValue: auditLog },
         { provide: 'JiraService', useValue: jira },

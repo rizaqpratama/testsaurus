@@ -5,16 +5,30 @@ import type { Project, ProjectStats, TestRunStatus, TestCaseStatus, TestCasePrio
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
 
-const RUN_STATUS_LABEL: Record<TestRunStatus, string> = {
+const RUN_STATUS_LABEL: Partial<Record<TestRunStatus, string>> = {
   not_started: 'Not Started',
   in_progress: 'In Progress',
   completed: 'Completed',
+  created: 'Created',
+  pending: 'Pending',
+  running: 'Running',
+  ingesting: 'Ingesting',
+  partial: 'Partial',
+  timed_out: 'Timed Out',
+  failed: 'Failed',
 };
 
-const RUN_STATUS_CLASS: Record<TestRunStatus, string> = {
+const RUN_STATUS_CLASS: Partial<Record<TestRunStatus, string>> = {
   not_started: 'bg-[var(--surface-400)] text-[var(--muted-foreground)]',
   in_progress: 'bg-[var(--chart-4)] text-[var(--foreground)]',
   completed: 'bg-[var(--chart-2)] text-[var(--foreground)]',
+  created: 'bg-[var(--surface-400)] text-[var(--muted-foreground)]',
+  pending: 'bg-[var(--chart-4)] text-[var(--foreground)]',
+  running: 'bg-[var(--chart-4)] text-[var(--foreground)]',
+  ingesting: 'bg-[var(--chart-4)] text-[var(--foreground)]',
+  partial: 'bg-[var(--chart-1)] text-[var(--foreground)]',
+  timed_out: 'bg-[var(--destructive)]/20 text-[var(--destructive)]',
+  failed: 'bg-[var(--destructive)]/20 text-[var(--destructive)]',
 };
 
 const TC_STATUS_CLASS: Record<TestCaseStatus, string> = {
@@ -237,8 +251,8 @@ export default function ProjectDashboard({ project, stats }: Props) {
                   >
                     <div className="flex items-center justify-between gap-2 mb-1">
                       <span className="text-sm font-medium text-[var(--foreground)] truncate">{run.name}</span>
-                      <span className={`shrink-0 inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium ${RUN_STATUS_CLASS[run.status as TestRunStatus]}`}>
-                        {RUN_STATUS_LABEL[run.status as TestRunStatus]}
+                      <span className={`shrink-0 inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium ${RUN_STATUS_CLASS[run.status as TestRunStatus] ?? 'bg-[var(--surface-400)] text-[var(--muted-foreground)]'}`}>
+                        {RUN_STATUS_LABEL[run.status as TestRunStatus] ?? run.status}
                       </span>
                     </div>
                     {total > 0 && (

@@ -16,6 +16,15 @@ export interface TestSuite {
   projectId: number;
   position: number;
   isDefault: boolean;
+  githubInstallationId?: string | null;
+  githubRepoUrl?: string | null;
+  githubRepoOwner?: string | null;
+  githubRepoName?: string | null;
+  defaultBranch?: string | null;
+  workflowFile?: string | null;
+  bambooPlanUrl?: string | null;
+  bambooBuildUrl?: string | null;
+  bitbucketUrl?: string | null;
   createdAt: string | Date;
   updatedAt: string | Date;
 }
@@ -70,7 +79,17 @@ export interface TestCase {
   updatedAt: string | Date;
 }
 
-export type TestRunStatus = 'not_started' | 'in_progress' | 'completed';
+export type TestRunStatus =
+  | 'not_started'
+  | 'in_progress'
+  | 'completed'
+  | 'created'
+  | 'pending'
+  | 'running'
+  | 'ingesting'
+  | 'partial'
+  | 'timed_out'
+  | 'failed';
 export type ExecutionStatus = 'not_executed' | 'passed' | 'failed' | 'skipped' | 'error' | 'other';
 export type StepExecutionStatus = 'not_executed' | 'passed' | 'failed' | 'skipped';
 

@@ -12,6 +12,7 @@ import { TestRun } from './test-run.entity';
 import { TestCase } from '../test-cases/test-case.entity';
 import { TestRunArtifact } from './test-run-artifact.entity';
 import { ExecutionStatus } from '@testsaurus/shared';
+import { TestRunSnapshot } from './test-run-snapshot.entity';
 
 @Entity('test_run_items')
 export class TestRunItem {
@@ -31,6 +32,25 @@ export class TestRunItem {
   @ManyToOne(() => TestCase, { onDelete: 'CASCADE', eager: false })
   @JoinColumn({ name: 'testCaseId' })
   testCase: TestCase;
+
+  @Column({ nullable: true })
+  testRunSnapshotId: number | null;
+
+  @ManyToOne(() => TestRunSnapshot, { onDelete: 'SET NULL', eager: false, nullable: true })
+  @JoinColumn({ name: 'testRunSnapshotId' })
+  testRunSnapshot: TestRunSnapshot | null;
+
+  @Column({ nullable: true })
+  snapshotTitle: string | null;
+
+  @Column({ type: 'jsonb', nullable: true })
+  snapshotSteps: unknown;
+
+  @Column({ type: 'jsonb', nullable: true })
+  snapshotTags: unknown;
+
+  @Column({ nullable: true })
+  snapshotFolderId: number | null;
 
   @Column({ default: 'not_executed' })
   executionStatus: ExecutionStatus;
@@ -52,6 +72,21 @@ export class TestRunItem {
 
   @Column({ type: 'timestamp', nullable: true })
   jiraPostedAt: Date | null;
+
+  @Column({ nullable: true })
+  duration: number | null;
+
+  @Column({ type: 'text', nullable: true })
+  errorLog: string | null;
+
+  @Column({ type: 'text', nullable: true })
+  errorStack: string | null;
+
+  @Column({ default: 0 })
+  retryCount: number;
+
+  @Column({ type: 'jsonb', nullable: true })
+  attachments: unknown;
 
   @OneToMany(() => TestRunArtifact, (a) => a.testRunItem, { cascade: true })
   artifacts: TestRunArtifact[];

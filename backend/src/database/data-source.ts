@@ -7,6 +7,7 @@ import { Tag } from '../tags/tag.entity';
 import { TestRun } from '../test-runs/test-run.entity';
 import { TestRunItem } from '../test-runs/test-run-item.entity';
 import { TestRunArtifact } from '../test-runs/test-run-artifact.entity';
+import { TestRunSnapshot } from '../test-runs/test-run-snapshot.entity';
 import { User } from '../users/user.entity';
 import { ProjectMember } from '../users/project-member.entity';
 import { Role } from '../roles/role.entity';
@@ -38,6 +39,7 @@ export const AppDataSource = new DataSource({
     TestRun,
     TestRunItem,
     TestRunArtifact,
+    TestRunSnapshot,
     User,
     ProjectMember,
     Role,
