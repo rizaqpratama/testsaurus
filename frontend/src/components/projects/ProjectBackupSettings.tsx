@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import Button from '@/components/ui/Button';
 import Spinner from '@/components/ui/Spinner';
 import ConfirmDialog from '@/components/ui/ConfirmDialog';
@@ -27,6 +27,7 @@ function formatBytes(value: number | null | undefined) {
 }
 
 export default function ProjectBackupSettings({ projectId }: { projectId: number }) {
+  const restoreFileInputRef = useRef<HTMLInputElement>(null);
   const [currentProject, setCurrentProject] = useState<Project | null>(null);
   const [backups, setBackups] = useState<ProjectBackupRecord[]>([]);
   const [loading, setLoading] = useState(true);
@@ -280,6 +281,7 @@ export default function ProjectBackupSettings({ projectId }: { projectId: number
         <div className="mt-4 grid gap-4">
           <div>
             <input
+              ref={restoreFileInputRef}
               type="file"
               accept=".zip,application/zip"
               onChange={(e) => {
@@ -287,8 +289,21 @@ export default function ProjectBackupSettings({ projectId }: { projectId: number
                 setValidation(null);
                 setRestoreResult(null);
               }}
-              className="h-[44px] w-full rounded-[var(--rounded-md)] border border-[var(--hairline)] bg-[var(--surface-card)] px-4 py-3 text-[var(--body-md)] text-[var(--ink)] placeholder:text-[var(--muted-soft)]"
+              className="hidden"
             />
+            <div className="flex h-[44px] items-center justify-between gap-2 rounded-[var(--rounded-md)] border border-[var(--hairline)] bg-[var(--surface-card)] px-3">
+              <span className="truncate text-[var(--body-md)] text-[var(--ink)]">
+                {restoreFile?.name ?? 'No file chosen'}
+              </span>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => restoreFileInputRef.current?.click()}
+              >
+                Choose File
+              </Button>
+            </div>
           </div>
         </div>
 
