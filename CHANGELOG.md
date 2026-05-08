@@ -1,5 +1,31 @@
 # Changelog
 
+## [8 May 2026] - 0.3.1
+
+### Test Cases & Data Model
+- **Bulk delete support** — added multi-select deletion flow for test cases in the frontend tree/list experience
+- **Test case reference search** — added `tcRef` query support and surfaced it through API/search tooling
+- **Automation coverage field** — added dedicated automation test coverage support (entity/DTO/service + DB migration)
+
+### Cucumber Import
+- **Import flow enhancements** — updated project cucumber import page and backend import mapping behavior
+- **Credential updates** — added migration for Cucumber access token column support
+
+### Navigation & Project Settings
+- **Sidebar IA regrouping** — reorganized project sidebar into functional groups: Workspace, Test Design, Execution, Knowledge & AI, Team & Access, and Administration
+- **Workspace updates** — renamed `Dashboard` to `Overview`, added `Projects` quick-switch, and added `Dashboard (soon)` placeholder
+- **Execution updates** — added `Expedio Runner (soon)` placeholder
+- **Members separation** — moved project members management to `/projects/[projectId]/members`, removed it from Project Settings sidebar, and redirected legacy settings-members path
+- **Icon refresh** — migrated key sidebar icons to `lucide-react` and consolidated imports
+
+### MCP Server & Platform
+- **MCP fixes** — shipped fixes and updates across MCP server tools (`projects`, `folders`, `knowledge`, `test-cases`, `test-runs`) and root wiring
+- **Package alignment** — updated frontend/backend/mcp package metadata and lockfile alignment for released behavior
+
+---
+
+*Release scope from `dev` ahead of `master` (commits: `5b2f667` .. `52def10`); tag `0.3.1` points to `52def10`*
+
 ## [6 May 2026] - 0.3.0
 
 ### AI & LLM
