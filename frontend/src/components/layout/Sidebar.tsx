@@ -3,11 +3,7 @@
 import { useState, useEffect, useRef } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { Menu, PanelLeftClose } from 'lucide-react';
-import { LayoutDashboard } from 'lucide-react';
-import { FolderOpen } from 'lucide-react';
-import { Gauge } from 'lucide-react';
-import { Rocket } from 'lucide-react';
+import { FolderOpen, Gauge, LayoutDashboard, Menu, PanelLeftClose, Rocket } from 'lucide-react';
 import Button from '@/components/ui/Button';
 import { useAppStore } from '@/store';
 import { projectsApi } from '@/lib/api/projects';
