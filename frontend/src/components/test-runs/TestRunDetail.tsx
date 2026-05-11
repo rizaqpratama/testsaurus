@@ -62,6 +62,14 @@ function parseStepStatuses(raw: string | null): StepStatus[] {
   try { return JSON.parse(raw) as StepStatus[]; } catch { return []; }
 }
 
+function deriveManualRunStatusFromItems(items: TestRunItem[]): TestRunStatus {
+  if (!items.length) return 'not_started';
+  const notExecutedCount = items.filter((item) => item.executionStatus === 'not_executed').length;
+  if (notExecutedCount === items.length) return 'not_started';
+  if (notExecutedCount === 0) return 'completed';
+  return 'in_progress';
+}
+
 function deriveOverallStatus(statuses: StepStatus[], totalSteps: number): ExecutionStatus {
   if (statuses.length === 0) return 'not_executed';
   if (statuses.some((s) => s.status === 'failed')) return 'failed';
@@ -798,11 +806,20 @@ export default function TestRunDetail({ run: initialRun }: { run: TestRun }) {
   };
 
   const handleItemUpdate = useCallback((itemId: number, patch: Partial<TestRunItem>) => {
-    setRun((r) => ({
-      ...r,
-      items: r.items.map((item) => item.id === itemId ? { ...item, ...patch } : item),
-    }));
+    setRun((r) => {
+      const updatedItems = r.items.map((item) => (item.id === itemId ? { ...item, ...patch } : item));
+      const nextStatus = r.executionMode === 'manual' ? deriveManualRunStatusFromItems(updatedItems) : r.status;
+      return {
+        ...r,
+        status: nextStatus,
+        items: updatedItems,
+      };
+    });
   }, []);
+
+  const statusOptions = run.executionMode === 'manual'
+    ? RUN_STATUS_OPTIONS.filter((opt) => ['not_started', 'in_progress', 'completed'].includes(opt.value))
+    : RUN_STATUS_OPTIONS;
 
   const byFolder = run.items.reduce(
     (acc, item) => {
@@ -839,7 +856,7 @@ export default function TestRunDetail({ run: initialRun }: { run: TestRun }) {
           )}
           <select value={run.status} onChange={(e) => handleStatusChange(e.target.value as TestRunStatus)}
             className="rounded-full px-3 py-1 text-sm font-medium border border-[var(--border)] bg-[var(--card)] text-[var(--foreground)] cursor-pointer outline-none">
-            {RUN_STATUS_OPTIONS.map((opt) => <option key={opt.value} value={opt.value}>{opt.label}</option>)}
+            {statusOptions.map((opt) => <option key={opt.value} value={opt.value}>{opt.label}</option>)}
           </select>
         </div>
 

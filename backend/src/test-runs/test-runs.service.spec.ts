@@ -135,10 +135,13 @@ describe('TestRunsService', () => {
     it('updates execution status, assignedTo, notes, stepStatuses', async () => {
       itemRepo.findOne.mockResolvedValue(mockItem({ testCase: { projectId: 10 } as any }));
       itemRepo.save.mockImplementation((i) => Promise.resolve(i));
+      runRepo.findOne.mockResolvedValue(mockRun({ executionMode: 'manual', status: 'not_started' } as any));
+      itemRepo.find.mockResolvedValue([mockItem({ executionStatus: 'failed' })]);
 
       const result = await service.updateItem(1, { executionStatus: 'failed' } as any, { id: null, sub: null });
 
       expect(itemRepo.save).toHaveBeenCalled();
+      expect(runRepo.save).toHaveBeenCalledWith(expect.objectContaining({ status: 'completed' }));
     });
 
     it('throws NotFoundException when item not found', async () => {
@@ -150,10 +153,71 @@ describe('TestRunsService', () => {
     it('logs audit entry when changes are made', async () => {
       itemRepo.findOne.mockResolvedValue(mockItem({ testCase: { projectId: 10 } as any }));
       itemRepo.save.mockImplementation((i) => Promise.resolve(i));
+      runRepo.findOne.mockResolvedValue(mockRun({ executionMode: 'manual', status: 'not_started' } as any));
+      itemRepo.find.mockResolvedValue([mockItem({ executionStatus: 'failed' })]);
 
       await service.updateItem(1, { executionStatus: 'failed' } as any, { id: 5, sub: null });
 
       expect(auditLog.log).toHaveBeenCalled();
+    });
+
+    it('sets manual run to in_progress when only some items executed', async () => {
+      itemRepo.findOne.mockResolvedValue(mockItem({ testCase: { projectId: 10 } as any }));
+      itemRepo.save.mockImplementation((i) => Promise.resolve(i));
+      runRepo.findOne.mockResolvedValue(mockRun({ executionMode: 'manual', status: 'not_started' } as any));
+      itemRepo.find.mockResolvedValue([
+        mockItem({ id: 1, executionStatus: 'passed' }),
+        mockItem({ id: 2, executionStatus: 'not_executed' }),
+      ]);
+
+      await service.updateItem(1, { executionStatus: 'passed' } as any, { id: null, sub: null });
+
+      expect(runRepo.save).toHaveBeenCalledWith(expect.objectContaining({ status: 'in_progress' }));
+    });
+
+    it('sets manual run to completed when all items executed', async () => {
+      itemRepo.findOne.mockResolvedValue(mockItem({ testCase: { projectId: 10 } as any }));
+      itemRepo.save.mockImplementation((i) => Promise.resolve(i));
+      runRepo.findOne.mockResolvedValue(mockRun({ executionMode: 'manual', status: 'in_progress' } as any));
+      itemRepo.find.mockResolvedValue([
+        mockItem({ id: 1, executionStatus: 'passed' }),
+        mockItem({ id: 2, executionStatus: 'failed' }),
+      ]);
+
+      await service.updateItem(1, { executionStatus: 'failed' } as any, { id: null, sub: null });
+
+      expect(runRepo.save).toHaveBeenCalledWith(expect.objectContaining({ status: 'completed' }));
+    });
+
+    it('does not change manual run status for non-execution updates', async () => {
+      itemRepo.findOne.mockResolvedValue(mockItem({ executionStatus: 'passed', testCase: { projectId: 10 } as any }));
+      itemRepo.save.mockImplementation((i) => Promise.resolve(i));
+      runRepo.findOne.mockResolvedValue(mockRun({ executionMode: 'manual', status: 'completed' } as any));
+      itemRepo.find.mockResolvedValue([
+        mockItem({ id: 1, executionStatus: 'passed' }),
+      ]);
+
+      await service.updateItem(1, { notes: 'updated' } as any, { id: null, sub: null });
+
+      expect(runRepo.save).not.toHaveBeenCalled();
+    });
+
+    it('rejects invalid stepStatuses payload', async () => {
+      itemRepo.findOne.mockResolvedValue(mockItem({ testCase: { projectId: 10 } as any }));
+
+      await expect(
+        service.updateItem(1, { stepStatuses: '{invalid' } as any, { id: null, sub: null }),
+      ).rejects.toThrow(BadRequestException);
+      expect(itemRepo.save).not.toHaveBeenCalled();
+    });
+
+    it('rejects stepStatuses with invalid shape', async () => {
+      itemRepo.findOne.mockResolvedValue(mockItem({ testCase: { projectId: 10 } as any }));
+
+      await expect(
+        service.updateItem(1, { stepStatuses: JSON.stringify([{ index: '0', status: 'passed' }]) } as any, { id: null, sub: null }),
+      ).rejects.toThrow(BadRequestException);
+      expect(itemRepo.save).not.toHaveBeenCalled();
     });
   });
 

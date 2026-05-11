@@ -28,26 +28,44 @@ Status Legend: [DONE], [IN PROGRESS], [PENDING]
     - `frontend/src/lib/api/test-suites.ts`
     - `frontend/src/components/test-suites/TestSuiteForm.tsx`
 
-- [PENDING] Phase 2.b: Integration URL fields
-  - add Bamboo URL fields on TestSuite
-  - add Bitbucket URL field on TestSuite
+- [DONE] Phase 2.b: Integration URL fields
+  - Completed:
+    - Bamboo URL fields added on TestSuite (`bambooPlanUrl`, `bambooBuildUrl`).
+    - Bitbucket URL field added on TestSuite (`bitbucketUrl`).
+  - Key files:
+    - `backend/src/database/migrations/1749200000000-AddBambooAndBitbucketUrlsToTestSuites.ts`
+    - `backend/src/test-suites/test-suite.entity.ts`
+    - `frontend/src/components/test-suites/TestSuiteForm.tsx`
+    - `frontend/src/lib/api/test-suites.ts`
+    - `shared/src/index.ts`
 
-- [PENDING] Phase 3: TestRun Domain Refactor
+- [DONE] Phase 3: TestRun Domain Refactor
   - Extend run creation to support:
     - executionMode (manual|automated)
     - scope + scopeFilter JSON
     - status lifecycle (created -> pending/running/ingesting/completed/...)
-  - Keep old behavior backward-compatible.
-  - Likely files:
+  - Completed:
+    - Backward-compatible create/update payload support in backend and frontend API.
+    - Status transition guard map added in backend service.
+    - Create Test Run UI supports suite selection, execution mode, scope type (selected/full), and branch/commit for automated mode.
+    - Test run list/detail status UI updated for full lifecycle labels/colors.
+    - Test case selector in run creation is suite-aware.
+  - Key files:
     - backend/src/test-runs/*
     - frontend/src/lib/api/test-runs.ts
     - frontend/src/app/projects/[projectId]/test-runs/*
-- [PENDING] Phase 4: Snapshot-at-Trigger
+    - frontend/src/components/test-runs/*
+- [DONE] Phase 4: Snapshot-at-Trigger
   - Add snapshot service that freezes in-scope test cases at run start/dispatch time.
   - Store title/content/tags/folder into TestRunSnapshot.
-  - Likely files:
+  - Completed:
+    - Snapshot rows are created at run creation time.
+    - Snapshot content stored with raw content strategy (`snapshotSteps = { rawContent: ... }`).
+    - Run items are linked to snapshots and include copied snapshot fields.
+  - Key files:
     - backend/src/test-runs/test-runs.service.ts
-    - new: backend/src/test-runs/snapshot.service.ts
+    - backend/src/test-runs/test-run-snapshot.entity.ts
+    - backend/src/test-runs/test-run-item.entity.ts
 - [PENDING] Phase 5: Manual Run Wiring
   - Bridge current manual execution flow into TestRunItem updates.
   - Add endpoint:
@@ -107,12 +125,10 @@ Cross-Cutting Guardrails
   - run summary calculations.
 
 Recommended Execution Order in This Repo
-1) Phase 2.b integration URL fields (Bamboo/Bitbucket)
-2) Move folder across suites UX + API affordances
-3) Snapshot service
-4) Manual run bridge
-5) GitHub App connect/disconnect + repo validation (Phase 6)
-6) Ingest endpoint
-7) GitHub dispatch
-8) Run filtering UI/API
-9) Timeout job + hardening
+1) Move folder across suites UX + API affordances
+2) Manual run bridge
+3) GitHub App connect/disconnect + repo validation (Phase 6)
+4) Ingest endpoint
+5) GitHub dispatch
+6) Run filtering UI/API
+7) Timeout job + hardening

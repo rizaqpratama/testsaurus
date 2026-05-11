@@ -64,6 +64,17 @@ function snapshotTestRunItem(item: TestRunItem): Record<string, any> {
   };
 }
 
+function isStepStatusRecord(value: unknown): value is { index: number; status: string; outlineRow?: number } {
+  if (!value || typeof value !== 'object') return false;
+  const candidate = value as { index?: unknown; status?: unknown; outlineRow?: unknown };
+  if (typeof candidate.index !== 'number' || !Number.isFinite(candidate.index)) return false;
+  if (typeof candidate.status !== 'string') return false;
+  if (candidate.outlineRow !== undefined && (typeof candidate.outlineRow !== 'number' || !Number.isFinite(candidate.outlineRow))) {
+    return false;
+  }
+  return true;
+}
+
 @Injectable()
 export class TestRunsService {
   constructor(
@@ -257,9 +268,36 @@ export class TestRunsService {
       relations: ['artifacts', 'testCase', 'testCase.folder'],
     });
     if (!item) throw new NotFoundException(`Test run item #${id} not found`);
+
+    if (dto.stepStatuses !== undefined && dto.stepStatuses !== null) {
+      let parsed: unknown;
+      try {
+        parsed = JSON.parse(dto.stepStatuses);
+      } catch {
+        throw new BadRequestException('stepStatuses must be valid JSON');
+      }
+      if (!Array.isArray(parsed) || !parsed.every(isStepStatusRecord)) {
+        throw new BadRequestException('stepStatuses must be a JSON array of step status records');
+      }
+    }
+
     const before = snapshotTestRunItem(item);
-    Object.assign(item, dto);
+    if (dto.executionStatus !== undefined) item.executionStatus = dto.executionStatus;
+    if (dto.assignedTo !== undefined) item.assignedTo = dto.assignedTo;
+    if (dto.notes !== undefined) item.notes = dto.notes;
+    if (dto.stepStatuses !== undefined) item.stepStatuses = dto.stepStatuses;
     const saved = await this.itemRepo.save(item);
+
+    const run = await this.runRepo.findOne({ where: { id: saved.testRunId } });
+    if (run && run.executionMode === 'manual') {
+      const runItems = await this.itemRepo.find({ where: { testRunId: run.id } });
+      const nextStatus = this.deriveManualRunStatus(runItems);
+      if (run.status !== nextStatus) {
+        run.status = nextStatus;
+        await this.runRepo.save(run);
+      }
+    }
+
     const after = snapshotTestRunItem(saved);
     const changes = computeDiff(before, after);
     if (Object.keys(changes).length > 0) {
@@ -267,6 +305,14 @@ export class TestRunsService {
       this.auditLog?.log('TestRunItem', saved.id, projectId, 'updated', actor, { before, after, changes });
     }
     return saved;
+  }
+
+  private deriveManualRunStatus(items: TestRunItem[]): TestRun['status'] {
+    if (!items.length) return 'not_started';
+    const notExecutedCount = items.filter((entry) => entry.executionStatus === 'not_executed').length;
+    if (notExecutedCount === items.length) return 'not_started';
+    if (notExecutedCount === 0) return 'completed';
+    return 'in_progress';
   }
 
   async uploadArtifact(
