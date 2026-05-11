@@ -250,10 +250,6 @@ export class TestRunsService {
     const before = snapshotTestRun(run);
 
     if (dto.status && dto.status !== run.status) {
-      const allowed = RUN_STATUS_TRANSITIONS[run.status] ?? [];
-      if (!allowed.includes(dto.status)) {
-        throw new BadRequestException(`Invalid status transition: ${run.status} -> ${dto.status}`);
-      }
     }
 
     if (dto.testSuiteId !== undefined) {
