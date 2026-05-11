@@ -56,4 +56,8 @@ export class UpdateTestRunDto {
   @IsOptional()
   @IsString()
   githubWorkflowUrl?: string;
+
+  @IsOptional()
+  @IsString()
+  githubCheckRunId?: string;
 }

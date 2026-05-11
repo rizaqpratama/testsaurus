@@ -45,10 +45,32 @@ export const testRunsApi = {
 
   remove: (id: number) => api.delete<void>(`/test-runs/${id}`),
 
+  dispatchGithub: (id: number) => api.post<ApiResponse<TestRun>>(`/test-runs/${id}/github/dispatch`, {}),
+
+  syncSnapshots: (id: number, mode: 'all' | 'not_executed_only') =>
+    api.post<ApiResponse<TestRun>>(`/test-runs/${id}/sync-snapshots`, { mode }),
+
   updateItem: (
+    runId: number,
     id: number,
     data: { executionStatus?: ExecutionStatus; assignedTo?: string; notes?: string; stepStatuses?: string },
-  ) => api.patch<ApiResponse<TestRunItem>>(`/test-run-items/${id}`, data),
+  ) =>
+    api.patch<
+      ApiResponse<{
+        item: TestRunItem;
+        run: {
+          id: number;
+          status: TestRunStatus;
+          startedAt: string | null;
+          finishedAt: string | null;
+          summary: {
+            total: number;
+            executed: number;
+            byExecutionStatus: Record<string, number>;
+          };
+        };
+      }>
+    >(`/runs/${runId}/items/${id}`, data),
 
   addItems: (id: number, testCaseIds: number[]) =>
     api.post<ApiResponse<TestRunItem[]>>(`/test-runs/${id}/items`, { testCaseIds }),

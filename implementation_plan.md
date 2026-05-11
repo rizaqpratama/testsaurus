@@ -66,35 +66,67 @@ Status Legend: [DONE], [IN PROGRESS], [PENDING]
     - backend/src/test-runs/test-runs.service.ts
     - backend/src/test-runs/test-run-snapshot.entity.ts
     - backend/src/test-runs/test-run-item.entity.ts
-- [PENDING] Phase 5: Manual Run Wiring
-  - Bridge current manual execution flow into TestRunItem updates.
-  - Add endpoint:
-    - PATCH /api/runs/{runId}/items/{itemId}
-  - Ensure manual run can complete and compute summary.
-  - Likely files:
+- [DONE] Phase 5: Manual Run Wiring
+  - Completed:
+    - Manual execution flow bridged into `TestRunItem` updates with run-scoped endpoint support.
+    - Added endpoint:
+      - `PATCH /api/runs/{runId}/items/{itemId}`
+    - Manual run lifecycle reconciliation implemented for item update/add/remove:
+      - `status` transitions (`not_started` <-> `in_progress` -> `completed`)
+      - `startedAt`/`finishedAt` timestamp management
+    - Run execution summary returned from run-scoped item update API.
+    - Frontend run detail and individual execution page wired to run-scoped updates.
+    - Service test coverage expanded for add/remove reconciliation paths.
+  - Key files:
     - backend/src/test-runs/*
+    - backend/src/test-runs/test-runs.controller.ts
+    - backend/src/test-runs/test-runs.service.ts
+    - backend/src/test-runs/test-runs.service.spec.ts
+    - frontend/src/lib/api/test-runs.ts
     - frontend/src/components/test-runs/TestRunDetail.tsx
-- [PENDING] Phase 6: GitHub App Connection (Settings + Persistence)
+    - frontend/src/app/projects/[projectId]/test-runs/[runId]/test-cases/[testCaseId]/page.tsx
+- [IN PROGRESS] Phase 6: GitHub App Connection (Settings + Persistence)
   - Store suite-level GitHub config:
     - installationId, repo owner/name, branch, workflow file
-  - Add connect/disconnect flow UI placeholder first, then OAuth redirect flow.
+  - Add connect/disconnect flow with OAuth install redirect flow.
   - Add repository validation and connectivity checks in suite settings flow.
+  - Progress:
+    - Backend endpoints added for connect start/complete, validate, and disconnect.
+    - Frontend suite settings wired with Connect/Validate/Disconnect actions.
+    - Frontend callback route added at `/github/callback` to finalize installation binding.
+    - Env placeholders added for `GITHUB_APP_ID`, `GITHUB_APP_SLUG`, `GITHUB_APP_PRIVATE_KEY`.
+  - Checks publishing strategy confirmed:
+    - Use GitHub Checks API check name: `Testsaurus` (single canonical check).
   - Likely files:
     - backend/src/test-suites/*
-    - frontend/src/components/projects/* (suite settings component)
-- [PENDING] Phase 7: Trigger Dispatch (Testsaurus -> GitHub)
+    - frontend/src/components/test-suites/*
+    - frontend/src/app/github/callback/page.tsx
+- [IN PROGRESS] Phase 7: Trigger Dispatch (Testsaurus -> GitHub)
   - Dispatch workflow via GitHub App installation token.
   - Persist githubRunId, githubWorkflowUrl, status transitions.
+  - Progress:
+    - Dispatch endpoint added: `POST /api/test-runs/{id}/github/dispatch`.
+    - Backend dispatch flow implemented with GitHub App JWT -> installation token -> `workflow_dispatch`.
+    - Automated run transitions to `pending` on dispatch and persists correlation fields when discoverable.
+    - Frontend run detail includes `Trigger GitHub Build` action for automated runs.
   - Likely files:
     - new module: backend/src/github/*
     - integrate in backend/src/test-runs/*
-- [PENDING] Phase 8: Ingest Endpoint (GitHub -> Testsaurus)
+- [IN PROGRESS] Phase 8: Ingest Endpoint (GitHub -> Testsaurus)
   - Add POST /api/runs/ingest with bearer auth and idempotency.
   - Merge payload results against snapshots:
     - matched -> TestRunItem
     - unmatched -> unmatched
     - missing -> skipped
   - Finalize summary + status.
+  - Progress:
+    - Ingest endpoint added: `POST /api/runs/ingest` with bearer token validation.
+    - Durable idempotency key support added (`x-idempotency-key` header or payload field) via persisted `test_run_ingests` records.
+    - Result merge implemented by `testCaseId` first, then snapshot/test title fallback.
+    - Missing in payload now marked `skipped` when still `not_executed`.
+    - Run finalization sets status and completion timestamps.
+    - GitHub Checks API publish integrated with canonical check name `Testsaurus`.
+    - Check run correlation hardened with persisted `test_runs.githubCheckRunId` and update-on-ingest behavior.
   - Likely files:
     - new controller/service under backend/src/test-runs or backend/src/github
     - DTOs in backend/src/test-runs/dto/*

@@ -180,3 +180,51 @@ The project uses a structured "Get Shit Done" (GSD) planning system for mileston
 2. Write an `implementation_plan.md` artifact
 3. Set `RequestFeedback = true` and **wait for approval** before writing code
 4. After approval, implement and track in `task.md`
+
+---
+
+## Graphify Knowledge Graph
+
+Graphify is installed in this project. Run it to build a navigable knowledge graph from any folder.
+
+### Graphify Commands
+
+```bash
+/graphify                          # full pipeline on current directory
+/graphify <path>                   # full pipeline on specific path
+/graphify <path> --mode deep       # thorough extraction, richer INFERRED edges
+/graphify <path> --update          # incremental - re-extract only new/changed files
+/graphify <path> --cluster-only    # rerun clustering on existing graph
+/graphify <path> --no-viz          # skip visualization, just report + JSON
+/graphify query "<question>"       # BFS traversal - broad context
+/graphify query "<question>" --dfs # DFS - trace a specific path
+/graphify path "AuthModule" "Database"  # shortest path between two concepts
+/graphify explain "SwinTransformer"      # plain-language explanation of a node
+```
+
+### Windows Environment Notes
+
+**Python interpreter**: On Windows, `python3` is not in PATH by default. Use the miniconda3 interpreter directly:
+
+```
+C:\ProgramData\miniconda3\python.exe
+```
+
+When running graphify scripts that use `$(cat graphify-out/.graphify_python)` — on Windows, write the script to a temp file and execute it directly instead:
+
+1. Write the Python script to `C:\Users\Rizaq\AppData\Local\Temp\graphify_query.py`
+2. Run: `& "C:\ProgramData\miniconda3\python.exe" "C:\Users\Rizaq\AppData\Local\Temp\graphify_query.py"`
+
+**PowerShell syntax**: Graphify's bash-style inline commands (e.g., `$(cat file)`) do not work in Windows PowerShell. Always write multi-line scripts to a `.py` file and execute via `& "C:\ProgramData\miniconda3\python.exe" <script>`.
+
+**graphify-out location**: The output directory is at the project root: `C:\Users\Rizaq\works\qa\tools\testsaurus\graphify-out\`
+
+### Graph Outputs
+
+After a graphify run, outputs are in `graphify-out/`:
+
+- `graph.html` — interactive graph (open in browser)
+- `GRAPH_REPORT.md` — audit report with God Nodes, Surprising Connections, Suggested Questions
+- `graph.json` — raw graph data for programmatic access
+
+(End of file - total 182 lines)

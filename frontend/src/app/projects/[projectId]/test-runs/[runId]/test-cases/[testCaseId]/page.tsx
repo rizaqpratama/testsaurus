@@ -52,12 +52,21 @@ export default function TestRunTestCaseExecutionPage() {
   const prevItem = currentIndex > 0 ? items[currentIndex - 1] : null;
   const nextItem = currentIndex >= 0 && currentIndex < items.length - 1 ? items[currentIndex + 1] : null;
 
-  const handleItemUpdate = (itemId: number, patch: Partial<TestRunItem>) => {
+  const handleItemUpdate = (
+    itemId: number,
+    payload: {
+      itemPatch: Partial<TestRunItem>;
+      runPatch?: Partial<Pick<TestRun, 'status' | 'startedAt' | 'finishedAt'>>;
+    },
+  ) => {
     setRun((prev) => {
       if (!prev) return prev;
       return {
         ...prev,
-        items: prev.items.map((item) => (item.id === itemId ? { ...item, ...patch } : item)),
+        status: payload.runPatch?.status ?? prev.status,
+        startedAt: payload.runPatch?.startedAt ?? prev.startedAt,
+        finishedAt: payload.runPatch?.finishedAt ?? prev.finishedAt,
+        items: prev.items.map((item) => (item.id === itemId ? { ...item, ...payload.itemPatch } : item)),
       };
     });
   };
@@ -144,6 +153,7 @@ export default function TestRunTestCaseExecutionPage() {
       </div>
 
       <ItemRow
+        runId={rid}
         item={currentItem}
         onUpdate={handleItemUpdate}
         onDelete={() => {}}

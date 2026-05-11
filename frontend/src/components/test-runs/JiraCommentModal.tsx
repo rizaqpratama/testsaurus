@@ -19,16 +19,27 @@ function parseStepStatuses(raw: string | null): StepStatus[] {
   try { return JSON.parse(raw) as StepStatus[]; } catch { return []; }
 }
 
+function extractSnapshotContent(snapshotSteps: unknown): string {
+  if (!snapshotSteps) return '';
+  if (typeof snapshotSteps === 'string') return snapshotSteps;
+  if (typeof snapshotSteps === 'object') {
+    const candidate = snapshotSteps as { rawContent?: unknown };
+    if (typeof candidate.rawContent === 'string') return candidate.rawContent;
+  }
+  return '';
+}
+
 function buildPreviewText(item: TestRunItem): string {
   const tc = item.testCase;
   const refId = tc?.refId ?? '';
-  const title = tc?.title ?? '';
+  const title = item.snapshotTitle ?? tc?.title ?? '';
   const lines: string[] = [];
 
   lines.push(`${refId} — ${title}`);
   lines.push(`Status: ${item.executionStatus.toUpperCase()}`);
 
-  const steps = tc?.content ? parseStepsWithTables(tc.content) : [];
+  const content = extractSnapshotContent(item.snapshotSteps) || tc?.content || '';
+  const steps = content ? parseStepsWithTables(content) : [];
   if (steps.length > 0) {
     lines.push('');
     lines.push('Steps:');

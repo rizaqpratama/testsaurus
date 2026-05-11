@@ -1,6 +1,20 @@
 import { api } from './client';
 import type { TestSuite, ApiResponse } from '@/types';
 
+export type GithubSuiteValidationResult = {
+  ok: boolean;
+  errors: string[];
+  warnings: string[];
+  resolved: {
+    installationId: string;
+    repoOwner: string;
+    repoName: string;
+    repoUrl: string;
+    defaultBranch: string;
+    workflowFile: string;
+  } | null;
+};
+
 export const testSuitesApi = {
   list: (projectId: number) =>
     api.get<ApiResponse<TestSuite[]>>(`/projects/${projectId}/test-suites`),
@@ -38,4 +52,41 @@ export const testSuitesApi = {
     api.patch<ApiResponse<TestSuite>>(`/projects/${projectId}/test-suites/${id}`, data),
   delete: (projectId: number, id: number) =>
     api.delete<void>(`/projects/${projectId}/test-suites/${id}`),
+
+  startGithubConnect: (projectId: number, id: number) =>
+    api.post<ApiResponse<{ state: string; authorizeUrl: string }>>(
+      `/projects/${projectId}/test-suites/${id}/github/connect/start`,
+      {},
+    ),
+
+  completeGithubConnect: (
+    projectId: number,
+    id: number,
+    data: {
+      state: string;
+      installationId: string;
+      githubRepoOwner?: string;
+      githubRepoName?: string;
+      githubRepoUrl?: string;
+      defaultBranch?: string;
+      workflowFile?: string;
+    },
+  ) =>
+    api.post<ApiResponse<TestSuite>>(`/projects/${projectId}/test-suites/${id}/github/connect/complete`, data),
+
+  validateGithubConfig: (
+    projectId: number,
+    id: number,
+    data: {
+      githubInstallationId?: string;
+      githubRepoOwner?: string;
+      githubRepoName?: string;
+      githubRepoUrl?: string;
+      defaultBranch?: string;
+      workflowFile?: string;
+    },
+  ) => api.post<ApiResponse<GithubSuiteValidationResult>>(`/projects/${projectId}/test-suites/${id}/github/validate`, data),
+
+  disconnectGithub: (projectId: number, id: number) =>
+    api.post<ApiResponse<TestSuite>>(`/projects/${projectId}/test-suites/${id}/github/disconnect`, {}),
 };

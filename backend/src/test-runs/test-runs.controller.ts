@@ -26,6 +26,8 @@ import { UpdateTestRunDto } from './dto/update-test-run.dto';
 import { UpdateTestRunItemDto } from './dto/update-test-run-item.dto';
 import { AddTestRunItemsDto } from './dto/add-test-run-items.dto';
 import { PostJiraCommentDto } from './dto/post-jira-comment.dto';
+import { IngestTestRunResultsDto } from './dto/ingest-test-run-results.dto';
+import { SyncTestRunSnapshotsDto } from './dto/sync-test-run-snapshots.dto';
 import { RequireScope } from '../common/decorators/require-scope.decorator';
 import { Scope } from '../common/scopes';
 import { SkipAuth } from '../common/decorators/skip-auth.decorator';
@@ -83,6 +85,30 @@ export class TestRunsController {
     return this.service.remove(id, { id: req.user?.id ?? null, sub: req.user?.auth0Sub ?? null });
   }
 
+  @Post('test-runs/:id/github/dispatch')
+  @RequireScope(Scope.WRITE_TEST_RUNS, 'TestRun')
+  dispatchToGithub(@Param('id', ParseIntPipe) id: number, @Req() req: { user?: User }) {
+    return this.service.dispatchToGithub(id, { id: req.user?.id ?? null, sub: req.user?.auth0Sub ?? null });
+  }
+
+  @Post('test-runs/:id/sync-snapshots')
+  @RequireScope(Scope.WRITE_TEST_RUNS, 'TestRun')
+  syncSnapshots(
+    @Param('id', ParseIntPipe) id: number,
+    @Body() dto: SyncTestRunSnapshotsDto,
+    @Req() req: { user?: User },
+  ) {
+    return this.service.syncSnapshots(id, dto.mode, { id: req.user?.id ?? null, sub: req.user?.auth0Sub ?? null });
+  }
+
+  @Post('runs/ingest')
+  @SkipAuth()
+  ingest(@Body() dto: IngestTestRunResultsDto, @Req() req: { headers: Record<string, string | undefined> }) {
+    const auth = req.headers.authorization ?? (req.headers as Record<string, string | undefined>).Authorization;
+    const idempotencyKey = req.headers['x-idempotency-key'];
+    return this.service.ingestGithubResults(dto, auth, idempotencyKey);
+  }
+
   @Patch('test-run-items/:id')
   @RequireScope(Scope.EXECUTE_TEST_RUNS, 'TestRunItem')
   updateItem(
@@ -91,6 +117,20 @@ export class TestRunsController {
     @Req() req: { user?: User },
   ) {
     return this.service.updateItem(id, dto, { id: req.user?.id ?? null, sub: req.user?.auth0Sub ?? null });
+  }
+
+  @Patch('runs/:runId/items/:itemId')
+  @RequireScope(Scope.EXECUTE_TEST_RUNS)
+  updateRunItem(
+    @Param('runId', ParseIntPipe) runId: number,
+    @Param('itemId', ParseIntPipe) itemId: number,
+    @Body() dto: UpdateTestRunItemDto,
+    @Req() req: { user?: User },
+  ) {
+    return this.service.updateItemInRun(runId, itemId, dto, {
+      id: req.user?.id ?? null,
+      sub: req.user?.auth0Sub ?? null,
+    });
   }
 
   @Post('test-runs/:id/items')

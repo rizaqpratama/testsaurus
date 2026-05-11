@@ -22,6 +22,37 @@ import { PromptVersion } from '../prompt-templates/prompt-version.entity';
 import { PromptBlock } from '../prompt-templates/prompt-block.entity';
 import { ApiKey } from '../users/api-key.entity';
 import { TestSuite } from '../test-suites/test-suite.entity';
+import { InitialSchema1704120000000 } from './migrations/1704120000000-InitialSchema';
+import { AddPromptTemplatesAndApiKeys1704175800000 } from './migrations/1704175800000-AddPromptTemplatesAndApiKeys';
+import { AddPromptBlockPosition1704175900000 } from './migrations/1704175900000-AddPromptBlockPosition';
+import { AddCucumberUserColumns1704176000000 } from './migrations/1704176000000-AddCucumberUserColumns';
+import { AddPromptVersionToAiChatMessages1704176100000 } from './migrations/1704176100000-AddPromptVersionToAiChatMessages';
+import { AddProjectBackupsTable1704176200000 } from './migrations/1704176200000-AddProjectBackupsTable';
+import { CreateScheduleTables1746000000000 } from './migrations/1746000000000-CreateScheduleTables';
+import { CreateTestSuites1747000000000 } from './migrations/1747000000000-CreateTestSuites';
+import { AddCucumberAccessTokenColumn1747000000001 } from './migrations/1747000000001-AddCucumberAccessTokenColumn';
+import { AddAutomationTestCoverageToTestCases1748000000000 } from './migrations/1748000000000-AddAutomationTestCoverageToTestCases';
+import { ExtendTestRunsForSuiteExecution1749000000000 } from './migrations/1749000000000-ExtendTestRunsForSuiteExecution';
+import { AddGithubFieldsToTestSuites1749100000000 } from './migrations/1749100000000-AddGithubFieldsToTestSuites';
+import { AddBambooAndBitbucketUrlsToTestSuites1749200000000 } from './migrations/1749200000000-AddBambooAndBitbucketUrlsToTestSuites';
+import { AddGithubCheckAndIngestTable1750100000000 } from './migrations/1750100000000-AddGithubCheckAndIngestTable';
+
+const MIGRATIONS = [
+  InitialSchema1704120000000,
+  AddPromptTemplatesAndApiKeys1704175800000,
+  AddPromptBlockPosition1704175900000,
+  AddCucumberUserColumns1704176000000,
+  AddPromptVersionToAiChatMessages1704176100000,
+  AddProjectBackupsTable1704176200000,
+  CreateScheduleTables1746000000000,
+  CreateTestSuites1747000000000,
+  AddCucumberAccessTokenColumn1747000000001,
+  AddAutomationTestCoverageToTestCases1748000000000,
+  ExtendTestRunsForSuiteExecution1749000000000,
+  AddGithubFieldsToTestSuites1749100000000,
+  AddBambooAndBitbucketUrlsToTestSuites1749200000000,
+  AddGithubCheckAndIngestTable1750100000000,
+];
 
 export const AppDataSource = new DataSource({
   type: 'postgres',
@@ -55,7 +86,7 @@ export const AppDataSource = new DataSource({
     ApiKey,
     TestSuite,
   ],
-  migrations: ['src/database/migrations/*.ts'],
+  migrations: MIGRATIONS,
   synchronize: false,
   migrationsRun: true,
   logging: false,

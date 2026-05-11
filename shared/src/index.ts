@@ -114,6 +114,11 @@ export interface TestRunItem {
   id: number;
   testRunId: number;
   testCaseId: number;
+  testRunSnapshotId?: number | null;
+  snapshotTitle?: string | null;
+  snapshotSteps?: unknown;
+  snapshotTags?: unknown;
+  snapshotFolderId?: number | null;
   executionStatus: ExecutionStatus;
   assignedTo: string | null;
   notes: string | null;
@@ -141,6 +146,7 @@ export interface TestRun {
   commit?: string | null;
   githubRunId?: string | null;
   githubWorkflowUrl?: string | null;
+  githubCheckRunId?: string | null;
   callbackReceivedAt?: string | Date | null;
   startedAt?: string | Date | null;
   finishedAt?: string | Date | null;

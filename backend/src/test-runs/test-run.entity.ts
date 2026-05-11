@@ -62,6 +62,9 @@ export class TestRun {
   @Column({ nullable: true })
   githubWorkflowUrl: string | null;
 
+  @Column({ nullable: true })
+  githubCheckRunId: string | null;
+
   @Column({ type: 'timestamp', nullable: true })
   callbackReceivedAt: Date | null;
 
