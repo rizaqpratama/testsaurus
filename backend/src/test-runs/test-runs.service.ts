@@ -21,6 +21,19 @@ import { JiraCommentAttachment, JiraService } from '../jira/jira.service';
 import { UsersService } from '../users/users.service';
 import { PostJiraCommentDto } from './dto/post-jira-comment.dto';
 
+const RUN_STATUS_TRANSITIONS: Partial<Record<TestRun['status'], TestRun['status'][]>> = {
+  created: ['pending', 'running', 'failed', 'timed_out', 'completed'],
+  pending: ['running', 'ingesting', 'timed_out', 'failed', 'completed'],
+  running: ['ingesting', 'completed', 'partial', 'failed', 'timed_out'],
+  ingesting: ['completed', 'partial', 'failed'],
+  partial: ['completed', 'failed'],
+  timed_out: ['running', 'ingesting', 'completed', 'failed'],
+  failed: ['pending', 'running', 'ingesting', 'completed'],
+  not_started: ['in_progress', 'completed', 'created', 'pending', 'running'],
+  in_progress: ['completed', 'ingesting', 'partial', 'failed', 'timed_out'],
+  completed: [],
+};
+
 function snapshotTestRun(run: TestRun): Record<string, any> {
   return {
     name: run.name,
@@ -138,11 +151,11 @@ export class TestRunsService {
     const run = this.runRepo.create({
       name: dto.name,
       description: dto.description ?? null,
-      status: 'not_started',
+      status: dto.executionMode === 'automated' ? 'created' : 'not_started',
       projectId,
       testSuiteId,
       executionMode: dto.executionMode ?? 'manual',
-      scope: dto.scope ?? 'full',
+      scope: dto.scope ?? 'subset',
       scopeFilter: dto.scopeFilter ?? null,
       branch: dto.branch ?? null,
       commit: dto.commit ?? null,
@@ -171,6 +184,13 @@ export class TestRunsService {
   async update(id: number, dto: UpdateTestRunDto, actor: AuditActor = { id: null, sub: null }): Promise<TestRun> {
     const run = await this.findOne(id);
     const before = snapshotTestRun(run);
+
+    if (dto.status && dto.status !== run.status) {
+      const allowed = RUN_STATUS_TRANSITIONS[run.status] ?? [];
+      if (!allowed.includes(dto.status)) {
+        throw new BadRequestException(`Invalid status transition: ${run.status} -> ${dto.status}`);
+      }
+    }
 
     if (dto.testSuiteId !== undefined) {
       const suite = await this.testSuiteRepo.findOne({ where: { id: dto.testSuiteId, projectId: run.projectId } });

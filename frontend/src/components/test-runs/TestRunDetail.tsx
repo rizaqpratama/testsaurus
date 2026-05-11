@@ -28,6 +28,13 @@ const EXEC_OPTIONS: { value: ExecutionStatus; label: string; color: string }[] =
 ];
 
 const RUN_STATUS_OPTIONS: { value: TestRunStatus; label: string }[] = [
+  { value: 'created', label: 'Created' },
+  { value: 'pending', label: 'Pending' },
+  { value: 'running', label: 'Running' },
+  { value: 'ingesting', label: 'Ingesting' },
+  { value: 'partial', label: 'Partial' },
+  { value: 'timed_out', label: 'Timed Out' },
+  { value: 'failed', label: 'Failed' },
   { value: 'not_started', label: 'Not Started' },
   { value: 'in_progress', label: 'In Progress' },
   { value: 'completed', label: 'Completed' },

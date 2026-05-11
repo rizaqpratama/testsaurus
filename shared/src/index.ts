@@ -133,6 +133,17 @@ export interface TestRun {
   description: string | null;
   status: TestRunStatus;
   projectId: number;
+  testSuiteId?: number | null;
+  executionMode?: 'manual' | 'automated';
+  scope?: 'full' | 'subset';
+  scopeFilter?: Record<string, unknown> | null;
+  branch?: string | null;
+  commit?: string | null;
+  githubRunId?: string | null;
+  githubWorkflowUrl?: string | null;
+  callbackReceivedAt?: string | Date | null;
+  startedAt?: string | Date | null;
+  finishedAt?: string | Date | null;
   items: TestRunItem[];
   createdAt: string | Date;
   updatedAt: string | Date;
@@ -147,7 +158,18 @@ export interface ProjectStats {
   };
   testRuns: {
     total: number;
-    byStatus: { not_started: number; in_progress: number; completed: number };
+    byStatus: {
+      not_started: number;
+      in_progress: number;
+      completed: number;
+      created?: number;
+      pending?: number;
+      running?: number;
+      ingesting?: number;
+      partial?: number;
+      timed_out?: number;
+      failed?: number;
+    };
     recent: {
       id: number; name: string; status: TestRunStatus; createdAt: string | Date;
       itemCount: number; passCount: number; failCount: number; skipCount: number; errorCount: number;

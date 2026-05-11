@@ -25,7 +25,17 @@ export const testRunsApi = {
 
   create: (
     projectId: number,
-    data: { name: string; description?: string; testCaseIds: number[] },
+    data: {
+      name: string;
+      description?: string;
+      testCaseIds: number[];
+      testSuiteId?: number;
+      executionMode?: 'manual' | 'automated';
+      scope?: 'full' | 'subset';
+      scopeFilter?: Record<string, unknown>;
+      branch?: string;
+      commit?: string;
+    },
   ) => api.post<ApiResponse<TestRun>>(`/projects/${projectId}/test-runs`, data),
 
   update: (

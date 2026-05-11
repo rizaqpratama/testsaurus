@@ -6,12 +6,26 @@ import { Badge } from '@/components/ui/Badge';
 import Button from '@/components/ui/Button';
 
 const STATUS_LABELS: Record<string, string> = {
+  created: 'Created',
+  pending: 'Pending',
+  running: 'Running',
+  ingesting: 'Ingesting',
+  partial: 'Partial',
+  timed_out: 'Timed Out',
+  failed: 'Failed',
   not_started: 'Not Started',
   in_progress: 'In Progress',
   completed: 'Completed',
 };
 
 const STATUS_COLORS: Record<string, string> = {
+  created: 'bg-[var(--surface-400)] text-[var(--muted-foreground)]',
+  pending: 'bg-[var(--chart-4)]/20 text-[var(--chart-4)]',
+  running: 'bg-[var(--chart-4)]/20 text-[var(--chart-4)]',
+  ingesting: 'bg-[var(--chart-4)]/20 text-[var(--chart-4)]',
+  partial: 'bg-[var(--chart-1)]/20 text-[var(--chart-1)]',
+  timed_out: 'bg-[var(--destructive)]/20 text-[var(--destructive)]',
+  failed: 'bg-[var(--destructive)]/20 text-[var(--destructive)]',
   not_started: 'bg-[var(--surface-400)] text-[var(--muted-foreground)]',
   in_progress: 'bg-[var(--chart-4)]/20 text-[var(--chart-4)]',
   completed: 'bg-[var(--chart-2)]/20 text-[var(--chart-2)]',
@@ -97,8 +111,8 @@ export default function TestRunList({ runs, projectId, onDelete }: Props) {
                 >
                   {run.name}
                 </Link>
-                <span className={`inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium ${STATUS_COLORS[run.status]}`}>
-                  {STATUS_LABELS[run.status]}
+                <span className={`inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium ${STATUS_COLORS[run.status] ?? STATUS_COLORS.not_started}`}>
+                  {STATUS_LABELS[run.status] ?? run.status}
                 </span>
               </div>
               {run.description && (
