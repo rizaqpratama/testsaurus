@@ -7,6 +7,7 @@ import {
   Body,
   Param,
   ParseIntPipe,
+  Query,
   HttpCode,
   HttpStatus,
   UseInterceptors,
@@ -27,6 +28,7 @@ import { UpdateTestRunItemDto } from './dto/update-test-run-item.dto';
 import { AddTestRunItemsDto } from './dto/add-test-run-items.dto';
 import { PostJiraCommentDto } from './dto/post-jira-comment.dto';
 import { IngestTestRunResultsDto } from './dto/ingest-test-run-results.dto';
+import { QueryTestRunDto } from './dto/query-test-run.dto';
 import { SyncTestRunSnapshotsDto } from './dto/sync-test-run-snapshots.dto';
 import { RequireScope } from '../common/decorators/require-scope.decorator';
 import { Scope } from '../common/scopes';
@@ -42,8 +44,11 @@ export class TestRunsController {
 
   @Get('projects/:projectId/test-runs')
   @RequireScope(Scope.READ_TEST_RUNS)
-  findByProject(@Param('projectId', ParseIntPipe) projectId: number) {
-    return this.service.findByProject(projectId);
+  findByProject(
+    @Param('projectId', ParseIntPipe) projectId: number,
+    @Query() query: QueryTestRunDto,
+  ) {
+    return this.service.findByProject(projectId, query);
   }
 
   @Get('test-cases/:id/test-runs')

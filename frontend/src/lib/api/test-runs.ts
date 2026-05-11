@@ -5,15 +5,43 @@ import type {
   TestRunArtifact,
   TestRunStatus,
   ExecutionStatus,
-  StepStatus,
   ApiResponse,
 } from '@/types';
 
 const BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001/api/v1';
 
+export interface PaginatedResponse<T> {
+  data: T[];
+  meta: { timestamp: string; page: number; limit: number; total: number; pages: number };
+}
+
+export interface TestRunFilters {
+  page?: number;
+  limit?: number;
+  q?: string;
+  testSuiteId?: number;
+  status?: string;
+  executionMode?: 'manual' | 'automated';
+  branch?: string;
+  from?: string;
+  to?: string;
+}
+
 export const testRunsApi = {
-  list: (projectId: number) =>
-    api.get<ApiResponse<TestRun[]>>(`/projects/${projectId}/test-runs`),
+  list: (projectId: number, filters?: TestRunFilters) => {
+    const params = new URLSearchParams();
+    if (filters) {
+      for (const [key, value] of Object.entries(filters)) {
+        if (value !== undefined && value !== null && value !== '') {
+          params.set(key, String(value));
+        }
+      }
+    }
+    const qs = params.toString();
+    return api.get<PaginatedResponse<TestRun>>(
+      `/projects/${projectId}/test-runs${qs ? `?${qs}` : ''}`,
+    );
+  },
 
   listByTestCase: (testCaseId: number) =>
     api.get<ApiResponse<{ id: number; name: string; status: string; executionStatus: string; createdAt: string }[]>>(

@@ -7,7 +7,7 @@ import {
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { InjectRepository } from '@nestjs/typeorm';
-import { In, Repository } from 'typeorm';
+import { In, Repository, Between, ILike, LessThanOrEqual, MoreThanOrEqual } from 'typeorm';
 import { TestRun } from './test-run.entity';
 import { TestRunItem } from './test-run-item.entity';
 import { TestRunArtifact } from './test-run-artifact.entity';
@@ -25,6 +25,7 @@ import { UsersService } from '../users/users.service';
 import { PostJiraCommentDto } from './dto/post-jira-comment.dto';
 import { createSign } from 'crypto';
 import { IngestTestRunResultsDto } from './dto/ingest-test-run-results.dto';
+import { QueryTestRunDto } from './dto/query-test-run.dto';
 
 type TestRunExecutionSummary = {
   total: number;
@@ -121,12 +122,47 @@ export class TestRunsService {
     @Optional() private readonly usersService?: UsersService,
   ) {}
 
-  async findByProject(projectId: number): Promise<TestRun[]> {
-    return this.runRepo.find({
-      where: { projectId },
-      order: { createdAt: 'DESC' },
-      relations: ['items'],
-    });
+  async findByProject(projectId: number, query?: QueryTestRunDto): Promise<{ data: TestRun[]; meta: { page: number; limit: number; total: number; pages: number } }> {
+    const page = query?.page ?? 1;
+    const limit = query?.limit ?? 20;
+    const skip = (page - 1) * limit;
+
+    const qb = this.runRepo
+      .createQueryBuilder('run')
+      .leftJoinAndSelect('run.items', 'item')
+      .andWhere('run.projectId = :projectId', { projectId });
+
+    if (query?.q) {
+      qb.andWhere('run.name ILIKE :q', { q: `%${query.q}%` });
+    }
+    if (query?.testSuiteId) {
+      qb.andWhere('run.testSuiteId = :testSuiteId', { testSuiteId: query.testSuiteId });
+    }
+    if (query?.status) {
+      qb.andWhere('run.status = :status', { status: query.status });
+    }
+    if (query?.executionMode) {
+      qb.andWhere('run.executionMode = :executionMode', { executionMode: query.executionMode });
+    }
+    if (query?.branch) {
+      qb.andWhere('run.branch ILIKE :branch', { branch: `%${query.branch}%` });
+    }
+    if (query?.from) {
+      const fromDate = new Date(query.from);
+      if (!isNaN(fromDate.getTime())) {
+        qb.andWhere('run.createdAt >= :fromDate', { fromDate });
+      }
+    }
+    if (query?.to) {
+      const toDate = new Date(query.to);
+      if (!isNaN(toDate.getTime())) {
+        qb.andWhere('run.createdAt <= :toDate', { toDate });
+      }
+    }
+
+    qb.orderBy('run.createdAt', 'DESC').skip(skip).take(limit);
+    const [data, total] = await qb.getManyAndCount();
+    return { data, meta: { page, limit, total, pages: Math.ceil(total / limit) } };
   }
 
   async findByTestCase(
@@ -502,6 +538,7 @@ export class TestRunsService {
     }
 
     const matched = new Set<number>();
+    const unmatchedFromResults: string[] = [];
     for (const result of dto.results) {
       let item = result.testCaseId
         ? run.items.find((entry) => entry.testCaseId === result.testCaseId)
@@ -510,7 +547,10 @@ export class TestRunsService {
         const needle = result.title.trim().toLowerCase();
         item = run.items.find((entry) => (entry.snapshotTitle ?? entry.testCase?.title ?? '').trim().toLowerCase() === needle);
       }
-      if (!item) continue;
+      if (!item) {
+        if (result.title?.trim()) unmatchedFromResults.push(result.title.trim());
+        continue;
+      }
 
       item.executionStatus = result.status;
       item.duration = result.durationMs ?? item.duration;
@@ -540,7 +580,17 @@ export class TestRunsService {
     await this.publishGithubCheck(run, summary, failCount > 0 ? 'failure' : 'success');
     await this.runRepo.save(run);
 
-    await this.ingestRepo.save(this.ingestRepo.create({ idempotencyKey, testRunId: run.id }));
+    const unmatchedTitles = Array.from(
+      new Set([
+        ...(dto.unmatchedTitles ?? []),
+        ...unmatchedFromResults,
+      ].map((title) => title.trim()).filter((title) => title.length > 0)),
+    );
+    await this.ingestRepo.save(this.ingestRepo.create({
+      idempotencyKey,
+      testRunId: run.id,
+      unmatchedTitles: unmatchedTitles.length ? unmatchedTitles : null,
+    }));
     return this.findOne(run.id);
   }
 

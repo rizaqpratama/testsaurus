@@ -85,7 +85,7 @@ Status Legend: [DONE], [IN PROGRESS], [PENDING]
     - frontend/src/lib/api/test-runs.ts
     - frontend/src/components/test-runs/TestRunDetail.tsx
     - frontend/src/app/projects/[projectId]/test-runs/[runId]/test-cases/[testCaseId]/page.tsx
-- [IN PROGRESS] Phase 6: GitHub App Connection (Settings + Persistence)
+- [DONE] Phase 6: GitHub App Connection (Settings + Persistence)
   - Store suite-level GitHub config:
     - installationId, repo owner/name, branch, workflow file
   - Add connect/disconnect flow with OAuth install redirect flow.
@@ -101,7 +101,7 @@ Status Legend: [DONE], [IN PROGRESS], [PENDING]
     - backend/src/test-suites/*
     - frontend/src/components/test-suites/*
     - frontend/src/app/github/callback/page.tsx
-- [IN PROGRESS] Phase 7: Trigger Dispatch (Testsaurus -> GitHub)
+- [DONE] Phase 7: Trigger Dispatch (Testsaurus -> GitHub)
   - Dispatch workflow via GitHub App installation token.
   - Persist githubRunId, githubWorkflowUrl, status transitions.
   - Progress:
@@ -112,7 +112,7 @@ Status Legend: [DONE], [IN PROGRESS], [PENDING]
   - Likely files:
     - new module: backend/src/github/*
     - integrate in backend/src/test-runs/*
-- [IN PROGRESS] Phase 8: Ingest Endpoint (GitHub -> Testsaurus)
+- [DONE] Phase 8: Ingest Endpoint (GitHub -> Testsaurus)
   - Add POST /api/runs/ingest with bearer auth and idempotency.
   - Merge payload results against snapshots:
     - matched -> TestRunItem
@@ -127,17 +127,27 @@ Status Legend: [DONE], [IN PROGRESS], [PENDING]
     - Run finalization sets status and completion timestamps.
     - GitHub Checks API publish integrated with canonical check name `Testsaurus`.
     - Check run correlation hardened with persisted `test_runs.githubCheckRunId` and update-on-ingest behavior.
+    - Unmatched ingest titles are now persisted on `test_run_ingests.unmatchedTitles` (combined from payload `unmatchedTitles` and unmatched result titles).
   - Likely files:
     - new controller/service under backend/src/test-runs or backend/src/github
     - DTOs in backend/src/test-runs/dto/*
-- [PENDING] Phase 9: Run Filters + UI Enhancements
+- [DONE] Phase 9: Run Filters + UI Enhancements
   - Add backend query filters:
     - suiteId, status, executionMode, branch, date range, trigger source
   - Add filter controls in run list UI.
-  - Likely files:
-    - backend/src/test-runs/dto/*query*
+  - Completed:
+    - Backend query DTO with pagination, filtering by suiteId/status/executionMode/branch/date range/text search.
+    - Paginated `findByProject` returning `{ data, meta: { page, limit, total, pages } }`.
+    - Frontend filter bar with search, status, execution mode, suite, and date range filters.
+    - Frontend pagination controls (previous/next with page indicator).
+    - Test run execution status UI uses Lucide icons for both run summary status chips and test run item status dropdowns.
+  - Key files:
+    - backend/src/test-runs/dto/query-test-run.dto.ts
+    - backend/src/test-runs/test-runs.controller.ts
+    - backend/src/test-runs/test-runs.service.ts
+    - frontend/src/lib/api/test-runs.ts
     - frontend/src/app/projects/[projectId]/test-runs/page.tsx
-    - frontend/src/components/test-runs/*
+    - frontend/src/components/test-runs/TestRunDetail.tsx
 - [PENDING] Phase 10: Timeout + Reliability
   - Scheduled job marks stale pending/running runs as timed_out.
   - Retry-safe ingest and dispatch.

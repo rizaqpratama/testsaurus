@@ -13,6 +13,9 @@ export class TestRunIngest {
   @Column()
   testRunId: number;
 
+  @Column({ type: 'jsonb', nullable: true })
+  unmatchedTitles: string[] | null;
+
   @ManyToOne(() => TestRun, { onDelete: 'CASCADE' })
   @JoinColumn({ name: 'testRunId' })
   testRun: TestRun;

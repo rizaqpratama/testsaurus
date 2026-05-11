@@ -1,6 +1,14 @@
 'use client';
 
 import { useState, useRef, useCallback, useEffect } from 'react';
+import {
+  Circle,
+  CheckCircle2,
+  XCircle,
+  ArrowRight,
+  AlertTriangle,
+  MoreHorizontal,
+} from 'lucide-react';
 import type { TestRun, TestRunItem, TestRunArtifact, ExecutionStatus, TestRunStatus, StepStatus, StepExecutionStatus, Folder } from '@/types';
 import { testRunsApi } from '@/lib/api/test-runs';
 import { testCasesApi } from '@/lib/api/test-cases';
@@ -18,6 +26,15 @@ const BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001/api/v
 
 // ─── Status config ────────────────────────────────────────────────────────────
 
+const EXEC_STATUS_ICONS: Record<ExecutionStatus, React.ComponentType<{ className?: string }>> = {
+  not_executed: Circle,
+  passed: CheckCircle2,
+  failed: XCircle,
+  skipped: ArrowRight,
+  error: AlertTriangle,
+  other: MoreHorizontal,
+};
+
 const EXEC_OPTIONS: { value: ExecutionStatus; label: string; color: string }[] = [
   { value: 'not_executed', label: 'Not Executed', color: 'bg-[var(--surface-400)] text-[var(--muted-foreground)]' },
   { value: 'passed', label: 'Passed', color: 'bg-[var(--chart-2)]/20 text-[var(--chart-2)]' },
@@ -26,15 +43,6 @@ const EXEC_OPTIONS: { value: ExecutionStatus; label: string; color: string }[] =
   { value: 'error', label: 'Error', color: 'bg-[var(--thinking)]/30 text-[var(--thinking)]' },
   { value: 'other', label: 'Other', color: 'bg-[var(--chart-3)]/20 text-[var(--chart-3)]' },
 ];
-
-const EXEC_STATUS_ICONS: Record<ExecutionStatus, string> = {
-  not_executed: '○',
-  passed: '✓',
-  failed: '✗',
-  skipped: '→',
-  error: '⚠',
-  other: '•',
-};
 
 const RUN_STATUS_OPTIONS: { value: TestRunStatus; label: string }[] = [
   { value: 'created', label: 'Created' },
@@ -62,11 +70,11 @@ function StatusDropdown<T extends string>({
   optionClassName,
 }: {
   value: T;
-  options: { value: T; label: string; color?: string }[];
+  options: { value: T; label: string; color?: string; icon?: React.ComponentType<{ className?: string }> }[];
   onChange: (val: T) => void;
   triggerClassName: string;
   menuClassName?: string;
-  optionClassName?: (opt: { value: T; label: string; color?: string }) => string;
+  optionClassName?: (opt: { value: T; label: string; color?: string; icon?: React.ComponentType<{ className?: string }> }) => string;
 }) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
@@ -83,6 +91,7 @@ function StatusDropdown<T extends string>({
   }, [open]);
 
   const selected = options.find((o) => o.value === value);
+  const Icon = selected?.icon;
 
   return (
     <div ref={ref} className="relative">
@@ -91,27 +100,28 @@ function StatusDropdown<T extends string>({
         onClick={() => setOpen((v) => !v)}
         className={triggerClassName}
       >
+        {Icon && <Icon className="inline w-3 h-3 mr-1" />}
         {selected?.label ?? value}
       </button>
       {open && (
         <div className={`absolute right-0 mt-1 z-20 min-w-[140px] rounded-md border border-[var(--border)] bg-[var(--card)] p-1 shadow-lg ${menuClassName ?? ''}`}>
-          {options.map((opt) => (
-            <button
-              key={opt.value}
-              type="button"
-              onClick={() => {
-                onChange(opt.value);
-                setOpen(false);
-              }}
-              className={
-                optionClassName
-                  ? optionClassName(opt)
-                  : `w-full rounded px-2 py-1 text-left text-xs ${opt.value === value ? 'bg-[var(--surface-300)] text-[var(--foreground)]' : 'text-[var(--foreground)] hover:bg-[var(--surface-300)]'}`
-              }
-            >
-              {opt.label}
-            </button>
-          ))}
+          {options.map((opt) => {
+            const OptionIcon = opt.icon;
+            return (
+              <button
+                key={opt.value}
+                type="button"
+                onClick={() => {
+                  onChange(opt.value);
+                  setOpen(false);
+                }}
+                className={optionClassName ? optionClassName(opt) : ''}
+              >
+                {OptionIcon && <OptionIcon className="inline w-3 h-3 mr-1" />}
+                {opt.label}
+              </button>
+            );
+          })}
         </div>
       )}
     </div>
@@ -668,12 +678,12 @@ export function ItemRow({ runId, item, onUpdate, onDelete, embeddedMap, defaultE
           value={item.executionStatus}
           options={EXEC_OPTIONS.map((opt) => ({
             ...opt,
-            label: `${EXEC_STATUS_ICONS[opt.value]} ${opt.label}`,
+            icon: EXEC_STATUS_ICONS[opt.value],
           }))}
           onChange={handleStatusChange}
-          triggerClassName={`rounded-full px-2 py-0.5 text-xs font-medium cursor-pointer ${statusOpt.color}`}
+          triggerClassName={`rounded-full px-2 py-0.5 text-xs font-medium cursor-pointer flex items-center gap-1 ${statusOpt.color}`}
           optionClassName={(opt) =>
-            `w-full rounded px-2 py-1 text-left text-xs ${opt.value === item.executionStatus ? opt.color : 'text-[var(--foreground)] hover:bg-[var(--surface-300)]'}`
+            `w-full rounded px-2 py-1 text-left text-xs flex items-center gap-1 ${opt.value === item.executionStatus ? opt.color : 'text-[var(--foreground)] hover:bg-[var(--surface-300)]'}`
           }
         />
 
