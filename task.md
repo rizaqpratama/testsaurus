@@ -43,3 +43,16 @@ Fix prompt version activation rollback in backend prompt templates service.
 ## Files Changed
 - `backend/src/prompt-templates/prompt-templates.service.ts`
 - `backend/src/prompt-templates/prompt-templates.service.spec.ts`
+
+## Task
+Regroup main sidebar navigation by domain and functionality.
+
+## Status
+- [x] Added explicit nav sections: Workspace, Test Design, Execution, Knowledge & AI, Team & Access, Personal, Administration.
+- [x] Renamed `Dashboard` to `Overview` and added `Projects` quick-switch entry.
+- [x] Added `Members` entry under Team & Access.
+- [x] Preserved existing scope and super-admin visibility gates.
+
+## Files Changed
+- `frontend/src/components/layout/Sidebar.tsx`
+- `implementation_plan.md`

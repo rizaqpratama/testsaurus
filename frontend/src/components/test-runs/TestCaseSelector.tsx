@@ -56,13 +56,13 @@ function FolderGroup({
   return (
     <div>
       <div
-        className="flex items-center gap-2 py-1.5 px-2 rounded hover:bg-gray-50 dark:hover:bg-gray-700/50 cursor-pointer"
+        className="flex items-center gap-2 rounded px-2 py-1.5 transition-colors hover:bg-[var(--canvas-soft)] cursor-pointer"
         style={{ paddingLeft: `${8 + depth * 16}px` }}
       >
         <button
           type="button"
           onClick={() => setExpanded((v) => !v)}
-          className="text-gray-400 hover:text-gray-600 dark:hover:text-gray-300"
+          className="text-[var(--muted-foreground)] hover:text-[var(--foreground)]"
           data-testid={`testcase-selector-folder-${folder.id}-toggle`}
           aria-label={expanded ? 'Collapse folder' : 'Expand folder'}
         >
@@ -84,7 +84,7 @@ function FolderGroup({
         {folderIds.length > 0 && (
           <input
             type="checkbox"
-            className="rounded border-gray-300 dark:border-gray-600"
+            className="rounded border-[var(--hairline)]"
             checked={allChecked}
             ref={(el) => { if (el) el.indeterminate = someChecked && !allChecked; }}
             onChange={() => onToggleFolder(folderIds)}
@@ -92,11 +92,11 @@ function FolderGroup({
             aria-label={`Select all in folder ${folder.name}`}
           />
         )}
-        <span className="text-sm font-medium text-gray-700 dark:text-gray-300 flex-1 select-none" onClick={() => setExpanded((v) => !v)}>
+        <span className="flex-1 select-none text-sm font-medium text-[var(--ink)]" onClick={() => setExpanded((v) => !v)}>
           {folder.name}
         </span>
         {folderIds.length > 0 && (
-          <span className="text-xs text-gray-400">{folderIds.filter((id) => selected.has(id)).length}/{folderIds.length}</span>
+          <span className="text-xs text-[var(--muted-foreground)]">{folderIds.filter((id) => selected.has(id)).length}/{folderIds.length}</span>
         )}
       </div>
 
@@ -105,18 +105,18 @@ function FolderGroup({
           {folderTcs.map((tc) => (
             <label
               key={tc.id}
-              className="flex items-center gap-2 py-1 cursor-pointer hover:bg-gray-50 dark:hover:bg-gray-700/50 rounded"
+                className="flex cursor-pointer items-center gap-2 rounded py-1 transition-colors hover:bg-[var(--canvas-soft)]"
               style={{ paddingLeft: `${32 + depth * 16}px`, paddingRight: '8px' }}
             >
               <input
                 type="checkbox"
-                className="rounded border-gray-300 dark:border-gray-600"
+                className="rounded border-[var(--hairline)]"
                 checked={selected.has(tc.id)}
                 onChange={() => onToggle(tc.id)}
                 data-testid={`testcase-selector-tc-${tc.id}`}
               />
-              <span className="text-xs text-gray-400 font-mono">{tc.refId}</span>
-              <span className="text-sm text-gray-700 dark:text-gray-300 truncate">{tc.title}</span>
+              <span className="font-mono text-xs text-[var(--muted-foreground)]">{tc.refId}</span>
+              <span className="truncate text-sm text-[var(--ink)]">{tc.title}</span>
             </label>
           ))}
           {(folder.children || []).map((child) => (
@@ -229,21 +229,21 @@ export default function TestCaseSelector({ folders, testCases, selected, onChang
   const selectedVisibleCount = filteredTestCases.filter((tc) => selectedSet.has(tc.id)).length;
 
   return (
-    <div className="border border-gray-200 dark:border-gray-700 rounded-lg overflow-hidden">
-      <div className="px-3 py-3 bg-white dark:bg-gray-900 border-b border-gray-200 dark:border-gray-700 space-y-2">
+    <div className="overflow-hidden rounded-[var(--rounded-lg)] border border-[var(--hairline)] bg-[var(--surface-card)]">
+      <div className="space-y-2 border-b border-[var(--hairline)] bg-[var(--surface-card)] px-3 py-3">
         <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
           <input
             type="text"
             value={nameQuery}
             onChange={(e) => setNameQuery(e.target.value)}
             placeholder="Filter by test name, ref, or folder…"
-            className="w-full rounded border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 px-2 py-1.5 text-sm text-gray-700 dark:text-gray-300 focus:outline-none focus:ring-1 focus:ring-indigo-500"
+            className="w-full rounded-[var(--rounded-md)] border border-[var(--hairline)] bg-[var(--surface-card)] px-2 py-1.5 text-sm text-[var(--ink)] placeholder:text-[var(--muted-soft)] focus:outline-none focus:ring-1 focus:ring-[var(--ring)]"
             data-testid="testcase-selector-name-filter"
           />
           <select
             value={folderFilter}
             onChange={(e) => setFolderFilter(e.target.value)}
-            className="w-full rounded border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 px-2 py-1.5 text-sm text-gray-700 dark:text-gray-300 focus:outline-none focus:ring-1 focus:ring-indigo-500"
+            className="w-full rounded-[var(--rounded-md)] border border-[var(--hairline)] bg-[var(--surface-card)] px-2 py-1.5 text-sm text-[var(--ink)] focus:outline-none focus:ring-1 focus:ring-[var(--ring)]"
             data-testid="testcase-selector-folder-filter"
           >
             <option value="all">All folders</option>
@@ -258,7 +258,7 @@ export default function TestCaseSelector({ folders, testCases, selected, onChang
         <div className="grid grid-cols-1 md:grid-cols-[1fr_auto] gap-2 items-start">
           <div ref={tagContainerRef} className="relative">
             <div
-              className="flex flex-wrap gap-1.5 min-h-[38px] px-2 py-1.5 border border-gray-200 dark:border-gray-700 rounded bg-white dark:bg-gray-800 cursor-text focus-within:ring-1 focus-within:ring-indigo-500"
+              className="flex min-h-[38px] cursor-text flex-wrap gap-1.5 rounded-[var(--rounded-md)] border border-[var(--hairline)] bg-[var(--surface-card)] px-2 py-1.5 focus-within:ring-1 focus-within:ring-[var(--ring)]"
               onClick={() => {
                 setTagOpen(true);
                 tagInputRef.current?.focus();
@@ -267,7 +267,7 @@ export default function TestCaseSelector({ folders, testCases, selected, onChang
               {tagFilters.map((tag) => (
                 <span
                   key={tag}
-                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs bg-indigo-100 dark:bg-indigo-900/40 text-indigo-700 dark:text-indigo-300"
+                  className="inline-flex items-center gap-1 rounded-full bg-[var(--primary)]/10 px-2 py-0.5 text-xs text-[var(--primary)]"
                 >
                   {tag}
                   <button
@@ -303,12 +303,12 @@ export default function TestCaseSelector({ folders, testCases, selected, onChang
                   }
                 }}
                 placeholder={tagFilters.length === 0 ? 'Filter by tags…' : ''}
-                className="flex-1 min-w-24 text-sm bg-transparent outline-none text-gray-700 dark:text-gray-300 placeholder:text-gray-400"
+                className="min-w-24 flex-1 bg-transparent text-sm text-[var(--ink)] outline-none placeholder:text-[var(--muted-foreground)]"
               />
             </div>
 
             {tagOpen && (
-              <div className="absolute z-20 top-full left-0 mt-1 w-full max-h-56 overflow-y-auto rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 shadow-lg">
+              <div className="absolute left-0 top-full z-20 mt-1 max-h-56 w-full overflow-y-auto rounded-[var(--rounded-lg)] border border-[var(--hairline)] bg-[var(--surface-card)] shadow-lg">
                 {filteredTagOptions.length > 0 ? (
                   filteredTagOptions.map((tag) => (
                     <button
@@ -319,13 +319,13 @@ export default function TestCaseSelector({ folders, testCases, selected, onChang
                         setTagQuery('');
                         tagInputRef.current?.focus();
                       }}
-                      className="w-full text-left px-3 py-2 text-sm text-gray-800 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-gray-800"
+                      className="w-full px-3 py-2 text-left text-sm text-[var(--ink)] transition-colors hover:bg-[var(--canvas-soft)]"
                     >
                       {tag}
                     </button>
                   ))
                 ) : (
-                  <p className="px-3 py-2 text-sm text-gray-400 dark:text-gray-500">No matching tags</p>
+                  <p className="px-3 py-2 text-sm text-[var(--muted-foreground)]">No matching tags</p>
                 )}
               </div>
             )}
@@ -339,7 +339,7 @@ export default function TestCaseSelector({ folders, testCases, selected, onChang
               setTagQuery('');
               setTagOpen(false);
             }}
-            className="text-xs text-indigo-600 dark:text-indigo-400 hover:underline"
+            className="text-xs text-[var(--primary)] hover:underline"
             data-testid="testcase-selector-clear-filters"
           >
             Clear filters
@@ -347,12 +347,12 @@ export default function TestCaseSelector({ folders, testCases, selected, onChang
         </div>
       </div>
 
-      <div className="flex items-center justify-between px-3 py-2 bg-gray-50 dark:bg-gray-700/50 border-b border-gray-200 dark:border-gray-700">
-        <span className="text-sm font-medium text-gray-700 dark:text-gray-300">Test Cases</span>
+      <div className="flex items-center justify-between border-b border-[var(--hairline)] bg-[var(--canvas-soft)] px-3 py-2">
+        <span className="text-sm font-medium text-[var(--ink)]">Test Cases</span>
         <button
           type="button"
           onClick={handleSelectAll}
-          className="text-xs text-blue-600 dark:text-blue-400 hover:underline"
+          className="text-xs text-[var(--primary)] hover:underline"
           data-testid="testcase-selector-toggle-visible"
         >
           {selectedVisibleCount === filteredTestCases.length && filteredTestCases.length > 0
@@ -362,7 +362,7 @@ export default function TestCaseSelector({ folders, testCases, selected, onChang
       </div>
 
       {filteredTestCases.length === 0 ? (
-        <div className="p-4 text-sm text-gray-400 text-center">
+        <div className="p-4 text-center text-sm text-[var(--muted-foreground)]">
           No test cases match the current filters.
         </div>
       ) : (
@@ -382,7 +382,7 @@ export default function TestCaseSelector({ folders, testCases, selected, onChang
         </div>
       )}
 
-      <div className="px-3 py-2 bg-gray-50 dark:bg-gray-700/50 border-t border-gray-200 dark:border-gray-700 text-xs text-gray-500 dark:text-gray-400">
+      <div className="border-t border-[var(--hairline)] bg-[var(--canvas-soft)] px-3 py-2 text-xs text-[var(--muted-foreground)]">
         {selected.length} selected · {selectedVisibleCount} of {filteredTestCases.length} visible
       </div>
     </div>

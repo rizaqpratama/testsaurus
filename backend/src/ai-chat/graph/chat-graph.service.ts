@@ -69,11 +69,11 @@ export class ChatGraphService implements OnModuleInit {
 
     const dbHost = this.config.get<string>('DB_HOST', 'localhost');
     const dbPort = this.config.get<string>('DB_PORT', '5432');
-    const dbUser = this.config.get<string>('DB_USERNAME', 'postgres');
-    const dbPass = this.config.get<string>('DB_PASSWORD', 'postgres');
+    const dbUser = this.config.get<string>('DB_USERNAME', 'testsaurus_dev');
+    const dbPass = this.config.get<string>('DB_PASSWORD', 'testsaurus_dev');
     const dbName = this.config.get<string>('DB_NAME', 'testsaurus');
     const dbUrl = `postgresql://${dbUser}:${dbPass}@${dbHost}:${dbPort}/${dbName}`;
-
+    console.log('Connecting to chat graph checkpointer database with URL:', dbUrl);
     this.checkpointer = PostgresSaver.fromConnString(dbUrl);
     try {
       await this.checkpointer.setup();

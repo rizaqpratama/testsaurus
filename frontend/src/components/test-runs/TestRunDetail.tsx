@@ -508,18 +508,8 @@ export function ItemRow({ item, onUpdate, onDelete, embeddedMap, defaultExpanded
             <span className="text-sm text-[var(--muted-foreground)] truncate">Test Case not found</span>
           </div>
         )}
-        {tc && (
-          <Link
-            href={`/projects/${tc.projectId}/test-runs/${item.testRunId}/test-cases/${tc.id}`}
-            className="text-[var(--title-sm)] font-semibold leading-[1.4] text-[var(--ink)] hover:text-[var(--accent)] shrink-0"
-            title="Open individual execution page"
-          >
-            Open
-          </Link>
-        )}
-
         {totalSteps > 0 && (
-          <span className="hidden sm:inline text-[var(--title-sm)] font-semibold leading-[1.4] text-[var(--ink)] shrink-0">
+          <span className="hidden sm:inline text-xs text-[var(--muted-foreground)] shrink-0">
             {doneCount}/{totalSteps} steps
           </span>
         )}
@@ -561,6 +551,20 @@ export function ItemRow({ item, onUpdate, onDelete, embeddedMap, defaultExpanded
           </svg>
           {item.jiraPostedAt && <span>✓</span>}
         </button>
+        {tc && (
+          <Link
+            href={`/projects/${tc.projectId}/test-runs/${item.testRunId}/test-cases/${tc.id}`}
+            className="text-[var(--muted-foreground)] hover:text-[var(--accent)] transition-colors shrink-0 px-1"
+            title="Open individual execution page"
+            aria-label="Open individual execution page"
+          >
+            <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M15 3h6v6" />
+              <path d="M10 14 21 3" />
+              <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" />
+            </svg>
+          </Link>
+        )}
         {!hideDelete && (
           <button
             type="button"

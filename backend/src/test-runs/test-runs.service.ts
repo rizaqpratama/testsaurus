@@ -10,6 +10,7 @@ import { In, Repository } from 'typeorm';
 import { TestRun } from './test-run.entity';
 import { TestRunItem } from './test-run-item.entity';
 import { TestRunArtifact } from './test-run-artifact.entity';
+import { TestRunSnapshot } from './test-run-snapshot.entity';
 import { TestCase } from '../test-cases/test-case.entity';
 import { TestSuite } from '../test-suites/test-suite.entity';
 import { CreateTestRunDto } from './dto/create-test-run.dto';
@@ -72,6 +73,8 @@ export class TestRunsService {
     private readonly itemRepo: Repository<TestRunItem>,
     @InjectRepository(TestRunArtifact)
     private readonly artifactRepo: Repository<TestRunArtifact>,
+    @InjectRepository(TestRunSnapshot)
+    private readonly snapshotRepo: Repository<TestRunSnapshot>,
     @InjectRepository(TestCase)
     private readonly testCaseRepo: Repository<TestCase>,
     @InjectRepository(TestSuite)
@@ -130,9 +133,10 @@ export class TestRunsService {
       throw new BadRequestException('At least one test case must be selected');
     }
 
-    const testCases = await this.testCaseRepo.findByIds(dto.testCaseIds);
+    const selectedTestCaseIds = [...new Set(dto.testCaseIds)];
+    const testCases = await this.testCaseRepo.findByIds(selectedTestCaseIds);
     const validIds = new Set(testCases.map((tc) => tc.id));
-    const invalid = dto.testCaseIds.filter((id) => !validIds.has(id));
+    const invalid = selectedTestCaseIds.filter((id) => !validIds.has(id));
     if (invalid.length) {
       throw new NotFoundException(`Test cases not found: ${invalid.join(', ')}`);
     }
@@ -162,10 +166,34 @@ export class TestRunsService {
     });
     const savedRun = await this.runRepo.save(run);
 
+    const snapshots = testCases.map((tc) =>
+      this.snapshotRepo.create({
+        testRunId: savedRun.id,
+        testCaseId: tc.id,
+        snapshotTitle: tc.title,
+        snapshotSteps: { rawContent: tc.content ?? '' },
+        snapshotTags: (tc.tags ?? []).map((tag) => ({ id: tag.id, name: tag.name, color: tag.color })),
+        snapshotFolderId: tc.folderId ?? null,
+      }),
+    );
+    const savedSnapshots = await this.snapshotRepo.save(snapshots);
+    const snapshotByTestCaseId = new Map<number, TestRunSnapshot>(
+      savedSnapshots
+        .filter((snapshot) => snapshot.testCaseId != null)
+        .map((snapshot) => [snapshot.testCaseId as number, snapshot]),
+    );
+
     const items = testCases.map((tc) =>
       this.itemRepo.create({
         testRunId: savedRun.id,
         testCaseId: tc.id,
+        testRunSnapshotId: snapshotByTestCaseId.get(tc.id)?.id ?? null,
+        snapshotTitle: snapshotByTestCaseId.get(tc.id)?.snapshotTitle ?? tc.title,
+        snapshotSteps: snapshotByTestCaseId.get(tc.id)?.snapshotSteps ?? { rawContent: tc.content ?? '' },
+        snapshotTags:
+          snapshotByTestCaseId.get(tc.id)?.snapshotTags ??
+          (tc.tags ?? []).map((tag) => ({ id: tag.id, name: tag.name, color: tag.color })),
+        snapshotFolderId: snapshotByTestCaseId.get(tc.id)?.snapshotFolderId ?? tc.folderId ?? null,
         executionStatus: 'not_executed',
         assignedTo: null,
         notes: null,
@@ -176,7 +204,7 @@ export class TestRunsService {
     const result = await this.findOne(savedRun.id);
     this.auditLog?.log('TestRun', result.id, result.projectId, 'created', actor, {
       after: snapshotTestRun(result),
-      testCaseIds: dto.testCaseIds,
+      testCaseIds: selectedTestCaseIds,
     });
     return result;
   }

@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import type { Folder, TestCase, TestSuite } from '@/types';
 import { testRunsApi } from '@/lib/api/test-runs';
@@ -29,6 +29,17 @@ export default function TestRunForm({ projectId, folders, testCases, testSuites 
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  const suiteFolderIds = new Set(
+    folders.filter((folder) => folder.testSuiteId === testSuiteId).map((folder) => folder.id),
+  );
+  const suiteTestCases = testCases.filter((tc) => tc.folderId != null && suiteFolderIds.has(tc.folderId));
+  const suiteFolders = folders.filter((folder) => folder.testSuiteId === testSuiteId);
+
+  useEffect(() => {
+    const allowedIds = new Set(suiteTestCases.map((tc) => tc.id));
+    setSelectedIds((prev) => prev.filter((id) => allowedIds.has(id)));
+  }, [testSuiteId]);
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!name.trim()) return;
@@ -42,7 +53,7 @@ export default function TestRunForm({ projectId, folders, testCases, testSuites 
       const res = await testRunsApi.create(projectId, {
         name: name.trim(),
         description: description.trim() || undefined,
-        testCaseIds: scopeType === 'full' ? testCases.map((tc) => tc.id) : selectedIds,
+        testCaseIds: scopeType === 'full' ? suiteTestCases.map((tc) => tc.id) : selectedIds,
         testSuiteId,
         executionMode,
         scope: scopeType === 'full' ? 'full' : 'subset',
@@ -190,8 +201,8 @@ export default function TestRunForm({ projectId, folders, testCases, testSuites 
             Test Cases <span className="text-[var(--destructive)]">*</span>
           </label>
           <TestCaseSelector
-            folders={folders}
-            testCases={testCases}
+            folders={suiteFolders}
+            testCases={suiteTestCases}
             selected={selectedIds}
             onChange={setSelectedIds}
           />

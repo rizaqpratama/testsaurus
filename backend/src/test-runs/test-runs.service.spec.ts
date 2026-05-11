@@ -7,6 +7,7 @@ import { TestRunsService } from './test-runs.service';
 import { TestRun } from './test-run.entity';
 import { TestRunItem } from './test-run-item.entity';
 import { TestRunArtifact } from './test-run-artifact.entity';
+import { TestRunSnapshot } from './test-run-snapshot.entity';
 import { TestCase } from '../test-cases/test-case.entity';
 import { TestSuite } from '../test-suites/test-suite.entity';
 import { StorageService } from '../storage/storage.service';
@@ -34,6 +35,7 @@ describe('TestRunsService', () => {
   let runRepo: ReturnType<typeof makeRepo>;
   let itemRepo: ReturnType<typeof makeRepo>;
   let artifactRepo: ReturnType<typeof makeRepo>;
+  let snapshotRepo: ReturnType<typeof makeRepo>;
   let testCaseRepo: ReturnType<typeof makeRepo>;
   let testSuiteRepo: ReturnType<typeof makeRepo>;
   let storage: { upload: jest.Mock; delete: jest.Mock; getPresignedUrl: jest.Mock; getObjectStream: jest.Mock; getObjectBuffer: jest.Mock };
@@ -45,6 +47,7 @@ describe('TestRunsService', () => {
     runRepo = makeRepo();
     itemRepo = makeRepo();
     artifactRepo = makeRepo();
+    snapshotRepo = makeRepo();
     testCaseRepo = makeRepo();
     testSuiteRepo = makeRepo();
     storage = { upload: jest.fn(), delete: jest.fn(), getPresignedUrl: jest.fn(), getObjectStream: jest.fn(), getObjectBuffer: jest.fn() };
@@ -58,6 +61,7 @@ describe('TestRunsService', () => {
         { provide: getRepositoryToken(TestRun), useValue: runRepo },
         { provide: getRepositoryToken(TestRunItem), useValue: itemRepo },
         { provide: getRepositoryToken(TestRunArtifact), useValue: artifactRepo },
+        { provide: getRepositoryToken(TestRunSnapshot), useValue: snapshotRepo },
         { provide: getRepositoryToken(TestCase), useValue: testCaseRepo },
         { provide: getRepositoryToken(TestSuite), useValue: testSuiteRepo },
         { provide: StorageService, useValue: storage },
@@ -109,13 +113,20 @@ describe('TestRunsService', () => {
     });
 
     it('creates run with items in not_executed status', async () => {
-      testCaseRepo.findByIds.mockResolvedValue([{ id: 1 }, { id: 2 }]);
+      testCaseRepo.findByIds.mockResolvedValue([
+        { id: 1, title: 'TC 1', content: 'Feature: A', tags: [], folderId: 10 },
+        { id: 2, title: 'TC 2', content: 'Feature: B', tags: [], folderId: 10 },
+      ]);
       runRepo.save.mockImplementation((r) => Promise.resolve({ ...r, id: 1 }));
+      snapshotRepo.save.mockImplementation((rows) =>
+        Promise.resolve((rows as any[]).map((r, i) => ({ ...r, id: i + 1 }))),
+      );
       itemRepo.save.mockImplementation((items) => Promise.resolve(items));
       runRepo.findOne.mockResolvedValue(mockRun({ items: [mockItem(), mockItem({ id: 2 })] }));
 
       const result = await service.create(10, { name: 'Run', testCaseIds: [1, 2] } as any, { id: null, sub: null });
 
+      expect(snapshotRepo.save).toHaveBeenCalled();
       expect(result.items).toBeDefined();
     });
   });
