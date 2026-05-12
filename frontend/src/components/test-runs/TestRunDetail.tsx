@@ -1153,8 +1153,7 @@ export default function TestRunDetail({ run: initialRun }: { run: TestRun }) {
       <AddTestCasesModal
         open={addModalOpen}
         onClose={() => setAddModalOpen(false)}
-        projectId={run.projectId}
-        existingTestCaseIds={run.items.map((i) => i.testCaseId)}
+        run={run}
         onAdd={handleAddItems}
       />
     </div>
