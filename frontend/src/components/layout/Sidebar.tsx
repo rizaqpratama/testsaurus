@@ -193,6 +193,7 @@ function ProjectNav({ project, isSuperAdmin }: {
   const isTestRuns = pathname.includes('/test-runs');
   const isEmbedded = pathname.includes('/embedded-scenarios');
   const isGenProfiles = pathname.includes('/generation-profiles');
+  const isExpedioRunner = pathname.includes('/expedio-runner');
   const isKnowledge = pathname.includes('/knowledge');
   const isMembers = pathname.includes('/members');
   const isProjectSettings = pathname.includes(`/projects/${project.id}/settings`);
@@ -246,8 +247,7 @@ function ProjectNav({ project, isSuperAdmin }: {
         href={`/projects/${project.id}/expedio-runner`}
         icon={<IconExpedio className="w-4 h-4" />}
         label="Expedio Runner"
-        disabled
-        badge="soon"
+        isActive={isExpedioRunner}
       />
       <NavItem
         href={`/projects/${project.id}/reports`}
@@ -312,6 +312,12 @@ function ProjectNav({ project, isSuperAdmin }: {
             icon={<IconFileText className="w-4 h-4" />}
             label="Prompts"
             isActive={pathname.startsWith('/admin/prompts')}
+          />
+          <NavItem
+            href="/reference"
+            icon={<IconFileText className="w-4 h-4" />}
+            label="API Docs"
+            isActive={pathname.startsWith('/reference')}
           />
           <NavItem
             href="/admin/schedules"

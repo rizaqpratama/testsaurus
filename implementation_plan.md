@@ -174,3 +174,35 @@ Recommended Execution Order in This Repo
 5) GitHub dispatch
 6) Run filtering UI/API
 7) Timeout job + hardening
+
+## Task: Add script to generate high-quality OpenAPI YAML (requests + responses)
+
+RequestFeedback = true
+
+### Problem
+Current docs generation flow is not explicit/repeatable, and generated output appears biased toward request payloads with weaker response documentation.
+
+### Proposed Solution
+1. Add a backend script `backend/scripts/generate-openapi.ts` that boots the Nest app context and exports OpenAPI to `backend/openapi.yaml`.
+2. In the script, build the Swagger document with explicit options (`deepScanRoutes`, stable operation IDs, and full schema generation) and write YAML deterministically.
+3. Add npm script command in `backend/package.json` and root passthrough command so generation is one command.
+4. Add a lightweight “authoring skill” doc for API docs quality (response DTOs + decorators checklist) so spec generation includes more than request bodies.
+
+### Why this should fix your issue
+- Generation becomes source-of-truth from runtime module metadata instead of stale manual YAML.
+- A docs-quality checklist ensures endpoint responses are annotated (status codes, response DTOs, envelopes), which is the main reason specs often only show request schema.
+
+### Files to Add/Modify
+- Add: `backend/scripts/generate-openapi.ts`
+- Modify: `backend/package.json` (add script)
+- Modify: root `package.json` (optional workspace command)
+- Add: `dev-docs/openapi-authoring-checklist.md` ("skill" style checklist for rich response docs)
+
+### Trade-offs / Risks
+- If controllers lack response decorators/typed returns, generator cannot infer complete response schemas automatically.
+- May require incremental controller annotation follow-up for full fidelity.
+
+### Validation (post-approval)
+1. Run generator script.
+2. Confirm `backend/openapi.yaml` includes response schemas across sample endpoints.
+3. Verify Scalar `/reference` renders updated responses.
