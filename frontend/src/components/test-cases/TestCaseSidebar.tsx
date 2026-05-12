@@ -3,7 +3,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import Link from 'next/link';
 import { usePathname, useSearchParams, useRouter } from 'next/navigation';
-import { ChevronRight, Folder as FolderIcon, Plus, FolderPlus, ChevronDown, ListPlus } from 'lucide-react';
+import { ChevronRight, Folder as FolderIcon, Plus, FolderPlus, ChevronDown, ListPlus, Pencil } from 'lucide-react';
 import { useAppStore } from '@/store';
 import { foldersApi } from '@/lib/api/folders';
 import { testSuitesApi } from '@/lib/api/test-suites';
@@ -11,7 +11,6 @@ import { useHasScope } from '@/lib/useProjectScope';
 import { Scope } from '@/lib/scopes';
 import { cn } from '@/lib/cn';
 import type { Folder, TestSuite } from '@/types';
-import TestSuiteForm from '@/components/test-suites/TestSuiteForm';
 
 // ─── Folder tree node ─────────────────────────────────────────────────────────
 
@@ -93,8 +92,7 @@ export default function TestCaseSidebar({ projectId }: { projectId: number }) {
   const [folders, setFolders] = useState<Folder[]>([]);
   const [suites, setSuites] = useState<TestSuite[]>([]);
   const [suitesLoading, setSuitesLoading] = useState(true);
-  const [creatingSuite, setCreatingSuite] = useState(false);
-  const { openModal, foldersVersion, userReady, selectedTestSuiteIds, setSelectedTestSuiteId } = useAppStore();
+  const { openModal, foldersVersion, testSuitesVersion, userReady, selectedTestSuiteIds, setSelectedTestSuiteId } = useAppStore();
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const router = useRouter();
@@ -109,7 +107,7 @@ export default function TestCaseSidebar({ projectId }: { projectId: number }) {
       setSuites(r.data);
       setSuitesLoading(false);
     });
-  }, [projectId, userReady]);
+  }, [projectId, userReady, testSuitesVersion]);
 
   // Sync URL suiteId with store
   const urlSuiteId = searchParams.get('suiteId');
@@ -205,30 +203,24 @@ export default function TestCaseSidebar({ projectId }: { projectId: number }) {
               </select>
               <ChevronDown className="absolute right-1.5 top-1/2 -translate-y-1/2 w-3 h-3 text-[var(--muted-foreground)] pointer-events-none" />
             </div>
+            {canWriteFolders && currentSuite && (
+              <button
+                title="Edit test suite"
+                onClick={() => openModal('edit-test-suite', { projectId, suite: currentSuite })}
+                className="p-1 rounded text-[var(--muted-foreground)] hover:text-[var(--foreground)] hover:bg-[var(--secondary)] shrink-0"
+              >
+                <Pencil className="w-3.5 h-3.5" />
+              </button>
+            )}
             {canWriteFolders && (
               <button
                 title="New test suite"
-                onClick={() => setCreatingSuite(true)}
+                onClick={() => openModal('create-test-suite', { projectId })}
                 className="p-1 rounded text-[var(--muted-foreground)] hover:text-[var(--foreground)] hover:bg-[var(--secondary)] shrink-0"
               >
                 <ListPlus className="w-3.5 h-3.5" />
               </button>
             )}
-          </div>
-        )}
-
-        {/* Inline test suite creation form */}
-        {creatingSuite && (
-          <div className="mt-2">
-            <TestSuiteForm
-              projectId={projectId}
-              onSuccess={(suite) => {
-                setSuites((prev) => [...prev, suite]);
-                handleSuiteChange(suite.id);
-                setCreatingSuite(false);
-              }}
-              onCancel={() => setCreatingSuite(false)}
-            />
           </div>
         )}
       </div>

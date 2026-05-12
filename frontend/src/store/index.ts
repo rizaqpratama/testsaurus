@@ -33,10 +33,11 @@ interface AppState {
   activeProjectId: number | null;
   activeFolderId: number | null;
   sidebarCollapsed: boolean;
-  activeModal: 'create-project' | 'edit-project' | 'create-folder' | 'edit-folder' | 'search' | 'move-item' | 'generate-from-jira' | null;
+  activeModal: 'create-project' | 'edit-project' | 'create-folder' | 'edit-folder' | 'create-test-suite' | 'edit-test-suite' | 'search' | 'move-item' | 'generate-from-jira' | null;
   modalPayload: unknown;
   projectsVersion: number;
   foldersVersion: number;
+  testSuitesVersion: number;
   currentUser: CurrentUser | null;
   userReady: boolean;
   currentProjectScopes: string[];
@@ -51,6 +52,7 @@ interface AppState {
   closeModal: () => void;
   refreshProjects: () => void;
   refreshFolders: () => void;
+  refreshTestSuites: () => void;
   setCurrentUser: (user: CurrentUser | null) => void;
   setCurrentProjectScopes: (scopes: string[]) => void;
   setSelectedTestSuiteId: (projectId: number, suiteId: number) => void;
@@ -74,6 +76,7 @@ export const useAppStore = create<AppState>()(
       modalPayload: null,
       projectsVersion: 0,
       foldersVersion: 0,
+      testSuitesVersion: 0,
       currentUser: null,
       userReady: false,
       currentProjectScopes: [],
@@ -91,6 +94,7 @@ export const useAppStore = create<AppState>()(
       closeModal: () => set({ activeModal: null, modalPayload: null }),
       refreshProjects: () => set((s) => ({ projectsVersion: s.projectsVersion + 1 })),
       refreshFolders: () => set((s) => ({ foldersVersion: s.foldersVersion + 1 })),
+      refreshTestSuites: () => set((s) => ({ testSuitesVersion: s.testSuitesVersion + 1 })),
       setCurrentUser: (user) => set({ currentUser: user, userReady: true }),
       setCurrentProjectScopes: (scopes) => set({ currentProjectScopes: scopes }),
       setSelectedTestSuiteId: (projectId, suiteId) =>

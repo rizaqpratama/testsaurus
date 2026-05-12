@@ -127,93 +127,114 @@ export default function TestRunsPage() {
         </Link>
       </div>
 
-      <div className="flex flex-wrap items-end gap-3 rounded-lg border border-[var(--border)] bg-[var(--card)] p-3">
-        <div className="flex items-center gap-1.5">
-          <Input
-            placeholder="Search runs..."
-            value={searchInput}
-            onChange={(e) => setSearchInput(e.target.value)}
-            onKeyDown={handleSearchKeyDown}
-            className="h-8 w-44 text-sm"
-          />
-          <Button size="sm" variant="secondary" onClick={handleSearch} className="h-8 px-2">
-            <Search className="size-3.5" />
-          </Button>
+      <div className="rounded-lg border border-[var(--border)] bg-[var(--card)] p-3">
+        <h2 className="mb-3 text-sm font-semibold text-[var(--foreground)]">Filter test run</h2>
+        <div className="flex flex-wrap items-start gap-3">
+          <div className="flex flex-col gap-1">
+            <span className="text-xs text-[var(--muted-foreground)]">Search</span>
+            <div className="flex items-center gap-1.5">
+              <Input
+                placeholder="Search runs..."
+                value={searchInput}
+                onChange={(e) => setSearchInput(e.target.value)}
+                onKeyDown={handleSearchKeyDown}
+                className="h-8 w-44 text-sm"
+              />
+              <Button size="sm" variant="secondary" onClick={handleSearch} className="h-8 px-2">
+                <Search className="size-3.5" />
+              </Button>
+            </div>
+          </div>
+
+          <div className="flex flex-col gap-1">
+            <span className="text-xs text-[var(--muted-foreground)]">Status</span>
+            <Select
+              value={filters.status ?? ''}
+              onValueChange={(v) => updateFilter('status', v || undefined)}
+            >
+              <SelectTrigger className="h-8 w-36 rounded-md text-sm">
+                <SelectValue placeholder="Status" />
+              </SelectTrigger>
+              <SelectContent>
+                {STATUS_OPTIONS.map((opt) => (
+                  <SelectItem key={opt.value} value={opt.value}>
+                    {opt.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+
+          <div className="flex flex-col gap-1">
+            <span className="text-xs text-[var(--muted-foreground)]">Mode</span>
+            <Select
+              value={filters.executionMode ?? ''}
+              onValueChange={(v) => updateFilter('executionMode', (v || undefined) as 'manual' | 'automated' | undefined)}
+            >
+              <SelectTrigger className="h-8 w-36 rounded-md text-sm">
+                <SelectValue placeholder="Mode" />
+              </SelectTrigger>
+              <SelectContent>
+                {MODE_OPTIONS.map((opt) => (
+                  <SelectItem key={opt.value} value={opt.value}>
+                    {opt.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+
+          {suites.length > 1 && (
+            <div className="flex flex-col gap-1">
+              <span className="text-xs text-[var(--muted-foreground)]">Suite</span>
+              <Select
+                value={filters.testSuiteId ? String(filters.testSuiteId) : ''}
+                onValueChange={(v) => updateFilter('testSuiteId', v ? Number(v) : undefined)}
+              >
+                <SelectTrigger className="h-8 w-40 rounded-md text-sm">
+                  <SelectValue placeholder="Suite" />
+                </SelectTrigger>
+                <SelectContent>
+                  {suites.map((s) => (
+                    <SelectItem key={s.id} value={String(s.id)}>
+                      {s.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+          )}
+
+          <div className="flex flex-col gap-1">
+            <span className="text-xs text-[var(--muted-foreground)]">Date range</span>
+            <div className="flex items-center gap-1.5">
+              <Input
+                type="date"
+                value={filters.from ?? ''}
+                onChange={(e) => updateFilter('from', e.target.value || undefined)}
+                className="h-8 w-36 text-sm"
+                placeholder="From"
+              />
+              <Input
+                type="date"
+                value={filters.to ?? ''}
+                onChange={(e) => updateFilter('to', e.target.value || undefined)}
+                className="h-8 w-36 text-sm"
+                placeholder="To"
+              />
+            </div>
+          </div>
+
+          {hasActiveFilters && (
+            <div className="flex flex-col justify-end gap-1">
+              <span className="text-xs text-transparent">.</span>
+              <Button size="sm" variant="ghost" onClick={clearFilters} className="h-8 text-xs text-[var(--muted-foreground)]">
+                <X className="size-3" />
+                Clear
+              </Button>
+            </div>
+          )}
         </div>
-
-        <Select
-          value={filters.status ?? ''}
-          onValueChange={(v) => updateFilter('status', v || undefined)}
-        >
-          <SelectTrigger size="sm" className="h-8 w-36 text-sm">
-            <SelectValue placeholder="Status" />
-          </SelectTrigger>
-          <SelectContent>
-            {STATUS_OPTIONS.map((opt) => (
-              <SelectItem key={opt.value} value={opt.value}>
-                {opt.label}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-
-        <Select
-          value={filters.executionMode ?? ''}
-          onValueChange={(v) => updateFilter('executionMode', (v || undefined) as 'manual' | 'automated' | undefined)}
-        >
-          <SelectTrigger size="sm" className="h-8 w-36 text-sm">
-            <SelectValue placeholder="Mode" />
-          </SelectTrigger>
-          <SelectContent>
-            {MODE_OPTIONS.map((opt) => (
-              <SelectItem key={opt.value} value={opt.value}>
-                {opt.label}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-
-        {suites.length > 1 && (
-          <Select
-            value={filters.testSuiteId ? String(filters.testSuiteId) : ''}
-            onValueChange={(v) => updateFilter('testSuiteId', v ? Number(v) : undefined)}
-          >
-            <SelectTrigger size="sm" className="h-8 w-40 text-sm">
-              <SelectValue placeholder="Suite" />
-            </SelectTrigger>
-            <SelectContent>
-              {suites.map((s) => (
-                <SelectItem key={s.id} value={String(s.id)}>
-                  {s.name}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        )}
-
-        <div className="flex items-center gap-1.5">
-          <Input
-            type="date"
-            value={filters.from ?? ''}
-            onChange={(e) => updateFilter('from', e.target.value || undefined)}
-            className="h-8 w-36 text-sm"
-            placeholder="From"
-          />
-          <Input
-            type="date"
-            value={filters.to ?? ''}
-            onChange={(e) => updateFilter('to', e.target.value || undefined)}
-            className="h-8 w-36 text-sm"
-            placeholder="To"
-          />
-        </div>
-
-        {hasActiveFilters && (
-          <Button size="sm" variant="ghost" onClick={clearFilters} className="h-8 text-xs text-[var(--muted-foreground)]">
-            <X className="size-3" />
-            Clear
-          </Button>
-        )}
       </div>
 
       {loading ? (

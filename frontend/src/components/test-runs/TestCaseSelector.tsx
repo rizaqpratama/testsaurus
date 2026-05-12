@@ -7,6 +7,7 @@ interface Props {
   folders: Folder[];
   testCases: TestCase[];
   selected: number[];
+  excludedIds?: number[];
   onChange: (ids: number[]) => void;
 }
 
@@ -137,7 +138,7 @@ function FolderGroup({
   );
 }
 
-export default function TestCaseSelector({ folders, testCases, selected, onChange }: Props) {
+export default function TestCaseSelector({ folders, testCases, selected, excludedIds, onChange }: Props) {
   const [nameQuery, setNameQuery] = useState('');
   const [folderFilter, setFolderFilter] = useState<string>('all');
   const [tagFilters, setTagFilters] = useState<string[]>([]);
@@ -150,11 +151,16 @@ export default function TestCaseSelector({ folders, testCases, selected, onChang
   const tree = useMemo(() => buildTree(folders), [folders]);
   const folderNameById = useMemo(() => new Map(folders.map((f) => [f.id, f.name])), [folders]);
 
+  const visibleTestCases = useMemo(
+    () => testCases.filter((tc) => !excludedIds?.includes(tc.id)),
+    [testCases, excludedIds]
+  );
+
   const availableTags = useMemo(() => {
     const set = new Set<string>();
-    testCases.forEach((tc) => tc.tags?.forEach((tag) => set.add(tag.name)));
+    visibleTestCases.forEach((tc) => tc.tags?.forEach((tag) => set.add(tag.name)));
     return Array.from(set).sort((a, b) => a.localeCompare(b));
-  }, [testCases]);
+  }, [visibleTestCases]);
 
   const filteredTagOptions = useMemo(() => {
     const q = tagQuery.trim().toLowerCase();
@@ -180,7 +186,7 @@ export default function TestCaseSelector({ folders, testCases, selected, onChang
     const q = nameQuery.trim().toLowerCase();
     const folderId = folderFilter === 'all' ? null : Number(folderFilter);
 
-    return testCases.filter((tc) => {
+    return visibleTestCases.filter((tc) => {
       if (folderId !== null && tc.folderId !== folderId) return false;
 
       if (q) {
@@ -197,7 +203,7 @@ export default function TestCaseSelector({ folders, testCases, selected, onChang
 
       return true;
     });
-  }, [testCases, nameQuery, folderFilter, tagFilters, folderNameById]);
+  }, [visibleTestCases, nameQuery, folderFilter, tagFilters, folderNameById]);
 
   const handleToggle = (id: number) => {
     const next = new Set(selectedSet);

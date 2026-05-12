@@ -20,6 +20,7 @@ import Button from '@/components/ui/Button';
 import Spinner from '@/components/ui/Spinner';
 import ConfirmDialog from '@/components/ui/ConfirmDialog';
 import JiraCommentModal from './JiraCommentModal';
+import AddTestCasesModal from './AddTestCasesModal';
 import Link from 'next/link';
 
 const BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001/api/v1';
@@ -859,11 +860,8 @@ export default function TestRunDetail({ run: initialRun }: { run: TestRun }) {
   const [nameVal, setNameVal] = useState(run.name);
   const [embeddedMap, setEmbeddedMap] = useState<Map<string, string[]>>(new Map());
 
-  // Search state for adding test cases
-  const [searchQ, setSearchQ] = useState('');
-  const [searchResults, setSearchResults] = useState<any[]>([]);
-  const [searching, setSearching] = useState(false);
-  const [addingIds, setAddingIds] = useState<Set<number>>(new Set());
+  // Add test cases modal state
+  const [addModalOpen, setAddModalOpen] = useState(false);
 
   // Delete confirmation state
   const [deletingItemId, setDeletingItemId] = useState<number | null>(null);
@@ -881,46 +879,16 @@ export default function TestRunDetail({ run: initialRun }: { run: TestRun }) {
     setTimeout(() => setToastError(null), 3000);
   };
 
-  useEffect(() => {
-    if (searchQ.trim().length < 2) {
-      setSearchResults([]);
-      return;
-    }
-    const timer = setTimeout(async () => {
-      setSearching(true);
-      try {
-        const res = await testCasesApi.listByProject(run.projectId, { q: searchQ, limit: 10 });
-        const existingIds = new Set(run.items.map((i) => i.testCaseId));
-        setSearchResults(res.data.filter((tc: any) => !existingIds.has(tc.id)));
-      } catch {
-        setSearchResults([]);
-      } finally {
-        setSearching(false);
-      }
-    }, 300);
-    return () => clearTimeout(timer);
-  }, [searchQ, run.projectId, run.items]);
-
-  const handleAddItem = async (testCaseId: number) => {
-    setAddingIds(new Set([...addingIds, testCaseId]));
+  const handleAddItems = async (ids: number[]) => {
     try {
-      const res = await testRunsApi.addItems(run.id, [testCaseId]);
-      // server returns the newly created items with relationships loaded
+      const res = await testRunsApi.addItems(run.id, ids);
       setRun((r) => {
         const items = [...r.items, ...res.data];
         const status = r.executionMode === 'manual' ? deriveManualRunStatusFromItems(items) : r.status;
         return { ...r, status, items };
       });
-      setSearchQ('');
-      setSearchResults([]);
     } catch (e: any) {
-      showErrorToast(e.message || 'Failed to add test case to run');
-    } finally {
-      setAddingIds((prev) => {
-        const next = new Set(prev);
-        next.delete(testCaseId);
-        return next;
-      });
+      showErrorToast(e.message || 'Failed to add test cases to run');
     }
   };
 
@@ -1115,6 +1083,15 @@ export default function TestRunDetail({ run: initialRun }: { run: TestRun }) {
           >
             Sync Not Executed Only
           </Button>
+          <Button
+            type="button"
+            size="xs"
+            variant="outline"
+            onClick={() => setAddModalOpen(true)}
+            data-testid="add-test-cases-btn"
+          >
+            + Add test cases
+          </Button>
         </div>
 
         {total > 0 && (
@@ -1128,40 +1105,6 @@ export default function TestRunDetail({ run: initialRun }: { run: TestRun }) {
             )}
           </div>
         )}
-
-        {/* Add Test Case Combobox */}
-        <div className="pt-2 relative max-w-sm">
-          <div className="relative">
-            <input
-              type="text"
-              value={searchQ}
-              onChange={(e) => setSearchQ(e.target.value)}
-              placeholder="+ Add another test case to this run…"
-              className="w-full text-sm rounded-md border border-[var(--border)] bg-[var(--card)] text-[var(--foreground)] px-3 py-1.5 outline-none focus:ring-2 focus:ring-[var(--ring)]/30 placeholder:text-[var(--muted-foreground)]"
-            />
-            {searching && (
-              <div className="absolute right-3 top-2.5 opacity-50"><Spinner className="w-3.5 h-3.5" /></div>
-            )}
-          </div>
-          {searchResults.length > 0 && (
-            <div className="absolute z-10 left-0 right-0 top-full mt-1 max-h-48 overflow-y-auto rounded-md border border-[var(--border)] bg-[var(--card)] shadow-xl p-1 text-sm">
-              {searchResults.map((tc) => (
-                <button
-                  key={tc.id}
-                  onClick={() => handleAddItem(tc.id)}
-                  disabled={addingIds.has(tc.id)}
-                  className="flex flex-col w-full text-left px-2 py-1.5 rounded hover:bg-[var(--surface-300)] truncate disabled:opacity-50"
-                >
-                  <div className="flex items-center gap-2">
-                    <span className="font-mono text-[10px] text-[var(--accent)]">{tc.refId}</span>
-                    <span className="truncate flex-1">{tc.title}</span>
-                    {addingIds.has(tc.id) && <Spinner className="w-3 h-3 text-[var(--accent)]" />}
-                  </div>
-                </button>
-              ))}
-            </div>
-          )}
-        </div>
       </div>
 
       {/* Items grouped by folder */}
@@ -1206,6 +1149,14 @@ export default function TestRunDetail({ run: initialRun }: { run: TestRun }) {
           {toastError}
         </div>
       )}
+
+      <AddTestCasesModal
+        open={addModalOpen}
+        onClose={() => setAddModalOpen(false)}
+        projectId={run.projectId}
+        existingTestCaseIds={run.items.map((i) => i.testCaseId)}
+        onAdd={handleAddItems}
+      />
     </div>
   );
 }
