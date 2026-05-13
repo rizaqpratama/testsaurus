@@ -6,6 +6,7 @@ import {
   ManyToOne,
   JoinColumn,
 } from 'typeorm';
+import { LlmModelCard } from '../llm-model-cards/llm-model-card.entity';
 import { AiChatSession } from './ai-chat-session.entity';
 
 export interface MessageReference {
@@ -46,6 +47,19 @@ export class AiChatMessage {
 
   @Column({ length: 20, nullable: true })
   promptVersion: string | null;
+
+  @Column({ type: 'int', nullable: true })
+  usedLlmModelCardId: number | null;
+
+  @ManyToOne(() => LlmModelCard, { onDelete: 'SET NULL', nullable: true })
+  @JoinColumn({ name: 'usedLlmModelCardId' })
+  usedLlmModelCard: LlmModelCard | null;
+
+  @Column({ type: 'varchar', length: 32, nullable: true })
+  usedLlmProvider: string | null;
+
+  @Column({ type: 'varchar', length: 200, nullable: true })
+  usedLlmModelCardLabel: string | null;
 
   @CreateDateColumn()
   createdAt: Date;

@@ -64,6 +64,8 @@ function runStatusLabel(status: TestRunStatus): string {
 
 function getIntegrationProvider(run: TestRun): 'github' | 'bamboo' | null {
   if (run.executionMode !== 'automated') return null;
+  if (run.testSuiteBambooPlanId || run.testSuiteBambooPlan) return 'bamboo';
+  if (run.testSuiteWorkflowId || run.testSuiteWorkflow) return 'github';
   const provider = (run.scopeFilter as { integrationProvider?: unknown } | null | undefined)?.integrationProvider;
   if (provider === 'bamboo' || provider === 'github') return provider;
   return 'github';
@@ -952,6 +954,10 @@ export default function TestRunDetail({ run: initialRun }: { run: TestRun }) {
   };
 
   const handleDispatchGithub = async () => {
+    if (getIntegrationProvider(run) === 'bamboo') {
+      showErrorToast('Bamboo dispatch is not implemented yet.');
+      return;
+    }
     setDispatchingGithub(true);
     try {
       const res = await testRunsApi.dispatchGithub(run.id);
@@ -1054,9 +1060,13 @@ export default function TestRunDetail({ run: initialRun }: { run: TestRun }) {
               type="button"
               size="xs"
               onClick={handleDispatchGithub}
-              disabled={dispatchingGithub || run.status === 'running' || run.status === 'ingesting'}
+              disabled={dispatchingGithub || run.status === 'running' || run.status === 'ingesting' || integrationProvider === 'bamboo'}
             >
-              {dispatchingGithub ? 'Dispatching...' : 'Trigger GitHub Build'}
+              {integrationProvider === 'bamboo'
+                ? 'Bamboo Dispatch (Soon)'
+                : dispatchingGithub
+                  ? 'Dispatching...'
+                  : 'Trigger GitHub Build'}
             </Button>
           )}
         </div>

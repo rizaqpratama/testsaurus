@@ -136,6 +136,21 @@ Current compose-specific facts:
 - compose expects external network `minio_minionetwork`
 - frontend image build bakes `NEXT_PUBLIC_API_URL`
 
+### LLM model cards (system + BYOK)
+
+- **System models**: API keys live in server environment variables, not in the database. Each system `LlmModelCard` row selects provider + model id; the backend maps provider to the matching env keys.
+- **Personal BYOK**: user-supplied keys are stored encrypted (AES-256-GCM). Set `LLM_CREDENTIALS_ENCRYPTION_KEY` (32-byte value; base64 or 64-char hex) before creating personal cards.
+
+Typical environment variables:
+
+- `GOOGLE_API_KEY` — Gemini (`provider: gemini`) and bootstrap fallback when no platform default card is set
+- `OPENAI_API_KEY` — OpenAI (`openai`)
+- `ANTHROPIC_API_KEY` — Anthropic (`anthropic`)
+- `MINIMAX_API_KEY`, `MINIMAX_GROUP_ID` — MiniMax (`minimax`) for system cards
+- `ZHIPUAI_API_KEY` — Zhipu official GLM (`glm` with zhipu mode or no `baseUrl` on the card)
+- `GLM_OPENAI_COMPAT_API_KEY` (or `OPENAI_API_KEY`) — GLM OpenAI-compatible endpoints when the card sets `baseUrl`
+- `OLLAMA_BASE_URL` — default Ollama base when a card omits `baseUrl` (`ollama`)
+
 ---
 
 ## Planning & GSD System

@@ -59,6 +59,15 @@ const NAV_ITEMS = [
     icon: <IntegrationsIcon />,
   },
   {
+    href: '/settings/llm-models',
+    label: 'AI models',
+    icon: (
+      <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.75}>
+        <path strokeLinecap="round" strokeLinejoin="round" d="M12 3v3m0 12v3M3 12h3m12 0h3M5.6 5.6l2.1 2.1m8.6 8.6l2.1 2.1M5.6 18.4l2.1-2.1m8.6-8.6l2.1-2.1" />
+      </svg>
+    ),
+  },
+  {
     href: '/settings/api-keys',
     label: 'API Keys',
     icon: <ApiKeyIcon />,

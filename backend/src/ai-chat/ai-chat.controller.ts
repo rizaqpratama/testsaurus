@@ -15,6 +15,7 @@ import {
 import { Throttle } from '@nestjs/throttler';
 import type { Response } from 'express';
 import { AiChatService } from './ai-chat.service';
+import { PatchAiChatSessionDto } from './dto/patch-ai-chat-session.dto';
 import { RequireScope } from '../common/decorators/require-scope.decorator';
 import { Scope } from '../common/scopes';
 import { User } from '../users/user.entity';
@@ -51,6 +52,16 @@ export class AiChatController {
     @Req() req: { user: User },
   ) {
     return this.service.getSession(id, req.user.id);
+  }
+
+  @Patch('ai/sessions/:id')
+  @RequireScope(Scope.READ_TEST_CASES, 'AiChatSession')
+  patchSession(
+    @Param('id', ParseIntPipe) id: number,
+    @Req() req: { user: User },
+    @Body() body: PatchAiChatSessionDto,
+  ) {
+    return this.service.patchSession(id, req.user.id, body);
   }
 
   @Delete('ai/sessions/:id')

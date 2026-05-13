@@ -7,6 +7,8 @@ import Button from '@/components/ui/Button';
 
 function getIntegrationProvider(run: TestRun): 'github' | 'bamboo' | null {
   if (run.executionMode !== 'automated') return null;
+  if (run.testSuiteBambooPlanId || run.testSuiteBambooPlan) return 'bamboo';
+  if (run.testSuiteWorkflowId || run.testSuiteWorkflow) return 'github';
   const provider = (run.scopeFilter as { integrationProvider?: unknown } | null | undefined)?.integrationProvider;
   if (provider === 'bamboo' || provider === 'github') return provider;
   return 'github';

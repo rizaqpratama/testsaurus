@@ -3,6 +3,20 @@ import { z } from 'zod';
 import { BackendClient } from '../client';
 import { ok, err } from '../utils';
 
+/** Matches backend `UpdateTestRunDto.status`. */
+const testRunStatuses = [
+  'not_started',
+  'in_progress',
+  'completed',
+  'created',
+  'pending',
+  'running',
+  'ingesting',
+  'partial',
+  'timed_out',
+  'failed',
+] as const;
+
 export function registerTestRunTools(server: McpServer, client: BackendClient): void {
   server.tool(
     'list_test_runs',
@@ -38,15 +52,15 @@ export function registerTestRunTools(server: McpServer, client: BackendClient): 
 
   server.tool(
     'update_test_run',
-    "Update a test run's name, description, or overall status.",
+    "Update a test run's name, description, or overall status. Status values include manual workflow states (not_started, in_progress, completed) and automated/ingestion states (created, pending, running, ingesting, partial, timed_out, failed).",
     {
       testRunId: z.number().int().positive().describe('The numeric test run ID'),
       name: z.string().optional().describe('New name for the test run'),
       description: z.string().optional().describe('New description'),
       status: z
-        .enum(['not_started', 'in_progress', 'completed'])
+        .enum(testRunStatuses)
         .optional()
-        .describe('New overall status'),
+        .describe('New overall status (aligned with backend test run lifecycle)'),
     },
     async ({ testRunId, name, description, status }) => {
       try {

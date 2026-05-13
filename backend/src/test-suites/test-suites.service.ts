@@ -15,6 +15,10 @@ import { CreateTestSuiteDto } from './dto/create-test-suite.dto';
 import { UpdateTestSuiteDto } from './dto/update-test-suite.dto';
 import { CompleteGithubConnectDto } from './dto/complete-github-connect.dto';
 import { ValidateGithubSuiteDto } from './dto/validate-github-suite.dto';
+import { UpsertTestSuiteWorkflowDto } from './dto/upsert-test-suite-workflow.dto';
+import { UpsertTestSuiteBambooPlanDto } from './dto/upsert-test-suite-bamboo-plan.dto';
+import { TestSuiteWorkflow } from './test-suite-workflow.entity';
+import { TestSuiteBambooPlan } from './test-suite-bamboo-plan.entity';
 
 type GithubConnectState = {
   projectId: number;
@@ -39,6 +43,10 @@ export class TestSuitesService {
   constructor(
     @InjectRepository(TestSuite)
     private readonly repo: Repository<TestSuite>,
+    @InjectRepository(TestSuiteWorkflow)
+    private readonly workflowRepo: Repository<TestSuiteWorkflow>,
+    @InjectRepository(TestSuiteBambooPlan)
+    private readonly bambooPlanRepo: Repository<TestSuiteBambooPlan>,
     private readonly config: ConfigService,
   ) {}
 
@@ -232,6 +240,113 @@ export class TestSuitesService {
     }
 
     await this.repo.remove(suite);
+  }
+
+  async listWorkflows(projectId: number, suiteId: number): Promise<TestSuiteWorkflow[]> {
+    await this.findOne(projectId, suiteId);
+    return this.workflowRepo.find({ where: { suiteId }, order: { isDefault: 'DESC', name: 'ASC' } });
+  }
+
+  async createWorkflow(projectId: number, suiteId: number, dto: UpsertTestSuiteWorkflowDto): Promise<TestSuiteWorkflow> {
+    await this.findOne(projectId, suiteId);
+    const workflowFile = this.normalizeWorkflowPath(dto.workflowFile);
+    const entity = this.workflowRepo.create({
+      suiteId,
+      name: dto.name.trim(),
+      workflowFile,
+      isDefault: !!dto.isDefault,
+    });
+    const saved = await this.workflowRepo.save(entity);
+    if (saved.isDefault) {
+      await this.workflowRepo
+        .createQueryBuilder()
+        .update(TestSuiteWorkflow)
+        .set({ isDefault: false })
+        .where('"suiteId" = :suiteId AND id != :id', { suiteId, id: saved.id })
+        .execute();
+    }
+    return this.workflowRepo.findOneOrFail({ where: { id: saved.id } });
+  }
+
+  async updateWorkflow(projectId: number, suiteId: number, workflowId: number, dto: Partial<UpsertTestSuiteWorkflowDto>): Promise<TestSuiteWorkflow> {
+    await this.findOne(projectId, suiteId);
+    const workflow = await this.workflowRepo.findOne({ where: { id: workflowId, suiteId } });
+    if (!workflow) throw new NotFoundException(`Workflow #${workflowId} not found`);
+    if (dto.name !== undefined) workflow.name = dto.name.trim();
+    if (dto.workflowFile !== undefined) workflow.workflowFile = this.normalizeWorkflowPath(dto.workflowFile);
+    if (dto.isDefault !== undefined) workflow.isDefault = !!dto.isDefault;
+    const saved = await this.workflowRepo.save(workflow);
+    if (saved.isDefault) {
+      await this.workflowRepo
+        .createQueryBuilder()
+        .update(TestSuiteWorkflow)
+        .set({ isDefault: false })
+        .where('"suiteId" = :suiteId AND id != :id', { suiteId, id: saved.id })
+        .execute();
+    }
+    return this.workflowRepo.findOneOrFail({ where: { id: saved.id } });
+  }
+
+  async removeWorkflow(projectId: number, suiteId: number, workflowId: number): Promise<void> {
+    await this.findOne(projectId, suiteId);
+    const workflow = await this.workflowRepo.findOne({ where: { id: workflowId, suiteId } });
+    if (!workflow) throw new NotFoundException(`Workflow #${workflowId} not found`);
+    await this.workflowRepo.remove(workflow);
+  }
+
+  async listBambooPlans(projectId: number, suiteId: number): Promise<TestSuiteBambooPlan[]> {
+    await this.findOne(projectId, suiteId);
+    return this.bambooPlanRepo.find({ where: { suiteId }, order: { isDefault: 'DESC', name: 'ASC' } });
+  }
+
+  async createBambooPlan(projectId: number, suiteId: number, dto: UpsertTestSuiteBambooPlanDto): Promise<TestSuiteBambooPlan> {
+    await this.findOne(projectId, suiteId);
+    const entity = this.bambooPlanRepo.create({
+      suiteId,
+      name: dto.name.trim(),
+      planKey: dto.planKey.trim(),
+      planUrl: dto.planUrl?.trim() || null,
+      buildUrl: dto.buildUrl?.trim() || null,
+      isDefault: !!dto.isDefault,
+    });
+    const saved = await this.bambooPlanRepo.save(entity);
+    if (saved.isDefault) {
+      await this.bambooPlanRepo
+        .createQueryBuilder()
+        .update(TestSuiteBambooPlan)
+        .set({ isDefault: false })
+        .where('"suiteId" = :suiteId AND id != :id', { suiteId, id: saved.id })
+        .execute();
+    }
+    return this.bambooPlanRepo.findOneOrFail({ where: { id: saved.id } });
+  }
+
+  async updateBambooPlan(projectId: number, suiteId: number, planId: number, dto: Partial<UpsertTestSuiteBambooPlanDto>): Promise<TestSuiteBambooPlan> {
+    await this.findOne(projectId, suiteId);
+    const plan = await this.bambooPlanRepo.findOne({ where: { id: planId, suiteId } });
+    if (!plan) throw new NotFoundException(`Bamboo plan #${planId} not found`);
+    if (dto.name !== undefined) plan.name = dto.name.trim();
+    if (dto.planKey !== undefined) plan.planKey = dto.planKey.trim();
+    if (dto.planUrl !== undefined) plan.planUrl = dto.planUrl?.trim() || null;
+    if (dto.buildUrl !== undefined) plan.buildUrl = dto.buildUrl?.trim() || null;
+    if (dto.isDefault !== undefined) plan.isDefault = !!dto.isDefault;
+    const saved = await this.bambooPlanRepo.save(plan);
+    if (saved.isDefault) {
+      await this.bambooPlanRepo
+        .createQueryBuilder()
+        .update(TestSuiteBambooPlan)
+        .set({ isDefault: false })
+        .where('"suiteId" = :suiteId AND id != :id', { suiteId, id: saved.id })
+        .execute();
+    }
+    return this.bambooPlanRepo.findOneOrFail({ where: { id: saved.id } });
+  }
+
+  async removeBambooPlan(projectId: number, suiteId: number, planId: number): Promise<void> {
+    await this.findOne(projectId, suiteId);
+    const plan = await this.bambooPlanRepo.findOne({ where: { id: planId, suiteId } });
+    if (!plan) throw new NotFoundException(`Bamboo plan #${planId} not found`);
+    await this.bambooPlanRepo.remove(plan);
   }
 
   private normalizeSuiteGithubFields<T extends object>(dto: T): T {

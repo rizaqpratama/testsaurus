@@ -15,6 +15,8 @@ import { TestRunSnapshot } from './test-run-snapshot.entity';
 import { TestRunIngest } from './test-run-ingest.entity';
 import { TestCase } from '../test-cases/test-case.entity';
 import { TestSuite } from '../test-suites/test-suite.entity';
+import { TestSuiteWorkflow } from '../test-suites/test-suite-workflow.entity';
+import { TestSuiteBambooPlan } from '../test-suites/test-suite-bamboo-plan.entity';
 import { CreateTestRunDto } from './dto/create-test-run.dto';
 import { UpdateTestRunDto } from './dto/update-test-run.dto';
 import { UpdateTestRunItemDto } from './dto/update-test-run-item.dto';
@@ -64,6 +66,8 @@ function snapshotTestRun(run: TestRun): Record<string, any> {
     status: run.status,
     projectId: run.projectId,
     testSuiteId: run.testSuiteId ?? null,
+    testSuiteWorkflowId: run.testSuiteWorkflowId ?? null,
+    testSuiteBambooPlanId: run.testSuiteBambooPlanId ?? null,
     executionMode: run.executionMode,
     scope: run.scope,
     scopeFilter: run.scopeFilter ?? null,
@@ -115,6 +119,10 @@ export class TestRunsService {
     private readonly testCaseRepo: Repository<TestCase>,
     @InjectRepository(TestSuite)
     private readonly testSuiteRepo: Repository<TestSuite>,
+    @InjectRepository(TestSuiteWorkflow)
+    private readonly workflowRepo: Repository<TestSuiteWorkflow>,
+    @InjectRepository(TestSuiteBambooPlan)
+    private readonly bambooPlanRepo: Repository<TestSuiteBambooPlan>,
     private readonly config: ConfigService,
     private readonly storage: StorageService,
     @Optional() private readonly auditLog?: AuditLogService,
@@ -129,6 +137,8 @@ export class TestRunsService {
 
     const qb = this.runRepo
       .createQueryBuilder('run')
+      .leftJoinAndSelect('run.testSuiteWorkflow', 'testSuiteWorkflow')
+      .leftJoinAndSelect('run.testSuiteBambooPlan', 'testSuiteBambooPlan')
       .leftJoinAndSelect('run.items', 'item')
       .andWhere('run.projectId = :projectId', { projectId });
 
@@ -188,6 +198,8 @@ export class TestRunsService {
     const run = await this.runRepo.findOne({
       where: { id },
       relations: [
+        'testSuiteWorkflow',
+        'testSuiteBambooPlan',
         'items',
         'items.testCase',
         'items.testCase.folder',
@@ -224,12 +236,28 @@ export class TestRunsService {
       testSuiteId = defaultSuite?.id ?? null;
     }
 
+    const testSuiteWorkflowId = dto.testSuiteWorkflowId ?? null;
+    const testSuiteBambooPlanId = dto.testSuiteBambooPlanId ?? null;
+    if (testSuiteWorkflowId && testSuiteBambooPlanId) {
+      throw new BadRequestException('Only one of testSuiteWorkflowId or testSuiteBambooPlanId can be set');
+    }
+    if (testSuiteWorkflowId) {
+      const workflow = await this.workflowRepo.findOne({ where: { id: testSuiteWorkflowId, suiteId: testSuiteId ?? undefined } });
+      if (!workflow) throw new NotFoundException(`Workflow #${testSuiteWorkflowId} not found for selected suite`);
+    }
+    if (testSuiteBambooPlanId) {
+      const plan = await this.bambooPlanRepo.findOne({ where: { id: testSuiteBambooPlanId, suiteId: testSuiteId ?? undefined } });
+      if (!plan) throw new NotFoundException(`Bamboo plan #${testSuiteBambooPlanId} not found for selected suite`);
+    }
+
     const run = this.runRepo.create({
       name: dto.name,
       description: dto.description ?? null,
       status: dto.executionMode === 'automated' ? 'created' : 'not_started',
       projectId,
       testSuiteId,
+      testSuiteWorkflowId,
+      testSuiteBambooPlanId,
       executionMode: dto.executionMode ?? 'manual',
       scope: dto.scope ?? 'subset',
       scopeFilter: dto.scopeFilter ?? null,
@@ -293,6 +321,20 @@ export class TestRunsService {
       if (!suite) {
         throw new NotFoundException(`Test suite #${dto.testSuiteId} not found`);
       }
+    }
+
+    if (dto.testSuiteWorkflowId !== undefined && dto.testSuiteBambooPlanId !== undefined && dto.testSuiteWorkflowId && dto.testSuiteBambooPlanId) {
+      throw new BadRequestException('Only one of testSuiteWorkflowId or testSuiteBambooPlanId can be set');
+    }
+
+    const targetSuiteId = dto.testSuiteId ?? run.testSuiteId;
+    if (dto.testSuiteWorkflowId !== undefined && dto.testSuiteWorkflowId) {
+      const workflow = await this.workflowRepo.findOne({ where: { id: dto.testSuiteWorkflowId, suiteId: targetSuiteId ?? undefined } });
+      if (!workflow) throw new NotFoundException(`Workflow #${dto.testSuiteWorkflowId} not found for selected suite`);
+    }
+    if (dto.testSuiteBambooPlanId !== undefined && dto.testSuiteBambooPlanId) {
+      const plan = await this.bambooPlanRepo.findOne({ where: { id: dto.testSuiteBambooPlanId, suiteId: targetSuiteId ?? undefined } });
+      if (!plan) throw new NotFoundException(`Bamboo plan #${dto.testSuiteBambooPlanId} not found for selected suite`);
     }
 
     Object.assign(run, dto);
@@ -447,7 +489,10 @@ export class TestRunsService {
     }
 
     const branch = (run.branch ?? suite.defaultBranch ?? 'main').trim();
-    const workflowPath = this.normalizeWorkflowPath(suite.workflowFile ?? '');
+    const selectedWorkflow = run.testSuiteWorkflowId
+      ? await this.workflowRepo.findOne({ where: { id: run.testSuiteWorkflowId, suiteId: suite.id } })
+      : null;
+    const workflowPath = this.normalizeWorkflowPath(selectedWorkflow?.workflowFile ?? suite.workflowFile ?? '');
     if (!workflowPath) {
       throw new BadRequestException('Suite workflow file is required before dispatch');
     }

@@ -9,6 +9,7 @@ export default function SessionList({
   sessions,
   sessionsLoading,
   deletingId,
+  newChatPending,
   onStartNewChat,
   onOpenSession,
   onDelete,
@@ -16,6 +17,7 @@ export default function SessionList({
   sessions: ChatSession[];
   sessionsLoading: boolean;
   deletingId: number | null;
+  newChatPending?: boolean;
   onStartNewChat: () => void;
   onOpenSession: (session: ChatSession) => void;
   onDelete: (sessionId: number, event: MouseEvent) => void;
@@ -34,10 +36,12 @@ export default function SessionList({
         <span className="text-3xl text-[var(--chart-3)]">✦</span>
         <p className="text-sm text-[var(--muted-foreground)]">No conversations yet.</p>
         <button
+          type="button"
+          disabled={newChatPending}
           onClick={onStartNewChat}
-          className="text-sm font-medium text-[var(--accent)] hover:underline"
+          className="text-sm font-medium text-[var(--accent)] hover:underline disabled:cursor-not-allowed disabled:opacity-50"
         >
-          Start a new chat
+          {newChatPending ? 'Starting…' : 'Start a new chat'}
         </button>
       </div>
     );

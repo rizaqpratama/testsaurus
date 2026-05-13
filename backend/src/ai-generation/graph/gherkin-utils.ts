@@ -1,5 +1,5 @@
 import { Logger } from '@nestjs/common';
-import { ChatGoogleGenerativeAI } from '@langchain/google-genai';
+import type { BaseChatModel } from '@langchain/core/language_models/chat_models';
 import { Parser, AstBuilder, GherkinClassicTokenMatcher } from '@cucumber/gherkin';
 import { IdGenerator } from '@cucumber/messages';
 import { z } from 'zod';
@@ -31,7 +31,7 @@ export function validateGherkin(content: string): boolean {
 }
 
 export async function fixGherkin(
-  llm: ChatGoogleGenerativeAI,
+  llm: BaseChatModel,
   title: string,
   content: string,
 ): Promise<string | null> {

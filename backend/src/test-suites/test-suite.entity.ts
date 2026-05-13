@@ -10,6 +10,8 @@ import {
 } from 'typeorm';
 import { Project } from '../projects/project.entity';
 import { Folder } from '../folders/folder.entity';
+import { TestSuiteWorkflow } from './test-suite-workflow.entity';
+import { TestSuiteBambooPlan } from './test-suite-bamboo-plan.entity';
 
 @Entity('test_suites')
 export class TestSuite {
@@ -31,6 +33,12 @@ export class TestSuite {
 
   @OneToMany(() => Folder, (f) => f.testSuite)
   folders: Folder[];
+
+  @OneToMany(() => TestSuiteWorkflow, (workflow) => workflow.suite)
+  workflows: TestSuiteWorkflow[];
+
+  @OneToMany(() => TestSuiteBambooPlan, (plan) => plan.suite)
+  bambooPlans: TestSuiteBambooPlan[];
 
   @Column({ default: 0 })
   position: number;

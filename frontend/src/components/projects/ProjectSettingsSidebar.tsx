@@ -23,6 +23,16 @@ function BackupIcon() {
   );
 }
 
+function PlansIcon() {
+  return (
+    <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.75}>
+      <path strokeLinecap="round" strokeLinejoin="round" d="M4 6h16M4 12h10M4 18h7" />
+      <circle cx="18" cy="12" r="2" />
+      <circle cx="14" cy="18" r="2" />
+    </svg>
+  );
+}
+
 const NAV_ITEMS = [
   {
     href: '/projects/[projectId]/settings/general',
@@ -33,6 +43,11 @@ const NAV_ITEMS = [
     href: '/projects/[projectId]/settings/backup',
     label: 'Backup & Restore',
     icon: <BackupIcon />,
+  },
+  {
+    href: '/projects/[projectId]/settings/plans-workflows',
+    label: 'Plans and Workflows',
+    icon: <PlansIcon />,
   },
 ];
 

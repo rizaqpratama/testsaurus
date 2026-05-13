@@ -28,6 +28,8 @@ import { ProjectBackup } from '../project-backups/project-backup.entity';
 import { Schedule } from '../scheduler/entities/schedule.entity';
 import { ScheduleExecution } from '../scheduler/entities/schedule-execution.entity';
 import { TestSuite } from '../test-suites/test-suite.entity';
+import { TestSuiteWorkflow } from '../test-suites/test-suite-workflow.entity';
+import { TestSuiteBambooPlan } from '../test-suites/test-suite-bamboo-plan.entity';
 import { InitialSchema1704120000000 } from './migrations/1704120000000-InitialSchema';
 import { AddPromptTemplatesAndApiKeys1704175800000 } from './migrations/1704175800000-AddPromptTemplatesAndApiKeys';
 import { AddPromptBlockPosition1704175900000 } from './migrations/1704175900000-AddPromptBlockPosition';
@@ -42,6 +44,11 @@ import { ExtendTestRunsForSuiteExecution1749000000000 } from './migrations/17490
 import { AddGithubFieldsToTestSuites1749100000000 } from './migrations/1749100000000-AddGithubFieldsToTestSuites';
 import { AddBambooAndBitbucketUrlsToTestSuites1749200000000 } from './migrations/1749200000000-AddBambooAndBitbucketUrlsToTestSuites';
 import { AddGithubCheckAndIngestTable1750100000000 } from './migrations/1750100000000-AddGithubCheckAndIngestTable';
+import { AddSuiteWorkflowsAndBambooPlans1750300000000 } from './migrations/1750300000000-AddSuiteWorkflowsAndBambooPlans';
+import { AlignGenerationProfilesWithPromptShape1750400000000 } from './migrations/1750400000000-AlignGenerationProfilesWithPromptShape';
+import { LlmModelCardsAndChatModelSelection1750500000000 } from './migrations/1750500000000-LlmModelCardsAndChatModelSelection';
+import { LlmModelCard } from '../llm-model-cards/llm-model-card.entity';
+import { LlmPlatformSettings } from '../llm-model-cards/llm-platform-settings.entity';
 
 const MIGRATIONS = [
   InitialSchema1704120000000,
@@ -58,6 +65,9 @@ const MIGRATIONS = [
   AddGithubFieldsToTestSuites1749100000000,
   AddBambooAndBitbucketUrlsToTestSuites1749200000000,
   AddGithubCheckAndIngestTable1750100000000,
+  AddSuiteWorkflowsAndBambooPlans1750300000000,
+  AlignGenerationProfilesWithPromptShape1750400000000,
+  LlmModelCardsAndChatModelSelection1750500000000,
 ];
 
 @Module({
@@ -73,7 +83,7 @@ const MIGRATIONS = [
           username: config.get('DB_USERNAME', 'testsaurus_dev'),
           password: config.get('DB_PASSWORD', 'testsaurus_dev'),
           database: config.get('DB_NAME', 'testsaurus'),
-          entities: [Project, Folder, TestCase, TestCaseMetadata, Tag, TestRun, TestRunItem, TestRunArtifact, TestRunSnapshot, User, ProjectMember, Role, GenerationProfile, KnowledgeDocument, AiChatSession, AiChatMessage, AiChatFeedback, AuditLog, ProjectBackup, CucumberMigrationSkip, PromptVersion, PromptBlock, ApiKey, Schedule, ScheduleExecution, TestSuite],
+          entities: [Project, Folder, TestCase, TestCaseMetadata, Tag, TestRun, TestRunItem, TestRunArtifact, TestRunSnapshot, User, ProjectMember, Role, GenerationProfile, KnowledgeDocument, AiChatSession, AiChatMessage, AiChatFeedback, AuditLog, ProjectBackup, CucumberMigrationSkip, PromptVersion, PromptBlock, ApiKey, Schedule, ScheduleExecution, TestSuite, TestSuiteWorkflow, TestSuiteBambooPlan, LlmModelCard, LlmPlatformSettings],
           migrations: MIGRATIONS,
           synchronize: false,
           migrationsRun: true,

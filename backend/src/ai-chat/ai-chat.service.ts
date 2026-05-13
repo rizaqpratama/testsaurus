@@ -1,4 +1,4 @@
-import { Injectable, Logger, ServiceUnavailableException, ForbiddenException, NotFoundException } from '@nestjs/common';
+import { Injectable, Logger, ServiceUnavailableException, ForbiddenException, NotFoundException, BadRequestException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
@@ -18,11 +18,14 @@ import { AppManualService } from './app-manual.service';
 import { PromptComposerService } from './prompt-composer.service';
 import { PROMPT_VERSION } from './prompt-skills';
 import { ChatGraphService } from './graph/chat-graph.service';
+import { LlmModelCardsService } from '../llm-model-cards/llm-model-cards.service';
+import { PatchAiChatSessionDto } from './dto/patch-ai-chat-session.dto';
 
 export interface ChatSessionDto {
   id: number;
   projectId: number;
   title: string | null;
+  selectedModelCardId: number | null;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -35,6 +38,9 @@ export interface ChatMessageDto {
   knowledgeReferences: KnowledgeReference[] | null;
   createdAt: Date;
   feedback: 'thumbs_up' | 'thumbs_down' | null;
+  usedLlmModelCardId?: number | null;
+  usedLlmProvider?: string | null;
+  usedLlmModelCardLabel?: string | null;
 }
 
 export interface SessionWithMessagesDto extends ChatSessionDto {
@@ -130,6 +136,7 @@ export class AiChatService {
     private readonly testCasesService: TestCasesService,
     private readonly promptComposer: PromptComposerService,
     private readonly chatGraph: ChatGraphService,
+    private readonly llmModelCards: LlmModelCardsService,
     @InjectRepository(AiChatSession)
     private readonly sessionRepo: Repository<AiChatSession>,
     @InjectRepository(AiChatMessage)
@@ -177,6 +184,16 @@ export class AiChatService {
     };
   }
 
+  async patchSession(sessionId: number, userId: number, body: PatchAiChatSessionDto): Promise<ChatSessionDto> {
+    if (body.selectedModelCardId === undefined) {
+      throw new BadRequestException('Body must include selectedModelCardId (number or null)');
+    }
+    await this.llmModelCards.setSessionModel(sessionId, userId, body.selectedModelCardId);
+    const session = await this.sessionRepo.findOne({ where: { id: sessionId } });
+    if (!session) throw new NotFoundException('Session not found');
+    return this.toSessionDto(session);
+  }
+
   // ── Feedback ──────────────────────────────────────────────────────────────
 
   async submitFeedback(messageId: number, userId: number, rating: 'thumbs_up' | 'thumbs_down'): Promise<void> {
@@ -213,8 +230,13 @@ export class AiChatService {
   // ── Regenerate ────────────────────────────────────────────────────────────
 
   async regenerateMessage(messageId: number, userId: number): Promise<SendMessageResult> {
-    if (!this.isEnabled) {
-      throw new ServiceUnavailableException('AI chat not available — GOOGLE_API_KEY not set');
+    if (!this.chatGraph.isReady) {
+      throw new ServiceUnavailableException('AI chat is still initializing');
+    }
+    if (!(await this.llmModelCards.isChatLlmAvailable())) {
+      throw new ServiceUnavailableException(
+        'AI chat is not configured. Set a platform default model card and provider API keys, or set GOOGLE_API_KEY as a fallback.',
+      );
     }
 
     const message = await this.messageRepo.findOne({ where: { id: messageId }, relations: { session: true } });
@@ -243,6 +265,8 @@ export class AiChatService {
     const jiraCreds = await this.resolveJiraCreds(userId);
     const systemPrompt = await this.promptComposer.compose({ userMessage: lastUserMsg.content, pathname: undefined });
 
+    const resolved = await this.llmModelCards.resolveForChat(session, userId);
+
     let reply = '';
     let references: MessageReference[] = [];
     let knowledgeReferences: KnowledgeReference[] = [];
@@ -257,6 +281,7 @@ export class AiChatService {
       systemPrompt,
       historyWithoutLastUser,
       { projectId: session.projectId, actorId: userId, jiraCreds },
+      resolved,
     )) {
       if (event.type === 'token') {
         reply += event.data.text;
@@ -280,6 +305,9 @@ export class AiChatService {
         references: references.length > 0 ? references : null,
         knowledgeReferences: knowledgeReferences.length > 0 ? knowledgeReferences : null,
         promptVersion: PROMPT_VERSION,
+        usedLlmModelCardId: resolved.snapshot.modelCardId,
+        usedLlmProvider: resolved.snapshot.provider,
+        usedLlmModelCardLabel: resolved.snapshot.displayName,
       }),
     );
 
@@ -346,13 +374,25 @@ export class AiChatService {
     context?: { testCaseId?: number; pathname?: string },
   ): AsyncGenerator<StreamEvent> {
     if (!this.chatGraph.isReady) {
-      yield { type: 'error', data: { message: 'AI chat not available — GOOGLE_API_KEY not set' } };
+      yield { type: 'error', data: { message: 'AI chat is still initializing' } };
+      return;
+    }
+    if (!(await this.llmModelCards.isChatLlmAvailable())) {
+      yield {
+        type: 'error',
+        data: {
+          message:
+            'AI chat is not configured. Set a platform default model card and provider API keys, or set GOOGLE_API_KEY as a fallback.',
+        },
+      };
       return;
     }
 
     const session = await this.sessionRepo.findOne({ where: { id: sessionId } });
     if (!session) { yield { type: 'error', data: { message: 'Session not found' } }; return; }
     if (session.userId !== userId) { yield { type: 'error', data: { message: 'Not your session' } }; return; }
+
+    const resolved = await this.llmModelCards.resolveForChat(session, userId);
 
     await this.messageRepo.save(this.messageRepo.create({ sessionId, role: 'user', content }));
 
@@ -396,6 +436,7 @@ export class AiChatService {
         acText: cachedEntry?.acText,
         profileId: cachedEntry?.profileId,
       },
+      resolved,
     )) {
       if (event.type === 'token') {
         fullReply += event.data.text;
@@ -433,12 +474,15 @@ export class AiChatService {
         references: doneData?.references?.length ? doneData.references : null,
         knowledgeReferences: doneData?.knowledgeReferences?.length ? doneData.knowledgeReferences : null,
         promptVersion: PROMPT_VERSION,
+        usedLlmModelCardId: resolved.snapshot.modelCardId,
+        usedLlmProvider: resolved.snapshot.provider,
+        usedLlmModelCardLabel: resolved.snapshot.displayName,
       }),
     );
 
     await this.sessionRepo.update(sessionId, { updatedAt: new Date() });
     if (!session.title) {
-      this.chatGraph.generateTitle(content, fullReply).then((title) => {
+      this.chatGraph.generateTitle(sessionId, userId, content, fullReply).then((title) => {
         if (title) this.sessionRepo.update(sessionId, { title });
       });
     }
@@ -459,14 +503,31 @@ export class AiChatService {
     userId: number,
     decision: 'approved' | 'rejected',
   ): AsyncGenerator<StreamEvent> {
+    if (!this.chatGraph.isReady) {
+      yield { type: 'error', data: { message: 'AI chat is still initializing' } };
+      return;
+    }
+    if (!(await this.llmModelCards.isChatLlmAvailable())) {
+      yield {
+        type: 'error',
+        data: {
+          message:
+            'AI chat is not configured. Set a platform default model card and provider API keys, or set GOOGLE_API_KEY as a fallback.',
+        },
+      };
+      return;
+    }
+
     const session = await this.sessionRepo.findOne({ where: { id: sessionId } });
     if (!session) { yield { type: 'error', data: { message: 'Session not found' } }; return; }
     if (session.userId !== userId) { yield { type: 'error', data: { message: 'Not your session' } }; return; }
 
+    const resolved = await this.llmModelCards.resolveForChat(session, userId);
+
     let fullReply = '';
     let doneData: Omit<SendMessageResult, 'reply'> | null = null;
 
-    for await (const event of this.chatGraph.resume(sessionId, decision)) {
+    for await (const event of this.chatGraph.resume(sessionId, decision, resolved, userId)) {
       if (event.type === 'token') {
         fullReply += event.data.text;
         yield event;
@@ -487,6 +548,9 @@ export class AiChatService {
         references: doneData.references?.length ? doneData.references : null,
         knowledgeReferences: doneData.knowledgeReferences?.length ? doneData.knowledgeReferences : null,
         promptVersion: PROMPT_VERSION,
+        usedLlmModelCardId: resolved.snapshot.modelCardId,
+        usedLlmProvider: resolved.snapshot.provider,
+        usedLlmModelCardLabel: resolved.snapshot.displayName,
       }),
     );
 
@@ -575,6 +639,7 @@ export class AiChatService {
     id: s.id,
     projectId: s.projectId,
     title: s.title,
+    selectedModelCardId: s.selectedModelCardId ?? null,
     createdAt: s.createdAt,
     updatedAt: s.updatedAt,
   });
@@ -588,6 +653,9 @@ export class AiChatService {
       knowledgeReferences: m.knowledgeReferences,
       createdAt: m.createdAt,
       feedback: feedbackMap?.get(m.id) ?? null,
+      usedLlmModelCardId: m.usedLlmModelCardId,
+      usedLlmProvider: m.usedLlmProvider,
+      usedLlmModelCardLabel: m.usedLlmModelCardLabel,
     };
   }
 }

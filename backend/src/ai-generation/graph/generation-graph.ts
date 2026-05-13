@@ -1,6 +1,6 @@
 import { Logger } from '@nestjs/common';
 import { StateGraph, START, END } from '@langchain/langgraph';
-import { ChatGoogleGenerativeAI } from '@langchain/google-genai';
+import type { BaseChatModel } from '@langchain/core/language_models/chat_models';
 import { EmbeddingService } from '../../embedding/embedding.service';
 import { ProductKnowledgeService } from '../../product-knowledge/product-knowledge.service';
 import { FoldersService } from '../../folders/folders.service';
@@ -22,7 +22,7 @@ export interface GenerationGraphServices {
   knowledgeService: ProductKnowledgeService;
   foldersService: FoldersService;
   profilesService: GenerationProfilesService;
-  llm: ChatGoogleGenerativeAI;
+  resolveLlm: (state: GenerationState) => Promise<BaseChatModel>;
 }
 
 const logger = new Logger('GenerationGraph');
@@ -31,7 +31,7 @@ function buildGraph(
   services: GenerationGraphServices,
   promptBuilder: (state: GenerationState) => string,
 ) {
-  const { embeddingService, knowledgeService, llm } = services;
+  const { embeddingService, knowledgeService, resolveLlm } = services;
 
   async function fetchContext(state: GenerationState): Promise<Partial<GenerationState>> {
     const [similar, knowledgeChunks] = await Promise.all([
@@ -53,6 +53,7 @@ function buildGraph(
   }
 
   async function generate(state: GenerationState): Promise<Partial<GenerationState>> {
+    const llm = await resolveLlm(state);
     const prompt = promptBuilder(state);
     const response = await llm.invoke(prompt);
     const rawText = typeof response.content === 'string' ? response.content : '';
@@ -73,6 +74,7 @@ function buildGraph(
   }
 
   async function validateAndRepair(state: GenerationState): Promise<Partial<GenerationState>> {
+    const llm = await resolveLlm(state);
     const validated: ProposedTestCase[] = [];
 
     for (const tc of state.proposals) {

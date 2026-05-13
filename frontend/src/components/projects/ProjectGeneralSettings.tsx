@@ -19,6 +19,7 @@ export default function ProjectGeneralSettings({ projectId }: { projectId: numbe
   const [success, setSuccess] = useState<string | null>(null);
 
   const [projectName, setProjectName] = useState('');
+  const [projectDescription, setProjectDescription] = useState('');
   const [tcPrefix, setTcPrefix] = useState('');
   const [deleteConfirmText, setDeleteConfirmText] = useState('');
   const [deleteError, setDeleteError] = useState<string | null>(null);
@@ -43,6 +44,7 @@ export default function ProjectGeneralSettings({ projectId }: { projectId: numbe
       .get(projectId)
       .then((res) => {
         setProjectName(res.data.name ?? '');
+        setProjectDescription(res.data.description ?? '');
         setTcPrefix(res.data.tcPrefix ?? '');
       })
       .catch((e: unknown) => {
@@ -57,6 +59,7 @@ export default function ProjectGeneralSettings({ projectId }: { projectId: numbe
     setSuccess(null);
 
     const name = projectName.trim();
+    const description = projectDescription.trim();
     if (!name) {
       setError('Project name is required.');
       return;
@@ -70,10 +73,12 @@ export default function ProjectGeneralSettings({ projectId }: { projectId: numbe
     try {
       await projectsApi.update(projectId, {
         name,
+        description,
         tcPrefix: tcPrefixNormalized || null,
       });
       refreshProjects();
       setProjectName(name);
+      setProjectDescription(description);
       setTcPrefix(tcPrefixNormalized);
       setSuccess('Project settings updated.');
     } catch (e: unknown) {
@@ -143,6 +148,23 @@ export default function ProjectGeneralSettings({ projectId }: { projectId: numbe
               onChange={(e) => setProjectName(e.target.value)}
               placeholder="Project name"
               className="h-[44px] w-full rounded-[var(--rounded-md)] border border-[var(--hairline)] bg-[var(--surface-card)] px-4 py-3 text-[var(--body-md)] text-[var(--ink)] placeholder:text-[var(--muted-soft)] outline-none focus:border-[var(--hairline-strong)]"
+            />
+          </div>
+
+          <div>
+            <label
+              htmlFor="project-description"
+              className="mb-2 block text-[var(--title-sm)] font-semibold leading-[1.4] text-[var(--ink)]"
+            >
+              Project Description
+            </label>
+            <textarea
+              id="project-description"
+              value={projectDescription}
+              onChange={(e) => setProjectDescription(e.target.value)}
+              placeholder="Optional description"
+              rows={4}
+              className="w-full rounded-[var(--rounded-md)] border border-[var(--hairline)] bg-[var(--surface-card)] px-4 py-3 text-[var(--body-md)] text-[var(--ink)] placeholder:text-[var(--muted-soft)] outline-none focus:border-[var(--hairline-strong)]"
             />
           </div>
 

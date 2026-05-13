@@ -206,3 +206,29 @@ Current docs generation flow is not explicit/repeatable, and generated output ap
 1. Run generator script.
 2. Confirm `backend/openapi.yaml` includes response schemas across sample endpoints.
 3. Verify Scalar `/reference` renders updated responses.
+
+---
+
+## Task: Sync DESIGN.md typography scale with frontend/src/app/globals.css
+
+RequestFeedback = true
+
+### Problem
+`frontend/src/app/globals.css` typography token sizes were resized, but `DESIGN.md` still documents the old text scale in its `typography` token block and hierarchy table.
+
+### Proposed Solution
+1. Update `DESIGN.md` `typography:` token values to match current `:root` typography sizes in `frontend/src/app/globals.css`.
+2. Keep non-size properties (weights, line heights, spacing, usage notes) unchanged unless they directly conflict with the resized scale.
+3. Update the typography hierarchy table sizes so design documentation and implementation are aligned.
+
+### Files to Modify
+- `DESIGN.md`
+
+### Validation (post-approval)
+1. Compare `DESIGN.md` typography sizes against `frontend/src/app/globals.css` `:root` tokens:
+   - `--display-mega`, `--display-lg`, `--display-md`, `--display-sm`
+   - `--title-md`, `--title-sm`
+   - `--body-md`, `--body-tracked`, `--body-sm`
+   - `--caption`, `--caption-uppercase`
+   - `--code-size`, `--button-size`, `--nav-link-size`
+2. Confirm all size values match exactly.

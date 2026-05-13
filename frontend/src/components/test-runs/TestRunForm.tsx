@@ -2,8 +2,9 @@
 
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import type { Folder, TestCase, TestSuite } from '@/types';
+import type { Folder, TestCase, TestSuite, TestSuiteWorkflow, TestSuiteBambooPlan } from '@/types';
 import { testRunsApi } from '@/lib/api/test-runs';
+import { testSuitePlansApi } from '@/lib/api/test-suite-plans';
 import Button from '@/components/ui/Button';
 import Input from '@/components/ui/Input';
 import {
@@ -34,7 +35,10 @@ export default function TestRunForm({ projectId, folders, testCases, testSuites 
   const [testSuiteId, setTestSuiteId] = useState<number | undefined>(defaultSuiteId);
   const [branch, setBranch] = useState('main');
   const [commit, setCommit] = useState('');
-  const [bambooPlanKey, setBambooPlanKey] = useState('');
+  const [workflows, setWorkflows] = useState<TestSuiteWorkflow[]>([]);
+  const [bambooPlans, setBambooPlans] = useState<TestSuiteBambooPlan[]>([]);
+  const [testSuiteWorkflowId, setTestSuiteWorkflowId] = useState<number | undefined>(undefined);
+  const [testSuiteBambooPlanId, setTestSuiteBambooPlanId] = useState<number | undefined>(undefined);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -49,6 +53,36 @@ export default function TestRunForm({ projectId, folders, testCases, testSuites 
     const allowedIds = new Set(suiteTestCases.map((tc) => tc.id));
     setSelectedIds((prev) => prev.filter((id) => allowedIds.has(id)));
   }, [testSuiteId]);
+
+  useEffect(() => {
+    async function loadOptions() {
+      if (!testSuiteId || executionMode !== 'automated') {
+        setWorkflows([]);
+        setBambooPlans([]);
+        setTestSuiteWorkflowId(undefined);
+        setTestSuiteBambooPlanId(undefined);
+        return;
+      }
+      try {
+        const [wfRes, bpRes] = await Promise.all([
+          testSuitePlansApi.listWorkflows(projectId, testSuiteId),
+          testSuitePlansApi.listBambooPlans(projectId, testSuiteId),
+        ]);
+        setWorkflows(wfRes.data);
+        setBambooPlans(bpRes.data);
+        const defaultWorkflow = wfRes.data.find((w) => w.isDefault) ?? wfRes.data[0];
+        const defaultPlan = bpRes.data.find((p) => p.isDefault) ?? bpRes.data[0];
+        setTestSuiteWorkflowId(defaultWorkflow?.id);
+        setTestSuiteBambooPlanId(defaultPlan?.id);
+      } catch {
+        setWorkflows([]);
+        setBambooPlans([]);
+        setTestSuiteWorkflowId(undefined);
+        setTestSuiteBambooPlanId(undefined);
+      }
+    }
+    loadOptions();
+  }, [projectId, testSuiteId, executionMode]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -66,10 +100,6 @@ export default function TestRunForm({ projectId, folders, testCases, testSuites 
       const scopeFilter = {
         ...baseScopeFilter,
         integrationProvider: executionMode === 'automated' ? integrationProvider : undefined,
-        bambooPlanKey:
-          executionMode === 'automated' && integrationProvider === 'bamboo' && bambooPlanKey.trim()
-            ? bambooPlanKey.trim()
-            : undefined,
       };
 
       const res = await testRunsApi.create(projectId, {
@@ -77,6 +107,14 @@ export default function TestRunForm({ projectId, folders, testCases, testSuites 
         description: description.trim() || undefined,
         testCaseIds: scopeType === 'full' ? suiteTestCases.map((tc) => tc.id) : selectedIds,
         testSuiteId,
+        testSuiteWorkflowId:
+          executionMode === 'automated' && integrationProvider === 'github'
+            ? testSuiteWorkflowId
+            : undefined,
+        testSuiteBambooPlanId:
+          executionMode === 'automated' && integrationProvider === 'bamboo'
+            ? testSuiteBambooPlanId
+            : undefined,
         executionMode,
         scope: scopeType === 'full' ? 'full' : 'subset',
         scopeFilter,
@@ -259,13 +297,23 @@ export default function TestRunForm({ projectId, folders, testCases, testSuites 
             <>
               <div className="space-y-1">
                 <label className="block text-[var(--title-sm)] font-semibold leading-[1.4] text-[var(--ink)]">
-                  Bamboo Plan Key (optional)
+                  Bamboo Plan
                 </label>
-                <Input
-                  value={bambooPlanKey}
-                  onChange={(e) => setBambooPlanKey(e.target.value)}
-                  placeholder="e.g. QASORT-RASE"
-                />
+                <Select
+                  value={testSuiteBambooPlanId ? String(testSuiteBambooPlanId) : ''}
+                  onValueChange={(v) => setTestSuiteBambooPlanId(v ? Number(v) : undefined)}
+                >
+                  <SelectTrigger className="w-full h-9 bg-[var(--card)]">
+                    <SelectValue placeholder="Select bamboo plan…" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {bambooPlans.map((plan) => (
+                      <SelectItem key={plan.id} value={String(plan.id)}>
+                        {plan.name} ({plan.planKey})
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
               </div>
               <div className="rounded-[var(--rounded-md)] border border-[var(--hairline)] bg-[var(--canvas-soft)] px-3 py-2 text-[var(--body-sm)] text-[var(--body)]">
                 <p>
@@ -301,6 +349,28 @@ export default function TestRunForm({ projectId, folders, testCases, testSuites 
               </div>
             </>
           )}
+          {integrationProvider === 'github' && (
+            <div className="space-y-1">
+              <label className="block text-[var(--title-sm)] font-semibold leading-[1.4] text-[var(--ink)]">
+                Workflow
+              </label>
+              <Select
+                value={testSuiteWorkflowId ? String(testSuiteWorkflowId) : ''}
+                onValueChange={(v) => setTestSuiteWorkflowId(v ? Number(v) : undefined)}
+              >
+                <SelectTrigger className="w-full h-9 bg-[var(--card)]">
+                  <SelectValue placeholder="Select workflow…" />
+                </SelectTrigger>
+                <SelectContent>
+                  {workflows.map((workflow) => (
+                    <SelectItem key={workflow.id} value={String(workflow.id)}>
+                      {workflow.name} ({workflow.workflowFile})
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+          )}
         </>
       )}
 
@@ -323,7 +393,17 @@ export default function TestRunForm({ projectId, folders, testCases, testSuites 
       )}
 
       <div className="flex gap-3 pt-2">
-        <Button type="submit" disabled={saving || !name.trim() || !testSuiteId} data-testid="test-run-form-submit">
+        <Button
+          type="submit"
+          disabled={
+            saving ||
+            !name.trim() ||
+            !testSuiteId ||
+            (executionMode === 'automated' && integrationProvider === 'github' && !testSuiteWorkflowId) ||
+            (executionMode === 'automated' && integrationProvider === 'bamboo' && !testSuiteBambooPlanId)
+          }
+          data-testid="test-run-form-submit"
+        >
           {saving ? 'Creating…' : 'Create Test Run'}
         </Button>
         <Button

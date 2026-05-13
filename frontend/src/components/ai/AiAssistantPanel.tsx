@@ -1,9 +1,11 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type MouseEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, type ChangeEvent, type KeyboardEvent, type MouseEvent } from 'react';
 import { usePathname } from 'next/navigation';
 import { useAppStore } from '@/store';
 import { aiChatApi, streamMessage, resumeSession } from '@/lib/api/ai-chat';
+import { llmModelCardsApi } from '@/lib/api/llm-model-cards';
+import type { LlmModelCardCatalogResponse } from '@/types';
 import type {
   ChatMessage,
   ChatSession,
@@ -46,6 +48,26 @@ export default function AiAssistantPanel() {
   const [pendingTestCaseUpdateMap, setPendingTestCaseUpdateMap] = useState<Map<number, PendingTestCaseUpdatePayload>>(new Map());
   const [regeneratingMessageId, setRegeneratingMessageId] = useState<number | null>(null);
   const [interruptedSession, setInterruptedSession] = useState<{ sessionId: number; payload: PendingProposalsPayload; messageId: number } | null>(null);
+  const [modelCatalog, setModelCatalog] = useState<LlmModelCardCatalogResponse | null>(null);
+  const [modelSelectBusy, setModelSelectBusy] = useState(false);
+  /** True while creating the empty session for "+ New" so model picker and send can bind to a session id immediately. */
+  const [newChatSessionPending, setNewChatSessionPending] = useState(false);
+
+  useEffect(() => {
+    if (!open || view !== 'chat') return;
+    let cancelled = false;
+    llmModelCardsApi
+      .getCatalog()
+      .then((r) => {
+        if (!cancelled) setModelCatalog(r.data);
+      })
+      .catch(() => {
+        if (!cancelled) setModelCatalog(null);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [open, view]);
 
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
@@ -110,14 +132,25 @@ export default function AiAssistantPanel() {
     }
   }, [resetChatState]);
 
-  const startNewChat = useCallback(() => {
-    setActiveSession(null);
+  const startNewChat = useCallback(async () => {
+    if (!projectId) return;
     resetChatState();
     setView('chat');
-  }, [resetChatState]);
+    setActiveSession(null);
+    setNewChatSessionPending(true);
+    try {
+      const sessionRes = await aiChatApi.createSession(projectId);
+      setActiveSession(sessionRes.data);
+      setSessions((prev) => [sessionRes.data, ...prev]);
+    } catch {
+      setActiveSession(null);
+    } finally {
+      setNewChatSessionPending(false);
+    }
+  }, [projectId, resetChatState]);
 
   const sendMessage = useCallback(async (text: string) => {
-    if (!text.trim() || !projectId || loading) return;
+    if (!text.trim() || !projectId || loading || newChatSessionPending) return;
 
     const trimmed = text.trim();
     setInput('');
@@ -250,7 +283,7 @@ export default function AiAssistantPanel() {
       setLoading(false);
       setStreamingStatus(null);
     }
-  }, [activeSession, loading, pathname, projectId, testCaseId]);
+  }, [activeSession, loading, newChatSessionPending, pathname, projectId, testCaseId]);
 
   const handleDelete = useCallback(async (sessionId: number, event: MouseEvent) => {
     event.stopPropagation();
@@ -405,6 +438,25 @@ export default function AiAssistantPanel() {
     }
   }, [input, sendMessage]);
 
+  const handleSessionModelChange = useCallback(
+    async (event: ChangeEvent<HTMLSelectElement>) => {
+      if (!activeSession?.id) return;
+      const value = event.target.value;
+      const selectedModelCardId = value === '' ? null : Number(value);
+      setModelSelectBusy(true);
+      try {
+        const res = await aiChatApi.patchSession(activeSession.id, { selectedModelCardId });
+        setActiveSession(res.data);
+        setSessions((prev) => prev.map((s) => (s.id === res.data.id ? { ...s, ...res.data } : s)));
+      } catch {
+        /* silent */
+      } finally {
+        setModelSelectBusy(false);
+      }
+    },
+    [activeSession],
+  );
+
   if (!projectId) return null;
 
   const panelContainerClass = cn(
@@ -453,10 +505,12 @@ export default function AiAssistantPanel() {
               <div className="flex shrink-0 items-center gap-0.5">
                 {view === 'list' && (
                   <button
-                    onClick={startNewChat}
-                    className="mr-1 rounded-md px-2 py-1 text-[13px] font-medium text-[var(--accent)] hover:bg-[var(--accent)]/10 hover:text-[var(--primary-active)]"
+                    type="button"
+                    disabled={newChatSessionPending}
+                    onClick={() => void startNewChat()}
+                    className="mr-1 rounded-md px-2 py-1 text-[13px] font-medium text-[var(--accent)] hover:bg-[var(--accent)]/10 hover:text-[var(--primary-active)] disabled:opacity-50"
                   >
-                    + New
+                    {newChatSessionPending ? '…' : '+ New'}
                   </button>
                 )}
                 {mode !== 'float' && (
@@ -514,7 +568,8 @@ export default function AiAssistantPanel() {
                 sessions={sessions}
                 sessionsLoading={sessionsLoading}
                 deletingId={deletingId}
-                onStartNewChat={startNewChat}
+                newChatPending={newChatSessionPending}
+                onStartNewChat={() => void startNewChat()}
                 onOpenSession={openSession}
                 onDelete={handleDelete}
               />
@@ -650,7 +705,40 @@ export default function AiAssistantPanel() {
                 <div ref={messagesEndRef} />
               </div>
 
-              <div className="shrink-0 border-t border-[var(--border)] px-3 py-3">
+              <div className="shrink-0 border-t border-[var(--border)] bg-[var(--surface-card)] px-3 py-3">
+                {modelCatalog && (
+                  <div className="mb-2 flex min-w-0 items-center gap-2">
+                    <label htmlFor="ai-assistant-model" className="shrink-0 text-[11px] font-medium text-[var(--muted-foreground)]">
+                      Model
+                    </label>
+                    <select
+                      id="ai-assistant-model"
+                      title="Applies to your next assistant reply. You can change this at any time between messages."
+                      disabled={modelSelectBusy || !activeSession?.id || loading || newChatSessionPending}
+                      className="min-w-0 flex-1 rounded-md border border-[var(--border)] bg-[var(--surface-200)] px-2 py-1.5 text-[12px] text-[var(--foreground)] outline-none focus:border-[var(--accent)] disabled:cursor-not-allowed disabled:opacity-60"
+                      value={activeSession?.selectedModelCardId ?? ''}
+                      onChange={(e) => void handleSessionModelChange(e)}
+                    >
+                      <option value="">
+                        Platform default
+                        {modelCatalog.defaultSystemModelCardId ? '' : ' (Gemini via env if configured)'}
+                      </option>
+                      {modelCatalog.cards
+                        .filter((c) => c.supportsChatTools)
+                        .map((c) => (
+                          <option key={c.id} value={c.id}>
+                            {c.displayName} ({c.provider}
+                            {c.model ? ` · ${c.model}` : ''}
+                            {c.isDefault ? ' · default' : ''}
+                            {c.kind === 'personal' ? ' · yours' : ''})
+                          </option>
+                        ))}
+                    </select>
+                  </div>
+                )}
+                {newChatSessionPending && (
+                  <p className="mb-2 text-[11px] text-[var(--muted-foreground)]">Preparing chat…</p>
+                )}
                 <div className="flex items-end gap-2 rounded-xl border border-[var(--border)] bg-[var(--surface-200)] px-3 py-2 transition-colors focus-within:border-[var(--hairline-strong)]">
                   <textarea
                     ref={inputRef}
@@ -659,7 +747,7 @@ export default function AiAssistantPanel() {
                     onChange={(event) => setInput(event.target.value)}
                     onKeyDown={handleKeyDown}
                     placeholder={interruptedSession ? 'Review the proposals above before continuing…' : 'Ask anything or paste AC to generate test cases…'}
-                    disabled={loading || !!interruptedSession}
+                    disabled={loading || !!interruptedSession || newChatSessionPending}
                     className="max-h-24 flex-1 resize-none overflow-y-auto bg-transparent text-sm leading-5 text-[var(--foreground)] outline-none placeholder:text-[var(--muted-foreground)]"
                     style={{ height: '20px' }}
                     onInput={(event) => {
@@ -670,7 +758,7 @@ export default function AiAssistantPanel() {
                   />
                   <button
                     onClick={() => sendMessage(input)}
-                    disabled={!input.trim() || loading || !!interruptedSession}
+                    disabled={!input.trim() || loading || !!interruptedSession || newChatSessionPending}
                     className="shrink-0 text-[var(--accent)] transition-colors hover:text-[var(--primary-active)] disabled:text-[var(--muted-soft)]"
                   >
                     <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">

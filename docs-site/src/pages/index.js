@@ -10,17 +10,22 @@ import styles from './index.module.css';
 function HomepageHeader() {
   const {siteConfig} = useDocusaurusContext();
   return (
-    <header className={clsx('hero hero--primary', styles.heroBanner)}>
+    <header className={styles.heroBanner}>
       <div className="container">
-        <Heading as="h1" className="hero__title">
+        <Heading as="h1" className={styles.heroTitle}>
           {siteConfig.title}
         </Heading>
-        <p className="hero__subtitle">{siteConfig.tagline}</p>
+        <p className={styles.heroSubtitle}>{siteConfig.tagline}</p>
         <div className={styles.buttons}>
           <Link
-            className="button button--secondary button--lg"
+            className={styles.ctaPrimary}
             to="/intro">
-            Getting Started - 5min ⏱️
+            Get Started
+          </Link>
+          <Link
+            className={styles.ctaSecondary}
+            to="/intro">
+            Browse Guides
           </Link>
         </div>
       </div>
@@ -33,23 +38,40 @@ export default function Home() {
   return (
     <Layout
       title={siteConfig.title}
-      description="Current documentation for the Testsaurus workspace">
+      description="Documentation for the Testsaurus workspace">
       <HomepageHeader />
       <main>
-        <section className="container padding-vert--xl">
-          <div className="row">
-            <div className="col col--4">
-              <h3>Comprehensive Documentation</h3>
-              <p>Everything you need to know about setting up and using Testsaurus.</p>
+        <section className={styles.featuresSection}>
+          <div className="container">
+            <div className="row">
+              <div className="col col--4 margin-bottom--lg">
+                <div className={styles.featureCard}>
+                  <h3>Comprehensive Documentation</h3>
+                  <p>Everything you need to know about setting up and using Testsaurus.</p>
+                </div>
+              </div>
+              <div className="col col--4 margin-bottom--lg">
+                <div className={styles.featureCard}>
+                  <h3>AI-Powered Features</h3>
+                  <p>Learn how Gemini-backed generation, product knowledge retrieval, and AI chat work today.</p>
+                </div>
+              </div>
+              <div className="col col--4 margin-bottom--lg">
+                <div className={styles.featureCard}>
+                  <h3>Developer Guides</h3>
+                  <p>Contribution guidelines, infrastructure setup, and API references.</p>
+                </div>
+              </div>
             </div>
-            <div className="col col--4">
-              <h3>AI-Powered Features</h3>
-              <p>Learn how Gemini-backed generation, product knowledge retrieval, and AI chat work today.</p>
-            </div>
-            <div className="col col--4">
-              <h3>Developer Guides</h3>
-              <p>Contribution guidelines, infrastructure setup, and API references.</p>
-            </div>
+          </div>
+        </section>
+
+        <section className={styles.ctaBand}>
+          <div className="container">
+            <h2>Ready to streamline your QA workflow?</h2>
+            <Link className={styles.ctaPrimary} to="/intro">
+              Read the Docs
+            </Link>
           </div>
         </section>
       </main>

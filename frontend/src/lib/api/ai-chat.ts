@@ -20,6 +20,7 @@ export interface ChatSession {
   id: number;
   projectId: number;
   title: string | null;
+  selectedModelCardId: number | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -32,6 +33,9 @@ export interface ChatMessage {
   knowledgeReferences: KnowledgeReference[] | null;
   createdAt: string;
   feedback: 'thumbs_up' | 'thumbs_down' | null;
+  usedLlmModelCardId?: number | null;
+  usedLlmProvider?: string | null;
+  usedLlmModelCardLabel?: string | null;
 }
 
 export interface SessionWithMessages extends ChatSession {
@@ -208,6 +212,9 @@ export const aiChatApi = {
 
   deleteSession: (sessionId: number) =>
     api.delete<void>(`/ai/sessions/${sessionId}`),
+
+  patchSession: (sessionId: number, body: { selectedModelCardId: number | null }) =>
+    api.patch<ApiResponse<ChatSession>>(`/ai/sessions/${sessionId}`, body),
 
   sendMessage: (
     sessionId: number,

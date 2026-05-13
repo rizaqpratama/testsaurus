@@ -58,6 +58,8 @@ export const testRunsApi = {
       description?: string;
       testCaseIds: number[];
       testSuiteId?: number;
+      testSuiteWorkflowId?: number;
+      testSuiteBambooPlanId?: number;
       executionMode?: 'manual' | 'automated';
       scope?: 'full' | 'subset';
       scopeFilter?: Record<string, unknown>;

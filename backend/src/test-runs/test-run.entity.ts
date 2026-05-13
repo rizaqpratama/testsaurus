@@ -12,6 +12,8 @@ import { Project } from '../projects/project.entity';
 import { TestRunItem } from './test-run-item.entity';
 import { TestRunStatus } from '@testsaurus/shared';
 import { TestSuite } from '../test-suites/test-suite.entity';
+import { TestSuiteWorkflow } from '../test-suites/test-suite-workflow.entity';
+import { TestSuiteBambooPlan } from '../test-suites/test-suite-bamboo-plan.entity';
 
 @Entity('test_runs')
 export class TestRun {
@@ -40,6 +42,20 @@ export class TestRun {
   @ManyToOne(() => TestSuite, { onDelete: 'SET NULL', eager: false, nullable: true })
   @JoinColumn({ name: 'testSuiteId' })
   testSuite: TestSuite | null;
+
+  @Column({ nullable: true })
+  testSuiteWorkflowId: number | null;
+
+  @ManyToOne(() => TestSuiteWorkflow, { onDelete: 'SET NULL', eager: false, nullable: true })
+  @JoinColumn({ name: 'testSuiteWorkflowId' })
+  testSuiteWorkflow: TestSuiteWorkflow | null;
+
+  @Column({ nullable: true })
+  testSuiteBambooPlanId: number | null;
+
+  @ManyToOne(() => TestSuiteBambooPlan, { onDelete: 'SET NULL', eager: false, nullable: true })
+  @JoinColumn({ name: 'testSuiteBambooPlanId' })
+  testSuiteBambooPlan: TestSuiteBambooPlan | null;
 
   @Column({ default: 'manual' })
   executionMode: 'manual' | 'automated';
