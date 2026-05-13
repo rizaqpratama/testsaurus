@@ -6,6 +6,13 @@ import type { Folder, TestCase, TestSuite } from '@/types';
 import { testRunsApi } from '@/lib/api/test-runs';
 import Button from '@/components/ui/Button';
 import Input from '@/components/ui/Input';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/Select';
 import TestCaseSelector from './TestCaseSelector';
 
 interface Props {
@@ -54,8 +61,8 @@ export default function TestRunForm({ projectId, folders, testCases, testSuites 
     setError(null);
     try {
       const baseScopeFilter = scopeType === 'full'
-        ? { type: 'full' }
-        : { type: 'explicit', testCaseIds: selectedIds };
+        ? {}
+        : { testCaseIds: selectedIds };
       const scopeFilter = {
         ...baseScopeFilter,
         integrationProvider: executionMode === 'automated' ? integrationProvider : undefined,
@@ -122,17 +129,21 @@ export default function TestRunForm({ projectId, folders, testCases, testSuites 
         <label className="block text-[var(--title-sm)] font-semibold leading-[1.4] text-[var(--ink)]">
           Test Suite
         </label>
-        <select
-          value={testSuiteId ?? ''}
-          onChange={(e) => setTestSuiteId(e.target.value ? Number(e.target.value) : undefined)}
-          className="w-full rounded-lg border border-input bg-transparent px-3 py-2 text-sm"
+        <Select
+          value={testSuiteId ? String(testSuiteId) : ''}
+          onValueChange={(v) => setTestSuiteId(v ? Number(v) : undefined)}
         >
-          {testSuites.map((suite) => (
-            <option key={suite.id} value={suite.id}>
-              {suite.name}
-            </option>
-          ))}
-        </select>
+          <SelectTrigger className="w-full h-9 bg-[var(--card)]">
+            <SelectValue placeholder="Select test suite…" />
+          </SelectTrigger>
+          <SelectContent>
+            {testSuites.map((suite) => (
+              <SelectItem key={suite.id} value={String(suite.id)}>
+                {suite.name}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
       </div>
 
       <div className="space-y-1">

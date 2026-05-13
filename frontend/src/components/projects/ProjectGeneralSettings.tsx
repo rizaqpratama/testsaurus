@@ -1,14 +1,17 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
+import { useRouter } from 'next/navigation';
 import Button from '@/components/ui/Button';
+import ConfirmDialog from '@/components/ui/ConfirmDialog';
 import { projectsApi } from '@/lib/api/projects';
 import { useAppStore } from '@/store';
 
 const TC_PREFIX_REGEX = /^[A-Z0-9]{1,10}$/;
 
 export default function ProjectGeneralSettings({ projectId }: { projectId: number }) {
-  const { refreshProjects } = useAppStore();
+  const router = useRouter();
+  const { refreshProjects, setActiveProject } = useAppStore();
 
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -17,6 +20,10 @@ export default function ProjectGeneralSettings({ projectId }: { projectId: numbe
 
   const [projectName, setProjectName] = useState('');
   const [tcPrefix, setTcPrefix] = useState('');
+  const [deleteConfirmText, setDeleteConfirmText] = useState('');
+  const [deleteError, setDeleteError] = useState<string | null>(null);
+  const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
+  const [deleting, setDeleting] = useState(false);
 
   const tcPrefixNormalized = useMemo(() => tcPrefix.trim().toUpperCase(), [tcPrefix]);
 
@@ -25,6 +32,11 @@ export default function ProjectGeneralSettings({ projectId }: { projectId: numbe
     if (TC_PREFIX_REGEX.test(tcPrefixNormalized)) return null;
     return 'TC Ref prefix must be 1-10 uppercase alphanumeric characters.';
   }, [tcPrefixNormalized]);
+
+  const deleteConfirmationMatches = useMemo(() => {
+    const targetName = projectName.trim();
+    return targetName.length > 0 && deleteConfirmText.trim() === targetName;
+  }, [deleteConfirmText, projectName]);
 
   useEffect(() => {
     projectsApi
@@ -71,6 +83,32 @@ export default function ProjectGeneralSettings({ projectId }: { projectId: numbe
     }
   }
 
+  function handleDeleteIntent() {
+    setDeleteError(null);
+    if (!deleteConfirmationMatches) {
+      setDeleteError(`Type "${projectName.trim()}" to enable project deletion.`);
+      return;
+    }
+    setDeleteConfirmOpen(true);
+  }
+
+  async function handleDeleteProject() {
+    setDeleteError(null);
+    setDeleting(true);
+    try {
+      await projectsApi.delete(projectId);
+      setActiveProject(null);
+      refreshProjects();
+      setDeleteConfirmOpen(false);
+      router.push('/projects');
+      router.refresh();
+    } catch (e: unknown) {
+      setDeleteError(e instanceof Error ? e.message : 'Failed to delete project.');
+    } finally {
+      setDeleting(false);
+    }
+  }
+
   if (loading) return <div className="p-8 text-[var(--body)]">Loading...</div>;
 
   return (
@@ -81,7 +119,7 @@ export default function ProjectGeneralSettings({ projectId }: { projectId: numbe
         </h2>
 
         {error && (
-          <div className="mb-4 mt-4 rounded-[var(--rounded-md)] border border-[var(--semantic-error)]/25 bg-[var(--semantic-error)]/10 px-3 py-2 text-[var(--body-sm)] text-[var(--semantic-error)]">
+          <div className="mb-4 mt-4 rounded-[var(--rounded-md)] border border-[var(--destructive)]/25 bg-[var(--destructive)]/10 px-3 py-2 text-[var(--body-sm)] text-[var(--destructive)]">
             {error}
           </div>
         )}
@@ -126,7 +164,7 @@ export default function ProjectGeneralSettings({ projectId }: { projectId: numbe
             <p className="mt-1 text-[var(--caption)] text-[var(--muted)]">
               Optional. If set, test case references will look like <span className="font-mono">{tcPrefixNormalized || 'TC'}-1</span>.
             </p>
-            {tcPrefixError && <p className="mt-1 text-[var(--caption)] text-[var(--semantic-error)]">{tcPrefixError}</p>}
+            {tcPrefixError && <p className="mt-1 text-[var(--caption)] text-[var(--destructive)]">{tcPrefixError}</p>}
           </div>
 
           <div className="flex justify-end">
@@ -136,6 +174,55 @@ export default function ProjectGeneralSettings({ projectId }: { projectId: numbe
           </div>
         </form>
       </section>
+
+      <section className="rounded-[var(--rounded-lg)] border border-[var(--destructive)]/25 bg-[var(--destructive)]/10 p-6">
+        <h2 className="font-display text-[var(--display-sm)] font-normal leading-[1.3] tracking-[-0.11px] text-[var(--ink)]">
+          Danger Zone
+        </h2>
+        <p className="mt-2 text-[var(--body-md)] text-[var(--body)]">
+          Deleting this project permanently removes all related data. This action cannot be undone.
+        </p>
+
+        {deleteError && (
+          <div className="mb-4 mt-4 rounded-[var(--rounded-md)] border border-[var(--destructive)]/25 bg-[var(--destructive)]/10 px-3 py-2 text-[var(--body-sm)] text-[var(--destructive)]">
+            {deleteError}
+          </div>
+        )}
+
+        <div className="mt-5">
+          <label
+            htmlFor="delete-project-confirm"
+            className="mb-2 block text-[var(--title-sm)] font-semibold leading-[1.4] text-[var(--ink)]"
+          >
+            Type project name to confirm
+          </label>
+          <input
+            id="delete-project-confirm"
+            value={deleteConfirmText}
+            onChange={(e) => setDeleteConfirmText(e.target.value)}
+            placeholder={projectName.trim()}
+            className="h-[44px] w-full rounded-[var(--rounded-md)] border border-[var(--hairline)] bg-[var(--surface-card)] px-4 py-3 text-[var(--body-md)] text-[var(--ink)] placeholder:text-[var(--muted-soft)] outline-none focus:border-[var(--hairline-strong)]"
+          />
+        </div>
+
+        <div className="mt-5 flex justify-end">
+          <Button type="button" variant="destructive" onClick={handleDeleteIntent} disabled={deleting}>
+            Delete Project
+          </Button>
+        </div>
+      </section>
+
+      <ConfirmDialog
+        open={deleteConfirmOpen}
+        title="Delete Project"
+        description="This will permanently delete the project and all related data."
+        confirmLabel="Delete Project"
+        loading={deleting}
+        onConfirm={handleDeleteProject}
+        onCancel={() => {
+          if (!deleting) setDeleteConfirmOpen(false);
+        }}
+      />
     </div>
   );
 }
