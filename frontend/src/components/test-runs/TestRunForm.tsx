@@ -21,11 +21,13 @@ export default function TestRunForm({ projectId, folders, testCases, testSuites 
   const [description, setDescription] = useState('');
   const [selectedIds, setSelectedIds] = useState<number[]>([]);
   const [executionMode, setExecutionMode] = useState<'manual' | 'automated'>('manual');
+  const [integrationProvider, setIntegrationProvider] = useState<'github' | 'bamboo'>('github');
   const [scopeType, setScopeType] = useState<'explicit' | 'full'>('explicit');
   const defaultSuiteId = testSuites.find((s) => s.isDefault)?.id;
   const [testSuiteId, setTestSuiteId] = useState<number | undefined>(defaultSuiteId);
   const [branch, setBranch] = useState('main');
   const [commit, setCommit] = useState('');
+  const [bambooPlanKey, setBambooPlanKey] = useState('');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -34,6 +36,7 @@ export default function TestRunForm({ projectId, folders, testCases, testSuites 
   );
   const suiteTestCases = testCases.filter((tc) => tc.folderId != null && suiteFolderIds.has(tc.folderId));
   const suiteFolders = folders.filter((folder) => folder.testSuiteId === testSuiteId);
+  const selectedSuite = testSuites.find((suite) => suite.id === testSuiteId);
 
   useEffect(() => {
     const allowedIds = new Set(suiteTestCases.map((tc) => tc.id));
@@ -50,6 +53,18 @@ export default function TestRunForm({ projectId, folders, testCases, testSuites 
     setSaving(true);
     setError(null);
     try {
+      const baseScopeFilter = scopeType === 'full'
+        ? { type: 'full' }
+        : { type: 'explicit', testCaseIds: selectedIds };
+      const scopeFilter = {
+        ...baseScopeFilter,
+        integrationProvider: executionMode === 'automated' ? integrationProvider : undefined,
+        bambooPlanKey:
+          executionMode === 'automated' && integrationProvider === 'bamboo' && bambooPlanKey.trim()
+            ? bambooPlanKey.trim()
+            : undefined,
+      };
+
       const res = await testRunsApi.create(projectId, {
         name: name.trim(),
         description: description.trim() || undefined,
@@ -57,9 +72,15 @@ export default function TestRunForm({ projectId, folders, testCases, testSuites 
         testSuiteId,
         executionMode,
         scope: scopeType === 'full' ? 'full' : 'subset',
-        scopeFilter: scopeType === 'full' ? { type: 'full' } : { type: 'explicit', testCaseIds: selectedIds },
-        branch: executionMode === 'automated' ? branch.trim() || 'main' : undefined,
-        commit: executionMode === 'automated' ? commit.trim() || undefined : undefined,
+        scopeFilter,
+        branch:
+          executionMode === 'automated' && integrationProvider === 'github'
+            ? branch.trim() || 'main'
+            : undefined,
+        commit:
+          executionMode === 'automated' && integrationProvider === 'github'
+            ? commit.trim() || undefined
+            : undefined,
       });
       router.push(`/projects/${projectId}/test-runs/${res.data.id}`);
     } catch (err: any) {
@@ -174,24 +195,101 @@ export default function TestRunForm({ projectId, folders, testCases, testSuites 
         <>
           <div className="space-y-1">
             <label className="block text-[var(--title-sm)] font-semibold leading-[1.4] text-[var(--ink)]">
-              Branch
+              Integration
             </label>
-            <Input
-              value={branch}
-              onChange={(e) => setBranch(e.target.value)}
-              placeholder="main"
-            />
+            <div className="flex items-center gap-4 rounded-lg border border-input bg-transparent px-3 py-2 text-sm">
+              <label className="inline-flex items-center gap-2 text-[var(--foreground)]">
+                <input
+                  type="radio"
+                  name="integrationProvider"
+                  value="github"
+                  checked={integrationProvider === 'github'}
+                  onChange={() => setIntegrationProvider('github')}
+                />
+                GitHub
+              </label>
+              <label className="inline-flex items-center gap-2 text-[var(--foreground)]">
+                <input
+                  type="radio"
+                  name="integrationProvider"
+                  value="bamboo"
+                  checked={integrationProvider === 'bamboo'}
+                  onChange={() => setIntegrationProvider('bamboo')}
+                />
+                Bamboo
+              </label>
+            </div>
           </div>
-          <div className="space-y-1">
-            <label className="block text-[var(--title-sm)] font-semibold leading-[1.4] text-[var(--ink)]">
-              Commit (optional)
-            </label>
-            <Input
-              value={commit}
-              onChange={(e) => setCommit(e.target.value)}
-              placeholder="abc123def"
-            />
-          </div>
+
+          {integrationProvider === 'github' ? (
+            <>
+              <div className="space-y-1">
+                <label className="block text-[var(--title-sm)] font-semibold leading-[1.4] text-[var(--ink)]">
+                  Branch
+                </label>
+                <Input
+                  value={branch}
+                  onChange={(e) => setBranch(e.target.value)}
+                  placeholder="main"
+                />
+              </div>
+              <div className="space-y-1">
+                <label className="block text-[var(--title-sm)] font-semibold leading-[1.4] text-[var(--ink)]">
+                  Commit (optional)
+                </label>
+                <Input
+                  value={commit}
+                  onChange={(e) => setCommit(e.target.value)}
+                  placeholder="abc123def"
+                />
+              </div>
+            </>
+          ) : (
+            <>
+              <div className="space-y-1">
+                <label className="block text-[var(--title-sm)] font-semibold leading-[1.4] text-[var(--ink)]">
+                  Bamboo Plan Key (optional)
+                </label>
+                <Input
+                  value={bambooPlanKey}
+                  onChange={(e) => setBambooPlanKey(e.target.value)}
+                  placeholder="e.g. QASORT-RASE"
+                />
+              </div>
+              <div className="rounded-[var(--rounded-md)] border border-[var(--hairline)] bg-[var(--canvas-soft)] px-3 py-2 text-[var(--body-sm)] text-[var(--body)]">
+                <p>
+                  <span className="font-semibold text-[var(--ink)]">Bamboo Plan URL:</span>{' '}
+                  {selectedSuite?.bambooPlanUrl ? (
+                    <a
+                      href={selectedSuite.bambooPlanUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="text-[var(--primary)] hover:underline"
+                    >
+                      {selectedSuite.bambooPlanUrl}
+                    </a>
+                  ) : (
+                    <span className="text-[var(--muted)]">Not configured for this suite</span>
+                  )}
+                </p>
+                <p className="mt-1">
+                  <span className="font-semibold text-[var(--ink)]">Bamboo Build URL:</span>{' '}
+                  {selectedSuite?.bambooBuildUrl ? (
+                    <a
+                      href={selectedSuite.bambooBuildUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="text-[var(--primary)] hover:underline"
+                    >
+                      {selectedSuite.bambooBuildUrl}
+                    </a>
+                  ) : (
+                    <span className="text-[var(--muted)]">Not configured for this suite</span>
+                  )}
+                </p>
+              </div>
+            </>
+          )}
         </>
       )}
 

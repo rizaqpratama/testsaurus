@@ -62,6 +62,13 @@ function runStatusLabel(status: TestRunStatus): string {
   return RUN_STATUS_OPTIONS.find((opt) => opt.value === status)?.label ?? status;
 }
 
+function getIntegrationProvider(run: TestRun): 'github' | 'bamboo' | null {
+  if (run.executionMode !== 'automated') return null;
+  const provider = (run.scopeFilter as { integrationProvider?: unknown } | null | undefined)?.integrationProvider;
+  if (provider === 'bamboo' || provider === 'github') return provider;
+  return 'github';
+}
+
 function StatusDropdown<T extends string>({
   value,
   options,
@@ -1015,6 +1022,7 @@ export default function TestRunDetail({ run: initialRun }: { run: TestRun }) {
     {} as Record<string, number>,
   );
   const executed = total - (counts.not_executed || 0);
+  const integrationProvider = getIntegrationProvider(run);
 
   return (
     <div className="space-y-6">
@@ -1057,6 +1065,11 @@ export default function TestRunDetail({ run: initialRun }: { run: TestRun }) {
 
         <div className="flex flex-wrap items-center gap-4 text-sm">
           <span className="text-[var(--muted-foreground)]"><strong>{executed}</strong>/{total} executed</span>
+          {integrationProvider && (
+            <span className="inline-flex items-center rounded-full bg-[var(--surface-400)] px-2 py-0.5 text-xs font-medium text-[var(--muted-foreground)]">
+              Integration: {integrationProvider === 'bamboo' ? 'Bamboo' : 'GitHub'}
+            </span>
+          )}
           {EXEC_OPTIONS.filter((o) => o.value !== 'not_executed' && counts[o.value]).map((opt) => (
             <span key={opt.value} className={`inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium ${opt.color}`}>
               {counts[opt.value]} {opt.label}

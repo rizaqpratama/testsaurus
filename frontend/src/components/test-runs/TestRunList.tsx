@@ -5,6 +5,13 @@ import type { TestRun, ExecutionStatus } from '@/types';
 import { Badge } from '@/components/ui/Badge';
 import Button from '@/components/ui/Button';
 
+function getIntegrationProvider(run: TestRun): 'github' | 'bamboo' | null {
+  if (run.executionMode !== 'automated') return null;
+  const provider = (run.scopeFilter as { integrationProvider?: unknown } | null | undefined)?.integrationProvider;
+  if (provider === 'bamboo' || provider === 'github') return provider;
+  return 'github';
+}
+
 const STATUS_LABELS: Record<string, string> = {
   created: 'Created',
   pending: 'Pending',
@@ -114,6 +121,11 @@ export default function TestRunList({ runs, projectId, onDelete }: Props) {
                 <span className={`inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium ${STATUS_COLORS[run.status] ?? STATUS_COLORS.not_started}`}>
                   {STATUS_LABELS[run.status] ?? run.status}
                 </span>
+                {getIntegrationProvider(run) && (
+                  <span className="inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium bg-[var(--surface-400)] text-[var(--muted-foreground)]">
+                    {getIntegrationProvider(run) === 'bamboo' ? 'Bamboo' : 'GitHub'}
+                  </span>
+                )}
               </div>
               {run.description && (
                 <p className="text-sm text-[var(--muted-foreground)] mb-2 truncate">{run.description}</p>

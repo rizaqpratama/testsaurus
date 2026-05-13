@@ -3,7 +3,7 @@
 import { useMemo, useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { ChevronDown, ChevronRight, Circle, Search, CheckCircle2, XCircle, Loader2, Clock3 } from 'lucide-react';
+import { ChevronDown, ChevronRight, Circle, Search, CheckCircle2, XCircle, Loader2, Clock3, PanelLeftClose, PanelLeft } from 'lucide-react';
 import { cn } from '@/lib/cn';
 import { useExpedioJobStatus } from '@/hooks/useExpedioJobStatus';
 
@@ -79,14 +79,14 @@ function PhaseNode({
             <Circle className="size-2 fill-[var(--semantic-success)] text-[var(--semantic-success)]" />
           ) : null}
         </span>
-        <span className="text-[var(--body-sm)] font-medium text-[var(--ink)]">{phaseName}</span>
+        <span className="text-[11px] font-medium text-[var(--ink)]">{phaseName}</span>
       </button>
 
       {expanded && (
         <div className="border-t border-[var(--hairline-soft)] px-2 py-2">
           {queues.map((queue) => (
             <div key={queue.name} className="mt-1">
-              <div className="px-2 py-1 text-[var(--caption)] font-medium text-[var(--muted)]">
+              <div className="px-2 py-1 text-[11px] font-medium text-[var(--muted)]">
                 {queue.name}
               </div>
               <div className="space-y-0.5 pl-2">
@@ -109,7 +109,7 @@ function PhaseNode({
                       )}
                     >
                       <JobStatusIcon status={job.status} />
-                      <span className="truncate">{label}</span>
+                      <span className="truncate text-[11px]">{label}</span>
                     </Link>
                   );
                 })}
@@ -122,7 +122,14 @@ function PhaseNode({
   );
 }
 
-export default function ExpedioRunnerSidebar({ buildKey, projectId }: ExpedioRunnerSidebarProps) {
+interface ExpedioRunnerSidebarContentProps {
+  buildKey: string;
+  projectId: number;
+  collapsed: boolean;
+  onToggleCollapse: () => void;
+}
+
+function ExpedioRunnerSidebarContent({ buildKey, projectId, collapsed, onToggleCollapse }: ExpedioRunnerSidebarContentProps) {
   const { phases, isLoading, isConnected, error } = useExpedioJobStatus(buildKey);
   const [search, setSearch] = useState('');
 
@@ -146,22 +153,40 @@ export default function ExpedioRunnerSidebar({ buildKey, projectId }: ExpedioRun
       .filter((phase) => phase.queues.length > 0);
   }, [phases, normalizedSearch]);
 
+  if (collapsed) {
+    return (
+      <div className="flex flex-col items-center gap-2 border-b border-[var(--border)] p-2">
+        <button
+          onClick={onToggleCollapse}
+          className="flex size-8 items-center justify-center rounded-[var(--rounded-sm)] text-[var(--muted)] hover:bg-[var(--canvas-soft)] hover:text-[var(--ink)]"
+          title="Expand sidebar"
+        >
+          <PanelLeft className="size-4" />
+        </button>
+        <div className="inline-flex items-center gap-1.5 rounded-[var(--rounded-pill)] bg-[var(--surface-100)] px-2 py-0.5">
+          <span
+            className={cn(
+              'size-1.5 rounded-full',
+              isConnected ? 'bg-[var(--semantic-success)]' : isLoading ? 'bg-[var(--timeline-grep)] animate-pulse' : 'bg-[var(--muted-soft)]'
+            )}
+          />
+        </div>
+      </div>
+    );
+  }
+
   return (
-    <aside className="flex h-full w-72 shrink-0 flex-col overflow-hidden border-r border-[var(--border)] bg-[var(--sidebar)]">
+    <>
       <div className="shrink-0 border-b border-[var(--border)] px-3 py-2.5">
         <div className="flex items-center justify-between">
           <p className="text-xs font-semibold text-[var(--foreground)]">Expedio Runner</p>
-          <div className="inline-flex items-center gap-1.5 rounded-[var(--rounded-pill)] bg-[var(--surface-100)] px-2 py-0.5">
-            <span
-              className={cn(
-                'size-1.5 rounded-full',
-                isConnected ? 'bg-[var(--semantic-success)]' : isLoading ? 'bg-[var(--timeline-grep)] animate-pulse' : 'bg-[var(--muted-soft)]'
-              )}
-            />
-            <span className="text-[10px] text-[var(--muted-foreground)]">
-              {isConnected ? 'Live' : isLoading ? 'Connecting' : 'Offline'}
-            </span>
-          </div>
+          <button
+            onClick={onToggleCollapse}
+            className="flex size-6 items-center justify-center rounded-[var(--rounded-sm)] text-[var(--muted)] hover:bg-[var(--canvas-soft)] hover:text-[var(--ink)]"
+            title="Collapse sidebar"
+          >
+            <PanelLeftClose className="size-3.5" />
+          </button>
         </div>
         <p className="mt-1 truncate text-xs text-[var(--muted-foreground)]">{buildKey}</p>
         <div className="relative mt-2">
@@ -198,6 +223,26 @@ export default function ExpedioRunnerSidebar({ buildKey, projectId }: ExpedioRun
           </div>
         )}
       </div>
+    </>
+  );
+}
+
+export default function ExpedioRunnerSidebar({ buildKey, projectId }: ExpedioRunnerSidebarProps) {
+  const [collapsed, setCollapsed] = useState(false);
+
+  return (
+    <aside
+      className={cn(
+        'flex h-full flex-col overflow-hidden border-r border-[var(--border)] bg-[var(--sidebar)] transition-all duration-200',
+        collapsed ? 'w-12 shrink-0' : 'w-72 shrink-0'
+      )}
+    >
+      <ExpedioRunnerSidebarContent
+        buildKey={buildKey}
+        projectId={projectId}
+        collapsed={collapsed}
+        onToggleCollapse={() => setCollapsed((v) => !v)}
+      />
     </aside>
   );
 }

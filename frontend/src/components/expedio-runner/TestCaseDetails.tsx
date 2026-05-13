@@ -30,6 +30,20 @@ function formatDuration(startTime: string, endTime: string): string {
   return `${minutes}m ${seconds % 60}s`;
 }
 
+const getStatusStyles = (status: string) => {
+  const normalized = status.toLowerCase();
+  if (normalized === 'passed' || normalized === 'success') {
+    return 'bg-[var(--semantic-success)]/15 text-[var(--semantic-success)] border border-[var(--semantic-success)]/30';
+  }
+  if (normalized === 'failed' || normalized === 'error') {
+    return 'bg-[var(--semantic-error)]/15 text-[var(--semantic-error)] border border-[var(--semantic-error)]/30';
+  }
+  if (normalized === 'skipped' || normalized === 'not_executed') {
+    return 'bg-[var(--surface-strong)] text-[var(--muted)] border border-[var(--hairline-strong)]';
+  }
+  return 'bg-[var(--surface-strong)] text-[var(--ink)] border border-[var(--hairline)]';
+};
+
 export default function TestCaseDetails({
   testCases,
   isLoading,
@@ -80,38 +94,51 @@ export default function TestCaseDetails({
       <div className="p-4">
         <div className="flex items-center justify-center">
           <div className="h-8 w-8 animate-spin rounded-full border-b-2 border-[var(--primary)]" />
-          <span className="ml-2 text-[var(--body-sm)] text-[var(--body)]">Connecting to test cases stream</span>
+          <span className="ml-2 font-body text-[var(--body-sm)] text-[var(--body)]">Connecting to test cases stream</span>
         </div>
       </div>
     );
   }
 
   if (!isTestCasesConnected && testCases.length === 0) {
-    return <div className="rounded-[var(--rounded-md)] bg-[var(--timeline-grep)]/20 p-4 text-[var(--timeline-grep)]">Not connected to test cases stream</div>;
+    return (
+      <div className="rounded-[var(--rounded-md)] border border-[var(--hairline)] bg-[var(--canvas-soft)] p-4">
+        <span className="font-body text-[var(--body-sm)] text-[var(--muted)]">Not connected to test cases stream</span>
+      </div>
+    );
   }
 
   if (isTestCasesConnected && testCases.length === 0) {
-    return <div className="rounded-[var(--rounded-md)] bg-[var(--timeline-grep)]/20 p-4 text-[var(--timeline-grep)]">No test case executed</div>;
+    return (
+      <div className="rounded-[var(--rounded-md)] border border-[var(--hairline)] bg-[var(--canvas-soft)] p-4">
+        <span className="font-body text-[var(--body-sm)] text-[var(--muted)]">No test case executed</span>
+      </div>
+    );
   }
 
   return (
-    <div className="overflow-x-auto p-4">
-      {error && <p className="mb-3 text-[var(--body-sm)] text-[var(--semantic-error)]">{error}</p>}
+    <div className="overflow-x-auto rounded-[var(--rounded-lg)] border border-[var(--hairline)] bg-[var(--surface-card)] p-0">
+      {error && (
+        <div className="border-b border-[var(--hairline)] px-4 py-3">
+          <span className="font-body text-[var(--body-sm)] text-[var(--semantic-error)]">{error}</span>
+        </div>
+      )}
       <table className="w-full table-auto">
         <thead>
-          <tr className="border-b border-[var(--hairline-soft)] bg-[var(--canvas)]">
-            <th colSpan={6} className="px-3 py-2">
+          <tr className="border-b border-[var(--hairline)] bg-[var(--canvas)]">
+            <th colSpan={6} className="px-4 py-3">
               <div className="flex items-center justify-between gap-3">
-                <span className="text-[11px] text-[var(--muted-foreground)]">
+                <span className="font-body text-[11px] text-[var(--muted)]">
                   Showing {filteredTestCases.length} of {testCases.length} entries
                 </span>
-                <label className="flex items-center gap-2 text-[11px] text-[var(--muted-foreground)]">
+                <label className="flex items-center gap-2 font-body text-[11px] text-[var(--muted)]">
                   <span>Search:</span>
                   <input
+                    type="text"
                     value={search}
                     onChange={(e) => setSearch(e.target.value)}
                     placeholder="scenario, status, error"
-                    className="h-7 w-56 rounded-[var(--rounded-sm)] border border-[var(--border)] bg-[var(--surface-100)] px-2 text-[var(--body-sm)] text-[var(--foreground)] placeholder:text-[var(--muted-foreground)] focus:outline-none focus:ring-1 focus:ring-[var(--accent)]"
+                    className="h-8 w-56 rounded-[var(--rounded-sm)] border border-[var(--hairline-strong)] bg-[var(--surface-card)] px-3 py-1.5 font-body text-[var(--body-sm)] text-[var(--ink)] placeholder:text-[var(--muted-soft)] focus:border-[var(--ink)] focus:outline-none focus:ring-1 focus:ring-[var(--ink)]"
                   />
                 </label>
               </div>
@@ -127,43 +154,31 @@ export default function TestCaseDetails({
             ] as [keyof StreamTestCase, string][]).map(([field, label]) => (
               <th
                 key={field}
-                className="cursor-pointer px-4 py-2 text-left text-[var(--caption)] font-medium text-[var(--muted)]"
+                className="cursor-pointer px-4 py-3 text-left font-body text-[var(--caption)] font-medium text-[var(--muted)]"
                 onClick={() => handleSort(field)}
               >
                 {label} {sortConfig?.field === field ? (sortConfig.direction === 'asc' ? '↑' : '↓') : ''}
               </th>
             ))}
-            <th className="px-4 py-2 text-left text-[var(--caption)] font-medium text-[var(--muted)]">Error Message</th>
+            <th className="px-4 py-3 text-left font-body text-[var(--caption)] font-medium text-[var(--muted)]">
+              Error Message
+            </th>
           </tr>
         </thead>
         <tbody>
           {filteredTestCases.map((testCase, index) => {
-            const status = testCase.status.toLowerCase();
-            const statusClass =
-              status === 'passed'
-                ? 'bg-[var(--semantic-success)]/20 text-[var(--semantic-success)]'
-                : status === 'failed'
-                ? 'bg-[var(--semantic-error)]/80 text-[var(--on-primary)]'
-                : status === 'skipped'
-                ? 'bg-[var(--timeline-grep)]/20 text-[var(--timeline-grep)]'
-                : status === 'not_executed'
-                ? 'bg-[var(--surface-strong)] text-[var(--ink)]'
-                : status === 'error'
-                ? 'bg-[var(--semantic-error)]/20 text-[var(--semantic-error)]'
-                : 'bg-[var(--surface-strong)] text-[var(--body)]';
-
             return (
-              <tr key={index} className="border-b border-[var(--hairline-soft)]">
-                <td className="px-4 py-2 text-[var(--body-sm)] text-[var(--ink)]">{testCase.scenario_name}</td>
-                <td className="px-4 py-2">
-                  <span className={`rounded-[var(--rounded-pill)] px-2 py-1 text-xs ${statusClass}`}>
-                    {testCase.status.replace(/[^a-zA-Z0-9]+/g, ' ').trim().toUpperCase()}
+              <tr key={index} className="border-b border-[var(--hairline-soft)] hover:bg-[var(--canvas-soft)]">
+                <td className="px-4 py-3 font-body text-[var(--body-sm)] text-[var(--ink)]">{testCase.scenario_name}</td>
+                <td className="px-4 py-3">
+                  <span className={`inline-block rounded-[var(--rounded-pill)] px-3 py-1.5 text-[11px] font-semibold uppercase tracking-[0.5px] ${getStatusStyles(testCase.status)}`}>
+                    {testCase.status.replace(/[^a-zA-Z0-9]+/g, ' ').trim()}
                   </span>
                 </td>
-                <td className="px-4 py-2 text-[var(--body-sm)] text-[var(--body)]">{formatTime(testCase.start_time)}</td>
-                <td className="px-4 py-2 text-[var(--body-sm)] text-[var(--body)]">{formatTime(testCase.end_time)}</td>
-                <td className="px-4 py-2 text-[var(--body-sm)] text-[var(--body)]">{formatDuration(testCase.start_time, testCase.end_time)}</td>
-                <td className="px-4 py-2 text-[var(--body-sm)]">
+                <td className="px-4 py-3 font-body text-[var(--body-sm)] text-[var(--body)]">{formatTime(testCase.start_time)}</td>
+                <td className="px-4 py-3 font-body text-[var(--body-sm)] text-[var(--body)]">{formatTime(testCase.end_time)}</td>
+                <td className="px-4 py-3 font-body text-[var(--body-sm)] text-[var(--body)]">{formatDuration(testCase.start_time, testCase.end_time)}</td>
+                <td className="px-4 py-3 font-body text-[var(--body-sm)]">
                   {testCase.error_message ? (
                     <span className="text-[var(--semantic-error)]">{testCase.error_message}</span>
                   ) : (
@@ -176,7 +191,9 @@ export default function TestCaseDetails({
         </tbody>
       </table>
       {filteredTestCases.length === 0 && (
-        <p className="mt-3 text-center text-xs text-[var(--muted-foreground)]">No test cases match your search</p>
+        <div className="border-t border-[var(--hairline)] px-4 py-6 text-center">
+          <span className="font-body text-[var(--body-sm)] text-[var(--muted)]">No test cases match your search</span>
+        </div>
       )}
     </div>
   );
