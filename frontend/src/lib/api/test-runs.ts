@@ -1,4 +1,4 @@
-import { api, getAuthHeaders } from './client';
+import { api } from './client';
 import type {
   TestRun,
   TestRunItem,
@@ -6,14 +6,8 @@ import type {
   TestRunStatus,
   ExecutionStatus,
   ApiResponse,
+  PaginatedResponse,
 } from '@/types';
-
-const BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001/api/v1';
-
-export interface PaginatedResponse<T> {
-  data: T[];
-  meta: { timestamp: string; page: number; limit: number; total: number; pages: number };
-}
 
 export interface TestRunFilters {
   page?: number;
@@ -29,17 +23,15 @@ export interface TestRunFilters {
 
 export const testRunsApi = {
   list: (projectId: number, filters?: TestRunFilters) => {
-    const params = new URLSearchParams();
-    if (filters) {
-      for (const [key, value] of Object.entries(filters)) {
-        if (value !== undefined && value !== null && value !== '') {
-          params.set(key, String(value));
-        }
-      }
-    }
-    const qs = params.toString();
+    const qs = filters
+      ? '?' + new URLSearchParams(
+          Object.entries(filters)
+            .filter(([, v]) => v !== undefined && v !== null && v !== '')
+            .map(([k, v]) => [k, String(v)]),
+        ).toString()
+      : '';
     return api.get<PaginatedResponse<TestRun>>(
-      `/projects/${projectId}/test-runs${qs ? `?${qs}` : ''}`,
+      `/projects/${projectId}/test-runs${qs}`,
     );
   },
 
@@ -111,16 +103,7 @@ export const testRunsApi = {
     const formData = new FormData();
     formData.append('file', file);
     if (stepIndex !== undefined) formData.append('stepIndex', String(stepIndex));
-    const res = await fetch(`${BASE_URL}/test-run-items/${itemId}/artifacts`, {
-      method: 'POST',
-      headers: getAuthHeaders(),
-      body: formData,
-    });
-    if (!res.ok) {
-      const json = await res.json().catch(() => ({}));
-      throw new Error(json?.error?.message || `Upload failed with status ${res.status}`);
-    }
-    return res.json();
+    return api.upload<ApiResponse<TestRunArtifact>>(`/test-run-items/${itemId}/artifacts`, formData);
   },
 
   deleteArtifact: (id: number) => api.delete<void>(`/test-run-artifacts/${id}`),

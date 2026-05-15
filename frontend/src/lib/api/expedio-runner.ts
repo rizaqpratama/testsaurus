@@ -1,5 +1,5 @@
 export const EXPEDIO_API_CONFIG = {
-  BASE_URL: 'http://qa-service.qa.tech.nv',
+  BASE_URL: process.env.NEXT_PUBLIC_EXPEDIO_API_URL || 'http://qa-service.qa.tech.nv',
   ENDPOINTS: {
     JOB_STATUS: (bambooBuildKey: string) => `/qa-job/status/${bambooBuildKey}/merged`,
     TEST_CASES: (planKey: string, phase: string, queue: string, jobKey: string) =>
@@ -10,7 +10,7 @@ export const EXPEDIO_API_CONFIG = {
 } as const;
 
 export const QAX_API_CONFIG = {
-  BASE_URL: 'https://api-qa.ninjavan.co/global',
+  BASE_URL: process.env.NEXT_PUBLIC_QAX_API_URL || 'https://api-qa.ninjavan.co/global',
   ENDPOINTS: {
     BAMBOO_PROJECTS: () => `/quality-assurance/automation-project-test-management/projects`,
     BAMBOO_PLAN_DETAILS: (planKey: string) => `/quality-assurance/bamboo/plans/${planKey}`,
@@ -63,22 +63,28 @@ export interface JobItem {
   job: FormattedJob;
 }
 
-export async function fetchBambooProjects(): Promise<BambooProject[]> {
-  const url = `${QAX_API_CONFIG.BASE_URL}${QAX_API_CONFIG.ENDPOINTS.BAMBOO_PROJECTS()}`;
+async function externalFetch<T>(url: string, errorMessage: string): Promise<T> {
   const res = await fetch(url);
-  if (!res.ok) throw new Error(`Failed to fetch bamboo projects: ${res.status}`);
-  const data = await res.json();
+  if (!res.ok) throw new Error(`${errorMessage}: ${res.status}`);
+  return res.json();
+}
+
+export async function fetchBambooProjects(): Promise<BambooProject[]> {
+  const data = await externalFetch<unknown[]>(
+    `${QAX_API_CONFIG.BASE_URL}${QAX_API_CONFIG.ENDPOINTS.BAMBOO_PROJECTS()}`,
+    'Failed to fetch bamboo projects',
+  );
   if (!Array.isArray(data)) throw new Error('Invalid data format');
   return data as BambooProject[];
 }
 
 export async function fetchBuildKeys(): Promise<string[]> {
-  const url = `${EXPEDIO_API_CONFIG.BASE_URL}${EXPEDIO_API_CONFIG.ENDPOINTS.ALL_BUILD_KEYS()}`;
-  const res = await fetch(url);
-  if (!res.ok) throw new Error(`Failed to fetch build keys: ${res.status}`);
-  const data = await res.json();
+  const data = await externalFetch<{ data: string[] }>(
+    `${EXPEDIO_API_CONFIG.BASE_URL}${EXPEDIO_API_CONFIG.ENDPOINTS.ALL_BUILD_KEYS()}`,
+    'Failed to fetch build keys',
+  );
   if (!data?.data) throw new Error('Invalid data format');
-  return data.data as string[];
+  return data.data;
 }
 
 export async function fetchPlanDetails(planKey: string): Promise<BambooPlanDetails | null> {
@@ -94,15 +100,14 @@ export async function fetchAllTestCases(planKey: string): Promise<unknown[]> {
   if (!res.ok) throw new Error(`Failed to fetch test cases: ${res.status}`);
   const data = await res.json();
   if (!data?.data) throw new Error('Invalid data format');
-  const flattened = (data.data as unknown[]).flat();
-  return flattened;
+  return (data.data as unknown[]).flat();
 }
 
 export async function fetchJobTestCases(
   buildKey: string,
   phase: string,
   queue: string,
-  jobKey: string
+  jobKey: string,
 ): Promise<unknown[]> {
   const url = `${EXPEDIO_API_CONFIG.BASE_URL}${EXPEDIO_API_CONFIG.ENDPOINTS.TEST_CASES(buildKey, phase, queue, jobKey)}`;
   const res = await fetch(url);
