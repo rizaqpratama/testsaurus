@@ -1,5 +1,6 @@
 export function parseTestCaseIdFromPath(pathname: string): number | undefined {
-  const match = pathname.match(/\/test-cases\/(\d+)(?:\/|$)/);
+  const clean = pathname.split('?')[0];
+  const match = clean.match(/\/test-cases\/(\d+)(?:\/|$)/);
   return match ? Number(match[1]) : undefined;
 }
 
