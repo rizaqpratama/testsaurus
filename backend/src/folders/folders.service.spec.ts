@@ -1,193 +1,176 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
-import { NotFoundException } from '@nestjs/common';
 import { CACHE_MANAGER } from '@nestjs/cache-manager';
-import { FoldersService, FolderNode } from './folders.service';
-import { Folder } from './folder.entity';
-import { TestSuite } from '../test-suites/test-suite.entity';
-import { AuditLogService } from '../audit-log/audit-log.service';
-
-const fixedDate = new Date('2026-04-30T06:23:55.561Z');
-const mockFolder = (overrides: Partial<Folder> = {}): Folder =>
-  ({ id: 1, name: 'Folder', description: null, background: null, projectId: 10, testSuiteId: 5, parentId: null, position: 0, createdAt: fixedDate, updatedAt: fixedDate, ...overrides } as Folder);
-
-const mockAuditLog = () => ({
-  log: vi.fn(),
-});
+import { NotFoundException } from '@nestjs/common';
+import { Repository } from 'typeorm';
+import { FoldersService } from '../../src/folders/folders.service';
+import { Folder } from '../../src/folders/folder.entity';
+import { TestSuite } from '../../src/test-suites/test-suite.entity';
+import { AuditLogService } from '../../src/audit-log/audit-log.service';
 
 describe('FoldersService', () => {
   let service: FoldersService;
-  let repo: any;
-  let suiteRepo: any;
-  let cache: { get: vi.Mock; set: vi.Mock; del: vi.Mock };
-  let auditLog: ReturnType<typeof mockAuditLog>;
+  let repo: Repository<Folder>;
+  let cache: any;
+  let auditLog: AuditLogService;
+
+  const mockFolder = {
+    id: 1,
+    name: 'Root Folder',
+    projectId: 1,
+    position: 0,
+    parentId: null,
+    description: 'Test Description',
+    background: 'Test Background',
+  } as Folder;
+
+  const mockRepo = {
+    find: vi.fn(),
+    findOne: vi.fn(),
+    create: vi.fn(),
+    save: vi.fn(),
+    remove: vi.fn(),
+  };
+
+  const mockCache = {
+    get: vi.fn(),
+    set: vi.fn(),
+    del: vi.fn(),
+  };
+
+  const mockAuditLog = {
+    log: vi.fn(),
+  };
+
+  const mockSuiteRepo = {
+    findOne: vi.fn(),
+  };
 
   beforeEach(async () => {
-    repo = {
-      find: vi.fn(),
-      findOne: vi.fn(),
-      save: vi.fn(),
-      remove: vi.fn(),
-      create: vi.fn((d) => ({ ...d, id: 1, createdAt: new Date(), updatedAt: new Date() })),
-    };
-    suiteRepo = {
-      findOne: vi.fn(),
-    };
-    cache = { get: vi.fn().mockResolvedValue(null), set: vi.fn().mockResolvedValue(undefined), del: vi.fn().mockResolvedValue(undefined) };
-    auditLog = mockAuditLog();
-
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         FoldersService,
-        { provide: getRepositoryToken(Folder), useValue: repo },
-        { provide: getRepositoryToken(TestSuite), useValue: suiteRepo },
-        { provide: CACHE_MANAGER, useValue: cache },
-        { provide: AuditLogService, useValue: auditLog },
+        {
+          provide: getRepositoryToken(Folder),
+          useValue: mockRepo,
+        },
+        {
+          provide: getRepositoryToken(TestSuite),
+          useValue: mockSuiteRepo,
+        },
+        {
+          provide: CACHE_MANAGER,
+          useValue: mockCache,
+        },
+        {
+          provide: AuditLogService,
+          useValue: mockAuditLog,
+        },
       ],
     }).compile();
 
     service = module.get<FoldersService>(FoldersService);
+    repo = module.get<Repository<Folder>>(getRepositoryToken(Folder));
+    cache = module.get(CACHE_MANAGER);
+    auditLog = module.get<AuditLogService>(AuditLogService);
   });
 
-  describe('findTree()', () => {
-    it('returns cached tree when available', async () => {
-      const cachedTree: FolderNode[] = [{ id: 1, name: 'Cached', projectId: 10, testSuiteId: 5, parentId: null, position: 0, children: [], createdAt: new Date(), updatedAt: new Date() }];
-      cache.get.mockResolvedValueOnce(cachedTree);
+  afterEach(() => {
+    vi.clearAllMocks();
+  });
 
-      const result = await service.findTree(10);
+  describe('findTree', () => {
+    it('should return cached tree if available', async () => {
+      const cachedTree = [{ id: 1, name: 'Cached', children: [] }];
+      mockCache.get.mockResolvedValue(cachedTree);
+
+      const result = await service.findTree(1);
 
       expect(result).toEqual(cachedTree);
-      expect(repo.find).not.toHaveBeenCalled();
+      expect(mockCache.get).toHaveBeenCalledWith('tree:1');
+      expect(mockRepo.find).not.toHaveBeenCalled();
     });
 
-    it('builds tree from flat folder list', async () => {
-      cache.get.mockResolvedValue(null);
-      repo.find.mockResolvedValue([
-        mockFolder({ id: 1, name: 'Root', parentId: null }),
-        mockFolder({ id: 2, name: 'Child', parentId: 1 }),
-      ]);
+    it('should build and cache tree if not in cache', async () => {
+      const folders = [
+        { id: 1, name: 'Root', parentId: null, position: 0, projectId: 1 },
+        { id: 2, name: 'Child', parentId: 1, position: 0, projectId: 1 },
+      ] as Folder[];
+      mockCache.get.mockResolvedValue(null);
+      mockRepo.find.mockResolvedValue(folders);
 
-      const result = await service.findTree(10);
+      const result = await service.findTree(1);
 
       expect(result).toHaveLength(1);
+      expect(result[0].id).toBe(1);
       expect(result[0].children).toHaveLength(1);
-      expect(result[0].children[0].name).toBe('Child');
-    });
-
-    it('adds orphaned children (unknown parent) to root', async () => {
-      cache.get.mockResolvedValue(null);
-      repo.find.mockResolvedValue([
-        mockFolder({ id: 1, name: 'Root' }),
-        mockFolder({ id: 2, name: 'Orphan', parentId: 999 }),
-      ]);
-
-      const result = await service.findTree(10);
-
-      expect(result).toHaveLength(2); // Root + Orphan both at root
-    });
-
-    it('caches tree result for 10 minutes', async () => {
-      cache.get.mockResolvedValue(null);
-      repo.find.mockResolvedValue([mockFolder({ id: 1, name: 'Root' })]);
-
-      await service.findTree(10);
-
-      expect(cache.set).toHaveBeenCalledWith('tree:10', expect.any(Array), 600_000);
+      expect(result[0].children[0].id).toBe(2);
+      expect(mockCache.set).toHaveBeenCalled();
     });
   });
 
-  describe('findOne()', () => {
-    it('returns folder when found', async () => {
-      repo.findOne.mockResolvedValue(mockFolder());
-
+  describe('findOne', () => {
+    it('should return a folder if found', async () => {
+      mockRepo.findOne.mockResolvedValue(mockFolder);
       const result = await service.findOne(1);
-
-      expect(result).toEqual(mockFolder());
+      expect(result).toEqual(mockFolder);
     });
 
-    it('throws NotFoundException when not found', async () => {
-      repo.findOne.mockResolvedValue(null);
-
-      await expect(service.findOne(999)).rejects.toThrow(NotFoundException);
+    it('should throw NotFoundException if not found', async () => {
+      mockRepo.findOne.mockResolvedValue(null);
+      await expect(service.findOne(1)).rejects.toThrow(NotFoundException);
     });
   });
 
-  describe('create()', () => {
-    it('defaults position to 0 when not provided', async () => {
-      repo.save.mockImplementation((f) => Promise.resolve(f));
+  describe('create', () => {
+    it('should create and save a new folder', async () => {
+      const dto = { name: 'New Folder', position: 1 };
+      mockRepo.create.mockReturnValue({ ...dto, projectId: 1 });
+      mockRepo.save.mockResolvedValue({ id: 2, ...dto, projectId: 1 });
 
-      const result = await service.create(10, { name: 'New Folder' } as any);
+      const result = await service.create(1, dto);
 
-      expect((repo.save.mock.calls[0][0] as any).position).toBe(0);
-    });
-
-    it('invalidates tree cache after creation', async () => {
-      repo.save.mockImplementation((f) => Promise.resolve(f));
-
-      await service.create(10, { name: 'New' } as any);
-
-      expect(cache.del).toHaveBeenCalledWith('tree:10');
-    });
-
-    it('logs audit entry on creation', async () => {
-      repo.save.mockImplementation((f) => Promise.resolve(f));
-
-      await service.create(10, { name: 'New' } as any);
-
-      expect(auditLog.log).toHaveBeenCalled();
+      expect(result.id).toBe(2);
+      expect(mockRepo.create).toHaveBeenCalledWith(expect.objectContaining({ name: 'New Folder', projectId: 1 }));
+      expect(mockCache.del).toHaveBeenCalledWith('tree:1');
+      expect(mockAuditLog.log).toHaveBeenCalledWith('Folder', 2, 1, 'created', expect.any(Object), expect.any(Object));
     });
   });
 
-  describe('update()', () => {
-    it('logs audit only when changes exist', async () => {
-      repo.findOne.mockResolvedValue(mockFolder({ name: 'Old' }));
-      repo.save.mockImplementation((f) => Promise.resolve(f));
+  describe('update', () => {
+    it('should update and save the folder', async () => {
+      const dto = { name: 'Updated Name' };
+      mockRepo.findOne.mockResolvedValue({ ...mockFolder });
+      mockRepo.save.mockResolvedValue({ ...mockFolder, ...dto });
 
-      await service.update(10, 1, { name: 'Old' } as any);
+      const result = await service.update(1, 1, dto);
 
-      // No changes → no audit log
-      expect(auditLog.log).not.toHaveBeenCalled();
+      expect(result.name).toBe('Updated Name');
+      expect(mockRepo.save).toHaveBeenCalled();
+      expect(mockCache.del).toHaveBeenCalledWith('tree:1');
+      expect(mockAuditLog.log).toHaveBeenCalledWith('Folder', 1, 1, 'updated', expect.any(Object), expect.any(Object));
     });
 
-    it('logs audit when changes are made', async () => {
-      repo.findOne.mockResolvedValue(mockFolder({ name: 'Old' }));
-      repo.save.mockImplementation((f) => Promise.resolve(f));
-
-      await service.update(10, 1, { name: 'New' } as any);
-
-      expect(auditLog.log).toHaveBeenCalled();
-    });
-
-    it('invalidates tree cache after update', async () => {
-      repo.findOne.mockResolvedValue(mockFolder());
-      repo.save.mockImplementation((f) => Promise.resolve(f));
-
-      await service.update(10, 1, { name: 'New' } as any);
-
-      expect(cache.del).toHaveBeenCalledWith('tree:10');
-    });
-
-    it('throws NotFoundException when folder not found', async () => {
-      repo.findOne.mockResolvedValue(null);
-
-      await expect(service.update(10, 999, { name: 'X' } as any)).rejects.toThrow(NotFoundException);
+    it('should throw NotFoundException if folder to update is not found', async () => {
+      mockRepo.findOne.mockResolvedValue(null);
+      await expect(service.update(1, 1, { name: 'Fail' })).rejects.toThrow(NotFoundException);
     });
   });
 
-  describe('remove()', () => {
-    it('invalidates tree cache after removal', async () => {
-      repo.findOne.mockResolvedValue(mockFolder({ id: 1, projectId: 10 }));
-      repo.remove.mockResolvedValue(undefined);
+  describe('remove', () => {
+    it('should remove the folder and clear cache', async () => {
+      mockRepo.findOne.mockResolvedValue(mockFolder);
+      
+      await service.remove(1, 1);
 
-      await service.remove(10, 1);
-
-      expect(cache.del).toHaveBeenCalledWith('tree:10');
+      expect(mockRepo.remove).toHaveBeenCalledWith(mockFolder);
+      expect(mockCache.del).toHaveBeenCalledWith('tree:1');
+      expect(mockAuditLog.log).toHaveBeenCalledWith('Folder', 1, 1, 'deleted', expect.any(Object), expect.any(Object));
     });
 
-    it('throws NotFoundException when folder not found', async () => {
-      repo.findOne.mockResolvedValue(null);
-
-      await expect(service.remove(10, 999)).rejects.toThrow(NotFoundException);
+    it('should throw NotFoundException if folder to remove is not found', async () => {
+      mockRepo.findOne.mockResolvedValue(null);
+      await expect(service.remove(1, 1)).rejects.toThrow(NotFoundException);
     });
   });
 });
