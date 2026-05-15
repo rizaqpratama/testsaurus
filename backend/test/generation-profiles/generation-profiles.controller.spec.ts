@@ -11,11 +11,11 @@ describe('GenerationProfilesController', () => {
   let service: GenerationProfilesService;
 
   const mockService = {
-    findByProject: jest.fn(),
-    findOne: jest.fn(),
-    create: jest.fn(),
-    update: jest.fn(),
-    remove: jest.fn(),
+    findByProject: vi.fn(),
+    findOne: vi.fn(),
+    create: vi.fn(),
+    update: vi.fn(),
+    remove: vi.fn(),
   };
 
   beforeEach(async () => {
@@ -28,11 +28,11 @@ describe('GenerationProfilesController', () => {
         },
         {
           provide: DataSource,
-          useValue: { getRepository: jest.fn() },
+          useValue: { getRepository: vi.fn() },
         },
         {
           provide: UsersService,
-          useValue: { getUserProjectRoles: jest.fn() },
+          useValue: { getUserProjectRoles: vi.fn() },
         },
         Reflector,
       ],
@@ -43,7 +43,7 @@ describe('GenerationProfilesController', () => {
   });
 
   afterEach(() => {
-    jest.clearAllMocks();
+    vi.clearAllMocks();
   });
 
   describe('findByProject', () => {

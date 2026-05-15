@@ -42,33 +42,33 @@ describe('UsersService', () => {
   let userRepo: any;
   let memberRepo: any;
   let dataSource: any;
-  let cache: { get: jest.Mock; set: jest.Mock; del: jest.Mock };
+  let cache: { get: vi.Mock; set: vi.Mock; del: vi.Mock };
 
   beforeEach(async () => {
     userRepo = {
-      findOne: jest.fn(),
-      find: jest.fn(),
-      count: jest.fn(),
-      save: jest.fn(),
-      remove: jest.fn(),
-      create: jest.fn((d) => d),
-      createQueryBuilder: jest.fn(() => ({
-        addSelect: jest.fn().mockReturnThis(),
-        where: jest.fn().mockReturnThis(),
-        getOne: jest.fn(),
+      findOne: vi.fn(),
+      find: vi.fn(),
+      count: vi.fn(),
+      save: vi.fn(),
+      remove: vi.fn(),
+      create: vi.fn((d) => d),
+      createQueryBuilder: vi.fn(() => ({
+        addSelect: vi.fn().mockReturnThis(),
+        where: vi.fn().mockReturnThis(),
+        getOne: vi.fn(),
       })),
     };
     memberRepo = {
-      findOne: jest.fn(),
-      find: jest.fn(),
-      save: jest.fn(),
-      remove: jest.fn(),
-      create: jest.fn((d) => d),
-      createQueryBuilder: jest.fn(),
+      findOne: vi.fn(),
+      find: vi.fn(),
+      save: vi.fn(),
+      remove: vi.fn(),
+      create: vi.fn((d) => d),
+      createQueryBuilder: vi.fn(),
     };
-    const roleRepo = { findByIds: jest.fn().mockResolvedValue([]) };
-    dataSource = { getRepository: jest.fn() };
-    cache = { get: jest.fn().mockResolvedValue(null), set: jest.fn().mockResolvedValue(undefined), del: jest.fn().mockResolvedValue(undefined) };
+    const roleRepo = { findByIds: vi.fn().mockResolvedValue([]) };
+    dataSource = { getRepository: vi.fn() };
+    cache = { get: vi.fn().mockResolvedValue(null), set: vi.fn().mockResolvedValue(undefined), del: vi.fn().mockResolvedValue(undefined) };
 
     // Use mockImplementation to ensure every call returns the correct repo
     dataSource.getRepository
@@ -79,7 +79,7 @@ describe('UsersService', () => {
         return userRepo;
       });
 
-    const config = { get: jest.fn().mockReturnValue(undefined) };
+    const config = { get: vi.fn().mockReturnValue(undefined) };
 
     const module: TestingModule = await Test.createTestingModule({
       providers: [
@@ -246,9 +246,9 @@ describe('UsersService', () => {
   describe('getMe()', () => {
     it('returns user profile without tokens', async () => {
       const qb = {
-        addSelect: jest.fn().mockReturnThis(),
-        where: jest.fn().mockReturnThis(),
-        getOne: jest.fn().mockResolvedValue({ ...mockUser(), jiraToken: 'secret', confluenceToken: 'also-secret' }),
+        addSelect: vi.fn().mockReturnThis(),
+        where: vi.fn().mockReturnThis(),
+        getOne: vi.fn().mockResolvedValue({ ...mockUser(), jiraToken: 'secret', confluenceToken: 'also-secret' }),
       };
       userRepo.createQueryBuilder.mockReturnValue(qb);
 
@@ -259,7 +259,7 @@ describe('UsersService', () => {
     });
 
     it('throws NotFoundException when user not found', async () => {
-      const qb = { addSelect: jest.fn().mockReturnThis(), where: jest.fn().mockReturnThis(), getOne: jest.fn().mockResolvedValue(null) };
+      const qb = { addSelect: vi.fn().mockReturnThis(), where: vi.fn().mockReturnThis(), getOne: vi.fn().mockResolvedValue(null) };
       userRepo.createQueryBuilder.mockReturnValue(qb);
 
       await expect(service.getMe(999)).rejects.toThrow(NotFoundException);

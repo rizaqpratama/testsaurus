@@ -26,35 +26,35 @@ const regularUser = { id: 5, email: 't@t.com', name: 'T', auth0Sub: 'auth0|1', i
 const superAdminUser = { id: 1, email: 'a@a.com', name: 'A', auth0Sub: 'auth0|admin', isSuperAdmin: true } as User;
 
 const makeReflector = (meta: any) =>
-  jest.fn().mockReturnValue(meta);
+  vi.fn().mockReturnValue(meta);
 
 describe('ProjectScopeGuard', () => {
   let guard: ProjectScopeGuard;
-  let mockDataSource: { getRepository: jest.Mock };
-  let mockUsersService: { getUserProjectRoles: jest.Mock };
-  let reflector: { get: jest.Mock };
+  let mockDataSource: { getRepository: vi.Mock };
+  let mockUsersService: { getUserProjectRoles: vi.Mock };
+  let reflector: { get: vi.Mock };
 
   beforeEach(async () => {
     mockDataSource = {
-      getRepository: jest.fn().mockReturnValue({
-        findOne: jest.fn().mockResolvedValue(null),
+      getRepository: vi.fn().mockReturnValue({
+        findOne: vi.fn().mockResolvedValue(null),
       }),
     };
     mockUsersService = {
-      getUserProjectRoles: jest.fn().mockResolvedValue([]),
+      getUserProjectRoles: vi.fn().mockResolvedValue([]),
     };
 
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         ProjectScopeGuard,
-        { provide: Reflector, useValue: { get: jest.fn() } },
+        { provide: Reflector, useValue: { get: vi.fn() } },
         { provide: DataSource, useValue: mockDataSource },
         { provide: UsersService, useValue: mockUsersService },
       ],
     }).compile();
 
     guard = module.get<ProjectScopeGuard>(ProjectScopeGuard);
-    reflector = module.get(Reflector) as { get: jest.Mock };
+    reflector = module.get(Reflector) as { get: vi.Mock };
   });
 
   describe('preconditions', () => {

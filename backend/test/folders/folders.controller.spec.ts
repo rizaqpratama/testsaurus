@@ -13,11 +13,11 @@ describe('FoldersController', () => {
   let service: FoldersService;
 
   const mockService = {
-    findTree: jest.fn(),
-    findOneWithRelations: jest.fn(),
-    create: jest.fn(),
-    update: jest.fn(),
-    remove: jest.fn(),
+    findTree: vi.fn(),
+    findOneWithRelations: vi.fn(),
+    create: vi.fn(),
+    update: vi.fn(),
+    remove: vi.fn(),
   };
 
   const mockUser = {
@@ -39,11 +39,11 @@ describe('FoldersController', () => {
         },
         {
           provide: DataSource,
-          useValue: { getRepository: jest.fn() },
+          useValue: { getRepository: vi.fn() },
         },
         {
           provide: UsersService,
-          useValue: { getUserProjectRoles: jest.fn() },
+          useValue: { getUserProjectRoles: vi.fn() },
         },
         Reflector,
       ],
@@ -54,7 +54,7 @@ describe('FoldersController', () => {
   });
 
   afterEach(() => {
-    jest.clearAllMocks();
+    vi.clearAllMocks();
   });
 
   describe('findTree', () => {

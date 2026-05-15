@@ -12,28 +12,28 @@ const mockFolder = (overrides: Partial<Folder> = {}): Folder =>
   ({ id: 1, name: 'Folder', description: null, background: null, projectId: 10, testSuiteId: 5, parentId: null, position: 0, createdAt: fixedDate, updatedAt: fixedDate, ...overrides } as Folder);
 
 const mockAuditLog = () => ({
-  log: jest.fn(),
+  log: vi.fn(),
 });
 
 describe('FoldersService', () => {
   let service: FoldersService;
   let repo: any;
   let suiteRepo: any;
-  let cache: { get: jest.Mock; set: jest.Mock; del: jest.Mock };
+  let cache: { get: vi.Mock; set: vi.Mock; del: vi.Mock };
   let auditLog: ReturnType<typeof mockAuditLog>;
 
   beforeEach(async () => {
     repo = {
-      find: jest.fn(),
-      findOne: jest.fn(),
-      save: jest.fn(),
-      remove: jest.fn(),
-      create: jest.fn((d) => ({ ...d, id: 1, createdAt: new Date(), updatedAt: new Date() })),
+      find: vi.fn(),
+      findOne: vi.fn(),
+      save: vi.fn(),
+      remove: vi.fn(),
+      create: vi.fn((d) => ({ ...d, id: 1, createdAt: new Date(), updatedAt: new Date() })),
     };
     suiteRepo = {
-      findOne: jest.fn(),
+      findOne: vi.fn(),
     };
-    cache = { get: jest.fn().mockResolvedValue(null), set: jest.fn().mockResolvedValue(undefined), del: jest.fn().mockResolvedValue(undefined) };
+    cache = { get: vi.fn().mockResolvedValue(null), set: vi.fn().mockResolvedValue(undefined), del: vi.fn().mockResolvedValue(undefined) };
     auditLog = mockAuditLog();
 
     const module: TestingModule = await Test.createTestingModule({

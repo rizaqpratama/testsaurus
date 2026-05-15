@@ -1,5 +1,3 @@
-jest.mock('../storage/storage.service', () => ({ StorageService: {} }));
-
 import { Test, TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { NotFoundException, BadRequestException } from '@nestjs/common';
@@ -27,21 +25,21 @@ const mockItem = (overrides: Partial<TestRunItem> = {}): TestRunItem =>
 
 const makeRepo = () => {
     const qb = {
-      leftJoinAndSelect: jest.fn().mockReturnThis(),
-      andWhere: jest.fn().mockReturnThis(),
-      orderBy: jest.fn().mockReturnThis(),
-      skip: jest.fn().mockReturnThis(),
-      take: jest.fn().mockReturnThis(),
-      getManyAndCount: jest.fn().mockResolvedValue([[], 0]),
+      leftJoinAndSelect: vi.fn().mockReturnThis(),
+      andWhere: vi.fn().mockReturnThis(),
+      orderBy: vi.fn().mockReturnThis(),
+      skip: vi.fn().mockReturnThis(),
+      take: vi.fn().mockReturnThis(),
+      getManyAndCount: vi.fn().mockResolvedValue([[], 0]),
     };
     return {
-      find: jest.fn(),
-      findOne: jest.fn(),
-      save: jest.fn(),
-      remove: jest.fn(),
-      create: jest.fn((d) => d),
-      findByIds: jest.fn(),
-      createQueryBuilder: jest.fn(() => qb),
+      find: vi.fn(),
+      findOne: vi.fn(),
+      save: vi.fn(),
+      remove: vi.fn(),
+      create: vi.fn((d) => d),
+      findByIds: vi.fn(),
+      createQueryBuilder: vi.fn(() => qb),
     };
   };
 
@@ -56,11 +54,11 @@ describe('TestRunsService', () => {
   let testSuiteRepo: ReturnType<typeof makeRepo>;
   let workflowRepo: ReturnType<typeof makeRepo>;
   let bambooPlanRepo: ReturnType<typeof makeRepo>;
-  let storage: { upload: jest.Mock; delete: jest.Mock; getPresignedUrl: jest.Mock; getObjectStream: jest.Mock; getObjectBuffer: jest.Mock };
-  let auditLog: { log: jest.Mock };
-  let jira: { getTicket: jest.Mock; postComment: jest.Mock; uploadAttachment: jest.Mock; buildTextComment: jest.Mock; buildAdfComment: jest.Mock; isEnabled: jest.Mock };
-  let usersService: { loadUserWithJiraToken: jest.Mock };
-  let config: { get: jest.Mock };
+  let storage: { upload: vi.Mock; delete: vi.Mock; getPresignedUrl: vi.Mock; getObjectStream: vi.Mock; getObjectBuffer: vi.Mock };
+  let auditLog: { log: vi.Mock };
+  let jira: { getTicket: vi.Mock; postComment: vi.Mock; uploadAttachment: vi.Mock; buildTextComment: vi.Mock; buildAdfComment: vi.Mock; isEnabled: vi.Mock };
+  let usersService: { loadUserWithJiraToken: vi.Mock };
+  let config: { get: vi.Mock };
 
   beforeEach(async () => {
     runRepo = makeRepo();
@@ -72,11 +70,11 @@ describe('TestRunsService', () => {
     testSuiteRepo = makeRepo();
     workflowRepo = makeRepo();
     bambooPlanRepo = makeRepo();
-    storage = { upload: jest.fn(), delete: jest.fn(), getPresignedUrl: jest.fn(), getObjectStream: jest.fn(), getObjectBuffer: jest.fn() };
-    auditLog = { log: jest.fn() };
-    jira = { getTicket: jest.fn(), postComment: jest.fn(), uploadAttachment: jest.fn(), buildTextComment: jest.fn(), buildAdfComment: jest.fn(), isEnabled: jest.fn() };
-    usersService = { loadUserWithJiraToken: jest.fn() };
-    config = { get: jest.fn() };
+    storage = { upload: vi.fn(), delete: vi.fn(), getPresignedUrl: vi.fn(), getObjectStream: vi.fn(), getObjectBuffer: vi.fn() };
+    auditLog = { log: vi.fn() };
+    jira = { getTicket: vi.fn(), postComment: vi.fn(), uploadAttachment: vi.fn(), buildTextComment: vi.fn(), buildAdfComment: vi.fn(), isEnabled: vi.fn() };
+    usersService = { loadUserWithJiraToken: vi.fn() };
+    config = { get: vi.fn() };
 
     const module: TestingModule = await Test.createTestingModule({
       providers: [

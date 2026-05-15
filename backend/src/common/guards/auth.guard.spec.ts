@@ -21,16 +21,16 @@ describe('AuthGuard', () => {
   let reflector: Reflector;
 
   const mockUsersService = {
-    findByAuth0Sub: jest.fn(),
+    findByAuth0Sub: vi.fn(),
   };
 
   const makeReflector = (overrides: Record<string, boolean> = {}) => ({
-    get: jest.fn((key: string) => overrides[key] ?? false),
-    getAllAndOverride: jest.fn((key: string) => overrides[key] ?? false),
+    get: vi.fn((key: string) => overrides[key] ?? false),
+    getAllAndOverride: vi.fn((key: string) => overrides[key] ?? false),
   });
 
   beforeEach(async () => {
-    jest.resetAllMocks();
+    vi.resetAllMocks();
 
     const module: TestingModule = await Test.createTestingModule({
       providers: [
@@ -66,7 +66,7 @@ describe('AuthGuard', () => {
 
   describe('@SkipAuth()', () => {
     it('returns true when isPublic metadata is true', async () => {
-      jest.spyOn(reflector, 'getAllAndOverride').mockImplementation((key: string) => {
+      vi.spyOn(reflector, 'getAllAndOverride').mockImplementation((key: string) => {
         if (key === 'isPublic') return true;
         return false;
       });
@@ -84,7 +84,7 @@ describe('AuthGuard', () => {
       // Spy on the PassportAuthGuard's canActivate (the parent) to simulate a valid JWT
       // that doesn't match any user in the DB
       const PassportAuthGuard = Object.getPrototypeOf(AuthGuard);
-      jest.spyOn(PassportAuthGuard.prototype, 'canActivate').mockImplementation(async (ctx: ExecutionContext) => {
+      vi.spyOn(PassportAuthGuard.prototype, 'canActivate').mockImplementation(async (ctx: ExecutionContext) => {
         // Simulate what passport does: set user from JWT payload, but user is not in our DB
         const req = ctx.switchToHttp().getRequest();
         req.user = { sub: 'auth0|123' }; // Valid JWT payload, but no matching user in DB

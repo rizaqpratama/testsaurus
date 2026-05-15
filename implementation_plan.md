@@ -1,38 +1,26 @@
 # Implementation Plan
 
-Status Legend: `[DONE]`, `[IN PROGRESS]`, `[PENDING]`
+RequestFeedback: true
 
-## Roadmap Phases
-- [DONE] Phase 1: Schema + Migration (non-destructive)
-- [DONE] Phase 2: TestSuite CRUD + basic suite settings
-- [DONE] Phase 2.b: Integration URL fields
-- [DONE] Phase 3: TestRun Domain Refactor
-- [DONE] Phase 4: Snapshot-at-Trigger
-- [DONE] Phase 5: Manual Run Wiring
-- [DONE] Phase 6: GitHub App Connection (Settings + Persistence)
-- [DONE] Phase 7: Trigger Dispatch (Testsaurus -> GitHub)
-- [DONE] Phase 8: Ingest Endpoint (GitHub -> Testsaurus)
-- [DONE] Phase 9: Run Filters + UI Enhancements
-- [PENDING] Phase 10: Timeout + Reliability
+## Objective
+Fix backend unit test failures introduced during Jest -> Vitest migration, starting with `backend/src/test-runs/test-runs.service.spec.ts` where Nest DI fails to resolve constructor dependency index 10 (`StorageService`).
 
-## Active Pending Work
-### Phase 10: Timeout + Reliability
-- Scheduled job marks stale `pending`/`running` runs as `timed_out`.
-- Retry-safe ingest and dispatch paths.
-- Audit log entries for trigger/ingest transitions.
-- Likely files:
-  - `backend/src/scheduler/*` (or existing schedule module)
-  - `backend/src/test-runs/*`
+## Findings
+- `npm run test --workspace=backend` fails with 20 failing tests, all in `test-runs.service.spec.ts`.
+- Root runtime error: Nest cannot resolve `TestRunsService` dependency at constructor index 10.
+- Constructor index 10 in `TestRunsService` maps to `StorageService`.
+- Spec currently defines `vi.mock('../storage/storage.service', () => ({ StorageService: {} }))`, which likely invalidates runtime injection token metadata in Vitest.
 
-## Guardrails
-- Preserve all existing data; no destructive migration.
-- Feature-flag new GitHub execution paths until stable.
-- Add integration tests for migration backfill, snapshot correctness, ingest idempotency, status transitions, and run summary calculations.
+## Execution Plan
+1. Remove/adjust fragile Vitest module mock in `backend/src/test-runs/test-runs.service.spec.ts` so Nest DI sees the real `StorageService` class token.
+2. Keep mocking behavior via provider override only: `{ provide: StorageService, useValue: storage }`.
+3. Re-run `npm run test --workspace=backend` and confirm whether all backend tests pass or reveal next migration issues.
+4. If additional Vitest-specific failures remain, fix them in-place with minimal, scoped edits and re-run tests.
 
-## Archived Completed Items (recent)
-- Fixed backend DTO initialization order in `backend/src/llm-model-cards/dto/create-llm-model-card.dto.ts` to prevent `PersonalLlmSecretDto` pre-initialization runtime error.
-- Backend build verification passed with `npm.cmd run build --workspace=backend`.
+## Scope
+- Primary file: `backend/src/test-runs/test-runs.service.spec.ts`
+- Secondary files only if new failures require follow-up fixes.
 
-## Notes
-- One-off plan fragments are intentionally removed from this file after completion.
-- Use this file for current implementation direction only; use `task.md` for detailed execution history.
+## Validation
+- Command: `npm run test --workspace=backend`
+- Success criteria: no DI-resolution failures; backend test suite passes.

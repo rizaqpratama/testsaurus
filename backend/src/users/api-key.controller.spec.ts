@@ -20,13 +20,13 @@ const mockKey = (overrides: Partial<Record<string, unknown>> = {}) => ({
 
 describe('ApiKeyController', () => {
   let controller: ApiKeyController;
-  let service: { generate: jest.Mock; listForUser: jest.Mock; revoke: jest.Mock };
+  let service: { generate: vi.Mock; listForUser: vi.Mock; revoke: vi.Mock };
 
   beforeEach(async () => {
     service = {
-      generate: jest.fn(),
-      listForUser: jest.fn(),
-      revoke: jest.fn(),
+      generate: vi.fn(),
+      listForUser: vi.fn(),
+      revoke: vi.fn(),
     };
 
     const module: TestingModule = await Test.createTestingModule({
