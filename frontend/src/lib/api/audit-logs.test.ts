@@ -12,15 +12,16 @@ const { mockApi } = vi.hoisted(() => {
   };
 });
 
-vi.mock('./client', () => ({
-  api: mockApi,
-  getAuthHeaders: vi.fn(),
-  streamSSE: vi.fn(),
-  setAccessToken: vi.fn(),
-  buildQueryString: vi.fn((p: Record<string, unknown>) =>
-    Object.entries(p).filter(([, v]) => v !== undefined).map(([k, v]) => `${k}=${v}`).join('&') ? '?' + Object.entries(p).filter(([, v]) => v !== undefined).map(([k, v]) => `${k}=${v}`).join('&') : '',
-  ),
-}));
+vi.mock('./client', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('./client')>();
+  return {
+    ...actual,
+    api: mockApi,
+    getAuthHeaders: vi.fn(),
+    streamSSE: vi.fn(),
+    setAccessToken: vi.fn(),
+  };
+});
 
 describe('auditLogsApi', () => {
   beforeEach(() => {

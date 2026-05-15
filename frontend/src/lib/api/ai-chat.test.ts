@@ -13,13 +13,16 @@ const { mockApi, mockStreamSSE } = vi.hoisted(() => {
   };
 });
 
-vi.mock('./client', () => ({
-  api: mockApi,
-  getAuthHeaders: vi.fn(),
-  streamSSE: mockStreamSSE,
-  setAccessToken: vi.fn(),
-  buildQueryString: vi.fn(),
-}));
+vi.mock('./client', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('./client')>();
+  return {
+    ...actual,
+    api: mockApi,
+    getAuthHeaders: vi.fn(),
+    streamSSE: mockStreamSSE,
+    setAccessToken: vi.fn(),
+  };
+});
 
 describe('aiChatApi', () => {
   beforeEach(() => {
@@ -130,5 +133,221 @@ describe('resumeSession', () => {
 
     const body = JSON.parse(mockStreamSSE.mock.calls[0][1].body as string);
     expect(body).toEqual({ decision: 'rejected' });
+  });
+});
+
+describe('streamMessage event mapping', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it('maps token events', async () => {
+    mockStreamSSE.mockReturnValueOnce(async function* () {
+      yield { type: 'token', data: { text: 'hello' } };
+    }());
+
+    const iter = streamMessage(1, 'hi');
+    const result = await iter.next();
+    expect(result.value).toEqual({ type: 'token', data: { text: 'hello' } });
+    expect(result.done).toBe(false);
+  });
+
+  it('defaults token text to empty string when missing', async () => {
+    mockStreamSSE.mockReturnValueOnce(async function* () {
+      yield { type: 'token', data: {} };
+    }());
+
+    const iter = streamMessage(1, 'hi');
+    const result = await iter.next();
+    expect(result.value).toEqual({ type: 'token', data: { text: '' } });
+  });
+
+  it('maps status events', async () => {
+    mockStreamSSE.mockReturnValueOnce(async function* () {
+      yield { type: 'status', data: { text: 'Thinking...' } };
+    }());
+
+    const iter = streamMessage(1, 'hi');
+    const result = await iter.next();
+    expect(result.value).toEqual({ type: 'status', data: { text: 'Thinking...' } });
+  });
+
+  it('defaults status text to empty string when missing', async () => {
+    mockStreamSSE.mockReturnValueOnce(async function* () {
+      yield { type: 'status', data: {} };
+    }());
+
+    const iter = streamMessage(1, 'hi');
+    const result = await iter.next();
+    expect(result.value).toEqual({ type: 'status', data: { text: '' } });
+  });
+
+  it('maps clear_tokens events', async () => {
+    mockStreamSSE.mockReturnValueOnce(async function* () {
+      yield { type: 'clear_tokens', data: {} };
+    }());
+
+    const iter = streamMessage(1, 'hi');
+    const result = await iter.next();
+    expect(result.value).toEqual({ type: 'clear_tokens', data: {} });
+  });
+
+  it('maps done events with all fields', async () => {
+    mockStreamSSE.mockReturnValueOnce(async function* () {
+      yield {
+        type: 'done',
+        data: {
+          messageId: 42,
+          references: [{ id: 1, refId: 'TC-1', title: 'Test 1' }],
+          knowledgeReferences: [{ id: 2, name: 'Doc' }],
+          pendingProposals: { proposals: [], folderId: 1, folderName: 'F' },
+        },
+      };
+    }());
+
+    const iter = streamMessage(1, 'hi');
+    const result = await iter.next();
+    expect(result.value).toEqual({
+      type: 'done',
+      data: {
+        messageId: 42,
+        references: [{ id: 1, refId: 'TC-1', title: 'Test 1' }],
+        knowledgeReferences: [{ id: 2, name: 'Doc' }],
+        pendingProposals: { proposals: [], folderId: 1, folderName: 'F' },
+        pendingFolderOptions: undefined,
+        pendingTestRun: undefined,
+        pendingTestCaseUpdate: undefined,
+      },
+    });
+  });
+
+  it('defaults done event fields when missing', async () => {
+    mockStreamSSE.mockReturnValueOnce(async function* () {
+      yield { type: 'done', data: {} };
+    }());
+
+    const iter = streamMessage(1, 'hi');
+    const result = await iter.next();
+    expect(result.value).toEqual({
+      type: 'done',
+      data: {
+        messageId: 0,
+        references: [],
+        knowledgeReferences: [],
+        pendingProposals: undefined,
+        pendingFolderOptions: undefined,
+        pendingTestRun: undefined,
+        pendingTestCaseUpdate: undefined,
+      },
+    });
+  });
+
+  it('maps interrupt events', async () => {
+    mockStreamSSE.mockReturnValueOnce(async function* () {
+      yield {
+        type: 'interrupt',
+        data: { payload: { proposals: [], folderId: 1, folderName: 'F' } },
+      };
+    }());
+
+    const iter = streamMessage(1, 'hi');
+    const result = await iter.next();
+    expect(result.value).toEqual({
+      type: 'interrupt',
+      data: { payload: { proposals: [], folderId: 1, folderName: 'F' } },
+    });
+  });
+
+  it('filters out null interrupts without payload', async () => {
+    mockStreamSSE.mockReturnValueOnce(async function* () {
+      yield { type: 'interrupt', data: {} };
+      yield { type: 'done', data: { messageId: 1 } };
+    }());
+
+    const events = [];
+    for await (const event of streamMessage(1, 'hi')) {
+      events.push(event);
+    }
+    expect(events).toHaveLength(1);
+    expect(events[0].type).toBe('done');
+  });
+
+  it('maps error events', async () => {
+    mockStreamSSE.mockReturnValueOnce(async function* () {
+      yield { type: 'error', data: { message: 'Something broke' } };
+    }());
+
+    const iter = streamMessage(1, 'hi');
+    const result = await iter.next();
+    expect(result.value).toEqual({ type: 'error', data: { message: 'Something broke' } });
+  });
+
+  it('defaults error message to Unknown error when missing', async () => {
+    mockStreamSSE.mockReturnValueOnce(async function* () {
+      yield { type: 'error', data: {} };
+    }());
+
+    const iter = streamMessage(1, 'hi');
+    const result = await iter.next();
+    expect(result.value).toEqual({ type: 'error', data: { message: 'Unknown error' } });
+  });
+
+  it('filters unknown event types', async () => {
+    mockStreamSSE.mockReturnValueOnce(async function* () {
+      yield { type: 'unknown', data: { foo: 'bar' } };
+      yield { type: 'done', data: { messageId: 1 } };
+    }());
+
+    const events = [];
+    for await (const event of streamMessage(1, 'hi')) {
+      events.push(event);
+    }
+    expect(events).toHaveLength(1);
+    expect(events[0].type).toBe('done');
+  });
+});
+
+describe('resumeSession event mapping', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it('maps interrupt events through resumeSession', async () => {
+    mockStreamSSE.mockReturnValueOnce(async function* () {
+      yield {
+        type: 'interrupt',
+        data: { payload: { proposals: [], folderId: 1, folderName: 'F' } },
+      };
+    }());
+
+    const iter = resumeSession(1, 'approved');
+    const result = await iter.next();
+    expect(result.value).toEqual({
+      type: 'interrupt',
+      data: { payload: { proposals: [], folderId: 1, folderName: 'F' } },
+    });
+  });
+
+  it('falls back to mapSSEvent for non-interrupt events', async () => {
+    mockStreamSSE.mockReturnValueOnce(async function* () {
+      yield { type: 'done', data: { messageId: 1 } };
+    }());
+
+    const iter = resumeSession(1, 'approved');
+    const result = await iter.next();
+    expect(result.value).toEqual({
+      type: 'done',
+      data: { messageId: 1, references: [], knowledgeReferences: [] },
+    });
+  });
+
+  it('maps error events through resumeSession', async () => {
+    mockStreamSSE.mockReturnValueOnce(async function* () {
+      yield { type: 'error', data: { message: 'Failed' } };
+    }());
+
+    const iter = resumeSession(1, 'rejected');
+    const result = await iter.next();
+    expect(result.value).toEqual({ type: 'error', data: { message: 'Failed' } });
   });
 });

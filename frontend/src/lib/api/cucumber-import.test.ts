@@ -10,16 +10,16 @@ const { mockApi } = vi.hoisted(() => ({
   },
 }));
 
-vi.mock('./client', () => ({
-  api: mockApi,
-  getAuthHeaders: vi.fn(),
-  streamSSE: vi.fn(),
-  setAccessToken: vi.fn(),
-  buildQueryString: vi.fn((p: Record<string, unknown>) => {
-    const entries = Object.entries(p).filter(([, v]) => v !== undefined);
-    return entries.length ? '?' + entries.map(([k, v]) => `${k}=${encodeURIComponent(String(v))}`).join('&') : '';
-  }),
-}));
+vi.mock('./client', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('./client')>();
+  return {
+    ...actual,
+    api: mockApi,
+    getAuthHeaders: vi.fn(),
+    streamSSE: vi.fn(),
+    setAccessToken: vi.fn(),
+  };
+});
 
 describe('cucumberImportApi', () => {
   beforeEach(() => {
@@ -69,11 +69,17 @@ describe('cucumberImportApi', () => {
     });
   });
 
-  it('removeSkip calls DELETE with entityId in path and cucumberProjectId as query', () => {
+  it('removeSkip calls DELETE with exact path and query', () => {
     cucumberImportApi.removeSkip(1, { cucumberProjectId: 'cp1', entityType: 'folder', entityId: '123' });
-    const calledPath = mockApi.delete.mock.calls[0][0] as string;
-    expect(calledPath).toContain('folder');
-    expect(calledPath).toContain('cucumberProjectId=cp1');
-    expect(calledPath).toContain('123');
+    expect(mockApi.delete).toHaveBeenCalledWith(
+      '/projects/1/cucumber-import/skips/folder/123?cucumberProjectId=cp1',
+    );
+  });
+
+  it('removeSkip URL-encodes special characters in entityId', () => {
+    cucumberImportApi.removeSkip(1, { cucumberProjectId: 'cp1', entityType: 'scenario', entityId: 's1/2' });
+    expect(mockApi.delete).toHaveBeenCalledWith(
+      '/projects/1/cucumber-import/skips/scenario/s1%2F2?cucumberProjectId=cp1',
+    );
   });
 });
