@@ -5,7 +5,7 @@ import { useEffect } from 'react';
 import { FileText, Folder, X } from 'lucide-react';
 import Button from '@/components/ui/Button';
 import { useAppStore } from '@/store';
-import { cn } from '@/lib/utils';
+import { cn } from '@/lib/cn';
 
 function getTabIcon(type: string) {
   if (type === 'test-case') {
