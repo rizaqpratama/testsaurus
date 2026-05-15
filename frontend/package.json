@@ -8,7 +8,9 @@
     "start": "next start",
     "start:prod": "nest start --path ./dist/main.js",
     "test": "echo \"No tests yet\" && exit 0",
-    "lint": "next lint"
+    "lint": "next lint",
+    "test:e2e": "playwright test",
+    "test:e2e:headed": "playwright test --headed"
   },
   "dependencies": {
     "@auth0/nextjs-auth0": "^4.16.0",
@@ -51,6 +53,7 @@
     "eslint-config-next": "^15.5.0",
     "postcss": "^8.5.3",
     "tailwindcss": "^3.4.17",
-    "typescript": "^5.7.3"
+    "typescript": "^5.7.3",
+    "@playwright/test": "^1.54.2"
   }
 }
