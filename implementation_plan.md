@@ -3,24 +3,39 @@
 RequestFeedback: true
 
 ## Objective
-Fix backend unit test failures introduced during Jest -> Vitest migration, starting with `backend/src/test-runs/test-runs.service.spec.ts` where Nest DI fails to resolve constructor dependency index 10 (`StorageService`).
+Add meaningful unit test coverage in `frontend/src/components/projects` by testing `ProjectForm` and core `ProjectGeneralSettings` behaviors.
 
 ## Findings
-- `npm run test --workspace=backend` fails with 20 failing tests, all in `test-runs.service.spec.ts`.
-- Root runtime error: Nest cannot resolve `TestRunsService` dependency at constructor index 10.
-- Constructor index 10 in `TestRunsService` maps to `StorageService`.
-- Spec currently defines `vi.mock('../storage/storage.service', () => ({ StorageService: {} }))`, which likely invalidates runtime injection token metadata in Vitest.
+- `ProjectForm.tsx` has straightforward form logic with deterministic API branches and validation.
+- `ProjectGeneralSettings.tsx` contains high-value flows: load, save validation/normalization, delete confirmation guard, and delete side effects.
+- Existing test setup supports mocking `next/navigation`, API clients, and store selectors.
+- `ConfirmDialog` uses `data-testid` hooks, which makes delete-confirm assertions stable.
 
 ## Execution Plan
-1. Remove/adjust fragile Vitest module mock in `backend/src/test-runs/test-runs.service.spec.ts` so Nest DI sees the real `StorageService` class token.
-2. Keep mocking behavior via provider override only: `{ provide: StorageService, useValue: storage }`.
-3. Re-run `npm run test --workspace=backend` and confirm whether all backend tests pass or reveal next migration issues.
-4. If additional Vitest-specific failures remain, fix them in-place with minimal, scoped edits and re-run tests.
+1. Add `frontend/src/components/projects/ProjectForm.test.tsx` covering:
+1. required name validation blocks submit
+2. create flow (`projectsApi.create`) payload includes `tcPrefix` and selected color
+3. update flow (`projectsApi.update`) for existing project
+4. API failure renders error
+5. cancel calls `onCancel`
+2. Add `frontend/src/components/projects/ProjectGeneralSettings.test.tsx` covering:
+1. initial loading then project data render via `projectsApi.get`
+2. save validation for empty name
+3. save with normalized `tcPrefix` and success message
+4. delete guard requires exact project name
+5. successful delete triggers `projectsApi.delete`, `setActiveProject(null)`, `refreshProjects`, `router.push('/projects')`, and `router.refresh()`
+3. Run targeted frontend tests for both files.
 
 ## Scope
-- Primary file: `backend/src/test-runs/test-runs.service.spec.ts`
-- Secondary files only if new failures require follow-up fixes.
+- Add: `frontend/src/components/projects/ProjectForm.test.tsx`
+- Add: `frontend/src/components/projects/ProjectGeneralSettings.test.tsx`
+- No production component changes planned.
 
 ## Validation
-- Command: `npm run test --workspace=backend`
-- Success criteria: no DI-resolution failures; backend test suite passes.
+- Command: `npm.cmd run test --workspace=frontend -- ProjectForm.test.tsx ProjectGeneralSettings.test.tsx`
+- Success criteria:
+1. Both new test files pass.
+2. Assertions cover key validation, API branching, normalization, and delete flow side effects.
+
+## Trade-offs
+- This pass intentionally skips deeply nested settings components (`ProjectMembersSettings`, `ProjectScheduleSettings`, `ProjectPlansAndWorkflowsSettings`) to keep runtime and brittleness low while covering critical user flows first.

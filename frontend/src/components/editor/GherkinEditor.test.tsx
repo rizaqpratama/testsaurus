@@ -1,10 +1,20 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, cleanup, waitFor } from '@testing-library/react';
+import { render, cleanup } from '@testing-library/react';
 
-const { mockEditorStateCreate, mockEditorViewDestroy, mockEditorViewDispatch } = vi.hoisted(() => ({
+const {
+  mockEditorStateCreate,
+  mockEditorViewDestroy,
+  mockEditorViewDispatch,
+  mockReadOnlyOf,
+  mockUpdateListenerOf,
+  mockCreateGherkinCompletions,
+} = vi.hoisted(() => ({
   mockEditorStateCreate: vi.fn(),
   mockEditorViewDestroy: vi.fn(),
   mockEditorViewDispatch: vi.fn(),
+  mockReadOnlyOf: vi.fn(() => ({})),
+  mockUpdateListenerOf: vi.fn(() => ({})),
+  mockCreateGherkinCompletions: vi.fn(() => () => null),
 }));
 
 function createMockEditorView() {
@@ -25,7 +35,7 @@ vi.mock('@codemirror/state', () => {
   const mockEditorState = function(config: any) {
     return { doc: { toString: () => config.doc } };
   };
-  (mockEditorState as any).readOnly = { of: vi.fn(() => ({})) };
+  (mockEditorState as any).readOnly = { of: mockReadOnlyOf };
   return {
     EditorState: Object.assign(mockEditorState, { create: mockEditorStateCreate }),
   };
@@ -33,7 +43,7 @@ vi.mock('@codemirror/state', () => {
 
 vi.mock('@codemirror/view', () => {
   const MockEditorView = createMockEditorView();
-  (MockEditorView as any).updateListener = { of: vi.fn(() => ({})) };
+  (MockEditorView as any).updateListener = { of: mockUpdateListenerOf };
   (MockEditorView as any).theme = vi.fn(() => ({}));
   return {
     EditorView: MockEditorView,
@@ -76,7 +86,7 @@ vi.mock('./gherkin-theme', () => ({
 }));
 
 vi.mock('./gherkin-completions', () => ({
-  createGherkinCompletions: vi.fn(() => () => null),
+  createGherkinCompletions: mockCreateGherkinCompletions,
 }));
 
 import GherkinEditor from './GherkinEditor';
@@ -85,94 +95,69 @@ describe('GherkinEditor', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockEditorStateCreate.mockReturnValue({ doc: { toString: () => '' } });
+    mockEditorViewDispatch.mockImplementation(() => undefined);
   });
 
   afterEach(cleanup);
 
-  describe('basic rendering', () => {
-    it('renders container with correct classes', () => {
-      render(<GherkinEditor value="Feature: Test" />);
-      expect(document.querySelector('.overflow-auto')).toBeTruthy();
-    });
+  it('renders container and applies custom height', () => {
+    render(<GherkinEditor value="Feature: Test" height="600px" />);
+    const container = document.querySelector('.overflow-auto');
+    expect(container).toBeTruthy();
+    expect(container?.getAttribute('style')).toContain('600px');
+  });
 
-    it('applies custom height', () => {
-      render(<GherkinEditor value="" height="600px" />);
-      const container = document.querySelector('.overflow-auto');
-      expect(container?.getAttribute('style')).toContain('600px');
-    });
-
-    it('renders with placeholder', () => {
-      render(<GherkinEditor value="" placeholder="Enter Gherkin..." />);
-      expect(document.querySelector('.overflow-auto')).toBeTruthy();
+  it('dispatches full document replacement when external value changes', () => {
+    mockEditorStateCreate.mockReturnValueOnce({ doc: { toString: () => 'Given step one' } });
+    const { rerender } = render(<GherkinEditor value="Given step one" />);
+    rerender(<GherkinEditor value="Given step two" />);
+    expect(mockEditorViewDispatch).toHaveBeenCalledWith({
+      changes: { from: 0, to: 'Given step one'.length, insert: 'Given step two' },
     });
   });
 
-  describe('value sync', () => {
-    it('renders with initial value', () => {
-      render(<GherkinEditor value="Scenario: test\n  Given a user" />);
-      expect(document.querySelector('.overflow-auto')).toBeTruthy();
-    });
+  it('wires readOnly extension from prop', () => {
+    render(<GherkinEditor value="Feature: Test" readOnly={true} />);
+    expect(mockReadOnlyOf).toHaveBeenCalledWith(true);
 
-    it('updates view when value prop changes', async () => {
-      const { rerender } = render(<GherkinEditor value="Given step one" />);
-      rerender(<GherkinEditor value="Given step two" />);
-      await waitFor(() => {
-        expect(mockEditorStateCreate).toHaveBeenCalled();
-      });
-    });
+    cleanup();
+
+    render(<GherkinEditor value="Feature: Test" readOnly={false} />);
+    expect(mockReadOnlyOf).toHaveBeenCalledWith(false);
   });
 
-  describe('readOnly mode', () => {
-    it('renders in readOnly mode', () => {
-      render(<GherkinEditor value="Feature: Test" readOnly={true} />);
-      expect(document.querySelector('.overflow-auto')).toBeTruthy();
-    });
+  it('calls onChange only for changed documents with latest doc text', () => {
+    const onChange = vi.fn();
+    render(<GherkinEditor value="" onChange={onChange} />);
+    const listener = mockUpdateListenerOf.mock.calls[0]?.[0];
+    expect(listener).toBeTypeOf('function');
 
-    it('renders in editable mode by default', () => {
-      render(<GherkinEditor value="Feature: Test" />);
-      expect(document.querySelector('.overflow-auto')).toBeTruthy();
+    listener({
+      docChanged: false,
+      state: { doc: { toString: () => 'ignored' } },
     });
+    expect(onChange).not.toHaveBeenCalled();
+
+    listener({
+      docChanged: true,
+      state: { doc: { toString: () => 'Scenario: updates' } },
+    });
+    expect(onChange).toHaveBeenCalledWith('Scenario: updates');
   });
 
-  describe('onChange callback', () => {
-    it('calls onChange when document changes', async () => {
-      const onChange = vi.fn();
-      render(<GherkinEditor value="" onChange={onChange} />);
-      expect(onChange).not.toHaveBeenCalled();
-    });
+  it('creates gherkin completions with dynamic refs', () => {
+    const steps = ['Given user exists'];
+    const titles = ['Checkout flow'];
+    render(<GherkinEditor value="" completionSteps={steps} embeddedTitles={titles} />);
+    expect(mockCreateGherkinCompletions).toHaveBeenCalledTimes(1);
+    const [stepsRefArg, embeddedRefArg] = mockCreateGherkinCompletions.mock.calls[0];
+    expect(stepsRefArg.current).toEqual(steps);
+    expect(embeddedRefArg.current).toEqual(titles);
   });
 
-  describe('completion options', () => {
-    it('renders with completionSteps', () => {
-      const steps = ['Given a user exists', 'When they log in'];
-      render(<GherkinEditor value="" completionSteps={steps} />);
-      expect(document.querySelector('.overflow-auto')).toBeTruthy();
-    });
-
-    it('renders with embeddedTitles', () => {
-      const titles = ['Login flow', 'Checkout flow'];
-      render(<GherkinEditor value="" embeddedTitles={titles} />);
-      expect(document.querySelector('.overflow-auto')).toBeTruthy();
-    });
-
-    it('renders with both completionSteps and embeddedTitles', () => {
-      const steps = ['Given a user exists'];
-      const titles = ['Login flow'];
-      render(<GherkinEditor value="" completionSteps={steps} embeddedTitles={titles} />);
-      expect(document.querySelector('.overflow-auto')).toBeTruthy();
-    });
-  });
-
-  describe('EditorView lifecycle', () => {
-    it('creates EditorView on mount', () => {
-      render(<GherkinEditor value="Feature: Test" />);
-      expect(mockEditorViewDispatch).toHaveBeenCalled();
-    });
-
-    it('destroys EditorView on unmount', () => {
-      const { unmount } = render(<GherkinEditor value="" />);
-      unmount();
-      expect(mockEditorViewDestroy).toHaveBeenCalled();
-    });
+  it('destroys EditorView on unmount', () => {
+    const { unmount } = render(<GherkinEditor value="" />);
+    unmount();
+    expect(mockEditorViewDestroy).toHaveBeenCalledTimes(1);
   });
 });

@@ -66,3 +66,27 @@ Fix LLM model card DTO initialization-order runtime crash.
 
 ## Files Changed
 - `backend/src/llm-model-cards/dto/create-llm-model-card.dto.ts`
+
+## Task
+Add frontend tests for `frontend/src/components/projects`.
+
+## Status
+- [x] Added `ProjectSettingsSidebar` unit tests covering href substitution and active/inactive nav state.
+- [x] Verified targeted frontend test passes.
+
+## Files Changed
+- `frontend/src/components/projects/ProjectSettingsSidebar.test.tsx`
+- `implementation_plan.md`
+
+## Task
+Expand frontend tests in `frontend/src/components/projects` for core form and settings flows.
+
+## Status
+- [x] Added `ProjectForm` tests for validation, create/update branches, tcPrefix normalization, API error handling, and cancel callback.
+- [x] Added `ProjectGeneralSettings` tests for load/render, save validation, save normalization/success, delete confirmation guard, and delete side effects.
+- [x] Verified targeted frontend tests pass.
+
+## Files Changed
+- `frontend/src/components/projects/ProjectForm.test.tsx`
+- `frontend/src/components/projects/ProjectGeneralSettings.test.tsx`
+- `implementation_plan.md`
