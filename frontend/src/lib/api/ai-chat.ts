@@ -92,6 +92,8 @@ export type StreamEvent =
       messageId: number;
       references: MessageReference[];
       knowledgeReferences: KnowledgeReference[];
+      usedLlmProvider?: string | null;
+      usedLlmModelCardLabel?: string | null;
       pendingProposals?: PendingProposalsPayload;
       pendingFolderOptions?: FolderOption[];
       pendingTestRun?: PendingTestRunPayload;
@@ -107,6 +109,8 @@ interface SSEStreamData {
   messageId?: number;
   references?: MessageReference[];
   knowledgeReferences?: KnowledgeReference[];
+  usedLlmProvider?: string | null;
+  usedLlmModelCardLabel?: string | null;
   pendingProposals?: PendingProposalsPayload;
   pendingFolderOptions?: FolderOption[];
   pendingTestRun?: PendingTestRunPayload;
@@ -155,6 +159,8 @@ function mapSSEvent(type: string, data: SSEStreamData): StreamEvent | null {
           messageId: data.messageId ?? 0,
           references: data.references ?? [],
           knowledgeReferences: data.knowledgeReferences ?? [],
+          usedLlmProvider: data.usedLlmProvider,
+          usedLlmModelCardLabel: data.usedLlmModelCardLabel,
           pendingProposals: data.pendingProposals,
           pendingFolderOptions: data.pendingFolderOptions,
           pendingTestRun: data.pendingTestRun,

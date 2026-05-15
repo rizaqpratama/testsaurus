@@ -1,21 +1,12 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState, type ChangeEvent, type KeyboardEvent, type MouseEvent } from 'react';
+import { useCallback, useEffect, useRef } from 'react';
 import { usePathname } from 'next/navigation';
 import { useAppStore } from '@/store';
-import { aiChatApi, streamMessage, resumeSession } from '@/lib/api/ai-chat';
-import { llmModelCardsApi } from '@/lib/api/llm-model-cards';
-import type { LlmModelCardCatalogResponse } from '@/types';
-import type {
-  ChatMessage,
-  ChatSession,
-  FolderOption,
-  PendingProposalsPayload,
-  PendingTestCaseUpdatePayload,
-  PendingTestRunPayload,
-} from '@/lib/api/ai-chat';
+import { aiChatApi } from '@/lib/api/ai-chat';
+import type { ChatSession } from '@/lib/api/ai-chat';
 import { cn } from '@/lib/cn';
-import { PanelMode, SUGGESTED_PROMPTS } from './constants';
+import { SUGGESTED_PROMPTS } from './constants';
 import FolderPickerCard from './FolderPickerCard';
 import { IconDockRight, IconFloat, IconMaximize, IconRestore } from './icons';
 import MessageActions from './MessageActions';
@@ -25,468 +16,114 @@ import SessionList from './SessionList';
 import TestCaseUpdateReviewCard from './TestCaseUpdateReviewCard';
 import TestRunReviewCard from './TestRunReviewCard';
 import { parseTestCaseIdFromPath } from './utils';
+import { usePanelLayout } from './hooks/usePanelLayout';
+import { useSessionManagement } from './hooks/useSessionManagement';
+import { useChatMessages } from './hooks/useChatMessages';
+import { useModelCatalog } from './hooks/useModelCatalog';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/Select';
 
 export default function AiAssistantPanel() {
   const { activeProjectId } = useAppStore();
   const pathname = usePathname();
 
-  const [open, setOpen] = useState(false);
-  const [mode, setMode] = useState<PanelMode>('float');
-  const [view, setView] = useState<'list' | 'chat'>('list');
-  const [sessions, setSessions] = useState<ChatSession[]>([]);
-  const [activeSession, setActiveSession] = useState<ChatSession | null>(null);
-  const [messages, setMessages] = useState<ChatMessage[]>([]);
-  const [input, setInput] = useState('');
-  const [loading, setLoading] = useState(false);
-  const [streamingContent, setStreamingContent] = useState('');
-  const [streamingStatus, setStreamingStatus] = useState<string | null>(null);
-  const [sessionsLoading, setSessionsLoading] = useState(false);
-  const [deletingId, setDeletingId] = useState<number | null>(null);
-  const [pendingProposalsMap, setPendingProposalsMap] = useState<Map<number, PendingProposalsPayload>>(new Map());
-  const [pendingFolderOptionsMap, setPendingFolderOptionsMap] = useState<Map<number, FolderOption[]>>(new Map());
-  const [pendingTestRunMap, setPendingTestRunMap] = useState<Map<number, PendingTestRunPayload>>(new Map());
-  const [pendingTestCaseUpdateMap, setPendingTestCaseUpdateMap] = useState<Map<number, PendingTestCaseUpdatePayload>>(new Map());
-  const [regeneratingMessageId, setRegeneratingMessageId] = useState<number | null>(null);
-  const [interruptedSession, setInterruptedSession] = useState<{ sessionId: number; payload: PendingProposalsPayload; messageId: number } | null>(null);
-  const [modelCatalog, setModelCatalog] = useState<LlmModelCardCatalogResponse | null>(null);
-  const [modelSelectBusy, setModelSelectBusy] = useState(false);
-  /** True while creating the empty session for "+ New" so model picker and send can bind to a session id immediately. */
-  const [newChatSessionPending, setNewChatSessionPending] = useState(false);
+  const layout = usePanelLayout();
+  const sessions = useSessionManagement(activeProjectId);
+  const chat = useChatMessages({
+    projectId: activeProjectId,
+    activeSession: sessions.activeSession,
+    setActiveSession: sessions.setActiveSession,
+    setSessions: sessions.setSessions,
+    pathname: pathname ?? '',
+    testCaseId: parseTestCaseIdFromPath(pathname ?? ''),
+    newChatSessionPending: sessions.newChatSessionPending,
+  });
+  const models = useModelCatalog({
+    open: layout.open,
+    view: layout.view,
+    activeSession: sessions.activeSession,
+    setActiveSession: sessions.setActiveSession,
+    setSessions: sessions.setSessions,
+  });
 
-  useEffect(() => {
-    if (!open || view !== 'chat') return;
-    let cancelled = false;
-    llmModelCardsApi
-      .getCatalog()
-      .then((r) => {
-        if (!cancelled) setModelCatalog(r.data);
-      })
-      .catch(() => {
-        if (!cancelled) setModelCatalog(null);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [open, view]);
+  const openSession = useCallback(async (session: ChatSession) => {
+    sessions.setActiveSession(session);
+    layout.setView('chat');
+    chat.resetChatState();
+    try {
+      const res = await aiChatApi.getSession(session.id);
+      chat.setMessages(res.data.messages);
+    } catch {
+      // Preserve current silent-failure behavior.
+    }
+  }, [sessions.setActiveSession, layout.setView, chat.resetChatState, chat.setMessages]);
+
+  const startNewChat = useCallback(async () => {
+    if (!activeProjectId) return;
+    chat.resetChatState();
+    layout.setView('chat');
+    sessions.setActiveSession(null);
+    sessions.setNewChatSessionPending(true);
+    try {
+      const sessionRes = await aiChatApi.createSession(activeProjectId);
+      sessions.setActiveSession(sessionRes.data);
+      sessions.setSessions((prev) => [sessionRes.data, ...prev]);
+    } catch {
+      sessions.setActiveSession(null);
+    } finally {
+      sessions.setNewChatSessionPending(false);
+    }
+  }, [activeProjectId, chat.resetChatState, layout.setView, sessions.setActiveSession, sessions.setNewChatSessionPending, sessions.setSessions]);
 
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
 
-  const projectId = activeProjectId;
-  const testCaseId = parseTestCaseIdFromPath(pathname ?? '');
-
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
-  }, [messages, loading]);
+  }, [chat.messages, chat.loading]);
 
   useEffect(() => {
-    if (view === 'chat') {
+    if (layout.view === 'chat') {
       setTimeout(() => inputRef.current?.focus(), 50);
     }
-  }, [view]);
+  }, [layout.view]);
 
-  const resetChatState = useCallback(() => {
-    setMessages([]);
-    setInput('');
-    setPendingProposalsMap(new Map());
-    setPendingFolderOptionsMap(new Map());
-    setPendingTestRunMap(new Map());
-    setPendingTestCaseUpdateMap(new Map());
-    setInterruptedSession(null);
-  }, []);
-
-  const loadSessions = useCallback(async () => {
-    if (!projectId) return;
-
-    setSessionsLoading(true);
-    try {
-      const res = await aiChatApi.listSessions(projectId);
-      setSessions(res.data);
-    } catch {
-      // Preserve current silent-failure behavior.
-    } finally {
-      setSessionsLoading(false);
-    }
-  }, [projectId]);
-
-  const openPanel = useCallback(() => {
-    setOpen(true);
-    loadSessions();
-  }, [loadSessions]);
-
-  const closePanel = useCallback(() => {
-    setOpen(false);
-    setMode('float');
-  }, []);
-
-  const openSession = useCallback(async (session: ChatSession) => {
-    setActiveSession(session);
-    setView('chat');
-    resetChatState();
-
-    try {
-      const res = await aiChatApi.getSession(session.id);
-      setMessages(res.data.messages);
-    } catch {
-      // Preserve current silent-failure behavior.
-    }
-  }, [resetChatState]);
-
-  const startNewChat = useCallback(async () => {
-    if (!projectId) return;
-    resetChatState();
-    setView('chat');
-    setActiveSession(null);
-    setNewChatSessionPending(true);
-    try {
-      const sessionRes = await aiChatApi.createSession(projectId);
-      setActiveSession(sessionRes.data);
-      setSessions((prev) => [sessionRes.data, ...prev]);
-    } catch {
-      setActiveSession(null);
-    } finally {
-      setNewChatSessionPending(false);
-    }
-  }, [projectId, resetChatState]);
-
-  const sendMessage = useCallback(async (text: string) => {
-    if (!text.trim() || !projectId || loading || newChatSessionPending) return;
-
-    const trimmed = text.trim();
-    setInput('');
-
-    const tempUserMsg: ChatMessage = {
-      id: Date.now(),
-      role: 'user',
-      content: trimmed,
-      references: null,
-      knowledgeReferences: null,
-      createdAt: new Date().toISOString(),
-      feedback: null,
-    };
-
-    setMessages((prev) => [...prev, tempUserMsg]);
-    setLoading(true);
-    setStreamingContent('');
-    setStreamingStatus(null);
-
-    try {
-      let sessionId = activeSession?.id;
-
-      if (!sessionId) {
-        const sessionRes = await aiChatApi.createSession(projectId);
-        const newSession = sessionRes.data;
-        setActiveSession(newSession);
-        sessionId = newSession.id;
-        setSessions((prev) => [newSession, ...prev]);
-      }
-
-      let fullContent = '';
-      const ctx = { ...(testCaseId ? { testCaseId } : {}), ...(pathname ? { pathname } : {}) };
-
-      for await (const event of streamMessage(sessionId, trimmed, ctx)) {
-        if (event.type === 'token') {
-          fullContent += event.data.text;
-          setStreamingContent(fullContent);
-          setStreamingStatus(null);
-        } else if (event.type === 'status') {
-          setStreamingStatus(event.data.text);
-        } else if (event.type === 'clear_tokens') {
-          fullContent = '';
-          setStreamingContent('');
-        } else if (event.type === 'done') {
-          const { messageId, references, knowledgeReferences, pendingProposals, pendingFolderOptions, pendingTestRun, pendingTestCaseUpdate } = event.data;
-
-          const finalMsg: ChatMessage = {
-            id: messageId,
-            role: 'assistant',
-            content: fullContent,
-            references: references.length > 0 ? references : null,
-            knowledgeReferences: knowledgeReferences.length > 0 ? knowledgeReferences : null,
-            createdAt: new Date().toISOString(),
-            feedback: null,
-          };
-
-          setMessages((prev) => [...prev, finalMsg]);
-          setStreamingContent('');
-          setStreamingStatus(null);
-
-          if (pendingProposals) {
-            setPendingProposalsMap((prev) => { const next = new Map(prev); next.set(messageId, pendingProposals); return next; });
-          }
-          if (pendingFolderOptions?.length) {
-            setPendingFolderOptionsMap((prev) => { const next = new Map(prev); next.set(messageId, pendingFolderOptions); return next; });
-          }
-          if (pendingTestRun) {
-            setPendingTestRunMap((prev) => { const next = new Map(prev); next.set(messageId, pendingTestRun); return next; });
-          }
-          if (pendingTestCaseUpdate) {
-            setPendingTestCaseUpdateMap((prev) => { const next = new Map(prev); next.set(messageId, pendingTestCaseUpdate); return next; });
-          }
-
-          if (!activeSession?.title) {
-            setSessions((prev) =>
-              prev.map((session) => (
-                session.id === sessionId
-                  ? { ...session, title: trimmed.slice(0, 80), updatedAt: new Date().toISOString() }
-                  : session
-              )),
-            );
-            if (activeSession) {
-              setActiveSession((session) => (session ? { ...session, title: trimmed.slice(0, 80) } : session));
-            }
-          }
-        } else if (event.type === 'interrupt') {
-          const payload = (event as any).data.payload as PendingProposalsPayload;
-          const interruptMsgId = Date.now();
-          setStreamingContent('');
-          setStreamingStatus(null);
-          setMessages((prev) => [...prev, {
-            id: interruptMsgId,
-            role: 'assistant',
-            content: `Generated ${payload.proposals.length} test case proposal(s) for folder "${payload.folderName}". Please review below.`,
-            references: null,
-            knowledgeReferences: null,
-            createdAt: new Date().toISOString(),
-            feedback: null,
-          }]);
-          setPendingProposalsMap((prev) => { const next = new Map(prev); next.set(interruptMsgId, payload); return next; });
-          setInterruptedSession({ sessionId: sessionId!, payload, messageId: interruptMsgId });
-          break;
-        } else if (event.type === 'error') {
-          setMessages((prev) => [...prev, {
-            id: Date.now() + 1,
-            role: 'assistant',
-            content: event.data.message,
-            references: null,
-            knowledgeReferences: null,
-            createdAt: new Date().toISOString(),
-            feedback: null,
-          }]);
-          setStreamingContent('');
-          setStreamingStatus(null);
-        }
-      }
-    } catch (err: any) {
-      setMessages((prev) => [...prev, {
-        id: Date.now() + 1,
-        role: 'assistant',
-        content: err?.message ?? 'Something went wrong. Please try again.',
-        references: null,
-        knowledgeReferences: null,
-        createdAt: new Date().toISOString(),
-        feedback: null,
-      }]);
-      setStreamingContent('');
-      setStreamingStatus(null);
-    } finally {
-      setLoading(false);
-      setStreamingStatus(null);
-    }
-  }, [activeSession, loading, newChatSessionPending, pathname, projectId, testCaseId]);
-
-  const handleDelete = useCallback(async (sessionId: number, event: MouseEvent) => {
-    event.stopPropagation();
-    setDeletingId(sessionId);
-
-    try {
-      await aiChatApi.deleteSession(sessionId);
-      setSessions((prev) => prev.filter((session) => session.id !== sessionId));
-    } finally {
-      setDeletingId(null);
-    }
-  }, []);
-
-  const handleFeedback = useCallback(async (messageId: number, rating: 'thumbs_up' | 'thumbs_down') => {
-    setMessages((prev) => prev.map((message) => (
-      message.id === messageId ? { ...message, feedback: rating } : message
-    )));
-
-    try {
-      await aiChatApi.submitFeedback(messageId, rating);
-    } catch {
-      setMessages((prev) => prev.map((message) => (
-        message.id === messageId ? { ...message, feedback: null } : message
-      )));
-    }
-  }, []);
-
-  const handleRegenerate = useCallback(async (messageId: number) => {
-    setRegeneratingMessageId(messageId);
-
-    try {
-      const res = await aiChatApi.regenerateMessage(messageId);
-      const {
-        reply,
-        references,
-        knowledgeReferences,
-        messageId: newMsgId,
-        pendingProposals,
-        pendingFolderOptions,
-        pendingTestRun,
-        pendingTestCaseUpdate,
-      } = res.data;
-
-      const newMsg: ChatMessage = {
-        id: newMsgId,
-        role: 'assistant',
-        content: reply,
-        references: references.length > 0 ? references : null,
-        knowledgeReferences: knowledgeReferences.length > 0 ? knowledgeReferences : null,
-        createdAt: new Date().toISOString(),
-        feedback: null,
-      };
-
-      setMessages((prev) => prev.filter((message) => message.id !== messageId).concat(newMsg));
-      setPendingProposalsMap((prev) => {
-        const next = new Map(prev);
-        next.delete(messageId);
-        if (pendingProposals) next.set(newMsgId, pendingProposals);
-        return next;
-      });
-      setPendingFolderOptionsMap((prev) => {
-        const next = new Map(prev);
-        next.delete(messageId);
-        if (pendingFolderOptions?.length) next.set(newMsgId, pendingFolderOptions);
-        return next;
-      });
-      setPendingTestRunMap((prev) => {
-        const next = new Map(prev);
-        next.delete(messageId);
-        if (pendingTestRun) next.set(newMsgId, pendingTestRun);
-        return next;
-      });
-      setPendingTestCaseUpdateMap((prev) => {
-        const next = new Map(prev);
-        next.delete(messageId);
-        if (pendingTestCaseUpdate) next.set(newMsgId, pendingTestCaseUpdate);
-        return next;
-      });
-    } catch {
-      // Preserve current silent-failure behavior.
-    } finally {
-      setRegeneratingMessageId(null);
-    }
-  }, []);
-
-  const handleProposalDecision = useCallback(async (decision: 'approved' | 'rejected') => {
-    if (!interruptedSession) return;
-    const { sessionId } = interruptedSession;
-    setInterruptedSession(null);
-    setLoading(true);
-    setStreamingContent('');
-    setStreamingStatus(null);
-
-    try {
-      let fullContent = '';
-      for await (const event of resumeSession(sessionId, decision)) {
-        if (event.type === 'token') {
-          fullContent += event.data.text;
-          setStreamingContent(fullContent);
-          setStreamingStatus(null);
-        } else if (event.type === 'status') {
-          setStreamingStatus(event.data.text);
-        } else if (event.type === 'done') {
-          const { messageId, references, knowledgeReferences } = event.data;
-          setMessages((prev) => [...prev, {
-            id: messageId,
-            role: 'assistant',
-            content: fullContent,
-            references: references?.length > 0 ? references : null,
-            knowledgeReferences: knowledgeReferences?.length > 0 ? knowledgeReferences : null,
-            createdAt: new Date().toISOString(),
-            feedback: null,
-          }]);
-          setStreamingContent('');
-          setStreamingStatus(null);
-        } else if (event.type === 'error') {
-          setMessages((prev) => [...prev, {
-            id: Date.now() + 1,
-            role: 'assistant',
-            content: event.data.message,
-            references: null,
-            knowledgeReferences: null,
-            createdAt: new Date().toISOString(),
-            feedback: null,
-          }]);
-          setStreamingContent('');
-          setStreamingStatus(null);
-        }
-      }
-    } catch (err: any) {
-      setMessages((prev) => [...prev, {
-        id: Date.now() + 1,
-        role: 'assistant',
-        content: err?.message ?? 'Something went wrong. Please try again.',
-        references: null,
-        knowledgeReferences: null,
-        createdAt: new Date().toISOString(),
-        feedback: null,
-      }]);
-      setStreamingContent('');
-      setStreamingStatus(null);
-    } finally {
-      setLoading(false);
-      setStreamingStatus(null);
-    }
-  }, [interruptedSession]);
-
-  const handleKeyDown = useCallback((event: KeyboardEvent<HTMLTextAreaElement>) => {
-    if (event.key === 'Enter' && !event.shiftKey) {
-      event.preventDefault();
-      sendMessage(input);
-    }
-  }, [input, sendMessage]);
-
-  const handleSessionModelChange = useCallback(
-    async (event: ChangeEvent<HTMLSelectElement>) => {
-      if (!activeSession?.id) return;
-      const value = event.target.value;
-      const selectedModelCardId = value === '' ? null : Number(value);
-      setModelSelectBusy(true);
-      try {
-        const res = await aiChatApi.patchSession(activeSession.id, { selectedModelCardId });
-        setActiveSession(res.data);
-        setSessions((prev) => prev.map((s) => (s.id === res.data.id ? { ...s, ...res.data } : s)));
-      } catch {
-        /* silent */
-      } finally {
-        setModelSelectBusy(false);
-      }
-    },
-    [activeSession],
-  );
-
+  const projectId = activeProjectId;
   if (!projectId) return null;
 
   const panelContainerClass = cn(
     'z-50 flex flex-col overflow-hidden border border-[var(--border)] bg-[var(--surface-card)]',
-    mode === 'float' && 'fixed bottom-[72px] right-4 h-[520px] max-h-[calc(100vh-88px)] w-80 rounded-2xl',
-    mode === 'maximized' && 'fixed inset-4 rounded-2xl',
-    mode === 'docked' && 'fixed right-0 top-0 h-screen w-96 border-b-0 border-r-0 border-t-0',
+    layout.mode === 'float' && 'fixed bottom-[72px] right-4 h-[520px] max-h-[calc(100vh-88px)] w-80 rounded-2xl',
+    layout.mode === 'maximized' && 'fixed inset-4 rounded-2xl',
+    layout.mode === 'docked' && 'fixed right-0 top-0 h-screen w-96 border-b-0 border-r-0 border-t-0',
   );
 
-  const lastAssistantMsgId = [...messages].reverse().find((message) => message.role === 'assistant')?.id;
+  const lastAssistantMsgId = [...chat.messages].reverse().find((message) => message.role === 'assistant')?.id;
 
   return (
     <>
-      {open && mode === 'maximized' && (
+      {layout.open && layout.mode === 'maximized' && (
         <div
           className="fixed inset-0 z-40 bg-black/30"
-          onClick={closePanel}
+          onClick={layout.closePanel}
         />
       )}
 
-      {open && (
+      {layout.open && (
         <div className={panelContainerClass}>
           <div className="shrink-0 border-b border-[var(--border)] px-4 py-3">
             <div className="flex items-center justify-between">
               <div className="flex min-w-0 items-center gap-2">
-                {view === 'chat' && (
+                {layout.view === 'chat' && (
                   <button
                     onClick={() => {
-                      setView('list');
-                      loadSessions();
+                      layout.setView('list');
+                      sessions.loadSessions();
                     }}
                     className="mr-1 shrink-0 text-[var(--muted-foreground)] hover:text-[var(--foreground)]"
                     title="Back to sessions"
@@ -498,51 +135,53 @@ export default function AiAssistantPanel() {
                 )}
                 <span className="shrink-0 text-sm text-[var(--accent)]">✦</span>
                 <span className="truncate text-sm font-semibold text-[var(--foreground)]">
-                  {view === 'chat' && activeSession?.title ? activeSession.title : 'AI Assistant'}
+                  {layout.view === 'chat' && sessions.activeSession?.title
+                    ? sessions.activeSession.title
+                    : 'AI Assistant'}
                 </span>
               </div>
 
               <div className="flex shrink-0 items-center gap-0.5">
-                {view === 'list' && (
+                {layout.view === 'list' && (
                   <button
                     type="button"
-                    disabled={newChatSessionPending}
+                    disabled={sessions.newChatSessionPending}
                     onClick={() => void startNewChat()}
                     className="mr-1 rounded-md px-2 py-1 text-[13px] font-medium text-[var(--accent)] hover:bg-[var(--accent)]/10 hover:text-[var(--primary-active)] disabled:opacity-50"
                   >
-                    {newChatSessionPending ? '…' : '+ New'}
+                    {sessions.newChatSessionPending ? '…' : '+ New'}
                   </button>
                 )}
-                {mode !== 'float' && (
+                {layout.mode !== 'float' && (
                   <button
-                    onClick={() => setMode('float')}
+                    onClick={() => layout.setMode('float')}
                     className="rounded-md p-1.5 text-[var(--muted-foreground)] hover:bg-[var(--surface-200)] hover:text-[var(--foreground)]"
                     title="Float"
                   >
                     <IconFloat />
                   </button>
                 )}
-                {mode !== 'docked' && (
+                {layout.mode !== 'docked' && (
                   <button
-                    onClick={() => setMode('docked')}
+                    onClick={() => layout.setMode('docked')}
                     className="rounded-md p-1.5 text-[var(--muted-foreground)] hover:bg-[var(--surface-200)] hover:text-[var(--foreground)]"
                     title="Dock to right"
                   >
                     <IconDockRight />
                   </button>
                 )}
-                {mode !== 'maximized' && (
+                {layout.mode !== 'maximized' && (
                   <button
-                    onClick={() => setMode('maximized')}
+                    onClick={() => layout.setMode('maximized')}
                     className="rounded-md p-1.5 text-[var(--muted-foreground)] hover:bg-[var(--surface-200)] hover:text-[var(--foreground)]"
                     title="Maximize"
                   >
                     <IconMaximize />
                   </button>
                 )}
-                {mode === 'maximized' && (
+                {layout.mode === 'maximized' && (
                   <button
-                    onClick={() => setMode('float')}
+                    onClick={() => layout.setMode('float')}
                     className="rounded-md p-1.5 text-[var(--muted-foreground)] hover:bg-[var(--surface-200)] hover:text-[var(--foreground)]"
                     title="Restore"
                   >
@@ -550,7 +189,7 @@ export default function AiAssistantPanel() {
                   </button>
                 )}
                 <button
-                  onClick={closePanel}
+                  onClick={layout.closePanel}
                   className="rounded-md p-1.5 text-[var(--muted-foreground)] hover:bg-[var(--surface-200)] hover:text-[var(--foreground)]"
                   title="Close"
                 >
@@ -562,22 +201,22 @@ export default function AiAssistantPanel() {
             </div>
           </div>
 
-          {view === 'list' ? (
+          {layout.view === 'list' ? (
             <div className="flex-1 overflow-y-auto">
               <SessionList
-                sessions={sessions}
-                sessionsLoading={sessionsLoading}
-                deletingId={deletingId}
-                newChatPending={newChatSessionPending}
+                sessions={sessions.sessions}
+                sessionsLoading={sessions.sessionsLoading}
+                deletingId={sessions.deletingId}
+                newChatPending={sessions.newChatSessionPending}
                 onStartNewChat={() => void startNewChat()}
                 onOpenSession={openSession}
-                onDelete={handleDelete}
+                onDelete={sessions.handleDelete}
               />
             </div>
           ) : (
             <>
               <div className="flex flex-1 flex-col gap-3 overflow-y-auto px-4 py-3">
-                {messages.length === 0 && !loading && (
+                {chat.messages.length === 0 && !chat.loading && (
                   <div className="flex flex-col gap-3">
                     <p className="pt-2 text-center text-[13px] text-[var(--muted-foreground)]">
                       I can search test cases, improve existing ones with your approval, check coverage, suggest test runs, and generate new test cases from AC or Jira tickets.
@@ -586,7 +225,7 @@ export default function AiAssistantPanel() {
                       {SUGGESTED_PROMPTS.map((prompt) => (
                         <button
                           key={prompt}
-                          onClick={() => sendMessage(prompt)}
+                          onClick={() => chat.sendMessage(prompt)}
                           className="rounded-lg border border-[var(--border)] px-3 py-2 text-left text-[13px] text-[var(--body)] transition-colors hover:border-[var(--hairline-strong)] hover:bg-[var(--surface-200)]"
                         >
                           {prompt}
@@ -596,58 +235,58 @@ export default function AiAssistantPanel() {
                   </div>
                 )}
 
-                {messages.map((message) => (
+                {chat.messages.map((message) => (
                   <div key={message.id}>
                     <MessageBubble
                       message={message}
                       projectId={projectId}
-                      onNavigate={closePanel}
+                      onNavigate={layout.closePanel}
                     />
                     {message.role === 'assistant' && (
                       <MessageActions
                         message={message}
-                        isLastAssistant={message.id === lastAssistantMsgId && !loading}
-                        onFeedback={handleFeedback}
-                        onRegenerate={handleRegenerate}
-                        regenerating={regeneratingMessageId === message.id}
+                        isLastAssistant={message.id === lastAssistantMsgId && !chat.loading}
+                        onFeedback={chat.handleFeedback}
+                        onRegenerate={chat.handleRegenerate}
+                        regenerating={chat.regeneratingMessageId === message.id}
                       />
                     )}
-                    {message.role === 'assistant' && pendingFolderOptionsMap.has(message.id) && (
+                    {message.role === 'assistant' && chat.pendingFolderOptionsMap.has(message.id) && (
                       <FolderPickerCard
-                        options={pendingFolderOptionsMap.get(message.id)!}
+                        options={chat.pendingFolderOptionsMap.get(message.id)!}
                         onSelect={(folder) => {
-                          setPendingFolderOptionsMap((prev) => {
+                          chat.setPendingFolderOptionsMap((prev) => {
                             const next = new Map(prev);
                             next.delete(message.id);
                             return next;
                           });
-                          sendMessage(`Use folder: ${folder.name} (ID: ${folder.id})`);
+                          chat.sendMessage(`Use folder: ${folder.name} (ID: ${folder.id})`);
                         }}
                       />
                     )}
-                    {message.role === 'assistant' && pendingProposalsMap.has(message.id) && (
+                    {message.role === 'assistant' && chat.pendingProposalsMap.has(message.id) && (
                       <ProposalReviewCard
-                        payload={pendingProposalsMap.get(message.id)!}
+                        payload={chat.pendingProposalsMap.get(message.id)!}
                         projectId={projectId}
-                        onSuccess={interruptedSession?.messageId === message.id ? () => handleProposalDecision('approved') : undefined}
+                        onSuccess={chat.interruptedSession?.messageId === message.id ? () => chat.handleProposalDecision('approved') : undefined}
                         onDismiss={() => {
-                          setPendingProposalsMap((prev) => {
+                          chat.setPendingProposalsMap((prev) => {
                             const next = new Map(prev);
                             next.delete(message.id);
                             return next;
                           });
-                          if (interruptedSession?.messageId === message.id) {
-                            handleProposalDecision('rejected');
+                          if (chat.interruptedSession?.messageId === message.id) {
+                            chat.handleProposalDecision('rejected');
                           }
                         }}
                       />
                     )}
-                    {message.role === 'assistant' && pendingTestRunMap.has(message.id) && (
+                    {message.role === 'assistant' && chat.pendingTestRunMap.has(message.id) && (
                       <TestRunReviewCard
-                        payload={pendingTestRunMap.get(message.id)!}
+                        payload={chat.pendingTestRunMap.get(message.id)!}
                         projectId={projectId}
                         onDismiss={() =>
-                          setPendingTestRunMap((prev) => {
+                          chat.setPendingTestRunMap((prev) => {
                             const next = new Map(prev);
                             next.delete(message.id);
                             return next;
@@ -655,11 +294,11 @@ export default function AiAssistantPanel() {
                         }
                       />
                     )}
-                    {message.role === 'assistant' && pendingTestCaseUpdateMap.has(message.id) && (
+                    {message.role === 'assistant' && chat.pendingTestCaseUpdateMap.has(message.id) && (
                       <TestCaseUpdateReviewCard
-                        payload={pendingTestCaseUpdateMap.get(message.id)!}
+                        payload={chat.pendingTestCaseUpdateMap.get(message.id)!}
                         onDismiss={() =>
-                          setPendingTestCaseUpdateMap((prev) => {
+                          chat.setPendingTestCaseUpdateMap((prev) => {
                             const next = new Map(prev);
                             next.delete(message.id);
                             return next;
@@ -670,27 +309,27 @@ export default function AiAssistantPanel() {
                   </div>
                 ))}
 
-                {loading && streamingContent && (
+                {chat.loading && chat.streamingContent && (
                   <MessageBubble
                     message={{
                       id: -1,
                       role: 'assistant',
-                      content: streamingContent,
+                      content: chat.streamingContent,
                       references: null,
                       knowledgeReferences: null,
                       createdAt: new Date().toISOString(),
                       feedback: null,
                     }}
                     projectId={projectId}
-                    onNavigate={closePanel}
+                    onNavigate={layout.closePanel}
                   />
                 )}
 
-                {loading && !streamingContent && (
+                {chat.loading && !chat.streamingContent && (
                   <div className="flex items-start gap-2">
                     <div className="rounded-2xl rounded-bl-sm bg-[var(--surface-200)] px-3 py-2">
-                      {streamingStatus ? (
-                        <p className="text-[13px] text-[var(--muted-foreground)]">{streamingStatus}</p>
+                      {chat.streamingStatus ? (
+                        <p className="text-[13px] text-[var(--muted-foreground)]">{chat.streamingStatus}</p>
                       ) : (
                         <div className="flex h-4 items-center gap-1">
                           <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-[var(--muted-foreground)]" style={{ animationDelay: '0ms' }} />
@@ -706,48 +345,50 @@ export default function AiAssistantPanel() {
               </div>
 
               <div className="shrink-0 border-t border-[var(--border)] bg-[var(--surface-card)] px-3 py-3">
-                {modelCatalog && (
+                {models.modelCatalog && (
                   <div className="mb-2 flex min-w-0 items-center gap-2">
-                    <label htmlFor="ai-assistant-model" className="shrink-0 text-[11px] font-medium text-[var(--muted-foreground)]">
+                    <label className="shrink-0 text-[11px] font-medium text-[var(--muted-foreground)]">
                       Model
                     </label>
-                    <select
-                      id="ai-assistant-model"
-                      title="Applies to your next assistant reply. You can change this at any time between messages."
-                      disabled={modelSelectBusy || !activeSession?.id || loading || newChatSessionPending}
-                      className="min-w-0 flex-1 rounded-md border border-[var(--border)] bg-[var(--surface-200)] px-2 py-1.5 text-[12px] text-[var(--foreground)] outline-none focus:border-[var(--accent)] disabled:cursor-not-allowed disabled:opacity-60"
-                      value={activeSession?.selectedModelCardId ?? ''}
-                      onChange={(e) => void handleSessionModelChange(e)}
+                    <Select
+                      disabled={models.modelSelectBusy || !sessions.activeSession?.id || chat.loading || sessions.newChatSessionPending}
+                      value={sessions.activeSession?.selectedModelCardId ? String(sessions.activeSession.selectedModelCardId) : '__default__'}
+                      onValueChange={(value) => void models.handleSessionModelChange(value === '__default__' ? '' : value)}
                     >
-                      <option value="">
-                        Platform default
-                        {modelCatalog.defaultSystemModelCardId ? '' : ' (Gemini via env if configured)'}
-                      </option>
-                      {modelCatalog.cards
-                        .filter((c) => c.supportsChatTools)
-                        .map((c) => (
-                          <option key={c.id} value={c.id}>
-                            {c.displayName} ({c.provider}
-                            {c.model ? ` · ${c.model}` : ''}
-                            {c.isDefault ? ' · default' : ''}
-                            {c.kind === 'personal' ? ' · yours' : ''})
-                          </option>
-                        ))}
-                    </select>
+                      <SelectTrigger
+                        className="min-w-0 flex-1 truncate rounded-md border border-[var(--border)] bg-[var(--surface-200)] px-2 py-1.5 text-[12px] text-[var(--foreground)] outline-none focus:border-[var(--accent)] disabled:cursor-not-allowed disabled:opacity-60"
+                        title="Applies to your next assistant reply. You can change this at any time between messages."
+                      >
+                        <SelectValue placeholder={`Platform default${models.modelCatalog.defaultSystemModelCardId ? '' : ' (Gemini via env if configured)'}`} />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="__default__">Platform default</SelectItem>
+                        {models.modelCatalog.cards
+                          .filter((c) => c.supportsChatTools)
+                          .map((c) => (
+                            <SelectItem key={c.id} value={String(c.id)}>
+                              {c.displayName} ({c.provider}
+                              {c.model ? ` · ${c.model}` : ''}
+                              {c.isDefault ? ' · default' : ''}
+                              {c.kind === 'personal' ? ' · yours' : ''})
+                            </SelectItem>
+                          ))}
+                      </SelectContent>
+                    </Select>
                   </div>
                 )}
-                {newChatSessionPending && (
+                {sessions.newChatSessionPending && (
                   <p className="mb-2 text-[11px] text-[var(--muted-foreground)]">Preparing chat…</p>
                 )}
                 <div className="flex items-end gap-2 rounded-xl border border-[var(--border)] bg-[var(--surface-200)] px-3 py-2 transition-colors focus-within:border-[var(--hairline-strong)]">
                   <textarea
                     ref={inputRef}
                     rows={1}
-                    value={input}
-                    onChange={(event) => setInput(event.target.value)}
-                    onKeyDown={handleKeyDown}
-                    placeholder={interruptedSession ? 'Review the proposals above before continuing…' : 'Ask anything or paste AC to generate test cases…'}
-                    disabled={loading || !!interruptedSession || newChatSessionPending}
+                    value={chat.input}
+                    onChange={(event) => chat.setInput(event.target.value)}
+                    onKeyDown={chat.handleKeyDown}
+                    placeholder={chat.interruptedSession ? 'Review the proposals above before continuing…' : 'Ask anything or paste AC to generate test cases…'}
+                    disabled={chat.loading || !!chat.interruptedSession || sessions.newChatSessionPending}
                     className="max-h-24 flex-1 resize-none overflow-y-auto bg-transparent text-sm leading-5 text-[var(--foreground)] outline-none placeholder:text-[var(--muted-foreground)]"
                     style={{ height: '20px' }}
                     onInput={(event) => {
@@ -757,8 +398,8 @@ export default function AiAssistantPanel() {
                     }}
                   />
                   <button
-                    onClick={() => sendMessage(input)}
-                    disabled={!input.trim() || loading || !!interruptedSession || newChatSessionPending}
+                    onClick={() => chat.sendMessage(chat.input)}
+                    disabled={!chat.input.trim() || chat.loading || !!chat.interruptedSession || sessions.newChatSessionPending}
                     className="shrink-0 text-[var(--accent)] transition-colors hover:text-[var(--primary-active)] disabled:text-[var(--muted-soft)]"
                   >
                     <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -772,13 +413,20 @@ export default function AiAssistantPanel() {
         </div>
       )}
 
-      {(!open || mode === 'float') && (
+      {(!layout.open || layout.mode === 'float') && (
         <div className="fixed bottom-4 right-4 z-50">
           <button
-            onClick={() => (open ? closePanel() : openPanel())}
+            onClick={() => {
+              if (layout.open) {
+                layout.closePanel();
+              } else {
+                layout.openPanel();
+                sessions.loadSessions();
+              }
+            }}
             className={cn(
               'flex items-center gap-2 rounded-full px-4 py-2.5 text-sm font-semibold transition-all',
-              open
+              layout.open
                 ? 'bg-[var(--surface-200)] text-[var(--foreground)] hover:bg-[var(--surface-300)]'
                 : 'bg-[var(--primary)] text-[var(--on-primary)] hover:bg-[var(--primary-active)]',
             )}
