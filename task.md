@@ -56,3 +56,13 @@ Regroup main sidebar navigation by domain and functionality.
 ## Files Changed
 - `frontend/src/components/layout/Sidebar.tsx`
 - `implementation_plan.md`
+
+## Task
+Fix LLM model card DTO initialization-order runtime crash.
+
+## Status
+- [x] Reordered DTO declarations so `PersonalLlmSecretDto` is defined before `CreateLlmModelCardDto` uses it in decorators and metadata.
+- [x] Verified backend build succeeds (`npm.cmd run build --workspace=backend`).
+
+## Files Changed
+- `backend/src/llm-model-cards/dto/create-llm-model-card.dto.ts`

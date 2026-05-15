@@ -6,6 +6,17 @@ import { LLM_PROVIDERS, GLM_API_MODES } from '../llm-provider';
 const PROVIDER_LIST = [...LLM_PROVIDERS] as string[];
 const GLM_MODE_LIST = [...GLM_API_MODES] as string[];
 
+export class PersonalLlmSecretDto {
+  @IsString()
+  @IsNotEmpty()
+  @MinLength(8)
+  apiKey: string;
+
+  @IsOptional()
+  @IsString()
+  minimaxGroupId?: string;
+}
+
 export class CreateLlmModelCardDto {
   @IsString()
   @IsNotEmpty()
@@ -51,17 +62,6 @@ export class CreateLlmModelCardDto {
   @ValidateNested()
   @Type(() => PersonalLlmSecretDto)
   secret?: PersonalLlmSecretDto;
-}
-
-export class PersonalLlmSecretDto {
-  @IsString()
-  @IsNotEmpty()
-  @MinLength(8)
-  apiKey: string;
-
-  @IsOptional()
-  @IsString()
-  minimaxGroupId?: string;
 }
 
 export class CreatePersonalLlmModelCardDto extends OmitType(CreateLlmModelCardDto, ['secret'] as const) {

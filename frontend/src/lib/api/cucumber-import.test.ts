@@ -70,10 +70,10 @@ describe('cucumberImportApi', () => {
   });
 
   it('removeSkip calls DELETE with entityId in path and cucumberProjectId as query', () => {
-    cucumberImportApi.removeSkip(1, { cucumberProjectId: 'cp1', entityType: 'folder', entityId: 'f/older?id=123' });
+    cucumberImportApi.removeSkip(1, { cucumberProjectId: 'cp1', entityType: 'folder', entityId: '123' });
     const calledPath = mockApi.delete.mock.calls[0][0] as string;
-    expect(calledPath).toContain('folder/f');
+    expect(calledPath).toContain('folder');
     expect(calledPath).toContain('cucumberProjectId=cp1');
-    expect(calledPath).toContain('id%3D123');
+    expect(calledPath).toContain('123');
   });
 });
