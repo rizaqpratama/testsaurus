@@ -88,19 +88,23 @@ export async function fetchBuildKeys(): Promise<string[]> {
 }
 
 export async function fetchPlanDetails(planKey: string): Promise<BambooPlanDetails | null> {
-  const url = `${QAX_API_CONFIG.BASE_URL}${QAX_API_CONFIG.ENDPOINTS.BAMBOO_PLAN_DETAILS(planKey)}`;
-  const res = await fetch(url);
-  if (!res.ok) return null;
-  return res.json() as Promise<BambooPlanDetails>;
+  try {
+    return await externalFetch<BambooPlanDetails>(
+      `${QAX_API_CONFIG.BASE_URL}${QAX_API_CONFIG.ENDPOINTS.BAMBOO_PLAN_DETAILS(planKey)}`,
+      'Failed to fetch plan details',
+    );
+  } catch {
+    return null;
+  }
 }
 
 export async function fetchAllTestCases(planKey: string): Promise<unknown[]> {
-  const url = `${EXPEDIO_API_CONFIG.BASE_URL}${EXPEDIO_API_CONFIG.ENDPOINTS.ALL_TEST_CASES(planKey)}`;
-  const res = await fetch(url);
-  if (!res.ok) throw new Error(`Failed to fetch test cases: ${res.status}`);
-  const data = await res.json();
+  const data = await externalFetch<{ data: unknown[] }>(
+    `${EXPEDIO_API_CONFIG.BASE_URL}${EXPEDIO_API_CONFIG.ENDPOINTS.ALL_TEST_CASES(planKey)}`,
+    'Failed to fetch test cases',
+  );
   if (!data?.data) throw new Error('Invalid data format');
-  return (data.data as unknown[]).flat();
+  return data.data.flat();
 }
 
 export async function fetchJobTestCases(
@@ -109,10 +113,10 @@ export async function fetchJobTestCases(
   queue: string,
   jobKey: string,
 ): Promise<unknown[]> {
-  const url = `${EXPEDIO_API_CONFIG.BASE_URL}${EXPEDIO_API_CONFIG.ENDPOINTS.TEST_CASES(buildKey, phase, queue, jobKey)}`;
-  const res = await fetch(url);
-  if (!res.ok) throw new Error(`Failed to fetch job test cases: ${res.status}`);
-  const data = await res.json();
+  const data = await externalFetch<{ data: unknown[] }>(
+    `${EXPEDIO_API_CONFIG.BASE_URL}${EXPEDIO_API_CONFIG.ENDPOINTS.TEST_CASES(buildKey, phase, queue, jobKey)}`,
+    'Failed to fetch job test cases',
+  );
   if (!data?.data) throw new Error('Invalid data format');
-  return (data.data as unknown[]).flat();
+  return data.data.flat();
 }

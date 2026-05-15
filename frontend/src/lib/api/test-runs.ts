@@ -1,4 +1,4 @@
-import { api } from './client';
+import { api, buildQueryString } from './client';
 import type {
   TestRun,
   TestRunItem,
@@ -23,13 +23,7 @@ export interface TestRunFilters {
 
 export const testRunsApi = {
   list: (projectId: number, filters?: TestRunFilters) => {
-    const qs = filters
-      ? '?' + new URLSearchParams(
-          Object.entries(filters)
-            .filter(([, v]) => v !== undefined && v !== null && v !== '')
-            .map(([k, v]) => [k, String(v)]),
-        ).toString()
-      : '';
+    const qs = filters ? buildQueryString(filters) : '';
     return api.get<PaginatedResponse<TestRun>>(
       `/projects/${projectId}/test-runs${qs}`,
     );

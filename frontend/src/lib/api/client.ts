@@ -14,9 +14,14 @@ export class ApiError extends Error {
   }
 }
 
+function extractErrorMessage(json: unknown, fallback: string): string {
+  const msg = (json as { error?: { message?: string } })?.error?.message;
+  if (!msg) return fallback;
+  return Array.isArray(msg) ? msg.join(', ') : String(msg);
+}
+
 function defaultHeaders(): Record<string, string> {
-  const headers: Record<string, string> = { ...getAuthHeaders() };
-  return headers;
+  return getAuthHeaders();
 }
 
 async function request<T>(
@@ -45,8 +50,7 @@ async function request<T>(
       window.location.href = '/auth/logout';
       return undefined as T;
     }
-    const message = json?.error?.message || `Request failed with status ${res.status}`;
-    throw new ApiError(res.status, Array.isArray(message) ? message.join(', ') : message);
+    throw new ApiError(res.status, extractErrorMessage(json, `Request failed with status ${res.status}`));
   }
 
   return json;
@@ -76,9 +80,7 @@ export async function* streamSSE<T>(path: string, options: RequestInit): AsyncGe
 
   if (!res.ok || !res.body) {
     const json = await res.json().catch(() => ({}));
-    const message = (json as Record<string, unknown>)?.error
-      ? ((json as Record<string, unknown>)?.error as Record<string, unknown>)?.message as string
-      : `Request failed with status ${res.status}`;
+    const message = extractErrorMessage(json, `Request failed with status ${res.status}`);
     yield { type: 'error', data: { message } as unknown as T };
     return;
   }
@@ -141,14 +143,11 @@ export const api = {
     });
     if (!res.ok) {
       const json = await res.json().catch(() => ({}));
-      const message = (json as Record<string, unknown>)?.error
-        ? ((json as Record<string, unknown>)?.error as Record<string, unknown>)?.message as string
-        : `Upload failed with status ${res.status}`;
-      throw new ApiError(res.status, Array.isArray(message) ? message.join(', ') : message);
+      throw new ApiError(res.status, extractErrorMessage(json, `Upload failed with status ${res.status}`));
     }
     return res.json();
   },
-  download: async (path: string) => {
+download: async (path: string) => {
     const headers = new Headers(getAuthHeaders());
     const res = await fetch(`${BASE_URL}${path}`, { headers });
     if (!res.ok) {
@@ -159,11 +158,11 @@ export const api = {
       let message = `Request failed with status ${res.status}`;
       try {
         const json = await res.json();
-        message = json?.error?.message || message;
+        message = extractErrorMessage(json, message);
       } catch {
         // ignore non-json error responses
       }
-      throw new ApiError(res.status, Array.isArray(message) ? message.join(', ') : message);
+      throw new ApiError(res.status, message);
     }
     const contentDisposition = res.headers.get('content-disposition') || '';
     const filenameStarMatch = contentDisposition.match(/filename\*\s*=\s*UTF-8''([^;]+)/i);
