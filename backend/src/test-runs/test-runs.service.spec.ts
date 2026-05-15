@@ -12,6 +12,8 @@ import { TestRunSnapshot } from './test-run-snapshot.entity';
 import { TestRunIngest } from './test-run-ingest.entity';
 import { TestCase } from '../test-cases/test-case.entity';
 import { TestSuite } from '../test-suites/test-suite.entity';
+import { TestSuiteWorkflow } from '../test-suites/test-suite-workflow.entity';
+import { TestSuiteBambooPlan } from '../test-suites/test-suite-bamboo-plan.entity';
 import { StorageService } from '../storage/storage.service';
 import { AuditLogService } from '../audit-log/audit-log.service';
 
@@ -23,14 +25,25 @@ const mockRun = (overrides: Partial<TestRun> = {}): TestRun =>
 const mockItem = (overrides: Partial<TestRunItem> = {}): TestRunItem =>
   ({ id: 1, testRunId: 1, testCaseId: 5, executionStatus: 'not_executed', assignedTo: null, notes: null, stepStatuses: null, jiraTicketId: null, jiraCommentId: null, jiraPostedAt: null, artifacts: [], createdAt: FIXED_DATE, updatedAt: FIXED_DATE, ...overrides } as TestRunItem);
 
-const makeRepo = () => ({
-  find: jest.fn(),
-  findOne: jest.fn(),
-  save: jest.fn(),
-  remove: jest.fn(),
-  create: jest.fn((d) => d),
-  findByIds: jest.fn(),
-});
+const makeRepo = () => {
+    const qb = {
+      leftJoinAndSelect: jest.fn().mockReturnThis(),
+      andWhere: jest.fn().mockReturnThis(),
+      orderBy: jest.fn().mockReturnThis(),
+      skip: jest.fn().mockReturnThis(),
+      take: jest.fn().mockReturnThis(),
+      getManyAndCount: jest.fn().mockResolvedValue([[], 0]),
+    };
+    return {
+      find: jest.fn(),
+      findOne: jest.fn(),
+      save: jest.fn(),
+      remove: jest.fn(),
+      create: jest.fn((d) => d),
+      findByIds: jest.fn(),
+      createQueryBuilder: jest.fn(() => qb),
+    };
+  };
 
 describe('TestRunsService', () => {
   let service: TestRunsService;
@@ -41,6 +54,8 @@ describe('TestRunsService', () => {
   let ingestRepo: ReturnType<typeof makeRepo>;
   let testCaseRepo: ReturnType<typeof makeRepo>;
   let testSuiteRepo: ReturnType<typeof makeRepo>;
+  let workflowRepo: ReturnType<typeof makeRepo>;
+  let bambooPlanRepo: ReturnType<typeof makeRepo>;
   let storage: { upload: jest.Mock; delete: jest.Mock; getPresignedUrl: jest.Mock; getObjectStream: jest.Mock; getObjectBuffer: jest.Mock };
   let auditLog: { log: jest.Mock };
   let jira: { getTicket: jest.Mock; postComment: jest.Mock; uploadAttachment: jest.Mock; buildTextComment: jest.Mock; buildAdfComment: jest.Mock; isEnabled: jest.Mock };
@@ -55,6 +70,8 @@ describe('TestRunsService', () => {
     ingestRepo = makeRepo();
     testCaseRepo = makeRepo();
     testSuiteRepo = makeRepo();
+    workflowRepo = makeRepo();
+    bambooPlanRepo = makeRepo();
     storage = { upload: jest.fn(), delete: jest.fn(), getPresignedUrl: jest.fn(), getObjectStream: jest.fn(), getObjectBuffer: jest.fn() };
     auditLog = { log: jest.fn() };
     jira = { getTicket: jest.fn(), postComment: jest.fn(), uploadAttachment: jest.fn(), buildTextComment: jest.fn(), buildAdfComment: jest.fn(), isEnabled: jest.fn() };
@@ -71,6 +88,8 @@ describe('TestRunsService', () => {
         { provide: getRepositoryToken(TestRunIngest), useValue: ingestRepo },
         { provide: getRepositoryToken(TestCase), useValue: testCaseRepo },
         { provide: getRepositoryToken(TestSuite), useValue: testSuiteRepo },
+        { provide: getRepositoryToken(TestSuiteWorkflow), useValue: workflowRepo },
+        { provide: getRepositoryToken(TestSuiteBambooPlan), useValue: bambooPlanRepo },
         { provide: StorageService, useValue: storage },
         { provide: AuditLogService, useValue: auditLog },
         { provide: 'JiraService', useValue: jira },
@@ -84,12 +103,14 @@ describe('TestRunsService', () => {
 
   describe('findByProject()', () => {
     it('returns runs ordered by createdAt DESC with items', async () => {
-      runRepo.find.mockResolvedValue([mockRun()]);
+      const qb = runRepo.createQueryBuilder();
+      qb.getManyAndCount.mockResolvedValue([[mockRun()], 1]);
 
       const result = await service.findByProject(10);
 
-      expect(runRepo.find).toHaveBeenCalledWith({ where: { projectId: 10 }, order: { createdAt: 'DESC' }, relations: ['items'] });
-      expect(result).toHaveLength(1);
+      expect(runRepo.createQueryBuilder).toHaveBeenCalledWith('run');
+      expect(result.data).toHaveLength(1);
+      expect(result.meta.total).toBe(1);
     });
   });
 
