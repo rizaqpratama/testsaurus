@@ -10,7 +10,7 @@ let mockESInstance: {
   readyState: number;
 };
 
-const MockEventSource = vi.fn().mockImplementation(() => {
+const MockEventSource = vi.fn().mockImplementation(function () {
   mockESInstance = {
     onopen: null,
     onmessage: null,

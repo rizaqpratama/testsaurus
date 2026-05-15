@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 
-const mockAuth0Client = vi.hoisted(() => vi.fn().mockImplementation(() => ({})));
+const mockAuth0Client = vi.hoisted(() => vi.fn().mockImplementation(function () { return {}; }));
 
 vi.mock("@auth0/nextjs-auth0/server", () => ({
   Auth0Client: mockAuth0Client,
