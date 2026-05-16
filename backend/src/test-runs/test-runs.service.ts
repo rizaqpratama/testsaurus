@@ -28,6 +28,7 @@ import { PostJiraCommentDto } from './dto/post-jira-comment.dto';
 import { createSign } from 'crypto';
 import { IngestTestRunResultsDto } from './dto/ingest-test-run-results.dto';
 import { QueryTestRunDto } from './dto/query-test-run.dto';
+import { TestRunBambooBuild } from './test-run-bamboo-build.entity';
 
 type TestRunExecutionSummary = {
   total: number;
@@ -44,6 +45,13 @@ type TestRunItemUpdateResult = {
     finishedAt: Date | null;
     summary: TestRunExecutionSummary;
   };
+};
+
+type BambooQueueResult = {
+  buildNumber: string | null;
+  buildResultKey: string | null;
+  buildUrl: string | null;
+  queuedAt: Date;
 };
 
 const RUN_STATUS_TRANSITIONS: Partial<Record<TestRun['status'], TestRun['status'][]>> = {
@@ -115,6 +123,8 @@ export class TestRunsService {
     private readonly snapshotRepo: Repository<TestRunSnapshot>,
     @InjectRepository(TestRunIngest)
     private readonly ingestRepo: Repository<TestRunIngest>,
+    @InjectRepository(TestRunBambooBuild)
+    private readonly bambooBuildRepo: Repository<TestRunBambooBuild>,
     @InjectRepository(TestCase)
     private readonly testCaseRepo: Repository<TestCase>,
     @InjectRepository(TestSuite)
@@ -130,6 +140,89 @@ export class TestRunsService {
     @Optional() private readonly usersService?: UsersService,
   ) {}
 
+  private buildBambooAuthHeader(): string {
+    const username = this.config.get<string>('BAMBOO_USERNAME');
+    const token = this.config.get<string>('BAMBOO_API_TOKEN');
+    if (!username || !token) {
+      throw new ServiceUnavailableException('Bamboo credentials are not configured');
+    }
+    return `Basic ${Buffer.from(`${username}:${token}`).toString('base64')}`;
+  }
+
+  private bambooBaseUrl(): string {
+    const baseUrl = this.config.get<string>('BAMBOO_BASE_URL')?.trim();
+    if (!baseUrl) {
+      throw new ServiceUnavailableException('BAMBOO_BASE_URL is not configured');
+    }
+    return baseUrl.replace(/\/+$/, '');
+  }
+
+  private async queueBambooBuild(queueTarget: string): Promise<BambooQueueResult> {
+    const baseUrl = this.bambooBaseUrl();
+    const auth = this.buildBambooAuthHeader();
+    const url = `${baseUrl}/rest/api/latest/queue/${encodeURIComponent(queueTarget)}.json`;
+    const res = await fetch(url, {
+      method: 'POST',
+      headers: {
+        Authorization: auth,
+        Accept: 'application/json',
+      },
+    });
+    if (!res.ok) {
+      const errorText = await res.text();
+      throw new BadRequestException(`Failed to queue Bamboo build: ${errorText || res.statusText}`);
+    }
+    const payload = (await res.json()) as Record<string, any>;
+    const buildNumber =
+      payload?.buildNumber != null ? String(payload.buildNumber)
+      : payload?.buildResult?.number != null ? String(payload.buildResult.number)
+      : payload?.buildResultKey ? String(payload.buildResultKey).split('-').at(-1) ?? null
+      : null;
+    const buildResultKey =
+      payload?.buildResultKey ? String(payload.buildResultKey)
+      : payload?.buildResult?.key ? String(payload.buildResult.key)
+      : null;
+    const buildUrl =
+      payload?.link?.href ? String(payload.link.href)
+      : payload?.buildResult?.link?.href ? String(payload.buildResult.link.href)
+      : null;
+    return {
+      buildNumber,
+      buildResultKey,
+      buildUrl,
+      queuedAt: new Date(),
+    };
+  }
+
+  private stripBuildSuffix(name: string): string {
+    return name.replace(/\s+#\d+\s*$/, '').trim();
+  }
+
+  private runNameWithBuild(name: string, buildNumber: string | null): string {
+    const base = this.stripBuildSuffix(name);
+    return buildNumber ? `${base} #${buildNumber}` : base;
+  }
+
+  private async upsertBambooBuild(
+    testRunId: number,
+    planKey: string,
+    queue: BambooQueueResult,
+    triggeredByUserId: number | null,
+  ): Promise<TestRunBambooBuild> {
+    const existing = await this.bambooBuildRepo.findOne({ where: { testRunId } });
+    const entity = this.bambooBuildRepo.create({
+      ...(existing ?? {}),
+      testRunId,
+      planKey,
+      buildNumber: queue.buildNumber,
+      buildResultKey: queue.buildResultKey,
+      buildUrl: queue.buildUrl,
+      queuedAt: queue.queuedAt,
+      triggeredByUserId,
+    });
+    return this.bambooBuildRepo.save(entity);
+  }
+
   async findByProject(projectId: number, query?: QueryTestRunDto): Promise<{ data: TestRun[]; meta: { page: number; limit: number; total: number; pages: number } }> {
     const page = query?.page ?? 1;
     const limit = query?.limit ?? 20;
@@ -139,6 +232,7 @@ export class TestRunsService {
       .createQueryBuilder('run')
       .leftJoinAndSelect('run.testSuiteWorkflow', 'testSuiteWorkflow')
       .leftJoinAndSelect('run.testSuiteBambooPlan', 'testSuiteBambooPlan')
+      .leftJoinAndSelect('run.bambooBuild', 'bambooBuild')
       .leftJoinAndSelect('run.items', 'item')
       .andWhere('run.projectId = :projectId', { projectId });
 
@@ -200,6 +294,7 @@ export class TestRunsService {
       relations: [
         'testSuiteWorkflow',
         'testSuiteBambooPlan',
+        'bambooBuild',
         'items',
         'items.testCase',
         'items.testCase.folder',
@@ -562,6 +657,101 @@ export class TestRunsService {
       github: { repoOwner, repoName, branch, workflowPath },
     });
     return updated;
+  }
+
+  async runNewBambooBuild(id: number, actor: AuditActor = { id: null, sub: null }): Promise<TestRun> {
+    const sourceRun = await this.findOne(id);
+    if (sourceRun.executionMode !== 'automated') {
+      throw new BadRequestException('Only automated test runs can trigger Bamboo builds');
+    }
+    const planKey = sourceRun.testSuiteBambooPlan?.planKey?.trim();
+    if (!planKey) {
+      throw new BadRequestException('Test run is not mapped to a Bamboo plan');
+    }
+
+    const queue = await this.queueBambooBuild(planKey);
+    const newRun = await this.runRepo.save(this.runRepo.create({
+      name: this.runNameWithBuild(sourceRun.name, queue.buildNumber),
+      description: sourceRun.description ?? null,
+      status: 'pending',
+      projectId: sourceRun.projectId,
+      testSuiteId: sourceRun.testSuiteId ?? null,
+      testSuiteWorkflowId: sourceRun.testSuiteWorkflowId ?? null,
+      testSuiteBambooPlanId: sourceRun.testSuiteBambooPlanId ?? null,
+      executionMode: sourceRun.executionMode ?? 'automated',
+      scope: sourceRun.scope ?? 'subset',
+      scopeFilter: sourceRun.scopeFilter ?? null,
+      branch: sourceRun.branch ?? null,
+      commit: sourceRun.commit ?? null,
+      startedAt: null,
+      finishedAt: null,
+      callbackReceivedAt: null,
+      githubRunId: null,
+      githubWorkflowUrl: null,
+      githubCheckRunId: null,
+    }));
+
+    const sourceItems = sourceRun.items ?? [];
+    const snapshotInserts = sourceItems.map((item) =>
+      this.snapshotRepo.create({
+        testRunId: newRun.id,
+        testCaseId: item.testCaseId,
+        snapshotTitle: item.snapshotTitle ?? item.testCase?.title ?? 'Untitled',
+        snapshotSteps: item.snapshotSteps ?? { rawContent: item.testCase?.content ?? '' },
+        snapshotTags: item.snapshotTags ?? [],
+        snapshotFolderId: item.snapshotFolderId ?? item.testCase?.folderId ?? null,
+      }),
+    );
+    const savedSnapshots = snapshotInserts.length ? await this.snapshotRepo.save(snapshotInserts) : [];
+    const snapshotByCaseId = new Map<number, TestRunSnapshot>(
+      savedSnapshots
+        .filter((snapshot) => snapshot.testCaseId != null)
+        .map((snapshot) => [snapshot.testCaseId as number, snapshot]),
+    );
+    const itemInserts = sourceItems.map((item) =>
+      this.itemRepo.create({
+        testRunId: newRun.id,
+        testCaseId: item.testCaseId,
+        testRunSnapshotId: snapshotByCaseId.get(item.testCaseId)?.id ?? null,
+        snapshotTitle: item.snapshotTitle ?? item.testCase?.title ?? 'Untitled',
+        snapshotSteps: item.snapshotSteps ?? { rawContent: item.testCase?.content ?? '' },
+        snapshotTags: item.snapshotTags ?? [],
+        snapshotFolderId: item.snapshotFolderId ?? item.testCase?.folderId ?? null,
+        executionStatus: 'not_executed',
+        assignedTo: null,
+        notes: null,
+        stepStatuses: null,
+      }),
+    );
+    if (itemInserts.length) {
+      await this.itemRepo.save(itemInserts);
+    }
+
+    await this.upsertBambooBuild(newRun.id, planKey, queue, actor.id);
+    return this.findOne(newRun.id);
+  }
+
+  async rerunBambooBuild(id: number, actor: AuditActor = { id: null, sub: null }): Promise<TestRun> {
+    const run = await this.findOne(id);
+    if (run.executionMode !== 'automated') {
+      throw new BadRequestException('Only automated test runs can re-run Bamboo builds');
+    }
+    const existing = await this.bambooBuildRepo.findOne({ where: { testRunId: run.id } });
+    if (!existing) {
+      throw new BadRequestException('No Bamboo build metadata found for this test run');
+    }
+
+    const queueTarget = existing.buildResultKey ?? `${existing.planKey}-${existing.buildNumber ?? ''}`.replace(/-$/, '');
+    const queue = await this.queueBambooBuild(queueTarget);
+    await this.upsertBambooBuild(run.id, existing.planKey, queue, actor.id);
+
+    run.name = this.runNameWithBuild(run.name, queue.buildNumber ?? existing.buildNumber);
+    run.status = 'pending';
+    run.startedAt = null;
+    run.finishedAt = null;
+    run.callbackReceivedAt = null;
+    await this.runRepo.save(run);
+    return this.findOne(run.id);
   }
 
   async ingestGithubResults(

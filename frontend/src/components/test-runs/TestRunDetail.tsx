@@ -22,6 +22,7 @@ import ConfirmDialog from '@/components/ui/ConfirmDialog';
 import JiraCommentModal from './JiraCommentModal';
 import AddTestCasesModal from './AddTestCasesModal';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 
 const BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001/api/v1';
 
@@ -864,6 +865,7 @@ export function ItemRow({ runId, item, onUpdate, onDelete, embeddedMap, defaultE
 // ─── Main component ────────────────────────────────────────────────────────────
 
 export default function TestRunDetail({ run: initialRun }: { run: TestRun }) {
+  const router = useRouter();
   const [run, setRun] = useState<TestRun>(initialRun);
   const [editingName, setEditingName] = useState(false);
   const [nameVal, setNameVal] = useState(run.name);
@@ -878,6 +880,8 @@ export default function TestRunDetail({ run: initialRun }: { run: TestRun }) {
   // Project members for assignee autocomplete
   const [projectMembers, setProjectMembers] = useState<ProjectMember[]>([]);
   const [dispatchingGithub, setDispatchingGithub] = useState(false);
+  const [triggeringBamboo, setTriggeringBamboo] = useState(false);
+  const [bambooConfirmMode, setBambooConfirmMode] = useState<'run-new' | 'rerun' | null>(null);
   const [syncingSnapshots, setSyncingSnapshots] = useState(false);
   const [syncModeToConfirm, setSyncModeToConfirm] = useState<'all' | 'not_executed_only' | null>(null);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
@@ -954,10 +958,6 @@ export default function TestRunDetail({ run: initialRun }: { run: TestRun }) {
   };
 
   const handleDispatchGithub = async () => {
-    if (getIntegrationProvider(run) === 'bamboo') {
-      showErrorToast('Bamboo dispatch is not implemented yet.');
-      return;
-    }
     setDispatchingGithub(true);
     try {
       const res = await testRunsApi.dispatchGithub(run.id);
@@ -966,6 +966,26 @@ export default function TestRunDetail({ run: initialRun }: { run: TestRun }) {
       showErrorToast(e.message || 'Failed to dispatch GitHub workflow');
     } finally {
       setDispatchingGithub(false);
+    }
+  };
+
+  const handleBambooConfirm = async () => {
+    if (!bambooConfirmMode) return;
+    setTriggeringBamboo(true);
+    try {
+      if (bambooConfirmMode === 'run-new') {
+        const res = await testRunsApi.runNewBambooBuild(run.id);
+        const nextRun = res.data;
+        router.push(`/projects/${run.projectId}/test-runs/${nextRun.id}`);
+      } else {
+        const res = await testRunsApi.rerunBambooBuild(run.id);
+        setRun(res.data);
+      }
+    } catch (e: any) {
+      showErrorToast(e.message || 'Failed to trigger Bamboo build');
+    } finally {
+      setTriggeringBamboo(false);
+      setBambooConfirmMode(null);
     }
   };
 
@@ -1056,18 +1076,25 @@ export default function TestRunDetail({ run: initialRun }: { run: TestRun }) {
             }
           />
           {run.executionMode === 'automated' && (
-            <Button
-              type="button"
-              size="xs"
-              onClick={handleDispatchGithub}
-              disabled={dispatchingGithub || run.status === 'running' || run.status === 'ingesting' || integrationProvider === 'bamboo'}
-            >
-              {integrationProvider === 'bamboo'
-                ? 'Bamboo Dispatch (Soon)'
-                : dispatchingGithub
-                  ? 'Dispatching...'
-                  : 'Trigger GitHub Build'}
-            </Button>
+            integrationProvider === 'bamboo' ? (
+              <div className="flex items-center gap-2">
+                <Button type="button" size="xs" onClick={() => setBambooConfirmMode('run-new')} disabled={triggeringBamboo}>
+                  {triggeringBamboo && bambooConfirmMode === 'run-new' ? 'Running...' : 'Run New Build'}
+                </Button>
+                <Button type="button" size="xs" variant="secondary" onClick={() => setBambooConfirmMode('rerun')} disabled={triggeringBamboo || !run.bambooBuild}>
+                  {triggeringBamboo && bambooConfirmMode === 'rerun' ? 'Running...' : 'Re Run Build'}
+                </Button>
+              </div>
+            ) : (
+              <Button
+                type="button"
+                size="xs"
+                onClick={handleDispatchGithub}
+                disabled={dispatchingGithub || run.status === 'running' || run.status === 'ingesting'}
+              >
+                {dispatchingGithub ? 'Dispatching...' : 'Trigger GitHub Build'}
+              </Button>
+            )
           )}
         </div>
 
@@ -1079,6 +1106,22 @@ export default function TestRunDetail({ run: initialRun }: { run: TestRun }) {
             <span className="inline-flex items-center rounded-full bg-[var(--surface-400)] px-2 py-0.5 text-xs font-medium text-[var(--muted-foreground)]">
               Integration: {integrationProvider === 'bamboo' ? 'Bamboo' : 'GitHub'}
             </span>
+          )}
+          {run.bambooBuild?.buildNumber && (
+            run.bambooBuild.buildUrl ? (
+              <a
+                href={run.bambooBuild.buildUrl}
+                target="_blank"
+                rel="noreferrer noopener"
+                className="inline-flex items-center rounded-full bg-[var(--surface-300)] px-2 py-0.5 text-xs font-medium text-[var(--accent)] hover:underline"
+              >
+                Bamboo #{run.bambooBuild.buildNumber}
+              </a>
+            ) : (
+              <span className="inline-flex items-center rounded-full bg-[var(--surface-300)] px-2 py-0.5 text-xs font-medium text-[var(--muted-foreground)]">
+                Bamboo #{run.bambooBuild.buildNumber}
+              </span>
+            )
           )}
           {EXEC_OPTIONS.filter((o) => o.value !== 'not_executed' && counts[o.value]).map((opt) => (
             <span key={opt.value} className={`inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium ${opt.color}`}>
@@ -1159,6 +1202,17 @@ export default function TestRunDetail({ run: initialRun }: { run: TestRun }) {
         confirmLabel={syncModeToConfirm === 'all' ? 'Sync All' : 'Sync Not Executed'}
         onConfirm={handleSyncSnapshotsConfirm}
         onCancel={() => setSyncModeToConfirm(null)}
+      />
+
+      <ConfirmDialog
+        open={bambooConfirmMode !== null}
+        title={bambooConfirmMode === 'run-new' ? 'Run New Bamboo Build' : 'Re Run Bamboo Build'}
+        description={bambooConfirmMode === 'run-new'
+          ? 'This will create a new automated test run and queue a new Bamboo build.'
+          : 'This will re-queue the current test run Bamboo build using its stored Bamboo reference.'}
+        confirmLabel={bambooConfirmMode === 'run-new' ? 'Run New Build' : 'Re Run Build'}
+        onConfirm={handleBambooConfirm}
+        onCancel={() => setBambooConfirmMode(null)}
       />
 
       {toastMessage && (

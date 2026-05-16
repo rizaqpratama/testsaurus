@@ -11,6 +11,7 @@ import { TestRun } from '../test-runs/test-run.entity';
 import { TestRunItem } from '../test-runs/test-run-item.entity';
 import { TestRunArtifact } from '../test-runs/test-run-artifact.entity';
 import { TestRunSnapshot } from '../test-runs/test-run-snapshot.entity';
+import { TestRunBambooBuild } from '../test-runs/test-run-bamboo-build.entity';
 import { User } from '../users/user.entity';
 import { ProjectMember } from '../users/project-member.entity';
 import { Role } from '../roles/role.entity';
@@ -47,6 +48,7 @@ import { AddGithubCheckAndIngestTable1750100000000 } from './migrations/17501000
 import { AddSuiteWorkflowsAndBambooPlans1750300000000 } from './migrations/1750300000000-AddSuiteWorkflowsAndBambooPlans';
 import { AlignGenerationProfilesWithPromptShape1750400000000 } from './migrations/1750400000000-AlignGenerationProfilesWithPromptShape';
 import { LlmModelCardsAndChatModelSelection1750500000000 } from './migrations/1750500000000-LlmModelCardsAndChatModelSelection';
+import { AddTestRunBambooBuilds1750600000000 } from './migrations/1750600000000-AddTestRunBambooBuilds';
 import { LlmModelCard } from '../llm-model-cards/llm-model-card.entity';
 import { LlmPlatformSettings } from '../llm-model-cards/llm-platform-settings.entity';
 
@@ -68,6 +70,7 @@ const MIGRATIONS = [
   AddSuiteWorkflowsAndBambooPlans1750300000000,
   AlignGenerationProfilesWithPromptShape1750400000000,
   LlmModelCardsAndChatModelSelection1750500000000,
+  AddTestRunBambooBuilds1750600000000,
 ];
 
 @Module({
@@ -83,7 +86,7 @@ const MIGRATIONS = [
           username: config.get('DB_USERNAME', 'testsaurus_dev'),
           password: config.get('DB_PASSWORD', 'testsaurus_dev'),
           database: config.get('DB_NAME', 'testsaurus'),
-          entities: [Project, Folder, TestCase, TestCaseMetadata, Tag, TestRun, TestRunItem, TestRunArtifact, TestRunSnapshot, User, ProjectMember, Role, GenerationProfile, KnowledgeDocument, AiChatSession, AiChatMessage, AiChatFeedback, AuditLog, ProjectBackup, CucumberMigrationSkip, PromptVersion, PromptBlock, ApiKey, Schedule, ScheduleExecution, TestSuite, TestSuiteWorkflow, TestSuiteBambooPlan, LlmModelCard, LlmPlatformSettings],
+          entities: [Project, Folder, TestCase, TestCaseMetadata, Tag, TestRun, TestRunItem, TestRunArtifact, TestRunSnapshot, TestRunBambooBuild, User, ProjectMember, Role, GenerationProfile, KnowledgeDocument, AiChatSession, AiChatMessage, AiChatFeedback, AuditLog, ProjectBackup, CucumberMigrationSkip, PromptVersion, PromptBlock, ApiKey, Schedule, ScheduleExecution, TestSuite, TestSuiteWorkflow, TestSuiteBambooPlan, LlmModelCard, LlmPlatformSettings],
           migrations: MIGRATIONS,
           synchronize: false,
           migrationsRun: true,

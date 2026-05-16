@@ -12,6 +12,7 @@ import { TestCase } from '../test-cases/test-case.entity';
 import { TestSuite } from '../test-suites/test-suite.entity';
 import { TestSuiteWorkflow } from '../test-suites/test-suite-workflow.entity';
 import { TestSuiteBambooPlan } from '../test-suites/test-suite-bamboo-plan.entity';
+import { TestRunBambooBuild } from './test-run-bamboo-build.entity';
 import { StorageService } from '../storage/storage.service';
 import { AuditLogService } from '../audit-log/audit-log.service';
 
@@ -54,6 +55,7 @@ describe('TestRunsService', () => {
   let testSuiteRepo: ReturnType<typeof makeRepo>;
   let workflowRepo: ReturnType<typeof makeRepo>;
   let bambooPlanRepo: ReturnType<typeof makeRepo>;
+  let bambooBuildRepo: ReturnType<typeof makeRepo>;
   let storage: { upload: vi.Mock; delete: vi.Mock; getPresignedUrl: vi.Mock; getObjectStream: vi.Mock; getObjectBuffer: vi.Mock };
   let auditLog: { log: vi.Mock };
   let jira: { getTicket: vi.Mock; postComment: vi.Mock; uploadAttachment: vi.Mock; buildTextComment: vi.Mock; buildAdfComment: vi.Mock; isEnabled: vi.Mock };
@@ -70,6 +72,7 @@ describe('TestRunsService', () => {
     testSuiteRepo = makeRepo();
     workflowRepo = makeRepo();
     bambooPlanRepo = makeRepo();
+    bambooBuildRepo = makeRepo();
     storage = { upload: vi.fn(), delete: vi.fn(), getPresignedUrl: vi.fn(), getObjectStream: vi.fn(), getObjectBuffer: vi.fn() };
     auditLog = { log: vi.fn() };
     jira = { getTicket: vi.fn(), postComment: vi.fn(), uploadAttachment: vi.fn(), buildTextComment: vi.fn(), buildAdfComment: vi.fn(), isEnabled: vi.fn() };
@@ -88,6 +91,7 @@ describe('TestRunsService', () => {
         { provide: getRepositoryToken(TestSuite), useValue: testSuiteRepo },
         { provide: getRepositoryToken(TestSuiteWorkflow), useValue: workflowRepo },
         { provide: getRepositoryToken(TestSuiteBambooPlan), useValue: bambooPlanRepo },
+        { provide: getRepositoryToken(TestRunBambooBuild), useValue: bambooBuildRepo },
         { provide: StorageService, useValue: storage },
         { provide: AuditLogService, useValue: auditLog },
         { provide: 'JiraService', useValue: jira },
@@ -263,6 +267,62 @@ describe('TestRunsService', () => {
       runRepo.findOne.mockResolvedValue(null);
 
       await expect(service.remove(999, { id: null, sub: null })).rejects.toThrow(NotFoundException);
+    });
+  });
+
+  describe('Bamboo integration', () => {
+    it('runNewBambooBuild creates a new run with cloned items and bamboo metadata', async () => {
+      const sourceRun = mockRun({
+        executionMode: 'automated',
+        testSuiteBambooPlanId: 3,
+        testSuiteBambooPlan: { id: 3, planKey: 'APP-PLAN' } as any,
+        items: [mockItem({ id: 10, testCaseId: 5, snapshotTitle: 'Snapshot title', snapshotSteps: { rawContent: 'Given x' } as any })],
+      } as any);
+      runRepo.findOne
+        .mockResolvedValueOnce(sourceRun)
+        .mockResolvedValueOnce(mockRun({ id: 2, name: 'Run #42', executionMode: 'automated', items: [mockItem({ testRunId: 2 })], bambooBuild: { buildNumber: '42' } as any } as any));
+      runRepo.save.mockResolvedValue({ ...sourceRun, id: 2, name: 'Run #42', status: 'pending' });
+      snapshotRepo.save.mockResolvedValue([{ id: 501, testCaseId: 5 }]);
+      itemRepo.save.mockResolvedValue([]);
+      bambooBuildRepo.findOne.mockResolvedValue(null);
+      bambooBuildRepo.save.mockResolvedValue({ id: 9 });
+      global.fetch = vi.fn().mockResolvedValue({
+        ok: true,
+        json: async () => ({ buildNumber: 42, buildResultKey: 'APP-PLAN-42', link: { href: 'https://bamboo/browse/APP-PLAN-42' } }),
+      } as any);
+      config.get.mockImplementation((k: string) =>
+        ({ BAMBOO_BASE_URL: 'https://bamboo', BAMBOO_USERNAME: 'u', BAMBOO_API_TOKEN: 't' } as Record<string, string>)[k],
+      );
+
+      const result = await service.runNewBambooBuild(1, { id: 7, sub: null });
+
+      expect(runRepo.save).toHaveBeenCalledWith(expect.objectContaining({ status: 'pending' }));
+      expect(snapshotRepo.save).toHaveBeenCalled();
+      expect(itemRepo.save).toHaveBeenCalled();
+      expect(bambooBuildRepo.save).toHaveBeenCalledWith(expect.objectContaining({ testRunId: 2, planKey: 'APP-PLAN', buildNumber: '42' }));
+      expect(result.id).toBe(2);
+    });
+
+    it('rerunBambooBuild queues using existing bamboo metadata and updates run status', async () => {
+      runRepo.findOne
+        .mockResolvedValueOnce(mockRun({ id: 1, executionMode: 'automated', name: 'Nightly #10', items: [] } as any))
+        .mockResolvedValueOnce(mockRun({ id: 1, executionMode: 'automated', name: 'Nightly #11', status: 'pending', items: [] } as any));
+      bambooBuildRepo.findOne.mockResolvedValue({ testRunId: 1, planKey: 'APP-PLAN', buildNumber: '10', buildResultKey: 'APP-PLAN-10' });
+      bambooBuildRepo.save.mockResolvedValue({ id: 3 });
+      runRepo.save.mockResolvedValue(mockRun({ id: 1, status: 'pending' } as any));
+      global.fetch = vi.fn().mockResolvedValue({
+        ok: true,
+        json: async () => ({ buildNumber: 11, buildResultKey: 'APP-PLAN-11', link: { href: 'https://bamboo/browse/APP-PLAN-11' } }),
+      } as any);
+      config.get.mockImplementation((k: string) =>
+        ({ BAMBOO_BASE_URL: 'https://bamboo', BAMBOO_USERNAME: 'u', BAMBOO_API_TOKEN: 't' } as Record<string, string>)[k],
+      );
+
+      const result = await service.rerunBambooBuild(1, { id: 7, sub: null });
+
+      expect(bambooBuildRepo.save).toHaveBeenCalledWith(expect.objectContaining({ testRunId: 1, buildNumber: '11' }));
+      expect(runRepo.save).toHaveBeenCalledWith(expect.objectContaining({ status: 'pending', name: 'Nightly #11' }));
+      expect(result.id).toBe(1);
     });
   });
 

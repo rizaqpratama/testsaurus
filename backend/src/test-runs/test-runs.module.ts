@@ -5,6 +5,7 @@ import { TestRunItem } from './test-run-item.entity';
 import { TestRunArtifact } from './test-run-artifact.entity';
 import { TestRunSnapshot } from './test-run-snapshot.entity';
 import { TestRunIngest } from './test-run-ingest.entity';
+import { TestRunBambooBuild } from './test-run-bamboo-build.entity';
 import { TestCase } from '../test-cases/test-case.entity';
 import { TestSuite } from '../test-suites/test-suite.entity';
 import { TestSuiteWorkflow } from '../test-suites/test-suite-workflow.entity';
@@ -17,7 +18,7 @@ import { JiraModule } from '../jira/jira.module';
 import { UsersModule } from '../users/users.module';
 
 @Module({
-  imports: [TypeOrmModule.forFeature([TestRun, TestRunItem, TestRunArtifact, TestRunSnapshot, TestRunIngest, TestCase, TestSuite, TestSuiteWorkflow, TestSuiteBambooPlan]), StorageModule, AuditLogModule, JiraModule, UsersModule],
+  imports: [TypeOrmModule.forFeature([TestRun, TestRunItem, TestRunArtifact, TestRunSnapshot, TestRunIngest, TestRunBambooBuild, TestCase, TestSuite, TestSuiteWorkflow, TestSuiteBambooPlan]), StorageModule, AuditLogModule, JiraModule, UsersModule],
   controllers: [TestRunsController],
   providers: [TestRunsService],
 })

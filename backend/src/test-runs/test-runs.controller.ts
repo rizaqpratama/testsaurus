@@ -96,6 +96,18 @@ export class TestRunsController {
     return this.service.dispatchToGithub(id, { id: req.user?.id ?? null, sub: req.user?.auth0Sub ?? null });
   }
 
+  @Post('test-runs/:id/bamboo/run-new')
+  @RequireScope(Scope.WRITE_TEST_RUNS, 'TestRun')
+  runNewBambooBuild(@Param('id', ParseIntPipe) id: number, @Req() req: { user?: User }) {
+    return this.service.runNewBambooBuild(id, { id: req.user?.id ?? null, sub: req.user?.auth0Sub ?? null });
+  }
+
+  @Post('test-runs/:id/bamboo/rerun')
+  @RequireScope(Scope.WRITE_TEST_RUNS, 'TestRun')
+  rerunBambooBuild(@Param('id', ParseIntPipe) id: number, @Req() req: { user?: User }) {
+    return this.service.rerunBambooBuild(id, { id: req.user?.id ?? null, sub: req.user?.auth0Sub ?? null });
+  }
+
   @Post('test-runs/:id/sync-snapshots')
   @RequireScope(Scope.WRITE_TEST_RUNS, 'TestRun')
   syncSnapshots(

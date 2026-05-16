@@ -6,6 +6,7 @@ import {
   UpdateDateColumn,
   ManyToOne,
   OneToMany,
+  OneToOne,
   JoinColumn,
 } from 'typeorm';
 import { Project } from '../projects/project.entity';
@@ -14,6 +15,7 @@ import { TestRunStatus } from '@testsaurus/shared';
 import { TestSuite } from '../test-suites/test-suite.entity';
 import { TestSuiteWorkflow } from '../test-suites/test-suite-workflow.entity';
 import { TestSuiteBambooPlan } from '../test-suites/test-suite-bamboo-plan.entity';
+import { TestRunBambooBuild } from './test-run-bamboo-build.entity';
 
 @Entity('test_runs')
 export class TestRun {
@@ -92,6 +94,9 @@ export class TestRun {
 
   @OneToMany(() => TestRunItem, (item) => item.testRun, { cascade: true })
   items: TestRunItem[];
+
+  @OneToOne(() => TestRunBambooBuild, (build) => build.testRun, { cascade: true, nullable: true })
+  bambooBuild: TestRunBambooBuild | null;
 
   @CreateDateColumn()
   createdAt: Date;

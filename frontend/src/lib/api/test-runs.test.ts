@@ -67,6 +67,16 @@ describe('testRunsApi', () => {
     expect(mockApi.post).toHaveBeenCalledWith('/test-runs/8/github/dispatch', {});
   });
 
+  it('runNewBambooBuild calls POST /test-runs/:id/bamboo/run-new', () => {
+    testRunsApi.runNewBambooBuild(8);
+    expect(mockApi.post).toHaveBeenCalledWith('/test-runs/8/bamboo/run-new', {});
+  });
+
+  it('rerunBambooBuild calls POST /test-runs/:id/bamboo/rerun', () => {
+    testRunsApi.rerunBambooBuild(8);
+    expect(mockApi.post).toHaveBeenCalledWith('/test-runs/8/bamboo/rerun', {});
+  });
+
   it('syncSnapshots calls POST /test-runs/:id/sync-snapshots', () => {
     testRunsApi.syncSnapshots(9, 'all');
     expect(mockApi.post).toHaveBeenCalledWith('/test-runs/9/sync-snapshots', { mode: 'all' });

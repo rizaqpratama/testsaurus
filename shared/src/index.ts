@@ -165,6 +165,18 @@ export interface TestRun {
   testSuiteBambooPlanId?: number | null;
   testSuiteWorkflow?: TestSuiteWorkflow | null;
   testSuiteBambooPlan?: TestSuiteBambooPlan | null;
+  bambooBuild?: {
+    id: number;
+    testRunId: number;
+    planKey: string;
+    buildNumber: string | null;
+    buildResultKey: string | null;
+    buildUrl: string | null;
+    queuedAt: string | Date | null;
+    triggeredByUserId: number | null;
+    createdAt: string | Date;
+    updatedAt: string | Date;
+  } | null;
   executionMode?: 'manual' | 'automated';
   scope?: 'full' | 'subset';
   scopeFilter?: Record<string, unknown> | null;

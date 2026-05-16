@@ -2,13 +2,16 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, waitFor, cleanup } from '@testing-library/react';
 import TestRunDetail from './TestRunDetail';
 
-const { mockAddItems, mockUpdate, mockRemoveItem, mockSyncSnapshots, mockListEmbedded, mockGetProjectMembers } = vi.hoisted(() => ({
+const { mockAddItems, mockUpdate, mockRemoveItem, mockSyncSnapshots, mockRunNewBambooBuild, mockRerunBambooBuild, mockListEmbedded, mockGetProjectMembers, mockPush } = vi.hoisted(() => ({
   mockAddItems: vi.fn(),
   mockUpdate: vi.fn(),
   mockRemoveItem: vi.fn(),
   mockSyncSnapshots: vi.fn(),
+  mockRunNewBambooBuild: vi.fn(),
+  mockRerunBambooBuild: vi.fn(),
   mockListEmbedded: vi.fn(),
   mockGetProjectMembers: vi.fn(),
+  mockPush: vi.fn(),
 }));
 
 vi.mock('@/lib/api/test-runs', () => ({
@@ -17,9 +20,12 @@ vi.mock('@/lib/api/test-runs', () => ({
     update: mockUpdate,
     removeItem: mockRemoveItem,
     syncSnapshots: mockSyncSnapshots,
+    runNewBambooBuild: mockRunNewBambooBuild,
+    rerunBambooBuild: mockRerunBambooBuild,
     dispatchGithub: vi.fn(),
   },
 }));
+vi.mock('next/navigation', () => ({ useRouter: () => ({ push: mockPush }) }));
 
 vi.mock('@/lib/api/test-cases', () => ({ testCasesApi: { listEmbedded: mockListEmbedded } }));
 vi.mock('@/lib/api/users', () => ({ usersApi: { getProjectMembers: mockGetProjectMembers } }));
@@ -38,6 +44,8 @@ beforeEach(() => {
   mockUpdate.mockResolvedValue({ data: { status: 'completed', name: 'Run A' } });
   mockRemoveItem.mockResolvedValue({});
   mockSyncSnapshots.mockResolvedValue({ data: { id: 1, name: 'Run A', status: 'not_started', executionMode: 'manual', projectId: 7, items: [] } });
+  mockRunNewBambooBuild.mockResolvedValue({ data: { id: 11, name: 'Run A #10', status: 'pending', executionMode: 'automated', projectId: 7, items: [] } });
+  mockRerunBambooBuild.mockResolvedValue({ data: { id: 1, name: 'Run A #9', status: 'pending', executionMode: 'automated', projectId: 7, items: [], bambooBuild: { buildNumber: '9' } } });
   mockListEmbedded.mockResolvedValue({ data: [] });
   mockGetProjectMembers.mockResolvedValue({ data: [] });
 });
@@ -101,10 +109,29 @@ describe('TestRunDetail', () => {
   });
 
   it('shows bamboo integration branch label', () => {
-    const automated = { ...makeRun(), executionMode: 'automated', scopeFilter: { integrationProvider: 'bamboo' } } as any;
+    const automated = { ...makeRun(), executionMode: 'automated', scopeFilter: { integrationProvider: 'bamboo' }, bambooBuild: { buildNumber: '99', buildUrl: 'https://bamboo.local/browse/APP-99' } } as any;
     render(<TestRunDetail run={automated} />);
     expect(screen.getByText('Integration: Bamboo')).toBeTruthy();
-    expect(screen.getByText('Bamboo Dispatch (Soon)')).toBeTruthy();
+    expect(screen.getByText('Run New Build')).toBeTruthy();
+    expect(screen.getByText('Re Run Build')).toBeTruthy();
+    expect(screen.getByText('Bamboo #99')).toBeTruthy();
+  });
+
+  it('run new bamboo build confirms then routes to new run', async () => {
+    const automated = { ...makeRun(), executionMode: 'automated', scopeFilter: { integrationProvider: 'bamboo' }, bambooBuild: { buildNumber: '99' } } as any;
+    render(<TestRunDetail run={automated} />);
+    fireEvent.click(screen.getByText('Run New Build'));
+    fireEvent.click(await screen.findByText('confirm'));
+    await waitFor(() => expect(mockRunNewBambooBuild).toHaveBeenCalledWith(1));
+    await waitFor(() => expect(mockPush).toHaveBeenCalledWith('/projects/7/test-runs/11'));
+  });
+
+  it('rerun bamboo build confirms then refreshes current run', async () => {
+    const automated = { ...makeRun(), executionMode: 'automated', scopeFilter: { integrationProvider: 'bamboo' }, bambooBuild: { buildNumber: '99' } } as any;
+    render(<TestRunDetail run={automated} />);
+    fireEvent.click(screen.getByText('Re Run Build'));
+    fireEvent.click(await screen.findByText('confirm'));
+    await waitFor(() => expect(mockRerunBambooBuild).toHaveBeenCalledWith(1));
   });
 
   it('removes test case item after confirmation', async () => {
