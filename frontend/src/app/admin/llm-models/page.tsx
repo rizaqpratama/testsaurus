@@ -7,6 +7,7 @@ import { adminLlmModelCardsApi } from '@/lib/api/llm-model-cards';
 import type { LlmModelCardPublic } from '@/types';
 import { LLM_PROVIDERS } from '@/types';
 import Button from '@/components/ui/Button';
+import ConfirmDialog from '@/components/ui/ConfirmDialog';
 import {
   Dialog,
   DialogContent,
@@ -38,6 +39,7 @@ export default function AdminLlmModelsPage() {
   });
 
   const [editing, setEditing] = useState<LlmModelCardPublic | null>(null);
+  const [deleteTargetId, setDeleteTargetId] = useState<number | null>(null);
   const [editForm, setEditForm] = useState({
     baseUrl: '',
     apiKey: '',
@@ -192,13 +194,19 @@ export default function AdminLlmModelsPage() {
     }
   }
 
-  async function removeCard(id: number) {
-    if (!window.confirm('Delete this system model card?')) return;
-    setSavingId(id);
+  function requestRemoveCard(id: number) {
+    setDeleteTargetId(id);
+    setError(null);
+  }
+
+  async function confirmRemoveCard() {
+    if (!deleteTargetId) return;
+    setSavingId(deleteTargetId);
     setError(null);
     try {
-      await adminLlmModelCardsApi.remove(id);
-      setCards((prev) => prev.filter((c) => c.id !== id));
+      await adminLlmModelCardsApi.remove(deleteTargetId);
+      setCards((prev) => prev.filter((c) => c.id !== deleteTargetId));
+      setDeleteTargetId(null);
     } catch (e: unknown) {
       setError(e instanceof Error ? e.message : 'Delete failed');
     } finally {
@@ -376,7 +384,7 @@ export default function AdminLlmModelsPage() {
                   <button
                     type="button"
                     disabled={c.isDefault || savingId === c.id}
-                    onClick={() => void removeCard(c.id)}
+                    onClick={() => requestRemoveCard(c.id)}
                     className="text-[12px] text-[var(--destructive)] hover:underline disabled:opacity-40"
                   >
                     Delete
@@ -452,6 +460,17 @@ export default function AdminLlmModelsPage() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      <ConfirmDialog
+        open={deleteTargetId !== null}
+        title="Delete system model card"
+        description="Delete this system model card? This cannot be undone."
+        confirmLabel="Delete"
+        confirmVariant="destructive"
+        loading={savingId === deleteTargetId}
+        onConfirm={() => void confirmRemoveCard()}
+        onCancel={() => setDeleteTargetId(null)}
+      />
     </div>
   );
 }

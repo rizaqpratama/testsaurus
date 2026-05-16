@@ -3,39 +3,42 @@
 RequestFeedback: true
 
 ## Objective
-Add meaningful unit test coverage in `frontend/src/components/projects` by testing `ProjectForm` and core `ProjectGeneralSettings` behaviors.
+Replace native browser dialogs (`window.confirm`, `confirm`, `window.alert`, `alert`) in frontend production code with component-based dialogs.
 
 ## Findings
-- `ProjectForm.tsx` has straightforward form logic with deterministic API branches and validation.
-- `ProjectGeneralSettings.tsx` contains high-value flows: load, save validation/normalization, delete confirmation guard, and delete side effects.
-- Existing test setup supports mocking `next/navigation`, API clients, and store selectors.
-- `ConfirmDialog` uses `data-testid` hooks, which makes delete-confirm assertions stable.
+Native dialog usage in production files:
+1. `frontend/src/app/settings/llm-models/page.tsx` uses `window.confirm` for personal card deletion.
+2. `frontend/src/components/settings/ApiKeysSettingsForm.tsx` uses `confirm` for revoke and `alert` on revoke failure.
+3. `frontend/src/app/projects/[projectId]/knowledge/[id]/page.tsx` uses `confirm` for delete.
+- `frontend/src/components/settings/ApiKeysSettingsForm.test.tsx` currently mocks `window.confirm` and will need updates once revoke flow uses component dialogs.
+- Shared `ConfirmDialog` exists and is suitable for confirm-style destructive actions.
 
 ## Execution Plan
-1. Add `frontend/src/components/projects/ProjectForm.test.tsx` covering:
-1. required name validation blocks submit
-2. create flow (`projectsApi.create`) payload includes `tcPrefix` and selected color
-3. update flow (`projectsApi.update`) for existing project
-4. API failure renders error
-5. cancel calls `onCancel`
-2. Add `frontend/src/components/projects/ProjectGeneralSettings.test.tsx` covering:
-1. initial loading then project data render via `projectsApi.get`
-2. save validation for empty name
-3. save with normalized `tcPrefix` and success message
-4. delete guard requires exact project name
-5. successful delete triggers `projectsApi.delete`, `setActiveProject(null)`, `refreshProjects`, `router.push('/projects')`, and `router.refresh()`
-3. Run targeted frontend tests for both files.
+1. Replace delete/revoke confirms with `ConfirmDialog`:
+1. `settings/llm-models/page.tsx`: add `deleteTargetId` state, `requestDelete`, `confirmDelete`, and render `ConfirmDialog`.
+2. `projects/.../knowledge/[id]/page.tsx`: add `confirmDeleteOpen` state and convert delete flow to dialog-confirm pattern.
+3. `ApiKeysSettingsForm.tsx`: add `pendingRevokeId` state and convert revoke confirmation to `ConfirmDialog`.
+2. Replace native `alert` usage in `ApiKeysSettingsForm.tsx`:
+1. remove `alert('Failed to revoke API key.')`
+2. surface failure using a dialog-style component (error dialog) or inline error state rendered in UI (preferred if we keep one dialog system). This pass will use a small dialog (`Dialog`) so no native alert remains.
+3. Update tests impacted by revoke flow change:
+1. `ApiKeysSettingsForm.test.tsx` remove `window.confirm` mocking.
+2. adjust revoke tests to click `Revoke`, then click confirm-dialog confirm/cancel buttons.
+3. assert failure path message/dialog behavior instead of native alert side effects.
+4. Run targeted tests for changed areas.
 
 ## Scope
-- Add: `frontend/src/components/projects/ProjectForm.test.tsx`
-- Add: `frontend/src/components/projects/ProjectGeneralSettings.test.tsx`
-- No production component changes planned.
+- Modify: `frontend/src/app/settings/llm-models/page.tsx`
+- Modify: `frontend/src/components/settings/ApiKeysSettingsForm.tsx`
+- Modify: `frontend/src/app/projects/[projectId]/knowledge/[id]/page.tsx`
+- Modify: `frontend/src/components/settings/ApiKeysSettingsForm.test.tsx`
 
 ## Validation
-- Command: `npm.cmd run test --workspace=frontend -- ProjectForm.test.tsx ProjectGeneralSettings.test.tsx`
+- Command: `npm.cmd run test --workspace=frontend -- ApiKeysSettingsForm.test.tsx`
+- Optional sanity command: `rg "window\.alert|window\.confirm|\balert\(|\bconfirm\(" frontend/src -n`
 - Success criteria:
-1. Both new test files pass.
-2. Assertions cover key validation, API branching, normalization, and delete flow side effects.
+1. No native alert/confirm usage remains in frontend production code.
+2. Updated tests pass.
 
 ## Trade-offs
-- This pass intentionally skips deeply nested settings components (`ProjectMembersSettings`, `ProjectScheduleSettings`, `ProjectPlansAndWorkflowsSettings`) to keep runtime and brittleness low while covering critical user flows first.
+- This introduces a small amount of dialog state in each component, but gives consistent UX and testability.

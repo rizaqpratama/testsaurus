@@ -1,0 +1,106 @@
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { render, screen, fireEvent, waitFor, cleanup } from '@testing-library/react';
+import TestRunForm from './TestRunForm';
+
+const { mockPush, mockCreate, mockListWorkflows, mockListBambooPlans } = vi.hoisted(() => ({
+  mockPush: vi.fn(),
+  mockCreate: vi.fn(),
+  mockListWorkflows: vi.fn(),
+  mockListBambooPlans: vi.fn(),
+}));
+
+vi.mock('next/navigation', () => ({
+  useRouter: () => ({ push: mockPush }),
+}));
+
+vi.mock('@/lib/api/test-runs', () => ({
+  testRunsApi: { create: mockCreate },
+}));
+
+vi.mock('@/lib/api/test-suite-plans', () => ({
+  testSuitePlansApi: {
+    listWorkflows: mockListWorkflows,
+    listBambooPlans: mockListBambooPlans,
+  },
+}));
+
+vi.mock('@/components/test-runs/TestCaseSelector', () => ({
+  default: ({ onChange }: any) => (
+    <button data-testid="selector-add" onClick={() => onChange([101, 102])}>select test cases</button>
+  ),
+}));
+
+vi.mock('@/components/ui/Select', () => ({
+  Select: ({ value, onValueChange, children }: any) => <div data-value={value}>{children}</div>,
+  SelectTrigger: ({ children }: any) => <div>{children}</div>,
+  SelectValue: ({ placeholder }: any) => <span>{placeholder}</span>,
+  SelectContent: ({ children }: any) => <div>{children}</div>,
+  SelectItem: ({ value, children }: any) => <button onClick={() => {}} data-value={value}>{children}</button>,
+}));
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  mockCreate.mockResolvedValue({ data: { id: 900 } });
+  mockListWorkflows.mockResolvedValue({ data: [{ id: 7, name: 'CI', workflowFile: 'ci.yml', isDefault: true }] });
+  mockListBambooPlans.mockResolvedValue({ data: [{ id: 8, name: 'Plan', planKey: 'P-1', isDefault: true }] });
+});
+
+afterEach(cleanup);
+
+const baseProps = {
+  projectId: 5,
+  folders: [{ id: 1, name: 'Auth', testSuiteId: 10 }],
+  testCases: [{ id: 101, title: 'Login', folderId: 1 }, { id: 102, title: 'Logout', folderId: 1 }],
+  testSuites: [{ id: 10, name: 'Suite A', isDefault: true }],
+} as any;
+
+describe('TestRunForm', () => {
+  it('blocks submit on explicit scope with no selected cases', async () => {
+    render(<TestRunForm {...baseProps} />);
+    fireEvent.change(screen.getByTestId('test-run-form-name'), { target: { value: 'Run 1' } });
+    fireEvent.click(screen.getByTestId('test-run-form-submit'));
+    await waitFor(() => expect(screen.getByText('Please select at least one test case.')).toBeTruthy());
+    expect(mockCreate).not.toHaveBeenCalled();
+  });
+
+  it('submits manual run and routes to detail page', async () => {
+    render(<TestRunForm {...baseProps} />);
+    fireEvent.change(screen.getByTestId('test-run-form-name'), { target: { value: 'Run 1' } });
+    fireEvent.click(screen.getByTestId('selector-add'));
+    fireEvent.click(screen.getByTestId('test-run-form-submit'));
+
+    await waitFor(() => expect(mockCreate).toHaveBeenCalled());
+    expect(mockCreate).toHaveBeenCalledWith(5, expect.objectContaining({
+      name: 'Run 1',
+      executionMode: 'manual',
+      testCaseIds: [101, 102],
+      scope: 'subset',
+    }));
+    expect(mockPush).toHaveBeenCalledWith('/projects/5/test-runs/900');
+  });
+
+  it('cancel routes to list page', () => {
+    render(<TestRunForm {...baseProps} />);
+    fireEvent.click(screen.getByTestId('test-run-form-cancel'));
+    expect(mockPush).toHaveBeenCalledWith('/projects/5/test-runs');
+  });
+
+  it('shows bamboo automation fields when switched to automated bamboo mode', async () => {
+    render(<TestRunForm {...baseProps} />);
+    fireEvent.change(screen.getByTestId('test-run-form-name'), { target: { value: 'Auto Run' } });
+    fireEvent.click(screen.getByDisplayValue('automated'));
+    fireEvent.click(screen.getByDisplayValue('bamboo'));
+    fireEvent.click(screen.getByDisplayValue('full'));
+    expect(await screen.findByText('Bamboo Plan URL:')).toBeTruthy();
+    expect(screen.getByText('Bamboo Build URL:')).toBeTruthy();
+  });
+
+  it('shows API error when create fails', async () => {
+    mockCreate.mockRejectedValueOnce(new Error('Create failed'));
+    render(<TestRunForm {...baseProps} />);
+    fireEvent.change(screen.getByTestId('test-run-form-name'), { target: { value: 'Run Fail' } });
+    fireEvent.click(screen.getByTestId('selector-add'));
+    fireEvent.click(screen.getByTestId('test-run-form-submit'));
+    await waitFor(() => expect(screen.getByText('Create failed')).toBeTruthy());
+  });
+});
