@@ -1,6 +1,14 @@
 'use client';
 
 import { useState, useRef, useCallback, useEffect } from 'react';
+import {
+  Circle,
+  CheckCircle2,
+  XCircle,
+  ArrowRight,
+  AlertTriangle,
+  MoreHorizontal,
+} from 'lucide-react';
 import type { TestRun, TestRunItem, TestRunArtifact, ExecutionStatus, TestRunStatus, StepStatus, StepExecutionStatus, Folder } from '@/types';
 import { testRunsApi } from '@/lib/api/test-runs';
 import { testCasesApi } from '@/lib/api/test-cases';
@@ -12,11 +20,21 @@ import Button from '@/components/ui/Button';
 import Spinner from '@/components/ui/Spinner';
 import ConfirmDialog from '@/components/ui/ConfirmDialog';
 import JiraCommentModal from './JiraCommentModal';
+import AddTestCasesModal from './AddTestCasesModal';
 import Link from 'next/link';
 
 const BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001/api/v1';
 
 // ─── Status config ────────────────────────────────────────────────────────────
+
+const EXEC_STATUS_ICONS: Record<ExecutionStatus, React.ComponentType<{ className?: string }>> = {
+  not_executed: Circle,
+  passed: CheckCircle2,
+  failed: XCircle,
+  skipped: ArrowRight,
+  error: AlertTriangle,
+  other: MoreHorizontal,
+};
 
 const EXEC_OPTIONS: { value: ExecutionStatus; label: string; color: string }[] = [
   { value: 'not_executed', label: 'Not Executed', color: 'bg-[var(--surface-400)] text-[var(--muted-foreground)]' },
@@ -28,10 +46,97 @@ const EXEC_OPTIONS: { value: ExecutionStatus; label: string; color: string }[] =
 ];
 
 const RUN_STATUS_OPTIONS: { value: TestRunStatus; label: string }[] = [
+  { value: 'created', label: 'Created' },
+  { value: 'pending', label: 'Pending' },
+  { value: 'running', label: 'Running' },
+  { value: 'ingesting', label: 'Ingesting' },
+  { value: 'partial', label: 'Partial' },
+  { value: 'timed_out', label: 'Timed Out' },
+  { value: 'failed', label: 'Failed' },
   { value: 'not_started', label: 'Not Started' },
   { value: 'in_progress', label: 'In Progress' },
   { value: 'completed', label: 'Completed' },
 ];
+
+function runStatusLabel(status: TestRunStatus): string {
+  return RUN_STATUS_OPTIONS.find((opt) => opt.value === status)?.label ?? status;
+}
+
+function getIntegrationProvider(run: TestRun): 'github' | 'bamboo' | null {
+  if (run.executionMode !== 'automated') return null;
+  if (run.testSuiteBambooPlanId || run.testSuiteBambooPlan) return 'bamboo';
+  if (run.testSuiteWorkflowId || run.testSuiteWorkflow) return 'github';
+  const provider = (run.scopeFilter as { integrationProvider?: unknown } | null | undefined)?.integrationProvider;
+  if (provider === 'bamboo' || provider === 'github') return provider;
+  return 'github';
+}
+
+function StatusDropdown<T extends string>({
+  value,
+  options,
+  onChange,
+  triggerClassName,
+  menuClassName,
+  optionClassName,
+}: {
+  value: T;
+  options: { value: T; label: string; color?: string; icon?: React.ComponentType<{ className?: string }> }[];
+  onChange: (val: T) => void;
+  triggerClassName: string;
+  menuClassName?: string;
+  optionClassName?: (opt: { value: T; label: string; color?: string; icon?: React.ComponentType<{ className?: string }> }) => string;
+}) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const handle = (e: MouseEvent) => {
+      if (ref.current && !ref.current.contains(e.target as Node)) {
+        setOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handle);
+    return () => document.removeEventListener('mousedown', handle);
+  }, [open]);
+
+  const selected = options.find((o) => o.value === value);
+  const Icon = selected?.icon;
+
+  return (
+    <div ref={ref} className="relative">
+      <button
+        type="button"
+        onClick={() => setOpen((v) => !v)}
+        className={triggerClassName}
+      >
+        {Icon && <Icon className="inline w-3 h-3 mr-1" />}
+        {selected?.label ?? value}
+      </button>
+      {open && (
+        <div className={`absolute right-0 mt-1 z-20 min-w-[140px] rounded-md border border-[var(--border)] bg-[var(--card)] p-1 shadow-lg ${menuClassName ?? ''}`}>
+          {options.map((opt) => {
+            const OptionIcon = opt.icon;
+            return (
+              <button
+                key={opt.value}
+                type="button"
+                onClick={() => {
+                  onChange(opt.value);
+                  setOpen(false);
+                }}
+                className={optionClassName ? optionClassName(opt) : ''}
+              >
+                {OptionIcon && <OptionIcon className="inline w-3 h-3 mr-1" />}
+                {opt.label}
+              </button>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+}
 
 const STEP_STATUS_BUTTONS: { value: StepExecutionStatus; label: string; active: string; icon: string }[] = [
   { value: 'passed', label: 'Pass', icon: '✓', active: 'bg-[var(--chart-2)]/20 text-[var(--chart-2)] border-[var(--chart-2)]/40' },
@@ -53,6 +158,24 @@ function nearestBackground(folder: Folder | undefined): { background: string; fo
 function parseStepStatuses(raw: string | null): StepStatus[] {
   if (!raw) return [];
   try { return JSON.parse(raw) as StepStatus[]; } catch { return []; }
+}
+
+function extractSnapshotContent(snapshotSteps: unknown): string {
+  if (!snapshotSteps) return '';
+  if (typeof snapshotSteps === 'string') return snapshotSteps;
+  if (typeof snapshotSteps === 'object') {
+    const candidate = snapshotSteps as { rawContent?: unknown };
+    if (typeof candidate.rawContent === 'string') return candidate.rawContent;
+  }
+  return '';
+}
+
+function deriveManualRunStatusFromItems(items: TestRunItem[]): TestRunStatus {
+  if (!items.length) return 'not_started';
+  const notExecutedCount = items.filter((item) => item.executionStatus === 'not_executed').length;
+  if (notExecutedCount === items.length) return 'not_started';
+  if (notExecutedCount === 0) return 'completed';
+  return 'in_progress';
 }
 
 function deriveOverallStatus(statuses: StepStatus[], totalSteps: number): ExecutionStatus {
@@ -278,9 +401,17 @@ function AssigneeSelect({
 
 // ─── Item row ─────────────────────────────────────────────────────────────────
 
-export function ItemRow({ item, onUpdate, onDelete, embeddedMap, defaultExpanded = false, hideDelete = false, projectMembers = [] }: {
+export function ItemRow({ runId, item, onUpdate, onDelete, embeddedMap, defaultExpanded = false, hideDelete = false, projectMembers = [] }: {
   item: TestRunItem;
-  onUpdate: (id: number, patch: Partial<TestRunItem>) => void;
+  runId: number;
+  onUpdate: (
+    id: number,
+    payload: {
+      itemPatch: Partial<TestRunItem>;
+      runPatch?: Partial<Pick<TestRun, 'status' | 'startedAt' | 'finishedAt'>>;
+      summary?: { total: number; executed: number; byExecutionStatus: Record<string, number> };
+    },
+  ) => void;
   onDelete: (id: number) => void;
   embeddedMap: Map<string, string[]>;
   defaultExpanded?: boolean;
@@ -297,11 +428,14 @@ export function ItemRow({ item, onUpdate, onDelete, embeddedMap, defaultExpanded
   const stepFileRefs = useRef<Record<number, HTMLInputElement | null>>({});
 
   const tc = item.testCase;
+  const snapshotContent = extractSnapshotContent(item.snapshotSteps);
+  const displayContent = snapshotContent || tc?.content || '';
+  const displayTitle = item.snapshotTitle || tc?.title || 'Untitled test case';
   const folder = tc?.folder;
   const bg = nearestBackground(folder ?? undefined);
   const bgSteps: ExpandedStep[] = bg ? parseStepsWithTables(bg.background).map((s) => ({ text: s.text, table: s.table, docString: s.docString })) : [];
-  const compiledOutline = tc?.content ? compileScenarioOutline(tc.content) : null;
-  const expandedScenarioSteps: ExpandedStep[] = compiledOutline ? [] : expandEmbeddedCalls(tc?.content ? parseStepsWithTables(tc.content) : [], embeddedMap);
+  const compiledOutline = displayContent ? compileScenarioOutline(displayContent) : null;
+  const expandedScenarioSteps: ExpandedStep[] = compiledOutline ? [] : expandEmbeddedCalls(displayContent ? parseStepsWithTables(displayContent) : [], embeddedMap);
   const allStepCount = compiledOutline ? 0 : bgSteps.length + expandedScenarioSteps.length;
 
   const [selectedOutlineRow, setSelectedOutlineRow] = useState(0);
@@ -344,41 +478,77 @@ export function ItemRow({ item, onUpdate, onDelete, embeddedMap, defaultExpanded
 
     const serialized = JSON.stringify(updated);
     try {
-      const res = await testRunsApi.updateItem(item.id, { stepStatuses: serialized, executionStatus: overallStatus });
-      onUpdate(item.id, res.data);
+      const res = await testRunsApi.updateItem(runId, item.id, { stepStatuses: serialized, executionStatus: overallStatus });
+      onUpdate(item.id, {
+        itemPatch: res.data.item,
+        runPatch: {
+          status: res.data.run.status,
+          startedAt: res.data.run.startedAt,
+          finishedAt: res.data.run.finishedAt,
+        },
+        summary: res.data.run.summary,
+      });
     } catch {}
   };
 
   const handleStatusChange = async (status: ExecutionStatus) => {
+    const prevStatus = item.executionStatus;
+    onUpdate(item.id, { itemPatch: { executionStatus: status } });
     try {
-      const res = await testRunsApi.updateItem(item.id, { executionStatus: status });
-      onUpdate(item.id, res.data);
-    } catch {}
+      const res = await testRunsApi.updateItem(runId, item.id, { executionStatus: status });
+      onUpdate(item.id, {
+        itemPatch: res.data.item,
+        runPatch: {
+          status: res.data.run.status,
+          startedAt: res.data.run.startedAt,
+          finishedAt: res.data.run.finishedAt,
+        },
+        summary: res.data.run.summary,
+      });
+    } catch {
+      onUpdate(item.id, { itemPatch: { executionStatus: prevStatus } });
+    }
   };
 
   const handleAssignedTo = useCallback(async (val: string) => {
     if (val === (item.assignedTo ?? '')) return;
     try {
-      const res = await testRunsApi.updateItem(item.id, { assignedTo: val });
-      onUpdate(item.id, res.data);
+      const res = await testRunsApi.updateItem(runId, item.id, { assignedTo: val });
+      onUpdate(item.id, {
+        itemPatch: res.data.item,
+        runPatch: {
+          status: res.data.run.status,
+          startedAt: res.data.run.startedAt,
+          finishedAt: res.data.run.finishedAt,
+        },
+        summary: res.data.run.summary,
+      });
     } catch {}
-  }, [item.id, item.assignedTo, onUpdate]);
+  }, [item.id, item.assignedTo, onUpdate, runId]);
 
   const handleNotes = useCallback(async (e: React.FocusEvent<HTMLTextAreaElement>) => {
     const val = e.target.value;
     if (val === (item.notes ?? '')) return;
     try {
-      const res = await testRunsApi.updateItem(item.id, { notes: val });
-      onUpdate(item.id, res.data);
+      const res = await testRunsApi.updateItem(runId, item.id, { notes: val });
+      onUpdate(item.id, {
+        itemPatch: res.data.item,
+        runPatch: {
+          status: res.data.run.status,
+          startedAt: res.data.run.startedAt,
+          finishedAt: res.data.run.finishedAt,
+        },
+        summary: res.data.run.summary,
+      });
     } catch {}
-  }, [item.id, item.notes, onUpdate]);
+  }, [item.id, item.notes, onUpdate, runId]);
 
   const doUpload = async (file: File, stepIndex?: number) => {
     if (stepIndex !== undefined) setUploadingStepIdx(stepIndex);
     else setUploading(true);
     try {
       const res = await testRunsApi.uploadArtifact(item.id, file, stepIndex);
-      onUpdate(item.id, { artifacts: [...item.artifacts, res.data] });
+      onUpdate(item.id, { itemPatch: { artifacts: [...item.artifacts, res.data] } });
     } catch {}
     if (stepIndex !== undefined) setUploadingStepIdx(null);
     else setUploading(false);
@@ -404,7 +574,7 @@ export function ItemRow({ item, onUpdate, onDelete, embeddedMap, defaultExpanded
   const handleDeleteArtifact = async (artifactId: number) => {
     try {
       await testRunsApi.deleteArtifact(artifactId);
-      onUpdate(item.id, { artifacts: item.artifacts.filter((a) => a.id !== artifactId) });
+      onUpdate(item.id, { itemPatch: { artifacts: item.artifacts.filter((a) => a.id !== artifactId) } });
     } catch {}
   };
 
@@ -482,7 +652,7 @@ export function ItemRow({ item, onUpdate, onDelete, embeddedMap, defaultExpanded
   };
 
   return (
-    <div className="border border-[var(--border)] rounded-lg overflow-hidden">
+    <div className="border border-[var(--border)] rounded-lg overflow-visible">
       {/* Collapsed row */}
       <div className="flex items-center gap-3 px-3 py-2 bg-[var(--card)]">
         <button type="button" onClick={() => setExpanded((v) => !v)} className="text-[var(--muted-foreground)] hover:text-[var(--foreground)] shrink-0">
@@ -493,26 +663,16 @@ export function ItemRow({ item, onUpdate, onDelete, embeddedMap, defaultExpanded
         {tc ? (
           <Link href={`/projects/${tc.projectId}/test-cases/${tc.id}`} className="flex items-center gap-2 flex-1 min-w-0 group" title="View test case details">
             <span className="text-xs font-mono text-[var(--muted-foreground)] shrink-0 group-hover:text-[var(--accent)] transition-colors">{tc.refId}</span>
-            <span className="text-sm text-[var(--foreground)] truncate group-hover:text-[var(--accent)] transition-colors">{tc.title}</span>
+            <span className="text-sm text-[var(--foreground)] truncate group-hover:text-[var(--accent)] transition-colors">{displayTitle}</span>
           </Link>
         ) : (
           <div className="flex items-center gap-2 flex-1 min-w-0">
             <span className="text-xs font-mono text-[var(--muted-foreground)] shrink-0">Unknown</span>
-            <span className="text-sm text-[var(--muted-foreground)] truncate">Test Case not found</span>
+            <span className="text-sm text-[var(--muted-foreground)] truncate">{displayTitle}</span>
           </div>
         )}
-        {tc && (
-          <Link
-            href={`/projects/${tc.projectId}/test-runs/${item.testRunId}/test-cases/${tc.id}`}
-            className="text-[var(--title-sm)] font-semibold leading-[1.4] text-[var(--ink)] hover:text-[var(--accent)] shrink-0"
-            title="Open individual execution page"
-          >
-            Open
-          </Link>
-        )}
-
         {totalSteps > 0 && (
-          <span className="hidden sm:inline text-[var(--title-sm)] font-semibold leading-[1.4] text-[var(--ink)] shrink-0">
+          <span className="hidden sm:inline text-xs text-[var(--muted-foreground)] shrink-0">
             {doneCount}/{totalSteps} steps
           </span>
         )}
@@ -524,15 +684,18 @@ export function ItemRow({ item, onUpdate, onDelete, embeddedMap, defaultExpanded
           className="hidden sm:block w-28"
         />
 
-        <select
+        <StatusDropdown
           value={item.executionStatus}
-          onChange={(e) => handleStatusChange(e.target.value as ExecutionStatus)}
-          className={`rounded-full px-2 py-0.5 text-xs font-medium border-0 outline-none cursor-pointer ${statusOpt.color}`}
-        >
-          {EXEC_OPTIONS.map((opt) => (
-            <option key={opt.value} value={opt.value}>{opt.label}</option>
-          ))}
-        </select>
+          options={EXEC_OPTIONS.map((opt) => ({
+            ...opt,
+            icon: EXEC_STATUS_ICONS[opt.value],
+          }))}
+          onChange={handleStatusChange}
+          triggerClassName={`rounded-full px-2 py-0.5 text-xs font-medium cursor-pointer flex items-center gap-1 ${statusOpt.color}`}
+          optionClassName={(opt) =>
+            `w-full rounded px-2 py-1 text-left text-xs flex items-center gap-1 ${opt.value === item.executionStatus ? opt.color : 'text-[var(--foreground)] hover:bg-[var(--surface-300)]'}`
+          }
+        />
 
         <button type="button" onClick={() => { setExpanded(true); fileRef.current?.click(); }} className="flex items-center gap-1 text-[var(--title-sm)] font-semibold leading-[1.4] text-[var(--ink)] hover:text-[var(--foreground)] shrink-0" title="Upload artifact">
           <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -554,6 +717,20 @@ export function ItemRow({ item, onUpdate, onDelete, embeddedMap, defaultExpanded
           </svg>
           {item.jiraPostedAt && <span>✓</span>}
         </button>
+        {tc && (
+          <Link
+            href={`/projects/${tc.projectId}/test-runs/${item.testRunId}/test-cases/${tc.id}`}
+            className="text-[var(--muted-foreground)] hover:text-[var(--accent)] transition-colors shrink-0 px-1"
+            title="Open individual execution page"
+            aria-label="Open individual execution page"
+          >
+            <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M15 3h6v6" />
+              <path d="M10 14 21 3" />
+              <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" />
+            </svg>
+          </Link>
+        )}
         {!hideDelete && (
           <button
             type="button"
@@ -574,7 +751,7 @@ export function ItemRow({ item, onUpdate, onDelete, embeddedMap, defaultExpanded
           item={item}
           open={jiraModalOpen}
           onClose={() => setJiraModalOpen(false)}
-          onPosted={(updated) => { onUpdate(item.id, updated); setJiraModalOpen(false); }}
+          onPosted={(updated) => { onUpdate(item.id, { itemPatch: updated }); setJiraModalOpen(false); }}
         />
       )}
 
@@ -594,7 +771,7 @@ export function ItemRow({ item, onUpdate, onDelete, embeddedMap, defaultExpanded
           </div>
 
           {/* Steps section */}
-          {(tc?.content || bg) && (
+          {(displayContent || bg) && (
             <div className="space-y-1">
               {/* Outline row selector */}
               {compiledOutline && compiledOutline.length > 0 && (
@@ -692,54 +869,35 @@ export default function TestRunDetail({ run: initialRun }: { run: TestRun }) {
   const [nameVal, setNameVal] = useState(run.name);
   const [embeddedMap, setEmbeddedMap] = useState<Map<string, string[]>>(new Map());
 
-  // Search state for adding test cases
-  const [searchQ, setSearchQ] = useState('');
-  const [searchResults, setSearchResults] = useState<any[]>([]);
-  const [searching, setSearching] = useState(false);
-  const [addingIds, setAddingIds] = useState<Set<number>>(new Set());
+  // Add test cases modal state
+  const [addModalOpen, setAddModalOpen] = useState(false);
 
   // Delete confirmation state
   const [deletingItemId, setDeletingItemId] = useState<number | null>(null);
 
   // Project members for assignee autocomplete
   const [projectMembers, setProjectMembers] = useState<ProjectMember[]>([]);
+  const [dispatchingGithub, setDispatchingGithub] = useState(false);
+  const [syncingSnapshots, setSyncingSnapshots] = useState(false);
+  const [syncModeToConfirm, setSyncModeToConfirm] = useState<'all' | 'not_executed_only' | null>(null);
+  const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const [toastError, setToastError] = useState<string | null>(null);
 
-  useEffect(() => {
-    if (searchQ.trim().length < 2) {
-      setSearchResults([]);
-      return;
-    }
-    const timer = setTimeout(async () => {
-      setSearching(true);
-      try {
-        const res = await testCasesApi.listByProject(run.projectId, { q: searchQ, limit: 10 });
-        const existingIds = new Set(run.items.map((i) => i.testCaseId));
-        setSearchResults(res.data.filter((tc: any) => !existingIds.has(tc.id)));
-      } catch {
-        setSearchResults([]);
-      } finally {
-        setSearching(false);
-      }
-    }, 300);
-    return () => clearTimeout(timer);
-  }, [searchQ, run.projectId, run.items]);
+  const showErrorToast = (message: string) => {
+    setToastError(message);
+    setTimeout(() => setToastError(null), 3000);
+  };
 
-  const handleAddItem = async (testCaseId: number) => {
-    setAddingIds(new Set([...addingIds, testCaseId]));
+  const handleAddItems = async (ids: number[]) => {
     try {
-      const res = await testRunsApi.addItems(run.id, [testCaseId]);
-      // server returns the newly created items with relationships loaded
-      setRun((r) => ({ ...r, items: [...r.items, ...res.data] }));
-      setSearchQ('');
-      setSearchResults([]);
-    } catch (e: any) {
-      alert(e.message || 'Failed to add test case to run');
-    } finally {
-      setAddingIds((prev) => {
-        const next = new Set(prev);
-        next.delete(testCaseId);
-        return next;
+      const res = await testRunsApi.addItems(run.id, ids);
+      setRun((r) => {
+        const items = [...r.items, ...res.data];
+        const status = r.executionMode === 'manual' ? deriveManualRunStatusFromItems(items) : r.status;
+        return { ...r, status, items };
       });
+    } catch (e: any) {
+      showErrorToast(e.message || 'Failed to add test cases to run');
     }
   };
 
@@ -751,10 +909,14 @@ export default function TestRunDetail({ run: initialRun }: { run: TestRun }) {
     if (!deletingItemId) return;
     try {
       await testRunsApi.removeItem(deletingItemId);
-      setRun((r) => ({ ...r, items: r.items.filter((item) => item.id !== deletingItemId) }));
+      setRun((r) => {
+        const items = r.items.filter((item) => item.id !== deletingItemId);
+        const status = r.executionMode === 'manual' ? deriveManualRunStatusFromItems(items) : r.status;
+        return { ...r, status, items };
+      });
       setDeletingItemId(null);
     } catch (e: any) {
-      alert(e.message || 'Failed to remove test case');
+      showErrorToast(e.message || 'Failed to remove test case');
       setDeletingItemId(null);
     }
   };
@@ -770,10 +932,15 @@ export default function TestRunDetail({ run: initialRun }: { run: TestRun }) {
   }, [run.projectId]);
 
   const handleStatusChange = async (status: TestRunStatus) => {
+    const prevStatus = run.status;
+    setRun((r) => ({ ...r, status }));
     try {
       const res = await testRunsApi.update(run.id, { status });
       setRun((r) => ({ ...r, status: res.data.status }));
-    } catch {}
+    } catch (e: any) {
+      setRun((r) => ({ ...r, status: prevStatus }));
+      showErrorToast(e.message || 'Failed to update run status');
+    }
   };
 
   const handleNameBlur = async () => {
@@ -786,17 +953,68 @@ export default function TestRunDetail({ run: initialRun }: { run: TestRun }) {
     }
   };
 
-  const handleItemUpdate = useCallback((itemId: number, patch: Partial<TestRunItem>) => {
-    setRun((r) => ({
-      ...r,
-      items: r.items.map((item) => item.id === itemId ? { ...item, ...patch } : item),
-    }));
+  const handleDispatchGithub = async () => {
+    if (getIntegrationProvider(run) === 'bamboo') {
+      showErrorToast('Bamboo dispatch is not implemented yet.');
+      return;
+    }
+    setDispatchingGithub(true);
+    try {
+      const res = await testRunsApi.dispatchGithub(run.id);
+      setRun(res.data);
+    } catch (e: any) {
+      showErrorToast(e.message || 'Failed to dispatch GitHub workflow');
+    } finally {
+      setDispatchingGithub(false);
+    }
+  };
+
+  const handleSyncSnapshots = async (mode: 'all' | 'not_executed_only') => {
+    setSyncModeToConfirm(mode);
+  };
+
+  const handleSyncSnapshotsConfirm = async () => {
+    if (!syncModeToConfirm) return;
+    setSyncingSnapshots(true);
+    try {
+      const res = await testRunsApi.syncSnapshots(run.id, syncModeToConfirm);
+      setRun(res.data);
+      setToastMessage(syncModeToConfirm === 'all' ? 'All test snapshots synced and execution reset.' : 'Not executed snapshots synced.');
+      setTimeout(() => setToastMessage(null), 2500);
+    } catch (e: any) {
+      showErrorToast(e.message || 'Failed to sync test snapshots');
+    } finally {
+      setSyncModeToConfirm(null);
+      setSyncingSnapshots(false);
+    }
+  };
+
+  const handleItemUpdate = useCallback((itemId: number, payload: {
+    itemPatch: Partial<TestRunItem>;
+    runPatch?: Partial<Pick<TestRun, 'status' | 'startedAt' | 'finishedAt'>>;
+    summary?: { total: number; executed: number; byExecutionStatus: Record<string, number> };
+  }) => {
+    setRun((r) => {
+      const updatedItems = r.items.map((item) => (item.id === itemId ? { ...item, ...payload.itemPatch } : item));
+      const nextStatus = payload.runPatch?.status ?? (r.executionMode === 'manual' ? deriveManualRunStatusFromItems(updatedItems) : r.status);
+      return {
+        ...r,
+        status: nextStatus,
+        startedAt: payload.runPatch?.startedAt ?? r.startedAt,
+        finishedAt: payload.runPatch?.finishedAt ?? r.finishedAt,
+        items: updatedItems,
+      };
+    });
   }, []);
+
+  const statusOptions = run.executionMode === 'manual'
+    ? RUN_STATUS_OPTIONS.filter((opt) => ['not_started', 'in_progress', 'completed'].includes(opt.value))
+    : RUN_STATUS_OPTIONS;
 
   const byFolder = run.items.reduce(
     (acc, item) => {
       const folderName = item.testCase?.folder?.name ?? 'Uncategorized';
-      const key = String(item.testCase?.folderId ?? 0);
+      const key = String(item.snapshotFolderId ?? item.testCase?.folderId ?? 0);
       if (!acc[key]) acc[key] = { name: folderName, items: [] };
       acc[key].items.push(item);
       return acc;
@@ -810,6 +1028,7 @@ export default function TestRunDetail({ run: initialRun }: { run: TestRun }) {
     {} as Record<string, number>,
   );
   const executed = total - (counts.not_executed || 0);
+  const integrationProvider = getIntegrationProvider(run);
 
   return (
     <div className="space-y-6">
@@ -826,21 +1045,76 @@ export default function TestRunDetail({ run: initialRun }: { run: TestRun }) {
               {run.name}
             </h1>
           )}
-          <select value={run.status} onChange={(e) => handleStatusChange(e.target.value as TestRunStatus)}
-            className="rounded-full px-3 py-1 text-sm font-medium border border-[var(--border)] bg-[var(--card)] text-[var(--foreground)] cursor-pointer outline-none">
-            {RUN_STATUS_OPTIONS.map((opt) => <option key={opt.value} value={opt.value}>{opt.label}</option>)}
-          </select>
+          <StatusDropdown
+            value={run.status}
+            options={statusOptions}
+            onChange={handleStatusChange}
+            triggerClassName="rounded-full px-3 py-1 text-sm font-medium border border-[var(--border)] bg-[var(--card)] text-[var(--foreground)] cursor-pointer"
+            menuClassName="left-0"
+            optionClassName={(opt) =>
+              `w-full rounded px-2 py-1 text-left text-xs ${opt.value === run.status ? 'bg-[var(--surface-300)] text-[var(--foreground)]' : 'text-[var(--foreground)] hover:bg-[var(--surface-300)]'}`
+            }
+          />
+          {run.executionMode === 'automated' && (
+            <Button
+              type="button"
+              size="xs"
+              onClick={handleDispatchGithub}
+              disabled={dispatchingGithub || run.status === 'running' || run.status === 'ingesting' || integrationProvider === 'bamboo'}
+            >
+              {integrationProvider === 'bamboo'
+                ? 'Bamboo Dispatch (Soon)'
+                : dispatchingGithub
+                  ? 'Dispatching...'
+                  : 'Trigger GitHub Build'}
+            </Button>
+          )}
         </div>
 
         {run.description && <p className="text-sm text-[var(--muted-foreground)]">{run.description}</p>}
 
         <div className="flex flex-wrap items-center gap-4 text-sm">
           <span className="text-[var(--muted-foreground)]"><strong>{executed}</strong>/{total} executed</span>
+          {integrationProvider && (
+            <span className="inline-flex items-center rounded-full bg-[var(--surface-400)] px-2 py-0.5 text-xs font-medium text-[var(--muted-foreground)]">
+              Integration: {integrationProvider === 'bamboo' ? 'Bamboo' : 'GitHub'}
+            </span>
+          )}
           {EXEC_OPTIONS.filter((o) => o.value !== 'not_executed' && counts[o.value]).map((opt) => (
             <span key={opt.value} className={`inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium ${opt.color}`}>
               {counts[opt.value]} {opt.label}
             </span>
           ))}
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <Button
+            type="button"
+            size="xs"
+            variant="secondary"
+            disabled={syncingSnapshots}
+            onClick={() => handleSyncSnapshots('all')}
+          >
+            {syncingSnapshots ? 'Syncing...' : 'Sync All'}
+          </Button>
+          <Button
+            type="button"
+            size="xs"
+            variant="secondary"
+            disabled={syncingSnapshots}
+            onClick={() => handleSyncSnapshots('not_executed_only')}
+          >
+            Sync Not Executed Only
+          </Button>
+          <Button
+            type="button"
+            size="xs"
+            variant="outline"
+            onClick={() => setAddModalOpen(true)}
+            data-testid="add-test-cases-btn"
+          >
+            + Add test cases
+          </Button>
         </div>
 
         {total > 0 && (
@@ -854,40 +1128,6 @@ export default function TestRunDetail({ run: initialRun }: { run: TestRun }) {
             )}
           </div>
         )}
-
-        {/* Add Test Case Combobox */}
-        <div className="pt-2 relative max-w-sm">
-          <div className="relative">
-            <input
-              type="text"
-              value={searchQ}
-              onChange={(e) => setSearchQ(e.target.value)}
-              placeholder="+ Add another test case to this run…"
-              className="w-full text-sm rounded-md border border-[var(--border)] bg-[var(--card)] text-[var(--foreground)] px-3 py-1.5 outline-none focus:ring-2 focus:ring-[var(--ring)]/30 placeholder:text-[var(--muted-foreground)]"
-            />
-            {searching && (
-              <div className="absolute right-3 top-2.5 opacity-50"><Spinner className="w-3.5 h-3.5" /></div>
-            )}
-          </div>
-          {searchResults.length > 0 && (
-            <div className="absolute z-10 left-0 right-0 top-full mt-1 max-h-48 overflow-y-auto rounded-md border border-[var(--border)] bg-[var(--card)] shadow-xl p-1 text-sm">
-              {searchResults.map((tc) => (
-                <button
-                  key={tc.id}
-                  onClick={() => handleAddItem(tc.id)}
-                  disabled={addingIds.has(tc.id)}
-                  className="flex flex-col w-full text-left px-2 py-1.5 rounded hover:bg-[var(--surface-300)] truncate disabled:opacity-50"
-                >
-                  <div className="flex items-center gap-2">
-                    <span className="font-mono text-[10px] text-[var(--accent)]">{tc.refId}</span>
-                    <span className="truncate flex-1">{tc.title}</span>
-                    {addingIds.has(tc.id) && <Spinner className="w-3 h-3 text-[var(--accent)]" />}
-                  </div>
-                </button>
-              ))}
-            </div>
-          )}
-        </div>
       </div>
 
       {/* Items grouped by folder */}
@@ -895,7 +1135,7 @@ export default function TestRunDetail({ run: initialRun }: { run: TestRun }) {
         <div key={folderId} className="space-y-2">
           <h2 className="text-[var(--caption)] font-semibold text-[var(--ink)]">{group.name}</h2>
           <div className="space-y-1.5">
-            {group.items.map((item) => <ItemRow key={item.id} item={item} onUpdate={handleItemUpdate} onDelete={handleItemDeleteClick} embeddedMap={embeddedMap} projectMembers={projectMembers} />)}
+            {group.items.map((item) => <ItemRow key={item.id} runId={run.id} item={item} onUpdate={handleItemUpdate} onDelete={handleItemDeleteClick} embeddedMap={embeddedMap} projectMembers={projectMembers} />)}
           </div>
         </div>
       ))}
@@ -908,6 +1148,36 @@ export default function TestRunDetail({ run: initialRun }: { run: TestRun }) {
         confirmLabel="Remove"
         onConfirm={handleItemDeleteConfirm}
         onCancel={() => setDeletingItemId(null)}
+      />
+
+      <ConfirmDialog
+        open={syncModeToConfirm !== null}
+        title="Sync Test Snapshots"
+        description={syncModeToConfirm === 'all'
+          ? 'Sync all snapshots to the latest test cases and reset execution results. This will remove current execution artifacts and statuses for this run.'
+          : 'Sync snapshots only for items that are currently not executed. Executed results remain unchanged.'}
+        confirmLabel={syncModeToConfirm === 'all' ? 'Sync All' : 'Sync Not Executed'}
+        onConfirm={handleSyncSnapshotsConfirm}
+        onCancel={() => setSyncModeToConfirm(null)}
+      />
+
+      {toastMessage && (
+        <div className="fixed bottom-5 right-5 z-50 rounded-md border border-[var(--border)] bg-[var(--card)] px-3 py-2 text-xs text-[var(--foreground)] shadow-lg">
+          {toastMessage}
+        </div>
+      )}
+
+      {toastError && (
+        <div className="fixed bottom-5 right-5 z-50 rounded-md border border-[var(--destructive)]/40 bg-[var(--destructive)]/10 px-3 py-2 text-xs text-[var(--destructive)] shadow-lg">
+          {toastError}
+        </div>
+      )}
+
+      <AddTestCasesModal
+        open={addModalOpen}
+        onClose={() => setAddModalOpen(false)}
+        run={run}
+        onAdd={handleAddItems}
       />
     </div>
   );

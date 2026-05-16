@@ -1,6 +1,7 @@
 import { tool } from '@langchain/core/tools';
-import { ChatGoogleGenerativeAI } from '@langchain/google-genai';
+import { BaseChatModel } from '@langchain/core/language_models/chat_models';
 import { z } from 'zod';
+import { LangGraphRunnableConfig } from '@langchain/langgraph';
 import { DataSource } from 'typeorm';
 import { EmbeddingService } from '../../embedding/embedding.service';
 import { ProductKnowledgeService } from '../../product-knowledge/product-knowledge.service';
@@ -16,6 +17,7 @@ import {
   PendingTestCaseUpdatePayload,
 } from '../ai-chat.service';
 import { MessageReference, KnowledgeReference } from '../ai-chat-message.entity';
+import type { ResolvedLlmForChat } from '../../llm-model-cards/llm-model-cards.service';
 
 export interface ChatToolServices {
   embeddingService: EmbeddingService;
@@ -26,7 +28,7 @@ export interface ChatToolServices {
   jiraService: JiraService;
   testCasesService: TestCasesService;
   dataSource: DataSource;
-  llm: ChatGoogleGenerativeAI;
+  resolveChatModel: (config: LangGraphRunnableConfig) => Promise<BaseChatModel>;
 }
 
 /** Per-request values injected via config.configurable when invoking the graph. */
@@ -42,6 +44,7 @@ export interface ChatToolConfigurable {
   pendingProposals?: PendingProposalsPayload;
   acText?: string;
   profileId?: number;
+  __resolvedChatLlm?: ResolvedLlmForChat;
 }
 
 /** Marker embedded in generate_test_cases output so run_tools can interrupt. */
@@ -116,7 +119,7 @@ export function makeChatTools(services: ChatToolServices) {
     jiraService,
     testCasesService,
     dataSource,
-    llm,
+    resolveChatModel,
   } = services;
 
   const searchTestCases = tool(
@@ -180,8 +183,9 @@ export function makeChatTools(services: ChatToolServices) {
   );
 
   const reformatTestCase = tool(
-    async ({ content }) => {
+    async ({ content }, config) => {
       try {
+        const llm = await resolveChatModel(config as LangGraphRunnableConfig);
         const response = await llm.invoke(
           `Reformat the following Gherkin test case into clean, canonical Gherkin syntax.\nPreserve all original steps and intent exactly. Use proper indentation (2 spaces).\nReturn ONLY the reformatted Gherkin content, no explanation or markdown fences.\n\n${content}`,
         );
@@ -466,17 +470,21 @@ export function makeChatTools(services: ChatToolServices) {
 
   const generateTestCases = tool(
     async ({ acText, folderId, folderName, profileId, ticketRef }, config) => {
-      const { projectId, userMessage } = config!.configurable as ChatToolConfigurable;
+      const { projectId, actorId, __resolvedChatLlm } = config!.configurable as ChatToolConfigurable;
       if (!acText?.trim()) return JSON.stringify({ output: 'No acceptance criteria text provided. Cannot generate.' });
       if (!folderId) return JSON.stringify({ output: 'No folder ID provided. Cannot generate.' });
 
       try {
+        const rawMid = __resolvedChatLlm?.snapshot.modelCardId;
+        const modelCardId = rawMid === null || rawMid === undefined ? undefined : rawMid;
         const { proposals, suggestedBackground } = await aiGenerationService.generateFromAC({
           projectId,
+          userId: actorId,
           acText,
           ticketRef,
           profileId,
           folderId,
+          modelCardId,
         });
 
         if (!proposals.length) {
@@ -514,7 +522,8 @@ export function makeChatTools(services: ChatToolServices) {
 
   const refineProposals = tool(
     async ({ feedback }, config) => {
-      const { projectId, pendingProposals, acText, profileId } = config!.configurable as ChatToolConfigurable;
+      const { projectId, pendingProposals, acText, profileId, actorId, __resolvedChatLlm } =
+        config!.configurable as ChatToolConfigurable;
       if (!pendingProposals) {
         return JSON.stringify({ output: 'No proposals found to refine. Please generate proposals first.' });
       }
@@ -522,13 +531,17 @@ export function makeChatTools(services: ChatToolServices) {
         return JSON.stringify({ output: 'Please describe what you want to change about the proposals.' });
       }
       try {
+        const rawMid = __resolvedChatLlm?.snapshot.modelCardId;
+        const modelCardId = rawMid === null || rawMid === undefined ? undefined : rawMid;
         const { proposals, suggestedBackground } = await aiGenerationService.refineProposals({
           projectId,
+          userId: actorId,
           acText: acText ?? '',
           feedback,
           existingProposals: pendingProposals.proposals,
           folderId: pendingProposals.folderId,
           profileId,
+          modelCardId,
         });
 
         if (!proposals.length) {

@@ -16,6 +16,37 @@ export interface TestSuite {
   projectId: number;
   position: number;
   isDefault: boolean;
+  githubInstallationId?: string | null;
+  githubRepoUrl?: string | null;
+  githubRepoOwner?: string | null;
+  githubRepoName?: string | null;
+  defaultBranch?: string | null;
+  workflowFile?: string | null;
+  bambooPlanUrl?: string | null;
+  bambooBuildUrl?: string | null;
+  bitbucketUrl?: string | null;
+  createdAt: string | Date;
+  updatedAt: string | Date;
+}
+
+export interface TestSuiteWorkflow {
+  id: number;
+  suiteId: number;
+  name: string;
+  workflowFile: string;
+  isDefault: boolean;
+  createdAt: string | Date;
+  updatedAt: string | Date;
+}
+
+export interface TestSuiteBambooPlan {
+  id: number;
+  suiteId: number;
+  name: string;
+  planKey: string;
+  planUrl?: string | null;
+  buildUrl?: string | null;
+  isDefault: boolean;
   createdAt: string | Date;
   updatedAt: string | Date;
 }
@@ -70,7 +101,17 @@ export interface TestCase {
   updatedAt: string | Date;
 }
 
-export type TestRunStatus = 'not_started' | 'in_progress' | 'completed';
+export type TestRunStatus =
+  | 'not_started'
+  | 'in_progress'
+  | 'completed'
+  | 'created'
+  | 'pending'
+  | 'running'
+  | 'ingesting'
+  | 'partial'
+  | 'timed_out'
+  | 'failed';
 export type ExecutionStatus = 'not_executed' | 'passed' | 'failed' | 'skipped' | 'error' | 'other';
 export type StepExecutionStatus = 'not_executed' | 'passed' | 'failed' | 'skipped';
 
@@ -95,6 +136,11 @@ export interface TestRunItem {
   id: number;
   testRunId: number;
   testCaseId: number;
+  testRunSnapshotId?: number | null;
+  snapshotTitle?: string | null;
+  snapshotSteps?: unknown;
+  snapshotTags?: unknown;
+  snapshotFolderId?: number | null;
   executionStatus: ExecutionStatus;
   assignedTo: string | null;
   notes: string | null;
@@ -114,6 +160,22 @@ export interface TestRun {
   description: string | null;
   status: TestRunStatus;
   projectId: number;
+  testSuiteId?: number | null;
+  testSuiteWorkflowId?: number | null;
+  testSuiteBambooPlanId?: number | null;
+  testSuiteWorkflow?: TestSuiteWorkflow | null;
+  testSuiteBambooPlan?: TestSuiteBambooPlan | null;
+  executionMode?: 'manual' | 'automated';
+  scope?: 'full' | 'subset';
+  scopeFilter?: Record<string, unknown> | null;
+  branch?: string | null;
+  commit?: string | null;
+  githubRunId?: string | null;
+  githubWorkflowUrl?: string | null;
+  githubCheckRunId?: string | null;
+  callbackReceivedAt?: string | Date | null;
+  startedAt?: string | Date | null;
+  finishedAt?: string | Date | null;
   items: TestRunItem[];
   createdAt: string | Date;
   updatedAt: string | Date;
@@ -128,7 +190,18 @@ export interface ProjectStats {
   };
   testRuns: {
     total: number;
-    byStatus: { not_started: number; in_progress: number; completed: number };
+    byStatus: {
+      not_started: number;
+      in_progress: number;
+      completed: number;
+      created?: number;
+      pending?: number;
+      running?: number;
+      ingesting?: number;
+      partial?: number;
+      timed_out?: number;
+      failed?: number;
+    };
     recent: {
       id: number; name: string; status: TestRunStatus; createdAt: string | Date;
       itemCount: number; passCount: number; failCount: number; skipCount: number; errorCount: number;
@@ -224,6 +297,52 @@ export interface ProjectBackupRestoreResult {
   warnings: string[];
   skippedMemberEmails: string[];
   skippedChatUserEmails: string[];
+}
+
+// ── LLM model cards (catalog + BYOK) ─────────────────────────────────────────
+
+export const LLM_PROVIDERS = ['openai', 'gemini', 'anthropic', 'minimax', 'glm', 'ollama'] as const;
+export type LlmProviderId = (typeof LLM_PROVIDERS)[number];
+
+export const LLM_MODEL_CARD_KINDS = ['system', 'personal'] as const;
+export type LlmModelCardKind = (typeof LLM_MODEL_CARD_KINDS)[number];
+
+export const GLM_API_MODES = ['zhipu', 'openai_compatible'] as const;
+export type GlmApiMode = (typeof GLM_API_MODES)[number];
+
+export interface LlmModelCardCatalogEntry {
+  id: number;
+  kind: LlmModelCardKind;
+  displayName: string;
+  provider: LlmProviderId;
+  model: string;
+  enabled: boolean;
+  supportsChatTools: boolean;
+  isDefault: boolean;
+}
+
+export interface LlmModelCardCatalogResponse {
+  defaultSystemModelCardId: number | null;
+  cards: LlmModelCardCatalogEntry[];
+}
+
+export interface LlmModelCardPublic {
+  id: number;
+  kind: LlmModelCardKind;
+  displayName: string;
+  provider: LlmProviderId;
+  model: string;
+  baseUrl: string | null;
+  glmApiMode: GlmApiMode | string | null;
+  temperature: number | null;
+  maxOutputTokens: number | null;
+  enabled: boolean;
+  supportsChatTools: boolean;
+  createdAt: string | Date;
+  updatedAt: string | Date;
+  isDefault: boolean;
+  /** True when an encrypted API key is stored on this card (system or personal). */
+  hasSecret: boolean;
 }
 
 // TEMPORARY: Cucumber Studio import types — remove after migration is complete.

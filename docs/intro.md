@@ -36,20 +36,29 @@ The repository is under active development. At the moment:
 
 | Document | Description |
 |---|---|
-| [Projects Module](./backend/modules/projects.md) | Project CRUD and dashboard stats |
+| [AI Chat Module](./backend/modules/ai-chat.md) | Project-scoped AI chat with streaming and tool use |
+| [AI Generation Module](./backend/modules/ai-generation.md) | Gemini-backed proposal generation |
+| [AI Graph Module](./backend/modules/ai-graph.md) | LangGraph orchestration for chat and generation |
+| [Audit Log Module](./backend/modules/audit-log.md) | Audit history and actor lookups |
+| [Common Guards](./backend/modules/common-guards.md) | Auth, scopes, project resolution |
+| [Cucumber Import Module](./backend/modules/cucumber-import.md) | Cucumber Studio migration bridge |
+| [Embedding Module](./backend/modules/embedding.md) | Vector embeddings and semantic search |
 | [Folders Module](./backend/modules/folders.md) | Folder tree and folder background behavior |
+| [Generation Profiles Module](./backend/modules/generation-profiles.md) | Project-specific AI guidance |
+| [Jira Module](./backend/modules/jira.md) | Jira ticket fetch and comment flow |
+| [LLM Model Cards Module](./backend/modules/llm-model-cards.md) | System and personal BYOK model configuration |
+| [Product Knowledge Module](./backend/modules/product-knowledge.md) | Knowledge ingestion and retrieval |
+| [Project Backups Module](./backend/modules/project-backups.md) | Backup and restore project data |
+| [Projects Module](./backend/modules/projects.md) | Project CRUD and dashboard stats |
+| [Prompt Templates Module](./backend/modules/prompt-templates.md) | Admin-managed prompt versioning |
+| [Roles Module](./backend/modules/roles.md) | RBAC roles and scopes |
+| [Scheduler Module](./backend/modules/scheduler.md) | Cron-based scheduled execution |
+| [Storage Module](./backend/modules/storage.md) | S3-compatible file storage |
+| [Tags Module](./backend/modules/tags.md) | Tag CRUD |
 | [Test Cases Module](./backend/modules/test-cases.md) | CRUD, metadata, tags, search |
 | [Test Runs Module](./backend/modules/test-runs.md) | Execution runs, items, artifacts, Jira posting |
-| [Embedding Module](./backend/modules/embedding.md) | Vector embeddings and semantic search |
-| [AI Generation Module](./backend/modules/ai-generation.md) | Gemini-backed proposal generation |
-| [Product Knowledge Module](./backend/modules/product-knowledge.md) | Knowledge ingestion and retrieval |
+| [Test Suites Module](./backend/modules/test-suites.md) | Folder grouping, GitHub/Bamboo integration |
 | [Users Module](./backend/modules/users.md) | User sync, project members, roles |
-| [Storage Module](./backend/modules/storage.md) | S3-compatible file storage |
-| [Audit Log Module](./backend/modules/audit-log.md) | Audit history and actor lookups |
-| [Jira Module](./backend/modules/jira.md) | Jira ticket fetch and comment flow |
-| [Generation Profiles Module](./backend/modules/generation-profiles.md) | Project-specific AI guidance |
-| [Tags Module](./backend/modules/tags.md) | Tag CRUD |
-| [Common Guards](./backend/modules/common-guards.md) | Auth, scopes, project resolution |
 
 ## Source Of Truth
 

@@ -15,12 +15,17 @@ interface AppState {
     | 'edit-project'
     | 'create-folder'
     | 'edit-folder'
+    | 'create-test-suite'
+    | 'edit-test-suite'
     | 'search'
     | 'move-item'
     | 'generate-from-jira'
     | null;
   modalPayload: unknown;
   projectsVersion: number;
+  foldersVersion: number;
+  testSuitesVersion: number;
+  selectedTestSuiteIds: Record<number, number>;
   currentUser: CurrentUser | null;
   userReady: boolean;
   currentProjectScopes: string[];
@@ -40,8 +45,9 @@ The store currently manages:
 
 - active project and folder selection
 - sidebar collapse state
-- global modal orchestration
-- project-list refresh invalidation
+- global modal orchestration (including test-suite modals)
+- project-list, folder-list, and test-suite-list refresh invalidation
+- selected test suite per project
 - current user and readiness state
 - current project scopes
 - open tabs
@@ -53,6 +59,7 @@ The store uses `persist(...)` and currently persists:
 
 - `activeProjectId`
 - `sidebarCollapsed`
+- `selectedTestSuiteIds`
 - `tabs`
 - `activeTabId`
 

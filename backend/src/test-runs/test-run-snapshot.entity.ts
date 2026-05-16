@@ -1,0 +1,45 @@
+import {
+  Column,
+  CreateDateColumn,
+  Entity,
+  JoinColumn,
+  ManyToOne,
+  PrimaryGeneratedColumn,
+} from 'typeorm';
+import { TestRun } from './test-run.entity';
+import { TestCase } from '../test-cases/test-case.entity';
+
+@Entity('test_run_snapshots')
+export class TestRunSnapshot {
+  @PrimaryGeneratedColumn()
+  id: number;
+
+  @Column()
+  testRunId: number;
+
+  @ManyToOne(() => TestRun, { onDelete: 'CASCADE' })
+  @JoinColumn({ name: 'testRunId' })
+  testRun: TestRun;
+
+  @Column({ nullable: true })
+  testCaseId: number | null;
+
+  @ManyToOne(() => TestCase, { onDelete: 'SET NULL', eager: false, nullable: true })
+  @JoinColumn({ name: 'testCaseId' })
+  testCase: TestCase | null;
+
+  @Column()
+  snapshotTitle: string;
+
+  @Column({ type: 'jsonb', nullable: true })
+  snapshotSteps: unknown;
+
+  @Column({ type: 'jsonb', nullable: true })
+  snapshotTags: unknown;
+
+  @Column({ nullable: true })
+  snapshotFolderId: number | null;
+
+  @CreateDateColumn()
+  createdAt: Date;
+}

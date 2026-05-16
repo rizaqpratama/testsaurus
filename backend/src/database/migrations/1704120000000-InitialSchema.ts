@@ -176,14 +176,13 @@ export class InitialSchema1704120000000 implements MigrationInterface {
       )
     `);
 
-    // Generation Profiles
+    // Generation Profiles — named prompt / instruction profiles per project (see GenerationProfile entity)
     await queryRunner.query(`
       CREATE TABLE IF NOT EXISTS "generation_profiles" (
         "id" SERIAL PRIMARY KEY,
         "name" character varying NOT NULL,
-        "model" character varying NOT NULL DEFAULT 'gemini-3-flash-preview',
-        "temperature" double precision NOT NULL DEFAULT 0.7,
-        "maxTokens" integer NOT NULL DEFAULT 8192,
+        "description" text,
+        "content" text NOT NULL,
         "projectId" integer NOT NULL,
         "createdAt" TIMESTAMP NOT NULL DEFAULT now(),
         "updatedAt" TIMESTAMP NOT NULL DEFAULT now()

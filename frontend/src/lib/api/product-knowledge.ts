@@ -1,4 +1,4 @@
-import { api, getAuthHeaders } from './client';
+import { api } from './client';
 import type { ApiResponse } from '@/types';
 
 export interface KnowledgeDocument {
@@ -21,8 +21,6 @@ export interface ReindexResult {
   contentLength: number;
   indexedAt: string;
 }
-
-const BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001/api/v1';
 
 export const productKnowledgeApi = {
   list: (projectId: number) =>
@@ -47,16 +45,7 @@ export const productKnowledgeApi = {
     formData.append('name', name);
     if (description) formData.append('description', description);
     formData.append('file', file);
-    const res = await fetch(`${BASE_URL}/projects/${projectId}/knowledge/upload`, {
-      method: 'POST',
-      headers: getAuthHeaders(),
-      body: formData,
-    });
-    if (!res.ok) {
-      const json = await res.json().catch(() => ({}));
-      throw new Error((json as any)?.error?.message || `Upload failed with status ${res.status}`);
-    }
-    return res.json();
+    return api.upload<ApiResponse<KnowledgeDocument>>(`/projects/${projectId}/knowledge/upload`, formData);
   },
 
   update: (id: number, data: Partial<{ name: string; description: string; content: string }>) =>

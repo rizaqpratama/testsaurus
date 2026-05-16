@@ -5,14 +5,15 @@ import { useAppStore } from '@/store';
 import Modal from '@/components/ui/Modal';
 import ProjectForm from '@/components/projects/ProjectForm';
 import FolderForm from '@/components/folders/FolderForm';
+import TestSuiteForm from '@/components/test-suites/TestSuiteForm';
 import MoveToFolderModal from '@/components/folders/MoveToFolderModal';
 import GenerateFromJiraModal from '@/components/ai/GenerateFromJiraModal';
 import SearchDialog from '@/components/search/SearchDialog';
-import type { Project, Folder } from '@/types';
+import type { Project, Folder, TestSuite } from '@/types';
 import type { MoveItemPayload } from '@/components/folders/MoveToFolderModal';
 
 export default function GlobalModals() {
-  const { activeModal, modalPayload, closeModal, refreshProjects, refreshFolders } = useAppStore();
+  const { activeModal, modalPayload, closeModal, refreshProjects, refreshFolders, refreshTestSuites } = useAppStore();
   const router = useRouter();
 
   const handleProjectSuccess = (_p: Project) => {
@@ -24,6 +25,12 @@ export default function GlobalModals() {
   const handleFolderSuccess = (_f: Folder) => {
     closeModal();
     refreshFolders();
+    router.refresh();
+  };
+
+  const handleTestSuiteSuccess = (_s: TestSuite) => {
+    closeModal();
+    refreshTestSuites();
     router.refresh();
   };
 
@@ -55,6 +62,21 @@ export default function GlobalModals() {
             testSuiteId={(modalPayload as any)?.testSuiteId}
             folder={activeModal === 'edit-folder' ? (modalPayload as any)?.folder : undefined}
             onSuccess={handleFolderSuccess}
+            onCancel={closeModal}
+          />
+        )}
+      </Modal>
+
+      <Modal
+        open={activeModal === 'create-test-suite' || activeModal === 'edit-test-suite'}
+        onClose={closeModal}
+        title={activeModal === 'edit-test-suite' ? 'Edit Test Suite' : 'New Test Suite'}
+      >
+        {(activeModal === 'create-test-suite' || activeModal === 'edit-test-suite') && (
+          <TestSuiteForm
+            projectId={(modalPayload as any)?.projectId}
+            suite={activeModal === 'edit-test-suite' ? (modalPayload as any)?.suite : undefined}
+            onSuccess={handleTestSuiteSuccess}
             onCancel={closeModal}
           />
         )}

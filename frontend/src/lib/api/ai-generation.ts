@@ -24,15 +24,21 @@ export const aiGenerationApi = {
   fetchJiraTicket: (projectId: number, ticketId: string) =>
     api.get<ApiResponse<JiraTicket>>(`/projects/${projectId}/jira/tickets/${encodeURIComponent(ticketId)}`),
 
-  generate: (projectId: number, body: { acText: string; ticketRef?: string; profileId?: number; folderId?: number }) =>
+  generate: (
+    projectId: number,
+    body: { acText: string; ticketRef?: string; profileId?: number; folderId?: number; modelCardId?: number },
+  ) =>
     api.post<ApiResponse<{ proposals: ProposedTestCase[]; suggestedBackground: string | null }>>(`/projects/${projectId}/ai/generate`, body),
 
-  generateFromJira: (projectId: number, ticketId: string, profileId?: number) =>
+  generateFromJira: (projectId: number, ticketId: string, profileId?: number, modelCardId?: number) =>
     api.post<ApiResponse<{ ticket: JiraTicket; proposals: ProposedTestCase[]; suggestedBackground: string | null }>>(
       `/projects/${projectId}/ai/generate-from-jira`,
-      { ticketId, ...(profileId ? { profileId } : {}) },
+      { ticketId, ...(profileId ? { profileId } : {}), ...(modelCardId ? { modelCardId } : {}) },
     ),
 
-  generateProfileSuggestion: (projectId: number, body: { prompt: string; folderId?: number }) =>
+  generateProfileSuggestion: (
+    projectId: number,
+    body: { prompt: string; folderId?: number; modelCardId?: number },
+  ) =>
     api.post<ApiResponse<string>>(`/projects/${projectId}/ai/generate-profile-suggestion`, body),
 };

@@ -43,3 +43,50 @@ Fix prompt version activation rollback in backend prompt templates service.
 ## Files Changed
 - `backend/src/prompt-templates/prompt-templates.service.ts`
 - `backend/src/prompt-templates/prompt-templates.service.spec.ts`
+
+## Task
+Regroup main sidebar navigation by domain and functionality.
+
+## Status
+- [x] Added explicit nav sections: Workspace, Test Design, Execution, Knowledge & AI, Team & Access, Personal, Administration.
+- [x] Renamed `Dashboard` to `Overview` and added `Projects` quick-switch entry.
+- [x] Added `Members` entry under Team & Access.
+- [x] Preserved existing scope and super-admin visibility gates.
+
+## Files Changed
+- `frontend/src/components/layout/Sidebar.tsx`
+- `implementation_plan.md`
+
+## Task
+Fix LLM model card DTO initialization-order runtime crash.
+
+## Status
+- [x] Reordered DTO declarations so `PersonalLlmSecretDto` is defined before `CreateLlmModelCardDto` uses it in decorators and metadata.
+- [x] Verified backend build succeeds (`npm.cmd run build --workspace=backend`).
+
+## Files Changed
+- `backend/src/llm-model-cards/dto/create-llm-model-card.dto.ts`
+
+## Task
+Add frontend tests for `frontend/src/components/projects`.
+
+## Status
+- [x] Added `ProjectSettingsSidebar` unit tests covering href substitution and active/inactive nav state.
+- [x] Verified targeted frontend test passes.
+
+## Files Changed
+- `frontend/src/components/projects/ProjectSettingsSidebar.test.tsx`
+- `implementation_plan.md`
+
+## Task
+Expand frontend tests in `frontend/src/components/projects` for core form and settings flows.
+
+## Status
+- [x] Added `ProjectForm` tests for validation, create/update branches, tcPrefix normalization, API error handling, and cancel callback.
+- [x] Added `ProjectGeneralSettings` tests for load/render, save validation, save normalization/success, delete confirmation guard, and delete side effects.
+- [x] Verified targeted frontend tests pass.
+
+## Files Changed
+- `frontend/src/components/projects/ProjectForm.test.tsx`
+- `frontend/src/components/projects/ProjectGeneralSettings.test.tsx`
+- `implementation_plan.md`

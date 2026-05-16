@@ -16,7 +16,7 @@ const mockContext = (
 
 describe('ApiKeyGuard', () => {
   let guard: ApiKeyGuard;
-  let validateSpy: jest.SpyInstance;
+  let validateSpy: vi.SpyInstance;
 
   const mockApiKey = {
     id: 1,
@@ -39,14 +39,14 @@ describe('ApiKeyGuard', () => {
         {
           provide: ApiKeyService,
           useValue: {
-            validate: jest.fn(),
+            validate: vi.fn(),
           },
         },
       ],
     }).compile();
 
     guard = module.get<ApiKeyGuard>(ApiKeyGuard);
-    validateSpy = jest.spyOn(module.get(ApiKeyService), 'validate');
+    validateSpy = vi.spyOn(module.get(ApiKeyService), 'validate');
   });
 
   describe('canActivate()', () => {

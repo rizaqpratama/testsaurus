@@ -1,0 +1,6165 @@
+openapi: 3.0.3
+info:
+  title: Testsaurus API
+  description: Workspace-based QA platform for Gherkin test case management, manual
+    execution, AI-assisted generation, and project-scoped AI chat.
+  version: 1.0.0
+servers:
+- url: /
+  description: Testsaurus backend
+tags:
+- name: Health
+- name: Projects
+- name: Folders
+- name: Test Cases
+- name: Test Runs
+- name: Test Suites
+- name: Tags
+- name: Users
+- name: API Keys
+- name: Roles
+- name: Generation Profiles
+- name: Product Knowledge
+- name: Cucumber Import
+- name: Audit Log
+- name: AI Chat
+- name: AI Generation
+- name: Scheduler
+- name: Prompt Templates
+- name: Project Backups
+paths:
+  /health:
+    get:
+      tags:
+      - Health
+      security: []
+      summary: Health check
+      responses:
+        '200':
+          description: Service is healthy
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/ApiResponse'
+                - type: object
+                  properties:
+                    data:
+                      $ref: '#/components/schemas/ApiResponse'
+  /api/v1/projects:
+    get:
+      tags:
+      - Projects
+      security:
+      - bearerAuth: []
+      summary: List projects
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/PaginatedResponse'
+                - type: object
+                  properties:
+                    data:
+                      type: array
+                      items:
+                        $ref: '#/components/schemas/Project'
+    post:
+      tags:
+      - Projects
+      security:
+      - bearerAuth: []
+      summary: Create project (super admin)
+      requestBody:
+        description: ''
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateProjectDto'
+      responses:
+        '201':
+          description: Success
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/ApiResponse'
+                - type: object
+                  properties:
+                    data:
+                      $ref: '#/components/schemas/Project'
+        '400': &id001
+          description: Bad Request
+          content:
+            application/json:
+              schema:
+                type: object
+        '401': &id002
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                type: object
+        '403': &id003
+          description: Forbidden
+          content:
+            application/json:
+              schema:
+                type: object
+        '404': &id004
+          description: Not Found
+          content:
+            application/json:
+              schema:
+                type: object
+  /api/v1/projects/{id}:
+    get:
+      tags:
+      - Projects
+      security:
+      - bearerAuth: []
+      summary: Get project by ID
+      parameters:
+      - name: id
+        in: path
+        description: ''
+        required: true
+        schema:
+          type: integer
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/ApiResponse'
+                - type: object
+                  properties:
+                    data:
+                      $ref: '#/components/schemas/Project'
+        '400': *id001
+        '401': *id002
+        '403': *id003
+        '404': *id004
+    patch:
+      tags:
+      - Projects
+      security:
+      - bearerAuth: []
+      summary: Update project (super admin)
+      parameters:
+      - name: id
+        in: path
+        description: ''
+        required: true
+        schema:
+          type: integer
+      requestBody:
+        description: ''
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateProjectDto'
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/ApiResponse'
+                - type: object
+                  properties:
+                    data:
+                      $ref: '#/components/schemas/Project'
+        '400': *id001
+        '401': *id002
+        '403': *id003
+        '404': *id004
+    delete:
+      tags:
+      - Projects
+      security:
+      - bearerAuth: []
+      summary: Delete project (super admin)
+      parameters:
+      - name: id
+        in: path
+        description: ''
+        required: true
+        schema:
+          type: integer
+      responses:
+        '204':
+          description: No Content
+        '400': *id001
+        '401': *id002
+        '403': *id003
+        '404': *id004
+  /api/v1/projects/{id}/stats:
+    get:
+      tags:
+      - Projects
+      security:
+      - bearerAuth: []
+      summary: Get project stats
+      parameters:
+      - name: id
+        in: path
+        description: ''
+        required: true
+        schema:
+          type: integer
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/ApiResponse'
+                - type: object
+                  properties:
+                    data:
+                      $ref: '#/components/schemas/ProjectStats'
+        '400': *id001
+        '401': *id002
+        '403': *id003
+        '404': *id004
+  /api/v1/projects/{projectId}/folders:
+    get:
+      tags:
+      - Folders
+      security:
+      - bearerAuth: []
+      summary: List folders
+      parameters:
+      - name: projectId
+        in: path
+        description: ''
+        required: true
+        schema:
+          type: integer
+      - name: testSuiteId
+        in: query
+        description: ''
+        required: false
+        schema:
+          type: integer
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/PaginatedResponse'
+                - type: object
+                  properties:
+                    data:
+                      type: array
+                      items:
+                        $ref: '#/components/schemas/Folder'
+    post:
+      tags:
+      - Folders
+      security:
+      - bearerAuth: []
+      summary: Create folder
+      parameters:
+      - name: projectId
+        in: path
+        description: ''
+        required: true
+        schema:
+          type: integer
+      requestBody:
+        description: ''
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateFolderDto'
+      responses:
+        '201':
+          description: Success
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/ApiResponse'
+                - type: object
+                  properties:
+                    data:
+                      $ref: '#/components/schemas/Folder'
+        '400': *id001
+        '401': *id002
+        '403': *id003
+        '404': *id004
+  /api/v1/projects/{projectId}/folders/{id}:
+    get:
+      tags:
+      - Folders
+      security:
+      - bearerAuth: []
+      summary: Get folder
+      parameters:
+      - name: projectId
+        in: path
+        description: ''
+        required: true
+        schema:
+          type: integer
+      - name: id
+        in: path
+        description: ''
+        required: true
+        schema:
+          type: integer
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/ApiResponse'
+                - type: object
+                  properties:
+                    data:
+                      $ref: '#/components/schemas/Folder'
+        '400': *id001
+        '401': *id002
+        '403': *id003
+        '404': *id004
+    patch:
+      tags:
+      - Folders
+      security:
+      - bearerAuth: []
+      summary: Update folder
+      parameters:
+      - name: projectId
+        in: path
+        description: ''
+        required: true
+        schema:
+          type: integer
+      - name: id
+        in: path
+        description: ''
+        required: true
+        schema:
+          type: integer
+      requestBody:
+        description: ''
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateFolderDto'
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/ApiResponse'
+                - type: object
+                  properties:
+                    data:
+                      $ref: '#/components/schemas/Folder'
+        '400': *id001
+        '401': *id002
+        '403': *id003
+        '404': *id004
+    delete:
+      tags:
+      - Folders
+      security:
+      - bearerAuth: []
+      summary: Delete folder
+      parameters:
+      - name: projectId
+        in: path
+        description: ''
+        required: true
+        schema:
+          type: integer
+      - name: id
+        in: path
+        description: ''
+        required: true
+        schema:
+          type: integer
+      responses:
+        '204':
+          description: No Content
+        '400': *id001
+        '401': *id002
+        '403': *id003
+        '404': *id004
+  /api/v1/test-cases:
+    get:
+      tags:
+      - Test Cases
+      security:
+      - bearerAuth: []
+      summary: List test cases (global)
+      parameters:
+      - name: page
+        in: query
+        description: ''
+        required: false
+        schema:
+          type: integer
+      - name: limit
+        in: query
+        description: ''
+        required: false
+        schema:
+          type: integer
+      - name: q
+        in: query
+        description: ''
+        required: false
+        schema:
+          type: string
+      - name: projectId
+        in: query
+        description: ''
+        required: false
+        schema:
+          type: integer
+      - name: tcRef
+        in: query
+        description: ''
+        required: false
+        schema:
+          type: string
+      - name: folderId
+        in: query
+        description: ''
+        required: false
+        schema:
+          type: integer
+      - name: status
+        in: query
+        description: ''
+        required: false
+        schema:
+          type: string
+      - name: priority
+        in: query
+        description: ''
+        required: false
+        schema:
+          type: string
+      - name: tags
+        in: query
+        description: ''
+        required: false
+        schema:
+          type: array
+          items:
+            type: string
+      - name: isEmbedded
+        in: query
+        description: ''
+        required: false
+        schema:
+          type: boolean
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/PaginatedResponse'
+                - type: object
+                  properties:
+                    data:
+                      type: array
+                      items:
+                        $ref: '#/components/schemas/TestCase'
+  /api/v1/projects/{projectId}/test-cases:
+    get:
+      tags:
+      - Test Cases
+      security:
+      - bearerAuth: []
+      summary: List test cases by project
+      parameters:
+      - name: projectId
+        in: path
+        description: ''
+        required: true
+        schema:
+          type: integer
+      - name: page
+        in: query
+        description: ''
+        required: false
+        schema:
+          type: integer
+      - name: limit
+        in: query
+        description: ''
+        required: false
+        schema:
+          type: integer
+      - name: q
+        in: query
+        description: ''
+        required: false
+        schema:
+          type: string
+      - name: tcRef
+        in: query
+        description: ''
+        required: false
+        schema:
+          type: string
+      - name: folderId
+        in: query
+        description: ''
+        required: false
+        schema:
+          type: integer
+      - name: status
+        in: query
+        description: ''
+        required: false
+        schema:
+          type: string
+      - name: priority
+        in: query
+        description: ''
+        required: false
+        schema:
+          type: string
+      - name: tags
+        in: query
+        description: ''
+        required: false
+        schema:
+          type: string
+      - name: isEmbedded
+        in: query
+        description: ''
+        required: false
+        schema:
+          type: boolean
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/PaginatedResponse'
+                - type: object
+                  properties:
+                    data:
+                      type: array
+                      items:
+                        $ref: '#/components/schemas/TestCase'
+  /api/v1/folders/{folderId}/test-cases:
+    post:
+      tags:
+      - Test Cases
+      security:
+      - bearerAuth: []
+      summary: Create test case in folder
+      parameters:
+      - name: folderId
+        in: path
+        description: ''
+        required: true
+        schema:
+          type: integer
+      requestBody:
+        description: ''
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateTestCaseDto'
+      responses:
+        '201':
+          description: Success
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/ApiResponse'
+                - type: object
+                  properties:
+                    data:
+                      $ref: '#/components/schemas/TestCase'
+        '400': *id001
+        '401': *id002
+        '403': *id003
+        '404': *id004
+  /api/v1/projects/{projectId}/steps:
+    get:
+      tags:
+      - Test Cases
+      security:
+      - bearerAuth: []
+      summary: List steps for a project
+      parameters:
+      - name: projectId
+        in: path
+        description: ''
+        required: true
+        schema:
+          type: integer
+      responses:
+        '200':
+          description: Steps list
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponse'
+  /api/v1/projects/{projectId}/embedded-scenarios:
+    post:
+      tags:
+      - Test Cases
+      security:
+      - bearerAuth: []
+      summary: Create embedded scenario
+      parameters:
+      - name: projectId
+        in: path
+        description: ''
+        required: true
+        schema:
+          type: integer
+      requestBody:
+        description: ''
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateTestCaseDto'
+      responses:
+        '201':
+          description: Success
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/ApiResponse'
+                - type: object
+                  properties:
+                    data:
+                      $ref: '#/components/schemas/TestCase'
+        '400': *id001
+        '401': *id002
+        '403': *id003
+        '404': *id004
+  /api/v1/projects/{projectId}/test-cases/search-semantic:
+    post:
+      tags:
+      - Test Cases
+      security:
+      - bearerAuth: []
+      summary: Semantic search test cases
+      parameters:
+      - name: projectId
+        in: path
+        description: ''
+        required: true
+        schema:
+          type: integer
+      requestBody:
+        description: Search query
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                query:
+                  type: string
+                q:
+                  type: string
+                limit:
+                  type: integer
+                tags:
+                  type: array
+                  items:
+                    type: string
+                status:
+                  type: string
+                priority:
+                  type: string
+                folderId:
+                  type: integer
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/PaginatedResponse'
+                - type: object
+                  properties:
+                    data:
+                      type: array
+                      items:
+                        $ref: '#/components/schemas/TestCase'
+  /api/v1/projects/{projectId}/test-cases/reembed:
+    post:
+      tags:
+      - Test Cases
+      security:
+      - bearerAuth: []
+      summary: Re-embed test cases (super admin)
+      parameters:
+      - name: projectId
+        in: path
+        description: ''
+        required: true
+        schema:
+          type: integer
+      responses:
+        '200':
+          description: Re-embed started
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponse'
+  /api/v1/test-cases/{id}:
+    get:
+      tags:
+      - Test Cases
+      security:
+      - bearerAuth: []
+      summary: Get test case
+      parameters:
+      - name: id
+        in: path
+        description: ''
+        required: true
+        schema:
+          type: integer
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/ApiResponse'
+                - type: object
+                  properties:
+                    data:
+                      $ref: '#/components/schemas/TestCase'
+        '400': *id001
+        '401': *id002
+        '403': *id003
+        '404': *id004
+    patch:
+      tags:
+      - Test Cases
+      security:
+      - bearerAuth: []
+      summary: Update test case
+      parameters:
+      - name: id
+        in: path
+        description: ''
+        required: true
+        schema:
+          type: integer
+      requestBody:
+        description: ''
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateTestCaseDto'
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/ApiResponse'
+                - type: object
+                  properties:
+                    data:
+                      $ref: '#/components/schemas/TestCase'
+        '400': *id001
+        '401': *id002
+        '403': *id003
+        '404': *id004
+    delete:
+      tags:
+      - Test Cases
+      security:
+      - bearerAuth: []
+      summary: Delete test case
+      parameters:
+      - name: id
+        in: path
+        description: ''
+        required: true
+        schema:
+          type: integer
+      responses:
+        '204':
+          description: No Content
+        '400': *id001
+        '401': *id002
+        '403': *id003
+        '404': *id004
+  /api/v1/test-cases/{id}/similar:
+    get:
+      tags:
+      - Test Cases
+      security:
+      - bearerAuth: []
+      summary: Find similar test cases
+      parameters:
+      - name: id
+        in: path
+        description: ''
+        required: true
+        schema:
+          type: integer
+      - name: limit
+        in: query
+        description: ''
+        required: false
+        schema:
+          type: integer
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/PaginatedResponse'
+                - type: object
+                  properties:
+                    data:
+                      type: array
+                      items:
+                        $ref: '#/components/schemas/TestCase'
+  /api/v1/test-cases/{id}/metadata:
+    get:
+      tags:
+      - Test Cases
+      security:
+      - bearerAuth: []
+      summary: Get test case metadata
+      parameters:
+      - name: id
+        in: path
+        description: ''
+        required: true
+        schema:
+          type: integer
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/PaginatedResponse'
+                - type: object
+                  properties:
+                    data:
+                      type: array
+                      items:
+                        $ref: '#/components/schemas/TestCaseMetadata'
+    put:
+      tags:
+      - Test Cases
+      security:
+      - bearerAuth: []
+      summary: Set test case metadata
+      parameters:
+      - name: id
+        in: path
+        description: ''
+        required: true
+        schema:
+          type: integer
+      requestBody:
+        description: Metadata items
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                items:
+                  type: array
+                  items:
+                    $ref: '#/components/schemas/MetadataItemDto'
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponse'
+  /api/v1/test-cases/{id}/metadata/{key}:
+    delete:
+      tags:
+      - Test Cases
+      security:
+      - bearerAuth: []
+      summary: Delete metadata entry
+      parameters:
+      - name: id
+        in: path
+        description: ''
+        required: true
+        schema:
+          type: integer
+      - name: key
+        in: path
+        description: ''
+        required: true
+        schema:
+          type: string
+      responses:
+        '204':
+          description: No Content
+        '400': *id001
+        '401': *id002
+        '403': *id003
+        '404': *id004
+  /api/v1/test-cases/{testCaseId}/tags/{tagId}:
+    post:
+      tags:
+      - Test Cases
+      security:
+      - bearerAuth: []
+      summary: Add tag to test case
+      parameters:
+      - name: testCaseId
+        in: path
+        description: ''
+        required: true
+        schema:
+          type: integer
+      - name: tagId
+        in: path
+        description: ''
+        required: true
+        schema:
+          type: integer
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/ApiResponse'
+                - type: object
+                  properties:
+                    data:
+                      $ref: '#/components/schemas/TestCase'
+        '400': *id001
+        '401': *id002
+        '403': *id003
+        '404': *id004
+    delete:
+      tags:
+      - Test Cases
+      security:
+      - bearerAuth: []
+      summary: Remove tag from test case
+      parameters:
+      - name: testCaseId
+        in: path
+        description: ''
+        required: true
+        schema:
+          type: integer
+      - name: tagId
+        in: path
+        description: ''
+        required: true
+        schema:
+          type: integer
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/ApiResponse'
+                - type: object
+                  properties:
+                    data:
+                      $ref: '#/components/schemas/TestCase'
+        '400': *id001
+        '401': *id002
+        '403': *id003
+        '404': *id004
+  /api/v1/projects/{projectId}/test-runs:
+    get:
+      tags:
+      - Test Runs
+      security:
+      - bearerAuth: []
+      summary: List test runs
+      parameters:
+      - name: projectId
+        in: path
+        description: ''
+        required: true
+        schema:
+          type: integer
+      - name: page
+        in: query
+        description: ''
+        required: false
+        schema:
+          type: integer
+      - name: limit
+        in: query
+        description: ''
+        required: false
+        schema:
+          type: integer
+      - name: q
+        in: query
+        description: ''
+        required: false
+        schema:
+          type: integer
+      - name: testSuiteId
+        in: query
+        description: ''
+        required: false
+        schema:
+          type: integer
+      - name: status
+        in: query
+        description: ''
+        required: false
+        schema:
+          type: string
+      - name: executionMode
+        in: query
+        description: ''
+        required: false
+        schema:
+          type: string
+      - name: branch
+        in: query
+        description: ''
+        required: false
+        schema:
+          type: string
+      - name: from
+        in: query
+        description: ''
+        required: false
+        schema:
+          type: string
+      - name: to
+        in: query
+        description: ''
+        required: false
+        schema:
+          type: string
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/PaginatedResponse'
+                - type: object
+                  properties:
+                    data:
+                      type: array
+                      items:
+                        $ref: '#/components/schemas/TestRun'
+    post:
+      tags:
+      - Test Runs
+      security:
+      - bearerAuth: []
+      summary: Create test run
+      parameters:
+      - name: projectId
+        in: path
+        description: ''
+        required: true
+        schema:
+          type: integer
+      requestBody:
+        description: ''
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateTestRunDto'
+      responses:
+        '201':
+          description: Success
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/ApiResponse'
+                - type: object
+                  properties:
+                    data:
+                      $ref: '#/components/schemas/TestRun'
+        '400': *id001
+        '401': *id002
+        '403': *id003
+        '404': *id004
+  /api/v1/test-cases/{id}/test-runs:
+    get:
+      tags:
+      - Test Runs
+      security:
+      - bearerAuth: []
+      summary: List test runs for test case
+      parameters:
+      - name: id
+        in: path
+        description: ''
+        required: true
+        schema:
+          type: integer
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/PaginatedResponse'
+                - type: object
+                  properties:
+                    data:
+                      type: array
+                      items:
+                        $ref: '#/components/schemas/TestRun'
+  /api/v1/test-runs/{id}:
+    get:
+      tags:
+      - Test Runs
+      security:
+      - bearerAuth: []
+      summary: Get test run
+      parameters:
+      - name: id
+        in: path
+        description: ''
+        required: true
+        schema:
+          type: integer
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/ApiResponse'
+                - type: object
+                  properties:
+                    data:
+                      $ref: '#/components/schemas/TestRun'
+        '400': *id001
+        '401': *id002
+        '403': *id003
+        '404': *id004
+    patch:
+      tags:
+      - Test Runs
+      security:
+      - bearerAuth: []
+      summary: Update test run
+      parameters:
+      - name: id
+        in: path
+        description: ''
+        required: true
+        schema:
+          type: integer
+      requestBody:
+        description: ''
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateTestRunDto'
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/ApiResponse'
+                - type: object
+                  properties:
+                    data:
+                      $ref: '#/components/schemas/TestRun'
+        '400': *id001
+        '401': *id002
+        '403': *id003
+        '404': *id004
+    delete:
+      tags:
+      - Test Runs
+      security:
+      - bearerAuth: []
+      summary: Delete test run
+      parameters:
+      - name: id
+        in: path
+        description: ''
+        required: true
+        schema:
+          type: integer
+      responses:
+        '204':
+          description: No Content
+        '400': *id001
+        '401': *id002
+        '403': *id003
+        '404': *id004
+  /api/v1/test-runs/{id}/github/dispatch:
+    post:
+      tags:
+      - Test Runs
+      security:
+      - bearerAuth: []
+      summary: Dispatch GitHub workflow for test run
+      parameters:
+      - name: id
+        in: path
+        description: ''
+        required: true
+        schema:
+          type: integer
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponse'
+  /api/v1/test-runs/{id}/sync-snapshots:
+    post:
+      tags:
+      - Test Runs
+      security:
+      - bearerAuth: []
+      summary: Sync test run snapshots
+      parameters:
+      - name: id
+        in: path
+        description: ''
+        required: true
+        schema:
+          type: integer
+      requestBody:
+        description: ''
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SyncTestRunSnapshotsDto'
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponse'
+  /api/v1/runs/ingest:
+    post:
+      tags:
+      - Test Runs
+      security: []
+      summary: Ingest automated test results
+      requestBody:
+        description: ''
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/IngestTestRunResultsDto'
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponse'
+  /api/v1/test-run-items/{id}:
+    patch:
+      tags:
+      - Test Runs
+      security:
+      - bearerAuth: []
+      summary: Update test run item
+      parameters:
+      - name: id
+        in: path
+        description: ''
+        required: true
+        schema:
+          type: integer
+      requestBody:
+        description: ''
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateTestRunItemDto'
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/ApiResponse'
+                - type: object
+                  properties:
+                    data:
+                      $ref: '#/components/schemas/TestRunItem'
+        '400': *id001
+        '401': *id002
+        '403': *id003
+        '404': *id004
+    delete:
+      tags:
+      - Test Runs
+      security:
+      - bearerAuth: []
+      summary: Delete test run item
+      parameters:
+      - name: id
+        in: path
+        description: ''
+        required: true
+        schema:
+          type: integer
+      responses:
+        '204':
+          description: No Content
+        '400': *id001
+        '401': *id002
+        '403': *id003
+        '404': *id004
+  /api/v1/runs/{runId}/items/{itemId}:
+    patch:
+      tags:
+      - Test Runs
+      security:
+      - bearerAuth: []
+      summary: Update test run item (alt path)
+      parameters:
+      - name: runId
+        in: path
+        description: ''
+        required: true
+        schema:
+          type: integer
+      - name: itemId
+        in: path
+        description: ''
+        required: true
+        schema:
+          type: integer
+      requestBody:
+        description: ''
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateTestRunItemDto'
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/ApiResponse'
+                - type: object
+                  properties:
+                    data:
+                      $ref: '#/components/schemas/TestRunItem'
+        '400': *id001
+        '401': *id002
+        '403': *id003
+        '404': *id004
+  /api/v1/test-runs/{id}/items:
+    post:
+      tags:
+      - Test Runs
+      security:
+      - bearerAuth: []
+      summary: Add items to test run
+      parameters:
+      - name: id
+        in: path
+        description: ''
+        required: true
+        schema:
+          type: integer
+      requestBody:
+        description: ''
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AddTestRunItemsDto'
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/ApiResponse'
+                - type: object
+                  properties:
+                    data:
+                      $ref: '#/components/schemas/TestRun'
+        '400': *id001
+        '401': *id002
+        '403': *id003
+        '404': *id004
+  /api/v1/test-run-items/{id}/artifacts:
+    post:
+      tags:
+      - Test Runs
+      security:
+      - bearerAuth: []
+      summary: Upload artifact for test run item
+      parameters:
+      - name: id
+        in: path
+        description: ''
+        required: true
+        schema:
+          type: integer
+      - name: stepIndex
+        in: query
+        description: ''
+        required: false
+        schema:
+          type: integer
+      requestBody:
+        description: ''
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              properties:
+                file:
+                  type: string
+                  format: binary
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/ApiResponse'
+                - type: object
+                  properties:
+                    data:
+                      $ref: '#/components/schemas/TestRunArtifact'
+        '400': *id001
+        '401': *id002
+        '403': *id003
+        '404': *id004
+  /api/v1/test-run-items/{id}/jira-comment:
+    post:
+      tags:
+      - Test Runs
+      security:
+      - bearerAuth: []
+      summary: Post Jira comment for test run item
+      parameters:
+      - name: id
+        in: path
+        description: ''
+        required: true
+        schema:
+          type: integer
+      requestBody:
+        description: ''
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PostJiraCommentDto'
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponse'
+        '400': *id001
+        '401': *id002
+        '403': *id003
+        '404': *id004
+  /api/v1/test-run-artifacts/{id}:
+    delete:
+      tags:
+      - Test Runs
+      security:
+      - bearerAuth: []
+      summary: Delete test run artifact
+      parameters:
+      - name: id
+        in: path
+        description: ''
+        required: true
+        schema:
+          type: integer
+      responses:
+        '204':
+          description: No Content
+        '400': *id001
+        '401': *id002
+        '403': *id003
+        '404': *id004
+  /uploads/{key}:
+    get:
+      tags:
+      - Test Runs
+      security: []
+      summary: Get uploaded file
+      parameters:
+      - name: key
+        in: path
+        description: ''
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: File content
+          content:
+            application/octet-stream:
+              schema:
+                type: string
+                format: binary
+  /api/v1/projects/{projectId}/test-suites:
+    get:
+      tags:
+      - Test Suites
+      security:
+      - bearerAuth: []
+      summary: List test suites
+      parameters:
+      - name: projectId
+        in: path
+        description: ''
+        required: true
+        schema:
+          type: integer
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/PaginatedResponse'
+                - type: object
+                  properties:
+                    data:
+                      type: array
+                      items:
+                        $ref: '#/components/schemas/TestSuite'
+    post:
+      tags:
+      - Test Suites
+      security:
+      - bearerAuth: []
+      summary: Create test suite
+      parameters:
+      - name: projectId
+        in: path
+        description: ''
+        required: true
+        schema:
+          type: integer
+      requestBody:
+        description: ''
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateTestSuiteDto'
+      responses:
+        '201':
+          description: Success
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/ApiResponse'
+                - type: object
+                  properties:
+                    data:
+                      $ref: '#/components/schemas/TestSuite'
+        '400': *id001
+        '401': *id002
+        '403': *id003
+        '404': *id004
+  /api/v1/projects/{projectId}/test-suites/{id}:
+    get:
+      tags:
+      - Test Suites
+      security:
+      - bearerAuth: []
+      summary: Get test suite
+      parameters:
+      - name: projectId
+        in: path
+        description: ''
+        required: true
+        schema:
+          type: integer
+      - name: id
+        in: path
+        description: ''
+        required: true
+        schema:
+          type: integer
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/ApiResponse'
+                - type: object
+                  properties:
+                    data:
+                      $ref: '#/components/schemas/TestSuite'
+        '400': *id001
+        '401': *id002
+        '403': *id003
+        '404': *id004
+    patch:
+      tags:
+      - Test Suites
+      security:
+      - bearerAuth: []
+      summary: Update test suite
+      parameters:
+      - name: projectId
+        in: path
+        description: ''
+        required: true
+        schema:
+          type: integer
+      - name: id
+        in: path
+        description: ''
+        required: true
+        schema:
+          type: integer
+      requestBody:
+        description: ''
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateTestSuiteDto'
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/ApiResponse'
+                - type: object
+                  properties:
+                    data:
+                      $ref: '#/components/schemas/TestSuite'
+        '400': *id001
+        '401': *id002
+        '403': *id003
+        '404': *id004
+    delete:
+      tags:
+      - Test Suites
+      security:
+      - bearerAuth: []
+      summary: Delete test suite
+      parameters:
+      - name: projectId
+        in: path
+        description: ''
+        required: true
+        schema:
+          type: integer
+      - name: id
+        in: path
+        description: ''
+        required: true
+        schema:
+          type: integer
+      responses:
+        '204':
+          description: No Content
+        '400': *id001
+        '401': *id002
+        '403': *id003
+        '404': *id004
+  /api/v1/projects/{projectId}/test-suites/{id}/github/connect/start:
+    post:
+      tags:
+      - Test Suites
+      security:
+      - bearerAuth: []
+      summary: Start GitHub connection
+      parameters:
+      - name: projectId
+        in: path
+        description: ''
+        required: true
+        schema:
+          type: integer
+      - name: id
+        in: path
+        description: ''
+        required: true
+        schema:
+          type: integer
+      requestBody:
+        description: ''
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StartGithubConnectDto'
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponse'
+  /api/v1/projects/{projectId}/test-suites/{id}/github/connect/complete:
+    post:
+      tags:
+      - Test Suites
+      security:
+      - bearerAuth: []
+      summary: Complete GitHub connection
+      parameters:
+      - name: projectId
+        in: path
+        description: ''
+        required: true
+        schema:
+          type: integer
+      - name: id
+        in: path
+        description: ''
+        required: true
+        schema:
+          type: integer
+      requestBody:
+        description: ''
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CompleteGithubConnectDto'
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/ApiResponse'
+                - type: object
+                  properties:
+                    data:
+                      $ref: '#/components/schemas/TestSuite'
+  /api/v1/projects/{projectId}/test-suites/{id}/github/validate:
+    post:
+      tags:
+      - Test Suites
+      security:
+      - bearerAuth: []
+      summary: Validate GitHub suite config
+      parameters:
+      - name: projectId
+        in: path
+        description: ''
+        required: true
+        schema:
+          type: integer
+      - name: id
+        in: path
+        description: ''
+        required: true
+        schema:
+          type: integer
+      requestBody:
+        description: ''
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ValidateGithubSuiteDto'
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponse'
+  /api/v1/projects/{projectId}/test-suites/{id}/github/disconnect:
+    post:
+      tags:
+      - Test Suites
+      security:
+      - bearerAuth: []
+      summary: Disconnect GitHub
+      parameters:
+      - name: projectId
+        in: path
+        description: ''
+        required: true
+        schema:
+          type: integer
+      - name: id
+        in: path
+        description: ''
+        required: true
+        schema:
+          type: integer
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/ApiResponse'
+                - type: object
+                  properties:
+                    data:
+                      $ref: '#/components/schemas/TestSuite'
+  /api/v1/projects/{projectId}/tags:
+    get:
+      tags:
+      - Tags
+      security:
+      - bearerAuth: []
+      summary: List tags
+      parameters:
+      - name: projectId
+        in: path
+        description: ''
+        required: true
+        schema:
+          type: integer
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/PaginatedResponse'
+                - type: object
+                  properties:
+                    data:
+                      type: array
+                      items:
+                        $ref: '#/components/schemas/Tag'
+    post:
+      tags:
+      - Tags
+      security:
+      - bearerAuth: []
+      summary: Create tag
+      parameters:
+      - name: projectId
+        in: path
+        description: ''
+        required: true
+        schema:
+          type: integer
+      requestBody:
+        description: ''
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateTagDto'
+      responses:
+        '201':
+          description: Success
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/ApiResponse'
+                - type: object
+                  properties:
+                    data:
+                      $ref: '#/components/schemas/Tag'
+        '400': *id001
+        '401': *id002
+        '403': *id003
+        '404': *id004
+  /api/v1/tags/{id}:
+    patch:
+      tags:
+      - Tags
+      security:
+      - bearerAuth: []
+      summary: Update tag
+      parameters:
+      - name: id
+        in: path
+        description: ''
+        required: true
+        schema:
+          type: integer
+      requestBody:
+        description: ''
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateTagDto'
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/ApiResponse'
+                - type: object
+                  properties:
+                    data:
+                      $ref: '#/components/schemas/Tag'
+        '400': *id001
+        '401': *id002
+        '403': *id003
+        '404': *id004
+    delete:
+      tags:
+      - Tags
+      security:
+      - bearerAuth: []
+      summary: Delete tag
+      parameters:
+      - name: id
+        in: path
+        description: ''
+        required: true
+        schema:
+          type: integer
+      responses:
+        '204':
+          description: No Content
+        '400': *id001
+        '401': *id002
+        '403': *id003
+        '404': *id004
+  /api/v1/users/sync:
+    post:
+      tags:
+      - Users
+      security:
+      - bearerAuth: []
+      summary: Sync user from Auth0
+      requestBody:
+        description: ''
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SyncUserDto'
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/ApiResponse'
+                - type: object
+                  properties:
+                    data:
+                      $ref: '#/components/schemas/User'
+  /api/v1/users:
+    get:
+      tags:
+      - Users
+      security:
+      - bearerAuth: []
+      summary: List users (super admin)
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/PaginatedResponse'
+                - type: object
+                  properties:
+                    data:
+                      type: array
+                      items:
+                        $ref: '#/components/schemas/User'
+  /api/v1/users/{id}/super-admin:
+    patch:
+      tags:
+      - Users
+      security:
+      - bearerAuth: []
+      summary: Toggle super admin (super admin)
+      parameters:
+      - name: id
+        in: path
+        description: ''
+        required: true
+        schema:
+          type: integer
+      requestBody:
+        description: Super admin flag
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                isSuperAdmin:
+                  type: boolean
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/ApiResponse'
+                - type: object
+                  properties:
+                    data:
+                      $ref: '#/components/schemas/User'
+        '400': *id001
+        '401': *id002
+        '403': *id003
+        '404': *id004
+  /api/v1/users/me:
+    get:
+      tags:
+      - Users
+      security:
+      - bearerAuth: []
+      summary: Get current user
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/ApiResponse'
+                - type: object
+                  properties:
+                    data:
+                      $ref: '#/components/schemas/User'
+  /api/v1/users/me/jira-settings:
+    patch:
+      tags:
+      - Users
+      security:
+      - bearerAuth: []
+      summary: Update Jira settings
+      requestBody:
+        description: ''
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateJiraSettingsDto'
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/ApiResponse'
+                - type: object
+                  properties:
+                    data:
+                      $ref: '#/components/schemas/User'
+  /api/v1/users/me/confluence-settings:
+    patch:
+      tags:
+      - Users
+      security:
+      - bearerAuth: []
+      summary: Update Confluence settings
+      requestBody:
+        description: ''
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateConfluenceSettingsDto'
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/ApiResponse'
+                - type: object
+                  properties:
+                    data:
+                      $ref: '#/components/schemas/User'
+  /api/v1/users/me/cucumber-settings:
+    patch:
+      tags:
+      - Users
+      security:
+      - bearerAuth: []
+      summary: Update Cucumber settings
+      requestBody:
+        description: ''
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateCucumberSettingsDto'
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/ApiResponse'
+                - type: object
+                  properties:
+                    data:
+                      $ref: '#/components/schemas/User'
+  /api/v1/projects/{projectId}/members/me:
+    get:
+      tags:
+      - Users
+      security:
+      - bearerAuth: []
+      summary: Get current member in project
+      parameters:
+      - name: projectId
+        in: path
+        description: ''
+        required: true
+        schema:
+          type: integer
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/ApiResponse'
+                - type: object
+                  properties:
+                    data:
+                      $ref: '#/components/schemas/ProjectMember'
+        '400': *id001
+        '401': *id002
+        '403': *id003
+        '404': *id004
+  /api/v1/projects/{projectId}/members:
+    get:
+      tags:
+      - Users
+      security:
+      - bearerAuth: []
+      summary: List project members (super admin)
+      parameters:
+      - name: projectId
+        in: path
+        description: ''
+        required: true
+        schema:
+          type: integer
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/PaginatedResponse'
+                - type: object
+                  properties:
+                    data:
+                      type: array
+                      items:
+                        $ref: '#/components/schemas/ProjectMember'
+    post:
+      tags:
+      - Users
+      security:
+      - bearerAuth: []
+      summary: Add project member (super admin)
+      parameters:
+      - name: projectId
+        in: path
+        description: ''
+        required: true
+        schema:
+          type: integer
+      requestBody:
+        description: Member to add
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                userId:
+                  type: integer
+                roleIds:
+                  type: array
+                  items:
+                    type: integer
+              required:
+              - userId
+              - roleIds
+      responses:
+        '201':
+          description: Success
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/ApiResponse'
+                - type: object
+                  properties:
+                    data:
+                      $ref: '#/components/schemas/ProjectMember'
+        '400': *id001
+        '401': *id002
+        '403': *id003
+        '404': *id004
+  /api/v1/projects/{projectId}/members/{userId}:
+    patch:
+      tags:
+      - Users
+      security:
+      - bearerAuth: []
+      summary: Update project member roles (super admin)
+      parameters:
+      - name: projectId
+        in: path
+        description: ''
+        required: true
+        schema:
+          type: integer
+      - name: userId
+        in: path
+        description: ''
+        required: true
+        schema:
+          type: integer
+      requestBody:
+        description: Role IDs
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                roleIds:
+                  type: array
+                  items:
+                    type: integer
+              required:
+              - roleIds
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/ApiResponse'
+                - type: object
+                  properties:
+                    data:
+                      $ref: '#/components/schemas/ProjectMember'
+        '400': *id001
+        '401': *id002
+        '403': *id003
+        '404': *id004
+    delete:
+      tags:
+      - Users
+      security:
+      - bearerAuth: []
+      summary: Remove project member (super admin)
+      parameters:
+      - name: projectId
+        in: path
+        description: ''
+        required: true
+        schema:
+          type: integer
+      - name: userId
+        in: path
+        description: ''
+        required: true
+        schema:
+          type: integer
+      responses:
+        '204':
+          description: No Content
+        '400': *id001
+        '401': *id002
+        '403': *id003
+        '404': *id004
+  /api/v1/users/me/api-keys:
+    get:
+      tags:
+      - API Keys
+      security:
+      - bearerAuth: []
+      summary: List API keys
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/PaginatedResponse'
+                - type: object
+                  properties:
+                    data:
+                      type: array
+                      items:
+                        $ref: '#/components/schemas/ApiKeyResponseDto'
+    post:
+      tags:
+      - API Keys
+      security:
+      - bearerAuth: []
+      summary: Create API key
+      requestBody:
+        description: ''
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateApiKeyDto'
+      responses:
+        '201':
+          description: Success
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/ApiResponse'
+                - type: object
+                  properties:
+                    data:
+                      $ref: '#/components/schemas/ApiKeyResponseDto'
+  /api/v1/users/me/api-keys/{id}:
+    delete:
+      tags:
+      - API Keys
+      security:
+      - bearerAuth: []
+      summary: Delete API key
+      parameters:
+      - name: id
+        in: path
+        description: ''
+        required: true
+        schema:
+          type: integer
+      responses:
+        '204':
+          description: No Content
+        '400': *id001
+        '401': *id002
+        '403': *id003
+        '404': *id004
+  /api/v1/roles:
+    get:
+      tags:
+      - Roles
+      security:
+      - bearerAuth: []
+      summary: List roles
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/PaginatedResponse'
+                - type: object
+                  properties:
+                    data:
+                      type: array
+                      items:
+                        $ref: '#/components/schemas/Role'
+    post:
+      tags:
+      - Roles
+      security:
+      - bearerAuth: []
+      summary: Create role
+      requestBody:
+        description: ''
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateRoleDto'
+      responses:
+        '201':
+          description: Success
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/ApiResponse'
+                - type: object
+                  properties:
+                    data:
+                      $ref: '#/components/schemas/Role'
+        '400': *id001
+        '401': *id002
+        '403': *id003
+        '404': *id004
+  /api/v1/roles/{id}:
+    get:
+      tags:
+      - Roles
+      security:
+      - bearerAuth: []
+      summary: Get role
+      parameters:
+      - name: id
+        in: path
+        description: ''
+        required: true
+        schema:
+          type: integer
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/ApiResponse'
+                - type: object
+                  properties:
+                    data:
+                      $ref: '#/components/schemas/Role'
+        '400': *id001
+        '401': *id002
+        '403': *id003
+        '404': *id004
+    patch:
+      tags:
+      - Roles
+      security:
+      - bearerAuth: []
+      summary: Update role
+      parameters:
+      - name: id
+        in: path
+        description: ''
+        required: true
+        schema:
+          type: integer
+      requestBody:
+        description: ''
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateRoleDto'
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/ApiResponse'
+                - type: object
+                  properties:
+                    data:
+                      $ref: '#/components/schemas/Role'
+        '400': *id001
+        '401': *id002
+        '403': *id003
+        '404': *id004
+    delete:
+      tags:
+      - Roles
+      security:
+      - bearerAuth: []
+      summary: Delete role
+      parameters:
+      - name: id
+        in: path
+        description: ''
+        required: true
+        schema:
+          type: integer
+      responses:
+        '204':
+          description: No Content
+        '400': *id001
+        '401': *id002
+        '403': *id003
+        '404': *id004
+  /api/v1/projects/{projectId}/generation-profiles:
+    get:
+      tags:
+      - Generation Profiles
+      security:
+      - bearerAuth: []
+      summary: List generation profiles
+      parameters:
+      - name: projectId
+        in: path
+        description: ''
+        required: true
+        schema:
+          type: integer
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/PaginatedResponse'
+                - type: object
+                  properties:
+                    data:
+                      type: array
+                      items:
+                        $ref: '#/components/schemas/GenerationProfile'
+    post:
+      tags:
+      - Generation Profiles
+      security:
+      - bearerAuth: []
+      summary: Create generation profile
+      parameters:
+      - name: projectId
+        in: path
+        description: ''
+        required: true
+        schema:
+          type: integer
+      requestBody:
+        description: ''
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateGenerationProfileDto'
+      responses:
+        '201':
+          description: Success
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/ApiResponse'
+                - type: object
+                  properties:
+                    data:
+                      $ref: '#/components/schemas/GenerationProfile'
+        '400': *id001
+        '401': *id002
+        '403': *id003
+        '404': *id004
+  /api/v1/generation-profiles/{id}:
+    get:
+      tags:
+      - Generation Profiles
+      security:
+      - bearerAuth: []
+      summary: Get generation profile
+      parameters:
+      - name: id
+        in: path
+        description: ''
+        required: true
+        schema:
+          type: integer
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/ApiResponse'
+                - type: object
+                  properties:
+                    data:
+                      $ref: '#/components/schemas/GenerationProfile'
+        '400': *id001
+        '401': *id002
+        '403': *id003
+        '404': *id004
+    patch:
+      tags:
+      - Generation Profiles
+      security:
+      - bearerAuth: []
+      summary: Update generation profile
+      parameters:
+      - name: id
+        in: path
+        description: ''
+        required: true
+        schema:
+          type: integer
+      requestBody:
+        description: ''
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateGenerationProfileDto'
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/ApiResponse'
+                - type: object
+                  properties:
+                    data:
+                      $ref: '#/components/schemas/GenerationProfile'
+        '400': *id001
+        '401': *id002
+        '403': *id003
+        '404': *id004
+    delete:
+      tags:
+      - Generation Profiles
+      security:
+      - bearerAuth: []
+      summary: Delete generation profile
+      parameters:
+      - name: id
+        in: path
+        description: ''
+        required: true
+        schema:
+          type: integer
+      responses:
+        '204':
+          description: No Content
+        '400': *id001
+        '401': *id002
+        '403': *id003
+        '404': *id004
+  /api/v1/projects/{projectId}/knowledge:
+    get:
+      tags:
+      - Product Knowledge
+      security:
+      - bearerAuth: []
+      summary: List knowledge documents
+      parameters:
+      - name: projectId
+        in: path
+        description: ''
+        required: true
+        schema:
+          type: integer
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/PaginatedResponse'
+                - type: object
+                  properties:
+                    data:
+                      type: array
+                      items:
+                        $ref: '#/components/schemas/KnowledgeDocument'
+    post:
+      tags:
+      - Product Knowledge
+      security:
+      - bearerAuth: []
+      summary: Create knowledge document
+      parameters:
+      - name: projectId
+        in: path
+        description: ''
+        required: true
+        schema:
+          type: integer
+      requestBody:
+        description: ''
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateKnowledgeDocumentDto'
+      responses:
+        '201':
+          description: Success
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/ApiResponse'
+                - type: object
+                  properties:
+                    data:
+                      $ref: '#/components/schemas/KnowledgeDocument'
+        '400': *id001
+        '401': *id002
+        '403': *id003
+        '404': *id004
+  /api/v1/projects/{projectId}/knowledge/upload:
+    post:
+      tags:
+      - Product Knowledge
+      security:
+      - bearerAuth: []
+      summary: Upload knowledge file
+      parameters:
+      - name: projectId
+        in: path
+        description: ''
+        required: true
+        schema:
+          type: integer
+      requestBody:
+        description: ''
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              properties:
+                file:
+                  type: string
+                  format: binary
+                name:
+                  type: string
+                description:
+                  type: string
+      responses:
+        '201':
+          description: Success
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/ApiResponse'
+                - type: object
+                  properties:
+                    data:
+                      $ref: '#/components/schemas/KnowledgeDocument'
+        '400': *id001
+        '401': *id002
+        '403': *id003
+        '404': *id004
+  /api/v1/projects/{projectId}/knowledge/confluence:
+    post:
+      tags:
+      - Product Knowledge
+      security:
+      - bearerAuth: []
+      summary: Import Confluence page as knowledge
+      parameters:
+      - name: projectId
+        in: path
+        description: ''
+        required: true
+        schema:
+          type: integer
+      requestBody:
+        description: Confluence URL
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name:
+                  type: string
+                description:
+                  type: string
+                  nullable: true
+                url:
+                  type: string
+              required:
+              - name
+              - url
+      responses:
+        '201':
+          description: Success
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/ApiResponse'
+                - type: object
+                  properties:
+                    data:
+                      $ref: '#/components/schemas/KnowledgeDocument'
+        '400': *id001
+        '401': *id002
+        '403': *id003
+        '404': *id004
+  /api/v1/knowledge/{id}:
+    get:
+      tags:
+      - Product Knowledge
+      security:
+      - bearerAuth: []
+      summary: Get knowledge document
+      parameters:
+      - name: id
+        in: path
+        description: ''
+        required: true
+        schema:
+          type: integer
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/ApiResponse'
+                - type: object
+                  properties:
+                    data:
+                      $ref: '#/components/schemas/KnowledgeDocument'
+        '400': *id001
+        '401': *id002
+        '403': *id003
+        '404': *id004
+    patch:
+      tags:
+      - Product Knowledge
+      security:
+      - bearerAuth: []
+      summary: Update knowledge document
+      parameters:
+      - name: id
+        in: path
+        description: ''
+        required: true
+        schema:
+          type: integer
+      requestBody:
+        description: ''
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateKnowledgeDocumentDto'
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/ApiResponse'
+                - type: object
+                  properties:
+                    data:
+                      $ref: '#/components/schemas/KnowledgeDocument'
+        '400': *id001
+        '401': *id002
+        '403': *id003
+        '404': *id004
+    delete:
+      tags:
+      - Product Knowledge
+      security:
+      - bearerAuth: []
+      summary: Delete knowledge document
+      parameters:
+      - name: id
+        in: path
+        description: ''
+        required: true
+        schema:
+          type: integer
+      responses:
+        '204':
+          description: No Content
+        '400': *id001
+        '401': *id002
+        '403': *id003
+        '404': *id004
+  /api/v1/knowledge/{id}/content:
+    get:
+      tags:
+      - Product Knowledge
+      security:
+      - bearerAuth: []
+      summary: Get knowledge document content
+      parameters:
+      - name: id
+        in: path
+        description: ''
+        required: true
+        schema:
+          type: integer
+      responses:
+        '200':
+          description: Document content as text
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponse'
+  /api/v1/knowledge/{id}/reindex:
+    post:
+      tags:
+      - Product Knowledge
+      security:
+      - bearerAuth: []
+      summary: Reindex knowledge document
+      parameters:
+      - name: id
+        in: path
+        description: ''
+        required: true
+        schema:
+          type: integer
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/ApiResponse'
+                - type: object
+                  properties:
+                    data:
+                      $ref: '#/components/schemas/KnowledgeDocument'
+        '400': *id001
+        '401': *id002
+        '403': *id003
+        '404': *id004
+  /api/v1/cucumber-import/projects/{cucumberProjectId}/folders:
+    get:
+      tags:
+      - Cucumber Import
+      security:
+      - bearerAuth: []
+      summary: List Cucumber folders
+      parameters:
+      - name: cucumberProjectId
+        in: path
+        description: ''
+        required: true
+        schema:
+          type: string
+      - name: parentFolderId
+        in: query
+        description: ''
+        required: false
+        schema:
+          type: string
+      - name: testsaurusProjectId
+        in: query
+        description: ''
+        required: false
+        schema:
+          type: integer
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/PaginatedResponse'
+                - type: object
+                  properties:
+                    data:
+                      type: array
+                      items:
+                        $ref: '#/components/schemas/CucumberFolder'
+  /api/v1/cucumber-import/projects/{cucumberProjectId}/scenarios:
+    get:
+      tags:
+      - Cucumber Import
+      security:
+      - bearerAuth: []
+      summary: List Cucumber scenarios
+      parameters:
+      - name: cucumberProjectId
+        in: path
+        description: ''
+        required: true
+        schema:
+          type: string
+      - name: folderId
+        in: query
+        description: ''
+        required: false
+        schema:
+          type: string
+      - name: search
+        in: query
+        description: ''
+        required: false
+        schema:
+          type: string
+      - name: testsaurusProjectId
+        in: query
+        description: ''
+        required: false
+        schema:
+          type: integer
+      - name: page
+        in: query
+        description: ''
+        required: false
+        schema:
+          type: integer
+      - name: perPage
+        in: query
+        description: ''
+        required: false
+        schema:
+          type: integer
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/ApiResponse'
+                - type: object
+                  properties:
+                    data:
+                      $ref: '#/components/schemas/CucumberScenariosPage'
+  /api/v1/projects/{projectId}/cucumber-import:
+    post:
+      tags:
+      - Cucumber Import
+      security:
+      - bearerAuth: []
+      summary: Import Cucumber scenarios
+      parameters:
+      - name: projectId
+        in: path
+        description: ''
+        required: true
+        schema:
+          type: integer
+      requestBody:
+        description: ''
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CucumberImportBodyDto'
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/ApiResponse'
+                - type: object
+                  properties:
+                    data:
+                      $ref: '#/components/schemas/CucumberImportResult'
+        '400': *id001
+        '401': *id002
+        '403': *id003
+        '404': *id004
+  /api/v1/projects/{projectId}/cucumber-import/skips:
+    post:
+      tags:
+      - Cucumber Import
+      security:
+      - bearerAuth: []
+      summary: Create Cucumber skip record
+      parameters:
+      - name: projectId
+        in: path
+        description: ''
+        required: true
+        schema:
+          type: integer
+      requestBody:
+        description: ''
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CucumberSkipDto'
+      responses:
+        '201':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponse'
+        '400': *id001
+        '401': *id002
+        '403': *id003
+        '404': *id004
+  /api/v1/projects/{projectId}/cucumber-import/skips/{entityType}/{entityId}:
+    delete:
+      tags:
+      - Cucumber Import
+      security:
+      - bearerAuth: []
+      summary: Delete Cucumber skip record
+      parameters:
+      - name: projectId
+        in: path
+        description: ''
+        required: true
+        schema:
+          type: integer
+      - name: entityType
+        in: path
+        description: ''
+        required: true
+        schema:
+          type: string
+          enum:
+          - folder
+          - scenario
+      - name: entityId
+        in: path
+        description: ''
+        required: true
+        schema:
+          type: string
+      - name: cucumberProjectId
+        in: query
+        description: ''
+        required: false
+        schema:
+          type: string
+      responses:
+        '204':
+          description: No Content
+        '400': *id001
+        '401': *id002
+        '403': *id003
+        '404': *id004
+  /api/v1/projects/{projectId}/audit-logs:
+    get:
+      tags:
+      - Audit Log
+      security:
+      - bearerAuth: []
+      summary: List audit logs
+      parameters:
+      - name: projectId
+        in: path
+        description: ''
+        required: true
+        schema:
+          type: integer
+      - name: page
+        in: query
+        description: ''
+        required: false
+        schema:
+          type: integer
+      - name: limit
+        in: query
+        description: ''
+        required: false
+        schema:
+          type: integer
+      - name: entityType
+        in: query
+        description: ''
+        required: false
+        schema:
+          type: string
+      - name: entityId
+        in: query
+        description: ''
+        required: false
+        schema:
+          type: integer
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/PaginatedResponse'
+                - type: object
+                  properties:
+                    data:
+                      type: array
+                      items:
+                        $ref: '#/components/schemas/AuditLog'
+  /api/v1/projects/{projectId}/audit-logs/actors:
+    get:
+      tags:
+      - Audit Log
+      security:
+      - bearerAuth: []
+      summary: List audit log actors
+      parameters:
+      - name: projectId
+        in: path
+        description: ''
+        required: true
+        schema:
+          type: integer
+      - name: entityType
+        in: query
+        description: ''
+        required: false
+        schema:
+          type: string
+      - name: entityId
+        in: query
+        description: ''
+        required: false
+        schema:
+          type: integer
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/PaginatedResponse'
+                - type: object
+                  properties:
+                    data:
+                      type: array
+                      items:
+                        $ref: '#/components/schemas/User'
+  /api/v1/projects/{projectId}/ai/sessions:
+    post:
+      tags:
+      - AI Chat
+      security:
+      - bearerAuth: []
+      summary: Create AI chat session
+      parameters:
+      - name: projectId
+        in: path
+        description: ''
+        required: true
+        schema:
+          type: integer
+      responses:
+        '201':
+          description: Success
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/ApiResponse'
+                - type: object
+                  properties:
+                    data:
+                      $ref: '#/components/schemas/AiChatSession'
+        '400': *id001
+        '401': *id002
+        '403': *id003
+        '404': *id004
+    get:
+      tags:
+      - AI Chat
+      security:
+      - bearerAuth: []
+      summary: List AI chat sessions
+      parameters:
+      - name: projectId
+        in: path
+        description: ''
+        required: true
+        schema:
+          type: integer
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/PaginatedResponse'
+                - type: object
+                  properties:
+                    data:
+                      type: array
+                      items:
+                        $ref: '#/components/schemas/AiChatSession'
+  /api/v1/ai/sessions/{id}:
+    get:
+      tags:
+      - AI Chat
+      security:
+      - bearerAuth: []
+      summary: Get AI chat session
+      parameters:
+      - name: id
+        in: path
+        description: ''
+        required: true
+        schema:
+          type: integer
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/ApiResponse'
+                - type: object
+                  properties:
+                    data:
+                      $ref: '#/components/schemas/AiChatSession'
+        '400': *id001
+        '401': *id002
+        '403': *id003
+        '404': *id004
+    delete:
+      tags:
+      - AI Chat
+      security:
+      - bearerAuth: []
+      summary: Delete AI chat session
+      parameters:
+      - name: id
+        in: path
+        description: ''
+        required: true
+        schema:
+          type: integer
+      responses:
+        '204':
+          description: No Content
+        '400': *id001
+        '401': *id002
+        '403': *id003
+        '404': *id004
+  /api/v1/ai/sessions/{id}/messages/stream:
+    post:
+      tags:
+      - AI Chat
+      security:
+      - bearerAuth: []
+      summary: Stream AI chat message
+      parameters:
+      - name: id
+        in: path
+        description: ''
+        required: true
+        schema:
+          type: integer
+      requestBody:
+        description: Message content
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                content:
+                  type: string
+                context:
+                  type: object
+                  nullable: true
+              required:
+              - content
+      responses:
+        '200':
+          description: SSE stream
+          content:
+            text/event-stream:
+              schema:
+                type: string
+  /api/v1/ai/sessions/{id}/messages:
+    post:
+      tags:
+      - AI Chat
+      security:
+      - bearerAuth: []
+      summary: Send AI chat message
+      parameters:
+      - name: id
+        in: path
+        description: ''
+        required: true
+        schema:
+          type: integer
+      requestBody:
+        description: Message content
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                content:
+                  type: string
+                context:
+                  type: object
+                  nullable: true
+              required:
+              - content
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/ApiResponse'
+                - type: object
+                  properties:
+                    data:
+                      $ref: '#/components/schemas/AiChatMessage'
+        '400': *id001
+        '401': *id002
+        '403': *id003
+        '404': *id004
+  /api/v1/ai/messages/{id}/feedback:
+    patch:
+      tags:
+      - AI Chat
+      security:
+      - bearerAuth: []
+      summary: Rate AI chat message
+      parameters:
+      - name: id
+        in: path
+        description: ''
+        required: true
+        schema:
+          type: integer
+      requestBody:
+        description: Rating
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                rating:
+                  type: string
+                  enum:
+                  - thumbs_up
+                  - thumbs_down
+              required:
+              - rating
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/ApiResponse'
+                - type: object
+                  properties:
+                    data:
+                      $ref: '#/components/schemas/AiChatFeedback'
+        '400': *id001
+        '401': *id002
+        '403': *id003
+        '404': *id004
+  /api/v1/ai/messages/{id}/regenerate:
+    post:
+      tags:
+      - AI Chat
+      security:
+      - bearerAuth: []
+      summary: Regenerate AI chat message
+      parameters:
+      - name: id
+        in: path
+        description: ''
+        required: true
+        schema:
+          type: integer
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/ApiResponse'
+                - type: object
+                  properties:
+                    data:
+                      $ref: '#/components/schemas/AiChatMessage'
+        '400': *id001
+        '401': *id002
+        '403': *id003
+        '404': *id004
+  /api/v1/ai/sessions/{id}/resume:
+    post:
+      tags:
+      - AI Chat
+      security:
+      - bearerAuth: []
+      summary: Resume AI chat session
+      parameters:
+      - name: id
+        in: path
+        description: ''
+        required: true
+        schema:
+          type: integer
+      requestBody:
+        description: Resume decision
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                decision:
+                  type: string
+              required:
+              - decision
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/ApiResponse'
+                - type: object
+                  properties:
+                    data:
+                      $ref: '#/components/schemas/AiChatSession'
+        '400': *id001
+        '401': *id002
+        '403': *id003
+        '404': *id004
+  /api/v1/projects/{projectId}/jira/tickets/{ticketId}:
+    get:
+      tags:
+      - AI Generation
+      security:
+      - bearerAuth: []
+      summary: Get Jira ticket details
+      parameters:
+      - name: projectId
+        in: path
+        description: ''
+        required: true
+        schema:
+          type: integer
+      - name: ticketId
+        in: path
+        description: ''
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: Jira ticket details
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponse'
+  /api/v1/projects/{projectId}/ai/generate:
+    post:
+      tags:
+      - AI Generation
+      security:
+      - bearerAuth: []
+      summary: Generate test cases from acceptance criteria
+      parameters:
+      - name: projectId
+        in: path
+        description: ''
+        required: true
+        schema:
+          type: integer
+      requestBody:
+        description: Generation request
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                acText:
+                  type: string
+                ticketRef:
+                  type: string
+                  nullable: true
+                profileId:
+                  type: integer
+                  nullable: true
+                folderId:
+                  type: integer
+                  nullable: true
+              required:
+              - acText
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/PaginatedResponse'
+                - type: object
+                  properties:
+                    data:
+                      type: array
+                      items:
+                        $ref: '#/components/schemas/TestCase'
+  /api/v1/projects/{projectId}/ai/generate-from-jira:
+    post:
+      tags:
+      - AI Generation
+      security:
+      - bearerAuth: []
+      summary: Generate test cases from Jira ticket
+      parameters:
+      - name: projectId
+        in: path
+        description: ''
+        required: true
+        schema:
+          type: integer
+      requestBody:
+        description: Generation request
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                ticketId:
+                  type: string
+                profileId:
+                  type: integer
+                  nullable: true
+              required:
+              - ticketId
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/PaginatedResponse'
+                - type: object
+                  properties:
+                    data:
+                      type: array
+                      items:
+                        $ref: '#/components/schemas/TestCase'
+  /api/v1/projects/{projectId}/ai/generate-profile-suggestion:
+    post:
+      tags:
+      - AI Generation
+      security:
+      - bearerAuth: []
+      summary: Suggest generation profile
+      parameters:
+      - name: projectId
+        in: path
+        description: ''
+        required: true
+        schema:
+          type: integer
+      requestBody:
+        description: Suggestion request
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                prompt:
+                  type: string
+                folderId:
+                  type: integer
+                  nullable: true
+              required:
+              - prompt
+      responses:
+        '200':
+          description: Suggested profile content
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponse'
+  /api/v1/schedules:
+    get:
+      tags:
+      - Scheduler
+      security:
+      - bearerAuth: []
+      summary: List all schedules (admin)
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/PaginatedResponse'
+                - type: object
+                  properties:
+                    data:
+                      type: array
+                      items:
+                        $ref: '#/components/schemas/Schedule'
+    post:
+      tags:
+      - Scheduler
+      security:
+      - bearerAuth: []
+      summary: Create schedule (admin)
+      requestBody:
+        description: ''
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateScheduleDto'
+      responses:
+        '201':
+          description: Success
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/ApiResponse'
+                - type: object
+                  properties:
+                    data:
+                      $ref: '#/components/schemas/Schedule'
+        '400': *id001
+        '401': *id002
+        '403': *id003
+        '404': *id004
+  /api/v1/schedules/{id}:
+    patch:
+      tags:
+      - Scheduler
+      security:
+      - bearerAuth: []
+      summary: Update schedule (admin)
+      parameters:
+      - name: id
+        in: path
+        description: ''
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        description: ''
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateScheduleDto'
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/ApiResponse'
+                - type: object
+                  properties:
+                    data:
+                      $ref: '#/components/schemas/Schedule'
+        '400': *id001
+        '401': *id002
+        '403': *id003
+        '404': *id004
+    delete:
+      tags:
+      - Scheduler
+      security:
+      - bearerAuth: []
+      summary: Delete schedule (admin)
+      parameters:
+      - name: id
+        in: path
+        description: ''
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '204':
+          description: No Content
+        '400': *id001
+        '401': *id002
+        '403': *id003
+        '404': *id004
+  /api/v1/schedules/{id}/trigger:
+    post:
+      tags:
+      - Scheduler
+      security:
+      - bearerAuth: []
+      summary: Trigger schedule (admin)
+      parameters:
+      - name: id
+        in: path
+        description: ''
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponse'
+  /api/v1/schedules/{id}/executions:
+    get:
+      tags:
+      - Scheduler
+      security:
+      - bearerAuth: []
+      summary: List schedule executions (admin)
+      parameters:
+      - name: id
+        in: path
+        description: ''
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/PaginatedResponse'
+                - type: object
+                  properties:
+                    data:
+                      type: array
+                      items:
+                        $ref: '#/components/schemas/ScheduleExecution'
+  /api/v1/projects/{projectId}/schedules:
+    get:
+      tags:
+      - Scheduler
+      security:
+      - bearerAuth: []
+      summary: List project schedules
+      parameters:
+      - name: projectId
+        in: path
+        description: ''
+        required: true
+        schema:
+          type: integer
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/PaginatedResponse'
+                - type: object
+                  properties:
+                    data:
+                      type: array
+                      items:
+                        $ref: '#/components/schemas/Schedule'
+    post:
+      tags:
+      - Scheduler
+      security:
+      - bearerAuth: []
+      summary: Create project schedule
+      parameters:
+      - name: projectId
+        in: path
+        description: ''
+        required: true
+        schema:
+          type: integer
+      requestBody:
+        description: ''
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateScheduleDto'
+      responses:
+        '201':
+          description: Success
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/ApiResponse'
+                - type: object
+                  properties:
+                    data:
+                      $ref: '#/components/schemas/Schedule'
+        '400': *id001
+        '401': *id002
+        '403': *id003
+        '404': *id004
+  /api/v1/projects/{projectId}/schedules/{id}:
+    patch:
+      tags:
+      - Scheduler
+      security:
+      - bearerAuth: []
+      summary: Update project schedule
+      parameters:
+      - name: projectId
+        in: path
+        description: ''
+        required: true
+        schema:
+          type: integer
+      - name: id
+        in: path
+        description: ''
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        description: ''
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateScheduleDto'
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/ApiResponse'
+                - type: object
+                  properties:
+                    data:
+                      $ref: '#/components/schemas/Schedule'
+        '400': *id001
+        '401': *id002
+        '403': *id003
+        '404': *id004
+    delete:
+      tags:
+      - Scheduler
+      security:
+      - bearerAuth: []
+      summary: Delete project schedule
+      parameters:
+      - name: projectId
+        in: path
+        description: ''
+        required: true
+        schema:
+          type: integer
+      - name: id
+        in: path
+        description: ''
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '204':
+          description: No Content
+        '400': *id001
+        '401': *id002
+        '403': *id003
+        '404': *id004
+  /api/v1/projects/{projectId}/schedules/{id}/trigger:
+    post:
+      tags:
+      - Scheduler
+      security:
+      - bearerAuth: []
+      summary: Trigger project schedule
+      parameters:
+      - name: projectId
+        in: path
+        description: ''
+        required: true
+        schema:
+          type: integer
+      - name: id
+        in: path
+        description: ''
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponse'
+  /api/v1/projects/{projectId}/schedules/{id}/executions:
+    get:
+      tags:
+      - Scheduler
+      security:
+      - bearerAuth: []
+      summary: List project schedule executions
+      parameters:
+      - name: projectId
+        in: path
+        description: ''
+        required: true
+        schema:
+          type: integer
+      - name: id
+        in: path
+        description: ''
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/PaginatedResponse'
+                - type: object
+                  properties:
+                    data:
+                      type: array
+                      items:
+                        $ref: '#/components/schemas/ScheduleExecution'
+  /api/v1/admin/prompts/versions:
+    get:
+      tags:
+      - Prompt Templates
+      security:
+      - bearerAuth: []
+      summary: List prompt versions (admin)
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/PaginatedResponse'
+                - type: object
+                  properties:
+                    data:
+                      type: array
+                      items:
+                        $ref: '#/components/schemas/PromptVersion'
+  /api/v1/admin/prompts/versions/{id}:
+    get:
+      tags:
+      - Prompt Templates
+      security:
+      - bearerAuth: []
+      summary: Get prompt version (admin)
+      parameters:
+      - name: id
+        in: path
+        description: ''
+        required: true
+        schema:
+          type: integer
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/ApiResponse'
+                - type: object
+                  properties:
+                    data:
+                      $ref: '#/components/schemas/PromptVersion'
+        '400': *id001
+        '401': *id002
+        '403': *id003
+        '404': *id004
+    delete:
+      tags:
+      - Prompt Templates
+      security:
+      - bearerAuth: []
+      summary: Delete prompt version (admin)
+      parameters:
+      - name: id
+        in: path
+        description: ''
+        required: true
+        schema:
+          type: integer
+      responses:
+        '204':
+          description: No Content
+        '400': *id001
+        '401': *id002
+        '403': *id003
+        '404': *id004
+  /api/v1/admin/prompts/versions/{id}/clone:
+    post:
+      tags:
+      - Prompt Templates
+      security:
+      - bearerAuth: []
+      summary: Clone prompt version (admin)
+      parameters:
+      - name: id
+        in: path
+        description: ''
+        required: true
+        schema:
+          type: integer
+      requestBody:
+        description: ''
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreatePromptVersionDto'
+      responses:
+        '201':
+          description: Success
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/ApiResponse'
+                - type: object
+                  properties:
+                    data:
+                      $ref: '#/components/schemas/PromptVersion'
+        '400': *id001
+        '401': *id002
+        '403': *id003
+        '404': *id004
+  /api/v1/admin/prompts/versions/{id}/activate:
+    post:
+      tags:
+      - Prompt Templates
+      security:
+      - bearerAuth: []
+      summary: Activate prompt version (admin)
+      parameters:
+      - name: id
+        in: path
+        description: ''
+        required: true
+        schema:
+          type: integer
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/ApiResponse'
+                - type: object
+                  properties:
+                    data:
+                      $ref: '#/components/schemas/PromptVersion'
+        '400': *id001
+        '401': *id002
+        '403': *id003
+        '404': *id004
+  /api/v1/admin/prompts/versions/{versionId}/blocks/{blockId}:
+    patch:
+      tags:
+      - Prompt Templates
+      security:
+      - bearerAuth: []
+      summary: Update prompt block (admin)
+      parameters:
+      - name: versionId
+        in: path
+        description: ''
+        required: true
+        schema:
+          type: integer
+      - name: blockId
+        in: path
+        description: ''
+        required: true
+        schema:
+          type: integer
+      requestBody:
+        description: ''
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdatePromptBlockDto'
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/ApiResponse'
+                - type: object
+                  properties:
+                    data:
+                      $ref: '#/components/schemas/PromptBlock'
+        '400': *id001
+        '401': *id002
+        '403': *id003
+        '404': *id004
+  /api/v1/projects/{projectId}/backups:
+    get:
+      tags:
+      - Project Backups
+      security:
+      - bearerAuth: []
+      summary: List backups
+      parameters:
+      - name: projectId
+        in: path
+        description: ''
+        required: true
+        schema:
+          type: integer
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/PaginatedResponse'
+                - type: object
+                  properties:
+                    data:
+                      type: array
+                      items:
+                        $ref: '#/components/schemas/ProjectBackup'
+    post:
+      tags:
+      - Project Backups
+      security:
+      - bearerAuth: []
+      summary: Create backup
+      parameters:
+      - name: projectId
+        in: path
+        description: ''
+        required: true
+        schema:
+          type: integer
+      responses:
+        '201':
+          description: Success
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/ApiResponse'
+                - type: object
+                  properties:
+                    data:
+                      $ref: '#/components/schemas/ProjectBackup'
+  /api/v1/projects/{projectId}/backups/{backupId}:
+    delete:
+      tags:
+      - Project Backups
+      security:
+      - bearerAuth: []
+      summary: Delete backup
+      parameters:
+      - name: projectId
+        in: path
+        description: ''
+        required: true
+        schema:
+          type: integer
+      - name: backupId
+        in: path
+        description: ''
+        required: true
+        schema:
+          type: integer
+      responses:
+        '204':
+          description: No Content
+        '400': *id001
+        '401': *id002
+        '403': *id003
+        '404': *id004
+  /api/v1/projects/{projectId}/backups/{backupId}/download:
+    get:
+      tags:
+      - Project Backups
+      security:
+      - bearerAuth: []
+      summary: Download backup
+      parameters:
+      - name: projectId
+        in: path
+        description: ''
+        required: true
+        schema:
+          type: integer
+      - name: backupId
+        in: path
+        description: ''
+        required: true
+        schema:
+          type: integer
+      responses:
+        '200':
+          description: Backup file
+          content:
+            application/octet-stream:
+              schema:
+                type: string
+                format: binary
+  /api/v1/projects/{projectId}/restore/validate:
+    post:
+      tags:
+      - Project Backups
+      security:
+      - bearerAuth: []
+      summary: Validate restore file
+      parameters:
+      - name: projectId
+        in: path
+        description: ''
+        required: true
+        schema:
+          type: integer
+      requestBody:
+        description: ''
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              properties:
+                file:
+                  type: string
+                  format: binary
+      responses:
+        '200':
+          description: Validation result
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponse'
+  /api/v1/projects/{projectId}/restore:
+    post:
+      tags:
+      - Project Backups
+      security:
+      - bearerAuth: []
+      summary: Restore project from backup
+      parameters:
+      - name: projectId
+        in: path
+        description: ''
+        required: true
+        schema:
+          type: integer
+      requestBody:
+        description: ''
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              properties:
+                file:
+                  type: string
+                  format: binary
+      responses:
+        '200':
+          description: Restore result
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponse'
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  schemas:
+    Scope:
+      type: string
+      enum:
+      - READ_TEST_CASES
+      - WRITE_TEST_CASES
+      - DELETE_TEST_CASES
+      - READ_FOLDERS
+      - WRITE_FOLDERS
+      - DELETE_FOLDERS
+      - READ_TEST_RUNS
+      - WRITE_TEST_RUNS
+      - DELETE_TEST_RUNS
+      - EXECUTE_TEST_RUNS
+      - READ_TAGS
+      - WRITE_TAGS
+      - DELETE_TAGS
+      - READ_EMBEDDED_SCENARIOS
+      - WRITE_EMBEDDED_SCENARIOS
+      - DELETE_EMBEDDED_SCENARIOS
+      - MANAGE_PROJECT_BACKUPS
+      - RESTORE_PROJECT_BACKUPS
+    TestCaseStatus:
+      type: string
+      enum:
+      - draft
+      - active
+      - deprecated
+    TestCasePriority:
+      type: string
+      enum:
+      - low
+      - medium
+      - high
+      - critical
+    TestCaseAutomationCoverage:
+      type: string
+      enum:
+      - manual
+      - auto
+      - modified
+      - skipped
+      - other
+    TestRunStatus:
+      type: string
+      enum:
+      - not_started
+      - in_progress
+      - completed
+      - created
+      - pending
+      - running
+      - ingesting
+      - partial
+      - timed_out
+      - failed
+    ExecutionStatus:
+      type: string
+      enum:
+      - not_executed
+      - passed
+      - failed
+      - skipped
+      - error
+      - other
+    StepExecutionStatus:
+      type: string
+      enum:
+      - not_executed
+      - passed
+      - failed
+      - skipped
+    SourceType:
+      type: string
+      enum:
+      - manual
+      - file
+      - confluence
+    ProjectBackupTrigger:
+      type: string
+      enum:
+      - manual
+      - scheduled
+    ProjectBackupStatus:
+      type: string
+      enum:
+      - pending
+      - completed
+      - failed
+    ScheduleExecutionStatus:
+      type: string
+      enum:
+      - running
+      - completed
+      - failed
+    AuditEntityType:
+      type: string
+      enum:
+      - TestCase
+      - Folder
+      - TestRun
+      - TestRunItem
+    AuditAction:
+      type: string
+      enum:
+      - created
+      - updated
+      - deleted
+    CucumberMigrationStatus:
+      type: string
+      enum:
+      - pending
+      - imported
+      - skipped
+    CucumberSkipSource:
+      type: string
+      enum:
+      - scenario
+      - folder
+    CucumberSkipMode:
+      type: string
+      enum:
+      - direct
+      - inherited
+    ApiResponse:
+      type: object
+      properties:
+        data:
+          type: object
+        meta:
+          type: object
+          properties:
+            timestamp:
+              type: string
+              format: date-time
+    PaginatedResponse:
+      allOf:
+      - $ref: '#/components/schemas/ApiResponse'
+      - type: object
+        properties:
+          data:
+            type: array
+            items:
+              type: object
+          meta:
+            type: object
+            properties:
+              page:
+                type: integer
+              limit:
+                type: integer
+              total:
+                type: integer
+              pages:
+                type: integer
+              timestamp:
+                type: string
+                format: date-time
+    PaginationDto:
+      type: object
+      properties:
+        page:
+          type: integer
+          minimum: 1
+          default: 1
+        limit:
+          type: integer
+          minimum: 1
+          default: 20
+        q:
+          type: string
+    MetadataItemDto:
+      type: object
+      properties:
+        key:
+          type: string
+        value:
+          type: string
+      required:
+      - key
+    MetadataFilterDto:
+      type: object
+      properties:
+        key:
+          type: string
+        value:
+          type: string
+      required:
+      - key
+      - value
+    Project:
+      type: object
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+        slug:
+          type: string
+        description:
+          type: string
+          nullable: true
+        color:
+          type: string
+        tcPrefix:
+          type: string
+          nullable: true
+        nextRefNumber:
+          type: integer
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    ProjectStats:
+      type: object
+      properties:
+        testCases:
+          type: object
+        testRuns:
+          type: object
+        coverage:
+          type: object
+        tags:
+          type: array
+          items:
+            type: object
+        folderBreakdown:
+          type: array
+          items:
+            type: object
+        teamWorkload:
+          type: array
+          items:
+            type: object
+    Folder:
+      type: object
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+        description:
+          type: string
+          nullable: true
+        background:
+          type: string
+          nullable: true
+        projectId:
+          type: integer
+        testSuiteId:
+          type: integer
+        parentId:
+          type: integer
+          nullable: true
+        position:
+          type: integer
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    TestSuite:
+      type: object
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+        description:
+          type: string
+          nullable: true
+        projectId:
+          type: integer
+        position:
+          type: integer
+        isDefault:
+          type: boolean
+        githubInstallationId:
+          type: string
+          nullable: true
+        githubRepoUrl:
+          type: string
+          nullable: true
+        githubRepoOwner:
+          type: string
+          nullable: true
+        githubRepoName:
+          type: string
+          nullable: true
+        defaultBranch:
+          type: string
+          nullable: true
+        workflowFile:
+          type: string
+          nullable: true
+        bambooPlanUrl:
+          type: string
+          nullable: true
+        bambooBuildUrl:
+          type: string
+          nullable: true
+        bitbucketUrl:
+          type: string
+          nullable: true
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    Tag:
+      type: object
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+        projectId:
+          type: integer
+        color:
+          type: string
+    TestCaseMetadata:
+      type: object
+      properties:
+        id:
+          type: integer
+        testCaseId:
+          type: integer
+        key:
+          type: string
+        value:
+          type: string
+    TestCase:
+      type: object
+      properties:
+        id:
+          type: integer
+        refId:
+          type: string
+          nullable: true
+        title:
+          type: string
+        content:
+          type: string
+        folderId:
+          type: integer
+          nullable: true
+        projectId:
+          type: integer
+        status:
+          $ref: '#/components/schemas/TestCaseStatus'
+        priority:
+          $ref: '#/components/schemas/TestCasePriority'
+        automationTestCoverage:
+          $ref: '#/components/schemas/TestCaseAutomationCoverage'
+        isEmbedded:
+          type: boolean
+        metadata:
+          type: array
+          items:
+            $ref: '#/components/schemas/TestCaseMetadata'
+        tags:
+          type: array
+          items:
+            $ref: '#/components/schemas/Tag'
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    TestRunArtifact:
+      type: object
+      properties:
+        id:
+          type: integer
+        testRunItemId:
+          type: integer
+        originalName:
+          type: string
+        storedName:
+          type: string
+        mimeType:
+          type: string
+        size:
+          type: integer
+        stepIndex:
+          type: integer
+          nullable: true
+        createdAt:
+          type: string
+          format: date-time
+    TestRunItem:
+      type: object
+      properties:
+        id:
+          type: integer
+        testRunId:
+          type: integer
+        testCaseId:
+          type: integer
+        testRunSnapshotId:
+          type: integer
+          nullable: true
+        snapshotTitle:
+          type: string
+          nullable: true
+        snapshotSteps:
+          type: object
+          nullable: true
+        snapshotTags:
+          type: object
+          nullable: true
+        snapshotFolderId:
+          type: integer
+          nullable: true
+        executionStatus:
+          $ref: '#/components/schemas/ExecutionStatus'
+        assignedTo:
+          type: string
+          nullable: true
+        notes:
+          type: string
+          nullable: true
+        stepStatuses:
+          type: string
+          nullable: true
+        jiraTicketId:
+          type: string
+          nullable: true
+        jiraCommentId:
+          type: string
+          nullable: true
+        jiraPostedAt:
+          type: string
+          format: date-time
+          nullable: true
+        duration:
+          type: integer
+          nullable: true
+        errorLog:
+          type: string
+          nullable: true
+        errorStack:
+          type: string
+          nullable: true
+        retryCount:
+          type: integer
+        attachments:
+          type: object
+          nullable: true
+        artifacts:
+          type: array
+          items:
+            $ref: '#/components/schemas/TestRunArtifact'
+        testCase:
+          $ref: '#/components/schemas/TestCase'
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    TestRun:
+      type: object
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+        description:
+          type: string
+          nullable: true
+        status:
+          $ref: '#/components/schemas/TestRunStatus'
+        projectId:
+          type: integer
+        testSuiteId:
+          type: integer
+          nullable: true
+        executionMode:
+          type: string
+          enum:
+          - manual
+          - automated
+        scope:
+          type: string
+          enum:
+          - full
+          - subset
+        scopeFilter:
+          type: object
+          nullable: true
+        branch:
+          type: string
+          nullable: true
+        commit:
+          type: string
+          nullable: true
+        githubRunId:
+          type: string
+          nullable: true
+        githubWorkflowUrl:
+          type: string
+          nullable: true
+        githubCheckRunId:
+          type: string
+          nullable: true
+        callbackReceivedAt:
+          type: string
+          format: date-time
+          nullable: true
+        startedAt:
+          type: string
+          format: date-time
+          nullable: true
+        finishedAt:
+          type: string
+          format: date-time
+          nullable: true
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/TestRunItem'
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    User:
+      type: object
+      properties:
+        id:
+          type: integer
+        auth0Sub:
+          type: string
+        email:
+          type: string
+        name:
+          type: string
+        picture:
+          type: string
+          nullable: true
+        isSuperAdmin:
+          type: boolean
+        jiraBaseUrl:
+          type: string
+          nullable: true
+        confluenceBaseUrl:
+          type: string
+          nullable: true
+        confluenceEmail:
+          type: string
+          nullable: true
+        cucumberClientId:
+          type: string
+          nullable: true
+        cucumberUid:
+          type: string
+          nullable: true
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    Role:
+      type: object
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+        description:
+          type: string
+          nullable: true
+        scopes:
+          type: array
+          items:
+            $ref: '#/components/schemas/Scope'
+        isSystem:
+          type: boolean
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    ProjectMember:
+      type: object
+      properties:
+        id:
+          type: integer
+        projectId:
+          type: integer
+        userId:
+          type: integer
+        roles:
+          type: array
+          items:
+            $ref: '#/components/schemas/Role'
+        user:
+          $ref: '#/components/schemas/User'
+        createdAt:
+          type: string
+          format: date-time
+    GenerationProfile:
+      type: object
+      properties:
+        id:
+          type: integer
+        projectId:
+          type: integer
+        name:
+          type: string
+        description:
+          type: string
+          nullable: true
+        content:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    KnowledgeDocument:
+      type: object
+      properties:
+        id:
+          type: integer
+        projectId:
+          type: integer
+        name:
+          type: string
+        description:
+          type: string
+          nullable: true
+        sourceType:
+          $ref: '#/components/schemas/SourceType'
+        sourceUrl:
+          type: string
+          nullable: true
+        storedFileKey:
+          type: string
+          nullable: true
+        contentLength:
+          type: integer
+        chunkCount:
+          type: integer
+        indexedAt:
+          type: string
+          format: date-time
+          nullable: true
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    AiChatSession:
+      type: object
+      properties:
+        id:
+          type: integer
+        projectId:
+          type: integer
+        userId:
+          type: integer
+        title:
+          type: string
+          nullable: true
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    MessageReference:
+      type: object
+      properties:
+        id:
+          type: integer
+        refId:
+          type: string
+        title:
+          type: string
+        similarity:
+          type: number
+          nullable: true
+    KnowledgeReference:
+      type: object
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+    AiChatMessage:
+      type: object
+      properties:
+        id:
+          type: integer
+        sessionId:
+          type: integer
+        role:
+          type: string
+          enum:
+          - user
+          - assistant
+        content:
+          type: string
+        references:
+          type: array
+          items:
+            $ref: '#/components/schemas/MessageReference'
+          nullable: true
+        knowledgeReferences:
+          type: array
+          items:
+            $ref: '#/components/schemas/KnowledgeReference'
+          nullable: true
+        promptVersion:
+          type: string
+          nullable: true
+        createdAt:
+          type: string
+          format: date-time
+    AiChatFeedback:
+      type: object
+      properties:
+        id:
+          type: integer
+        messageId:
+          type: integer
+          nullable: true
+        sessionId:
+          type: integer
+        projectId:
+          type: integer
+        userId:
+          type: integer
+        rating:
+          type: string
+          enum:
+          - thumbs_up
+          - thumbs_down
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    AuditLog:
+      type: object
+      properties:
+        id:
+          type: integer
+        entityType:
+          type: string
+        entityId:
+          type: integer
+        projectId:
+          type: integer
+        action:
+          type: string
+        actorId:
+          type: integer
+          nullable: true
+        actorSub:
+          type: string
+          nullable: true
+        diff:
+          type: object
+        createdAt:
+          type: string
+          format: date-time
+        actor:
+          $ref: '#/components/schemas/User'
+          nullable: true
+    Schedule:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        jobType:
+          type: string
+        payload:
+          type: object
+          nullable: true
+        cronExpression:
+          type: string
+        timezone:
+          type: string
+        isEnabled:
+          type: boolean
+        projectId:
+          type: integer
+          nullable: true
+        lastRunAt:
+          type: string
+          format: date-time
+          nullable: true
+        nextRunAt:
+          type: string
+          format: date-time
+          nullable: true
+        lastErrorAt:
+          type: string
+          format: date-time
+          nullable: true
+        lastErrorMessage:
+          type: string
+          nullable: true
+        executionCount:
+          type: integer
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    ScheduleExecution:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        scheduleId:
+          type: string
+          format: uuid
+        status:
+          $ref: '#/components/schemas/ScheduleExecutionStatus'
+        startedAt:
+          type: string
+          format: date-time
+        finishedAt:
+          type: string
+          format: date-time
+          nullable: true
+        result:
+          type: object
+          nullable: true
+        error:
+          type: string
+          nullable: true
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    PromptBlock:
+      type: object
+      properties:
+        id:
+          type: integer
+        versionId:
+          type: integer
+        key:
+          type: string
+        content:
+          type: string
+        position:
+          type: integer
+    PromptVersion:
+      type: object
+      properties:
+        id:
+          type: integer
+        label:
+          type: string
+        isActive:
+          type: boolean
+        blocks:
+          type: array
+          items:
+            $ref: '#/components/schemas/PromptBlock'
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    ApiKey:
+      type: object
+      properties:
+        id:
+          type: integer
+        keyPrefix:
+          type: string
+        name:
+          type: string
+        userId:
+          type: integer
+        scopes:
+          type: array
+          items:
+            $ref: '#/components/schemas/Scope'
+        projectIds:
+          type: array
+          items:
+            type: integer
+          nullable: true
+        expiresAt:
+          type: string
+          format: date-time
+          nullable: true
+        lastUsedAt:
+          type: string
+          format: date-time
+          nullable: true
+        createdAt:
+          type: string
+          format: date-time
+    ProjectBackup:
+      type: object
+      properties:
+        id:
+          type: integer
+        projectId:
+          type: integer
+        trigger:
+          $ref: '#/components/schemas/ProjectBackupTrigger'
+        status:
+          $ref: '#/components/schemas/ProjectBackupStatus'
+        filename:
+          type: string
+        storageKey:
+          type: string
+          nullable: true
+        sizeBytes:
+          type: integer
+          nullable: true
+        checksumSha256:
+          type: string
+          nullable: true
+        startedAt:
+          type: string
+          format: date-time
+        completedAt:
+          type: string
+          format: date-time
+          nullable: true
+        errorSummary:
+          type: string
+          nullable: true
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    CucumberTag:
+      type: object
+      properties:
+        id:
+          type: string
+        key:
+          type: string
+        value:
+          type: string
+    CucumberFolder:
+      type: object
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        parentId:
+          type: string
+          nullable: true
+    CucumberScenario:
+      type: object
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        description:
+          type: string
+        folderId:
+          type: string
+        folderName:
+          type: string
+          nullable: true
+        content:
+          type: string
+        priority:
+          type: string
+          nullable: true
+        tags:
+          type: array
+          items:
+            $ref: '#/components/schemas/CucumberTag'
+    CucumberScenariosPage:
+      type: object
+      properties:
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/CucumberScenario'
+        meta:
+          type: object
+          properties:
+            total:
+              type: integer
+            page:
+              type: integer
+            perPage:
+              type: integer
+            pages:
+              type: integer
+    CucumberImportResult:
+      type: object
+      properties:
+        imported:
+          type: integer
+        skipped:
+          type: integer
+        errors:
+          type: array
+          items:
+            type: object
+            properties:
+              scenarioId:
+                type: string
+              message:
+                type: string
+    CucumberMigrationState:
+      type: object
+      properties:
+        status:
+          $ref: '#/components/schemas/CucumberMigrationStatus'
+        testsaurusTestCaseId:
+          type: integer
+          nullable: true
+        skipSource:
+          $ref: '#/components/schemas/CucumberSkipSource'
+          nullable: true
+        skipMode:
+          $ref: '#/components/schemas/CucumberSkipMode'
+          nullable: true
+        skipReason:
+          type: string
+          nullable: true
+    CreateTestCaseDto:
+      type: object
+      properties:
+        title:
+          type: string
+        content:
+          type: string
+          nullable: true
+        status:
+          $ref: '#/components/schemas/TestCaseStatus'
+        priority:
+          $ref: '#/components/schemas/TestCasePriority'
+        automationTestCoverage:
+          $ref: '#/components/schemas/TestCaseAutomationCoverage'
+        metadata:
+          type: array
+          items:
+            $ref: '#/components/schemas/MetadataItemDto'
+        tagIds:
+          type: array
+          items:
+            type: integer
+        isEmbedded:
+          type: boolean
+      required:
+      - title
+    UpdateTestCaseDto:
+      allOf:
+      - $ref: '#/components/schemas/CreateTestCaseDto'
+      - type: object
+        properties:
+          folderId:
+            type: integer
+    TestCaseQueryDto:
+      allOf:
+      - $ref: '#/components/schemas/PaginationDto'
+      - type: object
+        properties:
+          projectId:
+            type: integer
+          tcRef:
+            type: string
+          folderId:
+            type: integer
+          status:
+            $ref: '#/components/schemas/TestCaseStatus'
+          priority:
+            $ref: '#/components/schemas/TestCasePriority'
+          tags:
+            type: array
+            items:
+              type: string
+          isEmbedded:
+            type: boolean
+          metadata:
+            type: array
+            items:
+              $ref: '#/components/schemas/MetadataFilterDto'
+    CreateTestRunDto:
+      type: object
+      properties:
+        name:
+          type: string
+        description:
+          type: string
+          nullable: true
+        testCaseIds:
+          type: array
+          items:
+            type: integer
+        testSuiteId:
+          type: integer
+          nullable: true
+        executionMode:
+          type: string
+          enum:
+          - manual
+          - automated
+        scope:
+          type: string
+          enum:
+          - full
+          - subset
+        scopeFilter:
+          type: object
+          nullable: true
+        branch:
+          type: string
+          nullable: true
+        commit:
+          type: string
+          nullable: true
+      required:
+      - name
+      - testCaseIds
+    UpdateTestRunDto:
+      type: object
+      properties:
+        name:
+          type: string
+          nullable: true
+        description:
+          type: string
+          nullable: true
+        status:
+          $ref: '#/components/schemas/TestRunStatus'
+        testSuiteId:
+          type: integer
+          nullable: true
+        executionMode:
+          type: string
+          enum:
+          - manual
+          - automated
+        scope:
+          type: string
+          enum:
+          - full
+          - subset
+        scopeFilter:
+          type: object
+          nullable: true
+        branch:
+          type: string
+          nullable: true
+        commit:
+          type: string
+          nullable: true
+        githubRunId:
+          type: string
+          nullable: true
+        githubWorkflowUrl:
+          type: string
+          nullable: true
+        githubCheckRunId:
+          type: string
+          nullable: true
+    UpdateTestRunItemDto:
+      type: object
+      properties:
+        executionStatus:
+          $ref: '#/components/schemas/ExecutionStatus'
+        assignedTo:
+          type: string
+          nullable: true
+        notes:
+          type: string
+          nullable: true
+        stepStatuses:
+          type: string
+          nullable: true
+    AddTestRunItemsDto:
+      type: object
+      properties:
+        testCaseIds:
+          type: array
+          items:
+            type: integer
+      required:
+      - testCaseIds
+    PostJiraCommentDto:
+      type: object
+      properties:
+        ticketId:
+          type: string
+        commentBody:
+          type: string
+          nullable: true
+      required:
+      - ticketId
+    IngestTestResultDto:
+      type: object
+      properties:
+        testCaseId:
+          type: integer
+          nullable: true
+        title:
+          type: string
+          nullable: true
+        status:
+          $ref: '#/components/schemas/ExecutionStatus'
+        durationMs:
+          type: integer
+          nullable: true
+        errorLog:
+          type: string
+          nullable: true
+        errorStack:
+          type: string
+          nullable: true
+      required:
+      - status
+    IngestTestRunResultsDto:
+      type: object
+      properties:
+        runId:
+          type: integer
+        githubRunId:
+          type: string
+          nullable: true
+        githubWorkflowUrl:
+          type: string
+          nullable: true
+        commitSha:
+          type: string
+          nullable: true
+        branch:
+          type: string
+          nullable: true
+        idempotencyKey:
+          type: string
+          nullable: true
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/IngestTestResultDto'
+        unmatchedTitles:
+          type: array
+          items:
+            type: string
+          nullable: true
+        source:
+          type: string
+          nullable: true
+      required:
+      - runId
+      - results
+    QueryTestRunDto:
+      allOf:
+      - $ref: '#/components/schemas/PaginationDto'
+      - type: object
+        properties:
+          testSuiteId:
+            type: integer
+          status:
+            $ref: '#/components/schemas/TestRunStatus'
+          executionMode:
+            type: string
+            enum:
+            - manual
+            - automated
+          branch:
+            type: string
+          from:
+            type: string
+          to:
+            type: string
+    SyncTestRunSnapshotsDto:
+      type: object
+      properties:
+        mode:
+          type: string
+          enum:
+          - all
+          - not_executed_only
+      required:
+      - mode
+    CreateFolderDto:
+      type: object
+      properties:
+        name:
+          type: string
+        testSuiteId:
+          type: integer
+          nullable: true
+        parentId:
+          type: integer
+          nullable: true
+        position:
+          type: integer
+          nullable: true
+        description:
+          type: string
+          nullable: true
+        background:
+          type: string
+          nullable: true
+      required:
+      - name
+    UpdateFolderDto:
+      $ref: '#/components/schemas/CreateFolderDto'
+    CreateProjectDto:
+      type: object
+      properties:
+        name:
+          type: string
+        slug:
+          type: string
+          pattern: ^[a-z0-9-]+$
+          nullable: true
+        description:
+          type: string
+          nullable: true
+        color:
+          type: string
+          nullable: true
+        tcPrefix:
+          type: string
+          pattern: ^[A-Z0-9]{1,10}$
+          nullable: true
+      required:
+      - name
+    UpdateProjectDto:
+      $ref: '#/components/schemas/CreateProjectDto'
+    CreateTagDto:
+      type: object
+      properties:
+        name:
+          type: string
+        color:
+          type: string
+          nullable: true
+      required:
+      - name
+    SyncUserDto:
+      type: object
+      properties:
+        sub:
+          type: string
+        email:
+          type: string
+          format: email
+        name:
+          type: string
+        picture:
+          type: string
+          nullable: true
+      required:
+      - sub
+      - email
+      - name
+    UpdateJiraSettingsDto:
+      type: object
+      properties:
+        jiraToken:
+          type: string
+          nullable: true
+        jiraBaseUrl:
+          type: string
+          nullable: true
+    UpdateConfluenceSettingsDto:
+      type: object
+      properties:
+        confluenceToken:
+          type: string
+          nullable: true
+        confluenceBaseUrl:
+          type: string
+          nullable: true
+        confluenceEmail:
+          type: string
+          format: email
+          nullable: true
+    UpdateCucumberSettingsDto:
+      type: object
+      properties:
+        cucumberAccessToken:
+          type: string
+          nullable: true
+        cucumberClientId:
+          type: string
+          nullable: true
+        cucumberUid:
+          type: string
+          nullable: true
+    CreateApiKeyDto:
+      type: object
+      properties:
+        name:
+          type: string
+        scopes:
+          type: array
+          items:
+            $ref: '#/components/schemas/Scope'
+          nullable: true
+        projectIds:
+          type: array
+          items:
+            type: integer
+          nullable: true
+        expiresInDays:
+          type: integer
+          minimum: 1
+          nullable: true
+      required:
+      - name
+    ApiKeyResponseDto:
+      type: object
+      properties:
+        id:
+          type: integer
+        keyPrefix:
+          type: string
+        name:
+          type: string
+        scopes:
+          type: array
+          items:
+            type: string
+        projectIds:
+          type: array
+          items:
+            type: integer
+          nullable: true
+        expiresAt:
+          type: string
+          format: date-time
+          nullable: true
+        lastUsedAt:
+          type: string
+          format: date-time
+          nullable: true
+        createdAt:
+          type: string
+          format: date-time
+    CreateRoleDto:
+      type: object
+      properties:
+        name:
+          type: string
+        description:
+          type: string
+          nullable: true
+        scopes:
+          type: array
+          items:
+            $ref: '#/components/schemas/Scope'
+      required:
+      - name
+      - scopes
+    UpdateRoleDto:
+      type: object
+      properties:
+        name:
+          type: string
+          nullable: true
+        description:
+          type: string
+          nullable: true
+        scopes:
+          type: array
+          items:
+            $ref: '#/components/schemas/Scope'
+          nullable: true
+    CreateGenerationProfileDto:
+      type: object
+      properties:
+        name:
+          type: string
+        description:
+          type: string
+          nullable: true
+        content:
+          type: string
+      required:
+      - name
+      - content
+    UpdateGenerationProfileDto:
+      type: object
+      properties:
+        name:
+          type: string
+          nullable: true
+        description:
+          type: string
+          nullable: true
+        content:
+          type: string
+          nullable: true
+    CreateKnowledgeDocumentDto:
+      type: object
+      properties:
+        name:
+          type: string
+          maxLength: 200
+        description:
+          type: string
+          maxLength: 500
+          nullable: true
+        content:
+          type: string
+          maxLength: 200000
+          nullable: true
+      required:
+      - name
+    UpdateKnowledgeDocumentDto:
+      type: object
+      properties:
+        name:
+          type: string
+          maxLength: 200
+          nullable: true
+        description:
+          type: string
+          maxLength: 500
+          nullable: true
+        content:
+          type: string
+          maxLength: 200000
+          nullable: true
+    CreateTestSuiteDto:
+      type: object
+      properties:
+        name:
+          type: string
+        description:
+          type: string
+          nullable: true
+        position:
+          type: integer
+          nullable: true
+        githubInstallationId:
+          type: string
+          nullable: true
+        githubRepoUrl:
+          type: string
+          nullable: true
+        githubRepoOwner:
+          type: string
+          nullable: true
+        githubRepoName:
+          type: string
+          nullable: true
+        defaultBranch:
+          type: string
+          nullable: true
+        workflowFile:
+          type: string
+          nullable: true
+        bambooPlanUrl:
+          type: string
+          nullable: true
+        bambooBuildUrl:
+          type: string
+          nullable: true
+        bitbucketUrl:
+          type: string
+          nullable: true
+      required:
+      - name
+    UpdateTestSuiteDto:
+      $ref: '#/components/schemas/CreateTestSuiteDto'
+    CompleteGithubConnectDto:
+      type: object
+      properties:
+        state:
+          type: string
+        installationId:
+          type: string
+        githubRepoOwner:
+          type: string
+          nullable: true
+        githubRepoName:
+          type: string
+          nullable: true
+        githubRepoUrl:
+          type: string
+          nullable: true
+        defaultBranch:
+          type: string
+          nullable: true
+        workflowFile:
+          type: string
+          nullable: true
+      required:
+      - state
+      - installationId
+    ValidateGithubSuiteDto:
+      type: object
+      properties:
+        githubInstallationId:
+          type: string
+          nullable: true
+        githubRepoOwner:
+          type: string
+          nullable: true
+        githubRepoName:
+          type: string
+          nullable: true
+        githubRepoUrl:
+          type: string
+          nullable: true
+        defaultBranch:
+          type: string
+          nullable: true
+        workflowFile:
+          type: string
+          nullable: true
+    StartGithubConnectDto:
+      type: object
+      properties:
+        githubRepoOwner:
+          type: string
+          nullable: true
+        githubRepoName:
+          type: string
+          nullable: true
+    CucumberImportBodyDto:
+      type: object
+      properties:
+        cucumberProjectId:
+          type: string
+        scenarios:
+          type: array
+          items:
+            $ref: '#/components/schemas/CucumberScenario'
+        targetFolderId:
+          type: integer
+      required:
+      - cucumberProjectId
+      - scenarios
+      - targetFolderId
+    CucumberSkipDto:
+      type: object
+      properties:
+        cucumberProjectId:
+          type: string
+          maxLength: 255
+        entityType:
+          type: string
+          enum:
+          - folder
+          - scenario
+        entityId:
+          type: string
+          maxLength: 255
+        reason:
+          type: string
+          maxLength: 2000
+          nullable: true
+      required:
+      - cucumberProjectId
+      - entityType
+      - entityId
+    CreateScheduleDto:
+      type: object
+      properties:
+        name:
+          type: string
+        jobType:
+          type: string
+        payload:
+          type: object
+          nullable: true
+        cronExpression:
+          type: string
+        timezone:
+          type: string
+          nullable: true
+        isEnabled:
+          type: boolean
+          nullable: true
+        projectId:
+          type: integer
+          nullable: true
+      required:
+      - name
+      - jobType
+      - cronExpression
+    UpdateScheduleDto:
+      $ref: '#/components/schemas/CreateScheduleDto'
+    CreatePromptVersionDto:
+      type: object
+      properties:
+        label:
+          type: string
+          minLength: 1
+          maxLength: 50
+      required:
+      - label
+    UpdatePromptBlockDto:
+      type: object
+      properties:
+        content:
+          type: string
+      required:
+      - content

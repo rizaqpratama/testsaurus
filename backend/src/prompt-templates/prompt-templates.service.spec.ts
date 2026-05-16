@@ -17,27 +17,27 @@ describe('PromptTemplatesService', () => {
   let service: PromptTemplatesService;
 
   const versionRepo = {
-    count: jest.fn(),
-    create: jest.fn(),
-    save: jest.fn(),
-    find: jest.fn(),
-    findOne: jest.fn(),
-    remove: jest.fn(),
-    update: jest.fn(),
+    count: vi.fn(),
+    create: vi.fn(),
+    save: vi.fn(),
+    find: vi.fn(),
+    findOne: vi.fn(),
+    remove: vi.fn(),
+    update: vi.fn(),
   };
 
   const blockRepo = {
-    create: jest.fn(),
-    save: jest.fn(),
-    findOne: jest.fn(),
+    create: vi.fn(),
+    save: vi.fn(),
+    findOne: vi.fn(),
   };
 
   const dataSource = {
-    transaction: jest.fn(),
+    transaction: vi.fn(),
   };
 
   beforeEach(async () => {
-    jest.clearAllMocks();
+    vi.clearAllMocks();
 
     const module: TestingModule = await Test.createTestingModule({
       providers: [
@@ -165,11 +165,11 @@ describe('PromptTemplatesService', () => {
       const version = makeVersion({ id: 5 });
       versionRepo.findOne.mockResolvedValue(version);
       dataSource.transaction.mockImplementation(async (fn) => {
-        const execute = jest.fn().mockResolvedValue(undefined);
-        const set = jest.fn().mockReturnValue({ execute });
-        const updateQb = jest.fn().mockReturnValue({ set });
-        const createQueryBuilder = jest.fn().mockReturnValue({ update: updateQb });
-        const update = jest.fn().mockResolvedValue(undefined);
+        const execute = vi.fn().mockResolvedValue(undefined);
+        const set = vi.fn().mockReturnValue({ execute });
+        const updateQb = vi.fn().mockReturnValue({ set });
+        const createQueryBuilder = vi.fn().mockReturnValue({ update: updateQb });
+        const update = vi.fn().mockResolvedValue(undefined);
         const em = { createQueryBuilder, update };
         await fn(em);
         expect(createQueryBuilder).toHaveBeenCalledTimes(1);
@@ -191,10 +191,10 @@ describe('PromptTemplatesService', () => {
         fn({
           createQueryBuilder: () => ({
             update: () => ({
-              set: () => ({ execute: jest.fn().mockResolvedValue(undefined) }),
+              set: () => ({ execute: vi.fn().mockResolvedValue(undefined) }),
             }),
           }),
-          update: jest.fn().mockResolvedValue(undefined),
+          update: vi.fn().mockResolvedValue(undefined),
         }),
       );
 

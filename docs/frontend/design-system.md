@@ -8,15 +8,15 @@
 
 | Tool | Usage |
 |---|---|
-| **Tailwind CSS 3.4** | Primary styling — utility classes only |
-| **CVA** (`class-variance-authority`) | Variant logic for UI components |
+| **Tailwind CSS 3.4** | Utility classes, but **all colors use CSS custom properties** — never raw Tailwind color literals |
+| **CSS Custom Properties** | All color, radius, and spacing tokens live in `frontend/src/app/globals.css` |
+| **CVA** (`class-variance-authority`) | Variant logic for Button |
 | **`cn()`** from `@/lib/utils` | Class merging (`clsx` + `tailwind-merge`) |
 | **Radix UI** (`radix-ui` package) | Headless component primitives |
 | **`lucide-react`** | All icons |
-| **Geist** (via `next/font/google`) | Application font (`--font-sans`) |
+| **Inter** (via `next/font/google`) | Application font (`--font-sans` / `--font-inter`) |
 
-- MUST NOT use CSS modules, styled-components, or Sass.
-- Inline `style={}` is allowed **only** for dynamic runtime values (e.g., tag colors computed at runtime).
+- MUST NOT use raw Tailwind color literals (`text-gray-*`, `bg-gray-*`, `border-gray-*`, `bg-primary`, `text-foreground`, etc.) — use CSS custom properties instead.
 - MUST NOT import `@radix-ui/react-*` sub-packages — use the unified `radix-ui` package.
 - `cn()` exists in both `@/lib/cn` and `@/lib/utils` (identical). PREFER `@/lib/utils` for new code.
 
@@ -24,41 +24,93 @@
 
 ## 2. Color Tokens
 
-All colors MUST use semantic CSS variable tokens, not raw Tailwind color literals. The tokens are defined in `frontend/src/app/globals.css` and automatically switch between light and dark mode.
+All colors use CSS custom properties defined in `frontend/src/app/globals.css`. They switch between light and dark mode when the `.dark` class is applied to `<html>`.
 
-### Semantic Tokens (canonical — use these)
+### Brand & Accent
 
-| Tailwind class | Use for |
-|---|---|
-| `bg-background` / `text-foreground` | Page background, primary body text |
-| `bg-primary` / `text-primary-foreground` | Primary action buttons, key UI elements |
-| `bg-secondary` / `text-secondary-foreground` | Secondary buttons, subtle containers |
-| `bg-muted` / `text-muted-foreground` | Disabled backgrounds, placeholders, captions, helper text |
-| `bg-accent` / `text-accent-foreground` | Hover states, active row highlights |
-| `text-destructive` / `bg-destructive` | Delete actions, errors, critical alerts |
-| `border-border` | All dividers, container borders |
-| `border-input` / `bg-input` | Form field borders and backgrounds |
-| `ring-ring` | Focus rings |
-| `bg-card` / `text-card-foreground` | Card/panel surfaces |
-| `bg-popover` / `text-popover-foreground` | Dropdown menus, tooltips |
+| Variable | Light | Dark | Use |
+|---|---|---|---|
+| `--primary` | `#f54e00` | `#f54e00` | Primary CTA (Cursor Orange) |
+| `--primary-active` | `#d04200` | `#d04200` | CTA press state |
+| `--on-primary` | `#ffffff` | `#ffffff` | Text on primary |
 
-### Brand Palette (accents only)
+### Surface Scale
 
-`brand-50` through `brand-800` (purple/indigo: `brand-500 = #6366f1`). Use for brand highlights, active nav indicators, and link colors — not for general UI.
+| Variable | Light | Dark | Use |
+|---|---|---|---|
+| `--canvas` | `#f7f7f4` | `#26251e` | Page background |
+| `--canvas-soft` | `#fafaf7` | `#322c26` | IDE pane backgrounds |
+| `--surface-card` | `#ffffff` | `#3a352d` | Card surfaces |
+| `--surface-strong` | `#e6e5e0` | `#3a352d` | Badges, tag pills |
+| `--surface-100` | `#f7f7f4` | `#3a352d` | Legacy surface |
+| `--surface-200` | `#f2f1ed` | `#322c26` | Legacy surface |
+| `--surface-300` | `#ebeae5` | `#2a2520` | Legacy surface |
+| `--surface-400` | `#e6e5e0` | `#26251e` | Legacy surface |
+| `--surface-500` | `#e1e0db` | `#1e1b17` | Legacy surface |
+
+### Hairlines (dividers, borders)
+
+| Variable | Light | Dark | Use |
+|---|---|---|---|
+| `--hairline` | `#e6e5e0` | `rgba(242,241,237,0.1)` | Default divider |
+| `--hairline-soft` | `#efeee8` | `rgba(242,241,237,0.06)` | Subtle divider |
+| `--hairline-strong` | `#cfcdc4` | `rgba(242,241,237,0.55)` | Panel outline |
+| `--border-primary` | `oklab(...) 0.1` | `rgba(...) 0.1` | Primary border |
+| `--border-medium` | `oklab(...) 0.2` | `rgba(...) 0.2` | Medium border |
+| `--border-strong` | `rgba(38,37,30,0.55)` | `rgba(242,241,237,0.55)` | Strong border |
+| `--border-solid` | `#26251e` | `#f2f1ed` | Solid border |
+
+### Text
+
+| Variable | Light | Dark | Use |
+|---|---|---|---|
+| `--ink` | `#26251e` | `#f2f1ed` | Display, headings, emphasis |
+| `--body` | `#5a5852` | `#a09c92` | Running text |
+| `--body-strong` | `#26251e` | `#f2f1ed` | Bold body text |
+| `--muted` | `#807d72` | `#807d72` | Subdued text |
+| `--muted-soft` | `#a09c92` | `#5a5852` | Disabled text |
+| `--muted-foreground` | `rgba(38,37,30,0.55)` | `rgba(242,241,237,0.55)` | Muted foreground |
+
+### Semantic
+
+| Variable | Light | Dark | Use |
+|---|---|---|---|
+| `--semantic-error` | `#cf2d56` | `#cf2d56` | Errors, destructive |
+| `--semantic-success` | `#1f8a65` | `#1f8a65` | Success indicators |
+| `--destructive` | `#cf2d56` | `#cf2d56` | Legacy destructive |
+| `--color-error` | `#cf2d56` | `#cf2d56` | Legacy error |
+| `--color-success` | `#1f8a65` | `#1f8a65` | Legacy success |
+
+### Timeline (AI action stages — only in agent visualizations)
+
+| Variable | Value | Use |
+|---|---|---|
+| `--timeline-thinking` | `#dfa88f` | "Thinking" stage |
+| `--timeline-grep` | `#9fc9a2` | "Grepping" stage |
+| `--timeline-read` | `#9fbbe0` | "Reading" stage |
+| `--timeline-edit` | `#c0a8dd` | "Editing" stage |
+| `--timeline-done` | `#c08532` | "Done" stage |
+
+### How to use
+
+Use CSS custom properties directly in `style={{}}` or in Tailwind arbitrary syntax `[]`:
+
+```tsx
+// Component styles using CSS vars
+className="bg-[var(--surface-card)] text-[var(--ink)] border-[var(--border-primary)]"
+
+// Error banner
+className="bg-[var(--destructive)]/10 border border-[var(--destructive)]/30 text-[var(--destructive)]"
+
+// Dark-mode aware (the .dark class handles switching automatically)
+className="bg-[var(--canvas)] text-[var(--ink)]"
+```
 
 ### Rules
 
-- MUST NOT use raw gray literals (`text-gray-*`, `bg-gray-*`, `border-gray-*`) in new code.
-- Existing raw-gray usage in `MetadataEditor`, `TestCaseForm`, `EmptyState`, `TagSelector`, `InputField`, `Spinner`, `ConfirmDialog` is legacy — migrate to semantic tokens when touching those files.
-- **Exception allowed:** `ColorBadge` uses `style={{ backgroundColor: color + '20', color }}` for dynamic tag colors. This is intentional.
-
-### Opacity Modifiers
-
-Tailwind opacity modifiers work with all semantic tokens:
-```tsx
-className="bg-destructive/10 border border-destructive/30 text-destructive"  // error banner
-className="bg-muted/50"                                                        // subtle bg
-```
+- MUST NOT use raw Tailwind color literals in new code (`text-gray-*`, `bg-gray-*`, `bg-primary`, `text-foreground`, etc.).
+- **Exception:** `ColorBadge` uses `style={{ backgroundColor: color + '20', color }}` for dynamic tag colors.
+- Timeline colors (`--timeline-*`) are scoped to in-product agent visualizations only.
 
 ---
 
@@ -396,7 +448,7 @@ export default function XyzForm({ projectId, item, onSuccess, onCancel }: XyzFor
   return (
     <form onSubmit={handleSubmit} className="flex flex-col gap-4">
       {error && (
-        <div className="bg-destructive/10 border border-destructive/30 text-destructive text-sm px-4 py-3 rounded-md">
+        <div className="bg-[var(--destructive)]/10 border border-[var(--destructive)]/30 text-[var(--destructive)] text-sm px-4 py-3 rounded-md">
           {error}
         </div>
       )}
@@ -407,7 +459,7 @@ export default function XyzForm({ projectId, item, onSuccess, onCancel }: XyzFor
         placeholder="Enter name..."
         autoFocus
       />
-      <div className="flex justify-end gap-2 pt-2 border-t border-border">
+      <div className="flex justify-end gap-2 pt-2 border-t border-[var(--border)]">
         <Button type="button" variant="secondary" size="sm" onClick={onCancel} disabled={loading}>
           Cancel
         </Button>
@@ -426,10 +478,10 @@ export default function XyzForm({ projectId, item, onSuccess, onCancel }: XyzFor
 - MUST call `setLoading(false)` in `finally` — never in try or catch alone.
 - MUST clear stale error (`setError('')`) before the try block on re-submit.
 - MUST use `err: any` in catch — backend errors surface via `ApiError` with `.message`.
-- Error banner MUST use `bg-destructive/10 border border-destructive/30 text-destructive`. MUST NOT use `bg-red-50 text-red-700`.
+- Error banner MUST use `bg-[var(--destructive)]/10 border border-[var(--destructive)]/30 text-[var(--destructive)]`.
 - Cancel button: `variant="secondary" size="sm"`.
 - Submit button: default variant, shows inline `<Spinner className="w-4 h-4" />` + label text during loading.
-- Footer: `flex justify-end gap-2 pt-2 border-t border-border`.
+- Footer: `flex justify-end gap-2 pt-2 border-t border-[var(--border)]`.
 - MUST NOT use `window.alert()` or `window.confirm()` for any user feedback.
 
 ---
@@ -443,8 +495,8 @@ export default function XyzForm({ projectId, item, onSuccess, onCancel }: XyzFor
 </div>
 
 // Skeleton placeholder (for list items loading)
-<div className="animate-pulse bg-muted rounded-md h-8 w-full" />
-<div className="animate-pulse bg-muted rounded-md h-4 w-2/3 mt-2" />
+<div className="animate-pulse bg-[var(--surface-400)] rounded-md h-8 w-full" />
+<div className="animate-pulse bg-[var(--surface-400)] rounded-md h-4 w-2/3 mt-2" />
 
 // Inline button loading
 <Button disabled={loading}>
@@ -454,7 +506,7 @@ export default function XyzForm({ projectId, item, onSuccess, onCancel }: XyzFor
 // GherkinEditor lazy load placeholder (required with dynamic import)
 dynamic(() => import('@/components/editor/GherkinEditor'), {
   ssr: false,
-  loading: () => <div className="h-96 bg-muted rounded-md animate-pulse" />,
+  loading: () => <div className="h-96 bg-[var(--surface-400)] rounded-md animate-pulse" />,
 })
 ```
 
@@ -466,7 +518,7 @@ dynamic(() => import('@/components/editor/GherkinEditor'), {
 // Page-level data fetch error (render inline, not modal)
 if (fetchError) {
   return (
-    <div className="text-sm text-destructive px-4 py-3 rounded-md bg-destructive/10 border border-destructive/30">
+    <div className="text-sm text-[var(--destructive)] px-4 py-3 rounded-md bg-[var(--destructive)]/10 border border-[var(--destructive)]/30">
       {fetchError}
     </div>
   );
@@ -590,8 +642,8 @@ export default function MultiStepModal({ open, onClose }: Props) {
 - `openTab({ title, path, projectId, type })` — for pages that open in the tab bar.
 - `openSplitView(testCaseId)` / `closeSplitView()` — only for test case detail preview panel.
 
-**Persisted across page reload:** `activeProjectId`, `sidebarCollapsed`, `tabs`, `activeTabId`.
-**Not persisted (reset on reload):** `currentUser`, `userReady`, `currentProjectScopes`, `activeModal`, `modalPayload`, `splitView`.
+**Persisted across page reload:** `activeProjectId`, `sidebarCollapsed`, `selectedTestSuiteIds`, `tabs`, `activeTabId`.
+**Not persisted (reset on reload):** `currentUser`, `userReady`, `currentProjectScopes`, `activeModal`, `modalPayload`, `splitView`, `foldersVersion`, `testSuitesVersion`.
 
 ---
 
@@ -662,17 +714,17 @@ export const widgetsApi = {
 
 Dark mode is class-based (`darkMode: 'class'` in Tailwind config). The `.dark` class on `<html>` switches all CSS variable values.
 
-- **Semantic tokens automatically handle dark mode** — `bg-background`, `text-foreground`, `border-border`, etc. flip to dark values without any `dark:` prefix.
-- Use `dark:` prefix only when using non-semantic values or for specific overrides.
+- CSS custom properties automatically handle dark mode — `--canvas`, `--ink`, `--surface-card`, etc. flip to dark values when `.dark` is applied.
+- Use `dark:` prefix only when using non-CSS-var values or for specific overrides.
 - MUST NOT remove the inline `<script>` in `frontend/src/app/layout.tsx` — it reads `localStorage['theme']` before first paint to prevent flash of wrong theme.
 - Dark mode toggle writes to `localStorage['theme']` and adds/removes `.dark` class on `<html>`.
 
 ```tsx
-// Semantic tokens — dark mode handled automatically (PREFERRED)
-className="bg-background text-foreground border-border"
+// CSS vars — dark mode handled automatically (PREFERRED)
+className="bg-[var(--canvas)] text-[var(--ink)] border-[var(--border)]"
 
-// Manual dark: overrides — only when semantic tokens don't apply
-className="text-gray-700 dark:text-gray-300"  // legacy pattern, migrate to text-foreground
+// Manual dark: overrides — only when CSS vars don't apply
+className="dark:text-[var(--muted-soft)]"  // example override
 ```
 
 ---
@@ -690,7 +742,7 @@ className="text-gray-700 dark:text-gray-300"  // legacy pattern, migrate to text
 import dynamic from 'next/dynamic';
 const GherkinEditor = dynamic(() => import('@/components/editor/GherkinEditor'), {
   ssr: false,
-  loading: () => <div className="h-96 bg-muted rounded-md animate-pulse" />,
+  loading: () => <div className="h-96 bg-[var(--surface-400)] rounded-md animate-pulse" />,
 });
 ```
 
@@ -764,7 +816,7 @@ import { TrashIcon, PlusIcon, ChevronDownIcon, XIcon } from 'lucide-react';
 6. **`window.alert()` / `window.confirm()`** — use `ConfirmDialog` for confirmations, error banners for errors.
 7. **`any`-typed props** — all props interfaces must be fully typed.
 8. **Importing from `@testsaurus/shared` directly** — always use `@/types`.
-9. **Raw gray literals in new code** — `text-gray-*`, `bg-gray-*`, `border-gray-*` are legacy.
+9. **Raw Tailwind color literals in new code** — use CSS custom properties (`bg-[var(--canvas)]`, `text-[var(--ink)]`, `border-[var(--border)]`) instead of `bg-gray-*`, `bg-primary`, `text-foreground`, etc.
 10. **`'use client'` on server page entry points** — breaks server-side data fetching.
 11. **New Zustand stores** — all global state goes in the single store in `store/index.ts`.
 12. **Custom SVG spinners** — use `<Spinner />` from `@/components/ui/Spinner`.

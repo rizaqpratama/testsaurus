@@ -20,24 +20,24 @@ const mockUser = (isSuperAdmin = false): User =>
   ({ id: 5, email: 't@t.com', name: 'T', auth0Sub: 'auth0|1', isSuperAdmin, picture: null, jiraToken: null, jiraBaseUrl: null, confluenceToken: null, confluenceBaseUrl: null, confluenceEmail: null, createdAt: new Date(), updatedAt: new Date(), projectMembers: [] } as User);
 
 const sharedQueryBuilder = {
-  leftJoinAndSelect: jest.fn().mockReturnThis(),
-  leftJoin: jest.fn().mockReturnThis(),
-  andWhere: jest.fn().mockReturnThis(),
-  where: jest.fn().mockReturnThis(),
-  orderBy: jest.fn().mockReturnThis(),
-  skip: jest.fn().mockReturnThis(),
-  take: jest.fn().mockReturnThis(),
-  getManyAndCount: jest.fn().mockResolvedValue([[], 0]),
+  leftJoinAndSelect: vi.fn().mockReturnThis(),
+  leftJoin: vi.fn().mockReturnThis(),
+  andWhere: vi.fn().mockReturnThis(),
+  where: vi.fn().mockReturnThis(),
+  orderBy: vi.fn().mockReturnThis(),
+  skip: vi.fn().mockReturnThis(),
+  take: vi.fn().mockReturnThis(),
+  getManyAndCount: vi.fn().mockResolvedValue([[], 0]),
 };
 
 const makeRepo = () => ({
-  find: jest.fn(),
-  findOne: jest.fn(),
-  save: jest.fn(),
-  remove: jest.fn(),
-  create: jest.fn((d) => d),
-  findByIds: jest.fn(),
-  createQueryBuilder: jest.fn(() => ({ ...sharedQueryBuilder })),
+  find: vi.fn(),
+  findOne: vi.fn(),
+  save: vi.fn(),
+  remove: vi.fn(),
+  create: vi.fn((d) => d),
+  findByIds: vi.fn(),
+  createQueryBuilder: vi.fn(() => ({ ...sharedQueryBuilder })),
 });
 
 describe('TestCasesService', () => {
@@ -46,25 +46,25 @@ describe('TestCasesService', () => {
   let metaRepo: ReturnType<typeof makeRepo>;
   let tagRepo: ReturnType<typeof makeRepo>;
   let folderRepo: ReturnType<typeof makeRepo>;
-  let dataSource: { transaction: jest.Mock; getRepository: jest.Mock };
-  let cache: { get: jest.Mock; set: jest.Mock; del: jest.Mock };
-  let embeddingService: { scheduleEmbed: jest.Mock; isEnabled: jest.Mock };
-  let semanticSearchService: { isEnabled: jest.Mock };
-  let auditLog: { log: jest.Mock };
+  let dataSource: { transaction: vi.Mock; getRepository: vi.Mock };
+  let cache: { get: vi.Mock; set: vi.Mock; del: vi.Mock };
+  let embeddingService: { scheduleEmbed: vi.Mock; isEnabled: vi.Mock };
+  let semanticSearchService: { isEnabled: vi.Mock };
+  let auditLog: { log: vi.Mock };
 
   beforeEach(async () => {
     repo = makeRepo();
     metaRepo = makeRepo();
     tagRepo = makeRepo();
     folderRepo = makeRepo();
-    cache = { get: jest.fn(), set: jest.fn().mockResolvedValue(undefined), del: jest.fn().mockResolvedValue(undefined) };
+    cache = { get: vi.fn(), set: vi.fn().mockResolvedValue(undefined), del: vi.fn().mockResolvedValue(undefined) };
     dataSource = {
-      transaction: jest.fn(),
-      getRepository: jest.fn().mockReturnValue({ find: jest.fn().mockResolvedValue([]) }),
+      transaction: vi.fn(),
+      getRepository: vi.fn().mockReturnValue({ find: vi.fn().mockResolvedValue([]) }),
     };
-    embeddingService = { scheduleEmbed: jest.fn(), isEnabled: jest.fn().mockReturnValue(false) };
-    semanticSearchService = { isEnabled: jest.fn().mockReturnValue(false) };
-    auditLog = { log: jest.fn() };
+    embeddingService = { scheduleEmbed: vi.fn(), isEnabled: vi.fn().mockReturnValue(false) };
+    semanticSearchService = { isEnabled: vi.fn().mockReturnValue(false) };
+    auditLog = { log: vi.fn() };
 
     const module: TestingModule = await Test.createTestingModule({
       providers: [
@@ -160,7 +160,7 @@ describe('TestCasesService', () => {
 
   describe('search() — global search', () => {
     it('returns empty for non-super-admin with no project memberships', async () => {
-      dataSource.getRepository.mockReturnValue({ find: jest.fn().mockResolvedValue([]) });
+      dataSource.getRepository.mockReturnValue({ find: vi.fn().mockResolvedValue([]) });
 
       const result = await service.search({}, mockUser(false)) as any;
 

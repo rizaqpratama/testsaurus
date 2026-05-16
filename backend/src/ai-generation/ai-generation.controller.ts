@@ -15,6 +15,7 @@ import { UsersService } from '../users/users.service';
 import { RequireScope } from '../common/decorators/require-scope.decorator';
 import { Scope } from '../common/scopes';
 import { UserThrottlerGuard } from '../common/guards/user-throttler.guard';
+import { User } from '../users/user.entity';
 
 @Controller()
 @UseGuards(UserThrottlerGuard)
@@ -37,32 +38,51 @@ export class AiGenerationController {
   @RequireScope(Scope.WRITE_TEST_CASES)
   generate(
     @Param('projectId', ParseIntPipe) projectId: number,
-    @Body() body: { acText: string; ticketRef?: string; profileId?: number; folderId?: number },
+    @Req() req: { user: User },
+    @Body() body: { acText: string; ticketRef?: string; profileId?: number; folderId?: number; modelCardId?: number },
   ) {
-    return this.aiService.generateFromAC({ projectId, acText: body.acText, ticketRef: body.ticketRef, profileId: body.profileId, folderId: body.folderId });
+    return this.aiService.generateFromAC({
+      projectId,
+      userId: req.user.id,
+      acText: body.acText,
+      ticketRef: body.ticketRef,
+      profileId: body.profileId,
+      folderId: body.folderId,
+      modelCardId: body.modelCardId,
+    });
   }
 
   @Post('projects/:projectId/ai/generate-from-jira')
   @RequireScope(Scope.WRITE_TEST_CASES)
   async generateFromJira(
     @Param('projectId', ParseIntPipe) projectId: number,
-    @Body() body: { ticketId: string; profileId?: number },
-    @Req() req: any,
+    @Body() body: { ticketId: string; profileId?: number; modelCardId?: number },
+    @Req() req: { user: User },
   ) {
     const jiraCreds = await this.resolveJiraCreds(req.user?.id);
-    return this.aiService.generateFromJira({ projectId, ticketId: body.ticketId, profileId: body.profileId, jiraCreds });
+    return this.aiService.generateFromJira({
+      projectId,
+      userId: req.user.id,
+      ticketId: body.ticketId,
+      profileId: body.profileId,
+      modelCardId: body.modelCardId,
+      jiraCreds,
+    });
   }
 
   @Post('projects/:projectId/ai/generate-profile-suggestion')
   @RequireScope(Scope.WRITE_TEST_CASES)
   generateProfileSuggestion(
     @Param('projectId', ParseIntPipe) projectId: number,
-    @Body() body: { prompt: string; folderId?: number },
+    @Req() req: { user: User },
+    @Body() body: { prompt: string; folderId?: number; modelCardId?: number },
   ) {
     return this.aiService.generateProfileSuggestion({
       projectId,
+      userId: req.user.id,
       prompt: body.prompt,
       folderId: body.folderId,
+      modelCardId: body.modelCardId,
     });
   }
 

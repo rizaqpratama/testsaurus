@@ -1,26 +1,41 @@
 # Implementation Plan
 
-RequestFeedback = true
+RequestFeedback: true
 
-## Issue Summary
-Activating a prompt version from `/admin/prompts` triggers a transaction rollback in `PromptTemplatesService.activateVersion`.
+## Objective
+Add meaningful unit test coverage in `frontend/src/components/projects` by testing `ProjectForm` and core `ProjectGeneralSettings` behaviors.
 
-## Likely Root Cause
-`em.update(PromptVersion, {}, { isActive: false })` uses an empty criteria object. In current TypeORM behavior this can raise an error (empty criteria not allowed), so the transaction rolls back before the target version is activated.
+## Findings
+- `ProjectForm.tsx` has straightforward form logic with deterministic API branches and validation.
+- `ProjectGeneralSettings.tsx` contains high-value flows: load, save validation/normalization, delete confirmation guard, and delete side effects.
+- Existing test setup supports mocking `next/navigation`, API clients, and store selectors.
+- `ConfirmDialog` uses `data-testid` hooks, which makes delete-confirm assertions stable.
 
-## Proposed Changes
-1. Update activation logic to deactivate all rows using a query builder update (safe full-table update) inside the transaction instead of repository `update` with empty criteria.
-2. Keep target activation as scoped update by `id`.
-3. Add/adjust unit test assertions for `activateVersion` to verify both updates are called as intended and prevent regressions.
+## Execution Plan
+1. Add `frontend/src/components/projects/ProjectForm.test.tsx` covering:
+1. required name validation blocks submit
+2. create flow (`projectsApi.create`) payload includes `tcPrefix` and selected color
+3. update flow (`projectsApi.update`) for existing project
+4. API failure renders error
+5. cancel calls `onCancel`
+2. Add `frontend/src/components/projects/ProjectGeneralSettings.test.tsx` covering:
+1. initial loading then project data render via `projectsApi.get`
+2. save validation for empty name
+3. save with normalized `tcPrefix` and success message
+4. delete guard requires exact project name
+5. successful delete triggers `projectsApi.delete`, `setActiveProject(null)`, `refreshProjects`, `router.push('/projects')`, and `router.refresh()`
+3. Run targeted frontend tests for both files.
 
-## Files To Modify
-- `backend/src/prompt-templates/prompt-templates.service.ts`
-- `backend/src/prompt-templates/prompt-templates.service.spec.ts`
-- `task.md` (progress tracking after approval)
+## Scope
+- Add: `frontend/src/components/projects/ProjectForm.test.tsx`
+- Add: `frontend/src/components/projects/ProjectGeneralSettings.test.tsx`
+- No production component changes planned.
 
-## Validation Plan
-- Run backend unit test file for prompt templates service.
-- Optionally run a focused backend dev check for prompt activation endpoint behavior.
+## Validation
+- Command: `npm.cmd run test --workspace=frontend -- ProjectForm.test.tsx ProjectGeneralSettings.test.tsx`
+- Success criteria:
+1. Both new test files pass.
+2. Assertions cover key validation, API branching, normalization, and delete flow side effects.
 
 ## Trade-offs
-- Query-builder full-table update is explicit and compatible, but still updates all rows each activation (acceptable for this small admin-managed table).
+- This pass intentionally skips deeply nested settings components (`ProjectMembersSettings`, `ProjectScheduleSettings`, `ProjectPlansAndWorkflowsSettings`) to keep runtime and brittleness low while covering critical user flows first.

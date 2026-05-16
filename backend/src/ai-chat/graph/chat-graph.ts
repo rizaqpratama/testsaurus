@@ -2,11 +2,16 @@ import { StateGraph, START, END, interrupt, BaseCheckpointSaver } from '@langcha
 import { AIMessage, SystemMessage, ToolMessage, BaseMessage } from '@langchain/core/messages';
 import { LangGraphRunnableConfig } from '@langchain/langgraph';
 import { StructuredTool } from '@langchain/core/tools';
-import { ChatGoogleGenerativeAI } from '@langchain/google-genai';
+import { BaseChatModel } from '@langchain/core/language_models/chat_models';
 import { ChatAnnotation, ChatState } from './chat-state';
 import { INTERRUPT_MARKER, ToolSideEffects } from './chat-tools';
 import { MessageReference, KnowledgeReference } from '../ai-chat-message.entity';
-import { FolderOption, PendingProposalsPayload, PendingTestCaseUpdatePayload, PendingTestRunPayload } from '../ai-chat.service';
+import {
+  FolderOption,
+  PendingProposalsPayload,
+  PendingTestRunPayload,
+  PendingTestCaseUpdatePayload,
+} from '../ai-chat.service';
 
 /**
  * Parse the JSON envelope returned by every tool.
@@ -23,20 +28,19 @@ function parseToolResult(raw: string): { output: string } & ToolSideEffects {
 
 export function buildChatGraph(
   tools: StructuredTool[],
-  llm: ChatGoogleGenerativeAI,
-  checkpointer?: BaseCheckpointSaver,
+  checkpointer: BaseCheckpointSaver | undefined,
+  resolveChatModel: (config: LangGraphRunnableConfig) => Promise<BaseChatModel>,
 ) {
-  const modelWithTools = llm.bindTools(tools);
   const toolsByName = new Map(tools.map((t) => [t.name, t]));
 
-  // ── Node: call_model ──────────────────────────────────────────────────────
-  async function callModel(state: ChatState): Promise<Partial<ChatState>> {
+  async function callModel(state: ChatState, config: LangGraphRunnableConfig): Promise<Partial<ChatState>> {
+    const llm = await resolveChatModel(config);
+    const modelWithTools = llm.bindTools(tools);
     const systemMsg = new SystemMessage(state.systemPrompt);
     const response = await modelWithTools.invoke([systemMsg, ...state.messages]);
     return { messages: [response] };
   }
 
-  // ── Node: run_tools ───────────────────────────────────────────────────────
   async function runTools(
     state: ChatState,
     config: LangGraphRunnableConfig,
@@ -102,7 +106,6 @@ export function buildChatGraph(
     return updates;
   }
 
-  // ── Conditional edge ──────────────────────────────────────────────────────
   function shouldContinue(state: ChatState): 'run_tools' | typeof END {
     const last = state.messages[state.messages.length - 1] as AIMessage;
     if (last?.tool_calls?.length) return 'run_tools';

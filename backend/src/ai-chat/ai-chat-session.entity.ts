@@ -10,6 +10,7 @@ import {
 } from 'typeorm';
 import { Project } from '../projects/project.entity';
 import { User } from '../users/user.entity';
+import { LlmModelCard } from '../llm-model-cards/llm-model-card.entity';
 import { AiChatMessage } from './ai-chat-message.entity';
 
 @Entity('ai_chat_sessions')
@@ -33,6 +34,13 @@ export class AiChatSession {
 
   @Column({ nullable: true, length: 200 })
   title: string | null;
+
+  @Column({ type: 'int', nullable: true })
+  selectedModelCardId: number | null;
+
+  @ManyToOne(() => LlmModelCard, { onDelete: 'SET NULL', nullable: true })
+  @JoinColumn({ name: 'selectedModelCardId' })
+  selectedModelCard: LlmModelCard | null;
 
   @OneToMany(() => AiChatMessage, (m) => m.session, { cascade: true })
   messages: AiChatMessage[];

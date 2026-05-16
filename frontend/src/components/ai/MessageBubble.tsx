@@ -90,6 +90,17 @@ export default function MessageBubble({
         )}
       </div>
 
+      {!isUser && (message.usedLlmProvider || message.usedLlmModelCardLabel) && (
+        <p className="mt-1 max-w-full px-0.5 text-[11px] text-[var(--muted-foreground)]">
+          {[
+            message.usedLlmProvider ? message.usedLlmProvider.replace(/_/g, ' ') : null,
+            message.usedLlmModelCardLabel || null,
+          ]
+            .filter(Boolean)
+            .join(' · ')}
+        </p>
+      )}
+
       {!isUser && message.references && message.references.length > 0 && (
         <div className="mt-1 w-full">
           <ReferenceChips

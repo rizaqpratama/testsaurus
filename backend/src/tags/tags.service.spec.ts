@@ -9,15 +9,15 @@ const mockTag = (overrides: Partial<Tag> = {}): Tag =>
 
 describe('TagsService', () => {
   let service: TagsService;
-  let repo: { find: jest.Mock; findOne: jest.Mock; save: jest.Mock; remove: jest.Mock; create: jest.Mock };
+  let repo: { find: vi.Mock; findOne: vi.Mock; save: vi.Mock; remove: vi.Mock; create: vi.Mock };
 
   beforeEach(async () => {
     repo = {
-      find: jest.fn(),
-      findOne: jest.fn(),
-      save: jest.fn(),
-      remove: jest.fn(),
-      create: jest.fn((d) => d),
+      find: vi.fn(),
+      findOne: vi.fn(),
+      save: vi.fn(),
+      remove: vi.fn(),
+      create: vi.fn((d) => d),
     };
 
     const module: TestingModule = await Test.createTestingModule({

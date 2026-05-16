@@ -4,6 +4,10 @@ import type { ProposedTestCase } from '../ai-generation.service';
 
 export const GenerationAnnotation = Annotation.Root({
   projectId: Annotation<number>(),
+  /** User invoking generation — required for model card / BYOK resolution. */
+  actorUserId: Annotation<number>(),
+  /** Optional override; when omitted, platform default (or GOOGLE_API_KEY fallback) applies. */
+  modelCardId: Annotation<number | undefined>(),
   acText: Annotation<string>(),
   feedback: Annotation<string | undefined>(),
   existingProposals: Annotation<RawProposal[] | undefined>(),

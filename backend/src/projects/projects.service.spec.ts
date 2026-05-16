@@ -21,24 +21,24 @@ const mockUser = (isSuperAdmin = false): User =>
   ({ id: 5, email: 't@t.com', name: 'T', auth0Sub: 'auth0|1', isSuperAdmin, picture: null, jiraToken: null, jiraBaseUrl: null, confluenceToken: null, confluenceBaseUrl: null, confluenceEmail: null, createdAt: new Date(), updatedAt: new Date(), projectMembers: [] } as User);
 
 const makeMockRepo = () => ({
-  find: jest.fn(),
-  findOne: jest.fn(),
-  save: jest.fn(),
-  remove: jest.fn(),
-  create: jest.fn((d) => ({ ...d, id: 10, createdAt: new Date(), updatedAt: new Date() })),
-  createQueryBuilder: jest.fn(() => ({
-    innerJoin: jest.fn().mockReturnThis(),
-    leftJoin: jest.fn().mockReturnThis(),
-    orderBy: jest.fn().mockReturnThis(),
-    groupBy: jest.fn().mockReturnThis(),
-    where: jest.fn().mockReturnThis(),
-    andWhere: jest.fn().mockReturnThis(),
-    select: jest.fn().mockReturnThis(),
-    addSelect: jest.fn().mockReturnThis(),
-    getMany: jest.fn().mockResolvedValue([]),
-    getRawMany: jest.fn().mockResolvedValue([]),
-    getRawOne: jest.fn().mockResolvedValue(null),
-    limit: jest.fn().mockReturnThis(),
+  find: vi.fn(),
+  findOne: vi.fn(),
+  save: vi.fn(),
+  remove: vi.fn(),
+  create: vi.fn((d) => ({ ...d, id: 10, createdAt: new Date(), updatedAt: new Date() })),
+  createQueryBuilder: vi.fn(() => ({
+    innerJoin: vi.fn().mockReturnThis(),
+    leftJoin: vi.fn().mockReturnThis(),
+    orderBy: vi.fn().mockReturnThis(),
+    groupBy: vi.fn().mockReturnThis(),
+    where: vi.fn().mockReturnThis(),
+    andWhere: vi.fn().mockReturnThis(),
+    select: vi.fn().mockReturnThis(),
+    addSelect: vi.fn().mockReturnThis(),
+    getMany: vi.fn().mockResolvedValue([]),
+    getRawMany: vi.fn().mockResolvedValue([]),
+    getRawOne: vi.fn().mockResolvedValue(null),
+    limit: vi.fn().mockReturnThis(),
   })),
 });
 
@@ -50,10 +50,10 @@ describe('ProjectsService', () => {
   let runItemRepo: ReturnType<typeof makeMockRepo>;
   let tagRepo: ReturnType<typeof makeMockRepo>;
   let folderRepo: ReturnType<typeof makeMockRepo>;
-  let cache: { get: jest.Mock; set: jest.Mock; del: jest.Mock };
+  let cache: { get: vi.Mock; set: vi.Mock; del: vi.Mock };
 
   beforeEach(async () => {
-    jest.resetAllMocks();
+    vi.resetAllMocks();
     projectRepo = makeMockRepo();
     tcRepo = makeMockRepo();
     runRepo = makeMockRepo();
@@ -61,11 +61,11 @@ describe('ProjectsService', () => {
     tagRepo = makeMockRepo();
     folderRepo = makeMockRepo();
     const suiteRepo = {
-      findOne: jest.fn(),
-      save: jest.fn(),
-      create: jest.fn((d) => ({ ...d, id: 1, createdAt: new Date(), updatedAt: new Date() })),
+      findOne: vi.fn(),
+      save: vi.fn(),
+      create: vi.fn((d) => ({ ...d, id: 1, createdAt: new Date(), updatedAt: new Date() })),
     };
-    cache = { get: jest.fn().mockResolvedValue(null), set: jest.fn().mockResolvedValue(undefined), del: jest.fn().mockResolvedValue(undefined) };
+    cache = { get: vi.fn().mockResolvedValue(null), set: vi.fn().mockResolvedValue(undefined), del: vi.fn().mockResolvedValue(undefined) };
 
     const module: TestingModule = await Test.createTestingModule({
       providers: [
@@ -96,7 +96,7 @@ describe('ProjectsService', () => {
 
     it('uses inner join for non-super-admin users', async () => {
       const qb = projectRepo.createQueryBuilder();
-      jest.spyOn(projectRepo, 'createQueryBuilder').mockReturnValue(qb);
+      vi.spyOn(projectRepo, 'createQueryBuilder').mockReturnValue(qb);
       qb.getMany.mockResolvedValue([mockProject()]);
       cache.get.mockImplementation((key: string) => {
         if (key === 'projects:gen') return Promise.resolve(null);

@@ -1,13 +1,17 @@
-jest.mock('../storage/storage.service', () => ({ StorageService: {} }));
-
 import { Test, TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { NotFoundException, BadRequestException } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { TestRunsService } from './test-runs.service';
 import { TestRun } from './test-run.entity';
 import { TestRunItem } from './test-run-item.entity';
 import { TestRunArtifact } from './test-run-artifact.entity';
+import { TestRunSnapshot } from './test-run-snapshot.entity';
+import { TestRunIngest } from './test-run-ingest.entity';
 import { TestCase } from '../test-cases/test-case.entity';
+import { TestSuite } from '../test-suites/test-suite.entity';
+import { TestSuiteWorkflow } from '../test-suites/test-suite-workflow.entity';
+import { TestSuiteBambooPlan } from '../test-suites/test-suite-bamboo-plan.entity';
 import { StorageService } from '../storage/storage.service';
 import { AuditLogService } from '../audit-log/audit-log.service';
 
@@ -19,35 +23,58 @@ const mockRun = (overrides: Partial<TestRun> = {}): TestRun =>
 const mockItem = (overrides: Partial<TestRunItem> = {}): TestRunItem =>
   ({ id: 1, testRunId: 1, testCaseId: 5, executionStatus: 'not_executed', assignedTo: null, notes: null, stepStatuses: null, jiraTicketId: null, jiraCommentId: null, jiraPostedAt: null, artifacts: [], createdAt: FIXED_DATE, updatedAt: FIXED_DATE, ...overrides } as TestRunItem);
 
-const makeRepo = () => ({
-  find: jest.fn(),
-  findOne: jest.fn(),
-  save: jest.fn(),
-  remove: jest.fn(),
-  create: jest.fn((d) => d),
-  findByIds: jest.fn(),
-});
+const makeRepo = () => {
+    const qb = {
+      leftJoinAndSelect: vi.fn().mockReturnThis(),
+      andWhere: vi.fn().mockReturnThis(),
+      orderBy: vi.fn().mockReturnThis(),
+      skip: vi.fn().mockReturnThis(),
+      take: vi.fn().mockReturnThis(),
+      getManyAndCount: vi.fn().mockResolvedValue([[], 0]),
+    };
+    return {
+      find: vi.fn(),
+      findOne: vi.fn(),
+      save: vi.fn(),
+      remove: vi.fn(),
+      create: vi.fn((d) => d),
+      findByIds: vi.fn(),
+      createQueryBuilder: vi.fn(() => qb),
+    };
+  };
 
 describe('TestRunsService', () => {
   let service: TestRunsService;
   let runRepo: ReturnType<typeof makeRepo>;
   let itemRepo: ReturnType<typeof makeRepo>;
   let artifactRepo: ReturnType<typeof makeRepo>;
+  let snapshotRepo: ReturnType<typeof makeRepo>;
+  let ingestRepo: ReturnType<typeof makeRepo>;
   let testCaseRepo: ReturnType<typeof makeRepo>;
-  let storage: { upload: jest.Mock; delete: jest.Mock; getPresignedUrl: jest.Mock; getObjectStream: jest.Mock; getObjectBuffer: jest.Mock };
-  let auditLog: { log: jest.Mock };
-  let jira: { getTicket: jest.Mock; postComment: jest.Mock; uploadAttachment: jest.Mock; buildTextComment: jest.Mock; buildAdfComment: jest.Mock; isEnabled: jest.Mock };
-  let usersService: { loadUserWithJiraToken: jest.Mock };
+  let testSuiteRepo: ReturnType<typeof makeRepo>;
+  let workflowRepo: ReturnType<typeof makeRepo>;
+  let bambooPlanRepo: ReturnType<typeof makeRepo>;
+  let storage: { upload: vi.Mock; delete: vi.Mock; getPresignedUrl: vi.Mock; getObjectStream: vi.Mock; getObjectBuffer: vi.Mock };
+  let auditLog: { log: vi.Mock };
+  let jira: { getTicket: vi.Mock; postComment: vi.Mock; uploadAttachment: vi.Mock; buildTextComment: vi.Mock; buildAdfComment: vi.Mock; isEnabled: vi.Mock };
+  let usersService: { loadUserWithJiraToken: vi.Mock };
+  let config: { get: vi.Mock };
 
   beforeEach(async () => {
     runRepo = makeRepo();
     itemRepo = makeRepo();
     artifactRepo = makeRepo();
+    snapshotRepo = makeRepo();
+    ingestRepo = makeRepo();
     testCaseRepo = makeRepo();
-    storage = { upload: jest.fn(), delete: jest.fn(), getPresignedUrl: jest.fn(), getObjectStream: jest.fn(), getObjectBuffer: jest.fn() };
-    auditLog = { log: jest.fn() };
-    jira = { getTicket: jest.fn(), postComment: jest.fn(), uploadAttachment: jest.fn(), buildTextComment: jest.fn(), buildAdfComment: jest.fn(), isEnabled: jest.fn() };
-    usersService = { loadUserWithJiraToken: jest.fn() };
+    testSuiteRepo = makeRepo();
+    workflowRepo = makeRepo();
+    bambooPlanRepo = makeRepo();
+    storage = { upload: vi.fn(), delete: vi.fn(), getPresignedUrl: vi.fn(), getObjectStream: vi.fn(), getObjectBuffer: vi.fn() };
+    auditLog = { log: vi.fn() };
+    jira = { getTicket: vi.fn(), postComment: vi.fn(), uploadAttachment: vi.fn(), buildTextComment: vi.fn(), buildAdfComment: vi.fn(), isEnabled: vi.fn() };
+    usersService = { loadUserWithJiraToken: vi.fn() };
+    config = { get: vi.fn() };
 
     const module: TestingModule = await Test.createTestingModule({
       providers: [
@@ -55,11 +82,17 @@ describe('TestRunsService', () => {
         { provide: getRepositoryToken(TestRun), useValue: runRepo },
         { provide: getRepositoryToken(TestRunItem), useValue: itemRepo },
         { provide: getRepositoryToken(TestRunArtifact), useValue: artifactRepo },
+        { provide: getRepositoryToken(TestRunSnapshot), useValue: snapshotRepo },
+        { provide: getRepositoryToken(TestRunIngest), useValue: ingestRepo },
         { provide: getRepositoryToken(TestCase), useValue: testCaseRepo },
+        { provide: getRepositoryToken(TestSuite), useValue: testSuiteRepo },
+        { provide: getRepositoryToken(TestSuiteWorkflow), useValue: workflowRepo },
+        { provide: getRepositoryToken(TestSuiteBambooPlan), useValue: bambooPlanRepo },
         { provide: StorageService, useValue: storage },
         { provide: AuditLogService, useValue: auditLog },
         { provide: 'JiraService', useValue: jira },
         { provide: 'UsersService', useValue: usersService },
+        { provide: ConfigService, useValue: config },
       ],
     }).compile();
 
@@ -68,12 +101,14 @@ describe('TestRunsService', () => {
 
   describe('findByProject()', () => {
     it('returns runs ordered by createdAt DESC with items', async () => {
-      runRepo.find.mockResolvedValue([mockRun()]);
+      const qb = runRepo.createQueryBuilder();
+      qb.getManyAndCount.mockResolvedValue([[mockRun()], 1]);
 
       const result = await service.findByProject(10);
 
-      expect(runRepo.find).toHaveBeenCalledWith({ where: { projectId: 10 }, order: { createdAt: 'DESC' }, relations: ['items'] });
-      expect(result).toHaveLength(1);
+      expect(runRepo.createQueryBuilder).toHaveBeenCalledWith('run');
+      expect(result.data).toHaveLength(1);
+      expect(result.meta.total).toBe(1);
     });
   });
 
@@ -105,13 +140,20 @@ describe('TestRunsService', () => {
     });
 
     it('creates run with items in not_executed status', async () => {
-      testCaseRepo.findByIds.mockResolvedValue([{ id: 1 }, { id: 2 }]);
+      testCaseRepo.findByIds.mockResolvedValue([
+        { id: 1, title: 'TC 1', content: 'Feature: A', tags: [], folderId: 10 },
+        { id: 2, title: 'TC 2', content: 'Feature: B', tags: [], folderId: 10 },
+      ]);
       runRepo.save.mockImplementation((r) => Promise.resolve({ ...r, id: 1 }));
+      snapshotRepo.save.mockImplementation((rows) =>
+        Promise.resolve((rows as any[]).map((r, i) => ({ ...r, id: i + 1 }))),
+      );
       itemRepo.save.mockImplementation((items) => Promise.resolve(items));
       runRepo.findOne.mockResolvedValue(mockRun({ items: [mockItem(), mockItem({ id: 2 })] }));
 
       const result = await service.create(10, { name: 'Run', testCaseIds: [1, 2] } as any, { id: null, sub: null });
 
+      expect(snapshotRepo.save).toHaveBeenCalled();
       expect(result.items).toBeDefined();
     });
   });
@@ -120,10 +162,13 @@ describe('TestRunsService', () => {
     it('updates execution status, assignedTo, notes, stepStatuses', async () => {
       itemRepo.findOne.mockResolvedValue(mockItem({ testCase: { projectId: 10 } as any }));
       itemRepo.save.mockImplementation((i) => Promise.resolve(i));
+      runRepo.findOne.mockResolvedValue(mockRun({ executionMode: 'manual', status: 'not_started' } as any));
+      itemRepo.find.mockResolvedValue([mockItem({ executionStatus: 'failed' })]);
 
       const result = await service.updateItem(1, { executionStatus: 'failed' } as any, { id: null, sub: null });
 
       expect(itemRepo.save).toHaveBeenCalled();
+      expect(runRepo.save).toHaveBeenCalledWith(expect.objectContaining({ status: 'completed' }));
     });
 
     it('throws NotFoundException when item not found', async () => {
@@ -135,10 +180,71 @@ describe('TestRunsService', () => {
     it('logs audit entry when changes are made', async () => {
       itemRepo.findOne.mockResolvedValue(mockItem({ testCase: { projectId: 10 } as any }));
       itemRepo.save.mockImplementation((i) => Promise.resolve(i));
+      runRepo.findOne.mockResolvedValue(mockRun({ executionMode: 'manual', status: 'not_started' } as any));
+      itemRepo.find.mockResolvedValue([mockItem({ executionStatus: 'failed' })]);
 
       await service.updateItem(1, { executionStatus: 'failed' } as any, { id: 5, sub: null });
 
       expect(auditLog.log).toHaveBeenCalled();
+    });
+
+    it('sets manual run to in_progress when only some items executed', async () => {
+      itemRepo.findOne.mockResolvedValue(mockItem({ testCase: { projectId: 10 } as any }));
+      itemRepo.save.mockImplementation((i) => Promise.resolve(i));
+      runRepo.findOne.mockResolvedValue(mockRun({ executionMode: 'manual', status: 'not_started' } as any));
+      itemRepo.find.mockResolvedValue([
+        mockItem({ id: 1, executionStatus: 'passed' }),
+        mockItem({ id: 2, executionStatus: 'not_executed' }),
+      ]);
+
+      await service.updateItem(1, { executionStatus: 'passed' } as any, { id: null, sub: null });
+
+      expect(runRepo.save).toHaveBeenCalledWith(expect.objectContaining({ status: 'in_progress' }));
+    });
+
+    it('sets manual run to completed when all items executed', async () => {
+      itemRepo.findOne.mockResolvedValue(mockItem({ testCase: { projectId: 10 } as any }));
+      itemRepo.save.mockImplementation((i) => Promise.resolve(i));
+      runRepo.findOne.mockResolvedValue(mockRun({ executionMode: 'manual', status: 'in_progress' } as any));
+      itemRepo.find.mockResolvedValue([
+        mockItem({ id: 1, executionStatus: 'passed' }),
+        mockItem({ id: 2, executionStatus: 'failed' }),
+      ]);
+
+      await service.updateItem(1, { executionStatus: 'failed' } as any, { id: null, sub: null });
+
+      expect(runRepo.save).toHaveBeenCalledWith(expect.objectContaining({ status: 'completed' }));
+    });
+
+    it('keeps manual run status stable for non-execution updates', async () => {
+      itemRepo.findOne.mockResolvedValue(mockItem({ executionStatus: 'passed', testCase: { projectId: 10 } as any }));
+      itemRepo.save.mockImplementation((i) => Promise.resolve(i));
+      runRepo.findOne.mockResolvedValue(mockRun({ executionMode: 'manual', status: 'completed' } as any));
+      itemRepo.find.mockResolvedValue([
+        mockItem({ id: 1, executionStatus: 'passed' }),
+      ]);
+
+      await service.updateItem(1, { notes: 'updated' } as any, { id: null, sub: null });
+
+      expect(runRepo.save).toHaveBeenCalledWith(expect.objectContaining({ status: 'completed' }));
+    });
+
+    it('rejects invalid stepStatuses payload', async () => {
+      itemRepo.findOne.mockResolvedValue(mockItem({ testCase: { projectId: 10 } as any }));
+
+      await expect(
+        service.updateItem(1, { stepStatuses: '{invalid' } as any, { id: null, sub: null }),
+      ).rejects.toThrow(BadRequestException);
+      expect(itemRepo.save).not.toHaveBeenCalled();
+    });
+
+    it('rejects stepStatuses with invalid shape', async () => {
+      itemRepo.findOne.mockResolvedValue(mockItem({ testCase: { projectId: 10 } as any }));
+
+      await expect(
+        service.updateItem(1, { stepStatuses: JSON.stringify([{ index: '0', status: 'passed' }]) } as any, { id: null, sub: null }),
+      ).rejects.toThrow(BadRequestException);
+      expect(itemRepo.save).not.toHaveBeenCalled();
     });
   });
 
@@ -175,6 +281,34 @@ describe('TestRunsService', () => {
 
     it('throws BadRequestException when no items provided', async () => {
       await expect(service.addItems(1, [] as any, { id: null, sub: null })).rejects.toThrow(BadRequestException);
+    });
+
+    it('reconciles manual run status after adding items', async () => {
+      const run = mockRun({ executionMode: 'manual', status: 'completed' } as any);
+      runRepo.findOne.mockResolvedValue(run);
+      testCaseRepo.findByIds.mockResolvedValue([{ id: 6, projectId: 10 }]);
+      itemRepo.save.mockResolvedValue([mockItem({ id: 2, testCaseId: 6 })]);
+      itemRepo.find
+        .mockResolvedValueOnce([mockItem({ id: 1, executionStatus: 'not_executed' })])
+        .mockResolvedValueOnce([mockItem({ id: 2, testCaseId: 6, executionStatus: 'not_executed', testCase: { id: 6 } as any })]);
+
+      await service.addItems(1, [6] as any, { id: null, sub: null });
+
+      expect(runRepo.save).toHaveBeenCalledWith(expect.objectContaining({ status: 'not_started' }));
+    });
+  });
+
+  describe('removeItem()', () => {
+    it('reconciles manual run status after removing an item', async () => {
+      const run = mockRun({ executionMode: 'manual', status: 'completed' } as any);
+      const item = mockItem({ id: 9, testRunId: 1, testCaseId: 5, testRun: run as any, artifacts: [] as any });
+      itemRepo.findOne.mockResolvedValue(item);
+      itemRepo.remove.mockResolvedValue(undefined);
+      itemRepo.find.mockResolvedValue([]);
+
+      await service.removeItem(9, { id: null, sub: null });
+
+      expect(runRepo.save).toHaveBeenCalledWith(expect.objectContaining({ status: 'not_started' }));
     });
   });
 });

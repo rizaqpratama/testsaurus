@@ -362,11 +362,13 @@ function FolderNode({
   onToggleSelect: (info: SelectionInfo) => void;
   onImportComplete: (summary: ImportSummary) => void;
 }) {
-  const [expanded, setExpanded] = useState(true);
+  const [expanded, setExpanded] = useState(depth === 0);
   const [creatingChild, setCreatingChild] = useState(false);
   const [importing, setImporting] = useState(false);
   const [exporting, setExporting] = useState(false);
   const [importError, setImportError] = useState('');
+  const [importPickerOpen, setImportPickerOpen] = useState(false);
+  const [dragOverImport, setDragOverImport] = useState(false);
   const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -380,10 +382,17 @@ function FolderNode({
   const isDraggingThis = dragState?.items.some(i => i.type === 'folder' && i.id === folder.id) ?? false;
   const isFolderSelected = selectedItems.has(`folder-${folder.id}`);
 
-  const handleImport = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const files = Array.from(e.target.files ?? []);
+  const importFeatureFiles = async (files: File[]) => {
     if (files.length === 0) return;
+    const invalidFile = files.find((file) => !file.name.toLowerCase().endsWith('.feature'));
+    if (invalidFile) {
+      setImportError('Only .feature files are supported.');
+      return;
+    }
+
     setImporting(true);
+    setImportPickerOpen(false);
+    setDragOverImport(false);
     setImportError('');
     try {
       let importedCount = 0;
@@ -442,6 +451,11 @@ function FolderNode({
       setImporting(false);
       if (fileInputRef.current) fileInputRef.current.value = '';
     }
+  };
+
+  const handleImport = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = Array.from(e.target.files ?? []);
+    await importFeatureFiles(files);
   };
 
   const handleExportFolder = async () => {
@@ -570,7 +584,10 @@ function FolderNode({
           {/* Import .feature files */}
           <button
             title="Import .feature files"
-            onClick={() => fileInputRef.current?.click()}
+            onClick={() => {
+              setImportError('');
+              setImportPickerOpen(true);
+            }}
             disabled={importing}
             className="flex items-center p-1 text-[var(--muted-foreground)] hover:text-[var(--accent)] rounded disabled:opacity-40"
           >
@@ -647,6 +664,63 @@ function FolderNode({
         className="hidden"
         onChange={handleImport}
       />
+
+      <Modal
+        open={importPickerOpen}
+        onClose={() => {
+          if (importing) return;
+          setImportPickerOpen(false);
+          setDragOverImport(false);
+        }}
+        title="Import .feature files"
+        size="md"
+      >
+        <div className="flex flex-col gap-4">
+          <div
+            onDragOver={(e) => {
+              e.preventDefault();
+              setDragOverImport(true);
+            }}
+            onDragLeave={() => setDragOverImport(false)}
+            onDrop={(e) => {
+              e.preventDefault();
+              setDragOverImport(false);
+              const files = Array.from(e.dataTransfer.files ?? []);
+              if (files.length > 0) {
+                void importFeatureFiles(files);
+              }
+            }}
+            className={cn(
+              'rounded-[var(--rounded-md)] border-2 border-dashed p-6 text-center transition-colors',
+              dragOverImport
+                ? 'border-[var(--ring)] bg-[var(--surface-300)]'
+                : 'border-[var(--hairline)] bg-[var(--canvas-soft)]',
+            )}
+          >
+            <p className="text-sm text-[var(--foreground)]">Drop .feature files here</p>
+            <p className="mt-1 text-xs text-[var(--muted-foreground)]">or use Browse to pick one or more files</p>
+            <div className="mt-4">
+              <Button type="button" variant="outline" size="sm" onClick={() => fileInputRef.current?.click()} disabled={importing}>
+                Browse
+              </Button>
+            </div>
+          </div>
+          {importing && <p className="text-sm text-[var(--muted-foreground)]">Importing files...</p>}
+          <div className="flex items-center justify-end gap-2">
+            <Button
+              type="button"
+              variant="secondary"
+              onClick={() => {
+                setImportPickerOpen(false);
+                setDragOverImport(false);
+              }}
+              disabled={importing}
+            >
+              Close
+            </Button>
+          </div>
+        </div>
+      </Modal>
 
       {/* Import error */}
       {importError && (

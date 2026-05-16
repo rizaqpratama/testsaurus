@@ -12,16 +12,16 @@ const mockRole = (overrides: Partial<Role> = {}): Role =>
 
 describe('RolesService', () => {
   let service: RolesService;
-  let repo: { find: jest.Mock; findOne: jest.Mock; save: jest.Mock; remove: jest.Mock; create: jest.Mock; findByIds: jest.Mock };
+  let repo: { find: vi.Mock; findOne: vi.Mock; save: vi.Mock; remove: vi.Mock; create: vi.Mock; findByIds: vi.Mock };
 
   beforeEach(async () => {
     repo = {
-      find: jest.fn(),
-      findOne: jest.fn(),
-      save: jest.fn(),
-      remove: jest.fn(),
-      create: jest.fn((d) => d),
-      findByIds: jest.fn(),
+      find: vi.fn(),
+      findOne: vi.fn(),
+      save: vi.fn(),
+      remove: vi.fn(),
+      create: vi.fn((d) => d),
+      findByIds: vi.fn(),
     };
 
     const module: TestingModule = await Test.createTestingModule({

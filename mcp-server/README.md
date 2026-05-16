@@ -69,7 +69,7 @@ At least one of `BACKEND_API_KEY` or `BACKEND_TOKEN` is required.
 - `list_projects`
 
 ### Folders
-- `get_folder_tree`
+- `get_folder_tree` — optional `testSuiteId` scopes the tree to a test suite (backend `GET .../folders?testSuiteId=`)
 
 ### Test Cases
 - `list_test_cases`
@@ -82,7 +82,7 @@ At least one of `BACKEND_API_KEY` or `BACKEND_TOKEN` is required.
 ### Test Runs
 - `list_test_runs`
 - `get_test_run`
-- `update_test_run`
+- `update_test_run` — `status` includes manual (`not_started`, `in_progress`, `completed`) and automated lifecycle values (`created`, `pending`, `running`, `ingesting`, `partial`, `timed_out`, `failed`)
 - `update_test_run_item`
 
 ### Knowledge

@@ -52,6 +52,10 @@ Current `AppModule` imports:
 - `TestCasesModule`
 - `TagsModule`
 - `TestRunsModule`
+- `SchedulerModule`
+- `ProjectBackupsModule`
+- `PromptTemplatesModule`
+- `TestSuitesModule`
 
 ## Database
 
@@ -60,7 +64,8 @@ Current database facts:
 - TypeORM 0.3
 - PostgreSQL + pgvector
 - entity registration is centralized in `DatabaseModule`
-- runtime still uses `synchronize: true`
+- runtime uses `synchronize: false` with `migrationsRun: true`
+- migration scripts are the active schema management mechanism
 
 Current TypeORM entities include:
 
@@ -72,6 +77,7 @@ Current TypeORM entities include:
 - `TestRun`
 - `TestRunItem`
 - `TestRunArtifact`
+- `TestRunSnapshot`
 - `User`
 - `ProjectMember`
 - `Role`
@@ -81,6 +87,16 @@ Current TypeORM entities include:
 - `AiChatMessage`
 - `AiChatFeedback`
 - `AuditLog`
+- `ProjectBackup`
+- `CucumberMigrationSkip`
+- `PromptVersion`
+- `PromptBlock`
+- `ApiKey`
+- `Schedule`
+- `ScheduleExecution`
+- `TestSuite`
+- `TestSuiteWorkflow`
+- `TestSuiteBambooPlan`
 
 ## Authentication Flow
 
