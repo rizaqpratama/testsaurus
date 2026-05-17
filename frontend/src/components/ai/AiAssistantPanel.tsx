@@ -323,7 +323,7 @@ export default function AiAssistantPanel() {
                             next.delete(message.id);
                             return next;
                           });
-                          chat.sendMessage(`Generate test cases for ${ticketId}`);
+                          chat.sendMessage(`[QC READY] Generate full test cases for ${ticketId}`);
                         }}
                         onGeneratePartial={(ticketId, mode) => {
                           chat.setPendingJiraQualityMap((prev) => {
@@ -331,7 +331,7 @@ export default function AiAssistantPanel() {
                             next.delete(message.id);
                             return next;
                           });
-                          chat.sendMessage(`Generate test cases for ${ticketId} with ${mode} mode`);
+                          chat.sendMessage(`[QC PARTIAL:${mode}] Generate test cases for ${ticketId}`);
                         }}
                         onStartClarification={(questions) => {
                           chat.startClarification(questions);
@@ -385,12 +385,12 @@ export default function AiAssistantPanel() {
                     onGenerateFull={(ticketId) => {
                       chat.setShowQualityPanel(false);
                       chat.setJiraQualityResult(null);
-                      chat.sendMessage(`Generate test cases for ${ticketId}`);
+                      chat.sendMessage(`[QC READY] Generate full test cases for ${ticketId}`);
                     }}
                     onGeneratePartial={(ticketId, mode) => {
                       chat.setShowQualityPanel(false);
                       chat.setJiraQualityResult(null);
-                      chat.sendMessage(`Generate test cases for ${ticketId} with ${mode} mode`);
+                      chat.sendMessage(`[QC PARTIAL:${mode}] Generate test cases for ${ticketId}`);
                     }}
                     onStartClarification={(questions) => {
                       chat.startClarification(questions);
