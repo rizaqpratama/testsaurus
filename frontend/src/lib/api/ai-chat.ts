@@ -1,6 +1,7 @@
 import { api, getAuthHeaders, streamSSE } from './client';
 import type { ApiResponse } from '@/types';
 import type { ProposedTestCase } from './ai-generation';
+import type { JiraQualityResult } from '@testsaurus/shared';
 
 export interface MessageReference {
   id: number;
@@ -98,9 +99,11 @@ export type StreamEvent =
       pendingFolderOptions?: FolderOption[];
       pendingTestRun?: PendingTestRunPayload;
       pendingTestCaseUpdate?: PendingTestCaseUpdatePayload;
+      pendingJiraQuality?: JiraQualityResult;
     }
   }
   | { type: 'interrupt'; data: { payload: PendingProposalsPayload } }
+  | { type: 'jira_quality_check'; data: { quality: JiraQualityResult } }
   | { type: 'error'; data: { message: string } };
 
 interface SSEStreamData {
@@ -115,7 +118,9 @@ interface SSEStreamData {
   pendingFolderOptions?: FolderOption[];
   pendingTestRun?: PendingTestRunPayload;
   pendingTestCaseUpdate?: PendingTestCaseUpdatePayload;
+  pendingJiraQuality?: JiraQualityResult;
   payload?: PendingProposalsPayload;
+  quality?: JiraQualityResult;
 }
 
 export async function* streamMessage(
@@ -165,11 +170,16 @@ function mapSSEvent(type: string, data: SSEStreamData): StreamEvent | null {
           pendingFolderOptions: data.pendingFolderOptions,
           pendingTestRun: data.pendingTestRun,
           pendingTestCaseUpdate: data.pendingTestCaseUpdate,
+          pendingJiraQuality: data.pendingJiraQuality,
         },
       };
     case 'interrupt':
       return data.payload
         ? { type: 'interrupt', data: { payload: data.payload } }
+        : null;
+    case 'jira_quality_check':
+      return data.quality
+        ? { type: 'jira_quality_check', data: { quality: data.quality } }
         : null;
     case 'error':
       return { type: 'error', data: { message: data.message ?? 'Unknown error' } };

@@ -15,6 +15,7 @@ import ProposalReviewCard from './ProposalReviewCard';
 import SessionList from './SessionList';
 import TestCaseUpdateReviewCard from './TestCaseUpdateReviewCard';
 import TestRunReviewCard from './TestRunReviewCard';
+import JiraQualityPanel from './JiraQualityPanel';
 import { parseTestCaseIdFromPath } from './utils';
 import { usePanelLayout } from './hooks/usePanelLayout';
 import { useSessionManagement } from './hooks/useSessionManagement';
@@ -40,7 +41,7 @@ export default function AiAssistantPanel() {
     setActiveSession: sessions.setActiveSession,
     setSessions: sessions.setSessions,
     pathname: pathname ?? '',
-    testCaseId: parseTestCaseIdFromPath(pathname ?? ''),
+    testCaseId: parseTestCaseIdFromPath(pathname ?? '') ?? null,
     newChatSessionPending: sessions.newChatSessionPending,
   });
   const models = useModelCatalog({
@@ -306,6 +307,37 @@ export default function AiAssistantPanel() {
                         }
                       />
                     )}
+                    {message.role === 'assistant' && chat.pendingJiraQualityMap.has(message.id) && (
+                      <JiraQualityPanel
+                        result={chat.pendingJiraQualityMap.get(message.id)!}
+                        onDismiss={() =>
+                          chat.setPendingJiraQualityMap((prev) => {
+                            const next = new Map(prev);
+                            next.delete(message.id);
+                            return next;
+                          })
+                        }
+                        onGenerateFull={(ticketId) => {
+                          chat.setPendingJiraQualityMap((prev) => {
+                            const next = new Map(prev);
+                            next.delete(message.id);
+                            return next;
+                          });
+                          chat.sendMessage(`Generate test cases for ${ticketId}`);
+                        }}
+                        onGeneratePartial={(ticketId, mode) => {
+                          chat.setPendingJiraQualityMap((prev) => {
+                            const next = new Map(prev);
+                            next.delete(message.id);
+                            return next;
+                          });
+                          chat.sendMessage(`Generate test cases for ${ticketId} with ${mode} mode`);
+                        }}
+                        onStartClarification={(questions) => {
+                          chat.startClarification(questions);
+                        }}
+                      />
+                    )}
                   </div>
                 ))}
 
@@ -342,6 +374,29 @@ export default function AiAssistantPanel() {
                 )}
 
                 <div ref={messagesEndRef} />
+
+                {chat.showQualityPanel && chat.jiraQualityResult && (
+                  <JiraQualityPanel
+                    result={chat.jiraQualityResult}
+                    onDismiss={() => {
+                      chat.setShowQualityPanel(false);
+                      chat.setJiraQualityResult(null);
+                    }}
+                    onGenerateFull={(ticketId) => {
+                      chat.setShowQualityPanel(false);
+                      chat.setJiraQualityResult(null);
+                      chat.sendMessage(`Generate test cases for ${ticketId}`);
+                    }}
+                    onGeneratePartial={(ticketId, mode) => {
+                      chat.setShowQualityPanel(false);
+                      chat.setJiraQualityResult(null);
+                      chat.sendMessage(`Generate test cases for ${ticketId} with ${mode} mode`);
+                    }}
+                    onStartClarification={(questions) => {
+                      chat.startClarification(questions);
+                    }}
+                  />
+                )}
               </div>
 
               <div className="shrink-0 border-t border-[var(--border)] bg-[var(--surface-card)] px-3 py-3">

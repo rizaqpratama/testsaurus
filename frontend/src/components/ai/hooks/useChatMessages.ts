@@ -9,6 +9,7 @@ import type {
   PendingTestCaseUpdatePayload,
   PendingTestRunPayload,
 } from '@/lib/api/ai-chat';
+import type { JiraQualityResult } from '@testsaurus/shared';
 
 export interface UseChatMessagesOptions {
   projectId: number | null;
@@ -39,6 +40,9 @@ export function useChatMessages({
   const [pendingFolderOptionsMap, setPendingFolderOptionsMap] = useState<Map<number, FolderOption[]>>(new Map());
   const [pendingTestRunMap, setPendingTestRunMap] = useState<Map<number, PendingTestRunPayload>>(new Map());
   const [pendingTestCaseUpdateMap, setPendingTestCaseUpdateMap] = useState<Map<number, PendingTestCaseUpdatePayload>>(new Map());
+  const [pendingJiraQualityMap, setPendingJiraQualityMap] = useState<Map<number, JiraQualityResult>>(new Map());
+  const [jiraQualityResult, setJiraQualityResult] = useState<JiraQualityResult | null>(null);
+  const [showQualityPanel, setShowQualityPanel] = useState(false);
   const [interruptedSession, setInterruptedSession] = useState<{ sessionId: number; payload: PendingProposalsPayload; messageId: number } | null>(null);
 
   const resetChatState = useCallback(() => {
@@ -48,6 +52,9 @@ export function useChatMessages({
     setPendingFolderOptionsMap(new Map());
     setPendingTestRunMap(new Map());
     setPendingTestCaseUpdateMap(new Map());
+    setPendingJiraQualityMap(new Map());
+    setJiraQualityResult(null);
+    setShowQualityPanel(false);
     setInterruptedSession(null);
   }, []);
 
@@ -97,7 +104,7 @@ export function useChatMessages({
           fullContent = '';
           setStreamingContent('');
         } else if (event.type === 'done') {
-          const { messageId, references, knowledgeReferences, usedLlmProvider, usedLlmModelCardLabel, pendingProposals, pendingFolderOptions, pendingTestRun, pendingTestCaseUpdate } = event.data;
+          const { messageId, references, knowledgeReferences, usedLlmProvider, usedLlmModelCardLabel, pendingProposals, pendingFolderOptions, pendingTestRun, pendingTestCaseUpdate, pendingJiraQuality } = event.data;
 
           const finalMsg: ChatMessage = {
             id: messageId,
@@ -126,6 +133,11 @@ export function useChatMessages({
           }
           if (pendingTestCaseUpdate) {
             setPendingTestCaseUpdateMap((prev) => { const next = new Map(prev); next.set(messageId, pendingTestCaseUpdate); return next; });
+          }
+          if (pendingJiraQuality) {
+            setPendingJiraQualityMap((prev) => { const next = new Map(prev); next.set(messageId, pendingJiraQuality); return next; });
+            setJiraQualityResult(pendingJiraQuality);
+            setShowQualityPanel(true);
           }
 
           if (!activeSession?.title) {
@@ -157,6 +169,10 @@ export function useChatMessages({
           setPendingProposalsMap((prev) => { const next = new Map(prev); next.set(interruptMsgId, payload); return next; });
           setInterruptedSession({ sessionId: sessionId!, payload, messageId: interruptMsgId });
           break;
+        } else if (event.type === 'jira_quality_check') {
+          const quality = event.data.quality as JiraQualityResult;
+          setJiraQualityResult(quality);
+          setShowQualityPanel(true);
         } else if (event.type === 'error') {
           setMessages((prev) => [...prev, {
             id: Date.now() + 1,
@@ -332,6 +348,13 @@ export function useChatMessages({
     }
   }, [interruptedSession]);
 
+  const startClarification = useCallback((questions: string[]) => {
+    const formatted = questions.map((q, i) => `${i + 1}. ${q}`).join('\n');
+    sendMessage(`Here are my answers to the clarifying questions:\n${formatted}`);
+    setShowQualityPanel(false);
+    setJiraQualityResult(null);
+  }, [sendMessage]);
+
   return {
     messages,
     input,
@@ -360,6 +383,13 @@ export function useChatMessages({
     setPendingTestCaseUpdateMap,
     interruptedSession,
     setInterruptedSession,
+    jiraQualityResult,
+    setJiraQualityResult,
+    showQualityPanel,
+    setShowQualityPanel,
+    pendingJiraQualityMap,
+    setPendingJiraQualityMap,
+    startClarification,
     handleProposalDecision,
   };
 }
