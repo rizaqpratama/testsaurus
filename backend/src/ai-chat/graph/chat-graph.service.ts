@@ -17,7 +17,7 @@ import { buildChatGraph } from './chat-graph';
 import { makeChatTools, ChatToolConfigurable } from './chat-tools';
 import { AiChatMessage } from '../ai-chat-message.entity';
 import { AiChatSession } from '../ai-chat-session.entity';
-import { StreamEvent, PendingProposalsPayload } from '../ai-chat.service';
+import { StreamEvent, PendingProposalsPayload, PendingJiraQualityPayload } from '../ai-chat.service';
 import { LlmModelCardsService, ResolvedLlmForChat } from '../../llm-model-cards/llm-model-cards.service';
 import { LlmChatModelFactory } from '../../llm-model-cards/llm-chat-model.factory';
 
@@ -204,15 +204,19 @@ export class ChatGraphService implements OnModuleInit {
       pendingFolderOptions?: any[];
       pendingTestRun?: any;
       pendingTestCaseUpdate?: any;
+      pendingJiraQuality?: PendingJiraQualityPayload;
     };
 
     const interrupts = snapshot?.tasks?.[0]?.interrupts ?? [];
     if (interrupts.length > 0) {
-      const payload =
-        (interrupts[0].value as PendingProposalsPayload | undefined) ??
-        snapshotValues.pendingProposals;
-      if (payload) {
-        yield { type: 'interrupt' as unknown as 'done', data: { payload } as any };
+      const jiraPayload = snapshotValues.pendingJiraQuality;
+      const proposalsPayload = snapshotValues.pendingProposals;
+      if (jiraPayload) {
+        yield { type: 'interrupt' as unknown as 'done', data: { payload: jiraPayload } as any };
+        return;
+      }
+      if (proposalsPayload) {
+        yield { type: 'interrupt' as unknown as 'done', data: { payload: proposalsPayload } as any };
         return;
       }
     }
@@ -230,6 +234,7 @@ export class ChatGraphService implements OnModuleInit {
         ...(snapshotValues.pendingFolderOptions ? { pendingFolderOptions: snapshotValues.pendingFolderOptions } : {}),
         ...(snapshotValues.pendingTestRun ? { pendingTestRun: snapshotValues.pendingTestRun } : {}),
         ...(snapshotValues.pendingTestCaseUpdate ? { pendingTestCaseUpdate: snapshotValues.pendingTestCaseUpdate } : {}),
+        ...(snapshotValues.pendingJiraQuality ? { pendingJiraQuality: snapshotValues.pendingJiraQuality } : {}),
       },
     };
   }
@@ -273,6 +278,7 @@ export class ChatGraphService implements OnModuleInit {
       pendingFolderOptions?: any[];
       pendingTestRun?: any;
       pendingTestCaseUpdate?: any;
+      pendingJiraQuality?: PendingJiraQualityPayload;
     };
 
     const references = deduplicateRefs(snapshotValues.references ?? []);
@@ -288,6 +294,7 @@ export class ChatGraphService implements OnModuleInit {
         ...(snapshotValues.pendingFolderOptions ? { pendingFolderOptions: snapshotValues.pendingFolderOptions } : {}),
         ...(snapshotValues.pendingTestRun ? { pendingTestRun: snapshotValues.pendingTestRun } : {}),
         ...(snapshotValues.pendingTestCaseUpdate ? { pendingTestCaseUpdate: snapshotValues.pendingTestCaseUpdate } : {}),
+        ...(snapshotValues.pendingJiraQuality ? { pendingJiraQuality: snapshotValues.pendingJiraQuality } : {}),
       },
     };
   }
@@ -339,6 +346,7 @@ const TOOL_STATUS: Record<string, string> = {
   delete_folder: 'Deleting folder…',
   list_generation_profiles: 'Loading generation profiles…',
   fetch_jira_ticket: 'Fetching Jira ticket…',
+  check_jira_ticket_quality: 'Checking Jira ticket quality…',
   generate_test_cases: 'Generating test cases…',
   refine_proposals: 'Refining proposals…',
 };

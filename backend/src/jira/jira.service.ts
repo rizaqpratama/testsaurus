@@ -111,6 +111,86 @@ export class JiraService {
     };
   }
 
+  // ── Sub-task fetching ────────────────────────────────────────────────────────
+
+  async getSubtasks(
+    parentTicketId: string,
+    creds?: { token: string; baseUrl: string; userEmail?: string },
+  ): Promise<JiraTicket[]> {
+    const baseUrl = creds?.baseUrl ? creds.baseUrl.replace(/\/$/, '') : this.baseUrl;
+    const authHeader = creds
+      ? (creds.baseUrl.includes('.atlassian.net') && creds.userEmail
+          ? `Basic ${Buffer.from(`${creds.userEmail}:${creds.token}`).toString('base64')}`
+          : `Bearer ${creds.token}`)
+      : this.authHeader;
+
+    if (!baseUrl || !authHeader) {
+      throw new ServiceUnavailableException('Jira integration not configured');
+    }
+
+    const v = this.apiVersion(baseUrl);
+    // Request subtasks in the initial call
+    const url = `${baseUrl}/rest/api/${v}/issue/${encodeURIComponent(parentTicketId)}?fields=subtasks,summary,customfield_10016,customfield_10014`;
+
+    let body: any;
+    try {
+      const res = await fetch(url, {
+        headers: { Authorization: authHeader, Accept: 'application/json' },
+      });
+
+      if (res.status === 404) throw new NotFoundException(`Jira ticket ${parentTicketId} not found`);
+      if (!res.ok) throw new Error(`Jira API returned ${res.status}`);
+      body = await res.json();
+    } catch (err: any) {
+      if (err instanceof NotFoundException) throw err;
+      this.logger.error(`Jira subtask fetch failed for ${parentTicketId}: ${err.message}`);
+      throw new ServiceUnavailableException(`Failed to reach Jira: ${err.message}`);
+    }
+
+    const rawSubtasks: any[] = body.fields?.subtasks ?? [];
+    if (!rawSubtasks.length) return [];
+
+    // Fetch each sub-task's full AC with a second call (handles pagination naturally)
+    const subtaskResults = await Promise.all(
+      rawSubtasks.map(async (st: { id: string; key: string }) => {
+        try {
+          const subUrl = `${baseUrl}/rest/api/${v}/issue/${encodeURIComponent(st.key)}?fields=summary,customfield_10016,customfield_10014`;
+          const subRes = await fetch(subUrl, {
+            headers: { Authorization: authHeader, Accept: 'application/json' },
+          });
+          if (!subRes.ok) return { id: st.key, summary: st.key, acceptanceCriteria: null, url: `${baseUrl}/browse/${st.key}` };
+          const subBody: any = await subRes.json();
+          const fields = subBody.fields ?? {};
+          const ac =
+            this.adfToText(fields.customfield_10016) ||
+            this.adfToText(fields.customfield_10014) ||
+            null;
+          return {
+            id: st.key,
+            summary: fields.summary ?? st.key,
+            acceptanceCriteria: ac,
+            url: `${baseUrl}/browse/${st.key}`,
+          };
+        } catch {
+          return { id: st.key, summary: st.key, acceptanceCriteria: null, url: `${baseUrl}/browse/${st.key}` };
+        }
+      }),
+    );
+
+    return subtaskResults;
+  }
+
+  async getTicketWithSubtasks(
+    ticketId: string,
+    creds?: { token: string; baseUrl: string; userEmail?: string },
+  ): Promise<{ parent: JiraTicket; subTasks: JiraTicket[] }> {
+    const [parent, subTasks] = await Promise.all([
+      this.getTicket(ticketId, creds),
+      this.getSubtasks(ticketId, creds),
+    ]);
+    return { parent, subTasks };
+  }
+
   // ── Post comment ─────────────────────────────────────────────────────────────
 
   async postComment(

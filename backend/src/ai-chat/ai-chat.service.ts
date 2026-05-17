@@ -91,6 +91,8 @@ export interface PendingTestCaseUpdatePayload {
   reason?: string;
 }
 
+export type PendingJiraQualityPayload = import('@testsaurus/shared').JiraQualityResult;
+
 export interface SendMessageResult {
   reply: string;
   references: MessageReference[];
@@ -100,6 +102,7 @@ export interface SendMessageResult {
   pendingFolderOptions?: FolderOption[];
   pendingTestRun?: PendingTestRunPayload;
   pendingTestCaseUpdate?: PendingTestCaseUpdatePayload;
+  pendingJiraQuality?: PendingJiraQualityPayload;
 }
 
 export type StreamEvent =
@@ -107,8 +110,9 @@ export type StreamEvent =
   | { type: 'status'; data: { text: string } }
   | { type: 'clear_tokens'; data: Record<string, never> }
   | { type: 'done'; data: Omit<SendMessageResult, 'reply'> }
-  | { type: 'interrupt'; data: { payload: PendingProposalsPayload } }
-  | { type: 'error'; data: { message: string } };
+  | { type: 'interrupt'; data: { payload: PendingProposalsPayload | PendingJiraQualityPayload } }
+  | { type: 'error'; data: { message: string } }
+  | { type: 'jira_quality_check'; data: { quality: PendingJiraQualityPayload } };
 
 @Injectable()
 export class AiChatService {
@@ -119,6 +123,10 @@ export class AiChatService {
     expiresAt: number;
     acText: string;
     profileId?: number;
+  }>();
+  private readonly pendingJiraQualityCache = new Map<number, {
+    quality: PendingJiraQualityPayload;
+    expiresAt: number;
   }>();
   private static readonly PROPOSAL_CACHE_TTL_MS = 24 * 60 * 60 * 1000;
 
@@ -456,6 +464,14 @@ export class AiChatService {
         }
         yield event as any;
         return;
+      } else if (event.type === 'jira_quality_check') {
+        // Cache the quality result and yield it alongside the done event
+        const quality = (event as any).data.quality as PendingJiraQualityPayload;
+        this.pendingJiraQualityCache.set(sessionId, {
+          quality,
+          expiresAt: Date.now() + AiChatService.PROPOSAL_CACHE_TTL_MS,
+        });
+        yield event as any;
       } else if (event.type === 'done') {
         doneData = event.data;
       } else if (event.type === 'error') {
@@ -487,11 +503,16 @@ export class AiChatService {
       });
     }
 
+    // Include cached Jira quality result in the done event
+    const cachedQuality = this.pendingJiraQualityCache.get(sessionId);
+    const pendingJiraQuality = cachedQuality && cachedQuality.expiresAt > Date.now() ? cachedQuality.quality : undefined;
+
     yield {
       type: 'done',
       data: {
         ...doneData,
         messageId: assistantMsg.id,
+        ...(pendingJiraQuality ? { pendingJiraQuality } : {}),
       } as Omit<SendMessageResult, 'reply'>,
     };
   }

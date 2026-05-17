@@ -11,6 +11,7 @@ import {
   PendingProposalsPayload,
   PendingTestRunPayload,
   PendingTestCaseUpdatePayload,
+  PendingJiraQualityPayload,
 } from '../ai-chat.service';
 
 /**
@@ -53,6 +54,7 @@ export function buildChatGraph(
     let pendingFolderOptions: FolderOption[] | undefined;
     let pendingTestRun: PendingTestRunPayload | undefined;
     let pendingTestCaseUpdate: PendingTestCaseUpdatePayload | undefined;
+    let pendingJiraQuality: PendingJiraQualityPayload | undefined;
     const newRefs: MessageReference[] = [];
     const newKnowledge: KnowledgeReference[] = [];
     let shouldInterrupt = false;
@@ -80,10 +82,12 @@ export function buildChatGraph(
       if (result.pendingFolderOptions) pendingFolderOptions = result.pendingFolderOptions;
       if (result.pendingTestRun) pendingTestRun = result.pendingTestRun;
       if (result.pendingTestCaseUpdate) pendingTestCaseUpdate = result.pendingTestCaseUpdate;
+      if (result.pendingJiraQuality) pendingJiraQuality = result.pendingJiraQuality;
 
       if (result[INTERRUPT_MARKER]) {
         shouldInterrupt = true;
-        interruptPayload = pendingProposals;
+        // Prefer pendingJiraQuality (from check_jira_ticket_quality); fall back to pendingProposals
+        interruptPayload = (pendingJiraQuality ?? pendingProposals) as PendingProposalsPayload | undefined;
       }
 
       toolMessages.push(new ToolMessage({ content: result.output, tool_call_id: tc.id! }));
@@ -97,6 +101,7 @@ export function buildChatGraph(
       ...(pendingFolderOptions ? { pendingFolderOptions } : {}),
       ...(pendingTestRun ? { pendingTestRun } : {}),
       ...(pendingTestCaseUpdate ? { pendingTestCaseUpdate } : {}),
+      ...(pendingJiraQuality ? { pendingJiraQuality } : {}),
     };
 
     if (shouldInterrupt) {

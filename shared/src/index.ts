@@ -299,6 +299,43 @@ export interface ProjectBackupRestoreResult {
   skippedChatUserEmails: string[];
 }
 
+// ── Jira quality check types ─────────────────────────────────────────────────
+
+export type JiraReadiness =
+  | 'READY_FOR_TEST_GENERATION'
+  | 'PARTIAL_GENERATION_ONLY'
+  | 'NOT_READY';
+
+export type GenerationMode = 'FULL' | 'HAPPY_PATH_ONLY' | 'SKELETON_ONLY' | 'BLOCKED';
+
+export type CanGenerateFlags = {
+  happyPath: boolean;
+  negativeCases: boolean;
+  permissionCases: boolean;
+  edgeCases: boolean;
+  apiCases: boolean;
+  uiCases: boolean;
+  integrationCases: boolean;
+  regressionCases: boolean;
+};
+
+export interface JiraQualityResult {
+  readiness: JiraReadiness;
+  generationMode: GenerationMode;
+  score: { total: number; max: 31; breakdown: Record<string, number> };
+  summary: string;
+  canGenerate: CanGenerateFlags;
+  missingInformation: { category: string; issue: string; impact: string }[];
+  ambiguousStatements: { text: string; reason: string }[];
+  riskFlags: string[];
+  recommendedClarifyingQuestions: string[];
+  suggestedImprovedAcceptanceCriteria: string[];
+  testGenerationGuidance: { recommendedMode: string; instruction: string };
+  ticketId: string;
+  ticketUrl: string;
+  subTaskSummaries?: { key: string; summary: string; ac: string | null }[];
+}
+
 // ── LLM model cards (catalog + BYOK) ─────────────────────────────────────────
 
 export const LLM_PROVIDERS = ['openai', 'gemini', 'anthropic', 'minimax', 'glm', 'ollama'] as const;
