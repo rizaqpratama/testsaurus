@@ -48,6 +48,7 @@ export interface PendingProposalsPayload {
   ticketRef?: string;
   suggestedBackground?: string;
 }
+export type InterruptPayload = PendingProposalsPayload | JiraQualityResult;
 
 export interface FolderOption {
   id: number;
@@ -102,7 +103,7 @@ export type StreamEvent =
       pendingJiraQuality?: JiraQualityResult;
     }
   }
-  | { type: 'interrupt'; data: { payload: PendingProposalsPayload } }
+  | { type: 'interrupt'; data: { payload: InterruptPayload } }
   | { type: 'jira_quality_check'; data: { quality: JiraQualityResult } }
   | { type: 'error'; data: { message: string } };
 
@@ -119,7 +120,7 @@ interface SSEStreamData {
   pendingTestRun?: PendingTestRunPayload;
   pendingTestCaseUpdate?: PendingTestCaseUpdatePayload;
   pendingJiraQuality?: JiraQualityResult;
-  payload?: PendingProposalsPayload;
+  payload?: InterruptPayload;
   quality?: JiraQualityResult;
 }
 

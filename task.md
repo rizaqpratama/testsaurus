@@ -90,3 +90,21 @@ Expand frontend tests in `frontend/src/components/projects` for core form and se
 - `frontend/src/components/projects/ProjectForm.test.tsx`
 - `frontend/src/components/projects/ProjectGeneralSettings.test.tsx`
 - `implementation_plan.md`
+
+## Task
+Fix AI chat interrupt payload handling and clarification flow regressions.
+
+## Status
+- [x] Updated frontend stream event types to allow interrupt payload union (`PendingProposalsPayload | JiraQualityResult`).
+- [x] Added frontend interrupt payload shape guards and routed Jira-quality interrupts to quality panel state.
+- [x] Prevented backend proposal cache writes for non-proposal interrupt payloads.
+- [x] Updated clarification flow to prefill answer template instead of auto-sending questions as answers.
+- [x] Added/updated hook tests for proposal interrupt, Jira-quality interrupt, and clarification prefill behavior.
+- [x] Verified targeted frontend hook tests pass.
+
+## Files Changed
+- `frontend/src/lib/api/ai-chat.ts`
+- `frontend/src/components/ai/hooks/useChatMessages.ts`
+- `frontend/src/components/ai/hooks/useChatMessages.test.ts`
+- `backend/src/ai-chat/ai-chat.service.ts`
+- `implementation_plan.md`

@@ -184,6 +184,48 @@ describe('useChatMessages', () => {
     expect(result.current.pendingProposalsMap.size).toBe(1);
   });
 
+  it('handles jira quality interrupt payload without proposal state', async () => {
+    mockStreamMessage.mockReturnValue(async function* () {
+      yield {
+        type: 'interrupt',
+        data: {
+          payload: {
+            readiness: 'PARTIAL_GENERATION_ONLY',
+            generationMode: 'HAPPY_PATH_ONLY',
+            score: { total: 10, max: 31, breakdown: {} },
+            summary: 'Need clarification',
+            canGenerate: {
+              happyPath: true,
+              negativeCases: false,
+              permissionCases: false,
+              edgeCases: false,
+              apiCases: false,
+              uiCases: false,
+              integrationCases: false,
+              regressionCases: false,
+            },
+            missingInformation: [],
+            ambiguousStatements: [],
+            riskFlags: [],
+            recommendedClarifyingQuestions: ['What role can perform this action?'],
+            suggestedImprovedAcceptanceCriteria: [],
+            testGenerationGuidance: { recommendedMode: 'HAPPY_PATH_ONLY', instruction: 'Proceed partially' },
+            ticketId: 'PROJ-1',
+            ticketUrl: 'https://example.atlassian.net/browse/PROJ-1',
+          },
+        },
+      };
+    }());
+
+    const { result } = setup();
+    await act(async () => result.current.sendMessage('hello'));
+
+    expect(result.current.interruptedSession).toBeNull();
+    expect(result.current.pendingProposalsMap.size).toBe(0);
+    expect(result.current.showQualityPanel).toBe(true);
+    expect(result.current.jiraQualityResult?.ticketId).toBe('PROJ-1');
+  });
+
   it('handles error event', async () => {
     mockStreamMessage.mockReturnValue(async function* () {
       yield { type: 'error', data: { message: 'Oops' } };
@@ -329,5 +371,20 @@ describe('useChatMessages', () => {
     const { result } = setup();
     await act(async () => result.current.sendMessage('hello'));
     expect(result.current.pendingTestCaseUpdateMap.has(1)).toBe(true);
+  });
+
+  it('prefills clarification template and does not auto-send', () => {
+    const { result } = setup();
+    const currentMessagesCount = result.current.messages.length;
+
+    act(() => {
+      result.current.startClarification(['Who can approve?', 'What is the expected error message?']);
+    });
+
+    expect(result.current.input).toContain('Here are my answers to the clarifying questions');
+    expect(result.current.input).toContain('1. Who can approve?');
+    expect(result.current.input).toContain('Answer:');
+    expect(result.current.messages.length).toBe(currentMessagesCount);
+    expect(mockStreamMessage).not.toHaveBeenCalled();
   });
 });

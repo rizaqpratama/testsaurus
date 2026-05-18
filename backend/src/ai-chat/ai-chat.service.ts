@@ -130,6 +130,12 @@ export class AiChatService {
   }>();
   private static readonly PROPOSAL_CACHE_TTL_MS = 24 * 60 * 60 * 1000;
 
+  private isPendingProposalsPayload(payload: unknown): payload is PendingProposalsPayload {
+    if (!payload || typeof payload !== 'object') return false;
+    const value = payload as Partial<PendingProposalsPayload>;
+    return Array.isArray(value.proposals) && typeof value.folderName === 'string' && typeof value.folderId === 'number';
+  }
+
   constructor(
     private readonly config: ConfigService,
     private readonly embeddingService: EmbeddingService,
@@ -453,7 +459,7 @@ export class AiChatService {
         yield event;
       } else if (event.type === 'interrupt') {
         interrupted = true;
-        if ((event as any).data?.payload) {
+        if (this.isPendingProposalsPayload((event as any).data?.payload)) {
           const payload = (event as any).data.payload as PendingProposalsPayload;
           this.pendingProposalCache.set(sessionId, {
             payload,

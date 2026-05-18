@@ -5,6 +5,7 @@ import type {
   ChatMessage,
   ChatSession,
   FolderOption,
+  InterruptPayload,
   PendingProposalsPayload,
   PendingTestCaseUpdatePayload,
   PendingTestRunPayload,
@@ -30,6 +31,20 @@ export function useChatMessages({
   testCaseId,
   newChatSessionPending,
 }: UseChatMessagesOptions) {
+  const isPendingProposalsPayload = (payload: InterruptPayload): payload is PendingProposalsPayload =>
+    typeof payload === 'object'
+    && payload !== null
+    && 'proposals' in payload
+    && Array.isArray((payload as PendingProposalsPayload).proposals)
+    && 'folderName' in payload;
+
+  const isJiraQualityResult = (payload: InterruptPayload): payload is JiraQualityResult =>
+    typeof payload === 'object'
+    && payload !== null
+    && 'readiness' in payload
+    && 'generationMode' in payload
+    && 'score' in payload;
+
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [input, setInput] = useState('');
   const [loading, setLoading] = useState(false);
@@ -153,22 +168,31 @@ export function useChatMessages({
             }
           }
         } else if (event.type === 'interrupt') {
-          const payload = (event as any).data.payload as PendingProposalsPayload;
-          const interruptMsgId = Date.now();
+          const payload = event.data.payload;
           setStreamingContent('');
           setStreamingStatus(null);
-          setMessages((prev) => [...prev, {
-            id: interruptMsgId,
-            role: 'assistant',
-            content: `Generated ${payload.proposals.length} test case proposal(s) for folder "${payload.folderName}". Please review below.`,
-            references: null,
-            knowledgeReferences: null,
-            createdAt: new Date().toISOString(),
-            feedback: null,
-          }]);
-          setPendingProposalsMap((prev) => { const next = new Map(prev); next.set(interruptMsgId, payload); return next; });
-          setInterruptedSession({ sessionId: sessionId!, payload, messageId: interruptMsgId });
-          break;
+
+          if (isPendingProposalsPayload(payload)) {
+            const interruptMsgId = Date.now();
+            setMessages((prev) => [...prev, {
+              id: interruptMsgId,
+              role: 'assistant',
+              content: `Generated ${payload.proposals.length} test case proposal(s) for folder "${payload.folderName}". Please review below.`,
+              references: null,
+              knowledgeReferences: null,
+              createdAt: new Date().toISOString(),
+              feedback: null,
+            }]);
+            setPendingProposalsMap((prev) => { const next = new Map(prev); next.set(interruptMsgId, payload); return next; });
+            setInterruptedSession({ sessionId: sessionId!, payload, messageId: interruptMsgId });
+            break;
+          }
+
+          if (isJiraQualityResult(payload)) {
+            setJiraQualityResult(payload);
+            setShowQualityPanel(true);
+            continue;
+          }
         } else if (event.type === 'jira_quality_check') {
           const quality = event.data.quality as JiraQualityResult;
           setJiraQualityResult(quality);
@@ -349,11 +373,11 @@ export function useChatMessages({
   }, [interruptedSession]);
 
   const startClarification = useCallback((questions: string[]) => {
-    const formatted = questions.map((q, i) => `${i + 1}. ${q}`).join('\n');
-    sendMessage(`Here are my answers to the clarifying questions:\n${formatted}`);
+    const formatted = questions.map((q, i) => `${i + 1}. ${q}\n   Answer: `).join('\n\n');
+    setInput(`Here are my answers to the clarifying questions:\n\n${formatted}`);
     setShowQualityPanel(false);
     setJiraQualityResult(null);
-  }, [sendMessage]);
+  }, []);
 
   return {
     messages,
