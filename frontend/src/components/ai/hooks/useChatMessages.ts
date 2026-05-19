@@ -49,6 +49,8 @@ export function useChatMessages({
   const [input, setInput] = useState('');
   const [loading, setLoading] = useState(false);
   const [streamingContent, setStreamingContent] = useState('');
+  const [streamingThinking, setStreamingThinking] = useState('');
+  const [streamingThinkingSeconds, setStreamingThinkingSeconds] = useState(0);
   const [streamingStatus, setStreamingStatus] = useState<string | null>(null);
   const [regeneratingMessageId, setRegeneratingMessageId] = useState<number | null>(null);
   const [pendingProposalsMap, setPendingProposalsMap] = useState<Map<number, PendingProposalsPayload>>(new Map());
@@ -56,6 +58,7 @@ export function useChatMessages({
   const [pendingTestRunMap, setPendingTestRunMap] = useState<Map<number, PendingTestRunPayload>>(new Map());
   const [pendingTestCaseUpdateMap, setPendingTestCaseUpdateMap] = useState<Map<number, PendingTestCaseUpdatePayload>>(new Map());
   const [pendingJiraQualityMap, setPendingJiraQualityMap] = useState<Map<number, JiraQualityResult>>(new Map());
+  const [thinkingMap, setThinkingMap] = useState<Map<number, { text: string; seconds: number }>>(new Map());
   const [jiraQualityResult, setJiraQualityResult] = useState<JiraQualityResult | null>(null);
   const [showQualityPanel, setShowQualityPanel] = useState(false);
   const [interruptedSession, setInterruptedSession] = useState<{ sessionId: number; payload: PendingProposalsPayload; messageId: number } | null>(null);
@@ -68,9 +71,12 @@ export function useChatMessages({
     setPendingTestRunMap(new Map());
     setPendingTestCaseUpdateMap(new Map());
     setPendingJiraQualityMap(new Map());
+    setThinkingMap(new Map());
     setJiraQualityResult(null);
     setShowQualityPanel(false);
     setInterruptedSession(null);
+    setStreamingThinking('');
+    setStreamingThinkingSeconds(0);
   }, []);
 
   const sendMessage = useCallback(async (text: string) => {
@@ -92,6 +98,8 @@ export function useChatMessages({
     setMessages((prev) => [...prev, tempUserMsg]);
     setLoading(true);
     setStreamingContent('');
+    setStreamingThinking('');
+    setStreamingThinkingSeconds(0);
     setStreamingStatus(null);
 
     try {
@@ -113,6 +121,9 @@ export function useChatMessages({
           fullContent += event.data.text;
           setStreamingContent(fullContent);
           setStreamingStatus(null);
+        } else if (event.type === 'thinking') {
+          setStreamingThinking(event.data.text);
+          setStreamingThinkingSeconds(event.data.elapsedSeconds);
         } else if (event.type === 'status') {
           setStreamingStatus(event.data.text);
         } else if (event.type === 'clear_tokens') {
@@ -129,13 +140,24 @@ export function useChatMessages({
             knowledgeReferences: knowledgeReferences.length > 0 ? knowledgeReferences : null,
             usedLlmProvider: usedLlmProvider ?? null,
             usedLlmModelCardLabel: usedLlmModelCardLabel ?? null,
+            thinking: streamingThinking || null,
+            thinkingSeconds: streamingThinking ? streamingThinkingSeconds : null,
             createdAt: new Date().toISOString(),
             feedback: null,
           };
 
           setMessages((prev) => [...prev, finalMsg]);
           setStreamingContent('');
+          setStreamingThinking('');
+          setStreamingThinkingSeconds(0);
           setStreamingStatus(null);
+          if (streamingThinking) {
+            setThinkingMap((prev) => {
+              const next = new Map(prev);
+              next.set(messageId, { text: streamingThinking, seconds: streamingThinkingSeconds });
+              return next;
+            });
+          }
 
           if (pendingProposals) {
             setPendingProposalsMap((prev) => { const next = new Map(prev); next.set(messageId, pendingProposals); return next; });
@@ -170,6 +192,8 @@ export function useChatMessages({
         } else if (event.type === 'interrupt') {
           const payload = event.data.payload;
           setStreamingContent('');
+          setStreamingThinking('');
+          setStreamingThinkingSeconds(0);
           setStreamingStatus(null);
 
           if (isPendingProposalsPayload(payload)) {
@@ -208,6 +232,8 @@ export function useChatMessages({
             feedback: null,
           }]);
           setStreamingContent('');
+          setStreamingThinking('');
+          setStreamingThinkingSeconds(0);
           setStreamingStatus(null);
         }
       }
@@ -222,12 +248,14 @@ export function useChatMessages({
         feedback: null,
       }]);
       setStreamingContent('');
+      setStreamingThinking('');
+      setStreamingThinkingSeconds(0);
       setStreamingStatus(null);
     } finally {
       setLoading(false);
       setStreamingStatus(null);
     }
-  }, [activeSession, loading, newChatSessionPending, pathname, projectId, testCaseId, setActiveSession, setSessions]);
+  }, [activeSession, loading, newChatSessionPending, pathname, projectId, setActiveSession, setSessions, streamingThinking, streamingThinkingSeconds, testCaseId]);
 
   const handleKeyDown = useCallback((event: KeyboardEvent<HTMLTextAreaElement>) => {
     if (event.key === 'Enter' && !event.shiftKey) {
@@ -314,6 +342,8 @@ export function useChatMessages({
     setInterruptedSession(null);
     setLoading(true);
     setStreamingContent('');
+    setStreamingThinking('');
+    setStreamingThinkingSeconds(0);
     setStreamingStatus(null);
 
     try {
@@ -323,6 +353,9 @@ export function useChatMessages({
           fullContent += event.data.text;
           setStreamingContent(fullContent);
           setStreamingStatus(null);
+        } else if (event.type === 'thinking') {
+          setStreamingThinking(event.data.text);
+          setStreamingThinkingSeconds(event.data.elapsedSeconds);
         } else if (event.type === 'status') {
           setStreamingStatus(event.data.text);
         } else if (event.type === 'done') {
@@ -335,11 +368,22 @@ export function useChatMessages({
             knowledgeReferences: knowledgeReferences?.length > 0 ? knowledgeReferences : null,
             usedLlmProvider: usedLlmProvider ?? null,
             usedLlmModelCardLabel: usedLlmModelCardLabel ?? null,
+            thinking: streamingThinking || null,
+            thinkingSeconds: streamingThinking ? streamingThinkingSeconds : null,
             createdAt: new Date().toISOString(),
             feedback: null,
           }]);
           setStreamingContent('');
+          setStreamingThinking('');
+          setStreamingThinkingSeconds(0);
           setStreamingStatus(null);
+          if (streamingThinking) {
+            setThinkingMap((prev) => {
+              const next = new Map(prev);
+              next.set(messageId, { text: streamingThinking, seconds: streamingThinkingSeconds });
+              return next;
+            });
+          }
         } else if (event.type === 'error') {
           setMessages((prev) => [...prev, {
             id: Date.now() + 1,
@@ -351,6 +395,8 @@ export function useChatMessages({
             feedback: null,
           }]);
           setStreamingContent('');
+          setStreamingThinking('');
+          setStreamingThinkingSeconds(0);
           setStreamingStatus(null);
         }
       }
@@ -365,12 +411,14 @@ export function useChatMessages({
         feedback: null,
       }]);
       setStreamingContent('');
+      setStreamingThinking('');
+      setStreamingThinkingSeconds(0);
       setStreamingStatus(null);
     } finally {
       setLoading(false);
       setStreamingStatus(null);
     }
-  }, [interruptedSession]);
+  }, [interruptedSession, streamingThinking, streamingThinkingSeconds]);
 
   const startClarification = useCallback((questions: string[]) => {
     const formatted = questions.map((q, i) => `${i + 1}. ${q}\n   Answer: `).join('\n\n');
@@ -385,6 +433,8 @@ export function useChatMessages({
     setInput,
     loading,
     streamingContent,
+    streamingThinking,
+    streamingThinkingSeconds,
     streamingStatus,
     regeneratingMessageId,
     setMessages,
@@ -413,6 +463,8 @@ export function useChatMessages({
     setShowQualityPanel,
     pendingJiraQualityMap,
     setPendingJiraQualityMap,
+    thinkingMap,
+    setThinkingMap,
     startClarification,
     handleProposalDecision,
   };

@@ -32,14 +32,18 @@ const folderOptionsMap = new Map<number, any[]>([[1, [{ id: 33, name: 'Root Fold
 const pendingProposalsMap = new Map<number, any>([[1, { proposals: [{ type: 'create' }], folderName: 'Root' }]]);
 const pendingTestRunMap = new Map<number, any>([[1, { testCases: [] }]]);
 const pendingTestCaseUpdateMap = new Map<number, any>([[1, { update: {} }]]);
+const pendingJiraQualityMap = new Map<number, any>();
+const thinkingMap = new Map<number, any>();
 
-const mockChat = {
+const mockChat: any = {
   messages: [
     { id: 1, role: 'assistant', content: 'Assistant message', references: null, knowledgeReferences: null, createdAt: '', feedback: null },
   ],
   input: 'hello',
   loading: true,
   streamingContent: '',
+  streamingThinking: '',
+  streamingThinkingSeconds: 0,
   streamingStatus: 'Thinking...',
   regeneratingMessageId: 1,
   interruptedSession: { sessionId: 10, payload: { proposals: [], folderName: 'Root' }, messageId: 1 },
@@ -47,6 +51,8 @@ const mockChat = {
   pendingProposalsMap,
   pendingTestRunMap,
   pendingTestCaseUpdateMap,
+  pendingJiraQualityMap,
+  thinkingMap,
   resetChatState: vi.fn(),
   setMessages: vi.fn(),
   setInput: vi.fn(),
@@ -54,6 +60,8 @@ const mockChat = {
   setPendingProposalsMap: vi.fn(),
   setPendingTestRunMap: vi.fn(),
   setPendingTestCaseUpdateMap: vi.fn(),
+  setPendingJiraQualityMap: vi.fn(),
+  setThinkingMap: vi.fn(),
   sendMessage: vi.fn(),
   handleKeyDown: vi.fn(),
   handleFeedback: vi.fn(),

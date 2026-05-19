@@ -242,6 +242,7 @@ export default function AiAssistantPanel() {
                       message={message}
                       projectId={projectId}
                       onNavigate={layout.closePanel}
+                      thinking={message.thinking ? { text: message.thinking, seconds: message.thinkingSeconds ?? 0 } : null}
                     />
                     {message.role === 'assistant' && (
                       <MessageActions
@@ -341,7 +342,7 @@ export default function AiAssistantPanel() {
                   </div>
                 ))}
 
-                {chat.loading && chat.streamingContent && (
+                {chat.loading && (chat.streamingContent || chat.streamingThinking) && (
                   <MessageBubble
                     message={{
                       id: -1,
@@ -354,6 +355,7 @@ export default function AiAssistantPanel() {
                     }}
                     projectId={projectId}
                     onNavigate={layout.closePanel}
+                    thinking={chat.streamingThinking ? { text: chat.streamingThinking, seconds: chat.streamingThinkingSeconds } : null}
                   />
                 )}
 

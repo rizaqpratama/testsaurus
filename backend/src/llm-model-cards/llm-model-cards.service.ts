@@ -255,7 +255,6 @@ export class LlmModelCardsService {
       this.crypto.assertReady();
       encryptedSecret = this.crypto.encryptJson({
         apiKey: dto.secret.apiKey,
-        ...(dto.secret.minimaxGroupId ? { minimaxGroupId: dto.secret.minimaxGroupId } : {}),
       });
     }
     const row = this.cardRepo.create({
@@ -294,7 +293,6 @@ export class LlmModelCardsService {
       this.crypto.assertReady();
       card.encryptedSecret = this.crypto.encryptJson({
         apiKey: secret.apiKey,
-        ...(secret.minimaxGroupId ? { minimaxGroupId: secret.minimaxGroupId } : {}),
       });
     }
     Object.assign(card, rest);
@@ -325,7 +323,6 @@ export class LlmModelCardsService {
     this.crypto.assertReady();
     const encrypted = this.crypto.encryptJson({
       apiKey: dto.secret.apiKey,
-      ...(dto.secret.minimaxGroupId ? { minimaxGroupId: dto.secret.minimaxGroupId } : {}),
     });
     const row = this.cardRepo.create({
       kind: 'personal',
@@ -352,7 +349,6 @@ export class LlmModelCardsService {
       this.crypto.assertReady();
       card.encryptedSecret = this.crypto.encryptJson({
         apiKey: dto.secret.apiKey,
-        ...(dto.secret.minimaxGroupId ? { minimaxGroupId: dto.secret.minimaxGroupId } : {}),
       });
     }
     const { secret: _s, clearCredentials: _c, ...rest } = dto;

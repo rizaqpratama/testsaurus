@@ -35,6 +35,8 @@ export interface ChatMessage {
   usedLlmModelCardId?: number | null;
   usedLlmProvider?: string | null;
   usedLlmModelCardLabel?: string | null;
+  thinking?: string | null;
+  thinkingSeconds?: number | null;
 }
 
 export interface SessionWithMessages extends ChatSession {
@@ -88,6 +90,7 @@ export interface PendingTestCaseUpdatePayload {
 
 export type StreamEvent =
   | { type: 'token'; data: { text: string } }
+  | { type: 'thinking'; data: { text: string; elapsedSeconds: number } }
   | { type: 'status'; data: { text: string } }
   | { type: 'clear_tokens'; data: Record<string, never> }
   | { type: 'done'; data: {
@@ -109,6 +112,7 @@ export type StreamEvent =
 
 interface SSEStreamData {
   text?: string;
+  elapsedSeconds?: number;
   message?: string;
   messageId?: number;
   references?: MessageReference[];
@@ -154,6 +158,8 @@ function mapSSEvent(type: string, data: SSEStreamData): StreamEvent | null {
   switch (type) {
     case 'token':
       return { type: 'token', data: { text: data.text ?? '' } };
+    case 'thinking':
+      return { type: 'thinking', data: { text: data.text ?? '', elapsedSeconds: data.elapsedSeconds ?? 0 } };
     case 'status':
       return { type: 'status', data: { text: data.text ?? '' } };
     case 'clear_tokens':
@@ -211,25 +217,6 @@ export const aiChatApi = {
 
   patchSession: (sessionId: number, body: { selectedModelCardId: number | null }) =>
     api.patch<ApiResponse<ChatSession>>(`/ai/sessions/${sessionId}`, body),
-
-  sendMessage: (
-    sessionId: number,
-    content: string,
-    context?: { testCaseId?: number; pathname?: string },
-  ) =>
-    api.post<ApiResponse<{
-      reply: string;
-      references: MessageReference[];
-      knowledgeReferences: KnowledgeReference[];
-      messageId: number;
-      pendingProposals?: PendingProposalsPayload;
-      pendingFolderOptions?: FolderOption[];
-      pendingTestRun?: PendingTestRunPayload;
-      pendingTestCaseUpdate?: PendingTestCaseUpdatePayload;
-    }>>(
-      `/ai/sessions/${sessionId}/messages`,
-      { content, ...(context ? { context } : {}) },
-    ),
 
   submitFeedback: (messageId: number, rating: 'thumbs_up' | 'thumbs_down') =>
     api.patch<void>(`/ai/messages/${messageId}/feedback`, { rating }),

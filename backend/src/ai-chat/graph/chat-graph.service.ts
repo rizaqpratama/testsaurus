@@ -20,9 +20,11 @@ import { AiChatSession } from '../ai-chat-session.entity';
 import { StreamEvent, PendingProposalsPayload, PendingJiraQualityPayload } from '../ai-chat.service';
 import { LlmModelCardsService, ResolvedLlmForChat } from '../../llm-model-cards/llm-model-cards.service';
 import { LlmChatModelFactory } from '../../llm-model-cards/llm-chat-model.factory';
+import { summarizeLlmError } from '../../llm-model-cards/llm-error-logging';
 
 const SUMMARY_THRESHOLD = 24;
 const RECENT_KEEP = 10;
+const THINKING_STARTED_AT = Symbol('thinking_started_at');
 
 @Injectable()
 export class ChatGraphService implements OnModuleInit {
@@ -170,15 +172,26 @@ export class ChatGraphService implements OnModuleInit {
       sessionId,
       actorId: configurable.actorId,
       systemPrompt,
-      jiraCreds: configurable.jiraCreds,
     };
 
     try {
       for await (const [msg] of await this.graph.stream(input, graphConfig) as any) {
         if (msg instanceof AIMessageChunk) {
-          const text = typeof msg.content === 'string' ? msg.content : '';
-          if (text) {
-            yield { type: 'token', data: { text } };
+          const extracted = extractChunkContent(msg.content);
+          if (extracted.thinking) {
+            const now = Date.now();
+            const startedAt = ((graphConfig as any)[THINKING_STARTED_AT] as number | undefined) ?? now;
+            (graphConfig as any)[THINKING_STARTED_AT] = startedAt;
+            yield {
+              type: 'thinking',
+              data: {
+                text: extracted.thinking,
+                elapsedSeconds: Math.max(1, Math.floor((now - startedAt) / 1000)),
+              },
+            };
+          }
+          if (extracted.text) {
+            yield { type: 'token', data: { text: extracted.text } };
           }
           if (msg.additional_kwargs?.tool_calls) {
             for (const tc of msg.additional_kwargs.tool_calls as any[]) {
@@ -192,6 +205,17 @@ export class ChatGraphService implements OnModuleInit {
         }
       }
     } catch (err: any) {
+      this.logger.error(
+        `Chat stream failed: ${JSON.stringify({
+          context: {
+            sessionId,
+            actorId: configurable.actorId,
+            projectId: configurable.projectId,
+            model: resolvedLlm.snapshot,
+          },
+          summary: summarizeLlmError(err),
+        })}`,
+      );
       yield { type: 'error', data: { message: err.message ?? 'Stream error' } };
       return;
     }
@@ -259,13 +283,35 @@ export class ChatGraphService implements OnModuleInit {
     try {
       for await (const [msg] of await this.graph.stream(new Command({ resume: decision }), graphConfig as any) as any) {
         if (msg instanceof AIMessageChunk) {
-          const text = typeof msg.content === 'string' ? msg.content : '';
-          if (text) {
-            yield { type: 'token', data: { text } };
+          const extracted = extractChunkContent(msg.content);
+          if (extracted.thinking) {
+            const now = Date.now();
+            const startedAt = ((graphConfig as any)[THINKING_STARTED_AT] as number | undefined) ?? now;
+            (graphConfig as any)[THINKING_STARTED_AT] = startedAt;
+            yield {
+              type: 'thinking',
+              data: {
+                text: extracted.thinking,
+                elapsedSeconds: Math.max(1, Math.floor((now - startedAt) / 1000)),
+              },
+            };
+          }
+          if (extracted.text) {
+            yield { type: 'token', data: { text: extracted.text } };
           }
         }
       }
     } catch (err: any) {
+      this.logger.error(
+        `Chat resume failed: ${JSON.stringify({
+          context: {
+            sessionId,
+            actorId,
+            model: resolvedLlm.snapshot,
+          },
+          summary: summarizeLlmError(err),
+        })}`,
+      );
       yield { type: 'error', data: { message: err.message ?? 'Resume stream error' } };
       return;
     }
@@ -315,11 +361,44 @@ export class ChatGraphService implements OnModuleInit {
       const response = await llm.invoke(
         `Summarize the following conversation in 4 to 7 words as a concise chat title. Return only the title, no punctuation, no quotes.\n\nUser: ${userMessage.slice(0, 300)}\nAssistant: ${assistantReply.slice(0, 300)}`,
       );
-      return (typeof response.content === 'string' ? response.content : '').trim().slice(0, 80) || null;
-    } catch {
+      return extractChunkContent(response.content).text.trim().slice(0, 80) || null;
+    } catch (err) {
+      this.logger.warn(
+        `Title generation failed: ${JSON.stringify({
+          context: { sessionId, userId },
+          summary: summarizeLlmError(err),
+        })}`,
+      );
       return null;
     }
   }
+}
+
+function extractChunkContent(content: unknown): { text: string; thinking: string } {
+  if (typeof content === 'string') {
+    return { text: content, thinking: '' };
+  }
+  if (!Array.isArray(content)) {
+    return { text: '', thinking: '' };
+  }
+
+  const textParts: string[] = [];
+  const thinkingParts: string[] = [];
+
+  for (const block of content) {
+    if (!block || typeof block !== 'object') continue;
+    const entry = block as { type?: unknown; text?: unknown; thinking?: unknown };
+    if (entry.type === 'text' && typeof entry.text === 'string') {
+      textParts.push(entry.text);
+    } else if (entry.type === 'thinking' && typeof entry.thinking === 'string') {
+      thinkingParts.push(entry.thinking);
+    }
+  }
+
+  return {
+    text: textParts.join(''),
+    thinking: thinkingParts.join('\n\n'),
+  };
 }
 
 function deduplicateRefs(refs: { id: number; similarity?: number }[]) {

@@ -104,16 +104,6 @@ export class AiChatController {
     }
   }
 
-  @Post('ai/sessions/:id/messages')
-  @RequireScope(Scope.READ_TEST_CASES, 'AiChatSession')
-  sendMessage(
-    @Param('id', ParseIntPipe) id: number,
-    @Req() req: { user: User },
-    @Body() body: { content: string; context?: { testCaseId?: number; pathname?: string } },
-  ) {
-    return this.service.sendMessage(id, req.user.id, body.content, body.context);
-  }
-
   @Patch('ai/messages/:id/feedback')
   @RequireScope(Scope.READ_TEST_CASES, 'AiChatMessage')
   submitFeedback(

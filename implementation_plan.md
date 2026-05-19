@@ -1,68 +1,44 @@
-# Implementation Plan: Fix AI Chat Interrupt Typing + Clarification Flow
+# implementation_plan.md
 
 RequestFeedback = true
 
 ## Goal
-Fix the three actionable review findings:
-1. Interrupt payload type mismatch in frontend stream handling.
-2. Backend interrupt branch caching Jira quality payload as proposals.
-3. Clarification flow sending questions as if they were user answers.
+Remove native MiniMax provider support, since anthropic-compatible API can be used instead.
 
-## Why This Change
-- The stream contract now allows `interrupt` payload to carry either proposal data or Jira quality data.
-- Current consumers still assume proposal shape, which can cause runtime failures and invalid cache state.
-- Clarification UX currently sends numbered questions back to the model as fake answers, which blocks useful follow-up.
+## Scope
+Remove MiniMax as a selectable/stored provider across shared types, backend model factory logic, and frontend model-card UI/forms.
 
-## Planned Changes
+## Planned changes
+1. Shared provider enum
+- Update `shared/src/index.ts` provider list to remove `minimax`.
 
-### 1) Add interrupt payload type guards and branch by payload shape
-- **File:** `frontend/src/lib/api/ai-chat.ts`
-  - Introduce exported payload type aliases for interrupt payload union:
-    - `InterruptPayload = PendingProposalsPayload | JiraQualityResult`
-  - Update `StreamEvent` interrupt type to use `InterruptPayload`.
-  - Update `SSEStreamData.payload` to union type.
+2. Backend provider definitions + factory
+- Update `backend/src/llm-model-cards/llm-provider.ts` to remove `minimax`.
+- Update `backend/src/llm-model-cards/llm-chat-model.factory.ts`:
+  - Remove `ChatMinimax` import and both `case 'minimax'` branches.
+  - Remove `minimaxGroupId` handling from local secret typing + method signatures.
 
-- **File:** `frontend/src/components/ai/hooks/useChatMessages.ts`
-  - Add local type guard helpers:
-    - `isPendingProposalsPayload(payload): payload is PendingProposalsPayload`
-    - `isJiraQualityResult(payload): payload is JiraQualityResult`
-  - In `event.type === 'interrupt'`:
-    - If proposals payload: keep existing proposal interrupt behavior.
-    - If Jira payload: set Jira quality panel state and do not create proposal interrupt message/state.
-  - Remove unsafe cast to `PendingProposalsPayload`.
+3. Backend DTO/service cleanup
+- Remove MiniMax group-id fields/usages in model-card create/update flows:
+  - `backend/src/llm-model-cards/dto/create-llm-model-card.dto.ts`
+  - `backend/src/llm-model-cards/llm-model-cards.service.ts`
 
-### 2) Prevent backend proposal cache pollution
-- **File:** `backend/src/ai-chat/ai-chat.service.ts`
-  - Add a runtime type guard for proposal payload shape in `sendMessageStream`.
-  - In interrupt handler:
-    - Cache only when payload is proposal-shaped.
-    - If payload is Jira quality-shaped, skip proposal cache write.
-  - Keep yielding interrupt event unchanged for wire compatibility.
+4. Frontend API typing + forms
+- Remove `minimaxGroupId` from frontend model-card API types:
+  - `frontend/src/lib/api/llm-model-cards.ts`
+- Remove MiniMax-specific form fields/validation/UI inputs:
+  - `frontend/src/app/admin/llm-models/page.tsx`
+  - `frontend/src/app/settings/llm-models/page.tsx`
 
-### 3) Fix clarification flow to gather real user answers
-- **File:** `frontend/src/components/ai/hooks/useChatMessages.ts`
-  - Replace current `startClarification` implementation:
-    - Instead of auto-sending the questions as “answers”, prefill composer input with a template:
-      - `Answer the clarifying questions:`
-      - `1. <your answer>`
-      - `2. <your answer>`
-    - Focus remains on user input; no message is sent automatically.
-    - Keep panel dismissal behavior (or close panel while user drafts).
+5. Env examples/docs cleanup
+- Remove `MINIMAX_API_KEY` / `MINIMAX_GROUP_ID` from:
+  - `.env.example`
+  - `backend/.env.example`
 
-## Additional Updates
-- **File:** `frontend/src/components/ai/hooks/useChatMessages.test.ts`
-  - Add tests for:
-    - interrupt with proposals payload still sets interrupted proposal state.
-    - interrupt with Jira quality payload opens quality state and does not set interrupted proposal state.
-    - `startClarification` populates input template and does not invoke `sendMessage` immediately.
+## Validation
+- Build backend workspace.
+- Run targeted frontend tests for model-card pages if available, or run frontend test subset touching those files.
+- Smoke-check type consistency where provider union is used.
 
-- **File:** `frontend/src/lib/api/ai-chat.ts` tests (if present) or hook tests only
-  - Ensure union-typed interrupt parsing remains covered.
-
-## Trade-offs
-- Keeping a single `interrupt` event with union payload preserves backward compatibility but requires runtime guards in each consumer.
-- A cleaner long-term design is a discriminated event (`interrupt_proposals`, `interrupt_jira_quality`) to remove shape checks.
-
-## Open Questions
-- None blocking for this patch.
-
+## Notes
+- Existing DB rows with provider=`minimax` will become unsupported. If such rows exist, backend will treat them as unsupported provider. Optional migration/cleanup can be added in a follow-up if needed.

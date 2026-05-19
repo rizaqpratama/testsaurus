@@ -107,6 +107,7 @@ export interface SendMessageResult {
 
 export type StreamEvent =
   | { type: 'token'; data: { text: string } }
+  | { type: 'thinking'; data: { text: string; elapsedSeconds: number } }
   | { type: 'status'; data: { text: string } }
   | { type: 'clear_tokens'; data: Record<string, never> }
   | { type: 'done'; data: Omit<SendMessageResult, 'reply'> }
@@ -299,6 +300,8 @@ export class AiChatService {
     )) {
       if (event.type === 'token') {
         reply += event.data.text;
+      } else if (event.type === 'thinking') {
+        // Thinking blocks are streamed to UI only; do not persist into assistant reply content.
       } else if (event.type === 'done') {
         references = event.data.references ?? [];
         knowledgeReferences = event.data.knowledgeReferences ?? [];
@@ -339,47 +342,6 @@ export class AiChatService {
   }
 
   // ── Send message ──────────────────────────────────────────────────────────
-
-  async sendMessage(
-    sessionId: number,
-    userId: number,
-    content: string,
-    context?: { testCaseId?: number; pathname?: string },
-  ): Promise<SendMessageResult> {
-    let reply = '';
-    let messageId = -1;
-    let references: MessageReference[] = [];
-    let knowledgeReferences: KnowledgeReference[] = [];
-    let pendingProposals: PendingProposalsPayload | undefined;
-    let pendingFolderOptions: FolderOption[] | undefined;
-    let pendingTestRun: PendingTestRunPayload | undefined;
-    let pendingTestCaseUpdate: PendingTestCaseUpdatePayload | undefined;
-
-    for await (const event of this.sendMessageStream(sessionId, userId, content, context)) {
-      if (event.type === 'token') {
-        reply += event.data.text;
-      } else if (event.type === 'done') {
-        messageId = event.data.messageId;
-        references = event.data.references ?? [];
-        knowledgeReferences = event.data.knowledgeReferences ?? [];
-        pendingProposals = event.data.pendingProposals;
-        pendingFolderOptions = event.data.pendingFolderOptions;
-        pendingTestRun = event.data.pendingTestRun;
-        pendingTestCaseUpdate = event.data.pendingTestCaseUpdate;
-      } else if (event.type === 'error') {
-        throw new ServiceUnavailableException(event.data.message);
-      }
-      // interrupt events are silently ignored in the non-streaming path
-    }
-
-    if (messageId === -1) {
-      throw new ServiceUnavailableException('AI chat returned no response');
-    }
-
-    return { reply, references, knowledgeReferences, messageId, pendingProposals, pendingFolderOptions, pendingTestRun, pendingTestCaseUpdate };
-  }
-
-  // ── Streaming send (LangGraph) ────────────────────────────────────────────
 
   async *sendMessageStream(
     sessionId: number,
@@ -454,6 +416,8 @@ export class AiChatService {
     )) {
       if (event.type === 'token') {
         fullReply += event.data.text;
+        yield event;
+      } else if (event.type === 'thinking') {
         yield event;
       } else if (event.type === 'status') {
         yield event;
@@ -557,6 +521,8 @@ export class AiChatService {
     for await (const event of this.chatGraph.resume(sessionId, decision, resolved, userId)) {
       if (event.type === 'token') {
         fullReply += event.data.text;
+        yield event;
+      } else if (event.type === 'thinking') {
         yield event;
       } else if (event.type === 'done') {
         doneData = event.data;

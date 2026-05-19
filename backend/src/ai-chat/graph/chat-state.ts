@@ -20,7 +20,6 @@ export const ChatAnnotation = Annotation.Root({
   sessionId: Annotation<number>(),
   actorId: Annotation<number>(),
   systemPrompt: Annotation<string>(),
-  jiraCreds: Annotation<{ token: string; baseUrl: string; userEmail?: string } | undefined>(),
 
   // ── Accumulating side-effects from tools ──────────────────────────────────
   references: Annotation<MessageReference[]>({

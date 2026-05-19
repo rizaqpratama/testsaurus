@@ -12,9 +12,6 @@ export class PersonalLlmSecretDto {
   @MinLength(8)
   apiKey: string;
 
-  @IsOptional()
-  @IsString()
-  minimaxGroupId?: string;
 }
 
 export class CreateLlmModelCardDto {

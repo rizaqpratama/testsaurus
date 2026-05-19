@@ -54,21 +54,6 @@ describe('aiChatApi', () => {
     expect(mockApi.patch).toHaveBeenCalledWith('/ai/sessions/3', { selectedModelCardId: 7 });
   });
 
-  it('sendMessage calls POST with content', () => {
-    aiChatApi.sendMessage(1, 'hello world');
-    expect(mockApi.post).toHaveBeenCalledWith('/ai/sessions/1/messages', {
-      content: 'hello world',
-    });
-  });
-
-  it('sendMessage includes context when provided', () => {
-    aiChatApi.sendMessage(1, 'hello', { testCaseId: 5 });
-    expect(mockApi.post).toHaveBeenCalledWith('/ai/sessions/1/messages', {
-      content: 'hello',
-      context: { testCaseId: 5 },
-    });
-  });
-
   it('submitFeedback calls PATCH /ai/messages/:id/feedback', () => {
     aiChatApi.submitFeedback(12, 'thumbs_up');
     expect(mockApi.patch).toHaveBeenCalledWith('/ai/messages/12/feedback', { rating: 'thumbs_up' });

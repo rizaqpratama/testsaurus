@@ -338,7 +338,7 @@ export interface JiraQualityResult {
 
 // ── LLM model cards (catalog + BYOK) ─────────────────────────────────────────
 
-export const LLM_PROVIDERS = ['openai', 'gemini', 'anthropic', 'minimax', 'glm', 'ollama'] as const;
+export const LLM_PROVIDERS = ['openai', 'gemini', 'anthropic', 'glm', 'ollama'] as const;
 export type LlmProviderId = (typeof LLM_PROVIDERS)[number];
 
 export const LLM_MODEL_CARD_KINDS = ['system', 'personal'] as const;

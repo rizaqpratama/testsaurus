@@ -3,9 +3,11 @@ import { AIMessage, SystemMessage, ToolMessage, BaseMessage } from '@langchain/c
 import { LangGraphRunnableConfig } from '@langchain/langgraph';
 import { StructuredTool } from '@langchain/core/tools';
 import { BaseChatModel } from '@langchain/core/language_models/chat_models';
+import { Logger } from '@nestjs/common';
 import { ChatAnnotation, ChatState } from './chat-state';
 import { INTERRUPT_MARKER, ToolSideEffects } from './chat-tools';
 import { MessageReference, KnowledgeReference } from '../ai-chat-message.entity';
+import { summarizeLlmError } from '../../llm-model-cards/llm-error-logging';
 import {
   FolderOption,
   PendingProposalsPayload,
@@ -27,18 +29,73 @@ function parseToolResult(raw: string): { output: string } & ToolSideEffects {
   }
 }
 
+type ContentBlock = { type?: unknown; text?: unknown; [k: string]: unknown };
+type TextBlock = { type: 'text'; text: string };
+
+function sanitizeContent(content: unknown): string | TextBlock[] {
+  if (typeof content === 'string') return content;
+  if (!Array.isArray(content)) return '';
+
+  const normalized: TextBlock[] = [];
+  for (const block of content) {
+    if (!block || typeof block !== 'object') continue;
+    const b = block as ContentBlock;
+
+    if (b.type === 'thinking') {
+      // Never forward thinking blocks back into provider calls.
+      continue;
+    }
+    if (b.type === 'text' && typeof b.text === 'string') {
+      normalized.push({ type: 'text', text: b.text });
+    }
+  }
+  return normalized;
+}
+
+function sanitizeMessageForInvoke(message: BaseMessage): BaseMessage {
+  const m = message as any;
+  if ('content' in m) {
+    m.content = sanitizeContent(m.content);
+  }
+  if (m.kwargs && typeof m.kwargs === 'object' && 'content' in m.kwargs) {
+    m.kwargs.content = sanitizeContent(m.kwargs.content);
+  }
+  if (m.lc_kwargs && typeof m.lc_kwargs === 'object' && 'content' in m.lc_kwargs) {
+    m.lc_kwargs.content = sanitizeContent(m.lc_kwargs.content);
+  }
+  return message;
+}
+
 export function buildChatGraph(
   tools: StructuredTool[],
   checkpointer: BaseCheckpointSaver | undefined,
   resolveChatModel: (config: LangGraphRunnableConfig) => Promise<BaseChatModel>,
 ) {
+  const logger = new Logger('ChatGraph');
   const toolsByName = new Map(tools.map((t) => [t.name, t]));
 
   async function callModel(state: ChatState, config: LangGraphRunnableConfig): Promise<Partial<ChatState>> {
     const llm = await resolveChatModel(config);
     const modelWithTools = llm.bindTools(tools);
     const systemMsg = new SystemMessage(state.systemPrompt);
-    const response = await modelWithTools.invoke([systemMsg, ...state.messages]);
+    const sanitizedHistory = state.messages.map(sanitizeMessageForInvoke);
+    let response: AIMessage;
+    try {
+      response = await modelWithTools.invoke([systemMsg, ...sanitizedHistory]) as AIMessage;
+    } catch (error) {
+      logger.error(
+        `LLM invoke failed: ${JSON.stringify({
+          context: {
+            actorId: state.actorId,
+            projectId: state.projectId,
+            sessionId: state.sessionId,
+          },
+          summary: summarizeLlmError(error),
+        })}`,
+      );
+      throw error;
+    }
+    response.content = sanitizeContent(response.content);
     return { messages: [response] };
   }
 

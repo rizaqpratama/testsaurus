@@ -5,14 +5,12 @@ import { ChatOpenAI } from '@langchain/openai';
 import { ChatAnthropic } from '@langchain/anthropic';
 import { ChatGoogleGenerativeAI } from '@langchain/google-genai';
 import { ChatOllama } from '@langchain/ollama';
-import { ChatMinimax } from '@langchain/community/chat_models/minimax';
 import { ChatZhipuAI } from '@langchain/community/chat_models/zhipuai';
 import { LlmModelCard } from './llm-model-card.entity';
 import { CredentialsCryptoService } from './credentials-crypto.service';
 
 export interface PersonalLlmSecret {
   apiKey: string;
-  minimaxGroupId?: string;
 }
 
 @Injectable()
@@ -39,7 +37,7 @@ export class LlmChatModelFactory {
         if (!secret?.apiKey) {
           throw new BadRequestException('Stored model credentials are invalid');
         }
-        return this.createWithApiKey(card, secret.apiKey, secret.minimaxGroupId, temperature, maxTokens);
+        return this.createWithApiKey(card, secret.apiKey, temperature, maxTokens);
       }
       return this.createSystemModel(card, temperature, maxTokens);
     }
@@ -50,7 +48,7 @@ export class LlmChatModelFactory {
     if (!secret?.apiKey) {
       throw new BadRequestException('Personal model credentials are invalid');
     }
-    return this.createWithApiKey(card, secret.apiKey, secret.minimaxGroupId, temperature, maxTokens);
+    return this.createWithApiKey(card, secret.apiKey, temperature, maxTokens);
   }
 
   private createSystemModel(
@@ -90,21 +88,6 @@ export class LlmChatModelFactory {
           temperature,
           maxTokens,
           ...(card.baseUrl?.trim() ? { anthropicApiUrl: card.baseUrl.trim() } : {}),
-        });
-      }
-      case 'minimax': {
-        const apiKey = this.config.get<string>('MINIMAX_API_KEY');
-        const groupId = this.config.get<string>('MINIMAX_GROUP_ID');
-        if (!apiKey || !groupId) throw new BadRequestException('MINIMAX_API_KEY / MINIMAX_GROUP_ID not configured');
-        return new ChatMinimax({
-          model: card.model,
-          apiKey,
-          minimaxGroupId: groupId,
-          temperature,
-          tokensToGenerate: maxTokens,
-          ...(card.baseUrl?.trim()
-            ? { configuration: { basePath: card.baseUrl.trim() } }
-            : {}),
         });
       }
       case 'glm': {
@@ -149,7 +132,6 @@ export class LlmChatModelFactory {
   private createWithApiKey(
     card: LlmModelCard,
     apiKey: string,
-    minimaxGroupId: string | undefined,
     temperature: number | undefined,
     maxTokens: number | undefined,
   ): BaseChatModel {
@@ -178,20 +160,6 @@ export class LlmChatModelFactory {
           maxTokens,
           ...(card.baseUrl?.trim() ? { anthropicApiUrl: card.baseUrl.trim() } : {}),
         });
-      case 'minimax': {
-        const gid = minimaxGroupId?.trim();
-        if (!gid) throw new BadRequestException('MiniMax requires minimaxGroupId in stored secret');
-        return new ChatMinimax({
-          model: card.model,
-          apiKey,
-          minimaxGroupId: gid,
-          temperature,
-          tokensToGenerate: maxTokens,
-          ...(card.baseUrl?.trim()
-            ? { configuration: { basePath: card.baseUrl.trim() } }
-            : {}),
-        });
-      }
       case 'glm': {
         if (card.glmApiMode === 'zhipu' || (!card.glmApiMode && !card.baseUrl)) {
           return new ChatZhipuAI({

@@ -5,6 +5,7 @@ import { EmbeddingService } from '../../embedding/embedding.service';
 import { ProductKnowledgeService } from '../../product-knowledge/product-knowledge.service';
 import { FoldersService } from '../../folders/folders.service';
 import { GenerationProfilesService } from '../../generation-profiles/generation-profiles.service';
+import { summarizeLlmError } from '../../llm-model-cards/llm-error-logging';
 import { GenerationAnnotation, GenerationState } from './generation-state';
 import {
   validateGherkin,
@@ -55,7 +56,23 @@ function buildGraph(
   async function generate(state: GenerationState): Promise<Partial<GenerationState>> {
     const llm = await resolveLlm(state);
     const prompt = promptBuilder(state);
-    const response = await llm.invoke(prompt);
+    let response;
+    try {
+      response = await llm.invoke(prompt);
+    } catch (error) {
+      logger.error(
+        `LLM generation invoke failed: ${JSON.stringify({
+          context: {
+            actorUserId: state.actorUserId,
+            projectId: state.projectId,
+            modelCardId: state.modelCardId ?? null,
+          },
+          projectId: state.projectId,
+          summary: summarizeLlmError(error),
+        })}`,
+      );
+      throw error;
+    }
     const rawText = typeof response.content === 'string' ? response.content : '';
 
     const rawProposed = parseProposed(rawText);
