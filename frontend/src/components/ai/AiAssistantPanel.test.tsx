@@ -59,26 +59,26 @@ describe('AiAssistantPanel', () => {
 
   it('floating button renders when panel is closed', () => {
     render(<AiAssistantPanel />);
-    expect(screen.getByText('Ask AI')).toBeTruthy();
+    expect(screen.getByText('Ask Tessa')).toBeTruthy();
   });
 
   it('opens panel when floating button is clicked', () => {
     render(<AiAssistantPanel />);
-    fireEvent.click(screen.getByText('Ask AI'));
-    expect(screen.getByText('AI Assistant')).toBeTruthy();
+    fireEvent.click(screen.getByText('Ask Tessa'));
+    expect(screen.getByText('Tessa AI Assistant')).toBeTruthy();
   });
 
   it('closes panel when close button is clicked', () => {
     render(<AiAssistantPanel />);
-    fireEvent.click(screen.getByText('Ask AI'));
+    fireEvent.click(screen.getByText('Ask Tessa'));
     const closeBtn = screen.getByTitle('Close');
     fireEvent.click(closeBtn);
-    expect(screen.getByText('Ask AI')).toBeTruthy();
+    expect(screen.getByText('Ask Tessa')).toBeTruthy();
   });
 
   it('shows session list view when panel opens', async () => {
     render(<AiAssistantPanel />);
-    fireEvent.click(screen.getByText('Ask AI'));
+    fireEvent.click(screen.getByText('Ask Tessa'));
     await waitFor(() => {
       expect(mockListSessions).toHaveBeenCalledWith(1);
     });
@@ -87,14 +87,14 @@ describe('AiAssistantPanel', () => {
 
   it('shows mode control buttons in header', () => {
     render(<AiAssistantPanel />);
-    fireEvent.click(screen.getByText('Ask AI'));
+    fireEvent.click(screen.getByText('Ask Tessa'));
     expect(screen.getByTitle('Maximize')).toBeTruthy();
     expect(screen.getByTitle('Dock to right')).toBeTruthy();
   });
 
   it('starts new chat when + New clicked', async () => {
     render(<AiAssistantPanel />);
-    fireEvent.click(screen.getByText('Ask AI'));
+    fireEvent.click(screen.getByText('Ask Tessa'));
     await waitFor(() => {
       expect(screen.getByText('+ New')).toBeTruthy();
     });
@@ -106,7 +106,7 @@ describe('AiAssistantPanel', () => {
 
   it('switches to maximized mode', () => {
     render(<AiAssistantPanel />);
-    fireEvent.click(screen.getByText('Ask AI'));
+    fireEvent.click(screen.getByText('Ask Tessa'));
     fireEvent.click(screen.getByTitle('Maximize'));
     expect(screen.getByTitle('Float')).toBeTruthy();
     expect(screen.getByTitle('Restore')).toBeTruthy();
@@ -114,7 +114,7 @@ describe('AiAssistantPanel', () => {
 
   it('switches to docked mode', () => {
     render(<AiAssistantPanel />);
-    fireEvent.click(screen.getByText('Ask AI'));
+    fireEvent.click(screen.getByText('Ask Tessa'));
     fireEvent.click(screen.getByTitle('Dock to right'));
     expect(screen.getByTitle('Float')).toBeTruthy();
     expect(screen.queryByTitle('Dock to right')).toBeNull();
@@ -125,7 +125,7 @@ describe('AiAssistantPanel', () => {
       data: [{ id: 5, projectId: 1, title: 'Existing', selectedModelCardId: null, createdAt: '2024-01-01T00:00:00Z', updatedAt: '2024-01-01T00:00:00Z' }],
     });
     render(<AiAssistantPanel />);
-    fireEvent.click(screen.getByText('Ask AI'));
+    fireEvent.click(screen.getByText('Ask Tessa'));
     await waitFor(() => {
       expect(screen.getByText('Existing')).toBeTruthy();
     });
@@ -138,7 +138,7 @@ describe('AiAssistantPanel', () => {
       data: [{ id: 5, projectId: 1, title: 'Existing', selectedModelCardId: null, createdAt: '2024-01-01T00:00:00Z', updatedAt: '2024-01-01T00:00:00Z' }],
     });
     render(<AiAssistantPanel />);
-    fireEvent.click(screen.getByText('Ask AI'));
+    fireEvent.click(screen.getByText('Ask Tessa'));
     await waitFor(() => {
       expect(screen.getByText('Existing')).toBeTruthy();
     });
@@ -151,7 +151,7 @@ describe('AiAssistantPanel', () => {
 
   it('shows suggested prompts in empty chat', async () => {
     render(<AiAssistantPanel />);
-    fireEvent.click(screen.getByText('Ask AI'));
+    fireEvent.click(screen.getByText('Ask Tessa'));
     await waitFor(() => {
       expect(screen.getByText('+ New')).toBeTruthy();
     });
@@ -163,7 +163,7 @@ describe('AiAssistantPanel', () => {
 
   it('sends message when suggested prompt clicked', async () => {
     render(<AiAssistantPanel />);
-    fireEvent.click(screen.getByText('Ask AI'));
+    fireEvent.click(screen.getByText('Ask Tessa'));
     await waitFor(() => {
       expect(screen.getByText('+ New')).toBeTruthy();
     });
@@ -179,7 +179,7 @@ describe('AiAssistantPanel', () => {
 
   it('textarea send button is disabled when empty', async () => {
     render(<AiAssistantPanel />);
-    fireEvent.click(screen.getByText('Ask AI'));
+    fireEvent.click(screen.getByText('Ask Tessa'));
     await waitFor(() => {
       expect(screen.getByText('+ New')).toBeTruthy();
     });
@@ -190,3 +190,4 @@ describe('AiAssistantPanel', () => {
     });
   });
 });
+

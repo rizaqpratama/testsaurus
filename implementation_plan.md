@@ -3,42 +3,36 @@
 RequestFeedback = true
 
 ## Goal
-Remove native MiniMax provider support, since anthropic-compatible API can be used instead.
+Change Cucumber import credential resolution to avoid mixed credential tuples:
+- Use complete user credentials when all 3 user fields are present.
+- Otherwise use complete env fallback credentials when all 3 env fields are present.
+- Otherwise fail as not configured.
 
 ## Scope
-Remove MiniMax as a selectable/stored provider across shared types, backend model factory logic, and frontend model-card UI/forms.
+Backend-only change in Cucumber import auth credential selection.
 
 ## Planned changes
-1. Shared provider enum
-- Update `shared/src/index.ts` provider list to remove `minimax`.
+1. Introduce complete-credential checks
+- File: `backend/src/cucumber-import/cucumber-import.service.ts`
+- Add a small helper to validate that a credential set has all required values (`accessToken`, `clientId`, `uid`).
 
-2. Backend provider definitions + factory
-- Update `backend/src/llm-model-cards/llm-provider.ts` to remove `minimax`.
-- Update `backend/src/llm-model-cards/llm-chat-model.factory.ts`:
-  - Remove `ChatMinimax` import and both `case 'minimax'` branches.
-  - Remove `minimaxGroupId` handling from local secret typing + method signatures.
+2. Make user credential resolution all-or-nothing
+- Update `getCredentials(userId)`:
+  - Load user creds.
+  - If user has all three fields, return user creds.
+  - Else if env has all three fields, return env creds.
+  - Else return null/empty result indicating unavailable credentials.
 
-3. Backend DTO/service cleanup
-- Remove MiniMax group-id fields/usages in model-card create/update flows:
-  - `backend/src/llm-model-cards/dto/create-llm-model-card.dto.ts`
-  - `backend/src/llm-model-cards/llm-model-cards.service.ts`
+3. Unify enablement + header generation on resolved source
+- Update `isEnabled(userId?)` to use the same complete-set logic (no per-field merge).
+- Update `authHeaders(userId?)` to build headers only from the resolved complete credential tuple.
 
-4. Frontend API typing + forms
-- Remove `minimaxGroupId` from frontend model-card API types:
-  - `frontend/src/lib/api/llm-model-cards.ts`
-- Remove MiniMax-specific form fields/validation/UI inputs:
-  - `frontend/src/app/admin/llm-models/page.tsx`
-  - `frontend/src/app/settings/llm-models/page.tsx`
-
-5. Env examples/docs cleanup
-- Remove `MINIMAX_API_KEY` / `MINIMAX_GROUP_ID` from:
-  - `.env.example`
-  - `backend/.env.example`
+4. Keep error semantics stable
+- Keep existing `ServiceUnavailableException('Cucumber Studio credentials not configured')` path in `cucumberFetch` when no complete tuple is available.
 
 ## Validation
-- Build backend workspace.
-- Run targeted frontend tests for model-card pages if available, or run frontend test subset touching those files.
-- Smoke-check type consistency where provider union is used.
-
-## Notes
-- Existing DB rows with provider=`minimax` will become unsupported. If such rows exist, backend will treat them as unsupported provider. Optional migration/cleanup can be added in a follow-up if needed.
+- Type-check backend workspace to ensure no signature/type regressions.
+- Manual behavior check:
+  - With complete user creds + complete env creds: uses user creds.
+  - With partial user creds + complete env creds: uses env creds (not mixed).
+  - With partial user creds + partial/absent env creds: returns not configured error.

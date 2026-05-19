@@ -98,10 +98,7 @@ export class JiraService {
     }
 
     const fields = body.fields ?? {};
-    const ac =
-      this.adfToText(fields.customfield_10016) ||
-      this.adfToText(fields.customfield_10014) ||
-      null;
+    const ac = this.extractAcceptanceCriteria(fields);
 
     return {
       id: ticketId,
@@ -130,7 +127,7 @@ export class JiraService {
 
     const v = this.apiVersion(baseUrl);
     // Request subtasks in the initial call
-    const url = `${baseUrl}/rest/api/${v}/issue/${encodeURIComponent(parentTicketId)}?fields=subtasks,summary,customfield_10016,customfield_10014`;
+    const url = `${baseUrl}/rest/api/${v}/issue/${encodeURIComponent(parentTicketId)}?fields=subtasks,summary,description,customfield_10016,customfield_10014`;
 
     let body: any;
     try {
@@ -154,17 +151,14 @@ export class JiraService {
     const subtaskResults = await Promise.all(
       rawSubtasks.map(async (st: { id: string; key: string }) => {
         try {
-          const subUrl = `${baseUrl}/rest/api/${v}/issue/${encodeURIComponent(st.key)}?fields=summary,customfield_10016,customfield_10014`;
+          const subUrl = `${baseUrl}/rest/api/${v}/issue/${encodeURIComponent(st.key)}?fields=summary,description,customfield_10016,customfield_10014`;
           const subRes = await fetch(subUrl, {
             headers: { Authorization: authHeader, Accept: 'application/json' },
           });
           if (!subRes.ok) return { id: st.key, summary: st.key, acceptanceCriteria: null, url: `${baseUrl}/browse/${st.key}` };
           const subBody: any = await subRes.json();
           const fields = subBody.fields ?? {};
-          const ac =
-            this.adfToText(fields.customfield_10016) ||
-            this.adfToText(fields.customfield_10014) ||
-            null;
+          const ac = this.extractAcceptanceCriteria(fields);
           return {
             id: st.key,
             summary: fields.summary ?? st.key,
@@ -642,6 +636,16 @@ export class JiraService {
       return node.content.map((c: any) => this.adfToText(c)).join('');
     }
     return '';
+  }
+
+  private extractAcceptanceCriteria(fields: Record<string, any>): string | null {
+    const acFromCustomFields =
+      this.adfToText(fields.customfield_10016) ||
+      this.adfToText(fields.customfield_10014);
+
+    const acFromDescription = this.adfToText(fields.description);
+    const normalized = (acFromCustomFields || acFromDescription || '').trim();
+    return normalized.length > 0 ? normalized : null;
   }
 
   private parseStepsWithTables(content: string): StepWithTable[] {

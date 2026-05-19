@@ -1,4 +1,4 @@
-import { useState, useCallback } from 'react';
+import { useState, useCallback, useRef } from 'react';
 import type { KeyboardEvent } from 'react';
 import { aiChatApi, streamMessage, resumeSession } from '@/lib/api/ai-chat';
 import type {
@@ -11,6 +11,60 @@ import type {
   PendingTestRunPayload,
 } from '@/lib/api/ai-chat';
 import type { JiraQualityResult } from '@testsaurus/shared';
+
+function parseFolderSelection(input: string): { id: number; name: string } | null {
+  const m = input.match(/^Use folder:\s*(.+)\s+\(ID:\s*(\d+)\)\s*$/i);
+  if (!m) return null;
+  const id = Number(m[2]);
+  if (!Number.isFinite(id) || id <= 0) return null;
+  return { id, name: m[1].trim() };
+}
+
+function parseProposalArray(content: string): PendingProposalsPayload['proposals'] | null {
+  const trimmed = content.trim();
+  if (!trimmed.startsWith('[') || !trimmed.endsWith(']')) return null;
+  try {
+    const parsed = JSON.parse(trimmed);
+    if (!Array.isArray(parsed) || parsed.length === 0) return null;
+    const proposals = parsed
+      .filter((p) => p && typeof p === 'object')
+      .map((p) => ({
+        title: String((p as any).title ?? '').trim(),
+        content: String((p as any).content ?? '').trim(),
+        priority: (['low', 'medium', 'high', 'critical'].includes(String((p as any).priority))
+          ? String((p as any).priority)
+          : 'medium') as 'low' | 'medium' | 'high' | 'critical',
+        similarExisting: [],
+      }))
+      .filter((p) => p.title && p.content);
+    return proposals.length ? proposals : null;
+  } catch {
+    return null;
+  }
+}
+
+function formatLegacyJiraQualityJson(content: string): string | null {
+  const trimmed = content.trim();
+  if (!trimmed.startsWith('{') || !trimmed.endsWith('}')) return null;
+  try {
+    const parsed = JSON.parse(trimmed) as Record<string, unknown>;
+    if (!('overall_readiness' in parsed) || !('comment' in parsed)) return null;
+    const asText = (v: unknown) => (typeof v === 'string' ? v : '');
+    const lines = [
+      `Jira quality check result: ${asText(parsed.overall_readiness) || 'UNKNOWN'}`,
+      `Requirement clarity: ${asText(parsed.requirement_clarity) || 'N/A'}`,
+      `AC testability: ${asText(parsed.acceptance_criteria_testability) || 'N/A'}`,
+      `Scope boundary: ${asText(parsed.scope_boundary) || 'N/A'}`,
+      `Data and field rules: ${asText(parsed.data_and_field_rules) || 'N/A'}`,
+      `Test data readiness: ${asText(parsed.test_data_readiness) || 'N/A'}`,
+      '',
+      `Notes: ${asText(parsed.comment) || 'No additional notes.'}`,
+    ];
+    return lines.join('\n');
+  } catch {
+    return null;
+  }
+}
 
 export interface UseChatMessagesOptions {
   projectId: number | null;
@@ -62,6 +116,28 @@ export function useChatMessages({
   const [jiraQualityResult, setJiraQualityResult] = useState<JiraQualityResult | null>(null);
   const [showQualityPanel, setShowQualityPanel] = useState(false);
   const [interruptedSession, setInterruptedSession] = useState<{ sessionId: number; payload: PendingProposalsPayload; messageId: number } | null>(null);
+  const streamAbortRef = useRef<AbortController | null>(null);
+  const streamTokenRef = useRef(0);
+
+  const stopStreaming = useCallback(() => {
+    streamTokenRef.current += 1;
+    streamAbortRef.current?.abort();
+    streamAbortRef.current = null;
+    setLoading(false);
+    setStreamingContent('');
+    setStreamingThinking('');
+    setStreamingThinkingSeconds(0);
+    setStreamingStatus(null);
+    setMessages((prev) => [...prev, {
+      id: Date.now() + 1,
+      role: 'assistant',
+      content: 'I stopped the response. What should I do next?',
+      references: null,
+      knowledgeReferences: null,
+      createdAt: new Date().toISOString(),
+      feedback: null,
+    }]);
+  }, []);
 
   const resetChatState = useCallback(() => {
     setMessages([]);
@@ -103,6 +179,10 @@ export function useChatMessages({
     setStreamingStatus(null);
 
     try {
+      streamTokenRef.current += 1;
+      const runToken = streamTokenRef.current;
+      const controller = new AbortController();
+      streamAbortRef.current = controller;
       let sessionId = activeSession?.id;
 
       if (!sessionId) {
@@ -115,8 +195,10 @@ export function useChatMessages({
 
       let fullContent = '';
       const ctx = { ...(testCaseId ? { testCaseId } : {}), ...(pathname ? { pathname } : {}) };
+      const selectedFolder = parseFolderSelection(trimmed);
 
-      for await (const event of streamMessage(sessionId, trimmed, ctx)) {
+      for await (const event of streamMessage(sessionId, trimmed, ctx, controller.signal)) {
+        if (runToken !== streamTokenRef.current) break;
         if (event.type === 'token') {
           fullContent += event.data.text;
           setStreamingContent(fullContent);
@@ -131,6 +213,23 @@ export function useChatMessages({
           setStreamingContent('');
         } else if (event.type === 'done') {
           const { messageId, references, knowledgeReferences, usedLlmProvider, usedLlmModelCardLabel, pendingProposals, pendingFolderOptions, pendingTestRun, pendingTestCaseUpdate, pendingJiraQuality } = event.data;
+          let normalizedPendingProposals = pendingProposals;
+
+          if (!normalizedPendingProposals && selectedFolder) {
+            const parsed = parseProposalArray(fullContent);
+            if (parsed) {
+              normalizedPendingProposals = {
+                proposals: parsed,
+                folderId: selectedFolder.id,
+                folderName: selectedFolder.name,
+              };
+              fullContent = `Generated ${parsed.length} test case proposal(s) for folder "${selectedFolder.name}". Please review below.`;
+            }
+          }
+          if (!pendingJiraQuality) {
+            const formattedJiraQuality = formatLegacyJiraQualityJson(fullContent);
+            if (formattedJiraQuality) fullContent = formattedJiraQuality;
+          }
 
           const finalMsg: ChatMessage = {
             id: messageId,
@@ -159,8 +258,8 @@ export function useChatMessages({
             });
           }
 
-          if (pendingProposals) {
-            setPendingProposalsMap((prev) => { const next = new Map(prev); next.set(messageId, pendingProposals); return next; });
+          if (normalizedPendingProposals) {
+            setPendingProposalsMap((prev) => { const next = new Map(prev); next.set(messageId, normalizedPendingProposals); return next; });
           }
           if (pendingFolderOptions?.length) {
             setPendingFolderOptionsMap((prev) => { const next = new Map(prev); next.set(messageId, pendingFolderOptions); return next; });
@@ -222,6 +321,7 @@ export function useChatMessages({
           setJiraQualityResult(quality);
           setShowQualityPanel(true);
         } else if (event.type === 'error') {
+          if (controller.signal.aborted || runToken !== streamTokenRef.current) break;
           setMessages((prev) => [...prev, {
             id: Date.now() + 1,
             role: 'assistant',
@@ -238,6 +338,7 @@ export function useChatMessages({
         }
       }
     } catch (err: any) {
+      if (err?.name === 'AbortError') return;
       setMessages((prev) => [...prev, {
         id: Date.now() + 1,
         role: 'assistant',
@@ -252,6 +353,7 @@ export function useChatMessages({
       setStreamingThinkingSeconds(0);
       setStreamingStatus(null);
     } finally {
+      streamAbortRef.current = null;
       setLoading(false);
       setStreamingStatus(null);
     }
@@ -347,8 +449,13 @@ export function useChatMessages({
     setStreamingStatus(null);
 
     try {
+      streamTokenRef.current += 1;
+      const runToken = streamTokenRef.current;
+      const controller = new AbortController();
+      streamAbortRef.current = controller;
       let fullContent = '';
-      for await (const event of resumeSession(sessionId, decision)) {
+      for await (const event of resumeSession(sessionId, decision, controller.signal)) {
+        if (runToken !== streamTokenRef.current) break;
         if (event.type === 'token') {
           fullContent += event.data.text;
           setStreamingContent(fullContent);
@@ -385,6 +492,7 @@ export function useChatMessages({
             });
           }
         } else if (event.type === 'error') {
+          if (controller.signal.aborted || runToken !== streamTokenRef.current) break;
           setMessages((prev) => [...prev, {
             id: Date.now() + 1,
             role: 'assistant',
@@ -401,6 +509,7 @@ export function useChatMessages({
         }
       }
     } catch (err: any) {
+      if (err?.name === 'AbortError') return;
       setMessages((prev) => [...prev, {
         id: Date.now() + 1,
         role: 'assistant',
@@ -415,6 +524,7 @@ export function useChatMessages({
       setStreamingThinkingSeconds(0);
       setStreamingStatus(null);
     } finally {
+      streamAbortRef.current = null;
       setLoading(false);
       setStreamingStatus(null);
     }
@@ -467,5 +577,6 @@ export function useChatMessages({
     setThinkingMap,
     startClarification,
     handleProposalDecision,
+    stopStreaming,
   };
 }

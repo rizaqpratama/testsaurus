@@ -279,6 +279,8 @@ export class AiChatService {
 
     const jiraCreds = await this.resolveJiraCreds(userId);
     const systemPrompt = await this.promptComposer.compose({ userMessage: lastUserMsg.content, pathname: undefined });
+    const cachedQuality = this.pendingJiraQualityCache.get(session.id);
+    const pendingJiraQuality = cachedQuality && cachedQuality.expiresAt > Date.now() ? cachedQuality.quality : undefined;
 
     const resolved = await this.llmModelCards.resolveForChat(session, userId);
 
@@ -295,7 +297,7 @@ export class AiChatService {
       lastUserMsg.content,
       systemPrompt,
       historyWithoutLastUser,
-      { projectId: session.projectId, actorId: userId, jiraCreds },
+      { projectId: session.projectId, actorId: userId, jiraCreds, pendingJiraQuality },
       resolved,
     )) {
       if (event.type === 'token') {
@@ -339,6 +341,7 @@ export class AiChatService {
     if (session.userId !== userId) throw new ForbiddenException('Not your session');
     await this.sessionRepo.remove(session);
     this.pendingProposalCache.delete(sessionId);
+    this.pendingJiraQualityCache.delete(sessionId);
   }
 
   // ── Send message ──────────────────────────────────────────────────────────
@@ -393,6 +396,8 @@ export class AiChatService {
     // Retrieve pending proposals for the refine_proposals tool
     const cachedEntry = this.pendingProposalCache.get(sessionId);
     const pendingProposals = cachedEntry && cachedEntry.expiresAt > Date.now() ? cachedEntry.payload : undefined;
+    const cachedQuality = this.pendingJiraQualityCache.get(sessionId);
+    const pendingJiraQuality = cachedQuality && cachedQuality.expiresAt > Date.now() ? cachedQuality.quality : undefined;
 
     let fullReply = '';
     let interrupted = false;
@@ -409,6 +414,7 @@ export class AiChatService {
         jiraCreds,
         activeTestCaseId: context?.testCaseId,
         pendingProposals,
+        pendingJiraQuality,
         acText: cachedEntry?.acText,
         profileId: cachedEntry?.profileId,
       },
@@ -444,6 +450,12 @@ export class AiChatService {
         yield event as any;
       } else if (event.type === 'done') {
         doneData = event.data;
+        if (event.data.pendingJiraQuality) {
+          this.pendingJiraQualityCache.set(sessionId, {
+            quality: event.data.pendingJiraQuality,
+            expiresAt: Date.now() + AiChatService.PROPOSAL_CACHE_TTL_MS,
+          });
+        }
       } else if (event.type === 'error') {
         yield event;
         return;
@@ -474,15 +486,15 @@ export class AiChatService {
     }
 
     // Include cached Jira quality result in the done event
-    const cachedQuality = this.pendingJiraQualityCache.get(sessionId);
-    const pendingJiraQuality = cachedQuality && cachedQuality.expiresAt > Date.now() ? cachedQuality.quality : undefined;
+    const finalCachedQuality = this.pendingJiraQualityCache.get(sessionId);
+    const finalPendingJiraQuality = finalCachedQuality && finalCachedQuality.expiresAt > Date.now() ? finalCachedQuality.quality : undefined;
 
     yield {
       type: 'done',
       data: {
         ...doneData,
         messageId: assistantMsg.id,
-        ...(pendingJiraQuality ? { pendingJiraQuality } : {}),
+        ...(finalPendingJiraQuality ? { pendingJiraQuality: finalPendingJiraQuality } : {}),
       } as Omit<SendMessageResult, 'reply'>,
     };
   }

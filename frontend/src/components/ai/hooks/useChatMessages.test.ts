@@ -130,7 +130,7 @@ describe('useChatMessages', () => {
     await act(async () => result.current.sendMessage('hello'));
 
     expect(mockCreateSession).not.toHaveBeenCalled();
-    expect(mockStreamMessage).toHaveBeenCalledWith(5, 'hello', expect.any(Object));
+    expect(mockStreamMessage).toHaveBeenCalledWith(5, 'hello', expect.any(Object), expect.any(AbortSignal));
   });
 
   it('streams tokens', async () => {
@@ -293,7 +293,7 @@ describe('useChatMessages', () => {
     act(() => result.current.setInterruptedSession({ sessionId: 5, payload: { proposals: [], folderName: 'F' } as any, messageId: 99 }));
 
     await act(async () => result.current.handleProposalDecision('approved'));
-    expect(mockResumeSession).toHaveBeenCalledWith(5, 'approved');
+    expect(mockResumeSession).toHaveBeenCalledWith(5, 'approved', expect.any(AbortSignal));
     expect(result.current.interruptedSession).toBeNull();
     expect(result.current.messages).toHaveLength(1);
   });
@@ -307,7 +307,7 @@ describe('useChatMessages', () => {
     act(() => result.current.setInterruptedSession({ sessionId: 5, payload: { proposals: [], folderName: 'F' } as any, messageId: 99 }));
 
     await act(async () => result.current.handleProposalDecision('rejected'));
-    expect(mockResumeSession).toHaveBeenCalledWith(5, 'rejected');
+    expect(mockResumeSession).toHaveBeenCalledWith(5, 'rejected', expect.any(AbortSignal));
   });
 
   it('does not handle proposal decision when no interrupted session', async () => {
@@ -373,6 +373,32 @@ describe('useChatMessages', () => {
     expect(result.current.pendingTestCaseUpdateMap.has(1)).toBe(true);
   });
 
+  it('formats legacy jira quality JSON response instead of showing raw JSON', async () => {
+    mockStreamMessage.mockReturnValue(async function* () {
+      yield {
+        type: 'token',
+        data: {
+          text: JSON.stringify({
+            requirement_clarity: 'CLEAR',
+            acceptance_criteria_testability: 'TESTABLE',
+            scope_boundary: 'CLEAR',
+            data_and_field_rules: 'PARTIAL',
+            test_data_readiness: 'PARTIAL',
+            overall_readiness: 'READY',
+            comment: 'Ticket is ready for generation',
+          }),
+        },
+      };
+      yield { type: 'done', data: { messageId: 1, references: [], knowledgeReferences: [] } };
+    }());
+
+    const { result } = setup();
+    await act(async () => result.current.sendMessage('check jira quality'));
+    expect(result.current.messages[1].content).toContain('Jira quality check result: READY');
+    expect(result.current.messages[1].content).toContain('Notes: Ticket is ready for generation');
+    expect(result.current.messages[1].content).not.toContain('"overall_readiness"');
+  });
+
   it('prefills clarification template and does not auto-send', () => {
     const { result } = setup();
     const currentMessagesCount = result.current.messages.length;
@@ -386,5 +412,20 @@ describe('useChatMessages', () => {
     expect(result.current.input).toContain('Answer:');
     expect(result.current.messages.length).toBe(currentMessagesCount);
     expect(mockStreamMessage).not.toHaveBeenCalled();
+  });
+
+  it('stopStreaming appends follow-up and clears loading state', () => {
+    const { result } = setup();
+    act(() => {
+      result.current.setLoading(true);
+      result.current.setStreamingContent('partial');
+      result.current.setStreamingStatus('Working...');
+      result.current.stopStreaming();
+    });
+    const last = result.current.messages[result.current.messages.length - 1];
+    expect(result.current.loading).toBe(false);
+    expect(result.current.streamingContent).toBe('');
+    expect(result.current.streamingStatus).toBeNull();
+    expect(last?.content).toBe('I stopped the response. What should I do next?');
   });
 });

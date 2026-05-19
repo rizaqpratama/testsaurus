@@ -93,6 +93,14 @@ describe('streamMessage', () => {
     const body = JSON.parse(mockStreamSSE.mock.calls[0][1].body as string);
     expect(body).toEqual({ content: 'hello', context: { testCaseId: 5, pathname: '/test' } });
   });
+
+  it('passes abort signal when provided', async () => {
+    mockStreamSSE.mockReturnValueOnce((async function* () {})());
+    const controller = new AbortController();
+    const iter = streamMessage(1, 'hello', undefined, controller.signal);
+    await iter.next();
+    expect(mockStreamSSE.mock.calls[0][1].signal).toBe(controller.signal);
+  });
 });
 
 describe('resumeSession', () => {
@@ -118,6 +126,14 @@ describe('resumeSession', () => {
 
     const body = JSON.parse(mockStreamSSE.mock.calls[0][1].body as string);
     expect(body).toEqual({ decision: 'rejected' });
+  });
+
+  it('passes abort signal for resume when provided', async () => {
+    mockStreamSSE.mockReturnValueOnce((async function* () {})());
+    const controller = new AbortController();
+    const iter = resumeSession(1, 'approved', controller.signal);
+    await iter.next();
+    expect(mockStreamSSE.mock.calls[0][1].signal).toBe(controller.signal);
   });
 });
 

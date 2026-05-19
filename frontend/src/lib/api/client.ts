@@ -89,17 +89,21 @@ export async function* streamSSE<T>(path: string, options: RequestInit): AsyncGe
   const decoder = new TextDecoder();
   let buffer = '';
 
-  while (true) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    buffer += decoder.decode(value, { stream: true });
-    const parts = buffer.split('\n\n');
-    buffer = parts.pop() ?? '';
-    for (const part of parts) {
-      if (!part.trim()) continue;
-      const event = parseSSEEvent<T>(part);
-      if (event) yield event;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+      const parts = buffer.split('\n\n');
+      buffer = parts.pop() ?? '';
+      for (const part of parts) {
+        if (!part.trim()) continue;
+        const event = parseSSEEvent<T>(part);
+        if (event) yield event;
+      }
     }
+  } finally {
+    reader.releaseLock();
   }
 
   if (buffer.trim()) {

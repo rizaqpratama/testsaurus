@@ -132,9 +132,10 @@ export async function* streamMessage(
   sessionId: number,
   content: string,
   context?: { testCaseId?: number; pathname?: string },
+  signal?: AbortSignal,
 ): AsyncGenerator<StreamEvent> {
   const body = { content, ...(context ? { context } : {}) };
-  const opts: RequestInit = { method: 'POST', body: JSON.stringify(body) };
+  const opts: RequestInit = { method: 'POST', body: JSON.stringify(body), ...(signal ? { signal } : {}) };
 
   for await (const event of streamSSE<SSEStreamData>(`/ai/sessions/${sessionId}/messages/stream`, opts)) {
     const mapped = mapSSEvent(event.type, event.data);
@@ -145,8 +146,9 @@ export async function* streamMessage(
 export async function* resumeSession(
   sessionId: number,
   decision: 'approved' | 'rejected',
+  signal?: AbortSignal,
 ): AsyncGenerator<StreamEvent> {
-  const opts: RequestInit = { method: 'POST', body: JSON.stringify({ decision }) };
+  const opts: RequestInit = { method: 'POST', body: JSON.stringify({ decision }), ...(signal ? { signal } : {}) };
 
   for await (const event of streamSSE<SSEStreamData>(`/ai/sessions/${sessionId}/resume`, opts)) {
     const mapped = mapSSEInterrupt(event.type, event.data);

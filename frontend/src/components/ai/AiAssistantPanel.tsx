@@ -138,7 +138,7 @@ export default function AiAssistantPanel() {
                 <span className="truncate text-sm font-semibold text-[var(--foreground)]">
                   {layout.view === 'chat' && sessions.activeSession?.title
                     ? sessions.activeSession.title
-                    : 'AI Assistant'}
+                    : 'Tessa AI Assistant'}
                 </span>
               </div>
 
@@ -255,6 +255,7 @@ export default function AiAssistantPanel() {
                     )}
                     {message.role === 'assistant' && chat.pendingFolderOptionsMap.has(message.id) && (
                       <FolderPickerCard
+                        projectId={projectId}
                         options={chat.pendingFolderOptionsMap.get(message.id)!}
                         onSelect={(folder) => {
                           chat.setPendingFolderOptionsMap((prev) => {
@@ -402,67 +403,81 @@ export default function AiAssistantPanel() {
               </div>
 
               <div className="shrink-0 border-t border-[var(--border)] bg-[var(--surface-card)] px-3 py-3">
-                {models.modelCatalog && (
-                  <div className="mb-2 flex min-w-0 items-center gap-2">
-                    <label className="shrink-0 text-[11px] font-medium text-[var(--muted-foreground)]">
-                      Model
-                    </label>
-                    <Select
-                      disabled={models.modelSelectBusy || !sessions.activeSession?.id || chat.loading || sessions.newChatSessionPending}
-                      value={sessions.activeSession?.selectedModelCardId ? String(sessions.activeSession.selectedModelCardId) : '__default__'}
-                      onValueChange={(value) => void models.handleSessionModelChange(value === '__default__' ? '' : value)}
-                    >
-                      <SelectTrigger
-                        className="min-w-0 flex-1 truncate rounded-md border border-[var(--border)] bg-[var(--surface-200)] px-2 py-1.5 text-[12px] text-[var(--foreground)] outline-none focus:border-[var(--accent)] disabled:cursor-not-allowed disabled:opacity-60"
-                        title="Applies to your next assistant reply. You can change this at any time between messages."
-                      >
-                        <SelectValue placeholder={`Platform default${models.modelCatalog.defaultSystemModelCardId ? '' : ' (Gemini via env if configured)'}`} />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="__default__">Platform default</SelectItem>
-                        {models.modelCatalog.cards
-                          .filter((c) => c.supportsChatTools)
-                          .map((c) => (
-                            <SelectItem key={c.id} value={String(c.id)}>
-                              {c.displayName} ({c.provider}
-                              {c.model ? ` · ${c.model}` : ''}
-                              {c.isDefault ? ' · default' : ''}
-                              {c.kind === 'personal' ? ' · yours' : ''})
-                            </SelectItem>
-                          ))}
-                      </SelectContent>
-                    </Select>
-                  </div>
-                )}
                 {sessions.newChatSessionPending && (
                   <p className="mb-2 text-[11px] text-[var(--muted-foreground)]">Preparing chat…</p>
                 )}
-                <div className="flex items-end gap-2 rounded-xl border border-[var(--border)] bg-[var(--surface-200)] px-3 py-2 transition-colors focus-within:border-[var(--hairline-strong)]">
-                  <textarea
-                    ref={inputRef}
-                    rows={1}
-                    value={chat.input}
-                    onChange={(event) => chat.setInput(event.target.value)}
-                    onKeyDown={chat.handleKeyDown}
-                    placeholder={chat.interruptedSession ? 'Review the proposals above before continuing…' : 'Ask anything or paste AC to generate test cases…'}
-                    disabled={chat.loading || !!chat.interruptedSession || sessions.newChatSessionPending}
-                    className="max-h-24 flex-1 resize-none overflow-y-auto bg-transparent text-sm leading-5 text-[var(--foreground)] outline-none placeholder:text-[var(--muted-foreground)]"
-                    style={{ height: '20px' }}
-                    onInput={(event) => {
-                      const target = event.currentTarget;
-                      target.style.height = '20px';
-                      target.style.height = `${Math.min(target.scrollHeight, 96)}px`;
-                    }}
-                  />
-                  <button
-                    onClick={() => chat.sendMessage(chat.input)}
-                    disabled={!chat.input.trim() || chat.loading || !!chat.interruptedSession || sessions.newChatSessionPending}
-                    className="shrink-0 text-[var(--accent)] transition-colors hover:text-[var(--primary-active)] disabled:text-[var(--muted-soft)]"
-                  >
-                    <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 19l9 2-9-18-9 18 9-2zm0 0v-8" />
-                    </svg>
-                  </button>
+                <div className="overflow-hidden rounded-xl border border-[var(--border)] bg-[var(--surface-200)] transition-colors focus-within:border-[var(--hairline-strong)]">
+                  <div className="px-3 pt-2.5">
+                    <textarea
+                      ref={inputRef}
+                      rows={1}
+                      value={chat.input}
+                      onChange={(event) => chat.setInput(event.target.value)}
+                      onKeyDown={chat.handleKeyDown}
+                      placeholder={chat.interruptedSession ? 'Review the proposals above before continuing…' : 'Ask anything or paste AC to generate test cases…'}
+                      disabled={chat.loading || !!chat.interruptedSession || sessions.newChatSessionPending}
+                      className="max-h-24 w-full resize-none overflow-y-auto border-none bg-transparent pb-2 text-sm leading-5 text-[var(--foreground)] outline-none placeholder:text-[var(--muted-foreground)]"
+                      style={{ height: '20px' }}
+                      onInput={(event) => {
+                        const target = event.currentTarget;
+                        target.style.height = '20px';
+                        target.style.height = `${Math.min(target.scrollHeight, 96)}px`;
+                      }}
+                    />
+                  </div>
+                  <div className="flex items-center justify-end gap-2 border-t border-[var(--border)] px-2.5 py-2">
+                    {models.modelCatalog ? (
+                      <div className="min-w-0 max-w-[55%]">
+                        <Select
+                          disabled={models.modelSelectBusy || !sessions.activeSession?.id || sessions.newChatSessionPending}
+                          value={sessions.activeSession?.selectedModelCardId ? String(sessions.activeSession.selectedModelCardId) : '__default__'}
+                          onValueChange={(value) => void models.handleSessionModelChange(value === '__default__' ? '' : value)}
+                        >
+                          <SelectTrigger
+                            className="min-w-0 max-w-full truncate rounded-md border border-[var(--border)] bg-[var(--surface-card)] px-1.5 py-1 text-[11px] text-[var(--foreground)] outline-none focus:border-[var(--accent)] disabled:cursor-not-allowed disabled:opacity-60"
+                            title="Applies to your next assistant reply. You can change this at any time between messages."
+                          >
+                            <SelectValue placeholder={`Platform default${models.modelCatalog.defaultSystemModelCardId ? '' : ' (Gemini via env if configured)'}`} />
+                          </SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="__default__">Platform default</SelectItem>
+                            {models.modelCatalog.cards
+                              .filter((c) => c.supportsChatTools)
+                              .map((c) => (
+                                <SelectItem key={c.id} value={String(c.id)}>
+                                  {c.displayName} ({c.provider}
+                                  {c.model ? ` · ${c.model}` : ''}
+                                  {c.isDefault ? ' · default' : ''}
+                                  {c.kind === 'personal' ? ' · yours' : ''})
+                                </SelectItem>
+                              ))}
+                          </SelectContent>
+                        </Select>
+                      </div>
+                    ) : <div />}
+                    {chat.loading ? (
+                      <button
+                        onClick={chat.stopStreaming}
+                        className="shrink-0 rounded-full border border-[var(--destructive)]/40 p-1 text-[var(--destructive)] transition-colors hover:bg-[var(--destructive)]/10"
+                        title="Stop"
+                      >
+                        <svg className="h-7 w-7" viewBox="0 0 24 24" fill="none" stroke="currentColor">
+                          <rect x="9" y="9" width="6" height="6" rx="1" fill="currentColor" stroke="none" />
+                        </svg>
+                      </button>
+                    ) : (
+                      <button
+                        onClick={() => chat.sendMessage(chat.input)}
+                        disabled={!chat.input.trim() || !!chat.interruptedSession || sessions.newChatSessionPending}
+                        className="shrink-0 rounded-full bg-[var(--accent)] p-1 text-[var(--card)] transition-colors hover:opacity-90 disabled:opacity-50"
+                        title="Send"
+                      >
+                        <svg className="h-7 w-7" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8} d="M12 15V9m0 0l-3 3m3-3l3 3" />
+                        </svg>
+                      </button>
+                    )}
+                  </div>
                 </div>
               </div>
             </>
@@ -489,10 +504,12 @@ export default function AiAssistantPanel() {
             )}
           >
             <span className="text-base leading-none">✦</span>
-            <span>Ask AI</span>
+            <span>Ask Tessa</span>
           </button>
         </div>
       )}
     </>
   );
 }
+
+

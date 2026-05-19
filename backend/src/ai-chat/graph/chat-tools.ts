@@ -43,6 +43,7 @@ export interface ChatToolConfigurable {
   jiraCreds?: { token: string; baseUrl: string; userEmail?: string };
   /** Populated on subsequent turns after generate_test_cases fired. */
   pendingProposals?: PendingProposalsPayload;
+  pendingJiraQuality?: PendingJiraQualityPayload;
   acText?: string;
   profileId?: number;
   __resolvedChatLlm?: ResolvedLlmForChat;
@@ -107,6 +108,13 @@ function isExplicitRegenerationRequest(message: string): boolean {
   return ['regenerate', 're-generate', 'generate again', 'new proposals', 'refresh proposals', 'rerun generation'].some(
     (hint) => m.includes(hint),
   );
+}
+
+function normalizeTicketRef(value: string): string {
+  const raw = (value ?? '').trim();
+  if (!raw) return '';
+  const fromUrl = raw.match(/\/browse\/([A-Z][A-Z0-9_]+-\d+)/i) ?? raw.match(/([A-Z][A-Z0-9_]+-\d+)$/i);
+  return (fromUrl ? fromUrl[1] : raw).toUpperCase();
 }
 
 // ── Factory ───────────────────────────────────────────────────────────────────
@@ -659,6 +667,64 @@ TICKET_AC_TEXT:
         });
       }
 
+      const mapLevel = (value: unknown): number => {
+        if (typeof value === 'number') return Math.min(3, Math.max(0, value));
+        const v = String(value ?? '').toUpperCase();
+        if (v === 'CLEAR' || v === 'TESTABLE') return 3;
+        if (v === 'PARTIAL') return 2;
+        if (v === 'UNCLEAR' || v === 'NOT_TESTABLE' || v === 'MISSING') return 1;
+        return 0;
+      };
+
+      // Backward-compatible normalization for legacy checker JSON shape.
+      if (!evaluation?.score?.breakdown) {
+        const legacyBreakdown = {
+          requirementClarity: mapLevel(evaluation?.requirement_clarity),
+          acceptanceCriteriaTestability: mapLevel(evaluation?.acceptance_criteria_testability),
+          actorRoleClarity: mapLevel(evaluation?.actor_and_role_clarity),
+          scopeBoundary: mapLevel(evaluation?.scope_boundary),
+          dataFieldRules: mapLevel(evaluation?.data_and_field_rules),
+          positiveBehavior: mapLevel(evaluation?.positive_behavior),
+          negativeBehavior: mapLevel(evaluation?.negative_behavior),
+          workflowStateRules: mapLevel(evaluation?.workflow_and_state_rules),
+          uiApiContract: mapLevel(evaluation?.ui_api_contract),
+          dependenciesConfig: mapLevel(evaluation?.dependencies_and_configuration),
+          testDataReadiness: mapLevel(evaluation?.test_data_readiness),
+          sideEffectsObservability: mapLevel(evaluation?.side_effects_and_observability),
+        };
+        const legacyReadiness = String(evaluation?.overall_readiness ?? '').toUpperCase();
+        const llmReadiness = legacyReadiness === 'READY'
+          ? 'READY_FOR_TEST_GENERATION'
+          : legacyReadiness === 'PARTIAL'
+            ? 'PARTIAL_GENERATION_ONLY'
+            : 'NOT_READY';
+        evaluation = {
+          ...evaluation,
+          readiness: llmReadiness,
+          score: { breakdown: legacyBreakdown },
+          summary: evaluation?.summary ?? evaluation?.comment ?? '',
+          canGenerate: evaluation?.canGenerate ?? {
+            happyPath: true,
+            negativeCases: legacyBreakdown.negativeBehavior >= 2,
+            permissionCases: legacyBreakdown.actorRoleClarity >= 2,
+            edgeCases: legacyBreakdown.dataFieldRules >= 2,
+            apiCases: legacyBreakdown.uiApiContract >= 2,
+            uiCases: legacyBreakdown.uiApiContract >= 2,
+            integrationCases: legacyBreakdown.sideEffectsObservability >= 2,
+            regressionCases: legacyBreakdown.workflowStateRules >= 2,
+          },
+          missingInformation: evaluation?.missingInformation ?? [],
+          ambiguousStatements: evaluation?.ambiguousStatements ?? [],
+          riskFlags: evaluation?.riskFlags ?? [],
+          recommendedClarifyingQuestions: evaluation?.recommendedClarifyingQuestions ?? [],
+          suggestedImprovedAcceptanceCriteria: evaluation?.suggestedImprovedAcceptanceCriteria ?? [],
+          testGenerationGuidance: evaluation?.testGenerationGuidance ?? {
+            recommendedMode: 'FULL',
+            instruction: 'Use the checklist to generate test cases.',
+          },
+        };
+      }
+
       // Map LLM 0-3 scores to rubric max using multiplier
       const breakdown: Record<string, number> = {};
       let total = 0;
@@ -721,9 +787,27 @@ TICKET_AC_TEXT:
 
   const generateTestCases = tool(
     async ({ acText, folderId, folderName, profileId, ticketRef }, config) => {
-      const { projectId, actorId, __resolvedChatLlm } = config!.configurable as ChatToolConfigurable;
+      const { projectId, actorId, __resolvedChatLlm, pendingJiraQuality } = config!.configurable as ChatToolConfigurable;
       if (!acText?.trim()) return JSON.stringify({ output: 'No acceptance criteria text provided. Cannot generate.' });
       if (!folderId) return JSON.stringify({ output: 'No folder ID provided. Cannot generate.' });
+      if (ticketRef) {
+        const normalizedTicketRef = normalizeTicketRef(ticketRef);
+        const normalizedCheckedTicket = normalizeTicketRef(pendingJiraQuality?.ticketId ?? '');
+        if (!pendingJiraQuality || normalizedCheckedTicket !== normalizedTicketRef) {
+          return JSON.stringify({
+            output: `Before generating from Jira ticket "${ticketRef}", run check_jira_ticket_quality for that same ticket first.`,
+          });
+        }
+        if (pendingJiraQuality.readiness === 'NOT_READY' || pendingJiraQuality.generationMode === 'BLOCKED') {
+          const questions = pendingJiraQuality.recommendedClarifyingQuestions ?? [];
+          const questionText = questions.length
+            ? `\nClarifying questions:\n${questions.map((q, i) => `${i + 1}. ${q}`).join('\n')}`
+            : '';
+          return JSON.stringify({
+            output: `Generation is blocked for Jira ticket "${ticketRef}" because readiness is NOT_READY.${questionText}`,
+          });
+        }
+      }
 
       try {
         const rawMid = __resolvedChatLlm?.snapshot.modelCardId;

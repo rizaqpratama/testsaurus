@@ -67,6 +67,7 @@ const mockChat: any = {
   handleFeedback: vi.fn(),
   handleRegenerate: vi.fn(),
   handleProposalDecision: vi.fn(),
+  stopStreaming: vi.fn(),
 };
 
 const mockModels = {
@@ -207,6 +208,8 @@ describe('AiAssistantPanel coverage branches', () => {
     expect(screen.getByText('test-case-update-dismiss')).toBeTruthy();
     expect(screen.getByTestId('select-root')).toBeTruthy();
     expect(screen.getByText('Thinking...')).toBeTruthy();
+    fireEvent.click(screen.getByTitle('Stop'));
+    expect(mockChat.stopStreaming).toHaveBeenCalled();
 
     fireEvent.change(screen.getByRole('textbox'), { target: { value: 'next message' } });
     expect(mockChat.setInput).toHaveBeenCalledWith('next message');
@@ -251,7 +254,7 @@ describe('AiAssistantPanel coverage branches', () => {
     mockLayout.mode = 'float';
     mockLayout.open = true;
     render(<AiAssistantPanel />);
-    fireEvent.click(screen.getByText('Ask AI'));
+    fireEvent.click(screen.getByText('Ask Tessa'));
     expect(mockLayout.closePanel).toHaveBeenCalled();
   });
 
@@ -276,9 +279,10 @@ describe('AiAssistantPanel coverage branches', () => {
     expect(textarea.style.height).toBe('96px');
 
     const sendButtons = screen.getAllByRole('button').filter((b) =>
-      b.querySelector('svg path[d="M12 19l9 2-9-18-9 18 9-2zm0 0v-8"]')
+      b.getAttribute('title') === 'Send'
     );
     fireEvent.click(sendButtons[0]);
     expect(mockChat.sendMessage).toHaveBeenCalledWith('send this');
   });
 });
+
