@@ -373,9 +373,8 @@ export class AiChatService {
 
     const resolved = await this.llmModelCards.resolveForChat(session, userId);
 
-    await this.messageRepo.save(this.messageRepo.create({ sessionId, role: 'user', content }));
-
     const history = await this.messageRepo.find({ where: { sessionId }, order: { createdAt: 'ASC' } });
+    await this.messageRepo.save(this.messageRepo.create({ sessionId, role: 'user', content }));
     const jiraCreds = await this.resolveJiraCreds(userId);
     const systemPrompt = await this.promptComposer.compose({ userMessage: content, pathname: context?.pathname });
 

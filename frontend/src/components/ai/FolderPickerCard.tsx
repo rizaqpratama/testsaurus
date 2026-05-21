@@ -61,7 +61,7 @@ export default function FolderPickerCard({
           <button
             key={folder.id}
             onClick={() => onSelect(folder)}
-            className="truncate rounded-lg border border-transparent px-3 py-1.5 text-left text-xs text-[var(--foreground)] transition-colors hover:border-[var(--border)] hover:bg-[var(--surface-300)]"
+            className="flex items-center truncate rounded-lg border border-transparent px-3 py-4 text-left text-xs text-[var(--foreground)] transition-colors hover:border-[var(--border)] hover:bg-[var(--surface-300)]"
             style={{ paddingLeft: `${12 + folder.depth * 16}px` }}
           >
             {folder.depth > 0 && <span className="mr-1 text-[var(--muted-foreground)]">{'└'}</span>}

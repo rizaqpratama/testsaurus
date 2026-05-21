@@ -174,8 +174,22 @@ export class ChatGraphService implements OnModuleInit {
       systemPrompt,
     };
 
+    this.logger.debug(`graph.stream:start ${JSON.stringify({
+      sessionId,
+      actorId: configurable.actorId,
+      projectId: configurable.projectId,
+      userMessage: userMessage.slice(0, 240),
+      historyCount: history.length,
+    })}`);
+
     try {
       for await (const [msg] of await this.graph.stream(input, graphConfig) as any) {
+        this.logger.debug(`graph.stream:event ${JSON.stringify({
+          sessionId,
+          messageType: msg?.constructor?.name ?? 'unknown',
+          hasToolCalls: !!msg?.additional_kwargs?.tool_calls,
+          content: extractChunkContent(msg instanceof AIMessageChunk ? msg.content : '') 
+        })}`);
         if (msg instanceof AIMessageChunk) {
           const extracted = extractChunkContent(msg.content);
           if (extracted.thinking) {
@@ -232,6 +246,16 @@ export class ChatGraphService implements OnModuleInit {
     };
 
     const interrupts = snapshot?.tasks?.[0]?.interrupts ?? [];
+    this.logger.debug(`graph.stream:snapshot ${JSON.stringify({
+      sessionId,
+      interrupts: interrupts.length,
+      hasPendingProposals: !!snapshotValues.pendingProposals,
+      hasPendingJiraQuality: !!snapshotValues.pendingJiraQuality,
+      hasPendingTestRun: !!snapshotValues.pendingTestRun,
+      hasPendingTestCaseUpdate: !!snapshotValues.pendingTestCaseUpdate,
+      references: (snapshotValues.references ?? []).length,
+      knowledgeReferences: (snapshotValues.knowledgeReferences ?? []).length,
+    })}`);
     if (interrupts.length > 0) {
       const jiraPayload = snapshotValues.pendingJiraQuality;
       const proposalsPayload = snapshotValues.pendingProposals;
@@ -280,8 +304,15 @@ export class ChatGraphService implements OnModuleInit {
       streamMode: 'messages' as const,
     };
 
+    this.logger.debug(`graph.resume:start ${JSON.stringify({ sessionId, actorId, decision })}`);
+
     try {
       for await (const [msg] of await this.graph.stream(new Command({ resume: decision }), graphConfig as any) as any) {
+        this.logger.debug(`graph.resume:event ${JSON.stringify({
+          sessionId,
+          messageType: msg?.constructor?.name ?? 'unknown',
+          hasToolCalls: !!msg?.additional_kwargs?.tool_calls,
+        })}`);
         if (msg instanceof AIMessageChunk) {
           const extracted = extractChunkContent(msg.content);
           if (extracted.thinking) {
@@ -329,6 +360,16 @@ export class ChatGraphService implements OnModuleInit {
 
     const references = deduplicateRefs(snapshotValues.references ?? []);
     const knowledgeReferences = snapshotValues.knowledgeReferences ?? [];
+
+    this.logger.debug(`graph.resume:snapshot ${JSON.stringify({
+      sessionId,
+      hasPendingProposals: !!snapshotValues.pendingProposals,
+      hasPendingJiraQuality: !!snapshotValues.pendingJiraQuality,
+      hasPendingTestRun: !!snapshotValues.pendingTestRun,
+      hasPendingTestCaseUpdate: !!snapshotValues.pendingTestCaseUpdate,
+      references: references.length,
+      knowledgeReferences: knowledgeReferences.length,
+    })}`);
 
     yield {
       type: 'done',

@@ -66,6 +66,10 @@ function formatLegacyJiraQualityJson(content: string): string | null {
   }
 }
 
+function isInternalQualityGateSummary(content: string): boolean {
+  return /^quality_gate\s+ticket=\S+\s+readiness=\S+\s+mode=\S+\s+score=\S+$/i.test(content.trim());
+}
+
 export interface UseChatMessagesOptions {
   projectId: number | null;
   activeSession: ChatSession | null;
@@ -118,6 +122,7 @@ export function useChatMessages({
   const [interruptedSession, setInterruptedSession] = useState<{ sessionId: number; payload: PendingProposalsPayload; messageId: number } | null>(null);
   const streamAbortRef = useRef<AbortController | null>(null);
   const streamTokenRef = useRef(0);
+  const processedInterruptKeysRef = useRef<Set<string>>(new Set());
 
   const stopStreaming = useCallback(() => {
     streamTokenRef.current += 1;
@@ -231,21 +236,28 @@ export function useChatMessages({
             if (formattedJiraQuality) fullContent = formattedJiraQuality;
           }
 
-          const finalMsg: ChatMessage = {
-            id: messageId,
-            role: 'assistant',
-            content: fullContent,
-            references: references.length > 0 ? references : null,
-            knowledgeReferences: knowledgeReferences.length > 0 ? knowledgeReferences : null,
-            usedLlmProvider: usedLlmProvider ?? null,
-            usedLlmModelCardLabel: usedLlmModelCardLabel ?? null,
-            thinking: streamingThinking || null,
-            thinkingSeconds: streamingThinking ? streamingThinkingSeconds : null,
-            createdAt: new Date().toISOString(),
-            feedback: null,
-          };
+          const shouldHideAssistantText = isInternalQualityGateSummary(fullContent)
+            && !!pendingJiraQuality
+            && !normalizedPendingProposals
+            && !pendingTestRun
+            && !pendingTestCaseUpdate;
 
-          setMessages((prev) => [...prev, finalMsg]);
+          if (!shouldHideAssistantText) {
+            const finalMsg: ChatMessage = {
+              id: messageId,
+              role: 'assistant',
+              content: fullContent,
+              references: references.length > 0 ? references : null,
+              knowledgeReferences: knowledgeReferences.length > 0 ? knowledgeReferences : null,
+              usedLlmProvider: usedLlmProvider ?? null,
+              usedLlmModelCardLabel: usedLlmModelCardLabel ?? null,
+              thinking: streamingThinking || null,
+              thinkingSeconds: streamingThinking ? streamingThinkingSeconds : null,
+              createdAt: new Date().toISOString(),
+              feedback: null,
+            };
+            setMessages((prev) => [...prev, finalMsg]);
+          }
           setStreamingContent('');
           setStreamingThinking('');
           setStreamingThinkingSeconds(0);
@@ -296,6 +308,18 @@ export function useChatMessages({
           setStreamingStatus(null);
 
           if (isPendingProposalsPayload(payload)) {
+            const interruptKey = JSON.stringify({
+              folderId: payload.folderId,
+              folderName: payload.folderName,
+              ticketRef: payload.ticketRef ?? '',
+              count: payload.proposals.length,
+              titles: payload.proposals.map((p) => p.title),
+            });
+            if (processedInterruptKeysRef.current.has(interruptKey)) {
+              continue;
+            }
+            processedInterruptKeysRef.current.add(interruptKey);
+
             const interruptMsgId = Date.now();
             setMessages((prev) => [...prev, {
               id: interruptMsgId,

@@ -18,14 +18,16 @@ import {
 
 /**
  * Parse the JSON envelope returned by every tool.
- * Tools return: JSON.stringify({ output, references?, knowledgeReferences?, pendingXxx?, __needs_interrupt? })
+ * Tools return: JSON.stringify({ output, modelOutput?, publicOutput?, internalOutput?, references?, knowledgeReferences?, pendingXxx?, __needs_interrupt? })
  */
-function parseToolResult(raw: string): { output: string } & ToolSideEffects {
+function parseToolResult(raw: string): { modelOutput: string; publicOutput: string; output: string } & ToolSideEffects {
   try {
     const parsed = JSON.parse(raw);
-    return { output: String(parsed.output ?? raw), ...parsed };
+    const modelOutput = String(parsed.modelOutput ?? parsed.internalOutput ?? parsed.output ?? '');
+    const publicOutput = String(parsed.publicOutput ?? '');
+    return { modelOutput, publicOutput, output: publicOutput, ...parsed };
   } catch {
-    return { output: raw };
+    return { modelOutput: raw, publicOutput: '', output: '' };
   }
 }
 
@@ -74,11 +76,37 @@ export function buildChatGraph(
   const logger = new Logger('ChatGraph');
   const toolsByName = new Map(tools.map((t) => [t.name, t]));
 
+  const summarizeMessages = (messages: BaseMessage[]) =>
+    messages.map((m, i) => {
+      const role = (m as any)?._getType?.() ?? m.constructor?.name ?? 'unknown';
+      const content = typeof (m as any).content === 'string'
+        ? (m as any).content
+        : JSON.stringify((m as any).content ?? '');
+      return {
+        index: i,
+        role,
+        preview: content.slice(0, 240),
+      };
+    });
+
+  const summarizeState = (state: ChatState) => ({
+    sessionId: state.sessionId,
+    actorId: state.actorId,
+    projectId: state.projectId,
+    messageCount: state.messages.length,
+    hasPendingProposals: !!state.pendingProposals,
+    hasPendingJiraQuality: !!state.pendingJiraQuality,
+    hasPendingTestRun: !!state.pendingTestRun,
+    hasPendingTestCaseUpdate: !!state.pendingTestCaseUpdate,
+  });
+
   async function callModel(state: ChatState, config: LangGraphRunnableConfig): Promise<Partial<ChatState>> {
+    logger.debug(`call_model:start ${JSON.stringify(summarizeState(state))}`);
     const llm = await resolveChatModel(config);
     const modelWithTools = llm.bindTools(tools);
     const systemMsg = new SystemMessage(state.systemPrompt);
     const sanitizedHistory = state.messages.map(sanitizeMessageForInvoke);
+    logger.debug(`call_model:messages ${JSON.stringify(summarizeMessages([systemMsg, ...sanitizedHistory]))}`);
     let response: AIMessage;
     try {
       response = await modelWithTools.invoke([systemMsg, ...sanitizedHistory]) as AIMessage;
@@ -96,6 +124,11 @@ export function buildChatGraph(
       throw error;
     }
     response.content = sanitizeContent(response.content);
+    logger.debug(`call_model:response ${JSON.stringify({
+      hasToolCalls: !!response.tool_calls?.length,
+      toolCalls: (response.tool_calls ?? []).map((tc) => ({ id: tc.id, name: tc.name })),
+      preview: typeof response.content === 'string' ? response.content.slice(0, 240) : JSON.stringify(response.content).slice(0, 240),
+    })}`);
     return { messages: [response] };
   }
 
@@ -103,8 +136,10 @@ export function buildChatGraph(
     state: ChatState,
     config: LangGraphRunnableConfig,
   ): Promise<Partial<ChatState>> {
+    logger.debug(`run_tools:start ${JSON.stringify(summarizeState(state))}`);
     const lastMessage = state.messages[state.messages.length - 1] as AIMessage;
     const toolCalls = lastMessage.tool_calls ?? [];
+    logger.debug(`run_tools:tool_calls ${JSON.stringify(toolCalls.map((tc) => ({ id: tc.id, name: tc.name, args: tc.args })))}`);
 
     const toolMessages: ToolMessage[] = [];
     let pendingProposals: PendingProposalsPayload | undefined;
@@ -132,6 +167,15 @@ export function buildChatGraph(
       }
 
       const result = parseToolResult(rawResult);
+      logger.debug(`run_tools:tool_result ${JSON.stringify({
+        tool: tc.name,
+        toolCallId: tc.id,
+        modelOutputPreview: (result.modelOutput ?? '').slice(0, 240),
+        publicOutputPreview: (result.publicOutput ?? '').slice(0, 240),
+        hasPendingProposals: !!result.pendingProposals,
+        hasPendingJiraQuality: !!result.pendingJiraQuality,
+        interrupt: !!result[INTERRUPT_MARKER],
+      })}`);
 
       if (result.references?.length) newRefs.push(...result.references);
       if (result.knowledgeReferences?.length) newKnowledge.push(...result.knowledgeReferences);
@@ -145,9 +189,13 @@ export function buildChatGraph(
         shouldInterrupt = true;
         // Prefer pendingJiraQuality (from check_jira_ticket_quality); fall back to pendingProposals
         interruptPayload = (pendingJiraQuality ?? pendingProposals) as PendingProposalsPayload | undefined;
+        // Do not feed interrupt tool output back into the model loop.
+        continue;
       }
 
-      toolMessages.push(new ToolMessage({ content: result.output, tool_call_id: tc.id! }));
+      if (result.modelOutput.trim().length > 0) {
+        toolMessages.push(new ToolMessage({ content: result.modelOutput, tool_call_id: tc.id! }));
+      }
     }
 
     const updates: Partial<ChatState> = {
@@ -162,14 +210,31 @@ export function buildChatGraph(
     };
 
     if (shouldInterrupt) {
+      logger.debug(`run_tools:interrupt ${JSON.stringify({ hasPayload: !!interruptPayload })}`);
       interrupt(interruptPayload);
     }
+
+    logger.debug(`run_tools:updates ${JSON.stringify({
+      toolMessages: toolMessages.length,
+      hasPendingProposals: !!updates.pendingProposals,
+      hasPendingJiraQuality: !!updates.pendingJiraQuality,
+      hasPendingFolderOptions: !!updates.pendingFolderOptions,
+      hasPendingTestRun: !!updates.pendingTestRun,
+      hasPendingTestCaseUpdate: !!updates.pendingTestCaseUpdate,
+    })}`);
 
     return updates;
   }
 
   function shouldContinue(state: ChatState): 'run_tools' | typeof END {
     const last = state.messages[state.messages.length - 1] as AIMessage;
+    const decision = last?.tool_calls?.length ? 'run_tools' : END;
+    logger.debug(`should_continue ${JSON.stringify({
+      sessionId: state.sessionId,
+      hasToolCalls: !!last?.tool_calls?.length,
+      toolCallNames: (last?.tool_calls ?? []).map((tc) => tc.name),
+      decision,
+    })}`);
     if (last?.tool_calls?.length) return 'run_tools';
     return END;
   }

@@ -53,6 +53,9 @@ export interface ChatToolConfigurable {
 export const INTERRUPT_MARKER = '__needs_interrupt';
 
 export interface ToolSideEffects {
+  modelOutput?: string;
+  publicOutput?: string;
+  internalOutput?: string;
   references?: MessageReference[];
   knowledgeReferences?: KnowledgeReference[];
   pendingProposals?: PendingProposalsPayload;
@@ -65,7 +68,13 @@ export interface ToolSideEffects {
 
 /** Encode side-effect payload into the tool return string so the run_tools node can extract it. */
 function withSideEffects(output: string, effects: ToolSideEffects): string {
-  return JSON.stringify({ output, ...effects });
+  return JSON.stringify({
+    output,
+    internalOutput: output,
+    modelOutput: output,
+    publicOutput: '',
+    ...effects,
+  });
 }
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
@@ -132,6 +141,13 @@ export function makeChatTools(services: ChatToolServices) {
     resolveChatModel,
   } = services;
 
+  /**
+   * search_test_cases
+   * Purpose: Semantic search for existing test cases by natural language query.
+   * When called: User asks to find test cases related to a feature, scenario, or keyword.
+   * Side effects: Attaches `references` for citation display in chat.
+   * Returns: Up to 10 matching test cases with refId, title, status, priority, and similarity score.
+   */
   const searchTestCases = tool(
     async ({ query }, config) => {
       const { projectId } = config!.configurable as ChatToolConfigurable;
@@ -151,6 +167,13 @@ export function makeChatTools(services: ChatToolServices) {
     },
   );
 
+  /**
+   * find_related_test_cases
+   * Purpose: Find test cases semantically similar to a specific existing test case.
+   * When called: User opens a test case and asks "what's related?" or "any duplicates?".
+   * Side effects: Attaches `references` for citation display.
+   * Returns: Up to 10 similar test cases with similarity scores.
+   */
   const findRelatedTestCases = tool(
     async ({ testCaseId }, config) => {
       const { projectId } = config!.configurable as ChatToolConfigurable;
@@ -170,6 +193,13 @@ export function makeChatTools(services: ChatToolServices) {
     },
   );
 
+  /**
+   * get_test_case
+   * Purpose: Fetch the full Gherkin content of a specific test case by ID or refId.
+   * When called: Before reformatting, analyzing, or updating a specific test case.
+   * Side effects: Attaches `references` for citation display.
+   * Returns: refId, title, and full Gherkin content.
+   */
   const getTestCase = tool(
     async ({ id, refId }, config) => {
       const { projectId } = config!.configurable as ChatToolConfigurable;
@@ -192,6 +222,13 @@ export function makeChatTools(services: ChatToolServices) {
     },
   );
 
+  /**
+   * reformat_test_case
+   * Purpose: Clean up messy Gherkin content into canonical syntax using the chat LLM.
+   * When called: User pastes raw Gherkin or asks to "fix the formatting" of a test case.
+   * Side effects: None — returns reformatted text only.
+   * Returns: Clean Gherkin with proper 2-space indentation, no markdown fences.
+   */
   const reformatTestCase = tool(
     async ({ content }, config) => {
       try {
@@ -212,6 +249,13 @@ export function makeChatTools(services: ChatToolServices) {
     },
   );
 
+  /**
+   * update_test_case
+   * Purpose: Prepare a proposed update to a test case — does NOT save immediately.
+   * When called: User asks to modify a test case's title, content, status, priority, or embedded flag.
+   * Side effects: Attaches `pendingTestCaseUpdate` payload + `references`. Triggers interrupt for user approval.
+   * Returns: Confirmation that a proposal is ready for review.
+   */
   const updateTestCase = tool(
     async ({ id, refId, title, content, status, priority, isEmbedded, reason }, config) => {
       const { projectId, activeTestCaseId } = config!.configurable as ChatToolConfigurable;
@@ -301,6 +345,13 @@ export function makeChatTools(services: ChatToolServices) {
     },
   );
 
+  /**
+   * search_knowledge
+   * Purpose: Search the project's product knowledge base (Confluence docs, uploaded files, manual entries).
+   * When called: User asks about product requirements, business rules, or domain context.
+   * Side effects: Attaches `knowledgeReferences` for source document tracking.
+   * Returns: Up to 5 relevant knowledge chunks with document names.
+   */
   const searchKnowledge = tool(
     async ({ query }, config) => {
       const { projectId } = config!.configurable as ChatToolConfigurable;
@@ -319,6 +370,13 @@ export function makeChatTools(services: ChatToolServices) {
     },
   );
 
+  /**
+   * check_coverage
+   * Purpose: Assess whether a product area has sufficient test coverage by searching both test cases and knowledge docs.
+   * When called: User asks "do we have enough tests for X?" or "what's the coverage for this feature?".
+   * Side effects: Attaches `references` for cited test cases.
+   * Returns: Matching test cases + relevant knowledge chunks, combined into a coverage assessment.
+   */
   const checkCoverage = tool(
     async ({ area }, config) => {
       const { projectId } = config!.configurable as ChatToolConfigurable;
@@ -347,6 +405,13 @@ export function makeChatTools(services: ChatToolServices) {
     },
   );
 
+  /**
+   * suggest_test_run_scenarios
+   * Purpose: Recommend which existing test cases should be included in a test run given a release context.
+   * When called: User describes a release, sprint, or feature change and asks what to test.
+   * Side effects: Attaches `references` + `pendingTestRun` payload for the frontend to build a test run.
+   * Returns: Up to 15 relevant test cases with priorities, plus a pendingTestRun payload.
+   */
   const suggestTestRunScenarios = tool(
     async ({ context }, config) => {
       const { projectId } = config!.configurable as ChatToolConfigurable;
@@ -369,6 +434,13 @@ export function makeChatTools(services: ChatToolServices) {
     },
   );
 
+  /**
+   * list_folders
+   * Purpose: List all folders in the project as a flat tree with depth indicators.
+   * When called: Before generating test cases, to let the user pick a target folder.
+   * Side effects: Attaches `pendingFolderOptions` for the frontend folder picker UI.
+   * Returns: Flat list of folders with IDs and indented names.
+   */
   const listFolders = tool(
     async (_input, config) => {
       const { projectId } = config!.configurable as ChatToolConfigurable;
@@ -395,6 +467,13 @@ export function makeChatTools(services: ChatToolServices) {
     },
   );
 
+  /**
+   * create_folder
+   * Purpose: Create a new folder (root or nested) in the project.
+   * When called: User asks to create a folder before placing test cases.
+   * Side effects: None — writes directly to DB via foldersService.
+   * Returns: Confirmation with folder name, ID, and parent info.
+   */
   const createFolder = tool(
     async ({ name, parentId, description, background }, config) => {
       const { projectId, actorId } = config!.configurable as ChatToolConfigurable;
@@ -429,6 +508,13 @@ export function makeChatTools(services: ChatToolServices) {
     },
   );
 
+  /**
+   * list_generation_profiles
+   * Purpose: List custom generation profiles that define Gherkin guidelines for the project.
+   * When called: Before generating test cases, to check if a custom profile should be applied.
+   * Side effects: None.
+   * Returns: List of profile IDs, names, and descriptions.
+   */
   const listGenerationProfiles = tool(
     async (_input, config) => {
       const { projectId } = config!.configurable as ChatToolConfigurable;
@@ -451,6 +537,13 @@ export function makeChatTools(services: ChatToolServices) {
     },
   );
 
+  /**
+   * fetch_jira_ticket
+   * Purpose: Fetch a Jira ticket's summary and acceptance criteria by ID or URL.
+   * When called: User provides a Jira link or ID and wants to see its content.
+   * Side effects: None.
+   * Returns: Ticket ID, summary, acceptance criteria, and URL.
+   */
   const fetchJiraTicket = tool(
     async ({ ticketId }, config) => {
       const { jiraCreds } = config!.configurable as ChatToolConfigurable;
@@ -593,6 +686,21 @@ TICKET_AC_TEXT:
     return { readiness, generationMode };
   }
 
+  /**
+   * check_jira_ticket_quality
+   * Purpose: Evaluate a Jira ticket across 12 quality dimensions to determine if it's ready for test generation.
+   * When called: Before generate_test_cases when the user provides a Jira ticket as the source of AC.
+   * Side effects: Attaches `pendingJiraQuality` payload + `INTERRUPT_MARKER`. Triggers interrupt for user review.
+   * Returns: Readiness decision (READY_FOR_TEST_GENERATION / PARTIAL_GENERATION_ONLY / NOT_READY),
+   *          generation mode (FULL / HAPPY_PATH_ONLY / SKELETON_ONLY / BLOCKED),
+   *          scored breakdown out of 31, missing info, risk flags, and clarifying questions.
+   * Decision logic:
+   *   - AC testability ≤ 1 → NOT_READY / BLOCKED
+   *   - AC testability = 2 → PARTIAL_GENERATION_ONLY
+   *   - Total ≥ 25 → READY_FOR_TEST_GENERATION / FULL
+   *   - Total ≥ 16 → PARTIAL_GENERATION_ONLY (HAPPY_PATH_ONLY or SKELETON_ONLY)
+   *   - Total < 16 → NOT_READY / BLOCKED
+   */
   const checkJiraTicketQuality = tool(
     async ({ ticketId }, config) => {
       const { jiraCreds } = config!.configurable as ChatToolConfigurable;
@@ -771,20 +879,34 @@ TICKET_AC_TEXT:
         subTaskSummaries,
       };
 
-      const modeEmoji = generationMode === 'FULL' ? '✅' : generationMode === 'HAPPY_PATH_ONLY' ? '🟡' : generationMode === 'SKELETON_ONLY' ? '🟠' : '❌';
-      const summaryText = `${modeEmoji} *Jira Ticket Quality Check — ${parent.id}*\n\n*Readiness:* ${readiness}\n*Recommended mode:* ${generationMode}\n*Score:* ${total}/31\n\n${evaluation.summary ?? ''}`;
+      const summaryText = [
+        `quality_gate ticket=${parent.id}`,
+        `readiness=${readiness}`,
+        `mode=${generationMode}`,
+        `score=${total}/31`,
+      ].join(' ');
 
-      return withSideEffects(summaryText, { pendingJiraQuality: result, [INTERRUPT_MARKER]: true });
+      return withSideEffects(summaryText, {
+        pendingJiraQuality: result,
+      });
     },
     {
       name: 'check_jira_ticket_quality',
-      description: 'Evaluate a Jira ticket for test case generation readiness. Checks all 12 quality dimensions and returns a decision: READY (generate full), PARTIAL (generate skeleton with TODOs), or NOT_READY (ask clarifying questions). Must be called before generate_test_cases.',
+      description: 'Run the Jira quality gate for a ticket and store a structured generation decision for the workflow controller.',
       schema: z.object({
         ticketId: z.string().describe('Jira ticket ID (e.g. PROJ-123) or full Jira browse URL.'),
       }),
     },
   );
 
+  /**
+   * generate_test_cases
+   * Purpose: Generate Gherkin test case proposals from acceptance criteria text via AI.
+   * When called: After user provides AC text and selects a target folder (via list_folders).
+   *            If ticketRef is provided, check_jira_ticket_quality must have been called first with NOT_READY blocking.
+   * Side effects: Attaches `pendingProposals` payload + `INTERRUPT_MARKER`. Triggers interrupt for user review/approval.
+   * Returns: Number of proposals generated and folder info. Proposals are NOT saved to DB until user approves.
+   */
   const generateTestCases = tool(
     async ({ acText, folderId, folderName, profileId, ticketRef }, config) => {
       const { projectId, actorId, __resolvedChatLlm, pendingJiraQuality } = config!.configurable as ChatToolConfigurable;
@@ -794,9 +916,12 @@ TICKET_AC_TEXT:
         const normalizedTicketRef = normalizeTicketRef(ticketRef);
         const normalizedCheckedTicket = normalizeTicketRef(pendingJiraQuality?.ticketId ?? '');
         if (!pendingJiraQuality || normalizedCheckedTicket !== normalizedTicketRef) {
-          return JSON.stringify({
-            output: `Before generating from Jira ticket "${ticketRef}", run check_jira_ticket_quality for that same ticket first.`,
-          });
+          return withSideEffects(
+            `Before generating from Jira ticket "${ticketRef}", run check_jira_ticket_quality for that same ticket first.`,
+            {
+              publicOutput: '',
+            },
+          );
         }
         if (pendingJiraQuality.readiness === 'NOT_READY' || pendingJiraQuality.generationMode === 'BLOCKED') {
           const questions = pendingJiraQuality.recommendedClarifyingQuestions ?? [];
@@ -855,6 +980,13 @@ TICKET_AC_TEXT:
     },
   );
 
+  /**
+   * refine_proposals
+   * Purpose: Revise previously generated test case proposals based on user feedback.
+   * When called: After generate_test_cases, when the user wants to tweak the proposals before approving.
+   * Side effects: Attaches updated `pendingProposals` payload + `INTERRUPT_MARKER`. Triggers interrupt for review.
+   * Returns: Number of refined proposals. Requires pendingProposals to exist in config.
+   */
   const refineProposals = tool(
     async ({ feedback }, config) => {
       const { projectId, pendingProposals, acText, profileId, actorId, __resolvedChatLlm } =
@@ -904,6 +1036,13 @@ TICKET_AC_TEXT:
     },
   );
 
+  /**
+   * delete_test_case
+   * Purpose: Permanently delete a test case from the project.
+   * When called: User explicitly asks to delete a test case by ID or refId.
+   * Side effects: None — writes directly to DB via testCasesService.remove().
+   * Returns: Confirmation with deleted test case refId and title.
+   */
   const deleteTestCase = tool(
     async ({ id, refId }, config) => {
       const { projectId, actorId } = config!.configurable as ChatToolConfigurable;
@@ -927,6 +1066,13 @@ TICKET_AC_TEXT:
     },
   );
 
+  /**
+   * delete_folder
+   * Purpose: Permanently delete a folder (and its contents) from the project.
+   * When called: User explicitly asks to delete a folder by ID.
+   * Side effects: None — writes directly to DB via foldersService.remove().
+   * Returns: Confirmation with deleted folder ID.
+   */
   const deleteFolder = tool(
     async ({ folderId }, config) => {
       const { projectId, actorId } = config!.configurable as ChatToolConfigurable;
