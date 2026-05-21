@@ -336,6 +336,11 @@ export default function AiAssistantPanel() {
                           chat.sendMessage(`[QC PARTIAL:${mode}] Generate test cases for ${ticketId}`);
                         }}
                         onStartClarification={(questions) => {
+                          chat.setPendingJiraQualityMap((prev) => {
+                            const next = new Map(prev);
+                            next.delete(message.id);
+                            return next;
+                          });
                           chat.startClarification(questions);
                         }}
                       />
@@ -511,5 +516,4 @@ export default function AiAssistantPanel() {
     </>
   );
 }
-
 

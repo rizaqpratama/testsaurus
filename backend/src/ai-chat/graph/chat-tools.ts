@@ -751,12 +751,21 @@ TICKET_AC_TEXT:
         });
       }
 
+      const normalizeReadiness = (value: unknown): import('@testsaurus/shared').JiraReadiness => {
+        const v = String(value ?? '').trim().toUpperCase();
+        if (!v) return 'NOT_READY';
+        if (v.includes('READY_FOR_TEST_GENERATION') || v === 'READY' || v.includes('READY')) return 'READY_FOR_TEST_GENERATION';
+        if (v.includes('PARTIAL_GENERATION_ONLY') || v === 'PARTIAL' || v.includes('PARTIAL')) return 'PARTIAL_GENERATION_ONLY';
+        return 'NOT_READY';
+      };
+
       // Call LLM to evaluate
       let llmResponse: any;
       try {
         const llm = await resolveChatModel(config as LangGraphRunnableConfig);
         const prompt = EVALUATION_PROMPT.replace('{combinedACText}', combinedACText);
-        llmResponse = await llm.invoke(prompt);
+        // Prevent nested tool-LLM output from leaking into user-visible stream callbacks.
+        llmResponse = await llm.invoke(prompt, { callbacks: [] });
       } catch (err: any) {
         return JSON.stringify({ output: `LLM evaluation failed: ${err.message}` });
       }
@@ -778,9 +787,13 @@ TICKET_AC_TEXT:
       const mapLevel = (value: unknown): number => {
         if (typeof value === 'number') return Math.min(3, Math.max(0, value));
         const v = String(value ?? '').toUpperCase();
+        if (!v.trim()) return 0;
         if (v === 'CLEAR' || v === 'TESTABLE') return 3;
         if (v === 'PARTIAL') return 2;
         if (v === 'UNCLEAR' || v === 'NOT_TESTABLE' || v === 'MISSING') return 1;
+        if (/^(YES|TRUE)\b/.test(v) || v.includes('CLEAR') || v.includes('TESTABLE')) return 3;
+        if (v.includes('PARTIAL')) return 2;
+        if (/^(NO|FALSE)\b/.test(v) || v.includes('UNCLEAR') || v.includes('MISSING') || v.includes('NOT TESTABLE')) return 1;
         return 0;
       };
 
@@ -800,12 +813,9 @@ TICKET_AC_TEXT:
           testDataReadiness: mapLevel(evaluation?.test_data_readiness),
           sideEffectsObservability: mapLevel(evaluation?.side_effects_and_observability),
         };
-        const legacyReadiness = String(evaluation?.overall_readiness ?? '').toUpperCase();
-        const llmReadiness = legacyReadiness === 'READY'
-          ? 'READY_FOR_TEST_GENERATION'
-          : legacyReadiness === 'PARTIAL'
-            ? 'PARTIAL_GENERATION_ONLY'
-            : 'NOT_READY';
+        const llmReadiness = normalizeReadiness(
+          evaluation?.readiness ?? evaluation?.overall_readiness,
+        );
         evaluation = {
           ...evaluation,
           readiness: llmReadiness,
@@ -828,7 +838,7 @@ TICKET_AC_TEXT:
           suggestedImprovedAcceptanceCriteria: evaluation?.suggestedImprovedAcceptanceCriteria ?? [],
           testGenerationGuidance: evaluation?.testGenerationGuidance ?? {
             recommendedMode: 'FULL',
-            instruction: 'Use the checklist to generate test cases.',
+            instruction: 'Generate test cases from the ticket acceptance criteria and quality findings.',
           },
         };
       }

@@ -13,7 +13,7 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
-import { ApiTags, ApiOperation, ApiResponse, ApiBearerAuth, ApiParam, ApiSecurity, ApiBody } from '@nestjs/swagger';
+import { ApiTags, ApiOperation, ApiResponse, ApiBearerAuth, ApiParam, ApiSecurity, ApiBody, ApiOAuth2 } from '@nestjs/swagger';
 import type { Response } from 'express';
 import { AiChatService } from './ai-chat.service';
 import { PatchAiChatSessionDto } from './dto/patch-ai-chat-session.dto';
@@ -32,7 +32,9 @@ export class AiChatController {
   constructor(private readonly service: AiChatService) {}
 
   @Post('projects/:projectId/ai/sessions')
-@RequireScope([Scope.AI_CHAT, Scope.READ_TEST_CASES], 'AiChatSession')  @ApiOperation({ summary: 'Create a new AI chat session' })
+  @RequireScope([Scope.AI_CHAT, Scope.READ_TEST_CASES], 'AiChatSession')
+  @ApiOAuth2([Scope.AI_CHAT, Scope.READ_TEST_CASES])
+  @ApiOperation({ summary: 'Create a new AI chat session' })
   @ApiParam({ name: 'projectId', type: Number, description: 'Project ID' })
   @ApiResponse({ status: 201, description: 'Session created successfully' })
   @ApiResponse({ status: 401, description: 'Unauthorized' })
@@ -45,7 +47,9 @@ export class AiChatController {
   }
 
   @Get('projects/:projectId/ai/sessions')
-  @RequireScope([Scope.AI_CHAT, Scope.READ_TEST_CASES], 'AiChatSession')  @ApiOperation({ summary: 'List all AI chat sessions for a project' })
+  @RequireScope([Scope.AI_CHAT, Scope.READ_TEST_CASES], 'AiChatSession')
+  @ApiOAuth2([Scope.AI_CHAT, Scope.READ_TEST_CASES])
+  @ApiOperation({ summary: 'List all AI chat sessions for a project' })
   @ApiParam({ name: 'projectId', type: Number, description: 'Project ID' })
   @ApiResponse({ status: 200, description: 'Sessions retrieved successfully' })
   @ApiResponse({ status: 401, description: 'Unauthorized' })
@@ -59,6 +63,7 @@ export class AiChatController {
 
   @Get('ai/sessions/:id')
   @RequireScope([Scope.AI_CHAT, Scope.READ_TEST_CASES], 'AiChatSession')
+  @ApiOAuth2([Scope.AI_CHAT, Scope.READ_TEST_CASES])
   @ApiOperation({ summary: 'Get a specific AI chat session' })
   @ApiParam({ name: 'id', type: Number, description: 'Session ID' })
   @ApiResponse({ status: 200, description: 'Session retrieved successfully' })
@@ -74,6 +79,7 @@ export class AiChatController {
 
   @Patch('ai/sessions/:id')
   @RequireScope([Scope.AI_CHAT, Scope.READ_TEST_CASES], 'AiChatSession')
+  @ApiOAuth2([Scope.AI_CHAT, Scope.READ_TEST_CASES])
   @ApiOperation({ summary: 'Update an AI chat session (rename, archive, etc.)' })
   @ApiParam({ name: 'id', type: Number, description: 'Session ID' })
   @ApiResponse({ status: 200, description: 'Session updated successfully' })
@@ -90,6 +96,7 @@ export class AiChatController {
 
   @Delete('ai/sessions/:id')
   @RequireScope([Scope.AI_CHAT, Scope.READ_TEST_CASES], 'AiChatSession')
+  @ApiOAuth2([Scope.AI_CHAT, Scope.READ_TEST_CASES])
   @ApiOperation({ summary: 'Delete an AI chat session' })
   @ApiParam({ name: 'id', type: Number, description: 'Session ID' })
   @ApiResponse({ status: 200, description: 'Session deleted successfully' })
@@ -105,6 +112,7 @@ export class AiChatController {
 
   @Post('ai/sessions/:id/messages/stream')
   @RequireScope([Scope.AI_CHAT, Scope.READ_TEST_CASES], 'AiChatSession')
+  @ApiOAuth2([Scope.AI_CHAT, Scope.READ_TEST_CASES])
   @HttpCode(200)
   @ApiOperation({ summary: 'Send a message and stream the AI response (SSE)' })
   @ApiParam({ name: 'id', type: Number, description: 'Session ID' })
@@ -158,6 +166,7 @@ export class AiChatController {
 
   @Patch('ai/messages/:id/feedback')
   @RequireScope([Scope.AI_CHAT, Scope.READ_TEST_CASES], 'AiChatMessage')
+  @ApiOAuth2([Scope.AI_CHAT, Scope.READ_TEST_CASES])
   @ApiOperation({ summary: 'Submit feedback on an AI message (thumbs up/down)' })
   @ApiParam({ name: 'id', type: Number, description: 'Message ID' })
   @ApiBody({
@@ -183,6 +192,7 @@ export class AiChatController {
 
   @Post('ai/messages/:id/regenerate')
   @RequireScope([Scope.AI_CHAT, Scope.READ_TEST_CASES], 'AiChatMessage')
+  @ApiOAuth2([Scope.AI_CHAT, Scope.READ_TEST_CASES])
   @ApiOperation({ summary: 'Regenerate an AI message response' })
   @ApiParam({ name: 'id', type: Number, description: 'Message ID' })
   @ApiResponse({ status: 200, description: 'Message regenerated successfully' })
@@ -198,6 +208,7 @@ export class AiChatController {
 
   @Post('ai/sessions/:id/resume')
   @RequireScope([Scope.AI_CHAT, Scope.READ_TEST_CASES], 'AiChatSession')
+  @ApiOAuth2([Scope.AI_CHAT, Scope.READ_TEST_CASES])
   @HttpCode(200)
   @ApiOperation({ summary: 'Resume a paused session after human approval/rejection (SSE)' })
   @ApiParam({ name: 'id', type: Number, description: 'Session ID' })

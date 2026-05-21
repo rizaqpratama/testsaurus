@@ -137,6 +137,16 @@ export class AiChatService {
     return Array.isArray(value.proposals) && typeof value.folderName === 'string' && typeof value.folderId === 'number';
   }
 
+  private isPendingJiraQualityPayload(payload: unknown): payload is PendingJiraQualityPayload {
+    if (!payload || typeof payload !== 'object') return false;
+    const value = payload as Partial<PendingJiraQualityPayload>;
+    return typeof value.readiness === 'string'
+      && typeof value.generationMode === 'string'
+      && typeof value.ticketId === 'string'
+      && !!value.score
+      && typeof value.score.total === 'number';
+  }
+
   constructor(
     private readonly config: ConfigService,
     private readonly embeddingService: EmbeddingService,
@@ -428,13 +438,18 @@ export class AiChatService {
         yield event;
       } else if (event.type === 'interrupt') {
         interrupted = true;
-        if (this.isPendingProposalsPayload((event as any).data?.payload)) {
-          const payload = (event as any).data.payload as PendingProposalsPayload;
+        const payload = (event as any).data?.payload;
+        if (this.isPendingProposalsPayload(payload)) {
           this.pendingProposalCache.set(sessionId, {
             payload,
             expiresAt: Date.now() + AiChatService.PROPOSAL_CACHE_TTL_MS,
             acText: enrichedContent,
             ...(cachedEntry?.profileId !== undefined ? { profileId: cachedEntry.profileId } : {}),
+          });
+        } else if (this.isPendingJiraQualityPayload(payload)) {
+          this.pendingJiraQualityCache.set(sessionId, {
+            quality: payload,
+            expiresAt: Date.now() + AiChatService.PROPOSAL_CACHE_TTL_MS,
           });
         }
         yield event as any;

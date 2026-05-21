@@ -70,6 +70,14 @@ function isInternalQualityGateSummary(content: string): boolean {
   return /^quality_gate\s+ticket=\S+\s+readiness=\S+\s+mode=\S+\s+score=\S+$/i.test(content.trim());
 }
 
+function looksLikeRawGeneratedJson(content: string): boolean {
+  const trimmed = content.trim();
+  if (!trimmed) return false;
+  if (/^```json[\s\S]*```$/i.test(trimmed)) return true;
+  return (trimmed.startsWith('[') && trimmed.endsWith(']'))
+    || (trimmed.startsWith('{') && trimmed.endsWith('}'));
+}
+
 export interface UseChatMessagesOptions {
   projectId: number | null;
   activeSession: ChatSession | null;
@@ -124,6 +132,17 @@ export function useChatMessages({
   const streamTokenRef = useRef(0);
   const processedInterruptKeysRef = useRef<Set<string>>(new Set());
 
+  const clearInteractivePanels = useCallback(() => {
+    setPendingFolderOptionsMap(new Map());
+    setPendingProposalsMap(new Map());
+    setPendingTestRunMap(new Map());
+    setPendingTestCaseUpdateMap(new Map());
+    setPendingJiraQualityMap(new Map());
+    setShowQualityPanel(false);
+    setJiraQualityResult(null);
+    setInterruptedSession(null);
+  }, []);
+
   const stopStreaming = useCallback(() => {
     streamTokenRef.current += 1;
     streamAbortRef.current?.abort();
@@ -165,6 +184,8 @@ export function useChatMessages({
 
     const trimmed = text.trim();
     setInput('');
+    // Any new user input should dismiss stale interrupt/pending panels.
+    clearInteractivePanels();
 
     const tempUserMsg: ChatMessage = {
       id: Date.now(),
@@ -231,16 +252,15 @@ export function useChatMessages({
               fullContent = `Generated ${parsed.length} test case proposal(s) for folder "${selectedFolder.name}". Please review below.`;
             }
           }
-          if (!pendingJiraQuality) {
-            const formattedJiraQuality = formatLegacyJiraQualityJson(fullContent);
-            if (formattedJiraQuality) fullContent = formattedJiraQuality;
-          }
+          const formattedJiraQuality = formatLegacyJiraQualityJson(fullContent);
+          if (formattedJiraQuality) fullContent = formattedJiraQuality;
 
-          const shouldHideAssistantText = isInternalQualityGateSummary(fullContent)
-            && !!pendingJiraQuality
-            && !normalizedPendingProposals
-            && !pendingTestRun
-            && !pendingTestCaseUpdate;
+          const rawJsonMessage = fullContent.trim();
+          const shouldHideJiraRawJson = !!pendingJiraQuality && looksLikeRawGeneratedJson(rawJsonMessage);
+          const shouldHideProposalRawJson = !!normalizedPendingProposals && looksLikeRawGeneratedJson(rawJsonMessage);
+          const shouldHideAssistantText = (isInternalQualityGateSummary(fullContent) || shouldHideJiraRawJson)
+            ? !normalizedPendingProposals && !pendingTestRun && !pendingTestCaseUpdate
+            : shouldHideProposalRawJson;
 
           if (!shouldHideAssistantText) {
             const finalMsg: ChatMessage = {
@@ -284,8 +304,14 @@ export function useChatMessages({
           }
           if (pendingJiraQuality) {
             setPendingJiraQualityMap((prev) => { const next = new Map(prev); next.set(messageId, pendingJiraQuality); return next; });
-            setJiraQualityResult(pendingJiraQuality);
-            setShowQualityPanel(true);
+            // Only use global fallback panel when assistant text is intentionally hidden.
+            if (shouldHideAssistantText) {
+              setJiraQualityResult(pendingJiraQuality);
+              setShowQualityPanel(true);
+            } else {
+              setJiraQualityResult(null);
+              setShowQualityPanel(false);
+            }
           }
 
           if (!activeSession?.title) {
@@ -381,7 +407,7 @@ export function useChatMessages({
       setLoading(false);
       setStreamingStatus(null);
     }
-  }, [activeSession, loading, newChatSessionPending, pathname, projectId, setActiveSession, setSessions, streamingThinking, streamingThinkingSeconds, testCaseId]);
+  }, [activeSession, clearInteractivePanels, loading, newChatSessionPending, pathname, projectId, setActiveSession, setSessions, streamingThinking, streamingThinkingSeconds, testCaseId]);
 
   const handleKeyDown = useCallback((event: KeyboardEvent<HTMLTextAreaElement>) => {
     if (event.key === 'Enter' && !event.shiftKey) {
@@ -464,7 +490,12 @@ export function useChatMessages({
 
   const handleProposalDecision = useCallback(async (decision: 'approved' | 'rejected') => {
     if (!interruptedSession) return;
-    const { sessionId } = interruptedSession;
+    const { sessionId, messageId } = interruptedSession;
+    setPendingProposalsMap((prev) => {
+      const next = new Map(prev);
+      next.delete(messageId);
+      return next;
+    });
     setInterruptedSession(null);
     setLoading(true);
     setStreamingContent('');

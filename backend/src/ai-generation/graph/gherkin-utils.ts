@@ -36,6 +36,7 @@ export async function fixGherkin(
   content: string,
 ): Promise<string | null> {
   try {
+    // Prevent nested fixer model output from leaking into outer chat stream callbacks.
     const response = await llm.invoke(
       `The following Gherkin scenario has a syntax error. Fix it so it is valid Gherkin.
 Rules:
@@ -48,6 +49,7 @@ Rules:
 Title: ${title}
 Content:
 ${content}`,
+      { callbacks: [] },
     );
     const fixed = (typeof response.content === 'string' ? response.content : '').trim();
     if (!fixed || !validateGherkin(fixed)) return null;

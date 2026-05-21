@@ -204,7 +204,7 @@ export default function JiraQualityPanel({
       )}
 
       {/* Can Generate flags */}
-      <div className="mb-4 grid grid-cols-4 gap-1.5">
+      <div className="mb-4 grid grid-cols-2 gap-1.5 md:grid-cols-4">
         {GENERATABLE_FLAGS.map(({ key, label }) => {
           const can = result.canGenerate[key as keyof typeof result.canGenerate];
           return (

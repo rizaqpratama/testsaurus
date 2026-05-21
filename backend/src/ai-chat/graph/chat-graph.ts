@@ -187,8 +187,8 @@ export function buildChatGraph(
 
       if (result[INTERRUPT_MARKER]) {
         shouldInterrupt = true;
-        // Prefer pendingJiraQuality (from check_jira_ticket_quality); fall back to pendingProposals
-        interruptPayload = (pendingJiraQuality ?? pendingProposals) as PendingProposalsPayload | undefined;
+        // For generation/review interrupts, always prefer proposals over stale prior quality payload.
+        interruptPayload = (pendingProposals ?? pendingJiraQuality) as PendingProposalsPayload | undefined;
         // Do not feed interrupt tool output back into the model loop.
         continue;
       }
@@ -207,6 +207,7 @@ export function buildChatGraph(
       ...(pendingTestRun ? { pendingTestRun } : {}),
       ...(pendingTestCaseUpdate ? { pendingTestCaseUpdate } : {}),
       ...(pendingJiraQuality ? { pendingJiraQuality } : {}),
+      ...(pendingProposals ? { pendingJiraQuality: undefined } : {}),
     };
 
     if (shouldInterrupt) {

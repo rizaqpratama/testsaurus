@@ -58,7 +58,8 @@ function buildGraph(
     const prompt = promptBuilder(state);
     let response;
     try {
-      response = await llm.invoke(prompt);
+      // Prevent nested generation model output from leaking into outer chat stream callbacks.
+      response = await llm.invoke(prompt, { callbacks: [] });
     } catch (error) {
       logger.error(
         `LLM generation invoke failed: ${JSON.stringify({
