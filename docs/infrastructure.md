@@ -114,13 +114,13 @@ If you want infrastructure from compose, start the pieces you need explicitly. T
 
 ## Database Behavior
 
-Current backend database behavior still uses `synchronize: true`.
+Current backend database behavior uses `synchronize: false` with `migrationsRun: true`.
 
 That means:
 
-- entity changes are auto-applied at startup
-- migration scripts exist, but are not the active runtime mechanism
-- docs should describe this as the current implementation, not as best practice
+- Entity changes are NOT auto-applied at startup via synchronization.
+- Migration scripts exist and are the active runtime schema management mechanism, running automatically during bootstrap (`migrationsRun: true`).
+- The database schema is fully managed via TypeORM migrations.
 
 ## Current Caveats
 

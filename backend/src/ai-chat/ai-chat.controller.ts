@@ -13,6 +13,7 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
+import { ApiTags, ApiOperation, ApiResponse, ApiBearerAuth, ApiParam, ApiSecurity, ApiBody } from '@nestjs/swagger';
 import type { Response } from 'express';
 import { AiChatService } from './ai-chat.service';
 import { PatchAiChatSessionDto } from './dto/patch-ai-chat-session.dto';
@@ -21,6 +22,9 @@ import { Scope } from '../common/scopes';
 import { User } from '../users/user.entity';
 import { UserThrottlerGuard } from '../common/guards/user-throttler.guard';
 
+@ApiTags('AI Chat')
+@ApiBearerAuth()
+@ApiSecurity('api-key')
 @Controller()
 @UseGuards(UserThrottlerGuard)
 @Throttle({ default: { ttl: 60000, limit: 20 } })
@@ -28,7 +32,11 @@ export class AiChatController {
   constructor(private readonly service: AiChatService) {}
 
   @Post('projects/:projectId/ai/sessions')
-  @RequireScope(Scope.READ_TEST_CASES)
+@RequireScope([Scope.AI_CHAT, Scope.READ_TEST_CASES], 'AiChatSession')  @ApiOperation({ summary: 'Create a new AI chat session' })
+  @ApiParam({ name: 'projectId', type: Number, description: 'Project ID' })
+  @ApiResponse({ status: 201, description: 'Session created successfully' })
+  @ApiResponse({ status: 401, description: 'Unauthorized' })
+  @ApiResponse({ status: 403, description: 'Forbidden - insufficient scope' })
   createSession(
     @Param('projectId', ParseIntPipe) projectId: number,
     @Req() req: { user: User },
@@ -37,7 +45,11 @@ export class AiChatController {
   }
 
   @Get('projects/:projectId/ai/sessions')
-  @RequireScope(Scope.READ_TEST_CASES)
+  @RequireScope([Scope.AI_CHAT, Scope.READ_TEST_CASES], 'AiChatSession')  @ApiOperation({ summary: 'List all AI chat sessions for a project' })
+  @ApiParam({ name: 'projectId', type: Number, description: 'Project ID' })
+  @ApiResponse({ status: 200, description: 'Sessions retrieved successfully' })
+  @ApiResponse({ status: 401, description: 'Unauthorized' })
+  @ApiResponse({ status: 403, description: 'Forbidden - insufficient scope' })
   listSessions(
     @Param('projectId', ParseIntPipe) projectId: number,
     @Req() req: { user: User },
@@ -46,7 +58,13 @@ export class AiChatController {
   }
 
   @Get('ai/sessions/:id')
-  @RequireScope(Scope.READ_TEST_CASES, 'AiChatSession')
+  @RequireScope([Scope.AI_CHAT, Scope.READ_TEST_CASES], 'AiChatSession')
+  @ApiOperation({ summary: 'Get a specific AI chat session' })
+  @ApiParam({ name: 'id', type: Number, description: 'Session ID' })
+  @ApiResponse({ status: 200, description: 'Session retrieved successfully' })
+  @ApiResponse({ status: 401, description: 'Unauthorized' })
+  @ApiResponse({ status: 403, description: 'Forbidden - insufficient scope' })
+  @ApiResponse({ status: 404, description: 'Session not found' })
   getSession(
     @Param('id', ParseIntPipe) id: number,
     @Req() req: { user: User },
@@ -55,7 +73,13 @@ export class AiChatController {
   }
 
   @Patch('ai/sessions/:id')
-  @RequireScope(Scope.READ_TEST_CASES, 'AiChatSession')
+  @RequireScope([Scope.AI_CHAT, Scope.READ_TEST_CASES], 'AiChatSession')
+  @ApiOperation({ summary: 'Update an AI chat session (rename, archive, etc.)' })
+  @ApiParam({ name: 'id', type: Number, description: 'Session ID' })
+  @ApiResponse({ status: 200, description: 'Session updated successfully' })
+  @ApiResponse({ status: 401, description: 'Unauthorized' })
+  @ApiResponse({ status: 403, description: 'Forbidden - insufficient scope' })
+  @ApiResponse({ status: 404, description: 'Session not found' })
   patchSession(
     @Param('id', ParseIntPipe) id: number,
     @Req() req: { user: User },
@@ -65,7 +89,13 @@ export class AiChatController {
   }
 
   @Delete('ai/sessions/:id')
-  @RequireScope(Scope.READ_TEST_CASES, 'AiChatSession')
+  @RequireScope([Scope.AI_CHAT, Scope.READ_TEST_CASES], 'AiChatSession')
+  @ApiOperation({ summary: 'Delete an AI chat session' })
+  @ApiParam({ name: 'id', type: Number, description: 'Session ID' })
+  @ApiResponse({ status: 200, description: 'Session deleted successfully' })
+  @ApiResponse({ status: 401, description: 'Unauthorized' })
+  @ApiResponse({ status: 403, description: 'Forbidden - insufficient scope' })
+  @ApiResponse({ status: 404, description: 'Session not found' })
   deleteSession(
     @Param('id', ParseIntPipe) id: number,
     @Req() req: { user: User },
@@ -74,8 +104,30 @@ export class AiChatController {
   }
 
   @Post('ai/sessions/:id/messages/stream')
-  @RequireScope(Scope.READ_TEST_CASES, 'AiChatSession')
+  @RequireScope([Scope.AI_CHAT, Scope.READ_TEST_CASES], 'AiChatSession')
   @HttpCode(200)
+  @ApiOperation({ summary: 'Send a message and stream the AI response (SSE)' })
+  @ApiParam({ name: 'id', type: Number, description: 'Session ID' })
+  @ApiBody({
+    schema: {
+      type: 'object',
+      properties: {
+        content: { type: 'string', description: 'Message content' },
+        context: {
+          type: 'object',
+          properties: {
+            testCaseId: { type: 'number', description: 'Optional linked test case ID' },
+            pathname: { type: 'string', description: 'Optional current page path' },
+          },
+        },
+      },
+      required: ['content'],
+    },
+  })
+  @ApiResponse({ status: 200, description: 'Stream initiated (SSE)' })
+  @ApiResponse({ status: 401, description: 'Unauthorized' })
+  @ApiResponse({ status: 403, description: 'Forbidden - insufficient scope' })
+  @ApiResponse({ status: 404, description: 'Session not found' })
   async streamMessage(
     @Param('id', ParseIntPipe) id: number,
     @Req() req: { user: User },
@@ -105,7 +157,22 @@ export class AiChatController {
   }
 
   @Patch('ai/messages/:id/feedback')
-  @RequireScope(Scope.READ_TEST_CASES, 'AiChatMessage')
+  @RequireScope([Scope.AI_CHAT, Scope.READ_TEST_CASES], 'AiChatMessage')
+  @ApiOperation({ summary: 'Submit feedback on an AI message (thumbs up/down)' })
+  @ApiParam({ name: 'id', type: Number, description: 'Message ID' })
+  @ApiBody({
+    schema: {
+      type: 'object',
+      properties: {
+        rating: { type: 'string', enum: ['thumbs_up', 'thumbs_down'], description: 'Feedback rating' },
+      },
+      required: ['rating'],
+    },
+  })
+  @ApiResponse({ status: 200, description: 'Feedback submitted successfully' })
+  @ApiResponse({ status: 401, description: 'Unauthorized' })
+  @ApiResponse({ status: 403, description: 'Forbidden - insufficient scope' })
+  @ApiResponse({ status: 404, description: 'Message not found' })
   submitFeedback(
     @Param('id', ParseIntPipe) id: number,
     @Req() req: { user: User },
@@ -115,7 +182,13 @@ export class AiChatController {
   }
 
   @Post('ai/messages/:id/regenerate')
-  @RequireScope(Scope.READ_TEST_CASES, 'AiChatMessage')
+  @RequireScope([Scope.AI_CHAT, Scope.READ_TEST_CASES], 'AiChatMessage')
+  @ApiOperation({ summary: 'Regenerate an AI message response' })
+  @ApiParam({ name: 'id', type: Number, description: 'Message ID' })
+  @ApiResponse({ status: 200, description: 'Message regenerated successfully' })
+  @ApiResponse({ status: 401, description: 'Unauthorized' })
+  @ApiResponse({ status: 403, description: 'Forbidden - insufficient scope' })
+  @ApiResponse({ status: 404, description: 'Message not found' })
   regenerateMessage(
     @Param('id', ParseIntPipe) id: number,
     @Req() req: { user: User },
@@ -124,8 +197,23 @@ export class AiChatController {
   }
 
   @Post('ai/sessions/:id/resume')
-  @RequireScope(Scope.READ_TEST_CASES, 'AiChatSession')
+  @RequireScope([Scope.AI_CHAT, Scope.READ_TEST_CASES], 'AiChatSession')
   @HttpCode(200)
+  @ApiOperation({ summary: 'Resume a paused session after human approval/rejection (SSE)' })
+  @ApiParam({ name: 'id', type: Number, description: 'Session ID' })
+  @ApiBody({
+    schema: {
+      type: 'object',
+      properties: {
+        decision: { type: 'string', enum: ['approved', 'rejected'], description: 'Human decision' },
+      },
+      required: ['decision'],
+    },
+  })
+  @ApiResponse({ status: 200, description: 'Resume stream initiated (SSE)' })
+  @ApiResponse({ status: 401, description: 'Unauthorized' })
+  @ApiResponse({ status: 403, description: 'Forbidden - insufficient scope' })
+  @ApiResponse({ status: 404, description: 'Session not found' })
   async resumeSession(
     @Param('id', ParseIntPipe) id: number,
     @Req() req: { user: User },

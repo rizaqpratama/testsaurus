@@ -5,6 +5,7 @@ import type {
   TestRunArtifact,
   TestRunStatus,
   ExecutionStatus,
+  StepStatus,
   ApiResponse,
   PaginatedResponse,
 } from '@/types';
@@ -69,7 +70,7 @@ export const testRunsApi = {
   updateItem: (
     runId: number,
     id: number,
-    data: { executionStatus?: ExecutionStatus; assignedTo?: string; notes?: string; stepStatuses?: string },
+    data: { executionStatus?: ExecutionStatus; assignedTo?: string; notes?: string; stepStatuses?: StepStatus[] },
   ) =>
     api.patch<
       ApiResponse<{

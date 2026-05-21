@@ -115,6 +115,13 @@ export type TestRunStatus =
 export type ExecutionStatus = 'not_executed' | 'passed' | 'failed' | 'skipped' | 'error' | 'other';
 export type StepExecutionStatus = 'not_executed' | 'passed' | 'failed' | 'skipped';
 
+export interface SnapshotStep {
+  index: number;
+  text: string;
+  table?: string[][];
+  docString?: { delimiter: '"""' | '```'; content: string; mediaType?: string };
+}
+
 export interface StepStatus {
   index: number;
   status: StepExecutionStatus;
@@ -139,6 +146,7 @@ export interface TestRunItem {
   testRunSnapshotId?: number | null;
   snapshotTitle?: string | null;
   snapshotSteps?: unknown;
+  snapshotStepsList?: SnapshotStep[] | null;
   snapshotTags?: unknown;
   snapshotFolderId?: number | null;
   executionStatus: ExecutionStatus;

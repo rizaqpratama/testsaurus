@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import type { TestRunItem, StepStatus } from '@/types';
+import type { TestRunItem, StepStatus, SnapshotStep } from '@/types';
 import { testRunsApi } from '@/lib/api/test-runs';
 import { parseStepsWithTables } from '@/lib/gherkin';
 
@@ -38,8 +38,15 @@ function buildPreviewText(item: TestRunItem): string {
   lines.push(`${refId} — ${title}`);
   lines.push(`Status: ${item.executionStatus.toUpperCase()}`);
 
-  const content = extractSnapshotContent(item.snapshotSteps) || tc?.content || '';
-  const steps = content ? parseStepsWithTables(content) : [];
+  const hasSnapshotStepsList = item.snapshotStepsList && item.snapshotStepsList.length > 0;
+  const stepsFromList = hasSnapshotStepsList
+    ? (item.snapshotStepsList as SnapshotStep[]).map((s) => ({ text: s.text, table: s.table, docString: s.docString }))
+    : [];
+
+  const content = !hasSnapshotStepsList ? (extractSnapshotContent(item.snapshotSteps) || tc?.content || '') : '';
+  const stepsFromContent = content ? parseStepsWithTables(content) : [];
+  const steps = hasSnapshotStepsList ? stepsFromList : stepsFromContent;
+
   if (steps.length > 0) {
     lines.push('');
     lines.push('Steps:');

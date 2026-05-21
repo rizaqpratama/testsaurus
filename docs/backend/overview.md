@@ -135,12 +135,12 @@ Entity-aware project resolution currently supports:
 
 Current AI implementation:
 
-- AI generation model: `gemini-3-flash-preview`
-- AI chat model: `gemini-3-flash-preview`
-- embedding model: `gemini-embedding-001`
-- embeddings back semantic test case search and knowledge retrieval
+- Default fallback model: `gemini-2.0-flash` (used when no system or personal model card is configured or enabled)
+- AI generation and chat models can be customized via central or personal `LlmModelCard` configurations.
+- Embedding model: `gemini-embedding-001`
+- Embeddings back semantic test case search and knowledge retrieval.
 
 ## Current Notes
 
-- migration scripts exist, but runtime schema management is still `synchronize: true`
-- Swagger is enabled at `/api/docs` and currently advertises bearer auth, which matches the active JWT-based guard flow
+- TypeORM migrations are the active schema management mechanism (`synchronize: false` and `migrationsRun: true` in the central DatabaseModule configuration).
+- Swagger is enabled at `/api/docs` and currently advertises bearer auth, which matches the active JWT-based guard flow.

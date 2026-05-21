@@ -22,6 +22,8 @@ export enum Scope {
 
   MANAGE_PROJECT_BACKUPS    = 'MANAGE_PROJECT_BACKUPS',
   RESTORE_PROJECT_BACKUPS   = 'RESTORE_PROJECT_BACKUPS',
+
+  AI_CHAT = 'AI_CHAT',
 }
 
 export const ALL_SCOPES = Object.values(Scope);
