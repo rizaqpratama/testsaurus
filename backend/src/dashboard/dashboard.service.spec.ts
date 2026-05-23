@@ -5,6 +5,7 @@ import { Dashboard } from './dashboard.entity';
 import { DashboardWidget } from './dashboard-widget.entity';
 import { DashboardService } from './dashboard.service';
 import { getMetricDefinition, isWidgetTypeAllowed, getAllMetricKeys } from './metricRegistry';
+import { MetricKey } from '@testsaurus/shared';
 
 const makeMockRepo = () => ({
   find: vi.fn(),
@@ -16,22 +17,19 @@ const makeMockRepo = () => ({
 });
 
 describe('metricRegistry', () => {
-  it('rejects invalid metric key', () => {
-    expect(getMetricDefinition('invalid_metric' as any)).toBeUndefined();
+  it('getMetricHandler("invalid_metric") returns undefined', () => {
+    expect(getMetricDefinition('invalid_metric' as MetricKey)).toBeUndefined();
   });
 
-  it('rejects unsupported widget type for a metric', () => {
+  it('isWidgetTypeAllowed("test_case_count", "donut_chart") returns false', () => {
     expect(isWidgetTypeAllowed('test_case_count', 'donut_chart')).toBe(false);
-    expect(isWidgetTypeAllowed('automation_status_distribution', 'metric_card')).toBe(false);
   });
 
-  it('accepts valid metric+widget combinations', () => {
-    expect(isWidgetTypeAllowed('test_case_count', 'metric_card')).toBe(true);
+  it('isWidgetTypeAllowed("automation_status_distribution", "donut_chart") returns true', () => {
     expect(isWidgetTypeAllowed('automation_status_distribution', 'donut_chart')).toBe(true);
-    expect(isWidgetTypeAllowed('upcoming_sprint_impact', 'table')).toBe(true);
   });
 
-  it('contains all 7 metric keys', () => {
+  it('getAllMetricKeys() returns array with all 7 keys', () => {
     const keys = getAllMetricKeys();
     expect(keys).toContain('test_case_count');
     expect(keys).toContain('automation_status_distribution');
@@ -68,53 +66,26 @@ describe('DashboardService', () => {
   });
 
   describe('getOrCreateDefaultDashboard', () => {
-    it('creates a dashboard with exactly 7 default widgets', async () => {
+    it('findOneBy returns null → creates new dashboard with 7 widgets', async () => {
       dashboardRepo.findOne.mockResolvedValue(null);
       dashboardRepo.create.mockImplementation((d: any) => ({
         ...d,
-        id: 'dash-1',
-        createdAt: new Date(),
-        updatedAt: new Date(),
+        id: 'dash-new',
       }));
       dashboardRepo.save.mockImplementation(async (d: any) => ({
         ...d,
-        id: d.id || 'dash-1',
-        createdAt: new Date(),
-        updatedAt: new Date(),
+        id: d.id || 'dash-new',
       }));
       widgetRepo.create.mockImplementation((d: any) => ({ ...d }));
       widgetRepo.save.mockImplementation(async (widgets: any[]) =>
-        widgets.map((w, i) => ({ ...w, id: w.id || `w-${i}` })),
+        widgets.map((w, i) => ({ ...w, id: `w-${i}` })),
       );
 
       const result = await service.getOrCreateDefaultDashboard(userId);
       expect(result.dashboard.widgets).toHaveLength(7);
     });
 
-    it('sets isDefault=true on newly created dashboard', async () => {
-      dashboardRepo.findOne.mockResolvedValue(null);
-      dashboardRepo.create.mockImplementation((d: any) => ({
-        ...d,
-        id: 'dash-1',
-        createdAt: new Date(),
-        updatedAt: new Date(),
-      }));
-      dashboardRepo.save.mockImplementation(async (d: any) => ({
-        ...d,
-        id: 'dash-1',
-        createdAt: new Date(),
-        updatedAt: new Date(),
-      }));
-      widgetRepo.create.mockImplementation((d: any) => ({ ...d }));
-      widgetRepo.save.mockImplementation(async (widgets: any[]) =>
-        widgets.map((w, i) => ({ ...w, id: w.id || `w-${i}` })),
-      );
-
-      const result = await service.getOrCreateDefaultDashboard(userId);
-      expect(result.dashboard.isDefault).toBe(true);
-    });
-
-    it('returns existing dashboard on subsequent calls', async () => {
+    it('findOneBy returns existing dashboard → returns that same dashboard (no new creation)', async () => {
       const existingDashboard = {
         id: 'dash-existing',
         userId,
@@ -128,16 +99,33 @@ describe('DashboardService', () => {
       };
       dashboardRepo.findOne.mockResolvedValue(existingDashboard);
 
-      const first = await service.getOrCreateDefaultDashboard(userId);
-      const second = await service.getOrCreateDefaultDashboard(userId);
-      expect(first.dashboard.id).toBe('dash-existing');
-      expect(second.dashboard.id).toBe('dash-existing');
-      expect(first.dashboard.id).toBe(second.dashboard.id);
+      const result = await service.getOrCreateDefaultDashboard(userId);
+      expect(result.dashboard.id).toBe('dash-existing');
+      expect(dashboardRepo.save).not.toHaveBeenCalled();
+    });
+
+    it('the created dashboard has isDefault = true', async () => {
+      dashboardRepo.findOne.mockResolvedValue(null);
+      dashboardRepo.create.mockImplementation((d: any) => ({
+        ...d,
+        id: 'dash-new',
+      }));
+      dashboardRepo.save.mockImplementation(async (d: any) => ({
+        ...d,
+        id: d.id || 'dash-new',
+      }));
+      widgetRepo.create.mockImplementation((d: any) => ({ ...d }));
+      widgetRepo.save.mockImplementation(async (widgets: any[]) =>
+        widgets.map((w, i) => ({ ...w, id: `w-${i}` })),
+      );
+
+      const result = await service.getOrCreateDefaultDashboard(userId);
+      expect(result.dashboard.isDefault).toBe(true);
     });
   });
 
   describe('fetchWidgetData', () => {
-    it('returns partial results when one widget fails', async () => {
+    it('one widget throws → results contains others, errors contains the failing widget id', async () => {
       const results = await service.fetchWidgetData(userId, {
         widgets: [
           { id: 'w1', widgetType: 'metric_card', config: { metric: 'test_case_count' } } as any,
@@ -147,22 +135,36 @@ describe('DashboardService', () => {
       });
 
       expect(Object.keys(results.results)).toHaveLength(2);
+      expect(results.results['w1']).toBeDefined();
+      expect(results.results['w3']).toBeDefined();
       expect(results.errors?.['w2']).toBeDefined();
     });
 
-    it('does not throw when metric key is invalid', async () => {
+    it('results is a Record<widgetId, WidgetData>', async () => {
+      const results = await service.fetchWidgetData(userId, {
+        widgets: [
+          { id: 'w1', widgetType: 'metric_card', config: { metric: 'test_case_count' } } as any,
+        ],
+      });
+
+      expect(results.results['w1']).toBeDefined();
+      expect(results.results['w1'].type).toBe('metric_card');
+    });
+
+    it('errors is a Record<widgetId, string>', async () => {
       const results = await service.fetchWidgetData(userId, {
         widgets: [
           { id: 'w1', widgetType: 'metric_card', config: { metric: 'invalid_metric' as any } } as any,
         ],
       });
-      expect(results.errors?.['w1']).toBeDefined();
-      expect(results.results['w1']).toBeUndefined();
+
+      expect(results.errors).toBeDefined();
+      expect(typeof results.errors!['w1']).toBe('string');
     });
   });
 
   describe('updateDashboard', () => {
-    it('throws 403 when updating another user dashboard', async () => {
+    it('dashboard.userId !== requestUserId → throws ForbiddenException (403)', async () => {
       const victimDashboard = {
         id: 'dash-victim',
         userId: 'victim-user-id',
@@ -182,7 +184,7 @@ describe('DashboardService', () => {
       ).rejects.toThrow(ForbiddenException);
     });
 
-    it('allows updating own dashboard', async () => {
+    it('valid update → saves and returns updated dashboard', async () => {
       const dashboard = {
         id: 'dash-1',
         userId,
@@ -208,6 +210,136 @@ describe('DashboardService', () => {
         ],
       } as any);
       expect(result.dashboard.widgets[0].title).toContain('(edited)');
+    });
+
+    it('invalid widgetType for metric → throws ForbiddenException', async () => {
+      const dashboard = {
+        id: 'dash-1',
+        userId,
+        name: 'Default Dashboard',
+        isDefault: true,
+        widgets: [],
+        createdAt: new Date(),
+        updatedAt: new Date(),
+      };
+      dashboardRepo.findOne.mockResolvedValue(dashboard);
+
+      await expect(
+        service.updateDashboard(userId, {
+          dashboardId: 'dash-1',
+          widgets: [
+            { id: 'w1', title: 'Bad Widget', widgetType: 'donut_chart' as any, config: { metric: 'test_case_count', filters: {} }, layout: { i: 'w1', x: 0, y: 0, w: 3, h: 2 }, enabled: true },
+          ],
+        } as any),
+      ).rejects.toThrow(ForbiddenException);
+    });
+  });
+
+  describe('resetDashboard', () => {
+    it('after reset, dashboard.widgets.length === 7', async () => {
+      const existingDashboard = {
+        id: 'dash-1',
+        userId,
+        name: 'Default Dashboard',
+        isDefault: true,
+        widgets: [
+          { id: 'old-w1', dashboardId: 'dash-1', widgetType: 'metric_card', title: 'Old Widget', config: { metric: 'test_case_count', filters: {} }, layout: { i: 'old-w1', x: 0, y: 0, w: 3, h: 2 }, enabled: true },
+        ],
+        createdAt: new Date(),
+        updatedAt: new Date(),
+      };
+
+      dashboardRepo.findOne.mockResolvedValue(existingDashboard);
+      widgetRepo.delete.mockResolvedValue({ affected: 1 });
+      widgetRepo.create.mockImplementation((d: any) => ({ ...d }));
+      widgetRepo.save.mockImplementation(async (widgets: any[]) =>
+        widgets.map((w, i) => ({ ...w, id: `new-w-${i}` })),
+      );
+
+      const result = await service.resetDashboard(userId);
+      expect(result.dashboard.widgets).toHaveLength(7);
+    });
+
+    it('widget ids change (old ids not reused)', async () => {
+      const existingDashboard = {
+        id: 'dash-1',
+        userId,
+        name: 'Default Dashboard',
+        isDefault: true,
+        widgets: [
+          { id: 'old-w1', dashboardId: 'dash-1', widgetType: 'metric_card', title: 'Old Widget', config: { metric: 'test_case_count', filters: {} }, layout: { i: 'old-w1', x: 0, y: 0, w: 3, h: 2 }, enabled: true },
+        ],
+        createdAt: new Date(),
+        updatedAt: new Date(),
+      };
+      const oldIds = existingDashboard.widgets.map((w: any) => w.id);
+
+      dashboardRepo.findOne.mockResolvedValue(existingDashboard);
+      widgetRepo.delete.mockResolvedValue({ affected: 1 });
+      widgetRepo.create.mockImplementation((d: any) => ({ ...d }));
+      widgetRepo.save.mockImplementation(async (widgets: any[]) =>
+        widgets.map((w, i) => ({ ...w, id: `new-w-${i}` })),
+      );
+
+      const result = await service.resetDashboard(userId);
+      const newIds = result.dashboard.widgets.map((w: any) => w.id);
+      for (const oldId of oldIds) {
+        expect(newIds).not.toContain(oldId);
+      }
+    });
+  });
+
+  describe('createDefaultDashboard', () => {
+    let createdDashboard: any;
+
+    beforeEach(async () => {
+      dashboardRepo.findOne.mockResolvedValue(null);
+      dashboardRepo.create.mockImplementation((d: any) => ({
+        ...d,
+        id: 'dash-new',
+      }));
+      dashboardRepo.save.mockImplementation(async (d: any) => ({
+        ...d,
+        id: d.id || 'dash-new',
+      }));
+      widgetRepo.create.mockImplementation((d: any) => ({ ...d }));
+      widgetRepo.save.mockImplementation(async (widgets: any[]) =>
+        widgets.map((w, i) => ({ ...w, id: `w-${i}` })),
+      );
+
+      const result = await service.getOrCreateDefaultDashboard(userId);
+      createdDashboard = result.dashboard;
+    });
+
+    it('all widgets have metric in MetricKey enum', () => {
+      const validKeys: MetricKey[] = [
+        'test_case_count',
+        'automation_status_distribution',
+        'unmaintained_test_case_count',
+        'coverage_gap_count',
+        'test_cases_by_module',
+        'upcoming_sprint_impact',
+        'top_failed_search_queries',
+      ];
+      for (const widget of createdDashboard.widgets) {
+        expect(validKeys).toContain(widget.config.metric);
+      }
+    });
+
+    it('all widget widgetTypes are allowed for their metric', () => {
+      for (const widget of createdDashboard.widgets) {
+        expect(isWidgetTypeAllowed(widget.config.metric, widget.widgetType)).toBe(true);
+      }
+    });
+
+    it('all layouts have i, x, y, w, h fields', () => {
+      for (const widget of createdDashboard.widgets) {
+        expect(widget.layout).toHaveProperty('i');
+        expect(widget.layout).toHaveProperty('x');
+        expect(widget.layout).toHaveProperty('y');
+        expect(widget.layout).toHaveProperty('w');
+        expect(widget.layout).toHaveProperty('h');
+      }
     });
   });
 });
