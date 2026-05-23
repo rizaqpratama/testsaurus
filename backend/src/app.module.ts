@@ -24,6 +24,7 @@ import { ProjectBackupsModule } from './project-backups/project-backups.module';
 import { SchedulerModule } from './scheduler/scheduler.module';
 import { TestSuitesModule } from './test-suites/test-suites.module';
 import { LlmModelCardsModule } from './llm-model-cards/llm-model-cards.module';
+import { DashboardModule } from './dashboard/dashboard.module';
 
 @Module({
   controllers: [AppController],
@@ -52,6 +53,7 @@ import { LlmModelCardsModule } from './llm-model-cards/llm-model-cards.module';
     TagsModule,
     TestRunsModule,
     TestSuitesModule,
+    DashboardModule,
   ],
 })
 export class AppModule {}

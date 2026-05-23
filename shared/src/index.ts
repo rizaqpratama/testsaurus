@@ -437,3 +437,7 @@ export interface CucumberMigrationState {
   skipMode?: CucumberSkipMode | null;
   skipReason?: string | null;
 }
+
+// ── Dashboard types ──────────────────────────────────────────────────────────
+
+export * from './dashboard';
