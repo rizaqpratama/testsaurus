@@ -3,10 +3,14 @@ import { ConfigService } from '@nestjs/config';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { DataSource } from 'typeorm';
+import { extname } from 'path';
+import JSZip from 'jszip';
+// eslint-disable-next-line @typescript-eslint/no-require-imports
+const pdfParse: (buffer: Buffer) => Promise<{ text: string }> = require('pdf-parse');
 import { EmbeddingService } from '../embedding/embedding.service';
 import { ProductKnowledgeService } from '../product-knowledge/product-knowledge.service';
 import { AiGenerationService, ProposedTestCase } from '../ai-generation/ai-generation.service';
-import { FoldersService } from '../folders/folders.service';
+import { FoldersService, FolderNode } from '../folders/folders.service';
 import { GenerationProfilesService } from '../generation-profiles/generation-profiles.service';
 import { JiraService } from '../jira/jira.service';
 import { UsersService } from '../users/users.service';
@@ -20,6 +24,10 @@ import { PROMPT_VERSION } from './prompt-skills';
 import { ChatGraphService } from './graph/chat-graph.service';
 import { LlmModelCardsService } from '../llm-model-cards/llm-model-cards.service';
 import { PatchAiChatSessionDto } from './dto/patch-ai-chat-session.dto';
+import { AiChatContextFile } from './ai-chat-context-file.entity';
+import { StorageService } from '../storage/storage.service';
+import { IntentControllerService, IntentSessionState } from './intent-controller.service';
+import { WorkflowRunService } from '../workflows/workflow-run.service';
 
 export interface ChatSessionDto {
   id: number;
@@ -92,6 +100,25 @@ export interface PendingTestCaseUpdatePayload {
 }
 
 export type PendingJiraQualityPayload = import('@testsaurus/shared').JiraQualityResult;
+export type ChatFlowState =
+  | 'IDLE'
+  | 'NEEDS_SOURCE'
+  | 'JIRA_QUALITY_READY'
+  | 'FOLDER_SELECTION_REQUIRED'
+  | 'GENERATING_PROPOSALS'
+  | 'PROPOSAL_REVIEW_PENDING'
+  | 'CLARIFICATION_REQUIRED'
+  | 'DOCUMENT_CONTEXT_READY'
+  | 'ERROR';
+
+export type ChatPanelType =
+  | 'jira_quality'
+  | 'folder_picker'
+  | 'proposal_review'
+  | 'clarification'
+  | 'document_context'
+  | 'test_run_review'
+  | 'test_case_update_review';
 
 export interface SendMessageResult {
   reply: string;
@@ -110,6 +137,9 @@ export type StreamEvent =
   | { type: 'thinking'; data: { text: string; elapsedSeconds: number } }
   | { type: 'status'; data: { text: string } }
   | { type: 'clear_tokens'; data: Record<string, never> }
+  | { type: 'flow_state_changed'; data: { state: ChatFlowState; reason?: string; correlationId: string } }
+  | { type: 'panel_payload'; data: { panelType: ChatPanelType; panelId: string; correlationId: string; payload: unknown } }
+  | { type: 'panel_cleared'; data: { panelType: ChatPanelType; panelId: string; correlationId: string; reason?: string } }
   | { type: 'done'; data: Omit<SendMessageResult, 'reply'> }
   | { type: 'interrupt'; data: { payload: PendingProposalsPayload | PendingJiraQualityPayload } }
   | { type: 'error'; data: { message: string } }
@@ -129,6 +159,8 @@ export class AiChatService {
     quality: PendingJiraQualityPayload;
     expiresAt: number;
   }>();
+  private readonly pendingWorkflowGenerationCache = new Map<number, { acText: string; ticketRef?: string }>();
+  private readonly intentState = new Map<number, IntentSessionState>();
   private static readonly PROPOSAL_CACHE_TTL_MS = 24 * 60 * 60 * 1000;
 
   private isPendingProposalsPayload(payload: unknown): payload is PendingProposalsPayload {
@@ -147,6 +179,70 @@ export class AiChatService {
       && typeof value.score.total === 'number';
   }
 
+  private isJiraProceedApprovalText(input: string): boolean {
+    const text = input.trim().toLowerCase();
+    if (!text) return false;
+
+    // Respect explicit negative intent first.
+    if (/(^|\b)(no|not now|don't|do not|stop|cancel|wait|hold off|not yet)(\b|$)/i.test(text)) {
+      return false;
+    }
+
+    return [
+      /\bproceed\b/i,
+      /\bgo ahead\b/i,
+      /\bcontinue\b/i,
+      /\bproceed with (the )?generation\b/i,
+      /\bgenerate (them|it|now|please)?\b/i,
+      /\byes\b.*\bgenerate\b/i,
+    ].some((pattern) => pattern.test(text));
+  }
+
+  private mapJiraApprovalToRoutingCommand(
+    input: string,
+    pendingJiraQuality?: PendingJiraQualityPayload,
+  ): string {
+    if (!pendingJiraQuality) return input;
+    if (!this.isJiraProceedApprovalText(input)) return input;
+
+    const ticketId = pendingJiraQuality.ticketId;
+    const mode = pendingJiraQuality.generationMode;
+    if (!ticketId || mode === 'BLOCKED') return input;
+
+    if (pendingJiraQuality.readiness === 'READY_FOR_TEST_GENERATION' && mode === 'FULL') {
+      return `[QC READY] Generate full test cases for ${ticketId}`;
+    }
+    return `[QC PARTIAL:${mode}] Generate test cases for ${ticketId}`;
+  }
+
+  private extractFolderIdFromMessage(input: string): number | null {
+    const match = input.match(/\(id:\s*(\d+)\)/i) ?? input.match(/\bfolder(?:\s+id)?[:\s#-]*(\d+)\b/i);
+    if (!match) return null;
+    const id = Number(match[1]);
+    return Number.isFinite(id) && id > 0 ? id : null;
+  }
+
+  private isCommandOnlyGenerationRequest(input: string): boolean {
+    const text = input.trim().toLowerCase();
+    return [
+      'generate test cases',
+      'generate test case',
+      'generate test cases from ac',
+      'generate from ac',
+      'create test cases',
+      'create test case',
+    ].includes(text);
+  }
+
+  private flattenFolderOptions(nodes: FolderNode[], depth = 0): FolderOption[] {
+    const result: FolderOption[] = [];
+    for (const node of nodes) {
+      result.push({ id: node.id, name: node.name, depth });
+      if (node.children?.length) result.push(...this.flattenFolderOptions(node.children, depth + 1));
+    }
+    return result;
+  }
+
   constructor(
     private readonly config: ConfigService,
     private readonly embeddingService: EmbeddingService,
@@ -160,14 +256,19 @@ export class AiChatService {
     private readonly appManualService: AppManualService,
     private readonly testCasesService: TestCasesService,
     private readonly promptComposer: PromptComposerService,
+    private readonly intentController: IntentControllerService,
+    private readonly workflowRunService: WorkflowRunService,
     private readonly chatGraph: ChatGraphService,
     private readonly llmModelCards: LlmModelCardsService,
+    private readonly storage: StorageService,
     @InjectRepository(AiChatSession)
     private readonly sessionRepo: Repository<AiChatSession>,
     @InjectRepository(AiChatMessage)
     private readonly messageRepo: Repository<AiChatMessage>,
     @InjectRepository(AiChatFeedback)
     private readonly feedbackRepo: Repository<AiChatFeedback>,
+    @InjectRepository(AiChatContextFile)
+    private readonly contextFileRepo: Repository<AiChatContextFile>,
   ) {}
 
   get isEnabled(): boolean {
@@ -217,6 +318,78 @@ export class AiChatService {
     const session = await this.sessionRepo.findOne({ where: { id: sessionId } });
     if (!session) throw new NotFoundException('Session not found');
     return this.toSessionDto(session);
+  }
+
+  async listContextFiles(sessionId: number, userId: number) {
+    const session = await this.sessionRepo.findOne({ where: { id: sessionId } });
+    if (!session) throw new NotFoundException('Session not found');
+    if (session.userId !== userId) throw new ForbiddenException('Not your session');
+    return this.contextFileRepo.find({
+      where: { sessionId, userId },
+      order: { createdAt: 'DESC' },
+    });
+  }
+
+  async uploadContextFile(
+    sessionId: number,
+    userId: number,
+    file: Express.Multer.File,
+  ) {
+    const session = await this.sessionRepo.findOne({ where: { id: sessionId } });
+    if (!session) throw new NotFoundException('Session not found');
+    if (session.userId !== userId) throw new ForbiddenException('Not your session');
+    if (!file) throw new BadRequestException('file is required');
+
+    const extractedText = await this.extractContextText(file.buffer, file.mimetype, file.originalname);
+    const key = `ai-chat-context/${sessionId}/${Date.now()}-${file.originalname}`;
+    await this.storage.upload(file.buffer, key, file.mimetype);
+
+    const row = await this.contextFileRepo.save(this.contextFileRepo.create({
+      sessionId,
+      projectId: session.projectId,
+      userId,
+      name: file.originalname,
+      mimeType: file.mimetype,
+      scope: 'session_temp',
+      storedFileKey: key,
+      extractedText,
+      contentLength: extractedText.length,
+      promotedKnowledgeDocumentId: null,
+    }));
+    return row;
+  }
+
+  async deleteContextFile(sessionId: number, fileId: number, userId: number): Promise<void> {
+    const row = await this.contextFileRepo.findOne({ where: { id: fileId, sessionId, userId } });
+    if (!row) throw new NotFoundException('Context file not found');
+    if (row.storedFileKey) {
+      await this.storage.delete(row.storedFileKey).catch(() => undefined);
+    }
+    await this.contextFileRepo.remove(row);
+  }
+
+  async promoteContextFile(
+    sessionId: number,
+    fileId: number,
+    userId: number,
+    body?: { name?: string; description?: string },
+  ) {
+    const session = await this.sessionRepo.findOne({ where: { id: sessionId } });
+    if (!session) throw new NotFoundException('Session not found');
+    if (session.userId !== userId) throw new ForbiddenException('Not your session');
+    const row = await this.contextFileRepo.findOne({ where: { id: fileId, sessionId, userId } });
+    if (!row) throw new NotFoundException('Context file not found');
+
+    const doc = await this.knowledgeService.createFromText(session.projectId, {
+      name: body?.name?.trim() || row.name,
+      description: body?.description,
+      content: row.extractedText,
+    } as any);
+
+    row.scope = 'project_knowledge';
+    row.promotedKnowledgeDocumentId = doc.id;
+    await this.contextFileRepo.save(row);
+    return { contextFile: row, knowledgeDocument: doc };
   }
 
   // ── Feedback ──────────────────────────────────────────────────────────────
@@ -352,6 +525,7 @@ export class AiChatService {
     await this.sessionRepo.remove(session);
     this.pendingProposalCache.delete(sessionId);
     this.pendingJiraQualityCache.delete(sessionId);
+    this.pendingWorkflowGenerationCache.delete(sessionId);
   }
 
   // ── Send message ──────────────────────────────────────────────────────────
@@ -381,23 +555,174 @@ export class AiChatService {
     if (!session) { yield { type: 'error', data: { message: 'Session not found' } }; return; }
     if (session.userId !== userId) { yield { type: 'error', data: { message: 'Not your session' } }; return; }
 
-    const resolved = await this.llmModelCards.resolveForChat(session, userId);
-
     const history = await this.messageRepo.find({ where: { sessionId }, order: { createdAt: 'ASC' } });
     await this.messageRepo.save(this.messageRepo.create({ sessionId, role: 'user', content }));
-    const jiraCreds = await this.resolveJiraCreds(userId);
-    const systemPrompt = await this.promptComposer.compose({ userMessage: content, pathname: context?.pathname });
 
     // Build enriched user message with context hints
-    let enrichedContent = content;
+    const cachedQuality = this.pendingJiraQualityCache.get(sessionId);
+    const pendingJiraQuality = cachedQuality && cachedQuality.expiresAt > Date.now() ? cachedQuality.quality : undefined;
+    const routedContent = this.mapJiraApprovalToRoutingCommand(content, pendingJiraQuality);
+    const intentDecision = this.intentController.decide(routedContent, this.intentState.get(sessionId));
+    this.intentState.set(sessionId, { activeIntent: intentDecision.intent, lastStableIntent: intentDecision.intent });
+    const correlationId = `chat-${sessionId}-${Date.now()}`;
+
+    if (intentDecision.mode === 'workflow' && intentDecision.intent === 'test_case_generation') {
+      const pending = this.pendingWorkflowGenerationCache.get(sessionId);
+      const selectedFolderId = this.extractFolderIdFromMessage(routedContent);
+
+      if (pending && selectedFolderId) {
+        const workflowResult = await this.workflowRunService.run({
+          workflowType: 'test_case_generation',
+          entrypoint: 'chat',
+          input: {
+            acText: pending.acText,
+            folderId: selectedFolderId,
+            ...(pending.ticketRef ? { ticketRef: pending.ticketRef } : {}),
+          },
+          actorUserId: userId,
+          projectId: session.projectId,
+          sessionId,
+        });
+        if (workflowResult.status === 'failed') {
+          yield { type: 'error', data: { message: workflowResult.error ?? 'Workflow failed' } };
+          return;
+        }
+
+        const payload = (workflowResult.result ?? {}) as {
+          proposals?: ProposedTestCase[];
+          suggestedBackground?: string | null;
+        };
+        const pendingProposals = payload.proposals?.length
+          ? {
+              proposals: payload.proposals,
+              folderId: selectedFolderId,
+              folderName: `Folder #${selectedFolderId}`,
+              suggestedBackground: payload.suggestedBackground ?? undefined,
+            }
+          : undefined;
+
+        if (pendingProposals) {
+          this.pendingProposalCache.set(sessionId, {
+            payload: pendingProposals,
+            expiresAt: Date.now() + AiChatService.PROPOSAL_CACHE_TTL_MS,
+            acText: pending.acText,
+          });
+        }
+        this.pendingWorkflowGenerationCache.delete(sessionId);
+
+        const reply = pendingProposals
+          ? `Prepared ${pendingProposals.proposals.length} proposals for review.`
+          : 'Test case generation completed.';
+        const assistantMsg = await this.messageRepo.save(this.messageRepo.create({
+          sessionId,
+          role: 'assistant',
+          content: reply,
+          references: null,
+          knowledgeReferences: null,
+          promptVersion: PROMPT_VERSION,
+        }));
+        await this.sessionRepo.update(sessionId, { updatedAt: new Date() });
+
+        yield { type: 'token', data: { text: reply } };
+        if (pendingProposals) {
+          const panelId = `proposal-review-${sessionId}`;
+          yield {
+            type: 'panel_payload',
+            data: { panelType: 'proposal_review', panelId, correlationId, payload: pendingProposals },
+          };
+          yield { type: 'flow_state_changed', data: { state: 'PROPOSAL_REVIEW_PENDING', correlationId } };
+        }
+        yield {
+          type: 'done',
+          data: { messageId: assistantMsg.id, references: [], knowledgeReferences: [], pendingProposals },
+        };
+        return;
+      }
+
+      if (this.isCommandOnlyGenerationRequest(routedContent)) {
+        const reply = 'Paste acceptance criteria first, then choose a target folder.';
+        const assistantMsg = await this.messageRepo.save(this.messageRepo.create({
+          sessionId,
+          role: 'assistant',
+          content: reply,
+          references: null,
+          knowledgeReferences: null,
+          promptVersion: PROMPT_VERSION,
+        }));
+        await this.sessionRepo.update(sessionId, { updatedAt: new Date() });
+        yield { type: 'token', data: { text: reply } };
+        yield { type: 'done', data: { messageId: assistantMsg.id, references: [], knowledgeReferences: [] } };
+        return;
+      }
+
+      this.pendingWorkflowGenerationCache.set(sessionId, { acText: routedContent });
+      const folderTree = await this.foldersService.findTree(session.projectId);
+      const options = this.flattenFolderOptions(folderTree);
+
+      if (!options.length) {
+        const reply = 'No folders found in this project. Create a folder first, then retry generation.';
+        const assistantMsg = await this.messageRepo.save(this.messageRepo.create({
+          sessionId,
+          role: 'assistant',
+          content: reply,
+          references: null,
+          knowledgeReferences: null,
+          promptVersion: PROMPT_VERSION,
+        }));
+        await this.sessionRepo.update(sessionId, { updatedAt: new Date() });
+        yield { type: 'token', data: { text: reply } };
+        yield { type: 'done', data: { messageId: assistantMsg.id, references: [], knowledgeReferences: [] } };
+        return;
+      }
+
+      const reply = 'Choose a folder for these generated test cases.';
+      const assistantMsg = await this.messageRepo.save(this.messageRepo.create({
+        sessionId,
+        role: 'assistant',
+        content: reply,
+        references: null,
+        knowledgeReferences: null,
+        promptVersion: PROMPT_VERSION,
+      }));
+      await this.sessionRepo.update(sessionId, { updatedAt: new Date() });
+      yield { type: 'token', data: { text: reply } };
+      const panelId = `folder-picker-${sessionId}`;
+      yield {
+        type: 'panel_payload',
+        data: { panelType: 'folder_picker', panelId, correlationId, payload: options },
+      };
+      yield { type: 'flow_state_changed', data: { state: 'FOLDER_SELECTION_REQUIRED', correlationId } };
+      yield {
+        type: 'done',
+        data: { messageId: assistantMsg.id, references: [], knowledgeReferences: [], pendingFolderOptions: options },
+      };
+      return;
+    }
+
+    const resolved = await this.llmModelCards.resolveForChat(session, userId);
+    const jiraCreds = await this.resolveJiraCreds(userId);
+    const systemPrompt = await this.promptComposer.compose({ userMessage: routedContent, pathname: context?.pathname });
+
+    let enrichedContent = routedContent;
     if (context?.testCaseId) {
       const tc = await this.fetchTestCaseById(context.testCaseId, session.projectId);
       if (tc) {
-        enrichedContent = `[Context: user is currently viewing this test case]\nrefId: ${tc.refId}\ntitle: ${tc.title}\ncontent:\n${tc.content}\n\n${content}`;
+        enrichedContent = `[Context: user is currently viewing this test case]\nrefId: ${tc.refId}\ntitle: ${tc.title}\ncontent:\n${tc.content}\n\n${routedContent}`;
       }
     }
     if (context?.pathname && this.shouldInjectPageGuide(content)) {
       enrichedContent = this.buildPageGuideHint(context.pathname) + enrichedContent;
+    }
+    const sessionContextFiles = await this.contextFileRepo.find({
+      where: { sessionId, userId, scope: 'session_temp' },
+      order: { createdAt: 'DESC' },
+      take: 5,
+    });
+    if (sessionContextFiles.length > 0) {
+      const contextBlock = sessionContextFiles
+        .map((f) => `# ${f.name}\n${f.extractedText.slice(0, 4000)}`)
+        .join('\n\n---\n\n');
+      enrichedContent = `[Context: attached session documents]\n${contextBlock}\n\n${enrichedContent}`;
     }
     const manualHint = this.appManualService.getContextForPrompt(content, context?.pathname);
     if (manualHint) enrichedContent = manualHint + enrichedContent;
@@ -405,8 +730,23 @@ export class AiChatService {
     // Retrieve pending proposals for the refine_proposals tool
     const cachedEntry = this.pendingProposalCache.get(sessionId);
     const pendingProposals = cachedEntry && cachedEntry.expiresAt > Date.now() ? cachedEntry.payload : undefined;
-    const cachedQuality = this.pendingJiraQualityCache.get(sessionId);
-    const pendingJiraQuality = cachedQuality && cachedQuality.expiresAt > Date.now() ? cachedQuality.quality : undefined;
+    let activePanel: { panelType: ChatPanelType; panelId: string } | null = null;
+
+    yield { type: 'flow_state_changed', data: { state: 'IDLE', correlationId } };
+    if (sessionContextFiles.length > 0) {
+      const panelId = `document-context-${sessionId}`;
+      activePanel = { panelType: 'document_context', panelId };
+      yield {
+        type: 'panel_payload',
+        data: {
+          panelType: 'document_context',
+          panelId,
+          correlationId,
+          payload: sessionContextFiles.map((f) => ({ id: f.id, name: f.name, scope: f.scope, contentLength: f.contentLength })),
+        },
+      };
+      yield { type: 'flow_state_changed', data: { state: 'DOCUMENT_CONTEXT_READY', correlationId } };
+    }
 
     let fullReply = '';
     let interrupted = false;
@@ -439,6 +779,18 @@ export class AiChatService {
       } else if (event.type === 'interrupt') {
         interrupted = true;
         const payload = (event as any).data?.payload;
+        if (activePanel) {
+          yield {
+            type: 'panel_cleared',
+            data: {
+              panelType: activePanel.panelType,
+              panelId: activePanel.panelId,
+              correlationId,
+              reason: 'replaced_by_interrupt',
+            },
+          };
+          activePanel = null;
+        }
         if (this.isPendingProposalsPayload(payload)) {
           this.pendingProposalCache.set(sessionId, {
             payload,
@@ -446,11 +798,25 @@ export class AiChatService {
             acText: enrichedContent,
             ...(cachedEntry?.profileId !== undefined ? { profileId: cachedEntry.profileId } : {}),
           });
+          const panelId = `proposal-review-${sessionId}`;
+          activePanel = { panelType: 'proposal_review', panelId };
+          yield {
+            type: 'panel_payload',
+            data: { panelType: 'proposal_review', panelId, correlationId, payload },
+          };
+          yield { type: 'flow_state_changed', data: { state: 'PROPOSAL_REVIEW_PENDING', correlationId } };
         } else if (this.isPendingJiraQualityPayload(payload)) {
           this.pendingJiraQualityCache.set(sessionId, {
             quality: payload,
             expiresAt: Date.now() + AiChatService.PROPOSAL_CACHE_TTL_MS,
           });
+          const panelId = `jira-quality-${sessionId}`;
+          activePanel = { panelType: 'jira_quality', panelId };
+          yield {
+            type: 'panel_payload',
+            data: { panelType: 'jira_quality', panelId, correlationId, payload },
+          };
+          yield { type: 'flow_state_changed', data: { state: 'JIRA_QUALITY_READY', correlationId } };
         }
         yield event as any;
         return;
@@ -461,6 +827,24 @@ export class AiChatService {
           quality,
           expiresAt: Date.now() + AiChatService.PROPOSAL_CACHE_TTL_MS,
         });
+        if (activePanel) {
+          yield {
+            type: 'panel_cleared',
+            data: {
+              panelType: activePanel.panelType,
+              panelId: activePanel.panelId,
+              correlationId,
+              reason: 'replaced_by_jira_quality',
+            },
+          };
+        }
+        const panelId = `jira-quality-${sessionId}`;
+        activePanel = { panelType: 'jira_quality', panelId };
+        yield {
+          type: 'panel_payload',
+          data: { panelType: 'jira_quality', panelId, correlationId, payload: quality },
+        };
+        yield { type: 'flow_state_changed', data: { state: 'JIRA_QUALITY_READY', correlationId } };
         yield event as any;
       } else if (event.type === 'done') {
         doneData = event.data;
@@ -502,6 +886,66 @@ export class AiChatService {
     // Include cached Jira quality result in the done event
     const finalCachedQuality = this.pendingJiraQualityCache.get(sessionId);
     const finalPendingJiraQuality = finalCachedQuality && finalCachedQuality.expiresAt > Date.now() ? finalCachedQuality.quality : undefined;
+    const finalPendingFolderOptions = doneData?.pendingFolderOptions;
+    const finalPendingTestRun = doneData?.pendingTestRun;
+    const finalPendingTestCaseUpdate = doneData?.pendingTestCaseUpdate;
+    const finalJiraPanelPayload = doneData?.pendingJiraQuality ?? finalPendingJiraQuality;
+
+    if (finalPendingFolderOptions?.length) {
+      const panelId = `folder-picker-${sessionId}`;
+      yield {
+        type: 'panel_payload',
+        data: {
+          panelType: 'folder_picker',
+          panelId,
+          correlationId,
+          payload: finalPendingFolderOptions,
+        },
+      };
+      yield { type: 'flow_state_changed', data: { state: 'FOLDER_SELECTION_REQUIRED', correlationId } };
+    } else if (finalPendingTestRun) {
+      const panelId = `test-run-${sessionId}`;
+      yield {
+        type: 'panel_payload',
+        data: {
+          panelType: 'test_run_review',
+          panelId,
+          correlationId,
+          payload: finalPendingTestRun,
+        },
+      };
+      yield { type: 'flow_state_changed', data: { state: 'CLARIFICATION_REQUIRED', correlationId } };
+    } else if (finalPendingTestCaseUpdate) {
+      const panelId = `test-case-update-${sessionId}`;
+      yield {
+        type: 'panel_payload',
+        data: {
+          panelType: 'test_case_update_review',
+          panelId,
+          correlationId,
+          payload: finalPendingTestCaseUpdate,
+        },
+      };
+      yield { type: 'flow_state_changed', data: { state: 'CLARIFICATION_REQUIRED', correlationId } };
+    } else if (finalJiraPanelPayload) {
+      const panelId = `jira-quality-${sessionId}`;
+      yield {
+        type: 'panel_payload',
+        data: {
+          panelType: 'jira_quality',
+          panelId,
+          correlationId,
+          payload: finalJiraPanelPayload,
+        },
+      };
+      yield {
+        type: 'flow_state_changed',
+        data: {
+          state: finalJiraPanelPayload.readiness === 'NOT_READY' ? 'CLARIFICATION_REQUIRED' : 'JIRA_QUALITY_READY',
+          correlationId,
+        },
+      };
+    }
 
     yield {
       type: 'done',
@@ -511,6 +955,7 @@ export class AiChatService {
         ...(finalPendingJiraQuality ? { pendingJiraQuality: finalPendingJiraQuality } : {}),
       } as Omit<SendMessageResult, 'reply'>,
     };
+    yield { type: 'flow_state_changed', data: { state: 'IDLE', correlationId } };
   }
 
   // ── Resume after interrupt ────────────────────────────────────────────────
@@ -641,6 +1086,44 @@ export class AiChatService {
   private shouldInjectPageGuide(message: string): boolean {
     const m = message.toLowerCase();
     return ['how to use', 'this page', 'where to click', 'guide me', 'walk me through', 'how do i use'].some((h) => m.includes(h));
+  }
+
+  private async extractContextText(
+    buffer: Buffer,
+    mimeType: string,
+    filename: string,
+  ): Promise<string> {
+    const ext = extname(filename).toLowerCase();
+    if (mimeType === 'application/pdf' || ext === '.pdf') {
+      const parsed = await pdfParse(buffer);
+      const text = parsed.text?.trim();
+      if (!text) throw new BadRequestException('PDF file appears empty');
+      return text;
+    }
+    if (
+      mimeType.startsWith('text/')
+      || ext === '.md'
+      || ext === '.markdown'
+      || ext === '.txt'
+    ) {
+      return buffer.toString('utf-8');
+    }
+    if (
+      mimeType === 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
+      || ext === '.docx'
+    ) {
+      const zip = await JSZip.loadAsync(buffer);
+      const xml = await zip.file('word/document.xml')?.async('string');
+      if (!xml) throw new BadRequestException('Invalid DOCX file');
+      const text = xml
+        .replace(/<w:p[^>]*>/g, '\n')
+        .replace(/<[^>]+>/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim();
+      if (!text) throw new BadRequestException('DOCX file appears empty');
+      return text;
+    }
+    throw new BadRequestException('Unsupported file type. Accepted: pdf, docx, md, txt');
   }
 
   private deduplicateReferences(refs: MessageReference[]): MessageReference[] {

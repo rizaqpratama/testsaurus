@@ -283,6 +283,45 @@ export interface ProjectBackupManifest {
   }>;
 }
 
+export type WorkflowType = 'test_case_generation' | 'jira_generation' | 'coverage_analysis' | 'automation_task';
+export type WorkflowEntrypoint = 'chat' | `page:${string}`;
+export type IntentType = 'assistant_help' | WorkflowType;
+export type RiskLevel = 'safe' | 'risky' | 'side_effect';
+
+export interface ResolvedPromptSnapshot {
+  nodeKey: string;
+  templateKey: string;
+  promptVersionLabel: string;
+  resolvedText: string;
+}
+
+export interface WorkflowRunRequest<TInput = unknown> {
+  workflowType: WorkflowType;
+  entrypoint: WorkflowEntrypoint;
+  input: TInput;
+  actorUserId: number;
+  projectId: number;
+  idempotencyKey?: string;
+  sessionId?: number;
+}
+
+export interface WorkflowRunResult<TResult = unknown> {
+  runId: number;
+  workflowType: WorkflowType;
+  status: 'completed' | 'failed' | 'running';
+  result?: TResult;
+  error?: string;
+  promptSnapshot?: ResolvedPromptSnapshot[];
+}
+
+export interface WorkflowRunEvent {
+  type: 'status' | 'node_start' | 'node_end' | 'guardrail' | 'result' | 'error';
+  runId: number;
+  nodeKey?: string;
+  timestamp: string;
+  payload: Record<string, unknown>;
+}
+
 export interface ProjectBackupValidationResult {
   schemaVersion: number;
   sourceProjectName: string;

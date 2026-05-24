@@ -34,42 +34,6 @@ export class AiGenerationController {
     return this.jiraService.getTicket(ticketId, creds);
   }
 
-  @Post('projects/:projectId/ai/generate')
-  @RequireScope(Scope.WRITE_TEST_CASES)
-  generate(
-    @Param('projectId', ParseIntPipe) projectId: number,
-    @Req() req: { user: User },
-    @Body() body: { acText: string; ticketRef?: string; profileId?: number; folderId?: number; modelCardId?: number },
-  ) {
-    return this.aiService.generateFromAC({
-      projectId,
-      userId: req.user.id,
-      acText: body.acText,
-      ticketRef: body.ticketRef,
-      profileId: body.profileId,
-      folderId: body.folderId,
-      modelCardId: body.modelCardId,
-    });
-  }
-
-  @Post('projects/:projectId/ai/generate-from-jira')
-  @RequireScope(Scope.WRITE_TEST_CASES)
-  async generateFromJira(
-    @Param('projectId', ParseIntPipe) projectId: number,
-    @Body() body: { ticketId: string; profileId?: number; modelCardId?: number },
-    @Req() req: { user: User },
-  ) {
-    const jiraCreds = await this.resolveJiraCreds(req.user?.id);
-    return this.aiService.generateFromJira({
-      projectId,
-      userId: req.user.id,
-      ticketId: body.ticketId,
-      profileId: body.profileId,
-      modelCardId: body.modelCardId,
-      jiraCreds,
-    });
-  }
-
   @Post('projects/:projectId/ai/generate-profile-suggestion')
   @RequireScope(Scope.WRITE_TEST_CASES)
   generateProfileSuggestion(

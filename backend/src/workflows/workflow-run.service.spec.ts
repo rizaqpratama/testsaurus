@@ -1,0 +1,138 @@
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { WorkflowRunService } from './workflow-run.service';
+import { WorkflowRegistryService } from './workflow-registry.service';
+
+const makeRepo = () => ({
+  findOne: vi.fn(),
+  save: vi.fn(),
+  update: vi.fn(),
+  create: vi.fn((v) => v),
+});
+
+describe('WorkflowRunService', () => {
+  const aiGeneration = {
+    generateFromAC: vi.fn(),
+    generateFromJira: vi.fn(),
+  } as any;
+  const jiraService = {
+    getTicketWithSubtasks: vi.fn(),
+  } as any;
+  const promptTemplates = {
+    getActiveBlocks: vi.fn(),
+  } as any;
+  const registry = new WorkflowRegistryService();
+
+  const runRepo = makeRepo();
+  const eventRepo = makeRepo();
+  const nodeExecRepo = makeRepo();
+
+  const service = new WorkflowRunService(
+    aiGeneration,
+    jiraService,
+    promptTemplates,
+    registry,
+    runRepo as any,
+    eventRepo as any,
+    nodeExecRepo as any,
+  );
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    runRepo.findOne.mockResolvedValue(null);
+    runRepo.save.mockImplementation(async (v: any) => ({ id: 1, ...v }));
+    runRepo.update.mockResolvedValue(undefined);
+    eventRepo.save.mockResolvedValue(undefined);
+    nodeExecRepo.save.mockResolvedValue(undefined);
+    promptTemplates.getActiveBlocks.mockResolvedValue({
+      core: 'core',
+      generation: 'gen',
+      knowledge: 'know',
+      editing: 'edit',
+    });
+    aiGeneration.generateFromAC.mockResolvedValue({ proposals: [], suggestedBackground: null });
+    aiGeneration.generateFromJira.mockResolvedValue({
+      ticket: { id: 'PROJ-1', summary: 'x', acceptanceCriteria: null, url: 'u' },
+      proposals: [],
+      suggestedBackground: null,
+    });
+    jiraService.getTicketWithSubtasks.mockResolvedValue({
+      parent: { id: 'PROJ-1', summary: 'Improve login flow', acceptanceCriteria: 'Given..', url: 'u' },
+      subTasks: [],
+    });
+  });
+
+  it('returns equivalent domain result for chat and page test_case_generation', async () => {
+    const input = { acText: 'Given user logs in' };
+    const chat = await service.run({
+      workflowType: 'test_case_generation',
+      entrypoint: 'chat',
+      actorUserId: 10,
+      projectId: 99,
+      input,
+    });
+    const page = await service.run({
+      workflowType: 'test_case_generation',
+      entrypoint: 'page:ai_generate',
+      actorUserId: 10,
+      projectId: 99,
+      input,
+    });
+
+    expect(chat.status).toBe('completed');
+    expect(page.status).toBe('completed');
+    expect((chat.result as any).proposals).toEqual((page.result as any).proposals);
+    expect((chat.result as any).suggestedBackground).toEqual((page.result as any).suggestedBackground);
+    expect(aiGeneration.generateFromAC).toHaveBeenCalledTimes(2);
+  });
+
+  it('rejects invalid entrypoint for workflow', async () => {
+    const result = await service.run({
+      workflowType: 'test_case_generation',
+      entrypoint: 'page:wrong_entry',
+      actorUserId: 10,
+      projectId: 99,
+      input: { acText: 'Given user logs in' },
+    });
+
+    expect(result.status).toBe('failed');
+    expect(result.error).toContain('Entrypoint');
+  });
+
+  it('runs jira_generation for page entrypoint and passes through jira creds', async () => {
+    const result = await service.run({
+      workflowType: 'jira_generation',
+      entrypoint: 'page:jira_generation',
+      actorUserId: 10,
+      projectId: 99,
+      input: {
+        ticketId: 'PROJ-1',
+        jiraCreds: { token: 't', baseUrl: 'https://jira.example.com', userEmail: 'x@example.com' },
+      },
+    });
+
+    expect(result.status).toBe('completed');
+    expect(aiGeneration.generateFromJira).toHaveBeenCalledWith(expect.objectContaining({
+      ticketId: 'PROJ-1',
+      jiraCreds: { token: 't', baseUrl: 'https://jira.example.com', userEmail: 'x@example.com' },
+    }));
+  });
+
+  it('blocks jira_generation when quality gate is NOT_READY', async () => {
+    jiraService.getTicketWithSubtasks.mockResolvedValue({
+      parent: { id: 'PROJ-1', summary: 'short', acceptanceCriteria: null, url: 'u' },
+      subTasks: [],
+    });
+
+    const result = await service.run({
+      workflowType: 'jira_generation',
+      entrypoint: 'page:jira_generation',
+      actorUserId: 10,
+      projectId: 99,
+      input: { ticketId: 'PROJ-1' },
+    });
+
+    expect(result.status).toBe('failed');
+    expect(result.error).toContain('quality gate blocked');
+    expect(aiGeneration.generateFromJira).not.toHaveBeenCalled();
+  });
+});

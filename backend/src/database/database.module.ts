@@ -19,6 +19,7 @@ import { KnowledgeDocument } from '../product-knowledge/knowledge-document.entit
 import { AiChatSession } from '../ai-chat/ai-chat-session.entity';
 import { AiChatMessage } from '../ai-chat/ai-chat-message.entity';
 import { AiChatFeedback } from '../ai-chat/ai-chat-feedback.entity';
+import { AiChatContextFile } from '../ai-chat/ai-chat-context-file.entity';
 import { AuditLog } from '../audit-log/audit-log.entity';
 import { CucumberMigrationSkip } from '../cucumber-import/cucumber-migration-skip.entity';
 import { PromptVersion } from '../prompt-templates/prompt-version.entity';
@@ -48,8 +49,13 @@ import { AddSuiteWorkflowsAndBambooPlans1750300000000 } from './migrations/17503
 import { AlignGenerationProfilesWithPromptShape1750400000000 } from './migrations/1750400000000-AlignGenerationProfilesWithPromptShape';
 import { LlmModelCardsAndChatModelSelection1750500000000 } from './migrations/1750500000000-LlmModelCardsAndChatModelSelection';
 import { AddSnapshotStepsListToTestRunItems1750600000000 } from './migrations/1750600000000-AddSnapshotStepsListToTestRunItems';
+import { CreateAiChatContextFiles1750700000000 } from './migrations/1750700000000-CreateAiChatContextFiles';
 import { LlmModelCard } from '../llm-model-cards/llm-model-card.entity';
 import { LlmPlatformSettings } from '../llm-model-cards/llm-platform-settings.entity';
+import { WorkflowRun } from '../workflows/entities/workflow-run.entity';
+import { WorkflowRunEventEntity } from '../workflows/entities/workflow-run-event.entity';
+import { WorkflowRunNodeExecution } from '../workflows/entities/workflow-run-node-execution.entity';
+import { CreateWorkflowRuntimeTables1750800000000 } from './migrations/1750800000000-CreateWorkflowRuntimeTables';
 
 const MIGRATIONS = [
   InitialSchema1704120000000,
@@ -70,6 +76,8 @@ const MIGRATIONS = [
   AlignGenerationProfilesWithPromptShape1750400000000,
   LlmModelCardsAndChatModelSelection1750500000000,
   AddSnapshotStepsListToTestRunItems1750600000000,
+  CreateAiChatContextFiles1750700000000,
+  CreateWorkflowRuntimeTables1750800000000,
 ];
 
 @Module({
@@ -85,7 +93,7 @@ const MIGRATIONS = [
           username: config.get('DB_USERNAME', 'testsaurus_dev'),
           password: config.get('DB_PASSWORD', 'testsaurus_dev'),
           database: config.get('DB_NAME', 'testsaurus'),
-          entities: [Project, Folder, TestCase, TestCaseMetadata, Tag, TestRun, TestRunItem, TestRunArtifact, TestRunSnapshot, User, ProjectMember, Role, GenerationProfile, KnowledgeDocument, AiChatSession, AiChatMessage, AiChatFeedback, AuditLog, ProjectBackup, CucumberMigrationSkip, PromptVersion, PromptBlock, ApiKey, Schedule, ScheduleExecution, TestSuite, TestSuiteWorkflow, TestSuiteBambooPlan, LlmModelCard, LlmPlatformSettings],
+          entities: [Project, Folder, TestCase, TestCaseMetadata, Tag, TestRun, TestRunItem, TestRunArtifact, TestRunSnapshot, User, ProjectMember, Role, GenerationProfile, KnowledgeDocument, AiChatSession, AiChatMessage, AiChatFeedback, AiChatContextFile, AuditLog, ProjectBackup, CucumberMigrationSkip, PromptVersion, PromptBlock, ApiKey, Schedule, ScheduleExecution, TestSuite, TestSuiteWorkflow, TestSuiteBambooPlan, LlmModelCard, LlmPlatformSettings, WorkflowRun, WorkflowRunEventEntity, WorkflowRunNodeExecution],
           migrations: MIGRATIONS,
           synchronize: false,
           migrationsRun: true,

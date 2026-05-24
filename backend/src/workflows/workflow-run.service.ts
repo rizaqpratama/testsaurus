@@ -1,0 +1,269 @@
+import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { InjectRepository } from '@nestjs/typeorm';
+import { Repository } from 'typeorm';
+import { AiGenerationService } from '../ai-generation/ai-generation.service';
+import { JiraService } from '../jira/jira.service';
+import { PromptTemplatesService } from '../prompt-templates/prompt-templates.service';
+import { PROMPT_VERSION } from '../ai-chat/prompt-skills';
+import { WorkflowRegistryService } from './workflow-registry.service';
+import { WorkflowRun } from './entities/workflow-run.entity';
+import { WorkflowRunEventEntity } from './entities/workflow-run-event.entity';
+import { WorkflowRunNodeExecution } from './entities/workflow-run-node-execution.entity';
+import { ResolvedPromptSnapshot, WorkflowRunEvent, WorkflowRunRequest, WorkflowRunResult } from './types/workflow.types';
+
+@Injectable()
+export class WorkflowRunService {
+  constructor(
+    private readonly aiGeneration: AiGenerationService,
+    private readonly jiraService: JiraService,
+    private readonly promptTemplates: PromptTemplatesService,
+    private readonly registry: WorkflowRegistryService,
+    @InjectRepository(WorkflowRun)
+    private readonly runRepo: Repository<WorkflowRun>,
+    @InjectRepository(WorkflowRunEventEntity)
+    private readonly eventRepo: Repository<WorkflowRunEventEntity>,
+    @InjectRepository(WorkflowRunNodeExecution)
+    private readonly nodeExecRepo: Repository<WorkflowRunNodeExecution>,
+  ) {}
+
+  async run<TInput = Record<string, unknown>, TResult = Record<string, unknown>>(
+    req: WorkflowRunRequest<TInput>,
+  ): Promise<WorkflowRunResult<TResult>> {
+    if (req.idempotencyKey) {
+      const existing = await this.runRepo.findOne({
+        where: {
+          workflowType: req.workflowType,
+          entrypoint: req.entrypoint,
+          idempotencyKey: req.idempotencyKey,
+          actorUserId: req.actorUserId,
+        },
+      });
+      if (existing?.status === 'completed' && existing.result) {
+        return {
+          runId: existing.id,
+          workflowType: req.workflowType,
+          status: 'completed',
+          result: existing.result as TResult,
+        };
+      }
+    }
+
+    const run = await this.runRepo.save(this.runRepo.create({
+      workflowType: req.workflowType,
+      entrypoint: req.entrypoint,
+      actorUserId: req.actorUserId,
+      projectId: req.projectId,
+      sessionId: req.sessionId ?? null,
+      idempotencyKey: req.idempotencyKey ?? null,
+      status: 'running',
+      input: (req.input as Record<string, unknown>) ?? {},
+    }));
+
+    await this.persistEvent({ type: 'status', runId: run.id, timestamp: new Date().toISOString(), payload: { status: 'running' } });
+
+    try {
+      const result = await this.executeWorkflow(run.id, req);
+      await this.runRepo.update(run.id, { status: 'completed', result: result as Record<string, unknown> });
+      await this.persistEvent({ type: 'result', runId: run.id, timestamp: new Date().toISOString(), payload: result as Record<string, unknown> });
+      return { runId: run.id, workflowType: req.workflowType, status: 'completed', result: result as TResult };
+    } catch (error: any) {
+      await this.runRepo.update(run.id, { status: 'failed', error: error?.message ?? 'Workflow failed' });
+      await this.persistEvent({
+        type: 'error',
+        runId: run.id,
+        timestamp: new Date().toISOString(),
+        payload: { message: error?.message ?? 'Workflow failed' },
+      });
+      return { runId: run.id, workflowType: req.workflowType, status: 'failed', error: error?.message ?? 'Workflow failed' };
+    }
+  }
+
+  async *stream<TInput = Record<string, unknown>, TResult = Record<string, unknown>>(
+    req: WorkflowRunRequest<TInput>,
+  ): AsyncGenerator<WorkflowRunEvent | WorkflowRunResult<TResult>> {
+    const result = await this.run<TInput, TResult>(req);
+    yield { type: 'status', runId: result.runId, timestamp: new Date().toISOString(), payload: { status: result.status } };
+    if (result.status === 'failed') {
+      yield { type: 'error', runId: result.runId, timestamp: new Date().toISOString(), payload: { message: result.error ?? 'Workflow failed' } };
+    } else {
+      yield { type: 'result', runId: result.runId, timestamp: new Date().toISOString(), payload: { result: result.result as Record<string, unknown> } };
+    }
+    yield result;
+  }
+
+  async getRun(runId: number): Promise<WorkflowRun> {
+    const run = await this.runRepo.findOne({ where: { id: runId } });
+    if (!run) throw new NotFoundException(`Workflow run ${runId} not found`);
+    return run;
+  }
+
+  private async executeWorkflow<TInput>(runId: number, req: WorkflowRunRequest<TInput>): Promise<Record<string, unknown>> {
+    const def = this.registry.getDefinition(req.workflowType);
+    if (!def.entrypoints.includes(req.entrypoint)) {
+      throw new BadRequestException(`Entrypoint "${req.entrypoint}" is not allowed for workflow "${req.workflowType}"`);
+    }
+    const parsedInput = def.inputSchema.parse((req.input as Record<string, unknown>) ?? {});
+    const promptSnapshot = await this.resolvePromptSnapshot(def.defaultPromptBlocks, def.nodePromptBindings);
+
+    const input = parsedInput as Record<string, unknown>;
+    if (req.workflowType === 'test_case_generation') {
+      const startedAt = Date.now();
+      const output = await this.aiGeneration.generateFromAC({
+        projectId: req.projectId,
+        userId: req.actorUserId,
+        acText: String(input.acText ?? input.prompt ?? ''),
+        ticketRef: typeof input.ticketRef === 'string' ? input.ticketRef : undefined,
+        profileId: typeof input.profileId === 'number' ? input.profileId : undefined,
+        folderId: typeof input.folderId === 'number' ? input.folderId : undefined,
+        modelCardId: typeof input.modelCardId === 'number' ? input.modelCardId : undefined,
+      });
+
+      await this.nodeExecRepo.save(this.nodeExecRepo.create({
+        runId,
+        nodeKey: 'generate',
+        promptTemplateKey: 'generation',
+        promptVersionLabel: PROMPT_VERSION,
+        resolvedPromptText: promptSnapshot.find((s) => s.nodeKey === 'generate')?.resolvedText ?? null,
+        input,
+        output: output as unknown as Record<string, unknown>,
+        latencyMs: Date.now() - startedAt,
+        outcome: 'completed',
+      }));
+
+      const validatedOutput = def.outputSchema.parse(output);
+      return { ...(validatedOutput as Record<string, unknown>), promptSnapshot };
+    }
+
+    if (req.workflowType === 'jira_generation') {
+      const quality = await this.evaluateJiraGenerationQuality(
+        String(input.ticketId),
+        (typeof input.jiraCreds === 'object' && input.jiraCreds !== null)
+          ? (input.jiraCreds as { token: string; baseUrl: string; userEmail?: string })
+          : undefined,
+      );
+      await this.persistEvent({
+        type: 'guardrail',
+        runId,
+        timestamp: new Date().toISOString(),
+        payload: quality,
+      });
+      if (quality.readiness === 'NOT_READY' || quality.generationMode === 'BLOCKED') {
+        const questions = quality.recommendedClarifyingQuestions.length
+          ? ` Clarifying questions: ${quality.recommendedClarifyingQuestions.join(' | ')}`
+          : '';
+        throw new BadRequestException(`Jira quality gate blocked generation for ${input.ticketId}.${questions}`);
+      }
+
+      const startedAt = Date.now();
+      const output = await this.aiGeneration.generateFromJira({
+        projectId: req.projectId,
+        userId: req.actorUserId,
+        ticketId: String(input.ticketId),
+        profileId: typeof input.profileId === 'number' ? input.profileId : undefined,
+        modelCardId: typeof input.modelCardId === 'number' ? input.modelCardId : undefined,
+        jiraCreds: (typeof input.jiraCreds === 'object' && input.jiraCreds !== null)
+          ? (input.jiraCreds as { token: string; baseUrl: string; userEmail?: string })
+          : undefined,
+      });
+
+      await this.nodeExecRepo.save(this.nodeExecRepo.create({
+        runId,
+        nodeKey: 'generate',
+        promptTemplateKey: 'generation',
+        promptVersionLabel: PROMPT_VERSION,
+        resolvedPromptText: promptSnapshot.find((s) => s.nodeKey === 'generate')?.resolvedText ?? null,
+        input,
+        output: output as unknown as Record<string, unknown>,
+        latencyMs: Date.now() - startedAt,
+        outcome: 'completed',
+      }));
+
+      const validatedOutput = def.outputSchema.parse(output);
+      return { ...(validatedOutput as Record<string, unknown>), promptSnapshot };
+    }
+
+    return { ok: true, promptSnapshot };
+  }
+
+  private async resolvePromptSnapshot(blocks: string[], bindings: Record<string, string>): Promise<ResolvedPromptSnapshot[]> {
+    const active = await this.promptTemplates.getActiveBlocks();
+    const list: ResolvedPromptSnapshot[] = [];
+
+    for (const [nodeKey, templateKey] of Object.entries(bindings)) {
+      const base = blocks
+        .map((k) => active?.[k])
+        .filter((v): v is string => typeof v === 'string' && v.length > 0)
+        .join('\n\n');
+      const nodeTemplate = active?.[templateKey] ?? '';
+      list.push({
+        nodeKey,
+        templateKey,
+        promptVersionLabel: PROMPT_VERSION,
+        resolvedText: [base, nodeTemplate].filter(Boolean).join('\n\n'),
+      });
+    }
+
+    return list;
+  }
+
+  private async persistEvent(event: WorkflowRunEvent): Promise<void> {
+    await this.eventRepo.save(this.eventRepo.create({
+      runId: event.runId,
+      type: event.type,
+      nodeKey: event.nodeKey ?? null,
+      payload: event.payload,
+    }));
+  }
+
+  private async evaluateJiraGenerationQuality(
+    ticketId: string,
+    jiraCreds?: { token: string; baseUrl: string; userEmail?: string },
+  ): Promise<{
+    ticketId: string;
+    readiness: 'READY_FOR_TEST_GENERATION' | 'PARTIAL_GENERATION_ONLY' | 'NOT_READY';
+    generationMode: 'FULL' | 'HAPPY_PATH_ONLY' | 'SKELETON_ONLY' | 'BLOCKED';
+    recommendedClarifyingQuestions: string[];
+  }> {
+    const { parent, subTasks } = await this.jiraService.getTicketWithSubtasks(ticketId, jiraCreds);
+    const parentAc = (parent.acceptanceCriteria ?? '').trim();
+    const hasParentAc = parentAc.length > 0;
+    const subTaskAcCount = subTasks.filter((st) => (st.acceptanceCriteria ?? '').trim().length > 0).length;
+    const summaryLength = (parent.summary ?? '').trim().length;
+
+    const questions: string[] = [];
+    if (!hasParentAc) {
+      questions.push('Add explicit acceptance criteria to the parent ticket.');
+    }
+    if (summaryLength < 12) {
+      questions.push('Provide a clearer ticket summary with expected behavior.');
+    }
+    if (subTasks.length > 0 && subTaskAcCount === 0) {
+      questions.push('Add acceptance criteria to at least one sub-task or consolidate into the parent AC.');
+    }
+
+    if (!hasParentAc && subTaskAcCount === 0) {
+      return {
+        ticketId: parent.id,
+        readiness: 'NOT_READY',
+        generationMode: 'BLOCKED',
+        recommendedClarifyingQuestions: questions,
+      };
+    }
+
+    if (!hasParentAc || summaryLength < 12) {
+      return {
+        ticketId: parent.id,
+        readiness: 'PARTIAL_GENERATION_ONLY',
+        generationMode: 'HAPPY_PATH_ONLY',
+        recommendedClarifyingQuestions: questions,
+      };
+    }
+
+    return {
+      ticketId: parent.id,
+      readiness: 'READY_FOR_TEST_GENERATION',
+      generationMode: 'FULL',
+      recommendedClarifyingQuestions: questions,
+    };
+  }
+}
