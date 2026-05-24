@@ -97,8 +97,39 @@ export class WorkflowRegistryService {
       entrypoints: ['chat', 'page:coverage_analysis'],
       defaultPromptBlocks: ['core', 'knowledge'],
       nodePromptBindings: { analyze: 'knowledge' },
-      inputSchema: z.object({}).passthrough(),
-      outputSchema: z.object({}).passthrough(),
+      inputSchema: z.object({
+        query: z.string().min(3),
+        scope: z.enum(['project', 'folder', 'tag']).default('project'),
+        folderId: z.number().int().optional(),
+        tagIds: z.array(z.number().int()).optional(),
+      }).superRefine((val, ctx) => {
+        if (val.scope === 'folder' && typeof val.folderId !== 'number') {
+          ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'folderId is required when scope=folder' });
+        }
+        if (val.scope === 'tag' && (!Array.isArray(val.tagIds) || val.tagIds.length === 0)) {
+          ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'tagIds is required when scope=tag' });
+        }
+      }),
+      outputSchema: z.object({
+        summary: z.string(),
+        totals: z.object({
+          active: z.number(),
+          covered: z.number(),
+          uncovered: z.number(),
+          coveragePercent: z.number(),
+        }),
+        gaps: z.array(z.object({
+          type: z.string(),
+          label: z.string(),
+          count: z.number(),
+          recommendation: z.string(),
+        })),
+        references: z.array(z.object({
+          id: z.number().int(),
+          refId: z.string(),
+          title: z.string(),
+        })),
+      }),
     },
     automation_task: {
       workflowType: 'automation_task',
@@ -106,8 +137,21 @@ export class WorkflowRegistryService {
       entrypoints: ['chat', 'page:automation_task'],
       defaultPromptBlocks: ['core'],
       nodePromptBindings: { run: 'core' },
-      inputSchema: z.object({}).passthrough(),
-      outputSchema: z.object({}).passthrough(),
+      inputSchema: z.object({
+        taskType: z.literal('draft_plan'),
+        goal: z.string().min(10),
+        constraints: z.array(z.string()).optional(),
+      }),
+      outputSchema: z.object({
+        taskType: z.literal('draft_plan'),
+        plan: z.array(z.object({
+          title: z.string(),
+          action: z.string(),
+          risk: z.enum(['low', 'medium', 'high']),
+        })),
+        requiresConfirmation: z.literal(true),
+        safetyNotes: z.array(z.string()),
+      }),
     },
   };
 

@@ -7,6 +7,9 @@ const makeRepo = () => ({
   save: vi.fn(),
   update: vi.fn(),
   create: vi.fn((v) => v),
+  manager: {
+    query: vi.fn(),
+  },
 });
 
 describe('WorkflowRunService', () => {
@@ -43,6 +46,7 @@ describe('WorkflowRunService', () => {
     runRepo.update.mockResolvedValue(undefined);
     eventRepo.save.mockResolvedValue(undefined);
     nodeExecRepo.save.mockResolvedValue(undefined);
+    runRepo.manager.query.mockResolvedValue([]);
     promptTemplates.getActiveBlocks.mockResolvedValue({
       core: 'core',
       generation: 'gen',
@@ -134,5 +138,37 @@ describe('WorkflowRunService', () => {
     expect(result.status).toBe('failed');
     expect(result.error).toContain('quality gate blocked');
     expect(aiGeneration.generateFromJira).not.toHaveBeenCalled();
+  });
+
+  it('runs coverage_analysis for page entrypoint with deterministic output', async () => {
+    runRepo.manager.query
+      .mockResolvedValueOnce([{ active: 10, covered: 6 }])
+      .mockResolvedValueOnce([{ id: 1, refId: 'TC-1', title: 'Login works' }]);
+
+    const result = await service.run({
+      workflowType: 'coverage_analysis',
+      entrypoint: 'page:coverage_analysis',
+      actorUserId: 10,
+      projectId: 99,
+      input: { query: 'login', scope: 'project' },
+    });
+
+    expect(result.status).toBe('completed');
+    expect((result.result as any).totals.coveragePercent).toBe(60);
+    expect((result.result as any).references).toHaveLength(1);
+  });
+
+  it('runs automation_task in plan-only mode and requires confirmation', async () => {
+    const result = await service.run({
+      workflowType: 'automation_task',
+      entrypoint: 'page:automation_task',
+      actorUserId: 10,
+      projectId: 99,
+      input: { taskType: 'draft_plan', goal: 'Prepare bulk cleanup plan for duplicate test cases' },
+    });
+
+    expect(result.status).toBe('completed');
+    expect((result.result as any).requiresConfirmation).toBe(true);
+    expect((result.result as any).plan.length).toBeGreaterThan(0);
   });
 });

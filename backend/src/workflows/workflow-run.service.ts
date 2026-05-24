@@ -182,6 +182,132 @@ export class WorkflowRunService {
       return { ...(validatedOutput as Record<string, unknown>), promptSnapshot };
     }
 
+    if (req.workflowType === 'coverage_analysis') {
+      const startedAt = Date.now();
+      const scope = String(input.scope ?? 'project');
+      const query = String(input.query ?? '');
+      const folderId = typeof input.folderId === 'number' ? input.folderId : null;
+      const tagIds = Array.isArray(input.tagIds) ? input.tagIds.filter((v): v is number => typeof v === 'number') : [];
+
+      const baseWhere: string[] = ['tc."projectId" = $1', 'tc."isEmbedded" = false', `tc."status" = 'active'`];
+      const params: unknown[] = [req.projectId];
+      if (scope === 'folder' && folderId) {
+        params.push(folderId);
+        baseWhere.push(`tc."folderId" = $${params.length}`);
+      }
+      if (scope === 'tag' && tagIds.length > 0) {
+        params.push(tagIds);
+        baseWhere.push(
+          `EXISTS (
+            SELECT 1 FROM test_case_tags_tag tct
+            WHERE tct."testCaseId" = tc."id"
+              AND tct."tagId" = ANY($${params.length}::int[])
+          )`,
+        );
+      }
+      const whereSql = baseWhere.join(' AND ');
+
+      const [totals] = await this.runRepo.manager.query(
+        `SELECT
+          COUNT(*)::int AS active,
+          COUNT(*) FILTER (WHERE tc."automationTestCoverage" IN ('auto', 'modified'))::int AS covered
+        FROM test_cases tc
+        WHERE ${whereSql}`,
+        params,
+      );
+      const active = Number(totals?.active ?? 0);
+      const covered = Number(totals?.covered ?? 0);
+      const uncovered = Math.max(0, active - covered);
+      const coveragePercent = active > 0 ? Number(((covered / active) * 100).toFixed(2)) : 0;
+
+      const refs = await this.runRepo.manager.query(
+        `SELECT tc."id", tc."refId", tc."title"
+         FROM test_cases tc
+         WHERE ${whereSql}
+           AND (tc."title" ILIKE $${params.length + 1} OR tc."content" ILIKE $${params.length + 1})
+         ORDER BY tc."updatedAt" DESC
+         LIMIT 10`,
+        [...params, `%${query}%`],
+      );
+
+      const output = {
+        summary: `Coverage for ${scope} scope is ${coveragePercent}% (${covered}/${active})`,
+        totals: { active, covered, uncovered, coveragePercent },
+        gaps: [
+          {
+            type: 'coverage',
+            label: 'Uncovered active test cases',
+            count: uncovered,
+            recommendation: uncovered > 0
+              ? 'Prioritize converting high-value manual cases to automated/modified coverage.'
+              : 'Coverage target met for current active scope.',
+          },
+        ],
+        references: (refs ?? []).map((r: any) => ({
+          id: Number(r.id),
+          refId: String(r.refId ?? `TC-${r.id}`),
+          title: String(r.title ?? ''),
+        })),
+      };
+
+      await this.nodeExecRepo.save(this.nodeExecRepo.create({
+        runId,
+        nodeKey: 'analyze',
+        promptTemplateKey: 'knowledge',
+        promptVersionLabel: PROMPT_VERSION,
+        resolvedPromptText: promptSnapshot.find((s) => s.nodeKey === 'analyze')?.resolvedText ?? null,
+        input,
+        output,
+        latencyMs: Date.now() - startedAt,
+        outcome: 'completed',
+      }));
+
+      const validatedOutput = def.outputSchema.parse(output);
+      return { ...(validatedOutput as Record<string, unknown>), promptSnapshot };
+    }
+
+    if (req.workflowType === 'automation_task') {
+      const startedAt = Date.now();
+      const goal = String(input.goal ?? '');
+      const constraints = Array.isArray(input.constraints) ? input.constraints.map((c) => String(c)) : [];
+      const output = {
+        taskType: 'draft_plan' as const,
+        plan: [
+          { title: 'Clarify desired outcome', action: `Refine objective: ${goal}`, risk: 'low' as const },
+          { title: 'Assess impacted artifacts', action: 'Identify affected test cases, folders, and integrations.', risk: 'medium' as const },
+          { title: 'Create execution checklist', action: 'Draft ordered actions and rollback checkpoints for approval.', risk: 'medium' as const },
+          { title: 'Await explicit confirmation', action: 'Do not execute side effects until user confirmation is provided.', risk: 'high' as const },
+        ],
+        requiresConfirmation: true as const,
+        safetyNotes: [
+          'This workflow is plan-only in M1 and executes no side effects.',
+          ...(constraints.length ? [`User constraints: ${constraints.join('; ')}`] : []),
+        ],
+      };
+
+      await this.persistEvent({
+        type: 'guardrail',
+        runId,
+        timestamp: new Date().toISOString(),
+        payload: { requiresConfirmation: true, reason: 'automation_task is side_effect risk profile' },
+      });
+
+      await this.nodeExecRepo.save(this.nodeExecRepo.create({
+        runId,
+        nodeKey: 'run',
+        promptTemplateKey: 'core',
+        promptVersionLabel: PROMPT_VERSION,
+        resolvedPromptText: promptSnapshot.find((s) => s.nodeKey === 'run')?.resolvedText ?? null,
+        input,
+        output,
+        latencyMs: Date.now() - startedAt,
+        outcome: 'completed',
+      }));
+
+      const validatedOutput = def.outputSchema.parse(output);
+      return { ...(validatedOutput as Record<string, unknown>), promptSnapshot };
+    }
+
     return { ok: true, promptSnapshot };
   }
 

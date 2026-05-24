@@ -9,7 +9,7 @@ Status legend:
 
   1. Lock Scope and Contract
 
-  Status: `PARTIAL`
+  Status: `COMPLETED`
 
   - Freeze ai_chat_graph_plan.md into implementable milestones (M1–M4).
   - Define “done” checks per missing item (intent state, prompt bindings, guardrails,
@@ -18,10 +18,12 @@ Status legend:
   Completed now:
   - Milestone structure is in use as implementation reference.
   - Missing-item audit has been performed multiple times against codebase.
+  - Canonical intent source locked to `ai_chat_graph_plan.md`; execution tracking is in `execution_plan.md`.
+  - Completion gate locked to code + tests + docs updates.
 
   2. M1: Runtime and Routing Completion
 
-  Status: `PARTIAL` (majority done for generation flows)
+  Status: `COMPLETED`
 
   - Add formal workflow adapter interfaces (chat, page:*) and enforce all
     test_case_generation entry paths through WorkflowRunService.
@@ -35,11 +37,10 @@ Status legend:
   - Page generation calls `/workflows/run` via frontend `workflowsApi`.
   - Legacy page generation endpoints removed.
   - Runtime entrypoint validation + schema parsing added for `test_case_generation` and `jira_generation`.
+  - Runtime entrypoint validation + strict schema parsing added for `coverage_analysis` and `automation_task`.
+  - Concrete runtime execution paths implemented for `coverage_analysis` and `automation_task` (plan-only + confirmation guardrail).
   - Run/event/node execution persistence is in place (`workflow_runs`, `workflow_run_events`, `workflow_run_node_executions`).
   - Jira quality guardrail is executed in runtime for `jira_generation` and emitted as `guardrail` event.
-
-  Remaining:
-  - Formalized schema/adapter completeness for `coverage_analysis` and `automation_task` (currently placeholder contracts).
 
   3. M2: Stateful Intent Controller
 
