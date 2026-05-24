@@ -11,10 +11,14 @@ import {
   ParseIntPipe,
   HttpCode,
   UseGuards,
+  UseInterceptors,
+  UploadedFile,
 } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
 import { ApiTags, ApiOperation, ApiResponse, ApiBearerAuth, ApiParam, ApiSecurity, ApiBody, ApiOAuth2 } from '@nestjs/swagger';
 import type { Response } from 'express';
+import { FileInterceptor } from '@nestjs/platform-express';
+import { memoryStorage } from 'multer';
 import { AiChatService } from './ai-chat.service';
 import { PatchAiChatSessionDto } from './dto/patch-ai-chat-session.dto';
 import { RequireScope } from '../common/decorators/require-scope.decorator';
@@ -251,5 +255,51 @@ export class AiChatController {
     } finally {
       res.end();
     }
+  }
+
+  @Get('ai/sessions/:id/context-files')
+  @RequireScope([Scope.AI_CHAT, Scope.READ_TEST_CASES], 'AiChatSession')
+  @ApiOAuth2([Scope.AI_CHAT, Scope.READ_TEST_CASES])
+  listContextFiles(
+    @Param('id', ParseIntPipe) id: number,
+    @Req() req: { user: User },
+  ) {
+    return this.service.listContextFiles(id, req.user.id);
+  }
+
+  @Post('ai/sessions/:id/context-files')
+  @RequireScope([Scope.AI_CHAT, Scope.READ_TEST_CASES], 'AiChatSession')
+  @ApiOAuth2([Scope.AI_CHAT, Scope.READ_TEST_CASES])
+  @UseInterceptors(FileInterceptor('file', { storage: memoryStorage() }))
+  uploadContextFile(
+    @Param('id', ParseIntPipe) id: number,
+    @Req() req: { user: User },
+    @UploadedFile() file: Express.Multer.File,
+  ) {
+    return this.service.uploadContextFile(id, req.user.id, file);
+  }
+
+  @Post('ai/sessions/:id/context-files/:fileId/promote')
+  @RequireScope([Scope.AI_CHAT, Scope.WRITE_TEST_CASES], 'AiChatSession')
+  @ApiOAuth2([Scope.AI_CHAT, Scope.WRITE_TEST_CASES])
+  promoteContextFile(
+    @Param('id', ParseIntPipe) id: number,
+    @Param('fileId', ParseIntPipe) fileId: number,
+    @Req() req: { user: User },
+    @Body() body: { name?: string; description?: string },
+  ) {
+    return this.service.promoteContextFile(id, fileId, req.user.id, body);
+  }
+
+  @Delete('ai/sessions/:id/context-files/:fileId')
+  @RequireScope([Scope.AI_CHAT, Scope.READ_TEST_CASES], 'AiChatSession')
+  @ApiOAuth2([Scope.AI_CHAT, Scope.READ_TEST_CASES])
+  @HttpCode(204)
+  async deleteContextFile(
+    @Param('id', ParseIntPipe) id: number,
+    @Param('fileId', ParseIntPipe) fileId: number,
+    @Req() req: { user: User },
+  ) {
+    await this.service.deleteContextFile(id, fileId, req.user.id);
   }
 }

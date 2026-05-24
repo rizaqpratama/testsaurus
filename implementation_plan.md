@@ -1,38 +1,47 @@
-# implementation_plan.md
+## Implementation Plan: AI Graph Viewer Backend Endpoints
 
-RequestFeedback = true
+RequestFeedback: true
 
-## Goal
-Change Cucumber import credential resolution to avoid mixed credential tuples:
-- Use complete user credentials when all 3 user fields are present.
-- Otherwise use complete env fallback credentials when all 3 env fields are present.
-- Otherwise fail as not configured.
+### Goal
+Add project-scoped backend endpoints that expose graph visualization outputs (Mermaid text, PNG image, and metadata) for frontend graph viewer integration.
 
-## Scope
-Backend-only change in Cucumber import auth credential selection.
+### Scope in this change
+1. Add a new backend module at `backend/src/ai-graph/` with:
+- `ai-graph.module.ts`
+- `ai-graph.controller.ts`
+- `ai-graph.service.ts`
+- DTOs for validated path/query params
 
-## Planned changes
-1. Introduce complete-credential checks
-- File: `backend/src/cucumber-import/cucumber-import.service.ts`
-- Add a small helper to validate that a credential set has all required values (`accessToken`, `clientId`, `uid`).
+2. Add project-scoped routes:
+- `GET /api/v1/projects/:projectId/ai-graph/:graphId/mermaid`
+- `GET /api/v1/projects/:projectId/ai-graph/:graphId/meta`
+- `GET /api/v1/projects/:projectId/ai-graph/:graphId/image`
 
-2. Make user credential resolution all-or-nothing
-- Update `getCredentials(userId)`:
-  - Load user creds.
-  - If user has all three fields, return user creds.
-  - Else if env has all three fields, return env creds.
-  - Else return null/empty result indicating unavailable credentials.
+3. Enforce auth and RBAC using existing scope system:
+- introduce new scope `READ_AI_GRAPHS`
+- protect endpoints with `@RequireScope(Scope.READ_AI_GRAPHS)`
 
-3. Unify enablement + header generation on resolved source
-- Update `isEnabled(userId?)` to use the same complete-set logic (no per-field merge).
-- Update `authHeaders(userId?)` to build headers only from the resolved complete credential tuple.
+4. Implement service behavior with a provider abstraction:
+- support an initial mock/static provider (safe bootstrap)
+- return consistent payload shape for Mermaid and meta
+- return PNG bytes for image endpoint with proper `Content-Type`
 
-4. Keep error semantics stable
-- Keep existing `ServiceUnavailableException('Cucumber Studio credentials not configured')` path in `cucumberFetch` when no complete tuple is available.
+5. Register module in `app.module.ts` and keep behavior aligned with global response envelope where applicable.
 
-## Validation
-- Type-check backend workspace to ensure no signature/type regressions.
-- Manual behavior check:
-  - With complete user creds + complete env creds: uses user creds.
-  - With partial user creds + complete env creds: uses env creds (not mixed).
-  - With partial user creds + partial/absent env creds: returns not configured error.
+### Design choices
+- Start with a deterministic in-process stub provider so API contracts can be integrated immediately without blocking on LangGraph runtime wiring.
+- Keep a clear seam in service for later swap to JS LangGraph or Python microservice-backed renderer.
+- Use project route shape already used across backend (`projects/:projectId/...`) so existing ProjectScopeGuard resolution works.
+
+### Validation steps
+1. Type-check backend workspace.
+2. Verify route handlers compile and return expected content types.
+3. Smoke-check with curl:
+- Mermaid returns JSON envelope.
+- Meta returns JSON envelope.
+- Image returns `image/png` bytes.
+
+### Out of scope
+- Real LangGraph execution/runtime integration.
+- Caching/persistence layer for rendered graphs.
+- Frontend viewer implementation.

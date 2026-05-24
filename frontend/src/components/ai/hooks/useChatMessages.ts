@@ -4,11 +4,14 @@ import { aiChatApi, streamMessage, resumeSession } from '@/lib/api/ai-chat';
 import type {
   ChatMessage,
   ChatSession,
-  FolderOption,
+  ChatFlowState,
+  ChatPanelType,
+  ContextFileAttachment,
   InterruptPayload,
   PendingProposalsPayload,
   PendingTestCaseUpdatePayload,
   PendingTestRunPayload,
+  FolderOption,
 } from '@/lib/api/ai-chat';
 import type { JiraQualityResult } from '@testsaurus/shared';
 
@@ -18,29 +21,6 @@ function parseFolderSelection(input: string): { id: number; name: string } | nul
   const id = Number(m[2]);
   if (!Number.isFinite(id) || id <= 0) return null;
   return { id, name: m[1].trim() };
-}
-
-function parseProposalArray(content: string): PendingProposalsPayload['proposals'] | null {
-  const trimmed = content.trim();
-  if (!trimmed.startsWith('[') || !trimmed.endsWith(']')) return null;
-  try {
-    const parsed = JSON.parse(trimmed);
-    if (!Array.isArray(parsed) || parsed.length === 0) return null;
-    const proposals = parsed
-      .filter((p) => p && typeof p === 'object')
-      .map((p) => ({
-        title: String((p as any).title ?? '').trim(),
-        content: String((p as any).content ?? '').trim(),
-        priority: (['low', 'medium', 'high', 'critical'].includes(String((p as any).priority))
-          ? String((p as any).priority)
-          : 'medium') as 'low' | 'medium' | 'high' | 'critical',
-        similarExisting: [],
-      }))
-      .filter((p) => p.title && p.content);
-    return proposals.length ? proposals : null;
-  } catch {
-    return null;
-  }
 }
 
 function formatLegacyJiraQualityJson(content: string): string | null {
@@ -97,6 +77,14 @@ export function useChatMessages({
   testCaseId,
   newChatSessionPending,
 }: UseChatMessagesOptions) {
+  type ActivePanel =
+    | { panelType: 'jira_quality'; panelId: string; payload: JiraQualityResult }
+    | { panelType: 'folder_picker'; panelId: string; payload: FolderOption[] }
+    | { panelType: 'proposal_review'; panelId: string; payload: PendingProposalsPayload }
+    | { panelType: 'test_run_review'; panelId: string; payload: PendingTestRunPayload }
+    | { panelType: 'test_case_update_review'; panelId: string; payload: PendingTestCaseUpdatePayload }
+    | null;
+
   const isPendingProposalsPayload = (payload: InterruptPayload): payload is PendingProposalsPayload =>
     typeof payload === 'object'
     && payload !== null
@@ -104,7 +92,7 @@ export function useChatMessages({
     && Array.isArray((payload as PendingProposalsPayload).proposals)
     && 'folderName' in payload;
 
-  const isJiraQualityResult = (payload: InterruptPayload): payload is JiraQualityResult =>
+  const isJiraQualityResult = (payload: unknown): payload is JiraQualityResult =>
     typeof payload === 'object'
     && payload !== null
     && 'readiness' in payload
@@ -119,28 +107,21 @@ export function useChatMessages({
   const [streamingThinkingSeconds, setStreamingThinkingSeconds] = useState(0);
   const [streamingStatus, setStreamingStatus] = useState<string | null>(null);
   const [regeneratingMessageId, setRegeneratingMessageId] = useState<number | null>(null);
-  const [pendingProposalsMap, setPendingProposalsMap] = useState<Map<number, PendingProposalsPayload>>(new Map());
-  const [pendingFolderOptionsMap, setPendingFolderOptionsMap] = useState<Map<number, FolderOption[]>>(new Map());
-  const [pendingTestRunMap, setPendingTestRunMap] = useState<Map<number, PendingTestRunPayload>>(new Map());
-  const [pendingTestCaseUpdateMap, setPendingTestCaseUpdateMap] = useState<Map<number, PendingTestCaseUpdatePayload>>(new Map());
-  const [pendingJiraQualityMap, setPendingJiraQualityMap] = useState<Map<number, JiraQualityResult>>(new Map());
   const [thinkingMap, setThinkingMap] = useState<Map<number, { text: string; seconds: number }>>(new Map());
-  const [jiraQualityResult, setJiraQualityResult] = useState<JiraQualityResult | null>(null);
-  const [showQualityPanel, setShowQualityPanel] = useState(false);
   const [interruptedSession, setInterruptedSession] = useState<{ sessionId: number; payload: PendingProposalsPayload; messageId: number } | null>(null);
+  const [flowState, setFlowState] = useState<ChatFlowState>('IDLE');
+  const [contextFiles, setContextFiles] = useState<Array<Pick<ContextFileAttachment, 'id' | 'name' | 'scope' | 'contentLength'>>>([]);
+  const [activePanel, setActivePanel] = useState<ActivePanel>(null);
+  const [activePanelMessageId, setActivePanelMessageId] = useState<number | null>(null);
+  const [latestJiraQuality, setLatestJiraQuality] = useState<JiraQualityResult | null>(null);
   const streamAbortRef = useRef<AbortController | null>(null);
   const streamTokenRef = useRef(0);
-  const processedInterruptKeysRef = useRef<Set<string>>(new Set());
 
   const clearInteractivePanels = useCallback(() => {
-    setPendingFolderOptionsMap(new Map());
-    setPendingProposalsMap(new Map());
-    setPendingTestRunMap(new Map());
-    setPendingTestCaseUpdateMap(new Map());
-    setPendingJiraQualityMap(new Map());
-    setShowQualityPanel(false);
-    setJiraQualityResult(null);
+    setActivePanel(null);
+    setActivePanelMessageId(null);
     setInterruptedSession(null);
+    setLatestJiraQuality(null);
   }, []);
 
   const stopStreaming = useCallback(() => {
@@ -166,17 +147,13 @@ export function useChatMessages({
   const resetChatState = useCallback(() => {
     setMessages([]);
     setInput('');
-    setPendingProposalsMap(new Map());
-    setPendingFolderOptionsMap(new Map());
-    setPendingTestRunMap(new Map());
-    setPendingTestCaseUpdateMap(new Map());
-    setPendingJiraQualityMap(new Map());
     setThinkingMap(new Map());
-    setJiraQualityResult(null);
-    setShowQualityPanel(false);
+    setActivePanel(null);
+    setActivePanelMessageId(null);
     setInterruptedSession(null);
     setStreamingThinking('');
     setStreamingThinkingSeconds(0);
+    setContextFiles([]);
   }, []);
 
   const sendMessage = useCallback(async (text: string) => {
@@ -221,11 +198,55 @@ export function useChatMessages({
 
       let fullContent = '';
       const ctx = { ...(testCaseId ? { testCaseId } : {}), ...(pathname ? { pathname } : {}) };
-      const selectedFolder = parseFolderSelection(trimmed);
-
       for await (const event of streamMessage(sessionId, trimmed, ctx, controller.signal)) {
         if (runToken !== streamTokenRef.current) break;
-        if (event.type === 'token') {
+        if (event.type === 'flow_state_changed') {
+          setFlowState(event.data.state);
+        } else if (event.type === 'panel_cleared') {
+          if (event.data.panelType === 'document_context') {
+            setContextFiles([]);
+          } else if (activePanel?.panelId === event.data.panelId) {
+            setActivePanel(null);
+            setActivePanelMessageId(null);
+            if (event.data.panelType === 'proposal_review') {
+              setInterruptedSession(null);
+            }
+          }
+        } else if (event.type === 'panel_payload') {
+          const { panelType, payload } = event.data as { panelType: ChatPanelType; payload: unknown };
+          if (panelType === 'jira_quality' && payload && typeof payload === 'object') {
+            const quality = payload as JiraQualityResult;
+            setLatestJiraQuality(quality);
+            setActivePanel({ panelType: 'jira_quality', panelId: event.data.panelId, payload: quality });
+            setActivePanelMessageId(null);
+          } else if (panelType === 'folder_picker' && Array.isArray(payload)) {
+            setActivePanel({ panelType: 'folder_picker', panelId: event.data.panelId, payload: payload as FolderOption[] });
+            setActivePanelMessageId(null);
+          } else if (panelType === 'proposal_review' && isPendingProposalsPayload(payload as InterruptPayload)) {
+            const pp = payload as PendingProposalsPayload;
+            const panelMsgId = Date.now();
+            setMessages((prev) => [...prev, {
+              id: panelMsgId,
+              role: 'assistant',
+              content: `Generated ${pp.proposals.length} test case proposal(s) for folder "${pp.folderName}". Please review below.`,
+              references: null,
+              knowledgeReferences: null,
+              createdAt: new Date().toISOString(),
+              feedback: null,
+            }]);
+            setInterruptedSession({ sessionId: sessionId!, payload: pp, messageId: panelMsgId });
+            setActivePanel({ panelType: 'proposal_review', panelId: event.data.panelId, payload: pp });
+            setActivePanelMessageId(panelMsgId);
+          } else if (panelType === 'test_run_review' && payload && typeof payload === 'object') {
+            setActivePanel({ panelType: 'test_run_review', panelId: event.data.panelId, payload: payload as PendingTestRunPayload });
+            setActivePanelMessageId(null);
+          } else if (panelType === 'test_case_update_review' && payload && typeof payload === 'object') {
+            setActivePanel({ panelType: 'test_case_update_review', panelId: event.data.panelId, payload: payload as PendingTestCaseUpdatePayload });
+            setActivePanelMessageId(null);
+          } else if (panelType === 'document_context' && Array.isArray(payload)) {
+            setContextFiles(payload as Array<Pick<ContextFileAttachment, 'id' | 'name' | 'scope' | 'contentLength'>>);
+          }
+        } else if (event.type === 'token') {
           fullContent += event.data.text;
           setStreamingContent(fullContent);
           setStreamingStatus(null);
@@ -239,27 +260,14 @@ export function useChatMessages({
           setStreamingContent('');
         } else if (event.type === 'done') {
           const { messageId, references, knowledgeReferences, usedLlmProvider, usedLlmModelCardLabel, pendingProposals, pendingFolderOptions, pendingTestRun, pendingTestCaseUpdate, pendingJiraQuality } = event.data;
-          let normalizedPendingProposals = pendingProposals;
-
-          if (!normalizedPendingProposals && selectedFolder) {
-            const parsed = parseProposalArray(fullContent);
-            if (parsed) {
-              normalizedPendingProposals = {
-                proposals: parsed,
-                folderId: selectedFolder.id,
-                folderName: selectedFolder.name,
-              };
-              fullContent = `Generated ${parsed.length} test case proposal(s) for folder "${selectedFolder.name}". Please review below.`;
-            }
-          }
           const formattedJiraQuality = formatLegacyJiraQualityJson(fullContent);
           if (formattedJiraQuality) fullContent = formattedJiraQuality;
 
           const rawJsonMessage = fullContent.trim();
           const shouldHideJiraRawJson = !!pendingJiraQuality && looksLikeRawGeneratedJson(rawJsonMessage);
-          const shouldHideProposalRawJson = !!normalizedPendingProposals && looksLikeRawGeneratedJson(rawJsonMessage);
+          const shouldHideProposalRawJson = !!pendingProposals && looksLikeRawGeneratedJson(rawJsonMessage);
           const shouldHideAssistantText = (isInternalQualityGateSummary(fullContent) || shouldHideJiraRawJson)
-            ? !normalizedPendingProposals && !pendingTestRun && !pendingTestCaseUpdate
+            ? !pendingProposals && !pendingTestRun && !pendingTestCaseUpdate
             : shouldHideProposalRawJson;
 
           if (!shouldHideAssistantText) {
@@ -289,29 +297,23 @@ export function useChatMessages({
               return next;
             });
           }
-
-          if (normalizedPendingProposals) {
-            setPendingProposalsMap((prev) => { const next = new Map(prev); next.set(messageId, normalizedPendingProposals); return next; });
-          }
-          if (pendingFolderOptions?.length) {
-            setPendingFolderOptionsMap((prev) => { const next = new Map(prev); next.set(messageId, pendingFolderOptions); return next; });
-          }
-          if (pendingTestRun) {
-            setPendingTestRunMap((prev) => { const next = new Map(prev); next.set(messageId, pendingTestRun); return next; });
-          }
-          if (pendingTestCaseUpdate) {
-            setPendingTestCaseUpdateMap((prev) => { const next = new Map(prev); next.set(messageId, pendingTestCaseUpdate); return next; });
-          }
-          if (pendingJiraQuality) {
-            setPendingJiraQualityMap((prev) => { const next = new Map(prev); next.set(messageId, pendingJiraQuality); return next; });
-            // Only use global fallback panel when assistant text is intentionally hidden.
-            if (shouldHideAssistantText) {
-              setJiraQualityResult(pendingJiraQuality);
-              setShowQualityPanel(true);
-            } else {
-              setJiraQualityResult(null);
-              setShowQualityPanel(false);
-            }
+          // Always prioritize the latest server-directed panel over any stale panel state.
+          if (pendingProposals) {
+            setActivePanel({ panelType: 'proposal_review', panelId: `proposal-review-${messageId}`, payload: pendingProposals });
+            setActivePanelMessageId(messageId);
+          } else if (pendingFolderOptions?.length) {
+            setActivePanel({ panelType: 'folder_picker', panelId: `folder-picker-${messageId}`, payload: pendingFolderOptions });
+            setActivePanelMessageId(messageId);
+          } else if (pendingTestRun) {
+            setActivePanel({ panelType: 'test_run_review', panelId: `test-run-${messageId}`, payload: pendingTestRun });
+            setActivePanelMessageId(messageId);
+          } else if (pendingTestCaseUpdate) {
+            setActivePanel({ panelType: 'test_case_update_review', panelId: `test-case-update-${messageId}`, payload: pendingTestCaseUpdate });
+            setActivePanelMessageId(messageId);
+          } else if (pendingJiraQuality) {
+            setLatestJiraQuality(pendingJiraQuality);
+            setActivePanel({ panelType: 'jira_quality', panelId: `jira-quality-${messageId}`, payload: pendingJiraQuality });
+            setActivePanelMessageId(messageId);
           }
 
           if (!activeSession?.title) {
@@ -332,44 +334,23 @@ export function useChatMessages({
           setStreamingThinking('');
           setStreamingThinkingSeconds(0);
           setStreamingStatus(null);
-
           if (isPendingProposalsPayload(payload)) {
-            const interruptKey = JSON.stringify({
-              folderId: payload.folderId,
-              folderName: payload.folderName,
-              ticketRef: payload.ticketRef ?? '',
-              count: payload.proposals.length,
-              titles: payload.proposals.map((p) => p.title),
-            });
-            if (processedInterruptKeysRef.current.has(interruptKey)) {
-              continue;
-            }
-            processedInterruptKeysRef.current.add(interruptKey);
-
             const interruptMsgId = Date.now();
-            setMessages((prev) => [...prev, {
-              id: interruptMsgId,
-              role: 'assistant',
-              content: `Generated ${payload.proposals.length} test case proposal(s) for folder "${payload.folderName}". Please review below.`,
-              references: null,
-              knowledgeReferences: null,
-              createdAt: new Date().toISOString(),
-              feedback: null,
-            }]);
-            setPendingProposalsMap((prev) => { const next = new Map(prev); next.set(interruptMsgId, payload); return next; });
             setInterruptedSession({ sessionId: sessionId!, payload, messageId: interruptMsgId });
+            setActivePanel({ panelType: 'proposal_review', panelId: `proposal-review-${interruptMsgId}`, payload });
+            setActivePanelMessageId(interruptMsgId);
             break;
-          }
-
-          if (isJiraQualityResult(payload)) {
-            setJiraQualityResult(payload);
-            setShowQualityPanel(true);
-            continue;
+          } else if (isJiraQualityResult(payload)) {
+            setLatestJiraQuality(payload);
+            setActivePanel({ panelType: 'jira_quality', panelId: `jira-quality-interrupt-${sessionId}`, payload });
+            setActivePanelMessageId(null);
           }
         } else if (event.type === 'jira_quality_check') {
           const quality = event.data.quality as JiraQualityResult;
-          setJiraQualityResult(quality);
-          setShowQualityPanel(true);
+          setLatestJiraQuality(quality);
+          setActivePanel({ panelType: 'jira_quality', panelId: `jira-quality-stream-${sessionId}`, payload: quality });
+          setActivePanelMessageId(null);
+          continue;
         } else if (event.type === 'error') {
           if (controller.signal.aborted || runToken !== streamTokenRef.current) break;
           setMessages((prev) => [...prev, {
@@ -407,7 +388,7 @@ export function useChatMessages({
       setLoading(false);
       setStreamingStatus(null);
     }
-  }, [activeSession, clearInteractivePanels, loading, newChatSessionPending, pathname, projectId, setActiveSession, setSessions, streamingThinking, streamingThinkingSeconds, testCaseId]);
+  }, [activePanel, activeSession, clearInteractivePanels, loading, newChatSessionPending, pathname, projectId, setActiveSession, setSessions, streamingThinking, streamingThinkingSeconds, testCaseId]);
 
   const handleKeyDown = useCallback((event: KeyboardEvent<HTMLTextAreaElement>) => {
     if (event.key === 'Enter' && !event.shiftKey) {
@@ -457,30 +438,22 @@ export function useChatMessages({
       };
 
       setMessages((prev) => prev.filter((message) => message.id !== messageId).concat(newMsg));
-      setPendingProposalsMap((prev) => {
-        const next = new Map(prev);
-        next.delete(messageId);
-        if (pendingProposals) next.set(newMsgId, pendingProposals);
-        return next;
-      });
-      setPendingFolderOptionsMap((prev) => {
-        const next = new Map(prev);
-        next.delete(messageId);
-        if (pendingFolderOptions?.length) next.set(newMsgId, pendingFolderOptions);
-        return next;
-      });
-      setPendingTestRunMap((prev) => {
-        const next = new Map(prev);
-        next.delete(messageId);
-        if (pendingTestRun) next.set(newMsgId, pendingTestRun);
-        return next;
-      });
-      setPendingTestCaseUpdateMap((prev) => {
-        const next = new Map(prev);
-        next.delete(messageId);
-        if (pendingTestCaseUpdate) next.set(newMsgId, pendingTestCaseUpdate);
-        return next;
-      });
+      if (pendingProposals) {
+        setActivePanel({ panelType: 'proposal_review', panelId: `proposal-review-${newMsgId}`, payload: pendingProposals });
+        setActivePanelMessageId(newMsgId);
+      } else if (pendingFolderOptions?.length) {
+        setActivePanel({ panelType: 'folder_picker', panelId: `folder-picker-${newMsgId}`, payload: pendingFolderOptions });
+        setActivePanelMessageId(newMsgId);
+      } else if (pendingTestRun) {
+        setActivePanel({ panelType: 'test_run_review', panelId: `test-run-${newMsgId}`, payload: pendingTestRun });
+        setActivePanelMessageId(newMsgId);
+      } else if (pendingTestCaseUpdate) {
+        setActivePanel({ panelType: 'test_case_update_review', panelId: `test-case-update-${newMsgId}`, payload: pendingTestCaseUpdate });
+        setActivePanelMessageId(newMsgId);
+      } else {
+        setActivePanel(null);
+        setActivePanelMessageId(null);
+      }
     } catch {
       // Preserve current silent-failure behavior.
     } finally {
@@ -491,11 +464,7 @@ export function useChatMessages({
   const handleProposalDecision = useCallback(async (decision: 'approved' | 'rejected') => {
     if (!interruptedSession) return;
     const { sessionId, messageId } = interruptedSession;
-    setPendingProposalsMap((prev) => {
-      const next = new Map(prev);
-      next.delete(messageId);
-      return next;
-    });
+    setActivePanel(null);
     setInterruptedSession(null);
     setLoading(true);
     setStreamingContent('');
@@ -588,9 +557,95 @@ export function useChatMessages({
   const startClarification = useCallback((questions: string[]) => {
     const formatted = questions.map((q, i) => `${i + 1}. ${q}\n   Answer: `).join('\n\n');
     setInput(`Here are my answers to the clarifying questions:\n\n${formatted}`);
-    setShowQualityPanel(false);
-    setJiraQualityResult(null);
+    setActivePanel(null);
+    setActivePanelMessageId(null);
   }, []);
+
+  const pendingProposalsMap = activePanel?.panelType === 'proposal_review'
+    ? new Map([[activePanelMessageId ?? 1, activePanel.payload]])
+    : new Map<number, PendingProposalsPayload>();
+  const pendingFolderOptionsMap = activePanel?.panelType === 'folder_picker'
+    ? new Map([[activePanelMessageId ?? 1, activePanel.payload]])
+    : new Map<number, FolderOption[]>();
+  const pendingTestRunMap = activePanel?.panelType === 'test_run_review'
+    ? new Map([[activePanelMessageId ?? 1, activePanel.payload]])
+    : new Map<number, PendingTestRunPayload>();
+  const pendingTestCaseUpdateMap = activePanel?.panelType === 'test_case_update_review'
+    ? new Map([[activePanelMessageId ?? 1, activePanel.payload]])
+    : new Map<number, PendingTestCaseUpdatePayload>();
+  const pendingJiraQualityMap = activePanel?.panelType === 'jira_quality'
+    ? new Map([[activePanelMessageId ?? 1, activePanel.payload]])
+    : new Map<number, JiraQualityResult>();
+  const jiraQualityResult = activePanel?.panelType === 'jira_quality' ? activePanel.payload : latestJiraQuality;
+  const showQualityPanel = activePanel?.panelType === 'jira_quality';
+
+  const setPendingProposalsMap = (next: Map<number, PendingProposalsPayload>) => {
+    const first = next.entries().next().value as [number, PendingProposalsPayload] | undefined;
+    if (!first) {
+      setActivePanel(null);
+      setActivePanelMessageId(null);
+      return;
+    }
+    setActivePanel({ panelType: 'proposal_review', panelId: `proposal-review-${first[0]}`, payload: first[1] });
+    setActivePanelMessageId(first[0]);
+  };
+  const setPendingFolderOptionsMap = (next: Map<number, FolderOption[]>) => {
+    const first = next.entries().next().value as [number, FolderOption[]] | undefined;
+    if (!first) {
+      setActivePanel(null);
+      setActivePanelMessageId(null);
+      return;
+    }
+    setActivePanel({ panelType: 'folder_picker', panelId: `folder-picker-${first[0]}`, payload: first[1] });
+    setActivePanelMessageId(first[0]);
+  };
+  const setPendingTestRunMap = (next: Map<number, PendingTestRunPayload>) => {
+    const first = next.entries().next().value as [number, PendingTestRunPayload] | undefined;
+    if (!first) {
+      setActivePanel(null);
+      setActivePanelMessageId(null);
+      return;
+    }
+    setActivePanel({ panelType: 'test_run_review', panelId: `test-run-${first[0]}`, payload: first[1] });
+    setActivePanelMessageId(first[0]);
+  };
+  const setPendingTestCaseUpdateMap = (next: Map<number, PendingTestCaseUpdatePayload>) => {
+    const first = next.entries().next().value as [number, PendingTestCaseUpdatePayload] | undefined;
+    if (!first) {
+      setActivePanel(null);
+      setActivePanelMessageId(null);
+      return;
+    }
+    setActivePanel({ panelType: 'test_case_update_review', panelId: `test-case-update-${first[0]}`, payload: first[1] });
+    setActivePanelMessageId(first[0]);
+  };
+  const setPendingJiraQualityMap = (next: Map<number, JiraQualityResult>) => {
+    const first = next.entries().next().value as [number, JiraQualityResult] | undefined;
+    if (!first) {
+      setActivePanel(null);
+      setActivePanelMessageId(null);
+      return;
+    }
+    setActivePanel({ panelType: 'jira_quality', panelId: `jira-quality-${first[0]}`, payload: first[1] });
+    setActivePanelMessageId(first[0]);
+  };
+  const setJiraQualityResult = (next: JiraQualityResult | null) => {
+    if (!next) {
+      setLatestJiraQuality(null);
+      setActivePanel(null);
+      setActivePanelMessageId(null);
+      return;
+    }
+    setLatestJiraQuality(next);
+    setActivePanel({ panelType: 'jira_quality', panelId: `jira-quality-manual-${Date.now()}`, payload: next });
+    setActivePanelMessageId(null);
+  };
+  const setShowQualityPanel = (next: boolean) => {
+    if (!next && activePanel?.panelType === 'jira_quality') {
+      setActivePanel(null);
+      setActivePanelMessageId(null);
+    }
+  };
 
   return {
     messages,
@@ -628,6 +683,10 @@ export function useChatMessages({
     setShowQualityPanel,
     pendingJiraQualityMap,
     setPendingJiraQualityMap,
+    activePanel,
+    setActivePanel,
+    flowState,
+    contextFiles,
     thinkingMap,
     setThinkingMap,
     startClarification,

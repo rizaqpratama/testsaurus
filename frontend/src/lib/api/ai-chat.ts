@@ -88,11 +88,49 @@ export interface PendingTestCaseUpdatePayload {
   reason?: string;
 }
 
+export type ChatFlowState =
+  | 'IDLE'
+  | 'NEEDS_SOURCE'
+  | 'JIRA_QUALITY_READY'
+  | 'FOLDER_SELECTION_REQUIRED'
+  | 'GENERATING_PROPOSALS'
+  | 'PROPOSAL_REVIEW_PENDING'
+  | 'CLARIFICATION_REQUIRED'
+  | 'DOCUMENT_CONTEXT_READY'
+  | 'ERROR';
+
+export type ChatPanelType =
+  | 'jira_quality'
+  | 'folder_picker'
+  | 'proposal_review'
+  | 'clarification'
+  | 'document_context'
+  | 'test_run_review'
+  | 'test_case_update_review';
+
+export interface ContextFileAttachment {
+  id: number;
+  sessionId: number;
+  projectId: number;
+  userId: number;
+  name: string;
+  mimeType: string;
+  scope: 'session_temp' | 'project_knowledge';
+  storedFileKey: string | null;
+  contentLength: number;
+  promotedKnowledgeDocumentId: number | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
 export type StreamEvent =
   | { type: 'token'; data: { text: string } }
   | { type: 'thinking'; data: { text: string; elapsedSeconds: number } }
   | { type: 'status'; data: { text: string } }
   | { type: 'clear_tokens'; data: Record<string, never> }
+  | { type: 'flow_state_changed'; data: { state: ChatFlowState; reason?: string; correlationId: string } }
+  | { type: 'panel_payload'; data: { panelType: ChatPanelType; panelId: string; correlationId: string; payload: unknown } }
+  | { type: 'panel_cleared'; data: { panelType: ChatPanelType; panelId: string; correlationId: string; reason?: string } }
   | { type: 'done'; data: {
       messageId: number;
       references: MessageReference[];
@@ -126,6 +164,11 @@ interface SSEStreamData {
   pendingJiraQuality?: JiraQualityResult;
   payload?: InterruptPayload;
   quality?: JiraQualityResult;
+  state?: ChatFlowState;
+  reason?: string;
+  correlationId?: string;
+  panelType?: ChatPanelType;
+  panelId?: string;
 }
 
 export async function* streamMessage(
@@ -166,6 +209,18 @@ function mapSSEvent(type: string, data: SSEStreamData): StreamEvent | null {
       return { type: 'status', data: { text: data.text ?? '' } };
     case 'clear_tokens':
       return { type: 'clear_tokens', data: {} };
+    case 'flow_state_changed':
+      return data.state && data.correlationId
+        ? { type: 'flow_state_changed', data: { state: data.state, reason: data.reason, correlationId: data.correlationId } }
+        : null;
+    case 'panel_payload':
+      return data.panelType && data.panelId && data.correlationId
+        ? { type: 'panel_payload', data: { panelType: data.panelType, panelId: data.panelId, correlationId: data.correlationId, payload: data.payload } }
+        : null;
+    case 'panel_cleared':
+      return data.panelType && data.panelId && data.correlationId
+        ? { type: 'panel_cleared', data: { panelType: data.panelType, panelId: data.panelId, correlationId: data.correlationId, reason: data.reason } }
+        : null;
     case 'done':
       return {
         type: 'done',
@@ -219,6 +274,21 @@ export const aiChatApi = {
 
   patchSession: (sessionId: number, body: { selectedModelCardId: number | null }) =>
     api.patch<ApiResponse<ChatSession>>(`/ai/sessions/${sessionId}`, body),
+
+  listContextFiles: (sessionId: number) =>
+    api.get<ApiResponse<ContextFileAttachment[]>>(`/ai/sessions/${sessionId}/context-files`),
+
+  uploadContextFile: (sessionId: number, file: File) => {
+    const form = new FormData();
+    form.append('file', file);
+    return api.upload<ApiResponse<ContextFileAttachment>>(`/ai/sessions/${sessionId}/context-files`, form);
+  },
+
+  promoteContextFile: (sessionId: number, fileId: number, body?: { name?: string; description?: string }) =>
+    api.post<ApiResponse<{ contextFile: ContextFileAttachment; knowledgeDocument: unknown }>>(`/ai/sessions/${sessionId}/context-files/${fileId}/promote`, body ?? {}),
+
+  deleteContextFile: (sessionId: number, fileId: number) =>
+    api.delete<void>(`/ai/sessions/${sessionId}/context-files/${fileId}`),
 
   submitFeedback: (messageId: number, rating: 'thumbs_up' | 'thumbs_down') =>
     api.patch<void>(`/ai/messages/${messageId}/feedback`, { rating }),
