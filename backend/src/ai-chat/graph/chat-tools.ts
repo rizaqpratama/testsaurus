@@ -47,6 +47,7 @@ export interface ChatToolConfigurable {
   acText?: string;
   profileId?: number;
   __resolvedChatLlm?: ResolvedLlmForChat;
+  allowedToolNames?: string[];
 }
 
 /** Marker embedded in generate_test_cases output so run_tools can interrupt. */

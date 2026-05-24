@@ -153,6 +153,11 @@ export function buildChatGraph(
     let interruptPayload: PendingProposalsPayload | undefined;
 
     for (const tc of toolCalls) {
+      const allowed = (config.configurable as any)?.allowedToolNames as string[] | undefined;
+      if (allowed && !allowed.includes(tc.name)) {
+        toolMessages.push(new ToolMessage({ content: `Tool "${tc.name}" is not allowed in this intent lane.`, tool_call_id: tc.id! }));
+        continue;
+      }
       const toolFn = toolsByName.get(tc.name);
       if (!toolFn) {
         toolMessages.push(new ToolMessage({ content: `Tool "${tc.name}" is not available.`, tool_call_id: tc.id! }));

@@ -50,6 +50,7 @@ import { WorkflowRun } from '../workflows/entities/workflow-run.entity';
 import { WorkflowRunEventEntity } from '../workflows/entities/workflow-run-event.entity';
 import { WorkflowRunNodeExecution } from '../workflows/entities/workflow-run-node-execution.entity';
 import { CreateWorkflowRuntimeTables1750800000000 } from './migrations/1750800000000-CreateWorkflowRuntimeTables';
+import { AddAiChatIntentState1750900000000 } from './migrations/1750900000000-AddAiChatIntentState';
 
 const MIGRATIONS = [
   InitialSchema1704120000000,
@@ -72,6 +73,7 @@ const MIGRATIONS = [
   AddSnapshotStepsListToTestRunItems1750600000000,
   CreateAiChatContextFiles1750700000000,
   CreateWorkflowRuntimeTables1750800000000,
+  AddAiChatIntentState1750900000000,
 ];
 
 export const AppDataSource = new DataSource({

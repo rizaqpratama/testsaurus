@@ -160,8 +160,15 @@ export class AiChatService {
     expiresAt: number;
   }>();
   private readonly pendingWorkflowGenerationCache = new Map<number, { acText: string; ticketRef?: string }>();
-  private readonly intentState = new Map<number, IntentSessionState>();
   private static readonly PROPOSAL_CACHE_TTL_MS = 24 * 60 * 60 * 1000;
+  private static readonly SIMPLE_LANE_ALLOWED_TOOLS = [
+    'search_test_cases',
+    'find_related_test_cases',
+    'get_test_case',
+    'reformat_test_case',
+    'search_knowledge',
+    'check_coverage',
+  ];
 
   private isPendingProposalsPayload(payload: unknown): payload is PendingProposalsPayload {
     if (!payload || typeof payload !== 'object') return false;
@@ -273,6 +280,26 @@ export class AiChatService {
 
   get isEnabled(): boolean {
     return this.chatGraph.isReady;
+  }
+
+  private readIntentState(session: AiChatSession): IntentSessionState {
+    return {
+      activeIntent: session.activeIntent ?? undefined,
+      activeWorkflowRunId: session.activeWorkflowRunId ?? undefined,
+      pendingAction: (session.pendingAction as any) ?? null,
+      intentHistory: Array.isArray(session.intentHistory) ? session.intentHistory : [],
+      lastStableIntent: session.lastStableIntent ?? undefined,
+    };
+  }
+
+  private async persistIntentState(sessionId: number, next: IntentSessionState): Promise<void> {
+    await this.sessionRepo.update(sessionId, {
+      activeIntent: next.activeIntent ?? null,
+      activeWorkflowRunId: next.activeWorkflowRunId ?? null,
+      pendingAction: next.pendingAction ?? null,
+      intentHistory: (next.intentHistory ?? []) as any,
+      lastStableIntent: next.lastStableIntent ?? null,
+    });
   }
 
   // ── Session CRUD ──────────────────────────────────────────────────────────
@@ -562,8 +589,54 @@ export class AiChatService {
     const cachedQuality = this.pendingJiraQualityCache.get(sessionId);
     const pendingJiraQuality = cachedQuality && cachedQuality.expiresAt > Date.now() ? cachedQuality.quality : undefined;
     const routedContent = this.mapJiraApprovalToRoutingCommand(content, pendingJiraQuality);
-    const intentDecision = this.intentController.decide(routedContent, this.intentState.get(sessionId));
-    this.intentState.set(sessionId, { activeIntent: intentDecision.intent, lastStableIntent: intentDecision.intent });
+    const currentIntentState = this.readIntentState(session);
+    const recentMessages = history.slice(-5).map((m) => `${m.role}: ${m.content.slice(0, 240)}`);
+    const intentDecision = await this.intentController.decide(
+      {
+        message: routedContent,
+        pathname: context?.pathname,
+        recentMessages,
+        session,
+        userId,
+      },
+      currentIntentState,
+    );
+    let nextIntentState: IntentSessionState = {
+      ...currentIntentState,
+      activeIntent: intentDecision.intent,
+      lastStableIntent: intentDecision.confidence >= 0.72 ? intentDecision.intent : currentIntentState.lastStableIntent ?? 'assistant_help',
+      intentHistory: [
+        ...(currentIntentState.intentHistory ?? []),
+        { intent: intentDecision.intent, confidence: intentDecision.confidence, at: new Date().toISOString() },
+      ].slice(-30),
+    };
+    if (intentDecision.switchType === 'confirm') {
+      nextIntentState = {
+        ...nextIntentState,
+        pendingAction: {
+          type: 'confirm_switch',
+          targetIntent: intentDecision.intent,
+          reason: intentDecision.reason,
+        },
+      };
+      await this.persistIntentState(sessionId, nextIntentState);
+      const reply = `Before switching to ${intentDecision.intent}, please confirm. Reply \"override\" to proceed or continue with your current request.`;
+      const assistantMsg = await this.messageRepo.save(this.messageRepo.create({
+        sessionId,
+        role: 'assistant',
+        content: reply,
+        references: null,
+        knowledgeReferences: null,
+        promptVersion: PROMPT_VERSION,
+      }));
+      yield { type: 'token', data: { text: reply } };
+      yield { type: 'done', data: { messageId: assistantMsg.id, references: [], knowledgeReferences: [] } };
+      return;
+    }
+    if (intentDecision.switchType === 'auto_switch') {
+      nextIntentState.pendingAction = null;
+    }
+    await this.persistIntentState(sessionId, nextIntentState);
     const correlationId = `chat-${sessionId}-${Date.now()}`;
 
     if (intentDecision.mode === 'workflow' && intentDecision.intent === 'test_case_generation') {
@@ -760,6 +833,7 @@ export class AiChatService {
       {
         projectId: session.projectId,
         actorId: userId,
+        allowedToolNames: intentDecision.mode === 'simple' ? AiChatService.SIMPLE_LANE_ALLOWED_TOOLS : undefined,
         jiraCreds,
         activeTestCaseId: context?.testCaseId,
         pendingProposals,

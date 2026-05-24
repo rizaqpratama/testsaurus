@@ -35,6 +35,21 @@ export class AiChatSession {
   @Column({ nullable: true, length: 200 })
   title: string | null;
 
+  @Column({ nullable: true, length: 64 })
+  activeIntent: string | null;
+
+  @Column({ nullable: true, length: 64 })
+  lastStableIntent: string | null;
+
+  @Column({ type: 'int', nullable: true })
+  activeWorkflowRunId: number | null;
+
+  @Column({ type: 'jsonb', nullable: true })
+  pendingAction: Record<string, unknown> | null;
+
+  @Column({ type: 'jsonb', nullable: true })
+  intentHistory: Array<{ intent: string; confidence: number; at: string }> | null;
+
   @Column({ type: 'int', nullable: true })
   selectedModelCardId: number | null;
 

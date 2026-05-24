@@ -55,15 +55,18 @@ Status legend:
   - Keep assistant_help isolated in simple lane with read-only tools whitelist.
 
   Completed now:
-  - `IntentControllerService` exists.
-  - `assistant_help` and workflow-mode intent decision are wired into chat entrypoint.
-  - Basic stickiness via `lastStableIntent` exists.
+  - LLM-backed hybrid intent classification is implemented with multilingual/typo-tolerant fallback heuristics.
+  - `activeIntent`, `lastStableIntent`, `activeWorkflowRunId`, `pendingAction`, and `intentHistory` are persisted on `ai_chat_sessions`.
+  - Intent policy engine is implemented with:
+    - confidence hysteresis (`switchThreshold`, `marginOverCurrent`)
+    - risky/side-effect switch confirmation (`pendingAction`)
+    - explicit override command handling.
+  - `assistant_help` lane now enforces read-only tool gating via allowed tool list in chat graph runtime.
+  - Dedicated intent-controller tests added for Bahasa help, ambiguous stickiness, risky confirm, and override behavior.
 
   Remaining:
-  - Missing `activeWorkflowRunId`, `pendingAction`, full `intentHistory`.
-  - Missing risky/side-effect confirmation flow.
-  - Missing robust hysteresis thresholds and explicit override commands.
-  - Missing strict read-only tool whitelist enforcement for simple lane.
+  - `activeWorkflowRunId` is persisted but not yet wired to workflow run lifecycle updates.
+  - Additional integration-level chat tests are still needed for full switch-policy regression matrix.
 
   4. M3: Prompt Governance Upgrade
 
