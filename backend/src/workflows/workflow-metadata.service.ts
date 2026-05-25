@@ -88,7 +88,6 @@ export class WorkflowMetadataService {
       riskLevel: definition.riskLevel,
       entrypoints: Array.isArray(definition.entrypoints) ? definition.entrypoints : [],
       defaultPromptBlocks: Array.isArray(definition.defaultPromptBlocks) ? definition.defaultPromptBlocks : [],
-      versionLabel: definition.versionLabel,
       updatedAt: definition.updatedAt,
     }));
   }

@@ -2,6 +2,10 @@ import { Test, TestingModule } from '@nestjs/testing';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { AiChatController } from './ai-chat.controller';
 import { AiChatService } from './ai-chat.service';
+import { UserThrottlerGuard } from '../common/guards/user-throttler.guard';
+import { ProjectScopeGuard } from '../common/guards/project-scope.guard';
+import { AuthGuard } from '../common/guards/auth.guard';
+import { ApiKeyGuard } from '../common/guards/api-key.guard';
 
 function makeSseResponse() {
   const writes: string[] = [];
@@ -45,10 +49,15 @@ describe('AiChatController SSE integration', () => {
 
   beforeEach(async () => {
     vi.clearAllMocks();
-    const module: TestingModule = await Test.createTestingModule({
+    const moduleBuilder = Test.createTestingModule({
       controllers: [AiChatController],
       providers: [{ provide: AiChatService, useValue: service }],
-    }).compile();
+    });
+    moduleBuilder.overrideGuard(UserThrottlerGuard).useValue({ canActivate: vi.fn().mockReturnValue(true) });
+    moduleBuilder.overrideGuard(ProjectScopeGuard).useValue({ canActivate: vi.fn().mockReturnValue(true) });
+    moduleBuilder.overrideGuard(AuthGuard).useValue({ canActivate: vi.fn().mockReturnValue(true) });
+    moduleBuilder.overrideGuard(ApiKeyGuard).useValue({ canActivate: vi.fn().mockReturnValue(true) });
+    const module: TestingModule = await moduleBuilder.compile();
 
     controller = module.get(AiChatController);
   });

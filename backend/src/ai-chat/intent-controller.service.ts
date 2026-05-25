@@ -181,18 +181,6 @@ export class IntentControllerService {
       };
     }
 
-    const wantsCoverage = ['coverage', 'cakupan', 'uncovered', 'gap coverage', 'check coverage'].some((k) => text.includes(k));
-    if (wantsCoverage) {
-      return {
-        intent: 'coverage_analysis',
-        mode: 'workflow',
-        confidence: 0.78,
-        riskLevel: 'safe',
-        switchType: 'stay',
-        reason: 'coverage keywords (fallback)',
-      };
-    }
-
     const wantsJiraGeneration = ['jira', 'ticket', 'story'].some((k) => text.includes(k))
       && ['generate', 'test case', 'buat test case', 'testcase'].some((k) => text.includes(k));
     if (wantsJiraGeneration) {
@@ -203,6 +191,18 @@ export class IntentControllerService {
         riskLevel: 'safe',
         switchType: 'stay',
         reason: 'jira generation keywords (fallback)',
+      };
+    }
+
+    const wantsCoverage = ['coverage', 'cakupan', 'uncovered', 'gap coverage', 'check coverage'].some((k) => text.includes(k));
+    if (wantsCoverage) {
+      return {
+        intent: 'coverage_analysis',
+        mode: 'workflow',
+        confidence: 0.78,
+        riskLevel: 'safe',
+        switchType: 'stay',
+        reason: 'coverage keywords (fallback)',
       };
     }
 

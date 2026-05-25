@@ -1,4 +1,4 @@
-import { describe, it, expect, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { IntentControllerService } from './intent-controller.service';
 
 describe('IntentControllerService', () => {
@@ -11,7 +11,16 @@ describe('IntentControllerService', () => {
     createChatModel: vi.fn(),
   } as any;
 
-  const service = new IntentControllerService(llmModelCards, llmFactory);
+  let service: IntentControllerService;
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    llmModelCards.isChatLlmAvailable.mockResolvedValue(false);
+    llmModelCards.resolveForChat.mockReset();
+    llmFactory.createFallbackGemini.mockReset();
+    llmFactory.createChatModel.mockReset();
+    service = new IntentControllerService(llmModelCards, llmFactory);
+  });
 
   it('classifies Bahasa help intent in simple lane', async () => {
     const decision = await service.decide(

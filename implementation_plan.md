@@ -1,43 +1,22 @@
 # implementation_plan.md
 
 ## Scope
-Implement M4 backend-only:
-- Unified SSE response envelope (chat + workflows stream endpoints).
-- JSON-leak normalizer on final AI outputs.
-- Final policy gate (PII redaction, safety blocking, side-effect confirmation metadata).
-- Standardized guardrail event payloads in workflow runtime.
-- Defer frontend parser updates to M4.5.
+Fix current backend test regressions in AI chat test suite:
+- Resolve Nest testing DI failure in `ai-chat.controller.integration.spec.ts` caused by `UserThrottlerGuard` dependencies.
+- Resolve fallback intent expectation mismatch in `intent-controller.service.spec.ts` for Jira phrasing.
 
 ## Plan
-1. Add shared backend guardrail service
-- Create `AiResponseGuardrailService` for:
-  - JSON leak detection/repair metadata
-  - PII redaction
-  - safety block checks
-  - side-effect confirmation decision
+1. Stabilize AI chat controller integration test module
+- Update `backend/src/ai-chat/ai-chat.controller.integration.spec.ts` test module providers to stub `UserThrottlerGuard` with a minimal `canActivate` mock.
+- Keep test behavior focused on SSE envelope assertions and avoid pulling throttler module wiring into this integration test.
 
-2. Apply guardrails in workflow runtime
-- In `WorkflowRunService`, process workflow outputs through the guardrail service before completion.
-- Emit standardized `guardrail` events with `gate`, `action`, `reason`, `details`.
-- Preserve current workflow behavior while annotating metadata.
+2. Make fallback intent heuristics deterministic for Jira generation phrasing
+- Update `backend/src/ai-chat/intent-controller.service.ts` fallback rule ordering so Jira-generation keywords are evaluated before coverage keywords.
+- This preserves existing coverage behavior while ensuring messages containing both `jira` and `coverage`-adjacent terms still resolve to `jira_generation` when explicitly requesting generation from Jira.
 
-3. Apply guardrails in AI chat final outputs
-- In `AiChatService`, normalize + gate final assembled assistant reply in:
-  - `sendMessageStream`
-  - `resumeMessageStream`
-  - `regenerateMessage`
-- Persist normalized text in stored assistant message content.
+3. Validate
+- Run `npm run test` in `backend/` and confirm the previously failing tests pass.
 
-4. Envelope every SSE event (backend)
-- Update:
-  - `AiChatController` SSE writers
-  - `WorkflowsController` SSE writer
-- Wrap every event payload with `{ data, meta, error? }`.
-
-5. Tracker update
-- Update `execution_plan.md` M4 progress and note FE defer to M4.5.
-- Update `task.md` with implementation and verification status.
-
-## Validation
-- Run focused backend checks if possible.
-- If build/tests are blocked by baseline environment issues, record blockers explicitly in `task.md`.
+## Expected Impact
+- No production API contract changes.
+- Test-only DI setup improvement plus internal fallback heuristic ordering fix.
