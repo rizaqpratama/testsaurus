@@ -208,11 +208,18 @@ Completed now:
   - invalid entrypoint rejection
   - `jira_generation` pass and guardrail block paths
 - Frontend API tests cover page generation routes via `/workflows/run`.
+- Backend integration-style coverage added for stream envelope contracts:
+  - AI chat controller SSE envelope (`ai_chat_stream`) for message and resume flows (success + error)
+  - Workflow controller SSE envelope (`workflow_stream`) for run stream flow
+- Backend integration-style AI chat tests added for switch-policy behavior:
+  - risky switch confirmation path persists `pendingAction`
+  - stay/hysteresis path preserves stable lane and avoids forced switch
+- Backend workflow tests expanded for:
+  - prompt snapshot determinism across equivalent activations
+  - final guardrail event persistence shape
 
 Remaining:
-- Full switch-policy tests are missing.
-- Prompt determinism tests are missing.
-- Guardrail envelope compliance tests are missing.
+- Additional switch-policy permutations can still be added (multi-turn thrash and margin regression matrix).
 - Frontend panel/run-inspector coverage is missing.
 
 ## 9. Delivery Order

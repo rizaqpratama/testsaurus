@@ -203,4 +203,52 @@ describe('WorkflowRunService', () => {
       promptTemplateKey: 'generation',
     }));
   });
+
+  it('returns deterministic promptSnapshot for equivalent workflow input', async () => {
+    const req = {
+      workflowType: 'test_case_generation' as const,
+      entrypoint: 'chat' as const,
+      actorUserId: 10,
+      projectId: 99,
+      input: { acText: 'Given user logs in' },
+    };
+
+    const runA = await service.run(req);
+    const runB = await service.run(req);
+
+    expect(runA.status).toBe('completed');
+    expect(runB.status).toBe('completed');
+    expect((runA.result as any).promptSnapshot).toEqual((runB.result as any).promptSnapshot);
+  });
+
+  it('persists guardrail event payload when final policy emits guardrails', async () => {
+    guardrails.processText.mockReturnValueOnce({
+      text: 'sanitized',
+      blocked: false,
+      events: [
+        {
+          gate: 'safety',
+          action: 'allow',
+          reason: 'clean',
+        },
+      ],
+    });
+
+    const result = await service.run({
+      workflowType: 'test_case_generation',
+      entrypoint: 'chat',
+      actorUserId: 10,
+      projectId: 99,
+      input: { acText: 'Given user logs in' },
+    });
+
+    expect(result.status).toBe('completed');
+    expect(eventRepo.save).toHaveBeenCalledWith(expect.objectContaining({
+      type: 'guardrail',
+      payload: expect.objectContaining({
+        gate: 'safety',
+        action: 'allow',
+      }),
+    }));
+  });
 });
