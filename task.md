@@ -1,14 +1,27 @@
 # task.md
 
 ## Completed
-- Removed MiniMax as a supported LLM provider across shared types, backend provider registry, and backend model factory logic.
-- Removed MiniMax-specific secret field usage (`minimaxGroupId`) from backend DTO/service flows.
-- Removed MiniMax-specific API typings and UI form fields/validation from frontend admin and personal LLM model pages.
-- Removed MiniMax environment variable examples from root and backend `.env.example` files.
+- Added `implementation_plan.md` for M2 execution scope and validation steps.
+- Wired chat workflow lifecycle state in `backend/src/ai-chat/ai-chat.service.ts`:
+  - persist `activeWorkflowRunId` when `test_case_generation` workflow run returns a run id
+  - clear `activeWorkflowRunId` on both terminal branches (`failed` and `completed`) before returning to client
+- Expanded switch-policy regression coverage in `backend/src/ai-chat/intent-controller.service.spec.ts`:
+  - safe high-confidence intent change triggers `auto_switch`
+  - low confidence margin over current intent triggers hysteresis `stay`
+- Implemented M3 DB-first metadata and governance surface:
+  - added workflow metadata entities/tables for definitions, nodes, edges, and node prompt bindings
+  - added migration `1751000000000-CreateWorkflowMetadataTables` with seed data for current workflows
+  - added `WorkflowMetadataService` and wired runtime to prefer DB metadata with registry fallback
+  - upgraded prompt snapshot resolver with deterministic `{{var}}` interpolation
+  - added replay metadata API: `GET /api/v1/workflows/runs/:runId/replay-metadata`
+  - added prompt usage API: `GET /api/v1/admin/prompts/where-used/:templateKey`
+  - added shared interfaces for prompt usage and replay metadata payloads
 
 ## Verification
-- `rg -n "minimax|MiniMax|MINIMAX" backend shared frontend .env.example backend/.env.example` returns no matches.
-- Backend build passes: `npm.cmd run build --workspace=backend`.
+- Attempted: `npm.cmd run test --workspace=backend -- intent-controller.service.spec.ts workflow-run.service.spec.ts`
+- Blocked in current environment: `vitest` executable is not available (`'vitest' is not recognized as an internal or external command`).
+- Attempted: `npm.cmd run build --workspace=backend`
+- Blocked by existing workspace/tooling/type issues unrelated to this M3 change set (missing `vitest` type deps, missing langchain modules, shared export mismatches already present in baseline).
 
 ## Notes
-- Existing persisted model cards with provider value `minimax` are now unsupported and should be migrated/deleted if present.
+- `activeWorkflowRunId` lifecycle updates are currently applied to the chat `test_case_generation` workflow branch, which is the active unified chat workflow path.

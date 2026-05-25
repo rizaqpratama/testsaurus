@@ -6,6 +6,8 @@ import { PromptTemplatesService } from './prompt-templates.service';
 import { PromptVersion } from './prompt-version.entity';
 import { PromptBlock } from './prompt-block.entity';
 import { BASE_SKILL, PROMPT_SKILLS, PROMPT_VERSION } from '../ai-chat/prompt-skills';
+import { WorkflowDefinitionEntity } from '../workflows/entities/workflow-definition.entity';
+import { WorkflowNodePromptBindingEntity } from '../workflows/entities/workflow-node-prompt-binding.entity';
 
 const makeVersion = (overrides: Partial<PromptVersion> = {}): PromptVersion =>
   ({ id: 1, label: PROMPT_VERSION, isActive: true, blocks: [], createdAt: new Date(), updatedAt: new Date(), ...overrides } as PromptVersion);
@@ -35,6 +37,12 @@ describe('PromptTemplatesService', () => {
   const dataSource = {
     transaction: vi.fn(),
   };
+  const workflowDefinitionRepo = {
+    find: vi.fn(),
+  };
+  const bindingRepo = {
+    find: vi.fn(),
+  };
 
   beforeEach(async () => {
     vi.clearAllMocks();
@@ -44,6 +52,8 @@ describe('PromptTemplatesService', () => {
         PromptTemplatesService,
         { provide: getRepositoryToken(PromptVersion), useValue: versionRepo },
         { provide: getRepositoryToken(PromptBlock), useValue: blockRepo },
+        { provide: getRepositoryToken(WorkflowDefinitionEntity), useValue: workflowDefinitionRepo },
+        { provide: getRepositoryToken(WorkflowNodePromptBindingEntity), useValue: bindingRepo },
         { provide: DataSource, useValue: dataSource },
       ],
     }).compile();

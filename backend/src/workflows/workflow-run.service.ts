@@ -6,6 +6,7 @@ import { JiraService } from '../jira/jira.service';
 import { PromptTemplatesService } from '../prompt-templates/prompt-templates.service';
 import { PROMPT_VERSION } from '../ai-chat/prompt-skills';
 import { WorkflowRegistryService } from './workflow-registry.service';
+import { WorkflowMetadataService } from './workflow-metadata.service';
 import { WorkflowRun } from './entities/workflow-run.entity';
 import { WorkflowRunEventEntity } from './entities/workflow-run-event.entity';
 import { WorkflowRunNodeExecution } from './entities/workflow-run-node-execution.entity';
@@ -18,6 +19,7 @@ export class WorkflowRunService {
     private readonly jiraService: JiraService,
     private readonly promptTemplates: PromptTemplatesService,
     private readonly registry: WorkflowRegistryService,
+    private readonly workflowMetadata: WorkflowMetadataService,
     @InjectRepository(WorkflowRun)
     private readonly runRepo: Repository<WorkflowRun>,
     @InjectRepository(WorkflowRunEventEntity)
@@ -97,13 +99,29 @@ export class WorkflowRunService {
     return run;
   }
 
+  async getRunReplayMetadata(runId: number) {
+    const run = await this.getRun(runId);
+    const [events, nodeExecutions] = await Promise.all([
+      this.eventRepo.find({ where: { runId }, order: { createdAt: 'ASC' } }),
+      this.nodeExecRepo.find({ where: { runId }, order: { createdAt: 'ASC' } }),
+    ]);
+    return { run, events, nodeExecutions };
+  }
+
   private async executeWorkflow<TInput>(runId: number, req: WorkflowRunRequest<TInput>): Promise<Record<string, unknown>> {
     const def = this.registry.getDefinition(req.workflowType);
-    if (!def.entrypoints.includes(req.entrypoint)) {
+    const metadata = await this.workflowMetadata.getWorkflowMetadata(req.workflowType);
+    const entrypoints = metadata?.entrypoints?.length ? metadata.entrypoints : def.entrypoints;
+    const defaultPromptBlocks = metadata?.defaultPromptBlocks?.length ? metadata.defaultPromptBlocks : def.defaultPromptBlocks;
+    const nodePromptBindings = Object.keys(metadata?.nodePromptBindings ?? {}).length
+      ? metadata!.nodePromptBindings
+      : def.nodePromptBindings;
+
+    if (!entrypoints.includes(req.entrypoint)) {
       throw new BadRequestException(`Entrypoint "${req.entrypoint}" is not allowed for workflow "${req.workflowType}"`);
     }
     const parsedInput = def.inputSchema.parse((req.input as Record<string, unknown>) ?? {});
-    const promptSnapshot = await this.resolvePromptSnapshot(def.defaultPromptBlocks, def.nodePromptBindings);
+    const promptSnapshot = await this.resolvePromptSnapshot(defaultPromptBlocks, nodePromptBindings, parsedInput as Record<string, unknown>);
 
     const input = parsedInput as Record<string, unknown>;
     if (req.workflowType === 'test_case_generation') {
@@ -311,25 +329,47 @@ export class WorkflowRunService {
     return { ok: true, promptSnapshot };
   }
 
-  private async resolvePromptSnapshot(blocks: string[], bindings: Record<string, string>): Promise<ResolvedPromptSnapshot[]> {
+  private async resolvePromptSnapshot(
+    blocks: string[],
+    bindings: Record<string, string>,
+    input: Record<string, unknown>,
+  ): Promise<ResolvedPromptSnapshot[]> {
     const active = await this.promptTemplates.getActiveBlocks();
     const list: ResolvedPromptSnapshot[] = [];
+    const inherited = ['base', 'core']
+      .map((k) => active?.[k])
+      .filter((v): v is string => typeof v === 'string' && v.length > 0)
+      .join('\n\n');
+    const workflowScoped = blocks
+      .filter((k) => k !== 'base' && k !== 'core')
+      .map((k) => active?.[k])
+      .filter((v): v is string => typeof v === 'string' && v.length > 0)
+      .join('\n\n');
+    const vars: Record<string, string> = {};
+    for (const [k, v] of Object.entries(input)) {
+      if (typeof v === 'string' || typeof v === 'number' || typeof v === 'boolean') {
+        vars[k] = String(v);
+      }
+    }
 
     for (const [nodeKey, templateKey] of Object.entries(bindings)) {
-      const base = blocks
-        .map((k) => active?.[k])
-        .filter((v): v is string => typeof v === 'string' && v.length > 0)
-        .join('\n\n');
       const nodeTemplate = active?.[templateKey] ?? '';
+      const combined = [nodeTemplate, inherited, workflowScoped].filter(Boolean).join('\n\n');
       list.push({
         nodeKey,
         templateKey,
         promptVersionLabel: PROMPT_VERSION,
-        resolvedText: [base, nodeTemplate].filter(Boolean).join('\n\n'),
+        resolvedText: this.interpolatePrompt(combined, vars),
       });
     }
 
     return list;
+  }
+
+  private interpolatePrompt(text: string, vars: Record<string, string>): string {
+    return text.replace(/\{\{\s*([a-zA-Z0-9_]+)\s*\}\}/g, (full, key: string) => {
+      return Object.prototype.hasOwnProperty.call(vars, key) ? vars[key] : full;
+    });
   }
 
   private async persistEvent(event: WorkflowRunEvent): Promise<void> {

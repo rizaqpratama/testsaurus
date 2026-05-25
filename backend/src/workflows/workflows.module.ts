@@ -6,19 +6,32 @@ import { PromptTemplatesModule } from '../prompt-templates/prompt-templates.modu
 import { WorkflowRun } from './entities/workflow-run.entity';
 import { WorkflowRunEventEntity } from './entities/workflow-run-event.entity';
 import { WorkflowRunNodeExecution } from './entities/workflow-run-node-execution.entity';
+import { WorkflowDefinitionEntity } from './entities/workflow-definition.entity';
+import { WorkflowNodeEntity } from './entities/workflow-node.entity';
+import { WorkflowEdgeEntity } from './entities/workflow-edge.entity';
+import { WorkflowNodePromptBindingEntity } from './entities/workflow-node-prompt-binding.entity';
 import { WorkflowRunService } from './workflow-run.service';
 import { WorkflowRegistryService } from './workflow-registry.service';
+import { WorkflowMetadataService } from './workflow-metadata.service';
 import { WorkflowsController } from './workflows.controller';
 
 @Module({
   imports: [
-    TypeOrmModule.forFeature([WorkflowRun, WorkflowRunEventEntity, WorkflowRunNodeExecution]),
+    TypeOrmModule.forFeature([
+      WorkflowRun,
+      WorkflowRunEventEntity,
+      WorkflowRunNodeExecution,
+      WorkflowDefinitionEntity,
+      WorkflowNodeEntity,
+      WorkflowEdgeEntity,
+      WorkflowNodePromptBindingEntity,
+    ]),
     forwardRef(() => AiGenerationModule),
     JiraModule,
     PromptTemplatesModule,
   ],
-  providers: [WorkflowRunService, WorkflowRegistryService],
+  providers: [WorkflowRunService, WorkflowRegistryService, WorkflowMetadataService],
   controllers: [WorkflowsController],
-  exports: [WorkflowRunService, WorkflowRegistryService],
+  exports: [WorkflowRunService, WorkflowRegistryService, WorkflowMetadataService],
 })
 export class WorkflowsModule {}

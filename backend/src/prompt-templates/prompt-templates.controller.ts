@@ -61,4 +61,9 @@ export class PromptTemplatesController {
   deleteVersion(@Param('id', ParseIntPipe) id: number) {
     return this.service.deleteVersion(id);
   }
+
+  @Get('where-used/:templateKey')
+  whereUsed(@Param('templateKey') templateKey: string) {
+    return this.service.findWhereUsed(templateKey);
+  }
 }

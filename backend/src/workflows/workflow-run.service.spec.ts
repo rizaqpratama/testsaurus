@@ -24,6 +24,9 @@ describe('WorkflowRunService', () => {
     getActiveBlocks: vi.fn(),
   } as any;
   const registry = new WorkflowRegistryService();
+  const workflowMetadata = {
+    getWorkflowMetadata: vi.fn(),
+  } as any;
 
   const runRepo = makeRepo();
   const eventRepo = makeRepo();
@@ -34,6 +37,7 @@ describe('WorkflowRunService', () => {
     jiraService,
     promptTemplates,
     registry,
+    workflowMetadata,
     runRepo as any,
     eventRepo as any,
     nodeExecRepo as any,
@@ -48,11 +52,13 @@ describe('WorkflowRunService', () => {
     nodeExecRepo.save.mockResolvedValue(undefined);
     runRepo.manager.query.mockResolvedValue([]);
     promptTemplates.getActiveBlocks.mockResolvedValue({
+      base: 'base',
       core: 'core',
       generation: 'gen',
       knowledge: 'know',
       editing: 'edit',
     });
+    workflowMetadata.getWorkflowMetadata.mockResolvedValue(null);
     aiGeneration.generateFromAC.mockResolvedValue({ proposals: [], suggestedBackground: null });
     aiGeneration.generateFromJira.mockResolvedValue({
       ticket: { id: 'PROJ-1', summary: 'x', acceptanceCriteria: null, url: 'u' },
@@ -170,5 +176,27 @@ describe('WorkflowRunService', () => {
     expect(result.status).toBe('completed');
     expect((result.result as any).requiresConfirmation).toBe(true);
     expect((result.result as any).plan.length).toBeGreaterThan(0);
+  });
+
+  it('uses DB metadata bindings when available', async () => {
+    workflowMetadata.getWorkflowMetadata.mockResolvedValue({
+      workflowType: 'test_case_generation',
+      riskLevel: 'safe',
+      entrypoints: ['chat', 'page:ai_generate'],
+      defaultPromptBlocks: ['core', 'generation'],
+      nodePromptBindings: { generate: 'generation' },
+    });
+
+    await service.run({
+      workflowType: 'test_case_generation',
+      entrypoint: 'chat',
+      actorUserId: 10,
+      projectId: 99,
+      input: { acText: 'Given user logs in' },
+    });
+
+    expect(nodeExecRepo.save).toHaveBeenCalledWith(expect.objectContaining({
+      promptTemplateKey: 'generation',
+    }));
   });
 });

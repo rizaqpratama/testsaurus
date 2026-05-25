@@ -322,6 +322,18 @@ export interface WorkflowRunEvent {
   payload: Record<string, unknown>;
 }
 
+export interface WorkflowPromptUsageItem {
+  workflowType: string;
+  nodeKey: string;
+  promptTemplateKey: string;
+}
+
+export interface WorkflowRunReplayMetadata {
+  run: Record<string, unknown>;
+  events: Record<string, unknown>[];
+  nodeExecutions: Record<string, unknown>[];
+}
+
 export interface ProjectBackupValidationResult {
   schemaVersion: number;
   sourceProjectName: string;

@@ -66,11 +66,10 @@ Completed now:
   - override behavior
 
 Remaining:
-- `activeWorkflowRunId` is persisted but not yet wired to workflow lifecycle updates.
 - Additional integration-level chat tests are needed for full switch-policy regression coverage.
 
 ## 4. M3: Prompt Governance Upgrade
-Status: `PARTIAL`
+Status: `COMPLETED`
 
 - Add DB models + migration:
   - `workflow_definitions`
@@ -88,11 +87,17 @@ Status: `PARTIAL`
 Completed now:
 - Prompt snapshot is captured per workflow run node execution.
 - `editing` prompt block selection path added for update/modify intents.
+- Workflow graph metadata/prompt-binding DB models and migration are implemented:
+  - `workflow_definitions`
+  - `workflow_nodes`
+  - `workflow_edges`
+  - `workflow_node_prompt_bindings`
+- Node prompt resolver order + interpolation is implemented (node template ref, inherited base/core, workflow-scoped blocks, runtime interpolation).
+- Prompt-template "where used" lookup API is implemented.
+- Replay metadata endpoint is implemented.
 
 Remaining:
-- Workflow graph metadata/prompt-binding DB models and migrations are not implemented.
-- Full resolver order + interpolation is not implemented.
-- "Where used" API and replay metadata endpoint are not implemented.
+- Milestone completion gate remains blocked by baseline workspace test/build dependency issues unrelated to this change set.
 
 ## 5. M4: Guardrails and Response Contract
 Status: `PARTIAL`

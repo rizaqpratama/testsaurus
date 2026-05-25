@@ -64,4 +64,10 @@ export class WorkflowsController {
   getRun(@Param('runId', ParseIntPipe) runId: number) {
     return this.workflowRunService.getRun(runId);
   }
+
+  @Get('runs/:runId/replay-metadata')
+  @ApiOperation({ summary: 'Fetch workflow run replay metadata (run, node executions, events)' })
+  getRunReplayMetadata(@Param('runId', ParseIntPipe) runId: number) {
+    return this.workflowRunService.getRunReplayMetadata(runId);
+  }
 }

@@ -72,4 +72,67 @@ describe('IntentControllerService', () => {
     expect(decision.intent).toBe('automation_task');
     expect(decision.switchType).toBe('auto_switch');
   });
+
+  it('auto-switches on safe high-confidence intent change', async () => {
+    llmModelCards.isChatLlmAvailable.mockResolvedValue(true);
+    llmModelCards.resolveForChat.mockResolvedValue({ useFallbackGemini: false, card: { provider: 'openai' } });
+    const invoke = vi.fn().mockResolvedValue({
+      content: JSON.stringify({
+        intent: 'test_case_generation',
+        mode: 'workflow',
+        confidence: 0.95,
+        riskLevel: 'safe',
+        reason: 'clear request',
+      }),
+    });
+    llmFactory.createChatModel.mockReturnValue({ invoke });
+
+    const decision = await service.decide(
+      {
+        message: 'Generate test cases from this AC',
+        session: { id: 1 } as any,
+        userId: 1,
+      },
+      {
+        activeIntent: 'assistant_help',
+        lastStableIntent: 'assistant_help',
+        intentHistory: [{ intent: 'assistant_help', confidence: 0.6, at: new Date().toISOString() }],
+      },
+    );
+
+    expect(decision.intent).toBe('test_case_generation');
+    expect(decision.switchType).toBe('auto_switch');
+  });
+
+  it('keeps current stable intent when confidence margin over current is too small', async () => {
+    llmModelCards.isChatLlmAvailable.mockResolvedValue(true);
+    llmModelCards.resolveForChat.mockResolvedValue({ useFallbackGemini: false, card: { provider: 'openai' } });
+    const invoke = vi.fn().mockResolvedValue({
+      content: JSON.stringify({
+        intent: 'coverage_analysis',
+        mode: 'workflow',
+        confidence: 0.79,
+        riskLevel: 'safe',
+        reason: 'possible match',
+      }),
+    });
+    llmFactory.createChatModel.mockReturnValue({ invoke });
+
+    const decision = await service.decide(
+      {
+        message: 'check coverage maybe',
+        session: { id: 1 } as any,
+        userId: 1,
+      },
+      {
+        activeIntent: 'test_case_generation',
+        lastStableIntent: 'test_case_generation',
+        intentHistory: [{ intent: 'test_case_generation', confidence: 0.74, at: new Date().toISOString() }],
+      },
+    );
+
+    expect(decision.intent).toBe('test_case_generation');
+    expect(decision.switchType).toBe('stay');
+    expect(decision.reason).toContain('hysteresis');
+  });
 });

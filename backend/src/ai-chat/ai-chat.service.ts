@@ -656,7 +656,11 @@ export class AiChatService {
           projectId: session.projectId,
           sessionId,
         });
+        nextIntentState.activeWorkflowRunId = workflowResult.runId;
+        await this.persistIntentState(sessionId, nextIntentState);
         if (workflowResult.status === 'failed') {
+          nextIntentState.activeWorkflowRunId = null;
+          await this.persistIntentState(sessionId, nextIntentState);
           yield { type: 'error', data: { message: workflowResult.error ?? 'Workflow failed' } };
           return;
         }
@@ -686,6 +690,8 @@ export class AiChatService {
         const reply = pendingProposals
           ? `Prepared ${pendingProposals.proposals.length} proposals for review.`
           : 'Test case generation completed.';
+        nextIntentState.activeWorkflowRunId = null;
+        await this.persistIntentState(sessionId, nextIntentState);
         const assistantMsg = await this.messageRepo.save(this.messageRepo.create({
           sessionId,
           role: 'assistant',
