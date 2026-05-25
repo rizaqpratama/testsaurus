@@ -176,10 +176,20 @@ Remaining:
   - recommended next action (`none` | `update` | `create`)
 
 ## 7. M6: UX and Onboarding Alignment
-Status: `PENDING`
+Status: `COMPLETED`
 
 - Update AI welcome copy to teach two lanes (Quick help vs Workflows).
 - Add examples mapped to intent labels for classifier reliability.
+
+Completed now:
+- Frontend AI empty-state onboarding copy now explains two lanes explicitly:
+  - `Quick help` for read-only guidance
+  - `Workflows` for execution tasks (generation, coverage, Jira, automation planning)
+- Frontend suggested prompts were updated to lane-labeled examples aligned with intent labels.
+- Chat input placeholder now reflects the two-lane request style.
+- Backend intent-classifier prompt now includes explicit intent-labeled examples for all supported intents.
+- Fallback intent heuristics expanded to classify `coverage_analysis` and `jira_generation` directly from lane-style user phrasing.
+- Intent controller tests were extended for new fallback routing examples.
 
 ## 8. M7: Test and Regression Matrix
 Status: `PARTIAL`

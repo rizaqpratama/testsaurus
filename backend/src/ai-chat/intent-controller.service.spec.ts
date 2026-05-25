@@ -135,4 +135,32 @@ describe('IntentControllerService', () => {
     expect(decision.switchType).toBe('stay');
     expect(decision.reason).toContain('hysteresis');
   });
+
+  it('maps workflow coverage phrasing to coverage_analysis in fallback heuristics', async () => {
+    const decision = await service.decide(
+      {
+        message: 'workflow: check coverage for checkout flow',
+        session: { id: 1 } as any,
+        userId: 1,
+      },
+      { activeIntent: 'assistant_help', lastStableIntent: 'assistant_help' },
+    );
+
+    expect(decision.intent).toBe('coverage_analysis');
+    expect(decision.mode).toBe('workflow');
+  });
+
+  it('maps workflow jira phrasing to jira_generation in fallback heuristics', async () => {
+    const decision = await service.decide(
+      {
+        message: 'workflow: generate test cases from Jira PROJ-123',
+        session: { id: 1 } as any,
+        userId: 1,
+      },
+      { activeIntent: 'assistant_help', lastStableIntent: 'assistant_help' },
+    );
+
+    expect(decision.intent).toBe('jira_generation');
+    expect(decision.mode).toBe('workflow');
+  });
 });

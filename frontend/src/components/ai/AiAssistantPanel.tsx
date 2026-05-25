@@ -227,7 +227,7 @@ export default function AiAssistantPanel() {
                 {chat.messages.length === 0 && !chat.loading && (
                   <div className="flex flex-col gap-3">
                     <p className="pt-2 text-center text-[13px] text-[var(--muted-foreground)]">
-                      I can search test cases, improve existing ones with your approval, check coverage, suggest test runs, and generate new test cases from AC or Jira tickets.
+                      Use two lanes: Quick help for read-only guidance and Workflows for execution tasks like test generation, coverage analysis, Jira generation, and automation planning.
                     </p>
                     <div className="mt-1 flex flex-col gap-1.5">
                       {SUGGESTED_PROMPTS.map((prompt) => (
@@ -452,7 +452,7 @@ export default function AiAssistantPanel() {
                       value={chat.input}
                       onChange={(event) => chat.setInput(event.target.value)}
                       onKeyDown={chat.handleKeyDown}
-                      placeholder={chat.interruptedSession ? 'Review the proposals above before continuing…' : 'Ask anything or paste AC to generate test cases…'}
+                      placeholder={chat.interruptedSession ? 'Review the proposals above before continuing…' : 'Quick help or Workflow request…'}
                       disabled={chat.loading || !!chat.interruptedSession || sessions.newChatSessionPending}
                       className="max-h-24 w-full resize-none overflow-y-auto border-none bg-transparent pb-2 text-sm leading-5 text-[var(--foreground)] outline-none placeholder:text-[var(--muted-foreground)]"
                       style={{ height: '20px' }}

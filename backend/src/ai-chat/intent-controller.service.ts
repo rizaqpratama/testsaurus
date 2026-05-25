@@ -93,6 +93,13 @@ export class IntentControllerService {
       '- tolerate typos and indirect phrasing.',
       '- assistant_help for explanations/how-to/usage guidance.',
       '- automation_task for operational/bulk/change-run intents.',
+      'Examples:',
+      '- "How do I use this page?" => assistant_help, simple, safe',
+      '- "Where do I configure Jira credentials?" => assistant_help, simple, safe',
+      '- "Generate test cases from this AC" => test_case_generation, workflow, safe',
+      '- "Generate test cases from Jira PROJ-123" => jira_generation, workflow, safe',
+      '- "Check coverage for checkout flow" => coverage_analysis, workflow, safe',
+      '- "Create an automation plan for release regression" => automation_task, workflow, side_effect',
       '',
       `Path: ${input.pathname ?? ''}`,
       `Recent: ${(input.recentMessages ?? []).join(' | ')}`,
@@ -174,7 +181,32 @@ export class IntentControllerService {
       };
     }
 
-    const wantsGeneration = ['generate', 'acceptance criteria', 'ac ', 'jira', 'ticket', 'test case', 'buat test case', 'generate testcase'].some((k) => text.includes(k));
+    const wantsCoverage = ['coverage', 'cakupan', 'uncovered', 'gap coverage', 'check coverage'].some((k) => text.includes(k));
+    if (wantsCoverage) {
+      return {
+        intent: 'coverage_analysis',
+        mode: 'workflow',
+        confidence: 0.78,
+        riskLevel: 'safe',
+        switchType: 'stay',
+        reason: 'coverage keywords (fallback)',
+      };
+    }
+
+    const wantsJiraGeneration = ['jira', 'ticket', 'story'].some((k) => text.includes(k))
+      && ['generate', 'test case', 'buat test case', 'testcase'].some((k) => text.includes(k));
+    if (wantsJiraGeneration) {
+      return {
+        intent: 'jira_generation',
+        mode: 'workflow',
+        confidence: 0.79,
+        riskLevel: 'safe',
+        switchType: 'stay',
+        reason: 'jira generation keywords (fallback)',
+      };
+    }
+
+    const wantsGeneration = ['generate', 'acceptance criteria', 'ac ', 'test case', 'buat test case', 'generate testcase'].some((k) => text.includes(k));
     if (wantsGeneration) {
       return {
         intent: 'test_case_generation',

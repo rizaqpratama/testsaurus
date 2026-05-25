@@ -157,7 +157,7 @@ describe('AiAssistantPanel', () => {
     });
     fireEvent.click(screen.getByText('+ New'));
     await waitFor(() => {
-      expect(screen.getByText('How do I use this page?')).toBeTruthy();
+      expect(screen.getByText('Quick help: How do I use this page?')).toBeTruthy();
     });
   });
 
@@ -169,9 +169,9 @@ describe('AiAssistantPanel', () => {
     });
     fireEvent.click(screen.getByText('+ New'));
     await waitFor(() => {
-      expect(screen.getByText('How do I use this page?')).toBeTruthy();
+      expect(screen.getByText('Quick help: How do I use this page?')).toBeTruthy();
     });
-    fireEvent.click(screen.getByText('How do I use this page?'));
+    fireEvent.click(screen.getByText('Quick help: How do I use this page?'));
     await waitFor(() => {
       expect(mockStreamMessage).toHaveBeenCalled();
     });
