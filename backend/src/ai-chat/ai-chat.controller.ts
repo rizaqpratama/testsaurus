@@ -152,8 +152,17 @@ export class AiChatController {
     res.setHeader('X-Accel-Buffering', 'no');
     res.flushHeaders();
 
-    const write = (eventType: string, data: unknown) => {
-      res.write(`event: ${eventType}\ndata: ${JSON.stringify(data)}\n\n`);
+    const write = (eventType: string, data: unknown, error?: string) => {
+      const envelope = {
+        data,
+        meta: {
+          timestamp: new Date().toISOString(),
+          lane: 'ai_chat_stream',
+          eventType,
+        },
+        ...(error ? { error } : {}),
+      };
+      res.write(`event: ${eventType}\ndata: ${JSON.stringify(envelope)}\n\n`);
     };
 
     try {
@@ -162,7 +171,7 @@ export class AiChatController {
         if (typeof (res as any).flush === 'function') (res as any).flush();
       }
     } catch (err: any) {
-      write('error', { message: err?.message ?? 'Stream error' });
+      write('error', { message: err?.message ?? 'Stream error' }, err?.message ?? 'Stream error');
     } finally {
       res.end();
     }
@@ -241,8 +250,17 @@ export class AiChatController {
     res.setHeader('X-Accel-Buffering', 'no');
     res.flushHeaders();
 
-    const write = (eventType: string, data: unknown) => {
-      res.write(`event: ${eventType}\ndata: ${JSON.stringify(data)}\n\n`);
+    const write = (eventType: string, data: unknown, error?: string) => {
+      const envelope = {
+        data,
+        meta: {
+          timestamp: new Date().toISOString(),
+          lane: 'ai_chat_stream',
+          eventType,
+        },
+        ...(error ? { error } : {}),
+      };
+      res.write(`event: ${eventType}\ndata: ${JSON.stringify(envelope)}\n\n`);
     };
 
     try {
@@ -251,7 +269,7 @@ export class AiChatController {
         if (typeof (res as any).flush === 'function') (res as any).flush();
       }
     } catch (err: any) {
-      write('error', { message: err?.message ?? 'Resume stream error' });
+      write('error', { message: err?.message ?? 'Resume stream error' }, err?.message ?? 'Resume stream error');
     } finally {
       res.end();
     }

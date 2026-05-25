@@ -109,11 +109,14 @@ Status: `PARTIAL`
 
 Completed now:
 - Guardrail event emission exists in workflow runtime (`jira_generation` quality gate).
+- SSE payloads are now enveloped on backend streams (chat + workflows).
+- Backend JSON-leak/PII/safety guardrail service is implemented and applied to final workflow/chat outputs.
+- Workflow guardrail events are standardized with `gate`, `action`, `reason`, `details`.
+- Side-effect confirmation guardrail metadata is emitted in final workflow policy pass.
 
 Remaining:
-- Unified envelope standardization across lanes is not done.
-- JSON-leak repair/normalizer is not done.
-- Final safety/PII/side-effect policy gate is not done.
+- Frontend stream/event parser migration is deferred to M4.5.
+- End-to-end verification remains blocked by baseline workspace dependency/type issues.
 
 ## 6. M5: Visualizer MVP Backend + Frontend
 Status: `PENDING`

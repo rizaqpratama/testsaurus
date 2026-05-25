@@ -23,6 +23,7 @@ import { PromptTemplatesModule } from '../prompt-templates/prompt-templates.modu
 import { StorageModule } from '../storage/storage.module';
 import { WorkflowsModule } from '../workflows/workflows.module';
 import { IntentControllerService } from './intent-controller.service';
+import { AiResponseGuardrailService } from '../common/services/ai-response-guardrail.service';
 
 @Module({
   imports: [
@@ -41,7 +42,7 @@ import { IntentControllerService } from './intent-controller.service';
     StorageModule,
     WorkflowsModule,
   ],
-  providers: [AiChatService, AppManualService, PromptComposerService, ChatGraphService, IntentControllerService],
+  providers: [AiChatService, AppManualService, PromptComposerService, ChatGraphService, IntentControllerService, AiResponseGuardrailService],
   controllers: [AiChatController],
 })
 export class AiChatModule {}

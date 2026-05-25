@@ -11,6 +11,7 @@ import { WorkflowRun } from './entities/workflow-run.entity';
 import { WorkflowRunEventEntity } from './entities/workflow-run-event.entity';
 import { WorkflowRunNodeExecution } from './entities/workflow-run-node-execution.entity';
 import { ResolvedPromptSnapshot, WorkflowRunEvent, WorkflowRunRequest, WorkflowRunResult } from './types/workflow.types';
+import { AiResponseGuardrailService, GuardrailEventPayload } from '../common/services/ai-response-guardrail.service';
 
 @Injectable()
 export class WorkflowRunService {
@@ -20,6 +21,7 @@ export class WorkflowRunService {
     private readonly promptTemplates: PromptTemplatesService,
     private readonly registry: WorkflowRegistryService,
     private readonly workflowMetadata: WorkflowMetadataService,
+    private readonly guardrails: AiResponseGuardrailService,
     @InjectRepository(WorkflowRun)
     private readonly runRepo: Repository<WorkflowRun>,
     @InjectRepository(WorkflowRunEventEntity)
@@ -65,9 +67,18 @@ export class WorkflowRunService {
 
     try {
       const result = await this.executeWorkflow(run.id, req);
-      await this.runRepo.update(run.id, { status: 'completed', result: result as Record<string, unknown> });
-      await this.persistEvent({ type: 'result', runId: run.id, timestamp: new Date().toISOString(), payload: result as Record<string, unknown> });
-      return { runId: run.id, workflowType: req.workflowType, status: 'completed', result: result as TResult };
+      const guarded = this.applyFinalPolicyToResult(result as Record<string, unknown>, req.workflowType);
+      for (const guardrail of guarded.events) {
+        await this.persistEvent({
+          type: 'guardrail',
+          runId: run.id,
+          timestamp: new Date().toISOString(),
+          payload: guardrail as unknown as Record<string, unknown>,
+        });
+      }
+      await this.runRepo.update(run.id, { status: 'completed', result: guarded.result });
+      await this.persistEvent({ type: 'result', runId: run.id, timestamp: new Date().toISOString(), payload: guarded.result });
+      return { runId: run.id, workflowType: req.workflowType, status: 'completed', result: guarded.result as unknown as TResult };
     } catch (error: any) {
       await this.runRepo.update(run.id, { status: 'failed', error: error?.message ?? 'Workflow failed' });
       await this.persistEvent({
@@ -163,7 +174,12 @@ export class WorkflowRunService {
         type: 'guardrail',
         runId,
         timestamp: new Date().toISOString(),
-        payload: quality,
+        payload: {
+          gate: 'jira_quality',
+          action: quality.readiness === 'NOT_READY' || quality.generationMode === 'BLOCKED' ? 'block' : 'allow',
+          reason: `Jira quality readiness=${quality.readiness} mode=${quality.generationMode}`,
+          details: quality,
+        },
       });
       if (quality.readiness === 'NOT_READY' || quality.generationMode === 'BLOCKED') {
         const questions = quality.recommendedClarifyingQuestions.length
@@ -307,7 +323,12 @@ export class WorkflowRunService {
         type: 'guardrail',
         runId,
         timestamp: new Date().toISOString(),
-        payload: { requiresConfirmation: true, reason: 'automation_task is side_effect risk profile' },
+        payload: {
+          gate: 'side_effect_confirmation',
+          action: 'confirm_required',
+          reason: 'automation_task is side_effect risk profile',
+          details: { requiresConfirmation: true },
+        },
       });
 
       await this.nodeExecRepo.save(this.nodeExecRepo.create({
@@ -370,6 +391,34 @@ export class WorkflowRunService {
     return text.replace(/\{\{\s*([a-zA-Z0-9_]+)\s*\}\}/g, (full, key: string) => {
       return Object.prototype.hasOwnProperty.call(vars, key) ? vars[key] : full;
     });
+  }
+
+  private applyFinalPolicyToResult(result: Record<string, unknown>, workflowType: string): { result: Record<string, unknown>; events: GuardrailEventPayload[] } {
+    const events: GuardrailEventPayload[] = [];
+    const walk = (value: unknown): unknown => {
+      if (typeof value === 'string') {
+        const processed = this.guardrails.processText(value);
+        events.push(...processed.events);
+        return processed.text;
+      }
+      if (Array.isArray(value)) return value.map((v) => walk(v));
+      if (value && typeof value === 'object') {
+        const out: Record<string, unknown> = {};
+        for (const [k, v] of Object.entries(value as Record<string, unknown>)) out[k] = walk(v);
+        return out;
+      }
+      return value;
+    };
+
+    const sanitized = walk(result) as Record<string, unknown>;
+    if (workflowType === 'automation_task') {
+      events.push({
+        gate: 'side_effect_confirmation',
+        action: 'confirm_required',
+        reason: 'Side-effect workflow requires explicit confirmation before execution.',
+      });
+    }
+    return { result: sanitized, events };
   }
 
   private async persistEvent(event: WorkflowRunEvent): Promise<void> {

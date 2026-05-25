@@ -27,6 +27,9 @@ describe('WorkflowRunService', () => {
   const workflowMetadata = {
     getWorkflowMetadata: vi.fn(),
   } as any;
+  const guardrails = {
+    processText: vi.fn((text: string) => ({ text, blocked: false, events: [] })),
+  } as any;
 
   const runRepo = makeRepo();
   const eventRepo = makeRepo();
@@ -38,6 +41,7 @@ describe('WorkflowRunService', () => {
     promptTemplates,
     registry,
     workflowMetadata,
+    guardrails,
     runRepo as any,
     eventRepo as any,
     nodeExecRepo as any,

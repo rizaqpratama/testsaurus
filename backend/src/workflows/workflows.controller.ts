@@ -36,8 +36,17 @@ export class WorkflowsController {
     res.setHeader('Connection', 'keep-alive');
     res.flushHeaders();
 
-    const write = (eventType: string, data: unknown) => {
-      res.write(`event: ${eventType}\ndata: ${JSON.stringify(data)}\n\n`);
+    const write = (eventType: string, data: unknown, error?: string) => {
+      const envelope = {
+        data,
+        meta: {
+          timestamp: new Date().toISOString(),
+          lane: 'workflow_stream',
+          eventType,
+        },
+        ...(error ? { error } : {}),
+      };
+      res.write(`event: ${eventType}\ndata: ${JSON.stringify(envelope)}\n\n`);
     };
 
     for await (const event of this.workflowRunService.stream({

@@ -16,12 +16,24 @@
   - added replay metadata API: `GET /api/v1/workflows/runs/:runId/replay-metadata`
   - added prompt usage API: `GET /api/v1/admin/prompts/where-used/:templateKey`
   - added shared interfaces for prompt usage and replay metadata payloads
+- Implemented M4 backend guardrails and response-contract updates:
+  - added `AiResponseGuardrailService` for JSON-leak normalization, PII redaction, safety blocking, and side-effect confirmation decisions
+  - wrapped SSE payloads in envelope format for:
+    - `POST /api/v1/workflows/run/stream`
+    - `POST /api/v1/ai/sessions/:id/messages/stream`
+    - `POST /api/v1/ai/sessions/:id/resume`
+  - applied guardrail processing to final workflow outputs before persistence/emit
+  - applied guardrail processing to final AI chat assistant text in stream/resume/regenerate paths
+  - standardized workflow `guardrail` event payloads (`gate`, `action`, `reason`, `details`)
+  - updated tracker note that FE migration is deferred to M4.5
 
 ## Verification
 - Attempted: `npm.cmd run test --workspace=backend -- intent-controller.service.spec.ts workflow-run.service.spec.ts`
 - Blocked in current environment: `vitest` executable is not available (`'vitest' is not recognized as an internal or external command`).
 - Attempted: `npm.cmd run build --workspace=backend`
 - Blocked by existing workspace/tooling/type issues unrelated to this M3 change set (missing `vitest` type deps, missing langchain modules, shared export mismatches already present in baseline).
+- Re-attempted after M4 backend changes: `npm.cmd run build --workspace=backend`
+- Same baseline blockers remain (workspace dependency/type issues not introduced by this M4 change set).
 
 ## Notes
 - `activeWorkflowRunId` lifecycle updates are currently applied to the chat `test_case_generation` workflow branch, which is the active unified chat workflow path.

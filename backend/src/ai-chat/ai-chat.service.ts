@@ -28,6 +28,7 @@ import { AiChatContextFile } from './ai-chat-context-file.entity';
 import { StorageService } from '../storage/storage.service';
 import { IntentControllerService, IntentSessionState } from './intent-controller.service';
 import { WorkflowRunService } from '../workflows/workflow-run.service';
+import { AiResponseGuardrailService } from '../common/services/ai-response-guardrail.service';
 
 export interface ChatSessionDto {
   id: number;
@@ -265,6 +266,7 @@ export class AiChatService {
     private readonly promptComposer: PromptComposerService,
     private readonly intentController: IntentControllerService,
     private readonly workflowRunService: WorkflowRunService,
+    private readonly guardrails: AiResponseGuardrailService,
     private readonly chatGraph: ChatGraphService,
     private readonly llmModelCards: LlmModelCardsService,
     private readonly storage: StorageService,
@@ -526,11 +528,13 @@ export class AiChatService {
       }
     }
 
+    const guardedRegenerated = this.guardrails.processText(reply);
+    const finalReply = guardedRegenerated.text;
     const assistantMsg = await this.messageRepo.save(
       this.messageRepo.create({
         sessionId: session.id,
         role: 'assistant',
-        content: reply,
+        content: finalReply,
         references: references.length > 0 ? references : null,
         knowledgeReferences: knowledgeReferences.length > 0 ? knowledgeReferences : null,
         promptVersion: PROMPT_VERSION,
@@ -542,7 +546,7 @@ export class AiChatService {
 
     await this.sessionRepo.update(session.id, { updatedAt: new Date() });
 
-    return { reply, references, knowledgeReferences, messageId: assistantMsg.id, pendingProposals, pendingFolderOptions, pendingTestRun, pendingTestCaseUpdate };
+    return { reply: finalReply, references, knowledgeReferences, messageId: assistantMsg.id, pendingProposals, pendingFolderOptions, pendingTestRun, pendingTestCaseUpdate };
   }
 
   async deleteSession(sessionId: number, userId: number): Promise<void> {
@@ -942,11 +946,13 @@ export class AiChatService {
 
     if (!doneData && !interrupted) return;
 
+    const guarded = this.guardrails.processText(fullReply);
+    const finalReply = guarded.text;
     const assistantMsg = await this.messageRepo.save(
       this.messageRepo.create({
         sessionId,
         role: 'assistant',
-        content: fullReply,
+        content: finalReply,
         references: doneData?.references?.length ? doneData.references : null,
         knowledgeReferences: doneData?.knowledgeReferences?.length ? doneData.knowledgeReferences : null,
         promptVersion: PROMPT_VERSION,
@@ -958,7 +964,7 @@ export class AiChatService {
 
     await this.sessionRepo.update(sessionId, { updatedAt: new Date() });
     if (!session.title) {
-      this.chatGraph.generateTitle(sessionId, userId, content, fullReply).then((title) => {
+      this.chatGraph.generateTitle(sessionId, userId, content, finalReply).then((title) => {
         if (title) this.sessionRepo.update(sessionId, { title });
       });
     }
@@ -1084,11 +1090,13 @@ export class AiChatService {
 
     if (!doneData) return;
 
+    const guardedResume = this.guardrails.processText(fullReply);
+    const finalReply = guardedResume.text;
     const assistantMsg = await this.messageRepo.save(
       this.messageRepo.create({
         sessionId,
         role: 'assistant',
-        content: fullReply,
+        content: finalReply,
         references: doneData.references?.length ? doneData.references : null,
         knowledgeReferences: doneData.knowledgeReferences?.length ? doneData.knowledgeReferences : null,
         promptVersion: PROMPT_VERSION,

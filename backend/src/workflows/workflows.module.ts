@@ -14,6 +14,7 @@ import { WorkflowRunService } from './workflow-run.service';
 import { WorkflowRegistryService } from './workflow-registry.service';
 import { WorkflowMetadataService } from './workflow-metadata.service';
 import { WorkflowsController } from './workflows.controller';
+import { AiResponseGuardrailService } from '../common/services/ai-response-guardrail.service';
 
 @Module({
   imports: [
@@ -30,8 +31,8 @@ import { WorkflowsController } from './workflows.controller';
     JiraModule,
     PromptTemplatesModule,
   ],
-  providers: [WorkflowRunService, WorkflowRegistryService, WorkflowMetadataService],
+  providers: [WorkflowRunService, WorkflowRegistryService, WorkflowMetadataService, AiResponseGuardrailService],
   controllers: [WorkflowsController],
-  exports: [WorkflowRunService, WorkflowRegistryService, WorkflowMetadataService],
+  exports: [WorkflowRunService, WorkflowRegistryService, WorkflowMetadataService, AiResponseGuardrailService],
 })
 export class WorkflowsModule {}
