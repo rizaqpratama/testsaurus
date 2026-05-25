@@ -26,6 +26,9 @@
   - applied guardrail processing to final AI chat assistant text in stream/resume/regenerate paths
   - standardized workflow `guardrail` event payloads (`gate`, `action`, `reason`, `details`)
   - updated tracker note that FE migration is deferred to M4.5
+- Implemented M4.5 frontend compatibility updates:
+  - updated `frontend/src/lib/api/client.ts` SSE parser to unwrap enveloped backend payloads while keeping backward compatibility for legacy non-enveloped events
+  - added client parser test coverage for enveloped SSE payload unwrapping in `frontend/src/lib/api/client.test.ts`
 
 ## Verification
 - Attempted: `npm.cmd run test --workspace=backend -- intent-controller.service.spec.ts workflow-run.service.spec.ts`
@@ -34,6 +37,8 @@
 - Blocked by existing workspace/tooling/type issues unrelated to this M3 change set (missing `vitest` type deps, missing langchain modules, shared export mismatches already present in baseline).
 - Re-attempted after M4 backend changes: `npm.cmd run build --workspace=backend`
 - Same baseline blockers remain (workspace dependency/type issues not introduced by this M4 change set).
+- Attempted frontend targeted tests: `npm.cmd run test --workspace=frontend -- src/lib/api/client.test.ts src/lib/api/ai-chat.test.ts`
+- Blocked in current environment: `vitest` executable is unavailable (`'vitest' is not recognized as an internal or external command`).
 
 ## Notes
 - `activeWorkflowRunId` lifecycle updates are currently applied to the chat `test_case_generation` workflow branch, which is the active unified chat workflow path.

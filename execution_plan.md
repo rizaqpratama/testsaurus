@@ -115,8 +115,19 @@ Completed now:
 - Side-effect confirmation guardrail metadata is emitted in final workflow policy pass.
 
 Remaining:
-- Frontend stream/event parser migration is deferred to M4.5.
 - End-to-end verification remains blocked by baseline workspace dependency/type issues.
+
+## 5.5. M4.5: Frontend SSE Envelope Compatibility
+Status: `COMPLETED`
+
+- Update frontend stream parser to support enveloped SSE payloads from M4 backend while preserving backward compatibility.
+
+Completed now:
+- Frontend `streamSSE` parser unwraps backend envelope payloads (`{ data, meta, error? }`) and continues returning legacy `{ type, data }` shape to existing event mappers.
+- Existing AI chat stream mapping layer remains unchanged and continues to work against normalized client output.
+
+Remaining:
+- Full frontend test execution is blocked in current environment due missing `vitest` runtime.
 
 ## 6. M5: Visualizer MVP Backend + Frontend
 Status: `PENDING`

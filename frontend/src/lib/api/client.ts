@@ -72,6 +72,12 @@ export function buildQueryString(params: Record<string, unknown>): string {
   return str ? `?${str}` : '';
 }
 
+interface SSEEnvelope<T> {
+  data: T;
+  meta?: Record<string, unknown>;
+  error?: string;
+}
+
 export async function* streamSSE<T>(path: string, options: RequestInit): AsyncGenerator<{ type: string; data: T }> {
   const res = await fetch(`${BASE_URL}${path}`, {
     headers: { ...defaultHeaders(), 'Content-Type': 'application/json' },
@@ -121,7 +127,13 @@ function parseSSEEvent<T>(raw: string): { type: string; data: T } | null {
   }
   if (!dataStr) return null;
   try {
-    return { type, data: JSON.parse(dataStr) as T };
+    const parsed = JSON.parse(dataStr) as T | SSEEnvelope<T>;
+    // M4 backend streams now envelope every event payload in { data, meta, error }.
+    // Keep backward compatibility with legacy non-enveloped payloads.
+    if (parsed && typeof parsed === 'object' && 'data' in parsed) {
+      return { type, data: (parsed as SSEEnvelope<T>).data };
+    }
+    return { type, data: parsed as T };
   } catch {
     return null;
   }
