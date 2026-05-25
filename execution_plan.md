@@ -130,13 +130,35 @@ Remaining:
 - Full frontend test execution is blocked in current environment due missing `vitest` runtime.
 
 ## 6. M5: Visualizer MVP Backend + Frontend
-Status: `PENDING`
+Status: `PARTIAL`
 
 - Backend APIs for workflow graph metadata and run inspector data (nodes, edges, bindings, events, node executions).
 - Frontend graph viewer:
   - node type/model policy/contracts
   - prompt-template reference display + prompt editor deep link
   - run inspector timeline with node I/O and prompt-version snapshot
+
+Completed now:
+- Backend graph metadata APIs implemented:
+  - `GET /workflows/graphs`
+  - `GET /workflows/graphs/:workflowType`
+- Existing replay metadata API integrated for M5 run inspector:
+  - `GET /workflows/runs/:runId/replay-metadata`
+- Frontend workflow API client extended with:
+  - `listGraphs()`
+  - `getGraph(workflowType)`
+  - `getRunReplayMetadata(runId)`
+- Frontend settings MVP page added:
+  - `/projects/[projectId]/settings/workflow-visualizer`
+  - selector for workflow type
+  - graph panes for nodes/edges/prompt bindings
+  - run inspector for run header/events/node executions
+  - prompt-template deep-link guidance
+- Project settings sidebar updated with Workflow Visualizer navigation.
+
+Remaining:
+- UI is currently JSON-first inspector rendering; dedicated graph canvas/timeline visualization can be layered in a follow-up.
+- Full workspace tests/typechecks remain gated by baseline environment/dependency issues.
 
 ## Sprint Planner Clarification (Product Intent Locked)
 - `sprint_planning` is a distinct workflow (not a rename of `test_case_generation`).

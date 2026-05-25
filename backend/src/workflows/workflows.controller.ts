@@ -3,14 +3,19 @@ import type { Response } from 'express';
 import { ApiBearerAuth, ApiBody, ApiOperation, ApiSecurity, ApiTags } from '@nestjs/swagger';
 import { User } from '../users/user.entity';
 import { RunWorkflowDto } from './dto/workflow-run.dto';
+import { WorkflowMetadataService } from './workflow-metadata.service';
 import { WorkflowRunService } from './workflow-run.service';
+import { WorkflowType } from './types/workflow.types';
 
 @ApiTags('Workflows')
 @ApiBearerAuth()
 @ApiSecurity('api-key')
 @Controller('workflows')
 export class WorkflowsController {
-  constructor(private readonly workflowRunService: WorkflowRunService) {}
+  constructor(
+    private readonly workflowRunService: WorkflowRunService,
+    private readonly workflowMetadataService: WorkflowMetadataService,
+  ) {}
 
   @Post('run')
   @ApiOperation({ summary: 'Execute a workflow in sync mode' })
@@ -78,5 +83,17 @@ export class WorkflowsController {
   @ApiOperation({ summary: 'Fetch workflow run replay metadata (run, node executions, events)' })
   getRunReplayMetadata(@Param('runId', ParseIntPipe) runId: number) {
     return this.workflowRunService.getRunReplayMetadata(runId);
+  }
+
+  @Get('graphs')
+  @ApiOperation({ summary: 'List active workflow graph metadata' })
+  listGraphs() {
+    return this.workflowMetadataService.listWorkflowGraphs();
+  }
+
+  @Get('graphs/:workflowType')
+  @ApiOperation({ summary: 'Get workflow graph detail for a workflow type' })
+  getGraph(@Param('workflowType') workflowType: WorkflowType) {
+    return this.workflowMetadataService.getWorkflowGraph(workflowType);
   }
 }
