@@ -37,6 +37,9 @@ export class User {
   @Column({ type: 'text', nullable: true, select: false })
   confluenceToken: string | null;
 
+  @Column({ type: 'text', nullable: true, select: false })
+  bambooToken: string | null;
+
   @Column({ nullable: true })
   confluenceBaseUrl: string | null;
 
