@@ -2,7 +2,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import { AiChatSession } from './ai-chat-session.entity';
 import { LlmChatModelFactory } from '../llm-model-cards/llm-chat-model.factory';
 import { LlmModelCardsService } from '../llm-model-cards/llm-model-cards.service';
-import { IntentDecision } from '../workflows/types/workflow.types';
+import { IntentDecision } from './graph/intent.types';
 
 export interface IntentSessionState {
   activeIntent?: string;

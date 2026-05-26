@@ -260,11 +260,23 @@ export class ChatGraphService implements OnModuleInit {
       const jiraPayload = snapshotValues.pendingJiraQuality;
       const proposalsPayload = snapshotValues.pendingProposals;
       if (proposalsPayload) {
-        yield { type: 'interrupt' as unknown as 'done', data: { payload: proposalsPayload } as any };
+        yield {
+          type: 'interrupt' as unknown as 'done',
+          data: {
+            interruptType: 'proposal_review',
+            payload: proposalsPayload,
+          } as any,
+        };
         return;
       }
       if (jiraPayload) {
-        yield { type: 'interrupt' as unknown as 'done', data: { payload: jiraPayload } as any };
+        yield {
+          type: 'interrupt' as unknown as 'done',
+          data: {
+            interruptType: 'jira_quality',
+            payload: jiraPayload,
+          } as any,
+        };
         return;
       }
     }

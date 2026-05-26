@@ -22,14 +22,15 @@ import { AppManualService } from './app-manual.service';
 import { PromptComposerService } from './prompt-composer.service';
 import { PROMPT_VERSION } from './prompt-skills';
 import { ChatGraphService } from './graph/chat-graph.service';
-import { AssistantHelpGraphService } from './graph/assistant-help-graph.service';
+
 import { LlmModelCardsService } from '../llm-model-cards/llm-model-cards.service';
 import { PatchAiChatSessionDto } from './dto/patch-ai-chat-session.dto';
 import { AiChatContextFile } from './ai-chat-context-file.entity';
 import { StorageService } from '../storage/storage.service';
-import { IntentControllerService, IntentSessionState } from './intent-controller.service';
-import { WorkflowRunService } from '../workflows/workflow-run.service';
+import { IntentSessionState } from './intent-controller.service';
+
 import { AiResponseGuardrailService } from '../common/services/ai-response-guardrail.service';
+import { ParentChatGraphService, ParentChatRouteDecision } from './graph/parent-chat-graph.service';
 
 export interface ChatSessionDto {
   id: number;
@@ -140,10 +141,16 @@ export type StreamEvent =
   | { type: 'status'; data: { text: string } }
   | { type: 'clear_tokens'; data: Record<string, never> }
   | { type: 'flow_state_changed'; data: { state: ChatFlowState; reason?: string; correlationId: string } }
-  | { type: 'panel_payload'; data: { panelType: ChatPanelType; panelId: string; correlationId: string; payload: unknown } }
-  | { type: 'panel_cleared'; data: { panelType: ChatPanelType; panelId: string; correlationId: string; reason?: string } }
   | { type: 'done'; data: Omit<SendMessageResult, 'reply'> }
-  | { type: 'interrupt'; data: { payload: PendingProposalsPayload | PendingJiraQualityPayload } }
+  | {
+    type: 'interrupt';
+    data: {
+      interruptType: ChatPanelType;
+      payload: unknown;
+      correlationId?: string;
+      panelId?: string;
+    };
+  }
   | { type: 'error'; data: { message: string } }
   | { type: 'jira_quality_check'; data: { quality: PendingJiraQualityPayload } };
 
@@ -161,7 +168,6 @@ export class AiChatService {
     quality: PendingJiraQualityPayload;
     expiresAt: number;
   }>();
-  private readonly pendingWorkflowGenerationCache = new Map<number, { acText: string; ticketRef?: string }>();
   private static readonly PROPOSAL_CACHE_TTL_MS = 24 * 60 * 60 * 1000;
   private static readonly SIMPLE_LANE_ALLOWED_TOOLS = [
     'search_test_cases',
@@ -186,6 +192,23 @@ export class AiChatService {
       && typeof value.ticketId === 'string'
       && !!value.score
       && typeof value.score.total === 'number';
+  }
+
+  private toInterruptEvent(
+    interruptType: ChatPanelType,
+    payload: unknown,
+    correlationId: string,
+    panelId: string,
+  ): StreamEvent {
+    return {
+      type: 'interrupt',
+      data: {
+        interruptType,
+        payload,
+        correlationId,
+        panelId,
+      },
+    };
   }
 
   private isJiraProceedApprovalText(input: string): boolean {
@@ -231,17 +254,7 @@ export class AiChatService {
     return Number.isFinite(id) && id > 0 ? id : null;
   }
 
-  private isCommandOnlyGenerationRequest(input: string): boolean {
-    const text = input.trim().toLowerCase();
-    return [
-      'generate test cases',
-      'generate test case',
-      'generate test cases from ac',
-      'generate from ac',
-      'create test cases',
-      'create test case',
-    ].includes(text);
-  }
+  
 
   private flattenFolderOptions(nodes: FolderNode[], depth = 0): FolderOption[] {
     const result: FolderOption[] = [];
@@ -265,11 +278,9 @@ export class AiChatService {
     private readonly appManualService: AppManualService,
     private readonly testCasesService: TestCasesService,
     private readonly promptComposer: PromptComposerService,
-    private readonly intentController: IntentControllerService,
-    private readonly workflowRunService: WorkflowRunService,
+private readonly parentChatGraph: ParentChatGraphService,
     private readonly guardrails: AiResponseGuardrailService,
     private readonly chatGraph: ChatGraphService,
-    private readonly assistantHelpGraph: AssistantHelpGraphService,
     private readonly llmModelCards: LlmModelCardsService,
     private readonly storage: StorageService,
     @InjectRepository(AiChatSession)
@@ -558,7 +569,6 @@ export class AiChatService {
     await this.sessionRepo.remove(session);
     this.pendingProposalCache.delete(sessionId);
     this.pendingJiraQualityCache.delete(sessionId);
-    this.pendingWorkflowGenerationCache.delete(sessionId);
   }
 
   // ── Send message ──────────────────────────────────────────────────────────
@@ -597,36 +607,21 @@ export class AiChatService {
     const routedContent = this.mapJiraApprovalToRoutingCommand(content, pendingJiraQuality);
     const currentIntentState = this.readIntentState(session);
     const recentMessages = history.slice(-5).map((m) => `${m.role}: ${m.content.slice(0, 240)}`);
-    const intentDecision = await this.intentController.decide(
+    const routeDecision = await this.parentChatGraph.decideRoute(
       {
         message: routedContent,
         pathname: context?.pathname,
         recentMessages,
         session,
         userId,
+        currentState: currentIntentState,
       },
-      currentIntentState,
     );
-    let nextIntentState: IntentSessionState = {
-      ...currentIntentState,
-      activeIntent: intentDecision.intent,
-      lastStableIntent: intentDecision.confidence >= 0.72 ? intentDecision.intent : currentIntentState.lastStableIntent ?? 'assistant_help',
-      intentHistory: [
-        ...(currentIntentState.intentHistory ?? []),
-        { intent: intentDecision.intent, confidence: intentDecision.confidence, at: new Date().toISOString() },
-      ].slice(-30),
-    };
-    if (intentDecision.switchType === 'confirm') {
-      nextIntentState = {
-        ...nextIntentState,
-        pendingAction: {
-          type: 'confirm_switch',
-          targetIntent: intentDecision.intent,
-          reason: intentDecision.reason,
-        },
-      };
+    let nextIntentState: IntentSessionState = routeDecision.nextIntentState;
+    if (routeDecision.intentDecision.switchType === 'confirm') {
       await this.persistIntentState(sessionId, nextIntentState);
-      const reply = `Before switching to ${intentDecision.intent}, please confirm. Reply \"override\" to proceed or continue with your current request.`;
+      const reply = routeDecision.confirmReply
+        ?? `Before switching to ${routeDecision.intentDecision.intent}, please confirm. Reply "override" to proceed or continue with your current request.`;
       const assistantMsg = await this.messageRepo.save(this.messageRepo.create({
         sessionId,
         role: 'assistant',
@@ -639,158 +634,24 @@ export class AiChatService {
       yield { type: 'done', data: { messageId: assistantMsg.id, references: [], knowledgeReferences: [] } };
       return;
     }
-    if (intentDecision.switchType === 'auto_switch') {
+    if (routeDecision.intentDecision.switchType === 'auto_switch') {
       nextIntentState.pendingAction = null;
     }
     await this.persistIntentState(sessionId, nextIntentState);
     const correlationId = `chat-${sessionId}-${Date.now()}`;
 
-    if (intentDecision.intent === 'assistant_help') {
-      const resolved = await this.llmModelCards.resolveForChat(session, userId);
-      const helpReply = await this.assistantHelpGraph.generate(
-        sessionId,
-        userId,
-        session.projectId,
-        routedContent,
-        { pathname: context?.pathname, resolvedLlm: resolved },
-      );
-      const guarded = this.guardrails.processText(helpReply);
-      const finalReply = guarded.text || 'I can help explain features and workflows. Ask what you want to understand.';
-      const assistantMsg = await this.messageRepo.save(
-        this.messageRepo.create({
-          sessionId,
-          role: 'assistant',
-          content: finalReply,
-          references: null,
-          knowledgeReferences: null,
-          promptVersion: PROMPT_VERSION,
-          usedLlmModelCardId: resolved.snapshot.modelCardId,
-          usedLlmProvider: resolved.snapshot.provider,
-          usedLlmModelCardLabel: resolved.snapshot.displayName,
-        }),
-      );
-      await this.sessionRepo.update(sessionId, { updatedAt: new Date() });
-      yield { type: 'token', data: { text: finalReply } };
-      yield { type: 'done', data: { messageId: assistantMsg.id, references: [], knowledgeReferences: [] } };
+if (routeDecision.lane === 'jira_pipeline') {
+      yield* this.handleJiraPipelineStream(sessionId, userId, session, routedContent, correlationId, routeDecision);
       return;
     }
 
-    if (intentDecision.mode === 'workflow' && intentDecision.intent === 'test_case_generation') {
-      const pending = this.pendingWorkflowGenerationCache.get(sessionId);
-      const selectedFolderId = this.extractFolderIdFromMessage(routedContent);
+    if (routeDecision.lane === 'coverage_pipeline') {
+      yield* this.handleCoveragePipelineStream(sessionId, userId, session, routedContent, correlationId, routeDecision);
+      return;
+    }
 
-      if (pending && selectedFolderId) {
-        const workflowResult = await this.workflowRunService.run({
-          workflowType: 'test_case_generation',
-          entrypoint: 'chat',
-          input: {
-            acText: pending.acText,
-            folderId: selectedFolderId,
-            ...(pending.ticketRef ? { ticketRef: pending.ticketRef } : {}),
-          },
-          actorUserId: userId,
-          projectId: session.projectId,
-          sessionId,
-        });
-        nextIntentState.activeWorkflowRunId = workflowResult.runId;
-        await this.persistIntentState(sessionId, nextIntentState);
-        if (workflowResult.status === 'failed') {
-          nextIntentState.activeWorkflowRunId = null;
-          await this.persistIntentState(sessionId, nextIntentState);
-          yield { type: 'error', data: { message: workflowResult.error ?? 'Workflow failed' } };
-          return;
-        }
-
-        const payload = (workflowResult.result ?? {}) as {
-          proposals?: ProposedTestCase[];
-          suggestedBackground?: string | null;
-        };
-        const pendingProposals = payload.proposals?.length
-          ? {
-              proposals: payload.proposals,
-              folderId: selectedFolderId,
-              folderName: `Folder #${selectedFolderId}`,
-              suggestedBackground: payload.suggestedBackground ?? undefined,
-            }
-          : undefined;
-
-        if (pendingProposals) {
-          this.pendingProposalCache.set(sessionId, {
-            payload: pendingProposals,
-            expiresAt: Date.now() + AiChatService.PROPOSAL_CACHE_TTL_MS,
-            acText: pending.acText,
-          });
-        }
-        this.pendingWorkflowGenerationCache.delete(sessionId);
-
-        const reply = pendingProposals
-          ? `Prepared ${pendingProposals.proposals.length} proposals for review.`
-          : 'Test case generation completed.';
-        nextIntentState.activeWorkflowRunId = null;
-        await this.persistIntentState(sessionId, nextIntentState);
-        const assistantMsg = await this.messageRepo.save(this.messageRepo.create({
-          sessionId,
-          role: 'assistant',
-          content: reply,
-          references: null,
-          knowledgeReferences: null,
-          promptVersion: PROMPT_VERSION,
-        }));
-        await this.sessionRepo.update(sessionId, { updatedAt: new Date() });
-
-        yield { type: 'token', data: { text: reply } };
-        if (pendingProposals) {
-          const panelId = `proposal-review-${sessionId}`;
-          yield {
-            type: 'panel_payload',
-            data: { panelType: 'proposal_review', panelId, correlationId, payload: pendingProposals },
-          };
-          yield { type: 'flow_state_changed', data: { state: 'PROPOSAL_REVIEW_PENDING', correlationId } };
-        }
-        yield {
-          type: 'done',
-          data: { messageId: assistantMsg.id, references: [], knowledgeReferences: [], pendingProposals },
-        };
-        return;
-      }
-
-      if (this.isCommandOnlyGenerationRequest(routedContent)) {
-        const reply = 'Paste acceptance criteria first, then choose a target folder.';
-        const assistantMsg = await this.messageRepo.save(this.messageRepo.create({
-          sessionId,
-          role: 'assistant',
-          content: reply,
-          references: null,
-          knowledgeReferences: null,
-          promptVersion: PROMPT_VERSION,
-        }));
-        await this.sessionRepo.update(sessionId, { updatedAt: new Date() });
-        yield { type: 'token', data: { text: reply } };
-        yield { type: 'done', data: { messageId: assistantMsg.id, references: [], knowledgeReferences: [] } };
-        return;
-      }
-
-      this.pendingWorkflowGenerationCache.set(sessionId, { acText: routedContent });
-      const folderTree = await this.foldersService.findTree(session.projectId);
-      const options = this.flattenFolderOptions(folderTree);
-
-      if (!options.length) {
-        const reply = 'No folders found in this project. Create a folder first, then retry generation.';
-        const assistantMsg = await this.messageRepo.save(this.messageRepo.create({
-          sessionId,
-          role: 'assistant',
-          content: reply,
-          references: null,
-          knowledgeReferences: null,
-          promptVersion: PROMPT_VERSION,
-        }));
-        await this.sessionRepo.update(sessionId, { updatedAt: new Date() });
-        yield { type: 'token', data: { text: reply } };
-        yield { type: 'done', data: { messageId: assistantMsg.id, references: [], knowledgeReferences: [] } };
-        return;
-      }
-
-      const reply = 'Choose a folder for these generated test cases.';
+    if (routeDecision.lane === 'automation_task') {
+      const reply = 'Automation planning is not yet available. This feature will allow creating and executing automated test plans in a future update.';
       const assistantMsg = await this.messageRepo.save(this.messageRepo.create({
         sessionId,
         role: 'assistant',
@@ -801,18 +662,9 @@ export class AiChatService {
       }));
       await this.sessionRepo.update(sessionId, { updatedAt: new Date() });
       yield { type: 'token', data: { text: reply } };
-      const panelId = `folder-picker-${sessionId}`;
-      yield {
-        type: 'panel_payload',
-        data: { panelType: 'folder_picker', panelId, correlationId, payload: options },
-      };
-      yield { type: 'flow_state_changed', data: { state: 'FOLDER_SELECTION_REQUIRED', correlationId } };
-      yield {
-        type: 'done',
-        data: { messageId: assistantMsg.id, references: [], knowledgeReferences: [], pendingFolderOptions: options },
-      };
+      yield { type: 'done', data: { messageId: assistantMsg.id, references: [], knowledgeReferences: [] } };
       return;
-    }
+}
 
     const resolved = await this.llmModelCards.resolveForChat(session, userId);
     const jiraCreds = await this.resolveJiraCreds(userId);
@@ -851,15 +703,12 @@ export class AiChatService {
     if (sessionContextFiles.length > 0) {
       const panelId = `document-context-${sessionId}`;
       activePanel = { panelType: 'document_context', panelId };
-      yield {
-        type: 'panel_payload',
-        data: {
-          panelType: 'document_context',
-          panelId,
-          correlationId,
-          payload: sessionContextFiles.map((f) => ({ id: f.id, name: f.name, scope: f.scope, contentLength: f.contentLength })),
-        },
-      };
+      yield this.toInterruptEvent(
+        'document_context',
+        sessionContextFiles.map((f) => ({ id: f.id, name: f.name, scope: f.scope, contentLength: f.contentLength })),
+        correlationId,
+        panelId,
+      );
       yield { type: 'flow_state_changed', data: { state: 'DOCUMENT_CONTEXT_READY', correlationId } };
     }
 
@@ -875,7 +724,7 @@ export class AiChatService {
       {
         projectId: session.projectId,
         actorId: userId,
-        allowedToolNames: intentDecision.mode === 'simple' ? AiChatService.SIMPLE_LANE_ALLOWED_TOOLS : undefined,
+        allowedToolNames: undefined,
         jiraCreds,
         activeTestCaseId: context?.testCaseId,
         pendingProposals,
@@ -895,18 +744,7 @@ export class AiChatService {
       } else if (event.type === 'interrupt') {
         interrupted = true;
         const payload = (event as any).data?.payload;
-        if (activePanel) {
-          yield {
-            type: 'panel_cleared',
-            data: {
-              panelType: activePanel.panelType,
-              panelId: activePanel.panelId,
-              correlationId,
-              reason: 'replaced_by_interrupt',
-            },
-          };
-          activePanel = null;
-        }
+        if (activePanel) activePanel = null;
         if (this.isPendingProposalsPayload(payload)) {
           this.pendingProposalCache.set(sessionId, {
             payload,
@@ -916,10 +754,7 @@ export class AiChatService {
           });
           const panelId = `proposal-review-${sessionId}`;
           activePanel = { panelType: 'proposal_review', panelId };
-          yield {
-            type: 'panel_payload',
-            data: { panelType: 'proposal_review', panelId, correlationId, payload },
-          };
+          yield this.toInterruptEvent('proposal_review', payload, correlationId, panelId);
           yield { type: 'flow_state_changed', data: { state: 'PROPOSAL_REVIEW_PENDING', correlationId } };
         } else if (this.isPendingJiraQualityPayload(payload)) {
           this.pendingJiraQualityCache.set(sessionId, {
@@ -928,13 +763,9 @@ export class AiChatService {
           });
           const panelId = `jira-quality-${sessionId}`;
           activePanel = { panelType: 'jira_quality', panelId };
-          yield {
-            type: 'panel_payload',
-            data: { panelType: 'jira_quality', panelId, correlationId, payload },
-          };
+          yield this.toInterruptEvent('jira_quality', payload, correlationId, panelId);
           yield { type: 'flow_state_changed', data: { state: 'JIRA_QUALITY_READY', correlationId } };
         }
-        yield event as any;
         return;
       } else if (event.type === 'jira_quality_check') {
         // Cache the quality result and yield it alongside the done event
@@ -943,23 +774,10 @@ export class AiChatService {
           quality,
           expiresAt: Date.now() + AiChatService.PROPOSAL_CACHE_TTL_MS,
         });
-        if (activePanel) {
-          yield {
-            type: 'panel_cleared',
-            data: {
-              panelType: activePanel.panelType,
-              panelId: activePanel.panelId,
-              correlationId,
-              reason: 'replaced_by_jira_quality',
-            },
-          };
-        }
+        if (activePanel) activePanel = null;
         const panelId = `jira-quality-${sessionId}`;
         activePanel = { panelType: 'jira_quality', panelId };
-        yield {
-          type: 'panel_payload',
-          data: { panelType: 'jira_quality', panelId, correlationId, payload: quality },
-        };
+        yield this.toInterruptEvent('jira_quality', quality, correlationId, panelId);
         yield { type: 'flow_state_changed', data: { state: 'JIRA_QUALITY_READY', correlationId } };
         yield event as any;
       } else if (event.type === 'done') {
@@ -1011,51 +829,19 @@ export class AiChatService {
 
     if (finalPendingFolderOptions?.length) {
       const panelId = `folder-picker-${sessionId}`;
-      yield {
-        type: 'panel_payload',
-        data: {
-          panelType: 'folder_picker',
-          panelId,
-          correlationId,
-          payload: finalPendingFolderOptions,
-        },
-      };
+      yield this.toInterruptEvent('folder_picker', finalPendingFolderOptions, correlationId, panelId);
       yield { type: 'flow_state_changed', data: { state: 'FOLDER_SELECTION_REQUIRED', correlationId } };
     } else if (finalPendingTestRun) {
       const panelId = `test-run-${sessionId}`;
-      yield {
-        type: 'panel_payload',
-        data: {
-          panelType: 'test_run_review',
-          panelId,
-          correlationId,
-          payload: finalPendingTestRun,
-        },
-      };
+      yield this.toInterruptEvent('test_run_review', finalPendingTestRun, correlationId, panelId);
       yield { type: 'flow_state_changed', data: { state: 'CLARIFICATION_REQUIRED', correlationId } };
     } else if (finalPendingTestCaseUpdate) {
       const panelId = `test-case-update-${sessionId}`;
-      yield {
-        type: 'panel_payload',
-        data: {
-          panelType: 'test_case_update_review',
-          panelId,
-          correlationId,
-          payload: finalPendingTestCaseUpdate,
-        },
-      };
+      yield this.toInterruptEvent('test_case_update_review', finalPendingTestCaseUpdate, correlationId, panelId);
       yield { type: 'flow_state_changed', data: { state: 'CLARIFICATION_REQUIRED', correlationId } };
     } else if (finalJiraPanelPayload) {
       const panelId = `jira-quality-${sessionId}`;
-      yield {
-        type: 'panel_payload',
-        data: {
-          panelType: 'jira_quality',
-          panelId,
-          correlationId,
-          payload: finalJiraPanelPayload,
-        },
-      };
+      yield this.toInterruptEvent('jira_quality', finalJiraPanelPayload, correlationId, panelId);
       yield {
         type: 'flow_state_changed',
         data: {
@@ -1077,6 +863,180 @@ export class AiChatService {
   }
 
   // ── Resume after interrupt ────────────────────────────────────────────────
+
+  private async *handleJiraPipelineStream(
+    sessionId: number,
+    userId: number,
+    session: AiChatSession,
+    routedContent: string,
+    correlationId: string,
+    routeDecision: ParentChatRouteDecision,
+  ): AsyncGenerator<StreamEvent> {
+    const resolved = await this.llmModelCards.resolveForChat(session, userId);
+    const jiraCreds = await this.resolveJiraCreds(userId);
+
+    const ticketMatch = routedContent.match(/\/browse\/([A-Z][A-Z0-9_]+-\d+)/i) ?? routedContent.match(/([A-Z][A-Z0-9_]+-\d+)/i);
+    const jiraTicketId = ticketMatch ? ticketMatch[1].toUpperCase() : undefined;
+
+    if (!jiraTicketId) {
+      const reply = 'Please provide a Jira ticket ID (e.g., PROJ-123) so I can generate test cases from it.';
+      const assistantMsg = await this.messageRepo.save(this.messageRepo.create({
+        sessionId,
+        role: 'assistant',
+        content: reply,
+        references: null,
+        knowledgeReferences: null,
+        promptVersion: PROMPT_VERSION,
+        usedLlmModelCardId: resolved.snapshot.modelCardId,
+        usedLlmProvider: resolved.snapshot.provider,
+        usedLlmModelCardLabel: resolved.snapshot.displayName,
+      }));
+      await this.sessionRepo.update(sessionId, { updatedAt: new Date() });
+      yield { type: 'token', data: { text: reply } };
+      yield { type: 'done', data: { messageId: assistantMsg.id, references: [], knowledgeReferences: [] } };
+      return;
+    }
+
+    try {
+      const result = await this.parentChatGraph.runJiraPipeline({
+        jiraTicketId,
+        projectId: session.projectId,
+        actorId: userId,
+        jiraCreds: jiraCreds ?? undefined,
+      });
+
+      const proposals = result.generatedProposals;
+      const references = (result.references ?? []).map((r: any) => ({
+        id: r.id,
+        refId: r.refId ?? `TC-${r.id}`,
+        title: r.title ?? '',
+        similarity: r.similarity,
+      })) as MessageReference[];
+
+      if (result.jiraQualityResult) {
+        this.pendingJiraQualityCache.set(sessionId, {
+          quality: result.jiraQualityResult as PendingJiraQualityPayload,
+          expiresAt: Date.now() + AiChatService.PROPOSAL_CACHE_TTL_MS,
+        });
+        yield {
+          type: 'jira_quality_check',
+          data: { quality: result.jiraQualityResult as PendingJiraQualityPayload },
+        };
+      }
+
+      const reply = proposals?.length
+        ? `Prepared ${proposals.length} test case proposals from ${jiraTicketId}.`
+        : `Could not generate test cases from ${jiraTicketId}. Please check the ticket ID and try again.`;
+
+      const assistantMsg = await this.messageRepo.save(this.messageRepo.create({
+        sessionId,
+        role: 'assistant',
+        content: reply,
+        references: references.length > 0 ? references : null,
+        knowledgeReferences: null,
+        promptVersion: PROMPT_VERSION,
+        usedLlmModelCardId: resolved.snapshot.modelCardId,
+        usedLlmProvider: resolved.snapshot.provider,
+        usedLlmModelCardLabel: resolved.snapshot.displayName,
+      }));
+      await this.sessionRepo.update(sessionId, { updatedAt: new Date() });
+
+      yield { type: 'token', data: { text: reply } };
+
+      if (proposals?.length) {
+        const pendingProposals: PendingProposalsPayload = {
+          proposals,
+          folderId: result.selectedFolderId ?? 0,
+          folderName: result.selectedFolderId ? `Folder #${result.selectedFolderId}` : '',
+          ticketRef: jiraTicketId,
+        };
+        this.pendingProposalCache.set(sessionId, {
+          payload: pendingProposals,
+          expiresAt: Date.now() + AiChatService.PROPOSAL_CACHE_TTL_MS,
+          acText: routedContent,
+        });
+        const panelId = `proposal-review-${sessionId}`;
+        yield this.toInterruptEvent('proposal_review', pendingProposals, correlationId, panelId);
+        yield { type: 'flow_state_changed', data: { state: 'PROPOSAL_REVIEW_PENDING', correlationId } };
+        yield { type: 'done', data: { messageId: assistantMsg.id, references, knowledgeReferences: [], pendingProposals } };
+      } else {
+        yield { type: 'done', data: { messageId: assistantMsg.id, references, knowledgeReferences: [] } };
+      }
+    } catch (err: any) {
+      this.logger.error(`Jira pipeline error: ${err.message}`);
+      const reply = `An error occurred while processing ${jiraTicketId}: ${err.message}`;
+      const assistantMsg = await this.messageRepo.save(this.messageRepo.create({
+        sessionId,
+        role: 'assistant',
+        content: reply,
+        references: null,
+        knowledgeReferences: null,
+        promptVersion: PROMPT_VERSION,
+      }));
+      await this.sessionRepo.update(sessionId, { updatedAt: new Date() });
+      yield { type: 'token', data: { text: reply } };
+      yield { type: 'done', data: { messageId: assistantMsg.id, references: [], knowledgeReferences: [] } };
+    }
+  }
+
+  private async *handleCoveragePipelineStream(
+    sessionId: number,
+    userId: number,
+    session: AiChatSession,
+    routedContent: string,
+    correlationId: string,
+    _routeDecision: ParentChatRouteDecision,
+  ): AsyncGenerator<StreamEvent> {
+    const resolved = await this.llmModelCards.resolveForChat(session, userId);
+
+    try {
+      const result = await this.parentChatGraph.runCoveragePipeline({
+        coverageQuery: routedContent,
+        projectId: session.projectId,
+        actorId: userId,
+      });
+
+      const references = (result.references ?? []).map((r: any) => ({
+        id: r.id,
+        refId: r.refId ?? `TC-${r.id}`,
+        title: r.title ?? '',
+        similarity: r.similarity,
+      })) as MessageReference[];
+
+      const summary = result.coverageSummary ?? 'Coverage analysis complete.';
+      const reply = summary;
+
+      const assistantMsg = await this.messageRepo.save(this.messageRepo.create({
+        sessionId,
+        role: 'assistant',
+        content: reply,
+        references: references.length > 0 ? references : null,
+        knowledgeReferences: null,
+        promptVersion: PROMPT_VERSION,
+        usedLlmModelCardId: resolved.snapshot.modelCardId,
+        usedLlmProvider: resolved.snapshot.provider,
+        usedLlmModelCardLabel: resolved.snapshot.displayName,
+      }));
+      await this.sessionRepo.update(sessionId, { updatedAt: new Date() });
+
+      yield { type: 'token', data: { text: reply } };
+      yield { type: 'done', data: { messageId: assistantMsg.id, references, knowledgeReferences: [] } };
+    } catch (err: any) {
+      this.logger.error(`Coverage pipeline error: ${err.message}`);
+      const reply = `An error occurred during coverage analysis: ${err.message}`;
+      const assistantMsg = await this.messageRepo.save(this.messageRepo.create({
+        sessionId,
+        role: 'assistant',
+        content: reply,
+        references: null,
+        knowledgeReferences: null,
+        promptVersion: PROMPT_VERSION,
+      }));
+      await this.sessionRepo.update(sessionId, { updatedAt: new Date() });
+      yield { type: 'token', data: { text: reply } };
+      yield { type: 'done', data: { messageId: assistantMsg.id, references: [], knowledgeReferences: [] } };
+    }
+  }
 
   async *resumeMessageStream(
     sessionId: number,

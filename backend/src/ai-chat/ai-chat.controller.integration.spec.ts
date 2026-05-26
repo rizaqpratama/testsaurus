@@ -114,4 +114,28 @@ describe('AiChatController SSE integration', () => {
     expect(parsed[0].envelope.meta.lane).toBe('ai_chat_stream');
     expect(parsed[1].envelope.meta.eventType).toBe('done');
   });
+
+  it('envelopes unified interrupt events with interruptType payload', async () => {
+    service.sendMessageStream.mockImplementation(async function* () {
+      yield {
+        type: 'interrupt',
+        data: {
+          interruptType: 'proposal_review',
+          correlationId: 'chat-10-1',
+          panelId: 'proposal-review-10',
+          payload: { proposals: [], folderId: 1, folderName: 'Folder #1' },
+        },
+      };
+    });
+
+    const res = makeSseResponse();
+    await controller.streamMessage(10, { user: { id: 7 } as any }, { content: 'hello' }, res);
+
+    const parsed = parseSseWrites(res.writes);
+    expect(parsed).toHaveLength(1);
+    expect(parsed[0].eventType).toBe('interrupt');
+    expect(parsed[0].envelope.meta.lane).toBe('ai_chat_stream');
+    expect(parsed[0].envelope.data.interruptType).toBe('proposal_review');
+    expect(parsed[0].envelope.data.panelId).toBe('proposal-review-10');
+  });
 });

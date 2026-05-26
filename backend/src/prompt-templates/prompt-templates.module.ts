@@ -4,11 +4,9 @@ import { PromptVersion } from './prompt-version.entity';
 import { PromptBlock } from './prompt-block.entity';
 import { PromptTemplatesService } from './prompt-templates.service';
 import { PromptTemplatesController } from './prompt-templates.controller';
-import { WorkflowDefinitionEntity } from '../workflows/entities/workflow-definition.entity';
-import { WorkflowNodePromptBindingEntity } from '../workflows/entities/workflow-node-prompt-binding.entity';
 
 @Module({
-  imports: [TypeOrmModule.forFeature([PromptVersion, PromptBlock, WorkflowDefinitionEntity, WorkflowNodePromptBindingEntity])],
+  imports: [TypeOrmModule.forFeature([PromptVersion, PromptBlock])],
   providers: [PromptTemplatesService],
   controllers: [PromptTemplatesController],
   exports: [PromptTemplatesService],

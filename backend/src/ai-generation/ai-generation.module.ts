@@ -1,4 +1,4 @@
-import { forwardRef, Module } from '@nestjs/common';
+import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import { ThrottlerModule } from '@nestjs/throttler';
 import { AiGenerationService } from './ai-generation.service';
@@ -10,7 +10,6 @@ import { ProductKnowledgeModule } from '../product-knowledge/product-knowledge.m
 import { UsersModule } from '../users/users.module';
 import { TestCasesModule } from '../test-cases/test-cases.module';
 import { FoldersModule } from '../folders/folders.module';
-import { WorkflowsModule } from '../workflows/workflows.module';
 
 @Module({
   imports: [
@@ -23,7 +22,6 @@ import { WorkflowsModule } from '../workflows/workflows.module';
     UsersModule,
     TestCasesModule,
     FoldersModule,
-    forwardRef(() => WorkflowsModule),
   ],
   providers: [AiGenerationService],
   controllers: [AiGenerationController],

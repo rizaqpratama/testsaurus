@@ -6,7 +6,6 @@ import { AiChatService } from './ai-chat.service';
 import { AppManualService } from './app-manual.service';
 import { PromptComposerService } from './prompt-composer.service';
 import { ChatGraphService } from './graph/chat-graph.service';
-import { AssistantHelpGraphService } from './graph/assistant-help-graph.service';
 import { AiChatController } from './ai-chat.controller';
 import { AiChatSession } from './ai-chat-session.entity';
 import { AiChatMessage } from './ai-chat-message.entity';
@@ -22,9 +21,10 @@ import { UsersModule } from '../users/users.module';
 import { TestCasesModule } from '../test-cases/test-cases.module';
 import { PromptTemplatesModule } from '../prompt-templates/prompt-templates.module';
 import { StorageModule } from '../storage/storage.module';
-import { WorkflowsModule } from '../workflows/workflows.module';
+
 import { IntentControllerService } from './intent-controller.service';
 import { AiResponseGuardrailService } from '../common/services/ai-response-guardrail.service';
+import { ParentChatGraphService } from './graph/parent-chat-graph.service';
 
 @Module({
   imports: [
@@ -41,9 +41,8 @@ import { AiResponseGuardrailService } from '../common/services/ai-response-guard
     TestCasesModule,
     PromptTemplatesModule,
     StorageModule,
-    WorkflowsModule,
   ],
-  providers: [AiChatService, AppManualService, PromptComposerService, ChatGraphService, AssistantHelpGraphService, IntentControllerService, AiResponseGuardrailService],
+  providers: [AiChatService, AppManualService, PromptComposerService, ChatGraphService, IntentControllerService, ParentChatGraphService, AiResponseGuardrailService],
   controllers: [AiChatController],
 })
 export class AiChatModule {}

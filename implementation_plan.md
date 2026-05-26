@@ -1,174 +1,103 @@
-# Implementation Plan: LangGraph Parent + Subgraph Architecture Correction
+## Phase 3 Implementation Plan - Jira Pipeline Subgraph
 
 RequestFeedback: true
-Source: `langgraph_parent_subgraph_architecture_correction_prompt.md`
 
-## Goal
-Refactor backend AI chat/workflow orchestration to restore architecture:
-- Parent LangGraph routes intents and state
-- `assistant_help` handled by LLM-powered read-only ReAct subgraph
-- Specialized workflows delegated through workflow handlers (no business switch logic in runtime service)
-- Graph-backed workflow handlers for `jira_generation` and `test_case_generation`
-- Normalized envelope + guardrail consistently applied
+### Goal
+Implement Jira pipeline behavior end-to-end in the new subgraph architecture: quality gate, clarification interrupt/resume, related-case retrieval, generation profile application, proposal review interrupt/resume with revision cap, and persisted test-case creation.
 
-## Current Gaps (validated in codebase)
-1. `backend/src/workflows/workflow-run.service.ts` contains workflow business logic with `if (req.workflowType === ...)` branches.
-2. `backend/src/ai-chat/ai-chat.service.ts` performs intent-based orchestration and special test-case-generation routing directly.
-3. `assistant_help` currently runs through general chat graph tool allowlisting, not an explicit assistant-help subgraph boundary.
-4. No workflow handler registry abstraction exists between runtime and workflow implementations.
+### Files In Scope
+- Modify: `backend/src/ai-chat/graph/jira-pipeline/jira-pipeline-nodes.ts`
+- Modify: `backend/src/ai-chat/graph/jira-pipeline/jira-pipeline-annotation.ts`
+- Modify: `backend/src/ai-chat/graph/parent-chat-graph.ts`
+- Modify: `backend/src/ai-chat/graph/parent-chat-annotation.ts`
+- Modify: `backend/src/ai-chat/graph/parent-chat-graph.service.ts`
+- Verify refs: `backend/src/ai-chat/graph/shared/jira-quality-evaluation.service.ts`
+- Verify APIs: `backend/src/generation-profiles/generation-profiles.service.ts`, `backend/src/test-cases/test-cases.service.ts`, `backend/src/ai-generation/ai-generation.service.ts`
 
-## Scope Boundaries
-In scope:
-- Runtime shell + handler delegation
-- Parent graph + assistant-help graph composition for chat routing path
-- Graph-backed handlers for Jira and Test Case generation
-- Deterministic handlers for coverage + automation extracted to dedicated files
-- Tests for routing, LLM usage, handler delegation, and no raw catalog response
+### Implementation Tasks
 
-Out of scope:
-- Sprint planner full implementation (will scaffold contract/registration only if needed)
-- New infrastructure/services beyond backend code structure
-- Frontend redesign
+1) Finalize Jira pipeline state contract
+- Keep `jiraClarifications` as accumulated list.
+- Add explicit review decision carrier in state for resume handling:
+  - `proposalDecision?: 'approved' | 'rejected' | 'revise'`
+  - `revisionFeedback?: string`
+- Ensure `proposalRevisionCount` remains reducer-backed and is incremented only on revise.
 
-## Delivery Strategy
-Implement in 3 controlled iterations to reduce break risk.
+2) Implement quality + clarification loop correctly
+- `checkJiraQualityNode`:
+  - Use `evaluateWithLlm(...)` primarily.
+  - If clarifications exist, append them to evaluation context by augmenting ticket AC text (without mutating source ticket).
+- `askClarificationNode`:
+  - Interrupt payload shape:
+    - `type: 'jira_quality_clarification'`
+    - `quality`, `questions`
+  - On resume, capture clarification text array into `jiraClarifications`.
+- `routeJiraQuality`:
+  - Block only when readiness/mode indicate unusable generation.
+  - Permit continuation for partial/full generation modes.
 
----
+3) Implement related-case retrieval with real APIs
+- Build AC query from parent + subtask AC.
+- Use `EmbeddingService.searchByText(projectId, query, limit)`.
+- Map response to `TestCaseSummary[]` deterministically.
+- De-duplicate by id and keep top-N sorted by similarity.
 
-## Iteration 1: Slim Workflow Runtime + Handler Delegation
+4) Implement profile selection behavior
+- `GenerationProfilesService` has `findByProject(projectId)` and `findOne(id)`.
+- Choose profile by this precedence:
+  1. Explicit profile from resume payload/config (if present)
+  2. First profile returned by `findByProject` (stable alphabetical order per service)
+  3. Undefined profile content
+- Store selected profile content to pipeline state.
 
-### Objective
-Make `WorkflowRunService` a runtime shell only. Remove workflow business execution from runtime.
+5) Implement generation + revision loop
+- `generateGherkinNode`:
+  - First pass: `AiGenerationService.generateFromJira({ projectId, userId, ticketId, profileId?, jiraCreds? })`
+  - Revise pass (`proposalDecision === 'revise'` with feedback): call `refineProposals(...)` using:
+    - AC text from ticket
+    - existing proposals from state
+    - feedback from state
+    - selected profile id (if available)
+- Revision cap behavior:
+  - If `proposalRevisionCount >= 3`, force decision to `approved` route (no further revise).
 
-### New files
-- `backend/src/workflows/workflow-execution-context.ts`
-- `backend/src/workflows/workflow-handler.interface.ts`
-- `backend/src/workflows/workflow-handler-registry.service.ts`
-- `backend/src/workflows/handlers/test-case-generation.workflow.ts`
-- `backend/src/workflows/handlers/jira-generation.workflow.ts`
-- `backend/src/workflows/handlers/coverage-analysis.workflow.ts`
-- `backend/src/workflows/handlers/automation-task.workflow.ts`
+6) Implement proposal interrupt/resume semantics
+- `proposeCasesNode` must interrupt with payload including:
+  - `type: 'proposal_review'`
+  - `proposals`, `jiraTicketId`, `relatedTestCases`
+- On resume, parse decision payload robustly:
+  - supported: string (`approved|rejected|revise`) or object with `{ action, feedback, folderId }`
+  - capture `selectedFolderId` and `revisionFeedback` when provided
+  - default-safe behavior: reject on malformed payload
 
-### Changed files
-- `backend/src/workflows/workflow-run.service.ts`
-- `backend/src/workflows/workflows.module.ts`
-- `backend/src/workflows/workflow-run.service.spec.ts`
+7) Implement persistence write path
+- `writeCasesNode`:
+  - Validate folder id and proposals exist.
+  - Persist each proposal using `TestCasesService.create(folderId, dto)`.
+  - Set defaults: `status: 'draft'`, preserve priority from proposal.
+  - Return references in chat format (`id`, `refId`, `title`).
+  - Partial-failure strategy: continue per item, collect successful refs, do not throw entire node unless zero succeeded.
 
-### Implementation notes
-- `WorkflowRunService` responsibilities retained:
-  - create run
-  - validate schema/entrypoint
-  - resolve prompt snapshot
-  - emit/persist events
-  - call handler by `workflowType`
-  - apply final guardrail policy
-  - persist result/error
-- Remove business `if/switch` execution from runtime.
-- Handlers own workflow-specific logic.
-- Jira/Test Case handlers remain behavior-compatible initially (same service dependencies/output schema).
+8) Wire parent mapping for Jira lane outputs
+- In `parent-chat-graph.ts` Jira node mapping:
+  - Map generated proposals into parent `pendingProposals` payload with folder metadata.
+  - Map created references into parent references.
+  - Preserve `pendingJiraQuality` for clarification UI flow.
 
-### Acceptance checks
-- No workflow business branch in `WorkflowRunService`.
-- Existing endpoints `/workflows/run` and `/workflows/run/stream` still pass existing tests.
+9) Verification
+- Compile: `npx tsc --noEmit` (backend)
+- Targeted tests/manual checks:
+  - Jira ticket with poor AC -> clarification interrupt
+  - Clarification resume -> re-check -> continue
+  - Proposal review interrupt -> approve path writes cases
+  - Revise path loops and stops at max 3
+  - Reject path exits cleanly without writes
 
----
+### Non-Goals (Phase 3)
+- SSE event schema migration (Phase 7)
+- Full `AiChatService` stream orchestration migration to parent graph (Phase 5)
+- Deletion of legacy workflow files (Phase 6)
 
-## Iteration 2: Parent Chat Graph + Assistant Help Graph (LLM ReAct)
-
-### Objective
-Move intent routing logic into explicit parent graph composition and ensure `assistant_help` is LLM-powered subgraph.
-
-### New files
-- `backend/src/ai-chat/graph/parent-chat-graph.ts`
-- `backend/src/ai-chat/graph/assistant-help.graph.ts`
-- `backend/src/ai-chat/graph/assistant-help-tools.ts`
-- `backend/src/ai-chat/graph/assistant-help-state.ts`
-
-### Changed files
-- `backend/src/ai-chat/graph/chat-graph.service.ts`
-- `backend/src/ai-chat/ai-chat.service.ts`
-- `backend/src/ai-chat/intent-controller.service.ts` (only where needed for shared decision contract)
-- `backend/src/workflows/workflow-registry.service.ts` (if needed for assistant-help read-only metadata tools)
-
-### Implementation notes
-- Parent graph nodes:
-  - classify intent
-  - apply switch policy (confirm/auto/stay)
-  - route to subgraph: `assistant_help` or workflow trigger path
-- `assistant-help.graph.ts`:
-  - ReAct loop with LLM + strictly allowlisted read-only tools
-  - tool output fed back to model context, never direct raw final output
-- Keep mutation requests routed away from assistant-help lane by intent classification/policy.
-- Preserve existing UI event compatibility from `AiChatService` stream pipeline.
-
-### Acceptance checks
-- `Quick help: How do I use this page?` triggers LLM path and produces explanatory answer.
-- `Explain Jira generation workflow` may use read-only tool but final is LLM summary, not raw JSON/catalog dump.
-- `buatkan test case dari Jira ABC-123` routes to `jira_generation` workflow path, not assistant-help static response.
-
----
-
-## Iteration 3: Graph-backed Jira + Test Case Workflow Handlers
-
-### Objective
-Introduce dedicated LangGraph implementations for multi-step workflows and invoke them via handlers.
-
-### New files
-- `backend/src/workflows/graphs/jira-generation.graph.ts`
-- `backend/src/workflows/graphs/test-case-generation.graph.ts`
-
-### Changed files
-- `backend/src/workflows/handlers/jira-generation.workflow.ts`
-- `backend/src/workflows/handlers/test-case-generation.workflow.ts`
-- optional shared helper files for workflow graph state
-
-### Implementation notes
-- Jira graph stages:
-  - fetch ticket
-  - quality evaluation
-  - decision block
-  - generate proposals
-  - validate output
-- Test case graph stages:
-  - build context
-  - retrieve related cases
-  - generate
-  - validate
-- Handler maps graph output to existing runtime contract schema.
-- Event emissions remain persisted by runtime shell through handler callbacks.
-
-### Acceptance checks
-- Jira/Test-case workflow handlers invoke graph-backed execution.
-- Runtime remains shell (no business logic regression).
-
----
-
-## Test Plan
-
-### Add/Update tests
-- `backend/src/ai-chat/intent-controller.service.spec.ts`
-- `backend/src/ai-chat/ai-chat.service.integration.spec.ts`
-- new: `backend/src/ai-chat/graph/assistant-help.graph.spec.ts`
-- new: `backend/src/workflows/workflow-handler-registry.service.spec.ts`
-- update: `backend/src/workflows/workflow-run.service.spec.ts`
-- new: handler specs under `backend/src/workflows/handlers/*.spec.ts`
-
-### Required assertions
-1. Assistant help enters LLM graph path and returns helpful text.
-2. Assistant help can consume read-only metadata tools; final text is summarized.
-3. Mutation request routes to workflow lane.
-4. Workflow runtime delegates to handlers (no runtime business switch).
-5. Final answers do not return raw workflow catalog/graph JSON.
-
-## Risk Controls
-- Keep API DTO/contracts unchanged during refactor.
-- Maintain existing event shapes in stream response.
-- Incremental commits by iteration to simplify rollback.
-
-## Execution Order
-1. Iteration 1 (runtime shell + handlers)
-2. Iteration 2 (parent graph + assistant-help graph)
-3. Iteration 3 (graph-backed jira/test-case handlers)
-
-## Approval Gate
-On approval, implementation begins with Iteration 1 only, with tests passing before moving to Iteration 2.
+### Risks / Open Questions
+- Resume payload exact shape from controller/service may vary; node parsing will be defensive and accept both string and object forms.
+- Profile selection source (config vs resume payload) must be aligned with existing API contract during Phase 5 integration.

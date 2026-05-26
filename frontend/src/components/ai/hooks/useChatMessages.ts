@@ -202,50 +202,6 @@ export function useChatMessages({
         if (runToken !== streamTokenRef.current) break;
         if (event.type === 'flow_state_changed') {
           setFlowState(event.data.state);
-        } else if (event.type === 'panel_cleared') {
-          if (event.data.panelType === 'document_context') {
-            setContextFiles([]);
-          } else if (activePanel?.panelId === event.data.panelId) {
-            setActivePanel(null);
-            setActivePanelMessageId(null);
-            if (event.data.panelType === 'proposal_review') {
-              setInterruptedSession(null);
-            }
-          }
-        } else if (event.type === 'panel_payload') {
-          const { panelType, payload } = event.data as { panelType: ChatPanelType; payload: unknown };
-          if (panelType === 'jira_quality' && payload && typeof payload === 'object') {
-            const quality = payload as JiraQualityResult;
-            setLatestJiraQuality(quality);
-            setActivePanel({ panelType: 'jira_quality', panelId: event.data.panelId, payload: quality });
-            setActivePanelMessageId(null);
-          } else if (panelType === 'folder_picker' && Array.isArray(payload)) {
-            setActivePanel({ panelType: 'folder_picker', panelId: event.data.panelId, payload: payload as FolderOption[] });
-            setActivePanelMessageId(null);
-          } else if (panelType === 'proposal_review' && isPendingProposalsPayload(payload as InterruptPayload)) {
-            const pp = payload as PendingProposalsPayload;
-            const panelMsgId = Date.now();
-            setMessages((prev) => [...prev, {
-              id: panelMsgId,
-              role: 'assistant',
-              content: `Generated ${pp.proposals.length} test case proposal(s) for folder "${pp.folderName}". Please review below.`,
-              references: null,
-              knowledgeReferences: null,
-              createdAt: new Date().toISOString(),
-              feedback: null,
-            }]);
-            setInterruptedSession({ sessionId: sessionId!, payload: pp, messageId: panelMsgId });
-            setActivePanel({ panelType: 'proposal_review', panelId: event.data.panelId, payload: pp });
-            setActivePanelMessageId(panelMsgId);
-          } else if (panelType === 'test_run_review' && payload && typeof payload === 'object') {
-            setActivePanel({ panelType: 'test_run_review', panelId: event.data.panelId, payload: payload as PendingTestRunPayload });
-            setActivePanelMessageId(null);
-          } else if (panelType === 'test_case_update_review' && payload && typeof payload === 'object') {
-            setActivePanel({ panelType: 'test_case_update_review', panelId: event.data.panelId, payload: payload as PendingTestCaseUpdatePayload });
-            setActivePanelMessageId(null);
-          } else if (panelType === 'document_context' && Array.isArray(payload)) {
-            setContextFiles(payload as Array<Pick<ContextFileAttachment, 'id' | 'name' | 'scope' | 'contentLength'>>);
-          }
         } else if (event.type === 'token') {
           fullContent += event.data.text;
           setStreamingContent(fullContent);
@@ -330,19 +286,37 @@ export function useChatMessages({
           }
         } else if (event.type === 'interrupt') {
           const payload = event.data.payload;
+          const interruptType = event.data.interruptType;
+          const panelId = event.data.panelId;
           setStreamingContent('');
           setStreamingThinking('');
           setStreamingThinkingSeconds(0);
           setStreamingStatus(null);
-          if (isPendingProposalsPayload(payload)) {
+          if (interruptType === 'proposal_review' && isPendingProposalsPayload(payload)) {
             const interruptMsgId = Date.now();
-            setInterruptedSession({ sessionId: sessionId!, payload, messageId: interruptMsgId });
-            setActivePanel({ panelType: 'proposal_review', panelId: `proposal-review-${interruptMsgId}`, payload });
+            const proposalPayload = payload as PendingProposalsPayload;
+            setInterruptedSession({ sessionId: sessionId!, payload: proposalPayload, messageId: interruptMsgId });
+            setActivePanel({ panelType: 'proposal_review', panelId: panelId ?? `proposal-review-${interruptMsgId}`, payload: proposalPayload });
+            setActivePanelMessageId(interruptMsgId);
+            break;
+          } else if (interruptType === 'jira_quality' && isJiraQualityResult(payload)) {
+            const qualityPayload = payload as JiraQualityResult;
+            setLatestJiraQuality(qualityPayload);
+            setActivePanel({ panelType: 'jira_quality', panelId: panelId ?? `jira-quality-interrupt-${sessionId}`, payload: qualityPayload });
+            setActivePanelMessageId(null);
+          } else if (interruptType === 'document_context' && Array.isArray(payload)) {
+            setContextFiles(payload as Array<Pick<ContextFileAttachment, 'id' | 'name' | 'scope' | 'contentLength'>>);
+          } else if (isPendingProposalsPayload(payload)) {
+            const interruptMsgId = Date.now();
+            const proposalPayload = payload as PendingProposalsPayload;
+            setInterruptedSession({ sessionId: sessionId!, payload: proposalPayload, messageId: interruptMsgId });
+            setActivePanel({ panelType: 'proposal_review', panelId: panelId ?? `proposal-review-${interruptMsgId}`, payload: proposalPayload });
             setActivePanelMessageId(interruptMsgId);
             break;
           } else if (isJiraQualityResult(payload)) {
-            setLatestJiraQuality(payload);
-            setActivePanel({ panelType: 'jira_quality', panelId: `jira-quality-interrupt-${sessionId}`, payload });
+            const qualityPayload = payload as JiraQualityResult;
+            setLatestJiraQuality(qualityPayload);
+            setActivePanel({ panelType: 'jira_quality', panelId: panelId ?? `jira-quality-interrupt-${sessionId}`, payload: qualityPayload });
             setActivePanelMessageId(null);
           }
         } else if (event.type === 'jira_quality_check') {

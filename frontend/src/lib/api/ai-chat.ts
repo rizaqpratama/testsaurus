@@ -129,8 +129,6 @@ export type StreamEvent =
   | { type: 'status'; data: { text: string } }
   | { type: 'clear_tokens'; data: Record<string, never> }
   | { type: 'flow_state_changed'; data: { state: ChatFlowState; reason?: string; correlationId: string } }
-  | { type: 'panel_payload'; data: { panelType: ChatPanelType; panelId: string; correlationId: string; payload: unknown } }
-  | { type: 'panel_cleared'; data: { panelType: ChatPanelType; panelId: string; correlationId: string; reason?: string } }
   | { type: 'done'; data: {
       messageId: number;
       references: MessageReference[];
@@ -144,7 +142,15 @@ export type StreamEvent =
       pendingJiraQuality?: JiraQualityResult;
     }
   }
-  | { type: 'interrupt'; data: { payload: InterruptPayload } }
+  | {
+      type: 'interrupt';
+      data: {
+        interruptType: ChatPanelType;
+        payload: InterruptPayload | unknown;
+        correlationId?: string;
+        panelId?: string;
+      };
+    }
   | { type: 'jira_quality_check'; data: { quality: JiraQualityResult } }
   | { type: 'error'; data: { message: string } };
 
@@ -163,6 +169,7 @@ interface SSEStreamData {
   pendingTestCaseUpdate?: PendingTestCaseUpdatePayload;
   pendingJiraQuality?: JiraQualityResult;
   payload?: InterruptPayload;
+  interruptType?: ChatPanelType;
   quality?: JiraQualityResult;
   state?: ChatFlowState;
   reason?: string;
@@ -213,14 +220,6 @@ function mapSSEvent(type: string, data: SSEStreamData): StreamEvent | null {
       return data.state && data.correlationId
         ? { type: 'flow_state_changed', data: { state: data.state, reason: data.reason, correlationId: data.correlationId } }
         : null;
-    case 'panel_payload':
-      return data.panelType && data.panelId && data.correlationId
-        ? { type: 'panel_payload', data: { panelType: data.panelType, panelId: data.panelId, correlationId: data.correlationId, payload: data.payload } }
-        : null;
-    case 'panel_cleared':
-      return data.panelType && data.panelId && data.correlationId
-        ? { type: 'panel_cleared', data: { panelType: data.panelType, panelId: data.panelId, correlationId: data.correlationId, reason: data.reason } }
-        : null;
     case 'done':
       return {
         type: 'done',
@@ -238,9 +237,16 @@ function mapSSEvent(type: string, data: SSEStreamData): StreamEvent | null {
         },
       };
     case 'interrupt':
-      return data.payload
-        ? { type: 'interrupt', data: { payload: data.payload } }
-        : null;
+      if (!data.payload) return null;
+      return {
+        type: 'interrupt',
+        data: {
+          interruptType: data.interruptType ?? inferInterruptType(data.payload),
+          payload: data.payload,
+          correlationId: data.correlationId,
+          panelId: data.panelId,
+        },
+      };
     case 'jira_quality_check':
       return data.quality
         ? { type: 'jira_quality_check', data: { quality: data.quality } }
@@ -254,9 +260,26 @@ function mapSSEvent(type: string, data: SSEStreamData): StreamEvent | null {
 
 function mapSSEInterrupt(type: string, data: SSEStreamData): StreamEvent | null {
   if (type === 'interrupt' && data.payload) {
-    return { type: 'interrupt', data: { payload: data.payload } };
+    return {
+      type: 'interrupt',
+      data: {
+        interruptType: data.interruptType ?? inferInterruptType(data.payload),
+        payload: data.payload,
+        correlationId: data.correlationId,
+        panelId: data.panelId,
+      },
+    };
   }
   return mapSSEvent(type, data);
+}
+
+function inferInterruptType(payload: unknown): ChatPanelType {
+  if (payload && typeof payload === 'object') {
+    const value = payload as Record<string, unknown>;
+    if (Array.isArray(value.proposals)) return 'proposal_review';
+    if (typeof value.readiness === 'string' && typeof value.ticketId === 'string') return 'jira_quality';
+  }
+  return 'clarification';
 }
 
 export const aiChatApi = {

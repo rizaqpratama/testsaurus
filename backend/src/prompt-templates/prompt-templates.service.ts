@@ -11,8 +11,6 @@ import { PromptVersion } from './prompt-version.entity';
 import { PromptBlock } from './prompt-block.entity';
 import { BASE_SKILL, PROMPT_SKILLS, PROMPT_VERSION } from '../ai-chat/prompt-skills';
 import { UpdatePromptBlockDto } from './dto/update-prompt-block.dto';
-import { WorkflowDefinitionEntity } from '../workflows/entities/workflow-definition.entity';
-import { WorkflowNodePromptBindingEntity } from '../workflows/entities/workflow-node-prompt-binding.entity';
 
 const CACHE_TTL_MS = 60_000;
 
@@ -29,10 +27,6 @@ export class PromptTemplatesService implements OnModuleInit {
     private readonly versionRepo: Repository<PromptVersion>,
     @InjectRepository(PromptBlock)
     private readonly blockRepo: Repository<PromptBlock>,
-    @InjectRepository(WorkflowDefinitionEntity)
-    private readonly workflowDefinitionRepo: Repository<WorkflowDefinitionEntity>,
-    @InjectRepository(WorkflowNodePromptBindingEntity)
-    private readonly bindingRepo: Repository<WorkflowNodePromptBindingEntity>,
     private readonly dataSource: DataSource,
   ) {}
 
@@ -155,21 +149,4 @@ export class PromptTemplatesService implements OnModuleInit {
     await this.versionRepo.remove(version);
   }
 
-  async findWhereUsed(promptTemplateKey: string): Promise<Array<{ workflowType: string; nodeKey: string; promptTemplateKey: string }>> {
-    const bindings = await this.bindingRepo.find({ where: { promptTemplateKey } });
-    if (!bindings.length) return [];
-    const definitions = await this.workflowDefinitionRepo.find();
-    const byId = new Map(definitions.map((d) => [d.id, d.workflowType]));
-    return bindings
-      .map((b) => {
-        const workflowType = byId.get(b.workflowDefinitionId);
-        if (!workflowType) return null;
-        return {
-          workflowType,
-          nodeKey: b.nodeKey,
-          promptTemplateKey: b.promptTemplateKey,
-        };
-      })
-      .filter((v): v is { workflowType: string; nodeKey: string; promptTemplateKey: string } => !!v);
   }
-}

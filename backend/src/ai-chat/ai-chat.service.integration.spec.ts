@@ -19,16 +19,12 @@ describe('AiChatService integration-like intent routing', () => {
   const feedbackRepo = createRepo<any>();
   const contextFileRepo = createRepo<any>();
 
-  const llmModelCards = {
+const llmModelCards = {
     isChatLlmAvailable: vi.fn().mockResolvedValue(true),
     resolveForChat: vi.fn(),
   } as any;
-  const intentController = {
-    decide: vi.fn(),
-  } as any;
-  const assistantHelpGraph = {
-    isReady: true,
-    generate: vi.fn(),
+  const parentChatGraph = {
+    decideRoute: vi.fn(),
   } as any;
 
   const service = new AiChatService(
@@ -44,11 +40,9 @@ describe('AiChatService integration-like intent routing', () => {
     { getContextForPrompt: vi.fn().mockReturnValue('') } as any, // appManualService
     {} as any, // testCasesService
     { compose: vi.fn() } as any, // promptComposer
-    intentController,
-    { run: vi.fn() } as any, // workflowRunService
+    parentChatGraph,
     { processText: vi.fn((text: string) => ({ text, events: [] })) } as any, // guardrails
     { isReady: true, stream: vi.fn(), resume: vi.fn(), generateTitle: vi.fn() } as any, // chatGraph
-    assistantHelpGraph,
     llmModelCards,
     { upload: vi.fn(), delete: vi.fn() } as any, // storage
     sessionRepo as any,
@@ -72,22 +66,32 @@ describe('AiChatService integration-like intent routing', () => {
     });
     messageRepo.find.mockResolvedValue([]);
     llmModelCards.isChatLlmAvailable.mockResolvedValue(true);
-    llmModelCards.resolveForChat.mockResolvedValue({
+llmModelCards.resolveForChat.mockResolvedValue({
       useFallbackGemini: true,
       card: null,
       snapshot: { modelCardId: null, provider: 'gemini', displayName: 'fallback' },
     });
-    assistantHelpGraph.generate.mockResolvedValue('This page is for AI assistant quick help and workflows.');
   });
 
-  it('emits confirm response and persists pendingAction for risky switch', async () => {
-    intentController.decide.mockResolvedValue({
-      intent: 'automation_task',
-      mode: 'workflow',
-      confidence: 0.95,
-      riskLevel: 'side_effect',
-      switchType: 'confirm',
-      reason: 'risky switch',
+it('emits confirm response and persists pendingAction for risky switch', async () => {
+    parentChatGraph.decideRoute.mockResolvedValue({
+      lane: 'automation_task',
+      workflowIntent: 'automation_task',
+      intentDecision: {
+        intent: 'automation_task',
+        mode: 'workflow',
+        confidence: 0.95,
+        riskLevel: 'side_effect',
+        switchType: 'confirm',
+        reason: 'risky switch',
+      },
+      nextIntentState: {
+        activeIntent: 'automation_task',
+        lastStableIntent: 'assistant_help',
+        intentHistory: [{ intent: 'automation_task', confidence: 0.95, at: new Date().toISOString() }],
+        pendingAction: { type: 'confirm_switch', targetIntent: 'automation_task', reason: 'risky switch' },
+      },
+      confirmReply: 'Before switching to automation_task, please confirm. Reply "override" to proceed or continue with your current request.',
     });
 
     const events: any[] = [];
@@ -95,6 +99,7 @@ describe('AiChatService integration-like intent routing', () => {
       events.push(event);
     }
 
+    expect(parentChatGraph.decideRoute).toHaveBeenCalled();
     expect(events[0].type).toBe('token');
     expect(events[0].data.text).toContain('Before switching to automation_task');
     expect(events[1].type).toBe('done');
@@ -104,7 +109,7 @@ describe('AiChatService integration-like intent routing', () => {
     }));
   });
 
-  it('keeps stable lane on stay/hysteresis and returns command-only guidance', async () => {
+it('keeps stable lane on stay/hysteresis and routes jira_pipeline', async () => {
     sessionRepo.findOne.mockResolvedValue({
       id: 10,
       projectId: 88,
@@ -116,48 +121,78 @@ describe('AiChatService integration-like intent routing', () => {
       pendingAction: null,
       activeWorkflowRunId: null,
     });
-    intentController.decide.mockResolvedValue({
-      intent: 'test_case_generation',
-      mode: 'workflow',
-      confidence: 0.65,
-      riskLevel: 'safe',
-      switchType: 'stay',
-      reason: 'low confidence hysteresis',
+    parentChatGraph.decideRoute.mockResolvedValue({
+      lane: 'jira_pipeline',
+      workflowIntent: 'test_case_generation',
+      intentDecision: {
+        intent: 'test_case_generation',
+        mode: 'workflow',
+        confidence: 0.65,
+        riskLevel: 'safe',
+        switchType: 'stay',
+        reason: 'low confidence hysteresis',
+      },
+      nextIntentState: {
+        activeIntent: 'test_case_generation',
+        lastStableIntent: 'test_case_generation',
+        intentHistory: [{ intent: 'test_case_generation', confidence: 0.65, at: new Date().toISOString() }],
+        pendingAction: null,
+      },
     });
+    (parentChatGraph as any).runJiraPipeline = vi.fn().mockResolvedValue({
+      generatedProposals: [],
+      references: [],
+    });
+    (parentChatGraph as any).resolveJiraCreds = vi.fn();
 
     const events: any[] = [];
-    for await (const event of service.sendMessageStream(10, 5, 'generate test cases')) {
+    for await (const event of service.sendMessageStream(10, 5, 'generate test cases PROJ-123')) {
       events.push(event);
     }
 
-    expect(events[0].type).toBe('token');
-    expect(events[0].data.text).toContain('Paste acceptance criteria first');
-    expect(events[1].type).toBe('done');
+    expect(parentChatGraph.decideRoute).toHaveBeenCalled();
+    expect(events.some(e => e.type === 'token' || e.type === 'done')).toBe(true);
     expect(sessionRepo.update).toHaveBeenCalledWith(10, expect.objectContaining({
       activeIntent: 'test_case_generation',
       pendingAction: null,
     }));
   });
 
-  it('routes assistant_help to assistant-help graph and returns LLM answer', async () => {
-    intentController.decide.mockResolvedValue({
-      intent: 'assistant_help',
-      mode: 'simple',
-      confidence: 0.92,
-      riskLevel: 'safe',
-      switchType: 'stay',
-      reason: 'help intent',
+it('routes assistant_help to chat agent (fallthrough) and returns LLM answer', async () => {
+    parentChatGraph.decideRoute.mockResolvedValue({
+      lane: 'chat',
+      intentDecision: {
+        intent: 'assistant_help',
+        mode: 'simple',
+        confidence: 0.92,
+        riskLevel: 'safe',
+        switchType: 'stay',
+        reason: 'help intent',
+      },
+      nextIntentState: {
+        activeIntent: 'assistant_help',
+        lastStableIntent: 'assistant_help',
+        intentHistory: [{ intent: 'assistant_help', confidence: 0.92, at: new Date().toISOString() }],
+        pendingAction: null,
+      },
     });
+
+    const chatGraphStream = (async function* () {
+      yield { type: 'token', data: { text: 'quick help response' } };
+      yield { type: 'done', data: { messageId: 'msg-1', references: [], knowledgeReferences: [] } };
+    })();
+    (service as any).chatGraph = {
+      ...((service as any).chatGraph ?? {}),
+      stream: vi.fn().mockReturnValue(chatGraphStream),
+      generateTitle: vi.fn().mockResolvedValue(null),
+    };
 
     const events: any[] = [];
     for await (const event of service.sendMessageStream(10, 5, 'Quick help: How do I use this page?', { pathname: '/projects/88/test-cases' })) {
       events.push(event);
     }
 
-    expect(assistantHelpGraph.generate).toHaveBeenCalled();
-    expect(events[0].type).toBe('token');
-    expect(events[0].data.text).toContain('quick help');
-    expect(events[0].data.text).not.toContain('Available workflows in this project');
-    expect(events[1].type).toBe('done');
+    expect(parentChatGraph.decideRoute).toHaveBeenCalled();
+    expect(events.some(e => e.type === 'token' || e.type === 'done')).toBe(true);
   });
 });

@@ -255,7 +255,33 @@ describe('streamMessage event mapping', () => {
     const result = await iter.next();
     expect(result.value).toEqual({
       type: 'interrupt',
-      data: { payload: { proposals: [], folderId: 1, folderName: 'F' } },
+      data: { interruptType: 'proposal_review', payload: { proposals: [], folderId: 1, folderName: 'F' }, correlationId: undefined, panelId: undefined },
+    });
+  });
+
+  it('prefers interruptType and panel metadata when provided', async () => {
+    mockStreamSSE.mockReturnValueOnce(async function* () {
+      yield {
+        type: 'interrupt',
+        data: {
+          interruptType: 'jira_quality',
+          correlationId: 'chat-1-1',
+          panelId: 'jira-quality-1',
+          payload: { readiness: 'NOT_READY', ticketId: 'PROJ-1' },
+        },
+      };
+    }());
+
+    const iter = streamMessage(1, 'hi');
+    const result = await iter.next();
+    expect(result.value).toEqual({
+      type: 'interrupt',
+      data: {
+        interruptType: 'jira_quality',
+        correlationId: 'chat-1-1',
+        panelId: 'jira-quality-1',
+        payload: { readiness: 'NOT_READY', ticketId: 'PROJ-1' },
+      },
     });
   });
 
@@ -325,7 +351,7 @@ describe('resumeSession event mapping', () => {
     const result = await iter.next();
     expect(result.value).toEqual({
       type: 'interrupt',
-      data: { payload: { proposals: [], folderId: 1, folderName: 'F' } },
+      data: { interruptType: 'proposal_review', payload: { proposals: [], folderId: 1, folderName: 'F' }, correlationId: undefined, panelId: undefined },
     });
   });
 

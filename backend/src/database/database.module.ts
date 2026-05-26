@@ -52,16 +52,7 @@ import { AddSnapshotStepsListToTestRunItems1750600000000 } from './migrations/17
 import { CreateAiChatContextFiles1750700000000 } from './migrations/1750700000000-CreateAiChatContextFiles';
 import { LlmModelCard } from '../llm-model-cards/llm-model-card.entity';
 import { LlmPlatformSettings } from '../llm-model-cards/llm-platform-settings.entity';
-import { WorkflowRun } from '../workflows/entities/workflow-run.entity';
-import { WorkflowRunEventEntity } from '../workflows/entities/workflow-run-event.entity';
-import { WorkflowRunNodeExecution } from '../workflows/entities/workflow-run-node-execution.entity';
-import { WorkflowDefinitionEntity } from '../workflows/entities/workflow-definition.entity';
-import { WorkflowNodeEntity } from '../workflows/entities/workflow-node.entity';
-import { WorkflowEdgeEntity } from '../workflows/entities/workflow-edge.entity';
-import { WorkflowNodePromptBindingEntity } from '../workflows/entities/workflow-node-prompt-binding.entity';
-import { CreateWorkflowRuntimeTables1750800000000 } from './migrations/1750800000000-CreateWorkflowRuntimeTables';
 import { AddAiChatIntentState1750900000000 } from './migrations/1750900000000-AddAiChatIntentState';
-import { CreateWorkflowMetadataTables1751000000000 } from './migrations/1751000000000-CreateWorkflowMetadataTables';
 
 const MIGRATIONS = [
   InitialSchema1704120000000,
@@ -83,9 +74,7 @@ const MIGRATIONS = [
   LlmModelCardsAndChatModelSelection1750500000000,
   AddSnapshotStepsListToTestRunItems1750600000000,
   CreateAiChatContextFiles1750700000000,
-  CreateWorkflowRuntimeTables1750800000000,
   AddAiChatIntentState1750900000000,
-  CreateWorkflowMetadataTables1751000000000,
 ];
 
 @Module({
@@ -101,7 +90,7 @@ const MIGRATIONS = [
           username: config.get('DB_USERNAME', 'testsaurus_dev'),
           password: config.get('DB_PASSWORD', 'testsaurus_dev'),
           database: config.get('DB_NAME', 'testsaurus'),
-          entities: [Project, Folder, TestCase, TestCaseMetadata, Tag, TestRun, TestRunItem, TestRunArtifact, TestRunSnapshot, User, ProjectMember, Role, GenerationProfile, KnowledgeDocument, AiChatSession, AiChatMessage, AiChatFeedback, AiChatContextFile, AuditLog, ProjectBackup, CucumberMigrationSkip, PromptVersion, PromptBlock, ApiKey, Schedule, ScheduleExecution, TestSuite, TestSuiteWorkflow, TestSuiteBambooPlan, LlmModelCard, LlmPlatformSettings, WorkflowRun, WorkflowRunEventEntity, WorkflowRunNodeExecution, WorkflowDefinitionEntity, WorkflowNodeEntity, WorkflowEdgeEntity, WorkflowNodePromptBindingEntity],
+          entities: [Project, Folder, TestCase, TestCaseMetadata, Tag, TestRun, TestRunItem, TestRunArtifact, TestRunSnapshot, User, ProjectMember, Role, GenerationProfile, KnowledgeDocument, AiChatSession, AiChatMessage, AiChatFeedback, AiChatContextFile, AuditLog, ProjectBackup, CucumberMigrationSkip, PromptVersion, PromptBlock, ApiKey, Schedule, ScheduleExecution, TestSuite, TestSuiteWorkflow, TestSuiteBambooPlan, LlmModelCard, LlmPlatformSettings],
           migrations: MIGRATIONS,
           synchronize: false,
           migrationsRun: true,
