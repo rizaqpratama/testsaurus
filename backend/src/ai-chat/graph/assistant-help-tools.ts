@@ -120,11 +120,20 @@ export function makeAssistantHelpTools(services: AssistantHelpToolServices) {
     async (_args, config) => {
       const cfg = config?.configurable as AssistantHelpToolConfigurable | undefined;
       const hint = services.appManual.getContextForPrompt(cfg?.userMessage ?? '', cfg?.pathname);
+      const stats = services.appManual.getDebugStats();
       const pathname = cfg?.pathname ?? 'unknown';
       const summary = hint
         ? `Current page is "${pathname}". Context hint available.`
         : `Current page is "${pathname}". No specific manual hint found.`;
-      return toToolResult(summary, { pathname, hint: hint ?? null });
+      const modelOutput = hint
+        ? `${summary}\n\n${hint}`
+        : summary;
+      return JSON.stringify({
+        output: summary,
+        modelOutput,
+        publicOutput: '',
+        details: { pathname, hint: hint ?? null, appManual: stats },
+      });
     },
     {
       name: 'get_current_page_context',
