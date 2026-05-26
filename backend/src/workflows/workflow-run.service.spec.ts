@@ -1,15 +1,17 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { WorkflowRunService } from './workflow-run.service';
 import { WorkflowRegistryService } from './workflow-registry.service';
+import { WorkflowHandlerRegistryService } from './workflow-handler-registry.service';
+import { TestCaseGenerationWorkflowHandler } from './handlers/test-case-generation.workflow';
+import { JiraGenerationWorkflowHandler } from './handlers/jira-generation.workflow';
+import { CoverageAnalysisWorkflowHandler } from './handlers/coverage-analysis.workflow';
+import { AutomationTaskWorkflowHandler } from './handlers/automation-task.workflow';
 
 const makeRepo = () => ({
   findOne: vi.fn(),
   save: vi.fn(),
   update: vi.fn(),
   create: vi.fn((v) => v),
-  manager: {
-    query: vi.fn(),
-  },
 });
 
 describe('WorkflowRunService', () => {
@@ -24,6 +26,13 @@ describe('WorkflowRunService', () => {
     getActiveBlocks: vi.fn(),
   } as any;
   const registry = new WorkflowRegistryService();
+  const dataSource = { query: vi.fn() } as any;
+  const handlerRegistry = new WorkflowHandlerRegistryService(
+    new TestCaseGenerationWorkflowHandler(aiGeneration),
+    new JiraGenerationWorkflowHandler(aiGeneration, jiraService),
+    new CoverageAnalysisWorkflowHandler(dataSource),
+    new AutomationTaskWorkflowHandler(),
+  );
   const workflowMetadata = {
     getWorkflowMetadata: vi.fn(),
   } as any;
@@ -36,10 +45,9 @@ describe('WorkflowRunService', () => {
   const nodeExecRepo = makeRepo();
 
   const service = new WorkflowRunService(
-    aiGeneration,
-    jiraService,
     promptTemplates,
     registry,
+    handlerRegistry,
     workflowMetadata,
     guardrails,
     runRepo as any,
@@ -54,7 +62,7 @@ describe('WorkflowRunService', () => {
     runRepo.update.mockResolvedValue(undefined);
     eventRepo.save.mockResolvedValue(undefined);
     nodeExecRepo.save.mockResolvedValue(undefined);
-    runRepo.manager.query.mockResolvedValue([]);
+    dataSource.query.mockResolvedValue([]);
     promptTemplates.getActiveBlocks.mockResolvedValue({
       base: 'base',
       core: 'core',
@@ -151,7 +159,7 @@ describe('WorkflowRunService', () => {
   });
 
   it('runs coverage_analysis for page entrypoint with deterministic output', async () => {
-    runRepo.manager.query
+    dataSource.query
       .mockResolvedValueOnce([{ active: 10, covered: 6 }])
       .mockResolvedValueOnce([{ id: 1, refId: 'TC-1', title: 'Login works' }]);
 

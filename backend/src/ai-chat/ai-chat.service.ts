@@ -22,6 +22,7 @@ import { AppManualService } from './app-manual.service';
 import { PromptComposerService } from './prompt-composer.service';
 import { PROMPT_VERSION } from './prompt-skills';
 import { ChatGraphService } from './graph/chat-graph.service';
+import { AssistantHelpGraphService } from './graph/assistant-help-graph.service';
 import { LlmModelCardsService } from '../llm-model-cards/llm-model-cards.service';
 import { PatchAiChatSessionDto } from './dto/patch-ai-chat-session.dto';
 import { AiChatContextFile } from './ai-chat-context-file.entity';
@@ -268,6 +269,7 @@ export class AiChatService {
     private readonly workflowRunService: WorkflowRunService,
     private readonly guardrails: AiResponseGuardrailService,
     private readonly chatGraph: ChatGraphService,
+    private readonly assistantHelpGraph: AssistantHelpGraphService,
     private readonly llmModelCards: LlmModelCardsService,
     private readonly storage: StorageService,
     @InjectRepository(AiChatSession)
@@ -642,6 +644,36 @@ export class AiChatService {
     }
     await this.persistIntentState(sessionId, nextIntentState);
     const correlationId = `chat-${sessionId}-${Date.now()}`;
+
+    if (intentDecision.intent === 'assistant_help') {
+      const resolved = await this.llmModelCards.resolveForChat(session, userId);
+      const helpReply = await this.assistantHelpGraph.generate(
+        sessionId,
+        userId,
+        session.projectId,
+        routedContent,
+        { pathname: context?.pathname, resolvedLlm: resolved },
+      );
+      const guarded = this.guardrails.processText(helpReply);
+      const finalReply = guarded.text || 'I can help explain features and workflows. Ask what you want to understand.';
+      const assistantMsg = await this.messageRepo.save(
+        this.messageRepo.create({
+          sessionId,
+          role: 'assistant',
+          content: finalReply,
+          references: null,
+          knowledgeReferences: null,
+          promptVersion: PROMPT_VERSION,
+          usedLlmModelCardId: resolved.snapshot.modelCardId,
+          usedLlmProvider: resolved.snapshot.provider,
+          usedLlmModelCardLabel: resolved.snapshot.displayName,
+        }),
+      );
+      await this.sessionRepo.update(sessionId, { updatedAt: new Date() });
+      yield { type: 'token', data: { text: finalReply } };
+      yield { type: 'done', data: { messageId: assistantMsg.id, references: [], knowledgeReferences: [] } };
+      return;
+    }
 
     if (intentDecision.mode === 'workflow' && intentDecision.intent === 'test_case_generation') {
       const pending = this.pendingWorkflowGenerationCache.get(sessionId);

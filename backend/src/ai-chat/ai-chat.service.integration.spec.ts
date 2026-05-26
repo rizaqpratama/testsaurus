@@ -26,6 +26,10 @@ describe('AiChatService integration-like intent routing', () => {
   const intentController = {
     decide: vi.fn(),
   } as any;
+  const assistantHelpGraph = {
+    isReady: true,
+    generate: vi.fn(),
+  } as any;
 
   const service = new AiChatService(
     {} as any, // config
@@ -44,6 +48,7 @@ describe('AiChatService integration-like intent routing', () => {
     { run: vi.fn() } as any, // workflowRunService
     { processText: vi.fn((text: string) => ({ text, events: [] })) } as any, // guardrails
     { isReady: true, stream: vi.fn(), resume: vi.fn(), generateTitle: vi.fn() } as any, // chatGraph
+    assistantHelpGraph,
     llmModelCards,
     { upload: vi.fn(), delete: vi.fn() } as any, // storage
     sessionRepo as any,
@@ -67,6 +72,12 @@ describe('AiChatService integration-like intent routing', () => {
     });
     messageRepo.find.mockResolvedValue([]);
     llmModelCards.isChatLlmAvailable.mockResolvedValue(true);
+    llmModelCards.resolveForChat.mockResolvedValue({
+      useFallbackGemini: true,
+      card: null,
+      snapshot: { modelCardId: null, provider: 'gemini', displayName: 'fallback' },
+    });
+    assistantHelpGraph.generate.mockResolvedValue('This page is for AI assistant quick help and workflows.');
   });
 
   it('emits confirm response and persists pendingAction for risky switch', async () => {
@@ -126,5 +137,27 @@ describe('AiChatService integration-like intent routing', () => {
       activeIntent: 'test_case_generation',
       pendingAction: null,
     }));
+  });
+
+  it('routes assistant_help to assistant-help graph and returns LLM answer', async () => {
+    intentController.decide.mockResolvedValue({
+      intent: 'assistant_help',
+      mode: 'simple',
+      confidence: 0.92,
+      riskLevel: 'safe',
+      switchType: 'stay',
+      reason: 'help intent',
+    });
+
+    const events: any[] = [];
+    for await (const event of service.sendMessageStream(10, 5, 'Quick help: How do I use this page?', { pathname: '/projects/88/test-cases' })) {
+      events.push(event);
+    }
+
+    expect(assistantHelpGraph.generate).toHaveBeenCalled();
+    expect(events[0].type).toBe('token');
+    expect(events[0].data.text).toContain('quick help');
+    expect(events[0].data.text).not.toContain('Available workflows in this project');
+    expect(events[1].type).toBe('done');
   });
 });

@@ -13,6 +13,11 @@ import { WorkflowNodePromptBindingEntity } from './entities/workflow-node-prompt
 import { WorkflowRunService } from './workflow-run.service';
 import { WorkflowRegistryService } from './workflow-registry.service';
 import { WorkflowMetadataService } from './workflow-metadata.service';
+import { WorkflowHandlerRegistryService } from './workflow-handler-registry.service';
+import { TestCaseGenerationWorkflowHandler } from './handlers/test-case-generation.workflow';
+import { JiraGenerationWorkflowHandler } from './handlers/jira-generation.workflow';
+import { CoverageAnalysisWorkflowHandler } from './handlers/coverage-analysis.workflow';
+import { AutomationTaskWorkflowHandler } from './handlers/automation-task.workflow';
 import { WorkflowsController } from './workflows.controller';
 import { AiResponseGuardrailService } from '../common/services/ai-response-guardrail.service';
 
@@ -31,7 +36,17 @@ import { AiResponseGuardrailService } from '../common/services/ai-response-guard
     JiraModule,
     PromptTemplatesModule,
   ],
-  providers: [WorkflowRunService, WorkflowRegistryService, WorkflowMetadataService, AiResponseGuardrailService],
+  providers: [
+    WorkflowRunService,
+    WorkflowRegistryService,
+    WorkflowMetadataService,
+    WorkflowHandlerRegistryService,
+    TestCaseGenerationWorkflowHandler,
+    JiraGenerationWorkflowHandler,
+    CoverageAnalysisWorkflowHandler,
+    AutomationTaskWorkflowHandler,
+    AiResponseGuardrailService,
+  ],
   controllers: [WorkflowsController],
   exports: [WorkflowRunService, WorkflowRegistryService, WorkflowMetadataService, AiResponseGuardrailService],
 })

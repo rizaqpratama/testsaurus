@@ -6,6 +6,7 @@ import { AiChatService } from './ai-chat.service';
 import { AppManualService } from './app-manual.service';
 import { PromptComposerService } from './prompt-composer.service';
 import { ChatGraphService } from './graph/chat-graph.service';
+import { AssistantHelpGraphService } from './graph/assistant-help-graph.service';
 import { AiChatController } from './ai-chat.controller';
 import { AiChatSession } from './ai-chat-session.entity';
 import { AiChatMessage } from './ai-chat-message.entity';
@@ -42,7 +43,7 @@ import { AiResponseGuardrailService } from '../common/services/ai-response-guard
     StorageModule,
     WorkflowsModule,
   ],
-  providers: [AiChatService, AppManualService, PromptComposerService, ChatGraphService, IntentControllerService, AiResponseGuardrailService],
+  providers: [AiChatService, AppManualService, PromptComposerService, ChatGraphService, AssistantHelpGraphService, IntentControllerService, AiResponseGuardrailService],
   controllers: [AiChatController],
 })
 export class AiChatModule {}
