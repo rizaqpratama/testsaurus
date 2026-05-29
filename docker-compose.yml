@@ -82,16 +82,6 @@ services:
       - backend
     restart: unless-stopped
 
-  docs-site:
-    build:
-      context: .
-      dockerfile: docs-site/Dockerfile
-    volumes:
-      - ./docs:/app/docs:ro
-    ports:
-      - "3005:80"
-    restart: unless-stopped
-
   fumadocs:
     build:
       context: .

@@ -1,6 +1,6 @@
 import type { NextConfig } from 'next';
 
-const DOCS_URL = process.env.DOCS_URL ?? 'http://localhost:3005';
+const DOCS_URL = process.env.DOCS_URL ?? 'http://localhost:3006';
 
 const nextConfig: NextConfig = {
   reactStrictMode: true,

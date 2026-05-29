@@ -7,7 +7,6 @@
     "backend",
     "frontend",
     "shared",
-    "docs-site",
     "fumadocs",
     "mcp-server"
   ],
@@ -18,7 +17,7 @@
     "test": "turbo test",
     "dev:backend": "npm run start:dev --workspace=backend",
     "dev:frontend": "npm run dev --workspace=frontend",
-    "dev:docs": "npm run start --workspace=docs-site",
+    "dev:docs": "npm run dev --workspace=fumadocs",
     "dev:fumadocs": "npm run dev --workspace=fumadocs",
     "build:backend": "npm run build --workspace=backend",
     "build:frontend": "npm run build --workspace=frontend",
