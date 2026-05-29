@@ -1,0 +1,8 @@
+@import "tailwindcss";
+@import "fumadocs-ui/style.css";
+@import "fumadocs-openapi/css/preset.css";
+
+@theme {
+  --font-sans: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
+}

@@ -92,6 +92,14 @@ services:
       - "3005:80"
     restart: unless-stopped
 
+  fumadocs:
+    build:
+      context: .
+      dockerfile: fumadocs/Dockerfile
+    ports:
+      - "3006:3006"
+    restart: unless-stopped
+
 volumes:
   postgres_data:
 

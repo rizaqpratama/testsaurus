@@ -14,7 +14,10 @@ import {
   routeProposalDecision,
 } from './jira-pipeline-nodes';
 
-export function buildJiraPipelineGraph(services: JiraPipelineServices) {
+export function buildJiraPipelineGraph(
+  services: JiraPipelineServices,
+  options?: { checkpointer?: any },
+) {
   const nodes = createNodes(services);
 
   return new StateGraph(JiraPipelineAnnotation)
@@ -43,7 +46,7 @@ export function buildJiraPipelineGraph(services: JiraPipelineServices) {
       revise: 'generate_gherkin',
     })
     .addEdge('write_cases', END)
-    .compile();
+    .compile(options?.checkpointer ? { checkpointer: options.checkpointer } : undefined);
 }
 
 function createNodes(services: JiraPipelineServices) {

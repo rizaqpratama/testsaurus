@@ -24,7 +24,7 @@ export interface TestRunFilters {
 
 export const testRunsApi = {
   list: (projectId: number, filters?: TestRunFilters) => {
-    const qs = filters ? buildQueryString(filters) : '';
+    const qs = filters ? buildQueryString(filters as Record<string, unknown>) : '';
     return api.get<PaginatedResponse<TestRun>>(
       `/projects/${projectId}/test-runs${qs}`,
     );

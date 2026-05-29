@@ -4,13 +4,13 @@
     "build": {
       "dependsOn": ["^build"],
       "outputs": [".next/**", "dist/**"],
-      "inputs": ["backend/**", "frontend/**", "shared/**", "docs-site/**"]
+      "inputs": ["backend/**", "frontend/**", "shared/**", "docs-site/**", "fumadocs/**"]
     },
     "dev": {
       "dependsOn": ["^build"],
       "cache": false,
       "persistent": true,
-      "inputs": ["backend/**", "frontend/**", "shared/**", "docs-site/**"]
+      "inputs": ["backend/**", "frontend/**", "shared/**", "docs-site/**", "fumadocs/**"]
     },
     "test": {
       "dependsOn": ["^build"],

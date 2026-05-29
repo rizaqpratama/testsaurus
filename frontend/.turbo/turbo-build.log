@@ -1,60 +1,92 @@
 
-> testsaurus-frontend@0.2.0 build
+> testsaurus-frontend@0.3.1 build
 > next build
 
-   ▲ Next.js 15.5.14
-   - Environments: .env
+▲ Next.js 16.2.6 (Turbopack)
+- Environments: .env
 
-   Creating an optimized production build ...
-<w> [webpack.cache.PackFileCacheStrategy] Serializing big strings (110kiB) impacts deserialization performance (consider using Buffer instead and decode when needed)
- ✓ Compiled successfully in 12.1s
-   Linting and checking validity of types ...
-   Collecting page data ...
-   Generating static pages (0/10) ...
-   Generating static pages (2/10) 
-   Generating static pages (4/10) 
-   Generating static pages (7/10) 
- ✓ Generating static pages (10/10)
-   Finalizing page optimization ...
-   Collecting build traces ...
+⚠ The "middleware" file convention is deprecated. Please use "proxy" instead. Learn more: https://nextjs.org/docs/messages/middleware-to-proxy
+  Creating an optimized production build ...
+Turbopack build encountered 1 warnings:
+./frontend/next.config.ts
+Encountered unexpected file in NFT list
+A file was traced that indicates that the whole project was traced unintentionally. Somewhere in the import trace below, there are:
+- filesystem operations (like path.join, path.resolve or fs.readFile), or
+- very dynamic requires (like require('./' + foo)).
+To resolve this, you can
+- remove them if possible, or
+- only use them in development, or
+- make sure they are statically scoped to some subfolder: path.join(process.cwd(), 'data', bar), or
+- add ignore comments: path.join(/*turbopackIgnore: true*/ process.cwd(), bar)
 
-Route (app)                                                             Size  First Load JS
-┌ ƒ /                                                                  127 B         102 kB
-├ ƒ /_not-found                                                        998 B         103 kB
-├ ƒ /admin/prompts                                                   5.54 kB         132 kB
-├ ƒ /admin/prompts/[id]                                              3.45 kB         118 kB
-├ ƒ /admin/roles                                                     4.17 kB         107 kB
-├ ƒ /admin/users                                                     3.17 kB         106 kB
-├ ○ /icon.svg                                                            0 B            0 B
-├ ƒ /projects                                                         5.5 kB         120 kB
-├ ƒ /projects/[projectId]                                            4.17 kB         117 kB
-├ ƒ /projects/[projectId]/cucumber-import                            10.1 kB         123 kB
-├ ƒ /projects/[projectId]/embedded-scenarios                         3.36 kB         133 kB
-├ ƒ /projects/[projectId]/embedded-scenarios/[id]                    3.96 kB         133 kB
-├ ƒ /projects/[projectId]/embedded-scenarios/[id]/edit                 583 B         119 kB
-├ ƒ /projects/[projectId]/embedded-scenarios/new                       504 B         119 kB
-├ ƒ /projects/[projectId]/folders/[folderId]                         7.23 kB         173 kB
-├ ƒ /projects/[projectId]/generation-profiles                        6.67 kB         117 kB
-├ ƒ /projects/[projectId]/knowledge                                  6.17 kB         164 kB
-├ ƒ /projects/[projectId]/knowledge/[id]                             4.33 kB         162 kB
-├ ƒ /projects/[projectId]/members                                      489 B         102 kB
-├ ƒ /projects/[projectId]/settings                                   9.75 kB         133 kB
-├ ƒ /projects/[projectId]/test-cases                                 9.14 kB         145 kB
-├ ƒ /projects/[projectId]/test-cases/[testCaseId]                    1.56 kB         141 kB
-├ ƒ /projects/[projectId]/test-cases/[testCaseId]/edit               2.85 kB         121 kB
-├ ƒ /projects/[projectId]/test-cases/new                             2.87 kB         121 kB
-├ ƒ /projects/[projectId]/test-runs                                  5.47 kB         131 kB
-├ ƒ /projects/[projectId]/test-runs/[runId]                            865 B         140 kB
-├ ƒ /projects/[projectId]/test-runs/[runId]/test-cases/[testCaseId]  1.49 kB         141 kB
-├ ƒ /projects/[projectId]/test-runs/new                              7.84 kB         118 kB
-└ ƒ /settings                                                        7.21 kB         129 kB
-+ First Load JS shared by all                                         102 kB
-  ├ chunks/3131-a1fb12bff6c5a499.js                                  45.1 kB
-  ├ chunks/c7879cf7-ce6cc72fe8fad416.js                              54.2 kB
-  └ other shared chunks (total)                                      2.16 kB
+Import trace:
+  App Route:
+    ./frontend/next.config.ts
+    ./frontend/src/app/reference/route.ts
 
 
-ƒ Middleware                                                         85.6 kB
+✓ Compiled successfully in 11.6s
+  Running TypeScript ...
+  Finished TypeScript in 13.4s ...
+  Collecting page data using 11 workers ...
+  Generating static pages using 11 workers (0/18) ...
+  Generating static pages using 11 workers (4/18) 
+  Generating static pages using 11 workers (8/18) 
+  Generating static pages using 11 workers (13/18) 
+✓ Generating static pages using 11 workers (18/18) in 404ms
+  Finalizing page optimization ...
+
+Route (app)
+┌ ƒ /
+├ ƒ /_not-found
+├ ƒ /admin/llm-models
+├ ƒ /admin/prompts
+├ ƒ /admin/prompts/[id]
+├ ƒ /admin/roles
+├ ƒ /admin/schedules
+├ ƒ /admin/users
+├ ƒ /github/callback
+├ ○ /icon.svg
+├ ƒ /projects
+├ ƒ /projects/[projectId]
+├ ƒ /projects/[projectId]/cucumber-import
+├ ƒ /projects/[projectId]/embedded-scenarios
+├ ƒ /projects/[projectId]/embedded-scenarios/[id]
+├ ƒ /projects/[projectId]/embedded-scenarios/[id]/edit
+├ ƒ /projects/[projectId]/embedded-scenarios/new
+├ ƒ /projects/[projectId]/expedio-runner
+├ ƒ /projects/[projectId]/expedio-runner/[plan_key]
+├ ƒ /projects/[projectId]/expedio-runner/[plan_key]/[phase]/[queue]
+├ ƒ /projects/[projectId]/expedio-runner/[plan_key]/[phase]/[queue]/[job_key]
+├ ƒ /projects/[projectId]/folders/[folderId]
+├ ƒ /projects/[projectId]/generation-profiles
+├ ƒ /projects/[projectId]/knowledge
+├ ƒ /projects/[projectId]/knowledge/[id]
+├ ƒ /projects/[projectId]/members
+├ ƒ /projects/[projectId]/settings
+├ ƒ /projects/[projectId]/settings/backup
+├ ƒ /projects/[projectId]/settings/general
+├ ƒ /projects/[projectId]/settings/members
+├ ƒ /projects/[projectId]/settings/plans-workflows
+├ ƒ /projects/[projectId]/settings/workflow-visualizer
+├ ƒ /projects/[projectId]/test-cases
+├ ƒ /projects/[projectId]/test-cases/[testCaseId]
+├ ƒ /projects/[projectId]/test-cases/[testCaseId]/edit
+├ ƒ /projects/[projectId]/test-cases/new
+├ ƒ /projects/[projectId]/test-runs
+├ ƒ /projects/[projectId]/test-runs/[runId]
+├ ƒ /projects/[projectId]/test-runs/[runId]/test-cases/[testCaseId]
+├ ƒ /projects/[projectId]/test-runs/new
+├ ƒ /reference
+├ ƒ /settings
+├ ƒ /settings/api-keys
+├ ƒ /settings/appearance
+├ ƒ /settings/integrations
+├ ƒ /settings/llm-models
+└ ƒ /settings/profile
+
+
+ƒ Proxy (Middleware)
 
 ○  (Static)   prerendered as static content
 ƒ  (Dynamic)  server-rendered on demand

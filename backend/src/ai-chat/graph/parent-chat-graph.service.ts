@@ -118,7 +118,7 @@ export class ParentChatGraphService implements OnModuleInit {
       checkpointer: this.checkpointer,
       resolveChatModel,
     });
-    const compiledJiraPipeline = buildJiraPipelineGraph(jiraServices);
+    const compiledJiraPipeline = buildJiraPipelineGraph(jiraServices, { checkpointer: this.checkpointer });
     const compiledCoveragePipeline = buildCoveragePipelineGraph(coverageServices, this.checkpointer);
 
     const deps: ParentChatGraphDeps = {
@@ -158,7 +158,7 @@ export class ParentChatGraphService implements OnModuleInit {
       testCasesService: this.testCasesService,
       llmModelCards: this.llmModelCards,
       llmFactory: this.llmFactory,
-    });
+    }, { checkpointer: this.checkpointer });
     return jiraGraph.invoke({
       jiraTicketId: input.jiraTicketId,
       projectId: input.projectId,
@@ -166,7 +166,11 @@ export class ParentChatGraphService implements OnModuleInit {
       jiraCreds: input.jiraCreds,
       selectedProfileId: input.profileId,
       selectedFolderId: input.folderId,
-    });
+    }, {
+      configurable: {
+        thread_id: `jira-subgraph-${input.projectId}-${input.actorId}-${Date.now()}`,
+      },
+    } as any);
   }
 
   /** Run the Coverage pipeline subgraph independently. */

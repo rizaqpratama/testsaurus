@@ -292,21 +292,21 @@ export function useChatMessages({
           setStreamingThinking('');
           setStreamingThinkingSeconds(0);
           setStreamingStatus(null);
-          if (interruptType === 'proposal_review' && isPendingProposalsPayload(payload)) {
+          if (interruptType === 'proposal_review' && isPendingProposalsPayload(payload as InterruptPayload)) {
             const interruptMsgId = Date.now();
             const proposalPayload = payload as PendingProposalsPayload;
             setInterruptedSession({ sessionId: sessionId!, payload: proposalPayload, messageId: interruptMsgId });
             setActivePanel({ panelType: 'proposal_review', panelId: panelId ?? `proposal-review-${interruptMsgId}`, payload: proposalPayload });
             setActivePanelMessageId(interruptMsgId);
             break;
-          } else if (interruptType === 'jira_quality' && isJiraQualityResult(payload)) {
+          } else if (interruptType === 'jira_quality' && isJiraQualityResult(payload as JiraQualityResult)) {
             const qualityPayload = payload as JiraQualityResult;
             setLatestJiraQuality(qualityPayload);
             setActivePanel({ panelType: 'jira_quality', panelId: panelId ?? `jira-quality-interrupt-${sessionId}`, payload: qualityPayload });
             setActivePanelMessageId(null);
           } else if (interruptType === 'document_context' && Array.isArray(payload)) {
             setContextFiles(payload as Array<Pick<ContextFileAttachment, 'id' | 'name' | 'scope' | 'contentLength'>>);
-          } else if (isPendingProposalsPayload(payload)) {
+          } else if (isPendingProposalsPayload(payload as InterruptPayload)) {
             const interruptMsgId = Date.now();
             const proposalPayload = payload as PendingProposalsPayload;
             setInterruptedSession({ sessionId: sessionId!, payload: proposalPayload, messageId: interruptMsgId });

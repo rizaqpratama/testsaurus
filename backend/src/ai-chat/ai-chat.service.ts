@@ -608,7 +608,8 @@ private readonly parentChatGraph: ParentChatGraphService,
 
     return {
       proposals: result.generatedProposals ?? [],
-      suggestedBackground: result.suggestedBackground ?? null,
+      // Jira subgraph state currently does not expose suggestedBackground.
+      suggestedBackground: null,
       references,
       jiraQualityResult: result.jiraQualityResult as PendingJiraQualityPayload | undefined,
       selectedFolderId: result.selectedFolderId,

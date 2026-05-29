@@ -8,6 +8,7 @@
     "frontend",
     "shared",
     "docs-site",
+    "fumadocs",
     "mcp-server"
   ],
   "scripts": {
@@ -18,8 +19,10 @@
     "dev:backend": "npm run start:dev --workspace=backend",
     "dev:frontend": "npm run dev --workspace=frontend",
     "dev:docs": "npm run start --workspace=docs-site",
+    "dev:fumadocs": "npm run dev --workspace=fumadocs",
     "build:backend": "npm run build --workspace=backend",
     "build:frontend": "npm run build --workspace=frontend",
+    "build:fumadocs": "npm run build --workspace=fumadocs",
     "test:backend": "npm run test --workspace=backend",
     "test:frontend": "npm run test --workspace=frontend",
     "build:mcp": "npm run build --workspace=mcp-server",
@@ -33,6 +36,7 @@
     "@nestjs/core": "^11.0.0"
   },
   "devDependencies": {
+    "fumadocs-core": "^16.9.2",
     "turbo": "^2.4.2"
   }
 }
