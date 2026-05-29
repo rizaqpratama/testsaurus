@@ -1,7 +1,7 @@
 import { auth0 } from "@/lib/auth0";
 import { NextRequest, NextResponse } from "next/server";
 
-export async function middleware(request: NextRequest) {
+export async function proxy(request: NextRequest) {
   const authRes = await auth0.middleware(request);
 
   const { pathname } = request.nextUrl;
