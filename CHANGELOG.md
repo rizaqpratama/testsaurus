@@ -1,5 +1,16 @@
 # Changelog
 
+## [24 May 2026] - Unreleased
+
+### AI Workflow Runtime Migration
+- **Unified page generation runtime** — page generation flows now execute through `POST /api/v1/workflows/run` via workflow entrypoints:
+  - `test_case_generation` with `entrypoint: page:ai_generate`
+  - `jira_generation` with `entrypoint: page:jira_generation`
+- **Legacy endpoint removal** — removed:
+  - `POST /api/v1/projects/:projectId/ai/generate`
+  - `POST /api/v1/projects/:projectId/ai/generate-from-jira`
+- **Migration note** — clients should call `/api/v1/workflows/run` for page generation paths. Existing Jira ticket fetch and profile suggestion endpoints remain available.
+
 ## [8 May 2026] - 0.3.1
 
 ### Test Cases & Data Model

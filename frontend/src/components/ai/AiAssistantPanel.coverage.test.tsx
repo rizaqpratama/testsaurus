@@ -32,14 +32,18 @@ const folderOptionsMap = new Map<number, any[]>([[1, [{ id: 33, name: 'Root Fold
 const pendingProposalsMap = new Map<number, any>([[1, { proposals: [{ type: 'create' }], folderName: 'Root' }]]);
 const pendingTestRunMap = new Map<number, any>([[1, { testCases: [] }]]);
 const pendingTestCaseUpdateMap = new Map<number, any>([[1, { update: {} }]]);
+const pendingJiraQualityMap = new Map<number, any>();
+const thinkingMap = new Map<number, any>();
 
-const mockChat = {
+const mockChat: any = {
   messages: [
     { id: 1, role: 'assistant', content: 'Assistant message', references: null, knowledgeReferences: null, createdAt: '', feedback: null },
   ],
   input: 'hello',
   loading: true,
   streamingContent: '',
+  streamingThinking: '',
+  streamingThinkingSeconds: 0,
   streamingStatus: 'Thinking...',
   regeneratingMessageId: 1,
   interruptedSession: { sessionId: 10, payload: { proposals: [], folderName: 'Root' }, messageId: 1 },
@@ -47,6 +51,8 @@ const mockChat = {
   pendingProposalsMap,
   pendingTestRunMap,
   pendingTestCaseUpdateMap,
+  pendingJiraQualityMap,
+  thinkingMap,
   resetChatState: vi.fn(),
   setMessages: vi.fn(),
   setInput: vi.fn(),
@@ -54,11 +60,14 @@ const mockChat = {
   setPendingProposalsMap: vi.fn(),
   setPendingTestRunMap: vi.fn(),
   setPendingTestCaseUpdateMap: vi.fn(),
+  setPendingJiraQualityMap: vi.fn(),
+  setThinkingMap: vi.fn(),
   sendMessage: vi.fn(),
   handleKeyDown: vi.fn(),
   handleFeedback: vi.fn(),
   handleRegenerate: vi.fn(),
   handleProposalDecision: vi.fn(),
+  stopStreaming: vi.fn(),
 };
 
 const mockModels = {
@@ -199,6 +208,8 @@ describe('AiAssistantPanel coverage branches', () => {
     expect(screen.getByText('test-case-update-dismiss')).toBeTruthy();
     expect(screen.getByTestId('select-root')).toBeTruthy();
     expect(screen.getByText('Thinking...')).toBeTruthy();
+    fireEvent.click(screen.getByTitle('Stop'));
+    expect(mockChat.stopStreaming).toHaveBeenCalled();
 
     fireEvent.change(screen.getByRole('textbox'), { target: { value: 'next message' } });
     expect(mockChat.setInput).toHaveBeenCalledWith('next message');
@@ -243,7 +254,7 @@ describe('AiAssistantPanel coverage branches', () => {
     mockLayout.mode = 'float';
     mockLayout.open = true;
     render(<AiAssistantPanel />);
-    fireEvent.click(screen.getByText('Ask AI'));
+    fireEvent.click(screen.getByText('Ask Tessa'));
     expect(mockLayout.closePanel).toHaveBeenCalled();
   });
 
@@ -268,9 +279,10 @@ describe('AiAssistantPanel coverage branches', () => {
     expect(textarea.style.height).toBe('96px');
 
     const sendButtons = screen.getAllByRole('button').filter((b) =>
-      b.querySelector('svg path[d="M12 19l9 2-9-18-9 18 9-2zm0 0v-8"]')
+      b.getAttribute('title') === 'Send'
     );
     fireEvent.click(sendButtons[0]);
     expect(mockChat.sendMessage).toHaveBeenCalledWith('send this');
   });
 });
+

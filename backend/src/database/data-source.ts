@@ -16,6 +16,7 @@ import { KnowledgeDocument } from '../product-knowledge/knowledge-document.entit
 import { AiChatSession } from '../ai-chat/ai-chat-session.entity';
 import { AiChatMessage } from '../ai-chat/ai-chat-message.entity';
 import { AiChatFeedback } from '../ai-chat/ai-chat-feedback.entity';
+import { AiChatContextFile } from '../ai-chat/ai-chat-context-file.entity';
 import { AuditLog } from '../audit-log/audit-log.entity';
 import { CucumberMigrationSkip } from '../cucumber-import/cucumber-migration-skip.entity';
 import { PromptVersion } from '../prompt-templates/prompt-version.entity';
@@ -41,8 +42,11 @@ import { AddGithubCheckAndIngestTable1750100000000 } from './migrations/17501000
 import { AddSuiteWorkflowsAndBambooPlans1750300000000 } from './migrations/1750300000000-AddSuiteWorkflowsAndBambooPlans';
 import { AlignGenerationProfilesWithPromptShape1750400000000 } from './migrations/1750400000000-AlignGenerationProfilesWithPromptShape';
 import { LlmModelCardsAndChatModelSelection1750500000000 } from './migrations/1750500000000-LlmModelCardsAndChatModelSelection';
+import { AddSnapshotStepsListToTestRunItems1750600000000 } from './migrations/1750600000000-AddSnapshotStepsListToTestRunItems';
+import { CreateAiChatContextFiles1750700000000 } from './migrations/1750700000000-CreateAiChatContextFiles';
 import { LlmModelCard } from '../llm-model-cards/llm-model-card.entity';
 import { LlmPlatformSettings } from '../llm-model-cards/llm-platform-settings.entity';
+import { AddAiChatIntentState1750900000000 } from './migrations/1750900000000-AddAiChatIntentState';
 
 const MIGRATIONS = [
   InitialSchema1704120000000,
@@ -62,6 +66,9 @@ const MIGRATIONS = [
   AddSuiteWorkflowsAndBambooPlans1750300000000,
   AlignGenerationProfilesWithPromptShape1750400000000,
   LlmModelCardsAndChatModelSelection1750500000000,
+  AddSnapshotStepsListToTestRunItems1750600000000,
+  CreateAiChatContextFiles1750700000000,
+  AddAiChatIntentState1750900000000,
 ];
 
 export const AppDataSource = new DataSource({
@@ -89,6 +96,7 @@ export const AppDataSource = new DataSource({
     AiChatSession,
     AiChatMessage,
     AiChatFeedback,
+    AiChatContextFile,
     AuditLog,
     CucumberMigrationSkip,
     PromptVersion,

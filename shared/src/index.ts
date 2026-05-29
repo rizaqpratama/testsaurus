@@ -115,6 +115,13 @@ export type TestRunStatus =
 export type ExecutionStatus = 'not_executed' | 'passed' | 'failed' | 'skipped' | 'error' | 'other';
 export type StepExecutionStatus = 'not_executed' | 'passed' | 'failed' | 'skipped';
 
+export interface SnapshotStep {
+  index: number;
+  text: string;
+  table?: string[][];
+  docString?: { delimiter: '"""' | '```'; content: string; mediaType?: string };
+}
+
 export interface StepStatus {
   index: number;
   status: StepExecutionStatus;
@@ -139,6 +146,7 @@ export interface TestRunItem {
   testRunSnapshotId?: number | null;
   snapshotTitle?: string | null;
   snapshotSteps?: unknown;
+  snapshotStepsList?: SnapshotStep[] | null;
   snapshotTags?: unknown;
   snapshotFolderId?: number | null;
   executionStatus: ExecutionStatus;
@@ -275,6 +283,57 @@ export interface ProjectBackupManifest {
   }>;
 }
 
+export type WorkflowType = 'test_case_generation' | 'jira_generation' | 'coverage_analysis' | 'automation_task';
+export type WorkflowEntrypoint = 'chat' | `page:${string}`;
+export type IntentType = 'assistant_help' | WorkflowType;
+export type RiskLevel = 'safe' | 'risky' | 'side_effect';
+
+export interface ResolvedPromptSnapshot {
+  nodeKey: string;
+  templateKey: string;
+  promptVersionLabel: string;
+  resolvedText: string;
+}
+
+export interface WorkflowRunRequest<TInput = unknown> {
+  workflowType: WorkflowType;
+  entrypoint: WorkflowEntrypoint;
+  input: TInput;
+  actorUserId: number;
+  projectId: number;
+  idempotencyKey?: string;
+  sessionId?: number;
+}
+
+export interface WorkflowRunResult<TResult = unknown> {
+  runId: number;
+  workflowType: WorkflowType;
+  status: 'completed' | 'failed' | 'running';
+  result?: TResult;
+  error?: string;
+  promptSnapshot?: ResolvedPromptSnapshot[];
+}
+
+export interface WorkflowRunEvent {
+  type: 'status' | 'node_start' | 'node_end' | 'guardrail' | 'result' | 'error';
+  runId: number;
+  nodeKey?: string;
+  timestamp: string;
+  payload: Record<string, unknown>;
+}
+
+export interface WorkflowPromptUsageItem {
+  workflowType: string;
+  nodeKey: string;
+  promptTemplateKey: string;
+}
+
+export interface WorkflowRunReplayMetadata {
+  run: Record<string, unknown>;
+  events: Record<string, unknown>[];
+  nodeExecutions: Record<string, unknown>[];
+}
+
 export interface ProjectBackupValidationResult {
   schemaVersion: number;
   sourceProjectName: string;
@@ -299,9 +358,46 @@ export interface ProjectBackupRestoreResult {
   skippedChatUserEmails: string[];
 }
 
+// ── Jira quality check types ─────────────────────────────────────────────────
+
+export type JiraReadiness =
+  | 'READY_FOR_TEST_GENERATION'
+  | 'PARTIAL_GENERATION_ONLY'
+  | 'NOT_READY';
+
+export type GenerationMode = 'FULL' | 'HAPPY_PATH_ONLY' | 'SKELETON_ONLY' | 'BLOCKED';
+
+export type CanGenerateFlags = {
+  happyPath: boolean;
+  negativeCases: boolean;
+  permissionCases: boolean;
+  edgeCases: boolean;
+  apiCases: boolean;
+  uiCases: boolean;
+  integrationCases: boolean;
+  regressionCases: boolean;
+};
+
+export interface JiraQualityResult {
+  readiness: JiraReadiness;
+  generationMode: GenerationMode;
+  score: { total: number; max: 31; breakdown: Record<string, number> };
+  summary: string;
+  canGenerate: CanGenerateFlags;
+  missingInformation: { category: string; issue: string; impact: string }[];
+  ambiguousStatements: { text: string; reason: string }[];
+  riskFlags: string[];
+  recommendedClarifyingQuestions: string[];
+  suggestedImprovedAcceptanceCriteria: string[];
+  testGenerationGuidance: { recommendedMode: string; instruction: string };
+  ticketId: string;
+  ticketUrl: string;
+  subTaskSummaries?: { key: string; summary: string; ac: string | null }[];
+}
+
 // ── LLM model cards (catalog + BYOK) ─────────────────────────────────────────
 
-export const LLM_PROVIDERS = ['openai', 'gemini', 'anthropic', 'minimax', 'glm', 'ollama'] as const;
+export const LLM_PROVIDERS = ['openai', 'gemini', 'anthropic', 'glm', 'ollama'] as const;
 export type LlmProviderId = (typeof LLM_PROVIDERS)[number];
 
 export const LLM_MODEL_CARD_KINDS = ['system', 'personal'] as const;

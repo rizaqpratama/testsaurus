@@ -33,6 +33,17 @@ function PlansIcon() {
   );
 }
 
+function GraphIcon() {
+  return (
+    <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.75}>
+      <circle cx="5" cy="6" r="2" />
+      <circle cx="19" cy="6" r="2" />
+      <circle cx="12" cy="18" r="2" />
+      <path strokeLinecap="round" d="M7 6h10M6.7 7.6l4.6 8m6-8-4.6 8" />
+    </svg>
+  );
+}
+
 const NAV_ITEMS = [
   {
     href: '/projects/[projectId]/settings/general',
@@ -48,6 +59,11 @@ const NAV_ITEMS = [
     href: '/projects/[projectId]/settings/plans-workflows',
     label: 'Plans and Workflows',
     icon: <PlansIcon />,
+  },
+  {
+    href: '/projects/[projectId]/settings/workflow-visualizer',
+    label: 'Workflow Visualizer',
+    icon: <GraphIcon />,
   },
 ];
 

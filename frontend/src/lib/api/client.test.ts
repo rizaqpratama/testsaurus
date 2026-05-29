@@ -474,6 +474,38 @@ describe('streamSSE', () => {
     expect(events[1]).toEqual({ type: 'done', data: { messageId: 1 } });
   });
 
+  it('unwraps enveloped SSE events', async () => {
+    const encoder = new TextEncoder();
+    const chunks = [
+      'event: token\ndata: {"data":{"text":"hello"},"meta":{"timestamp":"2026-01-01T00:00:00.000Z","eventType":"token"}}\n\n',
+      'event: done\ndata: {"data":{"messageId":1},"meta":{"timestamp":"2026-01-01T00:00:00.000Z","eventType":"done"}}\n\n',
+    ];
+    let index = 0;
+
+    const mockReader = {
+      read: vi.fn().mockImplementation(async () => {
+        if (index >= chunks.length) return { done: true, value: undefined };
+        return { done: false, value: encoder.encode(chunks[index++]) };
+      }),
+      releaseLock: vi.fn(),
+    };
+
+    mockFetch.mockResolvedValueOnce({
+      ok: true,
+      status: 200,
+      body: { getReader: () => mockReader },
+    });
+
+    const events: { type: string; data: unknown }[] = [];
+    for await (const event of streamSSE('/stream', { method: 'POST', body: '{}' })) {
+      events.push(event);
+    }
+
+    expect(events).toHaveLength(2);
+    expect(events[0]).toEqual({ type: 'token', data: { text: 'hello' } });
+    expect(events[1]).toEqual({ type: 'done', data: { messageId: 1 } });
+  });
+
   it('yields error event on non-ok response', async () => {
     mockFetch.mockResolvedValueOnce({
       ok: false,

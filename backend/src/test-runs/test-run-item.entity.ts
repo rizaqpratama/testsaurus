@@ -13,6 +13,7 @@ import { TestCase } from '../test-cases/test-case.entity';
 import { TestRunArtifact } from './test-run-artifact.entity';
 import { ExecutionStatus } from '@testsaurus/shared';
 import { TestRunSnapshot } from './test-run-snapshot.entity';
+import type { SnapshotStep } from '@testsaurus/shared';
 
 @Entity('test_run_items')
 export class TestRunItem {
@@ -45,6 +46,9 @@ export class TestRunItem {
 
   @Column({ type: 'jsonb', nullable: true })
   snapshotSteps: unknown;
+
+  @Column({ type: 'jsonb', nullable: true })
+  snapshotStepsList: SnapshotStep[] | null;
 
   @Column({ type: 'jsonb', nullable: true })
   snapshotTags: unknown;

@@ -24,6 +24,55 @@ Both flows are model-gated by `GOOGLE_API_KEY` and rely on existing module servi
 
 ---
 
+## Architecture diagrams
+
+### Unified AI graph orchestration (chat + generation)
+
+```mermaid
+flowchart LR
+  CHAT_API[AiChatService] --> CHAT_GRAPH[ChatGraphService]
+  CHAT_GRAPH --> CALL_MODEL[call_model]
+  CALL_MODEL -->|tool calls present| RUN_TOOLS[run_tools]
+  RUN_TOOLS --> CALL_MODEL
+  CALL_MODEL -->|no tool calls| CHAT_DONE[done payload + persist assistant message]
+
+  RUN_TOOLS --> TOOLS[chat-tools.ts]
+  TOOLS --> DOMAIN[TestCases/Folders/Jira/Knowledge/Generation services]
+  CHAT_GRAPH --> CHECKPOINT[(PostgresSaver or MemorySaver)]
+
+  GEN_API[AiGenerationService] --> FETCH_CTX[fetch_context]
+  FETCH_CTX --> GEN_NODE[generate]
+  GEN_NODE --> VALIDATE[validate_and_repair]
+  VALIDATE --> SIMILARITY[check_similarity]
+  SIMILARITY --> GEN_DONE[return proposals + suggestedBackground]
+```
+
+### Chat interrupt/resume lifecycle
+
+```mermaid
+sequenceDiagram
+  participant API as AiChatService API flow
+  participant G as ChatGraphService
+  participant T as Tool handler
+  participant C as Checkpoint saver
+  participant UI as Frontend/UI decision
+
+  API->>G: stream(sessionId, enrichedPrompt)
+  G->>T: run_tools (when model emits tool calls)
+  T-->>G: side effects + optional __needs_interrupt
+  alt interrupt required
+    G->>C: save checkpoint(thread_id=sessionId)
+    G-->>API: interrupt(PendingProposalsPayload)
+    API-->>UI: pause for user decision
+    UI-->>API: resume(decision)
+    API->>G: resume(sessionId, decision)
+    G->>C: load checkpoint + continue
+  end
+  G-->>API: done(final snapshot state)
+```
+
+---
+
 ## Chat Graph
 
 ### Runtime components

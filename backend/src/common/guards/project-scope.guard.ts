@@ -48,8 +48,9 @@ export class ProjectScopeGuard implements CanActivate {
       if (apiKey.projectIds !== null && !apiKey.projectIds.includes(projectId)) {
         throw new ForbiddenException('API key does not have access to this project');
       }
-      if (!apiKey.scopes.includes(meta.scope)) {
-        throw new ForbiddenException(`API key requires scope: ${meta.scope}`);
+      const hasAnyScope = meta.scopes.some((scope) => apiKey.scopes.includes(scope));
+      if (!hasAnyScope) {
+        throw new ForbiddenException(`API key requires any of scopes: ${meta.scopes.join(', ')}`);
       }
       return true;
     }
@@ -61,8 +62,9 @@ export class ProjectScopeGuard implements CanActivate {
     if (!roles.length) throw new ForbiddenException('Not a member of this project');
 
     const scopes = new Set(roles.flatMap((r) => r.scopes ?? []));
-    if (!scopes.has(meta.scope)) {
-      throw new ForbiddenException(`Requires scope: ${meta.scope}`);
+    const hasAnyScope = meta.scopes.some((scope) => scopes.has(scope));
+    if (!hasAnyScope) {
+      throw new ForbiddenException(`Requires any of scopes: ${meta.scopes.join(', ')}`);
     }
     return true;
   }

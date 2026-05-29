@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useRef } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { usePathname } from 'next/navigation';
 import { useAppStore } from '@/store';
 import { aiChatApi } from '@/lib/api/ai-chat';
@@ -15,6 +15,7 @@ import ProposalReviewCard from './ProposalReviewCard';
 import SessionList from './SessionList';
 import TestCaseUpdateReviewCard from './TestCaseUpdateReviewCard';
 import TestRunReviewCard from './TestRunReviewCard';
+import JiraQualityPanel from './JiraQualityPanel';
 import { parseTestCaseIdFromPath } from './utils';
 import { usePanelLayout } from './hooks/usePanelLayout';
 import { useSessionManagement } from './hooks/useSessionManagement';
@@ -40,7 +41,7 @@ export default function AiAssistantPanel() {
     setActiveSession: sessions.setActiveSession,
     setSessions: sessions.setSessions,
     pathname: pathname ?? '',
-    testCaseId: parseTestCaseIdFromPath(pathname ?? ''),
+    testCaseId: parseTestCaseIdFromPath(pathname ?? '') ?? null,
     newChatSessionPending: sessions.newChatSessionPending,
   });
   const models = useModelCatalog({
@@ -50,6 +51,8 @@ export default function AiAssistantPanel() {
     setActiveSession: sessions.setActiveSession,
     setSessions: sessions.setSessions,
   });
+  const [uploadingContext, setUploadingContext] = useState(false);
+  const fileInputRef = useRef<HTMLInputElement>(null);
 
   const openSession = useCallback(async (session: ChatSession) => {
     sessions.setActiveSession(session);
@@ -104,6 +107,11 @@ export default function AiAssistantPanel() {
   );
 
   const lastAssistantMsgId = [...chat.messages].reverse().find((message) => message.role === 'assistant')?.id;
+  const fallbackFolderOptions = [...(chat.pendingFolderOptionsMap?.entries?.() ?? [])][0]?.[1] ?? null;
+  const fallbackProposals = [...(chat.pendingProposalsMap?.entries?.() ?? [])][0]?.[1] ?? null;
+  const fallbackTestRun = [...(chat.pendingTestRunMap?.entries?.() ?? [])][0]?.[1] ?? null;
+  const fallbackTestCaseUpdate = [...(chat.pendingTestCaseUpdateMap?.entries?.() ?? [])][0]?.[1] ?? null;
+  const fallbackJiraQuality = chat.jiraQualityResult ?? [...(chat.pendingJiraQualityMap?.entries?.() ?? [])][0]?.[1] ?? null;
 
   return (
     <>
@@ -137,7 +145,7 @@ export default function AiAssistantPanel() {
                 <span className="truncate text-sm font-semibold text-[var(--foreground)]">
                   {layout.view === 'chat' && sessions.activeSession?.title
                     ? sessions.activeSession.title
-                    : 'AI Assistant'}
+                    : 'Tessa AI Assistant'}
                 </span>
               </div>
 
@@ -219,7 +227,7 @@ export default function AiAssistantPanel() {
                 {chat.messages.length === 0 && !chat.loading && (
                   <div className="flex flex-col gap-3">
                     <p className="pt-2 text-center text-[13px] text-[var(--muted-foreground)]">
-                      I can search test cases, improve existing ones with your approval, check coverage, suggest test runs, and generate new test cases from AC or Jira tickets.
+                      Use two lanes: Quick help for read-only guidance and Workflows for execution tasks like test generation, coverage analysis, Jira generation, and automation planning.
                     </p>
                     <div className="mt-1 flex flex-col gap-1.5">
                       {SUGGESTED_PROMPTS.map((prompt) => (
@@ -241,6 +249,7 @@ export default function AiAssistantPanel() {
                       message={message}
                       projectId={projectId}
                       onNavigate={layout.closePanel}
+                      thinking={message.thinking ? { text: message.thinking, seconds: message.thinkingSeconds ?? 0 } : null}
                     />
                     {message.role === 'assistant' && (
                       <MessageActions
@@ -251,65 +260,10 @@ export default function AiAssistantPanel() {
                         regenerating={chat.regeneratingMessageId === message.id}
                       />
                     )}
-                    {message.role === 'assistant' && chat.pendingFolderOptionsMap.has(message.id) && (
-                      <FolderPickerCard
-                        options={chat.pendingFolderOptionsMap.get(message.id)!}
-                        onSelect={(folder) => {
-                          chat.setPendingFolderOptionsMap((prev) => {
-                            const next = new Map(prev);
-                            next.delete(message.id);
-                            return next;
-                          });
-                          chat.sendMessage(`Use folder: ${folder.name} (ID: ${folder.id})`);
-                        }}
-                      />
-                    )}
-                    {message.role === 'assistant' && chat.pendingProposalsMap.has(message.id) && (
-                      <ProposalReviewCard
-                        payload={chat.pendingProposalsMap.get(message.id)!}
-                        projectId={projectId}
-                        onSuccess={chat.interruptedSession?.messageId === message.id ? () => chat.handleProposalDecision('approved') : undefined}
-                        onDismiss={() => {
-                          chat.setPendingProposalsMap((prev) => {
-                            const next = new Map(prev);
-                            next.delete(message.id);
-                            return next;
-                          });
-                          if (chat.interruptedSession?.messageId === message.id) {
-                            chat.handleProposalDecision('rejected');
-                          }
-                        }}
-                      />
-                    )}
-                    {message.role === 'assistant' && chat.pendingTestRunMap.has(message.id) && (
-                      <TestRunReviewCard
-                        payload={chat.pendingTestRunMap.get(message.id)!}
-                        projectId={projectId}
-                        onDismiss={() =>
-                          chat.setPendingTestRunMap((prev) => {
-                            const next = new Map(prev);
-                            next.delete(message.id);
-                            return next;
-                          })
-                        }
-                      />
-                    )}
-                    {message.role === 'assistant' && chat.pendingTestCaseUpdateMap.has(message.id) && (
-                      <TestCaseUpdateReviewCard
-                        payload={chat.pendingTestCaseUpdateMap.get(message.id)!}
-                        onDismiss={() =>
-                          chat.setPendingTestCaseUpdateMap((prev) => {
-                            const next = new Map(prev);
-                            next.delete(message.id);
-                            return next;
-                          })
-                        }
-                      />
-                    )}
                   </div>
                 ))}
 
-                {chat.loading && chat.streamingContent && (
+                {chat.loading && (chat.streamingContent || chat.streamingThinking) && (
                   <MessageBubble
                     message={{
                       id: -1,
@@ -322,6 +276,7 @@ export default function AiAssistantPanel() {
                     }}
                     projectId={projectId}
                     onNavigate={layout.closePanel}
+                    thinking={chat.streamingThinking ? { text: chat.streamingThinking, seconds: chat.streamingThinkingSeconds } : null}
                   />
                 )}
 
@@ -342,70 +297,257 @@ export default function AiAssistantPanel() {
                 )}
 
                 <div ref={messagesEndRef} />
+
+                {(chat.activePanel?.panelType === 'folder_picker' || (!chat.activePanel && fallbackFolderOptions)) && (
+                  <FolderPickerCard
+                    projectId={projectId}
+                    options={chat.activePanel?.panelType === 'folder_picker' ? chat.activePanel.payload : fallbackFolderOptions}
+                    onSelect={(folder) => {
+                      if (typeof chat.setActivePanel === 'function') {
+                        chat.setActivePanel(null);
+                      } else if (typeof chat.setPendingFolderOptionsMap === 'function') {
+                        chat.setPendingFolderOptionsMap(new Map());
+                      }
+                      chat.sendMessage(`Use folder: ${folder.name} (ID: ${folder.id})`);
+                    }}
+                  />
+                )}
+
+                {(chat.activePanel?.panelType === 'proposal_review' || (!chat.activePanel && fallbackProposals)) && (
+                  <ProposalReviewCard
+                    payload={chat.activePanel?.panelType === 'proposal_review' ? chat.activePanel.payload : fallbackProposals}
+                    projectId={projectId}
+                    onSuccess={chat.interruptedSession ? () => chat.handleProposalDecision('approved') : undefined}
+                    onDismiss={() => {
+                      if (typeof chat.setActivePanel === 'function') {
+                        chat.setActivePanel(null);
+                      } else if (typeof chat.setPendingProposalsMap === 'function') {
+                        chat.setPendingProposalsMap(new Map());
+                      }
+                      if (chat.interruptedSession) {
+                        chat.handleProposalDecision('rejected');
+                      }
+                    }}
+                  />
+                )}
+
+                {(chat.activePanel?.panelType === 'test_run_review' || (!chat.activePanel && fallbackTestRun)) && (
+                  <TestRunReviewCard
+                    payload={chat.activePanel?.panelType === 'test_run_review' ? chat.activePanel.payload : fallbackTestRun}
+                    projectId={projectId}
+                    onDismiss={() => {
+                      if (typeof chat.setActivePanel === 'function') {
+                        chat.setActivePanel(null);
+                      } else if (typeof chat.setPendingTestRunMap === 'function') {
+                        chat.setPendingTestRunMap(new Map());
+                      }
+                    }}
+                  />
+                )}
+
+                {(chat.activePanel?.panelType === 'test_case_update_review' || (!chat.activePanel && fallbackTestCaseUpdate)) && (
+                  <TestCaseUpdateReviewCard
+                    payload={chat.activePanel?.panelType === 'test_case_update_review' ? chat.activePanel.payload : fallbackTestCaseUpdate}
+                    onDismiss={() => {
+                      if (typeof chat.setActivePanel === 'function') {
+                        chat.setActivePanel(null);
+                      } else if (typeof chat.setPendingTestCaseUpdateMap === 'function') {
+                        chat.setPendingTestCaseUpdateMap(new Map());
+                      }
+                    }}
+                  />
+                )}
+
+                {(chat.activePanel?.panelType === 'jira_quality'
+                  || (!!fallbackJiraQuality
+                    && chat.activePanel?.panelType !== 'proposal_review'
+                    && chat.activePanel?.panelType !== 'test_run_review'
+                    && chat.activePanel?.panelType !== 'test_case_update_review')) && (
+                  <JiraQualityPanel
+                    result={chat.activePanel?.panelType === 'jira_quality' ? chat.activePanel.payload : fallbackJiraQuality}
+                    onDismiss={() => {
+                      if (typeof chat.setActivePanel === 'function') {
+                        chat.setActivePanel(null);
+                      } else if (typeof chat.setPendingJiraQualityMap === 'function') {
+                        chat.setPendingJiraQualityMap(new Map());
+                      }
+                    }}
+                    onGenerateFull={(ticketId) => {
+                      if (typeof chat.setActivePanel === 'function') {
+                        chat.setActivePanel(null);
+                      } else if (typeof chat.setPendingJiraQualityMap === 'function') {
+                        chat.setPendingJiraQualityMap(new Map());
+                      }
+                      chat.sendMessage(`[QC READY] Generate full test cases for ${ticketId}`);
+                    }}
+                    onGeneratePartial={(ticketId, mode) => {
+                      if (typeof chat.setActivePanel === 'function') {
+                        chat.setActivePanel(null);
+                      } else if (typeof chat.setPendingJiraQualityMap === 'function') {
+                        chat.setPendingJiraQualityMap(new Map());
+                      }
+                      chat.sendMessage(`[QC PARTIAL:${mode}] Generate test cases for ${ticketId}`);
+                    }}
+                    onStartClarification={(questions) => {
+                      chat.startClarification(questions);
+                    }}
+                  />
+                )}
               </div>
 
               <div className="shrink-0 border-t border-[var(--border)] bg-[var(--surface-card)] px-3 py-3">
-                {models.modelCatalog && (
-                  <div className="mb-2 flex min-w-0 items-center gap-2">
-                    <label className="shrink-0 text-[11px] font-medium text-[var(--muted-foreground)]">
-                      Model
-                    </label>
-                    <Select
-                      disabled={models.modelSelectBusy || !sessions.activeSession?.id || chat.loading || sessions.newChatSessionPending}
-                      value={sessions.activeSession?.selectedModelCardId ? String(sessions.activeSession.selectedModelCardId) : '__default__'}
-                      onValueChange={(value) => void models.handleSessionModelChange(value === '__default__' ? '' : value)}
-                    >
-                      <SelectTrigger
-                        className="min-w-0 flex-1 truncate rounded-md border border-[var(--border)] bg-[var(--surface-200)] px-2 py-1.5 text-[12px] text-[var(--foreground)] outline-none focus:border-[var(--accent)] disabled:cursor-not-allowed disabled:opacity-60"
-                        title="Applies to your next assistant reply. You can change this at any time between messages."
-                      >
-                        <SelectValue placeholder={`Platform default${models.modelCatalog.defaultSystemModelCardId ? '' : ' (Gemini via env if configured)'}`} />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="__default__">Platform default</SelectItem>
-                        {models.modelCatalog.cards
-                          .filter((c) => c.supportsChatTools)
-                          .map((c) => (
-                            <SelectItem key={c.id} value={String(c.id)}>
-                              {c.displayName} ({c.provider}
-                              {c.model ? ` · ${c.model}` : ''}
-                              {c.isDefault ? ' · default' : ''}
-                              {c.kind === 'personal' ? ' · yours' : ''})
-                            </SelectItem>
-                          ))}
-                      </SelectContent>
-                    </Select>
-                  </div>
-                )}
                 {sessions.newChatSessionPending && (
                   <p className="mb-2 text-[11px] text-[var(--muted-foreground)]">Preparing chat…</p>
                 )}
-                <div className="flex items-end gap-2 rounded-xl border border-[var(--border)] bg-[var(--surface-200)] px-3 py-2 transition-colors focus-within:border-[var(--hairline-strong)]">
-                  <textarea
-                    ref={inputRef}
-                    rows={1}
-                    value={chat.input}
-                    onChange={(event) => chat.setInput(event.target.value)}
-                    onKeyDown={chat.handleKeyDown}
-                    placeholder={chat.interruptedSession ? 'Review the proposals above before continuing…' : 'Ask anything or paste AC to generate test cases…'}
-                    disabled={chat.loading || !!chat.interruptedSession || sessions.newChatSessionPending}
-                    className="max-h-24 flex-1 resize-none overflow-y-auto bg-transparent text-sm leading-5 text-[var(--foreground)] outline-none placeholder:text-[var(--muted-foreground)]"
-                    style={{ height: '20px' }}
-                    onInput={(event) => {
-                      const target = event.currentTarget;
-                      target.style.height = '20px';
-                      target.style.height = `${Math.min(target.scrollHeight, 96)}px`;
+                <div className="overflow-hidden rounded-xl border border-[var(--border)] bg-[var(--surface-200)] transition-colors focus-within:border-[var(--hairline-strong)]">
+                  {sessions.activeSession && !!chat.contextFiles?.length && (
+                    <div className="flex items-center justify-between border-b border-[var(--border)] px-3 py-2">
+                      <div className="flex items-center gap-2 text-[11px] text-[var(--muted-foreground)]">
+                        <span>Context Files</span>
+                        {chat.contextFiles?.length ? <span>({chat.contextFiles.length})</span> : null}
+                      </div>
+                      {uploadingContext ? <span className="text-[11px] text-[var(--muted-foreground)]">Uploading…</span> : null}
+                    </div>
+                  )}
+                  {!!chat.contextFiles?.length && sessions.activeSession && (
+                    <div className="max-h-20 overflow-y-auto border-b border-[var(--border)] px-3 py-2">
+                      <div className="flex flex-col gap-1">
+                        {chat.contextFiles.map((f) => (
+                          <div key={f.id} className="flex items-center justify-between text-[11px]">
+                            <span className="truncate text-[var(--muted-foreground)]">{f.name}</span>
+                            <div className="ml-2 flex items-center gap-1">
+                              <button
+                                type="button"
+                                className="rounded px-1.5 py-0.5 text-[var(--accent)] hover:bg-[var(--surface-100)]"
+                                onClick={async () => {
+                                  if (!sessions.activeSession) return;
+                                  await aiChatApi.promoteContextFile(sessions.activeSession.id, f.id, { name: f.name });
+                                  await aiChatApi.deleteContextFile(sessions.activeSession.id, f.id).catch(() => undefined);
+                                  chat.sendMessage(`Promoted "${f.name}" to product knowledge.`);
+                                }}
+                              >
+                                Promote
+                              </button>
+                              <button
+                                type="button"
+                                className="rounded px-1.5 py-0.5 text-[var(--destructive)] hover:bg-[var(--surface-100)]"
+                                onClick={async () => {
+                                  if (!sessions.activeSession) return;
+                                  await aiChatApi.deleteContextFile(sessions.activeSession.id, f.id);
+                                  chat.sendMessage(`Removed "${f.name}" from session context.`);
+                                }}
+                              >
+                                Remove
+                              </button>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                  <div className="px-3 pt-2.5">
+                    <textarea
+                      ref={inputRef}
+                      rows={1}
+                      value={chat.input}
+                      onChange={(event) => chat.setInput(event.target.value)}
+                      onKeyDown={chat.handleKeyDown}
+                      placeholder={chat.interruptedSession ? 'Review the proposals above before continuing…' : 'Quick help or Workflow request…'}
+                      disabled={chat.loading || !!chat.interruptedSession || sessions.newChatSessionPending}
+                      className="max-h-24 w-full resize-none overflow-y-auto border-none bg-transparent pb-2 text-sm leading-5 text-[var(--foreground)] outline-none placeholder:text-[var(--muted-foreground)]"
+                      style={{ height: '20px' }}
+                      onInput={(event) => {
+                        const target = event.currentTarget;
+                        target.style.height = '20px';
+                        target.style.height = `${Math.min(target.scrollHeight, 96)}px`;
+                      }}
+                    />
+                  </div>
+                  <input
+                    ref={fileInputRef}
+                    type="file"
+                    accept=".pdf,.docx,.md,.txt,text/markdown,text/plain,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+                    className="hidden"
+                    onChange={async (event) => {
+                      const picked = event.target.files?.[0];
+                      if (!picked || !sessions.activeSession) return;
+                      setUploadingContext(true);
+                      try {
+                        await aiChatApi.uploadContextFile(sessions.activeSession.id, picked);
+                        // Trigger server to emit fresh panel payload on next turn
+                        chat.sendMessage(`Use attached file "${picked.name}" as context for next responses.`);
+                      } catch {
+                        // keep silent behavior
+                      } finally {
+                        event.currentTarget.value = '';
+                        setUploadingContext(false);
+                      }
                     }}
                   />
-                  <button
-                    onClick={() => chat.sendMessage(chat.input)}
-                    disabled={!chat.input.trim() || chat.loading || !!chat.interruptedSession || sessions.newChatSessionPending}
-                    className="shrink-0 text-[var(--accent)] transition-colors hover:text-[var(--primary-active)] disabled:text-[var(--muted-soft)]"
-                  >
-                    <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 19l9 2-9-18-9 18 9-2zm0 0v-8" />
-                    </svg>
-                  </button>
+                  <div className="flex items-center justify-between gap-2 border-t border-[var(--border)] px-2.5 py-2">
+                    <button
+                      type="button"
+                      disabled={uploadingContext || !sessions.activeSession}
+                      onClick={() => fileInputRef.current?.click()}
+                      className="shrink-0 rounded-md border border-[var(--border)] px-2 py-1 text-sm leading-none text-[var(--body)] hover:bg-[var(--surface-100)] disabled:opacity-50"
+                      title="Attach file"
+                      aria-label="Attach file"
+                    >
+                      +
+                    </button>
+                    <div className="ml-auto" />
+                    {models.modelCatalog ? (
+                      <div className="min-w-0 max-w-[55%] shrink">
+                        <Select
+                          disabled={models.modelSelectBusy || !sessions.activeSession?.id || sessions.newChatSessionPending}
+                          value={sessions.activeSession?.selectedModelCardId ? String(sessions.activeSession.selectedModelCardId) : '__default__'}
+                          onValueChange={(value) => void models.handleSessionModelChange(value === '__default__' ? '' : value)}
+                        >
+                          <SelectTrigger
+                            className="min-w-0 max-w-full truncate rounded-md border border-[var(--border)] bg-[var(--surface-card)] px-1.5 py-1 text-[11px] text-[var(--foreground)] outline-none focus:border-[var(--accent)] disabled:cursor-not-allowed disabled:opacity-60"
+                            title="Applies to your next assistant reply. You can change this at any time between messages."
+                          >
+                            <SelectValue placeholder={`Platform default${models.modelCatalog.defaultSystemModelCardId ? '' : ' (Gemini via env if configured)'}`} />
+                          </SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="__default__">Platform default</SelectItem>
+                            {models.modelCatalog.cards
+                              .filter((c) => c.supportsChatTools)
+                              .map((c) => (
+                                <SelectItem key={c.id} value={String(c.id)}>
+                                  {c.displayName} ({c.provider}
+                                  {c.model ? ` · ${c.model}` : ''}
+                                  {c.isDefault ? ' · default' : ''}
+                                  {c.kind === 'personal' ? ' · yours' : ''})
+                                </SelectItem>
+                              ))}
+                          </SelectContent>
+                        </Select>
+                      </div>
+                    ) : null}
+                    {chat.loading ? (
+                      <button
+                        onClick={chat.stopStreaming}
+                        className="shrink-0 rounded-full border border-[var(--destructive)]/40 p-1 text-[var(--destructive)] transition-colors hover:bg-[var(--destructive)]/10"
+                        title="Stop"
+                      >
+                        <svg className="h-7 w-7" viewBox="0 0 24 24" fill="none" stroke="currentColor">
+                          <rect x="9" y="9" width="6" height="6" rx="1" fill="currentColor" stroke="none" />
+                        </svg>
+                      </button>
+                    ) : (
+                      <button
+                        onClick={() => chat.sendMessage(chat.input)}
+                        disabled={!chat.input.trim() || !!chat.interruptedSession || sessions.newChatSessionPending}
+                        className="shrink-0 rounded-full bg-[var(--accent)] p-1 text-[var(--card)] transition-colors hover:opacity-90 disabled:opacity-50"
+                        title="Send"
+                      >
+                        <svg className="h-7 w-7" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8} d="M12 15V9m0 0l-3 3m3-3l3 3" />
+                        </svg>
+                      </button>
+                    )}
+                  </div>
                 </div>
               </div>
             </>
@@ -432,7 +574,7 @@ export default function AiAssistantPanel() {
             )}
           >
             <span className="text-base leading-none">✦</span>
-            <span>Ask AI</span>
+            <span>Ask Tessa</span>
           </button>
         </div>
       )}

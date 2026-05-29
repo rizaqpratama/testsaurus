@@ -186,7 +186,18 @@ export default function TestCaseSidebar({ projectId }: { projectId: number }) {
         {suitesLoading ? (
           <div className="text-xs text-[var(--muted-foreground)] py-1">Loading suites…</div>
         ) : suites.length === 0 ? (
-          <div className="text-xs text-[var(--muted-foreground)] py-1">No suites</div>
+          <div className="flex items-center justify-between gap-2 py-1">
+            <div className="text-xs text-[var(--muted-foreground)]">No suites</div>
+            {canWriteFolders && (
+              <button
+                title="New test suite"
+                onClick={() => openModal('create-test-suite', { projectId })}
+                className="p-1 rounded text-[var(--muted-foreground)] hover:text-[var(--foreground)] hover:bg-[var(--secondary)] shrink-0"
+              >
+                <ListPlus className="w-3.5 h-3.5" />
+              </button>
+            )}
+          </div>
         ) : (
           <div className="flex items-center gap-1">
             <div className="relative flex-1">

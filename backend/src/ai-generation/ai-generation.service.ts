@@ -165,7 +165,8 @@ Return ONLY the plain-text guidelines with no markdown fences, no introduction, 
       const llm = resolved.useFallbackGemini
         ? this.llmFactory.createFallbackGemini()
         : this.llmFactory.createChatModel(resolved.card!, userId);
-      const response = await llm.invoke(systemPrompt);
+      // Prevent nested suggestion model output from leaking into outer chat stream callbacks.
+      const response = await llm.invoke(systemPrompt, { callbacks: [] });
       return typeof response.content === 'string' ? response.content : '';
     } catch (err: any) {
       this.logger.error(`Profile suggestion error: ${err.message}`);

@@ -3,6 +3,10 @@ import { render, screen, fireEvent, cleanup } from '@testing-library/react';
 import FolderPickerCard from './FolderPickerCard';
 import type { FolderOption } from '@/lib/api/ai-chat';
 
+vi.mock('@/lib/api/folders', () => ({
+  foldersApi: { create: vi.fn() },
+}));
+
 afterEach(cleanup);
 
 function createOptions(): FolderOption[] {
@@ -16,7 +20,7 @@ function createOptions(): FolderOption[] {
 
 describe('FolderPickerCard', () => {
   it('renders header and folder options', () => {
-    render(<FolderPickerCard options={createOptions()} onSelect={vi.fn()} />);
+    render(<FolderPickerCard projectId={1} options={createOptions()} onSelect={vi.fn()} />);
     expect(screen.getByText('Select a folder')).toBeTruthy();
     expect(screen.getByText('Root')).toBeTruthy();
     expect(screen.getByText('Auth')).toBeTruthy();
@@ -26,15 +30,15 @@ describe('FolderPickerCard', () => {
 
   it('calls onSelect with the clicked folder', () => {
     const onSelect = vi.fn();
-    render(<FolderPickerCard options={createOptions()} onSelect={onSelect} />);
+    render(<FolderPickerCard projectId={1} options={createOptions()} onSelect={onSelect} />);
 
     fireEvent.click(screen.getByText('Auth'));
     expect(onSelect).toHaveBeenCalledWith({ id: 2, name: 'Auth', depth: 1 });
   });
 
   it('renders depth indicator for nested folders', () => {
-    render(<FolderPickerCard options={createOptions()} onSelect={vi.fn()} />);
-    const buttons = screen.getAllByRole('button');
+    render(<FolderPickerCard projectId={1} options={createOptions()} onSelect={vi.fn()} />);
+    const buttons = createOptions().map((f) => screen.getByText(f.name).closest('button')!);
     // Root should not have └ indicator
     expect(buttons[0].textContent).not.toContain('└');
     // Auth (depth 1) should have └ indicator
@@ -44,8 +48,8 @@ describe('FolderPickerCard', () => {
   });
 
   it('applies correct padding style based on depth', () => {
-    render(<FolderPickerCard options={createOptions()} onSelect={vi.fn()} />);
-    const buttons = screen.getAllByRole('button');
+    render(<FolderPickerCard projectId={1} options={createOptions()} onSelect={vi.fn()} />);
+    const buttons = createOptions().map((f) => screen.getByText(f.name).closest('button')!);
     expect(buttons[0].style.paddingLeft).toBe('12px');
     expect(buttons[1].style.paddingLeft).toBe('28px');
     expect(buttons[2].style.paddingLeft).toBe('44px');

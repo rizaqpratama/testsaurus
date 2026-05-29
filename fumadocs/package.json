@@ -1,0 +1,29 @@
+{
+  "name": "fumadocs",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "build": "next build",
+    "dev": "next dev --port 3006",
+    "start": "next start --port 3006",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "fumadocs-openapi": "^10.0.0",
+    "fumadocs-core": "^16.0.0",
+    "fumadocs-mdx": "^15.0.0",
+    "fumadocs-ui": "^16.0.0",
+    "next": "^16.0.0",
+    "react": "^19.2.0",
+    "react-dom": "^19.2.0",
+    "zod": "^4.0.0"
+  },
+  "devDependencies": {
+    "@types/mdx": "^2.0.13",
+    "@types/node": "^24.0.0",
+    "@types/react": "^19.0.10",
+    "@types/react-dom": "^19.0.4",
+    "tailwindcss": "^4.0.0",
+    "typescript": "^5.7.3"
+  }
+}

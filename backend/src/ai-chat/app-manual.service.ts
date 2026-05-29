@@ -13,6 +13,8 @@ interface ManualSection {
 export class AppManualService implements OnModuleInit {
   private readonly logger = new Logger(AppManualService.name);
   private sections: ManualSection[] = [];
+  private lastDocsDir: string | null = null;
+  private lastLoadError: string | null = null;
 
   async onModuleInit(): Promise<void> {
     await this.loadDocs();
@@ -45,10 +47,18 @@ export class AppManualService implements OnModuleInit {
     return `[App manual excerpts from docs/]\n${formatted}\n\n`;
   }
 
+  getDebugStats(): { sectionCount: number; lastDocsDir: string | null; lastLoadError: string | null } {
+    return {
+      sectionCount: this.sections.length,
+      lastDocsDir: this.lastDocsDir,
+      lastLoadError: this.lastLoadError,
+    };
+  }
+
   private async loadDocs(): Promise<void> {
     try {
-      const monorepoRoot = join(__dirname, '..', '..', '..');
-      const docsDir = join(monorepoRoot, 'docs');
+      const docsDir = await this.resolveDocsDir();
+      const monorepoRoot = join(docsDir, '..');
       const files = await this.listMarkdownFiles(docsDir);
       const sections: ManualSection[] = [];
 
@@ -58,10 +68,39 @@ export class AppManualService implements OnModuleInit {
       }
 
       this.sections = sections;
-      this.logger.log(`Loaded ${sections.length} app manual section(s) from docs/`);
+      this.lastDocsDir = docsDir;
+      this.lastLoadError = null;
+      this.logger.log(`Loaded ${sections.length} app manual section(s) from ${docsDir}`);
     } catch (err: any) {
       this.sections = [];
+      this.lastLoadError = err.message;
       this.logger.warn(`Failed to load docs manual content: ${err.message}`);
+    }
+  }
+
+  private async resolveDocsDir(): Promise<string> {
+    const candidates = Array.from(new Set([
+      join(process.cwd(), 'docs'),
+      join(process.cwd(), '..', 'docs'),
+      join(process.cwd(), '..', '..', 'docs'),
+      join(__dirname, '..', '..', '..', '..', 'docs'),
+      join(__dirname, '..', '..', '..', '..', '..', 'docs'),
+      join(__dirname, '..', '..', '..', 'docs'),
+    ]));
+
+    for (const dir of candidates) {
+      if (await this.isDirectory(dir)) return dir;
+    }
+
+    throw new Error(`docs directory not found in candidates: ${candidates.join(', ')}`);
+  }
+
+  private async isDirectory(path: string): Promise<boolean> {
+    try {
+      const stat = await fs.stat(path);
+      return stat.isDirectory();
+    } catch {
+      return false;
     }
   }
 

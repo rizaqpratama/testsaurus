@@ -34,6 +34,7 @@ export interface UserMe {
   email: string;
   name: string;
   hasJiraToken: boolean;
+  hasBambooToken: boolean;
   jiraBaseUrl: string | null;
   hasConfluenceToken: boolean;
   confluenceBaseUrl: string | null;
@@ -61,6 +62,9 @@ export const usersApi = {
 
   updateJiraSettings: (data: { jiraToken?: string | null; jiraBaseUrl?: string | null }) =>
     api.patch<ApiResponse<{ hasJiraToken: boolean; jiraBaseUrl: string | null }>>('/users/me/jira-settings', data),
+
+  updateBambooSettings: (data: { bambooToken?: string | null }) =>
+    api.patch<ApiResponse<{ hasBambooToken: boolean }>>('/users/me/bamboo-settings', data),
 
   updateConfluenceSettings: (data: { confluenceToken?: string | null; confluenceBaseUrl?: string | null; confluenceEmail?: string | null }) =>
     api.patch<ApiResponse<{ hasConfluenceToken: boolean; confluenceBaseUrl: string | null; confluenceEmail: string | null }>>('/users/me/confluence-settings', data),

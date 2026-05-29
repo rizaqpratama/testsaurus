@@ -16,7 +16,6 @@ export default function SettingsLlmModelsPage() {
     provider: 'openai' as (typeof LLM_PROVIDERS)[number],
     model: 'gpt-4o',
     apiKey: '',
-    minimaxGroupId: '',
     baseUrl: '',
   });
 
@@ -51,13 +50,10 @@ export default function SettingsLlmModelsPage() {
         ...(form.baseUrl.trim() ? { baseUrl: form.baseUrl.trim() } : {}),
         secret: {
           apiKey: form.apiKey.trim(),
-          ...(form.provider === 'minimax' && form.minimaxGroupId.trim()
-            ? { minimaxGroupId: form.minimaxGroupId.trim() }
-            : {}),
         },
       });
       setCards((prev) => [res.data, ...prev]);
-      setForm({ displayName: '', provider: 'openai', model: 'gpt-4o', apiKey: '', minimaxGroupId: '', baseUrl: '' });
+      setForm({ displayName: '', provider: 'openai', model: 'gpt-4o', apiKey: '', baseUrl: '' });
     } catch (e: unknown) {
       setError(e instanceof Error ? e.message : 'Create failed');
     } finally {
@@ -129,16 +125,6 @@ export default function SettingsLlmModelsPage() {
               onChange={(e) => setForm((f) => ({ ...f, model: e.target.value }))}
             />
           </label>
-          {form.provider === 'minimax' && (
-            <label className="flex flex-col gap-1 text-[13px] text-[var(--body)]">
-              MiniMax group id
-              <input
-                className="rounded-md border border-[var(--border)] bg-[var(--canvas)] px-2 py-1.5 text-sm"
-                value={form.minimaxGroupId}
-                onChange={(e) => setForm((f) => ({ ...f, minimaxGroupId: e.target.value }))}
-              />
-            </label>
-          )}
           <label className="flex flex-col gap-1 text-[13px] text-[var(--body)] md:col-span-2">
             Base API URL (optional)
             <input
