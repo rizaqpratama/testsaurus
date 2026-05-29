@@ -16,7 +16,7 @@ export const llmModelCardsApi = {
     temperature?: number;
     maxOutputTokens?: number;
     supportsChatTools?: boolean;
-    secret: { apiKey: string; minimaxGroupId?: string };
+    secret: { apiKey: string };
   }) => api.post<ApiResponse<LlmModelCardPublic>>('/users/me/llm-model-cards', body),
 
   updateMyCard: (
@@ -30,7 +30,7 @@ export const llmModelCardsApi = {
       temperature: number | null;
       maxOutputTokens: number | null;
       supportsChatTools: boolean;
-      secret: { apiKey: string; minimaxGroupId?: string };
+      secret: { apiKey: string };
     }>,
   ) => api.patch<ApiResponse<LlmModelCardPublic>>(`/users/me/llm-model-cards/${id}`, body),
 
@@ -50,7 +50,7 @@ export const adminLlmModelCardsApi = {
     maxOutputTokens?: number;
     enabled?: boolean;
     supportsChatTools?: boolean;
-    secret?: { apiKey: string; minimaxGroupId?: string };
+    secret?: { apiKey: string };
   }) => api.post<ApiResponse<LlmModelCardPublic>>('/admin/llm-model-cards', body),
 
   update: (
@@ -65,7 +65,7 @@ export const adminLlmModelCardsApi = {
       maxOutputTokens: number | null;
       enabled: boolean;
       supportsChatTools: boolean;
-      secret: { apiKey: string; minimaxGroupId?: string };
+      secret: { apiKey: string };
       clearCredentials: boolean;
     }>,
   ) => api.patch<ApiResponse<LlmModelCardPublic>>(`/admin/llm-model-cards/${id}`, body),

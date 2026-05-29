@@ -5,6 +5,7 @@ import type {
   TestRunArtifact,
   TestRunStatus,
   ExecutionStatus,
+  StepStatus,
   ApiResponse,
   PaginatedResponse,
 } from '@/types';
@@ -23,7 +24,7 @@ export interface TestRunFilters {
 
 export const testRunsApi = {
   list: (projectId: number, filters?: TestRunFilters) => {
-    const qs = filters ? buildQueryString(filters) : '';
+    const qs = filters ? buildQueryString(filters as Record<string, unknown>) : '';
     return api.get<PaginatedResponse<TestRun>>(
       `/projects/${projectId}/test-runs${qs}`,
     );
@@ -71,7 +72,7 @@ export const testRunsApi = {
   updateItem: (
     runId: number,
     id: number,
-    data: { executionStatus?: ExecutionStatus; assignedTo?: string; notes?: string; stepStatuses?: string },
+    data: { executionStatus?: ExecutionStatus; assignedTo?: string; notes?: string; stepStatuses?: StepStatus[] },
   ) =>
     api.patch<
       ApiResponse<{

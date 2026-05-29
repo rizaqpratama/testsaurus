@@ -157,12 +157,18 @@ export default function GenerateFromJiraModal({ open, onClose, projectId, initia
     setGenerating(true);
     setGenError('');
     try {
-      const res = await aiGenerationApi.generate(projectId, {
-        acText: text,
-        ticketRef: ticket?.id,
-        profileId: profileId || undefined,
-        folderId: folderId || undefined,
-      });
+      const res = sourceTab === 'jira' && ticket?.id
+        ? await aiGenerationApi.generateFromJiraSubgraph(projectId, {
+          ticketId: ticket.id,
+          profileId: profileId || undefined,
+          folderId: folderId || undefined,
+        })
+        : await aiGenerationApi.generate(projectId, {
+          acText: text,
+          ticketRef: ticket?.id,
+          profileId: profileId || undefined,
+          folderId: folderId || undefined,
+        });
       setProposals(res.data.proposals.map((p) => ({ ...p, selected: true })));
       setSuggestedBackground(res.data.suggestedBackground);
       setStep('review');

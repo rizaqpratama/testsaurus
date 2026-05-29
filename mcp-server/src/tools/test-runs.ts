@@ -92,11 +92,15 @@ export function registerTestRunTools(server: McpServer, client: BackendClient): 
         .describe('Name or email of the person responsible'),
       notes: z.string().optional().describe('Freeform execution notes or failure description'),
       stepStatuses: z
-        .string()
+        .array(
+          z.object({
+            index: z.number().int().nonnegative().describe('Step index (0-based)'),
+            status: z.enum(['not_executed', 'passed', 'failed', 'skipped', 'error', 'other']).describe('Step execution status'),
+            outlineRow: z.number().int().optional().describe('Scenario outline row index, if applicable'),
+          }),
+        )
         .optional()
-        .describe(
-          'JSON string of step-level statuses, e.g. [{"index":0,"status":"passed"}]',
-        ),
+        .describe('Array of per-step execution statuses'),
     },
     async ({ itemId, executionStatus, assignedTo, notes, stepStatuses }) => {
       try {

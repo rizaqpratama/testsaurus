@@ -59,7 +59,7 @@ describe('ProjectScopeGuard', () => {
 
   describe('preconditions', () => {
     it('throws UnauthorizedException when req.user is missing', async () => {
-      reflector.get.mockReturnValue({ scope: Scope.READ_TEST_CASES, entityType: null });
+      reflector.get.mockReturnValue({ scopes: [Scope.READ_TEST_CASES], entityType: null });
       const ctx = mockContext({ user: undefined, params: { projectId: '10' } });
 
       await expect(guard.canActivate(ctx)).rejects.toThrow(UnauthorizedException);
@@ -85,7 +85,7 @@ describe('ProjectScopeGuard', () => {
       });
 
     beforeEach(() => {
-      reflector.get.mockReturnValue({ scope: Scope.READ_TEST_CASES, entityType: null });
+      reflector.get.mockReturnValue({ scopes: [Scope.READ_TEST_CASES], entityType: null });
     });
 
     it('allows access when key has the required scope', async () => {
@@ -96,10 +96,18 @@ describe('ProjectScopeGuard', () => {
     });
 
     it('throws ForbiddenException when key lacks required scope', async () => {
-      reflector.get.mockReturnValue({ scope: Scope.WRITE_TEST_CASES, entityType: null });
+      reflector.get.mockReturnValue({ scopes: [Scope.WRITE_TEST_CASES], entityType: null });
       const ctx = makeApiKeyCtx([Scope.READ_TEST_CASES], null);
 
       await expect(guard.canActivate(ctx)).rejects.toThrow(ForbiddenException);
+    });
+
+    it('allows access when key has any required scope', async () => {
+      reflector.get.mockReturnValue({ scopes: [Scope.WRITE_TEST_CASES, Scope.READ_TEST_CASES], entityType: null });
+      const ctx = makeApiKeyCtx([Scope.READ_TEST_CASES], null);
+
+      const result = await guard.canActivate(ctx);
+      expect(result).toBe(true);
     });
 
     it('throws ForbiddenException when key.projectIds does not include the target project', async () => {
@@ -129,7 +137,7 @@ describe('ProjectScopeGuard', () => {
 
   describe('JWT auth branch — super-admin bypass', () => {
     it('allows super-admin regardless of project membership', async () => {
-      reflector.get.mockReturnValue({ scope: Scope.WRITE_TEST_CASES, entityType: null });
+      reflector.get.mockReturnValue({ scopes: [Scope.WRITE_TEST_CASES], entityType: null });
       const ctx = mockContext({ user: superAdminUser, params: { projectId: '10' } });
 
       const result = await guard.canActivate(ctx);
@@ -141,7 +149,7 @@ describe('ProjectScopeGuard', () => {
 
   describe('JWT auth branch — role-based scope check', () => {
     beforeEach(() => {
-      reflector.get.mockReturnValue({ scope: Scope.WRITE_TEST_CASES, entityType: null });
+      reflector.get.mockReturnValue({ scopes: [Scope.WRITE_TEST_CASES], entityType: null });
     });
 
     it('allows when user has a role with the required scope', async () => {
@@ -170,11 +178,22 @@ describe('ProjectScopeGuard', () => {
 
       await expect(guard.canActivate(ctx)).rejects.toThrow(ForbiddenException);
     });
+
+    it('allows when user has any required scope', async () => {
+      reflector.get.mockReturnValue({ scopes: [Scope.WRITE_TEST_CASES, Scope.READ_TEST_CASES], entityType: null });
+      const ctx = mockContext({ user: regularUser, params: { projectId: '10' } });
+      mockUsersService.getUserProjectRoles.mockResolvedValue([
+        { id: 1, name: 'Viewer', scopes: [Scope.READ_TEST_CASES] } as any,
+      ]);
+
+      const result = await guard.canActivate(ctx);
+      expect(result).toBe(true);
+    });
   });
 
   describe('projectId resolution from params', () => {
     beforeEach(() => {
-      reflector.get.mockReturnValue({ scope: Scope.READ_TEST_CASES, entityType: null });
+      reflector.get.mockReturnValue({ scopes: [Scope.READ_TEST_CASES], entityType: null });
     });
 
     it('resolves projectId from params.projectId directly', async () => {
@@ -186,7 +205,7 @@ describe('ProjectScopeGuard', () => {
     });
 
     it('throws ForbiddenException when projectId cannot be resolved', async () => {
-      reflector.get.mockReturnValue({ scope: Scope.READ_TEST_CASES, entityType: null });
+      reflector.get.mockReturnValue({ scopes: [Scope.READ_TEST_CASES], entityType: null });
       const ctx = mockContext({ user: regularUser, params: {} });
       mockUsersService.getUserProjectRoles.mockResolvedValue([]);
 

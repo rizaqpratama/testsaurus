@@ -20,6 +20,7 @@ import { KnowledgeDocument } from '../product-knowledge/knowledge-document.entit
 import { AiChatSession } from '../ai-chat/ai-chat-session.entity';
 import { AiChatMessage } from '../ai-chat/ai-chat-message.entity';
 import { AiChatFeedback } from '../ai-chat/ai-chat-feedback.entity';
+import { AiChatContextFile } from '../ai-chat/ai-chat-context-file.entity';
 import { AuditLog } from '../audit-log/audit-log.entity';
 import { CucumberMigrationSkip } from '../cucumber-import/cucumber-migration-skip.entity';
 import { PromptVersion } from '../prompt-templates/prompt-version.entity';
@@ -49,8 +50,12 @@ import { AddSuiteWorkflowsAndBambooPlans1750300000000 } from './migrations/17503
 import { AlignGenerationProfilesWithPromptShape1750400000000 } from './migrations/1750400000000-AlignGenerationProfilesWithPromptShape';
 import { LlmModelCardsAndChatModelSelection1750500000000 } from './migrations/1750500000000-LlmModelCardsAndChatModelSelection';
 import { AddTestRunBambooBuilds1750600000000 } from './migrations/1750600000000-AddTestRunBambooBuilds';
+import { AddSnapshotStepsListToTestRunItems1750600000000 } from './migrations/1750600000000-AddSnapshotStepsListToTestRunItems';
+import { CreateAiChatContextFiles1750700000000 } from './migrations/1750700000000-CreateAiChatContextFiles';
+import { AddAiChatIntentState1750900000000 } from './migrations/1750900000000-AddAiChatIntentState';
 import { LlmModelCard } from '../llm-model-cards/llm-model-card.entity';
 import { LlmPlatformSettings } from '../llm-model-cards/llm-platform-settings.entity';
+import { AddAiChatIntentState1750900000000 } from './migrations/1750900000000-AddAiChatIntentState';
 
 const MIGRATIONS = [
   InitialSchema1704120000000,
@@ -71,6 +76,9 @@ const MIGRATIONS = [
   AlignGenerationProfilesWithPromptShape1750400000000,
   LlmModelCardsAndChatModelSelection1750500000000,
   AddTestRunBambooBuilds1750600000000,
+  AddSnapshotStepsListToTestRunItems1750600000000,
+  CreateAiChatContextFiles1750700000000,
+  AddAiChatIntentState1750900000000,
 ];
 
 @Module({
@@ -86,7 +94,7 @@ const MIGRATIONS = [
           username: config.get('DB_USERNAME', 'testsaurus_dev'),
           password: config.get('DB_PASSWORD', 'testsaurus_dev'),
           database: config.get('DB_NAME', 'testsaurus'),
-          entities: [Project, Folder, TestCase, TestCaseMetadata, Tag, TestRun, TestRunItem, TestRunArtifact, TestRunSnapshot, TestRunBambooBuild, User, ProjectMember, Role, GenerationProfile, KnowledgeDocument, AiChatSession, AiChatMessage, AiChatFeedback, AuditLog, ProjectBackup, CucumberMigrationSkip, PromptVersion, PromptBlock, ApiKey, Schedule, ScheduleExecution, TestSuite, TestSuiteWorkflow, TestSuiteBambooPlan, LlmModelCard, LlmPlatformSettings],
+entities: [Project, Folder, TestCase, TestCaseMetadata, Tag, TestRun, TestRunItem, TestRunArtifact, TestRunSnapshot, TestRunBambooBuild, User, ProjectMember, Role, GenerationProfile, KnowledgeDocument, AiChatSession, AiChatMessage, AiChatFeedback, AiChatContextFile, AuditLog, ProjectBackup, CucumberMigrationSkip, PromptVersion, PromptBlock, ApiKey, Schedule, ScheduleExecution, TestSuite, TestSuiteWorkflow, TestSuiteBambooPlan, LlmModelCard, LlmPlatformSettings],
           migrations: MIGRATIONS,
           synchronize: false,
           migrationsRun: true,

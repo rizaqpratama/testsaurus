@@ -9,7 +9,7 @@ import {
   AlertTriangle,
   MoreHorizontal,
 } from 'lucide-react';
-import type { TestRun, TestRunItem, TestRunArtifact, ExecutionStatus, TestRunStatus, StepStatus, StepExecutionStatus, Folder } from '@/types';
+import type { TestRun, TestRunItem, TestRunArtifact, ExecutionStatus, TestRunStatus, StepStatus, StepExecutionStatus, Folder, SnapshotStep } from '@/types';
 import { testRunsApi } from '@/lib/api/test-runs';
 import { testCasesApi } from '@/lib/api/test-cases';
 import { usersApi } from '@/lib/api/users';
@@ -429,14 +429,27 @@ export function ItemRow({ runId, item, onUpdate, onDelete, embeddedMap, defaultE
   const stepFileRefs = useRef<Record<number, HTMLInputElement | null>>({});
 
   const tc = item.testCase;
-  const snapshotContent = extractSnapshotContent(item.snapshotSteps);
-  const displayContent = snapshotContent || tc?.content || '';
   const displayTitle = item.snapshotTitle || tc?.title || 'Untitled test case';
+
+  const hasSnapshotStepsList = item.snapshotStepsList && item.snapshotStepsList.length > 0;
+  const snapshotStepsList = (item.snapshotStepsList ?? []) as SnapshotStep[];
+
+  const snapshotContent = !hasSnapshotStepsList ? extractSnapshotContent(item.snapshotSteps) : '';
+  const fallbackContent = snapshotContent || tc?.content || '';
+  const displayContent = hasSnapshotStepsList ? '' : fallbackContent;
+
   const folder = tc?.folder;
   const bg = nearestBackground(folder ?? undefined);
   const bgSteps: ExpandedStep[] = bg ? parseStepsWithTables(bg.background).map((s) => ({ text: s.text, table: s.table, docString: s.docString })) : [];
+
+  const parsedStepsFromList: ExpandedStep[] = hasSnapshotStepsList
+    ? snapshotStepsList.map((s) => ({ text: s.text, table: s.table, docString: s.docString }))
+    : [];
+  const parsedStepsFromContent = displayContent ? parseStepsWithTables(displayContent) : [];
   const compiledOutline = displayContent ? compileScenarioOutline(displayContent) : null;
-  const expandedScenarioSteps: ExpandedStep[] = compiledOutline ? [] : expandEmbeddedCalls(displayContent ? parseStepsWithTables(displayContent) : [], embeddedMap);
+  const expandedScenarioSteps: ExpandedStep[] = compiledOutline
+    ? []
+    : expandEmbeddedCalls(hasSnapshotStepsList ? parsedStepsFromList : parsedStepsFromContent, embeddedMap);
   const allStepCount = compiledOutline ? 0 : bgSteps.length + expandedScenarioSteps.length;
 
   const [selectedOutlineRow, setSelectedOutlineRow] = useState(0);
@@ -477,9 +490,8 @@ export function ItemRow({ runId, item, onUpdate, onDelete, embeddedMap, defaultE
       bgSteps.length + stepsForStatus.length,
     );
 
-    const serialized = JSON.stringify(updated);
     try {
-      const res = await testRunsApi.updateItem(runId, item.id, { stepStatuses: serialized, executionStatus: overallStatus });
+      const res = await testRunsApi.updateItem(runId, item.id, { stepStatuses: updated, executionStatus: overallStatus });
       onUpdate(item.id, {
         itemPatch: res.data.item,
         runPatch: {

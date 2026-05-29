@@ -4,6 +4,8 @@ import { AppModule } from './app.module';
 import { TransformInterceptor } from './common/interceptors/transform.interceptor';
 import { HttpExceptionFilter } from './common/filters/http-exception.filter';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
+import * as yaml from 'js-yaml';
+import { Scope } from './common/scopes';
 
 async function bootstrap() {
   const app = await NestFactory.create(AppModule);
@@ -12,6 +14,7 @@ async function bootstrap() {
     exclude: [
       { path: 'uploads/:key', method: RequestMethod.GET },
       { path: 'health', method: RequestMethod.GET },
+      { path: 'api/yaml', method: RequestMethod.GET },
     ],
   });
 
@@ -38,9 +41,29 @@ async function bootstrap() {
     .setDescription('The Testsaurus API description for test case management')
     .setVersion('1.0')
     .addBearerAuth()
+    .addOAuth2({
+      type: 'oauth2',
+      flows: {
+        authorizationCode: {
+          authorizationUrl: process.env.OAUTH_AUTHORIZATION_URL ?? 'https://example.com/oauth/authorize',
+          tokenUrl: process.env.OAUTH_TOKEN_URL ?? 'https://example.com/oauth/token',
+          scopes: {
+            [Scope.AI_CHAT]: 'Access AI chat endpoints',
+            [Scope.READ_TEST_CASES]: 'Read test cases and related context',
+          },
+        },
+      },
+    })
+    .addApiKey({ type: 'apiKey', in: 'header', name: 'x-api-key' }, 'api-key')
     .build();
   const document = SwaggerModule.createDocument(app, config);
   SwaggerModule.setup('api/docs', app, document);
+
+  const yamlSpec = yaml.dump(document, { noRefs: true, lineWidth: -1 });
+  app.getHttpAdapter().get('/api/yaml', (_req, res) => {
+    res.setHeader('Content-Type', 'text/yaml');
+    res.send(yamlSpec);
+  });
 
   const port = process.env.PORT || 3001;
   await app.listen(port);

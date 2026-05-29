@@ -35,7 +35,6 @@ export default function AdminLlmModelsPage() {
     enabled: true,
     baseUrl: '',
     apiKey: '',
-    minimaxGroupId: '',
   });
 
   const [editing, setEditing] = useState<LlmModelCardPublic | null>(null);
@@ -43,7 +42,6 @@ export default function AdminLlmModelsPage() {
   const [editForm, setEditForm] = useState({
     baseUrl: '',
     apiKey: '',
-    minimaxGroupId: '',
     clearCredentials: false,
   });
 
@@ -72,7 +70,6 @@ export default function AdminLlmModelsPage() {
     setEditForm({
       baseUrl: card.baseUrl ?? '',
       apiKey: '',
-      minimaxGroupId: '',
       clearCredentials: false,
     });
     setError(null);
@@ -80,19 +77,11 @@ export default function AdminLlmModelsPage() {
 
   function closeEdit() {
     setEditing(null);
-    setEditForm({ baseUrl: '', apiKey: '', minimaxGroupId: '', clearCredentials: false });
+    setEditForm({ baseUrl: '', apiKey: '', clearCredentials: false });
   }
 
   async function saveEdit() {
     if (!editing) return;
-    if (
-      editing.provider === 'minimax' &&
-      editForm.apiKey.trim().length >= 8 &&
-      !editForm.minimaxGroupId.trim()
-    ) {
-      setError('MiniMax group id is required when setting a new API key');
-      return;
-    }
     setSavingId(editing.id);
     setError(null);
     try {
@@ -105,9 +94,6 @@ export default function AdminLlmModelsPage() {
       if (editForm.apiKey.trim().length >= 8) {
         body.secret = {
           apiKey: editForm.apiKey.trim(),
-          ...(editing.provider === 'minimax' && editForm.minimaxGroupId.trim()
-            ? { minimaxGroupId: editForm.minimaxGroupId.trim() }
-            : {}),
         };
       }
       const res = await adminLlmModelCardsApi.update(editing.id, body);
@@ -151,10 +137,6 @@ export default function AdminLlmModelsPage() {
       setError('Display name and model are required');
       return;
     }
-    if (form.provider === 'minimax' && form.apiKey.trim() && !form.minimaxGroupId.trim()) {
-      setError('MiniMax group id is required when storing an API key on the card');
-      return;
-    }
     setSavingId(-1);
     setError(null);
     try {
@@ -169,9 +151,6 @@ export default function AdminLlmModelsPage() {
           ? {
               secret: {
                 apiKey: form.apiKey.trim(),
-                ...(form.provider === 'minimax' && form.minimaxGroupId.trim()
-                  ? { minimaxGroupId: form.minimaxGroupId.trim() }
-                  : {}),
               },
             }
           : {}),
@@ -185,7 +164,6 @@ export default function AdminLlmModelsPage() {
         enabled: true,
         baseUrl: '',
         apiKey: '',
-        minimaxGroupId: '',
       });
     } catch (e: unknown) {
       setError(e instanceof Error ? e.message : 'Create failed');
@@ -224,7 +202,7 @@ export default function AdminLlmModelsPage() {
       <p className="mb-6 text-sm text-[var(--muted-foreground)]">
         System models can use server environment credentials, or you can store an encrypted API key on the card. Set an
         optional base API URL to point at proxies or compatible gateways (OpenAI-style base URL, Gemini/Anthropic
-        endpoint override, MiniMax base path, Ollama host). Set the platform default so chat and generation resolve a
+        endpoint override, Ollama host). Set the platform default so chat and generation resolve a
         card when users do not override the session model.
       </p>
 
@@ -286,16 +264,6 @@ export default function AdminLlmModelsPage() {
               onChange={(e) => setForm((f) => ({ ...f, apiKey: e.target.value }))}
             />
           </label>
-          {form.provider === 'minimax' && (
-            <label className="flex flex-col gap-1 text-[13px] text-[var(--body)] md:col-span-2">
-              MiniMax group id (required if storing a key on the card)
-              <input
-                className="rounded-md border border-[var(--border)] bg-[var(--surface-card)] px-2 py-1.5 text-sm"
-                value={form.minimaxGroupId}
-                onChange={(e) => setForm((f) => ({ ...f, minimaxGroupId: e.target.value }))}
-              />
-            </label>
-          )}
           <div className="flex flex-col justify-end gap-2 md:col-span-2">
             <label className="flex items-center gap-2 text-[13px] text-[var(--body)]">
               <input
@@ -427,16 +395,6 @@ export default function AdminLlmModelsPage() {
                 onChange={(e) => setEditForm((f) => ({ ...f, apiKey: e.target.value, clearCredentials: false }))}
               />
             </label>
-            {editing?.provider === 'minimax' && (
-              <label className="flex flex-col gap-1 text-[13px] text-[var(--body)]">
-                MiniMax group id (when setting a new key)
-                <input
-                  className="rounded-md border border-[var(--border)] bg-[var(--surface-card)] px-2 py-1.5 text-sm"
-                  value={editForm.minimaxGroupId}
-                  onChange={(e) => setEditForm((f) => ({ ...f, minimaxGroupId: e.target.value }))}
-                />
-              </label>
-            )}
             {editing?.hasSecret && (
               <label className="flex items-center gap-2 text-[13px] text-[var(--body)]">
                 <input

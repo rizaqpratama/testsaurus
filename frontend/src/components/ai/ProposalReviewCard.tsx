@@ -147,13 +147,6 @@ export default function ProposalReviewCard({
             >
               Dismiss
             </button>
-            <button
-              onClick={handleCreate}
-              disabled={creating || selectedCount === 0}
-              className="flex items-center gap-1.5 rounded-lg bg-[var(--accent)] px-3 py-1.5 text-[13px] font-medium text-[var(--card)] transition-colors hover:opacity-90 disabled:opacity-50"
-            >
-              Dismiss
-            </button>
           </div>
         </div>
       ) : (

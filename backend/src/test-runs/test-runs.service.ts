@@ -29,6 +29,7 @@ import { createSign } from 'crypto';
 import { IngestTestRunResultsDto } from './dto/ingest-test-run-results.dto';
 import { QueryTestRunDto } from './dto/query-test-run.dto';
 import { TestRunBambooBuild } from './test-run-bamboo-build.entity';
+import { parseStepsWithTables, extractRawContent } from '../common/gherkin.utils';
 
 type TestRunExecutionSummary = {
   total: number;
@@ -96,6 +97,7 @@ function snapshotTestRunItem(item: TestRunItem): Record<string, any> {
     assignedTo: item.assignedTo ?? null,
     notes: item.notes ?? null,
     stepStatuses: item.stepStatuses ?? null,
+    snapshotStepsList: item.snapshotStepsList ?? null,
   };
 }
 
@@ -385,6 +387,7 @@ export class TestRunsService {
         testRunSnapshotId: snapshotByTestCaseId.get(tc.id)?.id ?? null,
         snapshotTitle: snapshotByTestCaseId.get(tc.id)?.snapshotTitle ?? tc.title,
         snapshotSteps: snapshotByTestCaseId.get(tc.id)?.snapshotSteps ?? { rawContent: tc.content ?? '' },
+        snapshotStepsList: tc.content ? parseStepsWithTables(tc.content) : null,
         snapshotTags:
           snapshotByTestCaseId.get(tc.id)?.snapshotTags ??
           (tc.tags ?? []).map((tag) => ({ id: tag.id, name: tag.name, color: tag.color })),
@@ -515,6 +518,7 @@ export class TestRunsService {
 
       item.snapshotTitle = snapshotPayload.snapshotTitle;
       item.snapshotSteps = snapshotPayload.snapshotSteps;
+      item.snapshotStepsList = tc.content ? parseStepsWithTables(tc.content) : null;
       item.snapshotTags = snapshotPayload.snapshotTags;
       item.snapshotFolderId = snapshotPayload.snapshotFolderId;
 
@@ -864,14 +868,22 @@ export class TestRunsService {
   ): Promise<TestRunItemUpdateResult> {
 
     if (dto.stepStatuses !== undefined && dto.stepStatuses !== null) {
-      let parsed: unknown;
-      try {
-        parsed = JSON.parse(dto.stepStatuses);
-      } catch {
-        throw new BadRequestException('stepStatuses must be valid JSON');
-      }
-      if (!Array.isArray(parsed) || !parsed.every(isStepStatusRecord)) {
-        throw new BadRequestException('stepStatuses must be a JSON array of step status records');
+      if (Array.isArray(dto.stepStatuses)) {
+        if (!dto.stepStatuses.every(isStepStatusRecord)) {
+          throw new BadRequestException('stepStatuses must be an array of step status records');
+        }
+        item.stepStatuses = JSON.stringify(dto.stepStatuses);
+      } else if (typeof dto.stepStatuses === 'string') {
+        let parsed: unknown;
+        try {
+          parsed = JSON.parse(dto.stepStatuses);
+        } catch {
+          throw new BadRequestException('stepStatuses must be valid JSON');
+        }
+        if (!Array.isArray(parsed) || !parsed.every(isStepStatusRecord)) {
+          throw new BadRequestException('stepStatuses must be a JSON array of step status records');
+        }
+        item.stepStatuses = dto.stepStatuses;
       }
     }
 
@@ -879,7 +891,6 @@ export class TestRunsService {
     if (dto.executionStatus !== undefined) item.executionStatus = dto.executionStatus;
     if (dto.assignedTo !== undefined) item.assignedTo = dto.assignedTo;
     if (dto.notes !== undefined) item.notes = dto.notes;
-    if (dto.stepStatuses !== undefined) item.stepStatuses = dto.stepStatuses;
     const saved = await this.itemRepo.save(item);
 
     const run = await this.runRepo.findOne({ where: { id: saved.testRunId } });
@@ -1284,5 +1295,34 @@ export class TestRunsService {
       action: 'remove_item',
       removedTestCaseId: testCaseId,
     });
+  }
+
+  async backfillSnapshotStepsList(): Promise<{ processed: number; skipped: number }> {
+    const items = await this.itemRepo.find({
+      where: { snapshotStepsList: null },
+    });
+
+    let processed = 0;
+    let skipped = 0;
+
+    for (const item of items) {
+      const rawContent = extractRawContent(item.snapshotSteps);
+      if (!rawContent) {
+        skipped++;
+        continue;
+      }
+
+      const steps = parseStepsWithTables(rawContent);
+      if (steps.length === 0) {
+        skipped++;
+        continue;
+      }
+
+      item.snapshotStepsList = steps;
+      await this.itemRepo.save(item);
+      processed++;
+    }
+
+    return { processed, skipped };
   }
 }

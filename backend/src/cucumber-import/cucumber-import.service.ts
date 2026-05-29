@@ -75,6 +75,11 @@ interface ActionWordResource {
 
 type AuditActor = { id: number | null; sub: string | null };
 type TestCasePriority = 'low' | 'medium' | 'high' | 'critical';
+type CucumberCredentials = {
+  accessToken: string;
+  clientId: string;
+  uid: string;
+};
 
 const VALID_PRIORITIES = new Set<string>(['low', 'medium', 'high', 'critical']);
 
@@ -83,6 +88,19 @@ function normalizePriority(raw: string | null): TestCasePriority {
     return raw.toLowerCase() as TestCasePriority;
   }
   return 'medium';
+}
+
+function toCompleteCredentials(
+  creds: { accessToken?: string | null; clientId?: string | null; uid?: string | null },
+): CucumberCredentials | null {
+  if (creds.accessToken && creds.clientId && creds.uid) {
+    return {
+      accessToken: creds.accessToken,
+      clientId: creds.clientId,
+      uid: creds.uid,
+    };
+  }
+  return null;
 }
 
 @Injectable()
@@ -115,32 +133,43 @@ export class CucumberImportService {
   }
 
   async isEnabled(userId?: number): Promise<boolean> {
-    if (userId) {
-      const creds = await this.getCredentials(userId);
-      return !!(creds.accessToken && creds.clientId && creds.uid);
-    }
-    return !!(this.fallbackAccessToken && this.fallbackClientId && this.fallbackUid);
+    const creds = await this.resolveCredentials(userId);
+    return !!creds;
   }
 
-  private async getCredentials(userId: number) {
+  private async getCredentials(userId: number): Promise<CucumberCredentials | null> {
     const user = await this.usersService.loadUserWithCucumberCredentials(userId);
-    return {
-      accessToken: user.cucumberAccessToken ?? this.fallbackAccessToken,
-      clientId: user.cucumberClientId ?? this.fallbackClientId,
-      uid: user.cucumberUid ?? this.fallbackUid,
-    };
-  }
+    const userCreds = toCompleteCredentials({
+      accessToken: user.cucumberAccessToken,
+      clientId: user.cucumberClientId,
+      uid: user.cucumberUid,
+    });
+    if (userCreds) return userCreds;
 
-  private async authHeaders(userId?: number): Promise<Record<string, string>> {
-    const creds = userId ? await this.getCredentials(userId) : {
+    return toCompleteCredentials({
       accessToken: this.fallbackAccessToken,
       clientId: this.fallbackClientId,
       uid: this.fallbackUid,
-    };
+    });
+  }
+
+  private async resolveCredentials(userId?: number): Promise<CucumberCredentials | null> {
+    if (userId) {
+      return this.getCredentials(userId);
+    }
+    return toCompleteCredentials({
+      accessToken: this.fallbackAccessToken,
+      clientId: this.fallbackClientId,
+      uid: this.fallbackUid,
+    });
+  }
+
+  private async authHeaders(userId?: number): Promise<Record<string, string>> {
+    const creds = await this.resolveCredentials(userId);
     return {
-      'access-token': creds.accessToken ?? '',
-      client: creds.clientId ?? '',
-      uid: creds.uid ?? '',
+      'access-token': creds?.accessToken ?? '',
+      client: creds?.clientId ?? '',
+      uid: creds?.uid ?? '',
       Accept: 'application/vnd.api+json; version=1',
     };
   }

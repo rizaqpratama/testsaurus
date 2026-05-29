@@ -54,21 +54,6 @@ describe('aiChatApi', () => {
     expect(mockApi.patch).toHaveBeenCalledWith('/ai/sessions/3', { selectedModelCardId: 7 });
   });
 
-  it('sendMessage calls POST with content', () => {
-    aiChatApi.sendMessage(1, 'hello world');
-    expect(mockApi.post).toHaveBeenCalledWith('/ai/sessions/1/messages', {
-      content: 'hello world',
-    });
-  });
-
-  it('sendMessage includes context when provided', () => {
-    aiChatApi.sendMessage(1, 'hello', { testCaseId: 5 });
-    expect(mockApi.post).toHaveBeenCalledWith('/ai/sessions/1/messages', {
-      content: 'hello',
-      context: { testCaseId: 5 },
-    });
-  });
-
   it('submitFeedback calls PATCH /ai/messages/:id/feedback', () => {
     aiChatApi.submitFeedback(12, 'thumbs_up');
     expect(mockApi.patch).toHaveBeenCalledWith('/ai/messages/12/feedback', { rating: 'thumbs_up' });
@@ -108,6 +93,14 @@ describe('streamMessage', () => {
     const body = JSON.parse(mockStreamSSE.mock.calls[0][1].body as string);
     expect(body).toEqual({ content: 'hello', context: { testCaseId: 5, pathname: '/test' } });
   });
+
+  it('passes abort signal when provided', async () => {
+    mockStreamSSE.mockReturnValueOnce((async function* () {})());
+    const controller = new AbortController();
+    const iter = streamMessage(1, 'hello', undefined, controller.signal);
+    await iter.next();
+    expect(mockStreamSSE.mock.calls[0][1].signal).toBe(controller.signal);
+  });
 });
 
 describe('resumeSession', () => {
@@ -133,6 +126,14 @@ describe('resumeSession', () => {
 
     const body = JSON.parse(mockStreamSSE.mock.calls[0][1].body as string);
     expect(body).toEqual({ decision: 'rejected' });
+  });
+
+  it('passes abort signal for resume when provided', async () => {
+    mockStreamSSE.mockReturnValueOnce((async function* () {})());
+    const controller = new AbortController();
+    const iter = resumeSession(1, 'approved', controller.signal);
+    await iter.next();
+    expect(mockStreamSSE.mock.calls[0][1].signal).toBe(controller.signal);
   });
 });
 
@@ -254,7 +255,33 @@ describe('streamMessage event mapping', () => {
     const result = await iter.next();
     expect(result.value).toEqual({
       type: 'interrupt',
-      data: { payload: { proposals: [], folderId: 1, folderName: 'F' } },
+      data: { interruptType: 'proposal_review', payload: { proposals: [], folderId: 1, folderName: 'F' }, correlationId: undefined, panelId: undefined },
+    });
+  });
+
+  it('prefers interruptType and panel metadata when provided', async () => {
+    mockStreamSSE.mockReturnValueOnce(async function* () {
+      yield {
+        type: 'interrupt',
+        data: {
+          interruptType: 'jira_quality',
+          correlationId: 'chat-1-1',
+          panelId: 'jira-quality-1',
+          payload: { readiness: 'NOT_READY', ticketId: 'PROJ-1' },
+        },
+      };
+    }());
+
+    const iter = streamMessage(1, 'hi');
+    const result = await iter.next();
+    expect(result.value).toEqual({
+      type: 'interrupt',
+      data: {
+        interruptType: 'jira_quality',
+        correlationId: 'chat-1-1',
+        panelId: 'jira-quality-1',
+        payload: { readiness: 'NOT_READY', ticketId: 'PROJ-1' },
+      },
     });
   });
 
@@ -324,7 +351,7 @@ describe('resumeSession event mapping', () => {
     const result = await iter.next();
     expect(result.value).toEqual({
       type: 'interrupt',
-      data: { payload: { proposals: [], folderId: 1, folderName: 'F' } },
+      data: { interruptType: 'proposal_review', payload: { proposals: [], folderId: 1, folderName: 'F' }, correlationId: undefined, panelId: undefined },
     });
   });
 

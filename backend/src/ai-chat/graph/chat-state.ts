@@ -6,6 +6,7 @@ import type {
   FolderOption,
   PendingTestRunPayload,
   PendingTestCaseUpdatePayload,
+  PendingJiraQualityPayload,
 } from '../ai-chat.service';
 
 export const ChatAnnotation = Annotation.Root({
@@ -19,7 +20,6 @@ export const ChatAnnotation = Annotation.Root({
   sessionId: Annotation<number>(),
   actorId: Annotation<number>(),
   systemPrompt: Annotation<string>(),
-  jiraCreds: Annotation<{ token: string; baseUrl: string; userEmail?: string } | undefined>(),
 
   // ── Accumulating side-effects from tools ──────────────────────────────────
   references: Annotation<MessageReference[]>({
@@ -36,6 +36,7 @@ export const ChatAnnotation = Annotation.Root({
   pendingFolderOptions: Annotation<FolderOption[] | undefined>(),
   pendingTestRun: Annotation<PendingTestRunPayload | undefined>(),
   pendingTestCaseUpdate: Annotation<PendingTestCaseUpdatePayload | undefined>(),
+  pendingJiraQuality: Annotation<PendingJiraQualityPayload | undefined>(),
 });
 
 export type ChatState = typeof ChatAnnotation.State;

@@ -20,6 +20,7 @@ export class PromptComposerService {
     const selected = new Set<string>(['core', 'knowledge']);
 
     if (this.isGenerationIntent(msg) || this.isRefinementIntent(msg)) selected.add('generation');
+    if (this.isEditingIntent(msg)) selected.add('editing');
     if (this.isPageGuidanceIntent(msg, p)) selected.add('pageGuidance');
     if (this.isDeletionIntent(msg)) selected.add('deletion');
 
@@ -57,6 +58,11 @@ export class PromptComposerService {
 
   private isDeletionIntent(message: string): boolean {
     const hints = ['delete', 'remove folder', 'remove test case', 'hapus'];
+    return hints.some((h) => message.includes(h));
+  }
+
+  private isEditingIntent(message: string): boolean {
+    const hints = ['update test case', 'modify test case', 'edit test case', 'improve this test case', 'change test case'];
     return hints.some((h) => message.includes(h));
   }
 }

@@ -1,11 +1,16 @@
-# Testsaurus — Documentation
+---
+title: Introduction
+description: Overview of Testsaurus and links to core documentation.
+---
+
+# Testsaurus - Documentation
 
 Testsaurus is a Gherkin-focused test case management platform with manual execution, AI-assisted generation, product knowledge retrieval, and project-scoped AI chat.
 
 Current repo baseline:
 
 - NestJS 11 backend
-- Next.js 15 frontend
+- Next.js 16 frontend
 - Node.js 24+
 - npm workspaces + Turbo
 - PostgreSQL + pgvector
@@ -27,6 +32,7 @@ The repository is under active development. At the moment:
 | Document | Description |
 |---|---|
 | [Backend Overview](./backend/overview.md) | Bootstrap, modules, auth flow, runtime behavior |
+| [AI Chat Architecture](./backend/architecture/ai-chat-architecture.md) | End-to-end AI chat component and stream/interrupt-resume architecture |
 | [Frontend Overview](./frontend/overview.md) | App Router structure, auth shell, major UI areas |
 | [State Management](./frontend/state-management.md) | Zustand store and API client notes |
 | [Infrastructure](./infrastructure.md) | Docker Compose, envs, ports, deployment-oriented wiring |

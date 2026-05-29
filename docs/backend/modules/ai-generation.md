@@ -19,8 +19,20 @@ It is enabled only when `GOOGLE_API_KEY` is configured.
 | Method | Path | Scope | Description |
 |---|---|---|---|
 | `GET` | `/projects/:projectId/jira/tickets/:ticketId` | `READ_TEST_CASES` | fetch Jira ticket metadata |
-| `POST` | `/projects/:projectId/ai/generate` | `WRITE_TEST_CASES` | generate from acceptance criteria |
-| `POST` | `/projects/:projectId/ai/generate-from-jira` | `WRITE_TEST_CASES` | generate from Jira ticket |
+| `POST` | `/workflows/run` | `WRITE_TEST_CASES` | canonical workflow runtime execution (page/chat adapters) |
+| `POST` | `/workflows/run/stream` | `WRITE_TEST_CASES` | optional SSE workflow execution |
+
+## Migration Note (May 24, 2026)
+
+Legacy page-generation routes were removed:
+
+- `POST /projects/:projectId/ai/generate`
+- `POST /projects/:projectId/ai/generate-from-jira`
+
+Use unified workflow runtime instead:
+
+- `workflowType: test_case_generation`, `entrypoint: page:ai_generate`
+- `workflowType: jira_generation`, `entrypoint: page:jira_generation`
 
 ## Current Generation Flow
 

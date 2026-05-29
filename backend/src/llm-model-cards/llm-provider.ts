@@ -2,7 +2,6 @@ export const LLM_PROVIDERS = [
   'openai',
   'gemini',
   'anthropic',
-  'minimax',
   'glm',
   'ollama',
 ] as const;

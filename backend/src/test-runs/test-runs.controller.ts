@@ -14,6 +14,7 @@ import {
   UploadedFile,
   Res,
   Req,
+  UseGuards,
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { memoryStorage } from 'multer';
@@ -33,6 +34,7 @@ import { SyncTestRunSnapshotsDto } from './dto/sync-test-run-snapshots.dto';
 import { RequireScope } from '../common/decorators/require-scope.decorator';
 import { Scope } from '../common/scopes';
 import { SkipAuth } from '../common/decorators/skip-auth.decorator';
+import { SuperAdminGuard } from '../common/guards/super-admin.guard';
 import { User } from '../users/user.entity';
 
 @Controller()
@@ -197,6 +199,12 @@ export class TestRunsController {
   @RequireScope(Scope.EXECUTE_TEST_RUNS, 'TestRunArtifact')
   deleteArtifact(@Param('id', ParseIntPipe) id: number) {
     return this.service.deleteArtifact(id);
+  }
+
+  @Post('test-runs/debug/backfill-snapshot-steps-list')
+  @UseGuards(SuperAdminGuard)
+  backfillSnapshotStepsList() {
+    return this.service.backfillSnapshotStepsList();
   }
 
   // Served outside the api/v1 prefix via setGlobalPrefix exclusion in main.ts
