@@ -1,6 +1,9 @@
 # task.md
 
 ## Completed
+- Implemented `implementation_plan.md` (AI chat architecture docs):
+  - added `docs/backend/architecture/ai-chat-architecture.md` with current stack scope, component map, runtime flow, interrupt/resume design, and Mermaid diagrams
+  - updated `docs/intro.md` to include the new AI chat architecture entry under core docs
 - Added `implementation_plan.md` for M2 execution scope and validation steps.
 - Wired chat workflow lifecycle state in `backend/src/ai-chat/ai-chat.service.ts`:
   - persist `activeWorkflowRunId` when `test_case_generation` workflow run returns a run id
@@ -31,6 +34,9 @@
   - added client parser test coverage for enveloped SSE payload unwrapping in `frontend/src/lib/api/client.test.ts`
 
 ## Verification
+- Verified file updates exist and paths resolve:
+  - `docs/backend/architecture/ai-chat-architecture.md`
+  - `docs/intro.md` link entry for AI chat architecture
 - Attempted: `npm.cmd run test --workspace=backend -- intent-controller.service.spec.ts workflow-run.service.spec.ts`
 - Blocked in current environment: `vitest` executable is not available (`'vitest' is not recognized as an internal or external command`).
 - Attempted: `npm.cmd run build --workspace=backend`

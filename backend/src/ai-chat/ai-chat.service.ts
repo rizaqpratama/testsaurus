@@ -135,6 +135,14 @@ export interface SendMessageResult {
   pendingJiraQuality?: PendingJiraQualityPayload;
 }
 
+export interface JiraSubgraphGenerateResult {
+  proposals: ProposedTestCase[];
+  suggestedBackground: string | null;
+  references: MessageReference[];
+  jiraQualityResult?: PendingJiraQualityPayload;
+  selectedFolderId?: number;
+}
+
 export type StreamEvent =
   | { type: 'token'; data: { text: string } }
   | { type: 'thinking'; data: { text: string; elapsedSeconds: number } }
@@ -569,6 +577,42 @@ private readonly parentChatGraph: ParentChatGraphService,
     await this.sessionRepo.remove(session);
     this.pendingProposalCache.delete(sessionId);
     this.pendingJiraQualityCache.delete(sessionId);
+  }
+
+  async generateFromJiraSubgraph(
+    projectId: number,
+    userId: number,
+    body: { ticketId: string; folderId?: number; profileId?: number },
+  ): Promise<JiraSubgraphGenerateResult> {
+    const jiraTicketId = body.ticketId.trim().toUpperCase();
+    if (!jiraTicketId) {
+      throw new BadRequestException('ticketId is required');
+    }
+
+    const jiraCreds = await this.resolveJiraCreds(userId);
+    const result = await this.parentChatGraph.runJiraPipeline({
+      jiraTicketId,
+      projectId,
+      actorId: userId,
+      jiraCreds: jiraCreds ?? undefined,
+      profileId: body.profileId,
+      folderId: body.folderId,
+    });
+
+    const references = (result.references ?? []).map((r: any) => ({
+      id: r.id,
+      refId: r.refId ?? `TC-${r.id}`,
+      title: r.title ?? '',
+      similarity: r.similarity,
+    })) as MessageReference[];
+
+    return {
+      proposals: result.generatedProposals ?? [],
+      suggestedBackground: result.suggestedBackground ?? null,
+      references,
+      jiraQualityResult: result.jiraQualityResult as PendingJiraQualityPayload | undefined,
+      selectedFolderId: result.selectedFolderId,
+    };
   }
 
   // ── Send message ──────────────────────────────────────────────────────────

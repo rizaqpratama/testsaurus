@@ -145,6 +145,8 @@ export class ParentChatGraphService implements OnModuleInit {
     projectId: number;
     actorId: number;
     jiraCreds?: { token: string; baseUrl: string; userEmail?: string };
+    profileId?: number;
+    folderId?: number;
   }) {
     if (!this.compiledGraph) throw new Error('ParentChatGraphService not initialized.');
     const jiraGraph = buildJiraPipelineGraph({
@@ -162,6 +164,8 @@ export class ParentChatGraphService implements OnModuleInit {
       projectId: input.projectId,
       actorId: input.actorId,
       jiraCreds: input.jiraCreds,
+      selectedProfileId: input.profileId,
+      selectedFolderId: input.folderId,
     });
   }
 

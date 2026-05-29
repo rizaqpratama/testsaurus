@@ -1,103 +1,38 @@
-## Phase 3 Implementation Plan - Jira Pipeline Subgraph
+## Task
+Update the Jira generation modal (`Generate Test Cases from AC`) so Jira-source generation calls the Jira generation subgraph used by chat flow, and add explicit `profileId` support in that subgraph path.
 
-RequestFeedback: true
+## Current State
+- Modal `handleGenerate()` always calls `aiGenerationApi.generate(...)`, which uses `workflowsApi.run(...)` with `workflowType: 'test_case_generation'`.
+- Chat Jira generation path already uses `ParentChatGraphService.runJiraPipeline(...)` via `AiChatService.handleJiraPipelineStream(...)`, but there is no non-SSE REST endpoint for modal consumption.
 
-### Goal
-Implement Jira pipeline behavior end-to-end in the new subgraph architecture: quality gate, clarification interrupt/resume, related-case retrieval, generation profile application, proposal review interrupt/resume with revision cap, and persisted test-case creation.
+## Implementation Plan
+1. Add a backend REST endpoint for modal use that invokes Jira subgraph directly:
+   - Location: `AiChatController` (avoids module cycle between `AiGenerationModule` and `AiChatModule`).
+   - Route: `POST /projects/:projectId/ai/generate-from-jira-subgraph`.
+   - Input: `{ ticketId: string, folderId?: number, profileId?: number }`.
+   - Behavior:
+     - Resolve Jira creds with existing helper.
+     - Call `ParentChatGraphService.runJiraPipeline({ jiraTicketId, projectId, actorId, jiraCreds, profileId, folderId })`.
+     - Return normalized payload compatible with modal review: `{ proposals, suggestedBackground, references, jiraQualityResult, selectedFolderId }`.
+2. Add `profileId` support in Jira subgraph invocation and nodes:
+   - Extend `ParentChatGraphService.runJiraPipeline` input and invoke payload with `selectedProfileId` (+ optional `selectedFolderId`).
+   - Update `applyProfileNode` in `jira-pipeline-nodes.ts`:
+     - if `state.selectedProfileId` is set, load and use that profile first;
+     - else keep existing fallback behavior (first profile).
+   - Ensure downstream generation already consuming `state.selectedProfileId` continues unchanged.
+3. Extend frontend API client:
+   - Add `aiGenerationApi.generateFromJiraSubgraph(projectId, { ticketId, folderId?, profileId? })`.
+4. Update modal generate behavior:
+   - If source tab is `jira` and a ticket is available, call `generateFromJiraSubgraph`.
+   - Keep `paste` source path on existing `aiGenerationApi.generate(...)` (AC-based workflow).
+   - Reuse returned proposals in same review UI shape.
+5. Verify:
+   - Type check frontend/backend compile for touched files.
+   - Confirm no behavioral change for paste-AC flow.
 
-### Files In Scope
-- Modify: `backend/src/ai-chat/graph/jira-pipeline/jira-pipeline-nodes.ts`
-- Modify: `backend/src/ai-chat/graph/jira-pipeline/jira-pipeline-annotation.ts`
-- Modify: `backend/src/ai-chat/graph/parent-chat-graph.ts`
-- Modify: `backend/src/ai-chat/graph/parent-chat-annotation.ts`
-- Modify: `backend/src/ai-chat/graph/parent-chat-graph.service.ts`
-- Verify refs: `backend/src/ai-chat/graph/shared/jira-quality-evaluation.service.ts`
-- Verify APIs: `backend/src/generation-profiles/generation-profiles.service.ts`, `backend/src/test-cases/test-cases.service.ts`, `backend/src/ai-generation/ai-generation.service.ts`
+## Notes / Assumptions
+- This change targets generation path only (not SSE/interrupt UI path).
+- Workflow question result: in this repository, `workflowsApi.run(...)` is only visible on the frontend caller side; I could not find the backend `/workflows/run` implementation here, so whether that endpoint uses LLM cannot be proven from local code alone.
 
-### Implementation Tasks
-
-1) Finalize Jira pipeline state contract
-- Keep `jiraClarifications` as accumulated list.
-- Add explicit review decision carrier in state for resume handling:
-  - `proposalDecision?: 'approved' | 'rejected' | 'revise'`
-  - `revisionFeedback?: string`
-- Ensure `proposalRevisionCount` remains reducer-backed and is incremented only on revise.
-
-2) Implement quality + clarification loop correctly
-- `checkJiraQualityNode`:
-  - Use `evaluateWithLlm(...)` primarily.
-  - If clarifications exist, append them to evaluation context by augmenting ticket AC text (without mutating source ticket).
-- `askClarificationNode`:
-  - Interrupt payload shape:
-    - `type: 'jira_quality_clarification'`
-    - `quality`, `questions`
-  - On resume, capture clarification text array into `jiraClarifications`.
-- `routeJiraQuality`:
-  - Block only when readiness/mode indicate unusable generation.
-  - Permit continuation for partial/full generation modes.
-
-3) Implement related-case retrieval with real APIs
-- Build AC query from parent + subtask AC.
-- Use `EmbeddingService.searchByText(projectId, query, limit)`.
-- Map response to `TestCaseSummary[]` deterministically.
-- De-duplicate by id and keep top-N sorted by similarity.
-
-4) Implement profile selection behavior
-- `GenerationProfilesService` has `findByProject(projectId)` and `findOne(id)`.
-- Choose profile by this precedence:
-  1. Explicit profile from resume payload/config (if present)
-  2. First profile returned by `findByProject` (stable alphabetical order per service)
-  3. Undefined profile content
-- Store selected profile content to pipeline state.
-
-5) Implement generation + revision loop
-- `generateGherkinNode`:
-  - First pass: `AiGenerationService.generateFromJira({ projectId, userId, ticketId, profileId?, jiraCreds? })`
-  - Revise pass (`proposalDecision === 'revise'` with feedback): call `refineProposals(...)` using:
-    - AC text from ticket
-    - existing proposals from state
-    - feedback from state
-    - selected profile id (if available)
-- Revision cap behavior:
-  - If `proposalRevisionCount >= 3`, force decision to `approved` route (no further revise).
-
-6) Implement proposal interrupt/resume semantics
-- `proposeCasesNode` must interrupt with payload including:
-  - `type: 'proposal_review'`
-  - `proposals`, `jiraTicketId`, `relatedTestCases`
-- On resume, parse decision payload robustly:
-  - supported: string (`approved|rejected|revise`) or object with `{ action, feedback, folderId }`
-  - capture `selectedFolderId` and `revisionFeedback` when provided
-  - default-safe behavior: reject on malformed payload
-
-7) Implement persistence write path
-- `writeCasesNode`:
-  - Validate folder id and proposals exist.
-  - Persist each proposal using `TestCasesService.create(folderId, dto)`.
-  - Set defaults: `status: 'draft'`, preserve priority from proposal.
-  - Return references in chat format (`id`, `refId`, `title`).
-  - Partial-failure strategy: continue per item, collect successful refs, do not throw entire node unless zero succeeded.
-
-8) Wire parent mapping for Jira lane outputs
-- In `parent-chat-graph.ts` Jira node mapping:
-  - Map generated proposals into parent `pendingProposals` payload with folder metadata.
-  - Map created references into parent references.
-  - Preserve `pendingJiraQuality` for clarification UI flow.
-
-9) Verification
-- Compile: `npx tsc --noEmit` (backend)
-- Targeted tests/manual checks:
-  - Jira ticket with poor AC -> clarification interrupt
-  - Clarification resume -> re-check -> continue
-  - Proposal review interrupt -> approve path writes cases
-  - Revise path loops and stops at max 3
-  - Reject path exits cleanly without writes
-
-### Non-Goals (Phase 3)
-- SSE event schema migration (Phase 7)
-- Full `AiChatService` stream orchestration migration to parent graph (Phase 5)
-- Deletion of legacy workflow files (Phase 6)
-
-### Risks / Open Questions
-- Resume payload exact shape from controller/service may vary; node parsing will be defensive and accept both string and object forms.
-- Profile selection source (config vs resume payload) must be aligned with existing API contract during Phase 5 integration.
+## RequestFeedback
+true

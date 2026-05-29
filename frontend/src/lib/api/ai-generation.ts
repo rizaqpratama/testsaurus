@@ -21,6 +21,19 @@ export interface ProposedTestCase {
   }[];
 }
 
+export interface JiraSubgraphGenerateResponse {
+  proposals: ProposedTestCase[];
+  suggestedBackground: string | null;
+  references: {
+    id: number;
+    refId: string;
+    title: string;
+    similarity?: number;
+  }[];
+  jiraQualityResult?: unknown;
+  selectedFolderId?: number;
+}
+
 export const aiGenerationApi = {
   fetchJiraTicket: (projectId: number, ticketId: string) =>
     api.get<ApiResponse<JiraTicket>>(`/projects/${projectId}/jira/tickets/${encodeURIComponent(ticketId)}`),
@@ -50,6 +63,12 @@ export const aiGenerationApi = {
     if (!res.data.result) throw new Error(res.data.error ?? 'Workflow execution failed');
     return { data: res.data.result, meta: res.meta } as ApiResponse<{ ticket: JiraTicket; proposals: ProposedTestCase[]; suggestedBackground: string | null }>;
   },
+
+  generateFromJiraSubgraph: (
+    projectId: number,
+    body: { ticketId: string; folderId?: number; profileId?: number },
+  ) =>
+    api.post<ApiResponse<JiraSubgraphGenerateResponse>>(`/projects/${projectId}/ai/generate-from-jira-subgraph`, body),
 
   generateProfileSuggestion: (
     projectId: number,

@@ -178,6 +178,14 @@ export async function applyProfileNode(
   services: JiraPipelineServices,
 ): Promise<Partial<JiraPipelineState>> {
   try {
+    if (state.selectedProfileId) {
+      const selected = await services.profilesService.findOne(state.selectedProfileId);
+      return {
+        generationProfileContent: selected.content ?? undefined,
+        selectedProfileId: selected.id,
+      };
+    }
+
     const profiles = await services.profilesService.findByProject(state.projectId);
     if (!profiles.length) {
       return { generationProfileContent: undefined, selectedProfileId: undefined };

@@ -9,6 +9,7 @@
     "start:prod": "nest start --path ./dist/main.js",
     "test": "vitest --config vitest.config.mts run",
     "test:coverage": "vitest --config vitest.config.mts run --coverage",
+    "typecheck": "tsc --noEmit",
     "lint": "next lint"
   },
   "dependencies": {
