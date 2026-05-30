@@ -55,7 +55,6 @@ import { CreateAiChatContextFiles1750700000000 } from './migrations/175070000000
 import { AddAiChatIntentState1750900000000 } from './migrations/1750900000000-AddAiChatIntentState';
 import { LlmModelCard } from '../llm-model-cards/llm-model-card.entity';
 import { LlmPlatformSettings } from '../llm-model-cards/llm-platform-settings.entity';
-import { AddAiChatIntentState1750900000000 } from './migrations/1750900000000-AddAiChatIntentState';
 
 const MIGRATIONS = [
   InitialSchema1704120000000,

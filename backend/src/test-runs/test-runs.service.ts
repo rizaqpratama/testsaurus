@@ -178,7 +178,7 @@ export class TestRunsService {
     const buildNumber =
       payload?.buildNumber != null ? String(payload.buildNumber)
       : payload?.buildResult?.number != null ? String(payload.buildResult.number)
-      : payload?.buildResultKey ? String(payload.buildResultKey).split('-').at(-1) ?? null
+      : payload?.buildResultKey ? String(payload.buildResultKey).split('-').slice(-1)[0] ?? null
       : null;
     const buildResultKey =
       payload?.buildResultKey ? String(payload.buildResultKey)
