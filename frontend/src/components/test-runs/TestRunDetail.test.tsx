@@ -35,7 +35,7 @@ vi.mock('./AddTestCasesModal', () => ({
 }));
 
 vi.mock('@/components/ui/ConfirmDialog', () => ({
-  default: ({ open, onConfirm, onCancel, title }: any) => open ? <div><p>{title}</p><button onClick={onConfirm}>confirm</button><button onClick={onCancel}>cancel</button></div> : null,
+  default: ({ open, onConfirm, onCancel, title, description }: any) => open ? <div><p>{title}</p><p>{description}</p><button onClick={onConfirm}>confirm</button><button onClick={onCancel}>cancel</button></div> : null,
 }));
 
 beforeEach(() => {
@@ -121,6 +121,8 @@ describe('TestRunDetail', () => {
     const automated = { ...makeRun(), executionMode: 'automated', scopeFilter: { integrationProvider: 'bamboo' }, bambooBuild: { buildNumber: '99' } } as any;
     render(<TestRunDetail run={automated} />);
     fireEvent.click(screen.getByText('Run New Build'));
+    expect(screen.getByText('Queue New Bamboo Build')).toBeTruthy();
+    expect(screen.getByText('This will queue a new Bamboo build and create a new automated test run. Bamboo results will not sync back to this run automatically yet.')).toBeTruthy();
     fireEvent.click(await screen.findByText('confirm'));
     await waitFor(() => expect(mockRunNewBambooBuild).toHaveBeenCalledWith(1));
     await waitFor(() => expect(mockPush).toHaveBeenCalledWith('/projects/7/test-runs/11'));
@@ -130,6 +132,8 @@ describe('TestRunDetail', () => {
     const automated = { ...makeRun(), executionMode: 'automated', scopeFilter: { integrationProvider: 'bamboo' }, bambooBuild: { buildNumber: '99' } } as any;
     render(<TestRunDetail run={automated} />);
     fireEvent.click(screen.getByText('Re Run Build'));
+    expect(screen.getByText('Queue Bamboo Rerun')).toBeTruthy();
+    expect(screen.getByText('This will queue Bamboo again for the current test run. Bamboo results will not sync back to this run automatically yet.')).toBeTruthy();
     fireEvent.click(await screen.findByText('confirm'));
     await waitFor(() => expect(mockRerunBambooBuild).toHaveBeenCalledWith(1));
   });

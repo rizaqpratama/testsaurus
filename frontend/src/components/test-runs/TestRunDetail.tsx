@@ -1218,10 +1218,10 @@ export default function TestRunDetail({ run: initialRun }: { run: TestRun }) {
 
       <ConfirmDialog
         open={bambooConfirmMode !== null}
-        title={bambooConfirmMode === 'run-new' ? 'Run New Bamboo Build' : 'Re Run Bamboo Build'}
+        title={bambooConfirmMode === 'run-new' ? 'Queue New Bamboo Build' : 'Queue Bamboo Rerun'}
         description={bambooConfirmMode === 'run-new'
-          ? 'This will create a new automated test run and queue a new Bamboo build.'
-          : 'This will re-queue the current test run Bamboo build using its stored Bamboo reference.'}
+          ? 'This will queue a new Bamboo build and create a new automated test run. Bamboo results will not sync back to this run automatically yet.'
+          : 'This will queue Bamboo again for the current test run. Bamboo results will not sync back to this run automatically yet.'}
         confirmLabel={bambooConfirmMode === 'run-new' ? 'Run New Build' : 'Re Run Build'}
         onConfirm={handleBambooConfirm}
         onCancel={() => setBambooConfirmMode(null)}

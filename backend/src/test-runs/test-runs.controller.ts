@@ -29,6 +29,7 @@ import { UpdateTestRunItemDto } from './dto/update-test-run-item.dto';
 import { AddTestRunItemsDto } from './dto/add-test-run-items.dto';
 import { PostJiraCommentDto } from './dto/post-jira-comment.dto';
 import { IngestTestRunResultsDto } from './dto/ingest-test-run-results.dto';
+import { IngestBambooResultsDto } from './dto/ingest-bamboo-results.dto';
 import { QueryTestRunDto } from './dto/query-test-run.dto';
 import { SyncTestRunSnapshotsDto } from './dto/sync-test-run-snapshots.dto';
 import { RequireScope } from '../common/decorators/require-scope.decorator';
@@ -126,6 +127,21 @@ export class TestRunsController {
     const auth = req.headers.authorization ?? (req.headers as Record<string, string | undefined>).Authorization;
     const idempotencyKey = req.headers['x-idempotency-key'];
     return this.service.ingestGithubResults(dto, auth, idempotencyKey);
+  }
+
+  @Post('runs/ingest/bamboo')
+  @SkipAuth()
+  @UseInterceptors(FileInterceptor('file', { storage: memoryStorage() }))
+  ingestBamboo(
+    @Body() dto: IngestBambooResultsDto,
+    @UploadedFile() file: Express.Multer.File | undefined,
+    @Req() req: { headers: Record<string, string | undefined> },
+  ) {
+    const auth = req.headers.authorization ?? (req.headers as Record<string, string | undefined>).Authorization;
+    const idempotencyKey = req.headers['x-idempotency-key'];
+    return file
+      ? this.service.ingestBambooJunitFile(dto, file, auth, idempotencyKey)
+      : this.service.ingestBambooResults(dto, auth, idempotencyKey);
   }
 
   @Patch('test-run-items/:id')

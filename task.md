@@ -209,3 +209,51 @@ Replace native browser `alert/confirm` usage with component dialogs in frontend.
 - `frontend/src/components/settings/ApiKeysSettingsForm.test.tsx`
 - `frontend/src/app/projects/[projectId]/knowledge/[id]/page.tsx`
 - `implementation_plan.md`
+
+## Task
+Fix Bamboo test run integration so it uses per-user Bamboo tokens and is explicitly queue-only.
+
+## Status
+- [x] Updated Bamboo test-run queue auth to use `UsersService.resolveBambooCredentials(actor.id)` and reject requests without an authenticated actor id.
+- [x] Added backend coverage for per-user Bamboo credentials, missing actor handling, rerun GitHub-state reset, and Bamboo audit logging.
+- [x] Updated Bamboo run detail confirm copy to make the queue-only behavior explicit and extended frontend tests for the new wording.
+- [x] Verified targeted backend and frontend tests.
+
+## Verification
+- `npm.cmd run test --workspace=backend -- src/test-runs/test-runs.service.spec.ts`
+  - Result: pass, `23/23` tests passed.
+- `npm.cmd run test --workspace=frontend -- src/components/test-runs/TestRunDetail.test.tsx`
+  - Result: pass, `11/11` tests passed.
+
+## Files Changed
+- `backend/src/test-runs/test-runs.service.ts`
+- `backend/src/test-runs/test-runs.service.spec.ts`
+- `frontend/src/components/test-runs/TestRunDetail.tsx`
+- `frontend/src/components/test-runs/TestRunDetail.test.tsx`
+- `implementation_plan.md`
+
+## Task
+Implement Bamboo ingest with support for normalized JSON results and JUnit XML file uploads.
+
+## Status
+- [x] Added Bamboo-specific ingest DTO and route.
+- [x] Added dual-mode Bamboo ingest on `POST /runs/ingest/bamboo` for JSON payloads and multipart `junit.xml` uploads.
+- [x] Refactored shared automated-run ingest logic so GitHub and Bamboo reuse the same result application behavior.
+- [x] Added Bamboo ingest auth, Bamboo metadata updates, and JUnit XML parsing coverage including invalid XML and idempotency replay.
+- [x] Verified targeted backend tests and backend build.
+
+## Verification
+- `npm.cmd run test --workspace=backend -- src/test-runs/test-runs.service.spec.ts`
+  - Result: pass, `28/28` tests passed.
+- `npm.cmd run build --workspace=backend`
+  - Result: pass.
+
+## Files Changed
+- `backend/src/test-runs/test-runs.controller.ts`
+- `backend/src/test-runs/test-runs.service.ts`
+- `backend/src/test-runs/test-runs.service.spec.ts`
+- `backend/src/test-runs/dto/ingest-bamboo-results.dto.ts`
+- `backend/src/test-runs/dto/ingest-test-run-results.dto.ts`
+- `.env.example`
+- `backend/.env.example`
+- `implementation_plan.md`
