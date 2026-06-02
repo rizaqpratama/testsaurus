@@ -95,6 +95,23 @@ describe('TestRunForm', () => {
     expect(screen.getByText('Bamboo Build URL:')).toBeTruthy();
   });
 
+  it('shows plans and workflows settings link in automated github mode', async () => {
+    render(<TestRunForm {...baseProps} />);
+    fireEvent.click(screen.getByDisplayValue('automated'));
+
+    const link = await screen.findByRole('link', { name: 'Configure GitHub workflows' });
+    expect(link.getAttribute('href')).toBe('/projects/5/settings/plans-workflows');
+  });
+
+  it('shows plans and workflows settings link in automated bamboo mode', async () => {
+    render(<TestRunForm {...baseProps} />);
+    fireEvent.click(screen.getByDisplayValue('automated'));
+    fireEvent.click(screen.getByDisplayValue('bamboo'));
+
+    const link = await screen.findByRole('link', { name: 'Configure Bamboo plans' });
+    expect(link.getAttribute('href')).toBe('/projects/5/settings/plans-workflows');
+  });
+
   it('shows API error when create fails', async () => {
     mockCreate.mockRejectedValueOnce(new Error('Create failed'));
     render(<TestRunForm {...baseProps} />);

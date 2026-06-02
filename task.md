@@ -257,3 +257,39 @@ Implement Bamboo ingest with support for normalized JSON results and JUnit XML f
 - `.env.example`
 - `backend/.env.example`
 - `implementation_plan.md`
+
+## Task
+Add a direct link from the new test run view to project plans/workflows settings.
+
+## Status
+- [x] Added an integration-aware settings link in automated test run setup for both GitHub workflows and Bamboo plans.
+- [x] Pointed the link to `/projects/[projectId]/settings/plans-workflows`.
+- [x] Added targeted frontend assertions for both automated GitHub and Bamboo modes.
+
+## Verification
+- `npm.cmd run test --workspace=frontend -- src/components/test-runs/TestRunForm.test.tsx`
+  - Result: pass, `7/7` tests passed.
+
+## Files Changed
+- `frontend/src/components/test-runs/TestRunForm.tsx`
+- `frontend/src/components/test-runs/TestRunForm.test.tsx`
+- `implementation_plan.md`
+
+## Task
+Align the plans/workflows project settings page with `DESIGN.md` and the UI guideline audit.
+
+## Status
+- [x] Added shared confirmation dialogs for workflow and Bamboo plan deletes.
+- [x] Normalized editable fields to the canonical settings input treatment with consistent height, typography, and focus-visible states.
+- [x] Updated GitHub/Bamboo section headings to match the settings display typography pattern.
+- [x] Added `aria-live="polite"` to async feedback and fixed loading copy to use the canonical ellipsis.
+- [x] Added targeted frontend coverage for loading copy, delete confirmation, live feedback, and canonical input styling.
+
+## Verification
+- `npm.cmd run test --workspace=frontend -- src/components/projects/ProjectPlansAndWorkflowsSettings.test.tsx`
+  - Result: pass, `4/4` tests passed.
+
+## Files Changed
+- `frontend/src/components/projects/ProjectPlansAndWorkflowsSettings.tsx`
+- `frontend/src/components/projects/ProjectPlansAndWorkflowsSettings.test.tsx`
+- `implementation_plan.md`

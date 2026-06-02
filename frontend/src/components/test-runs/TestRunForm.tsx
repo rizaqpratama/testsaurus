@@ -48,6 +48,9 @@ export default function TestRunForm({ projectId, folders, testCases, testSuites 
   const suiteTestCases = testCases.filter((tc) => tc.folderId != null && suiteFolderIds.has(tc.folderId));
   const suiteFolders = folders.filter((folder) => folder.testSuiteId === testSuiteId);
   const selectedSuite = testSuites.find((suite) => suite.id === testSuiteId);
+  const plansAndWorkflowsHref = `/projects/${projectId}/settings/plans-workflows`;
+  const configureLinkLabel =
+    integrationProvider === 'github' ? 'Configure GitHub workflows' : 'Configure Bamboo plans';
 
   useEffect(() => {
     const allowedIds = new Set(suiteTestCases.map((tc) => tc.id));
@@ -268,6 +271,16 @@ export default function TestRunForm({ projectId, folders, testCases, testSuites 
                 Bamboo
               </label>
             </div>
+            <p className="text-[var(--body-sm)] text-[var(--muted-foreground)]">
+              Need to update the suite mapping?{' '}
+              <a
+                href={plansAndWorkflowsHref}
+                className="font-semibold text-[var(--primary)] hover:underline"
+              >
+                {configureLinkLabel}
+              </a>
+              .
+            </p>
           </div>
 
           {integrationProvider === 'github' ? (

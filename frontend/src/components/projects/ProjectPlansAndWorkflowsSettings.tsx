@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import Button from '@/components/ui/Button';
+import ConfirmDialog from '@/components/ui/ConfirmDialog';
 import { testSuitesApi } from '@/lib/api/test-suites';
 import { testSuitePlansApi } from '@/lib/api/test-suite-plans';
 import type { TestSuite, TestSuiteWorkflow, TestSuiteBambooPlan } from '@/types';
@@ -11,6 +12,8 @@ type PlanDraft = { name: string; planKey: string; planUrl: string; buildUrl: str
 
 const EMPTY_WORKFLOW: WorkflowDraft = { name: '', workflowFile: '', isDefault: false };
 const EMPTY_PLAN: PlanDraft = { name: '', planKey: '', planUrl: '', buildUrl: '', isDefault: false };
+const INPUT_CLASS_NAME = 'h-[44px] rounded-[var(--rounded-md)] border border-[var(--hairline)] bg-[var(--surface-card)] px-4 py-2 text-[var(--body-md)] text-[var(--ink)] outline-none transition-colors focus-visible:border-[var(--hairline-strong)] focus-visible:ring-3 focus-visible:ring-[var(--hairline)]/70';
+const DIALOG_IDLE_STATE = { kind: null as null | 'workflow' | 'plan', id: null as number | null };
 
 export default function ProjectPlansAndWorkflowsSettings({ projectId }: { projectId: number }) {
   const [loading, setLoading] = useState(true);
@@ -25,6 +28,7 @@ export default function ProjectPlansAndWorkflowsSettings({ projectId }: { projec
 
   const [newWorkflow, setNewWorkflow] = useState<WorkflowDraft>(EMPTY_WORKFLOW);
   const [newPlan, setNewPlan] = useState<PlanDraft>(EMPTY_PLAN);
+  const [deleteDialog, setDeleteDialog] = useState(DIALOG_IDLE_STATE);
 
   const selectedSuite = useMemo(() => suites.find((suite) => suite.id === suiteId) ?? null, [suites, suiteId]);
 
@@ -151,6 +155,22 @@ export default function ProjectPlansAndWorkflowsSettings({ projectId }: { projec
     }
   }
 
+  async function confirmDelete() {
+    if (deleteDialog.id == null) return;
+    if (deleteDialog.kind === 'workflow') {
+      await deleteWorkflow(deleteDialog.id);
+    }
+    if (deleteDialog.kind === 'plan') {
+      await deletePlan(deleteDialog.id);
+    }
+    setDeleteDialog(DIALOG_IDLE_STATE);
+  }
+
+  function cancelDelete() {
+    if (saving) return;
+    setDeleteDialog(DIALOG_IDLE_STATE);
+  }
+
   async function createPlan() {
     if (!suiteId) return;
     const name = newPlan.name.trim();
@@ -220,7 +240,7 @@ export default function ProjectPlansAndWorkflowsSettings({ projectId }: { projec
   }
 
   if (loading) {
-    return <div className="p-8 text-[var(--body)]">Loading...</div>;
+    return <div className="p-8 text-[var(--body)]">Loading…</div>;
   }
 
   if (!suites.length) {
@@ -247,12 +267,12 @@ export default function ProjectPlansAndWorkflowsSettings({ projectId }: { projec
         </p>
 
         {error && (
-          <div className="mb-4 rounded-[var(--rounded-md)] border border-[var(--destructive)]/25 bg-[var(--destructive)]/10 px-3 py-2 text-[var(--body-sm)] text-[var(--destructive)]">
+          <div aria-live="polite" className="mb-4 rounded-[var(--rounded-md)] border border-[var(--destructive)]/25 bg-[var(--destructive)]/10 px-3 py-2 text-[var(--body-sm)] text-[var(--destructive)]">
             {error}
           </div>
         )}
         {success && (
-          <div className="mb-4 rounded-[var(--rounded-md)] border border-[var(--semantic-success)]/25 bg-[var(--semantic-success)]/10 px-3 py-2 text-[var(--body-sm)] text-[var(--semantic-success)]">
+          <div aria-live="polite" className="mb-4 rounded-[var(--rounded-md)] border border-[var(--semantic-success)]/25 bg-[var(--semantic-success)]/10 px-3 py-2 text-[var(--body-sm)] text-[var(--semantic-success)]">
             {success}
           </div>
         )}
@@ -265,7 +285,7 @@ export default function ProjectPlansAndWorkflowsSettings({ projectId }: { projec
             id="suite-select"
             value={suiteId ?? ''}
             onChange={(e) => setSuiteId(Number(e.target.value))}
-            className="h-[44px] w-full rounded-[var(--rounded-md)] border border-[var(--hairline)] bg-[var(--surface-card)] px-4 py-2 text-[var(--body-md)] text-[var(--ink)] outline-none focus:border-[var(--hairline-strong)]"
+            className={`${INPUT_CLASS_NAME} w-full`}
           >
             {suites.map((suite) => (
               <option key={suite.id} value={suite.id}>
@@ -280,7 +300,7 @@ export default function ProjectPlansAndWorkflowsSettings({ projectId }: { projec
       </section>
 
       <section className="rounded-[var(--rounded-lg)] border border-[var(--hairline)] bg-[var(--surface-card)] p-6">
-        <h3 className="text-[var(--display-sm)] font-semibold text-[var(--ink)]">GitHub Workflows</h3>
+        <h3 className="font-display text-[var(--display-sm)] font-normal leading-[1.3] tracking-[-0.11px] text-[var(--ink)]">GitHub Workflows</h3>
         <p className="mb-4 mt-1 text-[var(--body-sm)] text-[var(--muted)]">
           These map to workflow files used when dispatching automated GitHub runs.
         </p>
@@ -297,7 +317,7 @@ export default function ProjectPlansAndWorkflowsSettings({ projectId }: { projec
                     setWorkflows(next);
                   }}
                   placeholder="Workflow name"
-                  className="h-[40px] rounded-[var(--rounded-md)] border border-[var(--hairline)] bg-[var(--surface-card)] px-3 text-[var(--body-sm)] text-[var(--ink)] outline-none"
+                  className={INPUT_CLASS_NAME}
                 />
                 <input
                   value={workflow.workflowFile}
@@ -307,7 +327,7 @@ export default function ProjectPlansAndWorkflowsSettings({ projectId }: { projec
                     setWorkflows(next);
                   }}
                   placeholder=".github/workflows/run-tests.yml"
-                  className="h-[40px] rounded-[var(--rounded-md)] border border-[var(--hairline)] bg-[var(--surface-card)] px-3 text-[var(--body-sm)] text-[var(--ink)] outline-none"
+                  className={INPUT_CLASS_NAME}
                 />
               </div>
               <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
@@ -327,7 +347,13 @@ export default function ProjectPlansAndWorkflowsSettings({ projectId }: { projec
                   <Button type="button" variant="secondary" size="xs" disabled={saving} onClick={() => saveWorkflow(workflow)}>
                     Save
                   </Button>
-                  <Button type="button" variant="destructive" size="xs" disabled={saving} onClick={() => deleteWorkflow(workflow.id)}>
+                  <Button
+                    type="button"
+                    variant="destructive"
+                    size="xs"
+                    disabled={saving}
+                    onClick={() => setDeleteDialog({ kind: 'workflow', id: workflow.id })}
+                  >
                     Delete
                   </Button>
                 </div>
@@ -342,13 +368,13 @@ export default function ProjectPlansAndWorkflowsSettings({ projectId }: { projec
                 value={newWorkflow.name}
                 onChange={(e) => setNewWorkflow((current) => ({ ...current, name: e.target.value }))}
                 placeholder="Workflow name"
-                className="h-[40px] rounded-[var(--rounded-md)] border border-[var(--hairline)] bg-[var(--surface-card)] px-3 text-[var(--body-sm)] text-[var(--ink)] outline-none"
+                className={INPUT_CLASS_NAME}
               />
               <input
                 value={newWorkflow.workflowFile}
                 onChange={(e) => setNewWorkflow((current) => ({ ...current, workflowFile: e.target.value }))}
                 placeholder="run-tests.yml"
-                className="h-[40px] rounded-[var(--rounded-md)] border border-[var(--hairline)] bg-[var(--surface-card)] px-3 text-[var(--body-sm)] text-[var(--ink)] outline-none"
+                className={INPUT_CLASS_NAME}
               />
             </div>
             <div className="mt-3 flex items-center justify-between gap-3">
@@ -369,7 +395,7 @@ export default function ProjectPlansAndWorkflowsSettings({ projectId }: { projec
       </section>
 
       <section className="rounded-[var(--rounded-lg)] border border-[var(--hairline)] bg-[var(--surface-card)] p-6">
-        <h3 className="text-[var(--display-sm)] font-semibold text-[var(--ink)]">Bamboo Plans</h3>
+        <h3 className="font-display text-[var(--display-sm)] font-normal leading-[1.3] tracking-[-0.11px] text-[var(--ink)]">Bamboo Plans</h3>
         <p className="mb-4 mt-1 text-[var(--body-sm)] text-[var(--muted)]">
           Manage Bamboo plan keys and links used for Bamboo-backed automated runs.
         </p>
@@ -386,7 +412,7 @@ export default function ProjectPlansAndWorkflowsSettings({ projectId }: { projec
                     setBambooPlans(next);
                   }}
                   placeholder="Plan name"
-                  className="h-[40px] rounded-[var(--rounded-md)] border border-[var(--hairline)] bg-[var(--surface-card)] px-3 text-[var(--body-sm)] text-[var(--ink)] outline-none"
+                  className={INPUT_CLASS_NAME}
                 />
                 <input
                   value={plan.planKey}
@@ -396,7 +422,7 @@ export default function ProjectPlansAndWorkflowsSettings({ projectId }: { projec
                     setBambooPlans(next);
                   }}
                   placeholder="ABC-DEF"
-                  className="h-[40px] rounded-[var(--rounded-md)] border border-[var(--hairline)] bg-[var(--surface-card)] px-3 text-[var(--body-sm)] text-[var(--ink)] outline-none"
+                  className={INPUT_CLASS_NAME}
                 />
                 <input
                   value={plan.planUrl ?? ''}
@@ -406,7 +432,7 @@ export default function ProjectPlansAndWorkflowsSettings({ projectId }: { projec
                     setBambooPlans(next);
                   }}
                   placeholder="Plan URL"
-                  className="h-[40px] rounded-[var(--rounded-md)] border border-[var(--hairline)] bg-[var(--surface-card)] px-3 text-[var(--body-sm)] text-[var(--ink)] outline-none"
+                  className={INPUT_CLASS_NAME}
                 />
                 <input
                   value={plan.buildUrl ?? ''}
@@ -416,7 +442,7 @@ export default function ProjectPlansAndWorkflowsSettings({ projectId }: { projec
                     setBambooPlans(next);
                   }}
                   placeholder="Build URL"
-                  className="h-[40px] rounded-[var(--rounded-md)] border border-[var(--hairline)] bg-[var(--surface-card)] px-3 text-[var(--body-sm)] text-[var(--ink)] outline-none"
+                  className={INPUT_CLASS_NAME}
                 />
               </div>
               <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
@@ -436,7 +462,13 @@ export default function ProjectPlansAndWorkflowsSettings({ projectId }: { projec
                   <Button type="button" variant="secondary" size="xs" disabled={saving} onClick={() => savePlan(plan)}>
                     Save
                   </Button>
-                  <Button type="button" variant="destructive" size="xs" disabled={saving} onClick={() => deletePlan(plan.id)}>
+                  <Button
+                    type="button"
+                    variant="destructive"
+                    size="xs"
+                    disabled={saving}
+                    onClick={() => setDeleteDialog({ kind: 'plan', id: plan.id })}
+                  >
                     Delete
                   </Button>
                 </div>
@@ -451,25 +483,25 @@ export default function ProjectPlansAndWorkflowsSettings({ projectId }: { projec
                 value={newPlan.name}
                 onChange={(e) => setNewPlan((current) => ({ ...current, name: e.target.value }))}
                 placeholder="Plan name"
-                className="h-[40px] rounded-[var(--rounded-md)] border border-[var(--hairline)] bg-[var(--surface-card)] px-3 text-[var(--body-sm)] text-[var(--ink)] outline-none"
+                className={INPUT_CLASS_NAME}
               />
               <input
                 value={newPlan.planKey}
                 onChange={(e) => setNewPlan((current) => ({ ...current, planKey: e.target.value }))}
                 placeholder="ABC-DEF"
-                className="h-[40px] rounded-[var(--rounded-md)] border border-[var(--hairline)] bg-[var(--surface-card)] px-3 text-[var(--body-sm)] text-[var(--ink)] outline-none"
+                className={INPUT_CLASS_NAME}
               />
               <input
                 value={newPlan.planUrl}
                 onChange={(e) => setNewPlan((current) => ({ ...current, planUrl: e.target.value }))}
                 placeholder="Plan URL"
-                className="h-[40px] rounded-[var(--rounded-md)] border border-[var(--hairline)] bg-[var(--surface-card)] px-3 text-[var(--body-sm)] text-[var(--ink)] outline-none"
+                className={INPUT_CLASS_NAME}
               />
               <input
                 value={newPlan.buildUrl}
                 onChange={(e) => setNewPlan((current) => ({ ...current, buildUrl: e.target.value }))}
                 placeholder="Build URL"
-                className="h-[40px] rounded-[var(--rounded-md)] border border-[var(--hairline)] bg-[var(--surface-card)] px-3 text-[var(--body-sm)] text-[var(--ink)] outline-none"
+                className={INPUT_CLASS_NAME}
               />
             </div>
             <div className="mt-3 flex items-center justify-between gap-3">
@@ -488,6 +520,21 @@ export default function ProjectPlansAndWorkflowsSettings({ projectId }: { projec
           </div>
         </div>
       </section>
+
+      <ConfirmDialog
+        open={deleteDialog.id != null}
+        title={deleteDialog.kind === 'workflow' ? 'Delete workflow' : 'Delete Bamboo plan'}
+        description={
+          deleteDialog.kind === 'workflow'
+            ? 'This removes the workflow mapping from the selected suite.'
+            : 'This removes the Bamboo plan mapping from the selected suite.'
+        }
+        confirmLabel="Delete"
+        confirmVariant="destructive"
+        loading={saving}
+        onConfirm={confirmDelete}
+        onCancel={cancelDelete}
+      />
     </div>
   );
 }

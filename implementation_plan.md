@@ -1,109 +1,58 @@
 # Task
-Implement Bamboo ingest with support for both normalized JSON results and JUnit-style XML file uploads.
+Bring `/projects/[projectId]/settings/plans-workflows` into alignment with `DESIGN.md` and the UI guideline audit.
 
 ## Current State
-- GitHub ingest exists at `POST /runs/ingest` and updates automated runs from normalized JSON results.
-- Bamboo trigger support exists (`run-new`, `rerun`) and stores Bamboo build metadata, but Bamboo has no ingest path.
-- The backend already uses multipart file upload patterns in several controllers.
-- `fast-xml-parser` is already present in the lockfile, so XML parsing can be implemented without introducing a new package fetch.
+- The page is rendered by `frontend/src/components/projects/ProjectPlansAndWorkflowsSettings.tsx`.
+- The outer project settings shell already follows the refreshed settings design language.
+- The inner plans/workflows editor still has several inconsistencies:
+  - destructive delete actions happen immediately without confirmation
+  - editable controls use ad hoc input sizing/styling instead of the canonical `text-input` treatment
+  - most inputs remove the outline without a clear focus-visible replacement
+  - async error/success feedback is visual only, without `aria-live`
+  - section headings drift from the display typography used elsewhere in project settings
+  - loading copy uses `...` instead of `…`
 
 ## Objective
-- Add a Bamboo-specific ingest route at `POST /runs/ingest/bamboo`.
-- Support both:
-  - `application/json` with normalized `results`
-  - `multipart/form-data` with a `file` upload containing JUnit XML plus Bamboo metadata fields
-- Reuse the existing automated-run ingest behavior where possible, while keeping Bamboo-specific auth and metadata handling separate from GitHub.
+- Preserve the existing functionality of the plans/workflows settings screen.
+- Normalize the UI to the repo’s design tokens, typography, spacing, and interaction patterns.
+- Fix the guideline-level issues surfaced in the audit without broadening scope into unrelated refactors.
 
 ## Execution Plan
-1. Add Bamboo request contracts
-   - Create `IngestBambooResultsDto` with:
-     - `runId`
-     - `buildNumber?`
-     - `buildResultKey?`
-     - `buildUrl?`
-     - `commitSha?`
-     - `branch?`
-     - `idempotencyKey?`
-     - `results?`
-     - `unmatchedTitles?`
-     - `source?`
-   - Reuse/export the existing per-test ingest result DTO shape for Bamboo JSON ingestion.
+1. Normalize structure and typography
+   - Update the GitHub and Bamboo section headings to match the display typography pattern already used by the page shell and top section card.
+   - Keep body copy on the existing design tokens for supporting descriptions.
+   - Fix loading copy to use the canonical ellipsis character.
 
-2. Add Bamboo ingest controller route
-   - Add `POST /runs/ingest/bamboo`.
-   - Keep it `@SkipAuth()`.
-   - Use `FileInterceptor('file', { storage: memoryStorage() })` so the same route can accept multipart uploads.
-   - Route behavior:
-     - if `file` exists, parse XML and ingest via Bamboo service path
-     - otherwise treat body as JSON Bamboo ingest
-   - Continue reading `Authorization` and `x-idempotency-key` headers.
+2. Normalize form controls to the design system
+   - Replace the ad hoc 40px editor input styling with the canonical settings/form input treatment based on `DESIGN.md`:
+     - 44px height where appropriate
+     - body text token sizing
+     - consistent radius, border, and surface tokens
+   - Add proper `focus-visible` treatment to select and text inputs instead of `outline-none` without replacement.
+   - Keep the compact row layout, but make the controls visually consistent with the rest of project settings.
 
-3. Refactor automated ingest logic in `TestRunsService`
-   - Keep `ingestGithubResults(...)` as the GitHub wrapper.
-   - Add `ingestBambooResults(...)` for normalized Bamboo results.
-   - Add `ingestBambooJunitFile(...)` for multipart uploads.
-   - Extract shared automated-run ingest logic for:
-     - auth-independent idempotency handling
-     - loading and validating automated runs
-     - matching incoming results to items by `testCaseId` or title
-     - updating item statuses/durations/errors
-     - marking unmatched `not_executed` items as `skipped`
-     - computing run summary and persisting ingest rows
-   - Keep provider-specific behavior outside the shared helper:
-     - GitHub keeps GitHub auth and check publishing
-     - Bamboo uses Bamboo auth and updates Bamboo build metadata only
+3. Fix interaction and feedback behavior
+   - Add confirmation dialogs for deleting workflows and Bamboo plans using the shared frontend dialog pattern already used elsewhere in the repo.
+   - Add `aria-live="polite"` to async status feedback so create/update/delete responses are announced.
+   - Preserve existing inline validation/error behavior while improving the feedback container semantics.
 
-4. Implement Bamboo auth and metadata handling
-   - Add `BAMBOO_INGEST_BEARER_TOKEN` config support.
-   - Add Bamboo ingest auth validation mirroring GitHub ingest behavior.
-   - On Bamboo ingest completion:
-     - update `run.branch`, `run.commit`, `run.callbackReceivedAt`, `run.finishedAt`
-     - set final run status from computed summary
-     - never publish GitHub checks
-   - If a `bambooBuild` row exists, update `buildNumber`, `buildResultKey`, and `buildUrl` from the payload when present.
-
-5. Implement JUnit XML normalization
-   - Parse uploaded XML into the same normalized result shape used by JSON ingest.
-   - Support `testsuite` and `testsuites` roots.
-   - Map testcase outcomes:
-     - default `passed`
-     - `<failure>` => `failed`
-     - `<error>` => `error`
-     - `<skipped>` => `skipped`
-   - Map:
-     - testcase `name` -> `title`
-     - testcase `time` -> `durationMs` in milliseconds
-     - failure/error text -> `errorLog` / `errorStack`
-   - Reject invalid XML or XML with zero testcase rows.
-
-6. Validate with tests first
-   - Add backend tests for:
-     - Bamboo JSON ingest success
-     - Bamboo JUnit XML multipart/file ingest success
-     - missing/invalid Bamboo ingest token
-     - idempotency replay
-     - Bamboo metadata update
-     - invalid/empty XML rejection
-     - GitHub ingest regression coverage after refactor
+4. Add or update tests first
+   - Extend or add targeted tests for `ProjectPlansAndWorkflowsSettings`.
+   - Cover:
+     - delete confirmation flow for workflow and Bamboo plan removal
+     - presence of updated feedback semantics where practical
+     - any interaction changes introduced by the dialog-based delete flow
 
 ## Scope
-- Modify `backend/src/test-runs/test-runs.controller.ts`
-- Modify `backend/src/test-runs/test-runs.service.ts`
-- Add `backend/src/test-runs/dto/ingest-bamboo-results.dto.ts`
-- Modify `backend/src/test-runs/dto/ingest-test-run-results.dto.ts`
-- Modify `backend/src/test-runs/test-runs.service.spec.ts`
-- Modify `.env.example`
-- Modify `backend/.env.example`
+- Modify `frontend/src/components/projects/ProjectPlansAndWorkflowsSettings.tsx`
+- Modify or add the corresponding frontend test file for that component
 
 ## Validation
-- Run targeted backend tests for `TestRunsService`.
-- Verify both Bamboo JSON ingest and Bamboo XML ingest behavior in tests.
-- Re-verify the existing GitHub ingest path after the shared-helper refactor.
+- Run the targeted frontend test file for `ProjectPlansAndWorkflowsSettings`.
 
 ## Notes / Assumptions
-- Bamboo ingest uses a dedicated bearer token: `BAMBOO_INGEST_BEARER_TOKEN`.
-- JUnit XML matching is title-based by default; no embedded `testCaseId` convention is assumed in uploaded XML.
-- This task adds ingest-only support; it does not add Bamboo webhook registration or polling.
+- This is a UI/design-system hardening task only; API contracts and backend behavior remain unchanged.
+- The preferred delete interaction is the same shared confirmation-dialog approach already adopted in other frontend settings/admin screens.
 
 ## RequestFeedback
-false
+true
