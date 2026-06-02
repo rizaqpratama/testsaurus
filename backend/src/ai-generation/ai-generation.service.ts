@@ -18,7 +18,7 @@ export interface ProposedTestCase {
   similarExisting: { id: number; refId: string; title: string; similarity: number }[];
 }
 
-const MODEL = 'gemini-2.0-flash';
+const MODEL = 'gemini-3.1-flash-lite';
 
 @Injectable()
 export class AiGenerationService implements OnModuleInit {

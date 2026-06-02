@@ -36,7 +36,7 @@ Both flows are model-gated by `GOOGLE_API_KEY` and rely on existing module servi
 
 - `ChatGraphService`
   - Builds LangGraph and tool set on module init.
-  - Uses `ChatGoogleGenerativeAI` (`gemini-2.0-flash`).
+  - Uses `ChatGoogleGenerativeAI` (`gemini-3.1-flash-lite`).
   - Optionally configures `PostgresSaver` checkpointing from `DATABASE_URL`.
   - Streams model output tokens and status events.
 

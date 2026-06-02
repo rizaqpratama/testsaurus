@@ -18,7 +18,7 @@ import { makeChatTools, ChatToolConfigurable } from './chat-tools';
 import { AiChatMessage } from '../ai-chat-message.entity';
 import { StreamEvent, PendingProposalsPayload } from '../ai-chat.service';
 
-const MODEL = 'gemini-2.0-flash';
+const MODEL = 'gemini-3.1-flash-lite';
 const SUMMARY_THRESHOLD = 24;
 const RECENT_KEEP = 10;
 
