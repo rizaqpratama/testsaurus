@@ -267,6 +267,15 @@ describe('error handling via request', () => {
 
     (globalThis as any).window = originalWindow;
   });
+
+  it('wraps transport failures in an ApiError', async () => {
+    mockFetch.mockRejectedValueOnce(new TypeError('Failed to fetch'));
+
+    const err = await api.get('/offline').catch((e) => e);
+    expect(err).toBeInstanceOf(ApiError);
+    expect(err.status).toBe(0);
+    expect(err.message).toBe('Network request failed for /offline: Failed to fetch');
+  });
 });
 
 describe('api.upload', () => {

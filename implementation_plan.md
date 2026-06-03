@@ -1,51 +1,55 @@
 # Task
-Run `npm run test` at the repo root and fix the failing tests.
+Fix backend dev startup failure caused by `jwks-rsa` requiring ESM-only `jose` from the CommonJS Nest runtime.
 
 ## Current State
-- Root `npm run test` currently fails under Turbo.
-- Confirmed backend blocker:
-  - `backend/src/users/api-key.service.spec.ts` has 7 failing tests, all timing out in `generate()`, `validate()`, and `onModuleDestroy()` flush coverage.
-- Confirmed frontend failures surfaced before Turbo stopped:
-  - `frontend/src/components/search/SearchDialog.test.tsx`
-  - `frontend/src/components/folders/FolderDetail.test.tsx`
-  - `frontend/src/components/settings/JiraSettingsForm.test.tsx`
-  - `frontend/src/components/folders/FolderForm.test.tsx`
-  - `frontend/src/components/settings/CreateApiKeyModal.test.tsx`
-- There are also accessibility warnings around dialog content/title usage in some frontend components.
+- Backend watch compile succeeds, then runtime crashes during auth bootstrap with:
+  - `Error [ERR_REQUIRE_ESM]: require() of ES Module .../node_modules/jose/dist/webapi/index.js from .../node_modules/jwks-rsa/src/utils.js not supported`
+- The current JWT strategy at `backend/src/common/guards/jwt.strategy.ts` uses `passportJwtSecret(...)` from `jwks-rsa`.
+- `backend` compiles to CommonJS (`backend/tsconfig.json` has `"module": "commonjs"`).
+- Installed dependency graph shows:
+  - `jwks-rsa@4.0.1`
+  - `jose@6.2.2` with `"type": "module"`
+- This makes the backend fail at runtime before any app logic executes.
 
 ## Objective
-- Make the root test run pass.
-- Fix real implementation or test regressions without papering over failures by just increasing timeouts.
+- Restore backend startup in dev without changing the external Auth0 JWT validation behavior.
+- Remove the `jwks-rsa` runtime incompatibility from the auth path.
+- Keep the Nest/Passport guard structure intact so the rest of the auth flow continues working as before.
 
 ## Execution Plan
-1. Fix the backend API key service/test timeout failures
-   - inspect `ApiKeyService` hashing/compare/flush behavior against the spec expectations
-   - remove the source of the long-running tests, likely by making the service testable without slow bcrypt work or by correcting lifecycle/flush behavior
-   - verify with targeted backend test run
+1. Replace `jwks-rsa` usage in `JwtStrategy`
+   - remove `passportJwtSecret(...)` from the runtime path
+   - provide `passport-jwt` with a local `secretOrKeyProvider` implementation instead
 
-2. Fix the currently failing frontend tests
-   - inspect each failing component/test pair
-   - correct broken behavior or outdated test assumptions
-   - address dialog accessibility requirements where the component is missing required title/description structure
-   - verify with targeted frontend test runs for the affected files
+2. Implement an internal JWKS-backed public-key resolver
+   - fetch the Auth0 JWKS from the existing `AUTH0_DOMAIN` URL
+   - resolve the JWT `kid` from the token header
+   - convert the matching RSA JWK to a PEM/SPKI public key using Node `crypto`
+   - add lightweight in-memory caching so startup/runtime behavior stays efficient
 
-3. Re-run the full root suite
-   - run `npm run test`
-   - confirm Turbo completes successfully across backend and frontend
+3. Add focused regression coverage
+   - verify the provider resolves a key for a matching `kid`
+   - verify it errors cleanly for malformed tokens or missing keys
+   - verify `JwtStrategy` still wires audience, issuer, and `RS256` settings correctly
+
+4. Verify backend startup path
+   - run targeted backend tests for the new provider/strategy
+   - run backend build/typecheck as needed
+   - run the backend dev/start command enough to confirm the ESM crash is gone
 
 ## Scope
-- `backend/src/users/api-key.service.ts`
-- `backend/src/users/api-key.service.spec.ts`
-- affected frontend component and test files for the current failures
+- `backend/src/common/guards/jwt.strategy.ts`
+- new helper/provider file(s) under `backend/src/common/guards/`
+- related backend auth tests
 
 ## Validation
-- targeted backend test for `api-key.service.spec.ts`
-- targeted frontend tests for the failing files
-- final `npm run test` at repo root
+- targeted backend tests for JWT/JWKS strategy behavior
+- backend build or typecheck
+- backend start/dev smoke verification that the `ERR_REQUIRE_ESM` crash no longer occurs
 
 ## Notes / Assumptions
-- The backend timeout pattern strongly suggests expensive hashing/comparison work is happening in hot test paths and should be made deterministic/test-friendly.
-- After the backend blocker is fixed, the frontend failure set may expand slightly because the first root run was interrupted after backend failure; I’ll handle any newly surfaced failures in the same pass.
+- A dependency pin/override could also solve this, but it is less reliable in the current workspace because it depends on package-manager reinstall state and future lockfile behavior.
+- A local JWKS resolver is the more stable fix under the current CommonJS Nest setup.
 
 ## RequestFeedback
 true

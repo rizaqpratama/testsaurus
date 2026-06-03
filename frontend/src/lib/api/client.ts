@@ -36,10 +36,16 @@ async function request<T>(
   if (!isFormData && !headers.has('Content-Type')) {
     headers.set('Content-Type', 'application/json');
   }
-  const res = await fetch(`${BASE_URL}${path}`, {
-    headers,
-    ...options,
-  });
+  let res: Response;
+  try {
+    res = await fetch(`${BASE_URL}${path}`, {
+      headers,
+      ...options,
+    });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : 'Unknown network error';
+    throw new ApiError(0, `Network request failed for ${path}: ${message}`);
+  }
 
   if (res.status === 204) return undefined as T;
 

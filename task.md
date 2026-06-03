@@ -220,6 +220,41 @@ Fix Bamboo test run integration so it uses per-user Bamboo tokens and is explici
 - [x] Verified targeted backend and frontend tests.
 
 ## Task
+Fix frontend startup unhandled rejection when initial user sync cannot reach the backend.
+
+## Status
+- [x] Caught `usersApi.sync(...)` failures in `UserProvider` and logged a controlled error.
+- [x] Settled frontend auth bootstrap with `setCurrentUser(null)` on sync failure so `userReady` is still released.
+- [x] Wrapped transport-level fetch failures in `frontend/src/lib/api/client.ts` as `ApiError` with a clearer message.
+- [x] Updated targeted frontend tests for rejected sync handling and network-error wrapping.
+- [x] Verified targeted frontend tests pass.
+
+## Files Changed
+- `frontend/src/components/providers/UserProvider.tsx`
+- `frontend/src/components/providers/UserProvider.test.tsx`
+- `frontend/src/lib/api/client.ts`
+- `frontend/src/lib/api/client.test.ts`
+- `implementation_plan.md`
+
+## Task
+Fix backend startup crash caused by `jwks-rsa` requiring ESM-only `jose` from the CommonJS Nest runtime.
+
+## Status
+- [x] Replaced `jwks-rsa` usage in `JwtStrategy` with a local Auth0 JWKS-backed `secretOrKeyProvider`.
+- [x] Added JWKS fetch, RSA JWK-to-PEM conversion, and in-memory key caching under `backend/src/common/guards/jwks-key-provider.ts`.
+- [x] Added focused backend tests for JWKS key resolution, cache behavior, malformed token handling, and JWT strategy wiring.
+- [x] Verified targeted backend tests pass.
+- [x] Verified `npm run typecheck --workspace=backend` passes.
+- [x] Smoke-checked backend startup path: process stays up instead of crashing immediately with `ERR_REQUIRE_ESM`.
+
+## Files Changed
+- `backend/src/common/guards/jwks-key-provider.ts`
+- `backend/src/common/guards/jwks-key-provider.spec.ts`
+- `backend/src/common/guards/jwt.strategy.ts`
+- `backend/src/common/guards/jwt.strategy.spec.ts`
+- `implementation_plan.md`
+
+## Task
 Unify backend database configuration so Nest runtime and the TypeORM CLI share one source of truth.
 
 ## Status
