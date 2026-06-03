@@ -18,6 +18,7 @@ export default function ApiKeysSettingsForm() {
   const [showCreate, setShowCreate] = useState(false);
   const [revokingId, setRevokingId] = useState<number | null>(null);
   const [copiedId, setCopiedId] = useState<number | null>(null);
+  const [newPlainKeys, setNewPlainKeys] = useState<Record<number, string>>({});
 
   const loadKeys = () => {
     setLoading(true);
@@ -55,7 +56,7 @@ export default function ApiKeysSettingsForm() {
   const handleCreated = (newKey: ApiKey, plainKey: string) => {
     setKeys((prev) => [newKey, ...prev]);
     setShowCreate(false);
-    sessionStorage.setItem(`apikey_new_${newKey.id}`, plainKey);
+    setNewPlainKeys((prev) => ({ ...prev, [newKey.id]: plainKey }));
     handleCopy(plainKey, newKey.id);
   };
 
@@ -85,7 +86,7 @@ export default function ApiKeysSettingsForm() {
       ) : (
         <div className="space-y-2">
           {keys.map((key) => {
-            const newPlainKey = typeof window !== 'undefined' ? sessionStorage.getItem(`apikey_new_${key.id}`) : null;
+            const newPlainKey = newPlainKeys[key.id];
             return (
               <div
                 key={key.id}
