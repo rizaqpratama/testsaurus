@@ -136,11 +136,18 @@ describe('GenerateFromJiraModal', () => {
     const textarea = screen.getByPlaceholderText('Paste Acceptance Criteria here…');
     fireEvent.change(textarea, { target: { value: 'User can login' } });
 
-    // Move to review step
-    fireEvent.click(screen.getByText('✦ Generate'));
     await waitFor(() => {
-      expect(screen.getByText('1 scenario generated')).toBeTruthy();
+      expect(mockListProfiles).toHaveBeenCalledWith(1);
+      expect(mockGetTree).toHaveBeenCalledWith(1);
     });
+
+    const generateButton = screen.getByRole('button', { name: /generate/i }) as HTMLButtonElement;
+    await waitFor(() => {
+      expect(generateButton.disabled).toBe(false);
+    });
+
+    fireEvent.click(generateButton);
+    expect(await screen.findByText('1 scenario generated')).toBeTruthy();
 
     // Create test cases
     const createBtn = screen.getByText('Create 1 test case');
@@ -208,10 +215,18 @@ describe('GenerateFromJiraModal', () => {
     const textarea = screen.getByPlaceholderText('Paste Acceptance Criteria here…');
     fireEvent.change(textarea, { target: { value: 'User can login' } });
 
-    fireEvent.click(screen.getByText('✦ Generate'));
     await waitFor(() => {
-      expect(screen.getByText('1 scenario generated')).toBeTruthy();
+      expect(mockListProfiles).toHaveBeenCalledWith(1);
+      expect(mockGetTree).toHaveBeenCalledWith(1);
     });
+
+    const generateButton = screen.getByRole('button', { name: /generate/i }) as HTMLButtonElement;
+    await waitFor(() => {
+      expect(generateButton.disabled).toBe(false);
+    });
+
+    fireEvent.click(generateButton);
+    expect(await screen.findByText('1 scenario generated')).toBeTruthy();
 
     fireEvent.click(screen.getByText('Create 1 test case'));
     await waitFor(() => {

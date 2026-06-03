@@ -219,6 +219,77 @@ Fix Bamboo test run integration so it uses per-user Bamboo tokens and is explici
 - [x] Updated Bamboo run detail confirm copy to make the queue-only behavior explicit and extended frontend tests for the new wording.
 - [x] Verified targeted backend and frontend tests.
 
+## Task
+Unify backend database configuration so Nest runtime and the TypeORM CLI share one source of truth.
+
+## Status
+- [x] Added `backend/src/database/database.config.ts` to export shared `DATABASE_ENTITIES`, `DATABASE_MIGRATIONS`, and `createDatabaseOptions(...)`.
+- [x] Refactored `backend/src/database/data-source.ts` into a thin CLI wrapper over the shared config.
+- [x] Refactored `backend/src/database/database.module.ts` into a thin Nest wrapper over the shared config, preserving `ConfigService` env resolution and non-production `QueryLogger`.
+- [x] Included previously drifted runtime metadata in the shared source: `TestRunBambooBuild`, `ProjectBackup`, `Schedule`, `ScheduleExecution`, and `AddTestRunBambooBuilds1750600000000`.
+
+## Verification
+- Attempted: `npm run typecheck --workspace=backend`
+- Blocked by pre-existing backend/shared type issues unrelated to this refactor, including missing `@testsaurus/shared` exports (`JiraQualityResult`, `JiraReadiness`, `GenerationMode`, `CanGenerateFlags`, `SnapshotStep`) and existing `TestRunStatus` type mismatches in `backend/src/test-runs/test-runs.service.ts`.
+- Attempted: `npm run build --workspace=backend`
+- Blocked by the same pre-existing backend/shared type issues as the typecheck step.
+- Attempted: `npx typeorm-ts-node-commonjs migration:show -d src/database/data-source.ts`
+- CLI reached the refactored data source path but failed on the same baseline compile blocker from `backend/src/test-runs/test-run-item.entity.ts` importing missing `SnapshotStep` from `@testsaurus/shared`.
+
+## Files Changed
+- `backend/src/database/database.config.ts`
+- `backend/src/database/data-source.ts`
+- `backend/src/database/database.module.ts`
+- `implementation_plan.md`
+
+## Task
+Fix `npm run typecheck --workspace=backend`.
+
+## Status
+- [x] Traced the backend typecheck failures to stale `@testsaurus/shared` declarations being resolved from `shared/dist/index.d.ts`.
+- [x] Verified `shared/src/index.ts` already contained the missing shared exports and expanded `TestRunStatus`.
+- [x] Regenerated the shared package outputs with `npm run build --workspace=shared`, realigning `dist` with `src`.
+- [x] Confirmed backend typecheck passes after the shared package rebuild without backend source changes.
+
+## Verification
+- Verified: `npm run typecheck --workspace=shared`
+- Verified: `npm run build --workspace=shared`
+- Verified: `npm run typecheck --workspace=backend`
+
+## Files Changed
+- `implementation_plan.md`
+
+## Task
+Run `npm run test` at the repo root and fix failing tests.
+
+## Status
+- [x] Removed slow real-crypto work from `backend/src/users/api-key.service.spec.ts` by mocking the service hash/compare paths in unit tests.
+- [x] Updated stale frontend tests to match current LLM model card behavior after MiniMax group-id support was removed from the UI surface.
+- [x] Fixed `frontend/src/app/admin/roles/page.test.tsx` to assert the actual surfaced API error messages and avoid bad async assertion patterns.
+- [x] Hardened frontend whole-suite reliability by updating timing-sensitive tests to wait for the UI ready state and explicitly restoring real timers in suites that were timing out only during full-run execution.
+
+## Verification
+- Verified: `npm run test --workspace=backend -- src/users/api-key.service.spec.ts`
+- Verified: `npm run test --workspace=frontend -- src/app/admin/llm-models/page.test.tsx`
+- Verified: `npm run test --workspace=frontend -- src/app/settings/llm-models/page.test.tsx`
+- Verified: `npm run test --workspace=frontend -- src/app/admin/roles/page.test.tsx`
+- Verified: `npm run test --workspace=frontend`
+- Verified: `npm run test`
+
+## Notes
+- Root and frontend test runs still print non-blocking warnings, including Radix dialog accessibility warnings in some mocked modal tests, controlled/uncontrolled select warnings in some form tests, and an `EPERM` localhost `3001` aggregate connection warning that does not fail the suite.
+
+## Files Changed
+- `backend/src/users/api-key.service.spec.ts`
+- `frontend/src/app/admin/llm-models/page.test.tsx`
+- `frontend/src/app/settings/llm-models/page.test.tsx`
+- `frontend/src/app/admin/roles/page.test.tsx`
+- `frontend/src/components/ai/GenerateFromJiraModal.test.tsx`
+- `frontend/src/components/folders/MoveToFolderModal.test.tsx`
+- `frontend/src/components/projects/ProjectForm.test.tsx`
+- `frontend/src/components/ai/ProposalReviewCard.test.tsx`
+- `implementation_plan.md`
+
 ## Verification
 - `npm.cmd run test --workspace=backend -- src/test-runs/test-runs.service.spec.ts`
   - Result: pass, `23/23` tests passed.

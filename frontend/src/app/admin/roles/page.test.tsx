@@ -126,7 +126,7 @@ describe('AdminRolesPage', () => {
     fireEvent.change(nameInput, { target: { value: 'Bad Role' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
 
-    await waitFor(() => expect(screen.findByText('Failed to create role')).toBeTruthy());
+    expect(await screen.findByText('Network failure')).toBeTruthy();
   });
 
   it('shows edit form when Edit is clicked', async () => {
@@ -160,7 +160,7 @@ describe('AdminRolesPage', () => {
     fireEvent.change(nameInput, { target: { value: 'Try Update' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
 
-    await waitFor(() => expect(screen.findByText('Failed to update role')).toBeTruthy());
+    expect(await screen.findByText('Update failed')).toBeTruthy();
   });
 
   it('deletes role after confirmation', async () => {

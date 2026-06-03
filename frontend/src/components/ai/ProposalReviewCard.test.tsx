@@ -3,7 +3,10 @@ import { render, screen, fireEvent, cleanup, waitFor } from '@testing-library/re
 import ProposalReviewCard from './ProposalReviewCard';
 import type { PendingProposalsPayload } from '@/lib/api/ai-chat';
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+});
 
 const mockCreate = vi.fn();
 const mockFolderUpdate = vi.fn();
@@ -44,6 +47,7 @@ function createPayload(overrides: Partial<PendingProposalsPayload> = {}): Pendin
 
 describe('ProposalReviewCard', () => {
   beforeEach(() => {
+    vi.useRealTimers();
     vi.clearAllMocks();
     mockCreate.mockResolvedValue({ data: { id: 101, projectId: 1, title: 'Created TC' } });
     mockFolderUpdate.mockResolvedValue({});

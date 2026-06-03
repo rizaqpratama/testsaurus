@@ -68,13 +68,13 @@ describe('MoveToFolderModal', () => {
       />
     );
 
-    await waitFor(() => {
-      expect(screen.getByText('Root A')).toBeTruthy();
-    });
+    const rootAButton = await screen.findByRole('button', { name: 'Root A' });
+    const childA1Button = await screen.findByRole('button', { name: 'Child A1' });
+    const rootBButton = await screen.findByRole('button', { name: 'Root B' });
 
-    expect(screen.getByRole('button', { name: 'Root A' }).hasAttribute('disabled')).toBe(true);
-    expect(screen.getByRole('button', { name: 'Child A1' }).hasAttribute('disabled')).toBe(true);
-    expect(screen.getByRole('button', { name: 'Root B' }).hasAttribute('disabled')).toBe(false);
+    expect(rootAButton.hasAttribute('disabled')).toBe(true);
+    expect(childA1Button.hasAttribute('disabled')).toBe(true);
+    expect(rootBButton.hasAttribute('disabled')).toBe(false);
   });
 
   it('moves a test case to selected folder', async () => {

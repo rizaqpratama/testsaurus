@@ -113,14 +113,13 @@ describe('SettingsLlmModelsPage', () => {
     await waitFor(() => expect(mockDeleteMyCard).toHaveBeenCalledWith(1));
   });
 
-  it('creates minimax card with base url and group id', async () => {
+  it('creates minimax card with base url', async () => {
     render(<SettingsLlmModelsPage />);
     await screen.findByText('Personal OpenAI');
 
     fireEvent.change(screen.getByLabelText('Display name'), { target: { value: 'MiniMax Card' } });
     fireEvent.change(screen.getByLabelText('Provider'), { target: { value: 'minimax' } });
     fireEvent.change(screen.getByLabelText('Model id'), { target: { value: 'abab-7' } });
-    fireEvent.change(screen.getByLabelText('MiniMax group id'), { target: { value: 'group-1' } });
     fireEvent.change(screen.getByLabelText('Base API URL (optional)'), { target: { value: 'https://proxy.example.com' } });
     fireEvent.change(screen.getByLabelText('API key'), { target: { value: 'mini-secret' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save card' }));
@@ -131,7 +130,6 @@ describe('SettingsLlmModelsPage', () => {
         baseUrl: 'https://proxy.example.com',
         secret: expect.objectContaining({
           apiKey: 'mini-secret',
-          minimaxGroupId: 'group-1',
         }),
       }));
     });

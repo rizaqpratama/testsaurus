@@ -154,17 +154,32 @@ describe('AdminLlmModelsPage', () => {
     await waitFor(() => expect(screen.queryByText('Delete system model card')).toBeNull());
   });
 
-  it('validates minimax group id when editing with new key', async () => {
+  it('updates minimax card credentials when editing', async () => {
     mockList.mockResolvedValue({ data: [makeCard({ provider: 'minimax', hasSecret: true })] });
+    mockUpdate.mockResolvedValue({
+      data: makeCard({ provider: 'minimax', hasSecret: true, baseUrl: 'https://proxy.example.com' }),
+    });
     render(<AdminLlmModelsPage />);
 
     const row = (await screen.findByText('Gemini Flash')).closest('tr') as HTMLTableRowElement;
     fireEvent.click(within(row).getByRole('button', { name: 'API & URL' }));
 
-    const keyInput = screen.getByLabelText('New API key (min 8 chars; leave blank to keep current)') as HTMLInputElement;
+    const dialogTitle = await screen.findByText('Endpoint & credentials');
+    const dialogContainer = dialogTitle.parentElement?.parentElement as HTMLElement;
+    const keyInput = within(dialogContainer).getByLabelText('New API key (min 8 chars; leave blank to keep current)') as HTMLInputElement;
+    const baseUrlInput = within(dialogContainer).getByLabelText('Base API URL') as HTMLInputElement;
+    fireEvent.change(baseUrlInput, { target: { value: 'https://proxy.example.com' } });
     fireEvent.change(keyInput, { target: { value: '12345678' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    fireEvent.click(within(dialogContainer).getByRole('button', { name: 'Save' }));
 
-    expect(await screen.findByText('MiniMax group id is required when setting a new API key')).toBeTruthy();
+    await waitFor(() =>
+      expect(mockUpdate).toHaveBeenCalledWith(
+        1,
+        expect.objectContaining({
+          baseUrl: 'https://proxy.example.com',
+          secret: { apiKey: '12345678' },
+        }),
+      ),
+    );
   });
 });

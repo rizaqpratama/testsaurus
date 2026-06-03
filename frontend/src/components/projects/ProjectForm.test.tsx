@@ -16,10 +16,14 @@ vi.mock('@/lib/api/projects', () => ({
 
 describe('ProjectForm', () => {
   beforeEach(() => {
+    vi.useRealTimers();
     vi.clearAllMocks();
   });
 
-  afterEach(cleanup);
+  afterEach(() => {
+    cleanup();
+    vi.useRealTimers();
+  });
 
   it('shows required validation when name is empty', async () => {
     render(<ProjectForm onSuccess={vi.fn()} onCancel={vi.fn()} />);
