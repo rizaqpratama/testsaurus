@@ -43,3 +43,13 @@ Fix prompt version activation rollback in backend prompt templates service.
 ## Files Changed
 - `backend/src/prompt-templates/prompt-templates.service.ts`
 - `backend/src/prompt-templates/prompt-templates.service.spec.ts`
+
+## Task
+Raise backend request body size limit for large cucumber imports.
+
+## Status
+- [x] Configured Nest body parsers to allow up to `100mb` for JSON and URL-encoded payloads.
+- [x] Attempted TypeScript verification; blocked by pre-existing backend compiler/test-config issues unrelated to this change.
+
+## Files Changed
+- `backend/src/main.ts`
