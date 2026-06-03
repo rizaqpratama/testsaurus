@@ -8,10 +8,10 @@ import { testSuitePlansApi } from '@/lib/api/test-suite-plans';
 import type { TestSuite, TestSuiteWorkflow, TestSuiteBambooPlan } from '@/types';
 
 type WorkflowDraft = { name: string; workflowFile: string; isDefault: boolean };
-type PlanDraft = { name: string; planKey: string; planUrl: string; buildUrl: string; isDefault: boolean };
+type PlanDraft = { name: string; planKey: string; isDefault: boolean };
 
 const EMPTY_WORKFLOW: WorkflowDraft = { name: '', workflowFile: '', isDefault: false };
-const EMPTY_PLAN: PlanDraft = { name: '', planKey: '', planUrl: '', buildUrl: '', isDefault: false };
+const EMPTY_PLAN: PlanDraft = { name: '', planKey: '', isDefault: false };
 const INPUT_CLASS_NAME = 'h-[44px] rounded-[var(--rounded-md)] border border-[var(--hairline)] bg-[var(--surface-card)] px-4 py-2 text-[var(--body-md)] text-[var(--ink)] outline-none transition-colors focus-visible:border-[var(--hairline-strong)] focus-visible:ring-3 focus-visible:ring-[var(--hairline)]/70';
 const DIALOG_IDLE_STATE = { kind: null as null | 'workflow' | 'plan', id: null as number | null };
 
@@ -187,8 +187,6 @@ export default function ProjectPlansAndWorkflowsSettings({ projectId }: { projec
       await testSuitePlansApi.createBambooPlan(projectId, suiteId, {
         name,
         planKey,
-        planUrl: newPlan.planUrl.trim() || undefined,
-        buildUrl: newPlan.buildUrl.trim() || undefined,
         isDefault: newPlan.isDefault,
       });
       await refreshSelectedSuiteData();
@@ -210,8 +208,6 @@ export default function ProjectPlansAndWorkflowsSettings({ projectId }: { projec
       await testSuitePlansApi.updateBambooPlan(projectId, suiteId, plan.id, {
         name: plan.name.trim(),
         planKey: plan.planKey.trim(),
-        planUrl: plan.planUrl?.trim() || '',
-        buildUrl: plan.buildUrl?.trim() || '',
         isDefault: plan.isDefault,
       });
       await refreshSelectedSuiteData();
@@ -424,26 +420,6 @@ export default function ProjectPlansAndWorkflowsSettings({ projectId }: { projec
                   placeholder="ABC-DEF"
                   className={INPUT_CLASS_NAME}
                 />
-                <input
-                  value={plan.planUrl ?? ''}
-                  onChange={(e) => {
-                    const next = [...bambooPlans];
-                    next[idx] = { ...plan, planUrl: e.target.value };
-                    setBambooPlans(next);
-                  }}
-                  placeholder="Plan URL"
-                  className={INPUT_CLASS_NAME}
-                />
-                <input
-                  value={plan.buildUrl ?? ''}
-                  onChange={(e) => {
-                    const next = [...bambooPlans];
-                    next[idx] = { ...plan, buildUrl: e.target.value };
-                    setBambooPlans(next);
-                  }}
-                  placeholder="Build URL"
-                  className={INPUT_CLASS_NAME}
-                />
               </div>
               <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
                 <label className="inline-flex items-center gap-2 text-[var(--caption)] text-[var(--muted)]">
@@ -489,18 +465,6 @@ export default function ProjectPlansAndWorkflowsSettings({ projectId }: { projec
                 value={newPlan.planKey}
                 onChange={(e) => setNewPlan((current) => ({ ...current, planKey: e.target.value }))}
                 placeholder="ABC-DEF"
-                className={INPUT_CLASS_NAME}
-              />
-              <input
-                value={newPlan.planUrl}
-                onChange={(e) => setNewPlan((current) => ({ ...current, planUrl: e.target.value }))}
-                placeholder="Plan URL"
-                className={INPUT_CLASS_NAME}
-              />
-              <input
-                value={newPlan.buildUrl}
-                onChange={(e) => setNewPlan((current) => ({ ...current, buildUrl: e.target.value }))}
-                placeholder="Build URL"
                 className={INPUT_CLASS_NAME}
               />
             </div>

@@ -44,8 +44,6 @@ export interface TestSuiteBambooPlan {
   suiteId: number;
   name: string;
   planKey: string;
-  planUrl?: string | null;
-  buildUrl?: string | null;
   isDefault: boolean;
   createdAt: string | Date;
   updatedAt: string | Date;

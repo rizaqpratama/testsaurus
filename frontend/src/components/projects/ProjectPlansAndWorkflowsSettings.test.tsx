@@ -61,7 +61,7 @@ beforeEach(() => {
     data: [{ id: 7, name: 'CI', workflowFile: '.github/workflows/ci.yml', isDefault: true }],
   });
   mockListBambooPlans.mockResolvedValue({
-    data: [{ id: 8, name: 'Regression', planKey: 'WEB-REG', planUrl: '', buildUrl: '', isDefault: true }],
+    data: [{ id: 8, name: 'Regression', planKey: 'WEB-REG', isDefault: true }],
   });
   mockCreateWorkflow.mockResolvedValue({});
   mockUpdateWorkflow.mockResolvedValue({});
@@ -112,5 +112,13 @@ describe('ProjectPlansAndWorkflowsSettings', () => {
     expect(workflowNameInput.getAttribute('class')).toContain('h-[44px]');
     expect(workflowNameInput.getAttribute('class')).toContain('text-[var(--body-md)]');
     expect(workflowNameInput.getAttribute('class')).toContain('focus-visible:ring-3');
+  });
+
+  it('renders bamboo plans without plan/build url inputs', async () => {
+    render(<ProjectPlansAndWorkflowsSettings projectId={5} />);
+
+    await screen.findByDisplayValue('Regression');
+    expect(screen.queryByPlaceholderText('Plan URL')).toBeNull();
+    expect(screen.queryByPlaceholderText('Build URL')).toBeNull();
   });
 });

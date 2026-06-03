@@ -399,3 +399,37 @@ Align the plans/workflows project settings page with `DESIGN.md` and the UI guid
 - `frontend/src/components/projects/ProjectPlansAndWorkflowsSettings.tsx`
 - `frontend/src/components/projects/ProjectPlansAndWorkflowsSettings.test.tsx`
 - `implementation_plan.md`
+
+## Task
+Streamline Bamboo suite mapping variables by removing redundant URL fields.
+
+## Status
+- [x] Removed suite-level `planUrl` and `buildUrl` from the Bamboo plan entity, DTO, service logic, and shared/frontend API types.
+- [x] Simplified Bamboo plan settings UI to capture only `name`, `planKey`, and `isDefault`.
+- [x] Updated API/UI/docs schema references so suite-level Bamboo mappings no longer advertise the removed fields.
+- [x] Verified targeted frontend tests, Bamboo backend test coverage, and backend typecheck; frontend workspace typecheck still fails on pre-existing unrelated issues.
+
+## Files Changed
+- `backend/src/test-suites/test-suite-bamboo-plan.entity.ts`
+- `backend/src/test-suites/dto/upsert-test-suite-bamboo-plan.dto.ts`
+- `backend/src/test-suites/test-suites.service.ts`
+- `backend/openapi.yaml`
+- `shared/src/index.ts`
+- `frontend/src/lib/api/test-suite-plans.ts`
+- `frontend/src/lib/api/test-suite-plans.test.ts`
+- `frontend/src/components/projects/ProjectPlansAndWorkflowsSettings.tsx`
+- `frontend/src/components/projects/ProjectPlansAndWorkflowsSettings.test.tsx`
+- `docs/backend/modules/test-suites.md`
+- `task.md`
+
+## Verification
+- `npm run test --workspace=frontend -- test-suite-plans.test.ts`
+  - Result: pass, `8/8` tests passed.
+- `npm run test --workspace=frontend -- ProjectPlansAndWorkflowsSettings.test.tsx`
+  - Result: pass, `5/5` tests passed.
+- `npm run test --workspace=backend -- test-runs.service.spec.ts`
+  - Result: pass, `28/28` tests passed.
+- `npm run typecheck --workspace=backend`
+  - Result: pass.
+- `npm run typecheck --workspace=frontend`
+  - Result: fail, due pre-existing unrelated test/type issues in multiple files outside this Bamboo change area.

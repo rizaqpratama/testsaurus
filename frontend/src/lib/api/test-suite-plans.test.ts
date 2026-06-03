@@ -48,9 +48,9 @@ describe('testSuitePlansApi', () => {
     expect(mockApi.get).toHaveBeenCalledWith('/projects/1/test-suites/3/bamboo-plans');
   });
 
-  it('createBambooPlan calls POST with name, planKey', () => {
-    testSuitePlansApi.createBambooPlan(1, 3, { name: 'Plan A', planKey: 'PROJ-PLAN', planUrl: 'https://bamboo.example.com' });
-    expect(mockApi.post).toHaveBeenCalledWith('/projects/1/test-suites/3/bamboo-plans', { name: 'Plan A', planKey: 'PROJ-PLAN', planUrl: 'https://bamboo.example.com' });
+  it('createBambooPlan calls POST with name and planKey only', () => {
+    testSuitePlansApi.createBambooPlan(1, 3, { name: 'Plan A', planKey: 'PROJ-PLAN' });
+    expect(mockApi.post).toHaveBeenCalledWith('/projects/1/test-suites/3/bamboo-plans', { name: 'Plan A', planKey: 'PROJ-PLAN' });
   });
 
   it('updateBambooPlan calls PATCH /projects/:id/test-suites/:suiteId/bamboo-plans/:planId', () => {

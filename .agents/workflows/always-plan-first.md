@@ -3,6 +3,7 @@ description: Always show an implementation plan and wait for user approval befor
 ---
 
 # Always Plan First
+**Ignore if using superpowers**
 
 For **every** code change in this project — no matter how small — follow these steps:
 

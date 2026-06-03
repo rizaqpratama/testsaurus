@@ -27,14 +27,14 @@ export const testSuitePlansApi = {
   createBambooPlan: (
     projectId: number,
     suiteId: number,
-    data: { name: string; planKey: string; planUrl?: string; buildUrl?: string; isDefault?: boolean },
+    data: { name: string; planKey: string; isDefault?: boolean },
   ) => api.post<ApiResponse<TestSuiteBambooPlan>>(`/projects/${projectId}/test-suites/${suiteId}/bamboo-plans`, data),
 
   updateBambooPlan: (
     projectId: number,
     suiteId: number,
     planId: number,
-    data: Partial<{ name: string; planKey: string; planUrl: string; buildUrl: string; isDefault: boolean }>,
+    data: Partial<{ name: string; planKey: string; isDefault: boolean }>,
   ) => api.patch<ApiResponse<TestSuiteBambooPlan>>(`/projects/${projectId}/test-suites/${suiteId}/bamboo-plans/${planId}`, data),
 
   deleteBambooPlan: (projectId: number, suiteId: number, planId: number) =>

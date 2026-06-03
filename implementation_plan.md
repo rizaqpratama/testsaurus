@@ -1,55 +1,62 @@
-# Task
-Fix backend dev startup failure caused by `jwks-rsa` requiring ESM-only `jose` from the CommonJS Nest runtime.
+# Bamboo Variable Streamlining Implementation Plan
 
-## Current State
-- Backend watch compile succeeds, then runtime crashes during auth bootstrap with:
-  - `Error [ERR_REQUIRE_ESM]: require() of ES Module .../node_modules/jose/dist/webapi/index.js from .../node_modules/jwks-rsa/src/utils.js not supported`
-- The current JWT strategy at `backend/src/common/guards/jwt.strategy.ts` uses `passportJwtSecret(...)` from `jwks-rsa`.
-- `backend` compiles to CommonJS (`backend/tsconfig.json` has `"module": "commonjs"`).
-- Installed dependency graph shows:
-  - `jwks-rsa@4.0.1`
-  - `jose@6.2.2` with `"type": "module"`
-- This makes the backend fail at runtime before any app logic executes.
+RequestFeedback = true
 
-## Objective
-- Restore backend startup in dev without changing the external Auth0 JWT validation behavior.
-- Remove the `jwks-rsa` runtime incompatibility from the auth path.
-- Keep the Nest/Passport guard structure intact so the rest of the auth flow continues working as before.
+> Canonical execution plan: `docs/superpowers/plans/2026-06-03-bamboo-variable-streamlining.md`
+>
+> This file exists only as a compatibility checkpoint for repository-local planning workflows. When using the Superpowers workflow, the canonical implementation plan for execution and review is the Superpowers plan above.
 
-## Execution Plan
-1. Replace `jwks-rsa` usage in `JwtStrategy`
-   - remove `passportJwtSecret(...)` from the runtime path
-   - provide `passport-jwt` with a local `secretOrKeyProvider` implementation instead
+## What will change and why
 
-2. Implement an internal JWKS-backed public-key resolver
-   - fetch the Auth0 JWKS from the existing `AUTH0_DOMAIN` URL
-   - resolve the JWT `kid` from the token header
-   - convert the matching RSA JWK to a PEM/SPKI public key using Node `crypto`
-   - add lightweight in-memory caching so startup/runtime behavior stays efficient
+Remove `planUrl` and suite-level `buildUrl` from Bamboo suite mappings because both are redundant with `BAMBOO_BASE_URL` and `planKey`. Keep run-level Bamboo `buildUrl` on test-run build records because it represents runtime execution data and remains useful for future multi-tenant support.
 
-3. Add focused regression coverage
-   - verify the provider resolves a key for a matching `kid`
-   - verify it errors cleanly for malformed tokens or missing keys
-   - verify `JwtStrategy` still wires audience, issuer, and `RS256` settings correctly
+## Files to modify
 
-4. Verify backend startup path
-   - run targeted backend tests for the new provider/strategy
-   - run backend build/typecheck as needed
-   - run the backend dev/start command enough to confirm the ESM crash is gone
+- `backend/src/database/migrations/<new migration>.ts`
+  Drop `planUrl` and `buildUrl` from `test_suite_bamboo_plans`.
 
-## Scope
-- `backend/src/common/guards/jwt.strategy.ts`
-- new helper/provider file(s) under `backend/src/common/guards/`
-- related backend auth tests
+- `backend/src/test-suites/test-suite-bamboo-plan.entity.ts`
+  Remove suite-level URL columns from the entity.
 
-## Validation
-- targeted backend tests for JWT/JWKS strategy behavior
-- backend build or typecheck
-- backend start/dev smoke verification that the `ERR_REQUIRE_ESM` crash no longer occurs
+- `backend/src/test-suites/dto/upsert-test-suite-bamboo-plan.dto.ts`
+  Remove `planUrl` and `buildUrl` from the request contract.
 
-## Notes / Assumptions
-- A dependency pin/override could also solve this, but it is less reliable in the current workspace because it depends on package-manager reinstall state and future lockfile behavior.
-- A local JWKS resolver is the more stable fix under the current CommonJS Nest setup.
+- `backend/src/test-suites/test-suites.service.ts`
+  Stop reading and writing the removed fields.
 
-## RequestFeedback
-true
+- `shared/src/index.ts`
+  Remove the two fields from `TestSuiteBambooPlan`.
+
+- `frontend/src/lib/api/test-suite-plans.ts`
+  Remove the two fields from create/update payload types.
+
+- `frontend/src/lib/api/test-suite-plans.test.ts`
+  Update API payload expectations.
+
+- `frontend/src/components/projects/ProjectPlansAndWorkflowsSettings.tsx`
+  Remove the two Bamboo URL inputs and simplify plan draft state.
+
+- `frontend/src/components/projects/ProjectPlansAndWorkflowsSettings.test.tsx`
+  Update test fixtures and assertions for the simplified form.
+
+- `docs/backend/modules/test-suites.md`
+  Update documented Bamboo plan schema.
+
+- `backend/openapi.yaml`
+  Remove stale Bamboo plan schema fields if this file is maintained manually in-repo.
+
+## Files to review for test impact
+
+- `backend/src/test-runs/test-runs.service.spec.ts`
+- `frontend/src/components/test-runs/TestRunDetail.test.tsx`
+
+These should stay functionally unchanged because they target run-level Bamboo build data, not suite-level config.
+
+## Trade-offs
+
+- Direct removal keeps the contract clean now, but it is a breaking internal API change.
+- Keeping run-level `buildUrl` avoids overfitting to the current single-tenant assumption.
+
+## Open questions
+
+- Whether `backend/openapi.yaml` is generated or manually maintained during feature work. If manual, it should be updated in the same change set. If generated, regenerate it as part of verification instead of hand-editing.

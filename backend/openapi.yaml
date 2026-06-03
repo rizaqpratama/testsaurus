@@ -3392,12 +3392,6 @@ components:
           type: string
         planKey:
           type: string
-        planUrl:
-          type: string
-          nullable: true
-        buildUrl:
-          type: string
-          nullable: true
         isDefault:
           type: boolean
         createdAt:
@@ -3412,8 +3406,6 @@ components:
         - suite
         - name
         - planKey
-        - planUrl
-        - buildUrl
         - isDefault
         - createdAt
         - updatedAt
@@ -4772,10 +4764,6 @@ components:
         name:
           type: string
         planKey:
-          type: string
-        planUrl:
-          type: string
-        buildUrl:
           type: string
         isDefault:
           type: boolean
