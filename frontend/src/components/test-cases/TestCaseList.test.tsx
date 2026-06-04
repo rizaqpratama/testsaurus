@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import TestCaseList from './TestCaseList';
+import type { Folder, TestCase } from '@/types';
 
 // Mock next/navigation
 const mockPush = vi.fn();
@@ -12,16 +13,28 @@ vi.mock('next/navigation', () => ({
   usePathname: () => '/projects/1/test-cases',
 }));
 
-const mockTestCases = [
+const authFolder: Folder = {
+  id: 1,
+  name: 'Auth',
+  projectId: 1,
+  testSuiteId: 1,
+  parentId: null,
+  position: 0,
+  children: [],
+  createdAt: '2024-01-15T10:00:00Z',
+  updatedAt: '2024-01-15T10:00:00Z',
+};
+
+const mockTestCases: TestCase[] = [
   {
     id: 1,
     title: 'Login Test',
-    status: 'active' as const,
-    priority: 'high' as const,
-    automationTestCoverage: 'auto' as const,
+    status: 'active',
+    priority: 'high',
+    automationTestCoverage: 'auto',
     folderId: 1,
-    folder: { id: 1, name: 'Auth' },
-    tags: [{ id: 1, name: 'smoke', color: '#1f8a65' }],
+    folder: authFolder,
+    tags: [{ id: 1, name: 'smoke', color: '#1f8a65', projectId: 1 }],
     updatedAt: '2024-01-15T10:00:00Z',
     content: '',
     metadata: [],
@@ -32,11 +45,11 @@ const mockTestCases = [
   {
     id: 2,
     title: 'Logout Test',
-    status: 'draft' as const,
-    priority: 'medium' as const,
-    automationTestCoverage: 'manual' as const,
+    status: 'draft',
+    priority: 'medium',
+    automationTestCoverage: 'manual',
     folderId: 1,
-    folder: { id: 1, name: 'Auth' },
+    folder: authFolder,
     tags: [],
     updatedAt: '2024-01-14T10:00:00Z',
     content: '',

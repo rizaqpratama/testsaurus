@@ -1,11 +1,12 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import FolderSelector from './FolderSelector';
+import type { Folder } from '@/types';
 
-const mockFolders = [
-  { id: 1, name: 'Auth', projectId: 1, children: [] },
-  { id: 2, name: 'API', projectId: 1, children: [] },
-  { id: 3, name: 'Frontend', projectId: 1, children: [] },
+const mockFolders: Folder[] = [
+  { id: 1, name: 'Auth', projectId: 1, testSuiteId: 1, parentId: null, position: 0, children: [], createdAt: '2024-01-01T00:00:00Z', updatedAt: '2024-01-01T00:00:00Z' },
+  { id: 2, name: 'API', projectId: 1, testSuiteId: 1, parentId: null, position: 1, children: [], createdAt: '2024-01-01T00:00:00Z', updatedAt: '2024-01-01T00:00:00Z' },
+  { id: 3, name: 'Frontend', projectId: 1, testSuiteId: 1, parentId: null, position: 2, children: [], createdAt: '2024-01-01T00:00:00Z', updatedAt: '2024-01-01T00:00:00Z' },
 ];
 
 describe('FolderSelector', () => {

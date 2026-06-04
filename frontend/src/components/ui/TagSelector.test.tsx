@@ -1,11 +1,12 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import TagSelector from './TagSelector';
+import type { Tag } from '@/types';
 
-const mockTags = [
-  { id: 1, name: 'smoke', color: '#1f8a65' },
-  { id: 2, name: 'regression', color: '#6366f1' },
-  { id: 3, name: 'api', color: '#f59e0b' },
+const mockTags: Tag[] = [
+  { id: 1, name: 'smoke', color: '#1f8a65', projectId: 1 },
+  { id: 2, name: 'regression', color: '#6366f1', projectId: 1 },
+  { id: 3, name: 'api', color: '#f59e0b', projectId: 1 },
 ];
 
 describe('TagSelector', () => {

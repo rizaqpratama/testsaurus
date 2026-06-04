@@ -19,6 +19,7 @@ function makePlan(overrides: Partial<BambooPlanDetails> = {}): BambooPlanDetails
     bamboo_plan_name: 'Test Plan',
     latest_build_number: 42,
     created_at: Date.now(),
+    cucumber_project_id: 1,
     ...overrides,
   };
 }

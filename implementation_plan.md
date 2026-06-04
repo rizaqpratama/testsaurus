@@ -1,62 +1,86 @@
-# Bamboo Variable Streamlining Implementation Plan
+# Frontend Typecheck Repair Plan
 
-RequestFeedback = true
+RequestFeedback: true
 
-> Canonical execution plan: `docs/superpowers/plans/2026-06-03-bamboo-variable-streamlining.md`
->
-> This file exists only as a compatibility checkpoint for repository-local planning workflows. When using the Superpowers workflow, the canonical implementation plan for execution and review is the Superpowers plan above.
+## Goal
 
-## What will change and why
+Restore `npm run typecheck` by fixing the current frontend TypeScript errors without changing runtime behavior.
 
-Remove `planUrl` and suite-level `buildUrl` from Bamboo suite mappings because both are redundant with `BAMBOO_BASE_URL` and `planKey`. Keep run-level Bamboo `buildUrl` on test-run build records because it represents runtime execution data and remains useful for future multi-tenant support.
+## Root Cause Summary
 
-## Files to modify
+The failing `typecheck` run is concentrated in frontend test files. The errors fall into four groups:
 
-- `backend/src/database/migrations/<new migration>.ts`
-  Drop `planUrl` and `buildUrl` from `test_suite_bamboo_plans`.
+1. Test fixtures no longer satisfy stricter shared/frontend type definitions.
+2. Several tests cast mocked functions unsafely, which newer TypeScript rejects.
+3. A few tests rely on implicit `any` or `unknown` values.
+4. One CodeMirror/Monaco-style test mock is typed too loosely for current compiler settings.
 
-- `backend/src/test-suites/test-suite-bamboo-plan.entity.ts`
-  Remove suite-level URL columns from the entity.
+## Planned Changes
 
-- `backend/src/test-suites/dto/upsert-test-suite-bamboo-plan.dto.ts`
-  Remove `planUrl` and `buildUrl` from the request contract.
+### 1. Align test fixtures with current shared types
 
-- `backend/src/test-suites/test-suites.service.ts`
-  Stop reading and writing the removed fields.
+Update test data so it includes all required fields for `Tag`, `Folder`, `TestCase`, `ApiKey`, and `BambooPlanDetails`.
 
-- `shared/src/index.ts`
-  Remove the two fields from `TestSuiteBambooPlan`.
+Files to update:
+- `frontend/src/components/ui/TagSelector.test.tsx`
+- `frontend/src/components/ui/FolderSelector.test.tsx`
+- `frontend/src/components/test-cases/ProjectTree.test.tsx`
+- `frontend/src/components/test-cases/TestCaseList.test.tsx`
+- `frontend/src/components/embedded-scenarios/EmbeddedScenarioForm.test.tsx`
+- `frontend/src/components/settings/ApiKeysSettingsForm.test.tsx`
+- `frontend/src/components/expedio-runner/PlanDetailsTable.test.tsx`
+- `frontend/src/components/expedio-runner/ProjectCard.test.tsx`
+- `frontend/src/lib/gherkin.test.ts`
 
-- `frontend/src/lib/api/test-suite-plans.ts`
-  Remove the two fields from create/update payload types.
+Implementation approach:
+- Add the missing required properties directly to the fixtures.
+- Reuse the smallest possible consistent shapes rather than weakening product types.
 
-- `frontend/src/lib/api/test-suite-plans.test.ts`
-  Update API payload expectations.
+### 2. Fix mocked Zustand hook typing
 
-- `frontend/src/components/projects/ProjectPlansAndWorkflowsSettings.tsx`
-  Remove the two Bamboo URL inputs and simplify plan draft state.
+Replace unsafe casts of `useAppStore` with `vi.mocked(...)` or safe intermediate typing so mocked implementations satisfy Vitest and TypeScript.
 
-- `frontend/src/components/projects/ProjectPlansAndWorkflowsSettings.test.tsx`
-  Update test fixtures and assertions for the simplified form.
+Files to update:
+- `frontend/src/app/admin/prompts/page.test.tsx`
+- `frontend/src/app/admin/prompts/[id]/page.test.tsx`
+- `frontend/src/lib/useProjectScope.test.ts`
 
-- `docs/backend/modules/test-suites.md`
-  Update documented Bamboo plan schema.
+Implementation approach:
+- Remove direct casts like `as ReturnType<typeof vi.fn>` on the store hook.
+- Type selector callbacks explicitly enough to avoid self-referential inference.
 
-- `backend/openapi.yaml`
-  Remove stale Bamboo plan schema fields if this file is maintained manually in-repo.
+### 3. Tighten editor and browser test mocks
 
-## Files to review for test impact
+Fix the editor test mock and browser globals so strict TypeScript accepts them.
 
-- `backend/src/test-runs/test-runs.service.spec.ts`
-- `frontend/src/components/test-runs/TestRunDetail.test.tsx`
+Files to update:
+- `frontend/src/components/editor/GherkinEditor.test.tsx`
+- `frontend/src/components/test-suites/TestSuiteForm.test.tsx`
 
-These should stay functionally unchanged because they target run-level Bamboo build data, not suite-level config.
+Implementation approach:
+- Give the mocked editor constructor a typed `this`.
+- Guard or assert callback tuple entries before use.
+- Replace the `delete window.location` pattern with a safer typed override.
 
-## Trade-offs
+### 4. Fix `unknown` error assertions in API client tests
 
-- Direct removal keeps the contract clean now, but it is a breaking internal API change.
-- Keeping run-level `buildUrl` avoids overfitting to the current single-tenant assumption.
+Update tests that read properties from caught errors so they first narrow to `ApiError`/`Error` shape.
 
-## Open questions
+Files to update:
+- `frontend/src/lib/api/client.test.ts`
 
-- Whether `backend/openapi.yaml` is generated or manually maintained during feature work. If manual, it should be updated in the same change set. If generated, regenerate it as part of verification instead of hand-editing.
+Implementation approach:
+- Prefer `await expect(...).rejects...` where practical, or explicitly narrow the caught error before property access.
+
+## Verification
+
+After implementation:
+
+1. Run `npm run typecheck`.
+2. If `typecheck` passes, stop there.
+3. If new TypeScript errors surface after these fixes, address only the newly exposed blockers and rerun `npm run typecheck`.
+
+## Notes
+
+- Current evidence points to test maintenance drift after shared type tightening, not a runtime regression in application code.
+- I do not plan to relax production types unless investigation during implementation proves a shared type is incorrectly strict.

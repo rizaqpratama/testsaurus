@@ -18,6 +18,20 @@ vi.mock('@/lib/api/users', () => ({
 const mockClipboard = { writeText: vi.fn().mockResolvedValue(undefined) };
 Object.defineProperty(navigator, 'clipboard', { value: mockClipboard, writable: true });
 
+function makeApiKey(overrides: Partial<ApiKey> = {}): ApiKey {
+  return {
+    id: 1,
+    name: 'Default Key',
+    keyPrefix: 'tsk_default',
+    scopes: ['READ_TEST_CASES'],
+    projectIds: null,
+    expiresAt: null,
+    lastUsedAt: null,
+    createdAt: '2024-01-01T00:00:00Z',
+    ...overrides,
+  };
+}
+
 describe('ApiKeysSettingsForm', () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -44,7 +58,7 @@ describe('ApiKeysSettingsForm', () => {
 
   it('shows keys when loaded', async () => {
     const keys: ApiKey[] = [
-      { id: 1, name: 'GitHub Actions', keyPrefix: 'tsk_live_abc', scopes: ['WRITE_TEST_CASES', 'READ_TEST_RUNS'], lastUsedAt: '2024-01-01', expiresAt: null },
+      makeApiKey({ name: 'GitHub Actions', keyPrefix: 'tsk_live_abc', scopes: ['WRITE_TEST_CASES', 'READ_TEST_RUNS'], lastUsedAt: '2024-01-01' }),
     ];
     mockListApiKeys.mockResolvedValue({ data: keys });
     render(<ApiKeysSettingsForm />);
@@ -57,8 +71,8 @@ describe('ApiKeysSettingsForm', () => {
 
   it('formats scope labels correctly', async () => {
     const keys: ApiKey[] = [
-      { id: 1, name: 'Key A', keyPrefix: 'tsk_a', scopes: ['WRITE_TEST_CASES', 'READ_TEST_RUNS', 'DELETE_TEST_CASES'], lastUsedAt: null, expiresAt: null },
-      { id: 2, name: 'Key B', keyPrefix: 'tsk_b', scopes: ['READ_TEST_CASES'], lastUsedAt: null, expiresAt: null },
+      makeApiKey({ id: 1, name: 'Key A', keyPrefix: 'tsk_a', scopes: ['WRITE_TEST_CASES', 'READ_TEST_RUNS', 'DELETE_TEST_CASES'] }),
+      makeApiKey({ id: 2, name: 'Key B', keyPrefix: 'tsk_b', scopes: ['READ_TEST_CASES'] }),
     ];
     mockListApiKeys.mockResolvedValue({ data: keys });
     render(<ApiKeysSettingsForm />);
@@ -72,7 +86,7 @@ describe('ApiKeysSettingsForm', () => {
 
   it('shows "+N more" when more than 3 scopes', async () => {
     const keys: ApiKey[] = [
-      { id: 1, name: 'Key A', keyPrefix: 'tsk_a', scopes: ['READ_TEST_CASES', 'WRITE_TEST_CASES', 'READ_TEST_RUNS', 'DELETE_TEST_CASES'], lastUsedAt: null, expiresAt: null },
+      makeApiKey({ id: 1, name: 'Key A', keyPrefix: 'tsk_a', scopes: ['READ_TEST_CASES', 'WRITE_TEST_CASES', 'READ_TEST_RUNS', 'DELETE_TEST_CASES'] }),
     ];
     mockListApiKeys.mockResolvedValue({ data: keys });
     render(<ApiKeysSettingsForm />);
@@ -84,7 +98,7 @@ describe('ApiKeysSettingsForm', () => {
 
   it('revokes key after dialog confirm', async () => {
     const keys: ApiKey[] = [
-      { id: 5, name: 'Old Key', keyPrefix: 'tsk_5', scopes: ['READ_TEST_CASES'], lastUsedAt: null, expiresAt: null },
+      makeApiKey({ id: 5, name: 'Old Key', keyPrefix: 'tsk_5' }),
     ];
     mockListApiKeys.mockResolvedValue({ data: keys });
     mockRevokeApiKey.mockResolvedValue({ data: undefined });
@@ -103,7 +117,7 @@ describe('ApiKeysSettingsForm', () => {
 
   it('does not revoke key when dialog cancel is clicked', async () => {
     const keys: ApiKey[] = [
-      { id: 5, name: 'Old Key', keyPrefix: 'tsk_5', scopes: ['READ_TEST_CASES'], lastUsedAt: null, expiresAt: null },
+      makeApiKey({ id: 5, name: 'Old Key', keyPrefix: 'tsk_5' }),
     ];
     mockListApiKeys.mockResolvedValue({ data: keys });
 
@@ -119,7 +133,7 @@ describe('ApiKeysSettingsForm', () => {
 
   it('shows revoke error dialog when API revoke fails', async () => {
     const keys: ApiKey[] = [
-      { id: 5, name: 'Bad Key', keyPrefix: 'tsk_5', scopes: ['READ_TEST_CASES'], lastUsedAt: null, expiresAt: null },
+      makeApiKey({ id: 5, name: 'Bad Key', keyPrefix: 'tsk_5' }),
     ];
     mockListApiKeys.mockResolvedValue({ data: keys });
     mockRevokeApiKey.mockRejectedValue(new Error('boom'));
@@ -149,7 +163,7 @@ describe('ApiKeysSettingsForm', () => {
 
   it('starts revoke request after confirm', async () => {
     const keys: ApiKey[] = [
-      { id: 5, name: 'Revoke Key', keyPrefix: 'tsk_5', scopes: ['READ_TEST_CASES'], lastUsedAt: null, expiresAt: null },
+      makeApiKey({ id: 5, name: 'Revoke Key', keyPrefix: 'tsk_5' }),
     ];
     mockListApiKeys.mockResolvedValue({ data: keys });
     mockRevokeApiKey.mockImplementation(() => new Promise((r) => setTimeout(r, 100)));

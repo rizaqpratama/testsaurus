@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, cleanup, fireEvent } from '@testing-library/react';
 import ProjectTree from './ProjectTree';
+import type { Folder, TestCase } from '@/types';
 
 // Mock next/navigation
 vi.mock('next/navigation', () => ({
@@ -67,25 +68,29 @@ vi.mock('@/components/ai/GenerateFromJiraModal', () => ({
   ),
 }));
 
-const mockFolders = [
+const mockFolders: Folder[] = [
   {
     id: 1,
     name: 'Auth',
     projectId: 1,
+    testSuiteId: 1,
     parentId: null,
+    position: 0,
     children: [],
+    createdAt: '2024-01-15T10:00:00Z',
+    updatedAt: '2024-01-15T10:00:00Z',
   },
 ];
 
-const mockTestCases = [
+const mockTestCases: TestCase[] = [
   {
     id: 1,
     title: 'Login Test',
-    status: 'active' as const,
-    priority: 'high' as const,
-    automationTestCoverage: 'auto' as const,
+    status: 'active',
+    priority: 'high',
+    automationTestCoverage: 'auto',
     folderId: 1,
-    tags: [{ id: 1, name: 'smoke', color: '#1f8a65' }],
+    tags: [{ id: 1, name: 'smoke', color: '#1f8a65', projectId: 1 }],
     updatedAt: '2024-01-15T10:00:00Z',
     content: '',
     metadata: [],

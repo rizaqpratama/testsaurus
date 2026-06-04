@@ -416,7 +416,7 @@ And step two`;
     it("injects tags before scenario", () => {
       const content = `Scenario: basic
   Given step`;
-      const tags: Tag[] = [{ id: 1, name: "priority", color: "#fff" }];
+      const tags: Tag[] = [{ id: 1, name: "priority", color: "#fff", projectId: 1 }];
       const result = injectTagsIntoContent(content, tags);
       expect(result).toContain("@priority");
       expect(result).toContain("Scenario: basic");
@@ -425,8 +425,8 @@ And step two`;
     it("handles multiple tags", () => {
       const content = `Scenario: test\n  Given x`;
       const tags: Tag[] = [
-        { id: 1, name: "tag1", color: "#000" },
-        { id: 2, name: "tag2", color: "#fff" },
+        { id: 1, name: "tag1", color: "#000", projectId: 1 },
+        { id: 2, name: "tag2", color: "#fff", projectId: 1 },
       ];
       const result = injectTagsIntoContent(content, tags);
       expect(result).toContain("@tag1 @tag2");
@@ -440,7 +440,7 @@ And step two`;
 
     it("returns content unchanged when no scenario", () => {
       const content = `Given step`;
-      const tags: Tag[] = [{ id: 1, name: "tag", color: "#000" }];
+      const tags: Tag[] = [{ id: 1, name: "tag", color: "#000", projectId: 1 }];
       const result = injectTagsIntoContent(content, tags);
       expect(result).toBe(content);
     });
@@ -451,7 +451,7 @@ And step two`;
 Examples:
   | x |
   | y |`;
-      const tags: Tag[] = [{ id: 1, name: "outline", color: "#fff" }];
+      const tags: Tag[] = [{ id: 1, name: "outline", color: "#fff", projectId: 1 }];
       const result = injectTagsIntoContent(content, tags);
       expect(result).toContain("@outline");
     });

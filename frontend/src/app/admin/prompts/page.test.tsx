@@ -89,7 +89,7 @@ vi.mock('@/store', () => ({
 
 import { useAppStore } from '@/store';
 
-const mockUseAppStore = useAppStore as ReturnType<typeof vi.fn>;
+const mockUseAppStore = vi.mocked(useAppStore);
 
 describe('AdminPromptsPage', () => {
   beforeEach(() => {

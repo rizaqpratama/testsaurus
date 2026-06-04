@@ -24,8 +24,11 @@ vi.mock('@/lib/api/test-suites', () => ({
 describe('TestSuiteForm', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    delete window.location;
-    window.location = { href: '' } as Location;
+    Object.defineProperty(window, 'location', {
+      value: { ...window.location, href: '' },
+      writable: true,
+      configurable: true,
+    });
   });
 
   afterEach(cleanup);

@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, waitFor, cleanup } from '@testing-library/react';
 import TestCaseDetail from './TestCaseDetail';
+import type { Folder, TestCase } from '@/types';
 
 const { mockGetSimilar, mockListEmbedded } = vi.hoisted(() => ({
   mockGetSimilar: vi.fn(),
@@ -47,20 +48,29 @@ vi.mock('@/store', () => ({
   }),
 }));
 
-const mockTestCase = {
+const authFolder: Folder = {
+  id: 1,
+  name: 'Auth',
+  background: '',
+  projectId: 1,
+  testSuiteId: 1,
+  parentId: null,
+  position: 0,
+  parent: undefined,
+  children: [],
+  createdAt: '2024-01-15T10:00:00Z',
+  updatedAt: '2024-01-15T10:00:00Z',
+};
+
+const mockTestCase: TestCase = {
   id: 1,
   title: 'User Login Test',
-  status: 'active' as const,
-  priority: 'high' as const,
-  automationTestCoverage: 'auto' as const,
+  status: 'active',
+  priority: 'high',
+  automationTestCoverage: 'auto',
   folderId: 1,
-  folder: {
-    id: 1,
-    name: 'Auth',
-    background: '',
-    parent: null,
-  },
-  tags: [{ id: 1, name: 'smoke', color: '#1f8a65' }],
+  folder: authFolder,
+  tags: [{ id: 1, name: 'smoke', color: '#1f8a65', projectId: 1 }],
   content: `Feature: User Login
 
 Scenario: Successful login
