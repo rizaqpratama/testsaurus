@@ -1,21 +1,16 @@
 'use client';
 
-import { useState, useRef, useCallback, useEffect } from 'react';
+import { useState, useRef, useCallback } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { ChevronLeft, FolderPlus, Sparkles, Circle, Bot, Wrench, Ban, HelpCircle, AlertTriangle } from 'lucide-react';
+import { ChevronLeft, FolderPlus, Sparkles } from 'lucide-react';
 import type { Folder, TestCase } from '@/types';
 import Modal from '@/components/ui/Modal';
 import Badge from '@/components/ui/Badge';
 import Button from '@/components/ui/Button';
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/Select';
 import FolderForm from '@/components/folders/FolderForm';
+import BulkActionBar from '@/components/test-cases/BulkActionBar';
+import FolderPicker from '@/components/folders/FolderPicker';
 import GenerateFromJiraModal from '@/components/ai/GenerateFromJiraModal';
 import { testCasesApi } from '@/lib/api/test-cases';
 import { foldersApi } from '@/lib/api/folders';
@@ -23,15 +18,8 @@ import { tagsApi } from '@/lib/api/tags';
 import ConfirmDialog from '@/components/ui/ConfirmDialog';
 import { cn } from '@/lib/cn';
 import { injectTagsIntoContent } from '@/lib/gherkin';
-import { PRIORITY_OPTIONS } from '@/lib/priority-options';
 import type { Tag } from '@/types';
 import { useAppStore } from '@/store';
-
-const STATUS_OPTIONS = [
-  { value: 'draft', label: 'Draft', icon: Circle },
-  { value: 'active', label: 'Active', icon: Circle },
-  { value: 'deprecated', label: 'Deprecated', icon: Circle },
-] as const;
 
 interface SelectionInfo {
   type: 'folder' | 'tc';
@@ -88,14 +76,6 @@ interface ImportSummary {
   importedCount: number;
   targetFolderId: number;
 }
-
-const BULK_COVERAGE_OPTIONS = [
-  { value: 'manual', label: 'Manual', icon: Circle },
-  { value: 'auto', label: 'Auto', icon: Bot },
-  { value: 'modified', label: 'Modified', icon: Wrench },
-  { value: 'skipped', label: 'Skipped', icon: Ban },
-  { value: 'other', label: 'Other', icon: HelpCircle },
-] as const;
 
 /** Collect @tag names from lines immediately above `endIdx` (stops at first non-tag/non-blank line). */
 function extractTagLines(lines: string[], endIdx: number): string[] {
@@ -755,16 +735,6 @@ export default function ProjectTree({ folders, testCases, projectId, testSuiteId
   const [importSummary, setImportSummary] = useState<ImportSummary | null>(null);
   const [bulkDeleteConfirmOpen, setBulkDeleteConfirmOpen] = useState(false);
   const [bulkDeleting, setBulkDeleting] = useState(false);
-  const [coveragePickerOpen, setCoveragePickerOpen] = useState(false);
-  const [coverageSaving, setCoverageSaving] = useState(false);
-  const [coverageValue, setCoverageValue] = useState('manual');
-  const [priorityPickerOpen, setPriorityPickerOpen] = useState(false);
-  const [priorityValue, setPriorityValue] = useState<'low' | 'medium' | 'high' | 'critical'>('medium');
-  const [prioritySaving, setPrioritySaving] = useState(false);
-  const [statusPickerOpen, setStatusPickerOpen] = useState(false);
-  const [statusValue, setStatusValue] = useState('draft');
-  const [statusSaving, setStatusSaving] = useState(false);
-  const [statusUpdateSuccess, setStatusUpdateSuccess] = useState(false);
 
   const tcMap = new Map<number, TestCase[]>();
   for (const tc of testCases) {
@@ -880,60 +850,7 @@ export default function ProjectTree({ folders, testCases, projectId, testSuiteId
   }, [selectedItems, projectId, onRefresh]);
 
   const selectedTcItems = [...selectedItems.values()].filter((item) => item.type === 'tc');
-  const selectedCoverageOption = BULK_COVERAGE_OPTIONS.find((o) => o.value === coverageValue) ?? BULK_COVERAGE_OPTIONS[0];
-  const selectedPriorityOption = PRIORITY_OPTIONS.find((o) => o.value === priorityValue) ?? PRIORITY_OPTIONS[1];
-
-  const handleBulkCoverageUpdate = useCallback(async () => {
-    if (selectedTcItems.length === 0) return;
-    setCoverageSaving(true);
-    try {
-      for (const item of selectedTcItems) {
-        await testCasesApi.update(item.id, { automationTestCoverage: coverageValue });
-      }
-      setCoveragePickerOpen(false);
-      setSelectedItems(new Map());
-      onRefresh();
-    } finally {
-      setCoverageSaving(false);
-    }
-  }, [coverageValue, onRefresh, selectedTcItems]);
-
-  const handleBulkPriorityUpdate = useCallback(async () => {
-    if (selectedTcItems.length === 0) return;
-    setPrioritySaving(true);
-    try {
-      for (const item of selectedTcItems) {
-        await testCasesApi.update(item.id, { priority: priorityValue });
-      }
-      setPriorityPickerOpen(false);
-      setSelectedItems(new Map());
-      onRefresh();
-    } catch (err) {
-      console.error('Bulk priority update failed:', err);
-      setPriorityPickerOpen(false);
-    } finally {
-      setPrioritySaving(false);
-    }
-  }, [priorityValue, onRefresh, selectedTcItems]);
-
-  const handleBulkStatusUpdate = useCallback(async () => {
-    if (selectedTcItems.length === 0) return;
-    setStatusSaving(true);
-    try {
-      for (const item of selectedTcItems) {
-        await testCasesApi.update(item.id, { status: statusValue as 'draft' | 'active' | 'deprecated' });
-      }
-      setStatusPickerOpen(false);
-      setSelectedItems(new Map());
-      setStatusUpdateSuccess(true);
-      setTimeout(() => setStatusUpdateSuccess(false), 2000);
-      onRefresh();
-    } catch (err) {
-      console.error('Bulk status update failed:', err);
-    } finally {
-      setStatusSaving(false);
-    }
-  }, [statusValue, onRefresh, selectedTcItems]);
+  const tcIds = new Set(selectedTcItems.map((item) => item.id));
 
   return (
     <div className="flex flex-col">
@@ -1037,19 +954,10 @@ export default function ProjectTree({ folders, testCases, projectId, testSuiteId
       ))}
 
       {/* Selection bar */}
-      {selectedItems.size > 0 && (
+      {selectedItems.size > 0 && selectedTcItems.length === 0 && (
         <div className="sticky bottom-0 z-20 flex items-center gap-3 px-3 py-2 bg-[var(--surface-300)]/85 backdrop-blur-sm border-t border-[var(--border-medium)] rounded-b-lg mt-1 shadow-[0_-8px_20px_rgba(0,0,0,0.08)]">
-          <span className="text-sm font-medium text-[var(--accent)] flex-1 flex items-center gap-2">
-            {statusUpdateSuccess ? (
-              <>
-                <svg className="w-4 h-4 text-[#1f8a65]" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
-                </svg>
-                Updated!
-              </>
-            ) : (
-              `${selectedItems.size} item${selectedItems.size !== 1 ? 's' : ''} selected`
-            )}
+          <span className="text-sm font-medium text-[var(--accent)] flex-1">
+            {selectedItems.size} item{selectedItems.size !== 1 ? 's' : ''} selected
           </span>
           <Button
             size="xs"
@@ -1060,35 +968,6 @@ export default function ProjectTree({ folders, testCases, projectId, testSuiteId
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 7h12m0 0l-4-4m4 4l-4 4m0 6H4m0 0l4 4m-4-4l4-4" />
             </svg>
             Move to…
-          </Button>
-          <Button
-            size="xs"
-            variant="outline"
-            onClick={() => setPriorityPickerOpen(true)}
-            disabled={selectedTcItems.length === 0}
-            title={selectedTcItems.length === 0 ? 'Select at least one test case' : undefined}
-          >
-            <AlertTriangle className="size-3.5" />
-            Priority…
-          </Button>
-          <Button
-            size="xs"
-            variant="outline"
-            onClick={() => setCoveragePickerOpen(true)}
-            disabled={selectedTcItems.length === 0}
-            title={selectedTcItems.length === 0 ? 'Select at least one test case' : undefined}
-          >
-            Coverage…
-          </Button>
-          <Button
-            size="xs"
-            variant="outline"
-            onClick={() => setStatusPickerOpen(true)}
-            disabled={selectedTcItems.length === 0}
-            title={selectedTcItems.length === 0 ? 'Select at least one test case' : undefined}
-          >
-            <Circle className="size-3.5" />
-            Status…
           </Button>
           <Button
             size="xs"
@@ -1108,6 +987,15 @@ export default function ProjectTree({ folders, testCases, projectId, testSuiteId
             Clear
           </button>
         </div>
+      )}
+
+      {selectedTcItems.length > 0 && (
+        <BulkActionBar
+          selectedIds={tcIds}
+          onClear={() => setSelectedItems(new Map())}
+          onRefresh={onRefresh}
+          projectId={projectId}
+        />
       )}
 
       <ConfirmDialog
@@ -1132,137 +1020,6 @@ export default function ProjectTree({ folders, testCases, projectId, testSuiteId
             onCancel={() => setMovePickerOpen(false)}
           />
         )}
-      </Modal>
-
-      <Modal
-        open={coveragePickerOpen}
-        onClose={() => setCoveragePickerOpen(false)}
-        title={`Set coverage for ${selectedTcItems.length} test case${selectedTcItems.length !== 1 ? 's' : ''}`}
-        size="sm"
-      >
-        <div className="flex flex-col gap-4">
-          <div className="flex flex-col gap-1">
-            <label className="text-[var(--title-sm)] font-semibold leading-[1.4] text-[var(--ink)]">Automation Test Coverage</label>
-            <Select value={coverageValue} onValueChange={(value) => setCoverageValue(value as any)}>
-              <SelectTrigger className="h-9 w-full bg-[var(--background)]">
-                <SelectValue>
-                  <span className="inline-flex items-center gap-2">
-                    <selectedCoverageOption.icon className="size-4 text-[var(--muted-foreground)]" />
-                    <span>{selectedCoverageOption.label}</span>
-                  </span>
-                </SelectValue>
-              </SelectTrigger>
-              <SelectContent position="popper" align="start">
-                {BULK_COVERAGE_OPTIONS.map((option) => (
-                  <SelectItem key={option.value} value={option.value}>
-                    <span className="inline-flex items-center gap-2">
-                      <option.icon className="size-4 text-[var(--muted-foreground)]" />
-                      <span>{option.label}</span>
-                    </span>
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-
-          <div className="flex items-center justify-end gap-2">
-            <Button variant="secondary" onClick={() => setCoveragePickerOpen(false)} disabled={coverageSaving}>Cancel</Button>
-            <Button onClick={handleBulkCoverageUpdate} disabled={coverageSaving || selectedTcItems.length === 0}>
-              {coverageSaving ? 'Updating…' : 'Update Coverage'}
-            </Button>
-          </div>
-        </div>
-      </Modal>
-
-      <Modal
-        open={priorityPickerOpen}
-        onClose={() => setPriorityPickerOpen(false)}
-        title={`Set priority for ${selectedTcItems.length} test case${selectedTcItems.length !== 1 ? 's' : ''}`}
-        size="sm"
-      >
-        <div className="flex flex-col gap-4">
-          <div className="flex flex-col gap-1">
-            <label className="text-[var(--title-sm)] font-semibold leading-[1.4] text-[var(--ink)]">Priority</label>
-            <Select value={priorityValue} onValueChange={(value) => setPriorityValue(value as any)}>
-              <SelectTrigger className="h-9 w-full bg-[var(--background)]">
-                <SelectValue>
-                  <span className="inline-flex items-center gap-2">
-                    <selectedPriorityOption.icon className="size-4 text-[var(--muted-foreground)]" />
-                    <span>{selectedPriorityOption.label}</span>
-                  </span>
-                </SelectValue>
-              </SelectTrigger>
-              <SelectContent position="popper" align="start">
-                {PRIORITY_OPTIONS.map((option) => (
-                  <SelectItem key={option.value} value={option.value}>
-                    <span className="inline-flex items-center gap-2">
-                      <option.icon className="size-4 text-[var(--muted-foreground)]" />
-                      <span>{option.label}</span>
-                    </span>
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-
-          <div className="flex items-center justify-end gap-2">
-            <Button variant="secondary" onClick={() => setPriorityPickerOpen(false)} disabled={prioritySaving}>Cancel</Button>
-            <Button onClick={handleBulkPriorityUpdate} disabled={prioritySaving || selectedTcItems.length === 0}>
-              {prioritySaving ? 'Updating…' : 'Update Priority'}
-            </Button>
-          </div>
-        </div>
-      </Modal>
-
-      <Modal
-        open={statusPickerOpen}
-        onClose={() => setStatusPickerOpen(false)}
-        title={`Set status for ${selectedTcItems.length} test case${selectedTcItems.length !== 1 ? 's' : ''}`}
-        size="sm"
-      >
-        <div className="flex flex-col gap-4">
-          <div className="flex flex-col gap-1">
-            <label className="text-[var(--title-sm)] font-semibold leading-[1.4] text-[var(--ink)]">Status</label>
-            <Select value={statusValue} onValueChange={(value) => setStatusValue(value as any)}>
-              <SelectTrigger className="h-9 w-full bg-[var(--background)]">
-                <SelectValue>
-                  <span className="inline-flex items-center gap-2">
-                    <span
-                      className="size-3 rounded-full"
-                      style={{ backgroundColor: STATUS_COLORS[statusValue] }}
-                    />
-                    <span className="capitalize">{statusValue}</span>
-                  </span>
-                </SelectValue>
-              </SelectTrigger>
-              <SelectContent position="popper" align="start">
-                {STATUS_OPTIONS.map((option) => (
-                  <SelectItem key={option.value} value={option.value}>
-                    <span className="inline-flex items-center gap-2">
-                      <span
-                        className="size-3 rounded-full"
-                        style={{ backgroundColor: STATUS_COLORS[option.value] }}
-                      />
-                      <span>{option.label}</span>
-                    </span>
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-
-          <div className="flex items-center justify-end gap-2">
-            <Button variant="secondary" onClick={() => setStatusPickerOpen(false)} disabled={statusSaving}>
-              Cancel
-            </Button>
-            <Button
-              onClick={handleBulkStatusUpdate}
-              disabled={statusSaving || selectedTcItems.length === 0}
-            >
-              {statusSaving ? 'Updating…' : 'Update Status'}
-            </Button>
-          </div>
-        </div>
       </Modal>
 
       <GenerateFromJiraModal
@@ -1309,87 +1066,6 @@ export default function ProjectTree({ folders, testCases, projectId, testSuiteId
           </div>
         )}
       </Modal>
-    </div>
-  );
-}
-
-function flattenForPicker(folders: Folder[], depth: number): { folder: Folder; depth: number }[] {
-  return folders.flatMap(f => [{ folder: f, depth }, ...flattenForPicker(f.children ?? [], depth + 1)]);
-}
-
-function FolderPicker({
-  projectId,
-  saving,
-  onConfirm,
-  onCancel,
-}: {
-  projectId: number;
-  saving: boolean;
-  onConfirm: (folderId: number) => void;
-  onCancel: () => void;
-}) {
-  const [flatFolders, setFlatFolders] = useState<{ folder: Folder; depth: number }[]>([]);
-  const [selected, setSelected] = useState<number | null>(null);
-  const [loading, setLoading] = useState(true);
-
-  useEffect(() => {
-    foldersApi.getTree(projectId).then(res => {
-      setFlatFolders(flattenForPicker(res.data, 0));
-      setLoading(false);
-    });
-  }, [projectId]);
-
-  return (
-    <div className="flex flex-col gap-4">
-      {loading ? (
-        <div className="py-8 text-center text-sm text-[var(--muted-foreground)]">Loading folders…</div>
-      ) : (
-        <div className="border border-[var(--border)] rounded-lg overflow-hidden max-h-72 overflow-y-auto">
-          {flatFolders.length === 0 && (
-            <div className="py-6 text-center text-sm text-[var(--muted-foreground)]">No folders available.</div>
-          )}
-          {flatFolders.map(({ folder, depth }) => (
-            <button
-              key={folder.id}
-              type="button"
-              onClick={() => setSelected(folder.id)}
-              className={cn(
-                'w-full flex items-center gap-2 px-3 py-2 text-sm text-left transition-colors',
-                selected === folder.id
-                  ? 'bg-[#f54e00]/10 text-[#f54e00]'
-                  : 'hover:bg-[#ebeae5] text-[#26251e]',
-              )}
-              style={{ paddingLeft: `${12 + depth * 16}px` }}
-            >
-              <svg
-                className={cn('w-4 h-4 shrink-0', selected === folder.id ? 'text-[#f54e00]' : 'text-[#c08532]')}
-                fill="currentColor"
-                viewBox="0 0 20 20"
-              >
-                <path d="M2 6a2 2 0 012-2h5l2 2h5a2 2 0 012 2v6a2 2 0 01-2 2H4a2 2 0 01-2-2V6z" />
-              </svg>
-              <span className="truncate">{folder.name}</span>
-            </button>
-          ))}
-        </div>
-      )}
-      <div className="flex justify-end gap-2">
-        <button
-          type="button"
-          onClick={onCancel}
-          className="px-3 py-1.5 text-sm rounded-md border border-[var(--border)] text-[var(--foreground)] hover:bg-[var(--surface-300)]"
-        >
-          Cancel
-        </button>
-        <button
-          type="button"
-          onClick={() => selected !== null && onConfirm(selected)}
-          disabled={selected === null || saving}
-          className="px-3 py-1.5 text-sm rounded-md bg-[var(--primary)] text-[var(--primary-foreground)] hover:text-[var(--destructive)] disabled:opacity-50"
-        >
-          {saving ? 'Moving…' : 'Move here'}
-        </button>
-      </div>
     </div>
   );
 }
