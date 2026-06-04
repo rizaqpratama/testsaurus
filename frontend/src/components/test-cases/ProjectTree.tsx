@@ -3,7 +3,7 @@
 import { useState, useRef, useCallback, useEffect } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { ChevronLeft, FolderPlus, Sparkles, Circle, Bot, Wrench, Ban, HelpCircle } from 'lucide-react';
+import { ChevronLeft, FolderPlus, Sparkles, Circle, Bot, Wrench, Ban, HelpCircle, AlertTriangle, ArrowDown, ArrowUp, Minus } from 'lucide-react';
 import type { Folder, TestCase } from '@/types';
 import Modal from '@/components/ui/Modal';
 import Badge from '@/components/ui/Badge';
@@ -88,6 +88,13 @@ const BULK_COVERAGE_OPTIONS = [
   { value: 'modified', label: 'Modified', icon: Wrench },
   { value: 'skipped', label: 'Skipped', icon: Ban },
   { value: 'other', label: 'Other', icon: HelpCircle },
+] as const;
+
+const BULK_PRIORITY_OPTIONS = [
+  { value: 'low', label: 'Low', icon: ArrowDown },
+  { value: 'medium', label: 'Medium', icon: Minus },
+  { value: 'high', label: 'High', icon: ArrowUp },
+  { value: 'critical', label: 'Critical', icon: AlertTriangle },
 ] as const;
 
 /** Collect @tag names from lines immediately above `endIdx` (stops at first non-tag/non-blank line). */
@@ -751,6 +758,9 @@ export default function ProjectTree({ folders, testCases, projectId, testSuiteId
   const [coveragePickerOpen, setCoveragePickerOpen] = useState(false);
   const [coverageSaving, setCoverageSaving] = useState(false);
   const [coverageValue, setCoverageValue] = useState<'manual' | 'auto' | 'modified' | 'skipped' | 'other'>('manual');
+  const [priorityPickerOpen, setPriorityPickerOpen] = useState(false);
+  const [prioritySaving, setPrioritySaving] = useState(false);
+  const [priorityValue, setPriorityValue] = useState<'low' | 'medium' | 'high' | 'critical'>('medium');
 
   const tcMap = new Map<number, TestCase[]>();
   for (const tc of testCases) {
@@ -867,6 +877,7 @@ export default function ProjectTree({ folders, testCases, projectId, testSuiteId
 
   const selectedTcItems = [...selectedItems.values()].filter((item) => item.type === 'tc');
   const selectedCoverageOption = BULK_COVERAGE_OPTIONS.find((o) => o.value === coverageValue) ?? BULK_COVERAGE_OPTIONS[0];
+  const selectedPriorityOption = BULK_PRIORITY_OPTIONS.find((o) => o.value === priorityValue) ?? BULK_PRIORITY_OPTIONS[1];
 
   const handleBulkCoverageUpdate = useCallback(async () => {
     if (selectedTcItems.length === 0) return;
@@ -882,6 +893,24 @@ export default function ProjectTree({ folders, testCases, projectId, testSuiteId
       setCoverageSaving(false);
     }
   }, [coverageValue, onRefresh, selectedTcItems]);
+
+  const handleBulkPriorityUpdate = useCallback(async () => {
+    if (selectedTcItems.length === 0) return;
+    setPrioritySaving(true);
+    try {
+      for (const item of selectedTcItems) {
+        await testCasesApi.update(item.id, { priority: priorityValue });
+      }
+      setPriorityPickerOpen(false);
+      setSelectedItems(new Map());
+      onRefresh();
+    } catch (err) {
+      console.error('Bulk priority update failed:', err);
+      setPriorityPickerOpen(false);
+    } finally {
+      setPrioritySaving(false);
+    }
+  }, [priorityValue, onRefresh, selectedTcItems]);
 
   return (
     <div className="flex flex-col">
@@ -1003,6 +1032,16 @@ export default function ProjectTree({ folders, testCases, projectId, testSuiteId
           <Button
             size="xs"
             variant="outline"
+            onClick={() => setPriorityPickerOpen(true)}
+            disabled={selectedTcItems.length === 0}
+            title={selectedTcItems.length === 0 ? 'Select at least one test case' : undefined}
+          >
+            <AlertTriangle className="size-3.5" />
+            Priority…
+          </Button>
+          <Button
+            size="xs"
+            variant="outline"
             onClick={() => setCoveragePickerOpen(true)}
             disabled={selectedTcItems.length === 0}
             title={selectedTcItems.length === 0 ? 'Select at least one test case' : undefined}
@@ -1088,6 +1127,46 @@ export default function ProjectTree({ folders, testCases, projectId, testSuiteId
             <Button variant="secondary" onClick={() => setCoveragePickerOpen(false)} disabled={coverageSaving}>Cancel</Button>
             <Button onClick={handleBulkCoverageUpdate} disabled={coverageSaving || selectedTcItems.length === 0}>
               {coverageSaving ? 'Updating…' : 'Update Coverage'}
+            </Button>
+          </div>
+        </div>
+      </Modal>
+
+      <Modal
+        open={priorityPickerOpen}
+        onClose={() => setPriorityPickerOpen(false)}
+        title={`Set priority for ${selectedTcItems.length} test case${selectedTcItems.length !== 1 ? 's' : ''}`}
+        size="sm"
+      >
+        <div className="flex flex-col gap-4">
+          <div className="flex flex-col gap-1">
+            <label className="text-[var(--title-sm)] font-semibold leading-[1.4] text-[var(--ink)]">Priority</label>
+            <Select value={priorityValue} onValueChange={(value) => setPriorityValue(value as any)}>
+              <SelectTrigger className="h-9 w-full bg-[var(--background)]">
+                <SelectValue>
+                  <span className="inline-flex items-center gap-2">
+                    <selectedPriorityOption.icon className="size-4 text-[var(--muted-foreground)]" />
+                    <span>{selectedPriorityOption.label}</span>
+                  </span>
+                </SelectValue>
+              </SelectTrigger>
+              <SelectContent position="popper" align="start">
+                {BULK_PRIORITY_OPTIONS.map((option) => (
+                  <SelectItem key={option.value} value={option.value}>
+                    <span className="inline-flex items-center gap-2">
+                      <option.icon className="size-4 text-[var(--muted-foreground)]" />
+                      <span>{option.label}</span>
+                    </span>
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+
+          <div className="flex items-center justify-end gap-2">
+            <Button variant="secondary" onClick={() => setPriorityPickerOpen(false)} disabled={prioritySaving}>Cancel</Button>
+            <Button onClick={handleBulkPriorityUpdate} disabled={prioritySaving || selectedTcItems.length === 0}>
+              {prioritySaving ? 'Updating…' : 'Update Priority'}
             </Button>
           </div>
         </div>
