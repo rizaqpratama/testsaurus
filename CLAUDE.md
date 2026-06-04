@@ -111,3 +111,14 @@ Key actions: `openModal`, `closeModal`, `refreshProjects`, `setCurrentUser`, `se
 Exports: `Project`, `Folder`, `Tag`, `MetadataItem`, `TestCase`, `TestCaseStatus`, `TestCasePriority`, `TestRun`, `TestRunItem`, `TestRunArtifact`, `ExecutionStatus`, `StepStatus`, `ProjectStats`, `ApiResponse<T>`, `PaginatedResponse<T>`.
 
 Available in frontend as `import type { X } from '@/types'`.
+
+### Additional Frontend Dependencies
+
+- **UI primitives**: `@base-ui/react`, `radix-ui`
+- **Styling**: `tailwind-merge`, `clsx`, `class-variance-authority`, `@tailwindcss/typography`
+- **Code editor**: CodeMirror 6 (`@codemirror/*`)
+- **Markdown**: `react-markdown`, `remark-gfm`
+- **Analytics**: `posthog-js`
+- **S3/file handling**: `jszip`
+- **Icons**: `lucide-react`
+- **shadcn v4**: managed via `shadcn` CLI

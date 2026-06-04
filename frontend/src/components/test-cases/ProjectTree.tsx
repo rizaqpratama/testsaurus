@@ -764,6 +764,7 @@ export default function ProjectTree({ folders, testCases, projectId, testSuiteId
   const [statusPickerOpen, setStatusPickerOpen] = useState(false);
   const [statusValue, setStatusValue] = useState('draft');
   const [statusSaving, setStatusSaving] = useState(false);
+  const [statusUpdateSuccess, setStatusUpdateSuccess] = useState(false);
 
   const tcMap = new Map<number, TestCase[]>();
   for (const tc of testCases) {
@@ -924,10 +925,11 @@ export default function ProjectTree({ folders, testCases, projectId, testSuiteId
       }
       setStatusPickerOpen(false);
       setSelectedItems(new Map());
+      setStatusUpdateSuccess(true);
+      setTimeout(() => setStatusUpdateSuccess(false), 2000);
       onRefresh();
     } catch (err) {
       console.error('Bulk status update failed:', err);
-      setStatusPickerOpen(false);
     } finally {
       setStatusSaving(false);
     }
@@ -1037,8 +1039,17 @@ export default function ProjectTree({ folders, testCases, projectId, testSuiteId
       {/* Selection bar */}
       {selectedItems.size > 0 && (
         <div className="sticky bottom-0 z-20 flex items-center gap-3 px-3 py-2 bg-[var(--surface-300)]/85 backdrop-blur-sm border-t border-[var(--border-medium)] rounded-b-lg mt-1 shadow-[0_-8px_20px_rgba(0,0,0,0.08)]">
-          <span className="text-sm font-medium text-[var(--accent)] flex-1">
-            {selectedItems.size} item{selectedItems.size !== 1 ? 's' : ''} selected
+          <span className="text-sm font-medium text-[var(--accent)] flex-1 flex items-center gap-2">
+            {statusUpdateSuccess ? (
+              <>
+                <svg className="w-4 h-4 text-[#1f8a65]" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
+                </svg>
+                Updated!
+              </>
+            ) : (
+              `${selectedItems.size} item${selectedItems.size !== 1 ? 's' : ''} selected`
+            )}
           </span>
           <Button
             size="xs"

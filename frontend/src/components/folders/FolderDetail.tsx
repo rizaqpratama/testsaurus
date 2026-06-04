@@ -251,6 +251,7 @@ export default function FolderDetail({ folder, testCases, projectId, onFolderUpd
   const importRef = useRef<HTMLInputElement>(null);
   const dropdownRef = useRef<HTMLDivElement>(null);
   const openModal = useAppStore((s) => s.openModal);
+  const refreshFolders = useAppStore((s) => s.refreshFolders);
   const [importing, setImporting] = useState(false);
   const [importResult, setImportResult] = useState<{ created: number; backgroundUpdated: boolean } | null>(null);
   const [actionsOpen, setActionsOpen] = useState(false);
@@ -262,8 +263,9 @@ export default function FolderDetail({ folder, testCases, projectId, onFolderUpd
   const [prioritySaving, setPrioritySaving] = useState(false);
   const [priorityValue, setPriorityValue] = useState<'low' | 'medium' | 'high' | 'critical'>('medium');
   const [statusPickerOpen, setStatusPickerOpen] = useState(false);
-  const [statusValue, setStatusValue] = useState('draft');
+  const [statusValue, setStatusValue] = useState<'draft' | 'active' | 'deprecated'>('draft');
   const [statusSaving, setStatusSaving] = useState(false);
+  const [statusUpdateSuccess, setStatusUpdateSuccess] = useState(false);
 
   const selectedPriorityOption = PRIORITY_OPTIONS.find((o) => o.value === priorityValue) ?? PRIORITY_OPTIONS[1];
 
@@ -288,6 +290,7 @@ export default function FolderDetail({ folder, testCases, projectId, onFolderUpd
       setPriorityPickerOpen(false);
       clearSelected();
       router.refresh();
+      refreshFolders();
     } catch (err) {
       console.error('Bulk priority update failed:', err);
       setPriorityPickerOpen(false);
@@ -307,7 +310,10 @@ export default function FolderDetail({ folder, testCases, projectId, onFolderUpd
       );
       setStatusPickerOpen(false);
       clearSelected();
+      setStatusUpdateSuccess(true);
+      setTimeout(() => setStatusUpdateSuccess(false), 2000);
       router.refresh();
+      refreshFolders();
     } catch (err) {
       console.error('Bulk status update failed:', err);
       setStatusPickerOpen(false);
@@ -610,9 +616,13 @@ export default function FolderDetail({ folder, testCases, projectId, onFolderUpd
 
       {selectedIds.size > 0 && (
         <div className="sticky bottom-0 z-20 flex items-center gap-3 px-3 py-2 bg-[var(--surface-300)]/85 backdrop-blur-sm border-t border-[var(--border-medium)] rounded-b-lg mt-1 shadow-[0_-8px_20px_rgba(0,0,0,0.08)]">
-          <span className="text-sm font-medium text-[var(--accent)] flex-1">
-            {selectedIds.size} test case{selectedIds.size !== 1 ? 's' : ''} selected
-          </span>
+          {statusUpdateSuccess ? (
+            <span className="text-sm font-medium text-[var(--success)] flex-1">Updated!</span>
+          ) : (
+            <span className="text-sm font-medium text-[var(--accent)] flex-1">
+              {selectedIds.size} test case{selectedIds.size !== 1 ? 's' : ''} selected
+            </span>
+          )}
           <Button
             size="xs"
             variant="outline"

@@ -41,7 +41,7 @@ import { TestSuite } from '../test-suites/test-suite.entity';
           port: config.get<number>('DB_PORT', 5432),
           username: config.get('DB_USERNAME', 'testsaurus_dev'),
           password: config.get('DB_PASSWORD', 'testsaurus_dev'),
-          database: config.get('DB_NAME', 'testsaurus'),
+          database: config.get('DB_NAME', 'testsaurus_master'),
           entities: [Project, Folder, TestCase, TestCaseMetadata, Tag, TestRun, TestRunItem, TestRunArtifact, User, ProjectMember, Role, GenerationProfile, KnowledgeDocument, AiChatSession, AiChatMessage, AiChatFeedback, AuditLog, ProjectBackup, CucumberMigrationSkip, PromptVersion, PromptBlock, ApiKey, Schedule, ScheduleExecution, TestSuite],
           migrations: isProduction
             ? [join(process.cwd(), 'dist/src/database/migrations/*.js')]
