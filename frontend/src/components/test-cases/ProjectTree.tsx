@@ -27,6 +27,12 @@ import { PRIORITY_OPTIONS } from '@/lib/priority-options';
 import type { Tag } from '@/types';
 import { useAppStore } from '@/store';
 
+const STATUS_OPTIONS = [
+  { value: 'draft', label: 'Draft', icon: Circle },
+  { value: 'active', label: 'Active', icon: Circle },
+  { value: 'deprecated', label: 'Deprecated', icon: Circle },
+] as const;
+
 interface SelectionInfo {
   type: 'folder' | 'tc';
   id: number;
@@ -751,10 +757,13 @@ export default function ProjectTree({ folders, testCases, projectId, testSuiteId
   const [bulkDeleting, setBulkDeleting] = useState(false);
   const [coveragePickerOpen, setCoveragePickerOpen] = useState(false);
   const [coverageSaving, setCoverageSaving] = useState(false);
-  const [coverageValue, setCoverageValue] = useState<'manual' | 'auto' | 'modified' | 'skipped' | 'other'>('manual');
+  const [coverageValue, setCoverageValue] = useState('manual');
   const [priorityPickerOpen, setPriorityPickerOpen] = useState(false);
-  const [prioritySaving, setPrioritySaving] = useState(false);
   const [priorityValue, setPriorityValue] = useState<'low' | 'medium' | 'high' | 'critical'>('medium');
+  const [prioritySaving, setPrioritySaving] = useState(false);
+  const [statusPickerOpen, setStatusPickerOpen] = useState(false);
+  const [statusValue, setStatusValue] = useState('draft');
+  const [statusSaving, setStatusSaving] = useState(false);
 
   const tcMap = new Map<number, TestCase[]>();
   for (const tc of testCases) {
@@ -906,6 +915,24 @@ export default function ProjectTree({ folders, testCases, projectId, testSuiteId
     }
   }, [priorityValue, onRefresh, selectedTcItems]);
 
+  const handleBulkStatusUpdate = useCallback(async () => {
+    if (selectedTcItems.length === 0) return;
+    setStatusSaving(true);
+    try {
+      for (const item of selectedTcItems) {
+        await testCasesApi.update(item.id, { status: statusValue as 'draft' | 'active' | 'deprecated' });
+      }
+      setStatusPickerOpen(false);
+      setSelectedItems(new Map());
+      onRefresh();
+    } catch (err) {
+      console.error('Bulk status update failed:', err);
+      setStatusPickerOpen(false);
+    } finally {
+      setStatusSaving(false);
+    }
+  }, [statusValue, onRefresh, selectedTcItems]);
+
   return (
     <div className="flex flex-col">
       {/* Tree header */}
@@ -1044,6 +1071,16 @@ export default function ProjectTree({ folders, testCases, projectId, testSuiteId
           </Button>
           <Button
             size="xs"
+            variant="outline"
+            onClick={() => setStatusPickerOpen(true)}
+            disabled={selectedTcItems.length === 0}
+            title={selectedTcItems.length === 0 ? 'Select at least one test case' : undefined}
+          >
+            <Circle className="size-3.5" />
+            Status…
+          </Button>
+          <Button
+            size="xs"
             variant="destructive"
             onClick={() => setBulkDeleteConfirmOpen(true)}
           >
@@ -1161,6 +1198,57 @@ export default function ProjectTree({ folders, testCases, projectId, testSuiteId
             <Button variant="secondary" onClick={() => setPriorityPickerOpen(false)} disabled={prioritySaving}>Cancel</Button>
             <Button onClick={handleBulkPriorityUpdate} disabled={prioritySaving || selectedTcItems.length === 0}>
               {prioritySaving ? 'Updating…' : 'Update Priority'}
+            </Button>
+          </div>
+        </div>
+      </Modal>
+
+      <Modal
+        open={statusPickerOpen}
+        onClose={() => setStatusPickerOpen(false)}
+        title={`Set status for ${selectedTcItems.length} test case${selectedTcItems.length !== 1 ? 's' : ''}`}
+        size="sm"
+      >
+        <div className="flex flex-col gap-4">
+          <div className="flex flex-col gap-1">
+            <label className="text-[var(--title-sm)] font-semibold leading-[1.4] text-[var(--ink)]">Status</label>
+            <Select value={statusValue} onValueChange={(value) => setStatusValue(value as any)}>
+              <SelectTrigger className="h-9 w-full bg-[var(--background)]">
+                <SelectValue>
+                  <span className="inline-flex items-center gap-2">
+                    <span
+                      className="size-3 rounded-full"
+                      style={{ backgroundColor: STATUS_COLORS[statusValue] }}
+                    />
+                    <span className="capitalize">{statusValue}</span>
+                  </span>
+                </SelectValue>
+              </SelectTrigger>
+              <SelectContent position="popper" align="start">
+                {STATUS_OPTIONS.map((option) => (
+                  <SelectItem key={option.value} value={option.value}>
+                    <span className="inline-flex items-center gap-2">
+                      <span
+                        className="size-3 rounded-full"
+                        style={{ backgroundColor: STATUS_COLORS[option.value] }}
+                      />
+                      <span>{option.label}</span>
+                    </span>
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+
+          <div className="flex items-center justify-end gap-2">
+            <Button variant="secondary" onClick={() => setStatusPickerOpen(false)} disabled={statusSaving}>
+              Cancel
+            </Button>
+            <Button
+              onClick={handleBulkStatusUpdate}
+              disabled={statusSaving || selectedTcItems.length === 0}
+            >
+              {statusSaving ? 'Updating…' : 'Update Status'}
             </Button>
           </div>
         </div>
