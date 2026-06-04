@@ -5,6 +5,7 @@ import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import ReactMarkdown from 'react-markdown';
+import { AlertTriangle, ArrowDown, ArrowUp, Minus } from 'lucide-react';
 import type { Folder, TestCase } from '@/types';
 import { foldersApi } from '@/lib/api/folders';
 import { testCasesApi } from '@/lib/api/test-cases';
@@ -14,6 +15,14 @@ import { parseFeatureFile } from '@/lib/gherkin';
 import Badge from '@/components/ui/Badge';
 import Button from '@/components/ui/Button';
 import Modal from '@/components/ui/Modal';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/Select';
+import { cn } from '@/lib/cn';
 import { useAppStore } from '@/store';
 
 const GherkinEditor = dynamic(() => import('@/components/editor/GherkinEditor'), { ssr: false });
@@ -46,6 +55,13 @@ const AUTOMATION_COVERAGE_COLORS: Record<string, string> = {
   skipped: '#a09e96',
   other: '#8d8a7d',
 };
+
+const BULK_PRIORITY_OPTIONS = [
+  { value: 'low', label: 'Low', icon: ArrowDown },
+  { value: 'medium', label: 'Medium', icon: Minus },
+  { value: 'high', label: 'High', icon: ArrowUp },
+  { value: 'critical', label: 'Critical', icon: AlertTriangle },
+] as const;
 
 interface FolderDetailProps {
   folder: Folder;
@@ -247,6 +263,41 @@ export default function FolderDetail({ folder, testCases, projectId, onFolderUpd
   const [importDialogOpen, setImportDialogOpen] = useState(false);
   const [importError, setImportError] = useState<string | null>(null);
   const [actors, setActors] = useState<EntityActors | null>(null);
+  const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set());
+  const [priorityPickerOpen, setPriorityPickerOpen] = useState(false);
+  const [prioritySaving, setPrioritySaving] = useState(false);
+  const [priorityValue, setPriorityValue] = useState<'low' | 'medium' | 'high' | 'critical'>('medium');
+
+  const selectedPriorityOption = BULK_PRIORITY_OPTIONS.find((o) => o.value === priorityValue) ?? BULK_PRIORITY_OPTIONS[1];
+
+  const toggleSelected = (id: number) => {
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  };
+
+  const clearSelected = () => setSelectedIds(new Set());
+
+  const handleBulkPriorityUpdate = async () => {
+    if (selectedIds.size === 0) return;
+    setPrioritySaving(true);
+    try {
+      for (const id of selectedIds) {
+        await testCasesApi.update(id, { priority: priorityValue });
+      }
+      setPriorityPickerOpen(false);
+      clearSelected();
+      router.refresh();
+    } catch (err) {
+      console.error('Bulk priority update failed:', err);
+      setPriorityPickerOpen(false);
+    } finally {
+      setPrioritySaving(false);
+    }
+  };
 
   useEffect(() => {
     auditLogsApi.getEntityActors(projectId, 'Folder', folder.id).then((r) => setActors(r.data)).catch(() => {});
@@ -489,34 +540,79 @@ export default function FolderDetail({ folder, testCases, projectId, onFolderUpd
         ) : (
           <div className="flex flex-col divide-y divide-[var(--border)] border border-[var(--border)] rounded-lg overflow-hidden">
             {testCases.map((tc) => (
-              <Link
+              <div
                 key={tc.id}
-                href={`/projects/${projectId}/test-cases/${tc.id}`}
-                className="flex items-center gap-3 px-4 py-2.5 bg-[var(--surface-100)] hover:bg-[var(--surface-300)] transition-colors"
+                className="flex items-center gap-3 px-4 py-2.5 bg-[var(--surface-100)] hover:bg-[var(--surface-300)] transition-colors group"
               >
-                <span className="font-mono text-xs text-[var(--muted-foreground)] shrink-0 w-14">
-                  {tc.refId ?? `TC-${tc.id}`}
-                </span>
-                <span className="flex-1 text-sm text-[var(--foreground)] truncate">{tc.title}</span>
-                <div className="flex items-center gap-2 shrink-0">
-                  {tc.tags?.slice(0, 2).map((tag) => (
-                    <Badge key={tag.id} label={tag.name} color={tag.color} />
-                  ))}
-                  <Badge
-                    label={AUTOMATION_COVERAGE_LABELS[tc.automationTestCoverage] ?? 'Other'}
-                    color={AUTOMATION_COVERAGE_COLORS[tc.automationTestCoverage] ?? AUTOMATION_COVERAGE_COLORS.other}
-                  />
-                  <Badge label={tc.priority} color={PRIORITY_COLORS[tc.priority]} />
-                  <Badge label={tc.status} color={STATUS_COLORS[tc.status]} />
-                  <span className="text-xs text-[var(--muted-foreground)] w-20 text-right">
-                    {new Date(tc.updatedAt).toLocaleDateString()}
+                <button
+                  type="button"
+                  title={selectedIds.has(tc.id) ? 'Deselect' : 'Select'}
+                  onClick={(e) => { e.preventDefault(); e.stopPropagation(); toggleSelected(tc.id); }}
+                  className={cn(
+                    'shrink-0 w-4 h-4 rounded border flex items-center justify-center transition-colors',
+                    selectedIds.has(tc.id)
+                      ? 'border-[var(--accent)] bg-[var(--accent)]'
+                      : 'border-[var(--border-medium)] bg-[var(--surface-100)] opacity-0 group-hover:opacity-100',
+                  )}
+                >
+                  {selectedIds.has(tc.id) && (
+                    <svg className="w-2.5 h-2.5 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={3} d="M5 13l4 4L19 7" />
+                    </svg>
+                  )}
+                </button>
+
+                <Link
+                  href={`/projects/${projectId}/test-cases/${tc.id}`}
+                  className="flex items-center gap-3 flex-1 min-w-0"
+                >
+                  <span className="font-mono text-xs text-[var(--muted-foreground)] shrink-0 w-14">
+                    {tc.refId ?? `TC-${tc.id}`}
                   </span>
-                </div>
-              </Link>
+                  <span className="flex-1 text-sm text-[var(--foreground)] truncate">{tc.title}</span>
+                  <div className="flex items-center gap-2 shrink-0">
+                    {tc.tags?.slice(0, 2).map((tag) => (
+                      <Badge key={tag.id} label={tag.name} color={tag.color} />
+                    ))}
+                    <Badge
+                      label={AUTOMATION_COVERAGE_LABELS[tc.automationTestCoverage] ?? 'Other'}
+                      color={AUTOMATION_COVERAGE_COLORS[tc.automationTestCoverage] ?? AUTOMATION_COVERAGE_COLORS.other}
+                    />
+                    <Badge label={tc.priority} color={PRIORITY_COLORS[tc.priority]} />
+                    <Badge label={tc.status} color={STATUS_COLORS[tc.status]} />
+                    <span className="text-xs text-[var(--muted-foreground)] w-20 text-right">
+                      {new Date(tc.updatedAt).toLocaleDateString()}
+                    </span>
+                  </div>
+                </Link>
+              </div>
             ))}
           </div>
         )}
       </div>
+
+      {selectedIds.size > 0 && (
+        <div className="sticky bottom-0 z-20 flex items-center gap-3 px-3 py-2 bg-[var(--surface-300)]/85 backdrop-blur-sm border-t border-[var(--border-medium)] rounded-b-lg mt-1 shadow-[0_-8px_20px_rgba(0,0,0,0.08)]">
+          <span className="text-sm font-medium text-[var(--accent)] flex-1">
+            {selectedIds.size} test case{selectedIds.size !== 1 ? 's' : ''} selected
+          </span>
+          <Button
+            size="xs"
+            variant="outline"
+            onClick={() => setPriorityPickerOpen(true)}
+          >
+            <AlertTriangle className="size-3.5" />
+            Priority…
+          </Button>
+          <button
+            type="button"
+            onClick={clearSelected}
+            className="text-xs text-[var(--accent)] hover:text-[var(--destructive)]"
+          >
+            Clear
+          </button>
+        </div>
+      )}
 
       <Modal
         open={importDialogOpen && importResult !== null}
@@ -558,6 +654,46 @@ export default function FolderDetail({ folder, testCases, projectId, onFolderUpd
             </div>
           </div>
         )}
+      </Modal>
+
+      <Modal
+        open={priorityPickerOpen}
+        onClose={() => setPriorityPickerOpen(false)}
+        title={`Set priority for ${selectedIds.size} test case${selectedIds.size !== 1 ? 's' : ''}`}
+        size="sm"
+      >
+        <div className="flex flex-col gap-4">
+          <div className="flex flex-col gap-1">
+            <label className="text-[var(--title-sm)] font-semibold leading-[1.4] text-[var(--ink)]">Priority</label>
+            <Select value={priorityValue} onValueChange={(value) => setPriorityValue(value as any)}>
+              <SelectTrigger className="h-9 w-full bg-[var(--background)]">
+                <SelectValue>
+                  <span className="inline-flex items-center gap-2">
+                    <selectedPriorityOption.icon className="size-4 text-[var(--muted-foreground)]" />
+                    <span>{selectedPriorityOption.label}</span>
+                  </span>
+                </SelectValue>
+              </SelectTrigger>
+              <SelectContent position="popper" align="start">
+                {BULK_PRIORITY_OPTIONS.map((option) => (
+                  <SelectItem key={option.value} value={option.value}>
+                    <span className="inline-flex items-center gap-2">
+                      <option.icon className="size-4 text-[var(--muted-foreground)]" />
+                      <span>{option.label}</span>
+                    </span>
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+
+          <div className="flex items-center justify-end gap-2">
+            <Button variant="secondary" onClick={() => setPriorityPickerOpen(false)} disabled={prioritySaving}>Cancel</Button>
+            <Button onClick={handleBulkPriorityUpdate} disabled={prioritySaving || selectedIds.size === 0}>
+              {prioritySaving ? 'Updating…' : 'Update Priority'}
+            </Button>
+          </div>
+        </div>
       </Modal>
     </div>
   );
