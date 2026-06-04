@@ -5,7 +5,6 @@ import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import ReactMarkdown from 'react-markdown';
-import { AlertTriangle, Circle } from 'lucide-react';
 import type { Folder, TestCase } from '@/types';
 import { foldersApi } from '@/lib/api/folders';
 import { testCasesApi } from '@/lib/api/test-cases';
@@ -15,15 +14,8 @@ import { parseFeatureFile } from '@/lib/gherkin';
 import Badge from '@/components/ui/Badge';
 import Button from '@/components/ui/Button';
 import Modal from '@/components/ui/Modal';
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/Select';
+import BulkActionBar from '@/components/test-cases/BulkActionBar';
 import { cn } from '@/lib/cn';
-import { PRIORITY_OPTIONS } from '@/lib/priority-options';
 import { useAppStore } from '@/store';
 
 const GherkinEditor = dynamic(() => import('@/components/editor/GherkinEditor'), { ssr: false });
@@ -259,15 +251,6 @@ export default function FolderDetail({ folder, testCases, projectId, onFolderUpd
   const [importError, setImportError] = useState<string | null>(null);
   const [actors, setActors] = useState<EntityActors | null>(null);
   const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set());
-  const [priorityPickerOpen, setPriorityPickerOpen] = useState(false);
-  const [prioritySaving, setPrioritySaving] = useState(false);
-  const [priorityValue, setPriorityValue] = useState<'low' | 'medium' | 'high' | 'critical'>('medium');
-  const [statusPickerOpen, setStatusPickerOpen] = useState(false);
-  const [statusValue, setStatusValue] = useState<'draft' | 'active' | 'deprecated'>('draft');
-  const [statusSaving, setStatusSaving] = useState(false);
-  const [statusUpdateSuccess, setStatusUpdateSuccess] = useState(false);
-
-  const selectedPriorityOption = PRIORITY_OPTIONS.find((o) => o.value === priorityValue) ?? PRIORITY_OPTIONS[1];
 
   const toggleSelected = (id: number) => {
     setSelectedIds((prev) => {
@@ -279,48 +262,6 @@ export default function FolderDetail({ folder, testCases, projectId, onFolderUpd
   };
 
   const clearSelected = () => setSelectedIds(new Set());
-
-  const handleBulkPriorityUpdate = async () => {
-    if (selectedIds.size === 0) return;
-    setPrioritySaving(true);
-    try {
-      for (const id of selectedIds) {
-        await testCasesApi.update(id, { priority: priorityValue });
-      }
-      setPriorityPickerOpen(false);
-      clearSelected();
-      router.refresh();
-      refreshFolders();
-    } catch (err) {
-      console.error('Bulk priority update failed:', err);
-      setPriorityPickerOpen(false);
-    } finally {
-      setPrioritySaving(false);
-    }
-  };
-
-  const handleBulkStatusUpdate = async () => {
-    if (selectedIds.size === 0) return;
-    setStatusSaving(true);
-    try {
-      await Promise.all(
-        [...selectedIds].map((id) =>
-          testCasesApi.update(id, { status: statusValue as 'draft' | 'active' | 'deprecated' })
-        )
-      );
-      setStatusPickerOpen(false);
-      clearSelected();
-      setStatusUpdateSuccess(true);
-      setTimeout(() => setStatusUpdateSuccess(false), 2000);
-      router.refresh();
-      refreshFolders();
-    } catch (err) {
-      console.error('Bulk status update failed:', err);
-      setStatusPickerOpen(false);
-    } finally {
-      setStatusSaving(false);
-    }
-  };
 
   useEffect(() => {
     auditLogsApi.getEntityActors(projectId, 'Folder', folder.id).then((r) => setActors(r.data)).catch(() => {});
@@ -614,40 +555,16 @@ export default function FolderDetail({ folder, testCases, projectId, onFolderUpd
         )}
       </div>
 
-      {selectedIds.size > 0 && (
-        <div className="sticky bottom-0 z-20 flex items-center gap-3 px-3 py-2 bg-[var(--surface-300)]/85 backdrop-blur-sm border-t border-[var(--border-medium)] rounded-b-lg mt-1 shadow-[0_-8px_20px_rgba(0,0,0,0.08)]">
-          {statusUpdateSuccess ? (
-            <span className="text-sm font-medium text-[var(--success)] flex-1">Updated!</span>
-          ) : (
-            <span className="text-sm font-medium text-[var(--accent)] flex-1">
-              {selectedIds.size} test case{selectedIds.size !== 1 ? 's' : ''} selected
-            </span>
-          )}
-          <Button
-            size="xs"
-            variant="outline"
-            onClick={() => setPriorityPickerOpen(true)}
-          >
-            <AlertTriangle className="size-3.5" />
-            Priority…
-          </Button>
-          <Button
-            size="xs"
-            variant="outline"
-            onClick={() => setStatusPickerOpen(true)}
-          >
-            <Circle className="size-3.5" />
-            Status…
-          </Button>
-          <button
-            type="button"
-            onClick={clearSelected}
-            className="text-xs text-[var(--accent)] hover:text-[var(--destructive)]"
-          >
-            Clear
-          </button>
-        </div>
-      )}
+      <BulkActionBar
+        selectedIds={selectedIds}
+        onClear={clearSelected}
+        onRefresh={() => {
+          router.refresh();
+          refreshFolders();
+        }}
+        projectId={projectId}
+        excludeFolderId={folder.id}
+      />
 
       <Modal
         open={importDialogOpen && importResult !== null}
@@ -689,98 +606,6 @@ export default function FolderDetail({ folder, testCases, projectId, onFolderUpd
             </div>
           </div>
         )}
-      </Modal>
-
-      <Modal
-        open={priorityPickerOpen}
-        onClose={() => setPriorityPickerOpen(false)}
-        title={`Set priority for ${selectedIds.size} test case${selectedIds.size !== 1 ? 's' : ''}`}
-        size="sm"
-      >
-        <div className="flex flex-col gap-4">
-          <div className="flex flex-col gap-1">
-            <label className="text-[var(--title-sm)] font-semibold leading-[1.4] text-[var(--ink)]">Priority</label>
-            <Select value={priorityValue} onValueChange={(value) => setPriorityValue(value as any)}>
-              <SelectTrigger className="h-9 w-full bg-[var(--background)]">
-                <SelectValue>
-                  <span className="inline-flex items-center gap-2">
-                    <selectedPriorityOption.icon className="size-4 text-[var(--muted-foreground)]" />
-                    <span>{selectedPriorityOption.label}</span>
-                  </span>
-                </SelectValue>
-              </SelectTrigger>
-              <SelectContent position="popper" align="start">
-                {PRIORITY_OPTIONS.map((option) => (
-                  <SelectItem key={option.value} value={option.value}>
-                    <span className="inline-flex items-center gap-2">
-                      <option.icon className="size-4 text-[var(--muted-foreground)]" />
-                      <span>{option.label}</span>
-                    </span>
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-
-          <div className="flex items-center justify-end gap-2">
-            <Button variant="secondary" onClick={() => setPriorityPickerOpen(false)} disabled={prioritySaving}>Cancel</Button>
-            <Button onClick={handleBulkPriorityUpdate} disabled={prioritySaving || selectedIds.size === 0}>
-              {prioritySaving ? 'Updating…' : 'Update Priority'}
-            </Button>
-          </div>
-        </div>
-      </Modal>
-
-      <Modal
-        open={statusPickerOpen}
-        onClose={() => setStatusPickerOpen(false)}
-        title={`Set status for ${selectedIds.size} test case${selectedIds.size !== 1 ? 's' : ''}`}
-        size="sm"
-      >
-        <div className="flex flex-col gap-4">
-          <div className="flex flex-col gap-1">
-            <label className="text-[var(--title-sm)] font-semibold leading-[1.4] text-[var(--ink)]">Status</label>
-            <Select value={statusValue} onValueChange={(value) => setStatusValue(value as any)}>
-              <SelectTrigger className="h-9 w-full bg-[var(--background)]">
-                <SelectValue>
-                  <span className="inline-flex items-center gap-2">
-                    <span
-                      className="size-3 rounded-full"
-                      style={{ backgroundColor: STATUS_COLORS[statusValue] }}
-                    />
-                    <span className="capitalize">{statusValue}</span>
-                  </span>
-                </SelectValue>
-              </SelectTrigger>
-              <SelectContent position="popper" align="start">
-                {[
-                  { value: 'draft', label: 'Draft' },
-                  { value: 'active', label: 'Active' },
-                  { value: 'deprecated', label: 'Deprecated' },
-                ].map((option) => (
-                  <SelectItem key={option.value} value={option.value}>
-                    <span className="inline-flex items-center gap-2">
-                      <span
-                        className="size-3 rounded-full"
-                        style={{ backgroundColor: STATUS_COLORS[option.value] }}
-                      />
-                      <span>{option.label}</span>
-                    </span>
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-
-          <div className="flex items-center justify-end gap-2">
-            <Button variant="secondary" onClick={() => setStatusPickerOpen(false)} disabled={statusSaving}>
-              Cancel
-            </Button>
-            <Button onClick={handleBulkStatusUpdate} disabled={statusSaving || selectedIds.size === 0}>
-              {statusSaving ? 'Updating…' : 'Update Status'}
-            </Button>
-          </div>
-        </div>
       </Modal>
     </div>
   );
