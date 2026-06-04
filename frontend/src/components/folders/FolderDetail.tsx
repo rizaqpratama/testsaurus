@@ -5,7 +5,7 @@ import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import ReactMarkdown from 'react-markdown';
-import { AlertTriangle, ArrowDown, ArrowUp, Minus } from 'lucide-react';
+import { AlertTriangle } from 'lucide-react';
 import type { Folder, TestCase } from '@/types';
 import { foldersApi } from '@/lib/api/folders';
 import { testCasesApi } from '@/lib/api/test-cases';
@@ -23,6 +23,7 @@ import {
   SelectValue,
 } from '@/components/ui/Select';
 import { cn } from '@/lib/cn';
+import { PRIORITY_OPTIONS } from '@/lib/priority-options';
 import { useAppStore } from '@/store';
 
 const GherkinEditor = dynamic(() => import('@/components/editor/GherkinEditor'), { ssr: false });
@@ -55,13 +56,6 @@ const AUTOMATION_COVERAGE_COLORS: Record<string, string> = {
   skipped: '#a09e96',
   other: '#8d8a7d',
 };
-
-const BULK_PRIORITY_OPTIONS = [
-  { value: 'low', label: 'Low', icon: ArrowDown },
-  { value: 'medium', label: 'Medium', icon: Minus },
-  { value: 'high', label: 'High', icon: ArrowUp },
-  { value: 'critical', label: 'Critical', icon: AlertTriangle },
-] as const;
 
 interface FolderDetailProps {
   folder: Folder;
@@ -268,7 +262,7 @@ export default function FolderDetail({ folder, testCases, projectId, onFolderUpd
   const [prioritySaving, setPrioritySaving] = useState(false);
   const [priorityValue, setPriorityValue] = useState<'low' | 'medium' | 'high' | 'critical'>('medium');
 
-  const selectedPriorityOption = BULK_PRIORITY_OPTIONS.find((o) => o.value === priorityValue) ?? BULK_PRIORITY_OPTIONS[1];
+  const selectedPriorityOption = PRIORITY_OPTIONS.find((o) => o.value === priorityValue) ?? PRIORITY_OPTIONS[1];
 
   const toggleSelected = (id: number) => {
     setSelectedIds((prev) => {
@@ -675,7 +669,7 @@ export default function FolderDetail({ folder, testCases, projectId, onFolderUpd
                 </SelectValue>
               </SelectTrigger>
               <SelectContent position="popper" align="start">
-                {BULK_PRIORITY_OPTIONS.map((option) => (
+                {PRIORITY_OPTIONS.map((option) => (
                   <SelectItem key={option.value} value={option.value}>
                     <span className="inline-flex items-center gap-2">
                       <option.icon className="size-4 text-[var(--muted-foreground)]" />

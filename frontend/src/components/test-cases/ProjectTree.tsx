@@ -3,7 +3,7 @@
 import { useState, useRef, useCallback, useEffect } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { ChevronLeft, FolderPlus, Sparkles, Circle, Bot, Wrench, Ban, HelpCircle, AlertTriangle, ArrowDown, ArrowUp, Minus } from 'lucide-react';
+import { ChevronLeft, FolderPlus, Sparkles, Circle, Bot, Wrench, Ban, HelpCircle, AlertTriangle } from 'lucide-react';
 import type { Folder, TestCase } from '@/types';
 import Modal from '@/components/ui/Modal';
 import Badge from '@/components/ui/Badge';
@@ -23,6 +23,7 @@ import { tagsApi } from '@/lib/api/tags';
 import ConfirmDialog from '@/components/ui/ConfirmDialog';
 import { cn } from '@/lib/cn';
 import { injectTagsIntoContent } from '@/lib/gherkin';
+import { PRIORITY_OPTIONS } from '@/lib/priority-options';
 import type { Tag } from '@/types';
 import { useAppStore } from '@/store';
 
@@ -88,13 +89,6 @@ const BULK_COVERAGE_OPTIONS = [
   { value: 'modified', label: 'Modified', icon: Wrench },
   { value: 'skipped', label: 'Skipped', icon: Ban },
   { value: 'other', label: 'Other', icon: HelpCircle },
-] as const;
-
-const BULK_PRIORITY_OPTIONS = [
-  { value: 'low', label: 'Low', icon: ArrowDown },
-  { value: 'medium', label: 'Medium', icon: Minus },
-  { value: 'high', label: 'High', icon: ArrowUp },
-  { value: 'critical', label: 'Critical', icon: AlertTriangle },
 ] as const;
 
 /** Collect @tag names from lines immediately above `endIdx` (stops at first non-tag/non-blank line). */
@@ -877,7 +871,7 @@ export default function ProjectTree({ folders, testCases, projectId, testSuiteId
 
   const selectedTcItems = [...selectedItems.values()].filter((item) => item.type === 'tc');
   const selectedCoverageOption = BULK_COVERAGE_OPTIONS.find((o) => o.value === coverageValue) ?? BULK_COVERAGE_OPTIONS[0];
-  const selectedPriorityOption = BULK_PRIORITY_OPTIONS.find((o) => o.value === priorityValue) ?? BULK_PRIORITY_OPTIONS[1];
+  const selectedPriorityOption = PRIORITY_OPTIONS.find((o) => o.value === priorityValue) ?? PRIORITY_OPTIONS[1];
 
   const handleBulkCoverageUpdate = useCallback(async () => {
     if (selectedTcItems.length === 0) return;
@@ -1151,7 +1145,7 @@ export default function ProjectTree({ folders, testCases, projectId, testSuiteId
                 </SelectValue>
               </SelectTrigger>
               <SelectContent position="popper" align="start">
-                {BULK_PRIORITY_OPTIONS.map((option) => (
+                {PRIORITY_OPTIONS.map((option) => (
                   <SelectItem key={option.value} value={option.value}>
                     <span className="inline-flex items-center gap-2">
                       <option.icon className="size-4 text-[var(--muted-foreground)]" />
