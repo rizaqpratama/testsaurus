@@ -14,6 +14,7 @@ import {
 } from '@/components/ui/Select';
 import { testCasesApi } from '@/lib/api/test-cases';
 import { PRIORITY_OPTIONS } from '@/lib/priority-options';
+import FolderPicker from '@/components/folders/FolderPicker';
 
 const STATUS_OPTIONS = [
   { value: 'draft', label: 'Draft', icon: Circle },
@@ -234,17 +235,13 @@ export default function BulkActionBar({
         title={`Move ${selectedIds.size} test case${selectedIds.size !== 1 ? 's' : ''} to…`}
       >
         {movePickerOpen && (
-          <div className="flex flex-col gap-4">
-            <p className="text-sm text-[var(--muted-foreground)]">
-              Select a destination folder for the selected test cases.
-            </p>
-            <div className="flex items-center justify-end gap-2">
-              <Button variant="secondary" onClick={() => setMovePickerOpen(false)}>Cancel</Button>
-              <Button onClick={() => handleMultiMove(excludeFolderId ?? 0)} disabled={movingSaving}>
-                {movingSaving ? 'Moving…' : 'Move'}
-              </Button>
-            </div>
-          </div>
+          <FolderPicker
+            projectId={projectId}
+            saving={movingSaving}
+            onConfirm={handleMultiMove}
+            onCancel={() => setMovePickerOpen(false)}
+            excludeFolderId={excludeFolderId}
+          />
         )}
       </Modal>
 
