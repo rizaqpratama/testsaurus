@@ -867,9 +867,7 @@ export class CucumberImportService {
       failures: [],
     };
 
-    if (!body.sourceFolderId?.trim()) {
-      throw new BadRequestException('sourceFolderId is required for whole-folder-tree import');
-    }
+    const sourceFolderId = body.sourceFolderId?.trim();
 
     const destinationBase = await this.resolveDestinationBase(
       testsaurusProjectId,
@@ -895,21 +893,34 @@ export class CucumberImportService {
       }
     }
 
-    // Find the source folder and its subtree
-    const sourceFolder = folderMap.get(body.sourceFolderId);
-    if (!sourceFolder) {
-      throw new NotFoundException(`Source folder ${body.sourceFolderId} not found`);
+    // Determine source folders: either a single source folder or all root folders
+    const sourceFolders: JsonApiResource[] = [];
+    if (sourceFolderId) {
+      const sourceFolder = folderMap.get(sourceFolderId);
+      if (!sourceFolder) {
+        throw new NotFoundException(`Source folder ${sourceFolderId} not found`);
+      }
+      sourceFolders.push(sourceFolder);
+    } else {
+      // Import all root folders (folders with no parent)
+      for (const folder of allFolders) {
+        const parentRel = folder.relationships?.parent?.data;
+        const parentId = parentRel && !Array.isArray(parentRel) ? parentRel.id : null;
+        if (!parentId) {
+          sourceFolders.push(folder);
+        }
+      }
     }
 
     // Pre-collect all scenarios from the entire subtree to batch migration states
     const scenariosByFolder = new Map<string, CucumberScenario[]>();
     const allScenarios: CucumberScenario[] = [];
-    const folderQueue: JsonApiResource[] = [sourceFolder];
+    const folderQueue: JsonApiResource[] = [...sourceFolders];
     while (folderQueue.length > 0) {
       const folder = folderQueue.shift()!;
       const scenarios = await this.listScenarios(body.cucumberProjectId, {
         folderId: folder.id,
-        testsaurusProjectId,
+        perPage: 10000,
         userId: actor.id ?? undefined,
       });
       scenariosByFolder.set(folder.id, scenarios.data);
@@ -928,9 +939,10 @@ export class CucumberImportService {
 
     // Recursively traverse the subtree
     const importFolder = async (folder: JsonApiResource, parentFolderId: number | null, pathSegments: string[]) => {
+      let currentPath: string[] = [];
       try {
         const folderName = folder.attributes?.name ?? '';
-        const currentPath = [...pathSegments, folderName];
+        currentPath = [...pathSegments, folderName];
         const { folder: targetFolder, created } = await this.findOrCreateFolder(
           testsaurusProjectId,
           body.testSuiteId,
@@ -980,13 +992,15 @@ export class CucumberImportService {
       } catch (err: any) {
         result.failures.push({
           scenarioId: '',
-          sourceFolderPath: pathSegments,
+          sourceFolderPath: currentPath,
           message: `Folder import failed: ${err?.message ?? 'Unknown error'}`,
         });
       }
     };
 
-    await importFolder(sourceFolder, destinationBase?.id ?? null, []);
+    for (const sourceFolder of sourceFolders) {
+      await importFolder(sourceFolder, destinationBase?.id ?? null, []);
+    }
 
     if (result.imported > 0 || result.skipped > 0) {
       await this.bumpStateGeneration(testsaurusProjectId, body.cucumberProjectId);
