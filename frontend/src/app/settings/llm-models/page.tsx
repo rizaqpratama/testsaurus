@@ -84,7 +84,7 @@ export default function SettingsLlmModelsPage() {
   }
 
   if (loading) {
-    return <p className="text-[var(--muted-foreground)]">Loading…</p>;
+    return <p className="text-[var(--muted-foreground)]">Loadingâ€¦</p>;
   }
 
   return (
@@ -174,8 +174,8 @@ export default function SettingsLlmModelsPage() {
                 <div>
                   <div className="font-medium text-[var(--foreground)]">{c.displayName}</div>
                   <div className="text-[12px] text-[var(--muted-foreground)]">
-                    {c.provider} · {c.model}
-                    {c.hasSecret ? ' · credentials on file' : ''}
+                    {c.provider} Â· {c.model}
+                    {c.hasSecret ? ' Â· credentials on file' : ''}
                   </div>
                 </div>
                 <button
