@@ -29,7 +29,7 @@ const scenario = (id: string, overrides: any = {}) => ({
 const mockFolderRepo = () => ({
   find: jest.fn(),
   findOne: jest.fn(),
-  save: jest.fn((f) => Promise.resolve({ ...f, id: f.id ?? Math.floor(Math.random() * 1000) + 100 })),
+  save: jest.fn((f) => Promise.resolve({ ...f, id: f.id ?? 100 })),
   create: jest.fn((d) => ({ ...d })),
 });
 
@@ -55,6 +55,7 @@ const mockSkipRepo = () => ({
 
 const mockTestCasesService = () => ({
   create: jest.fn().mockResolvedValue({ id: 1 }),
+  createInProjectRoot: jest.fn().mockResolvedValue({ id: 1 }),
   createEmbedded: jest.fn().mockResolvedValue({ id: 1 }),
 });
 
@@ -141,6 +142,21 @@ describe('CucumberImportService', () => {
       parentId: 21,
       testSuiteId: 4,
     }));
+    expect(testCasesService.create).toHaveBeenCalledWith(
+      100,
+      expect.objectContaining({
+        title: 'Scenario scn-1',
+        content: 'Scenario: Test',
+        status: 'draft',
+        priority: 'medium',
+        automationTestCoverage: 'manual',
+        metadata: expect.arrayContaining([
+          expect.objectContaining({ key: 'cucumberStudioId', value: 'scn-1' }),
+          expect.objectContaining({ key: 'cucumberStudioProjectId', value: 'proj-1' }),
+        ]),
+      }),
+      actor,
+    );
   });
 
   it('reuses an existing same-name folder under the same parent', async () => {
@@ -166,6 +182,21 @@ describe('CucumberImportService', () => {
     } as any, actor);
 
     expect(result.foldersReused).toBeGreaterThan(0);
+    expect(testCasesService.create).toHaveBeenCalledWith(
+      51,
+      expect.objectContaining({
+        title: 'Scenario scn-1',
+        content: 'Scenario: Test',
+        status: 'draft',
+        priority: 'medium',
+        automationTestCoverage: 'manual',
+        metadata: expect.arrayContaining([
+          expect.objectContaining({ key: 'cucumberStudioId', value: 'scn-1' }),
+          expect.objectContaining({ key: 'cucumberStudioProjectId', value: 'proj-1' }),
+        ]),
+      }),
+      actor,
+    );
   });
 
   it('validates that the suite belongs to the project', async () => {
@@ -180,14 +211,152 @@ describe('CucumberImportService', () => {
     } as any, actor)).rejects.toThrow(NotFoundException);
   });
 
-  it('rejects whole-folder-tree import mode', async () => {
+  it('imports every scenario inside a chosen cucumber subtree', async () => {
     testSuiteRepo.findOne.mockResolvedValue({ id: 4, projectId: 10 });
+    folderRepo.find.mockResolvedValue([]);
+    let nextFolderId = 100;
+    folderRepo.save.mockImplementation((f) => Promise.resolve({ ...f, id: f.id ?? nextFolderId++ }));
 
-    await expect(service.importScenarios(10, {
+    jest.spyOn(service as any, 'getAllFolders').mockResolvedValue([
+      { id: 'root', type: 'folders', attributes: { name: 'Root' }, relationships: { parent: { data: null } } },
+      { id: 'child', type: 'folders', attributes: { name: 'Child' }, relationships: { parent: { data: { id: 'root', type: 'folders' } } } },
+    ]);
+
+    jest.spyOn(service, 'listScenarios').mockImplementation(async (_projectId: string, options: any) => {
+      const folderId = options?.folderId;
+      if (folderId === 'root') {
+        return {
+          data: [
+            { id: 'scn-1', name: 'Scenario 1', description: '', folderId: 'root', folderName: 'Root', content: 'Given...', priority: null, tags: [] },
+          ],
+          meta: { total: 1, page: 1, perPage: 50, pages: 1 },
+        } as any;
+      }
+      if (folderId === 'child') {
+        return {
+          data: [
+            { id: 'scn-2', name: 'Scenario 2', description: '', folderId: 'child', folderName: 'Child', content: 'When...', priority: null, tags: [] },
+          ],
+          meta: { total: 1, page: 1, perPage: 50, pages: 1 },
+        } as any;
+      }
+      return { data: [], meta: { total: 0, page: 1, perPage: 50, pages: 1 } } as any;
+    });
+
+    const result = await service.importScenarios(10, {
       cucumberProjectId: 'proj-1',
       importMode: 'whole-folder-tree',
       testSuiteId: 4,
+      sourceFolderId: 'root',
       scenarios: [],
-    } as any, actor)).rejects.toThrow(BadRequestException);
+    } as any, actor);
+
+    expect(result.testCasesImported).toBe(2);
+    expect(result.foldersCreated).toBeGreaterThan(0);
+    expect(result.folderIds.length).toBeGreaterThanOrEqual(2);
+    // Verify folder hierarchy: Root parent should be destinationBase (null here)
+    // Child folder should have Root as parent
+    const saveReturns = await Promise.all(folderRepo.save.mock.results.map((r) => r.value));
+    const rootFolder = saveReturns.find((f) => f.name === 'Root');
+    const childFolder = saveReturns.find((f) => f.name === 'Child');
+    expect(rootFolder).toBeDefined();
+    expect(childFolder).toBeDefined();
+    expect(childFolder.parentId).toBe(rootFolder.id);
+  });
+
+  it('groups selected scenarios by mirrored folder path', async () => {
+    testSuiteRepo.findOne.mockResolvedValue({ id: 4, projectId: 10 });
+    folderRepo.find.mockResolvedValue([]);
+    let nextFolderId = 200;
+    folderRepo.save.mockImplementation((f) => Promise.resolve({ ...f, id: f.id ?? nextFolderId++ }));
+
+    const result = await service.importScenarios(10, {
+      cucumberProjectId: 'proj-1',
+      importMode: 'selected-scenarios',
+      testSuiteId: 4,
+      scenarios: [
+        { id: 'a', name: 'Scenario A', description: '', folderId: 'f1', folderName: 'Checkout', content: 'Given...', priority: null, tags: [] },
+        { id: 'b', name: 'Scenario B', description: '', folderId: 'f1', folderName: 'Checkout', content: 'When...', priority: null, tags: [] },
+      ],
+      scenarioFolderPaths: {
+        a: ['Checkout', 'Refunds'],
+        b: ['Checkout', 'Refunds'],
+      },
+    } as any, actor);
+
+    expect(result.testCasesImported).toBe(2);
+    expect(result.foldersCreated).toBe(2); // Checkout and Refunds
+    // Both scenarios should share the same leaf folder
+    const createCalls = testCasesService.create.mock.calls;
+    expect(createCalls.length).toBe(2);
+    expect(createCalls[0][0]).toBe(createCalls[1][0]);
+  });
+
+  it('skips scenarios that are already imported', async () => {
+    testSuiteRepo.findOne.mockResolvedValue({ id: 4, projectId: 10 });
+    folderRepo.find.mockResolvedValue([]);
+    folderRepo.save.mockImplementation((f) => Promise.resolve({ ...f, id: f.id ?? 400 }));
+
+    const metaRepo = (service as any).metaRepo;
+    metaRepo.createQueryBuilder.mockImplementation(() => ({
+      innerJoin: jest.fn().mockReturnThis(),
+      select: jest.fn().mockReturnThis(),
+      addSelect: jest.fn().mockReturnThis(),
+      where: jest.fn().mockReturnThis(),
+      andWhere: jest.fn().mockReturnThis(),
+      getRawMany: jest.fn().mockResolvedValue([
+        { scenarioId: 'scn-already', testCaseId: 999 },
+      ]),
+    }));
+
+    const result = await service.importScenarios(10, {
+      cucumberProjectId: 'proj-1',
+      importMode: 'selected-scenarios',
+      testSuiteId: 4,
+      scenarios: [
+        { id: 'scn-already', name: 'Already Imported', description: '', folderId: 'f1', folderName: 'Folder', content: 'Given...', priority: null, tags: [] },
+        { id: 'scn-new', name: 'New Scenario', description: '', folderId: 'f1', folderName: 'Folder', content: 'When...', priority: null, tags: [] },
+      ],
+      scenarioFolderPaths: {
+        'scn-already': ['Folder'],
+        'scn-new': ['Folder'],
+      },
+    } as any, actor);
+
+    expect(result.skipped).toBe(1);
+    expect(result.testCasesImported).toBe(1);
+    expect(testCasesService.create).toHaveBeenCalledTimes(1);
+  });
+
+  it('creates test cases in project root when leafFolder is null', async () => {
+    testSuiteRepo.findOne.mockResolvedValue({ id: 4, projectId: 10 });
+    folderRepo.findOne.mockResolvedValue(null);
+    folderRepo.find.mockResolvedValue([]);
+    folderRepo.save.mockImplementation((f) => Promise.resolve({ ...f, id: 300 }));
+
+    await service.importScenarios(10, {
+      cucumberProjectId: 'proj-1',
+      importMode: 'selected-scenarios',
+      testSuiteId: 4,
+      scenarios: [scenario('scn-2')],
+      scenarioFolderPaths: {},
+    } as any, actor);
+
+    expect(testCasesService.createInProjectRoot).toHaveBeenCalledWith(
+      10,
+      expect.objectContaining({
+        title: 'Scenario scn-2',
+        content: 'Scenario: Test',
+        status: 'draft',
+        priority: 'medium',
+        automationTestCoverage: 'manual',
+        metadata: expect.arrayContaining([
+          expect.objectContaining({ key: 'cucumberStudioId', value: 'scn-2' }),
+          expect.objectContaining({ key: 'cucumberStudioProjectId', value: 'proj-1' }),
+        ]),
+      }),
+      actor,
+    );
+    expect(testCasesService.create).not.toHaveBeenCalled();
   });
 });

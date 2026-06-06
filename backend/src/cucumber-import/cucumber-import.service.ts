@@ -79,6 +79,9 @@ type AuditActor = { id: number | null; sub: string | null };
 type TestCasePriority = 'low' | 'medium' | 'high' | 'critical';
 
 const VALID_PRIORITIES = new Set<string>(['low', 'medium', 'high', 'critical']);
+const MAX_FOLDER_SKIP_DEPTH = 1000;
+const MAX_ACTION_WORD_EXPANSION_DEPTH = 10;
+const PATH_SEPARATOR = '>';
 
 function normalizePriority(raw: string | null): TestCasePriority {
   if (raw && VALID_PRIORITIES.has(raw.toLowerCase())) {
@@ -319,7 +322,7 @@ export class CucumberImportService {
     let currentId: string | null = folderId;
     let depth = 0;
 
-    while (currentId && depth < 1000) {
+    while (currentId && depth < MAX_FOLDER_SKIP_DEPTH) {
       const row = folderSkips.get(currentId);
       if (row) {
         return {
@@ -854,7 +857,143 @@ export class CucumberImportService {
     body: CucumberImportBodyDto,
     actor: AuditActor,
   ): Promise<CucumberImportResult> {
-    throw new BadRequestException('whole-folder-tree import mode is not yet implemented');
+    const result: CucumberImportResult = {
+      imported: 0,
+      skipped: 0,
+      folderIds: [],
+      foldersCreated: 0,
+      foldersReused: 0,
+      testCasesImported: 0,
+      failures: [],
+    };
+
+    if (!body.sourceFolderId?.trim()) {
+      throw new BadRequestException('sourceFolderId is required for whole-folder-tree import');
+    }
+
+    const destinationBase = await this.resolveDestinationBase(
+      testsaurusProjectId,
+      body.testSuiteId,
+      body.destinationParentFolderId,
+      body.destinationNewFolderName,
+    );
+
+    // Get all folders from Cucumber Studio
+    const allFolders = await this.getAllFolders(body.cucumberProjectId, actor.id ?? undefined);
+
+    // Build parent-child relationships
+    const folderMap = new Map<string, JsonApiResource>();
+    const childrenMap = new Map<string, JsonApiResource[]>();
+    for (const folder of allFolders) {
+      folderMap.set(folder.id, folder);
+      const parentRel = folder.relationships?.parent?.data;
+      const parentId = parentRel && !Array.isArray(parentRel) ? parentRel.id : null;
+      if (parentId) {
+        const siblings = childrenMap.get(parentId) ?? [];
+        siblings.push(folder);
+        childrenMap.set(parentId, siblings);
+      }
+    }
+
+    // Find the source folder and its subtree
+    const sourceFolder = folderMap.get(body.sourceFolderId);
+    if (!sourceFolder) {
+      throw new NotFoundException(`Source folder ${body.sourceFolderId} not found`);
+    }
+
+    // Pre-collect all scenarios from the entire subtree to batch migration states
+    const scenariosByFolder = new Map<string, CucumberScenario[]>();
+    const allScenarios: CucumberScenario[] = [];
+    const folderQueue: JsonApiResource[] = [sourceFolder];
+    while (folderQueue.length > 0) {
+      const folder = folderQueue.shift()!;
+      const scenarios = await this.listScenarios(body.cucumberProjectId, {
+        folderId: folder.id,
+        testsaurusProjectId,
+        userId: actor.id ?? undefined,
+      });
+      scenariosByFolder.set(folder.id, scenarios.data);
+      allScenarios.push(...scenarios.data);
+      const children = childrenMap.get(folder.id) ?? [];
+      folderQueue.push(...children);
+    }
+
+    const states = await this.getScenarioMigrationStates(
+      testsaurusProjectId,
+      body.cucumberProjectId,
+      allScenarios.map((s) => ({ id: s.id, folderId: s.folderId })),
+    );
+
+    const folderIdSet = new Set<number>();
+
+    // Recursively traverse the subtree
+    const importFolder = async (folder: JsonApiResource, parentFolderId: number | null, pathSegments: string[]) => {
+      try {
+        const folderName = folder.attributes?.name ?? '';
+        const currentPath = [...pathSegments, folderName];
+        const { folder: targetFolder, created } = await this.findOrCreateFolder(
+          testsaurusProjectId,
+          body.testSuiteId,
+          parentFolderId,
+          folderName,
+        );
+
+        if (created) {
+          result.foldersCreated++;
+        } else {
+          result.foldersReused++;
+        }
+        folderIdSet.add(targetFolder.id);
+
+        const scenarios = scenariosByFolder.get(folder.id) ?? [];
+        for (const scenario of scenarios) {
+          const state = states.get(scenario.id) ?? { status: 'pending' as const };
+          if (state.status !== 'pending') {
+            result.skipped++;
+            continue;
+          }
+
+          try {
+            await this.importSingleScenario(
+              scenario,
+              targetFolder.id,
+              body.cucumberProjectId,
+              new Map(),
+              result,
+              actor,
+              testsaurusProjectId,
+            );
+          } catch (err: any) {
+            result.failures.push({
+              scenarioId: scenario.id,
+              sourceFolderPath: currentPath,
+              message: err?.message ?? 'Unknown error',
+            });
+          }
+        }
+
+        // Recursively process children
+        const children = childrenMap.get(folder.id) ?? [];
+        for (const child of children) {
+          await importFolder(child, targetFolder.id, currentPath);
+        }
+      } catch (err: any) {
+        result.failures.push({
+          scenarioId: '',
+          sourceFolderPath: pathSegments,
+          message: `Folder import failed: ${err?.message ?? 'Unknown error'}`,
+        });
+      }
+    };
+
+    await importFolder(sourceFolder, destinationBase?.id ?? null, []);
+
+    if (result.imported > 0 || result.skipped > 0) {
+      await this.bumpStateGeneration(testsaurusProjectId, body.cucumberProjectId);
+    }
+
+    result.folderIds = Array.from(folderIdSet);
+    return result;
   }
 
   private async importSelectedScenarios(
@@ -901,14 +1040,16 @@ export class CucumberImportService {
       }
 
       const path = body.scenarioFolderPaths?.[scenario.id] ?? [];
-      const key = path.join('>');
+      const key = path.join(PATH_SEPARATOR);
       const bucket = grouped.get(key) ?? [];
       bucket.push(scenario);
       grouped.set(key, bucket);
     }
 
+    const folderIdSet = new Set<number>();
+
     for (const [key, scenarios] of grouped.entries()) {
-      const pathSegments = key ? key.split('>') : [];
+      const pathSegments = key ? key.split(PATH_SEPARATOR) : [];
       const { folder: leafFolder, created, reused, folderIds } = await this.resolveMirroredFolderPath(
         testsaurusProjectId,
         body.testSuiteId,
@@ -916,34 +1057,25 @@ export class CucumberImportService {
         pathSegments,
       );
 
-      result.foldersCreated = (result.foldersCreated ?? 0) + created;
-      result.foldersReused = (result.foldersReused ?? 0) + reused;
+      result.foldersCreated += created;
+      result.foldersReused += reused;
       for (const id of folderIds) {
-        if (!result.folderIds.includes(id)) {
-          result.folderIds.push(id);
-        }
+        folderIdSet.add(id);
       }
 
       for (const scenario of scenarios) {
         try {
-          const scenarioTags = scenario.tags?.length ? scenario.tags : (hydratedTags.get(scenario.id) ?? []);
-          const automationTestCoverage = this.mapCoverageTagToAutomationStatus(scenarioTags);
-          const metadata = [
-            { key: 'cucumberStudioId', value: scenario.id },
-            { key: 'cucumberStudioProjectId', value: body.cucumberProjectId },
-            ...(scenario.folderName ? [{ key: 'cucumberStudioFolder', value: scenario.folderName }] : []),
-            ...scenarioTags.map((tag) => ({ key: `cucumber_tag_${tag.key}`, value: tag.value })),
-          ];
-
-          if (leafFolder) {
-            await this.testCasesService.create(leafFolder.id, { title: scenario.name, content: scenario.content, status: 'draft', priority: normalizePriority(scenario.priority), automationTestCoverage, metadata }, actor);
-          } else {
-            await this.testCasesService.createInProjectRoot(testsaurusProjectId, { title: scenario.name, content: scenario.content, status: 'draft', priority: normalizePriority(scenario.priority), automationTestCoverage, metadata }, actor);
-          }
-          result.imported++;
-          result.testCasesImported = (result.testCasesImported ?? 0) + 1;
+          await this.importSingleScenario(
+            scenario,
+            leafFolder?.id ?? null,
+            body.cucumberProjectId,
+            hydratedTags,
+            result,
+            actor,
+            testsaurusProjectId,
+          );
         } catch (err: any) {
-          result.failures?.push({ scenarioId: scenario.id, sourceFolderPath: pathSegments, message: err?.message ?? 'Unknown error' });
+          result.failures.push({ scenarioId: scenario.id, sourceFolderPath: pathSegments, message: err?.message ?? 'Unknown error' });
         }
       }
     }
@@ -952,7 +1084,50 @@ export class CucumberImportService {
       await this.bumpStateGeneration(testsaurusProjectId, body.cucumberProjectId);
     }
 
+    result.folderIds = Array.from(folderIdSet);
     return result;
+  }
+
+  private async importSingleScenario(
+    scenario: CucumberScenario,
+    targetFolderId: number | null,
+    cucumberProjectId: string,
+    hydratedTags: Map<string, CucumberTag[]>,
+    result: CucumberImportResult,
+    actor: AuditActor,
+    testsaurusProjectId: number,
+  ): Promise<void> {
+    const scenarioTags = scenario.tags?.length ? scenario.tags : (hydratedTags.get(scenario.id) ?? []);
+    const automationTestCoverage = this.mapCoverageTagToAutomationStatus(scenarioTags);
+    const metadata = [
+      { key: 'cucumberStudioId', value: scenario.id },
+      { key: 'cucumberStudioProjectId', value: cucumberProjectId },
+      ...(scenario.folderName ? [{ key: 'cucumberStudioFolder', value: scenario.folderName }] : []),
+      ...scenarioTags.map((tag) => ({ key: `cucumber_tag_${tag.key}`, value: tag.value })),
+    ];
+
+    if (targetFolderId !== null) {
+      await this.testCasesService.create(targetFolderId, {
+        title: scenario.name,
+        content: scenario.content,
+        status: 'draft',
+        priority: normalizePriority(scenario.priority),
+        automationTestCoverage,
+        metadata,
+      }, actor);
+    } else {
+      await this.testCasesService.createInProjectRoot(testsaurusProjectId, {
+        title: scenario.name,
+        content: scenario.content,
+        status: 'draft',
+        priority: normalizePriority(scenario.priority),
+        automationTestCoverage,
+        metadata,
+      }, actor);
+    }
+
+    result.imported++;
+    result.testCasesImported++;
   }
 
   private async hydrateScenarioTags(
@@ -1292,7 +1467,7 @@ export class CucumberImportService {
     depth = 0,
   ): string {
     if (!steps.length) return `  Scenario: ${scenarioName}`;
-    if (depth > 10) return `  Scenario: ${scenarioName}`;
+    if (depth > MAX_ACTION_WORD_EXPANSION_DEPTH) return `  Scenario: ${scenarioName}`;
 
     const lines: string[] = [`  Scenario: ${scenarioName}`];
     let hasGiven = false;
@@ -1377,7 +1552,7 @@ export class CucumberImportService {
     bindings: Record<string, string>,
     depth: number,
   ): string[] {
-    if (depth > 10) return [];
+    if (depth > MAX_ACTION_WORD_EXPANSION_DEPTH) return [];
 
     const lines: string[] = [];
 
