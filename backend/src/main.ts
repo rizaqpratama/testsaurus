@@ -50,6 +50,7 @@ async function bootstrap() {
           scopes: {
             [Scope.AI_CHAT]: 'Access AI chat endpoints',
             [Scope.READ_TEST_CASES]: 'Read test cases and related context',
+            [Scope.READ_PRODUCT_KNOWLEDGE]: 'Read product knowledge documents',
           },
         },
       },

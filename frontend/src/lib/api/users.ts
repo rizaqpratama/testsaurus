@@ -60,6 +60,9 @@ export const usersApi = {
   getMe: () =>
     api.get<ApiResponse<UserMe>>('/users/me'),
 
+  getMyEffectiveScopes: () =>
+    api.get<ApiResponse<string[]>>('/users/me/scopes'),
+
   updateJiraSettings: (data: { jiraToken?: string | null; jiraBaseUrl?: string | null }) =>
     api.patch<ApiResponse<{ hasJiraToken: boolean; jiraBaseUrl: string | null }>>('/users/me/jira-settings', data),
 

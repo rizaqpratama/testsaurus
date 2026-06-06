@@ -1,22 +1,20 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import Modal from '@/components/ui/Modal';
 import { usersApi } from '@/lib/api/users';
 import type { ApiKey } from '@/lib/api/users';
+import { ALL_SCOPES, SCOPE_GROUPS } from '@/lib/scopes';
+import { useAppStore } from '@/store';
 
-const AVAILABLE_SCOPES = [
-  { value: 'READ_TEST_CASES', label: 'Read Test Cases' },
-  { value: 'WRITE_TEST_CASES', label: 'Write Test Cases' },
-  { value: 'DELETE_TEST_CASES', label: 'Delete Test Cases' },
-  { value: 'READ_TEST_RUNS', label: 'Read Test Runs' },
-  { value: 'WRITE_TEST_RUNS', label: 'Write Test Runs' },
-  { value: 'EXECUTE_TEST_RUNS', label: 'Execute Test Runs' },
-  { value: 'READ_TAGS', label: 'Read Tags' },
-  { value: 'WRITE_TAGS', label: 'Write Tags' },
-];
+type ScopeMode = 'user' | 'custom';
 
-const DEFAULT_SCOPES = ['WRITE_TEST_CASES', 'READ_TEST_RUNS'];
+function scopeToLabel(scope: string): string {
+  return scope
+    .split('_')
+    .map((w) => w.charAt(0) + w.slice(1).toLowerCase())
+    .join(' ');
+}
 
 interface Props {
   onClose: () => void;
@@ -24,11 +22,35 @@ interface Props {
 }
 
 export default function CreateApiKeyModal({ onClose, onCreated }: Props) {
+  const isSuperAdmin = useAppStore((s) => s.currentUser?.isSuperAdmin ?? false);
+
   const [name, setName] = useState('');
-  const [selectedScopes, setSelectedScopes] = useState<string[]>(DEFAULT_SCOPES);
+  const [scopeMode, setScopeMode] = useState<ScopeMode>('user');
+  const [selectedScopes, setSelectedScopes] = useState<string[]>([]);
   const [expiresInDays, setExpiresInDays] = useState<string>('');
   const [creating, setCreating] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  const [loadingScopes, setLoadingScopes] = useState(true);
+  const [availableScopes, setAvailableScopes] = useState<string[]>([]);
+
+  useEffect(() => {
+    if (isSuperAdmin) {
+      setAvailableScopes([...ALL_SCOPES]);
+      setLoadingScopes(false);
+      return;
+    }
+    usersApi
+      .getMyEffectiveScopes()
+      .then((r) => setAvailableScopes(r.data))
+      .catch(() => setAvailableScopes([]))
+      .finally(() => setLoadingScopes(false));
+  }, [isSuperAdmin]);
+
+  const filteredGroups = SCOPE_GROUPS.map((group) => ({
+    ...group,
+    scopes: group.scopes.filter((s) => availableScopes.includes(s)),
+  })).filter((group) => group.scopes.length > 0);
 
   const toggleScope = (scope: string) => {
     setSelectedScopes((prev) =>
@@ -41,16 +63,19 @@ export default function CreateApiKeyModal({ onClose, onCreated }: Props) {
       setError('Name is required.');
       return;
     }
-    if (!selectedScopes.length) {
+
+    const scopesToSend = scopeMode === 'user' ? availableScopes : selectedScopes;
+    if (!scopesToSend.length) {
       setError('At least one scope is required.');
       return;
     }
+
     setCreating(true);
     setError(null);
     try {
       const res = await usersApi.createApiKey({
         name: name.trim(),
-        scopes: selectedScopes as any[],
+        scopes: scopesToSend,
         expiresInDays: expiresInDays ? parseInt(expiresInDays, 10) : undefined,
       });
       onCreated(res.data.key, res.data.plainKey);
@@ -81,25 +106,83 @@ export default function CreateApiKeyModal({ onClose, onCreated }: Props) {
           <label className="text-[var(--title-sm)] font-semibold leading-[1.4] text-[var(--ink)] block mb-2">
             Scopes
           </label>
-          <div className="flex flex-wrap gap-2">
-            {AVAILABLE_SCOPES.map(({ value, label }) => (
-              <button
-                key={value}
-                type="button"
-                onClick={() => toggleScope(value)}
-                className={`inline-flex items-center rounded-full border px-3 py-1 text-[11px] font-medium transition-colors ${
-                  selectedScopes.includes(value)
-                    ? 'border-[var(--primary)] bg-[var(--primary)]/12 text-[var(--primary)]'
-                    : 'border-[var(--hairline)] bg-[var(--surface-2)] text-[var(--muted)] hover:bg-[var(--surface-strong)]'
-                }`}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
-          <p className="mt-1.5 text-[var(--caption)] text-[var(--muted)]">
-            Default scopes (Write Test Cases + Read Test Runs) are suitable for most CI pipelines.
-          </p>
+
+          {loadingScopes ? (
+            <div className="flex items-center gap-2 py-3 text-[var(--muted)] text-[var(--body-sm)]">
+              <div className="size-4 animate-spin rounded-full border-2 border-[var(--hairline)] border-t-[var(--primary)]" />
+              Loading scopes…
+            </div>
+          ) : availableScopes.length === 0 ? (
+            <p className="py-3 text-[var(--body-sm)] text-[var(--muted)]">
+              No scopes available. Contact your admin.
+            </p>
+          ) : (
+            <>
+              <div className="flex gap-2 mb-3">
+                <button
+                  type="button"
+                  onClick={() => setScopeMode('user')}
+                  className={`rounded-[var(--rounded-md)] border px-3 py-1.5 text-[var(--body-sm)] font-medium transition-colors ${
+                    scopeMode === 'user'
+                      ? 'border-[var(--primary)] bg-[var(--primary)]/12 text-[var(--primary)]'
+                      : 'border-[var(--hairline)] bg-[var(--surface-2)] text-[var(--muted)] hover:bg-[var(--surface-strong)]'
+                  }`}
+                >
+                  Same as my scopes
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setScopeMode('custom')}
+                  className={`rounded-[var(--rounded-md)] border px-3 py-1.5 text-[var(--body-sm)] font-medium transition-colors ${
+                    scopeMode === 'custom'
+                      ? 'border-[var(--primary)] bg-[var(--primary)]/12 text-[var(--primary)]'
+                      : 'border-[var(--hairline)] bg-[var(--surface-2)] text-[var(--muted)] hover:bg-[var(--surface-strong)]'
+                  }`}
+                >
+                  Custom scopes
+                </button>
+              </div>
+
+              {scopeMode === 'user' && (
+                <p className="text-[var(--body-sm)] text-[var(--muted)]">
+                  Key will have all {availableScopes.length} scopes you currently hold.
+                </p>
+              )}
+
+              {scopeMode === 'custom' && (
+                <div className="flex flex-col gap-3">
+                  {filteredGroups.map((group) => (
+                    <div key={group.label}>
+                      <p className="text-[var(--caption)] font-medium text-[var(--muted)] mb-1.5">
+                        {group.label}
+                      </p>
+                      <div className="flex flex-wrap gap-2">
+                        {group.scopes.map((scope) => (
+                          <button
+                            key={scope}
+                            type="button"
+                            onClick={() => toggleScope(scope)}
+                            className={`inline-flex items-center rounded-full border px-3 py-1 text-[11px] font-medium transition-colors ${
+                              selectedScopes.includes(scope)
+                                ? 'border-[var(--primary)] bg-[var(--primary)]/12 text-[var(--primary)]'
+                                : 'border-[var(--hairline)] bg-[var(--surface-2)] text-[var(--muted)] hover:bg-[var(--surface-strong)]'
+                            }`}
+                          >
+                            {scopeToLabel(scope)}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  ))}
+                  {selectedScopes.length > 0 && (
+                    <p className="text-[var(--caption)] text-[var(--muted)]">
+                      {selectedScopes.length} scope{selectedScopes.length !== 1 ? 's' : ''} selected
+                    </p>
+                  )}
+                </div>
+              )}
+            </>
+          )}
         </div>
 
         <div>
@@ -133,7 +216,7 @@ export default function CreateApiKeyModal({ onClose, onCreated }: Props) {
           <button
             type="button"
             onClick={handleCreate}
-            disabled={creating}
+            disabled={creating || loadingScopes}
             className="rounded-[var(--rounded-md)] bg-[var(--primary)] px-4 py-2 text-[var(--body-sm)] font-medium text-[var(--surface)] transition-opacity hover:opacity-90 disabled:opacity-50"
           >
             {creating ? 'Creating…' : 'Create Key'}

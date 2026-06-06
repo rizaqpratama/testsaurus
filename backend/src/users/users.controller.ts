@@ -60,6 +60,12 @@ export class UsersController {
     return this.service.getMe(req.user.id);
   }
 
+  @Get('users/me/scopes')
+  async getMyScopes(@Req() req: { user: User }): Promise<string[]> {
+    const scopes = await this.service.getUserEffectiveScopes(req.user.id);
+    return [...scopes];
+  }
+
   @Patch('users/me/jira-settings')
   updateJiraSettings(
     @Req() req: { user: User },
