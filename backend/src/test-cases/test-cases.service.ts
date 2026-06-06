@@ -224,6 +224,47 @@ export class TestCasesService {
     return result;
   }
 
+  async createInProjectRoot(
+    projectId: number,
+    dto: CreateTestCaseDto,
+    actor: AuditActor = { id: null, sub: null },
+  ): Promise<TestCase> {
+    const tags = dto.tagIds?.length
+      ? await this.tagRepo.findByIds(dto.tagIds)
+      : [];
+
+    const tc = this.repo.create({
+      title: dto.title,
+      content: dto.content || '',
+      status: dto.status as any || 'draft',
+      priority: dto.priority as any || 'medium',
+      automationTestCoverage: dto.automationTestCoverage as any || 'manual',
+      isEmbedded: false,
+      folderId: null,
+      projectId,
+      tags,
+    });
+
+    const saved = await this.repo.save(tc);
+    const ref = await this.claimNextRef(projectId);
+    saved.refId = ref ? `${ref.prefix}-${ref.num}` : `TC-${saved.id}`;
+    await this.repo.save(saved);
+
+    if (dto.metadata?.length) {
+      const metaEntities = dto.metadata.map((m) =>
+        this.metaRepo.create({ ...m, testCaseId: saved.id }),
+      );
+      await this.metaRepo.save(metaEntities);
+    }
+
+    const result = await this.findOne(saved.id);
+    await Promise.all([this.cache.del(`steps:${result.projectId}`), this.bumpTcGeneration(result.projectId)]);
+    this.embeddingService?.scheduleEmbed(result.id);
+    this.checkAndWarnDuplicate(result.id, result.content, result.projectId);
+    this.auditLog?.log('TestCase', result.id, result.projectId, 'created', actor, { after: snapshotTestCase(result) });
+    return result;
+  }
+
   async create(folderId: number, dto: CreateTestCaseDto, actor: AuditActor = { id: null, sub: null }): Promise<TestCase> {
     const folder = await this.folderRepo.findOne({ where: { id: folderId } });
     if (!folder) throw new NotFoundException(`Folder #${folderId} not found`);
