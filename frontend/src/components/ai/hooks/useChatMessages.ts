@@ -1,4 +1,4 @@
-import { useState, useCallback, useRef } from 'react';
+import { useState, useCallback, useRef, useEffect } from 'react';
 import type { KeyboardEvent } from 'react';
 import { aiChatApi, streamMessage, resumeSession } from '@/lib/api/ai-chat';
 import type {
@@ -58,6 +58,36 @@ function looksLikeRawGeneratedJson(content: string): boolean {
     || (trimmed.startsWith('{') && trimmed.endsWith('}'));
 }
 
+type ActivePanel =
+  | { panelType: 'jira_quality'; panelId: string; payload: JiraQualityResult }
+  | { panelType: 'folder_picker'; panelId: string; payload: FolderOption[] }
+  | { panelType: 'proposal_review'; panelId: string; payload: PendingProposalsPayload }
+  | { panelType: 'test_run_review'; panelId: string; payload: PendingTestRunPayload }
+  | { panelType: 'test_case_update_review'; panelId: string; payload: PendingTestCaseUpdatePayload }
+  | null;
+
+function isPendingProposalsPayload(payload: InterruptPayload): payload is PendingProposalsPayload {
+  return typeof payload === 'object'
+    && payload !== null
+    && 'proposals' in payload
+    && Array.isArray((payload as PendingProposalsPayload).proposals)
+    && 'folderName' in payload;
+}
+
+function isJiraQualityResult(payload: unknown): payload is JiraQualityResult {
+  return typeof payload === 'object'
+    && payload !== null
+    && 'readiness' in payload
+    && 'generationMode' in payload
+    && 'score' in payload;
+}
+
+let messageIdCounter = 0;
+function nextMessageId(): number {
+  messageIdCounter += 1;
+  return Date.now() + messageIdCounter;
+}
+
 export interface UseChatMessagesOptions {
   projectId: number | null;
   activeSession: ChatSession | null;
@@ -77,28 +107,6 @@ export function useChatMessages({
   testCaseId,
   newChatSessionPending,
 }: UseChatMessagesOptions) {
-  type ActivePanel =
-    | { panelType: 'jira_quality'; panelId: string; payload: JiraQualityResult }
-    | { panelType: 'folder_picker'; panelId: string; payload: FolderOption[] }
-    | { panelType: 'proposal_review'; panelId: string; payload: PendingProposalsPayload }
-    | { panelType: 'test_run_review'; panelId: string; payload: PendingTestRunPayload }
-    | { panelType: 'test_case_update_review'; panelId: string; payload: PendingTestCaseUpdatePayload }
-    | null;
-
-  const isPendingProposalsPayload = (payload: InterruptPayload): payload is PendingProposalsPayload =>
-    typeof payload === 'object'
-    && payload !== null
-    && 'proposals' in payload
-    && Array.isArray((payload as PendingProposalsPayload).proposals)
-    && 'folderName' in payload;
-
-  const isJiraQualityResult = (payload: unknown): payload is JiraQualityResult =>
-    typeof payload === 'object'
-    && payload !== null
-    && 'readiness' in payload
-    && 'generationMode' in payload
-    && 'score' in payload;
-
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [input, setInput] = useState('');
   const [loading, setLoading] = useState(false);
@@ -116,6 +124,12 @@ export function useChatMessages({
   const [latestJiraQuality, setLatestJiraQuality] = useState<JiraQualityResult | null>(null);
   const streamAbortRef = useRef<AbortController | null>(null);
   const streamTokenRef = useRef(0);
+  const streamingThinkingRef = useRef('');
+  const streamingThinkingSecondsRef = useRef(0);
+
+  useEffect(() => () => {
+    streamAbortRef.current?.abort();
+  }, []);
 
   const clearInteractivePanels = useCallback(() => {
     setActivePanel(null);
@@ -124,25 +138,33 @@ export function useChatMessages({
     setLatestJiraQuality(null);
   }, []);
 
+  const resetStreamingState = useCallback(() => {
+    setStreamingContent('');
+    setStreamingThinking('');
+    setStreamingThinkingSeconds(0);
+    streamingThinkingRef.current = '';
+    streamingThinkingSecondsRef.current = 0;
+    setStreamingStatus(null);
+  }, []);
+
+  const createErrorMessage = useCallback((content: string): ChatMessage => ({
+    id: nextMessageId(),
+    role: 'assistant',
+    content,
+    references: null,
+    knowledgeReferences: null,
+    createdAt: new Date().toISOString(),
+    feedback: null,
+  }), []);
+
   const stopStreaming = useCallback(() => {
     streamTokenRef.current += 1;
     streamAbortRef.current?.abort();
     streamAbortRef.current = null;
     setLoading(false);
-    setStreamingContent('');
-    setStreamingThinking('');
-    setStreamingThinkingSeconds(0);
-    setStreamingStatus(null);
-    setMessages((prev) => [...prev, {
-      id: Date.now() + 1,
-      role: 'assistant',
-      content: 'I stopped the response. What should I do next?',
-      references: null,
-      knowledgeReferences: null,
-      createdAt: new Date().toISOString(),
-      feedback: null,
-    }]);
-  }, []);
+    resetStreamingState();
+    setMessages((prev) => [...prev, createErrorMessage('I stopped the response. What should I do next?')]);
+  }, [resetStreamingState, createErrorMessage]);
 
   const resetChatState = useCallback(() => {
     setMessages([]);
@@ -153,6 +175,8 @@ export function useChatMessages({
     setInterruptedSession(null);
     setStreamingThinking('');
     setStreamingThinkingSeconds(0);
+    streamingThinkingRef.current = '';
+    streamingThinkingSecondsRef.current = 0;
     setContextFiles([]);
   }, []);
 
@@ -161,11 +185,10 @@ export function useChatMessages({
 
     const trimmed = text.trim();
     setInput('');
-    // Any new user input should dismiss stale interrupt/pending panels.
     clearInteractivePanels();
 
     const tempUserMsg: ChatMessage = {
-      id: Date.now(),
+      id: nextMessageId(),
       role: 'user',
       content: trimmed,
       references: null,
@@ -176,10 +199,7 @@ export function useChatMessages({
 
     setMessages((prev) => [...prev, tempUserMsg]);
     setLoading(true);
-    setStreamingContent('');
-    setStreamingThinking('');
-    setStreamingThinkingSeconds(0);
-    setStreamingStatus(null);
+    resetStreamingState();
 
     try {
       streamTokenRef.current += 1;
@@ -209,6 +229,8 @@ export function useChatMessages({
         } else if (event.type === 'thinking') {
           setStreamingThinking(event.data.text);
           setStreamingThinkingSeconds(event.data.elapsedSeconds);
+          streamingThinkingRef.current = event.data.text;
+          streamingThinkingSecondsRef.current = event.data.elapsedSeconds;
         } else if (event.type === 'status') {
           setStreamingStatus(event.data.text);
         } else if (event.type === 'clear_tokens') {
@@ -235,25 +257,21 @@ export function useChatMessages({
               knowledgeReferences: knowledgeReferences.length > 0 ? knowledgeReferences : null,
               usedLlmProvider: usedLlmProvider ?? null,
               usedLlmModelCardLabel: usedLlmModelCardLabel ?? null,
-              thinking: streamingThinking || null,
-              thinkingSeconds: streamingThinking ? streamingThinkingSeconds : null,
+              thinking: streamingThinkingRef.current || null,
+              thinkingSeconds: streamingThinkingRef.current ? streamingThinkingSecondsRef.current : null,
               createdAt: new Date().toISOString(),
               feedback: null,
             };
             setMessages((prev) => [...prev, finalMsg]);
           }
-          setStreamingContent('');
-          setStreamingThinking('');
-          setStreamingThinkingSeconds(0);
-          setStreamingStatus(null);
-          if (streamingThinking) {
+          resetStreamingState();
+          if (streamingThinkingRef.current) {
             setThinkingMap((prev) => {
               const next = new Map(prev);
-              next.set(messageId, { text: streamingThinking, seconds: streamingThinkingSeconds });
+              next.set(messageId, { text: streamingThinkingRef.current, seconds: streamingThinkingSecondsRef.current });
               return next;
             });
           }
-          // Always prioritize the latest server-directed panel over any stale panel state.
           if (pendingProposals) {
             setActivePanel({ panelType: 'proposal_review', panelId: `proposal-review-${messageId}`, payload: pendingProposals });
             setActivePanelMessageId(messageId);
@@ -288,14 +306,12 @@ export function useChatMessages({
           const payload = event.data.payload;
           const interruptType = event.data.interruptType;
           const panelId = event.data.panelId;
-          setStreamingContent('');
-          setStreamingThinking('');
-          setStreamingThinkingSeconds(0);
-          setStreamingStatus(null);
+          resetStreamingState();
+          if (!sessionId) break;
           if (interruptType === 'proposal_review' && isPendingProposalsPayload(payload as InterruptPayload)) {
-            const interruptMsgId = Date.now();
+            const interruptMsgId = nextMessageId();
             const proposalPayload = payload as PendingProposalsPayload;
-            setInterruptedSession({ sessionId: sessionId!, payload: proposalPayload, messageId: interruptMsgId });
+            setInterruptedSession({ sessionId, payload: proposalPayload, messageId: interruptMsgId });
             setActivePanel({ panelType: 'proposal_review', panelId: panelId ?? `proposal-review-${interruptMsgId}`, payload: proposalPayload });
             setActivePanelMessageId(interruptMsgId);
             break;
@@ -307,9 +323,9 @@ export function useChatMessages({
           } else if (interruptType === 'document_context' && Array.isArray(payload)) {
             setContextFiles(payload as Array<Pick<ContextFileAttachment, 'id' | 'name' | 'scope' | 'contentLength'>>);
           } else if (isPendingProposalsPayload(payload as InterruptPayload)) {
-            const interruptMsgId = Date.now();
+            const interruptMsgId = nextMessageId();
             const proposalPayload = payload as PendingProposalsPayload;
-            setInterruptedSession({ sessionId: sessionId!, payload: proposalPayload, messageId: interruptMsgId });
+            setInterruptedSession({ sessionId, payload: proposalPayload, messageId: interruptMsgId });
             setActivePanel({ panelType: 'proposal_review', panelId: panelId ?? `proposal-review-${interruptMsgId}`, payload: proposalPayload });
             setActivePanelMessageId(interruptMsgId);
             break;
@@ -327,42 +343,20 @@ export function useChatMessages({
           continue;
         } else if (event.type === 'error') {
           if (controller.signal.aborted || runToken !== streamTokenRef.current) break;
-          setMessages((prev) => [...prev, {
-            id: Date.now() + 1,
-            role: 'assistant',
-            content: event.data.message,
-            references: null,
-            knowledgeReferences: null,
-            createdAt: new Date().toISOString(),
-            feedback: null,
-          }]);
-          setStreamingContent('');
-          setStreamingThinking('');
-          setStreamingThinkingSeconds(0);
-          setStreamingStatus(null);
+          setMessages((prev) => [...prev, createErrorMessage(event.data.message)]);
+          resetStreamingState();
         }
       }
     } catch (err: any) {
       if (err?.name === 'AbortError') return;
-      setMessages((prev) => [...prev, {
-        id: Date.now() + 1,
-        role: 'assistant',
-        content: err?.message ?? 'Something went wrong. Please try again.',
-        references: null,
-        knowledgeReferences: null,
-        createdAt: new Date().toISOString(),
-        feedback: null,
-      }]);
-      setStreamingContent('');
-      setStreamingThinking('');
-      setStreamingThinkingSeconds(0);
-      setStreamingStatus(null);
+      setMessages((prev) => [...prev, createErrorMessage(err?.message ?? 'Something went wrong. Please try again.')]);
+      resetStreamingState();
     } finally {
       streamAbortRef.current = null;
       setLoading(false);
       setStreamingStatus(null);
     }
-  }, [activePanel, activeSession, clearInteractivePanels, loading, newChatSessionPending, pathname, projectId, setActiveSession, setSessions, streamingThinking, streamingThinkingSeconds, testCaseId]);
+  }, [activeSession, clearInteractivePanels, createErrorMessage, loading, newChatSessionPending, pathname, projectId, resetStreamingState, setActiveSession, setSessions, testCaseId]);
 
   const handleKeyDown = useCallback((event: KeyboardEvent<HTMLTextAreaElement>) => {
     if (event.key === 'Enter' && !event.shiftKey) {
@@ -428,12 +422,12 @@ export function useChatMessages({
         setActivePanel(null);
         setActivePanelMessageId(null);
       }
-    } catch {
-      // Preserve current silent-failure behavior.
+    } catch (err: any) {
+      setMessages((prev) => [...prev, createErrorMessage(err?.message ?? 'Regeneration failed. Please try again.')]);
     } finally {
       setRegeneratingMessageId(null);
     }
-  }, []);
+  }, [createErrorMessage]);
 
   const handleProposalDecision = useCallback(async (decision: 'approved' | 'rejected') => {
     if (!interruptedSession) return;
@@ -441,10 +435,7 @@ export function useChatMessages({
     setActivePanel(null);
     setInterruptedSession(null);
     setLoading(true);
-    setStreamingContent('');
-    setStreamingThinking('');
-    setStreamingThinkingSeconds(0);
-    setStreamingStatus(null);
+    resetStreamingState();
 
     try {
       streamTokenRef.current += 1;
@@ -461,6 +452,8 @@ export function useChatMessages({
         } else if (event.type === 'thinking') {
           setStreamingThinking(event.data.text);
           setStreamingThinkingSeconds(event.data.elapsedSeconds);
+          streamingThinkingRef.current = event.data.text;
+          streamingThinkingSecondsRef.current = event.data.elapsedSeconds;
         } else if (event.type === 'status') {
           setStreamingStatus(event.data.text);
         } else if (event.type === 'done') {
@@ -473,60 +466,35 @@ export function useChatMessages({
             knowledgeReferences: knowledgeReferences?.length > 0 ? knowledgeReferences : null,
             usedLlmProvider: usedLlmProvider ?? null,
             usedLlmModelCardLabel: usedLlmModelCardLabel ?? null,
-            thinking: streamingThinking || null,
-            thinkingSeconds: streamingThinking ? streamingThinkingSeconds : null,
+            thinking: streamingThinkingRef.current || null,
+            thinkingSeconds: streamingThinkingRef.current ? streamingThinkingSecondsRef.current : null,
             createdAt: new Date().toISOString(),
             feedback: null,
           }]);
-          setStreamingContent('');
-          setStreamingThinking('');
-          setStreamingThinkingSeconds(0);
-          setStreamingStatus(null);
-          if (streamingThinking) {
+          resetStreamingState();
+          if (streamingThinkingRef.current) {
             setThinkingMap((prev) => {
               const next = new Map(prev);
-              next.set(messageId, { text: streamingThinking, seconds: streamingThinkingSeconds });
+              next.set(messageId, { text: streamingThinkingRef.current, seconds: streamingThinkingSecondsRef.current });
               return next;
             });
           }
         } else if (event.type === 'error') {
           if (controller.signal.aborted || runToken !== streamTokenRef.current) break;
-          setMessages((prev) => [...prev, {
-            id: Date.now() + 1,
-            role: 'assistant',
-            content: event.data.message,
-            references: null,
-            knowledgeReferences: null,
-            createdAt: new Date().toISOString(),
-            feedback: null,
-          }]);
-          setStreamingContent('');
-          setStreamingThinking('');
-          setStreamingThinkingSeconds(0);
-          setStreamingStatus(null);
+          setMessages((prev) => [...prev, createErrorMessage(event.data.message)]);
+          resetStreamingState();
         }
       }
     } catch (err: any) {
       if (err?.name === 'AbortError') return;
-      setMessages((prev) => [...prev, {
-        id: Date.now() + 1,
-        role: 'assistant',
-        content: err?.message ?? 'Something went wrong. Please try again.',
-        references: null,
-        knowledgeReferences: null,
-        createdAt: new Date().toISOString(),
-        feedback: null,
-      }]);
-      setStreamingContent('');
-      setStreamingThinking('');
-      setStreamingThinkingSeconds(0);
-      setStreamingStatus(null);
+      setMessages((prev) => [...prev, createErrorMessage(err?.message ?? 'Something went wrong. Please try again.')]);
+      resetStreamingState();
     } finally {
       streamAbortRef.current = null;
       setLoading(false);
       setStreamingStatus(null);
     }
-  }, [interruptedSession, streamingThinking, streamingThinkingSeconds]);
+  }, [createErrorMessage, interruptedSession, resetStreamingState]);
 
   const startClarification = useCallback((questions: string[]) => {
     const formatted = questions.map((q, i) => `${i + 1}. ${q}\n   Answer: `).join('\n\n');
