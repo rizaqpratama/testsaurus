@@ -529,6 +529,15 @@ export class TestRunsService {
     return run;
   }
 
+  async findTestCaseList(id: number): Promise<string[]> {
+    const items = await this.itemRepo.find({
+      where: { testRunId: id },
+      select: ['snapshotTitle'],
+      order: { id: 'ASC' },
+    });
+    return items.map((i) => i.snapshotTitle);
+  }
+
   async create(projectId: number, dto: CreateTestRunDto, actor: AuditActor = { id: null, sub: null }): Promise<TestRun> {
     if (!dto.testCaseIds?.length) {
       throw new BadRequestException('At least one test case must be selected');

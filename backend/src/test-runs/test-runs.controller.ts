@@ -76,6 +76,12 @@ export class TestRunsController {
     return this.service.findOne(id);
   }
 
+  @Get('test-runs/:id/test-case-list')
+  @RequireScope(Scope.READ_TEST_RUNS, 'TestRun')
+  findTestCaseList(@Param('id', ParseIntPipe) id: number) {
+    return this.service.findTestCaseList(id);
+  }
+
   @Patch('test-runs/:id')
   @RequireScope(Scope.WRITE_TEST_RUNS, 'TestRun')
   update(
