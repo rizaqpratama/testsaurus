@@ -30,7 +30,7 @@ export default function AdminLlmModelsPage() {
   const [form, setForm] = useState({
     displayName: '',
     provider: 'gemini' as (typeof LLM_PROVIDERS)[number],
-    model: 'gemini-2.0-flash',
+    model: 'gemini-3.5-flash',
     supportsChatTools: true,
     enabled: true,
     baseUrl: '',
@@ -159,7 +159,7 @@ export default function AdminLlmModelsPage() {
       setForm({
         displayName: '',
         provider: 'gemini',
-        model: 'gemini-2.0-flash',
+        model: 'gemini-3.5-flash',
         supportsChatTools: true,
         enabled: true,
         baseUrl: '',

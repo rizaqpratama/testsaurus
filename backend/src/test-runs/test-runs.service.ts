@@ -174,9 +174,17 @@ export class TestRunsService {
   private async queueBambooBuild(
     queueTarget: string,
     credentials: { baseUrl: string; token: string },
+    variables?: Record<string, string>,
   ): Promise<BambooQueueResult> {
     const baseUrl = credentials.baseUrl.replace(/\/+$/, '');
-    const url = `${baseUrl}/rest/api/latest/queue/${encodeURIComponent(queueTarget)}.json`;
+    let url = `${baseUrl}/rest/api/latest/queue/${encodeURIComponent(queueTarget)}.json`;
+    if (variables && Object.keys(variables).length) {
+      const qs = new URLSearchParams();
+      for (const [k, v] of Object.entries(variables)) {
+        qs.set(`bamboo.variable.${k}`, v);
+      }
+      url += `?${qs.toString()}`;
+    }
     const res = await fetch(url, {
       method: 'POST',
       headers: {
@@ -239,7 +247,8 @@ export class TestRunsService {
     return this.bambooBuildRepo.save(entity);
   }
 
-  private assertBambooIngestAuth(authorizationHeader?: string): void {
+  private assertBambooIngestAuth(authorizationHeader?: string, apiKeyAuth?: boolean): void {
+    if (apiKeyAuth) return;
     const expected = this.config.get<string>('BAMBOO_INGEST_BEARER_TOKEN');
     if (!expected) {
       throw new ServiceUnavailableException('BAMBOO_INGEST_BEARER_TOKEN is not configured');
@@ -884,10 +893,8 @@ export class TestRunsService {
       throw new BadRequestException('Test run is not mapped to a Bamboo plan');
     }
 
-    const credentials = await this.resolveBambooCredentials(actor);
-    const queue = await this.queueBambooBuild(planKey, credentials);
     const newRun = await this.runRepo.save(this.runRepo.create({
-      name: this.runNameWithBuild(sourceRun.name, queue.buildNumber),
+      name: sourceRun.name,
       description: sourceRun.description ?? null,
       status: 'pending',
       projectId: sourceRun.projectId,
@@ -906,6 +913,11 @@ export class TestRunsService {
       githubWorkflowUrl: null,
       githubCheckRunId: null,
     }));
+
+    const credentials = await this.resolveBambooCredentials(actor);
+    const queue = await this.queueBambooBuild(planKey, credentials, { QA_TEST_RUN_ID: String(newRun.id) });
+    newRun.name = this.runNameWithBuild(sourceRun.name, queue.buildNumber);
+    await this.runRepo.save(newRun);
 
     const sourceItems = sourceRun.items ?? [];
     const snapshotInserts = sourceItems.map((item) =>
@@ -966,7 +978,7 @@ export class TestRunsService {
     const before = snapshotTestRun(run);
     const credentials = await this.resolveBambooCredentials(actor);
     const queueTarget = existing.buildResultKey ?? `${existing.planKey}-${existing.buildNumber ?? ''}`.replace(/-$/, '');
-    const queue = await this.queueBambooBuild(queueTarget, credentials);
+    const queue = await this.queueBambooBuild(queueTarget, credentials, { QA_TEST_RUN_ID: String(run.id) });
     await this.upsertBambooBuild(run.id, existing.planKey, queue, actor.id);
 
     run.name = this.runNameWithBuild(run.name, queue.buildNumber ?? existing.buildNumber);
@@ -993,8 +1005,9 @@ export class TestRunsService {
     dto: IngestBambooResultsDto,
     authorizationHeader?: string,
     idempotencyKeyHeader?: string,
+    apiKeyAuth?: boolean,
   ): Promise<TestRun> {
-    this.assertBambooIngestAuth(authorizationHeader);
+    this.assertBambooIngestAuth(authorizationHeader, apiKeyAuth);
     if (!dto.results?.length) {
       throw new BadRequestException('At least one Bamboo ingest result is required');
     }
@@ -1042,6 +1055,7 @@ export class TestRunsService {
     file: Express.Multer.File,
     authorizationHeader?: string,
     idempotencyKeyHeader?: string,
+    apiKeyAuth?: boolean,
   ): Promise<TestRun> {
     const filename = file.originalname?.toLowerCase() ?? '';
     const mimetype = file.mimetype?.toLowerCase() ?? '';
@@ -1054,7 +1068,7 @@ export class TestRunsService {
     return this.ingestBambooResults({
       ...dto,
       results,
-    }, authorizationHeader, idempotencyKeyHeader);
+    }, authorizationHeader, idempotencyKeyHeader, apiKeyAuth);
   }
 
   async ingestGithubResults(

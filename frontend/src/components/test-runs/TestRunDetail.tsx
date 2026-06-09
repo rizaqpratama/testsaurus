@@ -1089,14 +1089,25 @@ export default function TestRunDetail({ run: initialRun }: { run: TestRun }) {
           />
           {run.executionMode === 'automated' && (
             integrationProvider === 'bamboo' ? (
-              <div className="flex items-center gap-2">
-                <Button type="button" size="xs" onClick={() => setBambooConfirmMode('run-new')} disabled={triggeringBamboo}>
-                  {triggeringBamboo && bambooConfirmMode === 'run-new' ? 'Running...' : 'Run New Build'}
+              run.status === 'pending' ? (
+                <Button type="button" size="xs" onClick={() => setBambooConfirmMode('rerun')} disabled={triggeringBamboo}>
+                  {triggeringBamboo ? 'Running...' : 'Run Build'}
                 </Button>
-                <Button type="button" size="xs" variant="secondary" onClick={() => setBambooConfirmMode('rerun')} disabled={triggeringBamboo || !run.bambooBuild}>
-                  {triggeringBamboo && bambooConfirmMode === 'rerun' ? 'Running...' : 'Re Run Build'}
-                </Button>
-              </div>
+              ) : run.status === 'running' ? (
+                <div className="flex items-center gap-2">
+                  <Button type="button" size="xs" disabled>Run New Build</Button>
+                  <Button type="button" size="xs" variant="secondary" disabled>Re Run Build</Button>
+                </div>
+              ) : (
+                <div className="flex items-center gap-2">
+                  <Button type="button" size="xs" onClick={() => setBambooConfirmMode('run-new')} disabled={triggeringBamboo}>
+                    {triggeringBamboo && bambooConfirmMode === 'run-new' ? 'Running...' : 'Run New Build'}
+                  </Button>
+                  <Button type="button" size="xs" variant="secondary" onClick={() => setBambooConfirmMode('rerun')} disabled={triggeringBamboo || !run.bambooBuild}>
+                    {triggeringBamboo && bambooConfirmMode === 'rerun' ? 'Running...' : 'Re Run Build'}
+                  </Button>
+                </div>
+              )
             ) : (
               <Button
                 type="button"

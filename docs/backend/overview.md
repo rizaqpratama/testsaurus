@@ -135,7 +135,7 @@ Entity-aware project resolution currently supports:
 
 Current AI implementation:
 
-- Default fallback model: `gemini-2.0-flash` (used when no system or personal model card is configured or enabled)
+- Default fallback model: `gemini-3.5-flash` (used when no system or personal model card is configured or enabled)
 - AI generation and chat models can be customized via central or personal `LlmModelCard` configurations.
 - Embedding model: `gemini-embedding-001`
 - Embeddings back semantic test case search and knowledge retrieval.

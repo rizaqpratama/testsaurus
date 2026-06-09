@@ -16,7 +16,7 @@ export default function SettingsLlmModelsPage() {
   const [form, setForm] = useState({
     displayName: '',
     provider: 'openai' as (typeof LLM_PROVIDERS)[number],
-    model: 'gpt-4o',
+    model: '',
     apiKey: '',
     baseUrl: '',
   });
@@ -129,6 +129,7 @@ export default function SettingsLlmModelsPage() {
             Model id
             <input
               className="rounded-md border border-[var(--border)] bg-[var(--canvas)] px-2 py-1.5 text-sm"
+              placeholder="gpt-5.4"
               value={form.model}
               onChange={(e) => setForm((f) => ({ ...f, model: e.target.value }))}
             />

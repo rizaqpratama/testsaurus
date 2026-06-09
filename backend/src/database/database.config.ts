@@ -56,6 +56,8 @@ import { AddTestRunBambooBuilds1750600000000 } from './migrations/1750600000000-
 import { AddSnapshotStepsListToTestRunItems1750600000000 } from './migrations/1750600000000-AddSnapshotStepsListToTestRunItems';
 import { CreateAiChatContextFiles1750700000000 } from './migrations/1750700000000-CreateAiChatContextFiles';
 import { AddAiChatIntentState1750900000000 } from './migrations/1750900000000-AddAiChatIntentState';
+import { AddBambooTokenToUsers1760000000000 } from './migrations/1760000000000-AddBambooTokenToUsers';
+import { DropBambooSuiteUrls1760100000000 } from './migrations/1760100000000-DropBambooSuiteUrls';
 
 export interface DatabaseConnectionConfig {
   host: string;
@@ -122,6 +124,8 @@ export const DATABASE_MIGRATIONS = [
   AddSnapshotStepsListToTestRunItems1750600000000,
   CreateAiChatContextFiles1750700000000,
   AddAiChatIntentState1750900000000,
+  AddBambooTokenToUsers1760000000000,
+  DropBambooSuiteUrls1760100000000,
 ];
 
 export function createDatabaseOptions(

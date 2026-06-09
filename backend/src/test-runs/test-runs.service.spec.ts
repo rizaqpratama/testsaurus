@@ -300,7 +300,7 @@ describe('TestRunsService', () => {
       expect(itemRepo.save).toHaveBeenCalled();
       expect(usersService.resolveBambooCredentials).toHaveBeenCalledWith(7);
       expect(global.fetch).toHaveBeenCalledWith(
-        'https://bamboo/rest/api/latest/queue/APP-PLAN.json',
+        'https://bamboo/rest/api/latest/queue/APP-PLAN.json?bamboo.variable.QA_TEST_RUN_ID=2',
         expect.objectContaining({
           headers: expect.objectContaining({
             Authorization: 'Bearer pat-1',
@@ -336,6 +336,14 @@ describe('TestRunsService', () => {
 
       expect(bambooBuildRepo.save).toHaveBeenCalledWith(expect.objectContaining({ testRunId: 1, buildNumber: '11' }));
       expect(usersService.resolveBambooCredentials).toHaveBeenCalledWith(7);
+      expect(global.fetch).toHaveBeenCalledWith(
+        'https://bamboo/rest/api/latest/queue/APP-PLAN-10.json?bamboo.variable.QA_TEST_RUN_ID=1',
+        expect.objectContaining({
+          headers: expect.objectContaining({
+            Authorization: 'Bearer pat-1',
+          }),
+        }),
+      );
       expect(runRepo.save).toHaveBeenCalledWith(expect.objectContaining({
         status: 'pending',
         name: 'Nightly #11',

@@ -3,15 +3,17 @@ import { render, screen, fireEvent, waitFor, cleanup } from '@testing-library/re
 import ApiKeysSettingsForm from './ApiKeysSettingsForm';
 import type { ApiKey } from '@/lib/api/users';
 
-const { mockListApiKeys, mockRevokeApiKey } = vi.hoisted(() => ({
+const { mockListApiKeys, mockRevokeApiKey, mockGetMyEffectiveScopes } = vi.hoisted(() => ({
   mockListApiKeys: vi.fn(),
   mockRevokeApiKey: vi.fn(),
+  mockGetMyEffectiveScopes: vi.fn(),
 }));
 
 vi.mock('@/lib/api/users', () => ({
   usersApi: {
     listApiKeys: mockListApiKeys,
     revokeApiKey: mockRevokeApiKey,
+    getMyEffectiveScopes: mockGetMyEffectiveScopes,
   },
 }));
 
@@ -35,6 +37,7 @@ function makeApiKey(overrides: Partial<ApiKey> = {}): ApiKey {
 describe('ApiKeysSettingsForm', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mockGetMyEffectiveScopes.mockResolvedValue({ data: ['READ_TEST_CASES', 'WRITE_TEST_CASES'] });
   });
 
   afterEach(() => {

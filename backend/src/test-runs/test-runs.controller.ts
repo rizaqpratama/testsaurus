@@ -135,13 +135,14 @@ export class TestRunsController {
   ingestBamboo(
     @Body() dto: IngestBambooResultsDto,
     @UploadedFile() file: Express.Multer.File | undefined,
-    @Req() req: { headers: Record<string, string | undefined> },
+    @Req() req: { headers: Record<string, string | undefined>; apiKeyAuth?: boolean },
   ) {
     const auth = req.headers.authorization ?? (req.headers as Record<string, string | undefined>).Authorization;
+    const apiKeyAuth = req.apiKeyAuth === true;
     const idempotencyKey = req.headers['x-idempotency-key'];
     return file
-      ? this.service.ingestBambooJunitFile(dto, file, auth, idempotencyKey)
-      : this.service.ingestBambooResults(dto, auth, idempotencyKey);
+      ? this.service.ingestBambooJunitFile(dto, file, auth, idempotencyKey, apiKeyAuth)
+      : this.service.ingestBambooResults(dto, auth, idempotencyKey, apiKeyAuth);
   }
 
   @Patch('test-run-items/:id')

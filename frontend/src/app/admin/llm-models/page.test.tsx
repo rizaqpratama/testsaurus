@@ -67,7 +67,7 @@ function makeCard(overrides: Record<string, unknown> = {}) {
     id: 1,
     displayName: 'Gemini Flash',
     provider: 'gemini',
-    model: 'gemini-2.0-flash',
+    model: 'gemini-3.5-flash',
     baseUrl: null,
     hasSecret: false,
     supportsChatTools: true,
