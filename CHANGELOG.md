@@ -1,5 +1,12 @@
 # Changelog
 
+## [11 Jun 2026] - 0.3.2
+
+### Cucumber Import
+- **Folder tree browse flow** - replaced the flat folder panel with a lazy-loading tree that expands on demand and loads scenarios per node
+- **Nested destination folders** - added a new-folder destination mode that accepts slash-separated paths and creates nested folders in sequence
+- **Destination routing fixes** - kept empty relative-path scenarios under the selected destination base and mirrored only relative sub-paths when new-folder mode is used
+
 ## [8 May 2026] - 0.3.1
 
 ### Test Cases & Data Model
