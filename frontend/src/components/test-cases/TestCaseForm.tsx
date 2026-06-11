@@ -12,10 +12,6 @@ import {
   Wrench,
   Ban,
   HelpCircle,
-  ArrowDown,
-  Minus,
-  ArrowUp,
-  AlertTriangle,
   Layers,
   Folder as FolderIcon,
 } from 'lucide-react';
@@ -24,6 +20,7 @@ import { tagsApi } from '@/lib/api/tags';
 import { foldersApi } from '@/lib/api/folders';
 import { testSuitesApi } from '@/lib/api/test-suites';
 import { useAppStore } from '@/store';
+import { PRIORITY_OPTIONS } from '@/lib/priority-options';
 import type { TestCase, Tag, Folder } from '@/types';
 import Input from '@/components/ui/Input';
 import {
@@ -62,13 +59,6 @@ const COVERAGE_OPTIONS = [
   { value: 'modified', label: 'Modified', icon: Wrench },
   { value: 'skipped', label: 'Skipped', icon: Ban },
   { value: 'other', label: 'Other', icon: HelpCircle },
-] as const;
-
-const PRIORITY_OPTIONS = [
-  { value: 'low', label: 'Low', icon: ArrowDown },
-  { value: 'medium', label: 'Medium', icon: Minus },
-  { value: 'high', label: 'High', icon: ArrowUp },
-  { value: 'critical', label: 'Critical', icon: AlertTriangle },
 ] as const;
 
 export default function TestCaseForm({ projectId, testCase, initialFolderId }: TestCaseFormProps) {

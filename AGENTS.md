@@ -7,23 +7,30 @@ Testsaurus is a workspace-based QA platform for Gherkin test case management, ma
 ## Snapshot
 
 - Backend: NestJS 11
-- Frontend: Next.js 15 App Router
+- Frontend: Next.js 15 (App Router) + base-ui + Radix + shadcn v4
 - Runtime: Node.js 24+
 - Monorepo: npm workspaces + Turbo
 - Database: PostgreSQL + pgvector
-- Shared package: `shared/`
-- Docs site: `docs-site/`
+- Shared package: `shared/` (`@testsaurus/shared`)
+- Docs site: `docs-site/` (Docusaurus 3)
+- MCP server: `mcp-server/` (`@testsaurus/mcp-server`)
 
 ## Commands
 
 ```bash
 npm run dev
 npm run build
+npm run start
 npm run test
 
 npm run dev:backend
 npm run dev:frontend
 npm run dev:docs
+
+# Backend migrations (run from backend workspace)
+npm run migration:generate --workspace=backend -- <name>
+npm run migration:run    --workspace=backend
+npm run migration:revert --workspace=backend
 
 # TypeScript type checking
 npm run typecheck        # runs tsc --noEmit in each workspace
@@ -37,7 +44,9 @@ npx tsc --noEmit         # backend
 - Root scripts are Turbo-based, not `concurrently`-based.
 - Backend runtime is NestJS 11, not NestJS 10.
 - Frontend auth uses Auth0 sessions and backend auth validates Auth0 bearer JWTs.
-- `shared/` exists as a workspace package for common types.
+- `shared/` exists as a workspace package for common types (`@testsaurus/shared`).
+- `mcp-server/` exists as a workspace package (`@testsaurus/mcp-server`).
+- `docs-site/` uses Docusaurus 3.
 - The repo currently has known build/test gaps around shared package resolution, frontend type exports, and frontend test/lint coverage.
 
 ## Backend
@@ -124,14 +133,14 @@ Key guidelines:
 
 Current `docker-compose.yml` includes:
 
-- `postgres`
+- `postgres` (pgvector/pgvector:0.8.2-pg18-trixie, port 5433)
 - `backend`
 - `frontend`
-- `docs-site`
+- `docs-site` (Docusaurus, port 3005)
 
 Current compose-specific facts:
 
-- PostgreSQL host port is `5433`
+- PostgreSQL host port is `5433` (internal 5432)
 - PostgreSQL image is `pgvector/pgvector:0.8.2-pg18-trixie`
 - compose expects external network `minio_minionetwork`
 - frontend image build bakes `NEXT_PUBLIC_API_URL`

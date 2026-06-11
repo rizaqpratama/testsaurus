@@ -196,6 +196,40 @@ describe('TestCasesService', () => {
     });
   });
 
+  describe('createInProjectRoot()', () => {
+    it('creates a normal non-embedded project test case with folderId null', async () => {
+      repo.save.mockImplementation((tc) => Promise.resolve({ ...tc, id: 1 }));
+      dataSource.transaction.mockResolvedValue({ prefix: 'TC', num: 1 });
+      repo.findOne.mockResolvedValue({
+        id: 1,
+        title: 'Root TC',
+        content: '',
+        refId: 'TC-1',
+        status: 'draft',
+        priority: 'medium',
+        isEmbedded: false,
+        folderId: null,
+        projectId: 10,
+        tags: [],
+        metadata: [],
+        createdAt: FIXED_DATE,
+        updatedAt: FIXED_DATE,
+      });
+
+      const result = await service.createInProjectRoot(10, { title: 'Root TC', content: '' } as any, { id: null, sub: null });
+
+      expect(repo.create).toHaveBeenCalledWith(expect.objectContaining({
+        title: 'Root TC',
+        folderId: null,
+        projectId: 10,
+        isEmbedded: false,
+      }));
+      expect(result.folderId).toBeNull();
+      expect(result.projectId).toBe(10);
+      expect(result.isEmbedded).toBe(false);
+    });
+  });
+
   describe('remove()', () => {
     it('throws NotFoundException when test case not found', async () => {
       repo.findOne.mockResolvedValue(null);

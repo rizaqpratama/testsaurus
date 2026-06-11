@@ -6,6 +6,8 @@ import type {
   CucumberFolder,
   CucumberScenario,
   CucumberImportResult,
+  CucumberImportMode,
+  CucumberScenarioFolderPathMap,
 } from '@/types';
 
 // The TransformInterceptor spreads the service's { data, meta } into the top-level
@@ -50,12 +52,32 @@ export const cucumberImportApi = {
     testsaurusProjectId: number,
     body: {
       cucumberProjectId: string;
+      importMode: CucumberImportMode;
+      testSuiteId: number;
+      destinationParentFolderId?: number | null;
+      destinationNewFolderName?: string | null;
+      sourceFolderId?: string;
       scenarios: CucumberScenario[];
-      targetFolderId: number;
+      scenarioFolderPaths?: CucumberScenarioFolderPathMap;
     },
   ) =>
     api.post<ApiResponse<CucumberImportResult>>(
       `/projects/${testsaurusProjectId}/cucumber-import`,
+      body,
+    ),
+
+  syncFolders: (
+    testsaurusProjectId: number,
+    body: {
+      cucumberProjectId: string;
+      testSuiteId: number;
+      sourceFolderId?: string;
+      destinationParentFolderId?: number | null;
+      destinationNewFolderName?: string | null;
+    },
+  ) =>
+    api.post<ApiResponse<{ foldersCreated: number; foldersReused: number; folderIds: number[] }>>(
+      `/projects/${testsaurusProjectId}/cucumber-import/sync-folders`,
       body,
     ),
 

@@ -1,4 +1,7 @@
 
+[1mnpm[22m [33mwarn[39m [94mUnknown user config "node_gyp". This will stop working in the next major version of npm. See `npm help npmrc` for supported config options.[39m
+
 > @testsaurus/shared@0.1.0 build
 > tsc
 
+⠙[1G[0K

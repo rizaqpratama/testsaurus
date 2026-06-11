@@ -28,7 +28,7 @@ export const AppDataSource = new DataSource({
   port: parseInt(process.env.DB_PORT ?? '5432', 10),
   username: process.env.DB_USERNAME ?? 'testsaurus_dev',
   password: process.env.DB_PASSWORD ?? 'testsaurus_dev',
-  database: process.env.DB_NAME ?? 'testsaurus',
+  database: process.env.DB_NAME ?? 'testsaurus_master',
   entities: [
     Project,
     Folder,

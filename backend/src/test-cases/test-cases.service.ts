@@ -189,6 +189,30 @@ export class TestCasesService {
   }
 
   async createEmbedded(projectId: number, dto: CreateTestCaseDto, actor: AuditActor = { id: null, sub: null }): Promise<TestCase> {
+    return this.createTestCase(projectId, null, true, dto, actor);
+  }
+
+  async createInProjectRoot(
+    projectId: number,
+    dto: CreateTestCaseDto,
+    actor: AuditActor = { id: null, sub: null },
+  ): Promise<TestCase> {
+    return this.createTestCase(projectId, null, false, dto, actor);
+  }
+
+  async create(folderId: number, dto: CreateTestCaseDto, actor: AuditActor = { id: null, sub: null }): Promise<TestCase> {
+    const folder = await this.folderRepo.findOne({ where: { id: folderId } });
+    if (!folder) throw new NotFoundException(`Folder #${folderId} not found`);
+    return this.createTestCase(folder.projectId, folderId, false, dto, actor);
+  }
+
+  private async createTestCase(
+    projectId: number,
+    folderId: number | null,
+    isEmbedded: boolean,
+    dto: CreateTestCaseDto,
+    actor: AuditActor,
+  ): Promise<TestCase> {
     const tags = dto.tagIds?.length
       ? await this.tagRepo.findByIds(dto.tagIds)
       : [];
@@ -199,8 +223,8 @@ export class TestCasesService {
       status: dto.status as any || 'draft',
       priority: dto.priority as any || 'medium',
       automationTestCoverage: dto.automationTestCoverage as any || 'manual',
-      isEmbedded: true,
-      folderId: null,
+      isEmbedded,
+      folderId,
       projectId,
       tags,
     });
@@ -220,45 +244,9 @@ export class TestCasesService {
     const result = await this.findOne(saved.id);
     await Promise.all([this.cache.del(`steps:${result.projectId}`), this.bumpTcGeneration(result.projectId)]);
     this.embeddingService?.scheduleEmbed(result.id);
-    this.auditLog?.log('TestCase', result.id, result.projectId, 'created', actor, { after: snapshotTestCase(result) });
-    return result;
-  }
-
-  async create(folderId: number, dto: CreateTestCaseDto, actor: AuditActor = { id: null, sub: null }): Promise<TestCase> {
-    const folder = await this.folderRepo.findOne({ where: { id: folderId } });
-    if (!folder) throw new NotFoundException(`Folder #${folderId} not found`);
-
-    const tags = dto.tagIds?.length
-      ? await this.tagRepo.findByIds(dto.tagIds)
-      : [];
-
-    const tc = this.repo.create({
-      title: dto.title,
-      content: dto.content || '',
-      status: dto.status as any || 'draft',
-      priority: dto.priority as any || 'medium',
-      automationTestCoverage: dto.automationTestCoverage as any || 'manual',
-      folderId,
-      projectId: folder.projectId,
-      tags,
-    });
-
-    const saved = await this.repo.save(tc);
-    const ref = await this.claimNextRef(folder.projectId);
-    saved.refId = ref ? `${ref.prefix}-${ref.num}` : `TC-${saved.id}`;
-    await this.repo.save(saved);
-
-    if (dto.metadata?.length) {
-      const metaEntities = dto.metadata.map((m) =>
-        this.metaRepo.create({ ...m, testCaseId: saved.id }),
-      );
-      await this.metaRepo.save(metaEntities);
+    if (!isEmbedded) {
+      this.checkAndWarnDuplicate(result.id, result.content, result.projectId);
     }
-
-    const result = await this.findOne(saved.id);
-    await Promise.all([this.cache.del(`steps:${result.projectId}`), this.bumpTcGeneration(result.projectId)]);
-    this.embeddingService?.scheduleEmbed(result.id);
-    this.checkAndWarnDuplicate(result.id, result.content, result.projectId);
     this.auditLog?.log('TestCase', result.id, result.projectId, 'created', actor, { after: snapshotTestCase(result) });
     return result;
   }
