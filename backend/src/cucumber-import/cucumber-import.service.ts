@@ -801,11 +801,12 @@ export class CucumberImportService {
     const trimmedNewFolderName = destinationNewFolderName?.trim();
     if (!trimmedNewFolderName) return parentFolder;
 
-    const { folder } = await this.findOrCreateFolder(
+    const segments = trimmedNewFolderName.split('/').map((s) => s.trim()).filter(Boolean);
+    const { folder } = await this.resolveMirroredFolderPath(
       projectId,
       testSuiteId,
       parentFolder?.id ?? null,
-      trimmedNewFolderName,
+      segments,
     );
     return folder;
   }
@@ -1165,7 +1166,7 @@ export class CucumberImportService {
         try {
           await this.importSingleScenario(
             scenario,
-            leafFolder?.id ?? null,
+            leafFolder?.id ?? destinationBase?.id ?? null,
             body.cucumberProjectId,
             hydratedTags,
             result,

@@ -6,11 +6,11 @@ import { useParams, useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import {
   CheckCircle2,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
   Folder as FolderIcon,
   Search,
-  Sparkles,
   X,
 } from "lucide-react";
 import { cucumberImportApi } from "@/lib/api/cucumber-import";
@@ -31,11 +31,20 @@ import Button from "@/components/ui/Button";
 import Spinner from "@/components/ui/Spinner";
 
 type Step = "configure" | "browse" | "review" | "done";
+type DestinationMode = "mirror-cucumber" | "new-folder";
 
 interface FlatFolder {
   id: number;
   label: string;
   depth: number;
+}
+
+interface FolderTreeNode {
+  folder: CucumberFolder;
+  /** Full path from root to this node inclusive — used to set breadcrumbs on select. */
+  pathFromRoot: CucumberFolder[];
+  children: FolderTreeNode[] | null; // null = not yet fetched
+  loading: boolean;
 }
 
 function flattenFolders(folders: Folder[], depth = 0): FlatFolder[] {
@@ -49,16 +58,61 @@ function flattenFolders(folders: Folder[], depth = 0): FlatFolder[] {
   return result;
 }
 
+function updateNodeInTree(
+  tree: FolderTreeNode[],
+  nodeId: string,
+  updater: (node: FolderTreeNode) => FolderTreeNode,
+): FolderTreeNode[] {
+  return tree.map((node) => {
+    if (node.folder.id === nodeId) return updater(node);
+    if (node.children) {
+      return {
+        ...node,
+        children: updateNodeInTree(node.children, nodeId, updater),
+      };
+    }
+    return node;
+  });
+}
+
+function computeCommonAnchorPath(
+  breadcrumbsByScenarioId: Map<string, string[]>,
+): string[] {
+  const paths = Array.from(breadcrumbsByScenarioId.values()).filter(
+    (p) => p.length > 0,
+  );
+  if (paths.length === 0) return [];
+  const first = paths[0];
+  let len = first.length;
+  for (const path of paths.slice(1)) {
+    let i = 0;
+    while (i < len && i < path.length && first[i] === path[i]) i++;
+    len = i;
+  }
+  return first.slice(0, len);
+}
+
 function buildScenarioFolderPaths(
   selectedScenarios: Map<string, CucumberScenario>,
   breadcrumbsByScenarioId: Map<string, string[]>,
+  anchorPath: string[] = [],
 ): CucumberScenarioFolderPathMap {
   const result: CucumberScenarioFolderPathMap = {};
   for (const [id, scenario] of selectedScenarios) {
     const path = breadcrumbsByScenarioId.get(id);
     if (path && path.length > 0) {
-      result[id] = path;
-    } else if (scenario.folderName) {
+      let relativePath = path;
+      if (anchorPath.length > 0) {
+        const startsWithAnchor = anchorPath.every(
+          (seg, i) => path[i] === seg,
+        );
+        relativePath = startsWithAnchor ? path.slice(anchorPath.length) : path;
+      }
+      if (relativePath.length > 0) {
+        result[id] = relativePath;
+      }
+      // empty relative path → omit → backend places scenario in destinationBase
+    } else if (scenario.folderName && anchorPath.length === 0) {
       result[id] = [scenario.folderName];
     }
   }
@@ -124,6 +178,113 @@ function canToggleSkip(
   return true;
 }
 
+function FolderTreeItem({
+  node,
+  expandedFolderIds,
+  selectedFolderId,
+  onExpand,
+  onSelect,
+  onSkip,
+  skipActionKey,
+}: {
+  node: FolderTreeNode;
+  expandedFolderIds: Set<string>;
+  selectedFolderId: string | undefined;
+  onExpand: (node: FolderTreeNode) => void;
+  onSelect: (node: FolderTreeNode) => void;
+  onSkip: (folder: CucumberFolder) => void;
+  skipActionKey: string | null;
+}) {
+  const expanded = expandedFolderIds.has(node.folder.id);
+  const selected = selectedFolderId === node.folder.id;
+  // Show expand toggle if children not yet loaded or has children
+  const expandable = node.children === null || node.children.length > 0;
+
+  return (
+    <div>
+      <div
+        className={`flex items-center gap-1 px-2 py-1.5 rounded-md text-[var(--body-sm)] transition-colors ${
+          selected
+            ? "bg-[var(--primary)]/10"
+            : "hover:bg-[var(--canvas-soft)]"
+        }`}
+      >
+        {/* Expand toggle */}
+        <button
+          type="button"
+          onClick={() => onExpand(node)}
+          className="w-4 h-4 flex items-center justify-center text-[var(--muted)] shrink-0 hover:text-[var(--body)]"
+        >
+          {node.loading ? (
+            <Spinner className="w-3 h-3" />
+          ) : expandable ? (
+            expanded ? (
+              <ChevronDown className="w-3 h-3" />
+            ) : (
+              <ChevronRight className="w-3 h-3" />
+            )
+          ) : (
+            <span className="w-3 h-3 block" />
+          )}
+        </button>
+
+        {/* Folder icon + name — click selects this folder */}
+        <button
+          type="button"
+          onClick={() => {
+            onSelect(node);
+            if (!expanded) onExpand(node);
+          }}
+          className="flex flex-1 items-center gap-1.5 min-w-0 text-left"
+        >
+          <FolderIcon
+            className={`w-3.5 h-3.5 shrink-0 ${selected ? "text-[var(--primary)]" : "text-[var(--muted)]"}`}
+          />
+          <span
+            className={`truncate ${selected ? "font-medium text-[var(--primary)]" : "text-[var(--ink)]"}`}
+          >
+            {node.folder.name}
+          </span>
+        </button>
+
+        <MigrationBadge migration={node.folder.migration} />
+
+        <button
+          type="button"
+          disabled={
+            !canToggleSkip(node.folder.migration, "folder") ||
+            skipActionKey === `folder:${node.folder.id}`
+          }
+          onClick={() => onSkip(node.folder)}
+          className="text-[var(--caption)] text-[var(--muted)] hover:text-[var(--body)] disabled:opacity-40 shrink-0"
+        >
+          {node.folder.migration?.status === "skipped" &&
+          node.folder.migration.skipMode !== "inherited"
+            ? "Unskip"
+            : "Skip"}
+        </button>
+      </div>
+
+      {expanded && node.children && node.children.length > 0 && (
+        <div className="ml-3 pl-2 border-l border-[var(--hairline-soft)]">
+          {node.children.map((child) => (
+            <FolderTreeItem
+              key={child.folder.id}
+              node={child}
+              expandedFolderIds={expandedFolderIds}
+              selectedFolderId={selectedFolderId}
+              onExpand={onExpand}
+              onSelect={onSelect}
+              onSkip={onSkip}
+              skipActionKey={skipActionKey}
+            />
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
 export default function CucumberImportPage() {
   const params = useParams();
   const router = useRouter();
@@ -140,17 +301,25 @@ export default function CucumberImportPage() {
   const [importMode, setImportMode] =
     useState<CucumberImportMode>("selected-scenarios");
 
-  // Browse step
+  // Browse step — folder tree
+  const [folderTree, setFolderTree] = useState<FolderTreeNode[]>([]);
+  const [expandedFolderIds, setExpandedFolderIds] = useState<Set<string>>(
+    new Set(),
+  );
+  const [selectedFolderId, setSelectedFolderId] = useState<string | undefined>(
+    undefined,
+  );
+  const [loadingFolders, setLoadingFolders] = useState(false);
+
+  // Browse step — scenarios
   const [breadcrumbs, setBreadcrumbs] = useState<CucumberFolder[]>([]);
-  const [currentFolders, setCurrentFolders] = useState<CucumberFolder[]>([]);
   const [scenarios, setScenarios] = useState<CucumberScenario[]>([]);
   const [scenariosMeta, setScenariosMeta] = useState<
     CucumberScenariosResponse["meta"] | null
   >(null);
-  const [scenariosPage, setScenariosPage] = useState(1);
+  const [, setScenariosPage] = useState(1);
   const [searchTerm, setSearchTerm] = useState("");
   const [debouncedSearch, setDebouncedSearch] = useState("");
-  const [loadingFolders, setLoadingFolders] = useState(false);
   const [loadingScenarios, setLoadingScenarios] = useState(false);
   // Map of id → full scenario object so selection persists across pages
   const [selectedScenarios, setSelectedScenarios] = useState<
@@ -162,13 +331,11 @@ export default function CucumberImportPage() {
   const [skipActionKey, setSkipActionKey] = useState<string | null>(null);
 
   // Review step
-  const [tsaurusFolders, setTsaurusFolders] = useState<FlatFolder[]>([]);
   const [testSuiteId, setTestSuiteId] = useState<number | "">("");
   const [testSuites, setTestSuites] = useState<TestSuite[]>([]);
-  const [destinationParentFolderId, setDestinationParentFolderId] = useState<
-    number | ""
-  >("");
-  const [destinationNewFolderName, setDestinationNewFolderName] = useState("");
+  const [destinationMode, setDestinationMode] =
+    useState<DestinationMode>("mirror-cucumber");
+  const [destinationFolderPath, setDestinationFolderPath] = useState("");
   const [expandedIds, setExpandedIds] = useState<Set<string>>(new Set());
   const [importing, setImporting] = useState(false);
   const [importError, setImportError] = useState("");
@@ -177,13 +344,20 @@ export default function CucumberImportPage() {
   const [syncCucumberProjectId, setSyncCucumberProjectId] = useState("");
   const [syncSourceFolderId, setSyncSourceFolderId] = useState("");
   const [syncTestSuiteId, setSyncTestSuiteId] = useState<number | "">("");
-  const [syncDestinationParentFolderId, setSyncDestinationParentFolderId] = useState<number | "">("");
-  const [syncDestinationNewFolderName, setSyncDestinationNewFolderName] = useState("");
+  const [syncDestinationParentFolderId, setSyncDestinationParentFolderId] =
+    useState<number | "">("");
+  const [syncDestinationNewFolderName, setSyncDestinationNewFolderName] =
+    useState("");
   const [syncing, setSyncing] = useState(false);
   const [syncError, setSyncError] = useState("");
-  const [syncResult, setSyncResult] = useState<{ foldersCreated: number; foldersReused: number } | null>(null);
+  const [syncResult, setSyncResult] = useState<{
+    foldersCreated: number;
+    foldersReused: number;
+  } | null>(null);
   const [syncTestSuites, setSyncTestSuites] = useState<TestSuite[]>([]);
-  const [syncTsaurusFolders, setSyncTsaurusFolders] = useState<FlatFolder[]>([]);
+  const [syncTsaurusFolders, setSyncTsaurusFolders] = useState<FlatFolder[]>(
+    [],
+  );
 
   // Done step
   const [importResult, setImportResult] = useState<CucumberImportResult | null>(
@@ -193,19 +367,9 @@ export default function CucumberImportPage() {
   const currentFolderIdForPagination =
     breadcrumbs.length > 0 ? breadcrumbs[breadcrumbs.length - 1].id : undefined;
 
-  // Load Testsaurus folders and test suites for review step
+  // Load test suites for review step
   useEffect(() => {
     if (step === "review") {
-      if (tsaurusFolders.length === 0) {
-        foldersApi
-          .getTree(projectId)
-          .then((res) => {
-            setTsaurusFolders(flattenFolders(res.data));
-          })
-          .catch(() => {
-            setTsaurusFolders([]);
-          });
-      }
       if (testSuites.length === 0) {
         testSuitesApi
           .list(projectId)
@@ -217,7 +381,7 @@ export default function CucumberImportPage() {
           });
       }
     }
-  }, [step, projectId, tsaurusFolders.length, testSuites.length]);
+  }, [step, projectId, testSuites.length]);
 
   // Debounce search input (400 ms)
   useEffect(() => {
@@ -243,10 +407,10 @@ export default function CucumberImportPage() {
     if (searchTerm.trim()) query.set("search", searchTerm.trim());
     if (importMode) query.set("importMode", importMode);
     if (testSuiteId) query.set("testSuiteId", String(testSuiteId));
-    if (destinationParentFolderId)
-      query.set("destinationParentFolderId", String(destinationParentFolderId));
-    if (destinationNewFolderName.trim())
-      query.set("destinationNewFolderName", destinationNewFolderName.trim());
+    if (destinationMode !== "mirror-cucumber")
+      query.set("destinationMode", destinationMode);
+    if (destinationFolderPath.trim())
+      query.set("destinationFolderPath", destinationFolderPath.trim());
 
     const nextUrl = query.toString()
       ? `/projects/${projectId}/cucumber-import?${query.toString()}`
@@ -256,8 +420,8 @@ export default function CucumberImportPage() {
   }, [
     cucumberProjectId,
     currentFolderIdForPagination,
-    destinationNewFolderName,
-    destinationParentFolderId,
+    destinationFolderPath,
+    destinationMode,
     importMode,
     projectId,
     router,
@@ -329,7 +493,15 @@ export default function CucumberImportPage() {
             search: search || undefined,
           }),
         ]);
-        setCurrentFolders(fRes.data);
+        // Build root-level tree nodes
+        setFolderTree(
+          fRes.data.map((f) => ({
+            folder: f,
+            pathFromRoot: [f],
+            children: null,
+            loading: false,
+          })),
+        );
         setScenarios(sRes.data);
         setScenariosMeta(sRes.meta);
         setScenariosPage(1);
@@ -354,12 +526,8 @@ export default function CucumberImportPage() {
     const searchParam = searchParams.get("search");
     const importModeParam = searchParams.get("importMode");
     const testSuiteIdParam = searchParams.get("testSuiteId");
-    const destinationParentFolderIdParam = searchParams.get(
-      "destinationParentFolderId",
-    );
-    const destinationNewFolderNameParam = searchParams.get(
-      "destinationNewFolderName",
-    );
+    const destinationModeParam = searchParams.get("destinationMode");
+    const destinationFolderPathParam = searchParams.get("destinationFolderPath");
 
     if (cucumberProjectIdParam) setCucumberProjectId(cucumberProjectIdParam);
     if (startFolderIdParam) setStartFolderId(startFolderIdParam);
@@ -383,14 +551,11 @@ export default function CucumberImportPage() {
         setTestSuiteId(parsed);
       }
     }
-    if (destinationParentFolderIdParam) {
-      const parsed = Number(destinationParentFolderIdParam);
-      if (!Number.isNaN(parsed) && parsed > 0) {
-        setDestinationParentFolderId(parsed);
-      }
+    if (destinationModeParam === "new-folder") {
+      setDestinationMode("new-folder");
     }
-    if (destinationNewFolderNameParam)
-      setDestinationNewFolderName(destinationNewFolderNameParam);
+    if (destinationFolderPathParam)
+      setDestinationFolderPath(destinationFolderPathParam);
 
     if (stepParam === "browse" || stepParam === "review") {
       if (!cucumberProjectIdParam) return;
@@ -437,14 +602,25 @@ export default function CucumberImportPage() {
           page: 1,
         }),
       ]);
-      setCurrentFolders(fRes.data);
+      setFolderTree(
+        fRes.data.map((f) => ({
+          folder: f,
+          pathFromRoot: [f],
+          children: null,
+          loading: false,
+        })),
+      );
       setScenarios(sRes.data);
       setScenariosMeta(sRes.meta);
       setScenariosPage(1);
+      setSelectedFolderId(undefined);
+      setExpandedFolderIds(new Set());
       if (folderId) {
         setBreadcrumbs([
           { id: folderId, name: `Folder ${folderId}`, parentId: null },
         ]);
+      } else {
+        setBreadcrumbs([]);
       }
       setStep("browse");
     } catch (e: any) {
@@ -454,18 +630,72 @@ export default function CucumberImportPage() {
     }
   }
 
-  async function handleFolderNavigate(folder: CucumberFolder) {
-    setBreadcrumbs((prev) => [...prev, folder]);
-    await loadFoldersAndScenarios(folder.id, debouncedSearch);
+  async function handleTreeNodeExpand(node: FolderTreeNode) {
+    const alreadyExpanded = expandedFolderIds.has(node.folder.id);
+
+    if (alreadyExpanded) {
+      setExpandedFolderIds((prev) => {
+        const next = new Set(prev);
+        next.delete(node.folder.id);
+        return next;
+      });
+      return;
+    }
+
+    // Expand — load children if not yet fetched
+    if (node.children === null) {
+      setFolderTree((prev) =>
+        updateNodeInTree(prev, node.folder.id, (n) => ({
+          ...n,
+          loading: true,
+        })),
+      );
+      try {
+        const fRes = await cucumberImportApi.listFolders(
+          projectId,
+          cucumberProjectId,
+          node.folder.id,
+        );
+        const children: FolderTreeNode[] = fRes.data.map((f) => ({
+          folder: f,
+          pathFromRoot: [...node.pathFromRoot, f],
+          children: null,
+          loading: false,
+        }));
+        setFolderTree((prev) =>
+          updateNodeInTree(prev, node.folder.id, (n) => ({
+            ...n,
+            children,
+            loading: false,
+          })),
+        );
+      } catch {
+        setFolderTree((prev) =>
+          updateNodeInTree(prev, node.folder.id, (n) => ({
+            ...n,
+            loading: false,
+          })),
+        );
+      }
+    }
+
+    setExpandedFolderIds((prev) => {
+      const next = new Set(prev);
+      next.add(node.folder.id);
+      return next;
+    });
   }
 
-  async function handleBreadcrumbNav(index: number) {
-    // index -1 = root
-    const newCrumbs = breadcrumbs.slice(0, index + 1);
-    setBreadcrumbs(newCrumbs);
-    const parentId =
-      newCrumbs.length > 0 ? newCrumbs[newCrumbs.length - 1].id : undefined;
-    await loadFoldersAndScenarios(parentId, debouncedSearch);
+  function handleTreeNodeSelect(node: FolderTreeNode) {
+    setSelectedFolderId(node.folder.id);
+    setBreadcrumbs(node.pathFromRoot);
+    loadScenarios(node.folder.id, 1, debouncedSearch);
+  }
+
+  function handleTreeRootSelect() {
+    setSelectedFolderId(undefined);
+    setBreadcrumbs([]);
+    loadScenarios(undefined, 1, debouncedSearch);
   }
 
   function toggleScenario(scenario: CucumberScenario) {
@@ -575,6 +805,13 @@ export default function CucumberImportPage() {
       setImportError("Please select a test suite");
       return;
     }
+    if (
+      destinationMode === "new-folder" &&
+      !destinationFolderPath.trim()
+    ) {
+      setImportError("Please enter a folder path");
+      return;
+    }
     setImporting(true);
     setImportError("");
     try {
@@ -582,8 +819,11 @@ export default function CucumberImportPage() {
         cucumberProjectId: cucumberProjectId.trim(),
         importMode,
         testSuiteId: Number(testSuiteId),
-        destinationParentFolderId: destinationParentFolderId || null,
-        destinationNewFolderName: destinationNewFolderName.trim() || null,
+        destinationParentFolderId: null,
+        destinationNewFolderName:
+          destinationMode === "new-folder"
+            ? destinationFolderPath.trim() || null
+            : null,
         sourceFolderId:
           importMode === "whole-folder-tree"
             ? currentFolderIdForPagination
@@ -592,6 +832,9 @@ export default function CucumberImportPage() {
         scenarioFolderPaths: buildScenarioFolderPaths(
           selectedScenarios,
           breadcrumbsByScenarioId,
+          destinationMode === "new-folder"
+            ? computeCommonAnchorPath(breadcrumbsByScenarioId)
+            : [],
         ),
       };
       const res = await cucumberImportApi.importScenarios(projectId, payload);
@@ -625,7 +868,10 @@ export default function CucumberImportPage() {
         destinationParentFolderId: syncDestinationParentFolderId || null,
         destinationNewFolderName: syncDestinationNewFolderName.trim() || null,
       });
-      setSyncResult({ foldersCreated: res.data.foldersCreated, foldersReused: res.data.foldersReused });
+      setSyncResult({
+        foldersCreated: res.data.foldersCreated,
+        foldersReused: res.data.foldersReused,
+      });
       router.refresh();
     } catch (e: any) {
       setSyncError(e?.message ?? "Sync failed");
@@ -639,7 +885,9 @@ export default function CucumberImportPage() {
     setCucumberProjectId("");
     setStartFolderId("");
     setBreadcrumbs([]);
-    setCurrentFolders([]);
+    setFolderTree([]);
+    setExpandedFolderIds(new Set());
+    setSelectedFolderId(undefined);
     setScenarios([]);
     setScenariosMeta(null);
     setScenariosPage(1);
@@ -647,7 +895,6 @@ export default function CucumberImportPage() {
     setDebouncedSearch("");
     setSelectedScenarios(new Map());
     setBreadcrumbsByScenarioId(new Map());
-    setTsaurusFolders([]);
     setImportResult(null);
     setError("");
     setImportError("");
@@ -655,10 +902,16 @@ export default function CucumberImportPage() {
     setImportMode("selected-scenarios");
     setTestSuiteId("");
     setTestSuites([]);
-    setDestinationParentFolderId("");
-    setDestinationNewFolderName("");
+    setDestinationMode("mirror-cucumber");
+    setDestinationFolderPath("");
     setExpandedIds(new Set());
   }
+
+  // Parse destination folder path for preview
+  const destinationPathSegments = destinationFolderPath
+    .split("/")
+    .map((s) => s.trim())
+    .filter(Boolean);
 
   return (
     <div className="p-6 max-w-6xl mx-auto flex flex-col gap-4">
@@ -777,7 +1030,8 @@ export default function CucumberImportPage() {
               Sync Folder Structure
             </h2>
             <p className="text-[var(--body-sm)] text-[var(--muted-soft)]">
-              Mirror the Cucumber Studio folder hierarchy into a Testsaurus folder — no test cases are imported.
+              Mirror the Cucumber Studio folder hierarchy into a Testsaurus
+              folder — no test cases are imported.
             </p>
           </div>
 
@@ -831,10 +1085,17 @@ export default function CucumberImportPage() {
               value={syncTestSuiteId}
               onFocus={() => {
                 if (syncTestSuites.length === 0) {
-                  testSuitesApi.list(projectId).then((res) => setSyncTestSuites(res.data)).catch(() => {});
+                  testSuitesApi
+                    .list(projectId)
+                    .then((res) => setSyncTestSuites(res.data))
+                    .catch(() => {});
                 }
               }}
-              onChange={(e) => setSyncTestSuiteId(e.target.value ? Number(e.target.value) : "")}
+              onChange={(e) =>
+                setSyncTestSuiteId(
+                  e.target.value ? Number(e.target.value) : "",
+                )
+              }
               className="w-full max-w-xs rounded-lg border border-[var(--hairline)] bg-[var(--surface-card)] px-3 py-2 text-[var(--body-sm)] focus:outline-none focus:ring-2 focus:ring-[var(--primary)]"
             >
               <option value="">Select a test suite</option>
@@ -852,25 +1113,34 @@ export default function CucumberImportPage() {
               className="text-[var(--title-sm)] font-semibold leading-[1.4] text-[var(--ink)]"
             >
               Destination parent folder{" "}
-              <span className="text-[var(--muted-soft)] font-normal">(optional)</span>
+              <span className="text-[var(--muted-soft)] font-normal">
+                (optional)
+              </span>
             </label>
             <select
               id="syncDestinationParentFolderId"
               value={syncDestinationParentFolderId}
               onFocus={() => {
                 if (syncTsaurusFolders.length === 0) {
-                  foldersApi.getTree(projectId).then((res) => setSyncTsaurusFolders(flattenFolders(res.data))).catch(() => {});
+                  foldersApi
+                    .getTree(projectId)
+                    .then((res) =>
+                      setSyncTsaurusFolders(flattenFolders(res.data)),
+                    )
+                    .catch(() => {});
                 }
               }}
               onChange={(e) =>
-                setSyncDestinationParentFolderId(e.target.value ? Number(e.target.value) : "")
+                setSyncDestinationParentFolderId(
+                  e.target.value ? Number(e.target.value) : "",
+                )
               }
               className="w-full max-w-xs rounded-lg border border-[var(--hairline)] bg-[var(--surface-card)] px-3 py-2 text-[var(--body-sm)] focus:outline-none focus:ring-2 focus:ring-[var(--primary)]"
             >
               <option value="">Root</option>
               {syncTsaurusFolders.map((f) => (
                 <option key={f.id} value={f.id}>
-                  {" ".repeat(f.depth * 2)}
+                  {" ".repeat(f.depth * 2)}
                   {f.label}
                 </option>
               ))}
@@ -883,7 +1153,9 @@ export default function CucumberImportPage() {
               className="text-[var(--title-sm)] font-semibold leading-[1.4] text-[var(--ink)]"
             >
               New folder name{" "}
-              <span className="text-[var(--muted-soft)] font-normal">(optional)</span>
+              <span className="text-[var(--muted-soft)] font-normal">
+                (optional)
+              </span>
             </label>
             <input
               id="syncDestinationNewFolderName"
@@ -896,12 +1168,15 @@ export default function CucumberImportPage() {
           </div>
 
           {syncError && (
-            <p className="text-[var(--body-sm)] text-[var(--semantic-error)]">{syncError}</p>
+            <p className="text-[var(--body-sm)] text-[var(--semantic-error)]">
+              {syncError}
+            </p>
           )}
 
           {syncResult && (
             <p className="text-[var(--body-sm)] text-[var(--semantic-success)]">
-              Done — {syncResult.foldersCreated} folder{syncResult.foldersCreated !== 1 ? "s" : ""} created,{" "}
+              Done — {syncResult.foldersCreated} folder
+              {syncResult.foldersCreated !== 1 ? "s" : ""} created,{" "}
               {syncResult.foldersReused} reused
             </p>
           )}
@@ -982,86 +1257,55 @@ export default function CucumberImportPage() {
       {/* ── Step 2: Browse ── */}
       {step === "browse" && (
         <div className="flex flex-col gap-4">
-          {/* Breadcrumbs */}
-          <nav className="flex items-center gap-1 text-[var(--body-sm)] text-[var(--muted)]">
-            <Button
-              onClick={() => handleBreadcrumbNav(-1)}
-              variant="ghost"
-              size="xs"
-              className="h-auto px-0 text-[var(--muted)] hover:bg-transparent hover:text-[var(--primary)]"
-            >
-              Root
-            </Button>
-            {breadcrumbs.map((crumb, i) => (
-              <span key={crumb.id} className="flex items-center gap-1">
-                <span className="text-[var(--hairline)]">/</span>
-                <Button
-                  onClick={() => handleBreadcrumbNav(i)}
-                  variant="ghost"
-                  size="xs"
-                  className={`h-auto px-0 hover:bg-transparent hover:text-[var(--primary)] ${
-                    i === breadcrumbs.length - 1
-                      ? "font-medium text-[var(--ink)]"
-                      : "text-[var(--muted)]"
-                  }`}
-                >
-                  {crumb.name}
-                </Button>
-              </span>
-            ))}
-          </nav>
-
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-            {/* Folders panel */}
-            <div className="bg-[var(--surface-card)] rounded-xl border border-[var(--hairline)] p-4 flex flex-col gap-2">
-              <p className="text-[var(--caption)] font-semibold text-[var(--muted)]">
+            {/* Folder tree panel */}
+            <div className="bg-[var(--surface-card)] rounded-xl border border-[var(--hairline)] p-3 flex flex-col gap-1">
+              <p className="text-[var(--caption)] font-semibold text-[var(--muted)] px-2 pb-1">
                 Folders
               </p>
+
+              {/* Root entry */}
+              <div
+                className={`flex items-center gap-1.5 px-2 py-1.5 rounded-md text-[var(--body-sm)] cursor-pointer transition-colors ${
+                  selectedFolderId === undefined
+                    ? "bg-[var(--primary)]/10"
+                    : "hover:bg-[var(--canvas-soft)]"
+                }`}
+                onClick={handleTreeRootSelect}
+              >
+                <FolderIcon
+                  className={`w-3.5 h-3.5 shrink-0 ${selectedFolderId === undefined ? "text-[var(--primary)]" : "text-[var(--muted)]"}`}
+                />
+                <span
+                  className={`text-[var(--body-sm)] ${selectedFolderId === undefined ? "font-medium text-[var(--primary)]" : "text-[var(--ink)]"}`}
+                >
+                  Root
+                </span>
+              </div>
+
               {loadingFolders ? (
                 <div className="flex justify-center py-4">
                   <Spinner />
                 </div>
-              ) : currentFolders.length === 0 ? (
-                <p className="text-[var(--body-sm)] text-[var(--muted-soft)] italic">
-                  No sub-folders
+              ) : folderTree.length === 0 ? (
+                <p className="text-[var(--body-sm)] text-[var(--muted-soft)] italic px-2 py-1">
+                  No folders
                 </p>
               ) : (
-                currentFolders.map((folder) => (
-                  <div
-                    key={folder.id}
-                    className="flex items-center gap-2 px-3 py-2 rounded-lg text-[var(--body-sm)] hover:bg-[var(--canvas-soft)] transition-colors"
-                  >
-                    <button
-                      type="button"
-                      onClick={() => handleFolderNavigate(folder)}
-                      className="flex flex-1 items-center gap-2 min-w-0 text-left"
-                    >
-                      <svg
-                        className="w-4 h-4 text-[var(--body)] shrink-0"
-                        fill="currentColor"
-                        viewBox="0 0 20 20"
-                      >
-                        <path d="M2 6a2 2 0 012-2h5l2 2h5a2 2 0 012 2v6a2 2 0 01-2 2H4a2 2 0 01-2-2V6z" />
-                      </svg>
-                      <span className="truncate">{folder.name}</span>
-                    </button>
-                    <MigrationBadge migration={folder.migration} />
-                    <button
-                      type="button"
-                      disabled={
-                        !canToggleSkip(folder.migration, "folder") ||
-                        skipActionKey === `folder:${folder.id}`
-                      }
-                      onClick={() => handleSkipToggle("folder", folder)}
-                      className="text-[var(--caption)] text-[var(--muted)] hover:text-[var(--body)] disabled:opacity-40"
-                    >
-                      {folder.migration?.status === "skipped" &&
-                      folder.migration.skipMode !== "inherited"
-                        ? "Unskip"
-                        : "Skip"}
-                    </button>
-                  </div>
-                ))
+                <div className="overflow-y-auto max-h-96">
+                  {folderTree.map((node) => (
+                    <FolderTreeItem
+                      key={node.folder.id}
+                      node={node}
+                      expandedFolderIds={expandedFolderIds}
+                      selectedFolderId={selectedFolderId}
+                      onExpand={handleTreeNodeExpand}
+                      onSelect={handleTreeNodeSelect}
+                      onSkip={(folder) => handleSkipToggle("folder", folder)}
+                      skipActionKey={skipActionKey}
+                    />
+                  ))}
+                </div>
               )}
             </div>
 
@@ -1070,6 +1314,11 @@ export default function CucumberImportPage() {
               <div className="flex items-center justify-between px-4 py-3 border-b border-[var(--hairline-soft)]">
                 <p className="text-[var(--caption)] font-semibold text-[var(--muted)]">
                   Scenarios{scenariosMeta ? ` (${scenariosMeta.total})` : ""}
+                  {breadcrumbs.length > 0 && (
+                    <span className="ml-2 font-normal text-[var(--muted-soft)]">
+                      in {breadcrumbs.map((b) => b.name).join(" / ")}
+                    </span>
+                  )}
                 </p>
                 {importMode === "selected-scenarios" &&
                   scenarios.some(isScenarioSelectable) && (
@@ -1478,88 +1727,87 @@ export default function CucumberImportPage() {
             )}
           </div>
 
-          {/* Destination parent folder selector */}
+          {/* Import destination */}
           <div className="bg-[var(--surface-card)] rounded-xl border border-[var(--hairline)] p-4 flex flex-col gap-3">
-            <label
-              htmlFor="destinationParentFolderId"
-              className="text-[var(--title-sm)] font-semibold leading-[1.4] text-[var(--ink)]"
-            >
-              Destination parent folder{" "}
-              <span className="text-[var(--muted-soft)] font-normal">
-                (optional)
-              </span>
-            </label>
-            {tsaurusFolders.length === 0 ? (
-              <div className="flex items-center gap-2 text-[var(--body-sm)] text-[var(--muted-soft)]">
-                <Spinner className="w-4 h-4" /> Loading folders…
-              </div>
-            ) : (
-              <select
-                id="destinationParentFolderId"
-                value={destinationParentFolderId}
-                onChange={(e) =>
-                  setDestinationParentFolderId(
-                    e.target.value ? Number(e.target.value) : "",
-                  )
-                }
-                className="w-full max-w-xs rounded-lg border border-[var(--hairline)] bg-[var(--surface-card)] px-3 py-2 text-[var(--body-sm)] focus:outline-none focus:ring-2 focus:ring-[var(--primary)]"
-              >
-                <option value="">Root</option>
-                {tsaurusFolders.map((f) => (
-                  <option key={f.id} value={f.id}>
-                    {"\u00A0".repeat(f.depth * 2)}
-                    {f.label}
-                  </option>
-                ))}
-              </select>
-            )}
-          </div>
-
-          {/* New folder name input */}
-          <div className="bg-[var(--surface-card)] rounded-xl border border-[var(--hairline)] p-4 flex flex-col gap-3">
-            <label
-              htmlFor="destinationNewFolderName"
-              className="text-[var(--title-sm)] font-semibold leading-[1.4] text-[var(--ink)]"
-            >
-              New folder name{" "}
-              <span className="text-[var(--muted-soft)] font-normal">
-                (optional)
-              </span>
-            </label>
-            <input
-              id="destinationNewFolderName"
-              type="text"
-              value={destinationNewFolderName}
-              onChange={(e) => setDestinationNewFolderName(e.target.value)}
-              placeholder="e.g. Imported from Cucumber"
-              className="w-full max-w-xs rounded-lg border border-[var(--hairline)] bg-[var(--surface-card)] px-3 py-2 text-[var(--body-sm)] focus:outline-none focus:ring-2 focus:ring-[var(--primary)]"
-            />
-          </div>
-
-          {/* Destination preview */}
-          <div className="bg-[var(--surface-card)] rounded-xl border border-[var(--hairline)] p-4 flex flex-col gap-2">
             <p className="text-[var(--title-sm)] font-semibold leading-[1.4] text-[var(--ink)]">
-              Destination preview
+              Import destination
             </p>
-            <p className="text-[var(--body-sm)] text-[var(--muted)]">
-              Root
-              {destinationParentFolderId &&
-                tsaurusFolders.find((f) => f.id === destinationParentFolderId)
-                  ?.label && (
-                  <>
-                    {" "}
-                    /{" "}
-                    {
-                      tsaurusFolders.find(
-                        (f) => f.id === destinationParentFolderId,
-                      )?.label
-                    }
-                  </>
+
+            {/* Radio option A — mirror Cucumber Studio */}
+            <label className="flex items-start gap-3 cursor-pointer">
+              <input
+                type="radio"
+                name="destinationMode"
+                value="mirror-cucumber"
+                checked={destinationMode === "mirror-cucumber"}
+                onChange={() => setDestinationMode("mirror-cucumber")}
+                className="mt-0.5 h-4 w-4 text-[var(--primary)] border-[var(--hairline)] focus:ring-[var(--primary)]"
+              />
+              <div className="flex flex-col gap-0.5">
+                <span className="text-[var(--body-sm)] font-medium text-[var(--ink)]">
+                  Mirror Cucumber Studio structure
+                </span>
+                <span className="text-[var(--caption)] text-[var(--muted-soft)]">
+                  Recreates the same folder hierarchy as Cucumber Studio
+                </span>
+              </div>
+            </label>
+
+            {/* Radio option B — new folder path */}
+            <label className="flex items-start gap-3 cursor-pointer">
+              <input
+                type="radio"
+                name="destinationMode"
+                value="new-folder"
+                checked={destinationMode === "new-folder"}
+                onChange={() => setDestinationMode("new-folder")}
+                className="mt-0.5 h-4 w-4 text-[var(--primary)] border-[var(--hairline)] focus:ring-[var(--primary)]"
+              />
+              <div className="flex flex-col gap-0.5">
+                <span className="text-[var(--body-sm)] font-medium text-[var(--ink)]">
+                  New folder
+                </span>
+                <span className="text-[var(--caption)] text-[var(--muted-soft)]">
+                  Create a folder path and nest the imported structure inside it
+                </span>
+              </div>
+            </label>
+
+            {/* Path input — shown when new-folder is selected */}
+            {destinationMode === "new-folder" && (
+              <div className="ml-7 flex flex-col gap-2">
+                <input
+                  type="text"
+                  value={destinationFolderPath}
+                  onChange={(e) => setDestinationFolderPath(e.target.value)}
+                  placeholder="e.g. hub/global inbound/normal"
+                  className="w-full max-w-sm rounded-lg border border-[var(--hairline)] bg-[var(--surface-card)] px-3 py-2 text-[var(--body-sm)] focus:outline-none focus:ring-2 focus:ring-[var(--primary)]"
+                />
+                {destinationPathSegments.length > 0 && (
+                  <div className="flex items-center gap-1 flex-wrap text-[var(--caption)] text-[var(--muted)]">
+                    <FolderIcon className="w-3 h-3 shrink-0" />
+                    <span>Root</span>
+                    {destinationPathSegments.map((seg, i) => (
+                      <span key={i} className="flex items-center gap-1">
+                        <ChevronRight className="w-3 h-3 shrink-0" />
+                        <span
+                          className={
+                            i === destinationPathSegments.length - 1
+                              ? "font-medium text-[var(--ink)]"
+                              : ""
+                          }
+                        >
+                          {seg}
+                        </span>
+                      </span>
+                    ))}
+                    <span className="text-[var(--muted-soft)]">
+                      (will be created if it doesn&apos;t exist)
+                    </span>
+                  </div>
                 )}
-              {destinationNewFolderName.trim() && (
-                <> / {destinationNewFolderName.trim()}</>
-              )}
-            </p>
+              </div>
+            )}
           </div>
 
           {importError && (
