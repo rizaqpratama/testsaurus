@@ -492,7 +492,22 @@ export interface CucumberScenariosPage {
 export interface CucumberImportResult {
   imported: number;
   skipped: number;
-  errors: { scenarioId: string; message: string }[];
+  folderIds: number[];
+  foldersCreated?: number;
+  foldersReused?: number;
+  testCasesImported?: number;
+  failures?: Array<{
+    scenarioId?: string;
+    sourceFolderPath?: string[];
+    destinationSegment?: string;
+    message: string;
+  }>;
+}
+
+export type CucumberImportMode = 'selected-scenarios' | 'whole-folder-tree';
+
+export interface CucumberScenarioFolderPathMap {
+  [scenarioId: string]: string[];
 }
 
 export type CucumberMigrationStatus = 'pending' | 'imported' | 'skipped';

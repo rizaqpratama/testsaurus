@@ -1,21 +1,16 @@
 'use client';
 
-import { useState, useRef, useCallback, useEffect } from 'react';
+import { useState, useRef, useCallback } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { ChevronLeft, FolderPlus, Sparkles, Circle, Bot, Wrench, Ban, HelpCircle } from 'lucide-react';
+import { ChevronLeft, FolderPlus, Sparkles } from 'lucide-react';
 import type { Folder, TestCase } from '@/types';
 import Modal from '@/components/ui/Modal';
 import Badge from '@/components/ui/Badge';
 import Button from '@/components/ui/Button';
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/Select';
 import FolderForm from '@/components/folders/FolderForm';
+import BulkActionBar from '@/components/test-cases/BulkActionBar';
+import FolderPicker from '@/components/folders/FolderPicker';
 import GenerateFromJiraModal from '@/components/ai/GenerateFromJiraModal';
 import { testCasesApi } from '@/lib/api/test-cases';
 import { foldersApi } from '@/lib/api/folders';
@@ -81,14 +76,6 @@ interface ImportSummary {
   importedCount: number;
   targetFolderId: number;
 }
-
-const BULK_COVERAGE_OPTIONS = [
-  { value: 'manual', label: 'Manual', icon: Circle },
-  { value: 'auto', label: 'Auto', icon: Bot },
-  { value: 'modified', label: 'Modified', icon: Wrench },
-  { value: 'skipped', label: 'Skipped', icon: Ban },
-  { value: 'other', label: 'Other', icon: HelpCircle },
-] as const;
 
 /** Collect @tag names from lines immediately above `endIdx` (stops at first non-tag/non-blank line). */
 function extractTagLines(lines: string[], endIdx: number): string[] {
@@ -344,6 +331,7 @@ function FolderNode({
   selectedItems,
   onToggleSelect,
   onImportComplete,
+  searchQuery,
 }: {
   folder: Folder;
   tcMap: Map<number, TestCase[]>;
@@ -361,6 +349,7 @@ function FolderNode({
   selectedItems: Map<string, SelectionInfo>;
   onToggleSelect: (info: SelectionInfo) => void;
   onImportComplete: (summary: ImportSummary) => void;
+  searchQuery: string;
 }) {
   const [expanded, setExpanded] = useState(depth === 0);
   const [creatingChild, setCreatingChild] = useState(false);
@@ -377,7 +366,9 @@ function FolderNode({
   const hasChildren = (folder.children?.length ?? 0) > 0 || tests.length > 0;
   const isSelected = selectedFolderId === folder.id;
   const isFiltering = selectedFolderId !== null;
-  const visibleTests = isFiltering ? (isSelected ? tests : []) : tests;
+  const visibleTests = searchQuery
+    ? tests.filter((tc) => matchesSearch(tc, searchQuery))
+    : isFiltering ? (isSelected ? tests : []) : tests;
   const isDropTarget = dropTarget === folder.id;
   const isDraggingThis = dragState?.items.some(i => i.type === 'folder' && i.id === folder.id) ?? false;
   const isFolderSelected = selectedItems.has(`folder-${folder.id}`);
@@ -452,6 +443,8 @@ function FolderNode({
       if (fileInputRef.current) fileInputRef.current.value = '';
     }
   };
+
+  if (searchQuery && !folderHasVisibleContent(folder, tcMap, searchQuery)) return null;
 
   const handleImport = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = Array.from(e.target.files ?? []);
@@ -767,6 +760,7 @@ function FolderNode({
               selectedItems={selectedItems}
               onToggleSelect={onToggleSelect}
               onImportComplete={onImportComplete}
+              searchQuery={searchQuery}
             />
           ))}
 
@@ -822,9 +816,7 @@ export default function ProjectTree({ folders, testCases, projectId, testSuiteId
   const [importSummary, setImportSummary] = useState<ImportSummary | null>(null);
   const [bulkDeleteConfirmOpen, setBulkDeleteConfirmOpen] = useState(false);
   const [bulkDeleting, setBulkDeleting] = useState(false);
-  const [coveragePickerOpen, setCoveragePickerOpen] = useState(false);
-  const [coverageSaving, setCoverageSaving] = useState(false);
-  const [coverageValue, setCoverageValue] = useState<'manual' | 'auto' | 'modified' | 'skipped' | 'other'>('manual');
+  const [searchQuery, setSearchQuery] = useState('');
 
   const tcMap = new Map<number, TestCase[]>();
   for (const tc of testCases) {
@@ -939,23 +931,23 @@ export default function ProjectTree({ folders, testCases, projectId, testSuiteId
     }
   }, [selectedItems, projectId, onRefresh]);
 
-  const selectedTcItems = [...selectedItems.values()].filter((item) => item.type === 'tc');
-  const selectedCoverageOption = BULK_COVERAGE_OPTIONS.find((o) => o.value === coverageValue) ?? BULK_COVERAGE_OPTIONS[0];
-
-  const handleBulkCoverageUpdate = useCallback(async () => {
-    if (selectedTcItems.length === 0) return;
-    setCoverageSaving(true);
-    try {
-      for (const item of selectedTcItems) {
-        await testCasesApi.update(item.id, { automationTestCoverage: coverageValue });
+  const handleSelectAll = useCallback(() => {
+    const visibleTcs = searchQuery
+      ? testCases.filter((tc) => matchesSearch(tc, searchQuery))
+      : selectedFolderId
+        ? testCases.filter((tc) => tc.folderId === selectedFolderId)
+        : testCases;
+    setSelectedItems((prev) => {
+      const next = new Map(prev);
+      for (const tc of visibleTcs) {
+        next.set(`tc-${tc.id}`, { type: 'tc', id: tc.id, parentFolderId: tc.folderId });
       }
-      setCoveragePickerOpen(false);
-      setSelectedItems(new Map());
-      onRefresh();
-    } finally {
-      setCoverageSaving(false);
-    }
-  }, [coverageValue, onRefresh, selectedTcItems]);
+      return next;
+    });
+  }, [testCases, searchQuery, selectedFolderId]);
+
+  const selectedTcItems = [...selectedItems.values()].filter((item) => item.type === 'tc');
+  const tcIds = new Set(selectedTcItems.map((item) => item.id));
 
   return (
     <div className="flex flex-col">
@@ -999,6 +991,33 @@ export default function ProjectTree({ folders, testCases, projectId, testSuiteId
             <Sparkles className="size-3.5" />
             Generate
           </Button>
+        </div>
+      </div>
+
+      {/* Search input */}
+      <div className="px-2 py-1.5 border-b border-[var(--border)]">
+        <div className="relative">
+          <svg className="absolute left-2 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-[var(--muted-foreground)] pointer-events-none" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+          </svg>
+          <input
+            type="text"
+            placeholder="Search test cases…"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            className="w-full pl-7 pr-7 py-1 text-sm bg-[var(--surface-200)] border border-[var(--border)] rounded-md text-[var(--foreground)] placeholder:text-[var(--muted-foreground)] focus:outline-none focus:ring-1 focus:ring-[var(--accent)] focus:border-[var(--accent)]"
+          />
+          {searchQuery && (
+            <button
+              type="button"
+              onClick={() => setSearchQuery('')}
+              className="absolute right-2 top-1/2 -translate-y-1/2 text-[var(--muted-foreground)] hover:text-[var(--foreground)]"
+            >
+              <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+              </svg>
+            </button>
+          )}
         </div>
       </div>
 
@@ -1055,11 +1074,12 @@ export default function ProjectTree({ folders, testCases, projectId, testSuiteId
           selectedItems={selectedItems}
           onToggleSelect={handleToggleSelect}
           onImportComplete={setImportSummary}
+          searchQuery={searchQuery}
         />
       ))}
 
       {/* Selection bar */}
-      {selectedItems.size > 0 && (
+      {selectedItems.size > 0 && selectedTcItems.length === 0 && (
         <div className="sticky bottom-0 z-20 flex items-center gap-3 px-3 py-2 bg-[var(--surface-300)]/85 backdrop-blur-sm border-t border-[var(--border-medium)] rounded-b-lg mt-1 shadow-[0_-8px_20px_rgba(0,0,0,0.08)]">
           <span className="text-sm font-medium text-[var(--accent)] flex-1">
             {selectedItems.size} item{selectedItems.size !== 1 ? 's' : ''} selected
@@ -1073,15 +1093,6 @@ export default function ProjectTree({ folders, testCases, projectId, testSuiteId
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 7h12m0 0l-4-4m4 4l-4 4m0 6H4m0 0l4 4m-4-4l4-4" />
             </svg>
             Move to…
-          </Button>
-          <Button
-            size="xs"
-            variant="outline"
-            onClick={() => setCoveragePickerOpen(true)}
-            disabled={selectedTcItems.length === 0}
-            title={selectedTcItems.length === 0 ? 'Select at least one test case' : undefined}
-          >
-            Coverage…
           </Button>
           <Button
             size="xs"
@@ -1101,6 +1112,16 @@ export default function ProjectTree({ folders, testCases, projectId, testSuiteId
             Clear
           </button>
         </div>
+      )}
+
+      {selectedTcItems.length > 0 && (
+        <BulkActionBar
+          selectedIds={tcIds}
+          onClear={() => setSelectedItems(new Map())}
+          onSelectAll={handleSelectAll}
+          onRefresh={onRefresh}
+          projectId={projectId}
+        />
       )}
 
       <ConfirmDialog
@@ -1125,46 +1146,6 @@ export default function ProjectTree({ folders, testCases, projectId, testSuiteId
             onCancel={() => setMovePickerOpen(false)}
           />
         )}
-      </Modal>
-
-      <Modal
-        open={coveragePickerOpen}
-        onClose={() => setCoveragePickerOpen(false)}
-        title={`Set coverage for ${selectedTcItems.length} test case${selectedTcItems.length !== 1 ? 's' : ''}`}
-        size="sm"
-      >
-        <div className="flex flex-col gap-4">
-          <div className="flex flex-col gap-1">
-            <label className="text-[var(--title-sm)] font-semibold leading-[1.4] text-[var(--ink)]">Automation Test Coverage</label>
-            <Select value={coverageValue} onValueChange={(value) => setCoverageValue(value as any)}>
-              <SelectTrigger className="h-9 w-full bg-[var(--background)]">
-                <SelectValue>
-                  <span className="inline-flex items-center gap-2">
-                    <selectedCoverageOption.icon className="size-4 text-[var(--muted-foreground)]" />
-                    <span>{selectedCoverageOption.label}</span>
-                  </span>
-                </SelectValue>
-              </SelectTrigger>
-              <SelectContent position="popper" align="start">
-                {BULK_COVERAGE_OPTIONS.map((option) => (
-                  <SelectItem key={option.value} value={option.value}>
-                    <span className="inline-flex items-center gap-2">
-                      <option.icon className="size-4 text-[var(--muted-foreground)]" />
-                      <span>{option.label}</span>
-                    </span>
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-
-          <div className="flex items-center justify-end gap-2">
-            <Button variant="secondary" onClick={() => setCoveragePickerOpen(false)} disabled={coverageSaving}>Cancel</Button>
-            <Button onClick={handleBulkCoverageUpdate} disabled={coverageSaving || selectedTcItems.length === 0}>
-              {coverageSaving ? 'Updating…' : 'Update Coverage'}
-            </Button>
-          </div>
-        </div>
       </Modal>
 
       <GenerateFromJiraModal
@@ -1215,85 +1196,16 @@ export default function ProjectTree({ folders, testCases, projectId, testSuiteId
   );
 }
 
-function flattenForPicker(folders: Folder[], depth: number): { folder: Folder; depth: number }[] {
-  return folders.flatMap(f => [{ folder: f, depth }, ...flattenForPicker(f.children ?? [], depth + 1)]);
+function matchesSearch(tc: TestCase, query: string): boolean {
+  const q = query.toLowerCase();
+  return tc.title.toLowerCase().includes(q) || (tc.refId ?? `TC-${tc.id}`).toLowerCase().includes(q);
 }
 
-function FolderPicker({
-  projectId,
-  saving,
-  onConfirm,
-  onCancel,
-}: {
-  projectId: number;
-  saving: boolean;
-  onConfirm: (folderId: number) => void;
-  onCancel: () => void;
-}) {
-  const [flatFolders, setFlatFolders] = useState<{ folder: Folder; depth: number }[]>([]);
-  const [selected, setSelected] = useState<number | null>(null);
-  const [loading, setLoading] = useState(true);
-
-  useEffect(() => {
-    foldersApi.getTree(projectId).then(res => {
-      setFlatFolders(flattenForPicker(res.data, 0));
-      setLoading(false);
-    });
-  }, [projectId]);
-
-  return (
-    <div className="flex flex-col gap-4">
-      {loading ? (
-        <div className="py-8 text-center text-sm text-[var(--muted-foreground)]">Loading folders…</div>
-      ) : (
-        <div className="border border-[var(--border)] rounded-lg overflow-hidden max-h-72 overflow-y-auto">
-          {flatFolders.length === 0 && (
-            <div className="py-6 text-center text-sm text-[var(--muted-foreground)]">No folders available.</div>
-          )}
-          {flatFolders.map(({ folder, depth }) => (
-            <button
-              key={folder.id}
-              type="button"
-              onClick={() => setSelected(folder.id)}
-              className={cn(
-                'w-full flex items-center gap-2 px-3 py-2 text-sm text-left transition-colors',
-                selected === folder.id
-                  ? 'bg-[#f54e00]/10 text-[#f54e00]'
-                  : 'hover:bg-[#ebeae5] text-[#26251e]',
-              )}
-              style={{ paddingLeft: `${12 + depth * 16}px` }}
-            >
-              <svg
-                className={cn('w-4 h-4 shrink-0', selected === folder.id ? 'text-[#f54e00]' : 'text-[#c08532]')}
-                fill="currentColor"
-                viewBox="0 0 20 20"
-              >
-                <path d="M2 6a2 2 0 012-2h5l2 2h5a2 2 0 012 2v6a2 2 0 01-2 2H4a2 2 0 01-2-2V6z" />
-              </svg>
-              <span className="truncate">{folder.name}</span>
-            </button>
-          ))}
-        </div>
-      )}
-      <div className="flex justify-end gap-2">
-        <button
-          type="button"
-          onClick={onCancel}
-          className="px-3 py-1.5 text-sm rounded-md border border-[var(--border)] text-[var(--foreground)] hover:bg-[var(--surface-300)]"
-        >
-          Cancel
-        </button>
-        <button
-          type="button"
-          onClick={() => selected !== null && onConfirm(selected)}
-          disabled={selected === null || saving}
-          className="px-3 py-1.5 text-sm rounded-md bg-[var(--primary)] text-[var(--primary-foreground)] hover:text-[var(--destructive)] disabled:opacity-50"
-        >
-          {saving ? 'Moving…' : 'Move here'}
-        </button>
-      </div>
-    </div>
-  );
+function folderHasVisibleContent(folder: Folder, tcMap: Map<number, TestCase[]>, query: string): boolean {
+  if (folder.name.toLowerCase().includes(query.toLowerCase())) return true;
+  const tests = tcMap.get(folder.id) ?? [];
+  if (tests.some((tc) => matchesSearch(tc, query))) return true;
+  return (folder.children ?? []).some((child) => folderHasVisibleContent(child, tcMap, query));
 }
 
 function findFolder(folders: Folder[], id: number): Folder | null {

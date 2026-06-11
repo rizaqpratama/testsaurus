@@ -14,6 +14,8 @@ import { parseFeatureFile } from '@/lib/gherkin';
 import Badge from '@/components/ui/Badge';
 import Button from '@/components/ui/Button';
 import Modal from '@/components/ui/Modal';
+import BulkActionBar from '@/components/test-cases/BulkActionBar';
+import { cn } from '@/lib/cn';
 import { useAppStore } from '@/store';
 
 const GherkinEditor = dynamic(() => import('@/components/editor/GherkinEditor'), { ssr: false });
@@ -241,6 +243,7 @@ export default function FolderDetail({ folder, testCases, projectId, onFolderUpd
   const importRef = useRef<HTMLInputElement>(null);
   const dropdownRef = useRef<HTMLDivElement>(null);
   const openModal = useAppStore((s) => s.openModal);
+  const refreshFolders = useAppStore((s) => s.refreshFolders);
   const [importing, setImporting] = useState(false);
   const [importResult, setImportResult] = useState<{ created: number; backgroundUpdated: boolean } | null>(null);
   const [actionsOpen, setActionsOpen] = useState(false);
@@ -249,6 +252,19 @@ export default function FolderDetail({ folder, testCases, projectId, onFolderUpd
   const [importDialogOpen, setImportDialogOpen] = useState(false);
   const [importError, setImportError] = useState<string | null>(null);
   const [actors, setActors] = useState<EntityActors | null>(null);
+  const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set());
+  const [searchQuery, setSearchQuery] = useState('');
+
+  const toggleSelected = (id: number) => {
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  };
+
+  const clearSelected = () => setSelectedIds(new Set());
 
   useEffect(() => {
     auditLogsApi.getEntityActors(projectId, 'Folder', folder.id).then((r) => setActors(r.data)).catch(() => {});
@@ -496,43 +512,131 @@ export default function FolderDetail({ folder, testCases, projectId, onFolderUpd
 
       {/* Test Cases */}
       <div className="flex flex-col gap-3">
-        <h2 className="text-sm font-semibold text-[var(--foreground)]">
-          Test Cases <span className="font-normal text-[var(--muted-foreground)]">({testCases.length})</span>
-        </h2>
+        <div className="flex items-center justify-between gap-3">
+          <h2 className="text-sm font-semibold text-[var(--foreground)] shrink-0">
+            Test Cases <span className="font-normal text-[var(--muted-foreground)]">({testCases.length})</span>
+          </h2>
+          {testCases.length > 0 && (
+            <div className="relative w-64">
+              <svg className="absolute left-2 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-[var(--muted-foreground)] pointer-events-none" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+              </svg>
+              <input
+                type="text"
+                placeholder="Search test cases…"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                className="w-full pl-7 pr-7 py-1 text-sm bg-[var(--surface-200)] border border-[var(--border)] rounded-md text-[var(--foreground)] placeholder:text-[var(--muted-foreground)] focus:outline-none focus:ring-1 focus:ring-[var(--accent)] focus:border-[var(--accent)]"
+              />
+              {searchQuery && (
+                <button
+                  type="button"
+                  onClick={() => setSearchQuery('')}
+                  className="absolute right-2 top-1/2 -translate-y-1/2 text-[var(--muted-foreground)] hover:text-[var(--foreground)]"
+                >
+                  <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+                  </svg>
+                </button>
+              )}
+            </div>
+          )}
+        </div>
 
-        {testCases.length === 0 ? (
-          <p className="text-sm text-[var(--muted-foreground)] italic">No test cases in this folder yet.</p>
-        ) : (
+        {(() => {
+          const q = searchQuery.toLowerCase();
+          const filtered = searchQuery
+            ? testCases.filter((tc) =>
+                tc.title.toLowerCase().includes(q) ||
+                (tc.refId ?? `TC-${tc.id}`).toLowerCase().includes(q),
+              )
+            : testCases;
+
+          if (testCases.length === 0) {
+            return <p className="text-sm text-[var(--muted-foreground)] italic">No test cases in this folder yet.</p>;
+          }
+          if (filtered.length === 0) {
+            return <p className="text-sm text-[var(--muted-foreground)] italic">No test cases match your search.</p>;
+          }
+          return (
           <div className="flex flex-col divide-y divide-[var(--border)] border border-[var(--border)] rounded-lg overflow-hidden">
-            {testCases.map((tc) => (
-              <Link
+            {filtered.map((tc) => (
+              <div
                 key={tc.id}
-                href={`/projects/${projectId}/test-cases/${tc.id}`}
-                className="flex items-center gap-3 px-4 py-2.5 bg-[var(--surface-100)] hover:bg-[var(--surface-300)] transition-colors"
+                className="flex items-center gap-3 px-4 py-2.5 bg-[var(--surface-100)] hover:bg-[var(--surface-300)] transition-colors group"
               >
-                <span className="font-mono text-xs text-[var(--muted-foreground)] shrink-0 w-14">
-                  {tc.refId ?? `TC-${tc.id}`}
-                </span>
-                <span className="flex-1 text-sm text-[var(--foreground)] truncate">{tc.title}</span>
-                <div className="flex items-center gap-2 shrink-0">
-                  {tc.tags?.slice(0, 2).map((tag) => (
-                    <Badge key={tag.id} label={tag.name} color={tag.color} />
-                  ))}
-                  <Badge
-                    label={AUTOMATION_COVERAGE_LABELS[tc.automationTestCoverage] ?? 'Other'}
-                    color={AUTOMATION_COVERAGE_COLORS[tc.automationTestCoverage] ?? AUTOMATION_COVERAGE_COLORS.other}
-                  />
-                  <Badge label={tc.priority} color={PRIORITY_COLORS[tc.priority]} />
-                  <Badge label={tc.status} color={STATUS_COLORS[tc.status]} />
-                  <span className="text-xs text-[var(--muted-foreground)] w-20 text-right">
-                    {new Date(tc.updatedAt).toLocaleDateString()}
+                <button
+                  type="button"
+                  title={selectedIds.has(tc.id) ? 'Deselect' : 'Select'}
+                  onClick={(e) => { e.preventDefault(); e.stopPropagation(); toggleSelected(tc.id); }}
+                  className={cn(
+                    'shrink-0 w-4 h-4 rounded border flex items-center justify-center transition-colors',
+                    selectedIds.has(tc.id)
+                      ? 'border-[var(--accent)] bg-[var(--accent)]'
+                      : 'border-[var(--border-medium)] bg-[var(--surface-100)] opacity-0 group-hover:opacity-100',
+                  )}
+                >
+                  {selectedIds.has(tc.id) && (
+                    <svg className="w-2.5 h-2.5 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={3} d="M5 13l4 4L19 7" />
+                    </svg>
+                  )}
+                </button>
+
+                <Link
+                  href={`/projects/${projectId}/test-cases/${tc.id}`}
+                  className="flex items-center gap-3 flex-1 min-w-0"
+                >
+                  <span className="font-mono text-xs text-[var(--muted-foreground)] shrink-0 w-14">
+                    {tc.refId ?? `TC-${tc.id}`}
                   </span>
-                </div>
-              </Link>
+                  <span className="flex-1 text-sm text-[var(--foreground)] truncate">{tc.title}</span>
+                  <div className="flex items-center gap-2 shrink-0">
+                    {tc.tags?.slice(0, 2).map((tag) => (
+                      <Badge key={tag.id} label={tag.name} color={tag.color} />
+                    ))}
+                    <Badge
+                      label={AUTOMATION_COVERAGE_LABELS[tc.automationTestCoverage] ?? 'Other'}
+                      color={AUTOMATION_COVERAGE_COLORS[tc.automationTestCoverage] ?? AUTOMATION_COVERAGE_COLORS.other}
+                    />
+                    <Badge label={tc.priority} color={PRIORITY_COLORS[tc.priority]} />
+                    <Badge label={tc.status} color={STATUS_COLORS[tc.status]} />
+                    <span className="text-xs text-[var(--muted-foreground)] w-20 text-right">
+                      {new Date(tc.updatedAt).toLocaleDateString()}
+                    </span>
+                  </div>
+                </Link>
+              </div>
             ))}
           </div>
-        )}
+          );
+        })()}
       </div>
+
+      <BulkActionBar
+        selectedIds={selectedIds}
+        onClear={clearSelected}
+        onSelectAll={() => {
+          const q = searchQuery.toLowerCase();
+          const visible = searchQuery
+            ? testCases.filter((tc) =>
+                tc.title.toLowerCase().includes(q) ||
+                (tc.refId ?? `TC-${tc.id}`).toLowerCase().includes(q),
+              )
+            : testCases;
+          setSelectedIds((prev) => {
+            const next = new Set(prev);
+            for (const tc of visible) next.add(tc.id);
+            return next;
+          });
+        }}
+        onRefresh={() => {
+          router.refresh();
+          refreshFolders();
+        }}
+        projectId={projectId}
+        excludeFolderId={folder.id}
+      />
 
       <Modal
         open={importPickerOpen}
