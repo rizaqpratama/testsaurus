@@ -5,9 +5,10 @@ WORKDIR /app
 COPY package.json package-lock.json ./
 COPY fumadocs/package.json ./fumadocs/
 
-RUN npm ci -w fumadocs
+RUN npm install -w fumadocs
 
 COPY fumadocs ./fumadocs
+COPY backend/openapi.yaml ./backend/
 
 RUN npm run build -w fumadocs
 
