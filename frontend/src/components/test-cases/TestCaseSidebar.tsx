@@ -21,26 +21,37 @@ function containsActiveFolder(folder: Folder, activeFolderId: number | null): bo
   return folder.children?.some((c) => containsActiveFolder(c, activeFolderId)) ?? false;
 }
 
+function folderMatchesSearch(folder: Folder, query: string): boolean {
+  if (folder.name.toLowerCase().includes(query.toLowerCase())) return true;
+  return (folder.children ?? []).some((c) => folderMatchesSearch(c, query));
+}
+
 function FolderNode({
   folder,
   projectId,
   activeFolderId,
+  searchQuery,
   depth = 0,
 }: {
   folder: Folder;
   projectId: number;
   activeFolderId: number | null;
+  searchQuery: string;
   depth?: number;
 }) {
   const isActive = folder.id === activeFolderId;
+  const isSearching = searchQuery.length > 0;
   const hasChildren = (folder.children?.length ?? 0) > 0;
-  // Start expanded if this folder or a descendant is active
   const [expanded, setExpanded] = useState(() => containsActiveFolder(folder, activeFolderId));
 
-  // Re-expand when active folder changes
   useEffect(() => {
     if (containsActiveFolder(folder, activeFolderId)) setExpanded(true);
   }, [activeFolderId, folder]);
+
+  const visibleChildren = isSearching
+    ? (folder.children ?? []).filter((c) => folderMatchesSearch(c, searchQuery))
+    : (folder.children ?? []);
+  const showChildren = isSearching ? visibleChildren.length > 0 : (expanded && hasChildren);
 
   return (
     <div>
@@ -54,13 +65,13 @@ function FolderNode({
         style={{ paddingLeft: `${8 + depth * 12}px`, paddingRight: '6px' }}
       >
         <button
-          onClick={(e) => { e.preventDefault(); setExpanded((v) => !v); }}
+          onClick={(e) => { e.preventDefault(); if (!isSearching) setExpanded((v) => !v); }}
           className={cn(
             'shrink-0 text-[var(--muted-foreground)] hover:text-[var(--foreground)]',
-            !hasChildren && 'invisible pointer-events-none',
+            (!hasChildren || isSearching) && 'invisible pointer-events-none',
           )}
         >
-          <ChevronRight className={cn('w-3 h-3 transition-transform', expanded && 'rotate-90')} />
+          <ChevronRight className={cn('w-3 h-3 transition-transform', (expanded || isSearching) && 'rotate-90')} />
         </button>
         <FolderIcon className="w-3.5 h-3.5 shrink-0 text-[var(--muted-foreground)]" />
         <Link
@@ -70,14 +81,15 @@ function FolderNode({
           {folder.name}
         </Link>
       </div>
-      {expanded && hasChildren && (
+      {showChildren && (
         <div>
-          {folder.children.map((child) => (
+          {visibleChildren.map((child) => (
             <FolderNode
               key={child.id}
               folder={child}
               projectId={projectId}
               activeFolderId={activeFolderId}
+              searchQuery={searchQuery}
               depth={depth + 1}
             />
           ))}
@@ -94,6 +106,7 @@ export default function TestCaseSidebar({ projectId }: { projectId: number }) {
   const [suites, setSuites] = useState<TestSuite[]>([]);
   const [suitesLoading, setSuitesLoading] = useState(true);
   const [creatingSuite, setCreatingSuite] = useState(false);
+  const [searchQuery, setSearchQuery] = useState('');
   const { openModal, foldersVersion, userReady, selectedTestSuiteIds, setSelectedTestSuiteId } = useAppStore();
   const pathname = usePathname();
   const searchParams = useSearchParams();
@@ -233,22 +246,56 @@ export default function TestCaseSidebar({ projectId }: { projectId: number }) {
         )}
       </div>
 
+      {/* Search input */}
+      <div className="px-2 py-1.5 border-b border-[var(--border)] shrink-0">
+        <div className="relative">
+          <svg className="absolute left-2 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-[var(--muted-foreground)] pointer-events-none" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+          </svg>
+          <input
+            type="text"
+            placeholder="Search folders…"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            className="w-full pl-7 pr-7 py-1 text-xs bg-[var(--surface-200)] border border-[var(--border)] rounded-md text-[var(--foreground)] placeholder:text-[var(--muted-foreground)] focus:outline-none focus:ring-1 focus:ring-[var(--accent)] focus:border-[var(--accent)]"
+          />
+          {searchQuery && (
+            <button
+              type="button"
+              onClick={() => setSearchQuery('')}
+              className="absolute right-2 top-1/2 -translate-y-1/2 text-[var(--muted-foreground)] hover:text-[var(--foreground)]"
+            >
+              <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+              </svg>
+            </button>
+          )}
+        </div>
+      </div>
+
       {/* Folder tree */}
       <div className="flex-1 overflow-y-auto p-1.5">
-        {folders.length === 0 ? (
-          <p className="text-xs text-[var(--muted-foreground)] px-2 py-3 text-center">
-            {currentSuite ? `No folders in ${currentSuite.name}` : 'No folders yet'}
-          </p>
-        ) : (
-          folders.map((f) => (
+        {(() => {
+          const visibleFolders = searchQuery
+            ? folders.filter((f) => folderMatchesSearch(f, searchQuery))
+            : folders;
+          if (visibleFolders.length === 0) {
+            return (
+              <p className="text-xs text-[var(--muted-foreground)] px-2 py-3 text-center">
+                {searchQuery ? 'No folders match' : currentSuite ? `No folders in ${currentSuite.name}` : 'No folders yet'}
+              </p>
+            );
+          }
+          return visibleFolders.map((f) => (
             <FolderNode
               key={f.id}
               folder={f}
               projectId={projectId}
               activeFolderId={activeFolderId}
+              searchQuery={searchQuery}
             />
-          ))
-        )}
+          ));
+        })()}
       </div>
     </aside>
   );

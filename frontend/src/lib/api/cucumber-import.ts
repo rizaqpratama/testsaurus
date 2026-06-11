@@ -66,6 +66,21 @@ export const cucumberImportApi = {
       body,
     ),
 
+  syncFolders: (
+    testsaurusProjectId: number,
+    body: {
+      cucumberProjectId: string;
+      testSuiteId: number;
+      sourceFolderId?: string;
+      destinationParentFolderId?: number | null;
+      destinationNewFolderName?: string | null;
+    },
+  ) =>
+    api.post<ApiResponse<{ foldersCreated: number; foldersReused: number; folderIds: number[] }>>(
+      `/projects/${testsaurusProjectId}/cucumber-import/sync-folders`,
+      body,
+    ),
+
   createSkip: (
     testsaurusProjectId: number,
     body: {

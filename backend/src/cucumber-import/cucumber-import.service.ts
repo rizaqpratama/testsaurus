@@ -15,12 +15,14 @@ import type {
   TestCaseAutomationCoverage,
 } from '@testsaurus/shared';
 import { TestCasesService } from '../test-cases/test-cases.service';
+import { FoldersService } from '../folders/folders.service';
 import { UsersService } from '../users/users.service';
 import { TestCaseMetadata } from '../test-cases/test-case-metadata.entity';
 import { TestCase } from '../test-cases/test-case.entity';
 import { Folder } from '../folders/folder.entity';
 import { TestSuite } from '../test-suites/test-suite.entity';
 import { CucumberImportBodyDto } from './dto/cucumber-import-body.dto';
+import type { SyncFolderStructureDto } from './dto/sync-folder-structure.dto';
 import { CucumberMigrationSkip } from './cucumber-migration-skip.entity';
 
 interface JsonApiResource {
@@ -101,6 +103,7 @@ export class CucumberImportService {
   constructor(
     private readonly config: ConfigService,
     private readonly testCasesService: TestCasesService,
+    private readonly foldersService: FoldersService,
     private readonly usersService: UsersService,
     @InjectRepository(CucumberMigrationSkip)
     private readonly skipRepo: Repository<CucumberMigrationSkip>,
@@ -850,6 +853,87 @@ export class CucumberImportService {
     }
 
     return this.importSelectedScenarios(testsaurusProjectId, body, actor);
+  }
+
+  async syncFolderStructure(
+    testsaurusProjectId: number,
+    body: SyncFolderStructureDto,
+    userId?: number,
+  ): Promise<{ foldersCreated: number; foldersReused: number; folderIds: number[] }> {
+    await this.requireProjectTestSuite(testsaurusProjectId, body.testSuiteId);
+
+    const destinationBase = await this.resolveDestinationBase(
+      testsaurusProjectId,
+      body.testSuiteId,
+      body.destinationParentFolderId,
+      body.destinationNewFolderName,
+    );
+
+    const allFolders = await this.getAllFolders(body.cucumberProjectId, userId);
+
+    const folderMap = new Map<string, JsonApiResource>();
+    const childrenMap = new Map<string, JsonApiResource[]>();
+    for (const folder of allFolders) {
+      folderMap.set(folder.id, folder);
+      const parentRel = folder.relationships?.parent?.data;
+      const parentId = parentRel && !Array.isArray(parentRel) ? parentRel.id : null;
+      if (parentId) {
+        const siblings = childrenMap.get(parentId) ?? [];
+        siblings.push(folder);
+        childrenMap.set(parentId, siblings);
+      }
+    }
+
+    const sourceFolders: JsonApiResource[] = [];
+    const sourceFolderId = body.sourceFolderId?.trim();
+    if (sourceFolderId) {
+      const sourceFolder = folderMap.get(sourceFolderId);
+      if (!sourceFolder) {
+        throw new NotFoundException(`Source folder ${sourceFolderId} not found`);
+      }
+      sourceFolders.push(sourceFolder);
+    } else {
+      for (const folder of allFolders) {
+        const parentRel = folder.relationships?.parent?.data;
+        const parentId = parentRel && !Array.isArray(parentRel) ? parentRel.id : null;
+        if (!parentId) {
+          sourceFolders.push(folder);
+        }
+      }
+    }
+
+    let foldersCreated = 0;
+    let foldersReused = 0;
+    const folderIdSet = new Set<number>();
+
+    const syncFolder = async (folder: JsonApiResource, parentFolderId: number | null) => {
+      const folderName = folder.attributes?.name ?? '';
+      const existing = await this.findExistingFolder(testsaurusProjectId, parentFolderId, folderName);
+
+      let targetFolder: Folder;
+      if (existing) {
+        targetFolder = existing;
+        foldersReused++;
+      } else {
+        targetFolder = await this.foldersService.create(
+          testsaurusProjectId,
+          { name: folderName, testSuiteId: body.testSuiteId, parentId: parentFolderId ?? undefined },
+        );
+        foldersCreated++;
+      }
+      folderIdSet.add(targetFolder.id);
+
+      const children = childrenMap.get(folder.id) ?? [];
+      for (const child of children) {
+        await syncFolder(child, targetFolder.id);
+      }
+    };
+
+    for (const sourceFolder of sourceFolders) {
+      await syncFolder(sourceFolder, destinationBase?.id ?? null);
+    }
+
+    return { foldersCreated, foldersReused, folderIds: Array.from(folderIdSet) };
   }
 
   private async importWholeFolderTree(

@@ -331,6 +331,7 @@ function FolderNode({
   selectedItems,
   onToggleSelect,
   onImportComplete,
+  searchQuery,
 }: {
   folder: Folder;
   tcMap: Map<number, TestCase[]>;
@@ -348,6 +349,7 @@ function FolderNode({
   selectedItems: Map<string, SelectionInfo>;
   onToggleSelect: (info: SelectionInfo) => void;
   onImportComplete: (summary: ImportSummary) => void;
+  searchQuery: string;
 }) {
   const [expanded, setExpanded] = useState(true);
   const [creatingChild, setCreatingChild] = useState(false);
@@ -362,10 +364,14 @@ function FolderNode({
   const hasChildren = (folder.children?.length ?? 0) > 0 || tests.length > 0;
   const isSelected = selectedFolderId === folder.id;
   const isFiltering = selectedFolderId !== null;
-  const visibleTests = isFiltering ? (isSelected ? tests : []) : tests;
+  const visibleTests = searchQuery
+    ? tests.filter((tc) => matchesSearch(tc, searchQuery))
+    : isFiltering ? (isSelected ? tests : []) : tests;
   const isDropTarget = dropTarget === folder.id;
   const isDraggingThis = dragState?.items.some(i => i.type === 'folder' && i.id === folder.id) ?? false;
   const isFolderSelected = selectedItems.has(`folder-${folder.id}`);
+
+  if (searchQuery && !folderHasVisibleContent(folder, tcMap, searchQuery)) return null;
 
   const handleImport = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = Array.from(e.target.files ?? []);
@@ -680,6 +686,7 @@ function FolderNode({
               selectedItems={selectedItems}
               onToggleSelect={onToggleSelect}
               onImportComplete={onImportComplete}
+              searchQuery={searchQuery}
             />
           ))}
 
@@ -735,6 +742,7 @@ export default function ProjectTree({ folders, testCases, projectId, testSuiteId
   const [importSummary, setImportSummary] = useState<ImportSummary | null>(null);
   const [bulkDeleteConfirmOpen, setBulkDeleteConfirmOpen] = useState(false);
   const [bulkDeleting, setBulkDeleting] = useState(false);
+  const [searchQuery, setSearchQuery] = useState('');
 
   const tcMap = new Map<number, TestCase[]>();
   for (const tc of testCases) {
@@ -849,6 +857,21 @@ export default function ProjectTree({ folders, testCases, projectId, testSuiteId
     }
   }, [selectedItems, projectId, onRefresh]);
 
+  const handleSelectAll = useCallback(() => {
+    const visibleTcs = searchQuery
+      ? testCases.filter((tc) => matchesSearch(tc, searchQuery))
+      : selectedFolderId
+        ? testCases.filter((tc) => tc.folderId === selectedFolderId)
+        : testCases;
+    setSelectedItems((prev) => {
+      const next = new Map(prev);
+      for (const tc of visibleTcs) {
+        next.set(`tc-${tc.id}`, { type: 'tc', id: tc.id, parentFolderId: tc.folderId });
+      }
+      return next;
+    });
+  }, [testCases, searchQuery, selectedFolderId]);
+
   const selectedTcItems = [...selectedItems.values()].filter((item) => item.type === 'tc');
   const tcIds = new Set(selectedTcItems.map((item) => item.id));
 
@@ -894,6 +917,33 @@ export default function ProjectTree({ folders, testCases, projectId, testSuiteId
             <Sparkles className="size-3.5" />
             Generate
           </Button>
+        </div>
+      </div>
+
+      {/* Search input */}
+      <div className="px-2 py-1.5 border-b border-[var(--border)]">
+        <div className="relative">
+          <svg className="absolute left-2 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-[var(--muted-foreground)] pointer-events-none" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+          </svg>
+          <input
+            type="text"
+            placeholder="Search test cases…"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            className="w-full pl-7 pr-7 py-1 text-sm bg-[var(--surface-200)] border border-[var(--border)] rounded-md text-[var(--foreground)] placeholder:text-[var(--muted-foreground)] focus:outline-none focus:ring-1 focus:ring-[var(--accent)] focus:border-[var(--accent)]"
+          />
+          {searchQuery && (
+            <button
+              type="button"
+              onClick={() => setSearchQuery('')}
+              className="absolute right-2 top-1/2 -translate-y-1/2 text-[var(--muted-foreground)] hover:text-[var(--foreground)]"
+            >
+              <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+              </svg>
+            </button>
+          )}
         </div>
       </div>
 
@@ -950,6 +1000,7 @@ export default function ProjectTree({ folders, testCases, projectId, testSuiteId
           selectedItems={selectedItems}
           onToggleSelect={handleToggleSelect}
           onImportComplete={setImportSummary}
+          searchQuery={searchQuery}
         />
       ))}
 
@@ -993,6 +1044,7 @@ export default function ProjectTree({ folders, testCases, projectId, testSuiteId
         <BulkActionBar
           selectedIds={tcIds}
           onClear={() => setSelectedItems(new Map())}
+          onSelectAll={handleSelectAll}
           onRefresh={onRefresh}
           projectId={projectId}
         />
@@ -1068,6 +1120,18 @@ export default function ProjectTree({ folders, testCases, projectId, testSuiteId
       </Modal>
     </div>
   );
+}
+
+function matchesSearch(tc: TestCase, query: string): boolean {
+  const q = query.toLowerCase();
+  return tc.title.toLowerCase().includes(q) || (tc.refId ?? `TC-${tc.id}`).toLowerCase().includes(q);
+}
+
+function folderHasVisibleContent(folder: Folder, tcMap: Map<number, TestCase[]>, query: string): boolean {
+  if (folder.name.toLowerCase().includes(query.toLowerCase())) return true;
+  const tests = tcMap.get(folder.id) ?? [];
+  if (tests.some((tc) => matchesSearch(tc, query))) return true;
+  return (folder.children ?? []).some((child) => folderHasVisibleContent(child, tcMap, query));
 }
 
 function findFolder(folders: Folder[], id: number): Folder | null {

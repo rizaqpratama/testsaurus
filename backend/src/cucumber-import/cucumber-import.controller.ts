@@ -17,6 +17,7 @@ import { RequireScope } from '../common/decorators/require-scope.decorator';
 import { Scope } from '../common/scopes';
 import { CucumberImportBodyDto } from './dto/cucumber-import-body.dto';
 import { CucumberSkipDto } from './dto/cucumber-skip.dto';
+import { SyncFolderStructureDto } from './dto/sync-folder-structure.dto';
 import type { CucumberImportResult } from '@testsaurus/shared';
 import type { User } from '../users/user.entity';
 
@@ -80,6 +81,16 @@ export class CucumberImportController {
       id: req.user?.id ?? null,
       sub: req.user?.auth0Sub ?? null,
     });
+  }
+
+  @Post('projects/:projectId/cucumber-import/sync-folders')
+  @RequireScope(Scope.WRITE_TEST_CASES)
+  syncFolderStructure(
+    @Param('projectId', ParseIntPipe) projectId: number,
+    @Body() body: SyncFolderStructureDto,
+    @Req() req: { user?: User },
+  ) {
+    return this.cucumberService.syncFolderStructure(projectId, body, req.user?.id);
   }
 
   @Delete('projects/:projectId/cucumber-import/skips/:entityType/:entityId')

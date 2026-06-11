@@ -11,11 +11,12 @@ import { TestCaseMetadata } from '../test-cases/test-case-metadata.entity';
 import { TestCase } from '../test-cases/test-case.entity';
 import { UsersModule } from '../users/users.module';
 import { TestSuitesModule } from '../test-suites/test-suites.module';
+import { FoldersModule } from '../folders/folders.module';
 import { Folder } from '../folders/folder.entity';
 import { TestSuite } from '../test-suites/test-suite.entity';
 
 @Module({
-  imports: [ConfigModule, TestCasesModule, UsersModule, TestSuitesModule, TypeOrmModule.forFeature([CucumberMigrationSkip, TestCaseMetadata, TestCase, Folder, TestSuite])],
+  imports: [ConfigModule, TestCasesModule, UsersModule, TestSuitesModule, FoldersModule, TypeOrmModule.forFeature([CucumberMigrationSkip, TestCaseMetadata, TestCase, Folder, TestSuite])],
   providers: [CucumberImportService],
   controllers: [CucumberImportController],
 })

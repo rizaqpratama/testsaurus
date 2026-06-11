@@ -173,6 +173,18 @@ export default function CucumberImportPage() {
   const [importing, setImporting] = useState(false);
   const [importError, setImportError] = useState("");
 
+  // Sync folder structure section
+  const [syncCucumberProjectId, setSyncCucumberProjectId] = useState("");
+  const [syncSourceFolderId, setSyncSourceFolderId] = useState("");
+  const [syncTestSuiteId, setSyncTestSuiteId] = useState<number | "">("");
+  const [syncDestinationParentFolderId, setSyncDestinationParentFolderId] = useState<number | "">("");
+  const [syncDestinationNewFolderName, setSyncDestinationNewFolderName] = useState("");
+  const [syncing, setSyncing] = useState(false);
+  const [syncError, setSyncError] = useState("");
+  const [syncResult, setSyncResult] = useState<{ foldersCreated: number; foldersReused: number } | null>(null);
+  const [syncTestSuites, setSyncTestSuites] = useState<TestSuite[]>([]);
+  const [syncTsaurusFolders, setSyncTsaurusFolders] = useState<FlatFolder[]>([]);
+
   // Done step
   const [importResult, setImportResult] = useState<CucumberImportResult | null>(
     null,
@@ -593,6 +605,35 @@ export default function CucumberImportPage() {
     }
   }
 
+  async function handleSync() {
+    if (!syncCucumberProjectId.trim()) {
+      setSyncError("Cucumber Studio project ID is required");
+      return;
+    }
+    if (!syncTestSuiteId) {
+      setSyncError("Please select a test suite");
+      return;
+    }
+    setSyncing(true);
+    setSyncError("");
+    setSyncResult(null);
+    try {
+      const res = await cucumberImportApi.syncFolders(projectId, {
+        cucumberProjectId: syncCucumberProjectId.trim(),
+        testSuiteId: Number(syncTestSuiteId),
+        sourceFolderId: syncSourceFolderId.trim() || undefined,
+        destinationParentFolderId: syncDestinationParentFolderId || null,
+        destinationNewFolderName: syncDestinationNewFolderName.trim() || null,
+      });
+      setSyncResult({ foldersCreated: res.data.foldersCreated, foldersReused: res.data.foldersReused });
+      router.refresh();
+    } catch (e: any) {
+      setSyncError(e?.message ?? "Sync failed");
+    } finally {
+      setSyncing(false);
+    }
+  }
+
   function resetToStart() {
     setStep("configure");
     setCucumberProjectId("");
@@ -728,6 +769,157 @@ export default function CucumberImportPage() {
         ))}
       </div>
 
+      {/* ── Sync Folder Structure ── */}
+      {step === "configure" && (
+        <div className="bg-[var(--surface-card)] rounded-xl border border-[var(--hairline)] p-6 flex flex-col gap-4">
+          <div className="flex flex-col gap-1">
+            <h2 className="text-[var(--title-sm)] font-semibold text-[var(--ink)]">
+              Sync Folder Structure
+            </h2>
+            <p className="text-[var(--body-sm)] text-[var(--muted-soft)]">
+              Mirror the Cucumber Studio folder hierarchy into a Testsaurus folder — no test cases are imported.
+            </p>
+          </div>
+
+          <div className="flex flex-col gap-1">
+            <label
+              htmlFor="syncCucumberProjectId"
+              className="text-[var(--title-sm)] font-semibold leading-[1.4] text-[var(--ink)]"
+            >
+              Cucumber Studio Project ID{" "}
+              <span className="text-[var(--semantic-error)]">*</span>
+            </label>
+            <input
+              id="syncCucumberProjectId"
+              type="text"
+              value={syncCucumberProjectId}
+              onChange={(e) => setSyncCucumberProjectId(e.target.value)}
+              placeholder="e.g. 33813"
+              className="w-full max-w-xs rounded-lg border border-[var(--hairline)] bg-[var(--surface-card)] px-3 py-2 text-[var(--body-sm)] focus:outline-none focus:ring-2 focus:ring-[var(--primary)]"
+            />
+          </div>
+
+          <div className="flex flex-col gap-1">
+            <label
+              htmlFor="syncSourceFolderId"
+              className="text-[var(--title-sm)] font-semibold leading-[1.4] text-[var(--ink)]"
+            >
+              Source Folder ID{" "}
+              <span className="text-[var(--muted-soft)] font-normal">
+                (optional — leave blank to sync from root)
+              </span>
+            </label>
+            <input
+              id="syncSourceFolderId"
+              type="text"
+              value={syncSourceFolderId}
+              onChange={(e) => setSyncSourceFolderId(e.target.value)}
+              placeholder="e.g. 462047"
+              className="w-full max-w-xs rounded-lg border border-[var(--hairline)] bg-[var(--surface-card)] px-3 py-2 text-[var(--body-sm)] focus:outline-none focus:ring-2 focus:ring-[var(--primary)]"
+            />
+          </div>
+
+          <div className="flex flex-col gap-1">
+            <label
+              htmlFor="syncTestSuiteId"
+              className="text-[var(--title-sm)] font-semibold leading-[1.4] text-[var(--ink)]"
+            >
+              Test suite <span className="text-[var(--semantic-error)]">*</span>
+            </label>
+            <select
+              id="syncTestSuiteId"
+              value={syncTestSuiteId}
+              onFocus={() => {
+                if (syncTestSuites.length === 0) {
+                  testSuitesApi.list(projectId).then((res) => setSyncTestSuites(res.data)).catch(() => {});
+                }
+              }}
+              onChange={(e) => setSyncTestSuiteId(e.target.value ? Number(e.target.value) : "")}
+              className="w-full max-w-xs rounded-lg border border-[var(--hairline)] bg-[var(--surface-card)] px-3 py-2 text-[var(--body-sm)] focus:outline-none focus:ring-2 focus:ring-[var(--primary)]"
+            >
+              <option value="">Select a test suite</option>
+              {syncTestSuites.map((suite) => (
+                <option key={suite.id} value={suite.id}>
+                  {suite.name}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div className="flex flex-col gap-1">
+            <label
+              htmlFor="syncDestinationParentFolderId"
+              className="text-[var(--title-sm)] font-semibold leading-[1.4] text-[var(--ink)]"
+            >
+              Destination parent folder{" "}
+              <span className="text-[var(--muted-soft)] font-normal">(optional)</span>
+            </label>
+            <select
+              id="syncDestinationParentFolderId"
+              value={syncDestinationParentFolderId}
+              onFocus={() => {
+                if (syncTsaurusFolders.length === 0) {
+                  foldersApi.getTree(projectId).then((res) => setSyncTsaurusFolders(flattenFolders(res.data))).catch(() => {});
+                }
+              }}
+              onChange={(e) =>
+                setSyncDestinationParentFolderId(e.target.value ? Number(e.target.value) : "")
+              }
+              className="w-full max-w-xs rounded-lg border border-[var(--hairline)] bg-[var(--surface-card)] px-3 py-2 text-[var(--body-sm)] focus:outline-none focus:ring-2 focus:ring-[var(--primary)]"
+            >
+              <option value="">Root</option>
+              {syncTsaurusFolders.map((f) => (
+                <option key={f.id} value={f.id}>
+                  {" ".repeat(f.depth * 2)}
+                  {f.label}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div className="flex flex-col gap-1">
+            <label
+              htmlFor="syncDestinationNewFolderName"
+              className="text-[var(--title-sm)] font-semibold leading-[1.4] text-[var(--ink)]"
+            >
+              New folder name{" "}
+              <span className="text-[var(--muted-soft)] font-normal">(optional)</span>
+            </label>
+            <input
+              id="syncDestinationNewFolderName"
+              type="text"
+              value={syncDestinationNewFolderName}
+              onChange={(e) => setSyncDestinationNewFolderName(e.target.value)}
+              placeholder="e.g. Cucumber Folders"
+              className="w-full max-w-xs rounded-lg border border-[var(--hairline)] bg-[var(--surface-card)] px-3 py-2 text-[var(--body-sm)] focus:outline-none focus:ring-2 focus:ring-[var(--primary)]"
+            />
+          </div>
+
+          {syncError && (
+            <p className="text-[var(--body-sm)] text-[var(--semantic-error)]">{syncError}</p>
+          )}
+
+          {syncResult && (
+            <p className="text-[var(--body-sm)] text-[var(--semantic-success)]">
+              Done — {syncResult.foldersCreated} folder{syncResult.foldersCreated !== 1 ? "s" : ""} created,{" "}
+              {syncResult.foldersReused} reused
+            </p>
+          )}
+
+          <div>
+            <Button variant="cta" onClick={handleSync} disabled={syncing}>
+              {syncing ? (
+                <>
+                  <Spinner className="w-4 h-4 mr-2" /> Syncing…
+                </>
+              ) : (
+                "Sync Folders"
+              )}
+            </Button>
+          </div>
+        </div>
+      )}
+
       {/* ── Step 1: Configure ── */}
       {step === "configure" && (
         <div className="bg-[var(--surface-card)] rounded-xl border border-[var(--hairline)] p-6 flex flex-col gap-4">
@@ -766,62 +958,6 @@ export default function CucumberImportPage() {
               placeholder="e.g. 462047"
               className="w-full max-w-xs rounded-lg border border-[var(--hairline)] bg-[var(--surface-card)] px-3 py-2 text-[var(--body-sm)] focus:outline-none focus:ring-2 focus:ring-[var(--primary)]"
             />
-          </div>
-
-          {/* Import mode selector */}
-          <div className="flex flex-col gap-2">
-            <label className="text-[var(--title-sm)] font-semibold leading-[1.4] text-[var(--ink)]">
-              Import mode
-            </label>
-            <label
-              htmlFor="importModeSelected"
-              className="flex items-start gap-3 cursor-pointer"
-            >
-              <input
-                id="importModeSelected"
-                type="radio"
-                name="importMode"
-                value="selected-scenarios"
-                checked={importMode === "selected-scenarios"}
-                onChange={(e) =>
-                  setImportMode(e.target.value as CucumberImportMode)
-                }
-                className="mt-1 h-4 w-4 rounded-full border-[var(--hairline)] text-[var(--primary)] focus:ring-[var(--primary)]"
-              />
-              <div>
-                <p className="text-[var(--body-sm)] font-medium text-[var(--ink)]">
-                  Selected scenarios
-                </p>
-                <p className="text-[var(--caption)] text-[var(--muted-soft)]">
-                  Choose individual scenarios and recreate each source folder
-                  path at import time
-                </p>
-              </div>
-            </label>
-            <label
-              htmlFor="importModeWhole"
-              className="flex items-start gap-3 cursor-pointer"
-            >
-              <input
-                id="importModeWhole"
-                type="radio"
-                name="importMode"
-                value="whole-folder-tree"
-                checked={importMode === "whole-folder-tree"}
-                onChange={(e) =>
-                  setImportMode(e.target.value as CucumberImportMode)
-                }
-                className="mt-1 h-4 w-4 rounded-full border-[var(--hairline)] text-[var(--primary)] focus:ring-[var(--primary)]"
-              />
-              <div>
-                <p className="text-[var(--body-sm)] font-medium text-[var(--ink)]">
-                  Whole folder tree
-                </p>
-                <p className="text-[var(--caption)] text-[var(--muted-soft)]">
-                  Import the current Cucumber folder subtree in one job
-                </p>
-              </div>
-            </label>
           </div>
 
           {error && (

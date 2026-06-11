@@ -39,6 +39,7 @@ const BULK_COVERAGE_OPTIONS = [
 interface BulkActionBarProps {
   selectedIds: Set<number>;
   onClear: () => void;
+  onSelectAll?: () => void;
   onRefresh: () => void;
   projectId: number;
   excludeFolderId?: number;
@@ -48,6 +49,7 @@ interface BulkActionBarProps {
 export default function BulkActionBar({
   selectedIds,
   onClear,
+  onSelectAll,
   onRefresh,
   projectId,
   excludeFolderId,
@@ -168,6 +170,15 @@ export default function BulkActionBar({
             `${selectedIds.size} test case${selectedIds.size !== 1 ? 's' : ''} selected`
           )}
         </span>
+        {onSelectAll && (
+          <button
+            type="button"
+            onClick={onSelectAll}
+            className="text-xs text-[var(--accent)] hover:underline shrink-0"
+          >
+            Select all shown
+          </button>
+        )}
         <Button
           size="xs"
           variant="default"
