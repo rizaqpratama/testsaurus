@@ -878,7 +878,7 @@ TICKET_AC_TEXT:
         generationMode,
         score: { total, max: 31, breakdown },
         summary: evaluation.summary ?? '',
-        canGenerate: canGenerate as import('../../../../shared/src').CanGenerateFlags,
+        canGenerate: canGenerate as import('@testsaurus/shared').CanGenerateFlags,
         missingInformation: evaluation.missingInformation ?? [],
         ambiguousStatements: evaluation.ambiguousStatements ?? [],
         riskFlags: evaluation.riskFlags ?? [],
