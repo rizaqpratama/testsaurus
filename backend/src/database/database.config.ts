@@ -58,6 +58,7 @@ import { CreateAiChatContextFiles1750700000000 } from './migrations/175070000000
 import { AddAiChatIntentState1750900000000 } from './migrations/1750900000000-AddAiChatIntentState';
 import { AddBambooTokenToUsers1760000000000 } from './migrations/1760000000000-AddBambooTokenToUsers';
 import { DropBambooSuiteUrls1760100000000 } from './migrations/1760100000000-DropBambooSuiteUrls';
+import { AddUpdatedAtToRoles1760200000000 } from './migrations/1760200000000-AddUpdatedAtToRoles';
 
 export interface DatabaseConnectionConfig {
   host: string;
@@ -126,6 +127,7 @@ export const DATABASE_MIGRATIONS = [
   AddAiChatIntentState1750900000000,
   AddBambooTokenToUsers1760000000000,
   DropBambooSuiteUrls1760100000000,
+  AddUpdatedAtToRoles1760200000000,
 ];
 
 export function createDatabaseOptions(
