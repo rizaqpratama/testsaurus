@@ -65,7 +65,8 @@ async function bootstrap() {
   SwaggerModule.setup('api/docs', app, document);
 
   const yamlSpec = yaml.dump(document, { noRefs: true, lineWidth: -1 });
-  app.getHttpAdapter().get('/api/yaml', (_req, res) => {
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  app.getHttpAdapter().get('/api/yaml', (_req: any, res: any) => {
     res.setHeader('Content-Type', 'text/yaml');
     res.send(yamlSpec);
   });
