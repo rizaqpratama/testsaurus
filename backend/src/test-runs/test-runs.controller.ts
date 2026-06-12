@@ -29,6 +29,7 @@ import { UpdateTestRunItemDto } from './dto/update-test-run-item.dto';
 import { AddTestRunItemsDto } from './dto/add-test-run-items.dto';
 import { PostJiraCommentDto } from './dto/post-jira-comment.dto';
 import { IngestTestRunResultsDto } from './dto/ingest-test-run-results.dto';
+import { IngestBambooResultsDto } from './dto/ingest-bamboo-results.dto';
 import { QueryTestRunDto } from './dto/query-test-run.dto';
 import { SyncTestRunSnapshotsDto } from './dto/sync-test-run-snapshots.dto';
 import { RequireScope } from '../common/decorators/require-scope.decorator';
@@ -75,6 +76,12 @@ export class TestRunsController {
     return this.service.findOne(id);
   }
 
+  @Get('test-runs/:id/test-case-list')
+  @RequireScope(Scope.READ_TEST_RUNS, 'TestRun')
+  findTestCaseList(@Param('id', ParseIntPipe) id: number) {
+    return this.service.findTestCaseList(id);
+  }
+
   @Patch('test-runs/:id')
   @RequireScope(Scope.WRITE_TEST_RUNS, 'TestRun')
   update(
@@ -98,6 +105,18 @@ export class TestRunsController {
     return this.service.dispatchToGithub(id, { id: req.user?.id ?? null, sub: req.user?.auth0Sub ?? null });
   }
 
+  @Post('test-runs/:id/bamboo/run-new')
+  @RequireScope(Scope.WRITE_TEST_RUNS, 'TestRun')
+  runNewBambooBuild(@Param('id', ParseIntPipe) id: number, @Req() req: { user?: User }) {
+    return this.service.runNewBambooBuild(id, { id: req.user?.id ?? null, sub: req.user?.auth0Sub ?? null });
+  }
+
+  @Post('test-runs/:id/bamboo/rerun')
+  @RequireScope(Scope.WRITE_TEST_RUNS, 'TestRun')
+  rerunBambooBuild(@Param('id', ParseIntPipe) id: number, @Req() req: { user?: User }) {
+    return this.service.rerunBambooBuild(id, { id: req.user?.id ?? null, sub: req.user?.auth0Sub ?? null });
+  }
+
   @Post('test-runs/:id/sync-snapshots')
   @RequireScope(Scope.WRITE_TEST_RUNS, 'TestRun')
   syncSnapshots(
@@ -114,6 +133,22 @@ export class TestRunsController {
     const auth = req.headers.authorization ?? (req.headers as Record<string, string | undefined>).Authorization;
     const idempotencyKey = req.headers['x-idempotency-key'];
     return this.service.ingestGithubResults(dto, auth, idempotencyKey);
+  }
+
+  @Post('runs/ingest/bamboo')
+  @SkipAuth()
+  @UseInterceptors(FileInterceptor('file', { storage: memoryStorage() }))
+  ingestBamboo(
+    @Body() dto: IngestBambooResultsDto,
+    @UploadedFile() file: Express.Multer.File | undefined,
+    @Req() req: { headers: Record<string, string | undefined>; apiKeyAuth?: boolean },
+  ) {
+    const auth = req.headers.authorization ?? (req.headers as Record<string, string | undefined>).Authorization;
+    const apiKeyAuth = req.apiKeyAuth === true;
+    const idempotencyKey = req.headers['x-idempotency-key'];
+    return file
+      ? this.service.ingestBambooJunitFile(dto, file, auth, idempotencyKey, apiKeyAuth)
+      : this.service.ingestBambooResults(dto, auth, idempotencyKey, apiKeyAuth);
   }
 
   @Patch('test-run-items/:id')

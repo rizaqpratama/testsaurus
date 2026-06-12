@@ -8,6 +8,7 @@ import remarkGfm from 'remark-gfm';
 import { productKnowledgeApi } from '@/lib/api/product-knowledge';
 import type { KnowledgeDocument } from '@/lib/api/product-knowledge';
 import Button from '@/components/ui/Button';
+import ConfirmDialog from '@/components/ui/ConfirmDialog';
 import { cn } from '@/lib/cn';
 
 const SOURCE_LABELS: Record<string, string> = {
@@ -43,6 +44,7 @@ export default function KnowledgeDetailPage({
   const [loadingContent, setLoadingContent] = useState(true);
   const [reindexing, setReindexing] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
   const [editing, setEditing] = useState(false);
   const [editName, setEditName] = useState('');
   const [editDescription, setEditDescription] = useState('');
@@ -87,14 +89,14 @@ export default function KnowledgeDetailPage({
     }
   }
 
-  async function handleDelete() {
-    if (!confirm('Delete this document? This cannot be undone.')) return;
+  async function handleDeleteConfirm() {
     setDeleting(true);
     try {
       await productKnowledgeApi.delete(id);
       router.push(`/projects/${projectId}/knowledge`);
     } catch {
       setDeleting(false);
+      setConfirmDeleteOpen(false);
     }
   }
 
@@ -223,7 +225,7 @@ export default function KnowledgeDetailPage({
               <Button
                 variant="destructive"
                 size="sm"
-                onClick={handleDelete}
+                onClick={() => setConfirmDeleteOpen(true)}
                 disabled={deleting}
               >
                 {deleting ? 'Deleting...' : 'Delete'}
@@ -249,6 +251,17 @@ export default function KnowledgeDetailPage({
           )}
         </div>
       </div>
+
+      <ConfirmDialog
+        open={confirmDeleteOpen}
+        title="Delete document"
+        description="Delete this document? This cannot be undone."
+        confirmLabel="Delete"
+        confirmVariant="destructive"
+        loading={deleting}
+        onConfirm={() => void handleDeleteConfirm()}
+        onCancel={() => setConfirmDeleteOpen(false)}
+      />
     </div>
   );
 }

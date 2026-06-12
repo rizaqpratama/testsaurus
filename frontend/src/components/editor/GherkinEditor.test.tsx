@@ -18,7 +18,11 @@ const {
 }));
 
 function createMockEditorView() {
-  function EditorViewMock(config: any) {
+  function EditorViewMock(this: {
+    state: unknown;
+    dispatch: typeof mockEditorViewDispatch;
+    destroy: typeof mockEditorViewDestroy;
+  }, config: any) {
     this.state = config.state;
     this.dispatch = mockEditorViewDispatch;
     this.destroy = mockEditorViewDestroy;
@@ -129,8 +133,14 @@ describe('GherkinEditor', () => {
   it('calls onChange only for changed documents with latest doc text', () => {
     const onChange = vi.fn();
     render(<GherkinEditor value="" onChange={onChange} />);
-    const listener = mockUpdateListenerOf.mock.calls[0]?.[0];
+    const listenerCall = mockUpdateListenerOf.mock.calls.at(0) as
+      | [((update: { docChanged: boolean; state: { doc: { toString: () => string } } }) => void)]
+      | undefined;
+    const listener = listenerCall?.[0];
     expect(listener).toBeTypeOf('function');
+    if (!listener) {
+      throw new Error('Expected update listener to be registered');
+    }
 
     listener({
       docChanged: false,
@@ -150,7 +160,16 @@ describe('GherkinEditor', () => {
     const titles = ['Checkout flow'];
     render(<GherkinEditor value="" completionSteps={steps} embeddedTitles={titles} />);
     expect(mockCreateGherkinCompletions).toHaveBeenCalledTimes(1);
-    const [stepsRefArg, embeddedRefArg] = mockCreateGherkinCompletions.mock.calls[0];
+    const completionCall = mockCreateGherkinCompletions.mock.calls.at(0) as
+      | [{ current: string[] }, { current: string[] }]
+      | undefined;
+    if (!completionCall) {
+      throw new Error('Expected completion factory to be called');
+    }
+    const [stepsRefArg, embeddedRefArg] = completionCall;
+    if (!stepsRefArg || !embeddedRefArg) {
+      throw new Error('Expected completion refs to be passed');
+    }
     expect(stepsRefArg.current).toEqual(steps);
     expect(embeddedRefArg.current).toEqual(titles);
   });

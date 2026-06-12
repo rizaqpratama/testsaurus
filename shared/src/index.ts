@@ -44,8 +44,6 @@ export interface TestSuiteBambooPlan {
   suiteId: number;
   name: string;
   planKey: string;
-  planUrl?: string | null;
-  buildUrl?: string | null;
   isDefault: boolean;
   createdAt: string | Date;
   updatedAt: string | Date;
@@ -173,6 +171,18 @@ export interface TestRun {
   testSuiteBambooPlanId?: number | null;
   testSuiteWorkflow?: TestSuiteWorkflow | null;
   testSuiteBambooPlan?: TestSuiteBambooPlan | null;
+  bambooBuild?: {
+    id: number;
+    testRunId: number;
+    planKey: string;
+    buildNumber: string | null;
+    buildResultKey: string | null;
+    buildUrl: string | null;
+    queuedAt: string | Date | null;
+    triggeredByUserId: number | null;
+    createdAt: string | Date;
+    updatedAt: string | Date;
+  } | null;
   executionMode?: 'manual' | 'automated';
   scope?: 'full' | 'subset';
   scopeFilter?: Record<string, unknown> | null;
@@ -482,7 +492,22 @@ export interface CucumberScenariosPage {
 export interface CucumberImportResult {
   imported: number;
   skipped: number;
-  errors: { scenarioId: string; message: string }[];
+  folderIds: number[];
+  foldersCreated?: number;
+  foldersReused?: number;
+  testCasesImported?: number;
+  failures?: Array<{
+    scenarioId?: string;
+    sourceFolderPath?: string[];
+    destinationSegment?: string;
+    message: string;
+  }>;
+}
+
+export type CucumberImportMode = 'selected-scenarios' | 'whole-folder-tree';
+
+export interface CucumberScenarioFolderPathMap {
+  [scenarioId: string]: string[];
 }
 
 export type CucumberMigrationStatus = 'pending' | 'imported' | 'skipped';

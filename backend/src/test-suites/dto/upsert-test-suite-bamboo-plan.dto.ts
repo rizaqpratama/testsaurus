@@ -10,14 +10,6 @@ export class UpsertTestSuiteBambooPlanDto {
   planKey: string;
 
   @IsOptional()
-  @IsString()
-  planUrl?: string;
-
-  @IsOptional()
-  @IsString()
-  buildUrl?: string;
-
-  @IsOptional()
   @IsBoolean()
   isDefault?: boolean;
 }

@@ -19,9 +19,14 @@ export default function UserProvider({ accessToken, email, name, picture }: User
     // Set the token immediately so all API calls (including sync) carry the Bearer header
     setAccessToken(accessToken);
 
-    usersApi.sync({ email, name, picture }).then((res) => {
-      setCurrentUser(res.data); // also sets userReady: true
-    });
+    usersApi.sync({ email, name, picture })
+      .then((res) => {
+        setCurrentUser(res.data); // also sets userReady: true
+      })
+      .catch((error) => {
+        console.error('Failed to sync current user', error);
+        setCurrentUser(null); // settle userReady so the app can continue rendering
+      });
   }, [accessToken, email, name, picture, setCurrentUser]);
 
   return null;

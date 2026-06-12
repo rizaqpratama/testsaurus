@@ -27,8 +27,20 @@ import { UsersService } from '../users/users.service';
 import { PostJiraCommentDto } from './dto/post-jira-comment.dto';
 import { createSign } from 'crypto';
 import { IngestTestRunResultsDto } from './dto/ingest-test-run-results.dto';
+import { IngestBambooResultsDto } from './dto/ingest-bamboo-results.dto';
 import { QueryTestRunDto } from './dto/query-test-run.dto';
+import { TestRunBambooBuild } from './test-run-bamboo-build.entity';
 import { parseStepsWithTables, extractRawContent } from '../common/gherkin.utils';
+import { XMLParser } from 'fast-xml-parser';
+
+type NormalizedIngestResult = {
+  testCaseId?: number;
+  title?: string;
+  status: 'passed' | 'failed' | 'skipped' | 'error' | 'other';
+  durationMs?: number;
+  errorLog?: string;
+  errorStack?: string;
+};
 
 type TestRunExecutionSummary = {
   total: number;
@@ -45,6 +57,21 @@ type TestRunItemUpdateResult = {
     finishedAt: Date | null;
     summary: TestRunExecutionSummary;
   };
+};
+
+type BambooQueueResult = {
+  buildNumber: string | null;
+  buildResultKey: string | null;
+  buildUrl: string | null;
+  queuedAt: Date;
+};
+
+type PreparedAutomatedIngest = {
+  existingRun?: TestRun;
+  run?: TestRun;
+  idempotencyKey?: string;
+  summary?: TestRunExecutionSummary;
+  unmatchedTitles?: string[];
 };
 
 const RUN_STATUS_TRANSITIONS: Partial<Record<TestRun['status'], TestRun['status'][]>> = {
@@ -117,6 +144,8 @@ export class TestRunsService {
     private readonly snapshotRepo: Repository<TestRunSnapshot>,
     @InjectRepository(TestRunIngest)
     private readonly ingestRepo: Repository<TestRunIngest>,
+    @InjectRepository(TestRunBambooBuild)
+    private readonly bambooBuildRepo: Repository<TestRunBambooBuild>,
     @InjectRepository(TestCase)
     private readonly testCaseRepo: Repository<TestCase>,
     @InjectRepository(TestSuite)
@@ -132,6 +161,290 @@ export class TestRunsService {
     @Optional() private readonly usersService?: UsersService,
   ) {}
 
+  private async resolveBambooCredentials(actor: AuditActor): Promise<{ baseUrl: string; token: string }> {
+    if (!actor.id) {
+      throw new BadRequestException('Authenticated user is required to trigger Bamboo builds');
+    }
+    if (!this.usersService?.resolveBambooCredentials) {
+      throw new ServiceUnavailableException('Users service is unavailable');
+    }
+    return this.usersService.resolveBambooCredentials(actor.id);
+  }
+
+  private async queueBambooBuild(
+    queueTarget: string,
+    credentials: { baseUrl: string; token: string },
+    variables?: Record<string, string>,
+  ): Promise<BambooQueueResult> {
+    const baseUrl = credentials.baseUrl.replace(/\/+$/, '');
+    let url = `${baseUrl}/rest/api/latest/queue/${encodeURIComponent(queueTarget)}.json`;
+    if (variables && Object.keys(variables).length) {
+      const qs = new URLSearchParams();
+      for (const [k, v] of Object.entries(variables)) {
+        qs.set(`bamboo.variable.${k}`, v);
+      }
+      url += `?${qs.toString()}`;
+    }
+    const res = await fetch(url, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${credentials.token}`,
+        Accept: 'application/json',
+      },
+    });
+    if (!res.ok) {
+      const errorText = await res.text();
+      throw new BadRequestException(`Failed to queue Bamboo build: ${errorText || res.statusText}`);
+    }
+    const payload = (await res.json()) as Record<string, any>;
+    const buildNumber =
+      payload?.buildNumber != null ? String(payload.buildNumber)
+      : payload?.buildResult?.number != null ? String(payload.buildResult.number)
+      : payload?.buildResultKey ? String(payload.buildResultKey).split('-').slice(-1)[0] ?? null
+      : null;
+    const buildResultKey =
+      payload?.buildResultKey ? String(payload.buildResultKey)
+      : payload?.buildResult?.key ? String(payload.buildResult.key)
+      : null;
+    const buildUrl =
+      payload?.link?.href ? String(payload.link.href)
+      : payload?.buildResult?.link?.href ? String(payload.buildResult.link.href)
+      : null;
+    return {
+      buildNumber,
+      buildResultKey,
+      buildUrl,
+      queuedAt: new Date(),
+    };
+  }
+
+  private stripBuildSuffix(name: string): string {
+    return name.replace(/\s+#\d+\s*$/, '').trim();
+  }
+
+  private runNameWithBuild(name: string, buildNumber: string | null): string {
+    const base = this.stripBuildSuffix(name);
+    return buildNumber ? `${base} #${buildNumber}` : base;
+  }
+
+  private async upsertBambooBuild(
+    testRunId: number,
+    planKey: string,
+    queue: BambooQueueResult,
+    triggeredByUserId: number | null,
+  ): Promise<TestRunBambooBuild> {
+    const existing = await this.bambooBuildRepo.findOne({ where: { testRunId } });
+    const entity = this.bambooBuildRepo.create({
+      ...(existing ?? {}),
+      testRunId,
+      planKey,
+      buildNumber: queue.buildNumber,
+      buildResultKey: queue.buildResultKey,
+      buildUrl: queue.buildUrl,
+      queuedAt: queue.queuedAt,
+      triggeredByUserId,
+    });
+    return this.bambooBuildRepo.save(entity);
+  }
+
+  private assertBambooIngestAuth(authorizationHeader?: string, apiKeyAuth?: boolean): void {
+    if (apiKeyAuth) return;
+    const expected = this.config.get<string>('BAMBOO_INGEST_BEARER_TOKEN');
+    if (!expected) {
+      throw new ServiceUnavailableException('BAMBOO_INGEST_BEARER_TOKEN is not configured');
+    }
+    const token = authorizationHeader?.startsWith('Bearer ')
+      ? authorizationHeader.slice('Bearer '.length).trim()
+      : '';
+    if (!token || token !== expected) {
+      throw new BadRequestException('Invalid Bamboo ingest bearer token');
+    }
+  }
+
+  private pickWorseStatus(
+    left: NormalizedIngestResult['status'],
+    right: NormalizedIngestResult['status'],
+  ): NormalizedIngestResult['status'] {
+    const severity: Record<NormalizedIngestResult['status'], number> = {
+      passed: 0,
+      other: 1,
+      skipped: 2,
+      failed: 3,
+      error: 4,
+    };
+    return severity[right] > severity[left] ? right : left;
+  }
+
+  private asArray<T>(value: T | T[] | undefined | null): T[] {
+    if (value == null) return [];
+    return Array.isArray(value) ? value : [value];
+  }
+
+  private extractXmlNodeText(value: unknown): string {
+    if (value == null) return '';
+    if (typeof value === 'string') return value.trim();
+    if (Array.isArray(value)) {
+      return value.map((entry) => this.extractXmlNodeText(entry)).filter(Boolean).join('\n').trim();
+    }
+    if (typeof value === 'object') {
+      const candidate = value as Record<string, unknown>;
+      const message = typeof candidate.message === 'string' ? candidate.message.trim() : '';
+      const text = this.extractXmlNodeText(candidate['#text']);
+      return [message, text].filter(Boolean).join('\n').trim();
+    }
+    return String(value).trim();
+  }
+
+  private parseJunitDurationMs(value: unknown): number | undefined {
+    if (value == null) return undefined;
+    const parsed = Number(value);
+    if (!Number.isFinite(parsed)) return undefined;
+    return Math.round(parsed * 1000);
+  }
+
+  private parseBambooJunitXml(buffer: Buffer): NormalizedIngestResult[] {
+    const parser = new XMLParser({
+      ignoreAttributes: false,
+      attributeNamePrefix: '',
+      textNodeName: '#text',
+      trimValues: true,
+      parseTagValue: false,
+    });
+    let parsed: Record<string, unknown>;
+    try {
+      parsed = parser.parse(buffer.toString('utf8')) as Record<string, unknown>;
+    } catch {
+      throw new BadRequestException('Invalid JUnit XML file');
+    }
+
+    const suiteRoots = [
+      ...this.asArray((parsed.testsuites as Record<string, unknown> | undefined)?.testsuite as Record<string, unknown> | Record<string, unknown>[] | undefined),
+      ...this.asArray(parsed.testsuite as Record<string, unknown> | Record<string, unknown>[] | undefined),
+    ];
+    const aggregated = new Map<string, NormalizedIngestResult>();
+
+    for (const suite of suiteRoots) {
+      for (const testcase of this.asArray((suite as Record<string, unknown>).testcase as Record<string, unknown> | Record<string, unknown>[] | undefined)) {
+        const node = testcase as Record<string, unknown>;
+        const title = typeof node.name === 'string' ? node.name.trim() : '';
+        if (!title) continue;
+
+        let status: NormalizedIngestResult['status'] = 'passed';
+        let errorLog: string | undefined;
+        let errorStack: string | undefined;
+
+        if (node.error !== undefined) {
+          status = 'error';
+          const text = this.extractXmlNodeText(node.error);
+          errorLog = text || undefined;
+          errorStack = text || undefined;
+        } else if (node.failure !== undefined) {
+          status = 'failed';
+          const text = this.extractXmlNodeText(node.failure);
+          errorLog = text || undefined;
+          errorStack = text || undefined;
+        } else if (node.skipped !== undefined) {
+          status = 'skipped';
+        }
+
+        const next: NormalizedIngestResult = {
+          title,
+          status,
+          durationMs: this.parseJunitDurationMs(node.time),
+          errorLog,
+          errorStack,
+        };
+
+        const existing = aggregated.get(title);
+        if (!existing) {
+          aggregated.set(title, next);
+          continue;
+        }
+
+        const mergedStatus = this.pickWorseStatus(existing.status, next.status);
+        aggregated.set(title, {
+          ...existing,
+          status: mergedStatus,
+          durationMs: next.durationMs ?? existing.durationMs,
+          errorLog: next.errorLog ?? existing.errorLog,
+          errorStack: next.errorStack ?? existing.errorStack,
+        });
+      }
+    }
+
+    const results = Array.from(aggregated.values());
+    if (!results.length) {
+      throw new BadRequestException('JUnit XML file contains no test cases');
+    }
+    return results;
+  }
+
+  private async prepareAutomatedIngest(
+    params: {
+      runId: number;
+      results: NormalizedIngestResult[];
+      unmatchedTitles?: string[];
+      idempotencyKey?: string;
+    },
+    idempotencyKeyHeader?: string,
+  ): Promise<PreparedAutomatedIngest> {
+    const idempotencyKey = params.idempotencyKey?.trim() || idempotencyKeyHeader?.trim();
+    if (!idempotencyKey) {
+      throw new BadRequestException('Idempotency key is required (x-idempotency-key header or payload idempotencyKey)');
+    }
+
+    const existingIngest = await this.ingestRepo.findOne({ where: { idempotencyKey } });
+    if (existingIngest) {
+      return { existingRun: await this.findOne(existingIngest.testRunId), idempotencyKey };
+    }
+
+    const run = await this.findOne(params.runId);
+    if (run.executionMode !== 'automated') {
+      throw new BadRequestException('Ingest is only supported for automated runs');
+    }
+
+    const matched = new Set<number>();
+    const unmatchedFromResults: string[] = [];
+    for (const result of params.results) {
+      let item = result.testCaseId
+        ? run.items.find((entry) => entry.testCaseId === result.testCaseId)
+        : undefined;
+      if (!item && result.title) {
+        const needle = result.title.trim().toLowerCase();
+        item = run.items.find((entry) => (entry.snapshotTitle ?? entry.testCase?.title ?? '').trim().toLowerCase() === needle);
+      }
+      if (!item) {
+        if (result.title?.trim()) unmatchedFromResults.push(result.title.trim());
+        continue;
+      }
+
+      item.executionStatus = result.status;
+      item.duration = result.durationMs ?? item.duration;
+      item.errorLog = result.errorLog ?? null;
+      item.errorStack = result.errorStack ?? null;
+      matched.add(item.id);
+    }
+
+    const missingItems = run.items.filter((item) => !matched.has(item.id));
+    for (const item of missingItems) {
+      if (item.executionStatus === 'not_executed') {
+        item.executionStatus = 'skipped';
+      }
+    }
+    await this.itemRepo.save(run.items);
+
+    const allItems = await this.itemRepo.find({ where: { testRunId: run.id } });
+    const summary = this.computeExecutionSummary(allItems);
+    const unmatchedTitles = Array.from(
+      new Set([
+        ...(params.unmatchedTitles ?? []),
+        ...unmatchedFromResults,
+      ].map((title) => title.trim()).filter((title) => title.length > 0)),
+    );
+
+    return { run, idempotencyKey, summary, unmatchedTitles };
+  }
+
   async findByProject(projectId: number, query?: QueryTestRunDto): Promise<{ data: TestRun[]; meta: { page: number; limit: number; total: number; pages: number } }> {
     const page = query?.page ?? 1;
     const limit = query?.limit ?? 20;
@@ -141,6 +454,7 @@ export class TestRunsService {
       .createQueryBuilder('run')
       .leftJoinAndSelect('run.testSuiteWorkflow', 'testSuiteWorkflow')
       .leftJoinAndSelect('run.testSuiteBambooPlan', 'testSuiteBambooPlan')
+      .leftJoinAndSelect('run.bambooBuild', 'bambooBuild')
       .leftJoinAndSelect('run.items', 'item')
       .andWhere('run.projectId = :projectId', { projectId });
 
@@ -202,6 +516,7 @@ export class TestRunsService {
       relations: [
         'testSuiteWorkflow',
         'testSuiteBambooPlan',
+        'bambooBuild',
         'items',
         'items.testCase',
         'items.testCase.folder',
@@ -212,6 +527,15 @@ export class TestRunsService {
     });
     if (!run) throw new NotFoundException(`Test run #${id} not found`);
     return run;
+  }
+
+  async findTestCaseList(id: number): Promise<string[]> {
+    const items = await this.itemRepo.find({
+      where: { testRunId: id },
+      select: ['snapshotTitle'],
+      order: { id: 'ASC' },
+    });
+    return items.map((i) => i.snapshotTitle);
   }
 
   async create(projectId: number, dto: CreateTestRunDto, actor: AuditActor = { id: null, sub: null }): Promise<TestRun> {
@@ -568,56 +892,212 @@ export class TestRunsService {
     return updated;
   }
 
+  async runNewBambooBuild(id: number, actor: AuditActor = { id: null, sub: null }): Promise<TestRun> {
+    const sourceRun = await this.findOne(id);
+    if (sourceRun.executionMode !== 'automated') {
+      throw new BadRequestException('Only automated test runs can trigger Bamboo builds');
+    }
+    const planKey = sourceRun.testSuiteBambooPlan?.planKey?.trim();
+    if (!planKey) {
+      throw new BadRequestException('Test run is not mapped to a Bamboo plan');
+    }
+
+    const newRun = await this.runRepo.save(this.runRepo.create({
+      name: sourceRun.name,
+      description: sourceRun.description ?? null,
+      status: 'pending',
+      projectId: sourceRun.projectId,
+      testSuiteId: sourceRun.testSuiteId ?? null,
+      testSuiteWorkflowId: sourceRun.testSuiteWorkflowId ?? null,
+      testSuiteBambooPlanId: sourceRun.testSuiteBambooPlanId ?? null,
+      executionMode: sourceRun.executionMode ?? 'automated',
+      scope: sourceRun.scope ?? 'subset',
+      scopeFilter: sourceRun.scopeFilter ?? null,
+      branch: sourceRun.branch ?? null,
+      commit: sourceRun.commit ?? null,
+      startedAt: null,
+      finishedAt: null,
+      callbackReceivedAt: null,
+      githubRunId: null,
+      githubWorkflowUrl: null,
+      githubCheckRunId: null,
+    }));
+
+    const credentials = await this.resolveBambooCredentials(actor);
+    const queue = await this.queueBambooBuild(planKey, credentials, { QA_TEST_RUN_ID: String(newRun.id) });
+    newRun.name = this.runNameWithBuild(sourceRun.name, queue.buildNumber);
+    await this.runRepo.save(newRun);
+
+    const sourceItems = sourceRun.items ?? [];
+    const snapshotInserts = sourceItems.map((item) =>
+      this.snapshotRepo.create({
+        testRunId: newRun.id,
+        testCaseId: item.testCaseId,
+        snapshotTitle: item.snapshotTitle ?? item.testCase?.title ?? 'Untitled',
+        snapshotSteps: item.snapshotSteps ?? { rawContent: item.testCase?.content ?? '' },
+        snapshotTags: item.snapshotTags ?? [],
+        snapshotFolderId: item.snapshotFolderId ?? item.testCase?.folderId ?? null,
+      }),
+    );
+    const savedSnapshots = snapshotInserts.length ? await this.snapshotRepo.save(snapshotInserts) : [];
+    const snapshotByCaseId = new Map<number, TestRunSnapshot>(
+      savedSnapshots
+        .filter((snapshot) => snapshot.testCaseId != null)
+        .map((snapshot) => [snapshot.testCaseId as number, snapshot]),
+    );
+    const itemInserts = sourceItems.map((item) =>
+      this.itemRepo.create({
+        testRunId: newRun.id,
+        testCaseId: item.testCaseId,
+        testRunSnapshotId: snapshotByCaseId.get(item.testCaseId)?.id ?? null,
+        snapshotTitle: item.snapshotTitle ?? item.testCase?.title ?? 'Untitled',
+        snapshotSteps: item.snapshotSteps ?? { rawContent: item.testCase?.content ?? '' },
+        snapshotTags: item.snapshotTags ?? [],
+        snapshotFolderId: item.snapshotFolderId ?? item.testCase?.folderId ?? null,
+        executionStatus: 'not_executed',
+        assignedTo: null,
+        notes: null,
+        stepStatuses: null,
+      }),
+    );
+    if (itemInserts.length) {
+      await this.itemRepo.save(itemInserts);
+    }
+
+    await this.upsertBambooBuild(newRun.id, planKey, queue, actor.id);
+    const createdRun = await this.findOne(newRun.id);
+    this.auditLog?.log('TestRun', createdRun.id, createdRun.projectId, 'updated', actor, {
+      action: 'bamboo_run_new',
+      after: snapshotTestRun(createdRun),
+      bamboo: { planKey, buildResultKey: queue.buildResultKey, buildNumber: queue.buildNumber },
+    });
+    return createdRun;
+  }
+
+  async rerunBambooBuild(id: number, actor: AuditActor = { id: null, sub: null }): Promise<TestRun> {
+    const run = await this.findOne(id);
+    if (run.executionMode !== 'automated') {
+      throw new BadRequestException('Only automated test runs can re-run Bamboo builds');
+    }
+    const existing = await this.bambooBuildRepo.findOne({ where: { testRunId: run.id } });
+    if (!existing) {
+      throw new BadRequestException('No Bamboo build metadata found for this test run');
+    }
+
+    const before = snapshotTestRun(run);
+    const credentials = await this.resolveBambooCredentials(actor);
+    const queueTarget = existing.buildResultKey ?? `${existing.planKey}-${existing.buildNumber ?? ''}`.replace(/-$/, '');
+    const queue = await this.queueBambooBuild(queueTarget, credentials, { QA_TEST_RUN_ID: String(run.id) });
+    await this.upsertBambooBuild(run.id, existing.planKey, queue, actor.id);
+
+    run.name = this.runNameWithBuild(run.name, queue.buildNumber ?? existing.buildNumber);
+    run.status = 'pending';
+    run.startedAt = null;
+    run.finishedAt = null;
+    run.callbackReceivedAt = null;
+    run.githubRunId = null;
+    run.githubWorkflowUrl = null;
+    run.githubCheckRunId = null;
+    await this.runRepo.save(run);
+    const updated = await this.findOne(run.id);
+    this.auditLog?.log('TestRun', updated.id, updated.projectId, 'updated', actor, {
+      action: 'bamboo_rerun',
+      before,
+      after: snapshotTestRun(updated),
+      changes: computeDiff(before, snapshotTestRun(updated)),
+      bamboo: { planKey: existing.planKey, buildResultKey: queue.buildResultKey, buildNumber: queue.buildNumber },
+    });
+    return updated;
+  }
+
+  async ingestBambooResults(
+    dto: IngestBambooResultsDto,
+    authorizationHeader?: string,
+    idempotencyKeyHeader?: string,
+    apiKeyAuth?: boolean,
+  ): Promise<TestRun> {
+    this.assertBambooIngestAuth(authorizationHeader, apiKeyAuth);
+    if (!dto.results?.length) {
+      throw new BadRequestException('At least one Bamboo ingest result is required');
+    }
+
+    const prepared = await this.prepareAutomatedIngest({
+      runId: dto.runId,
+      idempotencyKey: dto.idempotencyKey,
+      results: dto.results,
+      unmatchedTitles: dto.unmatchedTitles,
+    }, idempotencyKeyHeader);
+    if (prepared.existingRun) {
+      return prepared.existingRun;
+    }
+
+    const run = prepared.run!;
+    const summary = prepared.summary!;
+    const failCount = (summary.byExecutionStatus.failed ?? 0) + (summary.byExecutionStatus.error ?? 0);
+    run.status = failCount > 0 ? 'failed' : 'completed';
+    run.branch = dto.branch ?? run.branch;
+    run.commit = dto.commitSha ?? run.commit;
+    run.callbackReceivedAt = new Date();
+    run.finishedAt = new Date();
+    await this.runRepo.save(run);
+
+    const existingBuild = await this.bambooBuildRepo.findOne({ where: { testRunId: run.id } });
+    if (existingBuild) {
+      await this.bambooBuildRepo.save(this.bambooBuildRepo.create({
+        ...existingBuild,
+        buildNumber: dto.buildNumber ?? existingBuild.buildNumber,
+        buildResultKey: dto.buildResultKey ?? existingBuild.buildResultKey,
+        buildUrl: dto.buildUrl ?? existingBuild.buildUrl,
+      }));
+    }
+
+    await this.ingestRepo.save(this.ingestRepo.create({
+      idempotencyKey: prepared.idempotencyKey!,
+      testRunId: run.id,
+      unmatchedTitles: prepared.unmatchedTitles!.length ? prepared.unmatchedTitles! : null,
+    }));
+    return this.findOne(run.id);
+  }
+
+  async ingestBambooJunitFile(
+    dto: IngestBambooResultsDto,
+    file: Express.Multer.File,
+    authorizationHeader?: string,
+    idempotencyKeyHeader?: string,
+    apiKeyAuth?: boolean,
+  ): Promise<TestRun> {
+    const filename = file.originalname?.toLowerCase() ?? '';
+    const mimetype = file.mimetype?.toLowerCase() ?? '';
+    const allowedMime = new Set(['application/xml', 'text/xml', 'text/plain', 'application/octet-stream']);
+    if (!filename.endsWith('.xml') && !allowedMime.has(mimetype)) {
+      throw new BadRequestException('Bamboo ingest file must be an XML report');
+    }
+
+    const results = this.parseBambooJunitXml(file.buffer);
+    return this.ingestBambooResults({
+      ...dto,
+      results,
+    }, authorizationHeader, idempotencyKeyHeader, apiKeyAuth);
+  }
+
   async ingestGithubResults(
     dto: IngestTestRunResultsDto,
     authorizationHeader?: string,
     idempotencyKeyHeader?: string,
   ): Promise<TestRun> {
     this.assertIngestAuth(authorizationHeader);
-    const idempotencyKey = dto.idempotencyKey?.trim() || idempotencyKeyHeader?.trim();
-    if (!idempotencyKey) {
-      throw new BadRequestException('Idempotency key is required (x-idempotency-key header or payload idempotencyKey)');
-    }
-    const existingIngest = await this.ingestRepo.findOne({ where: { idempotencyKey } });
-    if (existingIngest) return this.findOne(existingIngest.testRunId);
-
-    const run = await this.findOne(dto.runId);
-    if (run.executionMode !== 'automated') {
-      throw new BadRequestException('Ingest is only supported for automated runs');
+    const prepared = await this.prepareAutomatedIngest({
+      runId: dto.runId,
+      idempotencyKey: dto.idempotencyKey,
+      results: dto.results,
+      unmatchedTitles: dto.unmatchedTitles,
+    }, idempotencyKeyHeader);
+    if (prepared.existingRun) {
+      return prepared.existingRun;
     }
 
-    const matched = new Set<number>();
-    const unmatchedFromResults: string[] = [];
-    for (const result of dto.results) {
-      let item = result.testCaseId
-        ? run.items.find((entry) => entry.testCaseId === result.testCaseId)
-        : undefined;
-      if (!item && result.title) {
-        const needle = result.title.trim().toLowerCase();
-        item = run.items.find((entry) => (entry.snapshotTitle ?? entry.testCase?.title ?? '').trim().toLowerCase() === needle);
-      }
-      if (!item) {
-        if (result.title?.trim()) unmatchedFromResults.push(result.title.trim());
-        continue;
-      }
-
-      item.executionStatus = result.status;
-      item.duration = result.durationMs ?? item.duration;
-      item.errorLog = result.errorLog ?? null;
-      item.errorStack = result.errorStack ?? null;
-      matched.add(item.id);
-    }
-
-    const missingItems = run.items.filter((item) => !matched.has(item.id));
-    for (const item of missingItems) {
-      if (item.executionStatus === 'not_executed') {
-        item.executionStatus = 'skipped';
-      }
-    }
-    await this.itemRepo.save(run.items);
-
-    const allItems = await this.itemRepo.find({ where: { testRunId: run.id } });
-    const summary = this.computeExecutionSummary(allItems);
+    const run = prepared.run!;
+    const summary = prepared.summary!;
     const failCount = (summary.byExecutionStatus.failed ?? 0) + (summary.byExecutionStatus.error ?? 0);
     run.status = failCount > 0 ? 'failed' : 'completed';
     run.githubRunId = dto.githubRunId ?? run.githubRunId;
@@ -629,16 +1109,10 @@ export class TestRunsService {
     await this.publishGithubCheck(run, summary, failCount > 0 ? 'failure' : 'success');
     await this.runRepo.save(run);
 
-    const unmatchedTitles = Array.from(
-      new Set([
-        ...(dto.unmatchedTitles ?? []),
-        ...unmatchedFromResults,
-      ].map((title) => title.trim()).filter((title) => title.length > 0)),
-    );
     await this.ingestRepo.save(this.ingestRepo.create({
-      idempotencyKey,
+      idempotencyKey: prepared.idempotencyKey!,
       testRunId: run.id,
-      unmatchedTitles: unmatchedTitles.length ? unmatchedTitles : null,
+      unmatchedTitles: prepared.unmatchedTitles!.length ? prepared.unmatchedTitles! : null,
     }));
     return this.findOne(run.id);
   }

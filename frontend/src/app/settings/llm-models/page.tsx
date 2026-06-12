@@ -5,16 +5,18 @@ import { llmModelCardsApi } from '@/lib/api/llm-model-cards';
 import type { LlmModelCardPublic } from '@/types';
 import { LLM_PROVIDERS } from '@/types';
 import Button from '@/components/ui/Button';
+import ConfirmDialog from '@/components/ui/ConfirmDialog';
 
 export default function SettingsLlmModelsPage() {
   const [cards, setCards] = useState<LlmModelCardPublic[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [deleteTargetId, setDeleteTargetId] = useState<number | null>(null);
   const [form, setForm] = useState({
     displayName: '',
     provider: 'openai' as (typeof LLM_PROVIDERS)[number],
-    model: 'gpt-4o',
+    model: '',
     apiKey: '',
     baseUrl: '',
   });
@@ -61,13 +63,19 @@ export default function SettingsLlmModelsPage() {
     }
   }
 
-  async function handleDelete(id: number) {
-    if (!window.confirm('Remove this personal model card?')) return;
+  function requestDelete(id: number) {
+    setDeleteTargetId(id);
+    setError(null);
+  }
+
+  async function confirmDelete() {
+    if (!deleteTargetId) return;
     setBusy(true);
     setError(null);
     try {
-      await llmModelCardsApi.deleteMyCard(id);
-      setCards((prev) => prev.filter((c) => c.id !== id));
+      await llmModelCardsApi.deleteMyCard(deleteTargetId);
+      setCards((prev) => prev.filter((c) => c.id !== deleteTargetId));
+      setDeleteTargetId(null);
     } catch (e: unknown) {
       setError(e instanceof Error ? e.message : 'Delete failed');
     } finally {
@@ -121,6 +129,7 @@ export default function SettingsLlmModelsPage() {
             Model id
             <input
               className="rounded-md border border-[var(--border)] bg-[var(--canvas)] px-2 py-1.5 text-sm"
+              placeholder="gpt-5.4"
               value={form.model}
               onChange={(e) => setForm((f) => ({ ...f, model: e.target.value }))}
             />
@@ -174,7 +183,7 @@ export default function SettingsLlmModelsPage() {
                   type="button"
                   disabled={busy}
                   className="text-[12px] text-[var(--destructive)] hover:underline disabled:opacity-40"
-                  onClick={() => void handleDelete(c.id)}
+                  onClick={() => requestDelete(c.id)}
                 >
                   Remove
                 </button>
@@ -183,6 +192,17 @@ export default function SettingsLlmModelsPage() {
           </ul>
         )}
       </section>
+
+      <ConfirmDialog
+        open={deleteTargetId !== null}
+        title="Remove personal model card"
+        description="Remove this personal model card? This cannot be undone."
+        confirmLabel="Remove"
+        confirmVariant="destructive"
+        loading={busy}
+        onConfirm={() => void confirmDelete()}
+        onCancel={() => setDeleteTargetId(null)}
+      />
     </div>
   );
 }

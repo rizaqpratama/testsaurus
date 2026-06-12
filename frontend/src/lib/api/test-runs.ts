@@ -63,6 +63,8 @@ export const testRunsApi = {
   remove: (id: number) => api.delete<void>(`/test-runs/${id}`),
 
   dispatchGithub: (id: number) => api.post<ApiResponse<TestRun>>(`/test-runs/${id}/github/dispatch`, {}),
+  runNewBambooBuild: (id: number) => api.post<ApiResponse<TestRun>>(`/test-runs/${id}/bamboo/run-new`, {}),
+  rerunBambooBuild: (id: number) => api.post<ApiResponse<TestRun>>(`/test-runs/${id}/bamboo/rerun`, {}),
 
   syncSnapshots: (id: number, mode: 'all' | 'not_executed_only') =>
     api.post<ApiResponse<TestRun>>(`/test-runs/${id}/sync-snapshots`, { mode }),

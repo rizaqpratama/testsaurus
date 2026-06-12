@@ -13,6 +13,7 @@ import { ConfigService } from '@nestjs/config';
 import { User } from './user.entity';
 import { ProjectMember } from './project-member.entity';
 import { Role } from '../roles/role.entity';
+import { Scope, ALL_SCOPES } from '../common/scopes';
 import { SyncUserDto } from './dto/sync-user.dto';
 import { UpdateJiraSettingsDto } from './dto/update-jira-settings.dto';
 import { UpdateConfluenceSettingsDto } from './dto/update-confluence-settings.dto';
@@ -286,5 +287,30 @@ export class UsersService implements OnModuleInit {
     const roles = member?.roles ?? [];
     await this.cache.set(cacheKey, roles, 600_000);
     return roles;
+  }
+
+  /**
+   * Return the union of all scopes a user has across every project membership.
+   * Super admins receive ALL_SCOPES.
+   */
+  async getUserEffectiveScopes(userId: number): Promise<Set<Scope>> {
+    const user = await this.userRepo.findOne({ where: { id: userId }, select: ['id', 'isSuperAdmin'] });
+    if (!user) throw new NotFoundException(`User #${userId} not found`);
+    if (user.isSuperAdmin) return new Set(ALL_SCOPES);
+
+    const members = await this.memberRepo.find({
+      where: { userId },
+      relations: ['roles'],
+      select: ['id'],
+    });
+    const scopes = new Set<Scope>();
+    for (const m of members) {
+      for (const role of m.roles ?? []) {
+        for (const s of role.scopes ?? []) {
+          scopes.add(s);
+        }
+      }
+    }
+    return scopes;
   }
 }

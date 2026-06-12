@@ -2,12 +2,17 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, cleanup, fireEvent } from '@testing-library/react';
 import TopBar from './TopBar';
 
+const { mockUseUser, mockOpenModal } = vi.hoisted(() => ({
+  mockUseUser: vi.fn(),
+  mockOpenModal: vi.fn(),
+}));
+
 vi.mock('@auth0/nextjs-auth0/client', () => ({
-  useUser: () => ({ user: null, isLoading: false }),
+  useUser: () => mockUseUser(),
 }));
 
 vi.mock('@/store', () => ({
-  useAppStore: () => ({ openModal: vi.fn() }),
+  useAppStore: () => ({ openModal: mockOpenModal }),
 }));
 
 vi.mock('@/components/ui/Button', () => ({
@@ -32,6 +37,7 @@ vi.mock('next/link', () => ({
 
 beforeEach(() => {
   vi.clearAllMocks();
+  mockUseUser.mockReturnValue({ user: null, isLoading: false });
 });
 
 afterEach(cleanup);
@@ -53,10 +59,34 @@ describe('TopBar', () => {
   });
 
   it('shows login link when user is not loaded and not loading', () => {
-    vi.doMock('@auth0/nextjs-auth0/client', () => ({
-      useUser: () => ({ user: null, isLoading: false }),
-    }));
     render(<TopBar />);
     expect(screen.getByText('Login')).toBeTruthy();
+  });
+
+  it('opens search modal on search click and keyboard shortcut', () => {
+    render(<TopBar />);
+    fireEvent.click(screen.getByText('Search'));
+    expect(mockOpenModal).toHaveBeenCalledWith('search');
+
+    fireEvent.keyDown(document, { key: 'k', ctrlKey: true });
+    expect(mockOpenModal).toHaveBeenCalledWith('search');
+  });
+
+  it('shows loading pulse when auth is loading', () => {
+    mockUseUser.mockReturnValue({ user: null, isLoading: true });
+    const { container } = render(<TopBar />);
+    expect(container.querySelector('.animate-pulse')).toBeTruthy();
+  });
+
+  it('renders user menu and opens settings link', () => {
+    mockUseUser.mockReturnValue({
+      user: { name: 'Jane Doe', email: 'jane@example.com', picture: null },
+      isLoading: false,
+    });
+    render(<TopBar />);
+
+    fireEvent.click(screen.getByLabelText('User menu'));
+    expect(screen.getByText('Settings')).toBeTruthy();
+    expect(screen.getByText('Logout')).toBeTruthy();
   });
 });

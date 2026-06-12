@@ -85,7 +85,7 @@ sequenceDiagram
 
 - `ChatGraphService`
   - Builds LangGraph and tool set on module init.
-  - Uses `ChatGoogleGenerativeAI` (`gemini-2.0-flash`).
+  - Uses `ChatGoogleGenerativeAI` via the model-card factory, with fallback Gemini set to `gemini-3.5-flash`.
   - Optionally configures `PostgresSaver` checkpointing from `DATABASE_URL`.
   - Streams model output tokens and status events.
 

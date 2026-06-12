@@ -1,6 +1,11 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { ApiError, buildQueryString, getAuthHeaders, setAccessToken, api, streamSSE } from './client';
 
+function expectApiError(err: unknown): ApiError {
+  expect(err).toBeInstanceOf(ApiError);
+  return err as ApiError;
+}
+
 describe('buildQueryString', () => {
   it('returns empty string for empty params', () => {
     expect(buildQueryString({})).toBe('');
@@ -211,8 +216,7 @@ describe('error handling via request', () => {
       json: async () => ({ error: { message: 'Not found' } }),
     });
 
-    const err = await api.get('/missing').catch((e) => e);
-    expect(err).toBeInstanceOf(ApiError);
+    const err = expectApiError(await api.get('/missing').catch((e) => e));
     expect(err.status).toBe(404);
     expect(err.message).toBe('Not found');
   });
@@ -224,8 +228,7 @@ describe('error handling via request', () => {
       json: async () => ({ error: { message: 'Server exploded' } }),
     });
 
-    const err = await api.get('/boom').catch((e) => e);
-    expect(err).toBeInstanceOf(ApiError);
+    const err = expectApiError(await api.get('/boom').catch((e) => e));
     expect(err.status).toBe(500);
     expect(err.message).toBe('Server exploded');
   });
@@ -237,7 +240,7 @@ describe('error handling via request', () => {
       json: async () => ({ error: { message: ['bad', 'worse'] } }),
     });
 
-    const err = await api.get('/bad').catch((e) => e);
+    const err = expectApiError(await api.get('/bad').catch((e) => e));
     expect(err.message).toBe('bad, worse');
   });
 
@@ -248,7 +251,7 @@ describe('error handling via request', () => {
       json: async () => ({}),
     });
 
-    const err = await api.get('/teapot').catch((e) => e);
+    const err = expectApiError(await api.get('/teapot').catch((e) => e));
     expect(err.message).toBe('Request failed with status 418');
   });
 
@@ -266,6 +269,14 @@ describe('error handling via request', () => {
     expect((globalThis as any).window.location.href).toBe('/auth/logout');
 
     (globalThis as any).window = originalWindow;
+  });
+
+  it('wraps transport failures in an ApiError', async () => {
+    mockFetch.mockRejectedValueOnce(new TypeError('Failed to fetch'));
+
+    const err = expectApiError(await api.get('/offline').catch((e) => e));
+    expect(err.status).toBe(0);
+    expect(err.message).toBe('Network request failed for /offline: Failed to fetch');
   });
 });
 
@@ -308,8 +319,7 @@ describe('api.upload', () => {
       json: async () => ({ error: { message: 'File too large' } }),
     });
 
-    const err = await api.upload('/upload', new FormData()).catch((e) => e);
-    expect(err).toBeInstanceOf(ApiError);
+    const err = expectApiError(await api.upload('/upload', new FormData()).catch((e) => e));
     expect(err.status).toBe(413);
     expect(err.message).toBe('File too large');
   });

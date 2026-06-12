@@ -7,20 +7,25 @@ vi.mock("@/store", () => ({
   useAppStore: vi.fn(),
 }));
 
+const mockUseAppStore = vi.mocked(useAppStore);
+
+type MockProjectScopeState = {
+  currentUser: { isSuperAdmin: boolean; email: string } | null;
+  currentProjectScopes: Scope[];
+};
+
 describe("useHasScope", () => {
   beforeEach(() => {
     vi.clearAllMocks();
   });
 
-  const mockStore = (overrides: Partial<ReturnType<typeof useAppStore>>) => {
-    const defaultState = {
+  const mockStore = (overrides: Partial<MockProjectScopeState>) => {
+    const defaultState: MockProjectScopeState = {
       currentUser: { isSuperAdmin: false, email: "user@test.com" },
-      currentProjectScopes: [] as Scope[],
+      currentProjectScopes: [],
     };
-    const state = { ...defaultState, ...overrides };
-    (useAppStore as ReturnType<typeof vi.fn>).mockImplementation(
-      (selector: (state: typeof state) => unknown) => selector(state),
-    );
+    const state: MockProjectScopeState = { ...defaultState, ...overrides };
+    mockUseAppStore.mockImplementation((selector) => selector(state as never));
   };
 
   it("returns true when user is super admin", () => {

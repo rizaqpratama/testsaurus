@@ -9,7 +9,7 @@
 
 ## Overview
 
-Groups folders into test suites within a project. Supports GitHub App integration (OAuth install flow, repo/branch/workflow validation), Bamboo plan links, and GitHub Actions workflow tracking.
+Groups folders into test suites within a project. Supports GitHub App integration (OAuth install flow, repo/branch/workflow validation), Bamboo plan mappings, and GitHub Actions workflow tracking.
 
 ---
 
@@ -55,8 +55,6 @@ class TestSuiteBambooPlan {
   suiteId: number
   name: string
   planKey: string
-  planUrl: string | null
-  buildUrl: string | null
   isDefault: boolean
   createdAt: Date
   updatedAt: Date

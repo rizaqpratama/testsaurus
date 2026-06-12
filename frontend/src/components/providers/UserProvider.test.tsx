@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, cleanup } from '@testing-library/react';
+import { render, cleanup, waitFor } from '@testing-library/react';
 import UserProvider from './UserProvider';
 import { setAccessToken } from '@/lib/api/client';
 import { usersApi } from '@/lib/api/users';
@@ -63,12 +63,14 @@ describe('UserProvider', () => {
     });
   });
 
-  it('does not call setCurrentUser when sync rejects (promise settles without .then)', async () => {
-    const pending = new Promise(() => {});
-    mockSync.mockReturnValue(pending as any);
+  it('marks the user as ready with null and logs when sync rejects', async () => {
+    const error = new Error('Failed to fetch');
+    mockSync.mockRejectedValue(error);
     render(<UserProvider accessToken="tok" email="a@b.com" name="User" />);
-    expect(mockSync).toHaveBeenCalled();
-    expect(mockSetCurrentUser).not.toHaveBeenCalled();
+    await waitFor(() => {
+      expect(mockSetCurrentUser).toHaveBeenCalledWith(null);
+    });
+    expect(console.error).toHaveBeenCalledWith('Failed to sync current user', error);
   });
 
   it('renders nothing', () => {

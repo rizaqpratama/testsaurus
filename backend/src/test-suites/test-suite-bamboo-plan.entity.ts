@@ -27,12 +27,6 @@ export class TestSuiteBambooPlan {
   @Column()
   planKey: string;
 
-  @Column({ nullable: true })
-  planUrl: string | null;
-
-  @Column({ nullable: true })
-  buildUrl: string | null;
-
   @Column({ default: false })
   isDefault: boolean;
 

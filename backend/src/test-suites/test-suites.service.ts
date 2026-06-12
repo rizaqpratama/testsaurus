@@ -305,8 +305,6 @@ export class TestSuitesService {
       suiteId,
       name: dto.name.trim(),
       planKey: dto.planKey.trim(),
-      planUrl: dto.planUrl?.trim() || null,
-      buildUrl: dto.buildUrl?.trim() || null,
       isDefault: !!dto.isDefault,
     });
     const saved = await this.bambooPlanRepo.save(entity);
@@ -327,8 +325,6 @@ export class TestSuitesService {
     if (!plan) throw new NotFoundException(`Bamboo plan #${planId} not found`);
     if (dto.name !== undefined) plan.name = dto.name.trim();
     if (dto.planKey !== undefined) plan.planKey = dto.planKey.trim();
-    if (dto.planUrl !== undefined) plan.planUrl = dto.planUrl?.trim() || null;
-    if (dto.buildUrl !== undefined) plan.buildUrl = dto.buildUrl?.trim() || null;
     if (dto.isDefault !== undefined) plan.isDefault = !!dto.isDefault;
     const saved = await this.bambooPlanRepo.save(plan);
     if (saved.isDefault) {

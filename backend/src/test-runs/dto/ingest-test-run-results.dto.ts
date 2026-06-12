@@ -1,7 +1,7 @@
 import { IsArray, IsIn, IsInt, IsNotEmpty, IsOptional, IsString, ValidateNested } from 'class-validator';
 import { Type } from 'class-transformer';
 
-class IngestTestResultDto {
+export class IngestTestResultDto {
   @IsOptional()
   @Type(() => Number)
   @IsInt()

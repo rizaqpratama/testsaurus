@@ -4,6 +4,15 @@ import { useState, useEffect } from 'react';
 import { usersApi, type ApiKey } from '@/lib/api/users';
 import CreateApiKeyModal from './CreateApiKeyModal';
 import Button from '@/components/ui/Button';
+import ConfirmDialog from '@/components/ui/ConfirmDialog';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/Dialog';
 
 const formatScopeLabel = (scope: string) =>
   scope
@@ -17,7 +26,10 @@ export default function ApiKeysSettingsForm() {
   const [loading, setLoading] = useState(true);
   const [showCreate, setShowCreate] = useState(false);
   const [revokingId, setRevokingId] = useState<number | null>(null);
+  const [pendingRevokeId, setPendingRevokeId] = useState<number | null>(null);
+  const [revokeError, setRevokeError] = useState<string | null>(null);
   const [copiedId, setCopiedId] = useState<number | null>(null);
+  const [newPlainKeys, setNewPlainKeys] = useState<Record<number, string>>({});
 
   const loadKeys = () => {
     setLoading(true);
@@ -32,14 +44,21 @@ export default function ApiKeysSettingsForm() {
     loadKeys();
   }, []);
 
-  const handleRevoke = async (id: number) => {
-    if (!confirm('Revoke this API key? This cannot be undone.')) return;
-    setRevokingId(id);
+  const requestRevoke = (id: number) => {
+    setPendingRevokeId(id);
+    setRevokeError(null);
+  };
+
+  const handleRevokeConfirm = async () => {
+    if (!pendingRevokeId) return;
+    setRevokingId(pendingRevokeId);
+    setRevokeError(null);
     try {
-      await usersApi.revokeApiKey(id);
-      setKeys((prev) => prev.filter((k) => k.id !== id));
+      await usersApi.revokeApiKey(pendingRevokeId);
+      setKeys((prev) => prev.filter((k) => k.id !== pendingRevokeId));
+      setPendingRevokeId(null);
     } catch {
-      alert('Failed to revoke API key.');
+      setRevokeError('Failed to revoke API key.');
     } finally {
       setRevokingId(null);
     }
@@ -55,7 +74,7 @@ export default function ApiKeysSettingsForm() {
   const handleCreated = (newKey: ApiKey, plainKey: string) => {
     setKeys((prev) => [newKey, ...prev]);
     setShowCreate(false);
-    sessionStorage.setItem(`apikey_new_${newKey.id}`, plainKey);
+    setNewPlainKeys((prev) => ({ ...prev, [newKey.id]: plainKey }));
     handleCopy(plainKey, newKey.id);
   };
 
@@ -85,7 +104,7 @@ export default function ApiKeysSettingsForm() {
       ) : (
         <div className="space-y-2">
           {keys.map((key) => {
-            const newPlainKey = typeof window !== 'undefined' ? sessionStorage.getItem(`apikey_new_${key.id}`) : null;
+            const newPlainKey = newPlainKeys[key.id];
             return (
               <div
                 key={key.id}
@@ -139,7 +158,7 @@ export default function ApiKeysSettingsForm() {
                   )}
                   <button
                     type="button"
-                    onClick={() => handleRevoke(key.id)}
+                    onClick={() => requestRevoke(key.id)}
                     disabled={revokingId === key.id}
                     className="rounded-[var(--rounded-sm)] px-2 py-1 text-[11px] text-[var(--semantic-error)] transition-colors hover:bg-[var(--semantic-error)]/10 disabled:opacity-50"
                   >
@@ -158,6 +177,31 @@ export default function ApiKeysSettingsForm() {
           onCreated={handleCreated}
         />
       )}
+
+      <ConfirmDialog
+        open={pendingRevokeId !== null}
+        title="Revoke API key"
+        description="Revoke this API key? This cannot be undone."
+        confirmLabel="Revoke"
+        confirmVariant="destructive"
+        loading={revokingId === pendingRevokeId}
+        onConfirm={() => void handleRevokeConfirm()}
+        onCancel={() => setPendingRevokeId(null)}
+      />
+
+      <Dialog open={!!revokeError} onOpenChange={(open) => { if (!open) setRevokeError(null); }}>
+        <DialogContent className="sm:max-w-sm" showCloseButton>
+          <DialogHeader>
+            <DialogTitle>Revoke failed</DialogTitle>
+            <DialogDescription>{revokeError ?? ''}</DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button type="button" variant="secondary" size="sm" onClick={() => setRevokeError(null)}>
+              Close
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

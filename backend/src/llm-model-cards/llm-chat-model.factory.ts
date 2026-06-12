@@ -197,7 +197,7 @@ export class LlmChatModelFactory {
     const apiKey = this.config.get<string>('GOOGLE_API_KEY');
     if (!apiKey) throw new BadRequestException('GOOGLE_API_KEY not configured');
     return new ChatGoogleGenerativeAI({
-      model: 'gemini-2.0-flash',
+      model: 'gemini-3.5-flash',
       apiKey,
     });
   }
