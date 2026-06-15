@@ -1,9 +1,11 @@
+import { vi } from 'vitest';
 import { Test, TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { NotFoundException, BadRequestException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { CACHE_MANAGER } from '@nestjs/cache-manager';
 import { CucumberImportService } from './cucumber-import.service';
+import { FoldersService } from '../folders/folders.service';
 import { CucumberMigrationSkip } from './cucumber-migration-skip.entity';
 import { TestCaseMetadata } from '../test-cases/test-case-metadata.entity';
 import { TestCase } from '../test-cases/test-case.entity';
@@ -27,40 +29,40 @@ const scenario = (id: string, overrides: any = {}) => ({
 });
 
 const mockFolderRepo = () => ({
-  find: jest.fn(),
-  findOne: jest.fn(),
-  save: jest.fn((f) => Promise.resolve({ ...f, id: f.id ?? 100 })),
-  create: jest.fn((d) => ({ ...d })),
+  find: vi.fn(),
+  findOne: vi.fn(),
+  save: vi.fn((f) => Promise.resolve({ ...f, id: f.id ?? 100 })),
+  create: vi.fn((d) => ({ ...d })),
 });
 
 const mockTestSuiteRepo = () => ({
-  findOne: jest.fn(),
+  findOne: vi.fn(),
 });
 
 const mockMetaRepo = () => ({
-  createQueryBuilder: jest.fn(() => ({
-    innerJoin: jest.fn().mockReturnThis(),
-    select: jest.fn().mockReturnThis(),
-    addSelect: jest.fn().mockReturnThis(),
-    where: jest.fn().mockReturnThis(),
-    andWhere: jest.fn().mockReturnThis(),
-    getRawMany: jest.fn().mockResolvedValue([]),
+  createQueryBuilder: vi.fn(() => ({
+    innerJoin: vi.fn().mockReturnThis(),
+    select: vi.fn().mockReturnThis(),
+    addSelect: vi.fn().mockReturnThis(),
+    where: vi.fn().mockReturnThis(),
+    andWhere: vi.fn().mockReturnThis(),
+    getRawMany: vi.fn().mockResolvedValue([]),
   })),
 });
 
 const mockSkipRepo = () => ({
-  find: jest.fn().mockResolvedValue([]),
-  findOne: jest.fn().mockResolvedValue(null),
+  find: vi.fn().mockResolvedValue([]),
+  findOne: vi.fn().mockResolvedValue(null),
 });
 
 const mockTestCasesService = () => ({
-  create: jest.fn().mockResolvedValue({ id: 1 }),
-  createInProjectRoot: jest.fn().mockResolvedValue({ id: 1 }),
-  createEmbedded: jest.fn().mockResolvedValue({ id: 1 }),
+  create: vi.fn().mockResolvedValue({ id: 1 }),
+  createInProjectRoot: vi.fn().mockResolvedValue({ id: 1 }),
+  createEmbedded: vi.fn().mockResolvedValue({ id: 1 }),
 });
 
 const mockUsersService = () => ({
-  loadUserWithCucumberCredentials: jest.fn().mockResolvedValue({
+  loadUserWithCucumberCredentials: vi.fn().mockResolvedValue({
     cucumberAccessToken: null,
     cucumberClientId: null,
     cucumberUid: null,
@@ -68,18 +70,24 @@ const mockUsersService = () => ({
 });
 
 const mockCache = () => ({
-  get: jest.fn().mockImplementation((key: string) => {
+  get: vi.fn().mockImplementation((key: string) => {
     if (key.startsWith('cucumber:raw:')) {
       return Promise.resolve({ data: [], included: [] });
     }
     return Promise.resolve(null);
   }),
-  set: jest.fn().mockResolvedValue(undefined),
-  del: jest.fn().mockResolvedValue(undefined),
+  set: vi.fn().mockResolvedValue(undefined),
+  del: vi.fn().mockResolvedValue(undefined),
+});
+
+const mockFoldersService = () => ({
+  create: vi.fn().mockImplementation((projectId: number, dto: any) =>
+    Promise.resolve({ id: Math.floor(Math.random() * 1000) + 100, projectId, ...dto }),
+  ),
 });
 
 const mockConfigService = () => ({
-  get: jest.fn((key: string) => {
+  get: vi.fn((key: string) => {
     if (key === 'CUCUMBER_ACCESS_TOKEN') return 'token';
     if (key === 'CUCUMBER_CLIENT_ID') return 'client';
     if (key === 'CUCUMBER_UID') return 'uid';
@@ -92,6 +100,7 @@ describe('CucumberImportService', () => {
   let folderRepo: ReturnType<typeof mockFolderRepo>;
   let testSuiteRepo: ReturnType<typeof mockTestSuiteRepo>;
   let testCasesService: ReturnType<typeof mockTestCasesService>;
+  let foldersService: ReturnType<typeof mockFoldersService>;
 
   beforeEach(async () => {
     folderRepo = mockFolderRepo();
@@ -99,6 +108,7 @@ describe('CucumberImportService', () => {
     const metaRepo = mockMetaRepo();
     const skipRepo = mockSkipRepo();
     testCasesService = mockTestCasesService();
+    foldersService = mockFoldersService();
     const usersService = mockUsersService();
     const cache = mockCache();
     const configService = mockConfigService();
@@ -112,6 +122,7 @@ describe('CucumberImportService', () => {
         { provide: getRepositoryToken(CucumberMigrationSkip), useValue: skipRepo },
         { provide: getRepositoryToken(TestCase), useValue: {} },
         { provide: TestCasesService, useValue: testCasesService },
+        { provide: FoldersService, useValue: foldersService },
         { provide: UsersService, useValue: usersService },
         { provide: CACHE_MANAGER, useValue: cache },
         { provide: ConfigService, useValue: configService },
@@ -217,12 +228,12 @@ describe('CucumberImportService', () => {
     let nextFolderId = 100;
     folderRepo.save.mockImplementation((f) => Promise.resolve({ ...f, id: f.id ?? nextFolderId++ }));
 
-    jest.spyOn(service as any, 'getAllFolders').mockResolvedValue([
+    vi.spyOn(service as any, 'getAllFolders').mockResolvedValue([
       { id: 'root', type: 'folders', attributes: { name: 'Root' }, relationships: { parent: { data: null } } },
       { id: 'child', type: 'folders', attributes: { name: 'Child' }, relationships: { parent: { data: { id: 'root', type: 'folders' } } } },
     ]);
 
-    jest.spyOn(service, 'listScenarios').mockImplementation(async (_projectId: string, options: any) => {
+    vi.spyOn(service, 'listScenarios').mockImplementation(async (_projectId: string, options: any) => {
       const folderId = options?.folderId;
       if (folderId === 'root') {
         return {
@@ -299,12 +310,12 @@ describe('CucumberImportService', () => {
 
     const metaRepo = (service as any).metaRepo;
     metaRepo.createQueryBuilder.mockImplementation(() => ({
-      innerJoin: jest.fn().mockReturnThis(),
-      select: jest.fn().mockReturnThis(),
-      addSelect: jest.fn().mockReturnThis(),
-      where: jest.fn().mockReturnThis(),
-      andWhere: jest.fn().mockReturnThis(),
-      getRawMany: jest.fn().mockResolvedValue([
+      innerJoin: vi.fn().mockReturnThis(),
+      select: vi.fn().mockReturnThis(),
+      addSelect: vi.fn().mockReturnThis(),
+      where: vi.fn().mockReturnThis(),
+      andWhere: vi.fn().mockReturnThis(),
+      getRawMany: vi.fn().mockResolvedValue([
         { scenarioId: 'scn-already', testCaseId: 999 },
       ]),
     }));

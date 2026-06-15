@@ -32,6 +32,7 @@ describe('ProjectSettingsSidebar', () => {
 
     expect(screen.getByRole('link', { name: /General/i }).getAttribute('href')).toBe('/projects/42/settings/general');
     expect(screen.getByRole('link', { name: /Backup & Restore/i }).getAttribute('href')).toBe('/projects/42/settings/backup');
+    expect(screen.getByRole('link', { name: /Archival/i }).getAttribute('href')).toBe('/projects/42/settings/archival');
     expect(screen.getByRole('link', { name: /Plans and Workflows/i }).getAttribute('href')).toBe('/projects/42/settings/plans-workflows');
   });
 

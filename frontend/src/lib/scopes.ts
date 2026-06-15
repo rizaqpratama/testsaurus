@@ -22,6 +22,7 @@ export enum Scope {
 
   MANAGE_PROJECT_BACKUPS    = 'MANAGE_PROJECT_BACKUPS',
   RESTORE_PROJECT_BACKUPS   = 'RESTORE_PROJECT_BACKUPS',
+  MANAGE_TEST_RUN_ARCHIVAL  = 'MANAGE_TEST_RUN_ARCHIVAL',
 
   READ_PRODUCT_KNOWLEDGE    = 'READ_PRODUCT_KNOWLEDGE',
   WRITE_PRODUCT_KNOWLEDGE   = 'WRITE_PRODUCT_KNOWLEDGE',
@@ -54,6 +55,10 @@ export const SCOPE_GROUPS: Array<{ label: string; scopes: Scope[] }> = [
   {
     label: 'Project Backups',
     scopes: [Scope.MANAGE_PROJECT_BACKUPS, Scope.RESTORE_PROJECT_BACKUPS],
+  },
+  {
+    label: 'Test Run Archival',
+    scopes: [Scope.MANAGE_TEST_RUN_ARCHIVAL],
   },
   {
     label: 'Product Knowledge',

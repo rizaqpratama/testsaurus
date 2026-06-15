@@ -33,6 +33,17 @@ function PlansIcon() {
   );
 }
 
+function ArchivalIcon() {
+  return (
+    <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.75}>
+      <path strokeLinecap="round" strokeLinejoin="round" d="M5 7.5h14" />
+      <path strokeLinecap="round" strokeLinejoin="round" d="M7 7.5v10a1.5 1.5 0 0 0 1.5 1.5h7A1.5 1.5 0 0 0 17 17.5v-10" />
+      <path strokeLinecap="round" strokeLinejoin="round" d="M9.5 7.5V5.75A1.75 1.75 0 0 1 11.25 4h1.5A1.75 1.75 0 0 1 14.5 5.75V7.5" />
+      <path strokeLinecap="round" strokeLinejoin="round" d="M10 11.25v4.5m4-4.5v4.5" />
+    </svg>
+  );
+}
+
 const NAV_ITEMS = [
   {
     href: '/projects/[projectId]/settings/general',
@@ -43,6 +54,11 @@ const NAV_ITEMS = [
     href: '/projects/[projectId]/settings/backup',
     label: 'Backup & Restore',
     icon: <BackupIcon />,
+  },
+  {
+    href: '/projects/[projectId]/settings/archival',
+    label: 'Archival',
+    icon: <ArchivalIcon />,
   },
   {
     href: '/projects/[projectId]/settings/plans-workflows',

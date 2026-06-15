@@ -5,7 +5,7 @@ describe("scopes", () => {
   describe("Scope enum", () => {
     it("has expected number of values", () => {
       const values = Object.values(Scope).filter((v) => typeof v === "string");
-      expect(values).toHaveLength(21);
+      expect(values).toHaveLength(22);
     });
 
     it("has all expected scope names", () => {
@@ -46,6 +46,7 @@ describe("scopes", () => {
         "Tags",
         "Embedded Scenarios",
         "Project Backups",
+        "Test Run Archival",
         "Product Knowledge",
       ]);
     });

@@ -1,5 +1,6 @@
-import { Injectable, OnModuleInit, Logger } from '@nestjs/common';
+import { Injectable, OnModuleInit, Logger, Optional, Inject } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { STORAGE_BUCKET } from './storage.tokens';
 import { Readable } from 'stream';
 import {
   S3Client,
@@ -17,8 +18,11 @@ export class StorageService implements OnModuleInit {
   private readonly client: S3Client;
   private readonly bucket: string;
 
-  constructor(private readonly config: ConfigService) {
-    this.bucket = this.config.get<string>('S3_BUCKET', 'testsaurus');
+  constructor(
+    private readonly config: ConfigService,
+    @Optional() @Inject(STORAGE_BUCKET) bucketOverride?: string,
+  ) {
+    this.bucket = bucketOverride ?? this.config.get<string>('S3_BUCKET', 'testsaurus');
     this.client = new S3Client({
       endpoint: this.config.get<string>('S3_ENDPOINT', 'http://localhost:9000'),
       region: this.config.get<string>('S3_REGION', 'us-east-1'),
@@ -56,6 +60,9 @@ export class StorageService implements OnModuleInit {
   }
 
   async upload(buffer: Buffer, key: string, mimeType: string): Promise<void> {
+    this.logger.log(
+      `Uploading object bucket="${this.bucket}" key="${key}" size=${buffer.length} mimeType="${mimeType}"`,
+    );
     await this.client.send(
       new PutObjectCommand({
         Bucket: this.bucket,
@@ -64,6 +71,7 @@ export class StorageService implements OnModuleInit {
         ContentType: mimeType,
       }),
     );
+    this.logger.log(`Uploaded object bucket="${this.bucket}" key="${key}"`);
   }
 
   async delete(key: string): Promise<void> {
@@ -81,14 +89,27 @@ export class StorageService implements OnModuleInit {
   }
 
   async getObjectStream(key: string): Promise<{ body: Readable; contentType: string; contentLength: number }> {
-    const response = await this.client.send(
-      new GetObjectCommand({ Bucket: this.bucket, Key: key }),
-    );
-    return {
-      body: response.Body as Readable,
-      contentType: response.ContentType ?? 'application/octet-stream',
-      contentLength: response.ContentLength ?? 0,
-    };
+    this.logger.log(`Fetching object stream bucket="${this.bucket}" key="${key}"`);
+    try {
+      const response = await this.client.send(
+        new GetObjectCommand({ Bucket: this.bucket, Key: key }),
+      );
+      this.logger.log(
+        `Fetched object stream bucket="${this.bucket}" key="${key}" contentLength=${response.ContentLength ?? 0} contentType="${response.ContentType ?? 'application/octet-stream'}"`,
+      );
+      return {
+        body: response.Body as Readable,
+        contentType: response.ContentType ?? 'application/octet-stream',
+        contentLength: response.ContentLength ?? 0,
+      };
+    } catch (error: any) {
+      const code = error?.name ?? error?.Code ?? 'unknown';
+      this.logger.error(
+        `Failed to fetch object stream bucket="${this.bucket}" key="${key}" code="${code}"`,
+        error?.stack,
+      );
+      throw error;
+    }
   }
 
   async getObjectBuffer(key: string): Promise<{ buffer: Buffer; contentType: string }> {

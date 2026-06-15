@@ -11,6 +11,7 @@ import { TestRunItem } from '../test-runs/test-run-item.entity';
 import { TestRunArtifact } from '../test-runs/test-run-artifact.entity';
 import { TestRunSnapshot } from '../test-runs/test-run-snapshot.entity';
 import { TestRunBambooBuild } from '../test-runs/test-run-bamboo-build.entity';
+import { TestRunIngest } from '../test-runs/test-run-ingest.entity';
 import { User } from '../users/user.entity';
 import { ProjectMember } from '../users/project-member.entity';
 import { Role } from '../roles/role.entity';
@@ -28,6 +29,7 @@ import { ApiKey } from '../users/api-key.entity';
 import { ProjectBackup } from '../project-backups/project-backup.entity';
 import { Schedule } from '../scheduler/entities/schedule.entity';
 import { ScheduleExecution } from '../scheduler/entities/schedule-execution.entity';
+import { TestRunArchivalPolicyEntity } from '../archival/test-run-archival-policy.entity';
 import { TestSuite } from '../test-suites/test-suite.entity';
 import { TestSuiteWorkflow } from '../test-suites/test-suite-workflow.entity';
 import { TestSuiteBambooPlan } from '../test-suites/test-suite-bamboo-plan.entity';
@@ -49,6 +51,7 @@ import { ExtendTestRunsForSuiteExecution1749000000000 } from './migrations/17490
 import { AddGithubFieldsToTestSuites1749100000000 } from './migrations/1749100000000-AddGithubFieldsToTestSuites';
 import { AddBambooAndBitbucketUrlsToTestSuites1749200000000 } from './migrations/1749200000000-AddBambooAndBitbucketUrlsToTestSuites';
 import { AddGithubCheckAndIngestTable1750100000000 } from './migrations/1750100000000-AddGithubCheckAndIngestTable';
+import { AddUnmatchedTitlesToTestRunIngests1750200000000 } from './migrations/1750200000000-AddUnmatchedTitlesToTestRunIngests';
 import { AddSuiteWorkflowsAndBambooPlans1750300000000 } from './migrations/1750300000000-AddSuiteWorkflowsAndBambooPlans';
 import { AlignGenerationProfilesWithPromptShape1750400000000 } from './migrations/1750400000000-AlignGenerationProfilesWithPromptShape';
 import { LlmModelCardsAndChatModelSelection1750500000000 } from './migrations/1750500000000-LlmModelCardsAndChatModelSelection';
@@ -60,6 +63,7 @@ import { AddBambooTokenToUsers1760000000000 } from './migrations/1760000000000-A
 import { DropBambooSuiteUrls1760100000000 } from './migrations/1760100000000-DropBambooSuiteUrls';
 import { AddUpdatedAtToRoles1760200000000 } from './migrations/1760200000000-AddUpdatedAtToRoles';
 import { AddMissingProjectColumns1760300000000 } from './migrations/1760300000000-AddMissingProjectColumns';
+import { CreateTestRunArchivalPolicies1760400000000 } from './migrations/1760400000000-CreateTestRunArchivalPolicies';
 
 export interface DatabaseConnectionConfig {
   host: string;
@@ -80,6 +84,7 @@ export const DATABASE_ENTITIES = [
   TestRunArtifact,
   TestRunSnapshot,
   TestRunBambooBuild,
+  TestRunIngest,
   User,
   ProjectMember,
   Role,
@@ -97,6 +102,7 @@ export const DATABASE_ENTITIES = [
   ApiKey,
   Schedule,
   ScheduleExecution,
+  TestRunArchivalPolicyEntity,
   TestSuite,
   TestSuiteWorkflow,
   TestSuiteBambooPlan,
@@ -119,6 +125,7 @@ export const DATABASE_MIGRATIONS = [
   AddGithubFieldsToTestSuites1749100000000,
   AddBambooAndBitbucketUrlsToTestSuites1749200000000,
   AddGithubCheckAndIngestTable1750100000000,
+  AddUnmatchedTitlesToTestRunIngests1750200000000,
   AddSuiteWorkflowsAndBambooPlans1750300000000,
   AlignGenerationProfilesWithPromptShape1750400000000,
   LlmModelCardsAndChatModelSelection1750500000000,
@@ -130,6 +137,7 @@ export const DATABASE_MIGRATIONS = [
   DropBambooSuiteUrls1760100000000,
   AddUpdatedAtToRoles1760200000000,
   AddMissingProjectColumns1760300000000,
+  CreateTestRunArchivalPolicies1760400000000,
 ];
 
 export function createDatabaseOptions(

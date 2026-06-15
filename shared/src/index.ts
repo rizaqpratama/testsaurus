@@ -99,17 +99,20 @@ export interface TestCase {
   updatedAt: string | Date;
 }
 
-export type TestRunStatus =
-  | 'not_started'
-  | 'in_progress'
-  | 'completed'
-  | 'created'
-  | 'pending'
-  | 'running'
-  | 'ingesting'
-  | 'partial'
-  | 'timed_out'
-  | 'failed';
+export const TEST_RUN_STATUSES = [
+  'not_started',
+  'in_progress',
+  'completed',
+  'created',
+  'pending',
+  'running',
+  'ingesting',
+  'partial',
+  'timed_out',
+  'failed',
+] as const;
+export type TestRunStatus = (typeof TEST_RUN_STATUSES)[number];
+export type TestRunExecutionMode = 'manual' | 'automated';
 export type ExecutionStatus = 'not_executed' | 'passed' | 'failed' | 'skipped' | 'error' | 'other';
 export type StepExecutionStatus = 'not_executed' | 'passed' | 'failed' | 'skipped';
 
@@ -367,6 +370,69 @@ export interface ProjectBackupRestoreResult {
   skippedMemberEmails: string[];
   skippedChatUserEmails: string[];
 }
+
+export type ArchivalStatusMode = 'in' | 'not_in';
+export type ArchivalNameMode = 'matches' | 'not_matches';
+export type ScheduleExecutionStatus = 'running' | 'completed' | 'failed';
+
+export interface TestRunArchivalExecutionResult {
+  matchedCount: number;
+  deletedCount: number;
+  skippedCount: number;
+  policyId: string;
+  projectId: number;
+}
+
+export interface TestRunArchivalExecution {
+  id: string;
+  scheduleId: string;
+  status: ScheduleExecutionStatus;
+  startedAt: string | Date;
+  finishedAt: string | Date | null;
+  result: TestRunArchivalExecutionResult | null;
+  error: string | null;
+  createdAt: string | Date;
+  updatedAt: string | Date;
+}
+
+export interface TestRunArchivalPolicy {
+  id: string;
+  projectId: number;
+  scheduleId: string;
+  name: string;
+  cronExpression: string;
+  timezone: string;
+  isEnabled: boolean;
+  olderThanDays: number;
+  statusMode: ArchivalStatusMode | null;
+  statuses: TestRunStatus[];
+  nameMode: ArchivalNameMode | null;
+  namePattern: string | null;
+  executionMode: TestRunExecutionMode | null;
+  executionCount: number;
+  lastRunAt: string | Date | null;
+  nextRunAt: string | Date | null;
+  lastErrorAt: string | Date | null;
+  lastErrorMessage: string | null;
+  lastExecution: TestRunArchivalExecution | null;
+  createdAt: string | Date;
+  updatedAt: string | Date;
+}
+
+export interface CreateTestRunArchivalPolicyPayload {
+  name: string;
+  cronExpression: string;
+  timezone?: string;
+  isEnabled?: boolean;
+  olderThanDays: number;
+  statusMode?: ArchivalStatusMode | null;
+  statuses?: TestRunStatus[];
+  nameMode?: ArchivalNameMode | null;
+  namePattern?: string | null;
+  executionMode?: TestRunExecutionMode | null;
+}
+
+export interface UpdateTestRunArchivalPolicyPayload extends Partial<CreateTestRunArchivalPolicyPayload> {}
 
 // ── Jira quality check types ─────────────────────────────────────────────────
 

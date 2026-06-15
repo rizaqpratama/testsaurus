@@ -46,4 +46,9 @@ export class IngestBambooResultsDto {
   @IsString()
   @IsNotEmpty()
   source?: string;
+
+  @IsOptional()
+  @IsString()
+  @IsNotEmpty()
+  qaReportsArtifact?: string;
 }
