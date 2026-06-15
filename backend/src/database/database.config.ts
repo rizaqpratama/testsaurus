@@ -28,6 +28,7 @@ import { ApiKey } from '../users/api-key.entity';
 import { ProjectBackup } from '../project-backups/project-backup.entity';
 import { Schedule } from '../scheduler/entities/schedule.entity';
 import { ScheduleExecution } from '../scheduler/entities/schedule-execution.entity';
+import { TestRunArchivalPolicyEntity } from '../archival/test-run-archival-policy.entity';
 import { TestSuite } from '../test-suites/test-suite.entity';
 import { TestSuiteWorkflow } from '../test-suites/test-suite-workflow.entity';
 import { TestSuiteBambooPlan } from '../test-suites/test-suite-bamboo-plan.entity';
@@ -60,6 +61,7 @@ import { AddBambooTokenToUsers1760000000000 } from './migrations/1760000000000-A
 import { DropBambooSuiteUrls1760100000000 } from './migrations/1760100000000-DropBambooSuiteUrls';
 import { AddUpdatedAtToRoles1760200000000 } from './migrations/1760200000000-AddUpdatedAtToRoles';
 import { AddMissingProjectColumns1760300000000 } from './migrations/1760300000000-AddMissingProjectColumns';
+import { CreateTestRunArchivalPolicies1760400000000 } from './migrations/1760400000000-CreateTestRunArchivalPolicies';
 
 export interface DatabaseConnectionConfig {
   host: string;
@@ -97,6 +99,7 @@ export const DATABASE_ENTITIES = [
   ApiKey,
   Schedule,
   ScheduleExecution,
+  TestRunArchivalPolicyEntity,
   TestSuite,
   TestSuiteWorkflow,
   TestSuiteBambooPlan,
@@ -130,6 +133,7 @@ export const DATABASE_MIGRATIONS = [
   DropBambooSuiteUrls1760100000000,
   AddUpdatedAtToRoles1760200000000,
   AddMissingProjectColumns1760300000000,
+  CreateTestRunArchivalPolicies1760400000000,
 ];
 
 export function createDatabaseOptions(

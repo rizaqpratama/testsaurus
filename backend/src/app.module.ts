@@ -24,12 +24,15 @@ import { ProjectBackupsModule } from './project-backups/project-backups.module';
 import { SchedulerModule } from './scheduler/scheduler.module';
 import { TestSuitesModule } from './test-suites/test-suites.module';
 import { LlmModelCardsModule } from './llm-model-cards/llm-model-cards.module';
+import { QaReportsStorageModule } from './storage/qa-reports-storage.module';
+import { ArchivalModule } from './archival/archival.module';
 
 @Module({
   controllers: [AppController],
   imports: [
     ConfigModule.forRoot({ isGlobal: true }),
     CacheModule.register({ isGlobal: true }),
+    QaReportsStorageModule,
     DatabaseModule,
     GuardsModule,
     AuditLogModule,
@@ -38,6 +41,7 @@ import { LlmModelCardsModule } from './llm-model-cards/llm-model-cards.module';
     JiraModule,
     CucumberImportModule,
     SchedulerModule,
+    ArchivalModule,
     ProjectBackupsModule,
     GenerationProfilesModule,
     ProductKnowledgeModule,
