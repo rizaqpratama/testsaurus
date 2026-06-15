@@ -129,10 +129,11 @@ export class TestRunsController {
 
   @Post('runs/ingest')
   @SkipAuth()
-  ingest(@Body() dto: IngestTestRunResultsDto, @Req() req: { headers: Record<string, string | undefined> }) {
+  ingest(@Body() dto: IngestTestRunResultsDto, @Req() req: { headers: Record<string, string | undefined>; apiKeyAuth?: boolean }) {
     const auth = req.headers.authorization ?? (req.headers as Record<string, string | undefined>).Authorization;
+    const apiKeyAuth = req.apiKeyAuth === true;
     const idempotencyKey = req.headers['x-idempotency-key'];
-    return this.service.ingestGithubResults(dto, auth, idempotencyKey);
+    return this.service.ingestGithubResults(dto, auth, idempotencyKey, apiKeyAuth);
   }
 
   @Post('runs/ingest/bamboo')

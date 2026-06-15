@@ -1084,8 +1084,9 @@ export class TestRunsService {
     dto: IngestTestRunResultsDto,
     authorizationHeader?: string,
     idempotencyKeyHeader?: string,
+    apiKeyAuth?: boolean,
   ): Promise<TestRun> {
-    this.assertIngestAuth(authorizationHeader);
+    this.assertIngestAuth(authorizationHeader, apiKeyAuth);
     const prepared = await this.prepareAutomatedIngest({
       runId: dto.runId,
       idempotencyKey: dto.idempotencyKey,
@@ -1257,7 +1258,8 @@ export class TestRunsService {
     }
   }
 
-  private assertIngestAuth(authorizationHeader?: string): void {
+  private assertIngestAuth(authorizationHeader?: string, apiKeyAuth?: boolean): void {
+    if (apiKeyAuth) return;
     const expected = this.config.get<string>('GITHUB_INGEST_BEARER_TOKEN');
     if (!expected) {
       throw new ServiceUnavailableException('GITHUB_INGEST_BEARER_TOKEN is not configured');
