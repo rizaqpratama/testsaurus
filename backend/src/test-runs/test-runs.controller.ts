@@ -147,6 +147,9 @@ export class TestRunsController {
     const auth = req.headers.authorization ?? (req.headers as Record<string, string | undefined>).Authorization;
     const apiKeyAuth = req.apiKeyAuth === true;
     const idempotencyKey = req.headers['x-idempotency-key'];
+    if (dto.qaReportsArtifact) {
+      return this.service.ingestBambooQaArtifact(dto, auth, idempotencyKey, apiKeyAuth);
+    }
     return file
       ? this.service.ingestBambooJunitFile(dto, file, auth, idempotencyKey, apiKeyAuth)
       : this.service.ingestBambooResults(dto, auth, idempotencyKey, apiKeyAuth);
