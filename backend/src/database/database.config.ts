@@ -11,6 +11,7 @@ import { TestRunItem } from '../test-runs/test-run-item.entity';
 import { TestRunArtifact } from '../test-runs/test-run-artifact.entity';
 import { TestRunSnapshot } from '../test-runs/test-run-snapshot.entity';
 import { TestRunBambooBuild } from '../test-runs/test-run-bamboo-build.entity';
+import { TestRunIngest } from '../test-runs/test-run-ingest.entity';
 import { User } from '../users/user.entity';
 import { ProjectMember } from '../users/project-member.entity';
 import { Role } from '../roles/role.entity';
@@ -50,6 +51,7 @@ import { ExtendTestRunsForSuiteExecution1749000000000 } from './migrations/17490
 import { AddGithubFieldsToTestSuites1749100000000 } from './migrations/1749100000000-AddGithubFieldsToTestSuites';
 import { AddBambooAndBitbucketUrlsToTestSuites1749200000000 } from './migrations/1749200000000-AddBambooAndBitbucketUrlsToTestSuites';
 import { AddGithubCheckAndIngestTable1750100000000 } from './migrations/1750100000000-AddGithubCheckAndIngestTable';
+import { AddUnmatchedTitlesToTestRunIngests1750200000000 } from './migrations/1750200000000-AddUnmatchedTitlesToTestRunIngests';
 import { AddSuiteWorkflowsAndBambooPlans1750300000000 } from './migrations/1750300000000-AddSuiteWorkflowsAndBambooPlans';
 import { AlignGenerationProfilesWithPromptShape1750400000000 } from './migrations/1750400000000-AlignGenerationProfilesWithPromptShape';
 import { LlmModelCardsAndChatModelSelection1750500000000 } from './migrations/1750500000000-LlmModelCardsAndChatModelSelection';
@@ -82,6 +84,7 @@ export const DATABASE_ENTITIES = [
   TestRunArtifact,
   TestRunSnapshot,
   TestRunBambooBuild,
+  TestRunIngest,
   User,
   ProjectMember,
   Role,
@@ -122,6 +125,7 @@ export const DATABASE_MIGRATIONS = [
   AddGithubFieldsToTestSuites1749100000000,
   AddBambooAndBitbucketUrlsToTestSuites1749200000000,
   AddGithubCheckAndIngestTable1750100000000,
+  AddUnmatchedTitlesToTestRunIngests1750200000000,
   AddSuiteWorkflowsAndBambooPlans1750300000000,
   AlignGenerationProfilesWithPromptShape1750400000000,
   LlmModelCardsAndChatModelSelection1750500000000,

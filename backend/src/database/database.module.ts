@@ -18,7 +18,7 @@ import { createDatabaseOptions } from './database.config';
             password: config.get('DB_PASSWORD', 'testsaurus_dev'),
             database: config.get('DB_NAME', 'testsaurus'),
           }),
-          logger: !isProduction ? new QueryLogger() : undefined,
+          logger: !isProduction && config.get('DB_QUERY_LOG') === 'true' ? new QueryLogger() : undefined,
         };
       },
       inject: [ConfigService],

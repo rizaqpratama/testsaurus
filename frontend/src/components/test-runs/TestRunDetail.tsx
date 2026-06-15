@@ -264,14 +264,34 @@ function DocStringBlock({
 
 // ─── Artifact row ─────────────────────────────────────────────────────────────
 
+const TEXT_MIME_TYPES = new Set(['text/plain', 'text/csv', 'application/json', 'text/xml', 'application/xml', 'text/html']);
+
 function ArtifactRow({ artifact, onDelete }: { artifact: TestRunArtifact; onDelete: (id: number) => void }) {
   const url = `${BASE_URL.replace('/api/v1', '')}/uploads/${artifact.storedName}`;
   const [lightbox, setLightbox] = useState(false);
+  const [textViewer, setTextViewer] = useState(false);
+  const [textContent, setTextContent] = useState<string | null>(null);
+  const [textLoading, setTextLoading] = useState(false);
   const isImage = artifact.mimeType?.startsWith('image/');
+  const isText = TEXT_MIME_TYPES.has(artifact.mimeType ?? '');
   const sizeLabel =
     artifact.size < 1024 ? `${artifact.size} B`
     : artifact.size < 1024 * 1024 ? `${(artifact.size / 1024).toFixed(1)} KB`
     : `${(artifact.size / 1024 / 1024).toFixed(1)} MB`;
+
+  const openTextViewer = async () => {
+    setTextViewer(true);
+    if (textContent !== null) return;
+    setTextLoading(true);
+    try {
+      const res = await fetch(url);
+      setTextContent(await res.text());
+    } catch {
+      setTextContent('Failed to load file content.');
+    } finally {
+      setTextLoading(false);
+    }
+  };
 
   return (
     <>
@@ -287,6 +307,10 @@ function ArtifactRow({ artifact, onDelete }: { artifact: TestRunArtifact; onDele
         )}
         {isImage ? (
           <button type="button" onClick={() => setLightbox(true)} className="flex-1 truncate text-left text-[var(--accent)] hover:underline">
+            {artifact.originalName}
+          </button>
+        ) : isText ? (
+          <button type="button" onClick={openTextViewer} className="flex-1 truncate text-left text-[var(--accent)] hover:underline">
             {artifact.originalName}
           </button>
         ) : (
@@ -322,6 +346,37 @@ function ArtifactRow({ artifact, onDelete }: { artifact: TestRunArtifact; onDele
               <line x1="18" y1="6" x2="6" y2="18" /><line x1="6" y1="6" x2="18" y2="18" />
             </svg>
           </button>
+        </div>
+      )}
+
+      {textViewer && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4"
+          onClick={() => setTextViewer(false)}
+        >
+          <div
+            className="relative flex flex-col bg-[var(--surface-100)] rounded-lg shadow-2xl w-full max-w-4xl max-h-[85vh]"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between px-4 py-3 border-b border-[var(--border)] shrink-0">
+              <span className="text-sm font-medium text-[var(--foreground)] truncate">{artifact.originalName}</span>
+              <div className="flex items-center gap-2 shrink-0 ml-3">
+                <a href={url} download={artifact.originalName} className="text-xs text-[var(--accent)] hover:underline">Download</a>
+                <button type="button" onClick={() => setTextViewer(false)} className="text-[var(--muted-foreground)] hover:text-[var(--foreground)]">
+                  <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                    <line x1="18" y1="6" x2="6" y2="18" /><line x1="6" y1="6" x2="18" y2="18" />
+                  </svg>
+                </button>
+              </div>
+            </div>
+            <div className="overflow-auto flex-1 p-4">
+              {textLoading ? (
+                <p className="text-sm text-[var(--muted-foreground)]">Loading...</p>
+              ) : (
+                <pre className="text-xs font-mono text-[var(--foreground)] whitespace-pre-wrap break-words">{textContent}</pre>
+              )}
+            </div>
+          </div>
         </div>
       )}
     </>
@@ -784,7 +839,7 @@ export function ItemRow({ runId, item, onUpdate, onDelete, embeddedMap, defaultE
           </div>
 
           {/* Steps section */}
-          {(displayContent || bg) && (
+          {(displayContent || bg || hasSnapshotStepsList) && (
             <div className="space-y-1">
               {/* Outline row selector */}
               {compiledOutline && compiledOutline.length > 0 && (

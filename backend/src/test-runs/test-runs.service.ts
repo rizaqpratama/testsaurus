@@ -4,7 +4,10 @@ import {
   BadRequestException,
   ServiceUnavailableException,
   Optional,
+  Inject,
+  Logger,
 } from '@nestjs/common';
+import * as JSZip from 'jszip';
 import { ConfigService } from '@nestjs/config';
 import { InjectRepository } from '@nestjs/typeorm';
 import { In, Repository, Between, ILike, LessThanOrEqual, MoreThanOrEqual } from 'typeorm';
@@ -21,11 +24,13 @@ import { CreateTestRunDto } from './dto/create-test-run.dto';
 import { UpdateTestRunDto } from './dto/update-test-run.dto';
 import { UpdateTestRunItemDto } from './dto/update-test-run-item.dto';
 import { StorageService } from '../storage/storage.service';
+import { QA_REPORTS_STORAGE } from '../storage/storage.tokens';
 import { AuditLogService, AuditActor, computeDiff } from '../audit-log/audit-log.service';
 import { JiraCommentAttachment, JiraService } from '../jira/jira.service';
 import { UsersService } from '../users/users.service';
 import { PostJiraCommentDto } from './dto/post-jira-comment.dto';
 import { createSign } from 'crypto';
+import { v4 as uuidv4 } from 'uuid';
 import { IngestTestRunResultsDto } from './dto/ingest-test-run-results.dto';
 import { IngestBambooResultsDto } from './dto/ingest-bamboo-results.dto';
 import { QueryTestRunDto } from './dto/query-test-run.dto';
@@ -72,6 +77,14 @@ type PreparedAutomatedIngest = {
   idempotencyKey?: string;
   summary?: TestRunExecutionSummary;
   unmatchedTitles?: string[];
+};
+
+type AllureAttachmentTask = {
+  itemTitle: string;
+  stepName?: string;
+  source: string;
+  displayName: string;
+  mimeType: string;
 };
 
 const RUN_STATUS_TRANSITIONS: Partial<Record<TestRun['status'], TestRun['status'][]>> = {
@@ -133,6 +146,8 @@ function isStepStatusRecord(value: unknown): value is { index: number; status: s
 
 @Injectable()
 export class TestRunsService {
+  private readonly logger = new Logger(TestRunsService.name);
+
   constructor(
     @InjectRepository(TestRun)
     private readonly runRepo: Repository<TestRun>,
@@ -159,6 +174,7 @@ export class TestRunsService {
     @Optional() private readonly auditLog?: AuditLogService,
     @Optional() private readonly jira?: JiraService,
     @Optional() private readonly usersService?: UsersService,
+    @Optional() @Inject(QA_REPORTS_STORAGE) private readonly qaReportsStorage?: StorageService,
   ) {}
 
   private async resolveBambooCredentials(actor: AuditActor): Promise<{ baseUrl: string; token: string }> {
@@ -302,6 +318,14 @@ export class TestRunsService {
     return Math.round(parsed * 1000);
   }
 
+  private normalizePytestName(name: string): string {
+    if (!name.startsWith('test_') || !name.includes('__')) return name;
+    const parts = name.slice('test_'.length).split('__');
+    return parts
+      .map((part) => { const s = part.replace(/_/g, ' '); return s.charAt(0).toUpperCase() + s.slice(1); })
+      .join(' - ');
+  }
+
   private parseBambooJunitXml(buffer: Buffer): NormalizedIngestResult[] {
     const parser = new XMLParser({
       ignoreAttributes: false,
@@ -326,7 +350,7 @@ export class TestRunsService {
     for (const suite of suiteRoots) {
       for (const testcase of this.asArray((suite as Record<string, unknown>).testcase as Record<string, unknown> | Record<string, unknown>[] | undefined)) {
         const node = testcase as Record<string, unknown>;
-        const title = typeof node.name === 'string' ? node.name.trim() : '';
+        const title = typeof node.name === 'string' ? this.normalizePytestName(node.name.trim()) : '';
         if (!title) continue;
 
         let status: NormalizedIngestResult['status'] = 'passed';
@@ -377,6 +401,38 @@ export class TestRunsService {
       throw new BadRequestException('JUnit XML file contains no test cases');
     }
     return results;
+  }
+
+  private extractAllureAttachmentTasks(jsonBuffers: Buffer[]): AllureAttachmentTask[] {
+    const tasks: AllureAttachmentTask[] = [];
+    for (const buf of jsonBuffers) {
+      let data: Record<string, unknown>;
+      try {
+        data = JSON.parse(buf.toString('utf8')) as Record<string, unknown>;
+      } catch {
+        continue;
+      }
+
+      const itemTitle = typeof data.name === 'string' ? data.name.trim() : '';
+      if (!itemTitle) continue;
+
+      for (const att of this.asArray(data.attachments as unknown)) {
+        const a = att as Record<string, unknown>;
+        if (typeof a.source === 'string' && typeof a.type === 'string')
+          tasks.push({ itemTitle, source: a.source, displayName: String(a.name ?? a.source), mimeType: a.type });
+      }
+
+      for (const step of this.asArray(data.steps as unknown)) {
+        const s = step as Record<string, unknown>;
+        const stepName = typeof s.name === 'string' ? s.name.trim() : undefined;
+        for (const att of this.asArray(s.attachments as unknown)) {
+          const a = att as Record<string, unknown>;
+          if (typeof a.source === 'string' && typeof a.type === 'string')
+            tasks.push({ itemTitle, stepName: stepName || undefined, source: a.source, displayName: String(a.name ?? a.source), mimeType: a.type });
+        }
+      }
+    }
+    return tasks;
   }
 
   private async prepareAutomatedIngest(
@@ -1080,6 +1136,89 @@ export class TestRunsService {
     }, authorizationHeader, idempotencyKeyHeader, apiKeyAuth);
   }
 
+  async ingestBambooQaArtifact(
+    dto: IngestBambooResultsDto,
+    authorizationHeader?: string,
+    idempotencyKeyHeader?: string,
+    apiKeyAuth?: boolean,
+  ): Promise<TestRun> {
+    if (!this.qaReportsStorage) {
+      throw new BadRequestException('QA reports storage is not configured');
+    }
+    if (!dto.qaReportsArtifact) {
+      throw new BadRequestException('qaReportsArtifact path is required');
+    }
+
+    const { buffer } = await this.qaReportsStorage.getObjectBuffer(dto.qaReportsArtifact);
+    const zip = await JSZip.loadAsync(buffer);
+
+    // Parse JUnit XMLs for canonical test statuses
+    const junitResults: NormalizedIngestResult[] = [];
+    const allureBuffers: Buffer[] = [];
+    for (const [filename, file] of Object.entries(zip.files)) {
+      if (file.dir) continue;
+      if (filename.endsWith('.xml')) {
+        try { junitResults.push(...this.parseBambooJunitXml(await file.async('nodebuffer'))); } catch {}
+      } else if (filename.endsWith('-result.json')) {
+        allureBuffers.push(await file.async('nodebuffer'));
+      }
+    }
+
+    if (!junitResults.length) {
+      throw new BadRequestException('No test results found in the artifact zip');
+    }
+
+    // Apply JUnit statuses; ingestBambooResults returns a fully-loaded TestRun with items
+    const run = await this.ingestBambooResults(
+      { ...dto, results: junitResults },
+      authorizationHeader,
+      idempotencyKeyHeader,
+      apiKeyAuth,
+    );
+
+    // Build a basename → zip entry index so we can find attachments regardless of directory prefix
+    const zipByBasename = new Map<string, (typeof zip.files)[string]>();
+    for (const [path, entry] of Object.entries(zip.files)) {
+      if (!entry.dir) zipByBasename.set(path.split('/').pop()!, entry);
+    }
+
+    // Process Allure attachments
+    const tasks = this.extractAllureAttachmentTasks(allureBuffers);
+    for (const task of tasks) {
+      const item = run.items.find(
+        (i) => (i.snapshotTitle ?? i.testCase?.title ?? '').trim().toLowerCase() === task.itemTitle.toLowerCase(),
+      );
+      if (!item) continue;
+
+      // Exact case-insensitive step name match; unmatched → item-level (stepIndex = null)
+      let stepIndex: number | null = null;
+      if (task.stepName && item.snapshotStepsList?.length) {
+        const needle = task.stepName.toLowerCase();
+        const matched = item.snapshotStepsList.find((s) => s.text.trim().toLowerCase() === needle);
+        stepIndex = matched?.index ?? null;
+      }
+
+      const zipEntry = zipByBasename.get(task.source);
+      if (!zipEntry || zipEntry.dir) continue;
+      const fileBuffer = await zipEntry.async('nodebuffer');
+
+      const key = `${uuidv4()}-${task.source}`;
+      await this.storage.upload(fileBuffer, key, task.mimeType);
+      await this.artifactRepo.save(
+        this.artifactRepo.create({
+          testRunItemId: item.id,
+          originalName: task.displayName,
+          storedName: key,
+          mimeType: task.mimeType,
+          size: fileBuffer.length,
+          stepIndex,
+        }),
+      );
+    }
+
+    return run;
+  }
+
   async ingestGithubResults(
     dto: IngestTestRunResultsDto,
     authorizationHeader?: string,
@@ -1431,6 +1570,9 @@ export class TestRunsService {
     const item = await this.itemRepo.findOne({ where: { id: itemId } });
     if (!item) throw new NotFoundException(`Test run item #${itemId} not found`);
 
+    this.logger.log(
+      `Uploading artifact itemId=${itemId} key="${key}" originalName="${file.originalname}" size=${file.size} mimeType="${file.mimetype}" stepIndex=${stepIndex ?? 'null'}`,
+    );
     await this.storage.upload(file.buffer, key, file.mimetype);
 
     const artifact = this.artifactRepo.create({
@@ -1441,7 +1583,11 @@ export class TestRunsService {
       size: file.size,
       stepIndex,
     });
-    return this.artifactRepo.save(artifact);
+    const saved = await this.artifactRepo.save(artifact);
+    this.logger.log(
+      `Saved artifact row artifactId=${saved.id} itemId=${itemId} key="${saved.storedName}"`,
+    );
+    return saved;
   }
 
   async postJiraComment(itemId: number, dto: PostJiraCommentDto, actorId: number): Promise<TestRunItem> {
