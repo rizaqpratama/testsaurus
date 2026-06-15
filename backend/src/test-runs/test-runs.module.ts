@@ -21,5 +21,6 @@ import { UsersModule } from '../users/users.module';
   imports: [TypeOrmModule.forFeature([TestRun, TestRunItem, TestRunArtifact, TestRunSnapshot, TestRunIngest, TestRunBambooBuild, TestCase, TestSuite, TestSuiteWorkflow, TestSuiteBambooPlan]), StorageModule, AuditLogModule, JiraModule, UsersModule],
   controllers: [TestRunsController],
   providers: [TestRunsService],
+  exports: [TestRunsService],
 })
 export class TestRunsModule {}
