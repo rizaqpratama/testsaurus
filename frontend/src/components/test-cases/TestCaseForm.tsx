@@ -66,9 +66,10 @@ export default function TestCaseForm({ projectId, testCase, initialFolderId }: T
   const searchParams = useSearchParams();
   const { selectedTestSuiteIds } = useAppStore();
   const urlSuiteId = searchParams.get('suiteId');
-  const [suiteId, setSuiteId] = useState<number | undefined>(undefined);
+  const [suiteId, setSuiteId] = useState<number | undefined>(testCase?.folder?.testSuiteId);
 
   useEffect(() => {
+    if (testCase?.folder?.testSuiteId) return;
     const saved = selectedTestSuiteIds[projectId];
     if (saved) { setSuiteId(saved); return; }
     if (urlSuiteId) { const id = Number(urlSuiteId); if (!isNaN(id)) setSuiteId(id); }
@@ -112,13 +113,14 @@ export default function TestCaseForm({ projectId, testCase, initialFolderId }: T
   }, [projectId, suiteId]);
 
   useEffect(() => {
+    if (folderDropdownOpen) return;
     const selected = folders.find((f) => f.id === folderId);
     if (selected) {
       setFolderQuery(`${'—'.repeat((selected as any).depth)} ${selected.name}`.trim());
       return;
     }
     setFolderQuery('');
-  }, [folderId, folders]);
+  }, [folderId, folders, folderDropdownOpen]);
 
   useEffect(() => {
     const onMouseDown = (event: MouseEvent) => {
@@ -136,7 +138,7 @@ export default function TestCaseForm({ projectId, testCase, initialFolderId }: T
     foldersApi.getTree(projectId, suiteId).then((r) => {
       const flat = flattenFolders(r.data);
       setFolders(flat);
-      setFolderId(flat.length > 0 ? flat[0].id : 0);
+      if (!testCase?.folderId) setFolderId(flat.length > 0 ? flat[0].id : 0);
     });
     tagsApi.listByProject(projectId).then((r) => setTags(r.data));
     testCasesApi.getSteps(projectId).then((r) => setCompletionSteps(r.data));
@@ -372,7 +374,7 @@ export default function TestCaseForm({ projectId, testCase, initialFolderId }: T
                 <FolderIcon className="mr-2 size-4 text-[var(--muted-foreground)]" />
                 <input
                   value={folderQuery}
-                  onFocus={() => setFolderDropdownOpen(true)}
+                  onFocus={() => { setFolderDropdownOpen(true); setFolderQuery(''); }}
                   onChange={(e) => {
                     setFolderQuery(e.target.value);
                     setFolderDropdownOpen(true);
