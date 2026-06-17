@@ -34,6 +34,12 @@ export class Project {
   @Column({ default: 0 })
   nextRefNumber: number;
 
+  @Column({ nullable: true })
+  githubInstallationId: string | null;
+
+  @Column({ nullable: true })
+  githubRepoOwner: string | null;
+
   @OneToMany(() => Folder, (folder) => folder.project)
   folders: Folder[];
 

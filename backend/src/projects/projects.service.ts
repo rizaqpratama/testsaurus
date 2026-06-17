@@ -2,10 +2,14 @@ import {
   Injectable,
   NotFoundException,
   ConflictException,
+  BadRequestException,
+  ServiceUnavailableException,
   Inject,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
+import { ConfigService } from '@nestjs/config';
 import { CACHE_MANAGER, Cache } from '@nestjs/cache-manager';
+import { createSign, randomBytes } from 'crypto';
 import { Repository } from 'typeorm';
 import { Project } from './project.entity';
 import { TestCase } from '../test-cases/test-case.entity';
@@ -16,10 +20,20 @@ import { Folder } from '../folders/folder.entity';
 import { TestSuite } from '../test-suites/test-suite.entity';
 import { CreateProjectDto } from './dto/create-project.dto';
 import { UpdateProjectDto } from './dto/update-project.dto';
+import { CompleteGithubConnectDto } from './dto/complete-github-connect.dto';
+import { ValidateGithubProjectDto } from './dto/validate-github-project.dto';
 import { User } from '../users/user.entity';
+
+type GithubConnectState = {
+  projectId: number;
+  actorSub: string | null;
+  expiresAt: number;
+};
 
 @Injectable()
 export class ProjectsService {
+  private readonly connectState = new Map<string, GithubConnectState>();
+
   constructor(
     @InjectRepository(Project)
     private readonly repo: Repository<Project>,
@@ -36,6 +50,7 @@ export class ProjectsService {
     @InjectRepository(TestSuite)
     private readonly suiteRepo: Repository<TestSuite>,
     @Inject(CACHE_MANAGER) private readonly cache: Cache,
+    private readonly config: ConfigService,
   ) {}
 
   async findAll(user: User): Promise<Project[]> {
@@ -351,6 +366,98 @@ export class ProjectsService {
 
     await this.cache.set(cacheKey, result, 300_000);
     return result;
+  }
+
+  // ─── GitHub App ───────────────────────────────────────────────────────────────
+
+  async startGithubConnect(id: number, actorSub: string | null): Promise<{ state: string; authorizeUrl: string }> {
+    await this.findOne(id);
+    const appSlug = this.config.get<string>('GITHUB_APP_SLUG');
+    if (!appSlug) throw new ServiceUnavailableException('GitHub App is not configured (missing GITHUB_APP_SLUG)');
+
+    const state = randomBytes(24).toString('hex');
+    this.connectState.set(state, { projectId: id, actorSub, expiresAt: Date.now() + 10 * 60 * 1000 });
+    this.pruneExpiredConnectState();
+
+    return { state, authorizeUrl: `https://github.com/apps/${encodeURIComponent(appSlug)}/installations/new?state=${encodeURIComponent(state)}` };
+  }
+
+  async completeGithubConnect(id: number, dto: CompleteGithubConnectDto, actorSub: string | null): Promise<Project> {
+    const project = await this.findOne(id);
+    const state = this.connectState.get(dto.state);
+    if (!state || state.expiresAt < Date.now()) {
+      this.connectState.delete(dto.state);
+      throw new BadRequestException('GitHub connect state is invalid or expired');
+    }
+    if (state.projectId !== id) throw new BadRequestException('GitHub connect state does not match target project');
+    if (state.actorSub && actorSub && state.actorSub !== actorSub) throw new BadRequestException('GitHub connect state does not match current user');
+    this.connectState.delete(dto.state);
+
+    const parsed = this.parseGithubOwner(dto.githubRepoUrl, dto.githubRepoOwner);
+    project.githubInstallationId = dto.installationId.trim();
+    project.githubRepoOwner = parsed?.owner ?? dto.githubRepoOwner?.trim() ?? project.githubRepoOwner;
+    const saved = await this.repo.save(project);
+    await this.bumpProjectsGen();
+    return saved;
+  }
+
+  async disconnectGithub(id: number): Promise<Project> {
+    const project = await this.findOne(id);
+    project.githubInstallationId = null;
+    project.githubRepoOwner = null;
+    const saved = await this.repo.save(project);
+    await this.bumpProjectsGen();
+    return saved;
+  }
+
+  async validateGithubConfig(id: number, dto: ValidateGithubProjectDto): Promise<{ ok: boolean; errors: string[]; installationId: string | null; repoOwner: string | null }> {
+    const project = await this.findOne(id);
+    const installationId = (dto.githubInstallationId ?? project.githubInstallationId)?.trim() ?? null;
+    const parsed = this.parseGithubOwner(dto.githubRepoUrl, dto.githubRepoOwner);
+    const repoOwner = parsed?.owner ?? (dto.githubRepoOwner?.trim() ?? project.githubRepoOwner) ?? null;
+
+    const errors: string[] = [];
+    if (!installationId) errors.push('GitHub installation is not connected.');
+    if (!repoOwner) errors.push('GitHub organisation/owner is required.');
+    if (errors.length) return { ok: false, errors, installationId: null, repoOwner: null };
+
+    await this.createInstallationToken(installationId!);
+    return { ok: true, errors: [], installationId, repoOwner };
+  }
+
+  async createInstallationToken(installationId: string): Promise<string> {
+    const appId = this.config.get<string>('GITHUB_APP_ID');
+    const privateKeyRaw = this.config.get<string>('GITHUB_APP_PRIVATE_KEY');
+    if (!appId || !privateKeyRaw) throw new ServiceUnavailableException('GitHub App credentials are not configured.');
+    const privateKey = privateKeyRaw.replace(/\\n/g, '\n');
+    const now = Math.floor(Date.now() / 1000);
+    const header = Buffer.from(JSON.stringify({ alg: 'RS256', typ: 'JWT' })).toString('base64url');
+    const payload = Buffer.from(JSON.stringify({ iat: now - 60, exp: now + 540, iss: appId })).toString('base64url');
+    const unsigned = `${header}.${payload}`;
+    const sig = createSign('RSA-SHA256').update(unsigned).sign(privateKey);
+    const appJwt = `${unsigned}.${sig.toString('base64url')}`;
+
+    const res = await fetch(`https://api.github.com/app/installations/${installationId}/access_tokens`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${appJwt}`, Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28' },
+    });
+    if (!res.ok) throw new BadRequestException(`Unable to create GitHub installation token: ${await res.text()}`);
+    const data = (await res.json()) as { token?: string };
+    if (!data.token) throw new BadRequestException('GitHub installation token missing in response');
+    return data.token;
+  }
+
+  private parseGithubOwner(repoUrl?: string, owner?: string): { owner: string } | null {
+    if (owner?.trim()) return { owner: owner.trim() };
+    const match = repoUrl?.trim().match(/^https?:\/\/github\.com\/([^\/\s]+)/i);
+    return match ? { owner: match[1] } : null;
+  }
+
+  private pruneExpiredConnectState(): void {
+    const now = Date.now();
+    for (const [key, value] of this.connectState.entries()) {
+      if (value.expiresAt < now) this.connectState.delete(key);
+    }
   }
 
   private slugify(name: string): string {

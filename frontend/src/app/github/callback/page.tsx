@@ -3,17 +3,11 @@
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { testSuitesApi } from '@/lib/api/test-suites';
+import { projectsApi } from '@/lib/api/projects';
 
 type PendingConnectState = {
   state: string;
   projectId: number;
-  suiteId: number;
-  githubRepoOwner?: string;
-  githubRepoName?: string;
-  githubRepoUrl?: string;
-  defaultBranch?: string;
-  workflowFile?: string;
 };
 
 export default function GithubConnectCallbackPage() {
@@ -34,7 +28,7 @@ export default function GithubConnectCallbackPage() {
 
         const raw = localStorage.getItem('testsaurus:github-connect-state');
         if (!raw) {
-          setError('No pending GitHub connect session found. Start connect from suite settings.');
+          setError('No pending GitHub connect session found. Start connect from project settings.');
           return;
         }
         const pending = JSON.parse(raw) as PendingConnectState;
@@ -43,19 +37,11 @@ export default function GithubConnectCallbackPage() {
           return;
         }
 
-        const res = await testSuitesApi.completeGithubConnect(pending.projectId, pending.suiteId, {
-          state,
-          installationId,
-          githubRepoOwner: pending.githubRepoOwner,
-          githubRepoName: pending.githubRepoName,
-          githubRepoUrl: pending.githubRepoUrl,
-          defaultBranch: pending.defaultBranch,
-          workflowFile: pending.workflowFile,
-        });
+        await projectsApi.completeGithubConnect(pending.projectId, { state, installationId });
 
         localStorage.removeItem('testsaurus:github-connect-state');
-        setMessage(`GitHub connected to suite \"${res.data.name}\". Redirecting...`);
-        router.replace(`/projects/${pending.projectId}/test-cases`);
+        setMessage('GitHub connected. Redirecting...');
+        router.replace(`/projects/${pending.projectId}/settings/github`);
       } catch (err: any) {
         setError(err.message || 'Failed to finalize GitHub connection.');
       }

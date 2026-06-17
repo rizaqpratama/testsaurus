@@ -19,6 +19,7 @@ import { TestRunIngest } from './test-run-ingest.entity';
 import { TestCase } from '../test-cases/test-case.entity';
 import { TestSuite } from '../test-suites/test-suite.entity';
 import { TestSuiteWorkflow } from '../test-suites/test-suite-workflow.entity';
+import { Project } from '../projects/project.entity';
 import { TestSuiteBambooPlan } from '../test-suites/test-suite-bamboo-plan.entity';
 import { CreateTestRunDto } from './dto/create-test-run.dto';
 import { UpdateTestRunDto } from './dto/update-test-run.dto';
@@ -167,6 +168,8 @@ export class TestRunsService {
     private readonly testSuiteRepo: Repository<TestSuite>,
     @InjectRepository(TestSuiteWorkflow)
     private readonly workflowRepo: Repository<TestSuiteWorkflow>,
+    @InjectRepository(Project)
+    private readonly projectRepo: Repository<Project>,
     @InjectRepository(TestSuiteBambooPlan)
     private readonly bambooPlanRepo: Repository<TestSuiteBambooPlan>,
     private readonly config: ConfigService,
@@ -865,18 +868,23 @@ export class TestRunsService {
       : null;
     if (!suite) throw new BadRequestException('Test suite is required to dispatch automated run');
 
-    const repoOwner = suite.githubRepoOwner?.trim();
-    const repoName = suite.githubRepoName?.trim();
-    const installationId = suite.githubInstallationId?.trim();
-    if (!repoOwner || !repoName || !installationId) {
-      throw new BadRequestException('Suite GitHub connection is incomplete (installation, owner, repo)');
+    const project = await this.projectRepo.findOne({ where: { id: run.projectId } });
+    const installationId = project?.githubInstallationId?.trim();
+    const repoOwner = project?.githubRepoOwner?.trim();
+    if (!installationId || !repoOwner) {
+      throw new BadRequestException('Project GitHub App is not connected (missing installation or owner)');
     }
 
-    const branch = (run.branch ?? suite.defaultBranch ?? 'main').trim();
     const selectedWorkflow = run.testSuiteWorkflowId
       ? await this.workflowRepo.findOne({ where: { id: run.testSuiteWorkflowId, suiteId: suite.id } })
       : null;
-    const workflowPath = this.normalizeWorkflowPath(selectedWorkflow?.workflowFile ?? suite.workflowFile ?? '');
+    const repoName = selectedWorkflow?.githubRepoName?.trim();
+    if (!repoName) {
+      throw new BadRequestException('Workflow GitHub repository is not configured');
+    }
+
+    const branch = (run.branch ?? selectedWorkflow?.defaultBranch ?? 'main').trim();
+    const workflowPath = this.normalizeWorkflowPath(selectedWorkflow?.workflowFile ?? '');
     if (!workflowPath) {
       throw new BadRequestException('Suite workflow file is required before dispatch');
     }
@@ -1416,19 +1424,26 @@ export class TestRunsService {
     summary: TestRunExecutionSummary,
     conclusion: 'success' | 'failure',
   ): Promise<void> {
-    if (!run?.testSuiteId || !run.commit) {
+    if (!run?.commit) {
       return;
     }
-    const suite = await this.testSuiteRepo.findOne({ where: { id: run.testSuiteId, projectId: run.projectId } });
-    if (!suite?.githubInstallationId || !suite.githubRepoOwner || !suite.githubRepoName) {
+    const project = await this.projectRepo.findOne({ where: { id: run.projectId } });
+    if (!project?.githubInstallationId || !project.githubRepoOwner) {
+      return;
+    }
+    const workflow = run.testSuiteWorkflowId
+      ? await this.workflowRepo.findOne({ where: { id: run.testSuiteWorkflowId } })
+      : null;
+    const repoName = workflow?.githubRepoName;
+    if (!repoName) {
       return;
     }
 
     const check = await this.createOrUpdateGithubCheck(
       {
-        owner: suite.githubRepoOwner,
-        repo: suite.githubRepoName,
-        installationId: suite.githubInstallationId,
+        owner: project.githubRepoOwner,
+        repo: repoName,
+        installationId: project.githubInstallationId,
         headSha: run.commit,
       },
       {

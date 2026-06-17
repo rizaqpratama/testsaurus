@@ -7,10 +7,10 @@ import { testSuitesApi } from '@/lib/api/test-suites';
 import { testSuitePlansApi } from '@/lib/api/test-suite-plans';
 import type { TestSuite, TestSuiteWorkflow, TestSuiteBambooPlan } from '@/types';
 
-type WorkflowDraft = { name: string; workflowFile: string; isDefault: boolean };
+type WorkflowDraft = { name: string; workflowFile: string; githubRepoName: string; defaultBranch: string; isDefault: boolean };
 type PlanDraft = { name: string; planKey: string; isDefault: boolean };
 
-const EMPTY_WORKFLOW: WorkflowDraft = { name: '', workflowFile: '', isDefault: false };
+const EMPTY_WORKFLOW: WorkflowDraft = { name: '', workflowFile: '', githubRepoName: '', defaultBranch: '', isDefault: false };
 const EMPTY_PLAN: PlanDraft = { name: '', planKey: '', isDefault: false };
 const INPUT_CLASS_NAME = 'h-[44px] rounded-[var(--rounded-md)] border border-[var(--hairline)] bg-[var(--surface-card)] px-4 py-2 text-[var(--body-md)] text-[var(--ink)] outline-none transition-colors focus-visible:border-[var(--hairline-strong)] focus-visible:ring-3 focus-visible:ring-[var(--hairline)]/70';
 const DIALOG_IDLE_STATE = { kind: null as null | 'workflow' | 'plan', id: null as number | null };
@@ -107,6 +107,8 @@ export default function ProjectPlansAndWorkflowsSettings({ projectId }: { projec
       await testSuitePlansApi.createWorkflow(projectId, suiteId, {
         name,
         workflowFile,
+        githubRepoName: newWorkflow.githubRepoName.trim() || undefined,
+        defaultBranch: newWorkflow.defaultBranch.trim() || undefined,
         isDefault: newWorkflow.isDefault,
       });
       await refreshSelectedSuiteData();
@@ -128,6 +130,8 @@ export default function ProjectPlansAndWorkflowsSettings({ projectId }: { projec
       await testSuitePlansApi.updateWorkflow(projectId, suiteId, workflow.id, {
         name: workflow.name.trim(),
         workflowFile: workflow.workflowFile.trim(),
+        githubRepoName: workflow.githubRepoName?.trim() || undefined,
+        defaultBranch: workflow.defaultBranch?.trim() || undefined,
         isDefault: workflow.isDefault,
       });
       await refreshSelectedSuiteData();
@@ -325,6 +329,26 @@ export default function ProjectPlansAndWorkflowsSettings({ projectId }: { projec
                   placeholder=".github/workflows/run-tests.yml"
                   className={INPUT_CLASS_NAME}
                 />
+                <input
+                  value={workflow.githubRepoName ?? ''}
+                  onChange={(e) => {
+                    const next = [...workflows];
+                    next[idx] = { ...workflow, githubRepoName: e.target.value };
+                    setWorkflows(next);
+                  }}
+                  placeholder="repository-name"
+                  className={INPUT_CLASS_NAME}
+                />
+                <input
+                  value={workflow.defaultBranch ?? ''}
+                  onChange={(e) => {
+                    const next = [...workflows];
+                    next[idx] = { ...workflow, defaultBranch: e.target.value };
+                    setWorkflows(next);
+                  }}
+                  placeholder="main"
+                  className={INPUT_CLASS_NAME}
+                />
               </div>
               <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
                 <label className="inline-flex items-center gap-2 text-[var(--caption)] text-[var(--muted)]">
@@ -370,6 +394,18 @@ export default function ProjectPlansAndWorkflowsSettings({ projectId }: { projec
                 value={newWorkflow.workflowFile}
                 onChange={(e) => setNewWorkflow((current) => ({ ...current, workflowFile: e.target.value }))}
                 placeholder="run-tests.yml"
+                className={INPUT_CLASS_NAME}
+              />
+              <input
+                value={newWorkflow.githubRepoName}
+                onChange={(e) => setNewWorkflow((current) => ({ ...current, githubRepoName: e.target.value }))}
+                placeholder="repository-name"
+                className={INPUT_CLASS_NAME}
+              />
+              <input
+                value={newWorkflow.defaultBranch}
+                onChange={(e) => setNewWorkflow((current) => ({ ...current, defaultBranch: e.target.value }))}
+                placeholder="main"
                 className={INPUT_CLASS_NAME}
               />
             </div>

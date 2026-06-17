@@ -15,17 +15,5 @@ export class CompleteGithubConnectDto {
 
   @IsOptional()
   @IsString()
-  githubRepoName?: string;
-
-  @IsOptional()
-  @IsString()
   githubRepoUrl?: string;
-
-  @IsOptional()
-  @IsString()
-  defaultBranch?: string;
-
-  @IsOptional()
-  @IsString()
-  workflowFile?: string;
 }

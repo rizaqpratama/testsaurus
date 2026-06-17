@@ -51,11 +51,12 @@ describe('cucumberImportApi', () => {
   });
 
   it('importScenarios calls POST /projects/:id/cucumber-import', () => {
-    cucumberImportApi.importScenarios(1, { cucumberProjectId: 'cp1', scenarios: [], targetFolderId: 5 });
+    cucumberImportApi.importScenarios(1, { cucumberProjectId: 'cp1', importMode: 'selected-scenarios', testSuiteId: 5, scenarios: [] });
     expect(mockApi.post).toHaveBeenCalledWith('/projects/1/cucumber-import', {
       cucumberProjectId: 'cp1',
+      importMode: 'selected-scenarios',
+      testSuiteId: 5,
       scenarios: [],
-      targetFolderId: 5,
     });
   });
 
