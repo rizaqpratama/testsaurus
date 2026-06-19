@@ -193,6 +193,7 @@ function ProjectNav({ project, isSuperAdmin }: {
   const isTestRuns = pathname.includes('/test-runs');
   const isEmbedded = pathname.includes('/embedded-scenarios');
   const isGenProfiles = pathname.includes('/generation-profiles');
+  const isExpedioRunner = pathname.includes('/expedio-runner');
   const isKnowledge = pathname.includes('/knowledge');
   const isMembers = pathname.includes('/members');
   const isProjectSettings = pathname.includes(`/projects/${project.id}/settings`);
@@ -246,8 +247,7 @@ function ProjectNav({ project, isSuperAdmin }: {
         href={`/projects/${project.id}/expedio-runner`}
         icon={<IconExpedio className="w-4 h-4" />}
         label="Expedio Runner"
-        disabled
-        badge="soon"
+        isActive={isExpedioRunner}
       />
       <NavItem
         href={`/projects/${project.id}/reports`}
@@ -312,6 +312,22 @@ function ProjectNav({ project, isSuperAdmin }: {
             icon={<IconFileText className="w-4 h-4" />}
             label="Prompts"
             isActive={pathname.startsWith('/admin/prompts')}
+          />
+          <NavItem
+            href="/admin/llm-models"
+            icon={(
+              <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 3v3m0 12v3M3 12h3m12 0h3M5.6 5.6l2.1 2.1m8.6 8.6l2.1 2.1M5.6 18.4l2.1-2.1m8.6-8.6l2.1-2.1" />
+              </svg>
+            )}
+            label="LLM cards"
+            isActive={pathname.startsWith('/admin/llm-models')}
+          />
+          <NavItem
+            href="/reference"
+            icon={<IconFileText className="w-4 h-4" />}
+            label="API Docs"
+            isActive={pathname.startsWith('/reference')}
           />
           <NavItem
             href="/admin/schedules"

@@ -4,42 +4,73 @@ import { usePathname } from 'next/navigation';
 import Link from 'next/link';
 import { cn } from '@/lib/cn';
 
+function ProfileIcon() {
+  return (
+    <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.75}>
+      <circle cx="12" cy="8" r="3.5" />
+      <path strokeLinecap="round" d="M5 19.5c1.7-2.5 4-3.75 7-3.75s5.3 1.25 7 3.75" />
+    </svg>
+  );
+}
+
+function AppearanceIcon() {
+  return (
+    <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.75}>
+      <path strokeLinecap="round" strokeLinejoin="round" d="M12 3.25a8.75 8.75 0 1 0 8.75 8.75c0-1.243-1.007-2.25-2.25-2.25H16a2.75 2.75 0 0 1-2.75-2.75V4.5A1.25 1.25 0 0 0 12 3.25Z" />
+      <circle cx="7.75" cy="10" r="1" fill="currentColor" stroke="none" />
+      <circle cx="10.25" cy="7.25" r="1" fill="currentColor" stroke="none" />
+    </svg>
+  );
+}
+
+function IntegrationsIcon() {
+  return (
+    <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.75}>
+      <path strokeLinecap="round" strokeLinejoin="round" d="M9.5 14.5 14.5 9.5" />
+      <path strokeLinecap="round" strokeLinejoin="round" d="M7.25 16.75a3.182 3.182 0 0 1 0-4.5l2-2a3.182 3.182 0 0 1 4.5 0" />
+      <path strokeLinecap="round" strokeLinejoin="round" d="M16.75 7.25a3.182 3.182 0 0 1 0 4.5l-2 2a3.182 3.182 0 0 1-4.5 0" />
+    </svg>
+  );
+}
+
+function ApiKeyIcon() {
+  return (
+    <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.75}>
+      <circle cx="8.5" cy="12" r="3.25" />
+      <path strokeLinecap="round" strokeLinejoin="round" d="M11.75 12h8m-2.5 0v2.25m-2.75-2.25v2.25" />
+    </svg>
+  );
+}
+
 const NAV_ITEMS = [
   {
     href: '/settings/profile',
     label: 'Profile',
-    icon: (
-      <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}>
-        <path strokeLinecap="round" strokeLinejoin="round" d="M15.75 6a3.75 3.75 0 1 1-7.5 0 3.75 3.75 0 0 1 7.5 0ZM4.501 20.118a7.5 7.5 0 0 1 14.998 0A17.933 17.933 0 0 1 12 21.75c-2.676 0-5.216-.584-7.499-1.632Z" />
-      </svg>
-    ),
+    icon: <ProfileIcon />,
   },
   {
     href: '/settings/appearance',
     label: 'Appearance',
-    icon: (
-      <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}>
-        <path strokeLinecap="round" strokeLinejoin="round" d="M9.53 16.122a3 3 0 0 0-5.68 1.448c.876.158 1.838-.308 2.303-1.124.465-.815.43-1.94-.103-2.69m5.31-.465c.465-.815.43-1.94-.103-2.69.465-.816 1.427-1.282 2.303-1.124m-5.31 1.448a3 3 0 0 0 5.68 1.448m5.31-1.448a3 3 0 0 0-5.68-1.448M12 3a6 6 0 0 0-9 0 6 6 0 0 0 9 0Z" />
-      </svg>
-    ),
+    icon: <AppearanceIcon />,
   },
   {
     href: '/settings/integrations',
     label: 'Integrations',
+    icon: <IntegrationsIcon />,
+  },
+  {
+    href: '/settings/llm-models',
+    label: 'AI models',
     icon: (
-      <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}>
-        <path strokeLinecap="round" strokeLinejoin="round" d="M13.19 8.688a4.5 4.5 0 0 1 1.242 7.244l-4.5 4.5a4.5 4.5 0 0 1-6.364-6.364l1.757-1.757m13.35-.622 1.757-1.757a4.5 4.5 0 0 0-6.364-6.364l-4.5 4.5a4.5 4.5 0 0 0 1.242 7.244" />
+      <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.75}>
+        <path strokeLinecap="round" strokeLinejoin="round" d="M12 3v3m0 12v3M3 12h3m12 0h3M5.6 5.6l2.1 2.1m8.6 8.6l2.1 2.1M5.6 18.4l2.1-2.1m8.6-8.6l2.1-2.1" />
       </svg>
     ),
   },
   {
     href: '/settings/api-keys',
     label: 'API Keys',
-    icon: (
-      <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}>
-        <path strokeLinecap="round" strokeLinejoin="round" d="M15.75 5.25a3 3 0 0 1 3 3m3 0a6 6 0 0 1-7.029 5.912c-.563-.097-1.159.026-1.563.43L10.5 17.25H8.25v2.25H6v2.25H2.25v-2.818c0-.597.237-1.17.659-1.591l6.499-6.499c.404-.404.527-1 .43-1.563A6 6 0 1 1 21.75 8.25Z" />
-      </svg>
-    ),
+    icon: <ApiKeyIcon />,
   },
 ];
 
@@ -47,22 +78,34 @@ export default function SettingsSidebar() {
   const pathname = usePathname();
 
   return (
-    <nav className="space-y-1">
-      {NAV_ITEMS.map(({ href, label, icon }) => (
-        <Link
-          key={href}
-          href={href}
-          className={cn(
-            'flex items-center gap-2 rounded-[var(--rounded-md)] px-3 py-2 text-[var(--nav-link-size)] font-medium transition-colors',
-            pathname === href
-              ? 'border border-[var(--hairline)] bg-[var(--primary)]/10 text-[var(--primary)]'
-              : 'border border-transparent text-[var(--body)] hover:border-[var(--hairline-soft)] hover:bg-[var(--canvas-soft)] hover:text-[var(--ink)]',
-          )}
-        >
-          {icon}
-          {label}
-        </Link>
-      ))}
+    <nav className="space-y-1.5">
+      {NAV_ITEMS.map(({ href, label, icon }) => {
+        const isActive = pathname === href;
+        return (
+          <Link
+            key={href}
+            href={href}
+            className={cn(
+              'group flex items-center gap-3 rounded-[var(--rounded-md)] border px-3 py-2 text-[var(--nav-link-size)] font-medium transition-colors',
+              isActive
+                ? 'border-[var(--hairline)] bg-[var(--surface-strong)] text-[var(--ink)]'
+                : 'border-transparent text-[var(--body)] hover:border-[var(--hairline-soft)] hover:bg-[var(--canvas-soft)] hover:text-[var(--ink)]',
+            )}
+          >
+            <span
+              className={cn(
+                'inline-flex h-7 w-7 items-center justify-center rounded-[var(--rounded-sm)] border transition-colors',
+                isActive
+                  ? 'border-[var(--hairline)] bg-[var(--surface-card)] text-[var(--ink)]'
+                  : 'border-[var(--hairline-soft)] bg-[var(--canvas-soft)] text-[var(--muted)] group-hover:text-[var(--ink)]',
+              )}
+            >
+              {icon}
+            </span>
+            <span className="truncate">{label}</span>
+          </Link>
+        );
+      })}
     </nav>
   );
 }

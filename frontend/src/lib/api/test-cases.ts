@@ -1,4 +1,4 @@
-import { api } from './client';
+import { api, buildQueryString } from './client';
 import type { TestCase, ApiResponse, PaginatedResponse, MetadataItem, Tag } from '@/types';
 
 export interface SimilarTestCase {
@@ -26,42 +26,20 @@ export interface TestCaseQuery {
 }
 
 export const testCasesApi = {
-  search: (query: TestCaseQuery) => {
-    const params = new URLSearchParams();
-    Object.entries(query).forEach(([k, v]) => {
-      if (v !== undefined && v !== null && v !== '') {
-        if (Array.isArray(v)) v.forEach((item) => params.append(k, item));
-        else if (k === 'metadata' && typeof v === 'object') params.set(k, JSON.stringify(v));
-        else params.set(k, String(v));
-      }
-    });
-    return api.get<PaginatedResponse<TestCase>>(`/test-cases?${params}`);
-  },
+  search: (query: TestCaseQuery) =>
+    api.get<PaginatedResponse<TestCase>>(`/test-cases${buildQueryString(query as Record<string, unknown>)}`),
 
-  listByProject: (projectId: number, query?: TestCaseQuery) => {
-    const params = new URLSearchParams();
-    if (query) {
-      Object.entries(query).forEach(([k, v]) => {
-        if (v !== undefined && v !== null && v !== '') {
-          if (Array.isArray(v)) v.forEach((item) => params.append(k, item));
-          else params.set(k, String(v));
-        }
-      });
-    }
-    return api.get<PaginatedResponse<TestCase>>(
-      `/projects/${projectId}/test-cases?${params}`,
-    );
-  },
+  listByProject: (projectId: number, query?: TestCaseQuery) =>
+    api.get<PaginatedResponse<TestCase>>(
+      `/projects/${projectId}/test-cases${query ? buildQueryString(query as Record<string, unknown>) : ''}`,
+    ),
 
   listByFolder: (folderId: number, query?: TestCaseQuery) => {
-    const params = new URLSearchParams();
-    if (query) {
-      Object.entries(query).forEach(([k, v]) => {
-        if (v !== undefined && v !== null && v !== '') params.set(k, String(v));
-      });
-    }
+    const filtered = query
+      ? Object.fromEntries(Object.entries(query).filter(([, v]) => !Array.isArray(v)))
+      : {};
     return api.get<PaginatedResponse<TestCase>>(
-      `/folders/${folderId}/test-cases?${params}`,
+      `/folders/${folderId}/test-cases${buildQueryString(filtered)}`,
     );
   },
 

@@ -202,19 +202,19 @@
     --font-body: var(--font-inter), system-ui, 'Helvetica Neue', Helvetica, Arial, sans-serif;
     --font-code: var(--font-jetbrains-mono), 'Fira Code', monospace;
     --display-mega: 72px;
-    --display-lg: 36px;
-    --display-md: 26px;
-    --display-sm: 22px;
-    --title-md: 18px;
-    --title-sm: 16px;
-    --body-md: 16px;
-    --body-tracked: 16px;
-    --body-sm: 14px;
-    --caption: 13px;
-    --caption-uppercase: 11px;
-    --code-size: 13px;
-    --button-size: 14px;
-    --nav-link-size: 14px;
+    --display-lg: 32px;
+    --display-md: 24px;
+    --display-sm: 18px;
+    --title-md: 16px;
+    --title-sm: 14px;
+    --body-md: 14px;
+    --body-tracked: 14px;
+    --body-sm: 12px;
+    --caption: 11px;
+    --caption-uppercase: 10px;
+    --code-size: 10px;
+    --button-size: 12px;
+    --nav-link-size: 12px;
 
     /* Radius */
     --rounded-none: 0px;

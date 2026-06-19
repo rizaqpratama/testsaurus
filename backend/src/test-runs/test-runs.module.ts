@@ -3,7 +3,13 @@ import { TypeOrmModule } from '@nestjs/typeorm';
 import { TestRun } from './test-run.entity';
 import { TestRunItem } from './test-run-item.entity';
 import { TestRunArtifact } from './test-run-artifact.entity';
+import { TestRunSnapshot } from './test-run-snapshot.entity';
+import { TestRunIngest } from './test-run-ingest.entity';
+import { TestRunBambooBuild } from './test-run-bamboo-build.entity';
 import { TestCase } from '../test-cases/test-case.entity';
+import { TestSuite } from '../test-suites/test-suite.entity';
+import { TestSuiteWorkflow } from '../test-suites/test-suite-workflow.entity';
+import { TestSuiteBambooPlan } from '../test-suites/test-suite-bamboo-plan.entity';
 import { TestRunsService } from './test-runs.service';
 import { TestRunsController } from './test-runs.controller';
 import { StorageModule } from '../storage/storage.module';
@@ -12,8 +18,9 @@ import { JiraModule } from '../jira/jira.module';
 import { UsersModule } from '../users/users.module';
 
 @Module({
-  imports: [TypeOrmModule.forFeature([TestRun, TestRunItem, TestRunArtifact, TestCase]), StorageModule, AuditLogModule, JiraModule, UsersModule],
+  imports: [TypeOrmModule.forFeature([TestRun, TestRunItem, TestRunArtifact, TestRunSnapshot, TestRunIngest, TestRunBambooBuild, TestCase, TestSuite, TestSuiteWorkflow, TestSuiteBambooPlan]), StorageModule, AuditLogModule, JiraModule, UsersModule],
   controllers: [TestRunsController],
   providers: [TestRunsService],
+  exports: [TestRunsService],
 })
 export class TestRunsModule {}

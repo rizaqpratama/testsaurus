@@ -1,6 +1,4 @@
-// TEMPORARY — remove when Cucumber Studio migration is complete.
-
-import { api } from './client';
+import { api, buildQueryString } from './client';
 import type {
   ApiResponse,
   CucumberFolder,
@@ -10,8 +8,6 @@ import type {
   CucumberScenarioFolderPathMap,
 } from '@/types';
 
-// The TransformInterceptor spreads the service's { data, meta } into the top-level
-// response, so pagination meta surfaces alongside timestamp rather than nested.
 export interface CucumberScenariosResponse {
   data: CucumberScenario[];
   meta: {
@@ -25,9 +21,10 @@ export interface CucumberScenariosResponse {
 
 export const cucumberImportApi = {
   listFolders: (testsaurusProjectId: number, cucumberProjectId: string, parentFolderId?: string) => {
-    const params = parentFolderId ? `?parentFolderId=${encodeURIComponent(parentFolderId)}` : '';
+    const params: Record<string, unknown> = { testsaurusProjectId };
+    if (parentFolderId) params.parentFolderId = parentFolderId;
     return api.get<ApiResponse<CucumberFolder[]>>(
-      `/cucumber-import/projects/${cucumberProjectId}/folders${params ? `${params}&` : '?'}testsaurusProjectId=${testsaurusProjectId}`,
+      `/cucumber-import/projects/${cucumberProjectId}/folders${buildQueryString(params)}`,
     );
   },
 
@@ -36,15 +33,13 @@ export const cucumberImportApi = {
     cucumberProjectId: string,
     options: { folderId?: string; page?: number; perPage?: number; search?: string } = {},
   ) => {
-    const qs = new URLSearchParams();
-    qs.set('testsaurusProjectId', String(testsaurusProjectId));
-    if (options.folderId) qs.set('folderId', options.folderId);
-    if (options.page) qs.set('page', String(options.page));
-    if (options.perPage) qs.set('perPage', String(options.perPage));
-    if (options.search) qs.set('search', options.search);
-    const query = qs.toString() ? `?${qs.toString()}` : '';
+    const params: Record<string, unknown> = { testsaurusProjectId };
+    if (options.folderId) params.folderId = options.folderId;
+    if (options.page) params.page = options.page;
+    if (options.perPage) params.perPage = options.perPage;
+    if (options.search) params.search = options.search;
     return api.get<CucumberScenariosResponse>(
-      `/cucumber-import/projects/${cucumberProjectId}/scenarios${query}`,
+      `/cucumber-import/projects/${cucumberProjectId}/scenarios${buildQueryString(params)}`,
     );
   },
 
@@ -104,6 +99,6 @@ export const cucumberImportApi = {
     },
   ) =>
     api.delete<void>(
-      `/projects/${testsaurusProjectId}/cucumber-import/skips/${body.entityType}/${encodeURIComponent(body.entityId)}?cucumberProjectId=${encodeURIComponent(body.cucumberProjectId)}`,
+      `/projects/${testsaurusProjectId}/cucumber-import/skips/${body.entityType}/${encodeURIComponent(body.entityId)}${buildQueryString({ cucumberProjectId: body.cucumberProjectId })}`,
     ),
 };

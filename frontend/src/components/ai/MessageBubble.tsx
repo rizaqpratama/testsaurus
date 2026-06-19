@@ -1,6 +1,7 @@
 'use client';
 
 import Link from 'next/link';
+import { useMemo } from 'react';
 import type { ChatMessage, KnowledgeReference, MessageReference } from '@/lib/api/ai-chat';
 import { cn } from '@/lib/cn';
 import MarkdownContent from './MarkdownContent';
@@ -66,15 +67,34 @@ export default function MessageBubble({
   message,
   projectId,
   onNavigate,
+  thinking,
 }: {
   message: ChatMessage;
   projectId: number;
   onNavigate: () => void;
+  thinking?: { text: string; seconds: number } | null;
 }) {
   const isUser = message.role === 'user';
+  const thinkingData = useMemo(() => {
+    if (thinking?.text?.trim()) return thinking;
+    if (message.thinking?.trim()) {
+      return { text: message.thinking, seconds: message.thinkingSeconds ?? 0 };
+    }
+    return null;
+  }, [message.thinking, message.thinkingSeconds, thinking]);
 
   return (
     <div className={cn('flex flex-col', isUser ? 'items-end' : 'items-start')}>
+      {!isUser && thinkingData && (
+        <details className="mb-1 w-full rounded-lg bg-[var(--surface-100)] px-2 py-1 text-[11px] text-[var(--muted-foreground)]">
+          <summary className="cursor-pointer list-none select-none">
+            Thinking for {thinkingData.seconds > 0 ? thinkingData.seconds : '<1'} seconds {'>'}
+          </summary>
+          <div className="mt-1 whitespace-pre-wrap text-[11px] leading-5 text-[var(--muted)]">
+            {thinkingData.text}
+          </div>
+        </details>
+      )}
       <div
         className={cn(
           'rounded-2xl px-3 py-2 text-sm',
@@ -89,6 +109,17 @@ export default function MessageBubble({
           <MarkdownContent content={message.content} />
         )}
       </div>
+
+      {!isUser && (message.usedLlmProvider || message.usedLlmModelCardLabel) && (
+        <p className="mt-1 max-w-full px-0.5 text-[11px] text-[var(--muted-foreground)]">
+          {[
+            message.usedLlmProvider ? message.usedLlmProvider.replace(/_/g, ' ') : null,
+            message.usedLlmModelCardLabel || null,
+          ]
+            .filter(Boolean)
+            .join(' · ')}
+        </p>
+      )}
 
       {!isUser && message.references && message.references.length > 0 && (
         <div className="mt-1 w-full">

@@ -5,30 +5,30 @@ import { ApiKey } from './api-key.entity';
 import { Scope } from '../common/scopes';
 
 interface MockRepo {
-  save: jest.Mock;
-  create: jest.Mock;
-  findOne: jest.Mock;
-  find: jest.Mock;
-  remove: jest.Mock;
-  createQueryBuilder: jest.Mock;
+  save: vi.Mock;
+  create: vi.Mock;
+  findOne: vi.Mock;
+  find: vi.Mock;
+  remove: vi.Mock;
+  createQueryBuilder: vi.Mock;
 }
 
 const makeMockRepo = (): MockRepo => {
   const repo = {
-    save: jest.fn(),
-    create: jest.fn((data: any) => data),
-    findOne: jest.fn(),
-    find: jest.fn(),
-    remove: jest.fn(),
-    createQueryBuilder: jest.fn(() => ({
-      update: jest.fn().mockReturnThis(),
-      set: jest.fn().mockReturnThis(),
-      whereInIds: jest.fn().mockReturnThis(),
-      execute: jest.fn().mockResolvedValue({}),
-      addSelect: jest.fn().mockReturnThis(),
-      leftJoinAndSelect: jest.fn().mockReturnThis(),
-      where: jest.fn().mockReturnThis(),
-      getOne: jest.fn().mockResolvedValue(null),
+    save: vi.fn(),
+    create: vi.fn((data: any) => data),
+    findOne: vi.fn(),
+    find: vi.fn(),
+    remove: vi.fn(),
+    createQueryBuilder: vi.fn(() => ({
+      update: vi.fn().mockReturnThis(),
+      set: vi.fn().mockReturnThis(),
+      whereInIds: vi.fn().mockReturnThis(),
+      execute: vi.fn().mockResolvedValue({}),
+      addSelect: vi.fn().mockReturnThis(),
+      leftJoinAndSelect: vi.fn().mockReturnThis(),
+      where: vi.fn().mockReturnThis(),
+      getOne: vi.fn().mockResolvedValue(null),
     })),
   } as MockRepo;
   return repo;
@@ -49,25 +49,26 @@ describe('ApiKeyService', () => {
     }).compile();
 
     service = module.get<ApiKeyService>(ApiKeyService);
-    jest.spyOn(console, 'warn').mockImplementation(() => {});
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
   });
 
   afterEach(() => {
-    jest.restoreAllMocks();
+    vi.restoreAllMocks();
     service.onModuleDestroy();
   });
 
   const mockValidateQueryResult = (value: any) => {
     repo.createQueryBuilder.mockReturnValue({
-      addSelect: jest.fn().mockReturnThis(),
-      leftJoinAndSelect: jest.fn().mockReturnThis(),
-      where: jest.fn().mockReturnThis(),
-      getOne: jest.fn().mockResolvedValue(value),
+      addSelect: vi.fn().mockReturnThis(),
+      leftJoinAndSelect: vi.fn().mockReturnThis(),
+      where: vi.fn().mockReturnThis(),
+      getOne: vi.fn().mockResolvedValue(value),
     });
   };
 
   describe('generate()', () => {
     it('should generate a key with tstsk_live_ prefix and 32 hex chars', async () => {
+      vi.spyOn(service as any, 'hash').mockResolvedValue('hashed-key');
       repo.save.mockImplementation((entity) => Promise.resolve({ ...entity, id: 1, createdAt: new Date(), lastUsedAt: null, expiresAt: null }));
 
       const result = await service.generate(5, { name: 'test key' });
@@ -77,6 +78,7 @@ describe('ApiKeyService', () => {
     });
 
     it('should default scopes to WRITE_TEST_CASES + READ_TEST_RUNS when none provided', async () => {
+      vi.spyOn(service as any, 'hash').mockResolvedValue('hashed-key');
       let savedData: any;
       repo.save.mockImplementation((entity) => { savedData = entity; return Promise.resolve({ ...entity, id: 1, createdAt: new Date(), lastUsedAt: null, expiresAt: null }); });
 
@@ -86,6 +88,7 @@ describe('ApiKeyService', () => {
     });
 
     it('should use provided scopes when given', async () => {
+      vi.spyOn(service as any, 'hash').mockResolvedValue('hashed-key');
       let savedData: any;
       repo.save.mockImplementation((entity) => { savedData = entity; return Promise.resolve({ ...entity, id: 1, createdAt: new Date(), lastUsedAt: null, expiresAt: null }); });
 
@@ -95,6 +98,7 @@ describe('ApiKeyService', () => {
     });
 
     it('should set expiry date when expiresInDays is provided', async () => {
+      vi.spyOn(service as any, 'hash').mockResolvedValue('hashed-key');
       let savedData: any;
       repo.save.mockImplementation((entity) => { savedData = entity; return Promise.resolve({ ...entity, id: 1, createdAt: new Date(), lastUsedAt: null }); });
 
@@ -141,7 +145,7 @@ describe('ApiKeyService', () => {
     });
 
     it('should return null when key exists but linked user is missing', async () => {
-      const warnSpy = jest
+      const warnSpy = vi
         .spyOn((service as any).log, 'warn')
         .mockImplementation(() => undefined);
       mockValidateQueryResult({
@@ -159,7 +163,7 @@ describe('ApiKeyService', () => {
     });
 
     it('should return null when key exists but keyHash is missing', async () => {
-      const warnSpy = jest
+      const warnSpy = vi
         .spyOn((service as any).log, 'warn')
         .mockImplementation(() => undefined);
       mockValidateQueryResult({
@@ -177,11 +181,11 @@ describe('ApiKeyService', () => {
     });
 
     it('should return null when bcrypt compare fails', async () => {
-      const { hashSync } = await import('bcryptjs');
+      vi.spyOn(service as any, 'compare').mockResolvedValue(false);
       mockValidateQueryResult({
         id: 1,
         keyPrefix: 'tstsk_live_abc12345',
-        keyHash: hashSync('correct_key', 12),
+        keyHash: 'hashed-key',
         user: { id: 5 },
         expiresAt: null,
       });
@@ -192,12 +196,12 @@ describe('ApiKeyService', () => {
     });
 
     it('should return the key when validation succeeds', async () => {
-      const { hashSync } = await import('bcryptjs');
+      vi.spyOn(service as any, 'compare').mockResolvedValue(true);
       const user = { id: 5, email: 't@t.com', name: 'T', auth0Sub: 'auth0', isSuperAdmin: false };
       mockValidateQueryResult({
         id: 1,
         keyPrefix: 'tstsk_live_abc12345',
-        keyHash: hashSync('tstsk_live_abc12345xxxxxxxxxxxxxxxx', 12),
+        keyHash: 'hashed-key',
         user,
         expiresAt: null,
       });
@@ -256,12 +260,12 @@ describe('ApiKeyService', () => {
 
   describe('onModuleDestroy() flush', () => {
     it('should flush dirty lastUsedAt entries to DB on destroy', async () => {
-      const { hashSync } = await import('bcryptjs');
+      vi.spyOn(service as any, 'compare').mockResolvedValue(true);
       const user = { id: 5, email: 't@t.com', name: 'T', auth0Sub: 'auth0', isSuperAdmin: false };
       mockValidateQueryResult({
         id: 1,
         keyPrefix: 'tstsk_live_abc12345',
-        keyHash: hashSync('tstsk_live_abc12345xxxxxxxxxxxxxxxx', 12),
+        keyHash: 'hashed-key',
         user,
         expiresAt: null,
       });
@@ -270,11 +274,11 @@ describe('ApiKeyService', () => {
       await service.validate('tstsk_live_abc12345xxxxxxxxxxxxxxxx');
 
       // Spy on createQueryBuilder to intercept the call made by flushDirtyKeys
-      const executeSpy = jest.fn();
-      jest.spyOn(repo, 'createQueryBuilder').mockReturnValue({
-        update: jest.fn().mockReturnThis(),
-        set: jest.fn().mockReturnThis(),
-        whereInIds: jest.fn().mockReturnThis(),
+      const executeSpy = vi.fn();
+      vi.spyOn(repo, 'createQueryBuilder').mockReturnValue({
+        update: vi.fn().mockReturnThis(),
+        set: vi.fn().mockReturnThis(),
+        whereInIds: vi.fn().mockReturnThis(),
         execute: executeSpy,
       } as any);
 

@@ -1,12 +1,16 @@
-import { Injectable, Logger, ServiceUnavailableException, ForbiddenException, NotFoundException } from '@nestjs/common';
+import { Injectable, Logger, ServiceUnavailableException, ForbiddenException, NotFoundException, BadRequestException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { DataSource } from 'typeorm';
+import { extname } from 'path';
+import JSZip from 'jszip';
+// eslint-disable-next-line @typescript-eslint/no-require-imports
+const pdfParse: (buffer: Buffer) => Promise<{ text: string }> = require('pdf-parse');
 import { EmbeddingService } from '../embedding/embedding.service';
 import { ProductKnowledgeService } from '../product-knowledge/product-knowledge.service';
 import { AiGenerationService, ProposedTestCase } from '../ai-generation/ai-generation.service';
-import { FoldersService } from '../folders/folders.service';
+import { FoldersService, FolderNode } from '../folders/folders.service';
 import { GenerationProfilesService } from '../generation-profiles/generation-profiles.service';
 import { JiraService } from '../jira/jira.service';
 import { UsersService } from '../users/users.service';
@@ -19,10 +23,20 @@ import { PromptComposerService } from './prompt-composer.service';
 import { PROMPT_VERSION } from './prompt-skills';
 import { ChatGraphService } from './graph/chat-graph.service';
 
+import { LlmModelCardsService } from '../llm-model-cards/llm-model-cards.service';
+import { PatchAiChatSessionDto } from './dto/patch-ai-chat-session.dto';
+import { AiChatContextFile } from './ai-chat-context-file.entity';
+import { StorageService } from '../storage/storage.service';
+import { IntentSessionState } from './intent-controller.service';
+
+import { AiResponseGuardrailService } from '../common/services/ai-response-guardrail.service';
+import { ParentChatGraphService, ParentChatRouteDecision } from './graph/parent-chat-graph.service';
+
 export interface ChatSessionDto {
   id: number;
   projectId: number;
   title: string | null;
+  selectedModelCardId: number | null;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -35,6 +49,9 @@ export interface ChatMessageDto {
   knowledgeReferences: KnowledgeReference[] | null;
   createdAt: Date;
   feedback: 'thumbs_up' | 'thumbs_down' | null;
+  usedLlmModelCardId?: number | null;
+  usedLlmProvider?: string | null;
+  usedLlmModelCardLabel?: string | null;
 }
 
 export interface SessionWithMessagesDto extends ChatSessionDto {
@@ -85,6 +102,27 @@ export interface PendingTestCaseUpdatePayload {
   reason?: string;
 }
 
+export type PendingJiraQualityPayload = import('@testsaurus/shared').JiraQualityResult;
+export type ChatFlowState =
+  | 'IDLE'
+  | 'NEEDS_SOURCE'
+  | 'JIRA_QUALITY_READY'
+  | 'FOLDER_SELECTION_REQUIRED'
+  | 'GENERATING_PROPOSALS'
+  | 'PROPOSAL_REVIEW_PENDING'
+  | 'CLARIFICATION_REQUIRED'
+  | 'DOCUMENT_CONTEXT_READY'
+  | 'ERROR';
+
+export type ChatPanelType =
+  | 'jira_quality'
+  | 'folder_picker'
+  | 'proposal_review'
+  | 'clarification'
+  | 'document_context'
+  | 'test_run_review'
+  | 'test_case_update_review';
+
 export interface SendMessageResult {
   reply: string;
   references: MessageReference[];
@@ -94,15 +132,35 @@ export interface SendMessageResult {
   pendingFolderOptions?: FolderOption[];
   pendingTestRun?: PendingTestRunPayload;
   pendingTestCaseUpdate?: PendingTestCaseUpdatePayload;
+  pendingJiraQuality?: PendingJiraQualityPayload;
+}
+
+export interface JiraSubgraphGenerateResult {
+  proposals: ProposedTestCase[];
+  suggestedBackground: string | null;
+  references: MessageReference[];
+  jiraQualityResult?: PendingJiraQualityPayload;
+  selectedFolderId?: number;
 }
 
 export type StreamEvent =
   | { type: 'token'; data: { text: string } }
+  | { type: 'thinking'; data: { text: string; elapsedSeconds: number } }
   | { type: 'status'; data: { text: string } }
   | { type: 'clear_tokens'; data: Record<string, never> }
+  | { type: 'flow_state_changed'; data: { state: ChatFlowState; reason?: string; correlationId: string } }
   | { type: 'done'; data: Omit<SendMessageResult, 'reply'> }
-  | { type: 'interrupt'; data: { payload: PendingProposalsPayload } }
-  | { type: 'error'; data: { message: string } };
+  | {
+    type: 'interrupt';
+    data: {
+      interruptType: ChatPanelType;
+      payload: unknown;
+      correlationId?: string;
+      panelId?: string;
+    };
+  }
+  | { type: 'error'; data: { message: string } }
+  | { type: 'jira_quality_check'; data: { quality: PendingJiraQualityPayload } };
 
 @Injectable()
 export class AiChatService {
@@ -114,7 +172,106 @@ export class AiChatService {
     acText: string;
     profileId?: number;
   }>();
+  private readonly pendingJiraQualityCache = new Map<number, {
+    quality: PendingJiraQualityPayload;
+    expiresAt: number;
+  }>();
   private static readonly PROPOSAL_CACHE_TTL_MS = 24 * 60 * 60 * 1000;
+  private static readonly SIMPLE_LANE_ALLOWED_TOOLS = [
+    'search_test_cases',
+    'find_related_test_cases',
+    'get_test_case',
+    'reformat_test_case',
+    'search_knowledge',
+    'check_coverage',
+  ];
+
+  private isPendingProposalsPayload(payload: unknown): payload is PendingProposalsPayload {
+    if (!payload || typeof payload !== 'object') return false;
+    const value = payload as Partial<PendingProposalsPayload>;
+    return Array.isArray(value.proposals) && typeof value.folderName === 'string' && typeof value.folderId === 'number';
+  }
+
+  private isPendingJiraQualityPayload(payload: unknown): payload is PendingJiraQualityPayload {
+    if (!payload || typeof payload !== 'object') return false;
+    const value = payload as Partial<PendingJiraQualityPayload>;
+    return typeof value.readiness === 'string'
+      && typeof value.generationMode === 'string'
+      && typeof value.ticketId === 'string'
+      && !!value.score
+      && typeof value.score.total === 'number';
+  }
+
+  private toInterruptEvent(
+    interruptType: ChatPanelType,
+    payload: unknown,
+    correlationId: string,
+    panelId: string,
+  ): StreamEvent {
+    return {
+      type: 'interrupt',
+      data: {
+        interruptType,
+        payload,
+        correlationId,
+        panelId,
+      },
+    };
+  }
+
+  private isJiraProceedApprovalText(input: string): boolean {
+    const text = input.trim().toLowerCase();
+    if (!text) return false;
+
+    // Respect explicit negative intent first.
+    if (/(^|\b)(no|not now|don't|do not|stop|cancel|wait|hold off|not yet)(\b|$)/i.test(text)) {
+      return false;
+    }
+
+    return [
+      /\bproceed\b/i,
+      /\bgo ahead\b/i,
+      /\bcontinue\b/i,
+      /\bproceed with (the )?generation\b/i,
+      /\bgenerate (them|it|now|please)?\b/i,
+      /\byes\b.*\bgenerate\b/i,
+    ].some((pattern) => pattern.test(text));
+  }
+
+  private mapJiraApprovalToRoutingCommand(
+    input: string,
+    pendingJiraQuality?: PendingJiraQualityPayload,
+  ): string {
+    if (!pendingJiraQuality) return input;
+    if (!this.isJiraProceedApprovalText(input)) return input;
+
+    const ticketId = pendingJiraQuality.ticketId;
+    const mode = pendingJiraQuality.generationMode;
+    if (!ticketId || mode === 'BLOCKED') return input;
+
+    if (pendingJiraQuality.readiness === 'READY_FOR_TEST_GENERATION' && mode === 'FULL') {
+      return `[QC READY] Generate full test cases for ${ticketId}`;
+    }
+    return `[QC PARTIAL:${mode}] Generate test cases for ${ticketId}`;
+  }
+
+  private extractFolderIdFromMessage(input: string): number | null {
+    const match = input.match(/\(id:\s*(\d+)\)/i) ?? input.match(/\bfolder(?:\s+id)?[:\s#-]*(\d+)\b/i);
+    if (!match) return null;
+    const id = Number(match[1]);
+    return Number.isFinite(id) && id > 0 ? id : null;
+  }
+
+  
+
+  private flattenFolderOptions(nodes: FolderNode[], depth = 0): FolderOption[] {
+    const result: FolderOption[] = [];
+    for (const node of nodes) {
+      result.push({ id: node.id, name: node.name, depth });
+      if (node.children?.length) result.push(...this.flattenFolderOptions(node.children, depth + 1));
+    }
+    return result;
+  }
 
   constructor(
     private readonly config: ConfigService,
@@ -129,17 +286,43 @@ export class AiChatService {
     private readonly appManualService: AppManualService,
     private readonly testCasesService: TestCasesService,
     private readonly promptComposer: PromptComposerService,
+private readonly parentChatGraph: ParentChatGraphService,
+    private readonly guardrails: AiResponseGuardrailService,
     private readonly chatGraph: ChatGraphService,
+    private readonly llmModelCards: LlmModelCardsService,
+    private readonly storage: StorageService,
     @InjectRepository(AiChatSession)
     private readonly sessionRepo: Repository<AiChatSession>,
     @InjectRepository(AiChatMessage)
     private readonly messageRepo: Repository<AiChatMessage>,
     @InjectRepository(AiChatFeedback)
     private readonly feedbackRepo: Repository<AiChatFeedback>,
+    @InjectRepository(AiChatContextFile)
+    private readonly contextFileRepo: Repository<AiChatContextFile>,
   ) {}
 
   get isEnabled(): boolean {
     return this.chatGraph.isReady;
+  }
+
+  private readIntentState(session: AiChatSession): IntentSessionState {
+    return {
+      activeIntent: session.activeIntent ?? undefined,
+      activeWorkflowRunId: session.activeWorkflowRunId ?? undefined,
+      pendingAction: (session.pendingAction as any) ?? null,
+      intentHistory: Array.isArray(session.intentHistory) ? session.intentHistory : [],
+      lastStableIntent: session.lastStableIntent ?? undefined,
+    };
+  }
+
+  private async persistIntentState(sessionId: number, next: IntentSessionState): Promise<void> {
+    await this.sessionRepo.update(sessionId, {
+      activeIntent: next.activeIntent ?? null,
+      activeWorkflowRunId: next.activeWorkflowRunId ?? null,
+      pendingAction: next.pendingAction ?? null,
+      intentHistory: (next.intentHistory ?? []) as any,
+      lastStableIntent: next.lastStableIntent ?? null,
+    });
   }
 
   // ── Session CRUD ──────────────────────────────────────────────────────────
@@ -175,6 +358,88 @@ export class AiChatService {
       ...this.toSessionDto(session),
       messages: messages.map((m) => this.toMessageDto(m, feedbackMap)),
     };
+  }
+
+  async patchSession(sessionId: number, userId: number, body: PatchAiChatSessionDto): Promise<ChatSessionDto> {
+    if (body.selectedModelCardId === undefined) {
+      throw new BadRequestException('Body must include selectedModelCardId (number or null)');
+    }
+    await this.llmModelCards.setSessionModel(sessionId, userId, body.selectedModelCardId);
+    const session = await this.sessionRepo.findOne({ where: { id: sessionId } });
+    if (!session) throw new NotFoundException('Session not found');
+    return this.toSessionDto(session);
+  }
+
+  async listContextFiles(sessionId: number, userId: number) {
+    const session = await this.sessionRepo.findOne({ where: { id: sessionId } });
+    if (!session) throw new NotFoundException('Session not found');
+    if (session.userId !== userId) throw new ForbiddenException('Not your session');
+    return this.contextFileRepo.find({
+      where: { sessionId, userId },
+      order: { createdAt: 'DESC' },
+    });
+  }
+
+  async uploadContextFile(
+    sessionId: number,
+    userId: number,
+    file: Express.Multer.File,
+  ) {
+    const session = await this.sessionRepo.findOne({ where: { id: sessionId } });
+    if (!session) throw new NotFoundException('Session not found');
+    if (session.userId !== userId) throw new ForbiddenException('Not your session');
+    if (!file) throw new BadRequestException('file is required');
+
+    const extractedText = await this.extractContextText(file.buffer, file.mimetype, file.originalname);
+    const key = `ai-chat-context/${sessionId}/${Date.now()}-${file.originalname}`;
+    await this.storage.upload(file.buffer, key, file.mimetype);
+
+    const row = await this.contextFileRepo.save(this.contextFileRepo.create({
+      sessionId,
+      projectId: session.projectId,
+      userId,
+      name: file.originalname,
+      mimeType: file.mimetype,
+      scope: 'session_temp',
+      storedFileKey: key,
+      extractedText,
+      contentLength: extractedText.length,
+      promotedKnowledgeDocumentId: null,
+    }));
+    return row;
+  }
+
+  async deleteContextFile(sessionId: number, fileId: number, userId: number): Promise<void> {
+    const row = await this.contextFileRepo.findOne({ where: { id: fileId, sessionId, userId } });
+    if (!row) throw new NotFoundException('Context file not found');
+    if (row.storedFileKey) {
+      await this.storage.delete(row.storedFileKey).catch(() => undefined);
+    }
+    await this.contextFileRepo.remove(row);
+  }
+
+  async promoteContextFile(
+    sessionId: number,
+    fileId: number,
+    userId: number,
+    body?: { name?: string; description?: string },
+  ) {
+    const session = await this.sessionRepo.findOne({ where: { id: sessionId } });
+    if (!session) throw new NotFoundException('Session not found');
+    if (session.userId !== userId) throw new ForbiddenException('Not your session');
+    const row = await this.contextFileRepo.findOne({ where: { id: fileId, sessionId, userId } });
+    if (!row) throw new NotFoundException('Context file not found');
+
+    const doc = await this.knowledgeService.createFromText(session.projectId, {
+      name: body?.name?.trim() || row.name,
+      description: body?.description,
+      content: row.extractedText,
+    } as any);
+
+    row.scope = 'project_knowledge';
+    row.promotedKnowledgeDocumentId = doc.id;
+    await this.contextFileRepo.save(row);
+    return { contextFile: row, knowledgeDocument: doc };
   }
 
   // ── Feedback ──────────────────────────────────────────────────────────────
@@ -213,8 +478,13 @@ export class AiChatService {
   // ── Regenerate ────────────────────────────────────────────────────────────
 
   async regenerateMessage(messageId: number, userId: number): Promise<SendMessageResult> {
-    if (!this.isEnabled) {
-      throw new ServiceUnavailableException('AI chat not available — GOOGLE_API_KEY not set');
+    if (!this.chatGraph.isReady) {
+      throw new ServiceUnavailableException('AI chat is still initializing');
+    }
+    if (!(await this.llmModelCards.isChatLlmAvailable())) {
+      throw new ServiceUnavailableException(
+        'AI chat is not configured. Set a platform default model card and provider API keys, or set GOOGLE_API_KEY as a fallback.',
+      );
     }
 
     const message = await this.messageRepo.findOne({ where: { id: messageId }, relations: { session: true } });
@@ -242,6 +512,10 @@ export class AiChatService {
 
     const jiraCreds = await this.resolveJiraCreds(userId);
     const systemPrompt = await this.promptComposer.compose({ userMessage: lastUserMsg.content, pathname: undefined });
+    const cachedQuality = this.pendingJiraQualityCache.get(session.id);
+    const pendingJiraQuality = cachedQuality && cachedQuality.expiresAt > Date.now() ? cachedQuality.quality : undefined;
+
+    const resolved = await this.llmModelCards.resolveForChat(session, userId);
 
     let reply = '';
     let references: MessageReference[] = [];
@@ -256,10 +530,13 @@ export class AiChatService {
       lastUserMsg.content,
       systemPrompt,
       historyWithoutLastUser,
-      { projectId: session.projectId, actorId: userId, jiraCreds },
+      { projectId: session.projectId, actorId: userId, jiraCreds, pendingJiraQuality },
+      resolved,
     )) {
       if (event.type === 'token') {
         reply += event.data.text;
+      } else if (event.type === 'thinking') {
+        // Thinking blocks are streamed to UI only; do not persist into assistant reply content.
       } else if (event.type === 'done') {
         references = event.data.references ?? [];
         knowledgeReferences = event.data.knowledgeReferences ?? [];
@@ -272,20 +549,25 @@ export class AiChatService {
       }
     }
 
+    const guardedRegenerated = this.guardrails.processText(reply);
+    const finalReply = guardedRegenerated.text;
     const assistantMsg = await this.messageRepo.save(
       this.messageRepo.create({
         sessionId: session.id,
         role: 'assistant',
-        content: reply,
+        content: finalReply,
         references: references.length > 0 ? references : null,
         knowledgeReferences: knowledgeReferences.length > 0 ? knowledgeReferences : null,
         promptVersion: PROMPT_VERSION,
+        usedLlmModelCardId: resolved.snapshot.modelCardId,
+        usedLlmProvider: resolved.snapshot.provider,
+        usedLlmModelCardLabel: resolved.snapshot.displayName,
       }),
     );
 
     await this.sessionRepo.update(session.id, { updatedAt: new Date() });
 
-    return { reply, references, knowledgeReferences, messageId: assistantMsg.id, pendingProposals, pendingFolderOptions, pendingTestRun, pendingTestCaseUpdate };
+    return { reply: finalReply, references, knowledgeReferences, messageId: assistantMsg.id, pendingProposals, pendingFolderOptions, pendingTestRun, pendingTestCaseUpdate };
   }
 
   async deleteSession(sessionId: number, userId: number): Promise<void> {
@@ -294,50 +576,47 @@ export class AiChatService {
     if (session.userId !== userId) throw new ForbiddenException('Not your session');
     await this.sessionRepo.remove(session);
     this.pendingProposalCache.delete(sessionId);
+    this.pendingJiraQualityCache.delete(sessionId);
+  }
+
+  async generateFromJiraSubgraph(
+    projectId: number,
+    userId: number,
+    body: { ticketId: string; folderId?: number; profileId?: number },
+  ): Promise<JiraSubgraphGenerateResult> {
+    const jiraTicketId = body.ticketId.trim().toUpperCase();
+    if (!jiraTicketId) {
+      throw new BadRequestException('ticketId is required');
+    }
+
+    const jiraCreds = await this.resolveJiraCreds(userId);
+    const result = await this.parentChatGraph.runJiraPipeline({
+      jiraTicketId,
+      projectId,
+      actorId: userId,
+      jiraCreds: jiraCreds ?? undefined,
+      profileId: body.profileId,
+      folderId: body.folderId,
+    });
+
+    const references = (result.references ?? []).map((r: any) => ({
+      id: r.id,
+      refId: r.refId ?? `TC-${r.id}`,
+      title: r.title ?? '',
+      similarity: r.similarity,
+    })) as MessageReference[];
+
+    return {
+      proposals: result.generatedProposals ?? [],
+      // Jira subgraph state currently does not expose suggestedBackground.
+      suggestedBackground: null,
+      references,
+      jiraQualityResult: result.jiraQualityResult as PendingJiraQualityPayload | undefined,
+      selectedFolderId: result.selectedFolderId,
+    };
   }
 
   // ── Send message ──────────────────────────────────────────────────────────
-
-  async sendMessage(
-    sessionId: number,
-    userId: number,
-    content: string,
-    context?: { testCaseId?: number; pathname?: string },
-  ): Promise<SendMessageResult> {
-    let reply = '';
-    let messageId = -1;
-    let references: MessageReference[] = [];
-    let knowledgeReferences: KnowledgeReference[] = [];
-    let pendingProposals: PendingProposalsPayload | undefined;
-    let pendingFolderOptions: FolderOption[] | undefined;
-    let pendingTestRun: PendingTestRunPayload | undefined;
-    let pendingTestCaseUpdate: PendingTestCaseUpdatePayload | undefined;
-
-    for await (const event of this.sendMessageStream(sessionId, userId, content, context)) {
-      if (event.type === 'token') {
-        reply += event.data.text;
-      } else if (event.type === 'done') {
-        messageId = event.data.messageId;
-        references = event.data.references ?? [];
-        knowledgeReferences = event.data.knowledgeReferences ?? [];
-        pendingProposals = event.data.pendingProposals;
-        pendingFolderOptions = event.data.pendingFolderOptions;
-        pendingTestRun = event.data.pendingTestRun;
-        pendingTestCaseUpdate = event.data.pendingTestCaseUpdate;
-      } else if (event.type === 'error') {
-        throw new ServiceUnavailableException(event.data.message);
-      }
-      // interrupt events are silently ignored in the non-streaming path
-    }
-
-    if (messageId === -1) {
-      throw new ServiceUnavailableException('AI chat returned no response');
-    }
-
-    return { reply, references, knowledgeReferences, messageId, pendingProposals, pendingFolderOptions, pendingTestRun, pendingTestCaseUpdate };
-  }
-
-  // ── Streaming send (LangGraph) ────────────────────────────────────────────
 
   async *sendMessageStream(
     sessionId: number,
@@ -346,7 +625,17 @@ export class AiChatService {
     context?: { testCaseId?: number; pathname?: string },
   ): AsyncGenerator<StreamEvent> {
     if (!this.chatGraph.isReady) {
-      yield { type: 'error', data: { message: 'AI chat not available — GOOGLE_API_KEY not set' } };
+      yield { type: 'error', data: { message: 'AI chat is still initializing' } };
+      return;
+    }
+    if (!(await this.llmModelCards.isChatLlmAvailable())) {
+      yield {
+        type: 'error',
+        data: {
+          message:
+            'AI chat is not configured. Set a platform default model card and provider API keys, or set GOOGLE_API_KEY as a fallback.',
+        },
+      };
       return;
     }
 
@@ -354,22 +643,98 @@ export class AiChatService {
     if (!session) { yield { type: 'error', data: { message: 'Session not found' } }; return; }
     if (session.userId !== userId) { yield { type: 'error', data: { message: 'Not your session' } }; return; }
 
+    const history = await this.messageRepo.find({ where: { sessionId }, order: { createdAt: 'ASC' } });
     await this.messageRepo.save(this.messageRepo.create({ sessionId, role: 'user', content }));
 
-    const history = await this.messageRepo.find({ where: { sessionId }, order: { createdAt: 'ASC' } });
-    const jiraCreds = await this.resolveJiraCreds(userId);
-    const systemPrompt = await this.promptComposer.compose({ userMessage: content, pathname: context?.pathname });
-
     // Build enriched user message with context hints
-    let enrichedContent = content;
+    const cachedQuality = this.pendingJiraQualityCache.get(sessionId);
+    const pendingJiraQuality = cachedQuality && cachedQuality.expiresAt > Date.now() ? cachedQuality.quality : undefined;
+    const routedContent = this.mapJiraApprovalToRoutingCommand(content, pendingJiraQuality);
+    const currentIntentState = this.readIntentState(session);
+    const recentMessages = history.slice(-5).map((m) => `${m.role}: ${m.content.slice(0, 240)}`);
+    const routeDecision = await this.parentChatGraph.decideRoute(
+      {
+        message: routedContent,
+        pathname: context?.pathname,
+        recentMessages,
+        session,
+        userId,
+        currentState: currentIntentState,
+      },
+    );
+    let nextIntentState: IntentSessionState = routeDecision.nextIntentState;
+    if (routeDecision.intentDecision.switchType === 'confirm') {
+      await this.persistIntentState(sessionId, nextIntentState);
+      const reply = routeDecision.confirmReply
+        ?? `Before switching to ${routeDecision.intentDecision.intent}, please confirm. Reply "override" to proceed or continue with your current request.`;
+      const assistantMsg = await this.messageRepo.save(this.messageRepo.create({
+        sessionId,
+        role: 'assistant',
+        content: reply,
+        references: null,
+        knowledgeReferences: null,
+        promptVersion: PROMPT_VERSION,
+      }));
+      yield { type: 'token', data: { text: reply } };
+      yield { type: 'done', data: { messageId: assistantMsg.id, references: [], knowledgeReferences: [] } };
+      return;
+    }
+    if (routeDecision.intentDecision.switchType === 'auto_switch') {
+      nextIntentState.pendingAction = null;
+    }
+    await this.persistIntentState(sessionId, nextIntentState);
+    const correlationId = `chat-${sessionId}-${Date.now()}`;
+
+if (routeDecision.lane === 'jira_pipeline') {
+      yield* this.handleJiraPipelineStream(sessionId, userId, session, routedContent, correlationId, routeDecision);
+      return;
+    }
+
+    if (routeDecision.lane === 'coverage_pipeline') {
+      yield* this.handleCoveragePipelineStream(sessionId, userId, session, routedContent, correlationId, routeDecision);
+      return;
+    }
+
+    if (routeDecision.lane === 'automation_task') {
+      const reply = 'Automation planning is not yet available. This feature will allow creating and executing automated test plans in a future update.';
+      const assistantMsg = await this.messageRepo.save(this.messageRepo.create({
+        sessionId,
+        role: 'assistant',
+        content: reply,
+        references: null,
+        knowledgeReferences: null,
+        promptVersion: PROMPT_VERSION,
+      }));
+      await this.sessionRepo.update(sessionId, { updatedAt: new Date() });
+      yield { type: 'token', data: { text: reply } };
+      yield { type: 'done', data: { messageId: assistantMsg.id, references: [], knowledgeReferences: [] } };
+      return;
+}
+
+    const resolved = await this.llmModelCards.resolveForChat(session, userId);
+    const jiraCreds = await this.resolveJiraCreds(userId);
+    const systemPrompt = await this.promptComposer.compose({ userMessage: routedContent, pathname: context?.pathname });
+
+    let enrichedContent = routedContent;
     if (context?.testCaseId) {
       const tc = await this.fetchTestCaseById(context.testCaseId, session.projectId);
       if (tc) {
-        enrichedContent = `[Context: user is currently viewing this test case]\nrefId: ${tc.refId}\ntitle: ${tc.title}\ncontent:\n${tc.content}\n\n${content}`;
+        enrichedContent = `[Context: user is currently viewing this test case]\nrefId: ${tc.refId}\ntitle: ${tc.title}\ncontent:\n${tc.content}\n\n${routedContent}`;
       }
     }
     if (context?.pathname && this.shouldInjectPageGuide(content)) {
       enrichedContent = this.buildPageGuideHint(context.pathname) + enrichedContent;
+    }
+    const sessionContextFiles = await this.contextFileRepo.find({
+      where: { sessionId, userId, scope: 'session_temp' },
+      order: { createdAt: 'DESC' },
+      take: 5,
+    });
+    if (sessionContextFiles.length > 0) {
+      const contextBlock = sessionContextFiles
+        .map((f) => `# ${f.name}\n${f.extractedText.slice(0, 4000)}`)
+        .join('\n\n---\n\n');
+      enrichedContent = `[Context: attached session documents]\n${contextBlock}\n\n${enrichedContent}`;
     }
     const manualHint = this.appManualService.getContextForPrompt(content, context?.pathname);
     if (manualHint) enrichedContent = manualHint + enrichedContent;
@@ -377,6 +742,20 @@ export class AiChatService {
     // Retrieve pending proposals for the refine_proposals tool
     const cachedEntry = this.pendingProposalCache.get(sessionId);
     const pendingProposals = cachedEntry && cachedEntry.expiresAt > Date.now() ? cachedEntry.payload : undefined;
+    let activePanel: { panelType: ChatPanelType; panelId: string } | null = null;
+
+    yield { type: 'flow_state_changed', data: { state: 'IDLE', correlationId } };
+    if (sessionContextFiles.length > 0) {
+      const panelId = `document-context-${sessionId}`;
+      activePanel = { panelType: 'document_context', panelId };
+      yield this.toInterruptEvent(
+        'document_context',
+        sessionContextFiles.map((f) => ({ id: f.id, name: f.name, scope: f.scope, contentLength: f.contentLength })),
+        correlationId,
+        panelId,
+      );
+      yield { type: 'flow_state_changed', data: { state: 'DOCUMENT_CONTEXT_READY', correlationId } };
+    }
 
     let fullReply = '';
     let interrupted = false;
@@ -390,33 +769,70 @@ export class AiChatService {
       {
         projectId: session.projectId,
         actorId: userId,
+        allowedToolNames: undefined,
         jiraCreds,
         activeTestCaseId: context?.testCaseId,
         pendingProposals,
+        pendingJiraQuality,
         acText: cachedEntry?.acText,
         profileId: cachedEntry?.profileId,
       },
+      resolved,
     )) {
       if (event.type === 'token') {
         fullReply += event.data.text;
+        yield event;
+      } else if (event.type === 'thinking') {
         yield event;
       } else if (event.type === 'status') {
         yield event;
       } else if (event.type === 'interrupt') {
         interrupted = true;
-        if ((event as any).data?.payload) {
-          const payload = (event as any).data.payload as PendingProposalsPayload;
+        const payload = (event as any).data?.payload;
+        if (activePanel) activePanel = null;
+        if (this.isPendingProposalsPayload(payload)) {
           this.pendingProposalCache.set(sessionId, {
             payload,
             expiresAt: Date.now() + AiChatService.PROPOSAL_CACHE_TTL_MS,
             acText: enrichedContent,
             ...(cachedEntry?.profileId !== undefined ? { profileId: cachedEntry.profileId } : {}),
           });
+          const panelId = `proposal-review-${sessionId}`;
+          activePanel = { panelType: 'proposal_review', panelId };
+          yield this.toInterruptEvent('proposal_review', payload, correlationId, panelId);
+          yield { type: 'flow_state_changed', data: { state: 'PROPOSAL_REVIEW_PENDING', correlationId } };
+        } else if (this.isPendingJiraQualityPayload(payload)) {
+          this.pendingJiraQualityCache.set(sessionId, {
+            quality: payload,
+            expiresAt: Date.now() + AiChatService.PROPOSAL_CACHE_TTL_MS,
+          });
+          const panelId = `jira-quality-${sessionId}`;
+          activePanel = { panelType: 'jira_quality', panelId };
+          yield this.toInterruptEvent('jira_quality', payload, correlationId, panelId);
+          yield { type: 'flow_state_changed', data: { state: 'JIRA_QUALITY_READY', correlationId } };
         }
-        yield event as any;
         return;
+      } else if (event.type === 'jira_quality_check') {
+        // Cache the quality result and yield it alongside the done event
+        const quality = (event as any).data.quality as PendingJiraQualityPayload;
+        this.pendingJiraQualityCache.set(sessionId, {
+          quality,
+          expiresAt: Date.now() + AiChatService.PROPOSAL_CACHE_TTL_MS,
+        });
+        if (activePanel) activePanel = null;
+        const panelId = `jira-quality-${sessionId}`;
+        activePanel = { panelType: 'jira_quality', panelId };
+        yield this.toInterruptEvent('jira_quality', quality, correlationId, panelId);
+        yield { type: 'flow_state_changed', data: { state: 'JIRA_QUALITY_READY', correlationId } };
+        yield event as any;
       } else if (event.type === 'done') {
         doneData = event.data;
+        if (event.data.pendingJiraQuality) {
+          this.pendingJiraQualityCache.set(sessionId, {
+            quality: event.data.pendingJiraQuality,
+            expiresAt: Date.now() + AiChatService.PROPOSAL_CACHE_TTL_MS,
+          });
+        }
       } else if (event.type === 'error') {
         yield event;
         return;
@@ -425,22 +841,59 @@ export class AiChatService {
 
     if (!doneData && !interrupted) return;
 
+    const guarded = this.guardrails.processText(fullReply);
+    const finalReply = guarded.text;
     const assistantMsg = await this.messageRepo.save(
       this.messageRepo.create({
         sessionId,
         role: 'assistant',
-        content: fullReply,
+        content: finalReply,
         references: doneData?.references?.length ? doneData.references : null,
         knowledgeReferences: doneData?.knowledgeReferences?.length ? doneData.knowledgeReferences : null,
         promptVersion: PROMPT_VERSION,
+        usedLlmModelCardId: resolved.snapshot.modelCardId,
+        usedLlmProvider: resolved.snapshot.provider,
+        usedLlmModelCardLabel: resolved.snapshot.displayName,
       }),
     );
 
     await this.sessionRepo.update(sessionId, { updatedAt: new Date() });
     if (!session.title) {
-      this.chatGraph.generateTitle(content, fullReply).then((title) => {
+      this.chatGraph.generateTitle(sessionId, userId, content, finalReply).then((title) => {
         if (title) this.sessionRepo.update(sessionId, { title });
       });
+    }
+
+    // Include cached Jira quality result in the done event
+    const finalCachedQuality = this.pendingJiraQualityCache.get(sessionId);
+    const finalPendingJiraQuality = finalCachedQuality && finalCachedQuality.expiresAt > Date.now() ? finalCachedQuality.quality : undefined;
+    const finalPendingFolderOptions = doneData?.pendingFolderOptions;
+    const finalPendingTestRun = doneData?.pendingTestRun;
+    const finalPendingTestCaseUpdate = doneData?.pendingTestCaseUpdate;
+    const finalJiraPanelPayload = doneData?.pendingJiraQuality ?? finalPendingJiraQuality;
+
+    if (finalPendingFolderOptions?.length) {
+      const panelId = `folder-picker-${sessionId}`;
+      yield this.toInterruptEvent('folder_picker', finalPendingFolderOptions, correlationId, panelId);
+      yield { type: 'flow_state_changed', data: { state: 'FOLDER_SELECTION_REQUIRED', correlationId } };
+    } else if (finalPendingTestRun) {
+      const panelId = `test-run-${sessionId}`;
+      yield this.toInterruptEvent('test_run_review', finalPendingTestRun, correlationId, panelId);
+      yield { type: 'flow_state_changed', data: { state: 'CLARIFICATION_REQUIRED', correlationId } };
+    } else if (finalPendingTestCaseUpdate) {
+      const panelId = `test-case-update-${sessionId}`;
+      yield this.toInterruptEvent('test_case_update_review', finalPendingTestCaseUpdate, correlationId, panelId);
+      yield { type: 'flow_state_changed', data: { state: 'CLARIFICATION_REQUIRED', correlationId } };
+    } else if (finalJiraPanelPayload) {
+      const panelId = `jira-quality-${sessionId}`;
+      yield this.toInterruptEvent('jira_quality', finalJiraPanelPayload, correlationId, panelId);
+      yield {
+        type: 'flow_state_changed',
+        data: {
+          state: finalJiraPanelPayload.readiness === 'NOT_READY' ? 'CLARIFICATION_REQUIRED' : 'JIRA_QUALITY_READY',
+          correlationId,
+        },
+      };
     }
 
     yield {
@@ -448,27 +901,222 @@ export class AiChatService {
       data: {
         ...doneData,
         messageId: assistantMsg.id,
+        ...(finalPendingJiraQuality ? { pendingJiraQuality: finalPendingJiraQuality } : {}),
       } as Omit<SendMessageResult, 'reply'>,
     };
+    yield { type: 'flow_state_changed', data: { state: 'IDLE', correlationId } };
   }
 
   // ── Resume after interrupt ────────────────────────────────────────────────
+
+  private async *handleJiraPipelineStream(
+    sessionId: number,
+    userId: number,
+    session: AiChatSession,
+    routedContent: string,
+    correlationId: string,
+    routeDecision: ParentChatRouteDecision,
+  ): AsyncGenerator<StreamEvent> {
+    const resolved = await this.llmModelCards.resolveForChat(session, userId);
+    const jiraCreds = await this.resolveJiraCreds(userId);
+
+    const ticketMatch = routedContent.match(/\/browse\/([A-Z][A-Z0-9_]+-\d+)/i) ?? routedContent.match(/([A-Z][A-Z0-9_]+-\d+)/i);
+    const jiraTicketId = ticketMatch ? ticketMatch[1].toUpperCase() : undefined;
+
+    if (!jiraTicketId) {
+      const reply = 'Please provide a Jira ticket ID (e.g., PROJ-123) so I can generate test cases from it.';
+      const assistantMsg = await this.messageRepo.save(this.messageRepo.create({
+        sessionId,
+        role: 'assistant',
+        content: reply,
+        references: null,
+        knowledgeReferences: null,
+        promptVersion: PROMPT_VERSION,
+        usedLlmModelCardId: resolved.snapshot.modelCardId,
+        usedLlmProvider: resolved.snapshot.provider,
+        usedLlmModelCardLabel: resolved.snapshot.displayName,
+      }));
+      await this.sessionRepo.update(sessionId, { updatedAt: new Date() });
+      yield { type: 'token', data: { text: reply } };
+      yield { type: 'done', data: { messageId: assistantMsg.id, references: [], knowledgeReferences: [] } };
+      return;
+    }
+
+    try {
+      const result = await this.parentChatGraph.runJiraPipeline({
+        jiraTicketId,
+        projectId: session.projectId,
+        actorId: userId,
+        jiraCreds: jiraCreds ?? undefined,
+      });
+
+      const proposals = result.generatedProposals;
+      const references = (result.references ?? []).map((r: any) => ({
+        id: r.id,
+        refId: r.refId ?? `TC-${r.id}`,
+        title: r.title ?? '',
+        similarity: r.similarity,
+      })) as MessageReference[];
+
+      if (result.jiraQualityResult) {
+        this.pendingJiraQualityCache.set(sessionId, {
+          quality: result.jiraQualityResult as PendingJiraQualityPayload,
+          expiresAt: Date.now() + AiChatService.PROPOSAL_CACHE_TTL_MS,
+        });
+        yield {
+          type: 'jira_quality_check',
+          data: { quality: result.jiraQualityResult as PendingJiraQualityPayload },
+        };
+      }
+
+      const reply = proposals?.length
+        ? `Prepared ${proposals.length} test case proposals from ${jiraTicketId}.`
+        : `Could not generate test cases from ${jiraTicketId}. Please check the ticket ID and try again.`;
+
+      const assistantMsg = await this.messageRepo.save(this.messageRepo.create({
+        sessionId,
+        role: 'assistant',
+        content: reply,
+        references: references.length > 0 ? references : null,
+        knowledgeReferences: null,
+        promptVersion: PROMPT_VERSION,
+        usedLlmModelCardId: resolved.snapshot.modelCardId,
+        usedLlmProvider: resolved.snapshot.provider,
+        usedLlmModelCardLabel: resolved.snapshot.displayName,
+      }));
+      await this.sessionRepo.update(sessionId, { updatedAt: new Date() });
+
+      yield { type: 'token', data: { text: reply } };
+
+      if (proposals?.length) {
+        const pendingProposals: PendingProposalsPayload = {
+          proposals,
+          folderId: result.selectedFolderId ?? 0,
+          folderName: result.selectedFolderId ? `Folder #${result.selectedFolderId}` : '',
+          ticketRef: jiraTicketId,
+        };
+        this.pendingProposalCache.set(sessionId, {
+          payload: pendingProposals,
+          expiresAt: Date.now() + AiChatService.PROPOSAL_CACHE_TTL_MS,
+          acText: routedContent,
+        });
+        const panelId = `proposal-review-${sessionId}`;
+        yield this.toInterruptEvent('proposal_review', pendingProposals, correlationId, panelId);
+        yield { type: 'flow_state_changed', data: { state: 'PROPOSAL_REVIEW_PENDING', correlationId } };
+        yield { type: 'done', data: { messageId: assistantMsg.id, references, knowledgeReferences: [], pendingProposals } };
+      } else {
+        yield { type: 'done', data: { messageId: assistantMsg.id, references, knowledgeReferences: [] } };
+      }
+    } catch (err: any) {
+      this.logger.error(`Jira pipeline error: ${err.message}`);
+      const reply = `An error occurred while processing ${jiraTicketId}: ${err.message}`;
+      const assistantMsg = await this.messageRepo.save(this.messageRepo.create({
+        sessionId,
+        role: 'assistant',
+        content: reply,
+        references: null,
+        knowledgeReferences: null,
+        promptVersion: PROMPT_VERSION,
+      }));
+      await this.sessionRepo.update(sessionId, { updatedAt: new Date() });
+      yield { type: 'token', data: { text: reply } };
+      yield { type: 'done', data: { messageId: assistantMsg.id, references: [], knowledgeReferences: [] } };
+    }
+  }
+
+  private async *handleCoveragePipelineStream(
+    sessionId: number,
+    userId: number,
+    session: AiChatSession,
+    routedContent: string,
+    correlationId: string,
+    _routeDecision: ParentChatRouteDecision,
+  ): AsyncGenerator<StreamEvent> {
+    const resolved = await this.llmModelCards.resolveForChat(session, userId);
+
+    try {
+      const result = await this.parentChatGraph.runCoveragePipeline({
+        coverageQuery: routedContent,
+        projectId: session.projectId,
+        actorId: userId,
+      });
+
+      const references = (result.references ?? []).map((r: any) => ({
+        id: r.id,
+        refId: r.refId ?? `TC-${r.id}`,
+        title: r.title ?? '',
+        similarity: r.similarity,
+      })) as MessageReference[];
+
+      const summary = result.coverageSummary ?? 'Coverage analysis complete.';
+      const reply = summary;
+
+      const assistantMsg = await this.messageRepo.save(this.messageRepo.create({
+        sessionId,
+        role: 'assistant',
+        content: reply,
+        references: references.length > 0 ? references : null,
+        knowledgeReferences: null,
+        promptVersion: PROMPT_VERSION,
+        usedLlmModelCardId: resolved.snapshot.modelCardId,
+        usedLlmProvider: resolved.snapshot.provider,
+        usedLlmModelCardLabel: resolved.snapshot.displayName,
+      }));
+      await this.sessionRepo.update(sessionId, { updatedAt: new Date() });
+
+      yield { type: 'token', data: { text: reply } };
+      yield { type: 'done', data: { messageId: assistantMsg.id, references, knowledgeReferences: [] } };
+    } catch (err: any) {
+      this.logger.error(`Coverage pipeline error: ${err.message}`);
+      const reply = `An error occurred during coverage analysis: ${err.message}`;
+      const assistantMsg = await this.messageRepo.save(this.messageRepo.create({
+        sessionId,
+        role: 'assistant',
+        content: reply,
+        references: null,
+        knowledgeReferences: null,
+        promptVersion: PROMPT_VERSION,
+      }));
+      await this.sessionRepo.update(sessionId, { updatedAt: new Date() });
+      yield { type: 'token', data: { text: reply } };
+      yield { type: 'done', data: { messageId: assistantMsg.id, references: [], knowledgeReferences: [] } };
+    }
+  }
 
   async *resumeMessageStream(
     sessionId: number,
     userId: number,
     decision: 'approved' | 'rejected',
   ): AsyncGenerator<StreamEvent> {
+    if (!this.chatGraph.isReady) {
+      yield { type: 'error', data: { message: 'AI chat is still initializing' } };
+      return;
+    }
+    if (!(await this.llmModelCards.isChatLlmAvailable())) {
+      yield {
+        type: 'error',
+        data: {
+          message:
+            'AI chat is not configured. Set a platform default model card and provider API keys, or set GOOGLE_API_KEY as a fallback.',
+        },
+      };
+      return;
+    }
+
     const session = await this.sessionRepo.findOne({ where: { id: sessionId } });
     if (!session) { yield { type: 'error', data: { message: 'Session not found' } }; return; }
     if (session.userId !== userId) { yield { type: 'error', data: { message: 'Not your session' } }; return; }
 
+    const resolved = await this.llmModelCards.resolveForChat(session, userId);
+
     let fullReply = '';
     let doneData: Omit<SendMessageResult, 'reply'> | null = null;
 
-    for await (const event of this.chatGraph.resume(sessionId, decision)) {
+    for await (const event of this.chatGraph.resume(sessionId, decision, resolved, userId)) {
       if (event.type === 'token') {
         fullReply += event.data.text;
+        yield event;
+      } else if (event.type === 'thinking') {
         yield event;
       } else if (event.type === 'done') {
         doneData = event.data;
@@ -479,14 +1127,19 @@ export class AiChatService {
 
     if (!doneData) return;
 
+    const guardedResume = this.guardrails.processText(fullReply);
+    const finalReply = guardedResume.text;
     const assistantMsg = await this.messageRepo.save(
       this.messageRepo.create({
         sessionId,
         role: 'assistant',
-        content: fullReply,
+        content: finalReply,
         references: doneData.references?.length ? doneData.references : null,
         knowledgeReferences: doneData.knowledgeReferences?.length ? doneData.knowledgeReferences : null,
         promptVersion: PROMPT_VERSION,
+        usedLlmModelCardId: resolved.snapshot.modelCardId,
+        usedLlmProvider: resolved.snapshot.provider,
+        usedLlmModelCardLabel: resolved.snapshot.displayName,
       }),
     );
 
@@ -560,6 +1213,44 @@ export class AiChatService {
     return ['how to use', 'this page', 'where to click', 'guide me', 'walk me through', 'how do i use'].some((h) => m.includes(h));
   }
 
+  private async extractContextText(
+    buffer: Buffer,
+    mimeType: string,
+    filename: string,
+  ): Promise<string> {
+    const ext = extname(filename).toLowerCase();
+    if (mimeType === 'application/pdf' || ext === '.pdf') {
+      const parsed = await pdfParse(buffer);
+      const text = parsed.text?.trim();
+      if (!text) throw new BadRequestException('PDF file appears empty');
+      return text;
+    }
+    if (
+      mimeType.startsWith('text/')
+      || ext === '.md'
+      || ext === '.markdown'
+      || ext === '.txt'
+    ) {
+      return buffer.toString('utf-8');
+    }
+    if (
+      mimeType === 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
+      || ext === '.docx'
+    ) {
+      const zip = await JSZip.loadAsync(buffer);
+      const xml = await zip.file('word/document.xml')?.async('string');
+      if (!xml) throw new BadRequestException('Invalid DOCX file');
+      const text = xml
+        .replace(/<w:p[^>]*>/g, '\n')
+        .replace(/<[^>]+>/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim();
+      if (!text) throw new BadRequestException('DOCX file appears empty');
+      return text;
+    }
+    throw new BadRequestException('Unsupported file type. Accepted: pdf, docx, md, txt');
+  }
+
   private deduplicateReferences(refs: MessageReference[]): MessageReference[] {
     const map = new Map<number, MessageReference>();
     for (const r of refs) {
@@ -575,6 +1266,7 @@ export class AiChatService {
     id: s.id,
     projectId: s.projectId,
     title: s.title,
+    selectedModelCardId: s.selectedModelCardId ?? null,
     createdAt: s.createdAt,
     updatedAt: s.updatedAt,
   });
@@ -588,6 +1280,9 @@ export class AiChatService {
       knowledgeReferences: m.knowledgeReferences,
       createdAt: m.createdAt,
       feedback: feedbackMap?.get(m.id) ?? null,
+      usedLlmModelCardId: m.usedLlmModelCardId,
+      usedLlmProvider: m.usedLlmProvider,
+      usedLlmModelCardLabel: m.usedLlmModelCardLabel,
     };
   }
 }

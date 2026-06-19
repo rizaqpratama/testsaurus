@@ -17,6 +17,7 @@ import { SyncUserDto } from './dto/sync-user.dto';
 import { UpdateJiraSettingsDto } from './dto/update-jira-settings.dto';
 import { UpdateConfluenceSettingsDto } from './dto/update-confluence-settings.dto';
 import { UpdateCucumberSettingsDto } from './dto/update-cucumber-settings.dto';
+import { UpdateBambooSettingsDto } from './dto/update-bamboo-settings.dto';
 import { SkipAuth } from '../common/decorators/skip-auth.decorator';
 import { AllowNewUser } from '../common/decorators/allow-new-user.decorator';
 import { SuperAdminGuard } from '../common/guards/super-admin.guard';
@@ -59,12 +60,26 @@ export class UsersController {
     return this.service.getMe(req.user.id);
   }
 
+  @Get('users/me/scopes')
+  async getMyScopes(@Req() req: { user: User }): Promise<string[]> {
+    const scopes = await this.service.getUserEffectiveScopes(req.user.id);
+    return [...scopes];
+  }
+
   @Patch('users/me/jira-settings')
   updateJiraSettings(
     @Req() req: { user: User },
     @Body() dto: UpdateJiraSettingsDto,
   ) {
     return this.service.updateJiraSettings(req.user.id, dto);
+  }
+
+  @Patch('users/me/bamboo-settings')
+  updateBambooSettings(
+    @Req() req: { user: User },
+    @Body() dto: UpdateBambooSettingsDto,
+  ) {
+    return this.service.updateBambooSettings(req.user.id, dto);
   }
 
   @Patch('users/me/confluence-settings')

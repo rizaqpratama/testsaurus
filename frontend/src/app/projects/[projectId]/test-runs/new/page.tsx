@@ -2,9 +2,10 @@
 
 import { useEffect, useState } from 'react';
 import { useParams } from 'next/navigation';
-import type { Folder, TestCase } from '@/types';
+import type { Folder, TestCase, TestSuite } from '@/types';
 import { foldersApi } from '@/lib/api/folders';
 import { testCasesApi } from '@/lib/api/test-cases';
+import { testSuitesApi } from '@/lib/api/test-suites';
 import Spinner from '@/components/ui/Spinner';
 import TestRunForm from '@/components/test-runs/TestRunForm';
 
@@ -14,13 +15,15 @@ export default function NewTestRunPage() {
 
   const [folders, setFolders] = useState<Folder[]>([]);
   const [testCases, setTestCases] = useState<TestCase[]>([]);
+  const [testSuites, setTestSuites] = useState<TestSuite[]>([]);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     Promise.all([
       foldersApi.getTree(pid),
       testCasesApi.listByProject(pid, { limit: 1000 }),
-    ]).then(([foldersRes, tcRes]) => {
+      testSuitesApi.list(pid),
+    ]).then(([foldersRes, tcRes, suitesRes]) => {
       // Flatten the folder tree into a flat list for the selector
       const flat: Folder[] = [];
       const flatten = (nodes: Folder[]) => {
@@ -32,6 +35,7 @@ export default function NewTestRunPage() {
       flatten(foldersRes.data);
       setFolders(flat);
       setTestCases(tcRes.data.filter((tc) => !tc.isEmbedded));
+      setTestSuites(suitesRes.data);
     }).finally(() => setLoading(false));
   }, [pid]);
 
@@ -49,7 +53,7 @@ export default function NewTestRunPage() {
           Select the test cases you want to include in this execution cycle.
         </p>
       </div>
-      <TestRunForm projectId={pid} folders={folders} testCases={testCases} />
+      <TestRunForm projectId={pid} folders={folders} testCases={testCases} testSuites={testSuites} />
     </div>
   );
 }

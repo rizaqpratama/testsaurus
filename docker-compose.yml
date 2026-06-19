@@ -1,4 +1,4 @@
-version: '2.1'
+version: "2.1"
 
 services:
   postgres:
@@ -9,8 +9,6 @@ services:
       POSTGRES_DB: ${DB_NAME}
     volumes:
       - postgres_data:/var/lib/postgresql
-    ports:
-      - "5433:5432"
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U ${DB_USERNAME} -d ${DB_NAME}"]
       interval: 10s
@@ -82,14 +80,12 @@ services:
       - backend
     restart: unless-stopped
 
-  docs-site:
+  fumadocs:
     build:
       context: .
-      dockerfile: docs-site/Dockerfile
-    volumes:
-      - ./docs:/app/docs:ro
+      dockerfile: fumadocs/Dockerfile
     ports:
-      - "3005:80"
+      - "${DOCS_PORT}:3006"
     restart: unless-stopped
 
 volumes:

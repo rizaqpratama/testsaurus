@@ -1,0 +1,152 @@
+version: "3.9"
+
+services:
+  postgres:
+    image: pgvector/pgvector:0.8.2-pg18-trixie
+    environment:
+      POSTGRES_USER: testsaurus_e2e
+      POSTGRES_PASSWORD: testsaurus_e2e
+      POSTGRES_DB: testsaurus_e2e
+    ports:
+      - "35432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U testsaurus_e2e -d testsaurus_e2e"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  minio:
+    image: minio/minio:RELEASE.2026-05-24T17-08-30Z
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: testsaurus
+      MINIO_ROOT_PASSWORD: testsaurus123
+    ports:
+      - "3902:9000"
+      - "3903:9001"
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:9000/minio/health/live > /dev/null"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  fake-auth:
+    image: node:24-alpine
+    working_dir: /app
+    command:
+      - sh
+      - -c
+      - >
+        node -e "const http=require('http');
+        const body=JSON.stringify({issuer:'http://fake-auth:3900/',jwks_uri:'http://fake-auth:3900/.well-known/jwks.json',authorization_endpoint:'http://fake-auth:3900/authorize',token_endpoint:'http://fake-auth:3900/oauth/token'});
+        const jwks=JSON.stringify({keys:[]});
+        http.createServer((req,res)=>{const path=req.url||'/';
+        if(path==='/.well-known/openid-configuration'){res.writeHead(200,{'content-type':'application/json'});res.end(body);return;}
+        if(path==='/.well-known/jwks.json'){res.writeHead(200,{'content-type':'application/json'});res.end(jwks);return;}
+        if(path==='/health'){res.writeHead(200);res.end('ok');return;}
+        res.writeHead(404);res.end('not found');}).listen(3900,'0.0.0.0');"
+    ports:
+      - "3900:3900"
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:3900/health > /dev/null"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  fake-jira:
+    image: node:24-alpine
+    working_dir: /app
+    command:
+      - sh
+      - -c
+      - >
+        node -e "const http=require('http');
+        http.createServer((req,res)=>{if((req.url||'/')==='/health'){res.writeHead(200);res.end('ok');return;}
+        res.writeHead(200,{'content-type':'application/json'});res.end(JSON.stringify({ok:true,path:req.url||'/'}));}).listen(3901,'0.0.0.0');"
+    ports:
+      - "3901:3901"
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:3901/health > /dev/null"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  backend:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    environment:
+      NODE_ENV: production
+      PORT: 3001
+      FRONTEND_URL: http://127.0.0.1:3300
+      DB_HOST: postgres
+      DB_PORT: 5432
+      DB_USERNAME: testsaurus_e2e
+      DB_PASSWORD: testsaurus_e2e
+      DB_NAME: testsaurus_e2e
+      S3_ENDPOINT: http://minio:9000
+      S3_ACCESS_KEY: testsaurus
+      S3_SECRET_KEY: testsaurus123
+      S3_BUCKET: testsaurus-e2e
+      S3_REGION: us-east-1
+      GOOGLE_API_KEY: e2e-placeholder
+      JIRA_BASE_URL: http://fake-jira:3901
+      JIRA_USER_EMAIL: e2e@example.com
+      JIRA_API_TOKEN: e2e-placeholder
+      CONFLUENCE_BASE_URL: http://fake-jira:3901
+      AUTH0_DOMAIN: fake-auth:3900
+      AUTH0_AUDIENCE: https://testsaurus-e2e-api
+      LANGSMITH_TRACING: ""
+      LANGSMITH_ENDPOINT: ""
+      LANGSMITH_API_KEY: ""
+      LANGSMITH_PROJECT: testsaurus-e2e
+      CUCUMBER_ACCESS_TOKEN: ""
+      CUCUMBER_CLIENT_ID: ""
+      CUCUMBER_UID: ""
+      LLM_CREDENTIALS_ENCRYPTION_KEY: testsaurus-e2e
+      OPENAI_API_KEY: ""
+      ANTHROPIC_API_KEY: ""
+      ZHIPUAI_API_KEY: ""
+      GLM_OPENAI_COMPAT_API_KEY: ""
+      OLLAMA_BASE_URL: ""
+    ports:
+      - "3301:3001"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      minio:
+        condition: service_healthy
+      fake-auth:
+        condition: service_healthy
+      fake-jira:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:3001/api/v1/health > /dev/null"]
+      interval: 10s
+      timeout: 5s
+      retries: 20
+
+  frontend:
+    build:
+      context: .
+      dockerfile: frontend/Dockerfile
+      args:
+        NEXT_PUBLIC_API_URL: http://127.0.0.1:3301/api/v1
+    environment:
+      PORT: 3000
+      APP_BASE_URL: http://127.0.0.1:3300
+      AUTH0_DOMAIN: fake-auth:3900
+      AUTH0_AUDIENCE: https://testsaurus-e2e-api
+      AUTH0_CLIENT_ID: e2e-client-id
+      AUTH0_CLIENT_SECRET: e2e-client-secret
+      AUTH0_SECRET: 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
+    ports:
+      - "3300:3000"
+    depends_on:
+      backend:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:3000 > /dev/null"]
+      interval: 10s
+      timeout: 5s
+      retries: 20

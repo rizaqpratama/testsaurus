@@ -247,6 +247,8 @@ export default function FolderDetail({ folder, testCases, projectId, onFolderUpd
   const [importing, setImporting] = useState(false);
   const [importResult, setImportResult] = useState<{ created: number; backgroundUpdated: boolean } | null>(null);
   const [actionsOpen, setActionsOpen] = useState(false);
+  const [importPickerOpen, setImportPickerOpen] = useState(false);
+  const [dragOverImport, setDragOverImport] = useState(false);
   const [importDialogOpen, setImportDialogOpen] = useState(false);
   const [importError, setImportError] = useState<string | null>(null);
   const [actors, setActors] = useState<EntityActors | null>(null);
@@ -279,12 +281,17 @@ export default function FolderDetail({ folder, testCases, projectId, onFolderUpd
     return () => document.removeEventListener('mousedown', handle);
   }, [actionsOpen]);
 
-  const handleImport = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
+  const importFeatureFile = async (file: File) => {
     if (!file) return;
+    if (!file.name.toLowerCase().endsWith('.feature')) {
+      setImportError('Only .feature files are supported.');
+      return;
+    }
     if (importRef.current) importRef.current.value = '';
 
     setImporting(true);
+    setImportPickerOpen(false);
+    setDragOverImport(false);
     setImportResult(null);
     setImportError(null);
 
@@ -310,6 +317,12 @@ export default function FolderDetail({ folder, testCases, projectId, onFolderUpd
     } finally {
       setImporting(false);
     }
+  };
+
+  const handleImport = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    await importFeatureFile(file);
   };
 
   return (
@@ -392,7 +405,11 @@ export default function FolderDetail({ folder, testCases, projectId, onFolderUpd
                 <button
                   type="button"
                   className="w-full flex items-center gap-2 px-3 py-1.5 text-sm text-[var(--muted-foreground)] hover:bg-[var(--secondary)] dark:hover:bg-[var(--background)] hover:text-[var(--foreground)] text-left"
-                  onClick={() => { setActionsOpen(false); importRef.current?.click(); }}
+                  onClick={() => {
+                    setActionsOpen(false);
+                    setImportError(null);
+                    setImportPickerOpen(true);
+                  }}
                   disabled={importing}
                 >
                   <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -403,7 +420,6 @@ export default function FolderDetail({ folder, testCases, projectId, onFolderUpd
               </div>
             )}
           </div>
-          <input ref={importRef} type="file" accept=".feature" className="hidden" onChange={handleImport} />
           <Link href={`/projects/${projectId}/test-cases/new?folderId=${folder.id}`}>
             <Button size="sm" variant="cta">
               <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -621,6 +637,65 @@ export default function FolderDetail({ folder, testCases, projectId, onFolderUpd
         projectId={projectId}
         excludeFolderId={folder.id}
       />
+
+      <Modal
+        open={importPickerOpen}
+        onClose={() => {
+          if (importing) return;
+          setImportPickerOpen(false);
+          setDragOverImport(false);
+        }}
+        title="Import .feature file"
+        size="md"
+      >
+        <div className="flex flex-col gap-4">
+          <input ref={importRef} type="file" accept=".feature" className="hidden" onChange={handleImport} />
+          <div
+            onDragOver={(e) => {
+              e.preventDefault();
+              setDragOverImport(true);
+            }}
+            onDragLeave={() => setDragOverImport(false)}
+            onDrop={(e) => {
+              e.preventDefault();
+              setDragOverImport(false);
+              const file = e.dataTransfer.files?.[0];
+              if (file) {
+                void importFeatureFile(file);
+              }
+            }}
+            className={`rounded-[var(--rounded-md)] border-2 border-dashed p-6 text-center transition-colors ${
+              dragOverImport
+                ? 'border-[var(--ring)] bg-[var(--surface-300)]'
+                : 'border-[var(--hairline)] bg-[var(--canvas-soft)]'
+            }`}
+          >
+            <p className="text-sm text-[var(--foreground)]">Drop a `.feature` file here</p>
+            <p className="mt-1 text-xs text-[var(--muted-foreground)]">or use Browse to pick one from your computer</p>
+            <div className="mt-4">
+              <Button type="button" variant="outline" size="sm" onClick={() => importRef.current?.click()} disabled={importing}>
+                Browse
+              </Button>
+            </div>
+          </div>
+          {importing && (
+            <p className="text-sm text-[var(--muted-foreground)]">Importing file...</p>
+          )}
+          <div className="flex items-center justify-end gap-2">
+            <Button
+              type="button"
+              variant="secondary"
+              onClick={() => {
+                setImportPickerOpen(false);
+                setDragOverImport(false);
+              }}
+              disabled={importing}
+            >
+              Close
+            </Button>
+          </div>
+        </div>
+      </Modal>
 
       <Modal
         open={importDialogOpen && importResult !== null}

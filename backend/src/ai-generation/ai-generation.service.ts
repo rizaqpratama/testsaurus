@@ -1,15 +1,15 @@
 import { Injectable, Logger, OnModuleInit, ServiceUnavailableException } from '@nestjs/common';
-import { ConfigService } from '@nestjs/config';
-import { ChatGoogleGenerativeAI } from '@langchain/google-genai';
 import { EmbeddingService } from '../embedding/embedding.service';
 import { JiraService } from '../jira/jira.service';
 import { GenerationProfilesService } from '../generation-profiles/generation-profiles.service';
 import { ProductKnowledgeService } from '../product-knowledge/product-knowledge.service';
 import { TestCasesService } from '../test-cases/test-cases.service';
 import { FoldersService } from '../folders/folders.service';
-import { buildGenerationGraph, buildRefinementGraph } from './graph/generation-graph';
+import { buildGenerationGraph, buildRefinementGraph, GenerationGraphServices } from './graph/generation-graph';
 import type { GenerationState } from './graph/generation-state';
 import type { RawProposal } from './graph/gherkin-utils';
+import { LlmModelCardsService } from '../llm-model-cards/llm-model-cards.service';
+import { LlmChatModelFactory } from '../llm-model-cards/llm-chat-model.factory';
 
 export interface ProposedTestCase {
   title: string;
@@ -18,61 +18,71 @@ export interface ProposedTestCase {
   similarExisting: { id: number; refId: string; title: string; similarity: number }[];
 }
 
-const MODEL = 'gemini-3.1-flash-lite';
-
 @Injectable()
 export class AiGenerationService implements OnModuleInit {
   private readonly logger = new Logger(AiGenerationService.name);
-  private llm: ChatGoogleGenerativeAI | null = null;
   private generationGraph!: ReturnType<typeof buildGenerationGraph>;
   private refinementGraph!: ReturnType<typeof buildRefinementGraph>;
 
   constructor(
-    private readonly config: ConfigService,
     private readonly embeddingService: EmbeddingService,
     private readonly jiraService: JiraService,
     private readonly profilesService: GenerationProfilesService,
     private readonly knowledgeService: ProductKnowledgeService,
     private readonly testCasesService: TestCasesService,
     private readonly foldersService: FoldersService,
+    private readonly llmModelCards: LlmModelCardsService,
+    private readonly llmFactory: LlmChatModelFactory,
   ) {}
 
   onModuleInit() {
-    const apiKey = this.config.get<string>('GOOGLE_API_KEY');
-    if (!apiKey) return;
-
-    this.llm = new ChatGoogleGenerativeAI({ model: MODEL, apiKey });
-    const graphServices = {
+    const graphServices: GenerationGraphServices = {
       embeddingService: this.embeddingService,
       knowledgeService: this.knowledgeService,
       foldersService: this.foldersService,
       profilesService: this.profilesService,
-      llm: this.llm,
+      resolveLlm: async (state: GenerationState) => {
+        const resolved = await this.llmModelCards.resolveForGeneration(state.actorUserId, state.modelCardId);
+        return resolved.useFallbackGemini
+          ? this.llmFactory.createFallbackGemini()
+          : this.llmFactory.createChatModel(resolved.card!, state.actorUserId);
+      },
     };
     this.generationGraph = buildGenerationGraph(graphServices);
     this.refinementGraph = buildRefinementGraph(graphServices);
   }
 
+  /** Graphs are compiled at startup; availability depends on platform cards or GOOGLE_API_KEY. */
   get isEnabled(): boolean {
-    return this.llm !== null;
+    return !!this.generationGraph;
+  }
+
+  private async assertLlmAvailable(): Promise<void> {
+    if (!(await this.llmModelCards.isChatLlmAvailable())) {
+      throw new ServiceUnavailableException(
+        'AI generation is not configured. Set a platform default model card and provider API keys, or set GOOGLE_API_KEY as a fallback.',
+      );
+    }
   }
 
   async generateFromAC(params: {
     projectId: number;
+    userId: number;
     acText: string;
     ticketRef?: string;
     profileId?: number;
     folderId?: number;
+    modelCardId?: number;
   }): Promise<{ proposals: ProposedTestCase[]; suggestedBackground: string | null }> {
-    if (!this.isEnabled) {
-      throw new ServiceUnavailableException('AI generation not available — GOOGLE_API_KEY not set');
-    }
+    await this.assertLlmAvailable();
 
-    const { projectId, acText, profileId, folderId } = params;
+    const { projectId, userId, acText, profileId, folderId, modelCardId } = params;
     const [profileContent, folderBackground] = await this.fetchProfileAndFolder(profileId, folderId);
 
     const input: Partial<GenerationState> = {
       projectId,
+      actorUserId: userId,
+      modelCardId,
       acText,
       profileContent,
       folderBackground,
@@ -92,31 +102,35 @@ export class AiGenerationService implements OnModuleInit {
 
   async generateFromJira(params: {
     projectId: number;
+    userId: number;
     ticketId: string;
     profileId?: number;
+    modelCardId?: number;
     jiraCreds?: { token: string; baseUrl: string; userEmail?: string };
   }): Promise<{ ticket: { id: string; summary: string; acceptanceCriteria: string | null; url: string }; proposals: ProposedTestCase[]; suggestedBackground: string | null }> {
     const ticket = await this.jiraService.getTicket(params.ticketId, params.jiraCreds);
     const acText = ticket.acceptanceCriteria || ticket.summary;
     const { proposals, suggestedBackground } = await this.generateFromAC({
       projectId: params.projectId,
+      userId: params.userId,
       acText,
       ticketRef: params.ticketId,
       profileId: params.profileId,
+      modelCardId: params.modelCardId,
     });
     return { ticket, proposals, suggestedBackground };
   }
 
   async generateProfileSuggestion(params: {
     projectId: number;
+    userId: number;
     prompt: string;
     folderId?: number;
+    modelCardId?: number;
   }): Promise<string> {
-    if (!this.isEnabled) {
-      throw new ServiceUnavailableException('AI services not available — GOOGLE_API_KEY not set');
-    }
+    await this.assertLlmAvailable();
 
-    const { prompt, folderId } = params;
+    const { prompt, folderId, userId, modelCardId } = params;
     let patternContext = '';
 
     if (folderId) {
@@ -147,7 +161,12 @@ Generate guidelines based on the following user intent:
 Return ONLY the plain-text guidelines with no markdown fences, no introduction, and no explanation.`;
 
     try {
-      const response = await this.llm!.invoke(systemPrompt);
+      const resolved = await this.llmModelCards.resolveForGeneration(userId, modelCardId);
+      const llm = resolved.useFallbackGemini
+        ? this.llmFactory.createFallbackGemini()
+        : this.llmFactory.createChatModel(resolved.card!, userId);
+      // Prevent nested suggestion model output from leaking into outer chat stream callbacks.
+      const response = await llm.invoke(systemPrompt, { callbacks: [] });
       return typeof response.content === 'string' ? response.content : '';
     } catch (err: any) {
       this.logger.error(`Profile suggestion error: ${err.message}`);
@@ -157,17 +176,17 @@ Return ONLY the plain-text guidelines with no markdown fences, no introduction, 
 
   async refineProposals(params: {
     projectId: number;
+    userId: number;
     acText: string;
     feedback: string;
     existingProposals: ProposedTestCase[];
     folderId?: number;
     profileId?: number;
+    modelCardId?: number;
   }): Promise<{ proposals: ProposedTestCase[]; suggestedBackground: string | null }> {
-    if (!this.isEnabled) {
-      throw new ServiceUnavailableException('AI generation not available — GOOGLE_API_KEY not set');
-    }
+    await this.assertLlmAvailable();
 
-    const { projectId, acText, feedback, existingProposals, folderId, profileId } = params;
+    const { projectId, userId, acText, feedback, existingProposals, folderId, profileId, modelCardId } = params;
     const [profileContent, folderBackground] = await this.fetchProfileAndFolder(profileId, folderId);
 
     const existingAsRaw: RawProposal[] = existingProposals.map(({ title, content, priority }) => ({
@@ -178,6 +197,8 @@ Return ONLY the plain-text guidelines with no markdown fences, no introduction, 
 
     const input: Partial<GenerationState> = {
       projectId,
+      actorUserId: userId,
+      modelCardId,
       acText,
       feedback,
       existingProposals: existingAsRaw,

@@ -19,6 +19,7 @@ const mockUser = (overrides: Partial<User> = {}): User =>
     picture: null,
     jiraToken: null,
     jiraBaseUrl: null,
+    bambooToken: null,
     confluenceToken: null,
     confluenceBaseUrl: null,
     confluenceEmail: null,
@@ -42,33 +43,33 @@ describe('UsersService', () => {
   let userRepo: any;
   let memberRepo: any;
   let dataSource: any;
-  let cache: { get: jest.Mock; set: jest.Mock; del: jest.Mock };
+  let cache: { get: vi.Mock; set: vi.Mock; del: vi.Mock };
 
   beforeEach(async () => {
     userRepo = {
-      findOne: jest.fn(),
-      find: jest.fn(),
-      count: jest.fn(),
-      save: jest.fn(),
-      remove: jest.fn(),
-      create: jest.fn((d) => d),
-      createQueryBuilder: jest.fn(() => ({
-        addSelect: jest.fn().mockReturnThis(),
-        where: jest.fn().mockReturnThis(),
-        getOne: jest.fn(),
+      findOne: vi.fn(),
+      find: vi.fn(),
+      count: vi.fn(),
+      save: vi.fn(),
+      remove: vi.fn(),
+      create: vi.fn((d) => d),
+      createQueryBuilder: vi.fn(() => ({
+        addSelect: vi.fn().mockReturnThis(),
+        where: vi.fn().mockReturnThis(),
+        getOne: vi.fn(),
       })),
     };
     memberRepo = {
-      findOne: jest.fn(),
-      find: jest.fn(),
-      save: jest.fn(),
-      remove: jest.fn(),
-      create: jest.fn((d) => d),
-      createQueryBuilder: jest.fn(),
+      findOne: vi.fn(),
+      find: vi.fn(),
+      save: vi.fn(),
+      remove: vi.fn(),
+      create: vi.fn((d) => d),
+      createQueryBuilder: vi.fn(),
     };
-    const roleRepo = { findByIds: jest.fn().mockResolvedValue([]) };
-    dataSource = { getRepository: jest.fn() };
-    cache = { get: jest.fn().mockResolvedValue(null), set: jest.fn().mockResolvedValue(undefined), del: jest.fn().mockResolvedValue(undefined) };
+    const roleRepo = { findByIds: vi.fn().mockResolvedValue([]) };
+    dataSource = { getRepository: vi.fn() };
+    cache = { get: vi.fn().mockResolvedValue(null), set: vi.fn().mockResolvedValue(undefined), del: vi.fn().mockResolvedValue(undefined) };
 
     // Use mockImplementation to ensure every call returns the correct repo
     dataSource.getRepository
@@ -79,7 +80,7 @@ describe('UsersService', () => {
         return userRepo;
       });
 
-    const config = { get: jest.fn().mockReturnValue(undefined) };
+    const config = { get: vi.fn().mockReturnValue(undefined) };
 
     const module: TestingModule = await Test.createTestingModule({
       providers: [
@@ -246,20 +247,35 @@ describe('UsersService', () => {
   describe('getMe()', () => {
     it('returns user profile without tokens', async () => {
       const qb = {
-        addSelect: jest.fn().mockReturnThis(),
-        where: jest.fn().mockReturnThis(),
-        getOne: jest.fn().mockResolvedValue({ ...mockUser(), jiraToken: 'secret', confluenceToken: 'also-secret' }),
+        addSelect: vi.fn().mockReturnThis(),
+        where: vi.fn().mockReturnThis(),
+        getOne: vi.fn().mockResolvedValue({ ...mockUser(), jiraToken: 'secret', confluenceToken: 'also-secret' }),
       };
       userRepo.createQueryBuilder.mockReturnValue(qb);
 
       const result = await service.getMe(5);
 
       expect(result.hasJiraToken).toBe(true);
+      expect(result.hasBambooToken).toBe(false);
       expect((result as any).jiraToken).toBeUndefined();
     });
 
+    it('returns hasBambooToken without exposing bambooToken', async () => {
+      const qb = {
+        addSelect: vi.fn().mockReturnThis(),
+        where: vi.fn().mockReturnThis(),
+        getOne: vi.fn().mockResolvedValue({ ...mockUser(), bambooToken: 'secret-bamboo' }),
+      };
+      userRepo.createQueryBuilder.mockReturnValue(qb);
+
+      const result = await service.getMe(5);
+
+      expect(result.hasBambooToken).toBe(true);
+      expect((result as any).bambooToken).toBeUndefined();
+    });
+
     it('throws NotFoundException when user not found', async () => {
-      const qb = { addSelect: jest.fn().mockReturnThis(), where: jest.fn().mockReturnThis(), getOne: jest.fn().mockResolvedValue(null) };
+      const qb = { addSelect: vi.fn().mockReturnThis(), where: vi.fn().mockReturnThis(), getOne: vi.fn().mockResolvedValue(null) };
       userRepo.createQueryBuilder.mockReturnValue(qb);
 
       await expect(service.getMe(999)).rejects.toThrow(NotFoundException);
@@ -290,6 +306,74 @@ describe('UsersService', () => {
       userRepo.findOne.mockResolvedValue(null);
 
       await expect(service.updateJiraSettings(999, {})).rejects.toThrow(NotFoundException);
+    });
+  });
+
+  describe('updateBambooSettings()', () => {
+    it('stores trimmed token', async () => {
+      userRepo.findOne.mockResolvedValue(mockUser());
+      userRepo.save.mockImplementation((u) => Promise.resolve(u));
+
+      const result = await service.updateBambooSettings(5, { bambooToken: '  my-bamboo-token  ' });
+
+      expect(result.hasBambooToken).toBe(true);
+    });
+
+    it('stores null when token is empty string', async () => {
+      userRepo.findOne.mockResolvedValue(mockUser());
+      userRepo.save.mockImplementation((u) => Promise.resolve(u));
+
+      const result = await service.updateBambooSettings(5, { bambooToken: '' });
+
+      expect(result.hasBambooToken).toBe(false);
+    });
+
+    it('throws NotFoundException when user not found', async () => {
+      userRepo.findOne.mockResolvedValue(null);
+
+      await expect(service.updateBambooSettings(999, {})).rejects.toThrow(NotFoundException);
+    });
+  });
+
+  describe('resolveBambooCredentials()', () => {
+    it('throws when BAMBOO_BASE_URL is not configured', async () => {
+      const qb = {
+        addSelect: vi.fn().mockReturnThis(),
+        where: vi.fn().mockReturnThis(),
+        getOne: vi.fn().mockResolvedValue({ ...mockUser(), bambooToken: 'pat' }),
+      };
+      userRepo.createQueryBuilder.mockReturnValue(qb);
+
+      await expect(service.resolveBambooCredentials(5)).rejects.toThrow('Bamboo is not configured by administrator.');
+    });
+
+    it('throws when user bamboo token is missing', async () => {
+      const qb = {
+        addSelect: vi.fn().mockReturnThis(),
+        where: vi.fn().mockReturnThis(),
+        getOne: vi.fn().mockResolvedValue({ ...mockUser(), bambooToken: null }),
+      };
+      userRepo.createQueryBuilder.mockReturnValue(qb);
+      const configInstance = (service as any).config;
+      configInstance.get = vi.fn().mockReturnValue('https://bamboo.example.com');
+
+      await expect(service.resolveBambooCredentials(5)).rejects.toThrow('Set Bamboo token in Settings -> Integrations.');
+    });
+
+    it('returns base URL and token when both are present', async () => {
+      const qb = {
+        addSelect: vi.fn().mockReturnThis(),
+        where: vi.fn().mockReturnThis(),
+        getOne: vi.fn().mockResolvedValue({ ...mockUser(), bambooToken: '  pat-1  ' }),
+      };
+      userRepo.createQueryBuilder.mockReturnValue(qb);
+      const configInstance = (service as any).config;
+      configInstance.get = vi.fn().mockReturnValue('https://bamboo.example.com');
+
+      await expect(service.resolveBambooCredentials(5)).resolves.toEqual({
+        baseUrl: 'https://bamboo.example.com',
+        token: 'pat-1',
+      });
     });
   });
 

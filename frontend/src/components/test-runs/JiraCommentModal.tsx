@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import type { TestRunItem, StepStatus } from '@/types';
+import type { TestRunItem, StepStatus, SnapshotStep } from '@/types';
 import { testRunsApi } from '@/lib/api/test-runs';
 import { parseStepsWithTables } from '@/lib/gherkin';
 
@@ -19,16 +19,34 @@ function parseStepStatuses(raw: string | null): StepStatus[] {
   try { return JSON.parse(raw) as StepStatus[]; } catch { return []; }
 }
 
+function extractSnapshotContent(snapshotSteps: unknown): string {
+  if (!snapshotSteps) return '';
+  if (typeof snapshotSteps === 'string') return snapshotSteps;
+  if (typeof snapshotSteps === 'object') {
+    const candidate = snapshotSteps as { rawContent?: unknown };
+    if (typeof candidate.rawContent === 'string') return candidate.rawContent;
+  }
+  return '';
+}
+
 function buildPreviewText(item: TestRunItem): string {
   const tc = item.testCase;
   const refId = tc?.refId ?? '';
-  const title = tc?.title ?? '';
+  const title = item.snapshotTitle ?? tc?.title ?? '';
   const lines: string[] = [];
 
   lines.push(`${refId} — ${title}`);
   lines.push(`Status: ${item.executionStatus.toUpperCase()}`);
 
-  const steps = tc?.content ? parseStepsWithTables(tc.content) : [];
+  const hasSnapshotStepsList = item.snapshotStepsList && item.snapshotStepsList.length > 0;
+  const stepsFromList = hasSnapshotStepsList
+    ? (item.snapshotStepsList as SnapshotStep[]).map((s) => ({ text: s.text, table: s.table, docString: s.docString }))
+    : [];
+
+  const content = !hasSnapshotStepsList ? (extractSnapshotContent(item.snapshotSteps) || tc?.content || '') : '';
+  const stepsFromContent = content ? parseStepsWithTables(content) : [];
+  const steps = hasSnapshotStepsList ? stepsFromList : stepsFromContent;
+
   if (steps.length > 0) {
     lines.push('');
     lines.push('Steps:');

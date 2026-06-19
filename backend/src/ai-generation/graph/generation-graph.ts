@@ -1,10 +1,11 @@
 import { Logger } from '@nestjs/common';
 import { StateGraph, START, END } from '@langchain/langgraph';
-import { ChatGoogleGenerativeAI } from '@langchain/google-genai';
+import type { BaseChatModel } from '@langchain/core/language_models/chat_models';
 import { EmbeddingService } from '../../embedding/embedding.service';
 import { ProductKnowledgeService } from '../../product-knowledge/product-knowledge.service';
 import { FoldersService } from '../../folders/folders.service';
 import { GenerationProfilesService } from '../../generation-profiles/generation-profiles.service';
+import { summarizeLlmError } from '../../llm-model-cards/llm-error-logging';
 import { GenerationAnnotation, GenerationState } from './generation-state';
 import {
   validateGherkin,
@@ -22,7 +23,7 @@ export interface GenerationGraphServices {
   knowledgeService: ProductKnowledgeService;
   foldersService: FoldersService;
   profilesService: GenerationProfilesService;
-  llm: ChatGoogleGenerativeAI;
+  resolveLlm: (state: GenerationState) => Promise<BaseChatModel>;
 }
 
 const logger = new Logger('GenerationGraph');
@@ -31,7 +32,7 @@ function buildGraph(
   services: GenerationGraphServices,
   promptBuilder: (state: GenerationState) => string,
 ) {
-  const { embeddingService, knowledgeService, llm } = services;
+  const { embeddingService, knowledgeService, resolveLlm } = services;
 
   async function fetchContext(state: GenerationState): Promise<Partial<GenerationState>> {
     const [similar, knowledgeChunks] = await Promise.all([
@@ -53,8 +54,26 @@ function buildGraph(
   }
 
   async function generate(state: GenerationState): Promise<Partial<GenerationState>> {
+    const llm = await resolveLlm(state);
     const prompt = promptBuilder(state);
-    const response = await llm.invoke(prompt);
+    let response;
+    try {
+      // Prevent nested generation model output from leaking into outer chat stream callbacks.
+      response = await llm.invoke(prompt, { callbacks: [] });
+    } catch (error) {
+      logger.error(
+        `LLM generation invoke failed: ${JSON.stringify({
+          context: {
+            actorUserId: state.actorUserId,
+            projectId: state.projectId,
+            modelCardId: state.modelCardId ?? null,
+          },
+          projectId: state.projectId,
+          summary: summarizeLlmError(error),
+        })}`,
+      );
+      throw error;
+    }
     const rawText = typeof response.content === 'string' ? response.content : '';
 
     const rawProposed = parseProposed(rawText);
@@ -73,6 +92,7 @@ function buildGraph(
   }
 
   async function validateAndRepair(state: GenerationState): Promise<Partial<GenerationState>> {
+    const llm = await resolveLlm(state);
     const validated: ProposedTestCase[] = [];
 
     for (const tc of state.proposals) {

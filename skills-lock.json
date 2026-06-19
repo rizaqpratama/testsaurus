@@ -1,10 +1,34 @@
 {
   "version": 1,
   "skills": {
+    "curl-to-postman": {
+      "source": "rizaqpratama/postman-skills",
+      "sourceType": "github",
+      "skillPath": "skills/curl-to-postman/SKILL.md",
+      "computedHash": "9914976e4fcc72953df726a90614e2c84fd478913b2d96cba146e0d6901b90ff"
+    },
+    "next-best-practices": {
+      "source": "vercel-labs/next-skills",
+      "sourceType": "github",
+      "skillPath": "skills/next-best-practices/SKILL.md",
+      "computedHash": "f4678aef4ffc10a5ea64a91e57abe5a5081af813b06d58d565caf3e8ef56e26c"
+    },
+    "postman-to-api": {
+      "source": "rizaqpratama/postman-skills",
+      "sourceType": "github",
+      "skillPath": "skills/postman-to-api/SKILL.md",
+      "computedHash": "4f68b958c00582239108a85e5c9ce51dc8cddb0939851ea9f499433a238736ac"
+    },
     "shadcn": {
       "source": "shadcn/ui",
       "sourceType": "github",
       "computedHash": "1d61d915437a447176ad9f1d7141f22b163265e64f9fac50267264674068099f"
+    },
+    "web-design-guidelines": {
+      "source": "vercel-labs/agent-skills",
+      "sourceType": "github",
+      "skillPath": "skills/web-design-guidelines/SKILL.md",
+      "computedHash": "f3bc47f890f42a44db1007ab390709ec368e4b8c089baee6b0007182236ac474"
     }
   }
 }

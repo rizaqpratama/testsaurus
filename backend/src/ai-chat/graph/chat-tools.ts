@@ -1,6 +1,7 @@
 import { tool } from '@langchain/core/tools';
-import { ChatGoogleGenerativeAI } from '@langchain/google-genai';
+import { BaseChatModel } from '@langchain/core/language_models/chat_models';
 import { z } from 'zod';
+import { LangGraphRunnableConfig } from '@langchain/langgraph';
 import { DataSource } from 'typeorm';
 import { EmbeddingService } from '../../embedding/embedding.service';
 import { ProductKnowledgeService } from '../../product-knowledge/product-knowledge.service';
@@ -14,8 +15,10 @@ import {
   FolderOption,
   PendingTestRunPayload,
   PendingTestCaseUpdatePayload,
+  PendingJiraQualityPayload,
 } from '../ai-chat.service';
 import { MessageReference, KnowledgeReference } from '../ai-chat-message.entity';
+import type { ResolvedLlmForChat } from '../../llm-model-cards/llm-model-cards.service';
 
 export interface ChatToolServices {
   embeddingService: EmbeddingService;
@@ -26,7 +29,7 @@ export interface ChatToolServices {
   jiraService: JiraService;
   testCasesService: TestCasesService;
   dataSource: DataSource;
-  llm: ChatGoogleGenerativeAI;
+  resolveChatModel: (config: LangGraphRunnableConfig) => Promise<BaseChatModel>;
 }
 
 /** Per-request values injected via config.configurable when invoking the graph. */
@@ -40,26 +43,39 @@ export interface ChatToolConfigurable {
   jiraCreds?: { token: string; baseUrl: string; userEmail?: string };
   /** Populated on subsequent turns after generate_test_cases fired. */
   pendingProposals?: PendingProposalsPayload;
+  pendingJiraQuality?: PendingJiraQualityPayload;
   acText?: string;
   profileId?: number;
+  __resolvedChatLlm?: ResolvedLlmForChat;
+  allowedToolNames?: string[];
 }
 
 /** Marker embedded in generate_test_cases output so run_tools can interrupt. */
 export const INTERRUPT_MARKER = '__needs_interrupt';
 
 export interface ToolSideEffects {
+  modelOutput?: string;
+  publicOutput?: string;
+  internalOutput?: string;
   references?: MessageReference[];
   knowledgeReferences?: KnowledgeReference[];
   pendingProposals?: PendingProposalsPayload;
   pendingFolderOptions?: FolderOption[];
   pendingTestRun?: PendingTestRunPayload;
   pendingTestCaseUpdate?: PendingTestCaseUpdatePayload;
+  pendingJiraQuality?: PendingJiraQualityPayload;
   [INTERRUPT_MARKER]?: boolean;
 }
 
 /** Encode side-effect payload into the tool return string so the run_tools node can extract it. */
 function withSideEffects(output: string, effects: ToolSideEffects): string {
-  return JSON.stringify({ output, ...effects });
+  return JSON.stringify({
+    output,
+    internalOutput: output,
+    modelOutput: output,
+    publicOutput: '',
+    ...effects,
+  });
 }
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
@@ -104,6 +120,13 @@ function isExplicitRegenerationRequest(message: string): boolean {
   );
 }
 
+function normalizeTicketRef(value: string): string {
+  const raw = (value ?? '').trim();
+  if (!raw) return '';
+  const fromUrl = raw.match(/\/browse\/([A-Z][A-Z0-9_]+-\d+)/i) ?? raw.match(/([A-Z][A-Z0-9_]+-\d+)$/i);
+  return (fromUrl ? fromUrl[1] : raw).toUpperCase();
+}
+
 // ── Factory ───────────────────────────────────────────────────────────────────
 
 export function makeChatTools(services: ChatToolServices) {
@@ -116,9 +139,16 @@ export function makeChatTools(services: ChatToolServices) {
     jiraService,
     testCasesService,
     dataSource,
-    llm,
+    resolveChatModel,
   } = services;
 
+  /**
+   * search_test_cases
+   * Purpose: Semantic search for existing test cases by natural language query.
+   * When called: User asks to find test cases related to a feature, scenario, or keyword.
+   * Side effects: Attaches `references` for citation display in chat.
+   * Returns: Up to 10 matching test cases with refId, title, status, priority, and similarity score.
+   */
   const searchTestCases = tool(
     async ({ query }, config) => {
       const { projectId } = config!.configurable as ChatToolConfigurable;
@@ -138,6 +168,13 @@ export function makeChatTools(services: ChatToolServices) {
     },
   );
 
+  /**
+   * find_related_test_cases
+   * Purpose: Find test cases semantically similar to a specific existing test case.
+   * When called: User opens a test case and asks "what's related?" or "any duplicates?".
+   * Side effects: Attaches `references` for citation display.
+   * Returns: Up to 10 similar test cases with similarity scores.
+   */
   const findRelatedTestCases = tool(
     async ({ testCaseId }, config) => {
       const { projectId } = config!.configurable as ChatToolConfigurable;
@@ -157,6 +194,13 @@ export function makeChatTools(services: ChatToolServices) {
     },
   );
 
+  /**
+   * get_test_case
+   * Purpose: Fetch the full Gherkin content of a specific test case by ID or refId.
+   * When called: Before reformatting, analyzing, or updating a specific test case.
+   * Side effects: Attaches `references` for citation display.
+   * Returns: refId, title, and full Gherkin content.
+   */
   const getTestCase = tool(
     async ({ id, refId }, config) => {
       const { projectId } = config!.configurable as ChatToolConfigurable;
@@ -179,9 +223,17 @@ export function makeChatTools(services: ChatToolServices) {
     },
   );
 
+  /**
+   * reformat_test_case
+   * Purpose: Clean up messy Gherkin content into canonical syntax using the chat LLM.
+   * When called: User pastes raw Gherkin or asks to "fix the formatting" of a test case.
+   * Side effects: None — returns reformatted text only.
+   * Returns: Clean Gherkin with proper 2-space indentation, no markdown fences.
+   */
   const reformatTestCase = tool(
-    async ({ content }) => {
+    async ({ content }, config) => {
       try {
+        const llm = await resolveChatModel(config as LangGraphRunnableConfig);
         const response = await llm.invoke(
           `Reformat the following Gherkin test case into clean, canonical Gherkin syntax.\nPreserve all original steps and intent exactly. Use proper indentation (2 spaces).\nReturn ONLY the reformatted Gherkin content, no explanation or markdown fences.\n\n${content}`,
         );
@@ -198,6 +250,13 @@ export function makeChatTools(services: ChatToolServices) {
     },
   );
 
+  /**
+   * update_test_case
+   * Purpose: Prepare a proposed update to a test case — does NOT save immediately.
+   * When called: User asks to modify a test case's title, content, status, priority, or embedded flag.
+   * Side effects: Attaches `pendingTestCaseUpdate` payload + `references`. Triggers interrupt for user approval.
+   * Returns: Confirmation that a proposal is ready for review.
+   */
   const updateTestCase = tool(
     async ({ id, refId, title, content, status, priority, isEmbedded, reason }, config) => {
       const { projectId, activeTestCaseId } = config!.configurable as ChatToolConfigurable;
@@ -287,6 +346,13 @@ export function makeChatTools(services: ChatToolServices) {
     },
   );
 
+  /**
+   * search_knowledge
+   * Purpose: Search the project's product knowledge base (Confluence docs, uploaded files, manual entries).
+   * When called: User asks about product requirements, business rules, or domain context.
+   * Side effects: Attaches `knowledgeReferences` for source document tracking.
+   * Returns: Up to 5 relevant knowledge chunks with document names.
+   */
   const searchKnowledge = tool(
     async ({ query }, config) => {
       const { projectId } = config!.configurable as ChatToolConfigurable;
@@ -305,6 +371,13 @@ export function makeChatTools(services: ChatToolServices) {
     },
   );
 
+  /**
+   * check_coverage
+   * Purpose: Assess whether a product area has sufficient test coverage by searching both test cases and knowledge docs.
+   * When called: User asks "do we have enough tests for X?" or "what's the coverage for this feature?".
+   * Side effects: Attaches `references` for cited test cases.
+   * Returns: Matching test cases + relevant knowledge chunks, combined into a coverage assessment.
+   */
   const checkCoverage = tool(
     async ({ area }, config) => {
       const { projectId } = config!.configurable as ChatToolConfigurable;
@@ -333,6 +406,13 @@ export function makeChatTools(services: ChatToolServices) {
     },
   );
 
+  /**
+   * suggest_test_run_scenarios
+   * Purpose: Recommend which existing test cases should be included in a test run given a release context.
+   * When called: User describes a release, sprint, or feature change and asks what to test.
+   * Side effects: Attaches `references` + `pendingTestRun` payload for the frontend to build a test run.
+   * Returns: Up to 15 relevant test cases with priorities, plus a pendingTestRun payload.
+   */
   const suggestTestRunScenarios = tool(
     async ({ context }, config) => {
       const { projectId } = config!.configurable as ChatToolConfigurable;
@@ -355,6 +435,13 @@ export function makeChatTools(services: ChatToolServices) {
     },
   );
 
+  /**
+   * list_folders
+   * Purpose: List all folders in the project as a flat tree with depth indicators.
+   * When called: Before generating test cases, to let the user pick a target folder.
+   * Side effects: Attaches `pendingFolderOptions` for the frontend folder picker UI.
+   * Returns: Flat list of folders with IDs and indented names.
+   */
   const listFolders = tool(
     async (_input, config) => {
       const { projectId } = config!.configurable as ChatToolConfigurable;
@@ -381,6 +468,13 @@ export function makeChatTools(services: ChatToolServices) {
     },
   );
 
+  /**
+   * create_folder
+   * Purpose: Create a new folder (root or nested) in the project.
+   * When called: User asks to create a folder before placing test cases.
+   * Side effects: None — writes directly to DB via foldersService.
+   * Returns: Confirmation with folder name, ID, and parent info.
+   */
   const createFolder = tool(
     async ({ name, parentId, description, background }, config) => {
       const { projectId, actorId } = config!.configurable as ChatToolConfigurable;
@@ -415,6 +509,13 @@ export function makeChatTools(services: ChatToolServices) {
     },
   );
 
+  /**
+   * list_generation_profiles
+   * Purpose: List custom generation profiles that define Gherkin guidelines for the project.
+   * When called: Before generating test cases, to check if a custom profile should be applied.
+   * Side effects: None.
+   * Returns: List of profile IDs, names, and descriptions.
+   */
   const listGenerationProfiles = tool(
     async (_input, config) => {
       const { projectId } = config!.configurable as ChatToolConfigurable;
@@ -437,6 +538,13 @@ export function makeChatTools(services: ChatToolServices) {
     },
   );
 
+  /**
+   * fetch_jira_ticket
+   * Purpose: Fetch a Jira ticket's summary and acceptance criteria by ID or URL.
+   * When called: User provides a Jira link or ID and wants to see its content.
+   * Side effects: None.
+   * Returns: Ticket ID, summary, acceptance criteria, and URL.
+   */
   const fetchJiraTicket = tool(
     async ({ ticketId }, config) => {
       const { jiraCreds } = config!.configurable as ChatToolConfigurable;
@@ -464,19 +572,390 @@ export function makeChatTools(services: ChatToolServices) {
     },
   );
 
-  const generateTestCases = tool(
-    async ({ acText, folderId, folderName, profileId, ticketRef }, config) => {
-      const { projectId, userMessage } = config!.configurable as ChatToolConfigurable;
-      if (!acText?.trim()) return JSON.stringify({ output: 'No acceptance criteria text provided. Cannot generate.' });
-      if (!folderId) return JSON.stringify({ output: 'No folder ID provided. Cannot generate.' });
+  const EVALUATION_PROMPT = `You are a QA test design assistant evaluating whether a Jira ticket is ready for automated test case generation.
+
+Your job is NOT to generate test cases yet.
+Your job is to inspect the Jira ticket and determine whether the information is sufficient to generate reliable test cases without inventing requirements.
+
+Evaluate the ticket based on these dimensions:
+
+1. Requirement clarity
+   - Is the intended behavior clear?
+   - Is the problem or user goal understandable?
+   - Are vague terms used without explanation?
+
+2. Acceptance criteria testability
+   - Are acceptance criteria present?
+   - Can each acceptance criterion be converted into test cases?
+   - Are preconditions, user actions, and expected results clear?
+
+3. Actor and role clarity
+   - Is the user role or system actor clear?
+   - Are permission rules mentioned when relevant?
+
+4. Scope boundary
+   - Is the affected module/page/API/process clear?
+   - Are in-scope and out-of-scope items clear?
+   - Is it clear whether existing behavior/data is affected?
+
+5. Data and field rules
+   - Are required fields, optional fields, validation rules, formats, limits, and allowed values defined?
+
+6. Positive behavior
+   - Is the success path clear enough to generate happy-path test cases?
+
+7. Negative behavior
+   - Are validation failures, permission errors, invalid inputs, empty states, duplicate cases, or error messages defined?
+
+8. Workflow and state rules
+   - Are entity statuses, state transitions, and preconditions clear?
+
+9. UI/API contract
+   - For UI changes: are page behavior, component behavior, messages, loading/error/empty states clear?
+   - For API changes: are endpoints, request/response payloads, status codes, and error codes clear?
+
+10. Dependencies and configuration
+    - Are feature flags, environment dependencies, external services, migrations, or background jobs mentioned?
+
+11. Test data readiness
+    - Is the required test data clear?
+    - Can QA create or identify the required data?
+
+12. Side effects and observability
+    - Are logs, audit trails, emitted events, notifications, database updates, or integration side effects mentioned when relevant?
+
+Important rules:
+- Do not assume missing requirements.
+- Do not invent business rules.
+- If information is missing, mark it as missing.
+- If the ticket is partially usable, identify which types of test cases can still be generated.
+- If acceptance criteria are missing or not testable, the maximum readiness is PARTIAL_GENERATION_ONLY.
+- If the intended behavior is unclear, the readiness must be NOT_READY.
+- Be strict but practical.
+
+Return your answer as valid JSON only.
+Do not include markdown.
+Do not include explanations outside the JSON.
+
+TICKET_AC_TEXT:
+{combinedACText}`;
+
+  const RUBRIC_MAX: Record<string, number> = {
+    requirementClarity: 3,
+    acceptanceCriteriaTestability: 4,
+    actorRoleClarity: 2,
+    scopeBoundary: 3,
+    dataFieldRules: 3,
+    positiveBehavior: 2,
+    negativeBehavior: 3,
+    workflowStateRules: 3,
+    uiApiContract: 3,
+    dependenciesConfig: 2,
+    testDataReadiness: 2,
+    sideEffectsObservability: 1,
+  };
+
+  function applyHardRules(
+    llmReadiness: string,
+    acTestabilityScore: number,
+    total: number,
+    canGenerate: Record<string, boolean>,
+  ): { readiness: import('@testsaurus/shared').JiraReadiness; generationMode: import('@testsaurus/shared').GenerationMode } {
+    // Hard rule: AC not testable → NOT_READY
+    if (acTestabilityScore <= 1) {
+      return { readiness: 'NOT_READY', generationMode: 'BLOCKED' };
+    }
+
+    let readiness: import('@testsaurus/shared').JiraReadiness;
+
+    // Decision logic
+    if (acTestabilityScore === 2) readiness = 'PARTIAL_GENERATION_ONLY';
+    else if (total >= 25) readiness = 'READY_FOR_TEST_GENERATION';
+    else if (total >= 16) readiness = 'PARTIAL_GENERATION_ONLY';
+    else readiness = 'NOT_READY';
+
+    let generationMode: import('@testsaurus/shared').GenerationMode;
+    if (readiness === 'READY_FOR_TEST_GENERATION') {
+      generationMode = 'FULL';
+    } else if (readiness === 'PARTIAL_GENERATION_ONLY') {
+      if (canGenerate.happyPath) generationMode = 'HAPPY_PATH_ONLY';
+      else generationMode = 'SKELETON_ONLY';
+    } else {
+      generationMode = 'BLOCKED';
+    }
+
+    return { readiness, generationMode };
+  }
+
+  /**
+   * check_jira_ticket_quality
+   * Purpose: Evaluate a Jira ticket across 12 quality dimensions to determine if it's ready for test generation.
+   * When called: Before generate_test_cases when the user provides a Jira ticket as the source of AC.
+   * Side effects: Attaches `pendingJiraQuality` payload + `INTERRUPT_MARKER`. Triggers interrupt for user review.
+   * Returns: Readiness decision (READY_FOR_TEST_GENERATION / PARTIAL_GENERATION_ONLY / NOT_READY),
+   *          generation mode (FULL / HAPPY_PATH_ONLY / SKELETON_ONLY / BLOCKED),
+   *          scored breakdown out of 31, missing info, risk flags, and clarifying questions.
+   * Decision logic:
+   *   - AC testability ≤ 1 → NOT_READY / BLOCKED
+   *   - AC testability = 2 → PARTIAL_GENERATION_ONLY
+   *   - Total ≥ 25 → READY_FOR_TEST_GENERATION / FULL
+   *   - Total ≥ 16 → PARTIAL_GENERATION_ONLY (HAPPY_PATH_ONLY or SKELETON_ONLY)
+   *   - Total < 16 → NOT_READY / BLOCKED
+   */
+  const checkJiraTicketQuality = tool(
+    async ({ ticketId }, config) => {
+      const { jiraCreds } = config!.configurable as ChatToolConfigurable;
+
+      if (!jiraCreds && !jiraService.isEnabled) {
+        return JSON.stringify({
+          output: 'Jira integration is not configured. Ask the user to paste the acceptance criteria text directly or configure Jira integration in settings.',
+        });
+      }
+
+      const raw = ticketId.trim();
+      if (!raw) return JSON.stringify({ output: 'No ticket ID provided.' });
+
+      // Support full Jira URL or bare ticket ID
+      const urlMatch = raw.match(/\/browse\/([A-Z][A-Z0-9_]+-\d+)/i) ?? raw.match(/([A-Z][A-Z0-9_]+-\d+)$/i);
+      const resolvedId = urlMatch ? urlMatch[1].toUpperCase() : raw;
+
+      let parent: import('../../jira/jira.service').JiraTicket;
+      let subTasks: import('../../jira/jira.service').JiraTicket[];
 
       try {
+        const result = await jiraService.getTicketWithSubtasks(resolvedId, jiraCreds);
+        parent = result.parent;
+        subTasks = result.subTasks;
+      } catch (err: any) {
+        return JSON.stringify({ output: `Failed to fetch Jira ticket "${resolvedId}": ${err.message}` });
+      }
+
+      // Combine parent + sub-task AC for evaluation
+      const acParts: string[] = [];
+      if (parent.acceptanceCriteria) {
+        acParts.push(`[Parent: ${parent.id}]\n${parent.acceptanceCriteria}`);
+      }
+      if (subTasks.length) {
+        subTasks.forEach((st) => {
+          if (st.acceptanceCriteria) {
+            acParts.push(`[Sub-task: ${st.id}]\n${st.acceptanceCriteria}`);
+          } else {
+            acParts.push(`[Sub-task: ${st.id}] No acceptance criteria.`);
+          }
+        });
+      }
+      const combinedACText = acParts.join('\n\n');
+
+      if (!combinedACText.trim()) {
+        return JSON.stringify({
+          output: `Ticket "${resolvedId}" has no acceptance criteria. Quality check cannot proceed without AC text.`,
+        });
+      }
+
+      const normalizeReadiness = (value: unknown): import('@testsaurus/shared').JiraReadiness => {
+        const v = String(value ?? '').trim().toUpperCase();
+        if (!v) return 'NOT_READY';
+        if (v.includes('READY_FOR_TEST_GENERATION') || v === 'READY' || v.includes('READY')) return 'READY_FOR_TEST_GENERATION';
+        if (v.includes('PARTIAL_GENERATION_ONLY') || v === 'PARTIAL' || v.includes('PARTIAL')) return 'PARTIAL_GENERATION_ONLY';
+        return 'NOT_READY';
+      };
+
+      // Call LLM to evaluate
+      let llmResponse: any;
+      try {
+        const llm = await resolveChatModel(config as LangGraphRunnableConfig);
+        const prompt = EVALUATION_PROMPT.replace('{combinedACText}', combinedACText);
+        // Prevent nested tool-LLM output from leaking into user-visible stream callbacks.
+        llmResponse = await llm.invoke(prompt, { callbacks: [] });
+      } catch (err: any) {
+        return JSON.stringify({ output: `LLM evaluation failed: ${err.message}` });
+      }
+
+      let evaluation: any;
+      try {
+        const rawContent = typeof llmResponse.content === 'string'
+          ? llmResponse.content
+          : JSON.stringify(llmResponse.content);
+        // Strip markdown code fences if present
+        const cleaned = rawContent.replace(/^```json\s*/i, '').replace(/```\s*$/i, '').trim();
+        evaluation = JSON.parse(cleaned);
+      } catch {
+        return JSON.stringify({
+          output: `Failed to parse LLM evaluation response. The Jira ticket was fetched but the quality assessment failed. Ticket: ${resolvedId}\nParent AC: ${parent.acceptanceCriteria ?? 'none'}\nSub-tasks: ${subTasks.length}`,
+        });
+      }
+
+      const mapLevel = (value: unknown): number => {
+        if (typeof value === 'number') return Math.min(3, Math.max(0, value));
+        const v = String(value ?? '').toUpperCase();
+        if (!v.trim()) return 0;
+        if (v === 'CLEAR' || v === 'TESTABLE') return 3;
+        if (v === 'PARTIAL') return 2;
+        if (v === 'UNCLEAR' || v === 'NOT_TESTABLE' || v === 'MISSING') return 1;
+        if (/^(YES|TRUE)\b/.test(v) || v.includes('CLEAR') || v.includes('TESTABLE')) return 3;
+        if (v.includes('PARTIAL')) return 2;
+        if (/^(NO|FALSE)\b/.test(v) || v.includes('UNCLEAR') || v.includes('MISSING') || v.includes('NOT TESTABLE')) return 1;
+        return 0;
+      };
+
+      // Backward-compatible normalization for legacy checker JSON shape.
+      if (!evaluation?.score?.breakdown) {
+        const legacyBreakdown = {
+          requirementClarity: mapLevel(evaluation?.requirement_clarity),
+          acceptanceCriteriaTestability: mapLevel(evaluation?.acceptance_criteria_testability),
+          actorRoleClarity: mapLevel(evaluation?.actor_and_role_clarity),
+          scopeBoundary: mapLevel(evaluation?.scope_boundary),
+          dataFieldRules: mapLevel(evaluation?.data_and_field_rules),
+          positiveBehavior: mapLevel(evaluation?.positive_behavior),
+          negativeBehavior: mapLevel(evaluation?.negative_behavior),
+          workflowStateRules: mapLevel(evaluation?.workflow_and_state_rules),
+          uiApiContract: mapLevel(evaluation?.ui_api_contract),
+          dependenciesConfig: mapLevel(evaluation?.dependencies_and_configuration),
+          testDataReadiness: mapLevel(evaluation?.test_data_readiness),
+          sideEffectsObservability: mapLevel(evaluation?.side_effects_and_observability),
+        };
+        const llmReadiness = normalizeReadiness(
+          evaluation?.readiness ?? evaluation?.overall_readiness,
+        );
+        evaluation = {
+          ...evaluation,
+          readiness: llmReadiness,
+          score: { breakdown: legacyBreakdown },
+          summary: evaluation?.summary ?? evaluation?.comment ?? '',
+          canGenerate: evaluation?.canGenerate ?? {
+            happyPath: true,
+            negativeCases: legacyBreakdown.negativeBehavior >= 2,
+            permissionCases: legacyBreakdown.actorRoleClarity >= 2,
+            edgeCases: legacyBreakdown.dataFieldRules >= 2,
+            apiCases: legacyBreakdown.uiApiContract >= 2,
+            uiCases: legacyBreakdown.uiApiContract >= 2,
+            integrationCases: legacyBreakdown.sideEffectsObservability >= 2,
+            regressionCases: legacyBreakdown.workflowStateRules >= 2,
+          },
+          missingInformation: evaluation?.missingInformation ?? [],
+          ambiguousStatements: evaluation?.ambiguousStatements ?? [],
+          riskFlags: evaluation?.riskFlags ?? [],
+          recommendedClarifyingQuestions: evaluation?.recommendedClarifyingQuestions ?? [],
+          suggestedImprovedAcceptanceCriteria: evaluation?.suggestedImprovedAcceptanceCriteria ?? [],
+          testGenerationGuidance: evaluation?.testGenerationGuidance ?? {
+            recommendedMode: 'FULL',
+            instruction: 'Generate test cases from the ticket acceptance criteria and quality findings.',
+          },
+        };
+      }
+
+      // Map LLM 0-3 scores to rubric max using multiplier
+      const breakdown: Record<string, number> = {};
+      let total = 0;
+      for (const [dimension, rubricMax] of Object.entries(RUBRIC_MAX)) {
+        const rawScore = evaluation.score?.breakdown?.[dimension] ?? 0;
+        const normalizedScore = Math.min(3, Math.max(0, rawScore));
+        const scaledScore = Math.round((normalizedScore / 3) * rubricMax * 100) / 100;
+        breakdown[dimension] = scaledScore;
+        total += scaledScore;
+      }
+      total = Math.round(total * 100) / 100;
+
+      const acTestabilityRaw = evaluation.score?.breakdown?.acceptanceCriteriaTestability ?? 0;
+      const acTestabilityScore = Math.min(3, Math.max(0, acTestabilityRaw));
+
+      const canGenerate = evaluation.canGenerate ?? {};
+      const { readiness, generationMode } = applyHardRules(
+        evaluation.readiness ?? 'NOT_READY',
+        acTestabilityScore,
+        total,
+        canGenerate,
+      );
+
+      const subTaskSummaries = subTasks.map((st) => ({
+        key: st.id,
+        summary: st.summary,
+        ac: st.acceptanceCriteria,
+      }));
+
+      const result: PendingJiraQualityPayload = {
+        readiness,
+        generationMode,
+        score: { total, max: 31, breakdown },
+        summary: evaluation.summary ?? '',
+        canGenerate: canGenerate as import('@testsaurus/shared').CanGenerateFlags,
+        missingInformation: evaluation.missingInformation ?? [],
+        ambiguousStatements: evaluation.ambiguousStatements ?? [],
+        riskFlags: evaluation.riskFlags ?? [],
+        recommendedClarifyingQuestions: evaluation.recommendedClarifyingQuestions ?? [],
+        suggestedImprovedAcceptanceCriteria: evaluation.suggestedImprovedAcceptanceCriteria ?? [],
+        testGenerationGuidance: evaluation.testGenerationGuidance ?? { recommendedMode: generationMode, instruction: '' },
+        ticketId: parent.id,
+        ticketUrl: parent.url,
+        subTaskSummaries,
+      };
+
+      const summaryText = [
+        `quality_gate ticket=${parent.id}`,
+        `readiness=${readiness}`,
+        `mode=${generationMode}`,
+        `score=${total}/31`,
+      ].join(' ');
+
+      return withSideEffects(summaryText, {
+        pendingJiraQuality: result,
+      });
+    },
+    {
+      name: 'check_jira_ticket_quality',
+      description: 'Run the Jira quality gate for a ticket and store a structured generation decision for the workflow controller.',
+      schema: z.object({
+        ticketId: z.string().describe('Jira ticket ID (e.g. PROJ-123) or full Jira browse URL.'),
+      }),
+    },
+  );
+
+  /**
+   * generate_test_cases
+   * Purpose: Generate Gherkin test case proposals from acceptance criteria text via AI.
+   * When called: After user provides AC text and selects a target folder (via list_folders).
+   *            If ticketRef is provided, check_jira_ticket_quality must have been called first with NOT_READY blocking.
+   * Side effects: Attaches `pendingProposals` payload + `INTERRUPT_MARKER`. Triggers interrupt for user review/approval.
+   * Returns: Number of proposals generated and folder info. Proposals are NOT saved to DB until user approves.
+   */
+  const generateTestCases = tool(
+    async ({ acText, folderId, folderName, profileId, ticketRef }, config) => {
+      const { projectId, actorId, __resolvedChatLlm, pendingJiraQuality } = config!.configurable as ChatToolConfigurable;
+      if (!acText?.trim()) return JSON.stringify({ output: 'No acceptance criteria text provided. Cannot generate.' });
+      if (!folderId) return JSON.stringify({ output: 'No folder ID provided. Cannot generate.' });
+      if (ticketRef) {
+        const normalizedTicketRef = normalizeTicketRef(ticketRef);
+        const normalizedCheckedTicket = normalizeTicketRef(pendingJiraQuality?.ticketId ?? '');
+        if (!pendingJiraQuality || normalizedCheckedTicket !== normalizedTicketRef) {
+          return withSideEffects(
+            `Before generating from Jira ticket "${ticketRef}", run check_jira_ticket_quality for that same ticket first.`,
+            {
+              publicOutput: '',
+            },
+          );
+        }
+        if (pendingJiraQuality.readiness === 'NOT_READY' || pendingJiraQuality.generationMode === 'BLOCKED') {
+          const questions = pendingJiraQuality.recommendedClarifyingQuestions ?? [];
+          const questionText = questions.length
+            ? `\nClarifying questions:\n${questions.map((q, i) => `${i + 1}. ${q}`).join('\n')}`
+            : '';
+          return JSON.stringify({
+            output: `Generation is blocked for Jira ticket "${ticketRef}" because readiness is NOT_READY.${questionText}`,
+          });
+        }
+      }
+
+      try {
+        const rawMid = __resolvedChatLlm?.snapshot.modelCardId;
+        const modelCardId = rawMid === null || rawMid === undefined ? undefined : rawMid;
         const { proposals, suggestedBackground } = await aiGenerationService.generateFromAC({
           projectId,
+          userId: actorId,
           acText,
           ticketRef,
           profileId,
           folderId,
+          modelCardId,
         });
 
         if (!proposals.length) {
@@ -512,9 +991,17 @@ export function makeChatTools(services: ChatToolServices) {
     },
   );
 
+  /**
+   * refine_proposals
+   * Purpose: Revise previously generated test case proposals based on user feedback.
+   * When called: After generate_test_cases, when the user wants to tweak the proposals before approving.
+   * Side effects: Attaches updated `pendingProposals` payload + `INTERRUPT_MARKER`. Triggers interrupt for review.
+   * Returns: Number of refined proposals. Requires pendingProposals to exist in config.
+   */
   const refineProposals = tool(
     async ({ feedback }, config) => {
-      const { projectId, pendingProposals, acText, profileId } = config!.configurable as ChatToolConfigurable;
+      const { projectId, pendingProposals, acText, profileId, actorId, __resolvedChatLlm } =
+        config!.configurable as ChatToolConfigurable;
       if (!pendingProposals) {
         return JSON.stringify({ output: 'No proposals found to refine. Please generate proposals first.' });
       }
@@ -522,13 +1009,17 @@ export function makeChatTools(services: ChatToolServices) {
         return JSON.stringify({ output: 'Please describe what you want to change about the proposals.' });
       }
       try {
+        const rawMid = __resolvedChatLlm?.snapshot.modelCardId;
+        const modelCardId = rawMid === null || rawMid === undefined ? undefined : rawMid;
         const { proposals, suggestedBackground } = await aiGenerationService.refineProposals({
           projectId,
+          userId: actorId,
           acText: acText ?? '',
           feedback,
           existingProposals: pendingProposals.proposals,
           folderId: pendingProposals.folderId,
           profileId,
+          modelCardId,
         });
 
         if (!proposals.length) {
@@ -556,6 +1047,13 @@ export function makeChatTools(services: ChatToolServices) {
     },
   );
 
+  /**
+   * delete_test_case
+   * Purpose: Permanently delete a test case from the project.
+   * When called: User explicitly asks to delete a test case by ID or refId.
+   * Side effects: None — writes directly to DB via testCasesService.remove().
+   * Returns: Confirmation with deleted test case refId and title.
+   */
   const deleteTestCase = tool(
     async ({ id, refId }, config) => {
       const { projectId, actorId } = config!.configurable as ChatToolConfigurable;
@@ -579,6 +1077,13 @@ export function makeChatTools(services: ChatToolServices) {
     },
   );
 
+  /**
+   * delete_folder
+   * Purpose: Permanently delete a folder (and its contents) from the project.
+   * When called: User explicitly asks to delete a folder by ID.
+   * Side effects: None — writes directly to DB via foldersService.remove().
+   * Returns: Confirmation with deleted folder ID.
+   */
   const deleteFolder = tool(
     async ({ folderId }, config) => {
       const { projectId, actorId } = config!.configurable as ChatToolConfigurable;
@@ -610,6 +1115,7 @@ export function makeChatTools(services: ChatToolServices) {
     createFolder,
     listGenerationProfiles,
     fetchJiraTicket,
+    checkJiraTicketQuality,
     generateTestCases,
     refineProposals,
     deleteTestCase,

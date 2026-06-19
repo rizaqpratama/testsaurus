@@ -42,7 +42,7 @@ export default function DarkModeToggle() {
       }`}
     >
       <span
-        className={`pointer-events-none inline-flex h-5 w-5 transform items-center justify-center rounded-full shadow ring-0 transition duration-200 ${
+        className={`pointer-events-none absolute top-1/2 inline-flex h-5 w-5 -translate-y-1/2 items-center justify-center rounded-full shadow ring-0 transition duration-200 ${
           dark ? 'translate-x-4 bg-[var(--background)]' : 'translate-x-0.5 bg-[var(--primary)]'
         }`}
       >

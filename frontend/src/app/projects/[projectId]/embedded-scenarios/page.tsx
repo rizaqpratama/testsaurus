@@ -1,7 +1,7 @@
 'use client';
 
-import { useEffect, useState } from 'react';
-import { Plus } from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
+import { Plus, Search, X } from 'lucide-react';
 import { useParams, useRouter } from 'next/navigation';
 import Link from 'next/link';
 import type { TestCase } from '@/types';
@@ -33,6 +33,7 @@ export default function EmbeddedScenariosPage() {
   const [scenarios, setScenarios] = useState<TestCase[]>([]);
   const [loading, setLoading] = useState(true);
   const [deleteId, setDeleteId] = useState<number | null>(null);
+  const [search, setSearch] = useState('');
 
   const load = async () => {
     setLoading(true);
@@ -45,6 +46,12 @@ export default function EmbeddedScenariosPage() {
   };
 
   useEffect(() => { load(); }, [pid]);
+
+  const filtered = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    if (!q) return scenarios;
+    return scenarios.filter((s) => s.title.toLowerCase().includes(q));
+  }, [scenarios, search]);
 
   const handleDelete = async () => {
     if (!deleteId) return;
@@ -59,7 +66,7 @@ export default function EmbeddedScenariosPage() {
         <div>
           <div className="flex items-center gap-2">
             <svg className="w-5 h-5 text-[var(--primary)]" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13.828 10.172a4 4 0 00-5.656 0l-4 4a4 4 0 105.656 5.656l1.102-1.101m-.758-4.899a4 4 0 005.656 0l4-4a4 4 0 00-5.656-5.656l-1.1 1.1" />
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10 20l4-16m4 4l4 4-4 4M6 16l-4-4 4-4" />
             </svg>
             <h1 className="font-display text-[var(--display-lg)] font-normal leading-[1.2] tracking-[-0.72px] text-[var(--ink)]">Embedded Scenarios</h1>
           </div>
@@ -75,19 +82,42 @@ export default function EmbeddedScenariosPage() {
         </Link>
       </div>
 
+      {!loading && scenarios.length > 0 && (
+        <div className="relative">
+          <Search className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-[var(--muted)]" />
+          <input
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Search by name…"
+            className="w-full pl-7 pr-7 py-1.5 text-[var(--caption)] rounded-md border border-[var(--hairline)] bg-[var(--surface-card)] text-[var(--body)] placeholder-[var(--muted-soft)] focus:outline-none focus:ring-1 focus:ring-[var(--primary)]"
+          />
+          {search && (
+            <button onClick={() => setSearch('')} className="absolute right-2 top-1/2 -translate-y-1/2 text-[var(--muted)] hover:text-[var(--ink)]">
+              <X className="size-3.5" />
+            </button>
+          )}
+        </div>
+      )}
+
       {loading ? (
         <div className="flex justify-center py-16"><Spinner /></div>
       ) : scenarios.length === 0 ? (
         <div className="rounded-[var(--rounded-lg)] border border-dashed border-[var(--hairline)] bg-[var(--surface-card)] py-20 text-center text-[var(--muted)]">
           <svg className="w-10 h-10 mx-auto mb-3 text-[var(--border-medium)]" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M13.828 10.172a4 4 0 00-5.656 0l-4 4a4 4 0 105.656 5.656l1.102-1.101m-.758-4.899a4 4 0 005.656 0l4-4a4 4 0 00-5.656-5.656l-1.1 1.1" />
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M10 20l4-16m4 4l4 4-4 4M6 16l-4-4 4-4" />
           </svg>
           <p className="text-[var(--body-md)] font-medium text-[var(--ink)]">No embedded scenarios yet</p>
           <p className="mt-1 text-[var(--caption)]">Create one to start reusing step sequences across test cases</p>
         </div>
+      ) : filtered.length === 0 ? (
+        <div className="rounded-[var(--rounded-lg)] border border-dashed border-[var(--hairline)] bg-[var(--surface-card)] py-20 text-center text-[var(--muted)]">
+          <Search className="w-10 h-10 mx-auto mb-3 text-[var(--border-medium)]" />
+          <p className="text-[var(--body-md)] font-medium text-[var(--ink)]">No results</p>
+          <p className="mt-1 text-[var(--caption)]">No embedded scenarios match &ldquo;{search.trim()}&rdquo;</p>
+        </div>
       ) : (
         <div className="flex flex-col divide-y divide-[var(--hairline)] overflow-hidden rounded-[var(--rounded-lg)] border border-[var(--hairline)] bg-[var(--surface-card)]">
-          {scenarios.map((s) => {
+          {filtered.map((s) => {
             const stepCount = s.content ? parseSteps(s.content).length : 0;
             return (
               <div
@@ -96,7 +126,7 @@ export default function EmbeddedScenariosPage() {
                 onClick={() => router.push(`/projects/${pid}/embedded-scenarios/${s.id}`)}
               >
                 <svg className="w-4 h-4 shrink-0 text-[var(--primary)]" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13.828 10.172a4 4 0 00-5.656 0l-4 4a4 4 0 105.656 5.656l1.102-1.101m-.758-4.899a4 4 0 005.656 0l4-4a4 4 0 00-5.656-5.656l-1.1 1.1" />
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10 20l4-16m4 4l4 4-4 4M6 16l-4-4 4-4" />
                 </svg>
                 <div className="flex-1 min-w-0">
                   <div className="flex items-center gap-2">

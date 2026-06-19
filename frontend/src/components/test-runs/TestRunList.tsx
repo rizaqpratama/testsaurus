@@ -5,13 +5,36 @@ import type { TestRun, ExecutionStatus } from '@/types';
 import { Badge } from '@/components/ui/Badge';
 import Button from '@/components/ui/Button';
 
+function getIntegrationProvider(run: TestRun): 'github' | 'bamboo' | null {
+  if (run.executionMode !== 'automated') return null;
+  if (run.testSuiteBambooPlanId || run.testSuiteBambooPlan) return 'bamboo';
+  if (run.testSuiteWorkflowId || run.testSuiteWorkflow) return 'github';
+  const provider = (run.scopeFilter as { integrationProvider?: unknown } | null | undefined)?.integrationProvider;
+  if (provider === 'bamboo' || provider === 'github') return provider;
+  return 'github';
+}
+
 const STATUS_LABELS: Record<string, string> = {
+  created: 'Created',
+  pending: 'Pending',
+  running: 'Running',
+  ingesting: 'Ingesting',
+  partial: 'Partial',
+  timed_out: 'Timed Out',
+  failed: 'Failed',
   not_started: 'Not Started',
   in_progress: 'In Progress',
   completed: 'Completed',
 };
 
 const STATUS_COLORS: Record<string, string> = {
+  created: 'bg-[var(--surface-400)] text-[var(--muted-foreground)]',
+  pending: 'bg-[var(--chart-4)]/20 text-[var(--chart-4)]',
+  running: 'bg-[var(--chart-4)]/20 text-[var(--chart-4)]',
+  ingesting: 'bg-[var(--chart-4)]/20 text-[var(--chart-4)]',
+  partial: 'bg-[var(--chart-1)]/20 text-[var(--chart-1)]',
+  timed_out: 'bg-[var(--destructive)]/20 text-[var(--destructive)]',
+  failed: 'bg-[var(--destructive)]/20 text-[var(--destructive)]',
   not_started: 'bg-[var(--surface-400)] text-[var(--muted-foreground)]',
   in_progress: 'bg-[var(--chart-4)]/20 text-[var(--chart-4)]',
   completed: 'bg-[var(--chart-2)]/20 text-[var(--chart-2)]',
@@ -97,9 +120,14 @@ export default function TestRunList({ runs, projectId, onDelete }: Props) {
                 >
                   {run.name}
                 </Link>
-                <span className={`inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium ${STATUS_COLORS[run.status]}`}>
-                  {STATUS_LABELS[run.status]}
+                <span className={`inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium ${STATUS_COLORS[run.status] ?? STATUS_COLORS.not_started}`}>
+                  {STATUS_LABELS[run.status] ?? run.status}
                 </span>
+                {getIntegrationProvider(run) && (
+                  <span className="inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium bg-[var(--surface-400)] text-[var(--muted-foreground)]">
+                    {getIntegrationProvider(run) === 'bamboo' ? 'Bamboo' : 'GitHub'}
+                  </span>
+                )}
               </div>
               {run.description && (
                 <p className="text-sm text-[var(--muted-foreground)] mb-2 truncate">{run.description}</p>

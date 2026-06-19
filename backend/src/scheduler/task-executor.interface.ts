@@ -9,5 +9,5 @@ export interface ExecutionContext {
 
 export interface TaskExecutor {
   readonly type: string;
-  execute(payload: unknown, context: ExecutionContext): Promise<void>;
+  execute(payload: unknown, context: ExecutionContext): Promise<unknown>;
 }

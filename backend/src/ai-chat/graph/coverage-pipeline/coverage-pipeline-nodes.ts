@@ -1,0 +1,196 @@
+import type { CoveragePipelineState, CoverageAnalysisTotals, CoverageGap } from './coverage-pipeline-annotation';
+import { DataSource } from 'typeorm';
+import { LlmModelCardsService } from '../../../llm-model-cards/llm-model-cards.service';
+import { LlmChatModelFactory } from '../../../llm-model-cards/llm-chat-model.factory';
+import { EmbeddingService } from '../../../embedding/embedding.service';
+
+export interface CoveragePipelineServices {
+  dataSource: DataSource;
+  embeddingService: EmbeddingService;
+  llmModelCards: LlmModelCardsService;
+  llmFactory: LlmChatModelFactory;
+}
+
+export async function inferScopeNode(
+  state: CoveragePipelineState,
+  services: CoveragePipelineServices,
+): Promise<Partial<CoveragePipelineState>> {
+  const query = state.coverageQuery;
+
+  const embeddingResults = await services.embeddingService.searchByText(state.projectId, query, 5);
+
+  let folderIdFromEmbedding: number | undefined;
+  if (embeddingResults.length > 0) {
+    const bestMatch = embeddingResults[0];
+    const fid = bestMatch.folderId ?? bestMatch.id;
+    if (typeof fid === 'number' && Number.isFinite(fid)) {
+      folderIdFromEmbedding = fid;
+    }
+  }
+
+  if (!(await services.llmModelCards.isChatLlmAvailable())) {
+    return { coverageScope: folderIdFromEmbedding ? { folderId: folderIdFromEmbedding } : undefined };
+  }
+
+  try {
+    const resolved = await services.llmModelCards.resolveForChat(
+      { id: state.projectId } as any,
+      state.actorId,
+    );
+    const llm = resolved.useFallbackGemini
+      ? services.llmFactory.createFallbackGemini()
+      : services.llmFactory.createChatModel(resolved.card!, state.actorId);
+
+    const folderContext = embeddingResults.length > 0
+      ? `\nTop embedding matches: ${embeddingResults.slice(0, 3).map((r) => `"${r.title}" (id=${r.id}, folderId=${r.folderId ?? 'n/a'})`).join(', ')}`
+      : '';
+
+    const prompt = [
+      `Classify the following user question about test coverage into a scope.`,
+      `Respond with ONLY a JSON object: {"scope": "project"|"folder", "folderId": number|null, "reason": string}`,
+      `If the question is about a specific feature, module, or area that maps to a folder, set scope to "folder" and provide the folderId.`,
+      `If the question is general or project-wide, set scope to "project" and folderId to null.`,
+      ``,
+      `User question: "${query}"`,
+      folderContext,
+    ].filter(Boolean).join('\n');
+
+    const response = await llm.invoke(prompt, { callbacks: [] });
+    const raw = typeof response.content === 'string' ? response.content : JSON.stringify(response.content);
+    const cleaned = raw.replace(/^```json\s*/i, '').replace(/```\s*$/i, '').trim();
+    const parsed = JSON.parse(cleaned);
+
+    if (parsed.scope === 'folder' && typeof parsed.folderId === 'number') {
+      return { coverageScope: { folderId: parsed.folderId } };
+    }
+    if (folderIdFromEmbedding) {
+      return { coverageScope: { folderId: folderIdFromEmbedding } };
+    }
+    return { coverageScope: undefined };
+  } catch {
+    return { coverageScope: folderIdFromEmbedding ? { folderId: folderIdFromEmbedding } : undefined };
+  }
+}
+
+export async function fetchCoverageNode(
+  state: CoveragePipelineState,
+  services: CoveragePipelineServices,
+): Promise<Partial<CoveragePipelineState>> {
+  const { coverageScope, projectId } = state;
+
+  const baseWhere: string[] = ['tc."projectId" = $1', 'tc."isEmbedded" = false', `tc."status" = 'active'`];
+  const params: unknown[] = [projectId];
+
+  if (coverageScope?.folderId) {
+    params.push(coverageScope.folderId);
+    baseWhere.push(`tc."folderId" = $${params.length}`);
+  }
+
+  if (coverageScope?.tagIds?.length) {
+    params.push(coverageScope.tagIds);
+    baseWhere.push(
+      `EXISTS (SELECT 1 FROM test_case_tags_tag tct WHERE tct."testCaseId" = tc."id" AND tct."tagId" = ANY($${params.length}::int[]))`,
+    );
+  }
+
+  const whereSql = baseWhere.join(' AND ');
+
+  let totals: CoverageAnalysisTotals;
+  try {
+    const [totalsRow] = await services.dataSource.query(
+      `SELECT
+        COUNT(*)::int AS active,
+        COUNT(*) FILTER (WHERE tc."automationTestCoverage" IN ('auto', 'modified'))::int AS covered
+      FROM test_cases tc
+      WHERE ${whereSql}`,
+      params,
+    );
+
+    const active = Number(totalsRow?.active ?? 0);
+    const covered = Number(totalsRow?.covered ?? 0);
+    const uncovered = Math.max(0, active - covered);
+    const coveragePercent = active > 0 ? Number(((covered / active) * 100).toFixed(2)) : 0;
+
+    totals = { active, covered, uncovered, coveragePercent };
+  } catch {
+    totals = { active: 0, covered: 0, uncovered: 0, coveragePercent: 0 };
+  }
+
+  let refs: { id: number; refId: string; title: string }[] = [];
+  try {
+    const queryParam = `%${state.coverageQuery}%`;
+    refs = await services.dataSource.query(
+      `SELECT tc."id", tc."refId", tc."title"
+        FROM test_cases tc
+        WHERE ${whereSql}
+          AND (tc."title" ILIKE $${params.length + 1} OR tc."content" ILIKE $${params.length + 1})
+        ORDER BY tc."updatedAt" DESC
+        LIMIT 10`,
+      [...params, queryParam],
+    );
+  } catch {
+    refs = [];
+  }
+
+  const gaps: CoverageGap[] = [
+    {
+      type: 'coverage',
+      label: 'Uncovered active test cases',
+      count: totals.uncovered,
+      recommendation: totals.uncovered > 0
+        ? 'Prioritize converting high-value manual cases to automated/modified coverage.'
+        : 'Coverage target met for current active scope.',
+    },
+  ];
+
+  return {
+    coverageTotals: totals,
+    coverageGaps: gaps,
+    references: refs.map((r: any) => ({
+      id: Number(r.id),
+      refId: String(r.refId ?? `TC-${r.id}`),
+      title: String(r.title ?? ''),
+    })),
+  };
+}
+
+export async function summarizeCoverageNode(
+  state: CoveragePipelineState,
+  services: CoveragePipelineServices,
+): Promise<Partial<CoveragePipelineState>> {
+  if (!state.coverageTotals) {
+    return { coverageSummary: 'No coverage data available.' };
+  }
+
+  if (!(await services.llmModelCards.isChatLlmAvailable())) {
+    const t = state.coverageTotals;
+    const summary = `Coverage: ${t.coveragePercent}% (${t.covered}/${t.active}). ${t.uncovered} uncovered cases.`;
+    return { coverageSummary: summary };
+  }
+
+  try {
+    const resolved = await services.llmModelCards.resolveForChat(
+      { id: state.projectId } as any,
+      state.actorId,
+    );
+    const llm = resolved.useFallbackGemini
+      ? services.llmFactory.createFallbackGemini()
+      : services.llmFactory.createChatModel(resolved.card!, state.actorId);
+
+    const prompt = [
+      `Summarize the following test coverage analysis for a QA team in 2-3 concise sentences.`,
+      `Coverage: ${state.coverageTotals.coveragePercent}% (${state.coverageTotals.covered}/${state.coverageTotals.active})`,
+      `Uncovered: ${state.coverageTotals.uncovered} test cases`,
+      `Gaps: ${state.coverageGaps.map((g) => `${g.label}: ${g.count}`).join(', ')}`,
+      state.coverageQuery ? `User's question: "${state.coverageQuery}"` : '',
+      `Focus on actionable recommendations.`,
+    ].filter(Boolean).join('\n');
+
+    const response = await llm.invoke(prompt, { callbacks: [] });
+    const text = typeof response.content === 'string' ? response.content : JSON.stringify(response.content);
+    return { coverageSummary: text.trim() };
+  } catch {
+    const t = state.coverageTotals;
+    return { coverageSummary: `Coverage: ${t.coveragePercent}% (${t.covered}/${t.active}). ${t.uncovered} uncovered cases.` };
+  }
+}

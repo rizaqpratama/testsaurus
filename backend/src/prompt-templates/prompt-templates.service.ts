@@ -148,4 +148,5 @@ export class PromptTemplatesService implements OnModuleInit {
     if (version.isActive) throw new BadRequestException('Cannot delete the active prompt version');
     await this.versionRepo.remove(version);
   }
-}
+
+  }

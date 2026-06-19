@@ -114,6 +114,22 @@ typography:
     lineHeight: 1.4
     letterSpacing: 0
 
+  dark-mode-overrides:
+    display-mega: 72px
+    display-lg: 32px
+    display-md: 24px
+    display-sm: 18px
+    title-md: 16px
+    title-sm: 14px
+    body-md: 14px
+    body-tracked: 14px
+    body-sm: 12px
+    caption: 11px
+    caption-uppercase: 10px
+    code: 10px
+    button: 12px
+    nav-link: 12px
+
 rounded:
   none: 0px
   xs: 4px
@@ -343,25 +359,27 @@ The brand's strongest visual signature is the **AI-timeline pill palette**: five
 
 | Token | Size | Weight | Line Height | Letter Spacing | Use |
 |---|---|---|---|---|---|
-| `{typography.display-mega}` | 72px | 400 | 1.1 | -2.16px | Homepage hero h1 |
-| `{typography.display-lg}` | 36px | 400 | 1.2 | -0.72px | Section heads |
-| `{typography.display-md}` | 26px | 400 | 1.25 | -0.325px | Sub-section heads |
-| `{typography.display-sm}` | 22px | 400 | 1.3 | -0.11px | Card group titles |
-| `{typography.title-md}` | 18px | 600 | 1.4 | 0 | Component titles |
-| `{typography.title-sm}` | 16px | 600 | 1.4 | 0 | List labels |
-| `{typography.body-md}` | 16px | 400 | 1.5 | 0 | Default body |
-| `{typography.body-tracked}` | 16px | 400 | 1.5 | 0.08px | Tracked editorial body |
-| `{typography.body-sm}` | 14px | 400 | 1.5 | 0 | Footer body |
-| `{typography.caption}` | 13px | 400 | 1.4 | 0 | Photo captions |
-| `{typography.caption-uppercase}` | 11px | 600 | 1.4 | 0.88px | Section labels, timeline pill labels |
-| `{typography.code}` | 13px | 400 | 1.5 | 0 | Code blocks — JetBrains Mono |
-| `{typography.button}` | 14px | 500 | 1.0 | 0 | CTA pill labels |
-| `{typography.nav-link}` | 14px | 500 | 1.4 | 0 | Top-nav menu |
+| `{typography.display-mega}` | 72px (dark: 72px) | 400 | 1.1 | -2.16px | Homepage hero h1 |
+| `{typography.display-lg}` | 36px (dark: 32px) | 400 | 1.2 | -0.72px | Section heads |
+| `{typography.display-md}` | 26px (dark: 24px) | 400 | 1.25 | -0.325px | Sub-section heads |
+| `{typography.display-sm}` | 22px (dark: 18px) | 400 | 1.3 | -0.11px | Card group titles |
+| `{typography.title-md}` | 18px (dark: 16px) | 600 | 1.4 | 0 | Component titles |
+| `{typography.title-sm}` | 16px (dark: 14px) | 600 | 1.4 | 0 | List labels |
+| `{typography.body-md}` | 16px (dark: 14px) | 400 | 1.5 | 0 | Default body |
+| `{typography.body-tracked}` | 16px (dark: 14px) | 400 | 1.5 | 0.08px | Tracked editorial body |
+| `{typography.body-sm}` | 14px (dark: 12px) | 400 | 1.5 | 0 | Footer body |
+| `{typography.caption}` | 13px (dark: 11px) | 400 | 1.4 | 0 | Photo captions |
+| `{typography.caption-uppercase}` | 11px (dark: 10px) | 600 | 1.4 | 0.88px | Section labels, timeline pill labels |
+| `{typography.code}` | 13px (dark: 10px) | 400 | 1.5 | 0 | Code blocks — JetBrains Mono |
+| `{typography.button}` | 14px (dark: 12px) | 500 | 1.0 | 0 | CTA pill labels |
+| `{typography.nav-link}` | 14px (dark: 12px) | 500 | 1.4 | 0 | Top-nav menu |
 
 ### Principles
 - **Display weight stays at 400.** Magazine voice, never bold.
 - **Negative letter-spacing on display only.** -0.11px to -2.16px tracking.
 - **JetBrains Mono on every code surface.**
+
+Dark mode uses the compact size overrides listed in `typography.dark-mode-overrides`, matching `frontend/src/app/globals.css`.
 
 ### Note on Font Substitutes
 CursorGothic is licensed. Open-source substitute: **Inter** at weight 400 with letter-spacing -1.5%. Or **GT Sectra** for a more editorial feel.

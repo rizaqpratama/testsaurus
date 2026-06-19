@@ -4,26 +4,66 @@ import { usePathname } from 'next/navigation';
 import Link from 'next/link';
 import { cn } from '@/lib/cn';
 
+function GeneralIcon() {
+  return (
+    <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.75}>
+      <circle cx="12" cy="12" r="3.25" />
+      <path strokeLinecap="round" d="M12 2.75v2.5m0 13.5v2.5m9.25-9.25h-2.5m-13.5 0h-2.5m15.042-6.542-1.768 1.768M7.726 16.274l-1.768 1.768m0-12.584 1.768 1.768m8.266 8.266 1.768 1.768" />
+    </svg>
+  );
+}
+
+function BackupIcon() {
+  return (
+    <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.75}>
+      <path strokeLinecap="round" strokeLinejoin="round" d="M20.5 8.5V4.75h-3.75" />
+      <path strokeLinecap="round" strokeLinejoin="round" d="M20 12a8 8 0 1 1-2.34-5.66L20.5 8.5" />
+      <path strokeLinecap="round" strokeLinejoin="round" d="M12 8.5V12l2.5 2.5" />
+    </svg>
+  );
+}
+
+function PlansIcon() {
+  return (
+    <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.75}>
+      <path strokeLinecap="round" strokeLinejoin="round" d="M4 6h16M4 12h10M4 18h7" />
+      <circle cx="18" cy="12" r="2" />
+      <circle cx="14" cy="18" r="2" />
+    </svg>
+  );
+}
+
+function ArchivalIcon() {
+  return (
+    <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.75}>
+      <path strokeLinecap="round" strokeLinejoin="round" d="M5 7.5h14" />
+      <path strokeLinecap="round" strokeLinejoin="round" d="M7 7.5v10a1.5 1.5 0 0 0 1.5 1.5h7A1.5 1.5 0 0 0 17 17.5v-10" />
+      <path strokeLinecap="round" strokeLinejoin="round" d="M9.5 7.5V5.75A1.75 1.75 0 0 1 11.25 4h1.5A1.75 1.75 0 0 1 14.5 5.75V7.5" />
+      <path strokeLinecap="round" strokeLinejoin="round" d="M10 11.25v4.5m4-4.5v4.5" />
+    </svg>
+  );
+}
+
 const NAV_ITEMS = [
   {
     href: '/projects/[projectId]/settings/general',
     label: 'General',
-    icon: (
-      <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}>
-        <path strokeLinecap="round" strokeLinejoin="round" d="M9.594 3.94c.09-.542.56-.94 1.11-.94h2.593c.55 0 1.02.398 1.11.94l.213 1.281c.063.388.461.631.932.631h.381c.632 0 1.046-.348 1.072-.632l.127-.031c.095-.046.216-.091.342-.124l.08.041c.095.046.213.082.342.124l.08-.041c.095-.046.216-.091.342-.124l.127.031c.026.284.44.632 1.072.632h.381c.471 0 .869-.251.932-.631l.213-1.281c.09-.543.56-.94 1.11-.94h2.593c.55 0 1.02.398 1.11.94l.213 1.281c.063.388.461.631.932.631h.381c.632 0 1.046-.348 1.072-.632l.127-.031c.095-.046.216-.091.342-.124l.08.041c.095.046.213.082.342.124l.08-.041c.095-.046.216-.091.342-.124l.127.031c.026.284.44.632 1.072.632h.381c.471 0 .869-.251.932-.631l.213-1.281c.09-.542.56-.94 1.11-.94h2.593c.55 0 1.02.398 1.11.94l.213 1.281c.063.388.461.631.932.631h.381c.632 0 1.046-.348 1.072-.632l.127-.031c.095-.046.216-.091.342-.124l.08.041c.095.046.213.082.342.124l.08-.041c.095-.046.216-.091.342-.124l.127.031c.026.284.44.632 1.072.632h.381c.471 0 .869-.251.932-.631l.213-1.281c.09-.543.56-.94 1.11-.94h2.594c.55 0 1.02.398 1.11.94l.213 1.281c.063.388.461.631.932.631h.381v-.007Z" />
-        <path strokeLinecap="round" strokeLinejoin="round" d="M15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z" />
-      </svg>
-    ),
+    icon: <GeneralIcon />,
   },
   {
     href: '/projects/[projectId]/settings/backup',
     label: 'Backup & Restore',
-    icon: (
-      <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}>
-        <path strokeLinecap="round" strokeLinejoin="round" d="M20.25 6.375c-1.071 1.614-3.16 2.625-5.25 2.625s-4.179-1.011-5.25-2.625C8.082 8.832 5.812 10.5 3.979 12.75c-1.833 2.25-1.979 5.355 0 7.575 1.833 2.25 4.103 2.766 5.625 1.833.613-.315 1.674-.682 2.625-.682s2.012.367 2.625.682c1.522.933 3.793.417 5.625-1.833 1.979-2.22 1.833-5.325 0-7.575Z" />
-        <path strokeLinecap="round" strokeLinejoin="round" d="M15.75 12.75 18 15m0 0-2.25 2.25M18 15l-2.25-2.25M15.75 12l-3-3m3 3-3 3" />
-      </svg>
-    ),
+    icon: <BackupIcon />,
+  },
+  {
+    href: '/projects/[projectId]/settings/archival',
+    label: 'Archival',
+    icon: <ArchivalIcon />,
+  },
+  {
+    href: '/projects/[projectId]/settings/plans-workflows',
+    label: 'Plans and Workflows',
+    icon: <PlansIcon />,
   },
 ];
 
@@ -31,22 +71,32 @@ export default function ProjectSettingsSidebar({ projectId }: { projectId: numbe
   const pathname = usePathname();
 
   return (
-    <nav className="space-y-1">
+    <nav className="space-y-1.5">
       {NAV_ITEMS.map(({ href, label, icon }) => {
         const resolvedHref = href.replace('[projectId]', String(projectId));
+        const isActive = pathname === resolvedHref;
         return (
           <Link
             key={href}
             href={resolvedHref}
             className={cn(
-              'flex items-center gap-2 rounded-[var(--rounded-md)] px-3 py-2 text-[var(--nav-link-size)] font-medium transition-colors',
-              pathname === resolvedHref
-                ? 'border border-[var(--hairline)] bg-[var(--primary)]/10 text-[var(--primary)]'
-                : 'border border-transparent text-[var(--body)] hover:border-[var(--hairline-soft)] hover:bg-[var(--canvas-soft)] hover:text-[var(--ink)]',
+              'group flex items-center gap-3 rounded-[var(--rounded-md)] border px-3 py-2 text-[var(--nav-link-size)] font-medium transition-colors',
+              isActive
+                ? 'border-[var(--hairline)] bg-[var(--surface-strong)] text-[var(--ink)]'
+                : 'border-transparent text-[var(--body)] hover:border-[var(--hairline-soft)] hover:bg-[var(--canvas-soft)] hover:text-[var(--ink)]',
             )}
           >
-            {icon}
-            {label}
+            <span
+              className={cn(
+                'inline-flex h-7 w-7 items-center justify-center rounded-[var(--rounded-sm)] border transition-colors',
+                isActive
+                  ? 'border-[var(--hairline)] bg-[var(--surface-card)] text-[var(--ink)]'
+                  : 'border-[var(--hairline-soft)] bg-[var(--canvas-soft)] text-[var(--muted)] group-hover:text-[var(--ink)]',
+              )}
+            >
+              {icon}
+            </span>
+            <span className="truncate">{label}</span>
           </Link>
         );
       })}

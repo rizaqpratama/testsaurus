@@ -20,6 +20,26 @@ class TestRun {
   items: TestRunItem[]
   createdAt: Date
   updatedAt: Date
+
+  // Suite linkage (automated/GitHub-triggered runs)
+  testSuiteId: number | null
+  testSuiteWorkflowId: number | null
+  testSuiteBambooPlanId: number | null
+  executionMode: 'manual' | 'automated'   // default: manual
+  scope: 'full' | 'subset'               // default: full
+  scopeFilter: Record<string, unknown> | null  // e.g. { folderIds: [], tagIds: [] }
+  branch: string | null
+  commit: string | null
+
+  // GitHub integration
+  githubRunId: string | null
+  githubWorkflowUrl: string | null
+  githubCheckRunId: string | null
+
+  // Callback timing
+  callbackReceivedAt: Date | null
+  startedAt: Date | null
+  finishedAt: Date | null
 }
 
 @Entity('test_run_items')

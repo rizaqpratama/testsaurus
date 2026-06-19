@@ -16,6 +16,35 @@ export interface TestSuite {
   projectId: number;
   position: number;
   isDefault: boolean;
+  githubInstallationId?: string | null;
+  githubRepoUrl?: string | null;
+  githubRepoOwner?: string | null;
+  githubRepoName?: string | null;
+  defaultBranch?: string | null;
+  workflowFile?: string | null;
+  bambooPlanUrl?: string | null;
+  bambooBuildUrl?: string | null;
+  bitbucketUrl?: string | null;
+  createdAt: string | Date;
+  updatedAt: string | Date;
+}
+
+export interface TestSuiteWorkflow {
+  id: number;
+  suiteId: number;
+  name: string;
+  workflowFile: string;
+  isDefault: boolean;
+  createdAt: string | Date;
+  updatedAt: string | Date;
+}
+
+export interface TestSuiteBambooPlan {
+  id: number;
+  suiteId: number;
+  name: string;
+  planKey: string;
+  isDefault: boolean;
   createdAt: string | Date;
   updatedAt: string | Date;
 }
@@ -70,9 +99,29 @@ export interface TestCase {
   updatedAt: string | Date;
 }
 
-export type TestRunStatus = 'not_started' | 'in_progress' | 'completed';
+export const TEST_RUN_STATUSES = [
+  'not_started',
+  'in_progress',
+  'completed',
+  'created',
+  'pending',
+  'running',
+  'ingesting',
+  'partial',
+  'timed_out',
+  'failed',
+] as const;
+export type TestRunStatus = (typeof TEST_RUN_STATUSES)[number];
+export type TestRunExecutionMode = 'manual' | 'automated';
 export type ExecutionStatus = 'not_executed' | 'passed' | 'failed' | 'skipped' | 'error' | 'other';
 export type StepExecutionStatus = 'not_executed' | 'passed' | 'failed' | 'skipped';
+
+export interface SnapshotStep {
+  index: number;
+  text: string;
+  table?: string[][];
+  docString?: { delimiter: '"""' | '```'; content: string; mediaType?: string };
+}
 
 export interface StepStatus {
   index: number;
@@ -95,6 +144,12 @@ export interface TestRunItem {
   id: number;
   testRunId: number;
   testCaseId: number;
+  testRunSnapshotId?: number | null;
+  snapshotTitle?: string | null;
+  snapshotSteps?: unknown;
+  snapshotStepsList?: SnapshotStep[] | null;
+  snapshotTags?: unknown;
+  snapshotFolderId?: number | null;
   executionStatus: ExecutionStatus;
   assignedTo: string | null;
   notes: string | null;
@@ -114,6 +169,34 @@ export interface TestRun {
   description: string | null;
   status: TestRunStatus;
   projectId: number;
+  testSuiteId?: number | null;
+  testSuiteWorkflowId?: number | null;
+  testSuiteBambooPlanId?: number | null;
+  testSuiteWorkflow?: TestSuiteWorkflow | null;
+  testSuiteBambooPlan?: TestSuiteBambooPlan | null;
+  bambooBuild?: {
+    id: number;
+    testRunId: number;
+    planKey: string;
+    buildNumber: string | null;
+    buildResultKey: string | null;
+    buildUrl: string | null;
+    queuedAt: string | Date | null;
+    triggeredByUserId: number | null;
+    createdAt: string | Date;
+    updatedAt: string | Date;
+  } | null;
+  executionMode?: 'manual' | 'automated';
+  scope?: 'full' | 'subset';
+  scopeFilter?: Record<string, unknown> | null;
+  branch?: string | null;
+  commit?: string | null;
+  githubRunId?: string | null;
+  githubWorkflowUrl?: string | null;
+  githubCheckRunId?: string | null;
+  callbackReceivedAt?: string | Date | null;
+  startedAt?: string | Date | null;
+  finishedAt?: string | Date | null;
   items: TestRunItem[];
   createdAt: string | Date;
   updatedAt: string | Date;
@@ -128,7 +211,18 @@ export interface ProjectStats {
   };
   testRuns: {
     total: number;
-    byStatus: { not_started: number; in_progress: number; completed: number };
+    byStatus: {
+      not_started: number;
+      in_progress: number;
+      completed: number;
+      created?: number;
+      pending?: number;
+      running?: number;
+      ingesting?: number;
+      partial?: number;
+      timed_out?: number;
+      failed?: number;
+    };
     recent: {
       id: number; name: string; status: TestRunStatus; createdAt: string | Date;
       itemCount: number; passCount: number; failCount: number; skipCount: number; errorCount: number;
@@ -202,6 +296,57 @@ export interface ProjectBackupManifest {
   }>;
 }
 
+export type WorkflowType = 'test_case_generation' | 'jira_generation' | 'coverage_analysis' | 'automation_task';
+export type WorkflowEntrypoint = 'chat' | `page:${string}`;
+export type IntentType = 'assistant_help' | WorkflowType;
+export type RiskLevel = 'safe' | 'risky' | 'side_effect';
+
+export interface ResolvedPromptSnapshot {
+  nodeKey: string;
+  templateKey: string;
+  promptVersionLabel: string;
+  resolvedText: string;
+}
+
+export interface WorkflowRunRequest<TInput = unknown> {
+  workflowType: WorkflowType;
+  entrypoint: WorkflowEntrypoint;
+  input: TInput;
+  actorUserId: number;
+  projectId: number;
+  idempotencyKey?: string;
+  sessionId?: number;
+}
+
+export interface WorkflowRunResult<TResult = unknown> {
+  runId: number;
+  workflowType: WorkflowType;
+  status: 'completed' | 'failed' | 'running';
+  result?: TResult;
+  error?: string;
+  promptSnapshot?: ResolvedPromptSnapshot[];
+}
+
+export interface WorkflowRunEvent {
+  type: 'status' | 'node_start' | 'node_end' | 'guardrail' | 'result' | 'error';
+  runId: number;
+  nodeKey?: string;
+  timestamp: string;
+  payload: Record<string, unknown>;
+}
+
+export interface WorkflowPromptUsageItem {
+  workflowType: string;
+  nodeKey: string;
+  promptTemplateKey: string;
+}
+
+export interface WorkflowRunReplayMetadata {
+  run: Record<string, unknown>;
+  events: Record<string, unknown>[];
+  nodeExecutions: Record<string, unknown>[];
+}
+
 export interface ProjectBackupValidationResult {
   schemaVersion: number;
   sourceProjectName: string;
@@ -224,6 +369,152 @@ export interface ProjectBackupRestoreResult {
   warnings: string[];
   skippedMemberEmails: string[];
   skippedChatUserEmails: string[];
+}
+
+export type ArchivalStatusMode = 'in' | 'not_in';
+export type ArchivalNameMode = 'matches' | 'not_matches';
+export type ScheduleExecutionStatus = 'running' | 'completed' | 'failed';
+
+export interface TestRunArchivalExecutionResult {
+  matchedCount: number;
+  deletedCount: number;
+  skippedCount: number;
+  policyId: string;
+  projectId: number;
+}
+
+export interface TestRunArchivalExecution {
+  id: string;
+  scheduleId: string;
+  status: ScheduleExecutionStatus;
+  startedAt: string | Date;
+  finishedAt: string | Date | null;
+  result: TestRunArchivalExecutionResult | null;
+  error: string | null;
+  createdAt: string | Date;
+  updatedAt: string | Date;
+}
+
+export interface TestRunArchivalPolicy {
+  id: string;
+  projectId: number;
+  scheduleId: string;
+  name: string;
+  cronExpression: string;
+  timezone: string;
+  isEnabled: boolean;
+  olderThanDays: number;
+  statusMode: ArchivalStatusMode | null;
+  statuses: TestRunStatus[];
+  nameMode: ArchivalNameMode | null;
+  namePattern: string | null;
+  executionMode: TestRunExecutionMode | null;
+  executionCount: number;
+  lastRunAt: string | Date | null;
+  nextRunAt: string | Date | null;
+  lastErrorAt: string | Date | null;
+  lastErrorMessage: string | null;
+  lastExecution: TestRunArchivalExecution | null;
+  createdAt: string | Date;
+  updatedAt: string | Date;
+}
+
+export interface CreateTestRunArchivalPolicyPayload {
+  name: string;
+  cronExpression: string;
+  timezone?: string;
+  isEnabled?: boolean;
+  olderThanDays: number;
+  statusMode?: ArchivalStatusMode | null;
+  statuses?: TestRunStatus[];
+  nameMode?: ArchivalNameMode | null;
+  namePattern?: string | null;
+  executionMode?: TestRunExecutionMode | null;
+}
+
+export interface UpdateTestRunArchivalPolicyPayload extends Partial<CreateTestRunArchivalPolicyPayload> {}
+
+// ── Jira quality check types ─────────────────────────────────────────────────
+
+export type JiraReadiness =
+  | 'READY_FOR_TEST_GENERATION'
+  | 'PARTIAL_GENERATION_ONLY'
+  | 'NOT_READY';
+
+export type GenerationMode = 'FULL' | 'HAPPY_PATH_ONLY' | 'SKELETON_ONLY' | 'BLOCKED';
+
+export type CanGenerateFlags = {
+  happyPath: boolean;
+  negativeCases: boolean;
+  permissionCases: boolean;
+  edgeCases: boolean;
+  apiCases: boolean;
+  uiCases: boolean;
+  integrationCases: boolean;
+  regressionCases: boolean;
+};
+
+export interface JiraQualityResult {
+  readiness: JiraReadiness;
+  generationMode: GenerationMode;
+  score: { total: number; max: 31; breakdown: Record<string, number> };
+  summary: string;
+  canGenerate: CanGenerateFlags;
+  missingInformation: { category: string; issue: string; impact: string }[];
+  ambiguousStatements: { text: string; reason: string }[];
+  riskFlags: string[];
+  recommendedClarifyingQuestions: string[];
+  suggestedImprovedAcceptanceCriteria: string[];
+  testGenerationGuidance: { recommendedMode: string; instruction: string };
+  ticketId: string;
+  ticketUrl: string;
+  subTaskSummaries?: { key: string; summary: string; ac: string | null }[];
+}
+
+// ── LLM model cards (catalog + BYOK) ─────────────────────────────────────────
+
+export const LLM_PROVIDERS = ['openai', 'gemini', 'anthropic', 'glm', 'ollama'] as const;
+export type LlmProviderId = (typeof LLM_PROVIDERS)[number];
+
+export const LLM_MODEL_CARD_KINDS = ['system', 'personal'] as const;
+export type LlmModelCardKind = (typeof LLM_MODEL_CARD_KINDS)[number];
+
+export const GLM_API_MODES = ['zhipu', 'openai_compatible'] as const;
+export type GlmApiMode = (typeof GLM_API_MODES)[number];
+
+export interface LlmModelCardCatalogEntry {
+  id: number;
+  kind: LlmModelCardKind;
+  displayName: string;
+  provider: LlmProviderId;
+  model: string;
+  enabled: boolean;
+  supportsChatTools: boolean;
+  isDefault: boolean;
+}
+
+export interface LlmModelCardCatalogResponse {
+  defaultSystemModelCardId: number | null;
+  cards: LlmModelCardCatalogEntry[];
+}
+
+export interface LlmModelCardPublic {
+  id: number;
+  kind: LlmModelCardKind;
+  displayName: string;
+  provider: LlmProviderId;
+  model: string;
+  baseUrl: string | null;
+  glmApiMode: GlmApiMode | string | null;
+  temperature: number | null;
+  maxOutputTokens: number | null;
+  enabled: boolean;
+  supportsChatTools: boolean;
+  createdAt: string | Date;
+  updatedAt: string | Date;
+  isDefault: boolean;
+  /** True when an encrypted API key is stored on this card (system or personal). */
+  hasSecret: boolean;
 }
 
 // TEMPORARY: Cucumber Studio import types — remove after migration is complete.

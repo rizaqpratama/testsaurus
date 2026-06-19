@@ -1,8 +1,10 @@
 import { Test, TestingModule } from '@nestjs/testing';
-import { NotFoundException } from '@nestjs/common';
+import { NotFoundException, ForbiddenException } from '@nestjs/common';
 import { ApiKeyController } from './api-key.controller';
 import { ApiKeyService } from './api-key.service';
+import { UsersService } from './users.service';
 import { User } from './user.entity';
+import { Scope } from '../common/scopes';
 
 const mockUser = { id: 5, email: 't@t.com', name: 'Test', auth0Sub: 'auth0|123', isSuperAdmin: false } as unknown as User;
 
@@ -20,18 +22,25 @@ const mockKey = (overrides: Partial<Record<string, unknown>> = {}) => ({
 
 describe('ApiKeyController', () => {
   let controller: ApiKeyController;
-  let service: { generate: jest.Mock; listForUser: jest.Mock; revoke: jest.Mock };
+  let service: { generate: vi.Mock; listForUser: vi.Mock; revoke: vi.Mock };
+  let usersService: { getUserEffectiveScopes: vi.Mock };
 
   beforeEach(async () => {
     service = {
-      generate: jest.fn(),
-      listForUser: jest.fn(),
-      revoke: jest.fn(),
+      generate: vi.fn(),
+      listForUser: vi.fn(),
+      revoke: vi.fn(),
+    };
+    usersService = {
+      getUserEffectiveScopes: vi.fn().mockResolvedValue(new Set([Scope.READ_TEST_CASES, Scope.WRITE_TEST_CASES, Scope.READ_TEST_RUNS])),
     };
 
     const module: TestingModule = await Test.createTestingModule({
       controllers: [ApiKeyController],
-      providers: [{ provide: ApiKeyService, useValue: service }],
+      providers: [
+        { provide: ApiKeyService, useValue: service },
+        { provide: UsersService, useValue: usersService },
+      ],
     }).compile();
 
     controller = module.get<ApiKeyController>(ApiKeyController);
@@ -57,6 +66,31 @@ describe('ApiKeyController', () => {
       await controller.create(dto as any, { user: mockUser } as any);
 
       expect(service.generate).toHaveBeenCalledWith(5, dto);
+    });
+
+    it('rejects scopes the user does not have', async () => {
+      const dto = { name: 'my key', scopes: [Scope.AI_CHAT] as any };
+
+      await expect(controller.create(dto as any, { user: mockUser } as any)).rejects.toThrow(ForbiddenException);
+    });
+
+    it('allows super admin to assign any scope', async () => {
+      const superAdmin = { ...mockUser, isSuperAdmin: true } as unknown as User;
+      const dto = { name: 'my key', scopes: [Scope.AI_CHAT, Scope.MANAGE_PROJECT_BACKUPS] as any };
+      service.generate.mockResolvedValue({ plainKey: 'tstsk_live_' + 'c'.repeat(32), key: mockKey() });
+
+      await controller.create(dto as any, { user: superAdmin } as any);
+
+      expect(usersService.getUserEffectiveScopes).not.toHaveBeenCalled();
+      expect(service.generate).toHaveBeenCalledWith(5, dto);
+    });
+
+    it('skips scope validation when no scopes provided (uses defaults)', async () => {
+      service.generate.mockResolvedValue({ plainKey: 'tstsk_live_' + 'd'.repeat(32), key: mockKey() });
+
+      await controller.create({ name: 'CI Key' } as any, { user: mockUser } as any);
+
+      expect(usersService.getUserEffectiveScopes).not.toHaveBeenCalled();
     });
   });
 

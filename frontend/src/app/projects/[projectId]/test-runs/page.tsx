@@ -1,42 +1,115 @@
 'use client';
 
-import { useEffect, useState } from 'react';
-import { Plus } from 'lucide-react';
-import { useParams, useRouter } from 'next/navigation';
+import { useEffect, useState, useCallback } from 'react';
+import { Plus, X, Search } from 'lucide-react';
+import { useParams } from 'next/navigation';
 import Link from 'next/link';
-import type { TestRun } from '@/types';
-import { testRunsApi } from '@/lib/api/test-runs';
+import type { TestRun, TestSuite } from '@/types';
+import { testRunsApi, type TestRunFilters } from '@/lib/api/test-runs';
+import { testSuitesApi } from '@/lib/api/test-suites';
 import Spinner from '@/components/ui/Spinner';
 import Button from '@/components/ui/Button';
+import Input from '@/components/ui/Input';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/Select';
 import TestRunList from '@/components/test-runs/TestRunList';
 import ConfirmDialog from '@/components/ui/ConfirmDialog';
+
+const STATUS_OPTIONS = [
+  { value: 'not_started', label: 'Not Started' },
+  { value: 'in_progress', label: 'In Progress' },
+  { value: 'completed', label: 'Completed' },
+  { value: 'created', label: 'Created' },
+  { value: 'pending', label: 'Pending' },
+  { value: 'running', label: 'Running' },
+  { value: 'ingesting', label: 'Ingesting' },
+  { value: 'partial', label: 'Partial' },
+  { value: 'timed_out', label: 'Timed Out' },
+  { value: 'failed', label: 'Failed' },
+] as const;
+
+const MODE_OPTIONS = [
+  { value: 'manual', label: 'Manual' },
+  { value: 'automated', label: 'Automated' },
+] as const;
 
 export default function TestRunsPage() {
   const { projectId } = useParams<{ projectId: string }>();
   const pid = Number(projectId);
-  const router = useRouter();
 
   const [runs, setRuns] = useState<TestRun[]>([]);
   const [loading, setLoading] = useState(true);
   const [deleteId, setDeleteId] = useState<number | null>(null);
+  const [suites, setSuites] = useState<TestSuite[]>([]);
+  const [total, setTotal] = useState(0);
+  const [page, setPage] = useState(1);
+  const [pages, setPages] = useState(0);
 
-  const load = async () => {
+  const [filters, setFilters] = useState<TestRunFilters>({});
+  const [searchInput, setSearchInput] = useState('');
+
+  const loadSuites = useCallback(async () => {
+    try {
+      const res = await testSuitesApi.list(pid);
+      setSuites(res.data);
+    } catch {}
+  }, [pid]);
+
+  const load = useCallback(async (f: TestRunFilters) => {
     setLoading(true);
     try {
-      const res = await testRunsApi.list(pid);
+      const res = await testRunsApi.list(pid, { ...f, page: f.page ?? 1, limit: 20 });
       setRuns(res.data);
+      setTotal(res.meta.total);
+      setPage(res.meta.page);
+      setPages(res.meta.pages);
     } finally {
       setLoading(false);
     }
-  };
+  }, [pid]);
 
-  useEffect(() => { load(); }, [pid]);
+  useEffect(() => { loadSuites(); }, [loadSuites]);
+
+  useEffect(() => { load(filters); }, [filters, load]);
 
   const handleDelete = async () => {
     if (!deleteId) return;
     await testRunsApi.remove(deleteId);
     setDeleteId(null);
-    setRuns((prev) => prev.filter((r) => r.id !== deleteId));
+    load(filters);
+  };
+
+  const updateFilter = <K extends keyof TestRunFilters>(key: K, value: TestRunFilters[K]) => {
+    setFilters((prev) => {
+      const next = { ...prev, [key]: value || undefined, page: 1 };
+      if (key === 'q') return next;
+      return next;
+    });
+    if (key === 'q') return;
+    setPage(1);
+  };
+
+  const clearFilters = () => {
+    setFilters({});
+    setSearchInput('');
+    setPage(1);
+  };
+
+  const hasActiveFilters = Object.values(filters).some(
+    (v) => v !== undefined && v !== null && v !== '',
+  );
+
+  const handleSearch = () => {
+    updateFilter('q', searchInput);
+  };
+
+  const handleSearchKeyDown = (e: React.KeyboardEvent) => {
+    if (e.key === 'Enter') handleSearch();
   };
 
   return (
@@ -44,7 +117,7 @@ export default function TestRunsPage() {
       <div className="flex items-center justify-between">
         <div>
           <h1 className="text-lg font-semibold text-[var(--foreground)]">Test Runs</h1>
-          <p className="text-sm text-[var(--muted-foreground)] mt-0.5">{runs.length} run{runs.length !== 1 ? 's' : ''}</p>
+          <p className="text-sm text-[var(--muted-foreground)] mt-0.5">{total} run{total !== 1 ? 's' : ''}</p>
         </div>
         <Link href={`/projects/${pid}/test-runs/new`}>
           <Button size="sm" variant="cta">
@@ -54,10 +127,145 @@ export default function TestRunsPage() {
         </Link>
       </div>
 
+      <div className="rounded-lg border border-[var(--border)] bg-[var(--card)] p-3">
+        <h2 className="mb-3 text-sm font-semibold text-[var(--foreground)]">Filter test run</h2>
+        <div className="flex flex-wrap items-start gap-3">
+          <div className="flex flex-col gap-1">
+            <span className="text-xs text-[var(--muted-foreground)]">Search</span>
+            <div className="flex items-center gap-1.5">
+              <Input
+                placeholder="Search runs..."
+                value={searchInput}
+                onChange={(e) => setSearchInput(e.target.value)}
+                onKeyDown={handleSearchKeyDown}
+                className="h-8 w-44 text-sm"
+              />
+              <Button size="sm" variant="secondary" onClick={handleSearch} className="h-8 px-2">
+                <Search className="size-3.5" />
+              </Button>
+            </div>
+          </div>
+
+          <div className="flex flex-col gap-1">
+            <span className="text-xs text-[var(--muted-foreground)]">Status</span>
+            <Select
+              value={filters.status ?? ''}
+              onValueChange={(v) => updateFilter('status', v || undefined)}
+            >
+              <SelectTrigger className="h-8 w-36 rounded-md text-sm">
+                <SelectValue placeholder="Status" />
+              </SelectTrigger>
+              <SelectContent>
+                {STATUS_OPTIONS.map((opt) => (
+                  <SelectItem key={opt.value} value={opt.value}>
+                    {opt.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+
+          <div className="flex flex-col gap-1">
+            <span className="text-xs text-[var(--muted-foreground)]">Mode</span>
+            <Select
+              value={filters.executionMode ?? ''}
+              onValueChange={(v) => updateFilter('executionMode', (v || undefined) as 'manual' | 'automated' | undefined)}
+            >
+              <SelectTrigger className="h-8 w-36 rounded-md text-sm">
+                <SelectValue placeholder="Mode" />
+              </SelectTrigger>
+              <SelectContent>
+                {MODE_OPTIONS.map((opt) => (
+                  <SelectItem key={opt.value} value={opt.value}>
+                    {opt.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+
+          {suites.length > 1 && (
+            <div className="flex flex-col gap-1">
+              <span className="text-xs text-[var(--muted-foreground)]">Suite</span>
+              <Select
+                value={filters.testSuiteId ? String(filters.testSuiteId) : ''}
+                onValueChange={(v) => updateFilter('testSuiteId', v ? Number(v) : undefined)}
+              >
+                <SelectTrigger className="h-8 w-40 rounded-md text-sm">
+                  <SelectValue placeholder="Suite" />
+                </SelectTrigger>
+                <SelectContent>
+                  {suites.map((s) => (
+                    <SelectItem key={s.id} value={String(s.id)}>
+                      {s.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+          )}
+
+          <div className="flex flex-col gap-1">
+            <span className="text-xs text-[var(--muted-foreground)]">Date range</span>
+            <div className="flex items-center gap-1.5">
+              <Input
+                type="date"
+                value={filters.from ?? ''}
+                onChange={(e) => updateFilter('from', e.target.value || undefined)}
+                className="h-8 w-36 text-sm"
+                placeholder="From"
+              />
+              <Input
+                type="date"
+                value={filters.to ?? ''}
+                onChange={(e) => updateFilter('to', e.target.value || undefined)}
+                className="h-8 w-36 text-sm"
+                placeholder="To"
+              />
+            </div>
+          </div>
+
+          {hasActiveFilters && (
+            <div className="flex flex-col justify-end gap-1">
+              <span className="text-xs text-transparent">.</span>
+              <Button size="sm" variant="ghost" onClick={clearFilters} className="h-8 text-xs text-[var(--muted-foreground)]">
+                <X className="size-3" />
+                Clear
+              </Button>
+            </div>
+          )}
+        </div>
+      </div>
+
       {loading ? (
         <div className="flex justify-center py-16"><Spinner /></div>
       ) : (
-        <TestRunList runs={runs} projectId={pid} onDelete={(id) => setDeleteId(id)} />
+        <>
+          <TestRunList runs={runs} projectId={pid} onDelete={(id) => setDeleteId(id)} />
+          {pages > 1 && (
+            <div className="flex items-center justify-center gap-2 pt-2">
+              <Button
+                size="xs"
+                variant="secondary"
+                disabled={page <= 1}
+                onClick={() => setFilters((prev) => ({ ...prev, page: page - 1 }))}
+              >
+                Previous
+              </Button>
+              <span className="text-xs text-[var(--muted-foreground)]">
+                Page {page} of {pages}
+              </span>
+              <Button
+                size="xs"
+                variant="secondary"
+                disabled={page >= pages}
+                onClick={() => setFilters((prev) => ({ ...prev, page: page + 1 }))}
+              >
+                Next
+              </Button>
+            </div>
+          )}
+        </>
       )}
 
       <ConfirmDialog

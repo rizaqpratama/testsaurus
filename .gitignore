@@ -11,3 +11,5 @@ shared/.turbo/
 docs-site/build/
 .playwright-cli/
 .playwright/
+.DS_Store
+reports/

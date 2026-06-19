@@ -1,4 +1,4 @@
-import { api } from './client';
+import { api, buildQueryString } from './client';
 import type { ApiResponse, PaginatedResponse } from '@/types';
 
 export interface AuditActor {
@@ -33,25 +33,20 @@ export interface AuditLogEntry {
 
 export const auditLogsApi = {
   listByEntity(projectId: number, entityType: string, entityId: number, limit = 50) {
-    const params = new URLSearchParams({
-      entityType,
-      entityId: String(entityId),
-      limit: String(limit),
-    });
     return api.get<PaginatedResponse<AuditLogEntry>>(
-      `/projects/${projectId}/audit-logs?${params.toString()}`,
+      `/projects/${projectId}/audit-logs${buildQueryString({ entityType, entityId, limit })}`,
     );
   },
 
   getEntityActors(projectId: number, entityType: string, entityId: number) {
     return api.get<ApiResponse<EntityActors>>(
-      `/projects/${projectId}/audit-logs/actors?entityType=${entityType}&entityId=${entityId}`,
+      `/projects/${projectId}/audit-logs/actors${buildQueryString({ entityType, entityId })}`,
     );
   },
 
   listForEntity(projectId: number, entityType: string, entityId: number, limit = 5) {
     return api.get<PaginatedResponse<AuditLogEntry>>(
-      `/projects/${projectId}/audit-logs?entityType=${entityType}&entityId=${entityId}&limit=${limit}`,
+      `/projects/${projectId}/audit-logs${buildQueryString({ entityType, entityId, limit })}`,
     );
   },
 };

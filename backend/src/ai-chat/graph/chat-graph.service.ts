@@ -3,7 +3,7 @@ import { ConfigService } from '@nestjs/config';
 import { PostgresSaver } from '@langchain/langgraph-checkpoint-postgres';
 import { MemorySaver } from '@langchain/langgraph-checkpoint';
 import { Command } from '@langchain/langgraph';
-import { ChatGoogleGenerativeAI } from '@langchain/google-genai';
+import { LangGraphRunnableConfig } from '@langchain/langgraph';
 import { HumanMessage, AIMessageChunk, BaseMessage } from '@langchain/core/messages';
 import { DataSource } from 'typeorm';
 import { EmbeddingService } from '../../embedding/embedding.service';
@@ -16,9 +16,12 @@ import { TestCasesService } from '../../test-cases/test-cases.service';
 import { buildChatGraph } from './chat-graph';
 import { makeChatTools, ChatToolConfigurable } from './chat-tools';
 import { AiChatMessage } from '../ai-chat-message.entity';
-import { StreamEvent, PendingProposalsPayload } from '../ai-chat.service';
+import { AiChatSession } from '../ai-chat-session.entity';
+import { StreamEvent, PendingProposalsPayload, PendingJiraQualityPayload, SendMessageResult } from '../ai-chat.service';
+import { LlmModelCardsService, ResolvedLlmForChat } from '../../llm-model-cards/llm-model-cards.service';
+import { LlmChatModelFactory } from '../../llm-model-cards/llm-chat-model.factory';
+import { summarizeLlmError } from '../../llm-model-cards/llm-error-logging';
 
-const MODEL = 'gemini-3.1-flash-lite';
 const SUMMARY_THRESHOLD = 24;
 const RECENT_KEEP = 10;
 
@@ -27,7 +30,6 @@ export class ChatGraphService implements OnModuleInit {
   private readonly logger = new Logger(ChatGraphService.name);
   private graph!: ReturnType<typeof buildChatGraph>;
   private checkpointer!: PostgresSaver | MemorySaver;
-  private llm!: ChatGoogleGenerativeAI;
   private initialized = false;
 
   constructor(
@@ -40,20 +42,24 @@ export class ChatGraphService implements OnModuleInit {
     private readonly profilesService: GenerationProfilesService,
     private readonly jiraService: JiraService,
     private readonly testCasesService: TestCasesService,
+    private readonly llmModelCards: LlmModelCardsService,
+    private readonly llmFactory: LlmChatModelFactory,
   ) {}
 
   async onModuleInit(): Promise<void> {
-    const apiKey = this.config.get<string>('GOOGLE_API_KEY');
-
-    if (!apiKey) {
-      this.logger.warn('GOOGLE_API_KEY not set — chat graph disabled');
+    if (!(await this.llmModelCards.isChatLlmAvailable())) {
+      this.logger.warn('LLM chat unavailable — configure a default model card or set GOOGLE_API_KEY');
       return;
     }
 
-    this.llm = new ChatGoogleGenerativeAI({
-      model: MODEL,
-      apiKey,
-    });
+    const resolveChatModel = async (cfg: LangGraphRunnableConfig) => {
+      const c = cfg.configurable as ChatToolConfigurable;
+      const r = c.__resolvedChatLlm;
+      if (!r) throw new Error('Missing __resolvedChatLlm in graph configurable');
+      if (r.useFallbackGemini) return this.llmFactory.createFallbackGemini();
+      if (!r.card) throw new Error('Missing resolved model card');
+      return this.llmFactory.createChatModel(r.card, c.actorId);
+    };
 
     const tools = makeChatTools({
       embeddingService: this.embeddingService,
@@ -64,16 +70,15 @@ export class ChatGraphService implements OnModuleInit {
       jiraService: this.jiraService,
       testCasesService: this.testCasesService,
       dataSource: this.dataSource,
-      llm: this.llm,
+      resolveChatModel,
     });
 
     const dbHost = this.config.get<string>('DB_HOST', 'localhost');
     const dbPort = this.config.get<string>('DB_PORT', '5432');
-    const dbUser = this.config.get<string>('DB_USERNAME', 'postgres');
-    const dbPass = this.config.get<string>('DB_PASSWORD', 'postgres');
+    const dbUser = encodeURIComponent(this.config.get<string>('DB_USERNAME', 'testsaurus_dev'));
+    const dbPass = encodeURIComponent(this.config.get<string>('DB_PASSWORD', 'testsaurus_dev'));
     const dbName = this.config.get<string>('DB_NAME', 'testsaurus');
     const dbUrl = `postgresql://${dbUser}:${dbPass}@${dbHost}:${dbPort}/${dbName}`;
-
     this.checkpointer = PostgresSaver.fromConnString(dbUrl);
     try {
       await this.checkpointer.setup();
@@ -83,7 +88,7 @@ export class ChatGraphService implements OnModuleInit {
       this.checkpointer = new MemorySaver();
     }
 
-    this.graph = buildChatGraph(tools, this.llm, this.checkpointer);
+    this.graph = buildChatGraph(tools, this.checkpointer, resolveChatModel);
     this.initialized = true;
     this.logger.log('Chat agent graph compiled');
   }
@@ -91,8 +96,6 @@ export class ChatGraphService implements OnModuleInit {
   get isReady(): boolean {
     return this.initialized;
   }
-
-  // ── Context building helpers ──────────────────────────────────────────────
 
   buildHistory(messages: AiChatMessage[]): BaseMessage[] {
     if (messages.length <= SUMMARY_THRESHOLD) {
@@ -120,20 +123,88 @@ export class ChatGraphService implements OnModuleInit {
     return result;
   }
 
+  /**
+   * Fire-and-forget LLM call to warm caches / prime context for long conversations.
+   * The result is discarded — this is an optimization hint, not a data source.
+   * Actual history summarization is handled by buildHistory() which truncates messages.
+   */
   buildSummaryAsync(messages: AiChatMessage[]): void {
     if (messages.length <= SUMMARY_THRESHOLD) return;
     const toSummarize = messages.slice(0, messages.length - RECENT_KEEP);
     const transcript = toSummarize
       .map((m) => `${m.role === 'user' ? 'User' : 'Assistant'}: ${m.content.slice(0, 500)}`)
       .join('\n');
-    this.llm
-      .invoke(
-        `Summarize the following QA assistant conversation in 3-5 bullet points. Focus on what was discussed, what was found or generated, and any pending actions. Be concise.\n\n${transcript}`,
-      )
-      .catch(() => null);
+    const run = async () => {
+      try {
+        if (!this.config.get<string>('GOOGLE_API_KEY')) return;
+        const llm = this.llmFactory.createFallbackGemini();
+        await llm.invoke(
+          `Summarize the following QA assistant conversation in 3-5 bullet points. Focus on what was discussed, what was found or generated, and any pending actions. Be concise.\n\n${transcript}`,
+        );
+      } catch (err: any) {
+        this.logger.debug(`Async summary generation failed: ${err?.message ?? err}`);
+      }
+    };
+    void run();
   }
 
-  // ── Stream a new message ──────────────────────────────────────────────────
+  private *processStreamChunk(
+    msg: unknown,
+    thinkingState: { startedAt?: number },
+  ): Generator<StreamEvent> {
+    if (!(msg instanceof AIMessageChunk)) return;
+    const extracted = extractChunkContent(msg.content);
+    if (extracted.thinking) {
+      const now = Date.now();
+      thinkingState.startedAt ??= now;
+      yield {
+        type: 'thinking',
+        data: {
+          text: extracted.thinking,
+          elapsedSeconds: Math.max(1, Math.floor((now - thinkingState.startedAt) / 1000)),
+        },
+      };
+    }
+    if (extracted.text) {
+      yield { type: 'token', data: { text: extracted.text } };
+    }
+    if ((msg as any).additional_kwargs?.tool_calls) {
+      for (const tc of (msg as any).additional_kwargs.tool_calls as any[]) {
+        const name = tc?.function?.name as string | undefined;
+        if (name) {
+          const statusText = TOOL_STATUS[name];
+          if (statusText) yield { type: 'status', data: { text: statusText } };
+        }
+      }
+    }
+  }
+
+  private async readSnapshotDone(threadId: string): Promise<Omit<SendMessageResult, 'reply'>> {
+    const snapshot = await this.graph.getState({ configurable: { thread_id: threadId } });
+    const snapshotValues = (snapshot?.values ?? {}) as {
+      references?: { id: number; similarity?: number }[];
+      knowledgeReferences?: any[];
+      pendingProposals?: PendingProposalsPayload;
+      pendingFolderOptions?: any[];
+      pendingTestRun?: any;
+      pendingTestCaseUpdate?: any;
+      pendingJiraQuality?: PendingJiraQualityPayload;
+    };
+
+    const references = deduplicateRefs(snapshotValues.references ?? []);
+    const knowledgeReferences = snapshotValues.knowledgeReferences ?? [];
+
+    return {
+      messageId: -1,
+      references,
+      knowledgeReferences,
+      ...(snapshotValues.pendingProposals ? { pendingProposals: snapshotValues.pendingProposals } : {}),
+      ...(snapshotValues.pendingFolderOptions ? { pendingFolderOptions: snapshotValues.pendingFolderOptions } : {}),
+      ...(snapshotValues.pendingTestRun ? { pendingTestRun: snapshotValues.pendingTestRun } : {}),
+      ...(snapshotValues.pendingTestCaseUpdate ? { pendingTestCaseUpdate: snapshotValues.pendingTestCaseUpdate } : {}),
+      ...(snapshotValues.pendingJiraQuality ? { pendingJiraQuality: snapshotValues.pendingJiraQuality } : {}),
+    };
+  }
 
   async *stream(
     sessionId: number,
@@ -141,6 +212,7 @@ export class ChatGraphService implements OnModuleInit {
     systemPrompt: string,
     history: AiChatMessage[],
     configurable: Omit<ChatToolConfigurable, 'thread_id' | 'userMessage' | 'sessionId'>,
+    resolvedLlm: ResolvedLlmForChat,
   ): AsyncGenerator<StreamEvent> {
     const threadId = String(sessionId);
     const baseMessages = this.buildHistory(history);
@@ -151,6 +223,7 @@ export class ChatGraphService implements OnModuleInit {
         sessionId,
         userMessage,
         ...configurable,
+        __resolvedChatLlm: resolvedLlm,
       } satisfies ChatToolConfigurable,
       streamMode: 'messages' as const,
     };
@@ -161,32 +234,40 @@ export class ChatGraphService implements OnModuleInit {
       sessionId,
       actorId: configurable.actorId,
       systemPrompt,
-      jiraCreds: configurable.jiraCreds,
     };
 
-    let fullText = '';
+    this.logger.debug(`graph.stream:start ${JSON.stringify({
+      sessionId,
+      actorId: configurable.actorId,
+      projectId: configurable.projectId,
+      userMessage: userMessage.slice(0, 240),
+      historyCount: history.length,
+    })}`);
+
+    const thinkingState: { startedAt?: number } = {};
 
     try {
       for await (const [msg] of await this.graph.stream(input, graphConfig) as any) {
-        if (msg instanceof AIMessageChunk) {
-          const text = typeof msg.content === 'string' ? msg.content : '';
-          if (text) {
-            fullText += text;
-            yield { type: 'token', data: { text } };
-          }
-          // Collect tool status messages
-          if (msg.additional_kwargs?.tool_calls) {
-            for (const tc of msg.additional_kwargs.tool_calls as any[]) {
-              const name = tc?.function?.name as string | undefined;
-              if (name) {
-                const statusText = TOOL_STATUS[name];
-                if (statusText) yield { type: 'status', data: { text: statusText } };
-              }
-            }
-          }
-        }
+        this.logger.debug(`graph.stream:event ${JSON.stringify({
+          sessionId,
+          messageType: msg?.constructor?.name ?? 'unknown',
+          hasToolCalls: !!msg?.additional_kwargs?.tool_calls,
+          content: extractChunkContent(msg instanceof AIMessageChunk ? msg.content : ''),
+        })}`);
+        yield* this.processStreamChunk(msg, thinkingState);
       }
     } catch (err: any) {
+      this.logger.error(
+        `Chat stream failed: ${JSON.stringify({
+          context: {
+            sessionId,
+            actorId: configurable.actorId,
+            projectId: configurable.projectId,
+            model: resolvedLlm.snapshot,
+          },
+          summary: summarizeLlmError(err),
+        })}`,
+      );
       yield { type: 'error', data: { message: err.message ?? 'Stream error' } };
       return;
     }
@@ -199,107 +280,167 @@ export class ChatGraphService implements OnModuleInit {
       pendingFolderOptions?: any[];
       pendingTestRun?: any;
       pendingTestCaseUpdate?: any;
+      pendingJiraQuality?: PendingJiraQualityPayload;
     };
 
     const interrupts = snapshot?.tasks?.[0]?.interrupts ?? [];
+    this.logger.debug(`graph.stream:snapshot ${JSON.stringify({
+      sessionId,
+      interrupts: interrupts.length,
+      hasPendingProposals: !!snapshotValues.pendingProposals,
+      hasPendingJiraQuality: !!snapshotValues.pendingJiraQuality,
+      hasPendingTestRun: !!snapshotValues.pendingTestRun,
+      hasPendingTestCaseUpdate: !!snapshotValues.pendingTestCaseUpdate,
+      references: (snapshotValues.references ?? []).length,
+      knowledgeReferences: (snapshotValues.knowledgeReferences ?? []).length,
+    })}`);
     if (interrupts.length > 0) {
-      const payload =
-        (interrupts[0].value as PendingProposalsPayload | undefined) ??
-        snapshotValues.pendingProposals;
-      if (payload) {
-        yield { type: 'interrupt' as unknown as 'done', data: { payload } as any };
+      const jiraPayload = snapshotValues.pendingJiraQuality;
+      const proposalsPayload = snapshotValues.pendingProposals;
+      if (proposalsPayload) {
+        yield {
+          type: 'interrupt',
+          data: {
+            interruptType: 'proposal_review',
+            payload: proposalsPayload,
+          },
+        };
+        return;
+      }
+      if (jiraPayload) {
+        yield {
+          type: 'interrupt',
+          data: {
+            interruptType: 'jira_quality',
+            payload: jiraPayload,
+          },
+        };
         return;
       }
     }
 
-    const references = deduplicateRefs(snapshotValues.references ?? []);
-    const knowledgeReferences = snapshotValues.knowledgeReferences ?? [];
+    const doneData = await this.readSnapshotDone(threadId);
 
-    yield {
-      type: 'done',
-      data: {
-        messageId: -1, // will be set by caller after persisting
-        references,
-        knowledgeReferences,
-        ...(snapshotValues.pendingProposals ? { pendingProposals: snapshotValues.pendingProposals } : {}),
-        ...(snapshotValues.pendingFolderOptions ? { pendingFolderOptions: snapshotValues.pendingFolderOptions } : {}),
-        ...(snapshotValues.pendingTestRun ? { pendingTestRun: snapshotValues.pendingTestRun } : {}),
-        ...(snapshotValues.pendingTestCaseUpdate ? { pendingTestCaseUpdate: snapshotValues.pendingTestCaseUpdate } : {}),
-      },
-    };
+    this.logger.debug(`graph.stream:snapshot ${JSON.stringify({
+      sessionId,
+      references: doneData.references.length,
+      knowledgeReferences: doneData.knowledgeReferences.length,
+    })}`);
+
+    yield { type: 'done', data: doneData };
   }
-
-  // ── Resume after interrupt ────────────────────────────────────────────────
 
   async *resume(
     sessionId: number,
     decision: 'approved' | 'rejected',
+    resolvedLlm: ResolvedLlmForChat,
+    actorId: number,
   ): AsyncGenerator<StreamEvent> {
     const threadId = String(sessionId);
     const graphConfig = {
-      configurable: { thread_id: threadId },
+      configurable: {
+        thread_id: threadId,
+        __resolvedChatLlm: resolvedLlm,
+        sessionId,
+        actorId,
+      } as ChatToolConfigurable,
       streamMode: 'messages' as const,
     };
 
-    let fullText = '';
+    this.logger.debug(`graph.resume:start ${JSON.stringify({ sessionId, actorId, decision })}`);
+
+    const thinkingState: { startedAt?: number } = {};
 
     try {
-      for await (const [msg] of await this.graph.stream(new Command({ resume: decision }), graphConfig) as any) {
-        if (msg instanceof AIMessageChunk) {
-          const text = typeof msg.content === 'string' ? msg.content : '';
-          if (text) {
-            fullText += text;
-            yield { type: 'token', data: { text } };
-          }
-        }
+      for await (const [msg] of await this.graph.stream(new Command({ resume: decision }), graphConfig as any) as any) {
+        this.logger.debug(`graph.resume:event ${JSON.stringify({
+          sessionId,
+          messageType: msg?.constructor?.name ?? 'unknown',
+          hasToolCalls: !!msg?.additional_kwargs?.tool_calls,
+        })}`);
+        yield* this.processStreamChunk(msg, thinkingState);
       }
     } catch (err: any) {
+      this.logger.error(
+        `Chat resume failed: ${JSON.stringify({
+          context: {
+            sessionId,
+            actorId,
+            model: resolvedLlm.snapshot,
+          },
+          summary: summarizeLlmError(err),
+        })}`,
+      );
       yield { type: 'error', data: { message: err.message ?? 'Resume stream error' } };
       return;
     }
 
-    const snapshot = await this.graph.getState({ configurable: { thread_id: threadId } });
-    const snapshotValues = (snapshot?.values ?? {}) as {
-      references?: { id: number; similarity?: number }[];
-      knowledgeReferences?: any[];
-      pendingProposals?: PendingProposalsPayload;
-      pendingFolderOptions?: any[];
-      pendingTestRun?: any;
-      pendingTestCaseUpdate?: any;
-    };
+    const doneData = await this.readSnapshotDone(threadId);
 
-    const references = deduplicateRefs(snapshotValues.references ?? []);
-    const knowledgeReferences = snapshotValues.knowledgeReferences ?? [];
+    this.logger.debug(`graph.resume:snapshot ${JSON.stringify({
+      sessionId,
+      references: doneData.references.length,
+      knowledgeReferences: doneData.knowledgeReferences.length,
+    })}`);
 
-    yield {
-      type: 'done',
-      data: {
-        messageId: -1,
-        references,
-        knowledgeReferences,
-        ...(snapshotValues.pendingProposals ? { pendingProposals: snapshotValues.pendingProposals } : {}),
-        ...(snapshotValues.pendingFolderOptions ? { pendingFolderOptions: snapshotValues.pendingFolderOptions } : {}),
-        ...(snapshotValues.pendingTestRun ? { pendingTestRun: snapshotValues.pendingTestRun } : {}),
-        ...(snapshotValues.pendingTestCaseUpdate ? { pendingTestCaseUpdate: snapshotValues.pendingTestCaseUpdate } : {}),
-      },
-    };
+    yield { type: 'done', data: doneData };
   }
 
-  // ── Title generation ──────────────────────────────────────────────────────
-
-  async generateTitle(userMessage: string, assistantReply: string): Promise<string | null> {
+  async generateTitle(
+    sessionId: number,
+    userId: number,
+    userMessage: string,
+    assistantReply: string,
+  ): Promise<string | null> {
     try {
-      const response = await this.llm.invoke(
+      const session = await this.dataSource.getRepository(AiChatSession).findOne({ where: { id: sessionId } });
+      if (!session) return null;
+      const resolved = await this.llmModelCards.resolveForChat(session, userId);
+      const llm = resolved.useFallbackGemini
+        ? this.llmFactory.createFallbackGemini()
+        : this.llmFactory.createChatModel(resolved.card!, userId);
+      const response = await llm.invoke(
         `Summarize the following conversation in 4 to 7 words as a concise chat title. Return only the title, no punctuation, no quotes.\n\nUser: ${userMessage.slice(0, 300)}\nAssistant: ${assistantReply.slice(0, 300)}`,
       );
-      return (typeof response.content === 'string' ? response.content : '').trim().slice(0, 80) || null;
-    } catch {
+      return extractChunkContent(response.content).text.trim().slice(0, 80) || null;
+    } catch (err) {
+      this.logger.warn(
+        `Title generation failed: ${JSON.stringify({
+          context: { sessionId, userId },
+          summary: summarizeLlmError(err),
+        })}`,
+      );
       return null;
     }
   }
 }
 
-// ── Helpers ───────────────────────────────────────────────────────────────────
+function extractChunkContent(content: unknown): { text: string; thinking: string } {
+  if (typeof content === 'string') {
+    return { text: content, thinking: '' };
+  }
+  if (!Array.isArray(content)) {
+    return { text: '', thinking: '' };
+  }
+
+  const textParts: string[] = [];
+  const thinkingParts: string[] = [];
+
+  for (const block of content) {
+    if (!block || typeof block !== 'object') continue;
+    const entry = block as { type?: unknown; text?: unknown; thinking?: unknown };
+    if (entry.type === 'text' && typeof entry.text === 'string') {
+      textParts.push(entry.text);
+    } else if (entry.type === 'thinking' && typeof entry.thinking === 'string') {
+      thinkingParts.push(entry.thinking);
+    }
+  }
+
+  return {
+    text: textParts.join(''),
+    thinking: thinkingParts.join('\n\n'),
+  };
+}
 
 function deduplicateRefs(refs: { id: number; similarity?: number }[]) {
   const map = new Map<number, any>();
@@ -325,6 +466,7 @@ const TOOL_STATUS: Record<string, string> = {
   delete_folder: 'Deleting folder…',
   list_generation_profiles: 'Loading generation profiles…',
   fetch_jira_ticket: 'Fetching Jira ticket…',
+  check_jira_ticket_quality: 'Checking Jira ticket quality…',
   generate_test_cases: 'Generating test cases…',
   refine_proposals: 'Refining proposals…',
 };

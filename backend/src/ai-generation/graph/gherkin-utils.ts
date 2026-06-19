@@ -1,5 +1,5 @@
 import { Logger } from '@nestjs/common';
-import { ChatGoogleGenerativeAI } from '@langchain/google-genai';
+import type { BaseChatModel } from '@langchain/core/language_models/chat_models';
 import { Parser, AstBuilder, GherkinClassicTokenMatcher } from '@cucumber/gherkin';
 import { IdGenerator } from '@cucumber/messages';
 import { z } from 'zod';
@@ -31,11 +31,12 @@ export function validateGherkin(content: string): boolean {
 }
 
 export async function fixGherkin(
-  llm: ChatGoogleGenerativeAI,
+  llm: BaseChatModel,
   title: string,
   content: string,
 ): Promise<string | null> {
   try {
+    // Prevent nested fixer model output from leaking into outer chat stream callbacks.
     const response = await llm.invoke(
       `The following Gherkin scenario has a syntax error. Fix it so it is valid Gherkin.
 Rules:
@@ -48,6 +49,7 @@ Rules:
 Title: ${title}
 Content:
 ${content}`,
+      { callbacks: [] },
     );
     const fixed = (typeof response.content === 'string' ? response.content : '').trim();
     if (!fixed || !validateGherkin(fixed)) return null;

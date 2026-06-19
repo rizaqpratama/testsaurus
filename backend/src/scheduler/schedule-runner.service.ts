@@ -41,8 +41,12 @@ export class ScheduleRunnerService {
 
     try {
       this.logger.log(`[${schedule.id}] Running job type "${schedule.jobType}" (execution ${execution.id})`);
-      await executor.execute(schedule.payload ?? {}, context);
-      await this.finish(execution, schedule, 'completed');
+      const result = await executor.execute(schedule.payload ?? {}, context);
+      const normalizedResult =
+        result && typeof result === 'object' && !Array.isArray(result)
+          ? (result as Record<string, unknown>)
+          : null;
+      await this.finish(execution, schedule, 'completed', undefined, normalizedResult);
       this.logger.log(`[${schedule.id}] Job completed successfully`);
     } catch (error: unknown) {
       const message = error instanceof Error ? error.message : String(error);
@@ -58,9 +62,13 @@ export class ScheduleRunnerService {
     schedule: Schedule,
     status: 'completed' | 'failed',
     errorMessage?: string,
+    result?: Record<string, unknown> | null,
   ): Promise<void> {
     execution.status = status;
     execution.finishedAt = new Date();
+    if (result !== undefined) {
+      execution.result = result;
+    }
     if (errorMessage) {
       execution.error = errorMessage;
     }

@@ -4,17 +4,21 @@ import {
   ConflictException,
   OnModuleInit,
   Inject,
+  BadRequestException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { DataSource, Repository } from 'typeorm';
 import { CACHE_MANAGER, Cache } from '@nestjs/cache-manager';
+import { ConfigService } from '@nestjs/config';
 import { User } from './user.entity';
 import { ProjectMember } from './project-member.entity';
 import { Role } from '../roles/role.entity';
+import { Scope, ALL_SCOPES } from '../common/scopes';
 import { SyncUserDto } from './dto/sync-user.dto';
 import { UpdateJiraSettingsDto } from './dto/update-jira-settings.dto';
 import { UpdateConfluenceSettingsDto } from './dto/update-confluence-settings.dto';
 import { UpdateCucumberSettingsDto } from './dto/update-cucumber-settings.dto';
+import { UpdateBambooSettingsDto } from './dto/update-bamboo-settings.dto';
 
 @Injectable()
 export class UsersService implements OnModuleInit {
@@ -24,6 +28,7 @@ export class UsersService implements OnModuleInit {
     @InjectRepository(ProjectMember)
     private readonly memberRepo: Repository<ProjectMember>,
     private readonly dataSource: DataSource,
+    private readonly config: ConfigService,
     @Inject(CACHE_MANAGER) private readonly cache: Cache,
   ) {}
 
@@ -125,10 +130,11 @@ export class UsersService implements OnModuleInit {
     ]);
   }
 
-  async getMe(userId: number): Promise<{ id: number; email: string; name: string; hasJiraToken: boolean; jiraBaseUrl: string | null; hasConfluenceToken: boolean; confluenceBaseUrl: string | null; confluenceEmail: string | null; hasCucumberCredentials: boolean }> {
+  async getMe(userId: number): Promise<{ id: number; email: string; name: string; hasJiraToken: boolean; jiraBaseUrl: string | null; hasConfluenceToken: boolean; hasBambooToken: boolean; confluenceBaseUrl: string | null; confluenceEmail: string | null; hasCucumberCredentials: boolean }> {
     const user = await this.userRepo
       .createQueryBuilder('u')
       .addSelect('u.jiraToken')
+      .addSelect('u.bambooToken')
       .addSelect('u.confluenceToken')
       .where('u.id = :id', { id: userId })
       .getOne();
@@ -139,11 +145,25 @@ export class UsersService implements OnModuleInit {
       name: user.name,
       hasJiraToken: !!user.jiraToken,
       jiraBaseUrl: user.jiraBaseUrl ?? null,
+      hasBambooToken: !!user.bambooToken,
       hasConfluenceToken: !!user.confluenceToken,
       confluenceBaseUrl: user.confluenceBaseUrl ?? null,
       confluenceEmail: user.confluenceEmail ?? null,
       hasCucumberCredentials: !!(user.cucumberAccessToken && user.cucumberClientId && user.cucumberUid),
     };
+  }
+
+  async updateBambooSettings(userId: number, dto: UpdateBambooSettingsDto): Promise<{ hasBambooToken: boolean }> {
+    const user = await this.userRepo.findOne({ where: { id: userId } });
+    if (!user) throw new NotFoundException(`User #${userId} not found`);
+
+    if (dto.bambooToken !== undefined) {
+      user.bambooToken = dto.bambooToken?.trim() || null;
+    }
+
+    await this.userRepo.save(user);
+    await this.cache.del(`user:sub:${user.auth0Sub}`);
+    return { hasBambooToken: !!user.bambooToken };
   }
 
   async updateJiraSettings(userId: number, dto: UpdateJiraSettingsDto): Promise<{ hasJiraToken: boolean; jiraBaseUrl: string | null }> {
@@ -235,6 +255,27 @@ export class UsersService implements OnModuleInit {
     return user;
   }
 
+  async loadUserWithBambooToken(userId: number): Promise<User> {
+    const user = await this.userRepo
+      .createQueryBuilder('u')
+      .addSelect('u.bambooToken')
+      .where('u.id = :id', { id: userId })
+      .getOne();
+    if (!user) throw new NotFoundException(`User #${userId} not found`);
+    return user;
+  }
+
+  async resolveBambooCredentials(userId: number): Promise<{ baseUrl: string; token: string }> {
+    const baseUrl = this.config.get<string>('BAMBOO_BASE_URL')?.trim() || '';
+    if (!baseUrl) throw new BadRequestException('Bamboo is not configured by administrator.');
+
+    const user = await this.loadUserWithBambooToken(userId);
+    const token = user.bambooToken?.trim() || '';
+    if (!token) throw new BadRequestException('Set Bamboo token in Settings -> Integrations.');
+
+    return { baseUrl, token };
+  }
+
   async getUserProjectRoles(userId: number, projectId: number): Promise<Role[]> {
     const cacheKey = `user:roles:${userId}:${projectId}`;
     const hit = await this.cache.get<Role[]>(cacheKey);
@@ -246,5 +287,30 @@ export class UsersService implements OnModuleInit {
     const roles = member?.roles ?? [];
     await this.cache.set(cacheKey, roles, 600_000);
     return roles;
+  }
+
+  /**
+   * Return the union of all scopes a user has across every project membership.
+   * Super admins receive ALL_SCOPES.
+   */
+  async getUserEffectiveScopes(userId: number): Promise<Set<Scope>> {
+    const user = await this.userRepo.findOne({ where: { id: userId }, select: ['id', 'isSuperAdmin'] });
+    if (!user) throw new NotFoundException(`User #${userId} not found`);
+    if (user.isSuperAdmin) return new Set(ALL_SCOPES);
+
+    const members = await this.memberRepo.find({
+      where: { userId },
+      relations: ['roles'],
+      select: ['id'],
+    });
+    const scopes = new Set<Scope>();
+    for (const m of members) {
+      for (const role of m.roles ?? []) {
+        for (const s of role.scopes ?? []) {
+          scopes.add(s);
+        }
+      }
+    }
+    return scopes;
   }
 }

@@ -52,6 +52,10 @@ Current `AppModule` imports:
 - `TestCasesModule`
 - `TagsModule`
 - `TestRunsModule`
+- `SchedulerModule`
+- `ProjectBackupsModule`
+- `PromptTemplatesModule`
+- `TestSuitesModule`
 
 ## Database
 
@@ -60,7 +64,8 @@ Current database facts:
 - TypeORM 0.3
 - PostgreSQL + pgvector
 - entity registration is centralized in `DatabaseModule`
-- runtime still uses `synchronize: true`
+- runtime uses `synchronize: false` with `migrationsRun: true`
+- migration scripts are the active schema management mechanism
 
 Current TypeORM entities include:
 
@@ -72,6 +77,7 @@ Current TypeORM entities include:
 - `TestRun`
 - `TestRunItem`
 - `TestRunArtifact`
+- `TestRunSnapshot`
 - `User`
 - `ProjectMember`
 - `Role`
@@ -81,6 +87,16 @@ Current TypeORM entities include:
 - `AiChatMessage`
 - `AiChatFeedback`
 - `AuditLog`
+- `ProjectBackup`
+- `CucumberMigrationSkip`
+- `PromptVersion`
+- `PromptBlock`
+- `ApiKey`
+- `Schedule`
+- `ScheduleExecution`
+- `TestSuite`
+- `TestSuiteWorkflow`
+- `TestSuiteBambooPlan`
 
 ## Authentication Flow
 
@@ -119,12 +135,12 @@ Entity-aware project resolution currently supports:
 
 Current AI implementation:
 
-- AI generation model: `gemini-3-flash-preview`
-- AI chat model: `gemini-3-flash-preview`
-- embedding model: `gemini-embedding-001`
-- embeddings back semantic test case search and knowledge retrieval
+- Default fallback model: `gemini-3.5-flash` (used when no system or personal model card is configured or enabled)
+- AI generation and chat models can be customized via central or personal `LlmModelCard` configurations.
+- Embedding model: `gemini-embedding-001`
+- Embeddings back semantic test case search and knowledge retrieval.
 
 ## Current Notes
 
-- migration scripts exist, but runtime schema management is still `synchronize: true`
-- Swagger is enabled at `/api/docs` and currently advertises bearer auth, which matches the active JWT-based guard flow
+- TypeORM migrations are the active schema management mechanism (`synchronize: false` and `migrationsRun: true` in the central DatabaseModule configuration).
+- Swagger is enabled at `/api/docs` and currently advertises bearer auth, which matches the active JWT-based guard flow.
