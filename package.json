@@ -8,7 +8,8 @@
     "frontend",
     "shared",
     "fumadocs",
-    "mcp-server"
+    "mcp-server",
+    "telegram-bot"
   ],
   "scripts": {
     "dev": "turbo dev",
@@ -25,7 +26,9 @@
     "test:backend": "npm run test --workspace=backend",
     "test:frontend": "npm run test --workspace=frontend",
     "build:mcp": "npm run build --workspace=mcp-server",
-    "typecheck": "npm run typecheck --workspace=backend && npm run typecheck --workspace=frontend && npm run typecheck --workspace=shared && npm run typecheck --workspace=mcp-server"
+    "build:telegram-bot": "npm run build --workspace=telegram-bot",
+    "dev:telegram-bot": "npm run dev --workspace=telegram-bot",
+    "typecheck": "npm run typecheck --workspace=backend && npm run typecheck --workspace=frontend && npm run typecheck --workspace=shared && npm run typecheck --workspace=mcp-server && npm run typecheck --workspace=telegram-bot"
   },
   "engines": {
     "node": ">=24.0.0"
