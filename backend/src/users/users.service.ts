@@ -163,7 +163,8 @@ export class UsersService implements OnModuleInit {
     if (!user) throw new NotFoundException(`User #${userId} not found`);
 
     if (dto.bambooToken !== undefined) {
-      user.bambooToken = dto.bambooToken?.trim() || null;
+      const trimmed = dto.bambooToken?.trim();
+      user.bambooToken = trimmed ? this.integrationCrypto.encrypt('bamboo', trimmed) : null;
     }
 
     await this.userRepo.save(user);
@@ -176,7 +177,8 @@ export class UsersService implements OnModuleInit {
     if (!user) throw new NotFoundException(`User #${userId} not found`);
 
     if (dto.jiraToken !== undefined) {
-      user.jiraToken = dto.jiraToken?.trim() || null;
+      const trimmed = dto.jiraToken?.trim();
+      user.jiraToken = trimmed ? this.integrationCrypto.encrypt('jira', trimmed) : null;
     }
     if (dto.jiraBaseUrl !== undefined) {
       user.jiraBaseUrl = dto.jiraBaseUrl?.trim() || null;
@@ -193,7 +195,8 @@ export class UsersService implements OnModuleInit {
     if (!user) throw new NotFoundException(`User #${userId} not found`);
 
     if (dto.confluenceToken !== undefined) {
-      user.confluenceToken = dto.confluenceToken?.trim() || null;
+      const trimmed = dto.confluenceToken?.trim();
+      user.confluenceToken = trimmed ? this.integrationCrypto.encrypt('confluence', trimmed) : null;
     }
     if (dto.confluenceBaseUrl !== undefined) {
       user.confluenceBaseUrl = dto.confluenceBaseUrl?.trim() || null;
@@ -213,7 +216,8 @@ export class UsersService implements OnModuleInit {
     if (!user) throw new NotFoundException(`User #${userId} not found`);
 
     if (dto.cucumberAccessToken !== undefined) {
-      user.cucumberAccessToken = dto.cucumberAccessToken?.trim() || null;
+      const trimmed = dto.cucumberAccessToken?.trim();
+      user.cucumberAccessToken = trimmed ? this.integrationCrypto.encrypt('cucumber', trimmed) : null;
     }
     if (dto.cucumberClientId !== undefined) {
       user.cucumberClientId = dto.cucumberClientId?.trim() || null;
@@ -285,7 +289,8 @@ export class UsersService implements OnModuleInit {
     if (!user) throw new NotFoundException(`User #${userId} not found`);
 
     if (dto.githubToken !== undefined) {
-      user.githubToken = dto.githubToken?.trim() || null;
+      const trimmed = dto.githubToken?.trim();
+      user.githubToken = trimmed ? this.integrationCrypto.encrypt('github', trimmed) : null;
     }
 
     await this.userRepo.save(user);

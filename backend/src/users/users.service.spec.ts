@@ -317,6 +317,15 @@ describe('UsersService', () => {
 
       await expect(service.updateJiraSettings(999, {})).rejects.toThrow(NotFoundException);
     });
+
+    it('encrypts jiraToken via integration crypto before saving', async () => {
+      userRepo.findOne.mockResolvedValue(mockUser());
+      userRepo.save.mockImplementation((u) => Promise.resolve(u));
+
+      await service.updateJiraSettings(5, { jiraToken: 'my-token' });
+
+      expect(integrationCrypto.encrypt).toHaveBeenCalledWith('jira', 'my-token');
+    });
   });
 
   describe('updateBambooSettings()', () => {
@@ -342,6 +351,84 @@ describe('UsersService', () => {
       userRepo.findOne.mockResolvedValue(null);
 
       await expect(service.updateBambooSettings(999, {})).rejects.toThrow(NotFoundException);
+    });
+
+    it('encrypts bambooToken via integration crypto before saving', async () => {
+      userRepo.findOne.mockResolvedValue(mockUser());
+      userRepo.save.mockImplementation((u) => Promise.resolve(u));
+
+      await service.updateBambooSettings(5, { bambooToken: 'my-bamboo-token' });
+
+      expect(integrationCrypto.encrypt).toHaveBeenCalledWith('bamboo', 'my-bamboo-token');
+    });
+  });
+
+  describe('updateConfluenceSettings()', () => {
+    it('encrypts confluenceToken via integration crypto before saving', async () => {
+      userRepo.findOne.mockResolvedValue(mockUser());
+      userRepo.save.mockImplementation((u) => Promise.resolve(u));
+
+      await service.updateConfluenceSettings(5, { confluenceToken: 'my-conf-token' });
+
+      expect(integrationCrypto.encrypt).toHaveBeenCalledWith('confluence', 'my-conf-token');
+    });
+
+    it('stores null when token is empty string', async () => {
+      userRepo.findOne.mockResolvedValue(mockUser());
+      userRepo.save.mockImplementation((u) => Promise.resolve(u));
+
+      const result = await service.updateConfluenceSettings(5, { confluenceToken: '' });
+
+      expect(result.hasConfluenceToken).toBe(false);
+      expect(integrationCrypto.encrypt).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('updateCucumberSettings()', () => {
+    it('encrypts cucumberAccessToken via integration crypto before saving', async () => {
+      userRepo.findOne.mockResolvedValue(mockUser());
+      userRepo.save.mockImplementation((u) => Promise.resolve(u));
+
+      await service.updateCucumberSettings(5, { cucumberAccessToken: 'my-cucumber-token' });
+
+      expect(integrationCrypto.encrypt).toHaveBeenCalledWith('cucumber', 'my-cucumber-token');
+    });
+
+    it('stores null when token is empty string', async () => {
+      userRepo.findOne.mockResolvedValue(mockUser());
+      userRepo.save.mockImplementation((u) => Promise.resolve(u));
+
+      const result = await service.updateCucumberSettings(5, { cucumberAccessToken: '' });
+
+      expect(result.hasCucumberCredentials).toBe(false);
+      expect(integrationCrypto.encrypt).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('updateGithubSettings()', () => {
+    it('encrypts githubToken via integration crypto before saving', async () => {
+      userRepo.findOne.mockResolvedValue(mockUser());
+      userRepo.save.mockImplementation((u) => Promise.resolve(u));
+
+      await service.updateGithubSettings(5, { githubToken: 'ghp_my_token' });
+
+      expect(integrationCrypto.encrypt).toHaveBeenCalledWith('github', 'ghp_my_token');
+    });
+
+    it('stores null when token is empty string', async () => {
+      userRepo.findOne.mockResolvedValue(mockUser());
+      userRepo.save.mockImplementation((u) => Promise.resolve(u));
+
+      const result = await service.updateGithubSettings(5, { githubToken: '' });
+
+      expect(result.hasGithubToken).toBe(false);
+      expect(integrationCrypto.encrypt).not.toHaveBeenCalled();
+    });
+
+    it('throws NotFoundException when user not found', async () => {
+      userRepo.findOne.mockResolvedValue(null);
+
+      await expect(service.updateGithubSettings(999, {})).rejects.toThrow(NotFoundException);
     });
   });
 
