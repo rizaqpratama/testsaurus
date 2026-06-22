@@ -774,6 +774,31 @@ describe('UsersService', () => {
       expect(userRepo.save).toHaveBeenCalledTimes(2);
     });
 
+    it('continues boot when a single row fails to encrypt', async () => {
+      integrationCrypto.isReady.mockReturnValue(true);
+      integrationCrypto.isEncrypted.mockImplementation((v: string) => v?.startsWith('v1:'));
+      integrationCrypto.encrypt
+        .mockImplementationOnce((_: string, p: string) => `v1:enc(${p})`)
+        .mockImplementationOnce(() => { throw new Error('crypto failure'); })
+        .mockImplementation((_: string, p: string) => `v1:enc(${p})`);
+
+      const selectQb = {
+        addSelect: vi.fn().mockReturnThis(),
+        getMany: vi.fn().mockResolvedValue([
+          { ...mockUser({ id: 1 }), jiraToken: 'plain-jira', confluenceToken: null, bambooToken: null, cucumberAccessToken: null, githubToken: 'plain-gh' },
+          { ...mockUser({ id: 2 }), jiraToken: null, confluenceToken: 'plain-conf', bambooToken: null, cucumberAccessToken: null, githubToken: null },
+        ]),
+      };
+      userRepo.createQueryBuilder.mockReturnValue(selectQb);
+      userRepo.save.mockImplementation((u) => Promise.resolve(u));
+
+      await expect(service.onModuleInit()).resolves.toBeUndefined();
+
+      // User 1 saved (jira encrypted, github failed → still dirty from jira)
+      // User 2 saved (confluence encrypted)
+      expect(userRepo.save).toHaveBeenCalledTimes(2);
+    });
+
     it('is idempotent — second run with all-encrypted rows migrates nothing', async () => {
       integrationCrypto.isReady.mockReturnValue(true);
       integrationCrypto.isEncrypted.mockImplementation((v: string) => v?.startsWith('v1:'));

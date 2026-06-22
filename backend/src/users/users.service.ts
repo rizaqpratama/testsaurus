@@ -66,6 +66,7 @@ export class UsersService implements OnModuleInit {
           'INTEGRATION_TOKENS_MASTER_KEY is required because integration tokens are present in the database',
         );
       }
+      this.logger.warn('INTEGRATION_TOKENS_MASTER_KEY not set — no integration tokens found, booting with encryption disabled');
       return;
     }
 
