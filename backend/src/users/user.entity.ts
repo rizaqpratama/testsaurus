@@ -28,15 +28,18 @@ export class User {
   @Column({ default: false })
   isSuperAdmin: boolean;
 
+  /** AES-256-GCM ciphertext (v1:-prefixed) encrypted by IntegrationCredentialsCryptoService. */
   @Column({ type: 'text', nullable: true, select: false })
   jiraToken: string | null;
 
   @Column({ nullable: true })
   jiraBaseUrl: string | null;
 
+  /** AES-256-GCM ciphertext (v1:-prefixed) encrypted by IntegrationCredentialsCryptoService. */
   @Column({ type: 'text', nullable: true, select: false })
   confluenceToken: string | null;
 
+  /** AES-256-GCM ciphertext (v1:-prefixed) encrypted by IntegrationCredentialsCryptoService. */
   @Column({ type: 'text', nullable: true, select: false })
   bambooToken: string | null;
 
@@ -46,6 +49,7 @@ export class User {
   @Column({ nullable: true })
   confluenceEmail: string | null;
 
+  /** AES-256-GCM ciphertext (v1:-prefixed) encrypted by IntegrationCredentialsCryptoService. */
   @Column({ type: 'text', nullable: true, select: false })
   cucumberAccessToken: string | null;
 
@@ -54,6 +58,10 @@ export class User {
 
   @Column({ nullable: true })
   cucumberUid: string | null;
+
+  /** AES-256-GCM ciphertext (v1:-prefixed) encrypted by IntegrationCredentialsCryptoService. */
+  @Column({ type: 'text', nullable: true, select: false })
+  githubToken: string | null;
 
   @CreateDateColumn()
   createdAt: Date;

@@ -303,52 +303,10 @@ export class UsersService implements OnModuleInit {
     return { hasCucumberCredentials: !!(user.cucumberAccessToken && user.cucumberClientId && user.cucumberUid) };
   }
 
-  async loadUserWithCucumberCredentials(userId: number): Promise<User> {
-    const user = await this.userRepo
-      .createQueryBuilder('u')
-      .addSelect('u.cucumberAccessToken')
-      .addSelect('u.cucumberClientId')
-      .addSelect('u.cucumberUid')
-      .where('u.id = :id', { id: userId })
-      .getOne();
-    if (!user) throw new NotFoundException(`User #${userId} not found`);
-    return user;
-  }
-
-  async loadUserWithJiraToken(userId: number): Promise<User> {
-    const user = await this.userRepo
-      .createQueryBuilder('u')
-      .addSelect('u.jiraToken')
-      .where('u.id = :id', { id: userId })
-      .getOne();
-    if (!user) throw new NotFoundException(`User #${userId} not found`);
-    return user;
-  }
-
-  async loadUserWithConfluenceToken(userId: number): Promise<User> {
-    const user = await this.userRepo
-      .createQueryBuilder('u')
-      .addSelect('u.confluenceToken')
-      .where('u.id = :id', { id: userId })
-      .getOne();
-    if (!user) throw new NotFoundException(`User #${userId} not found`);
-    return user;
-  }
-
   async loadUserWithBambooToken(userId: number): Promise<User> {
     const user = await this.userRepo
       .createQueryBuilder('u')
       .addSelect('u.bambooToken')
-      .where('u.id = :id', { id: userId })
-      .getOne();
-    if (!user) throw new NotFoundException(`User #${userId} not found`);
-    return user;
-  }
-
-  async loadUserWithGithubToken(userId: number): Promise<User> {
-    const user = await this.userRepo
-      .createQueryBuilder('u')
-      .addSelect('u.githubToken')
       .where('u.id = :id', { id: userId })
       .getOne();
     if (!user) throw new NotFoundException(`User #${userId} not found`);
