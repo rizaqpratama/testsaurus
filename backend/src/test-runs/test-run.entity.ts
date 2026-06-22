@@ -83,6 +83,9 @@ export class TestRun {
   @Column({ nullable: true })
   githubCheckRunId: string | null;
 
+  @Column({ nullable: true, type: 'int' })
+  githubActorUserId: number | null;
+
   @Column({ type: 'timestamp', nullable: true })
   callbackReceivedAt: Date | null;
 

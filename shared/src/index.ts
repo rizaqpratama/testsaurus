@@ -5,7 +5,6 @@ export interface Project {
   description?: string;
   color: string;
   tcPrefix?: string | null;
-  githubInstallationId?: string | null;
   githubRepoOwner?: string | null;
   createdAt: string | Date;
   updatedAt: string | Date;

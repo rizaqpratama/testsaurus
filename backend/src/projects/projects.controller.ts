@@ -15,8 +15,6 @@ import {
 import { ProjectsService } from './projects.service';
 import { CreateProjectDto } from './dto/create-project.dto';
 import { UpdateProjectDto } from './dto/update-project.dto';
-import { CompleteGithubConnectDto } from './dto/complete-github-connect.dto';
-import { ValidateGithubProjectDto } from './dto/validate-github-project.dto';
 import { SuperAdminGuard } from '../common/guards/super-admin.guard';
 import { RequireScope } from '../common/decorators/require-scope.decorator';
 import { Scope } from '../common/scopes';
@@ -69,31 +67,4 @@ export class ProjectsController {
     return this.service.remove(id);
   }
 
-  @Post(':id/github/connect/start')
-  @RequireScope(Scope.WRITE_FOLDERS)
-  startGithubConnect(@Param('id', ParseIntPipe) id: number, @Req() req: { user: User }) {
-    return this.service.startGithubConnect(id, req.user?.auth0Sub ?? null);
-  }
-
-  @Post(':id/github/connect/complete')
-  @RequireScope(Scope.WRITE_FOLDERS)
-  completeGithubConnect(
-    @Param('id', ParseIntPipe) id: number,
-    @Body() dto: CompleteGithubConnectDto,
-    @Req() req: { user: User },
-  ) {
-    return this.service.completeGithubConnect(id, dto, req.user?.auth0Sub ?? null);
-  }
-
-  @Post(':id/github/validate')
-  @RequireScope(Scope.READ_FOLDERS)
-  validateGithub(@Param('id', ParseIntPipe) id: number, @Body() dto: ValidateGithubProjectDto) {
-    return this.service.validateGithubConfig(id, dto);
-  }
-
-  @Post(':id/github/disconnect')
-  @RequireScope(Scope.WRITE_FOLDERS)
-  disconnectGithub(@Param('id', ParseIntPipe) id: number) {
-    return this.service.disconnectGithub(id);
-  }
 }

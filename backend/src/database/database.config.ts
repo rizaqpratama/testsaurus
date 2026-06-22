@@ -65,6 +65,9 @@ import { AddUpdatedAtToRoles1760200000000 } from './migrations/1760200000000-Add
 import { AddMissingProjectColumns1760300000000 } from './migrations/1760300000000-AddMissingProjectColumns';
 import { CreateTestRunArchivalPolicies1760400000000 } from './migrations/1760400000000-CreateTestRunArchivalPolicies';
 import { MoveGithubToProjectAndWorkflow1760500000000 } from './migrations/1760500000000-MoveGithubToProjectAndWorkflow';
+import { AddGithubTokenToUsers1760600000000 } from './migrations/1760600000000-AddGithubTokenToUsers';
+import { DropGithubInstallationIdFromProjects1760600000001 } from './migrations/1760600000001-DropGithubInstallationIdFromProjects';
+import { AddGithubActorUserIdToTestRuns1760600000002 } from './migrations/1760600000002-AddGithubActorUserIdToTestRuns';
 
 export interface DatabaseConnectionConfig {
   host: string;
@@ -140,6 +143,9 @@ export const DATABASE_MIGRATIONS = [
   AddMissingProjectColumns1760300000000,
   CreateTestRunArchivalPolicies1760400000000,
   MoveGithubToProjectAndWorkflow1760500000000,
+  AddGithubTokenToUsers1760600000000,
+  DropGithubInstallationIdFromProjects1760600000001,
+  AddGithubActorUserIdToTestRuns1760600000002,
 ];
 
 export function createDatabaseOptions(
