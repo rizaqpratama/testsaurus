@@ -4,10 +4,12 @@ import { useEffect, useMemo, useState } from 'react';
 import Button from '@/components/ui/Button';
 import ConfirmDialog from '@/components/ui/ConfirmDialog';
 import Input from '@/components/ui/Input';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/Select';
+import { githubApi } from '@/lib/api/github';
 import { projectsApi } from '@/lib/api/projects';
 import { testSuitesApi } from '@/lib/api/test-suites';
 import { testSuitePlansApi } from '@/lib/api/test-suite-plans';
-import type { Project, TestSuite, TestSuiteWorkflow, TestSuiteBambooPlan } from '@/types';
+import type { Project, RepoSummary, TestSuite, TestSuiteWorkflow, TestSuiteBambooPlan, WorkflowSummary } from '@/types';
 
 type WorkflowDraft = { name: string; workflowFile: string; githubRepoName: string; defaultBranch: string; isDefault: boolean };
 type PlanDraft = { name: string; planKey: string; isDefault: boolean };
@@ -49,11 +51,21 @@ export default function ProjectPlansAndWorkflowsSettings({ projectId }: { projec
   const [repoOwner, setRepoOwner] = useState('');
   const [ownerSaving, setOwnerSaving] = useState(false);
 
+  const [repos, setRepos] = useState<RepoSummary[]>([]);
+  const [reposLoading, setReposLoading] = useState(false);
+  const [reposError, setReposError] = useState<string | null>(null);
+  const [workflowOptions, setWorkflowOptions] = useState<Record<string, WorkflowSummary[]>>({});
+  const [workflowsLoadingKey, setWorkflowsLoadingKey] = useState<string | null>(null);
+  const [workflowsErrorKey, setWorkflowsErrorKey] = useState<string | null>(null);
+  const [manualRepoEntry, setManualRepoEntry] = useState<Record<string, boolean>>({});
+  const [manualWorkflowEntry, setManualWorkflowEntry] = useState<Record<string, boolean>>({});
+
   const [newWorkflow, setNewWorkflow] = useState<WorkflowDraft>(EMPTY_WORKFLOW);
   const [newPlan, setNewPlan] = useState<PlanDraft>(EMPTY_PLAN);
   const [deleteDialog, setDeleteDialog] = useState(DIALOG_IDLE_STATE);
 
   const selectedSuite = useMemo(() => suites.find((suite) => suite.id === suiteId) ?? null, [suites, suiteId]);
+  const hasOwner = !!(project?.githubRepoOwner?.trim());
 
   useEffect(() => {
     async function loadSuites() {
@@ -87,6 +99,60 @@ export default function ProjectPlansAndWorkflowsSettings({ projectId }: { projec
       })
       .catch(() => {});
   }, [projectId]);
+
+  useEffect(() => {
+    if (!project?.githubRepoOwner?.trim()) {
+      setRepos([]);
+      return;
+    }
+    let cancelled = false;
+    (async () => {
+      setReposLoading(true);
+      setReposError(null);
+      try {
+        const res = await githubApi.listRepos(projectId);
+        if (!cancelled) setRepos(res.data);
+      } catch (e: unknown) {
+        if (!cancelled) setReposError(e instanceof Error ? e.message : 'Failed to load repositories.');
+      } finally {
+        if (!cancelled) setReposLoading(false);
+      }
+    })();
+    return () => { cancelled = true; };
+  }, [projectId, project?.githubRepoOwner]);
+
+  async function fetchWorkflowsForRepo(repoName: string) {
+    if (!repoName) return;
+    const key = `${projectId}:${repoName}`;
+    setWorkflowsLoadingKey(key);
+    setWorkflowsErrorKey(null);
+    try {
+      const res = await githubApi.listWorkflows(projectId, repoName);
+      setWorkflowOptions((prev) => ({ ...prev, [key]: res.data }));
+    } catch (e: unknown) {
+      setWorkflowsErrorKey(key);
+    } finally {
+      setWorkflowsLoadingKey(null);
+    }
+  }
+
+  async function handleRefreshRepos() {
+    githubApi.refresh();
+    setRepos([]);
+    setWorkflowOptions({});
+    if (project?.githubRepoOwner?.trim()) {
+      setReposLoading(true);
+      setReposError(null);
+      try {
+        const res = await githubApi.listRepos(projectId);
+        setRepos(res.data);
+      } catch (e: unknown) {
+        setReposError(e instanceof Error ? e.message : 'Failed to load repositories.');
+      } finally {
+        setReposLoading(false);
+      }
+    }
+  }
 
   useEffect(() => {
     if (!suiteId) {
@@ -404,9 +470,27 @@ export default function ProjectPlansAndWorkflowsSettings({ projectId }: { projec
 
       <section className="rounded-[var(--rounded-lg)] border border-[var(--hairline)] bg-[var(--surface-card)] p-6">
         <h3 className="font-display text-[var(--display-sm)] font-normal leading-[1.3] tracking-[-0.11px] text-[var(--ink)]">GitHub Workflows</h3>
-        <p className="mb-4 mt-1 text-[var(--body-sm)] text-[var(--muted)]">
-          These map to workflow files used when dispatching automated GitHub runs.
-        </p>
+        <div className="mb-4 mt-1 flex items-center justify-between">
+          <p className="text-[var(--body-sm)] text-[var(--muted)]">
+            These map to workflow files used when dispatching automated GitHub runs.
+          </p>
+          <Button type="button" variant="secondary" size="xs" onClick={handleRefreshRepos} disabled={reposLoading}>
+            {reposLoading ? 'Loading…' : 'Refresh'}
+          </Button>
+        </div>
+
+        {reposError && (
+          <p className="mb-4 text-[var(--caption)] text-[var(--semantic-error)]" role="alert">
+            {reposError}{' '}
+            <button type="button" className="underline" onClick={handleRefreshRepos}>Retry</button>
+          </p>
+        )}
+
+        {!hasOwner && (
+          <p className="mb-4 text-[var(--caption)] text-[var(--muted)]">
+            Save the GitHub owner above first to enable repository selection.
+          </p>
+        )}
 
         <div className="space-y-3">
           {workflows.map((workflow, idx) => (
@@ -422,26 +506,69 @@ export default function ProjectPlansAndWorkflowsSettings({ projectId }: { projec
                   placeholder="Workflow name"
                   className={INPUT_CLASS_NAME}
                 />
-                <input
-                  value={workflow.workflowFile}
-                  onChange={(e) => {
-                    const next = [...workflows];
-                    next[idx] = { ...workflow, workflowFile: e.target.value };
-                    setWorkflows(next);
-                  }}
-                  placeholder=".github/workflows/run-tests.yml"
-                  className={INPUT_CLASS_NAME}
-                />
-                <input
-                  value={workflow.githubRepoName ?? ''}
-                  onChange={(e) => {
-                    const next = [...workflows];
-                    next[idx] = { ...workflow, githubRepoName: e.target.value };
-                    setWorkflows(next);
-                  }}
-                  placeholder="repository-name"
-                  className={INPUT_CLASS_NAME}
-                />
+                {manualWorkflowEntry[workflow.id] || !workflow.githubRepoName ? (
+                  <input
+                    value={workflow.workflowFile}
+                    onChange={(e) => {
+                      const next = [...workflows];
+                      next[idx] = { ...workflow, workflowFile: e.target.value };
+                      setWorkflows(next);
+                    }}
+                    placeholder=".github/workflows/run-tests.yml"
+                    className={INPUT_CLASS_NAME}
+                  />
+                ) : (
+                  <Select
+                    value={workflow.workflowFile}
+                    onValueChange={(v) => {
+                      const next = [...workflows];
+                      next[idx] = { ...workflow, workflowFile: v };
+                      setWorkflows(next);
+                    }}
+                    disabled={workflowsLoadingKey === `${projectId}:${workflow.githubRepoName}`}
+                  >
+                    <SelectTrigger className={INPUT_CLASS_NAME}>
+                      <SelectValue placeholder="Select workflow file…" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {(workflowOptions[`${projectId}:${workflow.githubRepoName}`] ?? []).map((w) => (
+                        <SelectItem key={w.path} value={w.path}>{w.name} ({w.path})</SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                )}
+                {manualRepoEntry[workflow.id] || reposError || !hasOwner ? (
+                  <input
+                    value={workflow.githubRepoName ?? ''}
+                    onChange={(e) => {
+                      const next = [...workflows];
+                      next[idx] = { ...workflow, githubRepoName: e.target.value };
+                      setWorkflows(next);
+                    }}
+                    placeholder="repository-name"
+                    className={INPUT_CLASS_NAME}
+                  />
+                ) : (
+                  <Select
+                    value={workflow.githubRepoName ?? ''}
+                    onValueChange={(v) => {
+                      const next = [...workflows];
+                      next[idx] = { ...workflow, githubRepoName: v };
+                      setWorkflows(next);
+                      fetchWorkflowsForRepo(v);
+                    }}
+                    disabled={reposLoading}
+                  >
+                    <SelectTrigger className={INPUT_CLASS_NAME}>
+                      <SelectValue placeholder="Select repository…" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {repos.map((r) => (
+                        <SelectItem key={r.fullName} value={r.name}>{r.fullName}</SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                )}
                 <input
                   value={workflow.defaultBranch ?? ''}
                   onChange={(e) => {
@@ -493,18 +620,55 @@ export default function ProjectPlansAndWorkflowsSettings({ projectId }: { projec
                 placeholder="Workflow name"
                 className={INPUT_CLASS_NAME}
               />
-              <input
-                value={newWorkflow.workflowFile}
-                onChange={(e) => setNewWorkflow((current) => ({ ...current, workflowFile: e.target.value }))}
-                placeholder="run-tests.yml"
-                className={INPUT_CLASS_NAME}
-              />
-              <input
-                value={newWorkflow.githubRepoName}
-                onChange={(e) => setNewWorkflow((current) => ({ ...current, githubRepoName: e.target.value }))}
-                placeholder="repository-name"
-                className={INPUT_CLASS_NAME}
-              />
+                {manualWorkflowEntry['new'] || !newWorkflow.githubRepoName ? (
+                  <input
+                    value={newWorkflow.workflowFile}
+                    onChange={(e) => setNewWorkflow((current) => ({ ...current, workflowFile: e.target.value }))}
+                    placeholder="run-tests.yml"
+                    className={INPUT_CLASS_NAME}
+                  />
+                ) : (
+                  <Select
+                    value={newWorkflow.workflowFile}
+                    onValueChange={(v) => setNewWorkflow((current) => ({ ...current, workflowFile: v }))}
+                    disabled={workflowsLoadingKey === `${projectId}:${newWorkflow.githubRepoName}`}
+                  >
+                    <SelectTrigger className={INPUT_CLASS_NAME}>
+                      <SelectValue placeholder="Select workflow file…" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {(workflowOptions[`${projectId}:${newWorkflow.githubRepoName}`] ?? []).map((w) => (
+                        <SelectItem key={w.path} value={w.path}>{w.name} ({w.path})</SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                )}
+                {manualRepoEntry['new'] || reposError || !hasOwner ? (
+                  <input
+                    value={newWorkflow.githubRepoName}
+                    onChange={(e) => setNewWorkflow((current) => ({ ...current, githubRepoName: e.target.value }))}
+                    placeholder="repository-name"
+                    className={INPUT_CLASS_NAME}
+                  />
+                ) : (
+                  <Select
+                    value={newWorkflow.githubRepoName}
+                    onValueChange={(v) => {
+                      setNewWorkflow((current) => ({ ...current, githubRepoName: v }));
+                      fetchWorkflowsForRepo(v);
+                    }}
+                    disabled={reposLoading}
+                  >
+                    <SelectTrigger className={INPUT_CLASS_NAME}>
+                      <SelectValue placeholder="Select repository…" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {repos.map((r) => (
+                        <SelectItem key={r.fullName} value={r.name}>{r.fullName}</SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                )}
               <input
                 value={newWorkflow.defaultBranch}
                 onChange={(e) => setNewWorkflow((current) => ({ ...current, defaultBranch: e.target.value }))}

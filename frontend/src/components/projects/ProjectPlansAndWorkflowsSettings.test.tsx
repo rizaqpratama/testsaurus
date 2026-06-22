@@ -43,6 +43,42 @@ vi.mock('@/lib/api/test-suite-plans', () => ({
   },
 }));
 
+const {
+  mockGetProject,
+  mockListRepos,
+  mockListGithubWorkflows,
+} = vi.hoisted(() => ({
+  mockGetProject: vi.fn(),
+  mockListRepos: vi.fn(),
+  mockListGithubWorkflows: vi.fn(),
+}));
+
+vi.mock('@/lib/api/projects', () => ({
+  projectsApi: {
+    get: (...args: any[]) => mockGetProject(...args),
+  },
+}));
+
+vi.mock('@/lib/api/github', () => ({
+  githubApi: {
+    listRepos: (...args: any[]) => mockListRepos(...args),
+    listWorkflows: (...args: any[]) => mockListGithubWorkflows(...args),
+    refresh: vi.fn(),
+  },
+}));
+
+vi.mock('@/components/ui/Select', () => ({
+  Select: ({ children, value, onValueChange, disabled }: any) => (
+    <select data-testid="select" value={value} disabled={disabled} onChange={(e) => onValueChange?.(e.target.value)}>
+      {children}
+    </select>
+  ),
+  SelectTrigger: ({ children }: any) => <>{children}</>,
+  SelectContent: ({ children }: any) => <>{children}</>,
+  SelectItem: ({ children, value }: any) => <option value={value}>{children}</option>,
+  SelectValue: ({ placeholder }: any) => <span>{placeholder}</span>,
+}));
+
 vi.mock('@/components/ui/Dialog', () => ({
   Dialog: ({ open, children }: any) => (open ? <div>{children}</div> : null),
   DialogContent: ({ children }: any) => <div>{children}</div>,
@@ -69,6 +105,20 @@ beforeEach(() => {
   mockCreateBambooPlan.mockResolvedValue({});
   mockUpdateBambooPlan.mockResolvedValue({});
   mockDeleteBambooPlan.mockResolvedValue({});
+  mockGetProject.mockResolvedValue({
+    data: { id: 5, name: 'Proj', githubRepoOwner: 'my-org' },
+  });
+  mockListRepos.mockResolvedValue({
+    data: [
+      { name: 'repo-a', fullName: 'my-org/repo-a', owner: 'my-org', private: false },
+      { name: 'repo-b', fullName: 'my-org/repo-b', owner: 'my-org', private: true },
+    ],
+  });
+  mockListGithubWorkflows.mockResolvedValue({
+    data: [
+      { id: 1, name: 'CI', path: '.github/workflows/ci.yml', state: 'active' },
+    ],
+  });
 });
 
 afterEach(() => {
@@ -120,5 +170,15 @@ describe('ProjectPlansAndWorkflowsSettings', () => {
     await screen.findByDisplayValue('Regression');
     expect(screen.queryByPlaceholderText('Plan URL')).toBeNull();
     expect(screen.queryByPlaceholderText('Build URL')).toBeNull();
+  });
+
+  it('renders repository options from githubApi.listRepos', async () => {
+    render(<ProjectPlansAndWorkflowsSettings projectId={5} />);
+
+    const selects = await screen.findAllByTestId('select');
+    const repoSelect = selects.find((s) => (s as HTMLSelectElement).innerHTML.includes('repo-a'));
+    expect(repoSelect).toBeTruthy();
+    expect((repoSelect as HTMLSelectElement).innerHTML).toContain('my-org/repo-a');
+    expect((repoSelect as HTMLSelectElement).innerHTML).toContain('my-org/repo-b');
   });
 });
