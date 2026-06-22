@@ -29,6 +29,7 @@ import { QA_REPORTS_STORAGE } from '../storage/storage.tokens';
 import { AuditLogService, AuditActor, computeDiff } from '../audit-log/audit-log.service';
 import { JiraCommentAttachment, JiraService } from '../jira/jira.service';
 import { UsersService } from '../users/users.service';
+import { GithubService } from '../github/github.service';
 import { PostJiraCommentDto } from './dto/post-jira-comment.dto';
 import { v4 as uuidv4 } from 'uuid';
 import { IngestTestRunResultsDto } from './dto/ingest-test-run-results.dto';
@@ -173,6 +174,7 @@ export class TestRunsService {
     private readonly bambooPlanRepo: Repository<TestSuiteBambooPlan>,
     private readonly config: ConfigService,
     private readonly storage: StorageService,
+    private readonly githubService: GithubService,
     @Optional() private readonly auditLog?: AuditLogService,
     @Optional() private readonly jira?: JiraService,
     @Optional() private readonly usersService?: UsersService,
@@ -901,7 +903,7 @@ export class TestRunsService {
       `https://api.github.com/repos/${repoOwner}/${repoName}/actions/workflows/${encodeURIComponent(workflowPath)}/dispatches`,
       {
         method: 'POST',
-        headers: this.githubHeaders(githubToken),
+        headers: this.githubService.headers(githubToken),
         body: JSON.stringify({
           ref: branch,
           inputs: {
@@ -1522,7 +1524,7 @@ export class TestRunsService {
         };
     const res = await fetch(url, {
       method,
-      headers: this.githubHeaders(target.token),
+      headers: this.githubService.headers(target.token),
       body: JSON.stringify(payload),
     });
     if (!res.ok) return null;
@@ -1537,15 +1539,6 @@ export class TestRunsService {
     return `.github/workflows/${value}`;
   }
 
-  private githubHeaders(token: string): Record<string, string> {
-    return {
-      Authorization: `Bearer ${token}`,
-      Accept: 'application/vnd.github+json',
-      'X-GitHub-Api-Version': '2022-11-28',
-      'Content-Type': 'application/json',
-    };
-  }
-
   private async findLatestGithubRun(
     owner: string,
     repo: string,
@@ -1555,7 +1548,7 @@ export class TestRunsService {
   ): Promise<{ id: number; html_url?: string } | null> {
     const res = await fetch(
       `https://api.github.com/repos/${owner}/${repo}/actions/workflows/${encodeURIComponent(workflowPath)}/runs?event=workflow_dispatch&branch=${encodeURIComponent(branch)}&per_page=5`,
-      { headers: this.githubHeaders(token) },
+      { headers: this.githubService.headers(token) },
     );
     if (!res.ok) {
       return null;

@@ -16,6 +16,8 @@ import { TestRunBambooBuild } from './test-run-bamboo-build.entity';
 import { StorageService } from '../storage/storage.service';
 import { AuditLogService } from '../audit-log/audit-log.service';
 import { UsersService } from '../users/users.service';
+import { GithubService } from '../github/github.service';
+import { Project } from '../projects/project.entity';
 
 const FIXED_DATE = new Date('2026-01-01T00:00:00.000Z');
 
@@ -61,6 +63,8 @@ describe('TestRunsService', () => {
   let auditLog: { log: vi.Mock };
   let jira: { getTicket: vi.Mock; postComment: vi.Mock; uploadAttachment: vi.Mock; buildTextComment: vi.Mock; buildAdfComment: vi.Mock; isEnabled: vi.Mock };
   let usersService: { resolveJiraCredentials: vi.Mock; resolveBambooCredentials: vi.Mock; resolveGithubToken: vi.Mock };
+  let githubService: { headers: vi.Mock };
+  let projectRepo: ReturnType<typeof makeRepo>;
   let config: { get: vi.Mock };
 
   beforeEach(async () => {
@@ -78,6 +82,13 @@ describe('TestRunsService', () => {
     auditLog = { log: vi.fn() };
     jira = { getTicket: vi.fn(), postComment: vi.fn(), uploadAttachment: vi.fn(), buildTextComment: vi.fn(), buildAdfComment: vi.fn(), isEnabled: vi.fn() };
     usersService = { resolveJiraCredentials: vi.fn(), resolveBambooCredentials: vi.fn(), resolveGithubToken: vi.fn() };
+    githubService = { headers: vi.fn().mockReturnValue({
+      Authorization: 'Bearer test-token',
+      Accept: 'application/vnd.github+json',
+      'X-GitHub-Api-Version': '2022-11-28',
+      'Content-Type': 'application/json',
+    }) };
+    projectRepo = makeRepo();
     config = { get: vi.fn() };
 
     const module: TestingModule = await Test.createTestingModule({
@@ -93,10 +104,12 @@ describe('TestRunsService', () => {
         { provide: getRepositoryToken(TestSuiteWorkflow), useValue: workflowRepo },
         { provide: getRepositoryToken(TestSuiteBambooPlan), useValue: bambooPlanRepo },
         { provide: getRepositoryToken(TestRunBambooBuild), useValue: bambooBuildRepo },
+        { provide: getRepositoryToken(Project), useValue: projectRepo },
         { provide: StorageService, useValue: storage },
         { provide: AuditLogService, useValue: auditLog },
         { provide: 'JiraService', useValue: jira },
         { provide: UsersService, useValue: usersService },
+        { provide: GithubService, useValue: githubService },
         { provide: ConfigService, useValue: config },
       ],
     }).compile();

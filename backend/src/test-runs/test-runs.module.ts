@@ -17,9 +17,10 @@ import { StorageModule } from '../storage/storage.module';
 import { AuditLogModule } from '../audit-log/audit-log.module';
 import { JiraModule } from '../jira/jira.module';
 import { UsersModule } from '../users/users.module';
+import { GithubModule } from '../github/github.module';
 
 @Module({
-  imports: [TypeOrmModule.forFeature([TestRun, TestRunItem, TestRunArtifact, TestRunSnapshot, TestRunIngest, TestRunBambooBuild, TestCase, TestSuite, TestSuiteWorkflow, TestSuiteBambooPlan, Project]), StorageModule, AuditLogModule, JiraModule, UsersModule],
+  imports: [TypeOrmModule.forFeature([TestRun, TestRunItem, TestRunArtifact, TestRunSnapshot, TestRunIngest, TestRunBambooBuild, TestCase, TestSuite, TestSuiteWorkflow, TestSuiteBambooPlan, Project]), StorageModule, AuditLogModule, JiraModule, UsersModule, GithubModule],
   controllers: [TestRunsController],
   providers: [TestRunsService],
   exports: [TestRunsService],
