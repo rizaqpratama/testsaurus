@@ -9,6 +9,21 @@ import type { Project } from '@/types';
 const INPUT_CLASS =
   'h-[44px] border-[var(--hairline)] bg-[var(--surface-card)] px-4 py-3 text-[var(--body-md)] text-[var(--ink)] placeholder:text-[var(--muted-soft)] focus-visible:border-[var(--hairline-strong)] focus-visible:ring-0';
 
+function parseGithubOwner(input: string): string {
+  const trimmed = input.trim();
+  if (!trimmed) return '';
+  try {
+    const url = new URL(trimmed);
+    if (/github\.com$/i.test(url.hostname)) {
+      const owner = url.pathname.replace(/^\//, '').split('/')[0];
+      if (owner) return owner;
+    }
+  } catch {
+    // not a URL — treat as plain owner name
+  }
+  return trimmed;
+}
+
 export default function ProjectGithubSettings({ projectId }: { projectId: number }) {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -33,7 +48,8 @@ export default function ProjectGithubSettings({ projectId }: { projectId: number
     setError(null);
     setSuccess(null);
     try {
-      const res = await projectsApi.update(projectId, { githubRepoOwner: repoOwner.trim() || null });
+      const parsed = parseGithubOwner(repoOwner);
+      const res = await projectsApi.update(projectId, { githubRepoOwner: parsed || null });
       setProject(res.data);
       setRepoOwner(res.data.githubRepoOwner ?? '');
       setSuccess('GitHub settings saved.');
@@ -91,10 +107,10 @@ export default function ProjectGithubSettings({ projectId }: { projectId: number
               type="text"
               value={repoOwner}
               onChange={(e) => setRepoOwner(e.target.value)}
-              placeholder="e.g. my-org or my-username"
+              placeholder="e.g. https://github.com/my-org or my-org"
             />
             <p className="text-[var(--caption)] text-[var(--muted)]">
-              The GitHub account or organisation name (not the full URL). Individual repository names are configured per-workflow under <strong>Plans and Workflows</strong>.
+              Paste a full GitHub URL (e.g. <code>https://github.com/my-org</code>) or just the owner name. Individual repository names are configured per-workflow under <strong>Plans and Workflows</strong>.
             </p>
           </div>
 
