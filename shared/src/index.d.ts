@@ -36,6 +36,18 @@ export interface TestSuiteWorkflow {
     createdAt: string | Date;
     updatedAt: string | Date;
 }
+export interface RepoSummary {
+    name: string;
+    fullName: string;
+    owner: string;
+    private: boolean;
+}
+export interface WorkflowSummary {
+    id: number;
+    name: string;
+    path: string;
+    state: string;
+}
 export interface TestSuiteBambooPlan {
     id: number;
     suiteId: number;
