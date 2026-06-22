@@ -38,4 +38,8 @@ export class CreateProjectDto {
   @IsString()
   @Matches(/^[A-Z0-9]{1,10}$/, { message: 'tcPrefix must be 1–10 uppercase alphanumeric characters' })
   tcPrefix?: string;
+
+  @IsOptional()
+  @IsString()
+  githubRepoOwner?: string | null;
 }

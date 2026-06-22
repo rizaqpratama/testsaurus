@@ -3,9 +3,11 @@
 import { useEffect, useMemo, useState } from 'react';
 import Button from '@/components/ui/Button';
 import ConfirmDialog from '@/components/ui/ConfirmDialog';
+import Input from '@/components/ui/Input';
+import { projectsApi } from '@/lib/api/projects';
 import { testSuitesApi } from '@/lib/api/test-suites';
 import { testSuitePlansApi } from '@/lib/api/test-suite-plans';
-import type { TestSuite, TestSuiteWorkflow, TestSuiteBambooPlan } from '@/types';
+import type { Project, TestSuite, TestSuiteWorkflow, TestSuiteBambooPlan } from '@/types';
 
 type WorkflowDraft = { name: string; workflowFile: string; githubRepoName: string; defaultBranch: string; isDefault: boolean };
 type PlanDraft = { name: string; planKey: string; isDefault: boolean };
@@ -13,7 +15,24 @@ type PlanDraft = { name: string; planKey: string; isDefault: boolean };
 const EMPTY_WORKFLOW: WorkflowDraft = { name: '', workflowFile: '', githubRepoName: '', defaultBranch: '', isDefault: false };
 const EMPTY_PLAN: PlanDraft = { name: '', planKey: '', isDefault: false };
 const INPUT_CLASS_NAME = 'h-[44px] rounded-[var(--rounded-md)] border border-[var(--hairline)] bg-[var(--surface-card)] px-4 py-2 text-[var(--body-md)] text-[var(--ink)] outline-none transition-colors focus-visible:border-[var(--hairline-strong)] focus-visible:ring-3 focus-visible:ring-[var(--hairline)]/70';
+const INPUT_CLASS =
+  'h-[44px] border-[var(--hairline)] bg-[var(--surface-card)] px-4 py-3 text-[var(--body-md)] text-[var(--ink)] placeholder:text-[var(--muted-soft)] focus-visible:border-[var(--hairline-strong)] focus-visible:ring-0';
 const DIALOG_IDLE_STATE = { kind: null as null | 'workflow' | 'plan', id: null as number | null };
+
+function parseGithubOwner(input: string): string {
+  const trimmed = input.trim();
+  if (!trimmed) return '';
+  try {
+    const url = new URL(trimmed);
+    if (/github\.com$/i.test(url.hostname)) {
+      const owner = url.pathname.replace(/^\//, '').split('/')[0];
+      if (owner) return owner;
+    }
+  } catch {
+    // not a URL — treat as plain owner name
+  }
+  return trimmed;
+}
 
 export default function ProjectPlansAndWorkflowsSettings({ projectId }: { projectId: number }) {
   const [loading, setLoading] = useState(true);
@@ -25,6 +44,10 @@ export default function ProjectPlansAndWorkflowsSettings({ projectId }: { projec
   const [suiteId, setSuiteId] = useState<number | null>(null);
   const [workflows, setWorkflows] = useState<TestSuiteWorkflow[]>([]);
   const [bambooPlans, setBambooPlans] = useState<TestSuiteBambooPlan[]>([]);
+
+  const [project, setProject] = useState<Project | null>(null);
+  const [repoOwner, setRepoOwner] = useState('');
+  const [ownerSaving, setOwnerSaving] = useState(false);
 
   const [newWorkflow, setNewWorkflow] = useState<WorkflowDraft>(EMPTY_WORKFLOW);
   const [newPlan, setNewPlan] = useState<PlanDraft>(EMPTY_PLAN);
@@ -53,6 +76,16 @@ export default function ProjectPlansAndWorkflowsSettings({ projectId }: { projec
     }
 
     loadSuites();
+  }, [projectId]);
+
+  useEffect(() => {
+    projectsApi
+      .get(projectId)
+      .then((res) => {
+        setProject(res.data);
+        setRepoOwner(res.data.githubRepoOwner ?? '');
+      })
+      .catch(() => {});
   }, [projectId]);
 
   useEffect(() => {
@@ -89,6 +122,23 @@ export default function ProjectPlansAndWorkflowsSettings({ projectId }: { projec
     ]);
     setWorkflows(workflowRes.data);
     setBambooPlans(planRes.data);
+  }
+
+  async function handleSaveOwner() {
+    setOwnerSaving(true);
+    setError(null);
+    setSuccess(null);
+    try {
+      const parsed = parseGithubOwner(repoOwner);
+      const res = await projectsApi.update(projectId, { githubRepoOwner: parsed || null });
+      setProject(res.data);
+      setRepoOwner(res.data.githubRepoOwner ?? '');
+      setSuccess('GitHub owner saved.');
+    } catch (e: unknown) {
+      setError(e instanceof Error ? e.message : 'Failed to save GitHub owner.');
+    } finally {
+      setOwnerSaving(false);
+    }
   }
 
   async function createWorkflow() {
@@ -296,6 +346,59 @@ export default function ProjectPlansAndWorkflowsSettings({ projectId }: { projec
           {selectedSuite?.description && (
             <p className="mt-2 text-[var(--caption)] text-[var(--muted)]">{selectedSuite.description}</p>
           )}
+        </div>
+      </section>
+
+      <section className="rounded-[var(--rounded-lg)] border border-[var(--hairline)] bg-[var(--surface-card)] p-6">
+        <div className="flex items-center gap-3">
+          <h3 className="font-display text-[var(--display-sm)] font-normal leading-[1.3] tracking-[-0.11px] text-[var(--ink)]">
+            GitHub
+          </h3>
+          {project?.githubRepoOwner ? (
+            <span className="inline-flex items-center gap-1 text-[var(--caption)] font-medium text-[var(--semantic-success)]">
+              <svg className="h-3.5 w-3.5" fill="currentColor" viewBox="0 0 20 20">
+                <path fillRule="evenodd" d="M16.707 5.293a1 1 0 010 1.414l-8 8a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L8 12.586l7.293-7.293a1 1 0 011.414 0z" clipRule="evenodd" />
+              </svg>
+              Connected
+            </span>
+          ) : (
+            <span className="text-[var(--caption)] text-[var(--muted)]">Not configured</span>
+          )}
+        </div>
+        <p className="mt-2 text-[var(--body-md)] text-[var(--body)]">
+          Set the GitHub organisation or user account that owns the repositories used by this project's workflows.
+        </p>
+
+        <div className="mt-4 space-y-4">
+          <div className="space-y-1">
+            <label className="mb-1 block text-[var(--title-sm)] font-semibold leading-[1.4] text-[var(--ink)]">
+              Organisation / Owner
+            </label>
+            <Input
+              className={INPUT_CLASS}
+              type="text"
+              value={repoOwner}
+              onChange={(e) => setRepoOwner(e.target.value)}
+              placeholder="e.g. https://github.com/my-org or my-org"
+            />
+            <p className="text-[var(--caption)] text-[var(--muted)]">
+              Paste a full GitHub URL (e.g. <code>https://github.com/my-org</code>) or just the owner name. Repository names are set per-workflow below.
+            </p>
+          </div>
+
+          <p className="text-[var(--body-sm)] text-[var(--muted)]">
+            Make sure your GitHub Personal Access Token is saved in{' '}
+            <a href="/settings/integrations" className="underline hover:text-[var(--ink)]">
+              Settings → Integrations
+            </a>
+            . It is used when dispatching workflows.
+          </p>
+
+          <div>
+            <Button type="button" variant="cta" size="sm" disabled={ownerSaving} onClick={handleSaveOwner}>
+              {ownerSaving ? 'Saving...' : 'Save'}
+            </Button>
+          </div>
         </div>
       </section>
 
