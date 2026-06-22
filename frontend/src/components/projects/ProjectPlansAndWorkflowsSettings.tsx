@@ -525,7 +525,7 @@ export default function ProjectPlansAndWorkflowsSettings({ projectId }: { projec
                       next[idx] = { ...workflow, workflowFile: v };
                       setWorkflows(next);
                     }}
-                    disabled={workflowsLoadingKey === `${projectId}:${workflow.githubRepoName}`}
+                    disabled={workflowsLoadingKey === `${projectId}:${workflow.githubRepoName}` || !!reposError || !hasOwner}
                   >
                     <SelectTrigger className={INPUT_CLASS_NAME}>
                       <SelectValue placeholder="Select workflow file…" />
@@ -631,7 +631,7 @@ export default function ProjectPlansAndWorkflowsSettings({ projectId }: { projec
                   <Select
                     value={newWorkflow.workflowFile}
                     onValueChange={(v) => setNewWorkflow((current) => ({ ...current, workflowFile: v }))}
-                    disabled={workflowsLoadingKey === `${projectId}:${newWorkflow.githubRepoName}`}
+                    disabled={workflowsLoadingKey === `${projectId}:${newWorkflow.githubRepoName}` || !!reposError || !hasOwner}
                   >
                     <SelectTrigger className={INPUT_CLASS_NAME}>
                       <SelectValue placeholder="Select workflow file…" />
