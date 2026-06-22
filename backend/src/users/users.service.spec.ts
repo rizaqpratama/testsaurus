@@ -8,6 +8,7 @@ import { UsersService } from './users.service';
 import { User } from './user.entity';
 import { ProjectMember } from './project-member.entity';
 import { Role } from '../roles/role.entity';
+import { IntegrationCredentialsCryptoService } from '../common/crypto/integration-credentials-crypto.service';
 
 const mockUser = (overrides: Partial<User> = {}): User =>
   ({
@@ -44,6 +45,7 @@ describe('UsersService', () => {
   let memberRepo: any;
   let dataSource: any;
   let cache: { get: vi.Mock; set: vi.Mock; del: vi.Mock };
+  let integrationCrypto: any;
 
   beforeEach(async () => {
     userRepo = {
@@ -81,6 +83,13 @@ describe('UsersService', () => {
       });
 
     const config = { get: vi.fn().mockReturnValue(undefined) };
+    integrationCrypto = {
+      encrypt: vi.fn((_: string, p: string) => `v1:enc(${p})`),
+      decrypt: vi.fn((_: string, v: string) => (v.startsWith('v1:') ? v.slice(7, -1) : v)),
+      isEncrypted: vi.fn((v: string) => v?.startsWith('v1:')),
+      isReady: vi.fn().mockReturnValue(true),
+      assertReady: vi.fn(),
+    };
 
     const module: TestingModule = await Test.createTestingModule({
       providers: [
@@ -90,6 +99,7 @@ describe('UsersService', () => {
         { provide: DataSource, useValue: dataSource },
         { provide: CACHE_MANAGER, useValue: cache },
         { provide: ConfigService, useValue: config },
+        { provide: IntegrationCredentialsCryptoService, useValue: integrationCrypto },
       ],
     }).compile();
 
@@ -374,6 +384,179 @@ describe('UsersService', () => {
         baseUrl: 'https://bamboo.example.com',
         token: 'pat-1',
       });
+    });
+
+    it('decrypts bamboo token via integration crypto', async () => {
+      const qb = {
+        addSelect: vi.fn().mockReturnThis(),
+        where: vi.fn().mockReturnThis(),
+        getOne: vi.fn().mockResolvedValue({ ...mockUser(), bambooToken: 'v1:enc(pat-1)' }),
+      };
+      userRepo.createQueryBuilder.mockReturnValue(qb);
+      const configInstance = (service as any).config;
+      configInstance.get = vi.fn().mockReturnValue('https://bamboo.example.com');
+
+      const result = await service.resolveBambooCredentials(5);
+
+      expect(integrationCrypto.decrypt).toHaveBeenCalledWith('bamboo', 'v1:enc(pat-1)');
+      expect(result.token).toBe('pat-1');
+    });
+  });
+
+  describe('resolveJiraCredentials()', () => {
+    it('returns decrypted token, baseUrl, and email when jiraToken is set', async () => {
+      const qb = {
+        addSelect: vi.fn().mockReturnThis(),
+        where: vi.fn().mockReturnThis(),
+        getOne: vi.fn().mockResolvedValue({
+          ...mockUser(),
+          jiraToken: 'v1:enc(my-jira-token)',
+          jiraBaseUrl: 'https://jira.example.com',
+        }),
+      };
+      userRepo.createQueryBuilder.mockReturnValue(qb);
+
+      const result = await service.resolveJiraCredentials(5);
+
+      expect(result).toEqual({
+        token: 'my-jira-token',
+        baseUrl: 'https://jira.example.com',
+        userEmail: 't@t.com',
+      });
+    });
+
+    it('returns null when jiraToken is not set', async () => {
+      const qb = {
+        addSelect: vi.fn().mockReturnThis(),
+        where: vi.fn().mockReturnThis(),
+        getOne: vi.fn().mockResolvedValue({ ...mockUser(), jiraToken: null }),
+      };
+      userRepo.createQueryBuilder.mockReturnValue(qb);
+
+      const result = await service.resolveJiraCredentials(5);
+
+      expect(result).toBeNull();
+    });
+
+    it('throws NotFoundException when user not found', async () => {
+      const qb = {
+        addSelect: vi.fn().mockReturnThis(),
+        where: vi.fn().mockReturnThis(),
+        getOne: vi.fn().mockResolvedValue(null),
+      };
+      userRepo.createQueryBuilder.mockReturnValue(qb);
+
+      await expect(service.resolveJiraCredentials(999)).rejects.toThrow(NotFoundException);
+    });
+  });
+
+  describe('resolveConfluenceCredentials()', () => {
+    it('returns decrypted token, baseUrl, email when all present', async () => {
+      const qb = {
+        addSelect: vi.fn().mockReturnThis(),
+        where: vi.fn().mockReturnThis(),
+        getOne: vi.fn().mockResolvedValue({
+          ...mockUser(),
+          confluenceToken: 'v1:enc(my-conf-token)',
+          confluenceBaseUrl: 'https://conf.example.com',
+          confluenceEmail: 'me@conf.com',
+        }),
+      };
+      userRepo.createQueryBuilder.mockReturnValue(qb);
+
+      const result = await service.resolveConfluenceCredentials(5);
+
+      expect(result).toEqual({
+        token: 'my-conf-token',
+        baseUrl: 'https://conf.example.com',
+        email: 'me@conf.com',
+      });
+    });
+
+    it('returns null when confluenceToken is missing', async () => {
+      const qb = {
+        addSelect: vi.fn().mockReturnThis(),
+        where: vi.fn().mockReturnThis(),
+        getOne: vi.fn().mockResolvedValue({ ...mockUser(), confluenceToken: null }),
+      };
+      userRepo.createQueryBuilder.mockReturnValue(qb);
+
+      const result = await service.resolveConfluenceCredentials(5);
+
+      expect(result).toBeNull();
+    });
+  });
+
+  describe('resolveCucumberCredentials()', () => {
+    it('returns decrypted accessToken, clientId, uid when all present', async () => {
+      const qb = {
+        addSelect: vi.fn().mockReturnThis(),
+        where: vi.fn().mockReturnThis(),
+        getOne: vi.fn().mockResolvedValue({
+          ...mockUser(),
+          cucumberAccessToken: 'v1:enc(my-cucumber-token)',
+          cucumberClientId: 'client-123',
+          cucumberUid: 'uid-456',
+        }),
+      };
+      userRepo.createQueryBuilder.mockReturnValue(qb);
+
+      const result = await service.resolveCucumberCredentials(5);
+
+      expect(result).toEqual({
+        accessToken: 'my-cucumber-token',
+        clientId: 'client-123',
+        uid: 'uid-456',
+      });
+    });
+
+    it('returns null when any credential is missing', async () => {
+      const qb = {
+        addSelect: vi.fn().mockReturnThis(),
+        where: vi.fn().mockReturnThis(),
+        getOne: vi.fn().mockResolvedValue({
+          ...mockUser(),
+          cucumberAccessToken: 'v1:enc(tok)',
+          cucumberClientId: null,
+          cucumberUid: 'uid',
+        }),
+      };
+      userRepo.createQueryBuilder.mockReturnValue(qb);
+
+      const result = await service.resolveCucumberCredentials(5);
+
+      expect(result).toBeNull();
+    });
+  });
+
+  describe('resolveGithubToken()', () => {
+    it('returns decrypted token when githubToken is set', async () => {
+      const qb = {
+        addSelect: vi.fn().mockReturnThis(),
+        where: vi.fn().mockReturnThis(),
+        getOne: vi.fn().mockResolvedValue({
+          ...mockUser(),
+          githubToken: 'v1:enc(ghp_my_token)',
+        }),
+      };
+      userRepo.createQueryBuilder.mockReturnValue(qb);
+
+      const result = await service.resolveGithubToken(5);
+
+      expect(result).toBe('ghp_my_token');
+    });
+
+    it('returns null when githubToken is not set', async () => {
+      const qb = {
+        addSelect: vi.fn().mockReturnThis(),
+        where: vi.fn().mockReturnThis(),
+        getOne: vi.fn().mockResolvedValue({ ...mockUser(), githubToken: null }),
+      };
+      userRepo.createQueryBuilder.mockReturnValue(qb);
+
+      const result = await service.resolveGithubToken(5);
+
+      expect(result).toBeNull();
     });
   });
 

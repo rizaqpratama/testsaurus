@@ -19,6 +19,8 @@ import { UpdateJiraSettingsDto } from './dto/update-jira-settings.dto';
 import { UpdateConfluenceSettingsDto } from './dto/update-confluence-settings.dto';
 import { UpdateCucumberSettingsDto } from './dto/update-cucumber-settings.dto';
 import { UpdateBambooSettingsDto } from './dto/update-bamboo-settings.dto';
+import { UpdateGithubSettingsDto } from './dto/update-github-settings.dto';
+import { IntegrationCredentialsCryptoService } from '../common/crypto/integration-credentials-crypto.service';
 
 @Injectable()
 export class UsersService implements OnModuleInit {
@@ -30,6 +32,7 @@ export class UsersService implements OnModuleInit {
     private readonly dataSource: DataSource,
     private readonly config: ConfigService,
     @Inject(CACHE_MANAGER) private readonly cache: Cache,
+    private readonly integrationCrypto: IntegrationCredentialsCryptoService,
   ) {}
 
   async onModuleInit() {
@@ -130,12 +133,13 @@ export class UsersService implements OnModuleInit {
     ]);
   }
 
-  async getMe(userId: number): Promise<{ id: number; email: string; name: string; hasJiraToken: boolean; jiraBaseUrl: string | null; hasConfluenceToken: boolean; hasBambooToken: boolean; confluenceBaseUrl: string | null; confluenceEmail: string | null; hasCucumberCredentials: boolean }> {
+  async getMe(userId: number): Promise<{ id: number; email: string; name: string; hasJiraToken: boolean; jiraBaseUrl: string | null; hasConfluenceToken: boolean; hasBambooToken: boolean; confluenceBaseUrl: string | null; confluenceEmail: string | null; hasCucumberCredentials: boolean; hasGithubToken: boolean }> {
     const user = await this.userRepo
       .createQueryBuilder('u')
       .addSelect('u.jiraToken')
       .addSelect('u.bambooToken')
       .addSelect('u.confluenceToken')
+      .addSelect('u.githubToken')
       .where('u.id = :id', { id: userId })
       .getOne();
     if (!user) throw new NotFoundException(`User #${userId} not found`);
@@ -150,6 +154,7 @@ export class UsersService implements OnModuleInit {
       confluenceBaseUrl: user.confluenceBaseUrl ?? null,
       confluenceEmail: user.confluenceEmail ?? null,
       hasCucumberCredentials: !!(user.cucumberAccessToken && user.cucumberClientId && user.cucumberUid),
+      hasGithubToken: !!user.githubToken,
     };
   }
 
@@ -265,15 +270,88 @@ export class UsersService implements OnModuleInit {
     return user;
   }
 
+  async loadUserWithGithubToken(userId: number): Promise<User> {
+    const user = await this.userRepo
+      .createQueryBuilder('u')
+      .addSelect('u.githubToken')
+      .where('u.id = :id', { id: userId })
+      .getOne();
+    if (!user) throw new NotFoundException(`User #${userId} not found`);
+    return user;
+  }
+
+  async updateGithubSettings(userId: number, dto: UpdateGithubSettingsDto): Promise<{ hasGithubToken: boolean }> {
+    const user = await this.userRepo.findOne({ where: { id: userId } });
+    if (!user) throw new NotFoundException(`User #${userId} not found`);
+
+    if (dto.githubToken !== undefined) {
+      user.githubToken = dto.githubToken?.trim() || null;
+    }
+
+    await this.userRepo.save(user);
+    await this.cache.del(`user:sub:${user.auth0Sub}`);
+    return { hasGithubToken: !!user.githubToken };
+  }
+
   async resolveBambooCredentials(userId: number): Promise<{ baseUrl: string; token: string }> {
     const baseUrl = this.config.get<string>('BAMBOO_BASE_URL')?.trim() || '';
     if (!baseUrl) throw new BadRequestException('Bamboo is not configured by administrator.');
 
     const user = await this.loadUserWithBambooToken(userId);
-    const token = user.bambooToken?.trim() || '';
+    const token = user.bambooToken ? this.integrationCrypto.decrypt('bamboo', user.bambooToken).trim() : '';
     if (!token) throw new BadRequestException('Set Bamboo token in Settings -> Integrations.');
 
     return { baseUrl, token };
+  }
+
+  async resolveJiraCredentials(userId: number): Promise<{ token: string; baseUrl: string | null; userEmail: string } | null> {
+    const user = await this.userRepo
+      .createQueryBuilder('u')
+      .addSelect('u.jiraToken')
+      .where('u.id = :id', { id: userId })
+      .getOne();
+    if (!user) throw new NotFoundException(`User #${userId} not found`);
+    if (!user.jiraToken) return null;
+    const token = this.integrationCrypto.decrypt('jira', user.jiraToken).trim();
+    if (!token) return null;
+    return { token, baseUrl: user.jiraBaseUrl ?? null, userEmail: user.email };
+  }
+
+  async resolveConfluenceCredentials(userId: number): Promise<{ token: string; baseUrl: string; email: string | null } | null> {
+    const user = await this.userRepo
+      .createQueryBuilder('u')
+      .addSelect('u.confluenceToken')
+      .where('u.id = :id', { id: userId })
+      .getOne();
+    if (!user) throw new NotFoundException(`User #${userId} not found`);
+    if (!user.confluenceToken || !user.confluenceBaseUrl) return null;
+    const token = this.integrationCrypto.decrypt('confluence', user.confluenceToken).trim();
+    if (!token) return null;
+    return { token, baseUrl: user.confluenceBaseUrl, email: user.confluenceEmail ?? null };
+  }
+
+  async resolveCucumberCredentials(userId: number): Promise<{ accessToken: string; clientId: string; uid: string } | null> {
+    const user = await this.userRepo
+      .createQueryBuilder('u')
+      .addSelect(['u.cucumberAccessToken', 'u.cucumberClientId', 'u.cucumberUid'])
+      .where('u.id = :id', { id: userId })
+      .getOne();
+    if (!user) throw new NotFoundException(`User #${userId} not found`);
+    if (!user.cucumberAccessToken || !user.cucumberClientId || !user.cucumberUid) return null;
+    const accessToken = this.integrationCrypto.decrypt('cucumber', user.cucumberAccessToken).trim();
+    if (!accessToken) return null;
+    return { accessToken, clientId: user.cucumberClientId, uid: user.cucumberUid };
+  }
+
+  async resolveGithubToken(userId: number): Promise<string | null> {
+    const user = await this.userRepo
+      .createQueryBuilder('u')
+      .addSelect('u.githubToken')
+      .where('u.id = :id', { id: userId })
+      .getOne();
+    if (!user) throw new NotFoundException(`User #${userId} not found`);
+    if (!user.githubToken) return null;
+    return this.integrationCrypto.decrypt('github', user.githubToken).trim() || null;
   }
 
   async getUserProjectRoles(userId: number, projectId: number): Promise<Role[]> {

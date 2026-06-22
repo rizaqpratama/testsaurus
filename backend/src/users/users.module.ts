@@ -7,11 +7,12 @@ import { UsersService } from './users.service';
 import { UsersController } from './users.controller';
 import { ApiKeyService } from './api-key.service';
 import { ApiKeyController } from './api-key.controller';
+import { IntegrationCredentialsCryptoService } from '../common/crypto/integration-credentials-crypto.service';
 
 @Module({
   imports: [TypeOrmModule.forFeature([User, ProjectMember, ApiKey])],
   controllers: [UsersController, ApiKeyController],
-  providers: [UsersService, ApiKeyService],
+  providers: [UsersService, ApiKeyService, IntegrationCredentialsCryptoService],
   exports: [UsersService, ApiKeyService],
 })
 export class UsersModule {}
