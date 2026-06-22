@@ -60,7 +60,7 @@ describe('TestRunsService', () => {
   let storage: { upload: vi.Mock; delete: vi.Mock; getPresignedUrl: vi.Mock; getObjectStream: vi.Mock; getObjectBuffer: vi.Mock };
   let auditLog: { log: vi.Mock };
   let jira: { getTicket: vi.Mock; postComment: vi.Mock; uploadAttachment: vi.Mock; buildTextComment: vi.Mock; buildAdfComment: vi.Mock; isEnabled: vi.Mock };
-  let usersService: { loadUserWithJiraToken: vi.Mock; resolveBambooCredentials: vi.Mock };
+  let usersService: { resolveJiraCredentials: vi.Mock; resolveBambooCredentials: vi.Mock; resolveGithubToken: vi.Mock };
   let config: { get: vi.Mock };
 
   beforeEach(async () => {
@@ -77,7 +77,7 @@ describe('TestRunsService', () => {
     storage = { upload: vi.fn(), delete: vi.fn(), getPresignedUrl: vi.fn(), getObjectStream: vi.fn(), getObjectBuffer: vi.fn() };
     auditLog = { log: vi.fn() };
     jira = { getTicket: vi.fn(), postComment: vi.fn(), uploadAttachment: vi.fn(), buildTextComment: vi.fn(), buildAdfComment: vi.fn(), isEnabled: vi.fn() };
-    usersService = { loadUserWithJiraToken: vi.fn(), resolveBambooCredentials: vi.fn() };
+    usersService = { resolveJiraCredentials: vi.fn(), resolveBambooCredentials: vi.fn(), resolveGithubToken: vi.fn() };
     config = { get: vi.fn() };
 
     const module: TestingModule = await Test.createTestingModule({

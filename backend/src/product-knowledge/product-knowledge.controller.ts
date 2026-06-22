@@ -66,9 +66,9 @@ export class ProductKnowledgeController {
     @Body() body: { name: string; description?: string; url: string },
     @Req() req: { user: User },
   ) {
-    const user = await this.usersService.loadUserWithConfluenceToken(req.user.id);
-    const userCreds = user.confluenceToken && user.confluenceBaseUrl
-      ? { confluenceToken: user.confluenceToken, confluenceBaseUrl: user.confluenceBaseUrl, confluenceEmail: user.confluenceEmail ?? null }
+    const confluenceCreds = await this.usersService.resolveConfluenceCredentials(req.user.id);
+    const userCreds = confluenceCreds
+      ? { confluenceToken: confluenceCreds.token, confluenceBaseUrl: confluenceCreds.baseUrl, confluenceEmail: confluenceCreds.email }
       : undefined;
     return this.service.createFromConfluence(projectId, body.name, body.description, body.url, userCreds);
   }
@@ -107,9 +107,9 @@ export class ProductKnowledgeController {
     @Param('id', ParseIntPipe) id: number,
     @Req() req: { user: User },
   ) {
-    const user = await this.usersService.loadUserWithConfluenceToken(req.user.id);
-    const userCreds = user.confluenceToken && user.confluenceBaseUrl
-      ? { confluenceToken: user.confluenceToken, confluenceBaseUrl: user.confluenceBaseUrl, confluenceEmail: user.confluenceEmail ?? null }
+    const confluenceCreds = await this.usersService.resolveConfluenceCredentials(req.user.id);
+    const userCreds = confluenceCreds
+      ? { confluenceToken: confluenceCreds.token, confluenceBaseUrl: confluenceCreds.baseUrl, confluenceEmail: confluenceCreds.email }
       : undefined;
     return this.service.reindex(id, userCreds);
   }

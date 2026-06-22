@@ -30,7 +30,6 @@ import { AuditLogService, AuditActor, computeDiff } from '../audit-log/audit-log
 import { JiraCommentAttachment, JiraService } from '../jira/jira.service';
 import { UsersService } from '../users/users.service';
 import { PostJiraCommentDto } from './dto/post-jira-comment.dto';
-import { createSign } from 'crypto';
 import { v4 as uuidv4 } from 'uuid';
 import { IngestTestRunResultsDto } from './dto/ingest-test-run-results.dto';
 import { IngestBambooResultsDto } from './dto/ingest-bamboo-results.dto';
@@ -841,6 +840,7 @@ export class TestRunsService {
       run.githubRunId = null;
       run.githubWorkflowUrl = null;
       run.githubCheckRunId = null;
+      run.githubActorUserId = null;
       await this.runRepo.save(run);
     }
 
@@ -868,11 +868,18 @@ export class TestRunsService {
       : null;
     if (!suite) throw new BadRequestException('Test suite is required to dispatch automated run');
 
+    if (!actor.id) {
+      throw new BadRequestException('Authenticated user is required to dispatch GitHub workflow');
+    }
+    const githubToken = await this.usersService.resolveGithubToken(actor.id);
+    if (!githubToken) {
+      throw new BadRequestException('GitHub Personal Access Token is not configured. Set it in Settings → Integrations.');
+    }
+
     const project = await this.projectRepo.findOne({ where: { id: run.projectId } });
-    const installationId = project?.githubInstallationId?.trim();
     const repoOwner = project?.githubRepoOwner?.trim();
-    if (!installationId || !repoOwner) {
-      throw new BadRequestException('Project GitHub App is not connected (missing installation or owner)');
+    if (!repoOwner) {
+      throw new BadRequestException('Project GitHub owner is not configured. Set it in Project Settings → GitHub.');
     }
 
     const selectedWorkflow = run.testSuiteWorkflowId
@@ -890,12 +897,11 @@ export class TestRunsService {
     }
 
     const before = snapshotTestRun(run);
-    const token = await this.createGithubInstallationToken(installationId);
     const dispatchResponse = await fetch(
       `https://api.github.com/repos/${repoOwner}/${repoName}/actions/workflows/${encodeURIComponent(workflowPath)}/dispatches`,
       {
         method: 'POST',
-        headers: this.githubHeaders(token),
+        headers: this.githubHeaders(githubToken),
         body: JSON.stringify({
           ref: branch,
           inputs: {
@@ -916,7 +922,8 @@ export class TestRunsService {
     run.status = 'pending';
     run.startedAt = run.startedAt ?? new Date();
     run.commit = run.commit ?? null;
-    const correlated = await this.findLatestGithubRun(repoOwner, repoName, workflowPath, branch, token);
+    run.githubActorUserId = actor.id;
+    const correlated = await this.findLatestGithubRun(repoOwner, repoName, workflowPath, branch, githubToken);
     if (correlated?.id) {
       run.githubRunId = String(correlated.id);
       run.githubWorkflowUrl = correlated.html_url ?? null;
@@ -927,7 +934,7 @@ export class TestRunsService {
         {
           owner: repoOwner,
           repo: repoName,
-          installationId,
+          token: githubToken,
           headSha: run.commit,
         },
         {
@@ -1062,6 +1069,7 @@ export class TestRunsService {
     run.githubRunId = null;
     run.githubWorkflowUrl = null;
     run.githubCheckRunId = null;
+    run.githubActorUserId = null;
     await this.runRepo.save(run);
     const updated = await this.findOne(run.id);
     this.auditLog?.log('TestRun', updated.id, updated.projectId, 'updated', actor, {
@@ -1428,7 +1436,7 @@ export class TestRunsService {
       return;
     }
     const project = await this.projectRepo.findOne({ where: { id: run.projectId } });
-    if (!project?.githubInstallationId || !project.githubRepoOwner) {
+    if (!project?.githubRepoOwner) {
       return;
     }
     const workflow = run.testSuiteWorkflowId
@@ -1439,11 +1447,24 @@ export class TestRunsService {
       return;
     }
 
+    if (!run.githubActorUserId) {
+      return;
+    }
+    let githubToken: string | null = null;
+    try {
+      githubToken = await this.usersService.resolveGithubToken(run.githubActorUserId);
+    } catch {
+      return;
+    }
+    if (!githubToken) {
+      return;
+    }
+
     const check = await this.createOrUpdateGithubCheck(
       {
         owner: project.githubRepoOwner,
         repo: repoName,
-        installationId: project.githubInstallationId,
+        token: githubToken,
         headSha: run.commit,
       },
       {
@@ -1462,7 +1483,7 @@ export class TestRunsService {
   }
 
   private async createOrUpdateGithubCheck(
-    target: { owner: string; repo: string; installationId: string; headSha: string },
+    target: { owner: string; repo: string; token: string; headSha: string },
     state: {
       status: 'in_progress' | 'completed';
       conclusion?: 'success' | 'failure';
@@ -1473,7 +1494,6 @@ export class TestRunsService {
     },
     existingCheckRunId?: string,
   ): Promise<{ id?: number } | null> {
-    const token = await this.createGithubInstallationToken(target.installationId);
     const method = existingCheckRunId ? 'PATCH' : 'POST';
     const url = existingCheckRunId
       ? `https://api.github.com/repos/${target.owner}/${target.repo}/check-runs/${existingCheckRunId}`
@@ -1502,7 +1522,7 @@ export class TestRunsService {
         };
     const res = await fetch(url, {
       method,
-      headers: this.githubHeaders(token),
+      headers: this.githubHeaders(target.token),
       body: JSON.stringify(payload),
     });
     if (!res.ok) return null;
@@ -1515,37 +1535,6 @@ export class TestRunsService {
     if (!value) return '';
     if (value.startsWith('.github/workflows/')) return value;
     return `.github/workflows/${value}`;
-  }
-
-  private async createGithubInstallationToken(installationId: string): Promise<string> {
-    const appId = this.config.get<string>('GITHUB_APP_ID');
-    const privateKeyRaw = this.config.get<string>('GITHUB_APP_PRIVATE_KEY');
-    if (!appId || !privateKeyRaw) {
-      throw new ServiceUnavailableException('GitHub App credentials are not configured');
-    }
-    const privateKey = privateKeyRaw.replace(/\\n/g, '\n');
-    const now = Math.floor(Date.now() / 1000);
-    const header = Buffer.from(JSON.stringify({ alg: 'RS256', typ: 'JWT' })).toString('base64url');
-    const payload = Buffer.from(JSON.stringify({ iat: now - 60, exp: now + 540, iss: appId })).toString('base64url');
-    const unsigned = `${header}.${payload}`;
-    const signature = createSign('RSA-SHA256').update(unsigned).sign(privateKey).toString('base64url');
-    const appJwt = `${unsigned}.${signature}`;
-
-    const res = await fetch(`https://api.github.com/app/installations/${installationId}/access_tokens`, {
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${appJwt}`,
-        Accept: 'application/vnd.github+json',
-        'X-GitHub-Api-Version': '2022-11-28',
-      },
-    });
-    if (!res.ok) {
-      const errorText = await res.text();
-      throw new BadRequestException(`Unable to create GitHub installation token: ${errorText}`);
-    }
-    const data = (await res.json()) as { token?: string };
-    if (!data.token) throw new BadRequestException('GitHub installation token missing in response');
-    return data.token;
   }
 
   private githubHeaders(token: string): Record<string, string> {
@@ -1606,12 +1595,12 @@ export class TestRunsService {
   }
 
   async postJiraComment(itemId: number, dto: PostJiraCommentDto, actorId: number): Promise<TestRunItem> {
-    const actor = await this.usersService?.loadUserWithJiraToken(actorId);
-    if (!actor?.jiraToken) {
+    const jiraCreds = await this.usersService?.resolveJiraCredentials(actorId);
+    if (!jiraCreds?.token) {
       throw new BadRequestException('JIRA Personal Access Token not configured. Set it in Settings → Integrations.');
     }
 
-    const baseUrl = actor.jiraBaseUrl || this.jira?.systemBaseUrl;
+    const baseUrl = jiraCreds.baseUrl || this.jira?.systemBaseUrl;
     if (!baseUrl) {
       throw new BadRequestException('JIRA base URL not configured. Set it in Settings → Integrations.');
     }
@@ -1622,7 +1611,7 @@ export class TestRunsService {
     });
     if (!item) throw new NotFoundException(`Test run item #${itemId} not found`);
 
-    const creds = { token: actor.jiraToken, baseUrl, userEmail: actor.email };
+    const creds = { token: jiraCreds.token, baseUrl, userEmail: jiraCreds.userEmail };
 
     // Upload artifacts to Jira and collect links
     const jiraAttachments: JiraCommentAttachment[] = [];
