@@ -1,0 +1,96 @@
+import {
+  Injectable,
+  BadRequestException,
+  HttpException,
+  UnauthorizedException,
+  NotFoundException,
+} from '@nestjs/common';
+import { InjectRepository } from '@nestjs/typeorm';
+import { Repository } from 'typeorm';
+import { Project } from '../projects/project.entity';
+import { UsersService } from '../users/users.service';
+
+@Injectable()
+export class GithubService {
+  constructor(
+    private readonly usersService: UsersService,
+    @InjectRepository(Project)
+    private readonly projectRepo: Repository<Project>,
+  ) {}
+
+  headers(token: string): Record<string, string> {
+    return {
+      Authorization: `Bearer ${token}`,
+      Accept: 'application/vnd.github+json',
+      'X-GitHub-Api-Version': '2022-11-28',
+      'Content-Type': 'application/json',
+    };
+  }
+
+  async listRepos(projectId: number, userId: number): Promise<Array<{ name: string; fullName: string; owner: string; private: boolean }>> {
+    const { owner, token } = await this.resolve(projectId, userId);
+    const res = await this.ghFetch(
+      token,
+      'https://api.github.com/user/repos?per_page=100&affiliation=owner,collaborator',
+    );
+    const data = (await res.json()) as Array<{
+      name: string;
+      full_name: string;
+      owner: { login: string };
+      private: boolean;
+    }>;
+    return data
+      .filter((r) => r.owner.login === owner)
+      .map((r) => ({ name: r.name, fullName: r.full_name, owner: r.owner.login, private: r.private }));
+  }
+
+  async listWorkflows(
+    projectId: number,
+    repoName: string,
+    userId: number,
+  ): Promise<Array<{ id: number; name: string; path: string; state: string }>> {
+    const { owner, token } = await this.resolve(projectId, userId);
+    const res = await this.ghFetch(
+      token,
+      `https://api.github.com/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repoName)}/actions/workflows`,
+    );
+    const data = (await res.json()) as { workflows?: Array<{ id: number; name: string; path: string; state: string }> };
+    return (data.workflows ?? []).map((w) => ({ id: w.id, name: w.name, path: w.path, state: w.state }));
+  }
+
+  private async ghFetch(token: string, url: string): Promise<Response> {
+    const res = await fetch(url, { headers: this.headers(token) });
+    if (res.ok) return res;
+    return this.mapGithubError(res);
+  }
+
+  private async mapGithubError(res: Response): Promise<never> {
+    const body = await res.text();
+    if (res.status === 401 || res.status === 403) {
+      if (/rate limit/i.test(body)) {
+        throw new HttpException(
+          'GitHub API rate limit exceeded. Try again later.',
+          429,
+        );
+      }
+      throw new UnauthorizedException('GitHub rejected the PAT. Check its scopes and expiry.');
+    }
+    if (res.status === 404) {
+      throw new NotFoundException('Repository not found for this owner.');
+    }
+    throw new BadRequestException(`GitHub API error: ${body || res.statusText}`);
+  }
+
+  private async resolve(projectId: number, userId: number): Promise<{ owner: string; token: string }> {
+    const token = await this.usersService.resolveGithubToken(userId);
+    if (!token) {
+      throw new BadRequestException('GitHub PAT not configured. Add it in Settings → Integrations.');
+    }
+    const project = await this.projectRepo.findOne({ where: { id: projectId } });
+    const owner = project?.githubRepoOwner?.trim();
+    if (!owner) {
+      throw new BadRequestException('GitHub owner is not configured for this project.');
+    }
+    return { owner, token };
+  }
+}
