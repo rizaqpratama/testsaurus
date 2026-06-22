@@ -27,6 +27,7 @@ const mockUser = (overrides: Partial<User> = {}): User =>
     cucumberAccessToken: null,
     cucumberClientId: null,
     cucumberUid: null,
+    githubToken: null,
     createdAt: new Date(),
     updatedAt: new Date(),
     projectMembers: [],
@@ -716,6 +717,80 @@ describe('UsersService', () => {
       await service.removeProjectMember(10, 5);
 
       expect(cache.del).toHaveBeenCalledWith('user:roles:5:10');
+    });
+  });
+
+  describe('onModuleInit()', () => {
+    it('throws when key is not ready and token rows exist', async () => {
+      integrationCrypto.isReady.mockReturnValue(false);
+      const countQb = {
+        where: vi.fn().mockReturnThis(),
+        orWhere: vi.fn().mockReturnThis(),
+        getCount: vi.fn().mockResolvedValue(1),
+      };
+      const selectQb = {
+        addSelect: vi.fn().mockReturnThis(),
+        getMany: vi.fn(),
+      };
+      userRepo.createQueryBuilder
+        .mockReturnValueOnce(countQb)
+        .mockReturnValue(selectQb);
+
+      await expect(service.onModuleInit()).rejects.toThrow('INTEGRATION_TOKENS_MASTER_KEY is required');
+    });
+
+    it('boots with warning when key is not ready and no token rows exist', async () => {
+      integrationCrypto.isReady.mockReturnValue(false);
+      const countQb = {
+        where: vi.fn().mockReturnThis(),
+        orWhere: vi.fn().mockReturnThis(),
+        getCount: vi.fn().mockResolvedValue(0),
+      };
+      userRepo.createQueryBuilder.mockReturnValue(countQb);
+
+      await expect(service.onModuleInit()).resolves.toBeUndefined();
+    });
+
+    it('migrates plaintext tokens to ciphertext', async () => {
+      integrationCrypto.isReady.mockReturnValue(true);
+      integrationCrypto.isEncrypted.mockImplementation((v: string) => v?.startsWith('v1:'));
+      integrationCrypto.encrypt.mockImplementation((_: string, p: string) => `v1:enc(${p})`);
+
+      const selectQb = {
+        addSelect: vi.fn().mockReturnThis(),
+        getMany: vi.fn().mockResolvedValue([
+          { ...mockUser({ id: 1 }), jiraToken: 'plain-jira', githubToken: null },
+          { ...mockUser({ id: 2 }), jiraToken: 'v1:enc(already)', githubToken: 'plain-gh' },
+        ]),
+      };
+      userRepo.createQueryBuilder.mockReturnValue(selectQb);
+      userRepo.save.mockImplementation((u) => Promise.resolve(u));
+
+      await service.onModuleInit();
+
+      expect(integrationCrypto.encrypt).toHaveBeenCalledWith('jira', 'plain-jira');
+      expect(integrationCrypto.encrypt).toHaveBeenCalledWith('github', 'plain-gh');
+      expect(integrationCrypto.encrypt).not.toHaveBeenCalledWith('jira', 'v1:enc(already)');
+      expect(userRepo.save).toHaveBeenCalledTimes(2);
+    });
+
+    it('is idempotent — second run with all-encrypted rows migrates nothing', async () => {
+      integrationCrypto.isReady.mockReturnValue(true);
+      integrationCrypto.isEncrypted.mockImplementation((v: string) => v?.startsWith('v1:'));
+
+      const selectQb = {
+        addSelect: vi.fn().mockReturnThis(),
+        getMany: vi.fn().mockResolvedValue([
+          { ...mockUser({ id: 1 }), jiraToken: 'v1:enc(already)', githubToken: 'v1:enc(gh)' },
+        ]),
+      };
+      userRepo.createQueryBuilder.mockReturnValue(selectQb);
+      userRepo.save.mockClear();
+
+      await service.onModuleInit();
+
+      expect(integrationCrypto.encrypt).not.toHaveBeenCalled();
+      expect(userRepo.save).not.toHaveBeenCalled();
     });
   });
 });
