@@ -312,6 +312,17 @@ describe('UsersService', () => {
       expect(result.hasJiraToken).toBe(false);
     });
 
+    it('does not encrypt when jiraToken is empty string', async () => {
+      userRepo.findOne.mockResolvedValue(mockUser());
+      userRepo.save.mockImplementation((u) => Promise.resolve(u));
+      integrationCrypto.encrypt.mockClear();
+
+      const result = await service.updateJiraSettings(5, { jiraToken: '' });
+
+      expect(result.hasJiraToken).toBe(false);
+      expect(integrationCrypto.encrypt).not.toHaveBeenCalled();
+    });
+
     it('throws NotFoundException when user not found', async () => {
       userRepo.findOne.mockResolvedValue(null);
 
@@ -345,6 +356,17 @@ describe('UsersService', () => {
       const result = await service.updateBambooSettings(5, { bambooToken: '' });
 
       expect(result.hasBambooToken).toBe(false);
+    });
+
+    it('does not encrypt when bambooToken is empty string', async () => {
+      userRepo.findOne.mockResolvedValue(mockUser());
+      userRepo.save.mockImplementation((u) => Promise.resolve(u));
+      integrationCrypto.encrypt.mockClear();
+
+      const result = await service.updateBambooSettings(5, { bambooToken: '' });
+
+      expect(result.hasBambooToken).toBe(false);
+      expect(integrationCrypto.encrypt).not.toHaveBeenCalled();
     });
 
     it('throws NotFoundException when user not found', async () => {
