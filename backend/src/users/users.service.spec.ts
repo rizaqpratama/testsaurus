@@ -485,6 +485,17 @@ describe('UsersService', () => {
 
       expect(result).toBeNull();
     });
+
+    it('throws NotFoundException when user not found', async () => {
+      const qb = {
+        addSelect: vi.fn().mockReturnThis(),
+        where: vi.fn().mockReturnThis(),
+        getOne: vi.fn().mockResolvedValue(null),
+      };
+      userRepo.createQueryBuilder.mockReturnValue(qb);
+
+      await expect(service.resolveConfluenceCredentials(999)).rejects.toThrow(NotFoundException);
+    });
   });
 
   describe('resolveCucumberCredentials()', () => {
@@ -527,6 +538,17 @@ describe('UsersService', () => {
 
       expect(result).toBeNull();
     });
+
+    it('throws NotFoundException when user not found', async () => {
+      const qb = {
+        addSelect: vi.fn().mockReturnThis(),
+        where: vi.fn().mockReturnThis(),
+        getOne: vi.fn().mockResolvedValue(null),
+      };
+      userRepo.createQueryBuilder.mockReturnValue(qb);
+
+      await expect(service.resolveCucumberCredentials(999)).rejects.toThrow(NotFoundException);
+    });
   });
 
   describe('resolveGithubToken()', () => {
@@ -557,6 +579,17 @@ describe('UsersService', () => {
       const result = await service.resolveGithubToken(5);
 
       expect(result).toBeNull();
+    });
+
+    it('throws NotFoundException when user not found', async () => {
+      const qb = {
+        addSelect: vi.fn().mockReturnThis(),
+        where: vi.fn().mockReturnThis(),
+        getOne: vi.fn().mockResolvedValue(null),
+      };
+      userRepo.createQueryBuilder.mockReturnValue(qb);
+
+      await expect(service.resolveGithubToken(999)).rejects.toThrow(NotFoundException);
     });
   });
 
