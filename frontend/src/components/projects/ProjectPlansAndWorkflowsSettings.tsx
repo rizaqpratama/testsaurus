@@ -496,47 +496,6 @@ export default function ProjectPlansAndWorkflowsSettings({ projectId }: { projec
           {workflows.map((workflow, idx) => (
             <div key={workflow.id} className="rounded-[var(--rounded-md)] border border-[var(--hairline)] bg-[var(--canvas-soft)] p-4">
               <div className="grid gap-3 md:grid-cols-2">
-                <input
-                  value={workflow.name}
-                  onChange={(e) => {
-                    const next = [...workflows];
-                    next[idx] = { ...workflow, name: e.target.value };
-                    setWorkflows(next);
-                  }}
-                  placeholder="Workflow name"
-                  className={INPUT_CLASS_NAME}
-                />
-                {manualWorkflowEntry[workflow.id] || !workflow.githubRepoName ? (
-                  <input
-                    value={workflow.workflowFile}
-                    onChange={(e) => {
-                      const next = [...workflows];
-                      next[idx] = { ...workflow, workflowFile: e.target.value };
-                      setWorkflows(next);
-                    }}
-                    placeholder=".github/workflows/run-tests.yml"
-                    className={INPUT_CLASS_NAME}
-                  />
-                ) : (
-                  <Select
-                    value={workflow.workflowFile}
-                    onValueChange={(v) => {
-                      const next = [...workflows];
-                      next[idx] = { ...workflow, workflowFile: v };
-                      setWorkflows(next);
-                    }}
-                    disabled={workflowsLoadingKey === `${projectId}:${workflow.githubRepoName}` || !!reposError || !hasOwner}
-                  >
-                    <SelectTrigger className={INPUT_CLASS_NAME}>
-                      <SelectValue placeholder="Select workflow file…" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {(workflowOptions[`${projectId}:${workflow.githubRepoName}`] ?? []).map((w) => (
-                        <SelectItem key={w.path} value={w.path}>{w.name} ({w.path})</SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                )}
                 {manualRepoEntry[workflow.id] || reposError || !hasOwner ? (
                   <input
                     value={workflow.githubRepoName ?? ''}
@@ -579,6 +538,47 @@ export default function ProjectPlansAndWorkflowsSettings({ projectId }: { projec
                   placeholder="main"
                   className={INPUT_CLASS_NAME}
                 />
+                {manualWorkflowEntry[workflow.id] || !workflow.githubRepoName ? (
+                  <input
+                    value={workflow.workflowFile}
+                    onChange={(e) => {
+                      const next = [...workflows];
+                      next[idx] = { ...workflow, workflowFile: e.target.value };
+                      setWorkflows(next);
+                    }}
+                    placeholder=".github/workflows/run-tests.yml"
+                    className={INPUT_CLASS_NAME}
+                  />
+                ) : (
+                  <Select
+                    value={workflow.workflowFile}
+                    onValueChange={(v) => {
+                      const next = [...workflows];
+                      next[idx] = { ...workflow, workflowFile: v };
+                      setWorkflows(next);
+                    }}
+                    disabled={workflowsLoadingKey === `${projectId}:${workflow.githubRepoName}` || !!reposError || !hasOwner}
+                  >
+                    <SelectTrigger className={INPUT_CLASS_NAME}>
+                      <SelectValue placeholder="Select workflow file…" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {(workflowOptions[`${projectId}:${workflow.githubRepoName}`] ?? []).map((w) => (
+                        <SelectItem key={w.path} value={w.path}>{w.name} ({w.path})</SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                )}
+                <input
+                  value={workflow.name}
+                  onChange={(e) => {
+                    const next = [...workflows];
+                    next[idx] = { ...workflow, name: e.target.value };
+                    setWorkflows(next);
+                  }}
+                  placeholder="Workflow name"
+                  className={INPUT_CLASS_NAME}
+                />
               </div>
               <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
                 <label className="inline-flex items-center gap-2 text-[var(--caption)] text-[var(--muted)]">
@@ -614,35 +614,6 @@ export default function ProjectPlansAndWorkflowsSettings({ projectId }: { projec
           <div className="rounded-[var(--rounded-md)] border border-[var(--hairline)] bg-[var(--canvas-soft)] p-4">
             <p className="mb-3 text-[var(--title-sm)] font-semibold text-[var(--ink)]">Add workflow</p>
             <div className="grid gap-3 md:grid-cols-2">
-              <input
-                value={newWorkflow.name}
-                onChange={(e) => setNewWorkflow((current) => ({ ...current, name: e.target.value }))}
-                placeholder="Workflow name"
-                className={INPUT_CLASS_NAME}
-              />
-                {manualWorkflowEntry['new'] || !newWorkflow.githubRepoName ? (
-                  <input
-                    value={newWorkflow.workflowFile}
-                    onChange={(e) => setNewWorkflow((current) => ({ ...current, workflowFile: e.target.value }))}
-                    placeholder="run-tests.yml"
-                    className={INPUT_CLASS_NAME}
-                  />
-                ) : (
-                  <Select
-                    value={newWorkflow.workflowFile}
-                    onValueChange={(v) => setNewWorkflow((current) => ({ ...current, workflowFile: v }))}
-                    disabled={workflowsLoadingKey === `${projectId}:${newWorkflow.githubRepoName}` || !!reposError || !hasOwner}
-                  >
-                    <SelectTrigger className={INPUT_CLASS_NAME}>
-                      <SelectValue placeholder="Select workflow file…" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {(workflowOptions[`${projectId}:${newWorkflow.githubRepoName}`] ?? []).map((w) => (
-                        <SelectItem key={w.path} value={w.path}>{w.name} ({w.path})</SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                )}
                 {manualRepoEntry['new'] || reposError || !hasOwner ? (
                   <input
                     value={newWorkflow.githubRepoName}
@@ -673,6 +644,35 @@ export default function ProjectPlansAndWorkflowsSettings({ projectId }: { projec
                 value={newWorkflow.defaultBranch}
                 onChange={(e) => setNewWorkflow((current) => ({ ...current, defaultBranch: e.target.value }))}
                 placeholder="main"
+                className={INPUT_CLASS_NAME}
+              />
+                {manualWorkflowEntry['new'] || !newWorkflow.githubRepoName ? (
+                  <input
+                    value={newWorkflow.workflowFile}
+                    onChange={(e) => setNewWorkflow((current) => ({ ...current, workflowFile: e.target.value }))}
+                    placeholder="run-tests.yml"
+                    className={INPUT_CLASS_NAME}
+                  />
+                ) : (
+                  <Select
+                    value={newWorkflow.workflowFile}
+                    onValueChange={(v) => setNewWorkflow((current) => ({ ...current, workflowFile: v }))}
+                    disabled={workflowsLoadingKey === `${projectId}:${newWorkflow.githubRepoName}` || !!reposError || !hasOwner}
+                  >
+                    <SelectTrigger className={INPUT_CLASS_NAME}>
+                      <SelectValue placeholder="Select workflow file…" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {(workflowOptions[`${projectId}:${newWorkflow.githubRepoName}`] ?? []).map((w) => (
+                        <SelectItem key={w.path} value={w.path}>{w.name} ({w.path})</SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                )}
+              <input
+                value={newWorkflow.name}
+                onChange={(e) => setNewWorkflow((current) => ({ ...current, name: e.target.value }))}
+                placeholder="Workflow name"
                 className={INPUT_CLASS_NAME}
               />
             </div>
