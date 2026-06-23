@@ -90,12 +90,32 @@ export default function GithubSettingsForm() {
           type="password"
           value={token}
           onChange={(e) => setToken(e.target.value)}
-          placeholder={hasToken ? '****************' : 'Paste your GitHub PAT here'}
+          placeholder={hasToken ? '****************' : 'Paste a classic or fine-grained GitHub PAT here'}
           autoComplete="new-password"
         />
-        <p className="text-[var(--caption)] text-[var(--muted)]">
-          Generate a fine-grained PAT with <strong>Actions: Read and write</strong> and <strong>Checks: Read and write</strong> permissions on the target repositories. Used when dispatching automated test runs.
-        </p>
+        <div className="space-y-2 text-[var(--caption)] text-[var(--muted)]">
+          <p>
+            Used to list repositories and workflows in project settings and to dispatch automated test runs.
+            Either token type works — use the minimum scopes below.
+          </p>
+          <ul className="list-disc space-y-1.5 pl-4">
+            <li>
+              <span className="font-semibold text-[var(--ink)]">Classic token:</span>{' '}
+              enable <span className="font-mono text-[var(--ink)]">repo</span>
+              {' '}and, when the project GitHub owner is an organization,{' '}
+              <span className="font-mono text-[var(--ink)]">read:org</span>.
+              If the org uses SSO, authorize the token under Configure SSO on GitHub.
+            </li>
+            <li>
+              <span className="font-semibold text-[var(--ink)]">Fine-grained token:</span>{' '}
+              set the resource owner to your user or organization, grant access to the target repositories, then enable{' '}
+              <span className="font-semibold text-[var(--ink)]">Metadata: Read</span>,{' '}
+              <span className="font-semibold text-[var(--ink)]">Actions: Read and write</span>, and{' '}
+              <span className="font-semibold text-[var(--ink)]">Checks: Read and write</span>.
+              Organization access may require admin approval before the token can be used.
+            </li>
+          </ul>
+        </div>
       </div>
 
       {error && <p className="text-[var(--caption)] text-[var(--semantic-error)]">{error}</p>}

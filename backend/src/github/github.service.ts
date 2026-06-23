@@ -2,6 +2,7 @@ import {
   Injectable,
   BadRequestException,
   HttpException,
+  Logger,
   UnauthorizedException,
   NotFoundException,
 } from '@nestjs/common';
@@ -12,6 +13,8 @@ import { UsersService } from '../users/users.service';
 
 @Injectable()
 export class GithubService {
+  private readonly logger = new Logger(GithubService.name);
+
   constructor(
     private readonly usersService: UsersService,
     @InjectRepository(Project)
@@ -29,19 +32,28 @@ export class GithubService {
 
   async listRepos(projectId: number, userId: number): Promise<Array<{ name: string; fullName: string; owner: string; private: boolean }>> {
     const { owner, token } = await this.resolve(projectId, userId);
+
+    const orgRepos = await this.fetchOrgRepos(token, owner);
+    if (orgRepos !== null) {
+      this.logger.log(
+        `listRepos: projectId=${projectId} owner="${owner}" via /orgs/{owner}/repos returned ${orgRepos.length} repo(s)`,
+      );
+      return orgRepos;
+    }
+
     const res = await this.ghFetch(
       token,
-      'https://api.github.com/user/repos?per_page=100&affiliation=owner,collaborator',
+      'https://api.github.com/user/repos?per_page=100&affiliation=owner,collaborator,organization_member',
     );
-    const data = (await res.json()) as Array<{
-      name: string;
-      full_name: string;
-      owner: { login: string };
-      private: boolean;
-    }>;
-    return data
-      .filter((r) => r.owner.login === owner)
-      .map((r) => ({ name: r.name, fullName: r.full_name, owner: r.owner.login, private: r.private }));
+    const data = (await res.json()) as GithubRepoPayload[];
+    const ownerLower = owner.toLowerCase();
+    const ownerLogins = [...new Set(data.map((r) => r.owner.login))];
+    const filtered = data.filter((r) => r.owner.login.toLowerCase() === ownerLower);
+    this.logger.log(
+      `listRepos: projectId=${projectId} owner="${owner}" via /user/repos fetched ${data.length} repo(s), ` +
+        `owners seen=[${ownerLogins.join(', ')}], matched ${filtered.length} repo(s)`,
+    );
+    return filtered.map((r) => this.mapRepo(r));
   }
 
   async listWorkflows(
@@ -56,6 +68,24 @@ export class GithubService {
     );
     const data = (await res.json()) as { workflows?: Array<{ id: number; name: string; path: string; state: string }> };
     return (data.workflows ?? []).map((w) => ({ id: w.id, name: w.name, path: w.path, state: w.state }));
+  }
+
+  private mapRepo(r: GithubRepoPayload): { name: string; fullName: string; owner: string; private: boolean } {
+    return { name: r.name, fullName: r.full_name, owner: r.owner.login, private: r.private };
+  }
+
+  private async fetchOrgRepos(
+    token: string,
+    owner: string,
+  ): Promise<Array<{ name: string; fullName: string; owner: string; private: boolean }> | null> {
+    const res = await fetch(
+      `https://api.github.com/orgs/${encodeURIComponent(owner)}/repos?per_page=100&type=all`,
+      { headers: this.headers(token) },
+    );
+    if (res.status === 404) return null;
+    if (!res.ok) return this.mapGithubError(res);
+    const data = (await res.json()) as GithubRepoPayload[];
+    return data.map((r) => this.mapRepo(r));
   }
 
   private async ghFetch(token: string, url: string): Promise<Response> {
@@ -94,3 +124,10 @@ export class GithubService {
     return { owner, token };
   }
 }
+
+type GithubRepoPayload = {
+  name: string;
+  full_name: string;
+  owner: { login: string };
+  private: boolean;
+};
