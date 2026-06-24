@@ -32,7 +32,7 @@ import { UsersService } from '../users/users.service';
 import { GithubService } from '../github/github.service';
 import { PostJiraCommentDto } from './dto/post-jira-comment.dto';
 import { v4 as uuidv4 } from 'uuid';
-import { IngestTestRunResultsDto } from './dto/ingest-test-run-results.dto';
+import { IngestTestResultDto, IngestTestRunResultsDto } from './dto/ingest-test-run-results.dto';
 import { IngestBambooResultsDto } from './dto/ingest-bamboo-results.dto';
 import { QueryTestRunDto } from './dto/query-test-run.dto';
 import { TestRunBambooBuild } from './test-run-bamboo-build.entity';
@@ -80,12 +80,30 @@ type PreparedAutomatedIngest = {
   unmatchedTitles?: string[];
 };
 
+type FinalizedAutomatedIngest = {
+  run: TestRun;
+  prepared: PreparedAutomatedIngest;
+};
+
 type AllureAttachmentTask = {
   itemTitle: string;
   stepName?: string;
   source: string;
   displayName: string;
   mimeType: string;
+};
+
+type ArtifactCapableIngestDto = {
+  runId: number;
+  idempotencyKey?: string;
+  results?: IngestTestResultDto[];
+  unmatchedTitles?: string[];
+  qaReportsArtifact?: string;
+};
+
+type ZipFileEntry = {
+  dir: boolean;
+  async(type: 'nodebuffer'): Promise<Buffer>;
 };
 
 const RUN_STATUS_TRANSITIONS: Partial<Record<TestRun['status'], TestRun['status'][]>> = {
@@ -437,6 +455,143 @@ export class TestRunsService {
       }
     }
     return tasks;
+  }
+
+  private validateJunitIngestFile(file: Express.Multer.File, errorMessage: string): void {
+    const filename = file.originalname?.toLowerCase() ?? '';
+    const mimetype = file.mimetype?.toLowerCase() ?? '';
+    const allowedMime = new Set(['application/xml', 'text/xml', 'text/plain', 'application/octet-stream']);
+    if (!filename.endsWith('.xml') && !allowedMime.has(mimetype)) {
+      throw new BadRequestException(errorMessage);
+    }
+  }
+
+  private async ingestJunitXmlFile<T extends ArtifactCapableIngestDto>(
+    dto: T,
+    file: Express.Multer.File,
+    finalizeIngest: (dto: T, authorizationHeader?: string, idempotencyKeyHeader?: string, apiKeyAuth?: boolean) => Promise<TestRun>,
+    errorMessage: string,
+    authorizationHeader?: string,
+    idempotencyKeyHeader?: string,
+    apiKeyAuth?: boolean,
+  ): Promise<TestRun> {
+    this.validateJunitIngestFile(file, errorMessage);
+    const results = this.parseBambooJunitXml(file.buffer);
+    return finalizeIngest({
+      ...dto,
+      results,
+    } as T, authorizationHeader, idempotencyKeyHeader, apiKeyAuth);
+  }
+
+  private buildIngestArtifactStoredName(testRunId: number, itemId: number, idempotencyKey: string, source: string): string {
+    return `test-runs/${testRunId}/ingests/${encodeURIComponent(idempotencyKey)}/${itemId}/${encodeURIComponent(source)}`;
+  }
+
+  private async persistIngestRecord(prepared: PreparedAutomatedIngest, testRunId: number): Promise<void> {
+    if (!prepared.idempotencyKey || prepared.existingRun) {
+      return;
+    }
+    await this.ingestRepo.save(this.ingestRepo.create({
+      idempotencyKey: prepared.idempotencyKey,
+      testRunId,
+      unmatchedTitles: prepared.unmatchedTitles?.length ? prepared.unmatchedTitles : null,
+    }));
+  }
+
+  private async attachAllureArtifactsToRun(
+    run: TestRun,
+    tasks: AllureAttachmentTask[],
+    zipByBasename: Map<string, ZipFileEntry>,
+    idempotencyKey: string,
+  ): Promise<void> {
+    for (const task of tasks) {
+      const item = run.items.find(
+        (i) => (i.snapshotTitle ?? i.testCase?.title ?? '').trim().toLowerCase() === task.itemTitle.toLowerCase(),
+      );
+      if (!item) continue;
+
+      let stepIndex: number | null = null;
+      if (task.stepName && item.snapshotStepsList?.length) {
+        const needle = task.stepName.toLowerCase();
+        const matched = item.snapshotStepsList.find((s) => s.text.trim().toLowerCase() === needle);
+        stepIndex = matched?.index ?? null;
+      }
+
+      const zipEntry = zipByBasename.get(task.source);
+      if (!zipEntry || zipEntry.dir) continue;
+      const fileBuffer = await zipEntry.async('nodebuffer');
+
+      const key = this.buildIngestArtifactStoredName(run.id, item.id, idempotencyKey, task.source);
+      const existingArtifact = await this.artifactRepo.findOne({
+        where: {
+          testRunItemId: item.id,
+          storedName: key,
+        },
+      });
+      if (existingArtifact) continue;
+      await this.storage.upload(fileBuffer, key, task.mimeType);
+      await this.artifactRepo.save(
+        this.artifactRepo.create({
+          testRunItemId: item.id,
+          originalName: task.displayName,
+          storedName: key,
+          mimeType: task.mimeType,
+          size: fileBuffer.length,
+          stepIndex,
+        }),
+      );
+    }
+  }
+
+  private async ingestQaArtifact<T extends ArtifactCapableIngestDto>(
+    dto: T,
+    finalizeIngest: (dto: T, authorizationHeader?: string, idempotencyKeyHeader?: string, apiKeyAuth?: boolean) => Promise<FinalizedAutomatedIngest>,
+    authorizationHeader?: string,
+    idempotencyKeyHeader?: string,
+    apiKeyAuth?: boolean,
+  ): Promise<TestRun> {
+    if (!this.qaReportsStorage) {
+      throw new BadRequestException('QA reports storage is not configured');
+    }
+    if (!dto.qaReportsArtifact) {
+      throw new BadRequestException('qaReportsArtifact path is required');
+    }
+
+    const { buffer } = await this.qaReportsStorage.getObjectBuffer(dto.qaReportsArtifact);
+    const zip = await JSZip.loadAsync(buffer);
+
+    const junitResults: NormalizedIngestResult[] = [];
+    const allureBuffers: Buffer[] = [];
+    const zipByBasename = new Map<string, ZipFileEntry>();
+    for (const [filename, file] of Object.entries(zip.files)) {
+      if (!file.dir) {
+        zipByBasename.set(filename.split('/').pop()!, file);
+      }
+      if (file.dir) continue;
+      if (filename.endsWith('.xml')) {
+        try {
+          junitResults.push(...this.parseBambooJunitXml(await file.async('nodebuffer')));
+        } catch {}
+      } else if (filename.endsWith('-result.json')) {
+        allureBuffers.push(await file.async('nodebuffer'));
+      }
+    }
+
+    if (!junitResults.length) {
+      throw new BadRequestException('No test results found in the artifact zip');
+    }
+
+    const finalized = await finalizeIngest({
+      ...dto,
+      results: junitResults,
+    } as T, authorizationHeader, idempotencyKeyHeader, apiKeyAuth);
+    if (finalized.prepared.existingRun) {
+      return finalized.run;
+    }
+    const tasks = this.extractAllureAttachmentTasks(allureBuffers);
+    await this.attachAllureArtifactsToRun(finalized.run, tasks, zipByBasename, finalized.prepared.idempotencyKey!);
+    await this.persistIngestRecord(finalized.prepared, finalized.run.id);
+    return this.findOne(finalized.run.id);
   }
 
   private async prepareAutomatedIngest(
@@ -899,6 +1054,10 @@ export class TestRunsService {
     }
 
     const before = snapshotTestRun(run);
+    const testsaurusTestCases = run.items
+      .map((item) => item.testCase?.refId?.trim())
+      .filter((ref): ref is string => Boolean(ref))
+      .join(',');
     const dispatchResponse = await fetch(
       `https://api.github.com/repos/${repoOwner}/${repoName}/actions/workflows/${encodeURIComponent(workflowPath)}/dispatches`,
       {
@@ -910,8 +1069,7 @@ export class TestRunsService {
             testsaurusRunId: String(run.id),
             testsaurusProjectId: String(run.projectId),
             testsaurusSuiteId: String(suite.id),
-            testsaurusExecutionMode: run.executionMode,
-            testsaurusRequestedBy: actor.sub ?? '',
+            testsaurusTestCases,
           },
         }),
       },
@@ -1090,6 +1248,20 @@ export class TestRunsService {
     idempotencyKeyHeader?: string,
     apiKeyAuth?: boolean,
   ): Promise<TestRun> {
+    const finalized = await this.finalizeBambooResults(dto, authorizationHeader, idempotencyKeyHeader, apiKeyAuth);
+    if (finalized.prepared.existingRun) {
+      return finalized.run;
+    }
+    await this.persistIngestRecord(finalized.prepared, finalized.run.id);
+    return this.findOne(finalized.run.id);
+  }
+
+  private async finalizeBambooResults(
+    dto: IngestBambooResultsDto,
+    authorizationHeader?: string,
+    idempotencyKeyHeader?: string,
+    apiKeyAuth?: boolean,
+  ): Promise<FinalizedAutomatedIngest> {
     this.assertBambooIngestAuth(authorizationHeader, apiKeyAuth);
     if (!dto.results?.length) {
       throw new BadRequestException('At least one Bamboo ingest result is required');
@@ -1102,7 +1274,7 @@ export class TestRunsService {
       unmatchedTitles: dto.unmatchedTitles,
     }, idempotencyKeyHeader);
     if (prepared.existingRun) {
-      return prepared.existingRun;
+      return { run: prepared.existingRun, prepared };
     }
 
     const run = prepared.run!;
@@ -1125,12 +1297,7 @@ export class TestRunsService {
       }));
     }
 
-    await this.ingestRepo.save(this.ingestRepo.create({
-      idempotencyKey: prepared.idempotencyKey!,
-      testRunId: run.id,
-      unmatchedTitles: prepared.unmatchedTitles!.length ? prepared.unmatchedTitles! : null,
-    }));
-    return this.findOne(run.id);
+    return { run, prepared };
   }
 
   async ingestBambooJunitFile(
@@ -1140,18 +1307,16 @@ export class TestRunsService {
     idempotencyKeyHeader?: string,
     apiKeyAuth?: boolean,
   ): Promise<TestRun> {
-    const filename = file.originalname?.toLowerCase() ?? '';
-    const mimetype = file.mimetype?.toLowerCase() ?? '';
-    const allowedMime = new Set(['application/xml', 'text/xml', 'text/plain', 'application/octet-stream']);
-    if (!filename.endsWith('.xml') && !allowedMime.has(mimetype)) {
-      throw new BadRequestException('Bamboo ingest file must be an XML report');
-    }
-
-    const results = this.parseBambooJunitXml(file.buffer);
-    return this.ingestBambooResults({
-      ...dto,
-      results,
-    }, authorizationHeader, idempotencyKeyHeader, apiKeyAuth);
+    return this.ingestJunitXmlFile(
+      dto,
+      file,
+      (nextDto, nextAuth, nextIdempotencyKey, nextApiKeyAuth) =>
+        this.ingestBambooResults(nextDto, nextAuth, nextIdempotencyKey, nextApiKeyAuth),
+      'Bamboo ingest file must be an XML report',
+      authorizationHeader,
+      idempotencyKeyHeader,
+      apiKeyAuth,
+    );
   }
 
   async ingestBambooQaArtifact(
@@ -1160,81 +1325,49 @@ export class TestRunsService {
     idempotencyKeyHeader?: string,
     apiKeyAuth?: boolean,
   ): Promise<TestRun> {
-    if (!this.qaReportsStorage) {
-      throw new BadRequestException('QA reports storage is not configured');
-    }
-    if (!dto.qaReportsArtifact) {
-      throw new BadRequestException('qaReportsArtifact path is required');
-    }
-
-    const { buffer } = await this.qaReportsStorage.getObjectBuffer(dto.qaReportsArtifact);
-    const zip = await JSZip.loadAsync(buffer);
-
-    // Parse JUnit XMLs for canonical test statuses
-    const junitResults: NormalizedIngestResult[] = [];
-    const allureBuffers: Buffer[] = [];
-    for (const [filename, file] of Object.entries(zip.files)) {
-      if (file.dir) continue;
-      if (filename.endsWith('.xml')) {
-        try { junitResults.push(...this.parseBambooJunitXml(await file.async('nodebuffer'))); } catch {}
-      } else if (filename.endsWith('-result.json')) {
-        allureBuffers.push(await file.async('nodebuffer'));
-      }
-    }
-
-    if (!junitResults.length) {
-      throw new BadRequestException('No test results found in the artifact zip');
-    }
-
-    // Apply JUnit statuses; ingestBambooResults returns a fully-loaded TestRun with items
-    const run = await this.ingestBambooResults(
-      { ...dto, results: junitResults },
+    return this.ingestQaArtifact(
+      dto,
+      (nextDto, nextAuth, nextIdempotencyKey, nextApiKeyAuth) =>
+        this.finalizeBambooResults(nextDto, nextAuth, nextIdempotencyKey, nextApiKeyAuth),
       authorizationHeader,
       idempotencyKeyHeader,
       apiKeyAuth,
     );
+  }
 
-    // Build a basename → zip entry index so we can find attachments regardless of directory prefix
-    const zipByBasename = new Map<string, (typeof zip.files)[string]>();
-    for (const [path, entry] of Object.entries(zip.files)) {
-      if (!entry.dir) zipByBasename.set(path.split('/').pop()!, entry);
-    }
+  async ingestGithubJunitFile(
+    dto: IngestTestRunResultsDto,
+    file: Express.Multer.File,
+    authorizationHeader?: string,
+    idempotencyKeyHeader?: string,
+    apiKeyAuth?: boolean,
+  ): Promise<TestRun> {
+    return this.ingestJunitXmlFile(
+      dto,
+      file,
+      (nextDto, nextAuth, nextIdempotencyKey, nextApiKeyAuth) =>
+        this.ingestGithubResults(nextDto, nextAuth, nextIdempotencyKey, nextApiKeyAuth),
+      'GitHub ingest file must be an XML report',
+      authorizationHeader,
+      idempotencyKeyHeader,
+      apiKeyAuth,
+    );
+  }
 
-    // Process Allure attachments
-    const tasks = this.extractAllureAttachmentTasks(allureBuffers);
-    for (const task of tasks) {
-      const item = run.items.find(
-        (i) => (i.snapshotTitle ?? i.testCase?.title ?? '').trim().toLowerCase() === task.itemTitle.toLowerCase(),
-      );
-      if (!item) continue;
-
-      // Exact case-insensitive step name match; unmatched → item-level (stepIndex = null)
-      let stepIndex: number | null = null;
-      if (task.stepName && item.snapshotStepsList?.length) {
-        const needle = task.stepName.toLowerCase();
-        const matched = item.snapshotStepsList.find((s) => s.text.trim().toLowerCase() === needle);
-        stepIndex = matched?.index ?? null;
-      }
-
-      const zipEntry = zipByBasename.get(task.source);
-      if (!zipEntry || zipEntry.dir) continue;
-      const fileBuffer = await zipEntry.async('nodebuffer');
-
-      const key = `${uuidv4()}-${task.source}`;
-      await this.storage.upload(fileBuffer, key, task.mimeType);
-      await this.artifactRepo.save(
-        this.artifactRepo.create({
-          testRunItemId: item.id,
-          originalName: task.displayName,
-          storedName: key,
-          mimeType: task.mimeType,
-          size: fileBuffer.length,
-          stepIndex,
-        }),
-      );
-    }
-
-    return run;
+  async ingestGithubQaArtifact(
+    dto: IngestTestRunResultsDto,
+    authorizationHeader?: string,
+    idempotencyKeyHeader?: string,
+    apiKeyAuth?: boolean,
+  ): Promise<TestRun> {
+    return this.ingestQaArtifact(
+      dto,
+      (nextDto, nextAuth, nextIdempotencyKey, nextApiKeyAuth) =>
+        this.finalizeGithubResults(nextDto, nextAuth, nextIdempotencyKey, nextApiKeyAuth),
+      authorizationHeader,
+      idempotencyKeyHeader,
+      apiKeyAuth,
+    );
   }
 
   async ingestGithubResults(
@@ -1243,7 +1376,24 @@ export class TestRunsService {
     idempotencyKeyHeader?: string,
     apiKeyAuth?: boolean,
   ): Promise<TestRun> {
+    const finalized = await this.finalizeGithubResults(dto, authorizationHeader, idempotencyKeyHeader, apiKeyAuth);
+    if (finalized.prepared.existingRun) {
+      return finalized.run;
+    }
+    await this.persistIngestRecord(finalized.prepared, finalized.run.id);
+    return this.findOne(finalized.run.id);
+  }
+
+  private async finalizeGithubResults(
+    dto: IngestTestRunResultsDto,
+    authorizationHeader?: string,
+    idempotencyKeyHeader?: string,
+    apiKeyAuth?: boolean,
+  ): Promise<FinalizedAutomatedIngest> {
     this.assertIngestAuth(authorizationHeader, apiKeyAuth);
+    if (!dto.results?.length) {
+      throw new BadRequestException('At least one GitHub ingest result is required');
+    }
     const prepared = await this.prepareAutomatedIngest({
       runId: dto.runId,
       idempotencyKey: dto.idempotencyKey,
@@ -1251,7 +1401,7 @@ export class TestRunsService {
       unmatchedTitles: dto.unmatchedTitles,
     }, idempotencyKeyHeader);
     if (prepared.existingRun) {
-      return prepared.existingRun;
+      return { run: prepared.existingRun, prepared };
     }
 
     const run = prepared.run!;
@@ -1266,13 +1416,7 @@ export class TestRunsService {
     run.finishedAt = new Date();
     await this.publishGithubCheck(run, summary, failCount > 0 ? 'failure' : 'success');
     await this.runRepo.save(run);
-
-    await this.ingestRepo.save(this.ingestRepo.create({
-      idempotencyKey: prepared.idempotencyKey!,
-      testRunId: run.id,
-      unmatchedTitles: prepared.unmatchedTitles!.length ? prepared.unmatchedTitles! : null,
-    }));
-    return this.findOne(run.id);
+    return { run, prepared };
   }
 
   async updateItem(id: number, dto: UpdateTestRunItemDto, actor: AuditActor = { id: null, sub: null }): Promise<TestRunItem> {
