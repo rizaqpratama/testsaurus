@@ -504,11 +504,28 @@ export class TestRunsService {
     zipByBasename: Map<string, ZipFileEntry>,
     idempotencyKey: string,
   ): Promise<void> {
-    for (const task of tasks) {
+    // DEBUG: artifact (Allure) side task item titles vs run item titles
+    const runItemTitles = run.items.map((i) => ({ itemId: i.id, title: (i.snapshotTitle ?? i.testCase?.title ?? '').trim().toLowerCase() }));
+    this.logger.log(
+      `attachAllureArtifactsToRun run#${run.id} ${tasks.length} allure task(s), ${run.items.length} run item(s): ` +
+      `tasks=[${tasks.map((t) => `"${t.itemTitle}"${t.stepName ? ` > ${t.stepName}` : ''}`).join(', ')}] ` +
+      `items=[${runItemTitles.map((t) => `#${t.itemId}="${t.title}"`).join(', ')}]`,
+    );
+
+    for (const [taskIdx, task] of tasks.entries()) {
       const item = run.items.find(
         (i) => (i.snapshotTitle ?? i.testCase?.title ?? '').trim().toLowerCase() === task.itemTitle.toLowerCase(),
       );
-      if (!item) continue;
+      if (!item) {
+        this.logger.warn(
+          `attachAllureArtifactsToRun run#${run.id} NO MATCH allure task[${taskIdx}] itemTitle="${task.itemTitle}"` +
+          (task.stepName ? ` (step="${task.stepName}")` : ''),
+        );
+        continue;
+      }
+      this.logger.log(
+        `attachAllureArtifactsToRun run#${run.id} MATCHED allure task[${taskIdx}] "${task.itemTitle}" -> item#${item.id}`,
+      );
 
       let stepIndex: number | null = null;
       if (task.stepName && item.snapshotStepsList?.length) {
@@ -581,6 +598,16 @@ export class TestRunsService {
       throw new BadRequestException('No test results found in the artifact zip');
     }
 
+    // DEBUG: artifact (zip) side test-case titles
+    const junitTitles = junitResults.map((r) => r.title ?? '(no title)');
+    const allureTitles = allureBuffers.length
+      ? this.extractAllureAttachmentTasks(allureBuffers).map((t) => `${t.itemTitle}${t.stepName ? ` > ${t.stepName}` : ''}`)
+      : [];
+    this.logger.log(
+      `ingestQaArtifact artifact titles (junit=${junitTitles.length}, allure=${allureTitles.length}): ` +
+      `junit=[${junitTitles.join(' | ')}] allure=[${allureTitles.join(' | ')}]`,
+    );
+
     const finalized = await finalizeIngest({
       ...dto,
       results: junitResults,
@@ -618,6 +645,21 @@ export class TestRunsService {
       throw new BadRequestException('Ingest is only supported for automated runs');
     }
 
+    // DEBUG: test-run side item titles (what the artifact will be matched against)
+    const runItemTitles = run.items.map((i) => ({
+      itemId: i.id,
+      testCaseId: i.testCaseId ?? null,
+      title: (i.snapshotTitle ?? i.testCase?.title ?? '').trim() || '(no title)',
+    }));
+    this.logger.log(
+      `prepareAutomatedIngest run#${run.id} ${runItemTitles.length} item(s) in test run: ` +
+      runItemTitles.map((t) => `#${t.itemId}(tc=${t.testCaseId})="${t.title}"`).join(', '),
+    );
+    this.logger.log(
+      `prepareAutomatedIngest run#${run.id} incoming ${params.results.length} result(s): ` +
+      params.results.map((r, idx) => `[${idx}] tcId=${r.testCaseId ?? 'n/a'} title="${(r.title ?? '').trim()}" status=${r.status}`).join(' | '),
+    );
+
     const matched = new Set<number>();
     const unmatchedFromResults: string[] = [];
     for (const result of params.results) {
@@ -630,9 +672,15 @@ export class TestRunsService {
       }
       if (!item) {
         if (result.title?.trim()) unmatchedFromResults.push(result.title.trim());
+        this.logger.warn(
+          `prepareAutomatedIngest run#${run.id} NO MATCH for result tcId=${result.testCaseId ?? 'n/a'} title="${(result.title ?? '').trim()}"`,
+        );
         continue;
       }
 
+      this.logger.log(
+        `prepareAutomatedIngest run#${run.id} MATCHED result tcId=${result.testCaseId ?? 'n/a'} "${(result.title ?? '').trim()}" -> item#${item.id} (tc=${item.testCaseId ?? 'n/a'}) "${(item.snapshotTitle ?? item.testCase?.title ?? '').trim()}"`,
+      );
       item.executionStatus = result.status;
       item.duration = result.durationMs ?? item.duration;
       item.errorLog = result.errorLog ?? null;
