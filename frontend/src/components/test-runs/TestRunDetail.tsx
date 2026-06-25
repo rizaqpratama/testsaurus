@@ -478,6 +478,7 @@ export function ItemRow({ runId, item, onUpdate, onDelete, embeddedMap, defaultE
   const [uploading, setUploading] = useState(false);
   const [uploadingStepIdx, setUploadingStepIdx] = useState<number | null>(null);
   const [dragOver, setDragOver] = useState(false);
+  const [attachmentsOpen, setAttachmentsOpen] = useState(true);
   const [dragOverStepIdx, setDragOverStepIdx] = useState<number | null>(null);
   const [jiraModalOpen, setJiraModalOpen] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
@@ -903,24 +904,40 @@ export function ItemRow({ runId, item, onUpdate, onDelete, embeddedMap, defaultE
           {/* Execution-level attachments */}
           <div className="space-y-1">
             <div className="flex items-center justify-between">
-              <label className="text-[var(--title-sm)] font-semibold leading-[1.4] text-[var(--ink)]">Attachments</label>
+              <button
+                type="button"
+                onClick={() => setAttachmentsOpen((o) => !o)}
+                className="flex items-center gap-1 text-[var(--title-sm)] font-semibold leading-[1.4] text-[var(--ink)] hover:text-[var(--foreground)]"
+              >
+                <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={`transition-transform ${attachmentsOpen ? 'rotate-90' : ''}`}>
+                  <polyline points="9 18 15 12 9 6" />
+                </svg>
+                Attachments
+                {itemArtifacts.length > 0 && (
+                  <span className="text-[var(--muted-foreground)] font-normal">({itemArtifacts.length})</span>
+                )}
+              </button>
               <Button type="button" variant="ghost" size="xs" onClick={() => fileRef.current?.click()} disabled={uploading}>
                 {uploading ? 'Uploading…' : '+ Upload'}
               </Button>
             </div>
-            {/* Drag-and-drop zone */}
-            <div
-              onDragOver={(e) => { e.preventDefault(); setDragOver(true); }}
-              onDragLeave={() => setDragOver(false)}
-              onDrop={handleDrop}
-              className={`rounded border-2 border-dashed px-3 py-4 text-center text-xs transition-colors ${dragOver ? 'border-[var(--ring)] bg-[var(--surface-300)] text-[var(--foreground)]' : 'border-[var(--border)] text-[var(--muted-foreground)]'}`}
-            >
-              Drop files here to attach to this execution
-            </div>
-            {itemArtifacts.length > 0 && (
-              <div className="space-y-1 mt-1">
-                {itemArtifacts.map((a) => <ArtifactRow key={a.id} artifact={a} onDelete={handleDeleteArtifact} />)}
-              </div>
+            {attachmentsOpen && (
+              <>
+                {/* Drag-and-drop zone */}
+                <div
+                  onDragOver={(e) => { e.preventDefault(); setDragOver(true); }}
+                  onDragLeave={() => setDragOver(false)}
+                  onDrop={handleDrop}
+                  className={`rounded border-2 border-dashed px-3 py-4 text-center text-xs transition-colors ${dragOver ? 'border-[var(--ring)] bg-[var(--surface-300)] text-[var(--foreground)]' : 'border-[var(--border)] text-[var(--muted-foreground)]'}`}
+                >
+                  Drop files here to attach to this execution
+                </div>
+                {itemArtifacts.length > 0 && (
+                  <div className="space-y-1 mt-1">
+                    {itemArtifacts.map((a) => <ArtifactRow key={a.id} artifact={a} onDelete={handleDeleteArtifact} />)}
+                  </div>
+                )}
+              </>
             )}
           </div>
         </div>

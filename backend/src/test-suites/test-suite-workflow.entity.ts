@@ -27,6 +27,12 @@ export class TestSuiteWorkflow {
   @Column()
   workflowFile: string;
 
+  @Column({ nullable: true })
+  githubRepoName: string | null;
+
+  @Column({ nullable: true, default: 'main' })
+  defaultBranch: string | null;
+
   @Column({ default: false })
   isDefault: boolean;
 

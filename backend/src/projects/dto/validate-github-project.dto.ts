@@ -1,11 +1,15 @@
 import { IsOptional, IsString } from 'class-validator';
 
-export class StartGithubConnectDto {
+export class ValidateGithubProjectDto {
+  @IsOptional()
+  @IsString()
+  githubInstallationId?: string;
+
   @IsOptional()
   @IsString()
   githubRepoOwner?: string;
 
   @IsOptional()
   @IsString()
-  githubRepoName?: string;
+  githubRepoUrl?: string;
 }

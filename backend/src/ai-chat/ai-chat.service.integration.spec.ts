@@ -36,7 +36,7 @@ const llmModelCards = {
     { findTree: vi.fn().mockResolvedValue([]) } as any, // foldersService
     {} as any, // profilesService
     {} as any, // jiraService
-    { loadUserWithJiraToken: vi.fn() } as any, // usersService
+    { resolveJiraCredentials: vi.fn() } as any, // usersService
     { getContextForPrompt: vi.fn().mockReturnValue('') } as any, // appManualService
     {} as any, // testCasesService
     { compose: vi.fn() } as any, // promptComposer

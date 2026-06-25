@@ -23,7 +23,7 @@ A stateless Atlassian Jira REST API client. Supports Jira Cloud (`*.atlassian.ne
 
 ### Per-user
 
-Stored in `User.jiraToken` (PAT or API token) and `User.jiraBaseUrl`. Loaded via explicit `UsersService.loadUserWithJiraToken()`. Per-user credentials take precedence over system credentials.
+Stored in `User.jiraToken` (PAT or API token) and `User.jiraBaseUrl`. Loaded via `UsersService.resolveJiraCredentials()` which decrypts the AES-256-GCM ciphertext at rest. Per-user credentials take precedence over system credentials.
 
 ---
 

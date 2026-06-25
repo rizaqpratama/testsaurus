@@ -10,6 +10,14 @@ export class UpsertTestSuiteWorkflowDto {
   workflowFile: string;
 
   @IsOptional()
+  @IsString()
+  githubRepoName?: string;
+
+  @IsOptional()
+  @IsString()
+  defaultBranch?: string;
+
+  @IsOptional()
   @IsBoolean()
   isDefault?: boolean;
 }

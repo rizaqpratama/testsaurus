@@ -8,6 +8,7 @@ import { UsersService } from './users.service';
 import { User } from './user.entity';
 import { ProjectMember } from './project-member.entity';
 import { Role } from '../roles/role.entity';
+import { IntegrationCredentialsCryptoService } from '../common/crypto/integration-credentials-crypto.service';
 
 const mockUser = (overrides: Partial<User> = {}): User =>
   ({
@@ -26,6 +27,7 @@ const mockUser = (overrides: Partial<User> = {}): User =>
     cucumberAccessToken: null,
     cucumberClientId: null,
     cucumberUid: null,
+    githubToken: null,
     createdAt: new Date(),
     updatedAt: new Date(),
     projectMembers: [],
@@ -44,6 +46,7 @@ describe('UsersService', () => {
   let memberRepo: any;
   let dataSource: any;
   let cache: { get: vi.Mock; set: vi.Mock; del: vi.Mock };
+  let integrationCrypto: any;
 
   beforeEach(async () => {
     userRepo = {
@@ -81,6 +84,13 @@ describe('UsersService', () => {
       });
 
     const config = { get: vi.fn().mockReturnValue(undefined) };
+    integrationCrypto = {
+      encrypt: vi.fn((_: string, p: string) => `v1:enc(${p})`),
+      decrypt: vi.fn((_: string, v: string) => (v.startsWith('v1:') ? v.slice(7, -1) : v)),
+      isEncrypted: vi.fn((v: string) => v?.startsWith('v1:')),
+      isReady: vi.fn().mockReturnValue(true),
+      assertReady: vi.fn(),
+    };
 
     const module: TestingModule = await Test.createTestingModule({
       providers: [
@@ -90,6 +100,7 @@ describe('UsersService', () => {
         { provide: DataSource, useValue: dataSource },
         { provide: CACHE_MANAGER, useValue: cache },
         { provide: ConfigService, useValue: config },
+        { provide: IntegrationCredentialsCryptoService, useValue: integrationCrypto },
       ],
     }).compile();
 
@@ -302,10 +313,30 @@ describe('UsersService', () => {
       expect(result.hasJiraToken).toBe(false);
     });
 
+    it('does not encrypt when jiraToken is empty string', async () => {
+      userRepo.findOne.mockResolvedValue(mockUser());
+      userRepo.save.mockImplementation((u) => Promise.resolve(u));
+      integrationCrypto.encrypt.mockClear();
+
+      const result = await service.updateJiraSettings(5, { jiraToken: '' });
+
+      expect(result.hasJiraToken).toBe(false);
+      expect(integrationCrypto.encrypt).not.toHaveBeenCalled();
+    });
+
     it('throws NotFoundException when user not found', async () => {
       userRepo.findOne.mockResolvedValue(null);
 
       await expect(service.updateJiraSettings(999, {})).rejects.toThrow(NotFoundException);
+    });
+
+    it('encrypts jiraToken via integration crypto before saving', async () => {
+      userRepo.findOne.mockResolvedValue(mockUser());
+      userRepo.save.mockImplementation((u) => Promise.resolve(u));
+
+      await service.updateJiraSettings(5, { jiraToken: 'my-token' });
+
+      expect(integrationCrypto.encrypt).toHaveBeenCalledWith('jira', 'my-token');
     });
   });
 
@@ -328,10 +359,99 @@ describe('UsersService', () => {
       expect(result.hasBambooToken).toBe(false);
     });
 
+    it('does not encrypt when bambooToken is empty string', async () => {
+      userRepo.findOne.mockResolvedValue(mockUser());
+      userRepo.save.mockImplementation((u) => Promise.resolve(u));
+      integrationCrypto.encrypt.mockClear();
+
+      const result = await service.updateBambooSettings(5, { bambooToken: '' });
+
+      expect(result.hasBambooToken).toBe(false);
+      expect(integrationCrypto.encrypt).not.toHaveBeenCalled();
+    });
+
     it('throws NotFoundException when user not found', async () => {
       userRepo.findOne.mockResolvedValue(null);
 
       await expect(service.updateBambooSettings(999, {})).rejects.toThrow(NotFoundException);
+    });
+
+    it('encrypts bambooToken via integration crypto before saving', async () => {
+      userRepo.findOne.mockResolvedValue(mockUser());
+      userRepo.save.mockImplementation((u) => Promise.resolve(u));
+
+      await service.updateBambooSettings(5, { bambooToken: 'my-bamboo-token' });
+
+      expect(integrationCrypto.encrypt).toHaveBeenCalledWith('bamboo', 'my-bamboo-token');
+    });
+  });
+
+  describe('updateConfluenceSettings()', () => {
+    it('encrypts confluenceToken via integration crypto before saving', async () => {
+      userRepo.findOne.mockResolvedValue(mockUser());
+      userRepo.save.mockImplementation((u) => Promise.resolve(u));
+
+      await service.updateConfluenceSettings(5, { confluenceToken: 'my-conf-token' });
+
+      expect(integrationCrypto.encrypt).toHaveBeenCalledWith('confluence', 'my-conf-token');
+    });
+
+    it('stores null when token is empty string', async () => {
+      userRepo.findOne.mockResolvedValue(mockUser());
+      userRepo.save.mockImplementation((u) => Promise.resolve(u));
+
+      const result = await service.updateConfluenceSettings(5, { confluenceToken: '' });
+
+      expect(result.hasConfluenceToken).toBe(false);
+      expect(integrationCrypto.encrypt).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('updateCucumberSettings()', () => {
+    it('encrypts cucumberAccessToken via integration crypto before saving', async () => {
+      userRepo.findOne.mockResolvedValue(mockUser());
+      userRepo.save.mockImplementation((u) => Promise.resolve(u));
+
+      await service.updateCucumberSettings(5, { cucumberAccessToken: 'my-cucumber-token' });
+
+      expect(integrationCrypto.encrypt).toHaveBeenCalledWith('cucumber', 'my-cucumber-token');
+    });
+
+    it('stores null when token is empty string', async () => {
+      userRepo.findOne.mockResolvedValue(mockUser());
+      userRepo.save.mockImplementation((u) => Promise.resolve(u));
+
+      const result = await service.updateCucumberSettings(5, { cucumberAccessToken: '' });
+
+      expect(result.hasCucumberCredentials).toBe(false);
+      expect(integrationCrypto.encrypt).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('updateGithubSettings()', () => {
+    it('encrypts githubToken via integration crypto before saving', async () => {
+      userRepo.findOne.mockResolvedValue(mockUser());
+      userRepo.save.mockImplementation((u) => Promise.resolve(u));
+
+      await service.updateGithubSettings(5, { githubToken: 'ghp_my_token' });
+
+      expect(integrationCrypto.encrypt).toHaveBeenCalledWith('github', 'ghp_my_token');
+    });
+
+    it('stores null when token is empty string', async () => {
+      userRepo.findOne.mockResolvedValue(mockUser());
+      userRepo.save.mockImplementation((u) => Promise.resolve(u));
+
+      const result = await service.updateGithubSettings(5, { githubToken: '' });
+
+      expect(result.hasGithubToken).toBe(false);
+      expect(integrationCrypto.encrypt).not.toHaveBeenCalled();
+    });
+
+    it('throws NotFoundException when user not found', async () => {
+      userRepo.findOne.mockResolvedValue(null);
+
+      await expect(service.updateGithubSettings(999, {})).rejects.toThrow(NotFoundException);
     });
   });
 
@@ -375,6 +495,212 @@ describe('UsersService', () => {
         token: 'pat-1',
       });
     });
+
+    it('decrypts bamboo token via integration crypto', async () => {
+      const qb = {
+        addSelect: vi.fn().mockReturnThis(),
+        where: vi.fn().mockReturnThis(),
+        getOne: vi.fn().mockResolvedValue({ ...mockUser(), bambooToken: 'v1:enc(pat-1)' }),
+      };
+      userRepo.createQueryBuilder.mockReturnValue(qb);
+      const configInstance = (service as any).config;
+      configInstance.get = vi.fn().mockReturnValue('https://bamboo.example.com');
+
+      const result = await service.resolveBambooCredentials(5);
+
+      expect(integrationCrypto.decrypt).toHaveBeenCalledWith('bamboo', 'v1:enc(pat-1)');
+      expect(result.token).toBe('pat-1');
+    });
+  });
+
+  describe('resolveJiraCredentials()', () => {
+    it('returns decrypted token, baseUrl, and email when jiraToken is set', async () => {
+      const qb = {
+        addSelect: vi.fn().mockReturnThis(),
+        where: vi.fn().mockReturnThis(),
+        getOne: vi.fn().mockResolvedValue({
+          ...mockUser(),
+          jiraToken: 'v1:enc(my-jira-token)',
+          jiraBaseUrl: 'https://jira.example.com',
+        }),
+      };
+      userRepo.createQueryBuilder.mockReturnValue(qb);
+
+      const result = await service.resolveJiraCredentials(5);
+
+      expect(result).toEqual({
+        token: 'my-jira-token',
+        baseUrl: 'https://jira.example.com',
+        userEmail: 't@t.com',
+      });
+    });
+
+    it('returns null when jiraToken is not set', async () => {
+      const qb = {
+        addSelect: vi.fn().mockReturnThis(),
+        where: vi.fn().mockReturnThis(),
+        getOne: vi.fn().mockResolvedValue({ ...mockUser(), jiraToken: null }),
+      };
+      userRepo.createQueryBuilder.mockReturnValue(qb);
+
+      const result = await service.resolveJiraCredentials(5);
+
+      expect(result).toBeNull();
+    });
+
+    it('throws NotFoundException when user not found', async () => {
+      const qb = {
+        addSelect: vi.fn().mockReturnThis(),
+        where: vi.fn().mockReturnThis(),
+        getOne: vi.fn().mockResolvedValue(null),
+      };
+      userRepo.createQueryBuilder.mockReturnValue(qb);
+
+      await expect(service.resolveJiraCredentials(999)).rejects.toThrow(NotFoundException);
+    });
+  });
+
+  describe('resolveConfluenceCredentials()', () => {
+    it('returns decrypted token, baseUrl, email when all present', async () => {
+      const qb = {
+        addSelect: vi.fn().mockReturnThis(),
+        where: vi.fn().mockReturnThis(),
+        getOne: vi.fn().mockResolvedValue({
+          ...mockUser(),
+          confluenceToken: 'v1:enc(my-conf-token)',
+          confluenceBaseUrl: 'https://conf.example.com',
+          confluenceEmail: 'me@conf.com',
+        }),
+      };
+      userRepo.createQueryBuilder.mockReturnValue(qb);
+
+      const result = await service.resolveConfluenceCredentials(5);
+
+      expect(result).toEqual({
+        token: 'my-conf-token',
+        baseUrl: 'https://conf.example.com',
+        email: 'me@conf.com',
+      });
+    });
+
+    it('returns null when confluenceToken is missing', async () => {
+      const qb = {
+        addSelect: vi.fn().mockReturnThis(),
+        where: vi.fn().mockReturnThis(),
+        getOne: vi.fn().mockResolvedValue({ ...mockUser(), confluenceToken: null }),
+      };
+      userRepo.createQueryBuilder.mockReturnValue(qb);
+
+      const result = await service.resolveConfluenceCredentials(5);
+
+      expect(result).toBeNull();
+    });
+
+    it('throws NotFoundException when user not found', async () => {
+      const qb = {
+        addSelect: vi.fn().mockReturnThis(),
+        where: vi.fn().mockReturnThis(),
+        getOne: vi.fn().mockResolvedValue(null),
+      };
+      userRepo.createQueryBuilder.mockReturnValue(qb);
+
+      await expect(service.resolveConfluenceCredentials(999)).rejects.toThrow(NotFoundException);
+    });
+  });
+
+  describe('resolveCucumberCredentials()', () => {
+    it('returns decrypted accessToken, clientId, uid when all present', async () => {
+      const qb = {
+        addSelect: vi.fn().mockReturnThis(),
+        where: vi.fn().mockReturnThis(),
+        getOne: vi.fn().mockResolvedValue({
+          ...mockUser(),
+          cucumberAccessToken: 'v1:enc(my-cucumber-token)',
+          cucumberClientId: 'client-123',
+          cucumberUid: 'uid-456',
+        }),
+      };
+      userRepo.createQueryBuilder.mockReturnValue(qb);
+
+      const result = await service.resolveCucumberCredentials(5);
+
+      expect(result).toEqual({
+        accessToken: 'my-cucumber-token',
+        clientId: 'client-123',
+        uid: 'uid-456',
+      });
+    });
+
+    it('returns null when any credential is missing', async () => {
+      const qb = {
+        addSelect: vi.fn().mockReturnThis(),
+        where: vi.fn().mockReturnThis(),
+        getOne: vi.fn().mockResolvedValue({
+          ...mockUser(),
+          cucumberAccessToken: 'v1:enc(tok)',
+          cucumberClientId: null,
+          cucumberUid: 'uid',
+        }),
+      };
+      userRepo.createQueryBuilder.mockReturnValue(qb);
+
+      const result = await service.resolveCucumberCredentials(5);
+
+      expect(result).toBeNull();
+    });
+
+    it('throws NotFoundException when user not found', async () => {
+      const qb = {
+        addSelect: vi.fn().mockReturnThis(),
+        where: vi.fn().mockReturnThis(),
+        getOne: vi.fn().mockResolvedValue(null),
+      };
+      userRepo.createQueryBuilder.mockReturnValue(qb);
+
+      await expect(service.resolveCucumberCredentials(999)).rejects.toThrow(NotFoundException);
+    });
+  });
+
+  describe('resolveGithubToken()', () => {
+    it('returns decrypted token when githubToken is set', async () => {
+      const qb = {
+        addSelect: vi.fn().mockReturnThis(),
+        where: vi.fn().mockReturnThis(),
+        getOne: vi.fn().mockResolvedValue({
+          ...mockUser(),
+          githubToken: 'v1:enc(ghp_my_token)',
+        }),
+      };
+      userRepo.createQueryBuilder.mockReturnValue(qb);
+
+      const result = await service.resolveGithubToken(5);
+
+      expect(result).toBe('ghp_my_token');
+    });
+
+    it('returns null when githubToken is not set', async () => {
+      const qb = {
+        addSelect: vi.fn().mockReturnThis(),
+        where: vi.fn().mockReturnThis(),
+        getOne: vi.fn().mockResolvedValue({ ...mockUser(), githubToken: null }),
+      };
+      userRepo.createQueryBuilder.mockReturnValue(qb);
+
+      const result = await service.resolveGithubToken(5);
+
+      expect(result).toBeNull();
+    });
+
+    it('throws NotFoundException when user not found', async () => {
+      const qb = {
+        addSelect: vi.fn().mockReturnThis(),
+        where: vi.fn().mockReturnThis(),
+        getOne: vi.fn().mockResolvedValue(null),
+      };
+      userRepo.createQueryBuilder.mockReturnValue(qb);
+
+      await expect(service.resolveGithubToken(999)).rejects.toThrow(NotFoundException);
+    });
   });
 
   describe('removeProjectMember()', () => {
@@ -391,6 +717,105 @@ describe('UsersService', () => {
       await service.removeProjectMember(10, 5);
 
       expect(cache.del).toHaveBeenCalledWith('user:roles:5:10');
+    });
+  });
+
+  describe('onModuleInit()', () => {
+    it('throws when key is not ready and token rows exist', async () => {
+      integrationCrypto.isReady.mockReturnValue(false);
+      const countQb = {
+        where: vi.fn().mockReturnThis(),
+        orWhere: vi.fn().mockReturnThis(),
+        getCount: vi.fn().mockResolvedValue(1),
+      };
+      const selectQb = {
+        addSelect: vi.fn().mockReturnThis(),
+        getMany: vi.fn(),
+      };
+      userRepo.createQueryBuilder
+        .mockReturnValueOnce(countQb)
+        .mockReturnValue(selectQb);
+
+      await expect(service.onModuleInit()).rejects.toThrow('INTEGRATION_TOKENS_MASTER_KEY is required');
+    });
+
+    it('boots with warning when key is not ready and no token rows exist', async () => {
+      integrationCrypto.isReady.mockReturnValue(false);
+      const countQb = {
+        where: vi.fn().mockReturnThis(),
+        orWhere: vi.fn().mockReturnThis(),
+        getCount: vi.fn().mockResolvedValue(0),
+      };
+      userRepo.createQueryBuilder.mockReturnValue(countQb);
+
+      await expect(service.onModuleInit()).resolves.toBeUndefined();
+    });
+
+    it('migrates plaintext tokens to ciphertext', async () => {
+      integrationCrypto.isReady.mockReturnValue(true);
+      integrationCrypto.isEncrypted.mockImplementation((v: string) => v?.startsWith('v1:'));
+      integrationCrypto.encrypt.mockImplementation((_: string, p: string) => `v1:enc(${p})`);
+
+      const selectQb = {
+        addSelect: vi.fn().mockReturnThis(),
+        getMany: vi.fn().mockResolvedValue([
+          { ...mockUser({ id: 1 }), jiraToken: 'plain-jira', githubToken: null },
+          { ...mockUser({ id: 2 }), jiraToken: 'v1:enc(already)', githubToken: 'plain-gh' },
+        ]),
+      };
+      userRepo.createQueryBuilder.mockReturnValue(selectQb);
+      userRepo.save.mockImplementation((u) => Promise.resolve(u));
+
+      await service.onModuleInit();
+
+      expect(integrationCrypto.encrypt).toHaveBeenCalledWith('jira', 'plain-jira');
+      expect(integrationCrypto.encrypt).toHaveBeenCalledWith('github', 'plain-gh');
+      expect(integrationCrypto.encrypt).not.toHaveBeenCalledWith('jira', 'v1:enc(already)');
+      expect(userRepo.save).toHaveBeenCalledTimes(2);
+    });
+
+    it('continues boot when a single row fails to encrypt', async () => {
+      integrationCrypto.isReady.mockReturnValue(true);
+      integrationCrypto.isEncrypted.mockImplementation((v: string) => v?.startsWith('v1:'));
+      integrationCrypto.encrypt
+        .mockImplementationOnce((_: string, p: string) => `v1:enc(${p})`)
+        .mockImplementationOnce(() => { throw new Error('crypto failure'); })
+        .mockImplementation((_: string, p: string) => `v1:enc(${p})`);
+
+      const selectQb = {
+        addSelect: vi.fn().mockReturnThis(),
+        getMany: vi.fn().mockResolvedValue([
+          { ...mockUser({ id: 1 }), jiraToken: 'plain-jira', confluenceToken: null, bambooToken: null, cucumberAccessToken: null, githubToken: 'plain-gh' },
+          { ...mockUser({ id: 2 }), jiraToken: null, confluenceToken: 'plain-conf', bambooToken: null, cucumberAccessToken: null, githubToken: null },
+        ]),
+      };
+      userRepo.createQueryBuilder.mockReturnValue(selectQb);
+      userRepo.save.mockImplementation((u) => Promise.resolve(u));
+
+      await expect(service.onModuleInit()).resolves.toBeUndefined();
+
+      // User 1 saved (jira encrypted, github failed → still dirty from jira)
+      // User 2 saved (confluence encrypted)
+      expect(userRepo.save).toHaveBeenCalledTimes(2);
+    });
+
+    it('is idempotent — second run with all-encrypted rows migrates nothing', async () => {
+      integrationCrypto.isReady.mockReturnValue(true);
+      integrationCrypto.isEncrypted.mockImplementation((v: string) => v?.startsWith('v1:'));
+
+      const selectQb = {
+        addSelect: vi.fn().mockReturnThis(),
+        getMany: vi.fn().mockResolvedValue([
+          { ...mockUser({ id: 1 }), jiraToken: 'v1:enc(already)', githubToken: 'v1:enc(gh)' },
+        ]),
+      };
+      userRepo.createQueryBuilder.mockReturnValue(selectQb);
+      userRepo.save.mockClear();
+
+      await service.onModuleInit();
+
+      expect(integrationCrypto.encrypt).not.toHaveBeenCalled();
+      expect(userRepo.save).not.toHaveBeenCalled();
     });
   });
 });

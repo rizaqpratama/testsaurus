@@ -50,7 +50,7 @@ vi.mock('@/components/ui/Button', () => ({
   ),
 }));
 
-function makeProfile(overrides: Partial<{ id: number; name: string; description: string | null }> = {}) {
+function makeProfile(overrides: Partial<{ id: number; name: string; description: string | null; content: string }> = {}) {
   return {
     id: 1,
     projectId: 1,

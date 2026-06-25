@@ -2,6 +2,7 @@ import { Test, TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { NotFoundException, BadRequestException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import JSZip from 'jszip';
 import { TestRunsService } from './test-runs.service';
 import { TestRun } from './test-run.entity';
 import { TestRunItem } from './test-run-item.entity';
@@ -16,6 +17,8 @@ import { TestRunBambooBuild } from './test-run-bamboo-build.entity';
 import { StorageService } from '../storage/storage.service';
 import { AuditLogService } from '../audit-log/audit-log.service';
 import { UsersService } from '../users/users.service';
+import { GithubService } from '../github/github.service';
+import { Project } from '../projects/project.entity';
 
 const FIXED_DATE = new Date('2026-01-01T00:00:00.000Z');
 
@@ -60,7 +63,9 @@ describe('TestRunsService', () => {
   let storage: { upload: vi.Mock; delete: vi.Mock; getPresignedUrl: vi.Mock; getObjectStream: vi.Mock; getObjectBuffer: vi.Mock };
   let auditLog: { log: vi.Mock };
   let jira: { getTicket: vi.Mock; postComment: vi.Mock; uploadAttachment: vi.Mock; buildTextComment: vi.Mock; buildAdfComment: vi.Mock; isEnabled: vi.Mock };
-  let usersService: { loadUserWithJiraToken: vi.Mock; resolveBambooCredentials: vi.Mock };
+  let usersService: { resolveJiraCredentials: vi.Mock; resolveBambooCredentials: vi.Mock; resolveGithubToken: vi.Mock };
+  let githubService: { headers: vi.Mock };
+  let projectRepo: ReturnType<typeof makeRepo>;
   let config: { get: vi.Mock };
 
   beforeEach(async () => {
@@ -77,7 +82,14 @@ describe('TestRunsService', () => {
     storage = { upload: vi.fn(), delete: vi.fn(), getPresignedUrl: vi.fn(), getObjectStream: vi.fn(), getObjectBuffer: vi.fn() };
     auditLog = { log: vi.fn() };
     jira = { getTicket: vi.fn(), postComment: vi.fn(), uploadAttachment: vi.fn(), buildTextComment: vi.fn(), buildAdfComment: vi.fn(), isEnabled: vi.fn() };
-    usersService = { loadUserWithJiraToken: vi.fn(), resolveBambooCredentials: vi.fn() };
+    usersService = { resolveJiraCredentials: vi.fn(), resolveBambooCredentials: vi.fn(), resolveGithubToken: vi.fn() };
+    githubService = { headers: vi.fn().mockReturnValue({
+      Authorization: 'Bearer test-token',
+      Accept: 'application/vnd.github+json',
+      'X-GitHub-Api-Version': '2022-11-28',
+      'Content-Type': 'application/json',
+    }) };
+    projectRepo = makeRepo();
     config = { get: vi.fn() };
 
     const module: TestingModule = await Test.createTestingModule({
@@ -93,10 +105,12 @@ describe('TestRunsService', () => {
         { provide: getRepositoryToken(TestSuiteWorkflow), useValue: workflowRepo },
         { provide: getRepositoryToken(TestSuiteBambooPlan), useValue: bambooPlanRepo },
         { provide: getRepositoryToken(TestRunBambooBuild), useValue: bambooBuildRepo },
+        { provide: getRepositoryToken(Project), useValue: projectRepo },
         { provide: StorageService, useValue: storage },
         { provide: AuditLogService, useValue: auditLog },
         { provide: 'JiraService', useValue: jira },
         { provide: UsersService, useValue: usersService },
+        { provide: GithubService, useValue: githubService },
         { provide: ConfigService, useValue: config },
       ],
     }).compile();
@@ -268,6 +282,117 @@ describe('TestRunsService', () => {
       runRepo.findOne.mockResolvedValue(null);
 
       await expect(service.remove(999, { id: null, sub: null })).rejects.toThrow(NotFoundException);
+    });
+  });
+
+  describe('GitHub dispatch', () => {
+    it('includes comma-separated test case refs in workflow inputs', async () => {
+      const run = mockRun({
+        id: 1,
+        executionMode: 'automated',
+        projectId: 10,
+        testSuiteId: 2,
+        testSuiteWorkflowId: 3,
+        branch: 'feature/dispatch',
+        items: [
+          mockItem({ id: 10, testCaseId: 5, testCase: { refId: 'TC-101' } as any }),
+          mockItem({ id: 11, testCaseId: 6, testCase: { refId: 'TC-205' } as any }),
+          mockItem({ id: 12, testCaseId: 7, testCase: { refId: 'TC-309' } as any }),
+        ],
+      } as any);
+      const updatedRun = mockRun({ ...run, status: 'pending', startedAt: FIXED_DATE } as any);
+
+      vi.spyOn(service, 'findOne')
+        .mockResolvedValueOnce(run)
+        .mockResolvedValueOnce(updatedRun);
+      vi.spyOn(service as any, 'findLatestGithubRun').mockResolvedValue(null);
+      usersService.resolveGithubToken.mockResolvedValue('github-pat');
+      testSuiteRepo.findOne.mockResolvedValue({ id: 2, projectId: 10 } as any);
+      projectRepo.findOne.mockResolvedValue({ id: 10, githubRepoOwner: 'testsaurus' } as any);
+      workflowRepo.findOne.mockResolvedValue({
+        id: 3,
+        suiteId: 2,
+        githubRepoName: 'qa-workflows',
+        defaultBranch: 'main',
+        workflowFile: '.github/workflows/run-tests.yml',
+      } as any);
+      runRepo.save.mockImplementation(async (value) => value);
+      global.fetch = vi.fn().mockResolvedValue({
+        ok: true,
+      } as any);
+
+      await service.dispatchToGithub(1, { id: 7, sub: null });
+
+      expect(global.fetch).toHaveBeenCalledWith(
+        'https://api.github.com/repos/testsaurus/qa-workflows/actions/workflows/.github%2Fworkflows%2Frun-tests.yml/dispatches',
+        expect.objectContaining({
+          method: 'POST',
+          headers: expect.objectContaining({
+            Authorization: 'Bearer test-token',
+          }),
+          body: expect.any(String),
+        }),
+      );
+      const [, request] = (global.fetch as any).mock.calls[0];
+      expect(JSON.parse(request.body)).toEqual({
+        ref: 'feature/dispatch',
+        inputs: {
+          testsaurusRunId: '1',
+          testsaurusProjectId: '10',
+          testsaurusSuiteId: '2',
+          testsaurusTestCases: 'TC-101,TC-205,TC-309',
+        },
+      });
+    });
+
+    it('skips missing and blank test case refs when building workflow inputs', async () => {
+      const run = mockRun({
+        id: 1,
+        executionMode: 'automated',
+        projectId: 10,
+        testSuiteId: 2,
+        testSuiteWorkflowId: 3,
+        branch: 'main',
+        items: [
+          mockItem({ id: 10, testCaseId: 5, testCase: { refId: 'TC-101' } as any }),
+          mockItem({ id: 11, testCaseId: 6, testCase: { refId: '   ' } as any }),
+          mockItem({ id: 12, testCaseId: 7, testCase: { refId: null } as any }),
+          mockItem({ id: 13, testCaseId: 8, testCase: { refId: ' TC-309 ' } as any }),
+        ],
+      } as any);
+      const updatedRun = mockRun({ ...run, status: 'pending', startedAt: FIXED_DATE } as any);
+
+      vi.spyOn(service, 'findOne')
+        .mockResolvedValueOnce(run)
+        .mockResolvedValueOnce(updatedRun);
+      vi.spyOn(service as any, 'findLatestGithubRun').mockResolvedValue(null);
+      usersService.resolveGithubToken.mockResolvedValue('github-pat');
+      testSuiteRepo.findOne.mockResolvedValue({ id: 2, projectId: 10 } as any);
+      projectRepo.findOne.mockResolvedValue({ id: 10, githubRepoOwner: 'testsaurus' } as any);
+      workflowRepo.findOne.mockResolvedValue({
+        id: 3,
+        suiteId: 2,
+        githubRepoName: 'qa-workflows',
+        defaultBranch: 'main',
+        workflowFile: '.github/workflows/run-tests.yml',
+      } as any);
+      runRepo.save.mockImplementation(async (value) => value);
+      global.fetch = vi.fn().mockResolvedValue({
+        ok: true,
+      } as any);
+
+      await service.dispatchToGithub(1, { id: 7, sub: null });
+
+      const [, request] = (global.fetch as any).mock.calls[0];
+      expect(JSON.parse(request.body)).toEqual({
+        ref: 'main',
+        inputs: {
+          testsaurusRunId: '1',
+          testsaurusProjectId: '10',
+          testsaurusSuiteId: '2',
+          testsaurusTestCases: 'TC-101,TC-309',
+        },
+      });
     });
   });
 
@@ -544,6 +669,280 @@ describe('TestRunsService', () => {
 
       expect(itemRepo.save).not.toHaveBeenCalled();
       expect(result.id).toBe(1);
+    });
+  });
+
+  describe('GitHub ingest', () => {
+    it('ingests GitHub JUnit XML uploads and preserves GitHub metadata behavior', async () => {
+      const run = mockRun({
+        id: 1,
+        executionMode: 'automated',
+        status: 'pending',
+        items: [
+          mockItem({ id: 10, testCaseId: 5, snapshotTitle: 'Login works', executionStatus: 'not_executed' } as any),
+          mockItem({ id: 11, testCaseId: 6, snapshotTitle: 'Logout works', executionStatus: 'not_executed' } as any),
+        ],
+      } as any);
+
+      runRepo.findOne
+        .mockResolvedValueOnce(run)
+        .mockResolvedValueOnce(mockRun({
+          id: 1,
+          executionMode: 'automated',
+          status: 'failed',
+          githubRunId: '321',
+          githubWorkflowUrl: 'https://github.example/run/321',
+          branch: 'main',
+          commit: 'abc123',
+          items: [
+            mockItem({ id: 10, testCaseId: 5, snapshotTitle: 'Login works', executionStatus: 'passed' } as any),
+            mockItem({ id: 11, testCaseId: 6, snapshotTitle: 'Logout works', executionStatus: 'failed' } as any),
+          ],
+        } as any));
+      ingestRepo.findOne.mockResolvedValue(null);
+      itemRepo.save.mockImplementation(async (items) => items);
+      itemRepo.find.mockResolvedValue([
+        mockItem({ id: 10, testCaseId: 5, snapshotTitle: 'Login works', executionStatus: 'passed' } as any),
+        mockItem({ id: 11, testCaseId: 6, snapshotTitle: 'Logout works', executionStatus: 'failed' } as any),
+      ]);
+      ingestRepo.save.mockResolvedValue({ id: 1 });
+      config.get.mockImplementation((k: string) => ({ GITHUB_INGEST_BEARER_TOKEN: 'github-ingest-token' } as Record<string, string>)[k]);
+      const publishGithubCheckSpy = vi.spyOn(service as any, 'publishGithubCheck').mockResolvedValue(undefined);
+
+      const file = {
+        originalname: 'junit.xml',
+        mimetype: 'application/xml',
+        buffer: Buffer.from(`<?xml version="1.0" encoding="UTF-8"?>
+<testsuites>
+  <testsuite name="suite">
+    <testcase name="Login works" time="1.2" />
+    <testcase name="Logout works" time="0.5">
+      <failure message="logout failed">stack trace</failure>
+    </testcase>
+  </testsuite>
+</testsuites>`),
+      };
+
+      const result = await (service as any).ingestGithubJunitFile(
+        {
+          runId: 1,
+          idempotencyKey: 'github-xml-1',
+          githubRunId: '321',
+          githubWorkflowUrl: 'https://github.example/run/321',
+          branch: 'main',
+          commitSha: 'abc123',
+        },
+        file,
+        'Bearer github-ingest-token',
+      );
+
+      expect(itemRepo.save).toHaveBeenCalled();
+      expect(runRepo.save).toHaveBeenCalledWith(expect.objectContaining({
+        status: 'failed',
+        githubRunId: '321',
+        githubWorkflowUrl: 'https://github.example/run/321',
+        branch: 'main',
+        commit: 'abc123',
+      }));
+      expect(ingestRepo.save).toHaveBeenCalledWith(expect.objectContaining({
+        idempotencyKey: 'github-xml-1',
+        testRunId: 1,
+      }));
+      expect(publishGithubCheckSpy).toHaveBeenCalled();
+      expect(result.status).toBe('failed');
+    });
+
+    it('ingests GitHub QA artifact zips and uploads Allure attachments', async () => {
+      const run = mockRun({
+        id: 1,
+        executionMode: 'automated',
+        status: 'pending',
+        items: [
+          mockItem({ id: 10, testCaseId: 5, snapshotTitle: 'Login works', executionStatus: 'not_executed' } as any),
+        ],
+      } as any);
+
+      runRepo.findOne
+        .mockResolvedValueOnce(run)
+        .mockResolvedValueOnce(mockRun({
+          id: 1,
+          executionMode: 'automated',
+          status: 'completed',
+          githubRunId: '456',
+          githubWorkflowUrl: 'https://github.example/run/456',
+          branch: 'main',
+          commit: 'def456',
+          items: [
+            mockItem({
+              id: 10,
+              testCaseId: 5,
+              snapshotTitle: 'Login works',
+              executionStatus: 'passed',
+              snapshotStepsList: [{ index: 0, text: 'Given I log in' }],
+              testCase: { title: 'Login works' } as any,
+            } as any),
+          ],
+        } as any));
+      ingestRepo.findOne.mockResolvedValue(null);
+      itemRepo.save.mockImplementation(async (items) => items);
+      itemRepo.find.mockResolvedValue([
+        mockItem({ id: 10, testCaseId: 5, snapshotTitle: 'Login works', executionStatus: 'passed' } as any),
+      ]);
+      ingestRepo.save.mockResolvedValue({ id: 1 });
+      artifactRepo.save.mockImplementation(async (artifact) => artifact);
+      storage.upload.mockResolvedValue(undefined);
+      config.get.mockImplementation((k: string) => ({ GITHUB_INGEST_BEARER_TOKEN: 'github-ingest-token' } as Record<string, string>)[k]);
+      const publishGithubCheckSpy = vi.spyOn(service as any, 'publishGithubCheck').mockResolvedValue(undefined);
+
+      const zip = new JSZip();
+      zip.file('reports/junit.xml', `<?xml version="1.0" encoding="UTF-8"?>
+<testsuites>
+  <testsuite name="suite">
+    <testcase name="Login works" time="1.2" />
+  </testsuite>
+</testsuites>`);
+      zip.file('allure/results/attachment.png', Buffer.from('png-bytes'));
+      zip.file('allure/results/test-result.json', JSON.stringify({
+        name: 'Login works',
+        steps: [
+          {
+            name: 'Given I log in',
+            attachments: [
+              { name: 'Screenshot', source: 'attachment.png', type: 'image/png' },
+            ],
+          },
+        ],
+      }));
+      const zipBuffer = await zip.generateAsync({ type: 'nodebuffer' });
+      (service as any).qaReportsStorage = {
+        getObjectBuffer: vi.fn().mockResolvedValue({ buffer: zipBuffer }),
+      };
+
+      const result = await (service as any).ingestGithubQaArtifact(
+        {
+          runId: 1,
+          idempotencyKey: 'github-zip-1',
+          githubRunId: '456',
+          githubWorkflowUrl: 'https://github.example/run/456',
+          branch: 'main',
+          commitSha: 'def456',
+          qaReportsArtifact: 'reports/github-run.zip',
+        },
+        'Bearer github-ingest-token',
+      );
+
+      expect(itemRepo.save).toHaveBeenCalled();
+      expect(storage.upload).toHaveBeenCalledWith(expect.any(Buffer), expect.stringContaining('attachment.png'), 'image/png');
+      expect(artifactRepo.save).toHaveBeenCalledWith(expect.objectContaining({
+        testRunItemId: 10,
+        originalName: 'Screenshot',
+        mimeType: 'image/png',
+        stepIndex: null,
+      }));
+      expect(publishGithubCheckSpy).toHaveBeenCalled();
+      expect(result.status).toBe('completed');
+    });
+
+    it('retries GitHub QA artifact ingest with the same idempotency key after a mid-attachment failure', async () => {
+      const makeRun = () => mockRun({
+        id: 1,
+        executionMode: 'automated',
+        status: 'pending',
+        items: [
+          mockItem({
+            id: 10,
+            testCaseId: 5,
+            snapshotTitle: 'Login works',
+            executionStatus: 'not_executed',
+            snapshotStepsList: [{ index: 0, text: 'Given I log in' }],
+            testCase: { title: 'Login works' } as any,
+          } as any),
+        ],
+      } as any);
+
+      runRepo.findOne.mockImplementation(async () => makeRun());
+      ingestRepo.findOne.mockResolvedValue(null);
+      itemRepo.save.mockImplementation(async (items) => items);
+      itemRepo.find.mockResolvedValue([
+        mockItem({ id: 10, testCaseId: 5, snapshotTitle: 'Login works', executionStatus: 'passed' } as any),
+      ]);
+      config.get.mockImplementation((k: string) => ({ GITHUB_INGEST_BEARER_TOKEN: 'github-ingest-token' } as Record<string, string>)[k]);
+      vi.spyOn(service as any, 'publishGithubCheck').mockResolvedValue(undefined);
+
+      const zip = new JSZip();
+      zip.file('reports/junit.xml', `<?xml version="1.0" encoding="UTF-8"?>
+<testsuites>
+  <testsuite name="suite">
+    <testcase name="Login works" time="1.2" />
+  </testsuite>
+</testsuites>`);
+      zip.file('allure/results/first.png', Buffer.from('first-image'));
+      zip.file('allure/results/second.png', Buffer.from('second-image'));
+      zip.file('allure/results/test-result.json', JSON.stringify({
+        name: 'Login works',
+        attachments: [
+          { name: 'First screenshot', source: 'first.png', type: 'image/png' },
+          { name: 'Second screenshot', source: 'second.png', type: 'image/png' },
+        ],
+      }));
+      const zipBuffer = await zip.generateAsync({ type: 'nodebuffer' });
+      (service as any).qaReportsStorage = {
+        getObjectBuffer: vi.fn().mockResolvedValue({ buffer: zipBuffer }),
+      };
+
+      const savedArtifactKeys = new Set<string>();
+      let failSecondArtifact = true;
+      artifactRepo.findOne.mockImplementation(async ({ where }: any) =>
+        savedArtifactKeys.has(where.storedName)
+          ? { id: savedArtifactKeys.size, testRunItemId: where.testRunItemId, storedName: where.storedName }
+          : null,
+      );
+      artifactRepo.save.mockImplementation(async (artifact: any) => {
+        if (artifact.originalName === 'Second screenshot' && failSecondArtifact) {
+          failSecondArtifact = false;
+          throw new Error('artifact save failed');
+        }
+        savedArtifactKeys.add(artifact.storedName);
+        return artifact;
+      });
+      storage.upload.mockResolvedValue(undefined);
+      ingestRepo.save.mockResolvedValue({ id: 1 });
+
+      const payload = {
+        runId: 1,
+        idempotencyKey: 'github-zip-retry',
+        githubRunId: '789',
+        githubWorkflowUrl: 'https://github.example/run/789',
+        branch: 'main',
+        commitSha: 'retry123',
+        qaReportsArtifact: 'reports/github-run.zip',
+      };
+
+      await expect((service as any).ingestGithubQaArtifact(payload, 'Bearer github-ingest-token')).rejects.toThrow('artifact save failed');
+      expect(ingestRepo.save).not.toHaveBeenCalled();
+
+      const result = await (service as any).ingestGithubQaArtifact(payload, 'Bearer github-ingest-token');
+
+      expect(ingestRepo.save).toHaveBeenCalledTimes(1);
+      expect(artifactRepo.save.mock.calls.filter(([artifact]) => artifact.originalName === 'First screenshot')).toHaveLength(1);
+      expect(artifactRepo.save.mock.calls.filter(([artifact]) => artifact.originalName === 'Second screenshot')).toHaveLength(2);
+      expect(storage.upload.mock.calls.filter(([, key]) => String(key).includes('first.png'))).toHaveLength(1);
+      expect(storage.upload.mock.calls.filter(([, key]) => String(key).includes('second.png'))).toHaveLength(2);
+      expect(result.id).toBe(1);
+    });
+
+    it('rejects invalid GitHub JUnit XML uploads', async () => {
+      config.get.mockImplementation((k: string) => ({ GITHUB_INGEST_BEARER_TOKEN: 'github-ingest-token' } as Record<string, string>)[k]);
+
+      await expect((service as any).ingestGithubJunitFile(
+        { runId: 1, idempotencyKey: 'bad-github-xml' },
+        {
+          originalname: 'junit.xml',
+          mimetype: 'application/xml',
+          buffer: Buffer.from('<testsuites><testsuite><testcase></testsuite>'),
+        },
+        'Bearer github-ingest-token',
+      )).rejects.toThrow(BadRequestException);
     });
   });
 

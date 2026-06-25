@@ -38,7 +38,7 @@ class ProjectMember {
 }
 ```
 
-> `jiraToken` and `confluenceToken` are marked `select: false` — they are **never** included in normal queries. They are only loaded via explicit `addSelect()` calls in `loadUserWithJiraToken()` and `loadUserWithConfluenceToken()`.
+> `jiraToken`, `confluenceToken`, `bambooToken`, `cucumberAccessToken`, and `githubToken` are marked `select: false` — they are **never** included in normal queries. They are stored as AES-256-GCM ciphertext (v1:-prefixed) and loaded via credential resolver methods in `UsersService` (e.g. `resolveJiraCredentials()`, `resolveConfluenceCredentials()`).
 
 ---
 
