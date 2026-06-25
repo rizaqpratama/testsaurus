@@ -150,13 +150,15 @@ export class CucumberImportService {
   }
 
   private async getCredentials(userId: number): Promise<CucumberCredentials | null> {
-    const user = await this.usersService.loadUserWithCucumberCredentials(userId);
-    const userCreds = toCompleteCredentials({
-      accessToken: user.cucumberAccessToken,
-      clientId: user.cucumberClientId,
-      uid: user.cucumberUid,
-    });
-    if (userCreds) return userCreds;
+    const userCreds = await this.usersService.resolveCucumberCredentials(userId);
+    if (userCreds) {
+      const complete = toCompleteCredentials({
+        accessToken: userCreds.accessToken,
+        clientId: userCreds.clientId,
+        uid: userCreds.uid,
+      });
+      if (complete) return complete;
+    }
 
     return toCompleteCredentials({
       accessToken: this.fallbackAccessToken,

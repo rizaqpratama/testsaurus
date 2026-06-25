@@ -47,24 +47,6 @@ export class TestSuite {
   isDefault: boolean;
 
   @Column({ nullable: true })
-  githubInstallationId: string | null;
-
-  @Column({ nullable: true })
-  githubRepoUrl: string | null;
-
-  @Column({ nullable: true })
-  githubRepoOwner: string | null;
-
-  @Column({ nullable: true })
-  githubRepoName: string | null;
-
-  @Column({ nullable: true, default: 'main' })
-  defaultBranch: string | null;
-
-  @Column({ nullable: true })
-  workflowFile: string | null;
-
-  @Column({ nullable: true })
   bambooPlanUrl: string | null;
 
   @Column({ nullable: true })

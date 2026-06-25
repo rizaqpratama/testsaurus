@@ -53,10 +53,11 @@ export class IngestTestRunResultsDto {
   @IsString()
   idempotencyKey?: string;
 
+  @IsOptional()
   @IsArray()
   @ValidateNested({ each: true })
   @Type(() => IngestTestResultDto)
-  results: IngestTestResultDto[];
+  results?: IngestTestResultDto[];
 
   @IsOptional()
   @IsArray()
@@ -67,4 +68,9 @@ export class IngestTestRunResultsDto {
   @IsString()
   @IsNotEmpty()
   source?: string;
+
+  @IsOptional()
+  @IsString()
+  @IsNotEmpty()
+  qaReportsArtifact?: string;
 }

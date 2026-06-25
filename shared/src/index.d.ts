@@ -1,0 +1,524 @@
+export interface Project {
+    id: number;
+    name: string;
+    slug: string;
+    description?: string;
+    color: string;
+    tcPrefix?: string | null;
+    createdAt: string | Date;
+    updatedAt: string | Date;
+}
+export interface TestSuite {
+    id: number;
+    name: string;
+    description?: string;
+    projectId: number;
+    position: number;
+    isDefault: boolean;
+    githubInstallationId?: string | null;
+    githubRepoUrl?: string | null;
+    githubRepoOwner?: string | null;
+    githubRepoName?: string | null;
+    defaultBranch?: string | null;
+    workflowFile?: string | null;
+    bambooPlanUrl?: string | null;
+    bambooBuildUrl?: string | null;
+    bitbucketUrl?: string | null;
+    createdAt: string | Date;
+    updatedAt: string | Date;
+}
+export interface TestSuiteWorkflow {
+    id: number;
+    suiteId: number;
+    name: string;
+    workflowFile: string;
+    isDefault: boolean;
+    createdAt: string | Date;
+    updatedAt: string | Date;
+}
+export interface RepoSummary {
+    name: string;
+    fullName: string;
+    owner: string;
+    private: boolean;
+}
+export interface WorkflowSummary {
+    id: number;
+    name: string;
+    path: string;
+    state: string;
+}
+export interface TestSuiteBambooPlan {
+    id: number;
+    suiteId: number;
+    name: string;
+    planKey: string;
+    isDefault: boolean;
+    createdAt: string | Date;
+    updatedAt: string | Date;
+}
+export interface Folder {
+    id: number;
+    name: string;
+    description?: string;
+    background?: string;
+    projectId: number;
+    testSuiteId: number;
+    parentId: number | null;
+    position: number;
+    parent?: Folder;
+    children: Folder[];
+    createdAt: string | Date;
+    updatedAt: string | Date;
+}
+export interface Tag {
+    id: number;
+    name: string;
+    projectId: number;
+    color: string;
+}
+export interface MetadataItem {
+    id: number;
+    key: string;
+    value: string;
+}
+export type TestCaseStatus = 'draft' | 'active' | 'deprecated';
+export type TestCasePriority = 'low' | 'medium' | 'high' | 'critical';
+export type TestCaseAutomationCoverage = 'manual' | 'auto' | 'modified' | 'skipped' | 'other';
+export interface TestCase {
+    id: number;
+    refId?: string;
+    title: string;
+    content: string;
+    folderId: number | null;
+    projectId: number;
+    status: TestCaseStatus;
+    priority: TestCasePriority;
+    automationTestCoverage: TestCaseAutomationCoverage;
+    isEmbedded: boolean;
+    folder?: Folder | null;
+    tags: Tag[];
+    metadata: MetadataItem[];
+    createdAt: string | Date;
+    updatedAt: string | Date;
+}
+export type TestRunStatus = 'not_started' | 'in_progress' | 'completed' | 'created' | 'pending' | 'running' | 'ingesting' | 'partial' | 'timed_out' | 'failed';
+export type ExecutionStatus = 'not_executed' | 'passed' | 'failed' | 'skipped' | 'error' | 'other';
+export type StepExecutionStatus = 'not_executed' | 'passed' | 'failed' | 'skipped';
+export interface SnapshotStep {
+    index: number;
+    text: string;
+    table?: string[][];
+    docString?: {
+        delimiter: '"""' | '```';
+        content: string;
+        mediaType?: string;
+    };
+}
+export interface StepStatus {
+    index: number;
+    status: StepExecutionStatus;
+    outlineRow?: number;
+}
+export interface TestRunArtifact {
+    id: number;
+    testRunItemId: number;
+    originalName: string;
+    storedName: string;
+    mimeType: string;
+    size: number;
+    stepIndex: number | null;
+    createdAt: string | Date;
+}
+export interface TestRunItem {
+    id: number;
+    testRunId: number;
+    testCaseId: number;
+    testRunSnapshotId?: number | null;
+    snapshotTitle?: string | null;
+    snapshotSteps?: unknown;
+    snapshotStepsList?: SnapshotStep[] | null;
+    snapshotTags?: unknown;
+    snapshotFolderId?: number | null;
+    executionStatus: ExecutionStatus;
+    assignedTo: string | null;
+    notes: string | null;
+    stepStatuses: string | null;
+    jiraTicketId: string | null;
+    jiraCommentId: string | null;
+    jiraPostedAt: string | null;
+    testCase: TestCase;
+    artifacts: TestRunArtifact[];
+    createdAt: string | Date;
+    updatedAt: string | Date;
+}
+export interface TestRun {
+    id: number;
+    name: string;
+    description: string | null;
+    status: TestRunStatus;
+    projectId: number;
+    testSuiteId?: number | null;
+    testSuiteWorkflowId?: number | null;
+    testSuiteBambooPlanId?: number | null;
+    testSuiteWorkflow?: TestSuiteWorkflow | null;
+    testSuiteBambooPlan?: TestSuiteBambooPlan | null;
+    bambooBuild?: {
+        id: number;
+        testRunId: number;
+        planKey: string;
+        buildNumber: string | null;
+        buildResultKey: string | null;
+        buildUrl: string | null;
+        queuedAt: string | Date | null;
+        triggeredByUserId: number | null;
+        createdAt: string | Date;
+        updatedAt: string | Date;
+    } | null;
+    executionMode?: 'manual' | 'automated';
+    scope?: 'full' | 'subset';
+    scopeFilter?: Record<string, unknown> | null;
+    branch?: string | null;
+    commit?: string | null;
+    githubRunId?: string | null;
+    githubWorkflowUrl?: string | null;
+    githubCheckRunId?: string | null;
+    callbackReceivedAt?: string | Date | null;
+    startedAt?: string | Date | null;
+    finishedAt?: string | Date | null;
+    items: TestRunItem[];
+    createdAt: string | Date;
+    updatedAt: string | Date;
+}
+export interface ProjectStats {
+    testCases: {
+        total: number;
+        byStatus: {
+            draft: number;
+            active: number;
+            deprecated: number;
+        };
+        byPriority: {
+            low: number;
+            medium: number;
+            high: number;
+            critical: number;
+        };
+        recentlyAdded: Pick<TestCase, 'id' | 'refId' | 'title' | 'status' | 'priority' | 'createdAt'>[];
+    };
+    testRuns: {
+        total: number;
+        byStatus: {
+            not_started: number;
+            in_progress: number;
+            completed: number;
+            created?: number;
+            pending?: number;
+            running?: number;
+            ingesting?: number;
+            partial?: number;
+            timed_out?: number;
+            failed?: number;
+        };
+        recent: {
+            id: number;
+            name: string;
+            status: TestRunStatus;
+            createdAt: string | Date;
+            itemCount: number;
+            passCount: number;
+            failCount: number;
+            skipCount: number;
+            errorCount: number;
+        }[];
+        passRateTrend: {
+            id: number;
+            name: string;
+            createdAt: string | Date;
+            passRate: number;
+        }[];
+    };
+    coverage: {
+        coveredTcCount: number;
+        activeTcCount: number;
+        autoCount: number;
+        manualCount: number;
+        modifiedCount: number;
+        skippedCount: number;
+        otherCount: number;
+        coveragePercent: number;
+    };
+    tags: {
+        id: number;
+        name: string;
+        color: string;
+        count: number;
+    }[];
+    folderBreakdown: {
+        id: number;
+        name: string;
+        testCaseCount: number;
+    }[];
+    teamWorkload: {
+        assignedTo: string;
+        total: number;
+        done: number;
+    }[];
+}
+export interface PaginatedResponse<T> {
+    data: T[];
+    meta: {
+        page: number;
+        limit: number;
+        total: number;
+        pages: number;
+        timestamp: string;
+    };
+}
+export interface ApiResponse<T> {
+    data: T;
+    meta: {
+        timestamp: string;
+    };
+}
+export type ProjectBackupTrigger = 'manual' | 'scheduled';
+export type ProjectBackupStatus = 'pending' | 'completed' | 'failed';
+export interface ProjectBackupRecord {
+    id: number;
+    projectId: number;
+    trigger: ProjectBackupTrigger;
+    status: ProjectBackupStatus;
+    filename: string;
+    storageKey: string | null;
+    sizeBytes: number | null;
+    checksumSha256: string | null;
+    startedAt: string | Date;
+    completedAt: string | Date | null;
+    errorSummary: string | null;
+    createdAt: string | Date;
+    updatedAt: string | Date;
+}
+export interface ProjectBackupManifest {
+    schemaVersion: number;
+    appVersion: string;
+    createdAt: string;
+    sourceProject: {
+        id: number;
+        name: string;
+        slug: string;
+    };
+    sections: Record<string, number>;
+    files: Array<{
+        path: string;
+        size: number;
+        sha256: string;
+    }>;
+}
+export type WorkflowType = 'test_case_generation' | 'jira_generation' | 'coverage_analysis' | 'automation_task';
+export type WorkflowEntrypoint = 'chat' | `page:${string}`;
+export type IntentType = 'assistant_help' | WorkflowType;
+export type RiskLevel = 'safe' | 'risky' | 'side_effect';
+export interface ResolvedPromptSnapshot {
+    nodeKey: string;
+    templateKey: string;
+    promptVersionLabel: string;
+    resolvedText: string;
+}
+export interface WorkflowRunRequest<TInput = unknown> {
+    workflowType: WorkflowType;
+    entrypoint: WorkflowEntrypoint;
+    input: TInput;
+    actorUserId: number;
+    projectId: number;
+    idempotencyKey?: string;
+    sessionId?: number;
+}
+export interface WorkflowRunResult<TResult = unknown> {
+    runId: number;
+    workflowType: WorkflowType;
+    status: 'completed' | 'failed' | 'running';
+    result?: TResult;
+    error?: string;
+    promptSnapshot?: ResolvedPromptSnapshot[];
+}
+export interface WorkflowRunEvent {
+    type: 'status' | 'node_start' | 'node_end' | 'guardrail' | 'result' | 'error';
+    runId: number;
+    nodeKey?: string;
+    timestamp: string;
+    payload: Record<string, unknown>;
+}
+export interface WorkflowPromptUsageItem {
+    workflowType: string;
+    nodeKey: string;
+    promptTemplateKey: string;
+}
+export interface WorkflowRunReplayMetadata {
+    run: Record<string, unknown>;
+    events: Record<string, unknown>[];
+    nodeExecutions: Record<string, unknown>[];
+}
+export interface ProjectBackupValidationResult {
+    schemaVersion: number;
+    sourceProjectName: string;
+    targetProjectId: number;
+    targetProjectName: string;
+    sections: Record<string, number>;
+    unmatchedMemberEmails: string[];
+    unmatchedChatUserEmails: string[];
+    missingRoleNames: string[];
+    missingFiles: string[];
+    warnings: string[];
+    canRestore: boolean;
+}
+export interface ProjectBackupRestoreResult {
+    projectId: number;
+    projectName: string;
+    restoredBackupId?: number | null;
+    restoredAt: string;
+    warnings: string[];
+    skippedMemberEmails: string[];
+    skippedChatUserEmails: string[];
+}
+export type JiraReadiness = 'READY_FOR_TEST_GENERATION' | 'PARTIAL_GENERATION_ONLY' | 'NOT_READY';
+export type GenerationMode = 'FULL' | 'HAPPY_PATH_ONLY' | 'SKELETON_ONLY' | 'BLOCKED';
+export type CanGenerateFlags = {
+    happyPath: boolean;
+    negativeCases: boolean;
+    permissionCases: boolean;
+    edgeCases: boolean;
+    apiCases: boolean;
+    uiCases: boolean;
+    integrationCases: boolean;
+    regressionCases: boolean;
+};
+export interface JiraQualityResult {
+    readiness: JiraReadiness;
+    generationMode: GenerationMode;
+    score: {
+        total: number;
+        max: 31;
+        breakdown: Record<string, number>;
+    };
+    summary: string;
+    canGenerate: CanGenerateFlags;
+    missingInformation: {
+        category: string;
+        issue: string;
+        impact: string;
+    }[];
+    ambiguousStatements: {
+        text: string;
+        reason: string;
+    }[];
+    riskFlags: string[];
+    recommendedClarifyingQuestions: string[];
+    suggestedImprovedAcceptanceCriteria: string[];
+    testGenerationGuidance: {
+        recommendedMode: string;
+        instruction: string;
+    };
+    ticketId: string;
+    ticketUrl: string;
+    subTaskSummaries?: {
+        key: string;
+        summary: string;
+        ac: string | null;
+    }[];
+}
+export declare const LLM_PROVIDERS: readonly ["openai", "gemini", "anthropic", "glm", "ollama"];
+export type LlmProviderId = (typeof LLM_PROVIDERS)[number];
+export declare const LLM_MODEL_CARD_KINDS: readonly ["system", "personal"];
+export type LlmModelCardKind = (typeof LLM_MODEL_CARD_KINDS)[number];
+export declare const GLM_API_MODES: readonly ["zhipu", "openai_compatible"];
+export type GlmApiMode = (typeof GLM_API_MODES)[number];
+export interface LlmModelCardCatalogEntry {
+    id: number;
+    kind: LlmModelCardKind;
+    displayName: string;
+    provider: LlmProviderId;
+    model: string;
+    enabled: boolean;
+    supportsChatTools: boolean;
+    isDefault: boolean;
+}
+export interface LlmModelCardCatalogResponse {
+    defaultSystemModelCardId: number | null;
+    cards: LlmModelCardCatalogEntry[];
+}
+export interface LlmModelCardPublic {
+    id: number;
+    kind: LlmModelCardKind;
+    displayName: string;
+    provider: LlmProviderId;
+    model: string;
+    baseUrl: string | null;
+    glmApiMode: GlmApiMode | string | null;
+    temperature: number | null;
+    maxOutputTokens: number | null;
+    enabled: boolean;
+    supportsChatTools: boolean;
+    createdAt: string | Date;
+    updatedAt: string | Date;
+    isDefault: boolean;
+    hasSecret: boolean;
+}
+export interface CucumberFolder {
+    id: string;
+    name: string;
+    parentId: string | null;
+    migration?: CucumberMigrationState;
+}
+export interface CucumberTag {
+    id: string;
+    key: string;
+    value: string;
+}
+export interface CucumberScenario {
+    id: string;
+    name: string;
+    description: string;
+    folderId: string;
+    folderName: string | null;
+    content: string;
+    priority: string | null;
+    tags: CucumberTag[];
+    migration?: CucumberMigrationState;
+}
+export interface CucumberScenariosPage {
+    data: CucumberScenario[];
+    meta: {
+        total: number;
+        page: number;
+        perPage: number;
+        pages: number;
+    };
+}
+export interface CucumberImportResult {
+    imported: number;
+    skipped: number;
+    folderIds: number[];
+    foldersCreated?: number;
+    foldersReused?: number;
+    testCasesImported?: number;
+    failures?: Array<{
+        scenarioId?: string;
+        sourceFolderPath?: string[];
+        destinationSegment?: string;
+        message: string;
+    }>;
+}
+export type CucumberImportMode = 'selected-scenarios' | 'whole-folder-tree';
+export interface CucumberScenarioFolderPathMap {
+    [scenarioId: string]: string[];
+}
+export type CucumberMigrationStatus = 'pending' | 'imported' | 'skipped';
+export type CucumberSkipSource = 'scenario' | 'folder';
+export type CucumberSkipMode = 'direct' | 'inherited';
+export interface CucumberMigrationState {
+    status: CucumberMigrationStatus;
+    testsaurusTestCaseId?: number | null;
+    skipSource?: CucumberSkipSource | null;
+    skipMode?: CucumberSkipMode | null;
+    skipReason?: string | null;
+}
