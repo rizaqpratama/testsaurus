@@ -1,12 +1,14 @@
 import { Injectable, NotFoundException, Optional, Inject } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { CACHE_MANAGER, Cache } from '@nestjs/cache-manager';
-import { Repository } from 'typeorm';
+import { In, Repository } from 'typeorm';
 import { Folder } from './folder.entity';
 import { TestSuite } from '../test-suites/test-suite.entity';
 import { CreateFolderDto } from './dto/create-folder.dto';
 import { UpdateFolderDto } from './dto/update-folder.dto';
 import { AuditLogService, AuditActor, computeDiff } from '../audit-log/audit-log.service';
+import { TestCase } from '../test-cases/test-case.entity';
+import { TestCaseMetadata } from '../test-cases/test-case-metadata.entity';
 
 function snapshotFolder(f: Folder): Record<string, any> {
   return {
@@ -41,6 +43,10 @@ export class FoldersService {
     private readonly repo: Repository<Folder>,
     @InjectRepository(TestSuite)
     private readonly suiteRepo: Repository<TestSuite>,
+    @InjectRepository(TestCase)
+    private readonly testCaseRepo: Repository<TestCase>,
+    @InjectRepository(TestCaseMetadata)
+    private readonly testCaseMetadataRepo: Repository<TestCaseMetadata>,
     @Inject(CACHE_MANAGER) private readonly cache: Cache,
     @Optional() private readonly auditLog?: AuditLogService,
   ) {}
@@ -143,7 +149,41 @@ export class FoldersService {
     const before = snapshotFolder(folder);
     const folderId = folder.id;
     const suiteId = folder.testSuiteId;
-    await this.repo.remove(folder);
+
+    const allFolders = await this.repo.find({ where: { projectId } });
+    const childIdsByParent = new Map<number, number[]>();
+    for (const candidate of allFolders) {
+      if (!candidate.parentId) continue;
+      const childIds = childIdsByParent.get(candidate.parentId) ?? [];
+      childIds.push(candidate.id);
+      childIdsByParent.set(candidate.parentId, childIds);
+    }
+
+    const subtreeIds: number[] = [];
+    const stack: number[] = [id];
+    while (stack.length > 0) {
+      const currentId = stack.pop()!;
+      subtreeIds.push(currentId);
+      const childIds = childIdsByParent.get(currentId) ?? [];
+      for (const childId of childIds) {
+        stack.push(childId);
+      }
+    }
+
+    const testCases = await this.testCaseRepo.find({
+      where: { folderId: In(subtreeIds) },
+      select: ['id'],
+    });
+    const testCaseIds = testCases.map((testCase) => testCase.id);
+
+    if (testCaseIds.length > 0) {
+      await Promise.all(
+        testCaseIds.map((testCaseId) => this.testCaseMetadataRepo.delete({ testCaseId })),
+      );
+      await this.testCaseRepo.delete(testCaseIds);
+    }
+
+    await this.repo.delete([...subtreeIds].reverse());
     await this.cache.del(`tree:${projectId}`);
     if (suiteId) {
       await this.cache.del(`tree:${projectId}:${suiteId}`);

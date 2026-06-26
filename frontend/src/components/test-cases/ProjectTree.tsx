@@ -916,7 +916,8 @@ export default function ProjectTree({ folders, testCases, projectId, testSuiteId
   const handleBulkDelete = useCallback(async () => {
     setBulkDeleting(true);
     try {
-      for (const item of selectedItems.values()) {
+      const deleteItems = collectBulkDeleteItems([...selectedItems.values()], folders);
+      for (const item of deleteItems) {
         if (item.type === 'tc') {
           await testCasesApi.delete(item.id);
         } else {
@@ -929,7 +930,7 @@ export default function ProjectTree({ folders, testCases, projectId, testSuiteId
     } finally {
       setBulkDeleting(false);
     }
-  }, [selectedItems, projectId, onRefresh]);
+  }, [selectedItems, folders, projectId, onRefresh]);
 
   const handleSelectAll = useCallback(() => {
     const visibleTcs = searchQuery
@@ -1232,6 +1233,62 @@ function collectFolderBranchSelections(folder: Folder, tcMap: Map<number, TestCa
   }
 
   return items;
+}
+
+function collectBulkDeleteItems(items: SelectionInfo[], folders: Folder[]): SelectionInfo[] {
+  const selectedFolderIds = new Set(items.filter((item) => item.type === 'folder').map((item) => item.id));
+  const topLevelFolderIds = new Set<number>();
+
+  for (const folderId of selectedFolderIds) {
+    if (!folderHasSelectedAncestor(folders, folderId, selectedFolderIds)) {
+      topLevelFolderIds.add(folderId);
+    }
+  }
+
+  const deleteItems: SelectionInfo[] = [];
+  for (const item of items) {
+    if (item.type === 'folder') {
+      if (topLevelFolderIds.has(item.id)) {
+        deleteItems.push(item);
+      }
+      continue;
+    }
+
+    if (!isFolderCoveredBySelection(folders, item.parentFolderId, topLevelFolderIds)) {
+      deleteItems.push(item);
+    }
+  }
+
+  return deleteItems;
+}
+
+function folderHasSelectedAncestor(folders: Folder[], folderId: number, selectedFolderIds: Set<number>): boolean {
+  let current = findFolder(folders, folderId);
+  while (current?.parentId != null) {
+    if (selectedFolderIds.has(current.parentId)) {
+      return true;
+    }
+    current = findFolder(folders, current.parentId);
+  }
+  return false;
+}
+
+function isFolderCoveredBySelection(
+  folders: Folder[],
+  folderId: number | null,
+  selectedFolderIds: Set<number>,
+): boolean {
+  if (folderId == null) return false;
+
+  let current = findFolder(folders, folderId);
+  while (current) {
+    if (selectedFolderIds.has(current.id)) {
+      return true;
+    }
+    current = current.parentId != null ? findFolder(folders, current.parentId) : null;
+  }
+
+  return false;
 }
 
 function isDescendant(folders: Folder[], ancestorId: number, targetId: number): boolean {
