@@ -66,4 +66,5 @@ export class ProjectsController {
   remove(@Param('id', ParseIntPipe) id: number) {
     return this.service.remove(id);
   }
+
 }

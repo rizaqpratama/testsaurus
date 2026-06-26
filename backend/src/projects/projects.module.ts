@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
+import { ConfigModule } from '@nestjs/config';
 import { Project } from './project.entity';
 import { TestCase } from '../test-cases/test-case.entity';
 import { TestRun } from '../test-runs/test-run.entity';
@@ -11,7 +12,7 @@ import { ProjectsController } from './projects.controller';
 import { ProjectsService } from './projects.service';
 
 @Module({
-  imports: [TypeOrmModule.forFeature([Project, TestCase, TestRun, TestRunItem, Tag, Folder, TestSuite])],
+  imports: [ConfigModule, TypeOrmModule.forFeature([Project, TestCase, TestRun, TestRunItem, Tag, Folder, TestSuite])],
   controllers: [ProjectsController],
   providers: [ProjectsService],
   exports: [ProjectsService],

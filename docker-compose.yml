@@ -90,6 +90,21 @@ services:
       - "${DOCS_PORT}:3006"
     restart: unless-stopped
 
+  telegram-bot:
+    build:
+      context: .
+      dockerfile: telegram-bot/Dockerfile
+    env_file: .env
+    environment:
+      NODE_ENV: ${NODE_ENV}
+      TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN}
+      BACKEND_URL: ${BACKEND_URL}
+      BACKEND_API_KEY: ${BACKEND_API_KEY}
+      BACKEND_TOKEN: ${BACKEND_TOKEN}
+    depends_on:
+      - backend
+    restart: unless-stopped
+
 volumes:
   postgres_data:
 

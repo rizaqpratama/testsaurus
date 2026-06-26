@@ -57,9 +57,9 @@ export class AiGenerationController {
   ): Promise<{ token: string; baseUrl: string; userEmail?: string } | undefined> {
     if (!userId) return undefined;
     try {
-      const user = await this.usersService.loadUserWithJiraToken(userId);
-      if (user.jiraToken && user.jiraBaseUrl) {
-        return { token: user.jiraToken, baseUrl: user.jiraBaseUrl, userEmail: user.email };
+      const creds = await this.usersService.resolveJiraCredentials(userId);
+      if (creds && creds.baseUrl) {
+        return { token: creds.token, baseUrl: creds.baseUrl, userEmail: creds.userEmail };
       }
     } catch {
       // user not found or no creds — fall through to env-var credentials

@@ -129,11 +129,21 @@ export class TestRunsController {
 
   @Post('runs/ingest')
   @SkipAuth()
-  ingest(@Body() dto: IngestTestRunResultsDto, @Req() req: { headers: Record<string, string | undefined>; apiKeyAuth?: boolean }) {
+  @UseInterceptors(FileInterceptor('file', { storage: memoryStorage() }))
+  ingest(
+    @Body() dto: IngestTestRunResultsDto,
+    @UploadedFile() file: Express.Multer.File | undefined,
+    @Req() req: { headers: Record<string, string | undefined>; apiKeyAuth?: boolean },
+  ) {
     const auth = req.headers.authorization ?? (req.headers as Record<string, string | undefined>).Authorization;
     const apiKeyAuth = req.apiKeyAuth === true;
     const idempotencyKey = req.headers['x-idempotency-key'];
-    return this.service.ingestGithubResults(dto, auth, idempotencyKey, apiKeyAuth);
+    if (dto.qaReportsArtifact) {
+      return this.service.ingestGithubQaArtifact(dto, auth, idempotencyKey, apiKeyAuth);
+    }
+    return file
+      ? this.service.ingestGithubJunitFile(dto, file, auth, idempotencyKey, apiKeyAuth)
+      : this.service.ingestGithubResults(dto, auth, idempotencyKey, apiKeyAuth);
   }
 
   @Post('runs/ingest/bamboo')

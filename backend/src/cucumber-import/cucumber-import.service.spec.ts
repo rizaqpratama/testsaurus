@@ -62,11 +62,7 @@ const mockTestCasesService = () => ({
 });
 
 const mockUsersService = () => ({
-  loadUserWithCucumberCredentials: vi.fn().mockResolvedValue({
-    cucumberAccessToken: null,
-    cucumberClientId: null,
-    cucumberUid: null,
-  }),
+  resolveCucumberCredentials: vi.fn().mockResolvedValue(null),
 });
 
 const mockCache = () => ({

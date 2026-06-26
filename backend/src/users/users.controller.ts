@@ -18,6 +18,7 @@ import { UpdateJiraSettingsDto } from './dto/update-jira-settings.dto';
 import { UpdateConfluenceSettingsDto } from './dto/update-confluence-settings.dto';
 import { UpdateCucumberSettingsDto } from './dto/update-cucumber-settings.dto';
 import { UpdateBambooSettingsDto } from './dto/update-bamboo-settings.dto';
+import { UpdateGithubSettingsDto } from './dto/update-github-settings.dto';
 import { SkipAuth } from '../common/decorators/skip-auth.decorator';
 import { AllowNewUser } from '../common/decorators/allow-new-user.decorator';
 import { SuperAdminGuard } from '../common/guards/super-admin.guard';
@@ -96,6 +97,14 @@ export class UsersController {
     @Body() dto: UpdateCucumberSettingsDto,
   ) {
     return this.service.updateCucumberSettings(req.user.id, dto);
+  }
+
+  @Patch('users/me/github-settings')
+  updateGithubSettings(
+    @Req() req: { user: User },
+    @Body() dto: UpdateGithubSettingsDto,
+  ) {
+    return this.service.updateGithubSettings(req.user.id, dto);
   }
 
   @Get('projects/:projectId/members/me')

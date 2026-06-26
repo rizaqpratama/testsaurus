@@ -1,0 +1,62 @@
+import { Test, TestingModule } from '@nestjs/testing';
+import { GithubController } from './github.controller';
+import { GithubService } from './github.service';
+import { User } from '../users/user.entity';
+import { Reflector } from '@nestjs/core';
+import { DataSource } from 'typeorm';
+import { UsersService } from '../users/users.service';
+
+describe('GithubController', () => {
+  let controller: GithubController;
+  let service: { listRepos: vi.Mock; listWorkflows: vi.Mock };
+
+  const mockUser = { id: 1, auth0Sub: 'sub|123' } as User;
+  const mockReq = { user: mockUser };
+
+  beforeEach(async () => {
+    service = {
+      listRepos: vi.fn(),
+      listWorkflows: vi.fn(),
+    };
+
+    const module: TestingModule = await Test.createTestingModule({
+      controllers: [GithubController],
+      providers: [
+        { provide: GithubService, useValue: service },
+        { provide: DataSource, useValue: { getRepository: vi.fn() } },
+        { provide: UsersService, useValue: { getUserProjectRoles: vi.fn() } },
+        Reflector,
+      ],
+    }).compile();
+
+    controller = module.get<GithubController>(GithubController);
+  });
+
+  afterEach(() => {
+    vi.clearAllMocks();
+  });
+
+  describe('listRepos', () => {
+    it('calls service.listRepos with projectId and userId', async () => {
+      const expected = [{ name: 'repo-a', fullName: 'my-org/repo-a', owner: 'my-org', private: true }];
+      service.listRepos.mockResolvedValue(expected);
+
+      const result = await controller.listRepos(5, mockReq as any);
+
+      expect(result).toBe(expected);
+      expect(service.listRepos).toHaveBeenCalledWith(5, 1);
+    });
+  });
+
+  describe('listWorkflows', () => {
+    it('calls service.listWorkflows with projectId, repoName, and userId', async () => {
+      const expected = [{ id: 1, name: 'CI', path: '.github/workflows/ci.yml', state: 'active' }];
+      service.listWorkflows.mockResolvedValue(expected);
+
+      const result = await controller.listWorkflows(5, { repoName: 'repo-a' }, mockReq as any);
+
+      expect(result).toBe(expected);
+      expect(service.listWorkflows).toHaveBeenCalledWith(5, 'repo-a', 1);
+    });
+  });
+});

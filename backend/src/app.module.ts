@@ -23,6 +23,7 @@ import { PromptTemplatesModule } from './prompt-templates/prompt-templates.modul
 import { ProjectBackupsModule } from './project-backups/project-backups.module';
 import { SchedulerModule } from './scheduler/scheduler.module';
 import { TestSuitesModule } from './test-suites/test-suites.module';
+import { GithubModule } from './github/github.module';
 import { LlmModelCardsModule } from './llm-model-cards/llm-model-cards.module';
 import { QaReportsStorageModule } from './storage/qa-reports-storage.module';
 import { ArchivalModule } from './archival/archival.module';
@@ -56,6 +57,7 @@ import { ArchivalModule } from './archival/archival.module';
     TagsModule,
     TestRunsModule,
     TestSuitesModule,
+    GithubModule,
   ],
 })
 export class AppModule {}

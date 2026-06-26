@@ -19,6 +19,7 @@ import { TestRunIngest } from './test-run-ingest.entity';
 import { TestCase } from '../test-cases/test-case.entity';
 import { TestSuite } from '../test-suites/test-suite.entity';
 import { TestSuiteWorkflow } from '../test-suites/test-suite-workflow.entity';
+import { Project } from '../projects/project.entity';
 import { TestSuiteBambooPlan } from '../test-suites/test-suite-bamboo-plan.entity';
 import { CreateTestRunDto } from './dto/create-test-run.dto';
 import { UpdateTestRunDto } from './dto/update-test-run.dto';
@@ -28,10 +29,10 @@ import { QA_REPORTS_STORAGE } from '../storage/storage.tokens';
 import { AuditLogService, AuditActor, computeDiff } from '../audit-log/audit-log.service';
 import { JiraCommentAttachment, JiraService } from '../jira/jira.service';
 import { UsersService } from '../users/users.service';
+import { GithubService } from '../github/github.service';
 import { PostJiraCommentDto } from './dto/post-jira-comment.dto';
-import { createSign } from 'crypto';
 import { v4 as uuidv4 } from 'uuid';
-import { IngestTestRunResultsDto } from './dto/ingest-test-run-results.dto';
+import { IngestTestResultDto, IngestTestRunResultsDto } from './dto/ingest-test-run-results.dto';
 import { IngestBambooResultsDto } from './dto/ingest-bamboo-results.dto';
 import { QueryTestRunDto } from './dto/query-test-run.dto';
 import { TestRunBambooBuild } from './test-run-bamboo-build.entity';
@@ -79,12 +80,30 @@ type PreparedAutomatedIngest = {
   unmatchedTitles?: string[];
 };
 
+type FinalizedAutomatedIngest = {
+  run: TestRun;
+  prepared: PreparedAutomatedIngest;
+};
+
 type AllureAttachmentTask = {
   itemTitle: string;
   stepName?: string;
   source: string;
   displayName: string;
   mimeType: string;
+};
+
+type ArtifactCapableIngestDto = {
+  runId: number;
+  idempotencyKey?: string;
+  results?: IngestTestResultDto[];
+  unmatchedTitles?: string[];
+  qaReportsArtifact?: string;
+};
+
+type ZipFileEntry = {
+  dir: boolean;
+  async(type: 'nodebuffer'): Promise<Buffer>;
 };
 
 const RUN_STATUS_TRANSITIONS: Partial<Record<TestRun['status'], TestRun['status'][]>> = {
@@ -167,10 +186,13 @@ export class TestRunsService {
     private readonly testSuiteRepo: Repository<TestSuite>,
     @InjectRepository(TestSuiteWorkflow)
     private readonly workflowRepo: Repository<TestSuiteWorkflow>,
+    @InjectRepository(Project)
+    private readonly projectRepo: Repository<Project>,
     @InjectRepository(TestSuiteBambooPlan)
     private readonly bambooPlanRepo: Repository<TestSuiteBambooPlan>,
     private readonly config: ConfigService,
     private readonly storage: StorageService,
+    private readonly githubService: GithubService,
     @Optional() private readonly auditLog?: AuditLogService,
     @Optional() private readonly jira?: JiraService,
     @Optional() private readonly usersService?: UsersService,
@@ -435,6 +457,170 @@ export class TestRunsService {
     return tasks;
   }
 
+  private validateJunitIngestFile(file: Express.Multer.File, errorMessage: string): void {
+    const filename = file.originalname?.toLowerCase() ?? '';
+    const mimetype = file.mimetype?.toLowerCase() ?? '';
+    const allowedMime = new Set(['application/xml', 'text/xml', 'text/plain', 'application/octet-stream']);
+    if (!filename.endsWith('.xml') && !allowedMime.has(mimetype)) {
+      throw new BadRequestException(errorMessage);
+    }
+  }
+
+  private async ingestJunitXmlFile<T extends ArtifactCapableIngestDto>(
+    dto: T,
+    file: Express.Multer.File,
+    finalizeIngest: (dto: T, authorizationHeader?: string, idempotencyKeyHeader?: string, apiKeyAuth?: boolean) => Promise<TestRun>,
+    errorMessage: string,
+    authorizationHeader?: string,
+    idempotencyKeyHeader?: string,
+    apiKeyAuth?: boolean,
+  ): Promise<TestRun> {
+    this.validateJunitIngestFile(file, errorMessage);
+    const results = this.parseBambooJunitXml(file.buffer);
+    return finalizeIngest({
+      ...dto,
+      results,
+    } as T, authorizationHeader, idempotencyKeyHeader, apiKeyAuth);
+  }
+
+  private buildIngestArtifactStoredName(testRunId: number, itemId: number, idempotencyKey: string, source: string): string {
+    return `test-runs/${testRunId}/ingests/${encodeURIComponent(idempotencyKey)}/${itemId}/${encodeURIComponent(source)}`;
+  }
+
+  private async persistIngestRecord(prepared: PreparedAutomatedIngest, testRunId: number): Promise<void> {
+    if (!prepared.idempotencyKey || prepared.existingRun) {
+      return;
+    }
+    await this.ingestRepo.save(this.ingestRepo.create({
+      idempotencyKey: prepared.idempotencyKey,
+      testRunId,
+      unmatchedTitles: prepared.unmatchedTitles?.length ? prepared.unmatchedTitles : null,
+    }));
+  }
+
+  private async attachAllureArtifactsToRun(
+    run: TestRun,
+    tasks: AllureAttachmentTask[],
+    zipByBasename: Map<string, ZipFileEntry>,
+    idempotencyKey: string,
+  ): Promise<void> {
+    // DEBUG: artifact (Allure) side task item titles vs run item titles
+    const runItemTitles = run.items.map((i) => ({ itemId: i.id, title: (i.snapshotTitle ?? i.testCase?.title ?? '').trim().toLowerCase() }));
+    this.logger.log(
+      `attachAllureArtifactsToRun run#${run.id} ${tasks.length} allure task(s), ${run.items.length} run item(s): ` +
+      `tasks=[${tasks.map((t) => `"${t.itemTitle}"${t.stepName ? ` > ${t.stepName}` : ''}`).join(', ')}] ` +
+      `items=[${runItemTitles.map((t) => `#${t.itemId}="${t.title}"`).join(', ')}]`,
+    );
+
+    for (const [taskIdx, task] of tasks.entries()) {
+      const item = run.items.find(
+        (i) => (i.snapshotTitle ?? i.testCase?.title ?? '').trim().toLowerCase() === task.itemTitle.toLowerCase(),
+      );
+      if (!item) {
+        this.logger.warn(
+          `attachAllureArtifactsToRun run#${run.id} NO MATCH allure task[${taskIdx}] itemTitle="${task.itemTitle}"` +
+          (task.stepName ? ` (step="${task.stepName}")` : ''),
+        );
+        continue;
+      }
+      this.logger.log(
+        `attachAllureArtifactsToRun run#${run.id} MATCHED allure task[${taskIdx}] "${task.itemTitle}" -> item#${item.id}`,
+      );
+
+      let stepIndex: number | null = null;
+      if (task.stepName && item.snapshotStepsList?.length) {
+        const needle = task.stepName.toLowerCase();
+        const matched = item.snapshotStepsList.find((s) => s.text.trim().toLowerCase() === needle);
+        stepIndex = matched?.index ?? null;
+      }
+
+      const zipEntry = zipByBasename.get(task.source);
+      if (!zipEntry || zipEntry.dir) continue;
+      const fileBuffer = await zipEntry.async('nodebuffer');
+
+      const key = this.buildIngestArtifactStoredName(run.id, item.id, idempotencyKey, task.source);
+      const existingArtifact = await this.artifactRepo.findOne({
+        where: {
+          testRunItemId: item.id,
+          storedName: key,
+        },
+      });
+      if (existingArtifact) continue;
+      await this.storage.upload(fileBuffer, key, task.mimeType);
+      await this.artifactRepo.save(
+        this.artifactRepo.create({
+          testRunItemId: item.id,
+          originalName: task.displayName,
+          storedName: key,
+          mimeType: task.mimeType,
+          size: fileBuffer.length,
+          stepIndex,
+        }),
+      );
+    }
+  }
+
+  private async ingestQaArtifact<T extends ArtifactCapableIngestDto>(
+    dto: T,
+    finalizeIngest: (dto: T, authorizationHeader?: string, idempotencyKeyHeader?: string, apiKeyAuth?: boolean) => Promise<FinalizedAutomatedIngest>,
+    authorizationHeader?: string,
+    idempotencyKeyHeader?: string,
+    apiKeyAuth?: boolean,
+  ): Promise<TestRun> {
+    if (!this.qaReportsStorage) {
+      throw new BadRequestException('QA reports storage is not configured');
+    }
+    if (!dto.qaReportsArtifact) {
+      throw new BadRequestException('qaReportsArtifact path is required');
+    }
+
+    const { buffer } = await this.qaReportsStorage.getObjectBuffer(dto.qaReportsArtifact);
+    const zip = await JSZip.loadAsync(buffer);
+
+    const junitResults: NormalizedIngestResult[] = [];
+    const allureBuffers: Buffer[] = [];
+    const zipByBasename = new Map<string, ZipFileEntry>();
+    for (const [filename, file] of Object.entries(zip.files)) {
+      if (!file.dir) {
+        zipByBasename.set(filename.split('/').pop()!, file);
+      }
+      if (file.dir) continue;
+      if (filename.endsWith('.xml')) {
+        try {
+          junitResults.push(...this.parseBambooJunitXml(await file.async('nodebuffer')));
+        } catch {}
+      } else if (filename.endsWith('-result.json')) {
+        allureBuffers.push(await file.async('nodebuffer'));
+      }
+    }
+
+    if (!junitResults.length) {
+      throw new BadRequestException('No test results found in the artifact zip');
+    }
+
+    // DEBUG: artifact (zip) side test-case titles
+    const junitTitles = junitResults.map((r) => r.title ?? '(no title)');
+    const allureTitles = allureBuffers.length
+      ? this.extractAllureAttachmentTasks(allureBuffers).map((t) => `${t.itemTitle}${t.stepName ? ` > ${t.stepName}` : ''}`)
+      : [];
+    this.logger.log(
+      `ingestQaArtifact artifact titles (junit=${junitTitles.length}, allure=${allureTitles.length}): ` +
+      `junit=[${junitTitles.join(' | ')}] allure=[${allureTitles.join(' | ')}]`,
+    );
+
+    const finalized = await finalizeIngest({
+      ...dto,
+      results: junitResults,
+    } as T, authorizationHeader, idempotencyKeyHeader, apiKeyAuth);
+    if (finalized.prepared.existingRun) {
+      return finalized.run;
+    }
+    const tasks = this.extractAllureAttachmentTasks(allureBuffers);
+    await this.attachAllureArtifactsToRun(finalized.run, tasks, zipByBasename, finalized.prepared.idempotencyKey!);
+    await this.persistIngestRecord(finalized.prepared, finalized.run.id);
+    return this.findOne(finalized.run.id);
+  }
+
   private async prepareAutomatedIngest(
     params: {
       runId: number;
@@ -459,6 +645,21 @@ export class TestRunsService {
       throw new BadRequestException('Ingest is only supported for automated runs');
     }
 
+    // DEBUG: test-run side item titles (what the artifact will be matched against)
+    const runItemTitles = run.items.map((i) => ({
+      itemId: i.id,
+      testCaseId: i.testCaseId ?? null,
+      title: (i.snapshotTitle ?? i.testCase?.title ?? '').trim() || '(no title)',
+    }));
+    this.logger.log(
+      `prepareAutomatedIngest run#${run.id} ${runItemTitles.length} item(s) in test run: ` +
+      runItemTitles.map((t) => `#${t.itemId}(tc=${t.testCaseId})="${t.title}"`).join(', '),
+    );
+    this.logger.log(
+      `prepareAutomatedIngest run#${run.id} incoming ${params.results.length} result(s): ` +
+      params.results.map((r, idx) => `[${idx}] tcId=${r.testCaseId ?? 'n/a'} title="${(r.title ?? '').trim()}" status=${r.status}`).join(' | '),
+    );
+
     const matched = new Set<number>();
     const unmatchedFromResults: string[] = [];
     for (const result of params.results) {
@@ -471,9 +672,15 @@ export class TestRunsService {
       }
       if (!item) {
         if (result.title?.trim()) unmatchedFromResults.push(result.title.trim());
+        this.logger.warn(
+          `prepareAutomatedIngest run#${run.id} NO MATCH for result tcId=${result.testCaseId ?? 'n/a'} title="${(result.title ?? '').trim()}"`,
+        );
         continue;
       }
 
+      this.logger.log(
+        `prepareAutomatedIngest run#${run.id} MATCHED result tcId=${result.testCaseId ?? 'n/a'} "${(result.title ?? '').trim()}" -> item#${item.id} (tc=${item.testCaseId ?? 'n/a'}) "${(item.snapshotTitle ?? item.testCase?.title ?? '').trim()}"`,
+      );
       item.executionStatus = result.status;
       item.duration = result.durationMs ?? item.duration;
       item.errorLog = result.errorLog ?? null;
@@ -838,6 +1045,7 @@ export class TestRunsService {
       run.githubRunId = null;
       run.githubWorkflowUrl = null;
       run.githubCheckRunId = null;
+      run.githubActorUserId = null;
       await this.runRepo.save(run);
     }
 
@@ -865,37 +1073,51 @@ export class TestRunsService {
       : null;
     if (!suite) throw new BadRequestException('Test suite is required to dispatch automated run');
 
-    const repoOwner = suite.githubRepoOwner?.trim();
-    const repoName = suite.githubRepoName?.trim();
-    const installationId = suite.githubInstallationId?.trim();
-    if (!repoOwner || !repoName || !installationId) {
-      throw new BadRequestException('Suite GitHub connection is incomplete (installation, owner, repo)');
+    if (!actor.id) {
+      throw new BadRequestException('Authenticated user is required to dispatch GitHub workflow');
+    }
+    const githubToken = await this.usersService.resolveGithubToken(actor.id);
+    if (!githubToken) {
+      throw new BadRequestException('GitHub Personal Access Token is not configured. Set it in Settings → Integrations.');
     }
 
-    const branch = (run.branch ?? suite.defaultBranch ?? 'main').trim();
+    const project = await this.projectRepo.findOne({ where: { id: run.projectId } });
+    const repoOwner = project?.githubRepoOwner?.trim();
+    if (!repoOwner) {
+      throw new BadRequestException('Project GitHub owner is not configured. Set it in Project Settings → GitHub.');
+    }
+
     const selectedWorkflow = run.testSuiteWorkflowId
       ? await this.workflowRepo.findOne({ where: { id: run.testSuiteWorkflowId, suiteId: suite.id } })
       : null;
-    const workflowPath = this.normalizeWorkflowPath(selectedWorkflow?.workflowFile ?? suite.workflowFile ?? '');
+    const repoName = selectedWorkflow?.githubRepoName?.trim();
+    if (!repoName) {
+      throw new BadRequestException('Workflow GitHub repository is not configured');
+    }
+
+    const branch = (run.branch ?? selectedWorkflow?.defaultBranch ?? 'main').trim();
+    const workflowPath = this.normalizeWorkflowPath(selectedWorkflow?.workflowFile ?? '');
     if (!workflowPath) {
       throw new BadRequestException('Suite workflow file is required before dispatch');
     }
 
     const before = snapshotTestRun(run);
-    const token = await this.createGithubInstallationToken(installationId);
+    const testsaurusTestCases = run.items
+      .map((item) => item.testCase?.refId?.trim())
+      .filter((ref): ref is string => Boolean(ref))
+      .join(',');
     const dispatchResponse = await fetch(
       `https://api.github.com/repos/${repoOwner}/${repoName}/actions/workflows/${encodeURIComponent(workflowPath)}/dispatches`,
       {
         method: 'POST',
-        headers: this.githubHeaders(token),
+        headers: this.githubService.headers(githubToken),
         body: JSON.stringify({
           ref: branch,
           inputs: {
             testsaurusRunId: String(run.id),
             testsaurusProjectId: String(run.projectId),
             testsaurusSuiteId: String(suite.id),
-            testsaurusExecutionMode: run.executionMode,
-            testsaurusRequestedBy: actor.sub ?? '',
+            testsaurusTestCases,
           },
         }),
       },
@@ -908,7 +1130,8 @@ export class TestRunsService {
     run.status = 'pending';
     run.startedAt = run.startedAt ?? new Date();
     run.commit = run.commit ?? null;
-    const correlated = await this.findLatestGithubRun(repoOwner, repoName, workflowPath, branch, token);
+    run.githubActorUserId = actor.id;
+    const correlated = await this.findLatestGithubRun(repoOwner, repoName, workflowPath, branch, githubToken);
     if (correlated?.id) {
       run.githubRunId = String(correlated.id);
       run.githubWorkflowUrl = correlated.html_url ?? null;
@@ -919,7 +1142,7 @@ export class TestRunsService {
         {
           owner: repoOwner,
           repo: repoName,
-          installationId,
+          token: githubToken,
           headSha: run.commit,
         },
         {
@@ -1054,6 +1277,7 @@ export class TestRunsService {
     run.githubRunId = null;
     run.githubWorkflowUrl = null;
     run.githubCheckRunId = null;
+    run.githubActorUserId = null;
     await this.runRepo.save(run);
     const updated = await this.findOne(run.id);
     this.auditLog?.log('TestRun', updated.id, updated.projectId, 'updated', actor, {
@@ -1072,6 +1296,20 @@ export class TestRunsService {
     idempotencyKeyHeader?: string,
     apiKeyAuth?: boolean,
   ): Promise<TestRun> {
+    const finalized = await this.finalizeBambooResults(dto, authorizationHeader, idempotencyKeyHeader, apiKeyAuth);
+    if (finalized.prepared.existingRun) {
+      return finalized.run;
+    }
+    await this.persistIngestRecord(finalized.prepared, finalized.run.id);
+    return this.findOne(finalized.run.id);
+  }
+
+  private async finalizeBambooResults(
+    dto: IngestBambooResultsDto,
+    authorizationHeader?: string,
+    idempotencyKeyHeader?: string,
+    apiKeyAuth?: boolean,
+  ): Promise<FinalizedAutomatedIngest> {
     this.assertBambooIngestAuth(authorizationHeader, apiKeyAuth);
     if (!dto.results?.length) {
       throw new BadRequestException('At least one Bamboo ingest result is required');
@@ -1084,7 +1322,7 @@ export class TestRunsService {
       unmatchedTitles: dto.unmatchedTitles,
     }, idempotencyKeyHeader);
     if (prepared.existingRun) {
-      return prepared.existingRun;
+      return { run: prepared.existingRun, prepared };
     }
 
     const run = prepared.run!;
@@ -1107,12 +1345,7 @@ export class TestRunsService {
       }));
     }
 
-    await this.ingestRepo.save(this.ingestRepo.create({
-      idempotencyKey: prepared.idempotencyKey!,
-      testRunId: run.id,
-      unmatchedTitles: prepared.unmatchedTitles!.length ? prepared.unmatchedTitles! : null,
-    }));
-    return this.findOne(run.id);
+    return { run, prepared };
   }
 
   async ingestBambooJunitFile(
@@ -1122,18 +1355,16 @@ export class TestRunsService {
     idempotencyKeyHeader?: string,
     apiKeyAuth?: boolean,
   ): Promise<TestRun> {
-    const filename = file.originalname?.toLowerCase() ?? '';
-    const mimetype = file.mimetype?.toLowerCase() ?? '';
-    const allowedMime = new Set(['application/xml', 'text/xml', 'text/plain', 'application/octet-stream']);
-    if (!filename.endsWith('.xml') && !allowedMime.has(mimetype)) {
-      throw new BadRequestException('Bamboo ingest file must be an XML report');
-    }
-
-    const results = this.parseBambooJunitXml(file.buffer);
-    return this.ingestBambooResults({
-      ...dto,
-      results,
-    }, authorizationHeader, idempotencyKeyHeader, apiKeyAuth);
+    return this.ingestJunitXmlFile(
+      dto,
+      file,
+      (nextDto, nextAuth, nextIdempotencyKey, nextApiKeyAuth) =>
+        this.ingestBambooResults(nextDto, nextAuth, nextIdempotencyKey, nextApiKeyAuth),
+      'Bamboo ingest file must be an XML report',
+      authorizationHeader,
+      idempotencyKeyHeader,
+      apiKeyAuth,
+    );
   }
 
   async ingestBambooQaArtifact(
@@ -1142,81 +1373,49 @@ export class TestRunsService {
     idempotencyKeyHeader?: string,
     apiKeyAuth?: boolean,
   ): Promise<TestRun> {
-    if (!this.qaReportsStorage) {
-      throw new BadRequestException('QA reports storage is not configured');
-    }
-    if (!dto.qaReportsArtifact) {
-      throw new BadRequestException('qaReportsArtifact path is required');
-    }
-
-    const { buffer } = await this.qaReportsStorage.getObjectBuffer(dto.qaReportsArtifact);
-    const zip = await JSZip.loadAsync(buffer);
-
-    // Parse JUnit XMLs for canonical test statuses
-    const junitResults: NormalizedIngestResult[] = [];
-    const allureBuffers: Buffer[] = [];
-    for (const [filename, file] of Object.entries(zip.files)) {
-      if (file.dir) continue;
-      if (filename.endsWith('.xml')) {
-        try { junitResults.push(...this.parseBambooJunitXml(await file.async('nodebuffer'))); } catch {}
-      } else if (filename.endsWith('-result.json')) {
-        allureBuffers.push(await file.async('nodebuffer'));
-      }
-    }
-
-    if (!junitResults.length) {
-      throw new BadRequestException('No test results found in the artifact zip');
-    }
-
-    // Apply JUnit statuses; ingestBambooResults returns a fully-loaded TestRun with items
-    const run = await this.ingestBambooResults(
-      { ...dto, results: junitResults },
+    return this.ingestQaArtifact(
+      dto,
+      (nextDto, nextAuth, nextIdempotencyKey, nextApiKeyAuth) =>
+        this.finalizeBambooResults(nextDto, nextAuth, nextIdempotencyKey, nextApiKeyAuth),
       authorizationHeader,
       idempotencyKeyHeader,
       apiKeyAuth,
     );
+  }
 
-    // Build a basename → zip entry index so we can find attachments regardless of directory prefix
-    const zipByBasename = new Map<string, (typeof zip.files)[string]>();
-    for (const [path, entry] of Object.entries(zip.files)) {
-      if (!entry.dir) zipByBasename.set(path.split('/').pop()!, entry);
-    }
+  async ingestGithubJunitFile(
+    dto: IngestTestRunResultsDto,
+    file: Express.Multer.File,
+    authorizationHeader?: string,
+    idempotencyKeyHeader?: string,
+    apiKeyAuth?: boolean,
+  ): Promise<TestRun> {
+    return this.ingestJunitXmlFile(
+      dto,
+      file,
+      (nextDto, nextAuth, nextIdempotencyKey, nextApiKeyAuth) =>
+        this.ingestGithubResults(nextDto, nextAuth, nextIdempotencyKey, nextApiKeyAuth),
+      'GitHub ingest file must be an XML report',
+      authorizationHeader,
+      idempotencyKeyHeader,
+      apiKeyAuth,
+    );
+  }
 
-    // Process Allure attachments
-    const tasks = this.extractAllureAttachmentTasks(allureBuffers);
-    for (const task of tasks) {
-      const item = run.items.find(
-        (i) => (i.snapshotTitle ?? i.testCase?.title ?? '').trim().toLowerCase() === task.itemTitle.toLowerCase(),
-      );
-      if (!item) continue;
-
-      // Exact case-insensitive step name match; unmatched → item-level (stepIndex = null)
-      let stepIndex: number | null = null;
-      if (task.stepName && item.snapshotStepsList?.length) {
-        const needle = task.stepName.toLowerCase();
-        const matched = item.snapshotStepsList.find((s) => s.text.trim().toLowerCase() === needle);
-        stepIndex = matched?.index ?? null;
-      }
-
-      const zipEntry = zipByBasename.get(task.source);
-      if (!zipEntry || zipEntry.dir) continue;
-      const fileBuffer = await zipEntry.async('nodebuffer');
-
-      const key = `${uuidv4()}-${task.source}`;
-      await this.storage.upload(fileBuffer, key, task.mimeType);
-      await this.artifactRepo.save(
-        this.artifactRepo.create({
-          testRunItemId: item.id,
-          originalName: task.displayName,
-          storedName: key,
-          mimeType: task.mimeType,
-          size: fileBuffer.length,
-          stepIndex,
-        }),
-      );
-    }
-
-    return run;
+  async ingestGithubQaArtifact(
+    dto: IngestTestRunResultsDto,
+    authorizationHeader?: string,
+    idempotencyKeyHeader?: string,
+    apiKeyAuth?: boolean,
+  ): Promise<TestRun> {
+    return this.ingestQaArtifact(
+      dto,
+      (nextDto, nextAuth, nextIdempotencyKey, nextApiKeyAuth) =>
+        this.finalizeGithubResults(nextDto, nextAuth, nextIdempotencyKey, nextApiKeyAuth),
+      authorizationHeader,
+      idempotencyKeyHeader,
+      apiKeyAuth,
+    );
   }
 
   async ingestGithubResults(
@@ -1225,7 +1424,24 @@ export class TestRunsService {
     idempotencyKeyHeader?: string,
     apiKeyAuth?: boolean,
   ): Promise<TestRun> {
+    const finalized = await this.finalizeGithubResults(dto, authorizationHeader, idempotencyKeyHeader, apiKeyAuth);
+    if (finalized.prepared.existingRun) {
+      return finalized.run;
+    }
+    await this.persistIngestRecord(finalized.prepared, finalized.run.id);
+    return this.findOne(finalized.run.id);
+  }
+
+  private async finalizeGithubResults(
+    dto: IngestTestRunResultsDto,
+    authorizationHeader?: string,
+    idempotencyKeyHeader?: string,
+    apiKeyAuth?: boolean,
+  ): Promise<FinalizedAutomatedIngest> {
     this.assertIngestAuth(authorizationHeader, apiKeyAuth);
+    if (!dto.results?.length) {
+      throw new BadRequestException('At least one GitHub ingest result is required');
+    }
     const prepared = await this.prepareAutomatedIngest({
       runId: dto.runId,
       idempotencyKey: dto.idempotencyKey,
@@ -1233,7 +1449,7 @@ export class TestRunsService {
       unmatchedTitles: dto.unmatchedTitles,
     }, idempotencyKeyHeader);
     if (prepared.existingRun) {
-      return prepared.existingRun;
+      return { run: prepared.existingRun, prepared };
     }
 
     const run = prepared.run!;
@@ -1248,13 +1464,7 @@ export class TestRunsService {
     run.finishedAt = new Date();
     await this.publishGithubCheck(run, summary, failCount > 0 ? 'failure' : 'success');
     await this.runRepo.save(run);
-
-    await this.ingestRepo.save(this.ingestRepo.create({
-      idempotencyKey: prepared.idempotencyKey!,
-      testRunId: run.id,
-      unmatchedTitles: prepared.unmatchedTitles!.length ? prepared.unmatchedTitles! : null,
-    }));
-    return this.findOne(run.id);
+    return { run, prepared };
   }
 
   async updateItem(id: number, dto: UpdateTestRunItemDto, actor: AuditActor = { id: null, sub: null }): Promise<TestRunItem> {
@@ -1416,19 +1626,39 @@ export class TestRunsService {
     summary: TestRunExecutionSummary,
     conclusion: 'success' | 'failure',
   ): Promise<void> {
-    if (!run?.testSuiteId || !run.commit) {
+    if (!run?.commit) {
       return;
     }
-    const suite = await this.testSuiteRepo.findOne({ where: { id: run.testSuiteId, projectId: run.projectId } });
-    if (!suite?.githubInstallationId || !suite.githubRepoOwner || !suite.githubRepoName) {
+    const project = await this.projectRepo.findOne({ where: { id: run.projectId } });
+    if (!project?.githubRepoOwner) {
+      return;
+    }
+    const workflow = run.testSuiteWorkflowId
+      ? await this.workflowRepo.findOne({ where: { id: run.testSuiteWorkflowId } })
+      : null;
+    const repoName = workflow?.githubRepoName;
+    if (!repoName) {
+      return;
+    }
+
+    if (!run.githubActorUserId) {
+      return;
+    }
+    let githubToken: string | null = null;
+    try {
+      githubToken = await this.usersService.resolveGithubToken(run.githubActorUserId);
+    } catch {
+      return;
+    }
+    if (!githubToken) {
       return;
     }
 
     const check = await this.createOrUpdateGithubCheck(
       {
-        owner: suite.githubRepoOwner,
-        repo: suite.githubRepoName,
-        installationId: suite.githubInstallationId,
+        owner: project.githubRepoOwner,
+        repo: repoName,
+        token: githubToken,
         headSha: run.commit,
       },
       {
@@ -1447,7 +1677,7 @@ export class TestRunsService {
   }
 
   private async createOrUpdateGithubCheck(
-    target: { owner: string; repo: string; installationId: string; headSha: string },
+    target: { owner: string; repo: string; token: string; headSha: string },
     state: {
       status: 'in_progress' | 'completed';
       conclusion?: 'success' | 'failure';
@@ -1458,7 +1688,6 @@ export class TestRunsService {
     },
     existingCheckRunId?: string,
   ): Promise<{ id?: number } | null> {
-    const token = await this.createGithubInstallationToken(target.installationId);
     const method = existingCheckRunId ? 'PATCH' : 'POST';
     const url = existingCheckRunId
       ? `https://api.github.com/repos/${target.owner}/${target.repo}/check-runs/${existingCheckRunId}`
@@ -1487,7 +1716,7 @@ export class TestRunsService {
         };
     const res = await fetch(url, {
       method,
-      headers: this.githubHeaders(token),
+      headers: this.githubService.headers(target.token),
       body: JSON.stringify(payload),
     });
     if (!res.ok) return null;
@@ -1502,46 +1731,6 @@ export class TestRunsService {
     return `.github/workflows/${value}`;
   }
 
-  private async createGithubInstallationToken(installationId: string): Promise<string> {
-    const appId = this.config.get<string>('GITHUB_APP_ID');
-    const privateKeyRaw = this.config.get<string>('GITHUB_APP_PRIVATE_KEY');
-    if (!appId || !privateKeyRaw) {
-      throw new ServiceUnavailableException('GitHub App credentials are not configured');
-    }
-    const privateKey = privateKeyRaw.replace(/\\n/g, '\n');
-    const now = Math.floor(Date.now() / 1000);
-    const header = Buffer.from(JSON.stringify({ alg: 'RS256', typ: 'JWT' })).toString('base64url');
-    const payload = Buffer.from(JSON.stringify({ iat: now - 60, exp: now + 540, iss: appId })).toString('base64url');
-    const unsigned = `${header}.${payload}`;
-    const signature = createSign('RSA-SHA256').update(unsigned).sign(privateKey).toString('base64url');
-    const appJwt = `${unsigned}.${signature}`;
-
-    const res = await fetch(`https://api.github.com/app/installations/${installationId}/access_tokens`, {
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${appJwt}`,
-        Accept: 'application/vnd.github+json',
-        'X-GitHub-Api-Version': '2022-11-28',
-      },
-    });
-    if (!res.ok) {
-      const errorText = await res.text();
-      throw new BadRequestException(`Unable to create GitHub installation token: ${errorText}`);
-    }
-    const data = (await res.json()) as { token?: string };
-    if (!data.token) throw new BadRequestException('GitHub installation token missing in response');
-    return data.token;
-  }
-
-  private githubHeaders(token: string): Record<string, string> {
-    return {
-      Authorization: `Bearer ${token}`,
-      Accept: 'application/vnd.github+json',
-      'X-GitHub-Api-Version': '2022-11-28',
-      'Content-Type': 'application/json',
-    };
-  }
-
   private async findLatestGithubRun(
     owner: string,
     repo: string,
@@ -1551,7 +1740,7 @@ export class TestRunsService {
   ): Promise<{ id: number; html_url?: string } | null> {
     const res = await fetch(
       `https://api.github.com/repos/${owner}/${repo}/actions/workflows/${encodeURIComponent(workflowPath)}/runs?event=workflow_dispatch&branch=${encodeURIComponent(branch)}&per_page=5`,
-      { headers: this.githubHeaders(token) },
+      { headers: this.githubService.headers(token) },
     );
     if (!res.ok) {
       return null;
@@ -1591,12 +1780,12 @@ export class TestRunsService {
   }
 
   async postJiraComment(itemId: number, dto: PostJiraCommentDto, actorId: number): Promise<TestRunItem> {
-    const actor = await this.usersService?.loadUserWithJiraToken(actorId);
-    if (!actor?.jiraToken) {
+    const jiraCreds = await this.usersService?.resolveJiraCredentials(actorId);
+    if (!jiraCreds?.token) {
       throw new BadRequestException('JIRA Personal Access Token not configured. Set it in Settings → Integrations.');
     }
 
-    const baseUrl = actor.jiraBaseUrl || this.jira?.systemBaseUrl;
+    const baseUrl = jiraCreds.baseUrl || this.jira?.systemBaseUrl;
     if (!baseUrl) {
       throw new BadRequestException('JIRA base URL not configured. Set it in Settings → Integrations.');
     }
@@ -1607,7 +1796,7 @@ export class TestRunsService {
     });
     if (!item) throw new NotFoundException(`Test run item #${itemId} not found`);
 
-    const creds = { token: actor.jiraToken, baseUrl, userEmail: actor.email };
+    const creds = { token: jiraCreds.token, baseUrl, userEmail: jiraCreds.userEmail };
 
     // Upload artifacts to Jira and collect links
     const jiraAttachments: JiraCommentAttachment[] = [];

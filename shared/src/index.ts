@@ -5,6 +5,7 @@ export interface Project {
   description?: string;
   color: string;
   tcPrefix?: string | null;
+  githubRepoOwner?: string | null;
   createdAt: string | Date;
   updatedAt: string | Date;
 }
@@ -16,12 +17,6 @@ export interface TestSuite {
   projectId: number;
   position: number;
   isDefault: boolean;
-  githubInstallationId?: string | null;
-  githubRepoUrl?: string | null;
-  githubRepoOwner?: string | null;
-  githubRepoName?: string | null;
-  defaultBranch?: string | null;
-  workflowFile?: string | null;
   bambooPlanUrl?: string | null;
   bambooBuildUrl?: string | null;
   bitbucketUrl?: string | null;
@@ -34,9 +29,25 @@ export interface TestSuiteWorkflow {
   suiteId: number;
   name: string;
   workflowFile: string;
+  githubRepoName?: string | null;
+  defaultBranch?: string | null;
   isDefault: boolean;
   createdAt: string | Date;
   updatedAt: string | Date;
+}
+
+export interface RepoSummary {
+  name: string;
+  fullName: string;
+  owner: string;
+  private: boolean;
+}
+
+export interface WorkflowSummary {
+  id: number;
+  name: string;
+  path: string;
+  state: string;
 }
 
 export interface TestSuiteBambooPlan {

@@ -40,6 +40,7 @@ export interface UserMe {
   confluenceBaseUrl: string | null;
   confluenceEmail: string | null;
   hasCucumberCredentials: boolean;
+  hasGithubToken: boolean;
 }
 
 export interface ApiKey {
@@ -74,6 +75,9 @@ export const usersApi = {
 
   updateCucumberSettings: (data: { cucumberAccessToken?: string | null; cucumberClientId?: string | null; cucumberUid?: string | null }) =>
     api.patch<ApiResponse<{ hasCucumberCredentials: boolean }>>('/users/me/cucumber-settings', data),
+
+  updateGithubSettings: (data: { githubToken?: string | null }) =>
+    api.patch<ApiResponse<{ hasGithubToken: boolean }>>('/users/me/github-settings', data),
 
   listUsers: () =>
     api.get<ApiResponse<AppUser[]>>('/users'),

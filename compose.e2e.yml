@@ -104,6 +104,7 @@ services:
       CUCUMBER_CLIENT_ID: ""
       CUCUMBER_UID: ""
       LLM_CREDENTIALS_ENCRYPTION_KEY: testsaurus-e2e
+      INTEGRATION_TOKENS_MASTER_KEY: testsaurus-e2e
       OPENAI_API_KEY: ""
       ANTHROPIC_API_KEY: ""
       ZHIPUAI_API_KEY: ""

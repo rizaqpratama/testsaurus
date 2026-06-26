@@ -43,6 +43,42 @@ vi.mock('@/lib/api/test-suite-plans', () => ({
   },
 }));
 
+const {
+  mockGetProject,
+  mockListRepos,
+  mockListGithubWorkflows,
+} = vi.hoisted(() => ({
+  mockGetProject: vi.fn(),
+  mockListRepos: vi.fn(),
+  mockListGithubWorkflows: vi.fn(),
+}));
+
+vi.mock('@/lib/api/projects', () => ({
+  projectsApi: {
+    get: (...args: any[]) => mockGetProject(...args),
+  },
+}));
+
+vi.mock('@/lib/api/github', () => ({
+  githubApi: {
+    listRepos: (...args: any[]) => mockListRepos(...args),
+    listWorkflows: (...args: any[]) => mockListGithubWorkflows(...args),
+    refresh: vi.fn(),
+  },
+}));
+
+vi.mock('@/components/ui/Select', () => ({
+  Select: ({ children, value, onValueChange, disabled }: any) => (
+    <select data-testid="select" value={value} disabled={disabled} onChange={(e) => onValueChange?.(e.target.value)}>
+      {children}
+    </select>
+  ),
+  SelectTrigger: ({ children }: any) => <>{children}</>,
+  SelectContent: ({ children }: any) => <>{children}</>,
+  SelectItem: ({ children, value }: any) => <option value={value}>{children}</option>,
+  SelectValue: ({ placeholder }: any) => <span>{placeholder}</span>,
+}));
+
 vi.mock('@/components/ui/Dialog', () => ({
   Dialog: ({ open, children }: any) => (open ? <div>{children}</div> : null),
   DialogContent: ({ children }: any) => <div>{children}</div>,
@@ -69,6 +105,20 @@ beforeEach(() => {
   mockCreateBambooPlan.mockResolvedValue({});
   mockUpdateBambooPlan.mockResolvedValue({});
   mockDeleteBambooPlan.mockResolvedValue({});
+  mockGetProject.mockResolvedValue({
+    data: { id: 5, name: 'Proj', githubRepoOwner: 'my-org' },
+  });
+  mockListRepos.mockResolvedValue({
+    data: [
+      { name: 'repo-a', fullName: 'my-org/repo-a', owner: 'my-org', private: false },
+      { name: 'repo-b', fullName: 'my-org/repo-b', owner: 'my-org', private: true },
+    ],
+  });
+  mockListGithubWorkflows.mockResolvedValue({
+    data: [
+      { id: 1, name: 'CI', path: '.github/workflows/ci.yml', state: 'active' },
+    ],
+  });
 });
 
 afterEach(() => {
@@ -120,5 +170,83 @@ describe('ProjectPlansAndWorkflowsSettings', () => {
     await screen.findByDisplayValue('Regression');
     expect(screen.queryByPlaceholderText('Plan URL')).toBeNull();
     expect(screen.queryByPlaceholderText('Build URL')).toBeNull();
+  });
+
+  it('renders repository options from githubApi.listRepos', async () => {
+    render(<ProjectPlansAndWorkflowsSettings projectId={5} />);
+
+    const selects = await screen.findAllByTestId('select');
+    const repoSelect = selects.find((s) => (s as HTMLSelectElement).innerHTML.includes('repo-a'));
+    expect(repoSelect).toBeTruthy();
+    expect((repoSelect as HTMLSelectElement).innerHTML).toContain('my-org/repo-a');
+    expect((repoSelect as HTMLSelectElement).innerHTML).toContain('my-org/repo-b');
+  });
+
+  it('calls githubApi.listWorkflows when a repository is selected and renders the workflow options', async () => {
+    render(<ProjectPlansAndWorkflowsSettings projectId={5} />);
+
+    const selects = await screen.findAllByTestId('select');
+    const repoSelect = selects.find((s) => (s as HTMLSelectElement).innerHTML.includes('my-org/repo-a')) as HTMLSelectElement;
+
+    fireEvent.change(repoSelect, { target: { value: 'repo-a' } });
+
+    await waitFor(() => expect(mockListGithubWorkflows).toHaveBeenCalledWith(5, 'repo-a'));
+
+    const updatedSelects = await screen.findAllByTestId('select');
+    const workflowSelect = updatedSelects.find((s) => (s as HTMLSelectElement).innerHTML.includes('.github/workflows/ci.yml'));
+    expect(workflowSelect).toBeTruthy();
+    expect((workflowSelect as HTMLSelectElement).innerHTML).toContain('CI');
+  });
+
+  it('shows the no-owner state when project has no githubRepoOwner', async () => {
+    mockGetProject.mockResolvedValue({ data: { id: 5, name: 'Proj', githubRepoOwner: null } });
+    render(<ProjectPlansAndWorkflowsSettings projectId={5} />);
+
+    expect(await screen.findByText(/Save the GitHub owner above first/i)).toBeTruthy();
+  });
+
+  it('shows the API error state with a Retry button when githubApi.listRepos rejects', async () => {
+    mockListRepos.mockRejectedValue(new Error('GitHub rejected the PAT. Check its scopes and expiry.'));
+    render(<ProjectPlansAndWorkflowsSettings projectId={5} />);
+
+    const error = await screen.findByText(/GitHub rejected the PAT/i);
+    expect(error).toBeTruthy();
+    const retryButton = screen.getByRole('button', { name: /Retry/i });
+    expect(retryButton).toBeTruthy();
+  });
+
+  it('falls back to free-text input when no PAT/owner is configured (reposError case)', async () => {
+    mockListRepos.mockRejectedValue(new Error('GitHub PAT not configured.'));
+    render(<ProjectPlansAndWorkflowsSettings projectId={5} />);
+
+    await screen.findByText(/GitHub PAT not configured/i);
+
+    // The repo name input in the existing workflow row should still be present
+    // (free-text fallback because reposError is set, even though githubRepoOwner exists)
+    const repoInputs = screen.getAllByPlaceholderText('repository-name');
+    expect(repoInputs.length).toBeGreaterThanOrEqual(1);
+  });
+
+  it('Refresh button clears the in-memory cache and re-fetches', async () => {
+    render(<ProjectPlansAndWorkflowsSettings projectId={5} />);
+
+    // Wait for initial fetch
+    await screen.findAllByTestId('select');
+
+    const refreshButton = screen.getByRole('button', { name: /Refresh/i });
+    fireEvent.click(refreshButton);
+
+    await waitFor(() => expect(mockListRepos).toHaveBeenCalledTimes(2));
+  });
+
+  it('workflow-file Select uses free-text fallback when no repo is selected', async () => {
+    render(<ProjectPlansAndWorkflowsSettings projectId={5} />);
+
+    await screen.findAllByTestId('select');
+
+    // The workflow file inputs should be free-text (placeholder = ".github/workflows/run-tests.yml")
+    // when no githubRepoName is set
+    const workflowFileInputs = screen.getAllByPlaceholderText('.github/workflows/run-tests.yml');
+    expect(workflowFileInputs.length).toBeGreaterThanOrEqual(1);
   });
 });
