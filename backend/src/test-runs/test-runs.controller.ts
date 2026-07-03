@@ -245,10 +245,11 @@ export class TestRunsController {
   }
 
   // Served outside the api/v1 prefix via setGlobalPrefix exclusion in main.ts
-  @Get('uploads/:key')
+  @Get('uploads/*key')
   @SkipAuth()
-  async serveFile(@Param('key') key: string, @Res() res: Response) {
-    const { body, contentType, contentLength } = await this.storage.getObjectStream(key);
+  async serveFile(@Param('key') key: string | string[], @Res() res: Response) {
+    const objectKey = Array.isArray(key) ? key.join('/') : key;
+    const { body, contentType, contentLength } = await this.storage.getObjectStream(objectKey);
     res.setHeader('Content-Type', contentType);
     if (contentLength) res.setHeader('Content-Length', contentLength);
     res.setHeader('Cache-Control', 'private, max-age=3600');

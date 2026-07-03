@@ -16,7 +16,7 @@ async function bootstrap() {
 
   app.setGlobalPrefix('api/v1', {
     exclude: [
-      { path: 'uploads/:key', method: RequestMethod.GET },
+      { path: 'uploads/*key', method: RequestMethod.GET },
       { path: 'health', method: RequestMethod.GET },
       { path: 'api/yaml', method: RequestMethod.GET },
     ],
