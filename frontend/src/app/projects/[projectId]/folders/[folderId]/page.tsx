@@ -62,6 +62,13 @@ export default function FolderDetailPage() {
           testCases={testCases}
           projectId={projectId}
           onFolderUpdated={setFolder}
+          onFolderDeleted={(deletedFolder) => {
+            if (deletedFolder.parent?.id) {
+              router.push(`/projects/${projectId}/folders/${deletedFolder.parent.id}`);
+              return;
+            }
+            router.push(`/projects/${projectId}/test-cases`);
+          }}
         />
       </div>
     </div>

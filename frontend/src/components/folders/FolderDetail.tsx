@@ -13,6 +13,7 @@ import type { EntityActors } from '@/lib/api/audit-logs';
 import { parseFeatureFile } from '@/lib/gherkin';
 import Badge from '@/components/ui/Badge';
 import Button from '@/components/ui/Button';
+import ConfirmDialog from '@/components/ui/ConfirmDialog';
 import Modal from '@/components/ui/Modal';
 import BulkActionBar from '@/components/test-cases/BulkActionBar';
 import { cn } from '@/lib/cn';
@@ -54,6 +55,7 @@ interface FolderDetailProps {
   testCases: TestCase[];
   projectId: number;
   onFolderUpdated: (updated: Folder) => void;
+  onFolderDeleted: (deleted: Folder) => void | Promise<void>;
 }
 
 function DescriptionSection({
@@ -237,7 +239,7 @@ function BackgroundSection({
   );
 }
 
-export default function FolderDetail({ folder, testCases, projectId, onFolderUpdated }: FolderDetailProps) {
+export default function FolderDetail({ folder, testCases, projectId, onFolderUpdated, onFolderDeleted }: FolderDetailProps) {
   const router = useRouter();
   const subfolders = folder.children ?? [];
   const importRef = useRef<HTMLInputElement>(null);
@@ -252,6 +254,8 @@ export default function FolderDetail({ folder, testCases, projectId, onFolderUpd
   const [importDialogOpen, setImportDialogOpen] = useState(false);
   const [importError, setImportError] = useState<string | null>(null);
   const [actors, setActors] = useState<EntityActors | null>(null);
+  const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
+  const [deleting, setDeleting] = useState(false);
   const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set());
   const [searchQuery, setSearchQuery] = useState('');
 
@@ -323,6 +327,18 @@ export default function FolderDetail({ folder, testCases, projectId, onFolderUpd
     const file = e.target.files?.[0];
     if (!file) return;
     await importFeatureFile(file);
+  };
+
+  const handleDeleteFolder = async () => {
+    setDeleting(true);
+    try {
+      await foldersApi.delete(projectId, folder.id);
+      refreshFolders();
+      await onFolderDeleted(folder);
+    } finally {
+      setDeleting(false);
+      setConfirmDeleteOpen(false);
+    }
   };
 
   return (
@@ -416,6 +432,19 @@ export default function FolderDetail({ folder, testCases, projectId, onFolderUpd
                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12" />
                   </svg>
                   {importing ? 'Importing…' : 'Import .feature'}
+                </button>
+                <button
+                  type="button"
+                  className="w-full flex items-center gap-2 px-3 py-1.5 text-sm text-[var(--destructive)] hover:bg-[var(--destructive)]/10 text-left"
+                  onClick={() => {
+                    setActionsOpen(false);
+                    setConfirmDeleteOpen(true);
+                  }}
+                >
+                  <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
+                    <path d="M3 6h18" /><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6" /><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2" /><line x1="10" x2="10" y1="11" y2="17" /><line x1="14" x2="14" y1="11" y2="17" />
+                  </svg>
+                  Delete
                 </button>
               </div>
             )}
@@ -636,6 +665,15 @@ export default function FolderDetail({ folder, testCases, projectId, onFolderUpd
         }}
         projectId={projectId}
         excludeFolderId={folder.id}
+      />
+
+      <ConfirmDialog
+        open={confirmDeleteOpen}
+        title="Delete folder?"
+        description={`"${folder.name}" and all nested folders and test cases will be permanently deleted.`}
+        loading={deleting}
+        onConfirm={handleDeleteFolder}
+        onCancel={() => setConfirmDeleteOpen(false)}
       />
 
       <Modal

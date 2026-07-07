@@ -1,9 +1,10 @@
 import { Injectable, NotFoundException, Optional, Inject } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { CACHE_MANAGER, Cache } from '@nestjs/cache-manager';
-import { Repository } from 'typeorm';
+import { In, Repository } from 'typeorm';
 import { Folder } from './folder.entity';
 import { TestSuite } from '../test-suites/test-suite.entity';
+import { TestCase } from '../test-cases/test-case.entity';
 import { CreateFolderDto } from './dto/create-folder.dto';
 import { UpdateFolderDto } from './dto/update-folder.dto';
 import { AuditLogService, AuditActor, computeDiff } from '../audit-log/audit-log.service';
@@ -41,6 +42,8 @@ export class FoldersService {
     private readonly repo: Repository<Folder>,
     @InjectRepository(TestSuite)
     private readonly suiteRepo: Repository<TestSuite>,
+    @InjectRepository(TestCase)
+    private readonly testCaseRepo: Repository<TestCase>,
     @Inject(CACHE_MANAGER) private readonly cache: Cache,
     @Optional() private readonly auditLog?: AuditLogService,
   ) {}
@@ -143,7 +146,14 @@ export class FoldersService {
     const before = snapshotFolder(folder);
     const folderId = folder.id;
     const suiteId = folder.testSuiteId;
-    await this.repo.remove(folder);
+    const descendantIds = await this.collectDescendantFolderIds(projectId, id);
+    const subtreeIds = [id, ...descendantIds];
+
+    if (subtreeIds.length > 0) {
+      await this.testCaseRepo.delete({ folderId: In(subtreeIds) });
+      await this.repo.delete({ id: In(subtreeIds), projectId });
+    }
+
     await this.cache.del(`tree:${projectId}`);
     if (suiteId) {
       await this.cache.del(`tree:${projectId}:${suiteId}`);
@@ -170,5 +180,34 @@ export class FoldersService {
     }
 
     return roots;
+  }
+
+  private async collectDescendantFolderIds(projectId: number, rootId: number): Promise<number[]> {
+    const folders = await this.repo.find({
+      where: { projectId },
+      select: ['id', 'parentId'],
+    });
+    const childrenByParent = new Map<number, number[]>();
+
+    for (const folder of folders) {
+      if (folder.parentId == null) continue;
+      const existing = childrenByParent.get(folder.parentId) ?? [];
+      existing.push(folder.id);
+      childrenByParent.set(folder.parentId, existing);
+    }
+
+    const descendants: number[] = [];
+    const queue = [...(childrenByParent.get(rootId) ?? [])];
+
+    while (queue.length > 0) {
+      const current = queue.shift()!;
+      descendants.push(current);
+      const children = childrenByParent.get(current);
+      if (children?.length) {
+        queue.push(...children);
+      }
+    }
+
+    return descendants;
   }
 }
