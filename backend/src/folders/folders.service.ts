@@ -8,6 +8,7 @@ import { TestCase } from '../test-cases/test-case.entity';
 import { CreateFolderDto } from './dto/create-folder.dto';
 import { UpdateFolderDto } from './dto/update-folder.dto';
 import { AuditLogService, AuditActor, computeDiff } from '../audit-log/audit-log.service';
+import { TestCaseMetadata } from '../test-cases/test-case-metadata.entity';
 
 function snapshotFolder(f: Folder): Record<string, any> {
   return {
@@ -44,6 +45,8 @@ export class FoldersService {
     private readonly suiteRepo: Repository<TestSuite>,
     @InjectRepository(TestCase)
     private readonly testCaseRepo: Repository<TestCase>,
+    @InjectRepository(TestCaseMetadata)
+    private readonly testCaseMetadataRepo: Repository<TestCaseMetadata>,
     @Inject(CACHE_MANAGER) private readonly cache: Cache,
     @Optional() private readonly auditLog?: AuditLogService,
   ) {}
@@ -149,11 +152,20 @@ export class FoldersService {
     const descendantIds = await this.collectDescendantFolderIds(projectId, id);
     const subtreeIds = [id, ...descendantIds];
 
-    if (subtreeIds.length > 0) {
-      await this.testCaseRepo.delete({ folderId: In(subtreeIds) });
-      await this.repo.delete({ id: In(subtreeIds), projectId });
+    const testCases = await this.testCaseRepo.find({
+      where: { folderId: In(subtreeIds) },
+      select: ['id'],
+    });
+    const testCaseIds = testCases.map((testCase) => testCase.id);
+
+    if (testCaseIds.length > 0) {
+      await Promise.all(
+        testCaseIds.map((testCaseId) => this.testCaseMetadataRepo.delete({ testCaseId })),
+      );
+      await this.testCaseRepo.delete(testCaseIds);
     }
 
+    await this.repo.delete({ id: In(subtreeIds), projectId });
     await this.cache.del(`tree:${projectId}`);
     if (suiteId) {
       await this.cache.del(`tree:${projectId}:${suiteId}`);

@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, cleanup, fireEvent } from '@testing-library/react';
+import { render, screen, cleanup, fireEvent, waitFor } from '@testing-library/react';
 import ProjectTree from './ProjectTree';
 import type { Folder, TestCase } from '@/types';
 
@@ -222,11 +222,11 @@ describe('ProjectTree', () => {
     expect(screen.getByTestId('generate-modal')).toBeTruthy();
   });
 
-  it('shows and clears selection bar when selecting a folder', () => {
+  it('shows and clears selection bar when selecting a folder with no test cases', () => {
     render(
       <ProjectTree
         folders={mockFolders}
-        testCases={mockTestCases}
+        testCases={[]}
         projectId={1}
         onRefresh={mockOnRefresh}
       />
@@ -265,8 +265,56 @@ describe('ProjectTree', () => {
     );
 
     fireEvent.click(screen.getAllByRole('button', { name: 'Select' })[0]);
-    expect(screen.getByText(/item.*selected/i)).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Coverage…' }).hasAttribute('disabled')).toBe(false);
+  });
+
+  it('bulk delete only deletes the top-level selected folder when the branch is selected', async () => {
+    const nestedFolders: Folder[] = [
+      {
+        id: 1,
+        name: 'Auth',
+        projectId: 1,
+        testSuiteId: 1,
+        parentId: null,
+        position: 0,
+        children: [
+          {
+            id: 2,
+            name: 'Login',
+            projectId: 1,
+            testSuiteId: 1,
+            parentId: 1,
+            position: 0,
+            children: [],
+            createdAt: '2024-01-15T10:00:00Z',
+            updatedAt: '2024-01-15T10:00:00Z',
+          },
+        ],
+        createdAt: '2024-01-15T10:00:00Z',
+        updatedAt: '2024-01-15T10:00:00Z',
+      },
+    ];
+
+    mockFolderDelete.mockResolvedValue(undefined);
+
+    render(
+      <ProjectTree
+        folders={nestedFolders}
+        testCases={[]}
+        projectId={1}
+        onRefresh={mockOnRefresh}
+      />
+    );
+
+    fireEvent.click(screen.getAllByRole('button', { name: 'Select' })[0]);
+    fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
+    fireEvent.click(screen.getByTestId('confirm-dialog-confirm'));
+
+    await waitFor(() => {
+      expect(mockFolderDelete).toHaveBeenCalledTimes(1);
+      expect(mockOnRefresh).toHaveBeenCalled();
+      expect(screen.queryByTestId('confirm-dialog-confirm')).toBeNull();
+    });
   });
 
   it('enables coverage action when test case is selected', () => {

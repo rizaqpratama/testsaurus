@@ -7,6 +7,7 @@ import { FoldersService } from '../../src/folders/folders.service';
 import { Folder } from '../../src/folders/folder.entity';
 import { TestSuite } from '../../src/test-suites/test-suite.entity';
 import { TestCase } from '../../src/test-cases/test-case.entity';
+import { TestCaseMetadata } from '../../src/test-cases/test-case-metadata.entity';
 import { AuditLogService } from '../../src/audit-log/audit-log.service';
 
 describe('FoldersService', () => {
@@ -35,6 +36,11 @@ describe('FoldersService', () => {
   };
 
   const mockTestCaseRepo = {
+    find: vi.fn(),
+    delete: vi.fn(),
+  };
+
+  const mockTestCaseMetadataRepo = {
     delete: vi.fn(),
   };
 
@@ -67,6 +73,10 @@ describe('FoldersService', () => {
         {
           provide: getRepositoryToken(TestCase),
           useValue: mockTestCaseRepo,
+        },
+        {
+          provide: getRepositoryToken(TestCaseMetadata),
+          useValue: mockTestCaseMetadataRepo,
         },
         {
           provide: CACHE_MANAGER,
@@ -169,29 +179,39 @@ describe('FoldersService', () => {
 
   describe('remove', () => {
     it('should remove the folder and clear cache', async () => {
-      mockRepo.findOne.mockResolvedValue(mockFolder);
-      mockRepo.find.mockResolvedValue([mockFolder]);
-      
+      mockRepo.findOne.mockResolvedValue({ ...mockFolder, testSuiteId: 10 });
+      mockRepo.find.mockResolvedValue([{ ...mockFolder, testSuiteId: 10 }]);
+      mockTestCaseRepo.find.mockResolvedValue([]);
+
       await service.remove(1, 1);
 
-      expect(mockTestCaseRepo.delete).toHaveBeenCalledWith({ folderId: expect.any(Object) });
       expect(mockRepo.delete).toHaveBeenCalledWith({ id: expect.any(Object), projectId: 1 });
       expect(mockCache.del).toHaveBeenCalledWith('tree:1');
+      expect(mockCache.del).toHaveBeenCalledWith('tree:1:10');
       expect(mockAuditLog.log).toHaveBeenCalledWith('Folder', 1, 1, 'deleted', expect.any(Object), expect.any(Object));
     });
 
-    it('should delete descendant test cases and folders before the root folder', async () => {
-      mockRepo.findOne.mockResolvedValue(mockFolder);
+    it('should delete descendant folders and their test cases before deleting the root folder', async () => {
+      mockRepo.findOne.mockResolvedValue({ ...mockFolder, testSuiteId: 10 });
       mockRepo.find.mockResolvedValue([
-        mockFolder,
-        { id: 2, parentId: 1, projectId: 1 },
-        { id: 3, parentId: 2, projectId: 1 },
+        { id: 1, name: 'Root', projectId: 1, testSuiteId: 10, parentId: null, position: 0 },
+        { id: 2, name: 'Child', projectId: 1, testSuiteId: 10, parentId: 1, position: 0 },
+        { id: 3, name: 'Leaf', projectId: 1, testSuiteId: 10, parentId: 2, position: 0 },
+      ] as Folder[]);
+      mockTestCaseRepo.find.mockResolvedValue([
+        { id: 11, folderId: 1 },
+        { id: 12, folderId: 3 },
       ]);
 
       await service.remove(1, 1);
 
-      expect(mockTestCaseRepo.delete).toHaveBeenCalledTimes(1);
-      expect(mockRepo.delete).toHaveBeenCalledTimes(1);
+      expect(mockTestCaseMetadataRepo.delete).toHaveBeenCalledWith({ testCaseId: expect.anything() });
+      expect(mockTestCaseMetadataRepo.delete.mock.calls).toEqual([
+        [{ testCaseId: 11 }],
+        [{ testCaseId: 12 }],
+      ]);
+      expect(mockTestCaseRepo.delete).toHaveBeenCalledWith([11, 12]);
+      expect(mockRepo.delete).toHaveBeenCalledWith({ id: expect.any(Object), projectId: 1 });
     });
 
     it('should throw NotFoundException if folder to remove is not found', async () => {
