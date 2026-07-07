@@ -51,6 +51,7 @@ describe('TestCasesService', () => {
   let embeddingService: { scheduleEmbed: vi.Mock; isEnabled: vi.Mock };
   let semanticSearchService: { isEnabled: vi.Mock };
   let auditLog: { log: vi.Mock };
+  let entityManager: { create: vi.Mock; save: vi.Mock; findOne: vi.Mock };
 
   beforeEach(async () => {
     repo = makeRepo();
@@ -58,8 +59,18 @@ describe('TestCasesService', () => {
     tagRepo = makeRepo();
     folderRepo = makeRepo();
     cache = { get: vi.fn(), set: vi.fn().mockResolvedValue(undefined), del: vi.fn().mockResolvedValue(undefined) };
+    entityManager = {
+      create: vi.fn((_entity, data) => data),
+      save: vi.fn(async (entityOrTarget: any, maybeEntity?: any) => {
+        const payload = maybeEntity ?? entityOrTarget;
+        if (Array.isArray(payload)) return payload;
+        if (payload?.tcPrefix) return payload;
+        return { ...payload, id: payload?.id ?? 1 };
+      }),
+      findOne: vi.fn(),
+    };
     dataSource = {
-      transaction: vi.fn(),
+      transaction: vi.fn(async (cb) => cb(entityManager)),
       getRepository: vi.fn().mockReturnValue({ find: vi.fn().mockResolvedValue([]) }),
     };
     embeddingService = { scheduleEmbed: vi.fn(), isEnabled: vi.fn().mockReturnValue(false) };
@@ -187,19 +198,19 @@ describe('TestCasesService', () => {
 
     it('validates folder exists before creating', async () => {
       folderRepo.findOne.mockResolvedValue({ id: 1, projectId: 10 });
-      repo.save.mockImplementation((tc) => Promise.resolve({ ...tc, id: 1 }));
+      entityManager.findOne.mockResolvedValue(null);
       repo.findOne.mockResolvedValue({ id: 1, title: 'New TC', content: '', refId: 'TC-1', status: 'draft', priority: 'medium', folderId: 1, projectId: 10, tags: [], metadata: [], createdAt: FIXED_DATE, updatedAt: FIXED_DATE });
 
       await service.create(1, { title: 'New TC', content: '' } as any, { id: null, sub: null });
 
       expect(folderRepo.findOne).toHaveBeenCalledWith({ where: { id: 1 } });
+      expect(dataSource.transaction).toHaveBeenCalled();
     });
   });
 
   describe('createInProjectRoot()', () => {
     it('creates a normal non-embedded project test case with folderId null', async () => {
-      repo.save.mockImplementation((tc) => Promise.resolve({ ...tc, id: 1 }));
-      dataSource.transaction.mockResolvedValue({ prefix: 'TC', num: 1 });
+      entityManager.findOne.mockResolvedValue({ id: 10, tcPrefix: 'TC', nextRefNumber: 0 });
       repo.findOne.mockResolvedValue({
         id: 1,
         title: 'Root TC',
@@ -218,7 +229,7 @@ describe('TestCasesService', () => {
 
       const result = await service.createInProjectRoot(10, { title: 'Root TC', content: '' } as any, { id: null, sub: null });
 
-      expect(repo.create).toHaveBeenCalledWith(expect.objectContaining({
+      expect(entityManager.create).toHaveBeenCalledWith(TestCase, expect.objectContaining({
         title: 'Root TC',
         folderId: null,
         projectId: 10,
@@ -227,6 +238,29 @@ describe('TestCasesService', () => {
       expect(result.folderId).toBeNull();
       expect(result.projectId).toBe(10);
       expect(result.isEmbedded).toBe(false);
+    });
+
+    it('rolls back when metadata persistence fails', async () => {
+      const error = new Error('duplicate key value violates unique constraint');
+      entityManager.findOne.mockResolvedValue({ id: 10, tcPrefix: 'TC', nextRefNumber: 0 });
+      entityManager.save.mockImplementation(async (entityOrTarget: any, maybeEntity?: any) => {
+        const payload = maybeEntity ?? entityOrTarget;
+        if (Array.isArray(payload)) {
+          throw error;
+        }
+        if (payload?.tcPrefix) return payload;
+        return { ...payload, id: payload?.id ?? 1 };
+      });
+
+      await expect(service.createInProjectRoot(10, {
+        title: 'Root TC',
+        content: '',
+        metadata: [{ key: 'cucumberStudioId', value: 'scn-1' }],
+      } as any, { id: null, sub: null })).rejects.toThrow(error);
+
+      expect(repo.findOne).not.toHaveBeenCalled();
+      expect(cache.del).not.toHaveBeenCalled();
+      expect(auditLog.log).not.toHaveBeenCalled();
     });
   });
 

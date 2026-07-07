@@ -7,11 +7,13 @@ const {
   mockFoldersGet,
   mockTestCasesListByFolder,
   mockUseAppStore,
+  mockFolderDetailProps,
 } = vi.hoisted(() => ({
   mockRouterPush: vi.fn(),
   mockFoldersGet: vi.fn(),
   mockTestCasesListByFolder: vi.fn(),
   mockUseAppStore: vi.fn(),
+  mockFolderDetailProps: vi.fn(),
 }));
 
 vi.mock('next/navigation', () => ({
@@ -40,19 +42,25 @@ vi.mock('@/components/ui/Spinner', () => ({
 }));
 
 vi.mock('@/components/folders/FolderDetail', () => ({
-  default: ({ folder, testCases, projectId }: any) => (
+  default: (props: any) => {
+    mockFolderDetailProps(props);
+    const { folder, testCases, projectId, onFolderDeleted } = props;
+    return (
     <div data-testid="folder-detail">
       <span>{folder.name}</span>
       <span>{testCases.length} test cases</span>
       <span>project {projectId}</span>
+      <button type="button" onClick={() => onFolderDeleted(folder)}>Delete folder</button>
     </div>
-  ),
+    );
+  },
 }));
 
-function makeFolder(overrides: Partial<{ id: number; name: string }> = {}) {
+function makeFolder(overrides: Partial<{ id: number; name: string; parent: any }> = {}) {
   return {
     id: 10,
     name: 'Smoke Tests',
+    parent: undefined,
     ...overrides,
   } as any;
 }
@@ -115,6 +123,26 @@ describe('FolderDetailPage', () => {
       render(<FolderDetailPage />);
       await screen.findByTestId('folder-detail');
       fireEvent.click(screen.getByText('← Test Cases'));
+      expect(mockRouterPush).toHaveBeenCalledWith('/projects/1/test-cases');
+    });
+
+    it('redirects to the parent folder after deleting a nested folder', async () => {
+      mockFoldersGet.mockResolvedValue({ data: makeFolder({ parent: { id: 7, name: 'Parent Folder' } }) });
+
+      render(<FolderDetailPage />);
+      await screen.findByTestId('folder-detail');
+
+      fireEvent.click(screen.getByText('Delete folder'));
+
+      expect(mockRouterPush).toHaveBeenCalledWith('/projects/1/folders/7');
+    });
+
+    it('redirects to test cases after deleting a root folder', async () => {
+      render(<FolderDetailPage />);
+      await screen.findByTestId('folder-detail');
+
+      fireEvent.click(screen.getByText('Delete folder'));
+
       expect(mockRouterPush).toHaveBeenCalledWith('/projects/1/test-cases');
     });
   });

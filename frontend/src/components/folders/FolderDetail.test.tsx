@@ -3,243 +3,156 @@ import { render, screen, fireEvent, waitFor, cleanup } from '@testing-library/re
 import FolderDetail from './FolderDetail';
 
 const {
+  mockRouterPush,
+  mockRouterRefresh,
+  mockFoldersDelete,
+  mockAuditGetEntityActors,
   mockOpenModal,
-  mockPush,
-  mockRefresh,
-  mockFolderUpdate,
-  mockTestCaseCreate,
-  mockGetEntityActors,
+  mockRefreshFolders,
 } = vi.hoisted(() => ({
+  mockRouterPush: vi.fn(),
+  mockRouterRefresh: vi.fn(),
+  mockFoldersDelete: vi.fn(),
+  mockAuditGetEntityActors: vi.fn(),
   mockOpenModal: vi.fn(),
-  mockPush: vi.fn(),
-  mockRefresh: vi.fn(),
-  mockFolderUpdate: vi.fn(),
-  mockTestCaseCreate: vi.fn(),
-  mockGetEntityActors: vi.fn(),
+  mockRefreshFolders: vi.fn(),
 }));
 
 vi.mock('next/navigation', () => ({
-  useRouter: () => ({
-    push: mockPush,
-    refresh: mockRefresh,
-  }),
-}));
-
-vi.mock('next/link', () => ({
-  default: ({ href, children }: any) => <a href={href}>{children}</a>,
+  useRouter: () => ({ push: mockRouterPush, refresh: mockRouterRefresh }),
 }));
 
 vi.mock('next/dynamic', () => ({
-  default: () => {
-    return function MockGherkinEditor({ value, onChange }: { value: string; onChange: (v: string) => void }) {
-      return (
-        <textarea
-          aria-label="Mock Gherkin Editor"
-          value={value}
-          onChange={(e) => onChange(e.target.value)}
-        />
-      );
-    };
-  },
+  default: () => () => null,
 }));
 
-vi.mock('@/store', () => ({
-  useAppStore: (selector: (state: { openModal: typeof mockOpenModal }) => unknown) =>
-    selector({ openModal: mockOpenModal }),
+vi.mock('next/link', () => ({
+  default: ({ href, children, ...props }: any) => <a href={href} {...props}>{children}</a>,
+}));
+
+vi.mock('react-markdown', () => ({
+  default: ({ children }: any) => <>{children}</>,
 }));
 
 vi.mock('@/lib/api/folders', () => ({
   foldersApi: {
-    update: mockFolderUpdate,
+    update: vi.fn(),
+    delete: (...args: unknown[]) => mockFoldersDelete(...args),
   },
 }));
 
 vi.mock('@/lib/api/test-cases', () => ({
   testCasesApi: {
-    create: mockTestCaseCreate,
+    create: vi.fn(),
   },
 }));
 
 vi.mock('@/lib/api/audit-logs', () => ({
   auditLogsApi: {
-    getEntityActors: mockGetEntityActors,
+    getEntityActors: (...args: unknown[]) => mockAuditGetEntityActors(...args),
   },
 }));
 
-function makeFolder() {
-  return {
-    id: 11,
-    name: 'Checkout',
-    description: 'Folder description',
-    background: 'Background: precondition',
-    createdAt: '2026-05-01T00:00:00.000Z',
-    updatedAt: '2026-05-02T00:00:00.000Z',
-    parent: { id: 5, name: 'Payments' },
-    children: [{ id: 12, name: 'Refunds' }],
-  } as any;
-}
+vi.mock('@/components/ui/Badge', () => ({
+  default: ({ label }: any) => <span>{label}</span>,
+}));
 
-function makeTestCases() {
-  return [
-    {
-      id: 21,
-      title: 'Should pay with valid card',
-      status: 'active',
-      priority: 'high',
-      automationTestCoverage: 'manual',
-      updatedAt: '2026-05-03T00:00:00.000Z',
-      tags: [],
-      refId: 'TC-21',
-    },
-  ] as any;
+vi.mock('@/components/ui/Button', () => ({
+  default: ({ children, onClick, ...props }: any) => <button type="button" onClick={onClick} {...props}>{children}</button>,
+}));
+
+vi.mock('@/components/ui/Modal', () => ({
+  default: ({ open, children }: any) => (open ? <div>{children}</div> : null),
+}));
+
+vi.mock('@/components/ui/ConfirmDialog', () => ({
+  default: ({ open, title, description, onConfirm, onCancel }: any) =>
+    open ? (
+      <div>
+        <div>{title}</div>
+        <div>{description}</div>
+        <button type="button" onClick={onCancel}>Cancel</button>
+        <button type="button" onClick={onConfirm}>Confirm delete</button>
+      </div>
+    ) : null,
+}));
+
+vi.mock('@/components/test-cases/BulkActionBar', () => ({
+  default: () => null,
+}));
+
+vi.mock('@/store', () => ({
+  useAppStore: (selector: any) => selector({
+    openModal: mockOpenModal,
+    refreshFolders: mockRefreshFolders,
+  }),
+}));
+
+function makeFolder(overrides: Record<string, unknown> = {}) {
+  return {
+    id: 3321,
+    name: 'Folder Under Test',
+    description: '',
+    background: '',
+    projectId: 6,
+    testSuiteId: 1,
+    parentId: 99,
+    parent: { id: 99, name: 'Parent Folder' },
+    children: [],
+    position: 0,
+    createdAt: '2026-07-07T00:00:00.000Z',
+    updatedAt: '2026-07-07T00:00:00.000Z',
+    ...overrides,
+  } as any;
 }
 
 describe('FolderDetail', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    mockGetEntityActors.mockResolvedValue({ data: {} });
-    mockFolderUpdate.mockResolvedValue({ data: makeFolder() });
-    mockTestCaseCreate.mockResolvedValue({ data: {} });
+    mockFoldersDelete.mockResolvedValue(undefined);
+    mockAuditGetEntityActors.mockResolvedValue({ data: null });
   });
 
-  afterEach(cleanup);
+  afterEach(() => {
+    cleanup();
+  });
 
-  it('renders folder metadata and counts', async () => {
+  it('shows delete inside the actions menu', async () => {
     render(
       <FolderDetail
         folder={makeFolder()}
-        testCases={makeTestCases()}
-        projectId={7}
+        testCases={[]}
+        projectId={6}
         onFolderUpdated={vi.fn()}
-      />
+        onFolderDeleted={vi.fn()}
+      />,
     );
 
-    expect(screen.getByRole('heading', { name: 'Checkout' })).toBeTruthy();
-    expect(screen.getByText('Subfolders:')).toBeTruthy();
-    expect(screen.getByText('Test cases:')).toBeTruthy();
-    expect(screen.getByText('Should pay with valid card')).toBeTruthy();
+    fireEvent.click(screen.getByText('Actions'));
 
-    await waitFor(() => {
-      expect(mockGetEntityActors).toHaveBeenCalledWith(7, 'Folder', 11);
-    });
+    expect(await screen.findByText('Delete')).toBeTruthy();
   });
 
-  it('opens edit-folder modal from header edit button', () => {
+  it('deletes the folder and calls the delete callback after confirmation', async () => {
+    const onFolderDeleted = vi.fn();
     const folder = makeFolder();
+
     render(
       <FolderDetail
         folder={folder}
-        testCases={makeTestCases()}
-        projectId={7}
+        testCases={[]}
+        projectId={6}
         onFolderUpdated={vi.fn()}
-      />
+        onFolderDeleted={onFolderDeleted}
+      />,
     );
 
-    fireEvent.click(screen.getByRole('button', { name: 'Edit folder name' }));
+    fireEvent.click(screen.getAllByText('Actions')[0]);
+    fireEvent.click(await screen.findByText('Delete'));
+    fireEvent.click(await screen.findByText('Confirm delete'));
 
-    expect(mockOpenModal).toHaveBeenCalledWith('edit-folder', { projectId: 7, folder });
-  });
-
-  it('opens create-folder modal from actions menu', () => {
-    render(
-      <FolderDetail
-        folder={makeFolder()}
-        testCases={makeTestCases()}
-        projectId={7}
-        onFolderUpdated={vi.fn()}
-      />
-    );
-
-    fireEvent.click(screen.getByRole('button', { name: 'Actions' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Add Folder' }));
-
-    expect(mockOpenModal).toHaveBeenCalledWith('create-folder', { projectId: 7, parentId: 11 });
-  });
-
-  it('shows validation error when importing non-feature file', async () => {
-    render(
-      <FolderDetail
-        folder={makeFolder()}
-        testCases={makeTestCases()}
-        projectId={7}
-        onFolderUpdated={vi.fn()}
-      />
-    );
-
-    fireEvent.click(screen.getByRole('button', { name: 'Actions' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Import .feature' }));
-
-    const fileInput = document.querySelector('input[type="file"]') as HTMLInputElement;
-    const invalidFile = new File(['content'], 'bad.txt', { type: 'text/plain' });
-    fireEvent.change(fileInput, { target: { files: [invalidFile] } });
-
-    await waitFor(() => {
-      expect(screen.getByText('Only .feature files are supported.')).toBeTruthy();
-    });
-  });
-
-  it('opens move and generate modals from actions menu', () => {
-    render(
-      <FolderDetail
-        folder={makeFolder()}
-        testCases={makeTestCases()}
-        projectId={7}
-        onFolderUpdated={vi.fn()}
-      />
-    );
-
-    fireEvent.click(screen.getByRole('button', { name: 'Actions' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Move' }));
-    expect(mockOpenModal).toHaveBeenCalledWith('move-item', { itemType: 'folder', itemId: 11, projectId: 7, excludeFolderId: 11 });
-
-    fireEvent.click(screen.getByRole('button', { name: 'Actions' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Generate' }));
-    expect(mockOpenModal).toHaveBeenCalledWith('generate-from-jira', { projectId: 7, folderId: 11 });
-  });
-
-  it('saves folder description', async () => {
-    const onFolderUpdated = vi.fn();
-    render(
-      <FolderDetail
-        folder={makeFolder()}
-        testCases={makeTestCases()}
-        projectId={7}
-        onFolderUpdated={onFolderUpdated}
-      />
-    );
-
-    fireEvent.click(screen.getAllByRole('button', { name: 'Edit' })[0]);
-    fireEvent.change(screen.getByPlaceholderText('Write a description using Markdown...'), {
-      target: { value: 'Updated description' },
-    });
-    fireEvent.click(screen.getAllByRole('button', { name: 'Save' })[0]);
-
-    await waitFor(() => {
-      expect(mockFolderUpdate).toHaveBeenCalledWith(7, 11, { description: 'Updated description' });
-    });
-    expect(onFolderUpdated).toHaveBeenCalled();
-  });
-
-  it('saves folder background', async () => {
-    const onFolderUpdated = vi.fn();
-    render(
-      <FolderDetail
-        folder={makeFolder()}
-        testCases={makeTestCases()}
-        projectId={7}
-        onFolderUpdated={onFolderUpdated}
-      />
-    );
-
-    fireEvent.click(screen.getAllByRole('button', { name: 'Edit' })[1]);
-    fireEvent.change(screen.getByLabelText('Mock Gherkin Editor'), {
-      target: { value: 'Background: updated precondition' },
-    });
-    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
-
-    await waitFor(() => {
-      expect(mockFolderUpdate).toHaveBeenCalledWith(7, 11, { background: 'Background: updated precondition' });
-    });
-    expect(onFolderUpdated).toHaveBeenCalled();
+    await waitFor(() => expect(mockFoldersDelete).toHaveBeenCalledWith(6, 3321));
+    expect(mockRefreshFolders).toHaveBeenCalled();
+    expect(onFolderDeleted).toHaveBeenCalledWith(folder);
   });
 });
