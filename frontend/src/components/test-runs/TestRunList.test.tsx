@@ -92,6 +92,65 @@ describe('TestRunList', () => {
     expect(screen.getByText('No test cases')).toBeTruthy();
   });
 
+  it('expands Scenario Outline rows when computing run progress', () => {
+    const twoRowOutline = [
+      'Scenario Outline: feed',
+      '  Given I feed <food>',
+      '  Examples:',
+      '  | food |',
+      '  | apple |',
+      '  | banana |',
+    ].join('\n');
+    const run = createRun({
+      items: [
+        {
+          executionStatus: 'not_executed',
+          snapshotSteps: { rawContent: twoRowOutline },
+          outlineExecutionStatuses: [
+            { row: 0, status: 'not_executed' },
+            { row: 1, status: 'not_executed' },
+          ],
+        },
+        { executionStatus: 'passed' },
+      ],
+    });
+    render(<TestRunList runs={[run]} projectId={7} onDelete={vi.fn()} />);
+
+    // 2 outline rows + 1 plain = 3 total scenarios; 1 executed (the plain one).
+    expect(screen.getByText('1/3 executed')).toBeTruthy();
+    expect(screen.getByText('1 passed')).toBeTruthy();
+  });
+
+  it('counts each outline row individually when counting executed by status', () => {
+    const twoRowOutline = [
+      'Scenario Outline: feed',
+      '  Given I feed <food>',
+      '  Examples:',
+      '  | food |',
+      '  | apple |',
+      '  | banana |',
+    ].join('\n');
+    const run = createRun({
+      items: [
+        {
+          executionStatus: 'in_progress',
+          snapshotSteps: { rawContent: twoRowOutline },
+          outlineExecutionStatuses: [
+            { row: 0, status: 'passed' },
+            { row: 1, status: 'failed' },
+          ],
+        },
+        { executionStatus: 'passed' },
+      ],
+    });
+    render(<TestRunList runs={[run]} projectId={7} onDelete={vi.fn()} />);
+
+    // 3 scenarios total: 2 outline rows + 1 plain; all executed.
+    expect(screen.getByText('3/3 executed')).toBeTruthy();
+    expect(screen.getByText('2 passed')).toBeTruthy();
+    expect(screen.getByText('1 failed')).toBeTruthy();
+  });
+
   it('renders created date footer', () => {
     render(<TestRunList runs={[createRun()]} projectId={7} onDelete={vi.fn()} />);
     expect(screen.getByText(/Created/)).toBeTruthy();
