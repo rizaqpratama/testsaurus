@@ -335,6 +335,46 @@ describe('CucumberImportService', () => {
     expect(testCasesService.create).toHaveBeenCalledTimes(1);
   });
 
+  it('deduplicates duplicate cucumber tag keys before creating metadata', async () => {
+    testSuiteRepo.findOne.mockResolvedValue({ id: 4, projectId: 10 });
+    folderRepo.find.mockResolvedValue([]);
+    folderRepo.save.mockImplementation((f) => Promise.resolve({ ...f, id: f.id ?? 401 }));
+
+    await service.importScenarios(10, {
+      cucumberProjectId: 'proj-1',
+      importMode: 'selected-scenarios',
+      testSuiteId: 4,
+      scenarios: [
+        scenario('scn-dup-tags', {
+          tags: [
+            { id: 'tag-1', key: 'priority', value: 'high' },
+            { id: 'tag-2', key: 'priority', value: 'low' },
+            { id: 'tag-3', key: 'component', value: 'checkout' },
+            { id: 'tag-4', key: 'component', value: 'payments' },
+          ],
+        }),
+      ],
+      scenarioFolderPaths: {
+        'scn-dup-tags': ['Folder'],
+      },
+    } as any, actor);
+
+    expect(testCasesService.create).toHaveBeenCalledTimes(1);
+    expect(testCasesService.create).toHaveBeenCalledWith(
+      expect.any(Number),
+      expect.objectContaining({
+        metadata: [
+          { key: 'cucumberStudioId', value: 'scn-dup-tags' },
+          { key: 'cucumberStudioProjectId', value: 'proj-1' },
+          { key: 'cucumberStudioFolder', value: 'Folder' },
+          { key: 'cucumber_tag_priority', value: 'high' },
+          { key: 'cucumber_tag_component', value: 'checkout' },
+        ],
+      }),
+      actor,
+    );
+  });
+
   it('creates test cases in project root when leafFolder is null', async () => {
     testSuiteRepo.findOne.mockResolvedValue({ id: 4, projectId: 10 });
     folderRepo.findOne.mockResolvedValue(null);

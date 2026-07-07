@@ -1229,12 +1229,12 @@ export class CucumberImportService {
   ): Promise<void> {
     const scenarioTags = scenario.tags?.length ? scenario.tags : (hydratedTags.get(scenario.id) ?? []);
     const automationTestCoverage = this.mapCoverageTagToAutomationStatus(scenarioTags);
-    const metadata = [
+    const metadata = this.deduplicateMetadataByKey([
       { key: 'cucumberStudioId', value: scenario.id },
       { key: 'cucumberStudioProjectId', value: cucumberProjectId },
       ...(scenario.folderName ? [{ key: 'cucumberStudioFolder', value: scenario.folderName }] : []),
       ...scenarioTags.map((tag) => ({ key: `cucumber_tag_${tag.key}`, value: tag.value })),
-    ];
+    ]);
 
     if (targetFolderId !== null) {
       await this.testCasesService.create(targetFolderId, {
@@ -1258,6 +1258,19 @@ export class CucumberImportService {
 
     result.imported++;
     result.testCasesImported++;
+  }
+
+  private deduplicateMetadataByKey(metadata: Array<{ key: string; value: string }>): Array<{ key: string; value: string }> {
+    const seen = new Set<string>();
+    const deduped: Array<{ key: string; value: string }> = [];
+
+    for (const item of metadata) {
+      if (seen.has(item.key)) continue;
+      seen.add(item.key);
+      deduped.push(item);
+    }
+
+    return deduped;
   }
 
   private async hydrateScenarioTags(
