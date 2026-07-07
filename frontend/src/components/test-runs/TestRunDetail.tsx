@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useRef, useCallback, useEffect } from 'react';
+import { useState, useRef, useCallback, useEffect, useMemo } from 'react';
 import {
   Circle,
   CheckCircle2,
@@ -14,7 +14,7 @@ import { testRunsApi } from '@/lib/api/test-runs';
 import { testCasesApi } from '@/lib/api/test-cases';
 import { usersApi } from '@/lib/api/users';
 import type { ProjectMember } from '@/lib/api/users';
-import { parseSteps, parseStepsWithTables, colorizeStep, compileScenarioOutline, expandEmbeddedCalls } from '@/lib/gherkin';
+import { parseSteps, parseStepsWithTables, colorizeStep, compileScenarioOutline, expandEmbeddedCalls, summarizeItemsExpanded } from '@/lib/gherkin';
 import type { ExpandedStep } from '@/lib/gherkin';
 import Button from '@/components/ui/Button';
 import Spinner from '@/components/ui/Spinner';
@@ -30,6 +30,8 @@ const BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001/api/v
 
 const EXEC_STATUS_ICONS: Record<ExecutionStatus, React.ComponentType<{ className?: string }>> = {
   not_executed: Circle,
+  in_progress: ArrowRight,
+  completed: CheckCircle2,
   passed: CheckCircle2,
   failed: XCircle,
   skipped: ArrowRight,
@@ -39,12 +41,24 @@ const EXEC_STATUS_ICONS: Record<ExecutionStatus, React.ComponentType<{ className
 
 const EXEC_OPTIONS: { value: ExecutionStatus; label: string; color: string }[] = [
   { value: 'not_executed', label: 'Not Executed', color: 'bg-[var(--surface-400)] text-[var(--muted-foreground)]' },
+  { value: 'in_progress', label: 'In Progress', color: 'bg-[var(--thinking)]/30 text-[var(--thinking)]' },
+  { value: 'completed', label: 'Completed', color: 'bg-emerald-500/20 text-emerald-700 dark:text-emerald-300' },
   { value: 'passed', label: 'Passed', color: 'bg-[var(--chart-2)]/20 text-[var(--chart-2)]' },
   { value: 'failed', label: 'Failed', color: 'bg-[var(--destructive)]/20 text-[var(--destructive)]' },
   { value: 'skipped', label: 'Skipped', color: 'bg-[var(--gold)]/20 text-[var(--gold)]' },
   { value: 'error', label: 'Error', color: 'bg-[var(--thinking)]/30 text-[var(--thinking)]' },
   { value: 'other', label: 'Other', color: 'bg-[var(--chart-3)]/20 text-[var(--chart-3)]' },
 ];
+
+// Aggregate-only statuses that are reserved for the Scenario Outline parent and
+// must not appear in the per-sub-scenario dropdown or on plain (non-outline)
+// items. They are auto-computed by the backend from the per-row statuses.
+const AGGREGATE_STATUSES: ReadonlySet<ExecutionStatus> = new Set(['in_progress', 'completed']);
+
+// Options for sub-scenarios (per-row dropdown) and for plain (non-outline) items.
+const SUB_SCENARIO_EXEC_OPTIONS: { value: ExecutionStatus; label: string; color: string }[] = EXEC_OPTIONS.filter(
+  (o) => !AGGREGATE_STATUSES.has(o.value),
+);
 
 const RUN_STATUS_OPTIONS: { value: TestRunStatus; label: string }[] = [
   { value: 'created', label: 'Created' },
@@ -490,9 +504,9 @@ export function ItemRow({ runId, item, onUpdate, onDelete, embeddedMap, defaultE
   const hasSnapshotStepsList = item.snapshotStepsList && item.snapshotStepsList.length > 0;
   const snapshotStepsList = (item.snapshotStepsList ?? []) as SnapshotStep[];
 
-  const snapshotContent = !hasSnapshotStepsList ? extractSnapshotContent(item.snapshotSteps) : '';
-  const fallbackContent = snapshotContent || tc?.content || '';
-  const displayContent = hasSnapshotStepsList ? '' : fallbackContent;
+  const rawContent = extractSnapshotContent(item.snapshotSteps) || tc?.content || '';
+  const snapshotContent = !hasSnapshotStepsList ? rawContent : '';
+  const displayContent = hasSnapshotStepsList ? '' : snapshotContent;
 
   const folder = tc?.folder;
   const bg = nearestBackground(folder ?? undefined);
@@ -502,19 +516,77 @@ export function ItemRow({ runId, item, onUpdate, onDelete, embeddedMap, defaultE
     ? snapshotStepsList.map((s) => ({ text: s.text, table: s.table, docString: s.docString }))
     : [];
   const parsedStepsFromContent = displayContent ? parseStepsWithTables(displayContent) : [];
-  const compiledOutline = displayContent ? compileScenarioOutline(displayContent) : null;
+  // Detect scenario outline from raw content even when snapshotStepsList is
+  // present (which would otherwise leave displayContent empty).
+  const compiledOutline = rawContent ? compileScenarioOutline(rawContent) : null;
   const expandedScenarioSteps: ExpandedStep[] = compiledOutline
     ? []
     : expandEmbeddedCalls(hasSnapshotStepsList ? parsedStepsFromList : parsedStepsFromContent, embeddedMap);
   const allStepCount = compiledOutline ? 0 : bgSteps.length + expandedScenarioSteps.length;
 
-  const [selectedOutlineRow, setSelectedOutlineRow] = useState(0);
-  const rawOutlineRowSteps = compiledOutline ? compiledOutline[selectedOutlineRow]?.steps ?? [] : [];
-  const expandedOutlineRowSteps: ExpandedStep[] = expandEmbeddedCalls(parseStepsWithTables(rawOutlineRowSteps.join('\n')), embeddedMap);
-  const outlineStepCount = compiledOutline ? bgSteps.length + expandedOutlineRowSteps.length : 0;
-  const totalSteps = compiledOutline ? outlineStepCount : allStepCount;
+  const [expandedOutlineRows, setExpandedOutlineRows] = useState<Set<number>>(new Set());
 
   const stepStatuses = parseStepStatuses(item.stepStatuses);
+  const outlineExecutionStatuses: { row: number; status: ExecutionStatus }[] = useMemo(() => {
+    if (!Array.isArray(item.outlineExecutionStatuses)) return [];
+    return item.outlineExecutionStatuses
+      .filter((e) => e && typeof e.row === 'number' && typeof e.status === 'string')
+      .map((e) => ({ row: e.row, status: e.status as ExecutionStatus }));
+  }, [item.outlineExecutionStatuses]);
+
+  const expandedOutlineRowsData: ExpandedStep[][] = useMemo(() => {
+    if (!compiledOutline) return [];
+    return compiledOutline.map((row) => expandEmbeddedCalls(parseStepsWithTables(row.steps.join('\n')), embeddedMap));
+  }, [compiledOutline, embeddedMap]);
+  const outlineStepCountPerRow = compiledOutline ? bgSteps.length + (expandedOutlineRowsData[0]?.length ?? 0) : 0;
+  const totalSteps = compiledOutline ? outlineStepCountPerRow * compiledOutline.length : allStepCount;
+
+  const getRowStepStatuses = (rowIdx: number): StepStatus[] => {
+    if (!compiledOutline) return stepStatuses.filter((s) => s.outlineRow === undefined);
+    return stepStatuses.filter((s) => s.outlineRow === rowIdx);
+  };
+  const getRowOverallStatus = (rowIdx: number): ExecutionStatus => {
+    if (!compiledOutline) return item.executionStatus;
+    // Source of truth: per-row outlineExecutionStatuses when present.
+    const explicit = outlineExecutionStatuses.find((e) => e.row === rowIdx);
+    if (explicit) return explicit.status;
+    // Fall back to deriving from per-row step statuses if the user has been
+    // recording individual step results for this row.
+    const rowStepEntries = getRowStepStatuses(rowIdx);
+    if (rowStepEntries.length > 0) {
+      const rowSteps = expandedOutlineRowsData[rowIdx] ?? [];
+      return deriveOverallStatus(rowStepEntries, bgSteps.length + rowSteps.length);
+    }
+    // Last resort: item-level executionStatus (list-view fallback).
+    return item.executionStatus;
+  };
+  const getRowDoneCount = (rowIdx: number): number => {
+    if (!compiledOutline) {
+      return stepStatuses.filter((s) => s.outlineRow === undefined && s.status !== 'not_executed').length;
+    }
+    const rowStatus = getRowOverallStatus(rowIdx);
+    if (rowStatus === 'not_executed') return 0;
+    const stepDone = stepStatuses.filter((s) => s.outlineRow === rowIdx && s.status !== 'not_executed').length;
+    return Math.max(stepDone, 1);
+  };
+  const toggleOutlineRow = (rowIdx: number) => {
+    setExpandedOutlineRows((prev) => {
+      const next = new Set(prev);
+      if (next.has(rowIdx)) next.delete(rowIdx);
+      else next.add(rowIdx);
+      return next;
+    });
+  };
+  const expandAllOutlineRows = () => {
+    if (!compiledOutline) return;
+    setExpandedOutlineRows(new Set(compiledOutline.map((_, i) => i)));
+  };
+  const collapseAllOutlineRows = () => setExpandedOutlineRows(new Set());
+  const allOutlineRowsExpanded = !!compiledOutline && expandedOutlineRows.size === compiledOutline.length;
+
+  const doneCount = compiledOutline
+    ? compiledOutline.filter((_, i) => getRowOverallStatus(i) !== 'not_executed').length
+    : stepStatuses.filter((s) => s.outlineRow === undefined && s.status !== 'not_executed').length;
 
   const getStepStatus = (index: number, outlineRow?: number): StepExecutionStatus => {
     const entry = outlineRow !== undefined
@@ -522,10 +594,6 @@ export function ItemRow({ runId, item, onUpdate, onDelete, embeddedMap, defaultE
       : stepStatuses.find((s) => s.index === index && s.outlineRow === undefined);
     return entry?.status ?? 'not_executed';
   };
-
-  const doneCount = compiledOutline
-    ? stepStatuses.filter((s) => s.outlineRow === selectedOutlineRow && s.status !== 'not_executed').length
-    : stepStatuses.filter((s) => s.outlineRow === undefined && s.status !== 'not_executed').length;
 
   const handleStepStatus = async (index: number, clicked: StepExecutionStatus, outlineRow?: number) => {
     const current = getStepStatus(index, outlineRow);
@@ -540,14 +608,10 @@ export function ItemRow({ runId, item, onUpdate, onDelete, embeddedMap, defaultE
       updated.push(outlineRow !== undefined ? { index, status: newStatus, outlineRow } : { index, status: newStatus });
     }
 
-    const stepsForStatus = compiledOutline ? expandedOutlineRowSteps : expandedScenarioSteps;
-    const overallStatus = deriveOverallStatus(
-      outlineRow !== undefined ? updated.filter((s) => s.outlineRow === outlineRow) : updated.filter((s) => s.outlineRow === undefined),
-      bgSteps.length + stepsForStatus.length,
-    );
-
     try {
-      const res = await testRunsApi.updateItem(runId, item.id, { stepStatuses: updated, executionStatus: overallStatus });
+      // Send only `stepStatuses` and let the backend auto-compute the parent
+      // (Scenario Outline) status from the per-row sub-scenario statuses.
+      const res = await testRunsApi.updateItem(runId, item.id, { stepStatuses: updated });
       onUpdate(item.id, {
         itemPatch: res.data.item,
         runPatch: {
@@ -560,11 +624,80 @@ export function ItemRow({ runId, item, onUpdate, onDelete, embeddedMap, defaultE
     } catch {}
   };
 
-  const handleStatusChange = async (status: ExecutionStatus) => {
-    const prevStatus = item.executionStatus;
-    onUpdate(item.id, { itemPatch: { executionStatus: status } });
+  const handleRowStatusChange = async (rowIdx: number, status: ExecutionStatus) => {
+    if (!compiledOutline) return;
+    const rowCount = compiledOutline.length;
+    const map = new Map<number, ExecutionStatus>();
+    for (const entry of outlineExecutionStatuses) map.set(entry.row, entry.status);
+    for (let i = 0; i < rowCount; i++) {
+      if (!map.has(i)) map.set(i, item.executionStatus);
+    }
+    map.set(rowIdx, status);
+    const nextOutlineStatuses = Array.from(map.entries())
+      .sort((a, b) => a[0] - b[0])
+      .map(([row, s]) => {
+        const entry: { row: number; status: ExecutionStatus; name?: string } = { row, status: s };
+        const title = compiledOutline[row]?.title;
+        if (title) entry.name = title;
+        return entry;
+      });
+
+    const prevItem = item.executionStatus;
+    const prevRowStatuses = item.outlineExecutionStatuses ?? null;
+    onUpdate(item.id, {
+      itemPatch: {
+        outlineExecutionStatuses: nextOutlineStatuses,
+      },
+    });
     try {
-      const res = await testRunsApi.updateItem(runId, item.id, { executionStatus: status });
+      // Send only `outlineExecutionStatuses` and let the backend auto-compute
+      // the parent (executionStatus) from the per-row statuses:
+      //   - all not_executed                          → no change
+      //   - some touched, some not                    → in_progress
+      //   - all touched, all same status              → that status
+      //   - all touched, mixed (e.g. passed + failed) → completed
+      const res = await testRunsApi.updateItem(runId, item.id, {
+        outlineExecutionStatuses: nextOutlineStatuses,
+      });
+      onUpdate(item.id, {
+        itemPatch: res.data.item,
+        runPatch: {
+          status: res.data.run.status,
+          startedAt: res.data.run.startedAt,
+          finishedAt: res.data.run.finishedAt,
+        },
+        summary: res.data.run.summary,
+      });
+    } catch {
+      onUpdate(item.id, {
+        itemPatch: { executionStatus: prevItem, outlineExecutionStatuses: prevRowStatuses },
+      });
+    }
+  };
+
+const handleStatusChange = async (status: ExecutionStatus) => {
+    const prevStatus = item.executionStatus;
+    const isOutline = !!compiledOutline && compiledOutline.length > 1;
+    // Aggregate-only statuses (In progress, Completed) are reserved for the
+    // Scenario Outline parent. Don't propagate them to sub-scenarios.
+    const isAggregate = AGGREGATE_STATUSES.has(status);
+    const nextOutlineStatuses = isOutline && !isAggregate
+      ? (compiledOutline ?? []).map((_, i) => ({ row: i, status }))
+      : null;
+
+    onUpdate(item.id, {
+      itemPatch: {
+        executionStatus: status,
+        ...(nextOutlineStatuses ? { outlineExecutionStatuses: nextOutlineStatuses } : {}),
+      },
+    });
+    try {
+      const res = await testRunsApi.updateItem(runId, item.id, {
+        executionStatus: status,
+        ...(nextOutlineStatuses
+          ? { applyToAllOutlineRows: true, outlineExecutionStatuses: nextOutlineStatuses }
+          : {}),
+      });
       onUpdate(item.id, {
         itemPatch: res.data.item,
         runPatch: {
@@ -742,7 +875,9 @@ export function ItemRow({ runId, item, onUpdate, onDelete, embeddedMap, defaultE
         )}
         {totalSteps > 0 && (
           <span className="hidden sm:inline text-xs text-[var(--muted-foreground)] shrink-0">
-            {doneCount}/{totalSteps} steps
+            {compiledOutline
+              ? `${doneCount}/${compiledOutline.length} scenarios`
+              : `${doneCount}/${totalSteps} steps`}
           </span>
         )}
 
@@ -755,7 +890,7 @@ export function ItemRow({ runId, item, onUpdate, onDelete, embeddedMap, defaultE
 
         <StatusDropdown
           value={item.executionStatus}
-          options={EXEC_OPTIONS.map((opt) => ({
+          options={(!!compiledOutline && compiledOutline.length > 1 ? EXEC_OPTIONS : SUB_SCENARIO_EXEC_OPTIONS).map((opt) => ({
             ...opt,
             icon: EXEC_STATUS_ICONS[opt.value],
           }))}
@@ -842,54 +977,152 @@ export function ItemRow({ runId, item, onUpdate, onDelete, embeddedMap, defaultE
           {/* Steps section */}
           {(displayContent || bg || hasSnapshotStepsList) && (
             <div className="space-y-1">
-              {/* Outline row selector */}
-              {compiledOutline && compiledOutline.length > 0 && (
-                <div className="flex items-center gap-1.5 mb-2 flex-wrap">
-                  <span className="text-[var(--title-sm)] font-semibold leading-[1.4] text-[var(--ink)] shrink-0">Row:</span>
-                  {compiledOutline.map((row, i) => (
-                    <button
-                      key={i}
-                      type="button"
-                      onClick={() => setSelectedOutlineRow(i)}
-                      className={`text-xs px-2 py-0.5 rounded-full border transition-colors ${selectedOutlineRow === i ? 'bg-[var(--primary)] text-[var(--primary-foreground)] border-[var(--primary)]' : 'border-[var(--border)] text-[var(--muted-foreground)] hover:border-[var(--ring)]'}`}
-                    >
-                      Row {i + 1}
-                      {Object.keys(row.rowData).length > 0 && (
-                        <span className="ml-1 opacity-60">
-                          {Object.values(row.rowData).slice(0, 2).join(', ')}
-                        </span>
-                      )}
-                    </button>
-                  ))}
+              {/* Collapsible list of expanded scenarios for Scenario Outlines */}
+              {compiledOutline && compiledOutline.length > 0 ? (
+                <div className="space-y-1.5">
+                  <div className="flex items-center gap-2">
+                    <span className="text-[var(--title-sm)] font-semibold leading-[1.4] text-[var(--ink)]">
+                      Scenarios ({compiledOutline.length})
+                    </span>
+                    <span className="flex-1" />
+                    {allOutlineRowsExpanded ? (
+                      <button
+                        type="button"
+                        onClick={collapseAllOutlineRows}
+                        className="text-xs text-[var(--muted-foreground)] hover:text-[var(--foreground)] transition-colors"
+                      >
+                        Collapse all
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={expandAllOutlineRows}
+                        className="text-xs text-[var(--muted-foreground)] hover:text-[var(--foreground)] transition-colors"
+                      >
+                        Expand all
+                      </button>
+                    )}
+                  </div>
+                  <ul className="space-y-1">
+                    {compiledOutline.map((row, rowIdx) => {
+                      const isOpen = expandedOutlineRows.has(rowIdx);
+                      const rowStatus = getRowOverallStatus(rowIdx);
+                      const rowOpt = EXEC_OPTIONS.find((o) => o.value === rowStatus) ?? EXEC_OPTIONS[0];
+                      const RowIcon = EXEC_STATUS_ICONS[rowStatus];
+                      const rowDataEntries = Object.entries(row.rowData);
+                      const rowStepCount = expandedOutlineRowsData[rowIdx]?.length ?? 0;
+                      const rowTotalSteps = bgSteps.length + rowStepCount;
+                      const rowDoneCount = getRowDoneCount(rowIdx);
+                      return (
+                        <li
+                          key={rowIdx}
+                          className="border border-[var(--border)] rounded-md bg-[var(--card)]"
+                        >
+                          <div className="flex items-stretch gap-0 hover:bg-[var(--surface-300)] transition-colors rounded-md">
+                            <button
+                              type="button"
+                              onClick={() => toggleOutlineRow(rowIdx)}
+                              className="flex items-center gap-2 flex-1 min-w-0 text-left px-2 py-1.5 rounded-l-md"
+                              aria-expanded={isOpen}
+                            >
+                              <svg
+                                xmlns="http://www.w3.org/2000/svg"
+                                width="12"
+                                height="12"
+                                viewBox="0 0 24 24"
+                                fill="none"
+                                stroke="currentColor"
+                                strokeWidth="2"
+                                strokeLinecap="round"
+                                strokeLinejoin="round"
+                                className={`shrink-0 transition-transform text-[var(--muted-foreground)] ${isOpen ? 'rotate-90' : ''}`}
+                              >
+                                <polyline points="9 18 15 12 9 6" />
+                              </svg>
+                              <span className="text-xs font-mono text-[var(--muted-foreground)] shrink-0">
+                                #{rowIdx + 1}
+                              </span>
+                              <span className="text-sm text-[var(--foreground)] truncate flex-1 min-w-0" title={row.title}>
+                                {row.title}
+                              </span>
+                              {rowDataEntries.length > 0 && (
+                                <span className="hidden sm:inline text-xs text-[var(--muted-foreground)] truncate max-w-[200px] shrink-0">
+                                  {rowDataEntries
+                                    .slice(0, 3)
+                                    .map(([k, v]) => `${k}=${v}`)
+                                    .join(', ')}
+                                </span>
+                              )}
+                              <span className="hidden sm:inline text-xs text-[var(--muted-foreground)] shrink-0">
+                                {rowDoneCount}/{rowTotalSteps}
+                              </span>
+                            </button>
+                            <div className="flex items-center pr-2">
+                              <StatusDropdown
+                                value={rowOpt.value}
+                                options={SUB_SCENARIO_EXEC_OPTIONS.map((opt) => ({
+                                  ...opt,
+                                  icon: EXEC_STATUS_ICONS[opt.value],
+                                }))}
+                                onChange={(next) => handleRowStatusChange(rowIdx, next)}
+                                triggerClassName={`rounded-full pl-2 pr-1.5 py-0.5 text-xs font-medium cursor-pointer flex items-center gap-1 border border-[var(--border)] ${rowOpt.color}`}
+                                optionClassName={(opt) =>
+                                  `w-full rounded px-2 py-1 text-left text-xs flex items-center gap-1 ${opt.value === rowOpt.value ? opt.color : 'text-[var(--foreground)] hover:bg-[var(--surface-300)]'}`
+                                }
+                              />
+                            </div>
+                          </div>
+                          {isOpen && (
+                            <div className="border-t border-[var(--border)] p-2 space-y-1 bg-[var(--surface-200)]">
+                              {bg && bgSteps.length > 0 && (
+                                <div className="space-y-0.5">
+                                  <p className="text-xs font-medium text-[var(--thinking)] mb-1">
+                                    Background
+                                    <span className="font-normal text-[var(--thinking)]/70 ml-1">· from {bg.folderName}</span>
+                                  </p>
+                                  {renderSteps(bgSteps, 0, true, rowIdx)}
+                                </div>
+                              )}
+                              {(expandedOutlineRowsData[rowIdx]?.length ?? 0) > 0 && (
+                                <div className="space-y-0.5 mt-1">
+                                  <p className="text-xs font-medium text-[var(--muted-foreground)] mb-1">
+                                    Scenario: {row.title}
+                                  </p>
+                                  {renderSteps(
+                                    expandedOutlineRowsData[rowIdx] ?? [],
+                                    bgSteps.length,
+                                    false,
+                                    rowIdx,
+                                  )}
+                                </div>
+                              )}
+                            </div>
+                          )}
+                        </li>
+                      );
+                    })}
+                  </ul>
                 </div>
-              )}
-
-              {/* Background steps */}
-              {bg && bgSteps.length > 0 && (
-                <div className="space-y-0.5">
-                  <p className="text-xs font-medium text-[var(--thinking)] mb-1">
-                    Background
-                    <span className="font-normal text-[var(--thinking)]/70 ml-1">· from {bg.folderName}</span>
-                  </p>
-                  {renderSteps(bgSteps, 0, true, compiledOutline ? selectedOutlineRow : undefined)}
-                </div>
-              )}
-
-              {/* Scenario steps */}
-              {(compiledOutline ? expandedOutlineRowSteps : expandedScenarioSteps).length > 0 && (
-                <div className="space-y-0.5 mt-1">
-                  {compiledOutline && (
-                    <p className="text-xs font-medium text-[var(--muted-foreground)] mb-1">
-                      Scenario: {compiledOutline[selectedOutlineRow]?.title}
-                    </p>
+              ) : (
+                <>
+                  {/* Background steps for non-outline scenarios */}
+                  {bg && bgSteps.length > 0 && (
+                    <div className="space-y-0.5">
+                      <p className="text-xs font-medium text-[var(--thinking)] mb-1">
+                        Background
+                        <span className="font-normal text-[var(--thinking)]/70 ml-1">· from {bg.folderName}</span>
+                      </p>
+                      {renderSteps(bgSteps, 0, true)}
+                    </div>
                   )}
-                  {renderSteps(
-                    compiledOutline ? expandedOutlineRowSteps : expandedScenarioSteps,
-                    bgSteps.length,
-                    false,
-                    compiledOutline ? selectedOutlineRow : undefined,
+
+                  {/* Scenario steps for non-outline scenarios */}
+                  {expandedScenarioSteps.length > 0 && (
+                    <div className="space-y-0.5 mt-1">
+                      {renderSteps(expandedScenarioSteps, bgSteps.length, false)}
+                    </div>
                   )}
-                </div>
+                </>
               )}
             </div>
           )}
@@ -1126,12 +1359,10 @@ export default function TestRunDetail({ run: initialRun }: { run: TestRun }) {
     {} as Record<string, { name: string; items: TestRunItem[] }>,
   );
 
-  const total = run.items.length;
-  const counts = run.items.reduce(
-    (acc, item) => { acc[item.executionStatus] = (acc[item.executionStatus] || 0) + 1; return acc; },
-    {} as Record<string, number>,
-  );
-  const executed = total - (counts.not_executed || 0);
+  // Count each Examples row of a Scenario Outline as its own scenario, so a
+  // run with an outline (2 sub-scenarios) + 1 plain scenario reports `total`
+  // and `executed` as 3, not 2.
+  const { total, executed, counts } = summarizeItemsExpanded(run.items);
   const integrationProvider = getIntegrationProvider(run);
 
   return (
@@ -1254,18 +1485,6 @@ export default function TestRunDetail({ run: initialRun }: { run: TestRun }) {
             + Add test cases
           </Button>
         </div>
-
-        {total > 0 && (
-          <div className="flex h-2 w-full overflow-hidden rounded-full bg-[var(--surface-400)]">
-            {EXEC_OPTIONS.map((opt) =>
-              counts[opt.value] ? (
-                <div key={opt.value}
-                  className={`${opt.color.split(' ')[0].replace('bg-', 'bg-').replace('-100', '-500').replace('/30', '')} transition-all`}
-                  style={{ width: `${(counts[opt.value] / total) * 100}%` }} />
-              ) : null,
-            )}
-          </div>
-        )}
       </div>
 
       {/* Items grouped by folder */}

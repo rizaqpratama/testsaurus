@@ -47,6 +47,8 @@ const EXEC_COLORS: Record<ExecutionStatus, string> = {
   skipped: 'bg-[var(--chart-3)]',
   other: 'bg-[var(--chart-3)]',
   not_executed: 'bg-[var(--surface-500)]',
+  in_progress: 'bg-[var(--thinking)]',
+  completed: 'bg-emerald-500',
 };
 
 function RunProgress({ items }: { items: TestRun['items'] }) {
@@ -78,7 +80,7 @@ function RunProgress({ items }: { items: TestRun['items'] }) {
           counts[status] ? (
             <div
               key={status}
-              className={`${color} transition-all`}
+              className={color}
               style={{ width: `${(counts[status] / total) * 100}%` }}
             />
           ) : null,
