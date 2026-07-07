@@ -4,10 +4,10 @@ import { CACHE_MANAGER, Cache } from '@nestjs/cache-manager';
 import { In, Repository } from 'typeorm';
 import { Folder } from './folder.entity';
 import { TestSuite } from '../test-suites/test-suite.entity';
+import { TestCase } from '../test-cases/test-case.entity';
 import { CreateFolderDto } from './dto/create-folder.dto';
 import { UpdateFolderDto } from './dto/update-folder.dto';
 import { AuditLogService, AuditActor, computeDiff } from '../audit-log/audit-log.service';
-import { TestCase } from '../test-cases/test-case.entity';
 import { TestCaseMetadata } from '../test-cases/test-case-metadata.entity';
 
 function snapshotFolder(f: Folder): Record<string, any> {
@@ -149,26 +149,8 @@ export class FoldersService {
     const before = snapshotFolder(folder);
     const folderId = folder.id;
     const suiteId = folder.testSuiteId;
-
-    const allFolders = await this.repo.find({ where: { projectId } });
-    const childIdsByParent = new Map<number, number[]>();
-    for (const candidate of allFolders) {
-      if (!candidate.parentId) continue;
-      const childIds = childIdsByParent.get(candidate.parentId) ?? [];
-      childIds.push(candidate.id);
-      childIdsByParent.set(candidate.parentId, childIds);
-    }
-
-    const subtreeIds: number[] = [];
-    const stack: number[] = [id];
-    while (stack.length > 0) {
-      const currentId = stack.pop()!;
-      subtreeIds.push(currentId);
-      const childIds = childIdsByParent.get(currentId) ?? [];
-      for (const childId of childIds) {
-        stack.push(childId);
-      }
-    }
+    const descendantIds = await this.collectDescendantFolderIds(projectId, id);
+    const subtreeIds = [id, ...descendantIds];
 
     const testCases = await this.testCaseRepo.find({
       where: { folderId: In(subtreeIds) },
@@ -183,7 +165,7 @@ export class FoldersService {
       await this.testCaseRepo.delete(testCaseIds);
     }
 
-    await this.repo.delete([...subtreeIds].reverse());
+    await this.repo.delete({ id: In(subtreeIds), projectId });
     await this.cache.del(`tree:${projectId}`);
     if (suiteId) {
       await this.cache.del(`tree:${projectId}:${suiteId}`);
@@ -210,5 +192,34 @@ export class FoldersService {
     }
 
     return roots;
+  }
+
+  private async collectDescendantFolderIds(projectId: number, rootId: number): Promise<number[]> {
+    const folders = await this.repo.find({
+      where: { projectId },
+      select: ['id', 'parentId'],
+    });
+    const childrenByParent = new Map<number, number[]>();
+
+    for (const folder of folders) {
+      if (folder.parentId == null) continue;
+      const existing = childrenByParent.get(folder.parentId) ?? [];
+      existing.push(folder.id);
+      childrenByParent.set(folder.parentId, existing);
+    }
+
+    const descendants: number[] = [];
+    const queue = [...(childrenByParent.get(rootId) ?? [])];
+
+    while (queue.length > 0) {
+      const current = queue.shift()!;
+      descendants.push(current);
+      const children = childrenByParent.get(current);
+      if (children?.length) {
+        queue.push(...children);
+      }
+    }
+
+    return descendants;
   }
 }
