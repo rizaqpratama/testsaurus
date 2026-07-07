@@ -38,6 +38,11 @@ interface JsonApiResponse {
   meta?: Record<string, any>;
 }
 
+interface CucumberFolderNode {
+  folder: JsonApiResource;
+  children: CucumberFolderNode[];
+}
+
 interface RawStep {
   action?: string;
   result?: string;
@@ -241,6 +246,67 @@ export class CucumberImportService {
     return Array.isArray(body.data) ? body.data : body.data ? [body.data] : [];
   }
 
+  private getFolderParentId(folder: JsonApiResource): string | null {
+    const parentRel = folder.relationships?.parent?.data;
+    if (parentRel && !Array.isArray(parentRel)) {
+      return parentRel.id;
+    }
+
+    const rawParentId = folder.attributes?.['parent-id']
+      ?? folder.attributes?.parent_id
+      ?? folder.attributes?.parentId
+      ?? null;
+
+    if (typeof rawParentId === 'string') {
+      const trimmed = rawParentId.trim();
+      return trimmed || null;
+    }
+
+    if (typeof rawParentId === 'number') {
+      return String(rawParentId);
+    }
+
+    return null;
+  }
+
+  private buildFolderForest(folders: JsonApiResource[]): CucumberFolderNode[] {
+    const nodes = new Map<string, CucumberFolderNode>();
+
+    for (const folder of folders) {
+      nodes.set(folder.id, { folder, children: [] });
+    }
+
+    const roots: CucumberFolderNode[] = [];
+    for (const folder of folders) {
+      const node = nodes.get(folder.id)!;
+      const parentId = this.getFolderParentId(folder);
+      const parentNode = parentId ? nodes.get(parentId) : undefined;
+
+      if (parentNode) {
+        parentNode.children.push(node);
+      } else {
+        roots.push(node);
+      }
+    }
+
+    return roots;
+  }
+
+  private findFolderNodeById(nodes: CucumberFolderNode[], folderId: string): CucumberFolderNode | null {
+    for (const node of nodes) {
+      if (node.folder.id === folderId) {
+        return node;
+      }
+
+      const childMatch = this.findFolderNodeById(node.children, folderId);
+      if (childMatch) {
+        return childMatch;
+      }
+    }
+
+    return null;
+  }
+
   private async getActionWordsRaw(cucumberProjectId: string, userId?: number): Promise<ActionWordResource[]> {
     const cacheKey = `cucumber:actionwords:raw:${cucumberProjectId}`;
     const hit = await this.cache.get<ActionWordResource[]>(cacheKey);
@@ -291,9 +357,7 @@ export class CucumberImportService {
     const folders = await this.getAllFolders(cucumberProjectId, userId);
     const parentMap = new Map<string, string | null>();
     for (const folder of folders) {
-      const parentRel = folder.relationships?.parent?.data;
-      const parentId = parentRel && !Array.isArray(parentRel) ? parentRel.id : null;
-      parentMap.set(folder.id, parentId);
+      parentMap.set(folder.id, this.getFolderParentId(folder));
     }
 
     await this.cache.set(cacheKey, Array.from(parentMap.entries()), 600_000);
@@ -481,12 +545,10 @@ export class CucumberImportService {
     const items = Array.isArray(body.data) ? body.data : [body.data];
 
     const folders = items.map((item) => {
-      const parentRel = item.relationships?.parent?.data;
-      const parentId = parentRel && !Array.isArray(parentRel) ? parentRel.id : null;
       return {
         id: item.id,
         name: item.attributes?.name ?? '',
-        parentId,
+        parentId: this.getFolderParentId(item),
       };
     });
 
@@ -904,41 +966,32 @@ export class CucumberImportService {
     const allFolders = await this.getAllFolders(body.cucumberProjectId, userId);
 
     const folderMap = new Map<string, JsonApiResource>();
-    const childrenMap = new Map<string, JsonApiResource[]>();
     for (const folder of allFolders) {
       folderMap.set(folder.id, folder);
-      const parentRel = folder.relationships?.parent?.data;
-      const parentId = parentRel && !Array.isArray(parentRel) ? parentRel.id : null;
-      if (parentId) {
-        const siblings = childrenMap.get(parentId) ?? [];
-        siblings.push(folder);
-        childrenMap.set(parentId, siblings);
-      }
     }
+    const forest = this.buildFolderForest(allFolders);
 
-    const sourceFolders: JsonApiResource[] = [];
+    const sourceFolders: CucumberFolderNode[] = [];
     const sourceFolderId = body.sourceFolderId?.trim();
     if (sourceFolderId) {
-      const sourceFolder = folderMap.get(sourceFolderId);
-      if (!sourceFolder) {
+      if (!folderMap.has(sourceFolderId)) {
         throw new NotFoundException(`Source folder ${sourceFolderId} not found`);
       }
-      sourceFolders.push(sourceFolder);
-    } else {
-      for (const folder of allFolders) {
-        const parentRel = folder.relationships?.parent?.data;
-        const parentId = parentRel && !Array.isArray(parentRel) ? parentRel.id : null;
-        if (!parentId) {
-          sourceFolders.push(folder);
-        }
+      const sourceNode = this.findFolderNodeById(forest, sourceFolderId);
+      if (!sourceNode) {
+        throw new NotFoundException(`Source folder ${sourceFolderId} not found`);
       }
+      sourceFolders.push(sourceNode);
+    } else {
+      sourceFolders.push(...forest);
     }
 
     let foldersCreated = 0;
     let foldersReused = 0;
     const folderIdSet = new Set<number>();
 
-    const syncFolder = async (folder: JsonApiResource, parentFolderId: number | null) => {
+    const syncFolder = async (node: CucumberFolderNode, parentFolderId: number | null) => {
+      const folder = node.folder;
       const folderName = folder.attributes?.name ?? '';
       const existing = await this.findExistingFolder(testsaurusProjectId, parentFolderId, folderName);
 
@@ -955,8 +1008,7 @@ export class CucumberImportService {
       }
       folderIdSet.add(targetFolder.id);
 
-      const children = childrenMap.get(folder.id) ?? [];
-      for (const child of children) {
+      for (const child of node.children) {
         await syncFolder(child, targetFolder.id);
       }
     };
@@ -997,43 +1049,30 @@ export class CucumberImportService {
 
     // Build parent-child relationships
     const folderMap = new Map<string, JsonApiResource>();
-    const childrenMap = new Map<string, JsonApiResource[]>();
     for (const folder of allFolders) {
       folderMap.set(folder.id, folder);
-      const parentRel = folder.relationships?.parent?.data;
-      const parentId = parentRel && !Array.isArray(parentRel) ? parentRel.id : null;
-      if (parentId) {
-        const siblings = childrenMap.get(parentId) ?? [];
-        siblings.push(folder);
-        childrenMap.set(parentId, siblings);
-      }
     }
+    const forest = this.buildFolderForest(allFolders);
 
     // Determine source folders: either a single source folder or all root folders
-    const sourceFolders: JsonApiResource[] = [];
+    const sourceFolders: CucumberFolderNode[] = [];
     if (sourceFolderId) {
-      const sourceFolder = folderMap.get(sourceFolderId);
-      if (!sourceFolder) {
+      const sourceNode = this.findFolderNodeById(forest, sourceFolderId);
+      if (!sourceNode) {
         throw new NotFoundException(`Source folder ${sourceFolderId} not found`);
       }
-      sourceFolders.push(sourceFolder);
+      sourceFolders.push(sourceNode);
     } else {
-      // Import all root folders (folders with no parent)
-      for (const folder of allFolders) {
-        const parentRel = folder.relationships?.parent?.data;
-        const parentId = parentRel && !Array.isArray(parentRel) ? parentRel.id : null;
-        if (!parentId) {
-          sourceFolders.push(folder);
-        }
-      }
+      sourceFolders.push(...forest);
     }
 
     // Pre-collect all scenarios from the entire subtree to batch migration states
     const scenariosByFolder = new Map<string, CucumberScenario[]>();
     const allScenarios: CucumberScenario[] = [];
-    const folderQueue: JsonApiResource[] = [...sourceFolders];
+    const folderQueue: CucumberFolderNode[] = [...sourceFolders];
     while (folderQueue.length > 0) {
-      const folder = folderQueue.shift()!;
+      const node = folderQueue.shift()!;
+      const folder = node.folder;
       const scenarios = await this.listScenarios(body.cucumberProjectId, {
         folderId: folder.id,
         perPage: 10000,
@@ -1041,8 +1080,7 @@ export class CucumberImportService {
       });
       scenariosByFolder.set(folder.id, scenarios.data);
       allScenarios.push(...scenarios.data);
-      const children = childrenMap.get(folder.id) ?? [];
-      folderQueue.push(...children);
+      folderQueue.push(...node.children);
     }
 
     const states = await this.getScenarioMigrationStates(
@@ -1054,7 +1092,8 @@ export class CucumberImportService {
     const folderIdSet = new Set<number>();
 
     // Recursively traverse the subtree
-    const importFolder = async (folder: JsonApiResource, parentFolderId: number | null, pathSegments: string[]) => {
+    const importFolder = async (node: CucumberFolderNode, parentFolderId: number | null, pathSegments: string[]) => {
+      const folder = node.folder;
       let currentPath: string[] = [];
       try {
         const folderName = folder.attributes?.name ?? '';
@@ -1101,8 +1140,7 @@ export class CucumberImportService {
         }
 
         // Recursively process children
-        const children = childrenMap.get(folder.id) ?? [];
-        for (const child of children) {
+        for (const child of node.children) {
           await importFolder(child, targetFolder.id, currentPath);
         }
       } catch (err: any) {

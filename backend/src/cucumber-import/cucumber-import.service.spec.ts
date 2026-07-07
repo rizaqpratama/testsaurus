@@ -294,9 +294,89 @@ describe('CucumberImportService', () => {
     expect(result.testCasesImported).toBe(2);
     expect(result.foldersCreated).toBe(2); // Checkout and Refunds
     // Both scenarios should share the same leaf folder
-    const createCalls = testCasesService.create.mock.calls;
-    expect(createCalls.length).toBe(2);
-    expect(createCalls[0][0]).toBe(createCalls[1][0]);
+  const createCalls = testCasesService.create.mock.calls;
+  expect(createCalls.length).toBe(2);
+  expect(createCalls[0][0]).toBe(createCalls[1][0]);
+  });
+
+  it('preserves nested hierarchy when syncing folders from attribute-based parent ids', async () => {
+    testSuiteRepo.findOne.mockResolvedValue({ id: 4, projectId: 10 });
+    folderRepo.find.mockResolvedValue([]);
+
+    vi.spyOn(service as any, 'getAllFolders').mockResolvedValue([
+      { id: 'root', type: 'folders', attributes: { name: 'Root', parent_id: null } },
+      { id: 'child', type: 'folders', attributes: { name: 'Child', parent_id: 'root' } },
+      { id: 'leaf', type: 'folders', attributes: { name: 'Leaf', parent_id: 'child' } },
+    ]);
+
+    let nextFolderId = 500;
+    foldersService.create.mockImplementation(async (projectId: number, dto: any) => ({
+      id: nextFolderId++,
+      projectId,
+      ...dto,
+    }));
+
+    const result = await service.syncFolderStructure(10, {
+      cucumberProjectId: 'proj-1',
+      testSuiteId: 4,
+    } as any);
+
+    expect(result.foldersCreated).toBe(3);
+    expect(foldersService.create).toHaveBeenNthCalledWith(1, 10, expect.objectContaining({
+      name: 'Root',
+      testSuiteId: 4,
+      parentId: undefined,
+    }));
+    expect(foldersService.create).toHaveBeenNthCalledWith(2, 10, expect.objectContaining({
+      name: 'Child',
+      testSuiteId: 4,
+      parentId: 500,
+    }));
+    expect(foldersService.create).toHaveBeenNthCalledWith(3, 10, expect.objectContaining({
+      name: 'Leaf',
+      testSuiteId: 4,
+      parentId: 501,
+    }));
+  });
+
+  it('preserves nested hierarchy when syncing folders from cucumber parent-id attributes', async () => {
+    testSuiteRepo.findOne.mockResolvedValue({ id: 4, projectId: 10 });
+    folderRepo.find.mockResolvedValue([]);
+
+    vi.spyOn(service as any, 'getAllFolders').mockResolvedValue([
+      { id: '1', type: 'folders', attributes: { name: 'Root', 'parent-id': null } },
+      { id: '2', type: 'folders', attributes: { name: 'Child', 'parent-id': 1 } },
+      { id: '3', type: 'folders', attributes: { name: 'Leaf', 'parent-id': 2 } },
+    ]);
+
+    let nextFolderId = 600;
+    foldersService.create.mockImplementation(async (projectId: number, dto: any) => ({
+      id: nextFolderId++,
+      projectId,
+      ...dto,
+    }));
+
+    const result = await service.syncFolderStructure(10, {
+      cucumberProjectId: 'proj-1',
+      testSuiteId: 4,
+    } as any);
+
+    expect(result.foldersCreated).toBe(3);
+    expect(foldersService.create).toHaveBeenNthCalledWith(1, 10, expect.objectContaining({
+      name: 'Root',
+      testSuiteId: 4,
+      parentId: undefined,
+    }));
+    expect(foldersService.create).toHaveBeenNthCalledWith(2, 10, expect.objectContaining({
+      name: 'Child',
+      testSuiteId: 4,
+      parentId: 600,
+    }));
+    expect(foldersService.create).toHaveBeenNthCalledWith(3, 10, expect.objectContaining({
+      name: 'Leaf',
+      testSuiteId: 4,
+      parentId: 601,
+    }));
   });
 
   it('skips scenarios that are already imported', async () => {
