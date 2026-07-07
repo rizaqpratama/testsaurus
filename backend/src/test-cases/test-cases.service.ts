@@ -1,6 +1,6 @@
 import { Injectable, NotFoundException, Optional, Inject, Logger } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository, DataSource } from 'typeorm';
+import { Repository, DataSource, EntityManager } from 'typeorm';
 import { TestCase } from './test-case.entity';
 import { TestCaseMetadata } from './test-case-metadata.entity';
 import { Tag } from '../tags/tag.entity';
@@ -58,17 +58,15 @@ export class TestCasesService {
     return (await this.cache.get<number>(`tc:gen:${projectId}`)) ?? 0;
   }
 
-  private async claimNextRef(projectId: number): Promise<{ prefix: string; num: number } | null> {
-    return this.dataSource.transaction(async (em) => {
-      const project = await em.findOne(Project, {
-        where: { id: projectId },
-        lock: { mode: 'pessimistic_write' },
-      });
-      if (!project?.tcPrefix) return null;
-      project.nextRefNumber += 1;
-      await em.save(Project, project);
-      return { prefix: project.tcPrefix, num: project.nextRefNumber };
+  private async claimNextRef(projectId: number, em: EntityManager): Promise<{ prefix: string; num: number } | null> {
+    const project = await em.findOne(Project, {
+      where: { id: projectId },
+      lock: { mode: 'pessimistic_write' },
     });
+    if (!project?.tcPrefix) return null;
+    project.nextRefNumber += 1;
+    await em.save(Project, project);
+    return { prefix: project.tcPrefix, num: project.nextRefNumber };
   }
 
   private async bumpTcGeneration(projectId: number): Promise<void> {
@@ -217,29 +215,33 @@ export class TestCasesService {
       ? await this.tagRepo.findByIds(dto.tagIds)
       : [];
 
-    const tc = this.repo.create({
-      title: dto.title,
-      content: dto.content || '',
-      status: dto.status as any || 'draft',
-      priority: dto.priority as any || 'medium',
-      automationTestCoverage: dto.automationTestCoverage as any || 'manual',
-      isEmbedded,
-      folderId,
-      projectId,
-      tags,
+    const saved = await this.dataSource.transaction(async (em) => {
+      const tc = em.create(TestCase, {
+        title: dto.title,
+        content: dto.content || '',
+        status: dto.status as any || 'draft',
+        priority: dto.priority as any || 'medium',
+        automationTestCoverage: dto.automationTestCoverage as any || 'manual',
+        isEmbedded,
+        folderId,
+        projectId,
+        tags,
+      });
+
+      const created = await em.save(TestCase, tc);
+      const ref = await this.claimNextRef(projectId, em);
+      created.refId = ref ? `${ref.prefix}-${ref.num}` : `TC-${created.id}`;
+      await em.save(TestCase, created);
+
+      if (dto.metadata?.length) {
+        const metaEntities = dto.metadata.map((m) =>
+          em.create(TestCaseMetadata, { ...m, testCaseId: created.id }),
+        );
+        await em.save(TestCaseMetadata, metaEntities);
+      }
+
+      return created;
     });
-
-    const saved = await this.repo.save(tc);
-    const ref = await this.claimNextRef(projectId);
-    saved.refId = ref ? `${ref.prefix}-${ref.num}` : `TC-${saved.id}`;
-    await this.repo.save(saved);
-
-    if (dto.metadata?.length) {
-      const metaEntities = dto.metadata.map((m) =>
-        this.metaRepo.create({ ...m, testCaseId: saved.id }),
-      );
-      await this.metaRepo.save(metaEntities);
-    }
 
     const result = await this.findOne(saved.id);
     await Promise.all([this.cache.del(`steps:${result.projectId}`), this.bumpTcGeneration(result.projectId)]);
