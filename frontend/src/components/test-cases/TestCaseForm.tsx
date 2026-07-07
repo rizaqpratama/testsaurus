@@ -34,7 +34,7 @@ import Button from '@/components/ui/Button';
 import TagSelector from '@/components/ui/TagSelector';
 import MetadataEditor from './MetadataEditor';
 import Spinner from '@/components/ui/Spinner';
-import { formatGherkin } from '@/lib/gherkin';
+import { formatGherkin, extractFirstScenarioTitle } from '@/lib/gherkin';
 
 const GherkinEditor = dynamic(
   () => import('@/components/editor/GherkinEditor'),
@@ -91,6 +91,11 @@ export default function TestCaseForm({ projectId, testCase, initialFolderId }: T
   const [embeddedTitles, setEmbeddedTitles] = useState<string[]>([]);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
+
+  // Track the title we last auto-filled from the Gherkin content so we can
+  // tell whether the user has manually edited it since. When `title` differs
+  // from `lastAutoFilledTitleRef.current`, we leave it alone.
+  const lastAutoFilledTitleRef = useRef('');
 
   const [showCreateFolder, setShowCreateFolder] = useState(false);
   const [newFolderName, setNewFolderName] = useState('');
@@ -207,6 +212,23 @@ export default function TestCaseForm({ projectId, testCase, initialFolderId }: T
     return newTag;
   };
 
+  // On the Create page only, sync the Title field with the first scenario's
+  // name from the Gherkin content. Skips when the user has manually edited
+  // the title since the last sync (i.e. title differs from
+  // lastAutoFilledTitleRef.current).
+  useEffect(() => {
+    if (testCase) return;
+    const firstScenarioName = extractFirstScenarioTitle(content);
+    if (!firstScenarioName) return;
+    if (title && title !== lastAutoFilledTitleRef.current) return;
+    lastAutoFilledTitleRef.current = firstScenarioName;
+    setTitle(firstScenarioName);
+  }, [content, testCase, title]);
+
+  const handleTitleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    setTitle(e.target.value);
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!title.trim()) return setError('Title is required');
@@ -259,7 +281,7 @@ export default function TestCaseForm({ projectId, testCase, initialFolderId }: T
           <Input
             label="Title"
             value={title}
-            onChange={(e) => setTitle(e.target.value)}
+            onChange={handleTitleChange}
             placeholder="Describe the test case..."
             autoFocus
           />

@@ -24,6 +24,20 @@ export function parseSteps(content: string): string[] {
     .filter((line) => /^\s*(Given|When|Then|And|But)\s+/i.test(line));
 }
 
+/**
+ * Returns the title of the first Scenario / Scenario Outline / Example block
+ * in `content`, regardless of whether the content is a full Feature file or a
+ * scenario-only snippet (the typical shape for a test case).
+ *
+ * Returns an empty string when no scenario is present.
+ */
+export function extractFirstScenarioTitle(content: string): string {
+  const match = content.match(
+    /^\s*(?:Scenario Outline Template|Scenario Outline|Scenario|Example)\s*:\s*(.*)$/im,
+  );
+  return match ? match[1].trim() : '';
+}
+
 export interface ParsedScenario {
   title: string;
   content: string;

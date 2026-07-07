@@ -2,6 +2,7 @@ import { describe, it, expect } from "vitest";
 import {
   colorizeStep,
   parseSteps,
+  extractFirstScenarioTitle,
   parseFeatureFile,
   compileScenarioOutline,
   parseStepsWithTables,
@@ -88,6 +89,47 @@ Scenario: test`;
 \tWhen two`;
       const steps = parseSteps(content);
       expect(steps).toHaveLength(2);
+    });
+  });
+
+  describe("extractFirstScenarioTitle", () => {
+    it("extracts a Scenario title from scenario-only content", () => {
+      expect(extractFirstScenarioTitle("Scenario: user signs up\n  Given a user")).toBe("user signs up");
+    });
+
+    it("extracts a Scenario Outline title and keeps the placeholders", () => {
+      const content = `Scenario Outline: feed <food>
+  Given I feed <food>
+  Examples:
+    | food |
+    | apple |
+    | banana |`;
+      expect(extractFirstScenarioTitle(content)).toBe("feed <food>");
+    });
+
+    it("returns the title from a full Feature file", () => {
+      const content = `Feature: Login
+  Scenario: user logs in
+    Given a user exists`;
+      expect(extractFirstScenarioTitle(content)).toBe("user logs in");
+    });
+
+    it("returns empty string when no scenario is present", () => {
+      expect(extractFirstScenarioTitle("Feature: Login\n  Background:\n    Given x")).toBe("");
+      expect(extractFirstScenarioTitle("")).toBe("");
+      expect(extractFirstScenarioTitle("Just free-form text\nwith no scenario")).toBe("");
+    });
+
+    it("handles Example keyword", () => {
+      expect(extractFirstScenarioTitle("Example: basic\n  Given something")).toBe("basic");
+    });
+
+    it("returns the first scenario when multiple are present", () => {
+      const content = `Scenario: first
+  Given x
+Scenario: second
+  Given y`;
+      expect(extractFirstScenarioTitle(content)).toBe("first");
     });
   });
 
