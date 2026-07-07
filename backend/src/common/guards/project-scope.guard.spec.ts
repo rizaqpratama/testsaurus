@@ -212,4 +212,34 @@ describe('ProjectScopeGuard', () => {
       await expect(guard.canActivate(ctx)).rejects.toThrow(ForbiddenException);
     });
   });
+
+  describe('projectId resolution by entityType', () => {
+    it('resolves projectId from TestRunItem via itemId + entityType', async () => {
+      reflector.get.mockReturnValue({ scopes: [Scope.EXECUTE_TEST_RUNS], entityType: 'TestRunItem' });
+      const ctx = mockContext({ user: regularUser, params: { runId: '26', itemId: '118' } });
+      mockDataSource.getRepository.mockReturnValue({
+        findOne: vi.fn().mockResolvedValue({ testRun: { projectId: 10 } }),
+      });
+      mockUsersService.getUserProjectRoles.mockResolvedValue([
+        { id: 1, name: 'Member', scopes: [Scope.EXECUTE_TEST_RUNS] } as any,
+      ]);
+
+      const result = await guard.canActivate(ctx);
+
+      expect(result).toBe(true);
+      expect(mockUsersService.getUserProjectRoles).toHaveBeenCalledWith(regularUser.id, 10);
+    });
+
+    it('throws ForbiddenException when TestRunItem entityType resolves a project user is not a member of', async () => {
+      reflector.get.mockReturnValue({ scopes: [Scope.EXECUTE_TEST_RUNS], entityType: 'TestRunItem' });
+      const ctx = mockContext({ user: regularUser, params: { runId: '26', itemId: '118' } });
+      mockDataSource.getRepository.mockReturnValue({
+        findOne: vi.fn().mockResolvedValue({ testRun: { projectId: 999 } }),
+      });
+      mockUsersService.getUserProjectRoles.mockResolvedValue([]);
+
+      await expect(guard.canActivate(ctx)).rejects.toThrow(ForbiddenException);
+      expect(mockUsersService.getUserProjectRoles).toHaveBeenCalledWith(regularUser.id, 999);
+    });
+  });
 });

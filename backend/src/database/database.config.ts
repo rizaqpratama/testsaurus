@@ -68,6 +68,7 @@ import { MoveGithubToProjectAndWorkflow1760500000000 } from './migrations/176050
 import { AddGithubTokenToUsers1760600000000 } from './migrations/1760600000000-AddGithubTokenToUsers';
 import { DropGithubInstallationIdFromProjects1760600000001 } from './migrations/1760600000001-DropGithubInstallationIdFromProjects';
 import { AddGithubActorUserIdToTestRuns1760600000002 } from './migrations/1760600000002-AddGithubActorUserIdToTestRuns';
+import { AddOutlineExecutionStatusesToTestRunItems1760800000000 } from './migrations/1760800000000-AddOutlineExecutionStatusesToTestRunItems';
 
 export interface DatabaseConnectionConfig {
   host: string;
@@ -146,6 +147,7 @@ export const DATABASE_MIGRATIONS = [
   AddGithubTokenToUsers1760600000000,
   DropGithubInstallationIdFromProjects1760600000001,
   AddGithubActorUserIdToTestRuns1760600000002,
+  AddOutlineExecutionStatusesToTestRunItems1760800000000,
 ];
 
 export function createDatabaseOptions(

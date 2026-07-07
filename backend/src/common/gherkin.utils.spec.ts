@@ -1,0 +1,127 @@
+import { describe, it, expect } from 'vitest';
+import {
+  parseExamplesTable,
+  countExpandedScenarios,
+  extractRawContent,
+} from './gherkin.utils';
+
+describe('parseExamplesTable', () => {
+  it('returns null for non-outline content', () => {
+    expect(parseExamplesTable('Scenario: regular\nGiven a step')).toBeNull();
+  });
+
+  it('returns null for outline without Examples block', () => {
+    const content = [
+      'Scenario Outline: no examples',
+      'Given a step',
+    ].join('\n');
+    expect(parseExamplesTable(content)).toBeNull();
+  });
+
+  it('returns null when Examples has only a header row', () => {
+    const content = [
+      'Scenario Outline: empty examples',
+      'Given a step',
+      'Examples:',
+      '| a | b |',
+    ].join('\n');
+    expect(parseExamplesTable(content)).toBeNull();
+  });
+
+  it('parses headers and data rows of the first Examples block', () => {
+    const content = [
+      'Scenario Outline: feeding',
+      'Given I feed <food>',
+      'When I count <count>',
+      'Examples:',
+      '| food | count |',
+      '| apple | 1 |',
+      '| banana | 2 |',
+      '| cherry | 3 |',
+    ].join('\n');
+
+    const table = parseExamplesTable(content);
+    expect(table).toEqual({
+      headers: ['food', 'count'],
+      rows: [
+        ['apple', '1'],
+        ['banana', '2'],
+        ['cherry', '3'],
+      ],
+    });
+  });
+
+  it('uses only the first Examples block when there are multiple', () => {
+    const content = [
+      'Scenario Outline: multi',
+      'Given I feed <food>',
+      'Examples:',
+      '| food |',
+      '| apple |',
+      '| banana |',
+      'Examples:',
+      '| food |',
+      '| cherry |',
+    ].join('\n');
+
+    const table = parseExamplesTable(content);
+    expect(table?.rows).toEqual([['apple'], ['banana']]);
+  });
+
+  it('returns null for empty content', () => {
+    expect(parseExamplesTable('')).toBeNull();
+  });
+});
+
+describe('countExpandedScenarios', () => {
+  it('returns 1 for a plain Scenario', () => {
+    const content = ['Scenario: simple', 'Given x'].join('\n');
+    expect(countExpandedScenarios(content)).toBe(1);
+  });
+
+  it('returns 1 for empty content', () => {
+    expect(countExpandedScenarios('')).toBe(1);
+  });
+
+  it('returns N data rows for a Scenario Outline with N Examples', () => {
+    const content = [
+      'Scenario Outline: feeding',
+      'Given I feed <food>',
+      'Examples:',
+      '| food |',
+      '| apple |',
+      '| banana |',
+      '| cherry |',
+    ].join('\n');
+    expect(countExpandedScenarios(content)).toBe(3);
+  });
+
+  it('returns 1 when outline has no usable Examples', () => {
+    const content = [
+      'Scenario Outline: empty',
+      'Given x',
+      'Examples:',
+      '| a |',
+    ].join('\n');
+    expect(countExpandedScenarios(content)).toBe(1);
+  });
+});
+
+describe('extractRawContent', () => {
+  it('returns empty string for null/undefined', () => {
+    expect(extractRawContent(null)).toBe('');
+    expect(extractRawContent(undefined)).toBe('');
+  });
+
+  it('returns raw string when given a string', () => {
+    expect(extractRawContent('hello')).toBe('hello');
+  });
+
+  it('returns rawContent field when given a snapshot object', () => {
+    expect(extractRawContent({ rawContent: 'hello' })).toBe('hello');
+  });
+
+  it('returns empty string when snapshot has no rawContent', () => {
+    expect(extractRawContent({ foo: 'bar' })).toBe('');
+  });
+});

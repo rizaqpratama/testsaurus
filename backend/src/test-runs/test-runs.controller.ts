@@ -176,7 +176,7 @@ export class TestRunsController {
   }
 
   @Patch('runs/:runId/items/:itemId')
-  @RequireScope(Scope.EXECUTE_TEST_RUNS)
+  @RequireScope(Scope.EXECUTE_TEST_RUNS, 'TestRunItem')
   updateRunItem(
     @Param('runId', ParseIntPipe) runId: number,
     @Param('itemId', ParseIntPipe) itemId: number,

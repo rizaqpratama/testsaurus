@@ -74,3 +74,59 @@ export function extractRawContent(snapshotSteps: unknown): string {
   }
   return '';
 }
+
+export interface ExamplesTable {
+  headers: string[];
+  rows: string[][];
+}
+
+/**
+ * If `content` contains a `Scenario Outline:` followed by an `Examples:` block,
+ * returns the parsed header row and data rows of that first Examples table.
+ * Returns null when the content is not a Scenario Outline or has no usable
+ * Examples table (e.g. fewer than 1 header + 1 data row).
+ */
+export function parseExamplesTable(content: string): ExamplesTable | null {
+  if (!content) return null;
+  const lines = content.split('\n');
+
+  const outlineIdx = lines.findIndex((l) => /^\s*Scenario Outline\s*:/i.test(l));
+  if (outlineIdx === -1) return null;
+
+  const examplesIdx = lines.findIndex(
+    (l, i) => i > outlineIdx && /^\s*Examples\s*:/i.test(l),
+  );
+  if (examplesIdx === -1) return null;
+
+  const parseRow = (line: string) =>
+    line.split('|').slice(1, -1).map((cell) => cell.trim());
+
+  const tableLines: string[] = [];
+  for (let i = examplesIdx + 1; i < lines.length; i++) {
+    const trimmed = lines[i].trim();
+    if (trimmed.startsWith('|')) {
+      tableLines.push(lines[i]);
+      continue;
+    }
+    if (trimmed === '') continue;
+    break;
+  }
+
+  if (tableLines.length < 2) return null;
+
+  const headers = parseRow(tableLines[0]);
+  const rows = tableLines.slice(1).map(parseRow);
+  return { headers, rows };
+}
+
+/**
+ * Returns the effective number of scenarios represented by `content`.
+ * A regular Scenario contributes 1; a Scenario Outline with an Examples
+ * table contributes 1 per data row. Outlines without a usable Examples
+ * table fall back to 1.
+ */
+export function countExpandedScenarios(content: string): number {
+  const table = parseExamplesTable(content);
+  if (table && table.rows.length > 0) return table.rows.length;
+  return 1;
+}

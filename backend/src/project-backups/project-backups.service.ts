@@ -240,7 +240,9 @@ export class ProjectBackupsService {
             if (!caseId) continue;
             const itemInserted = await em.insert(TestRunItem, {
               testRunId: newRunId, testCaseId: caseId, executionStatus: item.executionStatus, assignedTo: item.assignedTo,
-              notes: item.notes, stepStatuses: item.stepStatuses, jiraTicketId: item.jiraTicketId,
+              notes: item.notes, stepStatuses: item.stepStatuses,
+              outlineExecutionStatuses: item.outlineExecutionStatuses ?? null,
+              jiraTicketId: item.jiraTicketId,
               jiraCommentId: item.jiraCommentId, jiraPostedAt: item.jiraPostedAt ? new Date(item.jiraPostedAt) : null,
             });
             const newItemId = Number(itemInserted.identifiers[0].id);
@@ -428,7 +430,8 @@ export class ProjectBackupsService {
         id: run.id, name: run.name, description: run.description, status: run.status,
         items: await Promise.all((run.items ?? []).map(async (item) => ({
           id: item.id, testCaseId: item.testCaseId, executionStatus: item.executionStatus, assignedTo: item.assignedTo,
-          notes: item.notes, stepStatuses: item.stepStatuses, jiraTicketId: item.jiraTicketId, jiraCommentId: item.jiraCommentId, jiraPostedAt: item.jiraPostedAt,
+          notes: item.notes, stepStatuses: item.stepStatuses, outlineExecutionStatuses: item.outlineExecutionStatuses ?? null,
+          jiraTicketId: item.jiraTicketId, jiraCommentId: item.jiraCommentId, jiraPostedAt: item.jiraPostedAt,
           artifacts: await Promise.all((item.artifacts ?? []).map(async (artifact) => {
             const stored = await this.storage.getObjectBuffer(artifact.storedName).catch((err: any) => {
               this.logger.warn(`Backup: skipping missing artifact key="${artifact.storedName}" for artifact ${artifact.id}: ${err?.message ?? err}`);
