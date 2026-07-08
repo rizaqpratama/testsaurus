@@ -38,6 +38,119 @@ export function extractFirstScenarioTitle(content: string): string {
   return match ? match[1].trim() : '';
 }
 
+/**
+ * Returns the column header names of the FIRST `Examples:` block in
+ * `content`. Returns `null` when there is no `Examples:` block, and `[]`
+ * when an `Examples:` keyword exists but no header row has been typed yet.
+ */
+export function extractExamplesHeaders(content: string): string[] | null {
+  const lines = content.split('\n');
+  const examplesIdx = lines.findIndex((l) => /^\s*Examples\s*:/i.test(l));
+  if (examplesIdx === -1) return null;
+
+  const parseRow = (line: string) =>
+    line.split('|').slice(1, -1).map((cell) => cell.trim());
+
+  const tableLines = lines
+    .slice(examplesIdx + 1)
+    .filter((l) => l.trim().startsWith('|'));
+
+  if (tableLines.length === 0) return [];
+  return parseRow(tableLines[0]);
+}
+
+/**
+ * Compares two Examples column header arrays position-by-position and
+ * returns the rename pairs `[oldName, newName]` for cells where the names
+ * differ at the same index. Inserts and deletes (size mismatch) are
+ * ignored.
+ */
+export function diffExamplesHeaders(
+  oldHeaders: string[],
+  newHeaders: string[],
+): Array<[string, string]> {
+  const renames: Array<[string, string]> = [];
+  const maxLen = Math.max(oldHeaders.length, newHeaders.length);
+  for (let i = 0; i < maxLen; i++) {
+    const oldName = oldHeaders[i];
+    const newName = newHeaders[i];
+    if (oldName && newName && oldName !== newName) {
+      renames.push([oldName, newName]);
+    }
+  }
+  return renames;
+}
+
+/**
+ * Renames a column in the first `Examples:` table of a Scenario Outline and
+ * propagates the new name to every `<oldName>` placeholder usage in the
+ * content (scenario outline title, scenario title, and step lines).
+ *
+ * Behaviour:
+ *  - The matching header cell in the first `Examples:` table is rewritten
+ *    from `oldName` to `newName` (formatting of that table row is normalised
+ *    to `| name | name |`). When the user has already typed `newName` in
+ *    place of `oldName`, the header is left as-is.
+ *  - Every `<oldName>` placeholder in the file is replaced with `<newName>`.
+ *  - The placeholder rename is SKIPPED when `<newName>` already exists in
+ *    the file, to avoid creating colliding placeholders that would both be
+ *    substituted with the same row value.
+ *  - The original `content` is returned unchanged when `oldName` is empty,
+ *    `oldName === newName`, no `Examples:` block exists, or both the header
+ *    cell and the placeholder usage are absent.
+ */
+export function renameExampleColumn(
+  content: string,
+  oldName: string,
+  newName: string,
+): string {
+  if (!oldName || oldName === newName) return content;
+
+  // 1. Propagate placeholder rename everywhere first. The form passes the
+  //    CURRENT (already-typed) content, so the new header may already say
+  //    `newName`; the placeholder rename must still run regardless.
+  let updated = content;
+  const hasPlaceholder = content.includes(`<${oldName}>`);
+  const hasCollision = content.includes(`<${newName}>`);
+  if (hasPlaceholder && !hasCollision) {
+    updated = updated.replaceAll(`<${oldName}>`, `<${newName}>`);
+  }
+
+  // 2. Rewrite the matching header cell, if `oldName` is still in there.
+  //    We skip this step when the header already has `newName` because the
+  //    user has already typed it (typing-character-by-character case).
+  const lines = updated.split('\n');
+  const examplesIdx = lines.findIndex((l) => /^\s*Examples\s*:/i.test(l));
+  if (examplesIdx === -1) return updated;
+
+  let headerLineIdx = -1;
+  for (let i = examplesIdx + 1; i < lines.length; i++) {
+    if (/^\s*\|/.test(lines[i])) {
+      headerLineIdx = i;
+      break;
+    }
+  }
+  if (headerLineIdx === -1) return updated;
+  const headerLine = lines[headerLineIdx];
+
+  const cells = headerLine.split('|').slice(1, -1).map((c) => c.trim());
+  const oldIdx = cells.indexOf(oldName);
+  if (oldIdx === -1) return updated;
+
+  const newCells = [...cells];
+  newCells[oldIdx] = newName;
+  const indent = (headerLine.match(/^(\s*)/)?.[1]) ?? '';
+  const newHeaderLine = indent + '|' + newCells.map((c) => ` ${c} `).join('|') + '|';
+
+  if (newHeaderLine !== headerLine) {
+    // Replace the exact original line so we don't accidentally match the
+    // identically-formatted line elsewhere in the file.
+    updated = updated.replace(headerLine, newHeaderLine);
+  }
+
+  return updated;
+}
+
 export interface ParsedScenario {
   title: string;
   content: string;

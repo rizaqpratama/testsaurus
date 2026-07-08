@@ -230,7 +230,7 @@ describe('TestCaseForm', () => {
       expect(titleInput().value).toBe('Existing title');
     });
 
-    it('does not touch title when content has no scenario', async () => {
+it('does not touch title when content has no scenario', async () => {
       render(<TestCaseForm projectId={1} />);
       await waitFor(() => expect(screen.getByTestId('gherkin-editor')).toBeTruthy());
 
@@ -240,6 +240,118 @@ describe('TestCaseForm', () => {
 
       await new Promise((r) => setTimeout(r, 50));
       expect(titleInput().value).toBe('');
+    });
+  });
+
+  describe('Examples column rename', () => {
+    function editor(): HTMLTextAreaElement {
+      return screen.getByTestId('gherkin-editor') as HTMLTextAreaElement;
+    }
+
+    it('rewrites header cell and every <oldColumn> placeholder when header is renamed', async () => {
+      render(<TestCaseForm projectId={1} />);
+      await waitFor(() => expect(screen.getByTestId('gherkin-editor')).toBeTruthy());
+
+      const initial = [
+        'Scenario Outline: feed <food>',
+        '  Given I feed <food>',
+        '  When I give <food> to the cat',
+        '  Examples:',
+        '    | food |',
+        '    | apple |',
+        '    | banana |',
+      ].join('\n');
+
+      fireEvent.change(editor(), { target: { value: initial } });
+      await waitFor(() => expect(editor().value).toContain('Given I feed <food>'));
+
+      const renamed = initial.replace('| food |', '| meal |');
+      fireEvent.change(editor(), { target: { value: renamed } });
+
+      await waitFor(() => {
+        expect(editor().value).toContain('Scenario Outline: feed <meal>');
+        expect(editor().value).toContain('Given I feed <meal>');
+        expect(editor().value).toContain('When I give <meal> to the cat');
+        expect(editor().value).toContain('| meal |');
+        expect(editor().value).not.toContain('<food>');
+        // Data row values untouched.
+        expect(editor().value).toContain('| apple |');
+        expect(editor().value).toContain('| banana |');
+      });
+    });
+
+    it('renames multiple columns in one edit', async () => {
+      render(<TestCaseForm projectId={1} />);
+      await waitFor(() => expect(screen.getByTestId('gherkin-editor')).toBeTruthy());
+
+      const initial = [
+        'Scenario Outline: sum',
+        '  Given <a> + <b>',
+        '  Examples:',
+        '    | a | b |',
+        '    | 1 | 2 |',
+      ].join('\n');
+      fireEvent.change(editor(), { target: { value: initial } });
+      await waitFor(() => expect(editor().value).toContain('Given <a> + <b>'));
+
+      const renamed = initial.replace('| a | b |', '| x | y |');
+      fireEvent.change(editor(), { target: { value: renamed } });
+
+      await waitFor(() => {
+        expect(editor().value).toContain('Given <x> + <y>');
+        expect(editor().value).not.toContain('<a>');
+        expect(editor().value).not.toContain('<b>');
+        expect(editor().value).toContain('| x | y |');
+      });
+    });
+
+    it('does not loop after rename converges (idempotent on re-applied content)', async () => {
+      render(<TestCaseForm projectId={1} />);
+      await waitFor(() => expect(screen.getByTestId('gherkin-editor')).toBeTruthy());
+
+      const initial = [
+        'Scenario Outline: feed <food>',
+        '  Given I feed <food>',
+        '  Examples:',
+        '    | food |',
+        '    | apple |',
+      ].join('\n');
+      const renamed = initial.replace('| food |', '| meal |');
+
+      fireEvent.change(editor(), { target: { value: initial } });
+      await waitFor(() => expect(editor().value).toContain('Given I feed <food>'));
+
+      fireEvent.change(editor(), { target: { value: renamed } });
+      await waitFor(() => expect(editor().value).toContain('<meal>'));
+
+      const afterFirst = editor().value;
+      // Force the same content back through onChange — must stay unchanged.
+      fireEvent.change(editor(), { target: { value: afterFirst } });
+      await new Promise((r) => setTimeout(r, 50));
+      expect(editor().value).toBe(afterFirst);
+    });
+
+    it('skips placeholder rename when <newColumn> already exists (avoids collisions)', async () => {
+      render(<TestCaseForm projectId={1} />);
+      await waitFor(() => expect(screen.getByTestId('gherkin-editor')).toBeTruthy());
+
+      const initial = [
+        'Scenario Outline: feed',
+        '  Given I use <food> with <meal>',
+        '  Examples:',
+        '    | food |',
+        '    | apple |',
+      ].join('\n');
+      fireEvent.change(editor(), { target: { value: initial } });
+      await waitFor(() => expect(editor().value).toContain('Given I use <food> with <meal>'));
+
+      const renamed = initial.replace('| food |', '| meal |');
+      fireEvent.change(editor(), { target: { value: renamed } });
+
+      await new Promise((r) => setTimeout(r, 50));
+      // Header renamed, but placeholder collision kept the step line verbatim.
+      expect(editor().value).toContain('| meal |');
+      expect(editor().value).toContain('Given I use <food> with <meal>');
     });
   });
 });

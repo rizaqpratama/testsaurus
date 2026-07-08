@@ -34,7 +34,13 @@ import Button from '@/components/ui/Button';
 import TagSelector from '@/components/ui/TagSelector';
 import MetadataEditor from './MetadataEditor';
 import Spinner from '@/components/ui/Spinner';
-import { formatGherkin, extractFirstScenarioTitle } from '@/lib/gherkin';
+import {
+  formatGherkin,
+  extractFirstScenarioTitle,
+  extractExamplesHeaders,
+  diffExamplesHeaders,
+  renameExampleColumn,
+} from '@/lib/gherkin';
 
 const GherkinEditor = dynamic(
   () => import('@/components/editor/GherkinEditor'),
@@ -96,6 +102,11 @@ export default function TestCaseForm({ projectId, testCase, initialFolderId }: T
   // tell whether the user has manually edited it since. When `title` differs
   // from `lastAutoFilledTitleRef.current`, we leave it alone.
   const lastAutoFilledTitleRef = useRef('');
+
+  // Track the previous Examples column headers so we can detect renames
+  // (column at index i has a new name) and propagate the new name to every
+  // `<oldColumn>` placeholder in the file via `renameExampleColumn`.
+  const prevExamplesHeadersRef = useRef<string[] | null>(null);
 
   const [showCreateFolder, setShowCreateFolder] = useState(false);
   const [newFolderName, setNewFolderName] = useState('');
@@ -228,6 +239,36 @@ export default function TestCaseForm({ projectId, testCase, initialFolderId }: T
   const handleTitleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     setTitle(e.target.value);
   };
+
+  // When the user renames a column in the first Examples: table of a Scenario
+  // Outline, every <oldColumn> placeholder (scenario title, step lines) is
+  // rewritten to <newColumn> in place via `renameExampleColumn`. Insert/delete
+  // (size mismatch) is ignored — only position-based renames propagate.
+  useEffect(() => {
+    const newHeaders = extractExamplesHeaders(content);
+    if (newHeaders === null) {
+      prevExamplesHeadersRef.current = null;
+      return;
+    }
+
+    const prevHeaders = prevExamplesHeadersRef.current;
+    if (prevHeaders && prevHeaders.length > 0 && newHeaders.length > 0) {
+      const renames = diffExamplesHeaders(prevHeaders, newHeaders);
+      if (renames.length > 0) {
+        let updated = content;
+        for (const [oldName, newName] of renames) {
+          updated = renameExampleColumn(updated, oldName, newName);
+        }
+        // Update ref BEFORE setContent so the follow-up render finds no diff
+        // and converges (no infinite loop).
+        prevExamplesHeadersRef.current = newHeaders;
+        if (updated !== content) setContent(updated);
+        return;
+      }
+    }
+
+    prevExamplesHeadersRef.current = newHeaders;
+  }, [content]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
