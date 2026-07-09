@@ -69,6 +69,24 @@ describe('useFolderTestCases', () => {
     expect(result.current.loadedTests.has(10)).toBe(false);
   });
 
+  it('resyncs counts when initialCounts content changes, but not for a fresh-but-equal reference', () => {
+    const { result, rerender } = renderHook(
+      ({ counts }: { counts: Record<number, number> }) => useFolderTestCases(1, counts),
+      { initialProps: { counts: { 1: 5 } as Record<number, number> } },
+    );
+    expect(result.current.counts).toEqual({ 1: 5 });
+
+    // A brand new object literal with identical content must not be treated as
+    // a "change" (this is what caused the infinite render loop when the effect
+    // was keyed on the object reference instead of its content).
+    rerender({ counts: { 1: 5 } });
+    expect(result.current.counts).toEqual({ 1: 5 });
+
+    // A genuinely different value must still resync.
+    rerender({ counts: { 1: 7, 2: 3 } });
+    expect(result.current.counts).toEqual({ 1: 7, 2: 3 });
+  });
+
   it('refreshLoadedFolders re-fetches counts and every already-loaded folder', async () => {
     mockListByFolder.mockResolvedValue({ data: [] });
     mockGetTestCaseCounts.mockResolvedValue({ data: { 10: 2, 20: 1 } });

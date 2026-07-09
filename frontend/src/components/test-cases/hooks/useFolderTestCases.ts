@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { testCasesApi } from '@/lib/api/test-cases';
 import { foldersApi } from '@/lib/api/folders';
 import type { TestCase } from '@/types';
@@ -19,14 +19,19 @@ export function useFolderTestCases(
   projectId: number,
   initialCounts: Record<number, number>,
 ): UseFolderTestCasesResult {
-  // initialCounts is only consumed as the seed value for the initial render.
-  // Subsequent updates flow through refreshCounts()/refreshLoadedFolders(), not
-  // through this argument. Resyncing on every changed reference (via a
-  // useEffect keyed on `initialCounts`) causes an infinite render loop whenever
-  // the caller recomputes the counts object on each render (e.g. an inline
-  // literal), since state updates trigger re-renders that produce a new
-  // reference, which retriggers the effect indefinitely.
   const [counts, setCounts] = useState<Record<number, number>>(initialCounts);
+  // Compare by content, not by reference: some callers (e.g. ProjectTree after
+  // folder delete/create/import) recompute the counts object on every render.
+  // Keying the effect on the object reference itself would make it "change"
+  // every render, causing setCounts to fire every render, causing another
+  // render, forever (verified: caused an infinite loop / heap OOM). Keying on
+  // a stringified snapshot means the effect (and setCounts) only actually run
+  // when the real key/value content differs.
+  const initialCountsKey = JSON.stringify(initialCounts);
+  useEffect(() => {
+    setCounts(initialCounts);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [initialCountsKey]);
 
   const [loadedTests, setLoadedTests] = useState<Map<number, TestCase[]>>(new Map());
   const [loadingFolderIds, setLoadingFolderIds] = useState<Set<number>>(new Set());
