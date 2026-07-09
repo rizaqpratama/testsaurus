@@ -4,6 +4,7 @@ import Link from 'next/link';
 import type { TestRun, ExecutionStatus } from '@/types';
 import { Badge } from '@/components/ui/Badge';
 import Button from '@/components/ui/Button';
+import { summarizeItemsExpanded } from '@/lib/gherkin';
 
 function getIntegrationProvider(run: TestRun): 'github' | 'bamboo' | null {
   if (run.executionMode !== 'automated') return null;
@@ -47,21 +48,19 @@ const EXEC_COLORS: Record<ExecutionStatus, string> = {
   skipped: 'bg-[var(--chart-3)]',
   other: 'bg-[var(--chart-3)]',
   not_executed: 'bg-[var(--surface-500)]',
+  in_progress: 'bg-[var(--thinking)]',
+  completed: 'bg-emerald-500',
 };
 
 function RunProgress({ items }: { items: TestRun['items'] }) {
-  const total = items.length;
-  if (total === 0) return <span className="text-xs text-[var(--muted-foreground)]">No test cases</span>;
+  if (items.length === 0) return <span className="text-xs text-[var(--muted-foreground)]">No test cases</span>;
 
-  const counts = items.reduce(
-    (acc, item) => {
-      acc[item.executionStatus] = (acc[item.executionStatus] || 0) + 1;
-      return acc;
-    },
-    {} as Record<string, number>,
+  // Count each Examples row of a Scenario Outline as its own scenario so a
+  // run with an outline (2 sub-scenarios) + 1 plain scenario reports `total`
+  // as 3, not 2. Mirrors `summarizeItemsExpanded` used by TestRunDetail.
+  const { total, executed, counts } = summarizeItemsExpanded(
+    items as unknown as Parameters<typeof summarizeItemsExpanded>[0],
   );
-
-  const executed = total - (counts.not_executed || 0);
 
   return (
     <div className="space-y-1">
@@ -78,7 +77,7 @@ function RunProgress({ items }: { items: TestRun['items'] }) {
           counts[status] ? (
             <div
               key={status}
-              className={`${color} transition-all`}
+              className={color}
               style={{ width: `${(counts[status] / total) * 100}%` }}
             />
           ) : null,

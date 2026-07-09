@@ -8,6 +8,7 @@ import type {
   StepStatus,
   ApiResponse,
   PaginatedResponse,
+  OutlineRowExecutionStatus,
 } from '@/types';
 
 export interface TestRunFilters {
@@ -72,7 +73,14 @@ export const testRunsApi = {
   updateItem: (
     runId: number,
     id: number,
-    data: { executionStatus?: ExecutionStatus; assignedTo?: string; notes?: string; stepStatuses?: StepStatus[] },
+    data: {
+      executionStatus?: ExecutionStatus;
+      assignedTo?: string;
+      notes?: string;
+      stepStatuses?: StepStatus[];
+      outlineExecutionStatuses?: OutlineRowExecutionStatus[];
+      applyToAllOutlineRows?: boolean;
+    },
   ) =>
     api.patch<
       ApiResponse<{

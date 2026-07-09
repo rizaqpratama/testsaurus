@@ -2,13 +2,20 @@ import { describe, it, expect } from "vitest";
 import {
   colorizeStep,
   parseSteps,
+  extractFirstScenarioTitle,
+  extractExamplesHeaders,
+  diffExamplesHeaders,
+  renameExampleColumn,
   parseFeatureFile,
   compileScenarioOutline,
   parseStepsWithTables,
   parseEmbeddedCalls,
   expandEmbeddedCalls,
+  expandItemScenarioCount,
   formatGherkin,
   injectTagsIntoContent,
+  deriveItemRowStatus,
+  summarizeItemsExpanded,
   type StepWithTable,
 } from "./gherkin";
 import type { Tag } from "@/types";
@@ -85,6 +92,258 @@ Scenario: test`;
 \tWhen two`;
       const steps = parseSteps(content);
       expect(steps).toHaveLength(2);
+    });
+  });
+
+  describe("extractFirstScenarioTitle", () => {
+    it("extracts a Scenario title from scenario-only content", () => {
+      expect(extractFirstScenarioTitle("Scenario: user signs up\n  Given a user")).toBe("user signs up");
+    });
+
+    it("extracts a Scenario Outline title and keeps the placeholders", () => {
+      const content = `Scenario Outline: feed <food>
+  Given I feed <food>
+  Examples:
+    | food |
+    | apple |
+    | banana |`;
+      expect(extractFirstScenarioTitle(content)).toBe("feed <food>");
+    });
+
+    it("returns the title from a full Feature file", () => {
+      const content = `Feature: Login
+  Scenario: user logs in
+    Given a user exists`;
+      expect(extractFirstScenarioTitle(content)).toBe("user logs in");
+    });
+
+    it("returns empty string when no scenario is present", () => {
+      expect(extractFirstScenarioTitle("Feature: Login\n  Background:\n    Given x")).toBe("");
+      expect(extractFirstScenarioTitle("")).toBe("");
+      expect(extractFirstScenarioTitle("Just free-form text\nwith no scenario")).toBe("");
+    });
+
+    it("handles Example keyword", () => {
+      expect(extractFirstScenarioTitle("Example: basic\n  Given something")).toBe("basic");
+    });
+
+    it("returns the first scenario when multiple are present", () => {
+      const content = `Scenario: first
+  Given x
+Scenario: second
+  Given y`;
+      expect(extractFirstScenarioTitle(content)).toBe("first");
+    });
+  });
+
+  describe("extractExamplesHeaders", () => {
+    it("returns the column headers of the first Examples block", () => {
+      const content = `Scenario Outline: feed <food>
+  Given I feed <food>
+  Examples:
+    | food |
+    | apple |`;
+      expect(extractExamplesHeaders(content)).toEqual(["food"]);
+    });
+
+    it("returns multiple column headers in order", () => {
+      const content = `Scenario Outline: sum
+  Given <a> + <b>
+  Examples:
+    | a | b |
+    | 1 | 2 |`;
+      expect(extractExamplesHeaders(content)).toEqual(["a", "b"]);
+    });
+
+    it("returns null when no Examples block exists", () => {
+      expect(extractExamplesHeaders("Scenario: plain\n  Given x")).toBeNull();
+      expect(extractExamplesHeaders("")).toBeNull();
+    });
+
+    it("returns empty array when Examples: exists but no header row yet", () => {
+      const content = `Scenario Outline: feed
+  Given x
+  Examples:`;
+      expect(extractExamplesHeaders(content)).toEqual([]);
+    });
+  });
+
+  describe("diffExamplesHeaders", () => {
+    it("returns renames for cells at the same position whose names differ", () => {
+      expect(diffExamplesHeaders(["a", "b", "c"], ["a", "x", "c"])).toEqual([["b", "x"]]);
+    });
+
+    it("returns multiple renames when several columns change", () => {
+      expect(diffExamplesHeaders(["a", "b"], ["x", "y"])).toEqual([
+        ["a", "x"],
+        ["b", "y"],
+      ]);
+    });
+
+    it("ignores inserts at the tail", () => {
+      expect(diffExamplesHeaders(["a"], ["a", "b"])).toEqual([]);
+    });
+
+    it("ignores deletes at the tail", () => {
+      expect(diffExamplesHeaders(["a", "b"], ["a"])).toEqual([]);
+    });
+
+    it("returns empty when headers are identical", () => {
+      expect(diffExamplesHeaders(["a", "b"], ["a", "b"])).toEqual([]);
+    });
+  });
+
+  describe("renameExampleColumn", () => {
+    const outlineWithOneCol = [
+      'Scenario Outline: feed <food>',
+      '  Given I feed <food>',
+      '  When I give <food> to the cat',
+      '  Examples:',
+      '    | food |',
+      '    | apple |',
+      '    | banana |',
+    ].join('\n');
+
+    it("rewrites the Examples header cell and every <oldName> placeholder", () => {
+      const updated = renameExampleColumn(outlineWithOneCol, 'food', 'meal');
+      expect(updated).toContain('Scenario Outline: feed <meal>');
+      expect(updated).toContain('Given I feed <meal>');
+      expect(updated).toContain('When I give <meal> to the cat');
+      expect(updated).toContain('| meal |');
+      expect(updated).not.toContain('<food>');
+    });
+
+    it("leaves data row values untouched", () => {
+      const updated = renameExampleColumn(outlineWithOneCol, 'food', 'meal');
+      expect(updated).toContain('| apple |');
+      expect(updated).toContain('| banana |');
+    });
+
+    it("renames a single column in a multi-column table", () => {
+      const content = [
+        'Scenario Outline: sum',
+        '  Given <a> + <b>',
+        '  Examples:',
+        '    | a | b |',
+        '    | 1 | 2 |',
+      ].join('\n');
+      const updated = renameExampleColumn(content, 'b', 'c');
+      expect(updated).toContain('Given <a> + <c>');
+      expect(updated).toContain('| a | c |');
+      expect(updated).not.toContain('<b>');
+    });
+
+    it("renames only the targeted column, leaving others untouched", () => {
+      const content = [
+        'Scenario Outline: sum',
+        '  Given <a> + <b>',
+        '  Examples:',
+        '    | a | b |',
+        '    | 1 | 2 |',
+      ].join('\n');
+      const updated = renameExampleColumn(content, 'a', 'x');
+      expect(updated).toContain('Given <x> + <b>');
+      expect(updated).toContain('| x | b |');
+    });
+
+    it("returns content unchanged when oldName is empty", () => {
+      expect(renameExampleColumn(outlineWithOneCol, '', 'meal')).toBe(outlineWithOneCol);
+    });
+
+    it("returns content unchanged when oldName === newName", () => {
+      expect(renameExampleColumn(outlineWithOneCol, 'food', 'food')).toBe(outlineWithOneCol);
+    });
+
+    it("returns content unchanged when no Examples block exists", () => {
+      const content = `Scenario: plain
+  Given nothing`;
+      expect(renameExampleColumn(content, 'food', 'meal')).toBe(content);
+    });
+
+    it("returns content unchanged when oldName is not in the headers", () => {
+      const content = [
+        'Scenario Outline: feed <food>',
+        '  Examples:',
+        '    | food |',
+        '    | apple |',
+      ].join('\n');
+      expect(renameExampleColumn(content, 'nope', 'meal')).toBe(content);
+    });
+
+    it("skips placeholder rename when <newName> already exists (avoids collisions)", () => {
+      const content = [
+        'Scenario Outline: feed',
+        '  Given I use <food> with <meal>',
+        '  Examples:',
+        '    | food |',
+        '    | apple |',
+      ].join('\n');
+      const updated = renameExampleColumn(content, 'food', 'meal');
+      // Header cell IS updated.
+      expect(updated).toContain('| meal |');
+      // But the placeholder rename is skipped because <meal> already existed,
+      // so the step line keeps its <food> placeholder verbatim.
+      expect(updated).toContain('Given I use <food> with <meal>');
+      expect(updated).not.toContain('<food> in the cell ');
+    });
+
+    it("applies only to the FIRST Examples table", () => {
+      const content = [
+        'Scenario Outline: first',
+        '  Given <food>',
+        '  Examples:',
+        '    | food |',
+        '    | apple |',
+        '  Scenario Outline: second',
+        '  Given <food>',
+        '  Examples:',
+        '    | food |',
+        '    | pear |',
+      ].join('\n');
+      const updated = renameExampleColumn(content, 'food', 'meal');
+      // First table header rewritten, both <food> placeholders in the body updated.
+      const mealCount = (updated.match(/<meal>/g) ?? []).length;
+      expect(mealCount).toBe(2);
+      // Second table header is NOT rewritten.
+      const secondHeaderIdx = updated.lastIndexOf('| food |');
+      expect(secondHeaderIdx).toBeGreaterThan(0);
+      const tail = updated.slice(secondHeaderIdx);
+      expect(tail).toContain('| food |');
+      expect(tail).toContain('| pear |');
+      expect(tail).not.toContain('| meal |');
+    });
+
+    it("handles headers with extra whitespace around pipes", () => {
+      const content = [
+        'Scenario Outline: feed <food>',
+        '  Given <food>',
+        '  Examples:',
+        '    |   food   |',
+        '    | apple |',
+      ].join('\n');
+      const updated = renameExampleColumn(content, 'food', 'meal');
+      expect(updated).toContain('Given <meal>');
+      // Header line is reconstructed with consistent spacing.
+      expect(updated).toContain('| meal |');
+      expect(updated).not.toContain('|   food   |');
+    });
+
+    it("still propagates placeholder rename when the header is already the new name", () => {
+      // Simulates the user typing the new header in one go (no per-char
+      // intermediate state). The header is already `| meal |`, but the
+      // placeholders still say `<food>` and need to be rewritten.
+      const content = [
+        'Scenario Outline: feed <food>',
+        '  Given I feed <food>',
+        '  Examples:',
+        '    | meal |',
+        '    | apple |',
+      ].join('\n');
+      const updated = renameExampleColumn(content, 'food', 'meal');
+      expect(updated).toContain('Given I feed <meal>');
+      expect(updated).toContain('Scenario Outline: feed <meal>');
+      // Header kept (already newName).
+      expect(updated).toContain('| meal |');
     });
   });
 
@@ -454,6 +713,145 @@ Examples:
       const tags: Tag[] = [{ id: 1, name: "outline", color: "#fff", projectId: 1 }];
       const result = injectTagsIntoContent(content, tags);
       expect(result).toContain("@outline");
+    });
+  });
+
+  describe("summarizeItemsExpanded", () => {
+    const outlineContent = [
+      "Scenario Outline: feed",
+      "Given I feed <food>",
+      "Examples:",
+      "| food |",
+      "| apple |",
+      "| banana |",
+      "| cherry |",
+    ].join("\n");
+
+    it("uses legacy executionStatus when outlineExecutionStatuses is missing", () => {
+      const summary = summarizeItemsExpanded([
+        { executionStatus: "passed", snapshotSteps: { rawContent: outlineContent } },
+      ]);
+      expect(summary.total).toBe(3);
+      expect(summary.executed).toBe(3);
+      expect(summary.counts).toEqual({ passed: 3 });
+    });
+
+    it("counts each row individually when outlineExecutionStatuses is set", () => {
+      const summary = summarizeItemsExpanded([
+        {
+          executionStatus: "failed",
+          snapshotSteps: { rawContent: outlineContent },
+          outlineExecutionStatuses: [
+            { row: 0, status: "passed" },
+            { row: 1, status: "passed" },
+            { row: 2, status: "failed" },
+          ],
+        },
+      ]);
+      expect(summary.total).toBe(3);
+      expect(summary.executed).toBe(3);
+      expect(summary.counts).toEqual({ passed: 2, failed: 1 });
+    });
+
+    it("falls back to legacy executionStatus for rows missing from outlineExecutionStatuses", () => {
+      const summary = summarizeItemsExpanded([
+        {
+          executionStatus: "failed",
+          snapshotSteps: { rawContent: outlineContent },
+          outlineExecutionStatuses: [{ row: 1, status: "passed" }],
+        },
+      ]);
+      expect(summary.counts).toEqual({ failed: 2, passed: 1 });
+    });
+
+    it("counts a regular scenario as 1", () => {
+      const summary = summarizeItemsExpanded([
+        { executionStatus: "passed" },
+      ]);
+      expect(summary.total).toBe(1);
+      expect(summary.counts).toEqual({ passed: 1 });
+    });
+  });
+
+  describe("expandItemScenarioCount", () => {
+    it("returns 1 for plain scenario content", () => {
+      const summary = summarizeItemsExpanded([
+        { executionStatus: "passed" },
+      ]);
+      expect(expandItemScenarioCount(null)).toBe(1);
+      expect(expandItemScenarioCount({ rawContent: "Scenario: x\nGiven y" })).toBe(1);
+    });
+  });
+
+  describe("deriveItemRowStatus", () => {
+    it("returns outlineExecutionStatuses entry when present", () => {
+      expect(
+        deriveItemRowStatus(
+          { executionStatus: "not_executed", outlineExecutionStatuses: [{ row: 0, status: "passed" }] },
+          0,
+        ),
+      ).toBe("passed");
+    });
+
+    it("falls back to per-row step statuses when outlineExecutionStatuses is empty", () => {
+      expect(
+        deriveItemRowStatus(
+          {
+            executionStatus: "not_executed",
+            stepStatuses: [{ index: 0, status: "passed", outlineRow: 1 }],
+          },
+          1,
+        ),
+      ).toBe("passed");
+    });
+
+    it("derives failed from any failed step in the row", () => {
+      expect(
+        deriveItemRowStatus(
+          {
+            executionStatus: "not_executed",
+            stepStatuses: [
+              { index: 0, status: "passed", outlineRow: 0 },
+              { index: 1, status: "failed", outlineRow: 0 },
+            ],
+          },
+          0,
+        ),
+      ).toBe("failed");
+    });
+
+    it("returns item.executionStatus when no row data is present", () => {
+      expect(deriveItemRowStatus({ executionStatus: "in_progress" }, 0)).toBe("in_progress");
+    });
+
+    it("parses string-encoded stepStatuses", () => {
+      expect(
+        deriveItemRowStatus(
+          {
+            executionStatus: "not_executed",
+            stepStatuses: JSON.stringify([{ index: 0, status: "passed", outlineRow: 0 }]),
+          },
+          0,
+        ),
+      ).toBe("passed");
+    });
+  });
+
+  describe("summarizeItemsExpanded", () => {
+    it("counts each Examples row individually from stepStatuses (no outlineExecutionStatuses set)", () => {
+      const summary = summarizeItemsExpanded([
+        {
+          executionStatus: "not_executed",
+          snapshotSteps: { rawContent: "Scenario Outline: feed\nGiven x <food>\nExamples:\n| food |\n| a |\n| b |" },
+          stepStatuses: [
+            { index: 0, status: "passed", outlineRow: 0 },
+            { index: 0, status: "failed", outlineRow: 1 },
+          ],
+        },
+      ]);
+      expect(summary.total).toBe(2);
+      expect(summary.executed).toBe(2);
+      expect(summary.counts).toEqual({ passed: 1, failed: 1 });
     });
   });
 });

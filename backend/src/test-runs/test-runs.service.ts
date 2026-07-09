@@ -36,8 +36,9 @@ import { IngestTestResultDto, IngestTestRunResultsDto } from './dto/ingest-test-
 import { IngestBambooResultsDto } from './dto/ingest-bamboo-results.dto';
 import { QueryTestRunDto } from './dto/query-test-run.dto';
 import { TestRunBambooBuild } from './test-run-bamboo-build.entity';
-import { parseStepsWithTables, extractRawContent } from '../common/gherkin.utils';
+import { parseStepsWithTables, extractRawContent, countExpandedScenarios } from '../common/gherkin.utils';
 import { XMLParser } from 'fast-xml-parser';
+import { ExecutionStatus } from '@testsaurus/shared';
 
 type NormalizedIngestResult = {
   testCaseId?: number;
@@ -148,6 +149,7 @@ function snapshotTestRunItem(item: TestRunItem): Record<string, any> {
     assignedTo: item.assignedTo ?? null,
     notes: item.notes ?? null,
     stepStatuses: item.stepStatuses ?? null,
+    outlineExecutionStatuses: item.outlineExecutionStatuses ?? null,
     snapshotStepsList: item.snapshotStepsList ?? null,
   };
 }
@@ -161,6 +163,124 @@ function isStepStatusRecord(value: unknown): value is { index: number; status: s
     return false;
   }
   return true;
+}
+
+function isOutlineRowExecutionStatusRecord(
+  value: unknown,
+): value is { row: number; status: ExecutionStatus; name?: string } {
+  if (!value || typeof value !== 'object') return false;
+  const candidate = value as { row?: unknown; status?: unknown; name?: unknown };
+  if (typeof candidate.row !== 'number' || !Number.isFinite(candidate.row) || candidate.row < 0) return false;
+  if (typeof candidate.status !== 'string') return false;
+  if (candidate.name !== undefined && typeof candidate.name !== 'string') return false;
+  return true;
+}
+
+const EXECUTION_STATUS_VALUES = new Set<ExecutionStatus>([
+  'not_executed',
+  'in_progress',
+  'completed',
+  'passed',
+  'failed',
+  'skipped',
+  'error',
+  'other',
+]);
+
+/**
+ * Derives the status for a single Examples row from the item's data.
+ *  - First, consult `outlineExecutionStatuses` (set by the per-row dropdown).
+ *  - Fall back to deriving from `stepStatuses` for that row (set by the
+ *    per-step buttons) so the per-step flow also feeds the aggregate.
+ *  - Default to `not_executed` when neither is present.
+ */
+function deriveRowStatusFromItem(item: TestRunItem, rowIdx: number): ExecutionStatus {
+  const rowEntry = item.outlineExecutionStatuses?.find((e) => e.row === rowIdx);
+  if (rowEntry) return rowEntry.status;
+
+  if (item.stepStatuses) {
+    let parsed: Array<{ index: number; status: string; outlineRow?: number }> = [];
+    try {
+      parsed = JSON.parse(item.stepStatuses) as typeof parsed;
+    } catch {
+      parsed = [];
+    }
+    const rowStepEntries = parsed.filter((s) => s.outlineRow === rowIdx);
+    if (rowStepEntries.length > 0) {
+      const hasFailed = rowStepEntries.some((s) => s.status === 'failed');
+      if (hasFailed) return 'failed';
+      const allPassed = rowStepEntries.every((s) => s.status === 'passed');
+      if (allPassed) return 'passed';
+      const allSkipped = rowStepEntries.every((s) => s.status === 'skipped');
+      if (allSkipped) return 'skipped';
+      const allPassedOrSkipped = rowStepEntries.every(
+        (s) => s.status === 'passed' || s.status === 'skipped',
+      );
+      if (allPassedOrSkipped) return 'passed';
+      const hasAnyTouched = rowStepEntries.some((s) => s.status !== 'not_executed');
+      if (hasAnyTouched) return 'in_progress';
+    }
+  }
+  return item.executionStatus;
+}
+
+/**
+ * Auto-computes the aggregate parent status of a Scenario Outline from its
+ * per-row (sub-scenario) statuses:
+ *  - all sub-scenarios are `not_executed`     → no change (returns null)
+ *  - some are `not_executed`, some are not    → `in_progress`
+ *  - all sub-scenarios executed, same status   → that status
+ *  - all sub-scenarios executed, mixed status → `completed`
+ */
+function computeAggregateOutlineStatus(
+  item: TestRunItem,
+  rowCount: number,
+): ExecutionStatus | null {
+  if (rowCount <= 1) return null;
+  const rowStatuses: ExecutionStatus[] = [];
+  for (let i = 0; i < rowCount; i++) {
+    rowStatuses.push(deriveRowStatusFromItem(item, i));
+  }
+  const nonNotExecuted = rowStatuses.filter((s) => s !== 'not_executed');
+  if (nonNotExecuted.length === 0) return null;
+  if (nonNotExecuted.length < rowStatuses.length) return 'in_progress';
+  const distinct = new Set(nonNotExecuted);
+  if (distinct.size === 1) return nonNotExecuted[0];
+  return 'completed';
+}
+
+function normalizeOutlineExecutionStatuses(
+  input: unknown,
+  expectedRowCount?: number,
+): { row: number; status: ExecutionStatus; name?: string }[] | null {
+  if (input == null) return null;
+  if (!Array.isArray(input) || !input.every(isOutlineRowExecutionStatusRecord)) {
+    throw new BadRequestException('outlineExecutionStatuses must be an array of { row, status, name? } records');
+  }
+  const seen = new Map<number, { row: number; status: ExecutionStatus; name?: string }>();
+  for (const entry of input) {
+    if (!EXECUTION_STATUS_VALUES.has(entry.status as ExecutionStatus)) {
+      throw new BadRequestException(`outlineExecutionStatuses entry has invalid status: ${entry.status}`);
+    }
+    const normalized: { row: number; status: ExecutionStatus; name?: string } = {
+      row: entry.row,
+      status: entry.status as ExecutionStatus,
+    };
+    if (typeof entry.name === 'string') normalized.name = entry.name;
+    seen.set(entry.row, normalized);
+  }
+  if (typeof expectedRowCount === 'number' && expectedRowCount > 0) {
+    for (let i = 0; i < expectedRowCount; i++) {
+      if (!seen.has(i)) {
+        throw new BadRequestException(`outlineExecutionStatuses is missing row ${i}`);
+      }
+    }
+  }
+  return Array.from(seen.values()).sort((a, b) => a.row - b.row);
+}
+
+function outlineRowCountFromContent(content: string): number {
+  return countExpandedScenarios(content);
 }
 
 @Injectable()
@@ -682,6 +802,13 @@ export class TestRunsService {
         `prepareAutomatedIngest run#${run.id} MATCHED result tcId=${result.testCaseId ?? 'n/a'} "${(result.title ?? '').trim()}" -> item#${item.id} (tc=${item.testCaseId ?? 'n/a'}) "${(item.snapshotTitle ?? item.testCase?.title ?? '').trim()}"`,
       );
       item.executionStatus = result.status;
+      const itemRowCount = countExpandedScenarios(extractRawContent(item.snapshotSteps));
+      if (itemRowCount > 1) {
+        item.outlineExecutionStatuses = Array.from({ length: itemRowCount }, (_, i) => ({
+          row: i,
+          status: result.status as ExecutionStatus,
+        }));
+      }
       item.duration = result.durationMs ?? item.duration;
       item.errorLog = result.errorLog ?? null;
       item.errorStack = result.errorStack ?? null;
@@ -692,6 +819,13 @@ export class TestRunsService {
     for (const item of missingItems) {
       if (item.executionStatus === 'not_executed') {
         item.executionStatus = 'skipped';
+        const missingRowCount = countExpandedScenarios(extractRawContent(item.snapshotSteps));
+        if (missingRowCount > 1) {
+          item.outlineExecutionStatuses = Array.from({ length: missingRowCount }, (_, i) => ({
+            row: i,
+            status: 'skipped' as ExecutionStatus,
+          }));
+        }
       }
     }
     await this.itemRepo.save(run.items);
@@ -885,6 +1019,7 @@ export class TestRunsService {
           (tc.tags ?? []).map((tag) => ({ id: tag.id, name: tag.name, color: tag.color })),
         snapshotFolderId: snapshotByTestCaseId.get(tc.id)?.snapshotFolderId ?? tc.folderId ?? null,
         executionStatus: 'not_executed',
+        outlineExecutionStatuses: null,
         assignedTo: null,
         notes: null,
       }),
@@ -1017,6 +1152,7 @@ export class TestRunsService {
       if (mode === 'all') {
         item.executionStatus = 'not_executed';
         item.stepStatuses = null;
+        item.outlineExecutionStatuses = null;
         item.notes = null;
         item.duration = null;
         item.errorLog = null;
@@ -1237,6 +1373,7 @@ export class TestRunsService {
         assignedTo: null,
         notes: null,
         stepStatuses: null,
+        outlineExecutionStatuses: null,
       }),
     );
     if (itemInserts.length) {
@@ -1521,8 +1658,96 @@ export class TestRunsService {
       }
     }
 
+    const rawContent = extractRawContent(item.snapshotSteps);
+    const outlineRowCount = outlineRowCountFromContent(rawContent);
+    const isOutline = outlineRowCount > 1;
+
+    let nextOutlineStatuses: { row: number; status: ExecutionStatus }[] | null | undefined;
+    if (dto.outlineExecutionStatuses !== undefined) {
+      nextOutlineStatuses = normalizeOutlineExecutionStatuses(
+        dto.outlineExecutionStatuses,
+        isOutline ? outlineRowCount : undefined,
+      );
+    }
+
+    const legacyExecutionStatus = item.executionStatus;
     const before = snapshotTestRunItem(item);
-    if (dto.executionStatus !== undefined) item.executionStatus = dto.executionStatus;
+
+    if (dto.executionStatus !== undefined) {
+      item.executionStatus = dto.executionStatus;
+      const hasStepUpdate = dto.stepStatuses !== undefined && dto.stepStatuses !== null;
+      const hasExplicitRowStatuses = dto.outlineExecutionStatuses !== undefined;
+      // Default applyToAllOutlineRows: only treat as "list-view apply to all"
+      // when no per-row / per-step payload accompanies the status change.
+      const applyToAll = dto.applyToAllOutlineRows ?? !hasStepUpdate;
+
+      if (isOutline && !hasExplicitRowStatuses && (applyToAll || hasStepUpdate)) {
+        const existingMap = new Map<number, ExecutionStatus>();
+        const existingNames = new Map<number, string>();
+        if (item.outlineExecutionStatuses) {
+          for (const e of item.outlineExecutionStatuses) {
+            existingMap.set(e.row, e.status);
+            if (typeof e.name === 'string') existingNames.set(e.row, e.name);
+          }
+        }
+        for (let i = 0; i < outlineRowCount; i++) {
+          if (!existingMap.has(i)) existingMap.set(i, legacyExecutionStatus);
+        }
+        if (applyToAll) {
+          for (let i = 0; i < outlineRowCount; i++) existingMap.set(i, dto.executionStatus!);
+        } else if (hasStepUpdate) {
+          const parsedSteps = Array.isArray(dto.stepStatuses)
+            ? (dto.stepStatuses as Array<{ outlineRow?: number }>)
+            : (() => {
+                try { return JSON.parse(dto.stepStatuses as string) as Array<{ outlineRow?: number }>; }
+                catch { return []; }
+              })();
+          const touchedRows = new Set<number>();
+          for (const s of parsedSteps) {
+            if (s && typeof s.outlineRow === 'number' && Number.isFinite(s.outlineRow)) {
+              touchedRows.add(s.outlineRow);
+            }
+          }
+          if (touchedRows.size > 0) {
+            for (const row of touchedRows) existingMap.set(row, dto.executionStatus!);
+          }
+        }
+        nextOutlineStatuses = Array.from(existingMap.entries())
+          .sort((a, b) => a[0] - b[0])
+          .map(([row, status]) => ({
+            row,
+            status,
+            ...(existingNames.has(row) ? { name: existingNames.get(row) } : {}),
+          }));
+      }
+    }
+    if (nextOutlineStatuses !== undefined && nextOutlineStatuses !== null) {
+      item.outlineExecutionStatuses = nextOutlineStatuses;
+    }
+
+    // Auto-compute the parent (Scenario Outline) status from the sub-scenarios
+    // when the caller did not pin an explicit `executionStatus`. The user can
+    // still override manually by sending `executionStatus` in the payload.
+    // We consider both the per-row `outlineExecutionStatuses` and the per-step
+    // `stepStatuses` so a per-step click also updates the parent.
+    if (dto.executionStatus === undefined && outlineRowCount > 1) {
+      const rowStatuses: ExecutionStatus[] = [];
+      for (let i = 0; i < outlineRowCount; i++) {
+        rowStatuses.push(deriveRowStatusFromItem(item, i));
+      }
+      const aggregate = computeAggregateOutlineStatus(item, outlineRowCount);
+      this.logger.log(
+        `[auto-compute] item#${item.id} outlineRowCount=${outlineRowCount} rowStatuses=${JSON.stringify(rowStatuses)} -> aggregate=${aggregate ?? 'no-change'} previous=${legacyExecutionStatus}`,
+      );
+      if (aggregate) {
+        item.executionStatus = aggregate;
+      }
+    } else {
+      this.logger.log(
+        `[auto-compute] SKIP item#${item.id} dto.executionStatus=${dto.executionStatus ?? 'undefined'} outlineRowCount=${outlineRowCount}`,
+      );
+    }
+
     if (dto.assignedTo !== undefined) item.assignedTo = dto.assignedTo;
     if (dto.notes !== undefined) item.notes = dto.notes;
     const saved = await this.itemRepo.save(item);
@@ -1553,14 +1778,26 @@ export class TestRunsService {
   }
 
   private computeExecutionSummary(items: TestRunItem[]): TestRunExecutionSummary {
-    const byExecutionStatus = items.reduce(
-      (acc, entry) => {
-        acc[entry.executionStatus] = (acc[entry.executionStatus] ?? 0) + 1;
-        return acc;
-      },
-      {} as Record<string, number>,
-    );
-    const total = items.length;
+    const byExecutionStatus: Record<string, number> = {};
+    let total = 0;
+    for (const item of items) {
+      const expanded = countExpandedScenarios(extractRawContent(item.snapshotSteps));
+      const contribution = expanded > 0 ? expanded : 1;
+      total += contribution;
+      if (expanded > 1) {
+        // Scenario Outline: each Examples row is its own scenario. Derive the
+        // row status from `outlineExecutionStatuses` first, then fall back to
+        // the per-step `stepStatuses` for that row, then to the parent
+        // `executionStatus` (list-view legacy fallback).
+        for (let i = 0; i < expanded; i++) {
+          const status = deriveRowStatusFromItem(item, i);
+          byExecutionStatus[status] = (byExecutionStatus[status] ?? 0) + 1;
+        }
+      } else {
+        byExecutionStatus[item.executionStatus] =
+          (byExecutionStatus[item.executionStatus] ?? 0) + contribution;
+      }
+    }
     const executed = total - (byExecutionStatus.not_executed ?? 0);
     return { total, executed, byExecutionStatus };
   }
@@ -1873,6 +2110,7 @@ export class TestRunsService {
         executionStatus: 'not_executed',
         assignedTo: null,
         notes: null,
+        outlineExecutionStatuses: null,
       }),
     );
     const savedItems = await this.itemRepo.save(newItems);

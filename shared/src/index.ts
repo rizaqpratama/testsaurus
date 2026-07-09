@@ -124,7 +124,7 @@ export const TEST_RUN_STATUSES = [
 ] as const;
 export type TestRunStatus = (typeof TEST_RUN_STATUSES)[number];
 export type TestRunExecutionMode = 'manual' | 'automated';
-export type ExecutionStatus = 'not_executed' | 'passed' | 'failed' | 'skipped' | 'error' | 'other';
+export type ExecutionStatus = 'not_executed' | 'in_progress' | 'completed' | 'passed' | 'failed' | 'skipped' | 'error' | 'other';
 export type StepExecutionStatus = 'not_executed' | 'passed' | 'failed' | 'skipped';
 
 export interface SnapshotStep {
@@ -138,6 +138,13 @@ export interface StepStatus {
   index: number;
   status: StepExecutionStatus;
   outlineRow?: number;
+}
+
+export interface OutlineRowExecutionStatus {
+  row: number;
+  status: ExecutionStatus;
+  /** Sub-scenario title with placeholders substituted from the Examples table. */
+  name?: string;
 }
 
 export interface TestRunArtifact {
@@ -165,6 +172,7 @@ export interface TestRunItem {
   assignedTo: string | null;
   notes: string | null;
   stepStatuses: string | null;
+  outlineExecutionStatuses: OutlineRowExecutionStatus[] | null;
   jiraTicketId: string | null;
   jiraCommentId: string | null;
   jiraPostedAt: string | null;

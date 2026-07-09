@@ -26,7 +26,7 @@ const mockRun = (overrides: Partial<TestRun> = {}): TestRun =>
   ({ id: 1, name: 'Run', description: null, status: 'not_started', projectId: 10, items: [], createdAt: FIXED_DATE, updatedAt: FIXED_DATE, ...overrides } as TestRun);
 
 const mockItem = (overrides: Partial<TestRunItem> = {}): TestRunItem =>
-  ({ id: 1, testRunId: 1, testCaseId: 5, executionStatus: 'not_executed', assignedTo: null, notes: null, stepStatuses: null, jiraTicketId: null, jiraCommentId: null, jiraPostedAt: null, artifacts: [], createdAt: FIXED_DATE, updatedAt: FIXED_DATE, ...overrides } as TestRunItem);
+  ({ id: 1, testRunId: 1, testCaseId: 5, executionStatus: 'not_executed', assignedTo: null, notes: null, stepStatuses: null, outlineExecutionStatuses: null, jiraTicketId: null, jiraCommentId: null, jiraPostedAt: null, artifacts: [], createdAt: FIXED_DATE, updatedAt: FIXED_DATE, ...overrides } as TestRunItem);
 
 const makeRepo = () => {
     const qb = {
@@ -264,6 +264,484 @@ describe('TestRunsService', () => {
         service.updateItem(1, { stepStatuses: JSON.stringify([{ index: '0', status: 'passed' }]) } as any, { id: null, sub: null }),
       ).rejects.toThrow(BadRequestException);
       expect(itemRepo.save).not.toHaveBeenCalled();
+    });
+
+    it('writes per-row outlineExecutionStatuses when provided', async () => {
+      const outline = [
+        'Scenario Outline: feed',
+        'Given I feed <food>',
+        'Examples:',
+        '| food |',
+        '| apple |',
+        '| banana |',
+      ].join('\n');
+      const item = mockItem({
+        testCase: { projectId: 10 } as any,
+        snapshotSteps: { rawContent: outline },
+      });
+      itemRepo.findOne.mockResolvedValue(item);
+      itemRepo.save.mockImplementation((i) => Promise.resolve(i));
+      runRepo.findOne.mockResolvedValue(mockRun({ executionMode: 'manual', status: 'not_started' } as any));
+      itemRepo.find.mockResolvedValue([item]);
+
+      const result = await service.updateItem(1, {
+        outlineExecutionStatuses: [
+          { row: 0, status: 'passed' },
+          { row: 1, status: 'failed' },
+        ],
+      } as any, { id: null, sub: null });
+
+      expect(result.outlineExecutionStatuses).toEqual([
+        { row: 0, status: 'passed' },
+        { row: 1, status: 'failed' },
+      ]);
+    });
+
+    it('applies executionStatus to every outline row by default', async () => {
+      const outline = [
+        'Scenario Outline: feed',
+        'Given I feed <food>',
+        'Examples:',
+        '| food |',
+        '| apple |',
+        '| banana |',
+        '| cherry |',
+      ].join('\n');
+      const item = mockItem({
+        testCase: { projectId: 10 } as any,
+        snapshotSteps: { rawContent: outline },
+      });
+      itemRepo.findOne.mockResolvedValue(item);
+      itemRepo.save.mockImplementation((i) => Promise.resolve(i));
+      runRepo.findOne.mockResolvedValue(mockRun({ executionMode: 'manual', status: 'not_started' } as any));
+      itemRepo.find.mockResolvedValue([item]);
+
+      const result = await service.updateItem(1, {
+        executionStatus: 'passed',
+      } as any, { id: null, sub: null });
+
+      expect(result.executionStatus).toBe('passed');
+      expect(result.outlineExecutionStatuses).toEqual([
+        { row: 0, status: 'passed' },
+        { row: 1, status: 'passed' },
+        { row: 2, status: 'passed' },
+      ]);
+    });
+
+    it('does not touch per-row statuses when applyToAllOutlineRows=false and no row payload is sent', async () => {
+      const outline = [
+        'Scenario Outline: feed',
+        'Given I feed <food>',
+        'Examples:',
+        '| food |',
+        '| apple |',
+        '| banana |',
+      ].join('\n');
+      const item = mockItem({
+        testCase: { projectId: 10 } as any,
+        snapshotSteps: { rawContent: outline },
+        outlineExecutionStatuses: [
+          { row: 0, status: 'passed' },
+          { row: 1, status: 'failed' },
+        ],
+      });
+      itemRepo.findOne.mockResolvedValue(item);
+      itemRepo.save.mockImplementation((i) => Promise.resolve(i));
+      runRepo.findOne.mockResolvedValue(mockRun({ executionMode: 'manual', status: 'not_started' } as any));
+      itemRepo.find.mockResolvedValue([item]);
+
+      const result = await service.updateItem(1, {
+        executionStatus: 'skipped',
+        applyToAllOutlineRows: false,
+      } as any, { id: null, sub: null });
+
+      expect(result.executionStatus).toBe('skipped');
+      expect(result.outlineExecutionStatuses).toEqual([
+        { row: 0, status: 'passed' },
+        { row: 1, status: 'failed' },
+      ]);
+    });
+
+    it('updates only the touched row when a step status is changed on an outline', async () => {
+      const outline = [
+        'Scenario Outline: feed',
+        'Given I feed <food>',
+        'Examples:',
+        '| food |',
+        '| apple |',
+        '| banana |',
+        '| cherry |',
+      ].join('\n');
+      const item = mockItem({
+        testCase: { projectId: 10 } as any,
+        snapshotSteps: { rawContent: outline },
+        executionStatus: 'not_executed',
+        outlineExecutionStatuses: [
+          { row: 0, status: 'failed' },
+          { row: 1, status: 'passed' },
+          { row: 2, status: 'skipped' },
+        ],
+      });
+      itemRepo.findOne.mockResolvedValue(item);
+      itemRepo.save.mockImplementation((i) => Promise.resolve(i));
+      runRepo.findOne.mockResolvedValue(mockRun({ executionMode: 'manual', status: 'not_started' } as any));
+      itemRepo.find.mockResolvedValue([item]);
+
+      const result = await service.updateItem(1, {
+        executionStatus: 'passed',
+        stepStatuses: [{ index: 0, status: 'passed', outlineRow: 1 }],
+      } as any, { id: null, sub: null });
+
+      expect(result.outlineExecutionStatuses).toEqual([
+        { row: 0, status: 'failed' },
+        { row: 1, status: 'passed' },
+        { row: 2, status: 'skipped' },
+      ]);
+    });
+
+    it('rejects outlineExecutionStatuses with missing rows for an outline', async () => {
+      const outline = [
+        'Scenario Outline: feed',
+        'Given I feed <food>',
+        'Examples:',
+        '| food |',
+        '| apple |',
+        '| banana |',
+      ].join('\n');
+      const item = mockItem({
+        testCase: { projectId: 10 } as any,
+        snapshotSteps: { rawContent: outline },
+      });
+      itemRepo.findOne.mockResolvedValue(item);
+
+      await expect(
+        service.updateItem(1, {
+          outlineExecutionStatuses: [{ row: 0, status: 'passed' }],
+        } as any, { id: null, sub: null }),
+      ).rejects.toThrow(BadRequestException);
+      expect(itemRepo.save).not.toHaveBeenCalled();
+    });
+
+    it('rejects outlineExecutionStatuses with an invalid status value', async () => {
+      const item = mockItem({ testCase: { projectId: 10 } as any });
+      itemRepo.findOne.mockResolvedValue(item);
+
+      await expect(
+        service.updateItem(1, {
+          outlineExecutionStatuses: [{ row: 0, status: 'bogus' as any }],
+        } as any, { id: null, sub: null }),
+      ).rejects.toThrow(BadRequestException);
+      expect(itemRepo.save).not.toHaveBeenCalled();
+    });
+
+    it('auto-computes parent to in_progress when some sub-scenarios have been touched', async () => {
+      const outline = [
+        'Scenario Outline: feed',
+        'Given I feed <food>',
+        'Examples:',
+        '| food |',
+        '| apple |',
+        '| banana |',
+        '| cherry |',
+      ].join('\n');
+      const item = mockItem({
+        testCase: { projectId: 10 } as any,
+        snapshotSteps: { rawContent: outline },
+      });
+      itemRepo.findOne.mockResolvedValue(item);
+      itemRepo.save.mockImplementation((i) => Promise.resolve(i));
+      runRepo.findOne.mockResolvedValue(mockRun({ executionMode: 'manual', status: 'not_started' } as any));
+      itemRepo.find.mockResolvedValue([item]);
+
+      const result = await service.updateItem(1, {
+        outlineExecutionStatuses: [
+          { row: 0, status: 'passed' },
+          { row: 1, status: 'not_executed' },
+          { row: 2, status: 'not_executed' },
+        ],
+      } as any, { id: null, sub: null });
+
+      expect(result.executionStatus).toBe('in_progress');
+    });
+
+    it('auto-computes parent to completed when all sub-scenarios are executed and mixed', async () => {
+      const outline = [
+        'Scenario Outline: feed',
+        'Given I feed <food>',
+        'Examples:',
+        '| food |',
+        '| apple |',
+        '| banana |',
+        '| cherry |',
+      ].join('\n');
+      const item = mockItem({
+        testCase: { projectId: 10 } as any,
+        snapshotSteps: { rawContent: outline },
+      });
+      itemRepo.findOne.mockResolvedValue(item);
+      itemRepo.save.mockImplementation((i) => Promise.resolve(i));
+      runRepo.findOne.mockResolvedValue(mockRun({ executionMode: 'manual', status: 'in_progress' } as any));
+      itemRepo.find.mockResolvedValue([item]);
+
+      const result = await service.updateItem(1, {
+        outlineExecutionStatuses: [
+          { row: 0, status: 'passed' },
+          { row: 1, status: 'failed' },
+          { row: 2, status: 'passed' },
+        ],
+      } as any, { id: null, sub: null });
+
+      expect(result.executionStatus).toBe('completed');
+    });
+
+    it('auto-computes parent to the single shared status when all sub-scenarios agree', async () => {
+      const outline = [
+        'Scenario Outline: feed',
+        'Given I feed <food>',
+        'Examples:',
+        '| food |',
+        '| apple |',
+        '| banana |',
+      ].join('\n');
+      const item = mockItem({
+        testCase: { projectId: 10 } as any,
+        snapshotSteps: { rawContent: outline },
+      });
+      itemRepo.findOne.mockResolvedValue(item);
+      itemRepo.save.mockImplementation((i) => Promise.resolve(i));
+      runRepo.findOne.mockResolvedValue(mockRun({ executionMode: 'manual', status: 'not_started' } as any));
+      itemRepo.find.mockResolvedValue([item]);
+
+      const result = await service.updateItem(1, {
+        outlineExecutionStatuses: [
+          { row: 0, status: 'failed' },
+          { row: 1, status: 'failed' },
+        ],
+      } as any, { id: null, sub: null });
+
+      expect(result.executionStatus).toBe('failed');
+    });
+
+    it('does not auto-compute when the caller pins an explicit executionStatus', async () => {
+      const outline = [
+        'Scenario Outline: feed',
+        'Given I feed <food>',
+        'Examples:',
+        '| food |',
+        '| apple |',
+        '| banana |',
+      ].join('\n');
+      const item = mockItem({
+        testCase: { projectId: 10 } as any,
+        snapshotSteps: { rawContent: outline },
+      });
+      itemRepo.findOne.mockResolvedValue(item);
+      itemRepo.save.mockImplementation((i) => Promise.resolve(i));
+      runRepo.findOne.mockResolvedValue(mockRun({ executionMode: 'manual', status: 'not_started' } as any));
+      itemRepo.find.mockResolvedValue([item]);
+
+      const result = await service.updateItem(1, {
+        executionStatus: 'in_progress',
+        outlineExecutionStatuses: [
+          { row: 0, status: 'passed' },
+          { row: 1, status: 'passed' },
+        ],
+      } as any, { id: null, sub: null });
+
+      expect(result.executionStatus).toBe('in_progress');
+      expect(result.outlineExecutionStatuses).toEqual([
+        { row: 0, status: 'passed' },
+        { row: 1, status: 'passed' },
+      ]);
+    });
+
+    it('preserves sub-scenario name when provided on outlineExecutionStatuses', async () => {
+      const outline = [
+        'Scenario Outline: feed',
+        'Given I feed <food>',
+        'Examples:',
+        '| food |',
+        '| apple |',
+        '| banana |',
+      ].join('\n');
+      const item = mockItem({
+        testCase: { projectId: 10 } as any,
+        snapshotSteps: { rawContent: outline },
+      });
+      itemRepo.findOne.mockResolvedValue(item);
+      itemRepo.save.mockImplementation((i) => Promise.resolve(i));
+      runRepo.findOne.mockResolvedValue(mockRun({ executionMode: 'manual', status: 'not_started' } as any));
+      itemRepo.find.mockResolvedValue([item]);
+
+      const result = await service.updateItem(1, {
+        outlineExecutionStatuses: [
+          { row: 0, status: 'passed', name: 'feed apple' },
+          { row: 1, status: 'failed', name: 'feed banana' },
+        ],
+      } as any, { id: null, sub: null });
+
+      expect(result.outlineExecutionStatuses).toEqual([
+        { row: 0, status: 'passed', name: 'feed apple' },
+        { row: 1, status: 'failed', name: 'feed banana' },
+      ]);
+    });
+
+    it('preserves names when auto-computing (applyToAllOutlineRows + stepStatuses)', async () => {
+      const outline = [
+        'Scenario Outline: feed',
+        'Given I feed <food>',
+        'Examples:',
+        '| food |',
+        '| apple |',
+        '| banana |',
+      ].join('\n');
+      const item = mockItem({
+        testCase: { projectId: 10 } as any,
+        snapshotSteps: { rawContent: outline },
+        outlineExecutionStatuses: [
+          { row: 0, status: 'passed', name: 'feed apple' },
+          { row: 1, status: 'skipped', name: 'feed banana' },
+        ],
+      });
+      itemRepo.findOne.mockResolvedValue(item);
+      itemRepo.save.mockImplementation((i) => Promise.resolve(i));
+      runRepo.findOne.mockResolvedValue(mockRun({ executionMode: 'manual', status: 'in_progress' } as any));
+      itemRepo.find.mockResolvedValue([item]);
+
+      const result = await service.updateItem(1, {
+        executionStatus: 'failed',
+        applyToAllOutlineRows: true,
+      } as any, { id: null, sub: null });
+
+      expect(result.outlineExecutionStatuses).toEqual([
+        { row: 0, status: 'failed', name: 'feed apple' },
+        { row: 1, status: 'failed', name: 'feed banana' },
+      ]);
+    });
+
+    it('auto-computes parent to in_progress from a per-step update (no outlineExecutionStatuses yet)', async () => {
+      const outline = [
+        'Scenario Outline: feed',
+        'Given I feed <food>',
+        'Examples:',
+        '| food |',
+        '| apple |',
+        '| banana |',
+        '| cherry |',
+      ].join('\n');
+      const item = mockItem({
+        testCase: { projectId: 10 } as any,
+        snapshotSteps: { rawContent: outline },
+        executionStatus: 'not_executed',
+      });
+      itemRepo.findOne.mockResolvedValue(item);
+      itemRepo.save.mockImplementation((i) => Promise.resolve(i));
+      runRepo.findOne.mockResolvedValue(mockRun({ executionMode: 'manual', status: 'not_started' } as any));
+      itemRepo.find.mockResolvedValue([item]);
+
+      const result = await service.updateItem(1, {
+        stepStatuses: [{ index: 0, status: 'passed', outlineRow: 0 }],
+      } as any, { id: null, sub: null });
+
+      expect(result.executionStatus).toBe('in_progress');
+    });
+
+    it('auto-computes parent to completed when a per-step update makes all sub-scenarios mixed', async () => {
+      const outline = [
+        'Scenario Outline: feed',
+        'Given I feed <food>',
+        'Examples:',
+        '| food |',
+        '| apple |',
+        '| banana |',
+      ].join('\n');
+      const item = mockItem({
+        testCase: { projectId: 10 } as any,
+        snapshotSteps: { rawContent: outline },
+        executionStatus: 'in_progress',
+      });
+      itemRepo.findOne.mockResolvedValue(item);
+      itemRepo.save.mockImplementation((i) => Promise.resolve(i));
+      runRepo.findOne.mockResolvedValue(mockRun({ executionMode: 'manual', status: 'in_progress' } as any));
+      itemRepo.find.mockResolvedValue([item]);
+
+      const result = await service.updateItem(1, {
+        stepStatuses: [
+          { index: 0, status: 'passed', outlineRow: 0 },
+          { index: 0, status: 'failed', outlineRow: 1 },
+        ],
+      } as any, { id: null, sub: null });
+
+      expect(result.executionStatus).toBe('completed');
+    });
+  });
+
+  describe('computeExecutionSummary()', () => {
+    const outlineContent = [
+      'Scenario Outline: feed',
+      'Given I feed <food>',
+      'Examples:',
+      '| food |',
+      '| apple |',
+      '| banana |',
+      '| cherry |',
+    ].join('\n');
+
+    it('counts each Examples row as its own scenario when outlineExecutionStatuses is set', () => {
+      const items = [
+        mockItem({
+          executionStatus: 'failed',
+          snapshotSteps: { rawContent: outlineContent },
+          outlineExecutionStatuses: [
+            { row: 0, status: 'passed' },
+            { row: 1, status: 'passed' },
+            { row: 2, status: 'failed' },
+          ],
+        }),
+      ];
+      const summary = (service as any).computeExecutionSummary(items);
+      expect(summary.total).toBe(3);
+      expect(summary.executed).toBe(3);
+      expect(summary.byExecutionStatus).toEqual({ passed: 2, failed: 1 });
+    });
+
+    it('falls back to legacy executionStatus for rows missing from outlineExecutionStatuses', () => {
+      const items = [
+        mockItem({
+          executionStatus: 'failed',
+          snapshotSteps: { rawContent: outlineContent },
+          outlineExecutionStatuses: [{ row: 1, status: 'passed' }],
+        }),
+      ];
+      const summary = (service as any).computeExecutionSummary(items);
+      expect(summary.total).toBe(3);
+      expect(summary.byExecutionStatus).toEqual({ failed: 2, passed: 1 });
+    });
+
+    it('still treats a regular scenario as a single entry', () => {
+      const items = [mockItem({ executionStatus: 'passed' })];
+      const summary = (service as any).computeExecutionSummary(items);
+      expect(summary.total).toBe(1);
+      expect(summary.byExecutionStatus).toEqual({ passed: 1 });
+    });
+
+    it('counts each Examples row individually from stepStatuses (no outlineExecutionStatuses set)', () => {
+      const items = [
+        mockItem({
+          executionStatus: 'not_executed',
+          snapshotSteps: { rawContent: outlineContent },
+          outlineExecutionStatuses: null,
+          stepStatuses: JSON.stringify([
+            { index: 0, status: 'passed', outlineRow: 0 },
+            { index: 0, status: 'failed', outlineRow: 1 },
+            { index: 0, status: 'skipped', outlineRow: 2 },
+          ]),
+        }),
+      ];
+      const summary = (service as any).computeExecutionSummary(items);
+      expect(summary.total).toBe(3);
+      expect(summary.executed).toBe(3);
+      expect(summary.byExecutionStatus).toEqual({ passed: 1, failed: 1, skipped: 1 });
     });
   });
 
