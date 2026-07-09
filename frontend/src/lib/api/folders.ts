@@ -6,6 +6,8 @@ export const foldersApi = {
     api.get<ApiResponse<Folder[]>>(`/projects/${projectId}/folders${testSuiteId ? `?testSuiteId=${testSuiteId}` : ''}`),
   get: (projectId: number, id: number) =>
     api.get<ApiResponse<Folder>>(`/projects/${projectId}/folders/${id}`),
+  getTestCaseCounts: (projectId: number) =>
+    api.get<ApiResponse<Record<number, number>>>(`/projects/${projectId}/folders/test-case-counts`),
   create: (projectId: number, data: { name: string; testSuiteId?: number; parentId?: number; position?: number }) =>
     api.post<ApiResponse<Folder>>(`/projects/${projectId}/folders`, data),
   update: (projectId: number, id: number, data: Partial<{ name: string; testSuiteId: number; parentId: number; position: number; description: string; background: string }>) =>

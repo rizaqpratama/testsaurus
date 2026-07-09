@@ -38,6 +38,11 @@ describe('foldersApi', () => {
     expect(mockApi.get).toHaveBeenCalledWith('/projects/1/folders/3');
   });
 
+  it('getTestCaseCounts calls GET /projects/:id/folders/test-case-counts', () => {
+    foldersApi.getTestCaseCounts(1);
+    expect(mockApi.get).toHaveBeenCalledWith('/projects/1/folders/test-case-counts');
+  });
+
   it('create calls POST /projects/:id/folders', () => {
     foldersApi.create(1, { name: 'New Folder', parentId: 2 });
     expect(mockApi.post).toHaveBeenCalledWith('/projects/1/folders', { name: 'New Folder', parentId: 2 });
