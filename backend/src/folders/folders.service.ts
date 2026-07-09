@@ -68,6 +68,23 @@ export class FoldersService {
     return result;
   }
 
+  async getTestCaseCountsByFolder(projectId: number): Promise<Record<number, number>> {
+    const rows = await this.testCaseRepo
+      .createQueryBuilder('tc')
+      .select('tc.folderId', 'folderId')
+      .addSelect('COUNT(*)', 'count')
+      .where('tc.projectId = :projectId', { projectId })
+      .andWhere('tc.folderId IS NOT NULL')
+      .groupBy('tc.folderId')
+      .getRawMany<{ folderId: number; count: string }>();
+
+    const counts: Record<number, number> = {};
+    for (const row of rows) {
+      counts[row.folderId] = parseInt(row.count, 10);
+    }
+    return counts;
+  }
+
   async findOne(id: number): Promise<Folder> {
     const folder = await this.repo.findOne({ where: { id } });
     if (!folder) throw new NotFoundException(`Folder #${id} not found`);
