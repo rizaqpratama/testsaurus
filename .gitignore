@@ -13,3 +13,6 @@ docs-site/build/
 .playwright/
 .DS_Store
 reports/
+
+# Local git worktrees (agent-managed, not part of repo)
+.worktrees/
