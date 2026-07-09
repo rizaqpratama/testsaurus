@@ -7,6 +7,9 @@ import { registerFolderTools } from './tools/folders';
 import { registerTestCaseTools } from './tools/test-cases';
 import { registerTestRunTools } from './tools/test-runs';
 import { registerKnowledgeTools } from './tools/knowledge';
+import { loadLocalEnv } from './utils';
+
+loadLocalEnv();
 
 const backendUrl = process.env.BACKEND_URL ?? 'http://localhost:3001';
 const apiKey = process.env.BACKEND_API_KEY;
