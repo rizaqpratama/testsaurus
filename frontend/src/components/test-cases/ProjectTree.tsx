@@ -852,9 +852,10 @@ interface ProjectTreeProps {
   projectId: number;
   testSuiteId?: number;
   onRefresh: () => void;
+  onCountsChanged?: (counts: Record<number, number>) => void;
 }
 
-export default function ProjectTree({ folders, counts: initialCounts, projectId, testSuiteId, onRefresh }: ProjectTreeProps) {
+export default function ProjectTree({ folders, counts: initialCounts, projectId, testSuiteId, onRefresh, onCountsChanged }: ProjectTreeProps) {
   const router = useRouter();
   const [selectedFolderId, setSelectedFolderId] = useState<number | null>(null);
   const [creatingRoot, setCreatingRoot] = useState(false);
@@ -873,6 +874,10 @@ export default function ProjectTree({ folders, counts: initialCounts, projectId,
   const { searchQuery, setSearchQuery, searchResults, searchLoading, searchTruncated } =
     useTestCaseSearch(projectId);
   const isSearching = searchQuery.trim().length > 0;
+
+  useEffect(() => {
+    onCountsChanged?.(counts);
+  }, [counts, onCountsChanged]);
 
   const tcMap = useMemo(() => {
     if (isSearching && searchResults) {
@@ -966,8 +971,11 @@ export default function ProjectTree({ folders, counts: initialCounts, projectId,
       .filter((i) => i.type === 'tc')
       .map((i) => i.parentFolderId)
       .filter((id): id is number => id != null);
-    if (hasFolderMove) onRefresh();
-    await refreshLoadedFolders([...tcSourceFolderIds, targetFolderId]);
+    if (hasFolderMove) {
+      onRefresh();
+    } else {
+      await refreshLoadedFolders([...tcSourceFolderIds, targetFolderId]);
+    }
   }, [dragState, moveItems, onRefresh, refreshLoadedFolders]);
 
   const handleMultiMove = useCallback(async (targetFolderId: number) => {
@@ -982,8 +990,11 @@ export default function ProjectTree({ folders, counts: initialCounts, projectId,
         .filter((i) => i.type === 'tc')
         .map((i) => i.parentFolderId)
         .filter((id): id is number => id != null);
-      if (hasFolderMove) onRefresh();
-      await refreshLoadedFolders([...tcSourceFolderIds, targetFolderId]);
+      if (hasFolderMove) {
+        onRefresh();
+      } else {
+        await refreshLoadedFolders([...tcSourceFolderIds, targetFolderId]);
+      }
     } finally {
       setMovingSaving(false);
     }
@@ -1007,8 +1018,11 @@ export default function ProjectTree({ folders, counts: initialCounts, projectId,
       }
       setSelectedItems(new Map());
       setBulkDeleteConfirmOpen(false);
-      if (hasFolderDelete) onRefresh();
-      await refreshLoadedFolders(tcFolderIds);
+      if (hasFolderDelete) {
+        onRefresh();
+      } else {
+        await refreshLoadedFolders(tcFolderIds);
+      }
     } finally {
       setBulkDeleting(false);
     }

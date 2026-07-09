@@ -78,7 +78,14 @@ export default function TestCasesPage() {
             <Spinner />
           </div>
         ) : (
-          <ProjectTree folders={folders} counts={counts} projectId={projectId} testSuiteId={suiteId} onRefresh={load} />
+          <ProjectTree
+            folders={folders}
+            counts={counts}
+            projectId={projectId}
+            testSuiteId={suiteId}
+            onRefresh={load}
+            onCountsChanged={setCounts}
+          />
         )}
       </div>
     </div>

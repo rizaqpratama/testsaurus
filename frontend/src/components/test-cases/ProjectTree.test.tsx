@@ -344,4 +344,32 @@ describe('ProjectTree', () => {
     await waitFor(() => expect(mockSearch).toHaveBeenCalledWith({ projectId: 1, q: 'reset', limit: 100 }));
     await waitFor(() => expect(screen.getByText('Reset password')).toBeTruthy());
   });
+
+  it('notifies onCountsChanged with updated counts when a test case is deleted', async () => {
+    mockListByFolder.mockResolvedValue({ data: [mockTestCase] });
+    mockDelete.mockResolvedValue(undefined);
+    mockGetTestCaseCounts.mockResolvedValue({ data: { 1: 0 } });
+    const onCountsChanged = vi.fn();
+
+    render(
+      <ProjectTree
+        folders={mockFolders}
+        counts={{ 1: 1 }}
+        projectId={1}
+        onRefresh={mockOnRefresh}
+        onCountsChanged={onCountsChanged}
+      />,
+    );
+
+    await waitFor(() => expect(screen.getByText('Login Test')).toBeTruthy());
+    // Initial seed from the `counts` prop is pushed up immediately.
+    expect(onCountsChanged).toHaveBeenCalledWith({ 1: 1 });
+
+    fireEvent.click(screen.getByTitle('Delete test case'));
+    fireEvent.click(screen.getByTestId('confirm-dialog-confirm'));
+
+    await waitFor(() => expect(mockDelete).toHaveBeenCalledWith(1));
+    // After the test-case-only delete, the hook's refreshed counts must reach the page callback too.
+    await waitFor(() => expect(onCountsChanged).toHaveBeenCalledWith({ 1: 0 }));
+  });
 });
