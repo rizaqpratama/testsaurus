@@ -78,13 +78,20 @@ describe('useFolderTestCases', () => {
 
     // A brand new object literal with identical content must not be treated as
     // a "change" (this is what caused the infinite render loop when the effect
-    // was keyed on the object reference instead of its content).
+    // was keyed on the object reference instead of its content). Assert
+    // reference stability (toBe), not just value equality (toEqual) — a
+    // reference-keyed effect that happens to settle on an equal-content object
+    // would still pass a toEqual-only check, so it wouldn't actually catch a
+    // regression back to reference-based comparison.
+    const countsBeforeRerender = result.current.counts;
     rerender({ counts: { 1: 5 } });
-    expect(result.current.counts).toEqual({ 1: 5 });
+    expect(result.current.counts).toBe(countsBeforeRerender);
 
-    // A genuinely different value must still resync.
+    // A genuinely different value must still resync: new content AND a new
+    // object reference (proving the effect actually re-ran this time).
     rerender({ counts: { 1: 7, 2: 3 } });
     expect(result.current.counts).toEqual({ 1: 7, 2: 3 });
+    expect(result.current.counts).not.toBe(countsBeforeRerender);
   });
 
   it('refreshLoadedFolders re-fetches counts and every already-loaded folder', async () => {
