@@ -91,4 +91,35 @@ describe('useTestCaseSearch', () => {
 
     expect(result.current.searchResults).toBeNull();
   });
+
+  it('does not resurrect stale results when cleared while a request is in flight', async () => {
+    let resolveSearch: (value: { data: TestCase[] }) => void;
+    mockSearch.mockReturnValue(
+      new Promise((resolve) => {
+        resolveSearch = resolve;
+      }),
+    );
+    const { result } = renderHook(() => useTestCaseSearch(1));
+
+    act(() => {
+      result.current.setSearchQuery('login');
+    });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(300);
+    });
+    expect(mockSearch).toHaveBeenCalledTimes(1);
+
+    act(() => {
+      result.current.setSearchQuery('');
+    });
+    expect(result.current.searchResults).toBeNull();
+
+    await act(async () => {
+      resolveSearch({ data: [mockTc(1)] });
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+
+    expect(result.current.searchResults).toBeNull();
+  });
 });

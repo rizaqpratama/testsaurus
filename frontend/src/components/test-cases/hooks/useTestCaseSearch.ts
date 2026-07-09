@@ -22,6 +22,7 @@ export function useTestCaseSearch(projectId: number): UseTestCaseSearchResult {
   useEffect(() => {
     const trimmed = searchQuery.trim();
     if (!trimmed) {
+      requestIdRef.current += 1;
       setSearchResults(null);
       setSearchLoading(false);
       return;
