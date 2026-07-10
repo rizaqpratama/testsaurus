@@ -95,6 +95,15 @@ export class TestCasesController {
     );
   }
 
+  @Post('projects/:projectId/test-cases/sync-ref-ids')
+  @RequireScope(Scope.WRITE_TEST_CASES)
+  syncRefIds(
+    @Param('projectId', ParseIntPipe) projectId: number,
+    @Req() req: { user?: User },
+  ) {
+    return this.service.syncRefIds(projectId, { id: req.user?.id ?? null, sub: req.user?.auth0Sub ?? null });
+  }
+
   @Post('projects/:projectId/test-cases/reembed')
   @UseGuards(SuperAdminGuard)
   @ApiExcludeEndpoint()
