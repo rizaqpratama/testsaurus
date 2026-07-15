@@ -249,9 +249,15 @@ function computeAggregateOutlineStatus(
   return 'completed';
 }
 
+/**
+ * Validates and normalizes a (possibly partial) outlineExecutionStatuses
+ * payload. Callers are not required to submit every row — the caller merges
+ * the returned entries with whatever is already persisted, so a request can
+ * target a single row (e.g. `[{ row: 1, status: 'passed' }]`) without
+ * clobbering the others.
+ */
 function normalizeOutlineExecutionStatuses(
   input: unknown,
-  expectedRowCount?: number,
 ): { row: number; status: ExecutionStatus; name?: string }[] | null {
   if (input == null) return null;
   if (!Array.isArray(input) || !input.every(isOutlineRowExecutionStatusRecord)) {
@@ -269,14 +275,21 @@ function normalizeOutlineExecutionStatuses(
     if (typeof entry.name === 'string') normalized.name = entry.name;
     seen.set(entry.row, normalized);
   }
-  if (typeof expectedRowCount === 'number' && expectedRowCount > 0) {
-    for (let i = 0; i < expectedRowCount; i++) {
-      if (!seen.has(i)) {
-        throw new BadRequestException(`outlineExecutionStatuses is missing row ${i}`);
-      }
-    }
-  }
   return Array.from(seen.values()).sort((a, b) => a.row - b.row);
+}
+
+/**
+ * Merges a partial set of outline row statuses into the item's existing
+ * per-row statuses, keeping rows the caller did not mention untouched.
+ */
+function mergeOutlineExecutionStatuses(
+  existing: { row: number; status: ExecutionStatus; name?: string }[] | null | undefined,
+  updates: { row: number; status: ExecutionStatus; name?: string }[],
+): { row: number; status: ExecutionStatus; name?: string }[] {
+  const merged = new Map<number, { row: number; status: ExecutionStatus; name?: string }>();
+  for (const entry of existing ?? []) merged.set(entry.row, entry);
+  for (const entry of updates) merged.set(entry.row, entry);
+  return Array.from(merged.values()).sort((a, b) => a.row - b.row);
 }
 
 function outlineRowCountFromContent(content: string): number {
@@ -1662,12 +1675,13 @@ export class TestRunsService {
     const outlineRowCount = outlineRowCountFromContent(rawContent);
     const isOutline = outlineRowCount > 1;
 
-    let nextOutlineStatuses: { row: number; status: ExecutionStatus }[] | null | undefined;
+    let nextOutlineStatuses: { row: number; status: ExecutionStatus; name?: string }[] | null | undefined;
     if (dto.outlineExecutionStatuses !== undefined) {
-      nextOutlineStatuses = normalizeOutlineExecutionStatuses(
-        dto.outlineExecutionStatuses,
-        isOutline ? outlineRowCount : undefined,
-      );
+      const providedOutlineStatuses = normalizeOutlineExecutionStatuses(dto.outlineExecutionStatuses);
+      nextOutlineStatuses =
+        providedOutlineStatuses === null
+          ? null
+          : mergeOutlineExecutionStatuses(item.outlineExecutionStatuses, providedOutlineStatuses);
     }
 
     const legacyExecutionStatus = item.executionStatus;
