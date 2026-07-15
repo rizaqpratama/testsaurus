@@ -399,7 +399,7 @@ describe('TestRunsService', () => {
       ]);
     });
 
-    it('rejects outlineExecutionStatuses with missing rows for an outline', async () => {
+    it('merges a partial outlineExecutionStatuses update, leaving other rows untouched', async () => {
       const outline = [
         'Scenario Outline: feed',
         'Given I feed <food>',
@@ -411,15 +411,24 @@ describe('TestRunsService', () => {
       const item = mockItem({
         testCase: { projectId: 10 } as any,
         snapshotSteps: { rawContent: outline },
+        outlineExecutionStatuses: [
+          { row: 0, status: 'failed', name: 'Feeding my lovely - 0' },
+          { row: 1, status: 'not_executed', name: 'Feeding my lovely - 1' },
+        ],
       });
       itemRepo.findOne.mockResolvedValue(item);
+      itemRepo.save.mockImplementation((i) => Promise.resolve(i));
+      runRepo.findOne.mockResolvedValue(mockRun({ executionMode: 'manual', status: 'not_started' } as any));
+      itemRepo.find.mockResolvedValue([item]);
 
-      await expect(
-        service.updateItem(1, {
-          outlineExecutionStatuses: [{ row: 0, status: 'passed' }],
-        } as any, { id: null, sub: null }),
-      ).rejects.toThrow(BadRequestException);
-      expect(itemRepo.save).not.toHaveBeenCalled();
+      const result = await service.updateItem(1, {
+        outlineExecutionStatuses: [{ row: 1, status: 'passed', name: 'Feeding my lovely - 1' }],
+      } as any, { id: null, sub: null });
+
+      expect(result.outlineExecutionStatuses).toEqual([
+        { row: 0, status: 'failed', name: 'Feeding my lovely - 0' },
+        { row: 1, status: 'passed', name: 'Feeding my lovely - 1' },
+      ]);
     });
 
     it('rejects outlineExecutionStatuses with an invalid status value', async () => {
