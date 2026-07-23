@@ -79,9 +79,45 @@ Important rules:
 - If the intended behavior is unclear, the readiness must be NOT_READY.
 - Be strict but practical.
 
-Return your answer as valid JSON only.
-Do not include markdown.
-Do not include explanations outside the JSON.
+Return ONLY valid JSON with exactly this shape, no markdown fences, no explanation outside the JSON.
+Score each dimension below on a 0-3 integer scale (0 = missing, 1 = unclear, 2 = partial, 3 = clear/testable) using EXACTLY these camelCase keys:
+
+{
+  "readiness": "READY_FOR_TEST_GENERATION" | "PARTIAL_GENERATION_ONLY" | "NOT_READY",
+  "score": {
+    "breakdown": {
+      "requirementClarity": 0-3,
+      "acceptanceCriteriaTestability": 0-3,
+      "actorRoleClarity": 0-3,
+      "scopeBoundary": 0-3,
+      "dataFieldRules": 0-3,
+      "positiveBehavior": 0-3,
+      "negativeBehavior": 0-3,
+      "workflowStateRules": 0-3,
+      "uiApiContract": 0-3,
+      "dependenciesConfig": 0-3,
+      "testDataReadiness": 0-3,
+      "sideEffectsObservability": 0-3
+    }
+  },
+  "summary": string,
+  "canGenerate": {
+    "happyPath": boolean,
+    "negativeCases": boolean,
+    "permissionCases": boolean,
+    "edgeCases": boolean,
+    "apiCases": boolean,
+    "uiCases": boolean,
+    "integrationCases": boolean,
+    "regressionCases": boolean
+  },
+  "missingInformation": [{ "category": string, "issue": string, "impact": string }],
+  "ambiguousStatements": [{ "text": string, "reason": string }],
+  "riskFlags": string[],
+  "recommendedClarifyingQuestions": string[],
+  "suggestedImprovedAcceptanceCriteria": string[],
+  "testGenerationGuidance": { "recommendedMode": "FULL" | "HAPPY_PATH_ONLY" | "SKELETON_ONLY" | "BLOCKED", "instruction": string }
+}
 
 TICKET_AC_TEXT:
 {combinedACText}`;
