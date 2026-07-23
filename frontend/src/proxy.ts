@@ -9,6 +9,9 @@ export async function proxy(request: NextRequest) {
   // Let Auth0 callback and logout routes pass through
   if (pathname.startsWith("/auth/")) return authRes;
 
+  // Docs site is public; don't force a login redirect for it
+  if (pathname === "/docs" || pathname.startsWith("/docs/")) return authRes;
+
   const session = await auth0.getSession(request);
   if (!session) {
     const loginUrl = new URL("/auth/login", request.url);
