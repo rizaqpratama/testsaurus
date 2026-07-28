@@ -274,8 +274,8 @@ export class JiraQualityEvaluationService {
       session.userId,
     );
     const llm = resolved.useFallbackGemini
-      ? this.llmFactory.createFallbackGemini()
-      : this.llmFactory.createChatModel(resolved.card!, session.userId);
+      ? this.llmFactory.createFallbackGemini({ reasoningEffort: 'medium' })
+      : this.llmFactory.createChatModel(resolved.card!, session.userId, { reasoningEffort: 'medium' });
 
     let llmResponse: any;
     try {

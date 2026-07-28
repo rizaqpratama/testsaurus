@@ -13,6 +13,29 @@ export interface PersonalLlmSecret {
   apiKey: string;
 }
 
+export type ReasoningEffort = 'low' | 'medium' | 'high';
+
+export interface ChatModelOptions {
+  /**
+   * How much internal reasoning this call warrants. LangChain exposes no shared
+   * abstraction for it, so each provider is mapped separately:
+   *   - gemini: `thinkingConfig.thinkingLevel` (3.x rejects a numeric `thinkingBudget`)
+   *   - openai: `reasoningEffort`, reasoning-capable models only
+   * Anthropic, Ollama and GLM leave extended thinking off unless explicitly enabled,
+   * so they already behave as if this were `low` and need no mapping.
+   */
+  reasoningEffort?: ReasoningEffort;
+}
+
+/**
+ * OpenAI only accepts `reasoningEffort` on reasoning models; sending it to a chat model
+ * like gpt-4o is an API error. Matched by name because the model is free text on the
+ * card — this list needs extending as OpenAI ships new reasoning families.
+ */
+function supportsOpenAiReasoningEffort(model: string): boolean {
+  return /^(o\d|gpt-5)/i.test(model.trim());
+}
+
 @Injectable()
 export class LlmChatModelFactory {
   constructor(
@@ -20,7 +43,7 @@ export class LlmChatModelFactory {
     private readonly crypto: CredentialsCryptoService,
   ) {}
 
-  createChatModel(card: LlmModelCard, actingUserId: number): BaseChatModel {
+  createChatModel(card: LlmModelCard, actingUserId: number, opts?: ChatModelOptions): BaseChatModel {
     if (card.kind === 'personal' && card.ownerUserId !== actingUserId) {
       throw new ForbiddenException('Not your model card');
     }
@@ -30,6 +53,7 @@ export class LlmChatModelFactory {
 
     const temperature = card.temperature ?? undefined;
     const maxTokens = card.maxOutputTokens ?? undefined;
+    const reasoningEffort = opts?.reasoningEffort;
 
     if (card.kind === 'system') {
       if (card.encryptedSecret) {
@@ -37,9 +61,9 @@ export class LlmChatModelFactory {
         if (!secret?.apiKey) {
           throw new BadRequestException('Stored model credentials are invalid');
         }
-        return this.createWithApiKey(card, secret.apiKey, temperature, maxTokens);
+        return this.createWithApiKey(card, secret.apiKey, temperature, maxTokens, reasoningEffort);
       }
-      return this.createSystemModel(card, temperature, maxTokens);
+      return this.createSystemModel(card, temperature, maxTokens, reasoningEffort);
     }
     if (!card.encryptedSecret) {
       throw new BadRequestException('Personal model card has no credentials');
@@ -48,13 +72,14 @@ export class LlmChatModelFactory {
     if (!secret?.apiKey) {
       throw new BadRequestException('Personal model credentials are invalid');
     }
-    return this.createWithApiKey(card, secret.apiKey, temperature, maxTokens);
+    return this.createWithApiKey(card, secret.apiKey, temperature, maxTokens, reasoningEffort);
   }
 
   private createSystemModel(
     card: LlmModelCard,
     temperature: number | undefined,
     maxTokens: number | undefined,
+    reasoningEffort?: ReasoningEffort,
   ): BaseChatModel {
     switch (card.provider) {
       case 'openai': {
@@ -65,6 +90,9 @@ export class LlmChatModelFactory {
           apiKey,
           temperature,
           maxTokens,
+          ...(reasoningEffort && supportsOpenAiReasoningEffort(card.model)
+            ? { reasoningEffort }
+            : {}),
           ...(card.baseUrl?.trim() ? { configuration: { baseURL: card.baseUrl.trim() } } : {}),
         });
       }
@@ -76,6 +104,9 @@ export class LlmChatModelFactory {
           apiKey,
           temperature,
           maxOutputTokens: maxTokens,
+          ...(reasoningEffort
+            ? { thinkingConfig: { thinkingLevel: reasoningEffort.toUpperCase() as 'LOW' | 'MEDIUM' | 'HIGH' } }
+            : {}),
           ...(card.baseUrl?.trim() ? { baseUrl: card.baseUrl.trim() } : {}),
         });
       }
@@ -134,6 +165,7 @@ export class LlmChatModelFactory {
     apiKey: string,
     temperature: number | undefined,
     maxTokens: number | undefined,
+    reasoningEffort?: ReasoningEffort,
   ): BaseChatModel {
     switch (card.provider) {
       case 'openai':
@@ -142,6 +174,9 @@ export class LlmChatModelFactory {
           apiKey,
           temperature,
           maxTokens,
+          ...(reasoningEffort && supportsOpenAiReasoningEffort(card.model)
+            ? { reasoningEffort }
+            : {}),
           ...(card.baseUrl?.trim() ? { configuration: { baseURL: card.baseUrl.trim() } } : {}),
         });
       case 'gemini':
@@ -150,6 +185,9 @@ export class LlmChatModelFactory {
           apiKey,
           temperature,
           maxOutputTokens: maxTokens,
+          ...(reasoningEffort
+            ? { thinkingConfig: { thinkingLevel: reasoningEffort.toUpperCase() as 'LOW' | 'MEDIUM' | 'HIGH' } }
+            : {}),
           ...(card.baseUrl?.trim() ? { baseUrl: card.baseUrl.trim() } : {}),
         });
       case 'anthropic':
@@ -193,12 +231,15 @@ export class LlmChatModelFactory {
   }
 
   /** Used when no platform default card is configured but `GOOGLE_API_KEY` is set (bootstrap). */
-  createFallbackGemini(): BaseChatModel {
+  createFallbackGemini(opts?: ChatModelOptions): BaseChatModel {
     const apiKey = this.config.get<string>('GOOGLE_API_KEY');
     if (!apiKey) throw new BadRequestException('GOOGLE_API_KEY not configured');
     return new ChatGoogleGenerativeAI({
-      model: 'gemini-3.5-flash',
+      model: 'gemini-3.6-flash',
       apiKey,
+      ...(opts?.reasoningEffort
+        ? { thinkingConfig: { thinkingLevel: opts.reasoningEffort.toUpperCase() as 'LOW' | 'MEDIUM' | 'HIGH' } }
+        : {}),
     });
   }
 }

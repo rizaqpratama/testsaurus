@@ -56,9 +56,9 @@ export class ChatGraphService implements OnModuleInit {
       const c = cfg.configurable as ChatToolConfigurable;
       const r = c.__resolvedChatLlm;
       if (!r) throw new Error('Missing __resolvedChatLlm in graph configurable');
-      if (r.useFallbackGemini) return this.llmFactory.createFallbackGemini();
+      if (r.useFallbackGemini) return this.llmFactory.createFallbackGemini({ reasoningEffort: 'medium' });
       if (!r.card) throw new Error('Missing resolved model card');
-      return this.llmFactory.createChatModel(r.card, c.actorId);
+      return this.llmFactory.createChatModel(r.card, c.actorId, { reasoningEffort: 'medium' });
     };
 
     const tools = makeChatTools({
@@ -137,7 +137,8 @@ export class ChatGraphService implements OnModuleInit {
     const run = async () => {
       try {
         if (!this.config.get<string>('GOOGLE_API_KEY')) return;
-        const llm = this.llmFactory.createFallbackGemini();
+        // Throwaway summary — the result is discarded, so it needs no deep reasoning.
+        const llm = this.llmFactory.createFallbackGemini({ reasoningEffort: 'low' });
         await llm.invoke(
           `Summarize the following QA assistant conversation in 3-5 bullet points. Focus on what was discussed, what was found or generated, and any pending actions. Be concise.\n\n${transcript}`,
         );
@@ -396,9 +397,10 @@ export class ChatGraphService implements OnModuleInit {
       const session = await this.dataSource.getRepository(AiChatSession).findOne({ where: { id: sessionId } });
       if (!session) return null;
       const resolved = await this.llmModelCards.resolveForChat(session, userId);
+      // A 4-7 word title needs no deep reasoning.
       const llm = resolved.useFallbackGemini
-        ? this.llmFactory.createFallbackGemini()
-        : this.llmFactory.createChatModel(resolved.card!, userId);
+        ? this.llmFactory.createFallbackGemini({ reasoningEffort: 'low' })
+        : this.llmFactory.createChatModel(resolved.card!, userId, { reasoningEffort: 'low' });
       const response = await llm.invoke(
         `Summarize the following conversation in 4 to 7 words as a concise chat title. Return only the title, no punctuation, no quotes.\n\nUser: ${userMessage.slice(0, 300)}\nAssistant: ${assistantReply.slice(0, 300)}`,
       );

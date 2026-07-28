@@ -38,8 +38,8 @@ export async function inferScopeNode(
       state.actorId,
     );
     const llm = resolved.useFallbackGemini
-      ? services.llmFactory.createFallbackGemini()
-      : services.llmFactory.createChatModel(resolved.card!, state.actorId);
+      ? services.llmFactory.createFallbackGemini({ reasoningEffort: 'medium' })
+      : services.llmFactory.createChatModel(resolved.card!, state.actorId, { reasoningEffort: 'medium' });
 
     const folderContext = embeddingResults.length > 0
       ? `\nTop embedding matches: ${embeddingResults.slice(0, 3).map((r) => `"${r.title}" (id=${r.id}, folderId=${r.folderId ?? 'n/a'})`).join(', ')}`
@@ -174,8 +174,8 @@ export async function summarizeCoverageNode(
       state.actorId,
     );
     const llm = resolved.useFallbackGemini
-      ? services.llmFactory.createFallbackGemini()
-      : services.llmFactory.createChatModel(resolved.card!, state.actorId);
+      ? services.llmFactory.createFallbackGemini({ reasoningEffort: 'medium' })
+      : services.llmFactory.createChatModel(resolved.card!, state.actorId, { reasoningEffort: 'medium' });
 
     const prompt = [
       `Summarize the following test coverage analysis for a QA team in 2-3 concise sentences.`,
