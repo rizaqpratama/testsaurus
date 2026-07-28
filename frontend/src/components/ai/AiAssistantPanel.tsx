@@ -53,13 +53,16 @@ export default function AiAssistantPanel() {
   });
   const [uploadingContext, setUploadingContext] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const sessionRequestIdRef = useRef(0);
 
   const openSession = useCallback(async (session: ChatSession) => {
+    const requestId = ++sessionRequestIdRef.current;
     sessions.setActiveSession(session);
     layout.setView('chat');
     chat.resetChatState();
     try {
       const res = await aiChatApi.getSession(session.id);
+      if (sessionRequestIdRef.current !== requestId) return;
       chat.setMessages(res.data.messages);
     } catch {
       // Preserve current silent-failure behavior.
@@ -68,18 +71,24 @@ export default function AiAssistantPanel() {
 
   const startNewChat = useCallback(async () => {
     if (!activeProjectId) return;
+    const requestId = ++sessionRequestIdRef.current;
     chat.resetChatState();
     layout.setView('chat');
     sessions.setActiveSession(null);
     sessions.setNewChatSessionPending(true);
     try {
       const sessionRes = await aiChatApi.createSession(activeProjectId);
+      if (sessionRequestIdRef.current !== requestId) return;
       sessions.setActiveSession(sessionRes.data);
       sessions.setSessions((prev) => [sessionRes.data, ...prev]);
     } catch {
-      sessions.setActiveSession(null);
+      if (sessionRequestIdRef.current === requestId) {
+        sessions.setActiveSession(null);
+      }
     } finally {
-      sessions.setNewChatSessionPending(false);
+      if (sessionRequestIdRef.current === requestId) {
+        sessions.setNewChatSessionPending(false);
+      }
     }
   }, [activeProjectId, chat.resetChatState, layout.setView, sessions.setActiveSession, sessions.setNewChatSessionPending, sessions.setSessions]);
 
@@ -296,8 +305,6 @@ export default function AiAssistantPanel() {
                   </div>
                 )}
 
-                <div ref={messagesEndRef} />
-
                 {(chat.activePanel?.panelType === 'folder_picker' || (!chat.activePanel && fallbackFolderOptions)) && (
                   <FolderPickerCard
                     projectId={projectId}
@@ -393,6 +400,8 @@ export default function AiAssistantPanel() {
                     }}
                   />
                 )}
+
+                <div ref={messagesEndRef} />
               </div>
 
               <div className="shrink-0 border-t border-[var(--border)] bg-[var(--surface-card)] px-3 py-3">
