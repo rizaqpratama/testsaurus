@@ -3,6 +3,13 @@ import { JiraService } from '../../../jira/jira.service';
 import { LlmChatModelFactory } from '../../../llm-model-cards/llm-chat-model.factory';
 import { LlmModelCardsService } from '../../../llm-model-cards/llm-model-cards.service';
 import type { JiraQualityResult, JiraReadiness, GenerationMode, CanGenerateFlags } from '@testsaurus/shared';
+import {
+  EVALUATION_PROMPT,
+  applyHardRules,
+  extractBreakdown,
+  normalizeReadiness,
+  rubricScore,
+} from './jira-quality-rubric';
 
 export interface JiraQualityEvaluationInput {
   parent: {
@@ -16,118 +23,6 @@ export interface JiraQualityEvaluationInput {
     summary: string;
     acceptanceCriteria: string | null;
   }>;
-}
-
-const EVALUATION_PROMPT = `You are a QA test design assistant evaluating whether a Jira ticket is ready for automated test case generation.
-
-Your job is NOT to generate test cases yet.
-Your job is to inspect the Jira ticket and determine whether the information is sufficient to generate reliable test cases without inventing requirements.
-
-Evaluate the ticket based on these dimensions:
-
-1. Requirement clarity
-   - Is the intended behavior clear?
-   - Is the problem or user goal understandable?
-   - Are vague terms used without explanation?
-
-2. Acceptance criteria testability
-   - Are acceptance criteria present?
-   - Can each acceptance criterion be converted into test cases?
-   - Are preconditions, user actions, and expected results clear?
-
-3. Actor and role clarity
-   - Is the user role or system actor clear?
-   - Are permission rules mentioned when relevant?
-
-4. Scope boundary
-   - Is the affected module/page/API/process clear?
-   - Are in-scope and out-of-scope items clear?
-   - Is it clear whether existing behavior/data is affected?
-
-5. Data and field rules
-   - Are required fields, optional fields, validation rules, formats, limits, and allowed values defined?
-
-6. Positive behavior
-   - Is the success path clear enough to generate happy-path test cases?
-
-7. Negative behavior
-   - Are validation failures, permission errors, invalid inputs, empty states, duplicate cases, or error messages defined?
-
-8. Workflow and state rules
-   - Are entity statuses, state transitions, and preconditions clear?
-
-9. UI/API contract
-   - For UI changes: are page behavior, component behavior, messages, loading/error/empty states clear?
-   - For API changes: are endpoints, request/response payloads, status codes, and error codes clear?
-
-10. Dependencies and configuration
-    - Are feature flags, environment dependencies, external services, migrations, or background jobs mentioned?
-
-11. Test data readiness
-    - Is the required test data clear?
-    - Can QA create or identify the required data?
-
-12. Side effects and observability
-    - Are logs, audit trails, emitted events, notifications, database updates, or integration side effects mentioned when relevant?
-
-Important rules:
-- Do not assume missing requirements.
-- Do not invent business rules.
-- If information is missing, mark it as missing.
-- If the ticket is partially usable, identify which types of test cases can still be generated.
-- If acceptance criteria are missing or not testable, the maximum readiness is PARTIAL_GENERATION_ONLY.
-- If the intended behavior is unclear, the readiness must be NOT_READY.
-- Be strict but practical.
-
-Return your answer as valid JSON only.
-Do not include markdown.
-Do not include explanations outside the JSON.
-
-TICKET_AC_TEXT:
-{combinedACText}`;
-
-const RUBRIC_MAX: Record<string, number> = {
-  requirementClarity: 3,
-  acceptanceCriteriaTestability: 4,
-  actorRoleClarity: 2,
-  scopeBoundary: 3,
-  dataFieldRules: 3,
-  positiveBehavior: 2,
-  negativeBehavior: 3,
-  workflowStateRules: 3,
-  uiApiContract: 3,
-  dependenciesConfig: 2,
-  testDataReadiness: 2,
-  sideEffectsObservability: 1,
-};
-
-function applyHardRules(
-  llmReadiness: string,
-  acTestabilityScore: number,
-  total: number,
-  canGenerate: Record<string, boolean>,
-): { readiness: JiraReadiness; generationMode: GenerationMode } {
-  if (acTestabilityScore <= 1) {
-    return { readiness: 'NOT_READY', generationMode: 'BLOCKED' };
-  }
-
-  let readiness: JiraReadiness;
-  if (acTestabilityScore === 2) readiness = 'PARTIAL_GENERATION_ONLY';
-  else if (total >= 25) readiness = 'READY_FOR_TEST_GENERATION';
-  else if (total >= 16) readiness = 'PARTIAL_GENERATION_ONLY';
-  else readiness = 'NOT_READY';
-
-  let generationMode: GenerationMode;
-  if (readiness === 'READY_FOR_TEST_GENERATION') {
-    generationMode = 'FULL';
-  } else if (readiness === 'PARTIAL_GENERATION_ONLY') {
-    if (canGenerate.happyPath) generationMode = 'HAPPY_PATH_ONLY';
-    else generationMode = 'SKELETON_ONLY';
-  } else {
-    generationMode = 'BLOCKED';
-  }
-
-  return { readiness, generationMode };
 }
 
 @Injectable()
@@ -262,87 +157,47 @@ export class JiraQualityEvaluationService {
       return this.evaluateHeuristic(parent, subTasks);
     }
 
-    const normalizeReadiness = (value: unknown): JiraReadiness => {
-      const v = String(value ?? '').trim().toUpperCase();
-      if (!v) return 'NOT_READY';
-      if (v.includes('READY_FOR_TEST_GENERATION') || v === 'READY' || v.includes('READY')) return 'READY_FOR_TEST_GENERATION';
-      if (v.includes('PARTIAL_GENERATION_ONLY') || v === 'PARTIAL' || v.includes('PARTIAL')) return 'PARTIAL_GENERATION_ONLY';
-      return 'NOT_READY';
+    // Always go through the shared extractor so the LLM can emit any historical
+    // shape (score.breakdown.<camelCase> | flat snake_case | flat camelCase) and we
+    // still get a fully populated camelCase breakdown. This is the fix for the
+    // "review says ready but score is 0/31 NOT_READY" bug, where the LLM returned
+    // camelCase keys and the legacy parser only inspected snake_case → all zeros.
+    const rawBreakdown = extractBreakdown(evaluation);
+
+    const llmReadiness = normalizeReadiness(evaluation?.readiness ?? evaluation?.overall_readiness);
+    const fallbackCanGenerate = evaluation?.canGenerate ?? {
+      happyPath: true,
+      negativeCases: rawBreakdown.negativeBehavior >= 2,
+      permissionCases: rawBreakdown.actorRoleClarity >= 2,
+      edgeCases: rawBreakdown.dataFieldRules >= 2,
+      apiCases: rawBreakdown.uiApiContract >= 2,
+      uiCases: rawBreakdown.uiApiContract >= 2,
+      integrationCases: rawBreakdown.sideEffectsObservability >= 2,
+      regressionCases: rawBreakdown.workflowStateRules >= 2,
     };
 
-    const mapLevel = (value: unknown): number => {
-      if (typeof value === 'number') return Math.min(3, Math.max(0, value));
-      const v = String(value ?? '').toUpperCase();
-      if (!v.trim()) return 0;
-      if (v === 'CLEAR' || v === 'TESTABLE') return 3;
-      if (v === 'PARTIAL') return 2;
-      if (v === 'UNCLEAR' || v === 'NOT_TESTABLE' || v === 'MISSING') return 1;
-      if (/^(YES|TRUE)\b/.test(v) || v.includes('CLEAR') || v.includes('TESTABLE')) return 3;
-      if (v.includes('PARTIAL')) return 2;
-      if (/^(NO|FALSE)\b/.test(v) || v.includes('UNCLEAR') || v.includes('MISSING') || v.includes('NOT TESTABLE')) return 1;
-      return 0;
+    const normalizedEvaluation = {
+      ...evaluation,
+      readiness: llmReadiness,
+      summary: evaluation?.summary ?? evaluation?.comment ?? '',
+      canGenerate: fallbackCanGenerate,
+      missingInformation: evaluation?.missingInformation ?? [],
+      ambiguousStatements: evaluation?.ambiguousStatements ?? [],
+      riskFlags: evaluation?.riskFlags ?? [],
+      recommendedClarifyingQuestions: evaluation?.recommendedClarifyingQuestions ?? [],
+      suggestedImprovedAcceptanceCriteria: evaluation?.suggestedImprovedAcceptanceCriteria ?? [],
+      testGenerationGuidance: evaluation?.testGenerationGuidance ?? {
+        recommendedMode: 'FULL' as const,
+        instruction: 'Generate test cases from the ticket acceptance criteria and quality findings.',
+      },
     };
 
-    if (!evaluation?.score?.breakdown) {
-      const legacyBreakdown = {
-        requirementClarity: mapLevel(evaluation?.requirement_clarity),
-        acceptanceCriteriaTestability: mapLevel(evaluation?.acceptance_criteria_testability),
-        actorRoleClarity: mapLevel(evaluation?.actor_and_role_clarity),
-        scopeBoundary: mapLevel(evaluation?.scope_boundary),
-        dataFieldRules: mapLevel(evaluation?.data_and_field_rules),
-        positiveBehavior: mapLevel(evaluation?.positive_behavior),
-        negativeBehavior: mapLevel(evaluation?.negative_behavior),
-        workflowStateRules: mapLevel(evaluation?.workflow_and_state_rules),
-        uiApiContract: mapLevel(evaluation?.ui_api_contract),
-        dependenciesConfig: mapLevel(evaluation?.dependencies_and_configuration),
-        testDataReadiness: mapLevel(evaluation?.test_data_readiness),
-        sideEffectsObservability: mapLevel(evaluation?.side_effects_and_observability),
-      };
-      const llmReadiness = normalizeReadiness(evaluation?.readiness ?? evaluation?.overall_readiness);
-      evaluation = {
-        ...evaluation,
-        readiness: llmReadiness,
-        score: { breakdown: legacyBreakdown },
-        summary: evaluation?.summary ?? evaluation?.comment ?? '',
-        canGenerate: evaluation?.canGenerate ?? {
-          happyPath: true,
-          negativeCases: legacyBreakdown.negativeBehavior >= 2,
-          permissionCases: legacyBreakdown.actorRoleClarity >= 2,
-          edgeCases: legacyBreakdown.dataFieldRules >= 2,
-          apiCases: legacyBreakdown.uiApiContract >= 2,
-          uiCases: legacyBreakdown.uiApiContract >= 2,
-          integrationCases: legacyBreakdown.sideEffectsObservability >= 2,
-          regressionCases: legacyBreakdown.workflowStateRules >= 2,
-        },
-        missingInformation: evaluation?.missingInformation ?? [],
-        ambiguousStatements: evaluation?.ambiguousStatements ?? [],
-        riskFlags: evaluation?.riskFlags ?? [],
-        recommendedClarifyingQuestions: evaluation?.recommendedClarifyingQuestions ?? [],
-        suggestedImprovedAcceptanceCriteria: evaluation?.suggestedImprovedAcceptanceCriteria ?? [],
-        testGenerationGuidance: evaluation?.testGenerationGuidance ?? {
-          recommendedMode: 'FULL' as const,
-          instruction: 'Generate test cases from the ticket acceptance criteria and quality findings.',
-        },
-      };
-    }
+    const { total, breakdown } = rubricScore(rawBreakdown);
+    const acTestabilityScore = rawBreakdown.acceptanceCriteriaTestability ?? 0;
 
-    const breakdown: Record<string, number> = {};
-    let total = 0;
-    for (const [dimension, rubricMax] of Object.entries(RUBRIC_MAX)) {
-      const rawScore = evaluation.score?.breakdown?.[dimension] ?? 0;
-      const normalizedScore = Math.min(3, Math.max(0, rawScore));
-      const scaledScore = Math.round((normalizedScore / 3) * rubricMax * 100) / 100;
-      breakdown[dimension] = scaledScore;
-      total += scaledScore;
-    }
-    total = Math.round(total * 100) / 100;
-
-    const acTestabilityRaw = evaluation.score?.breakdown?.acceptanceCriteriaTestability ?? 0;
-    const acTestabilityScore = Math.min(3, Math.max(0, acTestabilityRaw));
-
-    const canGenerate = evaluation.canGenerate ?? {};
+    const canGenerate = normalizedEvaluation.canGenerate ?? {};
     const { readiness, generationMode } = applyHardRules(
-      evaluation.readiness ?? 'NOT_READY',
+      normalizedEvaluation.readiness,
       acTestabilityScore,
       total,
       canGenerate,
@@ -358,14 +213,14 @@ export class JiraQualityEvaluationService {
       readiness,
       generationMode,
       score: { total, max: 31, breakdown },
-      summary: evaluation.summary ?? '',
+      summary: normalizedEvaluation.summary ?? '',
       canGenerate: canGenerate as CanGenerateFlags,
-      missingInformation: evaluation.missingInformation ?? [],
-      ambiguousStatements: evaluation.ambiguousStatements ?? [],
-      riskFlags: evaluation.riskFlags ?? [],
-      recommendedClarifyingQuestions: evaluation.recommendedClarifyingQuestions ?? [],
-      suggestedImprovedAcceptanceCriteria: evaluation.suggestedImprovedAcceptanceCriteria ?? [],
-      testGenerationGuidance: evaluation.testGenerationGuidance ?? { recommendedMode: generationMode, instruction: '' },
+      missingInformation: normalizedEvaluation.missingInformation ?? [],
+      ambiguousStatements: normalizedEvaluation.ambiguousStatements ?? [],
+      riskFlags: normalizedEvaluation.riskFlags ?? [],
+      recommendedClarifyingQuestions: normalizedEvaluation.recommendedClarifyingQuestions ?? [],
+      suggestedImprovedAcceptanceCriteria: normalizedEvaluation.suggestedImprovedAcceptanceCriteria ?? [],
+      testGenerationGuidance: normalizedEvaluation.testGenerationGuidance ?? { recommendedMode: generationMode, instruction: '' },
       ticketId: parent.id,
       ticketUrl: parent.url,
       subTaskSummaries,
