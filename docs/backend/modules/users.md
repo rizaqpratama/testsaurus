@@ -65,9 +65,11 @@ class ProjectMember {
 ### `syncUser(dto): User`
 
 Called on every login. Uses `auth0Sub` as the lookup key:
-- **New user**: creates with email/name/picture. The **first user ever** is automatically made SuperAdmin (`isSuperAdmin = total === 0`).
-- **Existing user**: updates email, name, and picture.
+- **New user**: if `ALLOWED_SIGNUP_EMAIL_DOMAINS` is set, throws `ForbiddenException` when the email's domain isn't in the (comma-separated) allowlist. Otherwise creates with email/name/picture. The **first user ever** is automatically made SuperAdmin (`isSuperAdmin = total === 0`).
+- **Existing user**: updates email, name, and picture — the domain check only runs for brand-new accounts, so existing users are never re-validated or locked out by allowlist changes.
 - Clears the `user:sub:{auth0Sub}` cache after save.
+
+This is app-level, defense-in-depth enforcement only — it runs after Auth0 has already created the identity. See [`auth0-restrict-signup-domain-action.md`](../auth0-restrict-signup-domain-action.md) for blocking disallowed domains at the Auth0 tenant itself.
 
 ### `findByAuth0Sub(sub): User | null`
 

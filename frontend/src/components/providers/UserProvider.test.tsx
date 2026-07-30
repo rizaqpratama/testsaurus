@@ -1,13 +1,17 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, cleanup, waitFor } from '@testing-library/react';
 import UserProvider from './UserProvider';
-import { setAccessToken } from '@/lib/api/client';
+import { setAccessToken, ApiError } from '@/lib/api/client';
 import { usersApi } from '@/lib/api/users';
 import { useAppStore } from '@/store';
 
-vi.mock('@/lib/api/client', () => ({
-  setAccessToken: vi.fn(),
-}));
+vi.mock('@/lib/api/client', async () => {
+  const actual = await vi.importActual<typeof import('@/lib/api/client')>('@/lib/api/client');
+  return {
+    ...actual,
+    setAccessToken: vi.fn(),
+  };
+});
 
 vi.mock('@/lib/api/users', () => ({
   usersApi: {
@@ -23,10 +27,11 @@ const mockSetAccessToken = vi.mocked(setAccessToken);
 const mockSync = vi.mocked(usersApi.sync);
 const mockUseAppStore = vi.mocked(useAppStore);
 const mockSetCurrentUser = vi.fn();
+const mockSetSignupError = vi.fn();
 
 beforeEach(() => {
   vi.clearAllMocks();
-  mockUseAppStore.mockReturnValue({ setCurrentUser: mockSetCurrentUser });
+  mockUseAppStore.mockReturnValue({ setCurrentUser: mockSetCurrentUser, setSignupError: mockSetSignupError });
   vi.spyOn(console, 'error').mockImplementation(() => {});
 });
 
@@ -71,6 +76,17 @@ describe('UserProvider', () => {
       expect(mockSetCurrentUser).toHaveBeenCalledWith(null);
     });
     expect(console.error).toHaveBeenCalledWith('Failed to sync current user', error);
+    expect(mockSetSignupError).not.toHaveBeenCalled();
+  });
+
+  it('sets the signup error when sync rejects with a 403', async () => {
+    const error = new ApiError(403, 'Sign-up is restricted to approved company email domains');
+    mockSync.mockRejectedValue(error);
+    render(<UserProvider accessToken="tok" email="a@b.com" name="User" />);
+    await waitFor(() => {
+      expect(mockSetSignupError).toHaveBeenCalledWith('Sign-up is restricted to approved company email domains');
+    });
+    expect(mockSetCurrentUser).toHaveBeenCalledWith(null);
   });
 
   it('renders nothing', () => {

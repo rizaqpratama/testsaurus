@@ -1,6 +1,6 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
-import { NotFoundException, ConflictException } from '@nestjs/common';
+import { NotFoundException, ConflictException, ForbiddenException } from '@nestjs/common';
 import { DataSource } from 'typeorm';
 import { CACHE_MANAGER } from '@nestjs/cache-manager';
 import { ConfigService } from '@nestjs/config';
@@ -47,6 +47,7 @@ describe('UsersService', () => {
   let dataSource: any;
   let cache: { get: vi.Mock; set: vi.Mock; del: vi.Mock };
   let integrationCrypto: any;
+  let config: { get: vi.Mock };
 
   beforeEach(async () => {
     userRepo = {
@@ -83,7 +84,7 @@ describe('UsersService', () => {
         return userRepo;
       });
 
-    const config = { get: vi.fn().mockReturnValue(undefined) };
+    config = { get: vi.fn().mockReturnValue(undefined) };
     integrationCrypto = {
       encrypt: vi.fn((_: string, p: string) => `v1:enc(${p})`),
       decrypt: vi.fn((_: string, v: string) => (v.startsWith('v1:') ? v.slice(7, -1) : v)),
@@ -146,6 +147,55 @@ describe('UsersService', () => {
       await service.syncUser({ sub: 'auth0|123', email: 't@t.com', name: 'T' });
 
       expect(cache.del).toHaveBeenCalledWith('user:sub:auth0|123');
+    });
+
+    describe('with ALLOWED_SIGNUP_EMAIL_DOMAINS set', () => {
+      beforeEach(() => {
+        config.get.mockImplementation((key: string) =>
+          key === 'ALLOWED_SIGNUP_EMAIL_DOMAINS' ? 'ninjavan.co, ninjavan.dev' : undefined,
+        );
+      });
+
+      it('rejects a new user whose email domain is not allowed', async () => {
+        userRepo.count.mockResolvedValue(0);
+
+        await expect(
+          service.syncUser({ sub: 'auth0|new', email: 'new@gmail.com', name: 'New User' }),
+        ).rejects.toThrow(ForbiddenException);
+        expect(userRepo.save).not.toHaveBeenCalled();
+      });
+
+      it('allows a new user whose email domain is allowed (case-insensitive)', async () => {
+        userRepo.count.mockResolvedValue(1);
+        userRepo.create.mockReturnValue(mockUser({ email: 'new@NinjaVan.Co' }));
+        userRepo.save.mockImplementation((u) => Promise.resolve(u));
+
+        const result = await service.syncUser({ sub: 'auth0|new', email: 'new@NinjaVan.Co', name: 'New User' });
+
+        expect(result.email).toBe('new@NinjaVan.Co');
+        expect(userRepo.save).toHaveBeenCalled();
+      });
+
+      it('does not re-validate the domain for an existing user on re-sync', async () => {
+        userRepo.findOne.mockResolvedValue(mockUser({ auth0Sub: 'auth0|123', email: 'old@ninjavan.co' }));
+        userRepo.save.mockImplementation((u) => Promise.resolve(u));
+
+        const result = await service.syncUser({ sub: 'auth0|123', email: 'new@gmail.com', name: 'T' });
+
+        expect(result.email).toBe('new@gmail.com');
+        expect(userRepo.save).toHaveBeenCalled();
+      });
+    });
+
+    it('allows any email domain when ALLOWED_SIGNUP_EMAIL_DOMAINS is unset', async () => {
+      userRepo.count.mockResolvedValue(0);
+      userRepo.create.mockReturnValue(mockUser({ email: 'anyone@example.com' }));
+      userRepo.save.mockImplementation((u) => Promise.resolve(u));
+
+      const result = await service.syncUser({ sub: 'auth0|new', email: 'anyone@example.com', name: 'New User' });
+
+      expect(result.email).toBe('anyone@example.com');
+      expect(userRepo.save).toHaveBeenCalled();
     });
   });
 

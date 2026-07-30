@@ -2,7 +2,7 @@
 
 import { useEffect } from 'react';
 import { usersApi } from '@/lib/api/users';
-import { setAccessToken } from '@/lib/api/client';
+import { setAccessToken, ApiError } from '@/lib/api/client';
 import { useAppStore } from '@/store';
 
 interface UserProviderProps {
@@ -13,7 +13,7 @@ interface UserProviderProps {
 }
 
 export default function UserProvider({ accessToken, email, name, picture }: UserProviderProps) {
-  const { setCurrentUser } = useAppStore();
+  const { setCurrentUser, setSignupError } = useAppStore();
 
   useEffect(() => {
     // Set the token immediately so all API calls (including sync) carry the Bearer header
@@ -25,9 +25,12 @@ export default function UserProvider({ accessToken, email, name, picture }: User
       })
       .catch((error) => {
         console.error('Failed to sync current user', error);
+        if (error instanceof ApiError && error.status === 403) {
+          setSignupError(error.message);
+        }
         setCurrentUser(null); // settle userReady so the app can continue rendering
       });
-  }, [accessToken, email, name, picture, setCurrentUser]);
+  }, [accessToken, email, name, picture, setCurrentUser, setSignupError]);
 
   return null;
 }

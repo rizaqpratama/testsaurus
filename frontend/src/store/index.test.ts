@@ -32,6 +32,7 @@ describe('initial state', () => {
     expect(state.testSuitesVersion).toBe(0);
     expect(state.currentUser).toBeNull();
     expect(state.userReady).toBe(false);
+    expect(state.signupError).toBeNull();
     expect(state.currentProjectScopes).toEqual([]);
     expect(state.selectedTestSuiteIds).toEqual({});
     expect(state.tabs).toEqual([]);
@@ -130,6 +131,14 @@ describe('current user', () => {
     const state = useAppStore.getState();
     expect(state.currentUser).toBeNull();
     expect(state.userReady).toBe(true);
+  });
+
+  it('setSignupError sets and clears the error message', () => {
+    useAppStore.getState().setSignupError('Sign-up is restricted to approved company email domains');
+    expect(useAppStore.getState().signupError).toBe('Sign-up is restricted to approved company email domains');
+
+    useAppStore.getState().setSignupError(null);
+    expect(useAppStore.getState().signupError).toBeNull();
   });
 });
 

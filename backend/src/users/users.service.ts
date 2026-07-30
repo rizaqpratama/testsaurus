@@ -2,6 +2,7 @@ import {
   Injectable,
   NotFoundException,
   ConflictException,
+  ForbiddenException,
   OnModuleInit,
   Inject,
   BadRequestException,
@@ -116,6 +117,7 @@ export class UsersService implements OnModuleInit {
     let user = await this.userRepo.findOne({ where: { auth0Sub: dto.sub } });
 
     if (!user) {
+      this.assertAllowedEmailDomain(dto.email);
       const total = await this.userRepo.count();
       user = this.userRepo.create({
         auth0Sub: dto.sub,
@@ -133,6 +135,17 @@ export class UsersService implements OnModuleInit {
     const saved = await this.userRepo.save(user);
     await this.cache.del(`user:sub:${saved.auth0Sub}`);
     return saved;
+  }
+
+  private assertAllowedEmailDomain(email: string): void {
+    const raw = this.config.get<string>('ALLOWED_SIGNUP_EMAIL_DOMAINS');
+    if (!raw?.trim()) return;
+
+    const allowed = raw.split(',').map((d) => d.trim().toLowerCase()).filter(Boolean);
+    const domain = email.split('@')[1]?.toLowerCase();
+    if (!domain || !allowed.includes(domain)) {
+      throw new ForbiddenException('Sign-up is restricted to approved company email domains');
+    }
   }
 
   async findByAuth0Sub(sub: string): Promise<User | null> {

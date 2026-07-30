@@ -40,6 +40,7 @@ interface AppState {
   testSuitesVersion: number;
   currentUser: CurrentUser | null;
   userReady: boolean;
+  signupError: string | null;
   currentProjectScopes: string[];
   selectedTestSuiteIds: Record<number, number>;
   tabs: AppTab[];
@@ -54,6 +55,7 @@ interface AppState {
   refreshFolders: () => void;
   refreshTestSuites: () => void;
   setCurrentUser: (user: CurrentUser | null) => void;
+  setSignupError: (message: string | null) => void;
   setCurrentProjectScopes: (scopes: string[]) => void;
   setSelectedTestSuiteId: (projectId: number, suiteId: number) => void;
   openTab: (tab: Omit<AppTab, 'id'>) => void;
@@ -79,6 +81,7 @@ export const useAppStore = create<AppState>()(
       testSuitesVersion: 0,
       currentUser: null,
       userReady: false,
+      signupError: null,
       currentProjectScopes: [],
       selectedTestSuiteIds: {},
       tabs: [],
@@ -96,6 +99,7 @@ export const useAppStore = create<AppState>()(
       refreshFolders: () => set((s) => ({ foldersVersion: s.foldersVersion + 1 })),
       refreshTestSuites: () => set((s) => ({ testSuitesVersion: s.testSuitesVersion + 1 })),
       setCurrentUser: (user) => set({ currentUser: user, userReady: true }),
+      setSignupError: (message) => set({ signupError: message }),
       setCurrentProjectScopes: (scopes) => set({ currentProjectScopes: scopes }),
       setSelectedTestSuiteId: (projectId, suiteId) =>
         set((s) => ({
