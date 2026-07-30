@@ -74,17 +74,6 @@ Default local URLs:
 | Fumadocs | `http://localhost:3006/docs` |
 | Docs via frontend rewrite | `http://localhost:3000/docs` |
 
-## Current Workspace Status
-
-The repository is active but not fully green at the moment:
-
-- `shared/` is the canonical home for cross-workspace domain types; scope enums in backend and frontend must stay in sync.
-- E2E harness scaffolding exists under `e2e/` with `compose.e2e.yml`; browser flows are still being added (smoke spec is currently skipped).
-- `frontend` still has type-export and build-coverage gaps.
-- `frontend` test and lint coverage are incomplete.
-
-These are current repository facts, not intended production-state guarantees.
-
 ## Core Features
 
 - Projects, test suites, and nested folders for organizing Gherkin test cases
