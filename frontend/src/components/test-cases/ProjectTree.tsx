@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useRef, useCallback } from 'react';
+import { useState, useRef, useCallback, useEffect, useMemo } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { ChevronLeft, FolderPlus, Sparkles } from 'lucide-react';
@@ -8,6 +8,7 @@ import type { Folder, TestCase } from '@/types';
 import Modal from '@/components/ui/Modal';
 import Badge from '@/components/ui/Badge';
 import Button from '@/components/ui/Button';
+import Spinner from '@/components/ui/Spinner';
 import FolderForm from '@/components/folders/FolderForm';
 import BulkActionBar from '@/components/test-cases/BulkActionBar';
 import FolderPicker from '@/components/folders/FolderPicker';
@@ -20,6 +21,8 @@ import { cn } from '@/lib/cn';
 import { injectTagsIntoContent } from '@/lib/gherkin';
 import type { Tag } from '@/types';
 import { useAppStore } from '@/store';
+import { useFolderTestCases } from './hooks/useFolderTestCases';
+import { useTestCaseSearch } from './hooks/useTestCaseSearch';
 
 interface SelectionInfo {
   type: 'folder' | 'tc';
@@ -174,7 +177,7 @@ function TestCaseRow({
   tc,
   projectId,
   depth,
-  onRefresh,
+  onMutated,
   onDragStart,
   onDragEnd,
   isDragging,
@@ -184,7 +187,7 @@ function TestCaseRow({
   tc: TestCase;
   projectId: number;
   depth: number;
-  onRefresh: () => void;
+  onMutated: (folderIds: number[]) => void;
   onDragStart: (info: SelectionInfo) => void;
   onDragEnd: () => void;
   isDragging: boolean;
@@ -199,7 +202,7 @@ function TestCaseRow({
     setDeleting(true);
     try {
       await testCasesApi.delete(tc.id);
-      onRefresh();
+      onMutated(tc.folderId != null ? [tc.folderId] : []);
     } finally {
       setDeleting(false);
       setConfirmOpen(false);
@@ -317,11 +320,16 @@ function TestCaseRow({
 function FolderNode({
   folder,
   tcMap,
+  counts,
+  loadingFolderIds,
+  failedFolderIds,
+  loadFolder,
   projectId,
   depth,
   selectedFolderId,
   onSelectFolder,
   onRefresh,
+  onMutated,
   dragState,
   dropTarget,
   onDragStart,
@@ -331,15 +339,20 @@ function FolderNode({
   selectedItems,
   onToggleSelect,
   onImportComplete,
-  searchQuery,
+  isSearching,
 }: {
   folder: Folder;
   tcMap: Map<number, TestCase[]>;
+  counts: Record<number, number>;
+  loadingFolderIds: Set<number>;
+  failedFolderIds: Set<number>;
+  loadFolder: (folderId: number) => void;
   projectId: number;
   depth: number;
   selectedFolderId: number | null;
   onSelectFolder: (id: number | null) => void;
   onRefresh: () => void;
+  onMutated: (folderIds: number[]) => void;
   dragState: DragState | null;
   dropTarget: number | null;
   onDragStart: (info: SelectionInfo) => void;
@@ -349,7 +362,7 @@ function FolderNode({
   selectedItems: Map<string, SelectionInfo>;
   onToggleSelect: (info: SelectionInfo) => void;
   onImportComplete: (summary: ImportSummary) => void;
-  searchQuery: string;
+  isSearching: boolean;
 }) {
   const [expanded, setExpanded] = useState(depth === 0);
   const [creatingChild, setCreatingChild] = useState(false);
@@ -362,12 +375,22 @@ function FolderNode({
   const [deleting, setDeleting] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
+  const isLoading = loadingFolderIds.has(folder.id);
+  const hasFailed = failedFolderIds.has(folder.id);
+
+  useEffect(() => {
+    if (expanded && !tcMap.has(folder.id) && !isLoading && !hasFailed && !isSearching) {
+      loadFolder(folder.id);
+    }
+  }, [expanded, folder.id, tcMap, isLoading, hasFailed, isSearching, loadFolder]);
+
   const tests = tcMap.get(folder.id) || [];
-  const hasChildren = (folder.children?.length ?? 0) > 0 || tests.length > 0;
+  const folderTestCount = isSearching ? tests.length : (counts[folder.id] ?? 0);
+  const hasChildren = (folder.children?.length ?? 0) > 0 || folderTestCount > 0;
   const isSelected = selectedFolderId === folder.id;
   const isFiltering = selectedFolderId !== null;
-  const visibleTests = searchQuery
-    ? tests.filter((tc) => matchesSearch(tc, searchQuery))
+  const visibleTests = isSearching
+    ? tests
     : isFiltering ? (isSelected ? tests : []) : tests;
   const isDropTarget = dropTarget === folder.id;
   const isDraggingThis = dragState?.items.some(i => i.type === 'folder' && i.id === folder.id) ?? false;
@@ -444,7 +467,7 @@ function FolderNode({
     }
   };
 
-  if (searchQuery && !folderHasVisibleContent(folder, tcMap, searchQuery)) return null;
+  if (isSearching && !folderHasVisibleContent(folder, tcMap)) return null;
 
   const handleImport = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = Array.from(e.target.files ?? []);
@@ -568,7 +591,7 @@ function FolderNode({
         {/* Test count on hover */}
         {!importing && !exporting && (
           <span className="text-xs text-[var(--muted-foreground)] opacity-0 group-hover:opacity-100 transition-opacity">
-            {tests.length} {tests.length === 1 ? 'test' : 'tests'}
+            {folderTestCount} {folderTestCount === 1 ? 'test' : 'tests'}
           </span>
         )}
 
@@ -726,7 +749,7 @@ function FolderNode({
       )}
 
       {/* Expanded content */}
-      {expanded && (
+      {(expanded || isSearching) && (
         <div>
           {/* Inline subfolder creation form */}
           {creatingChild && (
@@ -746,11 +769,16 @@ function FolderNode({
               key={child.id}
               folder={child}
               tcMap={tcMap}
+              counts={counts}
+              loadingFolderIds={loadingFolderIds}
+              failedFolderIds={failedFolderIds}
+              loadFolder={loadFolder}
               projectId={projectId}
               depth={depth + 1}
               selectedFolderId={selectedFolderId}
               onSelectFolder={onSelectFolder}
               onRefresh={onRefresh}
+              onMutated={onMutated}
               dragState={dragState}
               dropTarget={dropTarget}
               onDragStart={onDragStart}
@@ -760,9 +788,32 @@ function FolderNode({
               selectedItems={selectedItems}
               onToggleSelect={onToggleSelect}
               onImportComplete={onImportComplete}
-              searchQuery={searchQuery}
+              isSearching={isSearching}
             />
           ))}
+
+          {/* Lazy-load status for this folder's test cases */}
+          {!isSearching && isLoading && (
+            <div
+              className="flex items-center gap-2 py-2 text-xs text-[var(--muted-foreground)]"
+              style={{ paddingLeft: `${(depth + 1) * 20 + 28}px` }}
+            >
+              <Spinner className="w-3 h-3" />
+              Loading test cases…
+            </div>
+          )}
+
+          {!isSearching && hasFailed && (
+            <div
+              className="flex items-center gap-2 py-2 text-xs text-[var(--destructive)]"
+              style={{ paddingLeft: `${(depth + 1) * 20 + 28}px` }}
+            >
+              Failed to load test cases.
+              <button type="button" className="underline" onClick={() => loadFolder(folder.id)}>
+                Retry
+              </button>
+            </div>
+          )}
 
           {/* Test cases */}
           {visibleTests.map((tc) => (
@@ -771,7 +822,7 @@ function FolderNode({
               tc={tc}
               projectId={projectId}
               depth={depth}
-              onRefresh={onRefresh}
+              onMutated={onMutated}
               onDragStart={onDragStart}
               onDragEnd={onDragEnd}
               isDragging={dragState?.items.some(i => i.type === 'tc' && i.id === tc.id) ?? false}
@@ -797,13 +848,14 @@ function FolderNode({
 
 interface ProjectTreeProps {
   folders: Folder[];
-  testCases: TestCase[];
+  counts: Record<number, number>;
   projectId: number;
   testSuiteId?: number;
   onRefresh: () => void;
+  onCountsChanged?: (counts: Record<number, number>) => void;
 }
 
-export default function ProjectTree({ folders, testCases, projectId, testSuiteId, onRefresh }: ProjectTreeProps) {
+export default function ProjectTree({ folders, counts: initialCounts, projectId, testSuiteId, onRefresh, onCountsChanged }: ProjectTreeProps) {
   const router = useRouter();
   const [selectedFolderId, setSelectedFolderId] = useState<number | null>(null);
   const [creatingRoot, setCreatingRoot] = useState(false);
@@ -816,14 +868,29 @@ export default function ProjectTree({ folders, testCases, projectId, testSuiteId
   const [importSummary, setImportSummary] = useState<ImportSummary | null>(null);
   const [bulkDeleteConfirmOpen, setBulkDeleteConfirmOpen] = useState(false);
   const [bulkDeleting, setBulkDeleting] = useState(false);
-  const [searchQuery, setSearchQuery] = useState('');
 
-  const tcMap = new Map<number, TestCase[]>();
-  for (const tc of testCases) {
-    if (tc.folderId == null) continue;
-    if (!tcMap.has(tc.folderId)) tcMap.set(tc.folderId, []);
-    tcMap.get(tc.folderId)!.push(tc);
-  }
+  const { counts, loadedTests, loadingFolderIds, failedFolderIds, loadFolder, refreshLoadedFolders } =
+    useFolderTestCases(projectId, initialCounts);
+  const { searchQuery, setSearchQuery, searchResults, searchLoading, searchTruncated } =
+    useTestCaseSearch(projectId);
+  const isSearching = searchQuery.trim().length > 0;
+
+  useEffect(() => {
+    onCountsChanged?.(counts);
+  }, [counts, onCountsChanged]);
+
+  const tcMap = useMemo(() => {
+    if (isSearching && searchResults) {
+      const map = new Map<number, TestCase[]>();
+      for (const tc of searchResults) {
+        if (tc.folderId == null) continue;
+        if (!map.has(tc.folderId)) map.set(tc.folderId, []);
+        map.get(tc.folderId)!.push(tc);
+      }
+      return map;
+    }
+    return loadedTests;
+  }, [isSearching, searchResults, loadedTests]);
 
   const selectedFolder = selectedFolderId ? findFolder(folders, selectedFolderId) : null;
   const selectedTests = selectedFolderId ? (tcMap.get(selectedFolderId) ?? []) : [];
@@ -894,29 +961,54 @@ export default function ProjectTree({ folders, testCases, projectId, testSuiteId
 
   const handleDrop = useCallback(async (targetFolderId: number) => {
     if (!dragState) return;
+    const items = dragState.items;
     setDragState(null);
     setDropTarget(null);
-    await moveItems(dragState.items, targetFolderId);
+    await moveItems(items, targetFolderId);
     setSelectedItems(new Map());
-    onRefresh();
-  }, [dragState, moveItems, onRefresh]);
+    const hasFolderMove = items.some((i) => i.type === 'folder');
+    const tcSourceFolderIds = items
+      .filter((i) => i.type === 'tc')
+      .map((i) => i.parentFolderId)
+      .filter((id): id is number => id != null);
+    if (hasFolderMove) {
+      onRefresh();
+    } else {
+      await refreshLoadedFolders([...tcSourceFolderIds, targetFolderId]);
+    }
+  }, [dragState, moveItems, onRefresh, refreshLoadedFolders]);
 
   const handleMultiMove = useCallback(async (targetFolderId: number) => {
     setMovingSaving(true);
     try {
-      await moveItems([...selectedItems.values()], targetFolderId);
+      const items = [...selectedItems.values()];
+      await moveItems(items, targetFolderId);
       setSelectedItems(new Map());
       setMovePickerOpen(false);
-      onRefresh();
+      const hasFolderMove = items.some((i) => i.type === 'folder');
+      const tcSourceFolderIds = items
+        .filter((i) => i.type === 'tc')
+        .map((i) => i.parentFolderId)
+        .filter((id): id is number => id != null);
+      if (hasFolderMove) {
+        onRefresh();
+      } else {
+        await refreshLoadedFolders([...tcSourceFolderIds, targetFolderId]);
+      }
     } finally {
       setMovingSaving(false);
     }
-  }, [selectedItems, moveItems, onRefresh]);
+  }, [selectedItems, moveItems, onRefresh, refreshLoadedFolders]);
 
   const handleBulkDelete = useCallback(async () => {
     setBulkDeleting(true);
     try {
       const deleteItems = collectBulkDeleteItems([...selectedItems.values()], folders);
+      const hasFolderDelete = deleteItems.some((i) => i.type === 'folder');
+      const tcFolderIds = deleteItems
+        .filter((i) => i.type === 'tc')
+        .map((i) => i.parentFolderId)
+        .filter((id): id is number => id != null);
       for (const item of deleteItems) {
         if (item.type === 'tc') {
           await testCasesApi.delete(item.id);
@@ -926,18 +1018,22 @@ export default function ProjectTree({ folders, testCases, projectId, testSuiteId
       }
       setSelectedItems(new Map());
       setBulkDeleteConfirmOpen(false);
-      onRefresh();
+      if (hasFolderDelete) {
+        onRefresh();
+      } else {
+        await refreshLoadedFolders(tcFolderIds);
+      }
     } finally {
       setBulkDeleting(false);
     }
-  }, [selectedItems, folders, projectId, onRefresh]);
+  }, [selectedItems, folders, projectId, onRefresh, refreshLoadedFolders]);
 
   const handleSelectAll = useCallback(() => {
-    const visibleTcs = searchQuery
-      ? testCases.filter((tc) => matchesSearch(tc, searchQuery))
+    const visibleTcs = isSearching
+      ? (searchResults ?? [])
       : selectedFolderId
-        ? testCases.filter((tc) => tc.folderId === selectedFolderId)
-        : testCases;
+        ? (loadedTests.get(selectedFolderId) ?? [])
+        : [...loadedTests.values()].flat();
     setSelectedItems((prev) => {
       const next = new Map(prev);
       for (const tc of visibleTcs) {
@@ -945,7 +1041,7 @@ export default function ProjectTree({ folders, testCases, projectId, testSuiteId
       }
       return next;
     });
-  }, [testCases, searchQuery, selectedFolderId]);
+  }, [isSearching, searchResults, selectedFolderId, loadedTests]);
 
   const selectedTcItems = [...selectedItems.values()].filter((item) => item.type === 'tc');
   const tcIds = new Set(selectedTcItems.map((item) => item.id));
@@ -1020,6 +1116,12 @@ export default function ProjectTree({ folders, testCases, projectId, testSuiteId
             </button>
           )}
         </div>
+        {isSearching && searchLoading && (
+          <p className="mt-1 text-xs text-[var(--muted-foreground)]">Searching…</p>
+        )}
+        {isSearching && !searchLoading && searchTruncated && (
+          <p className="mt-1 text-xs text-[var(--muted-foreground)]">Showing first 100 matches — refine your search.</p>
+        )}
       </div>
 
       {/* Root folder creation form */}
@@ -1061,11 +1163,16 @@ export default function ProjectTree({ folders, testCases, projectId, testSuiteId
           key={folder.id}
           folder={folder}
           tcMap={tcMap}
+          counts={counts}
+          loadingFolderIds={loadingFolderIds}
+          failedFolderIds={failedFolderIds}
+          loadFolder={loadFolder}
           projectId={projectId}
           depth={0}
           selectedFolderId={selectedFolderId}
           onSelectFolder={setSelectedFolderId}
           onRefresh={onRefresh}
+          onMutated={(folderIds) => { void refreshLoadedFolders(folderIds); }}
           dragState={dragState}
           dropTarget={dropTarget}
           onDragStart={handleDragStart}
@@ -1075,7 +1182,7 @@ export default function ProjectTree({ folders, testCases, projectId, testSuiteId
           selectedItems={selectedItems}
           onToggleSelect={handleToggleSelect}
           onImportComplete={setImportSummary}
-          searchQuery={searchQuery}
+          isSearching={isSearching}
         />
       ))}
 
@@ -1120,7 +1227,7 @@ export default function ProjectTree({ folders, testCases, projectId, testSuiteId
           selectedIds={tcIds}
           onClear={() => setSelectedItems(new Map())}
           onSelectAll={handleSelectAll}
-          onRefresh={onRefresh}
+          onRefresh={() => { void refreshLoadedFolders(); }}
           projectId={projectId}
         />
       )}
@@ -1197,16 +1304,10 @@ export default function ProjectTree({ folders, testCases, projectId, testSuiteId
   );
 }
 
-function matchesSearch(tc: TestCase, query: string): boolean {
-  const q = query.toLowerCase();
-  return tc.title.toLowerCase().includes(q) || (tc.refId ?? `TC-${tc.id}`).toLowerCase().includes(q);
-}
-
-function folderHasVisibleContent(folder: Folder, tcMap: Map<number, TestCase[]>, query: string): boolean {
-  if (folder.name.toLowerCase().includes(query.toLowerCase())) return true;
+function folderHasVisibleContent(folder: Folder, tcMap: Map<number, TestCase[]>): boolean {
   const tests = tcMap.get(folder.id) ?? [];
-  if (tests.some((tc) => matchesSearch(tc, query))) return true;
-  return (folder.children ?? []).some((child) => folderHasVisibleContent(child, tcMap, query));
+  if (tests.length > 0) return true;
+  return (folder.children ?? []).some((child) => folderHasVisibleContent(child, tcMap));
 }
 
 function findFolder(folders: Folder[], id: number): Folder | null {

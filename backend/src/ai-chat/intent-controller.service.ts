@@ -25,6 +25,12 @@ export class IntentControllerService {
   private readonly logger = new Logger(IntentControllerService.name);
   private readonly switchThreshold = 0.72;
   private readonly marginOverCurrent = 0.12;
+  /**
+   * Keyword heuristics at or above this confidence are trusted outright, skipping the
+   * classification LLM round trip. Every scoring branch in `classifyIntentFallback`
+   * clears this except its 0.55 "no keywords matched" default, which still asks the LLM.
+   */
+  private readonly heuristicShortcutConfidence = 0.7;
 
   constructor(
     private readonly llmModelCards: LlmModelCardsService,
@@ -71,14 +77,23 @@ export class IntentControllerService {
   }
 
   private async classifyIntent(input: ClassifierInput): Promise<IntentDecision> {
+    // The keyword heuristics resolve most messages in microseconds. Only pay for the
+    // classification LLM round trip when they fall through to their low-confidence default.
+    const heuristic = this.classifyIntentFallback(input.message);
+    if (heuristic.confidence >= this.heuristicShortcutConfidence) {
+      return heuristic;
+    }
+
     if (!(await this.llmModelCards.isChatLlmAvailable())) {
-      return this.classifyIntentFallback(input.message);
+      return heuristic;
     }
 
     const resolved = await this.llmModelCards.resolveForChat(input.session, input.userId);
+    // Emitting one small JSON label needs no deep reasoning; 'low' roughly halves this
+    // call's latency and its variance without changing the classification.
     const llm = resolved.useFallbackGemini
-      ? this.llmFactory.createFallbackGemini()
-      : this.llmFactory.createChatModel(resolved.card!, input.userId);
+      ? this.llmFactory.createFallbackGemini({ reasoningEffort: 'low' })
+      : this.llmFactory.createChatModel(resolved.card!, input.userId, { reasoningEffort: 'low' });
 
     const prompt = [
       'Classify user intent for QA assistant. Return strict JSON only.',
@@ -111,7 +126,7 @@ export class IntentControllerService {
     const parsed = this.parseClassifierJson(raw);
     if (!parsed) {
       this.logger.warn('Intent classifier JSON parse failed; using fallback heuristics');
-      return this.classifyIntentFallback(input.message);
+      return heuristic;
     }
 
     return {
@@ -178,6 +193,22 @@ export class IntentControllerService {
         riskLevel: 'side_effect',
         switchType: 'stay',
         reason: 'automation keywords (fallback)',
+      };
+    }
+
+    // A pasted ticket URL or a bare ticket ref is how users answer "which ticket?", and it
+    // carries none of the generation keywords below. Matched narrowly so incidental refs
+    // like "TC-12 is failing" still fall through to the classifier.
+    const jiraTicketRef = /\/browse\/[a-z][a-z0-9_]*-\d+/i.test(message)
+      || /^[a-z][a-z0-9_]*-\d+$/i.test(message.trim());
+    if (jiraTicketRef) {
+      return {
+        intent: 'jira_generation',
+        mode: 'workflow',
+        confidence: 0.82,
+        riskLevel: 'safe',
+        switchType: 'stay',
+        reason: 'jira ticket reference (fallback)',
       };
     }
 

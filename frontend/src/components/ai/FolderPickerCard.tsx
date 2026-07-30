@@ -31,7 +31,7 @@ export default function FolderPickerCard({
   }
 
   return (
-    <div className="mt-1 w-full overflow-hidden rounded-xl border bg-[var(--surface-200)] text-sm border-[var(--border)]">
+    <div className="mt-1 w-full shrink-0 overflow-hidden rounded-xl border bg-[var(--surface-200)] text-sm border-[var(--border)]">
       <div className="border-b bg-[var(--card)] px-3 py-2 border-[var(--border)]">
         <span className="text-xs font-medium text-[var(--muted-foreground)]">Select a folder</span>
       </div>

@@ -110,7 +110,7 @@ export default function JiraQualityPanel({
 
   return (
     <div className={cn(
-      'mt-2 rounded-xl border bg-[var(--surface-card)] p-4',
+      'mt-2 shrink-0 rounded-xl border bg-[var(--surface-card)] p-4',
       'shadow-lg animate-in slide-in-from-top-2 duration-200',
       style.border
     )}>

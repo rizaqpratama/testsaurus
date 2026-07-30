@@ -105,6 +105,13 @@ Current auth is split across frontend and backend:
 - `ApiKeyGuard` accepts `X-API-Key` for automation; when valid, JWT validation is skipped.
 - User API keys are managed under `/settings/api-keys` with selected project scopes.
 
+Failed logins are handled in the frontend rather than by the Auth0 SDK default:
+
+- An `onCallback` hook in `frontend/src/lib/auth0.ts` redirects callback errors to `/auth/error`, and restricts the success-path `returnTo` to same-origin paths.
+- `/auth/error` explains the failure (for example `access_denied` when an Auth0 Action rejects an account outside the approved domains) and offers a retry.
+- `/auth/reset` expires the Auth0 session, chunked-session, transaction, and legacy `appSession` cookies, then redirects to `/auth/logout` so the Auth0-side session is dropped and the next login shows a fresh form.
+- `frontend/src/proxy.ts` lets `/auth/*` and `/docs` through without a session; every other path redirects to `/auth/login`.
+
 Authorization on the backend is scope-based:
 
 - `User.isSuperAdmin` bypasses project scope checks

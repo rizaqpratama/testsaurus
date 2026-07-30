@@ -47,7 +47,7 @@ export default function TestCaseUpdateReviewCard({
   }
 
   return (
-    <div className="mt-1 w-full overflow-hidden rounded-xl border bg-[var(--surface-200)] text-sm border-[var(--border)]">
+    <div className="mt-1 w-full shrink-0 overflow-hidden rounded-xl border bg-[var(--surface-200)] text-sm border-[var(--border)]">
       <div className="border-b bg-[var(--card)] px-3 py-2 border-[var(--border)]">
         <div className="flex items-center justify-between gap-2">
           <div className="min-w-0">

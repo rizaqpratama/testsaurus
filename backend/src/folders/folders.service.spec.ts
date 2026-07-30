@@ -38,6 +38,7 @@ describe('FoldersService', () => {
   const mockTestCaseRepo = {
     find: vi.fn(),
     delete: vi.fn(),
+    createQueryBuilder: vi.fn(),
   };
 
   const mockTestCaseMetadataRepo = {
@@ -217,6 +218,41 @@ describe('FoldersService', () => {
     it('should throw NotFoundException if folder to remove is not found', async () => {
       mockRepo.findOne.mockResolvedValue(null);
       await expect(service.remove(1, 1)).rejects.toThrow(NotFoundException);
+    });
+  });
+
+  describe('getTestCaseCountsByFolder', () => {
+    const makeQueryBuilder = (rows: { folderId: number; count: string }[]) => ({
+      select: vi.fn().mockReturnThis(),
+      addSelect: vi.fn().mockReturnThis(),
+      where: vi.fn().mockReturnThis(),
+      andWhere: vi.fn().mockReturnThis(),
+      groupBy: vi.fn().mockReturnThis(),
+      getRawMany: vi.fn().mockResolvedValue(rows),
+    });
+
+    it('returns a map of folderId to test case count', async () => {
+      const qb = makeQueryBuilder([
+        { folderId: 1, count: '3' },
+        { folderId: 2, count: '12' },
+      ]);
+      mockTestCaseRepo.createQueryBuilder.mockReturnValue(qb);
+
+      const result = await service.getTestCaseCountsByFolder(1);
+
+      expect(result).toEqual({ 1: 3, 2: 12 });
+      expect(qb.where).toHaveBeenCalledWith('tc.projectId = :projectId', { projectId: 1 });
+      expect(qb.andWhere).toHaveBeenCalledWith('tc.folderId IS NOT NULL');
+      expect(qb.groupBy).toHaveBeenCalledWith('tc.folderId');
+    });
+
+    it('returns an empty object when the project has no test cases', async () => {
+      const qb = makeQueryBuilder([]);
+      mockTestCaseRepo.createQueryBuilder.mockReturnValue(qb);
+
+      const result = await service.getTestCaseCountsByFolder(1);
+
+      expect(result).toEqual({});
     });
   });
 });

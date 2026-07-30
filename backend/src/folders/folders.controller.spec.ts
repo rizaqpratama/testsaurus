@@ -18,6 +18,7 @@ describe('FoldersController', () => {
     create: vi.fn(),
     update: vi.fn(),
     remove: vi.fn(),
+    getTestCaseCountsByFolder: vi.fn(),
   };
 
   const mockUser = {
@@ -67,6 +68,19 @@ describe('FoldersController', () => {
 
       expect(result).toBe(expectedTree);
       expect(mockService.findTree).toHaveBeenCalledWith(projectId, undefined);
+    });
+  });
+
+  describe('getTestCaseCounts', () => {
+    it('should call service.getTestCaseCountsByFolder with projectId', async () => {
+      const projectId = 1;
+      const expectedCounts = { 1: 3, 2: 12 };
+      mockService.getTestCaseCountsByFolder.mockResolvedValue(expectedCounts);
+
+      const result = await controller.getTestCaseCounts(projectId);
+
+      expect(result).toBe(expectedCounts);
+      expect(mockService.getTestCaseCountsByFolder).toHaveBeenCalledWith(projectId);
     });
   });
 

@@ -75,7 +75,7 @@ export default function TestRunReviewCard({
   }
 
   return (
-    <div className="mt-1 w-full overflow-hidden rounded-xl border bg-[var(--surface-200)] text-sm border-[var(--border)]">
+    <div className="mt-1 w-full shrink-0 overflow-hidden rounded-xl border bg-[var(--surface-200)] text-sm border-[var(--border)]">
       <div className="flex items-center justify-between border-b border-[var(--border)] bg-[var(--card)] px-3 py-2">
         <div className="flex items-center gap-1.5 text-[13px] font-medium text-[var(--foreground)]">
           <span className="text-[var(--accent)]">▶</span>

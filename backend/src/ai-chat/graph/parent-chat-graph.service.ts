@@ -60,9 +60,9 @@ export class ParentChatGraphService implements OnModuleInit {
       const c = cfg.configurable as ChatToolConfigurable;
       const r = c.__resolvedChatLlm;
       if (!r) throw new Error('Missing __resolvedChatLlm in graph configurable');
-      if (r.useFallbackGemini) return this.llmFactory.createFallbackGemini();
+      if (r.useFallbackGemini) return this.llmFactory.createFallbackGemini({ reasoningEffort: 'medium' });
       if (!r.card) throw new Error('Missing resolved model card');
-      return this.llmFactory.createChatModel(r.card, c.actorId);
+      return this.llmFactory.createChatModel(r.card, c.actorId, { reasoningEffort: 'medium' });
     };
 
     const tools = makeChatTools({
