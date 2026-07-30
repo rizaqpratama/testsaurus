@@ -10,11 +10,17 @@ Testsaurus: the Next.js frontend, the NestJS backend, and the MCP server. It com
 conflict) the shorter notes in `docs/backend/modules/users.md`, `docs/backend/modules/roles.md`, and
 `docs/backend/modules/common-guards.md`.
 
-There are **two independent identity systems** layered on top of each other:
+There are **three authentication mechanisms** and one authorization model layered on top of each other:
 
-1. **Authentication** — proving *who* is calling the API (Auth0 JWT for humans, API keys for automation).
+1. **Authentication** — proving *who* is calling the API: Auth0 JWT for humans, API keys for automation, and a
+   third, narrower mechanism — static shared-secret bearer tokens for two CI-ingest endpoints (§3.4). A handful
+   of routes are also intentionally fully public (§3.4).
 2. **Authorization (RBAC)** — deciding *what* an authenticated identity is allowed to do, via a
    super-admin bypass, project membership, and scope-based roles.
+
+> ⚠️ **Read §3.4 before treating this doc as a complete security boundary reference.** Several routes bypass
+> `AuthGuard`/`ProjectScopeGuard` entirely, and one route bypasses the shared-secret check whenever the caller
+> presents *any* valid API key, regardless of that key's scopes or project allowlist.
 
 ---
 
@@ -33,15 +39,25 @@ flowchart TB
     F -->|setAccessToken + POST /users/sync| G[Backend API]
 
     subgraph Backend[NestJS Backend]
-        G --> H["ApiKeyGuard<br/>(global)"]
-        H -->|X-API-Key present & valid| K[req.user set, skip JWT]
+        G --> S{"@SkipAuth() on handler?"}
+        S -->|yes: health, /uploads/*, /runs/ingest*| SA["No AuthGuard/ApiKeyGuard check<br/>ingest routes self-check a shared-secret<br/>bearer token instead — see §3.4"]
+        S -->|no| H["ApiKeyGuard<br/>(global)"]
+        H -->|X-API-Key present & valid| K["req.user set, apiKeyAuth=true<br/>JWT validation skipped"]
         H -->|no key| I["AuthGuard<br/>(global, Passport jwt)"]
         I -->|verifies RS256 sig via JWKS| J["UsersService.findByAuth0Sub"]
         J --> L[req.user]
-        K --> M["ProjectScopeGuard<br/>(@RequireScope)"]
-        L --> M
-        M -->|isSuperAdmin| N[Allow]
-        M -->|else: union of role scopes| N
+        K --> SG{"@UseGuards(SuperAdminGuard)?"}
+        L --> SG
+        SG -->|yes| SAC{"req.user.isSuperAdmin?"}
+        SAC -->|no| DENY[403]
+        SAC -->|yes| ALLOW[Allow]
+        SG -->|no, but @RequireScope present| M["ProjectScopeGuard"]
+        M -->|apiKeyAuth=true| M1["Check key.scopes / key.projectIds only<br/>— isSuperAdmin and role lookups are NOT consulted"]
+        M -->|JWT auth| M2{"isSuperAdmin?"}
+        M2 -->|yes| ALLOW
+        M2 -->|no| M3["union of the user's project-role scopes"]
+        M1 --> ALLOW
+        M3 --> ALLOW
     end
 ```
 
@@ -53,8 +69,9 @@ flowchart TB
 | Enforced by | `proxy.ts` middleware (redirect to login) | `AuthGuard` / `ApiKeyGuard` (global Nest guards) | `ApiKeyGuard` |
 | Authorization model | `useHasScope()` UI gating (advisory only) | `ProjectScopeGuard` + `SuperAdminGuard` (authoritative) | `ProjectScopeGuard` (scopes embedded in the key) |
 
-The frontend gate is convenience only — **the backend guards are the actual security boundary**. Every scope
-check that matters is re-evaluated server-side on every request.
+The frontend gate is convenience only — **the backend guards are the actual security boundary** for every route
+that has one. That boundary has real gaps today; see §3.4 and §6 before relying on this doc for a security
+audit.
 
 ---
 
@@ -79,13 +96,15 @@ Testsaurus backend.
 
 ### 2.2 Route protection (`proxy.ts`)
 
-`proxy.ts` is registered as Next.js middleware (`config.matcher` excludes static assets). On every request:
+`proxy.ts` is registered under Next.js's **Proxy** convention (the middleware-equivalent entry point on
+Next 16; `config.matcher` excludes static assets). On every request:
 
 1. `auth0.middleware(request)` runs first — this handles the SDK's internal routes (`/auth/login`,
    `/auth/logout`, `/auth/callback`, session refresh) and always executes.
 2. `/auth/*` paths pass through immediately (login/logout/callback must never be gated).
 3. For everything else, `auth0.getSession(request)` is checked. No session → redirect to
-   `/auth/login?returnTo=<original path>`.
+   `/auth/login?returnTo=<original pathname>` (query string is **not** preserved — only `pathname` is copied,
+   so a deep link with query params drops them across the login round trip).
 
 There is no per-route allowlist of "public" pages in the frontend today — **the entire app requires a session**
 except the Auth0 SDK routes themselves.
@@ -110,8 +129,10 @@ except the Auth0 SDK routes themselves.
 3. On success, stores the returned `User` in Zustand (`setCurrentUser`, which also flips `userReady: true`).
 4. On failure, still sets `userReady` (to `null` user) so the app doesn't hang.
 
-`UserGate` blocks rendering of `children` until `userReady` is true, preventing a flash of unauthenticated UI
-while the sync round-trip is in flight.
+`UserGate` wraps only the page `children` inside `ContentArea` and blocks rendering them until `userReady` is
+true, preventing a flash of unauthenticated content while the sync round-trip is in flight. `Sidebar`, `TopBar`,
+and `TabBar` render **outside** `UserGate` and manage their own `userReady`-gated data fetches internally
+(e.g. `Sidebar.tsx`'s project list and scope effects).
 
 ### 2.4 API client behavior
 
@@ -200,21 +221,59 @@ API keys let scripts, CI jobs, and the MCP server authenticate without an Auth0 
 
 - **Format**: `tstsk_live_<32 hex chars>` (16-byte random). Only the **bcrypt hash** (cost 12) is stored;
   the plaintext key is returned exactly once at creation time and is not retrievable afterward.
-- **Lookup**: keys are found by their first-16-character `keyPrefix` (indexed, non-secret, used for display too —
-  e.g. `tstsk_live_a1b2c3d4`), then the full key is bcrypt-compared against the stored hash.
+- **Lookup**: keys are found by their first-16-character `keyPrefix` (`substring(0, 16)`, e.g. `tstsk_live_a1b2c`
+  — 11-char literal prefix + 5 hex chars — used for display too), then the full key is bcrypt-compared against
+  the stored hash. **This column has no database index or uniqueness constraint** (only `userId` is indexed by
+  the creating migration) — every API-key-authenticated request currently does an unindexed scan of `api_keys`,
+  and a prefix collision would silently resolve to whichever row `.getOne()` picks first.
 - **Expiry**: optional `expiresAt`; expired keys are rejected at validation time.
 - **Scoping**: each key carries its own `scopes: Scope[]` (defaults to `[WRITE_TEST_CASES, READ_TEST_RUNS]` if
-  none are supplied) and an optional `projectIds: number[] | null` allowlist (`null` = all projects). This means
-  an API key's authority can be **narrower than the issuing user's** — see §5.3 for how this is enforced.
+  none are supplied) and an optional `projectIds: number[] | null` allowlist (`null` = all projects, stored as a
+  `simple-array` text column — **the same caveat as any TypeORM `simple-array` numeric column applies: values
+  round-trip as strings, so a numeric `projectId` comparison against this array should be verified, not
+  assumed, if you touch this code**). This means an API key's authority can be **narrower than the issuing
+  user's** — see §5.5 for how this is enforced (and §3.4/§6 for where it is *not* enforced).
 - **Self-service only**: `POST/GET /users/me/api-keys` and `DELETE /users/me/api-keys/:id` only manage the
   caller's own keys (`revoke()` scopes the delete to `{ id, userId }`). A user cannot list or revoke another
   user's keys via the API.
-- **Privilege escalation guard**: when creating a key with explicit `scopes`, `ApiKeyController.create()` checks
-  those scopes against `UsersService.getUserEffectiveScopes(userId)` (the union of the caller's scopes across
-  *all* their project memberships) and rejects any scope the caller doesn't already hold — **unless the caller
-  is a super admin**, who can mint a key with any scope.
+- **Privilege escalation guard has a default-scope gap**: `ApiKeyController.create()` only runs a check when
+  the request body includes an explicit `scopes` array (`if (dto.scopes?.length && !req.user.isSuperAdmin)`) —
+  it then rejects any requested scope the caller doesn't already hold, via
+  `UsersService.getUserEffectiveScopes(userId)` (union of scopes across all the caller's project memberships).
+  **If `scopes` is omitted, no check runs at all**, and the key silently receives the hardcoded default
+  `[WRITE_TEST_CASES, READ_TEST_RUNS]` with `projectIds: null` (all projects) — so a user whose *only* role
+  anywhere is `Tester` (which does not include `WRITE_TEST_CASES`) can still mint a default key with
+  `WRITE_TEST_CASES` across every project in the installation, simply by not passing `scopes`. Super admins are
+  exempt from the check regardless.
 - **Usage tracking**: `lastUsedAt` is updated via an in-memory write-behind cache flushed to the DB every 30s
   (avoids a DB write on every authenticated request).
+
+### 3.4 Public / unauthenticated endpoints
+
+**`@SkipAuth()` is in active use** — this is not just a theoretical escape hatch (§3.1). Four routes bypass
+`AuthGuard`/`ApiKeyGuard`/`ProjectScopeGuard` entirely:
+
+| Route | File | Auth mechanism |
+|---|---|---|
+| `GET /health` | `backend/src/app.controller.ts` | None — intentionally public health check |
+| `GET /uploads/*key` | `backend/src/test-runs/test-runs.controller.ts` (served outside the `api/v1` prefix) | **None.** Serves test-run artifact files by storage key with no auth check of any kind |
+| `POST /runs/ingest` | `backend/src/test-runs/test-runs.controller.ts` | Shared-secret bearer token, see below |
+| `POST /runs/ingest/bamboo` | `backend/src/test-runs/test-runs.controller.ts` | Shared-secret bearer token, see below |
+
+The two ingest routes exist so CI systems (GitHub Actions, Bamboo) can push results without an Auth0 login.
+They're guarded by `TestRunsService.assertIngestAuth()` / `assertBambooIngestAuth()`, which compare the
+`Authorization: Bearer <token>` header against a static `GITHUB_INGEST_BEARER_TOKEN` /
+`BAMBOO_INGEST_BEARER_TOKEN` env var with a plain `!==` string comparison (not constant-time) — this is a
+**third, distinct credential type**, unrelated to Auth0 JWTs or Testsaurus API keys.
+
+> ⚠️ **Critical gap**: both `assertIngestAuth` and `assertBambooIngestAuth` open with `if (apiKeyAuth) return;`
+> — if the request happens to also carry a valid `X-API-Key` (checked by the always-running `ApiKeyGuard`
+> before `@SkipAuth()` is even consulted), the shared-secret check is **skipped entirely**, regardless of that
+> key's `scopes` or `projectIds`. Since these handlers carry no `@RequireScope`, `ProjectScopeGuard` never runs
+> either. **Practical effect: any valid Testsaurus API key — even one scoped to `READ_TEST_CASES` on a single,
+> unrelated project — can ingest test-run results into any project**, bypassing both the shared-secret check and
+> the key's own scope/project restrictions. This directly contradicts the "an API key's authority is exactly
+> what's embedded on the key itself" framing in §5.5.
 
 ---
 
@@ -231,7 +290,7 @@ class User {
   auth0Sub: string;        // unique — the durable Auth0 identity link
   email: string;
   name: string;
-  picture: string | null;
+  picture: string;         // @Column({ nullable: true }) but the TS type isn't marked optional — can be undefined/absent
   isSuperAdmin: boolean;   // default false
   // integration credentials below are select:false (never loaded by default)
   jiraToken, confluenceToken, bambooToken, cucumberAccessToken, githubToken: string | null; // AES-256-GCM ciphertext, "v1:"-prefixed
@@ -255,8 +314,9 @@ methods, never by a default `find`. `GET /users/me` exposes only `hasXToken: boo
 - **New user**: creates the row with email/name/picture from the request body. **The very first user ever
   created in the system is automatically promoted to super admin** (`isSuperAdmin = total === 0`). This is the
   only way to bootstrap a super admin — there is no seed script or env var for it.
-- **Existing user**: refreshes email/name/picture (keeps profile in sync with the IdP) — `isSuperAdmin` is
-  left untouched.
+- **Existing user**: refreshes `email` and `name` unconditionally; `picture` is only overwritten when the
+  request supplies a truthy value (`if (dto.picture) user.picture = dto.picture`) — keeps the profile in sync
+  with the IdP without clearing the avatar if a sync call omits it. `isSuperAdmin` is left untouched.
 - Invalidates the `user:sub:{auth0Sub}` cache entry.
 
 Every subsequent login re-runs this sync, so name/email/avatar changes in Auth0 propagate automatically.
@@ -270,8 +330,13 @@ Every subsequent login re-runs this sync, so name/email/avatar changes in Auth0 
 | `projects:gen` | 1 hr | membership add/remove (invalidates project-list caches elsewhere) |
 
 Because `findByAuth0Sub` and `getUserProjectRoles` are on the hot path of **every** authenticated request, they
-are cache-backed; role/membership changes take effect within the cache TTL (immediately for the acting user's
-next request, since the relevant key is explicitly deleted).
+are cache-backed; role/membership changes generally take effect immediately because the relevant key is
+explicitly deleted on write.
+
+> ⚠️ **Exception**: `UsersService.updateSuperAdmin()` (`PATCH /users/:id/super-admin`) saves the `isSuperAdmin`
+> flag but **does not** invalidate `user:sub:{auth0Sub}`. Since `AuthGuard` resolves `req.user` from that cache
+> on every JWT-authenticated request, **a demoted super admin retains full super-admin authority, and a newly
+> promoted user does not receive it, for up to the remaining 5-minute cache TTL.**
 
 ### 4.4 Super admin
 
@@ -286,13 +351,18 @@ next request, since the relevant key is explicitly deleted).
 
 ## 5. Authorization (RBAC)
 
-Testsaurus RBAC has three enforcement layers, evaluated per-request in this order:
+Testsaurus RBAC has three enforcement layers:
 
 ```
-1. AuthGuard / ApiKeyGuard   →  who is this? (req.user)
-2. SuperAdminGuard            →  is this a global admin? (route-level opt-in)
-3. ProjectScopeGuard           →  does req.user have the required scope on the resolved project?
+1. AuthGuard / ApiKeyGuard   →  who is this? (req.user) — global guards, always run first
+2. SuperAdminGuard            →  is this a global admin? (route-level opt-in via @UseGuards)
+3. ProjectScopeGuard           →  does req.user have the required scope on the resolved project? (route-level, via @RequireScope)
 ```
+
+Layer 1 is guaranteed to run before 2 and 3 (global `APP_GUARD` providers always execute first). Layers 2 and 3
+are both route-level guards applied via decorators; their relative order would follow decorator declaration
+order rather than any framework guarantee, but no current handler combines both `SuperAdminGuard` and
+`@RequireScope` on the same route, so this is a latent consideration rather than an active behavior.
 
 ### 5.1 Scopes — the atomic permission unit
 
@@ -324,8 +394,8 @@ implicit "write implies read." Each protected endpoint declares the scope(s) it 
 class Role {
   id: number;
   name: string;             // unique
-  description: string | null;
-  scopes: Scope[];           // simple-array
+  description: string;      // @Column({ nullable: true }) but TS type isn't marked optional
+  scopes: Scope[];           // simple-array, @Column({ nullable: true }) — guard code defensively does `role.scopes ?? []`
   isSystem: boolean;         // seeded roles only
   createdAt, updatedAt: Date;
 }
@@ -427,7 +497,10 @@ export const RequireScope = (scopes: Scope | Scope[], entityType: EntityType | n
 
 `ProjectScopeGuard.canActivate()` runs this sequence:
 
-1. No `@RequireScope` metadata on the handler → pass through (guard is a no-op for unscoped routes).
+1. No `@RequireScope` metadata on the handler → pass through (guard is a no-op for unscoped routes). Metadata is
+   read with `reflector.get(REQUIRED_SCOPE_KEY, context.getHandler())` — **handler-level only** (no
+   `getAllAndOverride` walk up to the controller class), so a class-level `@RequireScope` is not supported;
+   it must be applied per-method.
 2. No `req.user` → `401`.
 3. **Resolve the project ID** the request is acting on (`resolveProjectId`), in this priority order:
    1. `req.params.projectId` — used directly.
@@ -475,17 +548,36 @@ project-scoped and shouldn't be used to gate a project-specific action.
 
 ---
 
-## 6. Known Drift / Things to Watch
+## 6. Known Gaps and Drift (read before relying on this doc for security review)
 
+Ranked roughly by severity:
+
+- **CI-ingest routes bypass scope enforcement for any API key holder** (§3.4). `POST /runs/ingest` and
+  `POST /runs/ingest/bamboo` are `@SkipAuth()` and check a static shared-secret bearer token — *unless* the
+  caller presents any valid `X-API-Key`, in which case that check is skipped outright with no scope or
+  project-allowlist check of any kind. This is the sharpest contradiction of the "an API key's authority is
+  exactly what's embedded on the key itself" model described in §5.5 — treat it as a real authorization hole,
+  not just a documentation nuance.
+- **`GET /uploads/*key` has no authentication at all.** Any caller who can guess or observe a storage key can
+  download the corresponding test-run artifact — there is no session, JWT, or API-key check on this route.
+- **API-key privilege escalation is only checked when `scopes` is explicitly passed.** Omitting `scopes` at
+  key-creation time silently grants the hardcoded defaults (`WRITE_TEST_CASES`, `READ_TEST_RUNS`) across **all
+  projects** (`projectIds: null`), even to a user whose only role anywhere (e.g. `Tester`) doesn't include
+  `WRITE_TEST_CASES`. The "escalation guard" only closes the door when the caller explicitly asks for scopes
+  they don't hold — it does not close the default-grant door. See §3.3.
+- **Demoting/promoting a super admin has up to a 5-minute propagation delay**, because
+  `UsersService.updateSuperAdmin()` doesn't invalidate the `user:sub:{auth0Sub}` cache that `AuthGuard` reads on
+  every request. See §4.3.
+- **`SuperAdminGuard`-only routes are not limited by an API key's own scopes.** Any endpoint gated purely by
+  `SuperAdminGuard` (not `ProjectScopeGuard`) checks `req.user.isSuperAdmin` — so an API key issued by (i.e.
+  belonging to) a super admin inherits full admin access on those routes regardless of the key's own `scopes`
+  array. Scopes are only a hard boundary on `ProjectScopeGuard`-protected routes.
+- **`api_keys.keyPrefix` has no database index or uniqueness constraint** (§3.3) — every API-key request does an
+  unindexed table scan, and a prefix collision resolves nondeterministically.
 - **Scope enum drift**: `frontend/src/lib/scopes.ts` does not yet include `AI_CHAT`, which exists in
   `backend/src/common/scopes.ts`. UI gates using `useHasScope(Scope.AI_CHAT)` cannot currently be written on the
   frontend without adding it there first; the backend enforces it regardless via `@RequireScope` on AI-chat
   endpoints.
-- **API-key scope escalation is closed for scope grants, not for admin routes**: `ApiKeyController.create()`
-  prevents a non-super-admin from minting a key with scopes they don't personally hold, but any endpoint gated
-  only by `SuperAdminGuard` (not `ProjectScopeGuard`) checks `req.user.isSuperAdmin` — so an API key issued by a
-  super admin inherits full admin access on those routes regardless of the key's own `scopes` array. Scope
-  keys are only a hard boundary on `ProjectScopeGuard`-protected routes.
 - **No project-level admin role**: only global super admins can manage project membership; there's no
   delegated "project owner" capability today.
 - **Auto-promotion is one-shot and unrecoverable via API**: if the first user is ever demoted and no other
@@ -515,9 +607,10 @@ Auth0 involved):
 | `AUTH0_DOMAIN` | frontend + backend | Auth0 tenant domain; backend derives JWKS URL and issuer from it |
 | `AUTH0_AUDIENCE` | frontend + backend | API identifier; frontend requests tokens for it, backend validates tokens were issued for it |
 | `AUTH0_CLIENT_ID` / `AUTH0_CLIENT_SECRET` / `AUTH0_SECRET` | frontend only | `@auth0/nextjs-auth0` SDK config (login flow, session cookie encryption) |
-| `INTEGRATION_TOKENS_MASTER_KEY` | backend only | Encrypts per-user Jira/Confluence/Bamboo/Cucumber/GitHub tokens at rest (AES-256-GCM). **Not** related to RBAC scopes — this only protects outbound integration credentials. If unset and no tokens exist yet, the backend boots with encryption disabled and warns; if unset and plaintext tokens already exist, the backend refuses to boot. |
+| `INTEGRATION_TOKENS_MASTER_KEY` | backend only | Encrypts per-user Jira/Confluence/Bamboo/Cucumber/GitHub tokens at rest (AES-256-GCM). **Not** related to RBAC scopes — this only protects outbound integration credentials. If unset and none of the five token columns has any non-null value across all users (encrypted or not), the backend boots with encryption disabled and warns; if unset and **any** token column has a non-null value, the backend refuses to boot. |
+| `GITHUB_INGEST_BEARER_TOKEN` / `BAMBOO_INGEST_BEARER_TOKEN` | backend only | Static shared-secret bearer tokens for the `@SkipAuth()` CI-ingest routes (§3.4) — a third credential type, unrelated to Auth0 JWTs or Testsaurus API keys. If unset, those routes fail closed with `503`. |
 | `NEXT_PUBLIC_API_URL` | frontend | Backend base URL the API client targets |
-| `BACKEND_API_KEY` / `BACKEND_TOKEN` | mcp-server | Automation credential (see §7) |
+| `BACKEND_API_KEY` / `BACKEND_TOKEN` (`BACKEND_URL` for the target host) | mcp-server | Automation credential (see §7) |
 
 ---
 
@@ -525,8 +618,8 @@ Auth0 involved):
 
 1. Add/reuse a `Scope` in `backend/src/common/scopes.ts` (and mirror it in `frontend/src/lib/scopes.ts` if the
    UI needs to gate on it — see the drift note in §6).
-2. Decorate the handler: `@RequireScope(Scope.YOUR_SCOPE)` or `@RequireScope(Scope.YOUR_SCOPE, 'EntityType')` if
-   the route's `:id` isn't itself a project ID.
+2. Decorate the handler (per-method, not per-class — see §5.5 step 1): `@RequireScope(Scope.YOUR_SCOPE)` or
+   `@RequireScope(Scope.YOUR_SCOPE, 'EntityType')` if the route's `:id` isn't itself a project ID.
 3. If the entity is new to project resolution, add a case to `ProjectScopeGuard.resolveByEntityType()` and to
    the `EntityType` union in `require-scope.decorator.ts`.
 4. For global-admin-only endpoints (not project-scoped), use `@UseGuards(SuperAdminGuard)` instead.
@@ -534,3 +627,7 @@ Auth0 involved):
    can only be edited by changing `RolesService.DEFAULTS` in code (not via the API, since system roles are
    immutable through the API), so a scope added there requires a code change + migration/backfill for existing
    seeded rows if you want existing installs to pick it up automatically.
+6. **Do not add `@SkipAuth()` without also checking `req.apiKeyAuth`/`req.user` inside the handler if you
+   intend any authenticated caller to still be scope-checked** — as built today, `@SkipAuth()` + a manual
+   secret check that special-cases `apiKeyAuth` is exactly the pattern that produced the CI-ingest gap in §3.4.
+   If the route should still honor API-key scopes, don't `@SkipAuth()` it — use `@RequireScope` normally instead.
