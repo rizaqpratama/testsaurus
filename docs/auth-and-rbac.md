@@ -39,15 +39,17 @@ flowchart TB
     F -->|setAccessToken + POST /users/sync| G[Backend API]
 
     subgraph Backend[NestJS Backend]
-        G --> S{"@SkipAuth() on handler?"}
-        S -->|yes: health, /uploads/*, /runs/ingest*| SA["No AuthGuard/ApiKeyGuard check<br/>ingest routes self-check a shared-secret<br/>bearer token instead — see §3.4"]
-        S -->|no| H["ApiKeyGuard<br/>(global)"]
-        H -->|X-API-Key present & valid| K["req.user set, apiKeyAuth=true<br/>JWT validation skipped"]
-        H -->|no key| I["AuthGuard<br/>(global, Passport jwt)"]
-        I -->|verifies RS256 sig via JWKS| J["UsersService.findByAuth0Sub"]
+        G --> H["ApiKeyGuard<br/>(global — runs on EVERY request,<br/>@SkipAuth() does not exempt it)"]
+        H -->|X-API-Key header present but invalid/expired| REJECT["401"]
+        H -->|X-API-Key present & valid| K["req.user set, apiKeyAuth=true"]
+        H -->|no X-API-Key header| I["AuthGuard<br/>(global, Passport jwt)"]
+        I -->|"@SkipAuth() on handler"| SA["AuthGuard exits early, allow.<br/>No @RequireScope on these routes either,<br/>so the handler runs unguarded —<br/>ingest routes then do their own<br/>shared-secret check — see §3.4"]
+        I -->|apiKeyAuth already true from above| K
+        I -->|neither: verifies RS256 sig via JWKS| J["UsersService.findByAuth0Sub"]
         J --> L[req.user]
         K --> SG{"@UseGuards(SuperAdminGuard)?"}
         L --> SG
+        SA -->|"if apiKeyAuth=true, ingest's own<br/>shared-secret check is skipped too<br/>— see the §3.4 critical-gap callout"| SAWARN["⚠️ effectively unguarded"]
         SG -->|yes| SAC{"req.user.isSuperAdmin?"}
         SAC -->|no| DENY[403]
         SAC -->|yes| ALLOW[Allow]
@@ -58,6 +60,7 @@ flowchart TB
         M2 -->|no| M3["union of the user's project-role scopes"]
         M1 --> ALLOW
         M3 --> ALLOW
+        SG -->|no @UseGuards and no @RequireScope| ALLOW
     end
 ```
 
@@ -228,11 +231,16 @@ API keys let scripts, CI jobs, and the MCP server authenticate without an Auth0 
   and a prefix collision would silently resolve to whichever row `.getOne()` picks first.
 - **Expiry**: optional `expiresAt`; expired keys are rejected at validation time.
 - **Scoping**: each key carries its own `scopes: Scope[]` (defaults to `[WRITE_TEST_CASES, READ_TEST_RUNS]` if
-  none are supplied) and an optional `projectIds: number[] | null` allowlist (`null` = all projects, stored as a
-  `simple-array` text column — **the same caveat as any TypeORM `simple-array` numeric column applies: values
-  round-trip as strings, so a numeric `projectId` comparison against this array should be verified, not
-  assumed, if you touch this code**). This means an API key's authority can be **narrower than the issuing
-  user's** — see §5.5 for how this is enforced (and §3.4/§6 for where it is *not* enforced).
+  none are supplied) and an optional `projectIds: number[] | null` allowlist (`null` = all projects). This is
+  declared as `@Column('simple-array', { nullable: true }) projectIds: number[] | null` with no transformer —
+  TypeORM's `simple-array` type always hydrates as `string[]` (it splits the stored text on `,`, with no
+  awareness of the declared TS type). `ProjectScopeGuard` compares this against a real `number`
+  (`Number(params.projectId)`, §5.5), so `['1','2'].includes(1)` is `false`: **every key with a non-null
+  `projectIds` allowlist is likely rejected on every project**, including ones it should be allowed on. This
+  fails closed (403, not a security hole) but the allowlist feature as built looks broken; the only tests that
+  touch this path construct the key in memory with real numbers, so a real DB round trip has not been exercised
+  by the test suite. This means an API key's authority can be **narrower than the issuing user's** — see §5.5
+  for how this is enforced (and §3.4/§6 for where it is *not* enforced).
 - **Self-service only**: `POST/GET /users/me/api-keys` and `DELETE /users/me/api-keys/:id` only manage the
   caller's own keys (`revoke()` scopes the delete to `{ id, userId }`). A user cannot list or revoke another
   user's keys via the API.
@@ -250,15 +258,35 @@ API keys let scripts, CI jobs, and the MCP server authenticate without an Auth0 
 
 ### 3.4 Public / unauthenticated endpoints
 
-**`@SkipAuth()` is in active use** — this is not just a theoretical escape hatch (§3.1). Four routes bypass
-`AuthGuard`/`ApiKeyGuard`/`ProjectScopeGuard` entirely:
+**`@SkipAuth()` only exempts a route from `AuthGuard`'s JWT check — it does NOT exempt it from `ApiKeyGuard`.**
+`ApiKeyGuard` (`api-key.guard.ts`) has no `@SkipAuth()`/`Reflector` check at all and, as the first global
+`APP_GUARD` (§3.1), runs unconditionally on **every** request, `@SkipAuth()` or not. Concretely: `GET /health`
+with a malformed `X-API-Key` header returns `401 Invalid API key`, not a 200 — the route is only "public" for
+requests that omit the header entirely. This matters because it's also the exact mechanism the ingest-route
+finding below depends on: a request that supplies **no** `X-API-Key` hits the ingest routes' own shared-secret
+check; a request that supplies a **valid** one skips that check entirely (see the warning below).
+
+Four routes use `@SkipAuth()` (an exhaustive grep of `backend/src` for the decorator):
 
 | Route | File | Auth mechanism |
 |---|---|---|
-| `GET /health` | `backend/src/app.controller.ts` | None — intentionally public health check |
-| `GET /uploads/*key` | `backend/src/test-runs/test-runs.controller.ts` (served outside the `api/v1` prefix) | **None.** Serves test-run artifact files by storage key with no auth check of any kind |
+| `GET /health` | `backend/src/app.controller.ts` | None if no `X-API-Key` header is sent — intentionally public health check |
+| `GET /uploads/*key` | `backend/src/test-runs/test-runs.controller.ts` (served outside the `api/v1` prefix) | None if no `X-API-Key` header is sent. Serves test-run artifact files by storage key |
 | `POST /runs/ingest` | `backend/src/test-runs/test-runs.controller.ts` | Shared-secret bearer token, see below |
 | `POST /runs/ingest/bamboo` | `backend/src/test-runs/test-runs.controller.ts` | Shared-secret bearer token, see below |
+
+Two more routes are unauthenticated for a **different** reason — they're registered directly on the underlying
+Express adapter / via `SwaggerModule.setup()` in `backend/src/main.ts`, so they never enter Nest's guard
+pipeline at all (no `@SkipAuth()` involved, and a `@SkipAuth()` grep will never surface them):
+
+| Route | File | Notes |
+|---|---|---|
+| `GET /api/docs` | `main.ts` (`SwaggerModule.setup('api/docs', app, document)`) | Swagger UI, mounted as raw middleware outside Nest guards |
+| `GET /api/yaml` | `main.ts` (`app.getHttpAdapter().get('/api/yaml', ...)`) | Full OpenAPI spec as YAML, registered directly on the Express adapter, prefix-excluded |
+
+Both disclose API surface (routes, DTOs, scope names) but not data — lower severity than the gaps below, but
+still worth knowing about since this doc otherwise presents §3.4's `@SkipAuth()` table as the complete list of
+unauthenticated routes.
 
 The two ingest routes exist so CI systems (GitHub Actions, Bamboo) can push results without an Auth0 login.
 They're guarded by `TestRunsService.assertIngestAuth()` / `assertBambooIngestAuth()`, which compare the
@@ -267,13 +295,15 @@ They're guarded by `TestRunsService.assertIngestAuth()` / `assertBambooIngestAut
 **third, distinct credential type**, unrelated to Auth0 JWTs or Testsaurus API keys.
 
 > ⚠️ **Critical gap**: both `assertIngestAuth` and `assertBambooIngestAuth` open with `if (apiKeyAuth) return;`
-> — if the request happens to also carry a valid `X-API-Key` (checked by the always-running `ApiKeyGuard`
-> before `@SkipAuth()` is even consulted), the shared-secret check is **skipped entirely**, regardless of that
-> key's `scopes` or `projectIds`. Since these handlers carry no `@RequireScope`, `ProjectScopeGuard` never runs
-> either. **Practical effect: any valid Testsaurus API key — even one scoped to `READ_TEST_CASES` on a single,
-> unrelated project — can ingest test-run results into any project**, bypassing both the shared-secret check and
-> the key's own scope/project restrictions. This directly contradicts the "an API key's authority is exactly
-> what's embedded on the key itself" framing in §5.5.
+> — if the request also carries a valid `X-API-Key` (validated by `ApiKeyGuard` as described above, independent
+> of `@SkipAuth()`), the shared-secret check is **skipped entirely** — including the case where the relevant
+> env var isn't even configured (the `ServiceUnavailableException` for a missing token lives *after* that early
+> return, so ingest works with a valid API key even with no ingest secret configured at all). None of this
+> depends on the key's `scopes` or `projectIds`: these handlers carry no `@RequireScope`, so `ProjectScopeGuard`
+> never runs either. **Practical effect: any valid Testsaurus API key — even one scoped to `READ_TEST_CASES` on
+> a single, unrelated project — can ingest test-run results into any project**, bypassing both the shared-secret
+> check and the key's own scope/project restrictions. This directly contradicts the "an API key's authority is
+> exactly what's embedded on the key itself" framing in §5.5.
 
 ---
 
@@ -330,20 +360,33 @@ Every subsequent login re-runs this sync, so name/email/avatar changes in Auth0 
 | `projects:gen` | 1 hr | membership add/remove (invalidates project-list caches elsewhere) |
 
 Because `findByAuth0Sub` and `getUserProjectRoles` are on the hot path of **every** authenticated request, they
-are cache-backed; role/membership changes generally take effect immediately because the relevant key is
-explicitly deleted on write.
+are cache-backed; membership *assignment* changes (`addProjectMember`/`updateMemberRoles`/`removeProjectMember`)
+take effect immediately because those methods explicitly delete the relevant `user:roles:{userId}:{projectId}`
+key. There are two exceptions where a write does **not** invalidate the cache that governs it:
 
-> ⚠️ **Exception**: `UsersService.updateSuperAdmin()` (`PATCH /users/:id/super-admin`) saves the `isSuperAdmin`
-> flag but **does not** invalidate `user:sub:{auth0Sub}`. Since `AuthGuard` resolves `req.user` from that cache
-> on every JWT-authenticated request, **a demoted super admin retains full super-admin authority, and a newly
-> promoted user does not receive it, for up to the remaining 5-minute cache TTL.**
+> ⚠️ **Exception 1 — super-admin flag**: `UsersService.updateSuperAdmin()` (`PATCH /users/:id/super-admin`)
+> saves the `isSuperAdmin` flag but **does not** invalidate `user:sub:{auth0Sub}`. Since `AuthGuard` resolves
+> `req.user` from that cache on every JWT-authenticated request, **a demoted super admin retains full
+> super-admin authority, and a newly promoted user does not receive it, for up to the remaining 5-minute cache
+> TTL.**
+
+> ⚠️ **Exception 2 — role *scope* edits**: `RolesService.update()` and `.remove()` (`roles.service.ts`) have no
+> cache dependency at all — they mutate/delete the `Role` row but never touch
+> `user:roles:{userId}:{projectId}`, which stores whole `Role[]` objects (scopes included) for 10 minutes and is
+> exactly what `ProjectScopeGuard` reads. **Narrowing a custom role's scopes via `PATCH /roles/:id` leaves the
+> old, broader scopes live for every member holding that role for up to 10 minutes** — the same class of bug as
+> Exception 1, one layer down (role scopes instead of the super-admin flag).
 
 ### 4.4 Super admin
 
 - `User.isSuperAdmin: boolean` — a single global flag, not a role or scope.
 - Bypasses `ProjectScopeGuard` entirely (no project-membership or scope check at all — see §5.1).
-- Required for all `SuperAdminGuard`-protected endpoints (§5.2): global user list, promoting/demoting other
-  users, role CRUD, and all project-membership management (add/list/update/remove members).
+- Required for all `SuperAdminGuard`-protected endpoints. This is a longer list than the RBAC-specific routes
+  covered in §5: global user list, promoting/demoting other users (§4), role CRUD (§5.2), all
+  project-membership management (§5.3), project create/update/delete, all global (non-project-scoped)
+  `/schedules` routes, `/admin/prompts` (prompt templates), `/admin` LLM model cards, and a couple of one-off
+  debug/reembed endpoints (`POST /test-runs/debug/backfill-snapshot-steps-list`,
+  `POST /projects/:projectId/test-cases/reembed`).
 - Granted via `PATCH /users/:id/super-admin` (itself super-admin-only) or via the initial-user bootstrap
   (§4.2). There is no self-service path to become a super admin.
 
@@ -383,7 +426,22 @@ enum Scope {
 ```
 
 Scopes are plain string enum values (persisted as `simple-array` columns), never hierarchical — there's no
-implicit "write implies read." Each protected endpoint declares the scope(s) it needs.
+implicit "write implies read." Each protected endpoint declares the scope(s) it needs, as an "any of" list when
+more than one is passed (`ProjectScopeGuard` uses `meta.scopes.some(...)`, §5.5).
+
+Not every scope in the enum is an independent gate in practice:
+
+- **`AI_CHAT` and `READ/WRITE/DELETE_PRODUCT_KNOWLEDGE` are never required on their own.** Every AI-chat
+  controller route declares `@RequireScope([Scope.AI_CHAT, Scope.READ_TEST_CASES /* or WRITE */], ...)`
+  (`ai-chat/ai-chat.controller.ts`), and every product-knowledge route pairs its `*_PRODUCT_KNOWLEDGE` scope
+  with the matching `*_TEST_CASES` scope (`product-knowledge/product-knowledge.controller.ts`). Because these
+  are "any of" lists, holding the paired `*_TEST_CASES` scope alone is always sufficient — `AI_CHAT` and the
+  product-knowledge scopes can never by themselves deny or (independently) grant access to anything.
+- **`DELETE_EMBEDDED_SCENARIOS` is dead code.** It exists in the enum and in the frontend scope list/UI, but no
+  `@RequireScope` anywhere in `backend/src` references it — it is grantable (e.g. to an API key) but checked by
+  nothing.
+- `MANAGE_TEST_RUN_ARCHIVAL` and `RESTORE_PROJECT_BACKUPS`, by contrast, **are** properly wired as standalone
+  gates (`archival/test-run-archival.controller.ts`, `project-backups/project-backups.controller.ts`).
 
 ### 5.2 Roles — named bundles of scopes
 
@@ -560,24 +618,42 @@ Ranked roughly by severity:
   not just a documentation nuance.
 - **`GET /uploads/*key` has no authentication at all.** Any caller who can guess or observe a storage key can
   download the corresponding test-run artifact — there is no session, JWT, or API-key check on this route.
-- **API-key privilege escalation is only checked when `scopes` is explicitly passed.** Omitting `scopes` at
-  key-creation time silently grants the hardcoded defaults (`WRITE_TEST_CASES`, `READ_TEST_RUNS`) across **all
-  projects** (`projectIds: null`), even to a user whose only role anywhere (e.g. `Tester`) doesn't include
-  `WRITE_TEST_CASES`. The "escalation guard" only closes the door when the caller explicitly asks for scopes
-  they don't hold — it does not close the default-grant door. See §3.3.
-- **Demoting/promoting a super admin has up to a 5-minute propagation delay**, because
-  `UsersService.updateSuperAdmin()` doesn't invalidate the `user:sub:{auth0Sub}` cache that `AuthGuard` reads on
-  every request. See §4.3.
+- **API-key privilege escalation checks are incomplete in two ways** (§3.3):
+  1. **Default-scope path**: the check in `ApiKeyController.create()` only runs when `scopes` is explicitly
+     passed. Omitting it silently grants the hardcoded defaults (`WRITE_TEST_CASES`, `READ_TEST_RUNS`) across
+     **all projects** (`projectIds: null`), even to a user whose only role anywhere (e.g. `Tester`) doesn't
+     include `WRITE_TEST_CASES`.
+  2. **Explicit-scope path is project-blind**: even when `scopes` is passed and validated, `dto.projectIds` is
+     never checked against the caller's actual memberships. A user who is `Member` on project A but not a
+     member of project B can request `{ scopes: ['WRITE_TEST_CASES'], projectIds: [B] }` — the check only
+     verifies the caller holds `WRITE_TEST_CASES` *somewhere* (via `getUserEffectiveScopes`, a cross-project
+     union), then happily mints a key that works on project B, where the caller has no standing at all.
+  Both are real escalation paths, not just a documentation gap.
+- **A project-scoped route has the scope guard attached but no scope declared, so it silently no-ops.**
+  `GET /projects/:projectId/schedules` (`scheduler/scheduler.controller.ts`) carries
+  `@UseGuards(AuthGuard, ProjectScopeGuard)` but no `@RequireScope`, unlike every sibling route in that
+  controller (which all require `MANAGE_PROJECT_BACKUPS`). Since `ProjectScopeGuard` passes through when no
+  `@RequireScope` metadata is present (§5.5 step 1), **any authenticated user — member of the project or
+  not — can list any project's schedules**, and a project-restricted API key can reach it before its
+  `projectIds` allowlist is ever consulted (that check only runs once metadata exists). Looks like an oversight
+  given every sibling route is scoped.
+- **Demoting/promoting a super admin, and narrowing a custom role's scopes, both have propagation delays** of up
+  to 5 and 10 minutes respectively, because the writes don't invalidate the caches that gate authorization. See
+  §4.3 (Exceptions 1 and 2).
 - **`SuperAdminGuard`-only routes are not limited by an API key's own scopes.** Any endpoint gated purely by
   `SuperAdminGuard` (not `ProjectScopeGuard`) checks `req.user.isSuperAdmin` — so an API key issued by (i.e.
   belonging to) a super admin inherits full admin access on those routes regardless of the key's own `scopes`
-  array. Scopes are only a hard boundary on `ProjectScopeGuard`-protected routes.
+  array. Scopes are only a hard boundary on `ProjectScopeGuard`-protected routes. (This applies to more routes
+  than roles/users/membership alone — project CRUD, all global `/schedules` routes, `/admin/prompts`,
+  `/admin` LLM model cards, and a couple of one-off debug/reembed endpoints are `SuperAdminGuard`-only too.)
 - **`api_keys.keyPrefix` has no database index or uniqueness constraint** (§3.3) — every API-key request does an
   unindexed table scan, and a prefix collision resolves nondeterministically.
-- **Scope enum drift**: `frontend/src/lib/scopes.ts` does not yet include `AI_CHAT`, which exists in
-  `backend/src/common/scopes.ts`. UI gates using `useHasScope(Scope.AI_CHAT)` cannot currently be written on the
-  frontend without adding it there first; the backend enforces it regardless via `@RequireScope` on AI-chat
-  endpoints.
+- **Two scopes in the enum are effectively decorative, one is fully dead** — see §5.1: `AI_CHAT` and the
+  `*_PRODUCT_KNOWLEDGE` scopes are always OR'd with a `*_TEST_CASES` scope so they can never independently gate
+  anything, and `DELETE_EMBEDDED_SCENARIOS` has no `@RequireScope` reference anywhere in the backend at all.
+- **Scope enum drift**: `frontend/src/lib/scopes.ts` does not yet include `AI_CHAT`. Moot in practice today
+  since `AI_CHAT` can't independently gate anything server-side either (see above), but worth fixing if that
+  ever changes.
 - **No project-level admin role**: only global super admins can manage project membership; there's no
   delegated "project owner" capability today.
 - **Auto-promotion is one-shot and unrecoverable via API**: if the first user is ever demoted and no other
