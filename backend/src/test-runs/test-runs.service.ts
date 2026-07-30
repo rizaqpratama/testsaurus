@@ -418,20 +418,6 @@ export class TestRunsService {
     return this.bambooBuildRepo.save(entity);
   }
 
-  private assertBambooIngestAuth(authorizationHeader?: string, apiKeyAuth?: boolean): void {
-    if (apiKeyAuth) return;
-    const expected = this.config.get<string>('BAMBOO_INGEST_BEARER_TOKEN');
-    if (!expected) {
-      throw new ServiceUnavailableException('BAMBOO_INGEST_BEARER_TOKEN is not configured');
-    }
-    const token = authorizationHeader?.startsWith('Bearer ')
-      ? authorizationHeader.slice('Bearer '.length).trim()
-      : '';
-    if (!token || token !== expected) {
-      throw new BadRequestException('Invalid Bamboo ingest bearer token');
-    }
-  }
-
   private pickWorseStatus(
     left: NormalizedIngestResult['status'],
     right: NormalizedIngestResult['status'],
@@ -602,18 +588,16 @@ export class TestRunsService {
   private async ingestJunitXmlFile<T extends ArtifactCapableIngestDto>(
     dto: T,
     file: Express.Multer.File,
-    finalizeIngest: (dto: T, authorizationHeader?: string, idempotencyKeyHeader?: string, apiKeyAuth?: boolean) => Promise<TestRun>,
+    finalizeIngest: (dto: T, idempotencyKeyHeader?: string) => Promise<TestRun>,
     errorMessage: string,
-    authorizationHeader?: string,
     idempotencyKeyHeader?: string,
-    apiKeyAuth?: boolean,
   ): Promise<TestRun> {
     this.validateJunitIngestFile(file, errorMessage);
     const results = this.parseBambooJunitXml(file.buffer);
     return finalizeIngest({
       ...dto,
       results,
-    } as T, authorizationHeader, idempotencyKeyHeader, apiKeyAuth);
+    } as T, idempotencyKeyHeader);
   }
 
   private buildIngestArtifactStoredName(testRunId: number, itemId: number, idempotencyKey: string, source: string): string {
@@ -695,10 +679,8 @@ export class TestRunsService {
 
   private async ingestQaArtifact<T extends ArtifactCapableIngestDto>(
     dto: T,
-    finalizeIngest: (dto: T, authorizationHeader?: string, idempotencyKeyHeader?: string, apiKeyAuth?: boolean) => Promise<FinalizedAutomatedIngest>,
-    authorizationHeader?: string,
+    finalizeIngest: (dto: T, idempotencyKeyHeader?: string) => Promise<FinalizedAutomatedIngest>,
     idempotencyKeyHeader?: string,
-    apiKeyAuth?: boolean,
   ): Promise<TestRun> {
     if (!this.qaReportsStorage) {
       throw new BadRequestException('QA reports storage is not configured');
@@ -744,7 +726,7 @@ export class TestRunsService {
     const finalized = await finalizeIngest({
       ...dto,
       results: junitResults,
-    } as T, authorizationHeader, idempotencyKeyHeader, apiKeyAuth);
+    } as T, idempotencyKeyHeader);
     if (finalized.prepared.existingRun) {
       return finalized.run;
     }
@@ -1442,11 +1424,9 @@ export class TestRunsService {
 
   async ingestBambooResults(
     dto: IngestBambooResultsDto,
-    authorizationHeader?: string,
     idempotencyKeyHeader?: string,
-    apiKeyAuth?: boolean,
   ): Promise<TestRun> {
-    const finalized = await this.finalizeBambooResults(dto, authorizationHeader, idempotencyKeyHeader, apiKeyAuth);
+    const finalized = await this.finalizeBambooResults(dto, idempotencyKeyHeader);
     if (finalized.prepared.existingRun) {
       return finalized.run;
     }
@@ -1456,11 +1436,8 @@ export class TestRunsService {
 
   private async finalizeBambooResults(
     dto: IngestBambooResultsDto,
-    authorizationHeader?: string,
     idempotencyKeyHeader?: string,
-    apiKeyAuth?: boolean,
   ): Promise<FinalizedAutomatedIngest> {
-    this.assertBambooIngestAuth(authorizationHeader, apiKeyAuth);
     if (!dto.results?.length) {
       throw new BadRequestException('At least one Bamboo ingest result is required');
     }
@@ -1501,80 +1478,58 @@ export class TestRunsService {
   async ingestBambooJunitFile(
     dto: IngestBambooResultsDto,
     file: Express.Multer.File,
-    authorizationHeader?: string,
     idempotencyKeyHeader?: string,
-    apiKeyAuth?: boolean,
   ): Promise<TestRun> {
     return this.ingestJunitXmlFile(
       dto,
       file,
-      (nextDto, nextAuth, nextIdempotencyKey, nextApiKeyAuth) =>
-        this.ingestBambooResults(nextDto, nextAuth, nextIdempotencyKey, nextApiKeyAuth),
+      (nextDto, nextIdempotencyKey) => this.ingestBambooResults(nextDto, nextIdempotencyKey),
       'Bamboo ingest file must be an XML report',
-      authorizationHeader,
       idempotencyKeyHeader,
-      apiKeyAuth,
     );
   }
 
   async ingestBambooQaArtifact(
     dto: IngestBambooResultsDto,
-    authorizationHeader?: string,
     idempotencyKeyHeader?: string,
-    apiKeyAuth?: boolean,
   ): Promise<TestRun> {
     return this.ingestQaArtifact(
       dto,
-      (nextDto, nextAuth, nextIdempotencyKey, nextApiKeyAuth) =>
-        this.finalizeBambooResults(nextDto, nextAuth, nextIdempotencyKey, nextApiKeyAuth),
-      authorizationHeader,
+      (nextDto, nextIdempotencyKey) => this.finalizeBambooResults(nextDto, nextIdempotencyKey),
       idempotencyKeyHeader,
-      apiKeyAuth,
     );
   }
 
   async ingestGithubJunitFile(
     dto: IngestTestRunResultsDto,
     file: Express.Multer.File,
-    authorizationHeader?: string,
     idempotencyKeyHeader?: string,
-    apiKeyAuth?: boolean,
   ): Promise<TestRun> {
     return this.ingestJunitXmlFile(
       dto,
       file,
-      (nextDto, nextAuth, nextIdempotencyKey, nextApiKeyAuth) =>
-        this.ingestGithubResults(nextDto, nextAuth, nextIdempotencyKey, nextApiKeyAuth),
+      (nextDto, nextIdempotencyKey) => this.ingestGithubResults(nextDto, nextIdempotencyKey),
       'GitHub ingest file must be an XML report',
-      authorizationHeader,
       idempotencyKeyHeader,
-      apiKeyAuth,
     );
   }
 
   async ingestGithubQaArtifact(
     dto: IngestTestRunResultsDto,
-    authorizationHeader?: string,
     idempotencyKeyHeader?: string,
-    apiKeyAuth?: boolean,
   ): Promise<TestRun> {
     return this.ingestQaArtifact(
       dto,
-      (nextDto, nextAuth, nextIdempotencyKey, nextApiKeyAuth) =>
-        this.finalizeGithubResults(nextDto, nextAuth, nextIdempotencyKey, nextApiKeyAuth),
-      authorizationHeader,
+      (nextDto, nextIdempotencyKey) => this.finalizeGithubResults(nextDto, nextIdempotencyKey),
       idempotencyKeyHeader,
-      apiKeyAuth,
     );
   }
 
   async ingestGithubResults(
     dto: IngestTestRunResultsDto,
-    authorizationHeader?: string,
     idempotencyKeyHeader?: string,
-    apiKeyAuth?: boolean,
   ): Promise<TestRun> {
-    const finalized = await this.finalizeGithubResults(dto, authorizationHeader, idempotencyKeyHeader, apiKeyAuth);
+    const finalized = await this.finalizeGithubResults(dto, idempotencyKeyHeader);
     if (finalized.prepared.existingRun) {
       return finalized.run;
     }
@@ -1584,11 +1539,8 @@ export class TestRunsService {
 
   private async finalizeGithubResults(
     dto: IngestTestRunResultsDto,
-    authorizationHeader?: string,
     idempotencyKeyHeader?: string,
-    apiKeyAuth?: boolean,
   ): Promise<FinalizedAutomatedIngest> {
-    this.assertIngestAuth(authorizationHeader, apiKeyAuth);
     if (!dto.results?.length) {
       throw new BadRequestException('At least one GitHub ingest result is required');
     }
@@ -1855,20 +1807,6 @@ export class TestRunsService {
 
     if (runChanged) {
       await this.runRepo.save(run);
-    }
-  }
-
-  private assertIngestAuth(authorizationHeader?: string, apiKeyAuth?: boolean): void {
-    if (apiKeyAuth) return;
-    const expected = this.config.get<string>('GITHUB_INGEST_BEARER_TOKEN');
-    if (!expected) {
-      throw new ServiceUnavailableException('GITHUB_INGEST_BEARER_TOKEN is not configured');
-    }
-    const token = authorizationHeader?.startsWith('Bearer ')
-      ? authorizationHeader.slice('Bearer '.length).trim()
-      : '';
-    if (!token || token !== expected) {
-      throw new BadRequestException('Invalid ingest bearer token');
     }
   }
 

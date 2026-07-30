@@ -1022,7 +1022,6 @@ describe('TestRunsService', () => {
       ingestRepo.save.mockResolvedValue({ id: 1 });
       bambooBuildRepo.findOne.mockResolvedValue({ id: 9, testRunId: 1, planKey: 'APP-PLAN', buildNumber: '42', buildResultKey: 'APP-PLAN-42', buildUrl: null });
       bambooBuildRepo.save.mockResolvedValue({ id: 9 });
-      config.get.mockImplementation((k: string) => ({ BAMBOO_INGEST_BEARER_TOKEN: 'bamboo-ingest-token' } as Record<string, string>)[k]);
       const publishGithubCheckSpy = vi.spyOn(service as any, 'publishGithubCheck');
 
       const result = await (service as any).ingestBambooResults({
@@ -1037,7 +1036,7 @@ describe('TestRunsService', () => {
           { title: 'Login works', status: 'passed', durationMs: 1200 },
           { title: 'Logout works', status: 'failed', errorLog: 'assertion failed' },
         ],
-      }, 'Bearer bamboo-ingest-token');
+      });
 
       expect(itemRepo.save).toHaveBeenCalled();
       expect(runRepo.save).toHaveBeenCalledWith(expect.objectContaining({
@@ -1087,7 +1086,6 @@ describe('TestRunsService', () => {
         mockItem({ id: 11, testCaseId: 6, snapshotTitle: 'Logout works', executionStatus: 'failed' } as any),
       ]);
       ingestRepo.save.mockResolvedValue({ id: 1 });
-      config.get.mockImplementation((k: string) => ({ BAMBOO_INGEST_BEARER_TOKEN: 'bamboo-ingest-token' } as Record<string, string>)[k]);
 
       const file = {
         originalname: 'junit.xml',
@@ -1110,7 +1108,6 @@ describe('TestRunsService', () => {
           buildResultKey: 'APP-PLAN-43',
         },
         file,
-        'Bearer bamboo-ingest-token',
       );
 
       expect(itemRepo.save).toHaveBeenCalled();
@@ -1120,18 +1117,14 @@ describe('TestRunsService', () => {
       expect(result.status).toBe('failed');
     });
 
-    it('rejects Bamboo ingest with an invalid bearer token', async () => {
-      config.get.mockImplementation((k: string) => ({ BAMBOO_INGEST_BEARER_TOKEN: 'bamboo-ingest-token' } as Record<string, string>)[k]);
-
+    it('rejects Bamboo ingest with no results', async () => {
       await expect((service as any).ingestBambooResults({
         runId: 1,
         results: [],
-      }, 'Bearer wrong-token')).rejects.toThrow(BadRequestException);
+      })).rejects.toThrow(BadRequestException);
     });
 
     it('rejects invalid Bamboo JUnit XML uploads', async () => {
-      config.get.mockImplementation((k: string) => ({ BAMBOO_INGEST_BEARER_TOKEN: 'bamboo-ingest-token' } as Record<string, string>)[k]);
-
       await expect((service as any).ingestBambooJunitFile(
         { runId: 1, idempotencyKey: 'bad-xml' },
         {
@@ -1139,20 +1132,18 @@ describe('TestRunsService', () => {
           mimetype: 'application/xml',
           buffer: Buffer.from('<testsuites><testsuite><testcase></testsuite>'),
         },
-        'Bearer bamboo-ingest-token',
       )).rejects.toThrow(BadRequestException);
     });
 
     it('returns the existing run for Bamboo ingest idempotency replays', async () => {
       ingestRepo.findOne.mockResolvedValue({ testRunId: 1 });
       runRepo.findOne.mockResolvedValue(mockRun({ id: 1, executionMode: 'automated', status: 'completed', items: [] } as any));
-      config.get.mockImplementation((k: string) => ({ BAMBOO_INGEST_BEARER_TOKEN: 'bamboo-ingest-token' } as Record<string, string>)[k]);
 
       const result = await (service as any).ingestBambooResults({
         runId: 1,
         idempotencyKey: 'replay-1',
         results: [{ title: 'Login works', status: 'passed' }],
-      }, 'Bearer bamboo-ingest-token');
+      });
 
       expect(itemRepo.save).not.toHaveBeenCalled();
       expect(result.id).toBe(1);
@@ -1193,7 +1184,6 @@ describe('TestRunsService', () => {
         mockItem({ id: 11, testCaseId: 6, snapshotTitle: 'Logout works', executionStatus: 'failed' } as any),
       ]);
       ingestRepo.save.mockResolvedValue({ id: 1 });
-      config.get.mockImplementation((k: string) => ({ GITHUB_INGEST_BEARER_TOKEN: 'github-ingest-token' } as Record<string, string>)[k]);
       const publishGithubCheckSpy = vi.spyOn(service as any, 'publishGithubCheck').mockResolvedValue(undefined);
 
       const file = {
@@ -1220,7 +1210,6 @@ describe('TestRunsService', () => {
           commitSha: 'abc123',
         },
         file,
-        'Bearer github-ingest-token',
       );
 
       expect(itemRepo.save).toHaveBeenCalled();
@@ -1278,7 +1267,6 @@ describe('TestRunsService', () => {
       ingestRepo.save.mockResolvedValue({ id: 1 });
       artifactRepo.save.mockImplementation(async (artifact) => artifact);
       storage.upload.mockResolvedValue(undefined);
-      config.get.mockImplementation((k: string) => ({ GITHUB_INGEST_BEARER_TOKEN: 'github-ingest-token' } as Record<string, string>)[k]);
       const publishGithubCheckSpy = vi.spyOn(service as any, 'publishGithubCheck').mockResolvedValue(undefined);
 
       const zip = new JSZip();
@@ -1315,7 +1303,6 @@ describe('TestRunsService', () => {
           commitSha: 'def456',
           qaReportsArtifact: 'reports/github-run.zip',
         },
-        'Bearer github-ingest-token',
       );
 
       expect(itemRepo.save).toHaveBeenCalled();
@@ -1353,7 +1340,6 @@ describe('TestRunsService', () => {
       itemRepo.find.mockResolvedValue([
         mockItem({ id: 10, testCaseId: 5, snapshotTitle: 'Login works', executionStatus: 'passed' } as any),
       ]);
-      config.get.mockImplementation((k: string) => ({ GITHUB_INGEST_BEARER_TOKEN: 'github-ingest-token' } as Record<string, string>)[k]);
       vi.spyOn(service as any, 'publishGithubCheck').mockResolvedValue(undefined);
 
       const zip = new JSZip();
@@ -1405,10 +1391,10 @@ describe('TestRunsService', () => {
         qaReportsArtifact: 'reports/github-run.zip',
       };
 
-      await expect((service as any).ingestGithubQaArtifact(payload, 'Bearer github-ingest-token')).rejects.toThrow('artifact save failed');
+      await expect((service as any).ingestGithubQaArtifact(payload)).rejects.toThrow('artifact save failed');
       expect(ingestRepo.save).not.toHaveBeenCalled();
 
-      const result = await (service as any).ingestGithubQaArtifact(payload, 'Bearer github-ingest-token');
+      const result = await (service as any).ingestGithubQaArtifact(payload);
 
       expect(ingestRepo.save).toHaveBeenCalledTimes(1);
       expect(artifactRepo.save.mock.calls.filter(([artifact]) => artifact.originalName === 'First screenshot')).toHaveLength(1);
@@ -1419,7 +1405,6 @@ describe('TestRunsService', () => {
     });
 
     it('rejects invalid GitHub JUnit XML uploads', async () => {
-      config.get.mockImplementation((k: string) => ({ GITHUB_INGEST_BEARER_TOKEN: 'github-ingest-token' } as Record<string, string>)[k]);
 
       await expect((service as any).ingestGithubJunitFile(
         { runId: 1, idempotencyKey: 'bad-github-xml' },
@@ -1428,7 +1413,6 @@ describe('TestRunsService', () => {
           mimetype: 'application/xml',
           buffer: Buffer.from('<testsuites><testsuite><testcase></testsuite>'),
         },
-        'Bearer github-ingest-token',
       )).rejects.toThrow(BadRequestException);
     });
   });
