@@ -10,17 +10,15 @@ Testsaurus: the Next.js frontend, the NestJS backend, and the MCP server. It com
 conflict) the shorter notes in `docs/backend/modules/users.md`, `docs/backend/modules/roles.md`, and
 `docs/backend/modules/common-guards.md`.
 
-There are **three authentication mechanisms** and one authorization model layered on top of each other:
+There are **two authentication mechanisms** and one authorization model layered on top of each other:
 
-1. **Authentication** — proving *who* is calling the API: Auth0 JWT for humans, API keys for automation, and a
-   third, narrower mechanism — static shared-secret bearer tokens for two CI-ingest endpoints (§3.4). A handful
-   of routes are also intentionally fully public (§3.4).
+1. **Authentication** — proving *who* is calling the API: Auth0 JWT for humans, API keys for automation
+   (including CI ingest, §3.5). A handful of routes are also intentionally fully public (§3.4).
 2. **Authorization (RBAC)** — deciding *what* an authenticated identity is allowed to do, via a
    super-admin bypass, project membership, and scope-based roles.
 
-> ⚠️ **Read §3.4 before treating this doc as a complete security boundary reference.** Several routes bypass
-> `AuthGuard`/`ProjectScopeGuard` entirely, and one route bypasses the shared-secret check whenever the caller
-> presents *any* valid API key, regardless of that key's scopes or project allowlist.
+> ⚠️ **Read §3.4 and §6 before treating this doc as a complete security boundary reference.** A few routes
+> bypass `AuthGuard`/`ProjectScopeGuard` entirely, and several real gaps remain in the authorization model.
 
 ---
 
@@ -43,13 +41,13 @@ flowchart TB
         H -->|X-API-Key header present but invalid/expired| REJECT["401"]
         H -->|X-API-Key present & valid| K["req.user set, apiKeyAuth=true"]
         H -->|no X-API-Key header| I["AuthGuard<br/>(global, Passport jwt)"]
-        I -->|"@SkipAuth() on handler"| SA["AuthGuard exits early, allow.<br/>No @RequireScope on these routes either,<br/>so the handler runs unguarded —<br/>ingest routes then do their own<br/>shared-secret check — see §3.4"]
+        I -->|"@SkipAuth() on handler"| SA["AuthGuard exits early, allow.<br/>No @RequireScope on these routes either,<br/>so the handler runs unguarded —<br/>see §3.4"]
         I -->|apiKeyAuth already true from above| K
         I -->|neither: verifies RS256 sig via JWKS| J["UsersService.findByAuth0Sub"]
         J --> L[req.user]
         K --> SG{"@UseGuards(SuperAdminGuard)?"}
         L --> SG
-        SA -->|"if apiKeyAuth=true, ingest's own<br/>shared-secret check is skipped too<br/>— see the §3.4 critical-gap callout"| SAWARN["⚠️ effectively unguarded"]
+        SA --> SAWARN["⚠️ effectively unguarded"]
         SG -->|yes| SAC{"req.user.isSuperAdmin?"}
         SAC -->|no| DENY[403]
         SAC -->|yes| ALLOW[Allow]
@@ -73,7 +71,7 @@ flowchart TB
 | Authorization model | `useHasScope()` UI gating (advisory only) | `ProjectScopeGuard` + `SuperAdminGuard` (authoritative) | `ProjectScopeGuard` (scopes embedded in the key) |
 
 The frontend gate is convenience only — **the backend guards are the actual security boundary** for every route
-that has one. That boundary has real gaps today; see §3.4 and §6 before relying on this doc for a security
+that has one. That boundary still has real gaps today; see §3.4 and §6 before relying on this doc for a security
 audit.
 
 ---
@@ -240,7 +238,7 @@ API keys let scripts, CI jobs, and the MCP server authenticate without an Auth0 
   fails closed (403, not a security hole) but the allowlist feature as built looks broken; the only tests that
   touch this path construct the key in memory with real numbers, so a real DB round trip has not been exercised
   by the test suite. This means an API key's authority can be **narrower than the issuing user's** — see §5.5
-  for how this is enforced (and §3.4/§6 for where it is *not* enforced).
+  for how this is enforced (and §6 for where it is *not* enforced).
 - **Self-service only**: `POST/GET /users/me/api-keys` and `DELETE /users/me/api-keys/:id` only manage the
   caller's own keys (`revoke()` scopes the delete to `{ id, userId }`). A user cannot list or revoke another
   user's keys via the API.
@@ -262,18 +260,14 @@ API keys let scripts, CI jobs, and the MCP server authenticate without an Auth0 
 `ApiKeyGuard` (`api-key.guard.ts`) has no `@SkipAuth()`/`Reflector` check at all and, as the first global
 `APP_GUARD` (§3.1), runs unconditionally on **every** request, `@SkipAuth()` or not. Concretely: `GET /health`
 with a malformed `X-API-Key` header returns `401 Invalid API key`, not a 200 — the route is only "public" for
-requests that omit the header entirely. This matters because it's also the exact mechanism the ingest-route
-finding below depends on: a request that supplies **no** `X-API-Key` hits the ingest routes' own shared-secret
-check; a request that supplies a **valid** one skips that check entirely (see the warning below).
+requests that omit the header entirely.
 
-Four routes use `@SkipAuth()` (an exhaustive grep of `backend/src` for the decorator):
+Two routes use `@SkipAuth()` (an exhaustive grep of `backend/src` for the decorator):
 
 | Route | File | Auth mechanism |
 |---|---|---|
 | `GET /health` | `backend/src/app.controller.ts` | None if no `X-API-Key` header is sent — intentionally public health check |
 | `GET /uploads/*key` | `backend/src/test-runs/test-runs.controller.ts` (served outside the `api/v1` prefix) | None if no `X-API-Key` header is sent. Serves test-run artifact files by storage key |
-| `POST /runs/ingest` | `backend/src/test-runs/test-runs.controller.ts` | Shared-secret bearer token, see below |
-| `POST /runs/ingest/bamboo` | `backend/src/test-runs/test-runs.controller.ts` | Shared-secret bearer token, see below |
 
 Two more routes are unauthenticated for a **different** reason — they're registered directly on the underlying
 Express adapter / via `SwaggerModule.setup()` in `backend/src/main.ts`, so they never enter Nest's guard
@@ -288,22 +282,46 @@ Both disclose API surface (routes, DTOs, scope names) but not data — lower sev
 still worth knowing about since this doc otherwise presents §3.4's `@SkipAuth()` table as the complete list of
 unauthenticated routes.
 
-The two ingest routes exist so CI systems (GitHub Actions, Bamboo) can push results without an Auth0 login.
-They're guarded by `TestRunsService.assertIngestAuth()` / `assertBambooIngestAuth()`, which compare the
-`Authorization: Bearer <token>` header against a static `GITHUB_INGEST_BEARER_TOKEN` /
-`BAMBOO_INGEST_BEARER_TOKEN` env var with a plain `!==` string comparison (not constant-time) — this is a
-**third, distinct credential type**, unrelated to Auth0 JWTs or Testsaurus API keys.
+### 3.5 CI ingest
 
-> ⚠️ **Critical gap**: both `assertIngestAuth` and `assertBambooIngestAuth` open with `if (apiKeyAuth) return;`
-> — if the request also carries a valid `X-API-Key` (validated by `ApiKeyGuard` as described above, independent
-> of `@SkipAuth()`), the shared-secret check is **skipped entirely** — including the case where the relevant
-> env var isn't even configured (the `ServiceUnavailableException` for a missing token lives *after* that early
-> return, so ingest works with a valid API key even with no ingest secret configured at all). None of this
-> depends on the key's `scopes` or `projectIds`: these handlers carry no `@RequireScope`, so `ProjectScopeGuard`
-> never runs either. **Practical effect: any valid Testsaurus API key — even one scoped to `READ_TEST_CASES` on
-> a single, unrelated project — can ingest test-run results into any project**, bypassing both the shared-secret
-> check and the key's own scope/project restrictions. This directly contradicts the "an API key's authority is
-> exactly what's embedded on the key itself" framing in §5.5.
+`POST /runs/ingest` (GitHub) and `POST /runs/ingest/bamboo` exist so CI systems can push results without an
+Auth0 login. They are **ordinary scope-guarded routes** — no `@SkipAuth()`, no shared secret:
+
+```ts
+@Post('runs/ingest')
+@RequireScope(Scope.EXECUTE_TEST_RUNS, 'TestRun')
+```
+
+A CI job authenticates with a normal Testsaurus API key (§3.3) sent as `X-API-Key: tstsk_live_...`, and
+`ProjectScopeGuard` enforces the key's own `scopes` and `projectIds` allowlist exactly as it does everywhere
+else. The key must hold `EXECUTE_TEST_RUNS` on the project owning the target run — the same scope as
+`PATCH /runs/:runId/items/:itemId`, and one the `Tester` system role already includes, so a CI key needs no
+authoring rights. Note that the **hardcoded default scopes** for a new key (`WRITE_TEST_CASES`,
+`READ_TEST_RUNS`; §3.3) do *not* include it — an ingest key must be minted with explicit `scopes`.
+
+**Project resolution.** These routes have no `:projectId` path param; the project is derived from the `runId`
+the request is ingesting into. `ProjectScopeGuard.resolveProjectId()` has a last-priority fallback that reads
+`req.body?.runId ?? req.query?.runId` and resolves it through `TestRun.projectId`. The query-string half is not
+redundant: NestJS runs guards **before** interceptors, and multipart bodies are parsed by `FileInterceptor`
+(multer), so `req.body` is still empty at guard time for file uploads. Only `json` and `urlencoded` body parsers
+are registered globally (`main.ts`).
+
+Practical consequence for callers:
+
+| Ingest flavor | Request |
+|---|---|
+| JSON results | `POST /api/v1/runs/ingest` with `{ "runId": 42, "results": [...] }` — nothing extra needed |
+| JUnit XML upload (multipart) | `POST /api/v1/runs/ingest?runId=42` — the query param is **required**, in addition to the `runId` form field the DTO still validates |
+
+Without a resolvable `runId` the guard throws `403 Cannot resolve project` — it fails closed rather than
+skipping enforcement.
+
+> **History**: until this was fixed, both routes were `@SkipAuth()` and checked a static
+> `GITHUB_INGEST_BEARER_TOKEN` / `BAMBOO_INGEST_BEARER_TOKEN` shared secret — a third credential type — via
+> `assertIngestAuth()` / `assertBambooIngestAuth()`. Both opened with `if (apiKeyAuth) return;` and neither
+> handler carried `@RequireScope`, so **any** valid API key could ingest into **any** project regardless of its
+> scopes or project allowlist. Both env vars and both assert methods are gone; delete the secrets from your
+> deployment config.
 
 ---
 
@@ -566,7 +584,8 @@ export const RequireScope = (scopes: Scope | Scope[], entityType: EntityType | n
    3. `req.params.id ?? req.params.testCaseId ?? req.params.itemId` — combined with the decorator's
       `entityType` to resolve indirectly (see the table below); if no `entityType` is given, the raw
       `:id` param is treated as a project ID directly.
-   4. None resolvable → `403 "Cannot resolve project"`.
+   4. `req.body?.runId ?? req.query?.runId` (requires `entityType`) — the CI-ingest fallback, §3.5.
+   5. None resolvable → `403 "Cannot resolve project"`.
 4. **If the request was authenticated via API key** (`req[API_KEY_AUTH_FLAG]`):
    - If the key has a non-null `projectIds` allowlist and the resolved project isn't in it → `403`.
    - If none of the key's own `scopes` intersect the required scopes → `403`.
@@ -610,12 +629,6 @@ project-scoped and shouldn't be used to gate a project-specific action.
 
 Ranked roughly by severity:
 
-- **CI-ingest routes bypass scope enforcement for any API key holder** (§3.4). `POST /runs/ingest` and
-  `POST /runs/ingest/bamboo` are `@SkipAuth()` and check a static shared-secret bearer token — *unless* the
-  caller presents any valid `X-API-Key`, in which case that check is skipped outright with no scope or
-  project-allowlist check of any kind. This is the sharpest contradiction of the "an API key's authority is
-  exactly what's embedded on the key itself" model described in §5.5 — treat it as a real authorization hole,
-  not just a documentation nuance.
 - **`GET /uploads/*key` has no authentication at all.** Any caller who can guess or observe a storage key can
   download the corresponding test-run artifact — there is no session, JWT, or API-key check on this route.
 - **API-key privilege escalation checks are incomplete in two ways** (§3.3):
@@ -684,7 +697,6 @@ Auth0 involved):
 | `AUTH0_AUDIENCE` | frontend + backend | API identifier; frontend requests tokens for it, backend validates tokens were issued for it |
 | `AUTH0_CLIENT_ID` / `AUTH0_CLIENT_SECRET` / `AUTH0_SECRET` | frontend only | `@auth0/nextjs-auth0` SDK config (login flow, session cookie encryption) |
 | `INTEGRATION_TOKENS_MASTER_KEY` | backend only | Encrypts per-user Jira/Confluence/Bamboo/Cucumber/GitHub tokens at rest (AES-256-GCM). **Not** related to RBAC scopes — this only protects outbound integration credentials. If unset and none of the five token columns has any non-null value across all users (encrypted or not), the backend boots with encryption disabled and warns; if unset and **any** token column has a non-null value, the backend refuses to boot. |
-| `GITHUB_INGEST_BEARER_TOKEN` / `BAMBOO_INGEST_BEARER_TOKEN` | backend only | Static shared-secret bearer tokens for the `@SkipAuth()` CI-ingest routes (§3.4) — a third credential type, unrelated to Auth0 JWTs or Testsaurus API keys. If unset, those routes fail closed with `503`. |
 | `NEXT_PUBLIC_API_URL` | frontend | Backend base URL the API client targets |
 | `BACKEND_API_KEY` / `BACKEND_TOKEN` (`BACKEND_URL` for the target host) | mcp-server | Automation credential (see §7) |
 
@@ -703,7 +715,9 @@ Auth0 involved):
    can only be edited by changing `RolesService.DEFAULTS` in code (not via the API, since system roles are
    immutable through the API), so a scope added there requires a code change + migration/backfill for existing
    seeded rows if you want existing installs to pick it up automatically.
-6. **Do not add `@SkipAuth()` without also checking `req.apiKeyAuth`/`req.user` inside the handler if you
-   intend any authenticated caller to still be scope-checked** — as built today, `@SkipAuth()` + a manual
-   secret check that special-cases `apiKeyAuth` is exactly the pattern that produced the CI-ingest gap in §3.4.
-   If the route should still honor API-key scopes, don't `@SkipAuth()` it — use `@RequireScope` normally instead.
+6. **Do not reach for `@SkipAuth()` + a hand-rolled credential check.** `@SkipAuth()` exempts a route from
+   `AuthGuard` only, and a route with no `@RequireScope` never runs `ProjectScopeGuard` at all — so a handler
+   that authenticates itself is a handler with no scope enforcement. That combination is exactly what produced
+   the CI-ingest hole since fixed in §3.5. If automation needs to call the route, give it an API key and
+   `@RequireScope` like every other route; if the project isn't in the path, extend
+   `ProjectScopeGuard.resolveProjectId()` (as §3.5's `runId` fallback does) rather than skipping the guard.
