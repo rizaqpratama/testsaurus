@@ -46,7 +46,12 @@
       "Bash(playwright-cli screenshot:*)",
       "Bash(playwright-cli goto:*)",
       "Bash(playwright-cli open:*)",
-      "Bash(npx vitest *)"
+      "Bash(npx vitest *)",
+      "Bash(echo \"exit=$?\")",
+      "Read(//private/tmp/**)",
+      "Bash(npm test *)",
+      "Read(//tmp/**)",
+      "Bash(/opt/homebrew/bin/node *)"
     ],
     "additionalDirectories": [
       "c:\\Users\\tekek\\work\\qa\\testsaurus\\frontend\\src\\app\\projects\\[projectId]\\knowledge"

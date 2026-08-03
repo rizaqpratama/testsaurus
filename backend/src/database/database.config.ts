@@ -12,6 +12,7 @@ import { TestRunArtifact } from '../test-runs/test-run-artifact.entity';
 import { TestRunSnapshot } from '../test-runs/test-run-snapshot.entity';
 import { TestRunBambooBuild } from '../test-runs/test-run-bamboo-build.entity';
 import { TestRunIngest } from '../test-runs/test-run-ingest.entity';
+import { TestRunExecution } from '../test-runs/test-run-execution.entity';
 import { User } from '../users/user.entity';
 import { ProjectMember } from '../users/project-member.entity';
 import { Role } from '../roles/role.entity';
@@ -69,6 +70,7 @@ import { AddGithubTokenToUsers1760600000000 } from './migrations/1760600000000-A
 import { DropGithubInstallationIdFromProjects1760600000001 } from './migrations/1760600000001-DropGithubInstallationIdFromProjects';
 import { AddGithubActorUserIdToTestRuns1760600000002 } from './migrations/1760600000002-AddGithubActorUserIdToTestRuns';
 import { AddOutlineExecutionStatusesToTestRunItems1760800000000 } from './migrations/1760800000000-AddOutlineExecutionStatusesToTestRunItems';
+import { AddTestRunExecutions1760900000000 } from './migrations/1760900000000-AddTestRunExecutions';
 
 export interface DatabaseConnectionConfig {
   host: string;
@@ -90,6 +92,7 @@ export const DATABASE_ENTITIES = [
   TestRunSnapshot,
   TestRunBambooBuild,
   TestRunIngest,
+  TestRunExecution,
   User,
   ProjectMember,
   Role,
@@ -148,6 +151,7 @@ export const DATABASE_MIGRATIONS = [
   DropGithubInstallationIdFromProjects1760600000001,
   AddGithubActorUserIdToTestRuns1760600000002,
   AddOutlineExecutionStatusesToTestRunItems1760800000000,
+  AddTestRunExecutions1760900000000,
 ];
 
 export function createDatabaseOptions(

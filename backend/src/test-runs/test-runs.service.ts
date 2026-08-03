@@ -10,7 +10,7 @@ import {
 import * as JSZip from 'jszip';
 import { ConfigService } from '@nestjs/config';
 import { InjectRepository } from '@nestjs/typeorm';
-import { In, Repository, Between, ILike, LessThanOrEqual, MoreThanOrEqual } from 'typeorm';
+import { DataSource, FindOptionsWhere, In, Repository, Between, ILike, LessThanOrEqual, MoreThanOrEqual } from 'typeorm';
 import { TestRun } from './test-run.entity';
 import { TestRunItem } from './test-run-item.entity';
 import { TestRunArtifact } from './test-run-artifact.entity';
@@ -36,9 +36,10 @@ import { IngestTestResultDto, IngestTestRunResultsDto } from './dto/ingest-test-
 import { IngestBambooResultsDto } from './dto/ingest-bamboo-results.dto';
 import { QueryTestRunDto } from './dto/query-test-run.dto';
 import { TestRunBambooBuild } from './test-run-bamboo-build.entity';
+import { TestRunExecution } from './test-run-execution.entity';
 import { parseStepsWithTables, extractRawContent, countExpandedScenarios } from '../common/gherkin.utils';
 import { XMLParser } from 'fast-xml-parser';
-import { ExecutionStatus } from '@testsaurus/shared';
+import { ExecutionStatus, TestRunExecutionTrigger } from '@testsaurus/shared';
 
 type NormalizedIngestResult = {
   testCaseId?: number;
@@ -64,6 +65,14 @@ type TestRunItemUpdateResult = {
     finishedAt: Date | null;
     summary: TestRunExecutionSummary;
   };
+  execution?: {
+    id: number;
+    executionIndex: number;
+    status: TestRun['status'];
+    startedAt: Date | null;
+    finishedAt: Date | null;
+    summary: TestRunExecutionSummary;
+  };
 };
 
 type BambooQueueResult = {
@@ -76,6 +85,7 @@ type BambooQueueResult = {
 type PreparedAutomatedIngest = {
   existingRun?: TestRun;
   run?: TestRun;
+  execution?: TestRunExecution;
   idempotencyKey?: string;
   summary?: TestRunExecutionSummary;
   unmatchedTitles?: string[];
@@ -313,6 +323,8 @@ export class TestRunsService {
     private readonly ingestRepo: Repository<TestRunIngest>,
     @InjectRepository(TestRunBambooBuild)
     private readonly bambooBuildRepo: Repository<TestRunBambooBuild>,
+    @InjectRepository(TestRunExecution)
+    private readonly executionRepo: Repository<TestRunExecution>,
     @InjectRepository(TestCase)
     private readonly testCaseRepo: Repository<TestCase>,
     @InjectRepository(TestSuite)
@@ -326,6 +338,7 @@ export class TestRunsService {
     private readonly config: ConfigService,
     private readonly storage: StorageService,
     private readonly githubService: GithubService,
+    private readonly dataSource: DataSource,
     @Optional() private readonly auditLog?: AuditLogService,
     @Optional() private readonly jira?: JiraService,
     @Optional() private readonly usersService?: UsersService,
@@ -389,25 +402,18 @@ export class TestRunsService {
     };
   }
 
-  private stripBuildSuffix(name: string): string {
-    return name.replace(/\s+#\d+\s*$/, '').trim();
-  }
-
-  private runNameWithBuild(name: string, buildNumber: string | null): string {
-    const base = this.stripBuildSuffix(name);
-    return buildNumber ? `${base} #${buildNumber}` : base;
-  }
-
   private async upsertBambooBuild(
     testRunId: number,
+    testRunExecutionId: number,
     planKey: string,
     queue: BambooQueueResult,
     triggeredByUserId: number | null,
   ): Promise<TestRunBambooBuild> {
-    const existing = await this.bambooBuildRepo.findOne({ where: { testRunId } });
+    const existing = await this.bambooBuildRepo.findOne({ where: { testRunExecutionId } });
     const entity = this.bambooBuildRepo.create({
       ...(existing ?? {}),
       testRunId,
+      testRunExecutionId,
       planKey,
       buildNumber: queue.buildNumber,
       buildResultKey: queue.buildResultKey,
@@ -416,6 +422,96 @@ export class TestRunsService {
       triggeredByUserId,
     });
     return this.bambooBuildRepo.save(entity);
+  }
+
+  /**
+   * Resolves the execution a call targets: the given one (validated to belong
+   * to the run) or the run's current execution.
+   */
+  private async getExecutionOrCurrent(run: TestRun, executionId?: number): Promise<TestRunExecution> {
+    const targetId = executionId ?? run.currentExecutionId;
+    if (!targetId) {
+      throw new NotFoundException(`Test run #${run.id} has no executions`);
+    }
+    const execution = await this.executionRepo.findOne({
+      where: { id: targetId, testRunId: run.id },
+      relations: ['bambooBuild'],
+    });
+    if (!execution) {
+      throw new NotFoundException(`Execution #${targetId} not found for test run #${run.id}`);
+    }
+    return execution;
+  }
+
+  /**
+   * The run-level status/timestamps/integration columns mirror the CURRENT
+   * execution (list pages, filters and archival policies read them). Copies the
+   * execution's state onto the run iff it is the current one; caller saves.
+   */
+  private mirrorCurrentExecutionToRun(run: TestRun, execution: TestRunExecution): boolean {
+    if (execution.id !== run.currentExecutionId) return false;
+    run.status = execution.status;
+    run.branch = execution.branch;
+    run.commit = execution.commit;
+    run.githubRunId = execution.githubRunId;
+    run.githubWorkflowUrl = execution.githubWorkflowUrl;
+    run.githubCheckRunId = execution.githubCheckRunId;
+    run.githubActorUserId = execution.githubActorUserId;
+    run.callbackReceivedAt = execution.callbackReceivedAt;
+    run.startedAt = execution.startedAt;
+    run.finishedAt = execution.finishedAt;
+    return true;
+  }
+
+  private loadExecutionItems(executionId: number): Promise<TestRunItem[]> {
+    return this.itemRepo.find({
+      where: { testRunExecutionId: executionId },
+      relations: [
+        'testCase',
+        'testCase.folder',
+        'testCase.folder.parent',
+        'testCase.folder.parent.parent',
+        'artifacts',
+      ],
+      order: { id: 'ASC' },
+    });
+  }
+
+  /**
+   * Wipes an execution's results (statuses, notes, errors, jira refs) and its
+   * artifact files/rows, keeping the snapshot content untouched. Used before a
+   * build is re-run against the execution.
+   */
+  private async resetExecutionItems(execution: TestRunExecution): Promise<TestRunItem[]> {
+    const items = await this.itemRepo.find({ where: { testRunExecutionId: execution.id } });
+    const itemIds = items.map((item) => item.id);
+    if (itemIds.length) {
+      const artifacts = await this.artifactRepo.find({ where: { testRunItemId: In(itemIds) } });
+      for (const artifact of artifacts) {
+        await this.storage.delete(artifact.storedName);
+      }
+      if (artifacts.length) {
+        await this.artifactRepo.remove(artifacts);
+      }
+    }
+    for (const item of items) {
+      item.executionStatus = 'not_executed';
+      item.stepStatuses = null;
+      item.outlineExecutionStatuses = null;
+      item.notes = null;
+      item.duration = null;
+      item.errorLog = null;
+      item.errorStack = null;
+      item.retryCount = 0;
+      item.attachments = null;
+      item.jiraTicketId = null;
+      item.jiraCommentId = null;
+      item.jiraPostedAt = null;
+    }
+    if (items.length) {
+      await this.itemRepo.save(items);
+    }
+    return items;
   }
 
   private pickWorseStatus(
@@ -611,6 +707,7 @@ export class TestRunsService {
     await this.ingestRepo.save(this.ingestRepo.create({
       idempotencyKey: prepared.idempotencyKey,
       testRunId,
+      testRunExecutionId: prepared.execution?.id ?? null,
       unmatchedTitles: prepared.unmatchedTitles?.length ? prepared.unmatchedTitles : null,
     }));
   }
@@ -736,12 +833,57 @@ export class TestRunsService {
     return this.findOne(finalized.run.id);
   }
 
+  /**
+   * Routes an ingest to the execution whose build produced it: Bamboo results
+   * match on the build row's buildResultKey/buildNumber, GitHub results on the
+   * execution's githubRunId. Falls back to the current execution (covers
+   * externally-triggered builds whose keys were never stored). This is what
+   * lets an old build's re-run land its results on that build.
+   */
+  private async resolveIngestExecution(
+    run: TestRun,
+    hints: { buildResultKey?: string; buildNumber?: string; githubRunId?: string },
+  ): Promise<TestRunExecution> {
+    if (hints.buildResultKey) {
+      const build = await this.bambooBuildRepo.findOne({
+        where: { testRunId: run.id, buildResultKey: hints.buildResultKey },
+      });
+      if (build?.testRunExecutionId) {
+        const execution = await this.executionRepo.findOne({
+          where: { id: build.testRunExecutionId, testRunId: run.id },
+        });
+        if (execution) return execution;
+      }
+    }
+    if (hints.buildNumber) {
+      const build = await this.bambooBuildRepo.findOne({
+        where: { testRunId: run.id, buildNumber: hints.buildNumber },
+      });
+      if (build?.testRunExecutionId) {
+        const execution = await this.executionRepo.findOne({
+          where: { id: build.testRunExecutionId, testRunId: run.id },
+        });
+        if (execution) return execution;
+      }
+    }
+    if (hints.githubRunId) {
+      const execution = await this.executionRepo.findOne({
+        where: { testRunId: run.id, githubRunId: hints.githubRunId },
+      });
+      if (execution) return execution;
+    }
+    return this.getExecutionOrCurrent(run);
+  }
+
   private async prepareAutomatedIngest(
     params: {
       runId: number;
       results: NormalizedIngestResult[];
       unmatchedTitles?: string[];
       idempotencyKey?: string;
+      buildResultKey?: string;
+      buildNumber?: string;
+      githubRunId?: string;
     },
     idempotencyKeyHeader?: string,
   ): Promise<PreparedAutomatedIngest> {
@@ -758,6 +900,12 @@ export class TestRunsService {
     const run = await this.findOne(params.runId);
     if (run.executionMode !== 'automated') {
       throw new BadRequestException('Ingest is only supported for automated runs');
+    }
+
+    const execution = await this.resolveIngestExecution(run, params);
+    if (execution.id !== run.currentExecutionId) {
+      run.items = await this.loadExecutionItems(execution.id);
+      run.currentExecution = execution;
     }
 
     // DEBUG: test-run side item titles (what the artifact will be matched against)
@@ -825,7 +973,7 @@ export class TestRunsService {
     }
     await this.itemRepo.save(run.items);
 
-    const allItems = await this.itemRepo.find({ where: { testRunId: run.id } });
+    const allItems = await this.itemRepo.find({ where: { testRunExecutionId: execution.id } });
     const summary = this.computeExecutionSummary(allItems);
     const unmatchedTitles = Array.from(
       new Set([
@@ -834,7 +982,7 @@ export class TestRunsService {
       ].map((title) => title.trim()).filter((title) => title.length > 0)),
     );
 
-    return { run, idempotencyKey, summary, unmatchedTitles };
+    return { run, execution, idempotencyKey, summary, unmatchedTitles };
   }
 
   async findByProject(projectId: number, query?: QueryTestRunDto): Promise<{ data: TestRun[]; meta: { page: number; limit: number; total: number; pages: number } }> {
@@ -846,8 +994,9 @@ export class TestRunsService {
       .createQueryBuilder('run')
       .leftJoinAndSelect('run.testSuiteWorkflow', 'testSuiteWorkflow')
       .leftJoinAndSelect('run.testSuiteBambooPlan', 'testSuiteBambooPlan')
-      .leftJoinAndSelect('run.bambooBuild', 'bambooBuild')
-      .leftJoinAndSelect('run.items', 'item')
+      .leftJoinAndSelect('run.executions', 'currentExecution', 'currentExecution.id = run.currentExecutionId')
+      .leftJoinAndSelect('currentExecution.bambooBuild', 'bambooBuild')
+      .leftJoinAndSelect('run.items', 'item', 'item.testRunExecutionId = run.currentExecutionId')
       .andWhere('run.projectId = :projectId', { projectId });
 
     if (query?.q) {
@@ -880,6 +1029,11 @@ export class TestRunsService {
 
     qb.orderBy('run.createdAt', 'DESC').skip(skip).take(limit);
     const [data, total] = await qb.getManyAndCount();
+    for (const run of data) {
+      const current = run.executions?.[0] ?? null;
+      run.currentExecution = current;
+      run.bambooBuild = current?.bambooBuild ?? null;
+    }
     return { data, meta: { page, limit, total, pages: Math.ceil(total / limit) } };
   }
 
@@ -887,12 +1041,14 @@ export class TestRunsService {
     testCaseId: number,
     limit = 6,
   ): Promise<{ id: number; name: string; status: string; executionStatus: string; createdAt: Date }[]> {
-    const items = await this.itemRepo.find({
-      where: { testCaseId },
-      relations: ['testRun'],
-      order: { testRun: { createdAt: 'DESC' } },
-      take: limit,
-    });
+    const items = await this.itemRepo
+      .createQueryBuilder('item')
+      .innerJoinAndSelect('item.testRun', 'testRun')
+      .where('item.testCaseId = :testCaseId', { testCaseId })
+      .andWhere('item.testRunExecutionId = testRun.currentExecutionId')
+      .orderBy('testRun.createdAt', 'DESC')
+      .take(limit)
+      .getMany();
     return items.map((item) => ({
       id: item.testRun.id,
       name: item.testRun.name,
@@ -902,28 +1058,44 @@ export class TestRunsService {
     }));
   }
 
-  async findOne(id: number): Promise<TestRun> {
+  async findOne(id: number, executionId?: number): Promise<TestRun> {
     const run = await this.runRepo.findOne({
       where: { id },
-      relations: [
-        'testSuiteWorkflow',
-        'testSuiteBambooPlan',
-        'bambooBuild',
-        'items',
-        'items.testCase',
-        'items.testCase.folder',
-        'items.testCase.folder.parent',
-        'items.testCase.folder.parent.parent',
-        'items.artifacts',
-      ],
+      relations: ['testSuiteWorkflow', 'testSuiteBambooPlan'],
     });
     if (!run) throw new NotFoundException(`Test run #${id} not found`);
+
+    if (run.currentExecutionId) {
+      const execution = await this.getExecutionOrCurrent(run, executionId);
+      run.items = await this.loadExecutionItems(execution.id);
+      run.bambooBuild = execution.bambooBuild ?? null;
+      run.currentExecution = execution;
+    } else {
+      // Legacy/robustness path: run without executions (should not happen post-migration).
+      run.items = await this.itemRepo.find({
+        where: { testRunId: id },
+        relations: [
+          'testCase',
+          'testCase.folder',
+          'testCase.folder.parent',
+          'testCase.folder.parent.parent',
+          'artifacts',
+        ],
+        order: { id: 'ASC' },
+      });
+      run.bambooBuild = null;
+      run.currentExecution = null;
+    }
     return run;
   }
 
   async findTestCaseList(id: number): Promise<string[]> {
+    const run = await this.runRepo.findOne({ where: { id } });
+    if (!run) throw new NotFoundException(`Test run #${id} not found`);
     const items = await this.itemRepo.find({
-      where: { testRunId: id },
+      where: run.currentExecutionId
+        ? { testRunExecutionId: run.currentExecutionId }
+        : { testRunId: id },
       select: ['snapshotTitle'],
       order: { id: 'ASC' },
     });
@@ -984,9 +1156,24 @@ export class TestRunsService {
     });
     const savedRun = await this.runRepo.save(run);
 
+    const execution = await this.executionRepo.save(
+      this.executionRepo.create({
+        testRunId: savedRun.id,
+        executionIndex: 1,
+        status: savedRun.status,
+        trigger: 'manual',
+        branch: savedRun.branch ?? null,
+        commit: savedRun.commit ?? null,
+        createdByUserId: actor.id ?? null,
+      }),
+    );
+    savedRun.currentExecutionId = execution.id;
+    await this.runRepo.save(savedRun);
+
     const snapshots = testCases.map((tc) =>
       this.snapshotRepo.create({
         testRunId: savedRun.id,
+        testRunExecutionId: execution.id,
         testCaseId: tc.id,
         snapshotTitle: tc.title,
         snapshotSteps: { rawContent: tc.content ?? '' },
@@ -1004,6 +1191,7 @@ export class TestRunsService {
     const items = testCases.map((tc) =>
       this.itemRepo.create({
         testRunId: savedRun.id,
+        testRunExecutionId: execution.id,
         testCaseId: tc.id,
         testRunSnapshotId: snapshotByTestCaseId.get(tc.id)?.id ?? null,
         snapshotTitle: snapshotByTestCaseId.get(tc.id)?.snapshotTitle ?? tc.title,
@@ -1059,6 +1247,9 @@ export class TestRunsService {
 
     Object.assign(run, dto);
     await this.runRepo.save(run);
+    if (dto.status && run.currentExecutionId) {
+      await this.executionRepo.update({ id: run.currentExecutionId }, { status: dto.status });
+    }
     const updated = await this.findOne(id);
     const after = snapshotTestRun(updated);
     const changes = computeDiff(before, after);
@@ -1072,10 +1263,14 @@ export class TestRunsService {
     const run = await this.findOne(id);
     const before = snapshotTestRun(run);
     const { id: runId, projectId } = run;
-    for (const item of run.items) {
-      for (const artifact of item.artifacts) {
-        await this.storage.delete(artifact.storedName);
-      }
+    // Artifacts span every execution of the run, not just the current one.
+    const artifacts = await this.artifactRepo
+      .createQueryBuilder('artifact')
+      .innerJoin('artifact.testRunItem', 'item')
+      .where('item.testRunId = :id', { id })
+      .getMany();
+    for (const artifact of artifacts) {
+      await this.storage.delete(artifact.storedName);
     }
     await this.runRepo.remove(run);
     this.auditLog?.log('TestRun', runId, projectId, 'deleted', actor, { before });
@@ -1085,8 +1280,10 @@ export class TestRunsService {
     id: number,
     mode: 'all' | 'not_executed_only',
     actor: AuditActor = { id: null, sub: null },
+    executionId?: number,
   ): Promise<TestRun> {
-    const run = await this.findOne(id);
+    const run = await this.findOne(id, executionId);
+    const execution = run.currentExecution ?? null;
     const before = snapshotTestRun(run);
 
     const targetItems = mode === 'all'
@@ -1132,6 +1329,7 @@ export class TestRunsService {
       } else {
         const created = await this.snapshotRepo.save(this.snapshotRepo.create({
           testRunId: run.id,
+          testRunExecutionId: item.testRunExecutionId,
           testCaseId: tc.id,
           ...snapshotPayload,
         }));
@@ -1162,25 +1360,22 @@ export class TestRunsService {
 
     await this.itemRepo.save(targetItems);
 
-    if (mode === 'all') {
-      if (run.executionMode === 'manual') {
-        run.status = 'not_started';
-        run.startedAt = null;
-        run.finishedAt = null;
-      } else {
-        run.status = 'created';
-        run.startedAt = null;
-        run.finishedAt = null;
+    if (mode === 'all' && execution) {
+      execution.status = run.executionMode === 'manual' ? 'not_started' : 'created';
+      execution.startedAt = null;
+      execution.finishedAt = null;
+      execution.callbackReceivedAt = null;
+      execution.githubRunId = null;
+      execution.githubWorkflowUrl = null;
+      execution.githubCheckRunId = null;
+      execution.githubActorUserId = null;
+      await this.executionRepo.save(execution);
+      if (this.mirrorCurrentExecutionToRun(run, execution)) {
+        await this.runRepo.save(run);
       }
-      run.callbackReceivedAt = null;
-      run.githubRunId = null;
-      run.githubWorkflowUrl = null;
-      run.githubCheckRunId = null;
-      run.githubActorUserId = null;
-      await this.runRepo.save(run);
     }
 
-    const updated = await this.findOne(id);
+    const updated = await this.findOne(id, executionId);
     const after = snapshotTestRun(updated);
     this.auditLog?.log('TestRun', updated.id, updated.projectId, 'updated', actor, {
       action: 'sync_snapshots',
@@ -1193,8 +1388,160 @@ export class TestRunsService {
     return updated;
   }
 
-  async dispatchToGithub(id: number, actor: AuditActor = { id: null, sub: null }): Promise<TestRun> {
-    const run = await this.findOne(id);
+  /**
+   * Closes over the current execution and starts a fresh one: claims the next
+   * executionIndex under a pessimistic run lock, copies membership from the
+   * current execution with content refreshed from the live test cases, resets
+   * results, and flips run.currentExecutionId. Previous executions stay intact
+   * (and editable/re-runnable).
+   */
+  async startNewExecution(
+    runId: number,
+    actor: AuditActor = { id: null, sub: null },
+    opts?: { trigger?: TestRunExecutionTrigger },
+  ): Promise<TestRun> {
+    const trigger = opts?.trigger ?? 'manual';
+    const execId = await this.dataSource.transaction(async (em) => {
+      const run = await em.findOne(TestRun, {
+        where: { id: runId },
+        lock: { mode: 'pessimistic_write' },
+      });
+      if (!run) throw new NotFoundException(`Test run #${runId} not found`);
+
+      const raw = await em
+        .createQueryBuilder(TestRunExecution, 'execution')
+        .select('MAX(execution.executionIndex)', 'max')
+        .where('execution.testRunId = :runId', { runId })
+        .getRawOne<{ max: string | null }>();
+      const nextIndex = (Number(raw?.max) || 0) + 1;
+
+      const execution = await em.save(
+        em.create(TestRunExecution, {
+          testRunId: runId,
+          executionIndex: nextIndex,
+          status: run.executionMode === 'automated' ? 'created' : 'not_started',
+          trigger,
+          branch: run.branch ?? null,
+          commit: run.commit ?? null,
+          createdByUserId: actor.id ?? null,
+        }),
+      );
+
+      const sourceItems = run.currentExecutionId
+        ? await em.find(TestRunItem, { where: { testRunExecutionId: run.currentExecutionId } })
+        : await em.find(TestRunItem, { where: { testRunId: runId } });
+      const caseIds = [...new Set(sourceItems.map((item) => item.testCaseId))];
+      const testCases = caseIds.length
+        ? await em.find(TestCase, { where: { id: In(caseIds) }, relations: ['tags'] })
+        : [];
+
+      const snapshots = testCases.map((tc) =>
+        em.create(TestRunSnapshot, {
+          testRunId: runId,
+          testRunExecutionId: execution.id,
+          testCaseId: tc.id,
+          snapshotTitle: tc.title,
+          snapshotSteps: { rawContent: tc.content ?? '' },
+          snapshotTags: (tc.tags ?? []).map((tag) => ({ id: tag.id, name: tag.name, color: tag.color })),
+          snapshotFolderId: tc.folderId ?? null,
+        }),
+      );
+      const savedSnapshots = snapshots.length ? await em.save(snapshots) : [];
+      const snapshotByCaseId = new Map<number, TestRunSnapshot>(
+        savedSnapshots
+          .filter((snapshot) => snapshot.testCaseId != null)
+          .map((snapshot) => [snapshot.testCaseId as number, snapshot]),
+      );
+
+      const items = testCases.map((tc) =>
+        em.create(TestRunItem, {
+          testRunId: runId,
+          testRunExecutionId: execution.id,
+          testCaseId: tc.id,
+          testRunSnapshotId: snapshotByCaseId.get(tc.id)?.id ?? null,
+          snapshotTitle: tc.title,
+          snapshotSteps: { rawContent: tc.content ?? '' },
+          snapshotStepsList: tc.content ? parseStepsWithTables(tc.content) : null,
+          snapshotTags: (tc.tags ?? []).map((tag) => ({ id: tag.id, name: tag.name, color: tag.color })),
+          snapshotFolderId: tc.folderId ?? null,
+          executionStatus: 'not_executed',
+          outlineExecutionStatuses: null,
+          assignedTo: null,
+          notes: null,
+        }),
+      );
+      if (items.length) await em.save(items);
+
+      await em.update(TestRun, runId, {
+        currentExecutionId: execution.id,
+        status: execution.status,
+        startedAt: null,
+        finishedAt: null,
+        callbackReceivedAt: null,
+        githubRunId: null,
+        githubWorkflowUrl: null,
+        githubCheckRunId: null,
+        githubActorUserId: null,
+      });
+      return execution.id;
+    });
+
+    const result = await this.findOne(runId);
+    this.auditLog?.log('TestRun', runId, result.projectId, 'updated', actor, {
+      action: 'execution_started',
+      executionId: execId,
+      executionIndex: result.currentExecution?.executionIndex ?? null,
+      trigger,
+    });
+    return result;
+  }
+
+  async listExecutions(
+    runId: number,
+    query?: { page?: number; limit?: number; index?: number },
+  ): Promise<{ data: TestRunExecution[]; meta: { page: number; limit: number; total: number; pages: number } }> {
+    const run = await this.runRepo.findOne({ where: { id: runId } });
+    if (!run) throw new NotFoundException(`Test run #${runId} not found`);
+
+    const page = query?.page ?? 1;
+    const limit = Math.min(query?.limit ?? 5, 50);
+    const skip = (page - 1) * limit;
+    const where: FindOptionsWhere<TestRunExecution> = { testRunId: runId };
+    if (query?.index != null) where.executionIndex = query.index;
+
+    const [data, total] = await this.executionRepo.findAndCount({
+      where,
+      relations: ['bambooBuild'],
+      order: { executionIndex: 'DESC' },
+      take: limit,
+      skip,
+    });
+    for (const execution of data) {
+      const items = await this.itemRepo.find({ where: { testRunExecutionId: execution.id } });
+      execution.summary = this.computeExecutionSummary(items);
+    }
+    return { data, meta: { page, limit, total, pages: Math.ceil(total / limit) } };
+  }
+
+  async findExecution(runId: number, executionId: number): Promise<TestRunExecution> {
+    const execution = await this.executionRepo.findOne({
+      where: { id: executionId, testRunId: runId },
+      relations: ['bambooBuild'],
+    });
+    if (!execution) {
+      throw new NotFoundException(`Execution #${executionId} not found for test run #${runId}`);
+    }
+    execution.items = await this.loadExecutionItems(execution.id);
+    execution.summary = this.computeExecutionSummary(execution.items);
+    return execution;
+  }
+
+  async dispatchToGithub(
+    id: number,
+    actor: AuditActor = { id: null, sub: null },
+    executionId?: number,
+  ): Promise<TestRun> {
+    const run = await this.findOne(id, executionId);
     if (run.executionMode !== 'automated') {
       throw new BadRequestException('Only automated test runs can be dispatched to GitHub');
     }
@@ -1232,6 +1579,11 @@ export class TestRunsService {
       throw new BadRequestException('Suite workflow file is required before dispatch');
     }
 
+    const execution = run.currentExecution;
+    if (!execution) {
+      throw new BadRequestException('Test run has no execution to dispatch');
+    }
+
     const before = snapshotTestRun(run);
     const testsaurusTestCases = run.items
       .map((item) => item.testCase?.refId?.trim())
@@ -1258,39 +1610,47 @@ export class TestRunsService {
       throw new BadRequestException(`GitHub workflow dispatch failed: ${errorText}`);
     }
 
-    run.status = 'pending';
-    run.startedAt = run.startedAt ?? new Date();
-    run.commit = run.commit ?? null;
-    run.githubActorUserId = actor.id;
+    // The dispatch went out — clear the target execution's previous results so
+    // incoming ingest lands on a clean slate (closes the stale-results window).
+    await this.resetExecutionItems(execution);
+
+    execution.status = 'pending';
+    execution.startedAt = new Date();
+    execution.finishedAt = null;
+    execution.callbackReceivedAt = null;
+    execution.githubActorUserId = actor.id;
     const correlated = await this.findLatestGithubRun(repoOwner, repoName, workflowPath, branch, githubToken);
     if (correlated?.id) {
-      run.githubRunId = String(correlated.id);
-      run.githubWorkflowUrl = correlated.html_url ?? null;
+      execution.githubRunId = String(correlated.id);
+      execution.githubWorkflowUrl = correlated.html_url ?? null;
     }
 
-    if (run.commit) {
+    if (execution.commit) {
       const check = await this.createOrUpdateGithubCheck(
         {
           owner: repoOwner,
           repo: repoName,
           token: githubToken,
-          headSha: run.commit,
+          headSha: execution.commit,
         },
         {
           status: 'in_progress',
-          detailsUrl: run.githubWorkflowUrl ?? undefined,
+          detailsUrl: execution.githubWorkflowUrl ?? undefined,
           outputTitle: `Testsaurus Run #${run.id}`,
           outputSummary: 'Run dispatched from Testsaurus. Waiting for ingest results.',
         },
-        run.githubCheckRunId ?? undefined,
+        execution.githubCheckRunId ?? undefined,
       );
       if (check?.id) {
-        run.githubCheckRunId = String(check.id);
+        execution.githubCheckRunId = String(check.id);
       }
     }
 
-    await this.runRepo.save(run);
-    const updated = await this.findOne(run.id);
+    await this.executionRepo.save(execution);
+    if (this.mirrorCurrentExecutionToRun(run, execution)) {
+      await this.runRepo.save(run);
+    }
+    const updated = await this.findOne(run.id, executionId);
     const after = snapshotTestRun(updated);
     this.auditLog?.log('TestRun', updated.id, updated.projectId, 'updated', actor, {
       action: 'github_dispatch',
@@ -1302,6 +1662,10 @@ export class TestRunsService {
     return updated;
   }
 
+  /**
+   * Queues a Bamboo build as a NEW execution of the SAME run: previous builds
+   * are retained as history instead of cloning a separate test run.
+   */
   async runNewBambooBuild(id: number, actor: AuditActor = { id: null, sub: null }): Promise<TestRun> {
     const sourceRun = await this.findOne(id);
     if (sourceRun.executionMode !== 'automated') {
@@ -1312,111 +1676,79 @@ export class TestRunsService {
       throw new BadRequestException('Test run is not mapped to a Bamboo plan');
     }
 
-    const newRun = await this.runRepo.save(this.runRepo.create({
-      name: sourceRun.name,
-      description: sourceRun.description ?? null,
-      status: 'pending',
-      projectId: sourceRun.projectId,
-      testSuiteId: sourceRun.testSuiteId ?? null,
-      testSuiteWorkflowId: sourceRun.testSuiteWorkflowId ?? null,
-      testSuiteBambooPlanId: sourceRun.testSuiteBambooPlanId ?? null,
-      executionMode: sourceRun.executionMode ?? 'automated',
-      scope: sourceRun.scope ?? 'subset',
-      scopeFilter: sourceRun.scopeFilter ?? null,
-      branch: sourceRun.branch ?? null,
-      commit: sourceRun.commit ?? null,
-      startedAt: null,
-      finishedAt: null,
-      callbackReceivedAt: null,
-      githubRunId: null,
-      githubWorkflowUrl: null,
-      githubCheckRunId: null,
-    }));
-
+    // Queue first: if Bamboo rejects the request no empty execution is left behind.
     const credentials = await this.resolveBambooCredentials(actor);
-    const queue = await this.queueBambooBuild(planKey, credentials, { QA_TEST_RUN_ID: String(newRun.id) });
-    newRun.name = this.runNameWithBuild(sourceRun.name, queue.buildNumber);
-    await this.runRepo.save(newRun);
+    const queue = await this.queueBambooBuild(planKey, credentials, { QA_TEST_RUN_ID: String(id) });
 
-    const sourceItems = sourceRun.items ?? [];
-    const snapshotInserts = sourceItems.map((item) =>
-      this.snapshotRepo.create({
-        testRunId: newRun.id,
-        testCaseId: item.testCaseId,
-        snapshotTitle: item.snapshotTitle ?? item.testCase?.title ?? 'Untitled',
-        snapshotSteps: item.snapshotSteps ?? { rawContent: item.testCase?.content ?? '' },
-        snapshotTags: item.snapshotTags ?? [],
-        snapshotFolderId: item.snapshotFolderId ?? item.testCase?.folderId ?? null,
-      }),
-    );
-    const savedSnapshots = snapshotInserts.length ? await this.snapshotRepo.save(snapshotInserts) : [];
-    const snapshotByCaseId = new Map<number, TestRunSnapshot>(
-      savedSnapshots
-        .filter((snapshot) => snapshot.testCaseId != null)
-        .map((snapshot) => [snapshot.testCaseId as number, snapshot]),
-    );
-    const itemInserts = sourceItems.map((item) =>
-      this.itemRepo.create({
-        testRunId: newRun.id,
-        testCaseId: item.testCaseId,
-        testRunSnapshotId: snapshotByCaseId.get(item.testCaseId)?.id ?? null,
-        snapshotTitle: item.snapshotTitle ?? item.testCase?.title ?? 'Untitled',
-        snapshotSteps: item.snapshotSteps ?? { rawContent: item.testCase?.content ?? '' },
-        snapshotTags: item.snapshotTags ?? [],
-        snapshotFolderId: item.snapshotFolderId ?? item.testCase?.folderId ?? null,
-        executionStatus: 'not_executed',
-        assignedTo: null,
-        notes: null,
-        stepStatuses: null,
-        outlineExecutionStatuses: null,
-      }),
-    );
-    if (itemInserts.length) {
-      await this.itemRepo.save(itemInserts);
+    const run = await this.startNewExecution(id, actor, { trigger: 'bamboo' });
+    const execution = run.currentExecution!;
+    await this.upsertBambooBuild(run.id, execution.id, planKey, queue, actor.id);
+
+    execution.status = 'pending';
+    await this.executionRepo.save(execution);
+    if (this.mirrorCurrentExecutionToRun(run, execution)) {
+      await this.runRepo.save(run);
     }
 
-    await this.upsertBambooBuild(newRun.id, planKey, queue, actor.id);
-    const createdRun = await this.findOne(newRun.id);
+    const createdRun = await this.findOne(id);
     this.auditLog?.log('TestRun', createdRun.id, createdRun.projectId, 'updated', actor, {
       action: 'bamboo_run_new',
       after: snapshotTestRun(createdRun),
+      executionIndex: execution.executionIndex,
       bamboo: { planKey, buildResultKey: queue.buildResultKey, buildNumber: queue.buildNumber },
     });
     return createdRun;
   }
 
-  async rerunBambooBuild(id: number, actor: AuditActor = { id: null, sub: null }): Promise<TestRun> {
-    const run = await this.findOne(id);
+  /**
+   * Re-runs the Bamboo build of the targeted execution (default: current) in
+   * place — its previous results are wiped and the incoming ingest overwrites
+   * them. Other executions are untouched.
+   */
+  async rerunBambooBuild(
+    id: number,
+    actor: AuditActor = { id: null, sub: null },
+    executionId?: number,
+  ): Promise<TestRun> {
+    const run = await this.findOne(id, executionId);
     if (run.executionMode !== 'automated') {
       throw new BadRequestException('Only automated test runs can re-run Bamboo builds');
     }
-    const existing = await this.bambooBuildRepo.findOne({ where: { testRunId: run.id } });
+    const execution = run.currentExecution;
+    if (!execution) {
+      throw new BadRequestException('Test run has no execution to re-run');
+    }
+    const existing = await this.bambooBuildRepo.findOne({ where: { testRunExecutionId: execution.id } });
     if (!existing) {
-      throw new BadRequestException('No Bamboo build metadata found for this test run');
+      throw new BadRequestException('No Bamboo build metadata found for this execution');
     }
 
     const before = snapshotTestRun(run);
     const credentials = await this.resolveBambooCredentials(actor);
     const queueTarget = existing.buildResultKey ?? `${existing.planKey}-${existing.buildNumber ?? ''}`.replace(/-$/, '');
     const queue = await this.queueBambooBuild(queueTarget, credentials, { QA_TEST_RUN_ID: String(run.id) });
-    await this.upsertBambooBuild(run.id, existing.planKey, queue, actor.id);
+    await this.resetExecutionItems(execution);
+    await this.upsertBambooBuild(run.id, execution.id, existing.planKey, queue, actor.id);
 
-    run.name = this.runNameWithBuild(run.name, queue.buildNumber ?? existing.buildNumber);
-    run.status = 'pending';
-    run.startedAt = null;
-    run.finishedAt = null;
-    run.callbackReceivedAt = null;
-    run.githubRunId = null;
-    run.githubWorkflowUrl = null;
-    run.githubCheckRunId = null;
-    run.githubActorUserId = null;
-    await this.runRepo.save(run);
-    const updated = await this.findOne(run.id);
+    execution.status = 'pending';
+    execution.startedAt = null;
+    execution.finishedAt = null;
+    execution.callbackReceivedAt = null;
+    execution.githubRunId = null;
+    execution.githubWorkflowUrl = null;
+    execution.githubCheckRunId = null;
+    execution.githubActorUserId = null;
+    await this.executionRepo.save(execution);
+    if (this.mirrorCurrentExecutionToRun(run, execution)) {
+      await this.runRepo.save(run);
+    }
+    const updated = await this.findOne(run.id, executionId);
     this.auditLog?.log('TestRun', updated.id, updated.projectId, 'updated', actor, {
       action: 'bamboo_rerun',
       before,
       after: snapshotTestRun(updated),
       changes: computeDiff(before, snapshotTestRun(updated)),
+      executionIndex: execution.executionIndex,
       bamboo: { planKey: existing.planKey, buildResultKey: queue.buildResultKey, buildNumber: queue.buildNumber },
     });
     return updated;
@@ -1447,22 +1779,30 @@ export class TestRunsService {
       idempotencyKey: dto.idempotencyKey,
       results: dto.results,
       unmatchedTitles: dto.unmatchedTitles,
+      buildResultKey: dto.buildResultKey,
+      buildNumber: dto.buildNumber,
     }, idempotencyKeyHeader);
     if (prepared.existingRun) {
       return { run: prepared.existingRun, prepared };
     }
 
     const run = prepared.run!;
+    const execution = prepared.execution!;
     const summary = prepared.summary!;
     const failCount = (summary.byExecutionStatus.failed ?? 0) + (summary.byExecutionStatus.error ?? 0);
-    run.status = failCount > 0 ? 'failed' : 'completed';
-    run.branch = dto.branch ?? run.branch;
-    run.commit = dto.commitSha ?? run.commit;
-    run.callbackReceivedAt = new Date();
-    run.finishedAt = new Date();
-    await this.runRepo.save(run);
+    const now = new Date();
+    execution.status = failCount > 0 ? 'failed' : 'completed';
+    execution.branch = dto.branch ?? execution.branch;
+    execution.commit = dto.commitSha ?? execution.commit;
+    execution.startedAt = execution.startedAt ?? now;
+    execution.callbackReceivedAt = now;
+    execution.finishedAt = now;
+    await this.executionRepo.save(execution);
+    if (this.mirrorCurrentExecutionToRun(run, execution)) {
+      await this.runRepo.save(run);
+    }
 
-    const existingBuild = await this.bambooBuildRepo.findOne({ where: { testRunId: run.id } });
+    const existingBuild = await this.bambooBuildRepo.findOne({ where: { testRunExecutionId: execution.id } });
     if (existingBuild) {
       await this.bambooBuildRepo.save(this.bambooBuildRepo.create({
         ...existingBuild,
@@ -1549,23 +1889,30 @@ export class TestRunsService {
       idempotencyKey: dto.idempotencyKey,
       results: dto.results,
       unmatchedTitles: dto.unmatchedTitles,
+      githubRunId: dto.githubRunId,
     }, idempotencyKeyHeader);
     if (prepared.existingRun) {
       return { run: prepared.existingRun, prepared };
     }
 
     const run = prepared.run!;
+    const execution = prepared.execution!;
     const summary = prepared.summary!;
     const failCount = (summary.byExecutionStatus.failed ?? 0) + (summary.byExecutionStatus.error ?? 0);
-    run.status = failCount > 0 ? 'failed' : 'completed';
-    run.githubRunId = dto.githubRunId ?? run.githubRunId;
-    run.githubWorkflowUrl = dto.githubWorkflowUrl ?? run.githubWorkflowUrl;
-    run.branch = dto.branch ?? run.branch;
-    run.commit = dto.commitSha ?? run.commit;
-    run.callbackReceivedAt = new Date();
-    run.finishedAt = new Date();
-    await this.publishGithubCheck(run, summary, failCount > 0 ? 'failure' : 'success');
-    await this.runRepo.save(run);
+    const now = new Date();
+    execution.status = failCount > 0 ? 'failed' : 'completed';
+    execution.githubRunId = dto.githubRunId ?? execution.githubRunId;
+    execution.githubWorkflowUrl = dto.githubWorkflowUrl ?? execution.githubWorkflowUrl;
+    execution.branch = dto.branch ?? execution.branch;
+    execution.commit = dto.commitSha ?? execution.commit;
+    execution.startedAt = execution.startedAt ?? now;
+    execution.callbackReceivedAt = now;
+    execution.finishedAt = now;
+    await this.publishGithubCheck(run, execution, summary, failCount > 0 ? 'failure' : 'success');
+    await this.executionRepo.save(execution);
+    if (this.mirrorCurrentExecutionToRun(run, execution)) {
+      await this.runRepo.save(run);
+    }
     return { run, prepared };
   }
 
@@ -1719,10 +2066,17 @@ export class TestRunsService {
     const saved = await this.itemRepo.save(item);
 
     const run = await this.runRepo.findOne({ where: { id: saved.testRunId } });
-    let runItems: TestRunItem[] = [];
-    if (run) {
-      runItems = await this.itemRepo.find({ where: { testRunId: run.id } });
-      await this.reconcileManualRunState(run, runItems);
+    const execution = saved.testRunExecutionId
+      ? await this.executionRepo.findOne({ where: { id: saved.testRunExecutionId } })
+      : null;
+    let executionItems: TestRunItem[] = [];
+    if (execution) {
+      executionItems = await this.itemRepo.find({ where: { testRunExecutionId: execution.id } });
+      if (run) {
+        await this.reconcileManualExecutionState(run, execution, executionItems);
+      }
+    } else if (run) {
+      executionItems = await this.itemRepo.find({ where: { testRunId: run.id } });
     }
 
     const after = snapshotTestRunItem(saved);
@@ -1731,6 +2085,7 @@ export class TestRunsService {
       const projectId = item.testCase?.projectId ?? 0;
       this.auditLog?.log('TestRunItem', saved.id, projectId, 'updated', actor, { before, after, changes });
     }
+    const summary = this.computeExecutionSummary(executionItems.length ? executionItems : [saved]);
     return {
       item: saved,
       run: {
@@ -1738,8 +2093,18 @@ export class TestRunsService {
         status: run?.status ?? 'not_started',
         startedAt: run?.startedAt ?? null,
         finishedAt: run?.finishedAt ?? null,
-        summary: this.computeExecutionSummary(runItems.length ? runItems : [saved]),
+        summary,
       },
+      execution: execution
+        ? {
+            id: execution.id,
+            executionIndex: execution.executionIndex,
+            status: execution.status,
+            startedAt: execution.startedAt,
+            finishedAt: execution.finishedAt,
+            summary,
+          }
+        : undefined,
     };
   }
 
@@ -1776,46 +2141,59 @@ export class TestRunsService {
     return 'in_progress';
   }
 
-  private async reconcileManualRunState(run: TestRun, items: TestRunItem[]): Promise<void> {
+  /**
+   * Manual runs derive their status from item results — per execution. Writes
+   * to the execution row and mirrors onto the run only when the execution is
+   * the run's current one (edits to historical builds must not move the run).
+   */
+  private async reconcileManualExecutionState(
+    run: TestRun,
+    execution: TestRunExecution,
+    items: TestRunItem[],
+  ): Promise<void> {
     if (run.executionMode !== 'manual') return;
 
     const nextStatus = this.deriveManualRunStatus(items);
     const now = new Date();
-    const beforeStatus = run.status;
-    const beforeStartedAt = run.startedAt;
-    const beforeFinishedAt = run.finishedAt;
+    const beforeStatus = execution.status;
+    const beforeStartedAt = execution.startedAt;
+    const beforeFinishedAt = execution.finishedAt;
 
     if (nextStatus === 'not_started') {
-      run.startedAt = null;
-      run.finishedAt = null;
+      execution.startedAt = null;
+      execution.finishedAt = null;
     } else if (nextStatus === 'in_progress') {
-      run.startedAt = run.startedAt ?? now;
-      run.finishedAt = null;
+      execution.startedAt = execution.startedAt ?? now;
+      execution.finishedAt = null;
     } else if (nextStatus === 'completed') {
-      run.startedAt = run.startedAt ?? now;
-      run.finishedAt = now;
+      execution.startedAt = execution.startedAt ?? now;
+      execution.finishedAt = now;
     }
 
-    if (run.status !== nextStatus) {
-      run.status = nextStatus;
+    if (execution.status !== nextStatus) {
+      execution.status = nextStatus;
     }
 
-    const runChanged =
-      run.status !== beforeStatus ||
-      run.startedAt?.getTime() !== beforeStartedAt?.getTime() ||
-      run.finishedAt?.getTime() !== beforeFinishedAt?.getTime();
+    const changed =
+      execution.status !== beforeStatus ||
+      execution.startedAt?.getTime() !== beforeStartedAt?.getTime() ||
+      execution.finishedAt?.getTime() !== beforeFinishedAt?.getTime();
 
-    if (runChanged) {
-      await this.runRepo.save(run);
+    if (changed) {
+      await this.executionRepo.save(execution);
+      if (this.mirrorCurrentExecutionToRun(run, execution)) {
+        await this.runRepo.save(run);
+      }
     }
   }
 
   private async publishGithubCheck(
     run: TestRun,
+    execution: TestRunExecution,
     summary: TestRunExecutionSummary,
     conclusion: 'success' | 'failure',
   ): Promise<void> {
-    if (!run?.commit) {
+    if (!execution?.commit) {
       return;
     }
     const project = await this.projectRepo.findOne({ where: { id: run.projectId } });
@@ -1830,12 +2208,12 @@ export class TestRunsService {
       return;
     }
 
-    if (!run.githubActorUserId) {
+    if (!execution.githubActorUserId) {
       return;
     }
     let githubToken: string | null = null;
     try {
-      githubToken = await this.usersService.resolveGithubToken(run.githubActorUserId);
+      githubToken = await this.usersService.resolveGithubToken(execution.githubActorUserId);
     } catch {
       return;
     }
@@ -1848,20 +2226,20 @@ export class TestRunsService {
         owner: project.githubRepoOwner,
         repo: repoName,
         token: githubToken,
-        headSha: run.commit,
+        headSha: execution.commit,
       },
       {
         status: 'completed',
         conclusion,
         completedAt: new Date().toISOString(),
-        detailsUrl: run.githubWorkflowUrl ?? undefined,
+        detailsUrl: execution.githubWorkflowUrl ?? undefined,
         outputTitle: `Testsaurus Run #${run.id}`,
         outputSummary: `Executed ${summary.executed}/${summary.total}. Passed: ${summary.byExecutionStatus.passed ?? 0}, Failed: ${summary.byExecutionStatus.failed ?? 0}, Errors: ${summary.byExecutionStatus.error ?? 0}, Skipped: ${summary.byExecutionStatus.skipped ?? 0}`,
       },
-      run.githubCheckRunId ?? undefined,
+      execution.githubCheckRunId ?? undefined,
     );
     if (check?.id) {
-      run.githubCheckRunId = String(check.id);
+      execution.githubCheckRunId = String(check.id);
     }
   }
 
@@ -2028,11 +2406,17 @@ export class TestRunsService {
     await this.artifactRepo.remove(artifact);
   }
 
-  async addItems(testRunId: number, testCaseIds: number[], actor: AuditActor = { id: null, sub: null }): Promise<TestRunItem[]> {
+  async addItems(
+    testRunId: number,
+    testCaseIds: number[],
+    actor: AuditActor = { id: null, sub: null },
+    executionId?: number,
+  ): Promise<TestRunItem[]> {
     if (!testCaseIds || testCaseIds.length === 0) {
       throw new BadRequestException('At least one test case must be provided');
     }
-    const run = await this.findOne(testRunId);
+    const run = await this.findOne(testRunId, executionId);
+    const execution = run.currentExecution ?? null;
     
     // Check if test cases exist and belong to the same project
     const testCases = await this.testCaseRepo.findByIds(testCaseIds);
@@ -2058,6 +2442,7 @@ export class TestRunsService {
     const newItems = newTestCases.map((tc) =>
       this.itemRepo.create({
         testRunId: run.id,
+        testRunExecutionId: execution?.id,
         testCaseId: tc.id,
         executionStatus: 'not_executed',
         assignedTo: null,
@@ -2066,8 +2451,10 @@ export class TestRunsService {
       }),
     );
     const savedItems = await this.itemRepo.save(newItems);
-    const allRunItems = await this.itemRepo.find({ where: { testRunId: run.id } });
-    await this.reconcileManualRunState(run, allRunItems);
+    if (execution) {
+      const executionItems = await this.itemRepo.find({ where: { testRunExecutionId: execution.id } });
+      await this.reconcileManualExecutionState(run, execution, executionItems);
+    }
     
     // Log audit
     const addedIds = newTestCases.map(tc => tc.id);
@@ -2095,12 +2482,18 @@ export class TestRunsService {
     const { testRunId, testCaseId } = item;
     const projectId = item.testRun.projectId;
 
+    const executionId = item.testRunExecutionId;
     for (const artifact of item.artifacts) {
       await this.storage.delete(artifact.storedName);
     }
     await this.itemRepo.remove(item);
-    const remainingItems = await this.itemRepo.find({ where: { testRunId } });
-    await this.reconcileManualRunState(item.testRun, remainingItems);
+    if (executionId) {
+      const execution = await this.executionRepo.findOne({ where: { id: executionId } });
+      if (execution) {
+        const remainingItems = await this.itemRepo.find({ where: { testRunExecutionId: executionId } });
+        await this.reconcileManualExecutionState(item.testRun, execution, remainingItems);
+      }
+    }
 
     this.auditLog?.log('TestRun', testRunId, projectId, 'updated', actor, { 
       action: 'remove_item',

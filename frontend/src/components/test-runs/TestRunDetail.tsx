@@ -9,7 +9,7 @@ import {
   AlertTriangle,
   MoreHorizontal,
 } from 'lucide-react';
-import type { TestRun, TestRunItem, TestRunArtifact, ExecutionStatus, TestRunStatus, StepStatus, StepExecutionStatus, Folder, SnapshotStep } from '@/types';
+import type { TestRun, TestRunItem, TestRunArtifact, TestRunExecution, ExecutionStatus, TestRunStatus, StepStatus, StepExecutionStatus, Folder, SnapshotStep } from '@/types';
 import { testRunsApi } from '@/lib/api/test-runs';
 import { testCasesApi } from '@/lib/api/test-cases';
 import { usersApi } from '@/lib/api/users';
@@ -21,8 +21,9 @@ import Spinner from '@/components/ui/Spinner';
 import ConfirmDialog from '@/components/ui/ConfirmDialog';
 import JiraCommentModal from './JiraCommentModal';
 import AddTestCasesModal from './AddTestCasesModal';
+import ExecutionHistoryPanel from './ExecutionHistoryPanel';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
+import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 
 const BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001/api/v1';
 
@@ -471,15 +472,25 @@ function AssigneeSelect({
 
 // ─── Item row ─────────────────────────────────────────────────────────────────
 
-export function ItemRow({ runId, item, onUpdate, onDelete, embeddedMap, defaultExpanded = false, hideDelete = false, projectMembers = [] }: {
+export function ItemRow({ runId, item, onUpdate, onDelete, embeddedMap, defaultExpanded = false, hideDelete = false, projectMembers = [], buildQuery = '' }: {
   item: TestRunItem;
   runId: number;
+  /** Query string ('?build=N' or '') appended to execution-page links so the selected build survives navigation. */
+  buildQuery?: string;
   onUpdate: (
     id: number,
     payload: {
       itemPatch: Partial<TestRunItem>;
       runPatch?: Partial<Pick<TestRun, 'status' | 'startedAt' | 'finishedAt'>>;
       summary?: { total: number; executed: number; byExecutionStatus: Record<string, number> };
+      execution?: {
+        id: number;
+        executionIndex: number;
+        status: TestRunStatus;
+        startedAt: string | null;
+        finishedAt: string | null;
+        summary: { total: number; executed: number; byExecutionStatus: Record<string, number> };
+      };
     },
   ) => void;
   onDelete: (id: number) => void;
@@ -620,6 +631,7 @@ export function ItemRow({ runId, item, onUpdate, onDelete, embeddedMap, defaultE
           finishedAt: res.data.run.finishedAt,
         },
         summary: res.data.run.summary,
+        execution: res.data.execution,
       });
     } catch {}
   };
@@ -667,6 +679,7 @@ export function ItemRow({ runId, item, onUpdate, onDelete, embeddedMap, defaultE
           finishedAt: res.data.run.finishedAt,
         },
         summary: res.data.run.summary,
+        execution: res.data.execution,
       });
     } catch {
       onUpdate(item.id, {
@@ -706,6 +719,7 @@ const handleStatusChange = async (status: ExecutionStatus) => {
           finishedAt: res.data.run.finishedAt,
         },
         summary: res.data.run.summary,
+        execution: res.data.execution,
       });
     } catch {
       onUpdate(item.id, { itemPatch: { executionStatus: prevStatus } });
@@ -724,6 +738,7 @@ const handleStatusChange = async (status: ExecutionStatus) => {
           finishedAt: res.data.run.finishedAt,
         },
         summary: res.data.run.summary,
+        execution: res.data.execution,
       });
     } catch {}
   }, [item.id, item.assignedTo, onUpdate, runId]);
@@ -741,6 +756,7 @@ const handleStatusChange = async (status: ExecutionStatus) => {
           finishedAt: res.data.run.finishedAt,
         },
         summary: res.data.run.summary,
+        execution: res.data.execution,
       });
     } catch {}
   }, [item.id, item.notes, onUpdate, runId]);
@@ -923,7 +939,7 @@ const handleStatusChange = async (status: ExecutionStatus) => {
         </button>
         {tc && (
           <Link
-            href={`/projects/${tc.projectId}/test-runs/${item.testRunId}/test-cases/${tc.id}`}
+            href={`/projects/${tc.projectId}/test-runs/${item.testRunId}/test-cases/${tc.id}${buildQuery}`}
             className="text-[var(--muted-foreground)] hover:text-[var(--accent)] transition-colors shrink-0 px-1"
             title="Open individual execution page"
             aria-label="Open individual execution page"
@@ -1183,7 +1199,13 @@ const handleStatusChange = async (status: ExecutionStatus) => {
 
 export default function TestRunDetail({ run: initialRun }: { run: TestRun }) {
   const router = useRouter();
+  const pathname = usePathname();
+  const searchParams = useSearchParams();
   const [run, setRun] = useState<TestRun>(initialRun);
+  const [selectedExec, setSelectedExec] = useState<TestRunExecution | null>(initialRun.currentExecution ?? null);
+  const [historyRefresh, setHistoryRefresh] = useState(0);
+  const [startingExecution, setStartingExecution] = useState(false);
+  const [startExecConfirmOpen, setStartExecConfirmOpen] = useState(false);
   const [editingName, setEditingName] = useState(false);
   const [nameVal, setNameVal] = useState(run.name);
   const [embeddedMap, setEmbeddedMap] = useState<Map<string, string[]>>(new Map());
@@ -1209,9 +1231,82 @@ export default function TestRunDetail({ run: initialRun }: { run: TestRun }) {
     setTimeout(() => setToastError(null), 3000);
   };
 
+  // ─── Execution build selection (?build=<executionIndex>) ────────────────────
+  const buildParam = searchParams.get('build');
+  const isCurrentSelected = !selectedExec || selectedExec.id === (run.currentExecutionId ?? selectedExec.id);
+  const buildQuery = buildParam && !isCurrentSelected ? `?build=${buildParam}` : '';
+
+  const updateBuildParam = useCallback((index: number | null) => {
+    const params = new URLSearchParams(searchParams.toString());
+    if (index) params.set('build', String(index));
+    else params.delete('build');
+    const qs = params.toString();
+    router.push(qs ? `${pathname}?${qs}` : pathname);
+  }, [pathname, router, searchParams]);
+
+  useEffect(() => {
+    const index = buildParam ? Number(buildParam) : null;
+    if (!index || !Number.isFinite(index)) {
+      // Back to the current build: reload it if an older one was on screen.
+      setSelectedExec((prev) => {
+        if (prev && run.currentExecutionId && prev.id !== run.currentExecutionId) {
+          testRunsApi.get(run.id).then((res) => {
+            setRun(res.data);
+            setSelectedExec(res.data.currentExecution ?? null);
+          }).catch(() => {});
+        }
+        return prev;
+      });
+      return;
+    }
+    if (selectedExec?.executionIndex === index) return;
+    testRunsApi.listExecutions(run.id, { index })
+      .then((res) => {
+        const target = res.data[0];
+        if (!target) throw new Error(`Execution #${index} not found`);
+        return testRunsApi.getExecution(run.id, target.id);
+      })
+      .then((res) => {
+        const execution = res.data;
+        setSelectedExec(execution);
+        setRun((r) => ({ ...r, items: execution.items ?? [], bambooBuild: execution.bambooBuild ?? null }));
+      })
+      .catch((e: any) => {
+        showErrorToast(e.message || `Failed to load execution #${index}`);
+        updateBuildParam(null);
+      });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [buildParam, run.id]);
+
+  const handleSelectExecution = (execution: TestRunExecution) => {
+    updateBuildParam(execution.id === run.currentExecutionId ? null : execution.executionIndex);
+  };
+
+  const applyNewCurrentRun = (nextRun: TestRun) => {
+    setRun(nextRun);
+    setSelectedExec(nextRun.currentExecution ?? null);
+    setHistoryRefresh((n) => n + 1);
+    if (buildParam) updateBuildParam(null);
+  };
+
+  const handleStartExecutionConfirm = async () => {
+    setStartingExecution(true);
+    try {
+      const res = await testRunsApi.startExecution(run.id);
+      applyNewCurrentRun(res.data);
+      setToastMessage(`Started Execution #${res.data.currentExecution?.executionIndex ?? ''} — previous results are kept in the build history.`);
+      setTimeout(() => setToastMessage(null), 3000);
+    } catch (e: any) {
+      showErrorToast(e.message || 'Failed to start a new execution');
+    } finally {
+      setStartingExecution(false);
+      setStartExecConfirmOpen(false);
+    }
+  };
+
   const handleAddItems = async (ids: number[]) => {
     try {
-      const res = await testRunsApi.addItems(run.id, ids);
+      const res = await testRunsApi.addItems(run.id, ids, selectedExec?.id);
       setRun((r) => {
         const items = [...r.items, ...res.data];
         const status = r.executionMode === 'manual' ? deriveManualRunStatusFromItems(items) : r.status;
@@ -1277,8 +1372,10 @@ export default function TestRunDetail({ run: initialRun }: { run: TestRun }) {
   const handleDispatchGithub = async () => {
     setDispatchingGithub(true);
     try {
-      const res = await testRunsApi.dispatchGithub(run.id);
+      const res = await testRunsApi.dispatchGithub(run.id, selectedExec?.id);
       setRun(res.data);
+      setSelectedExec(res.data.currentExecution ?? null);
+      setHistoryRefresh((n) => n + 1);
     } catch (e: any) {
       showErrorToast(e.message || 'Failed to dispatch GitHub workflow');
     } finally {
@@ -1291,12 +1388,14 @@ export default function TestRunDetail({ run: initialRun }: { run: TestRun }) {
     setTriggeringBamboo(true);
     try {
       if (bambooConfirmMode === 'run-new') {
+        // A new build becomes a new execution of THIS run — previous builds stay in history.
         const res = await testRunsApi.runNewBambooBuild(run.id);
-        const nextRun = res.data;
-        router.push(`/projects/${run.projectId}/test-runs/${nextRun.id}`);
+        applyNewCurrentRun(res.data);
       } else {
-        const res = await testRunsApi.rerunBambooBuild(run.id);
+        const res = await testRunsApi.rerunBambooBuild(run.id, selectedExec?.id);
         setRun(res.data);
+        setSelectedExec(res.data.currentExecution ?? null);
+        setHistoryRefresh((n) => n + 1);
       }
     } catch (e: any) {
       showErrorToast(e.message || 'Failed to trigger Bamboo build');
@@ -1314,8 +1413,9 @@ export default function TestRunDetail({ run: initialRun }: { run: TestRun }) {
     if (!syncModeToConfirm) return;
     setSyncingSnapshots(true);
     try {
-      const res = await testRunsApi.syncSnapshots(run.id, syncModeToConfirm);
+      const res = await testRunsApi.syncSnapshots(run.id, syncModeToConfirm, selectedExec?.id);
       setRun(res.data);
+      setSelectedExec(res.data.currentExecution ?? null);
       setToastMessage(syncModeToConfirm === 'all' ? 'All test snapshots synced and execution reset.' : 'Not executed snapshots synced.');
       setTimeout(() => setToastMessage(null), 2500);
     } catch (e: any) {
@@ -1330,9 +1430,30 @@ export default function TestRunDetail({ run: initialRun }: { run: TestRun }) {
     itemPatch: Partial<TestRunItem>;
     runPatch?: Partial<Pick<TestRun, 'status' | 'startedAt' | 'finishedAt'>>;
     summary?: { total: number; executed: number; byExecutionStatus: Record<string, number> };
+    execution?: {
+      id: number;
+      executionIndex: number;
+      status: TestRunStatus;
+      startedAt: string | null;
+      finishedAt: string | null;
+      summary: { total: number; executed: number; byExecutionStatus: Record<string, number> };
+    };
   }) => {
+    if (payload.execution) {
+      setSelectedExec((prev) =>
+        prev && prev.id === payload.execution!.id
+          ? { ...prev, status: payload.execution!.status, startedAt: payload.execution!.startedAt, finishedAt: payload.execution!.finishedAt }
+          : prev,
+      );
+    }
     setRun((r) => {
       const updatedItems = r.items.map((item) => (item.id === itemId ? { ...item, ...payload.itemPatch } : item));
+      // Edits to a historical build must not move the run-level status — the
+      // run mirrors its CURRENT execution only.
+      const editingCurrent = !payload.execution || payload.execution.id === (r.currentExecutionId ?? payload.execution.id);
+      if (!editingCurrent) {
+        return { ...r, items: updatedItems };
+      }
       const nextStatus = payload.runPatch?.status ?? (r.executionMode === 'manual' ? deriveManualRunStatusFromItems(updatedItems) : r.status);
       return {
         ...r,
@@ -1347,6 +1468,11 @@ export default function TestRunDetail({ run: initialRun }: { run: TestRun }) {
   const statusOptions = run.executionMode === 'manual'
     ? RUN_STATUS_OPTIONS.filter((opt) => ['not_started', 'in_progress', 'completed'].includes(opt.value))
     : RUN_STATUS_OPTIONS;
+
+  // Status shown/acted on: the selected build's own status for historical
+  // builds, the run mirror for the current one.
+  const effectiveStatus = isCurrentSelected ? run.status : (selectedExec?.status ?? run.status);
+  const effectiveStatusOption = RUN_STATUS_OPTIONS.find((opt) => opt.value === effectiveStatus);
 
   const byFolder = run.items.reduce(
     (acc, item) => {
@@ -1380,23 +1506,40 @@ export default function TestRunDetail({ run: initialRun }: { run: TestRun }) {
               {run.name}
             </h1>
           )}
-          <StatusDropdown
-            value={run.status}
-            options={statusOptions}
-            onChange={handleStatusChange}
-            triggerClassName="rounded-full px-3 py-1 text-sm font-medium border border-[var(--border)] bg-[var(--card)] text-[var(--foreground)] cursor-pointer"
-            menuClassName="left-0"
-            optionClassName={(opt) =>
-              `w-full rounded px-2 py-1 text-left text-xs ${opt.value === run.status ? 'bg-[var(--surface-300)] text-[var(--foreground)]' : 'text-[var(--foreground)] hover:bg-[var(--surface-300)]'}`
-            }
-          />
+          {selectedExec && (
+            <span
+              className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-medium ${
+                isCurrentSelected ? 'bg-[var(--surface-400)] text-[var(--muted-foreground)]' : 'bg-[var(--accent)]/10 text-[var(--accent)]'
+              }`}
+              data-testid="execution-badge"
+            >
+              Execution #{selectedExec.executionIndex}
+              {!isCurrentSelected && ' (history)'}
+            </span>
+          )}
+          {isCurrentSelected ? (
+            <StatusDropdown
+              value={run.status}
+              options={statusOptions}
+              onChange={handleStatusChange}
+              triggerClassName="rounded-full px-3 py-1 text-sm font-medium border border-[var(--border)] bg-[var(--card)] text-[var(--foreground)] cursor-pointer"
+              menuClassName="left-0"
+              optionClassName={(opt) =>
+                `w-full rounded px-2 py-1 text-left text-xs ${opt.value === run.status ? 'bg-[var(--surface-300)] text-[var(--foreground)]' : 'text-[var(--foreground)] hover:bg-[var(--surface-300)]'}`
+              }
+            />
+          ) : (
+            <span className="rounded-full px-3 py-1 text-sm font-medium border border-[var(--border)] bg-[var(--card)] text-[var(--foreground)]">
+              {effectiveStatusOption?.label ?? effectiveStatus}
+            </span>
+          )}
           {run.executionMode === 'automated' && (
             integrationProvider === 'bamboo' ? (
-              run.status === 'pending' ? (
+              effectiveStatus === 'pending' ? (
                 <Button type="button" size="xs" onClick={() => setBambooConfirmMode('rerun')} disabled={triggeringBamboo}>
                   {triggeringBamboo ? 'Running...' : 'Run Build'}
                 </Button>
-              ) : run.status === 'running' ? (
+              ) : effectiveStatus === 'running' ? (
                 <div className="flex items-center gap-2">
                   <Button type="button" size="xs" disabled>Run New Build</Button>
                   <Button type="button" size="xs" variant="secondary" disabled>Re Run Build</Button>
@@ -1416,7 +1559,7 @@ export default function TestRunDetail({ run: initialRun }: { run: TestRun }) {
                 type="button"
                 size="xs"
                 onClick={handleDispatchGithub}
-                disabled={dispatchingGithub || run.status === 'running' || run.status === 'ingesting'}
+                disabled={dispatchingGithub || effectiveStatus === 'running' || effectiveStatus === 'ingesting'}
               >
                 {dispatchingGithub ? 'Dispatching...' : 'Trigger GitHub Build'}
               </Button>
@@ -1484,15 +1627,33 @@ export default function TestRunDetail({ run: initialRun }: { run: TestRun }) {
           >
             + Add test cases
           </Button>
+          <Button
+            type="button"
+            size="xs"
+            variant="outline"
+            onClick={() => setStartExecConfirmOpen(true)}
+            disabled={startingExecution}
+            data-testid="start-execution-btn"
+          >
+            {startingExecution ? 'Starting…' : 'Start New Execution'}
+          </Button>
         </div>
       </div>
+
+      <ExecutionHistoryPanel
+        runId={run.id}
+        currentExecutionId={run.currentExecutionId ?? null}
+        selectedExecutionId={selectedExec?.id ?? null}
+        refreshToken={historyRefresh}
+        onSelect={handleSelectExecution}
+      />
 
       {/* Items grouped by folder */}
       {Object.entries(byFolder).map(([folderId, group]) => (
         <div key={folderId} className="space-y-2">
           <h2 className="text-[var(--caption)] font-semibold text-[var(--ink)]">{group.name}</h2>
           <div className="space-y-1.5">
-            {group.items.map((item) => <ItemRow key={item.id} runId={run.id} item={item} onUpdate={handleItemUpdate} onDelete={handleItemDeleteClick} embeddedMap={embeddedMap} projectMembers={projectMembers} />)}
+            {group.items.map((item) => <ItemRow key={item.id} runId={run.id} item={item} onUpdate={handleItemUpdate} onDelete={handleItemDeleteClick} embeddedMap={embeddedMap} projectMembers={projectMembers} buildQuery={buildQuery} />)}
           </div>
         </div>
       ))}
@@ -1522,11 +1683,20 @@ export default function TestRunDetail({ run: initialRun }: { run: TestRun }) {
         open={bambooConfirmMode !== null}
         title={bambooConfirmMode === 'run-new' ? 'Queue New Bamboo Build' : 'Queue Bamboo Rerun'}
         description={bambooConfirmMode === 'run-new'
-          ? 'This will queue a new Bamboo build and create a new automated test run. Bamboo results will not sync back to this run automatically yet.'
-          : 'This will queue Bamboo again for the current test run. Bamboo results will not sync back to this run automatically yet.'}
+          ? `This will queue a new Bamboo build as a new execution of this run. Current results are kept as Execution #${selectedExec?.executionIndex ?? ''} in the build history, and the new execution starts with the latest test-case content.`
+          : `This will queue Bamboo again for Execution #${selectedExec?.executionIndex ?? ''}. Its current results will be reset and overwritten by the new build's results.`}
         confirmLabel={bambooConfirmMode === 'run-new' ? 'Run New Build' : 'Re Run Build'}
         onConfirm={handleBambooConfirm}
         onCancel={() => setBambooConfirmMode(null)}
+      />
+
+      <ConfirmDialog
+        open={startExecConfirmOpen}
+        title="Start New Execution"
+        description={`Current results are kept as Execution #${selectedExec?.executionIndex ?? ''} in the build history. A new execution starts with the latest test-case content and all results reset.`}
+        confirmLabel="Start New Execution"
+        onConfirm={handleStartExecutionConfirm}
+        onCancel={() => setStartExecConfirmOpen(false)}
       />
 
       {toastMessage && (

@@ -158,9 +158,55 @@ export interface TestRunArtifact {
   createdAt: string | Date;
 }
 
+export type TestRunExecutionTrigger = 'manual' | 'bamboo' | 'github';
+
+export interface TestRunBambooBuild {
+  id: number;
+  testRunId: number;
+  testRunExecutionId?: number;
+  planKey: string;
+  buildNumber: string | null;
+  buildResultKey: string | null;
+  buildUrl: string | null;
+  queuedAt: string | Date | null;
+  triggeredByUserId: number | null;
+  createdAt: string | Date;
+  updatedAt: string | Date;
+}
+
+export interface TestRunExecutionSummary {
+  total: number;
+  executed: number;
+  byExecutionStatus: Record<string, number>;
+}
+
+export interface TestRunExecution {
+  id: number;
+  testRunId: number;
+  executionIndex: number;
+  status: TestRunStatus;
+  trigger: TestRunExecutionTrigger;
+  branch: string | null;
+  commit: string | null;
+  githubRunId: string | null;
+  githubWorkflowUrl: string | null;
+  githubCheckRunId: string | null;
+  githubActorUserId: number | null;
+  createdByUserId: number | null;
+  callbackReceivedAt: string | Date | null;
+  startedAt: string | Date | null;
+  finishedAt: string | Date | null;
+  bambooBuild?: TestRunBambooBuild | null;
+  summary?: TestRunExecutionSummary;
+  items?: TestRunItem[];
+  createdAt: string | Date;
+  updatedAt: string | Date;
+}
+
 export interface TestRunItem {
   id: number;
   testRunId: number;
+  testRunExecutionId?: number;
   testCaseId: number;
   testRunSnapshotId?: number | null;
   snapshotTitle?: string | null;
@@ -193,18 +239,9 @@ export interface TestRun {
   testSuiteBambooPlanId?: number | null;
   testSuiteWorkflow?: TestSuiteWorkflow | null;
   testSuiteBambooPlan?: TestSuiteBambooPlan | null;
-  bambooBuild?: {
-    id: number;
-    testRunId: number;
-    planKey: string;
-    buildNumber: string | null;
-    buildResultKey: string | null;
-    buildUrl: string | null;
-    queuedAt: string | Date | null;
-    triggeredByUserId: number | null;
-    createdAt: string | Date;
-    updatedAt: string | Date;
-  } | null;
+  bambooBuild?: TestRunBambooBuild | null;
+  currentExecutionId?: number | null;
+  currentExecution?: TestRunExecution | null;
   executionMode?: 'manual' | 'automated';
   scope?: 'full' | 'subset';
   scopeFilter?: Record<string, unknown> | null;
