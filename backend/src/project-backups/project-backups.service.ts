@@ -15,6 +15,7 @@ import { Project } from '../projects/project.entity';
 import { Folder } from '../folders/folder.entity';
 import { TestCase } from '../test-cases/test-case.entity';
 import { Tag } from '../tags/tag.entity';
+import { TestSuite } from '../test-suites/test-suite.entity';
 import { TestRun } from '../test-runs/test-run.entity';
 import { TestRunItem } from '../test-runs/test-run-item.entity';
 import { TestRunArtifact } from '../test-runs/test-run-artifact.entity';
@@ -193,11 +194,15 @@ export class ProjectBackupsService {
         });
         await this.deleteProjectData(em, projectId);
 
+        // Backups carry no test suite information, but folders require one — attach
+        // every restored folder to the target project's default suite.
+        const testSuiteId = await this.resolveDefaultTestSuiteId(em, projectId);
+
         const folderMap = new Map<number, number>();
         for (const item of bundle.folders) {
           const inserted = await em.insert(Folder, {
             name: item.name, description: item.description, background: item.background,
-            projectId, parentId: item.parentId ? folderMap.get(item.parentId) ?? null : null, position: item.position,
+            projectId, testSuiteId, parentId: item.parentId ? folderMap.get(item.parentId) ?? null : null, position: item.position,
           });
           folderMap.set(item.id, Number(inserted.identifiers[0].id));
         }
@@ -542,6 +547,19 @@ export class ProjectBackupsService {
       warnings,
       canRestore: missingFiles.length === 0,
     };
+  }
+
+  /** Default suite of the target project, creating one if the project has none. */
+  private async resolveDefaultTestSuiteId(em: DataSource['manager'], projectId: number): Promise<number> {
+    const repo = em.getRepository(TestSuite);
+    const existing =
+      (await repo.findOne({ where: { projectId, isDefault: true } })) ??
+      (await repo.findOne({ where: { projectId }, order: { position: 'ASC', id: 'ASC' } }));
+    if (existing) return existing.id;
+    const inserted = await em.insert(TestSuite, {
+      name: 'Default TestSuite', description: 'Default test suite', projectId, position: 0, isDefault: true,
+    });
+    return Number(inserted.identifiers[0].id);
   }
 
   private async deleteProjectData(em: DataSource['manager'], projectId: number) {
