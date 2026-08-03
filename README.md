@@ -74,17 +74,6 @@ Default local URLs:
 | Fumadocs | `http://localhost:3006/docs` |
 | Docs via frontend rewrite | `http://localhost:3000/docs` |
 
-## Current Workspace Status
-
-The repository is active but not fully green at the moment:
-
-- `shared/` is the canonical home for cross-workspace domain types; scope enums in backend and frontend must stay in sync.
-- E2E harness scaffolding exists under `e2e/` with `compose.e2e.yml`; browser flows are still being added (smoke spec is currently skipped).
-- `frontend` still has type-export and build-coverage gaps.
-- `frontend` test and lint coverage are incomplete.
-
-These are current repository facts, not intended production-state guarantees.
-
 ## Core Features
 
 - Projects, test suites, and nested folders for organizing Gherkin test cases
@@ -115,6 +104,13 @@ Current auth is split across frontend and backend:
 - `@AllowNewUser()` allows first-time user sync before the local user record exists.
 - `ApiKeyGuard` accepts `X-API-Key` for automation; when valid, JWT validation is skipped.
 - User API keys are managed under `/settings/api-keys` with selected project scopes.
+
+Failed logins are handled in the frontend rather than by the Auth0 SDK default:
+
+- An `onCallback` hook in `frontend/src/lib/auth0.ts` redirects callback errors to `/auth/error`, and restricts the success-path `returnTo` to same-origin paths.
+- `/auth/error` explains the failure (for example `access_denied` when an Auth0 Action rejects an account outside the approved domains) and offers a retry.
+- `/auth/reset` expires the Auth0 session, chunked-session, transaction, and legacy `appSession` cookies, then redirects to `/auth/logout` so the Auth0-side session is dropped and the next login shows a fresh form.
+- `frontend/src/proxy.ts` lets `/auth/*` and `/docs` through without a session; every other path redirects to `/auth/login`.
 
 Authorization on the backend is scope-based:
 

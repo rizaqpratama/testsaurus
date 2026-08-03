@@ -212,4 +212,126 @@ describe('ProjectScopeGuard', () => {
       await expect(guard.canActivate(ctx)).rejects.toThrow(ForbiddenException);
     });
   });
+
+  describe('projectId resolution by entityType', () => {
+    it('resolves projectId from TestRunItem via itemId + entityType', async () => {
+      reflector.get.mockReturnValue({ scopes: [Scope.EXECUTE_TEST_RUNS], entityType: 'TestRunItem' });
+      const ctx = mockContext({ user: regularUser, params: { runId: '26', itemId: '118' } });
+      mockDataSource.getRepository.mockReturnValue({
+        findOne: vi.fn().mockResolvedValue({ testRun: { projectId: 10 } }),
+      });
+      mockUsersService.getUserProjectRoles.mockResolvedValue([
+        { id: 1, name: 'Member', scopes: [Scope.EXECUTE_TEST_RUNS] } as any,
+      ]);
+
+      const result = await guard.canActivate(ctx);
+
+      expect(result).toBe(true);
+      expect(mockUsersService.getUserProjectRoles).toHaveBeenCalledWith(regularUser.id, 10);
+    });
+
+    it('throws ForbiddenException when TestRunItem entityType resolves a project user is not a member of', async () => {
+      reflector.get.mockReturnValue({ scopes: [Scope.EXECUTE_TEST_RUNS], entityType: 'TestRunItem' });
+      const ctx = mockContext({ user: regularUser, params: { runId: '26', itemId: '118' } });
+      mockDataSource.getRepository.mockReturnValue({
+        findOne: vi.fn().mockResolvedValue({ testRun: { projectId: 999 } }),
+      });
+      mockUsersService.getUserProjectRoles.mockResolvedValue([]);
+
+      await expect(guard.canActivate(ctx)).rejects.toThrow(ForbiddenException);
+      expect(mockUsersService.getUserProjectRoles).toHaveBeenCalledWith(regularUser.id, 999);
+    });
+  });
+
+  // The CI-ingest routes (POST /runs/ingest, /runs/ingest/bamboo) carry the run id in the
+  // body (JSON) or the query string (multipart, whose body multer parses after guards run).
+  describe('projectId resolution from runId fallback (ingest routes)', () => {
+    const ingestMeta = { scopes: [Scope.EXECUTE_TEST_RUNS], entityType: 'TestRun' };
+
+    const mockTestRunRepo = (projectId: number | null) => {
+      mockDataSource.getRepository.mockReturnValue({
+        findOne: vi.fn().mockResolvedValue(projectId === null ? null : { projectId }),
+      });
+    };
+
+    beforeEach(() => {
+      reflector.get.mockReturnValue(ingestMeta);
+    });
+
+    it('resolves the project from body.runId when no param matches (JSON ingest)', async () => {
+      mockTestRunRepo(10);
+      mockUsersService.getUserProjectRoles.mockResolvedValue([
+        { id: 1, name: 'Tester', scopes: [Scope.EXECUTE_TEST_RUNS] } as any,
+      ]);
+      const ctx = mockContext({ user: regularUser, params: {}, body: { runId: 7 } });
+
+      await expect(guard.canActivate(ctx)).resolves.toBe(true);
+      expect(mockUsersService.getUserProjectRoles).toHaveBeenCalledWith(regularUser.id, 10);
+    });
+
+    it('resolves the project from query.runId when the body is empty (multipart ingest)', async () => {
+      mockTestRunRepo(10);
+      mockUsersService.getUserProjectRoles.mockResolvedValue([
+        { id: 1, name: 'Tester', scopes: [Scope.EXECUTE_TEST_RUNS] } as any,
+      ]);
+      const ctx = mockContext({ user: regularUser, params: {}, body: {}, query: { runId: '7' } });
+
+      await expect(guard.canActivate(ctx)).resolves.toBe(true);
+      expect(mockUsersService.getUserProjectRoles).toHaveBeenCalledWith(regularUser.id, 10);
+    });
+
+    it('throws ForbiddenException when the API key lacks EXECUTE_TEST_RUNS', async () => {
+      mockTestRunRepo(10);
+      const ctx = mockContext({
+        [API_KEY_AUTH_FLAG]: true,
+        [API_KEY_REQUEST_KEY]: { scopes: [Scope.READ_TEST_CASES], projectIds: null },
+        user: regularUser,
+        params: {},
+        body: { runId: 7 },
+      });
+
+      await expect(guard.canActivate(ctx)).rejects.toThrow(ForbiddenException);
+    });
+
+    it("throws ForbiddenException when the key's projectIds allowlist excludes the run's project", async () => {
+      mockTestRunRepo(10);
+      const ctx = mockContext({
+        [API_KEY_AUTH_FLAG]: true,
+        [API_KEY_REQUEST_KEY]: { scopes: [Scope.EXECUTE_TEST_RUNS], projectIds: [99] },
+        user: regularUser,
+        params: {},
+        body: { runId: 7 },
+      });
+
+      await expect(guard.canActivate(ctx)).rejects.toThrow(ForbiddenException);
+    });
+
+    it('throws ForbiddenException when runId matches no run', async () => {
+      mockTestRunRepo(null);
+      const ctx = mockContext({ user: superAdminUser, params: {}, body: { runId: 12345 } });
+
+      await expect(guard.canActivate(ctx)).rejects.toThrow('Cannot resolve project');
+    });
+
+    it('fails closed when runId is absent (multipart without the ?runId= query param)', async () => {
+      const ctx = mockContext({ user: superAdminUser, params: {}, body: {}, query: {} });
+
+      await expect(guard.canActivate(ctx)).rejects.toThrow('Cannot resolve project');
+    });
+
+    it('fails closed for a repeated ?runId= query param (array)', async () => {
+      const ctx = mockContext({ user: superAdminUser, params: {}, body: {}, query: { runId: ['1', '2'] } });
+
+      await expect(guard.canActivate(ctx)).rejects.toThrow('Cannot resolve project');
+    });
+
+    it('does not consult the runId fallback when a param already resolves the project', async () => {
+      const findOne = vi.fn().mockResolvedValue({ projectId: 999 });
+      mockDataSource.getRepository.mockReturnValue({ findOne });
+      const ctx = mockContext({ user: superAdminUser, params: { projectId: '10' }, body: { runId: 7 } });
+
+      await expect(guard.canActivate(ctx)).resolves.toBe(true);
+      expect(findOne).not.toHaveBeenCalled();
+    });
+  });
 });

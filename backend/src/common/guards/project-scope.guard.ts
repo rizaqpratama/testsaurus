@@ -89,6 +89,13 @@ export class ProjectScopeGuard implements CanActivate {
       return Number(entityId);
     }
 
+    // Ingest-style routes carry the run id in the body (JSON) or the query string
+    // (multipart uploads, whose body is parsed by FileInterceptor — i.e. after guards).
+    const runId = req.body?.runId ?? req.query?.runId;
+    if (runId != null && typeof runId !== 'object' && meta.entityType) {
+      return this.resolveByEntityType(Number(runId), meta.entityType);
+    }
+
     return null;
   }
 

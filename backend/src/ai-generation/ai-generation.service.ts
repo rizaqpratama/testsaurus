@@ -44,8 +44,8 @@ export class AiGenerationService implements OnModuleInit {
       resolveLlm: async (state: GenerationState) => {
         const resolved = await this.llmModelCards.resolveForGeneration(state.actorUserId, state.modelCardId);
         return resolved.useFallbackGemini
-          ? this.llmFactory.createFallbackGemini()
-          : this.llmFactory.createChatModel(resolved.card!, state.actorUserId);
+          ? this.llmFactory.createFallbackGemini({ reasoningEffort: 'medium' })
+          : this.llmFactory.createChatModel(resolved.card!, state.actorUserId, { reasoningEffort: 'medium' });
       },
     };
     this.generationGraph = buildGenerationGraph(graphServices);
@@ -163,8 +163,8 @@ Return ONLY the plain-text guidelines with no markdown fences, no introduction, 
     try {
       const resolved = await this.llmModelCards.resolveForGeneration(userId, modelCardId);
       const llm = resolved.useFallbackGemini
-        ? this.llmFactory.createFallbackGemini()
-        : this.llmFactory.createChatModel(resolved.card!, userId);
+        ? this.llmFactory.createFallbackGemini({ reasoningEffort: 'medium' })
+        : this.llmFactory.createChatModel(resolved.card!, userId, { reasoningEffort: 'medium' });
       // Prevent nested suggestion model output from leaking into outer chat stream callbacks.
       const response = await llm.invoke(systemPrompt, { callbacks: [] });
       return typeof response.content === 'string' ? response.content : '';

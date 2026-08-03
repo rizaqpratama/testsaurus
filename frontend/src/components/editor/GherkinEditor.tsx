@@ -91,16 +91,38 @@ export default function GherkinEditor({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [readOnly]);
 
-  // Sync external value changes (e.g. loading from API)
+  // Sync external value changes (e.g. loading from API or a programmatic
+  // rewrite from the parent, such as TestCaseForm's Examples-column rename).
+  // We preserve the cursor on a line/column basis so the user's caret stays
+  // in the same cell even when characters earlier in the file are rewritten.
   useEffect(() => {
     const view = viewRef.current;
     if (!view) return;
     const current = view.state.doc.toString();
-    if (current !== value) {
-      view.dispatch({
-        changes: { from: 0, to: current.length, insert: value },
-      });
+    if (current === value) return;
+
+    const headPos = view.state.selection?.main?.head ?? 0;
+    const lineInfo = view.state.doc.lineAt?.(headPos);
+    const lineNo = lineInfo?.number ?? 1;
+    const col = lineInfo ? headPos - lineInfo.from : 0;
+
+    // Compute the equivalent position inside the new value. Renames only
+    // modify characters within existing lines, so a line/column walk over
+    // the new value is correct without needing CodeMirror's mapping API.
+    const newLines = value.split('\n');
+    const clampedLineIdx = Math.min(Math.max(lineNo, 1) - 1, newLines.length - 1);
+    let targetPos = 0;
+    for (let i = 0; i < clampedLineIdx; i++) {
+      targetPos += newLines[i].length + 1; // +1 for '\n'
     }
+    const targetLineLen = newLines[clampedLineIdx]?.length ?? 0;
+    targetPos += Math.min(col, targetLineLen);
+
+    view.dispatch({
+      changes: { from: 0, to: current.length, insert: value },
+      selection: { anchor: targetPos, head: targetPos },
+      scrollIntoView: false,
+    });
   }, [value]);
 
   return (

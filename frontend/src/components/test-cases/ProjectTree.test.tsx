@@ -3,22 +3,23 @@ import { render, screen, cleanup, fireEvent, waitFor } from '@testing-library/re
 import ProjectTree from './ProjectTree';
 import type { Folder, TestCase } from '@/types';
 
-// Mock next/navigation
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ push: vi.fn() }),
 }));
 
-const { mockDelete, mockListByFolder, mockCreate, mockUpdate } = vi.hoisted(() => ({
+const { mockDelete, mockListByFolder, mockCreate, mockUpdate, mockSearch } = vi.hoisted(() => ({
   mockDelete: vi.fn(),
   mockListByFolder: vi.fn(),
   mockCreate: vi.fn(),
   mockUpdate: vi.fn(),
+  mockSearch: vi.fn(),
 }));
 
-const { mockFolderCreate, mockFolderDelete, mockFolderUpdate } = vi.hoisted(() => ({
+const { mockFolderCreate, mockFolderDelete, mockFolderUpdate, mockGetTestCaseCounts } = vi.hoisted(() => ({
   mockFolderCreate: vi.fn(),
   mockFolderDelete: vi.fn(),
   mockFolderUpdate: vi.fn(),
+  mockGetTestCaseCounts: vi.fn(),
 }));
 
 const { mockListByProject, mockTagCreate } = vi.hoisted(() => ({
@@ -32,6 +33,7 @@ vi.mock('@/lib/api/test-cases', () => ({
     listByFolder: mockListByFolder,
     create: mockCreate,
     update: mockUpdate,
+    search: mockSearch,
   },
 }));
 
@@ -40,6 +42,7 @@ vi.mock('@/lib/api/folders', () => ({
     create: mockFolderCreate,
     delete: mockFolderDelete,
     update: mockFolderUpdate,
+    getTestCaseCounts: mockGetTestCaseCounts,
   },
 }));
 
@@ -82,24 +85,22 @@ const mockFolders: Folder[] = [
   },
 ];
 
-const mockTestCases: TestCase[] = [
-  {
-    id: 1,
-    title: 'Login Test',
-    status: 'active',
-    priority: 'high',
-    automationTestCoverage: 'auto',
-    folderId: 1,
-    tags: [{ id: 1, name: 'smoke', color: '#1f8a65', projectId: 1 }],
-    updatedAt: '2024-01-15T10:00:00Z',
-    content: '',
-    metadata: [],
-    isEmbedded: false,
-    createdAt: '2024-01-15T10:00:00Z',
-    projectId: 1,
-    refId: 'TC-001',
-  },
-];
+const mockTestCase: TestCase = {
+  id: 1,
+  title: 'Login Test',
+  status: 'active',
+  priority: 'high',
+  automationTestCoverage: 'auto',
+  folderId: 1,
+  tags: [{ id: 1, name: 'smoke', color: '#1f8a65', projectId: 1 }],
+  updatedAt: '2024-01-15T10:00:00Z',
+  content: '',
+  metadata: [],
+  isEmbedded: false,
+  createdAt: '2024-01-15T10:00:00Z',
+  projectId: 1,
+  refId: 'TC-001',
+};
 
 describe('ProjectTree', () => {
   const mockOnRefresh = vi.fn();
@@ -108,129 +109,94 @@ describe('ProjectTree', () => {
     vi.clearAllMocks();
     mockListByProject.mockResolvedValue({ data: [] });
     mockListByFolder.mockResolvedValue({ data: [] });
+    mockGetTestCaseCounts.mockResolvedValue({ data: {} });
+    mockSearch.mockResolvedValue({ data: [] });
   });
 
   afterEach(cleanup);
 
-  it('renders folder tree header', () => {
-    render(
-      <ProjectTree
-        folders={mockFolders}
-        testCases={mockTestCases}
-        projectId={1}
-        onRefresh={mockOnRefresh}
-      />
-    );
+  it('renders folder tree header', async () => {
+    render(<ProjectTree folders={mockFolders} counts={{ 1: 1 }} projectId={1} onRefresh={mockOnRefresh} />);
     expect(screen.getAllByText('Folders')[0]).toBeTruthy();
+    await waitFor(() => expect(mockListByFolder).toHaveBeenCalledWith(1, { limit: 1000 }));
   });
 
   it('renders folders', () => {
-    render(
-      <ProjectTree
-        folders={mockFolders}
-        testCases={mockTestCases}
-        projectId={1}
-        onRefresh={mockOnRefresh}
-      />
-    );
+    render(<ProjectTree folders={mockFolders} counts={{ 1: 1 }} projectId={1} onRefresh={mockOnRefresh} />);
     expect(screen.getByText('Auth')).toBeTruthy();
   });
 
-  it('renders test cases in folders', () => {
-    render(
-      <ProjectTree
-        folders={mockFolders}
-        testCases={mockTestCases}
-        projectId={1}
-        onRefresh={mockOnRefresh}
-      />
-    );
-    expect(screen.getByText('Login Test')).toBeTruthy();
+  it('lazily loads and renders test cases when a depth-0 folder auto-expands', async () => {
+    mockListByFolder.mockResolvedValue({ data: [mockTestCase] });
+    render(<ProjectTree folders={mockFolders} counts={{ 1: 1 }} projectId={1} onRefresh={mockOnRefresh} />);
+
+    expect(mockListByFolder).toHaveBeenCalledWith(1, { limit: 1000 });
+    await waitFor(() => expect(screen.getByText('Login Test')).toBeTruthy());
+  });
+
+  it('does not re-fetch a folder that is already loaded when it is re-expanded', async () => {
+    mockListByFolder.mockResolvedValue({ data: [mockTestCase] });
+    render(<ProjectTree folders={mockFolders} counts={{ 1: 1 }} projectId={1} onRefresh={mockOnRefresh} />);
+    await waitFor(() => expect(screen.getByText('Login Test')).toBeTruthy());
+    expect(mockListByFolder).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(screen.getByText('Auth'));
+    fireEvent.click(screen.getByText('Auth'));
+
+    await waitFor(() => expect(screen.getByText('Login Test')).toBeTruthy());
+    expect(mockListByFolder).toHaveBeenCalledTimes(1);
+  });
+
+  it('shows a retry option when a folder fails to load, and reloads on retry', async () => {
+    mockListByFolder
+      .mockRejectedValueOnce(new Error('network error'))
+      .mockResolvedValueOnce({ data: [mockTestCase] });
+
+    render(<ProjectTree folders={mockFolders} counts={{ 1: 1 }} projectId={1} onRefresh={mockOnRefresh} />);
+
+    await waitFor(() => expect(screen.getByText('Retry')).toBeTruthy());
+    fireEvent.click(screen.getByText('Retry'));
+
+    await waitFor(() => expect(screen.getByText('Login Test')).toBeTruthy());
+    expect(mockListByFolder).toHaveBeenCalledTimes(2);
   });
 
   it('shows empty state when no folders', () => {
-    render(
-      <ProjectTree
-        folders={[]}
-        testCases={[]}
-        projectId={1}
-        onRefresh={mockOnRefresh}
-      />
-    );
+    render(<ProjectTree folders={[]} counts={{}} projectId={1} onRefresh={mockOnRefresh} />);
     expect(screen.getByText('No folders yet')).toBeTruthy();
   });
 
   it('has New Folder button', () => {
-    render(
-      <ProjectTree
-        folders={mockFolders}
-        testCases={mockTestCases}
-        projectId={1}
-        onRefresh={mockOnRefresh}
-      />
-    );
+    render(<ProjectTree folders={mockFolders} counts={{ 1: 1 }} projectId={1} onRefresh={mockOnRefresh} />);
     expect(screen.getAllByText('New Folder')[0]).toBeTruthy();
   });
 
   it('has Generate button', () => {
-    render(
-      <ProjectTree
-        folders={mockFolders}
-        testCases={mockTestCases}
-        projectId={1}
-        onRefresh={mockOnRefresh}
-      />
-    );
+    render(<ProjectTree folders={mockFolders} counts={{ 1: 1 }} projectId={1} onRefresh={mockOnRefresh} />);
     expect(screen.getAllByText('Generate')[0]).toBeTruthy();
   });
 
-  it('shows test case refId', () => {
-    render(
-      <ProjectTree
-        folders={mockFolders}
-        testCases={mockTestCases}
-        projectId={1}
-        onRefresh={mockOnRefresh}
-      />
-    );
-    expect(screen.getByText('TC-001')).toBeTruthy();
+  it('shows test case refId', async () => {
+    mockListByFolder.mockResolvedValue({ data: [mockTestCase] });
+    render(<ProjectTree folders={mockFolders} counts={{ 1: 1 }} projectId={1} onRefresh={mockOnRefresh} />);
+    await waitFor(() => expect(screen.getByText('TC-001')).toBeTruthy());
   });
 
   it('opens root folder form from New Folder', () => {
-    render(
-      <ProjectTree
-        folders={mockFolders}
-        testCases={mockTestCases}
-        projectId={1}
-        onRefresh={mockOnRefresh}
-      />
-    );
+    render(<ProjectTree folders={mockFolders} counts={{ 1: 1 }} projectId={1} onRefresh={mockOnRefresh} />);
     fireEvent.click(screen.getAllByText('New Folder')[0]);
     expect(screen.getByTestId('folder-form')).toBeTruthy();
   });
 
   it('opens generate modal from Generate button', () => {
-    render(
-      <ProjectTree
-        folders={mockFolders}
-        testCases={mockTestCases}
-        projectId={1}
-        onRefresh={mockOnRefresh}
-      />
-    );
+    render(<ProjectTree folders={mockFolders} counts={{ 1: 1 }} projectId={1} onRefresh={mockOnRefresh} />);
     fireEvent.click(screen.getAllByText('Generate')[0]);
     expect(screen.getByTestId('generate-modal')).toBeTruthy();
   });
 
-  it('shows and clears selection bar when selecting a folder with no test cases', () => {
-    render(
-      <ProjectTree
-        folders={mockFolders}
-        testCases={[]}
-        projectId={1}
-        onRefresh={mockOnRefresh}
-      />
-    );
+  it('shows and clears selection bar when selecting a folder with no test cases', async () => {
+    render(<ProjectTree folders={mockFolders} counts={{ 1: 0 }} projectId={1} onRefresh={mockOnRefresh} />);
+    await waitFor(() => expect(mockListByFolder).toHaveBeenCalled());
 
     const selectButtons = screen.getAllByRole('button', { name: 'Select' });
     fireEvent.click(selectButtons[0]);
@@ -241,28 +207,16 @@ describe('ProjectTree', () => {
   });
 
   it('calls refresh when root folder form succeeds', () => {
-    render(
-      <ProjectTree
-        folders={mockFolders}
-        testCases={mockTestCases}
-        projectId={1}
-        onRefresh={mockOnRefresh}
-      />
-    );
+    render(<ProjectTree folders={mockFolders} counts={{ 1: 1 }} projectId={1} onRefresh={mockOnRefresh} />);
     fireEvent.click(screen.getAllByText('New Folder')[0]);
     fireEvent.click(screen.getByRole('button', { name: 'Create Folder' }));
     expect(mockOnRefresh).toHaveBeenCalled();
   });
 
-  it('selecting a folder selects its branch and enables coverage action', () => {
-    render(
-      <ProjectTree
-        folders={mockFolders}
-        testCases={mockTestCases}
-        projectId={1}
-        onRefresh={mockOnRefresh}
-      />
-    );
+  it('selecting a folder selects its branch and enables coverage action', async () => {
+    mockListByFolder.mockResolvedValue({ data: [mockTestCase] });
+    render(<ProjectTree folders={mockFolders} counts={{ 1: 1 }} projectId={1} onRefresh={mockOnRefresh} />);
+    await waitFor(() => expect(screen.getByText('Login Test')).toBeTruthy());
 
     fireEvent.click(screen.getAllByRole('button', { name: 'Select' })[0]);
     expect(screen.getByRole('button', { name: 'Coverage…' }).hasAttribute('disabled')).toBe(false);
@@ -297,14 +251,7 @@ describe('ProjectTree', () => {
 
     mockFolderDelete.mockResolvedValue(undefined);
 
-    render(
-      <ProjectTree
-        folders={nestedFolders}
-        testCases={[]}
-        projectId={1}
-        onRefresh={mockOnRefresh}
-      />
-    );
+    render(<ProjectTree folders={nestedFolders} counts={{}} projectId={1} onRefresh={mockOnRefresh} />);
 
     fireEvent.click(screen.getAllByRole('button', { name: 'Select' })[0]);
     fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
@@ -317,18 +264,112 @@ describe('ProjectTree', () => {
     });
   });
 
-  it('enables coverage action when test case is selected', () => {
-    render(
-      <ProjectTree
-        folders={mockFolders}
-        testCases={mockTestCases}
-        projectId={1}
-        onRefresh={mockOnRefresh}
-      />
-    );
+  it('enables coverage action when test case is selected', async () => {
+    mockListByFolder.mockResolvedValue({ data: [mockTestCase] });
+    render(<ProjectTree folders={mockFolders} counts={{ 1: 1 }} projectId={1} onRefresh={mockOnRefresh} />);
+    await waitFor(() => expect(screen.getByText('Login Test')).toBeTruthy());
 
     const selectButtons = screen.getAllByRole('button', { name: 'Select' });
     fireEvent.click(selectButtons[1]);
     expect(screen.getByRole('button', { name: 'Coverage…' }).hasAttribute('disabled')).toBe(false);
+  });
+
+  it('select-all only selects test cases from folders that are already loaded', async () => {
+    const nestedFolders: Folder[] = [
+      {
+        id: 1,
+        name: 'Auth',
+        projectId: 1,
+        testSuiteId: 1,
+        parentId: null,
+        position: 0,
+        children: [
+          {
+            id: 2,
+            name: 'Login',
+            projectId: 1,
+            testSuiteId: 1,
+            parentId: 1,
+            position: 0,
+            children: [],
+            createdAt: '2024-01-15T10:00:00Z',
+            updatedAt: '2024-01-15T10:00:00Z',
+          },
+        ],
+        createdAt: '2024-01-15T10:00:00Z',
+        updatedAt: '2024-01-15T10:00:00Z',
+      },
+    ];
+    const rootTestCase: TestCase = { ...mockTestCase, id: 1, folderId: 1 };
+    const nestedTestCase: TestCase = { ...mockTestCase, id: 2, title: 'Nested test', folderId: 2 };
+    mockListByFolder.mockImplementation((folderId: number) =>
+      Promise.resolve({ data: folderId === 1 ? [rootTestCase] : [nestedTestCase] }),
+    );
+
+    render(<ProjectTree folders={nestedFolders} counts={{ 1: 1, 2: 1 }} projectId={1} onRefresh={mockOnRefresh} />);
+
+    // Only the depth-0 "Auth" folder auto-expands and loads; "Login" (depth 1) stays collapsed.
+    await waitFor(() => expect(screen.getByText('Login Test')).toBeTruthy());
+    expect(mockListByFolder).toHaveBeenCalledTimes(1);
+    expect(mockListByFolder).toHaveBeenCalledWith(1, { limit: 1000 });
+
+    // Buttons in DOM order: [0] Auth folder checkbox, [1] Login folder checkbox, [2] Login Test tc checkbox.
+    fireEvent.click(screen.getAllByRole('button', { name: 'Select' })[2]);
+    fireEvent.click(screen.getByText('Select all shown'));
+
+    expect(screen.getByText(/1 test case selected/i)).toBeTruthy();
+  });
+
+  it('search surfaces a matching test case in a folder that was never expanded', async () => {
+    const collapsedChildFolder: Folder = {
+      id: 2,
+      name: 'Login',
+      projectId: 1,
+      testSuiteId: 1,
+      parentId: 1,
+      position: 0,
+      children: [],
+      createdAt: '2024-01-15T10:00:00Z',
+      updatedAt: '2024-01-15T10:00:00Z',
+    };
+    const nestedFolders: Folder[] = [{ ...mockFolders[0], children: [collapsedChildFolder] }];
+    const matchInCollapsedFolder: TestCase = { ...mockTestCase, id: 99, title: 'Reset password', folderId: 2 };
+    mockListByFolder.mockResolvedValue({ data: [] });
+    mockSearch.mockResolvedValue({ data: [matchInCollapsedFolder] });
+
+    render(<ProjectTree folders={nestedFolders} counts={{ 1: 0, 2: 1 }} projectId={1} onRefresh={mockOnRefresh} />);
+
+    fireEvent.change(screen.getByPlaceholderText('Search test cases…'), { target: { value: 'reset' } });
+
+    await waitFor(() => expect(mockSearch).toHaveBeenCalledWith({ projectId: 1, q: 'reset', limit: 100 }));
+    await waitFor(() => expect(screen.getByText('Reset password')).toBeTruthy());
+  });
+
+  it('notifies onCountsChanged with updated counts when a test case is deleted', async () => {
+    mockListByFolder.mockResolvedValue({ data: [mockTestCase] });
+    mockDelete.mockResolvedValue(undefined);
+    mockGetTestCaseCounts.mockResolvedValue({ data: { 1: 0 } });
+    const onCountsChanged = vi.fn();
+
+    render(
+      <ProjectTree
+        folders={mockFolders}
+        counts={{ 1: 1 }}
+        projectId={1}
+        onRefresh={mockOnRefresh}
+        onCountsChanged={onCountsChanged}
+      />,
+    );
+
+    await waitFor(() => expect(screen.getByText('Login Test')).toBeTruthy());
+    // Initial seed from the `counts` prop is pushed up immediately.
+    expect(onCountsChanged).toHaveBeenCalledWith({ 1: 1 });
+
+    fireEvent.click(screen.getByTitle('Delete test case'));
+    fireEvent.click(screen.getByTestId('confirm-dialog-confirm'));
+
+    await waitFor(() => expect(mockDelete).toHaveBeenCalledWith(1));
+    // After the test-case-only delete, the hook's refreshed counts must reach the page callback too.
+    await waitFor(() => expect(onCountsChanged).toHaveBeenCalledWith({ 1: 0 }));
   });
 });

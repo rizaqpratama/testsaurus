@@ -33,6 +33,12 @@ export class FoldersController {
     return this.service.findTree(projectId, suiteId);
   }
 
+  @Get('test-case-counts')
+  @RequireScope(Scope.READ_FOLDERS)
+  getTestCaseCounts(@Param('projectId', ParseIntPipe) projectId: number) {
+    return this.service.getTestCaseCountsByFolder(projectId);
+  }
+
   @Get(':id')
   @RequireScope(Scope.READ_FOLDERS)
   findOne(

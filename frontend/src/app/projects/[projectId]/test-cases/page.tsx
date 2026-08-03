@@ -5,10 +5,9 @@ import { Plus } from 'lucide-react';
 import { useParams } from 'next/navigation';
 import Link from 'next/link';
 import { foldersApi } from '@/lib/api/folders';
-import { testCasesApi } from '@/lib/api/test-cases';
 import { testSuitesApi } from '@/lib/api/test-suites';
 import { useAppStore } from '@/store';
-import type { Folder, TestCase } from '@/types';
+import type { Folder } from '@/types';
 import ProjectTree from '@/components/test-cases/ProjectTree';
 import Button from '@/components/ui/Button';
 import Spinner from '@/components/ui/Spinner';
@@ -19,7 +18,7 @@ export default function TestCasesPage() {
   const { selectedTestSuiteIds } = useAppStore();
 
   const [folders, setFolders] = useState<Folder[]>([]);
-  const [testCases, setTestCases] = useState<TestCase[]>([]);
+  const [counts, setCounts] = useState<Record<number, number>>({});
   const [loading, setLoading] = useState(true);
 
   const load = async () => {
@@ -33,10 +32,10 @@ export default function TestCasesPage() {
     }
     Promise.all([
       foldersApi.getTree(projectId, suiteId),
-      testCasesApi.listByProject(projectId, { limit: 1000 }),
-    ]).then(([foldersRes, tcRes]) => {
+      foldersApi.getTestCaseCounts(projectId),
+    ]).then(([foldersRes, countsRes]) => {
       setFolders(foldersRes.data);
-      setTestCases(tcRes.data);
+      setCounts(countsRes.data);
       setLoading(false);
     });
   };
@@ -46,6 +45,7 @@ export default function TestCasesPage() {
   }, [projectId, selectedTestSuiteIds]);
 
   const suiteId = selectedTestSuiteIds[projectId];
+  const totalTestCases = Object.values(counts).reduce((sum, n) => sum + n, 0);
 
   return (
     <div className="mx-auto flex max-w-6xl flex-col gap-6 px-6 py-8">
@@ -54,7 +54,7 @@ export default function TestCasesPage() {
           <h1 className="text-lg font-semibold text-[var(--foreground)]">Test Cases</h1>
           {!loading && (
             <p className="text-sm text-[var(--muted-foreground)]">
-              {testCases.length} test case{testCases.length !== 1 ? 's' : ''} across{' '}
+              {totalTestCases} test case{totalTestCases !== 1 ? 's' : ''} across{' '}
               {folders.length} folder{folders.length !== 1 ? 's' : ''}
             </p>
           )}
@@ -78,7 +78,14 @@ export default function TestCasesPage() {
             <Spinner />
           </div>
         ) : (
-          <ProjectTree folders={folders} testCases={testCases} projectId={projectId} testSuiteId={suiteId} onRefresh={load} />
+          <ProjectTree
+            folders={folders}
+            counts={counts}
+            projectId={projectId}
+            testSuiteId={suiteId}
+            onRefresh={load}
+            onCountsChanged={setCounts}
+          />
         )}
       </div>
     </div>

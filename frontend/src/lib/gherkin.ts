@@ -24,6 +24,133 @@ export function parseSteps(content: string): string[] {
     .filter((line) => /^\s*(Given|When|Then|And|But)\s+/i.test(line));
 }
 
+/**
+ * Returns the title of the first Scenario / Scenario Outline / Example block
+ * in `content`, regardless of whether the content is a full Feature file or a
+ * scenario-only snippet (the typical shape for a test case).
+ *
+ * Returns an empty string when no scenario is present.
+ */
+export function extractFirstScenarioTitle(content: string): string {
+  const match = content.match(
+    /^\s*(?:Scenario Outline Template|Scenario Outline|Scenario|Example)\s*:\s*(.*)$/im,
+  );
+  return match ? match[1].trim() : '';
+}
+
+/**
+ * Returns the column header names of the FIRST `Examples:` block in
+ * `content`. Returns `null` when there is no `Examples:` block, and `[]`
+ * when an `Examples:` keyword exists but no header row has been typed yet.
+ */
+export function extractExamplesHeaders(content: string): string[] | null {
+  const lines = content.split('\n');
+  const examplesIdx = lines.findIndex((l) => /^\s*Examples\s*:/i.test(l));
+  if (examplesIdx === -1) return null;
+
+  const parseRow = (line: string) =>
+    line.split('|').slice(1, -1).map((cell) => cell.trim());
+
+  const tableLines = lines
+    .slice(examplesIdx + 1)
+    .filter((l) => l.trim().startsWith('|'));
+
+  if (tableLines.length === 0) return [];
+  return parseRow(tableLines[0]);
+}
+
+/**
+ * Compares two Examples column header arrays position-by-position and
+ * returns the rename pairs `[oldName, newName]` for cells where the names
+ * differ at the same index. Inserts and deletes (size mismatch) are
+ * ignored.
+ */
+export function diffExamplesHeaders(
+  oldHeaders: string[],
+  newHeaders: string[],
+): Array<[string, string]> {
+  const renames: Array<[string, string]> = [];
+  const maxLen = Math.max(oldHeaders.length, newHeaders.length);
+  for (let i = 0; i < maxLen; i++) {
+    const oldName = oldHeaders[i];
+    const newName = newHeaders[i];
+    if (oldName && newName && oldName !== newName) {
+      renames.push([oldName, newName]);
+    }
+  }
+  return renames;
+}
+
+/**
+ * Renames a column in the first `Examples:` table of a Scenario Outline and
+ * propagates the new name to every `<oldName>` placeholder usage in the
+ * content (scenario outline title, scenario title, and step lines).
+ *
+ * Behaviour:
+ *  - The matching header cell in the first `Examples:` table is rewritten
+ *    from `oldName` to `newName` (formatting of that table row is normalised
+ *    to `| name | name |`). When the user has already typed `newName` in
+ *    place of `oldName`, the header is left as-is.
+ *  - Every `<oldName>` placeholder in the file is replaced with `<newName>`.
+ *  - The placeholder rename is SKIPPED when `<newName>` already exists in
+ *    the file, to avoid creating colliding placeholders that would both be
+ *    substituted with the same row value.
+ *  - The original `content` is returned unchanged when `oldName` is empty,
+ *    `oldName === newName`, no `Examples:` block exists, or both the header
+ *    cell and the placeholder usage are absent.
+ */
+export function renameExampleColumn(
+  content: string,
+  oldName: string,
+  newName: string,
+): string {
+  if (!oldName || oldName === newName) return content;
+
+  // 1. Propagate placeholder rename everywhere first. The form passes the
+  //    CURRENT (already-typed) content, so the new header may already say
+  //    `newName`; the placeholder rename must still run regardless.
+  let updated = content;
+  const hasPlaceholder = content.includes(`<${oldName}>`);
+  const hasCollision = content.includes(`<${newName}>`);
+  if (hasPlaceholder && !hasCollision) {
+    updated = updated.replaceAll(`<${oldName}>`, `<${newName}>`);
+  }
+
+  // 2. Rewrite the matching header cell, if `oldName` is still in there.
+  //    We skip this step when the header already has `newName` because the
+  //    user has already typed it (typing-character-by-character case).
+  const lines = updated.split('\n');
+  const examplesIdx = lines.findIndex((l) => /^\s*Examples\s*:/i.test(l));
+  if (examplesIdx === -1) return updated;
+
+  let headerLineIdx = -1;
+  for (let i = examplesIdx + 1; i < lines.length; i++) {
+    if (/^\s*\|/.test(lines[i])) {
+      headerLineIdx = i;
+      break;
+    }
+  }
+  if (headerLineIdx === -1) return updated;
+  const headerLine = lines[headerLineIdx];
+
+  const cells = headerLine.split('|').slice(1, -1).map((c) => c.trim());
+  const oldIdx = cells.indexOf(oldName);
+  if (oldIdx === -1) return updated;
+
+  const newCells = [...cells];
+  newCells[oldIdx] = newName;
+  const indent = (headerLine.match(/^(\s*)/)?.[1]) ?? '';
+  const newHeaderLine = indent + '|' + newCells.map((c) => ` ${c} `).join('|') + '|';
+
+  if (newHeaderLine !== headerLine) {
+    // Replace the exact original line so we don't accidentally match the
+    // identically-formatted line elsewhere in the file.
+    updated = updated.replace(headerLine, newHeaderLine);
+  }
+
+  return updated;
+}
+
 export interface ParsedScenario {
   title: string;
   content: string;
@@ -384,4 +511,122 @@ export function injectTagsIntoContent(content: string, tags: Tag[]): string {
 
   lines.splice(scenarioIdx, 0, tagLine);
   return lines.join('\n');
+}
+
+export interface OutlineRowExecutionStatus {
+  row: number;
+  status: string;
+}
+
+export interface ExpandedExecutionSummary {
+  total: number;
+  executed: number;
+  counts: Record<string, number>;
+}
+
+function readSnapshotContent(snapshotSteps: unknown): string {
+  if (!snapshotSteps) return '';
+  if (typeof snapshotSteps === 'string') return snapshotSteps;
+  if (typeof snapshotSteps === 'object') {
+    const candidate = snapshotSteps as { rawContent?: unknown };
+    if (typeof candidate.rawContent === 'string') return candidate.rawContent;
+  }
+  return '';
+}
+
+/**
+ * Returns the effective number of scenarios a single item contributes
+ * (1 for a regular Scenario, N for a Scenario Outline with N Examples rows).
+ * Mirrors the backend `countExpandedScenarios` helper.
+ */
+export function expandItemScenarioCount(snapshotSteps: unknown): number {
+  const content = readSnapshotContent(snapshotSteps);
+  if (!content) return 1;
+  const compiled = compileScenarioOutline(content);
+  return compiled && compiled.length > 0 ? compiled.length : 1;
+}
+
+export interface ItemStepStatus {
+  index: number;
+  status: string;
+  outlineRow?: number;
+}
+
+/**
+ * Derives the status for a single Examples row from an item's data.
+ *  - First, consult `outlineExecutionStatuses[rowIdx]`.
+ *  - Fall back to deriving from `stepStatuses` for that row (set by the
+ *    per-step buttons) so the per-step flow also feeds the aggregate.
+ *  - Default to the item-level `executionStatus` (list-view legacy fallback).
+ */
+export function deriveItemRowStatus(
+  item: {
+    executionStatus: string;
+    outlineExecutionStatuses?: OutlineRowExecutionStatus[] | null;
+    stepStatuses?: ItemStepStatus[] | string | null;
+  },
+  rowIdx: number,
+): string {
+  const rowEntry = item.outlineExecutionStatuses?.find((e) => e.row === rowIdx);
+  if (rowEntry) return rowEntry.status;
+
+  let parsed: ItemStepStatus[] = [];
+  if (Array.isArray(item.stepStatuses)) {
+    parsed = item.stepStatuses;
+  } else if (typeof item.stepStatuses === 'string') {
+    try { parsed = JSON.parse(item.stepStatuses) as ItemStepStatus[]; } catch { parsed = []; }
+  }
+  const rowStepEntries = parsed.filter((s) => s.outlineRow === rowIdx);
+  if (rowStepEntries.length > 0) {
+    const hasFailed = rowStepEntries.some((s) => s.status === 'failed');
+    if (hasFailed) return 'failed';
+    const allPassed = rowStepEntries.every((s) => s.status === 'passed');
+    if (allPassed) return 'passed';
+    const allSkipped = rowStepEntries.every((s) => s.status === 'skipped');
+    if (allSkipped) return 'skipped';
+    const allPassedOrSkipped = rowStepEntries.every(
+      (s) => s.status === 'passed' || s.status === 'skipped',
+    );
+    if (allPassedOrSkipped) return 'passed';
+    const hasAnyTouched = rowStepEntries.some((s) => s.status !== 'not_executed');
+    if (hasAnyTouched) return 'in_progress';
+  }
+  return item.executionStatus;
+}
+
+/**
+ * Sums execution status counts across test-run items, treating each item
+ * as contributing `expandItemScenarioCount(item.snapshotSteps)` scenarios.
+ * For Scenario Outline items, every Examples row is counted individually —
+ * the row status is derived from `outlineExecutionStatuses` first, then
+ * from the per-step `stepStatuses` for that row, then from the item-level
+ * `executionStatus`. This matches the backend `computeExecutionSummary` so
+ * totals agree on both sides (a Scenario Outline with 4 Examples rows
+ * counts as 4 scenarios, regardless of whether the user changed status
+ * via the per-row dropdown or via per-step buttons).
+ */
+export function summarizeItemsExpanded(
+  items: Array<{
+    executionStatus: string;
+    snapshotSteps?: unknown;
+    outlineExecutionStatuses?: OutlineRowExecutionStatus[] | null;
+    stepStatuses?: ItemStepStatus[] | string | null;
+  }>,
+): ExpandedExecutionSummary {
+  let total = 0;
+  const counts: Record<string, number> = {};
+  for (const item of items) {
+    const contribution = expandItemScenarioCount(item.snapshotSteps);
+    total += contribution;
+    if (contribution > 1) {
+      for (let i = 0; i < contribution; i++) {
+        const status = deriveItemRowStatus(item, i);
+        counts[status] = (counts[status] ?? 0) + 1;
+      }
+    } else {
+      counts[item.executionStatus] = (counts[item.executionStatus] ?? 0) + contribution;
+    }
+  }
+  const executed = total - (counts.not_executed ?? 0);
+  return { total, executed, counts };
 }

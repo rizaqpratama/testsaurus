@@ -10,6 +10,7 @@ import { Tag } from '../tags/tag.entity';
 import { Folder } from '../folders/folder.entity';
 import { Project } from '../projects/project.entity';
 import { User } from '../users/user.entity';
+import { AuditLogService } from '../audit-log/audit-log.service';
 
 const FIXED_DATE = new Date('2026-01-01T00:00:00.000Z');
 
@@ -51,7 +52,7 @@ describe('TestCasesService', () => {
   let embeddingService: { scheduleEmbed: vi.Mock; isEnabled: vi.Mock };
   let semanticSearchService: { isEnabled: vi.Mock };
   let auditLog: { log: vi.Mock };
-  let entityManager: { create: vi.Mock; save: vi.Mock; findOne: vi.Mock };
+  let entityManager: { create: vi.Mock; save: vi.Mock; findOne: vi.Mock; find: vi.Mock; update: vi.Mock };
 
   beforeEach(async () => {
     repo = makeRepo();
@@ -68,6 +69,8 @@ describe('TestCasesService', () => {
         return { ...payload, id: payload?.id ?? 1 };
       }),
       findOne: vi.fn(),
+      find: vi.fn().mockResolvedValue([]),
+      update: vi.fn().mockResolvedValue({ affected: 1 }),
     };
     dataSource = {
       transaction: vi.fn(async (cb) => cb(entityManager)),
@@ -88,7 +91,7 @@ describe('TestCasesService', () => {
         { provide: CACHE_MANAGER, useValue: cache },
         { provide: 'EmbeddingService', useValue: embeddingService },
         { provide: 'SemanticSearchService', useValue: semanticSearchService },
-        { provide: 'AuditLogService', useValue: auditLog },
+        { provide: AuditLogService, useValue: auditLog },
       ],
     }).compile();
 
@@ -269,6 +272,106 @@ describe('TestCasesService', () => {
       repo.findOne.mockResolvedValue(null);
 
       await expect(service.remove(999, { id: null, sub: null })).rejects.toThrow(NotFoundException);
+    });
+  });
+
+  describe('syncRefIds()', () => {
+    it('throws NotFoundException when project not found', async () => {
+      entityManager.findOne.mockResolvedValue(null);
+
+      await expect(service.syncRefIds(999, { id: null, sub: null })).rejects.toThrow(NotFoundException);
+    });
+
+    it('rewrites refIds to the project prefix keeping the ref number', async () => {
+      entityManager.findOne.mockResolvedValue({ id: 10, tcPrefix: 'NEW', nextRefNumber: 10 });
+      entityManager.find
+        .mockResolvedValueOnce([
+          { id: 1, refId: 'OLD-1' },
+          { id: 2, refId: 'OLD-2' },
+          { id: 3, refId: 'NEW-3' },
+        ])
+        .mockResolvedValueOnce([]); // no external conflicts
+
+      const result = await service.syncRefIds(10, { id: 5, sub: 'auth0|1' });
+
+      expect(result).toEqual({
+        projectId: 10,
+        refIdPrefix: 'NEW',
+        total: 3,
+        updated: 2,
+        alreadySynced: 1,
+        conflicts: [],
+      });
+      // Phase 1: clear, phase 2: assign
+      expect(entityManager.update).toHaveBeenCalledWith(TestCase, { id: expect.anything() }, { refId: null });
+      expect(entityManager.update).toHaveBeenCalledWith(TestCase, { id: 1 }, { refId: 'NEW-1' });
+      expect(entityManager.update).toHaveBeenCalledWith(TestCase, { id: 2 }, { refId: 'NEW-2' });
+      expect(auditLog.log).toHaveBeenCalledTimes(2);
+      expect(auditLog.log).toHaveBeenCalledWith('TestCase', 1, 10, 'updated', { id: 5, sub: 'auth0|1' }, {
+        changes: { refId: { old: 'OLD-1', new: 'NEW-1' } },
+      });
+    });
+
+    it('falls back to the TC prefix when project has no tcPrefix', async () => {
+      entityManager.findOne.mockResolvedValue({ id: 10, tcPrefix: null, nextRefNumber: 0 });
+      entityManager.find
+        .mockResolvedValueOnce([{ id: 7, refId: 'OLD-7' }])
+        .mockResolvedValueOnce([]);
+
+      const result = await service.syncRefIds(10, { id: null, sub: null });
+
+      expect(result.refIdPrefix).toBe('TC');
+      expect(entityManager.update).toHaveBeenCalledWith(TestCase, { id: 7 }, { refId: 'TC-7' });
+    });
+
+    it('uses the row id when refId is missing or has no numeric suffix', async () => {
+      entityManager.findOne.mockResolvedValue({ id: 10, tcPrefix: 'NEW', nextRefNumber: 0 });
+      entityManager.find
+        .mockResolvedValueOnce([
+          { id: 4, refId: null },
+          { id: 8, refId: 'weird' },
+        ])
+        .mockResolvedValueOnce([]);
+
+      await service.syncRefIds(10, { id: null, sub: null });
+
+      expect(entityManager.update).toHaveBeenCalledWith(TestCase, { id: 4 }, { refId: 'NEW-4' });
+      expect(entityManager.update).toHaveBeenCalledWith(TestCase, { id: 8 }, { refId: 'NEW-8' });
+    });
+
+    it('reports conflicts instead of creating duplicate refIds', async () => {
+      entityManager.findOne.mockResolvedValue({ id: 10, tcPrefix: 'NEW', nextRefNumber: 10 });
+      entityManager.find
+        .mockResolvedValueOnce([
+          { id: 1, refId: 'NEW-3' },  // already synced, owns NEW-3
+          { id: 2, refId: 'OLD-3' },  // would also become NEW-3 → in-project conflict
+          { id: 3, refId: 'OLD-9' },  // NEW-9 taken by another project → external conflict
+        ])
+        .mockResolvedValueOnce([{ refId: 'NEW-9' }]);
+
+      const result = await service.syncRefIds(10, { id: null, sub: null });
+
+      expect(result.updated).toBe(0);
+      expect(result.alreadySynced).toBe(1);
+      expect(result.conflicts).toEqual([
+        { id: 2, refId: 'OLD-3', target: 'NEW-3', reason: 'duplicate ref number within project' },
+        { id: 3, refId: 'OLD-9', target: 'NEW-9', reason: 'ref id in use by another project' },
+      ]);
+      expect(entityManager.update).not.toHaveBeenCalled();
+      expect(auditLog.log).not.toHaveBeenCalled();
+    });
+
+    it('advances nextRefNumber past the highest synced number', async () => {
+      const project = { id: 10, tcPrefix: 'NEW', nextRefNumber: 2 };
+      entityManager.findOne.mockResolvedValue(project);
+      entityManager.find
+        .mockResolvedValueOnce([{ id: 1, refId: 'OLD-42' }])
+        .mockResolvedValueOnce([]);
+
+      await service.syncRefIds(10, { id: null, sub: null });
+
+      expect(project.nextRefNumber).toBe(42);
+      expect(entityManager.save).toHaveBeenCalledWith(Project, project);
     });
   });
 });

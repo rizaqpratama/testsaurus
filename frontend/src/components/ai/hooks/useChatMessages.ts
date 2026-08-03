@@ -167,16 +167,24 @@ export function useChatMessages({
   }, [resetStreamingState, createErrorMessage]);
 
   const resetChatState = useCallback(() => {
+    streamTokenRef.current += 1;
+    streamAbortRef.current?.abort();
+    streamAbortRef.current = null;
+    setLoading(false);
     setMessages([]);
     setInput('');
     setThinkingMap(new Map());
     setActivePanel(null);
     setActivePanelMessageId(null);
     setInterruptedSession(null);
+    setLatestJiraQuality(null);
+    setFlowState('IDLE');
     setStreamingThinking('');
     setStreamingThinkingSeconds(0);
     streamingThinkingRef.current = '';
     streamingThinkingSecondsRef.current = 0;
+    setStreamingContent('');
+    setStreamingStatus(null);
     setContextFiles([]);
   }, []);
 

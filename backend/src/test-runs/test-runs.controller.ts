@@ -128,41 +128,37 @@ export class TestRunsController {
   }
 
   @Post('runs/ingest')
-  @SkipAuth()
+  @RequireScope(Scope.EXECUTE_TEST_RUNS, 'TestRun')
   @UseInterceptors(FileInterceptor('file', { storage: memoryStorage() }))
   ingest(
     @Body() dto: IngestTestRunResultsDto,
     @UploadedFile() file: Express.Multer.File | undefined,
-    @Req() req: { headers: Record<string, string | undefined>; apiKeyAuth?: boolean },
+    @Req() req: { headers: Record<string, string | undefined> },
   ) {
-    const auth = req.headers.authorization ?? (req.headers as Record<string, string | undefined>).Authorization;
-    const apiKeyAuth = req.apiKeyAuth === true;
     const idempotencyKey = req.headers['x-idempotency-key'];
     if (dto.qaReportsArtifact) {
-      return this.service.ingestGithubQaArtifact(dto, auth, idempotencyKey, apiKeyAuth);
+      return this.service.ingestGithubQaArtifact(dto, idempotencyKey);
     }
     return file
-      ? this.service.ingestGithubJunitFile(dto, file, auth, idempotencyKey, apiKeyAuth)
-      : this.service.ingestGithubResults(dto, auth, idempotencyKey, apiKeyAuth);
+      ? this.service.ingestGithubJunitFile(dto, file, idempotencyKey)
+      : this.service.ingestGithubResults(dto, idempotencyKey);
   }
 
   @Post('runs/ingest/bamboo')
-  @SkipAuth()
+  @RequireScope(Scope.EXECUTE_TEST_RUNS, 'TestRun')
   @UseInterceptors(FileInterceptor('file', { storage: memoryStorage() }))
   ingestBamboo(
     @Body() dto: IngestBambooResultsDto,
     @UploadedFile() file: Express.Multer.File | undefined,
-    @Req() req: { headers: Record<string, string | undefined>; apiKeyAuth?: boolean },
+    @Req() req: { headers: Record<string, string | undefined> },
   ) {
-    const auth = req.headers.authorization ?? (req.headers as Record<string, string | undefined>).Authorization;
-    const apiKeyAuth = req.apiKeyAuth === true;
     const idempotencyKey = req.headers['x-idempotency-key'];
     if (dto.qaReportsArtifact) {
-      return this.service.ingestBambooQaArtifact(dto, auth, idempotencyKey, apiKeyAuth);
+      return this.service.ingestBambooQaArtifact(dto, idempotencyKey);
     }
     return file
-      ? this.service.ingestBambooJunitFile(dto, file, auth, idempotencyKey, apiKeyAuth)
-      : this.service.ingestBambooResults(dto, auth, idempotencyKey, apiKeyAuth);
+      ? this.service.ingestBambooJunitFile(dto, file, idempotencyKey)
+      : this.service.ingestBambooResults(dto, idempotencyKey);
   }
 
   @Patch('test-run-items/:id')
@@ -176,7 +172,7 @@ export class TestRunsController {
   }
 
   @Patch('runs/:runId/items/:itemId')
-  @RequireScope(Scope.EXECUTE_TEST_RUNS)
+  @RequireScope(Scope.EXECUTE_TEST_RUNS, 'TestRunItem')
   updateRunItem(
     @Param('runId', ParseIntPipe) runId: number,
     @Param('itemId', ParseIntPipe) itemId: number,
@@ -245,10 +241,11 @@ export class TestRunsController {
   }
 
   // Served outside the api/v1 prefix via setGlobalPrefix exclusion in main.ts
-  @Get('uploads/:key')
+  @Get('uploads/*key')
   @SkipAuth()
-  async serveFile(@Param('key') key: string, @Res() res: Response) {
-    const { body, contentType, contentLength } = await this.storage.getObjectStream(key);
+  async serveFile(@Param('key') key: string | string[], @Res() res: Response) {
+    const objectKey = Array.isArray(key) ? key.join('/') : key;
+    const { body, contentType, contentLength } = await this.storage.getObjectStream(objectKey);
     res.setHeader('Content-Type', contentType);
     if (contentLength) res.setHeader('Content-Length', contentLength);
     res.setHeader('Cache-Control', 'private, max-age=3600');

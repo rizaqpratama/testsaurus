@@ -11,6 +11,13 @@
   - `POST /api/v1/projects/:projectId/ai/generate-from-jira`
 - **Migration note** - clients should call `/api/v1/workflows/run` for page generation paths. Existing Jira ticket fetch and profile suggestion endpoints remain available.
 
+## [30 Jul 2026] - 0.4.2
+
+### Authentication
+- **Recoverable callback errors** - a failed Auth0 callback (for example an Action rejecting accounts outside the approved company domains, which returns `/auth/callback?error=access_denied`) now redirects to `/auth/error` with an explanation and recovery actions instead of the SDK's default error response
+- **Session reset route** - `/auth/reset` expires the session, chunked-session, transaction, and legacy `appSession` cookies and then hands off to `/auth/logout`, so the rejected account is signed out at Auth0 too and the next login shows a fresh form rather than looping back to the same error
+- **Same-origin `returnTo`** - the post-login redirect now only accepts same-origin paths
+
 ## [7 Jul 2026] - 0.4.1
 
 ### Cucumber Import

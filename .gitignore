@@ -13,3 +13,9 @@ docs-site/build/
 .playwright/
 .DS_Store
 reports/
+
+# Local git worktrees (agent-managed, not part of repo)
+.worktrees/
+
+# Generated knowledge graph (regenerate with /graphify; contains absolute local paths)
+graphify-out/
