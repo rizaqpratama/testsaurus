@@ -3,7 +3,6 @@ import {
   BadRequestException,
   HttpException,
   Logger,
-  UnauthorizedException,
   NotFoundException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
@@ -103,7 +102,10 @@ export class GithubService {
           429,
         );
       }
-      throw new UnauthorizedException('GitHub rejected the PAT. Check its scopes and expiry.');
+      // Not UnauthorizedException: a 401 from our API means the Testsaurus
+      // session is invalid and the frontend force-logs the user out. A bad
+      // GitHub PAT is an integration problem, not an auth problem.
+      throw new BadRequestException('GitHub rejected the PAT. Check its scopes and expiry.');
     }
     if (res.status === 404) {
       throw new NotFoundException('Repository not found for this owner.');

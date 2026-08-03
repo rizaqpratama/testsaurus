@@ -2,7 +2,6 @@ import { Test, TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import {
   BadRequestException,
-  UnauthorizedException,
   NotFoundException,
 } from '@nestjs/common';
 import { GithubService } from './github.service';
@@ -140,7 +139,7 @@ describe('GithubService', () => {
       expect(result).toEqual([]);
     });
 
-    it('throws UnauthorizedException on GitHub 401', async () => {
+    it('throws BadRequestException (not 401) on GitHub 401 so the frontend does not log the user out', async () => {
       usersService.resolveGithubToken.mockResolvedValue('ghp_test');
       projectRepo.findOne.mockResolvedValue({ id: 1, githubRepoOwner: 'my-org' });
       mockFetchSequence(
@@ -148,7 +147,7 @@ describe('GithubService', () => {
         { ok: false, status: 401, text: async () => 'Bad credentials' },
       );
 
-      await expect(service.listRepos(1, 1)).rejects.toThrow(UnauthorizedException);
+      await expect(service.listRepos(1, 1)).rejects.toThrow(BadRequestException);
     });
 
     it('throws HttpException 429 on 403 with rate limit body', async () => {
@@ -164,7 +163,7 @@ describe('GithubService', () => {
       });
     });
 
-    it('throws UnauthorizedException on 403 without rate limit', async () => {
+    it('throws BadRequestException on 403 without rate limit', async () => {
       usersService.resolveGithubToken.mockResolvedValue('ghp_test');
       projectRepo.findOne.mockResolvedValue({ id: 1, githubRepoOwner: 'my-org' });
       mockFetchSequence(
@@ -172,7 +171,7 @@ describe('GithubService', () => {
         { ok: false, status: 403, text: async () => 'Forbidden' },
       );
 
-      await expect(service.listRepos(1, 1)).rejects.toThrow(UnauthorizedException);
+      await expect(service.listRepos(1, 1)).rejects.toThrow(BadRequestException);
     });
   });
 
