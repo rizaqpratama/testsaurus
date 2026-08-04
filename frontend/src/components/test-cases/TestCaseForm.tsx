@@ -586,7 +586,7 @@ export default function TestCaseForm({ projectId, testCase, initialFolderId }: T
       </div>
 
       <div className="flex flex-col gap-1.5">
-        <label className="text-[var(--title-sm)] font-medium leading-[1.4] text-[var(--ink)]">Labels</label>
+        <label className="text-[var(--title-sm)] font-medium leading-[1.4] text-[var(--ink)]">Tags</label>
         <TagSelector
           allTags={tags}
           selectedIds={selectedTagIds}

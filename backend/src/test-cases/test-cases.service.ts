@@ -16,6 +16,21 @@ import { SemanticSearchService } from '../embedding/semantic-search.service';
 import { parseGherkin, generateFingerprint } from '../embedding/gherkin-parser';
 import { AuditLogService, AuditActor, computeDiff } from '../audit-log/audit-log.service';
 import { CACHE_MANAGER, Cache } from '@nestjs/cache-manager';
+import { buildSearchSql, buildSnippet, MatchField, SearchMatch } from './test-case-search.sql';
+
+/** A test case plus an explanation of why it matched the query. */
+export type TestCaseSearchHit = TestCase & { match?: SearchMatch };
+
+/** One row of the phase-1 ranking query. */
+interface RankedRow {
+  id: number;
+  m_title: boolean;
+  m_content: boolean;
+  m_ref: boolean;
+  m_folder: boolean;
+  matched_tags: string[] | null;
+  score: number;
+}
 
 function snapshotTestCase(tc: TestCase): Record<string, any> {
   return {
@@ -73,100 +88,106 @@ export class TestCasesService {
     await this.cache.set(`tc:gen:${projectId}`, Date.now(), 3_600_000);
   }
 
+  /**
+   * Keyword search, in two phases.
+   *
+   * Phase 1 ranks with raw SQL and joins no collections; phase 2 hydrates the
+   * page by id. Splitting them is what lets `tc.tags` come back complete — the
+   * previous single query used `leftJoinAndSelect('tc.tags','tag')` both to
+   * hydrate and to filter, so `?tags=smoke` returned each test case with only
+   * its `smoke` tag and silently dropped the rest. It also keeps relevance
+   * ordering away from TypeORM's skip/take two-query strategy, which cannot
+   * order by a computed expression.
+   */
   async search(query: TestCaseQueryDto, currentUser: User | null) {
     const { q, tcRef, projectId, folderId, status, priority, tags, metadata, isEmbedded, page = 1, limit = 20 } = query;
-    const skip = (page - 1) * limit;
+    const offset = (page - 1) * limit;
 
-    const applyMetadataFilters = (qb: any) => {
-      if (metadata && metadata.length > 0) {
-        metadata.forEach((m, i) => {
-          qb.andWhere(`EXISTS (
-            SELECT 1 FROM test_case_metadata m${i}
-            WHERE m${i}.testCaseId = tc.id
-            AND m${i}.key = :metaKey${i}
-            AND m${i}.value LIKE :metaValue${i}
-          )`, {
-            [`metaKey${i}`]: m.key,
-            [`metaValue${i}`]: `%${m.value}%`
-          });
-        });
-      }
-    };
-
-    // Cache project-scoped queries. Cross-project searches depend on user membership so are not cached.
-    if (projectId) {
-      const gen = await this.getTcGeneration(projectId);
-      const tagKey = tags?.length ? tags.slice().sort().join(',') : '';
-      const metaKey = metadata?.length ? JSON.stringify(metadata) : '';
-      const cacheKey = `tc:list:${projectId}:v${gen}:p${page}:l${limit}:q${q ?? ''}:r${tcRef ?? ''}:f${folderId ?? ''}:s${status ?? ''}:pr${priority ?? ''}:t${tagKey}:m${metaKey}:ie${isEmbedded ?? ''}`;
-      const hit = await this.cache.get(cacheKey);
-      if (hit) return hit;
-
-      const qb = this.repo
-        .createQueryBuilder('tc')
-        .leftJoinAndSelect('tc.folder', 'folder')
-        .leftJoinAndSelect('tc.tags', 'tag')
-        .leftJoinAndSelect('tc.metadata', 'meta')
-        .andWhere('tc.projectId = :projectId', { projectId });
-
-      if (q) qb.andWhere('(tc.title LIKE :q OR tc.content LIKE :q OR tc.refId LIKE :q OR folder.name LIKE :q)', { q: `%${q}%` });
-      if (tcRef) qb.andWhere('tc.refId = :tcRef', { tcRef });
-      if (folderId) qb.andWhere('tc.folderId = :folderId', { folderId });
-      if (status) qb.andWhere('tc.status = :status', { status });
-      if (priority) qb.andWhere('tc.priority = :priority', { priority });
-      if (tags && tags.length > 0) qb.andWhere('tag.name IN (:...tags)', { tags });
-      if (isEmbedded !== undefined) qb.andWhere('tc.isEmbedded = :isEmbedded', { isEmbedded });
-      applyMetadataFilters(qb);
-
-      qb.orderBy('tc.updatedAt', 'DESC').skip(skip).take(limit);
-      const [data, total] = await qb.getManyAndCount();
-      const result = { data, meta: { page, limit, total, pages: Math.ceil(total / limit) } };
-      await this.cache.set(cacheKey, result, 300_000);
-      return result;
-    }
-
-    const qb = this.repo
-      .createQueryBuilder('tc')
-      .leftJoinAndSelect('tc.folder', 'folder')
-      .leftJoinAndSelect('tc.tags', 'tag')
-      .leftJoinAndSelect('tc.metadata', 'meta');
-
-    if (q) {
-      qb.andWhere('(tc.title LIKE :q OR tc.content LIKE :q OR tc.refId LIKE :q OR folder.name LIKE :q)', { q: `%${q}%` });
-    }
-    if (tcRef) qb.andWhere('tc.refId = :tcRef', { tcRef });
-    if (projectId) qb.andWhere('tc.projectId = :projectId', { projectId });
-    if (folderId) qb.andWhere('tc.folderId = :folderId', { folderId });
-    if (status) qb.andWhere('tc.status = :status', { status });
-    if (priority) qb.andWhere('tc.priority = :priority', { priority });
-    if (tags && tags.length > 0) {
-      qb.andWhere('tag.name IN (:...tags)', { tags });
-    }
-    if (isEmbedded !== undefined) {
-      qb.andWhere('tc.isEmbedded = :isEmbedded', { isEmbedded });
-    }
-    applyMetadataFilters(qb);
-
-    // Scope global search to projects the user is a member of (unless super admin or projectId already set)
+    // Cross-project search is scoped to the caller's memberships, so it depends
+    // on the user and is not cached.
+    let memberProjectIds: number[] | undefined;
     if (!projectId && currentUser && !currentUser.isSuperAdmin) {
       const memberships = await this.dataSource
         .getRepository(ProjectMember)
         .find({ where: { userId: currentUser.id }, select: ['projectId'] });
-      const ids = memberships.map((m) => m.projectId);
-      if (ids.length === 0) {
+      memberProjectIds = memberships.map((m) => m.projectId);
+      if (memberProjectIds.length === 0) {
         return { data: [], meta: { page, limit, total: 0, pages: 0 } };
       }
-      qb.andWhere('tc.projectId IN (:...memberProjectIds)', { memberProjectIds: ids });
     }
 
-    qb.orderBy('tc.updatedAt', 'DESC').skip(skip).take(limit);
+    const cacheKey = projectId
+      ? `tc:list2:${projectId}:v${await this.getTcGeneration(projectId)}:p${page}:l${limit}` +
+        `:q${q ?? ''}:r${tcRef ?? ''}:f${folderId ?? ''}:s${status ?? ''}:pr${priority ?? ''}` +
+        `:t${tags?.length ? tags.slice().sort().join(',') : ''}` +
+        `:m${metadata?.length ? JSON.stringify(metadata) : ''}:ie${isEmbedded ?? ''}`
+      : null;
+    if (cacheKey) {
+      const hit = await this.cache.get(cacheKey);
+      if (hit) return hit;
+    }
 
-    const [data, total] = await qb.getManyAndCount();
+    const { countSql, pageSql, params } = buildSearchSql({
+      q, tcRef, projectId, folderId, status, priority, tags, metadata, isEmbedded, memberProjectIds,
+    });
 
-    return {
-      data,
-      meta: { page, limit, total, pages: Math.ceil(total / limit) },
-    };
+    const [countRows, rankedRows] = await Promise.all([
+      this.dataSource.query<{ total: number }[]>(countSql, params),
+      this.dataSource.query<RankedRow[]>(pageSql, [...params, limit, offset]),
+    ]);
+    const total = Number(countRows[0]?.total ?? 0);
+
+    const data = await this.hydrateSearchHits(rankedRows, q);
+    const result = { data, meta: { page, limit, total, pages: Math.ceil(total / limit) } };
+
+    if (cacheKey) await this.cache.set(cacheKey, result, 300_000);
+    return result;
+  }
+
+  /**
+   * Loads full entities for the ranked ids and reattaches match metadata.
+   * Relations are loaded with no predicate, so tag lists are complete.
+   */
+  private async hydrateSearchHits(rows: RankedRow[], q?: string): Promise<TestCaseSearchHit[]> {
+    if (rows.length === 0) return [];
+
+    const entities = await this.repo.find({
+      where: { id: In(rows.map((r) => r.id)) },
+      relations: ['folder', 'tags', 'metadata'],
+    });
+    const byId = new Map(entities.map((e) => [e.id, e]));
+
+    const hits: TestCaseSearchHit[] = [];
+    for (const row of rows) {
+      const entity = byId.get(row.id);
+      if (!entity) continue; // deleted between the two queries
+
+      // With no query there is nothing to explain — a filter-only search would
+      // otherwise report an empty field list, which the UI reads as a
+      // fuzzy-only hit and labels "similar spelling".
+      if (!q?.trim()) {
+        hits.push(entity as TestCaseSearchHit);
+        continue;
+      }
+
+      const fields: MatchField[] = [];
+      if (row.m_title) fields.push('title');
+      if (row.m_content) fields.push('content');
+      if (row.m_ref) fields.push('refId');
+      if (row.m_folder) fields.push('folder');
+      const matchedTags = row.matched_tags ?? [];
+      if (matchedTags.length > 0) fields.push('tag');
+
+      const hit = entity as TestCaseSearchHit;
+      hit.match = {
+        fields,
+        score: Number(row.score ?? 0),
+        ...(matchedTags.length > 0 ? { tags: matchedTags } : {}),
+        ...(row.m_content && q ? { snippet: buildSnippet(entity.content, q) } : {}),
+      };
+      hits.push(hit);
+    }
+    return hits;
   }
 
   async findByProject(projectId: number, query: TestCaseQueryDto) {
@@ -356,6 +377,8 @@ export class TestCasesService {
     if (!tc.tags.find((t) => t.id === tagId)) {
       tc.tags.push(tag);
       await this.repo.save(tc);
+      // Search now matches on tag names, so cached lists must be invalidated.
+      await this.bumpTcGeneration(tc.projectId);
     }
     const updated = await this.findOne(testCaseId);
     const after = snapshotTestCase(updated);
@@ -371,6 +394,7 @@ export class TestCasesService {
     const before = snapshotTestCase(tc);
     tc.tags = tc.tags.filter((t) => t.id !== tagId);
     await this.repo.save(tc);
+    await this.bumpTcGeneration(tc.projectId);
     const updated = await this.findOne(testCaseId);
     const after = snapshotTestCase(updated);
     const changes = computeDiff(before, after);

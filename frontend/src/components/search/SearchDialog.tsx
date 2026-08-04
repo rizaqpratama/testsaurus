@@ -6,13 +6,14 @@ import { useAppStore } from '@/store';
 import { testCasesApi } from '@/lib/api/test-cases';
 import { foldersApi } from '@/lib/api/folders';
 import { tagsApi } from '@/lib/api/tags';
-import type { TestCaseStatus, TestCasePriority, Folder, Tag } from '@/types';
+import type { TestCaseStatus, TestCasePriority, TestCaseMatch, TestCaseMatchField, Folder, Tag } from '@/types';
 import { Dialog, DialogContent } from '@/components/ui/Dialog';
 import Input from '@/components/ui/Input';
 import Spinner from '@/components/ui/Spinner';
 import TagSelector from '@/components/ui/TagSelector';
 import FolderSelector from '@/components/ui/FolderSelector';
 import { cn } from '@/lib/cn';
+import { highlightMatch } from '@/lib/highlight';
 
 type SearchResult = {
   id: number;
@@ -24,6 +25,16 @@ type SearchResult = {
   priority: string;
   similarity?: number;
   folder?: { name: string } | null;
+  match?: TestCaseMatch;
+};
+
+/** Labels for the "why did this match" chips. */
+const MATCH_FIELD_LABEL: Record<TestCaseMatchField, string> = {
+  title: 'title',
+  content: 'content',
+  refId: 'ref',
+  folder: 'folder',
+  tag: 'tag',
 };
 
 // ─── Status / priority class maps ────────────────────────────────────────────
@@ -45,13 +56,22 @@ const TC_PRIORITY_CLASS: Record<TestCasePriority, string> = {
 
 function ResultRow({
   tc,
+  query,
   highlighted,
   onClick,
 }: {
   tc: SearchResult;
+  query: string;
   highlighted: boolean;
   onClick: () => void;
 }) {
+  const fields = tc.match?.fields ?? [];
+  const matchedTags = tc.match?.tags ?? [];
+  const snippet = tc.match?.snippet;
+  // A result with no matched field came from a fuzzy hit — the term never
+  // appears literally, so say so rather than showing nothing.
+  const isFuzzyOnly = tc.match !== undefined && fields.length === 0;
+
   return (
     <button
       className={cn(
@@ -66,18 +86,46 @@ function ResultRow({
         <div className="flex items-center gap-1.5 mb-0.5">
           {tc.refId && (
             <span className="font-mono text-xs text-[var(--muted-foreground)] shrink-0">
-              {tc.refId}
+              {highlightMatch(tc.refId, query)}
             </span>
           )}
           {tc.refId && <span className="text-[var(--border)] text-xs">·</span>}
           <span className="text-sm font-medium text-[var(--foreground)] truncate">
-            {tc.title}
+            {highlightMatch(tc.title, query)}
           </span>
         </div>
         {tc.folder && (
           <span className="text-xs text-[var(--muted-foreground)]">
-            {tc.folder.name}
+            {highlightMatch(tc.folder.name, query)}
           </span>
+        )}
+
+        {snippet && (
+          <p className="mt-1 text-xs text-[var(--muted-foreground)] line-clamp-2">
+            {highlightMatch(snippet, query)}
+          </p>
+        )}
+
+        {(fields.length > 0 || isFuzzyOnly) && (
+          <div className="mt-1 flex flex-wrap items-center gap-1">
+            <span className="text-[10px] text-[var(--muted-foreground)]">matched</span>
+            {isFuzzyOnly ? (
+              <span className="rounded-full bg-[var(--surface-400)] px-1.5 py-0.5 text-[10px] text-[var(--muted-foreground)]">
+                similar spelling
+              </span>
+            ) : (
+              fields.map((f) => (
+                <span
+                  key={f}
+                  className="rounded-full bg-[var(--surface-400)] px-1.5 py-0.5 text-[10px] text-[var(--muted-foreground)]"
+                >
+                  {f === 'tag' && matchedTags.length > 0
+                    ? `tag: ${matchedTags.join(', ')}`
+                    : MATCH_FIELD_LABEL[f]}
+                </span>
+              ))
+            )}
+          </div>
         )}
       </div>
       <div className="flex items-center gap-1.5 shrink-0 mt-0.5">
@@ -157,7 +205,10 @@ export default function SearchDialog() {
   // Debounced search
   useEffect(() => {
     if (debounceRef.current) clearTimeout(debounceRef.current);
-    if (!q.trim()) {
+    // Filters are searchable on their own — previously an empty query bailed
+    // out here, so selecting a tag issued no request at all while the filter
+    // badge still incremented.
+    if (!q.trim() && activeFilterCount === 0) {
       setResults([]);
       setTotal(0);
       setLoading(false);
@@ -167,7 +218,9 @@ export default function SearchDialog() {
     const delay = semanticMode ? 500 : 300;
     debounceRef.current = setTimeout(async () => {
       try {
-        if (semanticMode && activeProjectId) {
+        // Semantic search needs a query to embed; a filter-only search falls
+        // through to the keyword path, which applies filters server-side.
+        if (semanticMode && activeProjectId && q.trim()) {
           const tagNames = selectedTagIds.length > 0 
             ? tags.filter(t => selectedTagIds.includes(t.id)).map(t => t.name)
             : undefined;
@@ -321,6 +374,10 @@ export default function SearchDialog() {
                     onDeselect={(id) => { setSelectedTagIds(prev => prev.filter(i => i !== id)); setHighlighted(0); }}
                     onCreate={async (name) => {
                       const res = await tagsApi.create(activeProjectId!, { name });
+                      // Without this the new tag never joins the dropdown, so
+                      // it can never be selected — typing in the filter just
+                      // manufactured orphan tags.
+                      setTags((prev) => [...prev, res.data]);
                       return res.data;
                     }}
                   />
@@ -377,13 +434,13 @@ export default function SearchDialog() {
 
         {/* Results area */}
         <div className="max-h-[55vh] overflow-y-auto">
-          {!q.trim() ? (
+          {!q.trim() && activeFilterCount === 0 ? (
             <p className="text-xs text-[var(--muted-foreground)] px-4 py-6 text-center">
-              Start typing to search…
+              Start typing, or pick a filter, to search…
             </p>
           ) : results.length === 0 && !loading ? (
             <p className="text-xs text-[var(--muted-foreground)] px-4 py-6 text-center">
-              No results for &ldquo;{q}&rdquo;
+              {q.trim() ? <>No results for &ldquo;{q}&rdquo;</> : 'No results for the selected filters'}
             </p>
           ) : (
             <div>
@@ -391,6 +448,7 @@ export default function SearchDialog() {
                 <ResultRow
                   key={tc.id}
                   tc={tc}
+                  query={q}
                   highlighted={i === highlighted}
                   onClick={() => navigate(tc)}
                 />

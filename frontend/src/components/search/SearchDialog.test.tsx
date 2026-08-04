@@ -182,6 +182,20 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
+/**
+ * Titles/refIds are rendered through `highlightMatch`, which wraps the matched
+ * substring in a <mark>. getByText compares a single text node and therefore
+ * misses split text, so match on the element's full textContent instead.
+ */
+function byWholeText(text: string) {
+  return screen.getByText((_content, el) => {
+    if (!el) return false;
+    if (el.textContent !== text) return false;
+    // Only the innermost element holding the text, not its ancestors.
+    return !Array.from(el.children).some((c) => c.textContent === text);
+  });
+}
+
 describe('SearchDialog', () => {
   it('does not render when modal is not search', () => {
     mockUseAppStore.mockReturnValue(mockStore({ activeModal: null }));
@@ -196,7 +210,7 @@ describe('SearchDialog', () => {
 
   it('shows placeholder when query is empty', () => {
     render(<SearchDialog />);
-    expect(screen.getByText('Start typing to search…')).toBeTruthy();
+    expect(screen.getByText('Start typing, or pick a filter, to search…')).toBeTruthy();
   });
 
   it('renders project scope toggle when activeProjectId is set', () => {
@@ -227,10 +241,10 @@ describe('SearchDialog', () => {
     await vi.advanceTimersByTimeAsync(300);
 
     await waitFor(() => {
-      expect(screen.getByText('Login Test')).toBeTruthy();
-      expect(screen.getByText('Signup Test')).toBeTruthy();
-      expect(screen.getByText('TC-001')).toBeTruthy();
-      expect(screen.getByText('TC-002')).toBeTruthy();
+      expect(byWholeText('Login Test')).toBeTruthy();
+      expect(byWholeText('Signup Test')).toBeTruthy();
+      expect(byWholeText('TC-001')).toBeTruthy();
+      expect(byWholeText('TC-002')).toBeTruthy();
     });
 
     expect(mockSearch).toHaveBeenCalledWith({
@@ -263,13 +277,13 @@ describe('SearchDialog', () => {
     await vi.advanceTimersByTimeAsync(300);
 
     await waitFor(() => {
-      expect(screen.getByText('Login Test')).toBeTruthy();
+      expect(byWholeText('Login Test')).toBeTruthy();
     });
 
     fireEvent.change(input, { target: { value: '' } });
     await vi.advanceTimersByTimeAsync(300);
 
-    expect(screen.getByText('Start typing to search…')).toBeTruthy();
+    expect(screen.getByText('Start typing, or pick a filter, to search…')).toBeTruthy();
   });
 
   it('uses semantic search API when semantic mode is enabled', async () => {
@@ -296,10 +310,10 @@ describe('SearchDialog', () => {
     await vi.advanceTimersByTimeAsync(300);
 
     await waitFor(() => {
-      expect(screen.getByText('Login Test')).toBeTruthy();
+      expect(byWholeText('Login Test')).toBeTruthy();
     });
 
-    fireEvent.click(screen.getByText('Login Test'));
+    fireEvent.click(byWholeText('Login Test'));
     expect(mockPush).toHaveBeenCalledWith('/projects/1/test-cases/10');
     expect(mockCloseModal).toHaveBeenCalledTimes(1);
   });
@@ -311,7 +325,7 @@ describe('SearchDialog', () => {
     await vi.advanceTimersByTimeAsync(300);
 
     await waitFor(() => {
-      expect(screen.getByText('Login Test')).toBeTruthy();
+      expect(byWholeText('Login Test')).toBeTruthy();
     });
 
     fireEvent.keyDown(input, { key: 'ArrowDown' });
@@ -326,7 +340,7 @@ describe('SearchDialog', () => {
     await vi.advanceTimersByTimeAsync(300);
 
     await waitFor(() => {
-      expect(screen.getByText('Login Test')).toBeTruthy();
+      expect(byWholeText('Login Test')).toBeTruthy();
     });
 
     fireEvent.keyDown(input, { key: 'ArrowUp' });
@@ -467,6 +481,89 @@ describe('SearchDialog', () => {
     await waitFor(() => {
       expect(screen.getByText('2 results')).toBeTruthy();
     });
+  });
+
+  it('searches on a filter alone when the query box is empty', async () => {
+    // Regression: the debounced effect used to bail out on an empty query, so
+    // selecting a tag issued no request at all while the filter badge counted it.
+    render(<SearchDialog />);
+
+    await waitFor(() => expect(screen.getByText('Filters')).toBeTruthy());
+    fireEvent.click(screen.getByText('Filters'));
+    await waitFor(() => expect(screen.getByTestId('tag-1')).toBeTruthy());
+    fireEvent.click(screen.getByTestId('tag-1'));
+
+    await vi.advanceTimersByTimeAsync(300);
+
+    await waitFor(() =>
+      expect(mockSearch).toHaveBeenCalledWith(
+        expect.objectContaining({ q: '', tags: ['smoke'] }),
+      ),
+    );
+  });
+
+  it('keeps the idle placeholder when there is neither query nor filter', async () => {
+    render(<SearchDialog />);
+    await vi.advanceTimersByTimeAsync(300);
+
+    expect(mockSearch).not.toHaveBeenCalled();
+    expect(screen.getByText('Start typing, or pick a filter, to search…')).toBeTruthy();
+  });
+
+  it('shows which fields matched', async () => {
+    mockSearch.mockResolvedValue({
+      data: [{ ...sampleResults[0], match: { fields: ['title', 'content'], score: 1 } }],
+      meta: { total: 1 },
+    });
+    render(<SearchDialog />);
+    fireEvent.change(screen.getByTestId('search-input'), { target: { value: 'login' } });
+    await vi.advanceTimersByTimeAsync(300);
+
+    await waitFor(() => expect(screen.getByText('matched')).toBeTruthy());
+    expect(screen.getByText('title')).toBeTruthy();
+    expect(screen.getByText('content')).toBeTruthy();
+  });
+
+  it('names the matched tag in the chip', async () => {
+    mockSearch.mockResolvedValue({
+      data: [{ ...sampleResults[0], match: { fields: ['tag'], tags: ['smoke'], score: 0.9 } }],
+      meta: { total: 1 },
+    });
+    render(<SearchDialog />);
+    fireEvent.change(screen.getByTestId('search-input'), { target: { value: 'smoke' } });
+    await vi.advanceTimersByTimeAsync(300);
+
+    await waitFor(() => expect(screen.getByText('tag: smoke')).toBeTruthy());
+  });
+
+  it('renders a highlighted content snippet', async () => {
+    mockSearch.mockResolvedValue({
+      data: [{
+        ...sampleResults[0],
+        match: { fields: ['content'], snippet: '…the user opens the login page…', score: 0.5 },
+      }],
+      meta: { total: 1 },
+    });
+    render(<SearchDialog />);
+    fireEvent.change(screen.getByTestId('search-input'), { target: { value: 'login' } });
+    await vi.advanceTimersByTimeAsync(300);
+
+    await waitFor(() => {
+      const marks = document.querySelectorAll('mark');
+      expect(Array.from(marks).some((m) => m.textContent === 'login')).toBe(true);
+    });
+  });
+
+  it('explains a fuzzy-only hit, which has no matched field', async () => {
+    mockSearch.mockResolvedValue({
+      data: [{ ...sampleResults[0], match: { fields: [], score: 0.27 } }],
+      meta: { total: 1 },
+    });
+    render(<SearchDialog />);
+    fireEvent.change(screen.getByTestId('search-input'), { target: { value: 'lgoin' } });
+    await vi.advanceTimersByTimeAsync(300);
+
+    await waitFor(() => expect(screen.getByText('similar spelling')).toBeTruthy());
   });
 
   it('shows the total count when it exceeds the page size', async () => {
