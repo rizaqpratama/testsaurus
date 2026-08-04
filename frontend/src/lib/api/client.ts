@@ -66,10 +66,13 @@ export function buildQueryString(params: Record<string, unknown>): string {
   const qs = new URLSearchParams();
   for (const [k, v] of Object.entries(params)) {
     if (v === undefined || v === null || v === '') continue;
-    if (Array.isArray(v)) {
-      v.forEach((item) => qs.append(k, item));
-    } else if (k === 'metadata' && typeof v === 'object') {
+    // `metadata` is a list of {key, value} pairs, so it must be checked before
+    // the array branch below — repeating the key would stringify each pair to
+    // "[object Object]". The backend DTO parses this JSON back into an array.
+    if (k === 'metadata' && typeof v === 'object') {
       qs.set(k, JSON.stringify(v));
+    } else if (Array.isArray(v)) {
+      v.forEach((item) => qs.append(k, item));
     } else {
       qs.set(k, String(v));
     }

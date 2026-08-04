@@ -2,7 +2,6 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import Link from 'next/link';
 import { useAppStore } from '@/store';
 import { testCasesApi } from '@/lib/api/test-cases';
 import { foldersApi } from '@/lib/api/folders';
@@ -222,10 +221,6 @@ export default function SearchDialog() {
     }
   }
 
-  const viewAllHref = activeProjectId && scopeToProject
-    ? `/projects/${activeProjectId}/test-cases?q=${encodeURIComponent(q)}`
-    : `/test-cases?q=${encodeURIComponent(q)}`;
-
   return (
     <Dialog open={open} onOpenChange={(v) => { if (!v) closeModal(); }}>
       <DialogContent
@@ -420,16 +415,7 @@ export default function SearchDialog() {
               close
             </span>
           </div>
-          {results.length > 0 && !semanticMode && total > 10 && (
-            <Link
-              href={viewAllHref}
-              onClick={closeModal}
-              className="text-xs text-[var(--accent)] hover:underline"
-            >
-              {total} results · View all →
-            </Link>
-          )}
-          {results.length > 0 && (semanticMode || total <= 10) && (
+          {results.length > 0 && (
             <span className="text-xs text-[var(--muted-foreground)]">
               {semanticMode ? `${total} semantic match${total !== 1 ? 'es' : ''}` : `${total} result${total !== 1 ? 's' : ''}`}
             </span>
