@@ -125,6 +125,22 @@ afterEach(() => {
   cleanup();
 });
 
+/**
+ * The repo <Select> renders as soon as the GitHub Workflows section does, but
+ * its <option>s only arrive two promise ticks later: projectsApi.get resolves →
+ * sets `project` → a second effect calls githubApi.listRepos → sets `repos`.
+ *
+ * Waiting on findAllByTestId('select') therefore resolves against a select that
+ * is still empty, and the option lookup that follows intermittently finds
+ * nothing. Wait for a repo option to actually render instead. `findAllByText`
+ * (not `findByText`) because each repo appears twice — once in the existing
+ * workflow row, once in the "Add workflow" block.
+ */
+async function findSelectsWithReposLoaded(): Promise<HTMLSelectElement[]> {
+  await screen.findAllByText('my-org/repo-a');
+  return screen.getAllByTestId('select') as HTMLSelectElement[];
+}
+
 describe('ProjectPlansAndWorkflowsSettings', () => {
   it('shows loading copy with the canonical ellipsis', () => {
     render(<ProjectPlansAndWorkflowsSettings projectId={5} />);
@@ -175,8 +191,8 @@ describe('ProjectPlansAndWorkflowsSettings', () => {
   it('renders repository options from githubApi.listRepos', async () => {
     render(<ProjectPlansAndWorkflowsSettings projectId={5} />);
 
-    const selects = await screen.findAllByTestId('select');
-    const repoSelect = selects.find((s) => (s as HTMLSelectElement).innerHTML.includes('repo-a'));
+    const selects = await findSelectsWithReposLoaded();
+    const repoSelect = selects.find((s) => s.innerHTML.includes('repo-a'));
     expect(repoSelect).toBeTruthy();
     expect((repoSelect as HTMLSelectElement).innerHTML).toContain('my-org/repo-a');
     expect((repoSelect as HTMLSelectElement).innerHTML).toContain('my-org/repo-b');
@@ -185,8 +201,8 @@ describe('ProjectPlansAndWorkflowsSettings', () => {
   it('calls githubApi.listWorkflows when a repository is selected and renders the workflow options', async () => {
     render(<ProjectPlansAndWorkflowsSettings projectId={5} />);
 
-    const selects = await screen.findAllByTestId('select');
-    const repoSelect = selects.find((s) => (s as HTMLSelectElement).innerHTML.includes('my-org/repo-a')) as HTMLSelectElement;
+    const selects = await findSelectsWithReposLoaded();
+    const repoSelect = selects.find((s) => s.innerHTML.includes('my-org/repo-a')) as HTMLSelectElement;
 
     fireEvent.change(repoSelect, { target: { value: 'repo-a' } });
 
@@ -222,16 +238,19 @@ describe('ProjectPlansAndWorkflowsSettings', () => {
     await screen.findByText(/GitHub PAT not configured/i);
 
     // The repo name input in the existing workflow row should still be present
-    // (free-text fallback because reposError is set, even though githubRepoOwner exists)
-    const repoInputs = screen.getAllByPlaceholderText('repository-name');
+    // (free-text fallback because reposError is set, even though githubRepoOwner exists).
+    // findAll, not getAll: the workflow rows render on their own promise chain.
+    const repoInputs = await screen.findAllByPlaceholderText('repository-name');
     expect(repoInputs.length).toBeGreaterThanOrEqual(1);
   });
 
   it('Refresh button clears the in-memory cache and re-fetches', async () => {
     render(<ProjectPlansAndWorkflowsSettings projectId={5} />);
 
-    // Wait for initial fetch
-    await screen.findAllByTestId('select');
+    // Wait for the initial listRepos to have resolved, otherwise clicking Refresh
+    // can land while `project` is still null — handleRefreshRepos then skips the
+    // fetch and the call count never reaches 2.
+    await findSelectsWithReposLoaded();
 
     const refreshButton = screen.getByRole('button', { name: /Refresh/i });
     fireEvent.click(refreshButton);
@@ -242,11 +261,10 @@ describe('ProjectPlansAndWorkflowsSettings', () => {
   it('workflow-file Select uses free-text fallback when no repo is selected', async () => {
     render(<ProjectPlansAndWorkflowsSettings projectId={5} />);
 
-    await screen.findAllByTestId('select');
-
     // The workflow file inputs should be free-text (placeholder = ".github/workflows/run-tests.yml")
-    // when no githubRepoName is set
-    const workflowFileInputs = screen.getAllByPlaceholderText('.github/workflows/run-tests.yml');
+    // when no githubRepoName is set. findAll waits for the workflow rows to render;
+    // findAllByTestId('select') would resolve earlier, against the suite select.
+    const workflowFileInputs = await screen.findAllByPlaceholderText('.github/workflows/run-tests.yml');
     expect(workflowFileInputs.length).toBeGreaterThanOrEqual(1);
   });
 });
