@@ -58,6 +58,12 @@ export class TestCasesController {
     return this.service.getProjectSteps(projectId);
   }
 
+  @Get('projects/:projectId/test-cases/metadata-keys')
+  @RequireScope(Scope.READ_TEST_CASES)
+  getMetadataKeys(@Param('projectId', ParseIntPipe) projectId: number) {
+    return this.service.getProjectMetadataKeys(projectId);
+  }
+
   @Get('projects/:projectId/embedded-scenarios')
   @RequireScope(Scope.READ_EMBEDDED_SCENARIOS)
   findEmbedded(
@@ -81,6 +87,7 @@ export class TestCasesController {
       status?: string;
       priority?: string;
       folderId?: number;
+      metadata?: { key: string; value: string }[];
     },
   ) {
     const query = body.query ?? body.q ?? '';
@@ -92,6 +99,7 @@ export class TestCasesController {
       body.status,
       body.priority,
       body.folderId,
+      body.metadata,
     );
   }
 

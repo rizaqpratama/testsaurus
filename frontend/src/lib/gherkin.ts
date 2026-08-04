@@ -368,13 +368,6 @@ export function parseStepsWithTables(content: string): StepWithTable[] {
 
 const CALL_PATTERN = /^\s*(?:Given|When|Then|And|But)\s+call\s*\(\s*"([^"]+)"\s*\)/i;
 
-/** Returns the list of embedded scenario names referenced via `When call("name")` in the content. */
-export function parseEmbeddedCalls(content: string): string[] {
-  return parseSteps(content)
-    .map((line) => line.match(CALL_PATTERN)?.[1])
-    .filter((name): name is string => name !== undefined);
-}
-
 /**
  * Recursively replaces `call("name")` steps with the actual steps from the
  * named embedded scenario.

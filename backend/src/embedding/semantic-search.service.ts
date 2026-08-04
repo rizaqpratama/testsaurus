@@ -13,6 +13,8 @@ export interface SearchOptions {
   status?: string;
   priority?: string;
   folderId?: number;
+  /** Key/value pairs; value matched as a case-insensitive substring. */
+  metadata?: { key: string; value: string }[];
   scope?: 'project' | 'all';
   topK?: number;
 }
@@ -63,7 +65,7 @@ export class SemanticSearchService {
   async search(options: SearchOptions): Promise<SearchResult[]> {
     if (!this.isEnabled) return [];
 
-    const { query, projectId, tags = [], status, priority, folderId, scope = 'project', topK = 10 } = options;
+    const { query, projectId, tags = [], status, priority, folderId, metadata, scope = 'project', topK = 10 } = options;
 
     const queryEmbedding = await this.embeddingService.generateEmbedding(
       query,
@@ -79,6 +81,7 @@ export class SemanticSearchService {
       status: status ?? null,
       priority: priority ?? null,
       folderId: folderId ?? null,
+      metadata,
       excludeId: null,
       limit: 20,
     });
@@ -190,10 +193,11 @@ export class SemanticSearchService {
     status: string | null;
     priority: string | null;
     folderId: number | null;
+    metadata?: { key: string; value: string }[];
     excludeId: number | null;
     limit: number;
   }): Promise<HybridRow[]> {
-    const { queryEmbedding, queryText, queryTags, projectId, status, priority, folderId, excludeId, limit } =
+    const { queryEmbedding, queryText, queryTags, projectId, status, priority, folderId, metadata, excludeId, limit } =
       params;
 
     const vectorLiteral = `[${queryEmbedding.join(',')}]`;
@@ -227,6 +231,18 @@ export class SemanticSearchService {
     if (excludeId != null) {
       conditions.push(`tc.id != $${paramIdx++}`);
       queryParams.push(excludeId);
+    }
+    // Applied here rather than post-filtering the ranked candidates: only 20
+    // rows survive to the reranker, so filtering afterwards would usually
+    // return nothing.
+    for (const m of metadata ?? []) {
+      conditions.push(`EXISTS (
+        SELECT 1 FROM "test_case_metadata" sm
+        WHERE sm."testCaseId" = tc."id"
+          AND sm."key" = $${paramIdx++}
+          AND sm."value" ILIKE $${paramIdx++}
+      )`);
+      queryParams.push(m.key, `%${m.value}%`);
     }
     queryParams.push(limit);
     const limitIdx = paramIdx;
