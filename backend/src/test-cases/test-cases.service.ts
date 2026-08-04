@@ -21,6 +21,15 @@ import { buildSearchSql, buildSnippet, MatchField, SearchMatch } from './test-ca
 /** A test case plus an explanation of why it matched the query. */
 export type TestCaseSearchHit = TestCase & { match?: SearchMatch };
 
+/** Metadata key and the values recorded against it, for filter autocomplete. */
+export interface MetadataKeySuggestion {
+  key: string;
+  values: string[];
+}
+
+/** Per-key cap on suggested values; free text is still accepted. */
+const METADATA_VALUE_SUGGESTION_LIMIT = 100;
+
 /** One row of the phase-1 ranking query. */
 interface RankedRow {
   id: number;
@@ -86,6 +95,20 @@ export class TestCasesService {
 
   private async bumpTcGeneration(projectId: number): Promise<void> {
     await this.cache.set(`tc:gen:${projectId}`, Date.now(), 3_600_000);
+  }
+
+  /**
+   * Clears everything derived from a project's test cases. Kept in one place so
+   * the mutation paths cannot drift: `steps:` used to be cleared by create,
+   * update and remove but not by the two metadata-only paths, which meant
+   * metadata edits left derived caches stale.
+   */
+  private async invalidateProjectCaches(projectId: number): Promise<void> {
+    await Promise.all([
+      this.cache.del(`steps:${projectId}`),
+      this.cache.del(`metadata-keys:${projectId}`),
+      this.bumpTcGeneration(projectId),
+    ]);
   }
 
   /**
@@ -265,7 +288,7 @@ export class TestCasesService {
     });
 
     const result = await this.findOne(saved.id);
-    await Promise.all([this.cache.del(`steps:${result.projectId}`), this.bumpTcGeneration(result.projectId)]);
+    await this.invalidateProjectCaches(result.projectId);
     this.embeddingService?.scheduleEmbed(result.id);
     if (!isEmbedded) {
       this.checkAndWarnDuplicate(result.id, result.content, result.projectId);
@@ -309,7 +332,7 @@ export class TestCasesService {
     await this.repo.save(tc);
 
     const updated = await this.findOne(id);
-    await Promise.all([this.cache.del(`steps:${updated.projectId}`), this.bumpTcGeneration(updated.projectId)]);
+    await this.invalidateProjectCaches(updated.projectId);
     const contentChanged = rest.title !== undefined || rest.content !== undefined;
     if (contentChanged) {
       this.embeddingService?.scheduleEmbed(updated.id);
@@ -327,7 +350,7 @@ export class TestCasesService {
     const before = snapshotTestCase(tc);
     const { id: tcId, projectId } = tc;
     await this.repo.remove(tc);
-    await Promise.all([this.cache.del(`steps:${projectId}`), this.bumpTcGeneration(projectId)]);
+    await this.invalidateProjectCaches(projectId);
     this.auditLog?.log('TestCase', tcId, projectId, 'deleted', actor, { before });
   }
 
@@ -348,6 +371,7 @@ export class TestCasesService {
     }
 
     const updated = await this.findOne(id);
+    await this.invalidateProjectCaches(updated.projectId);
     const after = snapshotTestCase(updated);
     const changes = computeDiff(before, after);
     if (Object.keys(changes).length > 0) {
@@ -362,6 +386,7 @@ export class TestCasesService {
     const before = snapshotTestCase(tc);
     await this.metaRepo.delete({ testCaseId: id, key });
     const updated = await this.findOne(id);
+    await this.invalidateProjectCaches(updated.projectId);
     const after = snapshotTestCase(updated);
     const changes = computeDiff(before, after);
     if (Object.keys(changes).length > 0) {
@@ -402,6 +427,43 @@ export class TestCasesService {
       this.auditLog?.log('TestCase', updated.id, updated.projectId, 'updated', actor, { before, after, changes });
     }
     return updated;
+  }
+
+  /**
+   * Distinct metadata keys in a project, each with the values recorded against
+   * it, for the search dialog's filter autocomplete.
+   *
+   * Values are capped per key so one high-cardinality key (an id, a timestamp)
+   * cannot bloat the payload — the control is a suggestion aid, not an
+   * exhaustive list, and free text is always accepted.
+   */
+  async getProjectMetadataKeys(projectId: number): Promise<MetadataKeySuggestion[]> {
+    const cacheKey = `metadata-keys:${projectId}`;
+    const hit = await this.cache.get<MetadataKeySuggestion[]>(cacheKey);
+    if (hit) return hit;
+
+    const rows = await this.dataSource.query<{ key: string; value: string }[]>(
+      `SELECT m."key" AS key, m."value" AS value
+       FROM "test_case_metadata" m
+       JOIN "test_cases" tc ON tc."id" = m."testCaseId"
+       WHERE tc."projectId" = $1
+       GROUP BY m."key", m."value"
+       ORDER BY m."key" ASC, m."value" ASC`,
+      [projectId],
+    );
+
+    const byKey = new Map<string, string[]>();
+    for (const row of rows) {
+      const values = byKey.get(row.key) ?? [];
+      if (values.length < METADATA_VALUE_SUGGESTION_LIMIT && row.value !== null) {
+        values.push(row.value);
+      }
+      byKey.set(row.key, values);
+    }
+
+    const result = [...byKey.entries()].map(([key, values]) => ({ key, values }));
+    await this.cache.set(cacheKey, result, 900_000);
+    return result;
   }
 
   async getProjectSteps(projectId: number): Promise<string[]> {
@@ -452,6 +514,7 @@ export class TestCasesService {
     status?: string,
     priority?: string,
     folderId?: number,
+    metadata?: { key: string; value: string }[],
   ): Promise<SimilarTestCase[]> {
     if (!this.semanticSearchService?.isEnabled) return [];
     const results = await this.semanticSearchService.search({
@@ -461,6 +524,7 @@ export class TestCasesService {
       status,
       priority,
       folderId,
+      metadata,
       topK: Math.min(limit, 50),
     });
     return results.map((r) => ({ ...r.testCase, similarity: r.vectorScore }));

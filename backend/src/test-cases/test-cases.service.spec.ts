@@ -56,6 +56,7 @@ const makeRepo = () => ({
   findOne: vi.fn(),
   save: vi.fn(),
   remove: vi.fn(),
+  delete: vi.fn().mockResolvedValue({ affected: 1 }),
   create: vi.fn((d) => d),
   findByIds: vi.fn(),
   createQueryBuilder: vi.fn(() => ({ ...sharedQueryBuilder })),
@@ -353,6 +354,81 @@ describe('TestCasesService', () => {
 
       expect(sqlOf(dataSource)).toContain('tc."projectId" = ANY(');
       expect(paramsOf(dataSource)).toContainEqual([4, 9]);
+    });
+  });
+
+  describe('getProjectMetadataKeys()', () => {
+    it('groups values under their key', async () => {
+      cache.get.mockResolvedValue(null);
+      dataSource.query.mockResolvedValue([
+        { key: 'env', value: 'prod' },
+        { key: 'env', value: 'staging' },
+        { key: 'jira', value: 'NV-1' },
+      ]);
+
+      const result = await service.getProjectMetadataKeys(10);
+
+      expect(result).toEqual([
+        { key: 'env', values: ['prod', 'staging'] },
+        { key: 'jira', values: ['NV-1'] },
+      ]);
+    });
+
+    it('quotes testCaseId and scopes to the project', async () => {
+      cache.get.mockResolvedValue(null);
+      dataSource.query.mockResolvedValue([]);
+
+      await service.getProjectMetadataKeys(10);
+
+      const [sql, params] = dataSource.query.mock.calls[0];
+      expect(String(sql)).toContain('m."testCaseId"');
+      expect(String(sql)).toContain('tc."projectId" = $1');
+      expect(params).toEqual([10]);
+    });
+
+    it('caps the values suggested for one key', async () => {
+      cache.get.mockResolvedValue(null);
+      dataSource.query.mockResolvedValue(
+        Array.from({ length: 150 }, (_, i) => ({ key: 'id', value: `v${i}` })),
+      );
+
+      const result = await service.getProjectMetadataKeys(10);
+
+      expect(result[0].values).toHaveLength(100);
+    });
+
+    it('serves from cache without querying', async () => {
+      const cached = [{ key: 'env', values: ['prod'] }];
+      cache.get.mockResolvedValue(cached);
+
+      const result = await service.getProjectMetadataKeys(10);
+
+      expect(result).toBe(cached);
+      expect(dataSource.query).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('metadata suggestion cache invalidation', () => {
+    // The two metadata-only paths cleared nothing before, so edits left the
+    // derived caches stale.
+    it('clears on upsertMetadata', async () => {
+      repo.findOne.mockResolvedValue(mockTc());
+      metaRepo.delete.mockResolvedValue({ affected: 1 });
+      metaRepo.save.mockResolvedValue([]);
+
+      await service.upsertMetadata(1, [{ key: 'env', value: 'prod' }]);
+
+      expect(cache.del).toHaveBeenCalledWith('metadata-keys:10');
+      expect(cache.del).toHaveBeenCalledWith('steps:10');
+    });
+
+    it('clears on deleteMetadataKey', async () => {
+      repo.findOne.mockResolvedValue(mockTc());
+      metaRepo.delete.mockResolvedValue({ affected: 1 });
+
+      await service.deleteMetadataKey(1, 'env');
+
+      expect(cache.del).toHaveBeenCalledWith('metadata-keys:10');
     });
   });
 

@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useAppStore } from '@/store';
 import { testCasesApi } from '@/lib/api/test-cases';
+import type { MetadataKeySuggestion } from '@/lib/api/test-cases';
 import { foldersApi } from '@/lib/api/folders';
 import { tagsApi } from '@/lib/api/tags';
 import type { TestCaseStatus, TestCasePriority, TestCaseMatch, TestCaseMatchField, Folder, Tag } from '@/types';
@@ -12,6 +13,7 @@ import Input from '@/components/ui/Input';
 import Spinner from '@/components/ui/Spinner';
 import TagSelector from '@/components/ui/TagSelector';
 import FolderSelector from '@/components/ui/FolderSelector';
+import SuggestInput from '@/components/ui/SuggestInput';
 import { cn } from '@/lib/cn';
 import { highlightMatch } from '@/lib/highlight';
 
@@ -167,11 +169,31 @@ export default function SearchDialog() {
   const [metadataFilters, setMetadataFilters] = useState<{ key: string; value: string }[]>([]);
   const [folders, setFolders] = useState<Folder[]>([]);
   const [tags, setTags] = useState<Tag[]>([]);
+  const [metadataKeys, setMetadataKeys] = useState<MetadataKeySuggestion[]>([]);
+  const [metaKeyDraft, setMetaKeyDraft] = useState('');
+  const [metaValueDraft, setMetaValueDraft] = useState('');
 
   const inputRef = useRef<HTMLInputElement>(null);
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const activeFilterCount = (selectedFolderId ? 1 : 0) + selectedTagIds.length + metadataFilters.length;
+
+  // Values recorded against the key currently typed. An unrecognised key simply
+  // offers nothing — the field stays free text, which the backend matches by
+  // substring anyway.
+  const valueSuggestions =
+    metadataKeys.find((m) => m.key.toLowerCase() === metaKeyDraft.trim().toLowerCase())?.values ?? [];
+
+  function addMetadataFilter() {
+    const key = metaKeyDraft.trim();
+    const value = metaValueDraft.trim();
+    if (!key || !value) return;
+    const exists = metadataFilters.some((m) => m.key === key && m.value === value);
+    if (!exists) setMetadataFilters((prev) => [...prev, { key, value }]);
+    setMetaKeyDraft('');
+    setMetaValueDraft('');
+    setHighlighted(0);
+  }
 
   // Load folders and tags when dialog opens
   useEffect(() => {
@@ -179,9 +201,13 @@ export default function SearchDialog() {
       Promise.all([
         foldersApi.getTree(activeProjectId).then(r => r.data),
         tagsApi.listByProject(activeProjectId).then(r => r.data),
-      ]).then(([foldersData, tagsData]) => {
+        // Fetched once per open so the key/value inputs suggest without a
+        // request per keystroke.
+        testCasesApi.getMetadataKeys(activeProjectId).then(r => r.data).catch(() => []),
+      ]).then(([foldersData, tagsData, metadataData]) => {
         setFolders(foldersData || []);
         setTags(tagsData || []);
+        setMetadataKeys(metadataData || []);
       }).catch(() => {});
     }
   }, [open, activeProjectId]);
@@ -197,6 +223,8 @@ export default function SearchDialog() {
       setSelectedFolderId(null);
       setSelectedTagIds([]);
       setMetadataFilters([]);
+      setMetaKeyDraft('');
+      setMetaValueDraft('');
       setFiltersExpanded(false);
       setTimeout(() => inputRef.current?.focus(), 50);
     }
@@ -227,6 +255,7 @@ export default function SearchDialog() {
           const res = await testCasesApi.searchSemantic(activeProjectId, q.trim(), 10, {
             tags: tagNames,
             folderId: selectedFolderId || undefined,
+            metadata: metadataFilters.length > 0 ? metadataFilters : undefined,
           });
           setResults(res.data as SearchResult[]);
           setTotal(res.data.length);
@@ -278,7 +307,7 @@ export default function SearchDialog() {
     <Dialog open={open} onOpenChange={(v) => { if (!v) closeModal(); }}>
       <DialogContent
         showCloseButton={false}
-        className="sm:max-w-xl p-0 overflow-hidden top-[15%] -translate-y-0 shadow-none ring-0 [&_[data-slot=dialog-content]]:p-0 [&_[data-slot=dialog-content]]:shadow-none [&_[data-slot=dialog-content]]:ring-0"
+        className="sm:max-w-2xl p-0 overflow-hidden top-[15%] -translate-y-0 shadow-none ring-0 [&_[data-slot=dialog-content]]:p-0 [&_[data-slot=dialog-content]]:shadow-none [&_[data-slot=dialog-content]]:ring-0"
       >
         {/* Search input row */}
         <div className="flex items-center gap-2 border-b border-[var(--border)] px-4 py-3">
@@ -353,80 +382,99 @@ export default function SearchDialog() {
             </button>
             
             {filtersExpanded && (
-              <div className="px-4 pb-3 flex flex-wrap gap-3 items-start">
-                {/* Folder filter */}
-                <div className="flex flex-col gap-1">
-                  <label className="text-[var(--caption)] font-semibold text-[var(--ink)]">Folder</label>
-                  <FolderSelector
-                    folders={folders}
-                    selectedId={selectedFolderId}
-                    onSelect={(id) => { setSelectedFolderId(id); setHighlighted(0); }}
-                  />
+              <div className="px-4 pb-3 flex flex-col gap-3">
+                <div className="flex flex-wrap gap-3 items-start">
+                  {/* Folder filter */}
+                  <div className="flex flex-col gap-1">
+                    <label className="text-[var(--caption)] font-semibold text-[var(--ink)]">Folder</label>
+                    <FolderSelector
+                      folders={folders}
+                      selectedId={selectedFolderId}
+                      onSelect={(id) => { setSelectedFolderId(id); setHighlighted(0); }}
+                    />
+                  </div>
+
+                  {/* Tags filter */}
+                  <div className="flex flex-col gap-1">
+                    <label className="text-[var(--caption)] font-semibold text-[var(--ink)]">Tags</label>
+                    <TagSelector
+                      allTags={tags}
+                      selectedIds={selectedTagIds}
+                      onSelect={(id) => { setSelectedTagIds(prev => [...prev, id]); setHighlighted(0); }}
+                      onDeselect={(id) => { setSelectedTagIds(prev => prev.filter(i => i !== id)); setHighlighted(0); }}
+                      onCreate={async (name) => {
+                        const res = await tagsApi.create(activeProjectId!, { name });
+                        // Without this the new tag never joins the dropdown, so
+                        // it can never be selected — typing in the filter just
+                        // manufactured orphan tags.
+                        setTags((prev) => [...prev, res.data]);
+                        return res.data;
+                      }}
+                    />
+                  </div>
+
+                  {/* Clear filters */}
+                  {activeFilterCount > 0 && (
+                    <button
+                      onClick={() => { setSelectedFolderId(null); setSelectedTagIds([]); setMetadataFilters([]); setMetaKeyDraft(''); setMetaValueDraft(''); setHighlighted(0); }}
+                      className="text-[10px] text-[var(--muted-foreground)] hover:text-[var(--destructive)] self-end"
+                    >
+                      Clear all
+                    </button>
+                  )}
                 </div>
 
-                {/* Tags filter */}
-                <div className="flex flex-col gap-1">
-                  <label className="text-[var(--caption)] font-semibold text-[var(--ink)]">Tags</label>
-                  <TagSelector
-                    allTags={tags}
-                    selectedIds={selectedTagIds}
-                    onSelect={(id) => { setSelectedTagIds(prev => [...prev, id]); setHighlighted(0); }}
-                    onDeselect={(id) => { setSelectedTagIds(prev => prev.filter(i => i !== id)); setHighlighted(0); }}
-                    onCreate={async (name) => {
-                      const res = await tagsApi.create(activeProjectId!, { name });
-                      // Without this the new tag never joins the dropdown, so
-                      // it can never be selected — typing in the filter just
-                      // manufactured orphan tags.
-                      setTags((prev) => [...prev, res.data]);
-                      return res.data;
-                    }}
-                  />
-                </div>
-
-                {/* Metadata filters */}
+                {/* Metadata filters — own row: key + value + Add needs the width */}
                 <div className="flex flex-col gap-1">
                   <label className="text-[var(--caption)] font-semibold text-[var(--ink)]">Metadata</label>
-                  <div className="flex flex-wrap gap-1">
-                    {metadataFilters.map((meta, idx) => (
-                      <div key={idx} className="flex items-center gap-1 bg-[var(--surface-300)] rounded px-1.5 py-0.5">
-                        <span className="text-[10px] text-[var(--foreground)]">{meta.key}:{meta.value}</span>
-                        <button
-                          onClick={() => { setMetadataFilters(f => f.filter((_, i) => i !== idx)); setHighlighted(0); }}
-                          className="text-[var(--muted-foreground)] hover:text-[var(--destructive)]"
-                        >
-                          <svg className="w-3 h-3" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
-                          </svg>
-                        </button>
-                      </div>
-                    ))}
+                  <div className="flex items-center gap-2">
+                    <SuggestInput
+                      className="flex-1 min-w-0"
+                      aria-label="Metadata key"
+                      value={metaKeyDraft}
+                      onChange={setMetaKeyDraft}
+                      suggestions={metadataKeys.map((m) => m.key)}
+                      placeholder="key"
+                      onCommit={addMetadataFilter}
+                    />
+                    <SuggestInput
+                      className="flex-1 min-w-0"
+                      aria-label="Metadata value"
+                      value={metaValueDraft}
+                      onChange={setMetaValueDraft}
+                      suggestions={valueSuggestions}
+                      placeholder="value"
+                      onCommit={addMetadataFilter}
+                    />
                     <button
-                      onClick={() => {
-                        const key = prompt('Metadata key:');
-                        if (key) {
-                          const value = prompt('Metadata value:');
-                          if (value) {
-                            setMetadataFilters([...metadataFilters, { key, value }]);
-                            setHighlighted(0);
-                          }
-                        }
-                      }}
-                      className="text-[10px] text-[var(--accent)] hover:underline"
+                      type="button"
+                      onClick={addMetadataFilter}
+                      disabled={!metaKeyDraft.trim() || !metaValueDraft.trim()}
+                      className="shrink-0 rounded-md border border-[var(--border)] px-2.5 py-1 text-xs text-[var(--accent)] hover:bg-[var(--accent)]/10 disabled:opacity-40 disabled:hover:bg-transparent"
                     >
-                      + Add
+                      Add
                     </button>
                   </div>
-                </div>
 
-                {/* Clear filters */}
-                {activeFilterCount > 0 && (
-                  <button
-                    onClick={() => { setSelectedFolderId(null); setSelectedTagIds([]); setMetadataFilters([]); setHighlighted(0); }}
-                    className="text-[10px] text-[var(--muted-foreground)] hover:text-[var(--destructive)] self-end"
-                  >
-                    Clear all
-                  </button>
-                )}
+                  {metadataFilters.length > 0 && (
+                    <div className="mt-1 flex flex-wrap gap-1">
+                      {metadataFilters.map((meta, idx) => (
+                        <div key={`${meta.key}:${meta.value}:${idx}`} className="flex items-center gap-1 bg-[var(--surface-300)] rounded px-1.5 py-0.5">
+                          <span className="text-[10px] text-[var(--foreground)]">{meta.key}:{meta.value}</span>
+                          <button
+                            aria-label={`Remove ${meta.key} filter`}
+                            onClick={() => { setMetadataFilters(f => f.filter((_, i) => i !== idx)); setHighlighted(0); }}
+                            className="text-[var(--muted-foreground)] hover:text-[var(--destructive)]"
+                          >
+                            <svg className="w-3 h-3" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+                            </svg>
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
               </div>
             )}
           </div>

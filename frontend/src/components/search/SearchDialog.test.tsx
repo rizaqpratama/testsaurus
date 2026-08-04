@@ -5,6 +5,7 @@ import SearchDialog from './SearchDialog';
 const {
   mockSearch,
   mockSearchSemantic,
+  mockGetMetadataKeys,
   mockGetTree,
   mockListByProject,
   mockCreateTag,
@@ -14,6 +15,7 @@ const {
 } = vi.hoisted(() => ({
   mockSearch: vi.fn(),
   mockSearchSemantic: vi.fn(),
+  mockGetMetadataKeys: vi.fn(),
   mockGetTree: vi.fn(),
   mockListByProject: vi.fn(),
   mockCreateTag: vi.fn(),
@@ -26,6 +28,7 @@ vi.mock('@/lib/api/test-cases', () => ({
   testCasesApi: {
     search: mockSearch,
     searchSemantic: mockSearchSemantic,
+    getMetadataKeys: mockGetMetadataKeys,
   },
 }));
 
@@ -175,6 +178,12 @@ beforeEach(() => {
   mockListByProject.mockResolvedValue({ data: sampleTags });
   mockSearch.mockResolvedValue({ data: sampleResults, meta: { total: 2 } });
   mockSearchSemantic.mockResolvedValue({ data: sampleResults });
+  mockGetMetadataKeys.mockResolvedValue({
+    data: [
+      { key: 'env', values: ['prod', 'staging'] },
+      { key: 'jira', values: ['NV-1'] },
+    ],
+  });
 });
 
 afterEach(() => {
@@ -646,45 +655,67 @@ describe('SearchDialog', () => {
     });
   });
 
-  it('adds and removes metadata filters', async () => {
-    (window as any).prompt = vi.fn();
-    const promptSpy = vi.spyOn(window, 'prompt');
+  /** Fills the metadata key/value inputs and clicks Add. */
+  async function addMetadataFilter(key: string, value: string) {
+    fireEvent.click(screen.getByText('Filters'));
+    await waitFor(() => expect(screen.getByLabelText('Metadata key')).toBeTruthy());
+    fireEvent.change(screen.getByLabelText('Metadata key'), { target: { value: key } });
+    fireEvent.change(screen.getByLabelText('Metadata value'), { target: { value } });
+    fireEvent.click(screen.getByRole('button', { name: 'Add' }));
+  }
+
+  it('adds and removes metadata filters through the inline inputs', async () => {
+    render(<SearchDialog />);
+
+    await addMetadataFilter('env', 'prod');
+    expect(screen.getByText('env:prod')).toBeTruthy();
+
+    fireEvent.click(screen.getByLabelText('Remove env filter'));
+    expect(screen.queryByText('env:prod')).toBeNull();
+  });
+
+  it('suggests metadata keys from the project', async () => {
     render(<SearchDialog />);
     fireEvent.click(screen.getByText('Filters'));
 
+    await waitFor(() => expect(screen.getByLabelText('Metadata key')).toBeTruthy());
+    fireEvent.focus(screen.getByLabelText('Metadata key'));
+
     await waitFor(() => {
-      expect(screen.getByText('Metadata')).toBeTruthy();
+      expect(screen.getByText('env')).toBeTruthy();
+      expect(screen.getByText('jira')).toBeTruthy();
     });
+  });
 
-    promptSpy.mockReturnValueOnce('env');
-    promptSpy.mockReturnValueOnce('prod');
-    fireEvent.click(screen.getByText('+ Add'));
+  it('suggests only the values recorded for the chosen key', async () => {
+    render(<SearchDialog />);
+    fireEvent.click(screen.getByText('Filters'));
+    await waitFor(() => expect(screen.getByLabelText('Metadata key')).toBeTruthy());
 
-    expect(screen.getByText('env:prod')).toBeTruthy();
+    fireEvent.change(screen.getByLabelText('Metadata key'), { target: { value: 'env' } });
+    fireEvent.focus(screen.getByLabelText('Metadata value'));
 
-    const removeBtn = screen.getByText('env:prod').closest('div')!.querySelector('button')!;
-    fireEvent.click(removeBtn);
+    await waitFor(() => expect(screen.getByText('prod')).toBeTruthy());
+    expect(screen.getByText('staging')).toBeTruthy();
+    // 'jira' belongs to another key
+    expect(screen.queryByText('NV-1')).toBeNull();
+  });
 
-    expect(screen.queryByText('env:prod')).toBeNull();
-    promptSpy.mockRestore();
+  it('will not add a filter with an empty key or value', async () => {
+    render(<SearchDialog />);
+    fireEvent.click(screen.getByText('Filters'));
+    await waitFor(() => expect(screen.getByLabelText('Metadata key')).toBeTruthy());
+
+    fireEvent.change(screen.getByLabelText('Metadata key'), { target: { value: 'env' } });
+
+    expect(screen.getByRole('button', { name: 'Add' })).toHaveProperty('disabled', true);
   });
 
   it('passes metadata filters to search API', async () => {
-    (window as any).prompt = vi.fn();
-    const promptSpy = vi.spyOn(window, 'prompt');
     render(<SearchDialog />);
-    fireEvent.click(screen.getByText('Filters'));
+    await addMetadataFilter('env', 'prod');
 
-    await waitFor(() => {
-      expect(screen.getByText('Metadata')).toBeTruthy();
-    });
-
-    promptSpy.mockReturnValueOnce('env');
-    promptSpy.mockReturnValueOnce('prod');
-    fireEvent.click(screen.getByText('+ Add'));
-
-    const input = screen.getByTestId('search-input');
-    fireEvent.change(input, { target: { value: 'test' } });
+    fireEvent.change(screen.getByTestId('search-input'), { target: { value: 'test' } });
     await vi.advanceTimersByTimeAsync(300);
 
     await waitFor(() => {
@@ -692,7 +723,23 @@ describe('SearchDialog', () => {
         expect.objectContaining({ metadata: [{ key: 'env', value: 'prod' }] }),
       );
     });
-    promptSpy.mockRestore();
+  });
+
+  it('passes metadata filters to semantic search too', async () => {
+    // Semantic mode used to drop them silently.
+    render(<SearchDialog />);
+    await addMetadataFilter('env', 'prod');
+    fireEvent.click(screen.getByText('AI'));
+
+    fireEvent.change(screen.getByTestId('search-input'), { target: { value: 'login' } });
+    await vi.advanceTimersByTimeAsync(500);
+
+    await waitFor(() => {
+      expect(mockSearchSemantic).toHaveBeenCalledWith(
+        1, 'login', 10,
+        expect.objectContaining({ metadata: [{ key: 'env', value: 'prod' }] }),
+      );
+    });
   });
 
   it('passes folder and tag filters to semantic search', async () => {
