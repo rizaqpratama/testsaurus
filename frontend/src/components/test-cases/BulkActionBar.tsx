@@ -43,7 +43,6 @@ interface BulkActionBarProps {
   onRefresh: () => void;
   projectId: number;
   excludeFolderId?: number;
-  successMessage?: string | null;
 }
 
 export default function BulkActionBar({
@@ -53,7 +52,6 @@ export default function BulkActionBar({
   onRefresh,
   projectId,
   excludeFolderId,
-  successMessage,
 }: BulkActionBarProps) {
   const [movePickerOpen, setMovePickerOpen] = useState(false);
   const [movingSaving, setMovingSaving] = useState(false);
@@ -159,12 +157,12 @@ export default function BulkActionBar({
     <>
       <div className="sticky bottom-0 z-20 flex items-center gap-3 px-3 py-2 bg-[var(--surface-300)]/85 backdrop-blur-sm border-t border-[var(--border-medium)] rounded-b-lg mt-1 shadow-[0_-8px_20px_rgba(0,0,0,0.08)]">
         <span className="text-sm font-medium text-[var(--accent)] flex-1 flex items-center gap-2">
-          {statusUpdateSuccess || successMessage ? (
+          {statusUpdateSuccess ? (
             <>
               <svg className="w-4 h-4 text-[#1f8a65]" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
               </svg>
-              {successMessage || 'Updated!'}
+              Updated!
             </>
           ) : (
             `${selectedIds.size} test case${selectedIds.size !== 1 ? 's' : ''} selected`

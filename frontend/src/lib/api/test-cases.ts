@@ -1,5 +1,5 @@
 import { api, buildQueryString } from './client';
-import type { TestCase, ApiResponse, PaginatedResponse, MetadataItem, Tag } from '@/types';
+import type { TestCase, ApiResponse, PaginatedResponse, MetadataItem } from '@/types';
 
 export interface SimilarTestCase {
   id: number;
