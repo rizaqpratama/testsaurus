@@ -11,7 +11,6 @@ export interface UseFolderTestCasesResult {
   loadingFolderIds: Set<number>;
   failedFolderIds: Set<number>;
   loadFolder: (folderId: number) => Promise<void>;
-  refreshCounts: () => Promise<void>;
   refreshLoadedFolders: (extraFolderIds?: number[]) => Promise<void>;
 }
 
@@ -75,5 +74,5 @@ export function useFolderTestCases(
     [loadedTests, refreshCounts, loadFolder],
   );
 
-  return { counts, loadedTests, loadingFolderIds, failedFolderIds, loadFolder, refreshCounts, refreshLoadedFolders };
+  return { counts, loadedTests, loadingFolderIds, failedFolderIds, loadFolder, refreshLoadedFolders };
 }

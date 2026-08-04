@@ -9,7 +9,6 @@ import {
   parseFeatureFile,
   compileScenarioOutline,
   parseStepsWithTables,
-  parseEmbeddedCalls,
   expandEmbeddedCalls,
   expandItemScenarioCount,
   formatGherkin,
@@ -524,27 +523,6 @@ Examples:
     it("returns empty array for non-step content", () => {
       const steps = parseStepsWithTables("Feature: Test\nBackground:");
       expect(steps).toHaveLength(0);
-    });
-  });
-
-  // ─── parseEmbeddedCalls ───────────────────────────────────────────────────
-
-  describe("parseEmbeddedCalls", () => {
-    it("extracts call names", () => {
-      const content = `When call("my scenario")
-And call("another one")`;
-      const calls = parseEmbeddedCalls(content);
-      expect(calls).toEqual(["my scenario", "another one"]);
-    });
-
-    it("returns empty array when no calls", () => {
-      const calls = parseEmbeddedCalls("Given a normal step");
-      expect(calls).toEqual([]);
-    });
-
-    it("is case-insensitive for call keyword", () => {
-      const calls = parseEmbeddedCalls('WHEN CALL("test")');
-      expect(calls).toEqual(["test"]);
     });
   });
 

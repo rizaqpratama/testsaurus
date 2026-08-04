@@ -469,7 +469,7 @@ describe('SearchDialog', () => {
     });
   });
 
-  it('shows view all link when total exceeds 10', async () => {
+  it('shows the total count when it exceeds the page size', async () => {
     mockSearch.mockResolvedValue({
       data: sampleResults,
       meta: { total: 25 },
@@ -480,7 +480,7 @@ describe('SearchDialog', () => {
     await vi.advanceTimersByTimeAsync(300);
 
     await waitFor(() => {
-      expect(screen.getByText(/25 results.*View all/)).toBeTruthy();
+      expect(screen.getByText('25 results')).toBeTruthy();
     });
   });
 
