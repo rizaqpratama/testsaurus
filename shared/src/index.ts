@@ -92,6 +92,19 @@ export type TestCaseStatus = 'draft' | 'active' | 'deprecated';
 export type TestCasePriority = 'low' | 'medium' | 'high' | 'critical';
 export type TestCaseAutomationCoverage = 'manual' | 'auto' | 'modified' | 'skipped' | 'other';
 
+/** Which field caused a test case to match a search query. */
+export type TestCaseMatchField = 'title' | 'content' | 'refId' | 'folder' | 'tag';
+
+/** Why a test case was returned by search — drives the ⌘K match chips. */
+export interface TestCaseMatch {
+  fields: TestCaseMatchField[];
+  /** Names of the tags that matched, when `fields` includes 'tag'. */
+  tags?: string[];
+  /** Excerpt around the content hit; absent for fuzzy-only matches. */
+  snippet?: string;
+  score: number;
+}
+
 export interface TestCase {
   id: number;
   refId?: string;
@@ -106,6 +119,8 @@ export interface TestCase {
   folder?: Folder | null;
   tags: Tag[];
   metadata: MetadataItem[];
+  /** Present only on search results. */
+  match?: TestCaseMatch;
   createdAt: string | Date;
   updatedAt: string | Date;
 }

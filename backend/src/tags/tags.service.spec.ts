@@ -1,6 +1,7 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { NotFoundException } from '@nestjs/common';
+import { CACHE_MANAGER } from '@nestjs/cache-manager';
 import { TagsService } from './tags.service';
 import { Tag } from './tag.entity';
 
@@ -10,6 +11,7 @@ const mockTag = (overrides: Partial<Tag> = {}): Tag =>
 describe('TagsService', () => {
   let service: TagsService;
   let repo: { find: vi.Mock; findOne: vi.Mock; save: vi.Mock; remove: vi.Mock; create: vi.Mock };
+  let cache: { get: vi.Mock; set: vi.Mock; del: vi.Mock };
 
   beforeEach(async () => {
     repo = {
@@ -19,15 +21,44 @@ describe('TagsService', () => {
       remove: vi.fn(),
       create: vi.fn((d) => d),
     };
+    cache = { get: vi.fn(), set: vi.fn().mockResolvedValue(undefined), del: vi.fn().mockResolvedValue(undefined) };
 
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         TagsService,
         { provide: getRepositoryToken(Tag), useValue: repo },
+        { provide: CACHE_MANAGER, useValue: cache },
       ],
     }).compile();
 
     service = module.get<TagsService>(TagsService);
+  });
+
+  describe('search cache invalidation', () => {
+    it('bumps the test case generation when a tag is created', async () => {
+      repo.save.mockResolvedValue(mockTag({ projectId: 10 }));
+
+      await service.create(10, { name: 'smoke' } as any);
+
+      expect(cache.set).toHaveBeenCalledWith('tc:gen:10', expect.any(Number), expect.any(Number));
+    });
+
+    it('bumps the generation when a tag is renamed', async () => {
+      repo.findOne.mockResolvedValue(mockTag({ projectId: 10 }));
+      repo.save.mockResolvedValue(mockTag({ projectId: 10, name: 'renamed' }));
+
+      await service.update(1, { name: 'renamed' });
+
+      expect(cache.set).toHaveBeenCalledWith('tc:gen:10', expect.any(Number), expect.any(Number));
+    });
+
+    it('bumps the generation when a tag is deleted', async () => {
+      repo.findOne.mockResolvedValue(mockTag({ projectId: 10 }));
+
+      await service.remove(1);
+
+      expect(cache.set).toHaveBeenCalledWith('tc:gen:10', expect.any(Number), expect.any(Number));
+    });
   });
 
   describe('findByProject()', () => {

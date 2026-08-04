@@ -69,6 +69,7 @@ import { AddGithubTokenToUsers1760600000000 } from './migrations/1760600000000-A
 import { DropGithubInstallationIdFromProjects1760600000001 } from './migrations/1760600000001-DropGithubInstallationIdFromProjects';
 import { AddGithubActorUserIdToTestRuns1760600000002 } from './migrations/1760600000002-AddGithubActorUserIdToTestRuns';
 import { AddOutlineExecutionStatusesToTestRunItems1760800000000 } from './migrations/1760800000000-AddOutlineExecutionStatusesToTestRunItems';
+import { EnableTrigramSearch1760900000003 } from './migrations/1760900000003-EnableTrigramSearch';
 
 export interface DatabaseConnectionConfig {
   host: string;
@@ -148,6 +149,7 @@ export const DATABASE_MIGRATIONS = [
   DropGithubInstallationIdFromProjects1760600000001,
   AddGithubActorUserIdToTestRuns1760600000002,
   AddOutlineExecutionStatusesToTestRunItems1760800000000,
+  EnableTrigramSearch1760900000003,
 ];
 
 export function createDatabaseOptions(
