@@ -4,12 +4,21 @@ This document describes the current repository infrastructure and deployment-ori
 
 ## Docker Compose
 
-Current `docker-compose.yml` defines:
+Compose is split across two files, which are two independent compose projects:
 
-- `postgres`
-- `backend`
-- `frontend`
-- `docs-site`
+| File | Project | Services |
+|---|---|---|
+| `docker-compose.data.yml` | `testsaurus-data` | `postgres` |
+| `docker-compose.yml` | `testsaurus` | `backend`, `frontend`, `fumadocs` |
+
+The split exists so the stateful and stateless halves have separate lifecycles —
+`docker compose up -d --build` on the application never restarts or reinitialises
+the database. MinIO is in neither file: it already runs separately and is reached
+over the external `minio_minionetwork`.
+
+Project names are pinned with the top-level `name:` key rather than inherited
+from the checkout directory, because the project name is what determines volume
+and network names.
 
 ### PostgreSQL
 
@@ -17,11 +26,28 @@ Current compose configuration:
 
 - image: `pgvector/pgvector:0.8.2-pg18-trixie`
 - container port: `5432`
-- host port: `5433`
+- host port: `5433` (local override only; not published in the base file)
 - database: `testsaurus`
 - user: `testsaurus_dev`
 
-The compose file stores data in the `postgres_data` volume.
+Data lives in the volume `testsaurus_postgres_data`, declared `external: true`
+and overridable with `POSTGRES_VOLUME`.
+
+Two details worth not rediscovering the hard way:
+
+- **`external: true` is a safety property, not a preference.** Compose never
+  auto-creates an external volume. If the name is wrong, startup fails loudly
+  instead of creating an empty volume and letting Postgres `initdb` a blank
+  cluster — which presents as total data loss behind a perfectly healthy stack.
+  The data is not actually gone in that scenario; the old volume is orphaned and
+  still on disk.
+- **The mount is `/var/lib/postgresql`, not `/var/lib/postgresql/data`.**
+  PostgreSQL 18 places `PGDATA` at `/var/lib/postgresql/18/docker`, so the mount
+  is the parent directory. "Correcting" it to `.../data` initialises a fresh
+  empty cluster inside the same volume.
+
+Only `docker compose down -v`, `docker volume prune` and
+`docker system prune --volumes` delete data. A plain `down` never touches volumes.
 
 ### Backend
 
@@ -57,12 +83,33 @@ Current auth envs used by the frontend container are:
 
 ### Networks
 
-Current compose networking:
+Both projects use the same external network, `testsaurus_net`, as their
+`default`. That shared network is what makes `postgres` resolvable from the
+backend — Compose service-name DNS does not cross project boundaries. `backend`
+additionally joins the external `minio_minionetwork` for S3.
 
-- default internal network
-- external network: `minio_minionetwork`
+Neither external network is created by compose:
 
-If that external network does not exist on the host, compose startup for dependent services will fail until it is created or the compose file is adjusted.
+```bash
+docker network create testsaurus_net
+docker network create minio_minionetwork   # if not already present
+```
+
+Startup fails until they exist.
+
+`testsaurus_net` is reused as `default` rather than added as a third network on
+`backend` on purpose: Compose 2.19.1 intermittently drops one attachment when
+recreating a container joined to three networks, which would leave the backend
+running and healthy but unable to reach S3. Keeping both stacks on one shared
+default also means a dropped secondary attachment does not break name resolution.
+
+### Cross-project dependency ordering
+
+`depends_on` cannot reference a service in another compose project, so the
+application stack cannot wait for PostgreSQL to report healthy. The backend runs
+migrations at boot and exits if the database is unreachable; `restart:
+unless-stopped` closes the gap. Expect a few restarts when both stacks start
+together, and start the data stack first to avoid them.
 
 ## Ports
 
