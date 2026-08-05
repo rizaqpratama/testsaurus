@@ -47,6 +47,14 @@ interface AppState {
    * restored stale from localStorage.
    */
   semanticSearchEnabled: boolean | null;
+  /**
+   * The ⌘K basic filter pills. Persisted, unlike the advanced filters, which
+   * reset per dialog open — these carry defaults and are meant to be a standing
+   * preference rather than a per-search choice.
+   *
+   * An empty array means "no filter" for that group, not "match nothing".
+   */
+  searchFilterPrefs: { status: string[]; priority: string[]; coverage: string[] };
   selectedTestSuiteIds: Record<number, number>;
   tabs: AppTab[];
   activeTabId: string | null;
@@ -62,6 +70,7 @@ interface AppState {
   setCurrentUser: (user: CurrentUser | null) => void;
   setCurrentProjectScopes: (scopes: string[]) => void;
   setSemanticSearchEnabled: (enabled: boolean) => void;
+  setSearchFilterPrefs: (prefs: AppState['searchFilterPrefs']) => void;
   setSelectedTestSuiteId: (projectId: number, suiteId: number) => void;
   openTab: (tab: Omit<AppTab, 'id'>) => void;
   closeTab: (id: string) => void;
@@ -88,6 +97,13 @@ export const useAppStore = create<AppState>()(
       userReady: false,
       currentProjectScopes: [],
       semanticSearchEnabled: null,
+      // Critical is included deliberately: it outranks high, and omitting it
+      // would hide the most important cases the moment one becomes active.
+      searchFilterPrefs: {
+        status: ['active'],
+        priority: ['critical', 'high', 'medium'],
+        coverage: [],
+      },
       selectedTestSuiteIds: {},
       tabs: [],
       activeTabId: null,
@@ -106,6 +122,7 @@ export const useAppStore = create<AppState>()(
       setCurrentUser: (user) => set({ currentUser: user, userReady: true }),
       setCurrentProjectScopes: (scopes) => set({ currentProjectScopes: scopes }),
       setSemanticSearchEnabled: (enabled) => set({ semanticSearchEnabled: enabled }),
+      setSearchFilterPrefs: (prefs) => set({ searchFilterPrefs: prefs }),
       setSelectedTestSuiteId: (projectId, suiteId) =>
         set((s) => ({
           selectedTestSuiteIds: { ...s.selectedTestSuiteIds, [projectId]: suiteId },
@@ -170,6 +187,7 @@ export const useAppStore = create<AppState>()(
         activeProjectId: s.activeProjectId,
         sidebarCollapsed: s.sidebarCollapsed,
         selectedTestSuiteIds: s.selectedTestSuiteIds,
+        searchFilterPrefs: s.searchFilterPrefs,
         tabs: s.tabs,
         activeTabId: s.activeTabId,
       }),

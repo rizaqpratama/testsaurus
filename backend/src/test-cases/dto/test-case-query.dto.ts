@@ -1,6 +1,19 @@
 import { IsOptional, IsString, IsIn, IsArray, IsBoolean, ValidateNested } from 'class-validator';
 import { Type, Transform, plainToInstance } from 'class-transformer';
+import {
+  TEST_CASE_STATUSES,
+  TEST_CASE_PRIORITIES,
+  TEST_CASE_AUTOMATION_COVERAGES,
+} from '@testsaurus/shared';
 import { PaginationDto } from '../../common/dto/pagination.dto';
+
+/**
+ * A single `?status=active` arrives as a bare string, not a one-element array.
+ * Wrapping it keeps every pre-existing single-valued caller working unchanged
+ * now that these filters accept several values.
+ */
+const toArray = ({ value }: { value: unknown }) =>
+  value === undefined || value === null || Array.isArray(value) ? value : [value];
 
 export class MetadataFilterDto {
   @IsString()
@@ -54,18 +67,25 @@ export class TestCaseQueryDto extends PaginationDto {
   folderId?: number;
 
   @IsOptional()
-  @IsIn(['draft', 'active', 'deprecated'])
-  status?: string;
+  @Transform(toArray)
+  @IsArray()
+  @IsIn(TEST_CASE_STATUSES, { each: true })
+  status?: string[];
 
   @IsOptional()
-  @IsIn(['low', 'medium', 'high', 'critical'])
-  priority?: string;
+  @Transform(toArray)
+  @IsArray()
+  @IsIn(TEST_CASE_PRIORITIES, { each: true })
+  priority?: string[];
 
-  // A single `?tags=foo` arrives as a bare string, not a one-element array.
   @IsOptional()
-  @Transform(({ value }) =>
-    value === undefined || value === null || Array.isArray(value) ? value : [value],
-  )
+  @Transform(toArray)
+  @IsArray()
+  @IsIn(TEST_CASE_AUTOMATION_COVERAGES, { each: true })
+  automationTestCoverage?: string[];
+
+  @IsOptional()
+  @Transform(toArray)
   @IsArray()
   @IsString({ each: true })
   tags?: string[];

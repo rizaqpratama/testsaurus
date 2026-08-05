@@ -14,6 +14,8 @@ import Spinner from '@/components/ui/Spinner';
 import TagSelector from '@/components/ui/TagSelector';
 import FolderSelector from '@/components/ui/FolderSelector';
 import SuggestInput from '@/components/ui/SuggestInput';
+import HelpPopover from '@/components/ui/HelpPopover';
+import FilterPills, { type FilterPillsValue } from './FilterPills';
 import { cn } from '@/lib/cn';
 import { highlightMatch } from '@/lib/highlight';
 
@@ -35,6 +37,13 @@ type SearchResult = {
  * backend returns an empty list, which is indistinguishable from "no matches".
  */
 const AI_UNAVAILABLE_REASON = 'AI search unavailable — the server has no embedding API key configured';
+
+/** Module-level so the reference is stable across renders — see `basicFilters`. */
+const DEFAULT_FILTER_PREFS: FilterPillsValue = {
+  status: ['active'],
+  priority: ['critical', 'high', 'medium'],
+  coverage: [],
+};
 
 /** Labels for the "why did this match" chips. */
 const MATCH_FIELD_LABEL: Record<TestCaseMatchField, string> = {
@@ -156,7 +165,10 @@ function ResultRow({
 // ─── Main component ───────────────────────────────────────────────────────────
 
 export default function SearchDialog() {
-  const { activeModal, closeModal, activeProjectId, semanticSearchEnabled } = useAppStore();
+  const {
+    activeModal, closeModal, activeProjectId, semanticSearchEnabled,
+    searchFilterPrefs, setSearchFilterPrefs,
+  } = useAppStore();
   const open = activeModal === 'search';
   const router = useRouter();
 
@@ -186,7 +198,17 @@ export default function SearchDialog() {
   const inputRef = useRef<HTMLInputElement>(null);
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
+  // Counts the advanced filters only. The basic pills always have a value, so
+  // including them would both permanently light the badge and — via the
+  // empty-query bail-out below — fire a filter-only search on every dialog open.
   const activeFilterCount = (selectedFolderId ? 1 : 0) + selectedTagIds.length + metadataFilters.length;
+
+  // Defaulted rather than assumed: a store persisted before this preference
+  // existed has no value for it. The fallback must be a stable reference — the
+  // arrays below feed the search effect's dependency list, and a fresh object
+  // per render would re-trigger the effect forever.
+  const basicFilters = searchFilterPrefs ?? DEFAULT_FILTER_PREFS;
+  const { status: statusFilter, priority: priorityFilter, coverage: coverageFilter } = basicFilters;
 
   // Values recorded against the key currently typed. An unrecognised key simply
   // offers nothing — the field stays free text, which the backend matches by
@@ -268,6 +290,10 @@ export default function SearchDialog() {
             tags: tagNames,
             folderId: selectedFolderId || undefined,
             metadata: metadataFilters.length > 0 ? metadataFilters : undefined,
+            // Omitted when empty so the backend treats the group as unfiltered.
+            status: statusFilter.length ? statusFilter : undefined,
+            priority: priorityFilter.length ? priorityFilter : undefined,
+            automationTestCoverage: coverageFilter.length ? coverageFilter : undefined,
           });
           setResults(res.data as SearchResult[]);
           setTotal(res.data.length);
@@ -282,7 +308,10 @@ export default function SearchDialog() {
             folderId: selectedFolderId || undefined,
             tags: tagNames,
             metadata: metadataFilters.length > 0 ? metadataFilters : undefined,
-            limit: 10 
+            status: statusFilter.length ? statusFilter : undefined,
+            priority: priorityFilter.length ? priorityFilter : undefined,
+            automationTestCoverage: coverageFilter.length ? coverageFilter : undefined,
+            limit: 10
           });
           setResults(res.data as SearchResult[]);
           setTotal(res.meta.total);
@@ -296,7 +325,7 @@ export default function SearchDialog() {
       }
     }, delay);
     return () => { if (debounceRef.current) clearTimeout(debounceRef.current); };
-  }, [q, scopeToProject, semanticMode, aiUnavailable, activeProjectId, selectedFolderId, selectedTagIds, metadataFilters, tags]);
+  }, [q, scopeToProject, semanticMode, aiUnavailable, activeProjectId, selectedFolderId, selectedTagIds, metadataFilters, tags, statusFilter, priorityFilter, coverageFilter]);
 
   // If the probe lands after the user already enabled semantic mode, drop back
   // to keyword search rather than leaving a lit toggle that does nothing.
@@ -401,7 +430,16 @@ export default function SearchDialog() {
           </div>
         )}
 
-        {/* Filters section */}
+        {/* Basic filters — always visible, because they carry defaults and a
+            default nobody can see is a default nobody can trust. */}
+        {activeProjectId && (
+          <FilterPills
+            value={basicFilters}
+            onChange={(next) => { setSearchFilterPrefs(next); setHighlighted(0); }}
+          />
+        )}
+
+        {/* Advanced filters */}
         {activeProjectId && (
           <div className="border-b border-[var(--border)]">
             <button
@@ -414,7 +452,7 @@ export default function SearchDialog() {
               >
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
               </svg>
-              <span>Filters</span>
+              <span>Advanced Filter</span>
               {activeFilterCount > 0 && (
                 <span className="bg-[var(--accent)] text-[var(--accent-foreground)] px-1.5 py-0.5 rounded-full text-[10px]">
                   {activeFilterCount}
@@ -437,7 +475,13 @@ export default function SearchDialog() {
 
                   {/* Tags filter */}
                   <div className="flex flex-col gap-1">
-                    <label className="text-[var(--caption)] font-semibold text-[var(--ink)]">Tags</label>
+                    <div className="flex items-center gap-1">
+                      <label className="text-[var(--caption)] font-semibold text-[var(--ink)]">Tags</label>
+                      <HelpPopover label="a tag">
+                        Labels on a test case — for example <em>delivery flow</em>,{' '}
+                        <em>pickup flow</em> or <em>external integration</em>.
+                      </HelpPopover>
+                    </div>
                     <TagSelector
                       allTags={tags}
                       selectedIds={selectedTagIds}
@@ -467,7 +511,13 @@ export default function SearchDialog() {
 
                 {/* Metadata filters — own row: key + value + Add needs the width */}
                 <div className="flex flex-col gap-1">
-                  <label className="text-[var(--caption)] font-semibold text-[var(--ink)]">Metadata</label>
+                  <div className="flex items-center gap-1">
+                    <label className="text-[var(--caption)] font-semibold text-[var(--ink)]">Metadata</label>
+                    <HelpPopover label="metadata">
+                      Key/value strings, imported from Cucumber tags. You can see a test case&apos;s
+                      metadata at the bottom of its detail screen.
+                    </HelpPopover>
+                  </div>
                   <div className="flex items-center gap-2">
                     <SuggestInput
                       className="flex-1 min-w-0"

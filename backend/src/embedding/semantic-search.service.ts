@@ -11,8 +11,15 @@ export interface SearchOptions {
   projectId: number;
   /** Hard filter: a case must carry at least one of these tags (ANY semantics). */
   tags?: string[];
-  status?: string;
-  priority?: string;
+  /**
+   * Multi-valued hard filters; empty or absent means no filter.
+   *
+   * Supplying `status` also lifts the default `!= 'deprecated'` exclusion, so a
+   * caller that explicitly asks for deprecated cases gets them.
+   */
+  status?: string[];
+  priority?: string[];
+  automationTestCoverage?: string[];
   folderId?: number;
   /** Key/value pairs; value matched as a case-insensitive substring. */
   metadata?: { key: string; value: string }[];
@@ -85,7 +92,10 @@ export class SemanticSearchService {
   async search(options: SearchOptions): Promise<SearchResult[]> {
     if (!this.isEnabled) return [];
 
-    const { query, projectId, tags = [], status, priority, folderId, metadata, scope = 'project', topK = 10 } = options;
+    const {
+      query, projectId, tags = [], status, priority, automationTestCoverage,
+      folderId, metadata, scope = 'project', topK = 10,
+    } = options;
 
     const queryEmbedding = await this.embeddingService.generateEmbedding(
       query,
@@ -100,8 +110,9 @@ export class SemanticSearchService {
       tagsAsFilter: true,
       weights: WEIGHTS.SEARCH,
       projectId: scope === 'all' ? null : projectId,
-      status: status ?? null,
-      priority: priority ?? null,
+      status,
+      priority,
+      automationTestCoverage,
       folderId: folderId ?? null,
       metadata,
       excludeId: null,
@@ -175,8 +186,6 @@ export class SemanticSearchService {
       tagsAsFilter: false,
       weights: WEIGHTS.SIMILAR,
       projectId,
-      status: null,
-      priority: null,
       folderId: null,
       excludeId: testCaseId,
       limit: 20,
@@ -221,8 +230,9 @@ export class SemanticSearchService {
     tagsAsFilter: boolean;
     weights: { vector: number; bm25: number; tag: number };
     projectId: number | null;
-    status: string | null;
-    priority: string | null;
+    status?: string[];
+    priority?: string[];
+    automationTestCoverage?: string[];
     folderId: number | null;
     metadata?: { key: string; value: string }[];
     excludeId: number | null;
@@ -230,7 +240,7 @@ export class SemanticSearchService {
   }): Promise<HybridRow[]> {
     const {
       queryEmbedding, queryText, queryTags, tagsAsFilter, weights,
-      projectId, status, priority, folderId, metadata, excludeId, limit,
+      projectId, status, priority, automationTestCoverage, folderId, metadata, excludeId, limit,
     } = params;
 
     const vectorLiteral = `[${queryEmbedding.join(',')}]`;
@@ -239,11 +249,14 @@ export class SemanticSearchService {
     // compare against LOWER(tags.name) without re-lowering per row.
     const tagsParam = queryTags.map((t) => t.toLowerCase());
 
-    // Build dynamic WHERE conditions
-    const conditions: string[] = [
-      `tc."isEmbedded" = false`,
-      `tc.status != 'deprecated'`,
-    ];
+    // Build dynamic WHERE conditions. Deprecated cases are hidden by default,
+    // but an explicit status filter replaces that default rather than being
+    // silently ANDed with it — otherwise selecting "deprecated" would be a
+    // visible control that can never match anything.
+    const conditions: string[] = [`tc."isEmbedded" = false`];
+    if (!status?.length) {
+      conditions.push(`tc.status != 'deprecated'`);
+    }
     const queryParams: any[] = [vectorLiteral, safeQueryText];
     let paramIdx = 3;
 
@@ -260,13 +273,19 @@ export class SemanticSearchService {
       conditions.push(`tc."projectId" = $${paramIdx++}`);
       queryParams.push(projectId);
     }
-    if (status) {
-      conditions.push(`tc.status = $${paramIdx++}`);
+    // `= ANY(...)` so several values can be selected; an empty array means no
+    // filter and must never reach the query, or it would match nothing.
+    if (status?.length) {
+      conditions.push(`tc.status = ANY($${paramIdx++}::text[])`);
       queryParams.push(status);
     }
-    if (priority) {
-      conditions.push(`tc.priority = $${paramIdx++}`);
+    if (priority?.length) {
+      conditions.push(`tc.priority = ANY($${paramIdx++}::text[])`);
       queryParams.push(priority);
+    }
+    if (automationTestCoverage?.length) {
+      conditions.push(`tc."automationTestCoverage" = ANY($${paramIdx++}::text[])`);
+      queryParams.push(automationTestCoverage);
     }
     if (folderId != null) {
       conditions.push(`tc."folderId" = $${paramIdx++}`);

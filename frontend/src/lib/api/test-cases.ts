@@ -21,8 +21,10 @@ export interface TestCaseQuery {
   q?: string;
   projectId?: number;
   folderId?: number;
-  status?: string;
-  priority?: string;
+  /** Multi-valued: matches any of these. Empty or absent means no filter. */
+  status?: string[];
+  priority?: string[];
+  automationTestCoverage?: string[];
   tags?: string[];
   metadata?: { key: string; value: string }[];
   isEmbedded?: boolean;
@@ -109,7 +111,7 @@ export const testCasesApi = {
   getSimilar: (id: number, limit = 10) =>
     api.get<ApiResponse<SimilarTestCase[]>>(`/test-cases/${id}/similar?limit=${limit}`),
 
-  searchSemantic: (projectId: number, q: string, limit = 20, filters?: { tags?: string[]; status?: string; priority?: string; folderId?: number; metadata?: { key: string; value: string }[] }) =>
+  searchSemantic: (projectId: number, q: string, limit = 20, filters?: { tags?: string[]; status?: string[]; priority?: string[]; automationTestCoverage?: string[]; folderId?: number; metadata?: { key: string; value: string }[] }) =>
     api.post<ApiResponse<SimilarTestCase[]>>(
       `/projects/${projectId}/test-cases/search-semantic`,
       { q, limit, ...filters },

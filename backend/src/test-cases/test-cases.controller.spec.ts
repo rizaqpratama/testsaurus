@@ -1,0 +1,67 @@
+import { TestCasesController } from './test-cases.controller';
+import type { TestCasesService } from './test-cases.service';
+
+/**
+ * `search-semantic` takes a raw body with no DTO, so nothing coerces its shape
+ * the way TestCaseQueryDto does for the GET routes. Now that the filters are
+ * multi-valued, a single value reaching `= ANY($n::text[])` is a 500
+ * ("malformed array literal") — and mcp-server still sends `status: 'active'`.
+ */
+describe('TestCasesController.searchSemantic', () => {
+  let controller: TestCasesController;
+  const service = { searchSemantic: vi.fn().mockResolvedValue([]) };
+
+  const filtersOf = () => service.searchSemantic.mock.calls[0][3];
+
+  // Constructed directly rather than through a testing module: the controller's
+  // guards pull in the whole DI graph, and none of it is relevant to body shape.
+  beforeEach(() => {
+    vi.clearAllMocks();
+    controller = new TestCasesController(service as unknown as TestCasesService);
+  });
+
+  it('wraps single-valued filters so existing callers keep working', async () => {
+    await controller.searchSemantic(1, {
+      q: 'login',
+      status: 'active',
+      priority: 'high',
+      automationTestCoverage: 'auto',
+    });
+
+    expect(filtersOf()).toMatchObject({
+      status: ['active'],
+      priority: ['high'],
+      automationTestCoverage: ['auto'],
+    });
+  });
+
+  it('passes multi-valued filters through untouched', async () => {
+    await controller.searchSemantic(1, {
+      q: 'login',
+      status: ['active', 'draft'],
+      priority: ['critical', 'high'],
+    });
+
+    expect(filtersOf()).toMatchObject({
+      status: ['active', 'draft'],
+      priority: ['critical', 'high'],
+    });
+  });
+
+  it('leaves absent filters undefined rather than sending an empty array', async () => {
+    await controller.searchSemantic(1, { q: 'login' });
+
+    // An empty array would reach the query and match nothing.
+    expect(filtersOf()).toMatchObject({
+      status: undefined,
+      priority: undefined,
+      automationTestCoverage: undefined,
+    });
+  });
+
+  it('accepts the legacy `q` alias for `query`', async () => {
+    await controller.searchSemantic(1, { q: 'login' });
+
+    expect(service.searchSemantic).toHaveBeenCalledWith(1, 'login', 20, expect.anything());
+  });
+});

@@ -12,6 +12,7 @@ const {
   mockPush,
   mockCloseModal,
   mockUseAppStore,
+  mockSetSearchFilterPrefs,
 } = vi.hoisted(() => ({
   mockSearch: vi.fn(),
   mockSearchSemantic: vi.fn(),
@@ -22,6 +23,7 @@ const {
   mockPush: vi.fn(),
   mockCloseModal: vi.fn(),
   mockUseAppStore: vi.fn(),
+  mockSetSearchFilterPrefs: vi.fn(),
 }));
 
 vi.mock('@/lib/api/test-cases', () => ({
@@ -126,11 +128,20 @@ vi.mock('@/components/ui/FolderSelector', () => ({
   ),
 }));
 
+/**
+ * `searchFilterPrefs` is a stable module-level reference on purpose: the arrays
+ * feed the search effect's dependency list, so a fresh object per render would
+ * re-trigger the effect forever.
+ */
+const DEFAULT_PREFS = { status: ['active'], priority: ['critical', 'high', 'medium'], coverage: [] };
+
 function mockStore(overrides: Record<string, any> = {}) {
   return {
     activeModal: 'search' as const,
     closeModal: mockCloseModal,
     activeProjectId: 1,
+    searchFilterPrefs: DEFAULT_PREFS,
+    setSearchFilterPrefs: mockSetSearchFilterPrefs,
     ...overrides,
   };
 }
@@ -256,12 +267,16 @@ describe('SearchDialog', () => {
       expect(byWholeText('TC-002')).toBeTruthy();
     });
 
+    // The basic pills always contribute their defaults.
     expect(mockSearch).toHaveBeenCalledWith({
       q: 'login',
       projectId: 1,
       folderId: undefined,
       tags: undefined,
       metadata: undefined,
+      status: ['active'],
+      priority: ['critical', 'high', 'medium'],
+      automationTestCoverage: undefined,
       limit: 10,
     });
   });
@@ -308,6 +323,10 @@ describe('SearchDialog', () => {
       expect(mockSearchSemantic).toHaveBeenCalledWith(1, 'login', 10, {
         tags: undefined,
         folderId: undefined,
+        metadata: undefined,
+        status: ['active'],
+        priority: ['critical', 'high', 'medium'],
+        automationTestCoverage: undefined,
       });
     });
   });
@@ -360,18 +379,18 @@ describe('SearchDialog', () => {
 
   it('expands and collapses filter section', async () => {
     render(<SearchDialog />);
-    fireEvent.click(screen.getByText('Filters'));
+    fireEvent.click(screen.getByText('Advanced Filter'));
     expect(screen.getByText('Folder')).toBeTruthy();
     expect(screen.getByText('Tags')).toBeTruthy();
     expect(screen.getByText('Metadata')).toBeTruthy();
 
-    fireEvent.click(screen.getByText('Filters'));
+    fireEvent.click(screen.getByText('Advanced Filter'));
     expect(screen.queryByText('Folder')).toBeNull();
   });
 
   it('selects a folder filter and passes it to search API', async () => {
     render(<SearchDialog />);
-    fireEvent.click(screen.getByText('Filters'));
+    fireEvent.click(screen.getByText('Advanced Filter'));
 
     await waitFor(() => {
       expect(screen.getByTestId('folder-selector')).toBeTruthy();
@@ -392,7 +411,7 @@ describe('SearchDialog', () => {
 
   it('selects a tag filter and passes tag names to search API', async () => {
     render(<SearchDialog />);
-    fireEvent.click(screen.getByText('Filters'));
+    fireEvent.click(screen.getByText('Advanced Filter'));
 
     await waitFor(() => {
       expect(screen.getByTestId('tag-selector')).toBeTruthy();
@@ -413,7 +432,7 @@ describe('SearchDialog', () => {
 
   it('deselects a tag filter', async () => {
     render(<SearchDialog />);
-    fireEvent.click(screen.getByText('Filters'));
+    fireEvent.click(screen.getByText('Advanced Filter'));
 
     await waitFor(() => {
       expect(screen.getByTestId('tag-selector')).toBeTruthy();
@@ -435,7 +454,7 @@ describe('SearchDialog', () => {
 
   it('shows active filter count badge', async () => {
     render(<SearchDialog />);
-    fireEvent.click(screen.getByText('Filters'));
+    fireEvent.click(screen.getByText('Advanced Filter'));
 
     await waitFor(() => {
       expect(screen.getByTestId('tag-selector')).toBeTruthy();
@@ -450,7 +469,7 @@ describe('SearchDialog', () => {
 
   it('clears all filters on clear all click', async () => {
     render(<SearchDialog />);
-    fireEvent.click(screen.getByText('Filters'));
+    fireEvent.click(screen.getByText('Advanced Filter'));
 
     await waitFor(() => {
       expect(screen.getByTestId('folder-selector')).toBeTruthy();
@@ -497,8 +516,8 @@ describe('SearchDialog', () => {
     // selecting a tag issued no request at all while the filter badge counted it.
     render(<SearchDialog />);
 
-    await waitFor(() => expect(screen.getByText('Filters')).toBeTruthy());
-    fireEvent.click(screen.getByText('Filters'));
+    await waitFor(() => expect(screen.getByText('Advanced Filter')).toBeTruthy());
+    fireEvent.click(screen.getByText('Advanced Filter'));
     await waitFor(() => expect(screen.getByTestId('tag-1')).toBeTruthy());
     fireEvent.click(screen.getByTestId('tag-1'));
 
@@ -638,7 +657,7 @@ describe('SearchDialog', () => {
     mockUseAppStore.mockReturnValue(mockStore({ activeProjectId: null }));
     render(<SearchDialog />);
     expect(screen.queryByText('This project')).toBeNull();
-    expect(screen.queryByText('Filters')).toBeNull();
+    expect(screen.queryByText('Advanced Filter')).toBeNull();
   });
 
   it('searches without project scope when activeProjectId is null', async () => {
@@ -657,7 +676,7 @@ describe('SearchDialog', () => {
 
   /** Fills the metadata key/value inputs and clicks Add. */
   async function addMetadataFilter(key: string, value: string) {
-    fireEvent.click(screen.getByText('Filters'));
+    fireEvent.click(screen.getByText('Advanced Filter'));
     await waitFor(() => expect(screen.getByLabelText('Metadata key')).toBeTruthy());
     fireEvent.change(screen.getByLabelText('Metadata key'), { target: { value: key } });
     fireEvent.change(screen.getByLabelText('Metadata value'), { target: { value } });
@@ -676,7 +695,7 @@ describe('SearchDialog', () => {
 
   it('suggests metadata keys from the project', async () => {
     render(<SearchDialog />);
-    fireEvent.click(screen.getByText('Filters'));
+    fireEvent.click(screen.getByText('Advanced Filter'));
 
     await waitFor(() => expect(screen.getByLabelText('Metadata key')).toBeTruthy());
     fireEvent.focus(screen.getByLabelText('Metadata key'));
@@ -689,7 +708,7 @@ describe('SearchDialog', () => {
 
   it('suggests only the values recorded for the chosen key', async () => {
     render(<SearchDialog />);
-    fireEvent.click(screen.getByText('Filters'));
+    fireEvent.click(screen.getByText('Advanced Filter'));
     await waitFor(() => expect(screen.getByLabelText('Metadata key')).toBeTruthy());
 
     fireEvent.change(screen.getByLabelText('Metadata key'), { target: { value: 'env' } });
@@ -703,7 +722,7 @@ describe('SearchDialog', () => {
 
   it('will not add a filter with an empty key or value', async () => {
     render(<SearchDialog />);
-    fireEvent.click(screen.getByText('Filters'));
+    fireEvent.click(screen.getByText('Advanced Filter'));
     await waitFor(() => expect(screen.getByLabelText('Metadata key')).toBeTruthy());
 
     fireEvent.change(screen.getByLabelText('Metadata key'), { target: { value: 'env' } });
@@ -745,7 +764,7 @@ describe('SearchDialog', () => {
   it('passes folder and tag filters to semantic search', async () => {
     render(<SearchDialog />);
     fireEvent.click(screen.getByText('AI'));
-    fireEvent.click(screen.getByText('Filters'));
+    fireEvent.click(screen.getByText('Advanced Filter'));
 
     await waitFor(() => {
       expect(screen.getByTestId('folder-selector')).toBeTruthy();
@@ -760,10 +779,12 @@ describe('SearchDialog', () => {
     await vi.advanceTimersByTimeAsync(500);
 
     await waitFor(() => {
-      expect(mockSearchSemantic).toHaveBeenCalledWith(1, 'login', 10, {
-        tags: ['smoke'],
-        folderId: 5,
-      });
+      expect(mockSearchSemantic).toHaveBeenCalledWith(
+        1,
+        'login',
+        10,
+        expect.objectContaining({ tags: ['smoke'], folderId: 5 }),
+      );
     });
   });
 
@@ -815,10 +836,152 @@ describe('SearchDialog', () => {
     expect(mockSearchSemantic).not.toHaveBeenCalled();
   });
 
+  describe('basic filter pills', () => {
+    it('shows the pill groups without expanding anything', () => {
+      render(<SearchDialog />);
+
+      expect(screen.getByText('Coverage')).toBeTruthy();
+      expect(screen.getByText('Priority')).toBeTruthy();
+      expect(screen.getByText('Status')).toBeTruthy();
+      // Advanced filters stay collapsed.
+      expect(screen.queryByText('Folder')).toBeNull();
+    });
+
+    it('preselects the stored defaults', () => {
+      render(<SearchDialog />);
+
+      expect(screen.getByRole('button', { name: 'active' }).getAttribute('aria-pressed')).toBe('true');
+      expect(screen.getByRole('button', { name: 'draft' }).getAttribute('aria-pressed')).toBe('false');
+      // Coverage unfiltered, so "All" is the active pill.
+      expect(screen.getByRole('button', { name: 'All' }).getAttribute('aria-pressed')).toBe('true');
+    });
+
+    it('persists a toggle through the store rather than local state', () => {
+      render(<SearchDialog />);
+      fireEvent.click(screen.getByRole('button', { name: 'draft' }));
+
+      expect(mockSetSearchFilterPrefs).toHaveBeenCalledWith(
+        expect.objectContaining({ status: ['active', 'draft'] }),
+      );
+    });
+
+    it('restores whatever was stored previously', () => {
+      mockUseAppStore.mockReturnValue(
+        mockStore({ searchFilterPrefs: { status: ['deprecated'], priority: [], coverage: ['auto'] } }),
+      );
+      render(<SearchDialog />);
+
+      expect(screen.getByRole('button', { name: 'deprecated' }).getAttribute('aria-pressed')).toBe('true');
+      expect(screen.getByRole('button', { name: 'Auto' }).getAttribute('aria-pressed')).toBe('true');
+      expect(screen.getByRole('button', { name: 'All' }).getAttribute('aria-pressed')).toBe('false');
+    });
+
+    it('omits an empty group so the backend treats it as unfiltered', async () => {
+      mockUseAppStore.mockReturnValue(
+        mockStore({ searchFilterPrefs: { status: [], priority: [], coverage: [] } }),
+      );
+      render(<SearchDialog />);
+
+      fireEvent.change(screen.getByTestId('search-input'), { target: { value: 'login' } });
+      await vi.advanceTimersByTimeAsync(300);
+
+      await waitFor(() =>
+        expect(mockSearch).toHaveBeenCalledWith(
+          expect.objectContaining({
+            status: undefined,
+            priority: undefined,
+            automationTestCoverage: undefined,
+          }),
+        ),
+      );
+    });
+
+    it('sends the coverage filter once values are selected', async () => {
+      mockUseAppStore.mockReturnValue(
+        mockStore({ searchFilterPrefs: { status: [], priority: [], coverage: ['auto', 'manual'] } }),
+      );
+      render(<SearchDialog />);
+
+      fireEvent.change(screen.getByTestId('search-input'), { target: { value: 'login' } });
+      await vi.advanceTimersByTimeAsync(300);
+
+      await waitFor(() =>
+        expect(mockSearch).toHaveBeenCalledWith(
+          expect.objectContaining({ automationTestCoverage: ['auto', 'manual'] }),
+        ),
+      );
+    });
+
+    it('clears coverage when All is clicked', () => {
+      mockUseAppStore.mockReturnValue(
+        mockStore({ searchFilterPrefs: { status: [], priority: [], coverage: ['auto'] } }),
+      );
+      render(<SearchDialog />);
+
+      fireEvent.click(screen.getByRole('button', { name: 'All' }));
+
+      expect(mockSetSearchFilterPrefs).toHaveBeenCalledWith(
+        expect.objectContaining({ coverage: [] }),
+      );
+    });
+
+    it('does not search on an empty query even though the pills have defaults', async () => {
+      render(<SearchDialog />);
+      await vi.advanceTimersByTimeAsync(500);
+
+      // Defaults match ~14k cases and a global search is slow; the pills refine
+      // a search, they do not start one.
+      expect(mockSearch).not.toHaveBeenCalled();
+      expect(mockSearchSemantic).not.toHaveBeenCalled();
+    });
+
+    it('leaves the advanced filter count untouched', () => {
+      render(<SearchDialog />);
+
+      // Only advanced filters count; otherwise the badge would always be lit.
+      expect(screen.queryByText('Clear all')).toBeNull();
+    });
+  });
+
+  describe('filter help', () => {
+    it('explains tags on demand', async () => {
+      render(<SearchDialog />);
+      fireEvent.click(screen.getByText('Advanced Filter'));
+
+      await waitFor(() => expect(screen.getByLabelText('What is a tag?')).toBeTruthy());
+      expect(screen.queryByText(/Labels on a test case/)).toBeNull();
+
+      fireEvent.click(screen.getByLabelText('What is a tag?'));
+      expect(screen.getByText(/Labels on a test case/)).toBeTruthy();
+    });
+
+    it('explains metadata on demand', async () => {
+      render(<SearchDialog />);
+      fireEvent.click(screen.getByText('Advanced Filter'));
+
+      await waitFor(() => expect(screen.getByLabelText('What is metadata?')).toBeTruthy());
+      fireEvent.click(screen.getByLabelText('What is metadata?'));
+
+      expect(screen.getByText(/imported from Cucumber tags/)).toBeTruthy();
+    });
+
+    it('closes the popover on Escape without closing the dialog', async () => {
+      render(<SearchDialog />);
+      fireEvent.click(screen.getByText('Advanced Filter'));
+      await waitFor(() => expect(screen.getByLabelText('What is a tag?')).toBeTruthy());
+
+      fireEvent.click(screen.getByLabelText('What is a tag?'));
+      fireEvent.keyDown(screen.getByLabelText('What is a tag?'), { key: 'Escape' });
+
+      expect(screen.queryByText(/Labels on a test case/)).toBeNull();
+      expect(mockCloseModal).not.toHaveBeenCalled();
+    });
+  });
+
   it('creates a new tag via TagSelector onCreate', async () => {
     mockCreateTag.mockResolvedValue({ data: { id: 99, name: 'new-tag', color: '#f00', projectId: 1 } });
     render(<SearchDialog />);
-    fireEvent.click(screen.getByText('Filters'));
+    fireEvent.click(screen.getByText('Advanced Filter'));
 
     await waitFor(() => {
       expect(screen.getByTestId('tag-selector')).toBeTruthy();

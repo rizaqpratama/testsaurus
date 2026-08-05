@@ -41,8 +41,10 @@ export interface SearchSqlParams {
   tcRef?: string;
   projectId?: number;
   folderId?: number;
-  status?: string;
-  priority?: string;
+  /** Multi-valued: a case matches if its value is any of these. Empty means no filter. */
+  status?: string[];
+  priority?: string[];
+  automationTestCoverage?: string[];
   tags?: string[];
   metadata?: { key: string; value: string }[];
   isEmbedded?: boolean;
@@ -79,8 +81,18 @@ export function buildSearchSql(input: SearchSqlParams): BuiltSearchSql {
   }
   if (input.tcRef) where.push(`tc."refId" = ${b.bind(input.tcRef)}`);
   if (input.folderId !== undefined) where.push(`tc."folderId" = ${b.bind(input.folderId)}`);
-  if (input.status) where.push(`tc."status" = ${b.bind(input.status)}`);
-  if (input.priority) where.push(`tc."priority" = ${b.bind(input.priority)}`);
+  // `= ANY(...)` rather than equality so several values can be selected at once.
+  // An empty array is treated as "no filter" — it must not reach the query, or it
+  // would match nothing and read as a broken filter.
+  if (input.status?.length) {
+    where.push(`tc."status" = ANY(${b.bind(input.status)}::text[])`);
+  }
+  if (input.priority?.length) {
+    where.push(`tc."priority" = ANY(${b.bind(input.priority)}::text[])`);
+  }
+  if (input.automationTestCoverage?.length) {
+    where.push(`tc."automationTestCoverage" = ANY(${b.bind(input.automationTestCoverage)}::text[])`);
+  }
   if (input.isEmbedded !== undefined) where.push(`tc."isEmbedded" = ${b.bind(input.isEmbedded)}`);
 
   // Tag filter as EXISTS rather than a predicate on a selected join, so it
