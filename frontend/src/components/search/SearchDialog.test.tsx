@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, fireEvent, waitFor, cleanup } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, cleanup, within } from '@testing-library/react';
 import SearchDialog from './SearchDialog';
 
 const {
@@ -201,6 +201,14 @@ afterEach(() => {
   cleanup();
   vi.useRealTimers();
 });
+
+/**
+ * Both collapsible headers render an "N active filter(s)" badge, so a bare
+ * getByText is ambiguous — scope to the header being asserted on.
+ */
+function summaryOf(section: 'Basic Filter' | 'Advanced Filter') {
+  return within(screen.getByRole('button', { name: new RegExp(section) }));
+}
 
 /**
  * Titles/refIds are rendered through `highlightMatch`, which wraps the matched
@@ -461,10 +469,40 @@ describe('SearchDialog', () => {
     });
 
     fireEvent.click(screen.getByTestId('tag-1'));
-    expect(screen.getByText('1')).toBeTruthy();
+    expect(summaryOf('Advanced Filter').getByText('1 active filter')).toBeTruthy();
 
+    // A second tag refines the same filter — it does not add another one.
     fireEvent.click(screen.getByTestId('tag-2'));
-    expect(screen.getByText('2')).toBeTruthy();
+    expect(summaryOf('Advanced Filter').getByText('1 active filter')).toBeTruthy();
+  });
+
+  it('counts each advanced filter once, however many values it holds', async () => {
+    render(<SearchDialog />);
+    fireEvent.click(screen.getByText('Advanced Filter'));
+
+    await waitFor(() => expect(screen.getByTestId('tag-selector')).toBeTruthy());
+
+    fireEvent.click(screen.getByTestId('tag-1'));
+    fireEvent.click(screen.getByTestId('tag-2'));
+    fireEvent.change(screen.getByLabelText('Metadata key'), { target: { value: 'env' } });
+    fireEvent.change(screen.getByLabelText('Metadata value'), { target: { value: 'prod' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Add' }));
+
+    // Two tags plus one metadata pair is two filters, not three.
+    expect(summaryOf('Advanced Filter').getByText('2 active filters')).toBeTruthy();
+  });
+
+  it('never persists advanced filter values', async () => {
+    render(<SearchDialog />);
+    fireEvent.click(screen.getByText('Advanced Filter'));
+
+    await waitFor(() => expect(screen.getByTestId('folder-selector')).toBeTruthy());
+    fireEvent.click(screen.getByTestId('folder-5'));
+    fireEvent.click(screen.getByTestId('tag-1'));
+
+    // Only the basic pills are a stored preference; advanced filters are
+    // per-search and reset when the dialog reopens.
+    expect(mockSetSearchFilterPrefs).not.toHaveBeenCalled();
   });
 
   it('clears all filters on clear all click', async () => {
@@ -478,7 +516,8 @@ describe('SearchDialog', () => {
     fireEvent.click(screen.getByTestId('folder-5'));
     fireEvent.click(screen.getByTestId('tag-1'));
 
-    expect(screen.getByText('2')).toBeTruthy();
+    // Two distinct filters: folder and tags.
+    expect(summaryOf('Advanced Filter').getByText('2 active filters')).toBeTruthy();
 
     fireEvent.click(screen.getByText('Clear all'));
 
@@ -837,18 +876,65 @@ describe('SearchDialog', () => {
   });
 
   describe('basic filter pills', () => {
-    it('shows the pill groups without expanding anything', () => {
+    const expandBasic = () => fireEvent.click(screen.getByText('Basic Filter'));
+
+    it('stays collapsed until asked', () => {
       render(<SearchDialog />);
+
+      expect(screen.queryByText('Coverage')).toBeNull();
+
+      expandBasic();
 
       expect(screen.getByText('Coverage')).toBeTruthy();
       expect(screen.getByText('Priority')).toBeTruthy();
       expect(screen.getByText('Status')).toBeTruthy();
-      // Advanced filters stay collapsed.
+      // Advanced filters are a separate section and stay collapsed.
       expect(screen.queryByText('Folder')).toBeNull();
+    });
+
+    it('reports how many groups are narrowing while collapsed', () => {
+      render(<SearchDialog />);
+
+      // Defaults narrow status and priority; coverage is "All".
+      expect(summaryOf('Basic Filter').getByText('2 active filters')).toBeTruthy();
+    });
+
+    it('singularises the summary for one group', () => {
+      mockUseAppStore.mockReturnValue(
+        mockStore({ searchFilterPrefs: { status: ['active'], priority: [], coverage: [] } }),
+      );
+      render(<SearchDialog />);
+
+      expect(summaryOf('Basic Filter').getByText('1 active filter')).toBeTruthy();
+    });
+
+    it('reports nothing when no group narrows', () => {
+      mockUseAppStore.mockReturnValue(
+        mockStore({ searchFilterPrefs: { status: [], priority: [], coverage: [] } }),
+      );
+      render(<SearchDialog />);
+
+      expect(summaryOf('Basic Filter').queryByText(/active filter/)).toBeNull();
+    });
+
+    it('does not count a group with every value selected, which narrows nothing', () => {
+      mockUseAppStore.mockReturnValue(
+        mockStore({
+          searchFilterPrefs: {
+            status: ['draft', 'active', 'deprecated'],
+            priority: ['critical'],
+            coverage: [],
+          },
+        }),
+      );
+      render(<SearchDialog />);
+
+      expect(summaryOf('Basic Filter').getByText('1 active filter')).toBeTruthy();
     });
 
     it('preselects the stored defaults', () => {
       render(<SearchDialog />);
+      expandBasic();
 
       expect(screen.getByRole('button', { name: 'active' }).getAttribute('aria-pressed')).toBe('true');
       expect(screen.getByRole('button', { name: 'draft' }).getAttribute('aria-pressed')).toBe('false');
@@ -858,6 +944,7 @@ describe('SearchDialog', () => {
 
     it('persists a toggle through the store rather than local state', () => {
       render(<SearchDialog />);
+      expandBasic();
       fireEvent.click(screen.getByRole('button', { name: 'draft' }));
 
       expect(mockSetSearchFilterPrefs).toHaveBeenCalledWith(
@@ -870,6 +957,7 @@ describe('SearchDialog', () => {
         mockStore({ searchFilterPrefs: { status: ['deprecated'], priority: [], coverage: ['auto'] } }),
       );
       render(<SearchDialog />);
+      expandBasic();
 
       expect(screen.getByRole('button', { name: 'deprecated' }).getAttribute('aria-pressed')).toBe('true');
       expect(screen.getByRole('button', { name: 'Auto' }).getAttribute('aria-pressed')).toBe('true');
@@ -917,6 +1005,7 @@ describe('SearchDialog', () => {
         mockStore({ searchFilterPrefs: { status: [], priority: [], coverage: ['auto'] } }),
       );
       render(<SearchDialog />);
+      expandBasic();
 
       fireEvent.click(screen.getByRole('button', { name: 'All' }));
 
