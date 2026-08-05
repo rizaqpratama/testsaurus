@@ -198,10 +198,17 @@ export default function SearchDialog() {
   const inputRef = useRef<HTMLInputElement>(null);
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  // Counts the advanced filters only. The basic pills always have a value, so
-  // including them would both permanently light the badge and — via the
-  // empty-query bail-out below — fire a filter-only search on every dialog open.
-  const activeFilterCount = (selectedFolderId ? 1 : 0) + selectedTagIds.length + metadataFilters.length;
+  // Counts filters applied, not values within them: three tags is still one
+  // tag filter. Counting values made the badge climb as you refined a single
+  // filter, which read as "you have applied more filters" when you had not.
+  //
+  // Advanced filters only. The basic pills always have a value, so including
+  // them would both permanently light the badge and — via the empty-query
+  // bail-out below — fire a filter-only search on every dialog open.
+  const activeFilterCount =
+    (selectedFolderId ? 1 : 0) +
+    (selectedTagIds.length ? 1 : 0) +
+    (metadataFilters.length ? 1 : 0);
 
   // Defaulted rather than assumed: a store persisted before this preference
   // existed has no value for it. The fallback must be a stable reference — the
@@ -455,7 +462,7 @@ export default function SearchDialog() {
               <span>Advanced Filter</span>
               {activeFilterCount > 0 && (
                 <span className="bg-[var(--accent)] text-[var(--accent-foreground)] px-1.5 py-0.5 rounded-full text-[10px]">
-                  {activeFilterCount}
+                  {activeFilterCount} active filter{activeFilterCount === 1 ? '' : 's'}
                 </span>
               )}
             </button>
