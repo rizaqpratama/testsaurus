@@ -837,18 +837,65 @@ describe('SearchDialog', () => {
   });
 
   describe('basic filter pills', () => {
-    it('shows the pill groups without expanding anything', () => {
+    const expandBasic = () => fireEvent.click(screen.getByText('Basic Filter'));
+
+    it('stays collapsed until asked', () => {
       render(<SearchDialog />);
+
+      expect(screen.queryByText('Coverage')).toBeNull();
+
+      expandBasic();
 
       expect(screen.getByText('Coverage')).toBeTruthy();
       expect(screen.getByText('Priority')).toBeTruthy();
       expect(screen.getByText('Status')).toBeTruthy();
-      // Advanced filters stay collapsed.
+      // Advanced filters are a separate section and stay collapsed.
       expect(screen.queryByText('Folder')).toBeNull();
+    });
+
+    it('reports how many groups are narrowing while collapsed', () => {
+      render(<SearchDialog />);
+
+      // Defaults narrow status and priority; coverage is "All".
+      expect(screen.getByText('2 active filters')).toBeTruthy();
+    });
+
+    it('singularises the summary for one group', () => {
+      mockUseAppStore.mockReturnValue(
+        mockStore({ searchFilterPrefs: { status: ['active'], priority: [], coverage: [] } }),
+      );
+      render(<SearchDialog />);
+
+      expect(screen.getByText('1 active filter')).toBeTruthy();
+    });
+
+    it('reports nothing when no group narrows', () => {
+      mockUseAppStore.mockReturnValue(
+        mockStore({ searchFilterPrefs: { status: [], priority: [], coverage: [] } }),
+      );
+      render(<SearchDialog />);
+
+      expect(screen.queryByText(/active filter/)).toBeNull();
+    });
+
+    it('does not count a group with every value selected, which narrows nothing', () => {
+      mockUseAppStore.mockReturnValue(
+        mockStore({
+          searchFilterPrefs: {
+            status: ['draft', 'active', 'deprecated'],
+            priority: ['critical'],
+            coverage: [],
+          },
+        }),
+      );
+      render(<SearchDialog />);
+
+      expect(screen.getByText('1 active filter')).toBeTruthy();
     });
 
     it('preselects the stored defaults', () => {
       render(<SearchDialog />);
+      expandBasic();
 
       expect(screen.getByRole('button', { name: 'active' }).getAttribute('aria-pressed')).toBe('true');
       expect(screen.getByRole('button', { name: 'draft' }).getAttribute('aria-pressed')).toBe('false');
@@ -858,6 +905,7 @@ describe('SearchDialog', () => {
 
     it('persists a toggle through the store rather than local state', () => {
       render(<SearchDialog />);
+      expandBasic();
       fireEvent.click(screen.getByRole('button', { name: 'draft' }));
 
       expect(mockSetSearchFilterPrefs).toHaveBeenCalledWith(
@@ -870,6 +918,7 @@ describe('SearchDialog', () => {
         mockStore({ searchFilterPrefs: { status: ['deprecated'], priority: [], coverage: ['auto'] } }),
       );
       render(<SearchDialog />);
+      expandBasic();
 
       expect(screen.getByRole('button', { name: 'deprecated' }).getAttribute('aria-pressed')).toBe('true');
       expect(screen.getByRole('button', { name: 'Auto' }).getAttribute('aria-pressed')).toBe('true');
@@ -917,6 +966,7 @@ describe('SearchDialog', () => {
         mockStore({ searchFilterPrefs: { status: [], priority: [], coverage: ['auto'] } }),
       );
       render(<SearchDialog />);
+      expandBasic();
 
       fireEvent.click(screen.getByRole('button', { name: 'All' }));
 
