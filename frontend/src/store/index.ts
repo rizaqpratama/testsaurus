@@ -41,6 +41,12 @@ interface AppState {
   currentUser: CurrentUser | null;
   userReady: boolean;
   currentProjectScopes: string[];
+  /**
+   * Whether the server can serve semantic search. `null` until probed.
+   * Deliberately absent from `partialize` — a server capability must never be
+   * restored stale from localStorage.
+   */
+  semanticSearchEnabled: boolean | null;
   selectedTestSuiteIds: Record<number, number>;
   tabs: AppTab[];
   activeTabId: string | null;
@@ -55,6 +61,7 @@ interface AppState {
   refreshTestSuites: () => void;
   setCurrentUser: (user: CurrentUser | null) => void;
   setCurrentProjectScopes: (scopes: string[]) => void;
+  setSemanticSearchEnabled: (enabled: boolean) => void;
   setSelectedTestSuiteId: (projectId: number, suiteId: number) => void;
   openTab: (tab: Omit<AppTab, 'id'>) => void;
   closeTab: (id: string) => void;
@@ -80,6 +87,7 @@ export const useAppStore = create<AppState>()(
       currentUser: null,
       userReady: false,
       currentProjectScopes: [],
+      semanticSearchEnabled: null,
       selectedTestSuiteIds: {},
       tabs: [],
       activeTabId: null,
@@ -97,6 +105,7 @@ export const useAppStore = create<AppState>()(
       refreshTestSuites: () => set((s) => ({ testSuitesVersion: s.testSuitesVersion + 1 })),
       setCurrentUser: (user) => set({ currentUser: user, userReady: true }),
       setCurrentProjectScopes: (scopes) => set({ currentProjectScopes: scopes }),
+      setSemanticSearchEnabled: (enabled) => set({ semanticSearchEnabled: enabled }),
       setSelectedTestSuiteId: (projectId, suiteId) =>
         set((s) => ({
           selectedTestSuiteIds: { ...s.selectedTestSuiteIds, [projectId]: suiteId },

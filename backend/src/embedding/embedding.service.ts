@@ -112,24 +112,66 @@ export class EmbeddingService implements OnModuleInit {
       [projectId],
     );
 
+    return this.embedEach(rows.map((r) => r.id), 'reembed');
+  }
+
+  /**
+   * Embed only test cases that have no vector yet (batch job, SuperAdmin only).
+   *
+   * The hybrid search inner-joins test_case_embeddings, so an unembedded case
+   * is invisible to semantic search entirely. Distinct from reembedProject,
+   * which would spend an API call per existing row to close the same gap.
+   *
+   * Pass no projectId to sweep every project.
+   */
+  async embedMissing(
+    projectId?: number,
+  ): Promise<{ total: number; succeeded: number; failed: number }> {
+    if (!this.vectorEnabled) {
+      return { total: 0, succeeded: 0, failed: 0 };
+    }
+
+    const rows = await this.dataSource.query<{ id: number }[]>(
+      `SELECT tc.id
+       FROM test_cases tc
+       LEFT JOIN test_case_embeddings e ON e.test_case_id = tc.id
+       WHERE e.test_case_id IS NULL
+         AND ($1::int IS NULL OR tc."projectId" = $1)
+       ORDER BY tc.id`,
+      [projectId ?? null],
+    );
+
+    this.logger.log(
+      `embedMissing: ${rows.length} test case(s) without an embedding` +
+        (projectId ? ` in project ${projectId}` : ' across all projects'),
+    );
+
+    return this.embedEach(rows.map((r) => r.id), 'embedMissing');
+  }
+
+  /** Shared batch loop: embeds ids serially, pausing 60 s after every 50. */
+  private async embedEach(
+    ids: number[],
+    label: string,
+  ): Promise<{ total: number; succeeded: number; failed: number }> {
     let succeeded = 0;
     let failed = 0;
 
-    for (let i = 0; i < rows.length; i++) {
+    for (let i = 0; i < ids.length; i++) {
       try {
-        await this.embedOne(rows[i].id);
+        await this.embedOne(ids[i]);
         succeeded++;
       } catch (err: any) {
-        this.logger.error(`reembed TC-${rows[i].id}: ${err.message}`);
+        this.logger.error(`${label} TC-${ids[i]}: ${err.message}`);
         failed++;
       }
       // Rate limit: pause 60 s after every 50 embeddings
-      if ((i + 1) % 50 === 0 && i + 1 < rows.length) {
+      if ((i + 1) % 50 === 0 && i + 1 < ids.length) {
         await new Promise((r) => setTimeout(r, 60_000));
       }
     }
 
-    return { total: rows.length, succeeded, failed };
+    return { total: ids.length, succeeded, failed };
   }
 
   get isEnabled(): boolean {

@@ -640,6 +640,14 @@ export class TestCasesService {
     return this.embeddingService.reembedProject(projectId);
   }
 
+  /** Embeds only the project's test cases that have no vector yet. */
+  async embedMissing(projectId: number) {
+    if (!this.embeddingService?.isEnabled) {
+      return { total: 0, succeeded: 0, failed: 0, message: 'Embedding service not available' };
+    }
+    return this.embeddingService.embedMissing(projectId);
+  }
+
   // ── Private helpers ────────────────────────────────────────────────────────
 
   private checkAndWarnDuplicate(
