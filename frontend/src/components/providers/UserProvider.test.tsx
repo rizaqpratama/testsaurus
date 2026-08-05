@@ -3,6 +3,7 @@ import { render, cleanup, waitFor } from '@testing-library/react';
 import UserProvider from './UserProvider';
 import { setAccessToken } from '@/lib/api/client';
 import { usersApi } from '@/lib/api/users';
+import { capabilitiesApi } from '@/lib/api/capabilities';
 import { useAppStore } from '@/store';
 
 vi.mock('@/lib/api/client', () => ({
@@ -15,18 +16,30 @@ vi.mock('@/lib/api/users', () => ({
   },
 }));
 
+vi.mock('@/lib/api/capabilities', () => ({
+  capabilitiesApi: {
+    get: vi.fn(),
+  },
+}));
+
 vi.mock('@/store', () => ({
   useAppStore: vi.fn(),
 }));
 
 const mockSetAccessToken = vi.mocked(setAccessToken);
 const mockSync = vi.mocked(usersApi.sync);
+const mockGetCapabilities = vi.mocked(capabilitiesApi.get);
 const mockUseAppStore = vi.mocked(useAppStore);
 const mockSetCurrentUser = vi.fn();
+const mockSetSemanticSearchEnabled = vi.fn();
 
 beforeEach(() => {
   vi.clearAllMocks();
-  mockUseAppStore.mockReturnValue({ setCurrentUser: mockSetCurrentUser });
+  mockUseAppStore.mockReturnValue({
+    setCurrentUser: mockSetCurrentUser,
+    setSemanticSearchEnabled: mockSetSemanticSearchEnabled,
+  });
+  mockGetCapabilities.mockResolvedValue({ data: { semanticSearch: true } } as any);
   vi.spyOn(console, 'error').mockImplementation(() => {});
 });
 
@@ -71,6 +84,27 @@ describe('UserProvider', () => {
       expect(mockSetCurrentUser).toHaveBeenCalledWith(null);
     });
     expect(console.error).toHaveBeenCalledWith('Failed to sync current user', error);
+  });
+
+  it('records the server-reported semantic search capability', async () => {
+    mockSync.mockResolvedValue({ data: { id: 1 } } as any);
+    mockGetCapabilities.mockResolvedValue({ data: { semanticSearch: false } } as any);
+    render(<UserProvider accessToken="tok" email="a@b.com" name="User" />);
+
+    await waitFor(() => {
+      expect(mockSetSemanticSearchEnabled).toHaveBeenCalledWith(false);
+    });
+  });
+
+  it('settles the capability to false when the probe fails', async () => {
+    mockSync.mockResolvedValue({ data: { id: 1 } } as any);
+    mockGetCapabilities.mockRejectedValue(new Error('offline'));
+    render(<UserProvider accessToken="tok" email="a@b.com" name="User" />);
+
+    // Left null, AI controls would sit indefinitely in an indeterminate state.
+    await waitFor(() => {
+      expect(mockSetSemanticSearchEnabled).toHaveBeenCalledWith(false);
+    });
   });
 
   it('renders nothing', () => {

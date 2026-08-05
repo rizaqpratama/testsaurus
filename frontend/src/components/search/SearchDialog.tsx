@@ -30,6 +30,12 @@ type SearchResult = {
   match?: TestCaseMatch;
 };
 
+/**
+ * Shown when the server reports semantic search is off. Without this the
+ * backend returns an empty list, which is indistinguishable from "no matches".
+ */
+const AI_UNAVAILABLE_REASON = 'AI search unavailable — the server has no embedding API key configured';
+
 /** Labels for the "why did this match" chips. */
 const MATCH_FIELD_LABEL: Record<TestCaseMatchField, string> = {
   title: 'title',
@@ -150,9 +156,13 @@ function ResultRow({
 // ─── Main component ───────────────────────────────────────────────────────────
 
 export default function SearchDialog() {
-  const { activeModal, closeModal, activeProjectId } = useAppStore();
+  const { activeModal, closeModal, activeProjectId, semanticSearchEnabled } = useAppStore();
   const open = activeModal === 'search';
   const router = useRouter();
+
+  // Treated as available until proven otherwise, so the toggle does not flicker
+  // to disabled during the initial probe.
+  const aiUnavailable = semanticSearchEnabled === false;
 
   const [q, setQ] = useState('');
   const [scopeToProject, setScopeToProject] = useState(true);
@@ -248,7 +258,9 @@ export default function SearchDialog() {
       try {
         // Semantic search needs a query to embed; a filter-only search falls
         // through to the keyword path, which applies filters server-side.
-        if (semanticMode && activeProjectId && q.trim()) {
+        // `!aiUnavailable` guards the case where the capability probe resolves
+        // to false after semantic mode was already switched on.
+        if (semanticMode && !aiUnavailable && activeProjectId && q.trim()) {
           const tagNames = selectedTagIds.length > 0 
             ? tags.filter(t => selectedTagIds.includes(t.id)).map(t => t.name)
             : undefined;
@@ -284,7 +296,13 @@ export default function SearchDialog() {
       }
     }, delay);
     return () => { if (debounceRef.current) clearTimeout(debounceRef.current); };
-  }, [q, scopeToProject, semanticMode, activeProjectId, selectedFolderId, selectedTagIds, metadataFilters, tags]);
+  }, [q, scopeToProject, semanticMode, aiUnavailable, activeProjectId, selectedFolderId, selectedTagIds, metadataFilters, tags]);
+
+  // If the probe lands after the user already enabled semantic mode, drop back
+  // to keyword search rather than leaving a lit toggle that does nothing.
+  useEffect(() => {
+    if (aiUnavailable && semanticMode) setSemanticMode(false);
+  }, [aiUnavailable, semanticMode]);
 
   function navigate(tc: SearchResult) {
     router.push(`/projects/${tc.projectId}/test-cases/${tc.id}`);
@@ -345,20 +363,43 @@ export default function SearchDialog() {
             </button>
           )}
             {activeProjectId && scopeToProject && (
-            <button
-              onClick={() => { setSemanticMode((v) => !v); setHighlighted(0); setResults([]); }}
-              title={semanticMode ? 'Switch to keyword search' : 'Switch to semantic (AI) search'}
-              className={cn(
-                'shrink-0 text-xs px-2 py-0.5 rounded-full border transition-colors',
-                semanticMode
-                  ? 'border-[var(--chart-3)] bg-[var(--chart-3)]/20 text-[var(--chart-3)]'
-                  : 'border-[var(--border)] text-[var(--muted-foreground)] hover:border-[var(--border-medium)]',
-              )}
-            >
-              {semanticMode ? '✦ AI' : 'AI'}
-            </button>
+            // A disabled button swallows its own tooltip, so the title lives on
+            // the wrapper where it still fires on hover.
+            <span title={aiUnavailable ? AI_UNAVAILABLE_REASON : undefined} className="shrink-0">
+              <button
+                onClick={() => { setSemanticMode((v) => !v); setHighlighted(0); setResults([]); }}
+                disabled={aiUnavailable}
+                aria-pressed={semanticMode}
+                title={
+                  aiUnavailable
+                    ? undefined
+                    : semanticMode ? 'Switch to keyword search' : 'Switch to semantic (AI) search'
+                }
+                className={cn(
+                  'shrink-0 text-xs px-2 py-0.5 rounded-full border transition-colors',
+                  'disabled:opacity-50 disabled:cursor-not-allowed',
+                  semanticMode
+                    ? 'border-[var(--chart-3)] bg-[var(--chart-3)]/20 text-[var(--chart-3)]'
+                    : 'border-[var(--border)] text-[var(--muted-foreground)] enabled:hover:border-[var(--border-medium)]',
+                )}
+              >
+                {semanticMode ? '✦ AI' : 'AI'}
+              </button>
+            </span>
           )}
         </div>
+
+        {activeProjectId && scopeToProject && aiUnavailable && (
+          <div
+            role="status"
+            className="flex items-center gap-1.5 border-b border-[var(--border)] px-4 py-1.5 text-xs text-[var(--gold)] bg-[var(--gold)]/10"
+          >
+            <svg className="w-3.5 h-3.5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v2m0 4h.01M12 4a8 8 0 100 16 8 8 0 000-16z" />
+            </svg>
+            {AI_UNAVAILABLE_REASON}
+          </div>
+        )}
 
         {/* Filters section */}
         {activeProjectId && (

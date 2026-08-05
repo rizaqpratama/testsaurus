@@ -767,6 +767,54 @@ describe('SearchDialog', () => {
     });
   });
 
+  // The backend returns [] rather than an error when embeddings are off, so
+  // without these the UI cannot tell "disabled" from "no matches".
+  describe('when the server reports semantic search is unavailable', () => {
+    beforeEach(() => {
+      mockUseAppStore.mockReturnValue(mockStore({ semanticSearchEnabled: false }));
+    });
+
+    it('disables the AI toggle and explains why', () => {
+      render(<SearchDialog />);
+
+      expect((screen.getByText('AI') as HTMLButtonElement).disabled).toBe(true);
+      expect(screen.getByText(/AI search unavailable/)).toBeTruthy();
+    });
+
+    it('does not call the semantic API even if the toggle is clicked', async () => {
+      render(<SearchDialog />);
+      fireEvent.click(screen.getByText('AI'));
+
+      fireEvent.change(screen.getByTestId('search-input'), { target: { value: 'login' } });
+      await vi.advanceTimersByTimeAsync(500);
+
+      await waitFor(() => expect(mockSearch).toHaveBeenCalled());
+      expect(mockSearchSemantic).not.toHaveBeenCalled();
+    });
+  });
+
+  it('leaves the AI toggle enabled and unexplained while the probe is pending', () => {
+    mockUseAppStore.mockReturnValue(mockStore({ semanticSearchEnabled: null }));
+    render(<SearchDialog />);
+
+    expect((screen.getByText('AI') as HTMLButtonElement).disabled).toBe(false);
+    expect(screen.queryByText(/AI search unavailable/)).toBeNull();
+  });
+
+  it('falls back to keyword search if the probe resolves to false after AI was enabled', async () => {
+    const { rerender } = render(<SearchDialog />);
+    fireEvent.click(screen.getByText('AI'));
+
+    mockUseAppStore.mockReturnValue(mockStore({ semanticSearchEnabled: false }));
+    rerender(<SearchDialog />);
+
+    fireEvent.change(screen.getByTestId('search-input'), { target: { value: 'login' } });
+    await vi.advanceTimersByTimeAsync(500);
+
+    await waitFor(() => expect(mockSearch).toHaveBeenCalled());
+    expect(mockSearchSemantic).not.toHaveBeenCalled();
+  });
+
   it('creates a new tag via TagSelector onCreate', async () => {
     mockCreateTag.mockResolvedValue({ data: { id: 99, name: 'new-tag', color: '#f00', projectId: 1 } });
     render(<SearchDialog />);

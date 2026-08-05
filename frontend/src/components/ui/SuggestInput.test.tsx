@@ -4,8 +4,10 @@ import SuggestInput from './SuggestInput';
 
 const SUGGESTIONS = ['jira', 'feature', 'cucumberStudioId'];
 
-let onChange: ReturnType<typeof vi.fn>;
-let onCommit: ReturnType<typeof vi.fn>;
+// Explicit signatures: a bare `vi.fn()` widens to a callable/constructable
+// union that does not satisfy the prop types.
+let onChange: ReturnType<typeof vi.fn<(value: string) => void>>;
+let onCommit: ReturnType<typeof vi.fn<() => void>>;
 
 function setup(value = '') {
   return render(
@@ -23,8 +25,8 @@ function setup(value = '') {
 const input = () => screen.getByLabelText('Metadata key');
 
 beforeEach(() => {
-  onChange = vi.fn();
-  onCommit = vi.fn();
+  onChange = vi.fn<(value: string) => void>();
+  onCommit = vi.fn<() => void>();
 });
 
 afterEach(cleanup);

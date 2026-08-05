@@ -119,6 +119,13 @@ export class TestCasesController {
     return this.service.reembedProject(projectId);
   }
 
+  @Post('projects/:projectId/test-cases/embed-missing')
+  @UseGuards(SuperAdminGuard)
+  @ApiExcludeEndpoint()
+  embedMissing(@Param('projectId', ParseIntPipe) projectId: number) {
+    return this.service.embedMissing(projectId);
+  }
+
   @Post('projects/:projectId/embedded-scenarios')
   @RequireScope(Scope.WRITE_EMBEDDED_SCENARIOS)
   createEmbedded(
