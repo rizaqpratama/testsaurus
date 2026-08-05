@@ -103,10 +103,36 @@ editing the compose files. It must resolve to the same value for both stacks —
 they are one network, and a mismatch puts the projects on separate networks where
 `postgres` no longer resolves, with no error until the backend fails to connect.
 
-Note that renaming the network alone does **not** make two Testsaurus stacks
-co-existable on a single Docker host: container names derive from the compose
-project names (`testsaurus`, `testsaurus-data`), which would collide first. Only
-the network name is parameterised.
+## Running several environments on one host
+
+`STACK_NAME` namespaces a whole deployment. The compose project names, the
+shared network and the data volume all derive from it, so two checkouts on the
+same Docker host stay disjoint — importantly, they cannot end up sharing a
+database because the volume name moves with the stack.
+
+| | `STACK_NAME` unset | `STACK_NAME=testsaurus_dev` |
+|---|---|---|
+| app project | `testsaurus` | `testsaurus_dev` |
+| data project | `testsaurus-data` | `testsaurus_dev-data` |
+| network | `testsaurus_net` | `testsaurus_dev_net` |
+| data volume | `testsaurus_postgres_data` | `testsaurus_dev_postgres_data` |
+
+A typical two-environment host keeps production in `testsaurus/` on `master`
+with no `STACK_NAME`, and development in `testsaurus_dev/` on `dev` with
+`STACK_NAME=testsaurus_dev`.
+
+Do **not** use `COMPOSE_PROJECT_NAME` for this. It overrides the `name:` key in
+both compose files identically, which collapses the app and data stacks into a
+single project.
+
+Two things `STACK_NAME` does not cover, because they are not derived from it:
+
+- **Host ports.** `FRONTEND_PORT`, `BACKEND_PORT` and `DOCS_PORT` must differ
+  between environments or the second stack cannot bind. So must the URLs built
+  from them — `FRONTEND_URL`, `APP_BASE_URL`, `NEXT_PUBLIC_API_URL`.
+- **MinIO.** Both stacks reach it over the shared external `minio_minionetwork`
+  and resolve the same `minio`, so they share object storage unless given
+  different `S3_BUCKET` values.
 
 `testsaurus_net` is reused as `default` rather than added as a third network on
 `backend` on purpose: Compose 2.19.1 intermittently drops one attachment when
