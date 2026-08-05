@@ -105,6 +105,39 @@ describe('SemanticSearchService', () => {
       expect(sql).toContain(`tc.status != 'deprecated'`);
     });
 
+    it('lets an explicit status filter replace the deprecated exclusion', async () => {
+      await service.search({ query: 'login', projectId: 1, status: ['deprecated'] });
+
+      const sql = sqlOf(dataSource);
+      // Kept, the filter would be a visible control that can never match.
+      expect(sql).not.toContain(`tc.status != 'deprecated'`);
+      expect(sql).toContain('tc.status = ANY(');
+      expect(paramsOf(dataSource)[0]).toContainEqual(['deprecated']);
+      // The embedded exclusion is unrelated and stays.
+      expect(sql).toContain('tc."isEmbedded" = false');
+    });
+
+    it('keeps the deprecated exclusion when status is empty', async () => {
+      await service.search({ query: 'login', projectId: 1, status: [] });
+
+      expect(sqlOf(dataSource)).toContain(`tc.status != 'deprecated'`);
+    });
+
+    it('filters priority and coverage against every selected value', async () => {
+      await service.search({
+        query: 'login',
+        projectId: 1,
+        priority: ['high', 'critical'],
+        automationTestCoverage: ['auto'],
+      });
+
+      const sql = sqlOf(dataSource);
+      expect(sql).toContain('tc.priority = ANY(');
+      expect(sql).toContain('tc."automationTestCoverage" = ANY(');
+      expect(paramsOf(dataSource)[0]).toContainEqual(['high', 'critical']);
+      expect(paramsOf(dataSource)[0]).toContainEqual(['auto']);
+    });
+
     it('pulls a candidate pool larger than topK so MMR has room', async () => {
       await service.search({ query: 'login', projectId: 1, topK: 50 });
 

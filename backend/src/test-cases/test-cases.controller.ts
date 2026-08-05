@@ -25,6 +25,18 @@ import { SuperAdminGuard } from '../common/guards/super-admin.guard';
 import { User } from '../users/user.entity';
 import { ApiExcludeEndpoint } from '@nestjs/swagger';
 
+/**
+ * These filters became multi-valued, but `search-semantic` takes a raw body with
+ * no DTO, so nothing coerces a single value the way TestCaseQueryDto does for the
+ * GET routes. A bare string reaching `= ANY($n::text[])` is a 500
+ * ("malformed array literal"), so normalise here — existing callers such as
+ * mcp-server still send `status: 'active'`.
+ */
+const toArray = (value?: string | string[]): string[] | undefined => {
+  if (value === undefined || value === null) return undefined;
+  return Array.isArray(value) ? value : [value];
+};
+
 @Controller()
 export class TestCasesController {
   constructor(private readonly service: TestCasesService) {}
@@ -84,23 +96,23 @@ export class TestCasesController {
       q?: string;             // backwards-compat alias
       limit?: number;
       tags?: string[];
-      status?: string;
-      priority?: string;
+      // Single values accepted for backwards compatibility; see `toArray`.
+      status?: string | string[];
+      priority?: string | string[];
+      automationTestCoverage?: string | string[];
       folderId?: number;
       metadata?: { key: string; value: string }[];
     },
   ) {
     const query = body.query ?? body.q ?? '';
-    return this.service.searchSemantic(
-      projectId,
-      query,
-      body.limit ?? 20,
-      body.tags,
-      body.status,
-      body.priority,
-      body.folderId,
-      body.metadata,
-    );
+    return this.service.searchSemantic(projectId, query, body.limit ?? 20, {
+      tags: body.tags,
+      status: toArray(body.status),
+      priority: toArray(body.priority),
+      automationTestCoverage: toArray(body.automationTestCoverage),
+      folderId: body.folderId,
+      metadata: body.metadata,
+    });
   }
 
   @Post('projects/:projectId/test-cases/sync-ref-ids')

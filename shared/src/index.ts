@@ -88,9 +88,23 @@ export interface MetadataItem {
   value: string;
 }
 
-export type TestCaseStatus = 'draft' | 'active' | 'deprecated';
-export type TestCasePriority = 'low' | 'medium' | 'high' | 'critical';
-export type TestCaseAutomationCoverage = 'manual' | 'auto' | 'modified' | 'skipped' | 'other';
+// Runtime lists, with the unions derived from them, so filter UIs and DTO
+// validators can iterate the allowed values instead of hand-copying them.
+// Ordered low → high where the field has a natural order, which is the order
+// the filter pills render in.
+export const TEST_CASE_STATUSES = ['draft', 'active', 'deprecated'] as const;
+export const TEST_CASE_PRIORITIES = ['low', 'medium', 'high', 'critical'] as const;
+export const TEST_CASE_AUTOMATION_COVERAGES = [
+  'manual',
+  'auto',
+  'modified',
+  'skipped',
+  'other',
+] as const;
+
+export type TestCaseStatus = (typeof TEST_CASE_STATUSES)[number];
+export type TestCasePriority = (typeof TEST_CASE_PRIORITIES)[number];
+export type TestCaseAutomationCoverage = (typeof TEST_CASE_AUTOMATION_COVERAGES)[number];
 
 /** Which field caused a test case to match a search query. */
 export type TestCaseMatchField = 'title' | 'content' | 'refId' | 'folder' | 'tag';

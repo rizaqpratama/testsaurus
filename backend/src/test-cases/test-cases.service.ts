@@ -123,8 +123,12 @@ export class TestCasesService {
    * order by a computed expression.
    */
   async search(query: TestCaseQueryDto, currentUser: User | null) {
-    const { q, tcRef, projectId, folderId, status, priority, tags, metadata, isEmbedded, page = 1, limit = 20 } = query;
+    const { q, tcRef, projectId, folderId, status, priority, automationTestCoverage, tags, metadata, isEmbedded, page = 1, limit = 20 } = query;
     const offset = (page - 1) * limit;
+
+    // Sorted so ['active','draft'] and ['draft','active'] share a cache entry —
+    // they are the same query.
+    const keyPart = (values?: string[]) => (values?.length ? values.slice().sort().join(',') : '');
 
     // Cross-project search is scoped to the caller's memberships, so it depends
     // on the user and is not cached.
@@ -141,8 +145,9 @@ export class TestCasesService {
 
     const cacheKey = projectId
       ? `tc:list2:${projectId}:v${await this.getTcGeneration(projectId)}:p${page}:l${limit}` +
-        `:q${q ?? ''}:r${tcRef ?? ''}:f${folderId ?? ''}:s${status ?? ''}:pr${priority ?? ''}` +
-        `:t${tags?.length ? tags.slice().sort().join(',') : ''}` +
+        `:q${q ?? ''}:r${tcRef ?? ''}:f${folderId ?? ''}` +
+        `:s${keyPart(status)}:pr${keyPart(priority)}:cv${keyPart(automationTestCoverage)}` +
+        `:t${keyPart(tags)}` +
         `:m${metadata?.length ? JSON.stringify(metadata) : ''}:ie${isEmbedded ?? ''}`
       : null;
     if (cacheKey) {
@@ -151,7 +156,8 @@ export class TestCasesService {
     }
 
     const { countSql, pageSql, params } = buildSearchSql({
-      q, tcRef, projectId, folderId, status, priority, tags, metadata, isEmbedded, memberProjectIds,
+      q, tcRef, projectId, folderId, status, priority, automationTestCoverage,
+      tags, metadata, isEmbedded, memberProjectIds,
     });
 
     const [countRows, rankedRows] = await Promise.all([
@@ -506,25 +512,25 @@ export class TestCasesService {
     }
   }
 
+  /** Filters mirror the keyword search, so the ⌘K controls mean the same in both modes. */
   async searchSemantic(
     projectId: number,
     query: string,
     limit: number,
-    tags?: string[],
-    status?: string,
-    priority?: string,
-    folderId?: number,
-    metadata?: { key: string; value: string }[],
+    filters: {
+      tags?: string[];
+      status?: string[];
+      priority?: string[];
+      automationTestCoverage?: string[];
+      folderId?: number;
+      metadata?: { key: string; value: string }[];
+    } = {},
   ): Promise<SimilarTestCase[]> {
     if (!this.semanticSearchService?.isEnabled) return [];
     const results = await this.semanticSearchService.search({
       query: query.trim(),
       projectId,
-      tags,
-      status,
-      priority,
-      folderId,
-      metadata,
+      ...filters,
       topK: Math.min(limit, 50),
     });
     return results.map((r) => ({ ...r.testCase, similarity: r.vectorScore }));

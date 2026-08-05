@@ -173,6 +173,57 @@ describe('TestCasesService', () => {
       expect(sqlOf(dataSource)).toContain('tc."folderId" =');
     });
 
+    it.each([
+      ['status', 'tc."status" = ANY('],
+      ['priority', 'tc."priority" = ANY('],
+      ['automationTestCoverage', 'tc."automationTestCoverage" = ANY('],
+    ] as const)('filters %s against every selected value', async (field, fragment) => {
+      cache.get.mockResolvedValue(null);
+
+      await service.search({ projectId: 10, [field]: ['a', 'b'] } as any, null);
+
+      expect(sqlOf(dataSource)).toContain(fragment);
+      expect(paramsOf(dataSource)).toContainEqual(['a', 'b']);
+    });
+
+    it('omits an empty filter group rather than matching nothing', async () => {
+      cache.get.mockResolvedValue(null);
+
+      await service.search({ projectId: 10, status: [], priority: [] }, null);
+
+      const sql = sqlOf(dataSource);
+      expect(sql).not.toContain('tc."status" =');
+      expect(sql).not.toContain('tc."priority" =');
+    });
+
+    it('caches the same filter values under one key regardless of order', async () => {
+      cache.get.mockResolvedValue(null);
+
+      await service.search({ projectId: 10, status: ['active', 'draft'] }, null);
+      const first = cache.set.mock.calls[cache.set.mock.calls.length - 1][0];
+
+      await service.search({ projectId: 10, status: ['draft', 'active'] }, null);
+      const second = cache.set.mock.calls[cache.set.mock.calls.length - 1][0];
+
+      expect(first).toBe(second);
+    });
+
+    it('caches different filter values under different keys', async () => {
+      cache.get.mockResolvedValue(null);
+
+      await service.search({ projectId: 10, status: ['active'] }, null);
+      const active = cache.set.mock.calls[cache.set.mock.calls.length - 1][0];
+
+      // Sharing a key here would serve one filter's page for another's request.
+      await service.search({ projectId: 10, status: ['draft'] }, null);
+      const draft = cache.set.mock.calls[cache.set.mock.calls.length - 1][0];
+
+      await service.search({ projectId: 10, automationTestCoverage: ['auto'] }, null);
+      const coverage = cache.set.mock.calls[cache.set.mock.calls.length - 1][0];
+
+      expect(new Set([active, draft, coverage]).size).toBe(3);
+    });
+
     it('applies exact tcRef filter', async () => {
       cache.get.mockResolvedValue(null);
 
