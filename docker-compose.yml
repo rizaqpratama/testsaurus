@@ -42,7 +42,6 @@ services:
       CONFLUENCE_BASE_URL: ${CONFLUENCE_BASE_URL}
       AUTH0_DOMAIN: ${AUTH0_DOMAIN}
       AUTH0_AUDIENCE: ${AUTH0_AUDIENCE}
-      INTEGRATION_TOKENS_MASTER_KEY: ${INTEGRATION_TOKENS_MASTER_KEY}
       LANGSMITH_TRACING: ${LANGSMITH_TRACING}
       LANGSMITH_ENDPOINT: ${LANGSMITH_ENDPOINT}
       LANGSMITH_API_KEY: ${LANGSMITH_API_KEY}
@@ -89,6 +88,21 @@ services:
       dockerfile: fumadocs/Dockerfile
     ports:
       - "${DOCS_PORT}:3006"
+    restart: unless-stopped
+
+  telegram-bot:
+    build:
+      context: .
+      dockerfile: telegram-bot/Dockerfile
+    env_file: .env
+    environment:
+      NODE_ENV: ${NODE_ENV}
+      TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN}
+      BACKEND_URL: ${BACKEND_URL}
+      BACKEND_API_KEY: ${BACKEND_API_KEY}
+      BACKEND_TOKEN: ${BACKEND_TOKEN}
+    depends_on:
+      - backend
     restart: unless-stopped
 
 volumes:
