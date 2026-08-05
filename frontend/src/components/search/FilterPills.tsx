@@ -143,50 +143,57 @@ export default function FilterPills({
   };
 
   return (
-    <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-[var(--border)] px-4 py-2">
-      <PillGroup label="Coverage">
-        {/* "All" is the name for the empty state rather than a value of its own,
-            so it is active exactly when nothing is selected. */}
-        <Pill
-          label="All"
-          active={value.coverage.length === 0}
-          activeClass={ALL_CLASS}
-          onClick={() => onChange({ ...value, coverage: [] })}
-        />
-        {TEST_CASE_AUTOMATION_COVERAGES.map((c) => (
+    // Two rows rather than one wrapping run: Status shares a vocabulary with
+    // Priority ("high"/"active" are both bare lowercase words), so letting them
+    // sit side by side made the boundary between the two groups hard to read.
+    <div className="flex flex-col gap-2 border-b border-[var(--border)] px-4 py-2">
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+        <PillGroup label="Coverage">
+          {/* "All" is the name for the empty state rather than a value of its
+              own, so it is active exactly when nothing is selected. */}
           <Pill
-            key={c}
-            label={COVERAGE_LABEL[c]}
-            active={value.coverage.includes(c)}
-            activeClass={COVERAGE_CLASS[c]}
-            onClick={() => toggle('coverage', c)}
+            label="All"
+            active={value.coverage.length === 0}
+            activeClass={ALL_CLASS}
+            onClick={() => onChange({ ...value, coverage: [] })}
           />
-        ))}
-      </PillGroup>
+          {TEST_CASE_AUTOMATION_COVERAGES.map((c) => (
+            <Pill
+              key={c}
+              label={COVERAGE_LABEL[c]}
+              active={value.coverage.includes(c)}
+              activeClass={COVERAGE_CLASS[c]}
+              onClick={() => toggle('coverage', c)}
+            />
+          ))}
+        </PillGroup>
 
-      <PillGroup label="Priority">
-        {TEST_CASE_PRIORITIES.map((p) => (
-          <Pill
-            key={p}
-            label={p}
-            active={value.priority.includes(p)}
-            activeClass={PRIORITY_CLASS[p]}
-            onClick={() => toggle('priority', p)}
-          />
-        ))}
-      </PillGroup>
+        <PillGroup label="Priority">
+          {TEST_CASE_PRIORITIES.map((p) => (
+            <Pill
+              key={p}
+              label={p}
+              active={value.priority.includes(p)}
+              activeClass={PRIORITY_CLASS[p]}
+              onClick={() => toggle('priority', p)}
+            />
+          ))}
+        </PillGroup>
+      </div>
 
-      <PillGroup label="Status">
-        {TEST_CASE_STATUSES.map((s) => (
-          <Pill
-            key={s}
-            label={s}
-            active={value.status.includes(s)}
-            activeClass={STATUS_CLASS[s]}
-            onClick={() => toggle('status', s)}
-          />
-        ))}
-      </PillGroup>
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+        <PillGroup label="Status">
+          {TEST_CASE_STATUSES.map((s) => (
+            <Pill
+              key={s}
+              label={s}
+              active={value.status.includes(s)}
+              activeClass={STATUS_CLASS[s]}
+              onClick={() => toggle('status', s)}
+            />
+          ))}
+        </PillGroup>
+      </div>
     </div>
   );
 }
