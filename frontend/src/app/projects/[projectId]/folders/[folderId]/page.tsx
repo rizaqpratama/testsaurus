@@ -6,6 +6,7 @@ import { foldersApi } from '@/lib/api/folders';
 import { testCasesApi } from '@/lib/api/test-cases';
 import type { Folder, TestCase } from '@/types';
 import FolderDetail from '@/components/folders/FolderDetail';
+import FolderBreadcrumb from '@/components/ui/FolderBreadcrumb';
 import Spinner from '@/components/ui/Spinner';
 import { useAppStore } from '@/store';
 
@@ -44,17 +45,11 @@ export default function FolderDetailPage() {
 
   return (
     <div className="p-6 max-w-6xl mx-auto">
-      {/* Breadcrumb */}
-      <div className="flex items-center gap-2 mb-4 text-sm text-[var(--muted-foreground)]">
-        <button
-          onClick={() => router.push(`/projects/${projectId}/test-cases`)}
-          className="hover:text-[var(--foreground)]"
-        >
-          ← Test Cases
-        </button>
-        <span>/</span>
-        <span className="text-[var(--foreground)] truncate">{folder.name}</span>
-      </div>
+      <FolderBreadcrumb
+        projectId={projectId}
+        folderId={folder.parentId ?? null}
+        currentLabel={folder.name}
+      />
 
       <div className="bg-[var(--surface-400)] rounded-lg border border-[var(--border)] p-6">
         <FolderDetail
