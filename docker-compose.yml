@@ -1,21 +1,21 @@
-version: "2.1"
+# Application services. Stateful services (PostgreSQL) live in
+# docker-compose.data.yml as a separate compose project — read that file before
+# changing anything about the database.
+#
+#   docker compose -f docker-compose.data.yml up -d   # first, once
+#   docker compose up -d --build
+#
+# `postgres` resolves from the backend only because both stacks attach to the
+# same external network; service-name DNS does not cross compose projects.
+#
+# STACK_NAME namespaces this whole deployment — project name, network and data
+# volume all derive from it — so several environments can share one Docker host.
+# Set it once in .env; see .env.example. Do NOT use COMPOSE_PROJECT_NAME for
+# this: it overrides `name:` here and in docker-compose.data.yml alike, which
+# collapses the two projects into one.
+name: ${STACK_NAME:-testsaurus}
 
 services:
-  postgres:
-    image: pgvector/pgvector:0.8.2-pg18-trixie
-    environment:
-      POSTGRES_USER: ${DB_USERNAME}
-      POSTGRES_PASSWORD: ${DB_PASSWORD}
-      POSTGRES_DB: ${DB_NAME}
-    volumes:
-      - postgres_data:/var/lib/postgresql
-    healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${DB_USERNAME} -d ${DB_NAME}"]
-      interval: 10s
-      timeout: 5s
-      retries: 5
-    restart: unless-stopped
-
   backend:
     build:
       context: .
@@ -55,9 +55,10 @@ services:
       - minio_minionetwork
     ports:
       - "${BACKEND_PORT}:${BACKEND_PORT}"
-    depends_on:
-      postgres:
-        condition: service_healthy
+    # No `depends_on: postgres` — compose cannot depend on a service owned by
+    # another project. The backend runs migrations at boot and exits if the
+    # database is unreachable, so `restart` is what closes the gap on a cold
+    # start. Expect a few restarts if both stacks are started together.
     restart: unless-stopped
 
   frontend:
@@ -91,10 +92,22 @@ services:
       - "${DOCS_PORT}:3006"
     restart: unless-stopped
 
-volumes:
-  postgres_data:
-
 networks:
-  default: {}
+  # Shared with the data stack as its default network too, which is what makes
+  # `postgres` resolvable from here — service-name DNS does not cross compose
+  # projects otherwise.
+  #
+  # Deliberately reused as `default` rather than added as an extra network:
+  # compose intermittently drops one attachment when recreating a container on
+  # three networks, which would leave the backend up and healthy but unable to
+  # reach S3. Two attachments is what this service had before the split.
+  #
+  # Create once:  docker network create "$SHARED_NETWORK"   (default below)
+  # SHARED_NETWORK must match in docker-compose.data.yml — they are the same
+  # network, and a mismatch silently puts the two stacks on separate networks
+  # where `postgres` no longer resolves.
+  default:
+    external: true
+    name: ${SHARED_NETWORK:-${STACK_NAME:-testsaurus}_net}
   minio_minionetwork:
     external: true

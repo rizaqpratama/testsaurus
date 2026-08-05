@@ -9,10 +9,20 @@ import { maximalMarginalRelevance, MmrCandidate } from './mmr';
 export interface SearchOptions {
   query: string;
   projectId: number;
+  /** Hard filter: a case must carry at least one of these tags (ANY semantics). */
   tags?: string[];
-  status?: string;
-  priority?: string;
+  /**
+   * Multi-valued hard filters; empty or absent means no filter.
+   *
+   * Supplying `status` also lifts the default `!= 'deprecated'` exclusion, so a
+   * caller that explicitly asks for deprecated cases gets them.
+   */
+  status?: string[];
+  priority?: string[];
+  automationTestCoverage?: string[];
   folderId?: number;
+  /** Key/value pairs; value matched as a case-insensitive substring. */
+  metadata?: { key: string; value: string }[];
   scope?: 'project' | 'all';
   topK?: number;
 }
@@ -24,6 +34,24 @@ export interface SearchResult {
   bm25Score: number;
   tagScore: number;
 }
+
+/**
+ * Ranking weights.
+ *
+ * `SEARCH` is used when tags are a hard filter: every surviving candidate
+ * already carries a selected tag, so a tag-similarity term would only reward
+ * cases for having *fewer* extra tags. Dropping it and renormalising keeps the
+ * original 0.60 : 0.25 vector-to-BM25 ratio while making scores independent of
+ * whether tags happen to be selected — with no tags the Jaccard term was 0 for
+ * every row, so scores silently topped out at 0.85.
+ *
+ * `SIMILAR` keeps the tag term, which is genuinely informative when the query
+ * is another test case rather than typed text.
+ */
+const WEIGHTS = {
+  SEARCH: { vector: 0.7, bm25: 0.3, tag: 0 },
+  SIMILAR: { vector: 0.6, bm25: 0.25, tag: 0.15 },
+} as const;
 
 // Internal row type returned from the hybrid SQL query
 interface HybridRow {
@@ -57,13 +85,17 @@ export class SemanticSearchService {
   // ── Public API ──────────────────────────────────────────────────────────────
 
   /**
-   * Hybrid semantic search: vector (60%) + BM25 (25%) + tag Jaccard (15%),
-   * followed by MMR reranking for diversity.
+   * Hybrid semantic search: vector (70%) + BM25 (30%), followed by MMR
+   * reranking for diversity. Folder, metadata and tags are hard filters, so
+   * the caller's chips narrow the result set rather than merely reordering it.
    */
   async search(options: SearchOptions): Promise<SearchResult[]> {
     if (!this.isEnabled) return [];
 
-    const { query, projectId, tags = [], status, priority, folderId, scope = 'project', topK = 10 } = options;
+    const {
+      query, projectId, tags = [], status, priority, automationTestCoverage,
+      folderId, metadata, scope = 'project', topK = 10,
+    } = options;
 
     const queryEmbedding = await this.embeddingService.generateEmbedding(
       query,
@@ -75,12 +107,18 @@ export class SemanticSearchService {
       queryEmbedding,
       queryText: query,
       queryTags: tags,
+      tagsAsFilter: true,
+      weights: WEIGHTS.SEARCH,
       projectId: scope === 'all' ? null : projectId,
-      status: status ?? null,
-      priority: priority ?? null,
+      status,
+      priority,
+      automationTestCoverage,
       folderId: folderId ?? null,
+      metadata,
       excludeId: null,
-      limit: 20,
+      // The pool must exceed topK or MMR has nothing to choose between, and
+      // callers may ask for up to 50.
+      limit: Math.max(20, topK * 2),
     });
 
     return this.rerank(queryEmbedding, candidates, topK);
@@ -142,10 +180,12 @@ export class SemanticSearchService {
     const candidates = await this.runHybridQuery({
       queryEmbedding,
       queryText: queryText || src.title,
+      // The source TC's own tags are a similarity signal here, not a filter —
+      // narrowing to them would hide related cases that are tagged differently.
       queryTags: tagNames,
+      tagsAsFilter: false,
+      weights: WEIGHTS.SIMILAR,
       projectId,
-      status: null,
-      priority: null,
       folderId: null,
       excludeId: testCaseId,
       limit: 20,
@@ -186,39 +226,66 @@ export class SemanticSearchService {
     queryEmbedding: number[];
     queryText: string;
     queryTags: string[];
+    /** True narrows to cases carrying a query tag; false scores tag overlap instead. */
+    tagsAsFilter: boolean;
+    weights: { vector: number; bm25: number; tag: number };
     projectId: number | null;
-    status: string | null;
-    priority: string | null;
+    status?: string[];
+    priority?: string[];
+    automationTestCoverage?: string[];
     folderId: number | null;
+    metadata?: { key: string; value: string }[];
     excludeId: number | null;
     limit: number;
   }): Promise<HybridRow[]> {
-    const { queryEmbedding, queryText, queryTags, projectId, status, priority, folderId, excludeId, limit } =
-      params;
+    const {
+      queryEmbedding, queryText, queryTags, tagsAsFilter, weights,
+      projectId, status, priority, automationTestCoverage, folderId, metadata, excludeId, limit,
+    } = params;
 
     const vectorLiteral = `[${queryEmbedding.join(',')}]`;
     const safeQueryText = queryText.trim() || ' ';
-    const tagsParam = queryTags.length ? queryTags : [];
+    // Lowercased at bind time so both the filter and the Jaccard term can
+    // compare against LOWER(tags.name) without re-lowering per row.
+    const tagsParam = queryTags.map((t) => t.toLowerCase());
 
-    // Build dynamic WHERE conditions
-    const conditions: string[] = [
-      `tc."isEmbedded" = false`,
-      `tc.status != 'deprecated'`,
-    ];
-    const queryParams: any[] = [vectorLiteral, safeQueryText, tagsParam];
-    let paramIdx = 4;
+    // Build dynamic WHERE conditions. Deprecated cases are hidden by default,
+    // but an explicit status filter replaces that default rather than being
+    // silently ANDed with it — otherwise selecting "deprecated" would be a
+    // visible control that can never match anything.
+    const conditions: string[] = [`tc."isEmbedded" = false`];
+    if (!status?.length) {
+      conditions.push(`tc.status != 'deprecated'`);
+    }
+    const queryParams: any[] = [vectorLiteral, safeQueryText];
+    let paramIdx = 3;
+
+    // Bound only when something actually references it. Postgres rejects a bind
+    // that supplies more parameters than the statement uses, so an unconditional
+    // tags param would break every tagless search.
+    let tagsIdx: number | null = null;
+    if (tagsParam.length && (tagsAsFilter || weights.tag > 0)) {
+      tagsIdx = paramIdx++;
+      queryParams.push(tagsParam);
+    }
 
     if (projectId != null) {
       conditions.push(`tc."projectId" = $${paramIdx++}`);
       queryParams.push(projectId);
     }
-    if (status) {
-      conditions.push(`tc.status = $${paramIdx++}`);
+    // `= ANY(...)` so several values can be selected; an empty array means no
+    // filter and must never reach the query, or it would match nothing.
+    if (status?.length) {
+      conditions.push(`tc.status = ANY($${paramIdx++}::text[])`);
       queryParams.push(status);
     }
-    if (priority) {
-      conditions.push(`tc.priority = $${paramIdx++}`);
+    if (priority?.length) {
+      conditions.push(`tc.priority = ANY($${paramIdx++}::text[])`);
       queryParams.push(priority);
+    }
+    if (automationTestCoverage?.length) {
+      conditions.push(`tc."automationTestCoverage" = ANY($${paramIdx++}::text[])`);
+      queryParams.push(automationTestCoverage);
     }
     if (folderId != null) {
       conditions.push(`tc."folderId" = $${paramIdx++}`);
@@ -228,10 +295,73 @@ export class SemanticSearchService {
       conditions.push(`tc.id != $${paramIdx++}`);
       queryParams.push(excludeId);
     }
+    // ANY semantics, mirroring the keyword search predicate in
+    // test-case-search.sql.ts, so a tag chip narrows the same way in both modes.
+    if (tagsAsFilter && tagsIdx !== null) {
+      conditions.push(`EXISTS (
+        SELECT 1 FROM "test_case_tags" ftct
+        JOIN "tags" ft ON ft."id" = ftct."tagId"
+        WHERE ftct."testCaseId" = tc."id"
+          AND LOWER(ft."name") = ANY($${tagsIdx}::text[])
+      )`);
+    }
+    // Applied here rather than post-filtering the ranked candidates: only the
+    // small candidate pool survives to the reranker, so filtering afterwards
+    // would usually return nothing.
+    for (const m of metadata ?? []) {
+      conditions.push(`EXISTS (
+        SELECT 1 FROM "test_case_metadata" sm
+        WHERE sm."testCaseId" = tc."id"
+          AND sm."key" = $${paramIdx++}
+          AND sm."value" ILIKE $${paramIdx++}
+      )`);
+      queryParams.push(m.key, `%${m.value}%`);
+    }
     queryParams.push(limit);
     const limitIdx = paramIdx;
 
     const whereClause = conditions.join(' AND ');
+
+    // Built once and reused by both the projection and the ORDER BY, which
+    // previously repeated the literal expression and could drift apart.
+    const scoreExpr =
+      `sub.vector_score * ${weights.vector} + sub.bm25_score * ${weights.bm25}` +
+      (weights.tag > 0 ? ` + sub.tag_score * ${weights.tag}` : '');
+
+    // Two correlated INTERSECT/UNION subqueries per candidate row — skipped
+    // entirely when the term carries no weight. The column stays so HybridRow
+    // and SearchResult keep one shape.
+    const tagScoreExpr =
+      weights.tag > 0 && tagsIdx !== null
+        ? `COALESCE(
+            (
+              SELECT COUNT(*)::float
+              FROM (
+                SELECT LOWER(t2.name) AS name
+                FROM tags t2
+                JOIN test_case_tags tct2 ON tct2."tagId" = t2.id
+                WHERE tct2."testCaseId" = tc.id
+                INTERSECT
+                SELECT unnest($${tagsIdx}::text[])
+              ) intersect_q
+            ) /
+            NULLIF(
+              (
+                SELECT COUNT(*)
+                FROM (
+                  SELECT LOWER(t2.name) AS name
+                  FROM tags t2
+                  JOIN test_case_tags tct2 ON tct2."tagId" = t2.id
+                  WHERE tct2."testCaseId" = tc.id
+                  UNION
+                  SELECT unnest($${tagsIdx}::text[])
+                ) union_q
+              )::float,
+              0
+            ),
+            0
+          )`
+        : `0::float`;
 
     const sql = `
       SELECT
@@ -247,7 +377,7 @@ export class SemanticSearchService {
         sub.bm25_score,
         sub.tag_score,
         sub.action_hashes,
-        sub.vector_score * 0.60 + sub.bm25_score * 0.25 + sub.tag_score * 0.15 AS hybrid_score
+        ${scoreExpr} AS hybrid_score
       FROM (
         SELECT
           tc.id,
@@ -261,39 +391,12 @@ export class SemanticSearchService {
           tc.action_hashes,
           (1 - (tce.embedding <=> $1::vector)) AS vector_score,
           COALESCE(ts_rank(tc.search_vector, plainto_tsquery('english', $2)), 0) AS bm25_score,
-          COALESCE(
-            (
-              SELECT COUNT(*)::float
-              FROM (
-                SELECT LOWER(t2.name) AS name
-                FROM tags t2
-                JOIN test_case_tags tct2 ON tct2."tagId" = t2.id
-                WHERE tct2."testCaseId" = tc.id
-                INTERSECT
-                SELECT LOWER(unnest($3::text[]))
-              ) intersect_q
-            ) /
-            NULLIF(
-              (
-                SELECT COUNT(*)
-                FROM (
-                  SELECT LOWER(t2.name) AS name
-                  FROM tags t2
-                  JOIN test_case_tags tct2 ON tct2."tagId" = t2.id
-                  WHERE tct2."testCaseId" = tc.id
-                  UNION
-                  SELECT LOWER(unnest($3::text[]))
-                ) union_q
-              )::float,
-              0
-            ),
-            0
-          ) AS tag_score
+          ${tagScoreExpr} AS tag_score
         FROM test_cases tc
         JOIN test_case_embeddings tce ON tce.test_case_id = tc.id
         WHERE ${whereClause}
       ) sub
-      ORDER BY sub.vector_score * 0.60 + sub.bm25_score * 0.25 + sub.tag_score * 0.15 DESC
+      ORDER BY ${scoreExpr} DESC
       LIMIT $${limitIdx}
     `;
 

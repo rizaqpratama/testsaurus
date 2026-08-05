@@ -105,4 +105,52 @@ describe('TestCaseQueryDto', () => {
       );
     });
   });
+
+  describe('multi-valued state filters', () => {
+    // These became arrays; every pre-existing caller sends a bare string.
+    it.each(['status', 'priority', 'automationTestCoverage'] as const)(
+      'wraps a lone %s into an array so single-valued callers keep working',
+      async (field) => {
+        const value = { status: 'active', priority: 'high', automationTestCoverage: 'auto' }[field];
+        const dto = parse({ [field]: value });
+
+        expect(await validate(dto)).toEqual([]);
+        expect(dto[field]).toEqual([value]);
+      },
+    );
+
+    it('accepts several values from a repeated query key', async () => {
+      const dto = parse({ status: ['active', 'draft'], priority: ['critical', 'high', 'medium'] });
+
+      expect(await validate(dto)).toEqual([]);
+      expect(dto.status).toEqual(['active', 'draft']);
+      expect(dto.priority).toEqual(['critical', 'high', 'medium']);
+    });
+
+    it('accepts every automation coverage value', async () => {
+      const dto = parse({
+        automationTestCoverage: ['manual', 'auto', 'modified', 'skipped', 'other'],
+      });
+
+      expect(await validate(dto)).toEqual([]);
+    });
+
+    it('rejects an unknown value inside the array', async () => {
+      const errors = await validate(parse({ priority: ['high', 'urgent'] }));
+
+      expect(errors).toEqual(
+        expect.arrayContaining([expect.objectContaining({ property: 'priority' })]),
+      );
+    });
+
+    it('rejects an unknown automation coverage', async () => {
+      const errors = await validate(parse({ automationTestCoverage: ['partial'] }));
+
+      expect(errors).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({ property: 'automationTestCoverage' }),
+        ]),
+      );
+    });
+  });
 });

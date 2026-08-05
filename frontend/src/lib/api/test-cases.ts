@@ -12,12 +12,19 @@ export interface SimilarTestCase {
   similarity: number;
 }
 
+export interface MetadataKeySuggestion {
+  key: string;
+  values: string[];
+}
+
 export interface TestCaseQuery {
   q?: string;
   projectId?: number;
   folderId?: number;
-  status?: string;
-  priority?: string;
+  /** Multi-valued: matches any of these. Empty or absent means no filter. */
+  status?: string[];
+  priority?: string[];
+  automationTestCoverage?: string[];
   tags?: string[];
   metadata?: { key: string; value: string }[];
   isEmbedded?: boolean;
@@ -88,6 +95,12 @@ export const testCasesApi = {
   getSteps: (projectId: number) =>
     api.get<ApiResponse<string[]>>(`/projects/${projectId}/steps`),
 
+  /** Metadata keys used in the project, each with the values recorded for it. */
+  getMetadataKeys: (projectId: number) =>
+    api.get<ApiResponse<MetadataKeySuggestion[]>>(
+      `/projects/${projectId}/test-cases/metadata-keys`,
+    ),
+
   delete: (id: number) => api.delete<void>(`/test-cases/${id}`),
 
   getMetadata: (id: number) =>
@@ -98,7 +111,7 @@ export const testCasesApi = {
   getSimilar: (id: number, limit = 10) =>
     api.get<ApiResponse<SimilarTestCase[]>>(`/test-cases/${id}/similar?limit=${limit}`),
 
-  searchSemantic: (projectId: number, q: string, limit = 20, filters?: { tags?: string[]; status?: string; priority?: string; folderId?: number }) =>
+  searchSemantic: (projectId: number, q: string, limit = 20, filters?: { tags?: string[]; status?: string[]; priority?: string[]; automationTestCoverage?: string[]; folderId?: number; metadata?: { key: string; value: string }[] }) =>
     api.post<ApiResponse<SimilarTestCase[]>>(
       `/projects/${projectId}/test-cases/search-semantic`,
       { q, limit, ...filters },

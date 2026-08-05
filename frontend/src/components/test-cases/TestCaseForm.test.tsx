@@ -144,10 +144,10 @@ describe('TestCaseForm', () => {
     });
   });
 
-  it('shows labels section', async () => {
+  it('shows tags section', async () => {
     render(<TestCaseForm projectId={1} />);
     await waitFor(() => {
-      expect(screen.getByText('Labels')).toBeTruthy();
+      expect(screen.getByText('Tags')).toBeTruthy();
     });
   });
 
