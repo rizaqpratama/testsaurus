@@ -22,28 +22,46 @@ import { cn } from '@/lib/cn';
  * everything can never dead-end into a guaranteed-empty result set.
  */
 
-// Same CSS-var palette the result rows use for status/priority badges, so a
-// pill and the badge it filters on are visibly the same thing.
+/**
+ * Selected pills are filled solid, not tinted: a filter you have to squint at
+ * is a filter you forget is on.
+ *
+ * Fills are literal hex rather than theme vars so the pairing holds in both
+ * themes — these tones are light in either, so dark ink reads on them
+ * regardless. Measured WCAG contrast against #26251e: green 8.3, blue 7.8,
+ * purple 7.2, grey 5.7, gold 4.9. The app's saturated badge colours were tried
+ * first and rejected — #1f8a65, #f54e00 and #8d8a7d all land under 4.5 against
+ * either foreground.
+ *
+ * `deprecated`/`critical` are the exception, using the design system's own
+ * destructive pairing so danger keeps looking like danger everywhere.
+ */
+const INK = 'text-[#26251e]';
+const DANGER = 'bg-[var(--destructive)] text-[var(--destructive-foreground)]';
+
 const STATUS_CLASS: Record<TestCaseStatus, string> = {
-  draft: 'bg-[var(--surface-400)] text-[var(--muted-foreground)]',
-  active: 'bg-[var(--chart-2)]/20 text-[var(--chart-2)]',
-  deprecated: 'bg-[var(--destructive)]/20 text-[var(--destructive)]',
+  draft: `bg-[#a09e96] ${INK}`,
+  active: `bg-[#9fc9a2] ${INK}`,
+  deprecated: DANGER,
 };
 
 const PRIORITY_CLASS: Record<TestCasePriority, string> = {
-  low: 'bg-[var(--surface-400)] text-[var(--muted-foreground)]',
-  medium: 'bg-[var(--chart-4)]/20 text-[var(--chart-4)]',
-  high: 'bg-[var(--gold)]/20 text-[var(--gold)]',
-  critical: 'bg-[var(--destructive)]/20 text-[var(--destructive)]',
+  low: `bg-[#a09e96] ${INK}`,
+  medium: `bg-[#9fbbe0] ${INK}`,
+  high: `bg-[#c08532] ${INK}`,
+  critical: DANGER,
 };
 
 const COVERAGE_CLASS: Record<TestCaseAutomationCoverage, string> = {
-  manual: 'bg-[var(--gold)]/20 text-[var(--gold)]',
-  auto: 'bg-[var(--chart-2)]/20 text-[var(--chart-2)]',
-  modified: 'bg-[var(--accent)]/20 text-[var(--accent)]',
-  skipped: 'bg-[var(--surface-400)] text-[var(--muted-foreground)]',
-  other: 'bg-[var(--chart-3)]/20 text-[var(--chart-3)]',
+  manual: `bg-[#c08532] ${INK}`,
+  auto: `bg-[#9fc9a2] ${INK}`,
+  modified: `bg-[#9fbbe0] ${INK}`,
+  skipped: `bg-[#a09e96] ${INK}`,
+  other: `bg-[#c0a8dd] ${INK}`,
 };
+
+/** "All" is a neutral state, not a value, so it inverts rather than takes a hue. */
+const ALL_CLASS = 'bg-[var(--foreground)] text-[var(--background)]';
 
 /** Coverage is the one field whose raw value does not read as a label. */
 const COVERAGE_LABEL: Record<TestCaseAutomationCoverage, string> = {
@@ -55,9 +73,11 @@ const COVERAGE_LABEL: Record<TestCaseAutomationCoverage, string> = {
 };
 
 const PILL_BASE =
-  'inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium transition-colors cursor-pointer border';
+  'inline-flex items-center rounded-full px-2 py-0.5 text-xs transition-colors cursor-pointer border';
+// Unselected pills stay deliberately plain so the filled ones carry the signal.
 const PILL_OFF =
-  'bg-transparent border-[var(--border)] text-[var(--muted-foreground)] hover:border-[var(--border-medium)]';
+  'font-normal bg-transparent border-[var(--border)] text-[var(--muted-foreground)] hover:border-[var(--border-medium)] hover:text-[var(--foreground)]';
+const PILL_ON = 'font-semibold border-transparent';
 
 function Pill({
   label,
@@ -75,7 +95,7 @@ function Pill({
       type="button"
       onClick={onClick}
       aria-pressed={active}
-      className={cn(PILL_BASE, active ? `${activeClass} border-transparent` : PILL_OFF)}
+      className={cn(PILL_BASE, active ? `${activeClass} ${PILL_ON}` : PILL_OFF)}
     >
       {label}
     </button>
@@ -130,7 +150,7 @@ export default function FilterPills({
         <Pill
           label="All"
           active={value.coverage.length === 0}
-          activeClass="bg-[var(--accent)]/20 text-[var(--accent)]"
+          activeClass={ALL_CLASS}
           onClick={() => onChange({ ...value, coverage: [] })}
         />
         {TEST_CASE_AUTOMATION_COVERAGES.map((c) => (
