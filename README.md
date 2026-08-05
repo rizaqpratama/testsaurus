@@ -162,6 +162,12 @@ docker compose -f docker-compose.data.yml up -d
 docker compose up -d --build
 ```
 
+Both names are overridable per environment, so one checkout serves dev and
+production unmodified — set `SHARED_NETWORK` (e.g. `testsaurus_dev_net`) and
+`POSTGRES_VOLUME` in `.env`. `SHARED_NETWORK` must be the same value for both
+stacks; a mismatch silently places them on separate networks where `postgres`
+stops resolving.
+
 Current compose facts:
 
 - PostgreSQL uses `pgvector/pgvector:0.8.2-pg18-trixie`

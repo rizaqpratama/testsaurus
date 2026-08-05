@@ -3,6 +3,9 @@
 #
 #   docker network create testsaurus_net           # once, shared with the app stack
 #   docker volume  create testsaurus_postgres_data # once, only on a brand-new host
+#
+# Both names are overridable per environment with SHARED_NETWORK and
+# POSTGRES_VOLUME, so one checkout serves dev and production unmodified.
 #   docker compose -f docker-compose.data.yml up -d
 #
 # The application stack lives in docker-compose.yml and is a separate compose
@@ -55,6 +58,7 @@ volumes:
 networks:
   # Same external network the application stack uses as its default, so the two
   # projects share one DNS namespace and `postgres` resolves from the backend.
+  # SHARED_NETWORK must be identical to the value docker-compose.yml sees.
   default:
     external: true
-    name: testsaurus_net
+    name: ${SHARED_NETWORK:-testsaurus_net}

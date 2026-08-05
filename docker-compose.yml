@@ -96,9 +96,12 @@ networks:
   # three networks, which would leave the backend up and healthy but unable to
   # reach S3. Two attachments is what this service had before the split.
   #
-  # Create once:  docker network create testsaurus_net
+  # Create once:  docker network create "$SHARED_NETWORK"   (default below)
+  # SHARED_NETWORK must match in docker-compose.data.yml — they are the same
+  # network, and a mismatch silently puts the two stacks on separate networks
+  # where `postgres` no longer resolves.
   default:
     external: true
-    name: testsaurus_net
+    name: ${SHARED_NETWORK:-testsaurus_net}
   minio_minionetwork:
     external: true

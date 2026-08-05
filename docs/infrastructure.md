@@ -97,6 +97,17 @@ docker network create minio_minionetwork   # if not already present
 
 Startup fails until they exist.
 
+The shared network's name comes from `SHARED_NETWORK`, defaulting to
+`testsaurus_net`, so an environment can use its own (`testsaurus_dev_net`) without
+editing the compose files. It must resolve to the same value for both stacks —
+they are one network, and a mismatch puts the projects on separate networks where
+`postgres` no longer resolves, with no error until the backend fails to connect.
+
+Note that renaming the network alone does **not** make two Testsaurus stacks
+co-existable on a single Docker host: container names derive from the compose
+project names (`testsaurus`, `testsaurus-data`), which would collide first. Only
+the network name is parameterised.
+
 `testsaurus_net` is reused as `default` rather than added as a third network on
 `backend` on purpose: Compose 2.19.1 intermittently drops one attachment when
 recreating a container joined to three networks, which would leave the backend
