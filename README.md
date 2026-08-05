@@ -144,20 +144,45 @@ For standalone frontend development, `frontend/.env.local` uses:
 
 ## Docker Compose Notes
 
-Current `docker-compose.yml` includes:
+Compose is split into two projects so that redeploying the application never
+restarts the database:
 
-- `postgres`
-- `backend`
-- `frontend`
-- `fumadocs`
+| File | Project | Services |
+|---|---|---|
+| `docker-compose.data.yml` | `testsaurus-data` | `postgres` |
+| `docker-compose.yml` | `testsaurus` | `backend`, `frontend`, `fumadocs` |
+
+One-time host setup, then start data first:
+
+```bash
+docker network create testsaurus_net            # shared by both projects
+docker volume  create testsaurus_postgres_data  # new hosts only — see below
+
+docker compose -f docker-compose.data.yml up -d
+docker compose up -d --build
+```
 
 Current compose facts:
 
 - PostgreSQL uses `pgvector/pgvector:0.8.2-pg18-trixie`
-- PostgreSQL is exposed on host port `5433`
 - `frontend` bakes `NEXT_PUBLIC_API_URL` as a build arg
 - `backend` expects S3 connectivity through the configured endpoint
-- compose references an external network: `minio_minionetwork`
+- both projects use the external network `testsaurus_net` as their `default`;
+  `backend` additionally joins `minio_minionetwork`
+- MinIO is not in either file — it already runs separately and is reached over
+  `minio_minionetwork`
+
+**The database volume is `external: true`.** Compose never auto-creates an
+external volume, so a wrong or missing name fails loudly at startup instead of
+silently creating an empty one and letting Postgres initialise a blank database
+behind a healthy-looking stack. On an existing host, check the real name with
+`docker volume ls` before the first split run — the pre-split name derived from
+the compose project, which derived from the checkout directory. Override it with
+`POSTGRES_VOLUME` if it differs.
+
+Because the two stacks are separate projects, `depends_on` cannot span them: the
+app stack cannot wait for the database to be healthy, and the backend restarts
+until it can connect.
 
 The frontend rewrites `/docs` requests to the Fumadocs server (`DOCS_URL`, default `http://localhost:3006`).
 
