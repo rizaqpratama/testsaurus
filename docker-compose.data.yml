@@ -3,6 +3,12 @@
 #
 #   docker network create testsaurus_net           # once, shared with the app stack
 #   docker volume  create testsaurus_postgres_data # once, only on a brand-new host
+#
+# Set STACK_NAME to run more than one environment on a single Docker host: the
+# project name, network and data volume all derive from it, so two deployments
+# cannot silently end up sharing a database. SHARED_NETWORK and POSTGRES_VOLUME
+# override the derived names individually where an existing host already uses
+# something else. See .env.example.
 #   docker compose -f docker-compose.data.yml up -d
 #
 # The application stack lives in docker-compose.yml and is a separate compose
@@ -17,7 +23,7 @@
 #
 # MinIO is not defined here: production already runs it separately and the base
 # application stack treats `minio_minionetwork` as external.
-name: testsaurus-data
+name: ${STACK_NAME:-testsaurus}-data
 
 services:
   postgres:
@@ -50,11 +56,12 @@ volumes:
   # compose project, which derived from the checkout directory name.
   postgres_data:
     external: true
-    name: ${POSTGRES_VOLUME:-testsaurus_postgres_data}
+    name: ${POSTGRES_VOLUME:-${STACK_NAME:-testsaurus}_postgres_data}
 
 networks:
   # Same external network the application stack uses as its default, so the two
   # projects share one DNS namespace and `postgres` resolves from the backend.
+  # SHARED_NETWORK must be identical to the value docker-compose.yml sees.
   default:
     external: true
-    name: testsaurus_net
+    name: ${SHARED_NETWORK:-${STACK_NAME:-testsaurus}_net}
