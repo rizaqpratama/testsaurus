@@ -56,15 +56,6 @@ vi.mock('@/store', () => ({
   })),
 }));
 
-vi.mock('@/components/folders/FolderForm', () => ({
-  default: vi.fn(({ onSuccess, onCancel }) => (
-    <div data-testid="folder-form">
-      <button onClick={onSuccess}>Create Folder</button>
-      <button onClick={onCancel}>Cancel</button>
-    </div>
-  )),
-}));
-
 vi.mock('@/components/ai/GenerateFromJiraModal', () => ({
   default: vi.fn(({ open, onClose }) =>
     open ? <div data-testid="generate-modal"><button onClick={onClose}>Close</button></div> : null
@@ -164,11 +155,14 @@ describe('ProjectTree', () => {
   it('shows empty state when no folders', () => {
     render(<ProjectTree folders={[]} counts={{}} projectId={1} onRefresh={mockOnRefresh} />);
     expect(screen.getByText('No folders yet')).toBeTruthy();
+    expect(screen.getByText(/Add Root Directory/)).toBeTruthy();
   });
 
-  it('has New Folder button', () => {
+  it('has no folder-creation action of its own', () => {
     render(<ProjectTree folders={mockFolders} counts={{ 1: 1 }} projectId={1} onRefresh={mockOnRefresh} />);
-    expect(screen.getAllByText('New Folder')[0]).toBeTruthy();
+    expect(screen.queryByText('New Folder')).toBeNull();
+    expect(screen.queryByTitle('New subfolder')).toBeNull();
+    expect(screen.queryByTitle('New test case in this folder')).toBeNull();
   });
 
   it('has Generate button', () => {
@@ -180,12 +174,6 @@ describe('ProjectTree', () => {
     mockListByFolder.mockResolvedValue({ data: [mockTestCase] });
     render(<ProjectTree folders={mockFolders} counts={{ 1: 1 }} projectId={1} onRefresh={mockOnRefresh} />);
     await waitFor(() => expect(screen.getByText('TC-001')).toBeTruthy());
-  });
-
-  it('opens root folder form from New Folder', () => {
-    render(<ProjectTree folders={mockFolders} counts={{ 1: 1 }} projectId={1} onRefresh={mockOnRefresh} />);
-    fireEvent.click(screen.getAllByText('New Folder')[0]);
-    expect(screen.getByTestId('folder-form')).toBeTruthy();
   });
 
   it('opens generate modal from Generate button', () => {
@@ -204,13 +192,6 @@ describe('ProjectTree', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Clear' }));
     expect(screen.queryByText('1 item selected')).toBeNull();
-  });
-
-  it('calls refresh when root folder form succeeds', () => {
-    render(<ProjectTree folders={mockFolders} counts={{ 1: 1 }} projectId={1} onRefresh={mockOnRefresh} />);
-    fireEvent.click(screen.getAllByText('New Folder')[0]);
-    fireEvent.click(screen.getByRole('button', { name: 'Create Folder' }));
-    expect(mockOnRefresh).toHaveBeenCalled();
   });
 
   it('selecting a folder selects its branch and enables coverage action', async () => {
@@ -343,6 +324,61 @@ describe('ProjectTree', () => {
 
     await waitFor(() => expect(mockSearch).toHaveBeenCalledWith({ projectId: 1, q: 'reset', limit: 100 }));
     await waitFor(() => expect(screen.getByText('Reset password')).toBeTruthy());
+  });
+
+  it('clicking a test case row selects it instead of navigating', async () => {
+    mockListByFolder.mockResolvedValue({ data: [mockTestCase] });
+    render(<ProjectTree folders={mockFolders} counts={{ 1: 1 }} projectId={1} onRefresh={mockOnRefresh} />);
+    await waitFor(() => expect(screen.getByText('Login Test')).toBeTruthy());
+
+    const title = screen.getByText('Login Test');
+    expect(title.closest('a')).toBeNull();
+
+    fireEvent.click(title);
+    expect(screen.getByText(/1 test case selected/i)).toBeTruthy();
+  });
+
+  it('exposes the split-view button without hovering', async () => {
+    mockListByFolder.mockResolvedValue({ data: [mockTestCase] });
+    render(<ProjectTree folders={mockFolders} counts={{ 1: 1 }} projectId={1} onRefresh={mockOnRefresh} />);
+    await waitFor(() => expect(screen.getByText('Login Test')).toBeTruthy());
+
+    const openButton = screen.getByTitle('Open in split view');
+    expect(openButton.className).not.toContain('hidden');
+  });
+
+  it('clicking a folder row selects it without expanding or navigating', async () => {
+    const nestedFolders: Folder[] = [
+      { ...mockFolders[0], children: [{ ...mockFolders[0], id: 2, name: 'Login', parentId: 1 }] },
+    ];
+    render(<ProjectTree folders={nestedFolders} counts={{ 1: 0, 2: 1 }} projectId={1} onRefresh={mockOnRefresh} />);
+    await waitFor(() => expect(screen.getByText('Login')).toBeTruthy());
+
+    const login = screen.getByText('Login');
+    expect(login.closest('a')).toBeNull();
+
+    // "Login" is depth 1, so it starts collapsed and has never loaded its test cases.
+    expect(mockListByFolder).not.toHaveBeenCalledWith(2, { limit: 1000 });
+
+    fireEvent.click(login);
+    expect(screen.getByText(/item.*selected/i)).toBeTruthy();
+    // Still collapsed — a row click must not expand.
+    expect(mockListByFolder).not.toHaveBeenCalledWith(2, { limit: 1000 });
+  });
+
+  it('the chevron expands a folder without changing selection', async () => {
+    const nestedFolders: Folder[] = [
+      { ...mockFolders[0], children: [{ ...mockFolders[0], id: 2, name: 'Login', parentId: 1 }] },
+    ];
+    mockListByFolder.mockResolvedValue({ data: [] });
+    render(<ProjectTree folders={nestedFolders} counts={{ 1: 0, 2: 1 }} projectId={1} onRefresh={mockOnRefresh} />);
+    await waitFor(() => expect(screen.getByText('Login')).toBeTruthy());
+
+    // Chevrons in DOM order: [0] Auth (expanded), [1] Login (collapsed).
+    fireEvent.click(screen.getAllByRole('button', { name: 'Expand' })[0]);
+
+    await waitFor(() => expect(mockListByFolder).toHaveBeenCalledWith(2, { limit: 1000 }));
+    expect(screen.queryByText(/selected/i)).toBeNull();
   });
 
   it('notifies onCountsChanged with updated counts when a test case is deleted', async () => {

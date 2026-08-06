@@ -1,5 +1,5 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { render, screen, cleanup, waitFor } from '@testing-library/react';
 import TestCaseSidebar from './TestCaseSidebar';
 
 const { mockList } = vi.hoisted(() => ({
@@ -66,6 +66,8 @@ describe('TestCaseSidebar', () => {
     mockGetTree.mockResolvedValue({ data: mockFolders });
   });
 
+  afterEach(cleanup);
+
   it('renders sidebar header', async () => {
     render(<TestCaseSidebar projectId={1} />);
     await waitFor(() => {
@@ -88,19 +90,23 @@ describe('TestCaseSidebar', () => {
     });
   });
 
-  it('has new folder button', async () => {
+  it('has an Add Root Directory button', async () => {
     render(<TestCaseSidebar projectId={1} />);
     await waitFor(() => {
-      const newFolderButtons = screen.getAllByTitle('New folder');
-      expect(newFolderButtons.length).toBeGreaterThan(0);
+      const addRootButtons = screen.getAllByTitle('Add Root Directory');
+      expect(addRootButtons.length).toBeGreaterThan(0);
     });
   });
 
-  it('has new test case button', async () => {
+  it('has no new test case button', async () => {
     render(<TestCaseSidebar projectId={1} />);
-    await waitFor(() => {
-      const newTestCaseButtons = screen.getAllByTitle('New test case');
-      expect(newTestCaseButtons.length).toBeGreaterThan(0);
-    });
+    await waitFor(() => expect(screen.getByText('Auth')).toBeTruthy());
+    expect(screen.queryByTitle('New test case')).toBeNull();
+  });
+
+  it('renders folder names as text, not links', async () => {
+    render(<TestCaseSidebar projectId={1} />);
+    await waitFor(() => expect(screen.getByText('Auth')).toBeTruthy());
+    expect(screen.getByText('Auth').closest('a')).toBeNull();
   });
 });

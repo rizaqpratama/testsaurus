@@ -1,15 +1,13 @@
 'use client';
 
 import { useState, useRef, useCallback, useEffect, useMemo } from 'react';
-import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { ChevronLeft, FolderPlus, Sparkles } from 'lucide-react';
+import { Sparkles } from 'lucide-react';
 import type { Folder, TestCase } from '@/types';
 import Modal from '@/components/ui/Modal';
 import Badge from '@/components/ui/Badge';
 import Button from '@/components/ui/Button';
 import Spinner from '@/components/ui/Spinner';
-import FolderForm from '@/components/folders/FolderForm';
 import BulkActionBar from '@/components/test-cases/BulkActionBar';
 import FolderPicker from '@/components/folders/FolderPicker';
 import GenerateFromJiraModal from '@/components/ai/GenerateFromJiraModal';
@@ -175,7 +173,6 @@ function sanitizeFilename(name: string): string {
 
 function TestCaseRow({
   tc,
-  projectId,
   depth,
   onMutated,
   onDragStart,
@@ -185,7 +182,6 @@ function TestCaseRow({
   onToggleSelect,
 }: {
   tc: TestCase;
-  projectId: number;
   depth: number;
   onMutated: (folderIds: number[]) => void;
   onDragStart: (info: SelectionInfo) => void;
@@ -215,8 +211,9 @@ function TestCaseRow({
         draggable
         onDragStart={(e) => { e.stopPropagation(); e.dataTransfer.effectAllowed = 'move'; onDragStart({ type: 'tc', id: tc.id, parentFolderId: tc.folderId }); }}
         onDragEnd={onDragEnd}
+        onClick={() => onToggleSelect({ type: 'tc', id: tc.id, parentFolderId: tc.folderId })}
         className={cn(
-           'flex items-center gap-3 py-2 rounded-md group cursor-grab',
+           'flex items-center gap-3 py-2 rounded-md group cursor-pointer',
            isSelected ? 'bg-[var(--accent)]/10' : 'hover:bg-[var(--surface-300)]',
            isDragging && 'opacity-40',
          )}
@@ -241,10 +238,7 @@ function TestCaseRow({
           )}
         </button>
 
-        <Link
-          href={`/projects/${projectId}/test-cases/${tc.id}`}
-          className="flex items-center gap-3 flex-1 min-w-0"
-        >
+        <div className="flex items-center gap-3 flex-1 min-w-0">
           <svg
             className="w-4 h-4 shrink-0 text-[var(--muted-foreground)] group-hover:text-[var(--foreground)]"
             fill="none"
@@ -264,7 +258,7 @@ function TestCaseRow({
           <span className="flex-1 text-sm text-[var(--foreground)] truncate group-hover:text-[var(--accent)]">
             {tc.title}
           </span>
-        </Link>
+        </div>
 
         <div className="flex items-center gap-2 shrink-0 pr-1">
           {tc.tags?.map((tag) => (
@@ -280,11 +274,11 @@ function TestCaseRow({
             {new Date(tc.updatedAt).toLocaleDateString()}
           </span>
 
-          {/* Split view button on hover */}
+          {/* Split view button — the only way to open a test case from the tree */}
           <button
             title="Open in split view"
             onClick={(e) => { e.preventDefault(); e.stopPropagation(); openSplitView(tc.id); }}
-            className="hidden group-hover:flex items-center p-1 text-[var(--muted-foreground)] hover:text-[var(--accent)] rounded ml-1"
+            className="flex items-center p-1 text-[var(--muted-foreground)] hover:text-[var(--accent)] rounded ml-1"
           >
             <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2}
@@ -295,7 +289,7 @@ function TestCaseRow({
           {/* Delete button on hover */}
           <button
             title="Delete test case"
-            onClick={() => setConfirmOpen(true)}
+            onClick={(e) => { e.stopPropagation(); setConfirmOpen(true); }}
             className="hidden group-hover:flex items-center p-1 text-[var(--muted-foreground)] hover:text-[var(--destructive)] rounded ml-1"
           >
             <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
@@ -324,10 +318,7 @@ function FolderNode({
   loadingFolderIds,
   failedFolderIds,
   loadFolder,
-  projectId,
   depth,
-  selectedFolderId,
-  onSelectFolder,
   onRefresh,
   onMutated,
   dragState,
@@ -347,10 +338,7 @@ function FolderNode({
   loadingFolderIds: Set<number>;
   failedFolderIds: Set<number>;
   loadFolder: (folderId: number) => void;
-  projectId: number;
   depth: number;
-  selectedFolderId: number | null;
-  onSelectFolder: (id: number | null) => void;
   onRefresh: () => void;
   onMutated: (folderIds: number[]) => void;
   dragState: DragState | null;
@@ -365,7 +353,6 @@ function FolderNode({
   isSearching: boolean;
 }) {
   const [expanded, setExpanded] = useState(depth === 0);
-  const [creatingChild, setCreatingChild] = useState(false);
   const [importing, setImporting] = useState(false);
   const [exporting, setExporting] = useState(false);
   const [importError, setImportError] = useState('');
@@ -387,11 +374,7 @@ function FolderNode({
   const tests = tcMap.get(folder.id) || [];
   const folderTestCount = isSearching ? tests.length : (counts[folder.id] ?? 0);
   const hasChildren = (folder.children?.length ?? 0) > 0 || folderTestCount > 0;
-  const isSelected = selectedFolderId === folder.id;
-  const isFiltering = selectedFolderId !== null;
-  const visibleTests = isSearching
-    ? tests
-    : isFiltering ? (isSelected ? tests : []) : tests;
+  const visibleTests = tests;
   const isDropTarget = dropTarget === folder.id;
   const isDraggingThis = dragState?.items.some(i => i.type === 'folder' && i.id === folder.id) ?? false;
   const isFolderSelected = selectedItems.has(`folder-${folder.id}`);
@@ -518,21 +501,16 @@ function FolderNode({
         onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node)) onDragOver(-1); }}
         onDrop={(e) => { e.preventDefault(); e.stopPropagation(); onDrop(folder.id); }}
         className={cn(
-           'flex items-center gap-2 py-1.5 rounded-md cursor-grab group select-none',
+           'flex items-center gap-2 py-1.5 rounded-md cursor-pointer group select-none',
            isDropTarget
              ? 'bg-[var(--accent)]/10 ring-1 ring-[var(--accent)]'
              : isFolderSelected
-             ? 'bg-[var(--accent)]/10'
-             : isSelected
              ? 'bg-[var(--accent)]/10'
              : 'hover:bg-[var(--surface-300)]',
            isDraggingThis && 'opacity-40',
          )}
         style={{ paddingLeft: `${depth * 20 + 8}px` }}
-        onClick={() => {
-          setExpanded((v) => !v);
-          onSelectFolder(isSelected ? null : folder.id);
-        }}
+        onClick={() => onToggleSelect({ type: 'folder', id: folder.id, parentFolderId: folder.parentId ?? null })}
       >
         {/* Checkbox */}
         <button
@@ -553,36 +531,38 @@ function FolderNode({
           )}
         </button>
 
-        {/* Chevron */}
-        <span className="w-4 h-4 flex items-center justify-center shrink-0 text-[var(--muted-foreground)]">
-          {hasChildren ? (
-            <svg
-              className={cn('w-3 h-3 transition-transform', expanded && 'rotate-90')}
-              fill="none"
-              viewBox="0 0 24 24"
-              stroke="currentColor"
-            >
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
-            </svg>
-          ) : null}
-        </span>
+        {/* Chevron — the only expand/collapse control */}
+        <button
+          type="button"
+          title={expanded ? 'Collapse' : 'Expand'}
+          onClick={(e) => { e.stopPropagation(); setExpanded((v) => !v); }}
+          className={cn(
+            'w-4 h-4 flex items-center justify-center shrink-0 text-[var(--muted-foreground)] hover:text-[var(--foreground)]',
+            !hasChildren && 'invisible pointer-events-none',
+          )}
+        >
+          <svg
+            className={cn('w-3 h-3 transition-transform', expanded && 'rotate-90')}
+            fill="none"
+            viewBox="0 0 24 24"
+            stroke="currentColor"
+          >
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
+          </svg>
+        </button>
 
         {/* Folder icon */}
         <svg
-          className={cn('w-4 h-4 shrink-0', isSelected ? 'text-[var(--accent)]' : 'text-[var(--gold)]')}
+          className="w-4 h-4 shrink-0 text-[var(--gold)]"
           fill="currentColor"
           viewBox="0 0 20 20"
         >
           <path d="M2 6a2 2 0 012-2h5l2 2h5a2 2 0 012 2v6a2 2 0 01-2 2H4a2 2 0 01-2-2V6z" />
         </svg>
 
-        <Link
-          href={`/projects/${projectId}/folders/${folder.id}`}
-          onClick={(e) => e.stopPropagation()}
-          className={cn('flex-1 text-sm font-medium hover:underline underline-offset-2', isSelected ? 'text-[var(--accent)]' : 'text-[var(--foreground)]')}
-        >
+        <span className="flex-1 text-sm font-medium text-[var(--foreground)]">
           {folder.name}
-        </Link>
+        </span>
 
         {/* Status indicators */}
           {importing && <span className="text-xs text-[var(--accent)] opacity-100">Importing...</span>}
@@ -625,29 +605,6 @@ function FolderNode({
                 d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
             </svg>
           </button>
-
-          {/* New subfolder */}
-          <button
-            title="New subfolder"
-            onClick={() => { setCreatingChild(true); setExpanded(true); }}
-            className="flex items-center p-1 text-[var(--muted-foreground)] hover:text-[var(--accent)] rounded"
-          >
-            <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2}
-                d="M9 13h6m-3-3v6m-9 1V7a2 2 0 012-2h6l2 2h4a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2z" />
-            </svg>
-          </button>
-
-          {/* New test case */}
-          <Link
-            href={`/projects/${projectId}/test-cases/new?folderId=${folder.id}`}
-            title="New test case in this folder"
-            className="flex items-center p-1 text-[var(--muted-foreground)] hover:text-[var(--accent)] rounded"
-          >
-            <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
-            </svg>
-          </Link>
 
           {/* Delete folder */}
           <button
@@ -751,18 +708,6 @@ function FolderNode({
       {/* Expanded content */}
       {(expanded || isSearching) && (
         <div>
-          {/* Inline subfolder creation form */}
-          {creatingChild && (
-            <div style={{ paddingLeft: `${(depth + 1) * 20 + 8}px` }} className="py-2 pr-3">
-              <FolderForm
-                projectId={projectId}
-                parentId={folder.id}
-                onSuccess={() => { onRefresh(); setCreatingChild(false); }}
-                onCancel={() => setCreatingChild(false)}
-              />
-            </div>
-          )}
-
           {/* Child folders */}
           {folder.children?.map((child) => (
             <FolderNode
@@ -773,10 +718,7 @@ function FolderNode({
               loadingFolderIds={loadingFolderIds}
               failedFolderIds={failedFolderIds}
               loadFolder={loadFolder}
-              projectId={projectId}
               depth={depth + 1}
-              selectedFolderId={selectedFolderId}
-              onSelectFolder={onSelectFolder}
               onRefresh={onRefresh}
               onMutated={onMutated}
               dragState={dragState}
@@ -820,7 +762,6 @@ function FolderNode({
             <TestCaseRow
               key={tc.id}
               tc={tc}
-              projectId={projectId}
               depth={depth}
               onMutated={onMutated}
               onDragStart={onDragStart}
@@ -832,7 +773,7 @@ function FolderNode({
           ))}
 
           {/* Empty state */}
-          {!hasChildren && !creatingChild && (
+          {!hasChildren && (
             <div
               className="text-xs text-[var(--muted-foreground)] py-2 italic"
               style={{ paddingLeft: `${(depth + 1) * 20 + 28}px` }}
@@ -850,15 +791,12 @@ interface ProjectTreeProps {
   folders: Folder[];
   counts: Record<number, number>;
   projectId: number;
-  testSuiteId?: number;
   onRefresh: () => void;
   onCountsChanged?: (counts: Record<number, number>) => void;
 }
 
-export default function ProjectTree({ folders, counts: initialCounts, projectId, testSuiteId, onRefresh, onCountsChanged }: ProjectTreeProps) {
+export default function ProjectTree({ folders, counts: initialCounts, projectId, onRefresh, onCountsChanged }: ProjectTreeProps) {
   const router = useRouter();
-  const [selectedFolderId, setSelectedFolderId] = useState<number | null>(null);
-  const [creatingRoot, setCreatingRoot] = useState(false);
   const [dragState, setDragState] = useState<DragState | null>(null);
   const [dropTarget, setDropTarget] = useState<number | null>(null);
   const [selectedItems, setSelectedItems] = useState<Map<string, SelectionInfo>>(new Map());
@@ -891,9 +829,6 @@ export default function ProjectTree({ folders, counts: initialCounts, projectId,
     }
     return loadedTests;
   }, [isSearching, searchResults, loadedTests]);
-
-  const selectedFolder = selectedFolderId ? findFolder(folders, selectedFolderId) : null;
-  const selectedTests = selectedFolderId ? (tcMap.get(selectedFolderId) ?? []) : [];
 
   const handleToggleSelect = useCallback((info: SelectionInfo) => {
     const key = `${info.type}-${info.id}`;
@@ -1031,9 +966,7 @@ export default function ProjectTree({ folders, counts: initialCounts, projectId,
   const handleSelectAll = useCallback(() => {
     const visibleTcs = isSearching
       ? (searchResults ?? [])
-      : selectedFolderId
-        ? (loadedTests.get(selectedFolderId) ?? [])
-        : [...loadedTests.values()].flat();
+      : [...loadedTests.values()].flat();
     setSelectedItems((prev) => {
       const next = new Map(prev);
       for (const tc of visibleTcs) {
@@ -1041,7 +974,7 @@ export default function ProjectTree({ folders, counts: initialCounts, projectId,
       }
       return next;
     });
-  }, [isSearching, searchResults, selectedFolderId, loadedTests]);
+  }, [isSearching, searchResults, loadedTests]);
 
   const selectedTcItems = [...selectedItems.values()].filter((item) => item.type === 'tc');
   const tcIds = new Set(selectedTcItems.map((item) => item.id));
@@ -1050,35 +983,9 @@ export default function ProjectTree({ folders, counts: initialCounts, projectId,
     <div className="flex flex-col">
       {/* Tree header */}
       <div className="flex items-center justify-between px-2 py-1.5 mb-1 border-b border-[var(--border)]">
-        {selectedFolder ? (
-          <div className="flex items-center gap-2 text-sm">
-            <button
-              onClick={() => setSelectedFolderId(null)}
-              className="flex items-center gap-1 font-medium text-[var(--accent)] hover:text-[var(--destructive)]"
-            >
-              <ChevronLeft className="size-3.5" />
-              All
-            </button>
-            <span className="text-[var(--muted-foreground)]">/</span>
-            <span className="text-[var(--foreground)] font-medium">{selectedFolder.name}</span>
-            <span className="text-[var(--muted-foreground)] text-xs">
-              ({selectedTests.length} test{selectedTests.length !== 1 ? 's' : ''})
-            </span>
-          </div>
-        ) : (
-          <span className="text-[var(--caption)] font-semibold text-[var(--ink)]">Folders</span>
-        )}
+        <span className="text-[var(--caption)] font-semibold text-[var(--ink)]">Folders</span>
 
         <div className="flex items-center gap-3">
-          <Button
-            onClick={() => setCreatingRoot(true)}
-            variant="subtle"
-            size="xs"
-            className="text-[var(--accent)] hover:text-[var(--destructive)]"
-          >
-            <FolderPlus className="size-3.5" />
-            New Folder
-          </Button>
           <Button
             onClick={() => setGenerateOpen(true)}
             variant="subtle"
@@ -1124,20 +1031,8 @@ export default function ProjectTree({ folders, counts: initialCounts, projectId,
         )}
       </div>
 
-      {/* Root folder creation form */}
-      {creatingRoot && (
-        <div className="px-2 py-2 mb-1 border-b border-[var(--border)]">
-          <FolderForm
-            projectId={projectId}
-            testSuiteId={testSuiteId}
-            onSuccess={() => { onRefresh(); setCreatingRoot(false); }}
-            onCancel={() => setCreatingRoot(false)}
-          />
-        </div>
-      )}
-
       {/* Empty state */}
-      {folders.length === 0 && !creatingRoot && (
+      {folders.length === 0 && (
         <div className="flex flex-col items-center justify-center py-12 text-center">
           <svg
             className="w-10 h-10 mb-3 text-[var(--muted-foreground)]/20"
@@ -1153,7 +1048,7 @@ export default function ProjectTree({ folders, counts: initialCounts, projectId,
             />
           </svg>
           <p className="text-sm text-[var(--foreground)]">No folders yet</p>
-          <p className="text-xs text-[var(--muted-foreground)] mt-1">Click "New Folder" above to get started</p>
+          <p className="text-xs text-[var(--muted-foreground)] mt-1">Use "Add Root Directory" in the sidebar to get started</p>
         </div>
       )}
 
@@ -1167,10 +1062,7 @@ export default function ProjectTree({ folders, counts: initialCounts, projectId,
           loadingFolderIds={loadingFolderIds}
           failedFolderIds={failedFolderIds}
           loadFolder={loadFolder}
-          projectId={projectId}
           depth={0}
-          selectedFolderId={selectedFolderId}
-          onSelectFolder={setSelectedFolderId}
           onRefresh={onRefresh}
           onMutated={(folderIds) => { void refreshLoadedFolders(folderIds); }}
           dragState={dragState}

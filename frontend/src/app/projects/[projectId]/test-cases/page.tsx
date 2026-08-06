@@ -82,7 +82,6 @@ export default function TestCasesPage() {
             folders={folders}
             counts={counts}
             projectId={projectId}
-            testSuiteId={suiteId}
             onRefresh={load}
             onCountsChanged={setCounts}
           />
