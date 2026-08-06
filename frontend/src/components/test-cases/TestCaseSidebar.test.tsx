@@ -71,7 +71,7 @@ describe('TestCaseSidebar', () => {
   it('renders sidebar header', async () => {
     render(<TestCaseSidebar projectId={1} />);
     await waitFor(() => {
-      expect(screen.getByText('Test Cases')).toBeTruthy();
+      expect(screen.getByRole('button', { name: 'Manage TCs' })).toBeTruthy();
     });
   });
 

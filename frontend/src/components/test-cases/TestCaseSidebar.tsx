@@ -8,6 +8,7 @@ import { useAppStore } from '@/store';
 import { foldersApi } from '@/lib/api/folders';
 import { testSuitesApi } from '@/lib/api/test-suites';
 import { useHasScope } from '@/lib/useProjectScope';
+import Button from '@/components/ui/Button';
 import { Scope } from '@/lib/scopes';
 import { cn } from '@/lib/cn';
 import type { Folder, TestSuite } from '@/types';
@@ -155,16 +156,14 @@ export default function TestCaseSidebar({ projectId }: { projectId: number }) {
     <aside className="w-52 shrink-0 border-r border-[var(--border)] bg-[var(--sidebar)] flex flex-col overflow-hidden">
       {/* Header */}
       <div className="px-3 py-2 border-b border-[var(--border)] flex items-center justify-between shrink-0">
-        <Link
-          href={`/projects/${projectId}/test-cases`}
-          className={cn(
-            'text-xs font-semibold transition-colors',
-            isOnRoot
-              ? 'text-[var(--foreground)]'
-              : 'text-[var(--muted-foreground)] hover:text-[var(--foreground)]',
-          )}
-        >
-          Test Cases
+        <Link href={`/projects/${projectId}/test-cases`}>
+          <Button
+            variant="subtle"
+            size="xs"
+            className={cn(isOnRoot ? 'text-[var(--foreground)]' : 'text-[var(--muted-foreground)]')}
+          >
+            Manage TCs
+          </Button>
         </Link>
         <div className="flex items-center gap-0.5">
           {canWriteFolders && (

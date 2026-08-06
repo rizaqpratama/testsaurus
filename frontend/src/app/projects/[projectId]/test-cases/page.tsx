@@ -5,6 +5,7 @@ import { Plus } from 'lucide-react';
 import { useParams } from 'next/navigation';
 import Link from 'next/link';
 import { foldersApi } from '@/lib/api/folders';
+import { projectsApi } from '@/lib/api/projects';
 import { testSuitesApi } from '@/lib/api/test-suites';
 import { useAppStore } from '@/store';
 import type { Folder } from '@/types';
@@ -19,6 +20,7 @@ export default function TestCasesPage() {
 
   const [folders, setFolders] = useState<Folder[]>([]);
   const [counts, setCounts] = useState<Record<number, number>>({});
+  const [projectName, setProjectName] = useState('Project');
   const [loading, setLoading] = useState(true);
 
   const load = async () => {
@@ -33,9 +35,12 @@ export default function TestCasesPage() {
     Promise.all([
       foldersApi.getTree(projectId, suiteId),
       foldersApi.getTestCaseCounts(projectId),
-    ]).then(([foldersRes, countsRes]) => {
+      // Falls back to the "Project" placeholder rather than failing the whole page.
+      projectsApi.get(projectId).catch(() => null),
+    ]).then(([foldersRes, countsRes, projectRes]) => {
       setFolders(foldersRes.data);
       setCounts(countsRes.data);
+      if (projectRes?.data?.name) setProjectName(projectRes.data.name);
       setLoading(false);
     });
   };
@@ -51,7 +56,7 @@ export default function TestCasesPage() {
     <div className="mx-auto flex max-w-6xl flex-col gap-6 px-6 py-8">
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-lg font-semibold text-[var(--foreground)]">Test Cases</h1>
+          <h1 className="text-lg font-semibold text-[var(--foreground)]">{projectName}</h1>
           {!loading && (
             <p className="text-sm text-[var(--muted-foreground)]">
               {totalTestCases} test case{totalTestCases !== 1 ? 's' : ''} across{' '}

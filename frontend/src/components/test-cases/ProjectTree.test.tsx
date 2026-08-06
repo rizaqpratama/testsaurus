@@ -381,6 +381,112 @@ describe('ProjectTree', () => {
     expect(screen.queryByText(/selected/i)).toBeNull();
   });
 
+  describe('drag and drop', () => {
+    // Auth ─┬─ Login          Archive (drop target, sibling of Auth)
+    //       └─ "Login Test"
+    const dndFolders: Folder[] = [
+      {
+        ...mockFolders[0],
+        id: 1,
+        name: 'Auth',
+        children: [{ ...mockFolders[0], id: 2, name: 'Login', parentId: 1, children: [] }],
+      },
+      { ...mockFolders[0], id: 3, name: 'Archive', children: [] },
+    ];
+
+    /** jsdom/happy-dom don't implement DataTransfer, so hand-roll the bits the handlers touch. */
+    const dataTransfer = () => ({ effectAllowed: '', dropEffect: '', setData: vi.fn(), getData: vi.fn() });
+
+    const dragRowOnto = (source: HTMLElement, target: HTMLElement) => {
+      const dt = dataTransfer();
+      fireEvent.dragStart(source, { dataTransfer: dt });
+      fireEvent.dragOver(target, { dataTransfer: dt });
+      fireEvent.drop(target, { dataTransfer: dt });
+    };
+
+    /** The draggable row wrapper for a folder/test-case label. */
+    const rowFor = (label: string) => screen.getByText(label).closest('[draggable]') as HTMLElement;
+
+    /** Only folder 1 ("Auth") holds a test case; the other folders are empty. */
+    const onlyAuthHasTests = () =>
+      mockListByFolder.mockImplementation((folderId: number) =>
+        Promise.resolve({ data: folderId === 1 ? [mockTestCase] : [] }),
+      );
+
+    beforeEach(() => {
+      mockFolderUpdate.mockResolvedValue({ data: {} });
+      mockUpdate.mockResolvedValue({ data: {} });
+    });
+
+    it('moves only the dragged folder, not the branch selection it cascades to', async () => {
+      onlyAuthHasTests();
+      render(<ProjectTree folders={dndFolders} counts={{ 1: 1, 2: 0, 3: 0 }} projectId={1} onRefresh={mockOnRefresh} />);
+      await waitFor(() => expect(screen.getByText('Login Test')).toBeTruthy());
+
+      // Clicking the row selects Auth *and* its whole branch — child folder and loaded test cases.
+      fireEvent.click(screen.getByText('Auth'));
+      expect(screen.getByText(/selected/i)).toBeTruthy();
+
+      dragRowOnto(rowFor('Auth'), rowFor('Archive'));
+
+      // Only Auth should be reparented; Login rides along on the server side.
+      await waitFor(() => expect(mockFolderUpdate).toHaveBeenCalledWith(1, 1, { parentId: 3 }));
+      expect(mockFolderUpdate).toHaveBeenCalledTimes(1);
+      // The descendant test case must not be ripped out of Auth and dropped into Archive.
+      expect(mockUpdate).not.toHaveBeenCalled();
+    });
+
+    it('drags a single unselected folder on its own', async () => {
+      render(<ProjectTree folders={dndFolders} counts={{ 1: 0, 2: 0, 3: 0 }} projectId={1} onRefresh={mockOnRefresh} />);
+      await waitFor(() => expect(screen.getByText('Archive')).toBeTruthy());
+
+      dragRowOnto(rowFor('Login'), rowFor('Archive'));
+
+      await waitFor(() => expect(mockFolderUpdate).toHaveBeenCalledWith(1, 2, { parentId: 3 }));
+      expect(mockFolderUpdate).toHaveBeenCalledTimes(1);
+    });
+
+    it('moves a test case into the folder it is dropped on', async () => {
+      onlyAuthHasTests();
+      render(<ProjectTree folders={dndFolders} counts={{ 1: 1, 2: 0, 3: 0 }} projectId={1} onRefresh={mockOnRefresh} />);
+      await waitFor(() => expect(screen.getByText('Login Test')).toBeTruthy());
+
+      dragRowOnto(rowFor('Login Test'), rowFor('Archive'));
+
+      await waitFor(() => expect(mockUpdate).toHaveBeenCalledWith(1, { folderId: 3 }));
+      expect(mockFolderUpdate).not.toHaveBeenCalled();
+    });
+
+    it('dropping a folder into its own descendant is a no-op', async () => {
+      render(<ProjectTree folders={dndFolders} counts={{ 1: 0, 2: 0, 3: 0 }} projectId={1} onRefresh={mockOnRefresh} />);
+      await waitFor(() => expect(screen.getByText('Login')).toBeTruthy());
+
+      dragRowOnto(rowFor('Auth'), rowFor('Login'));
+
+      await waitFor(() => expect(mockOnRefresh).toHaveBeenCalled());
+      expect(mockFolderUpdate).not.toHaveBeenCalled();
+    });
+
+    it('sets drag data so the drag survives spec-compliant browsers', async () => {
+      render(<ProjectTree folders={dndFolders} counts={{ 1: 0, 2: 0, 3: 0 }} projectId={1} onRefresh={mockOnRefresh} />);
+      await waitFor(() => expect(screen.getByText('Archive')).toBeTruthy());
+
+      const dt = dataTransfer();
+      fireEvent.dragStart(rowFor('Auth'), { dataTransfer: dt });
+      expect(dt.setData).toHaveBeenCalled();
+    });
+
+    it('surfaces an error when the move fails instead of failing silently', async () => {
+      mockFolderUpdate.mockRejectedValue(new Error('Move rejected by server'));
+      render(<ProjectTree folders={dndFolders} counts={{ 1: 0, 2: 0, 3: 0 }} projectId={1} onRefresh={mockOnRefresh} />);
+      await waitFor(() => expect(screen.getByText('Archive')).toBeTruthy());
+
+      dragRowOnto(rowFor('Login'), rowFor('Archive'));
+
+      await waitFor(() => expect(screen.getByText(/Move rejected by server/)).toBeTruthy());
+    });
+  });
+
   it('notifies onCountsChanged with updated counts when a test case is deleted', async () => {
     mockListByFolder.mockResolvedValue({ data: [mockTestCase] });
     mockDelete.mockResolvedValue(undefined);

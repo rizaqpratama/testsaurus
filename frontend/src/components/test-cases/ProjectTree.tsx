@@ -177,6 +177,8 @@ function TestCaseRow({
   onMutated,
   onDragStart,
   onDragEnd,
+  onDragOver,
+  onDrop,
   isDragging,
   isSelected,
   onToggleSelect,
@@ -186,6 +188,8 @@ function TestCaseRow({
   onMutated: (folderIds: number[]) => void;
   onDragStart: (info: SelectionInfo) => void;
   onDragEnd: () => void;
+  onDragOver: (folderId: number) => void;
+  onDrop: (targetFolderId: number) => void;
   isDragging: boolean;
   isSelected: boolean;
   onToggleSelect: (info: SelectionInfo) => void;
@@ -209,11 +213,22 @@ function TestCaseRow({
     <>
       <div
         draggable
-        onDragStart={(e) => { e.stopPropagation(); e.dataTransfer.effectAllowed = 'move'; onDragStart({ type: 'tc', id: tc.id, parentFolderId: tc.folderId }); }}
+        onDragStart={(e) => {
+          e.stopPropagation();
+          e.dataTransfer.effectAllowed = 'move';
+          // Required by the HTML spec: a drag whose data store stays empty is aborted by
+          // Safari and Firefox. Chrome tolerates it, which is why this went unnoticed.
+          e.dataTransfer.setData('text/plain', `tc-${tc.id}`);
+          onDragStart({ type: 'tc', id: tc.id, parentFolderId: tc.folderId });
+        }}
         onDragEnd={onDragEnd}
+        // Dropping onto a test case means "into the folder that holds it", so the whole
+        // contents area of a folder is a valid target rather than just its 28px header row.
+        onDragOver={tc.folderId != null ? (e) => { e.preventDefault(); e.stopPropagation(); e.dataTransfer.dropEffect = 'move'; onDragOver(tc.folderId!); } : undefined}
+        onDrop={tc.folderId != null ? (e) => { e.preventDefault(); e.stopPropagation(); onDrop(tc.folderId!); } : undefined}
         onClick={() => onToggleSelect({ type: 'tc', id: tc.id, parentFolderId: tc.folderId })}
         className={cn(
-           'flex items-center gap-3 py-2 rounded-md group cursor-pointer',
+           'flex items-center gap-3 py-2 rounded-md group cursor-pointer active:cursor-grabbing',
            isSelected ? 'bg-[var(--accent)]/10' : 'hover:bg-[var(--surface-300)]',
            isDragging && 'opacity-40',
          )}
@@ -495,13 +510,19 @@ function FolderNode({
       {/* Folder row */}
       <div
         draggable
-        onDragStart={(e) => { e.stopPropagation(); e.dataTransfer.effectAllowed = 'move'; onDragStart({ type: 'folder', id: folder.id, parentFolderId: folder.parentId ?? null }); }}
+        onDragStart={(e) => {
+          e.stopPropagation();
+          e.dataTransfer.effectAllowed = 'move';
+          // See TestCaseRow: an empty drag data store aborts the drag outside Chrome.
+          e.dataTransfer.setData('text/plain', `folder-${folder.id}`);
+          onDragStart({ type: 'folder', id: folder.id, parentFolderId: folder.parentId ?? null });
+        }}
         onDragEnd={onDragEnd}
         onDragOver={(e) => { e.preventDefault(); e.stopPropagation(); e.dataTransfer.dropEffect = 'move'; onDragOver(folder.id); }}
         onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node)) onDragOver(-1); }}
         onDrop={(e) => { e.preventDefault(); e.stopPropagation(); onDrop(folder.id); }}
         className={cn(
-           'flex items-center gap-2 py-1.5 rounded-md cursor-pointer group select-none',
+           'flex items-center gap-2 py-1.5 rounded-md cursor-pointer active:cursor-grabbing group select-none',
            isDropTarget
              ? 'bg-[var(--accent)]/10 ring-1 ring-[var(--accent)]'
              : isFolderSelected
@@ -766,6 +787,8 @@ function FolderNode({
               onMutated={onMutated}
               onDragStart={onDragStart}
               onDragEnd={onDragEnd}
+              onDragOver={onDragOver}
+              onDrop={onDrop}
               isDragging={dragState?.items.some(i => i.type === 'tc' && i.id === tc.id) ?? false}
               isSelected={selectedItems.has(`tc-${tc.id}`)}
               onToggleSelect={onToggleSelect}
@@ -800,6 +823,10 @@ export default function ProjectTree({ folders, counts: initialCounts, projectId,
   const [dragState, setDragState] = useState<DragState | null>(null);
   const [dropTarget, setDropTarget] = useState<number | null>(null);
   const [selectedItems, setSelectedItems] = useState<Map<string, SelectionInfo>>(new Map());
+  // Mirrors selectedItems so dragstart can read the current selection without an impure state updater.
+  const selectedItemsRef = useRef(selectedItems);
+  selectedItemsRef.current = selectedItems;
+  const [moveError, setMoveError] = useState('');
   const [movePickerOpen, setMovePickerOpen] = useState(false);
   const [movingSaving, setMovingSaving] = useState(false);
   const [generateOpen, setGenerateOpen] = useState(false);
@@ -867,21 +894,18 @@ export default function ProjectTree({ folders, counts: initialCounts, projectId,
 
   const handleDragStart = useCallback((info: SelectionInfo) => {
     const key = `${info.type}-${info.id}`;
-    setSelectedItems(prev => {
-      if (prev.has(key)) {
-        setDragState({ items: [...prev.values()] });
-      } else {
-        setDragState({ items: [info] });
-      }
-      return prev;
-    });
+    const selected = selectedItemsRef.current;
+    // Dragging something that is already selected drags the whole selection; otherwise just it.
+    setDragState({ items: selected.has(key) ? [...selected.values()] : [info] });
   }, []);
 
   const handleDragEnd = useCallback(() => { setDragState(null); setDropTarget(null); }, []);
   const handleDragOver = useCallback((folderId: number) => setDropTarget(folderId === -1 ? null : folderId), []);
 
   const moveItems = useCallback(async (items: SelectionInfo[], targetFolderId: number) => {
-    for (const item of items) {
+    // A folder brings its contents along, so only the top of each selected branch is moved.
+    // Without this, every descendant is reparented onto the target and the branch is flattened.
+    for (const item of collectTopLevelItems(items, folders)) {
       if (item.type === 'tc') {
         if (item.parentFolderId === targetFolderId) continue;
         await testCasesApi.update(item.id, { folderId: targetFolderId });
@@ -899,7 +923,14 @@ export default function ProjectTree({ folders, counts: initialCounts, projectId,
     const items = dragState.items;
     setDragState(null);
     setDropTarget(null);
-    await moveItems(items, targetFolderId);
+    setMoveError('');
+    try {
+      await moveItems(items, targetFolderId);
+    } catch (err: any) {
+      // Without this the tree just silently stays put, which is indistinguishable from a no-op drop.
+      setMoveError(err?.message || 'Could not move the dragged items.');
+      return;
+    }
     setSelectedItems(new Map());
     const hasFolderMove = items.some((i) => i.type === 'folder');
     const tcSourceFolderIds = items
@@ -938,7 +969,7 @@ export default function ProjectTree({ folders, counts: initialCounts, projectId,
   const handleBulkDelete = useCallback(async () => {
     setBulkDeleting(true);
     try {
-      const deleteItems = collectBulkDeleteItems([...selectedItems.values()], folders);
+      const deleteItems = collectTopLevelItems([...selectedItems.values()], folders);
       const hasFolderDelete = deleteItems.some((i) => i.type === 'folder');
       const tcFolderIds = deleteItems
         .filter((i) => i.type === 'tc')
@@ -1049,6 +1080,16 @@ export default function ProjectTree({ folders, counts: initialCounts, projectId,
           </svg>
           <p className="text-sm text-[var(--foreground)]">No folders yet</p>
           <p className="text-xs text-[var(--muted-foreground)] mt-1">Use "Add Root Directory" in the sidebar to get started</p>
+        </div>
+      )}
+
+      {/* Move failure — a silently stale tree is indistinguishable from a rejected drop */}
+      {moveError && (
+        <div className="flex items-center gap-2 px-2 py-1.5 text-xs text-[var(--destructive)]">
+          {moveError}
+          <button type="button" className="underline" onClick={() => setMoveError('')}>
+            Dismiss
+          </button>
         </div>
       )}
 
@@ -1228,7 +1269,15 @@ function collectFolderBranchSelections(folder: Folder, tcMap: Map<number, TestCa
   return items;
 }
 
-function collectBulkDeleteItems(items: SelectionInfo[], folders: Folder[]): SelectionInfo[] {
+/**
+ * Reduce a cascaded selection to the items that actually need an operation applied.
+ *
+ * Selecting a folder cascades to its whole branch, but folders carry their contents with them:
+ * deleting or moving the branch root already covers every descendant. Acting on the descendants
+ * too is at best redundant and at worst destructive — for a move it reparents each child onto the
+ * target, flattening the tree.
+ */
+function collectTopLevelItems(items: SelectionInfo[], folders: Folder[]): SelectionInfo[] {
   const selectedFolderIds = new Set(items.filter((item) => item.type === 'folder').map((item) => item.id));
   const topLevelFolderIds = new Set<number>();
 
@@ -1238,21 +1287,21 @@ function collectBulkDeleteItems(items: SelectionInfo[], folders: Folder[]): Sele
     }
   }
 
-  const deleteItems: SelectionInfo[] = [];
+  const topLevelItems: SelectionInfo[] = [];
   for (const item of items) {
     if (item.type === 'folder') {
       if (topLevelFolderIds.has(item.id)) {
-        deleteItems.push(item);
+        topLevelItems.push(item);
       }
       continue;
     }
 
     if (!isFolderCoveredBySelection(folders, item.parentFolderId, topLevelFolderIds)) {
-      deleteItems.push(item);
+      topLevelItems.push(item);
     }
   }
 
-  return deleteItems;
+  return topLevelItems;
 }
 
 function folderHasSelectedAncestor(folders: Folder[], folderId: number, selectedFolderIds: Set<number>): boolean {
