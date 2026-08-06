@@ -6,7 +6,6 @@ import { testCasesApi } from '@/lib/api/test-cases';
 import type { MetadataKeySuggestion } from '@/lib/api/test-cases';
 import type { Tag } from '@/types';
 import Button from '@/components/ui/Button';
-import Spinner from '@/components/ui/Spinner';
 import TagSelector from '@/components/ui/TagSelector';
 import SuggestInput from '@/components/ui/SuggestInput';
 import HelpPopover from '@/components/ui/HelpPopover';
@@ -22,6 +21,9 @@ import { isFilterEmpty, type TestCaseFilterValue } from './hooks/useTestCaseFilt
  * Basic and Advanced, each with its own collapse and its own count of how many
  * groups are narrowing, so a collapsed filter can never be a forgotten one.
  *
+ * Controls only: what the query *found* is reported above the results it
+ * describes, not down here with the inputs.
+ *
  * Nothing here fetches. Edits mutate the draft; the parent runs the query only
  * when Search is pressed, so pills can be adjusted freely without hammering
  * the API and the result set never shifts under the user mid-thought.
@@ -34,11 +36,6 @@ export default function TestCaseFilterPanel({
   onClear,
   isApplied,
   loading,
-  loadedCount,
-  total,
-  renderedCount,
-  error,
-  capped,
 }: {
   projectId: number;
   draft: TestCaseFilterValue;
@@ -46,13 +43,8 @@ export default function TestCaseFilterPanel({
   onApply: () => void;
   onClear: () => void;
   isApplied: boolean;
+  /** Only to keep Search and Clear inert mid-query — the progress line lives with the results. */
   loading: boolean;
-  loadedCount: number;
-  total: number;
-  /** How many results the tree can actually show — see the suite-scope note below. */
-  renderedCount: number;
-  error: string;
-  capped: boolean;
 }) {
   const [advancedExpanded, setAdvancedExpanded] = useState(false);
   const [tags, setTags] = useState<Tag[]>([]);
@@ -181,7 +173,7 @@ export default function TestCaseFilterPanel({
         <div className="flex flex-col gap-3 px-2 pb-3">
           <div className="flex flex-col gap-1">
             <div className="flex items-center gap-1">
-              <label className="text-[var(--caption)] font-semibold text-[var(--ink)]">Tags</label>
+              <label className="text-[10px] font-semibold uppercase tracking-wide text-[var(--foreground)]">Tags</label>
               <HelpPopover label="a tag">
                 Labels on a test case — for example <em>delivery flow</em>, <em>pickup flow</em> or{' '}
                 <em>external integration</em>.
@@ -204,7 +196,7 @@ export default function TestCaseFilterPanel({
 
           <div className="flex flex-col gap-1">
             <div className="flex items-center gap-1">
-              <label className="text-[var(--caption)] font-semibold text-[var(--ink)]">Metadata</label>
+              <label className="text-[10px] font-semibold uppercase tracking-wide text-[var(--foreground)]">Metadata</label>
               <HelpPopover label="metadata">
                 Key/value strings, imported from Cucumber tags. You can see a test case&apos;s metadata at
                 the bottom of its detail screen.
@@ -267,30 +259,6 @@ export default function TestCaseFilterPanel({
         </div>
       )}
 
-      {/* Status line */}
-      {loading && (
-        <p className="flex items-center gap-2 px-2 pb-1.5 text-xs text-[var(--muted-foreground)]">
-          <Spinner className="w-3 h-3" />
-          {total > 0 ? `Loading ${loadedCount} of ${total}…` : 'Searching…'}
-        </p>
-      )}
-
-      {!loading && error && (
-        <p className="px-2 pb-1.5 text-xs text-[var(--destructive)]">{error}</p>
-      )}
-
-      {!loading && !error && isApplied && (
-        <p className="px-2 pb-1.5 text-xs text-[var(--muted-foreground)]">
-          {renderedCount} result{renderedCount === 1 ? '' : 's'}
-          {/* Search is project-wide but the tree is scoped to one suite, so matches
-              living elsewhere have no node to render under. Say so rather than
-              letting the count silently disagree with what is on screen. */}
-          {total > renderedCount && (
-            <> in this suite · {total - renderedCount} in other suites</>
-          )}
-          {capped && <> — showing the first {loadedCount}; add a filter to narrow this</>}
-        </p>
-      )}
     </div>
   );
 }

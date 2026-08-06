@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useEffect } from 'react';
-import { Plus } from 'lucide-react';
+import { Plus, Sparkles } from 'lucide-react';
 import { useParams } from 'next/navigation';
 import Link from 'next/link';
 import { foldersApi } from '@/lib/api/folders';
@@ -10,6 +10,7 @@ import { testSuitesApi } from '@/lib/api/test-suites';
 import { useAppStore } from '@/store';
 import type { Folder } from '@/types';
 import ProjectTree from '@/components/test-cases/ProjectTree';
+import GenerateFromJiraModal from '@/components/ai/GenerateFromJiraModal';
 import Button from '@/components/ui/Button';
 import Spinner from '@/components/ui/Spinner';
 
@@ -22,6 +23,7 @@ export default function TestCasesPage() {
   const [counts, setCounts] = useState<Record<number, number>>({});
   const [projectName, setProjectName] = useState('Project');
   const [loading, setLoading] = useState(true);
+  const [generateOpen, setGenerateOpen] = useState(false);
 
   const load = async () => {
     setLoading(true);
@@ -68,6 +70,12 @@ export default function TestCasesPage() {
           <Link href={`/projects/${projectId}/cucumber-import`}>
             <Button size="sm" variant="secondary">Import from Cucumber Studio</Button>
           </Link>
+          {/* Sits with its peers rather than inside the tree — it creates test
+              cases for the project, like the two buttons either side of it. */}
+          <Button size="sm" variant="secondary" onClick={() => setGenerateOpen(true)}>
+            <Sparkles className="size-3.5" />
+            Generate
+          </Button>
           <Link href={`/projects/${projectId}/test-cases/new`}>
             <Button size="sm" variant="cta">
               <Plus className="size-3.5" />
@@ -77,21 +85,27 @@ export default function TestCasesPage() {
         </div>
       </div>
 
-      <div className="bg-[var(--card)] rounded-lg border border-[var(--border)] p-3 min-h-48">
-        {loading ? (
-          <div className="flex justify-center py-12">
-            <Spinner />
-          </div>
-        ) : (
-          <ProjectTree
-            folders={folders}
-            counts={counts}
-            projectId={projectId}
-            onRefresh={load}
-            onCountsChanged={setCounts}
-          />
-        )}
-      </div>
+      {loading ? (
+        <div className="bg-[var(--card)] rounded-lg border border-[var(--border)] p-3 min-h-48 flex justify-center items-center">
+          <Spinner />
+        </div>
+      ) : (
+        /* ProjectTree renders its own pair of cards — the filter controls and
+           the tree are one state machine, so they stay in one component. */
+        <ProjectTree
+          folders={folders}
+          counts={counts}
+          projectId={projectId}
+          onRefresh={load}
+          onCountsChanged={setCounts}
+        />
+      )}
+
+      <GenerateFromJiraModal
+        open={generateOpen}
+        onClose={() => { setGenerateOpen(false); load(); }}
+        projectId={projectId}
+      />
     </div>
   );
 }

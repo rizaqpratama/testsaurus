@@ -115,8 +115,11 @@ function PillGroup({
   className?: string;
 }) {
   return (
-    <div className={cn('flex items-center gap-1.5', className)}>
-      <span className="text-[10px] uppercase tracking-wide text-[var(--muted-foreground)] shrink-0">
+    // Label above its pills, not beside them: inline, a muted label sat level
+    // with the pills and read as one more thing in the run rather than the name
+    // of the group. Stacked and in the foreground weight, it heads the group.
+    <div className={cn('flex flex-col gap-1', className)}>
+      <span className="text-[10px] font-semibold uppercase tracking-wide text-[var(--foreground)]">
         {label}
       </span>
       <div className="flex flex-wrap gap-1">{children}</div>
@@ -203,14 +206,13 @@ export default function FilterPills({
       </button>
 
       {expanded && (
-      // Two rows rather than one wrapping run: Status shares a vocabulary with
-      // Priority ("high"/"active" are both bare lowercase words), so letting them
-      // sit side by side made the boundary between the two groups hard to read.
-      <div className={cn('flex flex-col gap-2 pb-3', insetClass)}>
-        {/* Coverage and Priority share a row, and their values read alike
-            ("Manual"/"medium"). Pushing Priority to the far edge puts real
-            distance between the two runs so the boundary is unmistakable. */}
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+      // All three groups on one line. They used to be split across two rows
+      // because a heading sitting inline with its pills made the boundary
+      // between neighbouring groups hard to find; now that each heading sits
+      // above its own run, the groups read as distinct and the row fits.
+      // gap-x-8 keeps that separation honest, and flex-wrap drops a group to
+      // the next line rather than letting it crush at narrow widths.
+      <div className={cn('flex flex-wrap items-start gap-x-8 gap-y-3 pb-3', insetClass)}>
           <PillGroup label="Coverage">
             {/* "All" is the name for the empty state rather than a value of its
                 own, so it is active exactly when nothing is selected. */}
@@ -231,7 +233,7 @@ export default function FilterPills({
             ))}
           </PillGroup>
 
-          <PillGroup label="Priority" className="ml-auto">
+          <PillGroup label="Priority">
             {TEST_CASE_PRIORITIES.map((p) => (
               <Pill
                 key={p}
@@ -242,9 +244,7 @@ export default function FilterPills({
               />
             ))}
           </PillGroup>
-        </div>
 
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
           <PillGroup label="Status">
             {TEST_CASE_STATUSES.map((s) => (
               <Pill
@@ -256,7 +256,6 @@ export default function FilterPills({
               />
             ))}
           </PillGroup>
-        </div>
       </div>
       )}
     </div>

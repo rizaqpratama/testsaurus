@@ -56,12 +56,6 @@ vi.mock('@/store', () => ({
   })),
 }));
 
-vi.mock('@/components/ai/GenerateFromJiraModal', () => ({
-  default: vi.fn(({ open, onClose }) =>
-    open ? <div data-testid="generate-modal"><button onClick={onClose}>Close</button></div> : null
-  ),
-}));
-
 const mockFolders: Folder[] = [
   {
     id: 1,
@@ -106,9 +100,10 @@ describe('ProjectTree', () => {
 
   afterEach(cleanup);
 
-  it('renders folder tree header', async () => {
+  it('renders the filter and test case cards, each titled', async () => {
     render(<ProjectTree folders={mockFolders} counts={{ 1: 1 }} projectId={1} onRefresh={mockOnRefresh} />);
-    expect(screen.getAllByText('Folders')[0]).toBeTruthy();
+    expect(screen.getByText('Search & Filter')).toBeTruthy();
+    expect(screen.getByText('Test Cases')).toBeTruthy();
     await waitFor(() => expect(mockListByFolder).toHaveBeenCalledWith(1, { limit: 1000 }));
   });
 
@@ -165,21 +160,15 @@ describe('ProjectTree', () => {
     expect(screen.queryByTitle('New test case in this folder')).toBeNull();
   });
 
-  it('has Generate button', () => {
+  it('leaves Generate to the page header', () => {
     render(<ProjectTree folders={mockFolders} counts={{ 1: 1 }} projectId={1} onRefresh={mockOnRefresh} />);
-    expect(screen.getAllByText('Generate')[0]).toBeTruthy();
+    expect(screen.queryByText('Generate')).toBeNull();
   });
 
   it('shows test case refId', async () => {
     mockListByFolder.mockResolvedValue({ data: [mockTestCase] });
     render(<ProjectTree folders={mockFolders} counts={{ 1: 1 }} projectId={1} onRefresh={mockOnRefresh} />);
     await waitFor(() => expect(screen.getByText('TC-001')).toBeTruthy());
-  });
-
-  it('opens generate modal from Generate button', () => {
-    render(<ProjectTree folders={mockFolders} counts={{ 1: 1 }} projectId={1} onRefresh={mockOnRefresh} />);
-    fireEvent.click(screen.getAllByText('Generate')[0]);
-    expect(screen.getByTestId('generate-modal')).toBeTruthy();
   });
 
   it('shows and clears selection bar when selecting a folder with no test cases', async () => {

@@ -2,14 +2,12 @@
 
 import { useState, useRef, useCallback, useEffect, useMemo } from 'react';
 import { useRouter } from 'next/navigation';
-import { Sparkles } from 'lucide-react';
 import type { Folder, TestCase } from '@/types';
 import Modal from '@/components/ui/Modal';
 import Badge from '@/components/ui/Badge';
 import Button from '@/components/ui/Button';
 import Spinner from '@/components/ui/Spinner';
 import BulkActionBar from '@/components/test-cases/BulkActionBar';
-import GenerateFromJiraModal from '@/components/ai/GenerateFromJiraModal';
 import { testCasesApi } from '@/lib/api/test-cases';
 import { foldersApi } from '@/lib/api/folders';
 import { tagsApi } from '@/lib/api/tags';
@@ -848,7 +846,6 @@ export default function ProjectTree({ folders, counts: initialCounts, projectId,
   const selectedItemsRef = useRef(selectedItems);
   selectedItemsRef.current = selectedItems;
   const [moveError, setMoveError] = useState('');
-  const [generateOpen, setGenerateOpen] = useState(false);
   const [importSummary, setImportSummary] = useState<ImportSummary | null>(null);
 
   const { counts, loadedTests, loadingFolderIds, failedFolderIds, loadFolder, loadFolders, refreshLoadedFolders } =
@@ -1112,38 +1109,53 @@ export default function ProjectTree({ folders, counts: initialCounts, projectId,
   }, [selectedItems, folders]);
 
   return (
-    <div className="flex flex-col">
-      {/* Tree header */}
-      <div className="flex items-center justify-between px-2 py-1.5 mb-1 border-b border-[var(--border)]">
-        <span className="text-[var(--caption)] font-semibold text-[var(--ink)]">Folders</span>
-
-        <div className="flex items-center gap-3">
-          <Button
-            onClick={() => setGenerateOpen(true)}
-            variant="subtle"
-            size="xs"
-            className="text-[var(--accent)] hover:text-[var(--destructive)]"
-          >
-            <Sparkles className="size-3.5" />
-            Generate
-          </Button>
+    <div className="flex flex-col gap-6">
+      {/* ── Search & Filter ─────────────────────────────────────────────── */}
+      <div className="bg-[var(--card)] rounded-lg border border-[var(--border)]">
+        <div className="flex items-center px-2 py-1.5 border-b border-[var(--border)]">
+          <span className="text-[var(--caption)] font-semibold text-[var(--ink)]">Search &amp; Filter</span>
         </div>
+        <TestCaseFilterPanel
+          projectId={projectId}
+          draft={filter.draft}
+          onDraftChange={filter.setDraft}
+          onApply={filter.apply}
+          onClear={filter.clear}
+          isApplied={isFiltering}
+          loading={filter.loading}
+        />
       </div>
 
-      <TestCaseFilterPanel
-        projectId={projectId}
-        draft={filter.draft}
-        onDraftChange={filter.setDraft}
-        onApply={filter.apply}
-        onClear={filter.clear}
-        isApplied={isFiltering}
-        loading={filter.loading}
-        loadedCount={filter.loadedCount}
-        total={filter.total}
-        renderedCount={renderedCount}
-        error={filter.error}
-        capped={filter.capped}
-      />
+      {/* ── Test Cases ──────────────────────────────────────────────────── */}
+      <div className="bg-[var(--card)] rounded-lg border border-[var(--border)] p-3 min-h-48 flex flex-col">
+        {/* Title plus whatever the current filter has to say about the list below it. */}
+        <div className="flex items-center gap-2 px-2 py-1.5 mb-1 border-b border-[var(--border)]">
+          <span className="text-[var(--caption)] font-semibold text-[var(--ink)]">Test Cases</span>
+
+          {filter.loading && (
+            <span className="flex items-center gap-1.5 text-xs text-[var(--muted-foreground)]">
+              <Spinner className="w-3 h-3" />
+              {filter.total > 0 ? `Loading ${filter.loadedCount} of ${filter.total}…` : 'Searching…'}
+            </span>
+          )}
+
+          {!filter.loading && filter.error && (
+            <span className="text-xs text-[var(--destructive)]">{filter.error}</span>
+          )}
+
+          {!filter.loading && !filter.error && isFiltering && (
+            <span className="text-xs text-[var(--muted-foreground)]">
+              · {renderedCount} result{renderedCount === 1 ? '' : 's'}
+              {/* Search is project-wide but this tree is scoped to one suite, so
+                  matches elsewhere have no node to render under. Say so rather
+                  than letting the count disagree with what is on screen. */}
+              {filter.total > renderedCount && (
+                <> in this suite · {filter.total - renderedCount} in other suites</>
+              )}
+              {filter.capped && <> — showing the first {filter.loadedCount}; add a filter to narrow this</>}
+            </span>
+          )}
+        </div>
 
       {/* Empty state */}
       {folders.length === 0 && (
@@ -1216,12 +1228,7 @@ export default function ProjectTree({ folders, counts: initialCounts, projectId,
         onBulkDelete={handleBulkDelete}
         projectId={projectId}
       />
-
-      <GenerateFromJiraModal
-        open={generateOpen}
-        onClose={() => { setGenerateOpen(false); onRefresh(); }}
-        projectId={projectId}
-      />
+      </div>
 
       <Modal
         open={importSummary !== null}
