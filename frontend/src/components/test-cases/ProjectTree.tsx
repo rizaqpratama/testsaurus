@@ -9,7 +9,6 @@ import Badge from '@/components/ui/Badge';
 import Button from '@/components/ui/Button';
 import Spinner from '@/components/ui/Spinner';
 import BulkActionBar from '@/components/test-cases/BulkActionBar';
-import FolderPicker from '@/components/folders/FolderPicker';
 import GenerateFromJiraModal from '@/components/ai/GenerateFromJiraModal';
 import { testCasesApi } from '@/lib/api/test-cases';
 import { foldersApi } from '@/lib/api/folders';
@@ -238,6 +237,8 @@ function TestCaseRow({
         {/* Checkbox */}
         <button
           type="button"
+          role="checkbox"
+          aria-checked={isSelected}
           title={isSelected ? 'Deselect' : 'Select'}
           onClick={(e) => { e.preventDefault(); e.stopPropagation(); onToggleSelect({ type: 'tc', id: tc.id, parentFolderId: tc.folderId }); }}
           className={cn(
@@ -344,6 +345,7 @@ function FolderNode({
   onDragOver,
   onDrop,
   selectedItems,
+  partialFolderIds,
   onToggleSelect,
   onImportComplete,
   isFiltering,
@@ -364,6 +366,7 @@ function FolderNode({
   onDragOver: (folderId: number) => void;
   onDrop: (targetFolderId: number) => void;
   selectedItems: Map<string, SelectionInfo>;
+  partialFolderIds: Set<number>;
   onToggleSelect: (info: SelectionInfo) => void;
   onImportComplete: (summary: ImportSummary) => void;
   isFiltering: boolean;
@@ -387,6 +390,12 @@ function FolderNode({
     }
   }, [expanded, folder.id, tcMap, isLoading, hasFailed, isFiltering, loadFolder]);
 
+  // Applying a filter reveals every match; clearing it returns the tree to the
+  // shape it opens in. In between, the chevron is free to collapse a folder.
+  useEffect(() => {
+    setExpanded(isFiltering ? true : depth === 0);
+  }, [isFiltering, depth]);
+
   const tests = tcMap.get(folder.id) || [];
   const folderTestCount = isFiltering ? tests.length : (counts[folder.id] ?? 0);
   const hasChildren = (folder.children?.length ?? 0) > 0 || folderTestCount > 0;
@@ -394,6 +403,8 @@ function FolderNode({
   const isDropTarget = dropTarget === folder.id;
   const isDraggingThis = dragState?.items.some(i => i.type === 'folder' && i.id === folder.id) ?? false;
   const isFolderSelected = selectedItems.has(`folder-${folder.id}`);
+  // Holds a selection without being wholly selected — shows a dash, not a tick.
+  const isFolderPartial = !isFolderSelected && partialFolderIds.has(folder.id);
 
   const importFeatureFiles = async (files: File[]) => {
     if (files.length === 0) return;
@@ -534,14 +545,16 @@ function FolderNode({
         style={{ paddingLeft: `${depth * 20 + 8}px` }}
         onClick={() => onToggleSelect({ type: 'folder', id: folder.id, parentFolderId: folder.parentId ?? null })}
       >
-        {/* Checkbox */}
+        {/* Checkbox — empty, dashed (partial) or ticked (whole branch) */}
         <button
           type="button"
-          title={isFolderSelected ? 'Deselect' : 'Select'}
+          role="checkbox"
+          aria-checked={isFolderSelected ? true : isFolderPartial ? 'mixed' : false}
+          title={isFolderSelected ? 'Deselect' : isFolderPartial ? 'Select all in folder' : 'Select'}
           onClick={(e) => { e.stopPropagation(); onToggleSelect({ type: 'folder', id: folder.id, parentFolderId: folder.parentId ?? null }); }}
           className={cn(
             'shrink-0 w-4 h-4 rounded border flex items-center justify-center transition-colors',
-            isFolderSelected
+            isFolderSelected || isFolderPartial
                ? 'border-[var(--accent)] bg-[var(--accent)]'
               : 'border-[var(--border-medium)] bg-[var(--surface-100)] opacity-0 group-hover:opacity-100',
           )}
@@ -549,6 +562,11 @@ function FolderNode({
           {isFolderSelected && (
             <svg className="w-2.5 h-2.5 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={3} d="M5 13l4 4L19 7" />
+            </svg>
+          )}
+          {isFolderPartial && (
+            <svg className="w-2.5 h-2.5 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <path strokeLinecap="round" strokeWidth={3} d="M6 12h12" />
             </svg>
           )}
         </button>
@@ -727,8 +745,9 @@ function FolderNode({
         </div>
       )}
 
-      {/* Expanded content */}
-      {(expanded || isFiltering) && (
+      {/* Expanded content — gated on `expanded` alone. Including isFiltering here
+          forced every folder open and left the chevron with nothing to toggle. */}
+      {expanded && (
         <div>
           {/* Child folders */}
           {folder.children?.map((child) => (
@@ -750,6 +769,7 @@ function FolderNode({
               onDragOver={onDragOver}
               onDrop={onDrop}
               selectedItems={selectedItems}
+              partialFolderIds={partialFolderIds}
               onToggleSelect={onToggleSelect}
               onImportComplete={onImportComplete}
               isFiltering={isFiltering}
@@ -828,14 +848,10 @@ export default function ProjectTree({ folders, counts: initialCounts, projectId,
   const selectedItemsRef = useRef(selectedItems);
   selectedItemsRef.current = selectedItems;
   const [moveError, setMoveError] = useState('');
-  const [movePickerOpen, setMovePickerOpen] = useState(false);
-  const [movingSaving, setMovingSaving] = useState(false);
   const [generateOpen, setGenerateOpen] = useState(false);
   const [importSummary, setImportSummary] = useState<ImportSummary | null>(null);
-  const [bulkDeleteConfirmOpen, setBulkDeleteConfirmOpen] = useState(false);
-  const [bulkDeleting, setBulkDeleting] = useState(false);
 
-  const { counts, loadedTests, loadingFolderIds, failedFolderIds, loadFolder, refreshLoadedFolders } =
+  const { counts, loadedTests, loadingFolderIds, failedFolderIds, loadFolder, loadFolders, refreshLoadedFolders } =
     useFolderTestCases(projectId, initialCounts);
   const filter = useTestCaseFilter(projectId);
   // "Showing applied filter results" — not "the box has text in it". Nothing is
@@ -869,38 +885,81 @@ export default function ProjectTree({ folders, counts: initialCounts, projectId,
 
   const handleToggleSelect = useCallback((info: SelectionInfo) => {
     const key = `${info.type}-${info.id}`;
-    setSelectedItems(prev => {
-      const next = new Map(prev);
 
-      if (info.type !== 'folder') {
+    if (info.type !== 'folder') {
+      setSelectedItems(prev => {
+        const next = new Map(prev);
+        if (next.has(key)) {
+          next.delete(key);
+          // A folder is marked selected only when *all* of it is. Unticking one
+          // child breaks that, so demote the ancestors — otherwise the folder
+          // still reads as fully selected and collectTopLevelItems would hand a
+          // bulk delete the whole folder, taking the excluded cases with it.
+          for (const ancestorId of ancestorChain(folders, info.parentFolderId)) {
+            next.delete(`folder-${ancestorId}`);
+          }
+        } else {
+          next.set(key, info);
+        }
+        return next;
+      });
+      return;
+    }
+
+    const selectedFolder = findFolder(folders, info.id);
+    if (!selectedFolder) {
+      setSelectedItems(prev => {
+        const next = new Map(prev);
         if (next.has(key)) next.delete(key);
         else next.set(key, info);
         return next;
-      }
+      });
+      return;
+    }
 
-      const selectedFolder = findFolder(folders, info.id);
-      if (!selectedFolder) {
-        if (next.has(key)) next.delete(key);
-        else next.set(key, info);
-        return next;
-      }
-
-      const branchItems = collectFolderBranchSelections(selectedFolder, tcMap);
-      const shouldDeselect = next.has(key);
-
-      if (shouldDeselect) {
-        for (const item of branchItems) {
+    // Deselecting never needs data — the branch walk is enough.
+    if (selectedItemsRef.current.has(key)) {
+      setSelectedItems(prev => {
+        const next = new Map(prev);
+        for (const item of collectFolderBranchSelections(selectedFolder, tcMap)) {
           next.delete(`${item.type}-${item.id}`);
         }
-      } else {
-        for (const item of branchItems) {
+        for (const ancestorId of ancestorChain(folders, selectedFolder.parentId ?? null)) {
+          next.delete(`folder-${ancestorId}`);
+        }
+        return next;
+      });
+      return;
+    }
+
+    const applySelection = (map: Map<number, TestCase[]>) => {
+      setSelectedItems(prev => {
+        const next = new Map(prev);
+        for (const item of collectFolderBranchSelections(selectedFolder, map)) {
           next.set(`${item.type}-${item.id}`, item);
         }
-      }
+        return next;
+      });
+    };
 
-      return next;
-    });
-  }, [folders, tcMap]);
+    // While filtering, tcMap *is* the result set. Fetching here would select
+    // test cases the filter deliberately excluded and the user cannot see.
+    if (isFiltering) {
+      applySelection(tcMap);
+      return;
+    }
+
+    // Selecting a folder means every test case under it, including branches
+    // never expanded — so fetch what is missing before building the selection,
+    // or the count and every bulk field edit would quietly skip them.
+    const branchFolderIds = collectBranchFolderIds(selectedFolder);
+    const unloaded = branchFolderIds.filter((id) => !tcMap.has(id));
+    if (unloaded.length === 0) {
+      applySelection(tcMap);
+      return;
+    }
+    void loadFolders(branchFolderIds).then(applySelection);
+  }, [folders, tcMap, isFiltering, loadFolders]);
 
   const handleDragStart = useCallback((info: SelectionInfo) => {
     const key = `${info.type}-${info.id}`;
@@ -954,53 +1013,42 @@ export default function ProjectTree({ folders, counts: initialCounts, projectId,
     }
   }, [dragState, moveItems, onRefresh, refreshLoadedFolders]);
 
+  // Called by BulkActionBar, which owns the picker and its saving state.
   const handleMultiMove = useCallback(async (targetFolderId: number) => {
-    setMovingSaving(true);
-    try {
-      const items = [...selectedItems.values()];
-      await moveItems(items, targetFolderId);
-      setSelectedItems(new Map());
-      setMovePickerOpen(false);
-      const hasFolderMove = items.some((i) => i.type === 'folder');
-      const tcSourceFolderIds = items
-        .filter((i) => i.type === 'tc')
-        .map((i) => i.parentFolderId)
-        .filter((id): id is number => id != null);
-      if (hasFolderMove) {
-        onRefresh();
-      } else {
-        await refreshLoadedFolders([...tcSourceFolderIds, targetFolderId]);
-      }
-    } finally {
-      setMovingSaving(false);
+    const items = [...selectedItems.values()];
+    await moveItems(items, targetFolderId);
+    setSelectedItems(new Map());
+    const hasFolderMove = items.some((i) => i.type === 'folder');
+    const tcSourceFolderIds = items
+      .filter((i) => i.type === 'tc')
+      .map((i) => i.parentFolderId)
+      .filter((id): id is number => id != null);
+    if (hasFolderMove) {
+      onRefresh();
+    } else {
+      await refreshLoadedFolders([...tcSourceFolderIds, targetFolderId]);
     }
   }, [selectedItems, moveItems, onRefresh, refreshLoadedFolders]);
 
   const handleBulkDelete = useCallback(async () => {
-    setBulkDeleting(true);
-    try {
-      const deleteItems = collectTopLevelItems([...selectedItems.values()], folders);
-      const hasFolderDelete = deleteItems.some((i) => i.type === 'folder');
-      const tcFolderIds = deleteItems
-        .filter((i) => i.type === 'tc')
-        .map((i) => i.parentFolderId)
-        .filter((id): id is number => id != null);
-      for (const item of deleteItems) {
-        if (item.type === 'tc') {
-          await testCasesApi.delete(item.id);
-        } else {
-          await foldersApi.delete(projectId, item.id);
-        }
-      }
-      setSelectedItems(new Map());
-      setBulkDeleteConfirmOpen(false);
-      if (hasFolderDelete) {
-        onRefresh();
+    const deleteItems = collectTopLevelItems([...selectedItems.values()], folders);
+    const hasFolderDelete = deleteItems.some((i) => i.type === 'folder');
+    const tcFolderIds = deleteItems
+      .filter((i) => i.type === 'tc')
+      .map((i) => i.parentFolderId)
+      .filter((id): id is number => id != null);
+    for (const item of deleteItems) {
+      if (item.type === 'tc') {
+        await testCasesApi.delete(item.id);
       } else {
-        await refreshLoadedFolders(tcFolderIds);
+        await foldersApi.delete(projectId, item.id);
       }
-    } finally {
-      setBulkDeleting(false);
+    }
+    setSelectedItems(new Map());
+    if (hasFolderDelete) {
+      onRefresh();
+    } else {
+      await refreshLoadedFolders(tcFolderIds);
     }
   }, [selectedItems, folders, projectId, onRefresh, refreshLoadedFolders]);
 
@@ -1010,17 +1058,58 @@ export default function ProjectTree({ folders, counts: initialCounts, projectId,
     const visibleTcs = isFiltering
       ? (filter.results ?? [])
       : [...loadedTests.values()].flat();
+
+    // "Shown" is meant literally: every folder currently rendered, and no fetch
+    // for folders that are not. While filtering that is the folders holding a
+    // match; otherwise the whole tree.
+    const visibleFolders: Folder[] = [];
+    const walk = (folder: Folder) => {
+      if (isFiltering && !folderHasVisibleContent(folder, tcMap)) return;
+      visibleFolders.push(folder);
+      (folder.children ?? []).forEach(walk);
+    };
+    folders.forEach(walk);
+
     setSelectedItems((prev) => {
       const next = new Map(prev);
+      for (const folder of visibleFolders) {
+        next.set(`folder-${folder.id}`, {
+          type: 'folder',
+          id: folder.id,
+          parentFolderId: folder.parentId ?? null,
+        });
+      }
       for (const tc of visibleTcs) {
         next.set(`tc-${tc.id}`, { type: 'tc', id: tc.id, parentFolderId: tc.folderId });
       }
       return next;
     });
-  }, [isFiltering, filter.results, loadedTests]);
+  }, [isFiltering, filter.results, loadedTests, folders, tcMap]);
 
   const selectedTcItems = [...selectedItems.values()].filter((item) => item.type === 'tc');
   const tcIds = new Set(selectedTcItems.map((item) => item.id));
+  const selectedFolderCount = selectedItems.size - selectedTcItems.length;
+
+  /**
+   * Folders holding a selection without being fully selected themselves.
+   *
+   * Walking descendants per node would be O(n²); marking each selected item's
+   * ancestors is O(selected × depth) and gives the same answer.
+   */
+  const partialFolderIds = useMemo(() => {
+    const partial = new Set<number>();
+    for (const item of selectedItems.values()) {
+      const from = item.type === 'folder' ? item.parentFolderId : item.parentFolderId;
+      for (const ancestorId of ancestorChain(folders, from)) {
+        partial.add(ancestorId);
+      }
+    }
+    // A folder that is fully selected shows a tick, not a dash.
+    for (const item of selectedItems.values()) {
+      if (item.type === 'folder') partial.delete(item.id);
+    }
+    return partial;
+  }, [selectedItems, folders]);
 
   return (
     <div className="flex flex-col">
@@ -1107,81 +1196,26 @@ export default function ProjectTree({ folders, counts: initialCounts, projectId,
           onDragOver={handleDragOver}
           onDrop={handleDrop}
           selectedItems={selectedItems}
+          partialFolderIds={partialFolderIds}
           onToggleSelect={handleToggleSelect}
           onImportComplete={setImportSummary}
           isFiltering={isFiltering}
         />
       ))}
 
-      {/* Selection bar */}
-      {selectedItems.size > 0 && selectedTcItems.length === 0 && (
-        <div className="sticky bottom-0 z-20 flex items-center gap-3 px-3 py-2 bg-[var(--surface-300)]/85 backdrop-blur-sm border-t border-[var(--border-medium)] rounded-b-lg mt-1 shadow-[0_-8px_20px_rgba(0,0,0,0.08)]">
-          <span className="text-sm font-medium text-[var(--accent)] flex-1">
-            {selectedItems.size} item{selectedItems.size !== 1 ? 's' : ''} selected
-          </span>
-          <Button
-            size="xs"
-            variant="default"
-            onClick={() => setMovePickerOpen(true)}
-          >
-            <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 7h12m0 0l-4-4m4 4l-4 4m0 6H4m0 0l4 4m-4-4l4-4" />
-            </svg>
-            Move to…
-          </Button>
-          <Button
-            size="xs"
-            variant="destructive"
-            onClick={() => setBulkDeleteConfirmOpen(true)}
-          >
-            <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
-              <path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/><line x1="10" x2="10" y1="11" y2="17"/><line x1="14" x2="14" y1="11" y2="17"/>
-            </svg>
-            Delete
-          </Button>
-          <button
-            type="button"
-            onClick={() => setSelectedItems(new Map())}
-            className="text-xs text-[var(--accent)] hover:text-[var(--destructive)]"
-          >
-            Clear
-          </button>
-        </div>
-      )}
-
-      {selectedTcItems.length > 0 && (
-        <BulkActionBar
-          selectedIds={tcIds}
-          onClear={() => setSelectedItems(new Map())}
-          onSelectAll={handleSelectAll}
-          onRefresh={() => { void refreshLoadedFolders(); }}
-          projectId={projectId}
-        />
-      )}
-
-      <ConfirmDialog
-        open={bulkDeleteConfirmOpen}
-        title={`Delete ${selectedItems.size} item${selectedItems.size !== 1 ? 's' : ''}?`}
-        description="Selected items will be permanently deleted. This action cannot be undone."
-        loading={bulkDeleting}
-        onConfirm={handleBulkDelete}
-        onCancel={() => setBulkDeleteConfirmOpen(false)}
+      {/* One bar for both kinds of selection — it reports each separately and
+          delegates move/delete here, since folder operations cascade server-side
+          and must be reduced to branch roots first. */}
+      <BulkActionBar
+        selectedIds={tcIds}
+        folderCount={selectedFolderCount}
+        onClear={() => setSelectedItems(new Map())}
+        onSelectAll={handleSelectAll}
+        onRefresh={() => { void refreshLoadedFolders(); }}
+        onBulkMove={handleMultiMove}
+        onBulkDelete={handleBulkDelete}
+        projectId={projectId}
       />
-
-      <Modal
-        open={movePickerOpen}
-        onClose={() => setMovePickerOpen(false)}
-        title={`Move ${selectedItems.size} item${selectedItems.size !== 1 ? 's' : ''} to…`}
-      >
-        {movePickerOpen && (
-          <FolderPicker
-            projectId={projectId}
-            saving={movingSaving}
-            onConfirm={handleMultiMove}
-            onCancel={() => setMovePickerOpen(false)}
-          />
-        )}
-      </Modal>
 
       <GenerateFromJiraModal
         open={generateOpen}
@@ -1277,6 +1311,22 @@ function collectFolderBranchSelections(folder: Folder, tcMap: Map<number, TestCa
  * too is at best redundant and at worst destructive — for a move it reparents each child onto the
  * target, flattening the tree.
  */
+/** Every folder id at or above `folderId`, nearest first. */
+function ancestorChain(folders: Folder[], folderId: number | null): number[] {
+  const chain: number[] = [];
+  let current = folderId != null ? findFolder(folders, folderId) : null;
+  while (current) {
+    chain.push(current.id);
+    current = current.parentId != null ? findFolder(folders, current.parentId) : null;
+  }
+  return chain;
+}
+
+/** Every folder id in this branch, the root itself included. */
+function collectBranchFolderIds(folder: Folder): number[] {
+  return [folder.id, ...(folder.children ?? []).flatMap(collectBranchFolderIds)];
+}
+
 function collectTopLevelItems(items: SelectionInfo[], folders: Folder[]): SelectionInfo[] {
   const selectedFolderIds = new Set(items.filter((item) => item.type === 'folder').map((item) => item.id));
   const topLevelFolderIds = new Set<number>();

@@ -186,12 +186,13 @@ describe('ProjectTree', () => {
     render(<ProjectTree folders={mockFolders} counts={{ 1: 0 }} projectId={1} onRefresh={mockOnRefresh} />);
     await waitFor(() => expect(mockListByFolder).toHaveBeenCalled());
 
-    const selectButtons = screen.getAllByRole('button', { name: 'Select' });
+    const selectButtons = screen.getAllByRole('checkbox', { name: 'Select' });
     fireEvent.click(selectButtons[0]);
-    expect(screen.getByText(/item.*selected/i)).toBeTruthy();
+    // Folder-only selection reports folders alone, never "· 0 test cases".
+    await waitFor(() => expect(screen.getByText('1 folder selected')).toBeTruthy());
 
     fireEvent.click(screen.getByRole('button', { name: 'Clear' }));
-    expect(screen.queryByText('1 item selected')).toBeNull();
+    expect(screen.queryByText('1 folder selected')).toBeNull();
   });
 
   it('selecting a folder selects its branch and enables coverage action', async () => {
@@ -199,7 +200,7 @@ describe('ProjectTree', () => {
     render(<ProjectTree folders={mockFolders} counts={{ 1: 1 }} projectId={1} onRefresh={mockOnRefresh} />);
     await waitFor(() => expect(screen.getByText('Login Test')).toBeTruthy());
 
-    fireEvent.click(screen.getAllByRole('button', { name: 'Select' })[0]);
+    fireEvent.click(screen.getAllByRole('checkbox', { name: 'Select' })[0]);
     expect(screen.getByRole('button', { name: 'Coverage…' }).hasAttribute('disabled')).toBe(false);
   });
 
@@ -234,7 +235,10 @@ describe('ProjectTree', () => {
 
     render(<ProjectTree folders={nestedFolders} counts={{}} projectId={1} onRefresh={mockOnRefresh} />);
 
-    fireEvent.click(screen.getAllByRole('button', { name: 'Select' })[0]);
+    fireEvent.click(screen.getAllByRole('checkbox', { name: 'Select' })[0]);
+    // Selecting a folder now fetches its unloaded test cases before the
+    // selection lands, so the bar appears a tick later.
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Delete' })).toBeTruthy());
     fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
     fireEvent.click(screen.getByTestId('confirm-dialog-confirm'));
 
@@ -250,7 +254,7 @@ describe('ProjectTree', () => {
     render(<ProjectTree folders={mockFolders} counts={{ 1: 1 }} projectId={1} onRefresh={mockOnRefresh} />);
     await waitFor(() => expect(screen.getByText('Login Test')).toBeTruthy());
 
-    const selectButtons = screen.getAllByRole('button', { name: 'Select' });
+    const selectButtons = screen.getAllByRole('checkbox', { name: 'Select' });
     fireEvent.click(selectButtons[1]);
     expect(screen.getByRole('button', { name: 'Coverage…' }).hasAttribute('disabled')).toBe(false);
   });
@@ -295,7 +299,7 @@ describe('ProjectTree', () => {
     expect(mockListByFolder).toHaveBeenCalledWith(1, { limit: 1000 });
 
     // Buttons in DOM order: [0] Auth folder checkbox, [1] Login folder checkbox, [2] Login Test tc checkbox.
-    fireEvent.click(screen.getAllByRole('button', { name: 'Select' })[2]);
+    fireEvent.click(screen.getAllByRole('checkbox', { name: 'Select' })[2]);
     fireEvent.click(screen.getByText('Select all shown'));
 
     expect(screen.getByText(/1 test case selected/i)).toBeTruthy();
@@ -449,9 +453,9 @@ describe('ProjectTree', () => {
     expect(mockListByFolder).not.toHaveBeenCalledWith(2, { limit: 1000 });
 
     fireEvent.click(login);
-    expect(screen.getByText(/item.*selected/i)).toBeTruthy();
-    // Still collapsed — a row click must not expand.
-    expect(mockListByFolder).not.toHaveBeenCalledWith(2, { limit: 1000 });
+    await waitFor(() => expect(screen.getByText(/selected/i)).toBeTruthy());
+    // Still collapsed — a row click selects but must not expand.
+    expect(screen.getByTitle('Expand')).toBeTruthy();
   });
 
   it('the chevron expands a folder without changing selection', async () => {
@@ -467,6 +471,175 @@ describe('ProjectTree', () => {
 
     await waitFor(() => expect(mockListByFolder).toHaveBeenCalledWith(2, { limit: 1000 }));
     expect(screen.queryByText(/selected/i)).toBeNull();
+  });
+
+  describe('selection', () => {
+    // Auth ─┬─ Login (never expanded: depth 1)
+    //       └─ "Login Test"
+    const nested: Folder[] = [
+      {
+        ...mockFolders[0],
+        id: 1,
+        name: 'Auth',
+        children: [{ ...mockFolders[0], id: 2, name: 'Login', parentId: 1, children: [] }],
+      },
+    ];
+    const rootTc: TestCase = { ...mockTestCase, id: 1, folderId: 1 };
+    const nestedTc: TestCase = { ...mockTestCase, id: 2, title: 'Nested test', folderId: 2 };
+
+    const perFolder = () =>
+      mockListByFolder.mockImplementation((folderId: number) =>
+        Promise.resolve({ data: folderId === 1 ? [rootTc] : [nestedTc] }),
+      );
+
+    const folderCheckbox = (name: string) =>
+      screen.getByText(name).closest('div')!.querySelector('[role="checkbox"]') as HTMLElement;
+
+    it('fetches unloaded test cases so a folder selection covers the whole branch', async () => {
+      perFolder();
+      render(<ProjectTree folders={nested} counts={{ 1: 1, 2: 1 }} projectId={1} onRefresh={mockOnRefresh} />);
+      await waitFor(() => expect(screen.getByText('Login Test')).toBeTruthy());
+
+      // "Login" is depth 1 — collapsed, never fetched.
+      expect(mockListByFolder).not.toHaveBeenCalledWith(2, { limit: 1000 });
+
+      fireEvent.click(screen.getByText('Auth'));
+
+      // Selecting the branch must pull in the folder that was never opened,
+      // or its test cases are silently missing from every bulk action.
+      await waitFor(() => expect(mockListByFolder).toHaveBeenCalledWith(2, { limit: 1000 }));
+      await waitFor(() => expect(screen.getByText(/2 folders · 2 test cases selected/)).toBeTruthy());
+    });
+
+    it('marks ancestor folders partial when a single test case is ticked', async () => {
+      perFolder();
+      render(<ProjectTree folders={nested} counts={{ 1: 1, 2: 1 }} projectId={1} onRefresh={mockOnRefresh} />);
+      await waitFor(() => expect(screen.getByText('Login Test')).toBeTruthy());
+
+      fireEvent.click(screen.getByText('Login Test'));
+
+      // No folder is *fully* selected, so the folder half is omitted entirely.
+      await waitFor(() => expect(screen.getByText('1 test case selected')).toBeTruthy());
+      expect(folderCheckbox('Auth').getAttribute('aria-checked')).toBe('mixed');
+    });
+
+    it('clicking a partial folder selects the rest of it', async () => {
+      perFolder();
+      render(<ProjectTree folders={nested} counts={{ 1: 1, 2: 1 }} projectId={1} onRefresh={mockOnRefresh} />);
+      await waitFor(() => expect(screen.getByText('Login Test')).toBeTruthy());
+
+      fireEvent.click(screen.getByText('Login Test'));
+      await waitFor(() => expect(folderCheckbox('Auth').getAttribute('aria-checked')).toBe('mixed'));
+
+      fireEvent.click(folderCheckbox('Auth'));
+
+      await waitFor(() => expect(folderCheckbox('Auth').getAttribute('aria-checked')).toBe('true'));
+      expect(screen.getByText(/2 folders · 2 test cases selected/)).toBeTruthy();
+    });
+
+    it('demotes a folder when one of its test cases is unticked, sparing it from bulk delete', async () => {
+      perFolder();
+      mockDelete.mockResolvedValue(undefined);
+      mockFolderDelete.mockResolvedValue(undefined);
+      render(<ProjectTree folders={nested} counts={{ 1: 1, 2: 1 }} projectId={1} onRefresh={mockOnRefresh} />);
+      await waitFor(() => expect(screen.getByText('Login Test')).toBeTruthy());
+
+      fireEvent.click(screen.getByText('Auth'));
+      await waitFor(() => expect(folderCheckbox('Auth').getAttribute('aria-checked')).toBe('true'));
+
+      // Excluding one child must break the folder's "all of it" claim.
+      fireEvent.click(screen.getByText('Login Test'));
+      await waitFor(() => expect(folderCheckbox('Auth').getAttribute('aria-checked')).toBe('mixed'));
+
+      fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
+      fireEvent.click(screen.getByTestId('confirm-dialog-confirm'));
+
+      // Folder 2 is still wholly selected and goes; folder 1 is only partial, so
+      // deleting it would have taken the test case the user just excluded.
+      await waitFor(() => expect(mockFolderDelete).toHaveBeenCalledWith(1, 2));
+      expect(mockFolderDelete).not.toHaveBeenCalledWith(1, 1);
+      expect(mockDelete).not.toHaveBeenCalledWith(1);
+    });
+
+    it('disables the field editors when only folders are selected', async () => {
+      mockListByFolder.mockResolvedValue({ data: [] });
+      render(<ProjectTree folders={nested} counts={{ 1: 0, 2: 0 }} projectId={1} onRefresh={mockOnRefresh} />);
+      await waitFor(() => expect(mockListByFolder).toHaveBeenCalled());
+
+      fireEvent.click(screen.getByText('Auth'));
+
+      await waitFor(() => expect(screen.getByText('2 folders selected')).toBeTruthy());
+      expect(screen.getByRole('button', { name: 'Coverage…' }).hasAttribute('disabled')).toBe(true);
+      // Folder moves and deletes still work without any test cases.
+      expect(screen.getByRole('button', { name: 'Delete' }).hasAttribute('disabled')).toBe(false);
+    });
+
+    it('Select all shown picks up folders as well as test cases', async () => {
+      perFolder();
+      render(<ProjectTree folders={nested} counts={{ 1: 1, 2: 1 }} projectId={1} onRefresh={mockOnRefresh} />);
+      await waitFor(() => expect(screen.getByText('Login Test')).toBeTruthy());
+
+      fireEvent.click(screen.getByText('Login Test'));
+      await waitFor(() => expect(screen.getByText('Select all shown')).toBeTruthy());
+      fireEvent.click(screen.getByText('Select all shown'));
+
+      await waitFor(() => expect(screen.getByText(/2 folders · 1 test case selected/)).toBeTruthy());
+    });
+
+    it('does not fetch when selecting a folder while filtered', async () => {
+      mockListByFolder.mockResolvedValue({ data: [] });
+      mockSearch.mockResolvedValue({
+        data: [rootTc],
+        meta: { page: 1, limit: 200, total: 1, pages: 1 },
+      });
+      render(<ProjectTree folders={nested} counts={{ 1: 1, 2: 1 }} projectId={1} onRefresh={mockOnRefresh} />);
+
+      fireEvent.change(screen.getByPlaceholderText('Search test cases…'), { target: { value: 'login' } });
+      fireEvent.click(screen.getByRole('button', { name: 'Search' }));
+      await waitFor(() => expect(screen.getByText('Login Test')).toBeTruthy());
+
+      mockListByFolder.mockClear();
+      fireEvent.click(screen.getByText('Auth'));
+
+      // The filter defines what exists on screen; fetching would select rows
+      // the user deliberately filtered out.
+      await waitFor(() => expect(screen.getByText(/selected/)).toBeTruthy());
+      expect(mockListByFolder).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('collapse while filtered', () => {
+    const nested: Folder[] = [
+      {
+        ...mockFolders[0],
+        id: 1,
+        name: 'Auth',
+        children: [{ ...mockFolders[0], id: 2, name: 'Login', parentId: 1, children: [] }],
+      },
+    ];
+    const match: TestCase = { ...mockTestCase, id: 9, title: 'Reset password', folderId: 2 };
+
+    it('keeps the chevron working once a filter is applied', async () => {
+      mockListByFolder.mockResolvedValue({ data: [] });
+      mockSearch.mockResolvedValue({
+        data: [match],
+        meta: { page: 1, limit: 200, total: 1, pages: 1 },
+      });
+      render(<ProjectTree folders={nested} counts={{ 1: 0, 2: 1 }} projectId={1} onRefresh={mockOnRefresh} />);
+
+      fireEvent.change(screen.getByPlaceholderText('Search test cases…'), { target: { value: 'reset' } });
+      fireEvent.click(screen.getByRole('button', { name: 'Search' }));
+
+      // Matches are revealed by default…
+      await waitFor(() => expect(screen.getByText('Reset password')).toBeTruthy());
+
+      // …but the toggle still collapses, which it previously did not.
+      fireEvent.click(screen.getAllByTitle('Collapse')[0]);
+      await waitFor(() => expect(screen.queryByText('Reset password')).toBeNull());
+
+      fireEvent.click(screen.getAllByTitle('Expand')[0]);
+      await waitFor(() => expect(screen.getByText('Reset password')).toBeTruthy());
+    });
   });
 
   describe('drag and drop', () => {
@@ -513,7 +686,7 @@ describe('ProjectTree', () => {
 
       // Clicking the row selects Auth *and* its whole branch — child folder and loaded test cases.
       fireEvent.click(screen.getByText('Auth'));
-      expect(screen.getByText(/selected/i)).toBeTruthy();
+      await waitFor(() => expect(screen.getByText(/selected/i)).toBeTruthy());
 
       dragRowOnto(rowFor('Auth'), rowFor('Archive'));
 

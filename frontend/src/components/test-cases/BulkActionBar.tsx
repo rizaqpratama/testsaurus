@@ -43,6 +43,19 @@ interface BulkActionBarProps {
   onRefresh: () => void;
   projectId: number;
   excludeFolderId?: number;
+  /**
+   * Folders in the selection alongside the test cases. Reported separately —
+   * a folder-only selection is real work and must not read as "0 selected".
+   */
+  folderCount?: number;
+  /**
+   * Supplied by callers whose selection can include folders. Folder moves and
+   * deletes cascade server-side and must be reduced to branch roots first, so
+   * those callers own the operation; without these the bar acts on test cases
+   * alone, which is all `FolderDetail` ever selects.
+   */
+  onBulkMove?: (targetFolderId: number) => Promise<void>;
+  onBulkDelete?: () => Promise<void>;
 }
 
 export default function BulkActionBar({
@@ -52,6 +65,9 @@ export default function BulkActionBar({
   onRefresh,
   projectId,
   excludeFolderId,
+  folderCount = 0,
+  onBulkMove,
+  onBulkDelete,
 }: BulkActionBarProps) {
   const [movePickerOpen, setMovePickerOpen] = useState(false);
   const [movingSaving, setMovingSaving] = useState(false);
@@ -74,16 +90,20 @@ export default function BulkActionBar({
   const handleBulkDelete = useCallback(async () => {
     setBulkDeleting(true);
     try {
-      for (const id of selectedIds) {
-        await testCasesApi.delete(id);
+      if (onBulkDelete) {
+        await onBulkDelete();
+      } else {
+        for (const id of selectedIds) {
+          await testCasesApi.delete(id);
+        }
+        onClear();
+        onRefresh();
       }
       setBulkDeleteConfirmOpen(false);
-      onClear();
-      onRefresh();
     } finally {
       setBulkDeleting(false);
     }
-  }, [selectedIds, onClear, onRefresh]);
+  }, [selectedIds, onClear, onRefresh, onBulkDelete]);
 
   const handleBulkCoverageUpdate = useCallback(async () => {
     if (selectedIds.size === 0) return;
@@ -140,18 +160,34 @@ export default function BulkActionBar({
   const handleMultiMove = useCallback(async (targetFolderId: number) => {
     setMovingSaving(true);
     try {
-      for (const id of selectedIds) {
-        await testCasesApi.update(id, { folderId: targetFolderId });
+      if (onBulkMove) {
+        await onBulkMove(targetFolderId);
+      } else {
+        for (const id of selectedIds) {
+          await testCasesApi.update(id, { folderId: targetFolderId });
+        }
+        onClear();
+        onRefresh();
       }
       setMovePickerOpen(false);
-      onClear();
-      onRefresh();
     } finally {
       setMovingSaving(false);
     }
-  }, [selectedIds, onClear, onRefresh]);
+  }, [selectedIds, onClear, onRefresh, onBulkMove]);
 
-  if (selectedIds.size === 0) return null;
+  // Folders alone are still a selection worth acting on.
+  if (selectedIds.size === 0 && folderCount === 0) return null;
+
+  // Nothing to apply a field edit to when only folders are selected.
+  const noTestCases = selectedIds.size === 0;
+  // Each half is dropped when it is zero, so a folder-only selection never has
+  // to read "· 0 test cases" and the test-case-only callers are unchanged.
+  const countParts: string[] = [];
+  if (folderCount > 0) countParts.push(`${folderCount} folder${folderCount !== 1 ? 's' : ''}`);
+  if (selectedIds.size > 0 || folderCount === 0) {
+    countParts.push(`${selectedIds.size} test case${selectedIds.size !== 1 ? 's' : ''}`);
+  }
+  const countLabel = countParts.join(' · ');
 
   return (
     <>
@@ -165,7 +201,7 @@ export default function BulkActionBar({
               Updated!
             </>
           ) : (
-            `${selectedIds.size} test case${selectedIds.size !== 1 ? 's' : ''} selected`
+            `${countLabel} selected`
           )}
         </span>
         {onSelectAll && (
@@ -190,6 +226,8 @@ export default function BulkActionBar({
         <Button
           size="xs"
           variant="outline"
+          disabled={noTestCases}
+          title={noTestCases ? 'Select test cases to edit their priority' : undefined}
           onClick={() => setPriorityPickerOpen(true)}
         >
           <AlertTriangle className="size-3.5" />
@@ -198,6 +236,8 @@ export default function BulkActionBar({
         <Button
           size="xs"
           variant="outline"
+          disabled={noTestCases}
+          title={noTestCases ? 'Select test cases to edit their coverage' : undefined}
           onClick={() => setCoveragePickerOpen(true)}
         >
           Coverage…
@@ -205,6 +245,8 @@ export default function BulkActionBar({
         <Button
           size="xs"
           variant="outline"
+          disabled={noTestCases}
+          title={noTestCases ? 'Select test cases to edit their status' : undefined}
           onClick={() => setStatusPickerOpen(true)}
         >
           <Circle className="size-3.5" />
