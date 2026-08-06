@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { testCasesApi } from '@/lib/api/test-cases';
 import { foldersApi } from '@/lib/api/folders';
 import type { TestCase } from '@/types';
@@ -11,6 +11,14 @@ export interface UseFolderTestCasesResult {
   loadingFolderIds: Set<number>;
   failedFolderIds: Set<number>;
   loadFolder: (folderId: number) => Promise<void>;
+  /**
+   * Loads several folders at once and hands back the merged map.
+   *
+   * `loadFolder` only writes to state, so a caller that awaits it still can't
+   * see the result until the next render. Selection needs the test cases
+   * *now* — to build the selection set — hence the return value.
+   */
+  loadFolders: (folderIds: number[]) => Promise<Map<number, TestCase[]>>;
   refreshLoadedFolders: (extraFolderIds?: number[]) => Promise<void>;
 }
 
@@ -61,6 +69,60 @@ export function useFolderTestCases(
       });
   }, []);
 
+  // Read through a ref so loadFolders doesn't change identity on every fetch —
+  // it is called from selection handlers that would otherwise re-bind constantly.
+  const loadedTestsRef = useRef(loadedTests);
+  loadedTestsRef.current = loadedTests;
+
+  const loadFolders = useCallback(
+    async (folderIds: number[]): Promise<Map<number, TestCase[]>> => {
+      const known = loadedTestsRef.current;
+      const missing = folderIds.filter((id) => !known.has(id));
+      if (missing.length === 0) return known;
+
+      setLoadingFolderIds((prev) => {
+        const next = new Set(prev);
+        for (const id of missing) next.add(id);
+        return next;
+      });
+
+      // Settled, not all: one unreachable folder must not sink the whole selection.
+      const fetched = await Promise.all(
+        missing.map((id) =>
+          testCasesApi
+            .listByFolder(id, { limit: FOLDER_LOAD_LIMIT })
+            .then((res) => ({ id, tests: res.data as TestCase[] }))
+            .catch(() => ({ id, tests: null })),
+        ),
+      );
+
+      const merged = new Map(loadedTestsRef.current);
+      const failed: number[] = [];
+      for (const { id, tests } of fetched) {
+        if (tests) merged.set(id, tests);
+        else failed.push(id);
+      }
+
+      loadedTestsRef.current = merged;
+      setLoadedTests(merged);
+      if (failed.length) {
+        setFailedFolderIds((prev) => {
+          const next = new Set(prev);
+          for (const id of failed) next.add(id);
+          return next;
+        });
+      }
+      setLoadingFolderIds((prev) => {
+        const next = new Set(prev);
+        for (const id of missing) next.delete(id);
+        return next;
+      });
+
+      return merged;
+    },
+    [],
+  );
+
   const refreshCounts = useCallback(async () => {
     const res = await foldersApi.getTestCaseCounts(projectId);
     setCounts(res.data);
@@ -74,5 +136,5 @@ export function useFolderTestCases(
     [loadedTests, refreshCounts, loadFolder],
   );
 
-  return { counts, loadedTests, loadingFolderIds, failedFolderIds, loadFolder, refreshLoadedFolders };
+  return { counts, loadedTests, loadingFolderIds, failedFolderIds, loadFolder, loadFolders, refreshLoadedFolders };
 }

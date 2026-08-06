@@ -60,6 +60,34 @@ export function extractExamplesHeaders(content: string): string[] | null {
 }
 
 /**
+ * Returns the pipe-table rows of EVERY `Examples:` block in `content` as raw
+ * text, blocks separated by a blank line. `''` when there is none.
+ *
+ * Raw rows on purpose: this feeds exports, where re-parsing and re-printing
+ * the table could only lose information the author had already formatted.
+ */
+export function extractExamplesTables(content: string): string {
+  const lines = content.split('\n');
+  const blocks: string[] = [];
+
+  for (let i = 0; i < lines.length; i++) {
+    if (!/^\s*Examples\s*:/i.test(lines[i])) continue;
+
+    const rows: string[] = [];
+    // A Gherkin table is a contiguous run of |-rows; the first blank or
+    // non-pipe line ends it.
+    for (let j = i + 1; j < lines.length; j++) {
+      const trimmed = lines[j].trim();
+      if (!trimmed.startsWith('|')) break;
+      rows.push(trimmed);
+    }
+    if (rows.length > 0) blocks.push(rows.join('\n'));
+  }
+
+  return blocks.join('\n\n');
+}
+
+/**
  * Compares two Examples column header arrays position-by-position and
  * returns the rename pairs `[oldName, newName]` for cells where the names
  * differ at the same index. Inserts and deletes (size mismatch) are

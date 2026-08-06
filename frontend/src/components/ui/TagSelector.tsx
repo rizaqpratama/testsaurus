@@ -9,7 +9,11 @@ interface TagSelectorProps {
   selectedIds: number[];
   onSelect: (id: number) => void;
   onDeselect: (id: number) => void;
-  onCreate: (name: string) => Promise<Tag>;
+  /**
+   * Omit in read-only contexts such as filtering, where inventing a tag that
+   * nothing is labelled with can only ever produce an empty result set.
+   */
+  onCreate?: (name: string) => Promise<Tag>;
 }
 
 export default function TagSelector({ allTags, selectedIds, onSelect, onDeselect, onCreate }: TagSelectorProps) {
@@ -22,7 +26,7 @@ export default function TagSelector({ allTags, selectedIds, onSelect, onDeselect
   const selectedTags = allTags.filter((t) => selectedIds.includes(t.id));
   const filtered = allTags.filter((t) => t.name.toLowerCase().includes(query.toLowerCase()));
   const exactMatch = allTags.some((t) => t.name.toLowerCase() === query.trim().toLowerCase());
-  const canCreate = query.trim().length > 0 && !exactMatch;
+  const canCreate = !!onCreate && query.trim().length > 0 && !exactMatch;
 
   useEffect(() => {
     if (!open) return;
@@ -57,7 +61,7 @@ export default function TagSelector({ allTags, selectedIds, onSelect, onDeselect
 
   const handleCreate = async () => {
     const name = query.trim();
-    if (!name || creating) return;
+    if (!name || creating || !onCreate) return;
     setCreating(true);
     try {
       await onCreate(name);

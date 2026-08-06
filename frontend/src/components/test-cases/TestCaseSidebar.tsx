@@ -3,11 +3,12 @@
 import { useState, useEffect, useCallback } from 'react';
 import Link from 'next/link';
 import { usePathname, useSearchParams, useRouter } from 'next/navigation';
-import { ChevronRight, Folder as FolderIcon, Plus, FolderPlus, ChevronDown, ListPlus, Pencil } from 'lucide-react';
+import { ChevronRight, Folder as FolderIcon, FolderPlus, ChevronDown, ListPlus, Pencil } from 'lucide-react';
 import { useAppStore } from '@/store';
 import { foldersApi } from '@/lib/api/folders';
 import { testSuitesApi } from '@/lib/api/test-suites';
 import { useHasScope } from '@/lib/useProjectScope';
+import Button from '@/components/ui/Button';
 import { Scope } from '@/lib/scopes';
 import { cn } from '@/lib/cn';
 import type { Folder, TestSuite } from '@/types';
@@ -27,13 +28,11 @@ function folderMatchesSearch(folder: Folder, query: string): boolean {
 
 function FolderNode({
   folder,
-  projectId,
   activeFolderId,
   searchQuery,
   depth = 0,
 }: {
   folder: Folder;
-  projectId: number;
   activeFolderId: number | null;
   searchQuery: string;
   depth?: number;
@@ -55,6 +54,7 @@ function FolderNode({
   return (
     <div>
       <div
+        onClick={() => { if (!isSearching) setExpanded((v) => !v); }}
         className={cn(
           'flex items-center gap-1 py-1 rounded-md cursor-pointer group',
           isActive
@@ -64,7 +64,7 @@ function FolderNode({
         style={{ paddingLeft: `${8 + depth * 12}px`, paddingRight: '6px' }}
       >
         <button
-          onClick={(e) => { e.preventDefault(); if (!isSearching) setExpanded((v) => !v); }}
+          onClick={(e) => { e.preventDefault(); e.stopPropagation(); if (!isSearching) setExpanded((v) => !v); }}
           className={cn(
             'shrink-0 text-[var(--muted-foreground)] hover:text-[var(--foreground)]',
             (!hasChildren || isSearching) && 'invisible pointer-events-none',
@@ -73,12 +73,9 @@ function FolderNode({
           <ChevronRight className={cn('w-3 h-3 transition-transform', (expanded || isSearching) && 'rotate-90')} />
         </button>
         <FolderIcon className="w-3.5 h-3.5 shrink-0 text-[var(--muted-foreground)]" />
-        <Link
-          href={`/projects/${projectId}/folders/${folder.id}`}
-          className="flex-1 truncate text-xs"
-        >
+        <span className="flex-1 truncate text-xs">
           {folder.name}
-        </Link>
+        </span>
       </div>
       {showChildren && (
         <div>
@@ -86,7 +83,6 @@ function FolderNode({
             <FolderNode
               key={child.id}
               folder={child}
-              projectId={projectId}
               activeFolderId={activeFolderId}
               searchQuery={searchQuery}
               depth={depth + 1}
@@ -110,7 +106,6 @@ export default function TestCaseSidebar({ projectId }: { projectId: number }) {
   const searchParams = useSearchParams();
   const router = useRouter();
   const canWriteFolders = useHasScope(Scope.WRITE_FOLDERS);
-  const canWriteTestCases = useHasScope(Scope.WRITE_TEST_CASES);
 
   // Load suites
   useEffect(() => {
@@ -161,35 +156,24 @@ export default function TestCaseSidebar({ projectId }: { projectId: number }) {
     <aside className="w-52 shrink-0 border-r border-[var(--border)] bg-[var(--sidebar)] flex flex-col overflow-hidden">
       {/* Header */}
       <div className="px-3 py-2 border-b border-[var(--border)] flex items-center justify-between shrink-0">
-        <Link
-          href={`/projects/${projectId}/test-cases`}
-          className={cn(
-            'text-xs font-semibold transition-colors',
-            isOnRoot
-              ? 'text-[var(--foreground)]'
-              : 'text-[var(--muted-foreground)] hover:text-[var(--foreground)]',
-          )}
-        >
-          Test Cases
+        <Link href={`/projects/${projectId}/test-cases`}>
+          <Button
+            variant="subtle"
+            size="xs"
+            className={cn(isOnRoot ? 'text-[var(--foreground)]' : 'text-[var(--muted-foreground)]')}
+          >
+            Manage TCs
+          </Button>
         </Link>
         <div className="flex items-center gap-0.5">
           {canWriteFolders && (
             <button
-              title="New folder"
+              title="Add Root Directory"
               onClick={() => openModal('create-folder', { projectId, testSuiteId: selectedSuiteId })}
               className="p-1 rounded text-[var(--muted-foreground)] hover:text-[var(--foreground)] hover:bg-[var(--secondary)]"
             >
               <FolderPlus className="w-3.5 h-3.5" />
             </button>
-          )}
-          {canWriteTestCases && (
-            <Link
-              href={`/projects/${projectId}/test-cases/new`}
-              title="New test case"
-              className="p-1 rounded text-[var(--muted-foreground)] hover:text-[var(--foreground)] hover:bg-[var(--secondary)]"
-            >
-              <Plus className="w-3.5 h-3.5" />
-            </Link>
           )}
         </div>
       </div>
@@ -293,7 +277,6 @@ export default function TestCaseSidebar({ projectId }: { projectId: number }) {
             <FolderNode
               key={f.id}
               folder={f}
-              projectId={projectId}
               activeFolderId={activeFolderId}
               searchQuery={searchQuery}
             />
