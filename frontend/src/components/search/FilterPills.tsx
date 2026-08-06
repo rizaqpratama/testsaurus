@@ -108,12 +108,14 @@ function Pill({
 function PillGroup({
   label,
   children,
+  className,
 }: {
   label: string;
   children: React.ReactNode;
+  className?: string;
 }) {
   return (
-    <div className="flex items-center gap-1.5">
+    <div className={cn('flex items-center gap-1.5', className)}>
       <span className="text-[10px] uppercase tracking-wide text-[var(--muted-foreground)] shrink-0">
         {label}
       </span>
@@ -147,9 +149,17 @@ export function countActiveFilters(value: FilterPillsValue): number {
 export default function FilterPills({
   value,
   onChange,
+  insetClass = 'px-4',
 }: {
   value: FilterPillsValue;
   onChange: (next: FilterPillsValue) => void;
+  /**
+   * Horizontal inset for the header and body rows. Defaults to the dialog's
+   * px-4; the tree panel passes px-2 so this toggle's chevron lines up with the
+   * one below it. Set here rather than overridden from outside, because a
+   * parent selector can only reach the root and leaves the rows untouched.
+   */
+  insetClass?: string;
 }) {
   const [expanded, setExpanded] = useState(false);
 
@@ -171,10 +181,13 @@ export default function FilterPills({
         type="button"
         onClick={() => setExpanded((v) => !v)}
         aria-expanded={expanded}
-        className="flex w-full items-center gap-1.5 px-4 py-2 text-xs text-[var(--muted-foreground)] transition-colors hover:text-[var(--foreground)]"
+        className={cn(
+          'flex w-full items-center gap-1.5 py-2 text-xs text-[var(--muted-foreground)] transition-colors hover:text-[var(--foreground)]',
+          insetClass,
+        )}
       >
         <svg
-          className={cn('h-3 w-3 transition-transform', expanded && 'rotate-90')}
+          className={cn('h-3 w-3 shrink-0 transition-transform', expanded && 'rotate-90')}
           fill="none"
           viewBox="0 0 24 24"
           stroke="currentColor"
@@ -193,7 +206,10 @@ export default function FilterPills({
       // Two rows rather than one wrapping run: Status shares a vocabulary with
       // Priority ("high"/"active" are both bare lowercase words), so letting them
       // sit side by side made the boundary between the two groups hard to read.
-      <div className="flex flex-col gap-2 px-4 pb-3">
+      <div className={cn('flex flex-col gap-2 pb-3', insetClass)}>
+        {/* Coverage and Priority share a row, and their values read alike
+            ("Manual"/"medium"). Pushing Priority to the far edge puts real
+            distance between the two runs so the boundary is unmistakable. */}
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
           <PillGroup label="Coverage">
             {/* "All" is the name for the empty state rather than a value of its
@@ -215,7 +231,7 @@ export default function FilterPills({
             ))}
           </PillGroup>
 
-          <PillGroup label="Priority">
+          <PillGroup label="Priority" className="ml-auto">
             {TEST_CASE_PRIORITIES.map((p) => (
               <Pill
                 key={p}

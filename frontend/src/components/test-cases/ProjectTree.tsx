@@ -20,7 +20,8 @@ import { injectTagsIntoContent } from '@/lib/gherkin';
 import type { Tag } from '@/types';
 import { useAppStore } from '@/store';
 import { useFolderTestCases } from './hooks/useFolderTestCases';
-import { useTestCaseSearch } from './hooks/useTestCaseSearch';
+import { useTestCaseFilter } from './hooks/useTestCaseFilter';
+import TestCaseFilterPanel from './TestCaseFilterPanel';
 
 interface SelectionInfo {
   type: 'folder' | 'tc';
@@ -345,7 +346,7 @@ function FolderNode({
   selectedItems,
   onToggleSelect,
   onImportComplete,
-  isSearching,
+  isFiltering,
 }: {
   folder: Folder;
   tcMap: Map<number, TestCase[]>;
@@ -365,7 +366,7 @@ function FolderNode({
   selectedItems: Map<string, SelectionInfo>;
   onToggleSelect: (info: SelectionInfo) => void;
   onImportComplete: (summary: ImportSummary) => void;
-  isSearching: boolean;
+  isFiltering: boolean;
 }) {
   const [expanded, setExpanded] = useState(depth === 0);
   const [importing, setImporting] = useState(false);
@@ -381,13 +382,13 @@ function FolderNode({
   const hasFailed = failedFolderIds.has(folder.id);
 
   useEffect(() => {
-    if (expanded && !tcMap.has(folder.id) && !isLoading && !hasFailed && !isSearching) {
+    if (expanded && !tcMap.has(folder.id) && !isLoading && !hasFailed && !isFiltering) {
       loadFolder(folder.id);
     }
-  }, [expanded, folder.id, tcMap, isLoading, hasFailed, isSearching, loadFolder]);
+  }, [expanded, folder.id, tcMap, isLoading, hasFailed, isFiltering, loadFolder]);
 
   const tests = tcMap.get(folder.id) || [];
-  const folderTestCount = isSearching ? tests.length : (counts[folder.id] ?? 0);
+  const folderTestCount = isFiltering ? tests.length : (counts[folder.id] ?? 0);
   const hasChildren = (folder.children?.length ?? 0) > 0 || folderTestCount > 0;
   const visibleTests = tests;
   const isDropTarget = dropTarget === folder.id;
@@ -465,7 +466,7 @@ function FolderNode({
     }
   };
 
-  if (isSearching && !folderHasVisibleContent(folder, tcMap)) return null;
+  if (isFiltering && !folderHasVisibleContent(folder, tcMap)) return null;
 
   const handleImport = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = Array.from(e.target.files ?? []);
@@ -727,7 +728,7 @@ function FolderNode({
       )}
 
       {/* Expanded content */}
-      {(expanded || isSearching) && (
+      {(expanded || isFiltering) && (
         <div>
           {/* Child folders */}
           {folder.children?.map((child) => (
@@ -751,12 +752,12 @@ function FolderNode({
               selectedItems={selectedItems}
               onToggleSelect={onToggleSelect}
               onImportComplete={onImportComplete}
-              isSearching={isSearching}
+              isFiltering={isFiltering}
             />
           ))}
 
           {/* Lazy-load status for this folder's test cases */}
-          {!isSearching && isLoading && (
+          {!isFiltering && isLoading && (
             <div
               className="flex items-center gap-2 py-2 text-xs text-[var(--muted-foreground)]"
               style={{ paddingLeft: `${(depth + 1) * 20 + 28}px` }}
@@ -766,7 +767,7 @@ function FolderNode({
             </div>
           )}
 
-          {!isSearching && hasFailed && (
+          {!isFiltering && hasFailed && (
             <div
               className="flex items-center gap-2 py-2 text-xs text-[var(--destructive)]"
               style={{ paddingLeft: `${(depth + 1) * 20 + 28}px` }}
@@ -836,18 +837,19 @@ export default function ProjectTree({ folders, counts: initialCounts, projectId,
 
   const { counts, loadedTests, loadingFolderIds, failedFolderIds, loadFolder, refreshLoadedFolders } =
     useFolderTestCases(projectId, initialCounts);
-  const { searchQuery, setSearchQuery, searchResults, searchLoading, searchTruncated } =
-    useTestCaseSearch(projectId);
-  const isSearching = searchQuery.trim().length > 0;
+  const filter = useTestCaseFilter(projectId);
+  // "Showing applied filter results" — not "the box has text in it". Nothing is
+  // filtered until Search is pressed, so the initial view stays the lazy tree.
+  const isFiltering = filter.applied !== null;
 
   useEffect(() => {
     onCountsChanged?.(counts);
   }, [counts, onCountsChanged]);
 
   const tcMap = useMemo(() => {
-    if (isSearching && searchResults) {
+    if (isFiltering && filter.results) {
       const map = new Map<number, TestCase[]>();
-      for (const tc of searchResults) {
+      for (const tc of filter.results) {
         if (tc.folderId == null) continue;
         if (!map.has(tc.folderId)) map.set(tc.folderId, []);
         map.get(tc.folderId)!.push(tc);
@@ -855,7 +857,15 @@ export default function ProjectTree({ folders, counts: initialCounts, projectId,
       return map;
     }
     return loadedTests;
-  }, [isSearching, searchResults, loadedTests]);
+  }, [isFiltering, filter.results, loadedTests]);
+
+  // Search spans the project but this tree is scoped to one suite, so results in
+  // another suite's folders have no node to render under. Count what is actually
+  // reachable so the panel can own up to the difference.
+  const renderedCount = useMemo(() => {
+    if (!isFiltering) return 0;
+    return folders.reduce((sum, f) => sum + countVisibleTests(f, tcMap), 0);
+  }, [isFiltering, folders, tcMap]);
 
   const handleToggleSelect = useCallback((info: SelectionInfo) => {
     const key = `${info.type}-${info.id}`;
@@ -995,8 +1005,10 @@ export default function ProjectTree({ folders, counts: initialCounts, projectId,
   }, [selectedItems, folders, projectId, onRefresh, refreshLoadedFolders]);
 
   const handleSelectAll = useCallback(() => {
-    const visibleTcs = isSearching
-      ? (searchResults ?? [])
+    // When filtering this is now the complete result set rather than the first
+    // hundred, so "Select all shown" finally means what it says.
+    const visibleTcs = isFiltering
+      ? (filter.results ?? [])
       : [...loadedTests.values()].flat();
     setSelectedItems((prev) => {
       const next = new Map(prev);
@@ -1005,7 +1017,7 @@ export default function ProjectTree({ folders, counts: initialCounts, projectId,
       }
       return next;
     });
-  }, [isSearching, searchResults, loadedTests]);
+  }, [isFiltering, filter.results, loadedTests]);
 
   const selectedTcItems = [...selectedItems.values()].filter((item) => item.type === 'tc');
   const tcIds = new Set(selectedTcItems.map((item) => item.id));
@@ -1029,38 +1041,20 @@ export default function ProjectTree({ folders, counts: initialCounts, projectId,
         </div>
       </div>
 
-      {/* Search input */}
-      <div className="px-2 py-1.5 border-b border-[var(--border)]">
-        <div className="relative">
-          <svg className="absolute left-2 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-[var(--muted-foreground)] pointer-events-none" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
-          </svg>
-          <input
-            type="text"
-            placeholder="Search test cases…"
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            className="w-full pl-7 pr-7 py-1 text-sm bg-[var(--surface-200)] border border-[var(--border)] rounded-md text-[var(--foreground)] placeholder:text-[var(--muted-foreground)] focus:outline-none focus:ring-1 focus:ring-[var(--accent)] focus:border-[var(--accent)]"
-          />
-          {searchQuery && (
-            <button
-              type="button"
-              onClick={() => setSearchQuery('')}
-              className="absolute right-2 top-1/2 -translate-y-1/2 text-[var(--muted-foreground)] hover:text-[var(--foreground)]"
-            >
-              <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
-              </svg>
-            </button>
-          )}
-        </div>
-        {isSearching && searchLoading && (
-          <p className="mt-1 text-xs text-[var(--muted-foreground)]">Searching…</p>
-        )}
-        {isSearching && !searchLoading && searchTruncated && (
-          <p className="mt-1 text-xs text-[var(--muted-foreground)]">Showing first 100 matches — refine your search.</p>
-        )}
-      </div>
+      <TestCaseFilterPanel
+        projectId={projectId}
+        draft={filter.draft}
+        onDraftChange={filter.setDraft}
+        onApply={filter.apply}
+        onClear={filter.clear}
+        isApplied={isFiltering}
+        loading={filter.loading}
+        loadedCount={filter.loadedCount}
+        total={filter.total}
+        renderedCount={renderedCount}
+        error={filter.error}
+        capped={filter.capped}
+      />
 
       {/* Empty state */}
       {folders.length === 0 && (
@@ -1115,7 +1109,7 @@ export default function ProjectTree({ folders, counts: initialCounts, projectId,
           selectedItems={selectedItems}
           onToggleSelect={handleToggleSelect}
           onImportComplete={setImportSummary}
-          isSearching={isSearching}
+          isFiltering={isFiltering}
         />
       ))}
 
@@ -1241,6 +1235,12 @@ function folderHasVisibleContent(folder: Folder, tcMap: Map<number, TestCase[]>)
   const tests = tcMap.get(folder.id) ?? [];
   if (tests.length > 0) return true;
   return (folder.children ?? []).some((child) => folderHasVisibleContent(child, tcMap));
+}
+
+/** Results this tree can actually render — the suite's folders only. */
+function countVisibleTests(folder: Folder, tcMap: Map<number, TestCase[]>): number {
+  const own = (tcMap.get(folder.id) ?? []).length;
+  return (folder.children ?? []).reduce((sum, child) => sum + countVisibleTests(child, tcMap), own);
 }
 
 function findFolder(folders: Folder[], id: number): Folder | null {

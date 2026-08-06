@@ -301,7 +301,7 @@ describe('ProjectTree', () => {
     expect(screen.getByText(/1 test case selected/i)).toBeTruthy();
   });
 
-  it('search surfaces a matching test case in a folder that was never expanded', async () => {
+  describe('filtering', () => {
     const collapsedChildFolder: Folder = {
       id: 2,
       name: 'Login',
@@ -315,15 +315,103 @@ describe('ProjectTree', () => {
     };
     const nestedFolders: Folder[] = [{ ...mockFolders[0], children: [collapsedChildFolder] }];
     const matchInCollapsedFolder: TestCase = { ...mockTestCase, id: 99, title: 'Reset password', folderId: 2 };
-    mockListByFolder.mockResolvedValue({ data: [] });
-    mockSearch.mockResolvedValue({ data: [matchInCollapsedFolder] });
 
-    render(<ProjectTree folders={nestedFolders} counts={{ 1: 0, 2: 1 }} projectId={1} onRefresh={mockOnRefresh} />);
+    const onePage = (data: TestCase[]) => ({ data, meta: { page: 1, limit: 200, total: data.length, pages: 1 } });
 
-    fireEvent.change(screen.getByPlaceholderText('Search test cases…'), { target: { value: 'reset' } });
+    const typeQuery = (value: string) =>
+      fireEvent.change(screen.getByPlaceholderText('Search test cases…'), { target: { value } });
 
-    await waitFor(() => expect(mockSearch).toHaveBeenCalledWith({ projectId: 1, q: 'reset', limit: 100 }));
-    await waitFor(() => expect(screen.getByText('Reset password')).toBeTruthy());
+    it('shows Basic and Advanced as peer sections, not one nested in the other', async () => {
+      mockListByFolder.mockResolvedValue({ data: [] });
+      render(<ProjectTree folders={nestedFolders} counts={{ 1: 0, 2: 1 }} projectId={1} onRefresh={mockOnRefresh} />);
+
+      // Both toggles are reachable without opening anything first.
+      const basic = screen.getByRole('button', { name: /Basic Filter/ });
+      const advanced = screen.getByRole('button', { name: /Advanced Filter/ });
+
+      // Neither contains the other.
+      expect(basic.contains(advanced)).toBe(false);
+      expect(advanced.contains(basic)).toBe(false);
+
+      // Opening Basic alone reveals the status/priority/coverage pills.
+      fireEvent.click(basic);
+      expect(screen.getByRole('button', { name: 'critical' })).toBeTruthy();
+    });
+
+    it('does not query until Search is pressed', async () => {
+      mockListByFolder.mockResolvedValue({ data: [] });
+      mockSearch.mockResolvedValue(onePage([matchInCollapsedFolder]));
+      render(<ProjectTree folders={nestedFolders} counts={{ 1: 0, 2: 1 }} projectId={1} onRefresh={mockOnRefresh} />);
+
+      typeQuery('reset');
+      // The old behaviour fired a debounced request here; nothing should now.
+      await waitFor(() => expect(mockListByFolder).toHaveBeenCalled());
+      expect(mockSearch).not.toHaveBeenCalled();
+      expect(screen.queryByText('Reset password')).toBeNull();
+    });
+
+    it('surfaces a match in a folder that was never expanded once Search is pressed', async () => {
+      mockListByFolder.mockResolvedValue({ data: [] });
+      mockSearch.mockResolvedValue(onePage([matchInCollapsedFolder]));
+      render(<ProjectTree folders={nestedFolders} counts={{ 1: 0, 2: 1 }} projectId={1} onRefresh={mockOnRefresh} />);
+
+      typeQuery('reset');
+      fireEvent.click(screen.getByRole('button', { name: 'Search' }));
+
+      await waitFor(() =>
+        expect(mockSearch).toHaveBeenCalledWith({ projectId: 1, page: 1, limit: 200, q: 'reset' }),
+      );
+      // Rendered nested under its folder, not as a flat list.
+      await waitFor(() => expect(screen.getByText('Reset password')).toBeTruthy());
+      expect(screen.getByText('Login')).toBeTruthy();
+    });
+
+    it('hides folders with no matches while filtered', async () => {
+      const withEmptySibling: Folder[] = [
+        ...nestedFolders,
+        { ...mockFolders[0], id: 3, name: 'Checkout', children: [] },
+      ];
+      mockListByFolder.mockResolvedValue({ data: [] });
+      mockSearch.mockResolvedValue(onePage([matchInCollapsedFolder]));
+      render(<ProjectTree folders={withEmptySibling} counts={{ 1: 0, 2: 1, 3: 5 }} projectId={1} onRefresh={mockOnRefresh} />);
+      await waitFor(() => expect(screen.getByText('Checkout')).toBeTruthy());
+
+      typeQuery('reset');
+      fireEvent.click(screen.getByRole('button', { name: 'Search' }));
+
+      await waitFor(() => expect(screen.getByText('Reset password')).toBeTruthy());
+      expect(screen.queryByText('Checkout')).toBeNull();
+    });
+
+    it('Clear restores the unfiltered lazy tree', async () => {
+      mockListByFolder.mockResolvedValue({ data: [] });
+      mockSearch.mockResolvedValue(onePage([matchInCollapsedFolder]));
+      render(<ProjectTree folders={nestedFolders} counts={{ 1: 0, 2: 1 }} projectId={1} onRefresh={mockOnRefresh} />);
+
+      typeQuery('reset');
+      fireEvent.click(screen.getByRole('button', { name: 'Search' }));
+      await waitFor(() => expect(screen.getByText('Reset password')).toBeTruthy());
+
+      fireEvent.click(screen.getByRole('button', { name: 'Clear' }));
+
+      await waitFor(() => expect(screen.queryByText('Reset password')).toBeNull());
+      expect(screen.getByText('Auth')).toBeTruthy();
+    });
+
+    it('reports results that live outside the current suite', async () => {
+      mockListByFolder.mockResolvedValue({ data: [] });
+      // Two matches project-wide, but only one sits in a folder this tree knows about.
+      mockSearch.mockResolvedValue({
+        data: [matchInCollapsedFolder, { ...mockTestCase, id: 100, title: 'Other suite', folderId: 999 }],
+        meta: { page: 1, limit: 200, total: 2, pages: 1 },
+      });
+      render(<ProjectTree folders={nestedFolders} counts={{ 1: 0, 2: 1 }} projectId={1} onRefresh={mockOnRefresh} />);
+
+      typeQuery('reset');
+      fireEvent.click(screen.getByRole('button', { name: 'Search' }));
+
+      await waitFor(() => expect(screen.getByText(/1 in other suites/)).toBeTruthy());
+    });
   });
 
   it('clicking a test case row selects it instead of navigating', async () => {
