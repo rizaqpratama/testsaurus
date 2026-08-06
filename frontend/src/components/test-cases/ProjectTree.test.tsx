@@ -575,6 +575,33 @@ describe('ProjectTree', () => {
       await waitFor(() => expect(screen.getByText(/2 folders · 1 test case selected/)).toBeTruthy());
     });
 
+    it('reports the selected test cases upward as full objects', async () => {
+      perFolder();
+      const onSelectedTestCasesChanged = vi.fn();
+      render(
+        <ProjectTree
+          folders={nested}
+          counts={{ 1: 1, 2: 1 }}
+          projectId={1}
+          onRefresh={mockOnRefresh}
+          onSelectedTestCasesChanged={onSelectedTestCasesChanged}
+        />,
+      );
+      await waitFor(() => expect(screen.getByText('Login Test')).toBeTruthy());
+
+      fireEvent.click(screen.getByText('Login Test'));
+
+      // Full objects, not ids — the page hands these straight to the exporter.
+      await waitFor(() =>
+        expect(onSelectedTestCasesChanged).toHaveBeenLastCalledWith([
+          expect.objectContaining({ id: 1, title: 'Login Test' }),
+        ]),
+      );
+
+      fireEvent.click(screen.getByText('Login Test'));
+      await waitFor(() => expect(onSelectedTestCasesChanged).toHaveBeenLastCalledWith([]));
+    });
+
     it('does not fetch when selecting a folder while filtered', async () => {
       mockListByFolder.mockResolvedValue({ data: [] });
       mockSearch.mockResolvedValue({

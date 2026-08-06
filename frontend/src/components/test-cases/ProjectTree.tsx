@@ -835,9 +835,14 @@ interface ProjectTreeProps {
   projectId: number;
   onRefresh: () => void;
   onCountsChanged?: (counts: Record<number, number>) => void;
+  /**
+   * The selected test cases as full objects, for page-level actions (export).
+   * The tree stays the owner of the selection; the page only mirrors it.
+   */
+  onSelectedTestCasesChanged?: (tcs: TestCase[]) => void;
 }
 
-export default function ProjectTree({ folders, counts: initialCounts, projectId, onRefresh, onCountsChanged }: ProjectTreeProps) {
+export default function ProjectTree({ folders, counts: initialCounts, projectId, onRefresh, onCountsChanged, onSelectedTestCasesChanged }: ProjectTreeProps) {
   const router = useRouter();
   const [dragState, setDragState] = useState<DragState | null>(null);
   const [dropTarget, setDropTarget] = useState<number | null>(null);
@@ -1084,6 +1089,23 @@ export default function ProjectTree({ folders, counts: initialCounts, projectId,
   }, [isFiltering, filter.results, loadedTests, folders, tcMap]);
 
   const selectedTcItems = [...selectedItems.values()].filter((item) => item.type === 'tc');
+
+  // Report the selection upward as full objects. Selected test cases are always
+  // resolvable here: selection starts from a rendered row, runs through
+  // fetch-on-select, or comes from filter results — all of which land in tcMap.
+  useEffect(() => {
+    if (!onSelectedTestCasesChanged) return;
+    const byId = new Map<number, TestCase>();
+    for (const tests of tcMap.values()) {
+      for (const tc of tests) byId.set(tc.id, tc);
+    }
+    onSelectedTestCasesChanged(
+      [...selectedItems.values()]
+        .filter((item) => item.type === 'tc')
+        .map((item) => byId.get(item.id))
+        .filter((tc): tc is TestCase => tc !== undefined),
+    );
+  }, [selectedItems, tcMap, onSelectedTestCasesChanged]);
   const tcIds = new Set(selectedTcItems.map((item) => item.id));
   const selectedFolderCount = selectedItems.size - selectedTcItems.length;
 

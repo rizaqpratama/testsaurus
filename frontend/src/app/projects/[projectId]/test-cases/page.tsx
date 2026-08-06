@@ -1,14 +1,15 @@
 'use client';
 
-import { useState, useEffect } from 'react';
-import { Plus, Sparkles } from 'lucide-react';
+import { useState, useEffect, useRef } from 'react';
+import { Download, Plus, Sparkles } from 'lucide-react';
 import { useParams } from 'next/navigation';
 import Link from 'next/link';
 import { foldersApi } from '@/lib/api/folders';
 import { projectsApi } from '@/lib/api/projects';
 import { testSuitesApi } from '@/lib/api/test-suites';
+import { downloadTestCases, type ExportFormat } from '@/lib/test-case-export';
 import { useAppStore } from '@/store';
-import type { Folder } from '@/types';
+import type { Folder, TestCase } from '@/types';
 import ProjectTree from '@/components/test-cases/ProjectTree';
 import GenerateFromJiraModal from '@/components/ai/GenerateFromJiraModal';
 import Button from '@/components/ui/Button';
@@ -24,6 +25,28 @@ export default function TestCasesPage() {
   const [projectName, setProjectName] = useState('Project');
   const [loading, setLoading] = useState(true);
   const [generateOpen, setGenerateOpen] = useState(false);
+  // Mirror of the tree's selection — the tree owns it, this only feeds Export.
+  const [selectedTcs, setSelectedTcs] = useState<TestCase[]>([]);
+  const [exportOpen, setExportOpen] = useState(false);
+  const exportRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!exportOpen) return;
+    const handler = (e: MouseEvent) => {
+      if (exportRef.current && !exportRef.current.contains(e.target as Node)) {
+        setExportOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handler);
+    return () => document.removeEventListener('mousedown', handler);
+  }, [exportOpen]);
+
+  const handleExport = (format: ExportFormat) => {
+    downloadTestCases(selectedTcs, format);
+    // The selection stays — exporting is a read, not an action that should
+    // clear the user's working set.
+    setExportOpen(false);
+  };
 
   const load = async () => {
     setLoading(true);
@@ -67,6 +90,36 @@ export default function TestCasesPage() {
           )}
         </div>
         <div className="flex items-center gap-2">
+          <div className="relative" ref={exportRef}>
+            <Button
+              size="sm"
+              variant="secondary"
+              disabled={selectedTcs.length === 0}
+              title={selectedTcs.length === 0 ? 'Select test cases to export' : undefined}
+              onClick={() => setExportOpen((v) => !v)}
+            >
+              <Download className="size-3.5" />
+              Export
+            </Button>
+            {exportOpen && (
+              <div className="absolute right-0 top-full mt-1 z-50 w-40 rounded-md border border-[var(--border)] bg-[var(--popover)] shadow-lg py-1">
+                <button
+                  type="button"
+                  className="w-full px-3 py-1.5 text-sm text-[var(--muted-foreground)] hover:bg-[var(--secondary)] dark:hover:bg-[var(--background)] hover:text-[var(--foreground)] text-left"
+                  onClick={() => handleExport('csv')}
+                >
+                  CSV (.csv)
+                </button>
+                <button
+                  type="button"
+                  className="w-full px-3 py-1.5 text-sm text-[var(--muted-foreground)] hover:bg-[var(--secondary)] dark:hover:bg-[var(--background)] hover:text-[var(--foreground)] text-left"
+                  onClick={() => handleExport('yaml')}
+                >
+                  YAML (.yaml)
+                </button>
+              </div>
+            )}
+          </div>
           <Link href={`/projects/${projectId}/cucumber-import`}>
             <Button size="sm" variant="secondary">Import from Cucumber Studio</Button>
           </Link>
@@ -98,6 +151,7 @@ export default function TestCasesPage() {
           projectId={projectId}
           onRefresh={load}
           onCountsChanged={setCounts}
+          onSelectedTestCasesChanged={setSelectedTcs}
         />
       )}
 
