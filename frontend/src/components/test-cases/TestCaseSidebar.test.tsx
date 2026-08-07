@@ -104,9 +104,9 @@ describe('TestCaseSidebar', () => {
     expect(screen.queryByTitle('New test case')).toBeNull();
   });
 
-  it('renders folder names as text, not links', async () => {
+  it('links each folder row to its folder page', async () => {
     render(<TestCaseSidebar projectId={1} />);
     await waitFor(() => expect(screen.getByText('Auth')).toBeTruthy());
-    expect(screen.getByText('Auth').closest('a')).toBeNull();
+    expect(screen.getByText('Auth').closest('a')?.getAttribute('href')).toBe('/projects/1/folders/1');
   });
 });
