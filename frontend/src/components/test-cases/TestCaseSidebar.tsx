@@ -28,11 +28,13 @@ function folderMatchesSearch(folder: Folder, query: string): boolean {
 
 function FolderNode({
   folder,
+  projectId,
   activeFolderId,
   searchQuery,
   depth = 0,
 }: {
   folder: Folder;
+  projectId: number;
   activeFolderId: number | null;
   searchQuery: string;
   depth?: number;
@@ -53,8 +55,8 @@ function FolderNode({
 
   return (
     <div>
-      <div
-        onClick={() => { if (!isSearching) setExpanded((v) => !v); }}
+      <Link
+        href={`/projects/${projectId}/folders/${folder.id}`}
         className={cn(
           'flex items-center gap-1 py-1 rounded-md cursor-pointer group',
           isActive
@@ -76,13 +78,14 @@ function FolderNode({
         <span className="flex-1 truncate text-xs">
           {folder.name}
         </span>
-      </div>
+      </Link>
       {showChildren && (
         <div>
           {visibleChildren.map((child) => (
             <FolderNode
               key={child.id}
               folder={child}
+              projectId={projectId}
               activeFolderId={activeFolderId}
               searchQuery={searchQuery}
               depth={depth + 1}
@@ -277,6 +280,7 @@ export default function TestCaseSidebar({ projectId }: { projectId: number }) {
             <FolderNode
               key={f.id}
               folder={f}
+              projectId={projectId}
               activeFolderId={activeFolderId}
               searchQuery={searchQuery}
             />
