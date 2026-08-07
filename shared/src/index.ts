@@ -139,6 +139,17 @@ export interface TestCase {
   updatedAt: string | Date;
 }
 
+/**
+ * An existing test case that already uses a title someone is about to save.
+ * The rule is soft — this only ever drives a warning, never a rejection.
+ */
+export interface TestCaseTitleConflict {
+  id: number;
+  /** Nullable for pre-prefix and restored data; fall back to `TC-${id}`. */
+  refId: string | null;
+  title: string;
+}
+
 export const TEST_RUN_STATUSES = [
   'not_started',
   'in_progress',

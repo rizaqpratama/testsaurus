@@ -2,11 +2,12 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, waitFor, cleanup } from '@testing-library/react';
 import TestCaseForm from './TestCaseForm';
 
-const { mockCreate, mockUpdate, mockGetSteps, mockListEmbedded } = vi.hoisted(() => ({
+const { mockCreate, mockUpdate, mockGetSteps, mockListEmbedded, mockFindTitleConflicts } = vi.hoisted(() => ({
   mockCreate: vi.fn(),
   mockUpdate: vi.fn(),
   mockGetSteps: vi.fn(),
   mockListEmbedded: vi.fn(),
+  mockFindTitleConflicts: vi.fn(),
 }));
 
 const { mockListByProject, mockTagCreate } = vi.hoisted(() => ({
@@ -48,7 +49,12 @@ vi.mock('@/lib/api/test-cases', () => ({
     update: mockUpdate,
     getSteps: mockGetSteps,
     listEmbedded: mockListEmbedded,
+    findTitleConflicts: mockFindTitleConflicts,
   },
+}));
+
+vi.mock('next/link', () => ({
+  default: ({ href, children, ...rest }: any) => <a href={href} {...rest}>{children}</a>,
 }));
 
 vi.mock('@/lib/api/tags', () => ({
@@ -98,6 +104,8 @@ describe('TestCaseForm', () => {
     mockListEmbedded.mockResolvedValue({ data: [] });
     mockListSuites.mockResolvedValue({ data: mockSuites });
     mockCreate.mockResolvedValue({ data: { id: 99 } });
+    mockUpdate.mockResolvedValue({ data: { id: 99 } });
+    mockFindTitleConflicts.mockResolvedValue({ data: [] });
   });
 
   afterEach(cleanup);
@@ -352,6 +360,119 @@ it('does not touch title when content has no scenario', async () => {
       // Header renamed, but placeholder collision kept the step line verbatim.
       expect(editor().value).toContain('| meal |');
       expect(editor().value).toContain('Given I use <food> with <meal>');
+    });
+  });
+  describe('Duplicate name warning', () => {
+    type Conflict = { id: number; refId: string | null; title: string };
+    const conflict: Conflict = { id: 7, refId: 'PAY-42', title: 'Login works' };
+
+    function titleInput() {
+      return screen.getByPlaceholderText('Describe the test case...') as HTMLInputElement;
+    }
+
+    async function renderWithDuplicate(conflicts: Conflict[] = [conflict]) {
+      mockFindTitleConflicts.mockResolvedValue({ data: conflicts });
+      render(<TestCaseForm projectId={1} initialFolderId={1} />);
+      await waitFor(() => expect(titleInput()).toBeTruthy());
+      fireEvent.change(titleInput(), { target: { value: 'Login works' } });
+      return screen.findByRole('status');
+    }
+
+    it('names the colliding test case and links it in a new tab', async () => {
+      const warning = await renderWithDuplicate();
+
+      expect(warning.textContent).toContain('Duplicate name');
+      const link = screen.getByRole('link', { name: 'PAY-42' });
+      expect(link.getAttribute('href')).toBe('/projects/1/test-cases/7');
+      expect(link.getAttribute('target')).toBe('_blank');
+      expect(link.getAttribute('rel')).toBe('noopener noreferrer');
+    });
+
+    it('falls back to TC-<id> when the conflict has no refId', async () => {
+      await renderWithDuplicate([{ id: 7, refId: null, title: 'Login works' }]);
+
+      expect(screen.getByRole('link', { name: 'TC-7' })).toBeTruthy();
+    });
+
+    it('counts the other collisions beyond the first', async () => {
+      const warning = await renderWithDuplicate([
+        conflict,
+        { id: 8, refId: 'PAY-43', title: 'Login works' },
+        { id: 9, refId: 'PAY-44', title: 'Login works' },
+      ]);
+
+      expect(warning.textContent).toContain('and 2 others');
+    });
+
+    it('shows no warning when the title is unique', async () => {
+      render(<TestCaseForm projectId={1} initialFolderId={1} />);
+      await waitFor(() => expect(titleInput()).toBeTruthy());
+      fireEvent.change(titleInput(), { target: { value: 'Something new' } });
+
+      await waitFor(() => expect(mockFindTitleConflicts).toHaveBeenCalled());
+      expect(screen.queryByRole('status')).toBeNull();
+    });
+
+    it('interrupts the first save instead of writing', async () => {
+      await renderWithDuplicate();
+
+      fireEvent.click(screen.getByRole('button', { name: 'Create Test Case' }));
+
+      expect(await screen.findByText('Duplicate test case name')).toBeTruthy();
+      expect(mockCreate).not.toHaveBeenCalled();
+    });
+
+    it('saves once the user confirms', async () => {
+      await renderWithDuplicate();
+
+      fireEvent.click(screen.getByRole('button', { name: 'Create Test Case' }));
+      await screen.findByText('Duplicate test case name');
+      fireEvent.click(screen.getByTestId('confirm-dialog-confirm'));
+
+      await waitFor(() => expect(mockCreate).toHaveBeenCalledTimes(1));
+      expect(mockCreate.mock.calls[0][1]).toMatchObject({ title: 'Login works' });
+    });
+
+    it('saves nothing when the user cancels', async () => {
+      await renderWithDuplicate();
+
+      fireEvent.click(screen.getByRole('button', { name: 'Create Test Case' }));
+      await screen.findByText('Duplicate test case name');
+      fireEvent.click(screen.getByTestId('confirm-dialog-cancel'));
+
+      await waitFor(() => expect(screen.queryByText('Duplicate test case name')).toBeNull());
+      expect(mockCreate).not.toHaveBeenCalled();
+    });
+
+    it('does not interrupt a save when there is no duplicate', async () => {
+      render(<TestCaseForm projectId={1} initialFolderId={1} />);
+      await waitFor(() => expect(titleInput()).toBeTruthy());
+      fireEvent.change(titleInput(), { target: { value: 'Something new' } });
+      await waitFor(() => expect(mockFindTitleConflicts).toHaveBeenCalled());
+
+      fireEvent.click(screen.getByRole('button', { name: 'Create Test Case' }));
+
+      await waitFor(() => expect(mockCreate).toHaveBeenCalledTimes(1));
+      expect(screen.queryByText('Duplicate test case name')).toBeNull();
+    });
+
+    it('asks again when the title is edited into a different collision', async () => {
+      await renderWithDuplicate();
+
+      fireEvent.click(screen.getByRole('button', { name: 'Create Test Case' }));
+      await screen.findByText('Duplicate test case name');
+      fireEvent.click(screen.getByTestId('confirm-dialog-confirm'));
+      await waitFor(() => expect(mockCreate).toHaveBeenCalledTimes(1));
+
+      // A confirmation covers the exact title confirmed, nothing later.
+      mockFindTitleConflicts.mockResolvedValue({ data: [{ id: 12, refId: 'PAY-99', title: 'Logout works' }] });
+      fireEvent.change(titleInput(), { target: { value: 'Logout works' } });
+      await waitFor(() => expect(screen.getByRole('link', { name: 'PAY-99' })).toBeTruthy());
+
+      fireEvent.click(screen.getByRole('button', { name: 'Create Test Case' }));
+
+      expect(await screen.findByText('Duplicate test case name')).toBeTruthy();
+      expect(mockCreate).toHaveBeenCalledTimes(1);
     });
   });
 });
