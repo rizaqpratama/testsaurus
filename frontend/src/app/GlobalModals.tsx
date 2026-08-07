@@ -102,7 +102,7 @@ export default function GlobalModals() {
         open={activeModal === 'duplicate-test-case'}
         onClose={closeModal}
         title="Duplicate Test Case"
-        size="sm"
+        className="sm:max-w-xl"
       >
         {activeModal === 'duplicate-test-case' && (
           <DuplicateTestCaseModal
