@@ -1,7 +1,8 @@
 'use client';
 
 import Link from 'next/link';
-import { useState, useCallback, useEffect, useMemo } from 'react';
+import { useState, useCallback, useEffect, useMemo, useRef } from 'react';
+import { EllipsisVertical } from 'lucide-react';
 import type { TestCase } from '@/types';
 import Badge from '@/components/ui/Badge';
 import ColorBadge from '@/components/ui/Badge';
@@ -48,6 +49,8 @@ const AUTOMATION_COVERAGE_COLORS: Record<string, string> = {
 interface TestCaseDetailProps {
   testCase: TestCase;
   projectId: number;
+  /** Split view: primary "Go" button + kebab menu instead of the flat action row. */
+  inSplitView?: boolean;
 }
 
 // ─── Syntax highlight helpers ─────────────────────────────────────────────────
@@ -786,14 +789,28 @@ function ChangeHistoryPanel({ testCaseId, projectId }: { testCaseId: number; pro
   );
 }
 
-export default function TestCaseDetail({ testCase, projectId }: TestCaseDetailProps) {
+export default function TestCaseDetail({ testCase, projectId, inSplitView = false }: TestCaseDetailProps) {
   const compiledScenarios = testCase.content ? compileScenarioOutline(testCase.content) : null;
   const inheritedBackground = nearestBackground(testCase.folder ?? null);
   const ref = testCase.refId ?? `TC-${testCase.id}`;
   const [copied, setCopied] = useState(false);
   const [embeddedMap, setEmbeddedMap] = useState<Map<string, string[]>>(new Map());
   const [actors, setActors] = useState<EntityActors | null>(null);
+  const [actionsOpen, setActionsOpen] = useState(false);
+  const actionsRef = useRef<HTMLDivElement | null>(null);
   const openModal = useAppStore((s) => s.openModal);
+  const closeSplitView = useAppStore((s) => s.closeSplitView);
+
+  useEffect(() => {
+    if (!actionsOpen) return;
+    const onMouseDown = (event: MouseEvent) => {
+      if (actionsRef.current && !actionsRef.current.contains(event.target as Node)) {
+        setActionsOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', onMouseDown);
+    return () => document.removeEventListener('mousedown', onMouseDown);
+  }, [actionsOpen]);
 
   useEffect(() => {
     testCasesApi.listEmbedded(projectId).then((r) => {
@@ -856,28 +873,74 @@ export default function TestCaseDetail({ testCase, projectId }: TestCaseDetailPr
             )}
           </div>
         </div>
-        <div className="flex items-center gap-2">
-          <Button variant="secondary" size="sm" onClick={() => handleExport(testCase)}>
-            Export .feature
-          </Button>
-          <Button
-            variant="secondary"
-            size="sm"
-            onClick={() => openModal('move-item', { itemType: 'test-case', itemId: testCase.id, projectId })}
-          >
-            Move
-          </Button>
-          <Button
-            variant="secondary"
-            size="sm"
-            onClick={() => openModal('duplicate-test-case', { testCaseId: testCase.id, projectId, title: testCase.title } satisfies DuplicateTestCasePayload)}
-          >
-            Duplicate
-          </Button>
-          <Link href={`/projects/${projectId}/test-cases/${testCase.id}/edit`}>
-            <Button variant="secondary" size="sm">Edit</Button>
-          </Link>
-        </div>
+        {inSplitView ? (
+          <div className="flex items-center gap-2">
+            <Link
+              href={`/projects/${projectId}/test-cases/${testCase.id}`}
+              onClick={() => closeSplitView()}
+            >
+              <Button variant="cta" size="sm">Go</Button>
+            </Link>
+            <div className="relative" ref={actionsRef}>
+              <Button
+                variant="secondary"
+                size="icon-sm"
+                title="More actions"
+                onClick={() => setActionsOpen((v) => !v)}
+              >
+                <EllipsisVertical className="size-4" />
+              </Button>
+              {actionsOpen && (
+                <div className="absolute right-0 top-full mt-1 z-50 w-40 rounded-md border border-[var(--border)] bg-[var(--popover)] shadow-lg py-1">
+                  <button
+                    type="button"
+                    className="w-full px-3 py-1.5 text-sm text-[var(--muted-foreground)] hover:bg-[var(--secondary)] dark:hover:bg-[var(--background)] hover:text-[var(--foreground)] text-left"
+                    onClick={() => { setActionsOpen(false); handleExport(testCase); }}
+                  >
+                    Export .feature
+                  </button>
+                  <button
+                    type="button"
+                    className="w-full px-3 py-1.5 text-sm text-[var(--muted-foreground)] hover:bg-[var(--secondary)] dark:hover:bg-[var(--background)] hover:text-[var(--foreground)] text-left"
+                    onClick={() => { setActionsOpen(false); openModal('move-item', { itemType: 'test-case', itemId: testCase.id, projectId }); }}
+                  >
+                    Move
+                  </button>
+                  <button
+                    type="button"
+                    className="w-full px-3 py-1.5 text-sm text-[var(--muted-foreground)] hover:bg-[var(--secondary)] dark:hover:bg-[var(--background)] hover:text-[var(--foreground)] text-left"
+                    onClick={() => { setActionsOpen(false); openModal('duplicate-test-case', { testCaseId: testCase.id, projectId, title: testCase.title } satisfies DuplicateTestCasePayload); }}
+                  >
+                    Duplicate
+                  </button>
+                </div>
+              )}
+            </div>
+          </div>
+        ) : (
+          <div className="flex items-center gap-2">
+            <Button variant="secondary" size="sm" onClick={() => handleExport(testCase)}>
+              Export .feature
+            </Button>
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => openModal('move-item', { itemType: 'test-case', itemId: testCase.id, projectId })}
+            >
+              Move
+            </Button>
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => openModal('duplicate-test-case', { testCaseId: testCase.id, projectId, title: testCase.title } satisfies DuplicateTestCasePayload)}
+            >
+              Duplicate
+            </Button>
+            <Link href={`/projects/${projectId}/test-cases/${testCase.id}/edit`}>
+              <Button variant="secondary" size="sm">Edit</Button>
+            </Link>
+          </div>
+        )}
       </div>
 
       {testCase.description && (

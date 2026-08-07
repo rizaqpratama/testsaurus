@@ -172,7 +172,6 @@ function sanitizeFilename(name: string): string {
 function TestCaseRow({
   tc,
   depth,
-  onMutated,
   onDragStart,
   onDragEnd,
   onDragOver,
@@ -183,7 +182,6 @@ function TestCaseRow({
 }: {
   tc: TestCase;
   depth: number;
-  onMutated: (folderIds: number[]) => void;
   onDragStart: (info: SelectionInfo) => void;
   onDragEnd: () => void;
   onDragOver: (folderId: number) => void;
@@ -192,20 +190,7 @@ function TestCaseRow({
   isSelected: boolean;
   onToggleSelect: (info: SelectionInfo) => void;
 }) {
-  const [confirmOpen, setConfirmOpen] = useState(false);
-  const [deleting, setDeleting] = useState(false);
   const openSplitView = useAppStore((s) => s.openSplitView);
-
-  const handleDelete = async () => {
-    setDeleting(true);
-    try {
-      await testCasesApi.delete(tc.id);
-      onMutated(tc.folderId != null ? [tc.folderId] : []);
-    } finally {
-      setDeleting(false);
-      setConfirmOpen(false);
-    }
-  };
 
   return (
     <>
@@ -300,28 +285,8 @@ function TestCaseRow({
                 d="M9 3H5a2 2 0 00-2 2v14a2 2 0 002 2h4M15 3h4a2 2 0 012 2v14a2 2 0 01-2 2h-4M9 3v18M15 3v18" />
             </svg>
           </button>
-
-          {/* Delete button on hover */}
-          <button
-            title="Delete test case"
-            onClick={(e) => { e.stopPropagation(); setConfirmOpen(true); }}
-            className="hidden group-hover:flex items-center p-1 text-[var(--muted-foreground)] hover:text-[var(--destructive)] rounded ml-1"
-          >
-            <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
-              <path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/><line x1="10" x2="10" y1="11" y2="17"/><line x1="14" x2="14" y1="11" y2="17"/>
-            </svg>
-          </button>
         </div>
       </div>
-
-      <ConfirmDialog
-        open={confirmOpen}
-        title="Delete test case?"
-        description={`"${tc.title}" will be permanently deleted.`}
-        loading={deleting}
-        onConfirm={handleDelete}
-        onCancel={() => setConfirmOpen(false)}
-      />
     </>
   );
 }
@@ -335,7 +300,6 @@ function FolderNode({
   loadFolder,
   depth,
   onRefresh,
-  onMutated,
   dragState,
   dropTarget,
   onDragStart,
@@ -356,7 +320,6 @@ function FolderNode({
   loadFolder: (folderId: number) => void;
   depth: number;
   onRefresh: () => void;
-  onMutated: (folderIds: number[]) => void;
   dragState: DragState | null;
   dropTarget: number | null;
   onDragStart: (info: SelectionInfo) => void;
@@ -759,7 +722,6 @@ function FolderNode({
               loadFolder={loadFolder}
               depth={depth + 1}
               onRefresh={onRefresh}
-              onMutated={onMutated}
               dragState={dragState}
               dropTarget={dropTarget}
               onDragStart={onDragStart}
@@ -803,7 +765,6 @@ function FolderNode({
               key={tc.id}
               tc={tc}
               depth={depth}
-              onMutated={onMutated}
               onDragStart={onDragStart}
               onDragEnd={onDragEnd}
               onDragOver={onDragOver}
@@ -1222,7 +1183,6 @@ export default function ProjectTree({ folders, counts: initialCounts, projectId,
           loadFolder={loadFolder}
           depth={0}
           onRefresh={onRefresh}
-          onMutated={(folderIds) => { void refreshLoadedFolders(folderIds); }}
           dragState={dragState}
           dropTarget={dropTarget}
           onDragStart={handleDragStart}

@@ -52,7 +52,7 @@ export default function SplitViewPanel({ testCaseId, width, onClose }: SplitView
           </div>
         ) : (
           <div className="bg-white dark:bg-gray-900 rounded-xl border border-gray-200 dark:border-gray-700 p-4">
-            <TestCaseDetail testCase={testCase} projectId={testCase.projectId} />
+            <TestCaseDetail testCase={testCase} projectId={testCase.projectId} inSplitView />
           </div>
         )}
       </div>
