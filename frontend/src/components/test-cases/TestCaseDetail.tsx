@@ -14,6 +14,7 @@ import { auditLogsApi } from '@/lib/api/audit-logs';
 import type { AuditLogEntry, EntityActors } from '@/lib/api/audit-logs';
 import { testRunsApi } from '@/lib/api/test-runs';
 import { useAppStore } from '@/store';
+import type { DuplicateTestCasePayload } from './DuplicateTestCaseModal';
 
 const STATUS_COLORS: Record<string, string> = {
   draft: '#c08532',
@@ -538,6 +539,7 @@ function TestRunsPanel({ testCaseId, projectId }: { testCaseId: number; projectI
 
 const FIELD_LABELS: Record<string, string> = {
   title: 'Title',
+  description: 'Description',
   status: 'Status',
   priority: 'Priority',
   content: 'Steps',
@@ -865,11 +867,24 @@ export default function TestCaseDetail({ testCase, projectId }: TestCaseDetailPr
           >
             Move
           </Button>
+          <Button
+            variant="secondary"
+            size="sm"
+            onClick={() => openModal('duplicate-test-case', { testCaseId: testCase.id, projectId, title: testCase.title } satisfies DuplicateTestCasePayload)}
+          >
+            Duplicate
+          </Button>
           <Link href={`/projects/${projectId}/test-cases/${testCase.id}/edit`}>
             <Button variant="secondary" size="sm">Edit</Button>
           </Link>
         </div>
       </div>
+
+      {testCase.description && (
+        <p className="text-sm text-[var(--muted-foreground)] whitespace-pre-wrap">
+          {testCase.description}
+        </p>
+      )}
 
       {testCase.tags?.length > 0 && (
         <div className="flex flex-wrap gap-2">

@@ -33,7 +33,7 @@ interface AppState {
   activeProjectId: number | null;
   activeFolderId: number | null;
   sidebarCollapsed: boolean;
-  activeModal: 'create-project' | 'edit-project' | 'create-folder' | 'edit-folder' | 'create-test-suite' | 'edit-test-suite' | 'search' | 'move-item' | 'generate-from-jira' | null;
+  activeModal: 'create-project' | 'edit-project' | 'create-folder' | 'edit-folder' | 'create-test-suite' | 'edit-test-suite' | 'search' | 'move-item' | 'duplicate-test-case' | 'generate-from-jira' | null;
   modalPayload: unknown;
   projectsVersion: number;
   foldersVersion: number;

@@ -66,6 +66,7 @@ export const testCasesApi = {
     data: {
       title: string;
       content?: string;
+      description?: string;
       status?: string;
       priority?: string;
       automationTestCoverage?: string;
@@ -77,6 +78,7 @@ export const testCasesApi = {
   update: (id: number, data: Partial<{
     title: string;
     content: string;
+    description: string;
     status: string;
     priority: string;
     automationTestCoverage: string;
@@ -85,6 +87,10 @@ export const testCasesApi = {
     metadata: { key: string; value: string }[];
     tagIds: number[];
   }>) => api.patch<ApiResponse<TestCase>>(`/test-cases/${id}`, data),
+
+  /** Copies a test case into its own folder under a new title. */
+  duplicate: (id: number, data: { title: string }) =>
+    api.post<ApiResponse<TestCase>>(`/test-cases/${id}/duplicate`, data),
 
   createEmbedded: (
     projectId: number,

@@ -34,6 +34,9 @@ export class TestCase {
   @Column({ type: 'text', default: '' })
   content: string;
 
+  @Column({ nullable: true, type: 'text' })
+  description: string | null;
+
   @Column({ nullable: true })
   folderId: number | null;
 

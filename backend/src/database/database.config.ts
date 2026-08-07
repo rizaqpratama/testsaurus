@@ -73,6 +73,7 @@ import { CreateAuditLogs1760900000000 } from './migrations/1760900000000-CreateA
 import { CreateTestCaseTags1760900000001 } from './migrations/1760900000001-CreateTestCaseTags';
 import { AlignBackupRestoreTables1760900000002 } from './migrations/1760900000002-AlignBackupRestoreTables';
 import { EnableTrigramSearch1760900000003 } from './migrations/1760900000003-EnableTrigramSearch';
+import { AddTestCaseDescription1760900000004 } from './migrations/1760900000004-AddTestCaseDescription';
 
 export interface DatabaseConnectionConfig {
   host: string;
@@ -156,6 +157,7 @@ export const DATABASE_MIGRATIONS = [
   CreateTestCaseTags1760900000001,
   AlignBackupRestoreTables1760900000002,
   EnableTrigramSearch1760900000003,
+  AddTestCaseDescription1760900000004,
 ];
 
 export function createDatabaseOptions(

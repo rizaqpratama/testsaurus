@@ -87,3 +87,25 @@ describe('TestCasesController.findTitleConflicts', () => {
     expect(service.findTitleConflicts).toHaveBeenCalledWith(3, 'Login works', undefined);
   });
 });
+
+describe('TestCasesController.duplicate', () => {
+  let controller: TestCasesController;
+  const service = { duplicate: vi.fn().mockResolvedValue({ id: 99 }) };
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    controller = new TestCasesController(service as unknown as TestCasesService);
+  });
+
+  it('passes the id, body and actor through', async () => {
+    await controller.duplicate(7, { title: 'Login flow (1)' }, { user: { id: 5, auth0Sub: 'auth0|1' } as any });
+
+    expect(service.duplicate).toHaveBeenCalledWith(7, { title: 'Login flow (1)' }, { id: 5, sub: 'auth0|1' });
+  });
+
+  it('falls back to a null actor when unauthenticated', async () => {
+    await controller.duplicate(7, { title: 'Copy' }, {});
+
+    expect(service.duplicate).toHaveBeenCalledWith(7, { title: 'Copy' }, { id: null, sub: null });
+  });
+});

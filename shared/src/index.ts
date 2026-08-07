@@ -121,6 +121,8 @@ export interface TestCaseMatch {
 
 export interface TestCase {
   id: number;
+  /** Optional free-text summary; null on rows created before the field existed. */
+  description?: string | null;
   refId?: string;
   title: string;
   content: string;

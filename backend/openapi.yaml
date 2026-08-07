@@ -995,6 +995,30 @@ paths:
           description: ''
       tags:
         - TestCases
+  /api/v1/test-cases/{id}/duplicate:
+    post:
+      operationId: TestCasesController_duplicate
+      parameters:
+        - name: id
+          required: true
+          in: path
+          schema:
+            type: number
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DuplicateTestCaseDto'
+      responses:
+        '201':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TestCase'
+      tags:
+        - TestCases
   /api/v1/test-cases/{id}/similar:
     get:
       operationId: TestCasesController_findSimilar
@@ -4107,6 +4131,9 @@ components:
           type: string
         content:
           type: string
+        description:
+          type: string
+          nullable: true
         folderId:
           type: number
           nullable: true
@@ -4161,6 +4188,7 @@ components:
         - refId
         - title
         - content
+        - description
         - folderId
         - folder
         - projectId
@@ -4378,6 +4406,8 @@ components:
           type: string
         content:
           type: string
+        description:
+          type: string
         status:
           type: string
           enum:
@@ -4411,12 +4441,21 @@ components:
           type: boolean
       required:
         - title
+    DuplicateTestCaseDto:
+      type: object
+      properties:
+        title:
+          type: string
+      required:
+        - title
     UpdateTestCaseDto:
       type: object
       properties:
         title:
           type: string
         content:
+          type: string
+        description:
           type: string
         status:
           type: string

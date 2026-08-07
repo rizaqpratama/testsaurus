@@ -39,6 +39,31 @@ export function extractFirstScenarioTitle(content: string): string {
 }
 
 /**
+ * Returns the `#` comment block sitting directly above the first Scenario /
+ * Scenario Outline / Example line, stripped of the comment markers and joined
+ * with newlines. A blank or non-comment line breaks contiguity, so comments at
+ * the top of the file (or under `Feature:`) are only picked up when they touch
+ * the scenario line.
+ *
+ * Returns an empty string when there is no scenario or no adjacent comments.
+ */
+export function extractLeadingCommentsBeforeFirstScenario(content: string): string {
+  const lines = content.split('\n');
+  const scenarioIdx = lines.findIndex((l) =>
+    /^\s*(?:Scenario Outline Template|Scenario Outline|Scenario|Example)\s*:/i.test(l),
+  );
+  if (scenarioIdx <= 0) return '';
+
+  const comments: string[] = [];
+  for (let i = scenarioIdx - 1; i >= 0; i--) {
+    const line = lines[i];
+    if (!/^\s*#/.test(line)) break;
+    comments.unshift(line.replace(/^\s*#\s?/, '').trimEnd());
+  }
+  return comments.join('\n').trim();
+}
+
+/**
  * Returns the column header names of the FIRST `Examples:` block in
  * `content`. Returns `null` when there is no `Examples:` block, and `[]`
  * when an `Examples:` keyword exists but no header row has been typed yet.

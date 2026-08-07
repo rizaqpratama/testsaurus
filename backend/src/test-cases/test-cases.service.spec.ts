@@ -597,6 +597,88 @@ describe('TestCasesService', () => {
       expect(folderRepo.findOne).toHaveBeenCalledWith({ where: { id: 1 } });
       expect(dataSource.transaction).toHaveBeenCalled();
     });
+
+    it('persists the description', async () => {
+      folderRepo.findOne.mockResolvedValue({ id: 1, projectId: 10 });
+      entityManager.findOne.mockResolvedValue(null);
+      repo.findOne.mockResolvedValue(mockTc({ description: 'Happy-path login' }));
+
+      await service.create(1, { title: 'New TC', description: 'Happy-path login' } as any, { id: null, sub: null });
+
+      expect(entityManager.create).toHaveBeenCalledWith(TestCase, expect.objectContaining({
+        description: 'Happy-path login',
+      }));
+    });
+  });
+
+  describe('duplicate()', () => {
+    const source = () =>
+      mockTc({
+        id: 7,
+        title: 'Login flow',
+        content: 'Given a user',
+        description: 'Covers the login flow',
+        status: 'active',
+        priority: 'high',
+        automationTestCoverage: 'auto',
+        folderId: 3,
+        projectId: 10,
+        refId: 'TC-7',
+        tags: [{ id: 21, name: 'smoke' } as any],
+        metadata: [{ key: 'Jira', value: 'TS-1' } as any],
+      });
+
+    beforeEach(() => {
+      entityManager.findOne.mockResolvedValue(null);
+      tagRepo.findByIds.mockResolvedValue([{ id: 21, name: 'smoke' }]);
+    });
+
+    it('copies everything except identity into the same folder under the new title', async () => {
+      repo.findOne
+        .mockResolvedValueOnce(source())
+        .mockResolvedValue(mockTc({ id: 99, title: 'Login flow (1)', folderId: 3 }));
+
+      await service.duplicate(7, { title: 'Login flow (1)' }, { id: null, sub: null });
+
+      expect(entityManager.create).toHaveBeenCalledWith(TestCase, expect.objectContaining({
+        title: 'Login flow (1)',
+        content: 'Given a user',
+        description: 'Covers the login flow',
+        status: 'active',
+        priority: 'high',
+        automationTestCoverage: 'auto',
+        folderId: 3,
+        projectId: 10,
+        isEmbedded: false,
+      }));
+      expect(tagRepo.findByIds).toHaveBeenCalledWith([21]);
+      const metaSave = entityManager.save.mock.calls.find(([target]) => target === TestCaseMetadata);
+      expect(metaSave?.[1]).toEqual([expect.objectContaining({ key: 'Jira', value: 'TS-1' })]);
+    });
+
+    it('does not copy the source refId', async () => {
+      repo.findOne
+        .mockResolvedValueOnce(source())
+        .mockResolvedValue(mockTc({ id: 99 }));
+
+      await service.duplicate(7, { title: 'Copy' }, { id: null, sub: null });
+
+      const createPayload = entityManager.create.mock.calls.find(([target]) => target === TestCase)?.[1];
+      expect(createPayload.refId).toBeUndefined();
+    });
+
+    it('throws NotFoundException when the source is missing', async () => {
+      repo.findOne.mockResolvedValue(null);
+
+      await expect(service.duplicate(999, { title: 'Copy' }, { id: null, sub: null })).rejects.toThrow(NotFoundException);
+    });
+
+    it('rejects embedded scenarios', async () => {
+      repo.findOne.mockResolvedValue(mockTc({ isEmbedded: true }));
+
+      await expect(service.duplicate(1, { title: 'Copy' }, { id: null, sub: null })).rejects.toThrow(BadRequestException);
+      expect(dataSource.transaction).not.toHaveBeenCalled();
+    });
   });
 
   describe('createInProjectRoot()', () => {

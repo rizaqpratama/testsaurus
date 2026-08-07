@@ -7,10 +7,12 @@ import ProjectForm from '@/components/projects/ProjectForm';
 import FolderForm from '@/components/folders/FolderForm';
 import TestSuiteForm from '@/components/test-suites/TestSuiteForm';
 import MoveToFolderModal from '@/components/folders/MoveToFolderModal';
+import DuplicateTestCaseModal from '@/components/test-cases/DuplicateTestCaseModal';
 import GenerateFromJiraModal from '@/components/ai/GenerateFromJiraModal';
 import SearchDialog from '@/components/search/SearchDialog';
 import type { Project, Folder, TestSuite } from '@/types';
 import type { MoveItemPayload } from '@/components/folders/MoveToFolderModal';
+import type { DuplicateTestCasePayload } from '@/components/test-cases/DuplicateTestCaseModal';
 
 export default function GlobalModals() {
   const { activeModal, modalPayload, closeModal, refreshProjects, refreshFolders, refreshTestSuites } = useAppStore();
@@ -90,6 +92,21 @@ export default function GlobalModals() {
         {activeModal === 'move-item' && (
           <MoveToFolderModal
             payload={modalPayload as MoveItemPayload}
+            onSuccess={() => { closeModal(); router.refresh(); }}
+            onCancel={closeModal}
+          />
+        )}
+      </Modal>
+
+      <Modal
+        open={activeModal === 'duplicate-test-case'}
+        onClose={closeModal}
+        title="Duplicate Test Case"
+        size="sm"
+      >
+        {activeModal === 'duplicate-test-case' && (
+          <DuplicateTestCaseModal
+            payload={modalPayload as DuplicateTestCasePayload}
             onSuccess={() => { closeModal(); router.refresh(); }}
             onCancel={closeModal}
           />

@@ -20,6 +20,7 @@ import { CreateTestCaseDto } from './dto/create-test-case.dto';
 import { UpdateTestCaseDto } from './dto/update-test-case.dto';
 import { TestCaseQueryDto } from './dto/test-case-query.dto';
 import { TitleConflictQueryDto } from './dto/title-conflict-query.dto';
+import { DuplicateTestCaseDto } from './dto/duplicate-test-case.dto';
 import { RequireScope } from '../common/decorators/require-scope.decorator';
 import { Scope } from '../common/scopes';
 import { SuperAdminGuard } from '../common/guards/super-admin.guard';
@@ -166,6 +167,16 @@ export class TestCasesController {
     @Req() req: { user?: User },
   ) {
     return this.service.create(folderId, dto, { id: req.user?.id ?? null, sub: req.user?.auth0Sub ?? null });
+  }
+
+  @Post('test-cases/:id/duplicate')
+  @RequireScope(Scope.WRITE_TEST_CASES, 'TestCase')
+  duplicate(
+    @Param('id', ParseIntPipe) id: number,
+    @Body() dto: DuplicateTestCaseDto,
+    @Req() req: { user?: User },
+  ) {
+    return this.service.duplicate(id, dto, { id: req.user?.id ?? null, sub: req.user?.auth0Sub ?? null });
   }
 
   @Get('test-cases/:id/similar')
