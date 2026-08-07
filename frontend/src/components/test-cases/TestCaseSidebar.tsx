@@ -158,9 +158,9 @@ export default function TestCaseSidebar({ projectId }: { projectId: number }) {
       <div className="px-3 py-2 border-b border-[var(--border)] flex items-center justify-between shrink-0">
         <Link href={`/projects/${projectId}/test-cases`}>
           <Button
-            variant="subtle"
+            variant="cta"
             size="xs"
-            className={cn(isOnRoot ? 'text-[var(--foreground)]' : 'text-[var(--muted-foreground)]')}
+            className={cn(!isOnRoot && 'opacity-80 hover:opacity-100')}
           >
             Manage TCs
           </Button>
