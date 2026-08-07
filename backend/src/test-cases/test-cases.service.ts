@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException, Optional, Inject, Logger } from '@nestjs/common';
+import { Injectable, NotFoundException, BadRequestException, Optional, Inject, Logger } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, DataSource, EntityManager, In, Not } from 'typeorm';
 import { TestCase } from './test-case.entity';
@@ -10,6 +10,7 @@ import { ProjectMember } from '../users/project-member.entity';
 import { User } from '../users/user.entity';
 import { CreateTestCaseDto } from './dto/create-test-case.dto';
 import { UpdateTestCaseDto } from './dto/update-test-case.dto';
+import { DuplicateTestCaseDto } from './dto/duplicate-test-case.dto';
 import { TestCaseQueryDto } from './dto/test-case-query.dto';
 import { EmbeddingService, SimilarTestCase } from '../embedding/embedding.service';
 import { SemanticSearchService } from '../embedding/semantic-search.service';
@@ -49,6 +50,7 @@ function snapshotTestCase(tc: TestCase): Record<string, any> {
   return {
     title: tc.title,
     content: tc.content,
+    description: tc.description ?? null,
     status: tc.status,
     priority: tc.priority,
     automationTestCoverage: tc.automationTestCoverage,
@@ -273,6 +275,7 @@ export class TestCasesService {
       const tc = em.create(TestCase, {
         title: dto.title,
         content: dto.content || '',
+        description: dto.description ?? null,
         status: dto.status as any || 'draft',
         priority: dto.priority as any || 'medium',
         automationTestCoverage: dto.automationTestCoverage as any || 'manual',
@@ -305,6 +308,30 @@ export class TestCasesService {
     }
     this.auditLog?.log('TestCase', result.id, result.projectId, 'created', actor, { after: snapshotTestCase(result) });
     return result;
+  }
+
+  /**
+   * Copies a test case into its own folder under a caller-chosen title.
+   * Everything except identity (id/refId) travels with the copy; a fresh
+   * refId is claimed by the create path.
+   */
+  async duplicate(id: number, dto: DuplicateTestCaseDto, actor: AuditActor = { id: null, sub: null }): Promise<TestCase> {
+    const source = await this.findOne(id);
+    if (source.isEmbedded) {
+      throw new BadRequestException('Embedded scenarios cannot be duplicated');
+    }
+
+    const payload: CreateTestCaseDto = {
+      title: dto.title,
+      content: source.content,
+      description: source.description ?? undefined,
+      status: source.status,
+      priority: source.priority,
+      automationTestCoverage: source.automationTestCoverage,
+      metadata: source.metadata?.map((m) => ({ key: m.key, value: m.value })) ?? [],
+      tagIds: source.tags?.map((t) => t.id) ?? [],
+    };
+    return this.createTestCase(source.projectId, source.folderId, false, payload, actor);
   }
 
   async update(id: number, dto: UpdateTestCaseDto, actor: AuditActor = { id: null, sub: null }): Promise<TestCase> {

@@ -277,6 +277,84 @@ it('does not touch title when content has no scenario', async () => {
     });
   });
 
+  describe('Description auto-fill from Gherkin comments', () => {
+    function descriptionInput() {
+      return screen.getByPlaceholderText(/What does this test case cover/) as HTMLTextAreaElement;
+    }
+
+    it('auto-fills from comments directly above the first scenario', async () => {
+      render(<TestCaseForm projectId={1} />);
+      await waitFor(() => expect(screen.getByTestId('gherkin-editor')).toBeTruthy());
+
+      fireEvent.change(screen.getByTestId('gherkin-editor'), {
+        target: { value: '# Covers the login flow\n# for registered users\nScenario: login\n  Given a user' },
+      });
+
+      await waitFor(() =>
+        expect(descriptionInput().value).toBe('Covers the login flow\nfor registered users'),
+      );
+    });
+
+    it('does not overwrite a manually edited description', async () => {
+      render(<TestCaseForm projectId={1} />);
+      await waitFor(() => expect(screen.getByTestId('gherkin-editor')).toBeTruthy());
+
+      fireEvent.change(screen.getByTestId('gherkin-editor'), {
+        target: { value: '# first comment\nScenario: login\n  Given a' },
+      });
+      await waitFor(() => expect(descriptionInput().value).toBe('first comment'));
+
+      fireEvent.change(descriptionInput(), { target: { value: 'My own words' } });
+
+      fireEvent.change(screen.getByTestId('gherkin-editor'), {
+        target: { value: '# rewritten comment\nScenario: login\n  Given a' },
+      });
+
+      await new Promise((r) => setTimeout(r, 50));
+      expect(descriptionInput().value).toBe('My own words');
+    });
+
+    it('does not auto-fill on the Edit page', async () => {
+      const existing = {
+        id: 7,
+        title: 'Existing title',
+        description: 'Saved description',
+        content: 'Scenario: name\n  Given x',
+        status: 'active',
+        priority: 'medium',
+        folderId: 1,
+        folder: { id: 1, testSuiteId: 1 } as any,
+        metadata: [],
+        tags: [],
+        automationTestCoverage: 'manual',
+      } as any;
+      render(<TestCaseForm projectId={1} testCase={existing} />);
+      await waitFor(() => expect(screen.getByTestId('gherkin-editor')).toBeTruthy());
+
+      fireEvent.change(screen.getByTestId('gherkin-editor'), {
+        target: { value: '# new comment\nScenario: name\n  Given x' },
+      });
+
+      await new Promise((r) => setTimeout(r, 50));
+      expect(descriptionInput().value).toBe('Saved description');
+    });
+
+    it('includes the description in the create payload', async () => {
+      render(<TestCaseForm projectId={1} initialFolderId={1} />);
+      await waitFor(() => expect(screen.getByTestId('gherkin-editor')).toBeTruthy());
+
+      fireEvent.change(screen.getByPlaceholderText('Describe the test case...'), {
+        target: { value: 'Login works' },
+      });
+      fireEvent.change(descriptionInput(), { target: { value: 'Covers login' } });
+      fireEvent.click(screen.getByRole('button', { name: 'Create Test Case' }));
+
+      await waitFor(() =>
+        expect(mockCreate).toHaveBeenCalledWith(1, expect.objectContaining({ description: 'Covers login' })),
+      );
+    });
+  });
+
   describe('Examples column rename', () => {
     function editor(): HTMLTextAreaElement {
       return screen.getByTestId('gherkin-editor') as HTMLTextAreaElement;

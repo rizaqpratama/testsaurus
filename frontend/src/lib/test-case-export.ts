@@ -17,6 +17,7 @@ function toRow(tc: TestCase) {
   return {
     id: refIdOf(tc),
     title: tc.title,
+    description: tc.description ?? '',
     // Raw Examples rows; empty for plain scenarios. Kept as authored — an
     // export that rewrites the table is an export nobody can trust.
     dataTable: extractExamplesTables(tc.content ?? ''),
@@ -40,6 +41,7 @@ function csvField(value: string): string {
 const CSV_HEADER = [
   'ID',
   'Title',
+  'Description',
   'Data Table',
   'Priority',
   'Coverage',
@@ -54,6 +56,7 @@ export function testCasesToCsv(tcs: TestCase[]): string {
     [
       r.id,
       r.title,
+      r.description,
       r.dataTable,
       r.priority,
       r.coverage,
@@ -80,6 +83,7 @@ export function testCasesToYaml(tcs: TestCase[]): string {
     const lines = [
       `- id: ${y(r.id)}`,
       `  title: ${y(r.title)}`,
+      `  description: ${y(r.description)}`,
       `  dataTable: ${y(r.dataTable)}`,
       `  priority: ${y(r.priority)}`,
       `  coverage: ${y(r.coverage)}`,

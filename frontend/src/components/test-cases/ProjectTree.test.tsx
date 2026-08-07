@@ -764,11 +764,8 @@ describe('ProjectTree', () => {
     });
   });
 
-  it('notifies onCountsChanged with updated counts when a test case is deleted', async () => {
+  it('renders no per-row delete button — only the split-view opener', async () => {
     mockListByFolder.mockResolvedValue({ data: [mockTestCase] });
-    mockDelete.mockResolvedValue(undefined);
-    mockGetTestCaseCounts.mockResolvedValue({ data: { 1: 0 } });
-    const onCountsChanged = vi.fn();
 
     render(
       <ProjectTree
@@ -776,19 +773,14 @@ describe('ProjectTree', () => {
         counts={{ 1: 1 }}
         projectId={1}
         onRefresh={mockOnRefresh}
-        onCountsChanged={onCountsChanged}
       />,
     );
 
     await waitFor(() => expect(screen.getByText('Login Test')).toBeTruthy());
-    // Initial seed from the `counts` prop is pushed up immediately.
-    expect(onCountsChanged).toHaveBeenCalledWith({ 1: 1 });
 
-    fireEvent.click(screen.getByTitle('Delete test case'));
-    fireEvent.click(screen.getByTestId('confirm-dialog-confirm'));
-
-    await waitFor(() => expect(mockDelete).toHaveBeenCalledWith(1));
-    // After the test-case-only delete, the hook's refreshed counts must reach the page callback too.
-    await waitFor(() => expect(onCountsChanged).toHaveBeenCalledWith({ 1: 0 }));
+    // The hover delete sat right next to the split-view button and invited
+    // misclicks; deleting now goes through bulk selection or the full page.
+    expect(screen.queryByTitle('Delete test case')).toBeNull();
+    expect(screen.getByTitle('Open in split view')).toBeTruthy();
   });
 });

@@ -35,6 +35,13 @@ export class CreateTestCaseDto {
   content?: string;
 
   /**
+   * @example "Covers the happy-path login flow for registered users"
+   */
+  @IsOptional()
+  @IsString()
+  description?: string;
+
+  /**
    * @example "active"
    */
   @IsOptional()

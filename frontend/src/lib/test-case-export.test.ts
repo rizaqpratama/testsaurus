@@ -63,11 +63,16 @@ describe('testCasesToCsv', () => {
   it('emits the columns in the agreed order', () => {
     const csv = testCasesToCsv([baseTc()]);
     expect(csv.split('\n')[0]).toBe(
-      'ID,Title,Data Table,Priority,Coverage,Status,Metadata,Labels,Created At',
+      'ID,Title,Description,Data Table,Priority,Coverage,Status,Metadata,Labels,Created At',
     );
     expect(csv.split('\n')[1]).toBe(
-      'POC-12,Login works,,high,auto,active,env=prod;team=core,smoke;auth,2024-01-15T10:00:00Z',
+      'POC-12,Login works,,,high,auto,active,env=prod;team=core,smoke;auth,2024-01-15T10:00:00Z',
     );
+  });
+
+  it('quotes multi-line descriptions into one cell', () => {
+    const csv = testCasesToCsv([baseTc({ description: 'line one\nline two' })]);
+    expect(csv).toContain('"line one\nline two"');
   });
 
   it('quotes fields containing commas and doubles inner quotes', () => {
@@ -108,5 +113,10 @@ describe('testCasesToYaml', () => {
   it('keeps the data table as one escaped scalar', () => {
     const yaml = testCasesToYaml([baseTc({ content: OUTLINE_CONTENT })]);
     expect(yaml).toContain('  dataTable: "| role  | outcome |\\n| admin | ok      |\\n| guest | denied  |"');
+  });
+
+  it('keeps a multi-line description as one escaped scalar', () => {
+    const yaml = testCasesToYaml([baseTc({ description: 'line one\nline two' })]);
+    expect(yaml).toContain('  description: "line one\\nline two"');
   });
 });

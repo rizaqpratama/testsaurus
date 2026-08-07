@@ -41,6 +41,7 @@ import { useDuplicateTitleCheck } from './hooks/useDuplicateTitleCheck';
 import {
   formatGherkin,
   extractFirstScenarioTitle,
+  extractLeadingCommentsBeforeFirstScenario,
   extractExamplesHeaders,
   diffExamplesHeaders,
   renameExampleColumn,
@@ -87,6 +88,7 @@ export default function TestCaseForm({ projectId, testCase, initialFolderId }: T
 
   const [title, setTitle] = useState(testCase?.title || '');
   const [content, setContent] = useState(testCase?.content || '');
+  const [description, setDescription] = useState(testCase?.description ?? '');
   const [status, setStatus] = useState(testCase?.status || 'draft');
   const [priority, setPriority] = useState(testCase?.priority || 'medium');
   const [automationTestCoverage, setAutomationTestCoverage] = useState(testCase?.automationTestCoverage || 'manual');
@@ -115,6 +117,11 @@ export default function TestCaseForm({ projectId, testCase, initialFolderId }: T
   // tell whether the user has manually edited it since. When `title` differs
   // from `lastAutoFilledTitleRef.current`, we leave it alone.
   const lastAutoFilledTitleRef = useRef('');
+
+  // Same contract as lastAutoFilledTitleRef, but for the description derived
+  // from the `#` comments above the first scenario. The two back off
+  // independently: editing one by hand doesn't stop the other from syncing.
+  const lastAutoFilledDescriptionRef = useRef('');
 
   // Track the previous Examples column headers so we can detect renames
   // (column at index i has a new name) and propagate the new name to every
@@ -255,6 +262,15 @@ export default function TestCaseForm({ projectId, testCase, initialFolderId }: T
     setTitle(e.target.value);
   };
 
+  useEffect(() => {
+    if (testCase) return;
+    const comments = extractLeadingCommentsBeforeFirstScenario(content);
+    if (!comments) return;
+    if (description && description !== lastAutoFilledDescriptionRef.current) return;
+    lastAutoFilledDescriptionRef.current = comments;
+    setDescription(comments);
+  }, [content, testCase, description]);
+
   // When the user renames a column in the first Examples: table of a Scenario
   // Outline, every <oldColumn> placeholder (scenario title, step lines) is
   // rewritten to <newColumn> in place via `renameExampleColumn`. Insert/delete
@@ -293,6 +309,7 @@ export default function TestCaseForm({ projectId, testCase, initialFolderId }: T
         await testCasesApi.update(testCase.id, {
           title,
           content,
+          description,
           status,
           priority,
           folderId,
@@ -305,6 +322,7 @@ export default function TestCaseForm({ projectId, testCase, initialFolderId }: T
         const res = await testCasesApi.create(folderId, {
           title,
           content,
+          description: description.trim() ? description : undefined,
           status,
           priority,
           automationTestCoverage,
@@ -360,6 +378,19 @@ export default function TestCaseForm({ projectId, testCase, initialFolderId }: T
             autoFocus
           />
           <DuplicateTitleWarning projectId={projectId} duplicates={duplicates} />
+        </div>
+
+        <div className="flex flex-col gap-1.5">
+          <label className="text-[var(--title-sm)] font-semibold leading-[1.4] text-[var(--ink)]">
+            Description <span className="font-normal text-[var(--muted-foreground)]">(optional)</span>
+          </label>
+          <textarea
+            value={description}
+            onChange={(e) => setDescription(e.target.value)}
+            placeholder="What does this test case cover? Auto-filled from # comments above the first Scenario."
+            rows={3}
+            className="w-full min-w-0 rounded-md border border-[var(--border)] bg-transparent px-3 py-1.5 text-base transition-colors outline-none placeholder:text-[var(--muted-foreground)] focus-visible:border-[var(--accent)] focus-visible:ring-2 focus-visible:ring-[var(--accent)]/30 resize-y"
+          />
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
