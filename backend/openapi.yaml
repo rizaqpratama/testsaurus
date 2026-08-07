@@ -9,6 +9,15 @@ paths:
           description: ''
       tags:
         - App
+  /api/v1/capabilities:
+    get:
+      operationId: AppController_capabilities
+      parameters: []
+      responses:
+        '200':
+          description: ''
+      tags:
+        - App
   /api/v1/users/sync:
     post:
       operationId: UsersController_syncUser
@@ -31,6 +40,21 @@ paths:
           description: ''
       tags:
         - Users
+  /api/v1/users/me/scopes:
+    get:
+      operationId: UsersController_getMyScopes
+      parameters: []
+      responses:
+        '200':
+          description: ''
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: string
+      tags:
+        - Users
   /api/v1/users/me/jira-settings:
     patch:
       operationId: UsersController_updateJiraSettings
@@ -41,6 +65,21 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/UpdateJiraSettingsDto'
+      responses:
+        '200':
+          description: ''
+      tags:
+        - Users
+  /api/v1/users/me/bamboo-settings:
+    patch:
+      operationId: UsersController_updateBambooSettings
+      parameters: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateBambooSettingsDto'
       responses:
         '200':
           description: ''
@@ -71,6 +110,21 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/UpdateCucumberSettingsDto'
+      responses:
+        '200':
+          description: ''
+      tags:
+        - Users
+  /api/v1/users/me/github-settings:
+    patch:
+      operationId: UsersController_updateGithubSettings
+      parameters: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateGithubSettingsDto'
       responses:
         '200':
           description: ''
@@ -159,12 +213,12 @@ paths:
           schema:
             type: number
         - name: entityType
-          required: true
+          required: false
           in: query
           schema:
             type: string
         - name: entityId
-          required: true
+          required: false
           in: query
           schema:
             type: number
@@ -210,12 +264,12 @@ paths:
           schema:
             type: string
         - name: parentFolderId
-          required: true
+          required: false
           in: query
           schema:
             type: string
         - name: testsaurusProjectId
-          required: true
+          required: false
           in: query
           schema:
             type: string
@@ -240,20 +294,28 @@ paths:
           schema:
             type: string
         - name: folderId
-          required: true
+          required: false
           in: query
           schema:
             type: string
         - name: search
-          required: true
+          required: false
           in: query
           schema:
             type: string
         - name: testsaurusProjectId
-          required: true
+          required: false
           in: query
           schema:
             type: string
+        - name: perPage
+          required: false
+          in: query
+          schema: {}
+        - name: page
+          required: false
+          in: query
+          schema: {}
       responses:
         '200':
           description: ''
@@ -311,6 +373,26 @@ paths:
                 $ref: '#/components/schemas/CucumberMigrationSkip'
       tags:
         - CucumberImport
+  /api/v1/projects/{projectId}/cucumber-import/sync-folders:
+    post:
+      operationId: CucumberImportController_syncFolderStructure
+      parameters:
+        - name: projectId
+          required: true
+          in: path
+          schema:
+            type: number
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SyncFolderStructureDto'
+      responses:
+        '201':
+          description: ''
+      tags:
+        - CucumberImport
   /api/v1/projects/{projectId}/cucumber-import/skips/{entityType}/{entityId}:
     delete:
       operationId: CucumberImportController_removeSkip
@@ -363,21 +445,38 @@ paths:
           required: false
           in: query
           schema:
-            type: string
-            enum:
-              - draft
-              - active
-              - deprecated
+            type: array
+            items:
+              type: string
+              enum:
+                - draft
+                - active
+                - deprecated
         - name: priority
           required: false
           in: query
           schema:
-            type: string
-            enum:
-              - low
-              - medium
-              - high
-              - critical
+            type: array
+            items:
+              type: string
+              enum:
+                - low
+                - medium
+                - high
+                - critical
+        - name: automationTestCoverage
+          required: false
+          in: query
+          schema:
+            type: array
+            items:
+              type: string
+              enum:
+                - manual
+                - auto
+                - modified
+                - skipped
+                - other
         - name: tags
           required: false
           in: query
@@ -453,21 +552,38 @@ paths:
           required: false
           in: query
           schema:
-            type: string
-            enum:
-              - draft
-              - active
-              - deprecated
+            type: array
+            items:
+              type: string
+              enum:
+                - draft
+                - active
+                - deprecated
         - name: priority
           required: false
           in: query
           schema:
-            type: string
-            enum:
-              - low
-              - medium
-              - high
-              - critical
+            type: array
+            items:
+              type: string
+              enum:
+                - low
+                - medium
+                - high
+                - critical
+        - name: automationTestCoverage
+          required: false
+          in: query
+          schema:
+            type: array
+            items:
+              type: string
+              enum:
+                - manual
+                - auto
+                - modified
+                - skipped
+                - other
         - name: tags
           required: false
           in: query
@@ -543,21 +659,38 @@ paths:
           required: false
           in: query
           schema:
-            type: string
-            enum:
-              - draft
-              - active
-              - deprecated
+            type: array
+            items:
+              type: string
+              enum:
+                - draft
+                - active
+                - deprecated
         - name: priority
           required: false
           in: query
           schema:
-            type: string
-            enum:
-              - low
-              - medium
-              - high
-              - critical
+            type: array
+            items:
+              type: string
+              enum:
+                - low
+                - medium
+                - high
+                - critical
+        - name: automationTestCoverage
+          required: false
+          in: query
+          schema:
+            type: array
+            items:
+              type: string
+              enum:
+                - manual
+                - auto
+                - modified
+                - skipped
+                - other
         - name: tags
           required: false
           in: query
@@ -648,6 +781,56 @@ paths:
                   type: string
       tags:
         - TestCases
+  /api/v1/projects/{projectId}/test-cases/metadata-keys:
+    get:
+      operationId: TestCasesController_getMetadataKeys
+      parameters:
+        - name: projectId
+          required: true
+          in: path
+          schema:
+            type: number
+      responses:
+        '200':
+          description: ''
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+      tags:
+        - TestCases
+  /api/v1/projects/{projectId}/test-cases/title-conflicts:
+    get:
+      operationId: TestCasesController_findTitleConflicts
+      parameters:
+        - name: projectId
+          required: true
+          in: path
+          schema:
+            type: number
+        - name: title
+          required: true
+          in: query
+          schema:
+            type: string
+        - name: excludeId
+          required: false
+          in: query
+          schema:
+            type: number
+      responses:
+        '200':
+          description: ''
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+      tags:
+        - TestCases
   /api/v1/projects/{projectId}/embedded-scenarios:
     get:
       operationId: TestCasesController_findEmbedded
@@ -676,21 +859,38 @@ paths:
           required: false
           in: query
           schema:
-            type: string
-            enum:
-              - draft
-              - active
-              - deprecated
+            type: array
+            items:
+              type: string
+              enum:
+                - draft
+                - active
+                - deprecated
         - name: priority
           required: false
           in: query
           schema:
-            type: string
-            enum:
-              - low
-              - medium
-              - high
-              - critical
+            type: array
+            items:
+              type: string
+              enum:
+                - low
+                - medium
+                - high
+                - critical
+        - name: automationTestCoverage
+          required: false
+          in: query
+          schema:
+            type: array
+            items:
+              type: string
+              enum:
+                - manual
+                - auto
+                - modified
+                - skipped
+                - other
         - name: tags
           required: false
           in: query
@@ -779,6 +979,20 @@ paths:
                 type: array
                 items:
                   type: object
+      tags:
+        - TestCases
+  /api/v1/projects/{projectId}/test-cases/sync-ref-ids:
+    post:
+      operationId: TestCasesController_syncRefIds
+      parameters:
+        - name: projectId
+          required: true
+          in: path
+          schema:
+            type: number
+      responses:
+        '201':
+          description: ''
       tags:
         - TestCases
   /api/v1/test-cases/{id}/similar:
@@ -963,6 +1177,461 @@ paths:
                 $ref: '#/components/schemas/TestCase'
       tags:
         - TestCases
+  /api/v1/projects/{projectId}/test-suites:
+    get:
+      operationId: TestSuitesController_findAll
+      parameters:
+        - name: projectId
+          required: true
+          in: path
+          schema:
+            type: number
+      responses:
+        '200':
+          description: ''
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/TestSuite'
+      tags:
+        - TestSuites
+    post:
+      operationId: TestSuitesController_create
+      parameters:
+        - name: projectId
+          required: true
+          in: path
+          schema:
+            type: number
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateTestSuiteDto'
+      responses:
+        '201':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TestSuite'
+      tags:
+        - TestSuites
+  /api/v1/projects/{projectId}/test-suites/{id}:
+    get:
+      operationId: TestSuitesController_findOne
+      parameters:
+        - name: projectId
+          required: true
+          in: path
+          schema:
+            type: number
+        - name: id
+          required: true
+          in: path
+          schema:
+            type: number
+      responses:
+        '200':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TestSuite'
+      tags:
+        - TestSuites
+    patch:
+      operationId: TestSuitesController_update
+      parameters:
+        - name: projectId
+          required: true
+          in: path
+          schema:
+            type: number
+        - name: id
+          required: true
+          in: path
+          schema:
+            type: number
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateTestSuiteDto'
+      responses:
+        '200':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TestSuite'
+      tags:
+        - TestSuites
+    delete:
+      operationId: TestSuitesController_remove
+      parameters:
+        - name: projectId
+          required: true
+          in: path
+          schema:
+            type: number
+        - name: id
+          required: true
+          in: path
+          schema:
+            type: number
+      responses:
+        '204':
+          description: ''
+      tags:
+        - TestSuites
+  /api/v1/projects/{projectId}/test-suites/{id}/workflows:
+    get:
+      operationId: TestSuitesController_listWorkflows
+      parameters:
+        - name: projectId
+          required: true
+          in: path
+          schema:
+            type: number
+        - name: id
+          required: true
+          in: path
+          schema:
+            type: number
+      responses:
+        '200':
+          description: ''
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/TestSuiteWorkflow'
+      tags:
+        - TestSuites
+    post:
+      operationId: TestSuitesController_createWorkflow
+      parameters:
+        - name: projectId
+          required: true
+          in: path
+          schema:
+            type: number
+        - name: id
+          required: true
+          in: path
+          schema:
+            type: number
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpsertTestSuiteWorkflowDto'
+      responses:
+        '201':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TestSuiteWorkflow'
+      tags:
+        - TestSuites
+  /api/v1/projects/{projectId}/test-suites/{id}/workflows/{workflowId}:
+    patch:
+      operationId: TestSuitesController_updateWorkflow
+      parameters:
+        - name: projectId
+          required: true
+          in: path
+          schema:
+            type: number
+        - name: id
+          required: true
+          in: path
+          schema:
+            type: number
+        - name: workflowId
+          required: true
+          in: path
+          schema:
+            type: number
+      responses:
+        '200':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TestSuiteWorkflow'
+      tags:
+        - TestSuites
+    delete:
+      operationId: TestSuitesController_removeWorkflow
+      parameters:
+        - name: projectId
+          required: true
+          in: path
+          schema:
+            type: number
+        - name: id
+          required: true
+          in: path
+          schema:
+            type: number
+        - name: workflowId
+          required: true
+          in: path
+          schema:
+            type: number
+      responses:
+        '204':
+          description: ''
+      tags:
+        - TestSuites
+  /api/v1/projects/{projectId}/test-suites/{id}/bamboo-plans:
+    get:
+      operationId: TestSuitesController_listBambooPlans
+      parameters:
+        - name: projectId
+          required: true
+          in: path
+          schema:
+            type: number
+        - name: id
+          required: true
+          in: path
+          schema:
+            type: number
+      responses:
+        '200':
+          description: ''
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/TestSuiteBambooPlan'
+      tags:
+        - TestSuites
+    post:
+      operationId: TestSuitesController_createBambooPlan
+      parameters:
+        - name: projectId
+          required: true
+          in: path
+          schema:
+            type: number
+        - name: id
+          required: true
+          in: path
+          schema:
+            type: number
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpsertTestSuiteBambooPlanDto'
+      responses:
+        '201':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TestSuiteBambooPlan'
+      tags:
+        - TestSuites
+  /api/v1/projects/{projectId}/test-suites/{id}/bamboo-plans/{planId}:
+    patch:
+      operationId: TestSuitesController_updateBambooPlan
+      parameters:
+        - name: projectId
+          required: true
+          in: path
+          schema:
+            type: number
+        - name: id
+          required: true
+          in: path
+          schema:
+            type: number
+        - name: planId
+          required: true
+          in: path
+          schema:
+            type: number
+      responses:
+        '200':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TestSuiteBambooPlan'
+      tags:
+        - TestSuites
+    delete:
+      operationId: TestSuitesController_removeBambooPlan
+      parameters:
+        - name: projectId
+          required: true
+          in: path
+          schema:
+            type: number
+        - name: id
+          required: true
+          in: path
+          schema:
+            type: number
+        - name: planId
+          required: true
+          in: path
+          schema:
+            type: number
+      responses:
+        '204':
+          description: ''
+      tags:
+        - TestSuites
+  /api/v1/projects/{projectId}/folders:
+    get:
+      operationId: FoldersController_findTree
+      parameters:
+        - name: projectId
+          required: true
+          in: path
+          schema:
+            type: number
+        - name: testSuiteId
+          required: false
+          in: query
+          schema:
+            type: string
+      responses:
+        '200':
+          description: ''
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+      tags:
+        - Folders
+    post:
+      operationId: FoldersController_create
+      parameters:
+        - name: projectId
+          required: true
+          in: path
+          schema:
+            type: number
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateFolderDto'
+      responses:
+        '201':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Folder'
+      tags:
+        - Folders
+  /api/v1/projects/{projectId}/folders/test-case-counts:
+    get:
+      operationId: FoldersController_getTestCaseCounts
+      parameters:
+        - name: projectId
+          required: true
+          in: path
+          schema:
+            type: number
+      responses:
+        '200':
+          description: ''
+          content:
+            application/json:
+              schema:
+                type: object
+      tags:
+        - Folders
+  /api/v1/projects/{projectId}/folders/{id}:
+    get:
+      operationId: FoldersController_findOne
+      parameters:
+        - name: projectId
+          required: true
+          in: path
+          schema:
+            type: number
+        - name: id
+          required: true
+          in: path
+          schema:
+            type: number
+      responses:
+        '200':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Folder'
+      tags:
+        - Folders
+    patch:
+      operationId: FoldersController_update
+      parameters:
+        - name: projectId
+          required: true
+          in: path
+          schema:
+            type: number
+        - name: id
+          required: true
+          in: path
+          schema:
+            type: number
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateFolderDto'
+      responses:
+        '200':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Folder'
+      tags:
+        - Folders
+    delete:
+      operationId: FoldersController_remove
+      parameters:
+        - name: projectId
+          required: true
+          in: path
+          schema:
+            type: number
+        - name: id
+          required: true
+          in: path
+          schema:
+            type: number
+      responses:
+        '204':
+          description: ''
+      tags:
+        - Folders
   /api/v1/schedules:
     get:
       operationId: SchedulerController_listGlobal
@@ -1209,6 +1878,647 @@ paths:
                   $ref: '#/components/schemas/ScheduleExecution'
       tags:
         - Scheduler
+  /api/v1/projects/{projectId}/test-run-archival-policies:
+    get:
+      operationId: TestRunArchivalController_list
+      parameters:
+        - name: projectId
+          required: true
+          in: path
+          schema:
+            type: number
+      responses:
+        '200':
+          description: ''
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+      tags:
+        - TestRunArchival
+    post:
+      operationId: TestRunArchivalController_create
+      parameters:
+        - name: projectId
+          required: true
+          in: path
+          schema:
+            type: number
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateTestRunArchivalPolicyDto'
+      responses:
+        '201':
+          description: ''
+          content:
+            application/json:
+              schema:
+                type: object
+      tags:
+        - TestRunArchival
+  /api/v1/projects/{projectId}/test-run-archival-policies/{id}:
+    patch:
+      operationId: TestRunArchivalController_update
+      parameters:
+        - name: projectId
+          required: true
+          in: path
+          schema:
+            type: number
+        - name: id
+          required: true
+          in: path
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateTestRunArchivalPolicyDto'
+      responses:
+        '200':
+          description: ''
+          content:
+            application/json:
+              schema:
+                type: object
+      tags:
+        - TestRunArchival
+    delete:
+      operationId: TestRunArchivalController_remove
+      parameters:
+        - name: projectId
+          required: true
+          in: path
+          schema:
+            type: number
+        - name: id
+          required: true
+          in: path
+          schema:
+            type: string
+      responses:
+        '200':
+          description: ''
+      tags:
+        - TestRunArchival
+  /api/v1/projects/{projectId}/test-run-archival-policies/{id}/trigger:
+    post:
+      operationId: TestRunArchivalController_trigger
+      parameters:
+        - name: projectId
+          required: true
+          in: path
+          schema:
+            type: number
+        - name: id
+          required: true
+          in: path
+          schema:
+            type: string
+      responses:
+        '201':
+          description: ''
+          content:
+            application/json:
+              schema:
+                type: object
+      tags:
+        - TestRunArchival
+  /api/v1/projects/{projectId}/test-run-archival-policies/{id}/executions:
+    get:
+      operationId: TestRunArchivalController_executions
+      parameters:
+        - name: projectId
+          required: true
+          in: path
+          schema:
+            type: number
+        - name: id
+          required: true
+          in: path
+          schema:
+            type: string
+      responses:
+        '200':
+          description: ''
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+      tags:
+        - TestRunArchival
+  /api/v1/projects/{projectId}/test-runs:
+    get:
+      operationId: TestRunsController_findByProject
+      parameters:
+        - name: projectId
+          required: true
+          in: path
+          schema:
+            type: number
+        - name: testSuiteId
+          required: false
+          in: query
+          schema:
+            type: number
+        - name: status
+          required: false
+          in: query
+          schema:
+            type: string
+            enum:
+              - not_started
+              - in_progress
+              - completed
+              - created
+              - pending
+              - running
+              - ingesting
+              - partial
+              - timed_out
+              - failed
+        - name: executionMode
+          required: false
+          in: query
+          schema:
+            type: string
+            enum:
+              - manual
+              - automated
+        - name: branch
+          required: false
+          in: query
+          schema:
+            type: string
+        - name: from
+          required: false
+          in: query
+          schema:
+            type: string
+        - name: to
+          required: false
+          in: query
+          schema:
+            type: string
+        - name: page
+          required: false
+          in: query
+          schema:
+            minimum: 1
+            default: 1
+            type: number
+        - name: limit
+          required: false
+          in: query
+          schema:
+            minimum: 1
+            default: 20
+            type: number
+        - name: q
+          required: false
+          in: query
+          schema:
+            type: string
+      responses:
+        '200':
+          description: ''
+      tags:
+        - TestRuns
+    post:
+      operationId: TestRunsController_create
+      parameters:
+        - name: projectId
+          required: true
+          in: path
+          schema:
+            type: number
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateTestRunDto'
+      responses:
+        '201':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TestRun'
+      tags:
+        - TestRuns
+  /api/v1/test-cases/{id}/test-runs:
+    get:
+      operationId: TestRunsController_findByTestCase
+      parameters:
+        - name: id
+          required: true
+          in: path
+          schema:
+            type: number
+      responses:
+        '200':
+          description: ''
+      tags:
+        - TestRuns
+  /api/v1/test-runs/{id}:
+    get:
+      operationId: TestRunsController_findOne
+      parameters:
+        - name: id
+          required: true
+          in: path
+          schema:
+            type: number
+      responses:
+        '200':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TestRun'
+      tags:
+        - TestRuns
+    patch:
+      operationId: TestRunsController_update
+      parameters:
+        - name: id
+          required: true
+          in: path
+          schema:
+            type: number
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateTestRunDto'
+      responses:
+        '200':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TestRun'
+      tags:
+        - TestRuns
+    delete:
+      operationId: TestRunsController_remove
+      parameters:
+        - name: id
+          required: true
+          in: path
+          schema:
+            type: number
+      responses:
+        '204':
+          description: ''
+      tags:
+        - TestRuns
+  /api/v1/test-runs/{id}/test-case-list:
+    get:
+      operationId: TestRunsController_findTestCaseList
+      parameters:
+        - name: id
+          required: true
+          in: path
+          schema:
+            type: number
+      responses:
+        '200':
+          description: ''
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: string
+      tags:
+        - TestRuns
+  /api/v1/test-runs/{id}/github/dispatch:
+    post:
+      operationId: TestRunsController_dispatchToGithub
+      parameters:
+        - name: id
+          required: true
+          in: path
+          schema:
+            type: number
+      responses:
+        '201':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TestRun'
+      tags:
+        - TestRuns
+  /api/v1/test-runs/{id}/bamboo/run-new:
+    post:
+      operationId: TestRunsController_runNewBambooBuild
+      parameters:
+        - name: id
+          required: true
+          in: path
+          schema:
+            type: number
+      responses:
+        '201':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TestRun'
+      tags:
+        - TestRuns
+  /api/v1/test-runs/{id}/bamboo/rerun:
+    post:
+      operationId: TestRunsController_rerunBambooBuild
+      parameters:
+        - name: id
+          required: true
+          in: path
+          schema:
+            type: number
+      responses:
+        '201':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TestRun'
+      tags:
+        - TestRuns
+  /api/v1/test-runs/{id}/sync-snapshots:
+    post:
+      operationId: TestRunsController_syncSnapshots
+      parameters:
+        - name: id
+          required: true
+          in: path
+          schema:
+            type: number
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SyncTestRunSnapshotsDto'
+      responses:
+        '201':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TestRun'
+      tags:
+        - TestRuns
+  /api/v1/runs/ingest:
+    post:
+      operationId: TestRunsController_ingest
+      parameters: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/IngestTestRunResultsDto'
+      responses:
+        '201':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TestRun'
+      tags:
+        - TestRuns
+  /api/v1/runs/ingest/bamboo:
+    post:
+      operationId: TestRunsController_ingestBamboo
+      parameters: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/IngestBambooResultsDto'
+      responses:
+        '201':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TestRun'
+      tags:
+        - TestRuns
+  /api/v1/test-run-items/{id}:
+    patch:
+      operationId: TestRunsController_updateItem
+      parameters:
+        - name: id
+          required: true
+          in: path
+          schema:
+            type: number
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateTestRunItemDto'
+      responses:
+        '200':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TestRunItem'
+      tags:
+        - TestRuns
+    delete:
+      operationId: TestRunsController_removeItem
+      parameters:
+        - name: id
+          required: true
+          in: path
+          schema:
+            type: number
+      responses:
+        '204':
+          description: ''
+      tags:
+        - TestRuns
+  /api/v1/runs/{runId}/items/{itemId}:
+    patch:
+      operationId: TestRunsController_updateRunItem
+      parameters:
+        - name: runId
+          required: true
+          in: path
+          schema:
+            type: number
+        - name: itemId
+          required: true
+          in: path
+          schema:
+            type: number
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateTestRunItemDto'
+      responses:
+        '200':
+          description: ''
+          content:
+            application/json:
+              schema:
+                type: object
+      tags:
+        - TestRuns
+  /api/v1/test-runs/{id}/items:
+    post:
+      operationId: TestRunsController_addItems
+      parameters:
+        - name: id
+          required: true
+          in: path
+          schema:
+            type: number
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AddTestRunItemsDto'
+      responses:
+        '201':
+          description: ''
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/TestRunItem'
+      tags:
+        - TestRuns
+  /api/v1/test-run-items/{id}/artifacts:
+    post:
+      operationId: TestRunsController_uploadArtifact
+      parameters:
+        - name: id
+          required: true
+          in: path
+          schema:
+            type: number
+      responses:
+        '201':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TestRunArtifact'
+      tags:
+        - TestRuns
+  /api/v1/test-run-items/{id}/jira-comment:
+    post:
+      operationId: TestRunsController_postJiraComment
+      parameters:
+        - name: id
+          required: true
+          in: path
+          schema:
+            type: number
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PostJiraCommentDto'
+      responses:
+        '201':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TestRunItem'
+      tags:
+        - TestRuns
+  /api/v1/test-run-artifacts/{id}:
+    delete:
+      operationId: TestRunsController_deleteArtifact
+      parameters:
+        - name: id
+          required: true
+          in: path
+          schema:
+            type: number
+      responses:
+        '204':
+          description: ''
+      tags:
+        - TestRuns
+  /api/v1/test-runs/debug/backfill-snapshot-steps-list:
+    post:
+      operationId: TestRunsController_backfillSnapshotStepsList
+      parameters: []
+      responses:
+        '201':
+          description: ''
+      tags:
+        - TestRuns
+  /uploads/{key}:
+    get:
+      operationId: TestRunsController_serveFile
+      parameters: []
+      responses:
+        '200':
+          description: ''
+      tags:
+        - TestRuns
+  /api/v1/projects/{projectId}/github/repos:
+    get:
+      operationId: GithubController_listRepos
+      parameters:
+        - name: projectId
+          required: true
+          in: path
+          schema:
+            type: number
+      responses:
+        '200':
+          description: ''
+      tags:
+        - Github
+  /api/v1/projects/{projectId}/github/workflows:
+    get:
+      operationId: GithubController_listWorkflows
+      parameters:
+        - name: projectId
+          required: true
+          in: path
+          schema:
+            type: number
+        - name: repoName
+          required: true
+          in: query
+          schema:
+            type: string
+      responses:
+        '200':
+          description: ''
+      tags:
+        - Github
   /api/v1/projects/{projectId}/backups:
     get:
       operationId: ProjectBackupsController_list
@@ -1596,34 +2906,6 @@ paths:
                 type: object
       tags:
         - AiGeneration
-  /api/v1/projects/{projectId}/ai/generate:
-    post:
-      operationId: AiGenerationController_generate
-      parameters:
-        - name: projectId
-          required: true
-          in: path
-          schema:
-            type: number
-      responses:
-        '201':
-          description: ''
-      tags:
-        - AiGeneration
-  /api/v1/projects/{projectId}/ai/generate-from-jira:
-    post:
-      operationId: AiGenerationController_generateFromJira
-      parameters:
-        - name: projectId
-          required: true
-          in: path
-          schema:
-            type: number
-      responses:
-        '201':
-          description: ''
-      tags:
-        - AiGeneration
   /api/v1/projects/{projectId}/ai/generate-profile-suggestion:
     post:
       operationId: AiGenerationController_generateProfileSuggestion
@@ -1642,123 +2924,6 @@ paths:
                 type: string
       tags:
         - AiGeneration
-  /api/v1/projects/{projectId}/folders:
-    get:
-      operationId: FoldersController_findTree
-      parameters:
-        - name: projectId
-          required: true
-          in: path
-          schema:
-            type: number
-        - name: testSuiteId
-          required: true
-          in: query
-          schema:
-            type: string
-      responses:
-        '200':
-          description: ''
-          content:
-            application/json:
-              schema:
-                type: array
-                items:
-                  type: object
-      tags:
-        - Folders
-    post:
-      operationId: FoldersController_create
-      parameters:
-        - name: projectId
-          required: true
-          in: path
-          schema:
-            type: number
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/CreateFolderDto'
-      responses:
-        '201':
-          description: ''
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Folder'
-      tags:
-        - Folders
-  /api/v1/projects/{projectId}/folders/{id}:
-    get:
-      operationId: FoldersController_findOne
-      parameters:
-        - name: projectId
-          required: true
-          in: path
-          schema:
-            type: number
-        - name: id
-          required: true
-          in: path
-          schema:
-            type: number
-      responses:
-        '200':
-          description: ''
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Folder'
-      tags:
-        - Folders
-    patch:
-      operationId: FoldersController_update
-      parameters:
-        - name: projectId
-          required: true
-          in: path
-          schema:
-            type: number
-        - name: id
-          required: true
-          in: path
-          schema:
-            type: number
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/UpdateFolderDto'
-      responses:
-        '200':
-          description: ''
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Folder'
-      tags:
-        - Folders
-    delete:
-      operationId: FoldersController_remove
-      parameters:
-        - name: projectId
-          required: true
-          in: path
-          schema:
-            type: number
-        - name: id
-          required: true
-          in: path
-          schema:
-            type: number
-      responses:
-        '204':
-          description: ''
-      tags:
-        - Folders
   /api/v1/ai/llm-model-cards:
     get:
       operationId: LlmModelCardsCatalogController_listCatalog
@@ -1856,7 +3021,11 @@ paths:
         '403':
           description: Forbidden - insufficient scope
       security:
+        - api-key: []
         - bearer: []
+        - oauth2:
+            - AI_CHAT
+            - READ_TEST_CASES
       summary: Create a new AI chat session
       tags:
         - AI Chat
@@ -1877,8 +3046,52 @@ paths:
         '403':
           description: Forbidden - insufficient scope
       security:
+        - api-key: []
         - bearer: []
+        - oauth2:
+            - AI_CHAT
+            - READ_TEST_CASES
       summary: List all AI chat sessions for a project
+      tags:
+        - AI Chat
+  /api/v1/projects/{projectId}/ai/generate-from-jira-subgraph:
+    post:
+      operationId: AiChatController_generateFromJiraSubgraph
+      parameters:
+        - name: projectId
+          required: true
+          in: path
+          description: Project ID
+          schema:
+            type: number
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                ticketId:
+                  type: string
+                  description: Jira ticket ID (e.g., PROJ-123)
+                folderId:
+                  type: number
+                  description: Optional target folder ID
+                profileId:
+                  type: number
+                  description: Optional generation profile ID
+              required:
+                - ticketId
+      responses:
+        '201':
+          description: Generated proposals and quality payload
+      security:
+        - api-key: []
+        - bearer: []
+        - oauth2:
+            - AI_CHAT
+            - WRITE_TEST_CASES
+      summary: Generate test case proposals from Jira using chat Jira subgraph (non-SSE)
       tags:
         - AI Chat
   /api/v1/ai/sessions/{id}:
@@ -1901,7 +3114,11 @@ paths:
         '404':
           description: Session not found
       security:
+        - api-key: []
         - bearer: []
+        - oauth2:
+            - AI_CHAT
+            - READ_TEST_CASES
       summary: Get a specific AI chat session
       tags:
         - AI Chat
@@ -1930,7 +3147,11 @@ paths:
         '404':
           description: Session not found
       security:
+        - api-key: []
         - bearer: []
+        - oauth2:
+            - AI_CHAT
+            - READ_TEST_CASES
       summary: Update an AI chat session (rename, archive, etc.)
       tags:
         - AI Chat
@@ -1953,7 +3174,11 @@ paths:
         '404':
           description: Session not found
       security:
+        - api-key: []
         - bearer: []
+        - oauth2:
+            - AI_CHAT
+            - READ_TEST_CASES
       summary: Delete an AI chat session
       tags:
         - AI Chat
@@ -1998,7 +3223,11 @@ paths:
         '404':
           description: Session not found
       security:
+        - api-key: []
         - bearer: []
+        - oauth2:
+            - AI_CHAT
+            - READ_TEST_CASES
       summary: Send a message and stream the AI response (SSE)
       tags:
         - AI Chat
@@ -2037,7 +3266,11 @@ paths:
         '404':
           description: Message not found
       security:
+        - api-key: []
         - bearer: []
+        - oauth2:
+            - AI_CHAT
+            - READ_TEST_CASES
       summary: Submit feedback on an AI message (thumbs up/down)
       tags:
         - AI Chat
@@ -2054,12 +3287,6 @@ paths:
       responses:
         '200':
           description: Message regenerated successfully
-        '201':
-          description: ''
-          content:
-            application/json:
-              schema:
-                type: object
         '401':
           description: Unauthorized
         '403':
@@ -2067,7 +3294,11 @@ paths:
         '404':
           description: Message not found
       security:
+        - api-key: []
         - bearer: []
+        - oauth2:
+            - AI_CHAT
+            - READ_TEST_CASES
       summary: Regenerate an AI message response
       tags:
         - AI Chat
@@ -2106,8 +3337,111 @@ paths:
         '404':
           description: Session not found
       security:
+        - api-key: []
         - bearer: []
+        - oauth2:
+            - AI_CHAT
+            - READ_TEST_CASES
       summary: Resume a paused session after human approval/rejection (SSE)
+      tags:
+        - AI Chat
+  /api/v1/ai/sessions/{id}/context-files:
+    get:
+      operationId: AiChatController_listContextFiles
+      parameters:
+        - name: id
+          required: true
+          in: path
+          schema:
+            type: number
+      responses:
+        '200':
+          description: ''
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/AiChatContextFile'
+      security:
+        - api-key: []
+        - bearer: []
+        - oauth2:
+            - AI_CHAT
+            - READ_TEST_CASES
+      tags:
+        - AI Chat
+    post:
+      operationId: AiChatController_uploadContextFile
+      parameters:
+        - name: id
+          required: true
+          in: path
+          schema:
+            type: number
+      responses:
+        '201':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AiChatContextFile'
+      security:
+        - api-key: []
+        - bearer: []
+        - oauth2:
+            - AI_CHAT
+            - READ_TEST_CASES
+      tags:
+        - AI Chat
+  /api/v1/ai/sessions/{id}/context-files/{fileId}/promote:
+    post:
+      operationId: AiChatController_promoteContextFile
+      parameters:
+        - name: id
+          required: true
+          in: path
+          schema:
+            type: number
+        - name: fileId
+          required: true
+          in: path
+          schema:
+            type: number
+      responses:
+        '201':
+          description: ''
+      security:
+        - api-key: []
+        - bearer: []
+        - oauth2:
+            - AI_CHAT
+            - WRITE_TEST_CASES
+      tags:
+        - AI Chat
+  /api/v1/ai/sessions/{id}/context-files/{fileId}:
+    delete:
+      operationId: AiChatController_deleteContextFile
+      parameters:
+        - name: id
+          required: true
+          in: path
+          schema:
+            type: number
+        - name: fileId
+          required: true
+          in: path
+          schema:
+            type: number
+      responses:
+        '204':
+          description: ''
+      security:
+        - api-key: []
+        - bearer: []
+        - oauth2:
+            - AI_CHAT
+            - READ_TEST_CASES
       tags:
         - AI Chat
   /api/v1/projects:
@@ -2235,822 +3569,6 @@ paths:
           description: ''
       tags:
         - Tags
-  /api/v1/projects/{projectId}/test-runs:
-    get:
-      operationId: TestRunsController_findByProject
-      parameters:
-        - name: projectId
-          required: true
-          in: path
-          schema:
-            type: number
-        - name: testSuiteId
-          required: false
-          in: query
-          schema:
-            type: number
-        - name: status
-          required: false
-          in: query
-          schema:
-            type: string
-            enum:
-              - not_started
-              - in_progress
-              - completed
-              - created
-              - pending
-              - running
-              - ingesting
-              - partial
-              - timed_out
-              - failed
-        - name: executionMode
-          required: false
-          in: query
-          schema:
-            type: string
-            enum:
-              - manual
-              - automated
-        - name: branch
-          required: false
-          in: query
-          schema:
-            type: string
-        - name: from
-          required: false
-          in: query
-          schema:
-            type: string
-        - name: to
-          required: false
-          in: query
-          schema:
-            type: string
-        - name: page
-          required: false
-          in: query
-          schema:
-            minimum: 1
-            default: 1
-            type: number
-        - name: limit
-          required: false
-          in: query
-          schema:
-            minimum: 1
-            default: 20
-            type: number
-        - name: q
-          required: false
-          in: query
-          schema:
-            type: string
-      responses:
-        '200':
-          description: ''
-      tags:
-        - TestRuns
-    post:
-      operationId: TestRunsController_create
-      parameters:
-        - name: projectId
-          required: true
-          in: path
-          schema:
-            type: number
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/CreateTestRunDto'
-      responses:
-        '201':
-          description: ''
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/TestRun'
-      tags:
-        - TestRuns
-  /api/v1/test-cases/{id}/test-runs:
-    get:
-      operationId: TestRunsController_findByTestCase
-      parameters:
-        - name: id
-          required: true
-          in: path
-          schema:
-            type: number
-      responses:
-        '200':
-          description: ''
-      tags:
-        - TestRuns
-  /api/v1/test-runs/{id}:
-    get:
-      operationId: TestRunsController_findOne
-      parameters:
-        - name: id
-          required: true
-          in: path
-          schema:
-            type: number
-      responses:
-        '200':
-          description: ''
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/TestRun'
-      tags:
-        - TestRuns
-    patch:
-      operationId: TestRunsController_update
-      parameters:
-        - name: id
-          required: true
-          in: path
-          schema:
-            type: number
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/UpdateTestRunDto'
-      responses:
-        '200':
-          description: ''
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/TestRun'
-      tags:
-        - TestRuns
-    delete:
-      operationId: TestRunsController_remove
-      parameters:
-        - name: id
-          required: true
-          in: path
-          schema:
-            type: number
-      responses:
-        '204':
-          description: ''
-      tags:
-        - TestRuns
-  /api/v1/test-runs/{id}/github/dispatch:
-    post:
-      operationId: TestRunsController_dispatchToGithub
-      parameters:
-        - name: id
-          required: true
-          in: path
-          schema:
-            type: number
-      responses:
-        '201':
-          description: ''
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/TestRun'
-      tags:
-        - TestRuns
-  /api/v1/test-runs/{id}/sync-snapshots:
-    post:
-      operationId: TestRunsController_syncSnapshots
-      parameters:
-        - name: id
-          required: true
-          in: path
-          schema:
-            type: number
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/SyncTestRunSnapshotsDto'
-      responses:
-        '201':
-          description: ''
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/TestRun'
-      tags:
-        - TestRuns
-  /api/v1/runs/ingest:
-    post:
-      operationId: TestRunsController_ingest
-      parameters: []
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/IngestTestRunResultsDto'
-      responses:
-        '201':
-          description: ''
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/TestRun'
-      tags:
-        - TestRuns
-  /api/v1/test-run-items/{id}:
-    patch:
-      operationId: TestRunsController_updateItem
-      parameters:
-        - name: id
-          required: true
-          in: path
-          schema:
-            type: number
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/UpdateTestRunItemDto'
-      responses:
-        '200':
-          description: ''
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/TestRunItem'
-      tags:
-        - TestRuns
-    delete:
-      operationId: TestRunsController_removeItem
-      parameters:
-        - name: id
-          required: true
-          in: path
-          schema:
-            type: number
-      responses:
-        '204':
-          description: ''
-      tags:
-        - TestRuns
-  /api/v1/runs/{runId}/items/{itemId}:
-    patch:
-      operationId: TestRunsController_updateRunItem
-      parameters:
-        - name: runId
-          required: true
-          in: path
-          schema:
-            type: number
-        - name: itemId
-          required: true
-          in: path
-          schema:
-            type: number
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/UpdateTestRunItemDto'
-      responses:
-        '200':
-          description: ''
-          content:
-            application/json:
-              schema:
-                type: object
-      tags:
-        - TestRuns
-  /api/v1/test-runs/{id}/items:
-    post:
-      operationId: TestRunsController_addItems
-      parameters:
-        - name: id
-          required: true
-          in: path
-          schema:
-            type: number
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/AddTestRunItemsDto'
-      responses:
-        '201':
-          description: ''
-          content:
-            application/json:
-              schema:
-                type: array
-                items:
-                  $ref: '#/components/schemas/TestRunItem'
-      tags:
-        - TestRuns
-  /api/v1/test-run-items/{id}/artifacts:
-    post:
-      operationId: TestRunsController_uploadArtifact
-      parameters:
-        - name: id
-          required: true
-          in: path
-          schema:
-            type: number
-      responses:
-        '201':
-          description: ''
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/TestRunArtifact'
-      tags:
-        - TestRuns
-  /api/v1/test-run-items/{id}/jira-comment:
-    post:
-      operationId: TestRunsController_postJiraComment
-      parameters:
-        - name: id
-          required: true
-          in: path
-          schema:
-            type: number
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/PostJiraCommentDto'
-      responses:
-        '201':
-          description: ''
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/TestRunItem'
-      tags:
-        - TestRuns
-  /api/v1/test-run-artifacts/{id}:
-    delete:
-      operationId: TestRunsController_deleteArtifact
-      parameters:
-        - name: id
-          required: true
-          in: path
-          schema:
-            type: number
-      responses:
-        '204':
-          description: ''
-      tags:
-        - TestRuns
-  /api/v1/test-runs/debug/backfill-snapshot-steps-list:
-    post:
-      operationId: TestRunsController_backfillSnapshotStepsList
-      parameters: []
-      responses:
-        '201':
-          description: ''
-      tags:
-        - TestRuns
-  /uploads/{key}:
-    get:
-      operationId: TestRunsController_serveFile
-      parameters:
-        - name: key
-          required: true
-          in: path
-          schema:
-            type: string
-      responses:
-        '200':
-          description: ''
-      tags:
-        - TestRuns
-  /api/v1/projects/{projectId}/test-suites:
-    get:
-      operationId: TestSuitesController_findAll
-      parameters:
-        - name: projectId
-          required: true
-          in: path
-          schema:
-            type: number
-      responses:
-        '200':
-          description: ''
-          content:
-            application/json:
-              schema:
-                type: array
-                items:
-                  $ref: '#/components/schemas/TestSuite'
-      tags:
-        - TestSuites
-    post:
-      operationId: TestSuitesController_create
-      parameters:
-        - name: projectId
-          required: true
-          in: path
-          schema:
-            type: number
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/CreateTestSuiteDto'
-      responses:
-        '201':
-          description: ''
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/TestSuite'
-      tags:
-        - TestSuites
-  /api/v1/projects/{projectId}/test-suites/{id}:
-    get:
-      operationId: TestSuitesController_findOne
-      parameters:
-        - name: projectId
-          required: true
-          in: path
-          schema:
-            type: number
-        - name: id
-          required: true
-          in: path
-          schema:
-            type: number
-      responses:
-        '200':
-          description: ''
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/TestSuite'
-      tags:
-        - TestSuites
-    patch:
-      operationId: TestSuitesController_update
-      parameters:
-        - name: projectId
-          required: true
-          in: path
-          schema:
-            type: number
-        - name: id
-          required: true
-          in: path
-          schema:
-            type: number
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/UpdateTestSuiteDto'
-      responses:
-        '200':
-          description: ''
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/TestSuite'
-      tags:
-        - TestSuites
-    delete:
-      operationId: TestSuitesController_remove
-      parameters:
-        - name: projectId
-          required: true
-          in: path
-          schema:
-            type: number
-        - name: id
-          required: true
-          in: path
-          schema:
-            type: number
-      responses:
-        '204':
-          description: ''
-      tags:
-        - TestSuites
-  /api/v1/projects/{projectId}/test-suites/{id}/github/connect/start:
-    post:
-      operationId: TestSuitesController_startGithubConnect
-      parameters:
-        - name: projectId
-          required: true
-          in: path
-          schema:
-            type: number
-        - name: id
-          required: true
-          in: path
-          schema:
-            type: number
-      responses:
-        '201':
-          description: ''
-      tags:
-        - TestSuites
-  /api/v1/projects/{projectId}/test-suites/{id}/github/connect/complete:
-    post:
-      operationId: TestSuitesController_completeGithubConnect
-      parameters:
-        - name: projectId
-          required: true
-          in: path
-          schema:
-            type: number
-        - name: id
-          required: true
-          in: path
-          schema:
-            type: number
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/CompleteGithubConnectDto'
-      responses:
-        '201':
-          description: ''
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/TestSuite'
-      tags:
-        - TestSuites
-  /api/v1/projects/{projectId}/test-suites/{id}/github/validate:
-    post:
-      operationId: TestSuitesController_validateGithub
-      parameters:
-        - name: projectId
-          required: true
-          in: path
-          schema:
-            type: number
-        - name: id
-          required: true
-          in: path
-          schema:
-            type: number
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/ValidateGithubSuiteDto'
-      responses:
-        '201':
-          description: ''
-      tags:
-        - TestSuites
-  /api/v1/projects/{projectId}/test-suites/{id}/github/disconnect:
-    post:
-      operationId: TestSuitesController_disconnectGithub
-      parameters:
-        - name: projectId
-          required: true
-          in: path
-          schema:
-            type: number
-        - name: id
-          required: true
-          in: path
-          schema:
-            type: number
-      responses:
-        '201':
-          description: ''
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/TestSuite'
-      tags:
-        - TestSuites
-  /api/v1/projects/{projectId}/test-suites/{id}/workflows:
-    get:
-      operationId: TestSuitesController_listWorkflows
-      parameters:
-        - name: projectId
-          required: true
-          in: path
-          schema:
-            type: number
-        - name: id
-          required: true
-          in: path
-          schema:
-            type: number
-      responses:
-        '200':
-          description: ''
-          content:
-            application/json:
-              schema:
-                type: array
-                items:
-                  $ref: '#/components/schemas/TestSuiteWorkflow'
-      tags:
-        - TestSuites
-    post:
-      operationId: TestSuitesController_createWorkflow
-      parameters:
-        - name: projectId
-          required: true
-          in: path
-          schema:
-            type: number
-        - name: id
-          required: true
-          in: path
-          schema:
-            type: number
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/UpsertTestSuiteWorkflowDto'
-      responses:
-        '201':
-          description: ''
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/TestSuiteWorkflow'
-      tags:
-        - TestSuites
-  /api/v1/projects/{projectId}/test-suites/{id}/workflows/{workflowId}:
-    patch:
-      operationId: TestSuitesController_updateWorkflow
-      parameters:
-        - name: projectId
-          required: true
-          in: path
-          schema:
-            type: number
-        - name: id
-          required: true
-          in: path
-          schema:
-            type: number
-        - name: workflowId
-          required: true
-          in: path
-          schema:
-            type: number
-      responses:
-        '200':
-          description: ''
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/TestSuiteWorkflow'
-      tags:
-        - TestSuites
-    delete:
-      operationId: TestSuitesController_removeWorkflow
-      parameters:
-        - name: projectId
-          required: true
-          in: path
-          schema:
-            type: number
-        - name: id
-          required: true
-          in: path
-          schema:
-            type: number
-        - name: workflowId
-          required: true
-          in: path
-          schema:
-            type: number
-      responses:
-        '204':
-          description: ''
-      tags:
-        - TestSuites
-  /api/v1/projects/{projectId}/test-suites/{id}/bamboo-plans:
-    get:
-      operationId: TestSuitesController_listBambooPlans
-      parameters:
-        - name: projectId
-          required: true
-          in: path
-          schema:
-            type: number
-        - name: id
-          required: true
-          in: path
-          schema:
-            type: number
-      responses:
-        '200':
-          description: ''
-          content:
-            application/json:
-              schema:
-                type: array
-                items:
-                  $ref: '#/components/schemas/TestSuiteBambooPlan'
-      tags:
-        - TestSuites
-    post:
-      operationId: TestSuitesController_createBambooPlan
-      parameters:
-        - name: projectId
-          required: true
-          in: path
-          schema:
-            type: number
-        - name: id
-          required: true
-          in: path
-          schema:
-            type: number
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/UpsertTestSuiteBambooPlanDto'
-      responses:
-        '201':
-          description: ''
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/TestSuiteBambooPlan'
-      tags:
-        - TestSuites
-  /api/v1/projects/{projectId}/test-suites/{id}/bamboo-plans/{planId}:
-    patch:
-      operationId: TestSuitesController_updateBambooPlan
-      parameters:
-        - name: projectId
-          required: true
-          in: path
-          schema:
-            type: number
-        - name: id
-          required: true
-          in: path
-          schema:
-            type: number
-        - name: planId
-          required: true
-          in: path
-          schema:
-            type: number
-      responses:
-        '200':
-          description: ''
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/TestSuiteBambooPlan'
-      tags:
-        - TestSuites
-    delete:
-      operationId: TestSuitesController_removeBambooPlan
-      parameters:
-        - name: projectId
-          required: true
-          in: path
-          schema:
-            type: number
-        - name: id
-          required: true
-          in: path
-          schema:
-            type: number
-        - name: planId
-          required: true
-          in: path
-          schema:
-            type: number
-      responses:
-        '204':
-          description: ''
-      tags:
-        - TestSuites
 info:
   title: Testsaurus API
   description: The Testsaurus API description for test case management
@@ -3064,6 +3582,20 @@ components:
       scheme: bearer
       bearerFormat: JWT
       type: http
+    oauth2:
+      type: oauth2
+      flows:
+        authorizationCode:
+          authorizationUrl: https://example.com/oauth/authorize
+          tokenUrl: https://example.com/oauth/token
+          scopes:
+            AI_CHAT: Access AI chat endpoints
+            READ_TEST_CASES: Read test cases and related context
+            READ_PRODUCT_KNOWLEDGE: Read product knowledge documents
+    api-key:
+      type: apiKey
+      in: header
+      name: x-api-key
   schemas:
     Role:
       type: object
@@ -3097,6 +3629,10 @@ components:
               - DELETE_EMBEDDED_SCENARIOS
               - MANAGE_PROJECT_BACKUPS
               - RESTORE_PROJECT_BACKUPS
+              - MANAGE_TEST_RUN_ARCHIVAL
+              - READ_PRODUCT_KNOWLEDGE
+              - WRITE_PRODUCT_KNOWLEDGE
+              - DELETE_PRODUCT_KNOWLEDGE
               - AI_CHAT
         isSystem:
           type: boolean
@@ -3138,6 +3674,9 @@ components:
         confluenceToken:
           type: string
           nullable: true
+        bambooToken:
+          type: string
+          nullable: true
         confluenceBaseUrl:
           type: string
           nullable: true
@@ -3151,6 +3690,9 @@ components:
           type: string
           nullable: true
         cucumberUid:
+          type: string
+          nullable: true
+        githubToken:
           type: string
           nullable: true
         createdAt:
@@ -3173,11 +3715,13 @@ components:
         - jiraToken
         - jiraBaseUrl
         - confluenceToken
+        - bambooToken
         - confluenceBaseUrl
         - confluenceEmail
         - cucumberAccessToken
         - cucumberClientId
         - cucumberUid
+        - githubToken
         - createdAt
         - updatedAt
         - projectMembers
@@ -3215,6 +3759,12 @@ components:
         jiraBaseUrl:
           type: string
           nullable: true
+    UpdateBambooSettingsDto:
+      type: object
+      properties:
+        bambooToken:
+          type: string
+          nullable: true
     UpdateConfluenceSettingsDto:
       type: object
       properties:
@@ -3238,6 +3788,12 @@ components:
           type: string
           nullable: true
         cucumberUid:
+          type: string
+          nullable: true
+    UpdateGithubSettingsDto:
+      type: object
+      properties:
+        githubToken:
           type: string
           nullable: true
     CreateApiKeyDto:
@@ -3268,6 +3824,10 @@ components:
               - DELETE_EMBEDDED_SCENARIOS
               - MANAGE_PROJECT_BACKUPS
               - RESTORE_PROJECT_BACKUPS
+              - MANAGE_TEST_RUN_ARCHIVAL
+              - READ_PRODUCT_KNOWLEDGE
+              - WRITE_PRODUCT_KNOWLEDGE
+              - DELETE_PRODUCT_KNOWLEDGE
               - AI_CHAT
         projectIds:
           type: array
@@ -3318,16 +3878,32 @@ components:
       properties:
         cucumberProjectId:
           type: string
+        importMode:
+          type: string
+          enum:
+            - selected-scenarios
+            - whole-folder-tree
         scenarios:
           type: array
           items:
             type: object
-        targetFolderId:
+        testSuiteId:
           type: number
+        destinationParentFolderId:
+          type: number
+          nullable: true
+        destinationNewFolderName:
+          type: string
+          nullable: true
+        sourceFolderId:
+          type: string
+        scenarioFolderPaths:
+          type: object
       required:
         - cucumberProjectId
+        - importMode
         - scenarios
-        - targetFolderId
+        - testSuiteId
     CucumberSkipDto:
       type: object
       properties:
@@ -3362,6 +3938,12 @@ components:
           type: string
         workflowFile:
           type: string
+        githubRepoName:
+          type: string
+          nullable: true
+        defaultBranch:
+          type: string
+          nullable: true
         isDefault:
           type: boolean
         createdAt:
@@ -3376,6 +3958,8 @@ components:
         - suite
         - name
         - workflowFile
+        - githubRepoName
+        - defaultBranch
         - isDefault
         - createdAt
         - updatedAt
@@ -3438,24 +4022,6 @@ components:
           type: number
         isDefault:
           type: boolean
-        githubInstallationId:
-          type: string
-          nullable: true
-        githubRepoUrl:
-          type: string
-          nullable: true
-        githubRepoOwner:
-          type: string
-          nullable: true
-        githubRepoName:
-          type: string
-          nullable: true
-        defaultBranch:
-          type: string
-          nullable: true
-        workflowFile:
-          type: string
-          nullable: true
         bambooPlanUrl:
           type: string
           nullable: true
@@ -3482,12 +4048,6 @@ components:
         - bambooPlans
         - position
         - isDefault
-        - githubInstallationId
-        - githubRepoUrl
-        - githubRepoOwner
-        - githubRepoName
-        - defaultBranch
-        - workflowFile
         - bambooPlanUrl
         - bambooBuildUrl
         - bitbucketUrl
@@ -3552,6 +4112,7 @@ components:
           nullable: true
         folder:
           nullable: true
+          type: object
           allOf:
             - $ref: '#/components/schemas/Folder'
         projectId:
@@ -3559,11 +4120,26 @@ components:
         project:
           $ref: '#/components/schemas/Project'
         status:
-          type: object
+          enum:
+            - draft
+            - active
+            - deprecated
+          type: string
         priority:
-          type: object
+          enum:
+            - medium
+            - low
+            - high
+            - critical
+          type: string
         automationTestCoverage:
-          type: object
+          enum:
+            - manual
+            - auto
+            - modified
+            - skipped
+            - other
+          type: string
         isEmbedded:
           type: boolean
         metadata:
@@ -3670,6 +4246,9 @@ components:
           nullable: true
         nextRefNumber:
           type: number
+        githubRepoOwner:
+          type: string
+          nullable: true
         folders:
           type: array
           items:
@@ -3700,6 +4279,7 @@ components:
         - color
         - tcPrefix
         - nextRefNumber
+        - githubRepoOwner
         - folders
         - testCases
         - tags
@@ -3718,7 +4298,10 @@ components:
         cucumberProjectId:
           type: string
         entityType:
-          type: object
+          type: string
+          enum:
+            - folder
+            - scenario
         entityId:
           type: string
         reason:
@@ -3735,6 +4318,7 @@ components:
           type: string
         actor:
           nullable: true
+          type: object
           allOf:
             - $ref: '#/components/schemas/User'
       required:
@@ -3749,6 +4333,24 @@ components:
         - actorSub
         - createdAt
         - actor
+    SyncFolderStructureDto:
+      type: object
+      properties:
+        cucumberProjectId:
+          type: string
+        testSuiteId:
+          type: number
+        sourceFolderId:
+          type: string
+        destinationParentFolderId:
+          type: number
+          nullable: true
+        destinationNewFolderName:
+          type: string
+          nullable: true
+      required:
+        - cucumberProjectId
+        - testSuiteId
     MetadataFilterDto:
       type: object
       properties:
@@ -3812,8 +4414,6 @@ components:
     UpdateTestCaseDto:
       type: object
       properties:
-        folderId:
-          type: number
         title:
           type: string
         content:
@@ -3849,6 +4449,124 @@ components:
             type: number
         isEmbedded:
           type: boolean
+        folderId:
+          type: number
+    CreateTestSuiteDto:
+      type: object
+      properties:
+        name:
+          type: string
+        description:
+          type: string
+        position:
+          type: number
+        githubInstallationId:
+          type: string
+        githubRepoUrl:
+          type: string
+        githubRepoOwner:
+          type: string
+        githubRepoName:
+          type: string
+        defaultBranch:
+          type: string
+        workflowFile:
+          type: string
+        bambooPlanUrl:
+          type: string
+        bambooBuildUrl:
+          type: string
+        bitbucketUrl:
+          type: string
+      required:
+        - name
+    UpdateTestSuiteDto:
+      type: object
+      properties:
+        name:
+          type: string
+        description:
+          type: string
+        position:
+          type: number
+        githubInstallationId:
+          type: string
+        githubRepoUrl:
+          type: string
+        githubRepoOwner:
+          type: string
+        githubRepoName:
+          type: string
+        defaultBranch:
+          type: string
+        workflowFile:
+          type: string
+        bambooPlanUrl:
+          type: string
+        bambooBuildUrl:
+          type: string
+        bitbucketUrl:
+          type: string
+    UpsertTestSuiteWorkflowDto:
+      type: object
+      properties:
+        name:
+          type: string
+        workflowFile:
+          type: string
+        githubRepoName:
+          type: string
+        defaultBranch:
+          type: string
+        isDefault:
+          type: boolean
+      required:
+        - name
+        - workflowFile
+    UpsertTestSuiteBambooPlanDto:
+      type: object
+      properties:
+        name:
+          type: string
+        planKey:
+          type: string
+        isDefault:
+          type: boolean
+      required:
+        - name
+        - planKey
+    CreateFolderDto:
+      type: object
+      properties:
+        name:
+          type: string
+        testSuiteId:
+          type: number
+        parentId:
+          type: number
+        position:
+          type: number
+        description:
+          type: string
+        background:
+          type: string
+      required:
+        - name
+    UpdateFolderDto:
+      type: object
+      properties:
+        name:
+          type: string
+        testSuiteId:
+          type: number
+        parentId:
+          type: number
+        position:
+          type: number
+        description:
+          type: string
+        background:
+          type: string
     Schedule:
       type: object
       properties:
@@ -3943,7 +4661,11 @@ components:
         schedule:
           $ref: '#/components/schemas/Schedule'
         status:
-          type: object
+          enum:
+            - failed
+            - completed
+            - running
+          type: string
         startedAt:
           format: date-time
           type: string
@@ -3974,201 +4696,64 @@ components:
         - error
         - createdAt
         - updatedAt
-    KnowledgeDocument:
-      type: object
-      properties:
-        id:
-          type: number
-        projectId:
-          type: number
-        project:
-          $ref: '#/components/schemas/Project'
-        name:
-          type: string
-        description:
-          type: string
-          nullable: true
-        sourceType:
-          type: object
-        sourceUrl:
-          type: string
-          nullable: true
-        storedFileKey:
-          type: string
-          nullable: true
-        contentLength:
-          type: number
-        chunkCount:
-          type: number
-        indexedAt:
-          format: date-time
-          type: string
-          nullable: true
-        createdAt:
-          format: date-time
-          type: string
-        updatedAt:
-          format: date-time
-          type: string
-      required:
-        - id
-        - projectId
-        - project
-        - name
-        - description
-        - sourceType
-        - sourceUrl
-        - storedFileKey
-        - contentLength
-        - chunkCount
-        - indexedAt
-        - createdAt
-        - updatedAt
-    CreateKnowledgeDocumentDto:
+    CreateTestRunArchivalPolicyDto:
       type: object
       properties:
         name:
           type: string
-          maxLength: 200
-        description:
+        cronExpression:
           type: string
-          maxLength: 500
-        content:
+        timezone:
           type: string
-          maxLength: 200000
-      required:
-        - name
-    UpdateKnowledgeDocumentDto:
-      type: object
-      properties:
-        name:
-          type: string
-          maxLength: 200
-        description:
-          type: string
-          maxLength: 500
-        content:
-          type: string
-          maxLength: 200000
-    GenerationProfile:
-      type: object
-      properties:
-        id:
-          type: number
-        projectId:
-          type: number
-        project:
-          $ref: '#/components/schemas/Project'
-        name:
-          type: string
-        description:
-          type: string
-          nullable: true
-        content:
-          type: string
-        createdAt:
-          format: date-time
-          type: string
-        updatedAt:
-          format: date-time
-          type: string
-      required:
-        - id
-        - projectId
-        - project
-        - name
-        - description
-        - content
-        - createdAt
-        - updatedAt
-    CreateGenerationProfileDto:
-      type: object
-      properties:
-        name:
-          type: string
-        description:
-          type: string
-        content:
-          type: string
-      required:
-        - name
-        - content
-    UpdateGenerationProfileDto:
-      type: object
-      properties:
-        name:
-          type: string
-        description:
-          type: string
-        content:
-          type: string
-    CreateFolderDto:
-      type: object
-      properties:
-        name:
-          type: string
-        testSuiteId:
-          type: number
-        parentId:
-          type: number
-        position:
-          type: number
-        description:
-          type: string
-        background:
-          type: string
-      required:
-        - name
-    UpdateFolderDto:
-      type: object
-      properties:
-        name:
-          type: string
-        testSuiteId:
-          type: number
-        parentId:
-          type: number
-        position:
-          type: number
-        description:
-          type: string
-        background:
-          type: string
-    PersonalLlmSecretDto:
-      type: object
-      properties:
-        apiKey:
-          type: string
-          minLength: 8
-      required:
-        - apiKey
-    CreatePersonalLlmModelCardDto:
-      type: object
-      properties:
-        secret:
-          $ref: '#/components/schemas/PersonalLlmSecretDto'
-      required:
-        - secret
-    UpdateLlmModelCardDto:
-      type: object
-      properties:
-        clearCredentials:
+        isEnabled:
           type: boolean
-    PatchAiChatSessionDto:
-      type: object
-      properties:
-        selectedModelCardId:
+        olderThanDays:
           type: number
+          minimum: 1
+        statusMode:
+          type: string
           nullable: true
-    CreateTagDto:
-      type: object
-      properties:
-        name:
+          enum:
+            - in
+            - not_in
+        statuses:
+          type: array
+          minItems: 1
+          items:
+            type: string
+            enum:
+              - not_started
+              - in_progress
+              - completed
+              - created
+              - pending
+              - running
+              - ingesting
+              - partial
+              - timed_out
+              - failed
+        nameMode:
           type: string
-        color:
+          nullable: true
+          enum:
+            - matches
+            - not_matches
+        namePattern:
           type: string
+          nullable: true
+        executionMode:
+          type: string
+          nullable: true
+          enum:
+            - manual
+            - automated
       required:
         - name
+        - cronExpression
+        - olderThanDays
+    UpdateTestRunArchivalPolicyDto:
+      type: object
+      properties: {}
     CreateTestRunDto:
       type: object
       properties:
@@ -4205,6 +4790,51 @@ components:
       required:
         - name
         - testCaseIds
+    TestRunBambooBuild:
+      type: object
+      properties:
+        id:
+          type: number
+        testRunId:
+          type: number
+        testRun:
+          $ref: '#/components/schemas/TestRun'
+        planKey:
+          type: string
+        buildNumber:
+          type: string
+          nullable: true
+        buildResultKey:
+          type: string
+          nullable: true
+        buildUrl:
+          type: string
+          nullable: true
+        queuedAt:
+          format: date-time
+          type: string
+          nullable: true
+        triggeredByUserId:
+          type: number
+          nullable: true
+        createdAt:
+          format: date-time
+          type: string
+        updatedAt:
+          format: date-time
+          type: string
+      required:
+        - id
+        - testRunId
+        - testRun
+        - planKey
+        - buildNumber
+        - buildResultKey
+        - buildUrl
+        - queuedAt
+        - triggeredByUserId
+        - createdAt
+        - updatedAt
     TestRun:
       type: object
       properties:
@@ -4216,7 +4846,18 @@ components:
           type: string
           nullable: true
         status:
-          type: object
+          enum:
+            - failed
+            - in_progress
+            - completed
+            - not_started
+            - created
+            - pending
+            - running
+            - ingesting
+            - partial
+            - timed_out
+          type: string
         projectId:
           type: number
         project:
@@ -4226,6 +4867,7 @@ components:
           nullable: true
         testSuite:
           nullable: true
+          type: object
           allOf:
             - $ref: '#/components/schemas/TestSuite'
         testSuiteWorkflowId:
@@ -4233,6 +4875,7 @@ components:
           nullable: true
         testSuiteWorkflow:
           nullable: true
+          type: object
           allOf:
             - $ref: '#/components/schemas/TestSuiteWorkflow'
         testSuiteBambooPlanId:
@@ -4240,12 +4883,19 @@ components:
           nullable: true
         testSuiteBambooPlan:
           nullable: true
+          type: object
           allOf:
             - $ref: '#/components/schemas/TestSuiteBambooPlan'
         executionMode:
-          type: object
+          enum:
+            - manual
+            - automated
+          type: string
         scope:
-          type: object
+          enum:
+            - full
+            - subset
+          type: string
         scopeFilter:
           type: object
           nullable: true
@@ -4264,6 +4914,9 @@ components:
         githubCheckRunId:
           type: string
           nullable: true
+        githubActorUserId:
+          type: number
+          nullable: true
         callbackReceivedAt:
           format: date-time
           type: string
@@ -4280,6 +4933,11 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/TestRunItem'
+        bambooBuild:
+          nullable: true
+          type: object
+          allOf:
+            - $ref: '#/components/schemas/TestRunBambooBuild'
         createdAt:
           format: date-time
           type: string
@@ -4307,10 +4965,12 @@ components:
         - githubRunId
         - githubWorkflowUrl
         - githubCheckRunId
+        - githubActorUserId
         - callbackReceivedAt
         - startedAt
         - finishedAt
         - items
+        - bambooBuild
         - createdAt
         - updatedAt
     TestRunSnapshot:
@@ -4327,6 +4987,7 @@ components:
           nullable: true
         testCase:
           nullable: true
+          type: object
           allOf:
             - $ref: '#/components/schemas/TestCase'
         snapshotTitle:
@@ -4403,6 +5064,7 @@ components:
           nullable: true
         testRunSnapshot:
           nullable: true
+          type: object
           allOf:
             - $ref: '#/components/schemas/TestRunSnapshot'
         snapshotTitle:
@@ -4421,7 +5083,16 @@ components:
           type: number
           nullable: true
         executionStatus:
-          type: object
+          enum:
+            - failed
+            - skipped
+            - other
+            - not_executed
+            - in_progress
+            - completed
+            - passed
+            - error
+          type: string
         assignedTo:
           type: string
           nullable: true
@@ -4431,6 +5102,11 @@ components:
         stepStatuses:
           type: string
           nullable: true
+        outlineExecutionStatuses:
+          nullable: true
+          type: array
+          items:
+            type: object
         jiraTicketId:
           type: string
           nullable: true
@@ -4481,6 +5157,7 @@ components:
         - assignedTo
         - notes
         - stepStatuses
+        - outlineExecutionStatuses
         - jiraTicketId
         - jiraCommentId
         - jiraPostedAt
@@ -4598,23 +5275,98 @@ components:
             type: string
         source:
           type: string
+        qaReportsArtifact:
+          type: string
       required:
         - runId
-        - results
-    UpdateTestRunItemDto:
+    IngestBambooResultsDto:
       type: object
       properties:
-        executionStatus:
+        runId:
+          type: number
+        buildNumber:
           type: string
+        buildResultKey:
+          type: string
+        buildUrl:
+          type: string
+        commitSha:
+          type: string
+        branch:
+          type: string
+        idempotencyKey:
+          type: string
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/IngestTestResultDto'
+        unmatchedTitles:
+          type: array
+          items:
+            type: string
+        source:
+          type: string
+        qaReportsArtifact:
+          type: string
+      required:
+        - runId
+    OutlineRowExecutionStatusDto:
+      type: object
+      properties:
+        row:
+          type: number
+          minimum: 0
+          description: 0-based outline Examples row index
+          example: 0
+        status:
           enum:
             - not_executed
+            - in_progress
+            - completed
             - passed
             - failed
             - skipped
             - error
             - other
-          description: Overall execution status for this test run item
+          type: string
+          description: Execution status for this outline row
+          example: passed
+        name:
+          type: string
+          description: Sub-scenario title with placeholders substituted from the Examples table (e.g. "feed apple"). Optional — populated by the client when known.
+          example: feed apple
+    UpdateTestRunItemDto:
+      type: object
+      properties:
+        executionStatus:
+          enum:
+            - not_executed
+            - in_progress
+            - completed
+            - passed
+            - failed
+            - skipped
+            - error
+            - other
+          type: string
+          description: 'Overall execution status for this test run item. For Scenario Outline test cases, see `outlineExecutionStatuses` and `applyToAllOutlineRows` to control per-row updates. If omitted, the parent status of a Scenario Outline is auto-computed from its sub-scenarios: `in_progress` when some sub-scenarios have moved past `not_executed`, `completed` when all sub-scenarios are executed and have mixed statuses, or the single shared status when all sub-scenarios agree.'
           example: failed
+        applyToAllOutlineRows:
+          type: boolean
+          description: When true and the test case is a Scenario Outline, `executionStatus` is also applied to every Examples row. Set false for per-row / per-step updates so the status only touches the rows that have step entries. Defaults to true when no per-row or per-step payload is present.
+          example: true
+        outlineExecutionStatuses:
+          description: Per-outline-row execution statuses. Use this to update individual Examples rows inside a Scenario Outline without affecting the others.
+          example:
+            - row: 0
+              status: passed
+            - row: 1
+              status: failed
+            - row: 2
+              status: skipped
+          type: array
+          items:
+            $ref: '#/components/schemas/OutlineRowExecutionStatusDto'
         assignedTo:
           type: string
           description: Name or email of the person responsible
@@ -4655,118 +5407,220 @@ components:
           type: string
       required:
         - ticketId
-    CreateTestSuiteDto:
+    KnowledgeDocument:
+      type: object
+      properties:
+        id:
+          type: number
+        projectId:
+          type: number
+        project:
+          $ref: '#/components/schemas/Project'
+        name:
+          type: string
+        description:
+          type: string
+          nullable: true
+        sourceType:
+          enum:
+            - manual
+            - file
+            - confluence
+          type: string
+        sourceUrl:
+          type: string
+          nullable: true
+        storedFileKey:
+          type: string
+          nullable: true
+        contentLength:
+          type: number
+        chunkCount:
+          type: number
+        indexedAt:
+          format: date-time
+          type: string
+          nullable: true
+        createdAt:
+          format: date-time
+          type: string
+        updatedAt:
+          format: date-time
+          type: string
+      required:
+        - id
+        - projectId
+        - project
+        - name
+        - description
+        - sourceType
+        - sourceUrl
+        - storedFileKey
+        - contentLength
+        - chunkCount
+        - indexedAt
+        - createdAt
+        - updatedAt
+    CreateKnowledgeDocumentDto:
+      type: object
+      properties:
+        name:
+          type: string
+          maxLength: 200
+        description:
+          type: string
+          maxLength: 500
+        content:
+          type: string
+          maxLength: 200000
+      required:
+        - name
+    UpdateKnowledgeDocumentDto:
+      type: object
+      properties:
+        name:
+          type: string
+          maxLength: 200
+        description:
+          type: string
+          maxLength: 500
+        content:
+          type: string
+          maxLength: 200000
+    GenerationProfile:
+      type: object
+      properties:
+        id:
+          type: number
+        projectId:
+          type: number
+        project:
+          $ref: '#/components/schemas/Project'
+        name:
+          type: string
+        description:
+          type: string
+          nullable: true
+        content:
+          type: string
+        createdAt:
+          format: date-time
+          type: string
+        updatedAt:
+          format: date-time
+          type: string
+      required:
+        - id
+        - projectId
+        - project
+        - name
+        - description
+        - content
+        - createdAt
+        - updatedAt
+    CreateGenerationProfileDto:
       type: object
       properties:
         name:
           type: string
         description:
           type: string
-        position:
-          type: number
-        githubInstallationId:
-          type: string
-        githubRepoUrl:
-          type: string
-        githubRepoOwner:
-          type: string
-        githubRepoName:
-          type: string
-        defaultBranch:
-          type: string
-        workflowFile:
-          type: string
-        bambooPlanUrl:
-          type: string
-        bambooBuildUrl:
-          type: string
-        bitbucketUrl:
+        content:
           type: string
       required:
         - name
-    UpdateTestSuiteDto:
+        - content
+    UpdateGenerationProfileDto:
       type: object
       properties:
         name:
           type: string
         description:
           type: string
-        position:
+        content:
+          type: string
+    PersonalLlmSecretDto:
+      type: object
+      properties:
+        apiKey:
+          type: string
+          minLength: 8
+      required:
+        - apiKey
+    CreatePersonalLlmModelCardDto:
+      type: object
+      properties:
+        secret:
+          $ref: '#/components/schemas/PersonalLlmSecretDto'
+      required:
+        - secret
+    UpdateLlmModelCardDto:
+      type: object
+      properties:
+        clearCredentials:
+          type: boolean
+    PatchAiChatSessionDto:
+      type: object
+      properties:
+        selectedModelCardId:
           type: number
-        githubInstallationId:
-          type: string
-        githubRepoUrl:
-          type: string
-        githubRepoOwner:
-          type: string
-        githubRepoName:
-          type: string
-        defaultBranch:
-          type: string
-        workflowFile:
-          type: string
-        bambooPlanUrl:
-          type: string
-        bambooBuildUrl:
-          type: string
-        bitbucketUrl:
-          type: string
-    CompleteGithubConnectDto:
+          nullable: true
+    AiChatContextFile:
       type: object
       properties:
-        state:
+        id:
+          type: number
+        sessionId:
+          type: number
+        projectId:
+          type: number
+        userId:
+          type: number
+        name:
           type: string
-        installationId:
+        mimeType:
           type: string
-        githubRepoOwner:
+        scope:
+          enum:
+            - session_temp
+            - project_knowledge
           type: string
-        githubRepoName:
+        storedFileKey:
           type: string
-        githubRepoUrl:
+          nullable: true
+        extractedText:
           type: string
-        defaultBranch:
+        contentLength:
+          type: number
+        promotedKnowledgeDocumentId:
+          type: number
+          nullable: true
+        createdAt:
+          format: date-time
           type: string
-        workflowFile:
+        updatedAt:
+          format: date-time
           type: string
       required:
-        - state
-        - installationId
-    ValidateGithubSuiteDto:
-      type: object
-      properties:
-        githubInstallationId:
-          type: string
-        githubRepoOwner:
-          type: string
-        githubRepoName:
-          type: string
-        githubRepoUrl:
-          type: string
-        defaultBranch:
-          type: string
-        workflowFile:
-          type: string
-    UpsertTestSuiteWorkflowDto:
+        - id
+        - sessionId
+        - projectId
+        - userId
+        - name
+        - mimeType
+        - scope
+        - storedFileKey
+        - extractedText
+        - contentLength
+        - promotedKnowledgeDocumentId
+        - createdAt
+        - updatedAt
+    CreateTagDto:
       type: object
       properties:
         name:
           type: string
-        workflowFile:
+        color:
           type: string
-        isDefault:
-          type: boolean
       required:
         - name
-        - workflowFile
-    UpsertTestSuiteBambooPlanDto:
-      type: object
-      properties:
-        name:
-          type: string
-        planKey:
-          type: string
-        isDefault:
-          type: boolean
-      required:
-        - name
-        - planKey

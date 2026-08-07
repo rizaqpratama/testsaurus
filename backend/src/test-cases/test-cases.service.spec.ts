@@ -137,6 +137,103 @@ describe('TestCasesService', () => {
     });
   });
 
+  describe('findTitleConflicts()', () => {
+    // `any` because this builder exposes a different subset of the QueryBuilder
+    // surface than the shared search-oriented mock above.
+    const makeQb = (rows: Partial<TestCase>[] = []): any => ({
+      select: vi.fn().mockReturnThis(),
+      where: vi.fn().mockReturnThis(),
+      andWhere: vi.fn().mockReturnThis(),
+      orderBy: vi.fn().mockReturnThis(),
+      limit: vi.fn().mockReturnThis(),
+      getMany: vi.fn().mockResolvedValue(rows),
+    });
+
+    /** Every andWhere clause, joined, so assertions don't depend on call order. */
+    const clausesOf = (qb: any) =>
+      qb.andWhere.mock.calls.map((c: unknown[]) => String(c[0])).join(' | ');
+
+    const bindingsOf = (qb: any) =>
+      Object.assign({}, ...qb.andWhere.mock.calls.map((c: unknown[]) => c[1] ?? {}));
+
+    it('matches ignoring case and surrounding whitespace', async () => {
+      const qb = makeQb([{ id: 7, refId: 'PAY-42', title: 'Login works' } as TestCase]);
+      repo.createQueryBuilder.mockReturnValue(qb);
+
+      const result = await service.findTitleConflicts(10, '  LOGIN Works  ');
+
+      expect(result).toEqual([{ id: 7, refId: 'PAY-42', title: 'Login works' }]);
+      expect(clausesOf(qb)).toContain('LOWER(BTRIM(tc."title")) = LOWER(BTRIM(:title))');
+      // Trimmed before binding, so trailing spaces can't defeat the comparison.
+      expect(bindingsOf(qb).title).toBe('LOGIN Works');
+    });
+
+    it('scopes the lookup to one project', async () => {
+      const qb = makeQb();
+      repo.createQueryBuilder.mockReturnValue(qb);
+
+      await service.findTitleConflicts(10, 'Login works');
+
+      expect(qb.where).toHaveBeenCalledWith('tc."projectId" = :projectId', { projectId: 10 });
+    });
+
+    it('excludes the test case being renamed', async () => {
+      const qb = makeQb();
+      repo.createQueryBuilder.mockReturnValue(qb);
+
+      await service.findTitleConflicts(10, 'Login works', 7);
+
+      expect(clausesOf(qb)).toContain('tc."id" != :excludeId');
+      expect(bindingsOf(qb).excludeId).toBe(7);
+    });
+
+    it('does not add an exclusion when creating', async () => {
+      const qb = makeQb();
+      repo.createQueryBuilder.mockReturnValue(qb);
+
+      await service.findTitleConflicts(10, 'Login works');
+
+      expect(clausesOf(qb)).not.toContain('excludeId');
+    });
+
+    it('excludes embedded scenarios', async () => {
+      const qb = makeQb();
+      repo.createQueryBuilder.mockReturnValue(qb);
+
+      await service.findTitleConflicts(10, 'Login works');
+
+      expect(clausesOf(qb)).toContain('tc."isEmbedded" = false');
+    });
+
+    it('short-circuits a blank title without querying', async () => {
+      repo.createQueryBuilder.mockClear();
+
+      await expect(service.findTitleConflicts(10, '   ')).resolves.toEqual([]);
+      expect(repo.createQueryBuilder).not.toHaveBeenCalled();
+    });
+
+    it('reports a null refId rather than dropping the conflict', async () => {
+      const qb = makeQb([{ id: 7, refId: null, title: 'Login works' } as unknown as TestCase]);
+      repo.createQueryBuilder.mockReturnValue(qb);
+
+      const result = await service.findTitleConflicts(10, 'Login works');
+
+      expect(result).toEqual([{ id: 7, refId: null, title: 'Login works' }]);
+    });
+
+    it('never consults or writes the list cache', async () => {
+      const qb = makeQb();
+      repo.createQueryBuilder.mockReturnValue(qb);
+      cache.get.mockClear();
+      cache.set.mockClear();
+
+      await service.findTitleConflicts(10, 'Login works');
+
+      expect(cache.get).not.toHaveBeenCalled();
+      expect(cache.set).not.toHaveBeenCalled();
+    });
+  });
+
   describe('search() — project-scoped', () => {
     it('returns cached results on cache hit', async () => {
       const cached = { data: [mockTc()], meta: { page: 1, limit: 20, total: 1, pages: 1 } } as any;

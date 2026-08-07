@@ -19,6 +19,7 @@ import { TestCasesService } from './test-cases.service';
 import { CreateTestCaseDto } from './dto/create-test-case.dto';
 import { UpdateTestCaseDto } from './dto/update-test-case.dto';
 import { TestCaseQueryDto } from './dto/test-case-query.dto';
+import { TitleConflictQueryDto } from './dto/title-conflict-query.dto';
 import { RequireScope } from '../common/decorators/require-scope.decorator';
 import { Scope } from '../common/scopes';
 import { SuperAdminGuard } from '../common/guards/super-admin.guard';
@@ -74,6 +75,15 @@ export class TestCasesController {
   @RequireScope(Scope.READ_TEST_CASES)
   getMetadataKeys(@Param('projectId', ParseIntPipe) projectId: number) {
     return this.service.getProjectMetadataKeys(projectId);
+  }
+
+  @Get('projects/:projectId/test-cases/title-conflicts')
+  @RequireScope(Scope.READ_TEST_CASES)
+  findTitleConflicts(
+    @Param('projectId', ParseIntPipe) projectId: number,
+    @Query() query: TitleConflictQueryDto,
+  ) {
+    return this.service.findTitleConflicts(projectId, query.title, query.excludeId);
   }
 
   @Get('projects/:projectId/embedded-scenarios')

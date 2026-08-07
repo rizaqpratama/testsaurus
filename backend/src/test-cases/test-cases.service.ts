@@ -17,6 +17,7 @@ import { parseGherkin, generateFingerprint } from '../embedding/gherkin-parser';
 import { AuditLogService, AuditActor, computeDiff } from '../audit-log/audit-log.service';
 import { CACHE_MANAGER, Cache } from '@nestjs/cache-manager';
 import { buildSearchSql, buildSnippet, MatchField, SearchMatch } from './test-case-search.sql';
+import { TestCaseTitleConflict } from '@testsaurus/shared';
 
 /** A test case plus an explanation of why it matched the query. */
 export type TestCaseSearchHit = TestCase & { match?: SearchMatch };
@@ -29,6 +30,9 @@ export interface MetadataKeySuggestion {
 
 /** Per-key cap on suggested values; free text is still accepted. */
 const METADATA_VALUE_SUGGESTION_LIMIT = 100;
+
+/** The form names the first conflict and counts the rest, so a few is plenty. */
+const TITLE_CONFLICT_LIMIT = 5;
 
 /** One row of the phase-1 ranking query. */
 interface RankedRow {
@@ -443,6 +447,44 @@ export class TestCasesService {
    * cannot bloat the payload — the control is a suggestion aid, not an
    * exhaustive list, and free text is always accepted.
    */
+  /**
+   * Existing test cases in this project whose title matches `title` exactly,
+   * ignoring case and surrounding whitespace. Backs the soft duplicate-name
+   * warning on the test case form — it never blocks a write.
+   *
+   * Deliberately not routed through `search()`: `q` there is a fuzzy
+   * multi-field ILIKE + trigram match whose results are ranked, paginated and
+   * cached per project generation, so a per-keystroke probe would both miss
+   * exact matches beyond the first page and pollute the list cache.
+   *
+   * Embedded scenarios are excluded — they are a separate namespace, keyed by
+   * title for `call("…")` resolution, and have their own form.
+   */
+  async findTitleConflicts(
+    projectId: number,
+    title: string,
+    excludeId?: number,
+  ): Promise<TestCaseTitleConflict[]> {
+    const normalized = title?.trim() ?? '';
+    if (!normalized) return [];
+
+    const qb = this.repo
+      .createQueryBuilder('tc')
+      .select(['tc.id', 'tc.refId', 'tc.title'])
+      .where('tc."projectId" = :projectId', { projectId })
+      .andWhere('LOWER(BTRIM(tc."title")) = LOWER(BTRIM(:title))', { title: normalized })
+      .andWhere('tc."isEmbedded" = false')
+      .orderBy('tc."id"', 'ASC')
+      .limit(TITLE_CONFLICT_LIMIT);
+
+    if (Number.isInteger(excludeId)) {
+      qb.andWhere('tc."id" != :excludeId', { excludeId });
+    }
+
+    const rows = await qb.getMany();
+    return rows.map((tc) => ({ id: tc.id, refId: tc.refId ?? null, title: tc.title }));
+  }
+
   async getProjectMetadataKeys(projectId: number): Promise<MetadataKeySuggestion[]> {
     const cacheKey = `metadata-keys:${projectId}`;
     const hit = await this.cache.get<MetadataKeySuggestion[]>(cacheKey);

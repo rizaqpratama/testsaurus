@@ -142,6 +142,39 @@ describe('ConfirmDialog', () => {
     expect(screen.getAllByText('Deleting...')[0]).toBeTruthy();
   });
 
+  it('shows a custom loading label', () => {
+    render(
+      <ConfirmDialog
+        open={true}
+        title="Duplicate test case name"
+        confirmLabel="Save anyway"
+        loading={true}
+        loadingLabel="Saving..."
+        onConfirm={mockOnConfirm}
+        onCancel={mockOnCancel}
+      />
+    );
+    // This file renders without cleanup between tests, so scope to the button
+    // just rendered rather than searching the whole accumulated DOM.
+    const buttons = screen.getAllByTestId('confirm-dialog-confirm');
+    expect(buttons[buttons.length - 1].textContent).toBe('Saving...');
+  });
+
+  it('renders a rich description', () => {
+    render(
+      <ConfirmDialog
+        open={true}
+        title="Duplicate test case name"
+        description={<a href="/projects/1/test-cases/7">PAY-42</a>}
+        onConfirm={mockOnConfirm}
+        onCancel={mockOnCancel}
+      />
+    );
+    expect(screen.getByRole('link', { name: 'PAY-42' }).getAttribute('href')).toBe(
+      '/projects/1/test-cases/7',
+    );
+  });
+
   it('shows destructive variant by default for confirm button', () => {
     render(
       <ConfirmDialog

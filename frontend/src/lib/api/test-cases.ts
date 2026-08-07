@@ -1,5 +1,5 @@
 import { api, buildQueryString } from './client';
-import type { TestCase, ApiResponse, PaginatedResponse, MetadataItem } from '@/types';
+import type { TestCase, ApiResponse, PaginatedResponse, MetadataItem, TestCaseTitleConflict } from '@/types';
 
 export interface SimilarTestCase {
   id: number;
@@ -51,6 +51,15 @@ export const testCasesApi = {
   },
 
   get: (id: number) => api.get<ApiResponse<TestCase>>(`/test-cases/${id}`),
+
+  /**
+   * Existing test cases in the project already using this exact title (case and
+   * surrounding whitespace ignored). Drives the soft duplicate-name warning.
+   */
+  findTitleConflicts: (projectId: number, title: string, excludeId?: number) =>
+    api.get<ApiResponse<TestCaseTitleConflict[]>>(
+      `/projects/${projectId}/test-cases/title-conflicts${buildQueryString({ title, excludeId })}`,
+    ),
 
   create: (
     folderId: number,

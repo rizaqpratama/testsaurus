@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useRef } from 'react';
 import dynamic from 'next/dynamic';
+import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import {
   ChevronDown,
@@ -34,6 +35,9 @@ import Button from '@/components/ui/Button';
 import TagSelector from '@/components/ui/TagSelector';
 import MetadataEditor from './MetadataEditor';
 import Spinner from '@/components/ui/Spinner';
+import ConfirmDialog from '@/components/ui/ConfirmDialog';
+import DuplicateTitleWarning, { conflictRefLabel } from './DuplicateTitleWarning';
+import { useDuplicateTitleCheck } from './hooks/useDuplicateTitleCheck';
 import {
   formatGherkin,
   extractFirstScenarioTitle,
@@ -97,6 +101,15 @@ export default function TestCaseForm({ projectId, testCase, initialFolderId }: T
   const [embeddedTitles, setEmbeddedTitles] = useState<string[]>([]);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
+  const [pendingDuplicateSave, setPendingDuplicateSave] = useState(false);
+  /** The title the user last chose to save despite a duplicate warning. */
+  const confirmedTitleRef = useRef<string | null>(null);
+
+  const normalizedTitle = title.trim().toLowerCase();
+  const { duplicates } = useDuplicateTitleCheck(projectId, title, {
+    excludeId: testCase?.id,
+    savedTitle: testCase?.title,
+  });
 
   // Track the title we last auto-filled from the Gherkin content so we can
   // tell whether the user has manually edited it since. When `title` differs
@@ -270,10 +283,7 @@ export default function TestCaseForm({ projectId, testCase, initialFolderId }: T
     prevExamplesHeadersRef.current = newHeaders;
   }, [content]);
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!title.trim()) return setError('Title is required');
-    if (!folderId) return setError('Please select a folder');
+  const save = async () => {
     setLoading(true);
     setError('');
     try {
@@ -309,6 +319,27 @@ export default function TestCaseForm({ projectId, testCase, initialFolderId }: T
     }
   };
 
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!title.trim()) return setError('Title is required');
+    if (!folderId) return setError('Please select a folder');
+
+    // Soft rule: a duplicate name only interrupts the save once. Confirming is
+    // recorded against the exact title confirmed, so editing the title into a
+    // *different* collision asks again rather than riding the earlier answer.
+    if (duplicates.length > 0 && confirmedTitleRef.current !== normalizedTitle) {
+      setPendingDuplicateSave(true);
+      return;
+    }
+    await save();
+  };
+
+  const handleDuplicateConfirm = async () => {
+    confirmedTitleRef.current = normalizedTitle;
+    await save();
+    setPendingDuplicateSave(false);
+  };
+
   return (
     <form onSubmit={handleSubmit} className="flex flex-col gap-6">
       {error && (
@@ -326,6 +357,7 @@ export default function TestCaseForm({ projectId, testCase, initialFolderId }: T
             placeholder="Describe the test case..."
             autoFocus
           />
+          <DuplicateTitleWarning projectId={projectId} duplicates={duplicates} />
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
@@ -610,6 +642,33 @@ export default function TestCaseForm({ projectId, testCase, initialFolderId }: T
           {loading ? <><Spinner className="w-4 h-4" /> Saving...</> : testCase ? 'Update Test Case' : 'Create Test Case'}
         </Button>
       </div>
+
+      <ConfirmDialog
+        open={pendingDuplicateSave}
+        title="Duplicate test case name"
+        description={
+          duplicates.length > 0 ? (
+            <>
+              <Link
+                href={`/projects/${projectId}/test-cases/${duplicates[0].id}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="font-medium underline underline-offset-2"
+              >
+                {conflictRefLabel(duplicates[0])}
+              </Link>
+              {duplicates.length > 1 && ` and ${duplicates.length - 1} other${duplicates.length > 2 ? 's' : ''}`}
+              {` already ${duplicates.length > 1 ? 'use' : 'uses'} the name "${title.trim()}". Names don't have to be unique — save anyway if this is intentional.`}
+            </>
+          ) : undefined
+        }
+        confirmLabel="Save anyway"
+        confirmVariant="default"
+        loading={loading}
+        loadingLabel="Saving..."
+        onConfirm={() => void handleDuplicateConfirm()}
+        onCancel={() => setPendingDuplicateSave(false)}
+      />
     </form>
   );
 }

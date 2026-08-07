@@ -65,3 +65,25 @@ describe('TestCasesController.searchSemantic', () => {
     expect(service.searchSemantic).toHaveBeenCalledWith(1, 'login', 20, expect.anything());
   });
 });
+
+describe('TestCasesController.findTitleConflicts', () => {
+  let controller: TestCasesController;
+  const service = { findTitleConflicts: vi.fn().mockResolvedValue([]) };
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    controller = new TestCasesController(service as unknown as TestCasesService);
+  });
+
+  it('passes the project, title and exclusion through', async () => {
+    await controller.findTitleConflicts(3, { title: 'Login works', excludeId: 7 });
+
+    expect(service.findTitleConflicts).toHaveBeenCalledWith(3, 'Login works', 7);
+  });
+
+  it('leaves excludeId undefined when creating', async () => {
+    await controller.findTitleConflicts(3, { title: 'Login works' });
+
+    expect(service.findTitleConflicts).toHaveBeenCalledWith(3, 'Login works', undefined);
+  });
+});
