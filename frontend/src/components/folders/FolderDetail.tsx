@@ -592,14 +592,14 @@ export default function FolderDetail({ folder, testCases, projectId, onFolderUpd
             {filtered.map((tc) => (
               <div
                 key={tc.id}
-                className="flex items-center gap-3 px-4 py-2.5 bg-[var(--surface-100)] hover:bg-[var(--surface-300)] transition-colors group"
+                className="flex items-start gap-3 px-4 py-2.5 bg-[var(--surface-100)] hover:bg-[var(--surface-300)] transition-colors group"
               >
                 <button
                   type="button"
                   title={selectedIds.has(tc.id) ? 'Deselect' : 'Select'}
                   onClick={(e) => { e.preventDefault(); e.stopPropagation(); toggleSelected(tc.id); }}
                   className={cn(
-                    'shrink-0 w-4 h-4 rounded border flex items-center justify-center transition-colors',
+                    'shrink-0 w-4 h-4 mt-1 rounded border flex items-center justify-center transition-colors',
                     selectedIds.has(tc.id)
                       ? 'border-[var(--accent)] bg-[var(--accent)]'
                       : 'border-[var(--border-medium)] bg-[var(--surface-100)] opacity-0 group-hover:opacity-100',
@@ -614,23 +614,26 @@ export default function FolderDetail({ folder, testCases, projectId, onFolderUpd
 
                 <Link
                   href={`/projects/${projectId}/test-cases/${tc.id}`}
-                  className="flex items-center gap-3 flex-1 min-w-0"
+                  className="flex flex-col gap-1 flex-1 min-w-0"
                 >
-                  <span className="font-mono text-xs text-[var(--muted-foreground)] shrink-0 w-14">
-                    {tc.refId ?? `TC-${tc.id}`}
-                  </span>
-                  <span className="flex-1 text-sm text-[var(--foreground)] truncate">{tc.title}</span>
-                  <div className="flex items-center gap-2 shrink-0">
+                  <div className="flex items-center gap-3 min-w-0">
+                    <span className="font-mono text-xs text-[var(--muted-foreground)] shrink-0 w-14">
+                      {tc.refId ?? `TC-${tc.id}`}
+                    </span>
+                    <span className="flex-1 text-sm text-[var(--foreground)] truncate">{tc.title}</span>
+                  </div>
+                  <div className="flex items-center gap-1.5 flex-wrap pl-[68px]">
                     {tc.tags?.slice(0, 2).map((tag) => (
-                      <Badge key={tag.id} label={tag.name} color={tag.color} />
+                      <Badge key={tag.id} label={tag.name} color={tag.color} className="text-[11px] px-2 py-0" />
                     ))}
                     <Badge
                       label={AUTOMATION_COVERAGE_LABELS[tc.automationTestCoverage] ?? 'Other'}
                       color={AUTOMATION_COVERAGE_COLORS[tc.automationTestCoverage] ?? AUTOMATION_COVERAGE_COLORS.other}
+                      className="text-[11px] px-2 py-0"
                     />
-                    <Badge label={tc.priority} color={PRIORITY_COLORS[tc.priority]} />
-                    <Badge label={tc.status} color={STATUS_COLORS[tc.status]} />
-                    <span className="text-xs text-[var(--muted-foreground)] w-20 text-right">
+                    <Badge label={tc.priority} color={PRIORITY_COLORS[tc.priority]} className="text-[11px] px-2 py-0" />
+                    <Badge label={tc.status} color={STATUS_COLORS[tc.status]} className="text-[11px] px-2 py-0" />
+                    <span className="text-[11px] text-[var(--muted-foreground)]">
                       {new Date(tc.updatedAt).toLocaleDateString()}
                     </span>
                   </div>

@@ -211,7 +211,7 @@ function TestCaseRow({
         onDrop={tc.folderId != null ? (e) => { e.preventDefault(); e.stopPropagation(); onDrop(tc.folderId!); } : undefined}
         onClick={() => onToggleSelect({ type: 'tc', id: tc.id, parentFolderId: tc.folderId })}
         className={cn(
-           'flex items-center gap-3 py-2 rounded-md group cursor-pointer active:cursor-grabbing',
+           'flex items-start gap-3 py-2 rounded-md group cursor-pointer active:cursor-grabbing',
            isSelected ? 'bg-[var(--accent)]/10' : 'hover:bg-[var(--surface-300)]',
            isDragging && 'opacity-40',
          )}
@@ -225,7 +225,7 @@ function TestCaseRow({
           title={isSelected ? 'Deselect' : 'Select'}
           onClick={(e) => { e.preventDefault(); e.stopPropagation(); onToggleSelect({ type: 'tc', id: tc.id, parentFolderId: tc.folderId }); }}
           className={cn(
-            'shrink-0 w-4 h-4 rounded border flex items-center justify-center transition-colors',
+            'shrink-0 w-4 h-4 mt-1 rounded border flex items-center justify-center transition-colors',
             isSelected
                ? 'border-[var(--accent)] bg-[var(--accent)]'
               : 'border-[var(--border-medium)] bg-[var(--surface-100)] opacity-0 group-hover:opacity-100',
@@ -238,53 +238,56 @@ function TestCaseRow({
           )}
         </button>
 
-        <div className="flex items-center gap-3 flex-1 min-w-0">
-          <svg
-            className="w-4 h-4 shrink-0 text-[var(--muted-foreground)] group-hover:text-[var(--foreground)]"
-            fill="none"
-            viewBox="0 0 24 24"
-            stroke="currentColor"
-          >
-            <path
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              strokeWidth={2}
-              d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"
-            />
-          </svg>
-          <span className="font-mono text-xs text-[var(--muted-foreground)] shrink-0">
-            {tc.refId ?? `TC-${tc.id}`}
-          </span>
-          <span className="flex-1 text-sm text-[var(--foreground)] truncate group-hover:text-[var(--accent)]">
-            {tc.title}
-          </span>
-        </div>
-
-        <div className="flex items-center gap-2 shrink-0 pr-1">
-          {tc.tags?.map((tag) => (
-            <Badge key={tag.id} label={tag.name} color={tag.color} />
-          ))}
-          <Badge
-            label={AUTOMATION_COVERAGE_LABELS[tc.automationTestCoverage] ?? 'Other'}
-            color={AUTOMATION_COVERAGE_COLORS[tc.automationTestCoverage] ?? AUTOMATION_COVERAGE_COLORS.other}
-          />
-          <Badge label={tc.priority} color={PRIORITY_COLORS[tc.priority]} />
-          <Badge label={tc.status} color={STATUS_COLORS[tc.status]} />
-          <span className="text-xs text-[var(--muted-foreground)] w-20 text-right">
-            {new Date(tc.updatedAt).toLocaleDateString()}
-          </span>
-
-          {/* Split view button — the only way to open a test case from the tree */}
-          <button
-            title="Open in split view"
-            onClick={(e) => { e.preventDefault(); e.stopPropagation(); openSplitView(tc.id); }}
-            className="flex items-center p-1 text-[var(--muted-foreground)] hover:text-[var(--accent)] rounded ml-1"
-          >
-            <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2}
-                d="M9 3H5a2 2 0 00-2 2v14a2 2 0 002 2h4M15 3h4a2 2 0 012 2v14a2 2 0 01-2 2h-4M9 3v18M15 3v18" />
+        <div className="flex flex-col gap-1 flex-1 min-w-0">
+          <div className="flex items-center gap-3 min-w-0">
+            <svg
+              className="w-4 h-4 shrink-0 text-[var(--muted-foreground)] group-hover:text-[var(--foreground)]"
+              fill="none"
+              viewBox="0 0 24 24"
+              stroke="currentColor"
+            >
+              <path
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                strokeWidth={2}
+                d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"
+              />
             </svg>
-          </button>
+            <span className="font-mono text-xs text-[var(--muted-foreground)] shrink-0">
+              {tc.refId ?? `TC-${tc.id}`}
+            </span>
+            <span className="flex-1 text-sm text-[var(--foreground)] truncate group-hover:text-[var(--accent)]">
+              {tc.title}
+            </span>
+
+            {/* Split view button — the only way to open a test case from the tree */}
+            <button
+              title="Open in split view"
+              onClick={(e) => { e.preventDefault(); e.stopPropagation(); openSplitView(tc.id); }}
+              className="flex items-center shrink-0 p-1 text-[var(--muted-foreground)] hover:text-[var(--accent)] rounded"
+            >
+              <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2}
+                  d="M9 3H5a2 2 0 00-2 2v14a2 2 0 002 2h4M15 3h4a2 2 0 012 2v14a2 2 0 01-2 2h-4M9 3v18M15 3v18" />
+              </svg>
+            </button>
+          </div>
+
+          <div className="flex items-center gap-1.5 flex-wrap pl-7">
+            {tc.tags?.map((tag) => (
+              <Badge key={tag.id} label={tag.name} color={tag.color} className="text-[11px] px-2 py-0" />
+            ))}
+            <Badge
+              label={AUTOMATION_COVERAGE_LABELS[tc.automationTestCoverage] ?? 'Other'}
+              color={AUTOMATION_COVERAGE_COLORS[tc.automationTestCoverage] ?? AUTOMATION_COVERAGE_COLORS.other}
+              className="text-[11px] px-2 py-0"
+            />
+            <Badge label={tc.priority} color={PRIORITY_COLORS[tc.priority]} className="text-[11px] px-2 py-0" />
+            <Badge label={tc.status} color={STATUS_COLORS[tc.status]} className="text-[11px] px-2 py-0" />
+            <span className="text-[11px] text-[var(--muted-foreground)]">
+              {new Date(tc.updatedAt).toLocaleDateString()}
+            </span>
+          </div>
         </div>
       </div>
     </>
