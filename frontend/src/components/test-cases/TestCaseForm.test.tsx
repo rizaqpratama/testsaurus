@@ -152,6 +152,32 @@ describe('TestCaseForm', () => {
     });
   });
 
+  it('keeps initialFolderId selected once the folder tree loads', async () => {
+    mockGetTree.mockResolvedValue({
+      data: [
+        { id: 1, name: 'Auth', projectId: 1, children: [] },
+        { id: 2, name: 'Payments', projectId: 1, children: [] },
+      ],
+    });
+    render(<TestCaseForm projectId={1} initialFolderId={2} />);
+    await waitFor(() => {
+      expect((screen.getByPlaceholderText('Search folder...') as HTMLInputElement).value).toBe('Payments');
+    });
+  });
+
+  it('defaults to the first folder without initialFolderId', async () => {
+    mockGetTree.mockResolvedValue({
+      data: [
+        { id: 1, name: 'Auth', projectId: 1, children: [] },
+        { id: 2, name: 'Payments', projectId: 1, children: [] },
+      ],
+    });
+    render(<TestCaseForm projectId={1} />);
+    await waitFor(() => {
+      expect((screen.getByPlaceholderText('Search folder...') as HTMLInputElement).value).toBe('Auth');
+    });
+  });
+
   it('shows tags section', async () => {
     render(<TestCaseForm projectId={1} />);
     await waitFor(() => {

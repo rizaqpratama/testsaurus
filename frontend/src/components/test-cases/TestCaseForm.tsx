@@ -167,7 +167,9 @@ export default function TestCaseForm({ projectId, testCase, initialFolderId }: T
     foldersApi.getTree(projectId, suiteId).then((r) => {
       const flat = flattenFolders(r.data);
       setFolders(flat);
-      if (!testCase?.folderId) setFolderId(flat.length > 0 ? flat[0].id : 0);
+      if (!testCase?.folderId) {
+        setFolderId((cur) => (cur && flat.some((f) => f.id === cur) ? cur : (flat[0]?.id ?? 0)));
+      }
     });
     tagsApi.listByProject(projectId).then((r) => setTags(r.data));
     testCasesApi.getSteps(projectId).then((r) => setCompletionSteps(r.data));
@@ -441,6 +443,7 @@ export default function TestCaseForm({ projectId, testCase, initialFolderId }: T
               value={suiteId ? String(suiteId) : undefined}
               onValueChange={(v) => {
                 const id = Number(v);
+                if (!id || id === suiteId) return;
                 setSuiteId(id);
                 setFolderId(0);
                 setFolders([]);
