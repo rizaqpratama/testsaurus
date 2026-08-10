@@ -304,10 +304,13 @@ export default function TestCaseForm({ projectId, testCase, initialFolderId }: T
   const save = async () => {
     setLoading(true);
     setError('');
+    // The server trims too, but sending the trimmed value keeps what was saved
+    // and what the field shows from disagreeing after a save.
+    const trimmedTitle = title.trim();
     try {
       if (testCase) {
         await testCasesApi.update(testCase.id, {
-          title,
+          title: trimmedTitle,
           content,
           description,
           status,
@@ -320,7 +323,7 @@ export default function TestCaseForm({ projectId, testCase, initialFolderId }: T
         router.push(`/projects/${projectId}/test-cases/${testCase.id}`);
       } else {
         const res = await testCasesApi.create(folderId, {
-          title,
+          title: trimmedTitle,
           content,
           description: description.trim() ? description : undefined,
           status,

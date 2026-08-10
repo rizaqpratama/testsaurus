@@ -131,6 +131,51 @@ describe('TestCaseForm', () => {
     expect(mockCreate).not.toHaveBeenCalled();
   });
 
+  it('trims surrounding whitespace from the title it creates', async () => {
+    mockCreate.mockResolvedValue({ data: { id: 9, projectId: 1 } });
+    render(<TestCaseForm projectId={1} initialFolderId={3} />);
+    await waitFor(() => {
+      expect(screen.getByPlaceholderText('Describe the test case...')).toBeTruthy();
+    });
+
+    fireEvent.change(screen.getByPlaceholderText('Describe the test case...'), {
+      target: { value: '  Login works  ' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Create Test Case' }));
+
+    await waitFor(() => expect(mockCreate).toHaveBeenCalledTimes(1));
+    expect(mockCreate.mock.calls[0][1]).toMatchObject({ title: 'Login works' });
+  });
+
+  it('trims surrounding whitespace from the title it updates', async () => {
+    mockUpdate.mockResolvedValue({ data: { id: 9, projectId: 1 } });
+    const testCase = {
+      id: 9,
+      projectId: 1,
+      title: 'Login works',
+      content: '',
+      folderId: 3,
+      status: 'draft',
+      priority: 'medium',
+      automationTestCoverage: 'manual',
+      tags: [],
+      metadata: [],
+    } as any;
+
+    render(<TestCaseForm projectId={1} testCase={testCase} />);
+    await waitFor(() => {
+      expect(screen.getByPlaceholderText('Describe the test case...')).toBeTruthy();
+    });
+
+    fireEvent.change(screen.getByPlaceholderText('Describe the test case...'), {
+      target: { value: '  Login works again  ' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Update Test Case' }));
+
+    await waitFor(() => expect(mockUpdate).toHaveBeenCalledTimes(1));
+    expect(mockUpdate.mock.calls[0][1]).toMatchObject({ title: 'Login works again' });
+  });
+
   it('shows cancel button', async () => {
     render(<TestCaseForm projectId={1} />);
     await waitFor(() => {

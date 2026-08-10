@@ -16,6 +16,7 @@ import { EmbeddingService, SimilarTestCase } from '../embedding/embedding.servic
 import { SemanticSearchService } from '../embedding/semantic-search.service';
 import { parseGherkin, generateFingerprint } from '../embedding/gherkin-parser';
 import { AuditLogService, AuditActor, computeDiff } from '../audit-log/audit-log.service';
+import { normalizeName } from '../common/normalize-name';
 import { CACHE_MANAGER, Cache } from '@nestjs/cache-manager';
 import { buildSearchSql, buildSnippet, MatchField, SearchMatch } from './test-case-search.sql';
 import { TestCaseTitleConflict } from '@testsaurus/shared';
@@ -267,13 +268,19 @@ export class TestCasesService {
     dto: CreateTestCaseDto,
     actor: AuditActor,
   ): Promise<TestCase> {
+    // Every insert funnels through here — the HTTP routes, the Cucumber import
+    // and the AI graph nodes alike — so this is the one place that can
+    // guarantee a stored title carries no surrounding whitespace. Resolved
+    // before the transaction opens so a blank title costs no DB work.
+    const title = normalizeName(dto.title, 'Title');
+
     const tags = dto.tagIds?.length
       ? await this.tagRepo.findByIds(dto.tagIds)
       : [];
 
     const saved = await this.dataSource.transaction(async (em) => {
       const tc = em.create(TestCase, {
-        title: dto.title,
+        title,
         content: dto.content || '',
         description: dto.description ?? null,
         status: dto.status as any || 'draft',
@@ -311,14 +318,29 @@ export class TestCasesService {
   }
 
   /**
-   * Copies a test case into its own folder under a caller-chosen title.
-   * Everything except identity (id/refId) travels with the copy; a fresh
-   * refId is claimed by the create path.
+   * Copies a test case under a caller-chosen title, into `dto.folderId` when
+   * given and into the source's own folder otherwise. Everything except
+   * identity (id/refId) travels with the copy; a fresh refId is claimed by the
+   * create path.
    */
   async duplicate(id: number, dto: DuplicateTestCaseDto, actor: AuditActor = { id: null, sub: null }): Promise<TestCase> {
     const source = await this.findOne(id);
     if (source.isEmbedded) {
       throw new BadRequestException('Embedded scenarios cannot be duplicated');
+    }
+
+    let targetProjectId = source.projectId;
+    let targetFolderId = source.folderId;
+    if (dto.folderId !== undefined && dto.folderId !== null) {
+      const folder = await this.folderRepo.findOne({ where: { id: dto.folderId } });
+      if (!folder) throw new NotFoundException(`Folder #${dto.folderId} not found`);
+      // refIds are claimed per project, so a copy that hops projects would take
+      // a number from a sequence its source never belonged to.
+      if (folder.projectId !== source.projectId) {
+        throw new BadRequestException('Cannot duplicate a test case into another project');
+      }
+      targetProjectId = folder.projectId;
+      targetFolderId = folder.id;
     }
 
     const payload: CreateTestCaseDto = {
@@ -331,13 +353,19 @@ export class TestCasesService {
       metadata: source.metadata?.map((m) => ({ key: m.key, value: m.value })) ?? [],
       tagIds: source.tags?.map((t) => t.id) ?? [],
     };
-    return this.createTestCase(source.projectId, source.folderId, false, payload, actor);
+    return this.createTestCase(targetProjectId, targetFolderId, false, payload, actor);
   }
 
   async update(id: number, dto: UpdateTestCaseDto, actor: AuditActor = { id: null, sub: null }): Promise<TestCase> {
     const tc = await this.findOne(id);
     const before = snapshotTestCase(tc);
     const d = dto as any;
+
+    // Ahead of the before/after diff below, so an edit that only adds or removes
+    // surrounding whitespace comes out as no change and writes no audit entry.
+    if (d.title !== undefined) {
+      d.title = normalizeName(d.title, 'Title');
+    }
 
     if (d.folderId !== undefined && d.folderId !== tc.folderId) {
       const newFolder = await this.folderRepo.findOne({ where: { id: d.folderId } });

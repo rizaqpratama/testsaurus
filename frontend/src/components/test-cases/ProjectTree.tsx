@@ -362,6 +362,13 @@ function FolderNode({
 
   const tests = tcMap.get(folder.id) || [];
   const folderTestCount = isFiltering ? tests.length : (counts[folder.id] ?? 0);
+  // What the row reports. While filtering that is the matches in this branch;
+  // otherwise everything underneath, matching the sidebar beside it. The chevron
+  // still keys off the direct count — a folder with only descendant cases
+  // already has children to expand into.
+  const displayTestCount = isFiltering
+    ? countVisibleTests(folder, tcMap)
+    : rollUpDirectCounts(folder, counts);
   const hasChildren = (folder.children?.length ?? 0) > 0 || folderTestCount > 0;
   const visibleTests = tests;
   const isDropTarget = dropTarget === folder.id;
@@ -572,10 +579,10 @@ function FolderNode({
           {importing && <span className="text-xs text-[var(--accent)] opacity-100">Importing...</span>}
           {exporting && <span className="text-xs text-[var(--accent)] opacity-100">Exporting...</span>}
 
-        {/* Test count on hover */}
+        {/* Test count on hover — this folder and everything under it */}
         {!importing && !exporting && (
           <span className="text-xs text-[var(--muted-foreground)] opacity-0 group-hover:opacity-100 transition-opacity">
-            {folderTestCount} {folderTestCount === 1 ? 'test' : 'tests'}
+            {displayTestCount} {displayTestCount === 1 ? 'test' : 'tests'}
           </span>
         )}
 
@@ -1267,6 +1274,19 @@ function folderHasVisibleContent(folder: Folder, tcMap: Map<number, TestCase[]>)
 function countVisibleTests(folder: Folder, tcMap: Map<number, TestCase[]>): number {
   const own = (tcMap.get(folder.id) ?? []).length;
   return (folder.children ?? []).reduce((sum, child) => sum + countVisibleTests(child, tcMap), own);
+}
+
+/**
+ * The same roll-up over the direct-count map rather than loaded test cases, so a
+ * collapsed branch still reports what is inside it.
+ *
+ * `rollUpFolderCounts` in `@/lib/folder-counts` does this for a whole tree; here
+ * only one branch is ever asked about, and doing it per node keeps the count in
+ * step with the folder object this row was handed.
+ */
+function rollUpDirectCounts(folder: Folder, counts: Record<number, number>): number {
+  const own = counts[folder.id] ?? 0;
+  return (folder.children ?? []).reduce((sum, child) => sum + rollUpDirectCounts(child, counts), own);
 }
 
 function findFolder(folders: Folder[], id: number): Folder | null {
