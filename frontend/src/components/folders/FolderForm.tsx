@@ -25,10 +25,11 @@ export default function FolderForm({ projectId, parentId, testSuiteId, folder, o
     if (!name.trim()) return setError('Name is required');
     setLoading(true);
     setError('');
+    const trimmedName = name.trim();
     try {
       const res = folder
-        ? await foldersApi.update(projectId, folder.id, { name })
-        : await foldersApi.create(projectId, { name, parentId, testSuiteId });
+        ? await foldersApi.update(projectId, folder.id, { name: trimmedName })
+        : await foldersApi.create(projectId, { name: trimmedName, parentId, testSuiteId });
       onSuccess(res.data);
     } catch (err: any) {
       setError(err.message || 'Failed to save folder');

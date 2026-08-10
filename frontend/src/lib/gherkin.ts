@@ -39,6 +39,31 @@ export function extractFirstScenarioTitle(content: string): string {
 }
 
 /**
+ * Returns the `#` comment block sitting directly above the first Scenario /
+ * Scenario Outline / Example line, stripped of the comment markers and joined
+ * with newlines. A blank or non-comment line breaks contiguity, so comments at
+ * the top of the file (or under `Feature:`) are only picked up when they touch
+ * the scenario line.
+ *
+ * Returns an empty string when there is no scenario or no adjacent comments.
+ */
+export function extractLeadingCommentsBeforeFirstScenario(content: string): string {
+  const lines = content.split('\n');
+  const scenarioIdx = lines.findIndex((l) =>
+    /^\s*(?:Scenario Outline Template|Scenario Outline|Scenario|Example)\s*:/i.test(l),
+  );
+  if (scenarioIdx <= 0) return '';
+
+  const comments: string[] = [];
+  for (let i = scenarioIdx - 1; i >= 0; i--) {
+    const line = lines[i];
+    if (!/^\s*#/.test(line)) break;
+    comments.unshift(line.replace(/^\s*#\s?/, '').trimEnd());
+  }
+  return comments.join('\n').trim();
+}
+
+/**
  * Returns the column header names of the FIRST `Examples:` block in
  * `content`. Returns `null` when there is no `Examples:` block, and `[]`
  * when an `Examples:` keyword exists but no header row has been typed yet.
@@ -57,6 +82,34 @@ export function extractExamplesHeaders(content: string): string[] | null {
 
   if (tableLines.length === 0) return [];
   return parseRow(tableLines[0]);
+}
+
+/**
+ * Returns the pipe-table rows of EVERY `Examples:` block in `content` as raw
+ * text, blocks separated by a blank line. `''` when there is none.
+ *
+ * Raw rows on purpose: this feeds exports, where re-parsing and re-printing
+ * the table could only lose information the author had already formatted.
+ */
+export function extractExamplesTables(content: string): string {
+  const lines = content.split('\n');
+  const blocks: string[] = [];
+
+  for (let i = 0; i < lines.length; i++) {
+    if (!/^\s*Examples\s*:/i.test(lines[i])) continue;
+
+    const rows: string[] = [];
+    // A Gherkin table is a contiguous run of |-rows; the first blank or
+    // non-pipe line ends it.
+    for (let j = i + 1; j < lines.length; j++) {
+      const trimmed = lines[j].trim();
+      if (!trimmed.startsWith('|')) break;
+      rows.push(trimmed);
+    }
+    if (rows.length > 0) blocks.push(rows.join('\n'));
+  }
+
+  return blocks.join('\n\n');
 }
 
 /**

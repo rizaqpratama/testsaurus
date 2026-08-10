@@ -33,7 +33,7 @@ interface AppState {
   activeProjectId: number | null;
   activeFolderId: number | null;
   sidebarCollapsed: boolean;
-  activeModal: 'create-project' | 'edit-project' | 'create-folder' | 'edit-folder' | 'create-test-suite' | 'edit-test-suite' | 'search' | 'move-item' | 'generate-from-jira' | null;
+  activeModal: 'create-project' | 'edit-project' | 'create-folder' | 'edit-folder' | 'create-test-suite' | 'edit-test-suite' | 'search' | 'move-item' | 'duplicate-test-case' | 'generate-from-jira' | null;
   modalPayload: unknown;
   projectsVersion: number;
   foldersVersion: number;
@@ -56,6 +56,15 @@ interface AppState {
    */
   searchFilterPrefs: { status: string[]; priority: string[]; coverage: string[] };
   selectedTestSuiteIds: Record<number, number>;
+  /**
+   * Which folders the test-case sidebar tree has open, per project.
+   *
+   * Lives here rather than in the tree nodes so the shape survives the sidebar
+   * unmounting — leaving the folder area and coming back used to collapse
+   * everything. Deliberately absent from `partialize`: expansion is a working
+   * state for the current session, not a preference worth restoring days later.
+   */
+  expandedFolderIds: Record<number, number[]>;
   tabs: AppTab[];
   activeTabId: string | null;
   splitView: SplitViewState;
@@ -72,6 +81,9 @@ interface AppState {
   setSemanticSearchEnabled: (enabled: boolean) => void;
   setSearchFilterPrefs: (prefs: AppState['searchFilterPrefs']) => void;
   setSelectedTestSuiteId: (projectId: number, suiteId: number) => void;
+  setFolderExpanded: (projectId: number, folderId: number, expanded: boolean) => void;
+  /** Additive — used to reveal the ancestors of the folder being viewed. */
+  expandFolders: (projectId: number, folderIds: number[]) => void;
   openTab: (tab: Omit<AppTab, 'id'>) => void;
   closeTab: (id: string) => void;
   closeTabsByType: (type: AppTab['type']) => void;
@@ -105,6 +117,7 @@ export const useAppStore = create<AppState>()(
         coverage: [],
       },
       selectedTestSuiteIds: {},
+      expandedFolderIds: {},
       tabs: [],
       activeTabId: null,
       splitView: { open: false, testCaseId: null, width: 480 },
@@ -127,6 +140,26 @@ export const useAppStore = create<AppState>()(
         set((s) => ({
           selectedTestSuiteIds: { ...s.selectedTestSuiteIds, [projectId]: suiteId },
         })),
+      setFolderExpanded: (projectId, folderId, expanded) =>
+        set((s) => {
+          const current = s.expandedFolderIds[projectId] ?? [];
+          if (expanded === current.includes(folderId)) return s;
+          const next = expanded
+            ? [...current, folderId]
+            : current.filter((id) => id !== folderId);
+          return { expandedFolderIds: { ...s.expandedFolderIds, [projectId]: next } };
+        }),
+      expandFolders: (projectId, folderIds) =>
+        set((s) => {
+          const current = s.expandedFolderIds[projectId] ?? [];
+          const missing = folderIds.filter((id) => !current.includes(id));
+          // Returning the same state keeps this safe to call from an effect that
+          // runs on every folder-tree change.
+          if (missing.length === 0) return s;
+          return {
+            expandedFolderIds: { ...s.expandedFolderIds, [projectId]: [...current, ...missing] },
+          };
+        }),
 
       openTab: (tab) =>
         set((s) => {

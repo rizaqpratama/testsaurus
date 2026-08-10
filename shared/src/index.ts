@@ -121,6 +121,8 @@ export interface TestCaseMatch {
 
 export interface TestCase {
   id: number;
+  /** Optional free-text summary; null on rows created before the field existed. */
+  description?: string | null;
   refId?: string;
   title: string;
   content: string;
@@ -130,6 +132,11 @@ export interface TestCase {
   priority: TestCasePriority;
   automationTestCoverage: TestCaseAutomationCoverage;
   isEmbedded: boolean;
+  /**
+   * Manual position within the folder (1-based; 0 on rows predating the
+   * column). Lists sorted "manually" order by this with an id tiebreak.
+   */
+  sequence: number;
   folder?: Folder | null;
   tags: Tag[];
   metadata: MetadataItem[];
@@ -137,6 +144,17 @@ export interface TestCase {
   match?: TestCaseMatch;
   createdAt: string | Date;
   updatedAt: string | Date;
+}
+
+/**
+ * An existing test case that already uses a title someone is about to save.
+ * The rule is soft — this only ever drives a warning, never a rejection.
+ */
+export interface TestCaseTitleConflict {
+  id: number;
+  /** Nullable for pre-prefix and restored data; fall back to `TC-${id}`. */
+  refId: string | null;
+  title: string;
 }
 
 export const TEST_RUN_STATUSES = [

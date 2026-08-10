@@ -1,24 +1,20 @@
 'use client';
 
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useMemo } from 'react';
 import Link from 'next/link';
 import { usePathname, useSearchParams, useRouter } from 'next/navigation';
-import { ChevronRight, Folder as FolderIcon, Plus, FolderPlus, ChevronDown, ListPlus, Pencil } from 'lucide-react';
+import { ChevronRight, Folder as FolderIcon, FolderPlus, ChevronDown, ListPlus, Pencil } from 'lucide-react';
 import { useAppStore } from '@/store';
 import { foldersApi } from '@/lib/api/folders';
 import { testSuitesApi } from '@/lib/api/test-suites';
 import { useHasScope } from '@/lib/useProjectScope';
+import Button from '@/components/ui/Button';
 import { Scope } from '@/lib/scopes';
 import { cn } from '@/lib/cn';
+import { folderAncestorChain, rollUpFolderCounts } from '@/lib/folder-counts';
 import type { Folder, TestSuite } from '@/types';
 
 // ─── Folder tree node ─────────────────────────────────────────────────────────
-
-function containsActiveFolder(folder: Folder, activeFolderId: number | null): boolean {
-  if (!activeFolderId) return false;
-  if (folder.id === activeFolderId) return true;
-  return folder.children?.some((c) => containsActiveFolder(c, activeFolderId)) ?? false;
-}
 
 function folderMatchesSearch(folder: Folder, query: string): boolean {
   if (folder.name.toLowerCase().includes(query.toLowerCase())) return true;
@@ -30,22 +26,27 @@ function FolderNode({
   projectId,
   activeFolderId,
   searchQuery,
+  expandedIds,
+  onToggleExpanded,
+  counts,
   depth = 0,
 }: {
   folder: Folder;
   projectId: number;
   activeFolderId: number | null;
   searchQuery: string;
+  /** Owned by the store, so the shape survives this component unmounting. */
+  expandedIds: Set<number>;
+  onToggleExpanded: (folderId: number, expanded: boolean) => void;
+  /** folderId -> test cases in this folder and every folder beneath it. */
+  counts: Record<number, number>;
   depth?: number;
 }) {
   const isActive = folder.id === activeFolderId;
   const isSearching = searchQuery.length > 0;
   const hasChildren = (folder.children?.length ?? 0) > 0;
-  const [expanded, setExpanded] = useState(() => containsActiveFolder(folder, activeFolderId));
-
-  useEffect(() => {
-    if (containsActiveFolder(folder, activeFolderId)) setExpanded(true);
-  }, [activeFolderId, folder]);
+  const expanded = expandedIds.has(folder.id);
+  const total = counts[folder.id] ?? 0;
 
   const visibleChildren = isSearching
     ? (folder.children ?? []).filter((c) => folderMatchesSearch(c, searchQuery))
@@ -54,7 +55,8 @@ function FolderNode({
 
   return (
     <div>
-      <div
+      <Link
+        href={`/projects/${projectId}/folders/${folder.id}`}
         className={cn(
           'flex items-center gap-1 py-1 rounded-md cursor-pointer group',
           isActive
@@ -64,7 +66,7 @@ function FolderNode({
         style={{ paddingLeft: `${8 + depth * 12}px`, paddingRight: '6px' }}
       >
         <button
-          onClick={(e) => { e.preventDefault(); if (!isSearching) setExpanded((v) => !v); }}
+          onClick={(e) => { e.preventDefault(); e.stopPropagation(); if (!isSearching) onToggleExpanded(folder.id, !expanded); }}
           className={cn(
             'shrink-0 text-[var(--muted-foreground)] hover:text-[var(--foreground)]',
             (!hasChildren || isSearching) && 'invisible pointer-events-none',
@@ -73,13 +75,20 @@ function FolderNode({
           <ChevronRight className={cn('w-3 h-3 transition-transform', (expanded || isSearching) && 'rotate-90')} />
         </button>
         <FolderIcon className="w-3.5 h-3.5 shrink-0 text-[var(--muted-foreground)]" />
-        <Link
-          href={`/projects/${projectId}/folders/${folder.id}`}
-          className="flex-1 truncate text-xs"
-        >
+        <span className="flex-1 truncate text-xs">
           {folder.name}
-        </Link>
-      </div>
+        </span>
+        {/* Everything underneath, not just this folder — a parent whose cases all
+            live in children would otherwise read as empty. */}
+        {total > 0 && (
+          <span
+            className="shrink-0 text-[11px] tabular-nums text-[var(--muted-foreground)]"
+            title={`${total} test case${total === 1 ? '' : 's'} including subfolders`}
+          >
+            {total}
+          </span>
+        )}
+      </Link>
       {showChildren && (
         <div>
           {visibleChildren.map((child) => (
@@ -89,6 +98,9 @@ function FolderNode({
               projectId={projectId}
               activeFolderId={activeFolderId}
               searchQuery={searchQuery}
+              expandedIds={expandedIds}
+              onToggleExpanded={onToggleExpanded}
+              counts={counts}
               depth={depth + 1}
             />
           ))}
@@ -102,15 +114,25 @@ function FolderNode({
 
 export default function TestCaseSidebar({ projectId }: { projectId: number }) {
   const [folders, setFolders] = useState<Folder[]>([]);
+  const [directCounts, setDirectCounts] = useState<Record<number, number>>({});
   const [suites, setSuites] = useState<TestSuite[]>([]);
   const [suitesLoading, setSuitesLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState('');
-  const { openModal, foldersVersion, testSuitesVersion, userReady, selectedTestSuiteIds, setSelectedTestSuiteId } = useAppStore();
+  const {
+    openModal,
+    foldersVersion,
+    testSuitesVersion,
+    userReady,
+    selectedTestSuiteIds,
+    setSelectedTestSuiteId,
+    expandedFolderIds,
+    setFolderExpanded,
+    expandFolders,
+  } = useAppStore();
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const router = useRouter();
   const canWriteFolders = useHasScope(Scope.WRITE_FOLDERS);
-  const canWriteTestCases = useHasScope(Scope.WRITE_TEST_CASES);
 
   // Load suites
   useEffect(() => {
@@ -135,12 +157,21 @@ export default function TestCaseSidebar({ projectId }: { projectId: number }) {
     }
   }, [urlSuiteId, projectId, selectedTestSuiteIds, setSelectedTestSuiteId]);
 
-  // Load folders for selected suite
+  // Load folders for selected suite, plus the counts rendered on each row.
+  // Counts are project-wide and direct; the roll-up below only sums folders
+  // present in this suite's tree, so the extra keys are harmless.
   useEffect(() => {
     if (!userReady || suitesLoading) return;
     const suiteId = selectedTestSuiteIds[projectId] ?? suites.find((s) => s.isDefault)?.id;
     foldersApi.getTree(projectId, suiteId).then((r) => setFolders(r.data));
+    // A failed count lookup must not blank the tree — rows just lose their number.
+    foldersApi
+      .getTestCaseCounts(projectId)
+      .then((r) => setDirectCounts(r.data))
+      .catch(() => setDirectCounts({}));
   }, [projectId, userReady, foldersVersion, selectedTestSuiteIds, suites, suitesLoading]);
+
+  const totalCounts = useMemo(() => rollUpFolderCounts(folders, directCounts), [folders, directCounts]);
 
   const handleSuiteChange = useCallback((suiteId: number) => {
     setSelectedTestSuiteId(projectId, suiteId);
@@ -153,6 +184,24 @@ export default function TestCaseSidebar({ projectId }: { projectId: number }) {
   const folderMatch = pathname.match(/\/folders\/(\d+)/);
   const activeFolderId = folderMatch ? Number(folderMatch[1]) : null;
 
+  // Reveal the folder being viewed without collapsing anything the user opened
+  // themselves — `expandFolders` is additive and no-ops once the chain is open.
+  useEffect(() => {
+    if (activeFolderId == null || folders.length === 0) return;
+    const chain = folderAncestorChain(folders, activeFolderId);
+    if (chain.length > 0) expandFolders(projectId, chain);
+  }, [activeFolderId, folders, projectId, expandFolders]);
+
+  const expandedIds = useMemo(
+    () => new Set(expandedFolderIds[projectId] ?? []),
+    [expandedFolderIds, projectId],
+  );
+
+  const handleToggleExpanded = useCallback(
+    (folderId: number, expanded: boolean) => setFolderExpanded(projectId, folderId, expanded),
+    [projectId, setFolderExpanded],
+  );
+
   const isOnRoot = /\/test-cases$/.test(pathname);
 
   const currentSuite = suites.find((s) => s.id === selectedSuiteId);
@@ -161,35 +210,24 @@ export default function TestCaseSidebar({ projectId }: { projectId: number }) {
     <aside className="w-52 shrink-0 border-r border-[var(--border)] bg-[var(--sidebar)] flex flex-col overflow-hidden">
       {/* Header */}
       <div className="px-3 py-2 border-b border-[var(--border)] flex items-center justify-between shrink-0">
-        <Link
-          href={`/projects/${projectId}/test-cases`}
-          className={cn(
-            'text-xs font-semibold transition-colors',
-            isOnRoot
-              ? 'text-[var(--foreground)]'
-              : 'text-[var(--muted-foreground)] hover:text-[var(--foreground)]',
-          )}
-        >
-          Test Cases
+        <Link href={`/projects/${projectId}/test-cases`}>
+          <Button
+            variant="cta"
+            size="xs"
+            className={cn(!isOnRoot && 'opacity-80 hover:opacity-100')}
+          >
+            Manage TCs
+          </Button>
         </Link>
         <div className="flex items-center gap-0.5">
           {canWriteFolders && (
             <button
-              title="New folder"
+              title="Add Root Directory"
               onClick={() => openModal('create-folder', { projectId, testSuiteId: selectedSuiteId })}
               className="p-1 rounded text-[var(--muted-foreground)] hover:text-[var(--foreground)] hover:bg-[var(--secondary)]"
             >
               <FolderPlus className="w-3.5 h-3.5" />
             </button>
-          )}
-          {canWriteTestCases && (
-            <Link
-              href={`/projects/${projectId}/test-cases/new`}
-              title="New test case"
-              className="p-1 rounded text-[var(--muted-foreground)] hover:text-[var(--foreground)] hover:bg-[var(--secondary)]"
-            >
-              <Plus className="w-3.5 h-3.5" />
-            </Link>
           )}
         </div>
       </div>
@@ -296,6 +334,9 @@ export default function TestCaseSidebar({ projectId }: { projectId: number }) {
               projectId={projectId}
               activeFolderId={activeFolderId}
               searchQuery={searchQuery}
+              expandedIds={expandedIds}
+              onToggleExpanded={handleToggleExpanded}
+              counts={totalCounts}
             />
           ));
         })()}

@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException, Optional, Inject, Logger } from '@nestjs/common';
+import { Injectable, NotFoundException, BadRequestException, Optional, Inject, Logger } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, DataSource, EntityManager, In, Not } from 'typeorm';
 import { TestCase } from './test-case.entity';
@@ -10,13 +10,16 @@ import { ProjectMember } from '../users/project-member.entity';
 import { User } from '../users/user.entity';
 import { CreateTestCaseDto } from './dto/create-test-case.dto';
 import { UpdateTestCaseDto } from './dto/update-test-case.dto';
+import { DuplicateTestCaseDto } from './dto/duplicate-test-case.dto';
 import { TestCaseQueryDto } from './dto/test-case-query.dto';
 import { EmbeddingService, SimilarTestCase } from '../embedding/embedding.service';
 import { SemanticSearchService } from '../embedding/semantic-search.service';
 import { parseGherkin, generateFingerprint } from '../embedding/gherkin-parser';
 import { AuditLogService, AuditActor, computeDiff } from '../audit-log/audit-log.service';
+import { normalizeName } from '../common/normalize-name';
 import { CACHE_MANAGER, Cache } from '@nestjs/cache-manager';
 import { buildSearchSql, buildSnippet, MatchField, SearchMatch } from './test-case-search.sql';
+import { TestCaseTitleConflict } from '@testsaurus/shared';
 
 /** A test case plus an explanation of why it matched the query. */
 export type TestCaseSearchHit = TestCase & { match?: SearchMatch };
@@ -29,6 +32,9 @@ export interface MetadataKeySuggestion {
 
 /** Per-key cap on suggested values; free text is still accepted. */
 const METADATA_VALUE_SUGGESTION_LIMIT = 100;
+
+/** The form names the first conflict and counts the rest, so a few is plenty. */
+const TITLE_CONFLICT_LIMIT = 5;
 
 /** One row of the phase-1 ranking query. */
 interface RankedRow {
@@ -45,6 +51,7 @@ function snapshotTestCase(tc: TestCase): Record<string, any> {
   return {
     title: tc.title,
     content: tc.content,
+    description: tc.description ?? null,
     status: tc.status,
     priority: tc.priority,
     automationTestCoverage: tc.automationTestCoverage,
@@ -93,6 +100,25 @@ export class TestCasesService {
     return { prefix: project.tcPrefix, num: project.nextRefNumber };
   }
 
+  /**
+   * The next manual position at the end of a folder (folderId NULL is its own
+   * group per project). Callers inside `createTestCase` run this after
+   * `claimNextRef` has taken the project's pessimistic_write lock, which
+   * serialises concurrent creates and makes MAX+1 race-free there.
+   */
+  private async nextSequence(
+    projectId: number,
+    folderId: number | null,
+    runner: Pick<EntityManager, 'query'> = this.dataSource,
+  ): Promise<number> {
+    const rows: { max: string | null }[] = await runner.query(
+      `SELECT MAX("sequence") AS max FROM "test_cases"
+       WHERE "projectId" = $1 AND "folderId" IS NOT DISTINCT FROM $2`,
+      [projectId, folderId],
+    );
+    return Number(rows[0]?.max ?? 0) + 1;
+  }
+
   private async bumpTcGeneration(projectId: number): Promise<void> {
     await this.cache.set(`tc:gen:${projectId}`, Date.now(), 3_600_000);
   }
@@ -123,7 +149,7 @@ export class TestCasesService {
    * order by a computed expression.
    */
   async search(query: TestCaseQueryDto, currentUser: User | null) {
-    const { q, tcRef, projectId, folderId, status, priority, automationTestCoverage, tags, metadata, isEmbedded, page = 1, limit = 20 } = query;
+    const { q, tcRef, projectId, folderId, status, priority, automationTestCoverage, tags, metadata, isEmbedded, sortBy, sortDir, page = 1, limit = 20 } = query;
     const offset = (page - 1) * limit;
 
     // Sorted so ['active','draft'] and ['draft','active'] share a cache entry —
@@ -148,7 +174,10 @@ export class TestCasesService {
         `:q${q ?? ''}:r${tcRef ?? ''}:f${folderId ?? ''}` +
         `:s${keyPart(status)}:pr${keyPart(priority)}:cv${keyPart(automationTestCoverage)}` +
         `:t${keyPart(tags)}` +
-        `:m${metadata?.length ? JSON.stringify(metadata) : ''}:ie${isEmbedded ?? ''}`
+        `:m${metadata?.length ? JSON.stringify(metadata) : ''}:ie${isEmbedded ?? ''}` +
+        // Hand-built key: sort params MUST appear here or a title-sorted page
+        // would be served from a priority-sorted entry.
+        `:sb${sortBy ?? ''}:sd${sortDir ?? ''}`
       : null;
     if (cacheKey) {
       const hit = await this.cache.get(cacheKey);
@@ -157,7 +186,7 @@ export class TestCasesService {
 
     const { countSql, pageSql, params } = buildSearchSql({
       q, tcRef, projectId, folderId, status, priority, automationTestCoverage,
-      tags, metadata, isEmbedded, memberProjectIds,
+      tags, metadata, isEmbedded, memberProjectIds, sortBy, sortDir,
     });
 
     const [countRows, rankedRows] = await Promise.all([
@@ -261,14 +290,21 @@ export class TestCasesService {
     dto: CreateTestCaseDto,
     actor: AuditActor,
   ): Promise<TestCase> {
+    // Every insert funnels through here — the HTTP routes, the Cucumber import
+    // and the AI graph nodes alike — so this is the one place that can
+    // guarantee a stored title carries no surrounding whitespace. Resolved
+    // before the transaction opens so a blank title costs no DB work.
+    const title = normalizeName(dto.title, 'Title');
+
     const tags = dto.tagIds?.length
       ? await this.tagRepo.findByIds(dto.tagIds)
       : [];
 
     const saved = await this.dataSource.transaction(async (em) => {
       const tc = em.create(TestCase, {
-        title: dto.title,
+        title,
         content: dto.content || '',
+        description: dto.description ?? null,
         status: dto.status as any || 'draft',
         priority: dto.priority as any || 'medium',
         automationTestCoverage: dto.automationTestCoverage as any || 'manual',
@@ -281,6 +317,10 @@ export class TestCasesService {
       const created = await em.save(TestCase, tc);
       const ref = await this.claimNextRef(projectId, em);
       created.refId = ref ? `${ref.prefix}-${ref.num}` : `TC-${created.id}`;
+      // After claimNextRef: the project lock it takes is what makes this MAX+1
+      // safe against a concurrent create in the same folder. The row's own
+      // just-inserted 0 never inflates the result.
+      created.sequence = await this.nextSequence(projectId, folderId, em);
       await em.save(TestCase, created);
 
       if (dto.metadata?.length) {
@@ -303,15 +343,63 @@ export class TestCasesService {
     return result;
   }
 
+  /**
+   * Copies a test case under a caller-chosen title, into `dto.folderId` when
+   * given and into the source's own folder otherwise. Everything except
+   * identity (id/refId) travels with the copy; a fresh refId is claimed by the
+   * create path.
+   */
+  async duplicate(id: number, dto: DuplicateTestCaseDto, actor: AuditActor = { id: null, sub: null }): Promise<TestCase> {
+    const source = await this.findOne(id);
+    if (source.isEmbedded) {
+      throw new BadRequestException('Embedded scenarios cannot be duplicated');
+    }
+
+    let targetProjectId = source.projectId;
+    let targetFolderId = source.folderId;
+    if (dto.folderId !== undefined && dto.folderId !== null) {
+      const folder = await this.folderRepo.findOne({ where: { id: dto.folderId } });
+      if (!folder) throw new NotFoundException(`Folder #${dto.folderId} not found`);
+      // refIds are claimed per project, so a copy that hops projects would take
+      // a number from a sequence its source never belonged to.
+      if (folder.projectId !== source.projectId) {
+        throw new BadRequestException('Cannot duplicate a test case into another project');
+      }
+      targetProjectId = folder.projectId;
+      targetFolderId = folder.id;
+    }
+
+    const payload: CreateTestCaseDto = {
+      title: dto.title,
+      content: source.content,
+      description: source.description ?? undefined,
+      status: source.status,
+      priority: source.priority,
+      automationTestCoverage: source.automationTestCoverage,
+      metadata: source.metadata?.map((m) => ({ key: m.key, value: m.value })) ?? [],
+      tagIds: source.tags?.map((t) => t.id) ?? [],
+    };
+    return this.createTestCase(targetProjectId, targetFolderId, false, payload, actor);
+  }
+
   async update(id: number, dto: UpdateTestCaseDto, actor: AuditActor = { id: null, sub: null }): Promise<TestCase> {
     const tc = await this.findOne(id);
     const before = snapshotTestCase(tc);
     const d = dto as any;
 
+    // Ahead of the before/after diff below, so an edit that only adds or removes
+    // surrounding whitespace comes out as no change and writes no audit entry.
+    if (d.title !== undefined) {
+      d.title = normalizeName(d.title, 'Title');
+    }
+
     if (d.folderId !== undefined && d.folderId !== tc.folderId) {
       const newFolder = await this.folderRepo.findOne({ where: { id: d.folderId } });
       if (!newFolder) throw new NotFoundException(`Folder #${d.folderId} not found`);
       d.projectId = newFolder.projectId;
+      // Append to the target folder's end — the stale sequence from the old
+      // folder would otherwise drop the case at an arbitrary mid-list spot.
+      d.sequence = await this.nextSequence(newFolder.projectId, newFolder.id);
       tc.folder = newFolder;
     }
 
@@ -443,6 +531,44 @@ export class TestCasesService {
    * cannot bloat the payload — the control is a suggestion aid, not an
    * exhaustive list, and free text is always accepted.
    */
+  /**
+   * Existing test cases in this project whose title matches `title` exactly,
+   * ignoring case and surrounding whitespace. Backs the soft duplicate-name
+   * warning on the test case form — it never blocks a write.
+   *
+   * Deliberately not routed through `search()`: `q` there is a fuzzy
+   * multi-field ILIKE + trigram match whose results are ranked, paginated and
+   * cached per project generation, so a per-keystroke probe would both miss
+   * exact matches beyond the first page and pollute the list cache.
+   *
+   * Embedded scenarios are excluded — they are a separate namespace, keyed by
+   * title for `call("…")` resolution, and have their own form.
+   */
+  async findTitleConflicts(
+    projectId: number,
+    title: string,
+    excludeId?: number,
+  ): Promise<TestCaseTitleConflict[]> {
+    const normalized = title?.trim() ?? '';
+    if (!normalized) return [];
+
+    const qb = this.repo
+      .createQueryBuilder('tc')
+      .select(['tc.id', 'tc.refId', 'tc.title'])
+      .where('tc."projectId" = :projectId', { projectId })
+      .andWhere('LOWER(BTRIM(tc."title")) = LOWER(BTRIM(:title))', { title: normalized })
+      .andWhere('tc."isEmbedded" = false')
+      .orderBy('tc."id"', 'ASC')
+      .limit(TITLE_CONFLICT_LIMIT);
+
+    if (Number.isInteger(excludeId)) {
+      qb.andWhere('tc."id" != :excludeId', { excludeId });
+    }
+
+    const rows = await qb.getMany();
+    return rows.map((tc) => ({ id: tc.id, refId: tc.refId ?? null, title: tc.title }));
+  }
+
   async getProjectMetadataKeys(projectId: number): Promise<MetadataKeySuggestion[]> {
     const cacheKey = `metadata-keys:${projectId}`;
     const hit = await this.cache.get<MetadataKeySuggestion[]>(cacheKey);
@@ -534,6 +660,73 @@ export class TestCasesService {
       topK: Math.min(limit, 50),
     });
     return results.map((r) => ({ ...r.testCase, similarity: r.vectorScore }));
+  }
+
+  /**
+   * Rewrites the manual order of a folder from a complete, explicitly ordered
+   * id list — the drag-and-drop write path.
+   *
+   * The list must be the folder's entire membership: a partial list would
+   * leave unmentioned cases with stale numbers interleaved through the new
+   * order, which reads as silent corruption. The frontend always has the full
+   * list, so completeness costs it nothing.
+   */
+  async reorderFolderTestCases(
+    folderId: number,
+    orderedIds: number[],
+    actor: AuditActor = { id: null, sub: null },
+  ): Promise<{ reordered: number }> {
+    const folder = await this.folderRepo.findOne({ where: { id: folderId } });
+    if (!folder) throw new NotFoundException(`Folder #${folderId} not found`);
+
+    await this.dataSource.transaction(async (em) => {
+      // Same lock as create takes via claimNextRef, so a reorder cannot
+      // interleave with a concurrent create's MAX+1.
+      await em.findOne(Project, {
+        where: { id: folder.projectId },
+        lock: { mode: 'pessimistic_write' },
+      });
+
+      const current = await em.find(TestCase, {
+        where: { folderId },
+        select: ['id'],
+      });
+      const currentIds = new Set(current.map((tc) => tc.id));
+      const seen = new Set<number>();
+      for (const id of orderedIds) {
+        if (!currentIds.has(id)) {
+          throw new BadRequestException(`Test case #${id} is not in folder #${folderId}`);
+        }
+        if (seen.has(id)) {
+          throw new BadRequestException(`Test case #${id} appears more than once`);
+        }
+        seen.add(id);
+      }
+      if (seen.size !== currentIds.size) {
+        throw new BadRequestException(
+          `Expected all ${currentIds.size} test cases of folder #${folderId}, got ${seen.size}`,
+        );
+      }
+
+      // One statement; positions are 1-based to match append-on-create.
+      await em.query(
+        `UPDATE "test_cases" tc
+         SET "sequence" = ord.pos
+         FROM unnest($1::int[]) WITH ORDINALITY AS ord(id, pos)
+         WHERE tc."id" = ord.id`,
+        [orderedIds],
+      );
+    });
+
+    // Reordered lists are cached for 5 minutes otherwise.
+    await this.bumpTcGeneration(folder.projectId);
+    // One folder-level entry, not N per-case entries — the action is "the
+    // folder was rearranged", and sequence is deliberately absent from
+    // snapshotTestCase so reorders never flood per-case history.
+    this.auditLog?.log('Folder', folder.id, folder.projectId, 'updated', actor, {
+      changes: { testCaseOrder: { to: orderedIds } },
+    });
+    return { reordered: orderedIds.length };
   }
 
   async syncRefIds(projectId: number, actor: AuditActor = { id: null, sub: null }) {

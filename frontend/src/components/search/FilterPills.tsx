@@ -108,13 +108,18 @@ function Pill({
 function PillGroup({
   label,
   children,
+  className,
 }: {
   label: string;
   children: React.ReactNode;
+  className?: string;
 }) {
   return (
-    <div className="flex items-center gap-1.5">
-      <span className="text-[10px] uppercase tracking-wide text-[var(--muted-foreground)] shrink-0">
+    // Label above its pills, not beside them: inline, a muted label sat level
+    // with the pills and read as one more thing in the run rather than the name
+    // of the group. Stacked and in the foreground weight, it heads the group.
+    <div className={cn('flex flex-col gap-1', className)}>
+      <span className="text-[10px] font-semibold uppercase tracking-wide text-[var(--foreground)]">
         {label}
       </span>
       <div className="flex flex-wrap gap-1">{children}</div>
@@ -147,9 +152,17 @@ export function countActiveFilters(value: FilterPillsValue): number {
 export default function FilterPills({
   value,
   onChange,
+  insetClass = 'px-4',
 }: {
   value: FilterPillsValue;
   onChange: (next: FilterPillsValue) => void;
+  /**
+   * Horizontal inset for the header and body rows. Defaults to the dialog's
+   * px-4; the tree panel passes px-2 so this toggle's chevron lines up with the
+   * one below it. Set here rather than overridden from outside, because a
+   * parent selector can only reach the root and leaves the rows untouched.
+   */
+  insetClass?: string;
 }) {
   const [expanded, setExpanded] = useState(false);
 
@@ -171,10 +184,13 @@ export default function FilterPills({
         type="button"
         onClick={() => setExpanded((v) => !v)}
         aria-expanded={expanded}
-        className="flex w-full items-center gap-1.5 px-4 py-2 text-xs text-[var(--muted-foreground)] transition-colors hover:text-[var(--foreground)]"
+        className={cn(
+          'flex w-full items-center gap-1.5 py-2 text-xs text-[var(--muted-foreground)] transition-colors hover:text-[var(--foreground)]',
+          insetClass,
+        )}
       >
         <svg
-          className={cn('h-3 w-3 transition-transform', expanded && 'rotate-90')}
+          className={cn('h-3 w-3 shrink-0 transition-transform', expanded && 'rotate-90')}
           fill="none"
           viewBox="0 0 24 24"
           stroke="currentColor"
@@ -190,11 +206,13 @@ export default function FilterPills({
       </button>
 
       {expanded && (
-      // Two rows rather than one wrapping run: Status shares a vocabulary with
-      // Priority ("high"/"active" are both bare lowercase words), so letting them
-      // sit side by side made the boundary between the two groups hard to read.
-      <div className="flex flex-col gap-2 px-4 pb-3">
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+      // All three groups on one line. They used to be split across two rows
+      // because a heading sitting inline with its pills made the boundary
+      // between neighbouring groups hard to find; now that each heading sits
+      // above its own run, the groups read as distinct and the row fits.
+      // gap-x-8 keeps that separation honest, and flex-wrap drops a group to
+      // the next line rather than letting it crush at narrow widths.
+      <div className={cn('flex flex-wrap items-start gap-x-8 gap-y-3 pb-3', insetClass)}>
           <PillGroup label="Coverage">
             {/* "All" is the name for the empty state rather than a value of its
                 own, so it is active exactly when nothing is selected. */}
@@ -226,9 +244,7 @@ export default function FilterPills({
               />
             ))}
           </PillGroup>
-        </div>
 
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
           <PillGroup label="Status">
             {TEST_CASE_STATUSES.map((s) => (
               <Pill
@@ -240,7 +256,6 @@ export default function FilterPills({
               />
             ))}
           </PillGroup>
-        </div>
       </div>
       )}
     </div>

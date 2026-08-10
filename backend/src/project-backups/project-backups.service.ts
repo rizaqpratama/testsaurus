@@ -31,6 +31,7 @@ import { GenerationProfile } from '../generation-profiles/generation-profile.ent
 import { StorageService } from '../storage/storage.service';
 import { ProductKnowledgeService } from '../product-knowledge/product-knowledge.service';
 import { EmbeddingService } from '../embedding/embedding.service';
+import { normalizeNameLoose } from '../common/normalize-name';
 
 const SCHEMA_VERSION = 1;
 const APP_VERSION = '0.2.0';
@@ -201,7 +202,11 @@ export class ProjectBackupsService {
         const folderMap = new Map<number, number>();
         for (const item of bundle.folders) {
           const inserted = await em.insert(Folder, {
-            name: item.name, description: item.description, background: item.background,
+            // Restores insert straight past the services, so the trim that
+            // create/update apply has to be repeated here or an older bundle
+            // reintroduces whitespace. Loose variant: a bundle is stored data,
+            // not user input, and one blank name must not fail a whole restore.
+            name: normalizeNameLoose(item.name), description: item.description, background: item.background,
             projectId, testSuiteId, parentId: item.parentId ? folderMap.get(item.parentId) ?? null : null, position: item.position,
           });
           folderMap.set(item.id, Number(inserted.identifiers[0].id));
@@ -220,8 +225,10 @@ export class ProjectBackupsService {
         const testCaseMap = new Map<number, number>();
         for (const item of bundle.testCases) {
           const inserted = await em.insert(TestCase, {
-            refId: item.refId, title: item.title, content: item.content, folderId: item.folderId ? folderMap.get(item.folderId) ?? null : null,
-            projectId, status: item.status, priority: item.priority, isEmbedded: !!item.isEmbedded,
+            refId: item.refId, title: normalizeNameLoose(item.title), content: item.content, description: item.description ?? null, folderId: item.folderId ? folderMap.get(item.folderId) ?? null : null,
+            // Bundles from before the sequence column restore as 0 and fall
+            // back to the id tiebreak, i.e. creation order.
+            projectId, status: item.status, priority: item.priority, isEmbedded: !!item.isEmbedded, sequence: item.sequence ?? 0,
           });
           const newId = Number(inserted.identifiers[0].id);
           testCaseMap.set(item.id, newId);
@@ -468,7 +475,7 @@ export class ProjectBackupsService {
       folders: folders.map((item) => ({ id: item.id, name: item.name, description: item.description, background: item.background, parentId: item.parentId, position: item.position })),
       tags: tags.map((item) => ({ id: item.id, name: item.name, color: item.color })),
       generationProfiles: profiles.map((item) => ({ id: item.id, name: item.name, description: item.description, content: item.content })),
-      testCases: testCases.map((item) => ({ id: item.id, refId: item.refId, title: item.title, content: item.content, folderId: item.folderId, status: item.status, priority: item.priority, isEmbedded: item.isEmbedded, metadata: (item.metadata ?? []).map((meta) => ({ key: meta.key, value: meta.value })), tagIds: (item.tags ?? []).map((tag) => tag.id) })),
+      testCases: testCases.map((item) => ({ id: item.id, refId: item.refId, title: item.title, content: item.content, description: item.description ?? null, folderId: item.folderId, status: item.status, priority: item.priority, isEmbedded: item.isEmbedded, sequence: item.sequence, metadata: (item.metadata ?? []).map((meta) => ({ key: meta.key, value: meta.value })), tagIds: (item.tags ?? []).map((tag) => tag.id) })),
       testRuns: testRunsData,
       knowledgeDocuments,
       aiChatSessions: sessions.map((item) => ({ id: item.id, userEmail: usersById.get(item.userId)?.email ?? null, title: item.title, messages: (item.messages ?? []).map((message) => ({ id: message.id, role: message.role, content: message.content, references: message.references, knowledgeReferences: message.knowledgeReferences })) })),

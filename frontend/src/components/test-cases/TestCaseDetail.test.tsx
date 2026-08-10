@@ -17,8 +17,9 @@ const { mockListByTestCase } = vi.hoisted(() => ({
   mockListByTestCase: vi.fn(),
 }));
 
-const { mockOpenModal } = vi.hoisted(() => ({
+const { mockOpenModal, mockCloseSplitView } = vi.hoisted(() => ({
   mockOpenModal: vi.fn(),
+  mockCloseSplitView: vi.fn(),
 }));
 
 vi.mock('@/lib/api/test-cases', () => ({
@@ -43,7 +44,7 @@ vi.mock('@/lib/api/test-runs', () => ({
 
 vi.mock('@/store', () => ({
   useAppStore: vi.fn((selector?: any) => {
-    const state = { openModal: mockOpenModal };
+    const state = { openModal: mockOpenModal, closeSplitView: mockCloseSplitView };
     return typeof selector === 'function' ? selector(state) : state;
   }),
 }));
@@ -79,6 +80,7 @@ Scenario: Successful login
   Then I should be logged in`,
   metadata: [],
   isEmbedded: false,
+  sequence: 1,
   createdAt: '2024-01-15T10:00:00Z',
   updatedAt: '2024-01-15T10:00:00Z',
   projectId: 1,
@@ -167,6 +169,39 @@ describe('TestCaseDetail', () => {
     render(<TestCaseDetail testCase={mockTestCase} projectId={1} />);
     const editLink = screen.getAllByRole('link').find((link) => link.getAttribute('href')?.includes('/projects/1/test-cases/1/edit'));
     expect(editLink).toBeTruthy();
+  });
+
+  describe('split view mode', () => {
+    it('hides Edit and the flat actions behind a kebab menu', () => {
+      render(<TestCaseDetail testCase={mockTestCase} projectId={1} inSplitView />);
+
+      expect(screen.queryByText('Edit')).toBeNull();
+      expect(screen.queryByText('Export .feature')).toBeNull();
+      expect(screen.getByTitle('More actions')).toBeTruthy();
+    });
+
+    it('links Go to the full page and closes the panel on click', () => {
+      render(<TestCaseDetail testCase={mockTestCase} projectId={1} inSplitView />);
+
+      const goLink = screen.getByText('Go').closest('a');
+      expect(goLink?.getAttribute('href')).toBe('/projects/1/test-cases/1');
+
+      fireEvent.click(goLink!);
+      expect(mockCloseSplitView).toHaveBeenCalled();
+    });
+
+    it('offers Export, Move and Duplicate from the kebab menu', () => {
+      render(<TestCaseDetail testCase={mockTestCase} projectId={1} inSplitView />);
+
+      fireEvent.click(screen.getByTitle('More actions'));
+      expect(screen.getByText('Export .feature')).toBeTruthy();
+      expect(screen.getByText('Duplicate')).toBeTruthy();
+
+      fireEvent.click(screen.getByText('Move'));
+      expect(mockOpenModal).toHaveBeenCalledWith('move-item', { itemType: 'test-case', itemId: 1, projectId: 1 });
+      // The menu closes after choosing an action.
+      expect(screen.queryByText('Export .feature')).toBeNull();
+    });
   });
 
   it('loads similar panel content when expanded', async () => {
