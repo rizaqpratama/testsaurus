@@ -19,6 +19,8 @@ import { useAppStore } from '@/store';
 import { useFolderTestCases } from './hooks/useFolderTestCases';
 import { useTestCaseFilter } from './hooks/useTestCaseFilter';
 import TestCaseFilterPanel from './TestCaseFilterPanel';
+import TestCaseSortControl, { DEFAULT_TEST_CASE_SORT } from './TestCaseSortControl';
+import type { TestCaseSort } from '@/lib/api/test-cases';
 
 interface SelectionInfo {
   type: 'folder' | 'tc';
@@ -176,6 +178,10 @@ function TestCaseRow({
   onDragEnd,
   onDragOver,
   onDrop,
+  reorderActive,
+  rowDropEdge,
+  onRowDragOver,
+  onRowDrop,
   isDragging,
   isSelected,
   onToggleSelect,
@@ -186,11 +192,26 @@ function TestCaseRow({
   onDragEnd: () => void;
   onDragOver: (folderId: number) => void;
   onDrop: (targetFolderId: number) => void;
+  /**
+   * The in-flight drag is entirely test cases from this row's own folder, and
+   * the view is in Manual sort — so a drop here means "insert at this edge",
+   * not "move into this folder".
+   */
+  reorderActive: boolean;
+  /** Which edge of this row the insertion line sits on, when it is the target. */
+  rowDropEdge: 'before' | 'after' | null;
+  onRowDragOver: (tc: TestCase, edge: 'before' | 'after') => void;
+  onRowDrop: (tc: TestCase, edge: 'before' | 'after') => void;
   isDragging: boolean;
   isSelected: boolean;
   onToggleSelect: (info: SelectionInfo) => void;
 }) {
   const openSplitView = useAppStore((s) => s.openSplitView);
+
+  const edgeOf = (e: React.DragEvent): 'before' | 'after' => {
+    const rect = e.currentTarget.getBoundingClientRect();
+    return e.clientY < rect.top + rect.height / 2 ? 'before' : 'after';
+  };
 
   return (
     <>
@@ -205,15 +226,26 @@ function TestCaseRow({
           onDragStart({ type: 'tc', id: tc.id, parentFolderId: tc.folderId });
         }}
         onDragEnd={onDragEnd}
-        // Dropping onto a test case means "into the folder that holds it", so the whole
-        // contents area of a folder is a valid target rather than just its 28px header row.
-        onDragOver={tc.folderId != null ? (e) => { e.preventDefault(); e.stopPropagation(); e.dataTransfer.dropEffect = 'move'; onDragOver(tc.folderId!); } : undefined}
-        onDrop={tc.folderId != null ? (e) => { e.preventDefault(); e.stopPropagation(); onDrop(tc.folderId!); } : undefined}
+        // Dropping onto a test case normally means "into the folder that holds it", so
+        // the whole contents area of a folder is a valid target rather than just its
+        // 28px header row. A same-folder drag in Manual sort flips it to "insert here".
+        onDragOver={tc.folderId != null ? (e) => {
+          e.preventDefault(); e.stopPropagation(); e.dataTransfer.dropEffect = 'move';
+          if (reorderActive) onRowDragOver(tc, edgeOf(e));
+          else onDragOver(tc.folderId!);
+        } : undefined}
+        onDrop={tc.folderId != null ? (e) => {
+          e.preventDefault(); e.stopPropagation();
+          if (reorderActive) onRowDrop(tc, edgeOf(e));
+          else onDrop(tc.folderId!);
+        } : undefined}
         onClick={() => onToggleSelect({ type: 'tc', id: tc.id, parentFolderId: tc.folderId })}
         className={cn(
            'flex items-start gap-3 py-2 rounded-md group cursor-pointer active:cursor-grabbing',
            isSelected ? 'bg-[var(--accent)]/10' : 'hover:bg-[var(--surface-300)]',
            isDragging && 'opacity-40',
+           rowDropEdge === 'before' && 'shadow-[inset_0_2px_0_var(--accent)]',
+           rowDropEdge === 'after' && 'shadow-[inset_0_-2px_0_var(--accent)]',
          )}
         style={{ paddingLeft: `${depth * 20 + 8}px` }}
       >
@@ -309,6 +341,10 @@ function FolderNode({
   onDragEnd,
   onDragOver,
   onDrop,
+  reorderSourceFolderId,
+  rowDropSlot,
+  onRowDragOver,
+  onRowDrop,
   selectedItems,
   partialFolderIds,
   onToggleSelect,
@@ -329,6 +365,11 @@ function FolderNode({
   onDragEnd: () => void;
   onDragOver: (folderId: number) => void;
   onDrop: (targetFolderId: number) => void;
+  /** Folder whose rows the current drag could reorder; null when it can't reorder anything. */
+  reorderSourceFolderId: number | null;
+  rowDropSlot: { tcId: number; edge: 'before' | 'after' } | null;
+  onRowDragOver: (tc: TestCase, edge: 'before' | 'after') => void;
+  onRowDrop: (tc: TestCase, edge: 'before' | 'after') => void;
   selectedItems: Map<string, SelectionInfo>;
   partialFolderIds: Set<number>;
   onToggleSelect: (info: SelectionInfo) => void;
@@ -738,6 +779,10 @@ function FolderNode({
               onDragEnd={onDragEnd}
               onDragOver={onDragOver}
               onDrop={onDrop}
+              reorderSourceFolderId={reorderSourceFolderId}
+              rowDropSlot={rowDropSlot}
+              onRowDragOver={onRowDragOver}
+              onRowDrop={onRowDrop}
               selectedItems={selectedItems}
               partialFolderIds={partialFolderIds}
               onToggleSelect={onToggleSelect}
@@ -779,6 +824,10 @@ function FolderNode({
               onDragEnd={onDragEnd}
               onDragOver={onDragOver}
               onDrop={onDrop}
+              reorderActive={reorderSourceFolderId !== null && reorderSourceFolderId === tc.folderId}
+              rowDropEdge={rowDropSlot?.tcId === tc.id ? rowDropSlot.edge : null}
+              onRowDragOver={onRowDragOver}
+              onRowDrop={onRowDrop}
               isDragging={dragState?.items.some(i => i.type === 'tc' && i.id === tc.id) ?? false}
               isSelected={selectedItems.has(`tc-${tc.id}`)}
               onToggleSelect={onToggleSelect}
@@ -823,10 +872,12 @@ export default function ProjectTree({ folders, counts: initialCounts, projectId,
   selectedItemsRef.current = selectedItems;
   const [moveError, setMoveError] = useState('');
   const [importSummary, setImportSummary] = useState<ImportSummary | null>(null);
+  // Per visit by design — a standing preference would live in the store instead.
+  const [sort, setSort] = useState<TestCaseSort>(DEFAULT_TEST_CASE_SORT);
 
   const { counts, loadedTests, loadingFolderIds, failedFolderIds, loadFolder, loadFolders, refreshLoadedFolders } =
-    useFolderTestCases(projectId, initialCounts);
-  const filter = useTestCaseFilter(projectId);
+    useFolderTestCases(projectId, initialCounts, sort);
+  const filter = useTestCaseFilter(projectId, sort);
   // "Showing applied filter results" — not "the box has text in it". Nothing is
   // filtered until Search is pressed, so the initial view stays the lazy tree.
   const isFiltering = filter.applied !== null;
@@ -834,6 +885,20 @@ export default function ProjectTree({ folders, counts: initialCounts, projectId,
   useEffect(() => {
     onCountsChanged?.(counts);
   }, [counts, onCountsChanged]);
+
+  // The hook reads the sort through a ref (stable callbacks), so a change here
+  // must trigger the refetch of every loaded folder itself. Skipped on mount —
+  // folders load lazily with the initial sort anyway.
+  const sortKey = `${sort.sortBy}:${sort.sortDir}`;
+  const sortMountedRef = useRef(false);
+  useEffect(() => {
+    if (!sortMountedRef.current) {
+      sortMountedRef.current = true;
+      return;
+    }
+    void refreshLoadedFolders();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sortKey]);
 
   const tcMap = useMemo(() => {
     if (isFiltering && filter.results) {
@@ -941,8 +1006,63 @@ export default function ProjectTree({ folders, counts: initialCounts, projectId,
     setDragState({ items: selected.has(key) ? [...selected.values()] : [info] });
   }, []);
 
-  const handleDragEnd = useCallback(() => { setDragState(null); setDropTarget(null); }, []);
+  const handleDragEnd = useCallback(() => { setDragState(null); setDropTarget(null); setRowDropSlot(null); }, []);
   const handleDragOver = useCallback((folderId: number) => setDropTarget(folderId === -1 ? null : folderId), []);
+
+  // ── Reorder-within-folder (Manual sort only) ─────────────────────────────
+  const [rowDropSlot, setRowDropSlot] = useState<{ tcId: number; edge: 'before' | 'after' } | null>(null);
+
+  /**
+   * The folder whose rows the current drag may reorder. Deliberately narrow:
+   * every dragged item must be a test case from that same folder, and the view
+   * must be in Manual sort outside filtering. Anything else — cross-folder
+   * drags, folders in the selection, a column sort — keeps the original
+   * "drop = move into this folder" semantics.
+   */
+  const reorderSourceFolderId = useMemo(() => {
+    if (sort.sortBy !== 'sequence' || isFiltering || !dragState) return null;
+    const first = dragState.items[0];
+    if (!first || first.type !== 'tc' || first.parentFolderId == null) return null;
+    const allSameFolderTcs = dragState.items.every(
+      (i) => i.type === 'tc' && i.parentFolderId === first.parentFolderId,
+    );
+    return allSameFolderTcs ? first.parentFolderId : null;
+  }, [sort.sortBy, isFiltering, dragState]);
+
+  const handleRowDragOver = useCallback((tc: TestCase, edge: 'before' | 'after') => {
+    setDropTarget(null);
+    setRowDropSlot({ tcId: tc.id, edge });
+  }, []);
+
+  const handleRowDrop = useCallback(async (target: TestCase, edge: 'before' | 'after') => {
+    const items = dragState?.items ?? [];
+    setDragState(null);
+    setDropTarget(null);
+    setRowDropSlot(null);
+    if (target.folderId == null || items.length === 0) return;
+
+    const draggedIds = new Set(items.map((i) => i.id));
+    // Dropping a block onto one of its own rows is a no-op, not an error.
+    if (draggedIds.has(target.id)) return;
+
+    const tests = loadedTests.get(target.folderId) ?? [];
+    // A multi-drag inserts as one block, keeping its current relative order.
+    const block = tests.filter((t) => draggedIds.has(t.id));
+    const remaining = tests.filter((t) => !draggedIds.has(t.id));
+    let insertAt = remaining.findIndex((t) => t.id === target.id);
+    if (insertAt === -1) return;
+    if (edge === 'after') insertAt += 1;
+    const ordered = [...remaining.slice(0, insertAt), ...block, ...remaining.slice(insertAt)];
+
+    setMoveError('');
+    try {
+      await testCasesApi.reorderFolder(target.folderId, ordered.map((t) => t.id));
+    } catch (err: any) {
+      setMoveError(err?.message || 'Could not reorder the test cases.');
+      return;
+    }
+    await refreshLoadedFolders([target.folderId]);
+  }, [dragState, loadedTests, refreshLoadedFolders]);
 
   const moveItems = useCallback(async (items: SelectionInfo[], targetFolderId: number) => {
     // A folder brings its contents along, so only the top of each selected branch is moved.
@@ -1125,6 +1245,10 @@ export default function ProjectTree({ folders, counts: initialCounts, projectId,
         <div className="flex items-center gap-2 px-2 py-1.5 mb-1 border-b border-[var(--border)]">
           <span className="text-[var(--caption)] font-semibold text-[var(--ink)]">Test Cases</span>
 
+          <div className="ml-auto order-last shrink-0">
+            <TestCaseSortControl value={sort} onChange={setSort} />
+          </div>
+
           {filter.loading && (
             <span className="flex items-center gap-1.5 text-xs text-[var(--muted-foreground)]">
               <Spinner className="w-3 h-3" />
@@ -1199,6 +1323,10 @@ export default function ProjectTree({ folders, counts: initialCounts, projectId,
           onDragEnd={handleDragEnd}
           onDragOver={handleDragOver}
           onDrop={handleDrop}
+          reorderSourceFolderId={reorderSourceFolderId}
+          rowDropSlot={rowDropSlot}
+          onRowDragOver={handleRowDragOver}
+          onRowDrop={handleRowDrop}
           selectedItems={selectedItems}
           partialFolderIds={partialFolderIds}
           onToggleSelect={handleToggleSelect}

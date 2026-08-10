@@ -80,6 +80,7 @@ Scenario: Successful login
   Then I should be logged in`,
   metadata: [],
   isEmbedded: false,
+  sequence: 1,
   createdAt: '2024-01-15T10:00:00Z',
   updatedAt: '2024-01-15T10:00:00Z',
   projectId: 1,

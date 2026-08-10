@@ -183,7 +183,7 @@ describe('FolderDetailPage', () => {
 
     it('calls testCasesApi.listByFolder with folder id', async () => {
       render(<FolderDetailPage />);
-      await waitFor(() => expect(mockTestCasesListByFolder).toHaveBeenCalledWith(10, { limit: 500 }));
+      await waitFor(() => expect(mockTestCasesListByFolder).toHaveBeenCalledWith(10, { limit: 500, sortBy: 'sequence', sortDir: 'asc' }));
     });
 
     it('hands FolderDetail counts rolled up over the subtree', async () => {

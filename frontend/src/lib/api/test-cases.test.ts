@@ -44,6 +44,18 @@ describe('testCasesApi', () => {
     expect(called).toContain('automationTestCoverage=manual');
   });
 
+  it('listByFolder passes scalar sort params through the array filter', () => {
+    testCasesApi.listByFolder(5, { limit: 1000, sortBy: 'sequence', sortDir: 'asc' });
+    const called = mockApi.get.mock.calls[0][0];
+    expect(called).toContain('sortBy=sequence');
+    expect(called).toContain('sortDir=asc');
+  });
+
+  it('reorderFolder PUTs the complete ordered id list', () => {
+    testCasesApi.reorderFolder(5, [3, 1, 2]);
+    expect(mockApi.put).toHaveBeenCalledWith('/folders/5/test-cases/order', { orderedIds: [3, 1, 2] });
+  });
+
   it('listByProject calls GET /projects/:id/test-cases', () => {
     testCasesApi.listByProject(1);
     expect(mockApi.get).toHaveBeenCalledWith('/projects/1/test-cases');

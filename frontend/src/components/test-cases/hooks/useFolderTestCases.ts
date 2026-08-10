@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { testCasesApi } from '@/lib/api/test-cases';
+import type { TestCaseSort } from '@/lib/api/test-cases';
 import { foldersApi } from '@/lib/api/folders';
 import type { TestCase } from '@/types';
 
@@ -25,6 +26,8 @@ export interface UseFolderTestCasesResult {
 export function useFolderTestCases(
   projectId: number,
   initialCounts: Record<number, number>,
+  /** Backend-side ordering for every folder fetch. */
+  sort?: TestCaseSort,
 ): UseFolderTestCasesResult {
   const [counts, setCounts] = useState<Record<number, number>>(initialCounts);
   // Compare by content, not by reference: some callers (e.g. ProjectTree after
@@ -44,6 +47,11 @@ export function useFolderTestCases(
   const [loadingFolderIds, setLoadingFolderIds] = useState<Set<number>>(new Set());
   const [failedFolderIds, setFailedFolderIds] = useState<Set<number>>(new Set());
 
+  // Read through a ref so a sort change doesn't re-bind every loader callback;
+  // the consumer triggers the refetch itself (see the effect in ProjectTree).
+  const sortRef = useRef(sort);
+  sortRef.current = sort;
+
   const loadFolder = useCallback((folderId: number): Promise<void> => {
     setLoadingFolderIds((prev) => new Set(prev).add(folderId));
     setFailedFolderIds((prev) => {
@@ -53,7 +61,7 @@ export function useFolderTestCases(
       return next;
     });
     return testCasesApi
-      .listByFolder(folderId, { limit: FOLDER_LOAD_LIMIT })
+      .listByFolder(folderId, { limit: FOLDER_LOAD_LIMIT, ...sortRef.current })
       .then((res) => {
         setLoadedTests((prev) => new Map(prev).set(folderId, res.data));
       })
@@ -90,7 +98,7 @@ export function useFolderTestCases(
       const fetched = await Promise.all(
         missing.map((id) =>
           testCasesApi
-            .listByFolder(id, { limit: FOLDER_LOAD_LIMIT })
+            .listByFolder(id, { limit: FOLDER_LOAD_LIMIT, ...sortRef.current })
             .then((res) => ({ id, tests: res.data as TestCase[] }))
             .catch(() => ({ id, tests: null })),
         ),
