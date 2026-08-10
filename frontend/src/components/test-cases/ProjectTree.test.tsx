@@ -50,11 +50,19 @@ vi.mock('@/lib/api/tags', () => ({
   tagsApi: { listByProject: mockListByProject, create: mockTagCreate },
 }));
 
-vi.mock('@/store', () => ({
-  useAppStore: vi.fn(() => ({
+vi.mock('@/store', () => {
+  // Selector-aware: the tree and the bulk bar beneath it both read single fields.
+  const state = {
     openSplitView: vi.fn(),
-  })),
-}));
+    refreshFolders: vi.fn(),
+    selectedTestSuiteIds: {} as Record<number, number>,
+  };
+  return {
+    useAppStore: vi.fn((selector?: (s: typeof state) => unknown) =>
+      selector ? selector(state) : state,
+    ),
+  };
+});
 
 const mockFolders: Folder[] = [
   {

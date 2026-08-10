@@ -1,4 +1,5 @@
-import { IsString, IsNotEmpty } from 'class-validator';
+import { IsString, IsNotEmpty, IsOptional, IsInt } from 'class-validator';
+import { Type } from 'class-transformer';
 
 export class DuplicateTestCaseDto {
   /**
@@ -8,4 +9,14 @@ export class DuplicateTestCaseDto {
   @IsString()
   @IsNotEmpty()
   title: string;
+
+  /**
+   * Folder to place the copy in. Defaults to the source's own folder. Must
+   * belong to the same project as the source.
+   * @example 42
+   */
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  folderId?: number;
 }

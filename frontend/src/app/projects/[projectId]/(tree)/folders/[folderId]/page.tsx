@@ -4,6 +4,7 @@ import { useState, useEffect } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import { foldersApi } from '@/lib/api/folders';
 import { testCasesApi } from '@/lib/api/test-cases';
+import { rollUpFolderCounts } from '@/lib/folder-counts';
 import type { Folder, TestCase } from '@/types';
 import FolderDetail from '@/components/folders/FolderDetail';
 import FolderBreadcrumb from '@/components/ui/FolderBreadcrumb';
@@ -19,6 +20,7 @@ export default function FolderDetailPage() {
 
   const [folder, setFolder] = useState<Folder | null>(null);
   const [testCases, setTestCases] = useState<TestCase[]>([]);
+  const [totalCounts, setTotalCounts] = useState<Record<number, number>>({});
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
@@ -26,9 +28,18 @@ export default function FolderDetailPage() {
     Promise.all([
       foldersApi.get(projectId, folderId),
       testCasesApi.listByFolder(folderId, { limit: 500 }),
-    ]).then(([folderRes, tcRes]) => {
+      // `foldersApi.get` only loads one level of children, so rolling counts up
+      // this folder's whole subtree needs the tree. It is server-cached for ten
+      // minutes and the sidebar is fetching it anyway.
+      // Neither request may sink the page — the counts are a garnish.
+      foldersApi.getTree(projectId).catch(() => null),
+      foldersApi.getTestCaseCounts(projectId).catch(() => null),
+    ]).then(([folderRes, tcRes, treeRes, countsRes]) => {
       setFolder(folderRes.data);
       setTestCases(tcRes.data);
+      setTotalCounts(
+        treeRes && countsRes ? rollUpFolderCounts(treeRes.data, countsRes.data) : {},
+      );
       setLoading(false);
     });
   }, [projectId, folderId, foldersVersion]);
@@ -56,6 +67,7 @@ export default function FolderDetailPage() {
           folder={folder}
           testCases={testCases}
           projectId={projectId}
+          totalCounts={totalCounts}
           onFolderUpdated={setFolder}
           onFolderDeleted={(deletedFolder) => {
             if (deletedFolder.parent?.id) {

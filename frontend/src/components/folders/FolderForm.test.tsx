@@ -63,6 +63,33 @@ describe('FolderForm', () => {
     expect(onSuccess).toHaveBeenCalledWith({ id: 22, name: 'New Name' });
   });
 
+  it('trims surrounding whitespace from the name it creates', async () => {
+    mockCreate.mockResolvedValue({ data: { id: 11, name: 'Auth' } });
+
+    render(<FolderForm projectId={7} onSuccess={vi.fn()} onCancel={vi.fn()} />);
+
+    fireEvent.change(screen.getByPlaceholderText('e.g. Authentication'), { target: { value: '  Auth  ' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Create' }));
+
+    await waitFor(() => {
+      expect(mockCreate).toHaveBeenCalledWith(7, { name: 'Auth', parentId: undefined, testSuiteId: undefined });
+    });
+  });
+
+  it('trims surrounding whitespace from a rename', async () => {
+    const folder = { id: 22, name: 'Old Name' } as any;
+    mockUpdate.mockResolvedValue({ data: { id: 22, name: 'New Name' } });
+
+    render(<FolderForm projectId={7} folder={folder} onSuccess={vi.fn()} onCancel={vi.fn()} />);
+
+    fireEvent.change(screen.getByPlaceholderText('e.g. Authentication'), { target: { value: '  New Name  ' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Update' }));
+
+    await waitFor(() => {
+      expect(mockUpdate).toHaveBeenCalledWith(7, 22, { name: 'New Name' });
+    });
+  });
+
   it('shows API error message and supports cancel', async () => {
     const onCancel = vi.fn();
     mockCreate.mockRejectedValue(new Error('Failed to save folder'));

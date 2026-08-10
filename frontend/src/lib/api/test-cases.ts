@@ -88,8 +88,11 @@ export const testCasesApi = {
     tagIds: number[];
   }>) => api.patch<ApiResponse<TestCase>>(`/test-cases/${id}`, data),
 
-  /** Copies a test case into its own folder under a new title. */
-  duplicate: (id: number, data: { title: string }) =>
+  /**
+   * Copies a test case under a new title, into `folderId` when given and into
+   * its own folder otherwise. The target folder must be in the same project.
+   */
+  duplicate: (id: number, data: { title: string; folderId?: number }) =>
     api.post<ApiResponse<TestCase>>(`/test-cases/${id}/duplicate`, data),
 
   createEmbedded: (
