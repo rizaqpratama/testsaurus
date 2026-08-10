@@ -100,6 +100,25 @@ export class TestCasesService {
     return { prefix: project.tcPrefix, num: project.nextRefNumber };
   }
 
+  /**
+   * The next manual position at the end of a folder (folderId NULL is its own
+   * group per project). Callers inside `createTestCase` run this after
+   * `claimNextRef` has taken the project's pessimistic_write lock, which
+   * serialises concurrent creates and makes MAX+1 race-free there.
+   */
+  private async nextSequence(
+    projectId: number,
+    folderId: number | null,
+    runner: Pick<EntityManager, 'query'> = this.dataSource,
+  ): Promise<number> {
+    const rows: { max: string | null }[] = await runner.query(
+      `SELECT MAX("sequence") AS max FROM "test_cases"
+       WHERE "projectId" = $1 AND "folderId" IS NOT DISTINCT FROM $2`,
+      [projectId, folderId],
+    );
+    return Number(rows[0]?.max ?? 0) + 1;
+  }
+
   private async bumpTcGeneration(projectId: number): Promise<void> {
     await this.cache.set(`tc:gen:${projectId}`, Date.now(), 3_600_000);
   }
@@ -130,7 +149,7 @@ export class TestCasesService {
    * order by a computed expression.
    */
   async search(query: TestCaseQueryDto, currentUser: User | null) {
-    const { q, tcRef, projectId, folderId, status, priority, automationTestCoverage, tags, metadata, isEmbedded, page = 1, limit = 20 } = query;
+    const { q, tcRef, projectId, folderId, status, priority, automationTestCoverage, tags, metadata, isEmbedded, sortBy, sortDir, page = 1, limit = 20 } = query;
     const offset = (page - 1) * limit;
 
     // Sorted so ['active','draft'] and ['draft','active'] share a cache entry —
@@ -155,7 +174,10 @@ export class TestCasesService {
         `:q${q ?? ''}:r${tcRef ?? ''}:f${folderId ?? ''}` +
         `:s${keyPart(status)}:pr${keyPart(priority)}:cv${keyPart(automationTestCoverage)}` +
         `:t${keyPart(tags)}` +
-        `:m${metadata?.length ? JSON.stringify(metadata) : ''}:ie${isEmbedded ?? ''}`
+        `:m${metadata?.length ? JSON.stringify(metadata) : ''}:ie${isEmbedded ?? ''}` +
+        // Hand-built key: sort params MUST appear here or a title-sorted page
+        // would be served from a priority-sorted entry.
+        `:sb${sortBy ?? ''}:sd${sortDir ?? ''}`
       : null;
     if (cacheKey) {
       const hit = await this.cache.get(cacheKey);
@@ -164,7 +186,7 @@ export class TestCasesService {
 
     const { countSql, pageSql, params } = buildSearchSql({
       q, tcRef, projectId, folderId, status, priority, automationTestCoverage,
-      tags, metadata, isEmbedded, memberProjectIds,
+      tags, metadata, isEmbedded, memberProjectIds, sortBy, sortDir,
     });
 
     const [countRows, rankedRows] = await Promise.all([
@@ -295,6 +317,10 @@ export class TestCasesService {
       const created = await em.save(TestCase, tc);
       const ref = await this.claimNextRef(projectId, em);
       created.refId = ref ? `${ref.prefix}-${ref.num}` : `TC-${created.id}`;
+      // After claimNextRef: the project lock it takes is what makes this MAX+1
+      // safe against a concurrent create in the same folder. The row's own
+      // just-inserted 0 never inflates the result.
+      created.sequence = await this.nextSequence(projectId, folderId, em);
       await em.save(TestCase, created);
 
       if (dto.metadata?.length) {
@@ -371,6 +397,9 @@ export class TestCasesService {
       const newFolder = await this.folderRepo.findOne({ where: { id: d.folderId } });
       if (!newFolder) throw new NotFoundException(`Folder #${d.folderId} not found`);
       d.projectId = newFolder.projectId;
+      // Append to the target folder's end — the stale sequence from the old
+      // folder would otherwise drop the case at an arbitrary mid-list spot.
+      d.sequence = await this.nextSequence(newFolder.projectId, newFolder.id);
       tc.folder = newFolder;
     }
 
@@ -631,6 +660,73 @@ export class TestCasesService {
       topK: Math.min(limit, 50),
     });
     return results.map((r) => ({ ...r.testCase, similarity: r.vectorScore }));
+  }
+
+  /**
+   * Rewrites the manual order of a folder from a complete, explicitly ordered
+   * id list — the drag-and-drop write path.
+   *
+   * The list must be the folder's entire membership: a partial list would
+   * leave unmentioned cases with stale numbers interleaved through the new
+   * order, which reads as silent corruption. The frontend always has the full
+   * list, so completeness costs it nothing.
+   */
+  async reorderFolderTestCases(
+    folderId: number,
+    orderedIds: number[],
+    actor: AuditActor = { id: null, sub: null },
+  ): Promise<{ reordered: number }> {
+    const folder = await this.folderRepo.findOne({ where: { id: folderId } });
+    if (!folder) throw new NotFoundException(`Folder #${folderId} not found`);
+
+    await this.dataSource.transaction(async (em) => {
+      // Same lock as create takes via claimNextRef, so a reorder cannot
+      // interleave with a concurrent create's MAX+1.
+      await em.findOne(Project, {
+        where: { id: folder.projectId },
+        lock: { mode: 'pessimistic_write' },
+      });
+
+      const current = await em.find(TestCase, {
+        where: { folderId },
+        select: ['id'],
+      });
+      const currentIds = new Set(current.map((tc) => tc.id));
+      const seen = new Set<number>();
+      for (const id of orderedIds) {
+        if (!currentIds.has(id)) {
+          throw new BadRequestException(`Test case #${id} is not in folder #${folderId}`);
+        }
+        if (seen.has(id)) {
+          throw new BadRequestException(`Test case #${id} appears more than once`);
+        }
+        seen.add(id);
+      }
+      if (seen.size !== currentIds.size) {
+        throw new BadRequestException(
+          `Expected all ${currentIds.size} test cases of folder #${folderId}, got ${seen.size}`,
+        );
+      }
+
+      // One statement; positions are 1-based to match append-on-create.
+      await em.query(
+        `UPDATE "test_cases" tc
+         SET "sequence" = ord.pos
+         FROM unnest($1::int[]) WITH ORDINALITY AS ord(id, pos)
+         WHERE tc."id" = ord.id`,
+        [orderedIds],
+      );
+    });
+
+    // Reordered lists are cached for 5 minutes otherwise.
+    await this.bumpTcGeneration(folder.projectId);
+    // One folder-level entry, not N per-case entries — the action is "the
+    // folder was rearranged", and sequence is deliberately absent from
+    // snapshotTestCase so reorders never flood per-case history.
+    this.auditLog?.log('Folder', folder.id, folder.projectId, 'updated', actor, {
+      changes: { testCaseOrder: { to: orderedIds } },
+    });
+    return { reordered: orderedIds.length };
   }
 
   async syncRefIds(projectId: number, actor: AuditActor = { id: null, sub: null }) {

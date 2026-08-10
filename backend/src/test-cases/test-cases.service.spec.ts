@@ -73,7 +73,7 @@ describe('TestCasesService', () => {
   let embeddingService: { scheduleEmbed: vi.Mock; isEnabled: vi.Mock };
   let semanticSearchService: { isEnabled: vi.Mock };
   let auditLog: { log: vi.Mock };
-  let entityManager: { create: vi.Mock; save: vi.Mock; findOne: vi.Mock; find: vi.Mock; update: vi.Mock };
+  let entityManager: { create: vi.Mock; save: vi.Mock; findOne: vi.Mock; find: vi.Mock; update: vi.Mock; query: vi.Mock };
 
   beforeEach(async () => {
     repo = makeRepo();
@@ -92,6 +92,8 @@ describe('TestCasesService', () => {
       findOne: vi.fn(),
       find: vi.fn().mockResolvedValue([]),
       update: vi.fn().mockResolvedValue({ affected: 1 }),
+      // nextSequence (MAX+1) and the reorder UPDATE both run raw SQL in-transaction.
+      query: vi.fn(async (sql: string) => (/MAX\("sequence"\)/.test(sql) ? [{ max: null }] : [])),
     };
     dataSource = {
       transaction: vi.fn(async (cb) => cb(entityManager)),
@@ -319,6 +321,22 @@ describe('TestCasesService', () => {
       const coverage = cache.set.mock.calls[cache.set.mock.calls.length - 1][0];
 
       expect(new Set([active, draft, coverage]).size).toBe(3);
+    });
+
+    it('caches each sort order under its own key', async () => {
+      cache.get.mockResolvedValue(null);
+
+      await service.search({ projectId: 10, sortBy: 'title' } as any, null);
+      const byTitle = cache.set.mock.calls[cache.set.mock.calls.length - 1][0];
+
+      // Sharing a key would serve a title-sorted page for a priority-sorted request.
+      await service.search({ projectId: 10, sortBy: 'priority' } as any, null);
+      const byPriority = cache.set.mock.calls[cache.set.mock.calls.length - 1][0];
+
+      await service.search({ projectId: 10, sortBy: 'priority', sortDir: 'desc' } as any, null);
+      const byPriorityDesc = cache.set.mock.calls[cache.set.mock.calls.length - 1][0];
+
+      expect(new Set([byTitle, byPriority, byPriorityDesc]).size).toBe(3);
     });
 
     it('applies exact tcRef filter', async () => {
@@ -608,6 +626,98 @@ describe('TestCasesService', () => {
       expect(entityManager.create).toHaveBeenCalledWith(TestCase, expect.objectContaining({
         description: 'Happy-path login',
       }));
+    });
+  });
+
+  describe('sequence assignment', () => {
+    it('appends a created test case to the end of its folder', async () => {
+      folderRepo.findOne.mockResolvedValue({ id: 3, projectId: 10 });
+      entityManager.findOne.mockResolvedValue(null);
+      entityManager.query.mockResolvedValue([{ max: '4' }]);
+      repo.findOne.mockResolvedValue(mockTc({ id: 9, folderId: 3 }));
+
+      await service.create(3, { title: 'New TC' } as any, { id: null, sub: null });
+
+      const lastSave = entityManager.save.mock.calls.filter(([t]) => t === TestCase).slice(-1)[0];
+      expect(lastSave?.[1]).toMatchObject({ sequence: 5 });
+      // Scoped to the folder, null-safely.
+      expect(entityManager.query).toHaveBeenCalledWith(
+        expect.stringContaining('IS NOT DISTINCT FROM'),
+        [10, 3],
+      );
+    });
+
+    it('starts at 1 in an empty folder', async () => {
+      folderRepo.findOne.mockResolvedValue({ id: 3, projectId: 10 });
+      entityManager.findOne.mockResolvedValue(null);
+      entityManager.query.mockResolvedValue([{ max: null }]);
+      repo.findOne.mockResolvedValue(mockTc({ id: 9, folderId: 3 }));
+
+      await service.create(3, { title: 'New TC' } as any, { id: null, sub: null });
+
+      const lastSave = entityManager.save.mock.calls.filter(([t]) => t === TestCase).slice(-1)[0];
+      expect(lastSave?.[1]).toMatchObject({ sequence: 1 });
+    });
+
+    it('appends to the target folder when a test case moves', async () => {
+      const existing = mockTc({ id: 5, title: 'Login', folderId: 3, projectId: 10, sequence: 2 });
+      repo.findOne.mockResolvedValueOnce(existing).mockResolvedValue(mockTc({ id: 5, folderId: 9 }));
+      folderRepo.findOne.mockResolvedValue({ id: 9, projectId: 10 });
+      dataSource.query.mockResolvedValue([{ max: '7' }]);
+
+      await service.update(5, { folderId: 9 } as any, { id: null, sub: null });
+
+      expect(repo.save).toHaveBeenCalledWith(expect.objectContaining({ folderId: 9, sequence: 8 }));
+    });
+  });
+
+  describe('reorderFolderTestCases()', () => {
+    beforeEach(() => {
+      folderRepo.findOne.mockResolvedValue({ id: 3, projectId: 10 });
+      entityManager.findOne.mockResolvedValue({ id: 10 }); // project lock
+      entityManager.find.mockResolvedValue([{ id: 1 }, { id: 2 }, { id: 3 }]);
+    });
+
+    it('writes 1-based positions from the given order', async () => {
+      const result = await service.reorderFolderTestCases(3, [2, 3, 1], { id: null, sub: null });
+
+      expect(result).toEqual({ reordered: 3 });
+      expect(entityManager.query).toHaveBeenCalledWith(
+        expect.stringContaining('WITH ORDINALITY'),
+        [[2, 3, 1]],
+      );
+      // Reordered lists must not stay cached for 5 minutes.
+      expect(cache.set).toHaveBeenCalledWith('tc:gen:10', expect.any(Number), expect.any(Number));
+      // One folder-level audit entry, not N per-case entries.
+      expect(auditLog.log).toHaveBeenCalledTimes(1);
+      expect(auditLog.log).toHaveBeenCalledWith('Folder', 3, 10, 'updated', expect.anything(), expect.anything());
+    });
+
+    it('rejects ids that are not in the folder', async () => {
+      await expect(
+        service.reorderFolderTestCases(3, [1, 2, 99], { id: null, sub: null }),
+      ).rejects.toThrow(BadRequestException);
+      expect(entityManager.query).not.toHaveBeenCalled();
+    });
+
+    it('rejects a partial list', async () => {
+      await expect(
+        service.reorderFolderTestCases(3, [1, 2], { id: null, sub: null }),
+      ).rejects.toThrow(BadRequestException);
+    });
+
+    it('rejects duplicate ids', async () => {
+      await expect(
+        service.reorderFolderTestCases(3, [1, 2, 2], { id: null, sub: null }),
+      ).rejects.toThrow(BadRequestException);
+    });
+
+    it('throws NotFoundException for a missing folder', async () => {
+      folderRepo.findOne.mockResolvedValue(null);
+      await expect(
+        service.reorderFolderTestCases(404, [1], { id: null, sub: null }),
+      ).rejects.toThrow(NotFoundException);
+      expect(dataSource.transaction).not.toHaveBeenCalled();
     });
   });
 

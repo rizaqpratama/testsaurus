@@ -24,6 +24,7 @@ const mockTc = (id: number): TestCase =>
     priority: 'medium',
     automationTestCoverage: 'manual',
     isEmbedded: false,
+    sequence: 1,
     tags: [],
     metadata: [],
     content: '',

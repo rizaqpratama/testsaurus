@@ -1,5 +1,6 @@
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { testCasesApi } from '@/lib/api/test-cases';
+import type { TestCaseSort } from '@/lib/api/test-cases';
 import type { TestCase } from '@/types';
 
 /** Round-trips vs response size. 200 keeps a 1,000-case project to five requests. */
@@ -43,12 +44,15 @@ export function isFilterEmpty(value: TestCaseFilterValue): boolean {
 }
 
 /** Omits empty groups entirely — the API treats absent as "no filter". */
-function toQuery(value: TestCaseFilterValue, projectId: number, page: number) {
+function toQuery(value: TestCaseFilterValue, projectId: number, page: number, sort?: TestCaseSort) {
   const trimmed = value.q.trim();
   return {
     projectId,
     page,
     limit: FILTER_PAGE_SIZE,
+    // The tree groups results per folder, so within-folder order is what the
+    // user actually sees — the page-level sort applies here too.
+    ...sort,
     ...(trimmed ? { q: trimmed } : {}),
     ...(value.status.length ? { status: value.status } : {}),
     ...(value.priority.length ? { priority: value.priority } : {}),
@@ -83,7 +87,7 @@ export interface UseTestCaseFilterResult {
  * and then loads *every* page rather than the first hundred — so "select all
  * shown" and the result count mean what they say.
  */
-export function useTestCaseFilter(projectId: number): UseTestCaseFilterResult {
+export function useTestCaseFilter(projectId: number, sort?: TestCaseSort): UseTestCaseFilterResult {
   const [draft, setDraft] = useState<TestCaseFilterValue>(EMPTY_FILTER);
   const [applied, setApplied] = useState<TestCaseFilterValue | null>(null);
   const [results, setResults] = useState<TestCase[] | null>(null);
@@ -97,6 +101,10 @@ export function useTestCaseFilter(projectId: number): UseTestCaseFilterResult {
   // several awaits, so a second apply can easily start mid-flight.
   const runIdRef = useRef(0);
 
+  // Ref so `run` keeps a stable identity; a sort change re-runs via the effect below.
+  const sortRef = useRef(sort);
+  sortRef.current = sort;
+
   const run = useCallback(
     async (value: TestCaseFilterValue) => {
       const runId = ++runIdRef.current;
@@ -108,7 +116,7 @@ export function useTestCaseFilter(projectId: number): UseTestCaseFilterResult {
       const collected: TestCase[] = [];
       try {
         for (let page = 1; page <= FILTER_MAX_PAGES; page++) {
-          const res = await testCasesApi.search(toQuery(value, projectId, page));
+          const res = await testCasesApi.search(toQuery(value, projectId, page, sortRef.current));
           if (runIdRef.current !== runId) return;
 
           collected.push(...(res.data ?? []));
@@ -143,6 +151,16 @@ export function useTestCaseFilter(projectId: number): UseTestCaseFilterResult {
     setApplied(draft);
     void run(draft);
   }, [draft, run]);
+
+  // Changing the sort while results are showing re-fetches them in the new
+  // order rather than leaving the list contradicting the control.
+  const sortKey = `${sort?.sortBy ?? ''}:${sort?.sortDir ?? ''}`;
+  const appliedRef = useRef(applied);
+  appliedRef.current = applied;
+  useEffect(() => {
+    if (appliedRef.current) void run(appliedRef.current);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sortKey, run]);
 
   const clear = useCallback(() => {
     runIdRef.current += 1;

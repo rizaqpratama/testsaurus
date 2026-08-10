@@ -12,9 +12,58 @@
  */
 
 import type { TestCaseMatch, TestCaseMatchField } from '@testsaurus/shared';
+import {
+  TEST_CASE_STATUSES,
+  TEST_CASE_PRIORITIES,
+  TEST_CASE_AUTOMATION_COVERAGES,
+} from '@testsaurus/shared';
 
 export type MatchField = TestCaseMatchField;
 export type SearchMatch = TestCaseMatch;
+
+/** The sortable fields a caller may name. Anything else falls back to default order. */
+export const TEST_CASE_SORT_FIELDS = ['sequence', 'title', 'status', 'priority', 'coverage'] as const;
+export type TestCaseSortField = (typeof TEST_CASE_SORT_FIELDS)[number];
+export const TEST_CASE_SORT_DIRS = ['asc', 'desc'] as const;
+export type TestCaseSortDir = (typeof TEST_CASE_SORT_DIRS)[number];
+
+/**
+ * Ranks an enum column by its domain order rather than alphabetically —
+ * priority sorts low→critical, not critical/high/low/medium. The interpolated
+ * values come from the shared const arrays, never from user input.
+ */
+function rankCase(column: string, order: readonly string[]): string {
+  const whens = order.map((value, i) => `WHEN '${value}' THEN ${i}`).join(' ');
+  return `CASE ${column} ${whens} ELSE ${order.length} END`;
+}
+
+/**
+ * The ORDER BY for a listing.
+ *
+ * An explicit `sortBy` always wins, relevance included — the caller asked for
+ * it. Without one, a query orders by relevance and a plain listing keeps the
+ * legacy `updatedAt DESC`, so callers that never send a sort (MCP, older
+ * clients) see no change. Every branch ends in an `id` tiebreak: `sequence` has
+ * no unique constraint, so equal values need a stable order.
+ */
+function buildOrderBy(sortBy: TestCaseSortField | undefined, sortDir: TestCaseSortDir | undefined): string {
+  // Whitelist-mapped — `dir` is a literal, never caller text.
+  const dir = sortDir === 'desc' ? 'DESC' : 'ASC';
+  switch (sortBy) {
+    case 'sequence':
+      return `tc."sequence" ${dir}, tc."id" ASC`;
+    case 'title':
+      return `LOWER(tc."title") ${dir}, tc."id" ASC`;
+    case 'status':
+      return `${rankCase('tc."status"', TEST_CASE_STATUSES)} ${dir}, tc."id" ASC`;
+    case 'priority':
+      return `${rankCase('tc."priority"', TEST_CASE_PRIORITIES)} ${dir}, tc."id" ASC`;
+    case 'coverage':
+      return `${rankCase('tc."automationTestCoverage"', TEST_CASE_AUTOMATION_COVERAGES)} ${dir}, tc."id" ASC`;
+    default:
+      return `score DESC, tc."updatedAt" DESC, tc."id" DESC`;
+  }
+}
 
 /**
  * Relevance weights. A substring hit always outranks a fuzzy one: the fuzzy
@@ -49,6 +98,8 @@ export interface SearchSqlParams {
   metadata?: { key: string; value: string }[];
   isEmbedded?: boolean;
   memberProjectIds?: number[];
+  sortBy?: TestCaseSortField;
+  sortDir?: TestCaseSortDir;
 }
 
 /** Collects bind parameters so the SQL can use $1..$n without manual counting. */
@@ -194,7 +245,7 @@ export function buildSearchSql(input: SearchSqlParams): BuiltSearchSql {
       ${scoreExpr} AS score
     ${from}
     ${whereSql}
-    ORDER BY score DESC, tc."updatedAt" DESC, tc."id" DESC
+    ORDER BY ${buildOrderBy(input.sortBy, input.sortDir)}
     LIMIT $${b.values.length + 1} OFFSET $${b.values.length + 2}`;
 
   return { countSql, pageSql, params: b.values };

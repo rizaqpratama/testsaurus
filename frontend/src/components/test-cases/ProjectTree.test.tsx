@@ -7,12 +7,13 @@ vi.mock('next/navigation', () => ({
   useRouter: () => ({ push: vi.fn() }),
 }));
 
-const { mockDelete, mockListByFolder, mockCreate, mockUpdate, mockSearch } = vi.hoisted(() => ({
+const { mockDelete, mockListByFolder, mockCreate, mockUpdate, mockSearch, mockReorderFolder } = vi.hoisted(() => ({
   mockDelete: vi.fn(),
   mockListByFolder: vi.fn(),
   mockCreate: vi.fn(),
   mockUpdate: vi.fn(),
   mockSearch: vi.fn(),
+  mockReorderFolder: vi.fn(),
 }));
 
 const { mockFolderCreate, mockFolderDelete, mockFolderUpdate, mockGetTestCaseCounts } = vi.hoisted(() => ({
@@ -34,6 +35,7 @@ vi.mock('@/lib/api/test-cases', () => ({
     create: mockCreate,
     update: mockUpdate,
     search: mockSearch,
+    reorderFolder: mockReorderFolder,
   },
 }));
 
@@ -90,6 +92,7 @@ const mockTestCase: TestCase = {
   content: '',
   metadata: [],
   isEmbedded: false,
+  sequence: 1,
   createdAt: '2024-01-15T10:00:00Z',
   projectId: 1,
   refId: 'TC-001',
@@ -112,7 +115,7 @@ describe('ProjectTree', () => {
     render(<ProjectTree folders={mockFolders} counts={{ 1: 1 }} projectId={1} onRefresh={mockOnRefresh} />);
     expect(screen.getByText('Search & Filter')).toBeTruthy();
     expect(screen.getByText('Test Cases')).toBeTruthy();
-    await waitFor(() => expect(mockListByFolder).toHaveBeenCalledWith(1, { limit: 1000 }));
+    await waitFor(() => expect(mockListByFolder).toHaveBeenCalledWith(1, { limit: 1000, sortBy: 'sequence', sortDir: 'asc' }));
   });
 
   it('renders folders', () => {
@@ -124,7 +127,7 @@ describe('ProjectTree', () => {
     mockListByFolder.mockResolvedValue({ data: [mockTestCase] });
     render(<ProjectTree folders={mockFolders} counts={{ 1: 1 }} projectId={1} onRefresh={mockOnRefresh} />);
 
-    expect(mockListByFolder).toHaveBeenCalledWith(1, { limit: 1000 });
+    expect(mockListByFolder).toHaveBeenCalledWith(1, { limit: 1000, sortBy: 'sequence', sortDir: 'asc' });
     await waitFor(() => expect(screen.getByText('Login Test')).toBeTruthy());
   });
 
@@ -293,7 +296,7 @@ describe('ProjectTree', () => {
     // Only the depth-0 "Auth" folder auto-expands and loads; "Login" (depth 1) stays collapsed.
     await waitFor(() => expect(screen.getByText('Login Test')).toBeTruthy());
     expect(mockListByFolder).toHaveBeenCalledTimes(1);
-    expect(mockListByFolder).toHaveBeenCalledWith(1, { limit: 1000 });
+    expect(mockListByFolder).toHaveBeenCalledWith(1, { limit: 1000, sortBy: 'sequence', sortDir: 'asc' });
 
     // Buttons in DOM order: [0] Auth folder checkbox, [1] Login folder checkbox, [2] Login Test tc checkbox.
     fireEvent.click(screen.getAllByRole('checkbox', { name: 'Select' })[2]);
@@ -360,7 +363,7 @@ describe('ProjectTree', () => {
       fireEvent.click(screen.getByRole('button', { name: 'Search' }));
 
       await waitFor(() =>
-        expect(mockSearch).toHaveBeenCalledWith({ projectId: 1, page: 1, limit: 200, q: 'reset' }),
+        expect(mockSearch).toHaveBeenCalledWith({ projectId: 1, page: 1, limit: 200, sortBy: 'sequence', sortDir: 'asc', q: 'reset' }),
       );
       // Rendered nested under its folder, not as a flat list.
       await waitFor(() => expect(screen.getByText('Reset password')).toBeTruthy());
@@ -447,7 +450,7 @@ describe('ProjectTree', () => {
     expect(login.closest('a')).toBeNull();
 
     // "Login" is depth 1, so it starts collapsed and has never loaded its test cases.
-    expect(mockListByFolder).not.toHaveBeenCalledWith(2, { limit: 1000 });
+    expect(mockListByFolder).not.toHaveBeenCalledWith(2, { limit: 1000, sortBy: 'sequence', sortDir: 'asc' });
 
     fireEvent.click(login);
     await waitFor(() => expect(screen.getByText(/selected/i)).toBeTruthy());
@@ -466,7 +469,7 @@ describe('ProjectTree', () => {
     // Chevrons in DOM order: [0] Auth (expanded), [1] Login (collapsed).
     fireEvent.click(screen.getAllByRole('button', { name: 'Expand' })[0]);
 
-    await waitFor(() => expect(mockListByFolder).toHaveBeenCalledWith(2, { limit: 1000 }));
+    await waitFor(() => expect(mockListByFolder).toHaveBeenCalledWith(2, { limit: 1000, sortBy: 'sequence', sortDir: 'asc' }));
     expect(screen.queryByText(/selected/i)).toBeNull();
   });
 
@@ -498,13 +501,13 @@ describe('ProjectTree', () => {
       await waitFor(() => expect(screen.getByText('Login Test')).toBeTruthy());
 
       // "Login" is depth 1 — collapsed, never fetched.
-      expect(mockListByFolder).not.toHaveBeenCalledWith(2, { limit: 1000 });
+      expect(mockListByFolder).not.toHaveBeenCalledWith(2, { limit: 1000, sortBy: 'sequence', sortDir: 'asc' });
 
       fireEvent.click(screen.getByText('Auth'));
 
       // Selecting the branch must pull in the folder that was never opened,
       // or its test cases are silently missing from every bulk action.
-      await waitFor(() => expect(mockListByFolder).toHaveBeenCalledWith(2, { limit: 1000 }));
+      await waitFor(() => expect(mockListByFolder).toHaveBeenCalledWith(2, { limit: 1000, sortBy: 'sequence', sortDir: 'asc' }));
       await waitFor(() => expect(screen.getByText(/2 folders · 2 test cases selected/)).toBeTruthy());
     });
 
@@ -790,5 +793,69 @@ describe('ProjectTree', () => {
     // misclicks; deleting now goes through bulk selection or the full page.
     expect(screen.queryByTitle('Delete test case')).toBeNull();
     expect(screen.getByTitle('Open in split view')).toBeTruthy();
+  });
+
+  describe('drag to reorder', () => {
+    const dataTransfer = () => ({ setData: vi.fn(), effectAllowed: '', dropEffect: '' });
+    const tcA = { ...mockTestCase, id: 1, title: 'Alpha', refId: 'TC-001', sequence: 1 };
+    const tcB = { ...mockTestCase, id: 2, title: 'Beta', refId: 'TC-002', sequence: 2 };
+
+    it('reorders within a folder in Manual sort via the reorder endpoint', async () => {
+      mockListByFolder.mockResolvedValue({ data: [tcA, tcB] });
+      mockReorderFolder.mockResolvedValue({ data: { reordered: 2 } });
+      render(<ProjectTree folders={mockFolders} counts={{ 1: 2 }} projectId={1} onRefresh={mockOnRefresh} />);
+      await waitFor(() => expect(screen.getByText('Beta')).toBeTruthy());
+
+      const rowA = screen.getByText('Alpha').closest('div[draggable]')!;
+      const rowB = screen.getByText('Beta').closest('div[draggable]')!;
+
+      // happy-dom reports zero-height rects and a 0 clientY, which resolves to
+      // the 'after' edge — so drag Alpha below Beta and expect [Beta, Alpha].
+      fireEvent.dragStart(rowA, { dataTransfer: dataTransfer() });
+      fireEvent.dragOver(rowB, { dataTransfer: dataTransfer() });
+      fireEvent.drop(rowB, { dataTransfer: dataTransfer() });
+
+      await waitFor(() => expect(mockReorderFolder).toHaveBeenCalledWith(1, [2, 1]));
+      // Never a move — the same-folder drag means reorder, not reparent.
+      expect(mockUpdate).not.toHaveBeenCalled();
+    });
+
+    it('keeps the move semantics for a drop coming from another folder', async () => {
+      const parentAndChild: Folder[] = [
+        {
+          ...mockFolders[0],
+          children: [{ ...mockFolders[0], id: 2, name: 'Nested', parentId: 1, children: [] }],
+        },
+      ];
+      const inChild = { ...mockTestCase, id: 9, title: 'Elsewhere', refId: 'TC-009', folderId: 2 };
+      mockListByFolder.mockImplementation(async (folderId: number) => ({
+        data: folderId === 1 ? [tcA] : [inChild],
+      }));
+      mockUpdate.mockResolvedValue({ data: inChild });
+      render(<ProjectTree folders={parentAndChild} counts={{ 1: 1, 2: 1 }} projectId={1} onRefresh={mockOnRefresh} />);
+      await waitFor(() => expect(screen.getByText('Alpha')).toBeTruthy());
+
+      // Expand the child folder so its row renders.
+      fireEvent.click(screen.getAllByTitle('Expand')[0]);
+      await waitFor(() => expect(screen.getByText('Elsewhere')).toBeTruthy());
+
+      const rowElsewhere = screen.getByText('Elsewhere').closest('div[draggable]')!;
+      const rowAlpha = screen.getByText('Alpha').closest('div[draggable]')!;
+
+      fireEvent.dragStart(rowElsewhere, { dataTransfer: dataTransfer() });
+      fireEvent.dragOver(rowAlpha, { dataTransfer: dataTransfer(), clientY: -1 });
+      fireEvent.drop(rowAlpha, { dataTransfer: dataTransfer(), clientY: -1 });
+
+      // Cross-folder: still "move into Alpha's folder", appended at the end.
+      await waitFor(() => expect(mockUpdate).toHaveBeenCalledWith(9, { folderId: 1 }));
+      expect(mockReorderFolder).not.toHaveBeenCalled();
+    });
+
+    it('shows the sort control with Manual as the default', async () => {
+      render(<ProjectTree folders={mockFolders} counts={{ 1: 1 }} projectId={1} onRefresh={mockOnRefresh} />);
+      await waitFor(() => expect(screen.getByText('Manual')).toBeTruthy());
+      // Reversing a hand-made order is meaningless, so Manual hides the toggle.
+      expect(screen.queryByLabelText('Sort descending')).toBeNull();
+    });
   });
 });

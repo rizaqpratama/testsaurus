@@ -21,6 +21,7 @@ import { UpdateTestCaseDto } from './dto/update-test-case.dto';
 import { TestCaseQueryDto } from './dto/test-case-query.dto';
 import { TitleConflictQueryDto } from './dto/title-conflict-query.dto';
 import { DuplicateTestCaseDto } from './dto/duplicate-test-case.dto';
+import { ReorderTestCasesDto } from './dto/reorder-test-cases.dto';
 import { RequireScope } from '../common/decorators/require-scope.decorator';
 import { Scope } from '../common/scopes';
 import { SuperAdminGuard } from '../common/guards/super-admin.guard';
@@ -157,6 +158,19 @@ export class TestCasesController {
     @Req() req: { user?: User },
   ) {
     return this.service.createEmbedded(projectId, dto, { id: req.user?.id ?? null, sub: req.user?.auth0Sub ?? null });
+  }
+
+  @Put('folders/:folderId/test-cases/order')
+  @RequireScope(Scope.WRITE_TEST_CASES)
+  reorderFolderTestCases(
+    @Param('folderId', ParseIntPipe) folderId: number,
+    @Body() dto: ReorderTestCasesDto,
+    @Req() req: { user?: User },
+  ) {
+    return this.service.reorderFolderTestCases(folderId, dto.orderedIds, {
+      id: req.user?.id ?? null,
+      sub: req.user?.auth0Sub ?? null,
+    });
   }
 
   @Post('folders/:folderId/test-cases')

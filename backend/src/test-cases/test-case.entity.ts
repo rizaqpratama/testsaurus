@@ -63,6 +63,14 @@ export class TestCase {
   @Column({ default: false })
   isEmbedded: boolean;
 
+  /**
+   * Manual position within the folder (1-based; folderId NULL forms its own
+   * group). Reads tiebreak on id, so duplicates are tolerated rather than
+   * constrained away.
+   */
+  @Column({ default: 0 })
+  sequence: number;
+
   @OneToMany(() => TestCaseMetadata, (m) => m.testCase, { cascade: true })
   metadata: TestCaseMetadata[];
 
