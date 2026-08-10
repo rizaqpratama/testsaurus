@@ -54,6 +54,12 @@ interface FolderDetailProps {
   folder: Folder;
   testCases: TestCase[];
   projectId: number;
+  /**
+   * folderId -> test cases in that folder and everything beneath it. Optional so
+   * the component still renders if the roll-up fetch failed; falls back to the
+   * folder's own cases, which is what it showed before.
+   */
+  totalCounts?: Record<number, number>;
   onFolderUpdated: (updated: Folder) => void;
   onFolderDeleted: (deleted: Folder) => void | Promise<void>;
 }
@@ -239,9 +245,10 @@ function BackgroundSection({
   );
 }
 
-export default function FolderDetail({ folder, testCases, projectId, onFolderUpdated, onFolderDeleted }: FolderDetailProps) {
+export default function FolderDetail({ folder, testCases, projectId, totalCounts, onFolderUpdated, onFolderDeleted }: FolderDetailProps) {
   const router = useRouter();
   const subfolders = folder.children ?? [];
+  const totalTestCases = totalCounts?.[folder.id] ?? testCases.length;
   const importRef = useRef<HTMLInputElement>(null);
   const dropdownRef = useRef<HTMLDivElement>(null);
   const openModal = useAppStore((s) => s.openModal);
@@ -488,9 +495,11 @@ export default function FolderDetail({ folder, testCases, projectId, onFolderUpd
           <span className="text-[var(--muted-foreground)]">Subfolders: </span>
           <span className="text-[var(--foreground)]">{subfolders.length}</span>
         </span>
+        {/* Spelled out because the list below counts only this folder's own
+            cases — two different numbers on one screen need saying apart. */}
         <span>
-          <span className="text-[var(--muted-foreground)]">Test cases: </span>
-          <span className="text-[var(--foreground)]">{testCases.length}</span>
+          <span className="text-[var(--muted-foreground)]">Test cases (incl. subfolders): </span>
+          <span className="text-[var(--foreground)]">{totalTestCases}</span>
         </span>
         <span>
           <span className="text-[var(--muted-foreground)]">Created: </span>
@@ -521,20 +530,31 @@ export default function FolderDetail({ folder, testCases, projectId, onFolderUpd
             Subfolders <span className="font-normal text-[var(--muted-foreground)]">({subfolders.length})</span>
           </h2>
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-            {subfolders.map((sub) => (
-              <Link
-                key={sub.id}
-                href={`/projects/${projectId}/folders/${sub.id}`}
-                className="flex items-center gap-3 p-3 rounded-lg border border-[var(--border)] bg-[var(--surface-100)] hover:border-[var(--accent)] hover:shadow-sm transition-all group"
-              >
-                <svg className="w-5 h-5 text-[var(--gold)] shrink-0" fill="currentColor" viewBox="0 0 20 20">
-                  <path d="M2 6a2 2 0 012-2h5l2 2h5a2 2 0 012 2v6a2 2 0 01-2 2H4a2 2 0 01-2-2V6z" />
-                </svg>
-                <span className="text-sm font-medium text-[var(--foreground)] group-hover:text-[var(--accent)] truncate">
-                  {sub.name}
-                </span>
-              </Link>
-            ))}
+            {subfolders.map((sub) => {
+              const subTotal = totalCounts?.[sub.id];
+              return (
+                <Link
+                  key={sub.id}
+                  href={`/projects/${projectId}/folders/${sub.id}`}
+                  className="flex items-center gap-3 p-3 rounded-lg border border-[var(--border)] bg-[var(--surface-100)] hover:border-[var(--accent)] hover:shadow-sm transition-all group"
+                >
+                  <svg className="w-5 h-5 text-[var(--gold)] shrink-0" fill="currentColor" viewBox="0 0 20 20">
+                    <path d="M2 6a2 2 0 012-2h5l2 2h5a2 2 0 012 2v6a2 2 0 01-2 2H4a2 2 0 01-2-2V6z" />
+                  </svg>
+                  <span className="flex-1 text-sm font-medium text-[var(--foreground)] group-hover:text-[var(--accent)] truncate">
+                    {sub.name}
+                  </span>
+                  {subTotal !== undefined && subTotal > 0 && (
+                    <span
+                      className="shrink-0 text-xs tabular-nums text-[var(--muted-foreground)]"
+                      title={`${subTotal} test case${subTotal === 1 ? '' : 's'} including subfolders`}
+                    >
+                      {subTotal}
+                    </span>
+                  )}
+                </Link>
+              );
+            })}
           </div>
         </div>
       )}
@@ -665,6 +685,13 @@ export default function FolderDetail({ folder, testCases, projectId, onFolderUpd
         onRefresh={() => {
           router.refresh();
           refreshFolders();
+        }}
+        onDuplicated={(targetFolderId) => {
+          // This screen only shows one folder, so copies sent elsewhere would
+          // vanish on confirm. Follow them instead; staying put is right only
+          // when they landed here.
+          if (targetFolderId === folder.id) return;
+          router.push(`/projects/${projectId}/folders/${targetFolderId}`);
         }}
         projectId={projectId}
         excludeFolderId={folder.id}

@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useCallback } from 'react';
-import { Circle, AlertTriangle, Bot, Wrench, Ban, HelpCircle } from 'lucide-react';
+import { Circle, AlertTriangle, Bot, Wrench, Ban, HelpCircle, Copy } from 'lucide-react';
 import Button from '@/components/ui/Button';
 import Modal from '@/components/ui/Modal';
 import ConfirmDialog from '@/components/ui/ConfirmDialog';
@@ -15,6 +15,8 @@ import {
 import { testCasesApi } from '@/lib/api/test-cases';
 import { PRIORITY_OPTIONS } from '@/lib/priority-options';
 import FolderPicker from '@/components/folders/FolderPicker';
+import BulkDuplicateModal from '@/components/test-cases/BulkDuplicateModal';
+import { useAppStore } from '@/store';
 
 const STATUS_OPTIONS = [
   { value: 'draft', label: 'Draft', icon: Circle },
@@ -56,6 +58,12 @@ interface BulkActionBarProps {
    */
   onBulkMove?: (targetFolderId: number) => Promise<void>;
   onBulkDelete?: () => Promise<void>;
+  /**
+   * Fired once a duplication finishes in full, with the folder the copies
+   * landed in. Only callers showing a single folder need this — a screen that
+   * already renders the whole tree has the copies on screen either way.
+   */
+  onDuplicated?: (targetFolderId: number) => void;
 }
 
 export default function BulkActionBar({
@@ -68,9 +76,11 @@ export default function BulkActionBar({
   folderCount = 0,
   onBulkMove,
   onBulkDelete,
+  onDuplicated,
 }: BulkActionBarProps) {
   const [movePickerOpen, setMovePickerOpen] = useState(false);
   const [movingSaving, setMovingSaving] = useState(false);
+  const [duplicateOpen, setDuplicateOpen] = useState(false);
   const [bulkDeleteConfirmOpen, setBulkDeleteConfirmOpen] = useState(false);
   const [bulkDeleting, setBulkDeleting] = useState(false);
   const [coveragePickerOpen, setCoveragePickerOpen] = useState(false);
@@ -83,6 +93,11 @@ export default function BulkActionBar({
   const [statusValue, setStatusValue] = useState('draft');
   const [statusSaving, setStatusSaving] = useState(false);
   const [statusUpdateSuccess, setStatusUpdateSuccess] = useState(false);
+
+  // Only needed so a destination folder created at the root lands in the suite
+  // the user is browsing; subfolders inherit theirs from the parent.
+  const selectedTestSuiteId = useAppStore((s) => s.selectedTestSuiteIds[projectId]);
+  const refreshFolders = useAppStore((s) => s.refreshFolders);
 
   const selectedCoverageOption = BULK_COVERAGE_OPTIONS.find((o) => o.value === coverageValue) ?? BULK_COVERAGE_OPTIONS[0];
   const selectedPriorityOption = PRIORITY_OPTIONS.find((o) => o.value === priorityValue) ?? PRIORITY_OPTIONS[1];
@@ -227,6 +242,16 @@ export default function BulkActionBar({
           size="xs"
           variant="outline"
           disabled={noTestCases}
+          title={noTestCases ? 'Select test cases to duplicate' : undefined}
+          onClick={() => setDuplicateOpen(true)}
+        >
+          <Copy className="size-3.5" />
+          Duplicate…
+        </Button>
+        <Button
+          size="xs"
+          variant="outline"
+          disabled={noTestCases}
           title={noTestCases ? 'Select test cases to edit their priority' : undefined}
           onClick={() => setPriorityPickerOpen(true)}
         >
@@ -292,6 +317,35 @@ export default function BulkActionBar({
             onConfirm={handleMultiMove}
             onCancel={() => setMovePickerOpen(false)}
             excludeFolderId={excludeFolderId}
+          />
+        )}
+      </Modal>
+
+      <Modal
+        open={duplicateOpen}
+        onClose={() => setDuplicateOpen(false)}
+        title={`Duplicate ${selectedIds.size} test case${selectedIds.size !== 1 ? 's' : ''} to…`}
+      >
+        {duplicateOpen && (
+          <BulkDuplicateModal
+            selectedIds={selectedIds}
+            projectId={projectId}
+            testSuiteId={selectedTestSuiteId}
+            onCancel={() => setDuplicateOpen(false)}
+            onFinished={({ created, complete, targetFolderId }) => {
+              // A partial batch keeps the dialog open so its error stays
+              // readable, but the copies that landed still need showing.
+              if (complete) setDuplicateOpen(false);
+              if (created === 0) return;
+              if (complete) onClear();
+              onRefresh();
+              // The sidebar tree and its counts key off this; nothing else in a
+              // test-case-only bulk action tells it anything changed.
+              refreshFolders();
+              // Last, so a caller that navigates away does so after the data
+              // behind it has been told to refresh.
+              if (complete) onDuplicated?.(targetFolderId);
+            }}
           />
         )}
       </Modal>

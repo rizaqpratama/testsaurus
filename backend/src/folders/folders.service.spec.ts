@@ -1,7 +1,7 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { CACHE_MANAGER } from '@nestjs/cache-manager';
-import { NotFoundException } from '@nestjs/common';
+import { BadRequestException, NotFoundException } from '@nestjs/common';
 import { Repository } from 'typeorm';
 import { FoldersService } from '../../src/folders/folders.service';
 import { Folder } from '../../src/folders/folder.entity';
@@ -156,6 +156,20 @@ describe('FoldersService', () => {
       expect(mockCache.del).toHaveBeenCalledWith('tree:1');
       expect(mockAuditLog.log).toHaveBeenCalledWith('Folder', 2, 1, 'created', expect.any(Object), expect.any(Object));
     });
+
+    it('trims surrounding whitespace from the name', async () => {
+      mockRepo.create.mockReturnValue({ name: 'New Folder', projectId: 1 });
+      mockRepo.save.mockResolvedValue({ id: 2, name: 'New Folder', projectId: 1 });
+
+      await service.create(1, { name: '  New Folder  ' });
+
+      expect(mockRepo.create).toHaveBeenCalledWith(expect.objectContaining({ name: 'New Folder' }));
+    });
+
+    it('rejects a name that is only whitespace before touching the repo', async () => {
+      await expect(service.create(1, { name: '   ' })).rejects.toThrow(BadRequestException);
+      expect(mockRepo.save).not.toHaveBeenCalled();
+    });
   });
 
   describe('update', () => {
@@ -175,6 +189,31 @@ describe('FoldersService', () => {
     it('should throw NotFoundException if folder to update is not found', async () => {
       mockRepo.findOne.mockResolvedValue(null);
       await expect(service.update(1, 1, { name: 'Fail' })).rejects.toThrow(NotFoundException);
+    });
+
+    it('trims surrounding whitespace from a renamed folder', async () => {
+      mockRepo.findOne.mockResolvedValue({ ...mockFolder });
+      mockRepo.save.mockImplementation(async (f: any) => f);
+
+      await service.update(1, 1, { name: '  Updated Name  ' });
+
+      expect(mockRepo.save).toHaveBeenCalledWith(expect.objectContaining({ name: 'Updated Name' }));
+    });
+
+    it('treats a whitespace-only rename as no change and logs nothing', async () => {
+      mockRepo.findOne.mockResolvedValue({ ...mockFolder });
+      mockRepo.save.mockImplementation(async (f: any) => f);
+
+      await service.update(1, 1, { name: `  ${mockFolder.name}  ` });
+
+      expect(mockAuditLog.log).not.toHaveBeenCalled();
+    });
+
+    it('rejects a whitespace-only rename', async () => {
+      mockRepo.findOne.mockResolvedValue({ ...mockFolder });
+
+      await expect(service.update(1, 1, { name: '   ' })).rejects.toThrow(BadRequestException);
+      expect(mockRepo.save).not.toHaveBeenCalled();
     });
   });
 

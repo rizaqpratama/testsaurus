@@ -8,6 +8,7 @@ import { TestCase } from '../test-cases/test-case.entity';
 import { CreateFolderDto } from './dto/create-folder.dto';
 import { UpdateFolderDto } from './dto/update-folder.dto';
 import { AuditLogService, AuditActor, computeDiff } from '../audit-log/audit-log.service';
+import { normalizeName } from '../common/normalize-name';
 import { TestCaseMetadata } from '../test-cases/test-case-metadata.entity';
 
 function snapshotFolder(f: Folder): Record<string, any> {
@@ -101,6 +102,9 @@ export class FoldersService {
   }
 
   async create(projectId: number, dto: CreateFolderDto, actor: AuditActor = { id: null, sub: null }): Promise<Folder> {
+    // Resolved first so a blank name costs no lookups. The Cucumber import and
+    // the AI chat tool already trim before calling in; this covers the HTTP path.
+    const name = normalizeName(dto.name, 'Folder name');
     let testSuiteId = dto.testSuiteId;
 
     // If creating a subfolder without explicit suite, inherit from parent
@@ -121,6 +125,7 @@ export class FoldersService {
 
     const folder = this.repo.create({
       ...dto,
+      name,
       projectId,
       testSuiteId,
       position: dto.position ?? 0,
@@ -143,6 +148,11 @@ export class FoldersService {
     const folder = await this.repo.findOne({ where: { id, projectId } });
     if (!folder) throw new NotFoundException(`Folder #${id} not found`);
     const before = snapshotFolder(folder);
+    // Ahead of the diff below, so a rename that only changes surrounding
+    // whitespace registers as no change and writes no audit entry.
+    if (dto.name !== undefined) {
+      dto = { ...dto, name: normalizeName(dto.name, 'Folder name') };
+    }
     Object.assign(folder, dto);
     const saved = await this.repo.save(folder);
     await this.cache.del(`tree:${saved.projectId}`);

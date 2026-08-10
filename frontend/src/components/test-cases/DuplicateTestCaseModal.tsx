@@ -7,6 +7,7 @@ import Button from '@/components/ui/Button';
 import Input from '@/components/ui/Input';
 import DuplicateTitleWarning from './DuplicateTitleWarning';
 import { useDuplicateTitleCheck } from './hooks/useDuplicateTitleCheck';
+import { stripCopySuffix } from '@/lib/copy-title';
 
 export interface DuplicateTestCasePayload {
   testCaseId: number;
@@ -18,12 +19,15 @@ export interface DuplicateTestCasePayload {
 const MAX_SUFFIX_PROBES = 20;
 
 /**
- * Proposes the first "Base (n)" title with no existing conflict. Duplicating a
- * copy shouldn't stack suffixes, so an existing " (n)" tail is stripped first:
- * duplicating "Foo (1)" proposes "Foo (2)", not "Foo (1) (1)".
+ * Proposes the first "Base (n)" title with no conflict anywhere in the project.
+ *
+ * One test case, so one probe per candidate is affordable; the bulk path can't
+ * pay that and instead scopes uniqueness to the destination folder with a single
+ * fetch (see BulkDuplicateModal). Both share `stripCopySuffix` so neither stacks
+ * suffixes: duplicating "Foo (1)" proposes "Foo (2)", not "Foo (1) (1)".
  */
 async function proposeCopyTitle(projectId: number, sourceTitle: string): Promise<string> {
-  const base = sourceTitle.replace(/\s\(\d+\)$/, '');
+  const base = stripCopySuffix(sourceTitle);
   for (let n = 1; n <= MAX_SUFFIX_PROBES; n++) {
     const candidate = `${base} (${n})`;
     try {

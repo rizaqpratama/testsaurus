@@ -7,6 +7,7 @@ const {
   mockRouterPush,
   mockFoldersGet,
   mockFoldersGetTree,
+  mockFoldersGetCounts,
   mockTestCasesListByFolder,
   mockUseAppStore,
   mockFolderDetailProps,
@@ -14,6 +15,7 @@ const {
   mockRouterPush: vi.fn(),
   mockFoldersGet: vi.fn(),
   mockFoldersGetTree: vi.fn(),
+  mockFoldersGetCounts: vi.fn(),
   mockTestCasesListByFolder: vi.fn(),
   mockUseAppStore: vi.fn(),
   mockFolderDetailProps: vi.fn(),
@@ -32,6 +34,7 @@ vi.mock('@/lib/api/folders', () => ({
   foldersApi: {
     get: (...args: unknown[]) => mockFoldersGet(...args),
     getTree: (...args: unknown[]) => mockFoldersGetTree(...args),
+    getTestCaseCounts: (...args: unknown[]) => mockFoldersGetCounts(...args),
   },
 }));
 
@@ -90,6 +93,7 @@ beforeEach(() => {
   mockFoldersGetTree.mockResolvedValue({
     data: [{ id: 7, name: 'Parent Folder', children: [{ id: 10, name: 'Smoke Tests', children: [] }] }],
   });
+  mockFoldersGetCounts.mockResolvedValue({ data: { 7: 2, 10: 1 } });
   mockTestCasesListByFolder.mockResolvedValue({ data: [makeTestCase()] });
 });
 
@@ -180,6 +184,26 @@ describe('FolderDetailPage', () => {
     it('calls testCasesApi.listByFolder with folder id', async () => {
       render(<FolderDetailPage />);
       await waitFor(() => expect(mockTestCasesListByFolder).toHaveBeenCalledWith(10, { limit: 500 }));
+    });
+
+    it('hands FolderDetail counts rolled up over the subtree', async () => {
+      render(<FolderDetailPage />);
+      await screen.findByTestId('folder-detail');
+      // Parent Folder holds 2 of its own plus the 1 in Smoke Tests.
+      await waitFor(() =>
+        expect(mockFolderDetailProps).toHaveBeenCalledWith(
+          expect.objectContaining({ totalCounts: { 7: 3, 10: 1 } }),
+        ),
+      );
+    });
+
+    it('still renders when the count lookup fails', async () => {
+      mockFoldersGetCounts.mockRejectedValue(new Error('down'));
+      render(<FolderDetailPage />);
+      expect(await screen.findByTestId('folder-detail')).toBeTruthy();
+      expect(mockFolderDetailProps).toHaveBeenCalledWith(
+        expect.objectContaining({ totalCounts: {} }),
+      );
     });
   });
 

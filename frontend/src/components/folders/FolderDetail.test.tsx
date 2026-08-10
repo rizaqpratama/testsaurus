@@ -9,6 +9,7 @@ const {
   mockAuditGetEntityActors,
   mockOpenModal,
   mockRefreshFolders,
+  mockBulkActionBarProps,
 } = vi.hoisted(() => ({
   mockRouterPush: vi.fn(),
   mockRouterRefresh: vi.fn(),
@@ -16,6 +17,7 @@ const {
   mockAuditGetEntityActors: vi.fn(),
   mockOpenModal: vi.fn(),
   mockRefreshFolders: vi.fn(),
+  mockBulkActionBarProps: vi.fn(),
 }));
 
 vi.mock('next/navigation', () => ({
@@ -78,7 +80,10 @@ vi.mock('@/components/ui/ConfirmDialog', () => ({
 }));
 
 vi.mock('@/components/test-cases/BulkActionBar', () => ({
-  default: () => null,
+  default: (props: any) => {
+    mockBulkActionBarProps(props);
+    return null;
+  },
 }));
 
 vi.mock('@/store', () => ({
@@ -154,5 +159,73 @@ describe('FolderDetail', () => {
     await waitFor(() => expect(mockFoldersDelete).toHaveBeenCalledWith(6, 3321));
     expect(mockRefreshFolders).toHaveBeenCalled();
     expect(onFolderDeleted).toHaveBeenCalledWith(folder);
+  });
+
+  it('reports the count including subfolders, separately from the list count', () => {
+    render(
+      <FolderDetail
+        folder={makeFolder({ children: [{ id: 44, name: 'Nested', children: [] }] })}
+        testCases={[{ id: 1, title: 'A' } as any, { id: 2, title: 'B' } as any]}
+        projectId={6}
+        totalCounts={{ 3321: 9, 44: 7 }}
+        onFolderUpdated={vi.fn()}
+        onFolderDeleted={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByText('Test cases (incl. subfolders):')).toBeTruthy();
+    expect(screen.getByText('9')).toBeTruthy();
+    // The list header stays the folder's own cases — that is what it renders.
+    expect(screen.getByText('(2)')).toBeTruthy();
+    // Each subfolder card carries its own rolled-up total.
+    expect(screen.getByTitle('7 test cases including subfolders')).toBeTruthy();
+  });
+
+  it('follows the copies to the folder they were duplicated into', () => {
+    render(
+      <FolderDetail
+        folder={makeFolder()}
+        testCases={[]}
+        projectId={6}
+        onFolderUpdated={vi.fn()}
+        onFolderDeleted={vi.fn()}
+      />,
+    );
+
+    const { onDuplicated } = mockBulkActionBarProps.mock.calls.at(-1)![0];
+    onDuplicated(44);
+
+    expect(mockRouterPush).toHaveBeenCalledWith('/projects/6/folders/44');
+  });
+
+  it('stays put when the copies landed in the folder already on screen', () => {
+    render(
+      <FolderDetail
+        folder={makeFolder()}
+        testCases={[]}
+        projectId={6}
+        onFolderUpdated={vi.fn()}
+        onFolderDeleted={vi.fn()}
+      />,
+    );
+
+    const { onDuplicated } = mockBulkActionBarProps.mock.calls.at(-1)![0];
+    onDuplicated(3321); // the folder this screen is showing
+
+    expect(mockRouterPush).not.toHaveBeenCalled();
+  });
+
+  it('falls back to the folder’s own cases when the roll-up is unavailable', () => {
+    render(
+      <FolderDetail
+        folder={makeFolder()}
+        testCases={[{ id: 1, title: 'A' } as any]}
+        projectId={6}
+        onFolderUpdated={vi.fn()}
+        onFolderDeleted={vi.fn()}
+      />,
+    );
+
+    expect(screen.getAllByText('1').length).toBeGreaterThan(0);
   });
 });
