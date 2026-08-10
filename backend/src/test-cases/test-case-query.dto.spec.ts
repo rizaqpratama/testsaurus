@@ -153,4 +153,29 @@ describe('TestCaseQueryDto', () => {
       );
     });
   });
+
+  describe('sorting', () => {
+    it('accepts every named sort field and both directions', async () => {
+      for (const sortBy of ['sequence', 'title', 'status', 'priority', 'coverage']) {
+        expect(await validate(parse({ sortBy, sortDir: 'asc' }))).toEqual([]);
+        expect(await validate(parse({ sortBy, sortDir: 'desc' }))).toEqual([]);
+      }
+    });
+
+    it('rejects an unknown sort field — it would otherwise reach the ORDER BY', async () => {
+      const errors = await validate(parse({ sortBy: 'updatedAt' }));
+
+      expect(errors).toEqual(
+        expect.arrayContaining([expect.objectContaining({ property: 'sortBy' })]),
+      );
+    });
+
+    it('rejects an unknown direction', async () => {
+      const errors = await validate(parse({ sortBy: 'title', sortDir: 'down' }));
+
+      expect(errors).toEqual(
+        expect.arrayContaining([expect.objectContaining({ property: 'sortDir' })]),
+      );
+    });
+  });
 });

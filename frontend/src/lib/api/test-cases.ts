@@ -28,8 +28,19 @@ export interface TestCaseQuery {
   tags?: string[];
   metadata?: { key: string; value: string }[];
   isEmbedded?: boolean;
+  /**
+   * Backend-side ordering. `sequence` is the drag-and-drop manual order.
+   * Absent, the server default applies (relevance with `q`, recency without).
+   */
+  sortBy?: 'sequence' | 'title' | 'status' | 'priority' | 'coverage';
+  sortDir?: 'asc' | 'desc';
   page?: number;
   limit?: number;
+}
+
+export interface TestCaseSort {
+  sortBy: NonNullable<TestCaseQuery['sortBy']>;
+  sortDir: NonNullable<TestCaseQuery['sortDir']>;
 }
 
 export const testCasesApi = {
@@ -94,6 +105,13 @@ export const testCasesApi = {
    */
   duplicate: (id: number, data: { title: string; folderId?: number }) =>
     api.post<ApiResponse<TestCase>>(`/test-cases/${id}/duplicate`, data),
+
+  /**
+   * Rewrites a folder's manual order. `orderedIds` must be the folder's
+   * complete membership — the server rejects partial lists.
+   */
+  reorderFolder: (folderId: number, orderedIds: number[]) =>
+    api.put<ApiResponse<{ reordered: number }>>(`/folders/${folderId}/test-cases/order`, { orderedIds }),
 
   createEmbedded: (
     projectId: number,

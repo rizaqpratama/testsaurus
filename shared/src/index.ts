@@ -132,6 +132,11 @@ export interface TestCase {
   priority: TestCasePriority;
   automationTestCoverage: TestCaseAutomationCoverage;
   isEmbedded: boolean;
+  /**
+   * Manual position within the folder (1-based; 0 on rows predating the
+   * column). Lists sorted "manually" order by this with an id tiebreak.
+   */
+  sequence: number;
   folder?: Folder | null;
   tags: Tag[];
   metadata: MetadataItem[];

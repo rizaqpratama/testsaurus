@@ -4,6 +4,8 @@ import { useState, useEffect } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import { foldersApi } from '@/lib/api/folders';
 import { testCasesApi } from '@/lib/api/test-cases';
+import type { TestCaseSort } from '@/lib/api/test-cases';
+import { DEFAULT_TEST_CASE_SORT } from '@/components/test-cases/TestCaseSortControl';
 import { rollUpFolderCounts } from '@/lib/folder-counts';
 import type { Folder, TestCase } from '@/types';
 import FolderDetail from '@/components/folders/FolderDetail';
@@ -22,12 +24,14 @@ export default function FolderDetailPage() {
   const [testCases, setTestCases] = useState<TestCase[]>([]);
   const [totalCounts, setTotalCounts] = useState<Record<number, number>>({});
   const [loading, setLoading] = useState(true);
+  // Per visit by design — resets on navigation, no store involvement.
+  const [sort, setSort] = useState<TestCaseSort>(DEFAULT_TEST_CASE_SORT);
 
   useEffect(() => {
     setLoading(true);
     Promise.all([
       foldersApi.get(projectId, folderId),
-      testCasesApi.listByFolder(folderId, { limit: 500 }),
+      testCasesApi.listByFolder(folderId, { limit: 500, ...sort }),
       // `foldersApi.get` only loads one level of children, so rolling counts up
       // this folder's whole subtree needs the tree. It is server-cached for ten
       // minutes and the sidebar is fetching it anyway.
@@ -42,7 +46,19 @@ export default function FolderDetailPage() {
       );
       setLoading(false);
     });
-  }, [projectId, folderId, foldersVersion]);
+  }, [projectId, folderId, foldersVersion, sort]);
+
+  const handleReorder = async (orderedCases: TestCase[]) => {
+    // Optimistic — the row lands where it was dropped immediately; a failed
+    // write falls back to the server's order rather than lying about it.
+    const previous = testCases;
+    setTestCases(orderedCases);
+    try {
+      await testCasesApi.reorderFolder(folderId, orderedCases.map((tc) => tc.id));
+    } catch {
+      setTestCases(previous);
+    }
+  };
 
   if (loading) {
     return (
@@ -68,6 +84,9 @@ export default function FolderDetailPage() {
           testCases={testCases}
           projectId={projectId}
           totalCounts={totalCounts}
+          sort={sort}
+          onSortChange={setSort}
+          onReorder={handleReorder}
           onFolderUpdated={setFolder}
           onFolderDeleted={(deletedFolder) => {
             if (deletedFolder.parent?.id) {

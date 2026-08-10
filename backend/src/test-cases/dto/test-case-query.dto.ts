@@ -6,6 +6,12 @@ import {
   TEST_CASE_AUTOMATION_COVERAGES,
 } from '@testsaurus/shared';
 import { PaginationDto } from '../../common/dto/pagination.dto';
+import {
+  TEST_CASE_SORT_FIELDS,
+  TEST_CASE_SORT_DIRS,
+  type TestCaseSortField,
+  type TestCaseSortDir,
+} from '../test-case-search.sql';
 
 /**
  * A single `?status=active` arrives as a bare string, not a one-element array.
@@ -101,4 +107,20 @@ export class TestCaseQueryDto extends PaginationDto {
   @ValidateNested({ each: true })
   @Type(() => MetadataFilterDto)
   metadata?: MetadataFilterDto[];
+
+  /**
+   * Explicit ordering. `sequence` is the drag-and-drop manual order. Absent,
+   * the legacy default applies: relevance with `q`, `updatedAt DESC` without.
+   * @example "sequence"
+   */
+  @IsOptional()
+  @IsIn(TEST_CASE_SORT_FIELDS)
+  sortBy?: TestCaseSortField;
+
+  /**
+   * @example "asc"
+   */
+  @IsOptional()
+  @IsIn(TEST_CASE_SORT_DIRS)
+  sortDir?: TestCaseSortDir;
 }

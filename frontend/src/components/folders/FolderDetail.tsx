@@ -16,6 +16,8 @@ import Button from '@/components/ui/Button';
 import ConfirmDialog from '@/components/ui/ConfirmDialog';
 import Modal from '@/components/ui/Modal';
 import BulkActionBar from '@/components/test-cases/BulkActionBar';
+import TestCaseSortControl from '@/components/test-cases/TestCaseSortControl';
+import type { TestCaseSort } from '@/lib/api/test-cases';
 import { cn } from '@/lib/cn';
 import { useAppStore } from '@/store';
 
@@ -60,6 +62,14 @@ interface FolderDetailProps {
    * folder's own cases, which is what it showed before.
    */
   totalCounts?: Record<number, number>;
+  /** Owned by the page (it owns the fetch); this component only renders the control. */
+  sort?: TestCaseSort;
+  onSortChange?: (next: TestCaseSort) => void;
+  /**
+   * Handed the full list in its new order after a drag. Only offered in Manual
+   * sort with no active search — a filtered list is not the complete order.
+   */
+  onReorder?: (orderedCases: TestCase[]) => void;
   onFolderUpdated: (updated: Folder) => void;
   onFolderDeleted: (deleted: Folder) => void | Promise<void>;
 }
@@ -245,7 +255,7 @@ function BackgroundSection({
   );
 }
 
-export default function FolderDetail({ folder, testCases, projectId, totalCounts, onFolderUpdated, onFolderDeleted }: FolderDetailProps) {
+export default function FolderDetail({ folder, testCases, projectId, totalCounts, sort, onSortChange, onReorder, onFolderUpdated, onFolderDeleted }: FolderDetailProps) {
   const router = useRouter();
   const subfolders = folder.children ?? [];
   const totalTestCases = totalCounts?.[folder.id] ?? testCases.length;
@@ -265,6 +275,32 @@ export default function FolderDetail({ folder, testCases, projectId, totalCounts
   const [deleting, setDeleting] = useState(false);
   const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set());
   const [searchQuery, setSearchQuery] = useState('');
+  // Dragging a selected row drags the whole selection, matching the tree
+  // screen — anything else quietly drops all but the row under the pointer.
+  const [draggedIds, setDraggedIds] = useState<Set<number> | null>(null);
+  const [dropSlot, setDropSlot] = useState<{ index: number; edge: 'before' | 'after' } | null>(null);
+
+  // Manual order only, and only over the complete list — a search-filtered view
+  // has gaps, so an index-based reorder there would scramble the hidden rows.
+  const canReorder = !!onReorder && sort?.sortBy === 'sequence' && searchQuery === '';
+
+  const handleReorderDragStart = (tc: TestCase) => {
+    setDraggedIds(selectedIds.has(tc.id) ? new Set(selectedIds) : new Set([tc.id]));
+  };
+
+  const handleReorderDrop = (targetIndex: number, edge: 'before' | 'after') => {
+    if (!draggedIds || !onReorder) return;
+    const target = testCases[targetIndex];
+    // Dropping a block onto one of its own rows is a no-op, not an error.
+    if (!target || draggedIds.has(target.id)) return;
+    // A multi-drag inserts as one block, keeping its current relative order.
+    const block = testCases.filter((t) => draggedIds.has(t.id));
+    const remaining = testCases.filter((t) => !draggedIds.has(t.id));
+    let insertAt = remaining.findIndex((t) => t.id === target.id);
+    if (insertAt === -1) return;
+    if (edge === 'after') insertAt += 1;
+    onReorder([...remaining.slice(0, insertAt), ...block, ...remaining.slice(insertAt)]);
+  };
 
   const toggleSelected = (id: number) => {
     setSelectedIds((prev) => {
@@ -565,8 +601,13 @@ export default function FolderDetail({ folder, testCases, projectId, totalCounts
           <h2 className="text-sm font-semibold text-[var(--foreground)] shrink-0">
             Test Cases <span className="font-normal text-[var(--muted-foreground)]">({testCases.length})</span>
           </h2>
+          {sort && onSortChange && testCases.length > 0 && (
+            <div className="ml-auto shrink-0">
+              <TestCaseSortControl value={sort} onChange={onSortChange} />
+            </div>
+          )}
           {testCases.length > 0 && (
-            <div className="relative w-64">
+            <div className="relative w-64 shrink-0">
               <svg className="absolute left-2 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-[var(--muted-foreground)] pointer-events-none" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
               </svg>
@@ -609,10 +650,41 @@ export default function FolderDetail({ folder, testCases, projectId, totalCounts
           }
           return (
           <div className="flex flex-col divide-y divide-[var(--border)] border border-[var(--border)] rounded-lg overflow-hidden">
-            {filtered.map((tc) => (
+            {filtered.map((tc, index) => (
               <div
                 key={tc.id}
-                className="flex items-start gap-3 px-4 py-2.5 bg-[var(--surface-100)] hover:bg-[var(--surface-300)] transition-colors group"
+                draggable={canReorder}
+                onDragStart={canReorder ? (e) => {
+                  e.dataTransfer.effectAllowed = 'move';
+                  // Required by the HTML spec: an empty drag data store is
+                  // aborted by Safari and Firefox (see ProjectTree).
+                  e.dataTransfer.setData('text/plain', `tc-${tc.id}`);
+                  handleReorderDragStart(tc);
+                } : undefined}
+                onDragEnd={canReorder ? () => { setDraggedIds(null); setDropSlot(null); } : undefined}
+                onDragOver={canReorder && draggedIds !== null ? (e) => {
+                  e.preventDefault();
+                  e.dataTransfer.dropEffect = 'move';
+                  const rect = e.currentTarget.getBoundingClientRect();
+                  const edge = e.clientY < rect.top + rect.height / 2 ? 'before' : 'after';
+                  setDropSlot({ index, edge });
+                } : undefined}
+                onDrop={canReorder && draggedIds !== null ? (e) => {
+                  e.preventDefault();
+                  const rect = e.currentTarget.getBoundingClientRect();
+                  const edge = e.clientY < rect.top + rect.height / 2 ? 'before' : 'after';
+                  handleReorderDrop(index, edge);
+                  setDraggedIds(null);
+                  setDropSlot(null);
+                } : undefined}
+                className={cn(
+                  'flex items-start gap-3 px-4 py-2.5 bg-[var(--surface-100)] hover:bg-[var(--surface-300)] transition-colors group',
+                  canReorder && 'cursor-grab active:cursor-grabbing',
+                  draggedIds?.has(tc.id) && 'opacity-40',
+                  // The insertion line — which edge of the hovered row the drop lands on.
+                  dropSlot?.index === index && dropSlot.edge === 'before' && 'shadow-[inset_0_2px_0_var(--accent)]',
+                  dropSlot?.index === index && dropSlot.edge === 'after' && 'shadow-[inset_0_-2px_0_var(--accent)]',
+                )}
               >
                 <button
                   type="button"
