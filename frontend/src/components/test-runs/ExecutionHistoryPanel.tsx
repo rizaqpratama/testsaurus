@@ -1,27 +1,58 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
-import type { TestRunExecution } from '@/types';
+import { Circle, CheckCircle2, XCircle, AlertTriangle, ArrowRight } from 'lucide-react';
+import type { TestRunExecution, TestRunExecutionSummary } from '@/types';
 import { testRunsApi } from '@/lib/api/test-runs';
-
-const RUN_STATUS_DOT: Record<string, string> = {
-  not_started: 'bg-[var(--muted-foreground)]',
-  in_progress: 'bg-[#9fbbe0]',
-  created:     'bg-[var(--muted-foreground)]',
-  pending:     'bg-[#c08532]',
-  running:     'bg-[#9fbbe0]',
-  ingesting:   'bg-[#9fbbe0]',
-  partial:     'bg-[#c08532]',
-  timed_out:   'bg-[#f54e00]',
-  failed:      'bg-[#cf2d56]',
-  completed:   'bg-[#1f8a65]',
-};
 
 const TRIGGER_LABELS: Record<string, string> = {
   manual: 'Manual',
   bamboo: 'Bamboo',
   github: 'GitHub',
 };
+
+// Statuses where the build itself is still moving, regardless of item counts.
+const IN_FLIGHT_STATUSES = new Set(['pending', 'running', 'ingesting', 'in_progress']);
+
+type Outcome = 'passed' | 'partial_failed' | 'failed' | 'in_progress' | 'not_run';
+
+const OUTCOME_CONFIG: Record<Outcome, {
+  Icon: React.ComponentType<{ className?: string }>;
+  className: string;
+  label: string;
+}> = {
+  passed:        { Icon: CheckCircle2,   className: 'text-[#1f8a65]',                  label: 'All scenarios passed' },
+  partial_failed:{ Icon: AlertTriangle,  className: 'text-[#c08532]',                  label: 'Some scenarios failed' },
+  failed:        { Icon: XCircle,        className: 'text-[#cf2d56]',                  label: 'All scenarios failed' },
+  in_progress:   { Icon: ArrowRight,     className: 'text-[#9fbbe0]',                  label: 'In progress' },
+  not_run:       { Icon: Circle,         className: 'text-[var(--muted-foreground)]',  label: 'Not run' },
+};
+
+/** Counts we care about, folding `error` into failed and `completed` into passed. */
+function tally(summary?: TestRunExecutionSummary) {
+  const by = summary?.byExecutionStatus ?? {};
+  const failed = (by.failed ?? 0) + (by.error ?? 0);
+  const passed = (by.passed ?? 0) + (by.completed ?? 0);
+  const skipped = by.skipped ?? 0;
+  const total = summary?.total ?? 0;
+  const executed = summary?.executed ?? 0;
+  return { failed, passed, skipped, total, executed, notExecuted: Math.max(total - executed, 0) };
+}
+
+function outcomeOf(execution: TestRunExecution): Outcome {
+  const { failed, executed, total } = tally(execution.summary);
+  if (total === 0 || executed === 0) {
+    return IN_FLIGHT_STATUSES.has(execution.status) ? 'in_progress' : 'not_run';
+  }
+  if (failed > 0 && failed >= executed) return 'failed';
+  if (failed > 0) return 'partial_failed';
+  if (executed < total || IN_FLIGHT_STATUSES.has(execution.status)) return 'in_progress';
+  return 'passed';
+}
+
+function formatDate(value: string | Date) {
+  return new Date(value).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
+}
 
 export default function ExecutionHistoryPanel({
   runId,
@@ -42,6 +73,9 @@ export default function ExecutionHistoryPanel({
   const [pages, setPages] = useState(1);
   const [loaded, setLoaded] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
+  // Tooltip is positioned fixed — the tab strip scrolls horizontally, so an
+  // absolutely-positioned popover inside it would be clipped.
+  const [hovered, setHovered] = useState<{ id: number; left: number; top: number } | null>(null);
 
   const fetchPage = useCallback(async (nextPage: number, append: boolean) => {
     try {
@@ -69,70 +103,122 @@ export default function ExecutionHistoryPanel({
   // A single build is not history worth showing.
   if (loaded && executions.length <= 1) return null;
 
+  const selected = executions.find((e) => e.id === selectedExecutionId);
+  const selectedCounts = selected ? tally(selected.summary) : null;
+  const hoveredExecution = hovered ? executions.find((e) => e.id === hovered.id) : undefined;
+
   return (
     <div className="flex flex-col gap-2" data-testid="execution-history-panel">
       <h2 className="text-sm font-semibold text-[var(--foreground)]">Execution Builds</h2>
-      <div className="rounded-lg border border-[var(--border)] overflow-hidden">
-        {!loaded ? (
-          <p className="px-4 py-3 text-xs text-[var(--muted-foreground)]">Loading…</p>
-        ) : (
-          executions.map((execution) => {
-            const dotClass = RUN_STATUS_DOT[execution.status] ?? 'bg-[var(--muted-foreground)]';
-            const isSelected = execution.id === selectedExecutionId;
-            const isCurrent = execution.id === currentExecutionId;
-            const summary = execution.summary;
-            return (
-              <button
-                key={execution.id}
-                type="button"
-                onClick={() => onSelect(execution)}
-                className={`flex w-full items-center gap-3 px-4 py-2.5 border-b last:border-b-0 border-[var(--border)] text-left transition-colors ${
-                  isSelected ? 'bg-[var(--surface-300)]' : 'hover:bg-[var(--surface-200)]'
-                }`}
-              >
-                <span className={`w-2 h-2 rounded-full shrink-0 ${dotClass}`} />
-                <span className="text-sm font-medium text-[var(--foreground)] shrink-0">
-                  Execution #{execution.executionIndex}
-                </span>
-                {isCurrent && (
-                  <span className="text-[10px] font-medium uppercase tracking-wide rounded-full bg-[var(--surface-400)] px-1.5 py-0.5 text-[var(--muted-foreground)] shrink-0">
-                    current
-                  </span>
-                )}
-                <span className="text-xs text-[var(--muted-foreground)] shrink-0">
-                  {TRIGGER_LABELS[execution.trigger] ?? execution.trigger}
-                </span>
-                {execution.bambooBuild?.buildNumber && (
-                  <span className="text-xs text-[var(--muted-foreground)] shrink-0">
-                    Bamboo #{execution.bambooBuild.buildNumber}
-                  </span>
-                )}
-                <span className="flex-1" />
-                {summary && (
-                  <span className="text-xs text-[var(--muted-foreground)] shrink-0">
-                    {summary.executed}/{summary.total} executed
-                    {summary.byExecutionStatus.passed ? ` · ${summary.byExecutionStatus.passed} passed` : ''}
-                    {summary.byExecutionStatus.failed ? ` · ${summary.byExecutionStatus.failed} failed` : ''}
-                  </span>
-                )}
-                <span className="text-xs text-[var(--muted-foreground)] shrink-0">
-                  {new Date(execution.createdAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })}
-                </span>
-              </button>
-            );
-          })
-        )}
-        {loaded && page < pages && (
-          <button
-            type="button"
-            onClick={handleShowOlder}
-            disabled={loadingMore}
-            className="w-full px-4 py-2 text-xs font-medium text-[var(--accent)] hover:bg-[var(--surface-200)] transition-colors"
+
+      {!loaded ? (
+        <p className="text-xs text-[var(--muted-foreground)]">Loading…</p>
+      ) : (
+        <div className="flex flex-col gap-2">
+          {/* Newest build on the left; scroll/click sideways for older ones. */}
+          <div
+            role="tablist"
+            aria-label="Execution builds"
+            className="flex items-stretch gap-1 overflow-x-auto border-b border-[var(--border)]"
           >
-            {loadingMore ? 'Loading…' : 'Show older'}
-          </button>
-        )}
-      </div>
+            {executions.map((execution) => {
+              const outcome = outcomeOf(execution);
+              const { Icon, className: iconClass, label } = OUTCOME_CONFIG[outcome];
+              const isSelected = execution.id === selectedExecutionId;
+              const isCurrent = execution.id === currentExecutionId;
+              return (
+                <button
+                  key={execution.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={isSelected}
+                  aria-label={`Execution #${execution.executionIndex} — ${label}`}
+                  onClick={() => onSelect(execution)}
+                  onMouseEnter={(e) => {
+                    const rect = e.currentTarget.getBoundingClientRect();
+                    setHovered({ id: execution.id, left: rect.left, top: rect.bottom });
+                  }}
+                  onMouseLeave={() => setHovered((h) => (h?.id === execution.id ? null : h))}
+                  onFocus={(e) => {
+                    const rect = e.currentTarget.getBoundingClientRect();
+                    setHovered({ id: execution.id, left: rect.left, top: rect.bottom });
+                  }}
+                  onBlur={() => setHovered((h) => (h?.id === execution.id ? null : h))}
+                  className={`flex shrink-0 items-center gap-1.5 whitespace-nowrap border-b-2 px-3 py-2 text-sm transition-colors ${
+                    isSelected
+                      ? 'border-[var(--accent)] font-medium text-[var(--foreground)]'
+                      : 'border-transparent text-[var(--muted-foreground)] hover:bg-[var(--surface-200)] hover:text-[var(--foreground)]'
+                  }`}
+                >
+                  <Icon className={`w-3.5 h-3.5 shrink-0 ${iconClass}`} />
+                  <span>#{execution.executionIndex}</span>
+                  {isCurrent && (
+                    <span className="text-[10px] font-medium uppercase tracking-wide rounded-full bg-[var(--surface-400)] px-1.5 py-0.5 text-[var(--muted-foreground)]">
+                      current
+                    </span>
+                  )}
+                </button>
+              );
+            })}
+            {page < pages && (
+              <button
+                type="button"
+                onClick={handleShowOlder}
+                disabled={loadingMore}
+                className="shrink-0 whitespace-nowrap border-b-2 border-transparent px-3 py-2 text-xs font-medium text-[var(--accent)] hover:bg-[var(--surface-200)] transition-colors"
+              >
+                {loadingMore ? 'Loading…' : 'Show older'}
+              </button>
+            )}
+          </div>
+
+          {/* Details of the build the tabs point at. */}
+          {selected && selectedCounts && (
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 text-xs text-[var(--muted-foreground)]">
+              <span>{TRIGGER_LABELS[selected.trigger] ?? selected.trigger}</span>
+              {selected.bambooBuild?.buildNumber && (
+                <span>Bamboo #{selected.bambooBuild.buildNumber}</span>
+              )}
+              {selected.summary && (
+                <span>
+                  {selectedCounts.executed}/{selectedCounts.total} executed
+                  {selectedCounts.passed ? ` · ${selectedCounts.passed} passed` : ''}
+                  {selectedCounts.failed ? ` · ${selectedCounts.failed} failed` : ''}
+                </span>
+              )}
+              <span>{formatDate(selected.createdAt)}</span>
+            </div>
+          )}
+        </div>
+      )}
+
+      {hovered && hoveredExecution && (
+        <div
+          role="tooltip"
+          data-testid="execution-tab-tooltip"
+          style={{ left: hovered.left, top: hovered.top + 6 }}
+          className="fixed z-50 pointer-events-none rounded-lg border border-[var(--border)] bg-[var(--surface-100)] px-3 py-2 shadow-lg"
+        >
+          <p className="text-xs font-medium text-[var(--foreground)]">
+            Execution #{hoveredExecution.executionIndex} — {OUTCOME_CONFIG[outcomeOf(hoveredExecution)].label}
+          </p>
+          <p className="mt-1 text-[11px] text-[var(--muted-foreground)]">
+            {(() => {
+              const c = tally(hoveredExecution.summary);
+              if (c.total === 0) return 'No scenarios yet';
+              const parts = [`${c.passed} passed`, `${c.failed} failed`];
+              if (c.skipped) parts.push(`${c.skipped} skipped`);
+              if (c.notExecuted) parts.push(`${c.notExecuted} not executed`);
+              return `${parts.join(' · ')} of ${c.total}`;
+            })()}
+          </p>
+          <p className="mt-0.5 text-[11px] text-[var(--muted-foreground)]">
+            {TRIGGER_LABELS[hoveredExecution.trigger] ?? hoveredExecution.trigger}
+            {hoveredExecution.bambooBuild?.buildNumber ? ` · Bamboo #${hoveredExecution.bambooBuild.buildNumber}` : ''}
+            {` · ${formatDate(hoveredExecution.createdAt)}`}
+          </p>
+        </div>
+      )}
     </div>
   );
 }

@@ -14,7 +14,7 @@ import { testRunsApi } from '@/lib/api/test-runs';
 import { testCasesApi } from '@/lib/api/test-cases';
 import { usersApi } from '@/lib/api/users';
 import type { ProjectMember } from '@/lib/api/users';
-import { parseSteps, parseStepsWithTables, colorizeStep, compileScenarioOutline, expandEmbeddedCalls, summarizeItemsExpanded } from '@/lib/gherkin';
+import { parseSteps, parseStepsWithTables, colorizeStep, compileScenarioOutline, expandEmbeddedCalls, summarizeItemsExpanded, itemStatusSet } from '@/lib/gherkin';
 import type { ExpandedStep } from '@/lib/gherkin';
 import Button from '@/components/ui/Button';
 import Spinner from '@/components/ui/Spinner';
@@ -26,6 +26,23 @@ import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 
 const BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001/api/v1';
+
+// Statuses that mean CI still owes us results, so the page keeps polling.
+const IN_FLIGHT_STATUSES = new Set<string>(['pending', 'running', 'ingesting']);
+const POLL_INTERVAL_MS = 10_000;
+
+// The build banner comes and goes as you switch execution tabs. Its slot is
+// always rendered for automated runs and reserves exactly one banner's height,
+// so the content below it stays put instead of jumping.
+const BUILD_BANNER_BOX =
+  'flex flex-wrap items-center gap-2 rounded-[var(--rounded-md)] border border-[var(--hairline)] bg-[var(--canvas-soft)] px-3 py-2 text-[var(--body-sm)] text-[var(--body)]';
+const BUILD_BANNER_SLOT = 'min-h-[2.375rem]';
+
+// Sentinel for the assignee filter: '' means "any", this means "nobody".
+const UNASSIGNED_FILTER = '__unassigned__';
+
+// One pill's height, held whether the build has eight statuses or none.
+const STATUS_FILTER_ROW = 'min-h-[1.25rem]';
 
 // ─── Status config ────────────────────────────────────────────────────────────
 
@@ -44,7 +61,7 @@ const EXEC_OPTIONS: { value: ExecutionStatus; label: string; color: string }[] =
   { value: 'not_executed', label: 'Not Executed', color: 'bg-[var(--surface-400)] text-[var(--muted-foreground)]' },
   { value: 'in_progress', label: 'In Progress', color: 'bg-[var(--thinking)]/30 text-[var(--thinking)]' },
   { value: 'completed', label: 'Completed', color: 'bg-emerald-500/20 text-emerald-700 dark:text-emerald-300' },
-  { value: 'passed', label: 'Passed', color: 'bg-[var(--chart-2)]/20 text-[var(--chart-2)]' },
+  { value: 'passed', label: 'Passed', color: 'bg-[var(--chart-2)]/20 text-[var(--success-ink)]' },
   { value: 'failed', label: 'Failed', color: 'bg-[var(--destructive)]/20 text-[var(--destructive)]' },
   { value: 'skipped', label: 'Skipped', color: 'bg-[var(--gold)]/20 text-[var(--gold)]' },
   { value: 'error', label: 'Error', color: 'bg-[var(--thinking)]/30 text-[var(--thinking)]' },
@@ -155,7 +172,7 @@ function StatusDropdown<T extends string>({
 }
 
 const STEP_STATUS_BUTTONS: { value: StepExecutionStatus; label: string; active: string; icon: string }[] = [
-  { value: 'passed', label: 'Pass', icon: '✓', active: 'bg-[var(--chart-2)]/20 text-[var(--chart-2)] border-[var(--chart-2)]/40' },
+  { value: 'passed', label: 'Pass', icon: '✓', active: 'bg-[var(--chart-2)]/20 text-[var(--success-ink)] border-[var(--chart-2)]/40' },
   { value: 'failed', label: 'Fail', icon: '✗', active: 'bg-[var(--destructive)]/20 text-[var(--destructive)] border-[var(--destructive)]/40' },
   { value: 'skipped', label: 'Skip', icon: '→', active: 'bg-[var(--gold)]/20 text-[var(--gold)] border-[var(--gold)]/40' },
 ];
@@ -1219,12 +1236,35 @@ export default function TestRunDetail({ run: initialRun }: { run: TestRun }) {
   // Project members for assignee autocomplete
   const [projectMembers, setProjectMembers] = useState<ProjectMember[]>([]);
   const [dispatchingGithub, setDispatchingGithub] = useState(false);
+  const [rerunningGithub, setRerunningGithub] = useState(false);
+  const [githubRerunConfirmOpen, setGithubRerunConfirmOpen] = useState(false);
   const [triggeringBamboo, setTriggeringBamboo] = useState(false);
   const [bambooConfirmMode, setBambooConfirmMode] = useState<'run-new' | 'rerun' | null>(null);
   const [syncingSnapshots, setSyncingSnapshots] = useState(false);
   const [syncModeToConfirm, setSyncModeToConfirm] = useState<'all' | 'not_executed_only' | null>(null);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [toastError, setToastError] = useState<string | null>(null);
+
+  // ─── Result filters ─────────────────────────────────────────────────────────
+  // Empty set = no status filter (show everything), so a fresh run is unfiltered.
+  const [statusFilter, setStatusFilter] = useState<Set<string>>(() => new Set());
+  const [searchFilter, setSearchFilter] = useState('');
+  const [assigneeFilter, setAssigneeFilter] = useState('');
+
+  const toggleStatusFilter = useCallback((status: string) => {
+    setStatusFilter((prev) => {
+      const next = new Set(prev);
+      if (next.has(status)) next.delete(status);
+      else next.add(status);
+      return next;
+    });
+  }, []);
+
+  const clearFilters = useCallback(() => {
+    setStatusFilter(new Set());
+    setSearchFilter('');
+    setAssigneeFilter('');
+  }, []);
 
   const showErrorToast = (message: string) => {
     setToastError(message);
@@ -1279,8 +1319,41 @@ export default function TestRunDetail({ run: initialRun }: { run: TestRun }) {
   }, [buildParam, run.id]);
 
   const handleSelectExecution = (execution: TestRunExecution) => {
+    // Each build has its own statuses, so a pill selected on the previous one
+    // can silently hide everything here. Start the new tab unfiltered.
+    clearFilters();
     updateBuildParam(execution.id === run.currentExecutionId ? null : execution.executionIndex);
   };
+
+  // While an automated build is in flight, re-read the run so the newly opened
+  // execution tab and its status land without a manual reload. Paused while an
+  // older build is on screen so polling never yanks the view back to current.
+  useEffect(() => {
+    if (run.executionMode !== 'automated') return;
+    if (!isCurrentSelected) return;
+    // The execution row is the source of truth: run.status is a denormalized
+    // mirror that can lag behind (it sits at 'created' while the build is
+    // already 'pending'), so gating on it would never start the poll.
+    if (!IN_FLIGHT_STATUSES.has(selectedExec?.status ?? run.status)) return;
+
+    let cancelled = false;
+    const timer = setInterval(async () => {
+      try {
+        const res = await testRunsApi.get(run.id);
+        if (cancelled) return;
+        setRun(res.data);
+        setSelectedExec(res.data.currentExecution ?? null);
+        setHistoryRefresh((n) => n + 1);
+      } catch {
+        // transient; the next tick retries
+      }
+    }, POLL_INTERVAL_MS);
+
+    return () => {
+      cancelled = true;
+      clearInterval(timer);
+    };
+  }, [run.id, run.status, run.executionMode, isCurrentSelected, selectedExec?.status]);
 
   const applyNewCurrentRun = (nextRun: TestRun) => {
     setRun(nextRun);
@@ -1372,14 +1445,33 @@ export default function TestRunDetail({ run: initialRun }: { run: TestRun }) {
   const handleDispatchGithub = async () => {
     setDispatchingGithub(true);
     try {
-      const res = await testRunsApi.dispatchGithub(run.id, selectedExec?.id);
-      setRun(res.data);
-      setSelectedExec(res.data.currentExecution ?? null);
-      setHistoryRefresh((n) => n + 1);
+      // The dispatch opens a new execution — previous builds stay in history.
+      const res = await testRunsApi.dispatchGithub(run.id);
+      applyNewCurrentRun(res.data);
+      setToastMessage(`Dispatched Execution #${res.data.currentExecution?.executionIndex ?? ''} to GitHub — previous results are kept in the build history.`);
+      setTimeout(() => setToastMessage(null), 3000);
     } catch (e: any) {
       showErrorToast(e.message || 'Failed to dispatch GitHub workflow');
     } finally {
       setDispatchingGithub(false);
+    }
+  };
+
+  const handleRerunGithubConfirm = async () => {
+    setRerunningGithub(true);
+    try {
+      // Re-dispatches the selected build in place — no new execution.
+      const res = await testRunsApi.rerunGithub(run.id, selectedExec?.id);
+      setRun(res.data);
+      setSelectedExec(res.data.currentExecution ?? null);
+      setHistoryRefresh((n) => n + 1);
+      setToastMessage(`Re-running Execution #${res.data.currentExecution?.executionIndex ?? ''} on GitHub — its results will be overwritten.`);
+      setTimeout(() => setToastMessage(null), 3000);
+    } catch (e: any) {
+      showErrorToast(e.message || 'Failed to re-run GitHub workflow');
+    } finally {
+      setRerunningGithub(false);
+      setGithubRerunConfirmOpen(false);
     }
   };
 
@@ -1471,10 +1563,42 @@ export default function TestRunDetail({ run: initialRun }: { run: TestRun }) {
 
   // Status shown/acted on: the selected build's own status for historical
   // builds, the run mirror for the current one.
-  const effectiveStatus = isCurrentSelected ? run.status : (selectedExec?.status ?? run.status);
+  // Prefer the execution's own status over the run's denormalized copy, which
+  // lags behind for automated builds.
+  const effectiveStatus = selectedExec?.status ?? run.status;
+  const githubTriggerBusy = dispatchingGithub || rerunningGithub;
+  const isBuildInFlight =
+    run.executionMode === 'automated' && isCurrentSelected && IN_FLIGHT_STATUSES.has(effectiveStatus);
   const effectiveStatusOption = RUN_STATUS_OPTIONS.find((opt) => opt.value === effectiveStatus);
 
-  const byFolder = run.items.reduce(
+  // Assignees actually present on this run — filtering by a project member who
+  // owns nothing here would only ever return an empty list.
+  const assigneesInRun = Array.from(
+    new Set(run.items.map((i) => i.assignedTo).filter((a): a is string => !!a && a.trim() !== '')),
+  ).sort((a, b) => a.localeCompare(b));
+
+  const search = searchFilter.trim().toLowerCase();
+  const filtersActive = statusFilter.size > 0 || search !== '' || assigneeFilter !== '';
+  const filteredItems = filtersActive
+    ? run.items.filter((item) => {
+        if (statusFilter.size > 0) {
+          const statuses = itemStatusSet(item);
+          if (!Array.from(statusFilter).some((s) => statuses.has(s))) return false;
+        }
+        if (assigneeFilter) {
+          const assigned = item.assignedTo?.trim() ?? '';
+          if (assigneeFilter === UNASSIGNED_FILTER ? assigned !== '' : assigned !== assigneeFilter) return false;
+        }
+        if (search) {
+          const title = (item.snapshotTitle || item.testCase?.title || '').toLowerCase();
+          const refId = (item.testCase?.refId ?? '').toLowerCase();
+          if (!title.includes(search) && !refId.includes(search)) return false;
+        }
+        return true;
+      })
+    : run.items;
+
+  const byFolder = filteredItems.reduce(
     (acc, item) => {
       const folderName = item.testCase?.folder?.name ?? 'Uncategorized';
       const key = String(item.snapshotFolderId ?? item.testCase?.folderId ?? 0);
@@ -1555,19 +1679,71 @@ export default function TestRunDetail({ run: initialRun }: { run: TestRun }) {
                 </div>
               )
             ) : (
-              <Button
-                type="button"
-                size="xs"
-                onClick={handleDispatchGithub}
-                disabled={dispatchingGithub || effectiveStatus === 'running' || effectiveStatus === 'ingesting'}
-              >
-                {dispatchingGithub ? 'Dispatching...' : 'Trigger GitHub Build'}
-              </Button>
+              <div className="flex items-center gap-2">
+                <Button
+                  type="button"
+                  size="xs"
+                  onClick={handleDispatchGithub}
+                  disabled={githubTriggerBusy || effectiveStatus === 'running' || effectiveStatus === 'ingesting'}
+                  data-testid="github-dispatch-btn"
+                >
+                  {dispatchingGithub ? 'Dispatching...' : 'Trigger GitHub Build'}
+                </Button>
+                <Button
+                  type="button"
+                  size="xs"
+                  variant="secondary"
+                  onClick={() => setGithubRerunConfirmOpen(true)}
+                  disabled={githubTriggerBusy || !selectedExec || effectiveStatus === 'running' || effectiveStatus === 'ingesting'}
+                  title={`Re-run Execution #${selectedExec?.executionIndex ?? ''} in place`}
+                  data-testid="github-rerun-btn"
+                >
+                  {rerunningGithub
+                    ? 'Re-running...'
+                    : `Re Run Build${selectedExec ? ` #${selectedExec.executionIndex}` : ''}`}
+                </Button>
+              </div>
             )
           )}
         </div>
 
         {run.description && <p className="text-sm text-[var(--muted-foreground)]">{run.description}</p>}
+
+        {/* An in-flight build has nothing to show yet — say what is happening so
+            an empty result table does not read as a failure. The slot keeps its
+            height whether or not the banner is showing, so switching between an
+            in-flight build and a finished one does not shift the page. */}
+        {run.executionMode === 'automated' && (
+          <div className={BUILD_BANNER_SLOT} data-testid="build-in-flight-slot">
+            {isBuildInFlight ? (
+              <div
+                className={BUILD_BANNER_BOX}
+                role="status"
+                data-testid="build-in-flight-banner"
+              >
+                <Spinner className="h-4 w-4 text-[var(--muted-foreground)]" />
+                <span>
+                  {effectiveStatus === 'ingesting'
+                    ? `Receiving results for Execution #${selectedExec?.executionIndex ?? ''}…`
+                    : `Execution #${selectedExec?.executionIndex ?? ''} dispatched${integrationProvider === 'bamboo' ? ' to Bamboo' : ' to GitHub'} — waiting for the build to report.`}
+                </span>
+                {selectedExec?.githubWorkflowUrl ? (
+                  <a
+                    href={selectedExec.githubWorkflowUrl}
+                    target="_blank"
+                    rel="noreferrer noopener"
+                    className="font-semibold text-[var(--primary)] hover:underline"
+                  >
+                    View workflow run
+                  </a>
+                ) : integrationProvider !== 'bamboo' ? (
+                  <span className="text-[var(--muted-foreground)]">Linking the workflow run…</span>
+                ) : null}
+                <span className="text-[var(--muted-foreground)]">This page refreshes automatically.</span>
+              </div>
+            ) : null}
+          </div>
+        )}
 
         <div className="flex flex-wrap items-center gap-4 text-sm">
           <span className="text-[var(--muted-foreground)]"><strong>{executed}</strong>/{total} executed</span>
@@ -1627,16 +1803,19 @@ export default function TestRunDetail({ run: initialRun }: { run: TestRun }) {
           >
             + Add test cases
           </Button>
-          <Button
-            type="button"
-            size="xs"
-            variant="outline"
-            onClick={() => setStartExecConfirmOpen(true)}
-            disabled={startingExecution}
-            data-testid="start-execution-btn"
-          >
-            {startingExecution ? 'Starting…' : 'Start New Execution'}
-          </Button>
+          {/* Automated runs open a new execution through their trigger button instead. */}
+          {run.executionMode !== 'automated' && (
+            <Button
+              type="button"
+              size="xs"
+              variant="outline"
+              onClick={() => setStartExecConfirmOpen(true)}
+              disabled={startingExecution}
+              data-testid="start-execution-btn"
+            >
+              {startingExecution ? 'Starting…' : 'Start New Execution'}
+            </Button>
+          )}
         </div>
       </div>
 
@@ -1647,6 +1826,78 @@ export default function TestRunDetail({ run: initialRun }: { run: TestRun }) {
         refreshToken={historyRefresh}
         onSelect={handleSelectExecution}
       />
+
+      {/* Result filters — all of them in one bar, so none of it hides in the
+          header metadata where it does not read as a control. */}
+      <div className="space-y-2" data-testid="result-filters">
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="text-xs font-medium text-[var(--muted-foreground)]">Filter:</span>
+          <input
+            type="search"
+            value={searchFilter}
+            onChange={(e) => setSearchFilter(e.target.value)}
+            placeholder="Search title or ref ID…"
+            aria-label="Search test cases"
+            data-testid="result-search"
+            className="w-56 rounded-[var(--rounded-md)] border border-[var(--border)] bg-[var(--card)] px-2 py-1 text-xs text-[var(--foreground)] outline-none focus:border-[var(--ring)]"
+          />
+          {assigneesInRun.length > 0 && (
+            <select
+              value={assigneeFilter}
+              onChange={(e) => setAssigneeFilter(e.target.value)}
+              aria-label="Filter by assignee"
+              data-testid="result-assignee-filter"
+              className="rounded-[var(--rounded-md)] border border-[var(--border)] bg-[var(--card)] px-2 py-1 text-xs text-[var(--foreground)] outline-none focus:border-[var(--ring)]"
+            >
+              <option value="">Any assignee</option>
+              <option value={UNASSIGNED_FILTER}>Unassigned</option>
+              {assigneesInRun.map((a) => (
+                <option key={a} value={a}>{a}</option>
+              ))}
+            </select>
+          )}
+          {filtersActive && (
+            <>
+              <span className="text-xs text-[var(--muted-foreground)]" data-testid="filter-result-count">
+                {filteredItems.length} of {run.items.length} test cases
+              </span>
+              <Button type="button" size="xs" variant="outline" onClick={clearFilters} data-testid="clear-filters-btn">
+                Clear filters
+              </Button>
+            </>
+          )}
+        </div>
+
+        {/* The counts you read are the counts you click. Every status the run
+            actually contains is offered, Not Executed included. This row sits
+            last in the bar and keeps a fixed height, so a build with more or
+            fewer statuses than the previous one does not move anything. */}
+        <div className={`flex flex-wrap items-center gap-2 ${STATUS_FILTER_ROW}`}>
+          {EXEC_OPTIONS.filter((o) => counts[o.value]).map((opt) => (
+            <button
+              key={opt.value}
+              type="button"
+              onClick={() => toggleStatusFilter(opt.value)}
+              aria-pressed={statusFilter.has(opt.value)}
+              title={statusFilter.has(opt.value) ? `Stop filtering by ${opt.label}` : `Show only ${opt.label}`}
+              data-testid={`status-filter-${opt.value}`}
+              className={`inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium transition-shadow ${opt.color} ${
+                statusFilter.has(opt.value)
+                  ? 'ring-2 ring-[var(--ring)] ring-offset-1 ring-offset-[var(--background)]'
+                  : 'opacity-80 hover:opacity-100'
+              }`}
+            >
+              {counts[opt.value]} {opt.label}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {filtersActive && filteredItems.length === 0 && (
+        <p className="text-sm text-[var(--muted-foreground)]" data-testid="no-filter-matches">
+          No test cases match the current filters.
+        </p>
+      )}
 
       {/* Items grouped by folder */}
       {Object.entries(byFolder).map(([folderId, group]) => (
@@ -1688,6 +1939,15 @@ export default function TestRunDetail({ run: initialRun }: { run: TestRun }) {
         confirmLabel={bambooConfirmMode === 'run-new' ? 'Run New Build' : 'Re Run Build'}
         onConfirm={handleBambooConfirm}
         onCancel={() => setBambooConfirmMode(null)}
+      />
+
+      <ConfirmDialog
+        open={githubRerunConfirmOpen}
+        title="Re Run GitHub Build"
+        description={`This will dispatch the workflow again for Execution #${selectedExec?.executionIndex ?? ''} without creating a new execution. Its current results will be reset and overwritten by the new build's results.`}
+        confirmLabel="Re Run Build"
+        onConfirm={handleRerunGithubConfirm}
+        onCancel={() => setGithubRerunConfirmOpen(false)}
       />
 
       <ConfirmDialog

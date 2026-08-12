@@ -64,8 +64,12 @@ export const testRunsApi = {
 
   remove: (id: number) => api.delete<void>(`/test-runs/${id}`),
 
-  dispatchGithub: (id: number, executionId?: number) =>
-    api.post<ApiResponse<TestRun>>(`/test-runs/${id}/github/dispatch`, executionId ? { executionId } : {}),
+  // Always dispatches as a new execution of the run — no execution to target.
+  dispatchGithub: (id: number) =>
+    api.post<ApiResponse<TestRun>>(`/test-runs/${id}/github/dispatch`, {}),
+  // Re-dispatches the targeted execution in place (default: current).
+  rerunGithub: (id: number, executionId?: number) =>
+    api.post<ApiResponse<TestRun>>(`/test-runs/${id}/github/rerun`, executionId ? { executionId } : {}),
   runNewBambooBuild: (id: number) => api.post<ApiResponse<TestRun>>(`/test-runs/${id}/bamboo/run-new`, {}),
   rerunBambooBuild: (id: number, executionId?: number) =>
     api.post<ApiResponse<TestRun>>(`/test-runs/${id}/bamboo/rerun`, executionId ? { executionId } : {}),

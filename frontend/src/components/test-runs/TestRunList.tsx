@@ -38,7 +38,7 @@ const STATUS_COLORS: Record<string, string> = {
   failed: 'bg-[var(--destructive)]/20 text-[var(--destructive)]',
   not_started: 'bg-[var(--surface-400)] text-[var(--muted-foreground)]',
   in_progress: 'bg-[var(--chart-4)]/20 text-[var(--chart-4)]',
-  completed: 'bg-[var(--chart-2)]/20 text-[var(--chart-2)]',
+  completed: 'bg-[var(--chart-2)]/20 text-[var(--success-ink)]',
 };
 
 const EXEC_COLORS: Record<ExecutionStatus, string> = {
@@ -67,7 +67,7 @@ function RunProgress({ items }: { items: TestRun['items'] }) {
       <div className="flex items-center justify-between text-xs text-[var(--muted-foreground)]">
         <span>{executed}/{total} executed</span>
         <span className="flex gap-2">
-          {counts.passed ? <span className="text-[var(--chart-2)]">{counts.passed} passed</span> : null}
+          {counts.passed ? <span className="text-[var(--success-ink)]">{counts.passed} passed</span> : null}
           {counts.failed ? <span className="text-[var(--destructive)]">{counts.failed} failed</span> : null}
           {counts.error ? <span className="text-[var(--gold)]">{counts.error} error</span> : null}
         </span>

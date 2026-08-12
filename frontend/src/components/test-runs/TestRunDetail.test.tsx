@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, waitFor, cleanup } from '@testing-library/react';
 import TestRunDetail from './TestRunDetail';
 
-const { mockAddItems, mockUpdate, mockRemoveItem, mockSyncSnapshots, mockRunNewBambooBuild, mockRerunBambooBuild, mockListEmbedded, mockGetProjectMembers, mockPush, mockGet, mockListExecutions, mockGetExecution, mockStartExecution, navState } = vi.hoisted(() => ({
+const { mockAddItems, mockUpdate, mockRemoveItem, mockSyncSnapshots, mockRunNewBambooBuild, mockRerunBambooBuild, mockListEmbedded, mockGetProjectMembers, mockPush, mockGet, mockListExecutions, mockGetExecution, mockStartExecution, mockDispatchGithub, mockRerunGithub, navState } = vi.hoisted(() => ({
   mockAddItems: vi.fn(),
   mockUpdate: vi.fn(),
   mockRemoveItem: vi.fn(),
@@ -16,6 +16,8 @@ const { mockAddItems, mockUpdate, mockRemoveItem, mockSyncSnapshots, mockRunNewB
   mockListExecutions: vi.fn(),
   mockGetExecution: vi.fn(),
   mockStartExecution: vi.fn(),
+  mockDispatchGithub: vi.fn(),
+  mockRerunGithub: vi.fn(),
   navState: { search: '' },
 }));
 
@@ -27,7 +29,8 @@ vi.mock('@/lib/api/test-runs', () => ({
     syncSnapshots: mockSyncSnapshots,
     runNewBambooBuild: mockRunNewBambooBuild,
     rerunBambooBuild: mockRerunBambooBuild,
-    dispatchGithub: vi.fn(),
+    dispatchGithub: mockDispatchGithub,
+    rerunGithub: mockRerunGithub,
     get: mockGet,
     listExecutions: mockListExecutions,
     getExecution: mockGetExecution,
@@ -108,6 +111,119 @@ function makeRun() {
   } as any;
 }
 
+// A run with a spread of statuses, folders and assignees to filter against.
+function makeMixedRun() {
+  return {
+    ...makeRun(),
+    items: [
+      {
+        id: 10, executionStatus: 'passed', artifacts: [], stepStatuses: null, notes: null, assignedTo: 'ana@nv.co',
+        testCase: { folder: { name: 'Core' }, folderId: 1, title: 'Login', refId: 'TC-1', content: 'Given user logs in' },
+      },
+      {
+        id: 11, executionStatus: 'failed', artifacts: [], stepStatuses: null, notes: null, assignedTo: 'bob@nv.co',
+        testCase: { folder: { name: 'Core' }, folderId: 1, title: 'Logout', refId: 'TC-2', content: 'Given user logs out' },
+      },
+      {
+        id: 12, executionStatus: 'not_executed', artifacts: [], stepStatuses: null, notes: null, assignedTo: null,
+        testCase: { folder: { name: 'Billing' }, folderId: 2, title: 'Invoice', refId: 'TC-3', content: 'Given an invoice' },
+      },
+    ],
+  } as any;
+}
+
+describe('TestRunDetail filters', () => {
+  it('filters by status when a count pill is clicked, and restores on a second click', () => {
+    render(<TestRunDetail run={makeMixedRun()} />);
+    expect(screen.getByText('Invoice')).toBeTruthy();
+
+    fireEvent.click(screen.getByTestId('status-filter-failed'));
+    expect(screen.getByText('Logout')).toBeTruthy();
+    expect(screen.queryByText('Login')).toBeNull();
+    expect(screen.queryByText('Invoice')).toBeNull();
+    // The empty folder disappears with its items.
+    expect(screen.queryByText('Billing')).toBeNull();
+    expect(screen.getByTestId('filter-result-count').textContent).toBe('1 of 3 test cases');
+
+    fireEvent.click(screen.getByTestId('status-filter-failed'));
+    expect(screen.getByText('Invoice')).toBeTruthy();
+  });
+
+  it('unions multiple selected statuses', () => {
+    render(<TestRunDetail run={makeMixedRun()} />);
+    fireEvent.click(screen.getByTestId('status-filter-failed'));
+    fireEvent.click(screen.getByTestId('status-filter-passed'));
+
+    expect(screen.getByText('Login')).toBeTruthy();
+    expect(screen.getByText('Logout')).toBeTruthy();
+    expect(screen.queryByText('Invoice')).toBeNull();
+  });
+
+  it('searches title and ref ID case-insensitively', () => {
+    render(<TestRunDetail run={makeMixedRun()} />);
+
+    fireEvent.change(screen.getByTestId('result-search'), { target: { value: 'invo' } });
+    expect(screen.getByText('Invoice')).toBeTruthy();
+    expect(screen.queryByText('Login')).toBeNull();
+
+    fireEvent.change(screen.getByTestId('result-search'), { target: { value: 'tc-2' } });
+    expect(screen.getByText('Logout')).toBeTruthy();
+    expect(screen.queryByText('Invoice')).toBeNull();
+  });
+
+  it('filters by assignee and by unassigned', () => {
+    render(<TestRunDetail run={makeMixedRun()} />);
+
+    fireEvent.change(screen.getByTestId('result-assignee-filter'), { target: { value: 'ana@nv.co' } });
+    expect(screen.getByText('Login')).toBeTruthy();
+    expect(screen.queryByText('Logout')).toBeNull();
+
+    fireEvent.change(screen.getByTestId('result-assignee-filter'), { target: { value: '__unassigned__' } });
+    expect(screen.getByText('Invoice')).toBeTruthy();
+    expect(screen.queryByText('Login')).toBeNull();
+  });
+
+  it('combines filters with AND and clears them all', () => {
+    render(<TestRunDetail run={makeMixedRun()} />);
+    fireEvent.click(screen.getByTestId('status-filter-passed'));
+    fireEvent.change(screen.getByTestId('result-search'), { target: { value: 'logout' } });
+
+    // Passed AND "logout" matches nothing — the two items are different rows.
+    expect(screen.getByTestId('no-filter-matches')).toBeTruthy();
+
+    fireEvent.click(screen.getByTestId('clear-filters-btn'));
+    expect(screen.getByText('Login')).toBeTruthy();
+    expect(screen.getByText('Logout')).toBeTruthy();
+    expect(screen.getByText('Invoice')).toBeTruthy();
+    expect(screen.queryByTestId('filter-result-count')).toBeNull();
+  });
+
+  it('resets filters when another build tab is selected', async () => {
+    const other = makeExecution({ id: 200, executionIndex: 2, status: 'failed' });
+    mockListExecutions.mockResolvedValue({
+      data: [other, makeExecution()],
+      meta: { page: 1, limit: 5, total: 2, pages: 1, timestamp: '' },
+    });
+    render(<TestRunDetail run={makeMixedRun()} />);
+
+    fireEvent.click(screen.getByTestId('status-filter-failed'));
+    fireEvent.change(screen.getByTestId('result-search'), { target: { value: 'log' } });
+    expect(screen.getByTestId('filter-result-count')).toBeTruthy();
+
+    // A pill selected on this build could hide everything on the next one.
+    fireEvent.click(await screen.findByRole('tab', { name: /Execution #2/ }));
+
+    expect(screen.queryByTestId('filter-result-count')).toBeNull();
+    expect((screen.getByTestId('result-search') as HTMLInputElement).value).toBe('');
+    expect(screen.getByTestId('status-filter-failed').getAttribute('aria-pressed')).toBe('false');
+  });
+
+  it('offers no assignee filter when nobody is assigned', () => {
+    render(<TestRunDetail run={makeRun()} />);
+    expect(screen.queryByTestId('result-assignee-filter')).toBeNull();
+  });
+});
+
 describe('TestRunDetail', () => {
   it('renders summary and grouped folder heading', () => {
     render(<TestRunDetail run={makeRun()} />);
@@ -179,6 +295,216 @@ describe('TestRunDetail', () => {
     fireEvent.click(await screen.findByText('confirm'));
     await waitFor(() => expect(mockStartExecution).toHaveBeenCalledWith(1));
     await waitFor(() => expect(screen.getByTestId('execution-badge').textContent).toContain('Execution #2'));
+  });
+
+  it('hides start new execution for automated runs', () => {
+    const automated = { ...makeRun(), executionMode: 'automated', scopeFilter: { integrationProvider: 'github' } } as any;
+    render(<TestRunDetail run={automated} />);
+    expect(screen.queryByTestId('start-execution-btn')).toBeNull();
+  });
+
+  it('github dispatch opens a new execution and swaps to it', async () => {
+    mockDispatchGithub.mockResolvedValue({
+      data: {
+        id: 1,
+        name: 'Run A',
+        status: 'pending',
+        executionMode: 'automated',
+        projectId: 7,
+        items: [],
+        currentExecutionId: 101,
+        currentExecution: makeExecution({ id: 101, executionIndex: 2, status: 'pending', trigger: 'github' }),
+      },
+    });
+    const automated = { ...makeRun(), executionMode: 'automated', scopeFilter: { integrationProvider: 'github' } } as any;
+    render(<TestRunDetail run={automated} />);
+
+    fireEvent.click(screen.getByText('Trigger GitHub Build'));
+
+    await waitFor(() => expect(mockDispatchGithub).toHaveBeenCalledWith(1));
+    await waitFor(() => expect(screen.getByTestId('execution-badge').textContent).toContain('Execution #2'));
+  });
+
+  it('github rerun re-dispatches the selected historical execution without creating a new one', async () => {
+    // Execution #3 is selected from history while #5 is the current build.
+    navState.search = 'build=3';
+    const selected = makeExecution({ id: 100, executionIndex: 3, status: 'failed' });
+    mockListExecutions.mockResolvedValue({ data: [selected], meta: { page: 1, limit: 5, total: 5, pages: 1, timestamp: '' } });
+    mockGetExecution.mockResolvedValue({ data: selected });
+    mockRerunGithub.mockResolvedValue({
+      data: {
+        id: 1,
+        name: 'Run A',
+        status: 'not_started',
+        executionMode: 'automated',
+        projectId: 7,
+        items: [],
+        currentExecutionId: 500,
+        currentExecution: makeExecution({ id: 100, executionIndex: 3, status: 'pending', trigger: 'github' }),
+      },
+    });
+    const automated = {
+      ...makeRun(),
+      executionMode: 'automated',
+      scopeFilter: { integrationProvider: 'github' },
+      currentExecutionId: 500,
+      currentExecution: makeExecution({ id: 500, executionIndex: 5 }),
+    } as any;
+    render(<TestRunDetail run={automated} />);
+
+    fireEvent.click(await screen.findByTestId('github-rerun-btn'));
+    fireEvent.click(await screen.findByText('confirm'));
+
+    await waitFor(() => expect(mockRerunGithub).toHaveBeenCalledWith(1, 100));
+    // The new-execution path must not be taken.
+    expect(mockDispatchGithub).not.toHaveBeenCalled();
+    expect(mockStartExecution).not.toHaveBeenCalled();
+  });
+
+  it('explains an in-flight build and links the workflow once correlation lands', async () => {
+    const pending = {
+      ...makeRun(),
+      executionMode: 'automated',
+      scopeFilter: { integrationProvider: 'github' },
+      status: 'pending',
+      currentExecutionId: 101,
+      currentExecution: makeExecution({ id: 101, executionIndex: 2, status: 'pending' }),
+    } as any;
+    render(<TestRunDetail run={pending} />);
+
+    const banner = screen.getByTestId('build-in-flight-banner');
+    expect(banner.textContent).toContain('Execution #2 dispatched to GitHub');
+    expect(banner.textContent).toContain('Linking the workflow run…');
+    expect(banner.textContent).toContain('This page refreshes automatically.');
+
+    // Correlation lands on a later poll — the component seeds from the prop on
+    // mount, so re-render fresh rather than rerender().
+    cleanup();
+    render(
+      <TestRunDetail
+        run={{
+          ...pending,
+          currentExecution: makeExecution({
+            id: 101,
+            executionIndex: 2,
+            status: 'pending',
+            githubWorkflowUrl: 'https://github.com/ninja-van/repo/actions/runs/42',
+          }),
+        }}
+      />,
+    );
+
+    const link = await screen.findByRole('link', { name: 'View workflow run' });
+    expect(link.getAttribute('href')).toBe('https://github.com/ninja-van/repo/actions/runs/42');
+  });
+
+  it('keeps the banner slot reserved for a finished build so the layout does not shift', async () => {
+    const finished = {
+      ...makeRun(),
+      executionMode: 'automated',
+      scopeFilter: { integrationProvider: 'github' },
+      status: 'completed',
+      currentExecutionId: 101,
+      currentExecution: makeExecution({ id: 101, executionIndex: 2, status: 'completed' }),
+    } as any;
+    render(<TestRunDetail run={finished} />);
+
+    expect(screen.queryByTestId('build-in-flight-banner')).toBeNull();
+    const slot = screen.getByTestId('build-in-flight-slot');
+    expect(slot.className).toContain('min-h-');
+    expect(slot.textContent).toBe('');
+  });
+
+  it('treats the execution status as authoritative when run.status lags behind', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      mockGet.mockResolvedValue({
+        data: {
+          id: 1, name: 'Run A', status: 'created', executionMode: 'automated', projectId: 7, items: [],
+          currentExecutionId: 101,
+          currentExecution: makeExecution({ id: 101, executionIndex: 2, status: 'completed' }),
+        },
+      });
+      // Exactly what the API returns for run 56: run row still 'created' while
+      // the execution it points at is already 'pending'.
+      const lagging = {
+        ...makeRun(),
+        executionMode: 'automated',
+        scopeFilter: { integrationProvider: 'github' },
+        status: 'created',
+        currentExecutionId: 101,
+        currentExecution: makeExecution({ id: 101, executionIndex: 2, status: 'pending' }),
+      } as any;
+      render(<TestRunDetail run={lagging} />);
+
+      expect(screen.getByTestId('build-in-flight-banner')).toBeTruthy();
+      await vi.advanceTimersByTimeAsync(10_000);
+      await waitFor(() => expect(mockGet).toHaveBeenCalledWith(1));
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('hides the in-flight banner once the build settles', () => {
+    const done = {
+      ...makeRun(),
+      executionMode: 'automated',
+      scopeFilter: { integrationProvider: 'github' },
+      status: 'completed',
+      currentExecutionId: 101,
+      currentExecution: makeExecution({ id: 101, executionIndex: 2, status: 'completed' }),
+    } as any;
+    render(<TestRunDetail run={done} />);
+    expect(screen.queryByTestId('build-in-flight-banner')).toBeNull();
+  });
+
+  it('polls while a build is in flight so the new execution tab appears without a reload', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      mockGet.mockResolvedValue({
+        data: {
+          id: 1,
+          name: 'Run A',
+          status: 'completed',
+          executionMode: 'automated',
+          projectId: 7,
+          items: [],
+          currentExecutionId: 101,
+          currentExecution: makeExecution({ id: 101, executionIndex: 2, status: 'completed' }),
+        },
+      });
+      const dispatched = {
+        ...makeRun(),
+        executionMode: 'automated',
+        scopeFilter: { integrationProvider: 'github' },
+        status: 'pending',
+        currentExecutionId: 101,
+        currentExecution: makeExecution({ id: 101, executionIndex: 2, status: 'pending' }),
+      } as any;
+      render(<TestRunDetail run={dispatched} />);
+
+      expect(mockGet).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(10_000);
+      await waitFor(() => expect(mockGet).toHaveBeenCalledWith(1));
+
+      // Settled build → polling stops.
+      const callsAfterSettle = mockGet.mock.calls.length;
+      await vi.advanceTimersByTimeAsync(30_000);
+      expect(mockGet.mock.calls.length).toBe(callsAfterSettle);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('does not poll a manual run', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      render(<TestRunDetail run={{ ...makeRun(), status: 'pending' } as any} />);
+      await vi.advanceTimersByTimeAsync(30_000);
+      expect(mockGet).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('loads a historical build from the ?build= param and marks it as history', async () => {

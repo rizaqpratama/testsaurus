@@ -159,6 +159,11 @@
     --chart-4: #9fbbe0;
     --chart-5: #f54e00;
 
+    /* Readable "passed" ink. --chart-2 is a pale mint tuned for fills; as text
+       on a light surface it is barely legible, so text uses this darker green
+       and keeps --chart-2 for the tint behind it. */
+    --success-ink: #216b41;
+
     /* Sidebar */
     --sidebar: #f2f1ed;
     --sidebar-foreground: #26251e;
@@ -321,6 +326,9 @@
     --chart-3: #c0a8dd;
     --chart-4: #9fbbe0;
     --chart-5: #f54e00;
+
+    /* On a dark surface the mint already reads well — keep it. */
+    --success-ink: #9fc9a2;
 
     /* Sidebar (dark) */
     --sidebar: #26251e;

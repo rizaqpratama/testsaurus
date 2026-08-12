@@ -131,12 +131,21 @@ export class TestRunsController {
 
   @Post('test-runs/:id/github/dispatch')
   @RequireScope(Scope.WRITE_TEST_RUNS, 'TestRun')
-  dispatchToGithub(
+  dispatchToGithub(@Param('id', ParseIntPipe) id: number, @Req() req: { user?: User }) {
+    return this.service.dispatchToGithub(id, {
+      id: req.user?.id ?? null,
+      sub: req.user?.auth0Sub ?? null,
+    });
+  }
+
+  @Post('test-runs/:id/github/rerun')
+  @RequireScope(Scope.WRITE_TEST_RUNS, 'TestRun')
+  rerunGithubBuild(
     @Param('id', ParseIntPipe) id: number,
     @Req() req: { user?: User },
     @Body() dto?: TriggerExecutionDto,
   ) {
-    return this.service.dispatchToGithub(
+    return this.service.rerunGithubBuild(
       id,
       { id: req.user?.id ?? null, sub: req.user?.auth0Sub ?? null },
       dto?.executionId,

@@ -55,6 +55,7 @@ const mockItem = (overrides: Partial<TestRunItem> = {}): TestRunItem =>
 
 const makeRepo = () => {
     const qb = {
+      select: vi.fn().mockReturnThis(),
       leftJoinAndSelect: vi.fn().mockReturnThis(),
       innerJoinAndSelect: vi.fn().mockReturnThis(),
       innerJoin: vi.fn().mockReturnThis(),
@@ -65,6 +66,7 @@ const makeRepo = () => {
       take: vi.fn().mockReturnThis(),
       getManyAndCount: vi.fn().mockResolvedValue([[], 0]),
       getMany: vi.fn().mockResolvedValue([]),
+      getRawOne: vi.fn().mockResolvedValue({ max: '1' }),
     };
     return {
       find: vi.fn(),
@@ -267,7 +269,7 @@ describe('TestRunsService', () => {
       const result = await service.updateItem(1, { executionStatus: 'failed' } as any, { id: null, sub: null });
 
       expect(itemRepo.save).toHaveBeenCalled();
-      expect(runRepo.save).toHaveBeenCalledWith(expect.objectContaining({ status: 'completed' }));
+      expect(runRepo.update).toHaveBeenCalledWith(expect.any(Number), expect.objectContaining({ status: 'completed' }));
     });
 
     it('throws NotFoundException when item not found', async () => {
@@ -298,7 +300,7 @@ describe('TestRunsService', () => {
 
       await service.updateItem(1, { executionStatus: 'passed' } as any, { id: null, sub: null });
 
-      expect(runRepo.save).toHaveBeenCalledWith(expect.objectContaining({ status: 'in_progress' }));
+      expect(runRepo.update).toHaveBeenCalledWith(expect.any(Number), expect.objectContaining({ status: 'in_progress' }));
     });
 
     it('sets manual run to completed when all items executed', async () => {
@@ -312,7 +314,7 @@ describe('TestRunsService', () => {
 
       await service.updateItem(1, { executionStatus: 'failed' } as any, { id: null, sub: null });
 
-      expect(runRepo.save).toHaveBeenCalledWith(expect.objectContaining({ status: 'completed' }));
+      expect(runRepo.update).toHaveBeenCalledWith(expect.any(Number), expect.objectContaining({ status: 'completed' }));
     });
 
     it('keeps manual run status stable for non-execution updates', async () => {
@@ -325,7 +327,7 @@ describe('TestRunsService', () => {
 
       await service.updateItem(1, { notes: 'updated' } as any, { id: null, sub: null });
 
-      expect(runRepo.save).toHaveBeenCalledWith(expect.objectContaining({ status: 'completed' }));
+      expect(runRepo.update).toHaveBeenCalledWith(expect.any(Number), expect.objectContaining({ status: 'completed' }));
     });
 
     it('rejects invalid stepStatuses payload', async () => {
@@ -875,10 +877,22 @@ describe('TestRunsService', () => {
       } as any);
       const updatedRun = mockRun({ ...run, status: 'pending', startedAt: FIXED_DATE } as any);
 
+      // findOne is hit three times: the source run, the run reloaded inside
+      // startNewExecution, then the final dispatched run.
+      const dispatchedRun = mockRun({
+        ...run,
+        currentExecutionId: 101,
+        currentExecution: mockExecution({ id: 101, executionIndex: 2, status: 'created' }),
+      } as any);
       vi.spyOn(service, 'findOne')
         .mockResolvedValueOnce(run)
+        .mockResolvedValueOnce(dispatchedRun)
         .mockResolvedValueOnce(updatedRun);
       vi.spyOn(service as any, 'findLatestGithubRun').mockResolvedValue(null);
+      em.findOne.mockResolvedValue(mockRun({ executionMode: 'automated' }));
+      em.save.mockImplementation(async (value: any) =>
+        Array.isArray(value) ? value : { id: 101, ...value },
+      );
       usersService.resolveGithubToken.mockResolvedValue('github-pat');
       testSuiteRepo.findOne.mockResolvedValue({ id: 2, projectId: 10 } as any);
       projectRepo.findOne.mockResolvedValue({ id: 10, githubRepoOwner: 'testsaurus' } as any);
@@ -911,6 +925,7 @@ describe('TestRunsService', () => {
         ref: 'feature/dispatch',
         inputs: {
           testsaurusRunId: '1',
+          testsaurusRunName: 'Run — Execution #2 (Run #1)',
           testsaurusProjectId: '10',
           testsaurusSuiteId: '2',
           testsaurusTestCases: 'TC-101,TC-205,TC-309',
@@ -935,10 +950,22 @@ describe('TestRunsService', () => {
       } as any);
       const updatedRun = mockRun({ ...run, status: 'pending', startedAt: FIXED_DATE } as any);
 
+      // findOne is hit three times: the source run, the run reloaded inside
+      // startNewExecution, then the final dispatched run.
+      const dispatchedRun = mockRun({
+        ...run,
+        currentExecutionId: 101,
+        currentExecution: mockExecution({ id: 101, executionIndex: 2, status: 'created' }),
+      } as any);
       vi.spyOn(service, 'findOne')
         .mockResolvedValueOnce(run)
+        .mockResolvedValueOnce(dispatchedRun)
         .mockResolvedValueOnce(updatedRun);
       vi.spyOn(service as any, 'findLatestGithubRun').mockResolvedValue(null);
+      em.findOne.mockResolvedValue(mockRun({ executionMode: 'automated' }));
+      em.save.mockImplementation(async (value: any) =>
+        Array.isArray(value) ? value : { id: 101, ...value },
+      );
       usersService.resolveGithubToken.mockResolvedValue('github-pat');
       testSuiteRepo.findOne.mockResolvedValue({ id: 2, projectId: 10 } as any);
       projectRepo.findOne.mockResolvedValue({ id: 10, githubRepoOwner: 'testsaurus' } as any);
@@ -961,11 +988,355 @@ describe('TestRunsService', () => {
         ref: 'main',
         inputs: {
           testsaurusRunId: '1',
+          testsaurusRunName: 'Run — Execution #2 (Run #1)',
           testsaurusProjectId: '10',
           testsaurusSuiteId: '2',
           testsaurusTestCases: 'TC-101,TC-309',
         },
       });
+    });
+
+    it('opens a new execution after the dispatch succeeds', async () => {
+      const run = mockRun({
+        id: 1,
+        executionMode: 'automated',
+        projectId: 10,
+        testSuiteId: 2,
+        testSuiteWorkflowId: 3,
+        branch: 'main',
+        items: [mockItem({ id: 10, testCaseId: 5, testCase: { refId: 'TC-101' } as any })],
+      } as any);
+      const dispatchedRun = mockRun({
+        ...run,
+        currentExecutionId: 101,
+        currentExecution: mockExecution({ id: 101, executionIndex: 2, status: 'created' }),
+      } as any);
+      vi.spyOn(service, 'findOne')
+        .mockResolvedValueOnce(run)
+        .mockResolvedValueOnce(dispatchedRun)
+        .mockResolvedValueOnce(dispatchedRun);
+      vi.spyOn(service as any, 'findLatestGithubRun').mockResolvedValue(null);
+      const resetSpy = vi.spyOn(service as any, 'resetExecutionItems');
+      usersService.resolveGithubToken.mockResolvedValue('github-pat');
+      testSuiteRepo.findOne.mockResolvedValue({ id: 2, projectId: 10 } as any);
+      projectRepo.findOne.mockResolvedValue({ id: 10, githubRepoOwner: 'testsaurus' } as any);
+      workflowRepo.findOne.mockResolvedValue({
+        id: 3,
+        suiteId: 2,
+        githubRepoName: 'qa-workflows',
+        defaultBranch: 'main',
+        workflowFile: '.github/workflows/run-tests.yml',
+      } as any);
+      runRepo.save.mockImplementation(async (value: any) => value);
+      em.findOne.mockResolvedValue(mockRun({ executionMode: 'automated' }));
+      em.save.mockImplementation(async (value: any) =>
+        Array.isArray(value) ? value : { id: 101, ...value },
+      );
+      global.fetch = vi.fn().mockResolvedValue({ ok: true } as any);
+
+      await service.dispatchToGithub(1, { id: 7, sub: null });
+
+      // A new execution is claimed in a transaction rather than the current one
+      // being wiped, so prior builds stay in history.
+      expect(dataSource.transaction).toHaveBeenCalled();
+      expect(resetSpy).not.toHaveBeenCalled();
+      expect(executionRepo.save).toHaveBeenCalledWith(
+        expect.objectContaining({ id: 101, status: 'pending' }),
+      );
+    });
+
+    it('labels the workflow with the run name and the execution it will report into', async () => {
+      const run = mockRun({
+        id: 56,
+        name: 'Lan',
+        executionMode: 'automated',
+        projectId: 10,
+        testSuiteId: 2,
+        testSuiteWorkflowId: 3,
+        branch: 'main',
+        items: [mockItem({ id: 10, testCaseId: 5, testCase: { refId: 'TC-101' } as any })],
+      } as any);
+      const dispatchedRun = mockRun({
+        ...run,
+        currentExecutionId: 101,
+        currentExecution: mockExecution({ id: 101, executionIndex: 2, status: 'created' }),
+      } as any);
+      vi.spyOn(service, 'findOne')
+        .mockResolvedValueOnce(run)
+        .mockResolvedValueOnce(dispatchedRun)
+        .mockResolvedValueOnce(dispatchedRun);
+      vi.spyOn(service as any, 'findLatestGithubRun').mockResolvedValue(null);
+      usersService.resolveGithubToken.mockResolvedValue('github-pat');
+      testSuiteRepo.findOne.mockResolvedValue({ id: 2, projectId: 10 } as any);
+      projectRepo.findOne.mockResolvedValue({ id: 10, githubRepoOwner: 'testsaurus' } as any);
+      workflowRepo.findOne.mockResolvedValue({
+        id: 3,
+        suiteId: 2,
+        githubRepoName: 'qa-workflows',
+        defaultBranch: 'main',
+        workflowFile: '.github/workflows/run-tests.yml',
+      } as any);
+      runRepo.save.mockImplementation(async (value: any) => value);
+      em.findOne.mockResolvedValue(mockRun({ executionMode: 'automated' }));
+      em.save.mockImplementation(async (value: any) =>
+        Array.isArray(value) ? value : { id: 101, ...value },
+      );
+      // Existing max executionIndex is 1, so the dispatch announces #2.
+      executionRepo.createQueryBuilder().getRawOne.mockResolvedValue({ max: '1' });
+      global.fetch = vi.fn().mockResolvedValue({ ok: true } as any);
+
+      await service.dispatchToGithub(56, { id: 7, sub: null });
+
+      const [, request] = (global.fetch as any).mock.calls[0];
+      expect(JSON.parse(request.body).inputs.testsaurusRunName).toBe('Lan — Execution #2 (Run #56)');
+    });
+
+    it('labels a re-run with the execution being re-run, not a new one', async () => {
+      const run = mockRun({
+        id: 56,
+        name: 'Lan',
+        executionMode: 'automated',
+        projectId: 10,
+        testSuiteId: 2,
+        testSuiteWorkflowId: 3,
+        branch: 'main',
+        currentExecutionId: 100,
+        currentExecution: mockExecution({ id: 100, executionIndex: 3, status: 'failed' }),
+        items: [mockItem({ id: 10, testCaseId: 5, testCase: { refId: 'TC-101' } as any })],
+      } as any);
+      vi.spyOn(service, 'findOne').mockResolvedValue(run);
+      vi.spyOn(service as any, 'findLatestGithubRun').mockResolvedValue(null);
+      vi.spyOn(service as any, 'resetExecutionItems').mockResolvedValue([]);
+      usersService.resolveGithubToken.mockResolvedValue('github-pat');
+      testSuiteRepo.findOne.mockResolvedValue({ id: 2, projectId: 10 } as any);
+      projectRepo.findOne.mockResolvedValue({ id: 10, githubRepoOwner: 'testsaurus' } as any);
+      workflowRepo.findOne.mockResolvedValue({
+        id: 3,
+        suiteId: 2,
+        githubRepoName: 'qa-workflows',
+        defaultBranch: 'main',
+        workflowFile: '.github/workflows/run-tests.yml',
+      } as any);
+      runRepo.save.mockImplementation(async (value: any) => value);
+      global.fetch = vi.fn().mockResolvedValue({ ok: true } as any);
+
+      await service.rerunGithubBuild(56, { id: 7, sub: null }, 100);
+
+      const [, request] = (global.fetch as any).mock.calls[0];
+      expect(JSON.parse(request.body).inputs.testsaurusRunName).toBe('Lan — Execution #3 (Run #56)');
+    });
+
+    it('returns without waiting on run correlation', async () => {
+      const run = mockRun({
+        id: 1,
+        executionMode: 'automated',
+        projectId: 10,
+        testSuiteId: 2,
+        testSuiteWorkflowId: 3,
+        branch: 'main',
+        items: [mockItem({ id: 10, testCaseId: 5, testCase: { refId: 'TC-101' } as any })],
+      } as any);
+      const dispatchedRun = mockRun({
+        ...run,
+        currentExecutionId: 101,
+        currentExecution: mockExecution({ id: 101, executionIndex: 2, status: 'created' }),
+      } as any);
+      vi.spyOn(service, 'findOne')
+        .mockResolvedValueOnce(run)
+        .mockResolvedValueOnce(dispatchedRun)
+        .mockResolvedValueOnce(dispatchedRun);
+      // Correlation is deliberately slow — the dispatch must not await it.
+      const correlate = vi
+        .spyOn(service as any, 'correlateGithubRun')
+        .mockImplementation(() => new Promise(() => {}));
+      usersService.resolveGithubToken.mockResolvedValue('github-pat');
+      testSuiteRepo.findOne.mockResolvedValue({ id: 2, projectId: 10 } as any);
+      projectRepo.findOne.mockResolvedValue({ id: 10, githubRepoOwner: 'testsaurus' } as any);
+      workflowRepo.findOne.mockResolvedValue({
+        id: 3,
+        suiteId: 2,
+        githubRepoName: 'qa-workflows',
+        defaultBranch: 'main',
+        workflowFile: '.github/workflows/run-tests.yml',
+      } as any);
+      runRepo.save.mockImplementation(async (value: any) => value);
+      em.findOne.mockResolvedValue(mockRun({ executionMode: 'automated' }));
+      em.save.mockImplementation(async (value: any) =>
+        Array.isArray(value) ? value : { id: 101, ...value },
+      );
+      global.fetch = vi.fn().mockResolvedValue({ ok: true } as any);
+
+      // Resolves despite correlation never settling.
+      await service.dispatchToGithub(1, { id: 7, sub: null });
+
+      expect(correlate).toHaveBeenCalledWith(1, 101, expect.objectContaining({ repoName: 'qa-workflows' }));
+      // Only the dispatch POST — no correlation lookup on the request path.
+      expect((global.fetch as any).mock.calls).toHaveLength(1);
+      expect(executionRepo.save).toHaveBeenCalledWith(
+        expect.objectContaining({ status: 'pending', githubRunId: null }),
+      );
+    });
+
+    it('correlateGithubRun retries, then stores the run id on the execution', async () => {
+      const execution = mockExecution({ id: 101, executionIndex: 2, status: 'pending', commit: null });
+      executionRepo.findOne.mockResolvedValue(execution);
+      executionRepo.save.mockImplementation(async (value: any) => value);
+      runRepo.findOne.mockResolvedValue(mockRun({ id: 1, currentExecutionId: 999 } as any));
+      const find = vi
+        .spyOn(service as any, 'findLatestGithubRun')
+        .mockResolvedValueOnce(null)
+        .mockResolvedValueOnce({ id: 424242, html_url: 'https://github.com/run/424242' });
+      const wait = vi.spyOn(service as any, 'wait').mockResolvedValue(undefined);
+
+      await (service as any).correlateGithubRun(1, 101, {
+        suiteId: 2,
+        githubToken: 'pat',
+        repoOwner: 'testsaurus',
+        repoName: 'qa-workflows',
+        branch: 'main',
+        workflowPath: '.github/workflows/run-tests.yml',
+      });
+
+      expect(find).toHaveBeenCalledTimes(2);
+      expect(wait).toHaveBeenCalledWith(2000);
+      expect(executionRepo.save).toHaveBeenCalledWith(
+        expect.objectContaining({
+          id: 101,
+          githubRunId: '424242',
+          githubWorkflowUrl: 'https://github.com/run/424242',
+        }),
+      );
+    });
+
+    it('correlateGithubRun leaves an execution that already finished alone', async () => {
+      // Ingest beat the correlation — the results are in, do not touch it.
+      executionRepo.findOne.mockResolvedValue(
+        mockExecution({ id: 101, status: 'completed', githubRunId: null }),
+      );
+      vi.spyOn(service as any, 'findLatestGithubRun').mockResolvedValue({ id: 7, html_url: 'u' });
+
+      await (service as any).correlateGithubRun(1, 101, {
+        suiteId: 2,
+        githubToken: 'pat',
+        repoOwner: 'testsaurus',
+        repoName: 'qa-workflows',
+        branch: 'main',
+        workflowPath: '.github/workflows/run-tests.yml',
+      });
+
+      expect(executionRepo.save).not.toHaveBeenCalled();
+    });
+
+    it('rerunGithubBuild re-dispatches the targeted execution in place', async () => {
+      const targetExecution = mockExecution({ id: 100, executionIndex: 3, status: 'failed' });
+      const run = mockRun({
+        id: 1,
+        executionMode: 'automated',
+        projectId: 10,
+        testSuiteId: 2,
+        testSuiteWorkflowId: 3,
+        branch: 'main',
+        // Execution #3 selected while #5 is the run's current build.
+        currentExecutionId: 500,
+        currentExecution: targetExecution,
+        items: [mockItem({ id: 10, testCaseId: 5, testCase: { refId: 'TC-101' } as any })],
+      } as any);
+      vi.spyOn(service, 'findOne').mockResolvedValue(run);
+      vi.spyOn(service as any, 'findLatestGithubRun').mockResolvedValue(null);
+      const resetSpy = vi.spyOn(service as any, 'resetExecutionItems').mockResolvedValue([]);
+      usersService.resolveGithubToken.mockResolvedValue('github-pat');
+      testSuiteRepo.findOne.mockResolvedValue({ id: 2, projectId: 10 } as any);
+      projectRepo.findOne.mockResolvedValue({ id: 10, githubRepoOwner: 'testsaurus' } as any);
+      workflowRepo.findOne.mockResolvedValue({
+        id: 3,
+        suiteId: 2,
+        githubRepoName: 'qa-workflows',
+        defaultBranch: 'main',
+        workflowFile: '.github/workflows/run-tests.yml',
+      } as any);
+      runRepo.save.mockImplementation(async (value: any) => value);
+      global.fetch = vi.fn().mockResolvedValue({ ok: true } as any);
+
+      await service.rerunGithubBuild(1, { id: 7, sub: null }, 100);
+
+      // No new execution is claimed, and the targeted build is wiped for reuse.
+      expect(dataSource.transaction).not.toHaveBeenCalled();
+      expect(resetSpy).toHaveBeenCalledWith(targetExecution);
+      expect(executionRepo.save).toHaveBeenCalledWith(
+        expect.objectContaining({ id: 100, executionIndex: 3, status: 'pending' }),
+      );
+      // The run mirrors only its current build, so #5's run-level state is untouched.
+      expect(runRepo.update).not.toHaveBeenCalled();
+      expect(auditLog.log).toHaveBeenCalledWith(
+        'TestRun',
+        1,
+        10,
+        'updated',
+        { id: 7, sub: null },
+        expect.objectContaining({ action: 'github_rerun', executionIndex: 3 }),
+      );
+    });
+
+    it('rerunGithubBuild leaves results intact when the dispatch is rejected', async () => {
+      const run = mockRun({
+        id: 1,
+        executionMode: 'automated',
+        projectId: 10,
+        testSuiteId: 2,
+        testSuiteWorkflowId: 3,
+        branch: 'main',
+        currentExecutionId: 100,
+        currentExecution: mockExecution({ id: 100, executionIndex: 3, status: 'failed' }),
+        items: [mockItem({ id: 10, testCaseId: 5, testCase: { refId: 'TC-101' } as any })],
+      } as any);
+      vi.spyOn(service, 'findOne').mockResolvedValue(run);
+      const resetSpy = vi.spyOn(service as any, 'resetExecutionItems').mockResolvedValue([]);
+      usersService.resolveGithubToken.mockResolvedValue('github-pat');
+      testSuiteRepo.findOne.mockResolvedValue({ id: 2, projectId: 10 } as any);
+      projectRepo.findOne.mockResolvedValue({ id: 10, githubRepoOwner: 'testsaurus' } as any);
+      workflowRepo.findOne.mockResolvedValue({
+        id: 3,
+        suiteId: 2,
+        githubRepoName: 'qa-workflows',
+        defaultBranch: 'main',
+        workflowFile: '.github/workflows/run-tests.yml',
+      } as any);
+      global.fetch = vi.fn().mockResolvedValue({ ok: false, text: async () => 'boom' } as any);
+
+      await expect(service.rerunGithubBuild(1, { id: 7, sub: null }, 100)).rejects.toThrow(
+        /GitHub workflow dispatch failed/,
+      );
+      expect(resetSpy).not.toHaveBeenCalled();
+      expect(executionRepo.save).not.toHaveBeenCalled();
+    });
+
+    it('does not create an execution when the dispatch is rejected', async () => {
+      const run = mockRun({
+        id: 1,
+        executionMode: 'automated',
+        projectId: 10,
+        testSuiteId: 2,
+        testSuiteWorkflowId: 3,
+        branch: 'main',
+        items: [mockItem({ id: 10, testCaseId: 5, testCase: { refId: 'TC-101' } as any })],
+      } as any);
+      vi.spyOn(service, 'findOne').mockResolvedValue(run);
+      usersService.resolveGithubToken.mockResolvedValue('github-pat');
+      testSuiteRepo.findOne.mockResolvedValue({ id: 2, projectId: 10 } as any);
+      projectRepo.findOne.mockResolvedValue({ id: 10, githubRepoOwner: 'testsaurus' } as any);
+      workflowRepo.findOne.mockResolvedValue({
+        id: 3,
+        suiteId: 2,
+        githubRepoName: 'qa-workflows',
+        defaultBranch: 'main',
+        workflowFile: '.github/workflows/run-tests.yml',
+      } as any);
+      global.fetch = vi.fn().mockResolvedValue({ ok: false, text: async () => 'boom' } as any);
+
+      await expect(service.dispatchToGithub(1, { id: 7, sub: null })).rejects.toThrow(
+        /GitHub workflow dispatch failed/,
+      );
+      expect(dataSource.transaction).not.toHaveBeenCalled();
     });
   });
 
@@ -1063,7 +1434,9 @@ describe('TestRunsService', () => {
         githubCheckRunId: null,
       }));
       // The run mirrors the current execution — and the name is not rewritten.
-      expect(runRepo.save).toHaveBeenCalledWith(expect.objectContaining({ status: 'pending', name: 'Nightly' }));
+      // Only the mirrored columns are written — the run entity (and its name) is untouched.
+      expect(runRepo.update).toHaveBeenCalledWith(1, expect.objectContaining({ status: 'pending' }));
+      expect(runRepo.save).not.toHaveBeenCalled();
       expect(auditLog.log).toHaveBeenCalledWith(
         'TestRun',
         1,
@@ -1091,7 +1464,7 @@ describe('TestRunsService', () => {
       await service.rerunBambooBuild(1, { id: 7, sub: null }, 90);
 
       expect(executionRepo.save).toHaveBeenCalledWith(expect.objectContaining({ id: 90, status: 'pending' }));
-      expect(runRepo.save).not.toHaveBeenCalled();
+      expect(runRepo.update).not.toHaveBeenCalled();
     });
 
     it('runNewBambooBuild rejects requests without an authenticated actor id', async () => {
@@ -1159,7 +1532,7 @@ describe('TestRunsService', () => {
       });
 
       expect(itemRepo.save).toHaveBeenCalled();
-      expect(runRepo.save).toHaveBeenCalledWith(expect.objectContaining({
+      expect(runRepo.update).toHaveBeenCalledWith(expect.any(Number), expect.objectContaining({
         status: 'failed',
         branch: 'main',
         commit: 'abc123',
@@ -1333,7 +1706,7 @@ describe('TestRunsService', () => {
       );
 
       expect(itemRepo.save).toHaveBeenCalled();
-      expect(runRepo.save).toHaveBeenCalledWith(expect.objectContaining({
+      expect(runRepo.update).toHaveBeenCalledWith(expect.any(Number), expect.objectContaining({
         status: 'failed',
         githubRunId: '321',
         githubWorkflowUrl: 'https://github.example/run/321',
@@ -1566,7 +1939,7 @@ describe('TestRunsService', () => {
 
       await service.addItems(1, [6] as any, { id: null, sub: null });
 
-      expect(runRepo.save).toHaveBeenCalledWith(expect.objectContaining({ status: 'not_started' }));
+      expect(runRepo.update).toHaveBeenCalledWith(expect.any(Number), expect.objectContaining({ status: 'not_started' }));
     });
   });
 
@@ -1581,7 +1954,7 @@ describe('TestRunsService', () => {
 
       await service.removeItem(9, { id: null, sub: null });
 
-      expect(runRepo.save).toHaveBeenCalledWith(expect.objectContaining({ status: 'not_started' }));
+      expect(runRepo.update).toHaveBeenCalledWith(expect.any(Number), expect.objectContaining({ status: 'not_started' }));
     });
   });
 
@@ -1714,7 +2087,7 @@ describe('TestRunsService', () => {
       // The old execution received the results and was finalized…
       expect(executionRepo.save).toHaveBeenCalledWith(expect.objectContaining({ id: 90, status: 'completed' }));
       // …but the run (mirroring current execution 101) was NOT moved.
-      expect(runRepo.save).not.toHaveBeenCalled();
+      expect(runRepo.update).not.toHaveBeenCalled();
       expect(ingestRepo.save).toHaveBeenCalledWith(expect.objectContaining({ testRunExecutionId: 90 }));
     });
 
@@ -1737,7 +2110,7 @@ describe('TestRunsService', () => {
 
       // Routed to the current execution → the run mirror moves too.
       expect(executionRepo.save).toHaveBeenCalledWith(expect.objectContaining({ id: 100, status: 'completed' }));
-      expect(runRepo.save).toHaveBeenCalledWith(expect.objectContaining({ status: 'completed' }));
+      expect(runRepo.update).toHaveBeenCalledWith(expect.any(Number), expect.objectContaining({ status: 'completed' }));
     });
   });
 
@@ -1753,7 +2126,7 @@ describe('TestRunsService', () => {
       const result = await service.updateItemInRun(1, 9, { executionStatus: 'passed' } as any, { id: null, sub: null });
 
       expect(executionRepo.save).toHaveBeenCalledWith(expect.objectContaining({ id: 90 }));
-      expect(runRepo.save).not.toHaveBeenCalled();
+      expect(runRepo.update).not.toHaveBeenCalled();
       expect(result.execution).toEqual(expect.objectContaining({ id: 90, executionIndex: 1 }));
       expect(result.run.status).toBe('completed');
     });

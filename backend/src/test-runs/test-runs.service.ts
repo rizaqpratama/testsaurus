@@ -82,6 +82,20 @@ type BambooQueueResult = {
   queuedAt: Date;
 };
 
+// A workflow run is rarely listed the instant the dispatch returns, so the
+// correlation retries instead of giving up after one look.
+const GITHUB_CORRELATION_ATTEMPTS = 4;
+const GITHUB_CORRELATION_DELAY_MS = 2_000;
+
+type GithubDispatchContext = {
+  suiteId: number;
+  githubToken: string;
+  repoOwner: string;
+  repoName: string;
+  branch: string;
+  workflowPath: string;
+};
+
 type PreparedAutomatedIngest = {
   existingRun?: TestRun;
   run?: TestRun;
@@ -446,7 +460,7 @@ export class TestRunsService {
   /**
    * The run-level status/timestamps/integration columns mirror the CURRENT
    * execution (list pages, filters and archival policies read them). Copies the
-   * execution's state onto the run iff it is the current one; caller saves.
+   * execution's state onto the run iff it is the current one.
    */
   private mirrorCurrentExecutionToRun(run: TestRun, execution: TestRunExecution): boolean {
     if (execution.id !== run.currentExecutionId) return false;
@@ -460,6 +474,35 @@ export class TestRunsService {
     run.callbackReceivedAt = execution.callbackReceivedAt;
     run.startedAt = execution.startedAt;
     run.finishedAt = execution.finishedAt;
+    return true;
+  }
+
+  /**
+   * Mirrors onto the run AND persists it.
+   *
+   * Writes the mirrored columns directly instead of saving the run entity: the
+   * runs handed around here are hydrated by findOne() (items, currentExecution,
+   * suite relations), and persisting that whole graph is both needless and
+   * fragile — a failure there used to abort the dispatch after the execution had
+   * already been created, leaving the run stuck on its pre-dispatch status.
+   */
+  private async persistCurrentExecutionMirror(
+    run: TestRun,
+    execution: TestRunExecution,
+  ): Promise<boolean> {
+    if (!this.mirrorCurrentExecutionToRun(run, execution)) return false;
+    await this.runRepo.update(run.id, {
+      status: run.status,
+      branch: run.branch,
+      commit: run.commit,
+      githubRunId: run.githubRunId,
+      githubWorkflowUrl: run.githubWorkflowUrl,
+      githubCheckRunId: run.githubCheckRunId,
+      githubActorUserId: run.githubActorUserId,
+      callbackReceivedAt: run.callbackReceivedAt,
+      startedAt: run.startedAt,
+      finishedAt: run.finishedAt,
+    });
     return true;
   }
 
@@ -1370,9 +1413,7 @@ export class TestRunsService {
       execution.githubCheckRunId = null;
       execution.githubActorUserId = null;
       await this.executionRepo.save(execution);
-      if (this.mirrorCurrentExecutionToRun(run, execution)) {
-        await this.runRepo.save(run);
-      }
+      await this.persistCurrentExecutionMirror(run, execution);
     }
 
     const updated = await this.findOne(id, executionId);
@@ -1536,12 +1577,14 @@ export class TestRunsService {
     return execution;
   }
 
-  async dispatchToGithub(
-    id: number,
-    actor: AuditActor = { id: null, sub: null },
-    executionId?: number,
-  ): Promise<TestRun> {
-    const run = await this.findOne(id, executionId);
+  /**
+   * Resolves everything a workflow dispatch needs (credentials, repo, workflow,
+   * branch) and fails with an actionable message on the first missing piece.
+   */
+  private async resolveGithubDispatchContext(
+    run: TestRun,
+    actor: AuditActor,
+  ): Promise<GithubDispatchContext> {
     if (run.executionMode !== 'automated') {
       throw new BadRequestException('Only automated test runs can be dispatched to GitHub');
     }
@@ -1579,27 +1622,51 @@ export class TestRunsService {
       throw new BadRequestException('Suite workflow file is required before dispatch');
     }
 
-    const execution = run.currentExecution;
-    if (!execution) {
-      throw new BadRequestException('Test run has no execution to dispatch');
-    }
+    return { suiteId: suite.id, githubToken, repoOwner, repoName, branch, workflowPath };
+  }
 
-    const before = snapshotTestRun(run);
+  /**
+   * The index startNewExecution is about to claim. Read before the dispatch so
+   * the workflow can be labelled with the execution it will report into; a lost
+   * race only mislabels the GitHub run, it never affects stored data.
+   */
+  private async peekNextExecutionIndex(runId: number): Promise<number> {
+    const raw = await this.executionRepo
+      .createQueryBuilder('execution')
+      .select('MAX(execution.executionIndex)', 'max')
+      .where('execution.testRunId = :runId', { runId })
+      .getRawOne<{ max: string | null }>();
+    return (Number(raw?.max) || 0) + 1;
+  }
+
+  /** Label shown as the GitHub Actions run name, e.g. `Lan — Execution #2 (Run #56)`. */
+  private buildGithubRunName(run: TestRun, executionIndex: number): string {
+    const name = (run.name ?? '').trim().slice(0, 80) || `Test run #${run.id}`;
+    return `${name} — Execution #${executionIndex} (Run #${run.id})`;
+  }
+
+  /** POSTs the workflow_dispatch. Throws before anything is persisted if GitHub rejects it. */
+  private async sendGithubDispatch(
+    run: TestRun,
+    ctx: GithubDispatchContext,
+    executionIndex: number,
+  ): Promise<void> {
     const testsaurusTestCases = run.items
       .map((item) => item.testCase?.refId?.trim())
       .filter((ref): ref is string => Boolean(ref))
       .join(',');
     const dispatchResponse = await fetch(
-      `https://api.github.com/repos/${repoOwner}/${repoName}/actions/workflows/${encodeURIComponent(workflowPath)}/dispatches`,
+      `https://api.github.com/repos/${ctx.repoOwner}/${ctx.repoName}/actions/workflows/${encodeURIComponent(ctx.workflowPath)}/dispatches`,
       {
         method: 'POST',
-        headers: this.githubService.headers(githubToken),
+        headers: this.githubService.headers(ctx.githubToken),
         body: JSON.stringify({
-          ref: branch,
+          ref: ctx.branch,
           inputs: {
             testsaurusRunId: String(run.id),
+            testsaurusRunName: this.buildGithubRunName(run, executionIndex),
             testsaurusProjectId: String(run.projectId),
-            testsaurusSuiteId: String(suite.id),
+            testsaurusSuiteId: String(ctx.suiteId),
             testsaurusTestCases,
           },
         }),
@@ -1609,55 +1676,190 @@ export class TestRunsService {
       const errorText = await dispatchResponse.text();
       throw new BadRequestException(`GitHub workflow dispatch failed: ${errorText}`);
     }
+  }
 
-    // The dispatch went out — clear the target execution's previous results so
-    // incoming ingest lands on a clean slate (closes the stale-results window).
-    await this.resetExecutionItems(execution);
-
+  /**
+   * Marks the execution the dispatch is expected to report into. The correlated
+   * githubRunId is what routes the eventual ingest back to THIS execution, so a
+   * re-run of an older build does not land on the current one.
+   */
+  private async markExecutionDispatched(
+    run: TestRun,
+    execution: TestRunExecution,
+    ctx: GithubDispatchContext,
+    actor: AuditActor,
+  ): Promise<void> {
     execution.status = 'pending';
     execution.startedAt = new Date();
     execution.finishedAt = null;
     execution.callbackReceivedAt = null;
     execution.githubActorUserId = actor.id;
-    const correlated = await this.findLatestGithubRun(repoOwner, repoName, workflowPath, branch, githubToken);
-    if (correlated?.id) {
-      execution.githubRunId = String(correlated.id);
-      execution.githubWorkflowUrl = correlated.html_url ?? null;
-    }
-
-    if (execution.commit) {
-      const check = await this.createOrUpdateGithubCheck(
-        {
-          owner: repoOwner,
-          repo: repoName,
-          token: githubToken,
-          headSha: execution.commit,
-        },
-        {
-          status: 'in_progress',
-          detailsUrl: execution.githubWorkflowUrl ?? undefined,
-          outputTitle: `Testsaurus Run #${run.id}`,
-          outputSummary: 'Run dispatched from Testsaurus. Waiting for ingest results.',
-        },
-        execution.githubCheckRunId ?? undefined,
-      );
-      if (check?.id) {
-        execution.githubCheckRunId = String(check.id);
-      }
-    }
+    // githubRunId/WorkflowUrl are filled in by the background correlation below;
+    // a re-run must not inherit the previous build's ids in the meantime.
+    execution.githubRunId = null;
+    execution.githubWorkflowUrl = null;
 
     await this.executionRepo.save(execution);
-    if (this.mirrorCurrentExecutionToRun(run, execution)) {
-      await this.runRepo.save(run);
+    // No-ops for a historical execution — the run mirrors the current build only.
+    await this.persistCurrentExecutionMirror(run, execution);
+
+    // Correlation and the check-run are two more GitHub round trips. Kept off
+    // the request path so the UI gets its new execution immediately; polling
+    // picks the ids up. Retried because a just-dispatched run often is not
+    // listed yet — which also made the old inline single-shot lookup miss.
+    void this.correlateGithubRun(run.id, execution.id, ctx);
+  }
+
+  /**
+   * Resolves the GitHub run this dispatch created and stores it on the execution.
+   * `githubRunId` is what routes the eventual ingest back to THIS execution, so a
+   * re-run of an older build does not land on the current one.
+   */
+  /** Seam so tests can run the correlation retries without real sleeps. */
+  private wait(ms: number): Promise<void> {
+    return new Promise((resolve) => setTimeout(resolve, ms));
+  }
+
+  private async correlateGithubRun(
+    runId: number,
+    executionId: number,
+    ctx: GithubDispatchContext,
+  ): Promise<void> {
+    try {
+      let correlated: { id: number; html_url?: string } | null = null;
+      for (let attempt = 0; attempt < GITHUB_CORRELATION_ATTEMPTS; attempt++) {
+        if (attempt > 0) await this.wait(GITHUB_CORRELATION_DELAY_MS);
+        correlated = await this.findLatestGithubRun(
+          ctx.repoOwner,
+          ctx.repoName,
+          ctx.workflowPath,
+          ctx.branch,
+          ctx.githubToken,
+        );
+        if (correlated?.id) break;
+      }
+
+      const execution = await this.executionRepo.findOne({ where: { id: executionId, testRunId: runId } });
+      if (!execution) return;
+      // A newer dispatch may already own this execution's slot, or the ingest may
+      // have landed and finished it — either way, do not overwrite.
+      if (execution.githubRunId || execution.status !== 'pending') return;
+
+      if (correlated?.id) {
+        execution.githubRunId = String(correlated.id);
+        execution.githubWorkflowUrl = correlated.html_url ?? null;
+      }
+
+      if (execution.commit) {
+        const check = await this.createOrUpdateGithubCheck(
+          {
+            owner: ctx.repoOwner,
+            repo: ctx.repoName,
+            token: ctx.githubToken,
+            headSha: execution.commit,
+          },
+          {
+            status: 'in_progress',
+            detailsUrl: execution.githubWorkflowUrl ?? undefined,
+            outputTitle: `Testsaurus Run #${runId}`,
+            outputSummary: 'Run dispatched from Testsaurus. Waiting for ingest results.',
+          },
+          execution.githubCheckRunId ?? undefined,
+        );
+        if (check?.id) {
+          execution.githubCheckRunId = String(check.id);
+        }
+      }
+
+      await this.executionRepo.save(execution);
+      const run = await this.runRepo.findOne({ where: { id: runId } });
+      if (run) await this.persistCurrentExecutionMirror(run, execution);
+    } catch (err) {
+      // Best-effort: ingest still resolves the execution by githubRunId sent from
+      // the workflow, or falls back to the current build.
+      this.logger.warn(
+        `correlateGithubRun run#${runId} execution#${executionId} failed — ${err instanceof Error ? err.message : String(err)}`,
+      );
     }
-    const updated = await this.findOne(run.id, executionId);
+  }
+
+  /**
+   * Dispatches the workflow as a NEW execution of the SAME run: previous builds
+   * are retained as history instead of being overwritten in place.
+   */
+  async dispatchToGithub(
+    id: number,
+    actor: AuditActor = { id: null, sub: null },
+  ): Promise<TestRun> {
+    const run = await this.findOne(id);
+    const ctx = await this.resolveGithubDispatchContext(run, actor);
+
+    const before = snapshotTestRun(run);
+    await this.sendGithubDispatch(run, ctx, await this.peekNextExecutionIndex(id));
+
+    // The dispatch went out — open a fresh execution for the incoming results.
+    // Created after the dispatch so a rejected dispatch leaves no empty build.
+    const dispatchedRun = await this.startNewExecution(id, actor, { trigger: 'github' });
+    const execution = dispatchedRun.currentExecution!;
+    await this.markExecutionDispatched(dispatchedRun, execution, ctx, actor);
+
+    const updated = await this.findOne(run.id);
     const after = snapshotTestRun(updated);
     this.auditLog?.log('TestRun', updated.id, updated.projectId, 'updated', actor, {
       action: 'github_dispatch',
       before,
       after,
       changes: computeDiff(before, after),
-      github: { repoOwner, repoName, branch, workflowPath },
+      executionIndex: execution.executionIndex,
+      github: {
+        repoOwner: ctx.repoOwner,
+        repoName: ctx.repoName,
+        branch: ctx.branch,
+        workflowPath: ctx.workflowPath,
+      },
+    });
+    return updated;
+  }
+
+  /**
+   * Re-dispatches the workflow for the targeted execution (default: current) IN
+   * PLACE — its previous results are wiped and the incoming ingest overwrites
+   * them. No new execution is created and other executions are untouched.
+   */
+  async rerunGithubBuild(
+    id: number,
+    actor: AuditActor = { id: null, sub: null },
+    executionId?: number,
+  ): Promise<TestRun> {
+    const run = await this.findOne(id, executionId);
+    const execution = run.currentExecution;
+    if (!execution) {
+      throw new BadRequestException('Test run has no execution to re-run');
+    }
+    const ctx = await this.resolveGithubDispatchContext(run, actor);
+
+    const before = snapshotTestRun(run);
+    await this.sendGithubDispatch(run, ctx, execution.executionIndex);
+
+    // The dispatch went out — clear this execution's previous results so the
+    // incoming ingest lands on a clean slate (closes the stale-results window).
+    await this.resetExecutionItems(execution);
+    await this.markExecutionDispatched(run, execution, ctx, actor);
+
+    const updated = await this.findOne(run.id, executionId);
+    const after = snapshotTestRun(updated);
+    this.auditLog?.log('TestRun', updated.id, updated.projectId, 'updated', actor, {
+      action: 'github_rerun',
+      before,
+      after,
+      changes: computeDiff(before, after),
+      executionIndex: execution.executionIndex,
+      github: {
+        repoOwner: ctx.repoOwner,
+        repoName: ctx.repoName,
+        branch: ctx.branch,
+        workflowPath: ctx.workflowPath,
+      },
     });
     return updated;
   }
@@ -1686,9 +1888,7 @@ export class TestRunsService {
 
     execution.status = 'pending';
     await this.executionRepo.save(execution);
-    if (this.mirrorCurrentExecutionToRun(run, execution)) {
-      await this.runRepo.save(run);
-    }
+    await this.persistCurrentExecutionMirror(run, execution);
 
     const createdRun = await this.findOne(id);
     this.auditLog?.log('TestRun', createdRun.id, createdRun.projectId, 'updated', actor, {
@@ -1739,9 +1939,7 @@ export class TestRunsService {
     execution.githubCheckRunId = null;
     execution.githubActorUserId = null;
     await this.executionRepo.save(execution);
-    if (this.mirrorCurrentExecutionToRun(run, execution)) {
-      await this.runRepo.save(run);
-    }
+    await this.persistCurrentExecutionMirror(run, execution);
     const updated = await this.findOne(run.id, executionId);
     this.auditLog?.log('TestRun', updated.id, updated.projectId, 'updated', actor, {
       action: 'bamboo_rerun',
@@ -1798,9 +1996,7 @@ export class TestRunsService {
     execution.callbackReceivedAt = now;
     execution.finishedAt = now;
     await this.executionRepo.save(execution);
-    if (this.mirrorCurrentExecutionToRun(run, execution)) {
-      await this.runRepo.save(run);
-    }
+    await this.persistCurrentExecutionMirror(run, execution);
 
     const existingBuild = await this.bambooBuildRepo.findOne({ where: { testRunExecutionId: execution.id } });
     if (existingBuild) {
@@ -1910,9 +2106,7 @@ export class TestRunsService {
     execution.finishedAt = now;
     await this.publishGithubCheck(run, execution, summary, failCount > 0 ? 'failure' : 'success');
     await this.executionRepo.save(execution);
-    if (this.mirrorCurrentExecutionToRun(run, execution)) {
-      await this.runRepo.save(run);
-    }
+    await this.persistCurrentExecutionMirror(run, execution);
     return { run, prepared };
   }
 
@@ -2181,9 +2375,7 @@ export class TestRunsService {
 
     if (changed) {
       await this.executionRepo.save(execution);
-      if (this.mirrorCurrentExecutionToRun(run, execution)) {
-        await this.runRepo.save(run);
-      }
+      await this.persistCurrentExecutionMirror(run, execution);
     }
   }
 
