@@ -1,5 +1,5 @@
 import { api, buildQueryString } from './client';
-import type { TestCase, ApiResponse, PaginatedResponse, MetadataItem, Tag } from '@/types';
+import type { TestCase, ApiResponse, PaginatedResponse, MetadataItem, TestCaseTitleConflict } from '@/types';
 
 export interface SimilarTestCase {
   id: number;
@@ -12,17 +12,35 @@ export interface SimilarTestCase {
   similarity: number;
 }
 
+export interface MetadataKeySuggestion {
+  key: string;
+  values: string[];
+}
+
 export interface TestCaseQuery {
   q?: string;
   projectId?: number;
   folderId?: number;
-  status?: string;
-  priority?: string;
+  /** Multi-valued: matches any of these. Empty or absent means no filter. */
+  status?: string[];
+  priority?: string[];
+  automationTestCoverage?: string[];
   tags?: string[];
   metadata?: { key: string; value: string }[];
   isEmbedded?: boolean;
+  /**
+   * Backend-side ordering. `sequence` is the drag-and-drop manual order.
+   * Absent, the server default applies (relevance with `q`, recency without).
+   */
+  sortBy?: 'sequence' | 'title' | 'status' | 'priority' | 'coverage';
+  sortDir?: 'asc' | 'desc';
   page?: number;
   limit?: number;
+}
+
+export interface TestCaseSort {
+  sortBy: NonNullable<TestCaseQuery['sortBy']>;
+  sortDir: NonNullable<TestCaseQuery['sortDir']>;
 }
 
 export const testCasesApi = {
@@ -45,11 +63,21 @@ export const testCasesApi = {
 
   get: (id: number) => api.get<ApiResponse<TestCase>>(`/test-cases/${id}`),
 
+  /**
+   * Existing test cases in the project already using this exact title (case and
+   * surrounding whitespace ignored). Drives the soft duplicate-name warning.
+   */
+  findTitleConflicts: (projectId: number, title: string, excludeId?: number) =>
+    api.get<ApiResponse<TestCaseTitleConflict[]>>(
+      `/projects/${projectId}/test-cases/title-conflicts${buildQueryString({ title, excludeId })}`,
+    ),
+
   create: (
     folderId: number,
     data: {
       title: string;
       content?: string;
+      description?: string;
       status?: string;
       priority?: string;
       automationTestCoverage?: string;
@@ -61,6 +89,7 @@ export const testCasesApi = {
   update: (id: number, data: Partial<{
     title: string;
     content: string;
+    description: string;
     status: string;
     priority: string;
     automationTestCoverage: string;
@@ -69,6 +98,20 @@ export const testCasesApi = {
     metadata: { key: string; value: string }[];
     tagIds: number[];
   }>) => api.patch<ApiResponse<TestCase>>(`/test-cases/${id}`, data),
+
+  /**
+   * Copies a test case under a new title, into `folderId` when given and into
+   * its own folder otherwise. The target folder must be in the same project.
+   */
+  duplicate: (id: number, data: { title: string; folderId?: number }) =>
+    api.post<ApiResponse<TestCase>>(`/test-cases/${id}/duplicate`, data),
+
+  /**
+   * Rewrites a folder's manual order. `orderedIds` must be the folder's
+   * complete membership — the server rejects partial lists.
+   */
+  reorderFolder: (folderId: number, orderedIds: number[]) =>
+    api.put<ApiResponse<{ reordered: number }>>(`/folders/${folderId}/test-cases/order`, { orderedIds }),
 
   createEmbedded: (
     projectId: number,
@@ -88,6 +131,12 @@ export const testCasesApi = {
   getSteps: (projectId: number) =>
     api.get<ApiResponse<string[]>>(`/projects/${projectId}/steps`),
 
+  /** Metadata keys used in the project, each with the values recorded for it. */
+  getMetadataKeys: (projectId: number) =>
+    api.get<ApiResponse<MetadataKeySuggestion[]>>(
+      `/projects/${projectId}/test-cases/metadata-keys`,
+    ),
+
   delete: (id: number) => api.delete<void>(`/test-cases/${id}`),
 
   getMetadata: (id: number) =>
@@ -98,7 +147,7 @@ export const testCasesApi = {
   getSimilar: (id: number, limit = 10) =>
     api.get<ApiResponse<SimilarTestCase[]>>(`/test-cases/${id}/similar?limit=${limit}`),
 
-  searchSemantic: (projectId: number, q: string, limit = 20, filters?: { tags?: string[]; status?: string; priority?: string; folderId?: number }) =>
+  searchSemantic: (projectId: number, q: string, limit = 20, filters?: { tags?: string[]; status?: string[]; priority?: string[]; automationTestCoverage?: string[]; folderId?: number; metadata?: { key: string; value: string }[] }) =>
     api.post<ApiResponse<SimilarTestCase[]>>(
       `/projects/${projectId}/test-cases/search-semantic`,
       { q, limit, ...filters },

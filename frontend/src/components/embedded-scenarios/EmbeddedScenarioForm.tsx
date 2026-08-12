@@ -59,12 +59,13 @@ export default function EmbeddedScenarioForm({ projectId, scenario }: EmbeddedSc
     if (!title.trim()) return setError('Title is required');
     setLoading(true);
     setError('');
+    const trimmedTitle = title.trim();
     try {
       if (scenario) {
-        await testCasesApi.update(scenario.id, { title, content, status, priority, metadata, tagIds: selectedTagIds });
+        await testCasesApi.update(scenario.id, { title: trimmedTitle, content, status, priority, metadata, tagIds: selectedTagIds });
         router.push(`/projects/${projectId}/embedded-scenarios/${scenario.id}`);
       } else {
-        const res = await testCasesApi.createEmbedded(projectId, { title, content, status, priority, metadata, tagIds: selectedTagIds });
+        const res = await testCasesApi.createEmbedded(projectId, { title: trimmedTitle, content, status, priority, metadata, tagIds: selectedTagIds });
         router.push(`/projects/${projectId}/embedded-scenarios/${res.data.id}`);
       }
       router.refresh();
@@ -129,7 +130,7 @@ export default function EmbeddedScenarioForm({ projectId, scenario }: EmbeddedSc
       </div>
 
       <div className="flex flex-col gap-1.5">
-        <label className="text-[var(--title-sm)] font-semibold leading-[1.4] text-[var(--ink)]">Labels</label>
+        <label className="text-[var(--title-sm)] font-semibold leading-[1.4] text-[var(--ink)]">Tags</label>
         <TagSelector
           allTags={tags}
           selectedIds={selectedTagIds}

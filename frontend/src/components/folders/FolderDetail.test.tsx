@@ -9,6 +9,7 @@ const {
   mockAuditGetEntityActors,
   mockOpenModal,
   mockRefreshFolders,
+  mockBulkActionBarProps,
 } = vi.hoisted(() => ({
   mockRouterPush: vi.fn(),
   mockRouterRefresh: vi.fn(),
@@ -16,6 +17,7 @@ const {
   mockAuditGetEntityActors: vi.fn(),
   mockOpenModal: vi.fn(),
   mockRefreshFolders: vi.fn(),
+  mockBulkActionBarProps: vi.fn(),
 }));
 
 vi.mock('next/navigation', () => ({
@@ -78,7 +80,10 @@ vi.mock('@/components/ui/ConfirmDialog', () => ({
 }));
 
 vi.mock('@/components/test-cases/BulkActionBar', () => ({
-  default: () => null,
+  default: (props: any) => {
+    mockBulkActionBarProps(props);
+    return null;
+  },
 }));
 
 vi.mock('@/store', () => ({
@@ -154,5 +159,185 @@ describe('FolderDetail', () => {
     await waitFor(() => expect(mockFoldersDelete).toHaveBeenCalledWith(6, 3321));
     expect(mockRefreshFolders).toHaveBeenCalled();
     expect(onFolderDeleted).toHaveBeenCalledWith(folder);
+  });
+
+  it('reports the count including subfolders, separately from the list count', () => {
+    render(
+      <FolderDetail
+        folder={makeFolder({ children: [{ id: 44, name: 'Nested', children: [] }] })}
+        testCases={[{ id: 1, title: 'A' } as any, { id: 2, title: 'B' } as any]}
+        projectId={6}
+        totalCounts={{ 3321: 9, 44: 7 }}
+        onFolderUpdated={vi.fn()}
+        onFolderDeleted={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByText('Test cases (incl. subfolders):')).toBeTruthy();
+    expect(screen.getByText('9')).toBeTruthy();
+    // The list header stays the folder's own cases — that is what it renders.
+    expect(screen.getByText('(2)')).toBeTruthy();
+    // Each subfolder card carries its own rolled-up total.
+    expect(screen.getByTitle('7 test cases including subfolders')).toBeTruthy();
+  });
+
+  it('follows the copies to the folder they were duplicated into', () => {
+    render(
+      <FolderDetail
+        folder={makeFolder()}
+        testCases={[]}
+        projectId={6}
+        onFolderUpdated={vi.fn()}
+        onFolderDeleted={vi.fn()}
+      />,
+    );
+
+    const { onDuplicated } = mockBulkActionBarProps.mock.calls.at(-1)![0];
+    onDuplicated(44);
+
+    expect(mockRouterPush).toHaveBeenCalledWith('/projects/6/folders/44');
+  });
+
+  it('stays put when the copies landed in the folder already on screen', () => {
+    render(
+      <FolderDetail
+        folder={makeFolder()}
+        testCases={[]}
+        projectId={6}
+        onFolderUpdated={vi.fn()}
+        onFolderDeleted={vi.fn()}
+      />,
+    );
+
+    const { onDuplicated } = mockBulkActionBarProps.mock.calls.at(-1)![0];
+    onDuplicated(3321); // the folder this screen is showing
+
+    expect(mockRouterPush).not.toHaveBeenCalled();
+  });
+
+  describe('drag to reorder', () => {
+    const dataTransfer = () => ({ setData: vi.fn(), effectAllowed: '', dropEffect: '' });
+    const cases = [
+      { id: 1, title: 'Alpha', refId: 'TC-001', tags: [], updatedAt: '2026-01-01', priority: 'medium', status: 'draft', automationTestCoverage: 'manual' },
+      { id: 2, title: 'Beta', refId: 'TC-002', tags: [], updatedAt: '2026-01-01', priority: 'medium', status: 'draft', automationTestCoverage: 'manual' },
+    ] as any[];
+
+    const renderWithReorder = (overrides: Record<string, unknown> = {}) => {
+      const onReorder = vi.fn();
+      render(
+        <FolderDetail
+          folder={makeFolder()}
+          testCases={cases}
+          projectId={6}
+          sort={{ sortBy: 'sequence', sortDir: 'asc' }}
+          onSortChange={vi.fn()}
+          onReorder={onReorder}
+          onFolderUpdated={vi.fn()}
+          onFolderDeleted={vi.fn()}
+          {...overrides}
+        />,
+      );
+      return onReorder;
+    };
+
+    it('hands back the full list in its new order after a drop', () => {
+      const onReorder = renderWithReorder();
+
+      const rowA = screen.getByText('Alpha').closest('div[draggable="true"]')!;
+      const rowB = screen.getByText('Beta').closest('div[draggable="true"]')!;
+
+      // Zero-height rects in happy-dom resolve to the 'after' edge.
+      fireEvent.dragStart(rowA, { dataTransfer: dataTransfer() });
+      fireEvent.dragOver(rowB, { dataTransfer: dataTransfer() });
+      fireEvent.drop(rowB, { dataTransfer: dataTransfer() });
+
+      expect(onReorder).toHaveBeenCalledWith([
+        expect.objectContaining({ id: 2 }),
+        expect.objectContaining({ id: 1 }),
+      ]);
+    });
+
+    it('drags the whole selection as one block when the grabbed row is selected', () => {
+      const three = [
+        ...cases,
+        { id: 3, title: 'Gamma', refId: 'TC-003', tags: [], updatedAt: '2026-01-01', priority: 'medium', status: 'draft', automationTestCoverage: 'manual' },
+      ] as any[];
+      const onReorder = renderWithReorder({ testCases: three });
+
+      // Select Alpha and Beta via their row checkboxes.
+      const selectButtons = screen.getAllByTitle('Select');
+      fireEvent.click(selectButtons[0]);
+      fireEvent.click(selectButtons[1]);
+
+      const rowA = screen.getByText('Alpha').closest('div[draggable="true"]')!;
+      const rowC = screen.getByText('Gamma').closest('div[draggable="true"]')!;
+
+      // Grab Alpha (selected) and drop below Gamma — Beta must come along.
+      fireEvent.dragStart(rowA, { dataTransfer: dataTransfer() });
+      fireEvent.dragOver(rowC, { dataTransfer: dataTransfer() });
+      fireEvent.drop(rowC, { dataTransfer: dataTransfer() });
+
+      expect(onReorder).toHaveBeenCalledWith([
+        expect.objectContaining({ id: 3 }),
+        expect.objectContaining({ id: 1 }),
+        expect.objectContaining({ id: 2 }),
+      ]);
+    });
+
+    it('drags only the grabbed row when it is not part of the selection', () => {
+      const three = [
+        ...cases,
+        { id: 3, title: 'Gamma', refId: 'TC-003', tags: [], updatedAt: '2026-01-01', priority: 'medium', status: 'draft', automationTestCoverage: 'manual' },
+      ] as any[];
+      const onReorder = renderWithReorder({ testCases: three });
+
+      // Beta is selected, but the drag starts on Alpha.
+      fireEvent.click(screen.getAllByTitle('Select')[1]);
+
+      const rowA = screen.getByText('Alpha').closest('div[draggable="true"]')!;
+      const rowC = screen.getByText('Gamma').closest('div[draggable="true"]')!;
+
+      fireEvent.dragStart(rowA, { dataTransfer: dataTransfer() });
+      fireEvent.dragOver(rowC, { dataTransfer: dataTransfer() });
+      fireEvent.drop(rowC, { dataTransfer: dataTransfer() });
+
+      expect(onReorder).toHaveBeenCalledWith([
+        expect.objectContaining({ id: 2 }),
+        expect.objectContaining({ id: 3 }),
+        expect.objectContaining({ id: 1 }),
+      ]);
+    });
+
+    it('is inert while a search filter narrows the list', () => {
+      const onReorder = renderWithReorder();
+
+      fireEvent.change(screen.getByPlaceholderText('Search test cases…'), { target: { value: 'Alpha' } });
+
+      // A filtered list has gaps — an index-based reorder would scramble the
+      // hidden rows, so the rows stop being draggable entirely.
+      expect(screen.getByText('Alpha').closest('div[draggable="true"]')).toBeNull();
+      expect(onReorder).not.toHaveBeenCalled();
+    });
+
+    it('is inert outside Manual sort', () => {
+      const onReorder = renderWithReorder({ sort: { sortBy: 'title', sortDir: 'asc' } });
+
+      expect(screen.getByText('Alpha').closest('div[draggable="true"]')).toBeNull();
+      expect(onReorder).not.toHaveBeenCalled();
+    });
+  });
+
+  it('falls back to the folder’s own cases when the roll-up is unavailable', () => {
+    render(
+      <FolderDetail
+        folder={makeFolder()}
+        testCases={[{ id: 1, title: 'A' } as any]}
+        projectId={6}
+        onFolderUpdated={vi.fn()}
+        onFolderDeleted={vi.fn()}
+      />,
+    );
+
+    expect(screen.getAllByText('1').length).toBeGreaterThan(0);
   });
 });

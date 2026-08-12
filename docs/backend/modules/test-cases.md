@@ -54,6 +54,8 @@ Extra columns managed by raw SQL (EmbeddingService):
 | `GET` | `/folders/:folderId/test-cases` | `READ_TEST_CASES` | TCs in a folder |
 | `GET` | `/test-cases/:id` | `READ_TEST_CASES` | Single TC with folder, tags, metadata |
 | `POST` | `/folders/:folderId/test-cases` | `WRITE_TEST_CASES` | Create a test case |
+| `POST` | `/test-cases/:id/duplicate` | `WRITE_TEST_CASES` | Copy a test case under a new title |
+| `PUT` | `/folders/:folderId/test-cases/order` | `WRITE_TEST_CASES` | Rewrite the folder's manual order (complete id list) |
 | `PATCH` | `/test-cases/:id` | `WRITE_TEST_CASES` | Update test case |
 | `DELETE` | `/test-cases/:id` | `DELETE_TEST_CASES` | Delete a test case |
 | `GET` | `/test-cases/:id/metadata` | `READ_TEST_CASES` | Get metadata key-values |
@@ -81,6 +83,12 @@ Extra columns managed by raw SQL (EmbeddingService):
 
 Supports filtering by: `q` (text: title, content, refId, folder name), `projectId`, `folderId`, `status`, `priority`, `tags[]`, `isEmbedded`, `page`, `limit`.
 
+Ordering: `sortBy` (`sequence` | `title` | `status` | `priority` | `coverage`) + `sortDir` (`asc` | `desc`). `sequence` is the per-folder manual (drag-and-drop) order; the enum fields sort by domain order (priority low→critical), not alphabetically. An explicit `sortBy` always wins, relevance included. Without one, the legacy default applies — relevance with `q`, `updatedAt DESC` without — so callers that never send a sort are unaffected. Sort params are part of the list cache key.
+
+### `reorderFolderTestCases(folderId, orderedIds): { reordered }`
+
+Rewrites `sequence` (1-based) for a folder from a complete, explicitly ordered id list. Rejects foreign ids, duplicates, and partial lists. Takes the project's pessimistic-write lock (the same one `create` takes via `claimNextRef`), so reorders cannot interleave with a concurrent create's append-to-end. Bumps the test-case generation and writes one folder-level audit entry. New test cases append at `MAX(sequence)+1` within their folder; moving or duplicating a case into another folder appends it at that folder's end.
+
 - Project-scoped queries are cached.
 - Cross-project global search is scoped to the user's member projects (SuperAdmin sees all).
 
@@ -98,6 +106,16 @@ Supports filtering by: `q` (text: title, content, refId, folder name), `projectI
 ### `createEmbedded(projectId, dto): TestCase`
 
 Same as `create` but `folderId = null` and `isEmbedded = true`. No duplicate check.
+
+### `duplicate(id, dto): TestCase`
+
+Copies everything except identity (`id`, `refId`) from the source under `dto.title`; the create path claims a fresh `refId`.
+
+- `dto.folderId` is optional. Absent, the copy lands in the source's own folder.
+- A supplied folder must exist (`NotFoundException`) and belong to the same project as the source (`BadRequestException`) — `refId` numbers are claimed per project, so a copy must not cross one.
+- Embedded scenarios cannot be duplicated (`BadRequestException`).
+
+The frontend uses `folderId` for bulk duplication: the destination is picked once and every selected case is copied into it, flat.
 
 ### `update(id, dto): TestCase`
 

@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useCallback } from 'react';
-import { Circle, AlertTriangle, Bot, Wrench, Ban, HelpCircle } from 'lucide-react';
+import { Circle, AlertTriangle, Bot, Wrench, Ban, HelpCircle, Copy } from 'lucide-react';
 import Button from '@/components/ui/Button';
 import Modal from '@/components/ui/Modal';
 import ConfirmDialog from '@/components/ui/ConfirmDialog';
@@ -15,6 +15,8 @@ import {
 import { testCasesApi } from '@/lib/api/test-cases';
 import { PRIORITY_OPTIONS } from '@/lib/priority-options';
 import FolderPicker from '@/components/folders/FolderPicker';
+import BulkDuplicateModal from '@/components/test-cases/BulkDuplicateModal';
+import { useAppStore } from '@/store';
 
 const STATUS_OPTIONS = [
   { value: 'draft', label: 'Draft', icon: Circle },
@@ -43,7 +45,25 @@ interface BulkActionBarProps {
   onRefresh: () => void;
   projectId: number;
   excludeFolderId?: number;
-  successMessage?: string | null;
+  /**
+   * Folders in the selection alongside the test cases. Reported separately —
+   * a folder-only selection is real work and must not read as "0 selected".
+   */
+  folderCount?: number;
+  /**
+   * Supplied by callers whose selection can include folders. Folder moves and
+   * deletes cascade server-side and must be reduced to branch roots first, so
+   * those callers own the operation; without these the bar acts on test cases
+   * alone, which is all `FolderDetail` ever selects.
+   */
+  onBulkMove?: (targetFolderId: number) => Promise<void>;
+  onBulkDelete?: () => Promise<void>;
+  /**
+   * Fired once a duplication finishes in full, with the folder the copies
+   * landed in. Only callers showing a single folder need this — a screen that
+   * already renders the whole tree has the copies on screen either way.
+   */
+  onDuplicated?: (targetFolderId: number) => void;
 }
 
 export default function BulkActionBar({
@@ -53,10 +73,14 @@ export default function BulkActionBar({
   onRefresh,
   projectId,
   excludeFolderId,
-  successMessage,
+  folderCount = 0,
+  onBulkMove,
+  onBulkDelete,
+  onDuplicated,
 }: BulkActionBarProps) {
   const [movePickerOpen, setMovePickerOpen] = useState(false);
   const [movingSaving, setMovingSaving] = useState(false);
+  const [duplicateOpen, setDuplicateOpen] = useState(false);
   const [bulkDeleteConfirmOpen, setBulkDeleteConfirmOpen] = useState(false);
   const [bulkDeleting, setBulkDeleting] = useState(false);
   const [coveragePickerOpen, setCoveragePickerOpen] = useState(false);
@@ -70,22 +94,31 @@ export default function BulkActionBar({
   const [statusSaving, setStatusSaving] = useState(false);
   const [statusUpdateSuccess, setStatusUpdateSuccess] = useState(false);
 
+  // Only needed so a destination folder created at the root lands in the suite
+  // the user is browsing; subfolders inherit theirs from the parent.
+  const selectedTestSuiteId = useAppStore((s) => s.selectedTestSuiteIds[projectId]);
+  const refreshFolders = useAppStore((s) => s.refreshFolders);
+
   const selectedCoverageOption = BULK_COVERAGE_OPTIONS.find((o) => o.value === coverageValue) ?? BULK_COVERAGE_OPTIONS[0];
   const selectedPriorityOption = PRIORITY_OPTIONS.find((o) => o.value === priorityValue) ?? PRIORITY_OPTIONS[1];
 
   const handleBulkDelete = useCallback(async () => {
     setBulkDeleting(true);
     try {
-      for (const id of selectedIds) {
-        await testCasesApi.delete(id);
+      if (onBulkDelete) {
+        await onBulkDelete();
+      } else {
+        for (const id of selectedIds) {
+          await testCasesApi.delete(id);
+        }
+        onClear();
+        onRefresh();
       }
       setBulkDeleteConfirmOpen(false);
-      onClear();
-      onRefresh();
     } finally {
       setBulkDeleting(false);
     }
-  }, [selectedIds, onClear, onRefresh]);
+  }, [selectedIds, onClear, onRefresh, onBulkDelete]);
 
   const handleBulkCoverageUpdate = useCallback(async () => {
     if (selectedIds.size === 0) return;
@@ -142,32 +175,48 @@ export default function BulkActionBar({
   const handleMultiMove = useCallback(async (targetFolderId: number) => {
     setMovingSaving(true);
     try {
-      for (const id of selectedIds) {
-        await testCasesApi.update(id, { folderId: targetFolderId });
+      if (onBulkMove) {
+        await onBulkMove(targetFolderId);
+      } else {
+        for (const id of selectedIds) {
+          await testCasesApi.update(id, { folderId: targetFolderId });
+        }
+        onClear();
+        onRefresh();
       }
       setMovePickerOpen(false);
-      onClear();
-      onRefresh();
     } finally {
       setMovingSaving(false);
     }
-  }, [selectedIds, onClear, onRefresh]);
+  }, [selectedIds, onClear, onRefresh, onBulkMove]);
 
-  if (selectedIds.size === 0) return null;
+  // Folders alone are still a selection worth acting on.
+  if (selectedIds.size === 0 && folderCount === 0) return null;
+
+  // Nothing to apply a field edit to when only folders are selected.
+  const noTestCases = selectedIds.size === 0;
+  // Each half is dropped when it is zero, so a folder-only selection never has
+  // to read "· 0 test cases" and the test-case-only callers are unchanged.
+  const countParts: string[] = [];
+  if (folderCount > 0) countParts.push(`${folderCount} folder${folderCount !== 1 ? 's' : ''}`);
+  if (selectedIds.size > 0 || folderCount === 0) {
+    countParts.push(`${selectedIds.size} test case${selectedIds.size !== 1 ? 's' : ''}`);
+  }
+  const countLabel = countParts.join(' · ');
 
   return (
     <>
       <div className="sticky bottom-0 z-20 flex items-center gap-3 px-3 py-2 bg-[var(--surface-300)]/85 backdrop-blur-sm border-t border-[var(--border-medium)] rounded-b-lg mt-1 shadow-[0_-8px_20px_rgba(0,0,0,0.08)]">
         <span className="text-sm font-medium text-[var(--accent)] flex-1 flex items-center gap-2">
-          {statusUpdateSuccess || successMessage ? (
+          {statusUpdateSuccess ? (
             <>
               <svg className="w-4 h-4 text-[#1f8a65]" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
               </svg>
-              {successMessage || 'Updated!'}
+              Updated!
             </>
           ) : (
-            `${selectedIds.size} test case${selectedIds.size !== 1 ? 's' : ''} selected`
+            `${countLabel} selected`
           )}
         </span>
         {onSelectAll && (
@@ -192,6 +241,18 @@ export default function BulkActionBar({
         <Button
           size="xs"
           variant="outline"
+          disabled={noTestCases}
+          title={noTestCases ? 'Select test cases to duplicate' : undefined}
+          onClick={() => setDuplicateOpen(true)}
+        >
+          <Copy className="size-3.5" />
+          Duplicate…
+        </Button>
+        <Button
+          size="xs"
+          variant="outline"
+          disabled={noTestCases}
+          title={noTestCases ? 'Select test cases to edit their priority' : undefined}
           onClick={() => setPriorityPickerOpen(true)}
         >
           <AlertTriangle className="size-3.5" />
@@ -200,6 +261,8 @@ export default function BulkActionBar({
         <Button
           size="xs"
           variant="outline"
+          disabled={noTestCases}
+          title={noTestCases ? 'Select test cases to edit their coverage' : undefined}
           onClick={() => setCoveragePickerOpen(true)}
         >
           Coverage…
@@ -207,6 +270,8 @@ export default function BulkActionBar({
         <Button
           size="xs"
           variant="outline"
+          disabled={noTestCases}
+          title={noTestCases ? 'Select test cases to edit their status' : undefined}
           onClick={() => setStatusPickerOpen(true)}
         >
           <Circle className="size-3.5" />
@@ -252,6 +317,35 @@ export default function BulkActionBar({
             onConfirm={handleMultiMove}
             onCancel={() => setMovePickerOpen(false)}
             excludeFolderId={excludeFolderId}
+          />
+        )}
+      </Modal>
+
+      <Modal
+        open={duplicateOpen}
+        onClose={() => setDuplicateOpen(false)}
+        title={`Duplicate ${selectedIds.size} test case${selectedIds.size !== 1 ? 's' : ''} to…`}
+      >
+        {duplicateOpen && (
+          <BulkDuplicateModal
+            selectedIds={selectedIds}
+            projectId={projectId}
+            testSuiteId={selectedTestSuiteId}
+            onCancel={() => setDuplicateOpen(false)}
+            onFinished={({ created, complete, targetFolderId }) => {
+              // A partial batch keeps the dialog open so its error stays
+              // readable, but the copies that landed still need showing.
+              if (complete) setDuplicateOpen(false);
+              if (created === 0) return;
+              if (complete) onClear();
+              onRefresh();
+              // The sidebar tree and its counts key off this; nothing else in a
+              // test-case-only bulk action tells it anything changed.
+              refreshFolders();
+              // Last, so a caller that navigates away does so after the data
+              // behind it has been told to refresh.
+              if (complete) onDuplicated?.(targetFolderId);
+            }}
           />
         )}
       </Modal>

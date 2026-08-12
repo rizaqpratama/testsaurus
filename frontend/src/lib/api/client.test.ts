@@ -30,11 +30,23 @@ describe('buildQueryString', () => {
     expect(qs).toContain('tags=b');
   });
 
-  it('JSON-stringifies metadata objects', () => {
-    const qs = buildQueryString({ metadata: { key: 'val' } });
-    const decoded = decodeURIComponent(qs.slice(1));
-    const params = new URLSearchParams(decoded);
-    expect(JSON.parse(params.get('metadata')!)).toEqual({ key: 'val' });
+  it('JSON-stringifies the metadata filter array instead of repeating the key', () => {
+    const metadata = [
+      { key: 'env', value: 'prod' },
+      { key: 'team', value: 'qa' },
+    ];
+    const params = new URLSearchParams(buildQueryString({ metadata }).slice(1));
+
+    expect(params.getAll('metadata')).toHaveLength(1);
+    expect(JSON.parse(params.get('metadata')!)).toEqual(metadata);
+  });
+
+  it('JSON-stringifies a single metadata filter', () => {
+    const params = new URLSearchParams(
+      buildQueryString({ metadata: [{ key: 'env', value: 'prod' }] }).slice(1),
+    );
+
+    expect(JSON.parse(params.get('metadata')!)).toEqual([{ key: 'env', value: 'prod' }]);
   });
 
   it('converts booleans to strings', () => {

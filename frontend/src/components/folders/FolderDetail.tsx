@@ -16,6 +16,8 @@ import Button from '@/components/ui/Button';
 import ConfirmDialog from '@/components/ui/ConfirmDialog';
 import Modal from '@/components/ui/Modal';
 import BulkActionBar from '@/components/test-cases/BulkActionBar';
+import TestCaseSortControl from '@/components/test-cases/TestCaseSortControl';
+import type { TestCaseSort } from '@/lib/api/test-cases';
 import { cn } from '@/lib/cn';
 import { useAppStore } from '@/store';
 
@@ -54,6 +56,20 @@ interface FolderDetailProps {
   folder: Folder;
   testCases: TestCase[];
   projectId: number;
+  /**
+   * folderId -> test cases in that folder and everything beneath it. Optional so
+   * the component still renders if the roll-up fetch failed; falls back to the
+   * folder's own cases, which is what it showed before.
+   */
+  totalCounts?: Record<number, number>;
+  /** Owned by the page (it owns the fetch); this component only renders the control. */
+  sort?: TestCaseSort;
+  onSortChange?: (next: TestCaseSort) => void;
+  /**
+   * Handed the full list in its new order after a drag. Only offered in Manual
+   * sort with no active search — a filtered list is not the complete order.
+   */
+  onReorder?: (orderedCases: TestCase[]) => void;
   onFolderUpdated: (updated: Folder) => void;
   onFolderDeleted: (deleted: Folder) => void | Promise<void>;
 }
@@ -239,9 +255,10 @@ function BackgroundSection({
   );
 }
 
-export default function FolderDetail({ folder, testCases, projectId, onFolderUpdated, onFolderDeleted }: FolderDetailProps) {
+export default function FolderDetail({ folder, testCases, projectId, totalCounts, sort, onSortChange, onReorder, onFolderUpdated, onFolderDeleted }: FolderDetailProps) {
   const router = useRouter();
   const subfolders = folder.children ?? [];
+  const totalTestCases = totalCounts?.[folder.id] ?? testCases.length;
   const importRef = useRef<HTMLInputElement>(null);
   const dropdownRef = useRef<HTMLDivElement>(null);
   const openModal = useAppStore((s) => s.openModal);
@@ -258,6 +275,32 @@ export default function FolderDetail({ folder, testCases, projectId, onFolderUpd
   const [deleting, setDeleting] = useState(false);
   const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set());
   const [searchQuery, setSearchQuery] = useState('');
+  // Dragging a selected row drags the whole selection, matching the tree
+  // screen — anything else quietly drops all but the row under the pointer.
+  const [draggedIds, setDraggedIds] = useState<Set<number> | null>(null);
+  const [dropSlot, setDropSlot] = useState<{ index: number; edge: 'before' | 'after' } | null>(null);
+
+  // Manual order only, and only over the complete list — a search-filtered view
+  // has gaps, so an index-based reorder there would scramble the hidden rows.
+  const canReorder = !!onReorder && sort?.sortBy === 'sequence' && searchQuery === '';
+
+  const handleReorderDragStart = (tc: TestCase) => {
+    setDraggedIds(selectedIds.has(tc.id) ? new Set(selectedIds) : new Set([tc.id]));
+  };
+
+  const handleReorderDrop = (targetIndex: number, edge: 'before' | 'after') => {
+    if (!draggedIds || !onReorder) return;
+    const target = testCases[targetIndex];
+    // Dropping a block onto one of its own rows is a no-op, not an error.
+    if (!target || draggedIds.has(target.id)) return;
+    // A multi-drag inserts as one block, keeping its current relative order.
+    const block = testCases.filter((t) => draggedIds.has(t.id));
+    const remaining = testCases.filter((t) => !draggedIds.has(t.id));
+    let insertAt = remaining.findIndex((t) => t.id === target.id);
+    if (insertAt === -1) return;
+    if (edge === 'after') insertAt += 1;
+    onReorder([...remaining.slice(0, insertAt), ...block, ...remaining.slice(insertAt)]);
+  };
 
   const toggleSelected = (id: number) => {
     setSelectedIds((prev) => {
@@ -488,9 +531,11 @@ export default function FolderDetail({ folder, testCases, projectId, onFolderUpd
           <span className="text-[var(--muted-foreground)]">Subfolders: </span>
           <span className="text-[var(--foreground)]">{subfolders.length}</span>
         </span>
+        {/* Spelled out because the list below counts only this folder's own
+            cases — two different numbers on one screen need saying apart. */}
         <span>
-          <span className="text-[var(--muted-foreground)]">Test cases: </span>
-          <span className="text-[var(--foreground)]">{testCases.length}</span>
+          <span className="text-[var(--muted-foreground)]">Test cases (incl. subfolders): </span>
+          <span className="text-[var(--foreground)]">{totalTestCases}</span>
         </span>
         <span>
           <span className="text-[var(--muted-foreground)]">Created: </span>
@@ -521,20 +566,31 @@ export default function FolderDetail({ folder, testCases, projectId, onFolderUpd
             Subfolders <span className="font-normal text-[var(--muted-foreground)]">({subfolders.length})</span>
           </h2>
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-            {subfolders.map((sub) => (
-              <Link
-                key={sub.id}
-                href={`/projects/${projectId}/folders/${sub.id}`}
-                className="flex items-center gap-3 p-3 rounded-lg border border-[var(--border)] bg-[var(--surface-100)] hover:border-[var(--accent)] hover:shadow-sm transition-all group"
-              >
-                <svg className="w-5 h-5 text-[var(--gold)] shrink-0" fill="currentColor" viewBox="0 0 20 20">
-                  <path d="M2 6a2 2 0 012-2h5l2 2h5a2 2 0 012 2v6a2 2 0 01-2 2H4a2 2 0 01-2-2V6z" />
-                </svg>
-                <span className="text-sm font-medium text-[var(--foreground)] group-hover:text-[var(--accent)] truncate">
-                  {sub.name}
-                </span>
-              </Link>
-            ))}
+            {subfolders.map((sub) => {
+              const subTotal = totalCounts?.[sub.id];
+              return (
+                <Link
+                  key={sub.id}
+                  href={`/projects/${projectId}/folders/${sub.id}`}
+                  className="flex items-center gap-3 p-3 rounded-lg border border-[var(--border)] bg-[var(--surface-100)] hover:border-[var(--accent)] hover:shadow-sm transition-all group"
+                >
+                  <svg className="w-5 h-5 text-[var(--gold)] shrink-0" fill="currentColor" viewBox="0 0 20 20">
+                    <path d="M2 6a2 2 0 012-2h5l2 2h5a2 2 0 012 2v6a2 2 0 01-2 2H4a2 2 0 01-2-2V6z" />
+                  </svg>
+                  <span className="flex-1 text-sm font-medium text-[var(--foreground)] group-hover:text-[var(--accent)] truncate">
+                    {sub.name}
+                  </span>
+                  {subTotal !== undefined && subTotal > 0 && (
+                    <span
+                      className="shrink-0 text-xs tabular-nums text-[var(--muted-foreground)]"
+                      title={`${subTotal} test case${subTotal === 1 ? '' : 's'} including subfolders`}
+                    >
+                      {subTotal}
+                    </span>
+                  )}
+                </Link>
+              );
+            })}
           </div>
         </div>
       )}
@@ -545,8 +601,13 @@ export default function FolderDetail({ folder, testCases, projectId, onFolderUpd
           <h2 className="text-sm font-semibold text-[var(--foreground)] shrink-0">
             Test Cases <span className="font-normal text-[var(--muted-foreground)]">({testCases.length})</span>
           </h2>
+          {sort && onSortChange && testCases.length > 0 && (
+            <div className="ml-auto shrink-0">
+              <TestCaseSortControl value={sort} onChange={onSortChange} />
+            </div>
+          )}
           {testCases.length > 0 && (
-            <div className="relative w-64">
+            <div className="relative w-64 shrink-0">
               <svg className="absolute left-2 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-[var(--muted-foreground)] pointer-events-none" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
               </svg>
@@ -589,17 +650,48 @@ export default function FolderDetail({ folder, testCases, projectId, onFolderUpd
           }
           return (
           <div className="flex flex-col divide-y divide-[var(--border)] border border-[var(--border)] rounded-lg overflow-hidden">
-            {filtered.map((tc) => (
+            {filtered.map((tc, index) => (
               <div
                 key={tc.id}
-                className="flex items-center gap-3 px-4 py-2.5 bg-[var(--surface-100)] hover:bg-[var(--surface-300)] transition-colors group"
+                draggable={canReorder}
+                onDragStart={canReorder ? (e) => {
+                  e.dataTransfer.effectAllowed = 'move';
+                  // Required by the HTML spec: an empty drag data store is
+                  // aborted by Safari and Firefox (see ProjectTree).
+                  e.dataTransfer.setData('text/plain', `tc-${tc.id}`);
+                  handleReorderDragStart(tc);
+                } : undefined}
+                onDragEnd={canReorder ? () => { setDraggedIds(null); setDropSlot(null); } : undefined}
+                onDragOver={canReorder && draggedIds !== null ? (e) => {
+                  e.preventDefault();
+                  e.dataTransfer.dropEffect = 'move';
+                  const rect = e.currentTarget.getBoundingClientRect();
+                  const edge = e.clientY < rect.top + rect.height / 2 ? 'before' : 'after';
+                  setDropSlot({ index, edge });
+                } : undefined}
+                onDrop={canReorder && draggedIds !== null ? (e) => {
+                  e.preventDefault();
+                  const rect = e.currentTarget.getBoundingClientRect();
+                  const edge = e.clientY < rect.top + rect.height / 2 ? 'before' : 'after';
+                  handleReorderDrop(index, edge);
+                  setDraggedIds(null);
+                  setDropSlot(null);
+                } : undefined}
+                className={cn(
+                  'flex items-start gap-3 px-4 py-2.5 bg-[var(--surface-100)] hover:bg-[var(--surface-300)] transition-colors group',
+                  canReorder && 'cursor-grab active:cursor-grabbing',
+                  draggedIds?.has(tc.id) && 'opacity-40',
+                  // The insertion line — which edge of the hovered row the drop lands on.
+                  dropSlot?.index === index && dropSlot.edge === 'before' && 'shadow-[inset_0_2px_0_var(--accent)]',
+                  dropSlot?.index === index && dropSlot.edge === 'after' && 'shadow-[inset_0_-2px_0_var(--accent)]',
+                )}
               >
                 <button
                   type="button"
                   title={selectedIds.has(tc.id) ? 'Deselect' : 'Select'}
                   onClick={(e) => { e.preventDefault(); e.stopPropagation(); toggleSelected(tc.id); }}
                   className={cn(
-                    'shrink-0 w-4 h-4 rounded border flex items-center justify-center transition-colors',
+                    'shrink-0 w-4 h-4 mt-1 rounded border flex items-center justify-center transition-colors',
                     selectedIds.has(tc.id)
                       ? 'border-[var(--accent)] bg-[var(--accent)]'
                       : 'border-[var(--border-medium)] bg-[var(--surface-100)] opacity-0 group-hover:opacity-100',
@@ -614,23 +706,26 @@ export default function FolderDetail({ folder, testCases, projectId, onFolderUpd
 
                 <Link
                   href={`/projects/${projectId}/test-cases/${tc.id}`}
-                  className="flex items-center gap-3 flex-1 min-w-0"
+                  className="flex flex-col gap-1 flex-1 min-w-0"
                 >
-                  <span className="font-mono text-xs text-[var(--muted-foreground)] shrink-0 w-14">
-                    {tc.refId ?? `TC-${tc.id}`}
-                  </span>
-                  <span className="flex-1 text-sm text-[var(--foreground)] truncate">{tc.title}</span>
-                  <div className="flex items-center gap-2 shrink-0">
+                  <div className="flex items-center gap-3 min-w-0">
+                    <span className="font-mono text-xs text-[var(--muted-foreground)] shrink-0 w-14">
+                      {tc.refId ?? `TC-${tc.id}`}
+                    </span>
+                    <span className="flex-1 text-sm text-[var(--foreground)] truncate">{tc.title}</span>
+                  </div>
+                  <div className="flex items-center gap-1.5 flex-wrap pl-[68px]">
                     {tc.tags?.slice(0, 2).map((tag) => (
-                      <Badge key={tag.id} label={tag.name} color={tag.color} />
+                      <Badge key={tag.id} label={tag.name} color={tag.color} className="text-[11px] px-2 py-0" />
                     ))}
                     <Badge
                       label={AUTOMATION_COVERAGE_LABELS[tc.automationTestCoverage] ?? 'Other'}
                       color={AUTOMATION_COVERAGE_COLORS[tc.automationTestCoverage] ?? AUTOMATION_COVERAGE_COLORS.other}
+                      className="text-[11px] px-2 py-0"
                     />
-                    <Badge label={tc.priority} color={PRIORITY_COLORS[tc.priority]} />
-                    <Badge label={tc.status} color={STATUS_COLORS[tc.status]} />
-                    <span className="text-xs text-[var(--muted-foreground)] w-20 text-right">
+                    <Badge label={tc.priority} color={PRIORITY_COLORS[tc.priority]} className="text-[11px] px-2 py-0" />
+                    <Badge label={tc.status} color={STATUS_COLORS[tc.status]} className="text-[11px] px-2 py-0" />
+                    <span className="text-[11px] text-[var(--muted-foreground)]">
                       {new Date(tc.updatedAt).toLocaleDateString()}
                     </span>
                   </div>
@@ -662,6 +757,13 @@ export default function FolderDetail({ folder, testCases, projectId, onFolderUpd
         onRefresh={() => {
           router.refresh();
           refreshFolders();
+        }}
+        onDuplicated={(targetFolderId) => {
+          // This screen only shows one folder, so copies sent elsewhere would
+          // vanish on confirm. Follow them instead; staying put is right only
+          // when they landed here.
+          if (targetFolderId === folder.id) return;
+          router.push(`/projects/${projectId}/folders/${targetFolderId}`);
         }}
         projectId={projectId}
         excludeFolderId={folder.id}

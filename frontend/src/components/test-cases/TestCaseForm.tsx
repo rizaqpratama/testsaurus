@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useRef } from 'react';
 import dynamic from 'next/dynamic';
+import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import {
   ChevronDown,
@@ -34,9 +35,13 @@ import Button from '@/components/ui/Button';
 import TagSelector from '@/components/ui/TagSelector';
 import MetadataEditor from './MetadataEditor';
 import Spinner from '@/components/ui/Spinner';
+import ConfirmDialog from '@/components/ui/ConfirmDialog';
+import DuplicateTitleWarning, { conflictRefLabel } from './DuplicateTitleWarning';
+import { useDuplicateTitleCheck } from './hooks/useDuplicateTitleCheck';
 import {
   formatGherkin,
   extractFirstScenarioTitle,
+  extractLeadingCommentsBeforeFirstScenario,
   extractExamplesHeaders,
   diffExamplesHeaders,
   renameExampleColumn,
@@ -83,6 +88,7 @@ export default function TestCaseForm({ projectId, testCase, initialFolderId }: T
 
   const [title, setTitle] = useState(testCase?.title || '');
   const [content, setContent] = useState(testCase?.content || '');
+  const [description, setDescription] = useState(testCase?.description ?? '');
   const [status, setStatus] = useState(testCase?.status || 'draft');
   const [priority, setPriority] = useState(testCase?.priority || 'medium');
   const [automationTestCoverage, setAutomationTestCoverage] = useState(testCase?.automationTestCoverage || 'manual');
@@ -97,11 +103,25 @@ export default function TestCaseForm({ projectId, testCase, initialFolderId }: T
   const [embeddedTitles, setEmbeddedTitles] = useState<string[]>([]);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
+  const [pendingDuplicateSave, setPendingDuplicateSave] = useState(false);
+  /** The title the user last chose to save despite a duplicate warning. */
+  const confirmedTitleRef = useRef<string | null>(null);
+
+  const normalizedTitle = title.trim().toLowerCase();
+  const { duplicates } = useDuplicateTitleCheck(projectId, title, {
+    excludeId: testCase?.id,
+    savedTitle: testCase?.title,
+  });
 
   // Track the title we last auto-filled from the Gherkin content so we can
   // tell whether the user has manually edited it since. When `title` differs
   // from `lastAutoFilledTitleRef.current`, we leave it alone.
   const lastAutoFilledTitleRef = useRef('');
+
+  // Same contract as lastAutoFilledTitleRef, but for the description derived
+  // from the `#` comments above the first scenario. The two back off
+  // independently: editing one by hand doesn't stop the other from syncing.
+  const lastAutoFilledDescriptionRef = useRef('');
 
   // Track the previous Examples column headers so we can detect renames
   // (column at index i has a new name) and propagate the new name to every
@@ -154,7 +174,9 @@ export default function TestCaseForm({ projectId, testCase, initialFolderId }: T
     foldersApi.getTree(projectId, suiteId).then((r) => {
       const flat = flattenFolders(r.data);
       setFolders(flat);
-      if (!testCase?.folderId) setFolderId(flat.length > 0 ? flat[0].id : 0);
+      if (!testCase?.folderId) {
+        setFolderId((cur) => (cur && flat.some((f) => f.id === cur) ? cur : (flat[0]?.id ?? 0)));
+      }
     });
     tagsApi.listByProject(projectId).then((r) => setTags(r.data));
     testCasesApi.getSteps(projectId).then((r) => setCompletionSteps(r.data));
@@ -240,6 +262,15 @@ export default function TestCaseForm({ projectId, testCase, initialFolderId }: T
     setTitle(e.target.value);
   };
 
+  useEffect(() => {
+    if (testCase) return;
+    const comments = extractLeadingCommentsBeforeFirstScenario(content);
+    if (!comments) return;
+    if (description && description !== lastAutoFilledDescriptionRef.current) return;
+    lastAutoFilledDescriptionRef.current = comments;
+    setDescription(comments);
+  }, [content, testCase, description]);
+
   // When the user renames a column in the first Examples: table of a Scenario
   // Outline, every <oldColumn> placeholder (scenario title, step lines) is
   // rewritten to <newColumn> in place via `renameExampleColumn`. Insert/delete
@@ -270,17 +301,18 @@ export default function TestCaseForm({ projectId, testCase, initialFolderId }: T
     prevExamplesHeadersRef.current = newHeaders;
   }, [content]);
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!title.trim()) return setError('Title is required');
-    if (!folderId) return setError('Please select a folder');
+  const save = async () => {
     setLoading(true);
     setError('');
+    // The server trims too, but sending the trimmed value keeps what was saved
+    // and what the field shows from disagreeing after a save.
+    const trimmedTitle = title.trim();
     try {
       if (testCase) {
         await testCasesApi.update(testCase.id, {
-          title,
+          title: trimmedTitle,
           content,
+          description,
           status,
           priority,
           folderId,
@@ -291,8 +323,9 @@ export default function TestCaseForm({ projectId, testCase, initialFolderId }: T
         router.push(`/projects/${projectId}/test-cases/${testCase.id}`);
       } else {
         const res = await testCasesApi.create(folderId, {
-          title,
+          title: trimmedTitle,
           content,
+          description: description.trim() ? description : undefined,
           status,
           priority,
           automationTestCoverage,
@@ -307,6 +340,27 @@ export default function TestCaseForm({ projectId, testCase, initialFolderId }: T
     } finally {
       setLoading(false);
     }
+  };
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!title.trim()) return setError('Title is required');
+    if (!folderId) return setError('Please select a folder');
+
+    // Soft rule: a duplicate name only interrupts the save once. Confirming is
+    // recorded against the exact title confirmed, so editing the title into a
+    // *different* collision asks again rather than riding the earlier answer.
+    if (duplicates.length > 0 && confirmedTitleRef.current !== normalizedTitle) {
+      setPendingDuplicateSave(true);
+      return;
+    }
+    await save();
+  };
+
+  const handleDuplicateConfirm = async () => {
+    confirmedTitleRef.current = normalizedTitle;
+    await save();
+    setPendingDuplicateSave(false);
   };
 
   return (
@@ -325,6 +379,20 @@ export default function TestCaseForm({ projectId, testCase, initialFolderId }: T
             onChange={handleTitleChange}
             placeholder="Describe the test case..."
             autoFocus
+          />
+          <DuplicateTitleWarning projectId={projectId} duplicates={duplicates} />
+        </div>
+
+        <div className="flex flex-col gap-1.5">
+          <label className="text-[var(--title-sm)] font-semibold leading-[1.4] text-[var(--ink)]">
+            Description <span className="font-normal text-[var(--muted-foreground)]">(optional)</span>
+          </label>
+          <textarea
+            value={description}
+            onChange={(e) => setDescription(e.target.value)}
+            placeholder="What does this test case cover? Auto-filled from # comments above the first Scenario."
+            rows={3}
+            className="w-full min-w-0 rounded-md border border-[var(--border)] bg-transparent px-3 py-1.5 text-base transition-colors outline-none placeholder:text-[var(--muted-foreground)] focus-visible:border-[var(--accent)] focus-visible:ring-2 focus-visible:ring-[var(--accent)]/30 resize-y"
           />
         </div>
 
@@ -409,6 +477,7 @@ export default function TestCaseForm({ projectId, testCase, initialFolderId }: T
               value={suiteId ? String(suiteId) : undefined}
               onValueChange={(v) => {
                 const id = Number(v);
+                if (!id || id === suiteId) return;
                 setSuiteId(id);
                 setFolderId(0);
                 setFolders([]);
@@ -586,7 +655,7 @@ export default function TestCaseForm({ projectId, testCase, initialFolderId }: T
       </div>
 
       <div className="flex flex-col gap-1.5">
-        <label className="text-[var(--title-sm)] font-medium leading-[1.4] text-[var(--ink)]">Labels</label>
+        <label className="text-[var(--title-sm)] font-medium leading-[1.4] text-[var(--ink)]">Tags</label>
         <TagSelector
           allTags={tags}
           selectedIds={selectedTagIds}
@@ -610,6 +679,33 @@ export default function TestCaseForm({ projectId, testCase, initialFolderId }: T
           {loading ? <><Spinner className="w-4 h-4" /> Saving...</> : testCase ? 'Update Test Case' : 'Create Test Case'}
         </Button>
       </div>
+
+      <ConfirmDialog
+        open={pendingDuplicateSave}
+        title="Duplicate test case name"
+        description={
+          duplicates.length > 0 ? (
+            <>
+              <Link
+                href={`/projects/${projectId}/test-cases/${duplicates[0].id}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="font-medium underline underline-offset-2"
+              >
+                {conflictRefLabel(duplicates[0])}
+              </Link>
+              {duplicates.length > 1 && ` and ${duplicates.length - 1} other${duplicates.length > 2 ? 's' : ''}`}
+              {` already ${duplicates.length > 1 ? 'use' : 'uses'} the name "${title.trim()}". Names don't have to be unique — save anyway if this is intentional.`}
+            </>
+          ) : undefined
+        }
+        confirmLabel="Save anyway"
+        confirmVariant="default"
+        loading={loading}
+        loadingLabel="Saving..."
+        onConfirm={() => void handleDuplicateConfirm()}
+        onCancel={() => setPendingDuplicateSave(false)}
+      />
     </form>
   );
 }

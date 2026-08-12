@@ -1,19 +1,28 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, waitFor, cleanup } from '@testing-library/react';
 import FolderDetailPage from './page';
+import { clearFolderPathCache } from '@/hooks/useFolderPath';
 
 const {
   mockRouterPush,
   mockFoldersGet,
+  mockFoldersGetTree,
+  mockFoldersGetCounts,
   mockTestCasesListByFolder,
   mockUseAppStore,
   mockFolderDetailProps,
 } = vi.hoisted(() => ({
   mockRouterPush: vi.fn(),
   mockFoldersGet: vi.fn(),
+  mockFoldersGetTree: vi.fn(),
+  mockFoldersGetCounts: vi.fn(),
   mockTestCasesListByFolder: vi.fn(),
   mockUseAppStore: vi.fn(),
   mockFolderDetailProps: vi.fn(),
+}));
+
+vi.mock('next/link', () => ({
+  default: ({ href, children, ...rest }: any) => <a href={href} {...rest}>{children}</a>,
 }));
 
 vi.mock('next/navigation', () => ({
@@ -24,6 +33,8 @@ vi.mock('next/navigation', () => ({
 vi.mock('@/lib/api/folders', () => ({
   foldersApi: {
     get: (...args: unknown[]) => mockFoldersGet(...args),
+    getTree: (...args: unknown[]) => mockFoldersGetTree(...args),
+    getTestCaseCounts: (...args: unknown[]) => mockFoldersGetCounts(...args),
   },
 }));
 
@@ -56,11 +67,12 @@ vi.mock('@/components/folders/FolderDetail', () => ({
   },
 }));
 
-function makeFolder(overrides: Partial<{ id: number; name: string; parent: any }> = {}) {
+function makeFolder(overrides: Partial<{ id: number; name: string; parent: any; parentId: number }> = {}) {
   return {
     id: 10,
     name: 'Smoke Tests',
     parent: undefined,
+    parentId: null,
     ...overrides,
   } as any;
 }
@@ -75,8 +87,13 @@ function makeTestCase(overrides: Partial<{ id: number; title: string }> = {}) {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  clearFolderPathCache();
   mockUseAppStore.mockReturnValue(0); // foldersVersion
   mockFoldersGet.mockResolvedValue({ data: makeFolder() });
+  mockFoldersGetTree.mockResolvedValue({
+    data: [{ id: 7, name: 'Parent Folder', children: [{ id: 10, name: 'Smoke Tests', children: [] }] }],
+  });
+  mockFoldersGetCounts.mockResolvedValue({ data: { 7: 2, 10: 1 } });
   mockTestCasesListByFolder.mockResolvedValue({ data: [makeTestCase()] });
 });
 
@@ -113,17 +130,28 @@ describe('FolderDetailPage', () => {
     it('renders breadcrumb with folder name', async () => {
       render(<FolderDetailPage />);
       await screen.findByTestId('folder-detail');
-      expect(screen.getByText('← Test Cases')).toBeTruthy();
+      expect(screen.getByRole('link', { name: 'Test Cases' })).toBeTruthy();
       expect(screen.getByText((_, el) => el?.textContent === 'Smoke Tests' && el.classList.contains('truncate'))).toBeTruthy();
+    });
+
+    it('links the breadcrumb to every ancestor folder', async () => {
+      mockFoldersGet.mockResolvedValue({ data: makeFolder({ parentId: 7 }) });
+
+      render(<FolderDetailPage />);
+      await screen.findByTestId('folder-detail');
+
+      const ancestor = await screen.findByRole('link', { name: 'Parent Folder' });
+      expect(ancestor.getAttribute('href')).toBe('/projects/1/folders/7');
     });
   });
 
   describe('navigation', () => {
-    it('navigates to test cases on breadcrumb click', async () => {
+    it('points the breadcrumb root at the project test cases', async () => {
       render(<FolderDetailPage />);
       await screen.findByTestId('folder-detail');
-      fireEvent.click(screen.getByText('← Test Cases'));
-      expect(mockRouterPush).toHaveBeenCalledWith('/projects/1/test-cases');
+      expect(screen.getByRole('link', { name: 'Test Cases' }).getAttribute('href')).toBe(
+        '/projects/1/test-cases',
+      );
     });
 
     it('redirects to the parent folder after deleting a nested folder', async () => {
@@ -155,7 +183,27 @@ describe('FolderDetailPage', () => {
 
     it('calls testCasesApi.listByFolder with folder id', async () => {
       render(<FolderDetailPage />);
-      await waitFor(() => expect(mockTestCasesListByFolder).toHaveBeenCalledWith(10, { limit: 500 }));
+      await waitFor(() => expect(mockTestCasesListByFolder).toHaveBeenCalledWith(10, { limit: 500, sortBy: 'sequence', sortDir: 'asc' }));
+    });
+
+    it('hands FolderDetail counts rolled up over the subtree', async () => {
+      render(<FolderDetailPage />);
+      await screen.findByTestId('folder-detail');
+      // Parent Folder holds 2 of its own plus the 1 in Smoke Tests.
+      await waitFor(() =>
+        expect(mockFolderDetailProps).toHaveBeenCalledWith(
+          expect.objectContaining({ totalCounts: { 7: 3, 10: 1 } }),
+        ),
+      );
+    });
+
+    it('still renders when the count lookup fails', async () => {
+      mockFoldersGetCounts.mockRejectedValue(new Error('down'));
+      render(<FolderDetailPage />);
+      expect(await screen.findByTestId('folder-detail')).toBeTruthy();
+      expect(mockFolderDetailProps).toHaveBeenCalledWith(
+        expect.objectContaining({ totalCounts: {} }),
+      );
     });
   });
 

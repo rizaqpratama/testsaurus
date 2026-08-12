@@ -88,12 +88,41 @@ export interface MetadataItem {
   value: string;
 }
 
-export type TestCaseStatus = 'draft' | 'active' | 'deprecated';
-export type TestCasePriority = 'low' | 'medium' | 'high' | 'critical';
-export type TestCaseAutomationCoverage = 'manual' | 'auto' | 'modified' | 'skipped' | 'other';
+// Runtime lists, with the unions derived from them, so filter UIs and DTO
+// validators can iterate the allowed values instead of hand-copying them.
+// Ordered low → high where the field has a natural order, which is the order
+// the filter pills render in.
+export const TEST_CASE_STATUSES = ['draft', 'active', 'deprecated'] as const;
+export const TEST_CASE_PRIORITIES = ['low', 'medium', 'high', 'critical'] as const;
+export const TEST_CASE_AUTOMATION_COVERAGES = [
+  'manual',
+  'auto',
+  'modified',
+  'skipped',
+  'other',
+] as const;
+
+export type TestCaseStatus = (typeof TEST_CASE_STATUSES)[number];
+export type TestCasePriority = (typeof TEST_CASE_PRIORITIES)[number];
+export type TestCaseAutomationCoverage = (typeof TEST_CASE_AUTOMATION_COVERAGES)[number];
+
+/** Which field caused a test case to match a search query. */
+export type TestCaseMatchField = 'title' | 'content' | 'refId' | 'folder' | 'tag';
+
+/** Why a test case was returned by search — drives the ⌘K match chips. */
+export interface TestCaseMatch {
+  fields: TestCaseMatchField[];
+  /** Names of the tags that matched, when `fields` includes 'tag'. */
+  tags?: string[];
+  /** Excerpt around the content hit; absent for fuzzy-only matches. */
+  snippet?: string;
+  score: number;
+}
 
 export interface TestCase {
   id: number;
+  /** Optional free-text summary; null on rows created before the field existed. */
+  description?: string | null;
   refId?: string;
   title: string;
   content: string;
@@ -103,11 +132,29 @@ export interface TestCase {
   priority: TestCasePriority;
   automationTestCoverage: TestCaseAutomationCoverage;
   isEmbedded: boolean;
+  /**
+   * Manual position within the folder (1-based; 0 on rows predating the
+   * column). Lists sorted "manually" order by this with an id tiebreak.
+   */
+  sequence: number;
   folder?: Folder | null;
   tags: Tag[];
   metadata: MetadataItem[];
+  /** Present only on search results. */
+  match?: TestCaseMatch;
   createdAt: string | Date;
   updatedAt: string | Date;
+}
+
+/**
+ * An existing test case that already uses a title someone is about to save.
+ * The rule is soft — this only ever drives a warning, never a rejection.
+ */
+export interface TestCaseTitleConflict {
+  id: number;
+  /** Nullable for pre-prefix and restored data; fall back to `TC-${id}`. */
+  refId: string | null;
+  title: string;
 }
 
 export const TEST_RUN_STATUSES = [

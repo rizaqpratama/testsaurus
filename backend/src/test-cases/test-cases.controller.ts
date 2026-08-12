@@ -19,11 +19,26 @@ import { TestCasesService } from './test-cases.service';
 import { CreateTestCaseDto } from './dto/create-test-case.dto';
 import { UpdateTestCaseDto } from './dto/update-test-case.dto';
 import { TestCaseQueryDto } from './dto/test-case-query.dto';
+import { TitleConflictQueryDto } from './dto/title-conflict-query.dto';
+import { DuplicateTestCaseDto } from './dto/duplicate-test-case.dto';
+import { ReorderTestCasesDto } from './dto/reorder-test-cases.dto';
 import { RequireScope } from '../common/decorators/require-scope.decorator';
 import { Scope } from '../common/scopes';
 import { SuperAdminGuard } from '../common/guards/super-admin.guard';
 import { User } from '../users/user.entity';
 import { ApiExcludeEndpoint } from '@nestjs/swagger';
+
+/**
+ * These filters became multi-valued, but `search-semantic` takes a raw body with
+ * no DTO, so nothing coerces a single value the way TestCaseQueryDto does for the
+ * GET routes. A bare string reaching `= ANY($n::text[])` is a 500
+ * ("malformed array literal"), so normalise here — existing callers such as
+ * mcp-server still send `status: 'active'`.
+ */
+const toArray = (value?: string | string[]): string[] | undefined => {
+  if (value === undefined || value === null) return undefined;
+  return Array.isArray(value) ? value : [value];
+};
 
 @Controller()
 export class TestCasesController {
@@ -58,6 +73,21 @@ export class TestCasesController {
     return this.service.getProjectSteps(projectId);
   }
 
+  @Get('projects/:projectId/test-cases/metadata-keys')
+  @RequireScope(Scope.READ_TEST_CASES)
+  getMetadataKeys(@Param('projectId', ParseIntPipe) projectId: number) {
+    return this.service.getProjectMetadataKeys(projectId);
+  }
+
+  @Get('projects/:projectId/test-cases/title-conflicts')
+  @RequireScope(Scope.READ_TEST_CASES)
+  findTitleConflicts(
+    @Param('projectId', ParseIntPipe) projectId: number,
+    @Query() query: TitleConflictQueryDto,
+  ) {
+    return this.service.findTitleConflicts(projectId, query.title, query.excludeId);
+  }
+
   @Get('projects/:projectId/embedded-scenarios')
   @RequireScope(Scope.READ_EMBEDDED_SCENARIOS)
   findEmbedded(
@@ -78,21 +108,23 @@ export class TestCasesController {
       q?: string;             // backwards-compat alias
       limit?: number;
       tags?: string[];
-      status?: string;
-      priority?: string;
+      // Single values accepted for backwards compatibility; see `toArray`.
+      status?: string | string[];
+      priority?: string | string[];
+      automationTestCoverage?: string | string[];
       folderId?: number;
+      metadata?: { key: string; value: string }[];
     },
   ) {
     const query = body.query ?? body.q ?? '';
-    return this.service.searchSemantic(
-      projectId,
-      query,
-      body.limit ?? 20,
-      body.tags,
-      body.status,
-      body.priority,
-      body.folderId,
-    );
+    return this.service.searchSemantic(projectId, query, body.limit ?? 20, {
+      tags: body.tags,
+      status: toArray(body.status),
+      priority: toArray(body.priority),
+      automationTestCoverage: toArray(body.automationTestCoverage),
+      folderId: body.folderId,
+      metadata: body.metadata,
+    });
   }
 
   @Post('projects/:projectId/test-cases/sync-ref-ids')
@@ -111,6 +143,13 @@ export class TestCasesController {
     return this.service.reembedProject(projectId);
   }
 
+  @Post('projects/:projectId/test-cases/embed-missing')
+  @UseGuards(SuperAdminGuard)
+  @ApiExcludeEndpoint()
+  embedMissing(@Param('projectId', ParseIntPipe) projectId: number) {
+    return this.service.embedMissing(projectId);
+  }
+
   @Post('projects/:projectId/embedded-scenarios')
   @RequireScope(Scope.WRITE_EMBEDDED_SCENARIOS)
   createEmbedded(
@@ -121,6 +160,19 @@ export class TestCasesController {
     return this.service.createEmbedded(projectId, dto, { id: req.user?.id ?? null, sub: req.user?.auth0Sub ?? null });
   }
 
+  @Put('folders/:folderId/test-cases/order')
+  @RequireScope(Scope.WRITE_TEST_CASES)
+  reorderFolderTestCases(
+    @Param('folderId', ParseIntPipe) folderId: number,
+    @Body() dto: ReorderTestCasesDto,
+    @Req() req: { user?: User },
+  ) {
+    return this.service.reorderFolderTestCases(folderId, dto.orderedIds, {
+      id: req.user?.id ?? null,
+      sub: req.user?.auth0Sub ?? null,
+    });
+  }
+
   @Post('folders/:folderId/test-cases')
   @RequireScope(Scope.WRITE_TEST_CASES)
   create(
@@ -129,6 +181,16 @@ export class TestCasesController {
     @Req() req: { user?: User },
   ) {
     return this.service.create(folderId, dto, { id: req.user?.id ?? null, sub: req.user?.auth0Sub ?? null });
+  }
+
+  @Post('test-cases/:id/duplicate')
+  @RequireScope(Scope.WRITE_TEST_CASES, 'TestCase')
+  duplicate(
+    @Param('id', ParseIntPipe) id: number,
+    @Body() dto: DuplicateTestCaseDto,
+    @Req() req: { user?: User },
+  ) {
+    return this.service.duplicate(id, dto, { id: req.user?.id ?? null, sub: req.user?.auth0Sub ?? null });
   }
 
   @Get('test-cases/:id/similar')

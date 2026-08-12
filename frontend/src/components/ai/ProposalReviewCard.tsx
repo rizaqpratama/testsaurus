@@ -68,14 +68,17 @@ export default function ProposalReviewCard({
         const metadata: { key: string; value: string }[] = [];
         if (payload.ticketRef) metadata.push({ key: 'jiraTicketRef', value: payload.ticketRef });
 
+        // Proposal titles are editable before creation, so they carry whatever
+        // the user typed as readily as any other title field.
+        const title = proposal.title.trim();
         const res = await testCasesApi.create(payload.folderId, {
-          title: proposal.title,
+          title,
           content: proposal.content,
           priority: proposal.priority,
           metadata,
         });
 
-        created.push({ id: res.data.id, projectId: res.data.projectId, title: proposal.title });
+        created.push({ id: res.data.id, projectId: res.data.projectId, title });
       } catch {
         // Skip individual failures silently to preserve current behavior.
       }

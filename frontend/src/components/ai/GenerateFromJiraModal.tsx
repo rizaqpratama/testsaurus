@@ -190,13 +190,16 @@ export default function GenerateFromJiraModal({ open, onClose, projectId, initia
       try {
         const metadata: { key: string; value: string }[] = [];
         if (ticket?.id) metadata.push({ key: 'jiraTicketRef', value: ticket.id });
+        // Proposal titles are editable before creation, so they carry whatever
+        // the user typed as readily as any other title field.
+        const title = p.title.trim();
         const res = await testCasesApi.create(folderId as number, {
-          title: p.title,
+          title,
           content: p.content,
           priority: p.priority,
           metadata,
         });
-        created.push({ id: res.data.id, projectId: res.data.projectId, title: p.title });
+        created.push({ id: res.data.id, projectId: res.data.projectId, title });
       } catch {
         // skip failed individual creates
       }

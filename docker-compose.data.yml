@@ -1,0 +1,67 @@
+# Stateful services, kept on a lifecycle of their own so that redeploying the
+# application never restarts — or reinitialises — the database.
+#
+#   docker network create testsaurus_net           # once, shared with the app stack
+#   docker volume  create testsaurus_postgres_data # once, only on a brand-new host
+#
+# Set STACK_NAME to run more than one environment on a single Docker host: the
+# project name, network and data volume all derive from it, so two deployments
+# cannot silently end up sharing a database. SHARED_NETWORK and POSTGRES_VOLUME
+# override the derived names individually where an existing host already uses
+# something else. See .env.example.
+#   docker compose -f docker-compose.data.yml up -d
+#
+# The application stack lives in docker-compose.yml and is a separate compose
+# project. Two consequences follow from that, both deliberate:
+#
+#   1. Service-name DNS does not cross compose projects, so `postgres` is only
+#      resolvable from the backend because both stacks use the same external
+#      network, `testsaurus_net`, as their default.
+#   2. `depends_on` cannot reference a service in another project, so the app
+#      stack cannot wait for this one to be healthy. The backend restarts until
+#      the database answers.
+#
+# MinIO is not defined here: production already runs it separately and the base
+# application stack treats `minio_minionetwork` as external.
+name: ${STACK_NAME:-testsaurus}-data
+
+services:
+  postgres:
+    image: pgvector/pgvector:0.8.2-pg18-trixie
+    environment:
+      POSTGRES_USER: ${DB_USERNAME}
+      POSTGRES_PASSWORD: ${DB_PASSWORD}
+      POSTGRES_DB: ${DB_NAME}
+    volumes:
+      # PostgreSQL 18 keeps PGDATA at /var/lib/postgresql/18/docker, so the
+      # mount is the parent directory rather than the conventional .../data.
+      # Changing this to /var/lib/postgresql/data would initdb a fresh, empty
+      # cluster alongside the real one.
+      - postgres_data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USERNAME} -d ${DB_NAME}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+
+volumes:
+  # External on purpose. Compose never auto-creates an external volume, so a
+  # wrong or missing name fails loudly at startup instead of silently creating
+  # an empty one and letting Postgres initialise a blank database behind a
+  # perfectly healthy-looking stack.
+  #
+  # The name is the pre-split volume, so an existing host keeps its data. Verify
+  # with `docker volume ls` before the first run — the old name derives from the
+  # compose project, which derived from the checkout directory name.
+  postgres_data:
+    external: true
+    name: ${POSTGRES_VOLUME:-${STACK_NAME:-testsaurus}_postgres_data}
+
+networks:
+  # Same external network the application stack uses as its default, so the two
+  # projects share one DNS namespace and `postgres` resolves from the backend.
+  # SHARED_NETWORK must be identical to the value docker-compose.yml sees.
+  default:
+    external: true
+    name: ${SHARED_NETWORK:-${STACK_NAME:-testsaurus}_net}

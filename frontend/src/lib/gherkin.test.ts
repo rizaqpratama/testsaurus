@@ -3,13 +3,13 @@ import {
   colorizeStep,
   parseSteps,
   extractFirstScenarioTitle,
+  extractLeadingCommentsBeforeFirstScenario,
   extractExamplesHeaders,
   diffExamplesHeaders,
   renameExampleColumn,
   parseFeatureFile,
   compileScenarioOutline,
   parseStepsWithTables,
-  parseEmbeddedCalls,
   expandEmbeddedCalls,
   expandItemScenarioCount,
   formatGherkin,
@@ -527,27 +527,6 @@ Examples:
     });
   });
 
-  // ─── parseEmbeddedCalls ───────────────────────────────────────────────────
-
-  describe("parseEmbeddedCalls", () => {
-    it("extracts call names", () => {
-      const content = `When call("my scenario")
-And call("another one")`;
-      const calls = parseEmbeddedCalls(content);
-      expect(calls).toEqual(["my scenario", "another one"]);
-    });
-
-    it("returns empty array when no calls", () => {
-      const calls = parseEmbeddedCalls("Given a normal step");
-      expect(calls).toEqual([]);
-    });
-
-    it("is case-insensitive for call keyword", () => {
-      const calls = parseEmbeddedCalls('WHEN CALL("test")');
-      expect(calls).toEqual(["test"]);
-    });
-  });
-
   // ─── expandEmbeddedCalls ──────────────────────────────────────────────────
 
   describe("expandEmbeddedCalls", () => {
@@ -852,6 +831,45 @@ Examples:
       expect(summary.total).toBe(2);
       expect(summary.executed).toBe(2);
       expect(summary.counts).toEqual({ passed: 1, failed: 1 });
+    });
+  });
+
+  describe("extractLeadingCommentsBeforeFirstScenario", () => {
+    it("returns the comment block directly above the first scenario", () => {
+      const content = "# Covers the login flow\n# for registered users\nScenario: login\n  Given a user";
+      expect(extractLeadingCommentsBeforeFirstScenario(content)).toBe(
+        "Covers the login flow\nfor registered users",
+      );
+    });
+
+    it("works inside a full feature file", () => {
+      const content = "Feature: Auth\n\n  # happy path only\n  Scenario: login\n    Given a user";
+      expect(extractLeadingCommentsBeforeFirstScenario(content)).toBe("happy path only");
+    });
+
+    it("stops at a blank line — detached comments are not a description", () => {
+      const content = "# file header\n\nScenario: login\n  Given a user";
+      expect(extractLeadingCommentsBeforeFirstScenario(content)).toBe("");
+    });
+
+    it("ignores comments that only precede the Feature line", () => {
+      const content = "# about the feature\nFeature: Auth\n  Scenario: login";
+      expect(extractLeadingCommentsBeforeFirstScenario(content)).toBe("");
+    });
+
+    it("only reads the first scenario's comments", () => {
+      const content = "Scenario: first\n  Given a\n# second only\nScenario: second";
+      expect(extractLeadingCommentsBeforeFirstScenario(content)).toBe("");
+    });
+
+    it("handles comments without a space after the hash", () => {
+      const content = "#tight comment\nScenario: login";
+      expect(extractLeadingCommentsBeforeFirstScenario(content)).toBe("tight comment");
+    });
+
+    it("returns empty for content without scenarios", () => {
+      expect(extractLeadingCommentsBeforeFirstScenario("# just notes")).toBe("");
+      expect(extractLeadingCommentsBeforeFirstScenario("")).toBe("");
     });
   });
 });

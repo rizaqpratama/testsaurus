@@ -28,8 +28,32 @@ describe('testCasesApi', () => {
   });
 
   it('search calls GET /test-cases with query string', () => {
-    testCasesApi.search({ q: 'login', status: 'active' });
+    testCasesApi.search({ q: 'login', status: ['active'] });
     expect(mockApi.get).toHaveBeenCalledWith('/test-cases?q=login&status=active');
+  });
+
+  it('search repeats the key for each value of a multi-valued filter', () => {
+    testCasesApi.search({ q: 'login', status: ['active', 'draft'] });
+    expect(mockApi.get).toHaveBeenCalledWith('/test-cases?q=login&status=active&status=draft');
+  });
+
+  it('search sends automationTestCoverage', () => {
+    testCasesApi.search({ q: 'login', automationTestCoverage: ['auto', 'manual'] });
+    const called = mockApi.get.mock.calls[0][0];
+    expect(called).toContain('automationTestCoverage=auto');
+    expect(called).toContain('automationTestCoverage=manual');
+  });
+
+  it('listByFolder passes scalar sort params through the array filter', () => {
+    testCasesApi.listByFolder(5, { limit: 1000, sortBy: 'sequence', sortDir: 'asc' });
+    const called = mockApi.get.mock.calls[0][0];
+    expect(called).toContain('sortBy=sequence');
+    expect(called).toContain('sortDir=asc');
+  });
+
+  it('reorderFolder PUTs the complete ordered id list', () => {
+    testCasesApi.reorderFolder(5, [3, 1, 2]);
+    expect(mockApi.put).toHaveBeenCalledWith('/folders/5/test-cases/order', { orderedIds: [3, 1, 2] });
   });
 
   it('listByProject calls GET /projects/:id/test-cases', () => {
@@ -38,15 +62,18 @@ describe('testCasesApi', () => {
   });
 
   it('listByProject passes query string when provided', () => {
-    testCasesApi.listByProject(1, { q: 'test', status: 'draft' });
+    testCasesApi.listByProject(1, { q: 'test', status: ['draft'] });
     expect(mockApi.get).toHaveBeenCalledWith('/projects/1/test-cases?q=test&status=draft');
   });
 
+  // The folder route drops every array-valued param. No caller passes one today,
+  // but it means the multi-valued filters do not reach this endpoint.
   it('listByFolder filters out array fields from query', () => {
-    testCasesApi.listByFolder(5, { status: 'active', tags: ['tag1', 'tag2'] });
+    testCasesApi.listByFolder(5, { q: 'test', tags: ['tag1', 'tag2'], status: ['active'] });
     const called = mockApi.get.mock.calls[0][0];
-    expect(called).toContain('status=active');
+    expect(called).toContain('q=test');
     expect(called).not.toContain('tags');
+    expect(called).not.toContain('status');
   });
 
   it('get calls GET /test-cases/:id', () => {
@@ -105,12 +132,12 @@ describe('testCasesApi', () => {
   });
 
   it('searchSemantic calls POST /projects/:id/test-cases/search-semantic', () => {
-    testCasesApi.searchSemantic(1, 'login flow', 15, { tags: ['e2e'], status: 'active' });
+    testCasesApi.searchSemantic(1, 'login flow', 15, { tags: ['e2e'], status: ['active'] });
     expect(mockApi.post).toHaveBeenCalledWith('/projects/1/test-cases/search-semantic', {
       q: 'login flow',
       limit: 15,
       tags: ['e2e'],
-      status: 'active',
+      status: ['active'],
     });
   });
 });

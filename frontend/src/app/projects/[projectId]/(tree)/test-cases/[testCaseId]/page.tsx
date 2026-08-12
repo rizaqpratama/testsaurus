@@ -6,6 +6,7 @@ import { testCasesApi } from '@/lib/api/test-cases';
 import type { TestCase } from '@/types';
 import TestCaseDetail from '@/components/test-cases/TestCaseDetail';
 import ConfirmDialog from '@/components/ui/ConfirmDialog';
+import FolderBreadcrumb from '@/components/ui/FolderBreadcrumb';
 import Spinner from '@/components/ui/Spinner';
 import Button from '@/components/ui/Button';
 import { useAppStore } from '@/store';
@@ -58,23 +59,23 @@ export default function TestCaseViewPage() {
 
   return (
     <div className="p-6 max-w-6xl mx-auto">
-      <div className="flex items-center gap-2 mb-4 text-sm text-[var(--muted-foreground)]">
-        <button onClick={() => router.push(`/projects/${projectId}/test-cases`)} className="hover:text-[var(--foreground)] transition-colors">
-          ← Test Cases
-        </button>
-        <span>/</span>
-        <span className="text-[var(--foreground)] truncate">{testCase.title}</span>
-        <button
-          onClick={() => openSplitView(testCase.id)}
-          title="Open in split view"
-          className="ml-auto p-1.5 text-[var(--muted-foreground)] hover:text-[var(--foreground)] rounded transition-colors"
-        >
-          <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-            <path strokeLinecap="round" strokeLinejoin="round"
-              d="M9 3H5a2 2 0 00-2 2v14a2 2 0 002 2h4M15 3h4a2 2 0 012 2v14a2 2 0 01-2 2h-4M9 3v18M15 3v18" />
-          </svg>
-        </button>
-      </div>
+      <FolderBreadcrumb
+        projectId={projectId}
+        folderId={testCase.folderId ?? testCase.folder?.id ?? null}
+        currentLabel={testCase.title}
+        rightSlot={
+          <button
+            onClick={() => openSplitView(testCase.id)}
+            title="Open in split view"
+            className="p-1.5 text-[var(--muted-foreground)] hover:text-[var(--foreground)] rounded transition-colors"
+          >
+            <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+              <path strokeLinecap="round" strokeLinejoin="round"
+                d="M9 3H5a2 2 0 00-2 2v14a2 2 0 002 2h4M15 3h4a2 2 0 012 2v14a2 2 0 01-2 2h-4M9 3v18M15 3v18" />
+            </svg>
+          </button>
+        }
+      />
       <div className="bg-[var(--card)] rounded-xl border border-[var(--border)] p-6">
         <TestCaseDetail testCase={testCase} projectId={projectId} />
         <div className="flex justify-end mt-6 pt-4 border-t border-[var(--border)]">

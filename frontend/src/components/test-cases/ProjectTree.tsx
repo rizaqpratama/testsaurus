@@ -1,18 +1,13 @@
 'use client';
 
 import { useState, useRef, useCallback, useEffect, useMemo } from 'react';
-import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { ChevronLeft, FolderPlus, Sparkles } from 'lucide-react';
 import type { Folder, TestCase } from '@/types';
 import Modal from '@/components/ui/Modal';
 import Badge from '@/components/ui/Badge';
 import Button from '@/components/ui/Button';
 import Spinner from '@/components/ui/Spinner';
-import FolderForm from '@/components/folders/FolderForm';
 import BulkActionBar from '@/components/test-cases/BulkActionBar';
-import FolderPicker from '@/components/folders/FolderPicker';
-import GenerateFromJiraModal from '@/components/ai/GenerateFromJiraModal';
 import { testCasesApi } from '@/lib/api/test-cases';
 import { foldersApi } from '@/lib/api/folders';
 import { tagsApi } from '@/lib/api/tags';
@@ -22,7 +17,10 @@ import { injectTagsIntoContent } from '@/lib/gherkin';
 import type { Tag } from '@/types';
 import { useAppStore } from '@/store';
 import { useFolderTestCases } from './hooks/useFolderTestCases';
-import { useTestCaseSearch } from './hooks/useTestCaseSearch';
+import { useTestCaseFilter } from './hooks/useTestCaseFilter';
+import TestCaseFilterPanel from './TestCaseFilterPanel';
+import TestCaseSortControl, { DEFAULT_TEST_CASE_SORT } from './TestCaseSortControl';
+import type { TestCaseSort } from '@/lib/api/test-cases';
 
 interface SelectionInfo {
   type: 'folder' | 'tc';
@@ -175,60 +173,91 @@ function sanitizeFilename(name: string): string {
 
 function TestCaseRow({
   tc,
-  projectId,
   depth,
-  onMutated,
   onDragStart,
   onDragEnd,
+  onDragOver,
+  onDrop,
+  reorderActive,
+  rowDropEdge,
+  onRowDragOver,
+  onRowDrop,
   isDragging,
   isSelected,
   onToggleSelect,
 }: {
   tc: TestCase;
-  projectId: number;
   depth: number;
-  onMutated: (folderIds: number[]) => void;
   onDragStart: (info: SelectionInfo) => void;
   onDragEnd: () => void;
+  onDragOver: (folderId: number) => void;
+  onDrop: (targetFolderId: number) => void;
+  /**
+   * The in-flight drag is entirely test cases from this row's own folder, and
+   * the view is in Manual sort — so a drop here means "insert at this edge",
+   * not "move into this folder".
+   */
+  reorderActive: boolean;
+  /** Which edge of this row the insertion line sits on, when it is the target. */
+  rowDropEdge: 'before' | 'after' | null;
+  onRowDragOver: (tc: TestCase, edge: 'before' | 'after') => void;
+  onRowDrop: (tc: TestCase, edge: 'before' | 'after') => void;
   isDragging: boolean;
   isSelected: boolean;
   onToggleSelect: (info: SelectionInfo) => void;
 }) {
-  const [confirmOpen, setConfirmOpen] = useState(false);
-  const [deleting, setDeleting] = useState(false);
   const openSplitView = useAppStore((s) => s.openSplitView);
 
-  const handleDelete = async () => {
-    setDeleting(true);
-    try {
-      await testCasesApi.delete(tc.id);
-      onMutated(tc.folderId != null ? [tc.folderId] : []);
-    } finally {
-      setDeleting(false);
-      setConfirmOpen(false);
-    }
+  const edgeOf = (e: React.DragEvent): 'before' | 'after' => {
+    const rect = e.currentTarget.getBoundingClientRect();
+    return e.clientY < rect.top + rect.height / 2 ? 'before' : 'after';
   };
 
   return (
     <>
       <div
         draggable
-        onDragStart={(e) => { e.stopPropagation(); e.dataTransfer.effectAllowed = 'move'; onDragStart({ type: 'tc', id: tc.id, parentFolderId: tc.folderId }); }}
+        onDragStart={(e) => {
+          e.stopPropagation();
+          e.dataTransfer.effectAllowed = 'move';
+          // Required by the HTML spec: a drag whose data store stays empty is aborted by
+          // Safari and Firefox. Chrome tolerates it, which is why this went unnoticed.
+          e.dataTransfer.setData('text/plain', `tc-${tc.id}`);
+          onDragStart({ type: 'tc', id: tc.id, parentFolderId: tc.folderId });
+        }}
         onDragEnd={onDragEnd}
+        // Dropping onto a test case normally means "into the folder that holds it", so
+        // the whole contents area of a folder is a valid target rather than just its
+        // 28px header row. A same-folder drag in Manual sort flips it to "insert here".
+        onDragOver={tc.folderId != null ? (e) => {
+          e.preventDefault(); e.stopPropagation(); e.dataTransfer.dropEffect = 'move';
+          if (reorderActive) onRowDragOver(tc, edgeOf(e));
+          else onDragOver(tc.folderId!);
+        } : undefined}
+        onDrop={tc.folderId != null ? (e) => {
+          e.preventDefault(); e.stopPropagation();
+          if (reorderActive) onRowDrop(tc, edgeOf(e));
+          else onDrop(tc.folderId!);
+        } : undefined}
+        onClick={() => onToggleSelect({ type: 'tc', id: tc.id, parentFolderId: tc.folderId })}
         className={cn(
-           'flex items-center gap-3 py-2 rounded-md group cursor-grab',
+           'flex items-start gap-3 py-2 rounded-md group cursor-pointer active:cursor-grabbing',
            isSelected ? 'bg-[var(--accent)]/10' : 'hover:bg-[var(--surface-300)]',
            isDragging && 'opacity-40',
+           rowDropEdge === 'before' && 'shadow-[inset_0_2px_0_var(--accent)]',
+           rowDropEdge === 'after' && 'shadow-[inset_0_-2px_0_var(--accent)]',
          )}
         style={{ paddingLeft: `${depth * 20 + 8}px` }}
       >
         {/* Checkbox */}
         <button
           type="button"
+          role="checkbox"
+          aria-checked={isSelected}
           title={isSelected ? 'Deselect' : 'Select'}
           onClick={(e) => { e.preventDefault(); e.stopPropagation(); onToggleSelect({ type: 'tc', id: tc.id, parentFolderId: tc.folderId }); }}
           className={cn(
-            'shrink-0 w-4 h-4 rounded border flex items-center justify-center transition-colors',
+            'shrink-0 w-4 h-4 mt-1 rounded border flex items-center justify-center transition-colors',
             isSelected
                ? 'border-[var(--accent)] bg-[var(--accent)]'
               : 'border-[var(--border-medium)] bg-[var(--surface-100)] opacity-0 group-hover:opacity-100',
@@ -241,78 +270,58 @@ function TestCaseRow({
           )}
         </button>
 
-        <Link
-          href={`/projects/${projectId}/test-cases/${tc.id}`}
-          className="flex items-center gap-3 flex-1 min-w-0"
-        >
-          <svg
-            className="w-4 h-4 shrink-0 text-[var(--muted-foreground)] group-hover:text-[var(--foreground)]"
-            fill="none"
-            viewBox="0 0 24 24"
-            stroke="currentColor"
-          >
-            <path
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              strokeWidth={2}
-              d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"
+        <div className="flex flex-col gap-1 flex-1 min-w-0">
+          <div className="flex items-center gap-3 min-w-0">
+            <svg
+              className="w-4 h-4 shrink-0 text-[var(--muted-foreground)] group-hover:text-[var(--foreground)]"
+              fill="none"
+              viewBox="0 0 24 24"
+              stroke="currentColor"
+            >
+              <path
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                strokeWidth={2}
+                d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"
+              />
+            </svg>
+            <span className="font-mono text-xs text-[var(--muted-foreground)] shrink-0">
+              {tc.refId ?? `TC-${tc.id}`}
+            </span>
+            <span className="flex-1 text-sm text-[var(--foreground)] truncate group-hover:text-[var(--accent)]">
+              {tc.title}
+            </span>
+
+            {/* Split view button — the only way to open a test case from the tree */}
+            <button
+              title="Open in split view"
+              onClick={(e) => { e.preventDefault(); e.stopPropagation(); openSplitView(tc.id); }}
+              className="flex items-center shrink-0 p-1 text-[var(--muted-foreground)] hover:text-[var(--accent)] rounded"
+            >
+              <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2}
+                  d="M9 3H5a2 2 0 00-2 2v14a2 2 0 002 2h4M15 3h4a2 2 0 012 2v14a2 2 0 01-2 2h-4M9 3v18M15 3v18" />
+              </svg>
+            </button>
+          </div>
+
+          <div className="flex items-center gap-1.5 flex-wrap pl-7">
+            {tc.tags?.map((tag) => (
+              <Badge key={tag.id} label={tag.name} color={tag.color} className="text-[11px] px-2 py-0" />
+            ))}
+            <Badge
+              label={AUTOMATION_COVERAGE_LABELS[tc.automationTestCoverage] ?? 'Other'}
+              color={AUTOMATION_COVERAGE_COLORS[tc.automationTestCoverage] ?? AUTOMATION_COVERAGE_COLORS.other}
+              className="text-[11px] px-2 py-0"
             />
-          </svg>
-          <span className="font-mono text-xs text-[var(--muted-foreground)] shrink-0">
-            {tc.refId ?? `TC-${tc.id}`}
-          </span>
-          <span className="flex-1 text-sm text-[var(--foreground)] truncate group-hover:text-[var(--accent)]">
-            {tc.title}
-          </span>
-        </Link>
-
-        <div className="flex items-center gap-2 shrink-0 pr-1">
-          {tc.tags?.map((tag) => (
-            <Badge key={tag.id} label={tag.name} color={tag.color} />
-          ))}
-          <Badge
-            label={AUTOMATION_COVERAGE_LABELS[tc.automationTestCoverage] ?? 'Other'}
-            color={AUTOMATION_COVERAGE_COLORS[tc.automationTestCoverage] ?? AUTOMATION_COVERAGE_COLORS.other}
-          />
-          <Badge label={tc.priority} color={PRIORITY_COLORS[tc.priority]} />
-          <Badge label={tc.status} color={STATUS_COLORS[tc.status]} />
-          <span className="text-xs text-[var(--muted-foreground)] w-20 text-right">
-            {new Date(tc.updatedAt).toLocaleDateString()}
-          </span>
-
-          {/* Split view button on hover */}
-          <button
-            title="Open in split view"
-            onClick={(e) => { e.preventDefault(); e.stopPropagation(); openSplitView(tc.id); }}
-            className="hidden group-hover:flex items-center p-1 text-[var(--muted-foreground)] hover:text-[var(--accent)] rounded ml-1"
-          >
-            <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2}
-                d="M9 3H5a2 2 0 00-2 2v14a2 2 0 002 2h4M15 3h4a2 2 0 012 2v14a2 2 0 01-2 2h-4M9 3v18M15 3v18" />
-            </svg>
-          </button>
-
-          {/* Delete button on hover */}
-          <button
-            title="Delete test case"
-            onClick={() => setConfirmOpen(true)}
-            className="hidden group-hover:flex items-center p-1 text-[var(--muted-foreground)] hover:text-[var(--destructive)] rounded ml-1"
-          >
-            <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
-              <path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/><line x1="10" x2="10" y1="11" y2="17"/><line x1="14" x2="14" y1="11" y2="17"/>
-            </svg>
-          </button>
+            <Badge label={tc.priority} color={PRIORITY_COLORS[tc.priority]} className="text-[11px] px-2 py-0" />
+            <Badge label={tc.status} color={STATUS_COLORS[tc.status]} className="text-[11px] px-2 py-0" />
+            <span className="text-[11px] text-[var(--muted-foreground)]">
+              {new Date(tc.updatedAt).toLocaleDateString()}
+            </span>
+          </div>
         </div>
       </div>
-
-      <ConfirmDialog
-        open={confirmOpen}
-        title="Delete test case?"
-        description={`"${tc.title}" will be permanently deleted.`}
-        loading={deleting}
-        onConfirm={handleDelete}
-        onCancel={() => setConfirmOpen(false)}
-      />
     </>
   );
 }
@@ -324,22 +333,23 @@ function FolderNode({
   loadingFolderIds,
   failedFolderIds,
   loadFolder,
-  projectId,
   depth,
-  selectedFolderId,
-  onSelectFolder,
   onRefresh,
-  onMutated,
   dragState,
   dropTarget,
   onDragStart,
   onDragEnd,
   onDragOver,
   onDrop,
+  reorderSourceFolderId,
+  rowDropSlot,
+  onRowDragOver,
+  onRowDrop,
   selectedItems,
+  partialFolderIds,
   onToggleSelect,
   onImportComplete,
-  isSearching,
+  isFiltering,
 }: {
   folder: Folder;
   tcMap: Map<number, TestCase[]>;
@@ -347,25 +357,26 @@ function FolderNode({
   loadingFolderIds: Set<number>;
   failedFolderIds: Set<number>;
   loadFolder: (folderId: number) => void;
-  projectId: number;
   depth: number;
-  selectedFolderId: number | null;
-  onSelectFolder: (id: number | null) => void;
   onRefresh: () => void;
-  onMutated: (folderIds: number[]) => void;
   dragState: DragState | null;
   dropTarget: number | null;
   onDragStart: (info: SelectionInfo) => void;
   onDragEnd: () => void;
   onDragOver: (folderId: number) => void;
   onDrop: (targetFolderId: number) => void;
+  /** Folder whose rows the current drag could reorder; null when it can't reorder anything. */
+  reorderSourceFolderId: number | null;
+  rowDropSlot: { tcId: number; edge: 'before' | 'after' } | null;
+  onRowDragOver: (tc: TestCase, edge: 'before' | 'after') => void;
+  onRowDrop: (tc: TestCase, edge: 'before' | 'after') => void;
   selectedItems: Map<string, SelectionInfo>;
+  partialFolderIds: Set<number>;
   onToggleSelect: (info: SelectionInfo) => void;
   onImportComplete: (summary: ImportSummary) => void;
-  isSearching: boolean;
+  isFiltering: boolean;
 }) {
   const [expanded, setExpanded] = useState(depth === 0);
-  const [creatingChild, setCreatingChild] = useState(false);
   const [importing, setImporting] = useState(false);
   const [exporting, setExporting] = useState(false);
   const [importError, setImportError] = useState('');
@@ -379,22 +390,33 @@ function FolderNode({
   const hasFailed = failedFolderIds.has(folder.id);
 
   useEffect(() => {
-    if (expanded && !tcMap.has(folder.id) && !isLoading && !hasFailed && !isSearching) {
+    if (expanded && !tcMap.has(folder.id) && !isLoading && !hasFailed && !isFiltering) {
       loadFolder(folder.id);
     }
-  }, [expanded, folder.id, tcMap, isLoading, hasFailed, isSearching, loadFolder]);
+  }, [expanded, folder.id, tcMap, isLoading, hasFailed, isFiltering, loadFolder]);
+
+  // Applying a filter reveals every match; clearing it returns the tree to the
+  // shape it opens in. In between, the chevron is free to collapse a folder.
+  useEffect(() => {
+    setExpanded(isFiltering ? true : depth === 0);
+  }, [isFiltering, depth]);
 
   const tests = tcMap.get(folder.id) || [];
-  const folderTestCount = isSearching ? tests.length : (counts[folder.id] ?? 0);
+  const folderTestCount = isFiltering ? tests.length : (counts[folder.id] ?? 0);
+  // What the row reports. While filtering that is the matches in this branch;
+  // otherwise everything underneath, matching the sidebar beside it. The chevron
+  // still keys off the direct count — a folder with only descendant cases
+  // already has children to expand into.
+  const displayTestCount = isFiltering
+    ? countVisibleTests(folder, tcMap)
+    : rollUpDirectCounts(folder, counts);
   const hasChildren = (folder.children?.length ?? 0) > 0 || folderTestCount > 0;
-  const isSelected = selectedFolderId === folder.id;
-  const isFiltering = selectedFolderId !== null;
-  const visibleTests = isSearching
-    ? tests
-    : isFiltering ? (isSelected ? tests : []) : tests;
+  const visibleTests = tests;
   const isDropTarget = dropTarget === folder.id;
   const isDraggingThis = dragState?.items.some(i => i.type === 'folder' && i.id === folder.id) ?? false;
   const isFolderSelected = selectedItems.has(`folder-${folder.id}`);
+  // Holds a selection without being wholly selected — shows a dash, not a tick.
+  const isFolderPartial = !isFolderSelected && partialFolderIds.has(folder.id);
 
   const importFeatureFiles = async (files: File[]) => {
     if (files.length === 0) return;
@@ -467,7 +489,7 @@ function FolderNode({
     }
   };
 
-  if (isSearching && !folderHasVisibleContent(folder, tcMap)) return null;
+  if (isFiltering && !folderHasVisibleContent(folder, tcMap)) return null;
 
   const handleImport = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = Array.from(e.target.files ?? []);
@@ -512,36 +534,39 @@ function FolderNode({
       {/* Folder row */}
       <div
         draggable
-        onDragStart={(e) => { e.stopPropagation(); e.dataTransfer.effectAllowed = 'move'; onDragStart({ type: 'folder', id: folder.id, parentFolderId: folder.parentId ?? null }); }}
+        onDragStart={(e) => {
+          e.stopPropagation();
+          e.dataTransfer.effectAllowed = 'move';
+          // See TestCaseRow: an empty drag data store aborts the drag outside Chrome.
+          e.dataTransfer.setData('text/plain', `folder-${folder.id}`);
+          onDragStart({ type: 'folder', id: folder.id, parentFolderId: folder.parentId ?? null });
+        }}
         onDragEnd={onDragEnd}
         onDragOver={(e) => { e.preventDefault(); e.stopPropagation(); e.dataTransfer.dropEffect = 'move'; onDragOver(folder.id); }}
         onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node)) onDragOver(-1); }}
         onDrop={(e) => { e.preventDefault(); e.stopPropagation(); onDrop(folder.id); }}
         className={cn(
-           'flex items-center gap-2 py-1.5 rounded-md cursor-grab group select-none',
+           'flex items-center gap-2 py-1.5 rounded-md cursor-pointer active:cursor-grabbing group select-none',
            isDropTarget
              ? 'bg-[var(--accent)]/10 ring-1 ring-[var(--accent)]'
              : isFolderSelected
-             ? 'bg-[var(--accent)]/10'
-             : isSelected
              ? 'bg-[var(--accent)]/10'
              : 'hover:bg-[var(--surface-300)]',
            isDraggingThis && 'opacity-40',
          )}
         style={{ paddingLeft: `${depth * 20 + 8}px` }}
-        onClick={() => {
-          setExpanded((v) => !v);
-          onSelectFolder(isSelected ? null : folder.id);
-        }}
+        onClick={() => onToggleSelect({ type: 'folder', id: folder.id, parentFolderId: folder.parentId ?? null })}
       >
-        {/* Checkbox */}
+        {/* Checkbox — empty, dashed (partial) or ticked (whole branch) */}
         <button
           type="button"
-          title={isFolderSelected ? 'Deselect' : 'Select'}
+          role="checkbox"
+          aria-checked={isFolderSelected ? true : isFolderPartial ? 'mixed' : false}
+          title={isFolderSelected ? 'Deselect' : isFolderPartial ? 'Select all in folder' : 'Select'}
           onClick={(e) => { e.stopPropagation(); onToggleSelect({ type: 'folder', id: folder.id, parentFolderId: folder.parentId ?? null }); }}
           className={cn(
             'shrink-0 w-4 h-4 rounded border flex items-center justify-center transition-colors',
-            isFolderSelected
+            isFolderSelected || isFolderPartial
                ? 'border-[var(--accent)] bg-[var(--accent)]'
               : 'border-[var(--border-medium)] bg-[var(--surface-100)] opacity-0 group-hover:opacity-100',
           )}
@@ -551,47 +576,54 @@ function FolderNode({
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={3} d="M5 13l4 4L19 7" />
             </svg>
           )}
+          {isFolderPartial && (
+            <svg className="w-2.5 h-2.5 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <path strokeLinecap="round" strokeWidth={3} d="M6 12h12" />
+            </svg>
+          )}
         </button>
 
-        {/* Chevron */}
-        <span className="w-4 h-4 flex items-center justify-center shrink-0 text-[var(--muted-foreground)]">
-          {hasChildren ? (
-            <svg
-              className={cn('w-3 h-3 transition-transform', expanded && 'rotate-90')}
-              fill="none"
-              viewBox="0 0 24 24"
-              stroke="currentColor"
-            >
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
-            </svg>
-          ) : null}
-        </span>
+        {/* Chevron — the only expand/collapse control */}
+        <button
+          type="button"
+          title={expanded ? 'Collapse' : 'Expand'}
+          onClick={(e) => { e.stopPropagation(); setExpanded((v) => !v); }}
+          className={cn(
+            'w-4 h-4 flex items-center justify-center shrink-0 text-[var(--muted-foreground)] hover:text-[var(--foreground)]',
+            !hasChildren && 'invisible pointer-events-none',
+          )}
+        >
+          <svg
+            className={cn('w-3 h-3 transition-transform', expanded && 'rotate-90')}
+            fill="none"
+            viewBox="0 0 24 24"
+            stroke="currentColor"
+          >
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
+          </svg>
+        </button>
 
         {/* Folder icon */}
         <svg
-          className={cn('w-4 h-4 shrink-0', isSelected ? 'text-[var(--accent)]' : 'text-[var(--gold)]')}
+          className="w-4 h-4 shrink-0 text-[var(--gold)]"
           fill="currentColor"
           viewBox="0 0 20 20"
         >
           <path d="M2 6a2 2 0 012-2h5l2 2h5a2 2 0 012 2v6a2 2 0 01-2 2H4a2 2 0 01-2-2V6z" />
         </svg>
 
-        <Link
-          href={`/projects/${projectId}/folders/${folder.id}`}
-          onClick={(e) => e.stopPropagation()}
-          className={cn('flex-1 text-sm font-medium hover:underline underline-offset-2', isSelected ? 'text-[var(--accent)]' : 'text-[var(--foreground)]')}
-        >
+        <span className="flex-1 text-sm font-medium text-[var(--foreground)]">
           {folder.name}
-        </Link>
+        </span>
 
         {/* Status indicators */}
           {importing && <span className="text-xs text-[var(--accent)] opacity-100">Importing...</span>}
           {exporting && <span className="text-xs text-[var(--accent)] opacity-100">Exporting...</span>}
 
-        {/* Test count on hover */}
+        {/* Test count on hover — this folder and everything under it */}
         {!importing && !exporting && (
           <span className="text-xs text-[var(--muted-foreground)] opacity-0 group-hover:opacity-100 transition-opacity">
-            {folderTestCount} {folderTestCount === 1 ? 'test' : 'tests'}
+            {displayTestCount} {displayTestCount === 1 ? 'test' : 'tests'}
           </span>
         )}
 
@@ -625,29 +657,6 @@ function FolderNode({
                 d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
             </svg>
           </button>
-
-          {/* New subfolder */}
-          <button
-            title="New subfolder"
-            onClick={() => { setCreatingChild(true); setExpanded(true); }}
-            className="flex items-center p-1 text-[var(--muted-foreground)] hover:text-[var(--accent)] rounded"
-          >
-            <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2}
-                d="M9 13h6m-3-3v6m-9 1V7a2 2 0 012-2h6l2 2h4a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2z" />
-            </svg>
-          </button>
-
-          {/* New test case */}
-          <Link
-            href={`/projects/${projectId}/test-cases/new?folderId=${folder.id}`}
-            title="New test case in this folder"
-            className="flex items-center p-1 text-[var(--muted-foreground)] hover:text-[var(--accent)] rounded"
-          >
-            <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
-            </svg>
-          </Link>
 
           {/* Delete folder */}
           <button
@@ -748,21 +757,10 @@ function FolderNode({
         </div>
       )}
 
-      {/* Expanded content */}
-      {(expanded || isSearching) && (
+      {/* Expanded content — gated on `expanded` alone. Including isFiltering here
+          forced every folder open and left the chevron with nothing to toggle. */}
+      {expanded && (
         <div>
-          {/* Inline subfolder creation form */}
-          {creatingChild && (
-            <div style={{ paddingLeft: `${(depth + 1) * 20 + 8}px` }} className="py-2 pr-3">
-              <FolderForm
-                projectId={projectId}
-                parentId={folder.id}
-                onSuccess={() => { onRefresh(); setCreatingChild(false); }}
-                onCancel={() => setCreatingChild(false)}
-              />
-            </div>
-          )}
-
           {/* Child folders */}
           {folder.children?.map((child) => (
             <FolderNode
@@ -773,27 +771,28 @@ function FolderNode({
               loadingFolderIds={loadingFolderIds}
               failedFolderIds={failedFolderIds}
               loadFolder={loadFolder}
-              projectId={projectId}
               depth={depth + 1}
-              selectedFolderId={selectedFolderId}
-              onSelectFolder={onSelectFolder}
               onRefresh={onRefresh}
-              onMutated={onMutated}
               dragState={dragState}
               dropTarget={dropTarget}
               onDragStart={onDragStart}
               onDragEnd={onDragEnd}
               onDragOver={onDragOver}
               onDrop={onDrop}
+              reorderSourceFolderId={reorderSourceFolderId}
+              rowDropSlot={rowDropSlot}
+              onRowDragOver={onRowDragOver}
+              onRowDrop={onRowDrop}
               selectedItems={selectedItems}
+              partialFolderIds={partialFolderIds}
               onToggleSelect={onToggleSelect}
               onImportComplete={onImportComplete}
-              isSearching={isSearching}
+              isFiltering={isFiltering}
             />
           ))}
 
           {/* Lazy-load status for this folder's test cases */}
-          {!isSearching && isLoading && (
+          {!isFiltering && isLoading && (
             <div
               className="flex items-center gap-2 py-2 text-xs text-[var(--muted-foreground)]"
               style={{ paddingLeft: `${(depth + 1) * 20 + 28}px` }}
@@ -803,7 +802,7 @@ function FolderNode({
             </div>
           )}
 
-          {!isSearching && hasFailed && (
+          {!isFiltering && hasFailed && (
             <div
               className="flex items-center gap-2 py-2 text-xs text-[var(--destructive)]"
               style={{ paddingLeft: `${(depth + 1) * 20 + 28}px` }}
@@ -820,11 +819,15 @@ function FolderNode({
             <TestCaseRow
               key={tc.id}
               tc={tc}
-              projectId={projectId}
               depth={depth}
-              onMutated={onMutated}
               onDragStart={onDragStart}
               onDragEnd={onDragEnd}
+              onDragOver={onDragOver}
+              onDrop={onDrop}
+              reorderActive={reorderSourceFolderId !== null && reorderSourceFolderId === tc.folderId}
+              rowDropEdge={rowDropSlot?.tcId === tc.id ? rowDropSlot.edge : null}
+              onRowDragOver={onRowDragOver}
+              onRowDrop={onRowDrop}
               isDragging={dragState?.items.some(i => i.type === 'tc' && i.id === tc.id) ?? false}
               isSelected={selectedItems.has(`tc-${tc.id}`)}
               onToggleSelect={onToggleSelect}
@@ -832,7 +835,7 @@ function FolderNode({
           ))}
 
           {/* Empty state */}
-          {!hasChildren && !creatingChild && (
+          {!hasChildren && (
             <div
               className="text-xs text-[var(--muted-foreground)] py-2 italic"
               style={{ paddingLeft: `${(depth + 1) * 20 + 28}px` }}
@@ -850,39 +853,57 @@ interface ProjectTreeProps {
   folders: Folder[];
   counts: Record<number, number>;
   projectId: number;
-  testSuiteId?: number;
   onRefresh: () => void;
   onCountsChanged?: (counts: Record<number, number>) => void;
+  /**
+   * The selected test cases as full objects, for page-level actions (export).
+   * The tree stays the owner of the selection; the page only mirrors it.
+   */
+  onSelectedTestCasesChanged?: (tcs: TestCase[]) => void;
 }
 
-export default function ProjectTree({ folders, counts: initialCounts, projectId, testSuiteId, onRefresh, onCountsChanged }: ProjectTreeProps) {
+export default function ProjectTree({ folders, counts: initialCounts, projectId, onRefresh, onCountsChanged, onSelectedTestCasesChanged }: ProjectTreeProps) {
   const router = useRouter();
-  const [selectedFolderId, setSelectedFolderId] = useState<number | null>(null);
-  const [creatingRoot, setCreatingRoot] = useState(false);
   const [dragState, setDragState] = useState<DragState | null>(null);
   const [dropTarget, setDropTarget] = useState<number | null>(null);
   const [selectedItems, setSelectedItems] = useState<Map<string, SelectionInfo>>(new Map());
-  const [movePickerOpen, setMovePickerOpen] = useState(false);
-  const [movingSaving, setMovingSaving] = useState(false);
-  const [generateOpen, setGenerateOpen] = useState(false);
+  // Mirrors selectedItems so dragstart can read the current selection without an impure state updater.
+  const selectedItemsRef = useRef(selectedItems);
+  selectedItemsRef.current = selectedItems;
+  const [moveError, setMoveError] = useState('');
   const [importSummary, setImportSummary] = useState<ImportSummary | null>(null);
-  const [bulkDeleteConfirmOpen, setBulkDeleteConfirmOpen] = useState(false);
-  const [bulkDeleting, setBulkDeleting] = useState(false);
+  // Per visit by design — a standing preference would live in the store instead.
+  const [sort, setSort] = useState<TestCaseSort>(DEFAULT_TEST_CASE_SORT);
 
-  const { counts, loadedTests, loadingFolderIds, failedFolderIds, loadFolder, refreshLoadedFolders } =
-    useFolderTestCases(projectId, initialCounts);
-  const { searchQuery, setSearchQuery, searchResults, searchLoading, searchTruncated } =
-    useTestCaseSearch(projectId);
-  const isSearching = searchQuery.trim().length > 0;
+  const { counts, loadedTests, loadingFolderIds, failedFolderIds, loadFolder, loadFolders, refreshLoadedFolders } =
+    useFolderTestCases(projectId, initialCounts, sort);
+  const filter = useTestCaseFilter(projectId, sort);
+  // "Showing applied filter results" — not "the box has text in it". Nothing is
+  // filtered until Search is pressed, so the initial view stays the lazy tree.
+  const isFiltering = filter.applied !== null;
 
   useEffect(() => {
     onCountsChanged?.(counts);
   }, [counts, onCountsChanged]);
 
+  // The hook reads the sort through a ref (stable callbacks), so a change here
+  // must trigger the refetch of every loaded folder itself. Skipped on mount —
+  // folders load lazily with the initial sort anyway.
+  const sortKey = `${sort.sortBy}:${sort.sortDir}`;
+  const sortMountedRef = useRef(false);
+  useEffect(() => {
+    if (!sortMountedRef.current) {
+      sortMountedRef.current = true;
+      return;
+    }
+    void refreshLoadedFolders();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sortKey]);
+
   const tcMap = useMemo(() => {
-    if (isSearching && searchResults) {
+    if (isFiltering && filter.results) {
       const map = new Map<number, TestCase[]>();
-      for (const tc of searchResults) {
+      for (const tc of filter.results) {
         if (tc.folderId == null) continue;
         if (!map.has(tc.folderId)) map.set(tc.folderId, []);
         map.get(tc.folderId)!.push(tc);
@@ -890,63 +911,163 @@ export default function ProjectTree({ folders, counts: initialCounts, projectId,
       return map;
     }
     return loadedTests;
-  }, [isSearching, searchResults, loadedTests]);
+  }, [isFiltering, filter.results, loadedTests]);
 
-  const selectedFolder = selectedFolderId ? findFolder(folders, selectedFolderId) : null;
-  const selectedTests = selectedFolderId ? (tcMap.get(selectedFolderId) ?? []) : [];
+  // Search spans the project but this tree is scoped to one suite, so results in
+  // another suite's folders have no node to render under. Count what is actually
+  // reachable so the panel can own up to the difference.
+  const renderedCount = useMemo(() => {
+    if (!isFiltering) return 0;
+    return folders.reduce((sum, f) => sum + countVisibleTests(f, tcMap), 0);
+  }, [isFiltering, folders, tcMap]);
 
   const handleToggleSelect = useCallback((info: SelectionInfo) => {
     const key = `${info.type}-${info.id}`;
-    setSelectedItems(prev => {
-      const next = new Map(prev);
 
-      if (info.type !== 'folder') {
+    if (info.type !== 'folder') {
+      setSelectedItems(prev => {
+        const next = new Map(prev);
+        if (next.has(key)) {
+          next.delete(key);
+          // A folder is marked selected only when *all* of it is. Unticking one
+          // child breaks that, so demote the ancestors — otherwise the folder
+          // still reads as fully selected and collectTopLevelItems would hand a
+          // bulk delete the whole folder, taking the excluded cases with it.
+          for (const ancestorId of ancestorChain(folders, info.parentFolderId)) {
+            next.delete(`folder-${ancestorId}`);
+          }
+        } else {
+          next.set(key, info);
+        }
+        return next;
+      });
+      return;
+    }
+
+    const selectedFolder = findFolder(folders, info.id);
+    if (!selectedFolder) {
+      setSelectedItems(prev => {
+        const next = new Map(prev);
         if (next.has(key)) next.delete(key);
         else next.set(key, info);
         return next;
-      }
+      });
+      return;
+    }
 
-      const selectedFolder = findFolder(folders, info.id);
-      if (!selectedFolder) {
-        if (next.has(key)) next.delete(key);
-        else next.set(key, info);
-        return next;
-      }
-
-      const branchItems = collectFolderBranchSelections(selectedFolder, tcMap);
-      const shouldDeselect = next.has(key);
-
-      if (shouldDeselect) {
-        for (const item of branchItems) {
+    // Deselecting never needs data — the branch walk is enough.
+    if (selectedItemsRef.current.has(key)) {
+      setSelectedItems(prev => {
+        const next = new Map(prev);
+        for (const item of collectFolderBranchSelections(selectedFolder, tcMap)) {
           next.delete(`${item.type}-${item.id}`);
         }
-      } else {
-        for (const item of branchItems) {
+        for (const ancestorId of ancestorChain(folders, selectedFolder.parentId ?? null)) {
+          next.delete(`folder-${ancestorId}`);
+        }
+        return next;
+      });
+      return;
+    }
+
+    const applySelection = (map: Map<number, TestCase[]>) => {
+      setSelectedItems(prev => {
+        const next = new Map(prev);
+        for (const item of collectFolderBranchSelections(selectedFolder, map)) {
           next.set(`${item.type}-${item.id}`, item);
         }
-      }
+        return next;
+      });
+    };
 
-      return next;
-    });
-  }, [folders, tcMap]);
+    // While filtering, tcMap *is* the result set. Fetching here would select
+    // test cases the filter deliberately excluded and the user cannot see.
+    if (isFiltering) {
+      applySelection(tcMap);
+      return;
+    }
+
+    // Selecting a folder means every test case under it, including branches
+    // never expanded — so fetch what is missing before building the selection,
+    // or the count and every bulk field edit would quietly skip them.
+    const branchFolderIds = collectBranchFolderIds(selectedFolder);
+    const unloaded = branchFolderIds.filter((id) => !tcMap.has(id));
+    if (unloaded.length === 0) {
+      applySelection(tcMap);
+      return;
+    }
+    void loadFolders(branchFolderIds).then(applySelection);
+  }, [folders, tcMap, isFiltering, loadFolders]);
 
   const handleDragStart = useCallback((info: SelectionInfo) => {
     const key = `${info.type}-${info.id}`;
-    setSelectedItems(prev => {
-      if (prev.has(key)) {
-        setDragState({ items: [...prev.values()] });
-      } else {
-        setDragState({ items: [info] });
-      }
-      return prev;
-    });
+    const selected = selectedItemsRef.current;
+    // Dragging something that is already selected drags the whole selection; otherwise just it.
+    setDragState({ items: selected.has(key) ? [...selected.values()] : [info] });
   }, []);
 
-  const handleDragEnd = useCallback(() => { setDragState(null); setDropTarget(null); }, []);
+  const handleDragEnd = useCallback(() => { setDragState(null); setDropTarget(null); setRowDropSlot(null); }, []);
   const handleDragOver = useCallback((folderId: number) => setDropTarget(folderId === -1 ? null : folderId), []);
 
+  // ── Reorder-within-folder (Manual sort only) ─────────────────────────────
+  const [rowDropSlot, setRowDropSlot] = useState<{ tcId: number; edge: 'before' | 'after' } | null>(null);
+
+  /**
+   * The folder whose rows the current drag may reorder. Deliberately narrow:
+   * every dragged item must be a test case from that same folder, and the view
+   * must be in Manual sort outside filtering. Anything else — cross-folder
+   * drags, folders in the selection, a column sort — keeps the original
+   * "drop = move into this folder" semantics.
+   */
+  const reorderSourceFolderId = useMemo(() => {
+    if (sort.sortBy !== 'sequence' || isFiltering || !dragState) return null;
+    const first = dragState.items[0];
+    if (!first || first.type !== 'tc' || first.parentFolderId == null) return null;
+    const allSameFolderTcs = dragState.items.every(
+      (i) => i.type === 'tc' && i.parentFolderId === first.parentFolderId,
+    );
+    return allSameFolderTcs ? first.parentFolderId : null;
+  }, [sort.sortBy, isFiltering, dragState]);
+
+  const handleRowDragOver = useCallback((tc: TestCase, edge: 'before' | 'after') => {
+    setDropTarget(null);
+    setRowDropSlot({ tcId: tc.id, edge });
+  }, []);
+
+  const handleRowDrop = useCallback(async (target: TestCase, edge: 'before' | 'after') => {
+    const items = dragState?.items ?? [];
+    setDragState(null);
+    setDropTarget(null);
+    setRowDropSlot(null);
+    if (target.folderId == null || items.length === 0) return;
+
+    const draggedIds = new Set(items.map((i) => i.id));
+    // Dropping a block onto one of its own rows is a no-op, not an error.
+    if (draggedIds.has(target.id)) return;
+
+    const tests = loadedTests.get(target.folderId) ?? [];
+    // A multi-drag inserts as one block, keeping its current relative order.
+    const block = tests.filter((t) => draggedIds.has(t.id));
+    const remaining = tests.filter((t) => !draggedIds.has(t.id));
+    let insertAt = remaining.findIndex((t) => t.id === target.id);
+    if (insertAt === -1) return;
+    if (edge === 'after') insertAt += 1;
+    const ordered = [...remaining.slice(0, insertAt), ...block, ...remaining.slice(insertAt)];
+
+    setMoveError('');
+    try {
+      await testCasesApi.reorderFolder(target.folderId, ordered.map((t) => t.id));
+    } catch (err: any) {
+      setMoveError(err?.message || 'Could not reorder the test cases.');
+      return;
+    }
+    await refreshLoadedFolders([target.folderId]);
+  }, [dragState, loadedTests, refreshLoadedFolders]);
+
   const moveItems = useCallback(async (items: SelectionInfo[], targetFolderId: number) => {
-    for (const item of items) {
+    // A folder brings its contents along, so only the top of each selected branch is moved.
+    // Without this, every descendant is reparented onto the target and the branch is flattened.
+    for (const item of collectTopLevelItems(items, folders)) {
       if (item.type === 'tc') {
         if (item.parentFolderId === targetFolderId) continue;
         await testCasesApi.update(item.id, { folderId: targetFolderId });
@@ -964,7 +1085,14 @@ export default function ProjectTree({ folders, counts: initialCounts, projectId,
     const items = dragState.items;
     setDragState(null);
     setDropTarget(null);
-    await moveItems(items, targetFolderId);
+    setMoveError('');
+    try {
+      await moveItems(items, targetFolderId);
+    } catch (err: any) {
+      // Without this the tree just silently stays put, which is indistinguishable from a no-op drop.
+      setMoveError(err?.message || 'Could not move the dragged items.');
+      return;
+    }
     setSelectedItems(new Map());
     const hasFolderMove = items.some((i) => i.type === 'folder');
     const tcSourceFolderIds = items
@@ -978,166 +1106,176 @@ export default function ProjectTree({ folders, counts: initialCounts, projectId,
     }
   }, [dragState, moveItems, onRefresh, refreshLoadedFolders]);
 
+  // Called by BulkActionBar, which owns the picker and its saving state.
   const handleMultiMove = useCallback(async (targetFolderId: number) => {
-    setMovingSaving(true);
-    try {
-      const items = [...selectedItems.values()];
-      await moveItems(items, targetFolderId);
-      setSelectedItems(new Map());
-      setMovePickerOpen(false);
-      const hasFolderMove = items.some((i) => i.type === 'folder');
-      const tcSourceFolderIds = items
-        .filter((i) => i.type === 'tc')
-        .map((i) => i.parentFolderId)
-        .filter((id): id is number => id != null);
-      if (hasFolderMove) {
-        onRefresh();
-      } else {
-        await refreshLoadedFolders([...tcSourceFolderIds, targetFolderId]);
-      }
-    } finally {
-      setMovingSaving(false);
+    const items = [...selectedItems.values()];
+    await moveItems(items, targetFolderId);
+    setSelectedItems(new Map());
+    const hasFolderMove = items.some((i) => i.type === 'folder');
+    const tcSourceFolderIds = items
+      .filter((i) => i.type === 'tc')
+      .map((i) => i.parentFolderId)
+      .filter((id): id is number => id != null);
+    if (hasFolderMove) {
+      onRefresh();
+    } else {
+      await refreshLoadedFolders([...tcSourceFolderIds, targetFolderId]);
     }
   }, [selectedItems, moveItems, onRefresh, refreshLoadedFolders]);
 
   const handleBulkDelete = useCallback(async () => {
-    setBulkDeleting(true);
-    try {
-      const deleteItems = collectBulkDeleteItems([...selectedItems.values()], folders);
-      const hasFolderDelete = deleteItems.some((i) => i.type === 'folder');
-      const tcFolderIds = deleteItems
-        .filter((i) => i.type === 'tc')
-        .map((i) => i.parentFolderId)
-        .filter((id): id is number => id != null);
-      for (const item of deleteItems) {
-        if (item.type === 'tc') {
-          await testCasesApi.delete(item.id);
-        } else {
-          await foldersApi.delete(projectId, item.id);
-        }
-      }
-      setSelectedItems(new Map());
-      setBulkDeleteConfirmOpen(false);
-      if (hasFolderDelete) {
-        onRefresh();
+    const deleteItems = collectTopLevelItems([...selectedItems.values()], folders);
+    const hasFolderDelete = deleteItems.some((i) => i.type === 'folder');
+    const tcFolderIds = deleteItems
+      .filter((i) => i.type === 'tc')
+      .map((i) => i.parentFolderId)
+      .filter((id): id is number => id != null);
+    for (const item of deleteItems) {
+      if (item.type === 'tc') {
+        await testCasesApi.delete(item.id);
       } else {
-        await refreshLoadedFolders(tcFolderIds);
+        await foldersApi.delete(projectId, item.id);
       }
-    } finally {
-      setBulkDeleting(false);
+    }
+    setSelectedItems(new Map());
+    if (hasFolderDelete) {
+      onRefresh();
+    } else {
+      await refreshLoadedFolders(tcFolderIds);
     }
   }, [selectedItems, folders, projectId, onRefresh, refreshLoadedFolders]);
 
   const handleSelectAll = useCallback(() => {
-    const visibleTcs = isSearching
-      ? (searchResults ?? [])
-      : selectedFolderId
-        ? (loadedTests.get(selectedFolderId) ?? [])
-        : [...loadedTests.values()].flat();
+    // When filtering this is now the complete result set rather than the first
+    // hundred, so "Select all shown" finally means what it says.
+    const visibleTcs = isFiltering
+      ? (filter.results ?? [])
+      : [...loadedTests.values()].flat();
+
+    // "Shown" is meant literally: every folder currently rendered, and no fetch
+    // for folders that are not. While filtering that is the folders holding a
+    // match; otherwise the whole tree.
+    const visibleFolders: Folder[] = [];
+    const walk = (folder: Folder) => {
+      if (isFiltering && !folderHasVisibleContent(folder, tcMap)) return;
+      visibleFolders.push(folder);
+      (folder.children ?? []).forEach(walk);
+    };
+    folders.forEach(walk);
+
     setSelectedItems((prev) => {
       const next = new Map(prev);
+      for (const folder of visibleFolders) {
+        next.set(`folder-${folder.id}`, {
+          type: 'folder',
+          id: folder.id,
+          parentFolderId: folder.parentId ?? null,
+        });
+      }
       for (const tc of visibleTcs) {
         next.set(`tc-${tc.id}`, { type: 'tc', id: tc.id, parentFolderId: tc.folderId });
       }
       return next;
     });
-  }, [isSearching, searchResults, selectedFolderId, loadedTests]);
+  }, [isFiltering, filter.results, loadedTests, folders, tcMap]);
 
   const selectedTcItems = [...selectedItems.values()].filter((item) => item.type === 'tc');
+
+  // Report the selection upward as full objects. Selected test cases are always
+  // resolvable here: selection starts from a rendered row, runs through
+  // fetch-on-select, or comes from filter results — all of which land in tcMap.
+  useEffect(() => {
+    if (!onSelectedTestCasesChanged) return;
+    const byId = new Map<number, TestCase>();
+    for (const tests of tcMap.values()) {
+      for (const tc of tests) byId.set(tc.id, tc);
+    }
+    onSelectedTestCasesChanged(
+      [...selectedItems.values()]
+        .filter((item) => item.type === 'tc')
+        .map((item) => byId.get(item.id))
+        .filter((tc): tc is TestCase => tc !== undefined),
+    );
+  }, [selectedItems, tcMap, onSelectedTestCasesChanged]);
   const tcIds = new Set(selectedTcItems.map((item) => item.id));
+  const selectedFolderCount = selectedItems.size - selectedTcItems.length;
+
+  /**
+   * Folders holding a selection without being fully selected themselves.
+   *
+   * Walking descendants per node would be O(n²); marking each selected item's
+   * ancestors is O(selected × depth) and gives the same answer.
+   */
+  const partialFolderIds = useMemo(() => {
+    const partial = new Set<number>();
+    for (const item of selectedItems.values()) {
+      const from = item.type === 'folder' ? item.parentFolderId : item.parentFolderId;
+      for (const ancestorId of ancestorChain(folders, from)) {
+        partial.add(ancestorId);
+      }
+    }
+    // A folder that is fully selected shows a tick, not a dash.
+    for (const item of selectedItems.values()) {
+      if (item.type === 'folder') partial.delete(item.id);
+    }
+    return partial;
+  }, [selectedItems, folders]);
 
   return (
-    <div className="flex flex-col">
-      {/* Tree header */}
-      <div className="flex items-center justify-between px-2 py-1.5 mb-1 border-b border-[var(--border)]">
-        {selectedFolder ? (
-          <div className="flex items-center gap-2 text-sm">
-            <button
-              onClick={() => setSelectedFolderId(null)}
-              className="flex items-center gap-1 font-medium text-[var(--accent)] hover:text-[var(--destructive)]"
-            >
-              <ChevronLeft className="size-3.5" />
-              All
-            </button>
-            <span className="text-[var(--muted-foreground)]">/</span>
-            <span className="text-[var(--foreground)] font-medium">{selectedFolder.name}</span>
-            <span className="text-[var(--muted-foreground)] text-xs">
-              ({selectedTests.length} test{selectedTests.length !== 1 ? 's' : ''})
-            </span>
-          </div>
-        ) : (
-          <span className="text-[var(--caption)] font-semibold text-[var(--ink)]">Folders</span>
-        )}
-
-        <div className="flex items-center gap-3">
-          <Button
-            onClick={() => setCreatingRoot(true)}
-            variant="subtle"
-            size="xs"
-            className="text-[var(--accent)] hover:text-[var(--destructive)]"
-          >
-            <FolderPlus className="size-3.5" />
-            New Folder
-          </Button>
-          <Button
-            onClick={() => setGenerateOpen(true)}
-            variant="subtle"
-            size="xs"
-            className="text-[var(--accent)] hover:text-[var(--destructive)]"
-          >
-            <Sparkles className="size-3.5" />
-            Generate
-          </Button>
+    <div className="flex flex-col gap-6">
+      {/* ── Search & Filter ─────────────────────────────────────────────── */}
+      <div className="bg-[var(--card)] rounded-lg border border-[var(--border)]">
+        <div className="flex items-center px-2 py-1.5 border-b border-[var(--border)]">
+          <span className="text-[var(--caption)] font-semibold text-[var(--ink)]">Search &amp; Filter</span>
         </div>
+        <TestCaseFilterPanel
+          projectId={projectId}
+          draft={filter.draft}
+          onDraftChange={filter.setDraft}
+          onApply={filter.apply}
+          onClear={filter.clear}
+          isApplied={isFiltering}
+          loading={filter.loading}
+        />
       </div>
 
-      {/* Search input */}
-      <div className="px-2 py-1.5 border-b border-[var(--border)]">
-        <div className="relative">
-          <svg className="absolute left-2 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-[var(--muted-foreground)] pointer-events-none" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
-          </svg>
-          <input
-            type="text"
-            placeholder="Search test cases…"
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            className="w-full pl-7 pr-7 py-1 text-sm bg-[var(--surface-200)] border border-[var(--border)] rounded-md text-[var(--foreground)] placeholder:text-[var(--muted-foreground)] focus:outline-none focus:ring-1 focus:ring-[var(--accent)] focus:border-[var(--accent)]"
-          />
-          {searchQuery && (
-            <button
-              type="button"
-              onClick={() => setSearchQuery('')}
-              className="absolute right-2 top-1/2 -translate-y-1/2 text-[var(--muted-foreground)] hover:text-[var(--foreground)]"
-            >
-              <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
-              </svg>
-            </button>
+      {/* ── Test Cases ──────────────────────────────────────────────────── */}
+      <div className="bg-[var(--card)] rounded-lg border border-[var(--border)] p-3 min-h-48 flex flex-col">
+        {/* Title plus whatever the current filter has to say about the list below it. */}
+        <div className="flex items-center gap-2 px-2 py-1.5 mb-1 border-b border-[var(--border)]">
+          <span className="text-[var(--caption)] font-semibold text-[var(--ink)]">Test Cases</span>
+
+          <div className="ml-auto order-last shrink-0">
+            <TestCaseSortControl value={sort} onChange={setSort} />
+          </div>
+
+          {filter.loading && (
+            <span className="flex items-center gap-1.5 text-xs text-[var(--muted-foreground)]">
+              <Spinner className="w-3 h-3" />
+              {filter.total > 0 ? `Loading ${filter.loadedCount} of ${filter.total}…` : 'Searching…'}
+            </span>
+          )}
+
+          {!filter.loading && filter.error && (
+            <span className="text-xs text-[var(--destructive)]">{filter.error}</span>
+          )}
+
+          {!filter.loading && !filter.error && isFiltering && (
+            <span className="text-xs text-[var(--muted-foreground)]">
+              · {renderedCount} result{renderedCount === 1 ? '' : 's'}
+              {/* Search is project-wide but this tree is scoped to one suite, so
+                  matches elsewhere have no node to render under. Say so rather
+                  than letting the count disagree with what is on screen. */}
+              {filter.total > renderedCount && (
+                <> in this suite · {filter.total - renderedCount} in other suites</>
+              )}
+              {filter.capped && <> — showing the first {filter.loadedCount}; add a filter to narrow this</>}
+            </span>
           )}
         </div>
-        {isSearching && searchLoading && (
-          <p className="mt-1 text-xs text-[var(--muted-foreground)]">Searching…</p>
-        )}
-        {isSearching && !searchLoading && searchTruncated && (
-          <p className="mt-1 text-xs text-[var(--muted-foreground)]">Showing first 100 matches — refine your search.</p>
-        )}
-      </div>
-
-      {/* Root folder creation form */}
-      {creatingRoot && (
-        <div className="px-2 py-2 mb-1 border-b border-[var(--border)]">
-          <FolderForm
-            projectId={projectId}
-            testSuiteId={testSuiteId}
-            onSuccess={() => { onRefresh(); setCreatingRoot(false); }}
-            onCancel={() => setCreatingRoot(false)}
-          />
-        </div>
-      )}
 
       {/* Empty state */}
-      {folders.length === 0 && !creatingRoot && (
+      {folders.length === 0 && (
         <div className="flex flex-col items-center justify-center py-12 text-center">
           <svg
             className="w-10 h-10 mb-3 text-[var(--muted-foreground)]/20"
@@ -1153,7 +1291,17 @@ export default function ProjectTree({ folders, counts: initialCounts, projectId,
             />
           </svg>
           <p className="text-sm text-[var(--foreground)]">No folders yet</p>
-          <p className="text-xs text-[var(--muted-foreground)] mt-1">Click "New Folder" above to get started</p>
+          <p className="text-xs text-[var(--muted-foreground)] mt-1">Use "Add Root Directory" in the sidebar to get started</p>
+        </div>
+      )}
+
+      {/* Move failure — a silently stale tree is indistinguishable from a rejected drop */}
+      {moveError && (
+        <div className="flex items-center gap-2 px-2 py-1.5 text-xs text-[var(--destructive)]">
+          {moveError}
+          <button type="button" className="underline" onClick={() => setMoveError('')}>
+            Dismiss
+          </button>
         </div>
       )}
 
@@ -1167,100 +1315,40 @@ export default function ProjectTree({ folders, counts: initialCounts, projectId,
           loadingFolderIds={loadingFolderIds}
           failedFolderIds={failedFolderIds}
           loadFolder={loadFolder}
-          projectId={projectId}
           depth={0}
-          selectedFolderId={selectedFolderId}
-          onSelectFolder={setSelectedFolderId}
           onRefresh={onRefresh}
-          onMutated={(folderIds) => { void refreshLoadedFolders(folderIds); }}
           dragState={dragState}
           dropTarget={dropTarget}
           onDragStart={handleDragStart}
           onDragEnd={handleDragEnd}
           onDragOver={handleDragOver}
           onDrop={handleDrop}
+          reorderSourceFolderId={reorderSourceFolderId}
+          rowDropSlot={rowDropSlot}
+          onRowDragOver={handleRowDragOver}
+          onRowDrop={handleRowDrop}
           selectedItems={selectedItems}
+          partialFolderIds={partialFolderIds}
           onToggleSelect={handleToggleSelect}
           onImportComplete={setImportSummary}
-          isSearching={isSearching}
+          isFiltering={isFiltering}
         />
       ))}
 
-      {/* Selection bar */}
-      {selectedItems.size > 0 && selectedTcItems.length === 0 && (
-        <div className="sticky bottom-0 z-20 flex items-center gap-3 px-3 py-2 bg-[var(--surface-300)]/85 backdrop-blur-sm border-t border-[var(--border-medium)] rounded-b-lg mt-1 shadow-[0_-8px_20px_rgba(0,0,0,0.08)]">
-          <span className="text-sm font-medium text-[var(--accent)] flex-1">
-            {selectedItems.size} item{selectedItems.size !== 1 ? 's' : ''} selected
-          </span>
-          <Button
-            size="xs"
-            variant="default"
-            onClick={() => setMovePickerOpen(true)}
-          >
-            <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 7h12m0 0l-4-4m4 4l-4 4m0 6H4m0 0l4 4m-4-4l4-4" />
-            </svg>
-            Move to…
-          </Button>
-          <Button
-            size="xs"
-            variant="destructive"
-            onClick={() => setBulkDeleteConfirmOpen(true)}
-          >
-            <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
-              <path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/><line x1="10" x2="10" y1="11" y2="17"/><line x1="14" x2="14" y1="11" y2="17"/>
-            </svg>
-            Delete
-          </Button>
-          <button
-            type="button"
-            onClick={() => setSelectedItems(new Map())}
-            className="text-xs text-[var(--accent)] hover:text-[var(--destructive)]"
-          >
-            Clear
-          </button>
-        </div>
-      )}
-
-      {selectedTcItems.length > 0 && (
-        <BulkActionBar
-          selectedIds={tcIds}
-          onClear={() => setSelectedItems(new Map())}
-          onSelectAll={handleSelectAll}
-          onRefresh={() => { void refreshLoadedFolders(); }}
-          projectId={projectId}
-        />
-      )}
-
-      <ConfirmDialog
-        open={bulkDeleteConfirmOpen}
-        title={`Delete ${selectedItems.size} item${selectedItems.size !== 1 ? 's' : ''}?`}
-        description="Selected items will be permanently deleted. This action cannot be undone."
-        loading={bulkDeleting}
-        onConfirm={handleBulkDelete}
-        onCancel={() => setBulkDeleteConfirmOpen(false)}
-      />
-
-      <Modal
-        open={movePickerOpen}
-        onClose={() => setMovePickerOpen(false)}
-        title={`Move ${selectedItems.size} item${selectedItems.size !== 1 ? 's' : ''} to…`}
-      >
-        {movePickerOpen && (
-          <FolderPicker
-            projectId={projectId}
-            saving={movingSaving}
-            onConfirm={handleMultiMove}
-            onCancel={() => setMovePickerOpen(false)}
-          />
-        )}
-      </Modal>
-
-      <GenerateFromJiraModal
-        open={generateOpen}
-        onClose={() => { setGenerateOpen(false); onRefresh(); }}
+      {/* One bar for both kinds of selection — it reports each separately and
+          delegates move/delete here, since folder operations cascade server-side
+          and must be reduced to branch roots first. */}
+      <BulkActionBar
+        selectedIds={tcIds}
+        folderCount={selectedFolderCount}
+        onClear={() => setSelectedItems(new Map())}
+        onSelectAll={handleSelectAll}
+        onRefresh={() => { void refreshLoadedFolders(); }}
+        onBulkMove={handleMultiMove}
+        onBulkDelete={handleBulkDelete}
         projectId={projectId}
       />
+      </div>
 
       <Modal
         open={importSummary !== null}
@@ -1310,6 +1398,25 @@ function folderHasVisibleContent(folder: Folder, tcMap: Map<number, TestCase[]>)
   return (folder.children ?? []).some((child) => folderHasVisibleContent(child, tcMap));
 }
 
+/** Results this tree can actually render — the suite's folders only. */
+function countVisibleTests(folder: Folder, tcMap: Map<number, TestCase[]>): number {
+  const own = (tcMap.get(folder.id) ?? []).length;
+  return (folder.children ?? []).reduce((sum, child) => sum + countVisibleTests(child, tcMap), own);
+}
+
+/**
+ * The same roll-up over the direct-count map rather than loaded test cases, so a
+ * collapsed branch still reports what is inside it.
+ *
+ * `rollUpFolderCounts` in `@/lib/folder-counts` does this for a whole tree; here
+ * only one branch is ever asked about, and doing it per node keeps the count in
+ * step with the folder object this row was handed.
+ */
+function rollUpDirectCounts(folder: Folder, counts: Record<number, number>): number {
+  const own = counts[folder.id] ?? 0;
+  return (folder.children ?? []).reduce((sum, child) => sum + rollUpDirectCounts(child, counts), own);
+}
+
 function findFolder(folders: Folder[], id: number): Folder | null {
   for (const f of folders) {
     if (f.id === id) return f;
@@ -1336,7 +1443,31 @@ function collectFolderBranchSelections(folder: Folder, tcMap: Map<number, TestCa
   return items;
 }
 
-function collectBulkDeleteItems(items: SelectionInfo[], folders: Folder[]): SelectionInfo[] {
+/**
+ * Reduce a cascaded selection to the items that actually need an operation applied.
+ *
+ * Selecting a folder cascades to its whole branch, but folders carry their contents with them:
+ * deleting or moving the branch root already covers every descendant. Acting on the descendants
+ * too is at best redundant and at worst destructive — for a move it reparents each child onto the
+ * target, flattening the tree.
+ */
+/** Every folder id at or above `folderId`, nearest first. */
+function ancestorChain(folders: Folder[], folderId: number | null): number[] {
+  const chain: number[] = [];
+  let current = folderId != null ? findFolder(folders, folderId) : null;
+  while (current) {
+    chain.push(current.id);
+    current = current.parentId != null ? findFolder(folders, current.parentId) : null;
+  }
+  return chain;
+}
+
+/** Every folder id in this branch, the root itself included. */
+function collectBranchFolderIds(folder: Folder): number[] {
+  return [folder.id, ...(folder.children ?? []).flatMap(collectBranchFolderIds)];
+}
+
+function collectTopLevelItems(items: SelectionInfo[], folders: Folder[]): SelectionInfo[] {
   const selectedFolderIds = new Set(items.filter((item) => item.type === 'folder').map((item) => item.id));
   const topLevelFolderIds = new Set<number>();
 
@@ -1346,21 +1477,21 @@ function collectBulkDeleteItems(items: SelectionInfo[], folders: Folder[]): Sele
     }
   }
 
-  const deleteItems: SelectionInfo[] = [];
+  const topLevelItems: SelectionInfo[] = [];
   for (const item of items) {
     if (item.type === 'folder') {
       if (topLevelFolderIds.has(item.id)) {
-        deleteItems.push(item);
+        topLevelItems.push(item);
       }
       continue;
     }
 
     if (!isFolderCoveredBySelection(folders, item.parentFolderId, topLevelFolderIds)) {
-      deleteItems.push(item);
+      topLevelItems.push(item);
     }
   }
 
-  return deleteItems;
+  return topLevelItems;
 }
 
 function folderHasSelectedAncestor(folders: Folder[], folderId: number, selectedFolderIds: Set<number>): boolean {

@@ -11,11 +11,31 @@ import { Folder } from '../folders/folder.entity';
 import { Project } from '../projects/project.entity';
 import { User } from '../users/user.entity';
 import { AuditLogService } from '../audit-log/audit-log.service';
+import { FUZZY_THRESHOLD } from './test-case-search.sql';
 
 const FIXED_DATE = new Date('2026-01-01T00:00:00.000Z');
 
 const mockTc = (overrides: Partial<TestCase> = {}): TestCase =>
   ({ id: 1, title: 'Test Case', content: 'Given I am a user', refId: 'TC-1', status: 'draft', priority: 'medium', isEmbedded: false, folderId: 1, projectId: 10, tags: [], metadata: [], createdAt: FIXED_DATE, updatedAt: FIXED_DATE, ...overrides } as TestCase);
+
+/** One row of the phase-1 ranking query. */
+const rankedRow = (overrides: Record<string, unknown> = {}) => ({
+  id: 1,
+  m_title: false,
+  m_content: false,
+  m_ref: false,
+  m_folder: false,
+  matched_tags: [],
+  score: 0,
+  ...overrides,
+});
+
+/** The SQL of the last ranking query (index 1 is the page query, 0 the count). */
+const sqlOf = (ds: { query: { mock: { calls: unknown[][] } } }): string =>
+  ds.query.mock.calls.map((c) => String(c[0])).join('\n');
+
+const paramsOf = (ds: { query: { mock: { calls: unknown[][] } } }): unknown[] =>
+  ds.query.mock.calls.flatMap((c) => (c[1] as unknown[]) ?? []);
 
 const mockUser = (isSuperAdmin = false): User =>
   ({ id: 5, email: 't@t.com', name: 'T', auth0Sub: 'auth0|1', isSuperAdmin, picture: null, jiraToken: null, jiraBaseUrl: null, confluenceToken: null, confluenceBaseUrl: null, confluenceEmail: null, createdAt: new Date(), updatedAt: new Date(), projectMembers: [] } as User);
@@ -36,6 +56,7 @@ const makeRepo = () => ({
   findOne: vi.fn(),
   save: vi.fn(),
   remove: vi.fn(),
+  delete: vi.fn().mockResolvedValue({ affected: 1 }),
   create: vi.fn((d) => d),
   findByIds: vi.fn(),
   createQueryBuilder: vi.fn(() => ({ ...sharedQueryBuilder })),
@@ -47,12 +68,12 @@ describe('TestCasesService', () => {
   let metaRepo: ReturnType<typeof makeRepo>;
   let tagRepo: ReturnType<typeof makeRepo>;
   let folderRepo: ReturnType<typeof makeRepo>;
-  let dataSource: { transaction: vi.Mock; getRepository: vi.Mock };
+  let dataSource: { transaction: vi.Mock; getRepository: vi.Mock; query: vi.Mock };
   let cache: { get: vi.Mock; set: vi.Mock; del: vi.Mock };
   let embeddingService: { scheduleEmbed: vi.Mock; isEnabled: vi.Mock };
   let semanticSearchService: { isEnabled: vi.Mock };
   let auditLog: { log: vi.Mock };
-  let entityManager: { create: vi.Mock; save: vi.Mock; findOne: vi.Mock; find: vi.Mock; update: vi.Mock };
+  let entityManager: { create: vi.Mock; save: vi.Mock; findOne: vi.Mock; find: vi.Mock; update: vi.Mock; query: vi.Mock };
 
   beforeEach(async () => {
     repo = makeRepo();
@@ -71,10 +92,14 @@ describe('TestCasesService', () => {
       findOne: vi.fn(),
       find: vi.fn().mockResolvedValue([]),
       update: vi.fn().mockResolvedValue({ affected: 1 }),
+      // nextSequence (MAX+1) and the reorder UPDATE both run raw SQL in-transaction.
+      query: vi.fn(async (sql: string) => (/MAX\("sequence"\)/.test(sql) ? [{ max: null }] : [])),
     };
     dataSource = {
       transaction: vi.fn(async (cb) => cb(entityManager)),
       getRepository: vi.fn().mockReturnValue({ find: vi.fn().mockResolvedValue([]) }),
+      // search() runs raw SQL: the count query first, then the ranking page.
+      query: vi.fn(async (sql: string) => (/COUNT\(\*\)/.test(sql) ? [{ total: 0 }] : [])),
     };
     embeddingService = { scheduleEmbed: vi.fn(), isEnabled: vi.fn().mockReturnValue(false) };
     semanticSearchService = { isEnabled: vi.fn().mockReturnValue(false) };
@@ -114,6 +139,103 @@ describe('TestCasesService', () => {
     });
   });
 
+  describe('findTitleConflicts()', () => {
+    // `any` because this builder exposes a different subset of the QueryBuilder
+    // surface than the shared search-oriented mock above.
+    const makeQb = (rows: Partial<TestCase>[] = []): any => ({
+      select: vi.fn().mockReturnThis(),
+      where: vi.fn().mockReturnThis(),
+      andWhere: vi.fn().mockReturnThis(),
+      orderBy: vi.fn().mockReturnThis(),
+      limit: vi.fn().mockReturnThis(),
+      getMany: vi.fn().mockResolvedValue(rows),
+    });
+
+    /** Every andWhere clause, joined, so assertions don't depend on call order. */
+    const clausesOf = (qb: any) =>
+      qb.andWhere.mock.calls.map((c: unknown[]) => String(c[0])).join(' | ');
+
+    const bindingsOf = (qb: any) =>
+      Object.assign({}, ...qb.andWhere.mock.calls.map((c: unknown[]) => c[1] ?? {}));
+
+    it('matches ignoring case and surrounding whitespace', async () => {
+      const qb = makeQb([{ id: 7, refId: 'PAY-42', title: 'Login works' } as TestCase]);
+      repo.createQueryBuilder.mockReturnValue(qb);
+
+      const result = await service.findTitleConflicts(10, '  LOGIN Works  ');
+
+      expect(result).toEqual([{ id: 7, refId: 'PAY-42', title: 'Login works' }]);
+      expect(clausesOf(qb)).toContain('LOWER(BTRIM(tc."title")) = LOWER(BTRIM(:title))');
+      // Trimmed before binding, so trailing spaces can't defeat the comparison.
+      expect(bindingsOf(qb).title).toBe('LOGIN Works');
+    });
+
+    it('scopes the lookup to one project', async () => {
+      const qb = makeQb();
+      repo.createQueryBuilder.mockReturnValue(qb);
+
+      await service.findTitleConflicts(10, 'Login works');
+
+      expect(qb.where).toHaveBeenCalledWith('tc."projectId" = :projectId', { projectId: 10 });
+    });
+
+    it('excludes the test case being renamed', async () => {
+      const qb = makeQb();
+      repo.createQueryBuilder.mockReturnValue(qb);
+
+      await service.findTitleConflicts(10, 'Login works', 7);
+
+      expect(clausesOf(qb)).toContain('tc."id" != :excludeId');
+      expect(bindingsOf(qb).excludeId).toBe(7);
+    });
+
+    it('does not add an exclusion when creating', async () => {
+      const qb = makeQb();
+      repo.createQueryBuilder.mockReturnValue(qb);
+
+      await service.findTitleConflicts(10, 'Login works');
+
+      expect(clausesOf(qb)).not.toContain('excludeId');
+    });
+
+    it('excludes embedded scenarios', async () => {
+      const qb = makeQb();
+      repo.createQueryBuilder.mockReturnValue(qb);
+
+      await service.findTitleConflicts(10, 'Login works');
+
+      expect(clausesOf(qb)).toContain('tc."isEmbedded" = false');
+    });
+
+    it('short-circuits a blank title without querying', async () => {
+      repo.createQueryBuilder.mockClear();
+
+      await expect(service.findTitleConflicts(10, '   ')).resolves.toEqual([]);
+      expect(repo.createQueryBuilder).not.toHaveBeenCalled();
+    });
+
+    it('reports a null refId rather than dropping the conflict', async () => {
+      const qb = makeQb([{ id: 7, refId: null, title: 'Login works' } as unknown as TestCase]);
+      repo.createQueryBuilder.mockReturnValue(qb);
+
+      const result = await service.findTitleConflicts(10, 'Login works');
+
+      expect(result).toEqual([{ id: 7, refId: null, title: 'Login works' }]);
+    });
+
+    it('never consults or writes the list cache', async () => {
+      const qb = makeQb();
+      repo.createQueryBuilder.mockReturnValue(qb);
+      cache.get.mockClear();
+      cache.set.mockClear();
+
+      await service.findTitleConflicts(10, 'Login works');
+
+      expect(cache.get).not.toHaveBeenCalled();
+      expect(cache.set).not.toHaveBeenCalled();
+    });
+  });
+
   describe('search() — project-scoped', () => {
     it('returns cached results on cache hit', async () => {
       const cached = { data: [mockTc()], meta: { page: 1, limit: 20, total: 1, pages: 1 } } as any;
@@ -131,8 +253,10 @@ describe('TestCasesService', () => {
     it('queries DB and caches on cache miss', async () => {
       // Return null for all cache keys so the service falls through to DB
       cache.get.mockResolvedValue(null);
-      const qb = repo.createQueryBuilder();
-      qb.getManyAndCount.mockResolvedValue([[mockTc()], 1]);
+      dataSource.query.mockImplementation(async (sql: string) =>
+        /COUNT\(\*\)/.test(sql) ? [{ total: 1 }] : [rankedRow()],
+      );
+      repo.find.mockResolvedValue([mockTc()]);
 
       const result = await service.search({ projectId: 10 }, null) as any;
 
@@ -142,33 +266,224 @@ describe('TestCasesService', () => {
 
     it('applies folderId filter', async () => {
       cache.get.mockResolvedValue(null);
-      const qb = repo.createQueryBuilder();
-      qb.getManyAndCount.mockResolvedValue([[], 0]);
 
       await service.search({ projectId: 10, folderId: 5 }, null);
 
-      expect(qb.andWhere).toHaveBeenCalled();
+      expect(sqlOf(dataSource)).toContain('tc."folderId" =');
+    });
+
+    it.each([
+      ['status', 'tc."status" = ANY('],
+      ['priority', 'tc."priority" = ANY('],
+      ['automationTestCoverage', 'tc."automationTestCoverage" = ANY('],
+    ] as const)('filters %s against every selected value', async (field, fragment) => {
+      cache.get.mockResolvedValue(null);
+
+      await service.search({ projectId: 10, [field]: ['a', 'b'] } as any, null);
+
+      expect(sqlOf(dataSource)).toContain(fragment);
+      expect(paramsOf(dataSource)).toContainEqual(['a', 'b']);
+    });
+
+    it('omits an empty filter group rather than matching nothing', async () => {
+      cache.get.mockResolvedValue(null);
+
+      await service.search({ projectId: 10, status: [], priority: [] }, null);
+
+      const sql = sqlOf(dataSource);
+      expect(sql).not.toContain('tc."status" =');
+      expect(sql).not.toContain('tc."priority" =');
+    });
+
+    it('caches the same filter values under one key regardless of order', async () => {
+      cache.get.mockResolvedValue(null);
+
+      await service.search({ projectId: 10, status: ['active', 'draft'] }, null);
+      const first = cache.set.mock.calls[cache.set.mock.calls.length - 1][0];
+
+      await service.search({ projectId: 10, status: ['draft', 'active'] }, null);
+      const second = cache.set.mock.calls[cache.set.mock.calls.length - 1][0];
+
+      expect(first).toBe(second);
+    });
+
+    it('caches different filter values under different keys', async () => {
+      cache.get.mockResolvedValue(null);
+
+      await service.search({ projectId: 10, status: ['active'] }, null);
+      const active = cache.set.mock.calls[cache.set.mock.calls.length - 1][0];
+
+      // Sharing a key here would serve one filter's page for another's request.
+      await service.search({ projectId: 10, status: ['draft'] }, null);
+      const draft = cache.set.mock.calls[cache.set.mock.calls.length - 1][0];
+
+      await service.search({ projectId: 10, automationTestCoverage: ['auto'] }, null);
+      const coverage = cache.set.mock.calls[cache.set.mock.calls.length - 1][0];
+
+      expect(new Set([active, draft, coverage]).size).toBe(3);
+    });
+
+    it('caches each sort order under its own key', async () => {
+      cache.get.mockResolvedValue(null);
+
+      await service.search({ projectId: 10, sortBy: 'title' } as any, null);
+      const byTitle = cache.set.mock.calls[cache.set.mock.calls.length - 1][0];
+
+      // Sharing a key would serve a title-sorted page for a priority-sorted request.
+      await service.search({ projectId: 10, sortBy: 'priority' } as any, null);
+      const byPriority = cache.set.mock.calls[cache.set.mock.calls.length - 1][0];
+
+      await service.search({ projectId: 10, sortBy: 'priority', sortDir: 'desc' } as any, null);
+      const byPriorityDesc = cache.set.mock.calls[cache.set.mock.calls.length - 1][0];
+
+      expect(new Set([byTitle, byPriority, byPriorityDesc]).size).toBe(3);
     });
 
     it('applies exact tcRef filter', async () => {
       cache.get.mockResolvedValue(null);
-      const qb = repo.createQueryBuilder();
-      qb.getManyAndCount.mockResolvedValue([[], 0]);
 
       await service.search({ projectId: 10, tcRef: 'MM-47' }, null);
 
-      expect(qb.andWhere).toHaveBeenCalledWith('tc.refId = :tcRef', { tcRef: 'MM-47' });
+      expect(sqlOf(dataSource)).toContain('tc."refId" =');
+      expect(paramsOf(dataSource)).toContain('MM-47');
     });
 
     it('includes tcRef in project cache key', async () => {
       cache.get.mockResolvedValue(null);
-      const qb = repo.createQueryBuilder();
-      qb.getManyAndCount.mockResolvedValue([[], 0]);
 
       await service.search({ projectId: 10, tcRef: 'MM-47' }, null);
 
       const cacheGetCalls = cache.get.mock.calls.map((call) => String(call[0]));
       expect(cacheGetCalls.some((key) => key.includes(':rMM-47:'))).toBe(true);
+    });
+
+    it('matches case-insensitively with ILIKE, not LIKE', async () => {
+      cache.get.mockResolvedValue(null);
+
+      await service.search({ projectId: 10, q: 'Login' }, null);
+
+      const sql = sqlOf(dataSource);
+      expect(sql).toContain('ILIKE');
+      expect(sql).not.toMatch(/[^I]LIKE/);
+      expect(paramsOf(dataSource)).toContain('%Login%');
+    });
+
+    it('matches tag names from the free-text query', async () => {
+      cache.get.mockResolvedValue(null);
+
+      await service.search({ projectId: 10, q: 'smoke' }, null);
+
+      const sql = sqlOf(dataSource);
+      expect(sql).toContain('"test_case_tags"');
+      expect(sql).toContain('t."name" ILIKE');
+    });
+
+    it('adds a fuzzy word_similarity clause so typos still match', async () => {
+      cache.get.mockResolvedValue(null);
+
+      await service.search({ projectId: 10, q: 'lgoin' }, null);
+
+      const sql = sqlOf(dataSource);
+      expect(sql).toContain('word_similarity');
+      expect(paramsOf(dataSource)).toContain(FUZZY_THRESHOLD);
+    });
+
+    it('filters tags case-insensitively via EXISTS, not a selected join', async () => {
+      cache.get.mockResolvedValue(null);
+
+      await service.search({ projectId: 10, tags: ['SMOKE'] }, null);
+
+      const sql = sqlOf(dataSource);
+      expect(sql).toContain('LOWER(ft."name") = ANY');
+      // Lower-cased before binding, so 'SMOKE' matches a tag stored as 'smoke'
+      expect(paramsOf(dataSource)).toContainEqual(['smoke']);
+    });
+
+    it('quotes testCaseId in the metadata subquery', async () => {
+      // Regression: the unquoted identifier folded to `testcaseid` and every
+      // metadata-filtered search failed with "column does not exist".
+      cache.get.mockResolvedValue(null);
+
+      await service.search({ projectId: 10, metadata: [{ key: 'env', value: 'prod' }] }, null);
+
+      const sql = sqlOf(dataSource);
+      expect(sql).toContain('fm."testCaseId"');
+      expect(sql).not.toMatch(/fm\.testCaseId[^"]/);
+    });
+
+    it('returns every tag on a hit, not just the filtered one', async () => {
+      // Regression: filtering on the same alias that hydrated tc.tags used to
+      // truncate the collection to the matched tag.
+      cache.get.mockResolvedValue(null);
+      const allTags = [{ id: 1, name: 'smoke' }, { id: 2, name: 'regression' }, { id: 3, name: 'p1' }];
+      dataSource.query.mockImplementation(async (sql: string) =>
+        /COUNT\(\*\)/.test(sql) ? [{ total: 1 }] : [rankedRow({ matched_tags: ['smoke'] })],
+      );
+      repo.find.mockResolvedValue([mockTc({ tags: allTags as any })]);
+
+      const result = await service.search({ projectId: 10, q: 'smoke', tags: ['smoke'] }, null) as any;
+
+      expect(result.data[0].tags).toHaveLength(3);
+      expect(result.data[0].match.tags).toEqual(['smoke']);
+      expect(result.data[0].match.fields).toContain('tag');
+    });
+
+    it('reports which fields matched and includes a content snippet', async () => {
+      cache.get.mockResolvedValue(null);
+      dataSource.query.mockImplementation(async (sql: string) =>
+        /COUNT\(\*\)/.test(sql)
+          ? [{ total: 1 }]
+          : [rankedRow({ m_title: true, m_content: true, score: 1 })],
+      );
+      repo.find.mockResolvedValue([
+        mockTc({ content: 'Given the user opens the login page and waits' }),
+      ]);
+
+      const result = await service.search({ projectId: 10, q: 'login' }, null) as any;
+
+      expect(result.data[0].match.fields).toEqual(['title', 'content']);
+      expect(result.data[0].match.snippet).toContain('login');
+      expect(result.data[0].match.score).toBe(1);
+    });
+
+    it('searches on filters alone when no query is given', async () => {
+      cache.get.mockResolvedValue(null);
+
+      await service.search({ projectId: 10, tags: ['smoke'] }, null);
+
+      const sql = sqlOf(dataSource);
+      expect(sql).toContain('LOWER(ft."name") = ANY');
+      // No query means no match clause and no fuzzy scoring
+      expect(sql).not.toContain('word_similarity');
+    });
+
+    it('attaches no match explanation to a filter-only search', async () => {
+      // An empty `fields` list is how the UI recognises a fuzzy hit, so a
+      // query-less search must omit `match` rather than report zero fields.
+      cache.get.mockResolvedValue(null);
+      dataSource.query.mockImplementation(async (sql: string) =>
+        /COUNT\(\*\)/.test(sql) ? [{ total: 1 }] : [rankedRow()],
+      );
+      repo.find.mockResolvedValue([mockTc()]);
+
+      const result = await service.search({ projectId: 10, tags: ['smoke'] }, null) as any;
+
+      expect(result.data[0].match).toBeUndefined();
+    });
+
+    it('preserves the relevance order returned by the ranking query', async () => {
+      cache.get.mockResolvedValue(null);
+      dataSource.query.mockImplementation(async (sql: string) =>
+        /COUNT\(\*\)/.test(sql)
+          ? [{ total: 3 }]
+          : [rankedRow({ id: 3 }), rankedRow({ id: 1 }), rankedRow({ id: 2 })],
+      );
+      // repo.find returns rows in arbitrary (id) order
+      repo.find.mockResolvedValue([mockTc({ id: 1 }), mockTc({ id: 2 }), mockTc({ id: 3 })]);
+
+      const result = await service.search({ projectId: 10, q: 'x' }, null) as any;
+
+      expect(result.data.map((d: any) => d.id)).toEqual([3, 1, 2]);
     });
   });
 
@@ -183,12 +498,103 @@ describe('TestCasesService', () => {
 
     it('allows super-admin to search globally', async () => {
       cache.get.mockResolvedValue(null);
-      const qb = repo.createQueryBuilder();
-      qb.getManyAndCount.mockResolvedValue([[mockTc()], 1]);
+      dataSource.query.mockImplementation(async (sql: string) =>
+        /COUNT\(\*\)/.test(sql) ? [{ total: 1 }] : [rankedRow()],
+      );
+      repo.find.mockResolvedValue([mockTc()]);
 
       const result = await service.search({ q: 'test' }, mockUser(true)) as any;
 
       expect(result.data).toHaveLength(1);
+      // No membership predicate for a super admin
+      expect(sqlOf(dataSource)).not.toContain('= ANY($');
+    });
+
+    it('scopes a non-super-admin to their member projects', async () => {
+      cache.get.mockResolvedValue(null);
+      dataSource.getRepository.mockReturnValue({
+        find: vi.fn().mockResolvedValue([{ projectId: 4 }, { projectId: 9 }]),
+      });
+
+      await service.search({ q: 'test' }, mockUser(false));
+
+      expect(sqlOf(dataSource)).toContain('tc."projectId" = ANY(');
+      expect(paramsOf(dataSource)).toContainEqual([4, 9]);
+    });
+  });
+
+  describe('getProjectMetadataKeys()', () => {
+    it('groups values under their key', async () => {
+      cache.get.mockResolvedValue(null);
+      dataSource.query.mockResolvedValue([
+        { key: 'env', value: 'prod' },
+        { key: 'env', value: 'staging' },
+        { key: 'jira', value: 'NV-1' },
+      ]);
+
+      const result = await service.getProjectMetadataKeys(10);
+
+      expect(result).toEqual([
+        { key: 'env', values: ['prod', 'staging'] },
+        { key: 'jira', values: ['NV-1'] },
+      ]);
+    });
+
+    it('quotes testCaseId and scopes to the project', async () => {
+      cache.get.mockResolvedValue(null);
+      dataSource.query.mockResolvedValue([]);
+
+      await service.getProjectMetadataKeys(10);
+
+      const [sql, params] = dataSource.query.mock.calls[0];
+      expect(String(sql)).toContain('m."testCaseId"');
+      expect(String(sql)).toContain('tc."projectId" = $1');
+      expect(params).toEqual([10]);
+    });
+
+    it('caps the values suggested for one key', async () => {
+      cache.get.mockResolvedValue(null);
+      dataSource.query.mockResolvedValue(
+        Array.from({ length: 150 }, (_, i) => ({ key: 'id', value: `v${i}` })),
+      );
+
+      const result = await service.getProjectMetadataKeys(10);
+
+      expect(result[0].values).toHaveLength(100);
+    });
+
+    it('serves from cache without querying', async () => {
+      const cached = [{ key: 'env', values: ['prod'] }];
+      cache.get.mockResolvedValue(cached);
+
+      const result = await service.getProjectMetadataKeys(10);
+
+      expect(result).toBe(cached);
+      expect(dataSource.query).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('metadata suggestion cache invalidation', () => {
+    // The two metadata-only paths cleared nothing before, so edits left the
+    // derived caches stale.
+    it('clears on upsertMetadata', async () => {
+      repo.findOne.mockResolvedValue(mockTc());
+      metaRepo.delete.mockResolvedValue({ affected: 1 });
+      metaRepo.save.mockResolvedValue([]);
+
+      await service.upsertMetadata(1, [{ key: 'env', value: 'prod' }]);
+
+      expect(cache.del).toHaveBeenCalledWith('metadata-keys:10');
+      expect(cache.del).toHaveBeenCalledWith('steps:10');
+    });
+
+    it('clears on deleteMetadataKey', async () => {
+      repo.findOne.mockResolvedValue(mockTc());
+      metaRepo.delete.mockResolvedValue({ affected: 1 });
+
+      await service.deleteMetadataKey(1, 'env');
+
+      expect(cache.del).toHaveBeenCalledWith('metadata-keys:10');
     });
   });
 
@@ -208,6 +614,264 @@ describe('TestCasesService', () => {
 
       expect(folderRepo.findOne).toHaveBeenCalledWith({ where: { id: 1 } });
       expect(dataSource.transaction).toHaveBeenCalled();
+    });
+
+    it('persists the description', async () => {
+      folderRepo.findOne.mockResolvedValue({ id: 1, projectId: 10 });
+      entityManager.findOne.mockResolvedValue(null);
+      repo.findOne.mockResolvedValue(mockTc({ description: 'Happy-path login' }));
+
+      await service.create(1, { title: 'New TC', description: 'Happy-path login' } as any, { id: null, sub: null });
+
+      expect(entityManager.create).toHaveBeenCalledWith(TestCase, expect.objectContaining({
+        description: 'Happy-path login',
+      }));
+    });
+  });
+
+  describe('sequence assignment', () => {
+    it('appends a created test case to the end of its folder', async () => {
+      folderRepo.findOne.mockResolvedValue({ id: 3, projectId: 10 });
+      entityManager.findOne.mockResolvedValue(null);
+      entityManager.query.mockResolvedValue([{ max: '4' }]);
+      repo.findOne.mockResolvedValue(mockTc({ id: 9, folderId: 3 }));
+
+      await service.create(3, { title: 'New TC' } as any, { id: null, sub: null });
+
+      const lastSave = entityManager.save.mock.calls.filter(([t]) => t === TestCase).slice(-1)[0];
+      expect(lastSave?.[1]).toMatchObject({ sequence: 5 });
+      // Scoped to the folder, null-safely.
+      expect(entityManager.query).toHaveBeenCalledWith(
+        expect.stringContaining('IS NOT DISTINCT FROM'),
+        [10, 3],
+      );
+    });
+
+    it('starts at 1 in an empty folder', async () => {
+      folderRepo.findOne.mockResolvedValue({ id: 3, projectId: 10 });
+      entityManager.findOne.mockResolvedValue(null);
+      entityManager.query.mockResolvedValue([{ max: null }]);
+      repo.findOne.mockResolvedValue(mockTc({ id: 9, folderId: 3 }));
+
+      await service.create(3, { title: 'New TC' } as any, { id: null, sub: null });
+
+      const lastSave = entityManager.save.mock.calls.filter(([t]) => t === TestCase).slice(-1)[0];
+      expect(lastSave?.[1]).toMatchObject({ sequence: 1 });
+    });
+
+    it('appends to the target folder when a test case moves', async () => {
+      const existing = mockTc({ id: 5, title: 'Login', folderId: 3, projectId: 10, sequence: 2 });
+      repo.findOne.mockResolvedValueOnce(existing).mockResolvedValue(mockTc({ id: 5, folderId: 9 }));
+      folderRepo.findOne.mockResolvedValue({ id: 9, projectId: 10 });
+      dataSource.query.mockResolvedValue([{ max: '7' }]);
+
+      await service.update(5, { folderId: 9 } as any, { id: null, sub: null });
+
+      expect(repo.save).toHaveBeenCalledWith(expect.objectContaining({ folderId: 9, sequence: 8 }));
+    });
+  });
+
+  describe('reorderFolderTestCases()', () => {
+    beforeEach(() => {
+      folderRepo.findOne.mockResolvedValue({ id: 3, projectId: 10 });
+      entityManager.findOne.mockResolvedValue({ id: 10 }); // project lock
+      entityManager.find.mockResolvedValue([{ id: 1 }, { id: 2 }, { id: 3 }]);
+    });
+
+    it('writes 1-based positions from the given order', async () => {
+      const result = await service.reorderFolderTestCases(3, [2, 3, 1], { id: null, sub: null });
+
+      expect(result).toEqual({ reordered: 3 });
+      expect(entityManager.query).toHaveBeenCalledWith(
+        expect.stringContaining('WITH ORDINALITY'),
+        [[2, 3, 1]],
+      );
+      // Reordered lists must not stay cached for 5 minutes.
+      expect(cache.set).toHaveBeenCalledWith('tc:gen:10', expect.any(Number), expect.any(Number));
+      // One folder-level audit entry, not N per-case entries.
+      expect(auditLog.log).toHaveBeenCalledTimes(1);
+      expect(auditLog.log).toHaveBeenCalledWith('Folder', 3, 10, 'updated', expect.anything(), expect.anything());
+    });
+
+    it('rejects ids that are not in the folder', async () => {
+      await expect(
+        service.reorderFolderTestCases(3, [1, 2, 99], { id: null, sub: null }),
+      ).rejects.toThrow(BadRequestException);
+      expect(entityManager.query).not.toHaveBeenCalled();
+    });
+
+    it('rejects a partial list', async () => {
+      await expect(
+        service.reorderFolderTestCases(3, [1, 2], { id: null, sub: null }),
+      ).rejects.toThrow(BadRequestException);
+    });
+
+    it('rejects duplicate ids', async () => {
+      await expect(
+        service.reorderFolderTestCases(3, [1, 2, 2], { id: null, sub: null }),
+      ).rejects.toThrow(BadRequestException);
+    });
+
+    it('throws NotFoundException for a missing folder', async () => {
+      folderRepo.findOne.mockResolvedValue(null);
+      await expect(
+        service.reorderFolderTestCases(404, [1], { id: null, sub: null }),
+      ).rejects.toThrow(NotFoundException);
+      expect(dataSource.transaction).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('title whitespace', () => {
+    it('stores a trimmed title on create', async () => {
+      folderRepo.findOne.mockResolvedValue({ id: 1, projectId: 10 });
+      entityManager.findOne.mockResolvedValue(null);
+      repo.findOne.mockResolvedValue(mockTc({ title: 'Login works' }));
+
+      await service.create(1, { title: '  Login works  ' } as any, { id: null, sub: null });
+
+      expect(entityManager.create).toHaveBeenCalledWith(TestCase, expect.objectContaining({
+        title: 'Login works',
+      }));
+    });
+
+    it('rejects a title that is only whitespace, before touching the database', async () => {
+      folderRepo.findOne.mockResolvedValue({ id: 1, projectId: 10 });
+
+      await expect(
+        service.create(1, { title: '   ' } as any, { id: null, sub: null }),
+      ).rejects.toThrow(BadRequestException);
+      expect(dataSource.transaction).not.toHaveBeenCalled();
+    });
+
+    it('stores a trimmed title on update', async () => {
+      const existing = mockTc({ id: 5, title: 'Old title', projectId: 10 });
+      repo.findOne.mockResolvedValueOnce(existing).mockResolvedValue(mockTc({ id: 5, title: 'Login works' }));
+
+      await service.update(5, { title: '  Login works  ' } as any, { id: null, sub: null });
+
+      expect(repo.save).toHaveBeenCalledWith(expect.objectContaining({ title: 'Login works' }));
+    });
+
+    it('treats a whitespace-only edit as no change and logs nothing', async () => {
+      const existing = mockTc({ id: 5, title: 'Login works', projectId: 10 });
+      repo.findOne.mockResolvedValueOnce(existing).mockResolvedValue(mockTc({ id: 5, title: 'Login works' }));
+
+      await service.update(5, { title: '  Login works  ' } as any, { id: null, sub: null });
+
+      expect(auditLog.log).not.toHaveBeenCalled();
+    });
+
+    it('rejects a whitespace-only title on update', async () => {
+      repo.findOne.mockResolvedValue(mockTc({ id: 5, title: 'Login works' }));
+
+      await expect(
+        service.update(5, { title: '  ' } as any, { id: null, sub: null }),
+      ).rejects.toThrow(BadRequestException);
+      expect(repo.save).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('duplicate()', () => {
+    const source = () =>
+      mockTc({
+        id: 7,
+        title: 'Login flow',
+        content: 'Given a user',
+        description: 'Covers the login flow',
+        status: 'active',
+        priority: 'high',
+        automationTestCoverage: 'auto',
+        folderId: 3,
+        projectId: 10,
+        refId: 'TC-7',
+        tags: [{ id: 21, name: 'smoke' } as any],
+        metadata: [{ key: 'Jira', value: 'TS-1' } as any],
+      });
+
+    beforeEach(() => {
+      entityManager.findOne.mockResolvedValue(null);
+      tagRepo.findByIds.mockResolvedValue([{ id: 21, name: 'smoke' }]);
+    });
+
+    it('copies everything except identity into the same folder under the new title', async () => {
+      repo.findOne
+        .mockResolvedValueOnce(source())
+        .mockResolvedValue(mockTc({ id: 99, title: 'Login flow (1)', folderId: 3 }));
+
+      await service.duplicate(7, { title: 'Login flow (1)' }, { id: null, sub: null });
+
+      expect(entityManager.create).toHaveBeenCalledWith(TestCase, expect.objectContaining({
+        title: 'Login flow (1)',
+        content: 'Given a user',
+        description: 'Covers the login flow',
+        status: 'active',
+        priority: 'high',
+        automationTestCoverage: 'auto',
+        folderId: 3,
+        projectId: 10,
+        isEmbedded: false,
+      }));
+      expect(tagRepo.findByIds).toHaveBeenCalledWith([21]);
+      const metaSave = entityManager.save.mock.calls.find(([target]) => target === TestCaseMetadata);
+      expect(metaSave?.[1]).toEqual([expect.objectContaining({ key: 'Jira', value: 'TS-1' })]);
+    });
+
+    it('does not copy the source refId', async () => {
+      repo.findOne
+        .mockResolvedValueOnce(source())
+        .mockResolvedValue(mockTc({ id: 99 }));
+
+      await service.duplicate(7, { title: 'Copy' }, { id: null, sub: null });
+
+      const createPayload = entityManager.create.mock.calls.find(([target]) => target === TestCase)?.[1];
+      expect(createPayload.refId).toBeUndefined();
+    });
+
+    it('throws NotFoundException when the source is missing', async () => {
+      repo.findOne.mockResolvedValue(null);
+
+      await expect(service.duplicate(999, { title: 'Copy' }, { id: null, sub: null })).rejects.toThrow(NotFoundException);
+    });
+
+    it('rejects embedded scenarios', async () => {
+      repo.findOne.mockResolvedValue(mockTc({ isEmbedded: true }));
+
+      await expect(service.duplicate(1, { title: 'Copy' }, { id: null, sub: null })).rejects.toThrow(BadRequestException);
+      expect(dataSource.transaction).not.toHaveBeenCalled();
+    });
+
+    it('places the copy in the requested folder', async () => {
+      folderRepo.findOne.mockResolvedValue({ id: 9, projectId: 10 });
+      repo.findOne
+        .mockResolvedValueOnce(source())
+        .mockResolvedValue(mockTc({ id: 99, title: 'Copy', folderId: 9 }));
+
+      await service.duplicate(7, { title: 'Copy', folderId: 9 }, { id: null, sub: null });
+
+      expect(entityManager.create).toHaveBeenCalledWith(TestCase, expect.objectContaining({
+        folderId: 9,
+        projectId: 10,
+      }));
+    });
+
+    it('throws NotFoundException when the target folder is missing', async () => {
+      folderRepo.findOne.mockResolvedValue(null);
+      repo.findOne.mockResolvedValue(source());
+
+      await expect(
+        service.duplicate(7, { title: 'Copy', folderId: 404 }, { id: null, sub: null }),
+      ).rejects.toThrow(NotFoundException);
+      expect(dataSource.transaction).not.toHaveBeenCalled();
+    });
+
+    it('refuses a target folder in another project', async () => {
+      folderRepo.findOne.mockResolvedValue({ id: 9, projectId: 77 });
+      repo.findOne.mockResolvedValue(source());
+
+      await expect(
+        service.duplicate(7, { title: 'Copy', folderId: 9 }, { id: null, sub: null }),
+      ).rejects.toThrow(BadRequestException);
+      expect(dataSource.transaction).not.toHaveBeenCalled();
     });
   });
 

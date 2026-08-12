@@ -71,6 +71,12 @@ import { DropGithubInstallationIdFromProjects1760600000001 } from './migrations/
 import { AddGithubActorUserIdToTestRuns1760600000002 } from './migrations/1760600000002-AddGithubActorUserIdToTestRuns';
 import { AddOutlineExecutionStatusesToTestRunItems1760800000000 } from './migrations/1760800000000-AddOutlineExecutionStatusesToTestRunItems';
 import { AddTestRunExecutions1760900000000 } from './migrations/1760900000000-AddTestRunExecutions';
+import { CreateAuditLogs1760900000000 } from './migrations/1760900000000-CreateAuditLogs';
+import { CreateTestCaseTags1760900000001 } from './migrations/1760900000001-CreateTestCaseTags';
+import { AlignBackupRestoreTables1760900000002 } from './migrations/1760900000002-AlignBackupRestoreTables';
+import { EnableTrigramSearch1760900000003 } from './migrations/1760900000003-EnableTrigramSearch';
+import { AddTestCaseDescription1760900000004 } from './migrations/1760900000004-AddTestCaseDescription';
+import { AddTestCaseSequence1760900000005 } from './migrations/1760900000005-AddTestCaseSequence';
 
 export interface DatabaseConnectionConfig {
   host: string;
@@ -152,6 +158,12 @@ export const DATABASE_MIGRATIONS = [
   AddGithubActorUserIdToTestRuns1760600000002,
   AddOutlineExecutionStatusesToTestRunItems1760800000000,
   AddTestRunExecutions1760900000000,
+  CreateAuditLogs1760900000000,
+  CreateTestCaseTags1760900000001,
+  AlignBackupRestoreTables1760900000002,
+  EnableTrigramSearch1760900000003,
+  AddTestCaseDescription1760900000004,
+  AddTestCaseSequence1760900000005,
 ];
 
 export function createDatabaseOptions(

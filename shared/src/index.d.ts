@@ -87,6 +87,7 @@ export type TestCasePriority = 'low' | 'medium' | 'high' | 'critical';
 export type TestCaseAutomationCoverage = 'manual' | 'auto' | 'modified' | 'skipped' | 'other';
 export interface TestCase {
     id: number;
+    description?: string | null;
     refId?: string;
     title: string;
     content: string;
@@ -96,6 +97,7 @@ export interface TestCase {
     priority: TestCasePriority;
     automationTestCoverage: TestCaseAutomationCoverage;
     isEmbedded: boolean;
+    sequence: number;
     folder?: Folder | null;
     tags: Tag[];
     metadata: MetadataItem[];
