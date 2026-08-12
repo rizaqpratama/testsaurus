@@ -325,6 +325,41 @@ describe('TestRunDetail', () => {
     await waitFor(() => expect(screen.getByTestId('execution-badge').textContent).toContain('Execution #2'));
   });
 
+  it('hides the rerun button until the first build has been dispatched', async () => {
+    // A newly created automated run: execution #1 exists but never ran, and the
+    // backend dispatches into it rather than opening #2 — nothing to re-run.
+    const fresh = {
+      ...makeRun(),
+      executionMode: 'automated',
+      scopeFilter: { integrationProvider: 'github' },
+      status: 'created',
+      currentExecutionId: 100,
+      currentExecution: makeExecution({ id: 100, executionIndex: 1, status: 'created' }),
+    } as any;
+    render(<TestRunDetail run={fresh} />);
+
+    expect(screen.getByTestId('github-dispatch-btn')).toBeTruthy();
+    expect(screen.queryByTestId('github-rerun-btn')).toBeNull();
+
+    // Once it has been dispatched the pair is back.
+    cleanup();
+    render(
+      <TestRunDetail
+        run={{
+          ...fresh,
+          currentExecution: makeExecution({
+            id: 100,
+            executionIndex: 1,
+            status: 'failed',
+            startedAt: '2026-01-01T00:00:00.000Z',
+            githubRunId: '900',
+          }),
+        }}
+      />,
+    );
+    expect(screen.getByTestId('github-rerun-btn')).toBeTruthy();
+  });
+
   it('github rerun re-dispatches the selected historical execution without creating a new one', async () => {
     // Execution #3 is selected from history while #5 is the current build.
     navState.search = 'build=3';

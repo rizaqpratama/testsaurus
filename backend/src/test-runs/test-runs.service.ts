@@ -1639,6 +1639,20 @@ export class TestRunsService {
     return (Number(raw?.max) || 0) + 1;
   }
 
+  /**
+   * True for an execution that exists but has never been dispatched — the empty
+   * build every run is born with. Triggering GitHub on one of these must fill it
+   * in rather than open a second build, or a brand-new run would jump to #2 with
+   * #1 left permanently blank.
+   */
+  private isUntriggeredExecution(execution: TestRunExecution): boolean {
+    return (
+      (execution.status === 'created' || execution.status === 'not_started') &&
+      !execution.startedAt &&
+      !execution.githubRunId
+    );
+  }
+
   /** Label shown as the GitHub Actions run name, e.g. `Lan — Execution #2 (Run #56)`. */
   private buildGithubRunName(run: TestRun, executionIndex: number): string {
     const name = (run.name ?? '').trim().slice(0, 80) || `Test run #${run.id}`;
@@ -1794,13 +1808,25 @@ export class TestRunsService {
     const run = await this.findOne(id);
     const ctx = await this.resolveGithubDispatchContext(run, actor);
 
+    // A run that has never been triggered already owns an empty execution #1 —
+    // dispatch into it instead of stranding it behind a fresh #2.
+    const pristine = run.currentExecution;
+    const reuseExisting = !!pristine && this.isUntriggeredExecution(pristine);
+
     const before = snapshotTestRun(run);
-    await this.sendGithubDispatch(run, ctx, await this.peekNextExecutionIndex(id));
+    await this.sendGithubDispatch(
+      run,
+      ctx,
+      reuseExisting ? pristine!.executionIndex : await this.peekNextExecutionIndex(id),
+    );
 
     // The dispatch went out — open a fresh execution for the incoming results.
     // Created after the dispatch so a rejected dispatch leaves no empty build.
-    const dispatchedRun = await this.startNewExecution(id, actor, { trigger: 'github' });
+    const dispatchedRun = reuseExisting
+      ? run
+      : await this.startNewExecution(id, actor, { trigger: 'github' });
     const execution = dispatchedRun.currentExecution!;
+    if (reuseExisting) execution.trigger = 'github';
     await this.markExecutionDispatched(dispatchedRun, execution, ctx, actor);
 
     const updated = await this.findOne(run.id);
@@ -1811,6 +1837,9 @@ export class TestRunsService {
       after,
       changes: computeDiff(before, after),
       executionIndex: execution.executionIndex,
+      // Distinguishes "filled in the run's first, empty build" from "opened a
+      // new one", which is otherwise invisible in the log.
+      reusedExecution: reuseExisting,
       github: {
         repoOwner: ctx.repoOwner,
         repoName: ctx.repoName,

@@ -50,6 +50,17 @@ const mockExecution = (overrides: Partial<TestRunExecution> = {}): TestRunExecut
 const mockRun = (overrides: Partial<TestRun> = {}): TestRun =>
   ({ id: 1, name: 'Run', description: null, status: 'not_started', projectId: 10, currentExecutionId: 100, currentExecution: mockExecution(), items: [], createdAt: FIXED_DATE, updatedAt: FIXED_DATE, ...overrides } as TestRun);
 
+/**
+ * A run whose current execution has already been dispatched once, so a further
+ * GitHub trigger opens a new build. The default `mockRun` carries a pristine
+ * execution, which the dispatch reuses instead.
+ */
+const triggeredRun = (overrides: Partial<TestRun> = {}): TestRun =>
+  mockRun({
+    currentExecution: mockExecution({ status: 'completed', startedAt: FIXED_DATE, githubRunId: '900' }),
+    ...overrides,
+  });
+
 const mockItem = (overrides: Partial<TestRunItem> = {}): TestRunItem =>
   ({ id: 1, testRunId: 1, testRunExecutionId: 100, testCaseId: 5, executionStatus: 'not_executed', assignedTo: null, notes: null, stepStatuses: null, outlineExecutionStatuses: null, jiraTicketId: null, jiraCommentId: null, jiraPostedAt: null, artifacts: [], createdAt: FIXED_DATE, updatedAt: FIXED_DATE, ...overrides } as TestRunItem);
 
@@ -862,7 +873,7 @@ describe('TestRunsService', () => {
 
   describe('GitHub dispatch', () => {
     it('includes comma-separated test case refs in workflow inputs', async () => {
-      const run = mockRun({
+      const run = triggeredRun({
         id: 1,
         executionMode: 'automated',
         projectId: 10,
@@ -934,7 +945,7 @@ describe('TestRunsService', () => {
     });
 
     it('skips missing and blank test case refs when building workflow inputs', async () => {
-      const run = mockRun({
+      const run = triggeredRun({
         id: 1,
         executionMode: 'automated',
         projectId: 10,
@@ -997,7 +1008,7 @@ describe('TestRunsService', () => {
     });
 
     it('opens a new execution after the dispatch succeeds', async () => {
-      const run = mockRun({
+      const run = triggeredRun({
         id: 1,
         executionMode: 'automated',
         projectId: 10,
@@ -1045,8 +1056,51 @@ describe('TestRunsService', () => {
       );
     });
 
-    it('labels the workflow with the run name and the execution it will report into', async () => {
+    it('dispatches into the pristine first execution instead of opening a second one', async () => {
+      // A freshly created run owns an empty execution #1. Triggering GitHub must
+      // fill that one in, not strand it behind a #2 that nothing ever ran.
       const run = mockRun({
+        id: 56,
+        name: 'Lan',
+        executionMode: 'automated',
+        projectId: 10,
+        testSuiteId: 2,
+        testSuiteWorkflowId: 3,
+        branch: 'main',
+        items: [mockItem({ id: 10, testCaseId: 5, testCase: { refId: 'TC-101' } as any })],
+      } as any);
+      vi.spyOn(service, 'findOne').mockResolvedValue(run);
+      vi.spyOn(service as any, 'findLatestGithubRun').mockResolvedValue(null);
+      const startSpy = vi.spyOn(service, 'startNewExecution');
+      const resetSpy = vi.spyOn(service as any, 'resetExecutionItems');
+      usersService.resolveGithubToken.mockResolvedValue('github-pat');
+      testSuiteRepo.findOne.mockResolvedValue({ id: 2, projectId: 10 } as any);
+      projectRepo.findOne.mockResolvedValue({ id: 10, githubRepoOwner: 'testsaurus' } as any);
+      workflowRepo.findOne.mockResolvedValue({
+        id: 3,
+        suiteId: 2,
+        githubRepoName: 'qa-workflows',
+        defaultBranch: 'main',
+        workflowFile: '.github/workflows/run-tests.yml',
+      } as any);
+      runRepo.save.mockImplementation(async (value: any) => value);
+      global.fetch = vi.fn().mockResolvedValue({ ok: true } as any);
+
+      await service.dispatchToGithub(56, { id: 7, sub: null });
+
+      expect(startSpy).not.toHaveBeenCalled();
+      // Nothing has run in it yet, so there are no stale results to clear.
+      expect(resetSpy).not.toHaveBeenCalled();
+      const [, request] = (global.fetch as any).mock.calls[0];
+      expect(JSON.parse(request.body).inputs.testsaurusRunName).toBe('Lan — Execution #1 (Run #56)');
+      // The run's own execution #1 is the one marked pending and dispatched.
+      expect(executionRepo.save).toHaveBeenCalledWith(
+        expect.objectContaining({ id: 100, executionIndex: 1, status: 'pending', trigger: 'github' }),
+      );
+    });
+
+    it('labels the workflow with the run name and the execution it will report into', async () => {
+      const run = triggeredRun({
         id: 56,
         name: 'Lan',
         executionMode: 'automated',
@@ -1127,7 +1181,7 @@ describe('TestRunsService', () => {
     });
 
     it('returns without waiting on run correlation', async () => {
-      const run = mockRun({
+      const run = triggeredRun({
         id: 1,
         executionMode: 'automated',
         projectId: 10,

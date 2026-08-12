@@ -1567,6 +1567,14 @@ export default function TestRunDetail({ run: initialRun }: { run: TestRun }) {
   // lags behind for automated builds.
   const effectiveStatus = selectedExec?.status ?? run.status;
   const githubTriggerBusy = dispatchingGithub || rerunningGithub;
+  // The empty build a run is born with. The backend dispatches into it rather
+  // than opening a second one, so there is nothing to re-run yet — mirror that
+  // here instead of offering a button that would re-run a build that never ran.
+  const selectedNeverTriggered =
+    !!selectedExec &&
+    (selectedExec.status === 'created' || selectedExec.status === 'not_started') &&
+    !selectedExec.startedAt &&
+    !selectedExec.githubRunId;
   const isBuildInFlight =
     run.executionMode === 'automated' && isCurrentSelected && IN_FLIGHT_STATUSES.has(effectiveStatus);
   const effectiveStatusOption = RUN_STATUS_OPTIONS.find((opt) => opt.value === effectiveStatus);
@@ -1689,19 +1697,22 @@ export default function TestRunDetail({ run: initialRun }: { run: TestRun }) {
                 >
                   {dispatchingGithub ? 'Dispatching...' : 'Trigger GitHub Build'}
                 </Button>
-                <Button
-                  type="button"
-                  size="xs"
-                  variant="secondary"
-                  onClick={() => setGithubRerunConfirmOpen(true)}
-                  disabled={githubTriggerBusy || !selectedExec || effectiveStatus === 'running' || effectiveStatus === 'ingesting'}
-                  title={`Re-run Execution #${selectedExec?.executionIndex ?? ''} in place`}
-                  data-testid="github-rerun-btn"
-                >
-                  {rerunningGithub
-                    ? 'Re-running...'
-                    : `Re Run Build${selectedExec ? ` #${selectedExec.executionIndex}` : ''}`}
-                </Button>
+                {/* Nothing to re-run until this build has been dispatched once. */}
+                {!selectedNeverTriggered && (
+                  <Button
+                    type="button"
+                    size="xs"
+                    variant="secondary"
+                    onClick={() => setGithubRerunConfirmOpen(true)}
+                    disabled={githubTriggerBusy || !selectedExec || effectiveStatus === 'running' || effectiveStatus === 'ingesting'}
+                    title={`Re-run Execution #${selectedExec?.executionIndex ?? ''} in place`}
+                    data-testid="github-rerun-btn"
+                  >
+                    {rerunningGithub
+                      ? 'Re-running...'
+                      : `Re Run Build${selectedExec ? ` #${selectedExec.executionIndex}` : ''}`}
+                  </Button>
+                )}
               </div>
             )
           )}
