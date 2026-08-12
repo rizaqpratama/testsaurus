@@ -58,7 +58,7 @@ const MATCH_FIELD_LABEL: Record<TestCaseMatchField, string> = {
 
 const TC_STATUS_CLASS: Record<TestCaseStatus, string> = {
   draft: 'bg-[var(--surface-400)] text-[var(--muted-foreground)]',
-  active: 'bg-[var(--chart-2)]/20 text-[var(--chart-2)]',
+  active: 'bg-[var(--chart-2)]/20 text-[var(--success-ink)]',
   deprecated: 'bg-[var(--destructive)]/20 text-[var(--destructive)]',
 };
 

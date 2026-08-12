@@ -53,7 +53,7 @@ function KnowledgeReferenceChips({
           href={`/projects/${projectId}/knowledge/${reference.id}`}
           onClick={onNavigate}
           title={reference.name}
-          className="inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-medium transition-colors border-[var(--chart-2)]/20 bg-[var(--chart-2)]/10 text-[var(--chart-2)] hover:bg-[var(--chart-2)]/20"
+          className="inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-medium transition-colors border-[var(--chart-2)]/20 bg-[var(--chart-2)]/10 text-[var(--success-ink)] hover:bg-[var(--chart-2)]/20"
         >
           <span>⬡</span>
           {reference.name}

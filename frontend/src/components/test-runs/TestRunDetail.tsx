@@ -946,7 +946,7 @@ const handleStatusChange = async (status: ExecutionStatus) => {
           title={item.jiraPostedAt
             ? `Posted to ${item.jiraTicketId} · ${new Date(item.jiraPostedAt).toLocaleString()} — click to re-post`
             : 'Post to JIRA'}
-          className={`flex items-center gap-0.5 text-xs shrink-0 transition-colors ${item.jiraPostedAt ? 'text-[var(--chart-2)] hover:opacity-80' : 'text-[var(--muted-foreground)] hover:text-[var(--accent)]'}`}
+          className={`flex items-center gap-0.5 text-xs shrink-0 transition-colors ${item.jiraPostedAt ? 'text-[var(--success-ink)] hover:opacity-80' : 'text-[var(--muted-foreground)] hover:text-[var(--accent)]'}`}
         >
           <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
             <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71" />
