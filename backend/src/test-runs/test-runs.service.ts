@@ -1974,18 +1974,13 @@ export class TestRunsService {
       throw new BadRequestException('JIRA Personal Access Token not configured. Set it in Settings → Integrations.');
     }
 
-    const baseUrl = jiraCreds.baseUrl || this.jira?.systemBaseUrl;
-    if (!baseUrl) {
-      throw new BadRequestException('JIRA base URL not configured. Set it in Settings → Integrations.');
-    }
-
     const item = await this.itemRepo.findOne({
       where: { id: itemId },
       relations: ['testRun', 'testCase', 'testCase.folder', 'artifacts'],
     });
     if (!item) throw new NotFoundException(`Test run item #${itemId} not found`);
 
-    const creds = { token: jiraCreds.token, baseUrl, userEmail: jiraCreds.userEmail };
+    const creds = { token: jiraCreds.token, userEmail: jiraCreds.userEmail };
 
     // Upload artifacts to Jira and collect links
     const jiraAttachments: JiraCommentAttachment[] = [];
@@ -2007,7 +2002,7 @@ export class TestRunsService {
       }
     }
 
-    const isCloud = baseUrl.includes('.atlassian.net');
+    const isCloud = (this.jira?.systemBaseUrl ?? '').includes('.atlassian.net');
     const commentBody = isCloud
       ? this.jira!.buildAdfComment(item, jiraAttachments, dto.commentBody)
       : this.jira!.buildTextComment(item, jiraAttachments, dto.commentBody);

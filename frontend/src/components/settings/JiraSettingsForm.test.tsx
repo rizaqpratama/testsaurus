@@ -28,7 +28,7 @@ describe('JiraSettingsForm', () => {
   });
 
   it('shows connected badge when token exists', async () => {
-    mockGetMe.mockResolvedValue({ data: { hasJiraToken: true, jiraBaseUrl: 'https://foo.atlassian.net' } });
+    mockGetMe.mockResolvedValue({ data: { hasJiraToken: true } });
     render(<JiraSettingsForm />);
 
     await waitFor(() => {
@@ -37,7 +37,7 @@ describe('JiraSettingsForm', () => {
   });
 
   it('shows not configured when no token', async () => {
-    mockGetMe.mockResolvedValue({ data: { hasJiraToken: false, jiraBaseUrl: '' } });
+    mockGetMe.mockResolvedValue({ data: { hasJiraToken: false } });
     render(<JiraSettingsForm />);
 
     await waitFor(() => {
@@ -45,12 +45,11 @@ describe('JiraSettingsForm', () => {
     });
   });
 
-  it('shows error when saving with missing base URL', async () => {
-    mockGetMe.mockResolvedValue({ data: { hasJiraToken: false, jiraBaseUrl: '' } });
+  it('shows error when saving with missing token', async () => {
+    mockGetMe.mockResolvedValue({ data: { hasJiraToken: false } });
     render(<JiraSettingsForm />);
 
     await waitFor(() => screen.getByText('Not configured'));
-    // token validation runs before baseUrl validation
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
 
     await waitFor(() => {
@@ -60,19 +59,17 @@ describe('JiraSettingsForm', () => {
   });
 
   it('saves settings successfully', async () => {
-    mockGetMe.mockResolvedValue({ data: { hasJiraToken: false, jiraBaseUrl: '' } });
-    mockUpdateJiraSettings.mockResolvedValue({ data: { hasJiraToken: true, jiraBaseUrl: 'https://foo.atlassian.net' } });
+    mockGetMe.mockResolvedValue({ data: { hasJiraToken: false } });
+    mockUpdateJiraSettings.mockResolvedValue({ data: { hasJiraToken: true } });
     render(<JiraSettingsForm />);
 
     await waitFor(() => screen.getByText('Not configured'));
 
-    fireEvent.change(screen.getByPlaceholderText('https://your-org.atlassian.net'), { target: { value: 'https://foo.atlassian.net' } });
     fireEvent.change(screen.getByPlaceholderText('Paste your JIRA PAT here'), { target: { value: 'my-token' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
 
     await waitFor(() => {
       expect(mockUpdateJiraSettings).toHaveBeenCalledWith({
-        jiraBaseUrl: 'https://foo.atlassian.net',
         jiraToken: 'my-token',
       });
     });
@@ -83,13 +80,12 @@ describe('JiraSettingsForm', () => {
   });
 
   it('shows API error on save failure', async () => {
-    mockGetMe.mockResolvedValue({ data: { hasJiraToken: false, jiraBaseUrl: '' } });
+    mockGetMe.mockResolvedValue({ data: { hasJiraToken: false } });
     mockUpdateJiraSettings.mockRejectedValue(new Error('Save failed'));
     render(<JiraSettingsForm />);
 
     await waitFor(() => screen.getByText('Not configured'));
 
-    fireEvent.change(screen.getByPlaceholderText('https://your-org.atlassian.net'), { target: { value: 'https://foo.atlassian.net' } });
     fireEvent.change(screen.getByPlaceholderText('Paste your JIRA PAT here'), { target: { value: 'my-token' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
 
@@ -99,8 +95,8 @@ describe('JiraSettingsForm', () => {
   });
 
   it('clears settings and shows not configured', async () => {
-    mockGetMe.mockResolvedValue({ data: { hasJiraToken: true, jiraBaseUrl: 'https://foo.atlassian.net' } });
-    mockUpdateJiraSettings.mockResolvedValue({ data: { hasJiraToken: false, jiraBaseUrl: '' } });
+    mockGetMe.mockResolvedValue({ data: { hasJiraToken: true } });
+    mockUpdateJiraSettings.mockResolvedValue({ data: { hasJiraToken: false } });
     render(<JiraSettingsForm />);
 
     await waitFor(() => expect(screen.getByText('Connected')).toBeTruthy());
@@ -108,7 +104,7 @@ describe('JiraSettingsForm', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Disconnect' }));
 
     await waitFor(() => {
-      expect(mockUpdateJiraSettings).toHaveBeenCalledWith({ jiraToken: null, jiraBaseUrl: null });
+      expect(mockUpdateJiraSettings).toHaveBeenCalledWith({ jiraToken: null });
     });
 
     await waitFor(() => {
@@ -117,7 +113,7 @@ describe('JiraSettingsForm', () => {
   });
 
   it('shows disconnect button only when connected', async () => {
-    mockGetMe.mockResolvedValue({ data: { hasJiraToken: false, jiraBaseUrl: '' } });
+    mockGetMe.mockResolvedValue({ data: { hasJiraToken: false } });
     render(<JiraSettingsForm />);
 
     await waitFor(() => screen.getByText('Not configured'));
@@ -125,15 +121,12 @@ describe('JiraSettingsForm', () => {
   });
 
   it('clears token field after successful save', async () => {
-    mockGetMe.mockResolvedValue({ data: { hasJiraToken: false, jiraBaseUrl: '' } });
-    mockUpdateJiraSettings.mockResolvedValue({ data: { hasJiraToken: true, jiraBaseUrl: 'https://foo.atlassian.net' } });
+    mockGetMe.mockResolvedValue({ data: { hasJiraToken: false } });
+    mockUpdateJiraSettings.mockResolvedValue({ data: { hasJiraToken: true } });
     render(<JiraSettingsForm />);
 
     await waitFor(() => screen.getByText('Not configured'));
 
-    fireEvent.change(screen.getByPlaceholderText('https://your-org.atlassian.net'), {
-      target: { value: 'https://foo.atlassian.net' },
-    });
     const tokenInput = screen.getByPlaceholderText('Paste your JIRA PAT here') as HTMLInputElement;
     fireEvent.change(tokenInput, { target: { value: 'my-token' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));

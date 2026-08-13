@@ -33,7 +33,6 @@ function makeUser(overrides: Record<string, unknown> = {}) {
     isSuperAdmin: false,
     roleId: null,
     role: null,
-    jiraBaseUrl: null,
     hasJiraToken: false,
     confluenceBaseUrl: null,
     confluenceEmail: null,

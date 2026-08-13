@@ -19,7 +19,6 @@ const mockUser = (overrides: Partial<User> = {}): User =>
     isSuperAdmin: false,
     picture: null,
     jiraToken: null,
-    jiraBaseUrl: null,
     bambooToken: null,
     confluenceToken: null,
     confluenceBaseUrl: null,
@@ -294,14 +293,13 @@ describe('UsersService', () => {
   });
 
   describe('updateJiraSettings()', () => {
-    it('stores trimmed token and URL', async () => {
+    it('stores trimmed token', async () => {
       userRepo.findOne.mockResolvedValue(mockUser());
       userRepo.save.mockImplementation((u) => Promise.resolve(u));
 
-      const result = await service.updateJiraSettings(5, { jiraToken: '  my-token  ', jiraBaseUrl: '  https://jira.url  ' });
+      const result = await service.updateJiraSettings(5, { jiraToken: '  my-token  ' });
 
       expect(result.hasJiraToken).toBe(true);
-      expect(result.jiraBaseUrl).toBe('https://jira.url');
     });
 
     it('stores null when token is empty string', async () => {
@@ -514,25 +512,54 @@ describe('UsersService', () => {
   });
 
   describe('resolveJiraCredentials()', () => {
-    it('returns decrypted token, baseUrl, and email when jiraToken is set', async () => {
+    it('throws when JIRA_BASE_URL is not configured', async () => {
+      const qb = {
+        addSelect: vi.fn().mockReturnThis(),
+        where: vi.fn().mockReturnThis(),
+        getOne: vi.fn().mockResolvedValue({ ...mockUser(), jiraToken: 'v1:enc(my-jira-token)' }),
+      };
+      userRepo.createQueryBuilder.mockReturnValue(qb);
+
+      await expect(service.resolveJiraCredentials(5)).rejects.toThrow('Jira is not configured by administrator.');
+    });
+
+    it('returns decrypted token and email when jiraToken is set, always using the system base URL', async () => {
       const qb = {
         addSelect: vi.fn().mockReturnThis(),
         where: vi.fn().mockReturnThis(),
         getOne: vi.fn().mockResolvedValue({
           ...mockUser(),
           jiraToken: 'v1:enc(my-jira-token)',
-          jiraBaseUrl: 'https://jira.example.com',
         }),
       };
       userRepo.createQueryBuilder.mockReturnValue(qb);
+      const configInstance = (service as any).config;
+      configInstance.get = vi.fn().mockReturnValue('https://jira.example.com');
 
       const result = await service.resolveJiraCredentials(5);
 
       expect(result).toEqual({
         token: 'my-jira-token',
-        baseUrl: 'https://jira.example.com',
         userEmail: 't@t.com',
       });
+    });
+
+    it('ignores any attacker-supplied base URL and cannot be redirected off the system JIRA_BASE_URL', async () => {
+      const qb = {
+        addSelect: vi.fn().mockReturnThis(),
+        where: vi.fn().mockReturnThis(),
+        getOne: vi.fn().mockResolvedValue({
+          ...mockUser(),
+          jiraToken: 'v1:enc(my-jira-token)',
+        }),
+      };
+      userRepo.createQueryBuilder.mockReturnValue(qb);
+      const configInstance = (service as any).config;
+      configInstance.get = vi.fn().mockReturnValue('https://jira.example.com');
+
+      const result = await service.resolveJiraCredentials(5);
+
+      expect(result).not.toHaveProperty('baseUrl');
     });
 
     it('returns null when jiraToken is not set', async () => {
@@ -542,6 +569,8 @@ describe('UsersService', () => {
         getOne: vi.fn().mockResolvedValue({ ...mockUser(), jiraToken: null }),
       };
       userRepo.createQueryBuilder.mockReturnValue(qb);
+      const configInstance = (service as any).config;
+      configInstance.get = vi.fn().mockReturnValue('https://jira.example.com');
 
       const result = await service.resolveJiraCredentials(5);
 
@@ -555,6 +584,8 @@ describe('UsersService', () => {
         getOne: vi.fn().mockResolvedValue(null),
       };
       userRepo.createQueryBuilder.mockReturnValue(qb);
+      const configInstance = (service as any).config;
+      configInstance.get = vi.fn().mockReturnValue('https://jira.example.com');
 
       await expect(service.resolveJiraCredentials(999)).rejects.toThrow(NotFoundException);
     });
