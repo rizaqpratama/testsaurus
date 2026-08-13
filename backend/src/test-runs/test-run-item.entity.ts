@@ -9,6 +9,7 @@ import {
   JoinColumn,
 } from 'typeorm';
 import { TestRun } from './test-run.entity';
+import { TestRunExecution } from './test-run-execution.entity';
 import { TestCase } from '../test-cases/test-case.entity';
 import { TestRunArtifact } from './test-run-artifact.entity';
 import { ExecutionStatus } from '@testsaurus/shared';
@@ -26,6 +27,13 @@ export class TestRunItem {
   @ManyToOne(() => TestRun, (run) => run.items, { onDelete: 'CASCADE' })
   @JoinColumn({ name: 'testRunId' })
   testRun: TestRun;
+
+  @Column()
+  testRunExecutionId: number;
+
+  @ManyToOne(() => TestRunExecution, (execution) => execution.items, { onDelete: 'CASCADE' })
+  @JoinColumn({ name: 'testRunExecutionId' })
+  execution: TestRunExecution;
 
   @Column()
   testCaseId: number;

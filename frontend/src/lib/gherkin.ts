@@ -676,3 +676,23 @@ export function summarizeItemsExpanded(
   const executed = total - (counts.not_executed ?? 0);
   return { total, executed, counts };
 }
+
+/**
+ * Every execution status an item can be matched on. A plain item has exactly
+ * one. A Scenario Outline has one per Examples row plus its own aggregate
+ * status, so filtering by "Failed" finds an outline with a single failed row,
+ * and filtering by "In Progress" still finds the outline it is rolled up on.
+ */
+export function itemStatusSet(item: {
+  executionStatus: string;
+  snapshotSteps?: unknown;
+  outlineExecutionStatuses?: OutlineRowExecutionStatus[] | null;
+  stepStatuses?: ItemStepStatus[] | string | null;
+}): Set<string> {
+  const statuses = new Set<string>([item.executionStatus]);
+  const contribution = expandItemScenarioCount(item.snapshotSteps);
+  if (contribution > 1) {
+    for (let i = 0; i < contribution; i++) statuses.add(deriveItemRowStatus(item, i));
+  }
+  return statuses;
+}

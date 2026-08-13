@@ -13,6 +13,9 @@ export class TestRunIngest {
   @Column()
   testRunId: number;
 
+  @Column({ nullable: true, type: 'int' })
+  testRunExecutionId: number | null;
+
   @Column({ type: 'jsonb', nullable: true })
   unmatchedTitles: string[] | null;
 

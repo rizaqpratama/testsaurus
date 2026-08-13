@@ -12,6 +12,7 @@ import { TestRunArtifact } from '../test-runs/test-run-artifact.entity';
 import { TestRunSnapshot } from '../test-runs/test-run-snapshot.entity';
 import { TestRunBambooBuild } from '../test-runs/test-run-bamboo-build.entity';
 import { TestRunIngest } from '../test-runs/test-run-ingest.entity';
+import { TestRunExecution } from '../test-runs/test-run-execution.entity';
 import { User } from '../users/user.entity';
 import { ProjectMember } from '../users/project-member.entity';
 import { Role } from '../roles/role.entity';
@@ -76,6 +77,7 @@ import { EnableTrigramSearch1760900000003 } from './migrations/1760900000003-Ena
 import { AddTestCaseDescription1760900000004 } from './migrations/1760900000004-AddTestCaseDescription';
 import { AddTestCaseSequence1760900000005 } from './migrations/1760900000005-AddTestCaseSequence';
 import { DropUserJiraBaseUrl1760900000006 } from './migrations/1760900000006-DropUserJiraBaseUrl';
+import { AddTestRunExecutions1760900000007 } from './migrations/1760900000007-AddTestRunExecutions';
 
 export interface DatabaseConnectionConfig {
   host: string;
@@ -97,6 +99,7 @@ export const DATABASE_ENTITIES = [
   TestRunSnapshot,
   TestRunBambooBuild,
   TestRunIngest,
+  TestRunExecution,
   User,
   ProjectMember,
   Role,
@@ -162,6 +165,7 @@ export const DATABASE_MIGRATIONS = [
   AddTestCaseDescription1760900000004,
   AddTestCaseSequence1760900000005,
   DropUserJiraBaseUrl1760900000006,
+  AddTestRunExecutions1760900000007,
 ];
 
 export function createDatabaseOptions(
