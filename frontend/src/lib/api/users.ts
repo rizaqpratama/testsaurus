@@ -35,7 +35,6 @@ export interface UserMe {
   name: string;
   hasJiraToken: boolean;
   hasBambooToken: boolean;
-  jiraBaseUrl: string | null;
   hasConfluenceToken: boolean;
   confluenceBaseUrl: string | null;
   confluenceEmail: string | null;
@@ -64,8 +63,8 @@ export const usersApi = {
   getMyEffectiveScopes: () =>
     api.get<ApiResponse<string[]>>('/users/me/scopes'),
 
-  updateJiraSettings: (data: { jiraToken?: string | null; jiraBaseUrl?: string | null }) =>
-    api.patch<ApiResponse<{ hasJiraToken: boolean; jiraBaseUrl: string | null }>>('/users/me/jira-settings', data),
+  updateJiraSettings: (data: { jiraToken?: string | null }) =>
+    api.patch<ApiResponse<{ hasJiraToken: boolean }>>('/users/me/jira-settings', data),
 
   updateBambooSettings: (data: { bambooToken?: string | null }) =>
     api.patch<ApiResponse<{ hasBambooToken: boolean }>>('/users/me/bamboo-settings', data),

@@ -204,7 +204,7 @@ export class UsersService implements OnModuleInit {
     ]);
   }
 
-  async getMe(userId: number): Promise<{ id: number; email: string; name: string; hasJiraToken: boolean; jiraBaseUrl: string | null; hasConfluenceToken: boolean; hasBambooToken: boolean; confluenceBaseUrl: string | null; confluenceEmail: string | null; hasCucumberCredentials: boolean; hasGithubToken: boolean }> {
+  async getMe(userId: number): Promise<{ id: number; email: string; name: string; hasJiraToken: boolean; hasConfluenceToken: boolean; hasBambooToken: boolean; confluenceBaseUrl: string | null; confluenceEmail: string | null; hasCucumberCredentials: boolean; hasGithubToken: boolean }> {
     const user = await this.userRepo
       .createQueryBuilder('u')
       .addSelect('u.jiraToken')
@@ -219,7 +219,6 @@ export class UsersService implements OnModuleInit {
       email: user.email,
       name: user.name,
       hasJiraToken: !!user.jiraToken,
-      jiraBaseUrl: user.jiraBaseUrl ?? null,
       hasBambooToken: !!user.bambooToken,
       hasConfluenceToken: !!user.confluenceToken,
       confluenceBaseUrl: user.confluenceBaseUrl ?? null,
@@ -243,7 +242,7 @@ export class UsersService implements OnModuleInit {
     return { hasBambooToken: !!user.bambooToken };
   }
 
-  async updateJiraSettings(userId: number, dto: UpdateJiraSettingsDto): Promise<{ hasJiraToken: boolean; jiraBaseUrl: string | null }> {
+  async updateJiraSettings(userId: number, dto: UpdateJiraSettingsDto): Promise<{ hasJiraToken: boolean }> {
     const user = await this.userRepo.findOne({ where: { id: userId } });
     if (!user) throw new NotFoundException(`User #${userId} not found`);
 
@@ -251,14 +250,11 @@ export class UsersService implements OnModuleInit {
       const trimmed = dto.jiraToken?.trim();
       user.jiraToken = trimmed ? this.integrationCrypto.encrypt('jira', trimmed) : null;
     }
-    if (dto.jiraBaseUrl !== undefined) {
-      user.jiraBaseUrl = dto.jiraBaseUrl?.trim() || null;
-    }
 
     await this.userRepo.save(user);
     await this.cache.del(`user:sub:${user.auth0Sub}`);
 
-    return { hasJiraToken: !!user.jiraToken, jiraBaseUrl: user.jiraBaseUrl };
+    return { hasJiraToken: !!user.jiraToken };
   }
 
   async updateConfluenceSettings(userId: number, dto: UpdateConfluenceSettingsDto): Promise<{ hasConfluenceToken: boolean; confluenceBaseUrl: string | null; confluenceEmail: string | null }> {
@@ -338,7 +334,10 @@ export class UsersService implements OnModuleInit {
     return { baseUrl, token };
   }
 
-  async resolveJiraCredentials(userId: number): Promise<{ token: string; baseUrl: string | null; userEmail: string } | null> {
+  async resolveJiraCredentials(userId: number): Promise<{ token: string; userEmail: string } | null> {
+    const baseUrl = this.config.get<string>('JIRA_BASE_URL')?.trim() || '';
+    if (!baseUrl) throw new BadRequestException('Jira is not configured by administrator.');
+
     const user = await this.userRepo
       .createQueryBuilder('u')
       .addSelect('u.jiraToken')
@@ -348,7 +347,7 @@ export class UsersService implements OnModuleInit {
     if (!user.jiraToken) return null;
     const token = this.integrationCrypto.decrypt('jira', user.jiraToken).trim();
     if (!token) return null;
-    return { token, baseUrl: user.jiraBaseUrl ?? null, userEmail: user.email };
+    return { token, userEmail: user.email };
   }
 
   async resolveConfluenceCredentials(userId: number): Promise<{ token: string; baseUrl: string; email: string | null } | null> {

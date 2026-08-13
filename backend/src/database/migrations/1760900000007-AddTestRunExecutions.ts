@@ -9,8 +9,8 @@ import type { MigrationInterface, QueryRunner } from 'typeorm';
  * snapshots and bamboo builds of non-current executions are deleted, since the
  * pre-execution schema can only hold a single result set per run.
  */
-export class AddTestRunExecutions1760900000006 implements MigrationInterface {
-  name = 'AddTestRunExecutions1760900000006';
+export class AddTestRunExecutions1760900000007 implements MigrationInterface {
+  name = 'AddTestRunExecutions1760900000007';
 
   public async up(queryRunner: QueryRunner): Promise<void> {
     await queryRunner.query(`
