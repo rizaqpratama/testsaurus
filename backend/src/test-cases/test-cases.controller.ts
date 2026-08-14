@@ -45,6 +45,7 @@ export class TestCasesController {
   constructor(private readonly service: TestCasesService) {}
 
   @Get('test-cases')
+  @RequireScope(Scope.READ_TEST_CASES, null, { optional: true })
   search(@Query() query: TestCaseQueryDto, @Req() req: { user: User }) {
     return this.service.search(query, req.user);
   }

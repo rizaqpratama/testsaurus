@@ -31,7 +31,7 @@ const makeReflector = (meta: any) =>
 describe('ProjectScopeGuard', () => {
   let guard: ProjectScopeGuard;
   let mockDataSource: { getRepository: vi.Mock };
-  let mockUsersService: { getUserProjectRoles: vi.Mock };
+  let mockUsersService: { getUserProjectRoles: vi.Mock; getUserEffectiveScopes: vi.Mock };
   let reflector: { get: vi.Mock };
 
   beforeEach(async () => {
@@ -42,6 +42,7 @@ describe('ProjectScopeGuard', () => {
     };
     mockUsersService = {
       getUserProjectRoles: vi.fn().mockResolvedValue([]),
+      getUserEffectiveScopes: vi.fn().mockResolvedValue(new Set()),
     };
 
     const module: TestingModule = await Test.createTestingModule({
@@ -210,6 +211,133 @@ describe('ProjectScopeGuard', () => {
       mockUsersService.getUserProjectRoles.mockResolvedValue([]);
 
       await expect(guard.canActivate(ctx)).rejects.toThrow(ForbiddenException);
+    });
+  });
+
+  describe('optional routes — projectId resolved from a query param', () => {
+    const optionalMeta = {
+      scopes: [Scope.READ_TEST_CASES],
+      entityType: null,
+      optional: true,
+    };
+
+    it('allows through when projectId is absent AND the caller holds the required scope somewhere (service scopes results itself)', async () => {
+      reflector.get.mockReturnValue(optionalMeta);
+      mockUsersService.getUserEffectiveScopes.mockResolvedValue(new Set([Scope.READ_TEST_CASES]));
+      const ctx = mockContext({ user: regularUser, params: {}, query: {} });
+
+      const result = await guard.canActivate(ctx);
+
+      expect(result).toBe(true);
+      expect(mockUsersService.getUserProjectRoles).not.toHaveBeenCalled();
+      expect(mockUsersService.getUserEffectiveScopes).toHaveBeenCalledWith(regularUser.id);
+    });
+
+    it('throws ForbiddenException when projectId is absent and the caller holds the scope nowhere', async () => {
+      reflector.get.mockReturnValue(optionalMeta);
+      mockUsersService.getUserEffectiveScopes.mockResolvedValue(new Set([Scope.WRITE_TAGS]));
+      const ctx = mockContext({ user: regularUser, params: {}, query: {} });
+
+      await expect(guard.canActivate(ctx)).rejects.toThrow('Requires any of scopes');
+    });
+
+    it('allows a super admin through when projectId is absent, without a scope lookup', async () => {
+      reflector.get.mockReturnValue(optionalMeta);
+      const ctx = mockContext({ user: superAdminUser, params: {}, query: {} });
+
+      const result = await guard.canActivate(ctx);
+
+      expect(result).toBe(true);
+      expect(mockUsersService.getUserEffectiveScopes).not.toHaveBeenCalled();
+    });
+
+    it('allows an unrestricted API key through when projectId is absent and it holds the scope', async () => {
+      reflector.get.mockReturnValue(optionalMeta);
+      const ctx = mockContext({
+        [API_KEY_AUTH_FLAG]: true,
+        [API_KEY_REQUEST_KEY]: { scopes: [Scope.READ_TEST_CASES], projectIds: null },
+        user: regularUser,
+        params: {},
+        query: {},
+      });
+
+      const result = await guard.canActivate(ctx);
+
+      expect(result).toBe(true);
+    });
+
+    it('throws ForbiddenException for an unrestricted API key missing the scope when projectId is absent', async () => {
+      reflector.get.mockReturnValue(optionalMeta);
+      const ctx = mockContext({
+        [API_KEY_AUTH_FLAG]: true,
+        [API_KEY_REQUEST_KEY]: { scopes: [Scope.WRITE_TAGS], projectIds: null },
+        user: regularUser,
+        params: {},
+        query: {},
+      });
+
+      await expect(guard.canActivate(ctx)).rejects.toThrow('API key requires any of scopes');
+    });
+
+    it('throws ForbiddenException for a project-restricted API key when projectId is absent, even with the right scope', async () => {
+      reflector.get.mockReturnValue(optionalMeta);
+      const ctx = mockContext({
+        [API_KEY_AUTH_FLAG]: true,
+        [API_KEY_REQUEST_KEY]: { scopes: [Scope.READ_TEST_CASES], projectIds: [5] },
+        user: regularUser,
+        params: {},
+        query: {},
+      });
+
+      await expect(guard.canActivate(ctx)).rejects.toThrow('API key is restricted to specific projects');
+    });
+
+    it('enforces membership when projectId is supplied via the default "projectId" query param', async () => {
+      reflector.get.mockReturnValue(optionalMeta);
+      const ctx = mockContext({ user: regularUser, params: {}, query: { projectId: '3' } });
+      mockUsersService.getUserProjectRoles.mockResolvedValue([]);
+
+      await expect(guard.canActivate(ctx)).rejects.toThrow('Not a member of this project');
+      expect(mockUsersService.getUserProjectRoles).toHaveBeenCalledWith(regularUser.id, 3);
+    });
+
+    it('allows when the user is a member of the project named in the query param', async () => {
+      reflector.get.mockReturnValue(optionalMeta);
+      const ctx = mockContext({ user: regularUser, params: {}, query: { projectId: '3' } });
+      mockUsersService.getUserProjectRoles.mockResolvedValue([
+        { id: 1, name: 'Member', scopes: [Scope.READ_TEST_CASES] } as any,
+      ]);
+
+      const result = await guard.canActivate(ctx);
+
+      expect(result).toBe(true);
+    });
+
+    it('reads projectId from a custom query param name when configured', async () => {
+      reflector.get.mockReturnValue({ ...optionalMeta, projectIdQueryParam: 'testsaurusProjectId' });
+      const ctx = mockContext({ user: regularUser, params: {}, query: { testsaurusProjectId: '7' } });
+      mockUsersService.getUserProjectRoles.mockResolvedValue([]);
+
+      await expect(guard.canActivate(ctx)).rejects.toThrow('Not a member of this project');
+      expect(mockUsersService.getUserProjectRoles).toHaveBeenCalledWith(regularUser.id, 7);
+    });
+
+    it('does not fall through to a query param when the route is not marked optional', async () => {
+      reflector.get.mockReturnValue({ scopes: [Scope.READ_TEST_CASES], entityType: null });
+      const ctx = mockContext({ user: regularUser, params: {}, query: { projectId: '3' } });
+
+      await expect(guard.canActivate(ctx)).rejects.toThrow('Cannot resolve project');
+    });
+
+    it('ignores a repeated (array) query param, falls through as unresolved, and still enforces scope', async () => {
+      reflector.get.mockReturnValue(optionalMeta);
+      mockUsersService.getUserEffectiveScopes.mockResolvedValue(new Set([Scope.READ_TEST_CASES]));
+      const ctx = mockContext({ user: regularUser, params: {}, query: { projectId: ['1', '2'] } });
+
+      const result = await guard.canActivate(ctx);
+
+      expect(result).toBe(true);
+      expect(mockUsersService.getUserProjectRoles).not.toHaveBeenCalled();
     });
   });
 

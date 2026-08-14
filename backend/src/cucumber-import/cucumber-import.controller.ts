@@ -26,6 +26,7 @@ export class CucumberImportController {
   constructor(private readonly cucumberService: CucumberImportService) {}
 
   @Get('cucumber-import/projects/:cucumberProjectId/folders')
+  @RequireScope(Scope.READ_TEST_CASES, null, { optional: true, projectIdQueryParam: 'testsaurusProjectId' })
   async listFolders(
     @Param('cucumberProjectId') cucumberProjectId: string,
     @Req() req: { user?: User },
@@ -37,6 +38,7 @@ export class CucumberImportController {
   }
 
   @Get('cucumber-import/projects/:cucumberProjectId/scenarios')
+  @RequireScope(Scope.READ_TEST_CASES, null, { optional: true, projectIdQueryParam: 'testsaurusProjectId' })
   async listScenarios(
     @Param('cucumberProjectId') cucumberProjectId: string,
     @Req() req: { user?: User },
