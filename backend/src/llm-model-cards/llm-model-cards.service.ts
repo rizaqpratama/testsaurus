@@ -11,6 +11,7 @@ import { LlmModelCard } from './llm-model-card.entity';
 import { LlmPlatformSettings } from './llm-platform-settings.entity';
 import { LlmChatModelFactory } from './llm-chat-model.factory';
 import { CredentialsCryptoService } from './credentials-crypto.service';
+import { LlmProviderModelsService } from './llm-provider-models.service';
 import type { LlmProviderId } from './llm-provider';
 import { CreateLlmModelCardDto, CreatePersonalLlmModelCardDto } from './dto/create-llm-model-card.dto';
 import { UpdateLlmModelCardDto } from './dto/update-llm-model-card.dto';
@@ -40,8 +41,6 @@ export interface LlmModelCardPublic {
   displayName: string;
   provider: LlmProviderId;
   model: string;
-  baseUrl: string | null;
-  glmApiMode: string | null;
   temperature: number | null;
   maxOutputTokens: number | null;
   enabled: boolean;
@@ -68,7 +67,52 @@ export class LlmModelCardsService {
     private readonly factory: LlmChatModelFactory,
     private readonly crypto: CredentialsCryptoService,
     private readonly config: ConfigService,
+    private readonly providerModels: LlmProviderModelsService,
   ) {}
+
+  /**
+   * Refuses a model id the provider doesn't actually offer. Normally a cache hit,
+   * since the caller just loaded the same list into the picker.
+   *
+   * This makes card writes depend on the provider being reachable — a deliberate
+   * trade-off: a provider outage blocks creating a card, but no unverifiable model
+   * id can ever be stored.
+   */
+  private async assertModelAllowed(
+    provider: LlmProviderId,
+    model: string,
+    creds: { apiKey?: string; modelCardId?: number; userId: number },
+  ): Promise<void> {
+    const models = await this.providerModels.listForRequest(provider, creds);
+    if (!models.some((m) => m.id === model)) {
+      throw new BadRequestException(`Model "${model}" is not available for provider ${provider}`);
+    }
+  }
+
+  /**
+   * Update-path wrapper. Skips the provider call entirely unless the patch touches
+   * `provider` or `model` — otherwise every unrelated PATCH (enable/disable, a key
+   * rotation) would hit the provider.
+   */
+  private async assertModelStillAllowed(
+    card: LlmModelCard,
+    dto: UpdateLlmModelCardDto,
+    userId: number,
+  ): Promise<void> {
+    if (dto.provider === undefined && dto.model === undefined) return;
+
+    const provider = (dto.provider ?? card.provider) as LlmProviderId;
+    const model = dto.model ?? card.model;
+    // The stored key is only usable when the provider hasn't changed; otherwise
+    // fall through to the supplied key or the server env key.
+    const modelCardId = provider === card.provider ? card.id : undefined;
+
+    await this.assertModelAllowed(provider, model, {
+      apiKey: dto.secret?.apiKey,
+      modelCardId,
+      userId,
+    });
+  }
 
   async getSettings(): Promise<LlmPlatformSettings> {
     let row = await this.settingsRepo.findOne({ where: { id: 1 } });
@@ -153,8 +197,6 @@ export class LlmModelCardsService {
       displayName: card.displayName,
       provider: card.provider,
       model: card.model,
-      baseUrl: card.baseUrl,
-      glmApiMode: card.glmApiMode,
       temperature: card.temperature,
       maxOutputTokens: card.maxOutputTokens,
       enabled: card.enabled,
@@ -250,6 +292,9 @@ export class LlmModelCardsService {
   }
 
   async createSystemCard(dto: CreateLlmModelCardDto): Promise<LlmModelCardPublic> {
+    // No card exists yet, so this lists with the supplied key or the server env key.
+    await this.assertModelAllowed(dto.provider, dto.model, { apiKey: dto.secret?.apiKey, userId: 0 });
+
     let encryptedSecret: string | null = null;
     if (dto.secret?.apiKey) {
       this.crypto.assertReady();
@@ -263,8 +308,6 @@ export class LlmModelCardsService {
       displayName: dto.displayName,
       provider: dto.provider,
       model: dto.model,
-      baseUrl: dto.baseUrl ?? null,
-      glmApiMode: dto.glmApiMode ?? null,
       temperature: dto.temperature ?? null,
       maxOutputTokens: dto.maxOutputTokens ?? null,
       encryptedSecret,
@@ -286,6 +329,7 @@ export class LlmModelCardsService {
       }
     }
     const { secret, clearCredentials, ...rest } = dto;
+    await this.assertModelStillAllowed(card, dto, 0);
     if (clearCredentials === true) {
       card.encryptedSecret = null;
     }
@@ -320,6 +364,8 @@ export class LlmModelCardsService {
   }
 
   async createPersonalCard(userId: number, dto: CreatePersonalLlmModelCardDto): Promise<LlmModelCardPublic> {
+    await this.assertModelAllowed(dto.provider, dto.model, { apiKey: dto.secret.apiKey, userId });
+
     this.crypto.assertReady();
     const encrypted = this.crypto.encryptJson({
       apiKey: dto.secret.apiKey,
@@ -330,8 +376,6 @@ export class LlmModelCardsService {
       displayName: dto.displayName,
       provider: dto.provider,
       model: dto.model,
-      baseUrl: dto.baseUrl ?? null,
-      glmApiMode: dto.glmApiMode ?? null,
       temperature: dto.temperature ?? null,
       maxOutputTokens: dto.maxOutputTokens ?? null,
       encryptedSecret: encrypted,
@@ -345,6 +389,7 @@ export class LlmModelCardsService {
   async updatePersonalCard(id: number, userId: number, dto: UpdateLlmModelCardDto): Promise<LlmModelCardPublic> {
     const card = await this.cardRepo.findOne({ where: { id, kind: 'personal', ownerUserId: userId } });
     if (!card) throw new NotFoundException('Personal model card not found');
+    await this.assertModelStillAllowed(card, dto, userId);
     if (dto.secret) {
       this.crypto.assertReady();
       card.encryptedSecret = this.crypto.encryptJson({

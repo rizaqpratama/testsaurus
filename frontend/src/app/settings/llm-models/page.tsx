@@ -2,8 +2,9 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { llmModelCardsApi } from '@/lib/api/llm-model-cards';
-import type { LlmModelCardPublic } from '@/types';
-import { LLM_PROVIDERS } from '@/types';
+import type { LlmModelCardPublic, LlmProviderId } from '@/types';
+import { LLM_PROVIDERS, LLM_PROVIDER_LABELS } from '@/types';
+import { useProviderModels } from '@/components/settings/useProviderModels';
 import Button from '@/components/ui/Button';
 import ConfirmDialog from '@/components/ui/ConfirmDialog';
 
@@ -15,11 +16,24 @@ export default function SettingsLlmModelsPage() {
   const [deleteTargetId, setDeleteTargetId] = useState<number | null>(null);
   const [form, setForm] = useState({
     displayName: '',
-    provider: 'openai' as (typeof LLM_PROVIDERS)[number],
+    provider: 'openai' as LlmProviderId,
     model: '',
     apiKey: '',
-    baseUrl: '',
   });
+
+  // Personal cards are BYOK, so the list is always fetched with the user's own key.
+  const {
+    models,
+    loading: modelsLoading,
+    error: modelsError,
+    awaitingKey,
+    reload: reloadModels,
+  } = useProviderModels({ provider: form.provider, apiKey: form.apiKey });
+
+  // Drop a selection that the newly-loaded list no longer offers (provider or key changed).
+  useEffect(() => {
+    setForm((f) => (f.model && !models.some((m) => m.id === f.model) ? { ...f, model: '' } : f));
+  }, [models]);
 
   const load = useCallback(async () => {
     try {
@@ -47,15 +61,14 @@ export default function SettingsLlmModelsPage() {
       const res = await llmModelCardsApi.createMyCard({
         displayName: form.displayName.trim(),
         provider: form.provider,
-        model: form.model.trim(),
+        model: form.model,
         supportsChatTools: true,
-        ...(form.baseUrl.trim() ? { baseUrl: form.baseUrl.trim() } : {}),
         secret: {
           apiKey: form.apiKey.trim(),
         },
       });
       setCards((prev) => [res.data, ...prev]);
-      setForm({ displayName: '', provider: 'openai', model: 'gpt-4o', apiKey: '', baseUrl: '' });
+      setForm({ displayName: '', provider: 'openai', model: '', apiKey: '' });
     } catch (e: unknown) {
       setError(e instanceof Error ? e.message : 'Create failed');
     } finally {
@@ -87,11 +100,21 @@ export default function SettingsLlmModelsPage() {
     return <p className="text-[var(--muted-foreground)]">Loading…</p>;
   }
 
+  const modelPlaceholder = awaitingKey
+    ? 'Enter an API key to load models'
+    : modelsLoading
+      ? 'Loading models…'
+      : modelsError
+        ? 'Could not load models'
+        : 'Select a model';
+
   return (
     <div>
       <h2 className="font-display text-[var(--display-sm)] font-normal text-[var(--ink)]">My LLM models</h2>
       <p className="mt-2 max-w-2xl text-[var(--body-md)] text-[var(--body)]">
-        Bring your own API keys for chat and generation. Keys are encrypted on the server. You still need a super-admin to configure system defaults unless only the Gemini env fallback is used.
+        Bring your own API keys for chat and generation. Keys are encrypted on the server and only ever sent to the
+        provider they belong to. You still need a super-admin to configure system defaults unless only the Gemini env
+        fallback is used.
       </p>
 
       {error && (
@@ -116,33 +139,18 @@ export default function SettingsLlmModelsPage() {
             <select
               className="rounded-md border border-[var(--border)] bg-[var(--canvas)] px-2 py-1.5 text-sm"
               value={form.provider}
-              onChange={(e) => setForm((f) => ({ ...f, provider: e.target.value as (typeof LLM_PROVIDERS)[number] }))}
+              onChange={(e) =>
+                setForm((f) => ({ ...f, provider: e.target.value as LlmProviderId, model: '' }))
+              }
             >
               {LLM_PROVIDERS.map((p) => (
                 <option key={p} value={p}>
-                  {p}
+                  {LLM_PROVIDER_LABELS[p]}
                 </option>
               ))}
             </select>
           </label>
-          <label className="flex flex-col gap-1 text-[13px] text-[var(--body)]">
-            Model id
-            <input
-              className="rounded-md border border-[var(--border)] bg-[var(--canvas)] px-2 py-1.5 text-sm"
-              placeholder="gpt-5.4"
-              value={form.model}
-              onChange={(e) => setForm((f) => ({ ...f, model: e.target.value }))}
-            />
-          </label>
-          <label className="flex flex-col gap-1 text-[13px] text-[var(--body)] md:col-span-2">
-            Base API URL (optional)
-            <input
-              className="rounded-md border border-[var(--border)] bg-[var(--canvas)] px-2 py-1.5 text-sm"
-              placeholder="Proxy or compatible gateway base URL"
-              value={form.baseUrl}
-              onChange={(e) => setForm((f) => ({ ...f, baseUrl: e.target.value }))}
-            />
-          </label>
+          {/* API key comes before the model picker: it is what unlocks the model list. */}
           <label className="flex flex-col gap-1 text-[13px] text-[var(--body)] md:col-span-2">
             API key
             <input
@@ -153,9 +161,38 @@ export default function SettingsLlmModelsPage() {
               onChange={(e) => setForm((f) => ({ ...f, apiKey: e.target.value }))}
             />
           </label>
+          {/* The retry control sits outside the label: a button nested in a label
+              inherits the label's text as its accessible name and re-targets clicks
+              at the select. */}
+          <div className="flex flex-col gap-1 md:col-span-2">
+            <label className="flex flex-col gap-1 text-[13px] text-[var(--body)]">
+              Model
+              <select
+                className="rounded-md border border-[var(--border)] bg-[var(--canvas)] px-2 py-1.5 text-sm disabled:opacity-50"
+                value={form.model}
+                disabled={models.length === 0}
+                onChange={(e) => setForm((f) => ({ ...f, model: e.target.value }))}
+              >
+                <option value="">{modelPlaceholder}</option>
+                {models.map((m) => (
+                  <option key={m.id} value={m.id}>
+                    {m.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+            {modelsError && (
+              <span className="flex items-center gap-2 text-[12px] text-[var(--destructive)]">
+                {modelsError}
+                <button type="button" className="underline" onClick={reloadModels}>
+                  Retry
+                </button>
+              </span>
+            )}
+          </div>
         </div>
         <div className="mt-3">
-          <Button type="button" disabled={busy} onClick={() => void handleCreate()}>
+          <Button type="button" disabled={busy || models.length === 0} onClick={() => void handleCreate()}>
             Save card
           </Button>
         </div>

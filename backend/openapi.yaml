@@ -2957,6 +2957,40 @@ paths:
           description: ''
       tags:
         - LlmModelCardsCatalog
+  /api/v1/ai/llm-model-cards/available-models:
+    post:
+      operationId: LlmModelCardsCatalogController_listProviderModels
+      description: >-
+        Lists the models the provider itself reports, for the model picker. POST
+        because the body may carry an API key the user has typed but not saved.
+        Credentials resolve as: supplied apiKey, then the key stored on
+        modelCardId, then the server env key for the provider.
+      parameters: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ListProviderModelsDto'
+      responses:
+        '201':
+          description: ''
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/LlmModelOption'
+        '400':
+          description: No credentials available, or the card is not for this provider
+        '403':
+          description: The referenced personal card belongs to another user
+        '429':
+          description: Rate limited (30 requests per minute per user)
+        '503':
+          description: The provider rejected the request or was unreachable
+      tags:
+        - LlmModelCardsCatalog
   /api/v1/users/me/llm-model-cards:
     get:
       operationId: UserLlmModelCardsController_list
@@ -5593,6 +5627,36 @@ components:
           $ref: '#/components/schemas/PersonalLlmSecretDto'
       required:
         - secret
+    ListProviderModelsDto:
+      type: object
+      properties:
+        provider:
+          enum:
+            - openai
+            - gemini
+            - anthropic
+          type: string
+        apiKey:
+          type: string
+          minLength: 8
+          description: A key the user typed but has not saved yet.
+        modelCardId:
+          type: number
+          description: >-
+            Reuse the encrypted key stored on this card. Ownership is checked
+            server-side, and the card must belong to the same provider.
+      required:
+        - provider
+    LlmModelOption:
+      type: object
+      properties:
+        id:
+          type: string
+        label:
+          type: string
+      required:
+        - id
+        - label
     UpdateLlmModelCardDto:
       type: object
       properties:

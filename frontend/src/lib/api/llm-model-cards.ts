@@ -1,18 +1,29 @@
 import { api } from './client';
 import type { ApiResponse } from '@/types';
-import type { LlmModelCardCatalogResponse, LlmModelCardPublic } from '@/types';
+import type {
+  ListProviderModelsPayload,
+  LlmModelCardCatalogResponse,
+  LlmModelCardPublic,
+  LlmModelOption,
+  LlmProviderId,
+} from '@/types';
 
 export const llmModelCardsApi = {
   getCatalog: () => api.get<ApiResponse<LlmModelCardCatalogResponse>>('/ai/llm-model-cards'),
+
+  /**
+   * Live model list for the picker. POST because the body may carry an API key the
+   * user has typed but not saved.
+   */
+  listProviderModels: (body: ListProviderModelsPayload) =>
+    api.post<ApiResponse<LlmModelOption[]>>('/ai/llm-model-cards/available-models', body),
 
   listMyCards: () => api.get<ApiResponse<LlmModelCardPublic[]>>('/users/me/llm-model-cards'),
 
   createMyCard: (body: {
     displayName: string;
-    provider: string;
+    provider: LlmProviderId;
     model: string;
-    baseUrl?: string;
-    glmApiMode?: string;
     temperature?: number;
     maxOutputTokens?: number;
     supportsChatTools?: boolean;
@@ -23,10 +34,8 @@ export const llmModelCardsApi = {
     id: number,
     body: Partial<{
       displayName: string;
-      provider: string;
+      provider: LlmProviderId;
       model: string;
-      baseUrl: string | null;
-      glmApiMode: string | null;
       temperature: number | null;
       maxOutputTokens: number | null;
       supportsChatTools: boolean;
@@ -42,10 +51,8 @@ export const adminLlmModelCardsApi = {
 
   create: (body: {
     displayName: string;
-    provider: string;
+    provider: LlmProviderId;
     model: string;
-    baseUrl?: string;
-    glmApiMode?: string;
     temperature?: number;
     maxOutputTokens?: number;
     enabled?: boolean;
@@ -57,10 +64,8 @@ export const adminLlmModelCardsApi = {
     id: number,
     body: Partial<{
       displayName: string;
-      provider: string;
+      provider: LlmProviderId;
       model: string;
-      baseUrl: string | null;
-      glmApiMode: string | null;
       temperature: number | null;
       maxOutputTokens: number | null;
       enabled: boolean;

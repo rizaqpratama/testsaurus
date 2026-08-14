@@ -428,12 +428,20 @@ export interface JiraQualityResult {
         ac: string | null;
     }[];
 }
-export declare const LLM_PROVIDERS: readonly ["openai", "gemini", "anthropic", "glm", "ollama"];
+export declare const LLM_PROVIDERS: readonly ["openai", "gemini", "anthropic"];
 export type LlmProviderId = (typeof LLM_PROVIDERS)[number];
 export declare const LLM_MODEL_CARD_KINDS: readonly ["system", "personal"];
 export type LlmModelCardKind = (typeof LLM_MODEL_CARD_KINDS)[number];
-export declare const GLM_API_MODES: readonly ["zhipu", "openai_compatible"];
-export type GlmApiMode = (typeof GLM_API_MODES)[number];
+export declare const LLM_PROVIDER_LABELS: Record<LlmProviderId, string>;
+export interface LlmModelOption {
+    id: string;
+    label: string;
+}
+export interface ListProviderModelsPayload {
+    provider: LlmProviderId;
+    apiKey?: string;
+    modelCardId?: number;
+}
 export interface LlmModelCardCatalogEntry {
     id: number;
     kind: LlmModelCardKind;
@@ -454,8 +462,6 @@ export interface LlmModelCardPublic {
     displayName: string;
     provider: LlmProviderId;
     model: string;
-    baseUrl: string | null;
-    glmApiMode: GlmApiMode | string | null;
     temperature: number | null;
     maxOutputTokens: number | null;
     enabled: boolean;
