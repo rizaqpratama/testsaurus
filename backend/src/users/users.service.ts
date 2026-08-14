@@ -401,6 +401,14 @@ export class UsersService implements OnModuleInit {
   }
 
   /**
+   * Return the ids of every project this user is a member of.
+   */
+  async getUserProjectIds(userId: number): Promise<number[]> {
+    const members = await this.memberRepo.find({ where: { userId }, select: ['projectId'] });
+    return members.map((m) => m.projectId);
+  }
+
+  /**
    * Return the union of all scopes a user has across every project membership.
    * Super admins receive ALL_SCOPES.
    */
