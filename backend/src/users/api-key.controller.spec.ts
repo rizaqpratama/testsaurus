@@ -23,7 +23,7 @@ const mockKey = (overrides: Partial<Record<string, unknown>> = {}) => ({
 describe('ApiKeyController', () => {
   let controller: ApiKeyController;
   let service: { generate: vi.Mock; listForUser: vi.Mock; revoke: vi.Mock };
-  let usersService: { getUserEffectiveScopes: vi.Mock };
+  let usersService: { getUserEffectiveScopes: vi.Mock; getUserProjectIds: vi.Mock };
 
   beforeEach(async () => {
     service = {
@@ -33,6 +33,7 @@ describe('ApiKeyController', () => {
     };
     usersService = {
       getUserEffectiveScopes: vi.fn().mockResolvedValue(new Set([Scope.READ_TEST_CASES, Scope.WRITE_TEST_CASES, Scope.READ_TEST_RUNS])),
+      getUserProjectIds: vi.fn().mockResolvedValue([5]),
     };
 
     const module: TestingModule = await Test.createTestingModule({
@@ -47,7 +48,7 @@ describe('ApiKeyController', () => {
   });
 
   describe('POST /users/me/api-keys', () => {
-    it('returns plainKey only on creation', async () => {
+    it('returns plainKey only on creation, defaulting projectIds to the caller\'s memberships', async () => {
       const plainKey = 'tstsk_live_' + 'a'.repeat(32);
       const key = mockKey();
       service.generate.mockResolvedValue({ plainKey, key });
@@ -56,16 +57,16 @@ describe('ApiKeyController', () => {
 
       expect(result.plainKey).toBe(plainKey);
       expect(result.key).toEqual(key);
-      expect(service.generate).toHaveBeenCalledWith(5, { name: 'CI Key' });
+      expect(service.generate).toHaveBeenCalledWith(5, { name: 'CI Key', projectIds: [5] });
     });
 
-    it('passes all DTO fields to service', async () => {
+    it('passes all DTO fields to service, with projectIds defaulted to memberships', async () => {
       const dto = { name: 'my key', scopes: ['READ_TEST_CASES'] as any, expiresInDays: 90 };
       service.generate.mockResolvedValue({ plainKey: 'tstsk_live_' + 'b'.repeat(32), key: mockKey() });
 
       await controller.create(dto as any, { user: mockUser } as any);
 
-      expect(service.generate).toHaveBeenCalledWith(5, dto);
+      expect(service.generate).toHaveBeenCalledWith(5, { ...dto, projectIds: [5] });
     });
 
     it('rejects scopes the user does not have', async () => {
@@ -74,14 +75,15 @@ describe('ApiKeyController', () => {
       await expect(controller.create(dto as any, { user: mockUser } as any)).rejects.toThrow(ForbiddenException);
     });
 
-    it('allows super admin to assign any scope', async () => {
+    it('allows super admin to assign any scope and any projectIds without a membership check', async () => {
       const superAdmin = { ...mockUser, isSuperAdmin: true } as unknown as User;
-      const dto = { name: 'my key', scopes: [Scope.AI_CHAT, Scope.MANAGE_PROJECT_BACKUPS] as any };
+      const dto = { name: 'my key', scopes: [Scope.AI_CHAT, Scope.MANAGE_PROJECT_BACKUPS] as any, projectIds: [1, 2, 3] };
       service.generate.mockResolvedValue({ plainKey: 'tstsk_live_' + 'c'.repeat(32), key: mockKey() });
 
       await controller.create(dto as any, { user: superAdmin } as any);
 
       expect(usersService.getUserEffectiveScopes).not.toHaveBeenCalled();
+      expect(usersService.getUserProjectIds).not.toHaveBeenCalled();
       expect(service.generate).toHaveBeenCalledWith(5, dto);
     });
 
@@ -91,6 +93,34 @@ describe('ApiKeyController', () => {
       await controller.create({ name: 'CI Key' } as any, { user: mockUser } as any);
 
       expect(usersService.getUserEffectiveScopes).not.toHaveBeenCalled();
+    });
+
+    it('allows projectIds that are a subset of the caller\'s memberships', async () => {
+      usersService.getUserProjectIds.mockResolvedValue([5, 7, 9]);
+      const dto = { name: 'my key', projectIds: [5, 9] };
+      service.generate.mockResolvedValue({ plainKey: 'tstsk_live_' + 'e'.repeat(32), key: mockKey() });
+
+      await controller.create(dto as any, { user: mockUser } as any);
+
+      expect(service.generate).toHaveBeenCalledWith(5, dto);
+    });
+
+    it('rejects projectIds the caller is not a member of', async () => {
+      usersService.getUserProjectIds.mockResolvedValue([5]);
+      const dto = { name: 'my key', projectIds: [5, 1, 2] };
+
+      await expect(controller.create(dto as any, { user: mockUser } as any)).rejects.toThrow(ForbiddenException);
+      expect(service.generate).not.toHaveBeenCalled();
+    });
+
+    it('honors an explicit empty projectIds array as "deny all" instead of defaulting to memberships', async () => {
+      usersService.getUserProjectIds.mockResolvedValue([5, 7]);
+      const dto = { name: 'locked-down key', projectIds: [] };
+      service.generate.mockResolvedValue({ plainKey: 'tstsk_live_' + 'f'.repeat(32), key: mockKey() });
+
+      await controller.create(dto as any, { user: mockUser } as any);
+
+      expect(service.generate).toHaveBeenCalledWith(5, dto);
     });
   });
 
