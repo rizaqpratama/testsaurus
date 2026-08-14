@@ -238,19 +238,19 @@ API keys let scripts, CI jobs, and the MCP server authenticate without an Auth0 
   fails closed (403, not a security hole) but the allowlist feature as built looks broken; the only tests that
   touch this path construct the key in memory with real numbers, so a real DB round trip has not been exercised
   by the test suite. This means an API key's authority can be **narrower than the issuing user's** — see §5.5
-  for how this is enforced (and §6 for where it is *not* enforced).
+  for how this is enforced.
 - **Self-service only**: `POST/GET /users/me/api-keys` and `DELETE /users/me/api-keys/:id` only manage the
   caller's own keys (`revoke()` scopes the delete to `{ id, userId }`). A user cannot list or revoke another
   user's keys via the API.
-- **Privilege escalation guard has a default-scope gap**: `ApiKeyController.create()` only runs a check when
-  the request body includes an explicit `scopes` array (`if (dto.scopes?.length && !req.user.isSuperAdmin)`) —
-  it then rejects any requested scope the caller doesn't already hold, via
-  `UsersService.getUserEffectiveScopes(userId)` (union of scopes across all the caller's project memberships).
-  **If `scopes` is omitted, no check runs at all**, and the key silently receives the hardcoded default
-  `[WRITE_TEST_CASES, READ_TEST_RUNS]` with `projectIds: null` (all projects) — so a user whose *only* role
-  anywhere is `Tester` (which does not include `WRITE_TEST_CASES`) can still mint a default key with
-  `WRITE_TEST_CASES` across every project in the installation, simply by not passing `scopes`. Super admins are
-  exempt from the check regardless.
+- **Privilege escalation guard**: `ApiKeyController.create()` runs two checks for non-super-admins. If
+  `scopes` is explicitly passed, each requested scope must already be held by the caller somewhere, via
+  `UsersService.getUserEffectiveScopes(userId)` (union of scopes across all the caller's project memberships)
+  — omitting `scopes` skips this check and falls back to the hardcoded default `[WRITE_TEST_CASES,
+  READ_TEST_RUNS]`, same as before. Separately (and regardless of whether `scopes` was passed),
+  `dto.projectIds` is validated against `UsersService.getUserProjectIds(userId)`: any requested project the
+  caller isn't a member of is rejected with `ForbiddenException`, and if `projectIds` is omitted it now
+  **defaults to the caller's own memberships** rather than `null` (all projects). A key can no longer reach
+  further than the user who created it. Super admins are exempt from both checks.
 - **Usage tracking**: `lastUsedAt` is updated via an in-memory write-behind cache flushed to the DB every 30s
   (avoids a DB write on every authenticated request).
 
@@ -267,7 +267,7 @@ Two routes use `@SkipAuth()` (an exhaustive grep of `backend/src` for the decora
 | Route | File | Auth mechanism |
 |---|---|---|
 | `GET /health` | `backend/src/app.controller.ts` | None if no `X-API-Key` header is sent — intentionally public health check |
-| `GET /uploads/*key` | `backend/src/test-runs/test-runs.controller.ts` (served outside the `api/v1` prefix) | None if no `X-API-Key` header is sent. Serves test-run artifact files by storage key |
+| `GET /uploads/*key` | `backend/src/test-runs/test-runs.controller.ts` (served outside the `api/v1` prefix) | `@SkipAuth()`, but gated by an HMAC signature (`?exp=&sig=`) minted server-side by `UploadUrlSignerService` only when a caller with `ProjectScopeGuard`-verified access to the artifact is already returned its metadata. Kept outside `AuthGuard` because the frontend renders these as plain `<img src>`/`<a href>`, which don't carry the app's bearer token. |
 
 Two more routes are unauthenticated for a **different** reason — they're registered directly on the underlying
 Express adapter / via `SwaggerModule.setup()` in `backend/src/main.ts`, so they never enter Nest's guard
@@ -627,29 +627,14 @@ project-scoped and shouldn't be used to gate a project-specific action.
 
 ## 6. Known Gaps and Drift (read before relying on this doc for security review)
 
+> Fixed on `NVQA-21586`: the `GET /uploads/*key` route had no authentication at all (see the routing table in
+> §3.1 for the current, signature-gated behavior); the API-key creation endpoint didn't validate `projectIds`
+> against the caller's actual memberships (see §3.3); and `GET /projects/:projectId/schedules` carried
+> `ProjectScopeGuard` with no `@RequireScope`, so it silently no-op'd and let any authenticated user list any
+> project's schedules — it now requires `MANAGE_PROJECT_BACKUPS` like its sibling routes.
+
 Ranked roughly by severity:
 
-- **`GET /uploads/*key` has no authentication at all.** Any caller who can guess or observe a storage key can
-  download the corresponding test-run artifact — there is no session, JWT, or API-key check on this route.
-- **API-key privilege escalation checks are incomplete in two ways** (§3.3):
-  1. **Default-scope path**: the check in `ApiKeyController.create()` only runs when `scopes` is explicitly
-     passed. Omitting it silently grants the hardcoded defaults (`WRITE_TEST_CASES`, `READ_TEST_RUNS`) across
-     **all projects** (`projectIds: null`), even to a user whose only role anywhere (e.g. `Tester`) doesn't
-     include `WRITE_TEST_CASES`.
-  2. **Explicit-scope path is project-blind**: even when `scopes` is passed and validated, `dto.projectIds` is
-     never checked against the caller's actual memberships. A user who is `Member` on project A but not a
-     member of project B can request `{ scopes: ['WRITE_TEST_CASES'], projectIds: [B] }` — the check only
-     verifies the caller holds `WRITE_TEST_CASES` *somewhere* (via `getUserEffectiveScopes`, a cross-project
-     union), then happily mints a key that works on project B, where the caller has no standing at all.
-  Both are real escalation paths, not just a documentation gap.
-- **A project-scoped route has the scope guard attached but no scope declared, so it silently no-ops.**
-  `GET /projects/:projectId/schedules` (`scheduler/scheduler.controller.ts`) carries
-  `@UseGuards(AuthGuard, ProjectScopeGuard)` but no `@RequireScope`, unlike every sibling route in that
-  controller (which all require `MANAGE_PROJECT_BACKUPS`). Since `ProjectScopeGuard` passes through when no
-  `@RequireScope` metadata is present (§5.5 step 1), **any authenticated user — member of the project or
-  not — can list any project's schedules**, and a project-restricted API key can reach it before its
-  `projectIds` allowlist is ever consulted (that check only runs once metadata exists). Looks like an oversight
-  given every sibling route is scoped.
 - **Demoting/promoting a super admin, and narrowing a custom role's scopes, both have propagation delays** of up
   to 5 and 10 minutes respectively, because the writes don't invalidate the caches that gate authorization. See
   §4.3 (Exceptions 1 and 2).
@@ -696,7 +681,7 @@ Auth0 involved):
 | `AUTH0_DOMAIN` | frontend + backend | Auth0 tenant domain; backend derives JWKS URL and issuer from it |
 | `AUTH0_AUDIENCE` | frontend + backend | API identifier; frontend requests tokens for it, backend validates tokens were issued for it |
 | `AUTH0_CLIENT_ID` / `AUTH0_CLIENT_SECRET` / `AUTH0_SECRET` | frontend only | `@auth0/nextjs-auth0` SDK config (login flow, session cookie encryption) |
-| `INTEGRATION_TOKENS_MASTER_KEY` | backend only | Encrypts per-user Jira/Confluence/Bamboo/Cucumber/GitHub tokens at rest (AES-256-GCM). **Not** related to RBAC scopes — this only protects outbound integration credentials. If unset and none of the five token columns has any non-null value across all users (encrypted or not), the backend boots with encryption disabled and warns; if unset and **any** token column has a non-null value, the backend refuses to boot. |
+| `INTEGRATION_TOKENS_MASTER_KEY` | backend only | HKDF master key for two independent purposes: (1) encrypts per-user Jira/Confluence/Bamboo/Cucumber/GitHub tokens at rest (AES-256-GCM) — if unset and none of the five token columns has any non-null value across all users, the backend boots with encryption disabled and warns; if unset and **any** token column has a non-null value, the backend refuses to boot; (2) signs `/uploads/*key` artifact download links (`UploadUrlSignerService`, distinct HKDF subkey) — if unset, artifact thumbnails/downloads fail with 503. **Not** related to RBAC scopes. |
 | `NEXT_PUBLIC_API_URL` | frontend | Backend base URL the API client targets |
 | `BACKEND_API_KEY` / `BACKEND_TOKEN` (`BACKEND_URL` for the target host) | mcp-server | Automation credential (see §7) |
 
