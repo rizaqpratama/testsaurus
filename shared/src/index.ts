@@ -203,8 +203,6 @@ export interface TestRunArtifact {
   size: number;
   stepIndex: number | null;
   createdAt: string | Date;
-  /** Short-lived signed URL for GET /uploads/*key. Present on API responses. */
-  downloadUrl?: string;
 }
 
 export interface TestRunItem {

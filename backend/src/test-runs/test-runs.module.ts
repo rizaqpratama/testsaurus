@@ -14,7 +14,6 @@ import { Project } from '../projects/project.entity';
 import { TestRunsService } from './test-runs.service';
 import { TestRunsController } from './test-runs.controller';
 import { StorageModule } from '../storage/storage.module';
-import { UploadUrlSignerService } from '../storage/upload-url-signer.service';
 import { AuditLogModule } from '../audit-log/audit-log.module';
 import { JiraModule } from '../jira/jira.module';
 import { UsersModule } from '../users/users.module';
@@ -23,7 +22,7 @@ import { GithubModule } from '../github/github.module';
 @Module({
   imports: [TypeOrmModule.forFeature([TestRun, TestRunItem, TestRunArtifact, TestRunSnapshot, TestRunIngest, TestRunBambooBuild, TestCase, TestSuite, TestSuiteWorkflow, TestSuiteBambooPlan, Project]), StorageModule, AuditLogModule, JiraModule, UsersModule, GithubModule],
   controllers: [TestRunsController],
-  providers: [TestRunsService, UploadUrlSignerService],
+  providers: [TestRunsService],
   exports: [TestRunsService],
 })
 export class TestRunsModule {}

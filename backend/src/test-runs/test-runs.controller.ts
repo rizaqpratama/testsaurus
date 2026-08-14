@@ -15,7 +15,6 @@ import {
   Res,
   Req,
   UseGuards,
-  ForbiddenException,
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { memoryStorage } from 'multer';
@@ -24,7 +23,6 @@ import { v4 as uuidv4 } from 'uuid';
 import { Response } from 'express';
 import { TestRunsService } from './test-runs.service';
 import { StorageService } from '../storage/storage.service';
-import { UploadUrlSignerService } from '../storage/upload-url-signer.service';
 import { CreateTestRunDto } from './dto/create-test-run.dto';
 import { UpdateTestRunDto } from './dto/update-test-run.dto';
 import { UpdateTestRunItemDto } from './dto/update-test-run-item.dto';
@@ -45,7 +43,6 @@ export class TestRunsController {
   constructor(
     private readonly service: TestRunsService,
     private readonly storage: StorageService,
-    private readonly urlSigner: UploadUrlSignerService,
   ) {}
 
   @Get('projects/:projectId/test-runs')
@@ -243,22 +240,11 @@ export class TestRunsController {
     return this.service.backfillSnapshotStepsList();
   }
 
-  // Served outside the api/v1 prefix via setGlobalPrefix exclusion in main.ts.
-  // Stays @SkipAuth() — browsers don't attach the app's bearer token to a plain
-  // <img src>/<a href> — but requires a signature only the backend can mint,
-  // handed out alongside artifact metadata to callers already authorized to see it.
+  // Served outside the api/v1 prefix via setGlobalPrefix exclusion in main.ts
   @Get('uploads/*key')
   @SkipAuth()
-  async serveFile(
-    @Param('key') key: string | string[],
-    @Query('exp') expRaw: string,
-    @Query('sig') sig: string,
-    @Res() res: Response,
-  ) {
+  async serveFile(@Param('key') key: string | string[], @Res() res: Response) {
     const objectKey = Array.isArray(key) ? key.join('/') : key;
-    if (!this.urlSigner.verify(objectKey, Number(expRaw), sig)) {
-      throw new ForbiddenException('Invalid or expired download link');
-    }
     const { body, contentType, contentLength } = await this.storage.getObjectStream(objectKey);
     res.setHeader('Content-Type', contentType);
     if (contentLength) res.setHeader('Content-Length', contentLength);

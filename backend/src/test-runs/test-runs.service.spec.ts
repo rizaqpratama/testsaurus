@@ -15,7 +15,6 @@ import { TestSuiteWorkflow } from '../test-suites/test-suite-workflow.entity';
 import { TestSuiteBambooPlan } from '../test-suites/test-suite-bamboo-plan.entity';
 import { TestRunBambooBuild } from './test-run-bamboo-build.entity';
 import { StorageService } from '../storage/storage.service';
-import { UploadUrlSignerService } from '../storage/upload-url-signer.service';
 import { AuditLogService } from '../audit-log/audit-log.service';
 import { UsersService } from '../users/users.service';
 import { GithubService } from '../github/github.service';
@@ -62,7 +61,6 @@ describe('TestRunsService', () => {
   let bambooPlanRepo: ReturnType<typeof makeRepo>;
   let bambooBuildRepo: ReturnType<typeof makeRepo>;
   let storage: { upload: vi.Mock; delete: vi.Mock; getPresignedUrl: vi.Mock; getObjectStream: vi.Mock; getObjectBuffer: vi.Mock };
-  let urlSigner: { sign: vi.Mock; verify: vi.Mock; buildUrl: vi.Mock };
   let auditLog: { log: vi.Mock };
   let jira: { getTicket: vi.Mock; postComment: vi.Mock; uploadAttachment: vi.Mock; buildTextComment: vi.Mock; buildAdfComment: vi.Mock; isEnabled: vi.Mock };
   let usersService: { resolveJiraCredentials: vi.Mock; resolveBambooCredentials: vi.Mock; resolveGithubToken: vi.Mock };
@@ -82,7 +80,6 @@ describe('TestRunsService', () => {
     bambooPlanRepo = makeRepo();
     bambooBuildRepo = makeRepo();
     storage = { upload: vi.fn(), delete: vi.fn(), getPresignedUrl: vi.fn(), getObjectStream: vi.fn(), getObjectBuffer: vi.fn() };
-    urlSigner = { sign: vi.fn(), verify: vi.fn(), buildUrl: vi.fn((key: string) => `/uploads/${key}?exp=1&sig=test`) };
     auditLog = { log: vi.fn() };
     jira = { getTicket: vi.fn(), postComment: vi.fn(), uploadAttachment: vi.fn(), buildTextComment: vi.fn(), buildAdfComment: vi.fn(), isEnabled: vi.fn() };
     usersService = { resolveJiraCredentials: vi.fn(), resolveBambooCredentials: vi.fn(), resolveGithubToken: vi.fn() };
@@ -110,7 +107,6 @@ describe('TestRunsService', () => {
         { provide: getRepositoryToken(TestRunBambooBuild), useValue: bambooBuildRepo },
         { provide: getRepositoryToken(Project), useValue: projectRepo },
         { provide: StorageService, useValue: storage },
-        { provide: UploadUrlSignerService, useValue: urlSigner },
         { provide: AuditLogService, useValue: auditLog },
         { provide: 'JiraService', useValue: jira },
         { provide: UsersService, useValue: usersService },
@@ -148,16 +144,6 @@ describe('TestRunsService', () => {
       runRepo.findOne.mockResolvedValue(null);
 
       await expect(service.findOne(999)).rejects.toThrow(NotFoundException);
-    });
-
-    it('attaches a signed downloadUrl to every item artifact', async () => {
-      const artifact = { id: 1, testRunItemId: 1, originalName: 'a.png', storedName: 'key-a.png', mimeType: 'image/png', size: 10, stepIndex: null, createdAt: FIXED_DATE };
-      runRepo.findOne.mockResolvedValue(mockRun({ items: [mockItem({ artifacts: [artifact as any] })] }));
-
-      const result = await service.findOne(1);
-
-      expect(urlSigner.buildUrl).toHaveBeenCalledWith('key-a.png');
-      expect(result.items[0].artifacts[0]).toMatchObject({ downloadUrl: '/uploads/key-a.png?exp=1&sig=test' });
     });
   });
 
@@ -208,19 +194,6 @@ describe('TestRunsService', () => {
       itemRepo.findOne.mockResolvedValue(null);
 
       await expect(service.updateItem(999, { executionStatus: 'passed' } as any, { id: null, sub: null })).rejects.toThrow(NotFoundException);
-    });
-
-    it('attaches a signed downloadUrl to the returned item artifacts', async () => {
-      const artifact = { id: 1, testRunItemId: 1, originalName: 'a.png', storedName: 'key-a.png', mimeType: 'image/png', size: 10, stepIndex: null, createdAt: FIXED_DATE };
-      itemRepo.findOne.mockResolvedValue(mockItem({ testCase: { projectId: 10 } as any, artifacts: [artifact as any] }));
-      itemRepo.save.mockImplementation((i) => Promise.resolve(i));
-      runRepo.findOne.mockResolvedValue(mockRun({ executionMode: 'manual', status: 'not_started' } as any));
-      itemRepo.find.mockResolvedValue([mockItem({ executionStatus: 'failed' })]);
-
-      const result = await service.updateItem(1, { executionStatus: 'failed' } as any, { id: null, sub: null });
-
-      expect(urlSigner.buildUrl).toHaveBeenCalledWith('key-a.png');
-      expect(result.artifacts[0]).toMatchObject({ downloadUrl: '/uploads/key-a.png?exp=1&sig=test' });
     });
 
     it('logs audit entry when changes are made', async () => {
@@ -709,31 +682,6 @@ describe('TestRunsService', () => {
       } as any, { id: null, sub: null });
 
       expect(result.executionStatus).toBe('completed');
-    });
-  });
-
-  describe('uploadArtifact()', () => {
-    it('throws NotFoundException when item not found', async () => {
-      itemRepo.findOne.mockResolvedValue(null);
-
-      await expect(
-        service.uploadArtifact(999, { originalname: 'a.png', mimetype: 'image/png', size: 10, buffer: Buffer.from('') } as any, 'key-a.png'),
-      ).rejects.toThrow(NotFoundException);
-    });
-
-    it('uploads to storage and returns the artifact with a signed downloadUrl', async () => {
-      itemRepo.findOne.mockResolvedValue(mockItem());
-      artifactRepo.save.mockImplementation((a) => Promise.resolve({ id: 1, ...a }));
-
-      const result = await service.uploadArtifact(
-        1,
-        { originalname: 'a.png', mimetype: 'image/png', size: 10, buffer: Buffer.from('data') } as any,
-        'key-a.png',
-      );
-
-      expect(storage.upload).toHaveBeenCalledWith(expect.any(Buffer), 'key-a.png', 'image/png');
-      expect(urlSigner.buildUrl).toHaveBeenCalledWith('key-a.png');
-      expect(result).toMatchObject({ storedName: 'key-a.png', downloadUrl: '/uploads/key-a.png?exp=1&sig=test' });
     });
   });
 

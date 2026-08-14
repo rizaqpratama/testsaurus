@@ -24,7 +24,7 @@ import AddTestCasesModal from './AddTestCasesModal';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 
-const API_ORIGIN = (process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001/api/v1').replace('/api/v1', '');
+const BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001/api/v1';
 
 // ─── Status config ────────────────────────────────────────────────────────────
 
@@ -281,7 +281,7 @@ function DocStringBlock({
 const TEXT_MIME_TYPES = new Set(['text/plain', 'text/csv', 'application/json', 'text/xml', 'application/xml', 'text/html']);
 
 function ArtifactRow({ artifact, onDelete }: { artifact: TestRunArtifact; onDelete: (id: number) => void }) {
-  const url = artifact.downloadUrl ? `${API_ORIGIN}${artifact.downloadUrl}` : '';
+  const url = `${BASE_URL.replace('/api/v1', '')}/uploads/${artifact.storedName}`;
   const [lightbox, setLightbox] = useState(false);
   const [textViewer, setTextViewer] = useState(false);
   const [textContent, setTextContent] = useState<string | null>(null);

@@ -25,7 +25,6 @@ import { CreateTestRunDto } from './dto/create-test-run.dto';
 import { UpdateTestRunDto } from './dto/update-test-run.dto';
 import { UpdateTestRunItemDto } from './dto/update-test-run-item.dto';
 import { StorageService } from '../storage/storage.service';
-import { UploadUrlSignerService } from '../storage/upload-url-signer.service';
 import { QA_REPORTS_STORAGE } from '../storage/storage.tokens';
 import { AuditLogService, AuditActor, computeDiff } from '../audit-log/audit-log.service';
 import { JiraCommentAttachment, JiraService } from '../jira/jira.service';
@@ -326,18 +325,12 @@ export class TestRunsService {
     private readonly bambooPlanRepo: Repository<TestSuiteBambooPlan>,
     private readonly config: ConfigService,
     private readonly storage: StorageService,
-    private readonly urlSigner: UploadUrlSignerService,
     private readonly githubService: GithubService,
     @Optional() private readonly auditLog?: AuditLogService,
     @Optional() private readonly jira?: JiraService,
     @Optional() private readonly usersService?: UsersService,
     @Optional() @Inject(QA_REPORTS_STORAGE) private readonly qaReportsStorage?: StorageService,
   ) {}
-
-  /** Attaches a short-lived signed download link for the /uploads/*key route. */
-  private withDownloadUrl(artifact: TestRunArtifact): TestRunArtifact & { downloadUrl: string } {
-    return { ...artifact, downloadUrl: this.urlSigner.buildUrl(artifact.storedName) };
-  }
 
   private async resolveBambooCredentials(actor: AuditActor): Promise<{ baseUrl: string; token: string }> {
     if (!actor.id) {
@@ -925,9 +918,6 @@ export class TestRunsService {
       ],
     });
     if (!run) throw new NotFoundException(`Test run #${id} not found`);
-    for (const item of run.items) {
-      item.artifacts = item.artifacts.map((a) => this.withDownloadUrl(a));
-    }
     return run;
   }
 
@@ -1741,7 +1731,6 @@ export class TestRunsService {
       const projectId = item.testCase?.projectId ?? 0;
       this.auditLog?.log('TestRunItem', saved.id, projectId, 'updated', actor, { before, after, changes });
     }
-    saved.artifacts = saved.artifacts.map((a) => this.withDownloadUrl(a));
     return {
       item: saved,
       run: {
@@ -1976,7 +1965,7 @@ export class TestRunsService {
     this.logger.log(
       `Saved artifact row artifactId=${saved.id} itemId=${itemId} key="${saved.storedName}"`,
     );
-    return this.withDownloadUrl(saved);
+    return saved;
   }
 
   async postJiraComment(itemId: number, dto: PostJiraCommentDto, actorId: number): Promise<TestRunItem> {
@@ -2024,9 +2013,7 @@ export class TestRunsService {
     item.jiraCommentId = commentId;
     item.jiraPostedAt = new Date();
 
-    const saved = await this.itemRepo.save(item);
-    saved.artifacts = saved.artifacts.map((a) => this.withDownloadUrl(a));
-    return saved;
+    return this.itemRepo.save(item);
   }
 
   async deleteArtifact(id: number): Promise<void> {
@@ -2089,9 +2076,6 @@ export class TestRunsService {
       where: { id: In(refreshedItemIds) },
       relations: ['testCase', 'testCase.folder', 'testCase.folder.parent', 'testCase.folder.parent.parent', 'artifacts'],
     });
-    for (const item of refreshedItems) {
-      item.artifacts = item.artifacts.map((a) => this.withDownloadUrl(a));
-    }
 
     return refreshedItems;
   }
