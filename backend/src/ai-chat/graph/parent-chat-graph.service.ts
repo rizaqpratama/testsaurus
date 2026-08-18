@@ -144,7 +144,7 @@ export class ParentChatGraphService implements OnModuleInit {
     jiraTicketId: string;
     projectId: number;
     actorId: number;
-    jiraCreds?: { token: string; baseUrl: string; userEmail?: string };
+    jiraCreds?: { token: string; userEmail?: string };
     profileId?: number;
     folderId?: number;
   }) {

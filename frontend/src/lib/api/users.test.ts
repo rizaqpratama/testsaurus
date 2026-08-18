@@ -34,8 +34,8 @@ describe('usersApi', () => {
   });
 
   it('updateJiraSettings calls PATCH /users/me/jira-settings', () => {
-    usersApi.updateJiraSettings({ jiraToken: 'token123', jiraBaseUrl: 'https://jira.example.com' });
-    expect(mockApi.patch).toHaveBeenCalledWith('/users/me/jira-settings', { jiraToken: 'token123', jiraBaseUrl: 'https://jira.example.com' });
+    usersApi.updateJiraSettings({ jiraToken: 'token123' });
+    expect(mockApi.patch).toHaveBeenCalledWith('/users/me/jira-settings', { jiraToken: 'token123' });
   });
 
   it('updateBambooSettings calls PATCH /users/me/bamboo-settings', () => {

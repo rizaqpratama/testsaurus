@@ -32,9 +32,6 @@ export class User {
   @Column({ type: 'text', nullable: true, select: false })
   jiraToken: string | null;
 
-  @Column({ nullable: true })
-  jiraBaseUrl: string | null;
-
   /** AES-256-GCM ciphertext (v1:-prefixed) encrypted by IntegrationCredentialsCryptoService. */
   @Column({ type: 'text', nullable: true, select: false })
   confluenceToken: string | null;

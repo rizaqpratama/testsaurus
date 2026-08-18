@@ -7,7 +7,7 @@
 
 ## Overview
 
-A stateless Atlassian Jira REST API client. Supports Jira Cloud (`*.atlassian.net`) and Jira Server/Data Center. Credentials can be system-wide (env vars) or per-user (stored in `users` table).
+A stateless Atlassian Jira REST API client. Supports Jira Cloud (`*.atlassian.net`) and Jira Server/Data Center. The base URL is always system-wide (`JIRA_BASE_URL`); only the authentication token/email may be per-user.
 
 ---
 
@@ -23,7 +23,7 @@ A stateless Atlassian Jira REST API client. Supports Jira Cloud (`*.atlassian.ne
 
 ### Per-user
 
-Stored in `User.jiraToken` (PAT or API token) and `User.jiraBaseUrl`. Loaded via `UsersService.resolveJiraCredentials()` which decrypts the AES-256-GCM ciphertext at rest. Per-user credentials take precedence over system credentials.
+Stored in `User.jiraToken` (PAT or API token) only. Loaded via `UsersService.resolveJiraCredentials()` which decrypts the AES-256-GCM ciphertext at rest and pairs it with the system `JIRA_BASE_URL`. The base URL can never be set per-user — this prevents a user from redirecting outbound requests (and the token in the `Authorization` header) to an attacker-controlled host.
 
 ---
 

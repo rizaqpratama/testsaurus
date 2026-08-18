@@ -106,7 +106,7 @@ export class AiGenerationService implements OnModuleInit {
     ticketId: string;
     profileId?: number;
     modelCardId?: number;
-    jiraCreds?: { token: string; baseUrl: string; userEmail?: string };
+    jiraCreds?: { token: string; userEmail?: string };
   }): Promise<{ ticket: { id: string; summary: string; acceptanceCriteria: string | null; url: string }; proposals: ProposedTestCase[]; suggestedBackground: string | null }> {
     const ticket = await this.jiraService.getTicket(params.ticketId, params.jiraCreds);
     const acText = ticket.acceptanceCriteria || ticket.summary;

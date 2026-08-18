@@ -175,7 +175,7 @@ export class ProjectsService {
 
       this.runRepo
         .createQueryBuilder('r')
-        .leftJoin('r.items', 'item')
+        .leftJoin('r.items', 'item', 'item.testRunExecutionId = r.currentExecutionId')
         .select('r.id', 'id')
         .addSelect('r.name', 'name')
         .addSelect('r.status', 'status')
@@ -194,7 +194,7 @@ export class ProjectsService {
       // ASC so the frontend trend chart shows oldest → newest left to right
       this.runRepo
         .createQueryBuilder('r')
-        .leftJoin('r.items', 'item')
+        .leftJoin('r.items', 'item', 'item.testRunExecutionId = r.currentExecutionId')
         .select('r.id', 'id')
         .addSelect('r.name', 'name')
         .addSelect('r.createdAt', 'createdAt')
@@ -252,6 +252,7 @@ export class ProjectsService {
         )
         .where('run.projectId = :projectId', { projectId })
         .andWhere('run.status = :inProgress', { inProgress: 'in_progress' })
+        .andWhere('item.testRunExecutionId = run.currentExecutionId')
         .andWhere('item.assignedTo IS NOT NULL')
         .groupBy('item.assignedTo')
         .getRawMany(),

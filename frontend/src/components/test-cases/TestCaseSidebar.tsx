@@ -117,6 +117,7 @@ export default function TestCaseSidebar({ projectId }: { projectId: number }) {
   const [directCounts, setDirectCounts] = useState<Record<number, number>>({});
   const [suites, setSuites] = useState<TestSuite[]>([]);
   const [suitesLoading, setSuitesLoading] = useState(true);
+  const [suitesError, setSuitesError] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const {
     openModal,
@@ -138,10 +139,11 @@ export default function TestCaseSidebar({ projectId }: { projectId: number }) {
   useEffect(() => {
     if (!userReady) return;
     setSuitesLoading(true);
-    testSuitesApi.list(projectId).then((r) => {
-      setSuites(r.data);
-      setSuitesLoading(false);
-    });
+    setSuitesError(false);
+    testSuitesApi.list(projectId)
+      .then((r) => setSuites(r.data))
+      .catch(() => setSuitesError(true))
+      .finally(() => setSuitesLoading(false));
   }, [projectId, userReady, testSuitesVersion]);
 
   // Sync URL suiteId with store
@@ -161,7 +163,7 @@ export default function TestCaseSidebar({ projectId }: { projectId: number }) {
   // Counts are project-wide and direct; the roll-up below only sums folders
   // present in this suite's tree, so the extra keys are harmless.
   useEffect(() => {
-    if (!userReady || suitesLoading) return;
+    if (!userReady || suitesLoading || suitesError) return;
     const suiteId = selectedTestSuiteIds[projectId] ?? suites.find((s) => s.isDefault)?.id;
     foldersApi.getTree(projectId, suiteId).then((r) => setFolders(r.data));
     // A failed count lookup must not blank the tree — rows just lose their number.
@@ -169,7 +171,7 @@ export default function TestCaseSidebar({ projectId }: { projectId: number }) {
       .getTestCaseCounts(projectId)
       .then((r) => setDirectCounts(r.data))
       .catch(() => setDirectCounts({}));
-  }, [projectId, userReady, foldersVersion, selectedTestSuiteIds, suites, suitesLoading]);
+  }, [projectId, userReady, foldersVersion, selectedTestSuiteIds, suites, suitesLoading, suitesError]);
 
   const totalCounts = useMemo(() => rollUpFolderCounts(folders, directCounts), [folders, directCounts]);
 
@@ -236,6 +238,8 @@ export default function TestCaseSidebar({ projectId }: { projectId: number }) {
       <div className="px-2 py-1.5 border-b border-[var(--border)] shrink-0">
         {suitesLoading ? (
           <div className="text-xs text-[var(--muted-foreground)] py-1">Loading suites…</div>
+        ) : suitesError ? (
+          <div className="text-xs text-red-600 py-1">Failed to load test suites.</div>
         ) : suites.length === 0 ? (
           <div className="flex items-center justify-between gap-2 py-1">
             <div className="text-xs text-[var(--muted-foreground)]">No suites</div>

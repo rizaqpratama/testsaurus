@@ -32,6 +32,8 @@ import { IngestTestRunResultsDto } from './dto/ingest-test-run-results.dto';
 import { IngestBambooResultsDto } from './dto/ingest-bamboo-results.dto';
 import { QueryTestRunDto } from './dto/query-test-run.dto';
 import { SyncTestRunSnapshotsDto } from './dto/sync-test-run-snapshots.dto';
+import { TriggerExecutionDto } from './dto/trigger-execution.dto';
+import { ListTestRunExecutionsQueryDto } from './dto/list-test-run-executions.dto';
 import { RequireScope } from '../common/decorators/require-scope.decorator';
 import { Scope } from '../common/scopes';
 import { SkipAuth } from '../common/decorators/skip-auth.decorator';
@@ -72,8 +74,36 @@ export class TestRunsController {
 
   @Get('test-runs/:id')
   @RequireScope(Scope.READ_TEST_RUNS, 'TestRun')
-  findOne(@Param('id', ParseIntPipe) id: number) {
-    return this.service.findOne(id);
+  findOne(
+    @Param('id', ParseIntPipe) id: number,
+    @Query('executionId') executionId?: string,
+  ) {
+    const parsed = executionId != null ? Number(executionId) : undefined;
+    return this.service.findOne(id, Number.isFinite(parsed) ? parsed : undefined);
+  }
+
+  @Get('test-runs/:id/executions')
+  @RequireScope(Scope.READ_TEST_RUNS, 'TestRun')
+  listExecutions(
+    @Param('id', ParseIntPipe) id: number,
+    @Query() query: ListTestRunExecutionsQueryDto,
+  ) {
+    return this.service.listExecutions(id, query);
+  }
+
+  @Get('test-runs/:id/executions/:executionId')
+  @RequireScope(Scope.READ_TEST_RUNS, 'TestRun')
+  findExecution(
+    @Param('id', ParseIntPipe) id: number,
+    @Param('executionId', ParseIntPipe) executionId: number,
+  ) {
+    return this.service.findExecution(id, executionId);
+  }
+
+  @Post('test-runs/:id/executions')
+  @RequireScope(Scope.WRITE_TEST_RUNS, 'TestRun')
+  startNewExecution(@Param('id', ParseIntPipe) id: number, @Req() req: { user?: User }) {
+    return this.service.startNewExecution(id, { id: req.user?.id ?? null, sub: req.user?.auth0Sub ?? null });
   }
 
   @Get('test-runs/:id/test-case-list')
@@ -102,7 +132,24 @@ export class TestRunsController {
   @Post('test-runs/:id/github/dispatch')
   @RequireScope(Scope.WRITE_TEST_RUNS, 'TestRun')
   dispatchToGithub(@Param('id', ParseIntPipe) id: number, @Req() req: { user?: User }) {
-    return this.service.dispatchToGithub(id, { id: req.user?.id ?? null, sub: req.user?.auth0Sub ?? null });
+    return this.service.dispatchToGithub(id, {
+      id: req.user?.id ?? null,
+      sub: req.user?.auth0Sub ?? null,
+    });
+  }
+
+  @Post('test-runs/:id/github/rerun')
+  @RequireScope(Scope.WRITE_TEST_RUNS, 'TestRun')
+  rerunGithubBuild(
+    @Param('id', ParseIntPipe) id: number,
+    @Req() req: { user?: User },
+    @Body() dto?: TriggerExecutionDto,
+  ) {
+    return this.service.rerunGithubBuild(
+      id,
+      { id: req.user?.id ?? null, sub: req.user?.auth0Sub ?? null },
+      dto?.executionId,
+    );
   }
 
   @Post('test-runs/:id/bamboo/run-new')
@@ -113,8 +160,16 @@ export class TestRunsController {
 
   @Post('test-runs/:id/bamboo/rerun')
   @RequireScope(Scope.WRITE_TEST_RUNS, 'TestRun')
-  rerunBambooBuild(@Param('id', ParseIntPipe) id: number, @Req() req: { user?: User }) {
-    return this.service.rerunBambooBuild(id, { id: req.user?.id ?? null, sub: req.user?.auth0Sub ?? null });
+  rerunBambooBuild(
+    @Param('id', ParseIntPipe) id: number,
+    @Req() req: { user?: User },
+    @Body() dto?: TriggerExecutionDto,
+  ) {
+    return this.service.rerunBambooBuild(
+      id,
+      { id: req.user?.id ?? null, sub: req.user?.auth0Sub ?? null },
+      dto?.executionId,
+    );
   }
 
   @Post('test-runs/:id/sync-snapshots')
@@ -124,7 +179,12 @@ export class TestRunsController {
     @Body() dto: SyncTestRunSnapshotsDto,
     @Req() req: { user?: User },
   ) {
-    return this.service.syncSnapshots(id, dto.mode, { id: req.user?.id ?? null, sub: req.user?.auth0Sub ?? null });
+    return this.service.syncSnapshots(
+      id,
+      dto.mode,
+      { id: req.user?.id ?? null, sub: req.user?.auth0Sub ?? null },
+      dto.executionId,
+    );
   }
 
   @Post('runs/ingest')
@@ -192,7 +252,12 @@ export class TestRunsController {
     @Body() dto: AddTestRunItemsDto,
     @Req() req: { user?: User },
   ) {
-    return this.service.addItems(id, dto.testCaseIds, { id: req.user?.id ?? null, sub: req.user?.auth0Sub ?? null });
+    return this.service.addItems(
+      id,
+      dto.testCaseIds,
+      { id: req.user?.id ?? null, sub: req.user?.auth0Sub ?? null },
+      dto.executionId,
+    );
   }
 
   @Delete('test-run-items/:id')

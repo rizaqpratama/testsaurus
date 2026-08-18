@@ -39,14 +39,17 @@ export class JiraService {
     const email = config.get<string>('JIRA_USER_EMAIL');
     const token = config.get<string>('JIRA_API_TOKEN');
 
+    // baseUrl gates every outbound request, including per-user-token requests, so it must
+    // be available whenever an admin configures it — independent of the system bot account
+    // (email/token), which some deployments rely on users' own PATs instead of.
+    this.baseUrl = base ? base.replace(/\/$/, '') : null;
+
     if (base && email && token) {
-      this.baseUrl = base.replace(/\/$/, '');
       this.authHeader = `Basic ${Buffer.from(`${email}:${token}`).toString('base64')}`;
     } else {
-      this.baseUrl = null;
       this.authHeader = null;
-      if (base || email || token) {
-        this.logger.warn('Jira partially configured — JIRA_BASE_URL, JIRA_USER_EMAIL, JIRA_API_TOKEN all required');
+      if (email || token) {
+        this.logger.warn('Jira system account partially configured — JIRA_USER_EMAIL and JIRA_API_TOKEN both required');
       }
     }
   }
@@ -61,12 +64,12 @@ export class JiraService {
 
   async getTicket(
     ticketId: string,
-    creds?: { token: string; baseUrl: string; userEmail?: string },
+    creds?: { token: string; userEmail?: string },
   ): Promise<JiraTicket> {
-    // Prefer caller-supplied credentials; fall back to env-var credentials
-    const baseUrl = creds?.baseUrl ? creds.baseUrl.replace(/\/$/, '') : this.baseUrl;
+    // Base URL is always system-configured (JIRA_BASE_URL); only the token/email may be per-user.
+    const baseUrl = this.baseUrl;
     const authHeader = creds
-      ? (creds.baseUrl.includes('.atlassian.net') && creds.userEmail
+      ? (baseUrl?.includes('.atlassian.net') && creds.userEmail
           ? `Basic ${Buffer.from(`${creds.userEmail}:${creds.token}`).toString('base64')}`
           : `Bearer ${creds.token}`)
       : this.authHeader;
@@ -112,11 +115,11 @@ export class JiraService {
 
   async getSubtasks(
     parentTicketId: string,
-    creds?: { token: string; baseUrl: string; userEmail?: string },
+    creds?: { token: string; userEmail?: string },
   ): Promise<JiraTicket[]> {
-    const baseUrl = creds?.baseUrl ? creds.baseUrl.replace(/\/$/, '') : this.baseUrl;
+    const baseUrl = this.baseUrl;
     const authHeader = creds
-      ? (creds.baseUrl.includes('.atlassian.net') && creds.userEmail
+      ? (baseUrl?.includes('.atlassian.net') && creds.userEmail
           ? `Basic ${Buffer.from(`${creds.userEmail}:${creds.token}`).toString('base64')}`
           : `Bearer ${creds.token}`)
       : this.authHeader;
@@ -176,7 +179,7 @@ export class JiraService {
 
   async getTicketWithSubtasks(
     ticketId: string,
-    creds?: { token: string; baseUrl: string; userEmail?: string },
+    creds?: { token: string; userEmail?: string },
   ): Promise<{ parent: JiraTicket; subTasks: JiraTicket[] }> {
     const [parent, subTasks] = await Promise.all([
       this.getTicket(ticketId, creds),
@@ -190,9 +193,12 @@ export class JiraService {
   async postComment(
     ticketId: string,
     adfBody: object | string,
-    creds: { token: string; baseUrl: string; userEmail?: string },
+    creds: { token: string; userEmail?: string },
   ): Promise<{ commentId: string }> {
-    const base = creds.baseUrl.replace(/\/$/, '');
+    const base = this.baseUrl;
+    if (!base) {
+      throw new ServiceUnavailableException('Jira integration not configured');
+    }
     const isCloud = base.includes('.atlassian.net');
     const v = this.apiVersion(base);
     const url = `${base}/rest/api/${v}/issue/${encodeURIComponent(ticketId)}/comment`;
@@ -242,9 +248,12 @@ export class JiraService {
     filename: string,
     buffer: Buffer,
     mimeType: string,
-    creds: { token: string; baseUrl: string; userEmail?: string },
+    creds: { token: string; userEmail?: string },
   ): Promise<{ id: string; filename: string; url: string; thumbnailUrl: string | null }> {
-    const base = creds.baseUrl.replace(/\/$/, '');
+    const base = this.baseUrl;
+    if (!base) {
+      throw new ServiceUnavailableException('Jira integration not configured');
+    }
     const isCloud = base.includes('.atlassian.net');
     const authHeader = isCloud && creds.userEmail
       ? `Basic ${Buffer.from(`${creds.userEmail}:${creds.token}`).toString('base64')}`

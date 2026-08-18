@@ -56,7 +56,7 @@ export const JiraPipelineAnnotation = Annotation.Root({
   }),
   projectId: Annotation<number>(),
   actorId: Annotation<number>(),
-  jiraCreds: Annotation<{ token: string; baseUrl: string; userEmail?: string } | undefined>(),
+  jiraCreds: Annotation<{ token: string; userEmail?: string } | undefined>(),
 });
 
 export type JiraPipelineState = typeof JiraPipelineAnnotation.State;
