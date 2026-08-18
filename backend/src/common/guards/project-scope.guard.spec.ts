@@ -89,50 +89,83 @@ describe('ProjectScopeGuard', () => {
       reflector.get.mockReturnValue({ scopes: [Scope.READ_TEST_CASES], entityType: null });
     });
 
-    it('allows access when key has the required scope', async () => {
+    it('allows access when key has the required scope and the owner currently holds membership', async () => {
+      mockUsersService.getUserProjectRoles.mockResolvedValue([{ id: 1, name: 'Member', scopes: [] } as any]);
       const ctx = makeApiKeyCtx([Scope.READ_TEST_CASES, Scope.WRITE_TEST_CASES], null);
       const result = await guard.canActivate(ctx);
       expect(result).toBe(true);
-      expect(mockUsersService.getUserProjectRoles).not.toHaveBeenCalled();
+      expect(mockUsersService.getUserProjectRoles).toHaveBeenCalledWith(regularUser.id, 10);
     });
 
-    it('throws ForbiddenException when key lacks required scope', async () => {
+    it('throws ForbiddenException when key lacks required scope, without checking membership', async () => {
       reflector.get.mockReturnValue({ scopes: [Scope.WRITE_TEST_CASES], entityType: null });
       const ctx = makeApiKeyCtx([Scope.READ_TEST_CASES], null);
 
       await expect(guard.canActivate(ctx)).rejects.toThrow(ForbiddenException);
+      expect(mockUsersService.getUserProjectRoles).not.toHaveBeenCalled();
     });
 
-    it('allows access when key has any required scope', async () => {
+    it('allows access when key has any required scope and the owner currently holds membership', async () => {
       reflector.get.mockReturnValue({ scopes: [Scope.WRITE_TEST_CASES, Scope.READ_TEST_CASES], entityType: null });
+      mockUsersService.getUserProjectRoles.mockResolvedValue([{ id: 1, name: 'Member', scopes: [] } as any]);
       const ctx = makeApiKeyCtx([Scope.READ_TEST_CASES], null);
 
       const result = await guard.canActivate(ctx);
       expect(result).toBe(true);
     });
 
-    it('throws ForbiddenException when key.projectIds does not include the target project', async () => {
+    it('throws ForbiddenException when key.projectIds does not include the target project, without checking membership', async () => {
       const ctx = makeApiKeyCtx([Scope.READ_TEST_CASES], [99, 88]);
 
       await expect(guard.canActivate(ctx)).rejects.toThrow(ForbiddenException);
+      expect(mockUsersService.getUserProjectRoles).not.toHaveBeenCalled();
     });
 
-    it('allows when key.projectIds is null (all projects)', async () => {
+    it('allows when key.projectIds is null (all projects) and the owner currently holds membership', async () => {
+      mockUsersService.getUserProjectRoles.mockResolvedValue([{ id: 1, name: 'Member', scopes: [] } as any]);
       const ctx = makeApiKeyCtx([Scope.READ_TEST_CASES], null);
       const result = await guard.canActivate(ctx);
       expect(result).toBe(true);
     });
 
-    it('allows when projectId is in key.projectIds array', async () => {
+    it('allows when projectId is in key.projectIds array and the owner currently holds membership', async () => {
+      mockUsersService.getUserProjectRoles.mockResolvedValue([{ id: 1, name: 'Member', scopes: [] } as any]);
       const ctx = makeApiKeyCtx([Scope.READ_TEST_CASES], [10, 20]);
       const result = await guard.canActivate(ctx);
       expect(result).toBe(true);
     });
 
-    it('skips getUserProjectRoles entirely for API key auth', async () => {
-      const ctx = makeApiKeyCtx([Scope.READ_TEST_CASES], null);
-      await guard.canActivate(ctx);
+    it('throws ForbiddenException when the key owner is no longer a member of the project (NVQA-21587)', async () => {
+      mockUsersService.getUserProjectRoles.mockResolvedValue([]);
+      const ctx = makeApiKeyCtx([Scope.READ_TEST_CASES], [10, 20]);
+
+      await expect(guard.canActivate(ctx)).rejects.toThrow(ForbiddenException);
+      expect(mockUsersService.getUserProjectRoles).toHaveBeenCalledWith(regularUser.id, 10);
+    });
+
+    it('skips the live membership check entirely for a super-admin key owner', async () => {
+      const ctx = makeApiKeyCtx([Scope.READ_TEST_CASES], null, superAdminUser);
+      const result = await guard.canActivate(ctx);
+      expect(result).toBe(true);
       expect(mockUsersService.getUserProjectRoles).not.toHaveBeenCalled();
+    });
+
+    it("re-validates a formerly-super-admin owner's null-projectIds key against current membership, rejecting when absent", async () => {
+      const formerAdmin = { ...regularUser, isSuperAdmin: false } as User;
+      mockUsersService.getUserProjectRoles.mockResolvedValue([]);
+      const ctx = makeApiKeyCtx([Scope.READ_TEST_CASES], null, formerAdmin);
+
+      await expect(guard.canActivate(ctx)).rejects.toThrow(ForbiddenException);
+      expect(mockUsersService.getUserProjectRoles).toHaveBeenCalledWith(formerAdmin.id, 10);
+    });
+
+    it("allows a formerly-super-admin owner's null-projectIds key when they still hold membership", async () => {
+      const formerAdmin = { ...regularUser, isSuperAdmin: false } as User;
+      mockUsersService.getUserProjectRoles.mockResolvedValue([{ id: 1, name: 'Member', scopes: [] } as any]);
+      const ctx = makeApiKeyCtx([Scope.READ_TEST_CASES], null, formerAdmin);
+
+      const result = await guard.canActivate(ctx);
+      expect(result).toBe(true);
     });
   });
 
@@ -426,6 +459,35 @@ describe('ProjectScopeGuard', () => {
       const ctx = mockContext({
         [API_KEY_AUTH_FLAG]: true,
         [API_KEY_REQUEST_KEY]: { scopes: [Scope.EXECUTE_TEST_RUNS], projectIds: [99] },
+        user: regularUser,
+        params: {},
+        body: { runId: 7 },
+      });
+
+      await expect(guard.canActivate(ctx)).rejects.toThrow(ForbiddenException);
+    });
+
+    it('re-validates the key owner\'s live membership on an entityType-resolved project id, allowing when still a member', async () => {
+      mockTestRunRepo(10);
+      mockUsersService.getUserProjectRoles.mockResolvedValue([{ id: 1, name: 'Member', scopes: [] } as any]);
+      const ctx = mockContext({
+        [API_KEY_AUTH_FLAG]: true,
+        [API_KEY_REQUEST_KEY]: { scopes: [Scope.EXECUTE_TEST_RUNS], projectIds: [10] },
+        user: regularUser,
+        params: {},
+        body: { runId: 7 },
+      });
+
+      await expect(guard.canActivate(ctx)).resolves.toBe(true);
+      expect(mockUsersService.getUserProjectRoles).toHaveBeenCalledWith(regularUser.id, 10);
+    });
+
+    it('re-validates the key owner\'s live membership on an entityType-resolved project id, rejecting once membership is gone', async () => {
+      mockTestRunRepo(10);
+      mockUsersService.getUserProjectRoles.mockResolvedValue([]);
+      const ctx = mockContext({
+        [API_KEY_AUTH_FLAG]: true,
+        [API_KEY_REQUEST_KEY]: { scopes: [Scope.EXECUTE_TEST_RUNS], projectIds: [10] },
         user: regularUser,
         params: {},
         body: { runId: 7 },

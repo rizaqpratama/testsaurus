@@ -60,6 +60,18 @@ export class ProjectScopeGuard implements CanActivate {
       if (!hasAnyScope) {
         throw new ForbiddenException(`API key requires any of scopes: ${meta.scopes.join(', ')}`);
       }
+
+      // apiKey.projectIds/scopes are a static snapshot from key-creation time.
+      // Re-check the owner's current membership on every request so revoking a
+      // user's project access also revokes any key they previously issued for
+      // it. `user` is the key owner, loaded fresh per request by ApiKeyGuard,
+      // so `user.isSuperAdmin` reflects their status now, not at creation time.
+      if (!user.isSuperAdmin) {
+        const roles = await this.usersService.getUserProjectRoles(user.id, projectId);
+        if (!roles.length) {
+          throw new ForbiddenException('API key owner is no longer a member of this project');
+        }
+      }
       return true;
     }
 
@@ -82,7 +94,9 @@ export class ProjectScopeGuard implements CanActivate {
    * single project to check membership against, so this only verifies the
    * caller holds the required scope somewhere — a project-restricted API key
    * must supply an explicit projectId instead, since its allowlist can't be
-   * checked without one.
+   * checked without one. Callers of this path (e.g. cross-project search)
+   * must independently re-derive the caller's live memberships downstream,
+   * since neither branch here re-checks membership per project.
    */
   private async checkScopeOnly(req: any, user: User, meta: ScopeMeta): Promise<boolean> {
     if ((req as any)[API_KEY_AUTH_FLAG] === true) {

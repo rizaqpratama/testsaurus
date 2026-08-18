@@ -122,6 +122,35 @@ describe('ApiKeyController', () => {
 
       expect(service.generate).toHaveBeenCalledWith(5, dto);
     });
+
+    it('treats an explicit null projectIds the same as omitted, defaulting to memberships', async () => {
+      usersService.getUserProjectIds.mockResolvedValue([5, 7]);
+      const dto = { name: 'my key', projectIds: null };
+      service.generate.mockResolvedValue({ plainKey: 'tstsk_live_' + 'g'.repeat(32), key: mockKey() });
+
+      await controller.create(dto as any, { user: mockUser } as any);
+
+      expect(service.generate).toHaveBeenCalledWith(5, { name: 'my key', projectIds: [5, 7] });
+    });
+
+    it('logs a warning when scopes are rejected', async () => {
+      const warnSpy = vi.spyOn((controller as any).logger, 'warn');
+      const dto = { name: 'my key', scopes: [Scope.AI_CHAT] as any };
+
+      await expect(controller.create(dto as any, { user: mockUser } as any)).rejects.toThrow(ForbiddenException);
+
+      expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining('unauthorized scope'));
+    });
+
+    it('logs a warning when projectIds are rejected', async () => {
+      usersService.getUserProjectIds.mockResolvedValue([5]);
+      const warnSpy = vi.spyOn((controller as any).logger, 'warn');
+      const dto = { name: 'my key', projectIds: [5, 1, 2] };
+
+      await expect(controller.create(dto as any, { user: mockUser } as any)).rejects.toThrow(ForbiddenException);
+
+      expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining('unauthorized project'));
+    });
   });
 
   describe('GET /users/me/api-keys', () => {
