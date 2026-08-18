@@ -10,6 +10,7 @@ import {
   HttpStatus,
   Req,
   ForbiddenException,
+  Logger,
 } from '@nestjs/common';
 import { ApiKeyService } from './api-key.service';
 import { UsersService } from './users.service';
@@ -19,6 +20,8 @@ import { User } from './user.entity';
 
 @Controller('users/me/api-keys')
 export class ApiKeyController {
+  private readonly logger = new Logger(ApiKeyController.name);
+
   constructor(
     private readonly apiKeyService: ApiKeyService,
     private readonly usersService: UsersService,
@@ -34,6 +37,9 @@ export class ApiKeyController {
         const effective = await this.usersService.getUserEffectiveScopes(req.user.id);
         const invalid = dto.scopes.filter((s) => !effective.has(s));
         if (invalid.length) {
+          this.logger.warn(
+            `User ${req.user.id} attempted to create an API key with unauthorized scope(s): ${invalid.join(', ')}`,
+          );
           throw new ForbiddenException(`You do not have the following scopes: ${invalid.join(', ')}`);
         }
       }
@@ -45,10 +51,14 @@ export class ApiKeyController {
       // "all projects" — default it to their memberships too rather than
       // leaving it null (which would grant every current and future project).
       // An explicit [] means "deny all" (per the DTO) and must pass through
-      // unchanged, so this checks `!== undefined`, not truthiness/length.
-      if (dto.projectIds !== undefined) {
+      // unchanged, so this checks `!= undefined` (covers both undefined and
+      // an explicit null, which would otherwise crash the filter below).
+      if (dto.projectIds != undefined) {
         const invalid = dto.projectIds.filter((id) => !memberProjectIds.includes(id));
         if (invalid.length) {
+          this.logger.warn(
+            `User ${req.user.id} attempted to create an API key scoped to unauthorized project(s): ${invalid.join(', ')}`,
+          );
           throw new ForbiddenException(`You are not a member of project(s): ${invalid.join(', ')}`);
         }
       } else {

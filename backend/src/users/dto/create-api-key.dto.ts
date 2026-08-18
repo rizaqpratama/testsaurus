@@ -18,6 +18,7 @@ export class CreateApiKeyDto {
    * Use an empty array [] to deny all projects (key is effectively unusable until assigned).
    */
   @IsArray()
+  @IsInt({ each: true })
   @IsOptional()
   projectIds?: number[];
 
