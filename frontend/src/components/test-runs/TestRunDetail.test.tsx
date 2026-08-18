@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, waitFor, cleanup } from '@testing-library/react';
 import TestRunDetail from './TestRunDetail';
 
-const { mockAddItems, mockUpdate, mockRemoveItem, mockSyncSnapshots, mockRunNewBambooBuild, mockRerunBambooBuild, mockListEmbedded, mockGetProjectMembers, mockPush, mockGet, mockListExecutions, mockGetExecution, mockStartExecution, mockDispatchGithub, mockRerunGithub, navState } = vi.hoisted(() => ({
+const { mockAddItems, mockUpdate, mockRemoveItem, mockSyncSnapshots, mockRunNewBambooBuild, mockRerunBambooBuild, mockListEmbedded, mockGetProjectMembers, mockPush, mockGet, mockListExecutions, mockGetExecution, mockStartExecution, mockDispatchGithub, mockRerunGithub, mockUploadArtifact, navState } = vi.hoisted(() => ({
   mockAddItems: vi.fn(),
   mockUpdate: vi.fn(),
   mockRemoveItem: vi.fn(),
@@ -18,6 +18,7 @@ const { mockAddItems, mockUpdate, mockRemoveItem, mockSyncSnapshots, mockRunNewB
   mockStartExecution: vi.fn(),
   mockDispatchGithub: vi.fn(),
   mockRerunGithub: vi.fn(),
+  mockUploadArtifact: vi.fn(),
   navState: { search: '' },
 }));
 
@@ -35,6 +36,7 @@ vi.mock('@/lib/api/test-runs', () => ({
     listExecutions: mockListExecutions,
     getExecution: mockGetExecution,
     startExecution: mockStartExecution,
+    uploadArtifact: mockUploadArtifact,
   },
 }));
 vi.mock('next/navigation', () => ({
@@ -84,6 +86,7 @@ beforeEach(() => {
   mockGetExecution.mockResolvedValue({ data: makeExecution() });
   mockListEmbedded.mockResolvedValue({ data: [] });
   mockGetProjectMembers.mockResolvedValue({ data: [] });
+  mockUploadArtifact.mockResolvedValue({ data: { id: 900, originalName: 'photo.png', storedName: 'uuid.png', mimeType: 'image/png', size: 4, stepIndex: null } });
 });
 
 afterEach(cleanup);
@@ -590,5 +593,28 @@ describe('TestRunDetail', () => {
     fireEvent.click(screen.getByText('Sync All'));
     fireEvent.click(await screen.findByText('cancel'));
     expect(mockSyncSnapshots).not.toHaveBeenCalled();
+  });
+
+  it('rejects an .html artifact upload without calling the API, and shows an inline error', async () => {
+    const { container } = render(<TestRunDetail run={makeRun()} />);
+    fireEvent.click(screen.getByTitle('Upload artifact'));
+    const fileInput = container.querySelector('input[type="file"]') as HTMLInputElement;
+    const file = new File(['<script>alert(1)</script>'], 'poc.html', { type: 'text/html' });
+
+    fireEvent.change(fileInput, { target: { files: [file] } });
+
+    expect(mockUploadArtifact).not.toHaveBeenCalled();
+    expect(await screen.findByText(/can't be uploaded/)).toBeTruthy();
+  });
+
+  it('uploads an allowed .png artifact', async () => {
+    const { container } = render(<TestRunDetail run={makeRun()} />);
+    fireEvent.click(screen.getByTitle('Upload artifact'));
+    const fileInput = container.querySelector('input[type="file"]') as HTMLInputElement;
+    const file = new File(['fake'], 'photo.png', { type: 'image/png' });
+
+    fireEvent.change(fileInput, { target: { files: [file] } });
+
+    await waitFor(() => expect(mockUploadArtifact).toHaveBeenCalledWith(10, file, undefined));
   });
 });
