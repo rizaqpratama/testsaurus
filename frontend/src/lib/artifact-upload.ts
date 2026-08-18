@@ -1,4 +1,4 @@
-export const ALLOWED_ARTIFACT_EXTENSIONS = ['.png', '.jpg', '.jpeg', '.pdf', '.txt', '.json', '.xml'];
+export const ALLOWED_ARTIFACT_EXTENSIONS = ['.png', '.jpg', '.jpeg', '.pdf', '.txt', '.json', '.xml', '.csv'];
 export const ARTIFACT_ACCEPT_ATTR = ALLOWED_ARTIFACT_EXTENSIONS.join(',');
 
 /** Returns a user-facing error message, or null if the file's extension is allowed. */

@@ -16,6 +16,7 @@ describe('assertArtifactFileAllowed', () => {
     ['data.json', 'application/json'],
     ['data.xml', 'text/xml'],
     ['data.xml', 'application/xml'],
+    ['data.csv', 'text/csv'],
   ])('accepts %s with mimetype %s', (name, mime) => {
     expect(() => assertArtifactFileAllowed(name, mime)).not.toThrow();
   });
@@ -61,6 +62,7 @@ describe('resolveSafeContentType', () => {
     ['some-uuid.txt', 'text/plain; charset=utf-8'],
     ['some-uuid.json', 'application/json; charset=utf-8'],
     ['some-uuid.xml', 'application/xml; charset=utf-8'],
+    ['some-uuid.csv', 'text/csv; charset=utf-8'],
   ])('maps %s to %s', (key, expected) => {
     expect(resolveSafeContentType(key)).toBe(expected);
   });

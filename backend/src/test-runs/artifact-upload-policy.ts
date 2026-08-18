@@ -3,7 +3,7 @@ import { basename, extname } from 'path';
 import type { Request } from 'express';
 
 /** Extensions a user may upload as a test-run artifact. */
-export const ALLOWED_ARTIFACT_EXTENSIONS = new Set(['.png', '.jpg', '.jpeg', '.pdf', '.txt', '.json', '.xml']);
+export const ALLOWED_ARTIFACT_EXTENSIONS = new Set(['.png', '.jpg', '.jpeg', '.pdf', '.txt', '.json', '.xml', '.csv']);
 
 /** Declared mimetypes accepted alongside the extensions above (both must pass — neither alone is trustworthy). */
 export const ALLOWED_ARTIFACT_MIME_TYPES = new Set([
@@ -14,6 +14,7 @@ export const ALLOWED_ARTIFACT_MIME_TYPES = new Set([
   'application/json',
   'text/xml',
   'application/xml',
+  'text/csv',
 ]);
 
 /** Explicitly denied — called out by name in the pentest finding, checked first for a clearer error message. */
@@ -28,6 +29,7 @@ export const EXTENSION_CONTENT_TYPE_MAP: Record<string, string> = {
   '.txt': 'text/plain; charset=utf-8',
   '.json': 'application/json; charset=utf-8',
   '.xml': 'application/xml; charset=utf-8',
+  '.csv': 'text/csv; charset=utf-8',
 };
 
 /** Throws BadRequestException unless the file's extension and mimetype are both on the allowlist. */
