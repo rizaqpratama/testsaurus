@@ -2,6 +2,7 @@ import {
   Injectable,
   NotFoundException,
   BadRequestException,
+  ForbiddenException,
   ServiceUnavailableException,
   Optional,
   Inject,
@@ -210,6 +211,18 @@ const EXECUTION_STATUS_VALUES = new Set<ExecutionStatus>([
   'error',
   'other',
 ]);
+
+/**
+ * Fields on UpdateTestRunItemDto that carry a test result. These are owned by
+ * the pipeline on automated runs; everything else on the DTO is human triage
+ * metadata and stays editable regardless of execution mode.
+ */
+const RESULT_FIELDS = [
+  'executionStatus',
+  'stepStatuses',
+  'outlineExecutionStatuses',
+  'applyToAllOutlineRows',
+] as const satisfies readonly (keyof UpdateTestRunItemDto)[];
 
 /**
  * Derives the status for a single Examples row from the item's data.
@@ -2172,6 +2185,20 @@ export class TestRunsService {
     dto: UpdateTestRunItemDto,
     actor: AuditActor,
   ): Promise<TestRunItemUpdateResult> {
+    // Automated runs own their results: the GitHub/Bamboo callback is the only
+    // writer. A hand-edited status would be silently overwritten by the next
+    // build, so reject it up front. Triage fields (assignee, notes, artifacts,
+    // Jira comments) stay editable, and the ingest path never comes through
+    // here — it writes items directly.
+    const parentRun = await this.runRepo.findOne({ where: { id: item.testRunId } });
+    if (parentRun?.executionMode === 'automated') {
+      const attempted = RESULT_FIELDS.filter((field) => dto[field] !== undefined);
+      if (attempted.length > 0) {
+        throw new ForbiddenException(
+          `Test results on an automated run are set by the pipeline and cannot be edited manually (attempted: ${attempted.join(', ')})`,
+        );
+      }
+    }
 
     if (dto.stepStatuses !== undefined && dto.stepStatuses !== null) {
       if (Array.isArray(dto.stepStatuses)) {

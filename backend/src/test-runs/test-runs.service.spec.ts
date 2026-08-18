@@ -1,6 +1,6 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
-import { NotFoundException, BadRequestException } from '@nestjs/common';
+import { NotFoundException, BadRequestException, ForbiddenException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import JSZip from 'jszip';
 import { TestRunsService } from './test-runs.service';
@@ -281,6 +281,47 @@ describe('TestRunsService', () => {
 
       expect(itemRepo.save).toHaveBeenCalled();
       expect(runRepo.update).toHaveBeenCalledWith(expect.any(Number), expect.objectContaining({ status: 'completed' }));
+    });
+
+    it('rejects result edits on an automated run', async () => {
+      itemRepo.findOne.mockResolvedValue(mockItem({ testCase: { projectId: 10 } as any }));
+      runRepo.findOne.mockResolvedValue(mockRun({ executionMode: 'automated', status: 'in_progress' } as any));
+
+      await expect(
+        service.updateItem(1, { executionStatus: 'passed' } as any, { id: null, sub: null }),
+      ).rejects.toThrow(ForbiddenException);
+      await expect(
+        service.updateItem(1, { stepStatuses: [{ index: 0, status: 'passed' }] } as any, { id: null, sub: null }),
+      ).rejects.toThrow(ForbiddenException);
+      await expect(
+        service.updateItem(1, { outlineExecutionStatuses: [{ row: 0, status: 'failed' }] } as any, { id: null, sub: null }),
+      ).rejects.toThrow(ForbiddenException);
+      expect(itemRepo.save).not.toHaveBeenCalled();
+    });
+
+    it('still allows notes and assignee edits on an automated run', async () => {
+      itemRepo.findOne.mockResolvedValue(mockItem({ testCase: { projectId: 10 } as any }));
+      itemRepo.save.mockImplementation((i) => Promise.resolve(i));
+      runRepo.findOne.mockResolvedValue(mockRun({ executionMode: 'automated', status: 'in_progress' } as any));
+      itemRepo.find.mockResolvedValue([mockItem()]);
+
+      const result = await service.updateItem(
+        1,
+        { notes: 'flaky on staging', assignedTo: 'qa@example.com' } as any,
+        { id: null, sub: null },
+      );
+
+      expect(result.notes).toBe('flaky on staging');
+      expect(result.assignedTo).toBe('qa@example.com');
+    });
+
+    it('rejects result edits on a historical execution of an automated run', async () => {
+      itemRepo.findOne.mockResolvedValue(mockItem({ testRunExecutionId: 99, testCase: { projectId: 10 } as any }));
+      runRepo.findOne.mockResolvedValue(mockRun({ executionMode: 'automated', currentExecutionId: 100 } as any));
+
+      await expect(
+        service.updateItemInRun(1, 1, { executionStatus: 'passed' } as any, { id: null, sub: null }),
+      ).rejects.toThrow(ForbiddenException);
     });
 
     it('throws NotFoundException when item not found', async () => {

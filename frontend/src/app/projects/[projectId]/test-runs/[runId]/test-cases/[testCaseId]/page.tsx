@@ -176,6 +176,7 @@ export default function TestRunTestCaseExecutionPage() {
         embeddedMap={embeddedMap}
         defaultExpanded
         hideDelete
+        resultsLocked={run?.executionMode === 'automated'}
         projectMembers={projectMembers}
         buildQuery={buildQuery}
       />

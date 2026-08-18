@@ -2,9 +2,10 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, waitFor, cleanup } from '@testing-library/react';
 import TestRunDetail from './TestRunDetail';
 
-const { mockAddItems, mockUpdate, mockRemoveItem, mockSyncSnapshots, mockRunNewBambooBuild, mockRerunBambooBuild, mockListEmbedded, mockGetProjectMembers, mockPush, mockGet, mockListExecutions, mockGetExecution, mockStartExecution, mockDispatchGithub, mockRerunGithub, navState } = vi.hoisted(() => ({
+const { mockAddItems, mockUpdate, mockUpdateItem, mockRemoveItem, mockSyncSnapshots, mockRunNewBambooBuild, mockRerunBambooBuild, mockListEmbedded, mockGetProjectMembers, mockPush, mockGet, mockListExecutions, mockGetExecution, mockStartExecution, mockDispatchGithub, mockRerunGithub, navState } = vi.hoisted(() => ({
   mockAddItems: vi.fn(),
   mockUpdate: vi.fn(),
+  mockUpdateItem: vi.fn(),
   mockRemoveItem: vi.fn(),
   mockSyncSnapshots: vi.fn(),
   mockRunNewBambooBuild: vi.fn(),
@@ -25,6 +26,7 @@ vi.mock('@/lib/api/test-runs', () => ({
   testRunsApi: {
     addItems: mockAddItems,
     update: mockUpdate,
+    updateItem: mockUpdateItem,
     removeItem: mockRemoveItem,
     syncSnapshots: mockSyncSnapshots,
     runNewBambooBuild: mockRunNewBambooBuild,
@@ -74,6 +76,12 @@ beforeEach(() => {
   navState.search = '';
   mockAddItems.mockResolvedValue({ data: [{ id: 2, executionStatus: 'not_executed', testCase: { folder: { name: 'Core' } } }] });
   mockUpdate.mockResolvedValue({ data: { status: 'completed', name: 'Run A' } });
+  mockUpdateItem.mockResolvedValue({
+    data: {
+      item: { id: 10, executionStatus: 'not_executed', artifacts: [], stepStatuses: null, notes: null, assignedTo: null },
+      run: { id: 1, status: 'not_started', startedAt: null, finishedAt: null, summary: { total: 1, executed: 0, byExecutionStatus: {} } },
+    },
+  });
   mockRemoveItem.mockResolvedValue({});
   mockSyncSnapshots.mockResolvedValue({ data: { id: 1, name: 'Run A', status: 'not_started', executionMode: 'manual', projectId: 7, items: [], currentExecutionId: 100, currentExecution: makeExecution() } });
   mockRunNewBambooBuild.mockResolvedValue({ data: { id: 1, name: 'Run A', status: 'pending', executionMode: 'automated', projectId: 7, items: [], currentExecutionId: 101, currentExecution: makeExecution({ id: 101, executionIndex: 2, status: 'pending', trigger: 'bamboo' }) } });
@@ -131,6 +139,44 @@ function makeMixedRun() {
     ],
   } as any;
 }
+
+describe('TestRunDetail automated result locking', () => {
+  function makeAutomatedRun() {
+    return { ...makeRun(), executionMode: 'automated' } as any;
+  }
+
+  it('shows the locked notice and disables the item status dropdown on an automated run', () => {
+    render(<TestRunDetail run={makeAutomatedRun()} />);
+
+    expect(screen.getByTestId('results-locked-notice')).toBeTruthy();
+    const statusTrigger = screen.getByTestId('item-status-10') as HTMLButtonElement;
+    expect(statusTrigger.disabled).toBe(true);
+
+    fireEvent.click(statusTrigger);
+    expect(screen.queryByRole('button', { name: /^Passed$/i })).toBeNull();
+    expect(mockUpdateItem).not.toHaveBeenCalled();
+  });
+
+  it('disables the per-step pass/fail/skip buttons on an automated run', () => {
+    render(<TestRunDetail run={makeAutomatedRun()} />);
+
+    fireEvent.click(screen.getByText('Login'));
+    const passButtons = screen.getAllByTitle(/reported by the automation pipeline/i);
+    expect(passButtons.length).toBeGreaterThan(0);
+    passButtons.forEach((btn) => expect((btn as HTMLButtonElement).disabled).toBe(true));
+
+    fireEvent.click(passButtons[0]);
+    expect(mockUpdateItem).not.toHaveBeenCalled();
+  });
+
+  it('leaves the result controls enabled and the notice hidden on a manual run', () => {
+    render(<TestRunDetail run={makeRun()} />);
+
+    expect(screen.queryByTestId('results-locked-notice')).toBeNull();
+    const statusTrigger = screen.getByTestId('item-status-10') as HTMLButtonElement;
+    expect(statusTrigger.disabled).toBe(false);
+  });
+});
 
 describe('TestRunDetail filters', () => {
   it('filters by status when a count pill is clicked, and restores on a second click', () => {

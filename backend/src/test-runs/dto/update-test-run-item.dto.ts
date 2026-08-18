@@ -27,7 +27,7 @@ export class OutlineRowExecutionStatusDto {
 
 export class UpdateTestRunItemDto {
   @ApiPropertyOptional({
-    description: 'Overall execution status for this test run item. For Scenario Outline test cases, see `outlineExecutionStatuses` and `applyToAllOutlineRows` to control per-row updates. If omitted, the parent status of a Scenario Outline is auto-computed from its sub-scenarios: `in_progress` when some sub-scenarios have moved past `not_executed`, `completed` when all sub-scenarios are executed and have mixed statuses, or the single shared status when all sub-scenarios agree.',
+    description: 'Overall execution status for this test run item. For Scenario Outline test cases, see `outlineExecutionStatuses` and `applyToAllOutlineRows` to control per-row updates. If omitted, the parent status of a Scenario Outline is auto-computed from its sub-scenarios: `in_progress` when some sub-scenarios have moved past `not_executed`, `completed` when all sub-scenarios are executed and have mixed statuses, or the single shared status when all sub-scenarios agree. Rejected with 403 on an automated test run: those results are written by the CI callback.',
     enum: ['not_executed', 'in_progress', 'completed', 'passed', 'failed', 'skipped', 'error', 'other'],
     example: 'failed',
   })

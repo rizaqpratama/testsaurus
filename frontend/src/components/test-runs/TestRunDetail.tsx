@@ -111,12 +111,19 @@ function StatusDropdown<T extends string>({
   triggerClassName,
   menuClassName,
   optionClassName,
+  disabled = false,
+  disabledTitle,
+  testId,
 }: {
   value: T;
   options: { value: T; label: string; color?: string; icon?: React.ComponentType<{ className?: string }> }[];
   onChange: (val: T) => void;
   triggerClassName: string;
   menuClassName?: string;
+  /** Renders the current status as a static badge — used when results are pipeline-owned. */
+  disabled?: boolean;
+  disabledTitle?: string;
+  testId?: string;
   optionClassName?: (opt: { value: T; label: string; color?: string; icon?: React.ComponentType<{ className?: string }> }) => string;
 }) {
   const [open, setOpen] = useState(false);
@@ -140,13 +147,16 @@ function StatusDropdown<T extends string>({
     <div ref={ref} className="relative">
       <button
         type="button"
-        onClick={() => setOpen((v) => !v)}
-        className={triggerClassName}
+        onClick={() => { if (!disabled) setOpen((v) => !v); }}
+        disabled={disabled}
+        data-testid={testId}
+        title={disabled ? disabledTitle : undefined}
+        className={`${triggerClassName} ${disabled ? '!cursor-default opacity-90' : ''}`}
       >
         {Icon && <Icon className="inline w-3 h-3 mr-1" />}
         {selected?.label ?? value}
       </button>
-      {open && (
+      {open && !disabled && (
         <div className={`absolute right-0 mt-1 z-20 min-w-[140px] rounded-md border border-[var(--border)] bg-[var(--card)] p-1 shadow-lg ${menuClassName ?? ''}`}>
           {options.map((opt) => {
             const OptionIcon = opt.icon;
@@ -170,6 +180,8 @@ function StatusDropdown<T extends string>({
     </div>
   );
 }
+
+const LOCKED_RESULT_HINT = 'Results are reported by the automation pipeline and cannot be edited manually';
 
 const STEP_STATUS_BUTTONS: { value: StepExecutionStatus; label: string; active: string; icon: string }[] = [
   { value: 'passed', label: 'Pass', icon: '✓', active: 'bg-[var(--chart-2)]/20 text-[var(--success-ink)] border-[var(--chart-2)]/40' },
@@ -489,7 +501,7 @@ function AssigneeSelect({
 
 // ─── Item row ─────────────────────────────────────────────────────────────────
 
-export function ItemRow({ runId, item, onUpdate, onDelete, embeddedMap, defaultExpanded = false, hideDelete = false, projectMembers = [], buildQuery = '' }: {
+export function ItemRow({ runId, item, onUpdate, onDelete, embeddedMap, defaultExpanded = false, hideDelete = false, projectMembers = [], buildQuery = '', resultsLocked = false }: {
   item: TestRunItem;
   runId: number;
   /** Query string ('?build=N' or '') appended to execution-page links so the selected build survives navigation. */
@@ -515,6 +527,11 @@ export function ItemRow({ runId, item, onUpdate, onDelete, embeddedMap, defaultE
   defaultExpanded?: boolean;
   hideDelete?: boolean;
   projectMembers?: ProjectMember[];
+  /**
+   * True for automated runs: statuses come back from the CI pipeline, so the
+   * result controls are read-only. Notes, assignee and artifacts stay editable.
+   */
+  resultsLocked?: boolean;
 }) {
   const [expanded, setExpanded] = useState(defaultExpanded);
   const [uploading, setUploading] = useState(false);
@@ -624,6 +641,7 @@ export function ItemRow({ runId, item, onUpdate, onDelete, embeddedMap, defaultE
   };
 
   const handleStepStatus = async (index: number, clicked: StepExecutionStatus, outlineRow?: number) => {
+    if (resultsLocked) return;
     const current = getStepStatus(index, outlineRow);
     const newStatus: StepExecutionStatus = current === clicked ? 'not_executed' : clicked;
 
@@ -654,7 +672,7 @@ export function ItemRow({ runId, item, onUpdate, onDelete, embeddedMap, defaultE
   };
 
   const handleRowStatusChange = async (rowIdx: number, status: ExecutionStatus) => {
-    if (!compiledOutline) return;
+    if (resultsLocked || !compiledOutline) return;
     const rowCount = compiledOutline.length;
     const map = new Map<number, ExecutionStatus>();
     for (const entry of outlineExecutionStatuses) map.set(entry.row, entry.status);
@@ -706,6 +724,7 @@ export function ItemRow({ runId, item, onUpdate, onDelete, embeddedMap, defaultE
   };
 
 const handleStatusChange = async (status: ExecutionStatus) => {
+    if (resultsLocked) return;
     const prevStatus = item.executionStatus;
     const isOutline = !!compiledOutline && compiledOutline.length > 1;
     // Aggregate-only statuses (In progress, Completed) are reserved for the
@@ -848,8 +867,9 @@ const handleStatusChange = async (status: ExecutionStatus) => {
                     key={btn.value}
                     type="button"
                     onClick={() => handleStepStatus(globalIdx, btn.value, outlineRow)}
-                    title={btn.label}
-                    className={`text-xs px-1.5 py-0.5 rounded border transition-colors ${status === btn.value ? btn.active : 'border-[var(--border)] text-[var(--muted-foreground)] hover:border-[var(--ring)]'}`}
+                    disabled={resultsLocked}
+                    title={resultsLocked ? LOCKED_RESULT_HINT : btn.label}
+                    className={`text-xs px-1.5 py-0.5 rounded border transition-colors ${status === btn.value ? btn.active : 'border-[var(--border)] text-[var(--muted-foreground)]'} ${resultsLocked ? 'opacity-50 cursor-default' : status === btn.value ? '' : 'hover:border-[var(--ring)]'}`}
                   >
                     {btn.icon}
                   </button>
@@ -928,6 +948,9 @@ const handleStatusChange = async (status: ExecutionStatus) => {
             icon: EXEC_STATUS_ICONS[opt.value],
           }))}
           onChange={handleStatusChange}
+          testId={`item-status-${item.id}`}
+          disabled={resultsLocked}
+          disabledTitle={LOCKED_RESULT_HINT}
           triggerClassName={`rounded-full px-2 py-0.5 text-xs font-medium cursor-pointer flex items-center gap-1 ${statusOpt.color}`}
           optionClassName={(opt) =>
             `w-full rounded px-2 py-1 text-left text-xs flex items-center gap-1 ${opt.value === item.executionStatus ? opt.color : 'text-[var(--foreground)] hover:bg-[var(--surface-300)]'}`
@@ -1098,6 +1121,8 @@ const handleStatusChange = async (status: ExecutionStatus) => {
                                   icon: EXEC_STATUS_ICONS[opt.value],
                                 }))}
                                 onChange={(next) => handleRowStatusChange(rowIdx, next)}
+                                disabled={resultsLocked}
+                                disabledTitle={LOCKED_RESULT_HINT}
                                 triggerClassName={`rounded-full pl-2 pr-1.5 py-0.5 text-xs font-medium cursor-pointer flex items-center gap-1 border border-[var(--border)] ${rowOpt.color}`}
                                 optionClassName={(opt) =>
                                   `w-full rounded px-2 py-1 text-left text-xs flex items-center gap-1 ${opt.value === rowOpt.value ? opt.color : 'text-[var(--foreground)] hover:bg-[var(--surface-300)]'}`
@@ -1219,6 +1244,9 @@ export default function TestRunDetail({ run: initialRun }: { run: TestRun }) {
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const [run, setRun] = useState<TestRun>(initialRun);
+  // Automated runs get their results from the CI callback — every execution,
+  // current or historical — so the per-item result controls are read-only.
+  const resultsLocked = run.executionMode === 'automated';
   const [selectedExec, setSelectedExec] = useState<TestRunExecution | null>(initialRun.currentExecution ?? null);
   const [historyRefresh, setHistoryRefresh] = useState(0);
   const [startingExecution, setStartingExecution] = useState(false);
@@ -1904,6 +1932,16 @@ export default function TestRunDetail({ run: initialRun }: { run: TestRun }) {
         </div>
       </div>
 
+      {resultsLocked && (
+        <p
+          className="rounded-[var(--rounded-md)] border border-[var(--border)] bg-[var(--surface-200)] px-3 py-2 text-xs text-[var(--muted-foreground)]"
+          data-testid="results-locked-notice"
+        >
+          Results on this run are reported by the automation pipeline and cannot be edited by hand. Notes,
+          assignees and attachments are still yours to change.
+        </p>
+      )}
+
       {filtersActive && filteredItems.length === 0 && (
         <p className="text-sm text-[var(--muted-foreground)]" data-testid="no-filter-matches">
           No test cases match the current filters.
@@ -1915,7 +1953,7 @@ export default function TestRunDetail({ run: initialRun }: { run: TestRun }) {
         <div key={folderId} className="space-y-2">
           <h2 className="text-[var(--caption)] font-semibold text-[var(--ink)]">{group.name}</h2>
           <div className="space-y-1.5">
-            {group.items.map((item) => <ItemRow key={item.id} runId={run.id} item={item} onUpdate={handleItemUpdate} onDelete={handleItemDeleteClick} embeddedMap={embeddedMap} projectMembers={projectMembers} buildQuery={buildQuery} />)}
+            {group.items.map((item) => <ItemRow key={item.id} runId={run.id} item={item} onUpdate={handleItemUpdate} onDelete={handleItemDeleteClick} embeddedMap={embeddedMap} projectMembers={projectMembers} buildQuery={buildQuery} resultsLocked={resultsLocked} />)}
           </div>
         </div>
       ))}
