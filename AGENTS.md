@@ -216,13 +216,13 @@ Design reference: `docs/superpowers/specs/2026-06-03-e2e-testcontainers-release-
 
 - **System models**: API keys live in server environment variables, not in the database. Each system `LlmModelCard` row selects provider + model id; the backend maps provider to the matching env keys.
 - **Personal BYOK**: user-supplied keys are stored encrypted (AES-256-GCM). Set `LLM_CREDENTIALS_ENCRYPTION_KEY` (32-byte value; base64 or 64-char hex) before creating personal cards.
+- **Providers are `openai | gemini | anthropic`**, each pinned to its official endpoint. There is deliberately no per-card base URL: a caller-supplied endpoint plus a decrypted API key is a credential-exfiltration primitive. `glm` and `ollama` existed only to use that field and were retired with it.
+- **Model ids are not free text.** `POST /ai/llm-model-cards/available-models` lists the models the provider itself reports (using the typed key, the card's stored key, or the server env key, in that order), and card writes reject an id that list doesn't contain.
 
 Typical environment variables:
 
 - `GOOGLE_API_KEY` — Gemini (`provider: gemini`) and bootstrap fallback when no platform default card is set
 - `OPENAI_API_KEY` — OpenAI (`openai`)
 - `ANTHROPIC_API_KEY` — Anthropic (`anthropic`)
-- `MINIMAX_API_KEY`, `MINIMAX_GROUP_ID` — MiniMax (`minimax`) for system cards
-- `ZHIPUAI_API_KEY` — Zhipu official GLM (`glm` with zhipu mode or no `baseUrl` on the card)
-- `GLM_OPENAI_COMPAT_API_KEY` (or `OPENAI_API_KEY`) — GLM OpenAI-compatible endpoints when the card sets `baseUrl`
-- `OLLAMA_BASE_URL` — default Ollama base when a card omits `baseUrl` (`ollama`)
+
+Each also backs the model-list lookup for its provider when a card has no stored key.

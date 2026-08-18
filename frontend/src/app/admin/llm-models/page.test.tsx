@@ -10,6 +10,8 @@ const {
   mockSetPlatformDefault,
   mockRemove,
   mockUseAppStore,
+  mockUseProviderModels,
+  mockReloadModels,
 } = vi.hoisted(() => ({
   mockReplace: vi.fn(),
   mockList: vi.fn(),
@@ -18,6 +20,8 @@ const {
   mockSetPlatformDefault: vi.fn(),
   mockRemove: vi.fn(),
   mockUseAppStore: vi.fn(),
+  mockUseProviderModels: vi.fn(),
+  mockReloadModels: vi.fn(),
 }));
 
 vi.mock('next/navigation', () => ({
@@ -38,8 +42,13 @@ vi.mock('@/lib/api/llm-model-cards', () => ({
   },
 }));
 
+vi.mock('@/components/settings/useProviderModels', () => ({
+  useProviderModels: (opts: any) => mockUseProviderModels(opts),
+}));
+
 vi.mock('@/types', () => ({
-  LLM_PROVIDERS: ['gemini', 'openai', 'anthropic', 'minimax', 'glm', 'ollama'],
+  LLM_PROVIDERS: ['gemini', 'openai', 'anthropic'],
+  LLM_PROVIDER_LABELS: { gemini: 'Google Gemini', openai: 'OpenAI', anthropic: 'Anthropic' },
 }));
 
 vi.mock('@/components/ui/Dialog', () => ({
@@ -62,13 +71,30 @@ vi.mock('@/components/ui/ConfirmDialog', () => ({
     ) : null,
 }));
 
+/**
+ * The hook's return value must be referentially stable across renders — the page
+ * has an effect keyed on `models`, so a fresh array each render would loop.
+ */
+function stubProviderModels(overrides: Record<string, unknown> = {}) {
+  mockUseProviderModels.mockReturnValue({
+    models: [
+      { id: 'gemini-3.5-flash', label: 'Gemini 3.5 Flash' },
+      { id: 'gemini-3.6-flash', label: 'Gemini 3.6 Flash' },
+    ],
+    loading: false,
+    error: null,
+    awaitingKey: false,
+    reload: mockReloadModels,
+    ...overrides,
+  });
+}
+
 function makeCard(overrides: Record<string, unknown> = {}) {
   return {
     id: 1,
     displayName: 'Gemini Flash',
     provider: 'gemini',
     model: 'gemini-3.5-flash',
-    baseUrl: null,
     hasSecret: false,
     supportsChatTools: true,
     enabled: true,
@@ -79,9 +105,10 @@ function makeCard(overrides: Record<string, unknown> = {}) {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  stubProviderModels();
   mockUseAppStore.mockReturnValue({ userReady: true, currentUser: { isSuperAdmin: true } });
   mockList.mockResolvedValue({ data: [makeCard()] });
-  mockCreate.mockResolvedValue({ data: makeCard({ id: 2, displayName: 'OpenAI GPT', provider: 'openai', model: 'gpt-4.1' }) });
+  mockCreate.mockResolvedValue({ data: makeCard({ id: 2, displayName: 'OpenAI GPT', provider: 'openai' }) });
   mockUpdate.mockResolvedValue({ data: makeCard({ enabled: false }) });
   mockSetPlatformDefault.mockResolvedValue({});
   mockRemove.mockResolvedValue({});
@@ -104,6 +131,15 @@ describe('AdminLlmModelsPage', () => {
     expect(mockList).toHaveBeenCalled();
   });
 
+  it('lists models with no API key, so the server env key can be used', async () => {
+    render(<AdminLlmModelsPage />);
+    await screen.findByText('Gemini Flash');
+
+    expect(mockUseProviderModels).toHaveBeenCalledWith(
+      expect.objectContaining({ provider: 'gemini', apiKey: '', allowEnvFallback: true }),
+    );
+  });
+
   it('shows create validation for missing display name/model', async () => {
     render(<AdminLlmModelsPage />);
     fireEvent.click(await screen.findByRole('button', { name: 'Create' }));
@@ -111,21 +147,51 @@ describe('AdminLlmModelsPage', () => {
     expect(mockCreate).not.toHaveBeenCalled();
   });
 
-  it('creates card and appends row', async () => {
+  it('offers the provider model list in the picker and creates with the chosen id', async () => {
     render(<AdminLlmModelsPage />);
 
     const displayNameInput = (await screen.findByLabelText('Display name')) as HTMLInputElement;
-    const modelInput = (await screen.findByLabelText('Model id')) as HTMLInputElement;
+    const modelSelect = (await screen.findByLabelText('Model')) as HTMLSelectElement;
 
-    fireEvent.change(displayNameInput, { target: { value: 'OpenAI GPT' } });
-    fireEvent.change(modelInput, { target: { value: 'gpt-4.1' } });
+    expect([...modelSelect.options].map((o) => o.value)).toEqual([
+      '',
+      'gemini-3.5-flash',
+      'gemini-3.6-flash',
+    ]);
+
+    fireEvent.change(displayNameInput, { target: { value: 'Gemini 3.6' } });
+    fireEvent.change(modelSelect, { target: { value: 'gemini-3.6-flash' } });
     fireEvent.click(screen.getByRole('button', { name: 'Create' }));
 
     await waitFor(() => expect(mockCreate).toHaveBeenCalled());
-    expect(mockCreate).toHaveBeenCalledWith(expect.objectContaining({
-      displayName: 'OpenAI GPT',
-      model: 'gpt-4.1',
-    }));
+    expect(mockCreate).toHaveBeenCalledWith(
+      expect.objectContaining({ displayName: 'Gemini 3.6', model: 'gemini-3.6-flash', provider: 'gemini' }),
+    );
+  });
+
+  it('refetches for the new provider and clears the selection when provider changes', async () => {
+    render(<AdminLlmModelsPage />);
+    const modelSelect = (await screen.findByLabelText('Model')) as HTMLSelectElement;
+    fireEvent.change(modelSelect, { target: { value: 'gemini-3.6-flash' } });
+    expect(modelSelect.value).toBe('gemini-3.6-flash');
+
+    fireEvent.change(screen.getByLabelText('Provider'), { target: { value: 'openai' } });
+
+    await waitFor(() =>
+      expect(mockUseProviderModels).toHaveBeenCalledWith(expect.objectContaining({ provider: 'openai' })),
+    );
+    expect((screen.getByLabelText('Model') as HTMLSelectElement).value).toBe('');
+  });
+
+  it('surfaces a provider failure and blocks Create', async () => {
+    stubProviderModels({ models: [], error: 'OpenAI rejected the model list request (HTTP 401)' });
+    render(<AdminLlmModelsPage />);
+
+    expect(await screen.findByText('OpenAI rejected the model list request (HTTP 401)')).toBeTruthy();
+    expect((screen.getByRole('button', { name: 'Create' }) as HTMLButtonElement).disabled).toBe(true);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    expect(mockReloadModels).toHaveBeenCalled();
   });
 
   it('toggles enabled status', async () => {
@@ -154,32 +220,25 @@ describe('AdminLlmModelsPage', () => {
     await waitFor(() => expect(screen.queryByText('Delete system model card')).toBeNull());
   });
 
-  it('updates minimax card credentials when editing', async () => {
-    mockList.mockResolvedValue({ data: [makeCard({ provider: 'minimax', hasSecret: true })] });
-    mockUpdate.mockResolvedValue({
-      data: makeCard({ provider: 'minimax', hasSecret: true, baseUrl: 'https://proxy.example.com' }),
-    });
+  it('updates credentials only — the dialog has no endpoint field', async () => {
+    mockList.mockResolvedValue({ data: [makeCard({ hasSecret: true })] });
+    mockUpdate.mockResolvedValue({ data: makeCard({ hasSecret: true }) });
     render(<AdminLlmModelsPage />);
 
     const row = (await screen.findByText('Gemini Flash')).closest('tr') as HTMLTableRowElement;
-    fireEvent.click(within(row).getByRole('button', { name: 'API & URL' }));
+    fireEvent.click(within(row).getByRole('button', { name: 'Credentials' }));
 
-    const dialogTitle = await screen.findByText('Endpoint & credentials');
+    const dialogTitle = await screen.findByText('Credentials', { selector: 'h2' });
     const dialogContainer = dialogTitle.parentElement?.parentElement as HTMLElement;
-    const keyInput = within(dialogContainer).getByLabelText('New API key (min 8 chars; leave blank to keep current)') as HTMLInputElement;
-    const baseUrlInput = within(dialogContainer).getByLabelText('Base API URL') as HTMLInputElement;
-    fireEvent.change(baseUrlInput, { target: { value: 'https://proxy.example.com' } });
+
+    expect(within(dialogContainer).queryByLabelText('Base API URL')).toBeNull();
+
+    const keyInput = within(dialogContainer).getByLabelText(
+      'New API key (min 8 chars; leave blank to keep current)',
+    ) as HTMLInputElement;
     fireEvent.change(keyInput, { target: { value: '12345678' } });
     fireEvent.click(within(dialogContainer).getByRole('button', { name: 'Save' }));
 
-    await waitFor(() =>
-      expect(mockUpdate).toHaveBeenCalledWith(
-        1,
-        expect.objectContaining({
-          baseUrl: 'https://proxy.example.com',
-          secret: { apiKey: '12345678' },
-        }),
-      ),
-    );
+    await waitFor(() => expect(mockUpdate).toHaveBeenCalledWith(1, { secret: { apiKey: '12345678' } }));
   });
 });

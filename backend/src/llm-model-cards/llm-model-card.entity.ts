@@ -8,7 +8,7 @@ import {
   JoinColumn,
 } from 'typeorm';
 import { User } from '../users/user.entity';
-import type { GlmApiMode, LlmModelCardKind, LlmProviderId } from './llm-provider';
+import type { LlmModelCardKind, LlmProviderId } from './llm-provider';
 
 @Entity('llm_model_cards')
 export class LlmModelCard {
@@ -33,13 +33,6 @@ export class LlmModelCard {
 
   @Column()
   model: string;
-
-  @Column({ type: 'text', nullable: true })
-  baseUrl: string | null;
-
-  /** When provider is `glm`: zhipu official SDK vs OpenAI-compatible endpoint. */
-  @Column({ type: 'varchar', length: 32, nullable: true })
-  glmApiMode: GlmApiMode | null;
 
   @Column({ type: 'double precision', nullable: true })
   temperature: number | null;
