@@ -35,6 +35,27 @@ function supportsOpenAiReasoningEffort(model: string): boolean {
   return /^(o\d|gpt-5)/i.test(model.trim());
 }
 
+/**
+ * `/v1/chat/completions` rejects `reasoning_effort` as soon as function tools are on the
+ * request — and every chat card gets tools bound to it (see `chat-graph.ts`). OpenAI's own
+ * answer is the Responses API, so a reasoning model we actually want thinking has to be
+ * built against that endpoint instead.
+ *
+ * `zdrEnabled` is LangChain's stateless mode: it sends `store: false` and replays reasoning
+ * items inline instead of leaning on `previous_response_id`. Chat completions never
+ * persisted anything on OpenAI's side and the Responses API stores by default, so this
+ * keeps retention where it already was.
+ */
+function openAiReasoningParams(
+  model: string,
+  reasoningEffort: ReasoningEffort | undefined,
+):
+  | { reasoningEffort: ReasoningEffort; useResponsesApi: true; zdrEnabled: true }
+  | Record<string, never> {
+  if (!reasoningEffort || !supportsOpenAiReasoningEffort(model)) return {};
+  return { reasoningEffort, useResponsesApi: true, zdrEnabled: true };
+}
+
 @Injectable()
 export class LlmChatModelFactory {
   constructor(
@@ -89,9 +110,7 @@ export class LlmChatModelFactory {
           apiKey,
           temperature,
           maxTokens,
-          ...(reasoningEffort && supportsOpenAiReasoningEffort(card.model)
-            ? { reasoningEffort }
-            : {}),
+          ...openAiReasoningParams(card.model, reasoningEffort),
         });
       }
       case 'gemini': {
@@ -136,9 +155,7 @@ export class LlmChatModelFactory {
           apiKey,
           temperature,
           maxTokens,
-          ...(reasoningEffort && supportsOpenAiReasoningEffort(card.model)
-            ? { reasoningEffort }
-            : {}),
+          ...openAiReasoningParams(card.model, reasoningEffort),
         });
       case 'gemini':
         return new ChatGoogleGenerativeAI({
