@@ -76,6 +76,7 @@ import { AlignBackupRestoreTables1760900000002 } from './migrations/176090000000
 import { EnableTrigramSearch1760900000003 } from './migrations/1760900000003-EnableTrigramSearch';
 import { AddTestCaseDescription1760900000004 } from './migrations/1760900000004-AddTestCaseDescription';
 import { AddTestCaseSequence1760900000005 } from './migrations/1760900000005-AddTestCaseSequence';
+import { RemoveLlmBaseUrlAndLegacyProviders1760900000006 } from './migrations/1760900000006-RemoveLlmBaseUrlAndLegacyProviders';
 import { DropUserJiraBaseUrl1760900000006 } from './migrations/1760900000006-DropUserJiraBaseUrl';
 import { AddTestRunExecutions1760900000007 } from './migrations/1760900000007-AddTestRunExecutions';
 
@@ -164,6 +165,7 @@ export const DATABASE_MIGRATIONS = [
   EnableTrigramSearch1760900000003,
   AddTestCaseDescription1760900000004,
   AddTestCaseSequence1760900000005,
+  RemoveLlmBaseUrlAndLegacyProviders1760900000006,
   DropUserJiraBaseUrl1760900000006,
   AddTestRunExecutions1760900000007,
 ];

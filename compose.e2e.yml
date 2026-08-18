@@ -108,9 +108,6 @@ services:
       INTEGRATION_TOKENS_MASTER_KEY: testsaurus-e2e
       OPENAI_API_KEY: ""
       ANTHROPIC_API_KEY: ""
-      ZHIPUAI_API_KEY: ""
-      GLM_OPENAI_COMPAT_API_KEY: ""
-      OLLAMA_BASE_URL: ""
     ports:
       - "3301:3001"
     depends_on:

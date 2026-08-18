@@ -4,8 +4,6 @@ import { BaseChatModel } from '@langchain/core/language_models/chat_models';
 import { ChatOpenAI } from '@langchain/openai';
 import { ChatAnthropic } from '@langchain/anthropic';
 import { ChatGoogleGenerativeAI } from '@langchain/google-genai';
-import { ChatOllama } from '@langchain/ollama';
-import { ChatZhipuAI } from '@langchain/community/chat_models/zhipuai';
 import { LlmModelCard } from './llm-model-card.entity';
 import { CredentialsCryptoService } from './credentials-crypto.service';
 
@@ -21,19 +19,41 @@ export interface ChatModelOptions {
    * abstraction for it, so each provider is mapped separately:
    *   - gemini: `thinkingConfig.thinkingLevel` (3.x rejects a numeric `thinkingBudget`)
    *   - openai: `reasoningEffort`, reasoning-capable models only
-   * Anthropic, Ollama and GLM leave extended thinking off unless explicitly enabled,
-   * so they already behave as if this were `low` and need no mapping.
+   * Anthropic leaves extended thinking off unless explicitly enabled, so it already
+   * behaves as if this were `low` and needs no mapping.
    */
   reasoningEffort?: ReasoningEffort;
 }
 
 /**
  * OpenAI only accepts `reasoningEffort` on reasoning models; sending it to a chat model
- * like gpt-4o is an API error. Matched by name because the model is free text on the
- * card — this list needs extending as OpenAI ships new reasoning families.
+ * like gpt-4o is an API error. Matched by name because the card stores whatever id the
+ * provider's model list offered — this pattern needs extending as OpenAI ships new
+ * reasoning families.
  */
 function supportsOpenAiReasoningEffort(model: string): boolean {
   return /^(o\d|gpt-5)/i.test(model.trim());
+}
+
+/**
+ * `/v1/chat/completions` rejects `reasoning_effort` as soon as function tools are on the
+ * request — and every chat card gets tools bound to it (see `chat-graph.ts`). OpenAI's own
+ * answer is the Responses API, so a reasoning model we actually want thinking has to be
+ * built against that endpoint instead.
+ *
+ * `zdrEnabled` is LangChain's stateless mode: it sends `store: false` and replays reasoning
+ * items inline instead of leaning on `previous_response_id`. Chat completions never
+ * persisted anything on OpenAI's side and the Responses API stores by default, so this
+ * keeps retention where it already was.
+ */
+function openAiReasoningParams(
+  model: string,
+  reasoningEffort: ReasoningEffort | undefined,
+):
+  | { reasoningEffort: ReasoningEffort; useResponsesApi: true; zdrEnabled: true }
+  | Record<string, never> {
+  if (!reasoningEffort || !supportsOpenAiReasoningEffort(model)) return {};
+  return { reasoningEffort, useResponsesApi: true, zdrEnabled: true };
 }
 
 @Injectable()
@@ -90,10 +110,7 @@ export class LlmChatModelFactory {
           apiKey,
           temperature,
           maxTokens,
-          ...(reasoningEffort && supportsOpenAiReasoningEffort(card.model)
-            ? { reasoningEffort }
-            : {}),
-          ...(card.baseUrl?.trim() ? { configuration: { baseURL: card.baseUrl.trim() } } : {}),
+          ...openAiReasoningParams(card.model, reasoningEffort),
         });
       }
       case 'gemini': {
@@ -107,7 +124,6 @@ export class LlmChatModelFactory {
           ...(reasoningEffort
             ? { thinkingConfig: { thinkingLevel: reasoningEffort.toUpperCase() as 'LOW' | 'MEDIUM' | 'HIGH' } }
             : {}),
-          ...(card.baseUrl?.trim() ? { baseUrl: card.baseUrl.trim() } : {}),
         });
       }
       case 'anthropic': {
@@ -118,41 +134,6 @@ export class LlmChatModelFactory {
           apiKey,
           temperature,
           maxTokens,
-          ...(card.baseUrl?.trim() ? { anthropicApiUrl: card.baseUrl.trim() } : {}),
-        });
-      }
-      case 'glm': {
-        if (card.glmApiMode === 'zhipu' || (!card.glmApiMode && !card.baseUrl)) {
-          const apiKey = this.config.get<string>('ZHIPUAI_API_KEY');
-          if (!apiKey) throw new BadRequestException('ZHIPUAI_API_KEY not configured');
-          return new ChatZhipuAI({
-            model: card.model,
-            zhipuAIApiKey: apiKey,
-            temperature,
-            maxTokens,
-          });
-        }
-        const apiKey = this.config.get<string>('GLM_OPENAI_COMPAT_API_KEY') ?? this.config.get<string>('OPENAI_API_KEY');
-        if (!apiKey) throw new BadRequestException('GLM_OPENAI_COMPAT_API_KEY or OPENAI_API_KEY not configured');
-        if (!card.baseUrl) throw new BadRequestException('GLM OpenAI-compatible cards require baseUrl');
-        return new ChatOpenAI({
-          model: card.model,
-          apiKey,
-          temperature,
-          maxTokens,
-          configuration: { baseURL: card.baseUrl },
-        });
-      }
-      case 'ollama': {
-        const baseUrl =
-          card.baseUrl?.trim() ||
-          this.config.get<string>('OLLAMA_BASE_URL') ||
-          'http://127.0.0.1:11434';
-        return new ChatOllama({
-          model: card.model,
-          baseUrl,
-          temperature,
-          numCtx: maxTokens,
         });
       }
       default:
@@ -174,10 +155,7 @@ export class LlmChatModelFactory {
           apiKey,
           temperature,
           maxTokens,
-          ...(reasoningEffort && supportsOpenAiReasoningEffort(card.model)
-            ? { reasoningEffort }
-            : {}),
-          ...(card.baseUrl?.trim() ? { configuration: { baseURL: card.baseUrl.trim() } } : {}),
+          ...openAiReasoningParams(card.model, reasoningEffort),
         });
       case 'gemini':
         return new ChatGoogleGenerativeAI({
@@ -188,7 +166,6 @@ export class LlmChatModelFactory {
           ...(reasoningEffort
             ? { thinkingConfig: { thinkingLevel: reasoningEffort.toUpperCase() as 'LOW' | 'MEDIUM' | 'HIGH' } }
             : {}),
-          ...(card.baseUrl?.trim() ? { baseUrl: card.baseUrl.trim() } : {}),
         });
       case 'anthropic':
         return new ChatAnthropic({
@@ -196,35 +173,7 @@ export class LlmChatModelFactory {
           apiKey,
           temperature,
           maxTokens,
-          ...(card.baseUrl?.trim() ? { anthropicApiUrl: card.baseUrl.trim() } : {}),
         });
-      case 'glm': {
-        if (card.glmApiMode === 'zhipu' || (!card.glmApiMode && !card.baseUrl)) {
-          return new ChatZhipuAI({
-            model: card.model,
-            zhipuAIApiKey: apiKey,
-            temperature,
-            maxTokens,
-          });
-        }
-        if (!card.baseUrl) throw new BadRequestException('GLM OpenAI-compatible cards require baseUrl');
-        return new ChatOpenAI({
-          model: card.model,
-          apiKey,
-          temperature,
-          maxTokens,
-          configuration: { baseURL: card.baseUrl },
-        });
-      }
-      case 'ollama': {
-        const baseUrl = card.baseUrl?.trim() || 'http://127.0.0.1:11434';
-        return new ChatOllama({
-          model: card.model,
-          baseUrl,
-          temperature,
-          numCtx: maxTokens,
-        });
-      }
       default:
         throw new BadRequestException(`Unsupported provider: ${card.provider}`);
     }

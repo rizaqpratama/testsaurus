@@ -576,14 +576,31 @@ export interface JiraQualityResult {
 
 // ── LLM model cards (catalog + BYOK) ─────────────────────────────────────────
 
-export const LLM_PROVIDERS = ['openai', 'gemini', 'anthropic', 'glm', 'ollama'] as const;
+export const LLM_PROVIDERS = ['openai', 'gemini', 'anthropic'] as const;
 export type LlmProviderId = (typeof LLM_PROVIDERS)[number];
 
 export const LLM_MODEL_CARD_KINDS = ['system', 'personal'] as const;
 export type LlmModelCardKind = (typeof LLM_MODEL_CARD_KINDS)[number];
 
-export const GLM_API_MODES = ['zhipu', 'openai_compatible'] as const;
-export type GlmApiMode = (typeof GLM_API_MODES)[number];
+export const LLM_PROVIDER_LABELS: Record<LlmProviderId, string> = {
+  openai: 'OpenAI',
+  gemini: 'Google Gemini',
+  anthropic: 'Anthropic',
+};
+
+/** One entry in a provider's live model list, as returned by the available-models endpoint. */
+export interface LlmModelOption {
+  id: string;
+  label: string;
+}
+
+export interface ListProviderModelsPayload {
+  provider: LlmProviderId;
+  /** A key the user has typed but not saved yet. */
+  apiKey?: string;
+  /** Reuse the encrypted key already stored on this card. */
+  modelCardId?: number;
+}
 
 export interface LlmModelCardCatalogEntry {
   id: number;
@@ -607,8 +624,6 @@ export interface LlmModelCardPublic {
   displayName: string;
   provider: LlmProviderId;
   model: string;
-  baseUrl: string | null;
-  glmApiMode: GlmApiMode | string | null;
   temperature: number | null;
   maxOutputTokens: number | null;
   enabled: boolean;
