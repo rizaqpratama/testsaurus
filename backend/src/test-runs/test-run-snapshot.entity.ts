@@ -7,6 +7,7 @@ import {
   PrimaryGeneratedColumn,
 } from 'typeorm';
 import { TestRun } from './test-run.entity';
+import { TestRunExecution } from './test-run-execution.entity';
 import { TestCase } from '../test-cases/test-case.entity';
 
 @Entity('test_run_snapshots')
@@ -20,6 +21,13 @@ export class TestRunSnapshot {
   @ManyToOne(() => TestRun, { onDelete: 'CASCADE' })
   @JoinColumn({ name: 'testRunId' })
   testRun: TestRun;
+
+  @Column()
+  testRunExecutionId: number;
+
+  @ManyToOne(() => TestRunExecution, { onDelete: 'CASCADE' })
+  @JoinColumn({ name: 'testRunExecutionId' })
+  execution: TestRunExecution;
 
   @Column({ nullable: true })
   testCaseId: number | null;

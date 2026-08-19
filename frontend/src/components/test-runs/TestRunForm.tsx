@@ -52,6 +52,23 @@ export default function TestRunForm({ projectId, folders, testCases, testSuites 
   const configureLinkLabel =
     integrationProvider === 'github' ? 'Configure GitHub workflows' : 'Configure Bamboo plans';
 
+  const submitBlockedReason = (() => {
+    if (!name.trim()) return 'Enter a name for this test run.';
+    if (!testSuiteId) return 'Select a test suite.';
+    if (executionMode !== 'automated') return null;
+    if (integrationProvider === 'github' && !testSuiteWorkflowId) {
+      return workflows.length === 0
+        ? 'This test suite has no GitHub workflow configured. Add one before creating an automated run.'
+        : 'Select a workflow.';
+    }
+    if (integrationProvider === 'bamboo' && !testSuiteBambooPlanId) {
+      return bambooPlans.length === 0
+        ? 'This test suite has no Bamboo plan configured. Add one before creating an automated run.'
+        : 'Select a Bamboo plan.';
+    }
+    return null;
+  })();
+
   useEffect(() => {
     const allowedIds = new Set(suiteTestCases.map((tc) => tc.id));
     setSelectedIds((prev) => prev.filter((id) => allowedIds.has(id)));
@@ -327,6 +344,15 @@ export default function TestRunForm({ projectId, folders, testCases, testSuites 
                     ))}
                   </SelectContent>
                 </Select>
+                {bambooPlans.length === 0 && (
+                  <p className="text-[var(--body-sm)] text-[var(--destructive)]">
+                    No Bamboo plans configured for this test suite.{' '}
+                    <a href={plansAndWorkflowsHref} className="font-semibold underline">
+                      Add one
+                    </a>{' '}
+                    to create an automated run.
+                  </p>
+                )}
               </div>
               <div className="rounded-[var(--rounded-md)] border border-[var(--hairline)] bg-[var(--canvas-soft)] px-3 py-2 text-[var(--body-sm)] text-[var(--body)]">
                 <p>
@@ -382,6 +408,15 @@ export default function TestRunForm({ projectId, folders, testCases, testSuites 
                   ))}
                 </SelectContent>
               </Select>
+              {workflows.length === 0 && (
+                <p className="text-[var(--body-sm)] text-[var(--destructive)]">
+                  No GitHub workflows configured for this test suite.{' '}
+                  <a href={plansAndWorkflowsHref} className="font-semibold underline">
+                    Add one
+                  </a>{' '}
+                  to create an automated run.
+                </p>
+              )}
             </div>
           )}
         </>
@@ -405,16 +440,20 @@ export default function TestRunForm({ projectId, folders, testCases, testSuites 
         <p className="text-sm text-[var(--destructive)]">{error}</p>
       )}
 
+      {submitBlockedReason && (
+        <p
+          className="text-[var(--body-sm)] text-[var(--muted-foreground)]"
+          data-testid="test-run-form-blocked-reason"
+        >
+          {submitBlockedReason}
+        </p>
+      )}
+
       <div className="flex gap-3 pt-2">
         <Button
           type="submit"
-          disabled={
-            saving ||
-            !name.trim() ||
-            !testSuiteId ||
-            (executionMode === 'automated' && integrationProvider === 'github' && !testSuiteWorkflowId) ||
-            (executionMode === 'automated' && integrationProvider === 'bamboo' && !testSuiteBambooPlanId)
-          }
+          disabled={saving || submitBlockedReason !== null}
+          title={submitBlockedReason ?? undefined}
           data-testid="test-run-form-submit"
         >
           {saving ? 'Creating…' : 'Create Test Run'}

@@ -112,6 +112,43 @@ describe('TestRunForm', () => {
     expect(link.getAttribute('href')).toBe('/projects/5/settings/plans-workflows');
   });
 
+  it('explains why submit is blocked when the suite has no github workflow', async () => {
+    mockListWorkflows.mockResolvedValueOnce({ data: [] });
+    render(<TestRunForm {...baseProps} />);
+    fireEvent.change(screen.getByTestId('test-run-form-name'), { target: { value: 'Auto Run' } });
+    fireEvent.click(screen.getByTestId('selector-add'));
+    fireEvent.click(screen.getByDisplayValue('automated'));
+
+    const reason = await screen.findByTestId('test-run-form-blocked-reason');
+    expect(reason.textContent).toContain('no GitHub workflow configured');
+    expect((screen.getByTestId('test-run-form-submit') as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it('explains why submit is blocked when the suite has no bamboo plan', async () => {
+    mockListBambooPlans.mockResolvedValueOnce({ data: [] });
+    render(<TestRunForm {...baseProps} />);
+    fireEvent.change(screen.getByTestId('test-run-form-name'), { target: { value: 'Auto Run' } });
+    fireEvent.click(screen.getByTestId('selector-add'));
+    fireEvent.click(screen.getByDisplayValue('automated'));
+    fireEvent.click(screen.getByDisplayValue('bamboo'));
+
+    const reason = await screen.findByTestId('test-run-form-blocked-reason');
+    expect(reason.textContent).toContain('no Bamboo plan configured');
+    expect((screen.getByTestId('test-run-form-submit') as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it('enables submit once a workflow is available in automated github mode', async () => {
+    render(<TestRunForm {...baseProps} />);
+    fireEvent.change(screen.getByTestId('test-run-form-name'), { target: { value: 'Auto Run' } });
+    fireEvent.click(screen.getByTestId('selector-add'));
+    fireEvent.click(screen.getByDisplayValue('automated'));
+
+    await waitFor(() =>
+      expect((screen.getByTestId('test-run-form-submit') as HTMLButtonElement).disabled).toBe(false),
+    );
+    expect(screen.queryByTestId('test-run-form-blocked-reason')).toBeNull();
+  });
+
   it('shows API error when create fails', async () => {
     mockCreate.mockRejectedValueOnce(new Error('Create failed'));
     render(<TestRunForm {...baseProps} />);

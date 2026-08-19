@@ -3,6 +3,7 @@ import type {
   TestRun,
   TestRunItem,
   TestRunArtifact,
+  TestRunExecution,
   TestRunStatus,
   ExecutionStatus,
   StepStatus,
@@ -63,12 +64,31 @@ export const testRunsApi = {
 
   remove: (id: number) => api.delete<void>(`/test-runs/${id}`),
 
-  dispatchGithub: (id: number) => api.post<ApiResponse<TestRun>>(`/test-runs/${id}/github/dispatch`, {}),
+  // Always dispatches as a new execution of the run — no execution to target.
+  dispatchGithub: (id: number) =>
+    api.post<ApiResponse<TestRun>>(`/test-runs/${id}/github/dispatch`, {}),
+  // Re-dispatches the targeted execution in place (default: current).
+  rerunGithub: (id: number, executionId?: number) =>
+    api.post<ApiResponse<TestRun>>(`/test-runs/${id}/github/rerun`, executionId ? { executionId } : {}),
   runNewBambooBuild: (id: number) => api.post<ApiResponse<TestRun>>(`/test-runs/${id}/bamboo/run-new`, {}),
-  rerunBambooBuild: (id: number) => api.post<ApiResponse<TestRun>>(`/test-runs/${id}/bamboo/rerun`, {}),
+  rerunBambooBuild: (id: number, executionId?: number) =>
+    api.post<ApiResponse<TestRun>>(`/test-runs/${id}/bamboo/rerun`, executionId ? { executionId } : {}),
 
-  syncSnapshots: (id: number, mode: 'all' | 'not_executed_only') =>
-    api.post<ApiResponse<TestRun>>(`/test-runs/${id}/sync-snapshots`, { mode }),
+  startExecution: (id: number) =>
+    api.post<ApiResponse<TestRun>>(`/test-runs/${id}/executions`, {}),
+
+  listExecutions: (id: number, params?: { page?: number; limit?: number; index?: number }) => {
+    const qs = params ? buildQueryString(params as Record<string, unknown>) : '';
+    return api.get<PaginatedResponse<TestRunExecution>>(`/test-runs/${id}/executions${qs}`);
+  },
+
+  getExecution: (id: number, executionId: number) =>
+    api.get<ApiResponse<TestRunExecution & { items: TestRunItem[] }>>(
+      `/test-runs/${id}/executions/${executionId}`,
+    ),
+
+  syncSnapshots: (id: number, mode: 'all' | 'not_executed_only', executionId?: number) =>
+    api.post<ApiResponse<TestRun>>(`/test-runs/${id}/sync-snapshots`, executionId ? { mode, executionId } : { mode }),
 
   updateItem: (
     runId: number,
@@ -96,11 +116,26 @@ export const testRunsApi = {
             byExecutionStatus: Record<string, number>;
           };
         };
+        execution?: {
+          id: number;
+          executionIndex: number;
+          status: TestRunStatus;
+          startedAt: string | null;
+          finishedAt: string | null;
+          summary: {
+            total: number;
+            executed: number;
+            byExecutionStatus: Record<string, number>;
+          };
+        };
       }>
     >(`/runs/${runId}/items/${id}`, data),
 
-  addItems: (id: number, testCaseIds: number[]) =>
-    api.post<ApiResponse<TestRunItem[]>>(`/test-runs/${id}/items`, { testCaseIds }),
+  addItems: (id: number, testCaseIds: number[], executionId?: number) =>
+    api.post<ApiResponse<TestRunItem[]>>(
+      `/test-runs/${id}/items`,
+      executionId ? { testCaseIds, executionId } : { testCaseIds },
+    ),
 
   removeItem: (itemId: number) => api.delete<void>(`/test-run-items/${itemId}`),
 

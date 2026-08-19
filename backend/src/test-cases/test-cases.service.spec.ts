@@ -38,7 +38,7 @@ const paramsOf = (ds: { query: { mock: { calls: unknown[][] } } }): unknown[] =>
   ds.query.mock.calls.flatMap((c) => (c[1] as unknown[]) ?? []);
 
 const mockUser = (isSuperAdmin = false): User =>
-  ({ id: 5, email: 't@t.com', name: 'T', auth0Sub: 'auth0|1', isSuperAdmin, picture: null, jiraToken: null, jiraBaseUrl: null, confluenceToken: null, confluenceBaseUrl: null, confluenceEmail: null, createdAt: new Date(), updatedAt: new Date(), projectMembers: [] } as User);
+  ({ id: 5, email: 't@t.com', name: 'T', auth0Sub: 'auth0|1', isSuperAdmin, picture: null, jiraToken: null, confluenceToken: null, confluenceBaseUrl: null, confluenceEmail: null, createdAt: new Date(), updatedAt: new Date(), projectMembers: [] } as User);
 
 const sharedQueryBuilder = {
   leftJoinAndSelect: vi.fn().mockReturnThis(),

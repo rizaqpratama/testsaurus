@@ -18,6 +18,7 @@ import { Tag } from '../tags/tag.entity';
 import { TestSuite } from '../test-suites/test-suite.entity';
 import { TestRun } from '../test-runs/test-run.entity';
 import { TestRunItem } from '../test-runs/test-run-item.entity';
+import { TestRunExecution } from '../test-runs/test-run-execution.entity';
 import { TestRunArtifact } from '../test-runs/test-run-artifact.entity';
 import { KnowledgeDocument } from '../product-knowledge/knowledge-document.entity';
 import { AiChatSession } from '../ai-chat/ai-chat-session.entity';
@@ -247,11 +248,16 @@ export class ProjectBackupsService {
           const runInserted = await em.insert(TestRun, { name: run.name, description: run.description, status: run.status, projectId });
           const newRunId = Number(runInserted.identifiers[0].id);
           runMap.set(run.id, newRunId);
+          const executionInserted = await em.insert(TestRunExecution, {
+            testRunId: newRunId, executionIndex: 1, status: run.status, trigger: 'manual',
+          });
+          const newExecutionId = Number(executionInserted.identifiers[0].id);
+          await em.update(TestRun, newRunId, { currentExecutionId: newExecutionId });
           for (const item of run.items ?? []) {
             const caseId = testCaseMap.get(item.testCaseId);
             if (!caseId) continue;
             const itemInserted = await em.insert(TestRunItem, {
-              testRunId: newRunId, testCaseId: caseId, executionStatus: item.executionStatus, assignedTo: item.assignedTo,
+              testRunId: newRunId, testRunExecutionId: newExecutionId, testCaseId: caseId, executionStatus: item.executionStatus, assignedTo: item.assignedTo,
               notes: item.notes, stepStatuses: item.stepStatuses,
               outlineExecutionStatuses: item.outlineExecutionStatuses ?? null,
               jiraTicketId: item.jiraTicketId,
@@ -438,9 +444,13 @@ export class ProjectBackupsService {
 
     const testRunsData = [];
     for (const run of testRuns) {
+      // Phase 1 of execution history: back up only the current execution's items.
+      const currentItems = run.currentExecutionId
+        ? (run.items ?? []).filter((item) => item.testRunExecutionId === run.currentExecutionId)
+        : (run.items ?? []);
       testRunsData.push({
         id: run.id, name: run.name, description: run.description, status: run.status,
-        items: await Promise.all((run.items ?? []).map(async (item) => ({
+        items: await Promise.all(currentItems.map(async (item) => ({
           id: item.id, testCaseId: item.testCaseId, executionStatus: item.executionStatus, assignedTo: item.assignedTo,
           notes: item.notes, stepStatuses: item.stepStatuses, outlineExecutionStatuses: item.outlineExecutionStatuses ?? null,
           jiraTicketId: item.jiraTicketId, jiraCommentId: item.jiraCommentId, jiraPostedAt: item.jiraPostedAt,

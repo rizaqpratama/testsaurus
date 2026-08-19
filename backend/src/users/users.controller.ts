@@ -21,6 +21,8 @@ import { UpdateBambooSettingsDto } from './dto/update-bamboo-settings.dto';
 import { UpdateGithubSettingsDto } from './dto/update-github-settings.dto';
 import { SkipAuth } from '../common/decorators/skip-auth.decorator';
 import { AllowNewUser } from '../common/decorators/allow-new-user.decorator';
+import { RequireScope } from '../common/decorators/require-scope.decorator';
+import { ALL_SCOPES } from '../common/scopes';
 import { SuperAdminGuard } from '../common/guards/super-admin.guard';
 import { JwtPayload } from '../common/guards/jwt.strategy';
 import { User } from './user.entity';
@@ -108,6 +110,7 @@ export class UsersController {
   }
 
   @Get('projects/:projectId/members/me')
+  @RequireScope(ALL_SCOPES)
   getMyProjectRoles(
     @Param('projectId', ParseIntPipe) projectId: number,
     @Req() req: { user: User },

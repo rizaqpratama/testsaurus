@@ -22,3 +22,9 @@ graphify-out/
 
 # Local-only compose overlays (host-specific ports, local MinIO)
 docker-compose*.local.yml
+
+# Local database dumps (may contain real data)
+*.dump
+
+# TypeScript incremental build cache
+*.tsbuildinfo

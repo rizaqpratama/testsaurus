@@ -9,7 +9,6 @@ const INPUT_CLASS =
   'h-[44px] border-[var(--hairline)] bg-[var(--surface-card)] px-4 py-3 text-[var(--body-md)] text-[var(--ink)] placeholder:text-[var(--muted-soft)] focus-visible:border-[var(--hairline-strong)] focus-visible:ring-0';
 
 export default function JiraSettingsForm() {
-  const [baseUrl, setBaseUrl] = useState('');
   const [token, setToken] = useState('');
   const [hasToken, setHasToken] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -20,20 +19,14 @@ export default function JiraSettingsForm() {
   useEffect(() => {
     usersApi.getMe().then((res) => {
       setHasToken(res.data.hasJiraToken);
-      setBaseUrl(res.data.jiraBaseUrl ?? '');
     }).catch(() => {}).finally(() => setLoading(false));
   }, []);
 
   const handleSave = async () => {
     const t = token.trim();
-    const u = baseUrl.trim();
 
     if (!t && !hasToken) {
       setError('Personal Access Token is required.');
-      return;
-    }
-    if (!u) {
-      setError('JIRA Base URL is required.');
       return;
     }
 
@@ -42,11 +35,9 @@ export default function JiraSettingsForm() {
     setSuccess(false);
     try {
       const res = await usersApi.updateJiraSettings({
-        jiraBaseUrl: u || null,
         ...(t ? { jiraToken: t } : {}),
       });
       setHasToken(res.data.hasJiraToken);
-      setBaseUrl(res.data.jiraBaseUrl ?? '');
       setToken('');
       setSuccess(true);
     } catch (err: any) {
@@ -61,9 +52,8 @@ export default function JiraSettingsForm() {
     setError(null);
     setSuccess(false);
     try {
-      await usersApi.updateJiraSettings({ jiraToken: null, jiraBaseUrl: null });
+      await usersApi.updateJiraSettings({ jiraToken: null });
       setHasToken(false);
-      setBaseUrl('');
       setToken('');
       setSuccess(true);
     } catch (err: any) {
@@ -94,19 +84,6 @@ export default function JiraSettingsForm() {
       </div>
 
       <div className="space-y-4">
-        <div className="space-y-1">
-          <label className="mb-1 block text-[var(--title-sm)] font-semibold leading-[1.4] text-[var(--ink)]">
-            JIRA Base URL
-          </label>
-          <Input
-            className={INPUT_CLASS}
-            type="url"
-            value={baseUrl}
-            onChange={(e) => setBaseUrl(e.target.value)}
-            placeholder="https://your-org.atlassian.net"
-          />
-        </div>
-
         <div className="space-y-1">
           <label className="mb-1 block text-[var(--title-sm)] font-semibold leading-[1.4] text-[var(--ink)]">
             Personal Access Token

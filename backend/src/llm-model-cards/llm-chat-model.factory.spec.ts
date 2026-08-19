@@ -150,3 +150,58 @@ describe('LlmChatModelFactory — no card-controlled endpoint (issue #85)', () =
     expect(args.model).toBe('gpt-4o-mini');
   });
 });
+
+/**
+ * Regression guard for the gpt-5.x tool-calling failure.
+ *
+ * `reasoning_effort` and function tools cannot be combined on
+ * `/v1/chat/completions` — OpenAI rejects the pair with a 400 and points at
+ * `/v1/responses`. Since every chat card is bound to tools (`chat-graph.ts`
+ * calls `llm.bindTools`), any card we hand a `reasoningEffort` must be built
+ * against the Responses API instead.
+ */
+describe('LlmChatModelFactory — OpenAI reasoning models talk to the Responses API', () => {
+  it('routes a reasoning model through /v1/responses when an effort is requested', () => {
+    makeFactory().createChatModel(card({ model: 'gpt-5.6-luna' }), 1, {
+      reasoningEffort: 'medium',
+    });
+
+    const args = openAiCtor.mock.calls[0][0] as Record<string, any>;
+    expect(args.reasoningEffort).toBe('medium');
+    expect(args.useResponsesApi).toBe(true);
+    // Chat completions never persisted anything server-side; the Responses API
+    // stores by default, so retention has to be opted out of explicitly.
+    expect(args.zdrEnabled).toBe(true);
+  });
+
+  it('does the same for a BYOK card', () => {
+    makeFactory({ apiKey: 'sk-byok' }).createChatModel(
+      card({ model: 'o4-mini', kind: 'personal', ownerUserId: 7, encryptedSecret: 'enc' }),
+      7,
+      { reasoningEffort: 'low' },
+    );
+
+    const args = openAiCtor.mock.calls[0][0] as Record<string, any>;
+    expect(args.apiKey).toBe('sk-byok');
+    expect(args.reasoningEffort).toBe('low');
+    expect(args.useResponsesApi).toBe(true);
+  });
+
+  it('leaves non-reasoning models on chat completions', () => {
+    makeFactory().createChatModel(card({ model: 'gpt-4o-mini' }), 1, {
+      reasoningEffort: 'medium',
+    });
+
+    const args = openAiCtor.mock.calls[0][0] as Record<string, any>;
+    expect(args.reasoningEffort).toBeUndefined();
+    expect(args.useResponsesApi).toBeUndefined();
+  });
+
+  it('leaves a reasoning model on chat completions when no effort is requested', () => {
+    makeFactory().createChatModel(card({ model: 'gpt-5.6-luna' }), 1);
+
+    const args = openAiCtor.mock.calls[0][0] as Record<string, any>;
+    expect(args.reasoningEffort).toBeUndefined();
+    expect(args.useResponsesApi).toBeUndefined();
+  });
+});

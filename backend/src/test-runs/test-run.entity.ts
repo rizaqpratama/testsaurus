@@ -6,9 +6,9 @@ import {
   UpdateDateColumn,
   ManyToOne,
   OneToMany,
-  OneToOne,
   JoinColumn,
 } from 'typeorm';
+import { TestRunExecution } from './test-run-execution.entity';
 import { Project } from '../projects/project.entity';
 import { TestRunItem } from './test-run-item.entity';
 import { TestRunStatus } from '@testsaurus/shared';
@@ -95,11 +95,25 @@ export class TestRun {
   @Column({ type: 'timestamp', nullable: true })
   finishedAt: Date | null;
 
-  @OneToMany(() => TestRunItem, (item) => item.testRun, { cascade: true })
+  @Column({ nullable: true, type: 'int' })
+  currentExecutionId: number | null;
+
+  // Not a mapped relation (a mapped one would rewrite currentExecutionId when a
+  // run loaded with an older selected execution is saved). The service fills it
+  // with the execution the payload represents — the current one by default.
+  currentExecution?: TestRunExecution | null;
+
+  @OneToMany(() => TestRunExecution, (execution) => execution.testRun)
+  executions: TestRunExecution[];
+
+  // No cascade: items are persisted explicitly via their repository. A cascade
+  // here would re-save stale in-memory items whenever the run row is saved.
+  @OneToMany(() => TestRunItem, (item) => item.testRun)
   items: TestRunItem[];
 
-  @OneToOne(() => TestRunBambooBuild, (build) => build.testRun, { cascade: true, nullable: true })
-  bambooBuild: TestRunBambooBuild | null;
+  // Not a mapped relation: builds are per-execution; the service populates this
+  // from the current/selected execution to preserve the API shape.
+  bambooBuild?: TestRunBambooBuild | null;
 
   @CreateDateColumn()
   createdAt: Date;

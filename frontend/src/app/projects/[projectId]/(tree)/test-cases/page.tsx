@@ -24,6 +24,7 @@ export default function TestCasesPage() {
   const [counts, setCounts] = useState<Record<number, number>>({});
   const [projectName, setProjectName] = useState('Project');
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(false);
   const [generateOpen, setGenerateOpen] = useState(false);
   // Mirror of the tree's selection — the tree owns it, this only feeds Export.
   const [selectedTcs, setSelectedTcs] = useState<TestCase[]>([]);
@@ -50,24 +51,29 @@ export default function TestCasesPage() {
 
   const load = async () => {
     setLoading(true);
-    // Determine selected suite
-    let suiteId: number | undefined = selectedTestSuiteIds[projectId];
-    if (!suiteId) {
-      const suitesRes = await testSuitesApi.list(projectId);
-      const defaultSuite = suitesRes.data.find((s) => s.isDefault);
-      suiteId = defaultSuite?.id;
-    }
-    Promise.all([
-      foldersApi.getTree(projectId, suiteId),
-      foldersApi.getTestCaseCounts(projectId),
-      // Falls back to the "Project" placeholder rather than failing the whole page.
-      projectsApi.get(projectId).catch(() => null),
-    ]).then(([foldersRes, countsRes, projectRes]) => {
+    setError(false);
+    try {
+      // Determine selected suite
+      let suiteId: number | undefined = selectedTestSuiteIds[projectId];
+      if (!suiteId) {
+        const suitesRes = await testSuitesApi.list(projectId);
+        const defaultSuite = suitesRes.data.find((s) => s.isDefault);
+        suiteId = defaultSuite?.id;
+      }
+      const [foldersRes, countsRes, projectRes] = await Promise.all([
+        foldersApi.getTree(projectId, suiteId),
+        foldersApi.getTestCaseCounts(projectId),
+        // Falls back to the "Project" placeholder rather than failing the whole page.
+        projectsApi.get(projectId).catch(() => null),
+      ]);
       setFolders(foldersRes.data);
       setCounts(countsRes.data);
       if (projectRes?.data?.name) setProjectName(projectRes.data.name);
+    } catch {
+      setError(true);
+    } finally {
       setLoading(false);
-    });
+    }
   };
 
   useEffect(() => {
@@ -82,7 +88,7 @@ export default function TestCasesPage() {
       <div className="flex items-center justify-between">
         <div>
           <h1 className="text-lg font-semibold text-[var(--foreground)]">{projectName}</h1>
-          {!loading && (
+          {!loading && !error && (
             <p className="text-sm text-[var(--muted-foreground)]">
               {totalTestCases} test case{totalTestCases !== 1 ? 's' : ''} across{' '}
               {folders.length} folder{folders.length !== 1 ? 's' : ''}
@@ -141,6 +147,10 @@ export default function TestCasesPage() {
       {loading ? (
         <div className="bg-[var(--card)] rounded-lg border border-[var(--border)] p-3 min-h-48 flex justify-center items-center">
           <Spinner />
+        </div>
+      ) : error ? (
+        <div className="bg-[var(--card)] rounded-lg border border-[var(--border)] p-3 min-h-48 flex justify-center items-center text-sm text-red-600">
+          Failed to load test cases.
         </div>
       ) : (
         /* ProjectTree renders its own pair of cards — the filter controls and
