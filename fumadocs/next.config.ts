@@ -5,6 +5,9 @@ const withMDX = createMDX();
 /** @type {import('next').NextConfig} */
 const config = {
   reactStrictMode: true,
+  // Issue #98: the docs site is served under the same host via the frontend's
+  // /docs rewrite, so it has to keep its sources off the wire too.
+  productionBrowserSourceMaps: false,
   async redirects() {
     return [
       {
