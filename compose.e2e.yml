@@ -143,6 +143,10 @@ services:
       AUTH0_CLIENT_ID: e2e-client-id
       AUTH0_CLIENT_SECRET: e2e-client-secret
       AUTH0_SECRET: 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
+      # Server-side hop for artifact downloads (issue #96). 127.0.0.1 is the
+      # browser's route to the API; from inside this container it is the backend
+      # service on the compose network.
+      API_INTERNAL_URL: http://backend:3001/api/v1
     ports:
       - "3300:3000"
     depends_on:

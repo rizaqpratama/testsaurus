@@ -607,6 +607,25 @@ describe('TestRunDetail', () => {
     expect(await screen.findByText(/can't be uploaded/)).toBeTruthy();
   });
 
+  // Issue #96: the API now requires a bearer token and project membership for
+  // artifacts, and neither can travel on an <img src> or an <a download>. The
+  // same-origin proxy route carries the session cookie instead, so these must
+  // never point straight at the API again.
+  it('points artifact links at the same-origin proxy, not the API', async () => {
+    const run = makeRun() as any;
+    run.items[0].artifacts = [
+      { id: 1, originalName: 'screenshot.png', storedName: 'artifacts/abc-123.png', mimeType: 'image/png', size: 2048, stepIndex: null },
+    ];
+
+    const { container } = render(<TestRunDetail run={run} />);
+    fireEvent.click(screen.getByTitle('Upload artifact')); // expands the item
+
+    const img = await waitFor(() =>
+      container.querySelector('img[alt="screenshot.png"]') as HTMLImageElement,
+    );
+    expect(img.getAttribute('src')).toBe('/api/artifacts/artifacts/abc-123.png');
+  });
+
   it('uploads an allowed .png artifact', async () => {
     const { container } = render(<TestRunDetail run={makeRun()} />);
     fireEvent.click(screen.getByTitle('Upload artifact'));

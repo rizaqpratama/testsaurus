@@ -1,4 +1,7 @@
 import { TestRunsController } from './test-runs.controller';
+import { IS_PUBLIC_KEY } from '../common/decorators/skip-auth.decorator';
+import { REQUIRED_SCOPE_KEY, type ScopeMeta } from '../common/decorators/require-scope.decorator';
+import { Scope } from '../common/scopes';
 import type { TestRunsService } from './test-runs.service';
 import type { StorageService } from '../storage/storage.service';
 import type { Response } from 'express';
@@ -49,5 +52,32 @@ describe('TestRunsController.serveFile', () => {
 
     expect(res.headers['Content-Type']).toBe('application/octet-stream');
     expect(res.headers['Content-Disposition']).toBe('attachment; filename="some-uuid.svg"');
+  });
+});
+
+/**
+ * Issue #96 (pen test finding #3): GET /uploads/*key was @SkipAuth() with no
+ * authorization, so anyone who guessed a storage key got the object — and the
+ * bucket also holds project backup archives, AI chat context files and knowledge
+ * uploads, none of which this route should ever have served.
+ *
+ * These assert the decorators rather than a call, because that is where the whole
+ * fix lives: the guards do the work, and removing either decorator silently
+ * reopens the hole.
+ */
+describe('TestRunsController.serveFile authorization', () => {
+  const handler = TestRunsController.prototype.serveFile;
+
+  it('is no longer exempt from authentication', () => {
+    expect(Reflect.getMetadata(IS_PUBLIC_KEY, handler)).toBeFalsy();
+  });
+
+  it('requires read access to the test run the artifact belongs to', () => {
+    const meta = Reflect.getMetadata(REQUIRED_SCOPE_KEY, handler) as ScopeMeta | undefined;
+
+    expect(meta?.scopes).toContain(Scope.READ_TEST_RUNS);
+    // The entity type is what tells the guard to resolve the project from the
+    // storage key; without it the key resolves to nothing and every request 403s.
+    expect(meta?.entityType).toBe('TestRunArtifact');
   });
 });
