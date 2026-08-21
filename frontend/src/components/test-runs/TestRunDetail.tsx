@@ -13,6 +13,8 @@ import type { TestRun, TestRunItem, TestRunArtifact, TestRunExecution, Execution
 import { testRunsApi } from '@/lib/api/test-runs';
 import { testCasesApi } from '@/lib/api/test-cases';
 import { usersApi } from '@/lib/api/users';
+import { ApiError } from '@/lib/api/client';
+import { ARTIFACT_ACCEPT_ATTR, validateArtifactFile } from '@/lib/artifact-upload';
 import type { ProjectMember } from '@/lib/api/users';
 import { parseSteps, parseStepsWithTables, colorizeStep, compileScenarioOutline, expandEmbeddedCalls, summarizeItemsExpanded, itemStatusSet } from '@/lib/gherkin';
 import type { ExpandedStep } from '@/lib/gherkin';
@@ -296,7 +298,7 @@ function DocStringBlock({
 
 // ─── Artifact row ─────────────────────────────────────────────────────────────
 
-const TEXT_MIME_TYPES = new Set(['text/plain', 'text/csv', 'application/json', 'text/xml', 'application/xml', 'text/html']);
+const TEXT_MIME_TYPES = new Set(['text/plain', 'text/csv', 'application/json', 'text/xml', 'application/xml']);
 
 function ArtifactRow({ artifact, onDelete }: { artifact: TestRunArtifact; onDelete: (id: number) => void }) {
   const url = `${BASE_URL.replace('/api/v1', '')}/uploads/${artifact.storedName}`;
@@ -519,6 +521,7 @@ export function ItemRow({ runId, item, onUpdate, onDelete, embeddedMap, defaultE
   const [expanded, setExpanded] = useState(defaultExpanded);
   const [uploading, setUploading] = useState(false);
   const [uploadingStepIdx, setUploadingStepIdx] = useState<number | null>(null);
+  const [uploadError, setUploadError] = useState<string | null>(null);
   const [dragOver, setDragOver] = useState(false);
   const [attachmentsOpen, setAttachmentsOpen] = useState(true);
   const [dragOverStepIdx, setDragOverStepIdx] = useState<number | null>(null);
@@ -779,12 +782,17 @@ const handleStatusChange = async (status: ExecutionStatus) => {
   }, [item.id, item.notes, onUpdate, runId]);
 
   const doUpload = async (file: File, stepIndex?: number) => {
+    const validationError = validateArtifactFile(file);
+    if (validationError) { setUploadError(validationError); return; }
+    setUploadError(null);
     if (stepIndex !== undefined) setUploadingStepIdx(stepIndex);
     else setUploading(true);
     try {
       const res = await testRunsApi.uploadArtifact(item.id, file, stepIndex);
       onUpdate(item.id, { itemPatch: { artifacts: [...item.artifacts, res.data] } });
-    } catch {}
+    } catch (err) {
+      setUploadError(err instanceof ApiError ? err.message : 'Upload failed.');
+    }
     if (stepIndex !== undefined) setUploadingStepIdx(null);
     else setUploading(false);
   };
@@ -865,6 +873,7 @@ const handleStatusChange = async (status: ExecutionStatus) => {
                 </button>
                 <input
                   type="file"
+                  accept={ARTIFACT_ACCEPT_ATTR}
                   className="hidden"
                   ref={(el) => { stepFileRefs.current[globalIdx] = el; }}
                   onChange={handleStepFileChange(globalIdx)}
@@ -980,7 +989,7 @@ const handleStatusChange = async (status: ExecutionStatus) => {
             </svg>
           </button>
         )}
-        <input ref={fileRef} type="file" className="hidden" onChange={handleItemFileChange} />
+        <input ref={fileRef} type="file" accept={ARTIFACT_ACCEPT_ATTR} className="hidden" onChange={handleItemFileChange} />
       </div>
 
       {jiraModalOpen && (
@@ -1187,6 +1196,9 @@ const handleStatusChange = async (status: ExecutionStatus) => {
                 {uploading ? 'Uploading…' : '+ Upload'}
               </Button>
             </div>
+            {uploadError && (
+              <p className="text-xs text-[var(--destructive)]">{uploadError}</p>
+            )}
             {attachmentsOpen && (
               <>
                 {/* Drag-and-drop zone */}

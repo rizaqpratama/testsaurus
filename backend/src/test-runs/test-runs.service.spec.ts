@@ -871,6 +871,41 @@ describe('TestRunsService', () => {
     });
   });
 
+  describe('uploadArtifact()', () => {
+    const makeFile = (overrides: Partial<Express.Multer.File> = {}): Express.Multer.File =>
+      ({
+        originalname: 'photo.png',
+        mimetype: 'image/png',
+        buffer: Buffer.from('fake'),
+        size: 4,
+        fieldname: 'file',
+        encoding: '7bit',
+        ...overrides,
+      } as Express.Multer.File);
+
+    it('rejects an HTML file without touching storage or the artifact repo', async () => {
+      itemRepo.findOne.mockResolvedValue(mockItem());
+      const file = makeFile({ originalname: 'poc.html', mimetype: 'text/html' });
+
+      await expect(service.uploadArtifact(1, file, 'some-key.html')).rejects.toThrow(BadRequestException);
+
+      expect(storage.upload).not.toHaveBeenCalled();
+      expect(artifactRepo.save).not.toHaveBeenCalled();
+    });
+
+    it('accepts a PNG file and saves it with the declared mimetype', async () => {
+      itemRepo.findOne.mockResolvedValue(mockItem());
+      artifactRepo.save.mockImplementation(async (a: any) => ({ id: 1, ...a }));
+      const file = makeFile();
+
+      const result = await service.uploadArtifact(1, file, 'some-key.png');
+
+      expect(storage.upload).toHaveBeenCalledWith(file.buffer, 'some-key.png', 'image/png');
+      expect(artifactRepo.save).toHaveBeenCalledWith(expect.objectContaining({ mimeType: 'image/png' }));
+      expect(result.mimeType).toBe('image/png');
+    });
+  });
+
   describe('GitHub dispatch', () => {
     it('includes comma-separated test case refs in workflow inputs', async () => {
       const run = triggeredRun({
