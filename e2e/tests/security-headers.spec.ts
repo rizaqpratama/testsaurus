@@ -46,6 +46,19 @@ test.describe("security response headers (issue #92)", () => {
     const response = await request.get(baseURL!, { maxRedirects: 0 });
     const csp = response.headers()["content-security-policy"];
 
-    expect(csp).toContain(`connect-src 'self' ${new URL(apiURL!).origin}`);
+    const connectSrc = /connect-src ([^;]+)/.exec(csp)?.[1];
+    expect(connectSrc, "the CSP has no connect-src at all").toBeDefined();
+
+    // Compared as loopback-normalised origins, not as a substring: the CSP is baked
+    // from the NEXT_PUBLIC_API_URL build arg (127.0.0.1) while runtime state reports
+    // whatever testcontainers' getHost() returns (localhost). Same endpoint, two
+    // spellings, and a raw substring match fails on the difference alone.
+    const origins = connectSrc!.trim().split(/\s+/).map(loopback);
+    expect(origins).toContain(loopback(new URL(apiURL!).origin));
   });
 });
+
+/** `localhost` and `127.0.0.1` are the same host here; normalise so either passes. */
+function loopback(value: string): string {
+  return value.replace("//localhost:", "//127.0.0.1:");
+}

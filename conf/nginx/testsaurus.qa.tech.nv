@@ -27,6 +27,14 @@ server {
     large_client_header_buffers 8 64k;
     client_header_buffer_size   64k;
 
+    # Issue #98: source maps reconstruct the original frontend sources. The apps
+    # no longer build them and src/proxy.ts 404s them, so this is the outer layer
+    # of the same fix -- it also covers anything else that ends up behind this
+    # vhost. `location ~` beats the prefix `location /` blocks below.
+    location ~ \.map$ {
+        return 404;
+    }
+
     location / {
         proxy_pass http://localhost:3000;
         proxy_http_version 1.1;

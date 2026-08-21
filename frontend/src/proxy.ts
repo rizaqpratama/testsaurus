@@ -1,10 +1,20 @@
 import { auth0 } from "@/lib/auth0";
+import { isSourceMapRequest, refusesSourceMaps } from "@/lib/source-maps";
 import { NextRequest, NextResponse } from "next/server";
 
 export async function proxy(request: NextRequest) {
-  const authRes = await auth0.middleware(request);
-
   const { pathname } = request.nextUrl;
+
+  // Issue #98: decide source maps before anything else. A deployed build answers a
+  // flat 404 — ahead of the auth check, because a redirect to login would confirm
+  // the path exists. `next dev` serves them, and the matcher below drags them in
+  // front of the session check that would otherwise redirect them away, so they
+  // have to be waved through explicitly.
+  if (isSourceMapRequest(pathname)) {
+    return refusesSourceMaps() ? new NextResponse(null, { status: 404 }) : NextResponse.next();
+  }
+
+  const authRes = await auth0.middleware(request);
 
   // Let Auth0 callback and logout routes pass through
   if (pathname.startsWith("/auth/")) return authRes;
@@ -25,5 +35,9 @@ export async function proxy(request: NextRequest) {
 export const config = {
   matcher: [
     "/((?!_next/static|_next/image|favicon.ico|sitemap.xml|robots.txt).*)",
+    // `_next/static` is excluded above so the proxy stays off the hot path for
+    // bundles, but that is exactly where a source map would be served from, so
+    // `.map` under it is matched back in.
+    "/_next/static/(.*[.]map)",
   ],
 };
