@@ -32,6 +32,9 @@ services:
       retries: 20
 
   fake-auth:
+    # Listens on 80, not 3900: @auth0/nextjs-auth0 v4 rejects an AUTH0_DOMAIN that
+    # carries a port, and the frontend reads that at module load, so a port here
+    # 500s every request the frontend serves.
     image: node:24-alpine
     working_dir: /app
     command:
@@ -39,17 +42,17 @@ services:
       - -c
       - >
         node -e "const http=require('http');
-        const body=JSON.stringify({issuer:'http://fake-auth:3900/',jwks_uri:'http://fake-auth:3900/.well-known/jwks.json',authorization_endpoint:'http://fake-auth:3900/authorize',token_endpoint:'http://fake-auth:3900/oauth/token'});
+        const body=JSON.stringify({issuer:'http://fake-auth/',jwks_uri:'http://fake-auth/.well-known/jwks.json',authorization_endpoint:'http://fake-auth/authorize',token_endpoint:'http://fake-auth/oauth/token'});
         const jwks=JSON.stringify({keys:[]});
         http.createServer((req,res)=>{const path=req.url||'/';
         if(path==='/.well-known/openid-configuration'){res.writeHead(200,{'content-type':'application/json'});res.end(body);return;}
         if(path==='/.well-known/jwks.json'){res.writeHead(200,{'content-type':'application/json'});res.end(jwks);return;}
         if(path==='/health'){res.writeHead(200);res.end('ok');return;}
-        res.writeHead(404);res.end('not found');}).listen(3900,'0.0.0.0');"
+        res.writeHead(404);res.end('not found');}).listen(80,'0.0.0.0');"
     ports:
-      - "3900:3900"
+      - "3900:80"
     healthcheck:
-      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:3900/health > /dev/null"]
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1/health > /dev/null"]
       interval: 5s
       timeout: 5s
       retries: 20
@@ -95,7 +98,7 @@ services:
       JIRA_USER_EMAIL: e2e@example.com
       JIRA_API_TOKEN: e2e-placeholder
       CONFLUENCE_BASE_URL: http://fake-jira:3901
-      AUTH0_DOMAIN: fake-auth:3900
+      AUTH0_DOMAIN: fake-auth
       AUTH0_AUDIENCE: https://testsaurus-e2e-api
       LANGSMITH_TRACING: ""
       LANGSMITH_ENDPOINT: ""
@@ -120,7 +123,8 @@ services:
       fake-jira:
         condition: service_healthy
     healthcheck:
-      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:3001/api/v1/health > /dev/null"]
+      # /health sits outside the /api/v1 global prefix.
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:3001/health > /dev/null"]
       interval: 10s
       timeout: 5s
       retries: 20
@@ -134,7 +138,7 @@ services:
     environment:
       PORT: 3000
       APP_BASE_URL: http://127.0.0.1:3300
-      AUTH0_DOMAIN: fake-auth:3900
+      AUTH0_DOMAIN: fake-auth
       AUTH0_AUDIENCE: https://testsaurus-e2e-api
       AUTH0_CLIENT_ID: e2e-client-id
       AUTH0_CLIENT_SECRET: e2e-client-secret
@@ -145,7 +149,9 @@ services:
       backend:
         condition: service_healthy
     healthcheck:
-      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:3000 > /dev/null"]
+      # / sends an anonymous visitor out to the identity provider and wget follows
+      # the redirect; /auth/error renders without a session.
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:3000/auth/error > /dev/null"]
       interval: 10s
       timeout: 5s
       retries: 20
