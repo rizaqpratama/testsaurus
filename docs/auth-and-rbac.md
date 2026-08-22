@@ -267,7 +267,6 @@ Two routes use `@SkipAuth()` (an exhaustive grep of `backend/src` for the decora
 | Route | File | Auth mechanism |
 |---|---|---|
 | `GET /health` | `backend/src/app.controller.ts` | None if no `X-API-Key` header is sent — intentionally public health check |
-| `GET /uploads/*key` | `backend/src/test-runs/test-runs.controller.ts` (served outside the `api/v1` prefix) | None if no `X-API-Key` header is sent. Serves test-run artifact files by storage key |
 
 Two more routes are unauthenticated for a **different** reason — they're registered directly on the underlying
 Express adapter / via `SwaggerModule.setup()` in `backend/src/main.ts`, so they never enter Nest's guard
@@ -581,11 +580,12 @@ export const RequireScope = (scopes: Scope | Scope[], entityType: EntityType | n
 3. **Resolve the project ID** the request is acting on (`resolveProjectId`), in this priority order:
    1. `req.params.projectId` — used directly.
    2. `req.params.folderId` — looked up via the `Folder` repository to get its `projectId`.
-   3. `req.params.id ?? req.params.testCaseId ?? req.params.itemId` — combined with the decorator's
+   3. `req.params.key` with `entityType: 'TestRunArtifact'` — the storage-key path, §5.5.1.
+   4. `req.params.id ?? req.params.testCaseId ?? req.params.itemId` — combined with the decorator's
       `entityType` to resolve indirectly (see the table below); if no `entityType` is given, the raw
       `:id` param is treated as a project ID directly.
-   4. `req.body?.runId ?? req.query?.runId` (requires `entityType`) — the CI-ingest fallback, §3.5.
-   5. None resolvable → `403 "Cannot resolve project"`.
+   5. `req.body?.runId ?? req.query?.runId` (requires `entityType`) — the CI-ingest fallback, §3.5.
+   6. None resolvable → `403 "Cannot resolve project"`.
 4. **If the request was authenticated via API key** (`req[API_KEY_AUTH_FLAG]`):
    - If the key has a non-null `projectIds` allowlist and the resolved project isn't in it → `403`.
    - If none of the key's own `scopes` intersect the required scopes → `403`.
@@ -615,6 +615,22 @@ for nested entities):
 | `AiChatSession` | `AiChatSession.projectId` |
 | `AiChatMessage` | `AiChatMessage.session.projectId` |
 
+#### 5.5.1 Storage-key project resolution (`GET /uploads/*key`)
+
+`GET /uploads/*key` names its subject by S3 storage key, not by a numeric id, so none of the id-based paths
+above can resolve it. With `entityType: 'TestRunArtifact'` the guard looks the key up by
+`TestRunArtifact.storedName` and follows `testRunItem.testRun.projectId`. A wildcard key arrives as path
+segments and is rejoined with `/` before the lookup, because `storedName` holds the whole path.
+
+This doubles as the route's allowlist. The bucket it reads from also holds project backup archives, AI chat
+context files and product-knowledge uploads; none of those have a `TestRunArtifact` row, so their keys resolve
+to no project and the request is refused. Before this, the route was `@SkipAuth()` and would serve any of them
+to anyone who guessed a key (issue #96).
+
+Because the API is a separate origin and a browser cannot put a bearer token on an `<img src>` or an
+`<a download>`, the frontend reaches this route through its own same-origin handler at
+`/api/artifacts/[...key]`, which reads the Auth0 session cookie and adds the token server-side.
+
 ### 5.6 Effective-scopes endpoint
 
 `GET /users/me/scopes` → `UsersService.getUserEffectiveScopes(userId)` returns the **union of scopes across
@@ -629,8 +645,6 @@ project-scoped and shouldn't be used to gate a project-specific action.
 
 Ranked roughly by severity:
 
-- **`GET /uploads/*key` has no authentication at all.** Any caller who can guess or observe a storage key can
-  download the corresponding test-run artifact — there is no session, JWT, or API-key check on this route.
 - **API-key privilege escalation checks are incomplete in two ways** (§3.3):
   1. **Default-scope path**: the check in `ApiKeyController.create()` only runs when `scopes` is explicitly
      passed. Omitting it silently grants the hardcoded defaults (`WRITE_TEST_CASES`, `READ_TEST_RUNS`) across

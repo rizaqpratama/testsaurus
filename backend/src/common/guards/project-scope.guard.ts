@@ -134,6 +134,14 @@ export class ProjectScopeGuard implements CanActivate {
       if (queryValue != null && typeof queryValue !== 'object') return Number(queryValue);
     }
 
+    // GET /uploads/*key names the artifact by its storage key, not a numeric id,
+    // so nothing above can resolve it (issue #96).
+    if (params.key && meta.entityType === 'TestRunArtifact') {
+      // A nested key arrives as segments; storedName holds the whole path.
+      const objectKey = Array.isArray(params.key) ? params.key.join('/') : String(params.key);
+      return this.resolveByStoredName(objectKey);
+    }
+
     if (params.folderId) {
       const f = await this.dataSource
         .getRepository(Folder)
@@ -157,6 +165,19 @@ export class ProjectScopeGuard implements CanActivate {
     }
 
     return null;
+  }
+
+  /**
+   * Resolves the owning project for a storage key. A key with no artifact row
+   * behind it returns null, which the caller turns into a refusal — that is what
+   * keeps this route to test-run artifacts, rather than every object in the
+   * shared bucket.
+   */
+  private async resolveByStoredName(storedName: string): Promise<number | null> {
+    const artifact = await this.dataSource
+      .getRepository(TestRunArtifact)
+      .findOne({ where: { storedName }, relations: ['testRunItem', 'testRunItem.testRun'] });
+    return artifact?.testRunItem?.testRun?.projectId ?? null;
   }
 
   private async resolveByEntityType(id: number, type: ScopeMeta['entityType']): Promise<number | null> {

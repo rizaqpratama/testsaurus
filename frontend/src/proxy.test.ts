@@ -83,3 +83,19 @@ describe('proxy — matcher', () => {
     expect(config.matcher).toContain('/_next/static/(.*[.]map)');
   });
 });
+
+/**
+ * Issue #96: artifacts are fetched through /api/artifacts, whose route handler
+ * does its own session check. Redirecting here instead would answer an <img src>
+ * with a login page, and the caller would see 307 rather than the 401 the
+ * acceptance criteria ask for.
+ */
+describe('proxy — artifact route', () => {
+  it('lets the artifact route answer for itself when there is no session', async () => {
+    const response = await proxy(new NextRequest('https://testsaurus.qa.tech.nv/api/artifacts/artifacts/abc.png'));
+
+    expect(response.status).toBe(200);
+    expect(response.headers.get('location')).toBeNull();
+    expect(getSession).not.toHaveBeenCalled();
+  });
+});
