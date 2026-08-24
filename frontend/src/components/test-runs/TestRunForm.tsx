@@ -33,7 +33,7 @@ export default function TestRunForm({ projectId, folders, testCases, testSuites 
   const [scopeType, setScopeType] = useState<'explicit' | 'full'>('explicit');
   const defaultSuiteId = testSuites.find((s) => s.isDefault)?.id;
   const [testSuiteId, setTestSuiteId] = useState<number | undefined>(defaultSuiteId);
-  const [branch, setBranch] = useState('main');
+  const [branch, setBranch] = useState('master');
   const [commit, setCommit] = useState('');
   const [workflows, setWorkflows] = useState<TestSuiteWorkflow[]>([]);
   const [bambooPlans, setBambooPlans] = useState<TestSuiteBambooPlan[]>([]);
@@ -140,7 +140,7 @@ export default function TestRunForm({ projectId, folders, testCases, testSuites 
         scopeFilter,
         branch:
           executionMode === 'automated' && integrationProvider === 'github'
-            ? branch.trim() || 'main'
+            ? branch.trim() || 'master'
             : undefined,
         commit:
           executionMode === 'automated' && integrationProvider === 'github'
@@ -309,7 +309,7 @@ export default function TestRunForm({ projectId, folders, testCases, testSuites 
                 <Input
                   value={branch}
                   onChange={(e) => setBranch(e.target.value)}
-                  placeholder="main"
+                  placeholder="master"
                 />
               </div>
               <div className="space-y-1">

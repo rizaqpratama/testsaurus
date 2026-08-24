@@ -103,6 +103,25 @@ describe('TestRunForm', () => {
     expect(link.getAttribute('href')).toBe('/projects/5/settings/plans-workflows');
   });
 
+  it('defaults automated github runs to the master branch', async () => {
+    render(<TestRunForm {...baseProps} />);
+    fireEvent.change(screen.getByTestId('test-run-form-name'), { target: { value: 'Auto Run' } });
+    fireEvent.click(screen.getByDisplayValue('automated'));
+    fireEvent.click(screen.getByDisplayValue('full'));
+
+    expect(await screen.findByDisplayValue('master')).toBeTruthy();
+    await waitFor(() =>
+      expect((screen.getByTestId('test-run-form-submit') as HTMLButtonElement).disabled).toBe(false),
+    );
+    fireEvent.click(screen.getByTestId('test-run-form-submit'));
+
+    await waitFor(() => expect(mockCreate).toHaveBeenCalled());
+    expect(mockCreate).toHaveBeenCalledWith(5, expect.objectContaining({
+      executionMode: 'automated',
+      branch: 'master',
+    }));
+  });
+
   it('shows plans and workflows settings link in automated bamboo mode', async () => {
     render(<TestRunForm {...baseProps} />);
     fireEvent.click(screen.getByDisplayValue('automated'));
