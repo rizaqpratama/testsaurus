@@ -10,8 +10,6 @@ export const testSuitesApi = {
     name: string;
     description?: string;
     position?: number;
-    bambooPlanUrl?: string;
-    bambooBuildUrl?: string;
     bitbucketUrl?: string;
   }) =>
     api.post<ApiResponse<TestSuite>>(`/projects/${projectId}/test-suites`, data),
@@ -19,8 +17,6 @@ export const testSuitesApi = {
     name: string;
     description: string;
     position: number;
-    bambooPlanUrl: string;
-    bambooBuildUrl: string;
     bitbucketUrl: string;
   }>) =>
     api.patch<ApiResponse<TestSuite>>(`/projects/${projectId}/test-suites/${id}`, data),

@@ -17,7 +17,6 @@ function makeExecution(overrides: Record<string, unknown> = {}) {
     executionIndex: 1,
     status: 'completed',
     trigger: 'manual',
-    bambooBuild: null,
     summary: { total: 3, executed: 3, byExecutionStatus: { passed: 2, failed: 1 } },
     createdAt: '2026-01-01T00:00:00.000Z',
     ...overrides,
@@ -43,7 +42,7 @@ describe('ExecutionHistoryPanel', () => {
   it('lists builds newest first with current marker and summary chips', async () => {
     mockListExecutions.mockResolvedValue({
       data: [
-        makeExecution({ id: 101, executionIndex: 2, status: 'pending', trigger: 'bamboo', bambooBuild: { buildNumber: '42' } }),
+        makeExecution({ id: 101, executionIndex: 2, status: 'pending', trigger: 'legacy' }),
         makeExecution({ id: 100, executionIndex: 1 }),
       ],
       meta: { page: 1, limit: 5, total: 2, pages: 1, timestamp: '' },
@@ -54,7 +53,7 @@ describe('ExecutionHistoryPanel', () => {
     expect(await screen.findByText('#2')).toBeTruthy();
     expect(screen.getByText('#1')).toBeTruthy();
     expect(screen.getByText('current')).toBeTruthy();
-    expect(screen.getByText('Bamboo #42')).toBeTruthy();
+    expect(screen.getByText('Legacy automation')).toBeTruthy();
     expect(screen.getAllByText((_, el) => (el?.textContent ?? '') === '3/3 executed · 2 passed · 1 failed').length).toBeGreaterThan(0);
   });
 

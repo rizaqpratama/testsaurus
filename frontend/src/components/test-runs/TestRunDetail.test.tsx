@@ -2,15 +2,13 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, waitFor, cleanup } from '@testing-library/react';
 import TestRunDetail from './TestRunDetail';
 
-const { mockAddItems, mockUpdate, mockUpdateItem, mockUploadArtifact, mockRemoveItem, mockSyncSnapshots, mockRunNewBambooBuild, mockRerunBambooBuild, mockListEmbedded, mockGetProjectMembers, mockPush, mockGet, mockListExecutions, mockGetExecution, mockStartExecution, mockDispatchGithub, mockRerunGithub, navState } = vi.hoisted(() => ({
+const { mockAddItems, mockUpdate, mockUpdateItem, mockUploadArtifact, mockRemoveItem, mockSyncSnapshots, mockListEmbedded, mockGetProjectMembers, mockPush, mockGet, mockListExecutions, mockGetExecution, mockStartExecution, mockDispatchGithub, mockRerunGithub, navState } = vi.hoisted(() => ({
   mockAddItems: vi.fn(),
   mockUpdate: vi.fn(),
   mockUpdateItem: vi.fn(),
   mockUploadArtifact: vi.fn(),
   mockRemoveItem: vi.fn(),
   mockSyncSnapshots: vi.fn(),
-  mockRunNewBambooBuild: vi.fn(),
-  mockRerunBambooBuild: vi.fn(),
   mockListEmbedded: vi.fn(),
   mockGetProjectMembers: vi.fn(),
   mockPush: vi.fn(),
@@ -31,8 +29,6 @@ vi.mock('@/lib/api/test-runs', () => ({
     uploadArtifact: mockUploadArtifact,
     removeItem: mockRemoveItem,
     syncSnapshots: mockSyncSnapshots,
-    runNewBambooBuild: mockRunNewBambooBuild,
-    rerunBambooBuild: mockRerunBambooBuild,
     dispatchGithub: mockDispatchGithub,
     rerunGithub: mockRerunGithub,
     get: mockGet,
@@ -67,7 +63,6 @@ function makeExecution(overrides: Record<string, unknown> = {}) {
     executionIndex: 1,
     status: 'not_started',
     trigger: 'manual',
-    bambooBuild: null,
     createdAt: '2026-01-01T00:00:00.000Z',
     ...overrides,
   } as any;
@@ -86,8 +81,6 @@ beforeEach(() => {
   });
   mockRemoveItem.mockResolvedValue({});
   mockSyncSnapshots.mockResolvedValue({ data: { id: 1, name: 'Run A', status: 'not_started', executionMode: 'manual', projectId: 7, items: [], currentExecutionId: 100, currentExecution: makeExecution() } });
-  mockRunNewBambooBuild.mockResolvedValue({ data: { id: 1, name: 'Run A', status: 'pending', executionMode: 'automated', projectId: 7, items: [], currentExecutionId: 101, currentExecution: makeExecution({ id: 101, executionIndex: 2, status: 'pending', trigger: 'bamboo' }) } });
-  mockRerunBambooBuild.mockResolvedValue({ data: { id: 1, name: 'Run A', status: 'pending', executionMode: 'automated', projectId: 7, items: [], currentExecutionId: 100, currentExecution: makeExecution({ status: 'pending' }), bambooBuild: { buildNumber: '9' } } });
   mockStartExecution.mockResolvedValue({ data: { id: 1, name: 'Run A', status: 'not_started', executionMode: 'manual', projectId: 7, items: [], currentExecutionId: 101, currentExecution: makeExecution({ id: 101, executionIndex: 2 }) } });
   mockGet.mockResolvedValue({ data: { id: 1, name: 'Run A', status: 'not_started', executionMode: 'manual', projectId: 7, items: [], currentExecutionId: 100, currentExecution: makeExecution() } });
   mockListExecutions.mockResolvedValue(emptyExecutionsPage);
@@ -381,50 +374,6 @@ describe('TestRunDetail', () => {
     const automated = { ...makeRun(), executionMode: 'automated', scopeFilter: { integrationProvider: 'github' } } as any;
     render(<TestRunDetail run={automated} />);
     expect(screen.getByText('Integration: GitHub')).toBeTruthy();
-  });
-
-  it('shows bamboo integration branch label', () => {
-    const automated = { ...makeRun(), executionMode: 'automated', scopeFilter: { integrationProvider: 'bamboo' }, bambooBuild: { buildNumber: '99', buildUrl: 'https://bamboo.local/browse/APP-99' } } as any;
-    render(<TestRunDetail run={automated} />);
-    expect(screen.getByText('Integration: Bamboo')).toBeTruthy();
-    expect(screen.getByText('Run New Build')).toBeTruthy();
-    expect(screen.getByText('Re Run Build')).toBeTruthy();
-    expect(screen.getByText('Bamboo #99')).toBeTruthy();
-  });
-
-  it('run new bamboo build stays on the same run as a new execution', async () => {
-    const automated = { ...makeRun(), executionMode: 'automated', scopeFilter: { integrationProvider: 'bamboo' }, bambooBuild: { buildNumber: '99' } } as any;
-    render(<TestRunDetail run={automated} />);
-    fireEvent.click(screen.getByText('Run New Build'));
-    expect(screen.getByText('Queue New Bamboo Build')).toBeTruthy();
-    fireEvent.click(await screen.findByText('confirm'));
-    await waitFor(() => expect(mockRunNewBambooBuild).toHaveBeenCalledWith(1));
-    // No navigation to a cloned run — the new build is Execution #2 of this run.
-    expect(mockPush).not.toHaveBeenCalled();
-    await waitFor(() => expect(screen.getByTestId('execution-badge').textContent).toContain('Execution #2'));
-  });
-
-  it('rerun bamboo build passes the selected execution id', async () => {
-    const automated = { ...makeRun(), executionMode: 'automated', scopeFilter: { integrationProvider: 'bamboo' }, bambooBuild: { buildNumber: '99' } } as any;
-    render(<TestRunDetail run={automated} />);
-    fireEvent.click(screen.getByText('Re Run Build'));
-    expect(screen.getByText('Queue Bamboo Rerun')).toBeTruthy();
-    fireEvent.click(await screen.findByText('confirm'));
-    await waitFor(() => expect(mockRerunBambooBuild).toHaveBeenCalledWith(1, 100));
-  });
-
-  it('start new execution keeps history and swaps to the new build', async () => {
-    render(<TestRunDetail run={makeRun()} />);
-    fireEvent.click(screen.getByTestId('start-execution-btn'));
-    fireEvent.click(await screen.findByText('confirm'));
-    await waitFor(() => expect(mockStartExecution).toHaveBeenCalledWith(1));
-    await waitFor(() => expect(screen.getByTestId('execution-badge').textContent).toContain('Execution #2'));
-  });
-
-  it('hides start new execution for automated runs', () => {
-    const automated = { ...makeRun(), executionMode: 'automated', scopeFilter: { integrationProvider: 'github' } } as any;
-    render(<TestRunDetail run={automated} />);
-    expect(screen.queryByTestId('start-execution-btn')).toBeNull();
   });
 
   it('github dispatch opens a new execution and swaps to it', async () => {

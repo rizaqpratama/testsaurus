@@ -3,13 +3,11 @@ import {
   NotFoundException,
   BadRequestException,
   ForbiddenException,
-  ServiceUnavailableException,
   Optional,
   Inject,
   Logger,
 } from '@nestjs/common';
 import * as JSZip from 'jszip';
-import { ConfigService } from '@nestjs/config';
 import { InjectRepository } from '@nestjs/typeorm';
 import { DataSource, FindOptionsWhere, In, Repository, Between, ILike, LessThanOrEqual, MoreThanOrEqual } from 'typeorm';
 import { TestRun } from './test-run.entity';
@@ -21,7 +19,6 @@ import { TestCase } from '../test-cases/test-case.entity';
 import { TestSuite } from '../test-suites/test-suite.entity';
 import { TestSuiteWorkflow } from '../test-suites/test-suite-workflow.entity';
 import { Project } from '../projects/project.entity';
-import { TestSuiteBambooPlan } from '../test-suites/test-suite-bamboo-plan.entity';
 import { CreateTestRunDto } from './dto/create-test-run.dto';
 import { UpdateTestRunDto } from './dto/update-test-run.dto';
 import { UpdateTestRunItemDto } from './dto/update-test-run-item.dto';
@@ -34,9 +31,7 @@ import { GithubService } from '../github/github.service';
 import { PostJiraCommentDto } from './dto/post-jira-comment.dto';
 import { v4 as uuidv4 } from 'uuid';
 import { IngestTestResultDto, IngestTestRunResultsDto } from './dto/ingest-test-run-results.dto';
-import { IngestBambooResultsDto } from './dto/ingest-bamboo-results.dto';
 import { QueryTestRunDto } from './dto/query-test-run.dto';
-import { TestRunBambooBuild } from './test-run-bamboo-build.entity';
 import { TestRunExecution } from './test-run-execution.entity';
 import { parseStepsWithTables, extractRawContent, countExpandedScenarios } from '../common/gherkin.utils';
 import { XMLParser } from 'fast-xml-parser';
@@ -75,13 +70,6 @@ type TestRunItemUpdateResult = {
     finishedAt: Date | null;
     summary: TestRunExecutionSummary;
   };
-};
-
-type BambooQueueResult = {
-  buildNumber: string | null;
-  buildResultKey: string | null;
-  buildUrl: string | null;
-  queuedAt: Date;
 };
 
 // A workflow run is rarely listed the instant the dispatch returns, so the
@@ -154,7 +142,6 @@ function snapshotTestRun(run: TestRun): Record<string, any> {
     projectId: run.projectId,
     testSuiteId: run.testSuiteId ?? null,
     testSuiteWorkflowId: run.testSuiteWorkflowId ?? null,
-    testSuiteBambooPlanId: run.testSuiteBambooPlanId ?? null,
     executionMode: run.executionMode,
     scope: run.scope,
     scopeFilter: run.scopeFilter ?? null,
@@ -349,8 +336,6 @@ export class TestRunsService {
     private readonly snapshotRepo: Repository<TestRunSnapshot>,
     @InjectRepository(TestRunIngest)
     private readonly ingestRepo: Repository<TestRunIngest>,
-    @InjectRepository(TestRunBambooBuild)
-    private readonly bambooBuildRepo: Repository<TestRunBambooBuild>,
     @InjectRepository(TestRunExecution)
     private readonly executionRepo: Repository<TestRunExecution>,
     @InjectRepository(TestCase)
@@ -361,9 +346,6 @@ export class TestRunsService {
     private readonly workflowRepo: Repository<TestSuiteWorkflow>,
     @InjectRepository(Project)
     private readonly projectRepo: Repository<Project>,
-    @InjectRepository(TestSuiteBambooPlan)
-    private readonly bambooPlanRepo: Repository<TestSuiteBambooPlan>,
-    private readonly config: ConfigService,
     private readonly storage: StorageService,
     private readonly githubService: GithubService,
     private readonly dataSource: DataSource,
@@ -372,85 +354,6 @@ export class TestRunsService {
     @Optional() private readonly usersService?: UsersService,
     @Optional() @Inject(QA_REPORTS_STORAGE) private readonly qaReportsStorage?: StorageService,
   ) {}
-
-  private async resolveBambooCredentials(actor: AuditActor): Promise<{ baseUrl: string; token: string }> {
-    if (!actor.id) {
-      throw new BadRequestException('Authenticated user is required to trigger Bamboo builds');
-    }
-    if (!this.usersService?.resolveBambooCredentials) {
-      throw new ServiceUnavailableException('Users service is unavailable');
-    }
-    return this.usersService.resolveBambooCredentials(actor.id);
-  }
-
-  private async queueBambooBuild(
-    queueTarget: string,
-    credentials: { baseUrl: string; token: string },
-    variables?: Record<string, string>,
-  ): Promise<BambooQueueResult> {
-    const baseUrl = credentials.baseUrl.replace(/\/+$/, '');
-    let url = `${baseUrl}/rest/api/latest/queue/${encodeURIComponent(queueTarget)}.json`;
-    if (variables && Object.keys(variables).length) {
-      const qs = new URLSearchParams();
-      for (const [k, v] of Object.entries(variables)) {
-        qs.set(`bamboo.variable.${k}`, v);
-      }
-      url += `?${qs.toString()}`;
-    }
-    const res = await fetch(url, {
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${credentials.token}`,
-        Accept: 'application/json',
-      },
-    });
-    if (!res.ok) {
-      const errorText = await res.text();
-      throw new BadRequestException(`Failed to queue Bamboo build: ${errorText || res.statusText}`);
-    }
-    const payload = (await res.json()) as Record<string, any>;
-    const buildNumber =
-      payload?.buildNumber != null ? String(payload.buildNumber)
-      : payload?.buildResult?.number != null ? String(payload.buildResult.number)
-      : payload?.buildResultKey ? String(payload.buildResultKey).split('-').slice(-1)[0] ?? null
-      : null;
-    const buildResultKey =
-      payload?.buildResultKey ? String(payload.buildResultKey)
-      : payload?.buildResult?.key ? String(payload.buildResult.key)
-      : null;
-    const buildUrl =
-      payload?.link?.href ? String(payload.link.href)
-      : payload?.buildResult?.link?.href ? String(payload.buildResult.link.href)
-      : null;
-    return {
-      buildNumber,
-      buildResultKey,
-      buildUrl,
-      queuedAt: new Date(),
-    };
-  }
-
-  private async upsertBambooBuild(
-    testRunId: number,
-    testRunExecutionId: number,
-    planKey: string,
-    queue: BambooQueueResult,
-    triggeredByUserId: number | null,
-  ): Promise<TestRunBambooBuild> {
-    const existing = await this.bambooBuildRepo.findOne({ where: { testRunExecutionId } });
-    const entity = this.bambooBuildRepo.create({
-      ...(existing ?? {}),
-      testRunId,
-      testRunExecutionId,
-      planKey,
-      buildNumber: queue.buildNumber,
-      buildResultKey: queue.buildResultKey,
-      buildUrl: queue.buildUrl,
-      queuedAt: queue.queuedAt,
-      triggeredByUserId,
-    });
-    return this.bambooBuildRepo.save(entity);
-  }
 
   /**
    * Resolves the execution a call targets: the given one (validated to belong
@@ -463,7 +366,6 @@ export class TestRunsService {
     }
     const execution = await this.executionRepo.findOne({
       where: { id: targetId, testRunId: run.id },
-      relations: ['bambooBuild'],
     });
     if (!execution) {
       throw new NotFoundException(`Execution #${targetId} not found for test run #${run.id}`);
@@ -620,7 +522,7 @@ export class TestRunsService {
       .join(' - ');
   }
 
-  private parseBambooJunitXml(buffer: Buffer): NormalizedIngestResult[] {
+  private parseJunitXml(buffer: Buffer): NormalizedIngestResult[] {
     const parser = new XMLParser({
       ignoreAttributes: false,
       attributeNamePrefix: '',
@@ -746,7 +648,7 @@ export class TestRunsService {
     idempotencyKeyHeader?: string,
   ): Promise<TestRun> {
     this.validateJunitIngestFile(file, errorMessage);
-    const results = this.parseBambooJunitXml(file.buffer);
+    const results = this.parseJunitXml(file.buffer);
     return finalizeIngest({
       ...dto,
       results,
@@ -856,7 +758,7 @@ export class TestRunsService {
       if (file.dir) continue;
       if (filename.endsWith('.xml')) {
         try {
-          junitResults.push(...this.parseBambooJunitXml(await file.async('nodebuffer')));
+          junitResults.push(...this.parseJunitXml(await file.async('nodebuffer')));
         } catch {}
       } else if (filename.endsWith('-result.json')) {
         allureBuffers.push(await file.async('nodebuffer'));
@@ -890,39 +792,11 @@ export class TestRunsService {
     return this.findOne(finalized.run.id);
   }
 
-  /**
-   * Routes an ingest to the execution whose build produced it: Bamboo results
-   * match on the build row's buildResultKey/buildNumber, GitHub results on the
-   * execution's githubRunId. Falls back to the current execution (covers
-   * externally-triggered builds whose keys were never stored). This is what
-   * lets an old build's re-run land its results on that build.
-   */
+  /** Routes GitHub ingest to its matching execution, falling back to current. */
   private async resolveIngestExecution(
     run: TestRun,
-    hints: { buildResultKey?: string; buildNumber?: string; githubRunId?: string },
+    hints: { githubRunId?: string },
   ): Promise<TestRunExecution> {
-    if (hints.buildResultKey) {
-      const build = await this.bambooBuildRepo.findOne({
-        where: { testRunId: run.id, buildResultKey: hints.buildResultKey },
-      });
-      if (build?.testRunExecutionId) {
-        const execution = await this.executionRepo.findOne({
-          where: { id: build.testRunExecutionId, testRunId: run.id },
-        });
-        if (execution) return execution;
-      }
-    }
-    if (hints.buildNumber) {
-      const build = await this.bambooBuildRepo.findOne({
-        where: { testRunId: run.id, buildNumber: hints.buildNumber },
-      });
-      if (build?.testRunExecutionId) {
-        const execution = await this.executionRepo.findOne({
-          where: { id: build.testRunExecutionId, testRunId: run.id },
-        });
-        if (execution) return execution;
-      }
-    }
     if (hints.githubRunId) {
       const execution = await this.executionRepo.findOne({
         where: { testRunId: run.id, githubRunId: hints.githubRunId },
@@ -938,8 +812,6 @@ export class TestRunsService {
       results: NormalizedIngestResult[];
       unmatchedTitles?: string[];
       idempotencyKey?: string;
-      buildResultKey?: string;
-      buildNumber?: string;
       githubRunId?: string;
     },
     idempotencyKeyHeader?: string,
@@ -1050,9 +922,7 @@ export class TestRunsService {
     const qb = this.runRepo
       .createQueryBuilder('run')
       .leftJoinAndSelect('run.testSuiteWorkflow', 'testSuiteWorkflow')
-      .leftJoinAndSelect('run.testSuiteBambooPlan', 'testSuiteBambooPlan')
       .leftJoinAndSelect('run.executions', 'currentExecution', 'currentExecution.id = run.currentExecutionId')
-      .leftJoinAndSelect('currentExecution.bambooBuild', 'bambooBuild')
       .leftJoinAndSelect('run.items', 'item', 'item.testRunExecutionId = run.currentExecutionId')
       .andWhere('run.projectId = :projectId', { projectId });
 
@@ -1089,7 +959,6 @@ export class TestRunsService {
     for (const run of data) {
       const current = run.executions?.[0] ?? null;
       run.currentExecution = current;
-      run.bambooBuild = current?.bambooBuild ?? null;
     }
     return { data, meta: { page, limit, total, pages: Math.ceil(total / limit) } };
   }
@@ -1118,14 +987,13 @@ export class TestRunsService {
   async findOne(id: number, executionId?: number): Promise<TestRun> {
     const run = await this.runRepo.findOne({
       where: { id },
-      relations: ['testSuiteWorkflow', 'testSuiteBambooPlan'],
+      relations: ['testSuiteWorkflow'],
     });
     if (!run) throw new NotFoundException(`Test run #${id} not found`);
 
     if (run.currentExecutionId) {
       const execution = await this.getExecutionOrCurrent(run, executionId);
       run.items = await this.loadExecutionItems(execution.id);
-      run.bambooBuild = execution.bambooBuild ?? null;
       run.currentExecution = execution;
     } else {
       // Legacy/robustness path: run without executions (should not happen post-migration).
@@ -1140,7 +1008,6 @@ export class TestRunsService {
         ],
         order: { id: 'ASC' },
       });
-      run.bambooBuild = null;
       run.currentExecution = null;
     }
     return run;
@@ -1184,19 +1051,10 @@ export class TestRunsService {
     }
 
     const testSuiteWorkflowId = dto.testSuiteWorkflowId ?? null;
-    const testSuiteBambooPlanId = dto.testSuiteBambooPlanId ?? null;
-    if (testSuiteWorkflowId && testSuiteBambooPlanId) {
-      throw new BadRequestException('Only one of testSuiteWorkflowId or testSuiteBambooPlanId can be set');
-    }
     if (testSuiteWorkflowId) {
       const workflow = await this.workflowRepo.findOne({ where: { id: testSuiteWorkflowId, suiteId: testSuiteId ?? undefined } });
       if (!workflow) throw new NotFoundException(`Workflow #${testSuiteWorkflowId} not found for selected suite`);
     }
-    if (testSuiteBambooPlanId) {
-      const plan = await this.bambooPlanRepo.findOne({ where: { id: testSuiteBambooPlanId, suiteId: testSuiteId ?? undefined } });
-      if (!plan) throw new NotFoundException(`Bamboo plan #${testSuiteBambooPlanId} not found for selected suite`);
-    }
-
     const run = this.runRepo.create({
       name: dto.name,
       description: dto.description ?? null,
@@ -1204,7 +1062,6 @@ export class TestRunsService {
       projectId,
       testSuiteId,
       testSuiteWorkflowId,
-      testSuiteBambooPlanId,
       executionMode: dto.executionMode ?? 'manual',
       scope: dto.scope ?? 'subset',
       scopeFilter: dto.scopeFilter ?? null,
@@ -1288,20 +1145,11 @@ export class TestRunsService {
       }
     }
 
-    if (dto.testSuiteWorkflowId !== undefined && dto.testSuiteBambooPlanId !== undefined && dto.testSuiteWorkflowId && dto.testSuiteBambooPlanId) {
-      throw new BadRequestException('Only one of testSuiteWorkflowId or testSuiteBambooPlanId can be set');
-    }
-
     const targetSuiteId = dto.testSuiteId ?? run.testSuiteId;
     if (dto.testSuiteWorkflowId !== undefined && dto.testSuiteWorkflowId) {
       const workflow = await this.workflowRepo.findOne({ where: { id: dto.testSuiteWorkflowId, suiteId: targetSuiteId ?? undefined } });
       if (!workflow) throw new NotFoundException(`Workflow #${dto.testSuiteWorkflowId} not found for selected suite`);
     }
-    if (dto.testSuiteBambooPlanId !== undefined && dto.testSuiteBambooPlanId) {
-      const plan = await this.bambooPlanRepo.findOne({ where: { id: dto.testSuiteBambooPlanId, suiteId: targetSuiteId ?? undefined } });
-      if (!plan) throw new NotFoundException(`Bamboo plan #${dto.testSuiteBambooPlanId} not found for selected suite`);
-    }
-
     Object.assign(run, dto);
     await this.runRepo.save(run);
     if (dto.status && run.currentExecutionId) {
@@ -1566,7 +1414,6 @@ export class TestRunsService {
 
     const [data, total] = await this.executionRepo.findAndCount({
       where,
-      relations: ['bambooBuild'],
       order: { executionIndex: 'DESC' },
       take: limit,
       skip,
@@ -1581,7 +1428,6 @@ export class TestRunsService {
   async findExecution(runId: number, executionId: number): Promise<TestRunExecution> {
     const execution = await this.executionRepo.findOne({
       where: { id: executionId, testRunId: runId },
-      relations: ['bambooBuild'],
     });
     if (!execution) {
       throw new NotFoundException(`Execution #${executionId} not found for test run #${runId}`);
@@ -1907,178 +1753,6 @@ export class TestRunsService {
     return updated;
   }
 
-  /**
-   * Queues a Bamboo build as a NEW execution of the SAME run: previous builds
-   * are retained as history instead of cloning a separate test run.
-   */
-  async runNewBambooBuild(id: number, actor: AuditActor = { id: null, sub: null }): Promise<TestRun> {
-    const sourceRun = await this.findOne(id);
-    if (sourceRun.executionMode !== 'automated') {
-      throw new BadRequestException('Only automated test runs can trigger Bamboo builds');
-    }
-    const planKey = sourceRun.testSuiteBambooPlan?.planKey?.trim();
-    if (!planKey) {
-      throw new BadRequestException('Test run is not mapped to a Bamboo plan');
-    }
-
-    // Queue first: if Bamboo rejects the request no empty execution is left behind.
-    const credentials = await this.resolveBambooCredentials(actor);
-    const queue = await this.queueBambooBuild(planKey, credentials, { QA_TEST_RUN_ID: String(id) });
-
-    const run = await this.startNewExecution(id, actor, { trigger: 'bamboo' });
-    const execution = run.currentExecution!;
-    await this.upsertBambooBuild(run.id, execution.id, planKey, queue, actor.id);
-
-    execution.status = 'pending';
-    await this.executionRepo.save(execution);
-    await this.persistCurrentExecutionMirror(run, execution);
-
-    const createdRun = await this.findOne(id);
-    this.auditLog?.log('TestRun', createdRun.id, createdRun.projectId, 'updated', actor, {
-      action: 'bamboo_run_new',
-      after: snapshotTestRun(createdRun),
-      executionIndex: execution.executionIndex,
-      bamboo: { planKey, buildResultKey: queue.buildResultKey, buildNumber: queue.buildNumber },
-    });
-    return createdRun;
-  }
-
-  /**
-   * Re-runs the Bamboo build of the targeted execution (default: current) in
-   * place — its previous results are wiped and the incoming ingest overwrites
-   * them. Other executions are untouched.
-   */
-  async rerunBambooBuild(
-    id: number,
-    actor: AuditActor = { id: null, sub: null },
-    executionId?: number,
-  ): Promise<TestRun> {
-    const run = await this.findOne(id, executionId);
-    if (run.executionMode !== 'automated') {
-      throw new BadRequestException('Only automated test runs can re-run Bamboo builds');
-    }
-    const execution = run.currentExecution;
-    if (!execution) {
-      throw new BadRequestException('Test run has no execution to re-run');
-    }
-    const existing = await this.bambooBuildRepo.findOne({ where: { testRunExecutionId: execution.id } });
-    if (!existing) {
-      throw new BadRequestException('No Bamboo build metadata found for this execution');
-    }
-
-    const before = snapshotTestRun(run);
-    const credentials = await this.resolveBambooCredentials(actor);
-    const queueTarget = existing.buildResultKey ?? `${existing.planKey}-${existing.buildNumber ?? ''}`.replace(/-$/, '');
-    const queue = await this.queueBambooBuild(queueTarget, credentials, { QA_TEST_RUN_ID: String(run.id) });
-    await this.resetExecutionItems(execution);
-    await this.upsertBambooBuild(run.id, execution.id, existing.planKey, queue, actor.id);
-
-    execution.status = 'pending';
-    execution.startedAt = null;
-    execution.finishedAt = null;
-    execution.callbackReceivedAt = null;
-    execution.githubRunId = null;
-    execution.githubWorkflowUrl = null;
-    execution.githubCheckRunId = null;
-    execution.githubActorUserId = null;
-    await this.executionRepo.save(execution);
-    await this.persistCurrentExecutionMirror(run, execution);
-    const updated = await this.findOne(run.id, executionId);
-    this.auditLog?.log('TestRun', updated.id, updated.projectId, 'updated', actor, {
-      action: 'bamboo_rerun',
-      before,
-      after: snapshotTestRun(updated),
-      changes: computeDiff(before, snapshotTestRun(updated)),
-      executionIndex: execution.executionIndex,
-      bamboo: { planKey: existing.planKey, buildResultKey: queue.buildResultKey, buildNumber: queue.buildNumber },
-    });
-    return updated;
-  }
-
-  async ingestBambooResults(
-    dto: IngestBambooResultsDto,
-    idempotencyKeyHeader?: string,
-  ): Promise<TestRun> {
-    const finalized = await this.finalizeBambooResults(dto, idempotencyKeyHeader);
-    if (finalized.prepared.existingRun) {
-      return finalized.run;
-    }
-    await this.persistIngestRecord(finalized.prepared, finalized.run.id);
-    return this.findOne(finalized.run.id);
-  }
-
-  private async finalizeBambooResults(
-    dto: IngestBambooResultsDto,
-    idempotencyKeyHeader?: string,
-  ): Promise<FinalizedAutomatedIngest> {
-    if (!dto.results?.length) {
-      throw new BadRequestException('At least one Bamboo ingest result is required');
-    }
-
-    const prepared = await this.prepareAutomatedIngest({
-      runId: dto.runId,
-      idempotencyKey: dto.idempotencyKey,
-      results: dto.results,
-      unmatchedTitles: dto.unmatchedTitles,
-      buildResultKey: dto.buildResultKey,
-      buildNumber: dto.buildNumber,
-    }, idempotencyKeyHeader);
-    if (prepared.existingRun) {
-      return { run: prepared.existingRun, prepared };
-    }
-
-    const run = prepared.run!;
-    const execution = prepared.execution!;
-    const summary = prepared.summary!;
-    const failCount = (summary.byExecutionStatus.failed ?? 0) + (summary.byExecutionStatus.error ?? 0);
-    const now = new Date();
-    execution.status = failCount > 0 ? 'failed' : 'completed';
-    execution.branch = dto.branch ?? execution.branch;
-    execution.commit = dto.commitSha ?? execution.commit;
-    execution.startedAt = execution.startedAt ?? now;
-    execution.callbackReceivedAt = now;
-    execution.finishedAt = now;
-    await this.executionRepo.save(execution);
-    await this.persistCurrentExecutionMirror(run, execution);
-
-    const existingBuild = await this.bambooBuildRepo.findOne({ where: { testRunExecutionId: execution.id } });
-    if (existingBuild) {
-      await this.bambooBuildRepo.save(this.bambooBuildRepo.create({
-        ...existingBuild,
-        buildNumber: dto.buildNumber ?? existingBuild.buildNumber,
-        buildResultKey: dto.buildResultKey ?? existingBuild.buildResultKey,
-        buildUrl: dto.buildUrl ?? existingBuild.buildUrl,
-      }));
-    }
-
-    return { run, prepared };
-  }
-
-  async ingestBambooJunitFile(
-    dto: IngestBambooResultsDto,
-    file: Express.Multer.File,
-    idempotencyKeyHeader?: string,
-  ): Promise<TestRun> {
-    return this.ingestJunitXmlFile(
-      dto,
-      file,
-      (nextDto, nextIdempotencyKey) => this.ingestBambooResults(nextDto, nextIdempotencyKey),
-      'Bamboo ingest file must be an XML report',
-      idempotencyKeyHeader,
-    );
-  }
-
-  async ingestBambooQaArtifact(
-    dto: IngestBambooResultsDto,
-    idempotencyKeyHeader?: string,
-  ): Promise<TestRun> {
-    return this.ingestQaArtifact(
-      dto,
-      (nextDto, nextIdempotencyKey) => this.finalizeBambooResults(nextDto, nextIdempotencyKey),
-      idempotencyKeyHeader,
-    );
-  }
-
   async ingestGithubJunitFile(
     dto: IngestTestRunResultsDto,
     file: Express.Multer.File,
@@ -2186,7 +1860,7 @@ export class TestRunsService {
     dto: UpdateTestRunItemDto,
     actor: AuditActor,
   ): Promise<TestRunItemUpdateResult> {
-    // Automated runs own their results: the GitHub/Bamboo callback is the only
+    // Automated runs own their results: the GitHub callback is the only
     // writer. A hand-edited status would be silently overwritten by the next
     // build, so reject it up front. Triage fields (assignee, notes, artifacts,
     // Jira comments) stay editable, and the ingest path never comes through

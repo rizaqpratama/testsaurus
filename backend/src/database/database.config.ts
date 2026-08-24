@@ -10,7 +10,6 @@ import { TestRun } from '../test-runs/test-run.entity';
 import { TestRunItem } from '../test-runs/test-run-item.entity';
 import { TestRunArtifact } from '../test-runs/test-run-artifact.entity';
 import { TestRunSnapshot } from '../test-runs/test-run-snapshot.entity';
-import { TestRunBambooBuild } from '../test-runs/test-run-bamboo-build.entity';
 import { TestRunIngest } from '../test-runs/test-run-ingest.entity';
 import { TestRunExecution } from '../test-runs/test-run-execution.entity';
 import { User } from '../users/user.entity';
@@ -33,7 +32,6 @@ import { ScheduleExecution } from '../scheduler/entities/schedule-execution.enti
 import { TestRunArchivalPolicyEntity } from '../archival/test-run-archival-policy.entity';
 import { TestSuite } from '../test-suites/test-suite.entity';
 import { TestSuiteWorkflow } from '../test-suites/test-suite-workflow.entity';
-import { TestSuiteBambooPlan } from '../test-suites/test-suite-bamboo-plan.entity';
 import { LlmModelCard } from '../llm-model-cards/llm-model-card.entity';
 import { LlmPlatformSettings } from '../llm-model-cards/llm-platform-settings.entity';
 
@@ -79,6 +77,7 @@ import { AddTestCaseSequence1760900000005 } from './migrations/1760900000005-Add
 import { RemoveLlmBaseUrlAndLegacyProviders1760900000006 } from './migrations/1760900000006-RemoveLlmBaseUrlAndLegacyProviders';
 import { DropUserJiraBaseUrl1760900000006 } from './migrations/1760900000006-DropUserJiraBaseUrl';
 import { AddTestRunExecutions1760900000007 } from './migrations/1760900000007-AddTestRunExecutions';
+import { RemoveBambooIntegration1761000000000 } from './migrations/1761000000000-RemoveBambooIntegration';
 
 export interface DatabaseConnectionConfig {
   host: string;
@@ -98,7 +97,6 @@ export const DATABASE_ENTITIES = [
   TestRunItem,
   TestRunArtifact,
   TestRunSnapshot,
-  TestRunBambooBuild,
   TestRunIngest,
   TestRunExecution,
   User,
@@ -121,7 +119,6 @@ export const DATABASE_ENTITIES = [
   TestRunArchivalPolicyEntity,
   TestSuite,
   TestSuiteWorkflow,
-  TestSuiteBambooPlan,
   LlmModelCard,
   LlmPlatformSettings,
 ];
@@ -168,6 +165,7 @@ export const DATABASE_MIGRATIONS = [
   RemoveLlmBaseUrlAndLegacyProviders1760900000006,
   DropUserJiraBaseUrl1760900000006,
   AddTestRunExecutions1760900000007,
+  RemoveBambooIntegration1761000000000,
 ];
 
 export function createDatabaseOptions(

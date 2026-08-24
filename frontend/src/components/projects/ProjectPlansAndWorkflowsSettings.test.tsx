@@ -5,23 +5,15 @@ import ProjectPlansAndWorkflowsSettings from './ProjectPlansAndWorkflowsSettings
 const {
   mockListSuites,
   mockListWorkflows,
-  mockListBambooPlans,
   mockCreateWorkflow,
   mockUpdateWorkflow,
   mockDeleteWorkflow,
-  mockCreateBambooPlan,
-  mockUpdateBambooPlan,
-  mockDeleteBambooPlan,
 } = vi.hoisted(() => ({
   mockListSuites: vi.fn(),
   mockListWorkflows: vi.fn(),
-  mockListBambooPlans: vi.fn(),
   mockCreateWorkflow: vi.fn(),
   mockUpdateWorkflow: vi.fn(),
   mockDeleteWorkflow: vi.fn(),
-  mockCreateBambooPlan: vi.fn(),
-  mockUpdateBambooPlan: vi.fn(),
-  mockDeleteBambooPlan: vi.fn(),
 }));
 
 vi.mock('@/lib/api/test-suites', () => ({
@@ -33,13 +25,9 @@ vi.mock('@/lib/api/test-suites', () => ({
 vi.mock('@/lib/api/test-suite-plans', () => ({
   testSuitePlansApi: {
     listWorkflows: (...args: any[]) => mockListWorkflows(...args),
-    listBambooPlans: (...args: any[]) => mockListBambooPlans(...args),
     createWorkflow: (...args: any[]) => mockCreateWorkflow(...args),
     updateWorkflow: (...args: any[]) => mockUpdateWorkflow(...args),
     deleteWorkflow: (...args: any[]) => mockDeleteWorkflow(...args),
-    createBambooPlan: (...args: any[]) => mockCreateBambooPlan(...args),
-    updateBambooPlan: (...args: any[]) => mockUpdateBambooPlan(...args),
-    deleteBambooPlan: (...args: any[]) => mockDeleteBambooPlan(...args),
   },
 }));
 
@@ -96,15 +84,9 @@ beforeEach(() => {
   mockListWorkflows.mockResolvedValue({
     data: [{ id: 7, name: 'CI', workflowFile: '.github/workflows/ci.yml', isDefault: true }],
   });
-  mockListBambooPlans.mockResolvedValue({
-    data: [{ id: 8, name: 'Regression', planKey: 'WEB-REG', isDefault: true }],
-  });
   mockCreateWorkflow.mockResolvedValue({});
   mockUpdateWorkflow.mockResolvedValue({});
   mockDeleteWorkflow.mockResolvedValue({});
-  mockCreateBambooPlan.mockResolvedValue({});
-  mockUpdateBambooPlan.mockResolvedValue({});
-  mockDeleteBambooPlan.mockResolvedValue({});
   mockGetProject.mockResolvedValue({
     data: { id: 5, name: 'Proj', githubRepoOwner: 'my-org' },
   });
@@ -178,14 +160,6 @@ describe('ProjectPlansAndWorkflowsSettings', () => {
     expect(workflowNameInput.getAttribute('class')).toContain('h-[44px]');
     expect(workflowNameInput.getAttribute('class')).toContain('text-[var(--body-md)]');
     expect(workflowNameInput.getAttribute('class')).toContain('focus-visible:ring-3');
-  });
-
-  it('renders bamboo plans without plan/build url inputs', async () => {
-    render(<ProjectPlansAndWorkflowsSettings projectId={5} />);
-
-    await screen.findByDisplayValue('Regression');
-    expect(screen.queryByPlaceholderText('Plan URL')).toBeNull();
-    expect(screen.queryByPlaceholderText('Build URL')).toBeNull();
   });
 
   it('renders repository options from githubApi.listRepos', async () => {

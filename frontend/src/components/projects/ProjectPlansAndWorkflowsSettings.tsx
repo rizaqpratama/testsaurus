@@ -9,17 +9,15 @@ import { githubApi } from '@/lib/api/github';
 import { projectsApi } from '@/lib/api/projects';
 import { testSuitesApi } from '@/lib/api/test-suites';
 import { testSuitePlansApi } from '@/lib/api/test-suite-plans';
-import type { Project, RepoSummary, TestSuite, TestSuiteWorkflow, TestSuiteBambooPlan, WorkflowSummary } from '@/types';
+import type { Project, RepoSummary, TestSuite, TestSuiteWorkflow, WorkflowSummary } from '@/types';
 
 type WorkflowDraft = { name: string; workflowFile: string; githubRepoName: string; defaultBranch: string; isDefault: boolean };
-type PlanDraft = { name: string; planKey: string; isDefault: boolean };
 
 const EMPTY_WORKFLOW: WorkflowDraft = { name: '', workflowFile: '', githubRepoName: '', defaultBranch: '', isDefault: false };
-const EMPTY_PLAN: PlanDraft = { name: '', planKey: '', isDefault: false };
 const INPUT_CLASS_NAME = 'h-[44px] rounded-[var(--rounded-md)] border border-[var(--hairline)] bg-[var(--surface-card)] px-4 py-2 text-[var(--body-md)] text-[var(--ink)] outline-none transition-colors focus-visible:border-[var(--hairline-strong)] focus-visible:ring-3 focus-visible:ring-[var(--hairline)]/70';
 const INPUT_CLASS =
   'h-[44px] border-[var(--hairline)] bg-[var(--surface-card)] px-4 py-3 text-[var(--body-md)] text-[var(--ink)] placeholder:text-[var(--muted-soft)] focus-visible:border-[var(--hairline-strong)] focus-visible:ring-0';
-const DIALOG_IDLE_STATE = { kind: null as null | 'workflow' | 'plan', id: null as number | null };
+const DIALOG_IDLE_STATE = { id: null as number | null };
 
 function parseGithubOwner(input: string): string {
   const trimmed = input.trim();
@@ -45,7 +43,6 @@ export default function ProjectPlansAndWorkflowsSettings({ projectId }: { projec
   const [suites, setSuites] = useState<TestSuite[]>([]);
   const [suiteId, setSuiteId] = useState<number | null>(null);
   const [workflows, setWorkflows] = useState<TestSuiteWorkflow[]>([]);
-  const [bambooPlans, setBambooPlans] = useState<TestSuiteBambooPlan[]>([]);
 
   const [project, setProject] = useState<Project | null>(null);
   const [repoOwner, setRepoOwner] = useState('');
@@ -61,7 +58,6 @@ export default function ProjectPlansAndWorkflowsSettings({ projectId }: { projec
   const [manualWorkflowEntry, setManualWorkflowEntry] = useState<Record<string, boolean>>({});
 
   const [newWorkflow, setNewWorkflow] = useState<WorkflowDraft>(EMPTY_WORKFLOW);
-  const [newPlan, setNewPlan] = useState<PlanDraft>(EMPTY_PLAN);
   const [deleteDialog, setDeleteDialog] = useState(DIALOG_IDLE_STATE);
 
   const selectedSuite = useMemo(() => suites.find((suite) => suite.id === suiteId) ?? null, [suites, suiteId]);
@@ -157,7 +153,6 @@ export default function ProjectPlansAndWorkflowsSettings({ projectId }: { projec
   useEffect(() => {
     if (!suiteId) {
       setWorkflows([]);
-      setBambooPlans([]);
       return;
     }
     const currentSuiteId = suiteId;
@@ -165,14 +160,10 @@ export default function ProjectPlansAndWorkflowsSettings({ projectId }: { projec
     async function loadSuitePlans() {
       setError(null);
       try {
-        const [workflowRes, planRes] = await Promise.all([
-          testSuitePlansApi.listWorkflows(projectId, currentSuiteId),
-          testSuitePlansApi.listBambooPlans(projectId, currentSuiteId),
-        ]);
+        const workflowRes = await testSuitePlansApi.listWorkflows(projectId, currentSuiteId);
         setWorkflows(workflowRes.data);
-        setBambooPlans(planRes.data);
       } catch (e: unknown) {
-        setError(e instanceof Error ? e.message : 'Failed to load suite plans and workflows.');
+        setError(e instanceof Error ? e.message : 'Failed to load suite workflows.');
       }
     }
 
@@ -182,12 +173,8 @@ export default function ProjectPlansAndWorkflowsSettings({ projectId }: { projec
   async function refreshSelectedSuiteData() {
     if (!suiteId) return;
     const currentSuiteId = suiteId;
-    const [workflowRes, planRes] = await Promise.all([
-      testSuitePlansApi.listWorkflows(projectId, currentSuiteId),
-      testSuitePlansApi.listBambooPlans(projectId, currentSuiteId),
-    ]);
+    const workflowRes = await testSuitePlansApi.listWorkflows(projectId, currentSuiteId);
     setWorkflows(workflowRes.data);
-    setBambooPlans(planRes.data);
   }
 
   async function handleSaveOwner() {
@@ -277,82 +264,13 @@ export default function ProjectPlansAndWorkflowsSettings({ projectId }: { projec
 
   async function confirmDelete() {
     if (deleteDialog.id == null) return;
-    if (deleteDialog.kind === 'workflow') {
-      await deleteWorkflow(deleteDialog.id);
-    }
-    if (deleteDialog.kind === 'plan') {
-      await deletePlan(deleteDialog.id);
-    }
+    await deleteWorkflow(deleteDialog.id);
     setDeleteDialog(DIALOG_IDLE_STATE);
   }
 
   function cancelDelete() {
     if (saving) return;
     setDeleteDialog(DIALOG_IDLE_STATE);
-  }
-
-  async function createPlan() {
-    if (!suiteId) return;
-    const name = newPlan.name.trim();
-    const planKey = newPlan.planKey.trim();
-    if (!name || !planKey) {
-      setError('Bamboo plan name and plan key are required.');
-      return;
-    }
-
-    setSaving(true);
-    setError(null);
-    setSuccess(null);
-    try {
-      await testSuitePlansApi.createBambooPlan(projectId, suiteId, {
-        name,
-        planKey,
-        isDefault: newPlan.isDefault,
-      });
-      await refreshSelectedSuiteData();
-      setNewPlan(EMPTY_PLAN);
-      setSuccess('Bamboo plan added.');
-    } catch (e: unknown) {
-      setError(e instanceof Error ? e.message : 'Failed to create Bamboo plan.');
-    } finally {
-      setSaving(false);
-    }
-  }
-
-  async function savePlan(plan: TestSuiteBambooPlan) {
-    if (!suiteId) return;
-    setSaving(true);
-    setError(null);
-    setSuccess(null);
-    try {
-      await testSuitePlansApi.updateBambooPlan(projectId, suiteId, plan.id, {
-        name: plan.name.trim(),
-        planKey: plan.planKey.trim(),
-        isDefault: plan.isDefault,
-      });
-      await refreshSelectedSuiteData();
-      setSuccess('Bamboo plan updated.');
-    } catch (e: unknown) {
-      setError(e instanceof Error ? e.message : 'Failed to update Bamboo plan.');
-    } finally {
-      setSaving(false);
-    }
-  }
-
-  async function deletePlan(planId: number) {
-    if (!suiteId) return;
-    setSaving(true);
-    setError(null);
-    setSuccess(null);
-    try {
-      await testSuitePlansApi.deleteBambooPlan(projectId, suiteId, planId);
-      await refreshSelectedSuiteData();
-      setSuccess('Bamboo plan deleted.');
-    } catch (e: unknown) {
-      setError(e instanceof Error ? e.message : 'Failed to delete Bamboo plan.');
-    } finally {
-      setSaving(false);
-    }
   }
 
   if (loading) {
@@ -366,7 +284,7 @@ export default function ProjectPlansAndWorkflowsSettings({ projectId }: { projec
           Plans and Workflows
         </h2>
         <p className="mt-2 text-[var(--body-md)] text-[var(--body)]">
-          Create a test suite first, then configure GitHub workflows and Bamboo plans here.
+          Create a test suite first, then configure GitHub workflows here.
         </p>
       </section>
     );
@@ -602,7 +520,7 @@ export default function ProjectPlansAndWorkflowsSettings({ projectId }: { projec
                     variant="destructive"
                     size="xs"
                     disabled={saving}
-                    onClick={() => setDeleteDialog({ kind: 'workflow', id: workflow.id })}
+                    onClick={() => setDeleteDialog({ id: workflow.id })}
                   >
                     Delete
                   </Button>
@@ -693,109 +611,10 @@ export default function ProjectPlansAndWorkflowsSettings({ projectId }: { projec
         </div>
       </section>
 
-      <section className="rounded-[var(--rounded-lg)] border border-[var(--hairline)] bg-[var(--surface-card)] p-6">
-        <h3 className="font-display text-[var(--display-sm)] font-normal leading-[1.3] tracking-[-0.11px] text-[var(--ink)]">Bamboo Plans</h3>
-        <p className="mb-4 mt-1 text-[var(--body-sm)] text-[var(--muted)]">
-          Manage Bamboo plan keys and links used for Bamboo-backed automated runs.
-        </p>
-
-        <div className="space-y-3">
-          {bambooPlans.map((plan, idx) => (
-            <div key={plan.id} className="rounded-[var(--rounded-md)] border border-[var(--hairline)] bg-[var(--canvas-soft)] p-4">
-              <div className="grid gap-3 md:grid-cols-2">
-                <input
-                  value={plan.name}
-                  onChange={(e) => {
-                    const next = [...bambooPlans];
-                    next[idx] = { ...plan, name: e.target.value };
-                    setBambooPlans(next);
-                  }}
-                  placeholder="Plan name"
-                  className={INPUT_CLASS_NAME}
-                />
-                <input
-                  value={plan.planKey}
-                  onChange={(e) => {
-                    const next = [...bambooPlans];
-                    next[idx] = { ...plan, planKey: e.target.value };
-                    setBambooPlans(next);
-                  }}
-                  placeholder="ABC-DEF"
-                  className={INPUT_CLASS_NAME}
-                />
-              </div>
-              <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
-                <label className="inline-flex items-center gap-2 text-[var(--caption)] text-[var(--muted)]">
-                  <input
-                    type="checkbox"
-                    checked={plan.isDefault}
-                    onChange={(e) => {
-                      const next = [...bambooPlans];
-                      next[idx] = { ...plan, isDefault: e.target.checked };
-                      setBambooPlans(next);
-                    }}
-                  />
-                  Default plan
-                </label>
-                <div className="flex gap-2">
-                  <Button type="button" variant="secondary" size="xs" disabled={saving} onClick={() => savePlan(plan)}>
-                    Save
-                  </Button>
-                  <Button
-                    type="button"
-                    variant="destructive"
-                    size="xs"
-                    disabled={saving}
-                    onClick={() => setDeleteDialog({ kind: 'plan', id: plan.id })}
-                  >
-                    Delete
-                  </Button>
-                </div>
-              </div>
-            </div>
-          ))}
-
-          <div className="rounded-[var(--rounded-md)] border border-[var(--hairline)] bg-[var(--canvas-soft)] p-4">
-            <p className="mb-3 text-[var(--title-sm)] font-semibold text-[var(--ink)]">Add Bamboo plan</p>
-            <div className="grid gap-3 md:grid-cols-2">
-              <input
-                value={newPlan.name}
-                onChange={(e) => setNewPlan((current) => ({ ...current, name: e.target.value }))}
-                placeholder="Plan name"
-                className={INPUT_CLASS_NAME}
-              />
-              <input
-                value={newPlan.planKey}
-                onChange={(e) => setNewPlan((current) => ({ ...current, planKey: e.target.value }))}
-                placeholder="ABC-DEF"
-                className={INPUT_CLASS_NAME}
-              />
-            </div>
-            <div className="mt-3 flex items-center justify-between gap-3">
-              <label className="inline-flex items-center gap-2 text-[var(--caption)] text-[var(--muted)]">
-                <input
-                  type="checkbox"
-                  checked={newPlan.isDefault}
-                  onChange={(e) => setNewPlan((current) => ({ ...current, isDefault: e.target.checked }))}
-                />
-                Set as default
-              </label>
-              <Button type="button" variant="cta" size="xs" disabled={saving} onClick={createPlan}>
-                Add Bamboo Plan
-              </Button>
-            </div>
-          </div>
-        </div>
-      </section>
-
       <ConfirmDialog
         open={deleteDialog.id != null}
-        title={deleteDialog.kind === 'workflow' ? 'Delete workflow' : 'Delete Bamboo plan'}
-        description={
-          deleteDialog.kind === 'workflow'
-            ? 'This removes the workflow mapping from the selected suite.'
-            : 'This removes the Bamboo plan mapping from the selected suite.'
-        }
+        title="Delete workflow"
+        description="This removes the workflow mapping from the selected suite."
         confirmLabel="Delete"
         confirmVariant="destructive"
         loading={saving}

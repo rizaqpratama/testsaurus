@@ -1,6 +1,6 @@
 import type { TestRun } from '@/types';
 
-export type TestRunIntegrationProvider = 'github' | 'bamboo';
+export type TestRunIntegrationProvider = 'github';
 
 export interface TestRunCapabilities {
   canEditResults: boolean;
@@ -24,14 +24,17 @@ const AUTOMATED_CAPABILITIES: TestRunCapabilities = {
 };
 
 export function getTestRunCapabilities(run: TestRun): TestRunCapabilities {
-  return run.executionMode === 'automated' ? AUTOMATED_CAPABILITIES : MANUAL_CAPABILITIES;
+  if (run.executionMode !== 'automated') return MANUAL_CAPABILITIES;
+  return {
+    ...AUTOMATED_CAPABILITIES,
+    canTriggerBuild: getTestRunIntegrationProvider(run) === 'github',
+  };
 }
 
 export function getTestRunIntegrationProvider(run: TestRun): TestRunIntegrationProvider | null {
   if (run.executionMode !== 'automated') return null;
-  if (run.testSuiteBambooPlanId || run.testSuiteBambooPlan) return 'bamboo';
   if (run.testSuiteWorkflowId || run.testSuiteWorkflow) return 'github';
 
   const provider = (run.scopeFilter as { integrationProvider?: unknown } | null)?.integrationProvider;
-  return provider === 'bamboo' ? 'bamboo' : 'github';
+  return provider === 'github' ? 'github' : null;
 }

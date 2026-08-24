@@ -48,7 +48,6 @@ export const testRunsApi = {
       testCaseIds: number[];
       testSuiteId?: number;
       testSuiteWorkflowId?: number;
-      testSuiteBambooPlanId?: number;
       executionMode?: 'manual' | 'automated';
       scope?: 'full' | 'subset';
       scopeFilter?: Record<string, unknown>;
@@ -70,10 +69,6 @@ export const testRunsApi = {
   // Re-dispatches the targeted execution in place (default: current).
   rerunGithub: (id: number, executionId?: number) =>
     api.post<ApiResponse<TestRun>>(`/test-runs/${id}/github/rerun`, executionId ? { executionId } : {}),
-  runNewBambooBuild: (id: number) => api.post<ApiResponse<TestRun>>(`/test-runs/${id}/bamboo/run-new`, {}),
-  rerunBambooBuild: (id: number, executionId?: number) =>
-    api.post<ApiResponse<TestRun>>(`/test-runs/${id}/bamboo/rerun`, executionId ? { executionId } : {}),
-
   startExecution: (id: number) =>
     api.post<ApiResponse<TestRun>>(`/test-runs/${id}/executions`, {}),
 

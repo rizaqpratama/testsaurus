@@ -50,13 +50,5 @@ export class CreateTestSuiteDto {
 
   @IsOptional()
   @IsString()
-  bambooPlanUrl?: string;
-
-  @IsOptional()
-  @IsString()
-  bambooBuildUrl?: string;
-
-  @IsOptional()
-  @IsString()
   bitbucketUrl?: string;
 }

@@ -1312,8 +1312,6 @@ export default function TestRunDetail({ run: initialRun }: { run: TestRun }) {
   const [dispatchingGithub, setDispatchingGithub] = useState(false);
   const [rerunningGithub, setRerunningGithub] = useState(false);
   const [githubRerunConfirmOpen, setGithubRerunConfirmOpen] = useState(false);
-  const [triggeringBamboo, setTriggeringBamboo] = useState(false);
-  const [bambooConfirmMode, setBambooConfirmMode] = useState<'run-new' | 'rerun' | null>(null);
   const [syncingSnapshots, setSyncingSnapshots] = useState(false);
   const [syncModeToConfirm, setSyncModeToConfirm] = useState<'all' | 'not_executed_only' | null>(null);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
@@ -1383,7 +1381,7 @@ export default function TestRunDetail({ run: initialRun }: { run: TestRun }) {
       .then((res) => {
         const execution = res.data;
         setSelectedExec(execution);
-        setRun((r) => ({ ...r, items: execution.items ?? [], bambooBuild: execution.bambooBuild ?? null }));
+        setRun((r) => ({ ...r, items: execution.items ?? [] }));
       })
       .catch((e: any) => {
         showErrorToast(e.message || `Failed to load execution #${index}`);
@@ -1534,28 +1532,6 @@ export default function TestRunDetail({ run: initialRun }: { run: TestRun }) {
     } finally {
       setRerunningGithub(false);
       setGithubRerunConfirmOpen(false);
-    }
-  };
-
-  const handleBambooConfirm = async () => {
-    if (!bambooConfirmMode) return;
-    setTriggeringBamboo(true);
-    try {
-      if (bambooConfirmMode === 'run-new') {
-        // A new build becomes a new execution of THIS run — previous builds stay in history.
-        const res = await testRunsApi.runNewBambooBuild(run.id);
-        applyNewCurrentRun(res.data);
-      } else {
-        const res = await testRunsApi.rerunBambooBuild(run.id, selectedExec?.id);
-        setRun(res.data);
-        setSelectedExec(res.data.currentExecution ?? null);
-        setHistoryRefresh((n) => n + 1);
-      }
-    } catch (e: any) {
-      showErrorToast(e.message || 'Failed to trigger Bamboo build');
-    } finally {
-      setTriggeringBamboo(false);
-      setBambooConfirmMode(null);
     }
   };
 
@@ -1730,18 +1706,13 @@ export default function TestRunDetail({ run: initialRun }: { run: TestRun }) {
           )}
           {capabilities.canTriggerBuild && integrationProvider && (
             <AutomatedRunActions
-              provider={integrationProvider}
               effectiveStatus={effectiveStatus}
               selectedExecution={selectedExec}
               selectedNeverTriggered={selectedNeverTriggered}
               dispatchingGithub={dispatchingGithub}
               rerunningGithub={rerunningGithub}
-              triggeringBamboo={triggeringBamboo}
-              bambooConfirmMode={bambooConfirmMode}
-              bambooBuild={run.bambooBuild ?? null}
               onDispatchGithub={handleDispatchGithub}
               onConfirmGithubRerun={() => setGithubRerunConfirmOpen(true)}
-              onConfirmBamboo={setBambooConfirmMode}
             />
           )}
         </div>
@@ -1754,7 +1725,6 @@ export default function TestRunDetail({ run: initialRun }: { run: TestRun }) {
             in-flight build and a finished one does not shift the page. */}
         {capabilities.canTriggerBuild && integrationProvider && (
           <AutomatedBuildStatus
-            provider={integrationProvider}
             execution={selectedExec}
             effectiveStatus={effectiveStatus}
             inFlight={isBuildInFlight}
@@ -1765,24 +1735,8 @@ export default function TestRunDetail({ run: initialRun }: { run: TestRun }) {
           <span className="text-[var(--muted-foreground)]"><strong>{executed}</strong>/{total} executed</span>
           {integrationProvider && (
             <span className="inline-flex items-center rounded-full bg-[var(--surface-400)] px-2 py-0.5 text-xs font-medium text-[var(--muted-foreground)]">
-              Integration: {integrationProvider === 'bamboo' ? 'Bamboo' : 'GitHub'}
+              Integration: GitHub
             </span>
-          )}
-          {run.bambooBuild?.buildNumber && (
-            run.bambooBuild.buildUrl ? (
-              <a
-                href={run.bambooBuild.buildUrl}
-                target="_blank"
-                rel="noreferrer noopener"
-                className="inline-flex items-center rounded-full bg-[var(--surface-300)] px-2 py-0.5 text-xs font-medium text-[var(--accent)] hover:underline"
-              >
-                Bamboo #{run.bambooBuild.buildNumber}
-              </a>
-            ) : (
-              <span className="inline-flex items-center rounded-full bg-[var(--surface-300)] px-2 py-0.5 text-xs font-medium text-[var(--muted-foreground)]">
-                Bamboo #{run.bambooBuild.buildNumber}
-              </span>
-            )
           )}
           {EXEC_OPTIONS.filter((o) => o.value !== 'not_executed' && counts[o.value]).map((opt) => (
             <span key={opt.value} className={`inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium ${opt.color}`}>
@@ -1939,17 +1893,6 @@ export default function TestRunDetail({ run: initialRun }: { run: TestRun }) {
         confirmLabel={syncModeToConfirm === 'all' ? 'Sync All' : 'Sync Not Executed'}
         onConfirm={handleSyncSnapshotsConfirm}
         onCancel={() => setSyncModeToConfirm(null)}
-      />
-
-      <ConfirmDialog
-        open={bambooConfirmMode !== null}
-        title={bambooConfirmMode === 'run-new' ? 'Queue New Bamboo Build' : 'Queue Bamboo Rerun'}
-        description={bambooConfirmMode === 'run-new'
-          ? `This will queue a new Bamboo build as a new execution of this run. Current results are kept as Execution #${selectedExec?.executionIndex ?? ''} in the build history, and the new execution starts with the latest test-case content.`
-          : `This will queue Bamboo again for Execution #${selectedExec?.executionIndex ?? ''}. Its current results will be reset and overwritten by the new build's results.`}
-        confirmLabel={bambooConfirmMode === 'run-new' ? 'Run New Build' : 'Re Run Build'}
-        onConfirm={handleBambooConfirm}
-        onCancel={() => setBambooConfirmMode(null)}
       />
 
       <ConfirmDialog

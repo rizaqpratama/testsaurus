@@ -1,10 +1,10 @@
 # Bamboo Integration Retirement Plan
 
-> **Status:** Planned; do not implement until the Bamboo retirement window is approved.
+> **Status:** Repository implementation complete; production cutoff and migration rehearsal remain pending.
 >
 > **Target:** September 2026. Exact cutoff date and maintenance window are TBD.
 >
-> **Tracking:** Use the checkboxes in this document when implementation starts.
+> **Tracking:** Repository work was implemented on August 24, 2026. Unchecked items require deployment access, a live database, Docker, or external Bamboo-owner coordination.
 
 ## Goal
 
@@ -52,15 +52,15 @@ This includes Bamboo configuration, credentials, suite mappings, build queue/rer
 ## Decisions Required Before Implementation
 
 - [ ] Confirm the final Bamboo cutoff date and maintenance window.
-- [ ] Confirm that the Expedio Runner has no non-Bamboo use case and can be removed completely.
-- [ ] Confirm that `NEXT_PUBLIC_QAX_API_URL` is not used outside the Expedio Runner.
-- [ ] Confirm that Bitbucket remains supported.
-- [ ] Approve deletion of Bamboo credentials, suite-plan mappings, build numbers, result keys, and build URLs.
-- [ ] Approve converting historical execution trigger value `bamboo` to the generic value `legacy`.
+- [x] Confirm that the Expedio Runner has no non-Bamboo use case and can be removed completely.
+- [x] Confirm that `NEXT_PUBLIC_QAX_API_URL` is not used outside the Expedio Runner.
+- [x] Confirm that Bitbucket remains supported.
+- [x] Approve deletion of Bamboo credentials, suite-plan mappings, build numbers, result keys, and build URLs.
+- [x] Approve converting historical execution trigger value `bamboo` to the generic value `legacy`.
 - [ ] Decide whether Bamboo build metadata must be exported before it is dropped.
-- [ ] Decide whether historical audit-log strings containing `bamboo` must be retained for compliance. Recommended: retain them unchanged.
+- [x] Decide whether historical audit-log strings containing `bamboo` must be retained for compliance. Retained unchanged.
 - [ ] Confirm whether any external Bamboo jobs will still send callbacks after cutoff. All jobs must be stopped before the ingest endpoint is removed.
-- [ ] Confirm whether a temporary `410 Gone` response is required for retired Bamboo endpoints. Recommended: return `410` for one release only if external callers cannot all be stopped at once; otherwise remove the routes directly.
+- [x] Confirm whether a temporary `410 Gone` response is required for retired Bamboo endpoints. Routes were removed directly and return `404`.
 
 ## Data Retention Policy
 
@@ -444,79 +444,79 @@ A rolling deployment mixing old and new backend versions is unsafe unless remova
 
 ### Task 2: Remove backend user credentials
 
-- [ ] Remove Bamboo settings DTO/controller/service/entity behavior.
-- [ ] Remove `hasBambooToken` from the current-user response.
-- [ ] Remove `bamboo` from credential crypto identifiers and boot scans.
-- [ ] Update backend user/crypto tests.
+- [x] Remove Bamboo settings DTO/controller/service/entity behavior.
+- [x] Remove `hasBambooToken` from the current-user response.
+- [x] Remove `bamboo` from credential crypto identifiers and boot scans.
+- [x] Update backend user/crypto tests.
 
 ### Task 3: Remove backend suite mappings
 
-- [ ] Delete Bamboo plan entity and DTO.
-- [ ] Remove plan routes and service methods.
-- [ ] Remove entity/module/repository registration.
-- [ ] Remove suite-level Bamboo URL contract fields.
-- [ ] Preserve GitHub workflow and Bitbucket behavior.
+- [x] Delete Bamboo plan entity and DTO.
+- [x] Remove plan routes and service methods.
+- [x] Remove entity/module/repository registration.
+- [x] Remove suite-level Bamboo URL contract fields.
+- [x] Preserve GitHub workflow and Bitbucket behavior.
 
 ### Task 4: Remove backend run/build/ingest behavior
 
-- [ ] Delete Bamboo build entity and ingest DTO.
-- [ ] Remove Bamboo controller routes.
-- [ ] Remove Bamboo service methods, repositories, joins, and validation.
-- [ ] Preserve generic helpers still needed by GitHub ingestion.
-- [ ] Ensure historical unmapped automated runs cannot trigger GitHub accidentally.
-- [ ] Update backend tests.
+- [x] Delete Bamboo build entity and ingest DTO.
+- [x] Remove Bamboo controller routes.
+- [x] Remove Bamboo service methods, repositories, joins, and validation.
+- [x] Preserve generic helpers still needed by GitHub ingestion.
+- [x] Ensure historical unmapped automated runs cannot trigger GitHub accidentally.
+- [x] Update backend tests.
 
 ### Task 5: Add and verify the retirement migration
 
-- [ ] Create the new forward migration.
-- [ ] Normalize historical triggers to `legacy`.
-- [ ] Clean Bamboo provider markers from JSONB.
-- [ ] Drop Bamboo constraints, tables, and columns in dependency order.
-- [ ] Register the new migration and unregister deleted entities.
+- [x] Create the new forward migration.
+- [x] Normalize historical triggers to `legacy`.
+- [x] Clean Bamboo provider markers from JSONB.
+- [x] Drop Bamboo constraints, tables, and columns in dependency order.
+- [x] Register the new migration and unregister deleted entities.
 - [ ] Test migrating a populated pre-removal database.
 - [ ] Test a completely fresh database running the entire migration chain.
-- [ ] Document the lossy rollback behavior.
+- [x] Document the lossy rollback behavior.
 
 ### Task 6: Update shared contracts
 
-- [ ] Remove Bamboo types and fields from `shared/src/index.ts`.
-- [ ] Add generic `legacy` execution trigger if approved.
-- [ ] Regenerate `shared/src/index.d.ts` through the normal shared build.
-- [ ] Verify backend and frontend consume the same contract.
+- [x] Remove Bamboo types and fields from `shared/src/index.ts`.
+- [x] Add generic `legacy` execution trigger if approved.
+- [x] Regenerate `shared/src/index.d.ts` through the normal shared build.
+- [x] Verify backend and frontend consume the same contract.
 
 ### Task 7: Remove Bamboo frontend settings and test-run UI
 
-- [ ] Remove Bamboo PAT settings.
-- [ ] Remove Bamboo plan management from project settings.
-- [ ] Remove Bamboo fields from the suite form.
-- [ ] Make GitHub the only automated test-run integration.
-- [ ] Remove Bamboo build actions, dialogs, metadata, history labels, and badges.
-- [ ] Add generic display behavior for preserved legacy executions.
-- [ ] Update relevant component and API-client tests.
-- [ ] Read and follow root `DESIGN.md` before changing frontend UI.
+- [x] Remove Bamboo PAT settings.
+- [x] Remove Bamboo plan management from project settings.
+- [x] Remove Bamboo fields from the suite form.
+- [x] Make GitHub the only automated test-run integration.
+- [x] Remove Bamboo build actions, dialogs, metadata, history labels, and badges.
+- [x] Add generic display behavior for preserved legacy executions.
+- [x] Update relevant component and API-client tests.
+- [x] Read and follow root `DESIGN.md` before changing frontend UI.
 
 ### Task 8: Remove Expedio Runner
 
-- [ ] Delete Expedio routes, components, tests, API module, and hooks.
-- [ ] Remove the sidebar entry and unused icon/imports.
-- [ ] Remove Expedio/QAX frontend environment configuration.
+- [x] Delete Expedio routes, components, tests, API module, and hooks.
+- [x] Remove the sidebar entry and unused icon/imports.
+- [x] Remove Expedio/QAX frontend environment configuration.
 - [ ] Remove external infrastructure access/secrets/monitoring after confirmation.
 
 ### Task 9: Regenerate contracts and update documentation
 
-- [ ] Regenerate `backend/openapi.yaml`.
-- [ ] Remove `BAMBOO_BASE_URL` from example environments and deployment configuration.
-- [ ] Update active architecture, auth, module, README, and agent documentation.
+- [x] Regenerate `backend/openapi.yaml`.
+- [x] Remove `BAMBOO_BASE_URL` from example environments and deployment configuration.
+- [x] Update active architecture, auth, module, README, and agent documentation.
 - [ ] Mark historical Bamboo plans/specs as retired only if desired; do not rewrite history.
 
 ### Task 10: Residual-reference audit and verification
 
-- [ ] Search for Bamboo and Expedio references.
-- [ ] Review every remaining match and classify it as approved historical data/documentation or a defect.
-- [ ] Run focused tests during each task.
-- [ ] Run full backend, frontend, shared, and root verification.
+- [x] Search for Bamboo and Expedio references.
+- [x] Review every remaining match and classify it as approved historical data/documentation or a defect.
+- [x] Run focused tests during each task.
+- [x] Run full backend, frontend, shared, and root verification.
 - [ ] Exercise the GitHub automated-run flow end to end.
-- [ ] Verify retired endpoints return the chosen response (`404` or temporary `410`).
+- [x] Verify retired endpoints are absent from the generated OpenAPI contract and use the chosen direct-removal behavior (`404`).
 
 ## Test Plan
 

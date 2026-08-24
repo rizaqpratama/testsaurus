@@ -38,7 +38,7 @@ export default function TestRunTestCaseExecutionPage() {
         const target = list.data[0];
         if (target) {
           const detail = await testRunsApi.getExecution(rid, target.id);
-          next = { ...next, items: detail.data.items ?? [], bambooBuild: detail.data.bambooBuild ?? null };
+          next = { ...next, items: detail.data.items ?? [] };
         }
       }
       setRun(next);
@@ -183,4 +183,3 @@ export default function TestRunTestCaseExecutionPage() {
     </div>
   );
 }
-

@@ -27,8 +27,8 @@ describe('test run mode policy', () => {
     });
   });
 
-  it('gives automated runs build capabilities and locks pipeline-owned results', () => {
-    const automated = run({ executionMode: 'automated' });
+  it('gives mapped GitHub runs build capabilities and locks pipeline-owned results', () => {
+    const automated = run({ executionMode: 'automated', testSuiteWorkflowId: 3 });
     expect(getTestRunCapabilities(automated)).toEqual({
       canEditResults: false,
       canUpdateRunStatus: false,
@@ -39,10 +39,10 @@ describe('test run mode policy', () => {
 
   it('resolves the automated provider and never assigns one to a manual run', () => {
     expect(getTestRunIntegrationProvider(run())).toBeNull();
-    expect(getTestRunIntegrationProvider(run({ executionMode: 'automated' }))).toBe('github');
+    expect(getTestRunIntegrationProvider(run({ executionMode: 'automated' }))).toBeNull();
     expect(getTestRunIntegrationProvider(run({
       executionMode: 'automated',
-      scopeFilter: { integrationProvider: 'bamboo' },
-    }))).toBe('bamboo');
+      scopeFilter: { integrationProvider: 'legacy' },
+    }))).toBeNull();
   });
 });

@@ -29,7 +29,6 @@ import { UpdateTestRunItemDto } from './dto/update-test-run-item.dto';
 import { AddTestRunItemsDto } from './dto/add-test-run-items.dto';
 import { PostJiraCommentDto } from './dto/post-jira-comment.dto';
 import { IngestTestRunResultsDto } from './dto/ingest-test-run-results.dto';
-import { IngestBambooResultsDto } from './dto/ingest-bamboo-results.dto';
 import { QueryTestRunDto } from './dto/query-test-run.dto';
 import { SyncTestRunSnapshotsDto } from './dto/sync-test-run-snapshots.dto';
 import { TriggerExecutionDto } from './dto/trigger-execution.dto';
@@ -158,26 +157,6 @@ export class TestRunsController {
     );
   }
 
-  @Post('test-runs/:id/bamboo/run-new')
-  @RequireScope(Scope.WRITE_TEST_RUNS, 'TestRun')
-  runNewBambooBuild(@Param('id', ParseIntPipe) id: number, @Req() req: { user?: User }) {
-    return this.service.runNewBambooBuild(id, { id: req.user?.id ?? null, sub: req.user?.auth0Sub ?? null });
-  }
-
-  @Post('test-runs/:id/bamboo/rerun')
-  @RequireScope(Scope.WRITE_TEST_RUNS, 'TestRun')
-  rerunBambooBuild(
-    @Param('id', ParseIntPipe) id: number,
-    @Req() req: { user?: User },
-    @Body() dto?: TriggerExecutionDto,
-  ) {
-    return this.service.rerunBambooBuild(
-      id,
-      { id: req.user?.id ?? null, sub: req.user?.auth0Sub ?? null },
-      dto?.executionId,
-    );
-  }
-
   @Post('test-runs/:id/sync-snapshots')
   @RequireScope(Scope.WRITE_TEST_RUNS, 'TestRun')
   syncSnapshots(
@@ -210,25 +189,6 @@ export class TestRunsController {
     return file
       ? this.service.ingestGithubJunitFile(dto, file, idempotencyKey)
       : this.service.ingestGithubResults(dto, idempotencyKey);
-  }
-
-  @Post('runs/ingest/bamboo')
-  @RequireScope(Scope.EXECUTE_TEST_RUNS, 'TestRun')
-  @UseInterceptors(
-    FileInterceptor('file', { storage: memoryStorage(), limits: { fileSize: MAX_INGEST_UPLOAD_BYTES, files: 1 } }),
-  )
-  ingestBamboo(
-    @Body() dto: IngestBambooResultsDto,
-    @UploadedFile() file: Express.Multer.File | undefined,
-    @Req() req: { headers: Record<string, string | undefined> },
-  ) {
-    const idempotencyKey = req.headers['x-idempotency-key'];
-    if (dto.qaReportsArtifact) {
-      return this.service.ingestBambooQaArtifact(dto, idempotencyKey);
-    }
-    return file
-      ? this.service.ingestBambooJunitFile(dto, file, idempotencyKey)
-      : this.service.ingestBambooResults(dto, idempotencyKey);
   }
 
   @Patch('test-run-items/:id')

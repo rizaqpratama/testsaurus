@@ -24,7 +24,6 @@ class TestRun {
   // Suite linkage (automated/GitHub-triggered runs)
   testSuiteId: number | null
   testSuiteWorkflowId: number | null
-  testSuiteBambooPlanId: number | null
   executionMode: 'manual' | 'automated'   // default: manual
   scope: 'full' | 'subset'               // default: full
   scopeFilter: Record<string, unknown> | null  // e.g. { folderIds: [], tagIds: [] }

@@ -17,8 +17,6 @@ export interface TestSuite {
   projectId: number;
   position: number;
   isDefault: boolean;
-  bambooPlanUrl?: string | null;
-  bambooBuildUrl?: string | null;
   bitbucketUrl?: string | null;
   createdAt: string | Date;
   updatedAt: string | Date;
@@ -48,16 +46,6 @@ export interface WorkflowSummary {
   name: string;
   path: string;
   state: string;
-}
-
-export interface TestSuiteBambooPlan {
-  id: number;
-  suiteId: number;
-  name: string;
-  planKey: string;
-  isDefault: boolean;
-  createdAt: string | Date;
-  updatedAt: string | Date;
 }
 
 export interface Folder {
@@ -205,21 +193,7 @@ export interface TestRunArtifact {
   createdAt: string | Date;
 }
 
-export type TestRunExecutionTrigger = 'manual' | 'bamboo' | 'github';
-
-export interface TestRunBambooBuild {
-  id: number;
-  testRunId: number;
-  testRunExecutionId?: number;
-  planKey: string;
-  buildNumber: string | null;
-  buildResultKey: string | null;
-  buildUrl: string | null;
-  queuedAt: string | Date | null;
-  triggeredByUserId: number | null;
-  createdAt: string | Date;
-  updatedAt: string | Date;
-}
+export type TestRunExecutionTrigger = 'manual' | 'github' | 'legacy';
 
 export interface TestRunExecutionSummary {
   total: number;
@@ -243,7 +217,6 @@ export interface TestRunExecution {
   callbackReceivedAt: string | Date | null;
   startedAt: string | Date | null;
   finishedAt: string | Date | null;
-  bambooBuild?: TestRunBambooBuild | null;
   summary?: TestRunExecutionSummary;
   items?: TestRunItem[];
   createdAt: string | Date;
@@ -283,10 +256,7 @@ interface TestRunBase {
   projectId: number;
   testSuiteId?: number | null;
   testSuiteWorkflowId?: number | null;
-  testSuiteBambooPlanId?: number | null;
   testSuiteWorkflow?: TestSuiteWorkflow | null;
-  testSuiteBambooPlan?: TestSuiteBambooPlan | null;
-  bambooBuild?: TestRunBambooBuild | null;
   currentExecutionId?: number | null;
   currentExecution?: TestRunExecution | null;
   scope?: 'full' | 'subset';

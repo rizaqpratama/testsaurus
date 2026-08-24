@@ -1,7 +1,6 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { NotFoundException, BadRequestException, ForbiddenException } from '@nestjs/common';
-import { ConfigService } from '@nestjs/config';
 import JSZip from 'jszip';
 import { TestRunsService } from './test-runs.service';
 import { TestRun } from './test-run.entity';
@@ -12,8 +11,6 @@ import { TestRunIngest } from './test-run-ingest.entity';
 import { TestCase } from '../test-cases/test-case.entity';
 import { TestSuite } from '../test-suites/test-suite.entity';
 import { TestSuiteWorkflow } from '../test-suites/test-suite-workflow.entity';
-import { TestSuiteBambooPlan } from '../test-suites/test-suite-bamboo-plan.entity';
-import { TestRunBambooBuild } from './test-run-bamboo-build.entity';
 import { TestRunExecution } from './test-run-execution.entity';
 import { DataSource } from 'typeorm';
 import { StorageService } from '../storage/storage.service';
@@ -41,7 +38,6 @@ const mockExecution = (overrides: Partial<TestRunExecution> = {}): TestRunExecut
     callbackReceivedAt: null,
     startedAt: null,
     finishedAt: null,
-    bambooBuild: null,
     createdAt: FIXED_DATE,
     updatedAt: FIXED_DATE,
     ...overrides,
@@ -117,18 +113,15 @@ describe('TestRunsService', () => {
   let testCaseRepo: ReturnType<typeof makeRepo>;
   let testSuiteRepo: ReturnType<typeof makeRepo>;
   let workflowRepo: ReturnType<typeof makeRepo>;
-  let bambooPlanRepo: ReturnType<typeof makeRepo>;
-  let bambooBuildRepo: ReturnType<typeof makeRepo>;
   let executionRepo: ReturnType<typeof makeRepo>;
   let em: ReturnType<typeof makeEntityManager>;
   let dataSource: { transaction: vi.Mock };
   let storage: { upload: vi.Mock; delete: vi.Mock; getPresignedUrl: vi.Mock; getObjectStream: vi.Mock; getObjectBuffer: vi.Mock };
   let auditLog: { log: vi.Mock };
   let jira: { getTicket: vi.Mock; postComment: vi.Mock; uploadAttachment: vi.Mock; buildTextComment: vi.Mock; buildAdfComment: vi.Mock; isEnabled: vi.Mock };
-  let usersService: { resolveJiraCredentials: vi.Mock; resolveBambooCredentials: vi.Mock; resolveGithubToken: vi.Mock };
+  let usersService: { resolveJiraCredentials: vi.Mock; resolveGithubToken: vi.Mock };
   let githubService: { headers: vi.Mock };
   let projectRepo: ReturnType<typeof makeRepo>;
-  let config: { get: vi.Mock };
 
   beforeEach(async () => {
     runRepo = makeRepo();
@@ -139,8 +132,6 @@ describe('TestRunsService', () => {
     testCaseRepo = makeRepo();
     testSuiteRepo = makeRepo();
     workflowRepo = makeRepo();
-    bambooPlanRepo = makeRepo();
-    bambooBuildRepo = makeRepo();
     executionRepo = makeRepo();
     em = makeEntityManager();
     dataSource = { transaction: vi.fn(async (cb: any) => cb(em)) };
@@ -153,7 +144,7 @@ describe('TestRunsService', () => {
     storage = { upload: vi.fn(), delete: vi.fn(), getPresignedUrl: vi.fn(), getObjectStream: vi.fn(), getObjectBuffer: vi.fn() };
     auditLog = { log: vi.fn() };
     jira = { getTicket: vi.fn(), postComment: vi.fn(), uploadAttachment: vi.fn(), buildTextComment: vi.fn(), buildAdfComment: vi.fn(), isEnabled: vi.fn() };
-    usersService = { resolveJiraCredentials: vi.fn(), resolveBambooCredentials: vi.fn(), resolveGithubToken: vi.fn() };
+    usersService = { resolveJiraCredentials: vi.fn(), resolveGithubToken: vi.fn() };
     githubService = { headers: vi.fn().mockReturnValue({
       Authorization: 'Bearer test-token',
       Accept: 'application/vnd.github+json',
@@ -161,7 +152,6 @@ describe('TestRunsService', () => {
       'Content-Type': 'application/json',
     }) };
     projectRepo = makeRepo();
-    config = { get: vi.fn() };
 
     const module: TestingModule = await Test.createTestingModule({
       providers: [
@@ -174,8 +164,6 @@ describe('TestRunsService', () => {
         { provide: getRepositoryToken(TestCase), useValue: testCaseRepo },
         { provide: getRepositoryToken(TestSuite), useValue: testSuiteRepo },
         { provide: getRepositoryToken(TestSuiteWorkflow), useValue: workflowRepo },
-        { provide: getRepositoryToken(TestSuiteBambooPlan), useValue: bambooPlanRepo },
-        { provide: getRepositoryToken(TestRunBambooBuild), useValue: bambooBuildRepo },
         { provide: getRepositoryToken(TestRunExecution), useValue: executionRepo },
         { provide: getRepositoryToken(Project), useValue: projectRepo },
         { provide: DataSource, useValue: dataSource },
@@ -184,7 +172,6 @@ describe('TestRunsService', () => {
         { provide: 'JiraService', useValue: jira },
         { provide: UsersService, useValue: usersService },
         { provide: GithubService, useValue: githubService },
-        { provide: ConfigService, useValue: config },
       ],
     }).compile();
 
@@ -213,7 +200,6 @@ describe('TestRunsService', () => {
 
       expect(result.items).toEqual([mockItem()]);
       expect(result.currentExecution?.id).toBe(100);
-      expect(result.bambooBuild).toBeNull();
       expect(itemRepo.find).toHaveBeenCalledWith(expect.objectContaining({
         where: { testRunExecutionId: 100 },
       }));
@@ -1470,309 +1456,6 @@ describe('TestRunsService', () => {
     });
   });
 
-  describe('Bamboo integration', () => {
-    it('runNewBambooBuild starts a new execution on the SAME run and stores bamboo metadata', async () => {
-      const sourceRun = mockRun({
-        executionMode: 'automated',
-        testSuiteBambooPlanId: 3,
-        testSuiteBambooPlan: { id: 3, planKey: 'APP-PLAN' } as any,
-      } as any);
-      runRepo.findOne.mockResolvedValue(sourceRun);
-      runRepo.save.mockImplementation(async (value: any) => value);
-      em.findOne.mockResolvedValue(mockRun({ executionMode: 'automated' }));
-      em.save.mockImplementation(async (value: any) =>
-        Array.isArray(value) ? value : { id: 101, ...value },
-      );
-      executionRepo.findOne.mockImplementation(async ({ where }: any = {}) =>
-        mockExecution({ id: where?.id ?? 101, executionIndex: 2, status: 'created' }),
-      );
-      bambooBuildRepo.findOne.mockResolvedValue(null);
-      bambooBuildRepo.save.mockResolvedValue({ id: 9 });
-      usersService.resolveBambooCredentials.mockResolvedValue({ baseUrl: 'https://bamboo', token: 'pat-1' });
-      global.fetch = vi.fn().mockResolvedValue({
-        ok: true,
-        json: async () => ({ buildNumber: 42, buildResultKey: 'APP-PLAN-42', link: { href: 'https://bamboo/browse/APP-PLAN-42' } }),
-      } as any);
-
-      const result = await service.runNewBambooBuild(1, { id: 7, sub: null });
-
-      // A new execution is claimed inside a transaction — no run clone.
-      expect(dataSource.transaction).toHaveBeenCalled();
-      expect(usersService.resolveBambooCredentials).toHaveBeenCalledWith(7);
-      expect(global.fetch).toHaveBeenCalledWith(
-        'https://bamboo/rest/api/latest/queue/APP-PLAN.json?bamboo.variable.QA_TEST_RUN_ID=1',
-        expect.objectContaining({
-          headers: expect.objectContaining({
-            Authorization: 'Bearer pat-1',
-          }),
-        }),
-      );
-      expect(bambooBuildRepo.save).toHaveBeenCalledWith(expect.objectContaining({
-        testRunId: 1,
-        planKey: 'APP-PLAN',
-        buildNumber: '42',
-        testRunExecutionId: expect.any(Number),
-      }));
-      expect(executionRepo.save).toHaveBeenCalledWith(expect.objectContaining({ status: 'pending' }));
-      expect(auditLog.log).toHaveBeenCalledWith(
-        'TestRun',
-        1,
-        10,
-        'updated',
-        { id: 7, sub: null },
-        expect.objectContaining({ action: 'bamboo_run_new' }),
-      );
-      expect(result.id).toBe(1);
-    });
-
-    it('rerunBambooBuild queues the targeted execution build, resets its items and leaves the run name alone', async () => {
-      runRepo.findOne.mockResolvedValue(mockRun({ id: 1, executionMode: 'automated', name: 'Nightly' } as any));
-      runRepo.save.mockImplementation(async (value: any) => value);
-      const staleItem = mockItem({ id: 55, executionStatus: 'failed', notes: 'old notes' });
-      itemRepo.find.mockResolvedValue([staleItem]);
-      itemRepo.save.mockImplementation(async (items: any) => items);
-      artifactRepo.find.mockResolvedValue([{ id: 4, storedName: 'stale-artifact' }]);
-      bambooBuildRepo.findOne.mockResolvedValue({ id: 3, testRunId: 1, testRunExecutionId: 100, planKey: 'APP-PLAN', buildNumber: '10', buildResultKey: 'APP-PLAN-10' });
-      bambooBuildRepo.save.mockResolvedValue({ id: 3 });
-      usersService.resolveBambooCredentials.mockResolvedValue({ baseUrl: 'https://bamboo', token: 'pat-1' });
-      global.fetch = vi.fn().mockResolvedValue({
-        ok: true,
-        json: async () => ({ buildNumber: 11, buildResultKey: 'APP-PLAN-11', link: { href: 'https://bamboo/browse/APP-PLAN-11' } }),
-      } as any);
-
-      const result = await service.rerunBambooBuild(1, { id: 7, sub: null });
-
-      expect(bambooBuildRepo.findOne).toHaveBeenCalledWith({ where: { testRunExecutionId: 100 } });
-      expect(global.fetch).toHaveBeenCalledWith(
-        'https://bamboo/rest/api/latest/queue/APP-PLAN-10.json?bamboo.variable.QA_TEST_RUN_ID=1',
-        expect.objectContaining({
-          headers: expect.objectContaining({
-            Authorization: 'Bearer pat-1',
-          }),
-        }),
-      );
-      // The targeted execution's previous results are wiped before ingest.
-      expect(storage.delete).toHaveBeenCalledWith('stale-artifact');
-      expect(itemRepo.save).toHaveBeenCalledWith([
-        expect.objectContaining({ id: 55, executionStatus: 'not_executed', notes: null }),
-      ]);
-      expect(bambooBuildRepo.save).toHaveBeenCalledWith(expect.objectContaining({ testRunId: 1, buildNumber: '11' }));
-      expect(executionRepo.save).toHaveBeenCalledWith(expect.objectContaining({
-        status: 'pending',
-        githubRunId: null,
-        githubWorkflowUrl: null,
-        githubCheckRunId: null,
-      }));
-      // The run mirrors the current execution — and the name is not rewritten.
-      // Only the mirrored columns are written — the run entity (and its name) is untouched.
-      expect(runRepo.update).toHaveBeenCalledWith(1, expect.objectContaining({ status: 'pending' }));
-      expect(runRepo.save).not.toHaveBeenCalled();
-      expect(auditLog.log).toHaveBeenCalledWith(
-        'TestRun',
-        1,
-        10,
-        'updated',
-        { id: 7, sub: null },
-        expect.objectContaining({ action: 'bamboo_rerun' }),
-      );
-      expect(result.id).toBe(1);
-    });
-
-    it('rerunBambooBuild does NOT move the run status when an old execution is re-run', async () => {
-      // Selected execution 90 is historical; the run's current execution is 100.
-      runRepo.findOne.mockResolvedValue(mockRun({ id: 1, executionMode: 'automated', status: 'completed' } as any));
-      executionRepo.findOne.mockResolvedValue(mockExecution({ id: 90, executionIndex: 1, status: 'failed' }));
-      itemRepo.find.mockResolvedValue([]);
-      bambooBuildRepo.findOne.mockResolvedValue({ id: 3, testRunId: 1, testRunExecutionId: 90, planKey: 'APP-PLAN', buildNumber: '10', buildResultKey: 'APP-PLAN-10' });
-      bambooBuildRepo.save.mockResolvedValue({ id: 3 });
-      usersService.resolveBambooCredentials.mockResolvedValue({ baseUrl: 'https://bamboo', token: 'pat-1' });
-      global.fetch = vi.fn().mockResolvedValue({
-        ok: true,
-        json: async () => ({ buildNumber: 11, buildResultKey: 'APP-PLAN-11', link: { href: 'https://bamboo' } }),
-      } as any);
-
-      await service.rerunBambooBuild(1, { id: 7, sub: null }, 90);
-
-      expect(executionRepo.save).toHaveBeenCalledWith(expect.objectContaining({ id: 90, status: 'pending' }));
-      expect(runRepo.update).not.toHaveBeenCalled();
-    });
-
-    it('runNewBambooBuild rejects requests without an authenticated actor id', async () => {
-      runRepo.findOne.mockResolvedValue(mockRun({
-        executionMode: 'automated',
-        testSuiteBambooPlanId: 3,
-        testSuiteBambooPlan: { id: 3, planKey: 'APP-PLAN' } as any,
-      } as any));
-
-      await expect(service.runNewBambooBuild(1, { id: null, sub: null })).rejects.toThrow(BadRequestException);
-      expect(usersService.resolveBambooCredentials).not.toHaveBeenCalled();
-    });
-  });
-
-  describe('Bamboo ingest', () => {
-    it('ingests normalized Bamboo results and updates run items and metadata', async () => {
-      const run = mockRun({
-        id: 1,
-        executionMode: 'automated',
-        status: 'pending',
-        items: [
-          mockItem({ id: 10, testCaseId: 5, snapshotTitle: 'Login works', executionStatus: 'not_executed' } as any),
-          mockItem({ id: 11, testCaseId: 6, snapshotTitle: 'Logout works', executionStatus: 'not_executed' } as any),
-        ],
-        bambooBuild: { id: 9, testRunId: 1, planKey: 'APP-PLAN', buildNumber: '42', buildResultKey: 'APP-PLAN-42', buildUrl: null } as any,
-      } as any);
-
-      runRepo.findOne
-        .mockResolvedValueOnce(run)
-        .mockResolvedValueOnce(mockRun({
-          id: 1,
-          executionMode: 'automated',
-          status: 'failed',
-          branch: 'main',
-          commit: 'abc123',
-          items: [
-            mockItem({ id: 10, testCaseId: 5, snapshotTitle: 'Login works', executionStatus: 'passed' } as any),
-            mockItem({ id: 11, testCaseId: 6, snapshotTitle: 'Logout works', executionStatus: 'failed' } as any),
-          ],
-          bambooBuild: { id: 9, testRunId: 1, planKey: 'APP-PLAN', buildNumber: '43', buildResultKey: 'APP-PLAN-43', buildUrl: 'https://bamboo/browse/APP-PLAN-43' } as any,
-        } as any));
-      ingestRepo.findOne.mockResolvedValue(null);
-      itemRepo.save.mockImplementation(async (items) => items);
-      itemRepo.find.mockResolvedValue([
-        mockItem({ id: 10, testCaseId: 5, snapshotTitle: 'Login works', executionStatus: 'passed' } as any),
-        mockItem({ id: 11, testCaseId: 6, snapshotTitle: 'Logout works', executionStatus: 'failed' } as any),
-      ]);
-      ingestRepo.save.mockResolvedValue({ id: 1 });
-      bambooBuildRepo.findOne.mockResolvedValue({ id: 9, testRunId: 1, planKey: 'APP-PLAN', buildNumber: '42', buildResultKey: 'APP-PLAN-42', buildUrl: null });
-      bambooBuildRepo.save.mockResolvedValue({ id: 9 });
-      const publishGithubCheckSpy = vi.spyOn(service as any, 'publishGithubCheck');
-
-      const result = await (service as any).ingestBambooResults({
-        runId: 1,
-        buildNumber: '43',
-        buildResultKey: 'APP-PLAN-43',
-        buildUrl: 'https://bamboo/browse/APP-PLAN-43',
-        branch: 'main',
-        commitSha: 'abc123',
-        idempotencyKey: 'bamboo-1',
-        results: [
-          { title: 'Login works', status: 'passed', durationMs: 1200 },
-          { title: 'Logout works', status: 'failed', errorLog: 'assertion failed' },
-        ],
-      });
-
-      expect(itemRepo.save).toHaveBeenCalled();
-      expect(runRepo.update).toHaveBeenCalledWith(expect.any(Number), expect.objectContaining({
-        status: 'failed',
-        branch: 'main',
-        commit: 'abc123',
-      }));
-      expect(bambooBuildRepo.save).toHaveBeenCalledWith(expect.objectContaining({
-        testRunId: 1,
-        buildNumber: '43',
-        buildResultKey: 'APP-PLAN-43',
-      }));
-      expect(ingestRepo.save).toHaveBeenCalledWith(expect.objectContaining({
-        idempotencyKey: 'bamboo-1',
-        testRunId: 1,
-      }));
-      expect(publishGithubCheckSpy).not.toHaveBeenCalled();
-      expect(result.status).toBe('failed');
-    });
-
-    it('ingests Bamboo JUnit XML uploads', async () => {
-      const run = mockRun({
-        id: 1,
-        executionMode: 'automated',
-        status: 'pending',
-        items: [
-          mockItem({ id: 10, testCaseId: 5, snapshotTitle: 'Login works', executionStatus: 'not_executed' } as any),
-          mockItem({ id: 11, testCaseId: 6, snapshotTitle: 'Logout works', executionStatus: 'not_executed' } as any),
-        ],
-      } as any);
-
-      runRepo.findOne
-        .mockResolvedValueOnce(run)
-        .mockResolvedValueOnce(mockRun({
-          id: 1,
-          executionMode: 'automated',
-          status: 'failed',
-          items: [
-            mockItem({ id: 10, testCaseId: 5, snapshotTitle: 'Login works', executionStatus: 'passed' } as any),
-            mockItem({ id: 11, testCaseId: 6, snapshotTitle: 'Logout works', executionStatus: 'failed' } as any),
-          ],
-        } as any));
-      ingestRepo.findOne.mockResolvedValue(null);
-      itemRepo.save.mockImplementation(async (items) => items);
-      itemRepo.find.mockResolvedValue([
-        mockItem({ id: 10, testCaseId: 5, snapshotTitle: 'Login works', executionStatus: 'passed' } as any),
-        mockItem({ id: 11, testCaseId: 6, snapshotTitle: 'Logout works', executionStatus: 'failed' } as any),
-      ]);
-      ingestRepo.save.mockResolvedValue({ id: 1 });
-
-      const file = {
-        originalname: 'junit.xml',
-        mimetype: 'application/xml',
-        buffer: Buffer.from(`<?xml version="1.0" encoding="UTF-8"?>
-<testsuites>
-  <testsuite name="suite">
-    <testcase name="Login works" time="1.2" />
-    <testcase name="Logout works" time="0.5">
-      <failure message="logout failed">stack trace</failure>
-    </testcase>
-  </testsuite>
-</testsuites>`),
-      };
-
-      const result = await (service as any).ingestBambooJunitFile(
-        {
-          runId: 1,
-          idempotencyKey: 'bamboo-xml-1',
-          buildResultKey: 'APP-PLAN-43',
-        },
-        file,
-      );
-
-      expect(itemRepo.save).toHaveBeenCalled();
-      expect(ingestRepo.save).toHaveBeenCalledWith(expect.objectContaining({
-        idempotencyKey: 'bamboo-xml-1',
-      }));
-      expect(result.status).toBe('failed');
-    });
-
-    it('rejects Bamboo ingest with no results', async () => {
-      await expect((service as any).ingestBambooResults({
-        runId: 1,
-        results: [],
-      })).rejects.toThrow(BadRequestException);
-    });
-
-    it('rejects invalid Bamboo JUnit XML uploads', async () => {
-      await expect((service as any).ingestBambooJunitFile(
-        { runId: 1, idempotencyKey: 'bad-xml' },
-        {
-          originalname: 'junit.xml',
-          mimetype: 'application/xml',
-          buffer: Buffer.from('<testsuites><testsuite><testcase></testsuite>'),
-        },
-      )).rejects.toThrow(BadRequestException);
-    });
-
-    it('returns the existing run for Bamboo ingest idempotency replays', async () => {
-      ingestRepo.findOne.mockResolvedValue({ testRunId: 1 });
-      runRepo.findOne.mockResolvedValue(mockRun({ id: 1, executionMode: 'automated', status: 'completed', items: [] } as any));
-
-      const result = await (service as any).ingestBambooResults({
-        runId: 1,
-        idempotencyKey: 'replay-1',
-        results: [{ title: 'Login works', status: 'passed' }],
-      });
-
-      expect(itemRepo.save).not.toHaveBeenCalled();
-      expect(result.id).toBe(1);
-    });
-  });
-
   describe('GitHub ingest', () => {
     it('ingests GitHub JUnit XML uploads and preserves GitHub metadata behavior', async () => {
       const run = mockRun({
@@ -2185,62 +1868,6 @@ describe('TestRunsService', () => {
 
       executionRepo.findOne.mockResolvedValueOnce(null);
       await expect(service.findExecution(1, 999)).rejects.toThrow(NotFoundException);
-    });
-  });
-
-  describe('ingest routing to executions', () => {
-    it('routes a bamboo ingest to the OLD execution matching buildResultKey while a newer one is current', async () => {
-      const run = mockRun({ id: 1, executionMode: 'automated', status: 'created', currentExecutionId: 101 } as any);
-      runRepo.findOne.mockResolvedValue(run);
-      ingestRepo.findOne.mockResolvedValue(null);
-      ingestRepo.save.mockResolvedValue({ id: 1 });
-      // current execution = 101; the stale build key belongs to execution 90
-      executionRepo.findOne.mockImplementation(async ({ where }: any = {}) =>
-        mockExecution({ id: where?.id ?? 101, executionIndex: where?.id === 90 ? 1 : 2 }),
-      );
-      bambooBuildRepo.findOne.mockImplementation(async ({ where }: any = {}) =>
-        where?.buildResultKey === 'APP-PLAN-10' || where?.testRunExecutionId === 90
-          ? { id: 3, testRunId: 1, testRunExecutionId: 90, planKey: 'APP-PLAN', buildNumber: '10', buildResultKey: 'APP-PLAN-10' }
-          : null,
-      );
-      const oldItems = [mockItem({ id: 70, testRunExecutionId: 90, snapshotTitle: 'Login works' })];
-      itemRepo.find.mockResolvedValue(oldItems);
-      itemRepo.save.mockImplementation(async (items: any) => items);
-
-      await (service as any).ingestBambooResults({
-        runId: 1,
-        idempotencyKey: 'old-build-rerun',
-        buildResultKey: 'APP-PLAN-10',
-        results: [{ title: 'Login works', status: 'passed' }],
-      });
-
-      // The old execution received the results and was finalized…
-      expect(executionRepo.save).toHaveBeenCalledWith(expect.objectContaining({ id: 90, status: 'completed' }));
-      // …but the run (mirroring current execution 101) was NOT moved.
-      expect(runRepo.update).not.toHaveBeenCalled();
-      expect(ingestRepo.save).toHaveBeenCalledWith(expect.objectContaining({ testRunExecutionId: 90 }));
-    });
-
-    it('falls back to the current execution when no build key matches', async () => {
-      const run = mockRun({ id: 1, executionMode: 'automated', status: 'pending' } as any);
-      runRepo.findOne.mockResolvedValue(run);
-      runRepo.save.mockImplementation(async (value: any) => value);
-      ingestRepo.findOne.mockResolvedValue(null);
-      ingestRepo.save.mockResolvedValue({ id: 1 });
-      bambooBuildRepo.findOne.mockResolvedValue(null);
-      itemRepo.find.mockResolvedValue([mockItem({ snapshotTitle: 'Login works' })]);
-      itemRepo.save.mockImplementation(async (items: any) => items);
-
-      await (service as any).ingestBambooResults({
-        runId: 1,
-        idempotencyKey: 'external-build',
-        buildResultKey: 'UNKNOWN-KEY-7',
-        results: [{ title: 'Login works', status: 'passed' }],
-      });
-
-      // Routed to the current execution → the run mirror moves too.
-      expect(executionRepo.save).toHaveBeenCalledWith(expect.objectContaining({ id: 100, status: 'completed' }));
-      expect(runRepo.update).toHaveBeenCalledWith(expect.any(Number), expect.objectContaining({ status: 'completed' }));
     });
   });
 

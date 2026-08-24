@@ -7,8 +7,8 @@ import { testRunsApi } from '@/lib/api/test-runs';
 
 const TRIGGER_LABELS: Record<string, string> = {
   manual: 'Manual',
-  bamboo: 'Bamboo',
   github: 'GitHub',
+  legacy: 'Legacy automation',
 };
 
 // Statuses where the build itself is still moving, regardless of item counts.
@@ -176,9 +176,6 @@ export default function ExecutionHistoryPanel({
           {selected && selectedCounts && (
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 text-xs text-[var(--muted-foreground)]">
               <span>{TRIGGER_LABELS[selected.trigger] ?? selected.trigger}</span>
-              {selected.bambooBuild?.buildNumber && (
-                <span>Bamboo #{selected.bambooBuild.buildNumber}</span>
-              )}
               {selected.summary && (
                 <span>
                   {selectedCounts.executed}/{selectedCounts.total} executed
@@ -214,7 +211,6 @@ export default function ExecutionHistoryPanel({
           </p>
           <p className="mt-0.5 text-[11px] text-[var(--muted-foreground)]">
             {TRIGGER_LABELS[hoveredExecution.trigger] ?? hoveredExecution.trigger}
-            {hoveredExecution.bambooBuild?.buildNumber ? ` · Bamboo #${hoveredExecution.bambooBuild.buildNumber}` : ''}
             {` · ${formatDate(hoveredExecution.createdAt)}`}
           </p>
         </div>

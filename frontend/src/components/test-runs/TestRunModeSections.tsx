@@ -1,75 +1,28 @@
 'use client';
 
-import type { TestRunBambooBuild, TestRunExecution, TestRunStatus } from '@/types';
+import type { TestRunExecution, TestRunStatus } from '@/types';
 import Button from '@/components/ui/Button';
 import Spinner from '@/components/ui/Spinner';
-import type { TestRunIntegrationProvider } from './test-run-mode';
 
 interface AutomatedRunActionsProps {
-  provider: TestRunIntegrationProvider;
   effectiveStatus: TestRunStatus;
   selectedExecution: TestRunExecution | null;
   selectedNeverTriggered: boolean;
   dispatchingGithub: boolean;
   rerunningGithub: boolean;
-  triggeringBamboo: boolean;
-  bambooConfirmMode: 'run-new' | 'rerun' | null;
-  bambooBuild: TestRunBambooBuild | null;
   onDispatchGithub: () => void;
   onConfirmGithubRerun: () => void;
-  onConfirmBamboo: (mode: 'run-new' | 'rerun') => void;
 }
 
 export function AutomatedRunActions({
-  provider,
   effectiveStatus,
   selectedExecution,
   selectedNeverTriggered,
   dispatchingGithub,
   rerunningGithub,
-  triggeringBamboo,
-  bambooConfirmMode,
-  bambooBuild,
   onDispatchGithub,
   onConfirmGithubRerun,
-  onConfirmBamboo,
 }: AutomatedRunActionsProps) {
-  if (provider === 'bamboo') {
-    if (effectiveStatus === 'pending') {
-      return (
-        <Button type="button" size="xs" onClick={() => onConfirmBamboo('rerun')} disabled={triggeringBamboo}>
-          {triggeringBamboo ? 'Running...' : 'Run Build'}
-        </Button>
-      );
-    }
-
-    if (effectiveStatus === 'running') {
-      return (
-        <div className="flex items-center gap-2">
-          <Button type="button" size="xs" disabled>Run New Build</Button>
-          <Button type="button" size="xs" variant="secondary" disabled>Re Run Build</Button>
-        </div>
-      );
-    }
-
-    return (
-      <div className="flex items-center gap-2">
-        <Button type="button" size="xs" onClick={() => onConfirmBamboo('run-new')} disabled={triggeringBamboo}>
-          {triggeringBamboo && bambooConfirmMode === 'run-new' ? 'Running...' : 'Run New Build'}
-        </Button>
-        <Button
-          type="button"
-          size="xs"
-          variant="secondary"
-          onClick={() => onConfirmBamboo('rerun')}
-          disabled={triggeringBamboo || !bambooBuild}
-        >
-          {triggeringBamboo && bambooConfirmMode === 'rerun' ? 'Running...' : 'Re Run Build'}
-        </Button>
-      </div>
-    );
-  }
-
   const githubTriggerBusy = dispatchingGithub || rerunningGithub;
   return (
     <div className="flex items-center gap-2">
@@ -100,12 +53,10 @@ export function AutomatedRunActions({
 }
 
 export function AutomatedBuildStatus({
-  provider,
   execution,
   effectiveStatus,
   inFlight,
 }: {
-  provider: TestRunIntegrationProvider;
   execution: TestRunExecution | null;
   effectiveStatus: TestRunStatus;
   inFlight: boolean;
@@ -122,7 +73,7 @@ export function AutomatedBuildStatus({
           <span>
             {effectiveStatus === 'ingesting'
               ? `Receiving results for Execution #${execution?.executionIndex ?? ''}…`
-              : `Execution #${execution?.executionIndex ?? ''} dispatched${provider === 'bamboo' ? ' to Bamboo' : ' to GitHub'} — waiting for the build to report.`}
+              : `Execution #${execution?.executionIndex ?? ''} dispatched to GitHub — waiting for the build to report.`}
           </span>
           {execution?.githubWorkflowUrl ? (
             <a
@@ -133,9 +84,9 @@ export function AutomatedBuildStatus({
             >
               View workflow run
             </a>
-          ) : provider === 'github' ? (
+          ) : (
             <span className="text-[var(--muted-foreground)]">Linking the workflow run…</span>
-          ) : null}
+          )}
           <span className="text-[var(--muted-foreground)]">This page refreshes automatically.</span>
         </div>
       )}

@@ -455,7 +455,7 @@ describe('ProjectScopeGuard', () => {
     });
   });
 
-  // The CI-ingest routes (POST /runs/ingest, /runs/ingest/bamboo) carry the run id in the
+  // The CI-ingest route (POST /runs/ingest) carries the run id in the
   // body (JSON) or the query string (multipart, whose body multer parses after guards run).
   describe('projectId resolution from runId fallback (ingest routes)', () => {
     const ingestMeta = { scopes: [Scope.EXECUTE_TEST_RUNS], entityType: 'TestRun' };

@@ -283,7 +283,7 @@ unauthenticated routes.
 
 ### 3.5 CI ingest
 
-`POST /runs/ingest` (GitHub) and `POST /runs/ingest/bamboo` exist so CI systems can push results without an
+`POST /runs/ingest` exists so GitHub CI systems can push results without an
 Auth0 login. They are **ordinary scope-guarded routes** — no `@SkipAuth()`, no shared secret:
 
 ```ts
@@ -315,12 +315,8 @@ Practical consequence for callers:
 Without a resolvable `runId` the guard throws `403 Cannot resolve project` — it fails closed rather than
 skipping enforcement.
 
-> **History**: until this was fixed, both routes were `@SkipAuth()` and checked a static
-> `GITHUB_INGEST_BEARER_TOKEN` / `BAMBOO_INGEST_BEARER_TOKEN` shared secret — a third credential type — via
-> `assertIngestAuth()` / `assertBambooIngestAuth()`. Both opened with `if (apiKeyAuth) return;` and neither
-> handler carried `@RequireScope`, so **any** valid API key could ingest into **any** project regardless of its
-> scopes or project allowlist. Both env vars and both assert methods are gone; delete the secrets from your
-> deployment config.
+> **History**: the route previously accepted a static ingest bearer secret. It now uses the same scoped API
+> key authorization model as other automation endpoints; remove the retired secret from deployment config.
 
 ---
 
@@ -340,14 +336,14 @@ class User {
   picture: string;         // @Column({ nullable: true }) but the TS type isn't marked optional — can be undefined/absent
   isSuperAdmin: boolean;   // default false
   // integration credentials below are select:false (never loaded by default)
-  jiraToken, confluenceToken, bambooToken, cucumberAccessToken, githubToken: string | null; // AES-256-GCM ciphertext, "v1:"-prefixed
+  jiraToken, confluenceToken, cucumberAccessToken, githubToken: string | null; // AES-256-GCM ciphertext, "v1:"-prefixed
   jiraBaseUrl, confluenceBaseUrl, confluenceEmail, cucumberClientId, cucumberUid: string | null;
   createdAt, updatedAt: Date;
   projectMembers: ProjectMember[];
 }
 ```
 
-Integration tokens (Jira/Confluence/Bamboo/Cucumber/GitHub) are **not part of RBAC** but live on the same
+Integration tokens (Jira/Confluence/Cucumber/GitHub) are **not part of RBAC** but live on the same
 entity — they're per-user BYOK credentials for outbound integrations, encrypted at rest with AES-256-GCM by
 `IntegrationCredentialsCryptoService` using a master key derived from `INTEGRATION_TOKENS_MASTER_KEY` (raw
 32-byte base64, or scrypt-stretched otherwise). They are only ever loaded via explicit `resolve*Credentials()`
@@ -372,7 +368,7 @@ Every subsequent login re-runs this sync, so name/email/avatar changes in Auth0 
 
 | Cache key | TTL | Invalidated on |
 |---|---|---|
-| `user:sub:{auth0Sub}` | 5 min | `syncUser`, any settings update (Jira/Bamboo/Confluence/Cucumber/GitHub) |
+| `user:sub:{auth0Sub}` | 5 min | `syncUser`, any settings update (Jira/Confluence/Cucumber/GitHub) |
 | `user:roles:{userId}:{projectId}` | 10 min | `addProjectMember`, `updateMemberRoles`, `removeProjectMember` |
 | `projects:gen` | 1 hr | membership add/remove (invalidates project-list caches elsewhere) |
 
@@ -710,7 +706,7 @@ Auth0 involved):
 | `AUTH0_DOMAIN` | frontend + backend | Auth0 tenant domain; backend derives JWKS URL and issuer from it |
 | `AUTH0_AUDIENCE` | frontend + backend | API identifier; frontend requests tokens for it, backend validates tokens were issued for it |
 | `AUTH0_CLIENT_ID` / `AUTH0_CLIENT_SECRET` / `AUTH0_SECRET` | frontend only | `@auth0/nextjs-auth0` SDK config (login flow, session cookie encryption) |
-| `INTEGRATION_TOKENS_MASTER_KEY` | backend only | Encrypts per-user Jira/Confluence/Bamboo/Cucumber/GitHub tokens at rest (AES-256-GCM). **Not** related to RBAC scopes — this only protects outbound integration credentials. If unset and none of the five token columns has any non-null value across all users (encrypted or not), the backend boots with encryption disabled and warns; if unset and **any** token column has a non-null value, the backend refuses to boot. |
+| `INTEGRATION_TOKENS_MASTER_KEY` | backend only | Encrypts per-user Jira/Confluence/Cucumber/GitHub tokens at rest (AES-256-GCM). **Not** related to RBAC scopes — this only protects outbound integration credentials. If unset and none of the four token columns has any non-null value across all users (encrypted or not), the backend boots with encryption disabled and warns; if unset and **any** token column has a non-null value, the backend refuses to boot. |
 | `NEXT_PUBLIC_API_URL` | frontend | Backend base URL the API client targets |
 | `BACKEND_API_KEY` / `BACKEND_TOKEN` (`BACKEND_URL` for the target host) | mcp-server | Automation credential (see §7) |
 

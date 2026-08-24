@@ -35,11 +35,6 @@ export class UpdateTestRunDto {
   testSuiteWorkflowId?: number;
 
   @IsOptional()
-  @IsInt()
-  @Type(() => Number)
-  testSuiteBambooPlanId?: number;
-
-  @IsOptional()
   @IsIn(['manual', 'automated'])
   executionMode?: 'manual' | 'automated';
 
