@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import type { Folder, TestCase, TestSuite, TestSuiteWorkflow, TestSuiteBambooPlan } from '@/types';
 import { testRunsApi } from '@/lib/api/test-runs';
 import { testSuitePlansApi } from '@/lib/api/test-suite-plans';
+import { cn } from '@/lib/cn';
 import Button from '@/components/ui/Button';
 import Input from '@/components/ui/Input';
 import {
@@ -29,6 +30,7 @@ export default function TestRunForm({ projectId, folders, testCases, testSuites 
   const [description, setDescription] = useState('');
   const [selectedIds, setSelectedIds] = useState<number[]>([]);
   const [executionMode, setExecutionMode] = useState<'manual' | 'automated'>('manual');
+  const [automationStep, setAutomationStep] = useState<1 | 2>(1);
   const [integrationProvider, setIntegrationProvider] = useState<'github' | 'bamboo'>('github');
   const [scopeType, setScopeType] = useState<'explicit' | 'full'>('explicit');
   const defaultSuiteId = testSuites.find((s) => s.isDefault)?.id;
@@ -52,7 +54,7 @@ export default function TestRunForm({ projectId, folders, testCases, testSuites 
   const configureLinkLabel =
     integrationProvider === 'github' ? 'Configure GitHub workflows' : 'Configure Bamboo plans';
 
-  const submitBlockedReason = (() => {
+  const detailsBlockedReason = (() => {
     if (!name.trim()) return 'Enter a name for this test run.';
     if (!testSuiteId) return 'Select a test suite.';
     if (executionMode !== 'automated') return null;
@@ -68,6 +70,16 @@ export default function TestRunForm({ projectId, folders, testCases, testSuites 
     }
     return null;
   })();
+
+  const selectionBlockedReason =
+    scopeType === 'explicit' && selectedIds.length === 0
+      ? 'Select at least one test case, or choose the full suite.'
+      : null;
+
+  const currentBlockedReason =
+    executionMode === 'automated' && automationStep === 2
+      ? selectionBlockedReason
+      : detailsBlockedReason;
 
   useEffect(() => {
     const allowedIds = new Set(suiteTestCases.map((tc) => tc.id));
@@ -154,8 +166,61 @@ export default function TestRunForm({ projectId, folders, testCases, testSuites 
     }
   };
 
+  const continueToSelection = () => {
+    if (detailsBlockedReason) return;
+    setError(null);
+    setAutomationStep(2);
+  };
+
   return (
-    <form onSubmit={handleSubmit} className="space-y-5">
+    <form onSubmit={handleSubmit} className="flex max-w-4xl flex-col gap-5">
+      {executionMode === 'automated' && (
+        <ol className="grid grid-cols-2 overflow-hidden rounded-[var(--rounded-lg)] border border-[var(--hairline)] bg-[var(--surface-card)]" aria-label="Create automated test run progress">
+          <li
+            className={cn(
+              'flex items-center gap-3 px-4 py-3',
+              automationStep === 1 && 'bg-[var(--canvas-soft)]',
+            )}
+            aria-current={automationStep === 1 ? 'step' : undefined}
+          >
+            <span className={cn(
+              'flex size-7 shrink-0 items-center justify-center rounded-full border text-[var(--caption)] font-semibold',
+              automationStep === 1
+                ? 'border-[var(--primary)] bg-[var(--primary)] text-[var(--on-primary)]'
+                : 'border-[var(--hairline-strong)] text-[var(--muted)]',
+            )}>
+              1
+            </span>
+            <span>
+              <span className="block text-[var(--body-sm)] font-semibold text-[var(--ink)]">Run details</span>
+              <span className="block text-[var(--caption)] text-[var(--muted)]">Setup and integration</span>
+            </span>
+          </li>
+          <li
+            className={cn(
+              'flex items-center gap-3 border-l border-[var(--hairline)] px-4 py-3',
+              automationStep === 2 && 'bg-[var(--canvas-soft)]',
+            )}
+            aria-current={automationStep === 2 ? 'step' : undefined}
+          >
+            <span className={cn(
+              'flex size-7 shrink-0 items-center justify-center rounded-full border text-[var(--caption)] font-semibold',
+              automationStep === 2
+                ? 'border-[var(--primary)] bg-[var(--primary)] text-[var(--on-primary)]'
+                : 'border-[var(--hairline-strong)] text-[var(--muted)]',
+            )}>
+              2
+            </span>
+            <span>
+              <span className="block text-[var(--body-sm)] font-semibold text-[var(--ink)]">Test cases</span>
+              <span className="block text-[var(--caption)] text-[var(--muted)]">Choose execution scope</span>
+            </span>
+          </li>
+        </ol>
+      )}
+
+      {(executionMode === 'manual' || automationStep === 1) && (
+        <>
       <div className="space-y-1">
         <label className="block text-[var(--title-sm)] font-semibold leading-[1.4] text-[var(--ink)]">
           Name <span className="text-[var(--destructive)]">*</span>
@@ -178,7 +243,7 @@ export default function TestRunForm({ projectId, folders, testCases, testSuites 
           onChange={(e) => setDescription(e.target.value)}
           placeholder="Optional description…"
           rows={3}
-          className="w-full rounded-lg border border-input bg-transparent px-3 py-2 text-sm shadow-xs outline-none placeholder:text-muted-foreground focus:border-ring focus:ring-3 focus:ring-ring/20 dark:bg-input/30 resize-none"
+          className="w-full resize-none rounded-[var(--rounded-md)] border border-[var(--border)] bg-transparent px-3 py-2 text-sm text-[var(--ink)] outline-none placeholder:text-[var(--muted-foreground)] focus:border-[var(--accent)] focus:ring-2 focus:ring-[var(--accent)]/30"
           data-testid="test-run-form-description"
         />
       </div>
@@ -215,7 +280,10 @@ export default function TestRunForm({ projectId, folders, testCases, testSuites 
               name="executionMode"
               value="manual"
               checked={executionMode === 'manual'}
-              onChange={() => setExecutionMode('manual')}
+              onChange={() => {
+                setExecutionMode('manual');
+                setAutomationStep(1);
+              }}
             />
             Manual
           </label>
@@ -232,6 +300,7 @@ export default function TestRunForm({ projectId, folders, testCases, testSuites 
         </div>
       </div>
 
+      {executionMode === 'manual' && (
       <div className="space-y-1">
         <label className="block text-[var(--title-sm)] font-semibold leading-[1.4] text-[var(--ink)]">
           Scope
@@ -259,6 +328,7 @@ export default function TestRunForm({ projectId, folders, testCases, testSuites 
           </label>
         </div>
       </div>
+      )}
 
       {executionMode === 'automated' && (
         <>
@@ -421,8 +491,48 @@ export default function TestRunForm({ projectId, folders, testCases, testSuites 
           )}
         </>
       )}
+        </>
+      )}
 
-      {scopeType === 'explicit' && (
+      {executionMode === 'automated' && automationStep === 2 && (
+        <div className="flex flex-col gap-5">
+          <div>
+            <h2 className="text-[var(--display-sm)] font-normal text-[var(--ink)]">Choose test cases</h2>
+            <p className="mt-1 text-[var(--body-sm)] text-[var(--muted)]">
+              Select individual cases from {selectedSuite?.name ?? 'the test suite'}, or include the full suite.
+            </p>
+          </div>
+          <div className="space-y-1">
+            <label className="block text-[var(--title-sm)] font-semibold leading-[1.4] text-[var(--ink)]">
+              Scope
+            </label>
+            <div className="flex items-center gap-4 rounded-lg border border-input bg-transparent px-3 py-2 text-sm">
+              <label className="inline-flex items-center gap-2 text-[var(--foreground)]">
+                <input
+                  type="radio"
+                  name="scopeType"
+                  value="explicit"
+                  checked={scopeType === 'explicit'}
+                  onChange={() => setScopeType('explicit')}
+                />
+                Selected test cases
+              </label>
+              <label className="inline-flex items-center gap-2 text-[var(--foreground)]">
+                <input
+                  type="radio"
+                  name="scopeType"
+                  value="full"
+                  checked={scopeType === 'full'}
+                  onChange={() => setScopeType('full')}
+                />
+                Full suite ({suiteTestCases.length})
+              </label>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {scopeType === 'explicit' && (executionMode === 'manual' || automationStep === 2) && (
         <div className="space-y-1">
           <label className="block text-[var(--title-sm)] font-semibold leading-[1.4] text-[var(--ink)]">
             Test Cases <span className="text-[var(--destructive)]">*</span>
@@ -440,24 +550,51 @@ export default function TestRunForm({ projectId, folders, testCases, testSuites 
         <p className="text-sm text-[var(--destructive)]">{error}</p>
       )}
 
-      {submitBlockedReason && (
+      {currentBlockedReason && (
         <p
           className="text-[var(--body-sm)] text-[var(--muted-foreground)]"
           data-testid="test-run-form-blocked-reason"
         >
-          {submitBlockedReason}
+          {currentBlockedReason}
         </p>
       )}
 
-      <div className="flex gap-3 pt-2">
+      <div className="flex flex-wrap gap-3 pt-2">
+        {executionMode === 'automated' && automationStep === 1 ? (
+          <Button
+            type="button"
+            variant="cta"
+            onClick={continueToSelection}
+            disabled={detailsBlockedReason !== null}
+            title={detailsBlockedReason ?? undefined}
+            data-testid="test-run-form-next"
+          >
+            Continue to test cases
+          </Button>
+        ) : (
         <Button
           type="submit"
-          disabled={saving || submitBlockedReason !== null}
-          title={submitBlockedReason ?? undefined}
+          variant="cta"
+          disabled={saving || currentBlockedReason !== null}
+          title={currentBlockedReason ?? undefined}
           data-testid="test-run-form-submit"
         >
           {saving ? 'Creating…' : 'Create Test Run'}
         </Button>
+        )}
+        {executionMode === 'automated' && automationStep === 2 && (
+          <Button
+            type="button"
+            variant="outline"
+            onClick={() => {
+              setError(null);
+              setAutomationStep(1);
+            }}
+            data-testid="test-run-form-back"
+          >
+            Back
+          </Button>
+        )}
         <Button
           type="button"
           variant="outline"

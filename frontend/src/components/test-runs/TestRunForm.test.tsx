@@ -26,7 +26,7 @@ vi.mock('@/lib/api/test-suite-plans', () => ({
 
 vi.mock('@/components/test-runs/TestCaseSelector', () => ({
   default: ({ onChange }: any) => (
-    <button data-testid="selector-add" onClick={() => onChange([101, 102])}>select test cases</button>
+    <button type="button" data-testid="selector-add" onClick={() => onChange([101, 102])}>select test cases</button>
   ),
 }));
 
@@ -35,7 +35,7 @@ vi.mock('@/components/ui/Select', () => ({
   SelectTrigger: ({ children }: any) => <div>{children}</div>,
   SelectValue: ({ placeholder }: any) => <span>{placeholder}</span>,
   SelectContent: ({ children }: any) => <div>{children}</div>,
-  SelectItem: ({ value, children }: any) => <button onClick={() => {}} data-value={value}>{children}</button>,
+  SelectItem: ({ value, children }: any) => <button type="button" onClick={() => {}} data-value={value}>{children}</button>,
 }));
 
 beforeEach(() => {
@@ -90,7 +90,6 @@ describe('TestRunForm', () => {
     fireEvent.change(screen.getByTestId('test-run-form-name'), { target: { value: 'Auto Run' } });
     fireEvent.click(screen.getByDisplayValue('automated'));
     fireEvent.click(screen.getByDisplayValue('bamboo'));
-    fireEvent.click(screen.getByDisplayValue('full'));
     expect(await screen.findByText('Bamboo Plan URL:')).toBeTruthy();
     expect(screen.getByText('Bamboo Build URL:')).toBeTruthy();
   });
@@ -107,12 +106,13 @@ describe('TestRunForm', () => {
     render(<TestRunForm {...baseProps} />);
     fireEvent.change(screen.getByTestId('test-run-form-name'), { target: { value: 'Auto Run' } });
     fireEvent.click(screen.getByDisplayValue('automated'));
-    fireEvent.click(screen.getByDisplayValue('full'));
 
     expect(await screen.findByDisplayValue('master')).toBeTruthy();
     await waitFor(() =>
-      expect((screen.getByTestId('test-run-form-submit') as HTMLButtonElement).disabled).toBe(false),
+      expect((screen.getByTestId('test-run-form-next') as HTMLButtonElement).disabled).toBe(false),
     );
+    fireEvent.click(screen.getByTestId('test-run-form-next'));
+    fireEvent.click(screen.getByDisplayValue('full'));
     fireEvent.click(screen.getByTestId('test-run-form-submit'));
 
     await waitFor(() => expect(mockCreate).toHaveBeenCalled());
@@ -140,7 +140,7 @@ describe('TestRunForm', () => {
 
     const reason = await screen.findByTestId('test-run-form-blocked-reason');
     expect(reason.textContent).toContain('no GitHub workflow configured');
-    expect((screen.getByTestId('test-run-form-submit') as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByTestId('test-run-form-next') as HTMLButtonElement).disabled).toBe(true);
   });
 
   it('explains why submit is blocked when the suite has no bamboo plan', async () => {
@@ -153,19 +153,41 @@ describe('TestRunForm', () => {
 
     const reason = await screen.findByTestId('test-run-form-blocked-reason');
     expect(reason.textContent).toContain('no Bamboo plan configured');
-    expect((screen.getByTestId('test-run-form-submit') as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByTestId('test-run-form-next') as HTMLButtonElement).disabled).toBe(true);
   });
 
-  it('enables submit once a workflow is available in automated github mode', async () => {
+  it('moves automated runs from details to test-case selection', async () => {
     render(<TestRunForm {...baseProps} />);
     fireEvent.change(screen.getByTestId('test-run-form-name'), { target: { value: 'Auto Run' } });
-    fireEvent.click(screen.getByTestId('selector-add'));
     fireEvent.click(screen.getByDisplayValue('automated'));
 
     await waitFor(() =>
-      expect((screen.getByTestId('test-run-form-submit') as HTMLButtonElement).disabled).toBe(false),
+      expect((screen.getByTestId('test-run-form-next') as HTMLButtonElement).disabled).toBe(false),
     );
+    expect(screen.queryByTestId('selector-add')).toBeNull();
     expect(screen.queryByTestId('test-run-form-blocked-reason')).toBeNull();
+
+    fireEvent.click(screen.getByTestId('test-run-form-next'));
+
+    expect(screen.getByText('Choose test cases')).toBeTruthy();
+    expect(screen.getByTestId('selector-add')).toBeTruthy();
+    expect((screen.getByTestId('test-run-form-submit') as HTMLButtonElement).disabled).toBe(true);
+
+    fireEvent.click(screen.getByTestId('selector-add'));
+    expect((screen.getByTestId('test-run-form-submit') as HTMLButtonElement).disabled).toBe(false);
+  });
+
+  it('returns to automated details without losing entered values', async () => {
+    render(<TestRunForm {...baseProps} />);
+    fireEvent.change(screen.getByTestId('test-run-form-name'), { target: { value: 'Preserved run' } });
+    fireEvent.click(screen.getByDisplayValue('automated'));
+    await waitFor(() =>
+      expect((screen.getByTestId('test-run-form-next') as HTMLButtonElement).disabled).toBe(false),
+    );
+    fireEvent.click(screen.getByTestId('test-run-form-next'));
+    fireEvent.click(screen.getByTestId('test-run-form-back'));
+
+    expect((screen.getByTestId('test-run-form-name') as HTMLInputElement).value).toBe('Preserved run');
   });
 
   it('shows API error when create fails', async () => {

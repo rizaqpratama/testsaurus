@@ -50,7 +50,7 @@ export default function NewTestRunPage() {
       <div className="mb-6">
         <h1 className="text-xl font-semibold text-[var(--foreground)]">New Test Run</h1>
         <p className="text-sm text-[var(--muted-foreground)] mt-0.5">
-          Select the test cases you want to include in this execution cycle.
+          Configure the run, connect automation when needed, and choose its test-case scope.
         </p>
       </div>
       <TestRunForm projectId={pid} folders={folders} testCases={testCases} testSuites={testSuites} />
