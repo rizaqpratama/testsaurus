@@ -25,6 +25,12 @@ server {
 
     client_max_body_size 50M;
 
+    # Issue #98: the API serves no source map of its own, but Swagger UI ships
+    # vendor `.map` files. Blocked here so the rule is the same on every vhost.
+    location ~ \.map$ {
+        return 404;
+    }
+
     location / {
         proxy_pass http://localhost:3001;
         proxy_http_version 1.1;

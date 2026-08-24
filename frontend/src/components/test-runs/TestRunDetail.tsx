@@ -33,7 +33,6 @@ import { isAutomatedRunInFlight, useAutomatedRunPolling } from './useAutomatedRu
 import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 
-const BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001/api/v1';
 
 // Sentinel for the assignee filter: '' means "any", this means "nobody".
 const UNASSIGNED_FILTER = '__unassigned__';
@@ -317,10 +316,13 @@ function DocStringBlock({
 
 // ─── Artifact row ─────────────────────────────────────────────────────────────
 
-const TEXT_MIME_TYPES = new Set(['text/plain', 'text/csv', 'application/json', 'text/xml', 'application/xml', 'text/html']);
+const TEXT_MIME_TYPES = new Set(['text/plain', 'text/csv', 'application/json', 'text/xml', 'application/xml']);
 
 function ArtifactRow({ artifact, onDelete }: { artifact: TestRunArtifact; onDelete: (id: number) => void }) {
-  const url = `${BASE_URL.replace('/api/v1', '')}/uploads/${artifact.storedName}`;
+  // Issue #96: the same-origin proxy route, not the API directly. The API now
+  // requires a bearer token and project membership, and neither can ride along on
+  // an <img src> or an <a download>; the proxy adds them from the session cookie.
+  const url = `/api/artifacts/${artifact.storedName}`;
   const [lightbox, setLightbox] = useState(false);
   const [textViewer, setTextViewer] = useState(false);
   const [textContent, setTextContent] = useState<string | null>(null);
@@ -545,11 +547,11 @@ export function ItemRow({ runId, item, onUpdate, onDelete, embeddedMap, defaultE
   const [expanded, setExpanded] = useState(defaultExpanded);
   const [uploading, setUploading] = useState(false);
   const [uploadingStepIdx, setUploadingStepIdx] = useState<number | null>(null);
+  const [uploadError, setUploadError] = useState<string | null>(null);
   const [dragOver, setDragOver] = useState(false);
   const [attachmentsOpen, setAttachmentsOpen] = useState(true);
   const [dragOverStepIdx, setDragOverStepIdx] = useState<number | null>(null);
   const [jiraModalOpen, setJiraModalOpen] = useState(false);
-  const [uploadError, setUploadError] = useState<string | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const stepFileRefs = useRef<Record<number, HTMLInputElement | null>>({});
 
@@ -1242,6 +1244,9 @@ const handleStatusChange = async (status: ExecutionStatus) => {
                 {uploading ? 'Uploading…' : '+ Upload'}
               </Button>
             </div>
+            {uploadError && (
+              <p className="text-xs text-[var(--destructive)]">{uploadError}</p>
+            )}
             {attachmentsOpen && (
               <>
                 {/* Drag-and-drop zone */}

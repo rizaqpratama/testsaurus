@@ -94,6 +94,7 @@ beforeEach(() => {
   mockGetExecution.mockResolvedValue({ data: makeExecution() });
   mockListEmbedded.mockResolvedValue({ data: [] });
   mockGetProjectMembers.mockResolvedValue({ data: [] });
+  mockUploadArtifact.mockResolvedValue({ data: { id: 900, originalName: 'photo.png', storedName: 'uuid.png', mimeType: 'image/png', size: 4, stepIndex: null } });
 });
 
 afterEach(cleanup);
@@ -713,5 +714,47 @@ describe('TestRunDetail', () => {
     fireEvent.click(screen.getByText('Sync All'));
     fireEvent.click(await screen.findByText('cancel'));
     expect(mockSyncSnapshots).not.toHaveBeenCalled();
+  });
+
+  it('rejects an .html artifact upload without calling the API, and shows an inline error', async () => {
+    const { container } = render(<TestRunDetail run={makeRun()} />);
+    fireEvent.click(screen.getByTitle('Upload artifact'));
+    const fileInput = container.querySelector('input[type="file"]') as HTMLInputElement;
+    const file = new File(['<script>alert(1)</script>'], 'poc.html', { type: 'text/html' });
+
+    fireEvent.change(fileInput, { target: { files: [file] } });
+
+    expect(mockUploadArtifact).not.toHaveBeenCalled();
+    expect((await screen.findByTestId('upload-error')).textContent).toMatch(/not allowed/i);
+  });
+
+  // Issue #96: the API now requires a bearer token and project membership for
+  // artifacts, and neither can travel on an <img src> or an <a download>. The
+  // same-origin proxy route carries the session cookie instead, so these must
+  // never point straight at the API again.
+  it('points artifact links at the same-origin proxy, not the API', async () => {
+    const run = makeRun() as any;
+    run.items[0].artifacts = [
+      { id: 1, originalName: 'screenshot.png', storedName: 'artifacts/abc-123.png', mimeType: 'image/png', size: 2048, stepIndex: null },
+    ];
+
+    const { container } = render(<TestRunDetail run={run} />);
+    fireEvent.click(screen.getByTitle('Upload artifact')); // expands the item
+
+    const img = await waitFor(() =>
+      container.querySelector('img[alt="screenshot.png"]') as HTMLImageElement,
+    );
+    expect(img.getAttribute('src')).toBe('/api/artifacts/artifacts/abc-123.png');
+  });
+
+  it('uploads an allowed .png artifact', async () => {
+    const { container } = render(<TestRunDetail run={makeRun()} />);
+    fireEvent.click(screen.getByTitle('Upload artifact'));
+    const fileInput = container.querySelector('input[type="file"]') as HTMLInputElement;
+    const file = new File(['fake'], 'photo.png', { type: 'image/png' });
+
+    fireEvent.change(fileInput, { target: { files: [file] } });
+
+    await waitFor(() => expect(mockUploadArtifact).toHaveBeenCalledWith(10, file, undefined));
   });
 });

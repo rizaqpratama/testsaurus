@@ -41,7 +41,7 @@ import { TestRunExecution } from './test-run-execution.entity';
 import { parseStepsWithTables, extractRawContent, countExpandedScenarios } from '../common/gherkin.utils';
 import { XMLParser } from 'fast-xml-parser';
 import { ExecutionStatus, TestRunExecutionTrigger } from '@testsaurus/shared';
-import { canonicalArtifactMimeType } from './artifact-file-types';
+import { assertAllowedArtifactUpload, canonicalArtifactMimeType } from './artifact-file-types';
 
 type NormalizedIngestResult = {
   testCaseId?: number;
@@ -2572,6 +2572,7 @@ export class TestRunsService {
     key: string,
     stepIndex: number | null = null,
   ): Promise<TestRunArtifact> {
+    assertAllowedArtifactUpload(file);
     const item = await this.itemRepo.findOne({ where: { id: itemId } });
     if (!item) throw new NotFoundException(`Test run item #${itemId} not found`);
 
