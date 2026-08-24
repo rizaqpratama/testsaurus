@@ -2,10 +2,11 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, waitFor, cleanup } from '@testing-library/react';
 import TestRunDetail from './TestRunDetail';
 
-const { mockAddItems, mockUpdate, mockUpdateItem, mockRemoveItem, mockSyncSnapshots, mockRunNewBambooBuild, mockRerunBambooBuild, mockListEmbedded, mockGetProjectMembers, mockPush, mockGet, mockListExecutions, mockGetExecution, mockStartExecution, mockDispatchGithub, mockRerunGithub, navState } = vi.hoisted(() => ({
+const { mockAddItems, mockUpdate, mockUpdateItem, mockUploadArtifact, mockRemoveItem, mockSyncSnapshots, mockRunNewBambooBuild, mockRerunBambooBuild, mockListEmbedded, mockGetProjectMembers, mockPush, mockGet, mockListExecutions, mockGetExecution, mockStartExecution, mockDispatchGithub, mockRerunGithub, navState } = vi.hoisted(() => ({
   mockAddItems: vi.fn(),
   mockUpdate: vi.fn(),
   mockUpdateItem: vi.fn(),
+  mockUploadArtifact: vi.fn(),
   mockRemoveItem: vi.fn(),
   mockSyncSnapshots: vi.fn(),
   mockRunNewBambooBuild: vi.fn(),
@@ -27,6 +28,7 @@ vi.mock('@/lib/api/test-runs', () => ({
     addItems: mockAddItems,
     update: mockUpdate,
     updateItem: mockUpdateItem,
+    uploadArtifact: mockUploadArtifact,
     removeItem: mockRemoveItem,
     syncSnapshots: mockSyncSnapshots,
     runNewBambooBuild: mockRunNewBambooBuild,
@@ -140,6 +142,66 @@ function makeMixedRun() {
   } as any;
 }
 
+describe('TestRunDetail attachment type guard', () => {
+  function attach(file: File) {
+    fireEvent.click(screen.getByTestId('expand-item-10'));
+    const dropzone = screen.getByText(/Drop files here to attach/i).closest('div')!;
+    fireEvent.drop(dropzone, { dataTransfer: { files: [file] } });
+  }
+
+  it('refuses a disallowed extension without calling the API', async () => {
+    mockUploadArtifact.mockResolvedValue({ data: { id: 1 } });
+    render(<TestRunDetail run={makeRun()} />);
+
+    attach(new File(['<script>alert(1)</script>'], 'evil.html', { type: 'text/html' }));
+
+    await waitFor(() => expect(screen.getByTestId('upload-error')).toBeTruthy());
+    expect(screen.getByTestId('upload-error').textContent).toMatch(/not allowed/i);
+    expect(mockUploadArtifact).not.toHaveBeenCalled();
+  });
+
+  it('refuses an svg, which looks like an image but is not', async () => {
+    render(<TestRunDetail run={makeRun()} />);
+
+    attach(new File(['<svg/>'], 'logo.svg', { type: 'image/svg+xml' }));
+
+    await waitFor(() => expect(screen.getByTestId('upload-error')).toBeTruthy());
+    expect(mockUploadArtifact).not.toHaveBeenCalled();
+  });
+
+  it('refuses a file past the size cap', async () => {
+    render(<TestRunDetail run={makeRun()} />);
+
+    const big = new File(['x'], 'huge.png', { type: 'image/png' });
+    Object.defineProperty(big, 'size', { value: 26 * 1024 * 1024 });
+    attach(big);
+
+    await waitFor(() => expect(screen.getByTestId('upload-error')).toBeTruthy());
+    expect(screen.getByTestId('upload-error').textContent).toMatch(/limit/i);
+    expect(mockUploadArtifact).not.toHaveBeenCalled();
+  });
+
+  it('uploads an allowed type', async () => {
+    mockUploadArtifact.mockResolvedValue({ data: { id: 99, originalName: 'shot.png', mimeType: 'image/png', size: 10, storedName: 'x.png' } });
+    render(<TestRunDetail run={makeRun()} />);
+
+    attach(new File(['x'], 'shot.png', { type: 'image/png' }));
+
+    await waitFor(() => expect(mockUploadArtifact).toHaveBeenCalled());
+    expect(screen.queryByTestId('upload-error')).toBeNull();
+  });
+
+  it('surfaces a server-side rejection instead of failing silently', async () => {
+    mockUploadArtifact.mockRejectedValue(new Error('File type ".exe" is not allowed for test run attachments'));
+    render(<TestRunDetail run={makeRun()} />);
+
+    attach(new File(['x'], 'shot.png', { type: 'image/png' }));
+
+    await waitFor(() => expect(screen.getByTestId('upload-error')).toBeTruthy());
+    expect(screen.getByTestId('upload-error').textContent).toMatch(/not allowed/i);
+  });
+});
+
 describe('TestRunDetail automated result locking', () => {
   function makeAutomatedRun() {
     return { ...makeRun(), executionMode: 'automated' } as any;
@@ -160,12 +222,16 @@ describe('TestRunDetail automated result locking', () => {
   it('disables the per-step pass/fail/skip buttons on an automated run', () => {
     render(<TestRunDetail run={makeAutomatedRun()} />);
 
-    fireEvent.click(screen.getByText('Login'));
-    const passButtons = screen.getAllByTitle(/reported by the automation pipeline/i);
-    expect(passButtons.length).toBeGreaterThan(0);
-    passButtons.forEach((btn) => expect((btn as HTMLButtonElement).disabled).toBe(true));
+    fireEvent.click(screen.getByTestId('expand-item-10'));
+    // The status dropdown carries the same title, so exclude it — this asserts
+    // on the per-step ✓/✗/→ buttons specifically.
+    const stepButtons = screen
+      .getAllByTitle(/reported by the automation pipeline/i)
+      .filter((el) => el.getAttribute('data-testid') !== 'item-status-10');
+    expect(stepButtons.length).toBeGreaterThan(0);
+    stepButtons.forEach((btn) => expect((btn as HTMLButtonElement).disabled).toBe(true));
 
-    fireEvent.click(passButtons[0]);
+    fireEvent.click(stepButtons[0]);
     expect(mockUpdateItem).not.toHaveBeenCalled();
   });
 
@@ -175,6 +241,17 @@ describe('TestRunDetail automated result locking', () => {
     expect(screen.queryByTestId('results-locked-notice')).toBeNull();
     const statusTrigger = screen.getByTestId('item-status-10') as HTMLButtonElement;
     expect(statusTrigger.disabled).toBe(false);
+  });
+
+  it('keeps the run status editable for manual runs and read-only for automated runs', () => {
+    const { unmount } = render(<TestRunDetail run={makeRun()} />);
+    expect((screen.getByTestId('run-status') as HTMLButtonElement).disabled).toBe(false);
+
+    unmount();
+    render(<TestRunDetail run={makeAutomatedRun()} />);
+    const automatedStatus = screen.getByTestId('run-status') as HTMLButtonElement;
+    expect(automatedStatus.disabled).toBe(true);
+    expect(automatedStatus.title).toMatch(/reported by the automation pipeline/i);
   });
 });
 

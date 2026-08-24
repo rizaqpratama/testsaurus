@@ -275,7 +275,7 @@ export interface TestRunItem {
   updatedAt: string | Date;
 }
 
-export interface TestRun {
+interface TestRunBase {
   id: number;
   name: string;
   description: string | null;
@@ -289,7 +289,6 @@ export interface TestRun {
   bambooBuild?: TestRunBambooBuild | null;
   currentExecutionId?: number | null;
   currentExecution?: TestRunExecution | null;
-  executionMode?: 'manual' | 'automated';
   scope?: 'full' | 'subset';
   scopeFilter?: Record<string, unknown> | null;
   branch?: string | null;
@@ -304,6 +303,16 @@ export interface TestRun {
   createdAt: string | Date;
   updatedAt: string | Date;
 }
+
+export interface ManualTestRun extends TestRunBase {
+  executionMode: 'manual';
+}
+
+export interface AutomatedTestRun extends TestRunBase {
+  executionMode: 'automated';
+}
+
+export type TestRun = ManualTestRun | AutomatedTestRun;
 
 export interface ProjectStats {
   testCases: {
@@ -705,3 +714,31 @@ export interface CucumberMigrationState {
   skipMode?: CucumberSkipMode | null;
   skipReason?: string | null;
 }
+
+// ─── Test run attachments ─────────────────────────────────────────────────────
+
+/**
+ * Extensions accepted as test run attachments. Lives here so the picker, the
+ * client-side check and the server-side guard cannot drift apart — a UI that
+ * offers a type the API rejects is its own kind of bug.
+ *
+ * `.svg` and `.html` are deliberately absent: both are documents that can carry
+ * script and execute when opened directly from the file-serving origin.
+ */
+export const TEST_RUN_ATTACHMENT_EXTENSIONS = [
+  '.csv',
+  '.gif',
+  '.jpeg',
+  '.jpg',
+  '.json',
+  '.log',
+  '.pdf',
+  '.png',
+  '.txt',
+  '.webp',
+  '.xml',
+  '.zip',
+] as const;
+
+/** Per-file cap for a manually attached artifact. */
+export const MAX_TEST_RUN_ATTACHMENT_BYTES = 25 * 1024 * 1024;

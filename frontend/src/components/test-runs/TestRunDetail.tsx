@@ -10,6 +10,7 @@ import {
   MoreHorizontal,
 } from 'lucide-react';
 import type { TestRun, TestRunItem, TestRunArtifact, TestRunExecution, ExecutionStatus, TestRunStatus, StepStatus, StepExecutionStatus, Folder, SnapshotStep } from '@/types';
+import { TEST_RUN_ATTACHMENT_EXTENSIONS, MAX_TEST_RUN_ATTACHMENT_BYTES } from '@testsaurus/shared';
 import { testRunsApi } from '@/lib/api/test-runs';
 import { testCasesApi } from '@/lib/api/test-cases';
 import { usersApi } from '@/lib/api/users';
@@ -17,26 +18,22 @@ import type { ProjectMember } from '@/lib/api/users';
 import { parseSteps, parseStepsWithTables, colorizeStep, compileScenarioOutline, expandEmbeddedCalls, summarizeItemsExpanded, itemStatusSet } from '@/lib/gherkin';
 import type { ExpandedStep } from '@/lib/gherkin';
 import Button from '@/components/ui/Button';
-import Spinner from '@/components/ui/Spinner';
 import ConfirmDialog from '@/components/ui/ConfirmDialog';
 import JiraCommentModal from './JiraCommentModal';
 import AddTestCasesModal from './AddTestCasesModal';
 import ExecutionHistoryPanel from './ExecutionHistoryPanel';
+import {
+  AutomatedBuildStatus,
+  AutomatedResultsNotice,
+  AutomatedRunActions,
+  ManualRunActions,
+} from './TestRunModeSections';
+import { getTestRunCapabilities, getTestRunIntegrationProvider } from './test-run-mode';
+import { isAutomatedRunInFlight, useAutomatedRunPolling } from './useAutomatedRunPolling';
 import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 
 const BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001/api/v1';
-
-// Statuses that mean CI still owes us results, so the page keeps polling.
-const IN_FLIGHT_STATUSES = new Set<string>(['pending', 'running', 'ingesting']);
-const POLL_INTERVAL_MS = 10_000;
-
-// The build banner comes and goes as you switch execution tabs. Its slot is
-// always rendered for automated runs and reserves exactly one banner's height,
-// so the content below it stays put instead of jumping.
-const BUILD_BANNER_BOX =
-  'flex flex-wrap items-center gap-2 rounded-[var(--rounded-md)] border border-[var(--hairline)] bg-[var(--canvas-soft)] px-3 py-2 text-[var(--body-sm)] text-[var(--body)]';
-const BUILD_BANNER_SLOT = 'min-h-[2.375rem]';
 
 // Sentinel for the assignee filter: '' means "any", this means "nobody".
 const UNASSIGNED_FILTER = '__unassigned__';
@@ -93,15 +90,6 @@ const RUN_STATUS_OPTIONS: { value: TestRunStatus; label: string }[] = [
 
 function runStatusLabel(status: TestRunStatus): string {
   return RUN_STATUS_OPTIONS.find((opt) => opt.value === status)?.label ?? status;
-}
-
-function getIntegrationProvider(run: TestRun): 'github' | 'bamboo' | null {
-  if (run.executionMode !== 'automated') return null;
-  if (run.testSuiteBambooPlanId || run.testSuiteBambooPlan) return 'bamboo';
-  if (run.testSuiteWorkflowId || run.testSuiteWorkflow) return 'github';
-  const provider = (run.scopeFilter as { integrationProvider?: unknown } | null | undefined)?.integrationProvider;
-  if (provider === 'bamboo' || provider === 'github') return provider;
-  return 'github';
 }
 
 function StatusDropdown<T extends string>({
@@ -179,6 +167,27 @@ function StatusDropdown<T extends string>({
       )}
     </div>
   );
+}
+
+/** `accept` attribute for the file pickers — same list the API enforces. */
+const ATTACHMENT_ACCEPT = TEST_RUN_ATTACHMENT_EXTENSIONS.join(',');
+const ATTACHMENT_MAX_MB = Math.floor(MAX_TEST_RUN_ATTACHMENT_BYTES / 1024 / 1024);
+
+/**
+ * Mirror of the server-side allowlist so a rejected file is caught before it is
+ * uploaded. The API check is the one that counts; this only saves a round trip
+ * and gives a clearer message.
+ */
+function attachmentRejectionReason(file: File): string | null {
+  const dot = file.name.lastIndexOf('.');
+  const ext = dot === -1 ? '' : file.name.slice(dot).toLowerCase();
+  if (!ext || !(TEST_RUN_ATTACHMENT_EXTENSIONS as readonly string[]).includes(ext)) {
+    return `${ext || 'That file type'} is not allowed. Accepted: ${TEST_RUN_ATTACHMENT_EXTENSIONS.join(', ')}`;
+  }
+  if (file.size > MAX_TEST_RUN_ATTACHMENT_BYTES) {
+    return `${file.name} is larger than the ${ATTACHMENT_MAX_MB}MB limit`;
+  }
+  return null;
 }
 
 const LOCKED_RESULT_HINT = 'Results are reported by the automation pipeline and cannot be edited manually';
@@ -540,6 +549,7 @@ export function ItemRow({ runId, item, onUpdate, onDelete, embeddedMap, defaultE
   const [attachmentsOpen, setAttachmentsOpen] = useState(true);
   const [dragOverStepIdx, setDragOverStepIdx] = useState<number | null>(null);
   const [jiraModalOpen, setJiraModalOpen] = useState(false);
+  const [uploadError, setUploadError] = useState<string | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const stepFileRefs = useRef<Record<number, HTMLInputElement | null>>({});
 
@@ -798,12 +808,24 @@ const handleStatusChange = async (status: ExecutionStatus) => {
   }, [item.id, item.notes, onUpdate, runId]);
 
   const doUpload = async (file: File, stepIndex?: number) => {
+    const rejection = attachmentRejectionReason(file);
+    if (rejection) {
+      setUploadError(rejection);
+      setExpanded(true);
+      return;
+    }
+    setUploadError(null);
     if (stepIndex !== undefined) setUploadingStepIdx(stepIndex);
     else setUploading(true);
     try {
       const res = await testRunsApi.uploadArtifact(item.id, file, stepIndex);
       onUpdate(item.id, { itemPatch: { artifacts: [...item.artifacts, res.data] } });
-    } catch {}
+    } catch (err) {
+      // A silent failure here reads as "nothing happened" — say what went wrong.
+      const message = err instanceof Error && err.message ? err.message : 'Upload failed. Please try again.';
+      setUploadError(message);
+      setExpanded(true);
+    }
     if (stepIndex !== undefined) setUploadingStepIdx(null);
     else setUploading(false);
   };
@@ -885,6 +907,7 @@ const handleStatusChange = async (status: ExecutionStatus) => {
                 </button>
                 <input
                   type="file"
+                  accept={ATTACHMENT_ACCEPT}
                   className="hidden"
                   ref={(el) => { stepFileRefs.current[globalIdx] = el; }}
                   onChange={handleStepFileChange(globalIdx)}
@@ -910,7 +933,14 @@ const handleStatusChange = async (status: ExecutionStatus) => {
     <div className="border border-[var(--border)] rounded-lg overflow-visible">
       {/* Collapsed row */}
       <div className="flex items-center gap-3 px-3 py-2 bg-[var(--card)]">
-        <button type="button" onClick={() => setExpanded((v) => !v)} className="text-[var(--muted-foreground)] hover:text-[var(--foreground)] shrink-0">
+        <button
+          type="button"
+          onClick={() => setExpanded((v) => !v)}
+          aria-expanded={expanded}
+          aria-label={expanded ? `Collapse ${displayTitle}` : `Expand ${displayTitle}`}
+          data-testid={`expand-item-${item.id}`}
+          className="text-[var(--muted-foreground)] hover:text-[var(--foreground)] shrink-0"
+        >
           <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={`transition-transform ${expanded ? 'rotate-90' : ''}`}>
             <polyline points="9 18 15 12 9 6" />
           </svg>
@@ -1003,7 +1033,7 @@ const handleStatusChange = async (status: ExecutionStatus) => {
             </svg>
           </button>
         )}
-        <input ref={fileRef} type="file" className="hidden" onChange={handleItemFileChange} />
+        <input ref={fileRef} type="file" accept={ATTACHMENT_ACCEPT} className="hidden" onChange={handleItemFileChange} />
       </div>
 
       {jiraModalOpen && (
@@ -1222,7 +1252,19 @@ const handleStatusChange = async (status: ExecutionStatus) => {
                   className={`rounded border-2 border-dashed px-3 py-4 text-center text-xs transition-colors ${dragOver ? 'border-[var(--ring)] bg-[var(--surface-300)] text-[var(--foreground)]' : 'border-[var(--border)] text-[var(--muted-foreground)]'}`}
                 >
                   Drop files here to attach to this execution
+                  <span className="block mt-1 text-[var(--muted-foreground)]">
+                    {TEST_RUN_ATTACHMENT_EXTENSIONS.join(', ')} · up to {ATTACHMENT_MAX_MB}MB
+                  </span>
                 </div>
+                {uploadError && (
+                  <p
+                    className="mt-1 rounded border border-[var(--destructive)]/40 bg-[var(--destructive)]/10 px-2 py-1 text-xs text-[var(--destructive)]"
+                    data-testid="upload-error"
+                    role="alert"
+                  >
+                    {uploadError}
+                  </p>
+                )}
                 {itemArtifacts.length > 0 && (
                   <div className="space-y-1 mt-1">
                     {itemArtifacts.map((a) => <ArtifactRow key={a.id} artifact={a} onDelete={handleDeleteArtifact} />)}
@@ -1244,9 +1286,8 @@ export default function TestRunDetail({ run: initialRun }: { run: TestRun }) {
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const [run, setRun] = useState<TestRun>(initialRun);
-  // Automated runs get their results from the CI callback — every execution,
-  // current or historical — so the per-item result controls are read-only.
-  const resultsLocked = run.executionMode === 'automated';
+  const capabilities = getTestRunCapabilities(run);
+  const resultsLocked = !capabilities.canEditResults;
   const [selectedExec, setSelectedExec] = useState<TestRunExecution | null>(initialRun.currentExecution ?? null);
   const [historyRefresh, setHistoryRefresh] = useState(0);
   const [startingExecution, setStartingExecution] = useState(false);
@@ -1353,35 +1394,23 @@ export default function TestRunDetail({ run: initialRun }: { run: TestRun }) {
     updateBuildParam(execution.id === run.currentExecutionId ? null : execution.executionIndex);
   };
 
-  // While an automated build is in flight, re-read the run so the newly opened
-  // execution tab and its status land without a manual reload. Paused while an
-  // older build is on screen so polling never yanks the view back to current.
-  useEffect(() => {
-    if (run.executionMode !== 'automated') return;
-    if (!isCurrentSelected) return;
-    // The execution row is the source of truth: run.status is a denormalized
-    // mirror that can lag behind (it sits at 'created' while the build is
-    // already 'pending'), so gating on it would never start the poll.
-    if (!IN_FLIGHT_STATUSES.has(selectedExec?.status ?? run.status)) return;
+  const pollAutomatedRun = useCallback(async () => {
+    try {
+      const res = await testRunsApi.get(run.id);
+      setRun(res.data);
+      setSelectedExec(res.data.currentExecution ?? null);
+      setHistoryRefresh((n) => n + 1);
+    } catch {
+      // Transient failures are retried on the next polling interval.
+    }
+  }, [run.id]);
 
-    let cancelled = false;
-    const timer = setInterval(async () => {
-      try {
-        const res = await testRunsApi.get(run.id);
-        if (cancelled) return;
-        setRun(res.data);
-        setSelectedExec(res.data.currentExecution ?? null);
-        setHistoryRefresh((n) => n + 1);
-      } catch {
-        // transient; the next tick retries
-      }
-    }, POLL_INTERVAL_MS);
-
-    return () => {
-      cancelled = true;
-      clearInterval(timer);
-    };
-  }, [run.id, run.status, run.executionMode, isCurrentSelected, selectedExec?.status]);
+  useAutomatedRunPolling({
+    enabled: capabilities.canTriggerBuild,
+    status: selectedExec?.status ?? run.status,
+    isCurrentSelected,
+    onPoll: pollAutomatedRun,
+  });
 
   const applyNewCurrentRun = (nextRun: TestRun) => {
     setRun(nextRun);
@@ -1594,7 +1623,6 @@ export default function TestRunDetail({ run: initialRun }: { run: TestRun }) {
   // Prefer the execution's own status over the run's denormalized copy, which
   // lags behind for automated builds.
   const effectiveStatus = selectedExec?.status ?? run.status;
-  const githubTriggerBusy = dispatchingGithub || rerunningGithub;
   // The empty build a run is born with. The backend dispatches into it rather
   // than opening a second one, so there is nothing to re-run yet — mirror that
   // here instead of offering a button that would re-run a build that never ran.
@@ -1603,8 +1631,7 @@ export default function TestRunDetail({ run: initialRun }: { run: TestRun }) {
     (selectedExec.status === 'created' || selectedExec.status === 'not_started') &&
     !selectedExec.startedAt &&
     !selectedExec.githubRunId;
-  const isBuildInFlight =
-    run.executionMode === 'automated' && isCurrentSelected && IN_FLIGHT_STATUSES.has(effectiveStatus);
+  const isBuildInFlight = capabilities.canTriggerBuild && isAutomatedRunInFlight(effectiveStatus, isCurrentSelected);
   const effectiveStatusOption = RUN_STATUS_OPTIONS.find((opt) => opt.value === effectiveStatus);
 
   // Assignees actually present on this run — filtering by a project member who
@@ -1649,7 +1676,7 @@ export default function TestRunDetail({ run: initialRun }: { run: TestRun }) {
   // run with an outline (2 sub-scenarios) + 1 plain scenario reports `total`
   // and `executed` as 3, not 2.
   const { total, executed, counts } = summarizeItemsExpanded(run.items);
-  const integrationProvider = getIntegrationProvider(run);
+  const integrationProvider = getTestRunIntegrationProvider(run);
 
   return (
     <div className="space-y-6">
@@ -1660,9 +1687,9 @@ export default function TestRunDetail({ run: initialRun }: { run: TestRun }) {
             <input autoFocus value={nameVal} onChange={(e) => setNameVal(e.target.value)}
               onBlur={handleNameBlur}
               onKeyDown={(e) => { if (e.key === 'Enter') handleNameBlur(); if (e.key === 'Escape') { setNameVal(run.name); setEditingName(false); } }}
-              className="text-2xl font-bold bg-transparent border-b-2 border-[var(--ring)] outline-none text-[var(--foreground)] flex-1" />
+              className="text-2xl font-semibold bg-transparent border-b-2 border-[var(--ring)] outline-none text-[var(--foreground)] flex-1" />
           ) : (
-            <h1 className="text-2xl font-bold text-[var(--foreground)] cursor-pointer hover:opacity-80" onClick={() => setEditingName(true)} title="Click to edit">
+            <h1 className="text-2xl font-semibold text-[var(--foreground)] cursor-pointer hover:opacity-80" onClick={() => setEditingName(true)} title="Click to edit">
               {run.name}
             </h1>
           )}
@@ -1682,6 +1709,9 @@ export default function TestRunDetail({ run: initialRun }: { run: TestRun }) {
               value={run.status}
               options={statusOptions}
               onChange={handleStatusChange}
+              disabled={!capabilities.canUpdateRunStatus}
+              disabledTitle={LOCKED_RESULT_HINT}
+              testId="run-status"
               triggerClassName="rounded-full px-3 py-1 text-sm font-medium border border-[var(--border)] bg-[var(--card)] text-[var(--foreground)] cursor-pointer"
               menuClassName="left-0"
               optionClassName={(opt) =>
@@ -1693,56 +1723,21 @@ export default function TestRunDetail({ run: initialRun }: { run: TestRun }) {
               {effectiveStatusOption?.label ?? effectiveStatus}
             </span>
           )}
-          {run.executionMode === 'automated' && (
-            integrationProvider === 'bamboo' ? (
-              effectiveStatus === 'pending' ? (
-                <Button type="button" size="xs" onClick={() => setBambooConfirmMode('rerun')} disabled={triggeringBamboo}>
-                  {triggeringBamboo ? 'Running...' : 'Run Build'}
-                </Button>
-              ) : effectiveStatus === 'running' ? (
-                <div className="flex items-center gap-2">
-                  <Button type="button" size="xs" disabled>Run New Build</Button>
-                  <Button type="button" size="xs" variant="secondary" disabled>Re Run Build</Button>
-                </div>
-              ) : (
-                <div className="flex items-center gap-2">
-                  <Button type="button" size="xs" onClick={() => setBambooConfirmMode('run-new')} disabled={triggeringBamboo}>
-                    {triggeringBamboo && bambooConfirmMode === 'run-new' ? 'Running...' : 'Run New Build'}
-                  </Button>
-                  <Button type="button" size="xs" variant="secondary" onClick={() => setBambooConfirmMode('rerun')} disabled={triggeringBamboo || !run.bambooBuild}>
-                    {triggeringBamboo && bambooConfirmMode === 'rerun' ? 'Running...' : 'Re Run Build'}
-                  </Button>
-                </div>
-              )
-            ) : (
-              <div className="flex items-center gap-2">
-                <Button
-                  type="button"
-                  size="xs"
-                  onClick={handleDispatchGithub}
-                  disabled={githubTriggerBusy || effectiveStatus === 'running' || effectiveStatus === 'ingesting'}
-                  data-testid="github-dispatch-btn"
-                >
-                  {dispatchingGithub ? 'Dispatching...' : 'Trigger GitHub Build'}
-                </Button>
-                {/* Nothing to re-run until this build has been dispatched once. */}
-                {!selectedNeverTriggered && (
-                  <Button
-                    type="button"
-                    size="xs"
-                    variant="secondary"
-                    onClick={() => setGithubRerunConfirmOpen(true)}
-                    disabled={githubTriggerBusy || !selectedExec || effectiveStatus === 'running' || effectiveStatus === 'ingesting'}
-                    title={`Re-run Execution #${selectedExec?.executionIndex ?? ''} in place`}
-                    data-testid="github-rerun-btn"
-                  >
-                    {rerunningGithub
-                      ? 'Re-running...'
-                      : `Re Run Build${selectedExec ? ` #${selectedExec.executionIndex}` : ''}`}
-                  </Button>
-                )}
-              </div>
-            )
+          {capabilities.canTriggerBuild && integrationProvider && (
+            <AutomatedRunActions
+              provider={integrationProvider}
+              effectiveStatus={effectiveStatus}
+              selectedExecution={selectedExec}
+              selectedNeverTriggered={selectedNeverTriggered}
+              dispatchingGithub={dispatchingGithub}
+              rerunningGithub={rerunningGithub}
+              triggeringBamboo={triggeringBamboo}
+              bambooConfirmMode={bambooConfirmMode}
+              bambooBuild={run.bambooBuild ?? null}
+              onDispatchGithub={handleDispatchGithub}
+              onConfirmGithubRerun={() => setGithubRerunConfirmOpen(true)}
+              onConfirmBamboo={setBambooConfirmMode}
+            />
           )}
         </div>
 
@@ -1752,36 +1747,13 @@ export default function TestRunDetail({ run: initialRun }: { run: TestRun }) {
             an empty result table does not read as a failure. The slot keeps its
             height whether or not the banner is showing, so switching between an
             in-flight build and a finished one does not shift the page. */}
-        {run.executionMode === 'automated' && (
-          <div className={BUILD_BANNER_SLOT} data-testid="build-in-flight-slot">
-            {isBuildInFlight ? (
-              <div
-                className={BUILD_BANNER_BOX}
-                role="status"
-                data-testid="build-in-flight-banner"
-              >
-                <Spinner className="h-4 w-4 text-[var(--muted-foreground)]" />
-                <span>
-                  {effectiveStatus === 'ingesting'
-                    ? `Receiving results for Execution #${selectedExec?.executionIndex ?? ''}…`
-                    : `Execution #${selectedExec?.executionIndex ?? ''} dispatched${integrationProvider === 'bamboo' ? ' to Bamboo' : ' to GitHub'} — waiting for the build to report.`}
-                </span>
-                {selectedExec?.githubWorkflowUrl ? (
-                  <a
-                    href={selectedExec.githubWorkflowUrl}
-                    target="_blank"
-                    rel="noreferrer noopener"
-                    className="font-semibold text-[var(--primary)] hover:underline"
-                  >
-                    View workflow run
-                  </a>
-                ) : integrationProvider !== 'bamboo' ? (
-                  <span className="text-[var(--muted-foreground)]">Linking the workflow run…</span>
-                ) : null}
-                <span className="text-[var(--muted-foreground)]">This page refreshes automatically.</span>
-              </div>
-            ) : null}
-          </div>
+        {capabilities.canTriggerBuild && integrationProvider && (
+          <AutomatedBuildStatus
+            provider={integrationProvider}
+            execution={selectedExec}
+            effectiveStatus={effectiveStatus}
+            inFlight={isBuildInFlight}
+          />
         )}
 
         <div className="flex flex-wrap items-center gap-4 text-sm">
@@ -1842,18 +1814,11 @@ export default function TestRunDetail({ run: initialRun }: { run: TestRun }) {
           >
             + Add test cases
           </Button>
-          {/* Automated runs open a new execution through their trigger button instead. */}
-          {run.executionMode !== 'automated' && (
-            <Button
-              type="button"
-              size="xs"
-              variant="outline"
-              onClick={() => setStartExecConfirmOpen(true)}
-              disabled={startingExecution}
-              data-testid="start-execution-btn"
-            >
-              {startingExecution ? 'Starting…' : 'Start New Execution'}
-            </Button>
+          {capabilities.canStartExecution && (
+            <ManualRunActions
+              starting={startingExecution}
+              onStart={() => setStartExecConfirmOpen(true)}
+            />
           )}
         </div>
       </div>
@@ -1932,15 +1897,7 @@ export default function TestRunDetail({ run: initialRun }: { run: TestRun }) {
         </div>
       </div>
 
-      {resultsLocked && (
-        <p
-          className="rounded-[var(--rounded-md)] border border-[var(--border)] bg-[var(--surface-200)] px-3 py-2 text-xs text-[var(--muted-foreground)]"
-          data-testid="results-locked-notice"
-        >
-          Results on this run are reported by the automation pipeline and cannot be edited by hand. Notes,
-          assignees and attachments are still yours to change.
-        </p>
-      )}
+      {resultsLocked && <AutomatedResultsNotice />}
 
       {filtersActive && filteredItems.length === 0 && (
         <p className="text-sm text-[var(--muted-foreground)]" data-testid="no-filter-matches">

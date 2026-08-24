@@ -154,7 +154,7 @@ export interface TestRunItem {
     createdAt: string | Date;
     updatedAt: string | Date;
 }
-export interface TestRun {
+interface TestRunBase {
     id: number;
     name: string;
     description: string | null;
@@ -177,7 +177,6 @@ export interface TestRun {
         createdAt: string | Date;
         updatedAt: string | Date;
     } | null;
-    executionMode?: 'manual' | 'automated';
     scope?: 'full' | 'subset';
     scopeFilter?: Record<string, unknown> | null;
     branch?: string | null;
@@ -192,6 +191,13 @@ export interface TestRun {
     createdAt: string | Date;
     updatedAt: string | Date;
 }
+export interface ManualTestRun extends TestRunBase {
+    executionMode: 'manual';
+}
+export interface AutomatedTestRun extends TestRunBase {
+    executionMode: 'automated';
+}
+export type TestRun = ManualTestRun | AutomatedTestRun;
 export interface ProjectStats {
     testCases: {
         total: number;

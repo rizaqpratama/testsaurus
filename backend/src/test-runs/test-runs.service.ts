@@ -41,6 +41,7 @@ import { TestRunExecution } from './test-run-execution.entity';
 import { parseStepsWithTables, extractRawContent, countExpandedScenarios } from '../common/gherkin.utils';
 import { XMLParser } from 'fast-xml-parser';
 import { ExecutionStatus, TestRunExecutionTrigger } from '@testsaurus/shared';
+import { canonicalArtifactMimeType } from './artifact-file-types';
 
 type NormalizedIngestResult = {
   testCaseId?: number;
@@ -2574,16 +2575,20 @@ export class TestRunsService {
     const item = await this.itemRepo.findOne({ where: { id: itemId } });
     if (!item) throw new NotFoundException(`Test run item #${itemId} not found`);
 
+    // Record the MIME type our own policy assigns to this extension, not the
+    // one the client declared — so the stored row matches what the serve route
+    // will actually send.
+    const mimeType = canonicalArtifactMimeType(file.originalname) ?? 'application/octet-stream';
     this.logger.log(
-      `Uploading artifact itemId=${itemId} key="${key}" originalName="${file.originalname}" size=${file.size} mimeType="${file.mimetype}" stepIndex=${stepIndex ?? 'null'}`,
+      `Uploading artifact itemId=${itemId} key="${key}" originalName="${file.originalname}" size=${file.size} declaredMimeType="${file.mimetype}" storedMimeType="${mimeType}" stepIndex=${stepIndex ?? 'null'}`,
     );
-    await this.storage.upload(file.buffer, key, file.mimetype);
+    await this.storage.upload(file.buffer, key, mimeType);
 
     const artifact = this.artifactRepo.create({
       testRunItemId: itemId,
       originalName: file.originalname,
       storedName: key,
-      mimeType: file.mimetype,
+      mimeType,
       size: file.size,
       stepIndex,
     });
@@ -2640,6 +2645,16 @@ export class TestRunsService {
     item.jiraPostedAt = new Date();
 
     return this.itemRepo.save(item);
+  }
+
+  /**
+   * The filename offered to the browser when an artifact is downloaded. Falls
+   * back to the stored key for objects with no artifact row (the bucket also
+   * holds files written by other flows).
+   */
+  async resolveArtifactDownloadName(storedKey: string): Promise<string> {
+    const artifact = await this.artifactRepo.findOne({ where: { storedName: storedKey } });
+    return artifact?.originalName || storedKey.split('/').pop() || 'download';
   }
 
   async deleteArtifact(id: number): Promise<void> {

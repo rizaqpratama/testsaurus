@@ -37,6 +37,13 @@ import { ListTestRunExecutionsQueryDto } from './dto/list-test-run-executions.dt
 import { RequireScope } from '../common/decorators/require-scope.decorator';
 import { Scope } from '../common/scopes';
 import { SkipAuth } from '../common/decorators/skip-auth.decorator';
+import {
+  assertAllowedArtifactUpload,
+  contentDispositionHeader,
+  resolveServedFile,
+  MAX_ARTIFACT_UPLOAD_BYTES,
+  MAX_INGEST_UPLOAD_BYTES,
+} from './artifact-file-types';
 import { SuperAdminGuard } from '../common/guards/super-admin.guard';
 import { User } from '../users/user.entity';
 
@@ -189,7 +196,9 @@ export class TestRunsController {
 
   @Post('runs/ingest')
   @RequireScope(Scope.EXECUTE_TEST_RUNS, 'TestRun')
-  @UseInterceptors(FileInterceptor('file', { storage: memoryStorage() }))
+  @UseInterceptors(
+    FileInterceptor('file', { storage: memoryStorage(), limits: { fileSize: MAX_INGEST_UPLOAD_BYTES, files: 1 } }),
+  )
   ingest(
     @Body() dto: IngestTestRunResultsDto,
     @UploadedFile() file: Express.Multer.File | undefined,
@@ -206,7 +215,9 @@ export class TestRunsController {
 
   @Post('runs/ingest/bamboo')
   @RequireScope(Scope.EXECUTE_TEST_RUNS, 'TestRun')
-  @UseInterceptors(FileInterceptor('file', { storage: memoryStorage() }))
+  @UseInterceptors(
+    FileInterceptor('file', { storage: memoryStorage(), limits: { fileSize: MAX_INGEST_UPLOAD_BYTES, files: 1 } }),
+  )
   ingestBamboo(
     @Body() dto: IngestBambooResultsDto,
     @UploadedFile() file: Express.Multer.File | undefined,
@@ -271,14 +282,19 @@ export class TestRunsController {
   }
 
   @Post('test-run-items/:id/artifacts')
-  @UseInterceptors(FileInterceptor('file', { storage: memoryStorage() }))
+  @UseInterceptors(
+    FileInterceptor('file', { storage: memoryStorage(), limits: { fileSize: MAX_ARTIFACT_UPLOAD_BYTES, files: 1 } }),
+  )
   @RequireScope(Scope.EXECUTE_TEST_RUNS, 'TestRunItem')
   uploadArtifact(
     @Param('id', ParseIntPipe) id: number,
     @UploadedFile() file: Express.Multer.File,
     @Body('stepIndex') stepIndex?: string,
   ) {
-    const key = `${uuidv4()}${extname(file.originalname)}`;
+    assertAllowedArtifactUpload(file);
+    // The extension is validated above, so it is safe to carry into the key —
+    // and the serve route reads the served content type back out of it.
+    const key = `${uuidv4()}${extname(file.originalname).toLowerCase()}`;
     return this.service.uploadArtifact(id, file, key, stepIndex != null ? Number(stepIndex) : null);
   }
 
@@ -310,8 +326,21 @@ export class TestRunsController {
   @SkipAuth()
   async serveFile(@Param('key') key: string | string[], @Res() res: Response) {
     const objectKey = Array.isArray(key) ? key.join('/') : key;
-    const { body, contentType, contentLength } = await this.storage.getObjectStream(objectKey);
+    const { body, contentLength } = await this.storage.getObjectStream(objectKey);
+
+    // Content-Type comes from the stored key's extension, never from the
+    // Content-Type the uploader declared — that header is attacker-controlled
+    // and echoing it back would let an attachment execute as a page on this
+    // origin. Anything unrecognised is served as an opaque download.
+    const { contentType, inline } = resolveServedFile(objectKey);
+    const downloadName = await this.service.resolveArtifactDownloadName(objectKey);
+
     res.setHeader('Content-Type', contentType);
+    res.setHeader('Content-Disposition', contentDispositionHeader(inline, downloadName));
+    // Stops browsers from second-guessing the type we just pinned down.
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    // Backstop: if anything ever renders here, it can load nothing and run nothing.
+    res.setHeader('Content-Security-Policy', "default-src 'none'; sandbox");
     if (contentLength) res.setHeader('Content-Length', contentLength);
     res.setHeader('Cache-Control', 'private, max-age=3600');
     body.pipe(res);
