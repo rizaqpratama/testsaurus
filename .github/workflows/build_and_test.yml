@@ -5,9 +5,9 @@ name: Node.js CI
 
 on:
   push:
-    branches: [ "master" ]
+    branches: [ "master", "dev" ]
   pull_request:
-    branches: [ "master" ]
+    branches: [ "master", "dev" ]
 
 jobs:
   build:
@@ -27,5 +27,10 @@ jobs:
         node-version: ${{ matrix.node-version }}
         cache: 'npm'
     - run: npm ci
+    # Issue #97: fail the build on a known-vulnerable dependency. The threshold is
+    # `high` rather than `moderate` because uuid's only fix is a major bump
+    # (9.x -> 14.x), which is its own piece of work; a moderate gate would fail on
+    # day one and get switched off. Raise it to `moderate` once uuid is dealt with.
+    - run: npm audit --audit-level=high
     - run: npm run build --if-present
     - run: npm test
