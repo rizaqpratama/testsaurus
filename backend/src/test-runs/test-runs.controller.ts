@@ -37,7 +37,6 @@ import { TriggerExecutionDto } from './dto/trigger-execution.dto';
 import { ListTestRunExecutionsQueryDto } from './dto/list-test-run-executions.dto';
 import { RequireScope } from '../common/decorators/require-scope.decorator';
 import { Scope } from '../common/scopes';
-import { SkipAuth } from '../common/decorators/skip-auth.decorator';
 import { SuperAdminGuard } from '../common/guards/super-admin.guard';
 import {
   artifactFileFilter,
@@ -313,9 +312,13 @@ export class TestRunsController {
     return this.service.backfillSnapshotStepsList();
   }
 
-  // Served outside the api/v1 prefix via setGlobalPrefix exclusion in main.ts
+  // Served outside the api/v1 prefix via setGlobalPrefix exclusion in main.ts.
+  // Issue #96: the guard resolves the owning project from the storage key, which
+  // also confines this route to test-run artifacts — the bucket it reads from
+  // holds backup archives and AI chat uploads too, and a key that belongs to no
+  // artifact resolves to no project and is refused.
   @Get('uploads/*key')
-  @SkipAuth()
+  @RequireScope(Scope.READ_TEST_RUNS, 'TestRunArtifact')
   async serveFile(@Param('key') key: string | string[], @Res() res: Response) {
     const objectKey = Array.isArray(key) ? key.join('/') : key;
     const { body, contentLength } = await this.storage.getObjectStream(objectKey);

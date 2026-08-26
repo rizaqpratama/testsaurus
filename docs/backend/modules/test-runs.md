@@ -148,7 +148,9 @@ Iterates all items and their artifacts, calling `StorageService.delete()` on eac
 
 ## File Storage
 
-Artifacts are stored in S3 with a UUID-based key (set by the controller, prefixed `artifacts/`). The original filename is preserved in the `originalName` column for display. Files can be served directly (dev: MinIO at `GET /uploads/:key`; prod: via signed URL or reverse proxy).
+Artifacts are stored in S3 with a UUID-based key (set by the controller, prefixed `artifacts/`). The original filename is preserved in the `originalName` column for display.
+
+`GET /uploads/:key` streams them back, and requires `READ_TEST_RUNS` on the owning project — resolved from the key itself via `TestRunArtifact.storedName`, so a key with no artifact behind it is refused. Browsers cannot attach a bearer token to an `<img src>`, so the frontend fetches through its own same-origin route at `/api/artifacts/:key` (issue #96).
 
 ---
 

@@ -14,6 +14,11 @@ export async function proxy(request: NextRequest) {
     return refusesSourceMaps() ? new NextResponse(null, { status: 404 }) : NextResponse.next();
   }
 
+  // Issue #96: the artifact proxy route checks the session itself and answers 401.
+  // Redirecting here would hand an <img src> a login page instead of an image, and
+  // report 307 where the finding asks for 401.
+  if (pathname.startsWith("/api/artifacts/")) return NextResponse.next();
+
   const authRes = await auth0.middleware(request);
 
   // Let Auth0 callback and logout routes pass through

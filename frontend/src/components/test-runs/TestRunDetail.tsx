@@ -27,7 +27,6 @@ import ExecutionHistoryPanel from './ExecutionHistoryPanel';
 import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 
-const BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001/api/v1';
 
 // Statuses that mean CI still owes us results, so the page keeps polling.
 const IN_FLIGHT_STATUSES = new Set<string>(['pending', 'running', 'ingesting']);
@@ -301,7 +300,10 @@ function DocStringBlock({
 const TEXT_MIME_TYPES = new Set(['text/plain', 'text/csv', 'application/json', 'text/xml', 'application/xml']);
 
 function ArtifactRow({ artifact, onDelete }: { artifact: TestRunArtifact; onDelete: (id: number) => void }) {
-  const url = `${BASE_URL.replace('/api/v1', '')}/uploads/${artifact.storedName}`;
+  // Issue #96: the same-origin proxy route, not the API directly. The API now
+  // requires a bearer token and project membership, and neither can ride along on
+  // an <img src> or an <a download>; the proxy adds them from the session cookie.
+  const url = `/api/artifacts/${artifact.storedName}`;
   const [lightbox, setLightbox] = useState(false);
   const [textViewer, setTextViewer] = useState(false);
   const [textContent, setTextContent] = useState<string | null>(null);
