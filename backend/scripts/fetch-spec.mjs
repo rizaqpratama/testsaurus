@@ -22,6 +22,6 @@ async function fetchSpec() {
 
 fetchSpec().catch((err) => {
   console.error('Failed to generate spec:', err.message);
-  console.error('Make sure the backend is running: npm run dev:backend');
+  console.error('Make sure the backend is running: yarn dev:backend');
   process.exit(1);
 });

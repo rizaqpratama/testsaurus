@@ -1,6 +1,7 @@
 {
   "name": "testsaurus-e2e",
   "private": true,
+  "packageManager": "yarn@4.10.3",
   "type": "module",
   "scripts": {
     "test": "playwright test",

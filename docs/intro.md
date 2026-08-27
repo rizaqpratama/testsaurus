@@ -12,7 +12,7 @@ Current repo baseline:
 - NestJS 11 backend
 - Next.js 16 frontend
 - Node.js 24+
-- npm workspaces + Turbo
+- Yarn workspaces + Turbo
 - PostgreSQL + pgvector
 - Auth0 sessions on the frontend with Auth0 bearer JWT validation on the backend
 
