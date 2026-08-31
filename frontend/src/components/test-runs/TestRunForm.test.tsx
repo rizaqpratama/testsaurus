@@ -2,10 +2,11 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, waitFor, cleanup } from '@testing-library/react';
 import TestRunForm from './TestRunForm';
 
-const { mockPush, mockCreate, mockListWorkflows } = vi.hoisted(() => ({
+const { mockPush, mockCreate, mockListWorkflows, mockListBranches } = vi.hoisted(() => ({
   mockPush: vi.fn(),
   mockCreate: vi.fn(),
   mockListWorkflows: vi.fn(),
+  mockListBranches: vi.fn(),
 }));
 
 vi.mock('next/navigation', () => ({
@@ -20,6 +21,10 @@ vi.mock('@/lib/api/test-suite-plans', () => ({
   testSuitePlansApi: {
     listWorkflows: mockListWorkflows,
   },
+}));
+
+vi.mock('@/lib/api/github', () => ({
+  githubApi: { listBranches: mockListBranches },
 }));
 
 vi.mock('@/components/test-runs/TestCaseSelector', () => ({
@@ -39,7 +44,22 @@ vi.mock('@/components/ui/Select', () => ({
 beforeEach(() => {
   vi.clearAllMocks();
   mockCreate.mockResolvedValue({ data: { id: 900 } });
-  mockListWorkflows.mockResolvedValue({ data: [{ id: 7, name: 'CI', workflowFile: 'ci.yml', isDefault: true }] });
+  mockListWorkflows.mockResolvedValue({
+    data: [{
+      id: 7,
+      name: 'CI',
+      workflowFile: 'ci.yml',
+      githubRepoName: 'automation-repo',
+      defaultBranch: 'develop',
+      isDefault: true,
+    }],
+  });
+  mockListBranches.mockResolvedValue({
+    data: [
+      { name: 'develop', commitSha: 'abc', protected: true },
+      { name: 'feature/login', commitSha: 'def', protected: false },
+    ],
+  });
 });
 
 afterEach(cleanup);
@@ -90,11 +110,13 @@ describe('TestRunForm', () => {
     expect(link.getAttribute('href')).toBe('/projects/5/settings/plans-workflows');
   });
 
-  it('defaults automated github runs to the master branch', async () => {
+  it('loads branch suggestions and defaults to the workflow branch', async () => {
     render(<TestRunForm {...baseProps} executionMode="automated" />);
     fireEvent.change(screen.getByTestId('test-run-form-name'), { target: { value: 'Auto Run' } });
 
-    expect(await screen.findByDisplayValue('master')).toBeTruthy();
+    expect(await screen.findByDisplayValue('develop')).toBeTruthy();
+    await waitFor(() => expect(mockListBranches).toHaveBeenCalledWith(5, 'automation-repo'));
+    expect(document.querySelector('option[value="feature/login"]')).toBeTruthy();
     await waitFor(() =>
       expect((screen.getByTestId('test-run-form-next') as HTMLButtonElement).disabled).toBe(false),
     );
@@ -105,8 +127,23 @@ describe('TestRunForm', () => {
     await waitFor(() => expect(mockCreate).toHaveBeenCalled());
     expect(mockCreate).toHaveBeenCalledWith(5, expect.objectContaining({
       executionMode: 'automated',
-      branch: 'master',
+      branch: 'develop',
     }));
+  });
+
+  it('accepts a manually entered branch or tag', async () => {
+    render(<TestRunForm {...baseProps} executionMode="automated" />);
+    fireEvent.change(screen.getByTestId('test-run-form-name'), { target: { value: 'Tag Run' } });
+    const branchInput = await screen.findByTestId('test-run-form-branch');
+    await waitFor(() => expect((branchInput as HTMLInputElement).value).toBe('develop'));
+    fireEvent.change(branchInput, { target: { value: 'release/v2.0' } });
+    fireEvent.click(screen.getByTestId('test-run-form-next'));
+    fireEvent.click(screen.getByDisplayValue('full'));
+    fireEvent.click(screen.getByTestId('test-run-form-submit'));
+
+    await waitFor(() => expect(mockCreate).toHaveBeenCalledWith(5, expect.objectContaining({
+      branch: 'release/v2.0',
+    })));
   });
 
   it('explains why submit is blocked when the suite has no github workflow', async () => {

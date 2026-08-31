@@ -1,10 +1,11 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useId, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import type { Folder, TestCase, TestSuite, TestSuiteWorkflow } from '@/types';
 import { testRunsApi } from '@/lib/api/test-runs';
 import { testSuitePlansApi } from '@/lib/api/test-suite-plans';
+import { githubApi } from '@/lib/api/github';
 import { cn } from '@/lib/cn';
 import Button from '@/components/ui/Button';
 import Input from '@/components/ui/Input';
@@ -33,6 +34,7 @@ export default function TestRunForm({
   executionMode,
 }: Props) {
   const router = useRouter();
+  const branchListId = useId();
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
   const [selectedIds, setSelectedIds] = useState<number[]>([]);
@@ -40,7 +42,11 @@ export default function TestRunForm({
   const [scopeType, setScopeType] = useState<'explicit' | 'full'>('explicit');
   const defaultSuiteId = testSuites.find((s) => s.isDefault)?.id;
   const [testSuiteId, setTestSuiteId] = useState<number | undefined>(defaultSuiteId);
-  const [branch, setBranch] = useState('master');
+  const [branch, setBranch] = useState('main');
+  const [branches, setBranches] = useState<string[]>([]);
+  const [branchesLoading, setBranchesLoading] = useState(false);
+  const [branchesError, setBranchesError] = useState<string | null>(null);
+  const [branchRefreshKey, setBranchRefreshKey] = useState(0);
   const [commit, setCommit] = useState('');
   const [workflows, setWorkflows] = useState<TestSuiteWorkflow[]>([]);
   const [testSuiteWorkflowId, setTestSuiteWorkflowId] = useState<number | undefined>(undefined);
@@ -53,6 +59,7 @@ export default function TestRunForm({
   const suiteTestCases = testCases.filter((tc) => tc.folderId != null && suiteFolderIds.has(tc.folderId));
   const suiteFolders = folders.filter((folder) => folder.testSuiteId === testSuiteId);
   const selectedSuite = testSuites.find((suite) => suite.id === testSuiteId);
+  const selectedWorkflow = workflows.find((workflow) => workflow.id === testSuiteWorkflowId);
   const plansAndWorkflowsHref = `/projects/${projectId}/settings/plans-workflows`;
 
   const detailsBlockedReason = (() => {
@@ -64,6 +71,10 @@ export default function TestRunForm({
         ? 'This test suite has no GitHub workflow configured. Add one before creating an automated run.'
         : 'Select a workflow.';
     }
+    if (!selectedWorkflow?.githubRepoName?.trim()) {
+      return 'The selected workflow has no GitHub repository configured.';
+    }
+    if (!branch.trim()) return 'Enter or select a branch.';
     return null;
   })();
 
@@ -89,6 +100,8 @@ export default function TestRunForm({
         setTestSuiteWorkflowId(undefined);
         return;
       }
+      setWorkflows([]);
+      setTestSuiteWorkflowId(undefined);
       try {
         const wfRes = await testSuitePlansApi.listWorkflows(projectId, testSuiteId);
         setWorkflows(wfRes.data);
@@ -101,6 +114,41 @@ export default function TestRunForm({
     }
     loadOptions();
   }, [projectId, testSuiteId, executionMode]);
+
+  useEffect(() => {
+    if (!selectedWorkflow) return;
+    setBranch(selectedWorkflow.defaultBranch?.trim() || 'main');
+  }, [selectedWorkflow?.id, selectedWorkflow?.defaultBranch]);
+
+  useEffect(() => {
+    const repoName = selectedWorkflow?.githubRepoName?.trim();
+    if (executionMode !== 'automated' || !repoName) {
+      setBranches([]);
+      setBranchesLoading(false);
+      setBranchesError(null);
+      return;
+    }
+
+    let cancelled = false;
+    setBranchesLoading(true);
+    setBranchesError(null);
+    githubApi.listBranches(projectId, repoName)
+      .then((res) => {
+        if (!cancelled) setBranches(res.data.map((item) => item.name));
+      })
+      .catch((err: unknown) => {
+        if (cancelled) return;
+        setBranches([]);
+        setBranchesError(err instanceof Error ? err.message : 'Failed to load branches from GitHub.');
+      })
+      .finally(() => {
+        if (!cancelled) setBranchesLoading(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [projectId, executionMode, selectedWorkflow?.githubRepoName, branchRefreshKey]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -276,26 +324,6 @@ export default function TestRunForm({
         <>
           <div className="space-y-1">
             <label className="block text-[var(--title-sm)] font-semibold leading-[1.4] text-[var(--ink)]">
-              Branch
-            </label>
-            <Input
-              value={branch}
-              onChange={(e) => setBranch(e.target.value)}
-              placeholder="master"
-            />
-          </div>
-          <div className="space-y-1">
-            <label className="block text-[var(--title-sm)] font-semibold leading-[1.4] text-[var(--ink)]">
-              Commit (optional)
-            </label>
-            <Input
-              value={commit}
-              onChange={(e) => setCommit(e.target.value)}
-              placeholder="abc123def"
-            />
-          </div>
-          <div className="space-y-1">
-            <label className="block text-[var(--title-sm)] font-semibold leading-[1.4] text-[var(--ink)]">
               Workflow
             </label>
             <Select
@@ -329,6 +357,66 @@ export default function TestRunForm({
               </a>
               .
             </p>
+          </div>
+          <div className="space-y-1">
+            <div className="flex items-center justify-between gap-3">
+              <label className="block text-[var(--title-sm)] font-semibold leading-[1.4] text-[var(--ink)]">
+                Branch
+              </label>
+              {selectedWorkflow?.githubRepoName && (
+                <Button
+                  type="button"
+                  variant="subtle"
+                  size="xs"
+                  onClick={() => setBranchRefreshKey((current) => current + 1)}
+                  disabled={branchesLoading}
+                >
+                  Refresh branches
+                </Button>
+              )}
+            </div>
+            <Input
+              list={branchListId}
+              value={branch}
+              onChange={(e) => setBranch(e.target.value)}
+              placeholder="Select or enter a branch or tag"
+              autoComplete="off"
+              disabled={!testSuiteWorkflowId}
+              data-testid="test-run-form-branch"
+            />
+            <datalist id={branchListId}>
+              {branches.map((branchName) => (
+                <option key={branchName} value={branchName} />
+              ))}
+            </datalist>
+            {branchesLoading && (
+              <p className="text-[var(--caption)] text-[var(--muted)]">Loading branches from GitHub…</p>
+            )}
+            {branchesError && (
+              <p className="text-[var(--caption)] text-[var(--destructive)]">
+                {branchesError} You can still enter a branch or tag manually, but dispatch requires working GitHub access.
+              </p>
+            )}
+            {selectedWorkflow && !selectedWorkflow.githubRepoName?.trim() && (
+              <p className="text-[var(--caption)] text-[var(--destructive)]">
+                This workflow has no repository mapping. Configure it before creating the run.
+              </p>
+            )}
+            {!branchesLoading && !branchesError && selectedWorkflow?.githubRepoName && (
+              <p className="text-[var(--caption)] text-[var(--muted)]">
+                Suggestions from {selectedWorkflow.githubRepoName}. Start typing to filter, or enter a custom branch or tag.
+              </p>
+            )}
+          </div>
+          <div className="space-y-1">
+            <label className="block text-[var(--title-sm)] font-semibold leading-[1.4] text-[var(--ink)]">
+              Commit SHA for check reporting (optional)
+            </label>
+            <Input
+              value={commit}
+              onChange={(e) => setCommit(e.target.value)}
+              placeholder="abc123def"
+            />
           </div>
         </>
       )}

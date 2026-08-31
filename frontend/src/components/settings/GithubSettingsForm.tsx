@@ -101,15 +101,17 @@ export default function GithubSettingsForm() {
           <ul className="list-disc space-y-1.5 pl-4">
             <li>
               <span className="font-semibold text-[var(--ink)]">Classic token:</span>{' '}
-              enable <span className="font-mono text-[var(--ink)]">repo</span>
+              enable the <span className="font-mono text-[var(--ink)]">repo</span> scope
               {' '}and, when the project GitHub owner is an organization,{' '}
-              <span className="font-mono text-[var(--ink)]">read:org</span>.
-              If the org uses SSO, authorize the token under Configure SSO on GitHub.
+              <span className="font-mono text-[var(--ink)]">read:org</span>.{' '}
+              The <span className="font-mono text-[var(--ink)]">workflow</span> scope is not required unless the token will modify workflow files.
+              {' '}If the org uses SSO, authorize the token under Configure SSO on GitHub.
             </li>
             <li>
               <span className="font-semibold text-[var(--ink)]">Fine-grained token:</span>{' '}
               set the resource owner to your user or organization, grant access to the target repositories, then enable{' '}
               <span className="font-semibold text-[var(--ink)]">Metadata: Read</span>,{' '}
+              <span className="font-semibold text-[var(--ink)]">Contents: Read</span>,{' '}
               <span className="font-semibold text-[var(--ink)]">Actions: Read and write</span>, and{' '}
               <span className="font-semibold text-[var(--ink)]">Checks: Read and write</span>.
               Organization access may require admin approval before the token can be used.

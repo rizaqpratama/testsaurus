@@ -64,10 +64,17 @@ For a **new** build the label names the execution the dispatch is about to creat
 it names the execution being re-run. `run-name` is read from the workflow file on the **dispatched
 ref**, so a branch that hasn't received the change keeps showing the plain workflow name.
 
-The dispatch uses the **triggering user's** GitHub PAT (Settings → Integrations), so that PAT needs
-`repo` / `actions:write` on the target repo. A fine-grained PAT must list the automation repo under
-its selected repositories; a classic PAT must be SSO-authorized for the org. Otherwise GitHub reports
-`404 Not Found` on dispatch, exactly as it does for a missing workflow.
+The dispatch and branch picker use the **triggering user's** GitHub PAT (Settings → Integrations).
+
+- **Classic PAT:** enable the `repo` scope. Add `read:org` when the configured owner is an
+  organization. The `workflow` scope is not required unless the token will add or modify workflow
+  files. If the organization uses SSO, authorize the token for that organization.
+- **Fine-grained PAT:** select the automation repository and grant Metadata read, Contents read,
+  Actions read/write, and Checks read/write. Organization access may also require administrator
+  approval.
+
+Without repository access, GitHub commonly reports `404 Not Found` on dispatch, exactly as it does
+for a missing workflow.
 
 ### Three things that make GitHub reject the dispatch
 
@@ -136,7 +143,7 @@ network, and set `TESTSAURUS_URL` as a repo variable accordingly.
 - [ ] Suite → Plans & Workflows: repo name, workflow file path, default branch all match reality
 - [ ] Workflow file merged to the repo's default branch, declaring all five `workflow_dispatch` inputs
 - [ ] `run-name:` and the input declarations present on every branch you dispatch, not just the default one
-- [ ] Triggering user's GitHub PAT set in Settings → Integrations
+- [ ] Triggering user's GitHub PAT set in Settings → Integrations (`repo`, plus `read:org` for an organization, when using a classic PAT)
 - [ ] `TESTSAURUS_URL` variable + `TESTSAURUS_API_KEY` secret in the automation repo
 - [ ] API key minted with `EXECUTE_TEST_RUNS` on the project
 - [ ] Test case `refId`s populated, and test names aligned with the case titles

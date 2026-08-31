@@ -69,6 +69,31 @@ export class GithubService {
     return (data.workflows ?? []).map((w) => ({ id: w.id, name: w.name, path: w.path, state: w.state }));
   }
 
+  async listBranches(
+    projectId: number,
+    repoName: string,
+    userId: number,
+  ): Promise<Array<{ name: string; commitSha: string; protected: boolean }>> {
+    const { owner, token } = await this.resolve(projectId, userId);
+    const branches: Array<{ name: string; commitSha: string; protected: boolean }> = [];
+
+    for (let page = 1; ; page += 1) {
+      const res = await this.ghFetch(
+        token,
+        `https://api.github.com/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repoName)}/branches?per_page=100&page=${page}`,
+      );
+      const data = (await res.json()) as GithubBranchPayload[];
+      branches.push(...data.map((branch) => ({
+        name: branch.name,
+        commitSha: branch.commit.sha,
+        protected: branch.protected,
+      })));
+      if (data.length < 100) break;
+    }
+
+    return branches;
+  }
+
   private mapRepo(r: GithubRepoPayload): { name: string; fullName: string; owner: string; private: boolean } {
     return { name: r.name, fullName: r.full_name, owner: r.owner.login, private: r.private };
   }
@@ -132,4 +157,10 @@ type GithubRepoPayload = {
   full_name: string;
   owner: { login: string };
   private: boolean;
+};
+
+type GithubBranchPayload = {
+  name: string;
+  commit: { sha: string };
+  protected: boolean;
 };

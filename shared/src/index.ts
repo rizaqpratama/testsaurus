@@ -48,6 +48,12 @@ export interface WorkflowSummary {
   state: string;
 }
 
+export interface BranchSummary {
+  name: string;
+  commitSha: string;
+  protected: boolean;
+}
+
 export interface Folder {
   id: number;
   name: string;

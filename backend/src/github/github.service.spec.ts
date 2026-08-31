@@ -223,4 +223,64 @@ describe('GithubService', () => {
       );
     });
   });
+
+  describe('listBranches()', () => {
+    beforeEach(() => {
+      usersService.resolveGithubToken.mockResolvedValue('ghp_test');
+      projectRepo.findOne.mockResolvedValue({ id: 1, githubRepoOwner: 'my-org' });
+    });
+
+    it('maps branch fields and encodes the repository name', async () => {
+      const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue({
+        ok: true,
+        json: async () => [
+          { name: 'main', commit: { sha: 'abc123' }, protected: true },
+          { name: 'feature/login', commit: { sha: 'def456' }, protected: false },
+        ],
+      } as any);
+
+      const result = await service.listBranches(1, 'repo with spaces', 1);
+
+      expect(result).toEqual([
+        { name: 'main', commitSha: 'abc123', protected: true },
+        { name: 'feature/login', commitSha: 'def456', protected: false },
+      ]);
+      expect(fetchMock).toHaveBeenCalledWith(
+        'https://api.github.com/repos/my-org/repo%20with%20spaces/branches?per_page=100&page=1',
+        expect.objectContaining({ headers: expect.objectContaining({ Authorization: 'Bearer ghp_test' }) }),
+      );
+    });
+
+    it('loads every page of branches', async () => {
+      const firstPage = Array.from({ length: 100 }, (_, index) => ({
+        name: `branch-${index}`,
+        commit: { sha: `sha-${index}` },
+        protected: false,
+      }));
+      const fetchMock = mockFetchSequence(
+        { ok: true, json: async () => firstPage },
+        { ok: true, json: async () => [{ name: 'last', commit: { sha: 'last-sha' }, protected: true }] },
+      );
+
+      const result = await service.listBranches(1, 'repo-a', 1);
+
+      expect(result).toHaveLength(101);
+      expect(result[result.length - 1]).toEqual({ name: 'last', commitSha: 'last-sha', protected: true });
+      expect(fetchMock).toHaveBeenNthCalledWith(
+        2,
+        'https://api.github.com/repos/my-org/repo-a/branches?per_page=100&page=2',
+        expect.any(Object),
+      );
+    });
+
+    it('maps GitHub repository errors consistently', async () => {
+      vi.spyOn(globalThis, 'fetch').mockResolvedValue({
+        ok: false,
+        status: 404,
+        text: async () => 'Not Found',
+      } as any);
+
+      await expect(service.listBranches(1, 'missing', 1)).rejects.toThrow(NotFoundException);
+    });
+  });
 });
