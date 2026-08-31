@@ -6,6 +6,8 @@ import { TestRunArtifact } from './test-run-artifact.entity';
 import { TestRunSnapshot } from './test-run-snapshot.entity';
 import { TestRunIngest } from './test-run-ingest.entity';
 import { TestRunExecution } from './test-run-execution.entity';
+import { TestRunAutomationConfig } from './test-run-automation-config.entity';
+import { TestRunConfiguredTestCase } from './test-run-configured-test-case.entity';
 import { TestCase } from '../test-cases/test-case.entity';
 import { TestSuite } from '../test-suites/test-suite.entity';
 import { TestSuiteWorkflow } from '../test-suites/test-suite-workflow.entity';
@@ -19,7 +21,7 @@ import { UsersModule } from '../users/users.module';
 import { GithubModule } from '../github/github.module';
 
 @Module({
-  imports: [TypeOrmModule.forFeature([TestRun, TestRunItem, TestRunArtifact, TestRunSnapshot, TestRunIngest, TestRunExecution, TestCase, TestSuite, TestSuiteWorkflow, Project]), StorageModule, AuditLogModule, JiraModule, UsersModule, GithubModule],
+  imports: [TypeOrmModule.forFeature([TestRun, TestRunItem, TestRunArtifact, TestRunSnapshot, TestRunIngest, TestRunExecution, TestRunAutomationConfig, TestRunConfiguredTestCase, TestCase, TestSuite, TestSuiteWorkflow, Project]), StorageModule, AuditLogModule, JiraModule, UsersModule, GithubModule],
   controllers: [TestRunsController],
   providers: [TestRunsService],
   exports: [TestRunsService],

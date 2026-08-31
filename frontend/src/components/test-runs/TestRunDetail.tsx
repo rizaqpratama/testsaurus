@@ -22,6 +22,7 @@ import ConfirmDialog from '@/components/ui/ConfirmDialog';
 import JiraCommentModal from './JiraCommentModal';
 import AddTestCasesModal from './AddTestCasesModal';
 import ExecutionHistoryPanel from './ExecutionHistoryPanel';
+import AutomationConfigurationPanel from './AutomationConfigurationPanel';
 import {
   AutomatedBuildStatus,
   AutomatedResultsNotice,
@@ -1502,6 +1503,25 @@ export default function TestRunDetail({ run: initialRun }: { run: TestRun }) {
     }
   };
 
+  const handleAutomationConfigurationSaved = async () => {
+    const response = await testRunsApi.get(run.id);
+    const refreshed = response.data;
+    if (isCurrentSelected) {
+      setRun(refreshed);
+      setSelectedExec(refreshed.currentExecution ?? null);
+    } else {
+      // Keep the selected historical execution on screen. Only run-level
+      // metadata changes when future automation settings are saved.
+      setRun((current) => ({
+        ...current,
+        name: refreshed.name,
+        description: refreshed.description,
+      }));
+    }
+    setNameVal(refreshed.name);
+    setHistoryRefresh((value) => value + 1);
+  };
+
   const handleDispatchGithub = async () => {
     setDispatchingGithub(true);
     try {
@@ -1664,13 +1684,17 @@ export default function TestRunDetail({ run: initialRun }: { run: TestRun }) {
       {/* Header */}
       <div className="space-y-3">
         <div className="flex items-center gap-3 flex-wrap">
-          {editingName ? (
+          {editingName && run.executionMode === 'manual' ? (
             <input autoFocus value={nameVal} onChange={(e) => setNameVal(e.target.value)}
               onBlur={handleNameBlur}
               onKeyDown={(e) => { if (e.key === 'Enter') handleNameBlur(); if (e.key === 'Escape') { setNameVal(run.name); setEditingName(false); } }}
               className="text-2xl font-semibold bg-transparent border-b-2 border-[var(--ring)] outline-none text-[var(--foreground)] flex-1" />
           ) : (
-            <h1 className="text-2xl font-semibold text-[var(--foreground)] cursor-pointer hover:opacity-80" onClick={() => setEditingName(true)} title="Click to edit">
+            <h1
+              className={`text-2xl font-semibold text-[var(--foreground)] ${run.executionMode === 'manual' ? 'cursor-pointer hover:opacity-80' : ''}`}
+              onClick={run.executionMode === 'manual' ? () => setEditingName(true) : undefined}
+              title={run.executionMode === 'manual' ? 'Click to edit' : undefined}
+            >
               {run.name}
             </h1>
           )}
@@ -1764,15 +1788,17 @@ export default function TestRunDetail({ run: initialRun }: { run: TestRun }) {
           >
             Sync Not Executed Only
           </Button>
-          <Button
-            type="button"
-            size="xs"
-            variant="outline"
-            onClick={() => setAddModalOpen(true)}
-            data-testid="add-test-cases-btn"
-          >
-            + Add test cases
-          </Button>
+          {run.executionMode === 'manual' && (
+            <Button
+              type="button"
+              size="xs"
+              variant="outline"
+              onClick={() => setAddModalOpen(true)}
+              data-testid="add-test-cases-btn"
+            >
+              + Add test cases
+            </Button>
+          )}
           {capabilities.canStartExecution && (
             <ManualRunActions
               starting={startingExecution}
@@ -1781,6 +1807,18 @@ export default function TestRunDetail({ run: initialRun }: { run: TestRun }) {
           )}
         </div>
       </div>
+
+      {run.executionMode === 'automated' && (
+        <AutomationConfigurationPanel
+          run={run}
+          selectedExecution={selectedExec}
+          onSaved={handleAutomationConfigurationSaved}
+          onSuccess={(message) => {
+            setToastMessage(message);
+            setTimeout(() => setToastMessage(null), 3000);
+          }}
+        />
+      )}
 
       <ExecutionHistoryPanel
         runId={run.id}
@@ -1869,7 +1907,7 @@ export default function TestRunDetail({ run: initialRun }: { run: TestRun }) {
         <div key={folderId} className="space-y-2">
           <h2 className="text-[var(--caption)] font-semibold text-[var(--ink)]">{group.name}</h2>
           <div className="space-y-1.5">
-            {group.items.map((item) => <ItemRow key={item.id} runId={run.id} item={item} onUpdate={handleItemUpdate} onDelete={handleItemDeleteClick} embeddedMap={embeddedMap} projectMembers={projectMembers} buildQuery={buildQuery} resultsLocked={resultsLocked} />)}
+            {group.items.map((item) => <ItemRow key={item.id} runId={run.id} item={item} onUpdate={handleItemUpdate} onDelete={handleItemDeleteClick} hideDelete={run.executionMode === 'automated'} embeddedMap={embeddedMap} projectMembers={projectMembers} buildQuery={buildQuery} resultsLocked={resultsLocked} />)}
           </div>
         </div>
       ))}
@@ -1898,7 +1936,7 @@ export default function TestRunDetail({ run: initialRun }: { run: TestRun }) {
       <ConfirmDialog
         open={githubRerunConfirmOpen}
         title="Re Run GitHub Build"
-        description={`This will dispatch the workflow again for Execution #${selectedExec?.executionIndex ?? ''} without creating a new execution. Its current results will be reset and overwritten by the new build's results.`}
+        description={`This will dispatch Execution #${selectedExec?.executionIndex ?? ''} again using its original workflow, branch, commit, and test-case snapshot. It does not use the next-execution settings. Its current results will be reset and overwritten.`}
         confirmLabel="Re Run Build"
         onConfirm={handleRerunGithubConfirm}
         onCancel={() => setGithubRerunConfirmOpen(false)}
@@ -1925,12 +1963,14 @@ export default function TestRunDetail({ run: initialRun }: { run: TestRun }) {
         </div>
       )}
 
-      <AddTestCasesModal
-        open={addModalOpen}
-        onClose={() => setAddModalOpen(false)}
-        run={run}
-        onAdd={handleAddItems}
-      />
+      {run.executionMode === 'manual' && (
+        <AddTestCasesModal
+          open={addModalOpen}
+          onClose={() => setAddModalOpen(false)}
+          run={run}
+          onAdd={handleAddItems}
+        />
+      )}
     </div>
   );
 }

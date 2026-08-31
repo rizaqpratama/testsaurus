@@ -215,6 +215,12 @@ export interface TestRunExecution {
   trigger: TestRunExecutionTrigger;
   branch: string | null;
   commit: string | null;
+  configurationVersion: number | null;
+  testSuiteWorkflowId: number | null;
+  workflowName: string | null;
+  githubRepoOwner: string | null;
+  githubRepoName: string | null;
+  githubWorkflowFile: string | null;
   githubRunId: string | null;
   githubWorkflowUrl: string | null;
   githubCheckRunId: string | null;
@@ -227,6 +233,33 @@ export interface TestRunExecution {
   items?: TestRunItem[];
   createdAt: string | Date;
   updatedAt: string | Date;
+}
+
+export interface TestRunAutomationConfiguration {
+  testRunId: number;
+  version: number;
+  name: string;
+  description: string | null;
+  testSuiteId: number;
+  testSuiteName: string;
+  testSuiteWorkflowId: number | null;
+  workflow: TestSuiteWorkflow | null;
+  availableWorkflows: TestSuiteWorkflow[];
+  branch: string;
+  commit: string | null;
+  testCaseIds: number[];
+  testCaseCount: number;
+  updatedAt: string | Date;
+}
+
+export interface UpdateTestRunAutomationConfigurationPayload {
+  expectedVersion: number;
+  name: string;
+  description: string | null;
+  testSuiteWorkflowId: number;
+  branch: string;
+  commit: string | null;
+  testCaseIds: number[];
 }
 
 export interface TestRunItem {

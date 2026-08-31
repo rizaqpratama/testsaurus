@@ -6,6 +6,7 @@ import {
   UpdateDateColumn,
   ManyToOne,
   OneToMany,
+  OneToOne,
   JoinColumn,
 } from 'typeorm';
 import { TestRunExecution } from './test-run-execution.entity';
@@ -14,6 +15,8 @@ import { TestRunItem } from './test-run-item.entity';
 import { TestRunStatus } from '@testsaurus/shared';
 import { TestSuite } from '../test-suites/test-suite.entity';
 import { TestSuiteWorkflow } from '../test-suites/test-suite-workflow.entity';
+import { TestRunAutomationConfig } from './test-run-automation-config.entity';
+import { TestRunConfiguredTestCase } from './test-run-configured-test-case.entity';
 
 @Entity('test_runs')
 export class TestRun {
@@ -96,6 +99,12 @@ export class TestRun {
 
   @OneToMany(() => TestRunExecution, (execution) => execution.testRun)
   executions: TestRunExecution[];
+
+  @OneToOne(() => TestRunAutomationConfig, (config) => config.testRun)
+  automationConfig?: TestRunAutomationConfig | null;
+
+  @OneToMany(() => TestRunConfiguredTestCase, (configured) => configured.testRun)
+  configuredTestCases?: TestRunConfiguredTestCase[];
 
   // No cascade: items are persisted explicitly via their repository. A cascade
   // here would re-save stale in-memory items whenever the run row is saved.

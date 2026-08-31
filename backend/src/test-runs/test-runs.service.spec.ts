@@ -1,6 +1,6 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
-import { NotFoundException, BadRequestException, ForbiddenException } from '@nestjs/common';
+import { NotFoundException, BadRequestException, ConflictException, ForbiddenException } from '@nestjs/common';
 import JSZip from 'jszip';
 import { TestRunsService } from './test-runs.service';
 import { TestRun } from './test-run.entity';
@@ -12,6 +12,8 @@ import { TestCase } from '../test-cases/test-case.entity';
 import { TestSuite } from '../test-suites/test-suite.entity';
 import { TestSuiteWorkflow } from '../test-suites/test-suite-workflow.entity';
 import { TestRunExecution } from './test-run-execution.entity';
+import { TestRunAutomationConfig } from './test-run-automation-config.entity';
+import { TestRunConfiguredTestCase } from './test-run-configured-test-case.entity';
 import { DataSource } from 'typeorm';
 import { StorageService } from '../storage/storage.service';
 import { AuditLogService } from '../audit-log/audit-log.service';
@@ -82,6 +84,8 @@ const makeRepo = () => {
       save: vi.fn(),
       remove: vi.fn(),
       update: vi.fn(),
+      delete: vi.fn(),
+      insert: vi.fn(),
       create: vi.fn((d) => d),
       findByIds: vi.fn(),
       createQueryBuilder: vi.fn(() => qb),
@@ -96,6 +100,8 @@ const makeEntityManager = () => ({
   ),
   create: vi.fn((_entity: any, data: any) => data),
   update: vi.fn(),
+  delete: vi.fn(),
+  insert: vi.fn(),
   createQueryBuilder: vi.fn(() => ({
     select: vi.fn().mockReturnThis(),
     where: vi.fn().mockReturnThis(),
@@ -114,13 +120,15 @@ describe('TestRunsService', () => {
   let testSuiteRepo: ReturnType<typeof makeRepo>;
   let workflowRepo: ReturnType<typeof makeRepo>;
   let executionRepo: ReturnType<typeof makeRepo>;
+  let automationConfigRepo: ReturnType<typeof makeRepo>;
+  let configuredTestCaseRepo: ReturnType<typeof makeRepo>;
   let em: ReturnType<typeof makeEntityManager>;
   let dataSource: { transaction: vi.Mock };
   let storage: { upload: vi.Mock; delete: vi.Mock; getPresignedUrl: vi.Mock; getObjectStream: vi.Mock; getObjectBuffer: vi.Mock };
   let auditLog: { log: vi.Mock };
   let jira: { getTicket: vi.Mock; postComment: vi.Mock; uploadAttachment: vi.Mock; buildTextComment: vi.Mock; buildAdfComment: vi.Mock; isEnabled: vi.Mock };
   let usersService: { resolveJiraCredentials: vi.Mock; resolveGithubToken: vi.Mock };
-  let githubService: { headers: vi.Mock };
+  let githubService: { headers: vi.Mock; listBranches: vi.Mock };
   let projectRepo: ReturnType<typeof makeRepo>;
 
   beforeEach(async () => {
@@ -133,6 +141,8 @@ describe('TestRunsService', () => {
     testSuiteRepo = makeRepo();
     workflowRepo = makeRepo();
     executionRepo = makeRepo();
+    automationConfigRepo = makeRepo();
+    configuredTestCaseRepo = makeRepo();
     em = makeEntityManager();
     dataSource = { transaction: vi.fn(async (cb: any) => cb(em)) };
     // Sensible defaults so the execution-scoped read paths work out of the box.
@@ -141,6 +151,15 @@ describe('TestRunsService', () => {
     );
     executionRepo.save.mockImplementation(async (execution: any) => ({ id: 100, ...execution }));
     itemRepo.find.mockResolvedValue([]);
+    automationConfigRepo.findOne.mockResolvedValue({
+      testRunId: 1,
+      testSuiteWorkflowId: 3,
+      branch: 'main',
+      commit: null,
+      version: 1,
+    });
+    configuredTestCaseRepo.find.mockResolvedValue([{ testRunId: 1, testCaseId: 5 }]);
+    testCaseRepo.find.mockResolvedValue([{ id: 5, refId: 'TC-101', tags: [] }]);
     storage = { upload: vi.fn(), delete: vi.fn(), getPresignedUrl: vi.fn(), getObjectStream: vi.fn(), getObjectBuffer: vi.fn() };
     auditLog = { log: vi.fn() };
     jira = { getTicket: vi.fn(), postComment: vi.fn(), uploadAttachment: vi.fn(), buildTextComment: vi.fn(), buildAdfComment: vi.fn(), isEnabled: vi.fn() };
@@ -150,7 +169,7 @@ describe('TestRunsService', () => {
       Accept: 'application/vnd.github+json',
       'X-GitHub-Api-Version': '2022-11-28',
       'Content-Type': 'application/json',
-    }) };
+    }), listBranches: vi.fn() };
     projectRepo = makeRepo();
 
     const module: TestingModule = await Test.createTestingModule({
@@ -165,6 +184,8 @@ describe('TestRunsService', () => {
         { provide: getRepositoryToken(TestSuite), useValue: testSuiteRepo },
         { provide: getRepositoryToken(TestSuiteWorkflow), useValue: workflowRepo },
         { provide: getRepositoryToken(TestRunExecution), useValue: executionRepo },
+        { provide: getRepositoryToken(TestRunAutomationConfig), useValue: automationConfigRepo },
+        { provide: getRepositoryToken(TestRunConfiguredTestCase), useValue: configuredTestCaseRepo },
         { provide: getRepositoryToken(Project), useValue: projectRepo },
         { provide: DataSource, useValue: dataSource },
         { provide: StorageService, useValue: storage },
@@ -898,6 +919,127 @@ describe('TestRunsService', () => {
     });
   });
 
+  describe('automation configuration', () => {
+    const beforeConfiguration = {
+      testRunId: 1,
+      version: 1,
+      name: 'Run',
+      description: null,
+      testSuiteId: 2,
+      testSuiteName: 'Regression',
+      testSuiteWorkflowId: 3,
+      workflow: { id: 3, name: 'Old workflow' },
+      availableWorkflows: [],
+      branch: 'main',
+      commit: null,
+      testCaseIds: [5],
+      testCaseCount: 1,
+      updatedAt: FIXED_DATE,
+    } as any;
+
+    it('updates only future automation settings and increments their version', async () => {
+      const run = mockRun({ executionMode: 'automated', testSuiteId: 2 });
+      const afterConfiguration = {
+        ...beforeConfiguration,
+        version: 2,
+        name: 'Nightly regression',
+        description: 'Runs on release candidates',
+        testSuiteWorkflowId: 4,
+        branch: 'release/next',
+        commit: 'abc123',
+        testCaseIds: [6, 7],
+        testCaseCount: 2,
+      };
+      runRepo.findOne.mockResolvedValue(run);
+      vi.spyOn(service, 'getAutomationConfiguration')
+        .mockResolvedValueOnce(beforeConfiguration)
+        .mockResolvedValueOnce(afterConfiguration);
+      vi.spyOn(service as any, 'synchronizePristineAutomatedExecution').mockResolvedValue(undefined);
+      em.findOne.mockImplementation(async (entity: any) => {
+        if (entity === TestRun) return run;
+        if (entity === TestRunAutomationConfig) return { testRunId: 1, version: 1 };
+        if (entity === TestSuiteWorkflow) {
+          return { id: 4, suiteId: 2, githubRepoName: 'automation', workflowFile: '.github/workflows/e2e.yml' };
+        }
+        return null;
+      });
+      em.find.mockResolvedValue([
+        { id: 6, projectId: 10, isEmbedded: false, folder: { testSuiteId: 2 } },
+        { id: 7, projectId: 10, isEmbedded: false, folder: { testSuiteId: 2 } },
+      ]);
+
+      const result = await service.updateAutomationConfiguration(1, {
+        expectedVersion: 1,
+        name: ' Nightly regression ',
+        description: ' Runs on release candidates ',
+        testSuiteWorkflowId: 4,
+        branch: ' release/next ',
+        commit: ' abc123 ',
+        testCaseIds: [6, 7, 7],
+      });
+
+      expect(result).toBe(afterConfiguration);
+      expect(em.update).toHaveBeenCalledWith(TestRun, 1, {
+        name: 'Nightly regression',
+        description: 'Runs on release candidates',
+      });
+      expect(em.update).toHaveBeenCalledWith(TestRunAutomationConfig, { testRunId: 1 }, expect.objectContaining({
+        testSuiteWorkflowId: 4,
+        branch: 'release/next',
+        commit: 'abc123',
+        version: 2,
+      }));
+      expect(em.insert).toHaveBeenCalledWith(TestRunConfiguredTestCase, [
+        { testRunId: 1, testCaseId: 6 },
+        { testRunId: 1, testCaseId: 7 },
+      ]);
+      expect(auditLog.log).toHaveBeenCalledWith(
+        'TestRun',
+        1,
+        10,
+        'updated',
+        expect.anything(),
+        expect.objectContaining({ addedTestCaseIds: [6, 7], removedTestCaseIds: [5] }),
+      );
+    });
+
+    it('rejects a stale configuration version without writing', async () => {
+      const run = mockRun({ executionMode: 'automated', testSuiteId: 2 });
+      runRepo.findOne.mockResolvedValue(run);
+      vi.spyOn(service, 'getAutomationConfiguration').mockResolvedValue(beforeConfiguration);
+      em.findOne.mockImplementation(async (entity: any) => {
+        if (entity === TestRun) return run;
+        if (entity === TestRunAutomationConfig) return { testRunId: 1, version: 2 };
+        return null;
+      });
+
+      await expect(service.updateAutomationConfiguration(1, {
+        expectedVersion: 1,
+        name: 'Run',
+        description: null,
+        testSuiteWorkflowId: 3,
+        branch: 'main',
+        commit: null,
+        testCaseIds: [5],
+      })).rejects.toThrow(ConflictException);
+
+      expect(em.update).not.toHaveBeenCalled();
+      expect(em.delete).not.toHaveBeenCalled();
+      expect(em.insert).not.toHaveBeenCalled();
+    });
+
+    it('loads branch suggestions with the selected workflow repository', async () => {
+      runRepo.findOne.mockResolvedValue(mockRun({ executionMode: 'automated', testSuiteId: 2 }));
+      workflowRepo.findOne.mockResolvedValue({ id: 4, suiteId: 2, githubRepoName: 'automation' });
+      githubService.listBranches.mockResolvedValue([{ name: 'main' }, { name: 'release/next' }]);
+
+      const result = await service.listAutomationConfigurationBranches(1, 4, 99);
+
+      expect(githubService.listBranches).toHaveBeenCalledWith(10, 'automation', 99);
+      expect(result).toEqual([{ name: 'main' }, { name: 'release/next' }]);
+    });
+  });
+
   describe('uploadArtifact()', () => {
     const makeFile = (overrides: Partial<Express.Multer.File> = {}): Express.Multer.File =>
       ({
@@ -949,6 +1091,19 @@ describe('TestRunsService', () => {
         ],
       } as any);
       const updatedRun = mockRun({ ...run, status: 'pending', startedAt: FIXED_DATE } as any);
+      automationConfigRepo.findOne.mockResolvedValue({
+        testRunId: 1, testSuiteWorkflowId: 3, branch: 'feature/dispatch', commit: null, version: 1,
+      });
+      configuredTestCaseRepo.find.mockResolvedValue([
+        { testRunId: 1, testCaseId: 5 },
+        { testRunId: 1, testCaseId: 6 },
+        { testRunId: 1, testCaseId: 7 },
+      ]);
+      testCaseRepo.find.mockResolvedValue([
+        { id: 5, refId: 'TC-101' },
+        { id: 6, refId: 'TC-205' },
+        { id: 7, refId: 'TC-309' },
+      ]);
 
       // findOne is hit three times: the source run, the run reloaded inside
       // startNewExecution, then the final dispatched run.
@@ -1022,6 +1177,13 @@ describe('TestRunsService', () => {
         ],
       } as any);
       const updatedRun = mockRun({ ...run, status: 'pending', startedAt: FIXED_DATE } as any);
+      configuredTestCaseRepo.find.mockResolvedValue([5, 6, 7, 8].map((testCaseId) => ({ testRunId: 1, testCaseId })));
+      testCaseRepo.find.mockResolvedValue([
+        { id: 5, refId: 'TC-101' },
+        { id: 6, refId: '   ' },
+        { id: 7, refId: null },
+        { id: 8, refId: ' TC-309 ' },
+      ]);
 
       // findOne is hit three times: the source run, the run reloaded inside
       // startNewExecution, then the final dispatched run.
@@ -1724,6 +1886,16 @@ describe('TestRunsService', () => {
   });
 
   describe('addItems()', () => {
+    it('rejects direct membership changes for automated execution history', async () => {
+      vi.spyOn(service, 'findOne').mockResolvedValue(mockRun({ executionMode: 'automated' }));
+
+      await expect(service.addItems(1, [6], { id: 1, sub: 'auth0|1' })).rejects.toThrow(
+        'configured for the next execution',
+      );
+
+      expect(itemRepo.save).not.toHaveBeenCalled();
+    });
+
     it('skips test cases already in the run', async () => {
       const existingItem = mockItem({ testCaseId: 5 });
       runRepo.findOne.mockResolvedValue(mockRun({ items: [existingItem] }));
@@ -1757,6 +1929,17 @@ describe('TestRunsService', () => {
   });
 
   describe('removeItem()', () => {
+    it('rejects removing a case from automated execution history', async () => {
+      const run = mockRun({ executionMode: 'automated' });
+      itemRepo.findOne.mockResolvedValue(mockItem({ testRun: run, artifacts: [] } as any));
+
+      await expect(service.removeItem(1, { id: 1, sub: 'auth0|1' })).rejects.toThrow(
+        'execution history cannot be changed',
+      );
+
+      expect(itemRepo.remove).not.toHaveBeenCalled();
+    });
+
     it('reconciles manual run status after removing an item', async () => {
       const run = mockRun({ executionMode: 'manual', status: 'completed' } as any);
       const item = mockItem({ id: 9, testRunId: 1, testCaseId: 5, testRun: run as any, artifacts: [] as any });

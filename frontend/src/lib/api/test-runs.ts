@@ -10,6 +10,9 @@ import type {
   ApiResponse,
   PaginatedResponse,
   OutlineRowExecutionStatus,
+  TestRunAutomationConfiguration,
+  UpdateTestRunAutomationConfigurationPayload,
+  BranchSummary,
 } from '@/types';
 
 export interface TestRunFilters {
@@ -58,8 +61,19 @@ export const testRunsApi = {
 
   update: (
     id: number,
-    data: { name?: string; description?: string; status?: TestRunStatus },
+    data: { name?: string; description?: string | null; status?: TestRunStatus },
   ) => api.patch<ApiResponse<TestRun>>(`/test-runs/${id}`, data),
+
+  getAutomationConfiguration: (id: number) =>
+    api.get<ApiResponse<TestRunAutomationConfiguration>>(`/test-runs/${id}/automation-configuration`),
+
+  updateAutomationConfiguration: (id: number, data: UpdateTestRunAutomationConfigurationPayload) =>
+    api.patch<ApiResponse<TestRunAutomationConfiguration>>(`/test-runs/${id}/automation-configuration`, data),
+
+  listAutomationConfigurationBranches: (id: number, workflowId: number) =>
+    api.get<ApiResponse<BranchSummary[]>>(
+      `/test-runs/${id}/automation-configuration/branches?workflowId=${encodeURIComponent(workflowId)}`,
+    ),
 
   remove: (id: number) => api.delete<void>(`/test-runs/${id}`),
 

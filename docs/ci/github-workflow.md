@@ -29,6 +29,20 @@ Re-run targets whichever build tab is active — with the `#3` tab selected it r
 though #5 is current. The run's own status/branch/commit mirror the *current* execution only, so
 re-running an older build never disturbs them.
 
+## Editing the next execution
+
+Open an automated test run and use **Next execution → Edit settings** to change its name,
+description, workflow, branch or tag, optional commit SHA, and selected test cases. The test-run type
+and suite remain fixed. Saving these settings does not modify a dispatched execution or its results.
+
+**Trigger GitHub Build** uses the latest saved configuration and copies it into the new execution.
+**Re Run Build #n** instead uses execution #n's original workflow, repository, branch, commit, and
+test-case snapshot. This makes historical builds reproducible even after the future configuration has
+changed.
+
+The branch field is a searchable suggestion list backed by GitHub, but it also accepts manual input.
+Manual entry is useful for a newly created branch or tag that has not appeared in the API response yet.
+
 ## 1. What Testsaurus sends
 
 `dispatchToGithub` (`backend/src/test-runs/test-runs.service.ts`) POSTs to:
@@ -66,9 +80,12 @@ ref**, so a branch that hasn't received the change keeps showing the plain workf
 
 The dispatch and branch picker use the **triggering user's** GitHub PAT (Settings → Integrations).
 
-- **Classic PAT:** enable the `repo` scope. Add `read:org` when the configured owner is an
-  organization. The `workflow` scope is not required unless the token will add or modify workflow
-  files. If the organization uses SSO, authorize the token for that organization.
+- **Classic PAT:** enable the single `repo` scope. Classic tokens do not show separate Metadata,
+  Contents, Actions, or Checks permissions; those names exist only in the fine-grained token UI.
+  For a classic token, `repo` covers access to private repository contents, branch discovery,
+  workflow discovery and dispatch, and check-run publishing. Add `read:org` when the configured owner
+  is an organization. The `workflow` scope is not required unless the token itself will add or modify
+  workflow files. If the organization uses SSO, authorize the token for that organization.
 - **Fine-grained PAT:** select the automation repository and grant Metadata read, Contents read,
   Actions read/write, and Checks read/write. Organization access may also require administrator
   approval.

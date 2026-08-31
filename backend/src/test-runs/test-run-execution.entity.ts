@@ -43,6 +43,25 @@ export class TestRunExecution {
   @Column({ nullable: true })
   commit: string | null;
 
+  @Column({ nullable: true, type: 'int' })
+  configurationVersion: number | null;
+
+  @Column({ nullable: true, type: 'int' })
+  @Index()
+  testSuiteWorkflowId: number | null;
+
+  @Column({ nullable: true })
+  workflowName: string | null;
+
+  @Column({ nullable: true })
+  githubRepoOwner: string | null;
+
+  @Column({ nullable: true })
+  githubRepoName: string | null;
+
+  @Column({ nullable: true })
+  githubWorkflowFile: string | null;
+
   @Column({ nullable: true })
   githubRunId: string | null;
 

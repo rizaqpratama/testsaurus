@@ -2,13 +2,16 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, waitFor, cleanup } from '@testing-library/react';
 import TestRunDetail from './TestRunDetail';
 
-const { mockAddItems, mockUpdate, mockUpdateItem, mockUploadArtifact, mockRemoveItem, mockSyncSnapshots, mockListEmbedded, mockGetProjectMembers, mockPush, mockGet, mockListExecutions, mockGetExecution, mockStartExecution, mockDispatchGithub, mockRerunGithub, navState } = vi.hoisted(() => ({
+const { mockAddItems, mockUpdate, mockUpdateItem, mockUploadArtifact, mockRemoveItem, mockSyncSnapshots, mockGetAutomationConfiguration, mockUpdateAutomationConfiguration, mockListAutomationConfigurationBranches, mockListEmbedded, mockGetProjectMembers, mockPush, mockGet, mockListExecutions, mockGetExecution, mockStartExecution, mockDispatchGithub, mockRerunGithub, navState } = vi.hoisted(() => ({
   mockAddItems: vi.fn(),
   mockUpdate: vi.fn(),
   mockUpdateItem: vi.fn(),
   mockUploadArtifact: vi.fn(),
   mockRemoveItem: vi.fn(),
   mockSyncSnapshots: vi.fn(),
+  mockGetAutomationConfiguration: vi.fn(),
+  mockUpdateAutomationConfiguration: vi.fn(),
+  mockListAutomationConfigurationBranches: vi.fn(),
   mockListEmbedded: vi.fn(),
   mockGetProjectMembers: vi.fn(),
   mockPush: vi.fn(),
@@ -29,6 +32,9 @@ vi.mock('@/lib/api/test-runs', () => ({
     uploadArtifact: mockUploadArtifact,
     removeItem: mockRemoveItem,
     syncSnapshots: mockSyncSnapshots,
+    getAutomationConfiguration: mockGetAutomationConfiguration,
+    updateAutomationConfiguration: mockUpdateAutomationConfiguration,
+    listAutomationConfigurationBranches: mockListAutomationConfigurationBranches,
     dispatchGithub: mockDispatchGithub,
     rerunGithub: mockRerunGithub,
     get: mockGet,
@@ -81,6 +87,25 @@ beforeEach(() => {
   });
   mockRemoveItem.mockResolvedValue({});
   mockSyncSnapshots.mockResolvedValue({ data: { id: 1, name: 'Run A', status: 'not_started', executionMode: 'manual', projectId: 7, items: [], currentExecutionId: 100, currentExecution: makeExecution() } });
+  mockGetAutomationConfiguration.mockResolvedValue({
+    data: {
+      testRunId: 1,
+      version: 1,
+      name: 'Run A',
+      description: null,
+      testSuiteId: 2,
+      testSuiteName: 'Regression',
+      testSuiteWorkflowId: 3,
+      workflow: { id: 3, name: 'E2E', githubRepoName: 'automation', workflowFile: '.github/workflows/e2e.yml' },
+      availableWorkflows: [],
+      branch: 'main',
+      commit: null,
+      testCaseIds: [301],
+      testCaseCount: 1,
+      updatedAt: '2026-01-01T00:00:00.000Z',
+    },
+  });
+  mockListAutomationConfigurationBranches.mockResolvedValue({ data: [{ name: 'main' }] });
   mockStartExecution.mockResolvedValue({ data: { id: 1, name: 'Run A', status: 'not_started', executionMode: 'manual', projectId: 7, items: [], currentExecutionId: 101, currentExecution: makeExecution({ id: 101, executionIndex: 2 }) } });
   mockGet.mockResolvedValue({ data: { id: 1, name: 'Run A', status: 'not_started', executionMode: 'manual', projectId: 7, items: [], currentExecutionId: 100, currentExecution: makeExecution() } });
   mockListExecutions.mockResolvedValue(emptyExecutionsPage);
@@ -211,6 +236,16 @@ describe('TestRunDetail automated result locking', () => {
     fireEvent.click(statusTrigger);
     expect(screen.queryByRole('button', { name: /^Passed$/i })).toBeNull();
     expect(mockUpdateItem).not.toHaveBeenCalled();
+  });
+
+  it('uses the next-execution panel instead of direct automated membership controls', async () => {
+    render(<TestRunDetail run={makeAutomatedRun()} />);
+
+    expect(await screen.findByTestId('automation-configuration-panel')).toBeTruthy();
+    expect(screen.getByText('Regression')).toBeTruthy();
+    expect(screen.getByText('E2E')).toBeTruthy();
+    expect(screen.queryByTestId('add-test-cases-btn')).toBeNull();
+    expect(screen.queryByTitle('Remove from run')).toBeNull();
   });
 
   it('disables the per-step pass/fail/skip buttons on an automated run', () => {

@@ -26,6 +26,8 @@ import { StorageService } from '../storage/storage.service';
 import { CreateTestRunDto } from './dto/create-test-run.dto';
 import { UpdateTestRunDto } from './dto/update-test-run.dto';
 import { UpdateTestRunItemDto } from './dto/update-test-run-item.dto';
+import { UpdateTestRunAutomationConfigurationDto } from './dto/update-test-run-automation-configuration.dto';
+import { ListTestRunConfigurationBranchesDto } from './dto/list-test-run-configuration-branches.dto';
 import { AddTestRunItemsDto } from './dto/add-test-run-items.dto';
 import { PostJiraCommentDto } from './dto/post-jira-comment.dto';
 import { IngestTestRunResultsDto } from './dto/ingest-test-run-results.dto';
@@ -125,6 +127,36 @@ export class TestRunsController {
     @Req() req: { user?: User },
   ) {
     return this.service.update(id, dto, { id: req.user?.id ?? null, sub: req.user?.auth0Sub ?? null });
+  }
+
+  @Get('test-runs/:id/automation-configuration')
+  @RequireScope(Scope.READ_TEST_RUNS, 'TestRun')
+  getAutomationConfiguration(@Param('id', ParseIntPipe) id: number) {
+    return this.service.getAutomationConfiguration(id);
+  }
+
+  @Get('test-runs/:id/automation-configuration/branches')
+  @RequireScope(Scope.READ_TEST_RUNS, 'TestRun')
+  listAutomationConfigurationBranches(
+    @Param('id', ParseIntPipe) id: number,
+    @Query() query: ListTestRunConfigurationBranchesDto,
+    @Req() req: { user?: User },
+  ) {
+    return this.service.listAutomationConfigurationBranches(id, query.workflowId, req.user?.id ?? null);
+  }
+
+  @Patch('test-runs/:id/automation-configuration')
+  @RequireScope(Scope.WRITE_TEST_RUNS, 'TestRun')
+  updateAutomationConfiguration(
+    @Param('id', ParseIntPipe) id: number,
+    @Body() dto: UpdateTestRunAutomationConfigurationDto,
+    @Req() req: { user?: User },
+  ) {
+    return this.service.updateAutomationConfiguration(
+      id,
+      dto,
+      { id: req.user?.id ?? null, sub: req.user?.auth0Sub ?? null },
+    );
   }
 
   @Delete('test-runs/:id')
