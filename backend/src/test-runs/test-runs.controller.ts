@@ -15,6 +15,7 @@ import {
   Res,
   Req,
   UseGuards,
+  BadRequestException,
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { memoryStorage } from 'multer';
@@ -36,8 +37,13 @@ import { TriggerExecutionDto } from './dto/trigger-execution.dto';
 import { ListTestRunExecutionsQueryDto } from './dto/list-test-run-executions.dto';
 import { RequireScope } from '../common/decorators/require-scope.decorator';
 import { Scope } from '../common/scopes';
-import { SkipAuth } from '../common/decorators/skip-auth.decorator';
 import { SuperAdminGuard } from '../common/guards/super-admin.guard';
+import {
+  artifactFileFilter,
+  isInlineSafeExtension,
+  resolveSafeContentType,
+  safeDownloadFilename,
+} from './artifact-upload-policy';
 import { User } from '../users/user.entity';
 
 @Controller()
@@ -271,13 +277,14 @@ export class TestRunsController {
   }
 
   @Post('test-run-items/:id/artifacts')
-  @UseInterceptors(FileInterceptor('file', { storage: memoryStorage() }))
+  @UseInterceptors(FileInterceptor('file', { storage: memoryStorage(), fileFilter: artifactFileFilter }))
   @RequireScope(Scope.EXECUTE_TEST_RUNS, 'TestRunItem')
   uploadArtifact(
     @Param('id', ParseIntPipe) id: number,
     @UploadedFile() file: Express.Multer.File,
     @Body('stepIndex') stepIndex?: string,
   ) {
+    if (!file) throw new BadRequestException('No file was uploaded, or the file type is not allowed.');
     const key = `${uuidv4()}${extname(file.originalname)}`;
     return this.service.uploadArtifact(id, file, key, stepIndex != null ? Number(stepIndex) : null);
   }
@@ -305,13 +312,20 @@ export class TestRunsController {
     return this.service.backfillSnapshotStepsList();
   }
 
-  // Served outside the api/v1 prefix via setGlobalPrefix exclusion in main.ts
+  // Served outside the api/v1 prefix via setGlobalPrefix exclusion in main.ts.
+  // Issue #96: the guard resolves the owning project from the storage key, which
+  // also confines this route to test-run artifacts — the bucket it reads from
+  // holds backup archives and AI chat uploads too, and a key that belongs to no
+  // artifact resolves to no project and is refused.
   @Get('uploads/*key')
-  @SkipAuth()
+  @RequireScope(Scope.READ_TEST_RUNS, 'TestRunArtifact')
   async serveFile(@Param('key') key: string | string[], @Res() res: Response) {
     const objectKey = Array.isArray(key) ? key.join('/') : key;
-    const { body, contentType, contentLength } = await this.storage.getObjectStream(objectKey);
-    res.setHeader('Content-Type', contentType);
+    const { body, contentLength } = await this.storage.getObjectStream(objectKey);
+    res.setHeader('Content-Type', resolveSafeContentType(objectKey));
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    const disposition = isInlineSafeExtension(objectKey) ? 'inline' : 'attachment';
+    res.setHeader('Content-Disposition', `${disposition}; filename="${safeDownloadFilename(objectKey)}"`);
     if (contentLength) res.setHeader('Content-Length', contentLength);
     res.setHeader('Cache-Control', 'private, max-age=3600');
     body.pipe(res);

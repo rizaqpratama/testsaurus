@@ -32,6 +32,7 @@ import { UsersService } from '../users/users.service';
 import { GithubService } from '../github/github.service';
 import { PostJiraCommentDto } from './dto/post-jira-comment.dto';
 import { v4 as uuidv4 } from 'uuid';
+import { assertArtifactFileAllowed } from './artifact-upload-policy';
 import { IngestTestResultDto, IngestTestRunResultsDto } from './dto/ingest-test-run-results.dto';
 import { IngestBambooResultsDto } from './dto/ingest-bamboo-results.dto';
 import { QueryTestRunDto } from './dto/query-test-run.dto';
@@ -2544,6 +2545,7 @@ export class TestRunsService {
     key: string,
     stepIndex: number | null = null,
   ): Promise<TestRunArtifact> {
+    assertArtifactFileAllowed(file.originalname, file.mimetype);
     const item = await this.itemRepo.findOne({ where: { id: itemId } });
     if (!item) throw new NotFoundException(`Test run item #${itemId} not found`);
 

@@ -404,6 +404,57 @@ describe('ProjectScopeGuard', () => {
     });
   });
 
+  // GET /uploads/*key (issue #96) identifies the artifact by its storage key rather
+  // than a numeric id, so the guard has to resolve the project from storedName.
+  describe('projectId resolution from a storage key (/uploads/*key)', () => {
+    const uploadsMeta = { scopes: [Scope.READ_TEST_RUNS], entityType: 'TestRunArtifact' };
+
+    it('resolves the project from the artifact owning that storage key', async () => {
+      reflector.get.mockReturnValue(uploadsMeta);
+      const findOne = vi.fn().mockResolvedValue({ testRunItem: { testRun: { projectId: 10 } } });
+      mockDataSource.getRepository.mockReturnValue({ findOne });
+      mockUsersService.getUserProjectRoles.mockResolvedValue([
+        { id: 1, name: 'Tester', scopes: [Scope.READ_TEST_RUNS] } as any,
+      ]);
+      const ctx = mockContext({ user: regularUser, params: { key: 'artifacts/abc-123.png' } });
+
+      await expect(guard.canActivate(ctx)).resolves.toBe(true);
+      expect(findOne).toHaveBeenCalledWith(
+        expect.objectContaining({ where: { storedName: 'artifacts/abc-123.png' } }),
+      );
+      expect(mockUsersService.getUserProjectRoles).toHaveBeenCalledWith(regularUser.id, 10);
+    });
+
+    it('rejoins a wildcard key that Express split into segments', async () => {
+      // `uploads/*key` yields an array for a nested key; the stored column holds
+      // the whole path, so the segments have to go back together before lookup.
+      reflector.get.mockReturnValue(uploadsMeta);
+      const findOne = vi.fn().mockResolvedValue({ testRunItem: { testRun: { projectId: 10 } } });
+      mockDataSource.getRepository.mockReturnValue({ findOne });
+      mockUsersService.getUserProjectRoles.mockResolvedValue([
+        { id: 1, name: 'Tester', scopes: [Scope.READ_TEST_RUNS] } as any,
+      ]);
+      const ctx = mockContext({ user: regularUser, params: { key: ['artifacts', 'abc-123.png'] } });
+
+      await expect(guard.canActivate(ctx)).resolves.toBe(true);
+      expect(findOne).toHaveBeenCalledWith(
+        expect.objectContaining({ where: { storedName: 'artifacts/abc-123.png' } }),
+      );
+    });
+
+    it('refuses a key with no artifact behind it', async () => {
+      // This is what keeps the route to test-run artifacts. Backup archives, AI
+      // chat context files and knowledge uploads share the bucket and must not be
+      // reachable here just because someone guessed a key.
+      reflector.get.mockReturnValue(uploadsMeta);
+      mockDataSource.getRepository.mockReturnValue({ findOne: vi.fn().mockResolvedValue(null) });
+      const ctx = mockContext({ user: regularUser, params: { key: 'backups/project-10.zip' } });
+
+      await expect(guard.canActivate(ctx)).rejects.toThrow(ForbiddenException);
+      expect(mockUsersService.getUserProjectRoles).not.toHaveBeenCalled();
+    });
+  });
+
   // The CI-ingest routes (POST /runs/ingest, /runs/ingest/bamboo) carry the run id in the
   // body (JSON) or the query string (multipart, whose body multer parses after guards run).
   describe('projectId resolution from runId fallback (ingest routes)', () => {
