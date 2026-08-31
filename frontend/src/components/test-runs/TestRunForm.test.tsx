@@ -49,6 +49,7 @@ const baseProps = {
   folders: [{ id: 1, name: 'Auth', testSuiteId: 10 }],
   testCases: [{ id: 101, title: 'Login', folderId: 1 }, { id: 102, title: 'Logout', folderId: 1 }],
   testSuites: [{ id: 10, name: 'Suite A', isDefault: true }],
+  executionMode: 'manual',
 } as any;
 
 describe('TestRunForm', () => {
@@ -83,17 +84,15 @@ describe('TestRunForm', () => {
   });
 
   it('shows plans and workflows settings link in automated github mode', async () => {
-    render(<TestRunForm {...baseProps} />);
-    fireEvent.click(screen.getByDisplayValue('automated'));
+    render(<TestRunForm {...baseProps} executionMode="automated" />);
 
     const link = await screen.findByRole('link', { name: 'Configure GitHub workflows' });
     expect(link.getAttribute('href')).toBe('/projects/5/settings/plans-workflows');
   });
 
   it('defaults automated github runs to the master branch', async () => {
-    render(<TestRunForm {...baseProps} />);
+    render(<TestRunForm {...baseProps} executionMode="automated" />);
     fireEvent.change(screen.getByTestId('test-run-form-name'), { target: { value: 'Auto Run' } });
-    fireEvent.click(screen.getByDisplayValue('automated'));
 
     expect(await screen.findByDisplayValue('master')).toBeTruthy();
     await waitFor(() =>
@@ -112,10 +111,8 @@ describe('TestRunForm', () => {
 
   it('explains why submit is blocked when the suite has no github workflow', async () => {
     mockListWorkflows.mockResolvedValueOnce({ data: [] });
-    render(<TestRunForm {...baseProps} />);
+    render(<TestRunForm {...baseProps} executionMode="automated" />);
     fireEvent.change(screen.getByTestId('test-run-form-name'), { target: { value: 'Auto Run' } });
-    fireEvent.click(screen.getByTestId('selector-add'));
-    fireEvent.click(screen.getByDisplayValue('automated'));
 
     const reason = await screen.findByTestId('test-run-form-blocked-reason');
     expect(reason.textContent).toContain('no GitHub workflow configured');

@@ -22,14 +22,20 @@ interface Props {
   folders: Folder[];
   testCases: TestCase[];
   testSuites: TestSuite[];
+  executionMode: 'manual' | 'automated';
 }
 
-export default function TestRunForm({ projectId, folders, testCases, testSuites }: Props) {
+export default function TestRunForm({
+  projectId,
+  folders,
+  testCases,
+  testSuites,
+  executionMode,
+}: Props) {
   const router = useRouter();
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
   const [selectedIds, setSelectedIds] = useState<number[]>([]);
-  const [executionMode, setExecutionMode] = useState<'manual' | 'automated'>('manual');
   const [automationStep, setAutomationStep] = useState<1 | 2>(1);
   const [scopeType, setScopeType] = useState<'explicit' | 'full'>('explicit');
   const defaultSuiteId = testSuites.find((s) => s.isDefault)?.id;
@@ -234,37 +240,6 @@ export default function TestRunForm({ projectId, folders, testCases, testSuites 
             ))}
           </SelectContent>
         </Select>
-      </div>
-
-      <div className="space-y-1">
-        <label className="block text-[var(--title-sm)] font-semibold leading-[1.4] text-[var(--ink)]">
-          Execution Mode
-        </label>
-        <div className="flex items-center gap-4 rounded-lg border border-input bg-transparent px-3 py-2 text-sm">
-          <label className="inline-flex items-center gap-2 text-[var(--foreground)]">
-            <input
-              type="radio"
-              name="executionMode"
-              value="manual"
-              checked={executionMode === 'manual'}
-              onChange={() => {
-                setExecutionMode('manual');
-                setAutomationStep(1);
-              }}
-            />
-            Manual
-          </label>
-          <label className="inline-flex items-center gap-2 text-[var(--foreground)]">
-            <input
-              type="radio"
-              name="executionMode"
-              value="automated"
-              checked={executionMode === 'automated'}
-              onChange={() => setExecutionMode('automated')}
-            />
-            Automated
-          </label>
-        </div>
       </div>
 
       {executionMode === 'manual' && (
