@@ -17,12 +17,12 @@ help: ## Show this help message
 
 backend-migrate: ## Run backend database migrations
 	flyway -url="jdbc:postgresql://$$DB_HOST:$$DB_PORT/$$DB_NAME" \
-		-user="$${DB_USER:-$$DB_USERNAME}" -password="$$DB_PASSWORD" \
+		-user="$$DB_USER" -password="$$DB_PASSWORD" \
 		-locations="filesystem:backend/resources/sql" \
 		-table="schema_version" migrate
 
 backend-baseline: ## Record V1 as applied on an existing TypeORM-managed database
 	flyway -url="jdbc:postgresql://$$DB_HOST:$$DB_PORT/$$DB_NAME" \
-		-user="$${DB_USER:-$$DB_USERNAME}" -password="$$DB_PASSWORD" \
+		-user="$$DB_USER" -password="$$DB_PASSWORD" \
 		-locations="filesystem:backend/resources/sql" \
 		-table="schema_version" baseline -baselineVersion=1

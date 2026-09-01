@@ -55,7 +55,7 @@ npm run build:mcp
 npm run test:backend
 npm run test:frontend
 
-make backend-migrate   # Flyway; requires DB_HOST/DB_PORT/DB_NAME/DB_PASSWORD and DB_USER or DB_USERNAME
+make backend-migrate   # Flyway; requires DB_HOST/DB_PORT/DB_NAME/DB_USER/DB_PASSWORD
 npm run db:migrate
 
 # E2E (from e2e/ — requires Docker)
