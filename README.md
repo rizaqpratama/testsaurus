@@ -131,7 +131,7 @@ Authorization on the backend is scope-based:
 Key groups:
 
 - General: `NODE_ENV`, `FRONTEND_PORT`, `BACKEND_PORT`, `FRONTEND_URL`
-- Database: `DB_PORT`, `DB_USERNAME`, `DB_PASSWORD`, `DB_NAME`
+- Database: `DB_PORT`, `DB_USERNAME`, `DB_PASSWORD`, `DB_NAME` (API/compose). Flyway uses `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD`.
 - Storage: `S3_ENDPOINT`, `S3_ACCESS_KEY`, `S3_SECRET_KEY`, `S3_BUCKET`, `S3_REGION`
 - AI / LLM: `GOOGLE_API_KEY`, `LLM_CREDENTIALS_ENCRYPTION_KEY`, provider keys (`OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, etc.)
 - Jira / Confluence / Bamboo / GitHub: integration URLs and tokens (see `.env.example`)
