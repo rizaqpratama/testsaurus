@@ -12,6 +12,7 @@ import { buildJiraPipelineGraph } from './jira-pipeline/jira-pipeline-graph';
 import { buildCoveragePipelineGraph } from './coverage-pipeline/coverage-pipeline-graph';
 import { buildChatAgentGraph } from './chat-agent/chat-agent-graph';
 import { makeChatTools, ChatToolConfigurable } from './chat-tools';
+import { createChatCheckpointer } from './chat-checkpointer';
 import { JiraQualityEvaluationService } from './shared/jira-quality-evaluation.service';
 import type { JiraPipelineServices } from './jira-pipeline/jira-pipeline-nodes';
 import type { CoveragePipelineServices } from './coverage-pipeline/coverage-pipeline-nodes';
@@ -83,13 +84,7 @@ export class ParentChatGraphService implements OnModuleInit {
     const dbPass = this.config.get<string>('DB_PASSWORD', 'testsaurus_dev');
     const dbName = this.config.get<string>('DB_NAME', 'testsaurus');
     const dbUrl = `postgresql://${dbUser}:${dbPass}@${dbHost}:${dbPort}/${dbName}`;
-    this.checkpointer = PostgresSaver.fromConnString(dbUrl);
-    try {
-      await this.checkpointer.setup();
-    } catch (err: any) {
-      this.logger.warn(`Parent graph checkpointer setup failed: ${err.message} — falling back to in-memory`);
-      this.checkpointer = new MemorySaver();
-    }
+    this.checkpointer = await createChatCheckpointer(this.dataSource, dbUrl, this.logger);
 
     const jiraQualityEvaluation = new JiraQualityEvaluationService(
       this.jiraService,

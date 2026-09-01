@@ -15,6 +15,7 @@ import { JiraService } from '../../jira/jira.service';
 import { TestCasesService } from '../../test-cases/test-cases.service';
 import { buildChatGraph } from './chat-graph';
 import { makeChatTools, ChatToolConfigurable } from './chat-tools';
+import { createChatCheckpointer } from './chat-checkpointer';
 import { AiChatMessage } from '../ai-chat-message.entity';
 import { AiChatSession } from '../ai-chat-session.entity';
 import { StreamEvent, PendingProposalsPayload, PendingJiraQualityPayload, SendMessageResult } from '../ai-chat.service';
@@ -79,14 +80,7 @@ export class ChatGraphService implements OnModuleInit {
     const dbPass = encodeURIComponent(this.config.get<string>('DB_PASSWORD', 'testsaurus_dev'));
     const dbName = this.config.get<string>('DB_NAME', 'testsaurus');
     const dbUrl = `postgresql://${dbUser}:${dbPass}@${dbHost}:${dbPort}/${dbName}`;
-    this.checkpointer = PostgresSaver.fromConnString(dbUrl);
-    try {
-      await this.checkpointer.setup();
-      this.logger.log('LangGraph PostgresSaver checkpointer ready');
-    } catch (err: any) {
-      this.logger.warn(`LangGraph checkpointer setup failed: ${err.message} — falling back to in-memory`);
-      this.checkpointer = new MemorySaver();
-    }
+    this.checkpointer = await createChatCheckpointer(this.dataSource, dbUrl, this.logger);
 
     this.graph = buildChatGraph(tools, this.checkpointer, resolveChatModel);
     this.initialized = true;

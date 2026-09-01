@@ -41,43 +41,22 @@ export class EmbeddingService implements OnModuleInit {
     }
 
     try {
-      await this.dataSource.query('CREATE EXTENSION IF NOT EXISTS vector');
-      await this.dataSource.query(`
-        CREATE TABLE IF NOT EXISTS test_case_embeddings (
-          test_case_id INTEGER PRIMARY KEY
-            REFERENCES test_cases(id) ON DELETE CASCADE,
-          embedding    vector(768) NOT NULL,
-          embedded_at  TIMESTAMPTZ NOT NULL DEFAULT NOW()
-        )
-      `);
-      await this.dataSource.query(`
-        CREATE INDEX IF NOT EXISTS idx_tce_embedding
-          ON test_case_embeddings
-          USING hnsw (embedding vector_cosine_ops)
-      `);
-      // Add search_vector and fingerprint columns for hybrid search
-      await this.dataSource.query(`
-        ALTER TABLE test_cases ADD COLUMN IF NOT EXISTS search_vector TSVECTOR
-      `);
-      await this.dataSource.query(`
-        CREATE INDEX IF NOT EXISTS idx_test_cases_search_vector
-          ON test_cases USING gin(search_vector)
-      `);
-      await this.dataSource.query(`
-        ALTER TABLE test_cases ADD COLUMN IF NOT EXISTS fingerprint TEXT
-      `);
-      await this.dataSource.query(`
-        CREATE INDEX IF NOT EXISTS idx_test_cases_fingerprint
-          ON test_cases(fingerprint)
-      `);
-      await this.dataSource.query(`
-        ALTER TABLE test_cases ADD COLUMN IF NOT EXISTS action_hashes TEXT[] DEFAULT '{}'
-      `);
+      const ext = await this.dataSource.query(
+        'SELECT extname FROM pg_extension WHERE extname = $1',
+        ['vector'],
+      );
+      if (!ext.length) {
+        throw new Error('vector extension is not installed');
+      }
+      await this.dataSource.query('SELECT 1 FROM test_case_embeddings LIMIT 0');
+      await this.dataSource.query(
+        'SELECT search_vector, fingerprint, action_hashes FROM test_cases LIMIT 0',
+      );
       this.vectorEnabled = true;
-      this.logger.log('pgvector extension ready, embedding service active');
+      this.logger.log('pgvector schema present, embedding service active');
     } catch (err: any) {
       this.logger.warn(
-        `pgvector not available — semantic search disabled: ${err.message}`,
+        `pgvector schema not available — semantic search disabled: ${err.message}`,
       );
     }
   }

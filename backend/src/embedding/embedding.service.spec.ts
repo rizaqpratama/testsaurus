@@ -28,6 +28,28 @@ describe('EmbeddingService.embedMissing', () => {
     enable(true);
   });
 
+  it('probes schema and does not run DDL on boot', async () => {
+    const provider = { embed: vi.fn(), isReady: true };
+    dataSource.query.mockResolvedValueOnce([{ extname: 'vector' }]).mockResolvedValue([]);
+
+    const module: TestingModule = await Test.createTestingModule({
+      providers: [
+        EmbeddingService,
+        { provide: DataSource, useValue: dataSource },
+        { provide: EMBEDDING_PROVIDER, useValue: provider },
+        { provide: CACHE_MANAGER, useValue: { get: vi.fn(), set: vi.fn(), del: vi.fn() } },
+      ],
+    }).compile();
+
+    const booting = module.get(EmbeddingService);
+    await booting.onModuleInit();
+
+    const sql = dataSource.query.mock.calls.map((c) => String(c[0])).join('\n');
+    expect(sql).not.toMatch(/CREATE\s+(TABLE|EXTENSION|INDEX)/i);
+    expect(sql).not.toMatch(/ALTER TABLE/i);
+    expect(sql).toContain('test_case_embeddings');
+  });
+
   it('does nothing when embedding is disabled', async () => {
     enable(false);
 
