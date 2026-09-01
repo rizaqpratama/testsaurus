@@ -96,7 +96,6 @@ Current TypeORM entities include:
 - `ScheduleExecution`
 - `TestSuite`
 - `TestSuiteWorkflow`
-- `TestSuiteBambooPlan`
 
 ## Authentication Flow
 

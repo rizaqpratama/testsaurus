@@ -6,6 +6,7 @@ import {
   UpdateDateColumn,
   ManyToOne,
   OneToMany,
+  OneToOne,
   JoinColumn,
 } from 'typeorm';
 import { TestRunExecution } from './test-run-execution.entity';
@@ -14,8 +15,8 @@ import { TestRunItem } from './test-run-item.entity';
 import { TestRunStatus } from '@testsaurus/shared';
 import { TestSuite } from '../test-suites/test-suite.entity';
 import { TestSuiteWorkflow } from '../test-suites/test-suite-workflow.entity';
-import { TestSuiteBambooPlan } from '../test-suites/test-suite-bamboo-plan.entity';
-import { TestRunBambooBuild } from './test-run-bamboo-build.entity';
+import { TestRunAutomationConfig } from './test-run-automation-config.entity';
+import { TestRunConfiguredTestCase } from './test-run-configured-test-case.entity';
 
 @Entity('test_runs')
 export class TestRun {
@@ -51,13 +52,6 @@ export class TestRun {
   @ManyToOne(() => TestSuiteWorkflow, { onDelete: 'SET NULL', eager: false, nullable: true })
   @JoinColumn({ name: 'testSuiteWorkflowId' })
   testSuiteWorkflow: TestSuiteWorkflow | null;
-
-  @Column({ nullable: true })
-  testSuiteBambooPlanId: number | null;
-
-  @ManyToOne(() => TestSuiteBambooPlan, { onDelete: 'SET NULL', eager: false, nullable: true })
-  @JoinColumn({ name: 'testSuiteBambooPlanId' })
-  testSuiteBambooPlan: TestSuiteBambooPlan | null;
 
   @Column({ default: 'manual' })
   executionMode: 'manual' | 'automated';
@@ -106,14 +100,16 @@ export class TestRun {
   @OneToMany(() => TestRunExecution, (execution) => execution.testRun)
   executions: TestRunExecution[];
 
+  @OneToOne(() => TestRunAutomationConfig, (config) => config.testRun)
+  automationConfig?: TestRunAutomationConfig | null;
+
+  @OneToMany(() => TestRunConfiguredTestCase, (configured) => configured.testRun)
+  configuredTestCases?: TestRunConfiguredTestCase[];
+
   // No cascade: items are persisted explicitly via their repository. A cascade
   // here would re-save stale in-memory items whenever the run row is saved.
   @OneToMany(() => TestRunItem, (item) => item.testRun)
   items: TestRunItem[];
-
-  // Not a mapped relation: builds are per-execution; the service populates this
-  // from the current/selected execution to preserve the API shape.
-  bambooBuild?: TestRunBambooBuild | null;
 
   @CreateDateColumn()
   createdAt: Date;

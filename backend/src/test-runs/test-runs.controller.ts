@@ -15,7 +15,6 @@ import {
   Res,
   Req,
   UseGuards,
-  BadRequestException,
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { memoryStorage } from 'multer';
@@ -27,23 +26,25 @@ import { StorageService } from '../storage/storage.service';
 import { CreateTestRunDto } from './dto/create-test-run.dto';
 import { UpdateTestRunDto } from './dto/update-test-run.dto';
 import { UpdateTestRunItemDto } from './dto/update-test-run-item.dto';
+import { UpdateTestRunAutomationConfigurationDto } from './dto/update-test-run-automation-configuration.dto';
+import { ListTestRunConfigurationBranchesDto } from './dto/list-test-run-configuration-branches.dto';
 import { AddTestRunItemsDto } from './dto/add-test-run-items.dto';
 import { PostJiraCommentDto } from './dto/post-jira-comment.dto';
 import { IngestTestRunResultsDto } from './dto/ingest-test-run-results.dto';
-import { IngestBambooResultsDto } from './dto/ingest-bamboo-results.dto';
 import { QueryTestRunDto } from './dto/query-test-run.dto';
 import { SyncTestRunSnapshotsDto } from './dto/sync-test-run-snapshots.dto';
 import { TriggerExecutionDto } from './dto/trigger-execution.dto';
 import { ListTestRunExecutionsQueryDto } from './dto/list-test-run-executions.dto';
 import { RequireScope } from '../common/decorators/require-scope.decorator';
 import { Scope } from '../common/scopes';
-import { SuperAdminGuard } from '../common/guards/super-admin.guard';
 import {
-  artifactFileFilter,
-  isInlineSafeExtension,
-  resolveSafeContentType,
-  safeDownloadFilename,
-} from './artifact-upload-policy';
+  assertAllowedArtifactUpload,
+  contentDispositionHeader,
+  resolveServedFile,
+  MAX_ARTIFACT_UPLOAD_BYTES,
+  MAX_INGEST_UPLOAD_BYTES,
+} from './artifact-file-types';
+import { SuperAdminGuard } from '../common/guards/super-admin.guard';
 import { User } from '../users/user.entity';
 
 @Controller()
@@ -128,6 +129,36 @@ export class TestRunsController {
     return this.service.update(id, dto, { id: req.user?.id ?? null, sub: req.user?.auth0Sub ?? null });
   }
 
+  @Get('test-runs/:id/automation-configuration')
+  @RequireScope(Scope.READ_TEST_RUNS, 'TestRun')
+  getAutomationConfiguration(@Param('id', ParseIntPipe) id: number) {
+    return this.service.getAutomationConfiguration(id);
+  }
+
+  @Get('test-runs/:id/automation-configuration/branches')
+  @RequireScope(Scope.READ_TEST_RUNS, 'TestRun')
+  listAutomationConfigurationBranches(
+    @Param('id', ParseIntPipe) id: number,
+    @Query() query: ListTestRunConfigurationBranchesDto,
+    @Req() req: { user?: User },
+  ) {
+    return this.service.listAutomationConfigurationBranches(id, query.workflowId, req.user?.id ?? null);
+  }
+
+  @Patch('test-runs/:id/automation-configuration')
+  @RequireScope(Scope.WRITE_TEST_RUNS, 'TestRun')
+  updateAutomationConfiguration(
+    @Param('id', ParseIntPipe) id: number,
+    @Body() dto: UpdateTestRunAutomationConfigurationDto,
+    @Req() req: { user?: User },
+  ) {
+    return this.service.updateAutomationConfiguration(
+      id,
+      dto,
+      { id: req.user?.id ?? null, sub: req.user?.auth0Sub ?? null },
+    );
+  }
+
   @Delete('test-runs/:id')
   @HttpCode(HttpStatus.NO_CONTENT)
   @RequireScope(Scope.DELETE_TEST_RUNS, 'TestRun')
@@ -158,26 +189,6 @@ export class TestRunsController {
     );
   }
 
-  @Post('test-runs/:id/bamboo/run-new')
-  @RequireScope(Scope.WRITE_TEST_RUNS, 'TestRun')
-  runNewBambooBuild(@Param('id', ParseIntPipe) id: number, @Req() req: { user?: User }) {
-    return this.service.runNewBambooBuild(id, { id: req.user?.id ?? null, sub: req.user?.auth0Sub ?? null });
-  }
-
-  @Post('test-runs/:id/bamboo/rerun')
-  @RequireScope(Scope.WRITE_TEST_RUNS, 'TestRun')
-  rerunBambooBuild(
-    @Param('id', ParseIntPipe) id: number,
-    @Req() req: { user?: User },
-    @Body() dto?: TriggerExecutionDto,
-  ) {
-    return this.service.rerunBambooBuild(
-      id,
-      { id: req.user?.id ?? null, sub: req.user?.auth0Sub ?? null },
-      dto?.executionId,
-    );
-  }
-
   @Post('test-runs/:id/sync-snapshots')
   @RequireScope(Scope.WRITE_TEST_RUNS, 'TestRun')
   syncSnapshots(
@@ -195,7 +206,9 @@ export class TestRunsController {
 
   @Post('runs/ingest')
   @RequireScope(Scope.EXECUTE_TEST_RUNS, 'TestRun')
-  @UseInterceptors(FileInterceptor('file', { storage: memoryStorage() }))
+  @UseInterceptors(
+    FileInterceptor('file', { storage: memoryStorage(), limits: { fileSize: MAX_INGEST_UPLOAD_BYTES, files: 1 } }),
+  )
   ingest(
     @Body() dto: IngestTestRunResultsDto,
     @UploadedFile() file: Express.Multer.File | undefined,
@@ -208,23 +221,6 @@ export class TestRunsController {
     return file
       ? this.service.ingestGithubJunitFile(dto, file, idempotencyKey)
       : this.service.ingestGithubResults(dto, idempotencyKey);
-  }
-
-  @Post('runs/ingest/bamboo')
-  @RequireScope(Scope.EXECUTE_TEST_RUNS, 'TestRun')
-  @UseInterceptors(FileInterceptor('file', { storage: memoryStorage() }))
-  ingestBamboo(
-    @Body() dto: IngestBambooResultsDto,
-    @UploadedFile() file: Express.Multer.File | undefined,
-    @Req() req: { headers: Record<string, string | undefined> },
-  ) {
-    const idempotencyKey = req.headers['x-idempotency-key'];
-    if (dto.qaReportsArtifact) {
-      return this.service.ingestBambooQaArtifact(dto, idempotencyKey);
-    }
-    return file
-      ? this.service.ingestBambooJunitFile(dto, file, idempotencyKey)
-      : this.service.ingestBambooResults(dto, idempotencyKey);
   }
 
   @Patch('test-run-items/:id')
@@ -277,15 +273,19 @@ export class TestRunsController {
   }
 
   @Post('test-run-items/:id/artifacts')
-  @UseInterceptors(FileInterceptor('file', { storage: memoryStorage(), fileFilter: artifactFileFilter }))
+  @UseInterceptors(
+    FileInterceptor('file', { storage: memoryStorage(), limits: { fileSize: MAX_ARTIFACT_UPLOAD_BYTES, files: 1 } }),
+  )
   @RequireScope(Scope.EXECUTE_TEST_RUNS, 'TestRunItem')
   uploadArtifact(
     @Param('id', ParseIntPipe) id: number,
     @UploadedFile() file: Express.Multer.File,
     @Body('stepIndex') stepIndex?: string,
   ) {
-    if (!file) throw new BadRequestException('No file was uploaded, or the file type is not allowed.');
-    const key = `${uuidv4()}${extname(file.originalname)}`;
+    assertAllowedArtifactUpload(file);
+    // The extension is validated above, so it is safe to carry into the key —
+    // and the serve route reads the served content type back out of it.
+    const key = `${uuidv4()}${extname(file.originalname).toLowerCase()}`;
     return this.service.uploadArtifact(id, file, key, stepIndex != null ? Number(stepIndex) : null);
   }
 
@@ -322,10 +322,20 @@ export class TestRunsController {
   async serveFile(@Param('key') key: string | string[], @Res() res: Response) {
     const objectKey = Array.isArray(key) ? key.join('/') : key;
     const { body, contentLength } = await this.storage.getObjectStream(objectKey);
-    res.setHeader('Content-Type', resolveSafeContentType(objectKey));
+
+    // Content-Type comes from the stored key's extension, never from the
+    // Content-Type the uploader declared — that header is attacker-controlled
+    // and echoing it back would let an attachment execute as a page on this
+    // origin. Anything unrecognised is served as an opaque download.
+    const { contentType, inline } = resolveServedFile(objectKey);
+    const downloadName = await this.service.resolveArtifactDownloadName(objectKey);
+
+    res.setHeader('Content-Type', contentType);
+    res.setHeader('Content-Disposition', contentDispositionHeader(inline, downloadName));
+    // Stops browsers from second-guessing the type we just pinned down.
     res.setHeader('X-Content-Type-Options', 'nosniff');
-    const disposition = isInlineSafeExtension(objectKey) ? 'inline' : 'attachment';
-    res.setHeader('Content-Disposition', `${disposition}; filename="${safeDownloadFilename(objectKey)}"`);
+    // Backstop: if anything ever renders here, it can load nothing and run nothing.
+    res.setHeader('Content-Security-Policy', "default-src 'none'; sandbox");
     if (contentLength) res.setHeader('Content-Length', contentLength);
     res.setHeader('Cache-Control', 'private, max-age=3600');
     body.pipe(res);

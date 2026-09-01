@@ -11,6 +11,10 @@ import { Tag } from '../tags/tag.entity';
 import { TestRun } from '../test-runs/test-run.entity';
 import { TestRunItem } from '../test-runs/test-run-item.entity';
 import { TestRunArtifact } from '../test-runs/test-run-artifact.entity';
+import { TestRunExecution } from '../test-runs/test-run-execution.entity';
+import { TestRunAutomationConfig } from '../test-runs/test-run-automation-config.entity';
+import { TestRunConfiguredTestCase } from '../test-runs/test-run-configured-test-case.entity';
+import { TestSuiteWorkflow } from '../test-suites/test-suite-workflow.entity';
 import { KnowledgeDocument } from '../product-knowledge/knowledge-document.entity';
 import { AiChatSession } from '../ai-chat/ai-chat-session.entity';
 import { AiChatMessage } from '../ai-chat/ai-chat-message.entity';
@@ -35,6 +39,10 @@ import { EmbeddingModule } from '../embedding/embedding.module';
       TestRun,
       TestRunItem,
       TestRunArtifact,
+      TestRunExecution,
+      TestRunAutomationConfig,
+      TestRunConfiguredTestCase,
+      TestSuiteWorkflow,
       KnowledgeDocument,
       AiChatSession,
       AiChatMessage,

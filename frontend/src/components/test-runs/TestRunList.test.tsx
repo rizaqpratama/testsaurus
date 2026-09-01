@@ -15,10 +15,8 @@ function createRun(overrides: Record<string, unknown> = {}) {
     description: 'Smoke and critical path checks',
     status: 'running',
     executionMode: 'automated',
-    testSuiteWorkflowId: null,
+    testSuiteWorkflowId: 7,
     testSuiteWorkflow: null,
-    testSuiteBambooPlanId: null,
-    testSuiteBambooPlan: null,
     scopeFilter: undefined,
     createdAt: '2026-05-16T00:00:00.000Z',
     items: [
@@ -59,27 +57,9 @@ describe('TestRunList', () => {
     expect(onDelete).toHaveBeenCalledWith(55);
   });
 
-  it('uses bamboo badge when bamboo integration fields are present', () => {
-    render(
-      <TestRunList
-        runs={[
-          createRun({
-            testSuiteBambooPlanId: 'PLAN-1',
-            testSuiteWorkflowId: null,
-          }),
-        ]}
-        projectId={7}
-        onDelete={vi.fn()}
-      />,
-    );
-
-    expect(screen.getByText('Bamboo')).toBeTruthy();
-  });
-
   it('hides provider badge for manual runs', () => {
     render(<TestRunList runs={[createRun({ executionMode: 'manual' })]} projectId={7} onDelete={vi.fn()} />);
     expect(screen.queryByText('GitHub')).toBeNull();
-    expect(screen.queryByText('Bamboo')).toBeNull();
   });
 
   it('falls back to raw status for unknown status', () => {

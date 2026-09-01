@@ -1,5 +1,5 @@
 import { api, buildQueryString } from './client';
-import type { ApiResponse, RepoSummary, WorkflowSummary } from '@/types';
+import type { ApiResponse, BranchSummary, RepoSummary, WorkflowSummary } from '@/types';
 
 const repoCache = new Map<number, RepoSummary[]>();
 const workflowCache = new Map<string, WorkflowSummary[]>();
@@ -21,6 +21,11 @@ export const githubApi = {
     const res = await api.get<ApiResponse<WorkflowSummary[]>>(`/projects/${projectId}/github/workflows${qs}`);
     workflowCache.set(key, res.data);
     return res;
+  },
+
+  listBranches: async (projectId: number, repoName: string): Promise<ApiResponse<BranchSummary[]>> => {
+    const qs = buildQueryString({ repoName });
+    return api.get<ApiResponse<BranchSummary[]>>(`/projects/${projectId}/github/branches${qs}`);
   },
 
   refresh: () => {

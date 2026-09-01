@@ -8,12 +8,16 @@ import type { Response } from 'express';
 
 describe('TestRunsController.serveFile', () => {
   let controller: TestRunsController;
+  let service: { resolveArtifactDownloadName: ReturnType<typeof vi.fn> };
   let storage: { getObjectStream: ReturnType<typeof vi.fn> };
   let res: { setHeader: ReturnType<typeof vi.fn>; headers: Record<string, string> };
   let body: { pipe: ReturnType<typeof vi.fn> };
 
   beforeEach(() => {
     body = { pipe: vi.fn() };
+    service = {
+      resolveArtifactDownloadName: vi.fn(async (key: string) => key.split('/').pop() || 'download'),
+    };
     storage = { getObjectStream: vi.fn() };
     res = {
       headers: {},
@@ -21,7 +25,7 @@ describe('TestRunsController.serveFile', () => {
         this.headers[name] = value;
       }),
     };
-    controller = new TestRunsController({} as TestRunsService, storage as unknown as StorageService);
+    controller = new TestRunsController(service as unknown as TestRunsService, storage as unknown as StorageService);
   });
 
   it('serves an HTML-keyed object as a safe, non-renderable attachment regardless of the stored Content-Type', async () => {
@@ -31,7 +35,8 @@ describe('TestRunsController.serveFile', () => {
 
     expect(res.headers['Content-Type']).toBe('application/octet-stream');
     expect(res.headers['X-Content-Type-Options']).toBe('nosniff');
-    expect(res.headers['Content-Disposition']).toBe('attachment; filename="some-uuid.html"');
+    expect(res.headers['Content-Disposition']).toContain('attachment; filename="some-uuid.html"');
+    expect(res.headers['Content-Security-Policy']).toBe("default-src 'none'; sandbox");
     expect(body.pipe).toHaveBeenCalledWith(res);
   });
 
@@ -42,7 +47,7 @@ describe('TestRunsController.serveFile', () => {
 
     expect(res.headers['Content-Type']).toBe('image/png');
     expect(res.headers['X-Content-Type-Options']).toBe('nosniff');
-    expect(res.headers['Content-Disposition']).toBe('inline; filename="some-uuid.png"');
+    expect(res.headers['Content-Disposition']).toContain('inline; filename="some-uuid.png"');
   });
 
   it('treats an SVG-keyed object as unsafe to render inline', async () => {
@@ -51,7 +56,7 @@ describe('TestRunsController.serveFile', () => {
     await controller.serveFile('some-uuid.svg', res as unknown as Response);
 
     expect(res.headers['Content-Type']).toBe('application/octet-stream');
-    expect(res.headers['Content-Disposition']).toBe('attachment; filename="some-uuid.svg"');
+    expect(res.headers['Content-Disposition']).toContain('attachment; filename="some-uuid.svg"');
   });
 });
 

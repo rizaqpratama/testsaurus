@@ -17,8 +17,6 @@ export interface TestSuite {
   projectId: number;
   position: number;
   isDefault: boolean;
-  bambooPlanUrl?: string | null;
-  bambooBuildUrl?: string | null;
   bitbucketUrl?: string | null;
   createdAt: string | Date;
   updatedAt: string | Date;
@@ -50,14 +48,10 @@ export interface WorkflowSummary {
   state: string;
 }
 
-export interface TestSuiteBambooPlan {
-  id: number;
-  suiteId: number;
+export interface BranchSummary {
   name: string;
-  planKey: string;
-  isDefault: boolean;
-  createdAt: string | Date;
-  updatedAt: string | Date;
+  commitSha: string;
+  protected: boolean;
 }
 
 export interface Folder {
@@ -205,21 +199,7 @@ export interface TestRunArtifact {
   createdAt: string | Date;
 }
 
-export type TestRunExecutionTrigger = 'manual' | 'bamboo' | 'github';
-
-export interface TestRunBambooBuild {
-  id: number;
-  testRunId: number;
-  testRunExecutionId?: number;
-  planKey: string;
-  buildNumber: string | null;
-  buildResultKey: string | null;
-  buildUrl: string | null;
-  queuedAt: string | Date | null;
-  triggeredByUserId: number | null;
-  createdAt: string | Date;
-  updatedAt: string | Date;
-}
+export type TestRunExecutionTrigger = 'manual' | 'github' | 'legacy';
 
 export interface TestRunExecutionSummary {
   total: number;
@@ -235,6 +215,12 @@ export interface TestRunExecution {
   trigger: TestRunExecutionTrigger;
   branch: string | null;
   commit: string | null;
+  configurationVersion: number | null;
+  testSuiteWorkflowId: number | null;
+  workflowName: string | null;
+  githubRepoOwner: string | null;
+  githubRepoName: string | null;
+  githubWorkflowFile: string | null;
   githubRunId: string | null;
   githubWorkflowUrl: string | null;
   githubCheckRunId: string | null;
@@ -243,11 +229,37 @@ export interface TestRunExecution {
   callbackReceivedAt: string | Date | null;
   startedAt: string | Date | null;
   finishedAt: string | Date | null;
-  bambooBuild?: TestRunBambooBuild | null;
   summary?: TestRunExecutionSummary;
   items?: TestRunItem[];
   createdAt: string | Date;
   updatedAt: string | Date;
+}
+
+export interface TestRunAutomationConfiguration {
+  testRunId: number;
+  version: number;
+  name: string;
+  description: string | null;
+  testSuiteId: number;
+  testSuiteName: string;
+  testSuiteWorkflowId: number | null;
+  workflow: TestSuiteWorkflow | null;
+  availableWorkflows: TestSuiteWorkflow[];
+  branch: string;
+  commit: string | null;
+  testCaseIds: number[];
+  testCaseCount: number;
+  updatedAt: string | Date;
+}
+
+export interface UpdateTestRunAutomationConfigurationPayload {
+  expectedVersion: number;
+  name: string;
+  description: string | null;
+  testSuiteWorkflowId: number;
+  branch: string;
+  commit: string | null;
+  testCaseIds: number[];
 }
 
 export interface TestRunItem {
@@ -275,7 +287,7 @@ export interface TestRunItem {
   updatedAt: string | Date;
 }
 
-export interface TestRun {
+interface TestRunBase {
   id: number;
   name: string;
   description: string | null;
@@ -283,13 +295,9 @@ export interface TestRun {
   projectId: number;
   testSuiteId?: number | null;
   testSuiteWorkflowId?: number | null;
-  testSuiteBambooPlanId?: number | null;
   testSuiteWorkflow?: TestSuiteWorkflow | null;
-  testSuiteBambooPlan?: TestSuiteBambooPlan | null;
-  bambooBuild?: TestRunBambooBuild | null;
   currentExecutionId?: number | null;
   currentExecution?: TestRunExecution | null;
-  executionMode?: 'manual' | 'automated';
   scope?: 'full' | 'subset';
   scopeFilter?: Record<string, unknown> | null;
   branch?: string | null;
@@ -304,6 +312,16 @@ export interface TestRun {
   createdAt: string | Date;
   updatedAt: string | Date;
 }
+
+export interface ManualTestRun extends TestRunBase {
+  executionMode: 'manual';
+}
+
+export interface AutomatedTestRun extends TestRunBase {
+  executionMode: 'automated';
+}
+
+export type TestRun = ManualTestRun | AutomatedTestRun;
 
 export interface ProjectStats {
   testCases: {
@@ -705,3 +723,31 @@ export interface CucumberMigrationState {
   skipMode?: CucumberSkipMode | null;
   skipReason?: string | null;
 }
+
+// ─── Test run attachments ─────────────────────────────────────────────────────
+
+/**
+ * Extensions accepted as test run attachments. Lives here so the picker, the
+ * client-side check and the server-side guard cannot drift apart — a UI that
+ * offers a type the API rejects is its own kind of bug.
+ *
+ * `.svg` and `.html` are deliberately absent: both are documents that can carry
+ * script and execute when opened directly from the file-serving origin.
+ */
+export const TEST_RUN_ATTACHMENT_EXTENSIONS = [
+  '.csv',
+  '.gif',
+  '.jpeg',
+  '.jpg',
+  '.json',
+  '.log',
+  '.pdf',
+  '.png',
+  '.txt',
+  '.webp',
+  '.xml',
+  '.zip',
+] as const;
+
+/** Per-file cap for a manually attached artifact. */
+export const MAX_TEST_RUN_ATTACHMENT_BYTES = 25 * 1024 * 1024;

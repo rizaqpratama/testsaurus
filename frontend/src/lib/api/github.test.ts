@@ -40,6 +40,12 @@ describe('githubApi', () => {
     expect(mockApi.get).toHaveBeenCalledWith('/projects/5/github/workflows?repoName=repo-a');
   });
 
+  it('listBranches calls GET /projects/:id/github/branches with repoName query param', async () => {
+    mockApi.get.mockResolvedValue({ data: [] });
+    await githubApi.listBranches(5, 'repo-a');
+    expect(mockApi.get).toHaveBeenCalledWith('/projects/5/github/branches?repoName=repo-a');
+  });
+
   it('caches repos on second call without re-fetching', async () => {
     mockApi.get.mockResolvedValue({ data: [{ name: 'repo-a', fullName: 'my-org/repo-a', owner: 'my-org', private: false }] });
 

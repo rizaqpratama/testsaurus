@@ -70,21 +70,6 @@ paths:
           description: ''
       tags:
         - Users
-  /api/v1/users/me/bamboo-settings:
-    patch:
-      operationId: UsersController_updateBambooSettings
-      parameters: []
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/UpdateBambooSettingsDto'
-      responses:
-        '200':
-          description: ''
-      tags:
-        - Users
   /api/v1/users/me/confluence-settings:
     patch:
       operationId: UsersController_updateConfluenceSettings
@@ -1417,110 +1402,6 @@ paths:
           description: ''
       tags:
         - TestSuites
-  /api/v1/projects/{projectId}/test-suites/{id}/bamboo-plans:
-    get:
-      operationId: TestSuitesController_listBambooPlans
-      parameters:
-        - name: projectId
-          required: true
-          in: path
-          schema:
-            type: number
-        - name: id
-          required: true
-          in: path
-          schema:
-            type: number
-      responses:
-        '200':
-          description: ''
-          content:
-            application/json:
-              schema:
-                type: array
-                items:
-                  $ref: '#/components/schemas/TestSuiteBambooPlan'
-      tags:
-        - TestSuites
-    post:
-      operationId: TestSuitesController_createBambooPlan
-      parameters:
-        - name: projectId
-          required: true
-          in: path
-          schema:
-            type: number
-        - name: id
-          required: true
-          in: path
-          schema:
-            type: number
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/UpsertTestSuiteBambooPlanDto'
-      responses:
-        '201':
-          description: ''
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/TestSuiteBambooPlan'
-      tags:
-        - TestSuites
-  /api/v1/projects/{projectId}/test-suites/{id}/bamboo-plans/{planId}:
-    patch:
-      operationId: TestSuitesController_updateBambooPlan
-      parameters:
-        - name: projectId
-          required: true
-          in: path
-          schema:
-            type: number
-        - name: id
-          required: true
-          in: path
-          schema:
-            type: number
-        - name: planId
-          required: true
-          in: path
-          schema:
-            type: number
-      responses:
-        '200':
-          description: ''
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/TestSuiteBambooPlan'
-      tags:
-        - TestSuites
-    delete:
-      operationId: TestSuitesController_removeBambooPlan
-      parameters:
-        - name: projectId
-          required: true
-          in: path
-          schema:
-            type: number
-        - name: id
-          required: true
-          in: path
-          schema:
-            type: number
-        - name: planId
-          required: true
-          in: path
-          schema:
-            type: number
-      responses:
-        '204':
-          description: ''
-      tags:
-        - TestSuites
   /api/v1/projects/{projectId}/folders:
     get:
       operationId: FoldersController_findTree
@@ -2246,42 +2127,6 @@ paths:
                 $ref: '#/components/schemas/TestRun'
       tags:
         - TestRuns
-  /api/v1/test-runs/{id}/bamboo/run-new:
-    post:
-      operationId: TestRunsController_runNewBambooBuild
-      parameters:
-        - name: id
-          required: true
-          in: path
-          schema:
-            type: number
-      responses:
-        '201':
-          description: ''
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/TestRun'
-      tags:
-        - TestRuns
-  /api/v1/test-runs/{id}/bamboo/rerun:
-    post:
-      operationId: TestRunsController_rerunBambooBuild
-      parameters:
-        - name: id
-          required: true
-          in: path
-          schema:
-            type: number
-      responses:
-        '201':
-          description: ''
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/TestRun'
-      tags:
-        - TestRuns
   /api/v1/test-runs/{id}/sync-snapshots:
     post:
       operationId: TestRunsController_syncSnapshots
@@ -2316,25 +2161,6 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/IngestTestRunResultsDto'
-      responses:
-        '201':
-          description: ''
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/TestRun'
-      tags:
-        - TestRuns
-  /api/v1/runs/ingest/bamboo:
-    post:
-      operationId: TestRunsController_ingestBamboo
-      parameters: []
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/IngestBambooResultsDto'
       responses:
         '201':
           description: ''
@@ -2960,11 +2786,7 @@ paths:
   /api/v1/ai/llm-model-cards/available-models:
     post:
       operationId: LlmModelCardsCatalogController_listProviderModels
-      description: >-
-        Lists the models the provider itself reports, for the model picker. POST
-        because the body may carry an API key the user has typed but not saved.
-        Credentials resolve as: supplied apiKey, then the key stored on
-        modelCardId, then the server env key for the provider.
+      description: 'Lists the models the provider itself reports, for the model picker. POST because the body may carry an API key the user has typed but not saved. Credentials resolve as: supplied apiKey, then the key stored on modelCardId, then the server env key for the provider.'
       parameters: []
       requestBody:
         required: true
@@ -3732,9 +3554,6 @@ components:
         confluenceToken:
           type: string
           nullable: true
-        bambooToken:
-          type: string
-          nullable: true
         confluenceBaseUrl:
           type: string
           nullable: true
@@ -3773,7 +3592,6 @@ components:
         - jiraToken
         - jiraBaseUrl
         - confluenceToken
-        - bambooToken
         - confluenceBaseUrl
         - confluenceEmail
         - cucumberAccessToken
@@ -3815,12 +3633,6 @@ components:
           type: string
           nullable: true
         jiraBaseUrl:
-          type: string
-          nullable: true
-    UpdateBambooSettingsDto:
-      type: object
-      properties:
-        bambooToken:
           type: string
           nullable: true
     UpdateConfluenceSettingsDto:
@@ -4021,36 +3833,6 @@ components:
         - isDefault
         - createdAt
         - updatedAt
-    TestSuiteBambooPlan:
-      type: object
-      properties:
-        id:
-          type: number
-        suiteId:
-          type: number
-        suite:
-          $ref: '#/components/schemas/TestSuite'
-        name:
-          type: string
-        planKey:
-          type: string
-        isDefault:
-          type: boolean
-        createdAt:
-          format: date-time
-          type: string
-        updatedAt:
-          format: date-time
-          type: string
-      required:
-        - id
-        - suiteId
-        - suite
-        - name
-        - planKey
-        - isDefault
-        - createdAt
-        - updatedAt
     TestSuite:
       type: object
       properties:
@@ -4072,20 +3854,10 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/TestSuiteWorkflow'
-        bambooPlans:
-          type: array
-          items:
-            $ref: '#/components/schemas/TestSuiteBambooPlan'
         position:
           type: number
         isDefault:
           type: boolean
-        bambooPlanUrl:
-          type: string
-          nullable: true
-        bambooBuildUrl:
-          type: string
-          nullable: true
         bitbucketUrl:
           type: string
           nullable: true
@@ -4103,11 +3875,8 @@ components:
         - project
         - folders
         - workflows
-        - bambooPlans
         - position
         - isDefault
-        - bambooPlanUrl
-        - bambooBuildUrl
         - bitbucketUrl
         - createdAt
         - updatedAt
@@ -4545,10 +4314,6 @@ components:
           type: string
         workflowFile:
           type: string
-        bambooPlanUrl:
-          type: string
-        bambooBuildUrl:
-          type: string
         bitbucketUrl:
           type: string
       required:
@@ -4574,10 +4339,6 @@ components:
           type: string
         workflowFile:
           type: string
-        bambooPlanUrl:
-          type: string
-        bambooBuildUrl:
-          type: string
         bitbucketUrl:
           type: string
     UpsertTestSuiteWorkflowDto:
@@ -4596,18 +4357,6 @@ components:
       required:
         - name
         - workflowFile
-    UpsertTestSuiteBambooPlanDto:
-      type: object
-      properties:
-        name:
-          type: string
-        planKey:
-          type: string
-        isDefault:
-          type: boolean
-      required:
-        - name
-        - planKey
     CreateFolderDto:
       type: object
       properties:
@@ -4842,8 +4591,6 @@ components:
           type: number
         testSuiteWorkflowId:
           type: number
-        testSuiteBambooPlanId:
-          type: number
         executionMode:
           type: string
           enum:
@@ -4863,51 +4610,6 @@ components:
       required:
         - name
         - testCaseIds
-    TestRunBambooBuild:
-      type: object
-      properties:
-        id:
-          type: number
-        testRunId:
-          type: number
-        testRun:
-          $ref: '#/components/schemas/TestRun'
-        planKey:
-          type: string
-        buildNumber:
-          type: string
-          nullable: true
-        buildResultKey:
-          type: string
-          nullable: true
-        buildUrl:
-          type: string
-          nullable: true
-        queuedAt:
-          format: date-time
-          type: string
-          nullable: true
-        triggeredByUserId:
-          type: number
-          nullable: true
-        createdAt:
-          format: date-time
-          type: string
-        updatedAt:
-          format: date-time
-          type: string
-      required:
-        - id
-        - testRunId
-        - testRun
-        - planKey
-        - buildNumber
-        - buildResultKey
-        - buildUrl
-        - queuedAt
-        - triggeredByUserId
-        - createdAt
-        - updatedAt
     TestRun:
       type: object
       properties:
@@ -4951,14 +4653,6 @@ components:
           type: object
           allOf:
             - $ref: '#/components/schemas/TestSuiteWorkflow'
-        testSuiteBambooPlanId:
-          type: number
-          nullable: true
-        testSuiteBambooPlan:
-          nullable: true
-          type: object
-          allOf:
-            - $ref: '#/components/schemas/TestSuiteBambooPlan'
         executionMode:
           enum:
             - manual
@@ -5006,11 +4700,6 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/TestRunItem'
-        bambooBuild:
-          nullable: true
-          type: object
-          allOf:
-            - $ref: '#/components/schemas/TestRunBambooBuild'
         createdAt:
           format: date-time
           type: string
@@ -5028,8 +4717,6 @@ components:
         - testSuite
         - testSuiteWorkflowId
         - testSuiteWorkflow
-        - testSuiteBambooPlanId
-        - testSuiteBambooPlan
         - executionMode
         - scope
         - scopeFilter
@@ -5043,7 +4730,6 @@ components:
         - startedAt
         - finishedAt
         - items
-        - bambooBuild
         - createdAt
         - updatedAt
     TestRunSnapshot:
@@ -5266,8 +4952,6 @@ components:
           type: number
         testSuiteWorkflowId:
           type: number
-        testSuiteBambooPlanId:
-          type: number
         executionMode:
           type: string
           enum:
@@ -5331,37 +5015,6 @@ components:
         githubRunId:
           type: string
         githubWorkflowUrl:
-          type: string
-        commitSha:
-          type: string
-        branch:
-          type: string
-        idempotencyKey:
-          type: string
-        results:
-          type: array
-          items:
-            $ref: '#/components/schemas/IngestTestResultDto'
-        unmatchedTitles:
-          type: array
-          items:
-            type: string
-        source:
-          type: string
-        qaReportsArtifact:
-          type: string
-      required:
-        - runId
-    IngestBambooResultsDto:
-      type: object
-      properties:
-        runId:
-          type: number
-        buildNumber:
-          type: string
-        buildResultKey:
-          type: string
-        buildUrl:
           type: string
         commitSha:
           type: string
@@ -5642,9 +5295,7 @@ components:
           description: A key the user typed but has not saved yet.
         modelCardId:
           type: number
-          description: >-
-            Reuse the encrypted key stored on this card. Ownership is checked
-            server-side, and the card must belong to the same provider.
+          description: Reuse the encrypted key stored on this card. Ownership is checked server-side, and the card must belong to the same provider.
       required:
         - provider
     LlmModelOption:

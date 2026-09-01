@@ -38,11 +38,6 @@ describe('usersApi', () => {
     expect(mockApi.patch).toHaveBeenCalledWith('/users/me/jira-settings', { jiraToken: 'token123' });
   });
 
-  it('updateBambooSettings calls PATCH /users/me/bamboo-settings', () => {
-    usersApi.updateBambooSettings({ bambooToken: 'pat' });
-    expect(mockApi.patch).toHaveBeenCalledWith('/users/me/bamboo-settings', { bambooToken: 'pat' });
-  });
-
   it('updateConfluenceSettings calls PATCH /users/me/confluence-settings', () => {
     usersApi.updateConfluenceSettings({ confluenceToken: 'token', confluenceBaseUrl: 'https://conf.example.com' });
     expect(mockApi.patch).toHaveBeenCalledWith('/users/me/confluence-settings', { confluenceToken: 'token', confluenceBaseUrl: 'https://conf.example.com' });

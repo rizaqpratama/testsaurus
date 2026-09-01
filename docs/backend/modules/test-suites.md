@@ -3,13 +3,13 @@
 **Path**: `backend/src/test-suites/`  
 **Controller**: `TestSuitesController`  
 **Service**: `TestSuitesService`  
-**Entities**: `TestSuite`, `TestSuiteWorkflow`, `TestSuiteBambooPlan`
+**Entities**: `TestSuite`, `TestSuiteWorkflow`
 
 ---
 
 ## Overview
 
-Groups folders into test suites within a project. Supports GitHub App integration (OAuth install flow, repo/branch/workflow validation), Bamboo plan mappings, and GitHub Actions workflow tracking.
+Groups folders into test suites within a project. Supports GitHub App integration (OAuth install flow, repo/branch/workflow validation) and GitHub Actions workflow tracking.
 
 ---
 
@@ -31,8 +31,6 @@ class TestSuite {
   githubRepoName: string | null
   defaultBranch: string | null
   workflowFile: string | null
-  bambooPlanUrl: string | null
-  bambooBuildUrl: string | null
   bitbucketUrl: string | null
   createdAt: Date
   updatedAt: Date
@@ -49,16 +47,6 @@ class TestSuiteWorkflow {
   updatedAt: Date
 }
 
-@Entity('test_suite_bamboo_plans')
-class TestSuiteBambooPlan {
-  id: number
-  suiteId: number
-  name: string
-  planKey: string
-  isDefault: boolean
-  createdAt: Date
-  updatedAt: Date
-}
 ```
 
 ---
@@ -80,10 +68,6 @@ class TestSuiteBambooPlan {
 | `POST` | `/projects/:projectId/test-suites/:id/workflows` | `WRITE_FOLDERS` | Add workflow mapping |
 | `PATCH` | `/projects/:projectId/test-suites/:id/workflows/:workflowId` | `WRITE_FOLDERS` | Update workflow mapping |
 | `DELETE` | `/projects/:projectId/test-suites/:id/workflows/:workflowId` | `DELETE_FOLDERS` | Remove workflow mapping |
-| `GET` | `/projects/:projectId/test-suites/:id/bamboo-plans` | `READ_FOLDERS` | List Bamboo plan mappings |
-| `POST` | `/projects/:projectId/test-suites/:id/bamboo-plans` | `WRITE_FOLDERS` | Add Bamboo plan mapping |
-| `PATCH` | `/projects/:projectId/test-suites/:id/bamboo-plans/:planId` | `WRITE_FOLDERS` | Update Bamboo plan mapping |
-| `DELETE` | `/projects/:projectId/test-suites/:id/bamboo-plans/:planId` | `DELETE_FOLDERS` | Remove Bamboo plan mapping |
 
 ---
 
@@ -99,8 +83,8 @@ class TestSuiteBambooPlan {
 - `validateGithubConfig`: creates an installation token via JWT (RS256), validates repo, branch, and workflow file existence via GitHub API.
 - Workflow paths are normalized to `.github/workflows/{file}`.
 
-### Default workflow / plan uniqueness
-- Setting a workflow or Bamboo plan as `isDefault` automatically unsets the previous default for that suite.
+### Default workflow uniqueness
+- Setting a workflow as `isDefault` automatically unsets the previous default for that suite.
 
 ---
 

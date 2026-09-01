@@ -6,13 +6,11 @@ import { Badge } from '@/components/ui/Badge';
 import Button from '@/components/ui/Button';
 import { summarizeItemsExpanded } from '@/lib/gherkin';
 
-function getIntegrationProvider(run: TestRun): 'github' | 'bamboo' | null {
+function getIntegrationProvider(run: TestRun): 'github' | null {
   if (run.executionMode !== 'automated') return null;
-  if (run.testSuiteBambooPlanId || run.testSuiteBambooPlan) return 'bamboo';
   if (run.testSuiteWorkflowId || run.testSuiteWorkflow) return 'github';
   const provider = (run.scopeFilter as { integrationProvider?: unknown } | null | undefined)?.integrationProvider;
-  if (provider === 'bamboo' || provider === 'github') return provider;
-  return 'github';
+  return provider === 'github' ? 'github' : null;
 }
 
 const STATUS_LABELS: Record<string, string> = {
@@ -124,7 +122,7 @@ export default function TestRunList({ runs, projectId, onDelete }: Props) {
                 </span>
                 {getIntegrationProvider(run) && (
                   <span className="inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium bg-[var(--surface-400)] text-[var(--muted-foreground)]">
-                    {getIntegrationProvider(run) === 'bamboo' ? 'Bamboo' : 'GitHub'}
+                    GitHub
                   </span>
                 )}
               </div>

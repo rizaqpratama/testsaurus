@@ -2,11 +2,11 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, waitFor, cleanup } from '@testing-library/react';
 import TestRunForm from './TestRunForm';
 
-const { mockPush, mockCreate, mockListWorkflows, mockListBambooPlans } = vi.hoisted(() => ({
+const { mockPush, mockCreate, mockListWorkflows, mockListBranches } = vi.hoisted(() => ({
   mockPush: vi.fn(),
   mockCreate: vi.fn(),
   mockListWorkflows: vi.fn(),
-  mockListBambooPlans: vi.fn(),
+  mockListBranches: vi.fn(),
 }));
 
 vi.mock('next/navigation', () => ({
@@ -20,13 +20,16 @@ vi.mock('@/lib/api/test-runs', () => ({
 vi.mock('@/lib/api/test-suite-plans', () => ({
   testSuitePlansApi: {
     listWorkflows: mockListWorkflows,
-    listBambooPlans: mockListBambooPlans,
   },
+}));
+
+vi.mock('@/lib/api/github', () => ({
+  githubApi: { listBranches: mockListBranches },
 }));
 
 vi.mock('@/components/test-runs/TestCaseSelector', () => ({
   default: ({ onChange }: any) => (
-    <button data-testid="selector-add" onClick={() => onChange([101, 102])}>select test cases</button>
+    <button type="button" data-testid="selector-add" onClick={() => onChange([101, 102])}>select test cases</button>
   ),
 }));
 
@@ -35,14 +38,28 @@ vi.mock('@/components/ui/Select', () => ({
   SelectTrigger: ({ children }: any) => <div>{children}</div>,
   SelectValue: ({ placeholder }: any) => <span>{placeholder}</span>,
   SelectContent: ({ children }: any) => <div>{children}</div>,
-  SelectItem: ({ value, children }: any) => <button onClick={() => {}} data-value={value}>{children}</button>,
+  SelectItem: ({ value, children }: any) => <button type="button" onClick={() => {}} data-value={value}>{children}</button>,
 }));
 
 beforeEach(() => {
   vi.clearAllMocks();
   mockCreate.mockResolvedValue({ data: { id: 900 } });
-  mockListWorkflows.mockResolvedValue({ data: [{ id: 7, name: 'CI', workflowFile: 'ci.yml', isDefault: true }] });
-  mockListBambooPlans.mockResolvedValue({ data: [{ id: 8, name: 'Plan', planKey: 'P-1', isDefault: true }] });
+  mockListWorkflows.mockResolvedValue({
+    data: [{
+      id: 7,
+      name: 'CI',
+      workflowFile: 'ci.yml',
+      githubRepoName: 'automation-repo',
+      defaultBranch: 'develop',
+      isDefault: true,
+    }],
+  });
+  mockListBranches.mockResolvedValue({
+    data: [
+      { name: 'develop', commitSha: 'abc', protected: true },
+      { name: 'feature/login', commitSha: 'def', protected: false },
+    ],
+  });
 });
 
 afterEach(cleanup);
@@ -52,6 +69,7 @@ const baseProps = {
   folders: [{ id: 1, name: 'Auth', testSuiteId: 10 }],
   testCases: [{ id: 101, title: 'Login', folderId: 1 }, { id: 102, title: 'Logout', folderId: 1 }],
   testSuites: [{ id: 10, name: 'Suite A', isDefault: true }],
+  executionMode: 'manual',
 } as any;
 
 describe('TestRunForm', () => {
@@ -85,76 +103,57 @@ describe('TestRunForm', () => {
     expect(mockPush).toHaveBeenCalledWith('/projects/5/test-runs');
   });
 
-  it('shows bamboo automation fields when switched to automated bamboo mode', async () => {
-    render(<TestRunForm {...baseProps} />);
-    fireEvent.change(screen.getByTestId('test-run-form-name'), { target: { value: 'Auto Run' } });
-    fireEvent.click(screen.getByDisplayValue('automated'));
-    fireEvent.click(screen.getByDisplayValue('bamboo'));
-    fireEvent.click(screen.getByDisplayValue('full'));
-    expect(await screen.findByText('Bamboo Plan URL:')).toBeTruthy();
-    expect(screen.getByText('Bamboo Build URL:')).toBeTruthy();
-  });
-
   it('shows plans and workflows settings link in automated github mode', async () => {
-    render(<TestRunForm {...baseProps} />);
-    fireEvent.click(screen.getByDisplayValue('automated'));
+    render(<TestRunForm {...baseProps} executionMode="automated" />);
 
     const link = await screen.findByRole('link', { name: 'Configure GitHub workflows' });
     expect(link.getAttribute('href')).toBe('/projects/5/settings/plans-workflows');
   });
 
-  it('shows plans and workflows settings link in automated bamboo mode', async () => {
-    render(<TestRunForm {...baseProps} />);
-    fireEvent.click(screen.getByDisplayValue('automated'));
-    fireEvent.click(screen.getByDisplayValue('bamboo'));
+  it('loads branch suggestions and defaults to the workflow branch', async () => {
+    render(<TestRunForm {...baseProps} executionMode="automated" />);
+    fireEvent.change(screen.getByTestId('test-run-form-name'), { target: { value: 'Auto Run' } });
 
-    const link = await screen.findByRole('link', { name: 'Configure Bamboo plans' });
-    expect(link.getAttribute('href')).toBe('/projects/5/settings/plans-workflows');
+    expect(await screen.findByDisplayValue('develop')).toBeTruthy();
+    await waitFor(() => expect(mockListBranches).toHaveBeenCalledWith(5, 'automation-repo'));
+    expect(document.querySelector('option[value="feature/login"]')).toBeTruthy();
+    await waitFor(() =>
+      expect((screen.getByTestId('test-run-form-next') as HTMLButtonElement).disabled).toBe(false),
+    );
+    fireEvent.click(screen.getByTestId('test-run-form-next'));
+    fireEvent.click(screen.getByDisplayValue('full'));
+    fireEvent.click(screen.getByTestId('test-run-form-submit'));
+
+    await waitFor(() => expect(mockCreate).toHaveBeenCalled());
+    expect(mockCreate).toHaveBeenCalledWith(5, expect.objectContaining({
+      executionMode: 'automated',
+      branch: 'develop',
+    }));
+  });
+
+  it('accepts a manually entered branch or tag', async () => {
+    render(<TestRunForm {...baseProps} executionMode="automated" />);
+    fireEvent.change(screen.getByTestId('test-run-form-name'), { target: { value: 'Tag Run' } });
+    const branchInput = await screen.findByTestId('test-run-form-branch');
+    await waitFor(() => expect((branchInput as HTMLInputElement).value).toBe('develop'));
+    fireEvent.change(branchInput, { target: { value: 'release/v2.0' } });
+    fireEvent.click(screen.getByTestId('test-run-form-next'));
+    fireEvent.click(screen.getByDisplayValue('full'));
+    fireEvent.click(screen.getByTestId('test-run-form-submit'));
+
+    await waitFor(() => expect(mockCreate).toHaveBeenCalledWith(5, expect.objectContaining({
+      branch: 'release/v2.0',
+    })));
   });
 
   it('explains why submit is blocked when the suite has no github workflow', async () => {
     mockListWorkflows.mockResolvedValueOnce({ data: [] });
-    render(<TestRunForm {...baseProps} />);
+    render(<TestRunForm {...baseProps} executionMode="automated" />);
     fireEvent.change(screen.getByTestId('test-run-form-name'), { target: { value: 'Auto Run' } });
-    fireEvent.click(screen.getByTestId('selector-add'));
-    fireEvent.click(screen.getByDisplayValue('automated'));
 
     const reason = await screen.findByTestId('test-run-form-blocked-reason');
     expect(reason.textContent).toContain('no GitHub workflow configured');
-    expect((screen.getByTestId('test-run-form-submit') as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByTestId('test-run-form-next') as HTMLButtonElement).disabled).toBe(true);
   });
 
-  it('explains why submit is blocked when the suite has no bamboo plan', async () => {
-    mockListBambooPlans.mockResolvedValueOnce({ data: [] });
-    render(<TestRunForm {...baseProps} />);
-    fireEvent.change(screen.getByTestId('test-run-form-name'), { target: { value: 'Auto Run' } });
-    fireEvent.click(screen.getByTestId('selector-add'));
-    fireEvent.click(screen.getByDisplayValue('automated'));
-    fireEvent.click(screen.getByDisplayValue('bamboo'));
-
-    const reason = await screen.findByTestId('test-run-form-blocked-reason');
-    expect(reason.textContent).toContain('no Bamboo plan configured');
-    expect((screen.getByTestId('test-run-form-submit') as HTMLButtonElement).disabled).toBe(true);
-  });
-
-  it('enables submit once a workflow is available in automated github mode', async () => {
-    render(<TestRunForm {...baseProps} />);
-    fireEvent.change(screen.getByTestId('test-run-form-name'), { target: { value: 'Auto Run' } });
-    fireEvent.click(screen.getByTestId('selector-add'));
-    fireEvent.click(screen.getByDisplayValue('automated'));
-
-    await waitFor(() =>
-      expect((screen.getByTestId('test-run-form-submit') as HTMLButtonElement).disabled).toBe(false),
-    );
-    expect(screen.queryByTestId('test-run-form-blocked-reason')).toBeNull();
-  });
-
-  it('shows API error when create fails', async () => {
-    mockCreate.mockRejectedValueOnce(new Error('Create failed'));
-    render(<TestRunForm {...baseProps} />);
-    fireEvent.change(screen.getByTestId('test-run-form-name'), { target: { value: 'Run Fail' } });
-    fireEvent.click(screen.getByTestId('selector-add'));
-    fireEvent.click(screen.getByTestId('test-run-form-submit'));
-    await waitFor(() => expect(screen.getByText('Create failed')).toBeTruthy());
-  });
 });

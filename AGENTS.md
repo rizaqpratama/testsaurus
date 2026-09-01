@@ -115,11 +115,11 @@ Current implementation:
 ### Major backend modules
 
 - `projects`
-- `test-suites` (GitHub workflows, Bamboo plans)
+- `test-suites` (GitHub workflows)
 - `folders`
 - `test-cases`
-- `test-runs` (manual execution, GitHub/Bamboo ingest)
-- `users` (incl. API keys, Bamboo settings)
+- `test-runs` (manual execution, GitHub ingest)
+- `users` (incl. API keys and integration settings)
 - `roles`
 - `tags`
 - `generation-profiles`
@@ -149,7 +149,6 @@ Current implementation:
 - `/projects/[projectId]/generation-profiles`
 - `/projects/[projectId]/knowledge`
 - `/projects/[projectId]/cucumber-import`
-- `/projects/[projectId]/expedio-runner` (Bamboo plan/build navigation)
 - `/projects/[projectId]/settings/*` (general, members, backup, plans-workflows)
 - `/projects/[projectId]/members`
 - `/settings` (profile, appearance, api-keys, integrations, llm-models)

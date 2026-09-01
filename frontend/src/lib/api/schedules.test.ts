@@ -61,8 +61,8 @@ describe('schedulesApi', () => {
   });
 
   it('createProject calls POST /projects/:id/schedules', () => {
-    schedulesApi.createProject(1, { name: 'Project Schedule', jobType: 'bamboo-sync', cronExpression: '0 0 * * *' });
-    expect(mockApi.post).toHaveBeenCalledWith('/projects/1/schedules', { name: 'Project Schedule', jobType: 'bamboo-sync', cronExpression: '0 0 * * *' });
+    schedulesApi.createProject(1, { name: 'Project Schedule', jobType: 'backup', cronExpression: '0 0 * * *' });
+    expect(mockApi.post).toHaveBeenCalledWith('/projects/1/schedules', { name: 'Project Schedule', jobType: 'backup', cronExpression: '0 0 * * *' });
   });
 
   it('updateProject calls PATCH /projects/:id/schedules/:id', () => {

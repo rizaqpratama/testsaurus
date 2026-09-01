@@ -81,7 +81,7 @@ Default local URLs:
 - Test case metadata, tags, status, and priority
 - Embedded scenarios (`isEmbedded`) for reusable Gherkin snippets
 - Manual and automated test runs with per-step execution state and attachments
-- GitHub workflow and Bamboo plan integration for automated runs and result ingest
+- GitHub workflow integration for automated runs and result ingest
 - Jira comment posting from test run items
 - Product knowledge ingestion from text, files, and Confluence
 - AI generation from raw acceptance criteria or Jira tickets (LangGraph workflows)
@@ -131,7 +131,7 @@ Key groups:
 - Database: `DB_PORT`, `DB_USERNAME`, `DB_PASSWORD`, `DB_NAME`
 - Storage: `S3_ENDPOINT`, `S3_ACCESS_KEY`, `S3_SECRET_KEY`, `S3_BUCKET`, `S3_REGION`
 - AI / LLM: `GOOGLE_API_KEY`, `LLM_CREDENTIALS_ENCRYPTION_KEY`, provider keys (`OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, etc.)
-- Jira / Confluence / Bamboo / GitHub: integration URLs and tokens (see `.env.example`)
+- Jira / Confluence / GitHub: integration URLs and tokens (see `.env.example`)
 - Auth0: `AUTH0_DOMAIN`, `AUTH0_AUDIENCE`, `AUTH0_CLIENT_ID`, `AUTH0_CLIENT_SECRET`, `AUTH0_SECRET`
 - Frontend: `APP_BASE_URL`, `NEXT_PUBLIC_API_URL`
 

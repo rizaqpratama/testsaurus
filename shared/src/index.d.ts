@@ -5,6 +5,7 @@ export interface Project {
     description?: string;
     color: string;
     tcPrefix?: string | null;
+    githubRepoOwner?: string | null;
     createdAt: string | Date;
     updatedAt: string | Date;
 }
@@ -15,14 +16,6 @@ export interface TestSuite {
     projectId: number;
     position: number;
     isDefault: boolean;
-    githubInstallationId?: string | null;
-    githubRepoUrl?: string | null;
-    githubRepoOwner?: string | null;
-    githubRepoName?: string | null;
-    defaultBranch?: string | null;
-    workflowFile?: string | null;
-    bambooPlanUrl?: string | null;
-    bambooBuildUrl?: string | null;
     bitbucketUrl?: string | null;
     createdAt: string | Date;
     updatedAt: string | Date;
@@ -32,6 +25,8 @@ export interface TestSuiteWorkflow {
     suiteId: number;
     name: string;
     workflowFile: string;
+    githubRepoName?: string | null;
+    defaultBranch?: string | null;
     isDefault: boolean;
     createdAt: string | Date;
     updatedAt: string | Date;
@@ -48,14 +43,10 @@ export interface WorkflowSummary {
     path: string;
     state: string;
 }
-export interface TestSuiteBambooPlan {
-    id: number;
-    suiteId: number;
+export interface BranchSummary {
     name: string;
-    planKey: string;
-    isDefault: boolean;
-    createdAt: string | Date;
-    updatedAt: string | Date;
+    commitSha: string;
+    protected: boolean;
 }
 export interface Folder {
     id: number;
@@ -82,11 +73,26 @@ export interface MetadataItem {
     key: string;
     value: string;
 }
-export type TestCaseStatus = 'draft' | 'active' | 'deprecated';
-export type TestCasePriority = 'low' | 'medium' | 'high' | 'critical';
-export type TestCaseAutomationCoverage = 'manual' | 'auto' | 'modified' | 'skipped' | 'other';
+export declare const TEST_CASE_STATUSES: readonly ["draft", "active", "deprecated"];
+export declare const TEST_CASE_PRIORITIES: readonly ["low", "medium", "high", "critical"];
+export declare const TEST_CASE_AUTOMATION_COVERAGES: readonly ["manual", "auto", "modified", "skipped", "other"];
+export type TestCaseStatus = (typeof TEST_CASE_STATUSES)[number];
+export type TestCasePriority = (typeof TEST_CASE_PRIORITIES)[number];
+export type TestCaseAutomationCoverage = (typeof TEST_CASE_AUTOMATION_COVERAGES)[number];
+/** Which field caused a test case to match a search query. */
+export type TestCaseMatchField = 'title' | 'content' | 'refId' | 'folder' | 'tag';
+/** Why a test case was returned by search — drives the ⌘K match chips. */
+export interface TestCaseMatch {
+    fields: TestCaseMatchField[];
+    /** Names of the tags that matched, when `fields` includes 'tag'. */
+    tags?: string[];
+    /** Excerpt around the content hit; absent for fuzzy-only matches. */
+    snippet?: string;
+    score: number;
+}
 export interface TestCase {
     id: number;
+    /** Optional free-text summary; null on rows created before the field existed. */
     description?: string | null;
     refId?: string;
     title: string;
@@ -97,15 +103,33 @@ export interface TestCase {
     priority: TestCasePriority;
     automationTestCoverage: TestCaseAutomationCoverage;
     isEmbedded: boolean;
+    /**
+     * Manual position within the folder (1-based; 0 on rows predating the
+     * column). Lists sorted "manually" order by this with an id tiebreak.
+     */
     sequence: number;
     folder?: Folder | null;
     tags: Tag[];
     metadata: MetadataItem[];
+    /** Present only on search results. */
+    match?: TestCaseMatch;
     createdAt: string | Date;
     updatedAt: string | Date;
 }
-export type TestRunStatus = 'not_started' | 'in_progress' | 'completed' | 'created' | 'pending' | 'running' | 'ingesting' | 'partial' | 'timed_out' | 'failed';
-export type ExecutionStatus = 'not_executed' | 'passed' | 'failed' | 'skipped' | 'error' | 'other';
+/**
+ * An existing test case that already uses a title someone is about to save.
+ * The rule is soft — this only ever drives a warning, never a rejection.
+ */
+export interface TestCaseTitleConflict {
+    id: number;
+    /** Nullable for pre-prefix and restored data; fall back to `TC-${id}`. */
+    refId: string | null;
+    title: string;
+}
+export declare const TEST_RUN_STATUSES: readonly ["not_started", "in_progress", "completed", "created", "pending", "running", "ingesting", "partial", "timed_out", "failed"];
+export type TestRunStatus = (typeof TEST_RUN_STATUSES)[number];
+export type TestRunExecutionMode = 'manual' | 'automated';
+export type ExecutionStatus = 'not_executed' | 'in_progress' | 'completed' | 'passed' | 'failed' | 'skipped' | 'error' | 'other';
 export type StepExecutionStatus = 'not_executed' | 'passed' | 'failed' | 'skipped';
 export interface SnapshotStep {
     index: number;
@@ -122,6 +146,12 @@ export interface StepStatus {
     status: StepExecutionStatus;
     outlineRow?: number;
 }
+export interface OutlineRowExecutionStatus {
+    row: number;
+    status: ExecutionStatus;
+    /** Sub-scenario title with placeholders substituted from the Examples table. */
+    name?: string;
+}
 export interface TestRunArtifact {
     id: number;
     testRunItemId: number;
@@ -132,9 +162,37 @@ export interface TestRunArtifact {
     stepIndex: number | null;
     createdAt: string | Date;
 }
+export type TestRunExecutionTrigger = 'manual' | 'github' | 'legacy';
+export interface TestRunExecutionSummary {
+    total: number;
+    executed: number;
+    byExecutionStatus: Record<string, number>;
+}
+export interface TestRunExecution {
+    id: number;
+    testRunId: number;
+    executionIndex: number;
+    status: TestRunStatus;
+    trigger: TestRunExecutionTrigger;
+    branch: string | null;
+    commit: string | null;
+    githubRunId: string | null;
+    githubWorkflowUrl: string | null;
+    githubCheckRunId: string | null;
+    githubActorUserId: number | null;
+    createdByUserId: number | null;
+    callbackReceivedAt: string | Date | null;
+    startedAt: string | Date | null;
+    finishedAt: string | Date | null;
+    summary?: TestRunExecutionSummary;
+    items?: TestRunItem[];
+    createdAt: string | Date;
+    updatedAt: string | Date;
+}
 export interface TestRunItem {
     id: number;
     testRunId: number;
+    testRunExecutionId?: number;
     testCaseId: number;
     testRunSnapshotId?: number | null;
     snapshotTitle?: string | null;
@@ -146,6 +204,7 @@ export interface TestRunItem {
     assignedTo: string | null;
     notes: string | null;
     stepStatuses: string | null;
+    outlineExecutionStatuses: OutlineRowExecutionStatus[] | null;
     jiraTicketId: string | null;
     jiraCommentId: string | null;
     jiraPostedAt: string | null;
@@ -154,7 +213,7 @@ export interface TestRunItem {
     createdAt: string | Date;
     updatedAt: string | Date;
 }
-export interface TestRun {
+interface TestRunBase {
     id: number;
     name: string;
     description: string | null;
@@ -162,22 +221,9 @@ export interface TestRun {
     projectId: number;
     testSuiteId?: number | null;
     testSuiteWorkflowId?: number | null;
-    testSuiteBambooPlanId?: number | null;
     testSuiteWorkflow?: TestSuiteWorkflow | null;
-    testSuiteBambooPlan?: TestSuiteBambooPlan | null;
-    bambooBuild?: {
-        id: number;
-        testRunId: number;
-        planKey: string;
-        buildNumber: string | null;
-        buildResultKey: string | null;
-        buildUrl: string | null;
-        queuedAt: string | Date | null;
-        triggeredByUserId: number | null;
-        createdAt: string | Date;
-        updatedAt: string | Date;
-    } | null;
-    executionMode?: 'manual' | 'automated';
+    currentExecutionId?: number | null;
+    currentExecution?: TestRunExecution | null;
     scope?: 'full' | 'subset';
     scopeFilter?: Record<string, unknown> | null;
     branch?: string | null;
@@ -192,6 +238,13 @@ export interface TestRun {
     createdAt: string | Date;
     updatedAt: string | Date;
 }
+export interface ManualTestRun extends TestRunBase {
+    executionMode: 'manual';
+}
+export interface AutomatedTestRun extends TestRunBase {
+    executionMode: 'automated';
+}
+export type TestRun = ManualTestRun | AutomatedTestRun;
 export interface ProjectStats {
     testCases: {
         total: number;
@@ -382,6 +435,64 @@ export interface ProjectBackupRestoreResult {
     skippedMemberEmails: string[];
     skippedChatUserEmails: string[];
 }
+export type ArchivalStatusMode = 'in' | 'not_in';
+export type ArchivalNameMode = 'matches' | 'not_matches';
+export type ScheduleExecutionStatus = 'running' | 'completed' | 'failed';
+export interface TestRunArchivalExecutionResult {
+    matchedCount: number;
+    deletedCount: number;
+    skippedCount: number;
+    policyId: string;
+    projectId: number;
+}
+export interface TestRunArchivalExecution {
+    id: string;
+    scheduleId: string;
+    status: ScheduleExecutionStatus;
+    startedAt: string | Date;
+    finishedAt: string | Date | null;
+    result: TestRunArchivalExecutionResult | null;
+    error: string | null;
+    createdAt: string | Date;
+    updatedAt: string | Date;
+}
+export interface TestRunArchivalPolicy {
+    id: string;
+    projectId: number;
+    scheduleId: string;
+    name: string;
+    cronExpression: string;
+    timezone: string;
+    isEnabled: boolean;
+    olderThanDays: number;
+    statusMode: ArchivalStatusMode | null;
+    statuses: TestRunStatus[];
+    nameMode: ArchivalNameMode | null;
+    namePattern: string | null;
+    executionMode: TestRunExecutionMode | null;
+    executionCount: number;
+    lastRunAt: string | Date | null;
+    nextRunAt: string | Date | null;
+    lastErrorAt: string | Date | null;
+    lastErrorMessage: string | null;
+    lastExecution: TestRunArchivalExecution | null;
+    createdAt: string | Date;
+    updatedAt: string | Date;
+}
+export interface CreateTestRunArchivalPolicyPayload {
+    name: string;
+    cronExpression: string;
+    timezone?: string;
+    isEnabled?: boolean;
+    olderThanDays: number;
+    statusMode?: ArchivalStatusMode | null;
+    statuses?: TestRunStatus[];
+    nameMode?: ArchivalNameMode | null;
+    namePattern?: string | null;
+    executionMode?: TestRunExecutionMode | null;
+}
+export interface UpdateTestRunArchivalPolicyPayload extends Partial<CreateTestRunArchivalPolicyPayload> {
+}
 export type JiraReadiness = 'READY_FOR_TEST_GENERATION' | 'PARTIAL_GENERATION_ONLY' | 'NOT_READY';
 export type GenerationMode = 'FULL' | 'HAPPY_PATH_ONLY' | 'SKELETON_ONLY' | 'BLOCKED';
 export type CanGenerateFlags = {
@@ -433,13 +544,16 @@ export type LlmProviderId = (typeof LLM_PROVIDERS)[number];
 export declare const LLM_MODEL_CARD_KINDS: readonly ["system", "personal"];
 export type LlmModelCardKind = (typeof LLM_MODEL_CARD_KINDS)[number];
 export declare const LLM_PROVIDER_LABELS: Record<LlmProviderId, string>;
+/** One entry in a provider's live model list, as returned by the available-models endpoint. */
 export interface LlmModelOption {
     id: string;
     label: string;
 }
 export interface ListProviderModelsPayload {
     provider: LlmProviderId;
+    /** A key the user has typed but not saved yet. */
     apiKey?: string;
+    /** Reuse the encrypted key already stored on this card. */
     modelCardId?: number;
 }
 export interface LlmModelCardCatalogEntry {
@@ -469,6 +583,7 @@ export interface LlmModelCardPublic {
     createdAt: string | Date;
     updatedAt: string | Date;
     isDefault: boolean;
+    /** True when an encrypted API key is stored on this card (system or personal). */
     hasSecret: boolean;
 }
 export interface CucumberFolder {
@@ -488,6 +603,7 @@ export interface CucumberScenario {
     description: string;
     folderId: string;
     folderName: string | null;
+    /** Gherkin text reconstructed from steps by the backend */
     content: string;
     priority: string | null;
     tags: CucumberTag[];
@@ -530,3 +646,15 @@ export interface CucumberMigrationState {
     skipMode?: CucumberSkipMode | null;
     skipReason?: string | null;
 }
+/**
+ * Extensions accepted as test run attachments. Lives here so the picker, the
+ * client-side check and the server-side guard cannot drift apart — a UI that
+ * offers a type the API rejects is its own kind of bug.
+ *
+ * `.svg` and `.html` are deliberately absent: both are documents that can carry
+ * script and execute when opened directly from the file-serving origin.
+ */
+export declare const TEST_RUN_ATTACHMENT_EXTENSIONS: readonly [".csv", ".gif", ".jpeg", ".jpg", ".json", ".log", ".pdf", ".png", ".txt", ".webp", ".xml", ".zip"];
+/** Per-file cap for a manually attached artifact. */
+export declare const MAX_TEST_RUN_ATTACHMENT_BYTES: number;
+export {};

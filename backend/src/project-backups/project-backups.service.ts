@@ -19,7 +19,10 @@ import { TestSuite } from '../test-suites/test-suite.entity';
 import { TestRun } from '../test-runs/test-run.entity';
 import { TestRunItem } from '../test-runs/test-run-item.entity';
 import { TestRunExecution } from '../test-runs/test-run-execution.entity';
+import { TestRunAutomationConfig } from '../test-runs/test-run-automation-config.entity';
+import { TestRunConfiguredTestCase } from '../test-runs/test-run-configured-test-case.entity';
 import { TestRunArtifact } from '../test-runs/test-run-artifact.entity';
+import { TestSuiteWorkflow } from '../test-suites/test-suite-workflow.entity';
 import { KnowledgeDocument } from '../product-knowledge/knowledge-document.entity';
 import { AiChatSession } from '../ai-chat/ai-chat-session.entity';
 import { AiChatMessage } from '../ai-chat/ai-chat-message.entity';
@@ -245,14 +248,76 @@ export class ProjectBackupsService {
         const runMap = new Map<number, number>();
         const runItemMap = new Map<number, number>();
         for (const run of bundle.testRuns) {
-          const runInserted = await em.insert(TestRun, { name: run.name, description: run.description, status: run.status, projectId });
+          const backedUpAutomation = run.executionMode === 'automated' ? run.automationConfiguration : null;
+          const workflowWhere = backedUpAutomation
+            ? [
+                backedUpAutomation.workflowFile
+                  ? { suiteId: testSuiteId, workflowFile: backedUpAutomation.workflowFile }
+                  : null,
+                backedUpAutomation.workflowName
+                  ? { suiteId: testSuiteId, name: backedUpAutomation.workflowName }
+                  : null,
+              ].filter(Boolean)
+            : [];
+          const targetWorkflow = workflowWhere.length
+            ? await em.getRepository(TestSuiteWorkflow).findOne({
+                where: workflowWhere,
+                order: { isDefault: 'DESC' },
+              })
+            : null;
+          const executionMode = backedUpAutomation && targetWorkflow ? 'automated' : 'manual';
+          if (backedUpAutomation && !targetWorkflow) {
+            warnings.push(`Restored test run "${run.name}" as manual because its GitHub workflow is not configured in the target suite.`);
+          }
+          const runInserted = await em.insert(TestRun, {
+            name: run.name,
+            description: run.description,
+            status: run.status,
+            projectId,
+            executionMode,
+            testSuiteId: executionMode === 'automated' ? testSuiteId : null,
+            testSuiteWorkflowId: targetWorkflow?.id ?? null,
+            scope: run.scope ?? 'full',
+            scopeFilter: run.scopeFilter ?? null,
+            branch: executionMode === 'automated' ? backedUpAutomation.branch : null,
+            commit: executionMode === 'automated' ? backedUpAutomation.commit : null,
+          });
           const newRunId = Number(runInserted.identifiers[0].id);
           runMap.set(run.id, newRunId);
           const executionInserted = await em.insert(TestRunExecution, {
-            testRunId: newRunId, executionIndex: 1, status: run.status, trigger: 'manual',
+            testRunId: newRunId,
+            executionIndex: 1,
+            status: run.status,
+            trigger: executionMode === 'automated' ? (run.currentExecution?.trigger ?? 'legacy') : 'manual',
+            branch: executionMode === 'automated' ? (run.currentExecution?.branch ?? backedUpAutomation.branch) : null,
+            commit: executionMode === 'automated' ? (run.currentExecution?.commit ?? backedUpAutomation.commit) : null,
+            configurationVersion: executionMode === 'automated' ? (run.currentExecution?.configurationVersion ?? backedUpAutomation.version ?? 1) : null,
+            testSuiteWorkflowId: targetWorkflow?.id ?? null,
+            workflowName: executionMode === 'automated' ? (run.currentExecution?.workflowName ?? targetWorkflow?.name) : null,
+            githubRepoOwner: executionMode === 'automated' ? (run.currentExecution?.githubRepoOwner ?? project.githubRepoOwner ?? null) : null,
+            githubRepoName: executionMode === 'automated' ? (run.currentExecution?.githubRepoName ?? targetWorkflow?.githubRepoName ?? null) : null,
+            githubWorkflowFile: executionMode === 'automated' ? (run.currentExecution?.githubWorkflowFile ?? targetWorkflow?.workflowFile ?? null) : null,
           });
           const newExecutionId = Number(executionInserted.identifiers[0].id);
           await em.update(TestRun, newRunId, { currentExecutionId: newExecutionId });
+          if (executionMode === 'automated') {
+            await em.insert(TestRunAutomationConfig, {
+              testRunId: newRunId,
+              testSuiteWorkflowId: targetWorkflow!.id,
+              branch: backedUpAutomation.branch,
+              commit: backedUpAutomation.commit ?? null,
+              version: backedUpAutomation.version ?? 1,
+            });
+            const configuredIds = (backedUpAutomation.testCaseIds ?? [])
+              .map((oldId: number) => testCaseMap.get(oldId))
+              .filter((id: number | undefined): id is number => id !== undefined);
+            if (configuredIds.length) {
+              await em.insert(TestRunConfiguredTestCase, configuredIds.map((testCaseId: number) => ({
+                testRunId: newRunId,
+                testCaseId,
+              })));
+            }
+          }
           for (const item of run.items ?? []) {
             const caseId = testCaseMap.get(item.testCaseId);
             if (!caseId) continue;
@@ -406,7 +471,11 @@ export class ProjectBackupsService {
       this.tagRepo.find({ where: { projectId } }),
       this.profileRepo.find({ where: { projectId }, order: { createdAt: 'ASC' } }),
       this.testCaseRepo.find({ where: { projectId }, relations: ['metadata', 'tags'], order: { createdAt: 'ASC' } }),
-      this.testRunRepo.find({ where: { projectId }, relations: ['items', 'items.artifacts'], order: { createdAt: 'ASC' } }),
+      this.testRunRepo.find({
+        where: { projectId },
+        relations: ['items', 'items.artifacts', 'automationConfig', 'automationConfig.workflow', 'configuredTestCases', 'executions'],
+        order: { createdAt: 'ASC' },
+      }),
       this.knowledgeDocRepo.find({ where: { projectId }, order: { createdAt: 'ASC' } }),
       this.sessionRepo.find({ where: { projectId }, relations: ['messages'], order: { createdAt: 'ASC', messages: { createdAt: 'ASC' } } }),
       this.feedbackRepo.find({ where: { projectId }, order: { createdAt: 'ASC' } }),
@@ -444,12 +513,37 @@ export class ProjectBackupsService {
 
     const testRunsData = [];
     for (const run of testRuns) {
+      const currentExecution = (run.executions ?? []).find((execution) => execution.id === run.currentExecutionId) ?? null;
       // Phase 1 of execution history: back up only the current execution's items.
       const currentItems = run.currentExecutionId
         ? (run.items ?? []).filter((item) => item.testRunExecutionId === run.currentExecutionId)
         : (run.items ?? []);
       testRunsData.push({
-        id: run.id, name: run.name, description: run.description, status: run.status,
+        id: run.id,
+        name: run.name,
+        description: run.description,
+        status: run.status,
+        executionMode: run.executionMode,
+        scope: run.scope,
+        scopeFilter: run.scopeFilter,
+        currentExecution: currentExecution ? {
+          trigger: currentExecution.trigger,
+          branch: currentExecution.branch,
+          commit: currentExecution.commit,
+          configurationVersion: currentExecution.configurationVersion,
+          workflowName: currentExecution.workflowName,
+          githubRepoOwner: currentExecution.githubRepoOwner,
+          githubRepoName: currentExecution.githubRepoName,
+          githubWorkflowFile: currentExecution.githubWorkflowFile,
+        } : null,
+        automationConfiguration: run.executionMode === 'automated' && run.automationConfig ? {
+          version: run.automationConfig.version,
+          workflowName: run.automationConfig.workflow?.name ?? null,
+          workflowFile: run.automationConfig.workflow?.workflowFile ?? null,
+          branch: run.automationConfig.branch,
+          commit: run.automationConfig.commit,
+          testCaseIds: (run.configuredTestCases ?? []).map((item) => item.testCaseId),
+        } : null,
         items: await Promise.all(currentItems.map(async (item) => ({
           id: item.id, testCaseId: item.testCaseId, executionStatus: item.executionStatus, assignedTo: item.assignedTo,
           notes: item.notes, stepStatuses: item.stepStatuses, outlineExecutionStatuses: item.outlineExecutionStatuses ?? null,
