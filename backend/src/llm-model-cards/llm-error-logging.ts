@@ -13,7 +13,7 @@ function redactString(value: string): string {
   return `${value.slice(0, 4)}...[REDACTED]...${value.slice(-2)}`;
 }
 
-function sanitizeValue(value: unknown, keyHint?: string): unknown {
+export function sanitizeValue(value: unknown, keyHint?: string): unknown {
   if (typeof value === 'string') {
     if (SECRET_KEY_PATTERN.test(keyHint ?? '')) return redactString(value);
     return value;
@@ -73,11 +73,10 @@ export function summarizeLlmError(error: unknown): LlmErrorSummary {
   };
 }
 
-export function llmContext(card?: Pick<LlmModelCard, 'provider' | 'model' | 'baseUrl'> | null): UnknownRecord {
+export function llmContext(card?: Pick<LlmModelCard, 'provider' | 'model'> | null): UnknownRecord {
   if (!card) return { provider: 'fallback' };
   return {
     provider: card.provider,
     model: card.model,
-    baseUrl: card.baseUrl ?? null,
   };
 }

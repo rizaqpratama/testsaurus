@@ -17,10 +17,11 @@ import { SyncUserDto } from './dto/sync-user.dto';
 import { UpdateJiraSettingsDto } from './dto/update-jira-settings.dto';
 import { UpdateConfluenceSettingsDto } from './dto/update-confluence-settings.dto';
 import { UpdateCucumberSettingsDto } from './dto/update-cucumber-settings.dto';
-import { UpdateBambooSettingsDto } from './dto/update-bamboo-settings.dto';
 import { UpdateGithubSettingsDto } from './dto/update-github-settings.dto';
 import { SkipAuth } from '../common/decorators/skip-auth.decorator';
 import { AllowNewUser } from '../common/decorators/allow-new-user.decorator';
+import { RequireScope } from '../common/decorators/require-scope.decorator';
+import { ALL_SCOPES } from '../common/scopes';
 import { SuperAdminGuard } from '../common/guards/super-admin.guard';
 import { JwtPayload } from '../common/guards/jwt.strategy';
 import { User } from './user.entity';
@@ -75,14 +76,6 @@ export class UsersController {
     return this.service.updateJiraSettings(req.user.id, dto);
   }
 
-  @Patch('users/me/bamboo-settings')
-  updateBambooSettings(
-    @Req() req: { user: User },
-    @Body() dto: UpdateBambooSettingsDto,
-  ) {
-    return this.service.updateBambooSettings(req.user.id, dto);
-  }
-
   @Patch('users/me/confluence-settings')
   updateConfluenceSettings(
     @Req() req: { user: User },
@@ -108,6 +101,7 @@ export class UsersController {
   }
 
   @Get('projects/:projectId/members/me')
+  @RequireScope(ALL_SCOPES)
   getMyProjectRoles(
     @Param('projectId', ParseIntPipe) projectId: number,
     @Req() req: { user: User },

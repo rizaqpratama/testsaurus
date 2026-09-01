@@ -267,7 +267,6 @@ Two routes use `@SkipAuth()` (an exhaustive grep of `backend/src` for the decora
 | Route | File | Auth mechanism |
 |---|---|---|
 | `GET /health` | `backend/src/app.controller.ts` | None if no `X-API-Key` header is sent — intentionally public health check |
-| `GET /uploads/*key` | `backend/src/test-runs/test-runs.controller.ts` (served outside the `api/v1` prefix) | None if no `X-API-Key` header is sent. Serves test-run artifact files by storage key |
 
 Two more routes are unauthenticated for a **different** reason — they're registered directly on the underlying
 Express adapter / via `SwaggerModule.setup()` in `backend/src/main.ts`, so they never enter Nest's guard
@@ -284,7 +283,7 @@ unauthenticated routes.
 
 ### 3.5 CI ingest
 
-`POST /runs/ingest` (GitHub) and `POST /runs/ingest/bamboo` exist so CI systems can push results without an
+`POST /runs/ingest` exists so GitHub CI systems can push results without an
 Auth0 login. They are **ordinary scope-guarded routes** — no `@SkipAuth()`, no shared secret:
 
 ```ts
@@ -316,12 +315,8 @@ Practical consequence for callers:
 Without a resolvable `runId` the guard throws `403 Cannot resolve project` — it fails closed rather than
 skipping enforcement.
 
-> **History**: until this was fixed, both routes were `@SkipAuth()` and checked a static
-> `GITHUB_INGEST_BEARER_TOKEN` / `BAMBOO_INGEST_BEARER_TOKEN` shared secret — a third credential type — via
-> `assertIngestAuth()` / `assertBambooIngestAuth()`. Both opened with `if (apiKeyAuth) return;` and neither
-> handler carried `@RequireScope`, so **any** valid API key could ingest into **any** project regardless of its
-> scopes or project allowlist. Both env vars and both assert methods are gone; delete the secrets from your
-> deployment config.
+> **History**: the route previously accepted a static ingest bearer secret. It now uses the same scoped API
+> key authorization model as other automation endpoints; remove the retired secret from deployment config.
 
 ---
 
@@ -341,14 +336,14 @@ class User {
   picture: string;         // @Column({ nullable: true }) but the TS type isn't marked optional — can be undefined/absent
   isSuperAdmin: boolean;   // default false
   // integration credentials below are select:false (never loaded by default)
-  jiraToken, confluenceToken, bambooToken, cucumberAccessToken, githubToken: string | null; // AES-256-GCM ciphertext, "v1:"-prefixed
+  jiraToken, confluenceToken, cucumberAccessToken, githubToken: string | null; // AES-256-GCM ciphertext, "v1:"-prefixed
   jiraBaseUrl, confluenceBaseUrl, confluenceEmail, cucumberClientId, cucumberUid: string | null;
   createdAt, updatedAt: Date;
   projectMembers: ProjectMember[];
 }
 ```
 
-Integration tokens (Jira/Confluence/Bamboo/Cucumber/GitHub) are **not part of RBAC** but live on the same
+Integration tokens (Jira/Confluence/Cucumber/GitHub) are **not part of RBAC** but live on the same
 entity — they're per-user BYOK credentials for outbound integrations, encrypted at rest with AES-256-GCM by
 `IntegrationCredentialsCryptoService` using a master key derived from `INTEGRATION_TOKENS_MASTER_KEY` (raw
 32-byte base64, or scrypt-stretched otherwise). They are only ever loaded via explicit `resolve*Credentials()`
@@ -373,7 +368,7 @@ Every subsequent login re-runs this sync, so name/email/avatar changes in Auth0 
 
 | Cache key | TTL | Invalidated on |
 |---|---|---|
-| `user:sub:{auth0Sub}` | 5 min | `syncUser`, any settings update (Jira/Bamboo/Confluence/Cucumber/GitHub) |
+| `user:sub:{auth0Sub}` | 5 min | `syncUser`, any settings update (Jira/Confluence/Cucumber/GitHub) |
 | `user:roles:{userId}:{projectId}` | 10 min | `addProjectMember`, `updateMemberRoles`, `removeProjectMember` |
 | `projects:gen` | 1 hr | membership add/remove (invalidates project-list caches elsewhere) |
 
@@ -581,11 +576,12 @@ export const RequireScope = (scopes: Scope | Scope[], entityType: EntityType | n
 3. **Resolve the project ID** the request is acting on (`resolveProjectId`), in this priority order:
    1. `req.params.projectId` — used directly.
    2. `req.params.folderId` — looked up via the `Folder` repository to get its `projectId`.
-   3. `req.params.id ?? req.params.testCaseId ?? req.params.itemId` — combined with the decorator's
+   3. `req.params.key` with `entityType: 'TestRunArtifact'` — the storage-key path, §5.5.1.
+   4. `req.params.id ?? req.params.testCaseId ?? req.params.itemId` — combined with the decorator's
       `entityType` to resolve indirectly (see the table below); if no `entityType` is given, the raw
       `:id` param is treated as a project ID directly.
-   4. `req.body?.runId ?? req.query?.runId` (requires `entityType`) — the CI-ingest fallback, §3.5.
-   5. None resolvable → `403 "Cannot resolve project"`.
+   5. `req.body?.runId ?? req.query?.runId` (requires `entityType`) — the CI-ingest fallback, §3.5.
+   6. None resolvable → `403 "Cannot resolve project"`.
 4. **If the request was authenticated via API key** (`req[API_KEY_AUTH_FLAG]`):
    - If the key has a non-null `projectIds` allowlist and the resolved project isn't in it → `403`.
    - If none of the key's own `scopes` intersect the required scopes → `403`.
@@ -615,6 +611,22 @@ for nested entities):
 | `AiChatSession` | `AiChatSession.projectId` |
 | `AiChatMessage` | `AiChatMessage.session.projectId` |
 
+#### 5.5.1 Storage-key project resolution (`GET /uploads/*key`)
+
+`GET /uploads/*key` names its subject by S3 storage key, not by a numeric id, so none of the id-based paths
+above can resolve it. With `entityType: 'TestRunArtifact'` the guard looks the key up by
+`TestRunArtifact.storedName` and follows `testRunItem.testRun.projectId`. A wildcard key arrives as path
+segments and is rejoined with `/` before the lookup, because `storedName` holds the whole path.
+
+This doubles as the route's allowlist. The bucket it reads from also holds project backup archives, AI chat
+context files and product-knowledge uploads; none of those have a `TestRunArtifact` row, so their keys resolve
+to no project and the request is refused. Before this, the route was `@SkipAuth()` and would serve any of them
+to anyone who guessed a key (issue #96).
+
+Because the API is a separate origin and a browser cannot put a bearer token on an `<img src>` or an
+`<a download>`, the frontend reaches this route through its own same-origin handler at
+`/api/artifacts/[...key]`, which reads the Auth0 session cookie and adds the token server-side.
+
 ### 5.6 Effective-scopes endpoint
 
 `GET /users/me/scopes` → `UsersService.getUserEffectiveScopes(userId)` returns the **union of scopes across
@@ -629,8 +641,6 @@ project-scoped and shouldn't be used to gate a project-specific action.
 
 Ranked roughly by severity:
 
-- **`GET /uploads/*key` has no authentication at all.** Any caller who can guess or observe a storage key can
-  download the corresponding test-run artifact — there is no session, JWT, or API-key check on this route.
 - **API-key privilege escalation checks are incomplete in two ways** (§3.3):
   1. **Default-scope path**: the check in `ApiKeyController.create()` only runs when `scopes` is explicitly
      passed. Omitting it silently grants the hardcoded defaults (`WRITE_TEST_CASES`, `READ_TEST_RUNS`) across
@@ -696,7 +706,7 @@ Auth0 involved):
 | `AUTH0_DOMAIN` | frontend + backend | Auth0 tenant domain; backend derives JWKS URL and issuer from it |
 | `AUTH0_AUDIENCE` | frontend + backend | API identifier; frontend requests tokens for it, backend validates tokens were issued for it |
 | `AUTH0_CLIENT_ID` / `AUTH0_CLIENT_SECRET` / `AUTH0_SECRET` | frontend only | `@auth0/nextjs-auth0` SDK config (login flow, session cookie encryption) |
-| `INTEGRATION_TOKENS_MASTER_KEY` | backend only | Encrypts per-user Jira/Confluence/Bamboo/Cucumber/GitHub tokens at rest (AES-256-GCM). **Not** related to RBAC scopes — this only protects outbound integration credentials. If unset and none of the five token columns has any non-null value across all users (encrypted or not), the backend boots with encryption disabled and warns; if unset and **any** token column has a non-null value, the backend refuses to boot. |
+| `INTEGRATION_TOKENS_MASTER_KEY` | backend only | Encrypts per-user Jira/Confluence/Cucumber/GitHub tokens at rest (AES-256-GCM). **Not** related to RBAC scopes — this only protects outbound integration credentials. If unset and none of the four token columns has any non-null value across all users (encrypted or not), the backend boots with encryption disabled and warns; if unset and **any** token column has a non-null value, the backend refuses to boot. |
 | `NEXT_PUBLIC_API_URL` | frontend | Backend base URL the API client targets |
 | `BACKEND_API_KEY` / `BACKEND_TOKEN` (`BACKEND_URL` for the target host) | mcp-server | Automation credential (see §7) |
 

@@ -54,12 +54,12 @@ export class AiGenerationController {
 
   private async resolveJiraCreds(
     userId?: number,
-  ): Promise<{ token: string; baseUrl: string; userEmail?: string } | undefined> {
+  ): Promise<{ token: string; userEmail?: string } | undefined> {
     if (!userId) return undefined;
     try {
       const creds = await this.usersService.resolveJiraCredentials(userId);
-      if (creds && creds.baseUrl) {
-        return { token: creds.token, baseUrl: creds.baseUrl, userEmail: creds.userEmail };
+      if (creds) {
+        return { token: creds.token, userEmail: creds.userEmail };
       }
     } catch {
       // user not found or no creds — fall through to env-var credentials

@@ -69,6 +69,7 @@ export class SchedulerController {
 
   @Get('projects/:projectId/schedules')
   @UseGuards(AuthGuard, ProjectScopeGuard)
+  @RequireScope(Scope.MANAGE_PROJECT_BACKUPS)
   listProject(@Param('projectId', ParseIntPipe) projectId: number) {
     return this.schedulerService.list({ projectId });
   }

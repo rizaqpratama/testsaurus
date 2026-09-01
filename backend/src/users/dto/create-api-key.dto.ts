@@ -11,10 +11,14 @@ export class CreateApiKeyDto {
   scopes?: Scope[];
 
   /**
-   * Restrict key to these projectIds. null/undefined = all projects.
+   * Restrict key to these projectIds. For super admins, null/undefined means
+   * all projects; for everyone else it is capped to (and defaults to) the
+   * caller's own project memberships — a key can never reach further than
+   * the user who created it.
    * Use an empty array [] to deny all projects (key is effectively unusable until assigned).
    */
   @IsArray()
+  @IsInt({ each: true })
   @IsOptional()
   projectIds?: number[];
 

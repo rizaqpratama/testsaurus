@@ -50,8 +50,6 @@ describe('TestSuiteForm', () => {
       expect(mockCreate).toHaveBeenCalledWith(1, {
         name: 'Mobile Suite',
         description: 'Smoke tests',
-        bambooPlanUrl: undefined,
-        bambooBuildUrl: undefined,
         bitbucketUrl: undefined,
       });
     });
@@ -68,8 +66,6 @@ describe('TestSuiteForm', () => {
       projectId: 1,
       position: 0,
       isDefault: false,
-      bambooPlanUrl: '',
-      bambooBuildUrl: '',
       bitbucketUrl: '',
       createdAt: new Date().toISOString(),
       updatedAt: new Date().toISOString(),

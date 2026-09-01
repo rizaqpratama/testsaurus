@@ -18,8 +18,6 @@ export default function TestSuiteForm({ projectId, suite, onSuccess, onCancel }:
   const [description, setDescription] = useState(suite?.description || '');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
-  const [bambooPlanUrl, setBambooPlanUrl] = useState(suite?.bambooPlanUrl || '');
-  const [bambooBuildUrl, setBambooBuildUrl] = useState(suite?.bambooBuildUrl || '');
   const [bitbucketUrl, setBitbucketUrl] = useState(suite?.bitbucketUrl || '');
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -32,15 +30,11 @@ export default function TestSuiteForm({ projectId, suite, onSuccess, onCancel }:
         ? await testSuitesApi.update(projectId, suite.id, {
             name,
             description,
-            bambooPlanUrl: bambooPlanUrl.trim() || undefined,
-            bambooBuildUrl: bambooBuildUrl.trim() || undefined,
             bitbucketUrl: bitbucketUrl.trim() || undefined,
           })
         : await testSuitesApi.create(projectId, {
             name,
             description,
-            bambooPlanUrl: bambooPlanUrl.trim() || undefined,
-            bambooBuildUrl: bambooBuildUrl.trim() || undefined,
             bitbucketUrl: bitbucketUrl.trim() || undefined,
           });
       onSuccess(res.data);
@@ -79,27 +73,6 @@ export default function TestSuiteForm({ projectId, suite, onSuccess, onCancel }:
       {/* ─── Automation integration ───────────────────────────────── */}
       <div className="space-y-3 rounded-[var(--rounded-lg)] border border-[var(--hairline)] bg-[var(--canvas-soft)] p-3">
         <h3 className="text-xs font-semibold text-[var(--ink)]">Automation integration</h3>
-
-        {/* Bamboo */}
-        <div className="space-y-2">
-          <h4 className="text-[11px] font-medium text-[var(--muted)]">Bamboo</h4>
-          <Input
-            label="Plan URL"
-            labelClassName="text-xs"
-            className="h-7 text-xs px-2 py-1"
-            value={bambooPlanUrl}
-            onChange={(e) => setBambooPlanUrl(e.target.value)}
-            placeholder="https://bamboo.example.com/browse/PROJ-PLAN"
-          />
-          <Input
-            label="Build URL"
-            labelClassName="text-xs"
-            className="h-7 text-xs px-2 py-1"
-            value={bambooBuildUrl}
-            onChange={(e) => setBambooBuildUrl(e.target.value)}
-            placeholder="https://bamboo.example.com/browse/PROJ-PLAN-123"
-          />
-        </div>
 
         {/* Bitbucket */}
         <div className="space-y-2">

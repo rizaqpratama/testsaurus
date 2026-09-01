@@ -4,8 +4,9 @@ import { useCallback, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useAppStore } from '@/store';
 import { adminLlmModelCardsApi } from '@/lib/api/llm-model-cards';
-import type { LlmModelCardPublic } from '@/types';
-import { LLM_PROVIDERS } from '@/types';
+import type { LlmModelCardPublic, LlmProviderId } from '@/types';
+import { LLM_PROVIDERS, LLM_PROVIDER_LABELS } from '@/types';
+import { useProviderModels } from '@/components/settings/useProviderModels';
 import Button from '@/components/ui/Button';
 import ConfirmDialog from '@/components/ui/ConfirmDialog';
 import {
@@ -29,18 +30,29 @@ export default function AdminLlmModelsPage() {
 
   const [form, setForm] = useState({
     displayName: '',
-    provider: 'gemini' as (typeof LLM_PROVIDERS)[number],
-    model: 'gemini-3.5-flash',
+    provider: 'gemini' as LlmProviderId,
+    model: '',
     supportsChatTools: true,
     enabled: true,
-    baseUrl: '',
     apiKey: '',
   });
+
+  // System cards may run on the server's env credentials, so the list can load
+  // before any key is typed.
+  const {
+    models,
+    loading: modelsLoading,
+    error: modelsError,
+    reload: reloadModels,
+  } = useProviderModels({ provider: form.provider, apiKey: form.apiKey, allowEnvFallback: true });
+
+  useEffect(() => {
+    setForm((f) => (f.model && !models.some((m) => m.id === f.model) ? { ...f, model: '' } : f));
+  }, [models]);
 
   const [editing, setEditing] = useState<LlmModelCardPublic | null>(null);
   const [deleteTargetId, setDeleteTargetId] = useState<number | null>(null);
   const [editForm, setEditForm] = useState({
-    baseUrl: '',
     apiKey: '',
     clearCredentials: false,
   });
@@ -67,17 +79,13 @@ export default function AdminLlmModelsPage() {
 
   function openEdit(card: LlmModelCardPublic) {
     setEditing(card);
-    setEditForm({
-      baseUrl: card.baseUrl ?? '',
-      apiKey: '',
-      clearCredentials: false,
-    });
+    setEditForm({ apiKey: '', clearCredentials: false });
     setError(null);
   }
 
   function closeEdit() {
     setEditing(null);
-    setEditForm({ baseUrl: '', apiKey: '', clearCredentials: false });
+    setEditForm({ apiKey: '', clearCredentials: false });
   }
 
   async function saveEdit() {
@@ -85,9 +93,7 @@ export default function AdminLlmModelsPage() {
     setSavingId(editing.id);
     setError(null);
     try {
-      const body: Parameters<typeof adminLlmModelCardsApi.update>[1] = {
-        baseUrl: editForm.baseUrl.trim() || null,
-      };
+      const body: Parameters<typeof adminLlmModelCardsApi.update>[1] = {};
       if (editForm.clearCredentials) {
         body.clearCredentials = true;
       }
@@ -143,10 +149,9 @@ export default function AdminLlmModelsPage() {
       const res = await adminLlmModelCardsApi.create({
         displayName: form.displayName.trim(),
         provider: form.provider,
-        model: form.model.trim(),
+        model: form.model,
         supportsChatTools: form.supportsChatTools,
         enabled: form.enabled,
-        ...(form.baseUrl.trim() ? { baseUrl: form.baseUrl.trim() } : {}),
         ...(form.apiKey.trim().length >= 8
           ? {
               secret: {
@@ -159,10 +164,9 @@ export default function AdminLlmModelsPage() {
       setForm({
         displayName: '',
         provider: 'gemini',
-        model: 'gemini-3.5-flash',
+        model: '',
         supportsChatTools: true,
         enabled: true,
-        baseUrl: '',
         apiKey: '',
       });
     } catch (e: unknown) {
@@ -196,14 +200,19 @@ export default function AdminLlmModelsPage() {
     return <div className="p-8 text-[var(--muted-foreground)]">Loading…</div>;
   }
 
+  const modelPlaceholder = modelsLoading
+    ? 'Loading models…'
+    : modelsError
+      ? 'Could not load models'
+      : 'Select a model';
+
   return (
     <div className="mx-auto max-w-6xl p-8">
       <h1 className="mb-2 text-xl font-semibold text-[var(--foreground)]">LLM model cards</h1>
       <p className="mb-6 text-sm text-[var(--muted-foreground)]">
-        System models can use server environment credentials, or you can store an encrypted API key on the card. Set an
-        optional base API URL to point at proxies or compatible gateways (OpenAI-style base URL, Gemini/Anthropic
-        endpoint override, Ollama host). Set the platform default so chat and generation resolve a
-        card when users do not override the session model.
+        System models can use server environment credentials, or you can store an encrypted API key on the card. The
+        model list is fetched live from the provider using whichever of those two credentials applies. Set the platform
+        default so chat and generation resolve a card when users do not override the session model.
       </p>
 
       {error && (
@@ -228,31 +237,16 @@ export default function AdminLlmModelsPage() {
             <select
               className="rounded-md border border-[var(--border)] bg-[var(--surface-card)] px-2 py-1.5 text-sm"
               value={form.provider}
-              onChange={(e) => setForm((f) => ({ ...f, provider: e.target.value as (typeof LLM_PROVIDERS)[number] }))}
+              onChange={(e) =>
+                setForm((f) => ({ ...f, provider: e.target.value as LlmProviderId, model: '' }))
+              }
             >
               {LLM_PROVIDERS.map((p) => (
                 <option key={p} value={p}>
-                  {p}
+                  {LLM_PROVIDER_LABELS[p]}
                 </option>
               ))}
             </select>
-          </label>
-          <label className="flex flex-col gap-1 text-[13px] text-[var(--body)] md:col-span-2">
-            Model id
-            <input
-              className="rounded-md border border-[var(--border)] bg-[var(--surface-card)] px-2 py-1.5 text-sm"
-              value={form.model}
-              onChange={(e) => setForm((f) => ({ ...f, model: e.target.value }))}
-            />
-          </label>
-          <label className="flex flex-col gap-1 text-[13px] text-[var(--body)] md:col-span-2">
-            Base API URL (optional)
-            <input
-              className="rounded-md border border-[var(--border)] bg-[var(--surface-card)] px-2 py-1.5 text-sm"
-              placeholder="e.g. https://api.openai.com/v1 or custom gateway"
-              value={form.baseUrl}
-              onChange={(e) => setForm((f) => ({ ...f, baseUrl: e.target.value }))}
-            />
           </label>
           <label className="flex flex-col gap-1 text-[13px] text-[var(--body)] md:col-span-2">
             API key (optional — leave empty to use server env vars)
@@ -264,6 +258,35 @@ export default function AdminLlmModelsPage() {
               onChange={(e) => setForm((f) => ({ ...f, apiKey: e.target.value }))}
             />
           </label>
+          {/* The retry control sits outside the label: a button nested in a label
+              inherits the label's text as its accessible name and re-targets clicks
+              at the select. */}
+          <div className="flex flex-col gap-1 md:col-span-2">
+            <label className="flex flex-col gap-1 text-[13px] text-[var(--body)]">
+              Model
+              <select
+                className="rounded-md border border-[var(--border)] bg-[var(--surface-card)] px-2 py-1.5 text-sm disabled:opacity-50"
+                value={form.model}
+                disabled={models.length === 0}
+                onChange={(e) => setForm((f) => ({ ...f, model: e.target.value }))}
+              >
+                <option value="">{modelPlaceholder}</option>
+                {models.map((m) => (
+                  <option key={m.id} value={m.id}>
+                    {m.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+            {modelsError && (
+              <span className="flex items-center gap-2 text-[12px] text-[var(--destructive)]">
+                {modelsError}
+                <button type="button" className="underline" onClick={reloadModels}>
+                  Retry
+                </button>
+              </span>
+            )}
+          </div>
           <div className="flex flex-col justify-end gap-2 md:col-span-2">
             <label className="flex items-center gap-2 text-[13px] text-[var(--body)]">
               <input
@@ -281,7 +304,11 @@ export default function AdminLlmModelsPage() {
               />
               Enabled
             </label>
-            <Button type="button" disabled={savingId === -1} onClick={() => void createCard()}>
+            <Button
+              type="button"
+              disabled={savingId === -1 || models.length === 0}
+              onClick={() => void createCard()}
+            >
               Create
             </Button>
           </div>
@@ -295,7 +322,6 @@ export default function AdminLlmModelsPage() {
               <th className="px-4 py-2 text-left text-[13px] font-semibold text-[var(--ink)]">Name</th>
               <th className="px-4 py-2 text-left text-[13px] font-semibold text-[var(--ink)]">Provider</th>
               <th className="px-4 py-2 text-left text-[13px] font-semibold text-[var(--ink)]">Model</th>
-              <th className="px-4 py-2 text-left text-[13px] font-semibold text-[var(--ink)]">Base URL</th>
               <th className="px-4 py-2 text-left text-[13px] font-semibold text-[var(--ink)]">Auth</th>
               <th className="px-4 py-2 text-left text-[13px] font-semibold text-[var(--ink)]">Tools</th>
               <th className="px-4 py-2 text-left text-[13px] font-semibold text-[var(--ink)]">Enabled</th>
@@ -309,9 +335,6 @@ export default function AdminLlmModelsPage() {
                 <td className="px-4 py-3 font-medium text-[var(--foreground)]">{c.displayName}</td>
                 <td className="px-4 py-3 text-[var(--muted-foreground)]">{c.provider}</td>
                 <td className="px-4 py-3 text-[var(--muted-foreground)]">{c.model}</td>
-                <td className="max-w-[140px] truncate px-4 py-3 text-[var(--muted-foreground)]" title={c.baseUrl ?? ''}>
-                  {c.baseUrl || '—'}
-                </td>
                 <td className="px-4 py-3 text-[var(--muted-foreground)]">
                   {c.hasSecret ? 'Stored key' : 'Environment'}
                 </td>
@@ -347,7 +370,7 @@ export default function AdminLlmModelsPage() {
                     onClick={() => openEdit(c)}
                     className="text-[12px] text-[var(--accent)] hover:underline disabled:opacity-40"
                   >
-                    API &amp; URL
+                    Credentials
                   </button>
                   <button
                     type="button"
@@ -370,21 +393,12 @@ export default function AdminLlmModelsPage() {
       <Dialog open={!!editing} onOpenChange={(open) => !open && closeEdit()}>
         <DialogContent className="sm:max-w-md" showCloseButton>
           <DialogHeader>
-            <DialogTitle>Endpoint &amp; credentials</DialogTitle>
+            <DialogTitle>Credentials</DialogTitle>
             <DialogDescription>
               {editing ? `${editing.displayName} · ${editing.provider}` : ''}
             </DialogDescription>
           </DialogHeader>
           <div className="grid gap-3 py-2">
-            <label className="flex flex-col gap-1 text-[13px] text-[var(--body)]">
-              Base API URL
-              <input
-                className="rounded-md border border-[var(--border)] bg-[var(--surface-card)] px-2 py-1.5 text-sm"
-                placeholder="Leave empty to use provider default"
-                value={editForm.baseUrl}
-                onChange={(e) => setEditForm((f) => ({ ...f, baseUrl: e.target.value }))}
-              />
-            </label>
             <label className="flex flex-col gap-1 text-[13px] text-[var(--body)]">
               New API key (min 8 chars; leave blank to keep current)
               <input

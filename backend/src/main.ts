@@ -7,9 +7,16 @@ import { HttpExceptionFilter } from './common/filters/http-exception.filter';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import * as yaml from 'js-yaml';
 import { Scope } from './common/scopes';
+import { securityHeaders, swaggerUiSecurityHeaders } from './common/security-headers';
 
 async function bootstrap() {
   const app = await NestFactory.create<NestExpressApplication>(AppModule);
+
+  // Issue #92: every response carries the security headers. Registered before
+  // the routes so nothing can answer without them; /api/docs then layers its own
+  // policy on top, because Swagger UI cannot boot under the API one.
+  app.use(securityHeaders());
+  app.use('/api/docs', swaggerUiSecurityHeaders());
 
   app.useBodyParser('json', { limit: '100mb' });
   app.useBodyParser('urlencoded', { limit: '100mb', extended: true });

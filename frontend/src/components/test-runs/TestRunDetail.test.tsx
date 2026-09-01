@@ -2,30 +2,52 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, waitFor, cleanup } from '@testing-library/react';
 import TestRunDetail from './TestRunDetail';
 
-const { mockAddItems, mockUpdate, mockRemoveItem, mockSyncSnapshots, mockRunNewBambooBuild, mockRerunBambooBuild, mockListEmbedded, mockGetProjectMembers, mockPush } = vi.hoisted(() => ({
+const { mockAddItems, mockUpdate, mockUpdateItem, mockUploadArtifact, mockRemoveItem, mockSyncSnapshots, mockGetAutomationConfiguration, mockUpdateAutomationConfiguration, mockListAutomationConfigurationBranches, mockListEmbedded, mockGetProjectMembers, mockPush, mockGet, mockListExecutions, mockGetExecution, mockStartExecution, mockDispatchGithub, mockRerunGithub, navState } = vi.hoisted(() => ({
   mockAddItems: vi.fn(),
   mockUpdate: vi.fn(),
+  mockUpdateItem: vi.fn(),
+  mockUploadArtifact: vi.fn(),
   mockRemoveItem: vi.fn(),
   mockSyncSnapshots: vi.fn(),
-  mockRunNewBambooBuild: vi.fn(),
-  mockRerunBambooBuild: vi.fn(),
+  mockGetAutomationConfiguration: vi.fn(),
+  mockUpdateAutomationConfiguration: vi.fn(),
+  mockListAutomationConfigurationBranches: vi.fn(),
   mockListEmbedded: vi.fn(),
   mockGetProjectMembers: vi.fn(),
   mockPush: vi.fn(),
+  mockGet: vi.fn(),
+  mockListExecutions: vi.fn(),
+  mockGetExecution: vi.fn(),
+  mockStartExecution: vi.fn(),
+  mockDispatchGithub: vi.fn(),
+  mockRerunGithub: vi.fn(),
+  navState: { search: '' },
 }));
 
 vi.mock('@/lib/api/test-runs', () => ({
   testRunsApi: {
     addItems: mockAddItems,
     update: mockUpdate,
+    updateItem: mockUpdateItem,
+    uploadArtifact: mockUploadArtifact,
     removeItem: mockRemoveItem,
     syncSnapshots: mockSyncSnapshots,
-    runNewBambooBuild: mockRunNewBambooBuild,
-    rerunBambooBuild: mockRerunBambooBuild,
-    dispatchGithub: vi.fn(),
+    getAutomationConfiguration: mockGetAutomationConfiguration,
+    updateAutomationConfiguration: mockUpdateAutomationConfiguration,
+    listAutomationConfigurationBranches: mockListAutomationConfigurationBranches,
+    dispatchGithub: mockDispatchGithub,
+    rerunGithub: mockRerunGithub,
+    get: mockGet,
+    listExecutions: mockListExecutions,
+    getExecution: mockGetExecution,
+    startExecution: mockStartExecution,
   },
 }));
-vi.mock('next/navigation', () => ({ useRouter: () => ({ push: mockPush }) }));
+vi.mock('next/navigation', () => ({
+  useRouter: () => ({ push: mockPush }),
+  usePathname: () => '/projects/7/test-runs/1',
+  useSearchParams: () => new URLSearchParams(navState.search),
+}));
 
 vi.mock('@/lib/api/test-cases', () => ({ testCasesApi: { listEmbedded: mockListEmbedded } }));
 vi.mock('@/lib/api/users', () => ({ usersApi: { getProjectMembers: mockGetProjectMembers } }));
@@ -38,16 +60,59 @@ vi.mock('@/components/ui/ConfirmDialog', () => ({
   default: ({ open, onConfirm, onCancel, title, description }: any) => open ? <div><p>{title}</p><p>{description}</p><button onClick={onConfirm}>confirm</button><button onClick={onCancel}>cancel</button></div> : null,
 }));
 
+const emptyExecutionsPage = { data: [], meta: { page: 1, limit: 5, total: 1, pages: 1, timestamp: '' } };
+
+function makeExecution(overrides: Record<string, unknown> = {}) {
+  return {
+    id: 100,
+    testRunId: 1,
+    executionIndex: 1,
+    status: 'not_started',
+    trigger: 'manual',
+    createdAt: '2026-01-01T00:00:00.000Z',
+    ...overrides,
+  } as any;
+}
+
 beforeEach(() => {
   vi.clearAllMocks();
+  navState.search = '';
   mockAddItems.mockResolvedValue({ data: [{ id: 2, executionStatus: 'not_executed', testCase: { folder: { name: 'Core' } } }] });
   mockUpdate.mockResolvedValue({ data: { status: 'completed', name: 'Run A' } });
+  mockUpdateItem.mockResolvedValue({
+    data: {
+      item: { id: 10, executionStatus: 'not_executed', artifacts: [], stepStatuses: null, notes: null, assignedTo: null },
+      run: { id: 1, status: 'not_started', startedAt: null, finishedAt: null, summary: { total: 1, executed: 0, byExecutionStatus: {} } },
+    },
+  });
   mockRemoveItem.mockResolvedValue({});
-  mockSyncSnapshots.mockResolvedValue({ data: { id: 1, name: 'Run A', status: 'not_started', executionMode: 'manual', projectId: 7, items: [] } });
-  mockRunNewBambooBuild.mockResolvedValue({ data: { id: 11, name: 'Run A #10', status: 'pending', executionMode: 'automated', projectId: 7, items: [] } });
-  mockRerunBambooBuild.mockResolvedValue({ data: { id: 1, name: 'Run A #9', status: 'pending', executionMode: 'automated', projectId: 7, items: [], bambooBuild: { buildNumber: '9' } } });
+  mockSyncSnapshots.mockResolvedValue({ data: { id: 1, name: 'Run A', status: 'not_started', executionMode: 'manual', projectId: 7, items: [], currentExecutionId: 100, currentExecution: makeExecution() } });
+  mockGetAutomationConfiguration.mockResolvedValue({
+    data: {
+      testRunId: 1,
+      version: 1,
+      name: 'Run A',
+      description: null,
+      testSuiteId: 2,
+      testSuiteName: 'Regression',
+      testSuiteWorkflowId: 3,
+      workflow: { id: 3, name: 'E2E', githubRepoName: 'automation', workflowFile: '.github/workflows/e2e.yml' },
+      availableWorkflows: [],
+      branch: 'main',
+      commit: null,
+      testCaseIds: [301],
+      testCaseCount: 1,
+      updatedAt: '2026-01-01T00:00:00.000Z',
+    },
+  });
+  mockListAutomationConfigurationBranches.mockResolvedValue({ data: [{ name: 'main' }] });
+  mockStartExecution.mockResolvedValue({ data: { id: 1, name: 'Run A', status: 'not_started', executionMode: 'manual', projectId: 7, items: [], currentExecutionId: 101, currentExecution: makeExecution({ id: 101, executionIndex: 2 }) } });
+  mockGet.mockResolvedValue({ data: { id: 1, name: 'Run A', status: 'not_started', executionMode: 'manual', projectId: 7, items: [], currentExecutionId: 100, currentExecution: makeExecution() } });
+  mockListExecutions.mockResolvedValue(emptyExecutionsPage);
+  mockGetExecution.mockResolvedValue({ data: makeExecution() });
   mockListEmbedded.mockResolvedValue({ data: [] });
   mockGetProjectMembers.mockResolvedValue({ data: [] });
+  mockUploadArtifact.mockResolvedValue({ data: { id: 900, originalName: 'photo.png', storedName: 'uuid.png', mimeType: 'image/png', size: 4, stepIndex: null } });
 });
 
 afterEach(cleanup);
@@ -59,6 +124,8 @@ function makeRun() {
     status: 'not_started',
     executionMode: 'manual',
     projectId: 7,
+    currentExecutionId: 100,
+    currentExecution: makeExecution(),
     items: [
       {
         id: 10,
@@ -73,6 +140,242 @@ function makeRun() {
   } as any;
 }
 
+// A run with a spread of statuses, folders and assignees to filter against.
+function makeMixedRun() {
+  return {
+    ...makeRun(),
+    items: [
+      {
+        id: 10, executionStatus: 'passed', artifacts: [], stepStatuses: null, notes: null, assignedTo: 'ana@nv.co',
+        testCase: { folder: { name: 'Core' }, folderId: 1, title: 'Login', refId: 'TC-1', content: 'Given user logs in' },
+      },
+      {
+        id: 11, executionStatus: 'failed', artifacts: [], stepStatuses: null, notes: null, assignedTo: 'bob@nv.co',
+        testCase: { folder: { name: 'Core' }, folderId: 1, title: 'Logout', refId: 'TC-2', content: 'Given user logs out' },
+      },
+      {
+        id: 12, executionStatus: 'not_executed', artifacts: [], stepStatuses: null, notes: null, assignedTo: null,
+        testCase: { folder: { name: 'Billing' }, folderId: 2, title: 'Invoice', refId: 'TC-3', content: 'Given an invoice' },
+      },
+    ],
+  } as any;
+}
+
+describe('TestRunDetail attachment type guard', () => {
+  function attach(file: File) {
+    fireEvent.click(screen.getByTestId('expand-item-10'));
+    const dropzone = screen.getByText(/Drop files here to attach/i).closest('div')!;
+    fireEvent.drop(dropzone, { dataTransfer: { files: [file] } });
+  }
+
+  it('refuses a disallowed extension without calling the API', async () => {
+    mockUploadArtifact.mockResolvedValue({ data: { id: 1 } });
+    render(<TestRunDetail run={makeRun()} />);
+
+    attach(new File(['<script>alert(1)</script>'], 'evil.html', { type: 'text/html' }));
+
+    await waitFor(() => expect(screen.getByTestId('upload-error')).toBeTruthy());
+    expect(screen.getByTestId('upload-error').textContent).toMatch(/not allowed/i);
+    expect(mockUploadArtifact).not.toHaveBeenCalled();
+  });
+
+  it('refuses an svg, which looks like an image but is not', async () => {
+    render(<TestRunDetail run={makeRun()} />);
+
+    attach(new File(['<svg/>'], 'logo.svg', { type: 'image/svg+xml' }));
+
+    await waitFor(() => expect(screen.getByTestId('upload-error')).toBeTruthy());
+    expect(mockUploadArtifact).not.toHaveBeenCalled();
+  });
+
+  it('refuses a file past the size cap', async () => {
+    render(<TestRunDetail run={makeRun()} />);
+
+    const big = new File(['x'], 'huge.png', { type: 'image/png' });
+    Object.defineProperty(big, 'size', { value: 26 * 1024 * 1024 });
+    attach(big);
+
+    await waitFor(() => expect(screen.getByTestId('upload-error')).toBeTruthy());
+    expect(screen.getByTestId('upload-error').textContent).toMatch(/limit/i);
+    expect(mockUploadArtifact).not.toHaveBeenCalled();
+  });
+
+  it('uploads an allowed type', async () => {
+    mockUploadArtifact.mockResolvedValue({ data: { id: 99, originalName: 'shot.png', mimeType: 'image/png', size: 10, storedName: 'x.png' } });
+    render(<TestRunDetail run={makeRun()} />);
+
+    attach(new File(['x'], 'shot.png', { type: 'image/png' }));
+
+    await waitFor(() => expect(mockUploadArtifact).toHaveBeenCalled());
+    expect(screen.queryByTestId('upload-error')).toBeNull();
+  });
+
+  it('surfaces a server-side rejection instead of failing silently', async () => {
+    mockUploadArtifact.mockRejectedValue(new Error('File type ".exe" is not allowed for test run attachments'));
+    render(<TestRunDetail run={makeRun()} />);
+
+    attach(new File(['x'], 'shot.png', { type: 'image/png' }));
+
+    await waitFor(() => expect(screen.getByTestId('upload-error')).toBeTruthy());
+    expect(screen.getByTestId('upload-error').textContent).toMatch(/not allowed/i);
+  });
+});
+
+describe('TestRunDetail automated result locking', () => {
+  function makeAutomatedRun() {
+    return { ...makeRun(), executionMode: 'automated' } as any;
+  }
+
+  it('shows the locked notice and disables the item status dropdown on an automated run', () => {
+    render(<TestRunDetail run={makeAutomatedRun()} />);
+
+    expect(screen.getByTestId('results-locked-notice')).toBeTruthy();
+    const statusTrigger = screen.getByTestId('item-status-10') as HTMLButtonElement;
+    expect(statusTrigger.disabled).toBe(true);
+
+    fireEvent.click(statusTrigger);
+    expect(screen.queryByRole('button', { name: /^Passed$/i })).toBeNull();
+    expect(mockUpdateItem).not.toHaveBeenCalled();
+  });
+
+  it('uses the next-execution panel instead of direct automated membership controls', async () => {
+    render(<TestRunDetail run={makeAutomatedRun()} />);
+
+    expect(await screen.findByTestId('automation-configuration-panel')).toBeTruthy();
+    expect(screen.getByText('Regression')).toBeTruthy();
+    expect(screen.getByText('E2E')).toBeTruthy();
+    expect(screen.queryByTestId('add-test-cases-btn')).toBeNull();
+    expect(screen.queryByTitle('Remove from run')).toBeNull();
+  });
+
+  it('disables the per-step pass/fail/skip buttons on an automated run', () => {
+    render(<TestRunDetail run={makeAutomatedRun()} />);
+
+    fireEvent.click(screen.getByTestId('expand-item-10'));
+    // The status dropdown carries the same title, so exclude it — this asserts
+    // on the per-step ✓/✗/→ buttons specifically.
+    const stepButtons = screen
+      .getAllByTitle(/reported by the automation pipeline/i)
+      .filter((el) => el.getAttribute('data-testid') !== 'item-status-10');
+    expect(stepButtons.length).toBeGreaterThan(0);
+    stepButtons.forEach((btn) => expect((btn as HTMLButtonElement).disabled).toBe(true));
+
+    fireEvent.click(stepButtons[0]);
+    expect(mockUpdateItem).not.toHaveBeenCalled();
+  });
+
+  it('leaves the result controls enabled and the notice hidden on a manual run', () => {
+    render(<TestRunDetail run={makeRun()} />);
+
+    expect(screen.queryByTestId('results-locked-notice')).toBeNull();
+    const statusTrigger = screen.getByTestId('item-status-10') as HTMLButtonElement;
+    expect(statusTrigger.disabled).toBe(false);
+  });
+
+  it('keeps the run status editable for manual runs and read-only for automated runs', () => {
+    const { unmount } = render(<TestRunDetail run={makeRun()} />);
+    expect((screen.getByTestId('run-status') as HTMLButtonElement).disabled).toBe(false);
+
+    unmount();
+    render(<TestRunDetail run={makeAutomatedRun()} />);
+    const automatedStatus = screen.getByTestId('run-status') as HTMLButtonElement;
+    expect(automatedStatus.disabled).toBe(true);
+    expect(automatedStatus.title).toMatch(/reported by the automation pipeline/i);
+  });
+});
+
+describe('TestRunDetail filters', () => {
+  it('filters by status when a count pill is clicked, and restores on a second click', () => {
+    render(<TestRunDetail run={makeMixedRun()} />);
+    expect(screen.getByText('Invoice')).toBeTruthy();
+
+    fireEvent.click(screen.getByTestId('status-filter-failed'));
+    expect(screen.getByText('Logout')).toBeTruthy();
+    expect(screen.queryByText('Login')).toBeNull();
+    expect(screen.queryByText('Invoice')).toBeNull();
+    // The empty folder disappears with its items.
+    expect(screen.queryByText('Billing')).toBeNull();
+    expect(screen.getByTestId('filter-result-count').textContent).toBe('1 of 3 test cases');
+
+    fireEvent.click(screen.getByTestId('status-filter-failed'));
+    expect(screen.getByText('Invoice')).toBeTruthy();
+  });
+
+  it('unions multiple selected statuses', () => {
+    render(<TestRunDetail run={makeMixedRun()} />);
+    fireEvent.click(screen.getByTestId('status-filter-failed'));
+    fireEvent.click(screen.getByTestId('status-filter-passed'));
+
+    expect(screen.getByText('Login')).toBeTruthy();
+    expect(screen.getByText('Logout')).toBeTruthy();
+    expect(screen.queryByText('Invoice')).toBeNull();
+  });
+
+  it('searches title and ref ID case-insensitively', () => {
+    render(<TestRunDetail run={makeMixedRun()} />);
+
+    fireEvent.change(screen.getByTestId('result-search'), { target: { value: 'invo' } });
+    expect(screen.getByText('Invoice')).toBeTruthy();
+    expect(screen.queryByText('Login')).toBeNull();
+
+    fireEvent.change(screen.getByTestId('result-search'), { target: { value: 'tc-2' } });
+    expect(screen.getByText('Logout')).toBeTruthy();
+    expect(screen.queryByText('Invoice')).toBeNull();
+  });
+
+  it('filters by assignee and by unassigned', () => {
+    render(<TestRunDetail run={makeMixedRun()} />);
+
+    fireEvent.change(screen.getByTestId('result-assignee-filter'), { target: { value: 'ana@nv.co' } });
+    expect(screen.getByText('Login')).toBeTruthy();
+    expect(screen.queryByText('Logout')).toBeNull();
+
+    fireEvent.change(screen.getByTestId('result-assignee-filter'), { target: { value: '__unassigned__' } });
+    expect(screen.getByText('Invoice')).toBeTruthy();
+    expect(screen.queryByText('Login')).toBeNull();
+  });
+
+  it('combines filters with AND and clears them all', () => {
+    render(<TestRunDetail run={makeMixedRun()} />);
+    fireEvent.click(screen.getByTestId('status-filter-passed'));
+    fireEvent.change(screen.getByTestId('result-search'), { target: { value: 'logout' } });
+
+    // Passed AND "logout" matches nothing — the two items are different rows.
+    expect(screen.getByTestId('no-filter-matches')).toBeTruthy();
+
+    fireEvent.click(screen.getByTestId('clear-filters-btn'));
+    expect(screen.getByText('Login')).toBeTruthy();
+    expect(screen.getByText('Logout')).toBeTruthy();
+    expect(screen.getByText('Invoice')).toBeTruthy();
+    expect(screen.queryByTestId('filter-result-count')).toBeNull();
+  });
+
+  it('resets filters when another build tab is selected', async () => {
+    const other = makeExecution({ id: 200, executionIndex: 2, status: 'failed' });
+    mockListExecutions.mockResolvedValue({
+      data: [other, makeExecution()],
+      meta: { page: 1, limit: 5, total: 2, pages: 1, timestamp: '' },
+    });
+    render(<TestRunDetail run={makeMixedRun()} />);
+
+    fireEvent.click(screen.getByTestId('status-filter-failed'));
+    fireEvent.change(screen.getByTestId('result-search'), { target: { value: 'log' } });
+    expect(screen.getByTestId('filter-result-count')).toBeTruthy();
+
+    // A pill selected on this build could hide everything on the next one.
+    fireEvent.click(await screen.findByRole('tab', { name: /Execution #2/ }));
+
+    expect(screen.queryByTestId('filter-result-count')).toBeNull();
+    expect((screen.getByTestId('result-search') as HTMLInputElement).value).toBe('');
+    expect(screen.getByTestId('status-filter-failed').getAttribute('aria-pressed')).toBe('false');
+  });
+
+  it('offers no assignee filter when nobody is assigned', () => {
+    render(<TestRunDetail run={makeRun()} />);
+    expect(screen.queryByTestId('result-assignee-filter')).toBeNull();
+  });
+});
+
 describe('TestRunDetail', () => {
   it('renders summary and grouped folder heading', () => {
     render(<TestRunDetail run={makeRun()} />);
@@ -85,21 +388,21 @@ describe('TestRunDetail', () => {
     render(<TestRunDetail run={makeRun()} />);
     fireEvent.click(screen.getByTestId('add-test-cases-btn'));
     fireEvent.click(await screen.findByTestId('mock-add-modal-confirm'));
-    await waitFor(() => expect(mockAddItems).toHaveBeenCalledWith(1, [301]));
+    await waitFor(() => expect(mockAddItems).toHaveBeenCalledWith(1, [301], 100));
   });
 
   it('sync snapshots opens confirm and executes', async () => {
     render(<TestRunDetail run={makeRun()} />);
     fireEvent.click(screen.getByText('Sync All'));
     fireEvent.click(await screen.findByText('confirm'));
-    await waitFor(() => expect(mockSyncSnapshots).toHaveBeenCalledWith(1, 'all'));
+    await waitFor(() => expect(mockSyncSnapshots).toHaveBeenCalledWith(1, 'all', 100));
   });
 
   it('sync not executed only opens confirm and executes', async () => {
     render(<TestRunDetail run={makeRun()} />);
     fireEvent.click(screen.getByText('Sync Not Executed Only'));
     fireEvent.click(await screen.findByText('confirm'));
-    await waitFor(() => expect(mockSyncSnapshots).toHaveBeenCalledWith(1, 'not_executed_only'));
+    await waitFor(() => expect(mockSyncSnapshots).toHaveBeenCalledWith(1, 'not_executed_only', 100));
   });
 
   it('shows automated integration info', () => {
@@ -108,34 +411,272 @@ describe('TestRunDetail', () => {
     expect(screen.getByText('Integration: GitHub')).toBeTruthy();
   });
 
-  it('shows bamboo integration branch label', () => {
-    const automated = { ...makeRun(), executionMode: 'automated', scopeFilter: { integrationProvider: 'bamboo' }, bambooBuild: { buildNumber: '99', buildUrl: 'https://bamboo.local/browse/APP-99' } } as any;
+  it('github dispatch opens a new execution and swaps to it', async () => {
+    mockDispatchGithub.mockResolvedValue({
+      data: {
+        id: 1,
+        name: 'Run A',
+        status: 'pending',
+        executionMode: 'automated',
+        projectId: 7,
+        items: [],
+        currentExecutionId: 101,
+        currentExecution: makeExecution({ id: 101, executionIndex: 2, status: 'pending', trigger: 'github' }),
+      },
+    });
+    const automated = { ...makeRun(), executionMode: 'automated', scopeFilter: { integrationProvider: 'github' } } as any;
     render(<TestRunDetail run={automated} />);
-    expect(screen.getByText('Integration: Bamboo')).toBeTruthy();
-    expect(screen.getByText('Run New Build')).toBeTruthy();
-    expect(screen.getByText('Re Run Build')).toBeTruthy();
-    expect(screen.getByText('Bamboo #99')).toBeTruthy();
+
+    fireEvent.click(screen.getByText('Trigger GitHub Build'));
+
+    await waitFor(() => expect(mockDispatchGithub).toHaveBeenCalledWith(1));
+    await waitFor(() => expect(screen.getByTestId('execution-badge').textContent).toContain('Execution #2'));
   });
 
-  it('run new bamboo build confirms then routes to new run', async () => {
-    const automated = { ...makeRun(), executionMode: 'automated', scopeFilter: { integrationProvider: 'bamboo' }, bambooBuild: { buildNumber: '99' } } as any;
-    render(<TestRunDetail run={automated} />);
-    fireEvent.click(screen.getByText('Run New Build'));
-    expect(screen.getByText('Queue New Bamboo Build')).toBeTruthy();
-    expect(screen.getByText('This will queue a new Bamboo build and create a new automated test run. Bamboo results will not sync back to this run automatically yet.')).toBeTruthy();
-    fireEvent.click(await screen.findByText('confirm'));
-    await waitFor(() => expect(mockRunNewBambooBuild).toHaveBeenCalledWith(1));
-    await waitFor(() => expect(mockPush).toHaveBeenCalledWith('/projects/7/test-runs/11'));
+  it('hides the rerun button until the first build has been dispatched', async () => {
+    // A newly created automated run: execution #1 exists but never ran, and the
+    // backend dispatches into it rather than opening #2 — nothing to re-run.
+    const fresh = {
+      ...makeRun(),
+      executionMode: 'automated',
+      scopeFilter: { integrationProvider: 'github' },
+      status: 'created',
+      currentExecutionId: 100,
+      currentExecution: makeExecution({ id: 100, executionIndex: 1, status: 'created' }),
+    } as any;
+    render(<TestRunDetail run={fresh} />);
+
+    expect(screen.getByTestId('github-dispatch-btn')).toBeTruthy();
+    expect(screen.queryByTestId('github-rerun-btn')).toBeNull();
+
+    // Once it has been dispatched the pair is back.
+    cleanup();
+    render(
+      <TestRunDetail
+        run={{
+          ...fresh,
+          currentExecution: makeExecution({
+            id: 100,
+            executionIndex: 1,
+            status: 'failed',
+            startedAt: '2026-01-01T00:00:00.000Z',
+            githubRunId: '900',
+          }),
+        }}
+      />,
+    );
+    expect(screen.getByTestId('github-rerun-btn')).toBeTruthy();
   });
 
-  it('rerun bamboo build confirms then refreshes current run', async () => {
-    const automated = { ...makeRun(), executionMode: 'automated', scopeFilter: { integrationProvider: 'bamboo' }, bambooBuild: { buildNumber: '99' } } as any;
+  it('github rerun re-dispatches the selected historical execution without creating a new one', async () => {
+    // Execution #3 is selected from history while #5 is the current build.
+    navState.search = 'build=3';
+    const selected = makeExecution({ id: 100, executionIndex: 3, status: 'failed' });
+    mockListExecutions.mockResolvedValue({ data: [selected], meta: { page: 1, limit: 5, total: 5, pages: 1, timestamp: '' } });
+    mockGetExecution.mockResolvedValue({ data: selected });
+    mockRerunGithub.mockResolvedValue({
+      data: {
+        id: 1,
+        name: 'Run A',
+        status: 'not_started',
+        executionMode: 'automated',
+        projectId: 7,
+        items: [],
+        currentExecutionId: 500,
+        currentExecution: makeExecution({ id: 100, executionIndex: 3, status: 'pending', trigger: 'github' }),
+      },
+    });
+    const automated = {
+      ...makeRun(),
+      executionMode: 'automated',
+      scopeFilter: { integrationProvider: 'github' },
+      currentExecutionId: 500,
+      currentExecution: makeExecution({ id: 500, executionIndex: 5 }),
+    } as any;
     render(<TestRunDetail run={automated} />);
-    fireEvent.click(screen.getByText('Re Run Build'));
-    expect(screen.getByText('Queue Bamboo Rerun')).toBeTruthy();
-    expect(screen.getByText('This will queue Bamboo again for the current test run. Bamboo results will not sync back to this run automatically yet.')).toBeTruthy();
+
+    fireEvent.click(await screen.findByTestId('github-rerun-btn'));
     fireEvent.click(await screen.findByText('confirm'));
-    await waitFor(() => expect(mockRerunBambooBuild).toHaveBeenCalledWith(1));
+
+    await waitFor(() => expect(mockRerunGithub).toHaveBeenCalledWith(1, 100));
+    // The new-execution path must not be taken.
+    expect(mockDispatchGithub).not.toHaveBeenCalled();
+    expect(mockStartExecution).not.toHaveBeenCalled();
+  });
+
+  it('explains an in-flight build and links the workflow once correlation lands', async () => {
+    const pending = {
+      ...makeRun(),
+      executionMode: 'automated',
+      scopeFilter: { integrationProvider: 'github' },
+      status: 'pending',
+      currentExecutionId: 101,
+      currentExecution: makeExecution({ id: 101, executionIndex: 2, status: 'pending' }),
+    } as any;
+    render(<TestRunDetail run={pending} />);
+
+    const banner = screen.getByTestId('build-in-flight-banner');
+    expect(banner.textContent).toContain('Execution #2 dispatched to GitHub');
+    expect(banner.textContent).toContain('Linking the workflow run…');
+    expect(banner.textContent).toContain('This page refreshes automatically.');
+
+    // Correlation lands on a later poll — the component seeds from the prop on
+    // mount, so re-render fresh rather than rerender().
+    cleanup();
+    render(
+      <TestRunDetail
+        run={{
+          ...pending,
+          currentExecution: makeExecution({
+            id: 101,
+            executionIndex: 2,
+            status: 'pending',
+            githubWorkflowUrl: 'https://github.com/ninja-van/repo/actions/runs/42',
+          }),
+        }}
+      />,
+    );
+
+    const link = await screen.findByRole('link', { name: 'View workflow run' });
+    expect(link.getAttribute('href')).toBe('https://github.com/ninja-van/repo/actions/runs/42');
+  });
+
+  it('keeps the banner slot reserved for a finished build so the layout does not shift', async () => {
+    const finished = {
+      ...makeRun(),
+      executionMode: 'automated',
+      scopeFilter: { integrationProvider: 'github' },
+      status: 'completed',
+      currentExecutionId: 101,
+      currentExecution: makeExecution({ id: 101, executionIndex: 2, status: 'completed' }),
+    } as any;
+    render(<TestRunDetail run={finished} />);
+
+    expect(screen.queryByTestId('build-in-flight-banner')).toBeNull();
+    const slot = screen.getByTestId('build-in-flight-slot');
+    expect(slot.className).toContain('min-h-');
+    expect(slot.textContent).toBe('');
+  });
+
+  it('treats the execution status as authoritative when run.status lags behind', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      mockGet.mockResolvedValue({
+        data: {
+          id: 1, name: 'Run A', status: 'created', executionMode: 'automated', projectId: 7, items: [],
+          currentExecutionId: 101,
+          currentExecution: makeExecution({ id: 101, executionIndex: 2, status: 'completed' }),
+        },
+      });
+      // Exactly what the API returns for run 56: run row still 'created' while
+      // the execution it points at is already 'pending'.
+      const lagging = {
+        ...makeRun(),
+        executionMode: 'automated',
+        scopeFilter: { integrationProvider: 'github' },
+        status: 'created',
+        currentExecutionId: 101,
+        currentExecution: makeExecution({ id: 101, executionIndex: 2, status: 'pending' }),
+      } as any;
+      render(<TestRunDetail run={lagging} />);
+
+      expect(screen.getByTestId('build-in-flight-banner')).toBeTruthy();
+      await vi.advanceTimersByTimeAsync(10_000);
+      await waitFor(() => expect(mockGet).toHaveBeenCalledWith(1));
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('hides the in-flight banner once the build settles', () => {
+    const done = {
+      ...makeRun(),
+      executionMode: 'automated',
+      scopeFilter: { integrationProvider: 'github' },
+      status: 'completed',
+      currentExecutionId: 101,
+      currentExecution: makeExecution({ id: 101, executionIndex: 2, status: 'completed' }),
+    } as any;
+    render(<TestRunDetail run={done} />);
+    expect(screen.queryByTestId('build-in-flight-banner')).toBeNull();
+  });
+
+  it('polls while a build is in flight so the new execution tab appears without a reload', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      mockGet.mockResolvedValue({
+        data: {
+          id: 1,
+          name: 'Run A',
+          status: 'completed',
+          executionMode: 'automated',
+          projectId: 7,
+          items: [],
+          currentExecutionId: 101,
+          currentExecution: makeExecution({ id: 101, executionIndex: 2, status: 'completed' }),
+        },
+      });
+      const dispatched = {
+        ...makeRun(),
+        executionMode: 'automated',
+        scopeFilter: { integrationProvider: 'github' },
+        status: 'pending',
+        currentExecutionId: 101,
+        currentExecution: makeExecution({ id: 101, executionIndex: 2, status: 'pending' }),
+      } as any;
+      render(<TestRunDetail run={dispatched} />);
+
+      expect(mockGet).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(10_000);
+      await waitFor(() => expect(mockGet).toHaveBeenCalledWith(1));
+
+      // Settled build → polling stops.
+      const callsAfterSettle = mockGet.mock.calls.length;
+      await vi.advanceTimersByTimeAsync(30_000);
+      expect(mockGet.mock.calls.length).toBe(callsAfterSettle);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('does not poll a manual run', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      render(<TestRunDetail run={{ ...makeRun(), status: 'pending' } as any} />);
+      await vi.advanceTimersByTimeAsync(30_000);
+      expect(mockGet).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('loads a historical build from the ?build= param and marks it as history', async () => {
+    navState.search = 'build=1';
+    const run = { ...makeRun(), currentExecutionId: 101, currentExecution: makeExecution({ id: 101, executionIndex: 2 }) } as any;
+    mockListExecutions.mockResolvedValue({ data: [makeExecution({ id: 100, executionIndex: 1, status: 'failed' })], meta: { page: 1, limit: 5, total: 2, pages: 1, timestamp: '' } });
+    mockGetExecution.mockResolvedValue({
+      data: makeExecution({
+        id: 100,
+        executionIndex: 1,
+        status: 'failed',
+        items: [{
+          id: 8,
+          executionStatus: 'failed',
+          artifacts: [],
+          stepStatuses: null,
+          notes: null,
+          assignedTo: null,
+          snapshotTitle: 'Old login scenario',
+          testCase: { folder: { name: 'Core' }, folderId: 1, title: 'Login', refId: 'TC-1', content: 'Given user logs in' },
+        }],
+      }),
+    });
+
+    render(<TestRunDetail run={run} />);
+
+    await waitFor(() => expect(mockGetExecution).toHaveBeenCalledWith(1, 100));
+    await waitFor(() => expect(screen.getByTestId('execution-badge').textContent).toContain('Execution #1 (history)'));
+    expect(screen.getByText('Old login scenario')).toBeTruthy();
   });
 
   it('removes test case item after confirmation', async () => {
@@ -157,5 +698,47 @@ describe('TestRunDetail', () => {
     fireEvent.click(screen.getByText('Sync All'));
     fireEvent.click(await screen.findByText('cancel'));
     expect(mockSyncSnapshots).not.toHaveBeenCalled();
+  });
+
+  it('rejects an .html artifact upload without calling the API, and shows an inline error', async () => {
+    const { container } = render(<TestRunDetail run={makeRun()} />);
+    fireEvent.click(screen.getByTitle('Upload artifact'));
+    const fileInput = container.querySelector('input[type="file"]') as HTMLInputElement;
+    const file = new File(['<script>alert(1)</script>'], 'poc.html', { type: 'text/html' });
+
+    fireEvent.change(fileInput, { target: { files: [file] } });
+
+    expect(mockUploadArtifact).not.toHaveBeenCalled();
+    expect((await screen.findByTestId('upload-error')).textContent).toMatch(/not allowed/i);
+  });
+
+  // Issue #96: the API now requires a bearer token and project membership for
+  // artifacts, and neither can travel on an <img src> or an <a download>. The
+  // same-origin proxy route carries the session cookie instead, so these must
+  // never point straight at the API again.
+  it('points artifact links at the same-origin proxy, not the API', async () => {
+    const run = makeRun() as any;
+    run.items[0].artifacts = [
+      { id: 1, originalName: 'screenshot.png', storedName: 'artifacts/abc-123.png', mimeType: 'image/png', size: 2048, stepIndex: null },
+    ];
+
+    const { container } = render(<TestRunDetail run={run} />);
+    fireEvent.click(screen.getByTitle('Upload artifact')); // expands the item
+
+    const img = await waitFor(() =>
+      container.querySelector('img[alt="screenshot.png"]') as HTMLImageElement,
+    );
+    expect(img.getAttribute('src')).toBe('/api/artifacts/artifacts/abc-123.png');
+  });
+
+  it('uploads an allowed .png artifact', async () => {
+    const { container } = render(<TestRunDetail run={makeRun()} />);
+    fireEvent.click(screen.getByTitle('Upload artifact'));
+    const fileInput = container.querySelector('input[type="file"]') as HTMLInputElement;
+    const file = new File(['fake'], 'photo.png', { type: 'image/png' });
+
+    fireEvent.change(fileInput, { target: { files: [file] } });
+
+    await waitFor(() => expect(mockUploadArtifact).toHaveBeenCalledWith(10, file, undefined));
   });
 });

@@ -3,7 +3,7 @@
 import { useState, useEffect, useRef } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { FolderOpen, Gauge, LayoutDashboard, Menu, PanelLeftClose, Rocket } from 'lucide-react';
+import { FolderOpen, Gauge, LayoutDashboard, Menu, PanelLeftClose } from 'lucide-react';
 import Button from '@/components/ui/Button';
 import { useAppStore } from '@/store';
 import { projectsApi } from '@/lib/api/projects';
@@ -27,10 +27,6 @@ function IconProjects({ className }: { className?: string }) {
 
 function IconDashboardSoon({ className }: { className?: string }) {
   return <Gauge className={className} />;
-}
-
-function IconExpedio({ className }: { className?: string }) {
-  return <Rocket className={className} />;
 }
 
 function IconTestCases({ className }: { className?: string }) {
@@ -193,7 +189,6 @@ function ProjectNav({ project, isSuperAdmin }: {
   const isTestRuns = pathname.includes('/test-runs');
   const isEmbedded = pathname.includes('/embedded-scenarios');
   const isGenProfiles = pathname.includes('/generation-profiles');
-  const isExpedioRunner = pathname.includes('/expedio-runner');
   const isKnowledge = pathname.includes('/knowledge');
   const isMembers = pathname.includes('/members');
   const isProjectSettings = pathname.includes(`/projects/${project.id}/settings`);
@@ -242,12 +237,6 @@ function ProjectNav({ project, isSuperAdmin }: {
         icon={<IconTestRuns className="w-4 h-4" />}
         label="Test Runs"
         isActive={isTestRuns}
-      />
-      <NavItem
-        href={`/projects/${project.id}/expedio-runner`}
-        icon={<IconExpedio className="w-4 h-4" />}
-        label="Expedio Runner"
-        isActive={isExpedioRunner}
       />
       <NavItem
         href={`/projects/${project.id}/reports`}

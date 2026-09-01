@@ -3,12 +3,16 @@ import type {
   TestRun,
   TestRunItem,
   TestRunArtifact,
+  TestRunExecution,
   TestRunStatus,
   ExecutionStatus,
   StepStatus,
   ApiResponse,
   PaginatedResponse,
   OutlineRowExecutionStatus,
+  TestRunAutomationConfiguration,
+  UpdateTestRunAutomationConfigurationPayload,
+  BranchSummary,
 } from '@/types';
 
 export interface TestRunFilters {
@@ -47,7 +51,6 @@ export const testRunsApi = {
       testCaseIds: number[];
       testSuiteId?: number;
       testSuiteWorkflowId?: number;
-      testSuiteBambooPlanId?: number;
       executionMode?: 'manual' | 'automated';
       scope?: 'full' | 'subset';
       scopeFilter?: Record<string, unknown>;
@@ -58,17 +61,43 @@ export const testRunsApi = {
 
   update: (
     id: number,
-    data: { name?: string; description?: string; status?: TestRunStatus },
+    data: { name?: string; description?: string | null; status?: TestRunStatus },
   ) => api.patch<ApiResponse<TestRun>>(`/test-runs/${id}`, data),
+
+  getAutomationConfiguration: (id: number) =>
+    api.get<ApiResponse<TestRunAutomationConfiguration>>(`/test-runs/${id}/automation-configuration`),
+
+  updateAutomationConfiguration: (id: number, data: UpdateTestRunAutomationConfigurationPayload) =>
+    api.patch<ApiResponse<TestRunAutomationConfiguration>>(`/test-runs/${id}/automation-configuration`, data),
+
+  listAutomationConfigurationBranches: (id: number, workflowId: number) =>
+    api.get<ApiResponse<BranchSummary[]>>(
+      `/test-runs/${id}/automation-configuration/branches?workflowId=${encodeURIComponent(workflowId)}`,
+    ),
 
   remove: (id: number) => api.delete<void>(`/test-runs/${id}`),
 
-  dispatchGithub: (id: number) => api.post<ApiResponse<TestRun>>(`/test-runs/${id}/github/dispatch`, {}),
-  runNewBambooBuild: (id: number) => api.post<ApiResponse<TestRun>>(`/test-runs/${id}/bamboo/run-new`, {}),
-  rerunBambooBuild: (id: number) => api.post<ApiResponse<TestRun>>(`/test-runs/${id}/bamboo/rerun`, {}),
+  // Always dispatches as a new execution of the run — no execution to target.
+  dispatchGithub: (id: number) =>
+    api.post<ApiResponse<TestRun>>(`/test-runs/${id}/github/dispatch`, {}),
+  // Re-dispatches the targeted execution in place (default: current).
+  rerunGithub: (id: number, executionId?: number) =>
+    api.post<ApiResponse<TestRun>>(`/test-runs/${id}/github/rerun`, executionId ? { executionId } : {}),
+  startExecution: (id: number) =>
+    api.post<ApiResponse<TestRun>>(`/test-runs/${id}/executions`, {}),
 
-  syncSnapshots: (id: number, mode: 'all' | 'not_executed_only') =>
-    api.post<ApiResponse<TestRun>>(`/test-runs/${id}/sync-snapshots`, { mode }),
+  listExecutions: (id: number, params?: { page?: number; limit?: number; index?: number }) => {
+    const qs = params ? buildQueryString(params as Record<string, unknown>) : '';
+    return api.get<PaginatedResponse<TestRunExecution>>(`/test-runs/${id}/executions${qs}`);
+  },
+
+  getExecution: (id: number, executionId: number) =>
+    api.get<ApiResponse<TestRunExecution & { items: TestRunItem[] }>>(
+      `/test-runs/${id}/executions/${executionId}`,
+    ),
+
+  syncSnapshots: (id: number, mode: 'all' | 'not_executed_only', executionId?: number) =>
+    api.post<ApiResponse<TestRun>>(`/test-runs/${id}/sync-snapshots`, executionId ? { mode, executionId } : { mode }),
 
   updateItem: (
     runId: number,
@@ -96,11 +125,26 @@ export const testRunsApi = {
             byExecutionStatus: Record<string, number>;
           };
         };
+        execution?: {
+          id: number;
+          executionIndex: number;
+          status: TestRunStatus;
+          startedAt: string | null;
+          finishedAt: string | null;
+          summary: {
+            total: number;
+            executed: number;
+            byExecutionStatus: Record<string, number>;
+          };
+        };
       }>
     >(`/runs/${runId}/items/${id}`, data),
 
-  addItems: (id: number, testCaseIds: number[]) =>
-    api.post<ApiResponse<TestRunItem[]>>(`/test-runs/${id}/items`, { testCaseIds }),
+  addItems: (id: number, testCaseIds: number[], executionId?: number) =>
+    api.post<ApiResponse<TestRunItem[]>>(
+      `/test-runs/${id}/items`,
+      executionId ? { testCaseIds, executionId } : { testCaseIds },
+    ),
 
   removeItem: (itemId: number) => api.delete<void>(`/test-run-items/${itemId}`),
 

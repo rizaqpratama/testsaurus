@@ -16,7 +16,6 @@ import { UpdateTestSuiteDto } from './dto/update-test-suite.dto';
 import { RequireScope } from '../common/decorators/require-scope.decorator';
 import { Scope } from '../common/scopes';
 import { UpsertTestSuiteWorkflowDto } from './dto/upsert-test-suite-workflow.dto';
-import { UpsertTestSuiteBambooPlanDto } from './dto/upsert-test-suite-bamboo-plan.dto';
 
 @Controller('projects/:projectId/test-suites')
 export class TestSuitesController {
@@ -107,44 +106,4 @@ export class TestSuitesController {
     return this.service.removeWorkflow(projectId, id, workflowId);
   }
 
-  @Get(':id/bamboo-plans')
-  @RequireScope(Scope.READ_FOLDERS)
-  listBambooPlans(
-    @Param('projectId', ParseIntPipe) projectId: number,
-    @Param('id', ParseIntPipe) id: number,
-  ) {
-    return this.service.listBambooPlans(projectId, id);
-  }
-
-  @Post(':id/bamboo-plans')
-  @RequireScope(Scope.WRITE_FOLDERS)
-  createBambooPlan(
-    @Param('projectId', ParseIntPipe) projectId: number,
-    @Param('id', ParseIntPipe) id: number,
-    @Body() dto: UpsertTestSuiteBambooPlanDto,
-  ) {
-    return this.service.createBambooPlan(projectId, id, dto);
-  }
-
-  @Patch(':id/bamboo-plans/:planId')
-  @RequireScope(Scope.WRITE_FOLDERS)
-  updateBambooPlan(
-    @Param('projectId', ParseIntPipe) projectId: number,
-    @Param('id', ParseIntPipe) id: number,
-    @Param('planId', ParseIntPipe) planId: number,
-    @Body() dto: Partial<UpsertTestSuiteBambooPlanDto>,
-  ) {
-    return this.service.updateBambooPlan(projectId, id, planId, dto);
-  }
-
-  @Delete(':id/bamboo-plans/:planId')
-  @HttpCode(HttpStatus.NO_CONTENT)
-  @RequireScope(Scope.DELETE_FOLDERS)
-  removeBambooPlan(
-    @Param('projectId', ParseIntPipe) projectId: number,
-    @Param('id', ParseIntPipe) id: number,
-    @Param('planId', ParseIntPipe) planId: number,
-  ) {
-    return this.service.removeBambooPlan(projectId, id, planId);
-  }
 }

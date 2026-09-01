@@ -43,23 +43,4 @@ describe('testSuitePlansApi', () => {
     expect(mockApi.delete).toHaveBeenCalledWith('/projects/1/test-suites/3/workflows/7');
   });
 
-  it('listBambooPlans calls GET /projects/:id/test-suites/:suiteId/bamboo-plans', () => {
-    testSuitePlansApi.listBambooPlans(1, 3);
-    expect(mockApi.get).toHaveBeenCalledWith('/projects/1/test-suites/3/bamboo-plans');
-  });
-
-  it('createBambooPlan calls POST with name and planKey only', () => {
-    testSuitePlansApi.createBambooPlan(1, 3, { name: 'Plan A', planKey: 'PROJ-PLAN' });
-    expect(mockApi.post).toHaveBeenCalledWith('/projects/1/test-suites/3/bamboo-plans', { name: 'Plan A', planKey: 'PROJ-PLAN' });
-  });
-
-  it('updateBambooPlan calls PATCH /projects/:id/test-suites/:suiteId/bamboo-plans/:planId', () => {
-    testSuitePlansApi.updateBambooPlan(1, 3, 5, { isDefault: true });
-    expect(mockApi.patch).toHaveBeenCalledWith('/projects/1/test-suites/3/bamboo-plans/5', { isDefault: true });
-  });
-
-  it('deleteBambooPlan calls DELETE /projects/:id/test-suites/:suiteId/bamboo-plans/:planId', () => {
-    testSuitePlansApi.deleteBambooPlan(1, 3, 5);
-    expect(mockApi.delete).toHaveBeenCalledWith('/projects/1/test-suites/3/bamboo-plans/5');
-  });
 });

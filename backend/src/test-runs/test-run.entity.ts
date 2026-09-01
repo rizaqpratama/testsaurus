@@ -9,13 +9,14 @@ import {
   OneToOne,
   JoinColumn,
 } from 'typeorm';
+import { TestRunExecution } from './test-run-execution.entity';
 import { Project } from '../projects/project.entity';
 import { TestRunItem } from './test-run-item.entity';
 import { TestRunStatus } from '@testsaurus/shared';
 import { TestSuite } from '../test-suites/test-suite.entity';
 import { TestSuiteWorkflow } from '../test-suites/test-suite-workflow.entity';
-import { TestSuiteBambooPlan } from '../test-suites/test-suite-bamboo-plan.entity';
-import { TestRunBambooBuild } from './test-run-bamboo-build.entity';
+import { TestRunAutomationConfig } from './test-run-automation-config.entity';
+import { TestRunConfiguredTestCase } from './test-run-configured-test-case.entity';
 
 @Entity('test_runs')
 export class TestRun {
@@ -51,13 +52,6 @@ export class TestRun {
   @ManyToOne(() => TestSuiteWorkflow, { onDelete: 'SET NULL', eager: false, nullable: true })
   @JoinColumn({ name: 'testSuiteWorkflowId' })
   testSuiteWorkflow: TestSuiteWorkflow | null;
-
-  @Column({ nullable: true })
-  testSuiteBambooPlanId: number | null;
-
-  @ManyToOne(() => TestSuiteBambooPlan, { onDelete: 'SET NULL', eager: false, nullable: true })
-  @JoinColumn({ name: 'testSuiteBambooPlanId' })
-  testSuiteBambooPlan: TestSuiteBambooPlan | null;
 
   @Column({ default: 'manual' })
   executionMode: 'manual' | 'automated';
@@ -95,11 +89,27 @@ export class TestRun {
   @Column({ type: 'timestamp', nullable: true })
   finishedAt: Date | null;
 
-  @OneToMany(() => TestRunItem, (item) => item.testRun, { cascade: true })
-  items: TestRunItem[];
+  @Column({ nullable: true, type: 'int' })
+  currentExecutionId: number | null;
 
-  @OneToOne(() => TestRunBambooBuild, (build) => build.testRun, { cascade: true, nullable: true })
-  bambooBuild: TestRunBambooBuild | null;
+  // Not a mapped relation (a mapped one would rewrite currentExecutionId when a
+  // run loaded with an older selected execution is saved). The service fills it
+  // with the execution the payload represents — the current one by default.
+  currentExecution?: TestRunExecution | null;
+
+  @OneToMany(() => TestRunExecution, (execution) => execution.testRun)
+  executions: TestRunExecution[];
+
+  @OneToOne(() => TestRunAutomationConfig, (config) => config.testRun)
+  automationConfig?: TestRunAutomationConfig | null;
+
+  @OneToMany(() => TestRunConfiguredTestCase, (configured) => configured.testRun)
+  configuredTestCases?: TestRunConfiguredTestCase[];
+
+  // No cascade: items are persisted explicitly via their repository. A cascade
+  // here would re-save stale in-memory items whenever the run row is saved.
+  @OneToMany(() => TestRunItem, (item) => item.testRun)
+  items: TestRunItem[];
 
   @CreateDateColumn()
   createdAt: Date;

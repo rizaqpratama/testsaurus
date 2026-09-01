@@ -5,9 +5,9 @@ name: Node.js CI
 
 on:
   push:
-    branches: [ "master" ]
+    branches: [ "master", "dev" ]
   pull_request:
-    branches: [ "master" ]
+    branches: [ "master", "dev" ]
 
 jobs:
   build:
@@ -29,5 +29,8 @@ jobs:
         cache: 'yarn'
         cache-dependency-path: yarn.lock
     - run: yarn install --immutable
+    # Keep the existing high-severity threshold while the uuid major upgrade is
+    # handled separately.
+    - run: yarn npm audit --severity high
     - run: yarn build
     - run: yarn test

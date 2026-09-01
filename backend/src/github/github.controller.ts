@@ -9,6 +9,7 @@ import {
 } from '@nestjs/common';
 import { GithubService } from './github.service';
 import { ListWorkflowsDto } from './dto/list-workflows.dto';
+import { ListBranchesDto } from './dto/list-branches.dto';
 import { RequireScope } from '../common/decorators/require-scope.decorator';
 import { Scope } from '../common/scopes';
 import { User } from '../users/user.entity';
@@ -57,6 +58,30 @@ export class GithubController {
       const message = err instanceof Error ? err.message : String(err);
       this.logger.error(
         `listWorkflows: projectId=${projectId} userId=${userId} repoName=${dto.repoName} failed — ${message}`,
+      );
+      throw err;
+    }
+  }
+
+  @Get('branches')
+  @RequireScope(Scope.READ_FOLDERS)
+  async listBranches(
+    @Param('projectId', ParseIntPipe) projectId: number,
+    @Query() dto: ListBranchesDto,
+    @Req() req: { user: User },
+  ) {
+    const userId = req.user.id;
+    this.logger.log(`listBranches: projectId=${projectId} userId=${userId} repoName=${dto.repoName}`);
+    try {
+      const branches = await this.service.listBranches(projectId, dto.repoName, userId);
+      this.logger.log(
+        `listBranches: projectId=${projectId} userId=${userId} repoName=${dto.repoName} returned ${branches.length} branch(es)`,
+      );
+      return branches;
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err);
+      this.logger.error(
+        `listBranches: projectId=${projectId} userId=${userId} repoName=${dto.repoName} failed — ${message}`,
       );
       throw err;
     }

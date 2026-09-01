@@ -1,10 +1,9 @@
 import { OmitType } from '@nestjs/mapped-types';
 import { IsBoolean, IsIn, IsNotEmpty, IsNumber, IsOptional, IsString, MaxLength, MinLength, ValidateNested } from 'class-validator';
 import { Type } from 'class-transformer';
-import { LLM_PROVIDERS, GLM_API_MODES } from '../llm-provider';
+import { LLM_PROVIDERS } from '../llm-provider';
 
 const PROVIDER_LIST = [...LLM_PROVIDERS] as string[];
-const GLM_MODE_LIST = [...GLM_API_MODES] as string[];
 
 export class PersonalLlmSecretDto {
   @IsString()
@@ -23,18 +22,15 @@ export class CreateLlmModelCardDto {
   @IsIn(PROVIDER_LIST)
   provider: (typeof LLM_PROVIDERS)[number];
 
+  /**
+   * Validated against the provider's live model list in LlmModelCardsService —
+   * not here, because PartialType makes `provider` optional on update and the
+   * check needs the stored card's provider.
+   */
   @IsString()
   @IsNotEmpty()
   @MaxLength(200)
   model: string;
-
-  @IsOptional()
-  @IsString()
-  baseUrl?: string;
-
-  @IsOptional()
-  @IsIn(GLM_MODE_LIST)
-  glmApiMode?: (typeof GLM_API_MODES)[number];
 
   @IsOptional()
   @IsNumber()

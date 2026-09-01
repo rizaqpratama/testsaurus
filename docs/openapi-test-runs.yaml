@@ -220,7 +220,7 @@ components:
           example: "screenshot.png"
         storedName:
           type: string
-          description: Internal storage key; use with `GET /uploads/{storedName}` to retrieve the file.
+          description: Internal storage key; use with `GET /uploads/{storedName}` to retrieve the file (requires `READ_TEST_RUNS` on the owning project).
           example: "f47ac10b-58cc-4372-a567-0e02b2c3d479.png"
         mimeType:
           type: string
@@ -894,22 +894,36 @@ paths:
       operationId: downloadArtifact
       summary: Retrieve an uploaded artifact file
       description: |
-        Redirects (302) to the actual file URL. The redirect target is either
-        a local file path (default dev setup) or a pre-signed object storage URL
-        (production).
+        Streams the stored file back. The response carries `X-Content-Type-Options:
+        nosniff`, and a `Content-Disposition` of `inline` only for extensions that
+        are safe to render — everything else downloads as an attachment.
+
+        The caller must hold `READ_TEST_RUNS` on the project owning the artifact.
+        The project is resolved from the storage key itself, so a key belonging to
+        no artifact — a backup archive or an AI chat upload sharing the bucket —
+        is refused rather than served.
+
+        Browsers cannot put a bearer token on an `<img src>` or an `<a download>`,
+        so the web app calls this through its own same-origin route at
+        `/api/artifacts/{storedName}`, which supplies the token server-side.
 
         **Note:** This endpoint is served at the root (`/uploads/{storedName}`),
         not under `/api/v1`.
       tags: [Files]
-      security: []   # No auth — URL is treated as capability-based
+      security:
+        - BearerAuth: []   # READ_TEST_RUNS on the artifact's project
       responses:
-        '302':
-          description: Redirect to the file URL.
-          headers:
-            Location:
+        '200':
+          description: The file contents.
+          content:
+            application/octet-stream:
               schema:
                 type: string
-                format: uri
+                format: binary
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
 
 # ─── Tags ─────────────────────────────────────────────────────────────────────
 

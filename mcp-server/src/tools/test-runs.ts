@@ -79,7 +79,7 @@ export function registerTestRunTools(server: McpServer, client: BackendClient): 
 
   server.tool(
     'update_test_run_item',
-    'Update the execution result for a specific test case item within a test run. Use this to record pass/fail/skip results, add notes, or assign the item to a team member.',
+    'Update the execution result for a specific test case item within a test run. Use this to record pass/fail/skip results, add notes, or assign the item to a team member. Result fields (executionStatus, stepStatuses) are rejected for items in an automated test run — those results are reported by the CI pipeline; only notes and assignedTo can be changed there.',
     {
       itemId: z.number().int().positive().describe('The numeric test run item ID'),
       executionStatus: z

@@ -40,7 +40,7 @@ export interface ChatToolConfigurable {
   actorId: number;
   userMessage?: string;
   activeTestCaseId?: number;
-  jiraCreds?: { token: string; baseUrl: string; userEmail?: string };
+  jiraCreds?: { token: string; userEmail?: string };
   /** Populated on subsequent turns after generate_test_cases fired. */
   pendingProposals?: PendingProposalsPayload;
   pendingJiraQuality?: PendingJiraQualityPayload;

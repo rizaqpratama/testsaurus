@@ -6,13 +6,11 @@ import { Badge } from '@/components/ui/Badge';
 import Button from '@/components/ui/Button';
 import { summarizeItemsExpanded } from '@/lib/gherkin';
 
-function getIntegrationProvider(run: TestRun): 'github' | 'bamboo' | null {
+function getIntegrationProvider(run: TestRun): 'github' | null {
   if (run.executionMode !== 'automated') return null;
-  if (run.testSuiteBambooPlanId || run.testSuiteBambooPlan) return 'bamboo';
   if (run.testSuiteWorkflowId || run.testSuiteWorkflow) return 'github';
   const provider = (run.scopeFilter as { integrationProvider?: unknown } | null | undefined)?.integrationProvider;
-  if (provider === 'bamboo' || provider === 'github') return provider;
-  return 'github';
+  return provider === 'github' ? 'github' : null;
 }
 
 const STATUS_LABELS: Record<string, string> = {
@@ -38,7 +36,7 @@ const STATUS_COLORS: Record<string, string> = {
   failed: 'bg-[var(--destructive)]/20 text-[var(--destructive)]',
   not_started: 'bg-[var(--surface-400)] text-[var(--muted-foreground)]',
   in_progress: 'bg-[var(--chart-4)]/20 text-[var(--chart-4)]',
-  completed: 'bg-[var(--chart-2)]/20 text-[var(--chart-2)]',
+  completed: 'bg-[var(--chart-2)]/20 text-[var(--success-ink)]',
 };
 
 const EXEC_COLORS: Record<ExecutionStatus, string> = {
@@ -67,7 +65,7 @@ function RunProgress({ items }: { items: TestRun['items'] }) {
       <div className="flex items-center justify-between text-xs text-[var(--muted-foreground)]">
         <span>{executed}/{total} executed</span>
         <span className="flex gap-2">
-          {counts.passed ? <span className="text-[var(--chart-2)]">{counts.passed} passed</span> : null}
+          {counts.passed ? <span className="text-[var(--success-ink)]">{counts.passed} passed</span> : null}
           {counts.failed ? <span className="text-[var(--destructive)]">{counts.failed} failed</span> : null}
           {counts.error ? <span className="text-[var(--gold)]">{counts.error} error</span> : null}
         </span>
@@ -124,7 +122,7 @@ export default function TestRunList({ runs, projectId, onDelete }: Props) {
                 </span>
                 {getIntegrationProvider(run) && (
                   <span className="inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium bg-[var(--surface-400)] text-[var(--muted-foreground)]">
-                    {getIntegrationProvider(run) === 'bamboo' ? 'Bamboo' : 'GitHub'}
+                    GitHub
                   </span>
                 )}
               </div>

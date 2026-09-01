@@ -3,7 +3,7 @@
 **Path**: `backend/src/test-runs/`  
 **Controller**: `TestRunsController`  
 **Service**: `TestRunsService`  
-**Entities**: `TestRun`, `TestRunItem`, `TestRunArtifact`
+**Entities**: `TestRun`, `TestRunExecution`, `TestRunAutomationConfig`, `TestRunConfiguredTestCase`, `TestRunItem`, `TestRunArtifact`
 
 ---
 
@@ -24,7 +24,6 @@ class TestRun {
   // Suite linkage (automated/GitHub-triggered runs)
   testSuiteId: number | null
   testSuiteWorkflowId: number | null
-  testSuiteBambooPlanId: number | null
   executionMode: 'manual' | 'automated'   // default: manual
   scope: 'full' | 'subset'               // default: full
   scopeFilter: Record<string, unknown> | null  // e.g. { folderIds: [], tagIds: [] }
@@ -40,6 +39,35 @@ class TestRun {
   callbackReceivedAt: Date | null
   startedAt: Date | null
   finishedAt: Date | null
+}
+
+@Entity('test_run_automation_configs')
+class TestRunAutomationConfig {
+  testRunId: number
+  testSuiteWorkflowId: number | null
+  branch: string
+  commit: string | null
+  version: number
+}
+
+// The membership used when the next automated execution is created.
+@Entity('test_run_configured_test_cases')
+class TestRunConfiguredTestCase {
+  testRunId: number
+  testCaseId: number
+}
+
+// Every execution stores an immutable copy of the automation settings it used.
+@Entity('test_run_executions')
+class TestRunExecution {
+  configurationVersion: number | null
+  testSuiteWorkflowId: number | null
+  workflowName: string | null
+  githubRepoOwner: string | null
+  githubRepoName: string | null
+  githubWorkflowFile: string | null
+  branch: string | null
+  commit: string | null
 }
 
 @Entity('test_run_items')
@@ -87,7 +115,10 @@ class TestRunArtifact {
 | `GET` | `/projects/:projectId/test-runs` | `READ_TEST_RUNS` | List all runs for a project |
 | `POST` | `/projects/:projectId/test-runs` | `WRITE_TEST_RUNS` | Create a new run |
 | `GET` | `/test-runs/:id` | `READ_TEST_RUNS` | Get run with all items, TCs, and artifacts |
-| `PATCH` | `/test-runs/:id` | `WRITE_TEST_RUNS` | Update run name/status |
+| `PATCH` | `/test-runs/:id` | `WRITE_TEST_RUNS` | Update manual run name/description/status; automated status changes are rejected |
+| `GET` | `/test-runs/:id/automation-configuration` | `READ_TEST_RUNS` | Read editable settings and configured cases for the next automated execution |
+| `GET` | `/test-runs/:id/automation-configuration/branches` | `READ_TEST_RUNS` | List GitHub branch suggestions for a workflow; query: `workflowId` |
+| `PATCH` | `/test-runs/:id/automation-configuration` | `WRITE_TEST_RUNS` | Replace next-execution name, description, workflow, branch, commit, and case membership |
 | `DELETE` | `/test-runs/:id` | `DELETE_TEST_RUNS` | Delete run + all S3 artifacts |
 | `PATCH` | `/test-run-items/:id` | `EXECUTE_TEST_RUNS` | Update item status/notes/stepStatuses |
 | `POST` | `/test-run-items/:id/artifacts` | `EXECUTE_TEST_RUNS` | Upload a file attachment |
@@ -113,6 +144,29 @@ Returns a deeply-loaded run with:
 - `items → artifacts`
 
 This 4-level folder ancestor chain is needed by `TestRunDetail` to display inherited Background steps.
+
+### Automated-run configuration and execution history
+
+An automated test run has two distinct layers:
+
+- `TestRunAutomationConfig` plus `TestRunConfiguredTestCase` is the editable source for the **next new execution**.
+- `TestRunExecution` and its items are the historical record of a particular dispatch.
+
+The run type and test suite are immutable. A configuration update can change the run name,
+description, workflow, branch/tag, optional commit, and selected test cases. The update uses
+`expectedVersion` optimistic locking; a stale editor receives `409 Conflict` and must reload.
+
+When the current execution is still a pristine, undispatched draft, its rows are synchronized to the
+new configuration so the detail screen does not show a misleading empty build. Once an execution has
+been triggered, its workflow/repository/branch/commit and case membership are never rewritten.
+Triggering a new build snapshots the current configuration into the new execution. Re-running a
+historical execution deliberately dispatches that execution's original snapshot, not today's
+next-execution configuration.
+
+Project backups include the next-execution configuration and the current execution snapshot. During
+restore, workflow identity is matched to the target project's default suite by workflow file, then by
+name. If it cannot be matched, the run is restored as manual and a warning is returned rather than
+creating an automated run that cannot dispatch.
 
 ### `updateItem(id, dto): TestRunItem`
 
@@ -148,7 +202,9 @@ Iterates all items and their artifacts, calling `StorageService.delete()` on eac
 
 ## File Storage
 
-Artifacts are stored in S3 with a UUID-based key (set by the controller, prefixed `artifacts/`). The original filename is preserved in the `originalName` column for display. Files can be served directly (dev: MinIO at `GET /uploads/:key`; prod: via signed URL or reverse proxy).
+Artifacts are stored in S3 with a UUID-based key (set by the controller, prefixed `artifacts/`). The original filename is preserved in the `originalName` column for display.
+
+`GET /uploads/:key` streams them back, and requires `READ_TEST_RUNS` on the owning project — resolved from the key itself via `TestRunArtifact.storedName`, so a key with no artifact behind it is refused. Browsers cannot attach a bearer token to an `<img src>`, so the frontend fetches through its own same-origin route at `/api/artifacts/:key` (issue #96).
 
 ---
 

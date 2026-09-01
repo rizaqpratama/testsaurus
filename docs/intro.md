@@ -63,7 +63,7 @@ The repository is under active development. At the moment:
 | [Tags Module](./backend/modules/tags.md) | Tag CRUD |
 | [Test Cases Module](./backend/modules/test-cases.md) | CRUD, metadata, tags, search |
 | [Test Runs Module](./backend/modules/test-runs.md) | Execution runs, items, artifacts, Jira posting |
-| [Test Suites Module](./backend/modules/test-suites.md) | Folder grouping, GitHub/Bamboo integration |
+| [Test Suites Module](./backend/modules/test-suites.md) | Folder grouping and GitHub workflow integration |
 | [Users Module](./backend/modules/users.md) | User sync, project members, roles |
 
 ## Source Of Truth

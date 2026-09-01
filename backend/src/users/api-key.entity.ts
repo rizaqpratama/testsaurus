@@ -10,6 +10,16 @@ import {
 import { User } from './user.entity';
 import { Scope } from '../common/scopes';
 
+/**
+ * simple-array always round-trips through Postgres as strings, so this casts
+ * back to numbers on read — without it, every comparison against a numeric
+ * projectId silently fails and the key is denied every project.
+ */
+export const projectIdsTransformer = {
+  to: (value: number[] | null) => value,
+  from: (value: string[] | null) => (value === null ? null : value.map(Number)),
+};
+
 @Entity('api_keys')
 export class ApiKey {
   @PrimaryGeneratedColumn()
@@ -41,7 +51,7 @@ export class ApiKey {
    * Which projects this key can access. null = all projects.
    * When non-null, the key is restricted to only these projectIds.
    */
-  @Column('simple-array', { nullable: true })
+  @Column('simple-array', { nullable: true, transformer: projectIdsTransformer })
   projectIds: number[] | null;
 
   @Column({ type: 'timestamptz', nullable: true })

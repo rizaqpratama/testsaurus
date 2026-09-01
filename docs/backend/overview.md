@@ -12,7 +12,7 @@
 | Feature | Detail |
 |---|---|
 | Global prefix | `/api/v1` |
-| Prefix exclusions | `GET /uploads/:key`, `GET /health` |
+| Prefix exclusions | `GET /uploads/:key` (authenticated), `GET /health` (public) |
 | CORS | `FRONTEND_URL` or `http://localhost:3000` |
 | Validation | `ValidationPipe({ whitelist: true, transform: true })` |
 | Response wrapper | `TransformInterceptor` |
@@ -96,7 +96,6 @@ Current TypeORM entities include:
 - `ScheduleExecution`
 - `TestSuite`
 - `TestSuiteWorkflow`
-- `TestSuiteBambooPlan`
 
 ## Authentication Flow
 
