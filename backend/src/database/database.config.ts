@@ -126,6 +126,7 @@ export const DATABASE_ENTITIES = [
   LlmPlatformSettings,
 ];
 
+/** Frozen TypeORM history. Not registered at runtime; Flyway owns schema. */
 export const DATABASE_MIGRATIONS = [
   InitialSchema1704120000000,
   AddPromptTemplatesAndApiKeys1704175800000,
@@ -177,9 +178,11 @@ export function createDatabaseOptions(
     type: 'postgres',
     ...config,
     entities: DATABASE_ENTITIES,
-    migrations: DATABASE_MIGRATIONS,
+    // Schema is applied by Flyway (`make backend-migrate`). TypeORM files under
+    // ./migrations remain as a frozen history and must not run at boot.
+    migrations: [],
     synchronize: false,
-    migrationsRun: true,
+    migrationsRun: false,
     logging: false,
   };
 }
