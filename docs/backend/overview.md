@@ -64,8 +64,8 @@ Current database facts:
 - TypeORM 0.3
 - PostgreSQL + pgvector
 - entity registration is centralized in `DatabaseModule`
-- runtime uses `synchronize: false` with `migrationsRun: true`
-- migration scripts are the active schema management mechanism
+- runtime uses `synchronize: false` with `migrationsRun: false`
+- schema is applied out-of-band with Flyway (`make backend-migrate`, scripts in `backend/resources/sql`)
 
 Current TypeORM entities include:
 
@@ -142,5 +142,5 @@ Current AI implementation:
 
 ## Current Notes
 
-- TypeORM migrations are the active schema management mechanism (`synchronize: false` and `migrationsRun: true` in the central DatabaseModule configuration).
+- Schema is managed with Flyway (`backend/resources/sql`, `make backend-migrate`). TypeORM is configured with `synchronize: false` and `migrationsRun: false` so the API never applies DDL at bootstrap.
 - Swagger is enabled at `/api/docs` and currently advertises bearer auth, which matches the active JWT-based guard flow.

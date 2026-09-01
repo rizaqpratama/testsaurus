@@ -35,7 +35,8 @@ class KnowledgeDocument {
 
 ### pgvector Table: `knowledge_chunks`
 
-Raw SQL table (not a TypeORM entity):
+Raw SQL table (not a TypeORM entity), created by Flyway (`backend/resources/sql/V1__baseline.sql`). `ProductKnowledgeService.onModuleInit` probes the table and does not create it.
+
 ```sql
 CREATE TABLE knowledge_chunks (
   id          SERIAL PRIMARY KEY,

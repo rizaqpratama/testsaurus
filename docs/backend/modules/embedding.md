@@ -18,30 +18,9 @@ All features are **gated** on `GOOGLE_API_KEY` being set. When missing, all meth
 
 ---
 
-## Database Setup (EmbeddingService.onModuleInit)
+## Database Setup
 
-On startup, `EmbeddingService` runs raw SQL to ensure:
-
-```sql
--- pgvector extension
-CREATE EXTENSION IF NOT EXISTS vector;
-
--- Embeddings table with HNSW index
-CREATE TABLE IF NOT EXISTS test_case_embeddings (
-  test_case_id INTEGER PRIMARY KEY REFERENCES test_cases(id) ON DELETE CASCADE,
-  embedding    vector(768) NOT NULL,
-  embedded_at  TIMESTAMPTZ NOT NULL DEFAULT NOW()
-);
-CREATE INDEX IF NOT EXISTS idx_tce_embedding
-  ON test_case_embeddings USING hnsw (embedding vector_cosine_ops);
-
--- Hybrid search columns on test_cases
-ALTER TABLE test_cases ADD COLUMN IF NOT EXISTS search_vector TSVECTOR;
-ALTER TABLE test_cases ADD COLUMN IF NOT EXISTS fingerprint TEXT;
-ALTER TABLE test_cases ADD COLUMN IF NOT EXISTS action_hashes TEXT[] DEFAULT '{}';
-CREATE INDEX IF NOT EXISTS idx_test_cases_search_vector ON test_cases USING gin(search_vector);
-CREATE INDEX IF NOT EXISTS idx_test_cases_fingerprint   ON test_cases (fingerprint);
-```
+Vector tables, the `vector` extension, and hybrid-search columns on `test_cases` are created by Flyway (`backend/resources/sql/V1__baseline.sql`). `EmbeddingService.onModuleInit` only probes that schema and disables semantic search when it is missing — it does not run DDL.
 
 ---
 

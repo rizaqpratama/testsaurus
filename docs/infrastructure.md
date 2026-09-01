@@ -198,13 +198,14 @@ If you want infrastructure from compose, start the pieces you need explicitly. T
 
 ## Database Behavior
 
-Current backend database behavior uses `synchronize: false` with `migrationsRun: true`.
+Current backend database behavior uses `synchronize: false` with `migrationsRun: false`.
 
 That means:
 
-- Entity changes are NOT auto-applied at startup via synchronization.
-- Migration scripts exist and are the active runtime schema management mechanism, running automatically during bootstrap (`migrationsRun: true`).
-- The database schema is fully managed via TypeORM migrations.
+- Entity changes are NOT auto-applied at startup via synchronization or TypeORM migrations.
+- Schema is applied out-of-band with Flyway: `make backend-migrate` (or `npm run db:migrate`) against `backend/resources/sql`.
+- Existing databases that already match V1 must be baselined with `make backend-baseline` so Flyway records version 1 without re-running CREATE.
+- Apply migrations before starting the API (`make backend-migrate`, then `npm run dev`). The Flyway CLI must be on PATH.
 
 ## Current Caveats
 
