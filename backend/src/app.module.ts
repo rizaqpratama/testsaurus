@@ -27,6 +27,7 @@ import { GithubModule } from './github/github.module';
 import { LlmModelCardsModule } from './llm-model-cards/llm-model-cards.module';
 import { QaReportsStorageModule } from './storage/qa-reports-storage.module';
 import { ArchivalModule } from './archival/archival.module';
+import { AutomationReportingModule } from './automation-reporting/automation-reporting.module';
 
 @Module({
   controllers: [AppController],
@@ -43,6 +44,7 @@ import { ArchivalModule } from './archival/archival.module';
     CucumberImportModule,
     SchedulerModule,
     ArchivalModule,
+    AutomationReportingModule,
     ProjectBackupsModule,
     GenerationProfilesModule,
     ProductKnowledgeModule,

@@ -44,6 +44,10 @@ function ArchivalIcon() {
   );
 }
 
+function ReportingIcon() {
+  return <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.75}><path strokeLinecap="round" strokeLinejoin="round" d="M4.5 19.5V4.5m0 15h15M8 16v-4m4 4V8m4 8v-6" /></svg>;
+}
+
 const NAV_ITEMS = [
   {
     href: '/projects/[projectId]/settings/general',
@@ -59,6 +63,11 @@ const NAV_ITEMS = [
     href: '/projects/[projectId]/settings/archival',
     label: 'Archival',
     icon: <ArchivalIcon />,
+  },
+  {
+    href: '/projects/[projectId]/settings/automation-reporting',
+    label: 'Automation Reporting',
+    icon: <ReportingIcon />,
   },
   {
     href: '/projects/[projectId]/settings/plans-workflows',

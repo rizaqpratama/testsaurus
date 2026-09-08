@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import type { Project, ProjectStats, TestRunStatus, TestCaseStatus, TestCasePriority } from '@/types';
+import type { AutomationFailureRate, Project, ProjectStats, TestRunStatus, TestCaseStatus, TestCasePriority } from '@/types';
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
 
@@ -90,9 +90,10 @@ function Card({ children, className = '' }: { children: React.ReactNode; classNa
 interface Props {
   project: Project;
   stats: ProjectStats;
+  failureRate?: AutomationFailureRate | null;
 }
 
-export default function ProjectDashboard({ project, stats }: Props) {
+export default function ProjectDashboard({ project, stats, failureRate }: Props) {
   const { testCases: tc, testRuns: tr, coverage, tags, folderBreakdown, teamWorkload } = stats;
 
   // Pass rate from latest completed run
@@ -120,6 +121,29 @@ export default function ProjectDashboard({ project, stats }: Props) {
         <StatCard label="Total Test Runs" value={tr.total} />
         <StatCard label="Pass Rate" value={passRateDisplay} sub={passRateSub} />
       </div>
+
+      {failureRate && (
+        <Card>
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <SectionTitle>Automation Failure Rate</SectionTitle>
+              {failureRate.failureRate === null ? (
+                <p className="text-sm text-[var(--muted-foreground)]">{failureRate.message ?? 'No eligible automated execution results yet.'}</p>
+              ) : (
+                <>
+                  <p className="text-2xl font-semibold text-[var(--foreground)]">{failureRate.failureRate.toFixed(1)}%</p>
+                  <p className="mt-1 text-xs text-[var(--muted-foreground)]">{failureRate.failedCount + failureRate.errorCount} failed or errored out of {failureRate.executedCount} tests that ran.</p>
+                </>
+              )}
+              {failureRate.calculatedAt && <p className="mt-2 text-xs text-[var(--muted-foreground)]">Calculated {new Date(failureRate.calculatedAt).toLocaleString()}.</p>}
+            </div>
+            <Link href={`/projects/${project.id}/settings/automation-reporting`} className="text-xs text-[var(--accent)] hover:underline">
+              Configure reporting →
+            </Link>
+          </div>
+          {failureRate.availability === 'stale' && <p className="mt-3 rounded-md bg-[var(--destructive)]/10 px-3 py-2 text-xs text-[var(--destructive)]">{failureRate.message}</p>}
+        </Card>
+      )}
 
       {/* Row 2 — Status/Priority/Coverage */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
