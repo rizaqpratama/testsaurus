@@ -36,6 +36,8 @@ import { StorageService } from '../storage/storage.service';
 import { ProductKnowledgeService } from '../product-knowledge/product-knowledge.service';
 import { EmbeddingService } from '../embedding/embedding.service';
 import { normalizeNameLoose } from '../common/normalize-name';
+import { ProjectDashboardAutomationTestRun } from '../automation-reporting/project-dashboard-automation-test-run.entity';
+import { ProjectAutomationReportingSettings } from '../automation-reporting/project-automation-reporting-settings.entity';
 
 const SCHEMA_VERSION = 1;
 const APP_VERSION = '0.2.0';
@@ -53,6 +55,7 @@ type BackupBundle = {
   aiChatFeedback: Record<string, any>[];
   auditLogs: Record<string, any>[];
   members: Record<string, any>[];
+  automationReportingTestRunIds: number[];
   files: Map<string, Buffer>;
 };
 
@@ -344,6 +347,16 @@ export class ProjectBackupsService {
           }
         }
 
+        const restoredSelectionIds = bundle.automationReportingTestRunIds
+          .map((oldId) => runMap.get(oldId))
+          .filter((id): id is number => id !== undefined);
+        if (restoredSelectionIds.length) {
+          const automatedRuns = await em.getRepository(TestRun).find({ where: { id: In(restoredSelectionIds), projectId, executionMode: 'automated' } });
+          await em.insert(ProjectDashboardAutomationTestRun, automatedRuns.map((run) => ({ projectId, testRunId: run.id })));
+          await em.save(ProjectAutomationReportingSettings, { projectId });
+          if (automatedRuns.length !== restoredSelectionIds.length) warnings.push('Some automation reporting selections were skipped because their workflows could not be restored.');
+        }
+
         for (const item of bundle.knowledgeDocuments) {
           let storedFileKey: string | null = null;
           if (item.filePath) {
@@ -454,6 +467,7 @@ export class ProjectBackupsService {
     write('data/ai-chat-feedback.json', bundle.aiChatFeedback);
     write('data/audit-logs.json', bundle.auditLogs);
     write('data/project-members.json', bundle.members);
+    write('data/automation-reporting.json', bundle.automationReportingTestRunIds);
     for (const [path, file] of bundle.files.entries()) zip.file(path, file);
     const buffer = await zip.generateAsync({ type: 'nodebuffer', compression: 'DEFLATE' });
     const checksum = createHash('sha256').update(buffer).digest('hex');
@@ -466,7 +480,7 @@ export class ProjectBackupsService {
   private async collectBundle(projectId: number): Promise<BackupBundle> {
     this.logger.log(`Collect bundle start: projectId=${projectId}`);
     const project = await this.getProject(projectId);
-    const [folders, tags, profiles, testCases, testRuns, docs, sessions, feedback, logs, members] = await Promise.all([
+    const [folders, tags, profiles, testCases, testRuns, docs, sessions, feedback, logs, members, reportingSelections] = await Promise.all([
       this.folderRepo.find({ where: { projectId }, order: { position: 'ASC', createdAt: 'ASC' } }),
       this.tagRepo.find({ where: { projectId } }),
       this.profileRepo.find({ where: { projectId }, order: { createdAt: 'ASC' } }),
@@ -481,6 +495,7 @@ export class ProjectBackupsService {
       this.feedbackRepo.find({ where: { projectId }, order: { createdAt: 'ASC' } }),
       this.auditLogRepo.createQueryBuilder('log').leftJoinAndSelect('log.actor', 'actor').where('log.projectId = :projectId', { projectId }).orderBy('log.createdAt', 'ASC').getMany(),
       this.memberRepo.find({ where: { projectId }, relations: ['user', 'roles'], order: { createdAt: 'ASC' } }),
+      this.dataSource.getRepository(ProjectDashboardAutomationTestRun).find({ where: { projectId } }),
     ]);
 
     const files = new Map<string, Buffer>();
@@ -586,6 +601,7 @@ export class ProjectBackupsService {
       aiChatFeedback: feedback.map((item) => ({ id: item.id, messageId: item.messageId, sessionId: item.sessionId, userEmail: usersById.get(item.userId)?.email ?? null, rating: item.rating, payload: item.payload })),
       auditLogs: logs.map((item) => ({ id: item.id, entityType: item.entityType, entityId: item.entityId, action: item.action, actorEmail: item.actorId ? usersById.get(item.actorId)?.email ?? null : null, actorSub: item.actorSub, diff: item.diff })),
       members: members.map((item) => ({ id: item.id, userEmail: item.user?.email ?? null, userName: item.user?.name ?? null, roleNames: (item.roles ?? []).map((role) => role.name) })),
+      automationReportingTestRunIds: reportingSelections.map((item) => item.testRunId),
       files,
     };
     this.logger.log(
@@ -621,6 +637,7 @@ export class ProjectBackupsService {
       aiChatFeedback: await read('data/ai-chat-feedback.json'),
       auditLogs: await read('data/audit-logs.json'),
       members: await read('data/project-members.json'),
+      automationReportingTestRunIds: zip.file('data/automation-reporting.json') ? await read('data/automation-reporting.json') : [],
       files,
     };
   }
@@ -679,6 +696,10 @@ export class ProjectBackupsService {
     await em.query(`DELETE FROM ai_chat_sessions WHERE "projectId" = $1`, [projectId]);
     await em.query(`DELETE FROM generation_profiles WHERE "projectId" = $1`, [projectId]);
     await em.query(`DELETE FROM knowledge_documents WHERE "projectId" = $1`, [projectId]);
+    // Reporting snapshots describe the old target project and intentionally are
+    // not imported from a backup; a restored selection waits for a fresh daily run.
+    await em.query(`DELETE FROM project_automation_failure_rate_snapshots WHERE "projectId" = $1`, [projectId]);
+    await em.query(`DELETE FROM project_automation_reporting_settings WHERE "projectId" = $1`, [projectId]);
     await em.query(`DELETE FROM test_runs WHERE "projectId" = $1`, [projectId]);
     await em.query(`DELETE FROM test_case_tags WHERE "testCaseId" IN (SELECT id FROM test_cases WHERE "projectId" = $1)`, [projectId]);
     await em.query(`DELETE FROM test_cases WHERE "projectId" = $1`, [projectId]);

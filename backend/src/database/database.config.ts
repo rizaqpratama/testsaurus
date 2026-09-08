@@ -36,6 +36,11 @@ import { TestSuite } from '../test-suites/test-suite.entity';
 import { TestSuiteWorkflow } from '../test-suites/test-suite-workflow.entity';
 import { LlmModelCard } from '../llm-model-cards/llm-model-card.entity';
 import { LlmPlatformSettings } from '../llm-model-cards/llm-platform-settings.entity';
+import { ProjectDashboardAutomationTestRun } from '../automation-reporting/project-dashboard-automation-test-run.entity';
+import { ProjectAutomationReportingSettings } from '../automation-reporting/project-automation-reporting-settings.entity';
+import { ProjectAutomationFailureRateSnapshot } from '../automation-reporting/project-automation-failure-rate-snapshot.entity';
+import { ProjectAutomationFailureRateSnapshotSource } from '../automation-reporting/project-automation-failure-rate-source.entity';
+import { AddProjectAutomationFailureRateReporting1761100000000 } from './migrations/1761100000000-AddProjectAutomationFailureRateReporting';
 
 // Migrations
 import { InitialSchema1704120000000 } from './migrations/1704120000000-InitialSchema';
@@ -126,6 +131,10 @@ export const DATABASE_ENTITIES = [
   TestSuiteWorkflow,
   LlmModelCard,
   LlmPlatformSettings,
+  ProjectDashboardAutomationTestRun,
+  ProjectAutomationReportingSettings,
+  ProjectAutomationFailureRateSnapshot,
+  ProjectAutomationFailureRateSnapshotSource,
 ];
 
 export const DATABASE_MIGRATIONS = [
@@ -172,6 +181,7 @@ export const DATABASE_MIGRATIONS = [
   AddTestRunExecutions1760900000007,
   RemoveBambooIntegration1761000000000,
   AddTestRunAutomationConfigurations1761000000001,
+  AddProjectAutomationFailureRateReporting1761100000000,
 ];
 
 export function createDatabaseOptions(

@@ -27,6 +27,8 @@ import { GenerationProfile } from '../generation-profiles/generation-profile.ent
 import { StorageModule } from '../storage/storage.module';
 import { ProductKnowledgeModule } from '../product-knowledge/product-knowledge.module';
 import { EmbeddingModule } from '../embedding/embedding.module';
+import { ProjectDashboardAutomationTestRun } from '../automation-reporting/project-dashboard-automation-test-run.entity';
+import { ProjectAutomationReportingSettings } from '../automation-reporting/project-automation-reporting-settings.entity';
 
 @Module({
   imports: [
@@ -52,6 +54,8 @@ import { EmbeddingModule } from '../embedding/embedding.module';
       User,
       Role,
       GenerationProfile,
+      ProjectDashboardAutomationTestRun,
+      ProjectAutomationReportingSettings,
     ]),
     StorageModule,
     ProductKnowledgeModule,

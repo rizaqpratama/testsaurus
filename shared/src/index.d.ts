@@ -320,6 +320,24 @@ export interface ProjectStats {
         done: number;
     }[];
 }
+export type AutomationFailureRateAvailability = 'not_configured' | 'awaiting_refresh' | 'no_eligible_results' | 'ready' | 'stale';
+export interface AutomationReportingTestRun {
+    id: number;
+    name: string;
+    branch: string | null;
+    status: TestRunStatus;
+}
+export interface AutomationFailureRate {
+    availability: AutomationFailureRateAvailability;
+    selectedRunCount: number;
+    contributingRunCount: number;
+    executedCount: number;
+    failedCount: number;
+    errorCount: number;
+    failureRate: number | null;
+    calculatedAt: string | null;
+    message?: string;
+}
 export interface PaginatedResponse<T> {
     data: T[];
     meta: {
