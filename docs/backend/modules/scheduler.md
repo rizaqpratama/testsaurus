@@ -103,3 +103,15 @@ class ScheduleExecution {
 | Type | Module | Description |
 |---|---|---|
 | `project-backup` | `project-backups` | Runs `ProjectBackupsService.createBackup(projectId, 'scheduled')` |
+| `test-run-archival` | `archival` | Deletes test runs matching a per-project archival policy |
+| `project-automation-failure-rate` | `automation-reporting` | Calculates daily automation failure-rate snapshots for configured projects |
+| `test-case-automation-health-check` | `automation-health-check` | Marks stale `auto` test cases as `modified` when they have no qualifying GitHub execution within `payload.inactivityDays` (default 14). Bootstrapped globally at `20 0 * * *` UTC. Only scans projects that already have at least one GitHub-dispatched automated execution. Uses remaining Testsaurus history only — test-run archival can make cases look stale if recent GitHub runs were deleted. |
+
+### `test-case-automation-health-check` details
+
+- **Candidates:** `automationTestCoverage = auto`, `status = active`, `isEmbedded = false`, in projects with at least one GitHub-dispatched automated execution.
+- **Qualifying execution:** finished GitHub automated build where the item status is `passed`, `failed`, `error`, `other`, or `completed`. `skipped` and `not_executed` do not count. In-flight builds (`finishedAt` null) do not count.
+- **Never-run cases:** a case with no qualifying GitHub result is stale when `now - max(lastBecameAutoAt, createdAt) > inactivityDays`. `lastBecameAutoAt` comes from audit history when coverage became `auto`; restoring Auto starts a fresh window.
+- **Audit:** writes a standard `TestCase` update diff plus `action: scheduled_health_check` and a human-readable `reason` in the audit payload; `actorSub` is `scheduled health check`.
+- **Result payload:** `{ scanned, stale, flipped, healthy, unchanged, errors }`. Any flip error fails the schedule execution so `/admin/schedules` shows `failed` and stores the counts in `result` when partial progress occurred before the throw.
+- **Payload validation:** `PATCH /schedules/:id` merges incoming `payload` keys and rejects invalid `inactivityDays` for this job type.

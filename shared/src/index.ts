@@ -777,3 +777,5 @@ export const TEST_RUN_ATTACHMENT_EXTENSIONS = [
 
 /** Per-file cap for a manually attached artifact. */
 export const MAX_TEST_RUN_ATTACHMENT_BYTES = 25 * 1024 * 1024;
+
+export * from './automation-health-check';

@@ -382,7 +382,12 @@ export class TestCasesService {
     return this.createTestCase(targetProjectId, targetFolderId, false, payload, actor);
   }
 
-  async update(id: number, dto: UpdateTestCaseDto, actor: AuditActor = { id: null, sub: null }): Promise<TestCase> {
+  async update(
+    id: number,
+    dto: UpdateTestCaseDto,
+    actor: AuditActor = { id: null, sub: null },
+    auditExtras?: Record<string, unknown>,
+  ): Promise<TestCase> {
     const tc = await this.findOne(id);
     const before = snapshotTestCase(tc);
     const d = dto as any;
@@ -434,7 +439,12 @@ export class TestCasesService {
     const after = snapshotTestCase(updated);
     const changes = computeDiff(before, after);
     if (Object.keys(changes).length > 0) {
-      this.auditLog?.log('TestCase', updated.id, updated.projectId, 'updated', actor, { before, after, changes });
+      this.auditLog?.log('TestCase', updated.id, updated.projectId, 'updated', actor, {
+        before,
+        after,
+        changes,
+        ...auditExtras,
+      });
     }
     return updated;
   }

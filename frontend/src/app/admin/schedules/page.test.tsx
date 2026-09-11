@@ -62,10 +62,10 @@ vi.mock('@/components/ui/ConfirmDialog', () => ({
 }));
 
 vi.mock('@/components/ui/Input', () => ({
-  default: ({ label, value, onChange }: any) => (
+  default: ({ label, value, onChange, type }: any) => (
     <label>
       {label}
-      <input value={value ?? ''} onChange={onChange} />
+      <input aria-label={label} type={type} value={value ?? ''} onChange={onChange} />
     </label>
   ),
 }));
@@ -193,4 +193,38 @@ describe('AdminSchedulesPage', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
     await waitFor(() => expect(screen.queryByText('Edit Schedule')).toBeNull());
   });
+
+  it('shows and saves inactivity days for the automation health check job', async () => {
+    const healthSchedule = {
+      ...schedule,
+      id: 'sch_health',
+      name: 'Test case automation health check',
+      jobType: 'test-case-automation-health-check',
+      projectId: null,
+      payload: { inactivityDays: 14, keepMe: true },
+    };
+    mockList.mockResolvedValue({ data: [healthSchedule] });
+    mockExecutions.mockResolvedValue({ data: [] });
+
+    render(<AdminSchedulesPage />);
+    expect(await screen.findByText('Inactivity days: 14')).toBeTruthy();
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Edit' }));
+    expect(await screen.findByText('Edit Schedule')).toBeTruthy();
+    const inactivityInput = screen.getByLabelText('Inactivity days');
+    fireEvent.change(inactivityInput, { target: { value: '7' } });
+    fireEvent.click(await screen.findByRole('button', { name: 'Save Changes' }));
+
+    await waitFor(() =>
+      expect(mockUpdate).toHaveBeenCalledWith('sch_health', {
+        name: 'Test case automation health check',
+        cronExpression: '0 0 * * *',
+        timezone: 'UTC',
+        isEnabled: true,
+        payload: { keepMe: true, inactivityDays: 7 },
+      }),
+    );
+    await waitFor(() => expect(screen.queryByText('Loading schedules…')).toBeNull());
+  });
+
 });
