@@ -201,7 +201,7 @@ describe('AdminSchedulesPage', () => {
       name: 'Test case automation health check',
       jobType: 'test-case-automation-health-check',
       projectId: null,
-      payload: { inactivityDays: 14, keepMe: true },
+      payload: { inactivityDays: 14 },
     };
     mockList.mockResolvedValue({ data: [healthSchedule] });
     mockExecutions.mockResolvedValue({ data: [] });
@@ -221,7 +221,7 @@ describe('AdminSchedulesPage', () => {
         cronExpression: '0 0 * * *',
         timezone: 'UTC',
         isEnabled: true,
-        payload: { keepMe: true, inactivityDays: 7 },
+        payload: { inactivityDays: 7 },
       }),
     );
     await waitFor(() => expect(screen.queryByText('Loading schedules…')).toBeNull());

@@ -10,12 +10,12 @@ import NativeSelect from '@/components/ui/Select';
 import CronHelp from '@/components/scheduler/CronHelp';
 import { schedulesApi, type Schedule, type ScheduleExecution } from '@/lib/api/schedules';
 import {
+  DEFAULT_AUTOMATION_INACTIVITY_DAYS,
   formatAutomationHealthCheckResult,
   isAutomationHealthCheckJobType,
-  readInactivityDays,
+  readInactivityDaysFromPayload,
   validateInactivityDaysInput,
-} from '@/lib/schedules/inactivity-days';
-import { DEFAULT_AUTOMATION_INACTIVITY_DAYS } from '@testsaurus/shared';
+} from '@testsaurus/shared';
 import { useAppStore } from '@/store';
 
 function formatDate(value: string | null | undefined) {
@@ -105,7 +105,7 @@ export default function AdminSchedulesPage() {
     setEditCron(schedule.cronExpression);
     setEditTimezone(schedule.timezone);
     setEditEnabled(schedule.isEnabled);
-    setEditInactivityDays(String(readInactivityDays(schedule.payload)));
+    setEditInactivityDays(String(readInactivityDaysFromPayload(schedule.payload)));
     setExpandedId(null);
   }
 
@@ -138,7 +138,7 @@ export default function AdminSchedulesPage() {
         isEnabled: editEnabled,
       };
       if (isAutomationHealthCheckJobType(schedule.jobType)) {
-        body.payload = { ...(schedule.payload ?? {}), inactivityDays };
+        body.payload = { inactivityDays };
       }
       await schedulesApi.update(schedule.id, body);
       cancelEdit();
@@ -255,7 +255,7 @@ export default function AdminSchedulesPage() {
                       {schedule.projectId && <span>Project: #{schedule.projectId}</span>}
                       <span>Runs: {schedule.executionCount}</span>
                       {isAutomationHealthCheckJobType(schedule.jobType) && (
-                        <span>Inactivity days: {readInactivityDays(schedule.payload)}</span>
+                        <span>Inactivity days: {readInactivityDaysFromPayload(schedule.payload)}</span>
                       )}
                     </div>
                     <div className="mt-1 flex flex-wrap gap-x-4 gap-y-1 text-xs text-[var(--muted)]">
