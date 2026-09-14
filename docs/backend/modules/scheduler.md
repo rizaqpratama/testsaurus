@@ -105,7 +105,7 @@ class ScheduleExecution {
 | `project-backup` | `project-backups` | Runs `ProjectBackupsService.createBackup(projectId, 'scheduled')` |
 | `test-run-archival` | `archival` | Deletes test runs matching a per-project archival policy |
 | `project-automation-failure-rate` | `automation-reporting` | Calculates daily automation failure-rate snapshots for configured projects |
-| `test-case-automation-health-check` | `automation-health-check` | Marks stale `auto` test cases as `modified` when they have no qualifying GitHub execution within `payload.inactivityDays` (default 14). Bootstrapped globally at `20 0 * * *` UTC. Only scans projects that already have at least one GitHub-dispatched automated execution. Uses remaining Testsaurus history only — test-run archival can make cases look stale if recent GitHub runs were deleted. |
+| `test-case-automation-health-check` | `automation-health-check` | Marks stale `auto` test cases as `stale` when they have no qualifying GitHub execution within `payload.inactivityDays` (default 14). Bootstrapped globally at `20 0 * * *` UTC. Only scans projects that already have at least one GitHub-dispatched automated execution. Uses remaining Testsaurus history only — test-run archival can make cases look stale if recent GitHub runs were deleted. |
 
 ### `test-case-automation-health-check` details
 

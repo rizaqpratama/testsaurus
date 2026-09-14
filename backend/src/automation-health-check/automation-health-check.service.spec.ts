@@ -77,7 +77,7 @@ describe('AutomationHealthCheckService', () => {
       expect(testCasesService.update).toHaveBeenNthCalledWith(
         1,
         21,
-        { automationTestCoverage: 'modified' },
+        { automationTestCoverage: 'stale' },
         { id: null, sub: AUTOMATION_HEALTH_CHECK_ACTOR_SUB },
         {
           action: 'scheduled_health_check',
@@ -91,7 +91,7 @@ describe('AutomationHealthCheckService', () => {
       dataSource.query
         .mockResolvedValueOnce([{ count: '2' }])
         .mockResolvedValueOnce([{ id: 30 }]);
-      testCasesService.findOne.mockResolvedValueOnce({ id: 30, automationTestCoverage: 'modified' });
+      testCasesService.findOne.mockResolvedValueOnce({ id: 30, automationTestCoverage: 'stale' });
 
       const result = await service.run(14);
 

@@ -92,6 +92,7 @@ export const TEST_CASE_AUTOMATION_COVERAGES = [
   'manual',
   'auto',
   'modified',
+  'stale',
   'skipped',
   'other',
 ] as const;
@@ -356,6 +357,7 @@ export interface ProjectStats {
     autoCount: number;
     manualCount: number;
     modifiedCount: number;
+    staleCount: number;
     skippedCount: number;
     otherCount: number;
     coveragePercent: number;

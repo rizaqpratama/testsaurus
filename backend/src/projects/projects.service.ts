@@ -269,6 +269,7 @@ export class ProjectsService {
       auto: 0,
       manual: 0,
       modified: 0,
+      stale: 0,
       skipped: 0,
       other: 0,
     };
@@ -328,6 +329,7 @@ export class ProjectsService {
         autoCount: coverageByAutomation.auto,
         manualCount: coverageByAutomation.manual,
         modifiedCount: coverageByAutomation.modified,
+        staleCount: coverageByAutomation.stale,
         skippedCount: coverageByAutomation.skipped,
         otherCount: coverageByAutomation.other,
         coveragePercent,

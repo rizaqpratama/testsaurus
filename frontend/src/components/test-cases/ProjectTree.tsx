@@ -49,6 +49,7 @@ const AUTOMATION_COVERAGE_LABELS: Record<string, string> = {
   manual: 'Manual',
   auto: 'Auto',
   modified: 'Modified',
+  stale: 'Stale',
   skipped: 'Skipped',
   other: 'Other',
 };
@@ -57,6 +58,7 @@ const AUTOMATION_COVERAGE_COLORS: Record<string, string> = {
   manual: '#c08532',
   auto: '#1f8a65',
   modified: '#f54e00',
+  stale: '#c45c26',
   skipped: '#a09e96',
   other: '#8d8a7d',
 };

@@ -60,7 +60,7 @@ export class AutomationHealthCheckService {
         }
         await this.testCasesService.update(
           testCaseId,
-          { automationTestCoverage: 'modified' },
+          { automationTestCoverage: 'stale' },
           { id: null, sub: AUTOMATION_HEALTH_CHECK_ACTOR_SUB },
           {
             action: 'scheduled_health_check',
@@ -72,7 +72,7 @@ export class AutomationHealthCheckService {
       } catch (error: unknown) {
         errors += 1;
         const message = error instanceof Error ? error.message : String(error);
-        this.logger.error(`Failed to mark test case #${testCaseId} as modified: ${message}`);
+        this.logger.error(`Failed to mark test case #${testCaseId} as stale: ${message}`);
       }
     }
 

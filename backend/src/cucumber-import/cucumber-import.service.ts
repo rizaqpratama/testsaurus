@@ -1378,6 +1378,8 @@ export class CucumberImportService {
         return 'auto';
       case 'modified':
         return 'modified';
+      case 'stale':
+        return 'stale';
       case 'skipped':
         return 'skipped';
       case 'manual':
