@@ -11,6 +11,7 @@ import {
   Archive,
   Bot,
   Wrench,
+  Timer,
   Ban,
   HelpCircle,
   Layers,
@@ -68,6 +69,7 @@ const COVERAGE_OPTIONS = [
   { value: 'manual', label: 'Manual', icon: Circle },
   { value: 'auto', label: 'Auto', icon: Bot },
   { value: 'modified', label: 'Modified', icon: Wrench },
+  { value: 'stale', label: 'Stale', icon: Timer },
   { value: 'skipped', label: 'Skipped', icon: Ban },
   { value: 'other', label: 'Other', icon: HelpCircle },
 ] as const;

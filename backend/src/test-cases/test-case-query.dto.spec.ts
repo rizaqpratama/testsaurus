@@ -129,7 +129,7 @@ describe('TestCaseQueryDto', () => {
 
     it('accepts every automation coverage value', async () => {
       const dto = parse({
-        automationTestCoverage: ['manual', 'auto', 'modified', 'skipped', 'other'],
+        automationTestCoverage: ['manual', 'auto', 'modified', 'stale', 'skipped', 'other'],
       });
 
       expect(await validate(dto)).toEqual([]);

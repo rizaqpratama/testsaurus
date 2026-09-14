@@ -9,6 +9,13 @@ import InputField from '@/components/ui/Input';
 import NativeSelect from '@/components/ui/Select';
 import CronHelp from '@/components/scheduler/CronHelp';
 import { schedulesApi, type Schedule, type ScheduleExecution } from '@/lib/api/schedules';
+import {
+  DEFAULT_AUTOMATION_INACTIVITY_DAYS,
+  formatAutomationHealthCheckResult,
+  isAutomationHealthCheckJobType,
+  readInactivityDaysFromPayload,
+  validateInactivityDaysInput,
+} from '@testsaurus/shared';
 import { useAppStore } from '@/store';
 
 function formatDate(value: string | null | undefined) {
@@ -51,6 +58,7 @@ export default function AdminSchedulesPage() {
   const [editCron, setEditCron] = useState('');
   const [editTimezone, setEditTimezone] = useState('UTC');
   const [editEnabled, setEditEnabled] = useState(true);
+  const [editInactivityDays, setEditInactivityDays] = useState(String(DEFAULT_AUTOMATION_INACTIVITY_DAYS));
   const [saving, setSaving] = useState(false);
 
   const isSuperAdmin = currentUser?.isSuperAdmin ?? false;
@@ -97,6 +105,7 @@ export default function AdminSchedulesPage() {
     setEditCron(schedule.cronExpression);
     setEditTimezone(schedule.timezone);
     setEditEnabled(schedule.isEnabled);
+    setEditInactivityDays(String(readInactivityDaysFromPayload(schedule.payload)));
     setExpandedId(null);
   }
 
@@ -106,18 +115,32 @@ export default function AdminSchedulesPage() {
     setEditCron('');
     setEditTimezone('UTC');
     setEditEnabled(true);
+    setEditInactivityDays(String(DEFAULT_AUTOMATION_INACTIVITY_DAYS));
   }
 
-  async function handleSaveEdit(id: string) {
+  async function handleSaveEdit(schedule: Schedule) {
+    if (isAutomationHealthCheckJobType(schedule.jobType)) {
+      const validationError = validateInactivityDaysInput(editInactivityDays);
+      if (validationError) {
+        setError(validationError);
+        return;
+      }
+    }
+    const inactivityDays = Number(editInactivityDays);
+
     setSaving(true);
     setError(null);
     try {
-      await schedulesApi.update(id, {
+      const body: Parameters<typeof schedulesApi.update>[1] = {
         name: editName.trim(),
         cronExpression: editCron.trim(),
         timezone: editTimezone,
         isEnabled: editEnabled,
-      });
+      };
+      if (isAutomationHealthCheckJobType(schedule.jobType)) {
+        body.payload = { inactivityDays };
+      }
+      await schedulesApi.update(schedule.id, body);
       cancelEdit();
       await load();
     } catch (e: unknown) {
@@ -231,6 +254,9 @@ export default function AdminSchedulesPage() {
                       <span>Timezone: {schedule.timezone}</span>
                       {schedule.projectId && <span>Project: #{schedule.projectId}</span>}
                       <span>Runs: {schedule.executionCount}</span>
+                      {isAutomationHealthCheckJobType(schedule.jobType) && (
+                        <span>Inactivity days: {readInactivityDaysFromPayload(schedule.payload)}</span>
+                      )}
                     </div>
                     <div className="mt-1 flex flex-wrap gap-x-4 gap-y-1 text-xs text-[var(--muted)]">
                       <span>Last run: {formatDate(schedule.lastRunAt)}</span>
@@ -311,6 +337,17 @@ export default function AdminSchedulesPage() {
                           <option key={tz} value={tz}>{tz}</option>
                         ))}
                       </NativeSelect>
+                      {isAutomationHealthCheckJobType(schedule.jobType) && (
+                        <InputField
+                          label="Inactivity days"
+                          type="number"
+                          min={1}
+                          step={1}
+                          value={editInactivityDays}
+                          onChange={(e) => setEditInactivityDays(e.target.value)}
+                          required
+                        />
+                      )}
                       <label className="flex items-center gap-2 text-sm text-[var(--body)]">
                         <input
                           type="checkbox"
@@ -324,7 +361,7 @@ export default function AdminSchedulesPage() {
                         <Button type="button" variant="outline" size="sm" onClick={cancelEdit}>
                           Cancel
                         </Button>
-                        <Button type="button" size="sm" disabled={saving} onClick={() => handleSaveEdit(schedule.id)}>
+                        <Button type="button" size="sm" disabled={saving} onClick={() => handleSaveEdit(schedule)}>
                           {saving ? <Spinner className="mr-1" /> : null}
                           Save Changes
                         </Button>
@@ -346,6 +383,7 @@ export default function AdminSchedulesPage() {
                               <th className="pb-2 pr-4">Status</th>
                               <th className="pb-2 pr-4">Started</th>
                               <th className="pb-2 pr-4">Finished</th>
+                              <th className="pb-2 pr-4">Result</th>
                               <th className="pb-2">Error</th>
                             </tr>
                           </thead>
@@ -367,6 +405,13 @@ export default function AdminSchedulesPage() {
                                 </td>
                                 <td className="py-2 pr-4 text-[var(--body)]">{formatDate(exec.startedAt)}</td>
                                 <td className="py-2 pr-4 text-[var(--body)]">{formatDate(exec.finishedAt)}</td>
+                                <td className="py-2 pr-4 text-xs text-[var(--body)]">
+                                  {isAutomationHealthCheckJobType(schedule.jobType)
+                                    ? formatAutomationHealthCheckResult(exec.result as never)
+                                    : exec.result
+                                      ? JSON.stringify(exec.result)
+                                      : '-'}
+                                </td>
                                 <td className="py-2 text-[var(--destructive)]">{exec.error ?? '-'}</td>
                               </tr>
                             ))}

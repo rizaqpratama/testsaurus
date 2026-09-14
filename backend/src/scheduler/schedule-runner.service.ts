@@ -3,6 +3,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { Schedule } from './entities/schedule.entity';
 import { ScheduleExecution } from './entities/schedule-execution.entity';
+import { AutomationHealthCheckPartialFailureError } from '../automation-health-check/automation-health-check.errors';
 import { TaskRegistry } from './task-registry';
 import { ExecutionContext } from './task-executor.interface';
 
@@ -50,8 +51,12 @@ export class ScheduleRunnerService {
       this.logger.log(`[${schedule.id}] Job completed successfully`);
     } catch (error: unknown) {
       const message = error instanceof Error ? error.message : String(error);
+      const partialResult =
+        error instanceof AutomationHealthCheckPartialFailureError
+          ? (error.result as Record<string, unknown>)
+          : null;
       this.logger.error(`[${schedule.id}] Job failed: ${message}`, error instanceof Error ? error.stack : undefined);
-      await this.finish(execution, schedule, 'failed', message);
+      await this.finish(execution, schedule, 'failed', message, partialResult);
     }
 
     return execution;

@@ -36,7 +36,7 @@ describe('buildSearchSql ordering', () => {
     expect(status).toContain(`CASE tc."status" WHEN 'draft' THEN 0 WHEN 'active' THEN 1 WHEN 'deprecated' THEN 2 ELSE 3 END`);
 
     const coverage = orderByOf(buildSearchSql({ projectId: 1, sortBy: 'coverage' }).pageSql);
-    expect(coverage).toContain(`CASE tc."automationTestCoverage" WHEN 'manual' THEN 0 WHEN 'auto' THEN 1 WHEN 'modified' THEN 2 WHEN 'skipped' THEN 3 WHEN 'other' THEN 4 ELSE 5 END`);
+    expect(coverage).toContain(`CASE tc."automationTestCoverage" WHEN 'manual' THEN 0 WHEN 'auto' THEN 1 WHEN 'modified' THEN 2 WHEN 'stale' THEN 3 WHEN 'skipped' THEN 4 WHEN 'other' THEN 5 ELSE 6 END`);
   });
 
   it('lets an explicit sort override relevance even with a query', () => {

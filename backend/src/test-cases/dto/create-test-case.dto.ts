@@ -9,6 +9,7 @@ import {
   ValidateNested,
 } from 'class-validator';
 import { Type } from 'class-transformer';
+import { TEST_CASE_AUTOMATION_COVERAGES } from '@testsaurus/shared';
 
 class MetadataItemDto {
   @IsString()
@@ -59,7 +60,7 @@ export class CreateTestCaseDto {
    * @example "manual"
    */
   @IsOptional()
-  @IsIn(['manual', 'auto', 'modified', 'skipped', 'other'])
+  @IsIn(TEST_CASE_AUTOMATION_COVERAGES)
   automationTestCoverage?: string;
 
   /**

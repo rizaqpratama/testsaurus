@@ -92,6 +92,7 @@ export const TEST_CASE_AUTOMATION_COVERAGES = [
   'manual',
   'auto',
   'modified',
+  'stale',
   'skipped',
   'other',
 ] as const;
@@ -356,6 +357,7 @@ export interface ProjectStats {
     autoCount: number;
     manualCount: number;
     modifiedCount: number;
+    staleCount: number;
     skippedCount: number;
     otherCount: number;
     coveragePercent: number;
@@ -777,3 +779,5 @@ export const TEST_RUN_ATTACHMENT_EXTENSIONS = [
 
 /** Per-file cap for a manually attached artifact. */
 export const MAX_TEST_RUN_ATTACHMENT_BYTES = 25 * 1024 * 1024;
+
+export * from './automation-health-check';

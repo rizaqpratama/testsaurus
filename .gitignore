@@ -28,3 +28,6 @@ docker-compose*.local.yml
 
 # TypeScript incremental build cache
 *.tsbuildinfo
+
+# Local manual test evidence (upload to PR/issue separately)
+docs/manual-test-screenshots/

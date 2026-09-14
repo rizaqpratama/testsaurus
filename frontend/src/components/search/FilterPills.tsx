@@ -59,6 +59,7 @@ const COVERAGE_CLASS: Record<TestCaseAutomationCoverage, string> = {
   manual: `bg-[#c08532] ${INK}`,
   auto: `bg-[#9fc9a2] ${INK}`,
   modified: `bg-[#9fbbe0] ${INK}`,
+  stale: `bg-[#d4a574] ${INK}`,
   skipped: `bg-[#a09e96] ${INK}`,
   other: `bg-[#c0a8dd] ${INK}`,
 };
@@ -71,6 +72,7 @@ const COVERAGE_LABEL: Record<TestCaseAutomationCoverage, string> = {
   manual: 'Manual',
   auto: 'Auto',
   modified: 'Modified',
+  stale: 'Stale',
   skipped: 'Skipped',
   other: 'Other',
 };
