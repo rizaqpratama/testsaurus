@@ -21,7 +21,7 @@ const { mockAddItems, mockUpdate, mockUpdateItem, mockUploadArtifact, mockRemove
   mockStartExecution: vi.fn(),
   mockDispatchGithub: vi.fn(),
   mockRerunGithub: vi.fn(),
-  navState: { search: '' },
+  navState: { search: '', pathname: '/projects/7/test-runs/1' },
 }));
 
 vi.mock('@/lib/api/test-runs', () => ({
@@ -44,8 +44,8 @@ vi.mock('@/lib/api/test-runs', () => ({
   },
 }));
 vi.mock('next/navigation', () => ({
-  useRouter: () => ({ push: mockPush }),
-  usePathname: () => '/projects/7/test-runs/1',
+  useRouter: () => ({ push: mockPush, replace: mockPush }),
+  usePathname: () => navState.pathname,
   useSearchParams: () => new URLSearchParams(navState.search),
 }));
 
@@ -77,6 +77,7 @@ function makeExecution(overrides: Record<string, unknown> = {}) {
 beforeEach(() => {
   vi.clearAllMocks();
   navState.search = '';
+  navState.pathname = '/projects/7/test-runs/1';
   mockAddItems.mockResolvedValue({ data: [{ id: 2, executionStatus: 'not_executed', testCase: { folder: { name: 'Core' } } }] });
   mockUpdate.mockResolvedValue({ data: { status: 'completed', name: 'Run A' } });
   mockUpdateItem.mockResolvedValue({
@@ -409,6 +410,37 @@ describe('TestRunDetail', () => {
     const automated = { ...makeRun(), executionMode: 'automated', scopeFilter: { integrationProvider: 'github' } } as any;
     render(<TestRunDetail run={automated} />);
     expect(screen.getByText('Integration: GitHub')).toBeTruthy();
+  });
+
+  it('shows Results and Schedule tabs on automated GitHub runs', () => {
+    const automated = { ...makeRun(), executionMode: 'automated', scopeFilter: { integrationProvider: 'github' } } as any;
+    render(<TestRunDetail run={automated} />);
+
+    expect(screen.getByTestId('test-run-tab-results')).toBeTruthy();
+    expect(screen.getByTestId('test-run-tab-schedule')).toBeTruthy();
+    expect(screen.queryByTestId('github-schedule-open-btn')).toBeNull();
+    expect(screen.queryByTestId('github-schedule-chip')).toBeNull();
+  });
+
+  it('hides Schedule tab on manual runs', () => {
+    render(<TestRunDetail run={makeRun()} />);
+    expect(screen.queryByTestId('test-run-page-tabs')).toBeNull();
+  });
+
+  it('does not mount the schedule panel on the results tab', () => {
+    const automated = { ...makeRun(), executionMode: 'automated', scopeFilter: { integrationProvider: 'github' } } as any;
+    render(<TestRunDetail run={automated} />);
+    expect(screen.queryByTestId('github-dispatch-schedule-panel')).toBeNull();
+  });
+
+  it('renders the schedule panel on the schedule route', async () => {
+    navState.pathname = '/projects/7/test-runs/1/schedule';
+    const automated = { ...makeRun(), executionMode: 'automated', scopeFilter: { integrationProvider: 'github' } } as any;
+    render(<TestRunDetail run={automated} />);
+
+    expect(await screen.findByTestId('github-dispatch-schedule-panel')).toBeTruthy();
+    expect(screen.queryByTestId('result-filters')).toBeNull();
+    expect(screen.queryByTestId('automation-configuration-panel')).toBeNull();
   });
 
   it('github dispatch opens a new execution and swaps to it', async () => {

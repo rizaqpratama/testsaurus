@@ -160,17 +160,21 @@ export function GithubDispatchScheduleChip({
 
 export default function GithubDispatchSchedulePanel({
   testRunId,
-  expanded,
+  alwaysExpanded = false,
+  expanded = true,
   onExpandedChange,
   onScheduleChange,
   onTriggerComplete,
 }: {
   testRunId: number;
-  expanded: boolean;
-  onExpandedChange: (open: boolean) => void;
+  /** When true, render as a full page section without the collapse toggle. */
+  alwaysExpanded?: boolean;
+  expanded?: boolean;
+  onExpandedChange?: (open: boolean) => void;
   onScheduleChange?: (schedule: GithubDispatchSchedule | null) => void;
   onTriggerComplete?: (execution: GithubDispatchScheduleExecution) => void;
 }) {
+  const isOpen = alwaysExpanded || expanded;
   const canEdit = useHasScope(Scope.WRITE_TEST_RUNS);
   const [schedule, setSchedule] = useState<GithubDispatchSchedule | null>(null);
   const [loading, setLoading] = useState(true);
@@ -300,14 +304,8 @@ export default function GithubDispatchSchedulePanel({
         className="flex flex-col gap-3 rounded-[var(--rounded-lg)] border border-[var(--hairline)] bg-[var(--surface-card)] p-4"
         data-testid="github-dispatch-schedule-panel"
       >
-        <button
-          type="button"
-          className="flex w-full items-start justify-between gap-3 text-left"
-          onClick={() => onExpandedChange(!expanded)}
-          aria-expanded={expanded}
-          data-testid="github-schedule-panel-toggle"
-        >
-          <div className="flex flex-col gap-1">
+        {alwaysExpanded ? (
+          <div className="flex flex-col gap-1" data-testid="github-schedule-page-header">
             <h2 className="text-[var(--title-sm)] font-semibold text-[var(--ink)]">Schedule CI</h2>
             <p className="text-sm text-[var(--muted-foreground)]">
               {schedule
@@ -315,14 +313,31 @@ export default function GithubDispatchSchedulePanel({
                 : 'Automatically trigger GitHub CI on a cadence using this run\'s latest automation configuration.'}
             </p>
           </div>
-          {expanded ? (
-            <ChevronDown className="mt-0.5 h-4 w-4 shrink-0 text-[var(--muted-foreground)]" />
-          ) : (
-            <ChevronRight className="mt-0.5 h-4 w-4 shrink-0 text-[var(--muted-foreground)]" />
-          )}
-        </button>
+        ) : (
+          <button
+            type="button"
+            className="flex w-full items-start justify-between gap-3 text-left"
+            onClick={() => onExpandedChange?.(!expanded)}
+            aria-expanded={expanded}
+            data-testid="github-schedule-panel-toggle"
+          >
+            <div className="flex flex-col gap-1">
+              <h2 className="text-[var(--title-sm)] font-semibold text-[var(--ink)]">Schedule CI</h2>
+              <p className="text-sm text-[var(--muted-foreground)]">
+                {schedule
+                  ? `${summaryLabel}${schedule.isEnabled && schedule.nextRunAt ? ` · Next ${formatDate(schedule.nextRunAt)}` : ''}`
+                  : 'Automatically trigger GitHub CI on a cadence using this run\'s latest automation configuration.'}
+              </p>
+            </div>
+            {expanded ? (
+              <ChevronDown className="mt-0.5 h-4 w-4 shrink-0 text-[var(--muted-foreground)]" />
+            ) : (
+              <ChevronRight className="mt-0.5 h-4 w-4 shrink-0 text-[var(--muted-foreground)]" />
+            )}
+          </button>
+        )}
 
-        {expanded && (
+        {isOpen && (
           <div className="flex flex-col gap-4 border-t border-[var(--hairline)] pt-4">
             {loading ? (
               <div className="flex min-h-20 items-center justify-center">

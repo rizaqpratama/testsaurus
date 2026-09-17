@@ -1,5 +1,5 @@
-import { describe, expect, it, vi, beforeEach } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { describe, expect, it, vi, beforeEach, afterEach } from 'vitest';
+import { render, screen, waitFor, cleanup } from '@testing-library/react';
 import GithubDispatchSchedulePanel, { GithubDispatchScheduleChip } from './GithubDispatchSchedulePanel';
 import { ApiError } from '@/lib/api/client';
 
@@ -56,6 +56,8 @@ describe('GithubDispatchSchedulePanel', () => {
     mockGet.mockRejectedValue(new ApiError(404, 'Not found'));
   });
 
+  afterEach(cleanup);
+
   it('shows create form when no schedule exists', async () => {
     render(
       <GithubDispatchSchedulePanel
@@ -69,5 +71,18 @@ describe('GithubDispatchSchedulePanel', () => {
     expect(screen.getByLabelText('Hour').textContent).toContain('09');
     expect(screen.getByLabelText('Minute').textContent).toContain('00');
     expect(screen.getByText('Minutes in 5-minute steps.')).toBeTruthy();
+  });
+
+  it('renders always-expanded page mode without collapse toggle', async () => {
+    render(
+      <GithubDispatchSchedulePanel
+        testRunId={42}
+        alwaysExpanded
+      />,
+    );
+
+    await waitFor(() => expect(screen.getByText('Create schedule')).toBeTruthy());
+    expect(screen.getByTestId('github-schedule-page-header')).toBeTruthy();
+    expect(screen.queryByTestId('github-schedule-panel-toggle')).toBeNull();
   });
 });
