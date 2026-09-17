@@ -13,10 +13,10 @@ export default function TestRunPageTabs({
 }) {
   const pathname = usePathname();
   const searchParams = useSearchParams();
-  const isSchedule = pathname.endsWith('/schedule');
+  const isSettings = pathname.endsWith('/settings') || pathname.endsWith('/schedule');
   const query = searchParams.toString();
   const resultsHref = `/projects/${projectId}/test-runs/${runId}${query ? `?${query}` : ''}`;
-  const scheduleHref = `/projects/${projectId}/test-runs/${runId}/schedule`;
+  const settingsHref = `/projects/${projectId}/test-runs/${runId}/settings`;
 
   const tabClass = (active: boolean) =>
     cn(
@@ -34,19 +34,19 @@ export default function TestRunPageTabs({
     >
       <Link
         href={resultsHref}
-        className={tabClass(!isSchedule)}
-        aria-current={!isSchedule ? 'page' : undefined}
+        className={tabClass(!isSettings)}
+        aria-current={!isSettings ? 'page' : undefined}
         data-testid="test-run-tab-results"
       >
         Results
       </Link>
       <Link
-        href={scheduleHref}
-        className={tabClass(isSchedule)}
-        aria-current={isSchedule ? 'page' : undefined}
-        data-testid="test-run-tab-schedule"
+        href={settingsHref}
+        className={tabClass(isSettings)}
+        aria-current={isSettings ? 'page' : undefined}
+        data-testid="test-run-tab-settings"
       >
-        Schedule
+        Settings
       </Link>
     </nav>
   );

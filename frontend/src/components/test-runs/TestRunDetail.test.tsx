@@ -241,12 +241,16 @@ describe('TestRunDetail automated result locking', () => {
 
   it('uses the next-execution panel instead of direct automated membership controls', async () => {
     render(<TestRunDetail run={makeAutomatedRun()} />);
+    expect(screen.queryByTestId('add-test-cases-btn')).toBeNull();
+    expect(screen.queryByTitle('Remove from run')).toBeNull();
+  });
 
+  it('shows next execution on the settings tab', async () => {
+    navState.pathname = '/projects/7/test-runs/1/settings';
+    render(<TestRunDetail run={makeAutomatedRun()} />);
     expect(await screen.findByTestId('automation-configuration-panel')).toBeTruthy();
     expect(screen.getByText('Regression')).toBeTruthy();
     expect(screen.getByText('E2E')).toBeTruthy();
-    expect(screen.queryByTestId('add-test-cases-btn')).toBeNull();
-    expect(screen.queryByTitle('Remove from run')).toBeNull();
   });
 
   it('disables the per-step pass/fail/skip buttons on an automated run', () => {
@@ -412,35 +416,36 @@ describe('TestRunDetail', () => {
     expect(screen.getByText('Integration: GitHub')).toBeTruthy();
   });
 
-  it('shows Results and Schedule tabs on automated GitHub runs', () => {
+  it('shows Results and Settings tabs on automated runs', () => {
     const automated = { ...makeRun(), executionMode: 'automated', scopeFilter: { integrationProvider: 'github' } } as any;
     render(<TestRunDetail run={automated} />);
 
     expect(screen.getByTestId('test-run-tab-results')).toBeTruthy();
-    expect(screen.getByTestId('test-run-tab-schedule')).toBeTruthy();
+    expect(screen.getByTestId('test-run-tab-settings')).toBeTruthy();
     expect(screen.queryByTestId('github-schedule-open-btn')).toBeNull();
     expect(screen.queryByTestId('github-schedule-chip')).toBeNull();
   });
 
-  it('hides Schedule tab on manual runs', () => {
+  it('hides Settings tab on manual runs', () => {
     render(<TestRunDetail run={makeRun()} />);
     expect(screen.queryByTestId('test-run-page-tabs')).toBeNull();
   });
 
-  it('does not mount the schedule panel on the results tab', () => {
+  it('does not mount settings panels on the results tab', () => {
     const automated = { ...makeRun(), executionMode: 'automated', scopeFilter: { integrationProvider: 'github' } } as any;
     render(<TestRunDetail run={automated} />);
     expect(screen.queryByTestId('github-dispatch-schedule-panel')).toBeNull();
+    expect(screen.queryByTestId('automation-configuration-panel')).toBeNull();
   });
 
-  it('renders the schedule panel on the schedule route', async () => {
-    navState.pathname = '/projects/7/test-runs/1/schedule';
+  it('renders next execution and schedule on the settings route', async () => {
+    navState.pathname = '/projects/7/test-runs/1/settings';
     const automated = { ...makeRun(), executionMode: 'automated', scopeFilter: { integrationProvider: 'github' } } as any;
     render(<TestRunDetail run={automated} />);
 
     expect(await screen.findByTestId('github-dispatch-schedule-panel')).toBeTruthy();
+    expect(screen.getByTestId('automation-configuration-panel')).toBeTruthy();
     expect(screen.queryByTestId('result-filters')).toBeNull();
-    expect(screen.queryByTestId('automation-configuration-panel')).toBeNull();
   });
 
   it('github dispatch opens a new execution and swaps to it', async () => {

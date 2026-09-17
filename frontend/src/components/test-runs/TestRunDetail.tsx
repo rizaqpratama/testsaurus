@@ -1696,17 +1696,17 @@ export default function TestRunDetail({ run: initialRun }: { run: TestRun }) {
   // and `executed` as 3, not 2.
   const { total, executed, counts } = summarizeItemsExpanded(run.items);
   const integrationProvider = getTestRunIntegrationProvider(run);
-  const showScheduleTab = run.executionMode === 'automated' && capabilities.canTriggerBuild && !!integrationProvider;
-  const isScheduleRoute = pathname.endsWith('/schedule');
+  const showSettingsTab = run.executionMode === 'automated';
+  const isSettingsRoute = pathname.endsWith('/settings') || pathname.endsWith('/schedule');
   const resultsBasePath = `/projects/${run.projectId}/test-runs/${run.id}`;
 
   useEffect(() => {
-    if (isScheduleRoute && !showScheduleTab) {
+    if (isSettingsRoute && !showSettingsTab) {
       router.replace(resultsBasePath);
     }
-  }, [isScheduleRoute, showScheduleTab, resultsBasePath, router]);
+  }, [isSettingsRoute, showSettingsTab, resultsBasePath, router]);
 
-  if (isScheduleRoute && !showScheduleTab) {
+  if (isSettingsRoute && !showSettingsTab) {
     return null;
   }
 
@@ -1774,11 +1774,11 @@ export default function TestRunDetail({ run: initialRun }: { run: TestRun }) {
 
         {run.description && <p className="text-sm text-[var(--muted-foreground)]">{run.description}</p>}
 
-        {showScheduleTab && (
+        {showSettingsTab && (
           <TestRunPageTabs projectId={run.projectId} runId={run.id} />
         )}
 
-        {!isScheduleRoute && (
+        {!isSettingsRoute && (
           <>
             {/* An in-flight build has nothing to show yet — say what is happening so
                 an empty result table does not read as a failure. The slot keeps its
@@ -1847,27 +1847,28 @@ export default function TestRunDetail({ run: initialRun }: { run: TestRun }) {
         )}
       </div>
 
-      {isScheduleRoute && showScheduleTab && (
-        <GithubDispatchSchedulePanel
-          testRunId={run.id}
-          alwaysExpanded
-          onTriggerComplete={(execution) => void handleScheduleTriggerComplete(execution)}
-        />
+      {isSettingsRoute && showSettingsTab && (
+        <>
+          <AutomationConfigurationPanel
+            run={run}
+            selectedExecution={selectedExec}
+            onSaved={handleAutomationConfigurationSaved}
+            onSuccess={(message) => {
+              setToastMessage(message);
+              setTimeout(() => setToastMessage(null), 3000);
+            }}
+          />
+          {capabilities.canTriggerBuild && integrationProvider && (
+            <GithubDispatchSchedulePanel
+              testRunId={run.id}
+              alwaysExpanded
+              onTriggerComplete={(execution) => void handleScheduleTriggerComplete(execution)}
+            />
+          )}
+        </>
       )}
 
-      {!isScheduleRoute && run.executionMode === 'automated' && (
-        <AutomationConfigurationPanel
-          run={run}
-          selectedExecution={selectedExec}
-          onSaved={handleAutomationConfigurationSaved}
-          onSuccess={(message) => {
-            setToastMessage(message);
-            setTimeout(() => setToastMessage(null), 3000);
-          }}
-        />
-      )}
-
-      {!isScheduleRoute && (
+      {!isSettingsRoute && (
         <ExecutionHistoryPanel
           runId={run.id}
           currentExecutionId={run.currentExecutionId ?? null}
@@ -1877,7 +1878,7 @@ export default function TestRunDetail({ run: initialRun }: { run: TestRun }) {
         />
       )}
 
-      {!isScheduleRoute && (
+      {!isSettingsRoute && (
       <>
       {/* Result filters — all of them in one bar, so none of it hides in the
           header metadata where it does not read as a control. */}
