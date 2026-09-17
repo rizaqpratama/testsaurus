@@ -9,8 +9,8 @@ import {
   AlertTriangle,
   MoreHorizontal,
 } from 'lucide-react';
-import type { TestRun, TestRunItem, TestRunArtifact, TestRunExecution, ExecutionStatus, TestRunStatus, StepStatus, StepExecutionStatus, Folder, SnapshotStep } from '@/types';
-import { TEST_RUN_ATTACHMENT_EXTENSIONS, MAX_TEST_RUN_ATTACHMENT_BYTES } from '@testsaurus/shared';
+import type { TestRun, TestRunItem, TestRunArtifact, TestRunExecution, ExecutionStatus, TestRunStatus, StepStatus, StepExecutionStatus, Folder, SnapshotStep, GithubDispatchScheduleExecution } from '@/types';
+import { TEST_RUN_ATTACHMENT_EXTENSIONS, MAX_TEST_RUN_ATTACHMENT_BYTES, formatGithubDispatchScheduleLastFire } from '@testsaurus/shared';
 import { testRunsApi } from '@/lib/api/test-runs';
 import { testCasesApi } from '@/lib/api/test-cases';
 import { usersApi } from '@/lib/api/users';
@@ -23,6 +23,8 @@ import JiraCommentModal from './JiraCommentModal';
 import AddTestCasesModal from './AddTestCasesModal';
 import ExecutionHistoryPanel from './ExecutionHistoryPanel';
 import AutomationConfigurationPanel from './AutomationConfigurationPanel';
+import GithubDispatchSchedulePanel from './GithubDispatchSchedulePanel';
+import TestRunPageTabs from './TestRunPageTabs';
 import {
   AutomatedBuildStatus,
   AutomatedResultsNotice,
@@ -1409,6 +1411,22 @@ export default function TestRunDetail({ run: initialRun }: { run: TestRun }) {
     }
   }, [run.id]);
 
+  const handleScheduleTriggerComplete = useCallback(async (execution: GithubDispatchScheduleExecution) => {
+    const message = formatGithubDispatchScheduleLastFire(execution);
+    if (execution.status === 'failed') {
+      showErrorToast(message);
+      return;
+    }
+    if (execution.result?.skipped) {
+      setToastMessage(message);
+      setTimeout(() => setToastMessage(null), 4000);
+      return;
+    }
+    await pollAutomatedRun();
+    setToastMessage(message);
+    setTimeout(() => setToastMessage(null), 4000);
+  }, [pollAutomatedRun]);
+
   useAutomatedRunPolling({
     enabled: capabilities.canTriggerBuild,
     status: selectedExec?.status ?? run.status,
@@ -1678,6 +1696,19 @@ export default function TestRunDetail({ run: initialRun }: { run: TestRun }) {
   // and `executed` as 3, not 2.
   const { total, executed, counts } = summarizeItemsExpanded(run.items);
   const integrationProvider = getTestRunIntegrationProvider(run);
+  const showSettingsTab = run.executionMode === 'automated';
+  const isSettingsRoute = pathname.endsWith('/settings') || pathname.endsWith('/schedule');
+  const resultsBasePath = `/projects/${run.projectId}/test-runs/${run.id}`;
+
+  useEffect(() => {
+    if (isSettingsRoute && !showSettingsTab) {
+      router.replace(resultsBasePath);
+    }
+  }, [isSettingsRoute, showSettingsTab, resultsBasePath, router]);
+
+  if (isSettingsRoute && !showSettingsTab) {
+    return null;
+  }
 
   return (
     <div className="space-y-6">
@@ -1743,91 +1774,112 @@ export default function TestRunDetail({ run: initialRun }: { run: TestRun }) {
 
         {run.description && <p className="text-sm text-[var(--muted-foreground)]">{run.description}</p>}
 
-        {/* An in-flight build has nothing to show yet — say what is happening so
-            an empty result table does not read as a failure. The slot keeps its
-            height whether or not the banner is showing, so switching between an
-            in-flight build and a finished one does not shift the page. */}
-        {capabilities.canTriggerBuild && integrationProvider && (
-          <AutomatedBuildStatus
-            execution={selectedExec}
-            effectiveStatus={effectiveStatus}
-            inFlight={isBuildInFlight}
-          />
+        {showSettingsTab && (
+          <TestRunPageTabs projectId={run.projectId} runId={run.id} />
         )}
 
-        <div className="flex flex-wrap items-center gap-4 text-sm">
-          <span className="text-[var(--muted-foreground)]"><strong>{executed}</strong>/{total} executed</span>
-          {integrationProvider && (
-            <span className="inline-flex items-center rounded-full bg-[var(--surface-400)] px-2 py-0.5 text-xs font-medium text-[var(--muted-foreground)]">
-              Integration: GitHub
-            </span>
-          )}
-          {EXEC_OPTIONS.filter((o) => o.value !== 'not_executed' && counts[o.value]).map((opt) => (
-            <span key={opt.value} className={`inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium ${opt.color}`}>
-              {counts[opt.value]} {opt.label}
-            </span>
-          ))}
-        </div>
+        {!isSettingsRoute && (
+          <>
+            {/* An in-flight build has nothing to show yet — say what is happening so
+                an empty result table does not read as a failure. The slot keeps its
+                height whether or not the banner is showing, so switching between an
+                in-flight build and a finished one does not shift the page. */}
+            {capabilities.canTriggerBuild && integrationProvider && (
+              <AutomatedBuildStatus
+                execution={selectedExec}
+                effectiveStatus={effectiveStatus}
+                inFlight={isBuildInFlight}
+              />
+            )}
 
-        <div className="flex flex-wrap items-center gap-2">
-          <Button
-            type="button"
-            size="xs"
-            variant="secondary"
-            disabled={syncingSnapshots}
-            onClick={() => handleSyncSnapshots('all')}
-          >
-            {syncingSnapshots ? 'Syncing...' : 'Sync All'}
-          </Button>
-          <Button
-            type="button"
-            size="xs"
-            variant="secondary"
-            disabled={syncingSnapshots}
-            onClick={() => handleSyncSnapshots('not_executed_only')}
-          >
-            Sync Not Executed Only
-          </Button>
-          {run.executionMode === 'manual' && (
-            <Button
-              type="button"
-              size="xs"
-              variant="outline"
-              onClick={() => setAddModalOpen(true)}
-              data-testid="add-test-cases-btn"
-            >
-              + Add test cases
-            </Button>
-          )}
-          {capabilities.canStartExecution && (
-            <ManualRunActions
-              starting={startingExecution}
-              onStart={() => setStartExecConfirmOpen(true)}
-            />
-          )}
-        </div>
+            <div className="flex flex-wrap items-center gap-4 text-sm">
+              <span className="text-[var(--muted-foreground)]"><strong>{executed}</strong>/{total} executed</span>
+              {integrationProvider && (
+                <span className="inline-flex items-center rounded-full bg-[var(--surface-400)] px-2 py-0.5 text-xs font-medium text-[var(--muted-foreground)]">
+                  Integration: GitHub
+                </span>
+              )}
+              {EXEC_OPTIONS.filter((o) => o.value !== 'not_executed' && counts[o.value]).map((opt) => (
+                <span key={opt.value} className={`inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium ${opt.color}`}>
+                  {counts[opt.value]} {opt.label}
+                </span>
+              ))}
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <Button
+                type="button"
+                size="xs"
+                variant="secondary"
+                disabled={syncingSnapshots}
+                onClick={() => handleSyncSnapshots('all')}
+              >
+                {syncingSnapshots ? 'Syncing...' : 'Sync All'}
+              </Button>
+              <Button
+                type="button"
+                size="xs"
+                variant="secondary"
+                disabled={syncingSnapshots}
+                onClick={() => handleSyncSnapshots('not_executed_only')}
+              >
+                Sync Not Executed Only
+              </Button>
+              {run.executionMode === 'manual' && (
+                <Button
+                  type="button"
+                  size="xs"
+                  variant="outline"
+                  onClick={() => setAddModalOpen(true)}
+                  data-testid="add-test-cases-btn"
+                >
+                  + Add test cases
+                </Button>
+              )}
+              {capabilities.canStartExecution && (
+                <ManualRunActions
+                  starting={startingExecution}
+                  onStart={() => setStartExecConfirmOpen(true)}
+                />
+              )}
+            </div>
+          </>
+        )}
       </div>
 
-      {run.executionMode === 'automated' && (
-        <AutomationConfigurationPanel
-          run={run}
-          selectedExecution={selectedExec}
-          onSaved={handleAutomationConfigurationSaved}
-          onSuccess={(message) => {
-            setToastMessage(message);
-            setTimeout(() => setToastMessage(null), 3000);
-          }}
+      {isSettingsRoute && showSettingsTab && (
+        <>
+          <AutomationConfigurationPanel
+            run={run}
+            selectedExecution={selectedExec}
+            onSaved={handleAutomationConfigurationSaved}
+            onSuccess={(message) => {
+              setToastMessage(message);
+              setTimeout(() => setToastMessage(null), 3000);
+            }}
+          />
+          {capabilities.canTriggerBuild && integrationProvider && (
+            <GithubDispatchSchedulePanel
+              testRunId={run.id}
+              alwaysExpanded
+              onTriggerComplete={(execution) => void handleScheduleTriggerComplete(execution)}
+            />
+          )}
+        </>
+      )}
+
+      {!isSettingsRoute && (
+        <ExecutionHistoryPanel
+          runId={run.id}
+          currentExecutionId={run.currentExecutionId ?? null}
+          selectedExecutionId={selectedExec?.id ?? null}
+          refreshToken={historyRefresh}
+          onSelect={handleSelectExecution}
         />
       )}
 
-      <ExecutionHistoryPanel
-        runId={run.id}
-        currentExecutionId={run.currentExecutionId ?? null}
-        selectedExecutionId={selectedExec?.id ?? null}
-        refreshToken={historyRefresh}
-        onSelect={handleSelectExecution}
-      />
-
+      {!isSettingsRoute && (
+      <>
       {/* Result filters — all of them in one bar, so none of it hides in the
           header metadata where it does not read as a control. */}
       <div className="space-y-2" data-testid="result-filters">
@@ -1911,6 +1963,8 @@ export default function TestRunDetail({ run: initialRun }: { run: TestRun }) {
           </div>
         </div>
       ))}
+      </>
+      )}
 
       {/* Delete Confirmation */}
       <ConfirmDialog

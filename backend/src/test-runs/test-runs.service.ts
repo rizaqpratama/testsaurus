@@ -2055,7 +2055,9 @@ export class TestRunsService {
   async dispatchToGithub(
     id: number,
     actor: AuditActor = { id: null, sub: null },
+    opts?: { trigger?: TestRunExecutionTrigger },
   ): Promise<TestRun> {
+    const trigger = opts?.trigger ?? 'github';
     const run = await this.findOne(id);
     const ctx = await this.resolveGithubDispatchContext(run, actor);
 
@@ -2076,9 +2078,9 @@ export class TestRunsService {
     if (reuseExisting) await this.synchronizePristineAutomatedExecution(id, ctx);
     const dispatchedRun = reuseExisting
       ? await this.findOne(id)
-      : await this.startNewExecution(id, actor, { trigger: 'github', automationContext: ctx });
+      : await this.startNewExecution(id, actor, { trigger, automationContext: ctx });
     const execution = dispatchedRun.currentExecution!;
-    if (reuseExisting) execution.trigger = 'github';
+    if (reuseExisting) execution.trigger = trigger;
     await this.markExecutionDispatched(dispatchedRun, execution, ctx, actor);
 
     const updated = await this.findOne(run.id);

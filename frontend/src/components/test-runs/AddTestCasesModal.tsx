@@ -124,9 +124,9 @@ export default function AddTestCasesModal({ open, onClose, run, onAdd }: AddTest
 
   return (
     <Dialog open={open} onOpenChange={(isOpen) => { if (!isOpen) onClose(); }}>
-      <DialogContent className="sm:max-w-4xl max-h-[90vh] overflow-y-auto" aria-labelledby="add-test-cases-title">
+      <DialogContent className="sm:max-w-4xl max-h-[90vh] overflow-y-auto">
         <DialogHeader>
-          <DialogTitle id="add-test-cases-title">Add test cases to run</DialogTitle>
+          <DialogTitle>Add test cases to run</DialogTitle>
         </DialogHeader>
 
         {/* ── Suite selector (only for runs not locked to a suite) ── */}

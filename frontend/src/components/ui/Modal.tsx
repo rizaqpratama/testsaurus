@@ -27,9 +27,9 @@ const SIZE_CLASS: Record<string, string> = {
 export default function Modal({ open, onClose, title, children, size = 'md', className }: ModalProps) {
   return (
     <Dialog open={open} onOpenChange={(isOpen) => { if (!isOpen) onClose(); }}>
-      <DialogContent className={cn('max-h-[90vh] overflow-y-auto', SIZE_CLASS[size], className)} aria-labelledby="modal-title">
+      <DialogContent className={cn('max-h-[90vh] overflow-y-auto', SIZE_CLASS[size], className)}>
         <DialogHeader>
-          <DialogTitle id="modal-title">{title}</DialogTitle>
+          <DialogTitle>{title}</DialogTitle>
         </DialogHeader>
         {children}
       </DialogContent>
