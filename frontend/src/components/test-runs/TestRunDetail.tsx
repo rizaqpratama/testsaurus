@@ -9,8 +9,8 @@ import {
   AlertTriangle,
   MoreHorizontal,
 } from 'lucide-react';
-import type { TestRun, TestRunItem, TestRunArtifact, TestRunExecution, ExecutionStatus, TestRunStatus, StepStatus, StepExecutionStatus, Folder, SnapshotStep } from '@/types';
-import { TEST_RUN_ATTACHMENT_EXTENSIONS, MAX_TEST_RUN_ATTACHMENT_BYTES } from '@testsaurus/shared';
+import type { TestRun, TestRunItem, TestRunArtifact, TestRunExecution, ExecutionStatus, TestRunStatus, StepStatus, StepExecutionStatus, Folder, SnapshotStep, GithubDispatchSchedule, GithubDispatchScheduleExecution } from '@/types';
+import { TEST_RUN_ATTACHMENT_EXTENSIONS, MAX_TEST_RUN_ATTACHMENT_BYTES, formatGithubDispatchScheduleLastFire } from '@testsaurus/shared';
 import { testRunsApi } from '@/lib/api/test-runs';
 import { testCasesApi } from '@/lib/api/test-cases';
 import { usersApi } from '@/lib/api/users';
@@ -23,6 +23,7 @@ import JiraCommentModal from './JiraCommentModal';
 import AddTestCasesModal from './AddTestCasesModal';
 import ExecutionHistoryPanel from './ExecutionHistoryPanel';
 import AutomationConfigurationPanel from './AutomationConfigurationPanel';
+import GithubDispatchSchedulePanel, { GithubDispatchScheduleChip } from './GithubDispatchSchedulePanel';
 import {
   AutomatedBuildStatus,
   AutomatedResultsNotice,
@@ -1317,6 +1318,8 @@ export default function TestRunDetail({ run: initialRun }: { run: TestRun }) {
   const [syncModeToConfirm, setSyncModeToConfirm] = useState<'all' | 'not_executed_only' | null>(null);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [toastError, setToastError] = useState<string | null>(null);
+  const [githubSchedule, setGithubSchedule] = useState<GithubDispatchSchedule | null>(null);
+  const [schedulePanelExpanded, setSchedulePanelExpanded] = useState(false);
 
   // ─── Result filters ─────────────────────────────────────────────────────────
   // Empty set = no status filter (show everything), so a fresh run is unfiltered.
@@ -1408,6 +1411,22 @@ export default function TestRunDetail({ run: initialRun }: { run: TestRun }) {
       // Transient failures are retried on the next polling interval.
     }
   }, [run.id]);
+
+  const handleScheduleTriggerComplete = useCallback(async (execution: GithubDispatchScheduleExecution) => {
+    const message = formatGithubDispatchScheduleLastFire(execution);
+    if (execution.status === 'failed') {
+      showErrorToast(message);
+      return;
+    }
+    if (execution.result?.skipped) {
+      setToastMessage(message);
+      setTimeout(() => setToastMessage(null), 4000);
+      return;
+    }
+    await pollAutomatedRun();
+    setToastMessage(message);
+    setTimeout(() => setToastMessage(null), 4000);
+  }, [pollAutomatedRun]);
 
   useAutomatedRunPolling({
     enabled: capabilities.canTriggerBuild,
@@ -1729,7 +1748,24 @@ export default function TestRunDetail({ run: initialRun }: { run: TestRun }) {
             </span>
           )}
           {capabilities.canTriggerBuild && integrationProvider && (
-            <AutomatedRunActions
+            <>
+              {githubSchedule ? (
+                <GithubDispatchScheduleChip
+                  schedule={githubSchedule}
+                  onClick={() => setSchedulePanelExpanded(true)}
+                />
+              ) : (
+                <Button
+                  type="button"
+                  size="xs"
+                  variant="secondary"
+                  onClick={() => setSchedulePanelExpanded(true)}
+                  data-testid="github-schedule-open-btn"
+                >
+                  Schedule
+                </Button>
+              )}
+              <AutomatedRunActions
               effectiveStatus={effectiveStatus}
               selectedExecution={selectedExec}
               selectedNeverTriggered={selectedNeverTriggered}
@@ -1738,6 +1774,7 @@ export default function TestRunDetail({ run: initialRun }: { run: TestRun }) {
               onDispatchGithub={handleDispatchGithub}
               onConfirmGithubRerun={() => setGithubRerunConfirmOpen(true)}
             />
+            </>
           )}
         </div>
 
@@ -1807,6 +1844,16 @@ export default function TestRunDetail({ run: initialRun }: { run: TestRun }) {
           )}
         </div>
       </div>
+
+      {run.executionMode === 'automated' && capabilities.canTriggerBuild && integrationProvider && (
+        <GithubDispatchSchedulePanel
+          testRunId={run.id}
+          expanded={schedulePanelExpanded}
+          onExpandedChange={setSchedulePanelExpanded}
+          onScheduleChange={setGithubSchedule}
+          onTriggerComplete={(execution) => void handleScheduleTriggerComplete(execution)}
+        />
+      )}
 
       {run.executionMode === 'automated' && (
         <AutomationConfigurationPanel

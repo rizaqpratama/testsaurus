@@ -3,7 +3,7 @@ import { IS_PUBLIC_KEY } from '../common/decorators/skip-auth.decorator';
 import { REQUIRED_SCOPE_KEY, type ScopeMeta } from '../common/decorators/require-scope.decorator';
 import { Scope } from '../common/scopes';
 import type { TestRunsService } from './test-runs.service';
-import type { StorageService } from '../storage/storage.service';
+import type { GithubDispatchScheduleService } from './github-dispatch-schedule.service';
 import type { Response } from 'express';
 
 describe('TestRunsController.serveFile', () => {
@@ -25,7 +25,11 @@ describe('TestRunsController.serveFile', () => {
         this.headers[name] = value;
       }),
     };
-    controller = new TestRunsController(service as unknown as TestRunsService, storage as unknown as StorageService);
+    controller = new TestRunsController(
+      service as unknown as TestRunsService,
+      storage as unknown as StorageService,
+      {} as unknown as GithubDispatchScheduleService,
+    );
   });
 
   it('serves an HTML-keyed object as a safe, non-renderable attachment regardless of the stored Content-Type', async () => {

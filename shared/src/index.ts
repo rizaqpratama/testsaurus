@@ -200,7 +200,7 @@ export interface TestRunArtifact {
   createdAt: string | Date;
 }
 
-export type TestRunExecutionTrigger = 'manual' | 'github' | 'legacy';
+export type TestRunExecutionTrigger = 'manual' | 'github' | 'legacy' | 'scheduled';
 
 export interface TestRunExecutionSummary {
   total: number;
@@ -781,3 +781,4 @@ export const TEST_RUN_ATTACHMENT_EXTENSIONS = [
 export const MAX_TEST_RUN_ATTACHMENT_BYTES = 25 * 1024 * 1024;
 
 export * from './automation-health-check';
+export * from './github-test-run-dispatch';

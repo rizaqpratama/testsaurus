@@ -22,6 +22,7 @@ import { UpdateConfluenceSettingsDto } from './dto/update-confluence-settings.dt
 import { UpdateCucumberSettingsDto } from './dto/update-cucumber-settings.dto';
 import { UpdateGithubSettingsDto } from './dto/update-github-settings.dto';
 import { IntegrationCredentialsCryptoService, IntegrationId } from '../common/crypto/integration-credentials-crypto.service';
+import type { AuditActor } from '../audit-log/audit-log.service';
 
 @Injectable()
 export class UsersService implements OnModuleInit {
@@ -333,6 +334,12 @@ export class UsersService implements OnModuleInit {
     const accessToken = this.integrationCrypto.decrypt('cucumber', user.cucumberAccessToken).trim();
     if (!accessToken) return null;
     return { accessToken, clientId: user.cucumberClientId, uid: user.cucumberUid };
+  }
+
+  async findActorById(userId: number): Promise<AuditActor | null> {
+    const user = await this.userRepo.findOne({ where: { id: userId } });
+    if (!user) return null;
+    return { id: user.id, sub: user.auth0Sub };
   }
 
   async resolveGithubToken(userId: number): Promise<string | null> {

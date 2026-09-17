@@ -19,11 +19,39 @@ import { AuditLogModule } from '../audit-log/audit-log.module';
 import { JiraModule } from '../jira/jira.module';
 import { UsersModule } from '../users/users.module';
 import { GithubModule } from '../github/github.module';
+import { SchedulerModule } from '../scheduler/scheduler.module';
+import { Schedule } from '../scheduler/entities/schedule.entity';
+import { ScheduleExecution } from '../scheduler/entities/schedule-execution.entity';
+import { GithubDispatchScheduleService } from './github-dispatch-schedule.service';
+import { GithubTestRunDispatchExecutor } from './github-test-run-dispatch.executor';
 
 @Module({
-  imports: [TypeOrmModule.forFeature([TestRun, TestRunItem, TestRunArtifact, TestRunSnapshot, TestRunIngest, TestRunExecution, TestRunAutomationConfig, TestRunConfiguredTestCase, TestCase, TestSuite, TestSuiteWorkflow, Project]), StorageModule, AuditLogModule, JiraModule, UsersModule, GithubModule],
+  imports: [
+    TypeOrmModule.forFeature([
+      TestRun,
+      TestRunItem,
+      TestRunArtifact,
+      TestRunSnapshot,
+      TestRunIngest,
+      TestRunExecution,
+      TestRunAutomationConfig,
+      TestRunConfiguredTestCase,
+      TestCase,
+      TestSuite,
+      TestSuiteWorkflow,
+      Project,
+      Schedule,
+      ScheduleExecution,
+    ]),
+    StorageModule,
+    AuditLogModule,
+    JiraModule,
+    UsersModule,
+    GithubModule,
+    SchedulerModule,
+  ],
   controllers: [TestRunsController],
-  providers: [TestRunsService],
+  providers: [TestRunsService, GithubDispatchScheduleService, GithubTestRunDispatchExecutor],
   exports: [TestRunsService],
 })
 export class TestRunsModule {}

@@ -9,7 +9,7 @@ import { ScheduleExecution } from './entities/schedule-execution.entity';
 import { CreateScheduleDto } from './dto/create-schedule.dto';
 import { UpdateScheduleDto } from './dto/update-schedule.dto';
 import { ScheduleRunnerService } from './schedule-runner.service';
-import { isAutomationHealthCheckJobType } from '@testsaurus/shared';
+import { isAutomationHealthCheckJobType, isGithubTestRunDispatchJobType } from '@testsaurus/shared';
 import { validateAndNormalizeSchedulePayload } from './schedule-payload.validation';
 
 @Injectable()
@@ -57,10 +57,16 @@ export class SchedulerService {
       this.validateCron(dto.cronExpression);
     }
     const jobType = dto.jobType ?? schedule.jobType;
-    const mergedPayload = dto.payload !== undefined
+    const mergedPayload: Record<string, unknown> = dto.payload !== undefined
       ? { ...(schedule.payload ?? {}), ...dto.payload }
-      : schedule.payload;
-    const payload = dto.payload !== undefined || isAutomationHealthCheckJobType(jobType)
+      : { ...(schedule.payload ?? {}) };
+    if (isGithubTestRunDispatchJobType(jobType) && dto.payload !== undefined && schedule.payload) {
+      mergedPayload.projectId = schedule.payload.projectId;
+      mergedPayload.testRunId = schedule.payload.testRunId;
+    }
+    const payload = dto.payload !== undefined
+      || isAutomationHealthCheckJobType(jobType)
+      || isGithubTestRunDispatchJobType(jobType)
       ? validateAndNormalizeSchedulePayload(jobType, mergedPayload)
       : schedule.payload;
     Object.assign(schedule, dto, { payload });
