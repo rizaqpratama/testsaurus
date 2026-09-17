@@ -36,6 +36,9 @@ export class TestRunSnapshot {
   @JoinColumn({ name: 'testCaseId' })
   testCase: TestCase | null;
 
+  @Column({ nullable: true })
+  snapshotRefId: string | null;
+
   @Column()
   snapshotTitle: string;
 

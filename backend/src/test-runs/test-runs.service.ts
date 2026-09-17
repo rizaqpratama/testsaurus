@@ -37,12 +37,19 @@ import { TestRunExecution } from './test-run-execution.entity';
 import { TestRunAutomationConfig } from './test-run-automation-config.entity';
 import { TestRunConfiguredTestCase } from './test-run-configured-test-case.entity';
 import { UpdateTestRunAutomationConfigurationDto } from './dto/update-test-run-automation-configuration.dto';
-import { parseStepsWithTables, extractRawContent, countExpandedScenarios } from '../common/gherkin.utils';
+import { expandScenarioOutline, parseStepsWithTables, extractRawContent } from '../common/gherkin.utils';
 import { XMLParser } from 'fast-xml-parser';
 import { ExecutionStatus, TestRunAutomationConfiguration, TestRunExecutionTrigger } from '@testsaurus/shared';
 import { assertAllowedArtifactUpload, canonicalArtifactMimeType } from './artifact-file-types';
+import { buildTestRunItemBlueprint } from './test-run-item.factory';
+import {
+  InvalidTestCaseReferenceError,
+  normalizeSourceRefId,
+  normalizeTcRefId,
+} from './test-run-reference';
 
 type NormalizedIngestResult = {
+  tcRefId?: string;
   testCaseId?: number;
   title?: string;
   status: 'passed' | 'failed' | 'skipped' | 'error' | 'other';
@@ -75,6 +82,32 @@ type TestRunItemUpdateResult = {
     summary: TestRunExecutionSummary;
   };
 };
+
+const TERMINAL_OUTLINE_STATUSES = new Set<ExecutionStatus>([
+  'passed', 'failed', 'skipped', 'error', 'other', 'completed',
+]);
+
+export function deriveOutlineParentStatus(children: TestRunItem[]): ExecutionStatus {
+  if (!children.length || children.every((child) => child.executionStatus === 'not_executed')) {
+    return 'not_executed';
+  }
+  if (children.some((child) => child.executionStatus === 'in_progress')) return 'in_progress';
+  const hasUntouched = children.some((child) => child.executionStatus === 'not_executed');
+  if (hasUntouched) return 'in_progress';
+  const statuses = new Set(children.map((child) => child.executionStatus));
+  if (statuses.size === 1) {
+    const status = children[0].executionStatus;
+    return TERMINAL_OUTLINE_STATUSES.has(status) ? status : 'in_progress';
+  }
+  return 'completed';
+}
+
+export function countExecutableScenarios(testCases: Array<Pick<TestCase, 'content'>>): number {
+  return testCases.reduce((total, testCase) => {
+    const expanded = expandScenarioOutline(testCase.content ?? '');
+    return total + (expanded ? expanded.rows.length : 1);
+  }, 0);
+}
 
 // A workflow run is rarely listed the instant the dispatch returns, so the
 // correlation retries instead of giving up after one look.
@@ -172,43 +205,20 @@ function snapshotTestRunItem(item: TestRunItem): Record<string, any> {
     assignedTo: item.assignedTo ?? null,
     notes: item.notes ?? null,
     stepStatuses: item.stepStatuses ?? null,
-    outlineExecutionStatuses: item.outlineExecutionStatuses ?? null,
     snapshotStepsList: item.snapshotStepsList ?? null,
+    parentOutlineId: item.parentOutlineId ?? null,
+    outlineIdx: item.outlineIdx ?? null,
+    tcRefId: item.tcRefId ?? null,
   };
 }
 
-function isStepStatusRecord(value: unknown): value is { index: number; status: string; outlineRow?: number } {
+function isStepStatusRecord(value: unknown): value is { index: number; status: string } {
   if (!value || typeof value !== 'object') return false;
-  const candidate = value as { index?: unknown; status?: unknown; outlineRow?: unknown };
+  const candidate = value as { index?: unknown; status?: unknown };
   if (typeof candidate.index !== 'number' || !Number.isFinite(candidate.index)) return false;
   if (typeof candidate.status !== 'string') return false;
-  if (candidate.outlineRow !== undefined && (typeof candidate.outlineRow !== 'number' || !Number.isFinite(candidate.outlineRow))) {
-    return false;
-  }
   return true;
 }
-
-function isOutlineRowExecutionStatusRecord(
-  value: unknown,
-): value is { row: number; status: ExecutionStatus; name?: string } {
-  if (!value || typeof value !== 'object') return false;
-  const candidate = value as { row?: unknown; status?: unknown; name?: unknown };
-  if (typeof candidate.row !== 'number' || !Number.isFinite(candidate.row) || candidate.row < 0) return false;
-  if (typeof candidate.status !== 'string') return false;
-  if (candidate.name !== undefined && typeof candidate.name !== 'string') return false;
-  return true;
-}
-
-const EXECUTION_STATUS_VALUES = new Set<ExecutionStatus>([
-  'not_executed',
-  'in_progress',
-  'completed',
-  'passed',
-  'failed',
-  'skipped',
-  'error',
-  'other',
-]);
 
 /**
  * Fields on UpdateTestRunItemDto that carry a test result. These are owned by
@@ -218,118 +228,7 @@ const EXECUTION_STATUS_VALUES = new Set<ExecutionStatus>([
 const RESULT_FIELDS = [
   'executionStatus',
   'stepStatuses',
-  'outlineExecutionStatuses',
-  'applyToAllOutlineRows',
 ] as const satisfies readonly (keyof UpdateTestRunItemDto)[];
-
-/**
- * Derives the status for a single Examples row from the item's data.
- *  - First, consult `outlineExecutionStatuses` (set by the per-row dropdown).
- *  - Fall back to deriving from `stepStatuses` for that row (set by the
- *    per-step buttons) so the per-step flow also feeds the aggregate.
- *  - Default to `not_executed` when neither is present.
- */
-function deriveRowStatusFromItem(item: TestRunItem, rowIdx: number): ExecutionStatus {
-  const rowEntry = item.outlineExecutionStatuses?.find((e) => e.row === rowIdx);
-  if (rowEntry) return rowEntry.status;
-
-  if (item.stepStatuses) {
-    let parsed: Array<{ index: number; status: string; outlineRow?: number }> = [];
-    try {
-      parsed = JSON.parse(item.stepStatuses) as typeof parsed;
-    } catch {
-      parsed = [];
-    }
-    const rowStepEntries = parsed.filter((s) => s.outlineRow === rowIdx);
-    if (rowStepEntries.length > 0) {
-      const hasFailed = rowStepEntries.some((s) => s.status === 'failed');
-      if (hasFailed) return 'failed';
-      const allPassed = rowStepEntries.every((s) => s.status === 'passed');
-      if (allPassed) return 'passed';
-      const allSkipped = rowStepEntries.every((s) => s.status === 'skipped');
-      if (allSkipped) return 'skipped';
-      const allPassedOrSkipped = rowStepEntries.every(
-        (s) => s.status === 'passed' || s.status === 'skipped',
-      );
-      if (allPassedOrSkipped) return 'passed';
-      const hasAnyTouched = rowStepEntries.some((s) => s.status !== 'not_executed');
-      if (hasAnyTouched) return 'in_progress';
-    }
-  }
-  return item.executionStatus;
-}
-
-/**
- * Auto-computes the aggregate parent status of a Scenario Outline from its
- * per-row (sub-scenario) statuses:
- *  - all sub-scenarios are `not_executed`     → no change (returns null)
- *  - some are `not_executed`, some are not    → `in_progress`
- *  - all sub-scenarios executed, same status   → that status
- *  - all sub-scenarios executed, mixed status → `completed`
- */
-function computeAggregateOutlineStatus(
-  item: TestRunItem,
-  rowCount: number,
-): ExecutionStatus | null {
-  if (rowCount <= 1) return null;
-  const rowStatuses: ExecutionStatus[] = [];
-  for (let i = 0; i < rowCount; i++) {
-    rowStatuses.push(deriveRowStatusFromItem(item, i));
-  }
-  const nonNotExecuted = rowStatuses.filter((s) => s !== 'not_executed');
-  if (nonNotExecuted.length === 0) return null;
-  if (nonNotExecuted.length < rowStatuses.length) return 'in_progress';
-  const distinct = new Set(nonNotExecuted);
-  if (distinct.size === 1) return nonNotExecuted[0];
-  return 'completed';
-}
-
-/**
- * Validates and normalizes a (possibly partial) outlineExecutionStatuses
- * payload. Callers are not required to submit every row — the caller merges
- * the returned entries with whatever is already persisted, so a request can
- * target a single row (e.g. `[{ row: 1, status: 'passed' }]`) without
- * clobbering the others.
- */
-function normalizeOutlineExecutionStatuses(
-  input: unknown,
-): { row: number; status: ExecutionStatus; name?: string }[] | null {
-  if (input == null) return null;
-  if (!Array.isArray(input) || !input.every(isOutlineRowExecutionStatusRecord)) {
-    throw new BadRequestException('outlineExecutionStatuses must be an array of { row, status, name? } records');
-  }
-  const seen = new Map<number, { row: number; status: ExecutionStatus; name?: string }>();
-  for (const entry of input) {
-    if (!EXECUTION_STATUS_VALUES.has(entry.status as ExecutionStatus)) {
-      throw new BadRequestException(`outlineExecutionStatuses entry has invalid status: ${entry.status}`);
-    }
-    const normalized: { row: number; status: ExecutionStatus; name?: string } = {
-      row: entry.row,
-      status: entry.status as ExecutionStatus,
-    };
-    if (typeof entry.name === 'string') normalized.name = entry.name;
-    seen.set(entry.row, normalized);
-  }
-  return Array.from(seen.values()).sort((a, b) => a.row - b.row);
-}
-
-/**
- * Merges a partial set of outline row statuses into the item's existing
- * per-row statuses, keeping rows the caller did not mention untouched.
- */
-function mergeOutlineExecutionStatuses(
-  existing: { row: number; status: ExecutionStatus; name?: string }[] | null | undefined,
-  updates: { row: number; status: ExecutionStatus; name?: string }[],
-): { row: number; status: ExecutionStatus; name?: string }[] {
-  const merged = new Map<number, { row: number; status: ExecutionStatus; name?: string }>();
-  for (const entry of existing ?? []) merged.set(entry.row, entry);
-  for (const entry of updates) merged.set(entry.row, entry);
-  return Array.from(merged.values()).sort((a, b) => a.row - b.row);
-}
-
-function outlineRowCountFromContent(content: string): number {
-  return countExpandedScenarios(content);
-}
 
 @Injectable()
 export class TestRunsService {
@@ -450,6 +349,30 @@ export class TestRunsService {
     });
   }
 
+  private async saveExpandedItems(
+    testCases: TestCase[],
+    snapshotsByCaseId: Map<number, TestRunSnapshot>,
+    create: (data: any) => TestRunItem,
+    saveOne: (data: TestRunItem) => Promise<TestRunItem>,
+    saveMany: (data: TestRunItem[]) => Promise<TestRunItem[]>,
+    testRunId: number,
+    executionId: number,
+  ): Promise<TestRunItem[]> {
+    const saved: TestRunItem[] = [];
+    for (const testCase of testCases) {
+      const snapshot = snapshotsByCaseId.get(testCase.id);
+      if (!snapshot) throw new BadRequestException(`Snapshot was not created for test case #${testCase.id}`);
+      const blueprint = buildTestRunItemBlueprint(testRunId, executionId, testCase, snapshot);
+      const parent = await saveOne(create(blueprint.parent));
+      saved.push(parent);
+      if (blueprint.children.length) {
+        const children = blueprint.children.map((child) => create({ ...child, parentOutlineId: parent.id }));
+        saved.push(...await saveMany(children));
+      }
+    }
+    return saved;
+  }
+
   /**
    * Wipes an execution's results (statuses, notes, errors, jira refs) and its
    * artifact files/rows, keeping the snapshot content untouched. Used before a
@@ -470,7 +393,6 @@ export class TestRunsService {
     for (const item of items) {
       item.executionStatus = 'not_executed';
       item.stepStatuses = null;
-      item.outlineExecutionStatuses = null;
       item.notes = null;
       item.duration = null;
       item.errorLog = null;
@@ -700,9 +622,11 @@ export class TestRunsService {
     );
 
     for (const [taskIdx, task] of tasks.entries()) {
-      const item = run.items.find(
-        (i) => (i.snapshotTitle ?? i.testCase?.title ?? '').trim().toLowerCase() === task.itemTitle.toLowerCase(),
+      const candidates = run.items.filter(
+        (i) => i.tcRefId != null &&
+          (i.snapshotTitle ?? i.testCase?.title ?? '').trim().toLowerCase() === task.itemTitle.toLowerCase(),
       );
+      const item = candidates.length === 1 ? candidates[0] : undefined;
       if (!item) {
         this.logger.warn(
           `attachAllureArtifactsToRun run#${run.id} NO MATCH allure task[${taskIdx}] itemTitle="${task.itemTitle}"` +
@@ -866,15 +790,32 @@ export class TestRunsService {
       params.results.map((r, idx) => `[${idx}] tcId=${r.testCaseId ?? 'n/a'} title="${(r.title ?? '').trim()}" status=${r.status}`).join(' | '),
     );
 
+    const executableItems = run.items.filter((item) => item.tcRefId != null);
     const matched = new Set<number>();
     const unmatchedFromResults: string[] = [];
     for (const result of params.results) {
-      let item = result.testCaseId
-        ? run.items.find((entry) => entry.testCaseId === result.testCaseId)
-        : undefined;
+      let item: TestRunItem | undefined;
+      if (result.tcRefId) {
+        let tcRefId: string;
+        try {
+          tcRefId = normalizeTcRefId(result.tcRefId);
+        } catch (error) {
+          throw new BadRequestException(
+            error instanceof InvalidTestCaseReferenceError ? error.message : 'Invalid tcRefId',
+          );
+        }
+        item = executableItems.find((entry) => entry.tcRefId === tcRefId);
+      }
+      if (!item && result.testCaseId) {
+        const candidates = executableItems.filter((entry) => entry.testCaseId === result.testCaseId);
+        if (candidates.length === 1) item = candidates[0];
+      }
       if (!item && result.title) {
         const needle = result.title.trim().toLowerCase();
-        item = run.items.find((entry) => (entry.snapshotTitle ?? entry.testCase?.title ?? '').trim().toLowerCase() === needle);
+        const candidates = executableItems.filter(
+          (entry) => (entry.snapshotTitle ?? entry.testCase?.title ?? '').trim().toLowerCase() === needle,
+        );
+        if (candidates.length === 1) item = candidates[0];
       }
       if (!item) {
         if (result.title?.trim()) unmatchedFromResults.push(result.title.trim());
@@ -888,33 +829,28 @@ export class TestRunsService {
         `prepareAutomatedIngest run#${run.id} MATCHED result tcId=${result.testCaseId ?? 'n/a'} "${(result.title ?? '').trim()}" -> item#${item.id} (tc=${item.testCaseId ?? 'n/a'}) "${(item.snapshotTitle ?? item.testCase?.title ?? '').trim()}"`,
       );
       item.executionStatus = result.status;
-      const itemRowCount = countExpandedScenarios(extractRawContent(item.snapshotSteps));
-      if (itemRowCount > 1) {
-        item.outlineExecutionStatuses = Array.from({ length: itemRowCount }, (_, i) => ({
-          row: i,
-          status: result.status as ExecutionStatus,
-        }));
-      }
       item.duration = result.durationMs ?? item.duration;
       item.errorLog = result.errorLog ?? null;
       item.errorStack = result.errorStack ?? null;
       matched.add(item.id);
     }
 
-    const missingItems = run.items.filter((item) => !matched.has(item.id));
+    const missingItems = executableItems.filter((item) => !matched.has(item.id));
     for (const item of missingItems) {
       if (item.executionStatus === 'not_executed') {
         item.executionStatus = 'skipped';
-        const missingRowCount = countExpandedScenarios(extractRawContent(item.snapshotSteps));
-        if (missingRowCount > 1) {
-          item.outlineExecutionStatuses = Array.from({ length: missingRowCount }, (_, i) => ({
-            row: i,
-            status: 'skipped' as ExecutionStatus,
-          }));
-        }
       }
     }
-    await this.itemRepo.save(run.items);
+    await this.itemRepo.save(executableItems);
+
+    const outlineParents = run.items.filter(
+      (item) => item.parentOutlineId == null && item.tcRefId == null,
+    );
+    for (const parent of outlineParents) {
+      const children = executableItems.filter((item) => item.parentOutlineId === parent.id);
+      parent.executionStatus = deriveOutlineParentStatus(children);
+    }
+    if (outlineParents.length) await this.itemRepo.save(outlineParents);
 
     const allItems = await this.itemRepo.find({ where: { testRunExecutionId: execution.id } });
     const summary = this.computeExecutionSummary(allItems);
@@ -986,6 +922,10 @@ export class TestRunsService {
       .innerJoinAndSelect('item.testRun', 'testRun')
       .where('item.testCaseId = :testCaseId', { testCaseId })
       .andWhere('item.testRunExecutionId = testRun.currentExecutionId')
+      // A flattened Scenario Outline has a structural parent plus one child
+      // per Examples row. History is one entry per run, so select the parent
+      // (or normal item), never the resolved children.
+      .andWhere('item.parentOutlineId IS NULL')
       .orderBy('testRun.createdAt', 'DESC')
       .take(limit)
       .getMany();
@@ -1129,6 +1069,7 @@ export class TestRunsService {
         testRunId: savedRun.id,
         testRunExecutionId: execution.id,
         testCaseId: tc.id,
+        snapshotRefId: normalizeSourceRefId(tc.refId),
         snapshotTitle: tc.title,
         snapshotSteps: { rawContent: tc.content ?? '' },
         snapshotTags: (tc.tags ?? []).map((tag) => ({ id: tag.id, name: tag.name, color: tag.color })),
@@ -1142,26 +1083,15 @@ export class TestRunsService {
         .map((snapshot) => [snapshot.testCaseId as number, snapshot]),
     );
 
-    const items = testCases.map((tc) =>
-      this.itemRepo.create({
-        testRunId: savedRun.id,
-        testRunExecutionId: execution.id,
-        testCaseId: tc.id,
-        testRunSnapshotId: snapshotByTestCaseId.get(tc.id)?.id ?? null,
-        snapshotTitle: snapshotByTestCaseId.get(tc.id)?.snapshotTitle ?? tc.title,
-        snapshotSteps: snapshotByTestCaseId.get(tc.id)?.snapshotSteps ?? { rawContent: tc.content ?? '' },
-        snapshotStepsList: tc.content ? parseStepsWithTables(tc.content) : null,
-        snapshotTags:
-          snapshotByTestCaseId.get(tc.id)?.snapshotTags ??
-          (tc.tags ?? []).map((tag) => ({ id: tag.id, name: tag.name, color: tag.color })),
-        snapshotFolderId: snapshotByTestCaseId.get(tc.id)?.snapshotFolderId ?? tc.folderId ?? null,
-        executionStatus: 'not_executed',
-        outlineExecutionStatuses: null,
-        assignedTo: null,
-        notes: null,
-      }),
+    await this.saveExpandedItems(
+      testCases,
+      snapshotByTestCaseId,
+      (data) => this.itemRepo.create(data as Partial<TestRunItem>),
+      (data) => this.itemRepo.save(data),
+      (data) => this.itemRepo.save(data),
+      savedRun.id,
+      execution.id,
     );
-    await this.itemRepo.save(items);
 
     const result = await this.findOne(savedRun.id);
     this.auditLog?.log('TestRun', result.id, result.projectId, 'created', actor, {
@@ -1219,6 +1149,12 @@ export class TestRunsService {
     ]);
     if (!config) throw new NotFoundException(`Automation configuration for test run #${id} not found`);
     if (!suite) throw new NotFoundException(`Test suite #${run.testSuiteId} not found`);
+    const configuredTestCases = configuredCases.length
+      ? await this.testCaseRepo.find({
+          where: { id: In(configuredCases.map((item) => item.testCaseId)) },
+          select: ['id', 'content'],
+        })
+      : [];
 
     return {
       testRunId: id,
@@ -1234,6 +1170,7 @@ export class TestRunsService {
       commit: config.commit ?? null,
       testCaseIds: configuredCases.map((item) => item.testCaseId),
       testCaseCount: configuredCases.length,
+      executableScenarioCount: countExecutableScenarios(configuredTestCases),
       updatedAt: config.updatedAt,
     };
   }
@@ -1380,79 +1317,116 @@ export class TestRunsService {
     const execution = run.currentExecution ?? null;
     const before = snapshotTestRun(run);
 
-    const targetItems = mode === 'all'
-      ? run.items
-      : run.items.filter((item) => item.executionStatus === 'not_executed');
-
-    if (!targetItems.length) {
-      return run;
+    const itemsByCaseId = new Map<number, TestRunItem[]>();
+    for (const item of run.items) {
+      const group = itemsByCaseId.get(item.testCaseId) ?? [];
+      group.push(item);
+      itemsByCaseId.set(item.testCaseId, group);
     }
+    const testCaseIds = [...itemsByCaseId.entries()]
+      .filter(([, items]) => mode === 'all' || items.every((item) => item.executionStatus === 'not_executed'))
+      .map(([testCaseId]) => testCaseId);
 
-    const testCaseIds = [...new Set(targetItems.map((item) => item.testCaseId))];
+    if (!testCaseIds.length) return run;
+
     const testCases = await this.testCaseRepo.find({ where: { id: In(testCaseIds) }, relations: ['tags'] });
-    const testCaseById = new Map(testCases.map((tc) => [tc.id, tc]));
+    let syncedItemCount = 0;
 
-    const artifactItemIdsToDelete = mode === 'all' ? targetItems.map((item) => item.id) : [];
-    if (artifactItemIdsToDelete.length) {
-      const artifacts = await this.artifactRepo.find({ where: { testRunItemId: In(artifactItemIdsToDelete) } });
-      for (const artifact of artifacts) {
-        await this.storage.delete(artifact.storedName);
-      }
-      if (artifacts.length) {
-        await this.artifactRepo.remove(artifacts);
-      }
-    }
-
-    for (const item of targetItems) {
-      const tc = testCaseById.get(item.testCaseId);
-      if (!tc) continue;
-
+    for (const tc of testCases) {
+      const existingItems = itemsByCaseId.get(tc.id) ?? [];
       const snapshotPayload = {
+        snapshotRefId: normalizeSourceRefId(tc.refId),
         snapshotTitle: tc.title,
         snapshotSteps: { rawContent: tc.content ?? '' },
         snapshotTags: (tc.tags ?? []).map((tag) => ({ id: tag.id, name: tag.name, color: tag.color })),
         snapshotFolderId: tc.folderId ?? null,
       };
-
-      if (item.testRunSnapshotId) {
-        const snap = await this.snapshotRepo.findOne({ where: { id: item.testRunSnapshotId, testRunId: run.id } });
-        if (snap) {
-          Object.assign(snap, snapshotPayload);
-          await this.snapshotRepo.save(snap);
-        }
+      const existingSnapshotId = existingItems.find((item) => item.testRunSnapshotId)?.testRunSnapshotId ?? null;
+      let snapshot = existingSnapshotId
+        ? await this.snapshotRepo.findOne({ where: { id: existingSnapshotId, testRunId: run.id } })
+        : null;
+      if (snapshot) {
+        Object.assign(snapshot, snapshotPayload);
       } else {
-        const created = await this.snapshotRepo.save(this.snapshotRepo.create({
+        snapshot = this.snapshotRepo.create({
           testRunId: run.id,
-          testRunExecutionId: item.testRunExecutionId,
+          testRunExecutionId: execution?.id ?? existingItems[0]?.testRunExecutionId,
           testCaseId: tc.id,
           ...snapshotPayload,
-        }));
-        item.testRunSnapshotId = created.id;
+        });
+      }
+      snapshot = await this.snapshotRepo.save(snapshot);
+
+      const blueprint = buildTestRunItemBlueprint(
+        run.id,
+        execution?.id ?? existingItems[0]?.testRunExecutionId!,
+        tc,
+        snapshot,
+      );
+      const structuralFields = (source: any) => ({
+        testRunSnapshotId: snapshot.id,
+        snapshotTitle: source.snapshotTitle,
+        snapshotSteps: source.snapshotSteps,
+        snapshotStepsList: source.snapshotStepsList,
+        snapshotTags: source.snapshotTags,
+        snapshotFolderId: source.snapshotFolderId,
+        outlineIdx: source.outlineIdx ?? null,
+        tcRefId: source.tcRefId ?? null,
+      });
+      const resetResults = (item: TestRunItem) => {
+        if (mode !== 'all') return;
+        Object.assign(item, {
+          executionStatus: 'not_executed',
+          stepStatuses: null,
+          notes: null,
+          duration: null,
+          errorLog: null,
+          errorStack: null,
+          retryCount: 0,
+          attachments: null,
+          jiraTicketId: null,
+          jiraCommentId: null,
+          jiraPostedAt: null,
+        });
+      };
+
+      const outlineParent = blueprint.children.length > 0 || blueprint.parent.tcRefId == null;
+      let parent = outlineParent
+        ? existingItems.find((item) => item.parentOutlineId == null && item.tcRefId == null)
+        : existingItems.find((item) => item.tcRefId === blueprint.parent.tcRefId);
+      if (parent) {
+        Object.assign(parent, structuralFields(blueprint.parent), { parentOutlineId: null });
+        resetResults(parent);
+        parent = await this.itemRepo.save(parent);
+      } else {
+        parent = await this.itemRepo.save(this.itemRepo.create(blueprint.parent as Partial<TestRunItem>));
       }
 
-      item.snapshotTitle = snapshotPayload.snapshotTitle;
-      item.snapshotSteps = snapshotPayload.snapshotSteps;
-      item.snapshotStepsList = tc.content ? parseStepsWithTables(tc.content) : null;
-      item.snapshotTags = snapshotPayload.snapshotTags;
-      item.snapshotFolderId = snapshotPayload.snapshotFolderId;
-
-      if (mode === 'all') {
-        item.executionStatus = 'not_executed';
-        item.stepStatuses = null;
-        item.outlineExecutionStatuses = null;
-        item.notes = null;
-        item.duration = null;
-        item.errorLog = null;
-        item.errorStack = null;
-        item.retryCount = 0;
-        item.attachments = null;
-        item.jiraTicketId = null;
-        item.jiraCommentId = null;
-        item.jiraPostedAt = null;
+      const retainedIds = new Set<number>([parent.id]);
+      for (const childBlueprint of blueprint.children) {
+        let child = existingItems.find((item) => item.tcRefId === childBlueprint.tcRefId);
+        if (child) {
+          Object.assign(child, structuralFields(childBlueprint), { parentOutlineId: parent.id });
+          resetResults(child);
+          child = await this.itemRepo.save(child);
+        } else {
+          child = await this.itemRepo.save(this.itemRepo.create({
+            ...childBlueprint,
+            parentOutlineId: parent.id,
+          } as Partial<TestRunItem>));
+        }
+        retainedIds.add(child.id);
       }
+
+      const obsolete = existingItems
+        .filter((item) => !retainedIds.has(item.id))
+        .sort((a, b) => Number(b.parentOutlineId != null) - Number(a.parentOutlineId != null));
+      for (const item of obsolete) {
+        for (const artifact of item.artifacts ?? []) await this.storage.delete(artifact.storedName);
+        await this.itemRepo.remove(item);
+      }
+      syncedItemCount += retainedIds.size;
     }
-
-    await this.itemRepo.save(targetItems);
 
     if (mode === 'all' && execution) {
       execution.status = run.executionMode === 'manual' ? 'not_started' : 'created';
@@ -1472,7 +1446,7 @@ export class TestRunsService {
     this.auditLog?.log('TestRun', updated.id, updated.projectId, 'updated', actor, {
       action: 'sync_snapshots',
       mode,
-      syncedItemCount: targetItems.length,
+      syncedItemCount,
       before,
       after,
       changes: computeDiff(before, after),
@@ -1588,6 +1562,7 @@ export class TestRunsService {
           testRunId: runId,
           testRunExecutionId: execution.id,
           testCaseId: tc.id,
+          snapshotRefId: normalizeSourceRefId(tc.refId),
           snapshotTitle: tc.title,
           snapshotSteps: { rawContent: tc.content ?? '' },
           snapshotTags: (tc.tags ?? []).map((tag) => ({ id: tag.id, name: tag.name, color: tag.color })),
@@ -1601,24 +1576,15 @@ export class TestRunsService {
           .map((snapshot) => [snapshot.testCaseId as number, snapshot]),
       );
 
-      const items = testCases.map((tc) =>
-        em.create(TestRunItem, {
-          testRunId: runId,
-          testRunExecutionId: execution.id,
-          testCaseId: tc.id,
-          testRunSnapshotId: snapshotByCaseId.get(tc.id)?.id ?? null,
-          snapshotTitle: tc.title,
-          snapshotSteps: { rawContent: tc.content ?? '' },
-          snapshotStepsList: tc.content ? parseStepsWithTables(tc.content) : null,
-          snapshotTags: (tc.tags ?? []).map((tag) => ({ id: tag.id, name: tag.name, color: tag.color })),
-          snapshotFolderId: tc.folderId ?? null,
-          executionStatus: 'not_executed',
-          outlineExecutionStatuses: null,
-          assignedTo: null,
-          notes: null,
-        }),
+      await this.saveExpandedItems(
+        testCases,
+        snapshotByCaseId,
+        (data) => em.create(TestRunItem, data as Partial<TestRunItem>),
+        (data) => em.save(data),
+        (data) => em.save(data),
+        runId,
+        execution.id,
       );
-      if (items.length) await em.save(items);
 
       await em.update(TestRun, runId, {
         currentExecutionId: execution.id,
@@ -1740,16 +1706,31 @@ export class TestRunsService {
       ? []
       : await this.configuredTestCaseRepo.find({ where: { testRunId: run.id }, order: { testCaseId: 'ASC' } });
     const testCaseIds = execution
-      ? run.items.map((item) => item.testCaseId)
+      ? [...new Set(run.items.map((item) => item.testCaseId))]
       : configuredRows.map((item) => item.testCaseId);
     if (!testCaseIds.length) {
       throw new BadRequestException('At least one test case must be configured before dispatch');
     }
     const testCases = await this.testCaseRepo.find({ where: { id: In(testCaseIds) } });
     const testCaseById = new Map(testCases.map((testCase) => [testCase.id, testCase]));
-    const testCaseRefs = testCaseIds
-      .map((testCaseId) => testCaseById.get(testCaseId)?.refId?.trim())
-      .filter((ref): ref is string => Boolean(ref));
+    const testCaseRefs = execution
+      ? run.items.map((item) => item.tcRefId).filter((ref): ref is string => Boolean(ref))
+      : testCaseIds
+          .map((testCaseId) => testCaseById.get(testCaseId)?.refId?.trim())
+          .filter((ref): ref is string => Boolean(ref));
+    if (execution) {
+      const executableCount = run.items.filter(
+        (item) => !(item.parentOutlineId == null && /^\s*Scenario Outline\s*:/im.test(extractRawContent(item.snapshotSteps))),
+      ).length;
+      if (executableCount === 0) {
+        throw new BadRequestException('At least one executable scenario row is required before dispatch');
+      }
+      if (testCaseRefs.length !== executableCount) {
+        throw new BadRequestException('Every executable test-run item must have a canonical tcRefId before dispatch');
+      }
+    } else if (testCaseRefs.length !== testCaseIds.length) {
+      throw new BadRequestException('Every configured test case must have a reference ID before dispatch');
+    }
 
     return {
       suiteId: suite.id,
@@ -1820,64 +1801,82 @@ export class TestRunsService {
     ).map((item) => item.testCaseId);
     const testCases = await this.testCaseRepo.find({ where: { id: In(configuredIds) }, relations: ['tags'] });
     const testCaseById = new Map(testCases.map((testCase) => [testCase.id, testCase]));
-    const existingByCaseId = new Map(run.items.map((item) => [item.testCaseId, item]));
     const configuredSet = new Set(configuredIds);
     const removedItems = run.items.filter((item) => !configuredSet.has(item.testCaseId));
-
-    for (const item of removedItems) {
-      for (const artifact of item.artifacts ?? []) await this.storage.delete(artifact.storedName);
-    }
+    const obsoleteArtifactKeys: string[] = [];
 
     await this.dataSource.transaction(async (em) => {
-      for (const item of removedItems) {
+      for (const item of removedItems.sort((a, b) => Number(b.parentOutlineId != null) - Number(a.parentOutlineId != null))) {
+        obsoleteArtifactKeys.push(...(item.artifacts ?? []).map((artifact) => artifact.storedName));
         await em.delete(TestRunItem, { id: item.id });
-        if (item.testRunSnapshotId) await em.delete(TestRunSnapshot, { id: item.testRunSnapshotId });
       }
+      const removedSnapshotIds = new Set(removedItems.map((item) => item.testRunSnapshotId).filter((id): id is number => id != null));
+      for (const snapshotId of removedSnapshotIds) await em.delete(TestRunSnapshot, { id: snapshotId });
 
       for (const testCaseId of configuredIds) {
         const testCase = testCaseById.get(testCaseId);
         if (!testCase) continue;
+        const existingItems = run.items.filter((item) => item.testCaseId === testCaseId);
         const snapshotPayload = {
+          snapshotRefId: normalizeSourceRefId(testCase.refId),
           snapshotTitle: testCase.title,
           snapshotSteps: { rawContent: testCase.content ?? '' },
           snapshotTags: (testCase.tags ?? []).map((tag) => ({ id: tag.id, name: tag.name, color: tag.color })),
           snapshotFolderId: testCase.folderId ?? null,
         };
-        const existing = existingByCaseId.get(testCaseId);
-        let snapshotId = existing?.testRunSnapshotId ?? null;
-        if (snapshotId) {
-          await em.update(TestRunSnapshot, { id: snapshotId }, snapshotPayload);
+        const existingSnapshotId = existingItems.find((item) => item.testRunSnapshotId)?.testRunSnapshotId ?? null;
+        let snapshot: TestRunSnapshot;
+        if (existingSnapshotId) {
+          await em.update(TestRunSnapshot, { id: existingSnapshotId }, snapshotPayload);
+          snapshot = (await em.findOneBy(TestRunSnapshot, { id: existingSnapshotId }))!;
         } else {
-          const inserted = await em.save(em.create(TestRunSnapshot, {
+          snapshot = await em.save(em.create(TestRunSnapshot, {
             testRunId: run.id,
             testRunExecutionId: execution.id,
             testCaseId,
             ...snapshotPayload,
           }));
-          snapshotId = inserted.id;
         }
 
-        const itemPayload = {
-          testRunSnapshotId: snapshotId,
-          snapshotTitle: snapshotPayload.snapshotTitle,
-          snapshotSteps: snapshotPayload.snapshotSteps,
-          snapshotStepsList: testCase.content ? parseStepsWithTables(testCase.content) : null,
-          snapshotTags: snapshotPayload.snapshotTags,
-          snapshotFolderId: snapshotPayload.snapshotFolderId,
-        };
-        if (existing) {
-          await em.update(TestRunItem, { id: existing.id }, itemPayload);
+        const blueprint = buildTestRunItemBlueprint(run.id, execution.id, testCase, snapshot);
+        const outlineParent = blueprint.children.length > 0 || blueprint.parent.tcRefId == null;
+        let parent = outlineParent
+          ? existingItems.find((item) => item.parentOutlineId == null && item.tcRefId == null)
+          : existingItems.find((item) => item.tcRefId === blueprint.parent.tcRefId);
+        const structuralFields = (source: any) => ({
+          testRunSnapshotId: snapshot.id,
+          snapshotTitle: source.snapshotTitle,
+          snapshotSteps: source.snapshotSteps,
+          snapshotStepsList: source.snapshotStepsList,
+          snapshotTags: source.snapshotTags,
+          snapshotFolderId: source.snapshotFolderId,
+          outlineIdx: source.outlineIdx ?? null,
+          tcRefId: source.tcRefId ?? null,
+        });
+        if (parent) {
+          Object.assign(parent, structuralFields(blueprint.parent), { parentOutlineId: null });
+          parent = await em.save(parent);
         } else {
-          await em.save(em.create(TestRunItem, {
-            testRunId: run.id,
-            testRunExecutionId: execution.id,
-            testCaseId,
-            ...itemPayload,
-            executionStatus: 'not_executed',
-            assignedTo: null,
-            notes: null,
-            outlineExecutionStatuses: null,
-          }));
+          parent = await em.save(em.create(TestRunItem, blueprint.parent));
+        }
+
+        const retainedIds = new Set<number>([parent.id]);
+        for (const childBlueprint of blueprint.children) {
+          let child = existingItems.find((item) => item.tcRefId === childBlueprint.tcRefId);
+          if (child) {
+            Object.assign(child, structuralFields(childBlueprint), { parentOutlineId: parent.id });
+            child = await em.save(child);
+          } else {
+            child = await em.save(em.create(TestRunItem, { ...childBlueprint, parentOutlineId: parent.id }));
+          }
+          retainedIds.add(child.id);
+        }
+        const obsolete = existingItems
+          .filter((item) => !retainedIds.has(item.id))
+          .sort((a, b) => Number(b.parentOutlineId != null) - Number(a.parentOutlineId != null));
+        for (const item of obsolete) {
+          obsoleteArtifactKeys.push(...(item.artifacts ?? []).map((artifact) => artifact.storedName));
+          await em.delete(TestRunItem, { id: item.id });
         }
       }
 
@@ -1897,6 +1896,7 @@ export class TestRunsService {
         testSuiteWorkflowId: workflowId,
       });
     });
+    for (const storedName of obsoleteArtifactKeys) await this.storage.delete(storedName);
   }
 
   /** Label shown as the GitHub Actions run name, e.g. `Lan — Execution #2 (Run #56)`. */
@@ -2232,6 +2232,36 @@ export class TestRunsService {
     return result.item;
   }
 
+  async resolveExecutableItemByTcRefId(
+    testRunId: number,
+    executionId: number,
+    rawTcRefId: string,
+  ): Promise<TestRunItem> {
+    let tcRefId: string;
+    try {
+      tcRefId = normalizeTcRefId(rawTcRefId);
+    } catch (error) {
+      if (error instanceof InvalidTestCaseReferenceError) {
+        throw new BadRequestException(error.message);
+      }
+      throw error;
+    }
+    const item = await this.itemRepo.findOne({
+      where: {
+        testRunId,
+        testRunExecutionId: executionId,
+        tcRefId,
+      },
+      relations: ['artifacts', 'testCase', 'testCase.folder'],
+    });
+    if (!item) {
+      throw new NotFoundException(
+        `Executable item ${tcRefId} was not selected for test run #${testRunId}, execution #${executionId}`,
+      );
+    }
+    return item;
+  }
+
   async updateItemInRun(
     testRunId: number,
     itemId: number,
@@ -2289,100 +2319,30 @@ export class TestRunsService {
       }
     }
 
-    const rawContent = extractRawContent(item.snapshotSteps);
-    const outlineRowCount = outlineRowCountFromContent(rawContent);
-    const isOutline = outlineRowCount > 1;
-
-    let nextOutlineStatuses: { row: number; status: ExecutionStatus; name?: string }[] | null | undefined;
-    if (dto.outlineExecutionStatuses !== undefined) {
-      const providedOutlineStatuses = normalizeOutlineExecutionStatuses(dto.outlineExecutionStatuses);
-      nextOutlineStatuses =
-        providedOutlineStatuses === null
-          ? null
-          : mergeOutlineExecutionStatuses(item.outlineExecutionStatuses, providedOutlineStatuses);
-    }
-
-    const legacyExecutionStatus = item.executionStatus;
     const before = snapshotTestRunItem(item);
 
     if (dto.executionStatus !== undefined) {
       item.executionStatus = dto.executionStatus;
-      const hasStepUpdate = dto.stepStatuses !== undefined && dto.stepStatuses !== null;
-      const hasExplicitRowStatuses = dto.outlineExecutionStatuses !== undefined;
-      // Default applyToAllOutlineRows: only treat as "list-view apply to all"
-      // when no per-row / per-step payload accompanies the status change.
-      const applyToAll = dto.applyToAllOutlineRows ?? !hasStepUpdate;
-
-      if (isOutline && !hasExplicitRowStatuses && (applyToAll || hasStepUpdate)) {
-        const existingMap = new Map<number, ExecutionStatus>();
-        const existingNames = new Map<number, string>();
-        if (item.outlineExecutionStatuses) {
-          for (const e of item.outlineExecutionStatuses) {
-            existingMap.set(e.row, e.status);
-            if (typeof e.name === 'string') existingNames.set(e.row, e.name);
-          }
-        }
-        for (let i = 0; i < outlineRowCount; i++) {
-          if (!existingMap.has(i)) existingMap.set(i, legacyExecutionStatus);
-        }
-        if (applyToAll) {
-          for (let i = 0; i < outlineRowCount; i++) existingMap.set(i, dto.executionStatus!);
-        } else if (hasStepUpdate) {
-          const parsedSteps = Array.isArray(dto.stepStatuses)
-            ? (dto.stepStatuses as Array<{ outlineRow?: number }>)
-            : (() => {
-                try { return JSON.parse(dto.stepStatuses as string) as Array<{ outlineRow?: number }>; }
-                catch { return []; }
-              })();
-          const touchedRows = new Set<number>();
-          for (const s of parsedSteps) {
-            if (s && typeof s.outlineRow === 'number' && Number.isFinite(s.outlineRow)) {
-              touchedRows.add(s.outlineRow);
-            }
-          }
-          if (touchedRows.size > 0) {
-            for (const row of touchedRows) existingMap.set(row, dto.executionStatus!);
-          }
-        }
-        nextOutlineStatuses = Array.from(existingMap.entries())
-          .sort((a, b) => a[0] - b[0])
-          .map(([row, status]) => ({
-            row,
-            status,
-            ...(existingNames.has(row) ? { name: existingNames.get(row) } : {}),
-          }));
+      const isOutlineParent = item.parentOutlineId == null && /^\s*Scenario Outline\s*:/im.test(extractRawContent(item.snapshotSteps));
+      if (isOutlineParent) {
+        const children = await this.itemRepo.find({ where: { parentOutlineId: item.id } });
+        if (!children.length) throw new BadRequestException('An empty Scenario Outline parent cannot be executed');
+        for (const child of children) child.executionStatus = dto.executionStatus;
+        await this.itemRepo.save(children);
       }
-    }
-    if (nextOutlineStatuses !== undefined && nextOutlineStatuses !== null) {
-      item.outlineExecutionStatuses = nextOutlineStatuses;
-    }
-
-    // Auto-compute the parent (Scenario Outline) status from the sub-scenarios
-    // when the caller did not pin an explicit `executionStatus`. The user can
-    // still override manually by sending `executionStatus` in the payload.
-    // We consider both the per-row `outlineExecutionStatuses` and the per-step
-    // `stepStatuses` so a per-step click also updates the parent.
-    if (dto.executionStatus === undefined && outlineRowCount > 1) {
-      const rowStatuses: ExecutionStatus[] = [];
-      for (let i = 0; i < outlineRowCount; i++) {
-        rowStatuses.push(deriveRowStatusFromItem(item, i));
-      }
-      const aggregate = computeAggregateOutlineStatus(item, outlineRowCount);
-      this.logger.log(
-        `[auto-compute] item#${item.id} outlineRowCount=${outlineRowCount} rowStatuses=${JSON.stringify(rowStatuses)} -> aggregate=${aggregate ?? 'no-change'} previous=${legacyExecutionStatus}`,
-      );
-      if (aggregate) {
-        item.executionStatus = aggregate;
-      }
-    } else {
-      this.logger.log(
-        `[auto-compute] SKIP item#${item.id} dto.executionStatus=${dto.executionStatus ?? 'undefined'} outlineRowCount=${outlineRowCount}`,
-      );
     }
 
     if (dto.assignedTo !== undefined) item.assignedTo = dto.assignedTo;
     if (dto.notes !== undefined) item.notes = dto.notes;
-    const saved = await this.itemRepo.save(item);
+    let saved = await this.itemRepo.save(item);
+    if (saved.parentOutlineId != null) {
+      const siblings = await this.itemRepo.find({ where: { parentOutlineId: saved.parentOutlineId } });
+      const parent = await this.itemRepo.findOne({ where: { id: saved.parentOutlineId } });
+      if (parent) {
+        parent.executionStatus = deriveOutlineParentStatus(siblings);
+        await this.itemRepo.save(parent);
+      }
+    }
 
     const run = await this.runRepo.findOne({ where: { id: saved.testRunId } });
     const execution = saved.testRunExecutionId
@@ -2431,31 +2391,20 @@ export class TestRunsService {
     const byExecutionStatus: Record<string, number> = {};
     let total = 0;
     for (const item of items) {
-      const expanded = countExpandedScenarios(extractRawContent(item.snapshotSteps));
-      const contribution = expanded > 0 ? expanded : 1;
-      total += contribution;
-      if (expanded > 1) {
-        // Scenario Outline: each Examples row is its own scenario. Derive the
-        // row status from `outlineExecutionStatuses` first, then fall back to
-        // the per-step `stepStatuses` for that row, then to the parent
-        // `executionStatus` (list-view legacy fallback).
-        for (let i = 0; i < expanded; i++) {
-          const status = deriveRowStatusFromItem(item, i);
-          byExecutionStatus[status] = (byExecutionStatus[status] ?? 0) + 1;
-        }
-      } else {
-        byExecutionStatus[item.executionStatus] =
-          (byExecutionStatus[item.executionStatus] ?? 0) + contribution;
-      }
+      const isOutlineParent = item.parentOutlineId == null && /^\s*Scenario Outline\s*:/im.test(extractRawContent(item.snapshotSteps));
+      if (isOutlineParent) continue;
+      total += 1;
+      byExecutionStatus[item.executionStatus] = (byExecutionStatus[item.executionStatus] ?? 0) + 1;
     }
     const executed = total - (byExecutionStatus.not_executed ?? 0);
     return { total, executed, byExecutionStatus };
   }
 
   private deriveManualRunStatus(items: TestRunItem[]): TestRun['status'] {
-    if (!items.length) return 'not_started';
-    const notExecutedCount = items.filter((entry) => entry.executionStatus === 'not_executed').length;
-    if (notExecutedCount === items.length) return 'not_started';
+    const leaves = items.filter((item) => !(item.parentOutlineId == null && /^\s*Scenario Outline\s*:/im.test(extractRawContent(item.snapshotSteps))));
+    if (!leaves.length) return 'not_started';
+    const notExecutedCount = leaves.filter((entry) => entry.executionStatus === 'not_executed').length;
+    if (notExecutedCount === leaves.length) return 'not_started';
     if (notExecutedCount === 0) return 'completed';
     return 'in_progress';
   }
@@ -2751,7 +2700,7 @@ export class TestRunsService {
     }
     
     // Check if test cases exist and belong to the same project
-    const testCases = await this.testCaseRepo.findByIds(testCaseIds);
+    const testCases = await this.testCaseRepo.find({ where: { id: In(testCaseIds) }, relations: ['tags'] });
     const validIds = new Set(testCases.map((tc) => tc.id));
     const invalid = testCaseIds.filter((id) => !validIds.has(id));
     if (invalid.length) {
@@ -2771,22 +2720,31 @@ export class TestRunsService {
       return run.items; // All test cases are already in the run
     }
 
-    const newItems = newTestCases.map((tc) =>
-      this.itemRepo.create({
-        testRunId: run.id,
-        testRunExecutionId: execution?.id,
-        testCaseId: tc.id,
-        executionStatus: 'not_executed',
-        assignedTo: null,
-        notes: null,
-        outlineExecutionStatuses: null,
-      }),
+    if (!execution) throw new BadRequestException('Test run has no execution to receive items');
+    const snapshots = await this.snapshotRepo.save(newTestCases.map((tc) => this.snapshotRepo.create({
+      testRunId: run.id,
+      testRunExecutionId: execution.id,
+      testCaseId: tc.id,
+      snapshotRefId: normalizeSourceRefId(tc.refId),
+      snapshotTitle: tc.title,
+      snapshotSteps: { rawContent: tc.content ?? '' },
+      snapshotTags: (tc.tags ?? []).map((tag) => ({ id: tag.id, name: tag.name, color: tag.color })),
+      snapshotFolderId: tc.folderId ?? null,
+    })));
+    const snapshotsByCaseId = new Map(
+      snapshots.filter((snapshot) => snapshot.testCaseId != null).map((snapshot) => [snapshot.testCaseId!, snapshot]),
     );
-    const savedItems = await this.itemRepo.save(newItems);
-    if (execution) {
-      const executionItems = await this.itemRepo.find({ where: { testRunExecutionId: execution.id } });
-      await this.reconcileManualExecutionState(run, execution, executionItems);
-    }
+    const savedItems = await this.saveExpandedItems(
+      newTestCases,
+      snapshotsByCaseId,
+      (data) => this.itemRepo.create(data as Partial<TestRunItem>),
+      (data) => this.itemRepo.save(data),
+      (data) => this.itemRepo.save(data),
+      run.id,
+      execution.id,
+    );
+    const executionItems = await this.itemRepo.find({ where: { testRunExecutionId: execution.id } });
+    await this.reconcileManualExecutionState(run, execution, executionItems);
     
     // Log audit
     const addedIds = newTestCases.map(tc => tc.id);
@@ -2813,6 +2771,13 @@ export class TestRunsService {
 
     if (item.testRun.executionMode === 'automated') {
       throw new BadRequestException('Automated execution history cannot be changed; edit the next-execution configuration instead');
+    }
+    const isOutlineParent = item.parentOutlineId == null
+      && /^\s*Scenario Outline\s*:/im.test(extractRawContent(item.snapshotSteps));
+    if (isOutlineParent || item.parentOutlineId != null) {
+      throw new BadRequestException(
+        'Scenario Outline parents and rows cannot be removed individually from a manual execution',
+      );
     }
 
     const { testRunId, testCaseId } = item;

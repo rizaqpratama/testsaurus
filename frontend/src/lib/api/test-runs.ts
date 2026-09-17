@@ -9,7 +9,6 @@ import type {
   StepStatus,
   ApiResponse,
   PaginatedResponse,
-  OutlineRowExecutionStatus,
   TestRunAutomationConfiguration,
   UpdateTestRunAutomationConfigurationPayload,
   BranchSummary,
@@ -107,8 +106,6 @@ export const testRunsApi = {
       assignedTo?: string;
       notes?: string;
       stepStatuses?: StepStatus[];
-      outlineExecutionStatuses?: OutlineRowExecutionStatus[];
-      applyToAllOutlineRows?: boolean;
     },
   ) =>
     api.patch<

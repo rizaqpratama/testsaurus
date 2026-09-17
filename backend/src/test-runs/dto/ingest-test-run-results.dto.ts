@@ -3,6 +3,11 @@ import { Type } from 'class-transformer';
 
 export class IngestTestResultDto {
   @IsOptional()
+  @IsString()
+  @IsNotEmpty()
+  tcRefId?: string;
+
+  @IsOptional()
   @Type(() => Number)
   @IsInt()
   testCaseId?: number;

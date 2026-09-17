@@ -179,14 +179,6 @@ export interface SnapshotStep {
 export interface StepStatus {
   index: number;
   status: StepExecutionStatus;
-  outlineRow?: number;
-}
-
-export interface OutlineRowExecutionStatus {
-  row: number;
-  status: ExecutionStatus;
-  /** Sub-scenario title with placeholders substituted from the Examples table. */
-  name?: string;
 }
 
 export interface TestRunArtifact {
@@ -250,6 +242,7 @@ export interface TestRunAutomationConfiguration {
   commit: string | null;
   testCaseIds: number[];
   testCaseCount: number;
+  executableScenarioCount: number;
   updatedAt: string | Date;
 }
 
@@ -267,6 +260,9 @@ export interface TestRunItem {
   id: number;
   testRunId: number;
   testRunExecutionId?: number;
+  parentOutlineId: number | null;
+  outlineIdx: number | null;
+  tcRefId: string | null;
   testCaseId: number;
   testRunSnapshotId?: number | null;
   snapshotTitle?: string | null;
@@ -278,7 +274,6 @@ export interface TestRunItem {
   assignedTo: string | null;
   notes: string | null;
   stepStatuses: string | null;
-  outlineExecutionStatuses: OutlineRowExecutionStatus[] | null;
   jiraTicketId: string | null;
   jiraCommentId: string | null;
   jiraPostedAt: string | null;

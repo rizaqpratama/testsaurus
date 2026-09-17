@@ -224,6 +224,12 @@ function extractSnapshotContent(snapshotSteps: unknown): string {
   return '';
 }
 
+function isOutlineParentItem(item: TestRunItem): boolean {
+  return item.parentOutlineId == null
+    && item.outlineIdx == null
+    && /^\s*Scenario Outline\s*:/im.test(extractSnapshotContent(item.snapshotSteps));
+}
+
 function deriveManualRunStatusFromItems(items: TestRunItem[]): TestRunStatus {
   if (!items.length) return 'not_started';
   const notExecutedCount = items.filter((item) => item.executionStatus === 'not_executed').length;
@@ -585,13 +591,6 @@ export function ItemRow({ runId, item, onUpdate, onDelete, embeddedMap, defaultE
   const [expandedOutlineRows, setExpandedOutlineRows] = useState<Set<number>>(new Set());
 
   const stepStatuses = parseStepStatuses(item.stepStatuses);
-  const outlineExecutionStatuses: { row: number; status: ExecutionStatus }[] = useMemo(() => {
-    if (!Array.isArray(item.outlineExecutionStatuses)) return [];
-    return item.outlineExecutionStatuses
-      .filter((e) => e && typeof e.row === 'number' && typeof e.status === 'string')
-      .map((e) => ({ row: e.row, status: e.status as ExecutionStatus }));
-  }, [item.outlineExecutionStatuses]);
-
   const expandedOutlineRowsData: ExpandedStep[][] = useMemo(() => {
     if (!compiledOutline) return [];
     return compiledOutline.map((row) => expandEmbeddedCalls(parseStepsWithTables(row.steps.join('\n')), embeddedMap));
@@ -600,31 +599,20 @@ export function ItemRow({ runId, item, onUpdate, onDelete, embeddedMap, defaultE
   const totalSteps = compiledOutline ? outlineStepCountPerRow * compiledOutline.length : allStepCount;
 
   const getRowStepStatuses = (rowIdx: number): StepStatus[] => {
-    if (!compiledOutline) return stepStatuses.filter((s) => s.outlineRow === undefined);
-    return stepStatuses.filter((s) => s.outlineRow === rowIdx);
+    void rowIdx;
+    return stepStatuses;
   };
   const getRowOverallStatus = (rowIdx: number): ExecutionStatus => {
-    if (!compiledOutline) return item.executionStatus;
-    // Source of truth: per-row outlineExecutionStatuses when present.
-    const explicit = outlineExecutionStatuses.find((e) => e.row === rowIdx);
-    if (explicit) return explicit.status;
-    // Fall back to deriving from per-row step statuses if the user has been
-    // recording individual step results for this row.
-    const rowStepEntries = getRowStepStatuses(rowIdx);
-    if (rowStepEntries.length > 0) {
-      const rowSteps = expandedOutlineRowsData[rowIdx] ?? [];
-      return deriveOverallStatus(rowStepEntries, bgSteps.length + rowSteps.length);
-    }
-    // Last resort: item-level executionStatus (list-view fallback).
+    void rowIdx;
     return item.executionStatus;
   };
   const getRowDoneCount = (rowIdx: number): number => {
     if (!compiledOutline) {
-      return stepStatuses.filter((s) => s.outlineRow === undefined && s.status !== 'not_executed').length;
+      return stepStatuses.filter((s) => s.status !== 'not_executed').length;
     }
     const rowStatus = getRowOverallStatus(rowIdx);
     if (rowStatus === 'not_executed') return 0;
-    const stepDone = stepStatuses.filter((s) => s.outlineRow === rowIdx && s.status !== 'not_executed').length;
+    const stepDone = stepStatuses.filter((s) => s.status !== 'not_executed').length;
     return Math.max(stepDone, 1);
   };
   const toggleOutlineRow = (rowIdx: number) => {
@@ -644,27 +632,21 @@ export function ItemRow({ runId, item, onUpdate, onDelete, embeddedMap, defaultE
 
   const doneCount = compiledOutline
     ? compiledOutline.filter((_, i) => getRowOverallStatus(i) !== 'not_executed').length
-    : stepStatuses.filter((s) => s.outlineRow === undefined && s.status !== 'not_executed').length;
+    : stepStatuses.filter((s) => s.status !== 'not_executed').length;
 
-  const getStepStatus = (index: number, outlineRow?: number): StepExecutionStatus => {
-    const entry = outlineRow !== undefined
-      ? stepStatuses.find((s) => s.index === index && s.outlineRow === outlineRow)
-      : stepStatuses.find((s) => s.index === index && s.outlineRow === undefined);
+  const getStepStatus = (index: number): StepExecutionStatus => {
+    const entry = stepStatuses.find((s) => s.index === index);
     return entry?.status ?? 'not_executed';
   };
 
-  const handleStepStatus = async (index: number, clicked: StepExecutionStatus, outlineRow?: number) => {
+  const handleStepStatus = async (index: number, clicked: StepExecutionStatus) => {
     if (resultsLocked) return;
-    const current = getStepStatus(index, outlineRow);
+    const current = getStepStatus(index);
     const newStatus: StepExecutionStatus = current === clicked ? 'not_executed' : clicked;
 
-    const updated: StepStatus[] = stepStatuses.filter(
-      outlineRow !== undefined
-        ? (s) => !(s.index === index && s.outlineRow === outlineRow)
-        : (s) => !(s.index === index && s.outlineRow === undefined),
-    );
+    const updated: StepStatus[] = stepStatuses.filter((s) => s.index !== index);
     if (newStatus !== 'not_executed') {
-      updated.push(outlineRow !== undefined ? { index, status: newStatus, outlineRow } : { index, status: newStatus });
+      updated.push({ index, status: newStatus });
     }
 
     try {
@@ -686,39 +668,11 @@ export function ItemRow({ runId, item, onUpdate, onDelete, embeddedMap, defaultE
 
   const handleRowStatusChange = async (rowIdx: number, status: ExecutionStatus) => {
     if (resultsLocked || !compiledOutline) return;
-    const rowCount = compiledOutline.length;
-    const map = new Map<number, ExecutionStatus>();
-    for (const entry of outlineExecutionStatuses) map.set(entry.row, entry.status);
-    for (let i = 0; i < rowCount; i++) {
-      if (!map.has(i)) map.set(i, item.executionStatus);
-    }
-    map.set(rowIdx, status);
-    const nextOutlineStatuses = Array.from(map.entries())
-      .sort((a, b) => a[0] - b[0])
-      .map(([row, s]) => {
-        const entry: { row: number; status: ExecutionStatus; name?: string } = { row, status: s };
-        const title = compiledOutline[row]?.title;
-        if (title) entry.name = title;
-        return entry;
-      });
-
+    void rowIdx;
     const prevItem = item.executionStatus;
-    const prevRowStatuses = item.outlineExecutionStatuses ?? null;
-    onUpdate(item.id, {
-      itemPatch: {
-        outlineExecutionStatuses: nextOutlineStatuses,
-      },
-    });
+    onUpdate(item.id, { itemPatch: { executionStatus: status } });
     try {
-      // Send only `outlineExecutionStatuses` and let the backend auto-compute
-      // the parent (executionStatus) from the per-row statuses:
-      //   - all not_executed                          → no change
-      //   - some touched, some not                    → in_progress
-      //   - all touched, all same status              → that status
-      //   - all touched, mixed (e.g. passed + failed) → completed
-      const res = await testRunsApi.updateItem(runId, item.id, {
-        outlineExecutionStatuses: nextOutlineStatuses,
-      });
+      const res = await testRunsApi.updateItem(runId, item.id, { executionStatus: status });
       onUpdate(item.id, {
         itemPatch: res.data.item,
         runPatch: {
@@ -730,36 +684,16 @@ export function ItemRow({ runId, item, onUpdate, onDelete, embeddedMap, defaultE
         execution: res.data.execution,
       });
     } catch {
-      onUpdate(item.id, {
-        itemPatch: { executionStatus: prevItem, outlineExecutionStatuses: prevRowStatuses },
-      });
+      onUpdate(item.id, { itemPatch: { executionStatus: prevItem } });
     }
   };
 
 const handleStatusChange = async (status: ExecutionStatus) => {
     if (resultsLocked) return;
     const prevStatus = item.executionStatus;
-    const isOutline = !!compiledOutline && compiledOutline.length > 1;
-    // Aggregate-only statuses (In progress, Completed) are reserved for the
-    // Scenario Outline parent. Don't propagate them to sub-scenarios.
-    const isAggregate = AGGREGATE_STATUSES.has(status);
-    const nextOutlineStatuses = isOutline && !isAggregate
-      ? (compiledOutline ?? []).map((_, i) => ({ row: i, status }))
-      : null;
-
-    onUpdate(item.id, {
-      itemPatch: {
-        executionStatus: status,
-        ...(nextOutlineStatuses ? { outlineExecutionStatuses: nextOutlineStatuses } : {}),
-      },
-    });
+    onUpdate(item.id, { itemPatch: { executionStatus: status } });
     try {
-      const res = await testRunsApi.updateItem(runId, item.id, {
-        executionStatus: status,
-        ...(nextOutlineStatuses
-          ? { applyToAllOutlineRows: true, outlineExecutionStatuses: nextOutlineStatuses }
-          : {}),
-      });
+      const res = await testRunsApi.updateItem(runId, item.id, { executionStatus: status });
       onUpdate(item.id, {
         itemPatch: res.data.item,
         runPatch: {
@@ -860,10 +794,10 @@ const handleStatusChange = async (status: ExecutionStatus) => {
   const statusOpt = EXEC_OPTIONS.find((o) => o.value === item.executionStatus) ?? EXEC_OPTIONS[0];
   const itemArtifacts = item.artifacts.filter((a) => a.stepIndex === null || a.stepIndex === undefined);
 
-  const renderSteps = (steps: ExpandedStep[], indexOffset: number, isBackground: boolean, outlineRow?: number) => {
+  const renderSteps = (steps: ExpandedStep[], indexOffset: number, isBackground: boolean) => {
     return steps.map((step, i) => {
       const globalIdx = indexOffset + i;
-      const status = getStepStatus(globalIdx, outlineRow);
+      const status = getStepStatus(globalIdx);
       const stepArtifacts = item.artifacts.filter((a) => a.stepIndex === globalIdx);
 
       return (
@@ -891,7 +825,7 @@ const handleStatusChange = async (status: ExecutionStatus) => {
                   <button
                     key={btn.value}
                     type="button"
-                    onClick={() => handleStepStatus(globalIdx, btn.value, outlineRow)}
+                    onClick={() => handleStepStatus(globalIdx, btn.value)}
                     disabled={resultsLocked}
                     title={resultsLocked ? LOCKED_RESULT_HINT : btn.label}
                     className={`text-xs px-1.5 py-0.5 rounded border transition-colors ${status === btn.value ? btn.active : 'border-[var(--border)] text-[var(--muted-foreground)]'} ${resultsLocked ? 'opacity-50 cursor-default' : status === btn.value ? '' : 'hover:border-[var(--ring)]'}`}
@@ -1171,7 +1105,7 @@ const handleStatusChange = async (status: ExecutionStatus) => {
                                     Background
                                     <span className="font-normal text-[var(--thinking)]/70 ml-1">· from {bg.folderName}</span>
                                   </p>
-                                  {renderSteps(bgSteps, 0, true, rowIdx)}
+                                  {renderSteps(bgSteps, 0, true)}
                                 </div>
                               )}
                               {(expandedOutlineRowsData[rowIdx]?.length ?? 0) > 0 && (
@@ -1183,7 +1117,6 @@ const handleStatusChange = async (status: ExecutionStatus) => {
                                     expandedOutlineRowsData[rowIdx] ?? [],
                                     bgSteps.length,
                                     false,
-                                    rowIdx,
                                   )}
                                 </div>
                               )}
@@ -1637,14 +1570,15 @@ export default function TestRunDetail({ run: initialRun }: { run: TestRun }) {
 
   // Assignees actually present on this run — filtering by a project member who
   // owns nothing here would only ever return an empty list.
+  const executableItems = run.items.filter((item) => !isOutlineParentItem(item));
   const assigneesInRun = Array.from(
-    new Set(run.items.map((i) => i.assignedTo).filter((a): a is string => !!a && a.trim() !== '')),
+    new Set(executableItems.map((i) => i.assignedTo).filter((a): a is string => !!a && a.trim() !== '')),
   ).sort((a, b) => a.localeCompare(b));
 
   const search = searchFilter.trim().toLowerCase();
   const filtersActive = statusFilter.size > 0 || search !== '' || assigneeFilter !== '';
   const filteredItems = filtersActive
-    ? run.items.filter((item) => {
+    ? executableItems.filter((item) => {
         if (statusFilter.size > 0) {
           const statuses = itemStatusSet(item);
           if (!Array.from(statusFilter).some((s) => statuses.has(s))) return false;
@@ -1655,12 +1589,12 @@ export default function TestRunDetail({ run: initialRun }: { run: TestRun }) {
         }
         if (search) {
           const title = (item.snapshotTitle || item.testCase?.title || '').toLowerCase();
-          const refId = (item.testCase?.refId ?? '').toLowerCase();
+          const refId = (item.tcRefId ?? item.testCase?.refId ?? '').toLowerCase();
           if (!title.includes(search) && !refId.includes(search)) return false;
         }
         return true;
       })
-    : run.items;
+    : executableItems;
 
   const byFolder = filteredItems.reduce(
     (acc, item) => {
@@ -1676,7 +1610,7 @@ export default function TestRunDetail({ run: initialRun }: { run: TestRun }) {
   // Count each Examples row of a Scenario Outline as its own scenario, so a
   // run with an outline (2 sub-scenarios) + 1 plain scenario reports `total`
   // and `executed` as 3, not 2.
-  const { total, executed, counts } = summarizeItemsExpanded(run.items);
+  const { total, executed, counts } = summarizeItemsExpanded(executableItems);
   const integrationProvider = getTestRunIntegrationProvider(run);
 
   return (
@@ -1860,7 +1794,7 @@ export default function TestRunDetail({ run: initialRun }: { run: TestRun }) {
           {filtersActive && (
             <>
               <span className="text-xs text-[var(--muted-foreground)]" data-testid="filter-result-count">
-                {filteredItems.length} of {run.items.length} test cases
+                {filteredItems.length} of {executableItems.length} test cases
               </span>
               <Button type="button" size="xs" variant="outline" onClick={clearFilters} data-testid="clear-filters-btn">
                 Clear filters

@@ -4741,6 +4741,15 @@ components:
           type: number
         testRun:
           $ref: '#/components/schemas/TestRun'
+        parentOutlineId:
+          type: number
+          nullable: true
+        outlineIdx:
+          type: number
+          nullable: true
+        tcRefId:
+          type: string
+          nullable: true
         testCaseId:
           type: number
           nullable: true
@@ -4749,6 +4758,9 @@ components:
           type: object
           allOf:
             - $ref: '#/components/schemas/TestCase'
+        snapshotRefId:
+          type: string
+          nullable: true
         snapshotTitle:
           type: string
         snapshotSteps:
@@ -4767,6 +4779,7 @@ components:
         - testRun
         - testCaseId
         - testCase
+        - snapshotRefId
         - snapshotTitle
         - snapshotSteps
         - snapshotTags
@@ -4861,11 +4874,6 @@ components:
         stepStatuses:
           type: string
           nullable: true
-        outlineExecutionStatuses:
-          nullable: true
-          type: array
-          items:
-            type: object
         jiraTicketId:
           type: string
           nullable: true
@@ -4903,6 +4911,9 @@ components:
         - id
         - testRunId
         - testRun
+        - parentOutlineId
+        - outlineIdx
+        - tcRefId
         - testCaseId
         - testCase
         - testRunSnapshotId
@@ -4916,7 +4927,6 @@ components:
         - assignedTo
         - notes
         - stepStatuses
-        - outlineExecutionStatuses
         - jiraTicketId
         - jiraCommentId
         - jiraPostedAt
@@ -4987,6 +4997,8 @@ components:
     IngestTestResultDto:
       type: object
       properties:
+        tcRefId:
+          type: string
         testCaseId:
           type: number
         title:
@@ -5036,31 +5048,6 @@ components:
           type: string
       required:
         - runId
-    OutlineRowExecutionStatusDto:
-      type: object
-      properties:
-        row:
-          type: number
-          minimum: 0
-          description: 0-based outline Examples row index
-          example: 0
-        status:
-          enum:
-            - not_executed
-            - in_progress
-            - completed
-            - passed
-            - failed
-            - skipped
-            - error
-            - other
-          type: string
-          description: Execution status for this outline row
-          example: passed
-        name:
-          type: string
-          description: Sub-scenario title with placeholders substituted from the Examples table (e.g. "feed apple"). Optional — populated by the client when known.
-          example: feed apple
     UpdateTestRunItemDto:
       type: object
       properties:
@@ -5075,24 +5062,8 @@ components:
             - error
             - other
           type: string
-          description: 'Overall execution status for this test run item. For Scenario Outline test cases, see `outlineExecutionStatuses` and `applyToAllOutlineRows` to control per-row updates. If omitted, the parent status of a Scenario Outline is auto-computed from its sub-scenarios: `in_progress` when some sub-scenarios have moved past `not_executed`, `completed` when all sub-scenarios are executed and have mixed statuses, or the single shared status when all sub-scenarios agree.'
+          description: Overall execution status. Updating an outline child recalculates its parent; updating an outline parent applies the status to all existing children.
           example: failed
-        applyToAllOutlineRows:
-          type: boolean
-          description: When true and the test case is a Scenario Outline, `executionStatus` is also applied to every Examples row. Set false for per-row / per-step updates so the status only touches the rows that have step entries. Defaults to true when no per-row or per-step payload is present.
-          example: true
-        outlineExecutionStatuses:
-          description: Per-outline-row execution statuses. Use this to update individual Examples rows inside a Scenario Outline without affecting the others.
-          example:
-            - row: 0
-              status: passed
-            - row: 1
-              status: failed
-            - row: 2
-              status: skipped
-          type: array
-          items:
-            $ref: '#/components/schemas/OutlineRowExecutionStatusDto'
         assignedTo:
           type: string
           description: Name or email of the person responsible
@@ -5102,15 +5073,12 @@ components:
           description: Freeform execution notes or failure description
           example: Failed on the login step due to 500 error.
         stepStatuses:
-          description: Per-step execution statuses. Send as a JSON array of objects with `index` (0-based step position), `status`, and optional `outlineRow`.
+          description: Per-step execution statuses for this normal scenario or resolved outline child.
           example:
             - index: 0
               status: passed
             - index: 1
               status: failed
-            - index: 2
-              status: skipped
-              outlineRow: 0
           type: array
           items:
             type: object
