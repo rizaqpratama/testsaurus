@@ -119,6 +119,8 @@ class TestRunArtifact {
 | `GET` | `/test-runs/:id/automation-configuration` | `READ_TEST_RUNS` | Read editable settings and configured cases for the next automated execution |
 | `GET` | `/test-runs/:id/automation-configuration/branches` | `READ_TEST_RUNS` | List GitHub branch suggestions for a workflow; query: `workflowId` |
 | `PATCH` | `/test-runs/:id/automation-configuration` | `WRITE_TEST_RUNS` | Replace next-execution name, description, workflow, branch, commit, and case membership |
+| `POST` | `/test-runs/:runId/executions/:executionId/outline-items` | `WRITE_TEST_RUNS` | Include one immutable Scenario Outline Examples row in an untriggered automated execution; body: `{ rowRef: "REF#IDX" }` |
+| `DELETE` | `/test-runs/:runId/executions/:executionId/outline-items/:itemId` | `WRITE_TEST_RUNS` | Remove one outline child from an untriggered automated execution; the structural parent remains |
 | `DELETE` | `/test-runs/:id` | `DELETE_TEST_RUNS` | Delete run + all S3 artifacts |
 | `PATCH` | `/test-run-items/:id` | `EXECUTE_TEST_RUNS` | Update item status/notes/stepStatuses |
 | `POST` | `/test-run-items/:id/artifacts` | `EXECUTE_TEST_RUNS` | Upload a file attachment |
@@ -162,6 +164,12 @@ been triggered, its workflow/repository/branch/commit and case membership are ne
 Triggering a new build snapshots the current configuration into the new execution. Re-running a
 historical execution deliberately dispatches that execution's original snapshot, not today's
 next-execution configuration.
+
+An automated execution draft initially contains every valid Examples row. Its child items are the
+execution membership: removing a child deselects that row, and adding the same `REF#IDX` is
+idempotent. Parent items remain when empty and contribute zero to summaries. Dispatch resolves bare
+`REF` when all rows are selected, otherwise selected `REF#IDX` tokens, then freezes the execution
+membership before calling GitHub.
 
 Project backups include the next-execution configuration and the current execution snapshot. During
 restore, workflow identity is matched to the target project's default suite by workflow file, then by

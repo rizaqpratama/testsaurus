@@ -54,3 +54,11 @@ export function parseTcRefId(value: string): { refId: string; outlineIdx: number
     outlineIdx: Number(tcRefId.slice(separator + 1)),
   };
 }
+
+export function parseOutlineRowRef(value: string): { refId: string; outlineIdx: number } {
+  const parsed = parseTcRefId(value);
+  if (parsed.outlineIdx == null) {
+    throw new InvalidTestCaseReferenceError('Outline row reference must use REF#IDX');
+  }
+  return { refId: parsed.refId, outlineIdx: parsed.outlineIdx };
+}

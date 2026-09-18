@@ -61,13 +61,16 @@ with body:
     "testsaurusRunName": "Nightly regression — Execution #2 (Run #55)",
     "testsaurusProjectId": "5",
     "testsaurusSuiteId": "9",
-    "testsaurusTestCases": "POC-3,POC-12,POC-13"
+    "testsaurusTestCases": "POC-3#1,POC-12,POC-13#0"
   }
 }
 ```
 
-`testsaurusTestCases` is the comma-joined `refId` of every test case in the run; cases with a blank
-`refId` are omitted. `testsaurusRunName` is a display label — feed it to the workflow's `run-name:` so
+`testsaurusTestCases` is the comma-joined selected reference token list. A regular case uses bare
+`REF`; a partial Scenario Outline uses `REF#IDX`; and an outline with every row selected collapses
+to bare `REF`. Cases with a blank `refId` are omitted. The workflow should derive its marker from
+the REF part while retaining the complete token list for row-aware reporting. `testsaurusRunName` is
+a display label — feed it to the workflow's `run-name:` so
 the Actions list shows which test run and execution each build came from:
 
 ```yaml

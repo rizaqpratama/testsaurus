@@ -53,7 +53,7 @@ jobs:
       - name: Install dependencies
         run: pip install -r requirements.txt
 
-      # Testsaurus sends the refIds of the cases in the run. Translate them into
+      # Testsaurus sends selected REF/REF#IDX tokens. Translate their REF parts into
       # whatever selector this repo uses — a pytest-bdd tag expression here.
       # An empty value means "run everything in the suite".
       - name: Build test selector
@@ -63,8 +63,8 @@ jobs:
           if [ -z "$refs" ]; then
             echo "args=" >> "$GITHUB_OUTPUT"
           else
-            # POC-3,POC-12  ->  -m "POC_3 or POC_12"
-            expr=$(echo "$refs" | tr ',' '\n' | sed 's/-/_/g' | paste -sd '|' - | sed 's/|/ or /g')
+            # POC-3#1,POC-12 -> -m "POC_3 or POC_12"
+            expr=$(echo "$refs" | tr ',' '\n' | sed 's/#.*$//' | sed 's/-/_/g' | paste -sd '|' - | sed 's/|/ or /g')
             echo "args=-m \"$expr\"" >> "$GITHUB_OUTPUT"
           fi
 

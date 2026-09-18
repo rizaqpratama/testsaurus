@@ -29,6 +29,7 @@ import { UpdateTestRunItemDto } from './dto/update-test-run-item.dto';
 import { UpdateTestRunAutomationConfigurationDto } from './dto/update-test-run-automation-configuration.dto';
 import { ListTestRunConfigurationBranchesDto } from './dto/list-test-run-configuration-branches.dto';
 import { AddTestRunItemsDto } from './dto/add-test-run-items.dto';
+import { AddOutlineExecutionItemDto } from './dto/add-outline-execution-item.dto';
 import { PostJiraCommentDto } from './dto/post-jira-comment.dto';
 import { IngestTestRunResultsDto } from './dto/ingest-test-run-results.dto';
 import { QueryTestRunDto } from './dto/query-test-run.dto';
@@ -111,6 +112,35 @@ export class TestRunsController {
   @RequireScope(Scope.WRITE_TEST_RUNS, 'TestRun')
   startNewExecution(@Param('id', ParseIntPipe) id: number, @Req() req: { user?: User }) {
     return this.service.startNewExecution(id, { id: req.user?.id ?? null, sub: req.user?.auth0Sub ?? null });
+  }
+
+  @Post('test-runs/:runId/executions/:executionId/outline-items')
+  @RequireScope(Scope.WRITE_TEST_RUNS, 'TestRun')
+  addOutlineExecutionItem(
+    @Param('runId', ParseIntPipe) runId: number,
+    @Param('executionId', ParseIntPipe) executionId: number,
+    @Body() dto: AddOutlineExecutionItemDto,
+    @Req() req: { user?: User },
+  ) {
+    return this.service.addOutlineExecutionItem(runId, executionId, dto.rowRef, {
+      id: req.user?.id ?? null,
+      sub: req.user?.auth0Sub ?? null,
+    });
+  }
+
+  @Delete('test-runs/:runId/executions/:executionId/outline-items/:itemId')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @RequireScope(Scope.WRITE_TEST_RUNS, 'TestRun')
+  removeOutlineExecutionItem(
+    @Param('runId', ParseIntPipe) runId: number,
+    @Param('executionId', ParseIntPipe) executionId: number,
+    @Param('itemId', ParseIntPipe) itemId: number,
+    @Req() req: { user?: User },
+  ) {
+    return this.service.removeOutlineExecutionItem(runId, executionId, itemId, {
+      id: req.user?.id ?? null,
+      sub: req.user?.auth0Sub ?? null,
+    });
   }
 
   @Get('test-runs/:id/test-case-list')

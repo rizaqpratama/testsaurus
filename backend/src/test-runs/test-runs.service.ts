@@ -46,6 +46,9 @@ import {
   InvalidTestCaseReferenceError,
   normalizeSourceRefId,
   normalizeTcRefId,
+  parseTcRefId,
+  parseOutlineRowRef,
+  buildRowTcRefId,
 } from './test-run-reference';
 
 type NormalizedIngestResult = {
@@ -346,6 +349,125 @@ export class TestRunsService {
         'artifacts',
       ],
       order: { id: 'ASC' },
+    });
+  }
+
+  private assertDraftExecution(execution: TestRunExecution): void {
+    if (!this.isUntriggeredExecution(execution)) {
+      throw new ConflictException('Execution membership is frozen after dispatch');
+    }
+  }
+
+  private sourceOutlineRows(parent: TestRunItem): NonNullable<ReturnType<typeof expandScenarioOutline>> {
+    const rawContent = extractRawContent(parent.snapshotSteps);
+    const expanded = expandScenarioOutline(rawContent);
+    if (!expanded) {
+      throw new BadRequestException('The selected item is not a Scenario Outline parent');
+    }
+    return expanded;
+  }
+
+  async addOutlineExecutionItem(
+    runId: number,
+    executionId: number,
+    rowRef: string,
+    actor: AuditActor = { id: null, sub: null },
+  ): Promise<{ itemId: number }> {
+    const parsed = parseOutlineRowRef(rowRef);
+    const result = await this.dataSource.transaction(async (em) => {
+      const run = await em.findOne(TestRun, { where: { id: runId }, lock: { mode: 'pessimistic_write' } });
+      if (!run) throw new NotFoundException(`Test run #${runId} not found`);
+      if (run.executionMode !== 'automated') {
+        throw new BadRequestException('Outline row membership is only available for automated runs');
+      }
+      const execution = await em.findOne(TestRunExecution, {
+        where: { id: executionId, testRunId: runId },
+        lock: { mode: 'pessimistic_write' },
+      });
+      if (!execution) throw new NotFoundException(`Execution #${executionId} not found for test run #${runId}`);
+      this.assertDraftExecution(execution);
+
+      const items = await em.find(TestRunItem, {
+        where: { testRunExecutionId: executionId, testRunId: runId },
+        order: { id: 'ASC' },
+      });
+      const outlineParents = items.filter((item) => item.parentOutlineId == null && item.tcRefId == null &&
+        /^\s*Scenario Outline\s*:/im.test(extractRawContent(item.snapshotSteps)));
+      const snapshots = outlineParents.length
+        ? await em.find(TestRunSnapshot, { where: { id: In(outlineParents.map((item) => item.testRunSnapshotId).filter((id): id is number => id != null)) } })
+        : [];
+      const snapshotById = new Map(snapshots.map((snapshot) => [snapshot.id, snapshot]));
+      const matchingParent = outlineParents.find((item) =>
+        normalizeSourceRefId(snapshotById.get(item.testRunSnapshotId ?? -1)?.snapshotRefId) === parsed.refId,
+      ) ?? outlineParents.find((item) => items.some((child) => child.parentOutlineId === item.id && child.tcRefId?.startsWith(`${parsed.refId}#`)));
+      if (!matchingParent) throw new NotFoundException(`Outline ${parsed.refId} not found in execution #${executionId}`);
+
+      const expanded = this.sourceOutlineRows(matchingParent);
+      const row = expanded.rows.find((candidate) => candidate.outlineIdx === parsed.outlineIdx);
+      if (!row) throw new BadRequestException(`Examples row ${rowRef} is not present in the execution snapshot`);
+      const childRef = buildRowTcRefId(parsed.refId, row.outlineIdx)!;
+      const existing = items.find((item) => item.parentOutlineId === matchingParent.id && item.tcRefId === childRef);
+      if (existing) return existing.id;
+
+      const child = em.create(TestRunItem, {
+        testRunId: runId,
+        testRunExecutionId: executionId,
+        testCaseId: matchingParent.testCaseId,
+        testRunSnapshotId: matchingParent.testRunSnapshotId,
+        snapshotTags: matchingParent.snapshotTags,
+        snapshotFolderId: matchingParent.snapshotFolderId,
+        executionStatus: 'not_executed',
+        assignedTo: null,
+        notes: null,
+        stepStatuses: null,
+        parentOutlineId: matchingParent.id,
+        outlineIdx: row.outlineIdx,
+        tcRefId: childRef,
+        snapshotTitle: row.title,
+        snapshotSteps: { rawContent: row.rawContent },
+        snapshotStepsList: row.steps,
+      });
+      const saved = await em.save(child);
+      return saved.id;
+    });
+    this.auditLog?.log('TestRun', runId, null, 'updated', actor, {
+      action: 'outline_execution_item_added',
+      executionId,
+      rowRef,
+      itemId: result,
+    });
+    return { itemId: result };
+  }
+
+  async removeOutlineExecutionItem(
+    runId: number,
+    executionId: number,
+    itemId: number,
+    actor: AuditActor = { id: null, sub: null },
+  ): Promise<void> {
+    await this.dataSource.transaction(async (em) => {
+      const run = await em.findOne(TestRun, { where: { id: runId }, lock: { mode: 'pessimistic_write' } });
+      if (!run) throw new NotFoundException(`Test run #${runId} not found`);
+      if (run.executionMode !== 'automated') {
+        throw new BadRequestException('Outline row membership is only available for automated runs');
+      }
+      const execution = await em.findOne(TestRunExecution, {
+        where: { id: executionId, testRunId: runId },
+        lock: { mode: 'pessimistic_write' },
+      });
+      if (!execution) throw new NotFoundException(`Execution #${executionId} not found for test run #${runId}`);
+      this.assertDraftExecution(execution);
+      const item = await em.findOne(TestRunItem, { where: { id: itemId, testRunId: runId, testRunExecutionId: executionId } });
+      if (!item) throw new NotFoundException(`Execution item #${itemId} not found`);
+      if (item.parentOutlineId == null || item.outlineIdx == null) {
+        throw new BadRequestException('Only outline child items can be removed from execution membership');
+      }
+      await em.delete(TestRunItem, { id: itemId });
+    });
+    this.auditLog?.log('TestRun', runId, null, 'updated', actor, {
+      action: 'outline_execution_item_removed',
+      executionId,
+      itemId,
     });
   }
 
@@ -1705,8 +1827,11 @@ export class TestRunsService {
     const configuredRows = execution
       ? []
       : await this.configuredTestCaseRepo.find({ where: { testRunId: run.id }, order: { testCaseId: 'ASC' } });
+    const executableItems = execution
+      ? run.items.filter((item) => item.parentOutlineId != null || !/^\s*Scenario Outline\s*:/im.test(extractRawContent(item.snapshotSteps)))
+      : [];
     const testCaseIds = execution
-      ? [...new Set(run.items.map((item) => item.testCaseId))]
+      ? [...new Set(executableItems.map((item) => item.testCaseId))]
       : configuredRows.map((item) => item.testCaseId);
     if (!testCaseIds.length) {
       throw new BadRequestException('At least one test case must be configured before dispatch');
@@ -1714,14 +1839,12 @@ export class TestRunsService {
     const testCases = await this.testCaseRepo.find({ where: { id: In(testCaseIds) } });
     const testCaseById = new Map(testCases.map((testCase) => [testCase.id, testCase]));
     const testCaseRefs = execution
-      ? run.items.map((item) => item.tcRefId).filter((ref): ref is string => Boolean(ref))
+      ? this.resolveSelectedDispatchRefs(run.items)
       : testCaseIds
           .map((testCaseId) => testCaseById.get(testCaseId)?.refId?.trim())
           .filter((ref): ref is string => Boolean(ref));
     if (execution) {
-      const executableCount = run.items.filter(
-        (item) => !(item.parentOutlineId == null && /^\s*Scenario Outline\s*:/im.test(extractRawContent(item.snapshotSteps))),
-      ).length;
+      const executableCount = executableItems.length;
       if (executableCount === 0) {
         throw new BadRequestException('At least one executable scenario row is required before dispatch');
       }
@@ -1746,6 +1869,43 @@ export class TestRunsService {
       testCaseIds,
       testCaseRefs,
     };
+  }
+
+  private resolveSelectedDispatchRefs(items: TestRunItem[]): string[] {
+    const executable = items.filter((item) =>
+      item.parentOutlineId != null || !/^\s*Scenario Outline\s*:/im.test(extractRawContent(item.snapshotSteps)),
+    );
+    const byCase = new Map<number, TestRunItem[]>();
+    for (const item of executable) {
+      const group = byCase.get(item.testCaseId) ?? [];
+      group.push(item);
+      byCase.set(item.testCaseId, group);
+    }
+
+    const refs: string[] = [];
+    for (const group of byCase.values()) {
+      const children = group.filter((item) => item.parentOutlineId != null && item.outlineIdx != null);
+      if (!children.length) {
+        const ref = group.find((item) => item.tcRefId)?.tcRefId;
+        if (ref) refs.push(ref);
+        continue;
+      }
+
+      const parent = items.find((item) => item.testCaseId === group[0].testCaseId && item.parentOutlineId == null && item.tcRefId == null);
+      const sourceRows = parent ? this.sourceOutlineRows(parent).rows : [];
+      const selectedIndexes = new Set(children.map((item) => item.outlineIdx as number));
+      const allRowsSelected = sourceRows.length > 0 &&
+        sourceRows.length === selectedIndexes.size &&
+        sourceRows.every((row) => selectedIndexes.has(row.outlineIdx));
+      if (allRowsSelected) {
+        const firstChild = children.find((item) => item.tcRefId);
+        const ref = firstChild ? parseTcRefId(firstChild.tcRefId!).refId : null;
+        if (ref) refs.push(ref);
+      } else {
+        refs.push(...children.map((item) => item.tcRefId).filter((ref): ref is string => Boolean(ref)));
+      }
+    }
+    return [...new Set(refs)];
   }
 
   /**
@@ -1817,6 +1977,7 @@ export class TestRunsService {
         const testCase = testCaseById.get(testCaseId);
         if (!testCase) continue;
         const existingItems = run.items.filter((item) => item.testCaseId === testCaseId);
+        const preserveOutlineMembership = existingItems.length > 0;
         const snapshotPayload = {
           snapshotRefId: normalizeSourceRefId(testCase.refId),
           snapshotTitle: testCase.title,
@@ -1863,6 +2024,7 @@ export class TestRunsService {
         const retainedIds = new Set<number>([parent.id]);
         for (const childBlueprint of blueprint.children) {
           let child = existingItems.find((item) => item.tcRefId === childBlueprint.tcRefId);
+          if (!child && preserveOutlineMembership) continue;
           if (child) {
             Object.assign(child, structuralFields(childBlueprint), { parentOutlineId: parent.id });
             child = await em.save(child);
@@ -1933,6 +2095,72 @@ export class TestRunsService {
       const errorText = await dispatchResponse.text();
       throw new BadRequestException(`GitHub workflow dispatch failed: ${errorText}`);
     }
+  }
+
+  private async freezeExecutionForDispatch(
+    runId: number,
+    executionId: number,
+    ctx: GithubDispatchContext,
+    actor: AuditActor,
+  ): Promise<void> {
+    await this.dataSource.transaction(async (em) => {
+      const run = await em.findOne(TestRun, { where: { id: runId }, lock: { mode: 'pessimistic_write' } });
+      if (!run) throw new NotFoundException(`Test run #${runId} not found`);
+      const execution = await em.findOne(TestRunExecution, {
+        where: { id: executionId, testRunId: runId },
+        lock: { mode: 'pessimistic_write' },
+      });
+      if (!execution) throw new NotFoundException(`Execution #${executionId} not found for test run #${runId}`);
+      this.assertDraftExecution(execution);
+      const items = await em.find(TestRunItem, { where: { testRunExecutionId: executionId, testRunId: runId } });
+      const executableCount = items.filter((item) =>
+        item.parentOutlineId != null || !/^\s*Scenario Outline\s*:/im.test(extractRawContent(item.snapshotSteps)),
+      ).length;
+      if (executableCount === 0) {
+        throw new BadRequestException('At least one selected executable scenario row is required before dispatch');
+      }
+      Object.assign(execution, {
+        branch: ctx.branch,
+        commit: ctx.commit,
+        configurationVersion: ctx.configurationVersion,
+        testSuiteWorkflowId: ctx.workflowId,
+        workflowName: ctx.workflowName,
+        githubRepoOwner: ctx.repoOwner,
+        githubRepoName: ctx.repoName,
+        githubWorkflowFile: ctx.workflowPath,
+        trigger: 'github',
+        status: 'pending',
+        startedAt: new Date(),
+        finishedAt: null,
+        callbackReceivedAt: null,
+        githubActorUserId: actor.id,
+        githubRunId: null,
+        githubWorkflowUrl: null,
+      });
+      await em.save(execution);
+      await em.update(TestRun, runId, {
+        status: execution.status,
+        branch: execution.branch,
+        commit: execution.commit,
+        startedAt: execution.startedAt,
+        finishedAt: null,
+        callbackReceivedAt: null,
+        githubRunId: null,
+        githubWorkflowUrl: null,
+        githubActorUserId: actor.id,
+      });
+    });
+  }
+
+  private async markDispatchFailed(runId: number, executionId: number): Promise<void> {
+    await this.dataSource.transaction(async (em) => {
+      const execution = await em.findOne(TestRunExecution, { where: { id: executionId, testRunId: runId } });
+      if (!execution || execution.status !== 'pending') return;
+      execution.status = 'failed';
+      execution.finishedAt = new Date();
+      await em.save(execution);
+      await em.update(TestRun, runId, { status: 'failed', finishedAt: execution.finishedAt });
+    });
   }
 
   /**
@@ -2056,8 +2284,8 @@ export class TestRunsService {
     id: number,
     actor: AuditActor = { id: null, sub: null },
   ): Promise<TestRun> {
-    const run = await this.findOne(id);
-    const ctx = await this.resolveGithubDispatchContext(run, actor);
+    let run = await this.findOne(id);
+    let ctx = await this.resolveGithubDispatchContext(run, actor);
 
     // A run that has never been triggered already owns an empty execution #1 —
     // dispatch into it instead of stranding it behind a fresh #2.
@@ -2065,21 +2293,24 @@ export class TestRunsService {
     const reuseExisting = !!pristine && this.isUntriggeredExecution(pristine);
 
     const before = snapshotTestRun(run);
-    await this.sendGithubDispatch(
-      run,
-      ctx,
-      reuseExisting ? pristine!.executionIndex : await this.peekNextExecutionIndex(id),
-    );
-
-    // The dispatch went out — open a fresh execution for the incoming results.
-    // Created after the dispatch so a rejected dispatch leaves no empty build.
-    if (reuseExisting) await this.synchronizePristineAutomatedExecution(id, ctx);
-    const dispatchedRun = reuseExisting
-      ? await this.findOne(id)
-      : await this.startNewExecution(id, actor, { trigger: 'github', automationContext: ctx });
-    const execution = dispatchedRun.currentExecution!;
+    if (reuseExisting) {
+      await this.synchronizePristineAutomatedExecution(id, ctx);
+      run = await this.findOne(id);
+    } else {
+      run = await this.startNewExecution(id, actor, { trigger: 'github', automationContext: ctx });
+      ctx = await this.resolveGithubDispatchContext(run, actor, run.currentExecution);
+    }
+    const execution = run.currentExecution!;
     if (reuseExisting) execution.trigger = 'github';
-    await this.markExecutionDispatched(dispatchedRun, execution, ctx, actor);
+    await this.freezeExecutionForDispatch(id, execution.id, ctx, actor);
+    try {
+      await this.sendGithubDispatch(run, ctx, execution.executionIndex);
+    } catch (error) {
+      await this.markDispatchFailed(id, execution.id);
+      throw error;
+    }
+    void this.correlateGithubRun(id, execution.id, ctx);
+    const dispatchedRun = await this.findOne(id);
 
     const updated = await this.findOne(run.id);
     const after = snapshotTestRun(updated);
