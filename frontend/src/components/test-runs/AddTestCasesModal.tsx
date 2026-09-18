@@ -85,7 +85,7 @@ export default function AddTestCasesModal({ open, onClose, run, onAdd }: AddTest
       .catch(() => {
         setSuites([]);
         setAllTestCases([]);
-        setTestCaseLoadStatus({ loaded: 0, total: 0, complete: true });
+        setTestCaseLoadStatus({ loaded: 0, total: 0, complete: false });
       })
       .finally(() => setLoadingInitial(false));
   // eslint-disable-next-line react-hooks/exhaustive-deps

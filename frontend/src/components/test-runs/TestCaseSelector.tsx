@@ -453,7 +453,9 @@ export default function TestCaseSelector({
 
       {loadStatus && !loadStatus.loading && !loadStatus.complete && (
         <div className="border-t border-[var(--hairline)] bg-[var(--destructive)]/10 px-3 py-2 text-xs text-[var(--destructive)]">
-          Loaded {loadStatus.loaded} of {loadStatus.total} project test cases. Some cases may be missing from this picker.
+          {loadStatus.loaded === 0 && loadStatus.total === 0
+            ? 'Failed to load test cases. Some cases may be missing from this picker.'
+            : `Loaded ${loadStatus.loaded} of ${loadStatus.total} project test cases. Some cases may be missing from this picker.`}
         </div>
       )}
 

@@ -51,6 +51,11 @@ export default function NewTestRunPage() {
         complete: tcRes.complete,
       });
       setTestSuites(suitesRes.data);
+    }).catch(() => {
+      setFolders([]);
+      setTestCases([]);
+      setTestSuites([]);
+      setTestCaseLoadStatus({ loaded: 0, total: 0, complete: false });
     }).finally(() => setLoading(false));
   }, [pid]);
 

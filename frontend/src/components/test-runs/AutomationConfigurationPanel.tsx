@@ -147,7 +147,7 @@ export default function AutomationConfigurationPanel({ run, selectedExecution, o
       })
       .catch(() => {
         setError('Failed to load test cases for this suite.');
-        setTestCaseLoadStatus({ loaded: 0, total: 0, complete: true });
+        setTestCaseLoadStatus({ loaded: 0, total: 0, complete: false });
       })
       .finally(() => setLoadingOptions(false));
   }, [open, configuration, run.projectId]);

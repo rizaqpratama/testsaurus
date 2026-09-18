@@ -107,6 +107,14 @@ describe('TestCaseSelector', () => {
     expect(screen.getByText(/1000 of 1500 loaded/i)).toBeTruthy();
   });
 
+  it('surfaces failed project loading in the warning banner', () => {
+    renderSelector({
+      loadStatus: { loaded: 0, total: 0, complete: false },
+    });
+    expect(screen.getByText(/Failed to load test cases/i)).toBeTruthy();
+    expect(screen.getByText(/0 of 0 loaded/i)).toBeTruthy();
+  });
+
   it('hides folder branches with no matching cases when name filter is active', () => {
     renderSelector();
     fireEvent.change(screen.getByTestId('testcase-selector-name-filter'), { target: { value: 'Resize desktop' } });
