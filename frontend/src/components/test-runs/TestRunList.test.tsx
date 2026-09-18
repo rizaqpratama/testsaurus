@@ -72,7 +72,7 @@ describe('TestRunList', () => {
     expect(screen.getByText('No test cases')).toBeTruthy();
   });
 
-  it('expands Scenario Outline rows when computing run progress', () => {
+  it('counts flattened Scenario Outline children when computing run progress', () => {
     const twoRowOutline = [
       'Scenario Outline: feed',
       '  Given I feed <food>',
@@ -84,13 +84,15 @@ describe('TestRunList', () => {
     const run = createRun({
       items: [
         {
+          id: 10,
           executionStatus: 'not_executed',
+          parentOutlineId: null,
+          outlineIdx: null,
+          tcRefId: null,
           snapshotSteps: { rawContent: twoRowOutline },
-          outlineExecutionStatuses: [
-            { row: 0, status: 'not_executed' },
-            { row: 1, status: 'not_executed' },
-          ],
         },
+        { id: 11, executionStatus: 'not_executed', parentOutlineId: 10, outlineIdx: 0, tcRefId: 'FEED#0' },
+        { id: 12, executionStatus: 'not_executed', parentOutlineId: 10, outlineIdx: 1, tcRefId: 'FEED#1' },
         { executionStatus: 'passed' },
       ],
     });
@@ -101,7 +103,7 @@ describe('TestRunList', () => {
     expect(screen.getByText('1 passed')).toBeTruthy();
   });
 
-  it('counts each outline row individually when counting executed by status', () => {
+  it('counts each flattened outline child individually by status', () => {
     const twoRowOutline = [
       'Scenario Outline: feed',
       '  Given I feed <food>',
@@ -113,13 +115,15 @@ describe('TestRunList', () => {
     const run = createRun({
       items: [
         {
-          executionStatus: 'in_progress',
+          id: 20,
+          executionStatus: 'completed',
+          parentOutlineId: null,
+          outlineIdx: null,
+          tcRefId: null,
           snapshotSteps: { rawContent: twoRowOutline },
-          outlineExecutionStatuses: [
-            { row: 0, status: 'passed' },
-            { row: 1, status: 'failed' },
-          ],
         },
+        { id: 21, executionStatus: 'passed', parentOutlineId: 20, outlineIdx: 0, tcRefId: 'FEED#0' },
+        { id: 22, executionStatus: 'failed', parentOutlineId: 20, outlineIdx: 1, tcRefId: 'FEED#1' },
         { executionStatus: 'passed' },
       ],
     });

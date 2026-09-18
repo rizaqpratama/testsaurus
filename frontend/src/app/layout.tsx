@@ -50,7 +50,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   }
 
   return (
-      <html lang="en" className={`${inter.variable} ${jetbrainsMono.variable} font-sans`}>
+      <html lang="en" className={`${inter.variable} ${jetbrainsMono.variable} font-sans`} suppressHydrationWarning>
       <head>
         {/* Apply saved dark mode before first paint to avoid flash */}
         <script

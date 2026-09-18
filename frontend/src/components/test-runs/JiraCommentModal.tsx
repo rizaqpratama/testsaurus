@@ -52,7 +52,7 @@ function buildPreviewText(item: TestRunItem): string {
     lines.push('Steps:');
     const stepStatuses = parseStepStatuses(item.stepStatuses);
     steps.forEach((step, i) => {
-      const ss = stepStatuses.find((s) => s.index === i && s.outlineRow === undefined);
+      const ss = stepStatuses.find((s) => s.index === i);
       const icon = STATUS_ICON[ss?.status ?? 'not_executed'] ?? '○';
       lines.push(`  [${icon}] ${step.text}`);
       if (step.table && step.table.length > 0) {

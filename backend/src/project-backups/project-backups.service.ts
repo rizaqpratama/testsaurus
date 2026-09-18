@@ -321,13 +321,28 @@ export class ProjectBackupsService {
               })));
             }
           }
-          for (const item of run.items ?? []) {
+          const orderedItems = [...(run.items ?? [])].sort(
+            (a, b) => Number(a.parentOutlineId != null) - Number(b.parentOutlineId != null),
+          );
+          for (const item of orderedItems) {
             const caseId = testCaseMap.get(item.testCaseId);
             if (!caseId) continue;
+            const restoredParentId = item.parentOutlineId == null ? null : runItemMap.get(item.parentOutlineId);
+            if (item.parentOutlineId != null && restoredParentId == null) {
+              warnings.push(`Skipped outline row ${item.tcRefId ?? item.id} because its parent could not be restored.`);
+              continue;
+            }
             const itemInserted = await em.insert(TestRunItem, {
               testRunId: newRunId, testRunExecutionId: newExecutionId, testCaseId: caseId, executionStatus: item.executionStatus, assignedTo: item.assignedTo,
               notes: item.notes, stepStatuses: item.stepStatuses,
-              outlineExecutionStatuses: item.outlineExecutionStatuses ?? null,
+              parentOutlineId: restoredParentId,
+              outlineIdx: item.outlineIdx ?? null,
+              tcRefId: item.tcRefId ?? null,
+              snapshotTitle: item.snapshotTitle ?? null,
+              snapshotSteps: item.snapshotSteps ?? null,
+              snapshotStepsList: item.snapshotStepsList ?? null,
+              snapshotTags: item.snapshotTags ?? null,
+              snapshotFolderId: item.snapshotFolderId == null ? null : (folderMap.get(item.snapshotFolderId) ?? null),
               jiraTicketId: item.jiraTicketId,
               jiraCommentId: item.jiraCommentId, jiraPostedAt: item.jiraPostedAt ? new Date(item.jiraPostedAt) : null,
             });
@@ -561,7 +576,11 @@ export class ProjectBackupsService {
         } : null,
         items: await Promise.all(currentItems.map(async (item) => ({
           id: item.id, testCaseId: item.testCaseId, executionStatus: item.executionStatus, assignedTo: item.assignedTo,
-          notes: item.notes, stepStatuses: item.stepStatuses, outlineExecutionStatuses: item.outlineExecutionStatuses ?? null,
+          parentOutlineId: item.parentOutlineId, outlineIdx: item.outlineIdx, tcRefId: item.tcRefId,
+          snapshotTitle: item.snapshotTitle, snapshotSteps: item.snapshotSteps,
+          snapshotStepsList: item.snapshotStepsList, snapshotTags: item.snapshotTags,
+          snapshotFolderId: item.snapshotFolderId,
+          notes: item.notes, stepStatuses: item.stepStatuses,
           jiraTicketId: item.jiraTicketId, jiraCommentId: item.jiraCommentId, jiraPostedAt: item.jiraPostedAt,
           artifacts: await Promise.all((item.artifacts ?? []).map(async (artifact) => {
             const stored = await this.storage.getObjectBuffer(artifact.storedName).catch((err: any) => {

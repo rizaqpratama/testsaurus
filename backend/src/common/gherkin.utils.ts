@@ -1,4 +1,6 @@
 import type { SnapshotStep } from '@testsaurus/shared';
+import { AstBuilder, GherkinClassicTokenMatcher, Parser } from '@cucumber/gherkin';
+import { IdGenerator } from '@cucumber/messages';
 
 function escapeRegex(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -78,6 +80,169 @@ export function extractRawContent(snapshotSteps: unknown): string {
 export interface ExamplesTable {
   headers: string[];
   rows: string[][];
+}
+
+export interface ExpandedOutlineRow {
+  outlineIdx: number;
+  sourcePosition: number;
+  title: string;
+  rawContent: string;
+  steps: SnapshotStep[];
+}
+
+export interface ExpandedScenarioOutline {
+  sourceTitle: string;
+  rows: ExpandedOutlineRow[];
+}
+
+export class ScenarioOutlineExpansionError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'ScenarioOutlineExpansionError';
+  }
+}
+
+function parseScenarioDocument(content: string): any {
+  // Some legacy imports left tags for the next scenario at the end of the
+  // stored snapshot. They are not valid without a following scenario and are
+  // already preserved separately in snapshotTags, so exclude that suffix
+  // from AST parsing without mutating the immutable raw snapshot.
+  const parseLines = content.split('\n');
+  let last = parseLines.length - 1;
+  while (last >= 0 && parseLines[last].trim() === '') last -= 1;
+  let removedDanglingTags = false;
+  while (last >= 0 && /^\s*@/.test(parseLines[last])) {
+    parseLines.splice(last, 1);
+    removedDanglingTags = true;
+    last -= 1;
+    while (last >= 0 && parseLines[last].trim() === '') last -= 1;
+  }
+  if (removedDanglingTags) parseLines.splice(last + 1);
+  const parser = new Parser(
+    new AstBuilder(IdGenerator.uuid()),
+    new GherkinClassicTokenMatcher(),
+  );
+  return parser.parse(`Feature: Test run snapshot\n${parseLines.join('\n')}`);
+}
+
+function normalizedPlaceholderName(value: string): string {
+  return value.toLowerCase().replace(/[^a-z0-9]/g, '');
+}
+
+function substitutePlaceholders(
+  value: string,
+  values: Map<string, string>,
+  legacyPlaceholderAliases: boolean,
+): string {
+  const resolved = value.replace(/<([^>]+)>/g, (placeholder, name: string) =>
+    values.has(name)
+      ? values.get(name)!
+      : legacyPlaceholderAliases
+        ? [...values.entries()].find(([header]) => normalizedPlaceholderName(header) === normalizedPlaceholderName(name))?.[1] ?? placeholder
+        : placeholder,
+  );
+  const unresolved = resolved.match(/<[^>]+>/);
+  if (unresolved) {
+    throw new ScenarioOutlineExpansionError(`No Examples value was supplied for placeholder ${unresolved[0]}`);
+  }
+  return resolved;
+}
+
+/**
+ * Expands the single Scenario Outline stored by a test case into immutable,
+ * regular Scenario snapshots. Examples rows are traversed across all blocks
+ * in source order. `_idx` overrides the global source position when present.
+ */
+export function expandScenarioOutline(
+  content: string,
+  options: { legacyPlaceholderAliases?: boolean } = {},
+): ExpandedScenarioOutline | null {
+  if (!content || !/^\s*Scenario Outline\s*:/im.test(content)) return null;
+
+  let document: any;
+  try {
+    document = parseScenarioDocument(content);
+  } catch (error: any) {
+    throw new ScenarioOutlineExpansionError(`Invalid Scenario Outline: ${error?.message ?? error}`);
+  }
+  const scenarios = (document.feature?.children ?? [])
+    .map((child: any) => child.scenario)
+    .filter(Boolean);
+  if (scenarios.length !== 1 || scenarios[0].keyword !== 'Scenario Outline') {
+    throw new ScenarioOutlineExpansionError('A test case snapshot must contain exactly one Scenario Outline');
+  }
+  const scenario = scenarios[0];
+  const examples = scenario.examples ?? [];
+  const rowCount = examples.reduce((sum: number, block: any) => sum + (block.tableBody?.length ?? 0), 0);
+  if (rowCount === 0) return { sourceTitle: scenario.name, rows: [] };
+
+  const sourceLines = content.split('\n');
+  const examplesStartLines = new Set<number>();
+  for (const block of examples) {
+    const taggedStart = block.tags?.length
+      ? Math.min(...block.tags.map((tag: any) => tag.location.line - 2))
+      : block.location.line - 2;
+    examplesStartLines.add(taggedStart);
+  }
+  const firstExamplesLine = Math.min(...examplesStartLines);
+  const scenarioLines = sourceLines.slice(0, firstExamplesLine);
+  const headingIndex = scenarioLines.findIndex((line) => /^\s*Scenario Outline\s*:/i.test(line));
+  if (headingIndex < 0) throw new ScenarioOutlineExpansionError('Scenario Outline heading was not found');
+
+  const rows: ExpandedOutlineRow[] = [];
+  const usedIndices = new Set<number>();
+  let sourcePosition = 0;
+  for (const block of examples) {
+    const headers = (block.tableHeader?.cells ?? []).map((cell: any) => cell.value as string);
+    if (!headers.length) throw new ScenarioOutlineExpansionError('Every Examples block must have a header row');
+    if (new Set(headers).size !== headers.length) {
+      throw new ScenarioOutlineExpansionError('Examples headers must be unique within a block');
+    }
+    const explicitIndexColumn = headers.indexOf('_idx');
+    for (const tableRow of block.tableBody ?? []) {
+      const cells = tableRow.cells ?? [];
+      if (cells.length !== headers.length) {
+        throw new ScenarioOutlineExpansionError('Every Examples row must have the same number of cells as its header');
+      }
+      const values = new Map<string, string>();
+      headers.forEach((header: string, index: number) => {
+        if (header !== '_idx') values.set(header, cells[index].value);
+      });
+      let outlineIdx = sourcePosition;
+      if (explicitIndexColumn >= 0) {
+        const rawIndex = String(cells[explicitIndexColumn].value).trim();
+        if (!/^\d+$/.test(rawIndex)) {
+          throw new ScenarioOutlineExpansionError(`Examples _idx must be a non-negative integer, received "${rawIndex}"`);
+        }
+        outlineIdx = Number(rawIndex);
+        if (!Number.isSafeInteger(outlineIdx) || outlineIdx >= rowCount) {
+          throw new ScenarioOutlineExpansionError(`Examples _idx ${rawIndex} is outside the snapshot range 0..${rowCount - 1}`);
+        }
+      }
+      if (usedIndices.has(outlineIdx)) {
+        throw new ScenarioOutlineExpansionError(`Duplicate effective Examples index ${outlineIdx}`);
+      }
+      usedIndices.add(outlineIdx);
+
+      const resolvedLines = scenarioLines.map((line, index) => {
+        const regularScenario = index === headingIndex
+          ? line.replace(/Scenario Outline\s*:/i, 'Scenario:')
+          : line;
+        return substitutePlaceholders(regularScenario, values, options.legacyPlaceholderAliases === true);
+      });
+      const rawContent = resolvedLines.join('\n').trimEnd();
+      const heading = resolvedLines[headingIndex].match(/^\s*Scenario\s*:\s*(.*)$/i);
+      rows.push({
+        outlineIdx,
+        sourcePosition,
+        title: heading?.[1]?.trim() ?? substitutePlaceholders(scenario.name, values, options.legacyPlaceholderAliases === true),
+        rawContent,
+        steps: parseStepsWithTables(rawContent),
+      });
+      sourcePosition += 1;
+    }
+  }
+  return { sourceTitle: scenario.name, rows };
 }
 
 /**

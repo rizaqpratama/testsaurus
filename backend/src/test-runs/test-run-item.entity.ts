@@ -7,6 +7,8 @@ import {
   ManyToOne,
   OneToMany,
   JoinColumn,
+  Index,
+  Unique,
 } from 'typeorm';
 import { TestRun } from './test-run.entity';
 import { TestRunExecution } from './test-run-execution.entity';
@@ -14,9 +16,18 @@ import { TestCase } from '../test-cases/test-case.entity';
 import { TestRunArtifact } from './test-run-artifact.entity';
 import { ExecutionStatus } from '@testsaurus/shared';
 import { TestRunSnapshot } from './test-run-snapshot.entity';
-import type { OutlineRowExecutionStatus, SnapshotStep } from '@testsaurus/shared';
+import type { SnapshotStep } from '@testsaurus/shared';
 
 @Entity('test_run_items')
+@Unique('UQ_test_run_items_identity', ['id', 'testRunId', 'testRunExecutionId'])
+@Index('UQ_test_run_items_outline_child', ['testRunExecutionId', 'parentOutlineId', 'outlineIdx'], {
+  unique: true,
+  where: '"parentOutlineId" IS NOT NULL',
+})
+@Index('UQ_test_run_items_execution_tc_ref', ['testRunExecutionId', 'tcRefId'], {
+  unique: true,
+  where: '"tcRefId" IS NOT NULL',
+})
 export class TestRunItem {
   @PrimaryGeneratedColumn()
   id: number;
@@ -34,6 +45,26 @@ export class TestRunItem {
   @ManyToOne(() => TestRunExecution, (execution) => execution.items, { onDelete: 'CASCADE' })
   @JoinColumn({ name: 'testRunExecutionId' })
   execution: TestRunExecution;
+
+  @Column({ nullable: true })
+  parentOutlineId: number | null;
+
+  @ManyToOne(() => TestRunItem, (item) => item.outlineChildren, { nullable: true, onDelete: 'CASCADE' })
+  @JoinColumn([
+    { name: 'parentOutlineId', referencedColumnName: 'id' },
+    { name: 'testRunId', referencedColumnName: 'testRunId' },
+    { name: 'testRunExecutionId', referencedColumnName: 'testRunExecutionId' },
+  ])
+  parentOutline: TestRunItem | null;
+
+  @OneToMany(() => TestRunItem, (item) => item.parentOutline)
+  outlineChildren: TestRunItem[];
+
+  @Column({ type: 'integer', nullable: true })
+  outlineIdx: number | null;
+
+  @Column({ nullable: true })
+  tcRefId: string | null;
 
   @Column()
   testCaseId: number;
@@ -75,9 +106,6 @@ export class TestRunItem {
 
   @Column({ type: 'text', nullable: true })
   stepStatuses: string | null;
-
-  @Column({ type: 'jsonb', nullable: true })
-  outlineExecutionStatuses: OutlineRowExecutionStatus[] | null;
 
   @Column({ nullable: true })
   jiraTicketId: string | null;
