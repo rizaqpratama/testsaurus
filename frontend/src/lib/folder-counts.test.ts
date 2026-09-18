@@ -1,6 +1,13 @@
 import { describe, it, expect } from 'vitest';
 import type { Folder } from '@/types';
-import { folderAncestorChain, findFolderNode, rollUpFolderCounts } from './folder-counts';
+import {
+  buildDescendantFolderIdMap,
+  buildFolderPathLabels,
+  collectDescendantFolderIds,
+  folderAncestorChain,
+  findFolderNode,
+  rollUpFolderCounts,
+} from './folder-counts';
 
 function folder(id: number, children: Folder[] = []): Folder {
   return {
@@ -69,5 +76,48 @@ describe('findFolderNode', () => {
 
   it('returns null when absent', () => {
     expect(findFolderNode(tree, 99)).toBeNull();
+  });
+});
+
+describe('collectDescendantFolderIds', () => {
+  const flat = [
+    { id: 1, name: 'Api', parentId: null },
+    { id: 2, name: 'Auto Resize', parentId: 1 },
+    { id: 3, name: 'Auto Resize VN', parentId: 2 },
+  ] as Folder[];
+
+  it('includes the root and every descendant', () => {
+    expect([...collectDescendantFolderIds(flat, 1)].sort()).toEqual([1, 2, 3]);
+    expect([...collectDescendantFolderIds(flat, 2)].sort()).toEqual([2, 3]);
+    expect([...collectDescendantFolderIds(flat, 3)].sort()).toEqual([3]);
+  });
+});
+
+describe('buildDescendantFolderIdMap', () => {
+  it('maps every folder to its subtree', () => {
+    const flat = [
+      { id: 1, name: 'Api', parentId: null },
+      { id: 2, name: 'Auto Resize', parentId: 1 },
+      { id: 3, name: 'Auto Resize VN', parentId: 2 },
+    ] as Folder[];
+
+    const map = buildDescendantFolderIdMap(flat);
+    expect([...(map.get(1) ?? [])].sort()).toEqual([1, 2, 3]);
+    expect([...(map.get(2) ?? [])].sort()).toEqual([2, 3]);
+  });
+});
+
+describe('buildFolderPathLabels', () => {
+  it('builds breadcrumb labels for nested folders', () => {
+    const flat = [
+      { id: 1, name: 'Api', parentId: null },
+      { id: 2, name: 'Auto Resize', parentId: 1 },
+      { id: 3, name: 'Auto Resize VN', parentId: 2 },
+    ] as Folder[];
+
+    const labels = buildFolderPathLabels(flat);
+    expect(labels.get(1)).toBe('Api');
+    expect(labels.get(2)).toBe('Api / Auto Resize');
+    expect(labels.get(3)).toBe('Api / Auto Resize / Auto Resize VN');
   });
 });

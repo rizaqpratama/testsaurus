@@ -11,7 +11,7 @@ import type {
 } from '@/types';
 import { ApiError } from '@/lib/api/client';
 import { foldersApi } from '@/lib/api/folders';
-import { testCasesApi } from '@/lib/api/test-cases';
+import { listAllByProject } from '@/lib/api/test-cases';
 import { testRunsApi } from '@/lib/api/test-runs';
 import { Scope } from '@/lib/scopes';
 import { useHasScope } from '@/lib/useProjectScope';
@@ -78,6 +78,11 @@ export default function AutomationConfigurationPanel({ run, selectedExecution, o
   const [branch, setBranch] = useState('');
   const [commit, setCommit] = useState('');
   const [selectedTestCaseIds, setSelectedTestCaseIds] = useState<number[]>([]);
+  const [testCaseLoadStatus, setTestCaseLoadStatus] = useState({
+    loaded: 0,
+    total: 0,
+    complete: true,
+  });
 
   const selectedWorkflow = configuration?.availableWorkflows.find((workflow) => workflow.id === workflowId) ?? null;
   const configuredIds = useMemo(() => new Set(configuration?.testCaseIds ?? []), [configuration?.testCaseIds]);
@@ -123,15 +128,27 @@ export default function AutomationConfigurationPanel({ run, selectedExecution, o
     setLoadingOptions(true);
     Promise.all([
       foldersApi.getTree(run.projectId, configuration.testSuiteId),
-      testCasesApi.listByProject(run.projectId, { limit: 1000, isEmbedded: false }),
+      listAllByProject(run.projectId, { isEmbedded: false }),
     ])
       .then(([folderResponse, testCaseResponse]) => {
         const flattened = flattenFolders(folderResponse.data);
         const folderIds = new Set(flattened.map((folder) => folder.id));
         setFolders(flattened);
-        setTestCases(testCaseResponse.data.filter((testCase) => testCase.folderId != null && folderIds.has(testCase.folderId)));
+        setTestCases(
+          testCaseResponse.data.filter(
+            (testCase) => testCase.folderId != null && folderIds.has(testCase.folderId),
+          ),
+        );
+        setTestCaseLoadStatus({
+          loaded: testCaseResponse.data.length,
+          total: testCaseResponse.total,
+          complete: testCaseResponse.complete,
+        });
       })
-      .catch(() => setError('Failed to load test cases for this suite.'))
+      .catch(() => {
+        setError('Failed to load test cases for this suite.');
+        setTestCaseLoadStatus({ loaded: 0, total: 0, complete: false });
+      })
       .finally(() => setLoadingOptions(false));
   }, [open, configuration, run.projectId]);
 
@@ -297,7 +314,20 @@ export default function AutomationConfigurationPanel({ run, selectedExecution, o
             </Field>
             <Field data-invalid={selectedTestCaseIds.length === 0}>
               <FieldLabel>Test cases for next execution ({selectedTestCaseIds.length})</FieldLabel>
-              {loadingOptions ? <div className="flex min-h-32 items-center justify-center"><Spinner /></div> : <TestCaseSelector folders={folders} testCases={testCases} selected={selectedTestCaseIds} onChange={setSelectedTestCaseIds} />}
+              {loadingOptions ? (
+                <div className="flex min-h-32 items-center justify-center"><Spinner /></div>
+              ) : (
+                <TestCaseSelector
+                  folders={folders}
+                  testCases={testCases}
+                  selected={selectedTestCaseIds}
+                  onChange={setSelectedTestCaseIds}
+                  loadStatus={{
+                    loading: loadingOptions,
+                    ...testCaseLoadStatus,
+                  }}
+                />
+              )}
               {selectedTestCaseIds.length === 0 && <FieldError>Select at least one test case.</FieldError>}
             </Field>
           </FieldGroup>

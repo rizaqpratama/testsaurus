@@ -55,3 +55,57 @@ export function findFolderNode(folders: Folder[], folderId: number): Folder | nu
   }
   return null;
 }
+
+/** `folderId` plus every descendant folder id in a flat folder list. */
+export function collectDescendantFolderIds(folders: Folder[], rootId: number): Set<number> {
+  const childrenByParent = new Map<number, number[]>();
+  for (const folder of folders) {
+    if (folder.parentId == null) continue;
+    const siblings = childrenByParent.get(folder.parentId) ?? [];
+    siblings.push(folder.id);
+    childrenByParent.set(folder.parentId, siblings);
+  }
+
+  const result = new Set<number>([rootId]);
+  const walk = (id: number) => {
+    for (const childId of childrenByParent.get(id) ?? []) {
+      result.add(childId);
+      walk(childId);
+    }
+  };
+  walk(rootId);
+  return result;
+}
+
+/** folderId -> that folder plus every descendant folder id. */
+export function buildDescendantFolderIdMap(folders: Folder[]): Map<number, Set<number>> {
+  const map = new Map<number, Set<number>>();
+  for (const folder of folders) {
+    map.set(folder.id, collectDescendantFolderIds(folders, folder.id));
+  }
+  return map;
+}
+
+/** folderId -> breadcrumb label such as `Api / Auto Resize / Auto Resize VN`. */
+export function buildFolderPathLabels(folders: Folder[]): Map<number, string> {
+  const byId = new Map(folders.map((folder) => [folder.id, folder]));
+  const labels = new Map<number, string>();
+
+  const pathFor = (id: number): string => {
+    const cached = labels.get(id);
+    if (cached) return cached;
+
+    const folder = byId.get(id);
+    if (!folder) return '';
+
+    const label =
+      folder.parentId != null && byId.has(folder.parentId)
+        ? `${pathFor(folder.parentId)} / ${folder.name}`
+        : folder.name;
+    labels.set(id, label);
+    return label;
+  };
+
+  for (const folder of folders) pathFor(folder.id);
+  return labels;
+}

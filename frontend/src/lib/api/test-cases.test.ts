@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { testCasesApi } from './test-cases';
+import { listAllByProject, PROJECT_TEST_CASE_PAGE_SIZE, testCasesApi } from './test-cases';
 
 const { mockApi } = vi.hoisted(() => ({
   mockApi: {
@@ -139,5 +139,51 @@ describe('testCasesApi', () => {
       tags: ['e2e'],
       status: ['active'],
     });
+  });
+});
+
+describe('listAllByProject', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it('fetches every page until the reported total is loaded', async () => {
+    mockApi.get
+      .mockResolvedValueOnce({
+        data: [{ id: 1 }],
+        meta: { page: 1, limit: PROJECT_TEST_CASE_PAGE_SIZE, total: 2, pages: 2, timestamp: '' },
+      })
+      .mockResolvedValueOnce({
+        data: [{ id: 2 }],
+        meta: { page: 2, limit: PROJECT_TEST_CASE_PAGE_SIZE, total: 2, pages: 2, timestamp: '' },
+      });
+
+    const result = await listAllByProject(9, { isEmbedded: false });
+
+    expect(mockApi.get).toHaveBeenCalledTimes(2);
+    expect(mockApi.get.mock.calls[0][0]).toContain(`limit=${PROJECT_TEST_CASE_PAGE_SIZE}`);
+    expect(mockApi.get.mock.calls[0][0]).toContain('page=1');
+    expect(mockApi.get.mock.calls[1][0]).toContain('page=2');
+    expect(result.data.map((tc) => tc.id)).toEqual([1, 2]);
+    expect(result.total).toBe(2);
+    expect(result.complete).toBe(true);
+  });
+
+  it('marks the result incomplete when fewer rows arrive than the total', async () => {
+    mockApi.get
+      .mockResolvedValueOnce({
+        data: [{ id: 1 }],
+        meta: { page: 1, limit: PROJECT_TEST_CASE_PAGE_SIZE, total: 5, pages: 5, timestamp: '' },
+      })
+      .mockResolvedValueOnce({
+        data: [],
+        meta: { page: 2, limit: PROJECT_TEST_CASE_PAGE_SIZE, total: 5, pages: 5, timestamp: '' },
+      });
+
+    const result = await listAllByProject(9);
+
+    expect(result.data).toHaveLength(1);
+    expect(result.total).toBe(5);
+    expect(result.complete).toBe(false);
   });
 });
