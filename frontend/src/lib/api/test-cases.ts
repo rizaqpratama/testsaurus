@@ -43,6 +43,39 @@ export interface TestCaseSort {
   sortDir: NonNullable<TestCaseQuery['sortDir']>;
 }
 
+export const PROJECT_TEST_CASE_PAGE_SIZE = 1000;
+
+export interface ListAllByProjectResult {
+  data: TestCase[];
+  total: number;
+  complete: boolean;
+}
+
+/** Walks paginated project test-case results until every row is loaded. */
+export async function listAllByProject(
+  projectId: number,
+  query?: Omit<TestCaseQuery, 'page' | 'limit'>,
+): Promise<ListAllByProjectResult> {
+  const all: TestCase[] = [];
+  let page = 1;
+  let total = 0;
+
+  while (true) {
+    const response = await testCasesApi.listByProject(projectId, {
+      ...query,
+      page,
+      limit: PROJECT_TEST_CASE_PAGE_SIZE,
+    });
+    total = response.meta.total;
+    all.push(...response.data);
+
+    if (response.data.length === 0 || all.length >= total) break;
+    page += 1;
+  }
+
+  return { data: all, total, complete: all.length >= total };
+}
+
 export const testCasesApi = {
   search: (query: TestCaseQuery) =>
     api.get<PaginatedResponse<TestCase>>(`/test-cases${buildQueryString(query as Record<string, unknown>)}`),
