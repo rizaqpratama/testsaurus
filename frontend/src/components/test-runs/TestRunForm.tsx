@@ -24,6 +24,11 @@ interface Props {
   testCases: TestCase[];
   testSuites: TestSuite[];
   executionMode: 'manual' | 'automated';
+  testCaseLoadStatus?: {
+    loaded: number;
+    total: number;
+    complete: boolean;
+  };
 }
 
 export default function TestRunForm({
@@ -32,6 +37,7 @@ export default function TestRunForm({
   testCases,
   testSuites,
   executionMode,
+  testCaseLoadStatus,
 }: Props) {
   const router = useRouter();
   const branchListId = useId();
@@ -471,6 +477,7 @@ export default function TestRunForm({
             testCases={suiteTestCases}
             selected={selectedIds}
             onChange={setSelectedIds}
+            loadStatus={testCaseLoadStatus}
           />
         </div>
       )}
