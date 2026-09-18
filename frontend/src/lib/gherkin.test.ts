@@ -706,41 +706,23 @@ Examples:
       "| cherry |",
     ].join("\n");
 
-    it("uses legacy executionStatus when outlineExecutionStatuses is missing", () => {
+    it("excludes the structural outline parent and counts each child once", () => {
       const summary = summarizeItemsExpanded([
-        { executionStatus: "passed", snapshotSteps: { rawContent: outlineContent } },
-      ]);
-      expect(summary.total).toBe(3);
-      expect(summary.executed).toBe(3);
-      expect(summary.counts).toEqual({ passed: 3 });
-    });
-
-    it("counts each row individually when outlineExecutionStatuses is set", () => {
-      const summary = summarizeItemsExpanded([
-        {
-          executionStatus: "failed",
-          snapshotSteps: { rawContent: outlineContent },
-          outlineExecutionStatuses: [
-            { row: 0, status: "passed" },
-            { row: 1, status: "passed" },
-            { row: 2, status: "failed" },
-          ],
-        },
+        { executionStatus: "completed", snapshotSteps: { rawContent: outlineContent }, parentOutlineId: null, outlineIdx: null },
+        { executionStatus: "passed", snapshotSteps: { rawContent: "Scenario: feed apple" }, parentOutlineId: 10, outlineIdx: 0 },
+        { executionStatus: "passed", snapshotSteps: { rawContent: "Scenario: feed banana" }, parentOutlineId: 10, outlineIdx: 1 },
+        { executionStatus: "failed", snapshotSteps: { rawContent: "Scenario: feed cherry" }, parentOutlineId: 10, outlineIdx: 2 },
       ]);
       expect(summary.total).toBe(3);
       expect(summary.executed).toBe(3);
       expect(summary.counts).toEqual({ passed: 2, failed: 1 });
     });
 
-    it("falls back to legacy executionStatus for rows missing from outlineExecutionStatuses", () => {
+    it("an empty retained parent contributes zero", () => {
       const summary = summarizeItemsExpanded([
-        {
-          executionStatus: "failed",
-          snapshotSteps: { rawContent: outlineContent },
-          outlineExecutionStatuses: [{ row: 1, status: "passed" }],
-        },
+        { executionStatus: "not_executed", snapshotSteps: { rawContent: outlineContent }, parentOutlineId: null, outlineIdx: null },
       ]);
-      expect(summary.counts).toEqual({ failed: 2, passed: 1 });
+      expect(summary).toEqual({ total: 0, executed: 0, counts: {} });
     });
 
     it("counts a regular scenario as 1", () => {
@@ -763,74 +745,8 @@ Examples:
   });
 
   describe("deriveItemRowStatus", () => {
-    it("returns outlineExecutionStatuses entry when present", () => {
-      expect(
-        deriveItemRowStatus(
-          { executionStatus: "not_executed", outlineExecutionStatuses: [{ row: 0, status: "passed" }] },
-          0,
-        ),
-      ).toBe("passed");
-    });
-
-    it("falls back to per-row step statuses when outlineExecutionStatuses is empty", () => {
-      expect(
-        deriveItemRowStatus(
-          {
-            executionStatus: "not_executed",
-            stepStatuses: [{ index: 0, status: "passed", outlineRow: 1 }],
-          },
-          1,
-        ),
-      ).toBe("passed");
-    });
-
-    it("derives failed from any failed step in the row", () => {
-      expect(
-        deriveItemRowStatus(
-          {
-            executionStatus: "not_executed",
-            stepStatuses: [
-              { index: 0, status: "passed", outlineRow: 0 },
-              { index: 1, status: "failed", outlineRow: 0 },
-            ],
-          },
-          0,
-        ),
-      ).toBe("failed");
-    });
-
-    it("returns item.executionStatus when no row data is present", () => {
+    it("returns the resolved child execution status", () => {
       expect(deriveItemRowStatus({ executionStatus: "in_progress" }, 0)).toBe("in_progress");
-    });
-
-    it("parses string-encoded stepStatuses", () => {
-      expect(
-        deriveItemRowStatus(
-          {
-            executionStatus: "not_executed",
-            stepStatuses: JSON.stringify([{ index: 0, status: "passed", outlineRow: 0 }]),
-          },
-          0,
-        ),
-      ).toBe("passed");
-    });
-  });
-
-  describe("summarizeItemsExpanded", () => {
-    it("counts each Examples row individually from stepStatuses (no outlineExecutionStatuses set)", () => {
-      const summary = summarizeItemsExpanded([
-        {
-          executionStatus: "not_executed",
-          snapshotSteps: { rawContent: "Scenario Outline: feed\nGiven x <food>\nExamples:\n| food |\n| a |\n| b |" },
-          stepStatuses: [
-            { index: 0, status: "passed", outlineRow: 0 },
-            { index: 0, status: "failed", outlineRow: 1 },
-          ],
-        },
-      ]);
-      expect(summary.total).toBe(2);
-      expect(summary.executed).toBe(2);
-      expect(summary.counts).toEqual({ passed: 1, failed: 1 });
     });
   });
 

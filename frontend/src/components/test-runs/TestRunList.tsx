@@ -132,7 +132,7 @@ export default function TestRunList({ runs, projectId, onDelete }: Props) {
               <RunProgress items={run.items} />
             </div>
             <div className="flex items-center gap-1 shrink-0">
-              <Badge variant="outline" className="text-xs">{run.items.length} TCs</Badge>
+              <Badge variant="outline" className="text-xs">{summarizeItemsExpanded(run.items).total} TCs</Badge>
               <Button
                 variant="ghost"
                 size="icon-sm"

@@ -126,12 +126,14 @@ function DialogFooter({
 
 function DialogTitle({
   className,
+  id,
   ...props
-}: React.ComponentProps<typeof DialogPrimitive.Title>) {
+}: React.ComponentProps<typeof DialogPrimitive.Title> & { id?: string }) {
   return (
     <DialogPrimitive.Title
       data-slot="dialog-title"
       className={cn("text-base leading-none font-medium", className)}
+      {...(id === undefined ? {} : { id })}
       {...props}
     />
   )

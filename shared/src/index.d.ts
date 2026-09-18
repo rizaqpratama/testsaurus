@@ -144,13 +144,6 @@ export interface SnapshotStep {
 export interface StepStatus {
     index: number;
     status: StepExecutionStatus;
-    outlineRow?: number;
-}
-export interface OutlineRowExecutionStatus {
-    row: number;
-    status: ExecutionStatus;
-    /** Sub-scenario title with placeholders substituted from the Examples table. */
-    name?: string;
 }
 export interface TestRunArtifact {
     id: number;
@@ -194,6 +187,9 @@ export interface TestRunItem {
     testRunId: number;
     testRunExecutionId?: number;
     testCaseId: number;
+    parentOutlineId: number | null;
+    outlineIdx: number | null;
+    tcRefId: string | null;
     testRunSnapshotId?: number | null;
     snapshotTitle?: string | null;
     snapshotSteps?: unknown;
@@ -204,7 +200,6 @@ export interface TestRunItem {
     assignedTo: string | null;
     notes: string | null;
     stepStatuses: string | null;
-    outlineExecutionStatuses: OutlineRowExecutionStatus[] | null;
     jiraTicketId: string | null;
     jiraCommentId: string | null;
     jiraPostedAt: string | null;

@@ -41,6 +41,8 @@ import { ProjectAutomationReportingSettings } from '../automation-reporting/proj
 import { ProjectAutomationFailureRateSnapshot } from '../automation-reporting/project-automation-failure-rate-snapshot.entity';
 import { ProjectAutomationFailureRateSnapshotSource } from '../automation-reporting/project-automation-failure-rate-source.entity';
 import { AddProjectAutomationFailureRateReporting1761100000000 } from './migrations/1761100000000-AddProjectAutomationFailureRateReporting';
+import { FlattenScenarioOutlineItems1761200000000 } from './migrations/1761200000000-FlattenScenarioOutlineItems';
+import { AddTestRunTcRefIdentity1761200000001 } from './migrations/1761200000001-AddTestRunTcRefIdentity';
 
 // Migrations
 import { InitialSchema1704120000000 } from './migrations/1704120000000-InitialSchema';
@@ -182,6 +184,8 @@ export const DATABASE_MIGRATIONS = [
   RemoveBambooIntegration1761000000000,
   AddTestRunAutomationConfigurations1761000000001,
   AddProjectAutomationFailureRateReporting1761100000000,
+  FlattenScenarioOutlineItems1761200000000,
+  AddTestRunTcRefIdentity1761200000001,
 ];
 
 export function createDatabaseOptions(

@@ -255,7 +255,8 @@ export default function AutomationConfigurationPanel({ run, selectedExecution, o
           <div><dt className="text-xs text-[var(--muted-foreground)]">Branch or tag</dt><dd className="font-mono text-xs text-[var(--foreground)]">{configuration.branch}</dd></div>
           <div><dt className="text-xs text-[var(--muted-foreground)]">Repository</dt><dd className="text-[var(--foreground)]">{configuration.workflow?.githubRepoName ?? 'Not configured'}</dd></div>
           <div><dt className="text-xs text-[var(--muted-foreground)]">Commit</dt><dd className="font-mono text-xs text-[var(--foreground)]">{configuration.commit ?? 'Branch or tag head'}</dd></div>
-          <div><dt className="text-xs text-[var(--muted-foreground)]">Test cases</dt><dd className="text-[var(--foreground)]">{configuration.testCaseCount}</dd></div>
+          <div><dt className="text-xs text-[var(--muted-foreground)]">Configured test cases</dt><dd className="text-[var(--foreground)]">{configuration.testCaseCount}</dd></div>
+          <div><dt className="text-xs text-[var(--muted-foreground)]">Executable scenarios</dt><dd className="text-[var(--foreground)]">{configuration.executableScenarioCount ?? configuration.testCaseCount}</dd></div>
         </dl>
         {selectedExecution && (workflowDiffers || branchDiffers || commitDiffers || addedCount > 0 || removedCount > 0) && (
           <p className="rounded-[var(--rounded-md)] bg-[var(--canvas-soft)] px-3 py-2 text-xs text-[var(--muted-foreground)]">

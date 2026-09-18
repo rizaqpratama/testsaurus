@@ -3,7 +3,111 @@ import {
   parseExamplesTable,
   countExpandedScenarios,
   extractRawContent,
+  expandScenarioOutline,
+  ScenarioOutlineExpansionError,
 } from './gherkin.utils';
+
+describe('expandScenarioOutline', () => {
+  it('expands every Examples block and resolves titles, tables, and docstrings', () => {
+    const content = [
+      '@outline',
+      'Scenario Outline: submit <name>',
+      '  Given this table:',
+      '    | value | <name> |',
+      '  When I send:',
+      '    """json',
+      '    {"name":"<name>"}',
+      '    """',
+      '  Then result is <result>',
+      '',
+      '  Examples: first',
+      '    | name | result |',
+      '    | Ada  | pass   |',
+      '',
+      '  Examples: second',
+      '    | name | result |',
+      '    | Lin  | fail   |',
+    ].join('\n');
+
+    const expanded = expandScenarioOutline(content);
+
+    expect(expanded?.rows).toHaveLength(2);
+    expect(expanded?.rows.map((row) => row.outlineIdx)).toEqual([0, 1]);
+    expect(expanded?.rows[0].title).toBe('submit Ada');
+    expect(expanded?.rows[0].rawContent).toContain('Scenario: submit Ada');
+    expect(expanded?.rows[0].rawContent).toContain('| value | Ada |');
+    expect(expanded?.rows[0].rawContent).toContain('{"name":"Ada"}');
+    expect(expanded?.rows[0].rawContent).not.toContain('Examples:');
+    expect(expanded?.rows[0].steps[0].table).toEqual([['value', 'Ada']]);
+    expect(expanded?.rows[0].steps[1].docString?.content).toContain('{"name":"Ada"}');
+  });
+
+  it('uses valid explicit _idx values', () => {
+    const expanded = expandScenarioOutline([
+      'Scenario Outline: row <value>',
+      '  Given <value>',
+      '  Examples:',
+      '    | value | _idx |',
+      '    | one   | 1    |',
+      '    | two   | 0    |',
+    ].join('\n'));
+
+    expect(expanded?.rows.map((row) => row.outlineIdx)).toEqual([1, 0]);
+    expect(expanded?.rows.map((row) => row.sourcePosition)).toEqual([0, 1]);
+  });
+
+  it.each([
+    ['negative', '-1', 'non-negative integer'],
+    ['decimal', '1.5', 'non-negative integer'],
+    ['outside range', '2', 'outside the snapshot range'],
+  ])('rejects %s explicit indices', (_label, value, message) => {
+    expect(() => expandScenarioOutline([
+      'Scenario Outline: row <value>',
+      '  Given <value>',
+      '  Examples:',
+      '    | value | _idx |',
+      `    | one   | ${value} |`,
+      '    | two   | 0 |',
+    ].join('\n'))).toThrow(message);
+  });
+
+  it('rejects duplicate effective indices', () => {
+    expect(() => expandScenarioOutline([
+      'Scenario Outline: row <value>',
+      '  Given <value>',
+      '  Examples:',
+      '    | value | _idx |',
+      '    | one   | 0 |',
+      '    | two   | 0 |',
+    ].join('\n'))).toThrow('Duplicate effective Examples index 0');
+  });
+
+  it('rejects placeholders missing from an Examples block', () => {
+    expect(() => expandScenarioOutline([
+      'Scenario Outline: row <missing>',
+      '  Given <value>',
+      '  Examples:',
+      '    | value |',
+      '    | one   |',
+    ].join('\n'))).toThrow(ScenarioOutlineExpansionError);
+  });
+
+  it('allows an empty outline parent and ignores dangling legacy tags', () => {
+    const empty = expandScenarioOutline('Scenario Outline: future <row>\n  Given a pending step');
+    expect(empty?.rows).toEqual([]);
+
+    const legacy = expandScenarioOutline([
+      'Scenario Outline: row <value>',
+      '  Given <value>',
+      '  Examples:',
+      '    | value |',
+      '    | one   |',
+      '',
+      '  @tag-for-next-scenario',
+    ].join('\n'));
+    expect(legacy?.rows).toHaveLength(1);
+  });
+});
 
 describe('parseExamplesTable', () => {
   it('returns null for non-outline content', () => {
