@@ -5,6 +5,7 @@ const { mockApi } = vi.hoisted(() => ({
   mockApi: {
     get: vi.fn(),
     post: vi.fn(),
+    put: vi.fn(),
     patch: vi.fn(),
     delete: vi.fn(),
     upload: vi.fn(),
@@ -65,6 +66,20 @@ describe('testRunsApi', () => {
   it('dispatchGithub calls POST /test-runs/:id/github/dispatch', () => {
     testRunsApi.dispatchGithub(8);
     expect(mockApi.post).toHaveBeenCalledWith('/test-runs/8/github/dispatch', {});
+  });
+
+  it('getGithubDispatchSchedule calls GET /test-runs/:id/github/schedule', () => {
+    testRunsApi.getGithubDispatchSchedule(8);
+    expect(mockApi.get).toHaveBeenCalledWith('/test-runs/8/github/schedule');
+  });
+
+  it('upsertGithubDispatchSchedule calls PUT /test-runs/:id/github/schedule', () => {
+    const payload = {
+      recurrence: { frequency: 'daily' as const, time: '09:00', timezone: 'UTC' },
+      isEnabled: true,
+    };
+    testRunsApi.upsertGithubDispatchSchedule(8, payload);
+    expect(mockApi.put).toHaveBeenCalledWith('/test-runs/8/github/schedule', payload);
   });
 
   it('syncSnapshots calls POST /test-runs/:id/sync-snapshots', () => {

@@ -12,6 +12,10 @@ import type {
   TestRunAutomationConfiguration,
   UpdateTestRunAutomationConfigurationPayload,
   BranchSummary,
+  GithubDispatchSchedule,
+  GithubDispatchScheduleExecution,
+  UpsertGithubDispatchSchedulePayload,
+  UpdateGithubDispatchSchedulePayload,
 } from '@/types';
 
 export interface TestRunFilters {
@@ -82,6 +86,25 @@ export const testRunsApi = {
   // Re-dispatches the targeted execution in place (default: current).
   rerunGithub: (id: number, executionId?: number) =>
     api.post<ApiResponse<TestRun>>(`/test-runs/${id}/github/rerun`, executionId ? { executionId } : {}),
+
+  getGithubDispatchSchedule: (id: number) =>
+    api.get<ApiResponse<GithubDispatchSchedule>>(`/test-runs/${id}/github/schedule`),
+
+  upsertGithubDispatchSchedule: (id: number, data: UpsertGithubDispatchSchedulePayload) =>
+    api.put<ApiResponse<GithubDispatchSchedule>>(`/test-runs/${id}/github/schedule`, data),
+
+  updateGithubDispatchSchedule: (id: number, data: UpdateGithubDispatchSchedulePayload) =>
+    api.patch<ApiResponse<GithubDispatchSchedule>>(`/test-runs/${id}/github/schedule`, data),
+
+  deleteGithubDispatchSchedule: (id: number) =>
+    api.delete<void>(`/test-runs/${id}/github/schedule`),
+
+  triggerGithubDispatchSchedule: (id: number) =>
+    api.post<ApiResponse<GithubDispatchScheduleExecution>>(`/test-runs/${id}/github/schedule/trigger`, {}),
+
+  listGithubDispatchScheduleExecutions: (id: number) =>
+    api.get<ApiResponse<GithubDispatchScheduleExecution[]>>(`/test-runs/${id}/github/schedule/executions`),
+
   startExecution: (id: number) =>
     api.post<ApiResponse<TestRun>>(`/test-runs/${id}/executions`, {}),
 

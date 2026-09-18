@@ -9,6 +9,7 @@ const TRIGGER_LABELS: Record<string, string> = {
   manual: 'Manual',
   github: 'GitHub',
   legacy: 'Legacy automation',
+  scheduled: 'Scheduled',
 };
 
 // Statuses where the build itself is still moving, regardless of item counts.

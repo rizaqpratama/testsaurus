@@ -1,31 +1,43 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, render, screen } from '@testing-library/react';
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from './Dialog';
+import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from './Dialog';
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+});
 
 describe('Dialog', () => {
-  it('associates DialogContent with its DialogTitle without a Radix accessibility error', () => {
+  it('associates DialogContent with its title without Radix accessibility warnings', async () => {
     const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
 
-    const { unmount } = render(
+    render(
       <Dialog open>
-        <DialogContent aria-describedby={undefined}>
+        <DialogContent>
           <DialogHeader>
             <DialogTitle>Edit next execution</DialogTitle>
+            <DialogDescription>Visible title for the dialog.</DialogDescription>
           </DialogHeader>
         </DialogContent>
       </Dialog>,
     );
 
-    expect(consoleError).not.toHaveBeenCalledWith(
-      expect.stringContaining('DialogContent requires a `DialogTitle`'),
-    );
+    const title = await screen.findByText('Edit next execution');
     const dialog = screen.getByRole('dialog');
-    const title = screen.getByText('Edit next execution');
-    expect(dialog.getAttribute('aria-labelledby')).toBe(title.id);
+
     expect(title.id).not.toBe('');
-    unmount();
-    consoleError.mockRestore();
+    expect(dialog.getAttribute('aria-labelledby')).toBe(title.id);
+
+    await waitFor(() => {
+      expect(consoleError.mock.calls.flat().join('\n')).not.toContain(
+        'DialogContent requires a `DialogTitle`',
+      );
+    });
   });
 });
