@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Folder, TestCase } from '@/types';
+import { buildDescendantFolderIdMap, buildFolderPathLabels } from '@/lib/folder-counts';
 
 interface Props {
   folders: Folder[];
@@ -9,6 +10,13 @@ interface Props {
   selected: number[];
   excludedIds?: number[];
   onChange: (ids: number[]) => void;
+  /** When set, the picker shows how many project cases were loaded vs the reported total. */
+  loadStatus?: {
+    loading?: boolean;
+    loaded: number;
+    total: number;
+    complete: boolean;
+  };
 }
 
 function buildTree(folders: Folder[]): Folder[] {
@@ -25,10 +33,23 @@ function buildTree(folders: Folder[]): Folder[] {
   return roots;
 }
 
+/** True when this folder or any descendant has at least one filtered test case. */
+function folderBranchHasVisibleCases(
+  folder: Folder & { children?: Folder[] },
+  folderIdsWithCases: Set<number>,
+): boolean {
+  if (folderIdsWithCases.has(folder.id)) return true;
+  return (folder.children ?? []).some((child) =>
+    folderBranchHasVisibleCases(child as Folder & { children?: Folder[] }, folderIdsWithCases),
+  );
+}
+
 interface FolderGroupProps {
   folder: Folder & { children?: Folder[] };
   testCases: TestCase[];
   allTestCases: TestCase[];
+  descendantFolderIds: Map<number, Set<number>>;
+  folderIdsWithCases: Set<number>;
   selected: Set<number>;
   onToggle: (id: number) => void;
   onToggleFolder: (ids: number[]) => void;
@@ -39,6 +60,8 @@ function FolderGroup({
   folder,
   testCases,
   allTestCases,
+  descendantFolderIds,
+  folderIdsWithCases,
   selected,
   onToggle,
   onToggleFolder,
@@ -46,11 +69,15 @@ function FolderGroup({
 }: FolderGroupProps) {
   const [expanded, setExpanded] = useState(true);
   const folderTcs = testCases.filter((tc) => tc.folderId === folder.id);
-  const folderIds = folderTcs.map((tc) => tc.id);
+  const subtreeFolderIds = descendantFolderIds.get(folder.id) ?? new Set([folder.id]);
+  const subtreeTestCases = allTestCases.filter(
+    (tc) => tc.folderId != null && subtreeFolderIds.has(tc.folderId),
+  );
+  const folderIds = subtreeTestCases.map((tc) => tc.id);
   const allChecked = folderIds.length > 0 && folderIds.every((id) => selected.has(id));
   const someChecked = folderIds.some((id) => selected.has(id));
 
-  if (folderTcs.length === 0 && (!folder.children || folder.children.length === 0)) {
+  if (!folderBranchHasVisibleCases(folder, folderIdsWithCases)) {
     return null;
   }
 
@@ -124,8 +151,10 @@ function FolderGroup({
             <FolderGroup
               key={child.id}
               folder={child as Folder & { children?: Folder[] }}
-              testCases={allTestCases}
+              testCases={testCases}
               allTestCases={allTestCases}
+              descendantFolderIds={descendantFolderIds}
+              folderIdsWithCases={folderIdsWithCases}
               selected={selected}
               onToggle={onToggle}
               onToggleFolder={onToggleFolder}
@@ -138,7 +167,14 @@ function FolderGroup({
   );
 }
 
-export default function TestCaseSelector({ folders, testCases, selected, excludedIds, onChange }: Props) {
+export default function TestCaseSelector({
+  folders,
+  testCases,
+  selected,
+  excludedIds,
+  onChange,
+  loadStatus,
+}: Props) {
   const [nameQuery, setNameQuery] = useState('');
   const [folderFilter, setFolderFilter] = useState<string>('all');
   const [tagFilters, setTagFilters] = useState<string[]>([]);
@@ -150,6 +186,18 @@ export default function TestCaseSelector({ folders, testCases, selected, exclude
   const selectedSet = useMemo(() => new Set(selected), [selected]);
   const tree = useMemo(() => buildTree(folders), [folders]);
   const folderNameById = useMemo(() => new Map(folders.map((f) => [f.id, f.name])), [folders]);
+  const descendantFolderIds = useMemo(() => buildDescendantFolderIdMap(folders), [folders]);
+  const folderPathLabels = useMemo(() => buildFolderPathLabels(folders), [folders]);
+  const folderOptions = useMemo(
+    () =>
+      folders
+        .map((folder) => ({
+          id: folder.id,
+          label: folderPathLabels.get(folder.id) ?? folder.name,
+        }))
+        .sort((a, b) => a.label.localeCompare(b.label)),
+    [folders, folderPathLabels],
+  );
 
   const visibleTestCases = useMemo(
     () => testCases.filter((tc) => !excludedIds?.includes(tc.id)),
@@ -186,8 +234,11 @@ export default function TestCaseSelector({ folders, testCases, selected, exclude
     const q = nameQuery.trim().toLowerCase();
     const folderId = folderFilter === 'all' ? null : Number(folderFilter);
 
+    const allowedFolderIds =
+      folderId !== null ? descendantFolderIds.get(folderId) ?? new Set([folderId]) : null;
+
     return visibleTestCases.filter((tc) => {
-      if (folderId !== null && tc.folderId !== folderId) return false;
+      if (allowedFolderIds && (tc.folderId == null || !allowedFolderIds.has(tc.folderId))) return false;
 
       if (q) {
         const title = tc.title.toLowerCase();
@@ -203,7 +254,15 @@ export default function TestCaseSelector({ folders, testCases, selected, exclude
 
       return true;
     });
-  }, [visibleTestCases, nameQuery, folderFilter, tagFilters, folderNameById]);
+  }, [visibleTestCases, nameQuery, folderFilter, tagFilters, folderNameById, descendantFolderIds]);
+
+  const folderIdsWithCases = useMemo(() => {
+    const ids = new Set<number>();
+    filteredTestCases.forEach((tc) => {
+      if (tc.folderId != null) ids.add(tc.folderId);
+    });
+    return ids;
+  }, [filteredTestCases]);
 
   const handleToggle = (id: number) => {
     const next = new Set(selectedSet);
@@ -253,9 +312,9 @@ export default function TestCaseSelector({ folders, testCases, selected, exclude
             data-testid="testcase-selector-folder-filter"
           >
             <option value="all">All folders</option>
-            {folders.map((f) => (
-              <option key={f.id} value={String(f.id)}>
-                {f.name}
+            {folderOptions.map((folder) => (
+              <option key={folder.id} value={String(folder.id)}>
+                {folder.label}
               </option>
             ))}
           </select>
@@ -367,7 +426,9 @@ export default function TestCaseSelector({ folders, testCases, selected, exclude
         </button>
       </div>
 
-      {filteredTestCases.length === 0 ? (
+      {loadStatus?.loading ? (
+        <div className="p-4 text-center text-sm text-[var(--muted-foreground)]">Loading test cases…</div>
+      ) : filteredTestCases.length === 0 ? (
         <div className="p-4 text-center text-sm text-[var(--muted-foreground)]">
           No test cases match the current filters.
         </div>
@@ -379,6 +440,8 @@ export default function TestCaseSelector({ folders, testCases, selected, exclude
               folder={folder as Folder & { children?: Folder[] }}
               testCases={filteredTestCases}
               allTestCases={filteredTestCases}
+              descendantFolderIds={descendantFolderIds}
+              folderIdsWithCases={folderIdsWithCases}
               selected={selectedSet}
               onToggle={handleToggle}
               onToggleFolder={handleToggleFolder}
@@ -388,8 +451,15 @@ export default function TestCaseSelector({ folders, testCases, selected, exclude
         </div>
       )}
 
+      {loadStatus && !loadStatus.loading && !loadStatus.complete && (
+        <div className="border-t border-[var(--hairline)] bg-[var(--destructive)]/10 px-3 py-2 text-xs text-[var(--destructive)]">
+          Loaded {loadStatus.loaded} of {loadStatus.total} project test cases. Some cases may be missing from this picker.
+        </div>
+      )}
+
       <div className="border-t border-[var(--hairline)] bg-[var(--canvas-soft)] px-3 py-2 text-xs text-[var(--muted-foreground)]">
         {selected.length} selected · {selectedVisibleCount} of {filteredTestCases.length} visible
+        {loadStatus && !loadStatus.loading ? ` · ${loadStatus.loaded} of ${loadStatus.total} loaded` : ''}
       </div>
     </div>
   );
