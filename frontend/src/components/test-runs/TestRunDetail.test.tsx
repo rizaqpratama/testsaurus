@@ -21,7 +21,7 @@ const { mockAddItems, mockUpdate, mockUpdateItem, mockUploadArtifact, mockRemove
   mockStartExecution: vi.fn(),
   mockDispatchGithub: vi.fn(),
   mockRerunGithub: vi.fn(),
-  navState: { search: '' },
+  navState: { search: '', pathname: '/projects/7/test-runs/1' },
 }));
 
 vi.mock('@/lib/api/test-runs', () => ({
@@ -44,8 +44,8 @@ vi.mock('@/lib/api/test-runs', () => ({
   },
 }));
 vi.mock('next/navigation', () => ({
-  useRouter: () => ({ push: mockPush }),
-  usePathname: () => '/projects/7/test-runs/1',
+  useRouter: () => ({ push: mockPush, replace: mockPush }),
+  usePathname: () => navState.pathname,
   useSearchParams: () => new URLSearchParams(navState.search),
 }));
 
@@ -77,6 +77,7 @@ function makeExecution(overrides: Record<string, unknown> = {}) {
 beforeEach(() => {
   vi.clearAllMocks();
   navState.search = '';
+  navState.pathname = '/projects/7/test-runs/1';
   mockAddItems.mockResolvedValue({ data: [{ id: 2, executionStatus: 'not_executed', testCase: { folder: { name: 'Core' } } }] });
   mockUpdate.mockResolvedValue({ data: { status: 'completed', name: 'Run A' } });
   mockUpdateItem.mockResolvedValue({
@@ -240,12 +241,16 @@ describe('TestRunDetail automated result locking', () => {
 
   it('uses the next-execution panel instead of direct automated membership controls', async () => {
     render(<TestRunDetail run={makeAutomatedRun()} />);
+    expect(screen.queryByTestId('add-test-cases-btn')).toBeNull();
+    expect(screen.queryByTitle('Remove from run')).toBeNull();
+  });
 
+  it('shows next execution on the settings tab', async () => {
+    navState.pathname = '/projects/7/test-runs/1/settings';
+    render(<TestRunDetail run={makeAutomatedRun()} />);
     expect(await screen.findByTestId('automation-configuration-panel')).toBeTruthy();
     expect(screen.getByText('Regression')).toBeTruthy();
     expect(screen.getByText('E2E')).toBeTruthy();
-    expect(screen.queryByTestId('add-test-cases-btn')).toBeNull();
-    expect(screen.queryByTitle('Remove from run')).toBeNull();
   });
 
   it('disables the per-step pass/fail/skip buttons on an automated run', () => {
@@ -409,6 +414,38 @@ describe('TestRunDetail', () => {
     const automated = { ...makeRun(), executionMode: 'automated', scopeFilter: { integrationProvider: 'github' } } as any;
     render(<TestRunDetail run={automated} />);
     expect(screen.getByText('Integration: GitHub')).toBeTruthy();
+  });
+
+  it('shows Results and Settings tabs on automated runs', () => {
+    const automated = { ...makeRun(), executionMode: 'automated', scopeFilter: { integrationProvider: 'github' } } as any;
+    render(<TestRunDetail run={automated} />);
+
+    expect(screen.getByTestId('test-run-tab-results')).toBeTruthy();
+    expect(screen.getByTestId('test-run-tab-settings')).toBeTruthy();
+    expect(screen.queryByTestId('github-schedule-open-btn')).toBeNull();
+    expect(screen.queryByTestId('github-schedule-chip')).toBeNull();
+  });
+
+  it('hides Settings tab on manual runs', () => {
+    render(<TestRunDetail run={makeRun()} />);
+    expect(screen.queryByTestId('test-run-page-tabs')).toBeNull();
+  });
+
+  it('does not mount settings panels on the results tab', () => {
+    const automated = { ...makeRun(), executionMode: 'automated', scopeFilter: { integrationProvider: 'github' } } as any;
+    render(<TestRunDetail run={automated} />);
+    expect(screen.queryByTestId('github-dispatch-schedule-panel')).toBeNull();
+    expect(screen.queryByTestId('automation-configuration-panel')).toBeNull();
+  });
+
+  it('renders next execution and schedule on the settings route', async () => {
+    navState.pathname = '/projects/7/test-runs/1/settings';
+    const automated = { ...makeRun(), executionMode: 'automated', scopeFilter: { integrationProvider: 'github' } } as any;
+    render(<TestRunDetail run={automated} />);
+
+    expect(await screen.findByTestId('github-dispatch-schedule-panel')).toBeTruthy();
+    expect(screen.getByTestId('automation-configuration-panel')).toBeTruthy();
+    expect(screen.queryByTestId('result-filters')).toBeNull();
   });
 
   it('github dispatch opens a new execution and swaps to it', async () => {

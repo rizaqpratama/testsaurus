@@ -1,5 +1,7 @@
-npm warn config ignoring workspace config at C:\Users\Rizaq\works\qa\tools\testsaurus\backend/.npmrc
 
-> testsaurus-backend@0.3.1 build
+[1mnpm[22m [33mwarn[39m [94mconfig[39m ignoring workspace config at /Users/lanang/Automations-py/testsaurus/backend/.npmrc
+
+> testsaurus-backend@0.4.2 build
 > nest build
 
+⠙[1G[0K

@@ -29,6 +29,26 @@ Re-run targets whichever build tab is active — with the `#3` tab selected it r
 though #5 is current. The run's own status/branch/commit mirror the *current* execution only, so
 re-running an older build never disturbs them.
 
+## Scheduled GitHub CI dispatch
+
+On an automated test run, **Schedule CI** configures a per-run cron job (`jobType: github-test-run-dispatch`) that calls the same dispatch path as **Trigger GitHub Build**. Each tick
+opens a **new execution on that same run** using the run's latest saved automation configuration
+(workflow, branch, commit, selected cases). Manual **Trigger GitHub Build** and **Re Run Build #n**
+are unchanged.
+
+- **One schedule per test run.** Multiple automated runs in a project can share or differ in cadence.
+- **PAT owner:** cron uses the GitHub PAT of the user who created or last re-enabled the schedule
+  (`actorUserId` in the schedule payload). Missing or revoked PAT fails that tick with a visible error;
+  the schedule stays enabled and retries on the next tick.
+- **Overlap skip:** if the run already has an execution in `pending`, `running`, or `ingesting`, the
+  tick is recorded as skipped rather than double-dispatching.
+- **Delete cleanup:** deleting the test run removes its schedule so nothing fires afterward.
+- **Ops visibility:** schedules appear in `/admin/schedules` (list, history, trigger-now). Edit
+  recurrence on the test-run detail page only.
+
+Executions dispatched by cron use trigger `scheduled` so history can distinguish them from manual
+clicks.
+
 ## Editing the next execution
 
 Open an automated test run and use **Next execution → Edit settings** to change its name,

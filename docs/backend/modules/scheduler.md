@@ -106,6 +106,7 @@ class ScheduleExecution {
 | `test-run-archival` | `archival` | Deletes test runs matching a per-project archival policy |
 | `project-automation-failure-rate` | `automation-reporting` | Calculates daily automation failure-rate snapshots for configured projects |
 | `test-case-automation-health-check` | `automation-health-check` | Marks stale `auto` test cases as `stale` when they have no qualifying GitHub execution within `payload.inactivityDays` (default 14). Bootstrapped globally at `20 0 * * *` UTC. Only scans projects that already have at least one GitHub-dispatched automated execution. Uses remaining Testsaurus history only — test-run archival can make cases look stale if recent GitHub runs were deleted. |
+| `github-test-run-dispatch` | `test-runs` | Dispatches GitHub CI for one automated test run using the schedule owner's PAT and the run's latest automation configuration. Payload: `{ projectId, testRunId, actorUserId, recurrence? }`. Skips ticks when that run already has an execution in `pending`, `running`, or `ingesting`. Manage cadence on the test-run detail page (`WRITE_TEST_RUNS`); visible in `/admin/schedules` for ops history and trigger-now. |
 
 ### `test-case-automation-health-check` details
 

@@ -2102,6 +2102,7 @@ export class TestRunsService {
     executionId: number,
     ctx: GithubDispatchContext,
     actor: AuditActor,
+    trigger: TestRunExecutionTrigger = 'github',
   ): Promise<void> {
     await this.dataSource.transaction(async (em) => {
       const run = await em.findOne(TestRun, { where: { id: runId }, lock: { mode: 'pessimistic_write' } });
@@ -2128,7 +2129,7 @@ export class TestRunsService {
         githubRepoOwner: ctx.repoOwner,
         githubRepoName: ctx.repoName,
         githubWorkflowFile: ctx.workflowPath,
-        trigger: 'github',
+        trigger,
         status: 'pending',
         startedAt: new Date(),
         finishedAt: null,
@@ -2283,7 +2284,9 @@ export class TestRunsService {
   async dispatchToGithub(
     id: number,
     actor: AuditActor = { id: null, sub: null },
+    opts?: { trigger?: TestRunExecutionTrigger },
   ): Promise<TestRun> {
+    const trigger = opts?.trigger ?? 'github';
     let run = await this.findOne(id);
     let ctx = await this.resolveGithubDispatchContext(run, actor);
 
@@ -2297,12 +2300,12 @@ export class TestRunsService {
       await this.synchronizePristineAutomatedExecution(id, ctx);
       run = await this.findOne(id);
     } else {
-      run = await this.startNewExecution(id, actor, { trigger: 'github', automationContext: ctx });
+      run = await this.startNewExecution(id, actor, { trigger, automationContext: ctx });
       ctx = await this.resolveGithubDispatchContext(run, actor, run.currentExecution);
     }
     const execution = run.currentExecution!;
-    if (reuseExisting) execution.trigger = 'github';
-    await this.freezeExecutionForDispatch(id, execution.id, ctx, actor);
+    if (reuseExisting) execution.trigger = trigger;
+    await this.freezeExecutionForDispatch(id, execution.id, ctx, actor, trigger);
     try {
       await this.sendGithubDispatch(run, ctx, execution.executionIndex);
     } catch (error) {

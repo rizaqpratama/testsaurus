@@ -121,7 +121,15 @@ class TestRunArtifact {
 | `PATCH` | `/test-runs/:id/automation-configuration` | `WRITE_TEST_RUNS` | Replace next-execution name, description, workflow, branch, commit, and case membership |
 | `POST` | `/test-runs/:runId/executions/:executionId/outline-items` | `WRITE_TEST_RUNS` | Include one immutable Scenario Outline Examples row in an untriggered automated execution; body: `{ rowRef: "REF#IDX" }` |
 | `DELETE` | `/test-runs/:runId/executions/:executionId/outline-items/:itemId` | `WRITE_TEST_RUNS` | Remove one outline child from an untriggered automated execution; the structural parent remains |
-| `DELETE` | `/test-runs/:id` | `DELETE_TEST_RUNS` | Delete run + all S3 artifacts |
+| `POST` | `/test-runs/:id/github/dispatch` | `WRITE_TEST_RUNS` | Dispatch GitHub workflow as a new execution (or fill pristine execution #1) |
+| `POST` | `/test-runs/:id/github/rerun` | `WRITE_TEST_RUNS` | Re-dispatch the selected execution in place |
+| `GET` | `/test-runs/:id/github/schedule` | `READ_TEST_RUNS` | Read the run's GitHub CI dispatch schedule (404 when none) |
+| `PUT` | `/test-runs/:id/github/schedule` | `WRITE_TEST_RUNS` | Create or replace schedule recurrence for an automated run |
+| `PATCH` | `/test-runs/:id/github/schedule` | `WRITE_TEST_RUNS` | Update enable/disable or recurrence; re-enabling sets the current user as PAT owner |
+| `DELETE` | `/test-runs/:id/github/schedule` | `WRITE_TEST_RUNS` | Remove the run's schedule |
+| `POST` | `/test-runs/:id/github/schedule/trigger` | `WRITE_TEST_RUNS` | Run the schedule immediately |
+| `GET` | `/test-runs/:id/github/schedule/executions` | `READ_TEST_RUNS` | List recent schedule execution history for the run |
+| `DELETE` | `/test-runs/:id` | `DELETE_TEST_RUNS` | Delete run + all S3 artifacts; also removes any GitHub CI dispatch schedule for that run |
 | `PATCH` | `/test-run-items/:id` | `EXECUTE_TEST_RUNS` | Update item status/notes/stepStatuses |
 | `POST` | `/test-run-items/:id/artifacts` | `EXECUTE_TEST_RUNS` | Upload a file attachment |
 | `DELETE` | `/test-run-artifacts/:id` | `EXECUTE_TEST_RUNS` | Delete a file attachment |
@@ -196,7 +204,13 @@ Updates `executionStatus`, `assignedTo`, `notes`, and/or `stepStatuses`. Diffs b
 
 ### `remove(id): void`
 
-Iterates all items and their artifacts, calling `StorageService.delete()` on each S3 object before removing the run from the database.
+Removes any GitHub CI dispatch schedule tied to the run, then iterates all items and their artifacts, calling `StorageService.delete()` on each S3 object before removing the run from the database.
+
+### Scheduled GitHub CI dispatch
+
+Each automated test run may have at most one schedule row (`jobType: github-test-run-dispatch`) managed through `/test-runs/:id/github/schedule`. The domain service compiles friendly recurrence (daily / weekly / specific weekdays + time + timezone) into a cron expression and stores `{ projectId, testRunId, actorUserId, recurrence }` on the schedule payload.
+
+At fire time the executor skips when any execution on that run is `pending`, `running`, or `ingesting`; otherwise it calls `dispatchToGithub` with trigger `scheduled` and the schedule owner's PAT. Failed ticks (for example missing PAT) remain enabled and retry on the next cron tick.
 
 ### `postJiraComment(itemId, dto, actorId): TestRunItem`
 

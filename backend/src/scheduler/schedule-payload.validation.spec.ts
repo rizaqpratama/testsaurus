@@ -19,4 +19,20 @@ describe('validateAndNormalizeSchedulePayload', () => {
       validateAndNormalizeSchedulePayload('test-case-automation-health-check', { inactivityDays: 0 }),
     ).toThrow(BadRequestException);
   });
+
+  it('normalizes github test run dispatch payloads', () => {
+    expect(
+      validateAndNormalizeSchedulePayload('github-test-run-dispatch', {
+        projectId: 1,
+        testRunId: 2,
+        actorUserId: 3,
+      }),
+    ).toEqual({ projectId: 1, testRunId: 2, actorUserId: 3 });
+  });
+
+  it('rejects invalid github test run dispatch payloads', () => {
+    expect(() =>
+      validateAndNormalizeSchedulePayload('github-test-run-dispatch', { projectId: 1 }),
+    ).toThrow(BadRequestException);
+  });
 });
