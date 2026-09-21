@@ -24,6 +24,7 @@ import AddTestCasesModal from './AddTestCasesModal';
 import ExecutionHistoryPanel from './ExecutionHistoryPanel';
 import AutomationConfigurationPanel from './AutomationConfigurationPanel';
 import GithubDispatchSchedulePanel from './GithubDispatchSchedulePanel';
+import TestRunNotificationPanel from './TestRunNotificationPanel';
 import TestRunPageTabs from './TestRunPageTabs';
 import {
   AutomatedBuildStatus,
@@ -1798,6 +1799,9 @@ export default function TestRunDetail({ run: initialRun }: { run: TestRun }) {
               alwaysExpanded
               onTriggerComplete={(execution) => void handleScheduleTriggerComplete(execution)}
             />
+          )}
+          {capabilities.canTriggerBuild && integrationProvider && (
+            <TestRunNotificationPanel testRunId={run.id} />
           )}
         </>
       )}

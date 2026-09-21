@@ -14,6 +14,7 @@ import { TestRunIngest } from '../test-runs/test-run-ingest.entity';
 import { TestRunExecution } from '../test-runs/test-run-execution.entity';
 import { TestRunAutomationConfig } from '../test-runs/test-run-automation-config.entity';
 import { TestRunConfiguredTestCase } from '../test-runs/test-run-configured-test-case.entity';
+import { TestRunNotificationConfig } from '../test-runs/test-run-notification-config.entity';
 import { User } from '../users/user.entity';
 import { ProjectMember } from '../users/project-member.entity';
 import { Role } from '../roles/role.entity';
@@ -88,6 +89,7 @@ import { DropUserJiraBaseUrl1760900000006 } from './migrations/1760900000006-Dro
 import { AddTestRunExecutions1760900000007 } from './migrations/1760900000007-AddTestRunExecutions';
 import { RemoveBambooIntegration1761000000000 } from './migrations/1761000000000-RemoveBambooIntegration';
 import { AddTestRunAutomationConfigurations1761000000001 } from './migrations/1761000000001-AddTestRunAutomationConfigurations';
+import { AddTestRunNotificationConfigs1761300000000 } from './migrations/1761300000000-AddTestRunNotificationConfigs';
 
 export interface DatabaseConnectionConfig {
   host: string;
@@ -111,6 +113,7 @@ export const DATABASE_ENTITIES = [
   TestRunExecution,
   TestRunAutomationConfig,
   TestRunConfiguredTestCase,
+  TestRunNotificationConfig,
   User,
   ProjectMember,
   Role,
@@ -186,6 +189,7 @@ export const DATABASE_MIGRATIONS = [
   AddProjectAutomationFailureRateReporting1761100000000,
   FlattenScenarioOutlineItems1761200000000,
   AddTestRunTcRefIdentity1761200000001,
+  AddTestRunNotificationConfigs1761300000000,
 ];
 
 export function createDatabaseOptions(

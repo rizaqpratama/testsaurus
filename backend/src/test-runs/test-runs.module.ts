@@ -24,6 +24,10 @@ import { Schedule } from '../scheduler/entities/schedule.entity';
 import { ScheduleExecution } from '../scheduler/entities/schedule-execution.entity';
 import { GithubDispatchScheduleService } from './github-dispatch-schedule.service';
 import { GithubTestRunDispatchExecutor } from './github-test-run-dispatch.executor';
+import { TestRunNotificationConfig } from './test-run-notification-config.entity';
+import { TestRunNotificationService } from './test-run-notification.service';
+import { GoogleChatNotificationService } from './google-chat-notification.service';
+import { IntegrationCredentialsCryptoService } from '../common/crypto/integration-credentials-crypto.service';
 
 @Module({
   imports: [
@@ -42,6 +46,7 @@ import { GithubTestRunDispatchExecutor } from './github-test-run-dispatch.execut
       Project,
       Schedule,
       ScheduleExecution,
+      TestRunNotificationConfig,
     ]),
     StorageModule,
     AuditLogModule,
@@ -51,7 +56,14 @@ import { GithubTestRunDispatchExecutor } from './github-test-run-dispatch.execut
     SchedulerModule,
   ],
   controllers: [TestRunsController],
-  providers: [TestRunsService, GithubDispatchScheduleService, GithubTestRunDispatchExecutor],
+  providers: [
+    TestRunsService,
+    GithubDispatchScheduleService,
+    GithubTestRunDispatchExecutor,
+    TestRunNotificationService,
+    GoogleChatNotificationService,
+    IntegrationCredentialsCryptoService,
+  ],
   exports: [TestRunsService],
 })
 export class TestRunsModule {}

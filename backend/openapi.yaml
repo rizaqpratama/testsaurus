@@ -2127,6 +2127,74 @@ paths:
                 $ref: '#/components/schemas/TestRun'
       tags:
         - TestRuns
+  /api/v1/test-runs/{id}/notifications:
+    get:
+      operationId: TestRunsController_getTestRunNotifications
+      parameters:
+        - name: id
+          required: true
+          in: path
+          schema:
+            type: number
+      responses:
+        '200':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TestRunNotificationConfig'
+      tags:
+        - TestRuns
+    put:
+      operationId: TestRunsController_upsertTestRunNotifications
+      parameters:
+        - name: id
+          required: true
+          in: path
+          schema:
+            type: number
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpsertTestRunNotificationConfigDto'
+      responses:
+        '200':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TestRunNotificationConfig'
+      tags:
+        - TestRuns
+    delete:
+      operationId: TestRunsController_deleteTestRunNotifications
+      parameters:
+        - name: id
+          required: true
+          in: path
+          schema:
+            type: number
+      responses:
+        '204':
+          description: ''
+      tags:
+        - TestRuns
+  /api/v1/test-runs/{id}/notifications/test:
+    post:
+      operationId: TestRunsController_testTestRunNotifications
+      parameters:
+        - name: id
+          required: true
+          in: path
+          schema:
+            type: number
+      responses:
+        '204':
+          description: ''
+      tags:
+        - TestRuns
   /api/v1/test-runs/{id}/sync-snapshots:
     post:
       operationId: TestRunsController_syncSnapshots
@@ -5048,6 +5116,52 @@ components:
           type: string
       required:
         - runId
+    TestRunNotificationConfig:
+      type: object
+      properties:
+        testRunId:
+          type: number
+        channel:
+          enum:
+            - google_chat
+          type: string
+        enabled:
+          type: boolean
+        webhookConfigured:
+          type: boolean
+        webhookSpaceHint:
+          type: string
+          nullable: true
+        lastNotifiedAt:
+          type: string
+          format: date-time
+          nullable: true
+        lastNotifiedExecutionId:
+          type: number
+          nullable: true
+        lastError:
+          type: string
+          nullable: true
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+      required:
+        - testRunId
+        - channel
+        - enabled
+        - webhookConfigured
+    UpsertTestRunNotificationConfigDto:
+      type: object
+      properties:
+        enabled:
+          type: boolean
+        webhookUrl:
+          type: string
+      required:
+        - enabled
     UpdateTestRunItemDto:
       type: object
       properties:

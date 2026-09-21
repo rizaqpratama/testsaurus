@@ -7,7 +7,7 @@ import {
 } from './integration-credentials-crypto.service';
 
 const VALID_KEY = Buffer.alloc(32, 7).toString('base64');
-const INTEGRATIONS: IntegrationId[] = ['jira', 'confluence', 'cucumber', 'github'];
+const INTEGRATIONS: IntegrationId[] = ['jira', 'confluence', 'cucumber', 'github', 'google_chat'];
 
 describe('IntegrationCredentialsCryptoService', () => {
   let service: IntegrationCredentialsCryptoService;

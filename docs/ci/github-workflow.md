@@ -49,6 +49,21 @@ are unchanged.
 Executions dispatched by cron use trigger `scheduled` so history can distinguish them from manual
 clicks.
 
+## Google Chat notifications after ingest
+
+On an automated test run, **Google Chat notifications** (Settings tab) store a per-run Google Chat
+Incoming Webhook. After CI posts results to `POST /api/v1/runs/ingest` and Testsaurus finalizes the
+execution, the backend sends a `cardsV2` summary to that webhook.
+
+- **One notification config per test run.** Different automated runs can notify different Chat spaces.
+- **Webhook storage:** the URL is encrypted at rest with `INTEGRATION_TOKENS_MASTER_KEY` and is never
+  returned by the API. The UI shows only a space hint such as `spaces/AAAAIGq4m5c`.
+- **When it fires:** after a new ingest completes (`completed` or `failed`). Idempotent ingest replays
+  do not send a second card.
+- **Best effort:** a Chat outage is recorded on the config (`lastError`) but does not fail ingest.
+- **Not a GitHub workflow step:** keep PR notifications in repo workflows (for example
+  `pr-chat-notifications.yml` in `qa-cs---py`). Do not add a post-CI Chat step to `run-test.yml`.
+
 ## Editing the next execution
 
 Open an automated test run and use **Next execution → Edit settings** to change its name,

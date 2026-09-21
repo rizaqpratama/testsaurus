@@ -127,6 +127,10 @@ class TestRunArtifact {
 | `DELETE` | `/test-runs/:id/github/schedule` | `WRITE_TEST_RUNS` | Remove the run's schedule |
 | `POST` | `/test-runs/:id/github/schedule/trigger` | `WRITE_TEST_RUNS` | Run the schedule immediately |
 | `GET` | `/test-runs/:id/github/schedule/executions` | `READ_TEST_RUNS` | List recent schedule execution history for the run |
+| `GET` | `/test-runs/:id/notifications` | `READ_TEST_RUNS` | Read Google Chat notification settings for an automated run (404 when none) |
+| `PUT` | `/test-runs/:id/notifications` | `WRITE_TEST_RUNS` | Create or update per-run Google Chat webhook settings |
+| `DELETE` | `/test-runs/:id/notifications` | `WRITE_TEST_RUNS` | Remove notification settings for the run |
+| `POST` | `/test-runs/:id/notifications/test` | `WRITE_TEST_RUNS` | Send a sample Google Chat card to verify the webhook |
 | `DELETE` | `/test-runs/:id` | `DELETE_TEST_RUNS` | Delete run + all S3 artifacts; also removes any GitHub CI dispatch schedule for that run |
 | `PATCH` | `/test-run-items/:id` | `EXECUTE_TEST_RUNS` | Update item status/notes/stepStatuses |
 | `POST` | `/test-run-items/:id/artifacts` | `EXECUTE_TEST_RUNS` | Upload a file attachment |
