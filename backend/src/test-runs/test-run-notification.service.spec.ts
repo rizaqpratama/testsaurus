@@ -4,6 +4,7 @@ import { getRepositoryToken } from '@nestjs/typeorm';
 import { IntegrationCredentialsCryptoService } from '../common/crypto/integration-credentials-crypto.service';
 import { TestRun } from './test-run.entity';
 import { TestRunExecution } from './test-run-execution.entity';
+import { TestRunIngest } from './test-run-ingest.entity';
 import { TestRunNotificationConfig } from './test-run-notification-config.entity';
 import { GoogleChatNotificationService } from './google-chat-notification.service';
 import { TestRunNotificationService } from './test-run-notification.service';
@@ -26,6 +27,7 @@ describe('TestRunNotificationService', () => {
   };
   let runRepo: { findOne: ReturnType<typeof vi.fn> };
   let executionRepo: { findOne: ReturnType<typeof vi.fn> };
+  let ingestRepo: { count: ReturnType<typeof vi.fn> };
   let integrationCrypto: {
     assertReady: ReturnType<typeof vi.fn>;
     encrypt: ReturnType<typeof vi.fn>;
@@ -50,6 +52,7 @@ describe('TestRunNotificationService', () => {
     };
     runRepo = { findOne: vi.fn() };
     executionRepo = { findOne: vi.fn() };
+    ingestRepo = { count: vi.fn().mockResolvedValue(1) };
     integrationCrypto = {
       assertReady: vi.fn(),
       encrypt: vi.fn(() => 'v1:encrypted'),
@@ -66,6 +69,7 @@ describe('TestRunNotificationService', () => {
         { provide: getRepositoryToken(TestRunNotificationConfig), useValue: configRepo },
         { provide: getRepositoryToken(TestRun), useValue: runRepo },
         { provide: getRepositoryToken(TestRunExecution), useValue: executionRepo },
+        { provide: getRepositoryToken(TestRunIngest), useValue: ingestRepo },
         { provide: IntegrationCredentialsCryptoService, useValue: integrationCrypto },
         { provide: GoogleChatNotificationService, useValue: googleChat },
       ],
@@ -126,13 +130,12 @@ describe('TestRunNotificationService', () => {
       testRunId: 1,
       executionIndex: 2,
       status: 'failed',
-      trigger: 'scheduled',
       branch: 'main',
-      githubRepoOwner: 'ninja-van',
-      githubRepoName: 'qa-cs---py',
-      workflowName: 'Run tests',
       githubWorkflowUrl: 'https://github.example/run/1',
+      startedAt: new Date('2026-01-01T10:00:00Z'),
+      finishedAt: new Date('2026-01-01T10:12:34Z'),
     });
+    ingestRepo.count.mockResolvedValue(2);
 
     await service.notifyAfterIngest(1, 100, {
       total: 2,
@@ -145,6 +148,8 @@ describe('TestRunNotificationService', () => {
       expect.objectContaining({
         testRunName: 'Nightly',
         executionIndex: 2,
+        rerunNumber: 2,
+        durationMs: 754_000,
         unmatchedTitleCount: 1,
       }),
     );
@@ -154,8 +159,8 @@ describe('TestRunNotificationService', () => {
     }));
   });
 
-  it('skips ingest notifications when the execution was already notified', async () => {
-    configQb.getOne.mockResolvedValue({
+  it('sends another notification when the same execution is re-run and ingested again', async () => {
+    const config = {
       testRunId: 1,
       channel: 'google_chat',
       enabled: true,
@@ -165,16 +170,31 @@ describe('TestRunNotificationService', () => {
       lastError: null,
       createdAt: new Date(),
       updatedAt: new Date(),
+    };
+    configQb.getOne.mockResolvedValue(config);
+    runRepo.findOne.mockResolvedValue({ id: 1, projectId: 10, name: 'Nightly' });
+    executionRepo.findOne.mockResolvedValue({
+      id: 100,
+      testRunId: 1,
+      executionIndex: 5,
+      status: 'failed',
+      branch: 'master',
+      githubWorkflowUrl: null,
+      startedAt: new Date('2026-01-01T10:00:00Z'),
+      finishedAt: new Date('2026-01-01T10:05:00Z'),
     });
+    ingestRepo.count.mockResolvedValue(3);
 
     await service.notifyAfterIngest(1, 100, {
-      total: 1,
-      executed: 1,
-      byExecutionStatus: { passed: 1 },
+      total: 10,
+      executed: 10,
+      byExecutionStatus: { passed: 8, failed: 2 },
     }, 0);
 
-    expect(googleChat.sendIngestNotification).not.toHaveBeenCalled();
-    expect(configRepo.save).not.toHaveBeenCalled();
+    expect(googleChat.sendIngestNotification).toHaveBeenCalledWith(
+      VALID_WEBHOOK,
+      expect.objectContaining({ rerunNumber: 3 }),
+    );
   });
 
   it('records lastError but does not throw when Chat POST fails', async () => {
@@ -196,12 +216,10 @@ describe('TestRunNotificationService', () => {
       testRunId: 1,
       executionIndex: 2,
       status: 'completed',
-      trigger: 'github',
       branch: 'main',
-      githubRepoOwner: 'ninja-van',
-      githubRepoName: 'qa-cs---py',
-      workflowName: 'Run tests',
       githubWorkflowUrl: null,
+      startedAt: null,
+      finishedAt: null,
     });
     googleChat.sendIngestNotification.mockRejectedValue(new Error('webhook failed'));
 

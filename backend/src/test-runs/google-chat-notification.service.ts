@@ -1,6 +1,5 @@
 import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import type { TestRunExecutionTrigger } from '@testsaurus/shared';
 
 export type GoogleChatExecutionSummary = {
   total: number;
@@ -15,15 +14,74 @@ export type GoogleChatIngestNotificationContext = {
   executionId: number;
   executionIndex: number;
   executionStatus: 'completed' | 'failed';
-  trigger: TestRunExecutionTrigger;
   branch: string | null;
-  repoOwner: string | null;
-  repoName: string | null;
-  workflowName: string | null;
   githubWorkflowUrl: string | null;
   summary: GoogleChatExecutionSummary;
   unmatchedTitleCount: number;
+  rerunNumber: number;
+  durationMs: number | null;
 };
+
+export function formatNotificationDuration(durationMs: number | null): string {
+  if (durationMs == null || durationMs < 0) {
+    return '—';
+  }
+
+  const totalSeconds = Math.max(0, Math.round(durationMs / 1000));
+  const hours = Math.floor(totalSeconds / 3600);
+  const minutes = Math.floor((totalSeconds % 3600) / 60);
+  const seconds = totalSeconds % 60;
+
+  if (hours > 0) {
+    return `${hours}h ${minutes}m`;
+  }
+  if (minutes > 0) {
+    return `${minutes}m ${seconds}s`;
+  }
+  return `${seconds}s`;
+}
+
+export function formatNotificationPassRate(summary: GoogleChatExecutionSummary): string {
+  const passed = summary.byExecutionStatus.passed ?? 0;
+  if (summary.executed <= 0) {
+    return '—';
+  }
+
+  const pct = (passed / summary.executed) * 100;
+  return `${pct >= 100 || pct === 0 ? pct.toFixed(0) : pct.toFixed(1)}%`;
+}
+
+export function formatNotificationResults(summary: GoogleChatExecutionSummary): string {
+  const passed = summary.byExecutionStatus.passed ?? 0;
+  const failed = summary.byExecutionStatus.failed ?? 0;
+  const errors = summary.byExecutionStatus.error ?? 0;
+  const skipped = summary.byExecutionStatus.skipped ?? 0;
+
+  const parts: string[] = [];
+  if (passed > 0) parts.push(`Passed ${passed}`);
+  if (failed > 0) parts.push(`Failed ${failed}`);
+  if (errors > 0) parts.push(`Errors ${errors}`);
+  if (skipped > 0) parts.push(`Skipped ${skipped}`);
+
+  return parts.length > 0 ? parts.join(' · ') : 'No results';
+}
+
+export function buildNotificationSubtitle(context: GoogleChatIngestNotificationContext): string {
+  const parts = [
+    context.testRunName,
+    `Execution #${context.executionIndex}`,
+  ];
+
+  if (context.rerunNumber > 1) {
+    parts.push(`Rerun #${context.rerunNumber}`);
+  }
+
+  if (context.branch) {
+    parts.push(context.branch);
+  }
+
+  return parts.join(' · ');
+}
 
 @Injectable()
 export class GoogleChatNotificationService {
@@ -65,57 +123,34 @@ export class GoogleChatNotificationService {
   }
 
   private buildIngestCard(context: GoogleChatIngestNotificationContext): Record<string, unknown> {
-    const passed = context.summary.byExecutionStatus.passed ?? 0;
     const failed = context.summary.byExecutionStatus.failed ?? 0;
     const errors = context.summary.byExecutionStatus.error ?? 0;
-    const skipped = context.summary.byExecutionStatus.skipped ?? 0;
+    const failureCount = failed + errors;
     const statusTitle = context.executionStatus === 'failed' ? 'Test run failed' : 'Test run passed';
     const statusEmoji = context.executionStatus === 'failed' ? '❌' : '✅';
-    const triggerLabel = context.trigger === 'scheduled' ? 'Scheduled CI' : 'GitHub CI';
-    const repoLabel = context.repoOwner && context.repoName
-      ? `${context.repoOwner}/${context.repoName}`
-      : '—';
-    const workflowLabel = context.workflowName ?? '—';
-    const branchLabel = context.branch ?? '—';
+    const headerTitle = failureCount > 0
+      ? `${statusEmoji} ${statusTitle} — ${failureCount} failed`
+      : `${statusEmoji} ${statusTitle}`;
     const testsaurusUrl = this.buildTestsaurusRunUrl(context.projectId, context.testRunId);
 
     const widgets: Record<string, unknown>[] = [
       {
         decoratedText: {
-          topLabel: 'Run',
-          text: `${context.testRunName} · Execution #${context.executionIndex}`,
-          wrapText: true,
+          topLabel: 'Pass rate',
+          text: formatNotificationPassRate(context.summary),
+        },
+      },
+      {
+        decoratedText: {
+          topLabel: 'Duration',
+          text: formatNotificationDuration(context.durationMs),
         },
       },
       {
         decoratedText: {
           topLabel: 'Results',
-          text: `Passed ${passed} · Failed ${failed} · Errors ${errors} · Skipped ${skipped}`,
+          text: formatNotificationResults(context.summary),
           wrapText: true,
-        },
-      },
-      {
-        decoratedText: {
-          topLabel: 'Trigger',
-          text: triggerLabel,
-        },
-      },
-      {
-        decoratedText: {
-          topLabel: 'Repository',
-          text: repoLabel,
-        },
-      },
-      {
-        decoratedText: {
-          topLabel: 'Workflow',
-          text: workflowLabel,
-        },
-      },
-      {
-        decoratedText: {
-          topLabel: 'Branch',
-          text: branchLabel,
         },
       },
     ];
@@ -155,11 +190,11 @@ export class GoogleChatNotificationService {
     return {
       cardsV2: [
         {
-          cardId: `testsaurus-run-${context.testRunId}-execution-${context.executionId}`,
+          cardId: `testsaurus-run-${context.testRunId}-execution-${context.executionId}-rerun-${context.rerunNumber}`,
           card: {
             header: {
-              title: `${statusEmoji} ${statusTitle}`,
-              subtitle: `${context.testRunName} · Execution #${context.executionIndex}`,
+              title: headerTitle,
+              subtitle: buildNotificationSubtitle(context),
             },
             sections: [
               { widgets },

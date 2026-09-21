@@ -12,6 +12,7 @@ import {
 import { IntegrationCredentialsCryptoService } from '../common/crypto/integration-credentials-crypto.service';
 import { TestRun } from './test-run.entity';
 import { TestRunExecution } from './test-run-execution.entity';
+import { TestRunIngest } from './test-run-ingest.entity';
 import { TestRunNotificationConfig } from './test-run-notification-config.entity';
 import {
   GoogleChatIngestNotificationContext,
@@ -29,6 +30,8 @@ export class TestRunNotificationService {
     private readonly runRepo: Repository<TestRun>,
     @InjectRepository(TestRunExecution)
     private readonly executionRepo: Repository<TestRunExecution>,
+    @InjectRepository(TestRunIngest)
+    private readonly ingestRepo: Repository<TestRunIngest>,
     private readonly integrationCrypto: IntegrationCredentialsCryptoService,
     private readonly googleChat: GoogleChatNotificationService,
   ) {}
@@ -121,15 +124,18 @@ export class TestRunNotificationService {
       return;
     }
 
-    if (config.lastNotifiedExecutionId === executionId) {
-      return;
-    }
-
     const run = await this.runRepo.findOne({ where: { id: testRunId } });
     const execution = await this.executionRepo.findOne({ where: { id: executionId, testRunId } });
     if (!run || !execution) {
       return;
     }
+
+    const rerunNumber = await this.ingestRepo.count({
+      where: { testRunExecutionId: executionId },
+    });
+    const durationMs = execution.startedAt && execution.finishedAt
+      ? execution.finishedAt.getTime() - execution.startedAt.getTime()
+      : null;
 
     const webhookUrl = this.decryptWebhook(config.webhookUrl);
     const context: GoogleChatIngestNotificationContext = {
@@ -139,14 +145,12 @@ export class TestRunNotificationService {
       executionId: execution.id,
       executionIndex: execution.executionIndex,
       executionStatus: execution.status === 'failed' ? 'failed' : 'completed',
-      trigger: execution.trigger,
       branch: execution.branch,
-      repoOwner: execution.githubRepoOwner,
-      repoName: execution.githubRepoName,
-      workflowName: execution.workflowName,
       githubWorkflowUrl: execution.githubWorkflowUrl,
       summary,
       unmatchedTitleCount,
+      rerunNumber: rerunNumber > 0 ? rerunNumber : 1,
+      durationMs,
     };
 
     try {
