@@ -91,7 +91,6 @@ import { AddTestRunExecutions1760900000007 } from './migrations/1760900000007-Ad
 import { RemoveBambooIntegration1761000000000 } from './migrations/1761000000000-RemoveBambooIntegration';
 import { AddTestRunAutomationConfigurations1761000000001 } from './migrations/1761000000001-AddTestRunAutomationConfigurations';
 import { AddTestRunNotificationConfigs1761300000000 } from './migrations/1761300000000-AddTestRunNotificationConfigs';
-import { RefactorGoogleChatNotificationsToProjectLevel1761300000001 } from './migrations/1761300000001-RefactorGoogleChatNotificationsToProjectLevel';
 
 export interface DatabaseConnectionConfig {
   host: string;
@@ -193,7 +192,6 @@ export const DATABASE_MIGRATIONS = [
   FlattenScenarioOutlineItems1761200000000,
   AddTestRunTcRefIdentity1761200000001,
   AddTestRunNotificationConfigs1761300000000,
-  RefactorGoogleChatNotificationsToProjectLevel1761300000001,
 ];
 
 export function createDatabaseOptions(

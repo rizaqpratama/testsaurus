@@ -33,7 +33,22 @@ export default function ProjectGoogleChatNotificationSettings({ projectId }: { p
   const [confirmDelete, setConfirmDelete] = useState(false);
 
   const selectedIds = useMemo(() => new Set(selected.map((run) => run.id)), [selected]);
+  const savedRunIds = useMemo(
+    () => new Set(config?.enabledTestRunIds ?? []),
+    [config?.enabledTestRunIds],
+  );
+  const hasUnsavedRunChanges = useMemo(() => {
+    if (selected.length !== savedRunIds.size) {
+      return true;
+    }
+    return selected.some((run) => !savedRunIds.has(run.id));
+  }, [selected, savedRunIds]);
   const needsWebhookInput = !config?.webhookConfigured || replaceWebhook;
+  const webhookConfigured = config?.webhookConfigured ?? false;
+  const hasSavedRuns = (config?.enabledTestRunIds.length ?? 0) > 0;
+  const canSaveRunSelection = webhookConfigured || selected.length === 0;
+  const showWebhookRequiredNotice = !webhookConfigured && (hasSavedRuns || (selected.length > 0 && hasUnsavedRunChanges));
+  const isReady = webhookConfigured && hasSavedRuns && !hasUnsavedRunChanges;
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -95,7 +110,11 @@ export default function ProjectGoogleChatNotificationSettings({ projectId }: { p
       setConfig(response.data);
       setWebhookUrl('');
       setReplaceWebhook(false);
-      setSuccess('Webhook saved.');
+      setSuccess(
+        (response.data.enabledTestRunIds.length ?? 0) > 0
+          ? 'Webhook saved. Notifications are ready for the selected test runs.'
+          : 'Webhook saved. Choose test runs in Step 2.',
+      );
     } catch (caught: unknown) {
       setError(caught instanceof Error ? caught.message : 'Failed to save webhook');
     } finally {
@@ -161,7 +180,13 @@ export default function ProjectGoogleChatNotificationSettings({ projectId }: { p
         testRunIds: selected.map((run) => run.id),
       });
       setConfig(response.data);
-      setSuccess('Notification test runs saved.');
+      if (selected.length === 0) {
+        setSuccess('Notification test runs cleared.');
+      } else if (response.data.webhookConfigured) {
+        setSuccess('Notification test runs saved.');
+      } else {
+        setSuccess('Test runs saved. Add a webhook in Step 1 to start sending Google Chat cards.');
+      }
     } catch (caught: unknown) {
       setError(caught instanceof Error ? caught.message : 'Failed to save notification test runs');
     } finally {
@@ -186,9 +211,30 @@ export default function ProjectGoogleChatNotificationSettings({ projectId }: { p
         </p>
       )}
 
+      {isReady && (
+        <p
+          className="rounded-[var(--rounded-md)] border border-[var(--hairline)] bg-[var(--canvas-soft)] px-3 py-2 text-sm text-[var(--body)]"
+          data-testid="notifications-ready-banner"
+        >
+          Ready — {config?.enabledTestRunIds.length} test run{config?.enabledTestRunIds.length === 1 ? '' : 's'} will notify{' '}
+          {config?.webhookSpaceHint ?? 'this Chat space'} after CI ingest completes.
+        </p>
+      )}
+
+      {showWebhookRequiredNotice && (
+        <p
+          className="rounded-[var(--rounded-md)] bg-[var(--destructive)]/10 px-3 py-2 text-sm text-[var(--destructive)]"
+          data-testid="notifications-webhook-required-banner"
+        >
+          {hasSavedRuns
+            ? 'Test runs are enabled, but no webhook is configured. Notifications will not be sent until you add one in Step 1.'
+            : 'Add a webhook in Step 1 before saving your test run selection.'}
+        </p>
+      )}
+
       <section className="space-y-4 rounded-[var(--rounded-lg)] border border-[var(--hairline)] bg-[var(--surface-card)] p-4">
         <div>
-          <h3 className="text-[var(--title-sm)] font-semibold text-[var(--ink)]">Incoming webhook</h3>
+          <h3 className="text-[var(--title-sm)] font-semibold text-[var(--ink)]">Step 1 — Incoming webhook</h3>
           <p className="mt-1 text-sm text-[var(--muted-foreground)]">
             One Google Chat Incoming Webhook for this project. The URL is encrypted and never shown again after saving.
           </p>
@@ -249,9 +295,15 @@ export default function ProjectGoogleChatNotificationSettings({ projectId }: { p
         )}
       </section>
 
-      <section className="space-y-4">
+      <section className={`space-y-4 ${!webhookConfigured ? 'opacity-80' : ''}`}>
         <div className="rounded-[var(--rounded-md)] border border-[var(--hairline-soft)] bg-[var(--canvas-soft)] p-4 text-sm text-[var(--body)]">
-          Choose which automated test runs send a Google Chat card after CI ingest completes. Notifications are off by default until a run is selected here.
+          <p className="font-medium text-[var(--ink)]">Step 2 — Choose test runs</p>
+          <p className="mt-1">
+            Choose which automated test runs send a Google Chat card after CI ingest completes.
+            {webhookConfigured
+              ? ' Notifications are off by default until a run is selected and saved here.'
+              : ' Complete Step 1 first, then save your selection here.'}
+          </p>
         </div>
 
         <div className="flex items-center justify-between">
@@ -259,7 +311,12 @@ export default function ProjectGoogleChatNotificationSettings({ projectId }: { p
             Selected runs ({selected.length})
           </h3>
           {canEdit && (
-            <Button variant="cta" onClick={() => void saveSelectedRuns()} disabled={savingRuns}>
+            <Button
+              variant="cta"
+              onClick={() => void saveSelectedRuns()}
+              disabled={savingRuns || !canSaveRunSelection}
+              title={canSaveRunSelection ? undefined : 'Add a webhook in Step 1 before saving test runs'}
+            >
               {savingRuns ? 'Saving…' : 'Save selection'}
             </Button>
           )}
