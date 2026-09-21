@@ -54,6 +54,12 @@ import {
 } from './artifact-file-types';
 import { SuperAdminGuard } from '../common/guards/super-admin.guard';
 import { User } from '../users/user.entity';
+import {
+  ApiBadRequestResponse,
+  ApiConsumes,
+  ApiCreatedResponse,
+  ApiOperation,
+} from '@nestjs/swagger';
 
 @Controller()
 export class TestRunsController {
@@ -299,6 +305,13 @@ export class TestRunsController {
 
   @Post('runs/ingest')
   @RequireScope(Scope.EXECUTE_TEST_RUNS, 'TestRun')
+  @ApiOperation({
+    summary: 'Ingest automated GitHub test results',
+    description: `Accepts pipeline results for a routed execution. Transport is a reports zip from qaReportsArtifact or multipart file=@reports.zip (JUnit XML is also accepted for the file upload). JUnit identity uses tcRefId="@REF#IDX". A well-formed row token whose index is not a selected child stays unmatched and does not update a sibling. Selected children with no result become skipped; absent (unselected) children are not created. Requires EXECUTE_TEST_RUNS.`,
+  })
+  @ApiConsumes('application/json', 'multipart/form-data')
+  @ApiCreatedResponse({ description: 'Ingest applied to the routed execution' })
+  @ApiBadRequestResponse({ description: 'Missing results, invalid report, or ingest is not allowed for this run' })
   @UseInterceptors(
     FileInterceptor('file', { storage: memoryStorage(), limits: { fileSize: MAX_INGEST_UPLOAD_BYTES, files: 1 } }),
   )

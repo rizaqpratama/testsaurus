@@ -51,6 +51,11 @@ import {
   buildRowTcRefId,
 } from './test-run-reference';
 import { TestRunNotificationService } from './test-run-notification.service';
+import {
+  collectDuplicateTcRefIds,
+  matchIngestResult,
+  tryNormalizeTcRefId,
+} from './test-run-ingest-match';
 
 type NormalizedIngestResult = {
   tcRefId?: string;
@@ -148,11 +153,19 @@ type FinalizedAutomatedIngest = {
 };
 
 type AllureAttachmentTask = {
+  tcRefId?: string;
+  testCaseId?: number;
   itemTitle: string;
   stepName?: string;
   source: string;
   displayName: string;
   mimeType: string;
+};
+
+type ParsedReportsZip = {
+  junitResults: NormalizedIngestResult[];
+  allureTasks: AllureAttachmentTask[];
+  zipByBasename: Map<string, ZipFileEntry>;
 };
 
 type ArtifactCapableIngestDto = {
@@ -582,6 +595,25 @@ export class TestRunsService {
       .join(' - ');
   }
 
+  private parseOptionalInt(value: unknown): number | undefined {
+    if (typeof value === 'number' && Number.isInteger(value)) return value;
+    if (typeof value === 'string' && /^\d+$/.test(value.trim())) return Number(value.trim());
+    return undefined;
+  }
+
+  private readNamedXmlValue(node: Record<string, unknown>, name: string): string | undefined {
+    const direct = node[name];
+    if (typeof direct === 'string' && direct.trim()) return direct.trim();
+
+    const properties = node.properties as Record<string, unknown> | undefined;
+    for (const prop of this.asArray(properties?.property as Record<string, unknown> | Record<string, unknown>[] | undefined)) {
+      if (prop?.name === name && typeof prop.value === 'string' && prop.value.trim()) {
+        return prop.value.trim();
+      }
+    }
+    return undefined;
+  }
+
   private parseJunitXml(buffer: Buffer): NormalizedIngestResult[] {
     const parser = new XMLParser({
       ignoreAttributes: false,
@@ -601,13 +633,15 @@ export class TestRunsService {
       ...this.asArray((parsed.testsuites as Record<string, unknown> | undefined)?.testsuite as Record<string, unknown> | Record<string, unknown>[] | undefined),
       ...this.asArray(parsed.testsuite as Record<string, unknown> | Record<string, unknown>[] | undefined),
     ];
-    const aggregated = new Map<string, NormalizedIngestResult>();
+    const withIdentityRows: NormalizedIngestResult[] = [];
+    const titleOnlyAggregated = new Map<string, NormalizedIngestResult>();
 
     for (const suite of suiteRoots) {
       for (const testcase of this.asArray((suite as Record<string, unknown>).testcase as Record<string, unknown> | Record<string, unknown>[] | undefined)) {
         const node = testcase as Record<string, unknown>;
         const title = typeof node.name === 'string' ? this.normalizePytestName(node.name.trim()) : '';
-        if (!title) continue;
+        const tcRefId = this.readNamedXmlValue(node, 'tcRefId');
+        if (!title && !tcRefId) continue;
 
         let status: NormalizedIngestResult['status'] = 'passed';
         let errorLog: string | undefined;
@@ -628,22 +662,38 @@ export class TestRunsService {
         }
 
         const next: NormalizedIngestResult = {
-          title,
+          tcRefId,
+          testCaseId: this.parseOptionalInt(this.readNamedXmlValue(node, 'testCaseId') ?? node.testCaseId),
+          title: title || undefined,
           status,
           durationMs: this.parseJunitDurationMs(node.time),
           errorLog,
           errorStack,
         };
 
-        const existing = aggregated.get(title);
+        if (tryNormalizeTcRefId(tcRefId)) {
+          withIdentityRows.push(next);
+          continue;
+        }
+
+        if (!title) {
+          withIdentityRows.push(next);
+          continue;
+        }
+
+        const aggregateKey = `title:${title.toLowerCase()}`;
+        const existing = titleOnlyAggregated.get(aggregateKey);
         if (!existing) {
-          aggregated.set(title, next);
+          titleOnlyAggregated.set(aggregateKey, next);
           continue;
         }
 
         const mergedStatus = this.pickWorseStatus(existing.status, next.status);
-        aggregated.set(title, {
+        titleOnlyAggregated.set(aggregateKey, {
           ...existing,
+          ...next,
+          tcRefId: existing.tcRefId ?? next.tcRefId,
+          testCaseId: existing.testCaseId ?? next.testCaseId,
           status: mergedStatus,
           durationMs: next.durationMs ?? existing.durationMs,
           errorLog: next.errorLog ?? existing.errorLog,
@@ -652,11 +702,29 @@ export class TestRunsService {
       }
     }
 
-    const results = Array.from(aggregated.values());
+    const results = [...withIdentityRows, ...titleOnlyAggregated.values()];
     if (!results.length) {
       throw new BadRequestException('JUnit XML file contains no test cases');
     }
     return results;
+  }
+
+  private extractAllureIdentity(data: Record<string, unknown>): { tcRefId?: string; testCaseId?: number } {
+    let tcRefId: string | undefined;
+    let testCaseId: number | undefined;
+    for (const entry of [
+      ...this.asArray(data.labels as unknown),
+      ...this.asArray(data.parameters as unknown),
+    ]) {
+      const item = entry as Record<string, unknown>;
+      if (item?.name === 'tcRefId' && typeof item.value === 'string' && item.value.trim()) {
+        tcRefId = item.value.trim();
+      }
+      if (item?.name === 'testCaseId') {
+        testCaseId = this.parseOptionalInt(item.value) ?? testCaseId;
+      }
+    }
+    return { tcRefId, testCaseId };
   }
 
   private extractAllureAttachmentTasks(jsonBuffers: Buffer[]): AllureAttachmentTask[] {
@@ -671,11 +739,12 @@ export class TestRunsService {
 
       const itemTitle = typeof data.name === 'string' ? data.name.trim() : '';
       if (!itemTitle) continue;
+      const identity = this.extractAllureIdentity(data);
 
       for (const att of this.asArray(data.attachments as unknown)) {
         const a = att as Record<string, unknown>;
         if (typeof a.source === 'string' && typeof a.type === 'string')
-          tasks.push({ itemTitle, source: a.source, displayName: String(a.name ?? a.source), mimeType: a.type });
+          tasks.push({ ...identity, itemTitle, source: a.source, displayName: String(a.name ?? a.source), mimeType: a.type });
       }
 
       for (const step of this.asArray(data.steps as unknown)) {
@@ -684,11 +753,25 @@ export class TestRunsService {
         for (const att of this.asArray(s.attachments as unknown)) {
           const a = att as Record<string, unknown>;
           if (typeof a.source === 'string' && typeof a.type === 'string')
-            tasks.push({ itemTitle, stepName: stepName || undefined, source: a.source, displayName: String(a.name ?? a.source), mimeType: a.type });
+            tasks.push({
+              ...identity,
+              itemTitle,
+              stepName: stepName || undefined,
+              source: a.source,
+              displayName: String(a.name ?? a.source),
+              mimeType: a.type,
+            });
         }
       }
     }
     return tasks;
+  }
+
+  private isZipIngestFile(file: Express.Multer.File): boolean {
+    const filename = file.originalname?.toLowerCase() ?? '';
+    const mimetype = file.mimetype?.toLowerCase() ?? '';
+    if (filename.endsWith('.zip') || mimetype.includes('zip')) return true;
+    return file.buffer?.subarray(0, 2).toString() === 'PK';
   }
 
   private validateJunitIngestFile(file: Express.Multer.File, errorMessage: string): void {
@@ -736,21 +819,20 @@ export class TestRunsService {
     tasks: AllureAttachmentTask[],
     zipByBasename: Map<string, ZipFileEntry>,
     idempotencyKey: string,
+    duplicateTcRefIds: Set<string> = new Set(),
   ): Promise<void> {
-    // DEBUG: artifact (Allure) side task item titles vs run item titles
-    const runItemTitles = run.items.map((i) => ({ itemId: i.id, title: (i.snapshotTitle ?? i.testCase?.title ?? '').trim().toLowerCase() }));
+    const executableItems = run.items.filter((item) => item.tcRefId != null);
     this.logger.log(
-      `attachAllureArtifactsToRun run#${run.id} ${tasks.length} allure task(s), ${run.items.length} run item(s): ` +
-      `tasks=[${tasks.map((t) => `"${t.itemTitle}"${t.stepName ? ` > ${t.stepName}` : ''}`).join(', ')}] ` +
-      `items=[${runItemTitles.map((t) => `#${t.itemId}="${t.title}"`).join(', ')}]`,
+      `attachAllureArtifactsToRun run#${run.id} ${tasks.length} allure task(s), ${executableItems.length} executable item(s)`,
     );
 
     for (const [taskIdx, task] of tasks.entries()) {
-      const candidates = run.items.filter(
-        (i) => i.tcRefId != null &&
-          (i.snapshotTitle ?? i.testCase?.title ?? '').trim().toLowerCase() === task.itemTitle.toLowerCase(),
+      const match = matchIngestResult(
+        { tcRefId: task.tcRefId, testCaseId: task.testCaseId, title: task.itemTitle },
+        executableItems,
+        duplicateTcRefIds,
       );
-      const item = candidates.length === 1 ? candidates[0] : undefined;
+      const item = match.item as TestRunItem | null;
       if (!item) {
         this.logger.warn(
           `attachAllureArtifactsToRun run#${run.id} NO MATCH allure task[${taskIdx}] itemTitle="${task.itemTitle}"` +
@@ -759,7 +841,7 @@ export class TestRunsService {
         continue;
       }
       this.logger.log(
-        `attachAllureArtifactsToRun run#${run.id} MATCHED allure task[${taskIdx}] "${task.itemTitle}" -> item#${item.id}`,
+        `attachAllureArtifactsToRun run#${run.id} MATCHED allure task[${taskIdx}] "${task.itemTitle}" -> item#${item.id} (${item.tcRefId})`,
       );
 
       let stepIndex: number | null = null;
@@ -795,21 +877,8 @@ export class TestRunsService {
     }
   }
 
-  private async ingestQaArtifact<T extends ArtifactCapableIngestDto>(
-    dto: T,
-    finalizeIngest: (dto: T, idempotencyKeyHeader?: string) => Promise<FinalizedAutomatedIngest>,
-    idempotencyKeyHeader?: string,
-  ): Promise<TestRun> {
-    if (!this.qaReportsStorage) {
-      throw new BadRequestException('QA reports storage is not configured');
-    }
-    if (!dto.qaReportsArtifact) {
-      throw new BadRequestException('qaReportsArtifact path is required');
-    }
-
-    const { buffer } = await this.qaReportsStorage.getObjectBuffer(dto.qaReportsArtifact);
+  private async parseReportsZip(buffer: Buffer): Promise<ParsedReportsZip> {
     const zip = await JSZip.loadAsync(buffer);
-
     const junitResults: NormalizedIngestResult[] = [];
     const allureBuffers: Buffer[] = [];
     const zipByBasename = new Map<string, ZipFileEntry>();
@@ -821,38 +890,61 @@ export class TestRunsService {
       if (filename.endsWith('.xml')) {
         try {
           junitResults.push(...this.parseJunitXml(await file.async('nodebuffer')));
-        } catch {}
+        } catch {
+          // Ignore non-JUnit XML files bundled next to the report.
+        }
       } else if (filename.endsWith('-result.json')) {
         allureBuffers.push(await file.async('nodebuffer'));
       }
     }
+    return {
+      junitResults,
+      allureTasks: this.extractAllureAttachmentTasks(allureBuffers),
+      zipByBasename,
+    };
+  }
 
-    if (!junitResults.length) {
+  private async completeGithubZipIngest(
+    dto: IngestTestRunResultsDto,
+    parsed: ParsedReportsZip,
+    idempotencyKeyHeader?: string,
+  ): Promise<TestRun> {
+    if (!parsed.junitResults.length) {
       throw new BadRequestException('No test results found in the artifact zip');
     }
 
-    // DEBUG: artifact (zip) side test-case titles
-    const junitTitles = junitResults.map((r) => r.title ?? '(no title)');
-    const allureTitles = allureBuffers.length
-      ? this.extractAllureAttachmentTasks(allureBuffers).map((t) => `${t.itemTitle}${t.stepName ? ` > ${t.stepName}` : ''}`)
-      : [];
-    this.logger.log(
-      `ingestQaArtifact artifact titles (junit=${junitTitles.length}, allure=${allureTitles.length}): ` +
-      `junit=[${junitTitles.join(' | ')}] allure=[${allureTitles.join(' | ')}]`,
-    );
-
-    const finalized = await finalizeIngest({
+    const finalized = await this.finalizeGithubResults({
       ...dto,
-      results: junitResults,
-    } as T, idempotencyKeyHeader);
+      results: parsed.junitResults,
+    }, idempotencyKeyHeader);
     if (finalized.prepared.existingRun) {
       return finalized.run;
     }
-    const tasks = this.extractAllureAttachmentTasks(allureBuffers);
-    await this.attachAllureArtifactsToRun(finalized.run, tasks, zipByBasename, finalized.prepared.idempotencyKey!);
+    await this.attachAllureArtifactsToRun(
+      finalized.run,
+      parsed.allureTasks,
+      parsed.zipByBasename,
+      finalized.prepared.idempotencyKey!,
+      collectDuplicateTcRefIds(parsed.junitResults),
+    );
     await this.persistIngestRecord(finalized.prepared, finalized.run.id);
     await this.dispatchIngestNotification(finalized);
     return this.findOne(finalized.run.id);
+  }
+
+  private async ingestQaArtifact(
+    dto: IngestTestRunResultsDto,
+    idempotencyKeyHeader?: string,
+  ): Promise<TestRun> {
+    if (!this.qaReportsStorage) {
+      throw new BadRequestException('QA reports storage is not configured');
+    }
+    if (!dto.qaReportsArtifact) {
+      throw new BadRequestException('qaReportsArtifact path is required');
+    }
+
+    const { buffer } = await this.qaReportsStorage.getObjectBuffer(dto.qaReportsArtifact);
+    return this.completeGithubZipIngest(dto, await this.parseReportsZip(buffer), idempotencyKeyHeader);
   }
 
   /** Routes GitHub ingest to its matching execution, falling back to current. */
@@ -900,58 +992,23 @@ export class TestRunsService {
       run.currentExecution = execution;
     }
 
-    // DEBUG: test-run side item titles (what the artifact will be matched against)
-    const runItemTitles = run.items.map((i) => ({
-      itemId: i.id,
-      testCaseId: i.testCaseId ?? null,
-      title: (i.snapshotTitle ?? i.testCase?.title ?? '').trim() || '(no title)',
-    }));
-    this.logger.log(
-      `prepareAutomatedIngest run#${run.id} ${runItemTitles.length} item(s) in test run: ` +
-      runItemTitles.map((t) => `#${t.itemId}(tc=${t.testCaseId})="${t.title}"`).join(', '),
-    );
-    this.logger.log(
-      `prepareAutomatedIngest run#${run.id} incoming ${params.results.length} result(s): ` +
-      params.results.map((r, idx) => `[${idx}] tcId=${r.testCaseId ?? 'n/a'} title="${(r.title ?? '').trim()}" status=${r.status}`).join(' | '),
-    );
-
     const executableItems = run.items.filter((item) => item.tcRefId != null);
+    const duplicateTcRefIds = collectDuplicateTcRefIds(params.results);
     const matched = new Set<number>();
     const unmatchedFromResults: string[] = [];
     for (const result of params.results) {
-      let item: TestRunItem | undefined;
-      if (result.tcRefId) {
-        let tcRefId: string;
-        try {
-          tcRefId = normalizeTcRefId(result.tcRefId);
-        } catch (error) {
-          throw new BadRequestException(
-            error instanceof InvalidTestCaseReferenceError ? error.message : 'Invalid tcRefId',
-          );
-        }
-        item = executableItems.find((entry) => entry.tcRefId === tcRefId);
-      }
-      if (!item && result.testCaseId) {
-        const candidates = executableItems.filter((entry) => entry.testCaseId === result.testCaseId);
-        if (candidates.length === 1) item = candidates[0];
-      }
-      if (!item && result.title) {
-        const needle = result.title.trim().toLowerCase();
-        const candidates = executableItems.filter(
-          (entry) => (entry.snapshotTitle ?? entry.testCase?.title ?? '').trim().toLowerCase() === needle,
-        );
-        if (candidates.length === 1) item = candidates[0];
-      }
+      const match = matchIngestResult(result, executableItems, duplicateTcRefIds);
+      const item = match.item as TestRunItem | null;
       if (!item) {
         if (result.title?.trim()) unmatchedFromResults.push(result.title.trim());
         this.logger.warn(
-          `prepareAutomatedIngest run#${run.id} NO MATCH for result tcId=${result.testCaseId ?? 'n/a'} title="${(result.title ?? '').trim()}"`,
+          `prepareAutomatedIngest run#${run.id} ${match.reason} for result tcRefId=${result.tcRefId ?? 'n/a'} tcId=${result.testCaseId ?? 'n/a'} title="${(result.title ?? '').trim()}"`,
         );
         continue;
       }
 
       this.logger.log(
-        `prepareAutomatedIngest run#${run.id} MATCHED result tcId=${result.testCaseId ?? 'n/a'} "${(result.title ?? '').trim()}" -> item#${item.id} (tc=${item.testCaseId ?? 'n/a'}) "${(item.snapshotTitle ?? item.testCase?.title ?? '').trim()}"`,
+        `prepareAutomatedIngest run#${run.id} MATCHED result tcRefId=${result.tcRefId ?? item.tcRefId} "${(result.title ?? '').trim()}" -> item#${item.id} (${item.tcRefId})`,
       );
       item.executionStatus = result.status;
       item.duration = result.durationMs ?? item.duration;
@@ -2389,11 +2446,14 @@ export class TestRunsService {
     file: Express.Multer.File,
     idempotencyKeyHeader?: string,
   ): Promise<TestRun> {
+    if (this.isZipIngestFile(file)) {
+      return this.completeGithubZipIngest(dto, await this.parseReportsZip(file.buffer), idempotencyKeyHeader);
+    }
     return this.ingestJunitXmlFile(
       dto,
       file,
       (nextDto, nextIdempotencyKey) => this.ingestGithubResults(nextDto, nextIdempotencyKey),
-      'GitHub ingest file must be an XML report',
+      'GitHub ingest file must be a JUnit XML report or a reports zip',
       idempotencyKeyHeader,
     );
   }
@@ -2402,11 +2462,7 @@ export class TestRunsService {
     dto: IngestTestRunResultsDto,
     idempotencyKeyHeader?: string,
   ): Promise<TestRun> {
-    return this.ingestQaArtifact(
-      dto,
-      (nextDto, nextIdempotencyKey) => this.finalizeGithubResults(nextDto, nextIdempotencyKey),
-      idempotencyKeyHeader,
-    );
+    return this.ingestQaArtifact(dto, idempotencyKeyHeader);
   }
 
   async ingestGithubResults(

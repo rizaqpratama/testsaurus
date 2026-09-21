@@ -1581,6 +1581,289 @@ describe('TestRunsService', () => {
       expect(result.id).toBe(1);
     });
 
+    const outlineItems = () => {
+      const parent = mockItem({
+        id: 10,
+        parentOutlineId: null,
+        outlineIdx: null,
+        tcRefId: null,
+        snapshotTitle: 'feed <fruit>',
+        testCaseId: 5,
+        executionStatus: 'not_executed',
+      });
+      const child0 = mockItem({
+        id: 11,
+        parentOutlineId: 10,
+        outlineIdx: 0,
+        tcRefId: 'POC-3#0',
+        snapshotTitle: 'feed apple',
+        testCaseId: 5,
+        snapshotStepsList: [{ index: 0, text: 'Given I feed apple' }],
+      });
+      const child1 = mockItem({
+        id: 12,
+        parentOutlineId: 10,
+        outlineIdx: 1,
+        tcRefId: 'POC-3#1',
+        snapshotTitle: 'feed banana',
+        testCaseId: 5,
+      });
+      const child2 = mockItem({
+        id: 13,
+        parentOutlineId: 10,
+        outlineIdx: 2,
+        tcRefId: 'POC-3#2',
+        snapshotTitle: 'feed cherry',
+        testCaseId: 5,
+      });
+      return { parent, child0, child1, child2, items: [parent, child0, child1, child2] };
+    };
+
+    const stubOutlineIngest = (items: TestRunItem[]) => {
+      const run = mockRun({
+        executionMode: 'automated',
+        status: 'pending',
+        items,
+      } as any);
+      vi.spyOn(service, 'findOne').mockResolvedValue(run);
+      ingestRepo.findOne.mockResolvedValue(null);
+      itemRepo.save.mockImplementation(async (rows) => rows);
+      itemRepo.find.mockResolvedValue(items);
+      ingestRepo.save.mockResolvedValue({ id: 1 });
+      vi.spyOn(service as any, 'publishGithubCheck').mockResolvedValue(undefined);
+      return run;
+    };
+
+    it('parses JUnit tcRefId from the testcase attribute', () => {
+      const results = (service as any).parseJunitXml(Buffer.from(`<?xml version="1.0" encoding="UTF-8"?>
+<testsuites>
+  <testsuite name="suite">
+    <testcase name="feed apple" tcRefId="@POC-3#0" time="0.2" />
+  </testsuite>
+</testsuites>`));
+
+      expect(results).toEqual([expect.objectContaining({
+        title: 'feed apple',
+        tcRefId: '@POC-3#0',
+        status: 'passed',
+      })]);
+    });
+
+    it('keeps duplicate well-formed tcRefId rows instead of merging them', () => {
+      const results = (service as any).parseJunitXml(Buffer.from(`<?xml version="1.0" encoding="UTF-8"?>
+<testsuites>
+  <testsuite name="suite">
+    <testcase name="feed apple" tcRefId="@POC-3#0" time="0.2" />
+    <testcase name="feed banana" tcRefId="@POC-3#0" time="0.1" />
+  </testsuite>
+</testsuites>`));
+
+      expect(results).toHaveLength(2);
+      expect(results.every((row: { tcRefId?: string }) => row.tcRefId === '@POC-3#0')).toBe(true);
+    });
+
+    it('keeps a nameless testcase when tcRefId is present', () => {
+      const results = (service as any).parseJunitXml(Buffer.from(`<?xml version="1.0" encoding="UTF-8"?>
+<testsuites>
+  <testsuite name="suite">
+    <testcase tcRefId="@POC-3#0" time="0.2" />
+  </testsuite>
+</testsuites>`));
+
+      expect(results).toEqual([expect.objectContaining({
+        tcRefId: '@POC-3#0',
+        title: undefined,
+        status: 'passed',
+      })]);
+    });
+
+    it('writes a nameless JUnit tcRefId onto the exact selected child', async () => {
+      const { items, child0, child1, child2 } = outlineItems();
+      stubOutlineIngest(items);
+
+      await service.ingestGithubJunitFile(
+        { runId: 1, idempotencyKey: 'nameless-ref' },
+        {
+          originalname: 'junit.xml',
+          mimetype: 'application/xml',
+          buffer: Buffer.from(`<?xml version="1.0" encoding="UTF-8"?>
+<testsuites>
+  <testsuite name="suite">
+    <testcase tcRefId="@POC-3#0" time="0.2" />
+  </testsuite>
+</testsuites>`),
+        } as Express.Multer.File,
+      );
+
+      expect(child0.executionStatus).toBe('passed');
+      expect(child1.executionStatus).toBe('skipped');
+      expect(child2.executionStatus).toBe('skipped');
+    });
+
+    it('falls through duplicate JUnit tcRefId rows to unique titles', async () => {
+      const { items, child0, child1, child2 } = outlineItems();
+      stubOutlineIngest(items);
+
+      await service.ingestGithubJunitFile(
+        { runId: 1, idempotencyKey: 'duplicate-junit' },
+        {
+          originalname: 'junit.xml',
+          mimetype: 'application/xml',
+          buffer: Buffer.from(`<?xml version="1.0" encoding="UTF-8"?>
+<testsuites>
+  <testsuite name="suite">
+    <testcase name="feed apple" tcRefId="@POC-3#0" time="0.2" />
+    <testcase name="feed banana" tcRefId="@POC-3#0" time="0.1">
+      <failure message="boom">stack</failure>
+    </testcase>
+  </testsuite>
+</testsuites>`),
+        } as Express.Multer.File,
+      );
+
+      expect(child0.executionStatus).toBe('passed');
+      expect(child1.executionStatus).toBe('failed');
+      expect(child2.executionStatus).toBe('skipped');
+    });
+
+    it('writes tcRefId=@POC-3#0 onto the exact selected child', async () => {
+      const { items, child0, child1, child2 } = outlineItems();
+      stubOutlineIngest(items);
+
+      await service.ingestGithubResults({
+        runId: 1,
+        idempotencyKey: 'row-ref-1',
+        results: [{ tcRefId: '@POC-3#0', title: 'feed cherry', status: 'passed' }],
+      });
+
+      expect(child0.executionStatus).toBe('passed');
+      expect(child1.executionStatus).toBe('skipped');
+      expect(child2.executionStatus).toBe('skipped');
+    });
+
+    it('does not fall through an _idx mismatch to a title-matched sibling', async () => {
+      const { parent, child1, child2 } = outlineItems();
+      const selected = [parent, child1, child2];
+      stubOutlineIngest(selected);
+
+      await service.ingestGithubResults({
+        runId: 1,
+        idempotencyKey: 'idx-mismatch',
+        results: [{ tcRefId: '@POC-3#0', title: 'feed banana', status: 'failed' }],
+      });
+
+      expect(child1.executionStatus).toBe('skipped');
+      expect(child2.executionStatus).toBe('skipped');
+      expect(itemRepo.save.mock.calls.some(([rows]) => Array.isArray(rows) && rows.some((row: TestRunItem) => row.tcRefId === 'POC-3#0'))).toBe(false);
+    });
+
+    it('falls through a malformed tcRefId to a unique title', async () => {
+      const { items, child1 } = outlineItems();
+      stubOutlineIngest(items);
+
+      await service.ingestGithubResults({
+        runId: 1,
+        idempotencyKey: 'malformed-ref',
+        results: [{ tcRefId: 'POC-3#bad', title: 'feed banana', status: 'failed' }],
+      });
+
+      expect(child1.executionStatus).toBe('failed');
+    });
+
+    it('falls through duplicate JUnit tcRefId when attaching Allure artifacts', async () => {
+      const { items, child0, child2 } = outlineItems();
+      stubOutlineIngest(items);
+
+      const zip = new JSZip();
+      zip.file('reports/junit.xml', `<?xml version="1.0" encoding="UTF-8"?>
+<testsuites>
+  <testsuite name="suite">
+    <testcase name="feed apple" tcRefId="@POC-3#0" time="0.2" />
+    <testcase name="feed cherry" tcRefId="@POC-3#0" time="0.1" />
+  </testsuite>
+</testsuites>`);
+      zip.file('allure/results/attachment.png', Buffer.from('png-bytes'));
+      zip.file('allure/results/test-result.json', JSON.stringify({
+        name: 'feed cherry',
+        labels: [{ name: 'tcRefId', value: '@POC-3#0' }],
+        attachments: [{ name: 'Screenshot', source: 'attachment.png', type: 'image/png' }],
+      }));
+      artifactRepo.findOne.mockResolvedValue(null);
+      artifactRepo.save.mockImplementation(async (artifact) => artifact);
+      storage.upload.mockResolvedValue(undefined);
+
+      await service.ingestGithubJunitFile(
+        { runId: 1, idempotencyKey: 'duplicate-allure' },
+        {
+          originalname: 'reports.zip',
+          mimetype: 'application/zip',
+          buffer: await zip.generateAsync({ type: 'nodebuffer' }),
+        } as Express.Multer.File,
+      );
+
+      expect(child0.executionStatus).toBe('passed');
+      expect(child2.executionStatus).toBe('passed');
+      expect(artifactRepo.save).toHaveBeenCalledWith(expect.objectContaining({
+        testRunItemId: 13,
+        originalName: 'Screenshot',
+      }));
+    });
+
+    it('ingests a multipart reports zip onto flattened children', async () => {
+      const { items, child0, child1 } = outlineItems();
+      stubOutlineIngest(items);
+
+      const zip = new JSZip();
+      zip.file('reports/junit.xml', `<?xml version="1.0" encoding="UTF-8"?>
+<testsuites>
+  <testsuite name="suite">
+    <testcase name="feed apple" tcRefId="@POC-3#0" time="0.2" />
+  </testsuite>
+</testsuites>`);
+      zip.file('allure/results/attachment.png', Buffer.from('png-bytes'));
+      zip.file('allure/results/test-result.json', JSON.stringify({
+        name: 'feed banana',
+        labels: [{ name: 'tcRefId', value: '@POC-3#0' }],
+        attachments: [{ name: 'Screenshot', source: 'attachment.png', type: 'image/png' }],
+      }));
+      artifactRepo.findOne.mockResolvedValue(null);
+      artifactRepo.save.mockImplementation(async (artifact) => artifact);
+      storage.upload.mockResolvedValue(undefined);
+
+      await service.ingestGithubJunitFile(
+        { runId: 1, idempotencyKey: 'zip-row-1' },
+        {
+          originalname: 'reports.zip',
+          mimetype: 'application/zip',
+          buffer: await zip.generateAsync({ type: 'nodebuffer' }),
+        } as Express.Multer.File,
+      );
+
+      expect(child0.executionStatus).toBe('passed');
+      expect(child1.executionStatus).toBe('skipped');
+      expect(artifactRepo.save).toHaveBeenCalledWith(expect.objectContaining({
+        testRunItemId: 11,
+        originalName: 'Screenshot',
+      }));
+    });
+
+    it('leaves an unselected child absent instead of creating it', async () => {
+      const { parent, child0, child1 } = outlineItems();
+      const selected = [parent, child0, child1];
+      stubOutlineIngest(selected);
+
+      await service.ingestGithubResults({
+        runId: 1,
+        idempotencyKey: 'unselected-row',
+        results: [{ tcRefId: '@POC-3#2', title: 'feed cherry', status: 'passed' }],
+      });
+
+      expect(selected.map((item) => item.id)).toEqual([10, 11, 12]);
+      expect(child0.executionStatus).toBe('skipped');
+      expect(child1.executionStatus).toBe('skipped');
+      expect(itemRepo.create).not.toHaveBeenCalled();
+    });
+
     it('rejects invalid GitHub JUnit XML uploads', async () => {
 
       await expect((service as any).ingestGithubJunitFile(

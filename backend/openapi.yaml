@@ -2246,6 +2246,8 @@ paths:
   /api/v1/runs/ingest:
     post:
       operationId: TestRunsController_ingest
+      summary: Ingest automated GitHub test results
+      description: Accepts pipeline results for a routed execution. Transport is a reports zip from qaReportsArtifact or multipart file=@reports.zip (JUnit XML is also accepted for the file upload). JUnit identity uses tcRefId="@REF#IDX". A well-formed row token whose index is not a selected child stays unmatched and does not update a sibling. Selected children with no result become skipped; absent (unselected) children are not created. Requires EXECUTE_TEST_RUNS.
       parameters: []
       requestBody:
         required: true
@@ -2253,13 +2255,25 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/IngestTestRunResultsDto'
+          multipart/form-data:
+            schema:
+              allOf:
+                - $ref: '#/components/schemas/IngestTestRunResultsDto'
+                - type: object
+                  properties:
+                    file:
+                      type: string
+                      format: binary
+                      description: JUnit XML report or reports.zip
       responses:
         '201':
-          description: ''
+          description: Ingest applied to the routed execution
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/TestRun'
+        '400':
+          description: Missing results, invalid report, or ingest is not allowed for this run
       tags:
         - TestRuns
   /api/v1/test-run-items/{id}:
@@ -5091,10 +5105,16 @@ components:
       properties:
         tcRefId:
           type: string
+          description: Canonical JUnit row identity. Use @REF#IDX for an outline child, for example @POC-3#0. Testsaurus strips @ before matching selected execution items.
+          example: '@POC-3#0'
         testCaseId:
           type: number
+          description: Fallback test-case id used only when tcRefId is missing, malformed, foreign, or duplicate, and only when it identifies one leaf item.
+          example: 42
         title:
           type: string
+          description: Resolved child title used as a unique-only fallback after tcRefId and testCaseId.
+          example: feed apple
         status:
           type: string
           enum:
@@ -5138,6 +5158,8 @@ components:
           type: string
         qaReportsArtifact:
           type: string
+          description: Storage key of a reports zip. Alternative to uploading multipart file=@reports.zip.
+          example: reports/github-run.zip
       required:
         - runId
     ProjectGoogleChatNotificationTestRun:
