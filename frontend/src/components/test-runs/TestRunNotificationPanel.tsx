@@ -263,11 +263,12 @@ export default function TestRunNotificationPanel({ testRunId }: { testRunId: num
                       <Input
                         id="test-run-notification-webhook"
                         className={INPUT_CLASS}
-                        type="password"
+                        type="text"
                         value={webhookUrl}
                         onChange={(event) => setWebhookUrl(event.target.value)}
                         placeholder="https://chat.googleapis.com/v1/spaces/.../messages?key=...&token=..."
-                        autoComplete="new-password"
+                        autoComplete="off"
+                        spellCheck={false}
                       />
                       <p className="text-[var(--caption)] text-[var(--muted)]">
                         In Google Chat, open the target space, add an Incoming Webhook app, then paste the full URL here
