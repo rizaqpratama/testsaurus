@@ -5,11 +5,21 @@ export class AddTestRunNotificationConfigs1761300000000 implements MigrationInte
 
   public async up(queryRunner: QueryRunner): Promise<void> {
     await queryRunner.query(`
+      CREATE TABLE "project_google_chat_notification_settings" (
+        "projectId" integer NOT NULL,
+        "webhookUrl" text,
+        "createdAt" TIMESTAMP NOT NULL DEFAULT now(),
+        "updatedAt" TIMESTAMP NOT NULL DEFAULT now(),
+        CONSTRAINT "PK_project_google_chat_notification_settings_projectId" PRIMARY KEY ("projectId"),
+        CONSTRAINT "FK_project_google_chat_notification_settings_projectId"
+          FOREIGN KEY ("projectId") REFERENCES "projects"("id") ON DELETE CASCADE
+      )
+    `);
+
+    await queryRunner.query(`
       CREATE TABLE "test_run_notification_configs" (
         "testRunId" integer NOT NULL,
-        "channel" character varying NOT NULL DEFAULT 'google_chat',
         "enabled" boolean NOT NULL DEFAULT false,
-        "webhookUrl" text,
         "lastNotifiedAt" TIMESTAMP,
         "lastNotifiedExecutionId" integer,
         "lastError" text,
@@ -24,5 +34,6 @@ export class AddTestRunNotificationConfigs1761300000000 implements MigrationInte
 
   public async down(queryRunner: QueryRunner): Promise<void> {
     await queryRunner.query(`DROP TABLE IF EXISTS "test_run_notification_configs"`);
+    await queryRunner.query(`DROP TABLE IF EXISTS "project_google_chat_notification_settings"`);
   }
 }

@@ -25,8 +25,11 @@ import { ScheduleExecution } from '../scheduler/entities/schedule-execution.enti
 import { GithubDispatchScheduleService } from './github-dispatch-schedule.service';
 import { GithubTestRunDispatchExecutor } from './github-test-run-dispatch.executor';
 import { TestRunNotificationConfig } from './test-run-notification-config.entity';
+import { ProjectGoogleChatNotificationSettings } from './project-google-chat-notification-settings.entity';
 import { TestRunNotificationService } from './test-run-notification.service';
+import { ProjectGoogleChatNotificationService } from './project-google-chat-notification.service';
 import { GoogleChatNotificationService } from './google-chat-notification.service';
+import { ProjectGoogleChatNotificationsController } from './project-google-chat-notifications.controller';
 import { IntegrationCredentialsCryptoService } from '../common/crypto/integration-credentials-crypto.service';
 
 @Module({
@@ -47,6 +50,7 @@ import { IntegrationCredentialsCryptoService } from '../common/crypto/integratio
       Schedule,
       ScheduleExecution,
       TestRunNotificationConfig,
+      ProjectGoogleChatNotificationSettings,
     ]),
     StorageModule,
     AuditLogModule,
@@ -55,11 +59,12 @@ import { IntegrationCredentialsCryptoService } from '../common/crypto/integratio
     GithubModule,
     SchedulerModule,
   ],
-  controllers: [TestRunsController],
+  controllers: [TestRunsController, ProjectGoogleChatNotificationsController],
   providers: [
     TestRunsService,
     GithubDispatchScheduleService,
     GithubTestRunDispatchExecutor,
+    ProjectGoogleChatNotificationService,
     TestRunNotificationService,
     GoogleChatNotificationService,
     IntegrationCredentialsCryptoService,

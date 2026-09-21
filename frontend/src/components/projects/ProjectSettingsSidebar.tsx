@@ -48,6 +48,15 @@ function ReportingIcon() {
   return <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.75}><path strokeLinecap="round" strokeLinejoin="round" d="M4.5 19.5V4.5m0 15h15M8 16v-4m4 4V8m4 8v-6" /></svg>;
 }
 
+function NotificationsIcon() {
+  return (
+    <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.75}>
+      <path strokeLinecap="round" strokeLinejoin="round" d="M9.75 18.75a2.25 2.25 0 0 0 4.5 0" />
+      <path strokeLinecap="round" strokeLinejoin="round" d="M5.25 9.75a6.75 6.75 0 0 1 13.5 0v3.75l1.5 2.25h-16.5l1.5-2.25Z" />
+    </svg>
+  );
+}
+
 const NAV_ITEMS = [
   {
     href: '/projects/[projectId]/settings/general',
@@ -68,6 +77,11 @@ const NAV_ITEMS = [
     href: '/projects/[projectId]/settings/automation-reporting',
     label: 'Automation Reporting',
     icon: <ReportingIcon />,
+  },
+  {
+    href: '/projects/[projectId]/settings/notifications',
+    label: 'Notifications',
+    icon: <NotificationsIcon />,
   },
   {
     href: '/projects/[projectId]/settings/plans-workflows',

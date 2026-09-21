@@ -25,12 +25,10 @@ import { v4 as uuidv4 } from 'uuid';
 import { Response } from 'express';
 import { TestRunsService } from './test-runs.service';
 import { GithubDispatchScheduleService } from './github-dispatch-schedule.service';
-import { TestRunNotificationService } from './test-run-notification.service';
 import {
   UpdateGithubDispatchScheduleDto,
   UpsertGithubDispatchScheduleDto,
 } from './dto/github-dispatch-schedule.dto';
-import { UpsertTestRunNotificationConfigDto } from './dto/test-run-notification.dto';
 import { StorageService } from '../storage/storage.service';
 import { CreateTestRunDto } from './dto/create-test-run.dto';
 import { UpdateTestRunDto } from './dto/update-test-run.dto';
@@ -62,7 +60,6 @@ export class TestRunsController {
     private readonly service: TestRunsService,
     private readonly storage: StorageService,
     private readonly githubDispatchScheduleService: GithubDispatchScheduleService,
-    private readonly testRunNotificationService: TestRunNotificationService,
   ) {}
 
   @Get('projects/:projectId/test-runs')
@@ -230,35 +227,6 @@ export class TestRunsController {
   @RequireScope(Scope.READ_TEST_RUNS, 'TestRun')
   listGithubDispatchScheduleExecutions(@Param('id', ParseIntPipe) id: number) {
     return this.githubDispatchScheduleService.executions(id);
-  }
-
-  @Get('test-runs/:id/notifications')
-  @RequireScope(Scope.READ_TEST_RUNS, 'TestRun')
-  getTestRunNotifications(@Param('id', ParseIntPipe) id: number) {
-    return this.testRunNotificationService.get(id);
-  }
-
-  @Put('test-runs/:id/notifications')
-  @RequireScope(Scope.WRITE_TEST_RUNS, 'TestRun')
-  upsertTestRunNotifications(
-    @Param('id', ParseIntPipe) id: number,
-    @Body() dto: UpsertTestRunNotificationConfigDto,
-  ) {
-    return this.testRunNotificationService.upsert(id, dto);
-  }
-
-  @Delete('test-runs/:id/notifications')
-  @HttpCode(HttpStatus.NO_CONTENT)
-  @RequireScope(Scope.WRITE_TEST_RUNS, 'TestRun')
-  deleteTestRunNotifications(@Param('id', ParseIntPipe) id: number) {
-    return this.testRunNotificationService.remove(id);
-  }
-
-  @Post('test-runs/:id/notifications/test')
-  @HttpCode(HttpStatus.NO_CONTENT)
-  @RequireScope(Scope.WRITE_TEST_RUNS, 'TestRun')
-  async testTestRunNotifications(@Param('id', ParseIntPipe) id: number) {
-    await this.testRunNotificationService.sendTest(id);
   }
 
   @Post('test-runs/:id/github/dispatch')

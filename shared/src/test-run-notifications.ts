@@ -1,21 +1,26 @@
-export type TestRunNotificationChannel = 'google_chat';
-
-export interface TestRunNotificationConfig {
-  testRunId: number;
-  channel: TestRunNotificationChannel;
-  enabled: boolean;
-  webhookConfigured: boolean;
-  webhookSpaceHint: string | null;
-  lastNotifiedAt: string | Date | null;
-  lastNotifiedExecutionId: number | null;
-  lastError: string | null;
-  createdAt: string | Date;
-  updatedAt: string | Date;
+export interface ProjectGoogleChatNotificationTestRun {
+  id: number;
+  name: string;
+  branch: string | null;
+  status: string;
 }
 
-export interface UpsertTestRunNotificationConfigPayload {
-  enabled: boolean;
+export interface ProjectGoogleChatNotificationConfig {
+  projectId: number;
+  webhookConfigured: boolean;
+  webhookSpaceHint: string | null;
+  enabledTestRunIds: number[];
+  enabledTestRuns: ProjectGoogleChatNotificationTestRun[];
+  createdAt: string | Date | null;
+  updatedAt: string | Date | null;
+}
+
+export interface UpsertProjectGoogleChatNotificationPayload {
   webhookUrl?: string;
+}
+
+export interface ReplaceProjectGoogleChatNotificationTestRunsPayload {
+  testRunIds: number[];
 }
 
 const GOOGLE_CHAT_WEBHOOK_HOST = 'chat.googleapis.com';

@@ -16,8 +16,6 @@ import type {
   GithubDispatchScheduleExecution,
   UpsertGithubDispatchSchedulePayload,
   UpdateGithubDispatchSchedulePayload,
-  TestRunNotificationConfig,
-  UpsertTestRunNotificationConfigPayload,
 } from '@/types';
 
 export interface TestRunFilters {
@@ -106,18 +104,6 @@ export const testRunsApi = {
 
   listGithubDispatchScheduleExecutions: (id: number) =>
     api.get<ApiResponse<GithubDispatchScheduleExecution[]>>(`/test-runs/${id}/github/schedule/executions`),
-
-  getTestRunNotifications: (id: number) =>
-    api.get<ApiResponse<TestRunNotificationConfig>>(`/test-runs/${id}/notifications`),
-
-  upsertTestRunNotifications: (id: number, data: UpsertTestRunNotificationConfigPayload) =>
-    api.put<ApiResponse<TestRunNotificationConfig>>(`/test-runs/${id}/notifications`, data),
-
-  deleteTestRunNotifications: (id: number) =>
-    api.delete<void>(`/test-runs/${id}/notifications`),
-
-  testTestRunNotifications: (id: number) =>
-    api.post<void>(`/test-runs/${id}/notifications/test`, {}),
 
   startExecution: (id: number) =>
     api.post<ApiResponse<TestRun>>(`/test-runs/${id}/executions`, {}),

@@ -18,14 +18,8 @@ export class TestRunNotificationConfig {
   @JoinColumn({ name: 'testRunId' })
   testRun: TestRun;
 
-  @Column({ default: 'google_chat' })
-  channel: 'google_chat';
-
   @Column({ default: false })
   enabled: boolean;
-
-  @Column({ type: 'text', nullable: true, select: false })
-  webhookUrl: string | null;
 
   @Column({ type: 'timestamp', nullable: true })
   lastNotifiedAt: Date | null;

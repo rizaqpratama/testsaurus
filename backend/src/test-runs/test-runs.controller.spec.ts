@@ -4,7 +4,6 @@ import { REQUIRED_SCOPE_KEY, type ScopeMeta } from '../common/decorators/require
 import { Scope } from '../common/scopes';
 import type { TestRunsService } from './test-runs.service';
 import type { GithubDispatchScheduleService } from './github-dispatch-schedule.service';
-import type { TestRunNotificationService } from './test-run-notification.service';
 import type { Response } from 'express';
 
 describe('TestRunsController.serveFile', () => {
@@ -30,7 +29,6 @@ describe('TestRunsController.serveFile', () => {
       service as unknown as TestRunsService,
       storage as unknown as import('../storage/storage.service').StorageService,
       {} as unknown as GithubDispatchScheduleService,
-      {} as unknown as TestRunNotificationService,
     );
   });
 
