@@ -38,6 +38,8 @@ import {
 import Spinner from '@/components/ui/Spinner';
 import { Textarea } from '@/components/ui/textarea';
 import TestCaseSelector from './TestCaseSelector';
+import { compileScenarioOutline } from '@/lib/gherkin';
+import type { TestRunItem } from '@/types';
 
 interface Props {
   run: TestRun;
@@ -54,6 +56,13 @@ function flattenFolders(nodes: Folder[]): Folder[] {
   });
   visit(nodes);
   return result;
+}
+
+function rawContent(item: TestRunItem): string {
+  const value = item.snapshotSteps;
+  return typeof value === 'object' && value && typeof (value as { rawContent?: unknown }).rawContent === 'string'
+    ? (value as { rawContent: string }).rawContent
+    : typeof value === 'string' ? value : '';
 }
 
 export default function AutomationConfigurationPanel({ run, selectedExecution, onSaved, onSuccess }: Props) {
@@ -95,6 +104,16 @@ export default function AutomationConfigurationPanel({ run, selectedExecution, o
   );
   const branchDiffers = Boolean(selectedExecution?.branch && configuration?.branch !== selectedExecution.branch);
   const commitDiffers = Boolean(configuration && (selectedExecution?.commit ?? null) !== configuration.commit);
+  const draftExecution = Boolean(
+    selectedExecution &&
+    (selectedExecution.status === 'created' || selectedExecution.status === 'not_started') &&
+    !selectedExecution.startedAt &&
+    !selectedExecution.githubRunId,
+  );
+  const outlineParents = useMemo(() => run.items.filter((item) =>
+    item.parentOutlineId == null && item.outlineIdx == null && /^\s*Scenario Outline\s*:/im.test(rawContent(item)),
+  ), [run.items]);
+  const [rowSaving, setRowSaving] = useState<string | null>(null);
 
   const loadConfiguration = async () => {
     setLoading(true);
@@ -232,6 +251,25 @@ export default function AutomationConfigurationPanel({ run, selectedExecution, o
     }
   };
 
+  const toggleOutlineRow = async (parent: TestRunItem, outlineIdx: number, child: TestRunItem | undefined) => {
+    if (!selectedExecution || !draftExecution || !parent.testCase?.refId) return;
+    const rowRef = `${parent.testCase.refId}#${outlineIdx}`;
+    setRowSaving(rowRef);
+    setError(null);
+    try {
+      if (child) {
+        await testRunsApi.removeOutlineExecutionItem(run.id, selectedExecution.id, child.id);
+      } else {
+        await testRunsApi.addOutlineExecutionItem(run.id, selectedExecution.id, rowRef);
+      }
+      await onSaved();
+    } catch (caught: unknown) {
+      setError(caught instanceof Error ? caught.message : 'Failed to update Examples row membership.');
+    } finally {
+      setRowSaving(null);
+    }
+  };
+
   if (loading) {
     return <div className="flex min-h-20 items-center justify-center"><Spinner /></div>;
   }
@@ -330,6 +368,37 @@ export default function AutomationConfigurationPanel({ run, selectedExecution, o
               )}
               {selectedTestCaseIds.length === 0 && <FieldError>Select at least one test case.</FieldError>}
             </Field>
+            {outlineParents.length > 0 && (
+              <Field>
+                <FieldLabel>Examples rows for draft execution</FieldLabel>
+                <FieldDescription>Remove a row to exclude it from the next automated dispatch.</FieldDescription>
+                <div className="space-y-2">
+                  {outlineParents.map((parent) => {
+                    const rows = compileScenarioOutline(rawContent(parent)) ?? [];
+                    return (
+                      <div key={parent.id} className="rounded-[var(--rounded-md)] border border-[var(--hairline)] p-3">
+                        <p className="mb-2 text-sm font-semibold text-[var(--ink)]">{parent.testCase?.refId ?? 'Outline'}</p>
+                        <div className="space-y-1">
+                          {rows.map((row) => {
+                            const child = run.items.find((item) => item.parentOutlineId === parent.id && item.outlineIdx === row.outlineIdx);
+                            const rowRef = `${parent.testCase?.refId ?? 'REF'}#${row.outlineIdx}`;
+                            const busy = rowSaving === rowRef;
+                            return (
+                              <div key={rowRef} className="flex items-center justify-between gap-3 rounded-[var(--rounded-sm)] bg-[var(--canvas-soft)] px-2 py-1.5 text-sm">
+                                <span className="min-w-0 truncate text-[var(--foreground)]"><span className="font-mono text-xs text-[var(--muted-foreground)]">{rowRef}</span> · {row.title}</span>
+                                <Button type="button" size="xs" variant={child ? 'outline' : 'secondary'} disabled={!draftExecution || busy || !parent.testCase?.refId} onClick={() => toggleOutlineRow(parent, row.outlineIdx, child)}>
+                                  {busy ? <Spinner data-icon="inline-start" /> : child ? 'Included' : 'Add row'}
+                                </Button>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </Field>
+            )}
           </FieldGroup>
           {error && <Alert variant="destructive"><AlertTitle>{conflict ? 'Configuration changed' : 'Unable to save'}</AlertTitle><AlertDescription>{error}</AlertDescription></Alert>}
           {conflict && <Button type="button" variant="outline" onClick={() => loadConfiguration().then(() => setConflict(false))}>Reload latest settings</Button>}

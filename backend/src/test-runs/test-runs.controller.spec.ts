@@ -3,6 +3,7 @@ import { IS_PUBLIC_KEY } from '../common/decorators/skip-auth.decorator';
 import { REQUIRED_SCOPE_KEY, type ScopeMeta } from '../common/decorators/require-scope.decorator';
 import { Scope } from '../common/scopes';
 import type { TestRunsService } from './test-runs.service';
+import type { StorageService } from '../storage/storage.service';
 import type { GithubDispatchScheduleService } from './github-dispatch-schedule.service';
 import type { Response } from 'express';
 

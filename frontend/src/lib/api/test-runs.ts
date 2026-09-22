@@ -166,6 +166,15 @@ export const testRunsApi = {
       executionId ? { testCaseIds, executionId } : { testCaseIds },
     ),
 
+  addOutlineExecutionItem: (runId: number, executionId: number, rowRef: string) =>
+    api.post<{ data: { itemId: number } }>(
+      `/test-runs/${runId}/executions/${executionId}/outline-items`,
+      { rowRef },
+    ),
+
+  removeOutlineExecutionItem: (runId: number, executionId: number, itemId: number) =>
+    api.delete<void>(`/test-runs/${runId}/executions/${executionId}/outline-items/${itemId}`),
+
   removeItem: (itemId: number) => api.delete<void>(`/test-run-items/${itemId}`),
 
   uploadArtifact: async (itemId: number, file: File, stepIndex?: number): Promise<ApiResponse<TestRunArtifact>> => {

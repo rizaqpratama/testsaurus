@@ -277,6 +277,7 @@ export interface CompiledScenario {
   title: string;
   steps: string[];
   rowData: Record<string, string>;
+  outlineIdx: number;
 }
 
 /**
@@ -293,39 +294,41 @@ export function compileScenarioOutline(content: string): CompiledScenario[] | nu
   const outlineTitleMatch = lines[outlineIdx].match(/^\s*Scenario Outline\s*:\s*(.+)/i);
   const outlineTitle = outlineTitleMatch ? outlineTitleMatch[1].trim() : 'Scenario';
 
-  const examplesIdx = lines.findIndex((l, i) => i > outlineIdx && /^\s*Examples\s*:/i.test(l));
-  if (examplesIdx === -1) return null;
+  const firstExamplesIdx = lines.findIndex((l, i) => i > outlineIdx && /^\s*Examples\s*:/i.test(l));
+  if (firstExamplesIdx === -1) return null;
 
   // Step lines between outline declaration and Examples:
   const stepLines = lines
-    .slice(outlineIdx + 1, examplesIdx)
+    .slice(outlineIdx + 1, firstExamplesIdx)
     .filter((l) => l.trim().length > 0);
 
   // Parse pipe-delimited rows from the Examples table
   const parseRow = (line: string) =>
     line.split('|').slice(1, -1).map((cell) => cell.trim());
 
-  const tableLines = lines
-    .slice(examplesIdx + 1)
-    .filter((l) => l.trim().startsWith('|'));
+  const rows: Array<{ headers: string[]; values: string[] }> = [];
+  for (let i = firstExamplesIdx; i < lines.length; i++) {
+    if (!/^\s*Examples\s*:/i.test(lines[i])) continue;
+    const tableLines: string[] = [];
+    for (let j = i + 1; j < lines.length && lines[j].trim().startsWith('|'); j++) tableLines.push(lines[j]);
+    if (tableLines.length < 2) continue;
+    const headers = parseRow(tableLines[0]);
+    for (const line of tableLines.slice(1)) rows.push({ headers, values: parseRow(line) });
+    i += tableLines.length;
+  }
+  if (!rows.length) return null;
 
-  if (tableLines.length < 2) return null;
-
-  const headers = parseRow(tableLines[0]);
-  const rows = tableLines.slice(1).map(parseRow);
-
-  return rows.map((row) => {
+  let globalIndex = 0;
+  return rows.map(({ headers, values }) => {
     const rowData: Record<string, string> = {};
-    headers.forEach((h, i) => { rowData[h] = row[i] ?? ''; });
+    headers.forEach((h, i) => { rowData[h] = values[i] ?? ''; });
+    const explicit = rowData._idx;
+    const parsedExplicit = explicit !== undefined && /^\d+$/.test(explicit) ? Number(explicit) : null;
+    const outlineIdx = parsedExplicit ?? globalIndex;
+    globalIndex++;
 
-    const replace = (text: string) =>
-      headers.reduce((t, h) => t.replaceAll(`<${h}>`, rowData[h]), text);
-
-    return {
-      title: replace(outlineTitle),
-      steps: stepLines.map(replace),
-      rowData,
-    };
+    const replace = (text: string) => headers.reduce((t, h) => t.replaceAll(`<${h}>`, rowData[h]), text);
+    return { title: replace(outlineTitle), steps: stepLines.map(replace), rowData, outlineIdx };
   });
 }
 
