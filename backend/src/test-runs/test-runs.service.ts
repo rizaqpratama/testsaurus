@@ -50,6 +50,7 @@ import {
   parseOutlineRowRef,
   buildRowTcRefId,
 } from './test-run-reference';
+import { TestRunNotificationService } from './test-run-notification.service';
 
 type NormalizedIngestResult = {
   tcRefId?: string;
@@ -269,6 +270,7 @@ export class TestRunsService {
     @Optional() private readonly jira?: JiraService,
     @Optional() private readonly usersService?: UsersService,
     @Optional() @Inject(QA_REPORTS_STORAGE) private readonly qaReportsStorage?: StorageService,
+    @Optional() private readonly testRunNotificationService?: TestRunNotificationService,
   ) {}
 
   /**
@@ -849,6 +851,7 @@ export class TestRunsService {
     const tasks = this.extractAllureAttachmentTasks(allureBuffers);
     await this.attachAllureArtifactsToRun(finalized.run, tasks, zipByBasename, finalized.prepared.idempotencyKey!);
     await this.persistIngestRecord(finalized.prepared, finalized.run.id);
+    await this.dispatchIngestNotification(finalized);
     return this.findOne(finalized.run.id);
   }
 
@@ -2415,7 +2418,22 @@ export class TestRunsService {
       return finalized.run;
     }
     await this.persistIngestRecord(finalized.prepared, finalized.run.id);
+    await this.dispatchIngestNotification(finalized);
     return this.findOne(finalized.run.id);
+  }
+
+  private async dispatchIngestNotification(finalized: FinalizedAutomatedIngest): Promise<void> {
+    const { run, prepared } = finalized;
+    if (prepared.existingRun || !prepared.execution || !prepared.summary) {
+      return;
+    }
+
+    await this.testRunNotificationService?.notifyAfterIngest(
+      run.id,
+      prepared.execution.id,
+      prepared.summary,
+      prepared.unmatchedTitles?.length ?? 0,
+    );
   }
 
   private async finalizeGithubResults(

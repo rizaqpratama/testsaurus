@@ -1921,6 +1921,98 @@ paths:
                   type: object
       tags:
         - TestRunArchival
+  /api/v1/projects/{projectId}/google-chat-notifications:
+    get:
+      operationId: ProjectGoogleChatNotificationsController_get
+      parameters:
+        - name: projectId
+          required: true
+          in: path
+          schema:
+            type: number
+      responses:
+        '200':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProjectGoogleChatNotificationConfig'
+      tags:
+        - ProjectGoogleChatNotifications
+    put:
+      operationId: ProjectGoogleChatNotificationsController_upsertWebhook
+      parameters:
+        - name: projectId
+          required: true
+          in: path
+          schema:
+            type: number
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpsertProjectGoogleChatNotificationDto'
+      responses:
+        '200':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProjectGoogleChatNotificationConfig'
+      tags:
+        - ProjectGoogleChatNotifications
+    delete:
+      operationId: ProjectGoogleChatNotificationsController_clearWebhook
+      parameters:
+        - name: projectId
+          required: true
+          in: path
+          schema:
+            type: number
+      responses:
+        '204':
+          description: ''
+      tags:
+        - ProjectGoogleChatNotifications
+  /api/v1/projects/{projectId}/google-chat-notifications/test-runs:
+    put:
+      operationId: ProjectGoogleChatNotificationsController_replaceEnabledTestRuns
+      parameters:
+        - name: projectId
+          required: true
+          in: path
+          schema:
+            type: number
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReplaceProjectGoogleChatNotificationTestRunsDto'
+      responses:
+        '200':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProjectGoogleChatNotificationConfig'
+      tags:
+        - ProjectGoogleChatNotifications
+  /api/v1/projects/{projectId}/google-chat-notifications/test:
+    post:
+      operationId: ProjectGoogleChatNotificationsController_sendTest
+      parameters:
+        - name: projectId
+          required: true
+          in: path
+          schema:
+            type: number
+      responses:
+        '204':
+          description: ''
+      tags:
+        - ProjectGoogleChatNotifications
   /api/v1/projects/{projectId}/test-runs:
     get:
       operationId: TestRunsController_findByProject
@@ -5048,6 +5140,67 @@ components:
           type: string
       required:
         - runId
+    ProjectGoogleChatNotificationTestRun:
+      type: object
+      properties:
+        id:
+          type: number
+        name:
+          type: string
+        branch:
+          type: string
+          nullable: true
+        status:
+          type: string
+      required:
+        - id
+        - name
+        - status
+    ProjectGoogleChatNotificationConfig:
+      type: object
+      properties:
+        projectId:
+          type: number
+        webhookConfigured:
+          type: boolean
+        webhookSpaceHint:
+          type: string
+          nullable: true
+        enabledTestRunIds:
+          type: array
+          items:
+            type: number
+        enabledTestRuns:
+          type: array
+          items:
+            $ref: '#/components/schemas/ProjectGoogleChatNotificationTestRun'
+        createdAt:
+          type: string
+          format: date-time
+          nullable: true
+        updatedAt:
+          type: string
+          format: date-time
+          nullable: true
+      required:
+        - projectId
+        - webhookConfigured
+        - enabledTestRunIds
+        - enabledTestRuns
+    UpsertProjectGoogleChatNotificationDto:
+      type: object
+      properties:
+        webhookUrl:
+          type: string
+    ReplaceProjectGoogleChatNotificationTestRunsDto:
+      type: object
+      properties:
+        testRunIds:
+          type: array
+          items:
+            type: number
+      required:
+        - testRunIds
     UpdateTestRunItemDto:
       type: object
       properties:

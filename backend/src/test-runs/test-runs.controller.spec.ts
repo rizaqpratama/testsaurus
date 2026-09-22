@@ -28,7 +28,7 @@ describe('TestRunsController.serveFile', () => {
     };
     controller = new TestRunsController(
       service as unknown as TestRunsService,
-      storage as unknown as StorageService,
+      storage as unknown as import('../storage/storage.service').StorageService,
       {} as unknown as GithubDispatchScheduleService,
     );
   });
