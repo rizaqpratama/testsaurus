@@ -6,8 +6,8 @@ dist/
 .env.local
 backend/data/
 frontend/.next/
-.turbo/
-shared/.turbo/
+# Turbo caches and generated build logs in every workspace
+**/.turbo/
 docs-site/build/
 .playwright-cli/
 .playwright/
