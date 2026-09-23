@@ -2359,6 +2359,7 @@ export class TestRunsService {
     if (reuseExisting) {
       await this.synchronizePristineAutomatedExecution(id, ctx);
       run = await this.findOne(id);
+      ctx = await this.resolveGithubDispatchContext(run, actor, run.currentExecution!);
     } else {
       run = await this.startNewExecution(id, actor, { trigger, automationContext: ctx });
       ctx = await this.resolveGithubDispatchContext(run, actor, run.currentExecution);

@@ -1,8 +1,8 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, fireEvent, waitFor, cleanup } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, cleanup, within } from '@testing-library/react';
 import TestRunDetail from './TestRunDetail';
 
-const { mockAddItems, mockUpdate, mockUpdateItem, mockUploadArtifact, mockRemoveItem, mockSyncSnapshots, mockGetAutomationConfiguration, mockUpdateAutomationConfiguration, mockListAutomationConfigurationBranches, mockListEmbedded, mockGetProjectMembers, mockPush, mockGet, mockListExecutions, mockGetExecution, mockStartExecution, mockDispatchGithub, mockRerunGithub, navState } = vi.hoisted(() => ({
+const { mockAddItems, mockUpdate, mockUpdateItem, mockUploadArtifact, mockRemoveItem, mockSyncSnapshots, mockGetAutomationConfiguration, mockUpdateAutomationConfiguration, mockListAutomationConfigurationBranches, mockAddOutlineExecutionItem, mockRemoveOutlineExecutionItem, mockListEmbedded, mockGetProjectMembers, mockPush, mockGet, mockListExecutions, mockGetExecution, mockStartExecution, mockDispatchGithub, mockRerunGithub, navState } = vi.hoisted(() => ({
   mockAddItems: vi.fn(),
   mockUpdate: vi.fn(),
   mockUpdateItem: vi.fn(),
@@ -12,6 +12,8 @@ const { mockAddItems, mockUpdate, mockUpdateItem, mockUploadArtifact, mockRemove
   mockGetAutomationConfiguration: vi.fn(),
   mockUpdateAutomationConfiguration: vi.fn(),
   mockListAutomationConfigurationBranches: vi.fn(),
+  mockAddOutlineExecutionItem: vi.fn(),
+  mockRemoveOutlineExecutionItem: vi.fn(),
   mockListEmbedded: vi.fn(),
   mockGetProjectMembers: vi.fn(),
   mockPush: vi.fn(),
@@ -35,6 +37,8 @@ vi.mock('@/lib/api/test-runs', () => ({
     getAutomationConfiguration: mockGetAutomationConfiguration,
     updateAutomationConfiguration: mockUpdateAutomationConfiguration,
     listAutomationConfigurationBranches: mockListAutomationConfigurationBranches,
+    addOutlineExecutionItem: mockAddOutlineExecutionItem,
+    removeOutlineExecutionItem: mockRemoveOutlineExecutionItem,
     dispatchGithub: mockDispatchGithub,
     rerunGithub: mockRerunGithub,
     get: mockGet,
@@ -51,6 +55,9 @@ vi.mock('next/navigation', () => ({
 
 vi.mock('@/lib/api/test-cases', () => ({ testCasesApi: { listEmbedded: mockListEmbedded } }));
 vi.mock('@/lib/api/users', () => ({ usersApi: { getProjectMembers: mockGetProjectMembers } }));
+vi.mock('@/lib/useProjectScope', () => ({
+  useHasScope: vi.fn(() => true),
+}));
 
 vi.mock('./AddTestCasesModal', () => ({
   default: ({ open, onAdd }: any) => open ? <button data-testid="mock-add-modal-confirm" onClick={() => onAdd([301])}>mock add</button> : null,
@@ -114,6 +121,8 @@ beforeEach(() => {
   mockListEmbedded.mockResolvedValue({ data: [] });
   mockGetProjectMembers.mockResolvedValue({ data: [] });
   mockUploadArtifact.mockResolvedValue({ data: { id: 900, originalName: 'photo.png', storedName: 'uuid.png', mimeType: 'image/png', size: 4, stepIndex: null } });
+  mockAddOutlineExecutionItem.mockResolvedValue({ data: { itemId: 99 } });
+  mockRemoveOutlineExecutionItem.mockResolvedValue(undefined);
 });
 
 afterEach(cleanup);
@@ -142,6 +151,97 @@ function makeRun() {
 }
 
 // A run with a spread of statuses, folders and assignees to filter against.
+const outlineContent = [
+  'Scenario Outline: feed pets',
+  'Given I feed <food>',
+  'Examples:',
+  '| food |',
+  '| apple |',
+  '| banana |',
+].join('\n');
+
+function makeManualOutlineRun() {
+  const childBase = {
+    artifacts: [],
+    stepStatuses: null,
+    notes: null,
+    assignedTo: null,
+    testCase: { folder: { name: 'Core' }, folderId: 1, title: 'feed pets', refId: 'FEED-1', content: outlineContent },
+  };
+  return {
+    ...makeRun(),
+    items: [
+      {
+        id: 20,
+        parentOutlineId: null,
+        outlineIdx: null,
+        tcRefId: null,
+        executionStatus: 'not_executed',
+        snapshotTitle: 'feed pets',
+        snapshotSteps: { rawContent: outlineContent },
+        ...childBase,
+      },
+      {
+        id: 21,
+        parentOutlineId: 20,
+        outlineIdx: 0,
+        tcRefId: 'FEED-1#0',
+        executionStatus: 'not_executed',
+        snapshotTitle: 'feed apple',
+        snapshotSteps: { rawContent: 'Scenario: feed apple\nGiven I feed apple' },
+        ...childBase,
+      },
+      {
+        id: 22,
+        parentOutlineId: 20,
+        outlineIdx: 1,
+        tcRefId: 'FEED-1#1',
+        executionStatus: 'passed',
+        snapshotTitle: 'feed banana',
+        snapshotSteps: { rawContent: 'Scenario: feed banana\nGiven I feed banana' },
+        ...childBase,
+      },
+    ],
+  } as any;
+}
+
+function makeAutomatedOutlineRun() {
+  const childBase = {
+    artifacts: [],
+    stepStatuses: null,
+    notes: null,
+    assignedTo: null,
+    testCase: { folder: { name: 'Core' }, folderId: 1, title: 'feed pets', refId: 'FEED-1', content: outlineContent },
+  };
+  return {
+    ...makeRun(),
+    executionMode: 'automated',
+    scopeFilter: { integrationProvider: 'github' },
+    items: [
+      {
+        id: 20,
+        parentOutlineId: null,
+        outlineIdx: null,
+        tcRefId: null,
+        executionStatus: 'not_executed',
+        snapshotTitle: 'feed pets',
+        snapshotSteps: { rawContent: outlineContent },
+        ...childBase,
+      },
+      {
+        id: 21,
+        parentOutlineId: 20,
+        outlineIdx: 0,
+        tcRefId: 'FEED-1#0',
+        executionStatus: 'passed',
+        snapshotTitle: 'feed apple',
+        snapshotSteps: { rawContent: 'Scenario: feed apple\nGiven I feed apple' },
+        ...childBase,
+      },
+    ],
+  } as any;
+}
+
 function makeMixedRun() {
   return {
     ...makeRun(),
@@ -778,4 +878,290 @@ describe('TestRunDetail', () => {
 
     await waitFor(() => expect(mockUploadArtifact).toHaveBeenCalledWith(10, file, undefined));
   });
+});
+
+describe('TestRunDetail outline rows', () => {
+  it('renders one parent header and every manual child row', () => {
+    render(<TestRunDetail run={makeManualOutlineRun()} />);
+
+    expect(screen.getByTestId('outline-group-20')).toBeTruthy();
+    expect(screen.getByText('feed apple')).toBeTruthy();
+    expect(screen.getByText('feed banana')).toBeTruthy();
+    expect(screen.queryByTestId('expand-item-20')).toBeNull();
+  });
+
+  it('renders only existing automated child rows', () => {
+    render(<TestRunDetail run={makeAutomatedOutlineRun()} />);
+
+    expect(screen.getByText('feed apple')).toBeTruthy();
+    expect(screen.queryByText('feed banana')).toBeNull();
+  });
+
+  it('updates child status through the child item id', async () => {
+    mockUpdateItem.mockResolvedValue({
+      data: {
+        item: { id: 21, executionStatus: 'passed', artifacts: [], stepStatuses: null, notes: null, assignedTo: null, parentOutlineId: 20 },
+        run: { id: 1, status: 'in_progress', startedAt: null, finishedAt: null, summary: { total: 2, executed: 1, byExecutionStatus: {} } },
+      },
+    });
+    render(<TestRunDetail run={makeManualOutlineRun()} />);
+
+    const trigger = screen.getByTestId('item-status-21');
+    fireEvent.click(trigger);
+    const menu = trigger.parentElement?.querySelector('.absolute');
+    expect(menu).toBeTruthy();
+    fireEvent.click(within(menu as HTMLElement).getByText('Passed'));
+
+    await waitFor(() => expect(mockUpdateItem).toHaveBeenCalledWith(1, 21, { executionStatus: 'passed' }));
+  });
+
+  it('uploads artifacts against the child item id', async () => {
+    const run = makeManualOutlineRun();
+    const { container } = render(<TestRunDetail run={run} />);
+    const uploadButtons = screen.getAllByTitle('Upload artifact');
+    fireEvent.click(uploadButtons[0]);
+    const fileInput = container.querySelector('input[type="file"]') as HTMLInputElement;
+    const file = new File(['fake'], 'photo.png', { type: 'image/png' });
+
+    fireEvent.change(fileInput, { target: { files: [file] } });
+
+    await waitFor(() => expect(mockUploadArtifact).toHaveBeenCalledWith(21, file, undefined));
+  });
+});
+
+describe('AutomationConfigurationPanel outline membership', () => {
+  beforeEach(() => {
+    navState.pathname = '/projects/7/test-runs/1/settings';
+  });
+
+  it('shows every compiled row on the settings panel and toggles membership without saving configuration', async () => {
+    mockGet.mockResolvedValue({ data: makeAutomatedOutlineRun() });
+    render(<TestRunDetail run={makeAutomatedOutlineRun()} />);
+
+    expect(await screen.findByTestId('outline-membership-panel')).toBeTruthy();
+    expect(screen.getByTestId('outline-row-0')).toBeTruthy();
+    expect(screen.getByTestId('outline-row-1')).toBeTruthy();
+    expect(screen.getByTestId('remove-row-0')).toBeTruthy();
+    expect(screen.getByTestId('add-row-1')).toBeTruthy();
+
+    fireEvent.click(screen.getByTestId('add-row-1'));
+    await waitFor(() => expect(mockAddOutlineExecutionItem).toHaveBeenCalledWith(1, 100, 'FEED-1#1'));
+    expect(mockUpdateAutomationConfiguration).not.toHaveBeenCalled();
+  });
+
+  it('removes an included row through the membership API', async () => {
+    mockGet.mockResolvedValue({ data: makeAutomatedOutlineRun() });
+    render(<TestRunDetail run={makeAutomatedOutlineRun()} />);
+
+    fireEvent.click(await screen.findByTestId('remove-row-0'));
+    await waitFor(() => expect(mockRemoveOutlineExecutionItem).toHaveBeenCalledWith(1, 100, 21));
+  });
+
+  it('disables membership controls after dispatch', async () => {
+    const dispatched = {
+      ...makeAutomatedOutlineRun(),
+      currentExecution: makeExecution({ githubRunId: '999', startedAt: '2026-01-02T00:00:00.000Z', status: 'running' }),
+    };
+    render(<TestRunDetail run={dispatched} />);
+
+    expect(await screen.findByTestId('membership-frozen-banner')).toBeTruthy();
+    expect(((await screen.findByTestId('remove-row-0')) as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByTestId('add-row-1') as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it('uses checkboxes for included and available example rows', async () => {
+    mockGet.mockResolvedValue({ data: makeAutomatedOutlineRun() });
+    render(<TestRunDetail run={makeAutomatedOutlineRun()} />);
+
+    expect(await screen.findByText('Example rows for Execution #1')).toBeTruthy();
+    const included = screen.getByTestId('remove-row-0') as HTMLInputElement;
+    const available = screen.getByTestId('add-row-1') as HTMLInputElement;
+    expect(included.type).toBe('checkbox');
+    expect(included.checked).toBe(true);
+    expect(included.getAttribute('aria-label')).toMatch(/Remove FEED-1#0 in Execution #1/);
+    expect(available.checked).toBe(false);
+    expect(available.getAttribute('aria-label')).toMatch(/Include FEED-1#1 in Execution #1/);
+  });
+
+  it('hides and shows the membership panel card', async () => {
+    mockGet.mockResolvedValue({ data: makeAutomatedOutlineRun() });
+    render(<TestRunDetail run={makeAutomatedOutlineRun()} />);
+
+    expect(await screen.findByTestId('membership-search')).toBeTruthy();
+    fireEvent.click(screen.getByTestId('membership-toggle-panel'));
+    expect(screen.queryByTestId('membership-search')).toBeNull();
+    expect(screen.getByText('1 scenario outline')).toBeTruthy();
+    expect(screen.getByTestId('membership-toggle-panel').textContent).toMatch(/Show/);
+
+    fireEvent.click(screen.getByTestId('membership-toggle-panel'));
+    expect(screen.getByTestId('membership-search')).toBeTruthy();
+    expect(screen.getByTestId('membership-toggle-panel').textContent).toMatch(/Hide/);
+  });
+
+  it('collapses many outline parents until search matches', async () => {
+    const items: any[] = [];
+    for (let index = 0; index < 4; index += 1) {
+      const parentId = 100 + index * 10;
+      const content = outlineContent.replace('feed pets', `feed pets ${index}`);
+      const childBase = {
+        artifacts: [],
+        stepStatuses: null,
+        notes: null,
+        assignedTo: null,
+        testCase: { folder: { name: 'Core' }, folderId: 1, title: `feed pets ${index}`, refId: `FEED-${index}`, content },
+      };
+      items.push({
+        id: parentId,
+        parentOutlineId: null,
+        outlineIdx: null,
+        tcRefId: null,
+        executionStatus: 'not_executed',
+        snapshotTitle: `feed pets ${index}`,
+        snapshotSteps: { rawContent: content },
+        ...childBase,
+      });
+      items.push({
+        id: parentId + 1,
+        parentOutlineId: parentId,
+        outlineIdx: 0,
+        tcRefId: `FEED-${index}#0`,
+        executionStatus: 'not_executed',
+        snapshotTitle: 'feed apple',
+        snapshotSteps: { rawContent: 'Scenario: feed apple\nGiven I feed apple' },
+        ...childBase,
+      });
+    }
+    const run = { ...makeAutomatedOutlineRun(), items };
+    mockGet.mockResolvedValue({ data: run });
+    render(<TestRunDetail run={run} />);
+
+    const parent120 = await screen.findByTestId('outline-parent-120');
+    expect(within(parent120).queryByTestId('outline-row-0')).toBeNull();
+
+    fireEvent.change(screen.getByTestId('membership-search'), { target: { value: 'FEED-2' } });
+    await waitFor(() => expect(within(screen.getByTestId('outline-parent-120')).getByTestId('outline-row-0')).toBeTruthy());
+  });
+
+  it('keeps expanded outlines open after a membership change refreshes the run', async () => {
+    const items: any[] = [];
+    for (let index = 0; index < 4; index += 1) {
+      const parentId = 100 + index * 10;
+      const content = outlineContent.replace('feed pets', `feed pets ${index}`);
+      const childBase = {
+        artifacts: [],
+        stepStatuses: null,
+        notes: null,
+        assignedTo: null,
+        testCase: { folder: { name: 'Core' }, folderId: 1, title: `feed pets ${index}`, refId: `FEED-${index}`, content },
+      };
+      items.push({
+        id: parentId,
+        parentOutlineId: null,
+        outlineIdx: null,
+        tcRefId: null,
+        executionStatus: 'not_executed',
+        snapshotTitle: `feed pets ${index}`,
+        snapshotSteps: { rawContent: content },
+        ...childBase,
+      });
+      items.push({
+        id: parentId + 1,
+        parentOutlineId: parentId,
+        outlineIdx: 0,
+        tcRefId: `FEED-${index}#0`,
+        executionStatus: 'not_executed',
+        snapshotTitle: 'feed apple',
+        snapshotSteps: { rawContent: 'Scenario: feed apple\nGiven I feed apple' },
+        ...childBase,
+      });
+    }
+    const run = { ...makeAutomatedOutlineRun(), items };
+    mockGet.mockResolvedValue({ data: run });
+    render(<TestRunDetail run={run} />);
+
+    const parent = await screen.findByTestId('outline-parent-100');
+    fireEvent.click(within(parent).getByTestId('toggle-outline-parent-100'));
+    expect(within(parent).getByTestId('outline-row-0')).toBeTruthy();
+
+    mockGet.mockResolvedValue({
+      data: { ...run, items: run.items.map((item: { id: number }) => ({ ...item })) },
+    });
+    fireEvent.click(within(parent).getByTestId('add-row-1'));
+
+    await waitFor(() => expect(mockAddOutlineExecutionItem).toHaveBeenCalled());
+    expect(within(screen.getByTestId('outline-parent-100')).getByTestId('outline-row-0')).toBeTruthy();
+    expect(within(screen.getByTestId('outline-parent-110')).queryByTestId('outline-row-0')).toBeNull();
+  });
+});
+
+describe('TestRunDetail UX polish', () => {
+  it('renders In Progress for locked automated rows with in_progress status', () => {
+    const run = {
+      ...makeRun(),
+      executionMode: 'automated',
+      scopeFilter: { integrationProvider: 'github' },
+      items: [{
+        id: 10,
+        executionStatus: 'in_progress',
+        artifacts: [],
+        stepStatuses: null,
+        notes: null,
+        assignedTo: null,
+        testCase: {
+          folder: { name: 'Core' },
+          folderId: 1,
+          title: 'Login',
+          refId: 'TC-1',
+          content: 'Given user logs in\nWhen user waits\nThen user sees home',
+          projectId: 7,
+          id: 1,
+        },
+      }],
+    } as any;
+    render(<TestRunDetail run={run} />);
+    expect(screen.getByTestId('item-status-10').textContent).toMatch(/In Progress/);
+  });
+
+  it('shows step count without a zero numerator when no steps are marked', () => {
+    render(<TestRunDetail run={makeRun()} />);
+    expect(screen.getByTestId('step-progress-10').textContent).toMatch(/^\d+ steps$/);
+    expect(screen.getByTestId('step-progress-10').textContent).not.toMatch(/^0\//);
+  });
+
+  it('shows aggregated caption on outline parent headers', () => {
+    render(<TestRunDetail run={makeManualOutlineRun()} />);
+    expect(screen.getByText('Aggregated')).toBeTruthy();
+    expect(screen.getByTestId('outline-status-20').getAttribute('title')).toBe('Derived from example rows');
+  });
+
+  it('lists outline child refs before compiled titles', () => {
+    render(<TestRunDetail run={makeAutomatedOutlineRun()} />);
+    const link = screen.getByText('feed apple').closest('a');
+    expect(link?.textContent?.indexOf('FEED-1#0')).toBeLessThan(link?.textContent?.indexOf('feed apple') ?? -1);
+  });
+
+  it('filters results to outline groups only', () => {
+    const run = {
+      ...makeManualOutlineRun(),
+      items: [
+        {
+          id: 5,
+          executionStatus: 'passed',
+          artifacts: [],
+          stepStatuses: null,
+          notes: null,
+          assignedTo: null,
+          testCase: { folder: { name: 'Core' }, folderId: 1, title: 'Plain case', refId: 'TC-PLAIN', content: 'Given plain' },
+        },
+        ...makeManualOutlineRun().items,
+      ],
+    } as any;
+    render(<TestRunDetail run={run} />);
+
+    expect(screen.getByText('Plain case')).toBeTruthy();
+    fireEvent.change(screen.getByTestId('result-type-filter'), { target: { value: 'outlines' } });
+    expect(screen.queryByText('Plain case')).toBeNull();
+    expect(screen.getByTestId('outline-group-20')).toBeTruthy();
+  });
+
 });

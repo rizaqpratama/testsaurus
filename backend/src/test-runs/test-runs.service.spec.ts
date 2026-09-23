@@ -1033,6 +1033,72 @@ describe('TestRunsService', () => {
       );
     });
 
+    it('dispatches selected outline row refs from a pristine execution', async () => {
+      const outlineContent = [
+        'Scenario Outline: feed',
+        'Given I feed <food>',
+        'Examples:',
+        '| food |',
+        '| apple |',
+        '| banana |',
+      ].join('\n');
+      const parent = dispatchMockItem({
+        id: 20,
+        testCaseId: 5,
+        parentOutlineId: null,
+        outlineIdx: null,
+        tcRefId: null,
+        snapshotSteps: { rawContent: outlineContent },
+        testCase: { refId: 'FEED-1', content: outlineContent } as any,
+      });
+      const child0 = dispatchMockItem({
+        id: 21,
+        parentOutlineId: 20,
+        outlineIdx: 0,
+        tcRefId: 'FEED-1#0',
+        testCase: { refId: 'FEED-1' } as any,
+      });
+      const run = mockRun({
+        id: 56,
+        name: 'Outline subset',
+        executionMode: 'automated',
+        projectId: 10,
+        testSuiteId: 2,
+        testSuiteWorkflowId: 3,
+        branch: 'main',
+        items: [parent, child0],
+      } as any);
+      automationConfigRepo.findOne.mockResolvedValue({
+        testRunId: 56,
+        testSuiteWorkflowId: 3,
+        branch: 'main',
+        commit: null,
+        version: 1,
+      });
+      configuredTestCaseRepo.find.mockResolvedValue([{ testRunId: 56, testCaseId: 5 }]);
+      testCaseRepo.find.mockResolvedValue([{ id: 5, refId: 'FEED-1', content: outlineContent }]);
+      vi.spyOn(service, 'findOne').mockResolvedValue(run);
+      vi.spyOn(service as any, 'findLatestGithubRun').mockResolvedValue(null);
+      usersService.resolveGithubToken.mockResolvedValue('github-pat');
+      testSuiteRepo.findOne.mockResolvedValue({ id: 2, projectId: 10 } as any);
+      projectRepo.findOne.mockResolvedValue({ id: 10, githubRepoOwner: 'testsaurus' } as any);
+      workflowRepo.findOne.mockResolvedValue({
+        id: 3,
+        suiteId: 2,
+        githubRepoName: 'qa-workflows',
+        defaultBranch: 'main',
+        workflowFile: '.github/workflows/run-tests.yml',
+      } as any);
+      runRepo.save.mockImplementation(async (value: any) => value);
+      mockDispatchFreezeTransaction(run);
+      global.fetch = vi.fn().mockResolvedValue({ ok: true } as any);
+
+      await service.dispatchToGithub(56, { id: 7, sub: null });
+
+      const [, request] = (global.fetch as any).mock.calls[0];
+      expect(JSON.parse(request.body).inputs.testsaurusTestCases).toBe('FEED-1#0');
+    });
+
     it('dispatches into the pristine first execution instead of opening a second one', async () => {
       // A freshly created run owns an empty execution #1. Triggering GitHub must
       // fill that one in, not strand it behind a #2 that nothing ever ran.
