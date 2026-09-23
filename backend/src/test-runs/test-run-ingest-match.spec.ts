@@ -108,6 +108,20 @@ describe('matchIngestResult', () => {
     expect(match).toEqual({ item: outlineChildren[1], reason: 'matched' });
   });
 
+  it('treats a duplicate well-formed index with no selected child as index_mismatch', () => {
+    const selected = [outlineChildren[1]];
+    const duplicates = collectDuplicateTcRefIds([
+      { tcRefId: '@POC-3#0', title: 'feed banana' },
+      { tcRefId: '@POC-3#0', title: 'also apple' },
+    ]);
+    const match = matchIngestResult(
+      { tcRefId: '@POC-3#0', title: 'feed banana' },
+      selected,
+      duplicates,
+    );
+    expect(match).toEqual({ item: null, reason: 'index_mismatch' });
+  });
+
   it('uses testCaseId only when it identifies one leaf', () => {
     const login = child(20, 'LOGIN', 'Login works', 9);
     expect(matchIngestResult(

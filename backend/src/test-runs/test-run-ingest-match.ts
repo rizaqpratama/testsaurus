@@ -64,14 +64,14 @@ export function matchIngestResult(
   const normalized = tryNormalizeTcRefId(result.tcRefId);
   const duplicate = normalized != null && duplicateTcRefIds.has(normalized);
 
-  if (normalized && !duplicate) {
+  if (normalized) {
     const exact = executableItems.filter((item) => item.tcRefId === normalized);
-    if (exact.length === 1) return { item: exact[0], reason: 'matched' };
+    if (!duplicate && exact.length === 1) return { item: exact[0], reason: 'matched' };
 
     const parsed = parseTcRefId(normalized);
     if (parsed.outlineIdx != null) {
       const refPresent = executableItems.some((item) => sourceRefId(item) === parsed.refId);
-      if (refPresent) return { item: null, reason: 'index_mismatch' };
+      if (refPresent && exact.length === 0) return { item: null, reason: 'index_mismatch' };
     }
   }
 
