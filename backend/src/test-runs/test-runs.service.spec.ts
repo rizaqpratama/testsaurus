@@ -366,6 +366,47 @@ describe('TestRunsService', () => {
       expect(snapshotRepo.save).toHaveBeenCalled();
       expect(result.items).toBeDefined();
     });
+
+    it('creates only the selected Scenario Outline children', async () => {
+      testCaseRepo.findByIds.mockResolvedValue([{
+        id: 1,
+        refId: 'POC-16',
+        title: 'Login by role',
+        content: `Scenario Outline: Login as <role>\n  Given I am <role>\n  Examples:\n    | role |\n    | admin |\n    | viewer |\n    | owner |`,
+        tags: [],
+        folderId: 10,
+      }]);
+      runRepo.save.mockImplementation((run) => Promise.resolve({ ...run, id: 1 }));
+      snapshotRepo.save.mockImplementation((rows) => Promise.resolve((rows as any[]).map((row) => ({ ...row, id: 20 }))));
+      itemRepo.save.mockImplementation(async (value: any) => Array.isArray(value) ? value : { ...value, id: 30 });
+      runRepo.findOne.mockResolvedValue(mockRun({ items: [] }));
+
+      await service.create(10, {
+        name: 'Outline subset',
+        testCaseIds: [1],
+        executionMode: 'automated',
+        outlineSelections: [{ testCaseId: 1, rowIndexes: [0, 2] }],
+      } as any, { id: null, sub: null });
+
+      const childSave = itemRepo.save.mock.calls.find(([value]) => Array.isArray(value));
+      expect(childSave?.[0]).toHaveLength(2);
+      expect(childSave?.[0].map((item: any) => item.tcRefId)).toEqual(['POC-16#0', 'POC-16#2']);
+    });
+
+    it('rejects an unavailable Scenario Outline row during creation', async () => {
+      testCaseRepo.findByIds.mockResolvedValue([{
+        id: 1,
+        refId: 'POC-16',
+        title: 'Login by role',
+        content: `Scenario Outline: Login as <role>\n  Given I am <role>\n  Examples:\n    | role |\n    | admin |`,
+      }]);
+
+      await expect(service.create(10, {
+        name: 'Invalid outline subset',
+        testCaseIds: [1],
+        outlineSelections: [{ testCaseId: 1, rowIndexes: [4] }],
+      } as any, { id: null, sub: null })).rejects.toThrow('Examples rows not found');
+    });
   });
 
   describe('updateItem()', () => {
@@ -394,6 +435,52 @@ describe('TestRunsService', () => {
       expect(itemRepo.save).not.toHaveBeenCalled();
     });
 
+    it('allows an API-key caller to write result fields on an automated child', async () => {
+      const child = mockItem({
+        id: 11,
+        parentOutlineId: 10,
+        outlineIdx: 2,
+        tcRefId: 'LOGIN#2',
+        testCase: { projectId: 10 } as any,
+      });
+      const parent = mockItem({ id: 10, parentOutlineId: null, tcRefId: null });
+      itemRepo.findOne.mockResolvedValueOnce(child).mockResolvedValueOnce(parent);
+      itemRepo.find.mockResolvedValueOnce([child]).mockResolvedValueOnce([parent, child]);
+      itemRepo.save.mockImplementation(async (value: any) => value);
+      runRepo.findOne.mockResolvedValue(mockRun({ executionMode: 'automated', status: 'in_progress' } as any));
+
+      const result = await service.updateItem(
+        11,
+        { executionStatus: 'passed', stepStatuses: [{ index: 0, status: 'passed' }] },
+        { id: 7, sub: null },
+        { isApiKey: true },
+      );
+
+      expect(result.executionStatus).toBe('passed');
+      expect(result.stepStatuses).toBe('[{"index":0,"status":"passed"}]');
+      expect(parent.executionStatus).toBe('passed');
+    });
+
+    it('rejects an API-key result write to an automated structural parent', async () => {
+      itemRepo.findOne.mockResolvedValue(mockItem({
+        id: 10,
+        parentOutlineId: null,
+        outlineIdx: null,
+        tcRefId: null,
+        snapshotSteps: { rawContent: 'Scenario Outline: login' },
+      }));
+      runRepo.findOne.mockResolvedValue(mockRun({ executionMode: 'automated' }));
+
+      await expect(service.updateItem(
+        10,
+        { executionStatus: 'passed' },
+        { id: 7, sub: null },
+        { isApiKey: true },
+      )).rejects.toThrow('only allowed for selected outline child items');
+
+      expect(itemRepo.save).not.toHaveBeenCalled();
+    });
+
     it('still allows notes and assignee edits on an automated run', async () => {
       itemRepo.findOne.mockResolvedValue(mockItem({ testCase: { projectId: 10 } as any }));
       itemRepo.save.mockImplementation((i) => Promise.resolve(i));
@@ -417,6 +504,34 @@ describe('TestRunsService', () => {
       await expect(
         service.updateItemInRun(1, 1, { executionStatus: 'passed' } as any, { id: null, sub: null }),
       ).rejects.toThrow(ForbiddenException);
+    });
+
+    it('resolves a live report by explicit run, execution, and normalized row reference', async () => {
+      const child = mockItem({
+        id: 11,
+        parentOutlineId: 10,
+        outlineIdx: 2,
+        tcRefId: 'LOGIN#2',
+        testCase: { projectId: 10 } as any,
+      });
+      const parent = mockItem({ id: 10, parentOutlineId: null, tcRefId: null });
+      itemRepo.findOne.mockResolvedValueOnce(child).mockResolvedValueOnce(parent);
+      itemRepo.find.mockResolvedValueOnce([child]).mockResolvedValueOnce([parent, child]);
+      itemRepo.save.mockImplementation(async (value: any) => value);
+      runRepo.findOne.mockResolvedValue(mockRun({ executionMode: 'automated' }));
+
+      await service.updateItemByTcRefId(
+        1,
+        100,
+        '@LOGIN#2',
+        { executionStatus: 'passed' },
+        { id: 7, sub: null },
+        { isApiKey: true },
+      );
+
+      expect(itemRepo.findOne).toHaveBeenNthCalledWith(1, expect.objectContaining({
+        where: { testRunId: 1, testRunExecutionId: 100, tcRefId: 'LOGIN#2' },
+      }));
     });
 
     it('throws NotFoundException when item not found', async () => {
@@ -682,7 +797,13 @@ describe('TestRunsService', () => {
         return null;
       });
       em.find.mockResolvedValue([
-        { id: 6, projectId: 10, isEmbedded: false, folder: { testSuiteId: 2 } },
+        {
+          id: 6,
+          projectId: 10,
+          isEmbedded: false,
+          folder: { testSuiteId: 2 },
+          content: `Scenario Outline: Login as <role>\n  Given I am <role>\n  Examples:\n    | role |\n    | admin |\n    | viewer |`,
+        },
         { id: 7, projectId: 10, isEmbedded: false, folder: { testSuiteId: 2 } },
       ]);
 
@@ -694,6 +815,7 @@ describe('TestRunsService', () => {
         branch: ' release/next ',
         commit: ' abc123 ',
         testCaseIds: [6, 7, 7],
+        outlineSelections: [{ testCaseId: 6, rowIndexes: [1] }],
       });
 
       expect(result).toBe(afterConfiguration);
@@ -706,11 +828,17 @@ describe('TestRunsService', () => {
         branch: 'release/next',
         commit: 'abc123',
         version: 2,
+        outlineSelections: [{ testCaseId: 6, rowIndexes: [1] }],
       }));
       expect(em.insert).toHaveBeenCalledWith(TestRunConfiguredTestCase, [
         { testRunId: 1, testCaseId: 6 },
         { testRunId: 1, testCaseId: 7 },
       ]);
+      expect((service as any).synchronizePristineAutomatedExecution).toHaveBeenCalledWith(
+        1,
+        undefined,
+        new Map([[6, new Set([1])]]),
+      );
       expect(auditLog.log).toHaveBeenCalledWith(
         'TestRun',
         1,
@@ -2053,6 +2181,105 @@ describe('TestRunsService', () => {
           buffer: Buffer.from('<testsuites><testsuite><testcase></testsuite>'),
         },
       )).rejects.toThrow(BadRequestException);
+    });
+  });
+
+  describe('outline execution membership', () => {
+    const outlineSnapshot = {
+      id: 50,
+      testRunId: 1,
+      testRunExecutionId: 100,
+      testCaseId: 5,
+      snapshotRefId: 'LOGIN',
+      snapshotTitle: 'Login as <role>',
+      snapshotSteps: {
+        rawContent: [
+          'Scenario Outline: Login as <role>',
+          '  Given I am <role>',
+          'Examples:',
+          '  | role  |',
+          '  | admin |',
+          '  | user  |',
+        ].join('\n'),
+      },
+      snapshotTags: [],
+      snapshotFolderId: null,
+    } as TestRunSnapshot;
+
+    it('creates a missing parent before adding a row to an untriggered automated execution', async () => {
+      em.findOne
+        .mockResolvedValueOnce(mockRun({ executionMode: 'automated' }))
+        .mockResolvedValueOnce(mockExecution());
+      em.find.mockResolvedValueOnce([]).mockResolvedValueOnce([outlineSnapshot]);
+      em.save
+        .mockResolvedValueOnce(mockItem({
+          id: 10,
+          testRunSnapshotId: 50,
+          testCaseId: 5,
+          parentOutlineId: null,
+          outlineIdx: null,
+          tcRefId: null,
+        }))
+        .mockResolvedValueOnce(mockItem({
+          id: 11,
+          testRunSnapshotId: 50,
+          testCaseId: 5,
+          parentOutlineId: 10,
+          outlineIdx: 1,
+          tcRefId: 'LOGIN#1',
+        }));
+
+      const result = await service.addOutlineExecutionItem(1, 100, '@LOGIN#1');
+
+      expect(result).toEqual({ itemId: 11 });
+      expect(em.create).toHaveBeenNthCalledWith(1, TestRunItem, expect.objectContaining({
+        testRunSnapshotId: 50,
+        parentOutlineId: null,
+        tcRefId: null,
+      }));
+      expect(em.create).toHaveBeenNthCalledWith(2, TestRunItem, expect.objectContaining({
+        parentOutlineId: 10,
+        outlineIdx: 1,
+        tcRefId: 'LOGIN#1',
+      }));
+    });
+
+    it('rejects adding a row after dispatch without creating items', async () => {
+      em.findOne
+        .mockResolvedValueOnce(mockRun({ executionMode: 'automated' }))
+        .mockResolvedValueOnce(mockExecution({ status: 'pending', startedAt: FIXED_DATE }));
+
+      await expect(service.addOutlineExecutionItem(1, 100, 'LOGIN#0'))
+        .rejects.toThrow('membership is frozen after dispatch');
+
+      expect(em.find).not.toHaveBeenCalled();
+      expect(em.save).not.toHaveBeenCalled();
+    });
+
+    it('rejects removing a row after dispatch without deleting it', async () => {
+      em.findOne
+        .mockResolvedValueOnce(mockRun({ executionMode: 'automated' }))
+        .mockResolvedValueOnce(mockExecution({ status: 'completed', startedAt: FIXED_DATE }));
+
+      await expect(service.removeOutlineExecutionItem(1, 100, 11))
+        .rejects.toThrow('membership is frozen after dispatch');
+
+      expect(em.delete).not.toHaveBeenCalled();
+    });
+
+    it('removes only a matching child from an untriggered automated execution', async () => {
+      const child = mockItem({ id: 11, parentOutlineId: 10, outlineIdx: 1, tcRefId: 'LOGIN#1' });
+      em.findOne
+        .mockResolvedValueOnce(mockRun({ executionMode: 'automated' }))
+        .mockResolvedValueOnce(mockExecution())
+        .mockResolvedValueOnce(child);
+
+      await service.removeOutlineExecutionItem(1, 100, 11);
+
+      expect(em.findOne).toHaveBeenNthCalledWith(3, TestRunItem, {
+        where: { id: 11, testRunId: 1, testRunExecutionId: 100 },
+      });
+      expect(em.delete).toHaveBeenCalledWith(TestRunItem, { id: 11 });
     });
   });
 

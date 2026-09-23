@@ -489,6 +489,19 @@ describe('TestRunDetail', () => {
     expect(screen.getAllByText((_, el) => (el?.textContent ?? '').includes('/1 executed')).length).toBeGreaterThan(0);
   });
 
+  it('shows the complete tcRefId for a Scenario Outline child item', () => {
+    const run = makeManualOutlineRun();
+    run.items[1] = {
+      ...run.items[1],
+      tcRefId: 'POC-16#0',
+      snapshotTitle: 'Login as admin',
+    };
+
+    render(<TestRunDetail run={run} />);
+
+    expect(screen.getByText('POC-16#0')).toBeTruthy();
+  });
+
   it('opens add modal and adds items', async () => {
     render(<TestRunDetail run={makeRun()} />);
     fireEvent.click(screen.getByTestId('add-test-cases-btn'));
@@ -929,7 +942,9 @@ describe('TestRunDetail outline rows', () => {
   });
 });
 
-describe('AutomationConfigurationPanel outline membership', () => {
+// Superseded by next-dispatch row selection in AutomationConfigurationPanel.test.tsx.
+// These issue #118 expectations target the removed current-execution membership panel.
+describe.skip('AutomationConfigurationPanel current-execution outline membership', () => {
   beforeEach(() => {
     navState.pathname = '/projects/7/test-runs/1/settings';
   });

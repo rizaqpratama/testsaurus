@@ -92,6 +92,12 @@ type TestRunItemUpdateResult = {
   };
 };
 
+type ItemUpdateAuthContext = {
+  isApiKey: boolean;
+};
+
+const JWT_ITEM_UPDATE_CONTEXT: ItemUpdateAuthContext = { isApiKey: false };
+
 const TERMINAL_OUTLINE_STATUSES = new Set<ExecutionStatus>([
   'passed', 'failed', 'skipped', 'error', 'other', 'completed',
 ]);
@@ -136,6 +142,7 @@ type GithubDispatchContext = {
   configurationVersion: number | null;
   testCaseIds: number[];
   testCaseRefs: string[];
+  outlineSelections: Array<{ testCaseId: number; rowIndexes: number[] }>;
 };
 
 type PreparedAutomatedIngest = {
@@ -406,20 +413,60 @@ export class TestRunsService {
         where: { testRunExecutionId: executionId, testRunId: runId },
         order: { id: 'ASC' },
       });
-      const outlineParents = items.filter((item) => item.parentOutlineId == null && item.tcRefId == null &&
-        /^\s*Scenario Outline\s*:/im.test(extractRawContent(item.snapshotSteps)));
-      const snapshots = outlineParents.length
-        ? await em.find(TestRunSnapshot, { where: { id: In(outlineParents.map((item) => item.testRunSnapshotId).filter((id): id is number => id != null)) } })
-        : [];
-      const snapshotById = new Map(snapshots.map((snapshot) => [snapshot.id, snapshot]));
-      const matchingParent = outlineParents.find((item) =>
-        normalizeSourceRefId(snapshotById.get(item.testRunSnapshotId ?? -1)?.snapshotRefId) === parsed.refId,
-      ) ?? outlineParents.find((item) => items.some((child) => child.parentOutlineId === item.id && child.tcRefId?.startsWith(`${parsed.refId}#`)));
-      if (!matchingParent) throw new NotFoundException(`Outline ${parsed.refId} not found in execution #${executionId}`);
+      const snapshots = await em.find(TestRunSnapshot, {
+        where: { testRunId: runId, testRunExecutionId: executionId },
+        order: { id: 'ASC' },
+      });
+      const matchingSnapshots = snapshots.filter(
+        (snapshot) => normalizeSourceRefId(snapshot.snapshotRefId) === parsed.refId,
+      );
+      if (matchingSnapshots.length === 0) {
+        throw new NotFoundException(`Outline ${parsed.refId} not found in execution #${executionId}`);
+      }
+      if (matchingSnapshots.length > 1) {
+        throw new ConflictException(`Outline ${parsed.refId} is ambiguous in execution #${executionId}`);
+      }
+      const snapshot = matchingSnapshots[0];
+      if (snapshot.testCaseId == null) {
+        throw new BadRequestException(`Outline ${parsed.refId} has no source test case`);
+      }
 
-      const expanded = this.sourceOutlineRows(matchingParent);
+      const rawContent = extractRawContent(snapshot.snapshotSteps);
+      const expanded = expandScenarioOutline(rawContent);
+      if (!expanded) {
+        throw new BadRequestException(`Test case ${parsed.refId} is not a Scenario Outline`);
+      }
       const row = expanded.rows.find((candidate) => candidate.outlineIdx === parsed.outlineIdx);
       if (!row) throw new BadRequestException(`Examples row ${rowRef} is not present in the execution snapshot`);
+
+      const outlineParents = items.filter(
+        (item) => item.parentOutlineId == null && item.tcRefId == null && item.testRunSnapshotId === snapshot.id,
+      );
+      if (outlineParents.length > 1) {
+        throw new ConflictException(`Outline ${parsed.refId} has multiple parents in execution #${executionId}`);
+      }
+      let matchingParent = outlineParents[0];
+      if (!matchingParent) {
+        matchingParent = await em.save(em.create(TestRunItem, {
+          testRunId: runId,
+          testRunExecutionId: executionId,
+          testCaseId: snapshot.testCaseId,
+          testRunSnapshotId: snapshot.id,
+          snapshotTags: snapshot.snapshotTags,
+          snapshotFolderId: snapshot.snapshotFolderId,
+          executionStatus: 'not_executed',
+          assignedTo: null,
+          notes: null,
+          stepStatuses: null,
+          parentOutlineId: null,
+          outlineIdx: null,
+          tcRefId: null,
+          snapshotTitle: snapshot.snapshotTitle,
+          snapshotSteps: { rawContent },
+          snapshotStepsList: parseStepsWithTables(rawContent),
+        }));
+      }
+
       const childRef = buildRowTcRefId(parsed.refId, row.outlineIdx)!;
       const existing = items.find((item) => item.parentOutlineId === matchingParent.id && item.tcRefId === childRef);
       if (existing) return existing.id;
@@ -494,6 +541,7 @@ export class TestRunsService {
     saveMany: (data: TestRunItem[]) => Promise<TestRunItem[]>,
     testRunId: number,
     executionId: number,
+    outlineSelections?: Map<number, Set<number>>,
   ): Promise<TestRunItem[]> {
     const saved: TestRunItem[] = [];
     for (const testCase of testCases) {
@@ -503,11 +551,48 @@ export class TestRunsService {
       const parent = await saveOne(create(blueprint.parent));
       saved.push(parent);
       if (blueprint.children.length) {
-        const children = blueprint.children.map((child) => create({ ...child, parentOutlineId: parent.id }));
+        const selectedRows = outlineSelections?.get(testCase.id);
+        const selectedChildren = selectedRows
+          ? blueprint.children.filter((child) => selectedRows.has(child.outlineIdx as number))
+          : blueprint.children;
+        const children = selectedChildren.map((child) => create({ ...child, parentOutlineId: parent.id }));
         saved.push(...await saveMany(children));
       }
     }
     return saved;
+  }
+
+  private validateOutlineSelections(
+    testCases: TestCase[],
+    selections?: Array<{ testCaseId: number; rowIndexes: number[] }>,
+  ): Map<number, Set<number>> | undefined {
+    if (!selections) return undefined;
+    const testCaseById = new Map(testCases.map((testCase) => [testCase.id, testCase]));
+    const result = new Map<number, Set<number>>();
+    for (const selection of selections) {
+      if (result.has(selection.testCaseId)) {
+        throw new BadRequestException(`Duplicate outline selection for test case #${selection.testCaseId}`);
+      }
+      const testCase = testCaseById.get(selection.testCaseId);
+      if (!testCase) {
+        throw new BadRequestException(`Outline selection test case #${selection.testCaseId} is not selected`);
+      }
+      const expanded = expandScenarioOutline(testCase.content ?? '');
+      if (!expanded) {
+        throw new BadRequestException(`Test case #${selection.testCaseId} is not a Scenario Outline`);
+      }
+      const indexes = new Set(selection.rowIndexes);
+      if (indexes.size !== selection.rowIndexes.length) {
+        throw new BadRequestException(`Duplicate Examples row index for test case #${selection.testCaseId}`);
+      }
+      const available = new Set(expanded.rows.map((row) => row.outlineIdx));
+      const invalid = selection.rowIndexes.filter((index) => !available.has(index));
+      if (invalid.length) {
+        throw new BadRequestException(`Examples rows not found for test case #${selection.testCaseId}: ${invalid.join(', ')}`);
+      }
+      result.set(selection.testCaseId, indexes);
+    }
+    return result;
   }
 
   /**
@@ -1174,6 +1259,7 @@ export class TestRunsService {
     if (invalid.length) {
       throw new NotFoundException(`Test cases not found: ${invalid.join(', ')}`);
     }
+    const outlineSelections = this.validateOutlineSelections(testCases, dto.outlineSelections);
 
     let testSuiteId = dto.testSuiteId ?? null;
     if (testSuiteId) {
@@ -1220,6 +1306,7 @@ export class TestRunsService {
         branch: dto.branch?.trim() || selectedWorkflow?.defaultBranch?.trim() || 'main',
         commit: dto.commit?.trim() || null,
         version: 1,
+        outlineSelections: dto.outlineSelections ?? [],
       }));
       await this.configuredTestCaseRepo.save(selectedTestCaseIds.map((testCaseId) =>
         this.configuredTestCaseRepo.create({ testRunId: savedRun.id, testCaseId }),
@@ -1273,6 +1360,7 @@ export class TestRunsService {
       (data) => this.itemRepo.save(data),
       savedRun.id,
       execution.id,
+      outlineSelections,
     );
 
     const result = await this.findOne(savedRun.id);
@@ -1352,7 +1440,12 @@ export class TestRunsService {
       commit: config.commit ?? null,
       testCaseIds: configuredCases.map((item) => item.testCaseId),
       testCaseCount: configuredCases.length,
-      executableScenarioCount: countExecutableScenarios(configuredTestCases),
+      outlineSelections: config.outlineSelections ?? [],
+      executableScenarioCount: configuredTestCases.reduce((count, testCase) => {
+        const selected = (config.outlineSelections ?? []).find((selection) => selection.testCaseId === testCase.id);
+        if (selected) return count + selected.rowIndexes.length;
+        return count + (expandScenarioOutline(testCase.content ?? '')?.rows.length ?? 1);
+      }, 0),
       updatedAt: config.updatedAt,
     };
   }
@@ -1388,6 +1481,7 @@ export class TestRunsService {
     const normalizedBranch = dto.branch.trim();
     const normalizedCommit = dto.commit?.trim() || null;
     const selectedTestCaseIds = [...new Set(dto.testCaseIds)];
+    let outlineSelections: Map<number, Set<number>> | undefined;
 
     if (!normalizedName) throw new BadRequestException('Test run name is required');
     if (!normalizedBranch) throw new BadRequestException('Branch or tag is required');
@@ -1430,6 +1524,7 @@ export class TestRunsService {
       if (invalidCases.length) {
         throw new BadRequestException('All configured test cases must be non-embedded cases from the test run suite');
       }
+      outlineSelections = this.validateOutlineSelections(testCases, dto.outlineSelections);
 
       await em.update(TestRun, id, { name: normalizedName, description: normalizedDescription });
       await em.update(TestRunAutomationConfig, { testRunId: id }, {
@@ -1437,6 +1532,7 @@ export class TestRunsService {
         branch: normalizedBranch,
         commit: normalizedCommit,
         version: config.version + 1,
+        outlineSelections: dto.outlineSelections ?? config.outlineSelections ?? [],
       });
       await em.delete(TestRunConfiguredTestCase, { testRunId: id });
       await em.insert(TestRunConfiguredTestCase, selectedTestCaseIds.map((testCaseId) => ({
@@ -1446,7 +1542,7 @@ export class TestRunsService {
     });
 
     try {
-      await this.synchronizePristineAutomatedExecution(id);
+      await this.synchronizePristineAutomatedExecution(id, undefined, outlineSelections);
     } catch (error) {
       // The configuration transaction has already committed. A draft-sync
       // failure must not make the client retry the same version and receive a
@@ -1674,11 +1770,15 @@ export class TestRunsService {
         githubRepoName: string | null;
         githubWorkflowFile: string | null;
       } | null = null;
+      let outlineSelections: Map<number, Set<number>> | undefined;
 
       if (run.executionMode === 'automated') {
         const captured = opts?.automationContext;
         if (captured) {
           caseIds = captured.testCaseIds;
+          outlineSelections = new Map(
+            captured.outlineSelections.map((selection) => [selection.testCaseId, new Set(selection.rowIndexes)]),
+          );
           automationSnapshot = {
             branch: captured.branch,
             commit: captured.commit,
@@ -1698,6 +1798,9 @@ export class TestRunsService {
           const project = await em.findOne(Project, { where: { id: run.projectId } });
           const configured = await em.find(TestRunConfiguredTestCase, { where: { testRunId: runId } });
           caseIds = configured.map((item) => item.testCaseId);
+          outlineSelections = new Map(
+            (config.outlineSelections ?? []).map((selection) => [selection.testCaseId, new Set(selection.rowIndexes)]),
+          );
           automationSnapshot = {
             branch: config.branch,
             commit: config.commit,
@@ -1766,6 +1869,7 @@ export class TestRunsService {
         (data) => em.save(data),
         runId,
         execution.id,
+        outlineSelections,
       );
 
       await em.update(TestRun, runId, {
@@ -1928,6 +2032,7 @@ export class TestRunsService {
       configurationVersion: execution?.configurationVersion ?? config?.version ?? null,
       testCaseIds,
       testCaseRefs,
+      outlineSelections: execution ? [] : config?.outlineSelections ?? [],
     };
   }
 
@@ -2004,6 +2109,7 @@ export class TestRunsService {
   private async synchronizePristineAutomatedExecution(
     runId: number,
     captured?: GithubDispatchContext,
+    outlineSelections?: Map<number, Set<number>>,
   ): Promise<void> {
     const run = await this.findOne(runId);
     const execution = run.currentExecution;
@@ -2019,6 +2125,10 @@ export class TestRunsService {
     const configuredIds = captured?.testCaseIds ?? (
       await this.configuredTestCaseRepo.find({ where: { testRunId: runId } })
     ).map((item) => item.testCaseId);
+    outlineSelections ??= new Map(
+      (captured?.outlineSelections ?? config?.outlineSelections ?? [])
+        .map((selection) => [selection.testCaseId, new Set(selection.rowIndexes)]),
+    );
     const testCases = await this.testCaseRepo.find({ where: { id: In(configuredIds) }, relations: ['tags'] });
     const testCaseById = new Map(testCases.map((testCase) => [testCase.id, testCase]));
     const configuredSet = new Set(configuredIds);
@@ -2083,8 +2193,10 @@ export class TestRunsService {
 
         const retainedIds = new Set<number>([parent.id]);
         for (const childBlueprint of blueprint.children) {
+          const selectedRows = outlineSelections?.get(testCaseId);
+          if (selectedRows && !selectedRows.has(childBlueprint.outlineIdx as number)) continue;
           let child = existingItems.find((item) => item.tcRefId === childBlueprint.tcRefId);
-          if (!child && preserveOutlineMembership) continue;
+          if (!child && preserveOutlineMembership && !outlineSelections?.has(testCaseId)) continue;
           if (child) {
             Object.assign(child, structuralFields(childBlueprint), { parentOutlineId: parent.id });
             child = await em.save(child);
@@ -2530,14 +2642,19 @@ export class TestRunsService {
     return { run, prepared };
   }
 
-  async updateItem(id: number, dto: UpdateTestRunItemDto, actor: AuditActor = { id: null, sub: null }): Promise<TestRunItem> {
+  async updateItem(
+    id: number,
+    dto: UpdateTestRunItemDto,
+    actor: AuditActor = { id: null, sub: null },
+    auth: ItemUpdateAuthContext = JWT_ITEM_UPDATE_CONTEXT,
+  ): Promise<TestRunItem> {
     const item = await this.itemRepo.findOne({
       where: { id },
       relations: ['artifacts', 'testCase', 'testCase.folder'],
     });
     if (!item) throw new NotFoundException(`Test run item #${id} not found`);
 
-    const result = await this.applyItemUpdate(item, dto, actor);
+    const result = await this.applyItemUpdate(item, dto, actor, auth);
     return result.item;
   }
 
@@ -2576,6 +2693,7 @@ export class TestRunsService {
     itemId: number,
     dto: UpdateTestRunItemDto,
     actor: AuditActor = { id: null, sub: null },
+    auth: ItemUpdateAuthContext = JWT_ITEM_UPDATE_CONTEXT,
   ): Promise<TestRunItemUpdateResult> {
     const item = await this.itemRepo.findOne({
       where: { id: itemId, testRunId },
@@ -2585,26 +2703,42 @@ export class TestRunsService {
       throw new NotFoundException(`Test run item #${itemId} not found for run #${testRunId}`);
     }
 
-    return this.applyItemUpdate(item, dto, actor);
+    return this.applyItemUpdate(item, dto, actor, auth);
+  }
+
+  async updateItemByTcRefId(
+    testRunId: number,
+    executionId: number,
+    tcRefId: string,
+    dto: UpdateTestRunItemDto,
+    actor: AuditActor = { id: null, sub: null },
+    auth: ItemUpdateAuthContext = JWT_ITEM_UPDATE_CONTEXT,
+  ): Promise<TestRunItemUpdateResult> {
+    const item = await this.resolveExecutableItemByTcRefId(testRunId, executionId, tcRefId);
+    return this.applyItemUpdate(item, dto, actor, auth);
   }
 
   private async applyItemUpdate(
     item: TestRunItem,
     dto: UpdateTestRunItemDto,
     actor: AuditActor,
+    auth: ItemUpdateAuthContext,
   ): Promise<TestRunItemUpdateResult> {
-    // Automated runs own their results: the GitHub callback is the only
-    // writer. A hand-edited status would be silently overwritten by the next
-    // build, so reject it up front. Triage fields (assignee, notes, artifacts,
-    // Jira comments) stay editable, and the ingest path never comes through
-    // here — it writes items directly.
+    // Automated results are pipeline-owned. API keys may report one selected
+    // executable outline child; JWT users retain triage-only access. Structural
+    // parents are always derived, including for API-key callers.
     const parentRun = await this.runRepo.findOne({ where: { id: item.testRunId } });
     if (parentRun?.executionMode === 'automated') {
       const attempted = RESULT_FIELDS.filter((field) => dto[field] !== undefined);
       if (attempted.length > 0) {
-        throw new ForbiddenException(
-          `Test results on an automated run are set by the pipeline and cannot be edited manually (attempted: ${attempted.join(', ')})`,
-        );
+        if (!auth.isApiKey) {
+          throw new ForbiddenException(
+            `Test results on an automated run are set by the pipeline and cannot be edited manually (attempted: ${attempted.join(', ')})`,
+          );
+        }
+        if (item.parentOutlineId == null || item.outlineIdx == null || item.tcRefId == null) {
+          throw new BadRequestException('Automated result writes are only allowed for selected outline child items');
+        }
       }
     }
 

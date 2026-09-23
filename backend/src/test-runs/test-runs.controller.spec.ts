@@ -6,6 +6,78 @@ import type { TestRunsService } from './test-runs.service';
 import type { StorageService } from '../storage/storage.service';
 import type { GithubDispatchScheduleService } from './github-dispatch-schedule.service';
 import type { Response } from 'express';
+import { API_KEY_AUTH_FLAG } from '../common/guards/api-key.guard';
+
+describe('TestRunsController item update authentication context', () => {
+  let controller: TestRunsController;
+  let service: {
+    updateItem: ReturnType<typeof vi.fn>;
+    updateItemInRun: ReturnType<typeof vi.fn>;
+    updateItemByTcRefId: ReturnType<typeof vi.fn>;
+  };
+
+  beforeEach(() => {
+    service = {
+      updateItem: vi.fn(),
+      updateItemInRun: vi.fn(),
+      updateItemByTcRefId: vi.fn(),
+    };
+    controller = new TestRunsController(
+      service as unknown as TestRunsService,
+      {} as StorageService,
+      {} as GithubDispatchScheduleService,
+    );
+  });
+
+  it('threads API-key authentication through numeric item PATCH routes', () => {
+    const req = { user: { id: 7, auth0Sub: 'auth0|7' }, [API_KEY_AUTH_FLAG]: true } as any;
+
+    controller.updateItem(11, { executionStatus: 'passed' }, req);
+    controller.updateRunItem(3, 11, { notes: 'triaged' }, req);
+
+    expect(service.updateItem).toHaveBeenCalledWith(
+      11,
+      { executionStatus: 'passed' },
+      { id: 7, sub: 'auth0|7' },
+      { isApiKey: true },
+    );
+    expect(service.updateItemInRun).toHaveBeenCalledWith(
+      3,
+      11,
+      { notes: 'triaged' },
+      { id: 7, sub: 'auth0|7' },
+      { isApiKey: true },
+    );
+  });
+
+  it('uses explicit run, execution, and tcRefId for live reporting', () => {
+    const req = { user: { id: 7, auth0Sub: 'auth0|7' }, [API_KEY_AUTH_FLAG]: true } as any;
+
+    controller.updateItemByTcRefId(3, 9, { tcRefId: '@LOGIN#2', executionStatus: 'failed' }, req);
+
+    expect(service.updateItemByTcRefId).toHaveBeenCalledWith(
+      3,
+      9,
+      '@LOGIN#2',
+      { executionStatus: 'failed' },
+      { id: 7, sub: 'auth0|7' },
+      { isApiKey: true },
+    );
+  });
+
+  it('does not infer API-key authentication from the attached user', () => {
+    controller.updateItem(11, { executionStatus: 'passed' }, {
+      user: { id: 7, auth0Sub: 'auth0|7' },
+    } as any);
+
+    expect(service.updateItem).toHaveBeenCalledWith(
+      11,
+      { executionStatus: 'passed' },
+      { id: 7, sub: 'auth0|7' },
+      { isApiKey: false },
+    );
+  });
+});
 
 describe('TestRunsController.serveFile', () => {
   let controller: TestRunsController;

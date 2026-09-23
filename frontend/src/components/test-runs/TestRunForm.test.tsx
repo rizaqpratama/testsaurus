@@ -28,8 +28,16 @@ vi.mock('@/lib/api/github', () => ({
 }));
 
 vi.mock('@/components/test-runs/TestCaseSelector', () => ({
-  default: ({ onChange }: any) => (
-    <button type="button" data-testid="selector-add" onClick={() => onChange([101, 102])}>select test cases</button>
+  default: ({ onChange, onOutlineSelectionsChange }: any) => (
+    <div>
+      <button type="button" data-testid="selector-add" onClick={() => onChange([101, 102])}>select test cases</button>
+      {onOutlineSelectionsChange && (
+        <button type="button" data-testid="selector-outline" onClick={() => {
+          onChange([101]);
+          onOutlineSelectionsChange({ 101: [0, 2] });
+        }}>select outline rows</button>
+      )}
+    </div>
   ),
 }));
 
@@ -143,6 +151,21 @@ describe('TestRunForm', () => {
 
     await waitFor(() => expect(mockCreate).toHaveBeenCalledWith(5, expect.objectContaining({
       branch: 'release/v2.0',
+    })));
+  });
+
+  it('submits explicit Scenario Outline row membership for an automated run', async () => {
+    render(<TestRunForm {...baseProps} executionMode="automated" />);
+    fireEvent.change(screen.getByTestId('test-run-form-name'), { target: { value: 'Outline Run' } });
+    await waitFor(() => expect((screen.getByTestId('test-run-form-next') as HTMLButtonElement).disabled).toBe(false));
+    fireEvent.click(screen.getByTestId('test-run-form-next'));
+    fireEvent.click(screen.getByTestId('selector-outline'));
+    fireEvent.click(screen.getByTestId('test-run-form-submit'));
+
+    await waitFor(() => expect(mockCreate).toHaveBeenCalledWith(5, expect.objectContaining({
+      executionMode: 'automated',
+      testCaseIds: [101],
+      outlineSelections: [{ testCaseId: 101, rowIndexes: [0, 2] }],
     })));
   });
 

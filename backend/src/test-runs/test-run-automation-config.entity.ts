@@ -12,6 +12,11 @@ import {
 import { TestRun } from './test-run.entity';
 import { TestSuiteWorkflow } from '../test-suites/test-suite-workflow.entity';
 
+export interface StoredOutlineSelection {
+  testCaseId: number;
+  rowIndexes: number[];
+}
+
 @Entity('test_run_automation_configs')
 export class TestRunAutomationConfig {
   @PrimaryColumn()
@@ -37,6 +42,9 @@ export class TestRunAutomationConfig {
 
   @Column({ default: 1 })
   version: number;
+
+  @Column({ type: 'jsonb', default: () => "'[]'::jsonb" })
+  outlineSelections: StoredOutlineSelection[];
 
   @CreateDateColumn()
   createdAt: Date;

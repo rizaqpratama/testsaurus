@@ -1,7 +1,7 @@
 'use client';
 
-import { useEffect, useId, useMemo, useRef, useState } from 'react';
-import { ChevronDown, ChevronRight, Settings2 } from 'lucide-react';
+import { useEffect, useId, useMemo, useState } from 'react';
+import { Settings2 } from 'lucide-react';
 import type {
   Folder,
   TestCase,
@@ -38,14 +38,6 @@ import {
 import Spinner from '@/components/ui/Spinner';
 import { Textarea } from '@/components/ui/textarea';
 import TestCaseSelector from './TestCaseSelector';
-import { compileScenarioOutline, extractSnapshotContent } from '@/lib/gherkin';
-import {
-  buildOutlineRowRef,
-  isDraftExecution,
-  isOutlineParentItem,
-  outlineParentRef,
-} from '@/lib/test-run-items';
-import type { TestRunItem } from '@/types';
 
 interface Props {
   run: TestRun;
@@ -73,7 +65,6 @@ export default function AutomationConfigurationPanel({ run, selectedExecution, o
   const [loadingOptions, setLoadingOptions] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [membershipError, setMembershipError] = useState<string | null>(null);
   const [conflict, setConflict] = useState(false);
   const [folders, setFolders] = useState<Folder[]>([]);
   const [testCases, setTestCases] = useState<TestCase[]>([]);
@@ -87,6 +78,7 @@ export default function AutomationConfigurationPanel({ run, selectedExecution, o
   const [branch, setBranch] = useState('');
   const [commit, setCommit] = useState('');
   const [selectedTestCaseIds, setSelectedTestCaseIds] = useState<number[]>([]);
+  const [outlineSelections, setOutlineSelections] = useState<Record<number, number[]>>({});
   const [testCaseLoadStatus, setTestCaseLoadStatus] = useState({
     loaded: 0,
     total: 0,
@@ -104,64 +96,6 @@ export default function AutomationConfigurationPanel({ run, selectedExecution, o
   );
   const branchDiffers = Boolean(selectedExecution?.branch && configuration?.branch !== selectedExecution.branch);
   const commitDiffers = Boolean(configuration && (selectedExecution?.commit ?? null) !== configuration.commit);
-  const draftExecution = isDraftExecution(selectedExecution);
-  const outlineParents = useMemo(
-    () => run.items.filter((item) => isOutlineParentItem(item)),
-    [run.items],
-  );
-  const collapseParentsByDefault = outlineParents.length > 3;
-  const [rowSaving, setRowSaving] = useState<string | null>(null);
-  const [membershipPanelHidden, setMembershipPanelHidden] = useState(false);
-  const [membershipSearch, setMembershipSearch] = useState('');
-  const [expandedParents, setExpandedParents] = useState<Set<number>>(() => (
-    collapseParentsByDefault ? new Set() : new Set(outlineParents.map((parent) => parent.id))
-  ));
-
-  const membershipQuery = membershipSearch.trim().toLowerCase();
-
-  const filteredOutlineParents = useMemo(() => {
-    if (!membershipQuery) return outlineParents;
-    return outlineParents.filter((parent) => {
-      const rows = compileScenarioOutline(extractSnapshotContent(parent.snapshotSteps)) ?? [];
-      const siblings = run.items.filter((item) => item.parentOutlineId === parent.id);
-      const parentRef = outlineParentRef(parent, siblings);
-      const parentTitle = (parent.snapshotTitle || parent.testCase?.title || '').toLowerCase();
-      if (parentRef.toLowerCase().includes(membershipQuery) || parentTitle.includes(membershipQuery)) {
-        return true;
-      }
-      return rows.some((row) => {
-        const rowRef = buildOutlineRowRef(parent, row.outlineIdx, siblings);
-        return (rowRef ?? '').toLowerCase().includes(membershipQuery)
-          || row.title.toLowerCase().includes(membershipQuery);
-      });
-    });
-  }, [membershipQuery, outlineParents, run.items]);
-
-  const appliedMembershipQuery = useRef<string | null>(null);
-  useEffect(() => {
-    // A membership toggle refreshes run items and rebuilds these lists. Only the
-    // search query should change which parents are open; otherwise a check collapses
-    // every outline the user had expanded.
-    if (appliedMembershipQuery.current === membershipQuery) return;
-    appliedMembershipQuery.current = membershipQuery;
-    if (membershipQuery) {
-      setExpandedParents(new Set(filteredOutlineParents.map((parent) => parent.id)));
-      return;
-    }
-    setExpandedParents(
-      collapseParentsByDefault ? new Set() : new Set(outlineParents.map((parent) => parent.id)),
-    );
-  }, [membershipQuery, filteredOutlineParents, collapseParentsByDefault, outlineParents]);
-
-  const toggleParentExpanded = (parentId: number) => {
-    setExpandedParents((prev) => {
-      const next = new Set(prev);
-      if (next.has(parentId)) next.delete(parentId);
-      else next.add(parentId);
-      return next;
-    });
-  };
-
   const loadConfiguration = async () => {
     setLoading(true);
     try {
@@ -184,6 +118,9 @@ export default function AutomationConfigurationPanel({ run, selectedExecution, o
     setBranch(next.branch);
     setCommit(next.commit ?? '');
     setSelectedTestCaseIds(next.testCaseIds);
+    setOutlineSelections(Object.fromEntries(
+      (next.outlineSelections ?? []).map((selection) => [selection.testCaseId, selection.rowIndexes]),
+    ));
     setError(null);
     setConflict(false);
   };
@@ -246,14 +183,26 @@ export default function AutomationConfigurationPanel({ run, selectedExecution, o
     branch.trim() !== configuration!.branch ||
     (commit.trim() || null) !== configuration!.commit ||
     selectedTestCaseIds.length !== configuration!.testCaseIds.length ||
-    selectedTestCaseIds.some((id, index) => id !== configuration!.testCaseIds[index])
+    selectedTestCaseIds.some((id) => !configuration!.testCaseIds.includes(id)) ||
+    JSON.stringify(Object.entries(outlineSelections).sort(([a], [b]) => Number(a) - Number(b))) !== JSON.stringify(
+      (configuration!.outlineSelections ?? [])
+        .map((selection) => [String(selection.testCaseId), [...selection.rowIndexes].sort((a, b) => a - b)] as const)
+        .sort(([a], [b]) => Number(a) - Number(b)),
+    )
   );
+  const validationError = !name.trim()
+    ? 'Name is required.'
+    : !workflowId
+      ? 'Workflow is required.'
+      : !branch.trim()
+        ? 'Branch or tag is required.'
+        : selectedTestCaseIds.length === 0
+          ? 'Select at least one test case.'
+          : null;
 
-  const validationError = !name.trim() || !workflowId || !branch.trim() || selectedTestCaseIds.length === 0;
-
-  const handleOpenChange = (next: boolean) => {
-    setOpen(next);
-    if (!next) setError(null);
+  const handleOpenChange = (nextOpen: boolean) => {
+    if (!nextOpen && dirty && !window.confirm('Discard unsaved automation configuration changes?')) return;
+    setOpen(nextOpen);
   };
 
   const handleWorkflowChange = (value: string) => {
@@ -277,6 +226,9 @@ export default function AutomationConfigurationPanel({ run, selectedExecution, o
         branch: branch.trim(),
         commit: commit.trim() || null,
         testCaseIds: selectedTestCaseIds,
+        outlineSelections: Object.entries(outlineSelections)
+          .filter(([testCaseId]) => selectedTestCaseIds.includes(Number(testCaseId)))
+          .map(([testCaseId, rowIndexes]) => ({ testCaseId: Number(testCaseId), rowIndexes })),
       });
       setConfiguration(response.data);
       resetDraft(response.data);
@@ -288,27 +240,6 @@ export default function AutomationConfigurationPanel({ run, selectedExecution, o
       setError(caught instanceof Error ? caught.message : 'Failed to save automation configuration.');
     } finally {
       setSaving(false);
-    }
-  };
-
-  const toggleOutlineRow = async (parent: TestRunItem, outlineIdx: number, child: TestRunItem | undefined) => {
-    if (!selectedExecution || !draftExecution) return;
-    const siblings = run.items.filter((item) => item.parentOutlineId === parent.id);
-    const rowRef = buildOutlineRowRef(parent, outlineIdx, siblings);
-    if (!rowRef) return;
-    setRowSaving(rowRef);
-    setMembershipError(null);
-    try {
-      if (child) {
-        await testRunsApi.removeOutlineExecutionItem(run.id, selectedExecution.id, child.id);
-      } else {
-        await testRunsApi.addOutlineExecutionItem(run.id, selectedExecution.id, rowRef);
-      }
-      await onSaved();
-    } catch (caught: unknown) {
-      setMembershipError(caught instanceof Error ? caught.message : 'Failed to update Examples row membership.');
-    } finally {
-      setRowSaving(null);
     }
   };
 
@@ -347,136 +278,6 @@ export default function AutomationConfigurationPanel({ run, selectedExecution, o
           </p>
         )}
       </section>
-
-      {outlineParents.length > 0 && (
-        <section
-          className="flex flex-col gap-3 rounded-[var(--rounded-lg)] border border-[var(--hairline)] bg-[var(--surface-card)] p-4"
-          data-testid="outline-membership-panel"
-        >
-          <div className="flex flex-wrap items-start justify-between gap-3">
-            <div className="flex min-w-0 flex-1 flex-col gap-1">
-              <h2 className="text-[var(--title-sm)] font-semibold text-[var(--ink)]">
-                Example rows for Execution #{selectedExecution?.executionIndex ?? '—'}
-              </h2>
-              {membershipPanelHidden ? (
-                <p className="text-sm text-[var(--muted-foreground)]">
-                  {outlineParents.length} scenario outline{outlineParents.length === 1 ? '' : 's'}
-                </p>
-              ) : (
-                <p className="text-sm text-[var(--muted-foreground)]">
-                  Row membership applies to the selected execution only. It is separate from the next-execution test-case list and freezes once this build is dispatched.
-                </p>
-              )}
-            </div>
-            <Button
-              type="button"
-              variant="outline"
-              size="xs"
-              onClick={() => setMembershipPanelHidden((hidden) => !hidden)}
-              data-testid="membership-toggle-panel"
-            >
-              {membershipPanelHidden ? 'Show' : 'Hide'}
-            </Button>
-          </div>
-          {!membershipPanelHidden && (
-            <>
-          {!draftExecution && (
-            <p
-              className="rounded-[var(--rounded-md)] bg-[var(--canvas-soft)] px-3 py-2 text-xs text-[var(--muted-foreground)]"
-              data-testid="membership-frozen-banner"
-            >
-              Row membership is frozen because this build has been dispatched.
-            </p>
-          )}
-          <Input
-            type="search"
-            value={membershipSearch}
-            onChange={(event) => setMembershipSearch(event.target.value)}
-            placeholder="Search ref or title…"
-            aria-label="Search outline rows"
-            data-testid="membership-search"
-          />
-          <div className="space-y-2">
-            {filteredOutlineParents.map((parent) => {
-              const rows = compileScenarioOutline(extractSnapshotContent(parent.snapshotSteps)) ?? [];
-              const siblings = run.items.filter((item) => item.parentOutlineId === parent.id);
-              const parentRef = outlineParentRef(parent, siblings);
-              const parentTitle = parent.snapshotTitle || parent.testCase?.title || 'Untitled';
-              const expanded = expandedParents.has(parent.id);
-              return (
-                <div key={parent.id} className="rounded-[var(--rounded-md)] border border-[var(--hairline)] p-3" data-testid={`outline-parent-${parent.id}`}>
-                  <button
-                    type="button"
-                    onClick={() => toggleParentExpanded(parent.id)}
-                    aria-expanded={expanded}
-                    className="mb-2 flex w-full items-center gap-2 text-left"
-                    data-testid={`toggle-outline-parent-${parent.id}`}
-                  >
-                    {expanded ? <ChevronDown className="h-4 w-4 shrink-0 text-[var(--muted-foreground)]" /> : <ChevronRight className="h-4 w-4 shrink-0 text-[var(--muted-foreground)]" />}
-                    <span className="min-w-0 flex-1 truncate text-sm font-semibold text-[var(--ink)]">
-                      <span className="font-mono text-xs text-[var(--muted-foreground)]">{parentRef}</span>
-                      {' · '}
-                      {parentTitle}
-                    </span>
-                    <span className="shrink-0 text-xs text-[var(--muted-foreground)]">
-                      {siblings.length}/{rows.length} included
-                    </span>
-                  </button>
-                  {expanded && (
-                    <div className="space-y-1">
-                      {rows.map((row) => {
-                        const child = siblings.find((item) => item.outlineIdx === row.outlineIdx);
-                        const rowRef = buildOutlineRowRef(parent, row.outlineIdx, siblings);
-                        const displayRef = rowRef ?? `${parentRef}#${row.outlineIdx}`;
-                        const included = Boolean(child);
-                        const busy = rowRef != null && rowSaving === rowRef;
-                        const canToggle = canEdit && draftExecution && rowRef != null;
-                        const executionLabel = `Execution #${selectedExecution?.executionIndex ?? ''}`;
-                        return (
-                          <label
-                            key={row.outlineIdx}
-                            className={`flex min-h-9 items-center gap-3 rounded-[var(--rounded-sm)] bg-[var(--canvas-soft)] px-2 py-1.5 text-sm ${canToggle && !busy ? 'cursor-pointer hover:bg-[var(--surface-300)]' : 'cursor-default'}`}
-                            data-testid={`outline-row-${row.outlineIdx}`}
-                          >
-                            {busy ? (
-                              <Spinner className="h-4 w-4 shrink-0" />
-                            ) : (
-                              <input
-                                type="checkbox"
-                                className="h-4 w-4 shrink-0 rounded border-[var(--hairline)] accent-[var(--accent)] disabled:cursor-default"
-                                checked={included}
-                                disabled={!canToggle}
-                                aria-busy={busy}
-                                aria-label={`${included ? 'Remove' : 'Include'} ${displayRef} in ${executionLabel}`}
-                                title={canToggle ? undefined : 'Row membership is frozen for this execution'}
-                                data-testid={included ? `remove-row-${row.outlineIdx}` : `add-row-${row.outlineIdx}`}
-                                onChange={() => { void toggleOutlineRow(parent, row.outlineIdx, child); }}
-                              />
-                            )}
-                            <span className="min-w-0 truncate text-[var(--foreground)]">
-                              <span className="font-mono text-xs text-[var(--muted-foreground)]">{displayRef}</span>
-                              {' · '}
-                              {row.title}
-                            </span>
-                          </label>
-                        );
-                      })}
-                    </div>
-                  )}
-                </div>
-              );
-            })}
-          </div>
-          {membershipError && (
-            <Alert variant="destructive">
-              <AlertTitle>Unable to update row membership</AlertTitle>
-              <AlertDescription>{membershipError}</AlertDescription>
-            </Alert>
-          )}
-            </>
-          )}
-        </section>
-      )}
 
       <Dialog open={open} onOpenChange={handleOpenChange}>
         <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-4xl">
@@ -532,12 +333,18 @@ export default function AutomationConfigurationPanel({ run, selectedExecution, o
                   testCases={testCases}
                   selected={selectedTestCaseIds}
                   onChange={setSelectedTestCaseIds}
+                  outlineSelections={outlineSelections}
+                  onOutlineSelectionsChange={setOutlineSelections}
+                  showOutlineRows
                   loadStatus={{
                     loading: loadingOptions,
                     ...testCaseLoadStatus,
                   }}
                 />
               )}
+              <FieldDescription>
+                Expand a Scenario Outline to include only the Examples rows needed for the next dispatch. Existing executions are not changed.
+              </FieldDescription>
               {selectedTestCaseIds.length === 0 && <FieldError>Select at least one test case.</FieldError>}
             </Field>
           </FieldGroup>

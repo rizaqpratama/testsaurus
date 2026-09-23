@@ -241,9 +241,15 @@ export interface TestRunAutomationConfiguration {
   branch: string;
   commit: string | null;
   testCaseIds: number[];
+  outlineSelections: TestCaseSelection[];
   testCaseCount: number;
   executableScenarioCount: number;
   updatedAt: string | Date;
+}
+
+export interface TestCaseSelection {
+  testCaseId: number;
+  rowIndexes: number[];
 }
 
 export interface UpdateTestRunAutomationConfigurationPayload {
@@ -254,6 +260,7 @@ export interface UpdateTestRunAutomationConfigurationPayload {
   branch: string;
   commit: string | null;
   testCaseIds: number[];
+  outlineSelections?: TestCaseSelection[];
 }
 
 export interface TestRunItem {

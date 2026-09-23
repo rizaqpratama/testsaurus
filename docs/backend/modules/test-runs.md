@@ -48,6 +48,7 @@ class TestRunAutomationConfig {
   branch: string
   commit: string | null
   version: number
+  outlineSelections: Array<{ testCaseId: number; rowIndexes: number[] }>
 }
 
 // The membership used when the next automated execution is created.
@@ -113,7 +114,7 @@ class TestRunArtifact {
 | Method | Path | Scope | Description |
 |---|---|---|---|
 | `GET` | `/projects/:projectId/test-runs` | `READ_TEST_RUNS` | List all runs for a project |
-| `POST` | `/projects/:projectId/test-runs` | `WRITE_TEST_RUNS` | Create a new run |
+| `POST` | `/projects/:projectId/test-runs` | `WRITE_TEST_RUNS` | Create a new run; automated runs may include explicit Scenario Outline row selections |
 | `GET` | `/test-runs/:id` | `READ_TEST_RUNS` | Get run with all items, TCs, and artifacts |
 | `PATCH` | `/test-runs/:id` | `WRITE_TEST_RUNS` | Update manual run name/description/status; automated status changes are rejected |
 | `GET` | `/test-runs/:id/automation-configuration` | `READ_TEST_RUNS` | Read editable settings and configured cases for the next automated execution |
@@ -136,9 +137,19 @@ class TestRunArtifact {
 | `POST` | `/projects/:id/google-chat-notifications/test` | `WRITE_TEST_RUNS` | Send a sample Google Chat card using the project webhook |
 | `DELETE` | `/test-runs/:id` | `DELETE_TEST_RUNS` | Delete run + all S3 artifacts; also removes any GitHub CI dispatch schedule for that run |
 | `PATCH` | `/test-run-items/:id` | `EXECUTE_TEST_RUNS` | Update item status/notes/stepStatuses |
+| `PATCH` | `/test-runs/:runId/executions/:executionId/items/by-tc-ref-id` | `EXECUTE_TEST_RUNS` | API-key live reporting for one selected automated `REF#IDX` child |
 | `POST` | `/test-run-items/:id/artifacts` | `EXECUTE_TEST_RUNS` | Upload a file attachment |
 | `DELETE` | `/test-run-artifacts/:id` | `EXECUTE_TEST_RUNS` | Delete a file attachment |
 | `POST` | `/test-run-items/:id/jira-comment` | `EXECUTE_TEST_RUNS` | Post test result to Jira |
+
+Pipeline live reporting accepts `{ tcRefId: "@REF#IDX", executionStatus,
+stepStatuses }`. The optional leading `@` is normalized away, and lookup is
+scoped to the explicit run and execution. An absent or deselected row returns
+`404`. Only an API-key caller may write automated result fields, and only on a
+selected outline child. JWT users retain triage-field editing; automated parent
+results remain derived from their children. Automated row membership remains
+editable only through the execution-scoped `outline-items` endpoints while the
+execution is untriggered, and freezes when dispatch begins.
 
 ---
 
@@ -149,7 +160,7 @@ class TestRunArtifact {
 1. Validates `dto.testCaseIds` is non-empty — throws `BadRequestException` otherwise.
 2. Fetches all test cases by ID — throws `NotFoundException` for any missing IDs.
 3. Creates `TestRun` with `status: 'not_started'`.
-4. Bulk-creates `TestRunItem` rows, one per test case, all with `executionStatus: 'not_executed'`.
+4. Expands Scenario Outlines into a structural parent plus executable row children. Automated callers may provide `outlineSelections: [{ testCaseId, rowIndexes }]`; omitted outlines include every row.
 5. Logs a `created` audit event including `testCaseIds`.
 
 ### `findOne(id): TestRun`
@@ -168,7 +179,9 @@ An automated test run has two distinct layers:
 - `TestRunExecution` and its items are the historical record of a particular dispatch.
 
 The run type and test suite are immutable. A configuration update can change the run name,
-description, workflow, branch/tag, optional commit, and selected test cases. The update uses
+description, workflow, branch/tag, optional commit, selected test cases, and explicit outline row
+membership for the next dispatch through the same `outlineSelections` shape. These selections live
+on `TestRunAutomationConfig`, so editing them never rewrites the current or historical execution. The update uses
 `expectedVersion` optimistic locking; a stale editor receives `409 Conflict` and must reload.
 
 When the current execution is still a pristine, undispatched draft, its rows are synchronized to the
