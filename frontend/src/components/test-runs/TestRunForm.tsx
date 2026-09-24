@@ -17,6 +17,7 @@ import {
   SelectValue,
 } from '@/components/ui/Select';
 import TestCaseSelector from './TestCaseSelector';
+import { compileScenarioOutline } from '@/lib/gherkin';
 
 interface Props {
   projectId: number;
@@ -44,6 +45,7 @@ export default function TestRunForm({
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
   const [selectedIds, setSelectedIds] = useState<number[]>([]);
+  const [outlineSelections, setOutlineSelections] = useState<Record<number, number[]>>({});
   const [automationStep, setAutomationStep] = useState<1 | 2>(1);
   const [scopeType, setScopeType] = useState<'explicit' | 'full'>('explicit');
   const defaultSuiteId = testSuites.find((s) => s.isDefault)?.id;
@@ -66,6 +68,11 @@ export default function TestRunForm({
   const suiteFolders = folders.filter((folder) => folder.testSuiteId === testSuiteId);
   const selectedSuite = testSuites.find((suite) => suite.id === testSuiteId);
   const selectedWorkflow = workflows.find((workflow) => workflow.id === testSuiteWorkflowId);
+  const executableScenarioCount = selectedIds.reduce((count, testCaseId) => {
+    const testCase = testCases.find((candidate) => candidate.id === testCaseId);
+    const rows = testCase ? compileScenarioOutline(testCase.content ?? '') : null;
+    return count + (rows?.length ? (outlineSelections[testCaseId]?.length ?? rows.length) : 1);
+  }, 0);
   const plansAndWorkflowsHref = `/projects/${projectId}/settings/plans-workflows`;
 
   const detailsBlockedReason = (() => {
@@ -97,6 +104,9 @@ export default function TestRunForm({
   useEffect(() => {
     const allowedIds = new Set(suiteTestCases.map((tc) => tc.id));
     setSelectedIds((prev) => prev.filter((id) => allowedIds.has(id)));
+    setOutlineSelections((prev) => Object.fromEntries(
+      Object.entries(prev).filter(([id]) => allowedIds.has(Number(id))),
+    ));
   }, [testSuiteId]);
 
   useEffect(() => {
@@ -178,6 +188,11 @@ export default function TestRunForm({
         name: name.trim(),
         description: description.trim() || undefined,
         testCaseIds: scopeType === 'full' ? suiteTestCases.map((tc) => tc.id) : selectedIds,
+        outlineSelections: executionMode === 'automated' && scopeType === 'explicit'
+          ? Object.entries(outlineSelections)
+              .filter(([testCaseId]) => selectedIds.includes(Number(testCaseId)))
+              .map(([testCaseId, rowIndexes]) => ({ testCaseId: Number(testCaseId), rowIndexes }))
+          : undefined,
         testSuiteId,
         testSuiteWorkflowId: executionMode === 'automated' ? testSuiteWorkflowId : undefined,
         executionMode,
@@ -432,9 +447,9 @@ export default function TestRunForm({
       {executionMode === 'automated' && automationStep === 2 && (
         <div className="flex flex-col gap-5">
           <div>
-            <h2 className="text-[var(--display-sm)] font-normal text-[var(--ink)]">Choose test cases</h2>
+            <h2 className="text-[var(--display-sm)] font-normal text-[var(--ink)]">Choose execution scope</h2>
             <p className="mt-1 text-[var(--body-sm)] text-[var(--muted)]">
-              Select individual cases from {selectedSuite?.name ?? 'the test suite'}, or include the full suite.
+              Select cases from {selectedSuite?.name ?? 'the test suite'} and expand Scenario Outlines to choose individual Examples rows.
             </p>
           </div>
           <div className="space-y-1">
@@ -477,8 +492,15 @@ export default function TestRunForm({
             testCases={suiteTestCases}
             selected={selectedIds}
             onChange={setSelectedIds}
+            outlineSelections={executionMode === 'automated' ? outlineSelections : undefined}
+            onOutlineSelectionsChange={executionMode === 'automated' ? setOutlineSelections : undefined}
             loadStatus={testCaseLoadStatus}
           />
+          {executionMode === 'automated' && selectedIds.length > 0 && (
+            <p className="text-xs text-[var(--muted-foreground)]">
+              {selectedIds.length} test case{selectedIds.length === 1 ? '' : 's'} · {executableScenarioCount} executable scenario{executableScenarioCount === 1 ? '' : 's'}
+            </p>
+          )}
         </div>
       )}
 
@@ -515,7 +537,9 @@ export default function TestRunForm({
           title={currentBlockedReason ?? undefined}
           data-testid="test-run-form-submit"
         >
-          {saving ? 'Creating…' : 'Create Test Run'}
+          {saving ? 'Creating…' : executionMode === 'automated' && scopeType === 'explicit'
+            ? `Create run · ${executableScenarioCount} scenario${executableScenarioCount === 1 ? '' : 's'}`
+            : 'Create Test Run'}
         </Button>
         )}
         {executionMode === 'automated' && automationStep === 2 && (

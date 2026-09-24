@@ -7,8 +7,10 @@ import {
   IsOptional,
   IsString,
   Min,
+  ValidateNested,
   ValidateIf,
 } from 'class-validator';
+import { TestCaseSelectionDto } from './test-case-selection.dto';
 
 export class UpdateTestRunAutomationConfigurationDto {
   @IsInt()
@@ -42,4 +44,11 @@ export class UpdateTestRunAutomationConfigurationDto {
   @IsInt({ each: true })
   @Type(() => Number)
   testCaseIds: number[];
+
+  /** Explicit Scenario Outline row membership for the untriggered draft execution. */
+  @IsOptional()
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => TestCaseSelectionDto)
+  outlineSelections?: TestCaseSelectionDto[];
 }

@@ -3,6 +3,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Folder, TestCase } from '@/types';
 import { buildDescendantFolderIdMap, buildFolderPathLabels } from '@/lib/folder-counts';
+import { compileScenarioOutline } from '@/lib/gherkin';
+import type { CompiledScenario } from '@/lib/gherkin';
 
 interface Props {
   folders: Folder[];
@@ -10,6 +12,11 @@ interface Props {
   selected: number[];
   excludedIds?: number[];
   onChange: (ids: number[]) => void;
+  /** Enables nested Scenario Outline row selection for automated execution scope. */
+  outlineSelections?: Record<number, number[]>;
+  onOutlineSelectionsChange?: (selections: Record<number, number[]>) => void;
+  /** Shows nested outline rows even when row membership is read-only. */
+  showOutlineRows?: boolean;
   /** When set, the picker shows how many project cases were loaded vs the reported total. */
   loadStatus?: {
     loading?: boolean;
@@ -54,6 +61,11 @@ interface FolderGroupProps {
   onToggle: (id: number) => void;
   onToggleFolder: (ids: number[]) => void;
   depth: number;
+  outlineRowsById: Map<number, CompiledScenario[]>;
+  outlineSelections?: Record<number, number[]>;
+  onToggleTestCase: (testCase: TestCase) => void;
+  onToggleOutlineRow: (testCase: TestCase, outlineIdx: number) => void;
+  rowSelectionEnabled: boolean;
 }
 
 function FolderGroup({
@@ -66,6 +78,11 @@ function FolderGroup({
   onToggle,
   onToggleFolder,
   depth,
+  outlineRowsById,
+  outlineSelections,
+  onToggleTestCase,
+  onToggleOutlineRow,
+  rowSelectionEnabled,
 }: FolderGroupProps) {
   const [expanded, setExpanded] = useState(true);
   const folderTcs = testCases.filter((tc) => tc.folderId === folder.id);
@@ -130,23 +147,31 @@ function FolderGroup({
 
       {expanded && (
         <div>
-          {folderTcs.map((tc) => (
-            <label
-              key={tc.id}
-                className="flex cursor-pointer items-center gap-2 rounded py-1 transition-colors hover:bg-[var(--canvas-soft)]"
-              style={{ paddingLeft: `${32 + depth * 16}px`, paddingRight: '8px' }}
-            >
-              <input
-                type="checkbox"
-                className="rounded border-[var(--hairline)]"
-                checked={selected.has(tc.id)}
-                onChange={() => onToggle(tc.id)}
-                data-testid={`testcase-selector-tc-${tc.id}`}
+          {folderTcs.map((tc) => {
+            const outlineRows = outlineRowsById.get(tc.id) ?? [];
+            const selectedRows = outlineRows.length
+              ? selected.has(tc.id)
+                ? outlineSelections?.[tc.id] ?? outlineRows.map((row) => row.outlineIdx)
+                : []
+              : [];
+            const allRowsSelected = outlineRows.length > 0 && selectedRows.length === outlineRows.length;
+            const someRowsSelected = selectedRows.length > 0 && !allRowsSelected;
+            return (
+              <TestCaseOption
+                key={tc.id}
+                testCase={tc}
+                depth={depth}
+                selected={selected.has(tc.id)}
+                outlineRows={outlineRows}
+                selectedRows={selectedRows}
+                allRowsSelected={allRowsSelected}
+                someRowsSelected={someRowsSelected}
+                rowSelectionEnabled={rowSelectionEnabled}
+                onToggle={() => outlineRows.length && rowSelectionEnabled ? onToggleTestCase(tc) : onToggle(tc.id)}
+                onToggleRow={(outlineIdx) => onToggleOutlineRow(tc, outlineIdx)}
               />
-              <span className="font-mono text-xs text-[var(--muted-foreground)]">{tc.refId}</span>
-              <span className="truncate text-sm text-[var(--ink)]">{tc.title}</span>
-            </label>
-          ))}
+            );
+          })}
           {(folder.children || []).map((child) => (
             <FolderGroup
               key={child.id}
@@ -159,7 +184,97 @@ function FolderGroup({
               onToggle={onToggle}
               onToggleFolder={onToggleFolder}
               depth={depth + 1}
+              outlineRowsById={outlineRowsById}
+              outlineSelections={outlineSelections}
+              onToggleTestCase={onToggleTestCase}
+              onToggleOutlineRow={onToggleOutlineRow}
+              rowSelectionEnabled={rowSelectionEnabled}
             />
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function TestCaseOption({
+  testCase,
+  depth,
+  selected,
+  outlineRows,
+  selectedRows,
+  allRowsSelected,
+  someRowsSelected,
+  rowSelectionEnabled,
+  onToggle,
+  onToggleRow,
+}: {
+  testCase: TestCase;
+  depth: number;
+  selected: boolean;
+  outlineRows: CompiledScenario[];
+  selectedRows: number[];
+  allRowsSelected: boolean;
+  someRowsSelected: boolean;
+  rowSelectionEnabled: boolean;
+  onToggle: () => void;
+  onToggleRow: (outlineIdx: number) => void;
+}) {
+  const [expanded, setExpanded] = useState(false);
+  return (
+    <div>
+      <div
+        className="flex items-center gap-2 rounded py-1 transition-colors hover:bg-[var(--canvas-soft)]"
+        style={{ paddingLeft: `${32 + depth * 16}px`, paddingRight: '8px' }}
+      >
+        {outlineRows.length > 0 && (
+          <button
+            type="button"
+            onClick={() => setExpanded((value) => !value)}
+            className="text-[var(--muted-foreground)] hover:text-[var(--foreground)]"
+            aria-label={`${expanded ? 'Collapse' : 'Expand'} rows for ${testCase.refId}`}
+            data-testid={`testcase-selector-outline-${testCase.id}-toggle`}
+          >
+            <span className={`inline-block transition-transform ${expanded ? 'rotate-90' : ''}`}>›</span>
+          </button>
+        )}
+        <label className="flex min-w-0 flex-1 cursor-pointer items-center gap-2">
+          <input
+            type="checkbox"
+            className="rounded border-[var(--hairline)]"
+            checked={outlineRows.length && rowSelectionEnabled ? allRowsSelected : selected}
+            ref={(element) => { if (element) element.indeterminate = rowSelectionEnabled && someRowsSelected; }}
+            onChange={onToggle}
+            data-testid={`testcase-selector-tc-${testCase.id}`}
+          />
+          <span className="font-mono text-xs text-[var(--muted-foreground)]">{testCase.refId}</span>
+          <span className="min-w-0 flex-1 truncate text-sm text-[var(--ink)]">{testCase.title}</span>
+          {outlineRows.length > 0 && (
+            <span className="shrink-0 text-xs text-[var(--muted-foreground)]">{selectedRows.length}/{outlineRows.length} rows</span>
+          )}
+        </label>
+      </div>
+      {expanded && outlineRows.length > 0 && (
+        <div className="space-y-0.5 pb-1" data-testid={`testcase-selector-outline-${testCase.id}-rows`}>
+          {outlineRows.map((row) => (
+            <label
+              key={row.outlineIdx}
+              className="flex cursor-pointer items-center gap-2 rounded py-1 pl-16 pr-2 hover:bg-[var(--canvas-soft)]"
+              style={{ paddingLeft: `${64 + depth * 16}px` }}
+            >
+              <input
+                type="checkbox"
+                checked={selectedRows.includes(row.outlineIdx)}
+                onChange={() => onToggleRow(row.outlineIdx)}
+                disabled={!rowSelectionEnabled}
+                data-testid={`testcase-selector-row-${testCase.id}-${row.outlineIdx}`}
+              />
+              <span className="font-mono text-xs text-[var(--muted-foreground)]">{testCase.refId}#{row.outlineIdx}</span>
+              <span className="min-w-0 flex-1 truncate text-sm text-[var(--ink)]">{row.title}</span>
+              <span className="hidden max-w-52 truncate text-xs text-[var(--muted-foreground)] sm:inline">
+                {Object.entries(row.rowData).slice(0, 3).map(([key, value]) => `${key}=${value}`).join(', ')}
+              </span>
+            </label>
           ))}
         </div>
       )}
@@ -173,6 +288,9 @@ export default function TestCaseSelector({
   selected,
   excludedIds,
   onChange,
+  outlineSelections,
+  onOutlineSelectionsChange,
+  showOutlineRows = false,
   loadStatus,
 }: Props) {
   const [nameQuery, setNameQuery] = useState('');
@@ -203,6 +321,13 @@ export default function TestCaseSelector({
     () => testCases.filter((tc) => !excludedIds?.includes(tc.id)),
     [testCases, excludedIds]
   );
+  const outlineRowsById = useMemo(() => {
+    const entries = visibleTestCases.flatMap((testCase) => {
+      const rows = compileScenarioOutline(testCase.content ?? '') ?? [];
+      return rows.length ? [[testCase.id, rows] as const] : [];
+    });
+    return new Map<number, CompiledScenario[]>(entries);
+  }, [visibleTestCases]);
 
   const availableTags = useMemo(() => {
     const set = new Set<string>();
@@ -244,7 +369,9 @@ export default function TestCaseSelector({
         const title = tc.title.toLowerCase();
         const refId = (tc.refId ?? '').toLowerCase();
         const folderName = (tc.folderId ? folderNameById.get(tc.folderId) : '')?.toLowerCase() ?? '';
-        if (!title.includes(q) && !refId.includes(q) && !folderName.includes(q)) return false;
+        const outlineRows = outlineRowsById.get(tc.id) ?? [];
+        const outlineText = outlineRows.map((row) => `${tc.refId}#${row.outlineIdx} ${row.title} ${Object.values(row.rowData).join(' ')}`).join(' ').toLowerCase();
+        if (!title.includes(q) && !refId.includes(q) && !folderName.includes(q) && !outlineText.includes(q)) return false;
       }
 
       if (tagFilters.length > 0) {
@@ -254,7 +381,7 @@ export default function TestCaseSelector({
 
       return true;
     });
-  }, [visibleTestCases, nameQuery, folderFilter, tagFilters, folderNameById, descendantFolderIds]);
+  }, [visibleTestCases, nameQuery, folderFilter, tagFilters, folderNameById, descendantFolderIds, outlineRowsById]);
 
   const folderIdsWithCases = useMemo(() => {
     const ids = new Set<number>();
@@ -271,10 +398,59 @@ export default function TestCaseSelector({
     onChange(Array.from(next));
   };
 
+  const updateOutlineSelections = (testCaseId: number, rowIndexes: number[] | null) => {
+    if (!onOutlineSelectionsChange) return;
+    const next = { ...(outlineSelections ?? {}) };
+    if (rowIndexes === null) delete next[testCaseId];
+    else next[testCaseId] = [...rowIndexes].sort((a, b) => a - b);
+    onOutlineSelectionsChange(next);
+  };
+
+  const handleToggleTestCase = (testCase: TestCase) => {
+    const rows = outlineRowsById.get(testCase.id) ?? [];
+    const current = selectedSet.has(testCase.id)
+      ? outlineSelections?.[testCase.id] ?? rows.map((row) => row.outlineIdx)
+      : [];
+    const allSelected = rows.length > 0 && current.length === rows.length;
+    const nextSelected = new Set(selectedSet);
+    if (allSelected) {
+      nextSelected.delete(testCase.id);
+      updateOutlineSelections(testCase.id, null);
+    } else {
+      nextSelected.add(testCase.id);
+      updateOutlineSelections(testCase.id, rows.map((row) => row.outlineIdx));
+    }
+    onChange(Array.from(nextSelected));
+  };
+
+  const handleToggleOutlineRow = (testCase: TestCase, outlineIdx: number) => {
+    const rows = outlineRowsById.get(testCase.id) ?? [];
+    const current = new Set(selectedSet.has(testCase.id)
+      ? outlineSelections?.[testCase.id] ?? rows.map((row) => row.outlineIdx)
+      : []);
+    if (current.has(outlineIdx)) current.delete(outlineIdx);
+    else current.add(outlineIdx);
+    const nextSelected = new Set(selectedSet);
+    if (current.size) nextSelected.add(testCase.id);
+    else nextSelected.delete(testCase.id);
+    updateOutlineSelections(testCase.id, current.size ? Array.from(current) : null);
+    onChange(Array.from(nextSelected));
+  };
+
   const handleToggleFolder = (ids: number[]) => {
     const allSelected = ids.every((id) => selectedSet.has(id));
     const next = new Set(selectedSet);
     ids.forEach((id) => (allSelected ? next.delete(id) : next.add(id)));
+    if (onOutlineSelectionsChange) {
+      const nextOutlines = { ...(outlineSelections ?? {}) };
+      ids.forEach((id) => {
+        const rows = outlineRowsById.get(id);
+        if (!rows?.length) return;
+        if (allSelected) delete nextOutlines[id];
+        else nextOutlines[id] = rows.map((row) => row.outlineIdx);
+      });
+      onOutlineSelectionsChange(nextOutlines);
+    }
     onChange(Array.from(next));
   };
 
@@ -287,6 +463,16 @@ export default function TestCaseSelector({
       visibleIds.forEach((id) => next.delete(id));
     } else {
       visibleIds.forEach((id) => next.add(id));
+    }
+    if (onOutlineSelectionsChange) {
+      const nextOutlines = { ...(outlineSelections ?? {}) };
+      visibleIds.forEach((id) => {
+        const rows = outlineRowsById.get(id);
+        if (!rows?.length) return;
+        if (allVisibleSelected) delete nextOutlines[id];
+        else nextOutlines[id] = rows.map((row) => row.outlineIdx);
+      });
+      onOutlineSelectionsChange(nextOutlines);
     }
     onChange(Array.from(next));
   };
@@ -446,6 +632,11 @@ export default function TestCaseSelector({
               onToggle={handleToggle}
               onToggleFolder={handleToggleFolder}
               depth={0}
+              outlineRowsById={showOutlineRows || onOutlineSelectionsChange ? outlineRowsById : new Map()}
+              outlineSelections={outlineSelections}
+              onToggleTestCase={handleToggleTestCase}
+              onToggleOutlineRow={handleToggleOutlineRow}
+              rowSelectionEnabled={Boolean(onOutlineSelectionsChange)}
             />
           ))}
         </div>

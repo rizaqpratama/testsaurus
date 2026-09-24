@@ -33,6 +33,7 @@ import { StorageService } from '../storage/storage.service';
 import { CreateTestRunDto } from './dto/create-test-run.dto';
 import { UpdateTestRunDto } from './dto/update-test-run.dto';
 import { UpdateTestRunItemDto } from './dto/update-test-run-item.dto';
+import { UpdateTestRunItemByTcRefIdDto } from './dto/update-test-run-item-by-tc-ref-id.dto';
 import { UpdateTestRunAutomationConfigurationDto } from './dto/update-test-run-automation-configuration.dto';
 import { ListTestRunConfigurationBranchesDto } from './dto/list-test-run-configuration-branches.dto';
 import { AddTestRunItemsDto } from './dto/add-test-run-items.dto';
@@ -60,6 +61,12 @@ import {
   ApiCreatedResponse,
   ApiOperation,
 } from '@nestjs/swagger';
+import { API_KEY_AUTH_FLAG } from '../common/guards/api-key.guard';
+
+type AuthenticatedRequest = {
+  user?: User;
+  [API_KEY_AUTH_FLAG]?: boolean;
+};
 
 @Controller()
 export class TestRunsController {
@@ -334,9 +341,14 @@ export class TestRunsController {
   updateItem(
     @Param('id', ParseIntPipe) id: number,
     @Body() dto: UpdateTestRunItemDto,
-    @Req() req: { user?: User },
+    @Req() req: AuthenticatedRequest,
   ) {
-    return this.service.updateItem(id, dto, { id: req.user?.id ?? null, sub: req.user?.auth0Sub ?? null });
+    return this.service.updateItem(
+      id,
+      dto,
+      { id: req.user?.id ?? null, sub: req.user?.auth0Sub ?? null },
+      { isApiKey: req[API_KEY_AUTH_FLAG] === true },
+    );
   }
 
   @Patch('runs/:runId/items/:itemId')
@@ -345,12 +357,37 @@ export class TestRunsController {
     @Param('runId', ParseIntPipe) runId: number,
     @Param('itemId', ParseIntPipe) itemId: number,
     @Body() dto: UpdateTestRunItemDto,
-    @Req() req: { user?: User },
+    @Req() req: AuthenticatedRequest,
   ) {
-    return this.service.updateItemInRun(runId, itemId, dto, {
-      id: req.user?.id ?? null,
-      sub: req.user?.auth0Sub ?? null,
-    });
+    return this.service.updateItemInRun(
+      runId,
+      itemId,
+      dto,
+      {
+        id: req.user?.id ?? null,
+        sub: req.user?.auth0Sub ?? null,
+      },
+      { isApiKey: req[API_KEY_AUTH_FLAG] === true },
+    );
+  }
+
+  @Patch('test-runs/:runId/executions/:executionId/items/by-tc-ref-id')
+  @RequireScope(Scope.EXECUTE_TEST_RUNS, 'TestRun')
+  updateItemByTcRefId(
+    @Param('runId', ParseIntPipe) runId: number,
+    @Param('executionId', ParseIntPipe) executionId: number,
+    @Body() dto: UpdateTestRunItemByTcRefIdDto,
+    @Req() req: AuthenticatedRequest,
+  ) {
+    const { tcRefId, ...update } = dto;
+    return this.service.updateItemByTcRefId(
+      runId,
+      executionId,
+      tcRefId,
+      update,
+      { id: req.user?.id ?? null, sub: req.user?.auth0Sub ?? null },
+      { isApiKey: req[API_KEY_AUTH_FLAG] === true },
+    );
   }
 
   @Post('test-runs/:id/items')

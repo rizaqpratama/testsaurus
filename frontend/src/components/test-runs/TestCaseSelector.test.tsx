@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { render, screen, fireEvent, cleanup } from '@testing-library/react';
+import { useState } from 'react';
 import TestCaseSelector from './TestCaseSelector';
 
 afterEach(cleanup);
@@ -17,6 +18,14 @@ const testCases = [
   { id: 12, refId: 'TC-12', title: 'Login failed', folderId: 1, tags: [{ name: 'regression' }] },
   { id: 21, refId: 'TC-21', title: 'Checkout pay', folderId: 2, tags: [{ name: 'smoke' }, { name: 'api' }] },
   { id: 31, refId: 'TC-31', title: 'Resize desktop', folderId: 5, tags: [] },
+  {
+    id: 41,
+    refId: 'POC-16',
+    title: 'Login by role',
+    folderId: 1,
+    tags: [],
+    content: `Scenario Outline: Login as <role>\n  Given I am <role>\n  Examples:\n    | role |\n    | admin |\n    | viewer |`,
+  },
 ] as any;
 
 function renderSelector(props: any = {}) {
@@ -34,6 +43,21 @@ function renderSelector(props: any = {}) {
 }
 
 describe('TestCaseSelector', () => {
+  function OutlineHarness() {
+    const [selected, setSelected] = useState<number[]>([]);
+    const [outlineSelections, setOutlineSelections] = useState<Record<number, number[]>>({});
+    return (
+      <TestCaseSelector
+        folders={folders}
+        testCases={testCases}
+        selected={selected}
+        onChange={setSelected}
+        outlineSelections={outlineSelections}
+        onOutlineSelectionsChange={setOutlineSelections}
+      />
+    );
+  }
+
   it('filters by name query', () => {
     renderSelector();
     fireEvent.change(screen.getByTestId('testcase-selector-name-filter'), { target: { value: 'Checkout' } });
@@ -131,5 +155,53 @@ describe('TestCaseSelector', () => {
     expect(screen.queryByTestId('testcase-selector-folder-1-toggle')).toBeNull();
     expect(screen.queryByTestId('testcase-selector-folder-3-toggle')).toBeNull();
     expect(screen.getByTestId('testcase-selector-folder-2-toggle')).toBeTruthy();
+  });
+
+  it('selects all rows by default and supports a partial outline selection', () => {
+    render(<OutlineHarness />);
+
+    fireEvent.click(screen.getByTestId('testcase-selector-tc-41'));
+    expect(screen.getByText('2/2 rows')).toBeTruthy();
+
+    fireEvent.click(screen.getByTestId('testcase-selector-outline-41-toggle'));
+    expect(screen.getByText('POC-16#0')).toBeTruthy();
+    expect(screen.getByText('POC-16#1')).toBeTruthy();
+
+    fireEvent.click(screen.getByTestId('testcase-selector-row-41-1'));
+    expect(screen.getByText('1/2 rows')).toBeTruthy();
+    expect((screen.getByTestId('testcase-selector-tc-41') as HTMLInputElement).indeterminate).toBe(true);
+  });
+
+  it('deselects the outline parent when its final row is removed', () => {
+    render(<OutlineHarness />);
+    fireEvent.click(screen.getByTestId('testcase-selector-tc-41'));
+    fireEvent.click(screen.getByTestId('testcase-selector-outline-41-toggle'));
+    fireEvent.click(screen.getByTestId('testcase-selector-row-41-0'));
+    fireEvent.click(screen.getByTestId('testcase-selector-row-41-1'));
+
+    expect((screen.getByTestId('testcase-selector-tc-41') as HTMLInputElement).checked).toBe(false);
+    expect(screen.getByText('0/2 rows')).toBeTruthy();
+  });
+
+  it('finds an outline by its complete row reference', () => {
+    render(<OutlineHarness />);
+    fireEvent.change(screen.getByTestId('testcase-selector-name-filter'), { target: { value: 'POC-16#1' } });
+    expect(screen.getByText('Login by role')).toBeTruthy();
+    expect(screen.queryByText('Checkout pay')).toBeNull();
+  });
+
+  it('keeps the outline tree expandable when row membership is read-only', () => {
+    renderSelector({
+      selected: [41],
+      outlineSelections: { 41: [0] },
+      showOutlineRows: true,
+    });
+
+    fireEvent.click(screen.getByTestId('testcase-selector-outline-41-toggle'));
+
+    expect(screen.getByText('POC-16#0')).toBeTruthy();
+    expect(screen.getByText('POC-16#1')).toBeTruthy();
+    expect((screen.getByTestId('testcase-selector-row-41-0') as HTMLInputElement).disabled).toBe(true);
+    expect((screen.getByTestId('testcase-selector-row-41-1') as HTMLInputElement).disabled).toBe(true);
   });
 });

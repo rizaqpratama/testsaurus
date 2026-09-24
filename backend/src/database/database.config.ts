@@ -45,6 +45,7 @@ import { ProjectAutomationFailureRateSnapshotSource } from '../automation-report
 import { AddProjectAutomationFailureRateReporting1761100000000 } from './migrations/1761100000000-AddProjectAutomationFailureRateReporting';
 import { FlattenScenarioOutlineItems1761200000000 } from './migrations/1761200000000-FlattenScenarioOutlineItems';
 import { AddTestRunTcRefIdentity1761200000001 } from './migrations/1761200000001-AddTestRunTcRefIdentity';
+import { AddAutomationConfigOutlineSelections1761200000002 } from './migrations/1761200000002-AddAutomationConfigOutlineSelections';
 
 // Migrations
 import { InitialSchema1704120000000 } from './migrations/1704120000000-InitialSchema';
@@ -191,6 +192,7 @@ export const DATABASE_MIGRATIONS = [
   AddProjectAutomationFailureRateReporting1761100000000,
   FlattenScenarioOutlineItems1761200000000,
   AddTestRunTcRefIdentity1761200000001,
+  AddAutomationConfigOutlineSelections1761200000002,
   AddTestRunNotificationConfigs1761300000000,
 ];
 

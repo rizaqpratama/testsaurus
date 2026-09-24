@@ -10,6 +10,7 @@ import type {
   ApiResponse,
   PaginatedResponse,
   TestRunAutomationConfiguration,
+  TestCaseSelection,
   UpdateTestRunAutomationConfigurationPayload,
   BranchSummary,
   GithubDispatchSchedule,
@@ -52,6 +53,7 @@ export const testRunsApi = {
       name: string;
       description?: string;
       testCaseIds: number[];
+      outlineSelections?: TestCaseSelection[];
       testSuiteId?: number;
       testSuiteWorkflowId?: number;
       executionMode?: 'manual' | 'automated';

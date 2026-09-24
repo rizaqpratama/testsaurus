@@ -1,5 +1,6 @@
-import { IsString, IsNotEmpty, IsOptional, IsArray, IsInt, IsIn, IsObject } from 'class-validator';
+import { IsString, IsNotEmpty, IsOptional, IsArray, IsInt, IsIn, IsObject, ValidateNested } from 'class-validator';
 import { Type } from 'class-transformer';
+import { TestCaseSelectionDto } from './test-case-selection.dto';
 
 export class CreateTestRunDto {
   /**
@@ -23,6 +24,13 @@ export class CreateTestRunDto {
   @IsInt({ each: true })
   @Type(() => Number)
   testCaseIds: number[];
+
+  /** Explicit Scenario Outline row membership. Omitted outlines include every row. */
+  @IsOptional()
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => TestCaseSelectionDto)
+  outlineSelections?: TestCaseSelectionDto[];
 
   @IsOptional()
   @IsInt()
