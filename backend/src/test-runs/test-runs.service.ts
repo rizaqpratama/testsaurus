@@ -1481,7 +1481,6 @@ export class TestRunsService {
     const normalizedBranch = dto.branch.trim();
     const normalizedCommit = dto.commit?.trim() || null;
     const selectedTestCaseIds = [...new Set(dto.testCaseIds)];
-    let outlineSelections: Map<number, Set<number>> | undefined;
 
     if (!normalizedName) throw new BadRequestException('Test run name is required');
     if (!normalizedBranch) throw new BadRequestException('Branch or tag is required');
@@ -1524,7 +1523,7 @@ export class TestRunsService {
       if (invalidCases.length) {
         throw new BadRequestException('All configured test cases must be non-embedded cases from the test run suite');
       }
-      outlineSelections = this.validateOutlineSelections(testCases, dto.outlineSelections);
+      this.validateOutlineSelections(testCases, dto.outlineSelections);
 
       await em.update(TestRun, id, { name: normalizedName, description: normalizedDescription });
       await em.update(TestRunAutomationConfig, { testRunId: id }, {
@@ -1540,17 +1539,6 @@ export class TestRunsService {
         testCaseId,
       })));
     });
-
-    try {
-      await this.synchronizePristineAutomatedExecution(id, undefined, outlineSelections);
-    } catch (error) {
-      // The configuration transaction has already committed. A draft-sync
-      // failure must not make the client retry the same version and receive a
-      // misleading conflict; dispatch will materialize the saved configuration.
-      this.logger.warn(
-        `Automation configuration saved for run #${id}, but pristine execution sync failed: ${error instanceof Error ? error.message : String(error)}`,
-      );
-    }
 
     const after = await this.getAutomationConfiguration(id);
     const previousIds = new Set(before.testCaseIds);
@@ -2012,7 +2000,7 @@ export class TestRunsService {
       if (executableCount === 0) {
         throw new BadRequestException('At least one executable scenario row is required before dispatch');
       }
-      if (testCaseRefs.length !== executableCount) {
+      if (executableItems.some((item) => !item.tcRefId)) {
         throw new BadRequestException('Every executable test-run item must have a canonical tcRefId before dispatch');
       }
     } else if (testCaseRefs.length !== testCaseIds.length) {
@@ -2102,9 +2090,9 @@ export class TestRunsService {
   }
 
   /**
-   * Execution #1 exists before its first dispatch, but it is still a draft, not
-   * history. Keep that draft aligned with the editable next-execution config
-   * while preserving notes, assignees and artifacts on retained cases.
+   * Materialize the saved next-execution configuration into an untriggered
+   * execution immediately before dispatch. Saving settings must not rewrite the
+   * currently displayed execution, even when that execution is still pristine.
    */
   private async synchronizePristineAutomatedExecution(
     runId: number,

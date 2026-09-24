@@ -834,11 +834,7 @@ describe('TestRunsService', () => {
         { testRunId: 1, testCaseId: 6 },
         { testRunId: 1, testCaseId: 7 },
       ]);
-      expect((service as any).synchronizePristineAutomatedExecution).toHaveBeenCalledWith(
-        1,
-        undefined,
-        new Map([[6, new Set([1])]]),
-      );
+      expect((service as any).synchronizePristineAutomatedExecution).not.toHaveBeenCalled();
       expect(auditLog.log).toHaveBeenCalledWith(
         'TestRun',
         1,
@@ -1225,6 +1221,53 @@ describe('TestRunsService', () => {
 
       const [, request] = (global.fetch as any).mock.calls[0];
       expect(JSON.parse(request.body).inputs.testsaurusTestCases).toBe('FEED-1#0');
+    });
+
+    it('accepts a fully selected outline when dispatch refs collapse to the parent ref', async () => {
+      const outlineContent = [
+        'Scenario Outline: feed',
+        'Given I feed <food>',
+        'Examples:',
+        '| food |',
+        '| apple |',
+        '| banana |',
+      ].join('\n');
+      const execution = mockExecution({ id: 100, testSuiteWorkflowId: 3, branch: 'main' });
+      const parent = dispatchMockItem({
+        id: 20,
+        testCaseId: 5,
+        parentOutlineId: null,
+        outlineIdx: null,
+        tcRefId: null,
+        snapshotSteps: { rawContent: outlineContent },
+      });
+      const run = mockRun({
+        id: 56,
+        executionMode: 'automated',
+        projectId: 10,
+        testSuiteId: 2,
+        currentExecution: execution,
+        items: [
+          parent,
+          dispatchMockItem({ id: 21, testCaseId: 5, parentOutlineId: 20, outlineIdx: 0, tcRefId: 'FEED-1#0' }),
+          dispatchMockItem({ id: 22, testCaseId: 5, parentOutlineId: 20, outlineIdx: 1, tcRefId: 'FEED-1#1' }),
+        ],
+      } as any);
+      usersService.resolveGithubToken.mockResolvedValue('github-pat');
+      testSuiteRepo.findOne.mockResolvedValue({ id: 2, projectId: 10 } as any);
+      projectRepo.findOne.mockResolvedValue({ id: 10, githubRepoOwner: 'testsaurus' } as any);
+      workflowRepo.findOne.mockResolvedValue({
+        id: 3,
+        suiteId: 2,
+        githubRepoName: 'qa-workflows',
+        defaultBranch: 'main',
+        workflowFile: '.github/workflows/run-tests.yml',
+      } as any);
+      testCaseRepo.find.mockResolvedValue([{ id: 5, refId: 'FEED-1', content: outlineContent }]);
+
+      const context = await (service as any).resolveGithubDispatchContext(run, { id: 7, sub: null }, execution);
+
+      expect(context.testCaseRefs).toEqual(['FEED-1']);
     });
 
     it('dispatches into the pristine first execution instead of opening a second one', async () => {
