@@ -1,7 +1,7 @@
 'use client';
 
-import { useEffect, useId, useMemo, useState } from 'react';
-import { Settings2 } from 'lucide-react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { ChevronDown, ChevronRight, Settings2 } from 'lucide-react';
 import type {
   Folder,
   TestCase,
@@ -38,7 +38,13 @@ import {
 import Spinner from '@/components/ui/Spinner';
 import { Textarea } from '@/components/ui/textarea';
 import TestCaseSelector from './TestCaseSelector';
-import { compileScenarioOutline } from '@/lib/gherkin';
+import { compileScenarioOutline, extractSnapshotContent } from '@/lib/gherkin';
+import {
+  buildOutlineRowRef,
+  isDraftExecution,
+  isOutlineParentItem,
+  outlineParentRef,
+} from '@/lib/test-run-items';
 import type { TestRunItem } from '@/types';
 
 interface Props {
@@ -58,13 +64,6 @@ function flattenFolders(nodes: Folder[]): Folder[] {
   return result;
 }
 
-function rawContent(item: TestRunItem): string {
-  const value = item.snapshotSteps;
-  return typeof value === 'object' && value && typeof (value as { rawContent?: unknown }).rawContent === 'string'
-    ? (value as { rawContent: string }).rawContent
-    : typeof value === 'string' ? value : '';
-}
-
 export default function AutomationConfigurationPanel({ run, selectedExecution, onSaved, onSuccess }: Props) {
   const canEdit = useHasScope(Scope.WRITE_TEST_RUNS);
   const branchListId = useId();
@@ -74,6 +73,7 @@ export default function AutomationConfigurationPanel({ run, selectedExecution, o
   const [loadingOptions, setLoadingOptions] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [membershipError, setMembershipError] = useState<string | null>(null);
   const [conflict, setConflict] = useState(false);
   const [folders, setFolders] = useState<Folder[]>([]);
   const [testCases, setTestCases] = useState<TestCase[]>([]);
@@ -104,16 +104,63 @@ export default function AutomationConfigurationPanel({ run, selectedExecution, o
   );
   const branchDiffers = Boolean(selectedExecution?.branch && configuration?.branch !== selectedExecution.branch);
   const commitDiffers = Boolean(configuration && (selectedExecution?.commit ?? null) !== configuration.commit);
-  const draftExecution = Boolean(
-    selectedExecution &&
-    (selectedExecution.status === 'created' || selectedExecution.status === 'not_started') &&
-    !selectedExecution.startedAt &&
-    !selectedExecution.githubRunId,
+  const draftExecution = isDraftExecution(selectedExecution);
+  const outlineParents = useMemo(
+    () => run.items.filter((item) => isOutlineParentItem(item)),
+    [run.items],
   );
-  const outlineParents = useMemo(() => run.items.filter((item) =>
-    item.parentOutlineId == null && item.outlineIdx == null && /^\s*Scenario Outline\s*:/im.test(rawContent(item)),
-  ), [run.items]);
+  const collapseParentsByDefault = outlineParents.length > 3;
   const [rowSaving, setRowSaving] = useState<string | null>(null);
+  const [membershipPanelHidden, setMembershipPanelHidden] = useState(false);
+  const [membershipSearch, setMembershipSearch] = useState('');
+  const [expandedParents, setExpandedParents] = useState<Set<number>>(() => (
+    collapseParentsByDefault ? new Set() : new Set(outlineParents.map((parent) => parent.id))
+  ));
+
+  const membershipQuery = membershipSearch.trim().toLowerCase();
+
+  const filteredOutlineParents = useMemo(() => {
+    if (!membershipQuery) return outlineParents;
+    return outlineParents.filter((parent) => {
+      const rows = compileScenarioOutline(extractSnapshotContent(parent.snapshotSteps)) ?? [];
+      const siblings = run.items.filter((item) => item.parentOutlineId === parent.id);
+      const parentRef = outlineParentRef(parent, siblings);
+      const parentTitle = (parent.snapshotTitle || parent.testCase?.title || '').toLowerCase();
+      if (parentRef.toLowerCase().includes(membershipQuery) || parentTitle.includes(membershipQuery)) {
+        return true;
+      }
+      return rows.some((row) => {
+        const rowRef = buildOutlineRowRef(parent, row.outlineIdx, siblings);
+        return (rowRef ?? '').toLowerCase().includes(membershipQuery)
+          || row.title.toLowerCase().includes(membershipQuery);
+      });
+    });
+  }, [membershipQuery, outlineParents, run.items]);
+
+  const appliedMembershipQuery = useRef<string | null>(null);
+  useEffect(() => {
+    // A membership toggle refreshes run items and rebuilds these lists. Only the
+    // search query should change which parents are open; otherwise a check collapses
+    // every outline the user had expanded.
+    if (appliedMembershipQuery.current === membershipQuery) return;
+    appliedMembershipQuery.current = membershipQuery;
+    if (membershipQuery) {
+      setExpandedParents(new Set(filteredOutlineParents.map((parent) => parent.id)));
+      return;
+    }
+    setExpandedParents(
+      collapseParentsByDefault ? new Set() : new Set(outlineParents.map((parent) => parent.id)),
+    );
+  }, [membershipQuery, filteredOutlineParents, collapseParentsByDefault, outlineParents]);
+
+  const toggleParentExpanded = (parentId: number) => {
+    setExpandedParents((prev) => {
+      const next = new Set(prev);
+      if (next.has(parentId)) next.delete(parentId);
+      else next.add(parentId);
+      return next;
+    });
+  };
 
   const loadConfiguration = async () => {
     setLoading(true);
@@ -199,21 +246,14 @@ export default function AutomationConfigurationPanel({ run, selectedExecution, o
     branch.trim() !== configuration!.branch ||
     (commit.trim() || null) !== configuration!.commit ||
     selectedTestCaseIds.length !== configuration!.testCaseIds.length ||
-    selectedTestCaseIds.some((id) => !configuration!.testCaseIds.includes(id))
+    selectedTestCaseIds.some((id, index) => id !== configuration!.testCaseIds[index])
   );
-  const validationError = !name.trim()
-    ? 'Name is required.'
-    : !workflowId
-      ? 'Workflow is required.'
-      : !branch.trim()
-        ? 'Branch or tag is required.'
-        : selectedTestCaseIds.length === 0
-          ? 'Select at least one test case.'
-          : null;
 
-  const handleOpenChange = (nextOpen: boolean) => {
-    if (!nextOpen && dirty && !window.confirm('Discard unsaved automation configuration changes?')) return;
-    setOpen(nextOpen);
+  const validationError = !name.trim() || !workflowId || !branch.trim() || selectedTestCaseIds.length === 0;
+
+  const handleOpenChange = (next: boolean) => {
+    setOpen(next);
+    if (!next) setError(null);
   };
 
   const handleWorkflowChange = (value: string) => {
@@ -252,10 +292,12 @@ export default function AutomationConfigurationPanel({ run, selectedExecution, o
   };
 
   const toggleOutlineRow = async (parent: TestRunItem, outlineIdx: number, child: TestRunItem | undefined) => {
-    if (!selectedExecution || !draftExecution || !parent.testCase?.refId) return;
-    const rowRef = `${parent.testCase.refId}#${outlineIdx}`;
+    if (!selectedExecution || !draftExecution) return;
+    const siblings = run.items.filter((item) => item.parentOutlineId === parent.id);
+    const rowRef = buildOutlineRowRef(parent, outlineIdx, siblings);
+    if (!rowRef) return;
     setRowSaving(rowRef);
-    setError(null);
+    setMembershipError(null);
     try {
       if (child) {
         await testRunsApi.removeOutlineExecutionItem(run.id, selectedExecution.id, child.id);
@@ -264,7 +306,7 @@ export default function AutomationConfigurationPanel({ run, selectedExecution, o
       }
       await onSaved();
     } catch (caught: unknown) {
-      setError(caught instanceof Error ? caught.message : 'Failed to update Examples row membership.');
+      setMembershipError(caught instanceof Error ? caught.message : 'Failed to update Examples row membership.');
     } finally {
       setRowSaving(null);
     }
@@ -305,6 +347,136 @@ export default function AutomationConfigurationPanel({ run, selectedExecution, o
           </p>
         )}
       </section>
+
+      {outlineParents.length > 0 && (
+        <section
+          className="flex flex-col gap-3 rounded-[var(--rounded-lg)] border border-[var(--hairline)] bg-[var(--surface-card)] p-4"
+          data-testid="outline-membership-panel"
+        >
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div className="flex min-w-0 flex-1 flex-col gap-1">
+              <h2 className="text-[var(--title-sm)] font-semibold text-[var(--ink)]">
+                Example rows for Execution #{selectedExecution?.executionIndex ?? '—'}
+              </h2>
+              {membershipPanelHidden ? (
+                <p className="text-sm text-[var(--muted-foreground)]">
+                  {outlineParents.length} scenario outline{outlineParents.length === 1 ? '' : 's'}
+                </p>
+              ) : (
+                <p className="text-sm text-[var(--muted-foreground)]">
+                  Row membership applies to the selected execution only. It is separate from the next-execution test-case list and freezes once this build is dispatched.
+                </p>
+              )}
+            </div>
+            <Button
+              type="button"
+              variant="outline"
+              size="xs"
+              onClick={() => setMembershipPanelHidden((hidden) => !hidden)}
+              data-testid="membership-toggle-panel"
+            >
+              {membershipPanelHidden ? 'Show' : 'Hide'}
+            </Button>
+          </div>
+          {!membershipPanelHidden && (
+            <>
+          {!draftExecution && (
+            <p
+              className="rounded-[var(--rounded-md)] bg-[var(--canvas-soft)] px-3 py-2 text-xs text-[var(--muted-foreground)]"
+              data-testid="membership-frozen-banner"
+            >
+              Row membership is frozen because this build has been dispatched.
+            </p>
+          )}
+          <Input
+            type="search"
+            value={membershipSearch}
+            onChange={(event) => setMembershipSearch(event.target.value)}
+            placeholder="Search ref or title…"
+            aria-label="Search outline rows"
+            data-testid="membership-search"
+          />
+          <div className="space-y-2">
+            {filteredOutlineParents.map((parent) => {
+              const rows = compileScenarioOutline(extractSnapshotContent(parent.snapshotSteps)) ?? [];
+              const siblings = run.items.filter((item) => item.parentOutlineId === parent.id);
+              const parentRef = outlineParentRef(parent, siblings);
+              const parentTitle = parent.snapshotTitle || parent.testCase?.title || 'Untitled';
+              const expanded = expandedParents.has(parent.id);
+              return (
+                <div key={parent.id} className="rounded-[var(--rounded-md)] border border-[var(--hairline)] p-3" data-testid={`outline-parent-${parent.id}`}>
+                  <button
+                    type="button"
+                    onClick={() => toggleParentExpanded(parent.id)}
+                    aria-expanded={expanded}
+                    className="mb-2 flex w-full items-center gap-2 text-left"
+                    data-testid={`toggle-outline-parent-${parent.id}`}
+                  >
+                    {expanded ? <ChevronDown className="h-4 w-4 shrink-0 text-[var(--muted-foreground)]" /> : <ChevronRight className="h-4 w-4 shrink-0 text-[var(--muted-foreground)]" />}
+                    <span className="min-w-0 flex-1 truncate text-sm font-semibold text-[var(--ink)]">
+                      <span className="font-mono text-xs text-[var(--muted-foreground)]">{parentRef}</span>
+                      {' · '}
+                      {parentTitle}
+                    </span>
+                    <span className="shrink-0 text-xs text-[var(--muted-foreground)]">
+                      {siblings.length}/{rows.length} included
+                    </span>
+                  </button>
+                  {expanded && (
+                    <div className="space-y-1">
+                      {rows.map((row) => {
+                        const child = siblings.find((item) => item.outlineIdx === row.outlineIdx);
+                        const rowRef = buildOutlineRowRef(parent, row.outlineIdx, siblings);
+                        const displayRef = rowRef ?? `${parentRef}#${row.outlineIdx}`;
+                        const included = Boolean(child);
+                        const busy = rowRef != null && rowSaving === rowRef;
+                        const canToggle = canEdit && draftExecution && rowRef != null;
+                        const executionLabel = `Execution #${selectedExecution?.executionIndex ?? ''}`;
+                        return (
+                          <label
+                            key={row.outlineIdx}
+                            className={`flex min-h-9 items-center gap-3 rounded-[var(--rounded-sm)] bg-[var(--canvas-soft)] px-2 py-1.5 text-sm ${canToggle && !busy ? 'cursor-pointer hover:bg-[var(--surface-300)]' : 'cursor-default'}`}
+                            data-testid={`outline-row-${row.outlineIdx}`}
+                          >
+                            {busy ? (
+                              <Spinner className="h-4 w-4 shrink-0" />
+                            ) : (
+                              <input
+                                type="checkbox"
+                                className="h-4 w-4 shrink-0 rounded border-[var(--hairline)] accent-[var(--accent)] disabled:cursor-default"
+                                checked={included}
+                                disabled={!canToggle}
+                                aria-busy={busy}
+                                aria-label={`${included ? 'Remove' : 'Include'} ${displayRef} in ${executionLabel}`}
+                                title={canToggle ? undefined : 'Row membership is frozen for this execution'}
+                                data-testid={included ? `remove-row-${row.outlineIdx}` : `add-row-${row.outlineIdx}`}
+                                onChange={() => { void toggleOutlineRow(parent, row.outlineIdx, child); }}
+                              />
+                            )}
+                            <span className="min-w-0 truncate text-[var(--foreground)]">
+                              <span className="font-mono text-xs text-[var(--muted-foreground)]">{displayRef}</span>
+                              {' · '}
+                              {row.title}
+                            </span>
+                          </label>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+          {membershipError && (
+            <Alert variant="destructive">
+              <AlertTitle>Unable to update row membership</AlertTitle>
+              <AlertDescription>{membershipError}</AlertDescription>
+            </Alert>
+          )}
+            </>
+          )}
+        </section>
+      )}
 
       <Dialog open={open} onOpenChange={handleOpenChange}>
         <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-4xl">
@@ -368,37 +540,6 @@ export default function AutomationConfigurationPanel({ run, selectedExecution, o
               )}
               {selectedTestCaseIds.length === 0 && <FieldError>Select at least one test case.</FieldError>}
             </Field>
-            {outlineParents.length > 0 && (
-              <Field>
-                <FieldLabel>Examples rows for draft execution</FieldLabel>
-                <FieldDescription>Remove a row to exclude it from the next automated dispatch.</FieldDescription>
-                <div className="space-y-2">
-                  {outlineParents.map((parent) => {
-                    const rows = compileScenarioOutline(rawContent(parent)) ?? [];
-                    return (
-                      <div key={parent.id} className="rounded-[var(--rounded-md)] border border-[var(--hairline)] p-3">
-                        <p className="mb-2 text-sm font-semibold text-[var(--ink)]">{parent.testCase?.refId ?? 'Outline'}</p>
-                        <div className="space-y-1">
-                          {rows.map((row) => {
-                            const child = run.items.find((item) => item.parentOutlineId === parent.id && item.outlineIdx === row.outlineIdx);
-                            const rowRef = `${parent.testCase?.refId ?? 'REF'}#${row.outlineIdx}`;
-                            const busy = rowSaving === rowRef;
-                            return (
-                              <div key={rowRef} className="flex items-center justify-between gap-3 rounded-[var(--rounded-sm)] bg-[var(--canvas-soft)] px-2 py-1.5 text-sm">
-                                <span className="min-w-0 truncate text-[var(--foreground)]"><span className="font-mono text-xs text-[var(--muted-foreground)]">{rowRef}</span> · {row.title}</span>
-                                <Button type="button" size="xs" variant={child ? 'outline' : 'secondary'} disabled={!draftExecution || busy || !parent.testCase?.refId} onClick={() => toggleOutlineRow(parent, row.outlineIdx, child)}>
-                                  {busy ? <Spinner data-icon="inline-start" /> : child ? 'Included' : 'Add row'}
-                                </Button>
-                              </div>
-                            );
-                          })}
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-              </Field>
-            )}
           </FieldGroup>
           {error && <Alert variant="destructive"><AlertTitle>{conflict ? 'Configuration changed' : 'Unable to save'}</AlertTitle><AlertDescription>{error}</AlertDescription></Alert>}
           {conflict && <Button type="button" variant="outline" onClick={() => loadConfiguration().then(() => setConflict(false))}>Reload latest settings</Button>}

@@ -794,6 +794,43 @@ describe('TestRunsService', () => {
   });
 
   describe('GitHub dispatch', () => {
+    const dispatchMockItem = (overrides: Partial<TestRunItem> = {}): TestRunItem => {
+      const refId = (overrides.testCase as { refId?: string } | undefined)?.refId ?? 'TC-101';
+      return mockItem({
+        tcRefId: overrides.tcRefId ?? refId,
+        testCase: { refId } as any,
+        ...overrides,
+      });
+    };
+
+    const mockDispatchFreezeTransaction = (run: TestRun) => {
+      const execution =
+        run.currentExecution ??
+        mockExecution({ id: run.currentExecutionId ?? 100, testRunId: run.id });
+      em.findOne.mockImplementation(async (entity: any, opts: any = {}) => {
+        if (entity === TestRun) {
+          return mockRun({
+            ...run,
+            id: opts.where?.id ?? run.id,
+            executionMode: 'automated',
+            currentExecution: execution,
+          });
+        }
+        if (entity === TestRunExecution) {
+          return mockExecution({
+            ...execution,
+            id: opts.where?.id ?? execution.id,
+            testRunId: opts.where?.testRunId ?? run.id,
+          });
+        }
+        return null;
+      });
+      em.find.mockImplementation(async (entity: any) => {
+        if (entity === TestRunItem) return run.items ?? [];
+        return [];
+      });
+    };
+
     it('includes comma-separated test case refs in workflow inputs', async () => {
       const run = triggeredRun({
         id: 1,
@@ -803,9 +840,9 @@ describe('TestRunsService', () => {
         testSuiteWorkflowId: 3,
         branch: 'feature/dispatch',
         items: [
-          mockItem({ id: 10, testCaseId: 5, testCase: { refId: 'TC-101' } as any }),
-          mockItem({ id: 11, testCaseId: 6, testCase: { refId: 'TC-205' } as any }),
-          mockItem({ id: 12, testCaseId: 7, testCase: { refId: 'TC-309' } as any }),
+          dispatchMockItem({ id: 10, testCaseId: 5, tcRefId: 'TC-101', testCase: { refId: 'TC-101' } as any }),
+          dispatchMockItem({ id: 11, testCaseId: 6, tcRefId: 'TC-205', testCase: { refId: 'TC-205' } as any }),
+          dispatchMockItem({ id: 12, testCaseId: 7, tcRefId: 'TC-309', testCase: { refId: 'TC-309' } as any }),
         ],
       } as any);
       const updatedRun = mockRun({ ...run, status: 'pending', startedAt: FIXED_DATE } as any);
@@ -828,14 +865,20 @@ describe('TestRunsService', () => {
       const dispatchedRun = mockRun({
         ...run,
         currentExecutionId: 101,
-        currentExecution: mockExecution({ id: 101, executionIndex: 2, status: 'created' }),
+        currentExecution: mockExecution({
+          id: 101,
+          executionIndex: 2,
+          status: 'created',
+          branch: 'feature/dispatch',
+        }),
       } as any);
       vi.spyOn(service, 'findOne')
         .mockResolvedValueOnce(run)
         .mockResolvedValueOnce(dispatchedRun)
-        .mockResolvedValueOnce(updatedRun);
+        .mockResolvedValueOnce(updatedRun)
+        .mockResolvedValue(updatedRun);
       vi.spyOn(service as any, 'findLatestGithubRun').mockResolvedValue(null);
-      em.findOne.mockResolvedValue(mockRun({ executionMode: 'automated' }));
+      mockDispatchFreezeTransaction(dispatchedRun);
       em.save.mockImplementation(async (value: any) =>
         Array.isArray(value) ? value : { id: 101, ...value },
       );
@@ -948,7 +991,7 @@ describe('TestRunsService', () => {
         testSuiteId: 2,
         testSuiteWorkflowId: 3,
         branch: 'main',
-        items: [mockItem({ id: 10, testCaseId: 5, testCase: { refId: 'TC-101' } as any })],
+        items: [dispatchMockItem({ id: 10, testCaseId: 5, testCase: { refId: 'TC-101' } as any })],
       } as any);
       const dispatchedRun = mockRun({
         ...run,
@@ -958,7 +1001,8 @@ describe('TestRunsService', () => {
       vi.spyOn(service, 'findOne')
         .mockResolvedValueOnce(run)
         .mockResolvedValueOnce(dispatchedRun)
-        .mockResolvedValueOnce(dispatchedRun);
+        .mockResolvedValueOnce(dispatchedRun)
+        .mockResolvedValue(dispatchedRun);
       vi.spyOn(service as any, 'findLatestGithubRun').mockResolvedValue(null);
       const resetSpy = vi.spyOn(service as any, 'resetExecutionItems');
       usersService.resolveGithubToken.mockResolvedValue('github-pat');
@@ -972,7 +1016,7 @@ describe('TestRunsService', () => {
         workflowFile: '.github/workflows/run-tests.yml',
       } as any);
       runRepo.save.mockImplementation(async (value: any) => value);
-      em.findOne.mockResolvedValue(mockRun({ executionMode: 'automated' }));
+      mockDispatchFreezeTransaction(dispatchedRun);
       em.save.mockImplementation(async (value: any) =>
         Array.isArray(value) ? value : { id: 101, ...value },
       );
@@ -984,9 +1028,75 @@ describe('TestRunsService', () => {
       // being wiped, so prior builds stay in history.
       expect(dataSource.transaction).toHaveBeenCalled();
       expect(resetSpy).not.toHaveBeenCalled();
-      expect(executionRepo.save).toHaveBeenCalledWith(
+      expect(em.save).toHaveBeenCalledWith(
         expect.objectContaining({ id: 101, status: 'pending' }),
       );
+    });
+
+    it('dispatches selected outline row refs from a pristine execution', async () => {
+      const outlineContent = [
+        'Scenario Outline: feed',
+        'Given I feed <food>',
+        'Examples:',
+        '| food |',
+        '| apple |',
+        '| banana |',
+      ].join('\n');
+      const parent = dispatchMockItem({
+        id: 20,
+        testCaseId: 5,
+        parentOutlineId: null,
+        outlineIdx: null,
+        tcRefId: null,
+        snapshotSteps: { rawContent: outlineContent },
+        testCase: { refId: 'FEED-1', content: outlineContent } as any,
+      });
+      const child0 = dispatchMockItem({
+        id: 21,
+        parentOutlineId: 20,
+        outlineIdx: 0,
+        tcRefId: 'FEED-1#0',
+        testCase: { refId: 'FEED-1' } as any,
+      });
+      const run = mockRun({
+        id: 56,
+        name: 'Outline subset',
+        executionMode: 'automated',
+        projectId: 10,
+        testSuiteId: 2,
+        testSuiteWorkflowId: 3,
+        branch: 'main',
+        items: [parent, child0],
+      } as any);
+      automationConfigRepo.findOne.mockResolvedValue({
+        testRunId: 56,
+        testSuiteWorkflowId: 3,
+        branch: 'main',
+        commit: null,
+        version: 1,
+      });
+      configuredTestCaseRepo.find.mockResolvedValue([{ testRunId: 56, testCaseId: 5 }]);
+      testCaseRepo.find.mockResolvedValue([{ id: 5, refId: 'FEED-1', content: outlineContent }]);
+      vi.spyOn(service, 'findOne').mockResolvedValue(run);
+      vi.spyOn(service as any, 'findLatestGithubRun').mockResolvedValue(null);
+      usersService.resolveGithubToken.mockResolvedValue('github-pat');
+      testSuiteRepo.findOne.mockResolvedValue({ id: 2, projectId: 10 } as any);
+      projectRepo.findOne.mockResolvedValue({ id: 10, githubRepoOwner: 'testsaurus' } as any);
+      workflowRepo.findOne.mockResolvedValue({
+        id: 3,
+        suiteId: 2,
+        githubRepoName: 'qa-workflows',
+        defaultBranch: 'main',
+        workflowFile: '.github/workflows/run-tests.yml',
+      } as any);
+      runRepo.save.mockImplementation(async (value: any) => value);
+      mockDispatchFreezeTransaction(run);
+      global.fetch = vi.fn().mockResolvedValue({ ok: true } as any);
+
+      await service.dispatchToGithub(56, { id: 7, sub: null });
+
+      const [, request] = (global.fetch as any).mock.calls[0];
+      expect(JSON.parse(request.body).inputs.testsaurusTestCases).toBe('FEED-1#0');
     });
 
     it('dispatches into the pristine first execution instead of opening a second one', async () => {
@@ -1000,7 +1110,7 @@ describe('TestRunsService', () => {
         testSuiteId: 2,
         testSuiteWorkflowId: 3,
         branch: 'main',
-        items: [mockItem({ id: 10, testCaseId: 5, testCase: { refId: 'TC-101' } as any })],
+        items: [dispatchMockItem({ id: 10, testCaseId: 5, testCase: { refId: 'TC-101' } as any })],
       } as any);
       vi.spyOn(service, 'findOne').mockResolvedValue(run);
       vi.spyOn(service as any, 'findLatestGithubRun').mockResolvedValue(null);
@@ -1017,6 +1127,7 @@ describe('TestRunsService', () => {
         workflowFile: '.github/workflows/run-tests.yml',
       } as any);
       runRepo.save.mockImplementation(async (value: any) => value);
+      mockDispatchFreezeTransaction(run);
       global.fetch = vi.fn().mockResolvedValue({ ok: true } as any);
 
       await service.dispatchToGithub(56, { id: 7, sub: null });
@@ -1027,7 +1138,7 @@ describe('TestRunsService', () => {
       const [, request] = (global.fetch as any).mock.calls[0];
       expect(JSON.parse(request.body).inputs.testsaurusRunName).toBe('Lan — Execution #1 (Run #56)');
       // The run's own execution #1 is the one marked pending and dispatched.
-      expect(executionRepo.save).toHaveBeenCalledWith(
+      expect(em.save).toHaveBeenCalledWith(
         expect.objectContaining({ id: 100, executionIndex: 1, status: 'pending', trigger: 'github' }),
       );
     });
@@ -1041,7 +1152,7 @@ describe('TestRunsService', () => {
         testSuiteId: 2,
         testSuiteWorkflowId: 3,
         branch: 'main',
-        items: [mockItem({ id: 10, testCaseId: 5, testCase: { refId: 'TC-101' } as any })],
+        items: [dispatchMockItem({ id: 10, testCaseId: 5, testCase: { refId: 'TC-101' } as any })],
       } as any);
       const dispatchedRun = mockRun({
         ...run,
@@ -1051,7 +1162,8 @@ describe('TestRunsService', () => {
       vi.spyOn(service, 'findOne')
         .mockResolvedValueOnce(run)
         .mockResolvedValueOnce(dispatchedRun)
-        .mockResolvedValueOnce(dispatchedRun);
+        .mockResolvedValueOnce(dispatchedRun)
+        .mockResolvedValue(dispatchedRun);
       vi.spyOn(service as any, 'findLatestGithubRun').mockResolvedValue(null);
       usersService.resolveGithubToken.mockResolvedValue('github-pat');
       testSuiteRepo.findOne.mockResolvedValue({ id: 2, projectId: 10 } as any);
@@ -1064,7 +1176,7 @@ describe('TestRunsService', () => {
         workflowFile: '.github/workflows/run-tests.yml',
       } as any);
       runRepo.save.mockImplementation(async (value: any) => value);
-      em.findOne.mockResolvedValue(mockRun({ executionMode: 'automated' }));
+      mockDispatchFreezeTransaction(dispatchedRun);
       em.save.mockImplementation(async (value: any) =>
         Array.isArray(value) ? value : { id: 101, ...value },
       );
@@ -1121,7 +1233,7 @@ describe('TestRunsService', () => {
         testSuiteId: 2,
         testSuiteWorkflowId: 3,
         branch: 'main',
-        items: [mockItem({ id: 10, testCaseId: 5, testCase: { refId: 'TC-101' } as any })],
+        items: [dispatchMockItem({ id: 10, testCaseId: 5, testCase: { refId: 'TC-101' } as any })],
       } as any);
       const dispatchedRun = mockRun({
         ...run,
@@ -1131,7 +1243,8 @@ describe('TestRunsService', () => {
       vi.spyOn(service, 'findOne')
         .mockResolvedValueOnce(run)
         .mockResolvedValueOnce(dispatchedRun)
-        .mockResolvedValueOnce(dispatchedRun);
+        .mockResolvedValueOnce(dispatchedRun)
+        .mockResolvedValue(dispatchedRun);
       // Correlation is deliberately slow — the dispatch must not await it.
       const correlate = vi
         .spyOn(service as any, 'correlateGithubRun')
@@ -1147,7 +1260,7 @@ describe('TestRunsService', () => {
         workflowFile: '.github/workflows/run-tests.yml',
       } as any);
       runRepo.save.mockImplementation(async (value: any) => value);
-      em.findOne.mockResolvedValue(mockRun({ executionMode: 'automated' }));
+      mockDispatchFreezeTransaction(dispatchedRun);
       em.save.mockImplementation(async (value: any) =>
         Array.isArray(value) ? value : { id: 101, ...value },
       );
@@ -1159,7 +1272,7 @@ describe('TestRunsService', () => {
       expect(correlate).toHaveBeenCalledWith(1, 101, expect.objectContaining({ repoName: 'qa-workflows' }));
       // Only the dispatch POST — no correlation lookup on the request path.
       expect((global.fetch as any).mock.calls).toHaveLength(1);
-      expect(executionRepo.save).toHaveBeenCalledWith(
+      expect(em.save).toHaveBeenCalledWith(
         expect.objectContaining({ status: 'pending', githubRunId: null }),
       );
     });
@@ -1305,9 +1418,11 @@ describe('TestRunsService', () => {
         testSuiteId: 2,
         testSuiteWorkflowId: 3,
         branch: 'main',
-        items: [mockItem({ id: 10, testCaseId: 5, testCase: { refId: 'TC-101' } as any })],
+        items: [dispatchMockItem({ id: 10, testCaseId: 5, testCase: { refId: 'TC-101' } as any })],
       } as any);
       vi.spyOn(service, 'findOne').mockResolvedValue(run);
+      const startSpy = vi.spyOn(service, 'startNewExecution');
+      mockDispatchFreezeTransaction(run);
       usersService.resolveGithubToken.mockResolvedValue('github-pat');
       testSuiteRepo.findOne.mockResolvedValue({ id: 2, projectId: 10 } as any);
       projectRepo.findOne.mockResolvedValue({ id: 10, githubRepoOwner: 'testsaurus' } as any);
@@ -1323,7 +1438,7 @@ describe('TestRunsService', () => {
       await expect(service.dispatchToGithub(1, { id: 7, sub: null })).rejects.toThrow(
         /GitHub workflow dispatch failed/,
       );
-      expect(dataSource.transaction).not.toHaveBeenCalled();
+      expect(startSpy).not.toHaveBeenCalled();
     });
   });
 
@@ -1579,6 +1694,353 @@ describe('TestRunsService', () => {
       expect(storage.upload.mock.calls.filter(([, key]) => String(key).includes('first.png'))).toHaveLength(1);
       expect(storage.upload.mock.calls.filter(([, key]) => String(key).includes('second.png'))).toHaveLength(2);
       expect(result.id).toBe(1);
+    });
+
+    const outlineItems = () => {
+      const parent = mockItem({
+        id: 10,
+        parentOutlineId: null,
+        outlineIdx: null,
+        tcRefId: null,
+        snapshotTitle: 'feed <fruit>',
+        testCaseId: 5,
+        executionStatus: 'not_executed',
+      });
+      const child0 = mockItem({
+        id: 11,
+        parentOutlineId: 10,
+        outlineIdx: 0,
+        tcRefId: 'POC-3#0',
+        snapshotTitle: 'feed apple',
+        testCaseId: 5,
+        snapshotStepsList: [{ index: 0, text: 'Given I feed apple' }],
+      });
+      const child1 = mockItem({
+        id: 12,
+        parentOutlineId: 10,
+        outlineIdx: 1,
+        tcRefId: 'POC-3#1',
+        snapshotTitle: 'feed banana',
+        testCaseId: 5,
+      });
+      const child2 = mockItem({
+        id: 13,
+        parentOutlineId: 10,
+        outlineIdx: 2,
+        tcRefId: 'POC-3#2',
+        snapshotTitle: 'feed cherry',
+        testCaseId: 5,
+      });
+      return { parent, child0, child1, child2, items: [parent, child0, child1, child2] };
+    };
+
+    const stubOutlineIngest = (items: TestRunItem[]) => {
+      const run = mockRun({
+        executionMode: 'automated',
+        status: 'pending',
+        items,
+      } as any);
+      vi.spyOn(service, 'findOne').mockResolvedValue(run);
+      ingestRepo.findOne.mockResolvedValue(null);
+      itemRepo.save.mockImplementation(async (rows) => rows);
+      itemRepo.find.mockResolvedValue(items);
+      ingestRepo.save.mockResolvedValue({ id: 1 });
+      vi.spyOn(service as any, 'publishGithubCheck').mockResolvedValue(undefined);
+      return run;
+    };
+
+    it('parses JUnit tcRefId from the testcase attribute', () => {
+      const results = (service as any).parseJunitXml(Buffer.from(`<?xml version="1.0" encoding="UTF-8"?>
+<testsuites>
+  <testsuite name="suite">
+    <testcase name="feed apple" tcRefId="@POC-3#0" time="0.2" />
+  </testsuite>
+</testsuites>`));
+
+      expect(results).toEqual([expect.objectContaining({
+        title: 'feed apple',
+        tcRefId: '@POC-3#0',
+        status: 'passed',
+      })]);
+    });
+
+    it('keeps duplicate well-formed tcRefId rows instead of merging them', () => {
+      const results = (service as any).parseJunitXml(Buffer.from(`<?xml version="1.0" encoding="UTF-8"?>
+<testsuites>
+  <testsuite name="suite">
+    <testcase name="feed apple" tcRefId="@POC-3#0" time="0.2" />
+    <testcase name="feed banana" tcRefId="@POC-3#0" time="0.1" />
+  </testsuite>
+</testsuites>`));
+
+      expect(results).toHaveLength(2);
+      expect(results.every((row: { tcRefId?: string }) => row.tcRefId === '@POC-3#0')).toBe(true);
+    });
+
+    it('keeps a nameless testcase when tcRefId is present', () => {
+      const results = (service as any).parseJunitXml(Buffer.from(`<?xml version="1.0" encoding="UTF-8"?>
+<testsuites>
+  <testsuite name="suite">
+    <testcase tcRefId="@POC-3#0" time="0.2" />
+  </testsuite>
+</testsuites>`));
+
+      expect(results).toEqual([expect.objectContaining({
+        tcRefId: '@POC-3#0',
+        title: undefined,
+        status: 'passed',
+      })]);
+    });
+
+    it('writes a nameless JUnit tcRefId onto the exact selected child', async () => {
+      const { items, child0, child1, child2 } = outlineItems();
+      stubOutlineIngest(items);
+
+      await service.ingestGithubJunitFile(
+        { runId: 1, idempotencyKey: 'nameless-ref' },
+        {
+          originalname: 'junit.xml',
+          mimetype: 'application/xml',
+          buffer: Buffer.from(`<?xml version="1.0" encoding="UTF-8"?>
+<testsuites>
+  <testsuite name="suite">
+    <testcase tcRefId="@POC-3#0" time="0.2" />
+  </testsuite>
+</testsuites>`),
+        } as Express.Multer.File,
+      );
+
+      expect(child0.executionStatus).toBe('passed');
+      expect(child1.executionStatus).toBe('skipped');
+      expect(child2.executionStatus).toBe('skipped');
+    });
+
+    it('falls through duplicate JUnit tcRefId rows to unique titles', async () => {
+      const { items, child0, child1, child2 } = outlineItems();
+      stubOutlineIngest(items);
+
+      await service.ingestGithubJunitFile(
+        { runId: 1, idempotencyKey: 'duplicate-junit' },
+        {
+          originalname: 'junit.xml',
+          mimetype: 'application/xml',
+          buffer: Buffer.from(`<?xml version="1.0" encoding="UTF-8"?>
+<testsuites>
+  <testsuite name="suite">
+    <testcase name="feed apple" tcRefId="@POC-3#0" time="0.2" />
+    <testcase name="feed banana" tcRefId="@POC-3#0" time="0.1">
+      <failure message="boom">stack</failure>
+    </testcase>
+  </testsuite>
+</testsuites>`),
+        } as Express.Multer.File,
+      );
+
+      expect(child0.executionStatus).toBe('passed');
+      expect(child1.executionStatus).toBe('failed');
+      expect(child2.executionStatus).toBe('skipped');
+    });
+
+    it('writes tcRefId=@POC-3#0 onto the exact selected child', async () => {
+      const { items, child0, child1, child2 } = outlineItems();
+      stubOutlineIngest(items);
+
+      await service.ingestGithubResults({
+        runId: 1,
+        idempotencyKey: 'row-ref-1',
+        results: [{ tcRefId: '@POC-3#0', title: 'feed cherry', status: 'passed' }],
+      });
+
+      expect(child0.executionStatus).toBe('passed');
+      expect(child1.executionStatus).toBe('skipped');
+      expect(child2.executionStatus).toBe('skipped');
+    });
+
+    it('does not fall through an _idx mismatch to a title-matched sibling', async () => {
+      const { parent, child1, child2 } = outlineItems();
+      const selected = [parent, child1, child2];
+      stubOutlineIngest(selected);
+
+      await service.ingestGithubResults({
+        runId: 1,
+        idempotencyKey: 'idx-mismatch',
+        results: [{ tcRefId: '@POC-3#0', title: 'feed banana', status: 'failed' }],
+      });
+
+      expect(child1.executionStatus).toBe('skipped');
+      expect(child2.executionStatus).toBe('skipped');
+      expect(itemRepo.save.mock.calls.some(([rows]) => Array.isArray(rows) && rows.some((row: TestRunItem) => row.tcRefId === 'POC-3#0'))).toBe(false);
+    });
+
+    it('falls through a malformed tcRefId to a unique title', async () => {
+      const { items, child1 } = outlineItems();
+      stubOutlineIngest(items);
+
+      await service.ingestGithubResults({
+        runId: 1,
+        idempotencyKey: 'malformed-ref',
+        results: [{ tcRefId: 'POC-3#bad', title: 'feed banana', status: 'failed' }],
+      });
+
+      expect(child1.executionStatus).toBe('failed');
+    });
+
+    const subsetOutlineItems = () => {
+      const parent = mockItem({
+        id: 10,
+        parentOutlineId: null,
+        outlineIdx: null,
+        tcRefId: null,
+        snapshotTitle: 'feed <fruit>',
+        testCaseId: 5,
+        executionStatus: 'not_executed',
+      });
+      const child1 = mockItem({
+        id: 12,
+        parentOutlineId: 10,
+        outlineIdx: 1,
+        tcRefId: 'POC-3#1',
+        snapshotTitle: 'feed banana',
+        testCaseId: 5,
+      });
+      return { parent, child1, items: [parent, child1] };
+    };
+
+    it('ingests onto a 116 subset execution with only POC-3#1 selected', async () => {
+      const { items, child1 } = subsetOutlineItems();
+      stubOutlineIngest(items);
+
+      await service.ingestGithubResults({
+        runId: 1,
+        idempotencyKey: 'subset-row-1',
+        results: [{ tcRefId: '@POC-3#1', title: 'feed banana', status: 'passed' }],
+      });
+
+      expect(child1.executionStatus).toBe('passed');
+      expect(itemRepo.create).not.toHaveBeenCalled();
+    });
+
+    it('treats an unselected row ref as index mismatch without creating a child', async () => {
+      const { child1, items } = subsetOutlineItems();
+      stubOutlineIngest(items);
+
+      await service.ingestGithubResults({
+        runId: 1,
+        idempotencyKey: 'subset-unselected',
+        results: [{ tcRefId: '@POC-3#0', title: 'feed banana', status: 'failed' }],
+      });
+
+      expect(child1.executionStatus).toBe('skipped');
+      expect(items).toHaveLength(2);
+      expect(itemRepo.create).not.toHaveBeenCalled();
+    });
+
+    it('skips the only selected child when no report matches it', async () => {
+      const { child1, items } = subsetOutlineItems();
+      stubOutlineIngest(items);
+
+      await service.ingestGithubResults({
+        runId: 1,
+        idempotencyKey: 'subset-unreported',
+        results: [{ title: 'some other test', status: 'passed' }],
+      });
+
+      expect(child1.executionStatus).toBe('skipped');
+      expect(items).toHaveLength(2);
+    });
+
+    it('falls through duplicate JUnit tcRefId when attaching Allure artifacts', async () => {
+      const { items, child0, child2 } = outlineItems();
+      stubOutlineIngest(items);
+
+      const zip = new JSZip();
+      zip.file('reports/junit.xml', `<?xml version="1.0" encoding="UTF-8"?>
+<testsuites>
+  <testsuite name="suite">
+    <testcase name="feed apple" tcRefId="@POC-3#0" time="0.2" />
+    <testcase name="feed cherry" tcRefId="@POC-3#0" time="0.1" />
+  </testsuite>
+</testsuites>`);
+      zip.file('allure/results/attachment.png', Buffer.from('png-bytes'));
+      zip.file('allure/results/test-result.json', JSON.stringify({
+        name: 'feed cherry',
+        labels: [{ name: 'tcRefId', value: '@POC-3#0' }],
+        attachments: [{ name: 'Screenshot', source: 'attachment.png', type: 'image/png' }],
+      }));
+      artifactRepo.findOne.mockResolvedValue(null);
+      artifactRepo.save.mockImplementation(async (artifact) => artifact);
+      storage.upload.mockResolvedValue(undefined);
+
+      await service.ingestGithubJunitFile(
+        { runId: 1, idempotencyKey: 'duplicate-allure' },
+        {
+          originalname: 'reports.zip',
+          mimetype: 'application/zip',
+          buffer: await zip.generateAsync({ type: 'nodebuffer' }),
+        } as Express.Multer.File,
+      );
+
+      expect(child0.executionStatus).toBe('passed');
+      expect(child2.executionStatus).toBe('passed');
+      expect(artifactRepo.save).toHaveBeenCalledWith(expect.objectContaining({
+        testRunItemId: 13,
+        originalName: 'Screenshot',
+      }));
+    });
+
+    it('ingests a multipart reports zip onto flattened children', async () => {
+      const { items, child0, child1 } = outlineItems();
+      stubOutlineIngest(items);
+
+      const zip = new JSZip();
+      zip.file('reports/junit.xml', `<?xml version="1.0" encoding="UTF-8"?>
+<testsuites>
+  <testsuite name="suite">
+    <testcase name="feed apple" tcRefId="@POC-3#0" time="0.2" />
+  </testsuite>
+</testsuites>`);
+      zip.file('allure/results/attachment.png', Buffer.from('png-bytes'));
+      zip.file('allure/results/test-result.json', JSON.stringify({
+        name: 'feed banana',
+        labels: [{ name: 'tcRefId', value: '@POC-3#0' }],
+        attachments: [{ name: 'Screenshot', source: 'attachment.png', type: 'image/png' }],
+      }));
+      artifactRepo.findOne.mockResolvedValue(null);
+      artifactRepo.save.mockImplementation(async (artifact) => artifact);
+      storage.upload.mockResolvedValue(undefined);
+
+      await service.ingestGithubJunitFile(
+        { runId: 1, idempotencyKey: 'zip-row-1' },
+        {
+          originalname: 'reports.zip',
+          mimetype: 'application/zip',
+          buffer: await zip.generateAsync({ type: 'nodebuffer' }),
+        } as Express.Multer.File,
+      );
+
+      expect(child0.executionStatus).toBe('passed');
+      expect(child1.executionStatus).toBe('skipped');
+      expect(artifactRepo.save).toHaveBeenCalledWith(expect.objectContaining({
+        testRunItemId: 11,
+        originalName: 'Screenshot',
+      }));
+    });
+
+    it('leaves an unselected child absent instead of creating it', async () => {
+      const { parent, child0, child1 } = outlineItems();
+      const selected = [parent, child0, child1];
+      stubOutlineIngest(selected);
+
+      await service.ingestGithubResults({
+        runId: 1,
+        idempotencyKey: 'unselected-row',
+        results: [{ tcRefId: '@POC-3#2', title: 'feed cherry', status: 'passed' }],
+      });
+
+      expect(selected.map((item) => item.id)).toEqual([10, 11, 12]);
+      expect(child0.executionStatus).toBe('skipped');
+      expect(child1.executionStatus).toBe('skipped');
+      expect(itemRepo.create).not.toHaveBeenCalled();
     });
 
     it('rejects invalid GitHub JUnit XML uploads', async () => {

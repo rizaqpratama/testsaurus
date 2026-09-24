@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import type { TestRunItem, StepStatus, SnapshotStep } from '@/types';
 import { testRunsApi } from '@/lib/api/test-runs';
-import { parseStepsWithTables } from '@/lib/gherkin';
+import { extractSnapshotContent, parseStepsWithTables } from '@/lib/gherkin';
 
 const STATUS_ICON: Record<string, string> = {
   passed: '✓',
@@ -17,16 +17,6 @@ const STATUS_ICON: Record<string, string> = {
 function parseStepStatuses(raw: string | null): StepStatus[] {
   if (!raw) return [];
   try { return JSON.parse(raw) as StepStatus[]; } catch { return []; }
-}
-
-function extractSnapshotContent(snapshotSteps: unknown): string {
-  if (!snapshotSteps) return '';
-  if (typeof snapshotSteps === 'string') return snapshotSteps;
-  if (typeof snapshotSteps === 'object') {
-    const candidate = snapshotSteps as { rawContent?: unknown };
-    if (typeof candidate.rawContent === 'string') return candidate.rawContent;
-  }
-  return '';
 }
 
 function buildPreviewText(item: TestRunItem): string {

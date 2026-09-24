@@ -568,7 +568,7 @@ export interface ExpandedExecutionSummary {
   counts: Record<string, number>;
 }
 
-function readSnapshotContent(snapshotSteps: unknown): string {
+export function extractSnapshotContent(snapshotSteps: unknown): string {
   if (!snapshotSteps) return '';
   if (typeof snapshotSteps === 'string') return snapshotSteps;
   if (typeof snapshotSteps === 'object') {
@@ -584,7 +584,7 @@ function readSnapshotContent(snapshotSteps: unknown): string {
  * Mirrors the backend `countExpandedScenarios` helper.
  */
 export function expandItemScenarioCount(snapshotSteps: unknown): number {
-  const content = readSnapshotContent(snapshotSteps);
+  const content = extractSnapshotContent(snapshotSteps);
   if (!content) return 1;
   const compiled = compileScenarioOutline(content);
   return compiled && compiled.length > 0 ? compiled.length : 1;
@@ -625,7 +625,7 @@ export function summarizeItemsExpanded(
   for (const item of items) {
     const isOutlineParent = item.parentOutlineId == null
       && item.outlineIdx == null
-      && /^\s*Scenario Outline\s*:/im.test(readSnapshotContent(item.snapshotSteps));
+      && /^\s*Scenario Outline\s*:/im.test(extractSnapshotContent(item.snapshotSteps));
     if (isOutlineParent) continue;
     total += 1;
     counts[item.executionStatus] = (counts[item.executionStatus] ?? 0) + 1;
@@ -644,4 +644,26 @@ export function itemStatusSet(item: {
   executionStatus: string;
 }): Set<string> {
   return new Set<string>([item.executionStatus]);
+}
+
+const TERMINAL_OUTLINE_STATUSES = new Set<string>([
+  'passed', 'failed', 'skipped', 'error', 'other', 'completed',
+]);
+
+/** Mirrors backend deriveOutlineParentStatus for optimistic parent badge updates. */
+export function deriveOutlineParentStatus(
+  children: Array<{ executionStatus: string }>,
+): string {
+  if (!children.length || children.every((child) => child.executionStatus === 'not_executed')) {
+    return 'not_executed';
+  }
+  if (children.some((child) => child.executionStatus === 'in_progress')) return 'in_progress';
+  const hasUntouched = children.some((child) => child.executionStatus === 'not_executed');
+  if (hasUntouched) return 'in_progress';
+  const statuses = new Set(children.map((child) => child.executionStatus));
+  if (statuses.size === 1) {
+    const status = children[0].executionStatus;
+    return TERMINAL_OUTLINE_STATUSES.has(status) ? status : 'in_progress';
+  }
+  return 'completed';
 }

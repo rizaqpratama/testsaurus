@@ -15,6 +15,7 @@ import {
   formatGherkin,
   injectTagsIntoContent,
   deriveItemRowStatus,
+  deriveOutlineParentStatus,
   summarizeItemsExpanded,
   type StepWithTable,
 } from "./gherkin";
@@ -692,6 +693,29 @@ Examples:
       const tags: Tag[] = [{ id: 1, name: "outline", color: "#fff", projectId: 1 }];
       const result = injectTagsIntoContent(content, tags);
       expect(result).toContain("@outline");
+    });
+  });
+
+  describe("deriveOutlineParentStatus", () => {
+    it("returns not_executed when every child is untouched", () => {
+      expect(deriveOutlineParentStatus([
+        { executionStatus: "not_executed" },
+        { executionStatus: "not_executed" },
+      ])).toBe("not_executed");
+    });
+
+    it("returns in_progress when some children are still untouched", () => {
+      expect(deriveOutlineParentStatus([
+        { executionStatus: "passed" },
+        { executionStatus: "not_executed" },
+      ])).toBe("in_progress");
+    });
+
+    it("returns completed for mixed terminal child statuses", () => {
+      expect(deriveOutlineParentStatus([
+        { executionStatus: "passed" },
+        { executionStatus: "failed" },
+      ])).toBe("completed");
     });
   });
 
