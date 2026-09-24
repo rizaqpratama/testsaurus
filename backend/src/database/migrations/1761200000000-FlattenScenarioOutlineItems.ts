@@ -2,6 +2,7 @@ import { MigrationInterface, QueryRunner } from 'typeorm';
 import {
   expandScenarioOutline,
   extractRawContent,
+  ScenarioOutlineExpansionError,
 } from '../../common/gherkin.utils';
 import type { ExecutionStatus } from '@testsaurus/shared';
 
@@ -62,9 +63,19 @@ export class FlattenScenarioOutlineItems1761200000000 implements MigrationInterf
 
     const items: LegacyItem[] = await queryRunner.query(`SELECT * FROM "test_run_items" ORDER BY "id" ASC`);
     for (const item of items) {
-      const expanded = expandScenarioOutline(extractRawContent(item.snapshotSteps), {
-        legacyPlaceholderAliases: true,
-      });
+      let expanded;
+      try {
+        expanded = expandScenarioOutline(extractRawContent(item.snapshotSteps), {
+          legacyPlaceholderAliases: true,
+        });
+      } catch (error) {
+        // Historical snapshots can contain malformed outlines that predate the
+        // strict parser (for example, a placeholder with no matching Examples
+        // column). Preserve those items as-is instead of blocking application
+        // startup or inventing row data that was never supplied.
+        if (error instanceof ScenarioOutlineExpansionError) continue;
+        throw error;
+      }
       if (!expanded) continue;
       const legacySteps = parseStepStatuses(item.stepStatuses);
       const childStatuses: ExecutionStatus[] = [];
