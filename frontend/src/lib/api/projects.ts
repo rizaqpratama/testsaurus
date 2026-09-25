@@ -1,5 +1,6 @@
 import { api } from './client';
 import type {
+  AutomationDashboard,
   AutomationFailureRate,
   AutomationReportingTestRun,
   Project,
@@ -34,6 +35,28 @@ export const projectsApi = {
     api.put<ApiResponse<AutomationReportingTestRun[]>>(`/projects/${projectId}/dashboard-automation-test-runs`, { testRunIds }),
   getAutomationFailureRate: (projectId: number) =>
     api.get<ApiResponse<AutomationFailureRate>>(`/projects/${projectId}/automation-failure-rate`),
+
+  getAutomationDashboard: (
+    projectId: number,
+    params?: {
+      range?: 7 | 30 | 90;
+      testSuiteId?: number;
+      branch?: string;
+      q?: string;
+      sortBy?: 'health' | 'failureRate';
+    },
+  ) => {
+    const search = new URLSearchParams();
+    if (params?.range) search.set('range', String(params.range));
+    if (params?.testSuiteId) search.set('testSuiteId', String(params.testSuiteId));
+    if (params?.branch) search.set('branch', params.branch);
+    if (params?.q) search.set('q', params.q);
+    if (params?.sortBy) search.set('sortBy', params.sortBy);
+    const query = search.toString();
+    return api.get<ApiResponse<AutomationDashboard>>(
+      `/projects/${projectId}/automation-dashboard${query ? `?${query}` : ''}`,
+    );
+  },
 
   getGoogleChatNotifications: (projectId: number) =>
     api.get<ApiResponse<ProjectGoogleChatNotificationConfig>>(`/projects/${projectId}/google-chat-notifications`),

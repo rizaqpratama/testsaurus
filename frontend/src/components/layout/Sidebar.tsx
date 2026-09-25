@@ -184,6 +184,7 @@ function ProjectNav({ project, isSuperAdmin }: {
   const { openModal } = useAppStore();
   const canWriteTestCases = useHasScope(Scope.WRITE_TEST_CASES);
   const isOverview = pathname === `/projects/${project.id}`;
+  const isDashboard = pathname === `/projects/${project.id}/dashboard`;
   const isProjects = pathname === '/projects';
   const isTestCases = pathname.includes('/test-cases');
   const isTestRuns = pathname.includes('/test-runs');
@@ -210,10 +211,9 @@ function ProjectNav({ project, isSuperAdmin }: {
       />
       <NavItem
         href={`/projects/${project.id}/dashboard`}
-        icon={<IconDashboardSoon className="w-4 h-4" />}
+        icon={<IconDashboard className="w-4 h-4" />}
         label="Dashboard"
-        disabled
-        badge="soon"
+        isActive={isDashboard}
       />
 
       <NavSectionLabel label="Test Design" />

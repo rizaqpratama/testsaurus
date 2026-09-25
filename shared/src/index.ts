@@ -395,6 +395,80 @@ export interface AutomationFailureRate {
   message?: string;
 }
 
+export type AutomationDashboardRange = 7 | 30 | 90;
+export type AutomationDashboardHealthState = 'healthy' | 'flaky' | 'failing' | 'unknown';
+export type AutomationDashboardSortBy = 'health' | 'failureRate';
+
+export interface AutomationDashboardCounts {
+  passed: number;
+  failed: number;
+  skipped: number;
+  error: number;
+}
+
+export interface AutomationDashboardExecutionRef {
+  testRunId: number;
+  executionId: number;
+  executionIndex: number;
+  testRunName: string;
+  finishedAt: string;
+}
+
+export interface AutomationDashboardTrendPoint {
+  date: string;
+  errorRate: number | null;
+  executionCount: number;
+}
+
+export type AutomationDashboardLatestStatus = 'passed' | 'failed' | 'error';
+
+export interface AutomationDashboardLatestOutcome {
+  status: AutomationDashboardLatestStatus;
+  finishedAt: string;
+  testRunId: number;
+  executionId: number;
+  executionIndex: number;
+  testRunName: string;
+  errorLog: string | null;
+}
+
+export interface AutomationDashboardHealthRow {
+  testCaseId: number;
+  title: string;
+  tcRefId: string | null;
+  health: AutomationDashboardHealthState;
+  failureRate: number | null;
+  counts: AutomationDashboardCounts;
+  latest: AutomationDashboardLatestOutcome | null;
+  executions: AutomationDashboardExecutionRef[];
+}
+
+export interface AutomationDashboardCatalogCoverage {
+  coveragePercent: number;
+  autoCount: number;
+  manualCount: number;
+  modifiedCount: number;
+}
+
+export interface AutomationDashboard {
+  rangeDays: AutomationDashboardRange;
+  filters: {
+    testSuiteId: number | null;
+    branch: string | null;
+    q: string | null;
+    sortBy: AutomationDashboardSortBy;
+  };
+  errorRate: number | null;
+  counts: AutomationDashboardCounts;
+  lastUpdatedAt: string | null;
+  catalogCoverage: AutomationDashboardCatalogCoverage;
+  trend: AutomationDashboardTrendPoint[];
+  executions: AutomationDashboardExecutionRef[];
+  health: AutomationDashboardHealthRow[];
+  availableSuites: { id: number; name: string }[];
+  availableBranches: string[];
+}
+
 export interface PaginatedResponse<T> {
   data: T[];
   meta: {
