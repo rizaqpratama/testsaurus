@@ -35,7 +35,7 @@ on:
         required: false
         type: string
       testsaurusTestCases:
-        description: Comma-separated test case refIds, e.g. "POC-3,POC-12"
+        description: Comma-separated test case refIds, e.g. "POC-3#1,POC-12"
         required: false
         type: string
 
@@ -71,6 +71,10 @@ jobs:
       - name: Run tests
         # Keep going on failure: a failed test still has to be reported back.
         continue-on-error: true
+        env:
+          # Forward the complete token list so the runner can emit tcRefId="@REF#IDX"
+          # on each JUnit testcase. Strip #IDX only for the pytest marker above.
+          TESTSAURUS_TEST_CASES: ${{ inputs.testsaurusTestCases }}
         run: |
           mkdir -p reports
           pytest ${{ steps.selector.outputs.args }} \
@@ -84,6 +88,8 @@ jobs:
           TESTSAURUS_API_KEY: ${{ secrets.TESTSAURUS_API_KEY }}
         run: |
           test -f reports/junit.xml || { echo "no junit report produced"; exit 1; }
+          (cd reports && zip -r ../reports.zip .)
+          test -f reports.zip || { echo "no reports zip produced"; exit 1; }
           # runId is required BOTH as a query param and a form field: the scope
           # guard runs before multipart parsing, so it can only see the query.
           curl --fail-with-body -sS -X POST \
@@ -95,4 +101,4 @@ jobs:
             -F "githubWorkflowUrl=${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}" \
             -F "branch=${{ github.ref_name }}" \
             -F "commitSha=${{ github.sha }}" \
-            -F "file=@reports/junit.xml;type=text/xml"
+            -F "file=@reports.zip;type=application/zip"

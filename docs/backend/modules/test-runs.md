@@ -76,8 +76,14 @@ class TestRunItem {
   id: number
   testRunId: number
   testRun: TestRun
+  testRunExecutionId: number
+  parentOutlineId: number | null   // null for regular items and structural outline parents
+  outlineIdx: number | null        // canonical Examples-row index for outline children
+  tcRefId: string | null           // REF for regular items; REF#IDX for outline children; null for parents
   testCaseId: number
   testCase: TestCase
+  snapshotTitle: string | null     // resolved child title for outline rows
+  snapshotSteps: unknown           // resolved child Gherkin for outline rows
   executionStatus: 'not_executed' | 'passed' | 'failed' | 'skipped' | 'error' | 'other'
   assignedTo: string | null   // free-text name/email of assignee
   notes: string | null
@@ -92,7 +98,6 @@ class TestRunItem {
 interface StepStatus {
   index: number;        // merged step index (background steps first, then scenario steps)
   status: 'not_executed' | 'passed' | 'failed' | 'skipped' | 'error' | 'other';
-  outlineRow?: number;  // set for Scenario Outline rows
 }
 
 @Entity('test_run_artifacts')
@@ -141,6 +146,7 @@ class TestRunArtifact {
 | `POST` | `/test-run-items/:id/artifacts` | `EXECUTE_TEST_RUNS` | Upload a file attachment |
 | `DELETE` | `/test-run-artifacts/:id` | `EXECUTE_TEST_RUNS` | Delete a file attachment |
 | `POST` | `/test-run-items/:id/jira-comment` | `EXECUTE_TEST_RUNS` | Post test result to Jira |
+| `POST` | `/runs/ingest` | `EXECUTE_TEST_RUNS` | Finalize automated CI results from a reports zip (`file=@reports.zip` or `qaReportsArtifact`) |
 
 Pipeline live reporting accepts `{ tcRefId: "@REF#IDX", executionStatus,
 stepStatuses }`. The optional leading `@` is normalized away, and lookup is
@@ -160,8 +166,24 @@ execution is untriggered, and freezes when dispatch begins.
 1. Validates `dto.testCaseIds` is non-empty — throws `BadRequestException` otherwise.
 2. Fetches all test cases by ID — throws `NotFoundException` for any missing IDs.
 3. Creates `TestRun` with `status: 'not_started'`.
-4. Expands Scenario Outlines into a structural parent plus executable row children. Automated callers may provide `outlineSelections: [{ testCaseId, rowIndexes }]`; omitted outlines include every row.
+4. Expands Scenario Outlines into a structural parent plus executable row children. The legacy
+   `outlineExecutionStatuses` JSON column is retired — each Examples row is now its own child item.
+   Automated callers may provide `outlineSelections: [{ testCaseId, rowIndexes }]`; omitted outlines
+   include every row.
 5. Logs a `created` audit event including `testCaseIds`.
+
+### Scenario Outline item hierarchy
+
+A Scenario Outline expands into:
+
+- **Structural parent** — `parentOutlineId = null`, `tcRefId = null`, holds the source outline
+  snapshot. Not executable; status is derived from its children.
+- **Executable child** — one per selected Examples row: `parentOutlineId` points at the parent,
+  `outlineIdx` is the canonical row index, `tcRefId` is `REF#IDX`, and `snapshotTitle` /
+  `snapshotSteps` hold the resolved child snapshot (a regular `Scenario`, no Examples block).
+
+A regular (non-outline) test case is a single executable item with `tcRefId = REF`.
+`tcRefId` is unique within a test-run execution and is derived from the immutable snapshot ref id.
 
 ### `findOne(id): TestRun`
 
@@ -191,16 +213,38 @@ Triggering a new build snapshots the current configuration into the new executio
 historical execution deliberately dispatches that execution's original snapshot, not today's
 next-execution configuration.
 
-An automated execution draft initially contains every valid Examples row. Its child items are the
-execution membership: removing a child deselects that row, and adding the same `REF#IDX` is
-idempotent. Parent items remain when empty and contribute zero to summaries. Dispatch resolves bare
-`REF` when all rows are selected, otherwise selected `REF#IDX` tokens, then freezes the execution
-membership before calling GitHub.
+An automated execution draft initially contains every valid Examples row as a child item. Its child
+items are the execution membership: removing a child deselects that row, and adding the same
+`REF#IDX` is idempotent. Parent items remain when empty and contribute zero to summaries. Dispatch
+resolves bare `REF` when all rows are selected, otherwise selected `REF#IDX` tokens, then freezes
+the execution membership before calling GitHub.
 
 Project backups include the next-execution configuration and the current execution snapshot. During
 restore, workflow identity is matched to the target project's default suite by workflow file, then by
 name. If it cannot be matched, the run is restored as manual and a warning is returned rather than
 creating an automated run that cannot dispatch.
+
+### `ingestGithubResults` / zip ingest
+
+`POST /runs/ingest` accepts a reports zip via multipart `file=@reports.zip` or a `qaReportsArtifact`
+storage key. The zip must contain JUnit XML with at least one result; a zip with no results is
+rejected. Optional Allure `*-result.json` files are attached to matched items.
+
+For each JUnit result, match order is:
+
+1. `tcRefId` — optional attribute `@REF#IDX` (leading `@` stripped). A valid id selects that child.
+2. `testCaseId` — when `tcRefId` is missing, malformed, foreign, or duplicated. It must identify one
+   leaf, or title must uniquely disambiguate the candidates.
+3. `title` — resolved child title. A title-only fallback must identify exactly one leaf.
+
+A well-formed `tcRefId` whose ref is in the execution but whose index is not a selected child is an
+index mismatch: unmatched, no title fallback, and the expected selected child becomes `skipped`.
+Unmatched results never update an arbitrary child. Selected children with no result become `skipped`;
+unselected rows are absent and have no result item. Parent outline status is derived from child
+statuses after ingest completes.
+
+See [github-workflow.md](../../ci/github-workflow.md) for the full CI contract, `_idx` effective-index
+rules, and the reference workflow example.
 
 ### `updateItem(id, dto): TestRunItem`
 
@@ -250,4 +294,6 @@ Artifacts are stored in S3 with a UUID-based key (set by the controller, prefixe
 
 ## stepStatuses JSON
 
-Step indices are **merged** — background steps come first, then scenario steps. For Scenario Outline test cases, each row of the Examples table maps to a separate `outlineRow` number. The frontend `TestRunDetail` component handles rendering these correctly.
+Step indices are **merged** — background steps come first, then scenario steps. For Scenario Outline
+test cases, each Examples row is a separate child `TestRunItem` with its own `stepStatuses`. The
+frontend `TestRunDetail` component renders parent and child items accordingly.
