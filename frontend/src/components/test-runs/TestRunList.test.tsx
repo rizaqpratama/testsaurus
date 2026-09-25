@@ -15,10 +15,8 @@ function createRun(overrides: Record<string, unknown> = {}) {
     description: 'Smoke and critical path checks',
     status: 'running',
     executionMode: 'automated',
-    testSuiteWorkflowId: null,
+    testSuiteWorkflowId: 7,
     testSuiteWorkflow: null,
-    testSuiteBambooPlanId: null,
-    testSuiteBambooPlan: null,
     scopeFilter: undefined,
     createdAt: '2026-05-16T00:00:00.000Z',
     items: [
@@ -59,27 +57,9 @@ describe('TestRunList', () => {
     expect(onDelete).toHaveBeenCalledWith(55);
   });
 
-  it('uses bamboo badge when bamboo integration fields are present', () => {
-    render(
-      <TestRunList
-        runs={[
-          createRun({
-            testSuiteBambooPlanId: 'PLAN-1',
-            testSuiteWorkflowId: null,
-          }),
-        ]}
-        projectId={7}
-        onDelete={vi.fn()}
-      />,
-    );
-
-    expect(screen.getByText('Bamboo')).toBeTruthy();
-  });
-
   it('hides provider badge for manual runs', () => {
     render(<TestRunList runs={[createRun({ executionMode: 'manual' })]} projectId={7} onDelete={vi.fn()} />);
     expect(screen.queryByText('GitHub')).toBeNull();
-    expect(screen.queryByText('Bamboo')).toBeNull();
   });
 
   it('falls back to raw status for unknown status', () => {
@@ -92,7 +72,7 @@ describe('TestRunList', () => {
     expect(screen.getByText('No test cases')).toBeTruthy();
   });
 
-  it('expands Scenario Outline rows when computing run progress', () => {
+  it('counts flattened Scenario Outline children when computing run progress', () => {
     const twoRowOutline = [
       'Scenario Outline: feed',
       '  Given I feed <food>',
@@ -104,13 +84,15 @@ describe('TestRunList', () => {
     const run = createRun({
       items: [
         {
+          id: 10,
           executionStatus: 'not_executed',
+          parentOutlineId: null,
+          outlineIdx: null,
+          tcRefId: null,
           snapshotSteps: { rawContent: twoRowOutline },
-          outlineExecutionStatuses: [
-            { row: 0, status: 'not_executed' },
-            { row: 1, status: 'not_executed' },
-          ],
         },
+        { id: 11, executionStatus: 'not_executed', parentOutlineId: 10, outlineIdx: 0, tcRefId: 'FEED#0' },
+        { id: 12, executionStatus: 'not_executed', parentOutlineId: 10, outlineIdx: 1, tcRefId: 'FEED#1' },
         { executionStatus: 'passed' },
       ],
     });
@@ -121,7 +103,7 @@ describe('TestRunList', () => {
     expect(screen.getByText('1 passed')).toBeTruthy();
   });
 
-  it('counts each outline row individually when counting executed by status', () => {
+  it('counts each flattened outline child individually by status', () => {
     const twoRowOutline = [
       'Scenario Outline: feed',
       '  Given I feed <food>',
@@ -133,13 +115,15 @@ describe('TestRunList', () => {
     const run = createRun({
       items: [
         {
-          executionStatus: 'in_progress',
+          id: 20,
+          executionStatus: 'completed',
+          parentOutlineId: null,
+          outlineIdx: null,
+          tcRefId: null,
           snapshotSteps: { rawContent: twoRowOutline },
-          outlineExecutionStatuses: [
-            { row: 0, status: 'passed' },
-            { row: 1, status: 'failed' },
-          ],
         },
+        { id: 21, executionStatus: 'passed', parentOutlineId: 20, outlineIdx: 0, tcRefId: 'FEED#0' },
+        { id: 22, executionStatus: 'failed', parentOutlineId: 20, outlineIdx: 1, tcRefId: 'FEED#1' },
         { executionStatus: 'passed' },
       ],
     });

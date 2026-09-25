@@ -70,21 +70,6 @@ paths:
           description: ''
       tags:
         - Users
-  /api/v1/users/me/bamboo-settings:
-    patch:
-      operationId: UsersController_updateBambooSettings
-      parameters: []
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/UpdateBambooSettingsDto'
-      responses:
-        '200':
-          description: ''
-      tags:
-        - Users
   /api/v1/users/me/confluence-settings:
     patch:
       operationId: UsersController_updateConfluenceSettings
@@ -1417,110 +1402,6 @@ paths:
           description: ''
       tags:
         - TestSuites
-  /api/v1/projects/{projectId}/test-suites/{id}/bamboo-plans:
-    get:
-      operationId: TestSuitesController_listBambooPlans
-      parameters:
-        - name: projectId
-          required: true
-          in: path
-          schema:
-            type: number
-        - name: id
-          required: true
-          in: path
-          schema:
-            type: number
-      responses:
-        '200':
-          description: ''
-          content:
-            application/json:
-              schema:
-                type: array
-                items:
-                  $ref: '#/components/schemas/TestSuiteBambooPlan'
-      tags:
-        - TestSuites
-    post:
-      operationId: TestSuitesController_createBambooPlan
-      parameters:
-        - name: projectId
-          required: true
-          in: path
-          schema:
-            type: number
-        - name: id
-          required: true
-          in: path
-          schema:
-            type: number
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/UpsertTestSuiteBambooPlanDto'
-      responses:
-        '201':
-          description: ''
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/TestSuiteBambooPlan'
-      tags:
-        - TestSuites
-  /api/v1/projects/{projectId}/test-suites/{id}/bamboo-plans/{planId}:
-    patch:
-      operationId: TestSuitesController_updateBambooPlan
-      parameters:
-        - name: projectId
-          required: true
-          in: path
-          schema:
-            type: number
-        - name: id
-          required: true
-          in: path
-          schema:
-            type: number
-        - name: planId
-          required: true
-          in: path
-          schema:
-            type: number
-      responses:
-        '200':
-          description: ''
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/TestSuiteBambooPlan'
-      tags:
-        - TestSuites
-    delete:
-      operationId: TestSuitesController_removeBambooPlan
-      parameters:
-        - name: projectId
-          required: true
-          in: path
-          schema:
-            type: number
-        - name: id
-          required: true
-          in: path
-          schema:
-            type: number
-        - name: planId
-          required: true
-          in: path
-          schema:
-            type: number
-      responses:
-        '204':
-          description: ''
-      tags:
-        - TestSuites
   /api/v1/projects/{projectId}/folders:
     get:
       operationId: FoldersController_findTree
@@ -2040,6 +1921,98 @@ paths:
                   type: object
       tags:
         - TestRunArchival
+  /api/v1/projects/{projectId}/google-chat-notifications:
+    get:
+      operationId: ProjectGoogleChatNotificationsController_get
+      parameters:
+        - name: projectId
+          required: true
+          in: path
+          schema:
+            type: number
+      responses:
+        '200':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProjectGoogleChatNotificationConfig'
+      tags:
+        - ProjectGoogleChatNotifications
+    put:
+      operationId: ProjectGoogleChatNotificationsController_upsertWebhook
+      parameters:
+        - name: projectId
+          required: true
+          in: path
+          schema:
+            type: number
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpsertProjectGoogleChatNotificationDto'
+      responses:
+        '200':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProjectGoogleChatNotificationConfig'
+      tags:
+        - ProjectGoogleChatNotifications
+    delete:
+      operationId: ProjectGoogleChatNotificationsController_clearWebhook
+      parameters:
+        - name: projectId
+          required: true
+          in: path
+          schema:
+            type: number
+      responses:
+        '204':
+          description: ''
+      tags:
+        - ProjectGoogleChatNotifications
+  /api/v1/projects/{projectId}/google-chat-notifications/test-runs:
+    put:
+      operationId: ProjectGoogleChatNotificationsController_replaceEnabledTestRuns
+      parameters:
+        - name: projectId
+          required: true
+          in: path
+          schema:
+            type: number
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReplaceProjectGoogleChatNotificationTestRunsDto'
+      responses:
+        '200':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProjectGoogleChatNotificationConfig'
+      tags:
+        - ProjectGoogleChatNotifications
+  /api/v1/projects/{projectId}/google-chat-notifications/test:
+    post:
+      operationId: ProjectGoogleChatNotificationsController_sendTest
+      parameters:
+        - name: projectId
+          required: true
+          in: path
+          schema:
+            type: number
+      responses:
+        '204':
+          description: ''
+      tags:
+        - ProjectGoogleChatNotifications
   /api/v1/projects/{projectId}/test-runs:
     get:
       operationId: TestRunsController_findByProject
@@ -2246,42 +2219,6 @@ paths:
                 $ref: '#/components/schemas/TestRun'
       tags:
         - TestRuns
-  /api/v1/test-runs/{id}/bamboo/run-new:
-    post:
-      operationId: TestRunsController_runNewBambooBuild
-      parameters:
-        - name: id
-          required: true
-          in: path
-          schema:
-            type: number
-      responses:
-        '201':
-          description: ''
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/TestRun'
-      tags:
-        - TestRuns
-  /api/v1/test-runs/{id}/bamboo/rerun:
-    post:
-      operationId: TestRunsController_rerunBambooBuild
-      parameters:
-        - name: id
-          required: true
-          in: path
-          schema:
-            type: number
-      responses:
-        '201':
-          description: ''
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/TestRun'
-      tags:
-        - TestRuns
   /api/v1/test-runs/{id}/sync-snapshots:
     post:
       operationId: TestRunsController_syncSnapshots
@@ -2309,6 +2246,8 @@ paths:
   /api/v1/runs/ingest:
     post:
       operationId: TestRunsController_ingest
+      summary: Ingest automated GitHub test results
+      description: Accepts pipeline results for a routed execution. Transport is a reports zip from qaReportsArtifact or multipart file=@reports.zip (JUnit XML is also accepted for the file upload). JUnit identity uses tcRefId="@REF#IDX". A well-formed row token whose index is not a selected child stays unmatched and does not update a sibling. Selected children with no result become skipped; absent (unselected) children are not created. Requires EXECUTE_TEST_RUNS.
       parameters: []
       requestBody:
         required: true
@@ -2316,32 +2255,25 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/IngestTestRunResultsDto'
-      responses:
-        '201':
-          description: ''
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/TestRun'
-      tags:
-        - TestRuns
-  /api/v1/runs/ingest/bamboo:
-    post:
-      operationId: TestRunsController_ingestBamboo
-      parameters: []
-      requestBody:
-        required: true
-        content:
-          application/json:
+          multipart/form-data:
             schema:
-              $ref: '#/components/schemas/IngestBambooResultsDto'
+              allOf:
+                - $ref: '#/components/schemas/IngestTestRunResultsDto'
+                - type: object
+                  properties:
+                    file:
+                      type: string
+                      format: binary
+                      description: JUnit XML report or reports.zip
       responses:
         '201':
-          description: ''
+          description: Ingest applied to the routed execution
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/TestRun'
+        '400':
+          description: Missing results, invalid report, or ingest is not allowed for this run
       tags:
         - TestRuns
   /api/v1/test-run-items/{id}:
@@ -2960,11 +2892,7 @@ paths:
   /api/v1/ai/llm-model-cards/available-models:
     post:
       operationId: LlmModelCardsCatalogController_listProviderModels
-      description: >-
-        Lists the models the provider itself reports, for the model picker. POST
-        because the body may carry an API key the user has typed but not saved.
-        Credentials resolve as: supplied apiKey, then the key stored on
-        modelCardId, then the server env key for the provider.
+      description: 'Lists the models the provider itself reports, for the model picker. POST because the body may carry an API key the user has typed but not saved. Credentials resolve as: supplied apiKey, then the key stored on modelCardId, then the server env key for the provider.'
       parameters: []
       requestBody:
         required: true
@@ -3732,9 +3660,6 @@ components:
         confluenceToken:
           type: string
           nullable: true
-        bambooToken:
-          type: string
-          nullable: true
         confluenceBaseUrl:
           type: string
           nullable: true
@@ -3773,7 +3698,6 @@ components:
         - jiraToken
         - jiraBaseUrl
         - confluenceToken
-        - bambooToken
         - confluenceBaseUrl
         - confluenceEmail
         - cucumberAccessToken
@@ -3815,12 +3739,6 @@ components:
           type: string
           nullable: true
         jiraBaseUrl:
-          type: string
-          nullable: true
-    UpdateBambooSettingsDto:
-      type: object
-      properties:
-        bambooToken:
           type: string
           nullable: true
     UpdateConfluenceSettingsDto:
@@ -4021,36 +3939,6 @@ components:
         - isDefault
         - createdAt
         - updatedAt
-    TestSuiteBambooPlan:
-      type: object
-      properties:
-        id:
-          type: number
-        suiteId:
-          type: number
-        suite:
-          $ref: '#/components/schemas/TestSuite'
-        name:
-          type: string
-        planKey:
-          type: string
-        isDefault:
-          type: boolean
-        createdAt:
-          format: date-time
-          type: string
-        updatedAt:
-          format: date-time
-          type: string
-      required:
-        - id
-        - suiteId
-        - suite
-        - name
-        - planKey
-        - isDefault
-        - createdAt
-        - updatedAt
     TestSuite:
       type: object
       properties:
@@ -4072,20 +3960,10 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/TestSuiteWorkflow'
-        bambooPlans:
-          type: array
-          items:
-            $ref: '#/components/schemas/TestSuiteBambooPlan'
         position:
           type: number
         isDefault:
           type: boolean
-        bambooPlanUrl:
-          type: string
-          nullable: true
-        bambooBuildUrl:
-          type: string
-          nullable: true
         bitbucketUrl:
           type: string
           nullable: true
@@ -4103,11 +3981,8 @@ components:
         - project
         - folders
         - workflows
-        - bambooPlans
         - position
         - isDefault
-        - bambooPlanUrl
-        - bambooBuildUrl
         - bitbucketUrl
         - createdAt
         - updatedAt
@@ -4545,10 +4420,6 @@ components:
           type: string
         workflowFile:
           type: string
-        bambooPlanUrl:
-          type: string
-        bambooBuildUrl:
-          type: string
         bitbucketUrl:
           type: string
       required:
@@ -4574,10 +4445,6 @@ components:
           type: string
         workflowFile:
           type: string
-        bambooPlanUrl:
-          type: string
-        bambooBuildUrl:
-          type: string
         bitbucketUrl:
           type: string
     UpsertTestSuiteWorkflowDto:
@@ -4596,18 +4463,6 @@ components:
       required:
         - name
         - workflowFile
-    UpsertTestSuiteBambooPlanDto:
-      type: object
-      properties:
-        name:
-          type: string
-        planKey:
-          type: string
-        isDefault:
-          type: boolean
-      required:
-        - name
-        - planKey
     CreateFolderDto:
       type: object
       properties:
@@ -4842,8 +4697,6 @@ components:
           type: number
         testSuiteWorkflowId:
           type: number
-        testSuiteBambooPlanId:
-          type: number
         executionMode:
           type: string
           enum:
@@ -4863,51 +4716,6 @@ components:
       required:
         - name
         - testCaseIds
-    TestRunBambooBuild:
-      type: object
-      properties:
-        id:
-          type: number
-        testRunId:
-          type: number
-        testRun:
-          $ref: '#/components/schemas/TestRun'
-        planKey:
-          type: string
-        buildNumber:
-          type: string
-          nullable: true
-        buildResultKey:
-          type: string
-          nullable: true
-        buildUrl:
-          type: string
-          nullable: true
-        queuedAt:
-          format: date-time
-          type: string
-          nullable: true
-        triggeredByUserId:
-          type: number
-          nullable: true
-        createdAt:
-          format: date-time
-          type: string
-        updatedAt:
-          format: date-time
-          type: string
-      required:
-        - id
-        - testRunId
-        - testRun
-        - planKey
-        - buildNumber
-        - buildResultKey
-        - buildUrl
-        - queuedAt
-        - triggeredByUserId
-        - createdAt
-        - updatedAt
     TestRun:
       type: object
       properties:
@@ -4951,14 +4759,6 @@ components:
           type: object
           allOf:
             - $ref: '#/components/schemas/TestSuiteWorkflow'
-        testSuiteBambooPlanId:
-          type: number
-          nullable: true
-        testSuiteBambooPlan:
-          nullable: true
-          type: object
-          allOf:
-            - $ref: '#/components/schemas/TestSuiteBambooPlan'
         executionMode:
           enum:
             - manual
@@ -5006,11 +4806,6 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/TestRunItem'
-        bambooBuild:
-          nullable: true
-          type: object
-          allOf:
-            - $ref: '#/components/schemas/TestRunBambooBuild'
         createdAt:
           format: date-time
           type: string
@@ -5028,8 +4823,6 @@ components:
         - testSuite
         - testSuiteWorkflowId
         - testSuiteWorkflow
-        - testSuiteBambooPlanId
-        - testSuiteBambooPlan
         - executionMode
         - scope
         - scopeFilter
@@ -5043,7 +4836,6 @@ components:
         - startedAt
         - finishedAt
         - items
-        - bambooBuild
         - createdAt
         - updatedAt
     TestRunSnapshot:
@@ -5055,6 +4847,15 @@ components:
           type: number
         testRun:
           $ref: '#/components/schemas/TestRun'
+        parentOutlineId:
+          type: number
+          nullable: true
+        outlineIdx:
+          type: number
+          nullable: true
+        tcRefId:
+          type: string
+          nullable: true
         testCaseId:
           type: number
           nullable: true
@@ -5063,6 +4864,9 @@ components:
           type: object
           allOf:
             - $ref: '#/components/schemas/TestCase'
+        snapshotRefId:
+          type: string
+          nullable: true
         snapshotTitle:
           type: string
         snapshotSteps:
@@ -5081,6 +4885,7 @@ components:
         - testRun
         - testCaseId
         - testCase
+        - snapshotRefId
         - snapshotTitle
         - snapshotSteps
         - snapshotTags
@@ -5175,11 +4980,6 @@ components:
         stepStatuses:
           type: string
           nullable: true
-        outlineExecutionStatuses:
-          nullable: true
-          type: array
-          items:
-            type: object
         jiraTicketId:
           type: string
           nullable: true
@@ -5217,6 +5017,9 @@ components:
         - id
         - testRunId
         - testRun
+        - parentOutlineId
+        - outlineIdx
+        - tcRefId
         - testCaseId
         - testCase
         - testRunSnapshotId
@@ -5230,7 +5033,6 @@ components:
         - assignedTo
         - notes
         - stepStatuses
-        - outlineExecutionStatuses
         - jiraTicketId
         - jiraCommentId
         - jiraPostedAt
@@ -5265,8 +5067,6 @@ components:
         testSuiteId:
           type: number
         testSuiteWorkflowId:
-          type: number
-        testSuiteBambooPlanId:
           type: number
         executionMode:
           type: string
@@ -5303,10 +5103,18 @@ components:
     IngestTestResultDto:
       type: object
       properties:
+        tcRefId:
+          type: string
+          description: Canonical JUnit row identity. Use @REF#IDX for an outline child, for example @POC-3#0. Testsaurus strips @ before matching selected execution items.
+          example: '@POC-3#0'
         testCaseId:
           type: number
+          description: Fallback test-case id used only when tcRefId is missing, malformed, foreign, or duplicate, and only when it identifies one leaf item.
+          example: 42
         title:
           type: string
+          description: Resolved child title used as a unique-only fallback after tcRefId and testCaseId.
+          example: feed apple
         status:
           type: string
           enum:
@@ -5350,64 +5158,71 @@ components:
           type: string
         qaReportsArtifact:
           type: string
+          description: Storage key of a reports zip. Alternative to uploading multipart file=@reports.zip.
+          example: reports/github-run.zip
       required:
         - runId
-    IngestBambooResultsDto:
+    ProjectGoogleChatNotificationTestRun:
       type: object
       properties:
-        runId:
+        id:
           type: number
-        buildNumber:
-          type: string
-        buildResultKey:
-          type: string
-        buildUrl:
-          type: string
-        commitSha:
+        name:
           type: string
         branch:
           type: string
-        idempotencyKey:
-          type: string
-        results:
-          type: array
-          items:
-            $ref: '#/components/schemas/IngestTestResultDto'
-        unmatchedTitles:
-          type: array
-          items:
-            type: string
-        source:
-          type: string
-        qaReportsArtifact:
+          nullable: true
+        status:
           type: string
       required:
-        - runId
-    OutlineRowExecutionStatusDto:
+        - id
+        - name
+        - status
+    ProjectGoogleChatNotificationConfig:
       type: object
       properties:
-        row:
+        projectId:
           type: number
-          minimum: 0
-          description: 0-based outline Examples row index
-          example: 0
-        status:
-          enum:
-            - not_executed
-            - in_progress
-            - completed
-            - passed
-            - failed
-            - skipped
-            - error
-            - other
+        webhookConfigured:
+          type: boolean
+        webhookSpaceHint:
           type: string
-          description: Execution status for this outline row
-          example: passed
-        name:
+          nullable: true
+        enabledTestRunIds:
+          type: array
+          items:
+            type: number
+        enabledTestRuns:
+          type: array
+          items:
+            $ref: '#/components/schemas/ProjectGoogleChatNotificationTestRun'
+        createdAt:
           type: string
-          description: Sub-scenario title with placeholders substituted from the Examples table (e.g. "feed apple"). Optional — populated by the client when known.
-          example: feed apple
+          format: date-time
+          nullable: true
+        updatedAt:
+          type: string
+          format: date-time
+          nullable: true
+      required:
+        - projectId
+        - webhookConfigured
+        - enabledTestRunIds
+        - enabledTestRuns
+    UpsertProjectGoogleChatNotificationDto:
+      type: object
+      properties:
+        webhookUrl:
+          type: string
+    ReplaceProjectGoogleChatNotificationTestRunsDto:
+      type: object
+      properties:
+        testRunIds:
+          type: array
+          items:
+            type: number
+      required:
+        - testRunIds
     UpdateTestRunItemDto:
       type: object
       properties:
@@ -5422,24 +5237,8 @@ components:
             - error
             - other
           type: string
-          description: 'Overall execution status for this test run item. For Scenario Outline test cases, see `outlineExecutionStatuses` and `applyToAllOutlineRows` to control per-row updates. If omitted, the parent status of a Scenario Outline is auto-computed from its sub-scenarios: `in_progress` when some sub-scenarios have moved past `not_executed`, `completed` when all sub-scenarios are executed and have mixed statuses, or the single shared status when all sub-scenarios agree.'
+          description: Overall execution status. Updating an outline child recalculates its parent; updating an outline parent applies the status to all existing children.
           example: failed
-        applyToAllOutlineRows:
-          type: boolean
-          description: When true and the test case is a Scenario Outline, `executionStatus` is also applied to every Examples row. Set false for per-row / per-step updates so the status only touches the rows that have step entries. Defaults to true when no per-row or per-step payload is present.
-          example: true
-        outlineExecutionStatuses:
-          description: Per-outline-row execution statuses. Use this to update individual Examples rows inside a Scenario Outline without affecting the others.
-          example:
-            - row: 0
-              status: passed
-            - row: 1
-              status: failed
-            - row: 2
-              status: skipped
-          type: array
-          items:
-            $ref: '#/components/schemas/OutlineRowExecutionStatusDto'
         assignedTo:
           type: string
           description: Name or email of the person responsible
@@ -5449,15 +5248,12 @@ components:
           description: Freeform execution notes or failure description
           example: Failed on the login step due to 500 error.
         stepStatuses:
-          description: Per-step execution statuses. Send as a JSON array of objects with `index` (0-based step position), `status`, and optional `outlineRow`.
+          description: Per-step execution statuses for this normal scenario or resolved outline child.
           example:
             - index: 0
               status: passed
             - index: 1
               status: failed
-            - index: 2
-              status: skipped
-              outlineRow: 0
           type: array
           items:
             type: object
@@ -5642,9 +5438,7 @@ components:
           description: A key the user typed but has not saved yet.
         modelCardId:
           type: number
-          description: >-
-            Reuse the encrypted key stored on this card. Ownership is checked
-            server-side, and the card must belong to the same provider.
+          description: Reuse the encrypted key stored on this card. Ownership is checked server-side, and the card must belong to the same provider.
       required:
         - provider
     LlmModelOption:

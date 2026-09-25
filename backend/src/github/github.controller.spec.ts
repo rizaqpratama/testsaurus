@@ -8,7 +8,7 @@ import { UsersService } from '../users/users.service';
 
 describe('GithubController', () => {
   let controller: GithubController;
-  let service: { listRepos: vi.Mock; listWorkflows: vi.Mock };
+  let service: { listRepos: vi.Mock; listWorkflows: vi.Mock; listBranches: vi.Mock };
 
   const mockUser = { id: 1, auth0Sub: 'sub|123' } as User;
   const mockReq = { user: mockUser };
@@ -17,6 +17,7 @@ describe('GithubController', () => {
     service = {
       listRepos: vi.fn(),
       listWorkflows: vi.fn(),
+      listBranches: vi.fn(),
     };
 
     const module: TestingModule = await Test.createTestingModule({
@@ -57,6 +58,18 @@ describe('GithubController', () => {
 
       expect(result).toBe(expected);
       expect(service.listWorkflows).toHaveBeenCalledWith(5, 'repo-a', 1);
+    });
+  });
+
+  describe('listBranches', () => {
+    it('calls service.listBranches with projectId, repoName, and userId', async () => {
+      const expected = [{ name: 'main', commitSha: 'abc123', protected: true }];
+      service.listBranches.mockResolvedValue(expected);
+
+      const result = await controller.listBranches(5, { repoName: 'repo-a' }, mockReq as any);
+
+      expect(result).toBe(expected);
+      expect(service.listBranches).toHaveBeenCalledWith(5, 'repo-a', 1);
     });
   });
 });

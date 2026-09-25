@@ -375,6 +375,38 @@ describe('ProjectScopeGuard', () => {
   });
 
   describe('projectId resolution by entityType', () => {
+    it('resolves TestRun scope from runId before a nested itemId', async () => {
+      reflector.get.mockReturnValue({ scopes: [Scope.WRITE_TEST_RUNS], entityType: 'TestRun' });
+      const findOne = vi.fn().mockResolvedValue({ projectId: 10 });
+      mockDataSource.getRepository.mockReturnValue({ findOne });
+      mockUsersService.getUserProjectRoles.mockResolvedValue([
+        { id: 1, name: 'Member', scopes: [Scope.WRITE_TEST_RUNS] } as any,
+      ]);
+      const ctx = mockContext({
+        [API_KEY_AUTH_FLAG]: true,
+        [API_KEY_REQUEST_KEY]: { scopes: [Scope.WRITE_TEST_RUNS], projectIds: [10] },
+        user: regularUser,
+        params: { runId: '66', executionId: '74', itemId: '2375' },
+      });
+
+      await expect(guard.canActivate(ctx)).resolves.toBe(true);
+      expect(findOne).toHaveBeenCalledWith({ where: { id: 66 }, select: ['projectId'] });
+      expect(mockUsersService.getUserProjectRoles).toHaveBeenCalledWith(regularUser.id, 10);
+    });
+
+    it('resolves TestRun scope from runId when the nested route has no itemId', async () => {
+      reflector.get.mockReturnValue({ scopes: [Scope.WRITE_TEST_RUNS], entityType: 'TestRun' });
+      const findOne = vi.fn().mockResolvedValue({ projectId: 10 });
+      mockDataSource.getRepository.mockReturnValue({ findOne });
+      const ctx = mockContext({
+        user: superAdminUser,
+        params: { runId: '66', executionId: '74' },
+      });
+
+      await expect(guard.canActivate(ctx)).resolves.toBe(true);
+      expect(findOne).toHaveBeenCalledWith({ where: { id: 66 }, select: ['projectId'] });
+    });
+
     it('resolves projectId from TestRunItem via itemId + entityType', async () => {
       reflector.get.mockReturnValue({ scopes: [Scope.EXECUTE_TEST_RUNS], entityType: 'TestRunItem' });
       const ctx = mockContext({ user: regularUser, params: { runId: '26', itemId: '118' } });
@@ -455,7 +487,7 @@ describe('ProjectScopeGuard', () => {
     });
   });
 
-  // The CI-ingest routes (POST /runs/ingest, /runs/ingest/bamboo) carry the run id in the
+  // The CI-ingest route (POST /runs/ingest) carries the run id in the
   // body (JSON) or the query string (multipart, whose body multer parses after guards run).
   describe('projectId resolution from runId fallback (ingest routes)', () => {
     const ingestMeta = { scopes: [Scope.EXECUTE_TEST_RUNS], entityType: 'TestRun' };

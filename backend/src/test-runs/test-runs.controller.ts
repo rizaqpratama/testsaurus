@@ -4,6 +4,7 @@ import {
   Post,
   Patch,
   Delete,
+  Put,
   Body,
   Param,
   ParseIntPipe,
@@ -23,34 +24,56 @@ import { extname } from 'path';
 import { v4 as uuidv4 } from 'uuid';
 import { Response } from 'express';
 import { TestRunsService } from './test-runs.service';
+import { GithubDispatchScheduleService } from './github-dispatch-schedule.service';
+import {
+  UpdateGithubDispatchScheduleDto,
+  UpsertGithubDispatchScheduleDto,
+} from './dto/github-dispatch-schedule.dto';
 import { StorageService } from '../storage/storage.service';
 import { CreateTestRunDto } from './dto/create-test-run.dto';
 import { UpdateTestRunDto } from './dto/update-test-run.dto';
 import { UpdateTestRunItemDto } from './dto/update-test-run-item.dto';
+import { UpdateTestRunItemByTcRefIdDto } from './dto/update-test-run-item-by-tc-ref-id.dto';
+import { UpdateTestRunAutomationConfigurationDto } from './dto/update-test-run-automation-configuration.dto';
+import { ListTestRunConfigurationBranchesDto } from './dto/list-test-run-configuration-branches.dto';
 import { AddTestRunItemsDto } from './dto/add-test-run-items.dto';
+import { AddOutlineExecutionItemDto } from './dto/add-outline-execution-item.dto';
 import { PostJiraCommentDto } from './dto/post-jira-comment.dto';
 import { IngestTestRunResultsDto } from './dto/ingest-test-run-results.dto';
-import { IngestBambooResultsDto } from './dto/ingest-bamboo-results.dto';
 import { QueryTestRunDto } from './dto/query-test-run.dto';
 import { SyncTestRunSnapshotsDto } from './dto/sync-test-run-snapshots.dto';
 import { TriggerExecutionDto } from './dto/trigger-execution.dto';
 import { ListTestRunExecutionsQueryDto } from './dto/list-test-run-executions.dto';
 import { RequireScope } from '../common/decorators/require-scope.decorator';
 import { Scope } from '../common/scopes';
-import { SuperAdminGuard } from '../common/guards/super-admin.guard';
 import {
-  artifactFileFilter,
-  isInlineSafeExtension,
-  resolveSafeContentType,
-  safeDownloadFilename,
-} from './artifact-upload-policy';
+  assertAllowedArtifactUpload,
+  contentDispositionHeader,
+  resolveServedFile,
+  MAX_ARTIFACT_UPLOAD_BYTES,
+  MAX_INGEST_UPLOAD_BYTES,
+} from './artifact-file-types';
+import { SuperAdminGuard } from '../common/guards/super-admin.guard';
 import { User } from '../users/user.entity';
+import {
+  ApiBadRequestResponse,
+  ApiConsumes,
+  ApiCreatedResponse,
+  ApiOperation,
+} from '@nestjs/swagger';
+import { API_KEY_AUTH_FLAG } from '../common/guards/api-key.guard';
+
+type AuthenticatedRequest = {
+  user?: User;
+  [API_KEY_AUTH_FLAG]?: boolean;
+};
 
 @Controller()
 export class TestRunsController {
   constructor(
     private readonly service: TestRunsService,
     private readonly storage: StorageService,
+    private readonly githubDispatchScheduleService: GithubDispatchScheduleService,
   ) {}
 
   @Get('projects/:projectId/test-runs')
@@ -112,6 +135,35 @@ export class TestRunsController {
     return this.service.startNewExecution(id, { id: req.user?.id ?? null, sub: req.user?.auth0Sub ?? null });
   }
 
+  @Post('test-runs/:runId/executions/:executionId/outline-items')
+  @RequireScope(Scope.WRITE_TEST_RUNS, 'TestRun')
+  addOutlineExecutionItem(
+    @Param('runId', ParseIntPipe) runId: number,
+    @Param('executionId', ParseIntPipe) executionId: number,
+    @Body() dto: AddOutlineExecutionItemDto,
+    @Req() req: { user?: User },
+  ) {
+    return this.service.addOutlineExecutionItem(runId, executionId, dto.rowRef, {
+      id: req.user?.id ?? null,
+      sub: req.user?.auth0Sub ?? null,
+    });
+  }
+
+  @Delete('test-runs/:runId/executions/:executionId/outline-items/:itemId')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @RequireScope(Scope.WRITE_TEST_RUNS, 'TestRun')
+  removeOutlineExecutionItem(
+    @Param('runId', ParseIntPipe) runId: number,
+    @Param('executionId', ParseIntPipe) executionId: number,
+    @Param('itemId', ParseIntPipe) itemId: number,
+    @Req() req: { user?: User },
+  ) {
+    return this.service.removeOutlineExecutionItem(runId, executionId, itemId, {
+      id: req.user?.id ?? null,
+      sub: req.user?.auth0Sub ?? null,
+    });
+  }
+
   @Get('test-runs/:id/test-case-list')
   @RequireScope(Scope.READ_TEST_RUNS, 'TestRun')
   findTestCaseList(@Param('id', ParseIntPipe) id: number) {
@@ -128,11 +180,96 @@ export class TestRunsController {
     return this.service.update(id, dto, { id: req.user?.id ?? null, sub: req.user?.auth0Sub ?? null });
   }
 
+  @Get('test-runs/:id/automation-configuration')
+  @RequireScope(Scope.READ_TEST_RUNS, 'TestRun')
+  getAutomationConfiguration(@Param('id', ParseIntPipe) id: number) {
+    return this.service.getAutomationConfiguration(id);
+  }
+
+  @Get('test-runs/:id/automation-configuration/branches')
+  @RequireScope(Scope.READ_TEST_RUNS, 'TestRun')
+  listAutomationConfigurationBranches(
+    @Param('id', ParseIntPipe) id: number,
+    @Query() query: ListTestRunConfigurationBranchesDto,
+    @Req() req: { user?: User },
+  ) {
+    return this.service.listAutomationConfigurationBranches(id, query.workflowId, req.user?.id ?? null);
+  }
+
+  @Patch('test-runs/:id/automation-configuration')
+  @RequireScope(Scope.WRITE_TEST_RUNS, 'TestRun')
+  updateAutomationConfiguration(
+    @Param('id', ParseIntPipe) id: number,
+    @Body() dto: UpdateTestRunAutomationConfigurationDto,
+    @Req() req: { user?: User },
+  ) {
+    return this.service.updateAutomationConfiguration(
+      id,
+      dto,
+      { id: req.user?.id ?? null, sub: req.user?.auth0Sub ?? null },
+    );
+  }
+
   @Delete('test-runs/:id')
   @HttpCode(HttpStatus.NO_CONTENT)
   @RequireScope(Scope.DELETE_TEST_RUNS, 'TestRun')
-  remove(@Param('id', ParseIntPipe) id: number, @Req() req: { user?: User }) {
+  async remove(@Param('id', ParseIntPipe) id: number, @Req() req: { user?: User }) {
+    const run = await this.service.findOne(id);
+    await this.githubDispatchScheduleService.removeForTestRun(id, run.projectId);
     return this.service.remove(id, { id: req.user?.id ?? null, sub: req.user?.auth0Sub ?? null });
+  }
+
+  @Get('test-runs/:id/github/schedule')
+  @RequireScope(Scope.READ_TEST_RUNS, 'TestRun')
+  getGithubDispatchSchedule(@Param('id', ParseIntPipe) id: number) {
+    return this.githubDispatchScheduleService.get(id);
+  }
+
+  @Put('test-runs/:id/github/schedule')
+  @RequireScope(Scope.WRITE_TEST_RUNS, 'TestRun')
+  upsertGithubDispatchSchedule(
+    @Param('id', ParseIntPipe) id: number,
+    @Body() dto: UpsertGithubDispatchScheduleDto,
+    @Req() req: { user?: User },
+  ) {
+    const actorUserId = req.user?.id;
+    if (!actorUserId) {
+      throw new BadRequestException('Authenticated user is required');
+    }
+    return this.githubDispatchScheduleService.upsert(id, actorUserId, dto);
+  }
+
+  @Patch('test-runs/:id/github/schedule')
+  @RequireScope(Scope.WRITE_TEST_RUNS, 'TestRun')
+  updateGithubDispatchSchedule(
+    @Param('id', ParseIntPipe) id: number,
+    @Body() dto: UpdateGithubDispatchScheduleDto,
+    @Req() req: { user?: User },
+  ) {
+    const actorUserId = req.user?.id;
+    if (!actorUserId) {
+      throw new BadRequestException('Authenticated user is required');
+    }
+    return this.githubDispatchScheduleService.update(id, actorUserId, dto);
+  }
+
+  @Delete('test-runs/:id/github/schedule')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @RequireScope(Scope.WRITE_TEST_RUNS, 'TestRun')
+  deleteGithubDispatchSchedule(@Param('id', ParseIntPipe) id: number) {
+    return this.githubDispatchScheduleService.remove(id);
+  }
+
+  @Post('test-runs/:id/github/schedule/trigger')
+  @RequireScope(Scope.WRITE_TEST_RUNS, 'TestRun')
+  triggerGithubDispatchSchedule(@Param('id', ParseIntPipe) id: number) {
+    return this.githubDispatchScheduleService.trigger(id);
+  }
+
+  @Get('test-runs/:id/github/schedule/executions')
+  @RequireScope(Scope.READ_TEST_RUNS, 'TestRun')
+  listGithubDispatchScheduleExecutions(@Param('id', ParseIntPipe) id: number) {
+    return this.githubDispatchScheduleService.executions(id);
   }
 
   @Post('test-runs/:id/github/dispatch')
@@ -158,26 +295,6 @@ export class TestRunsController {
     );
   }
 
-  @Post('test-runs/:id/bamboo/run-new')
-  @RequireScope(Scope.WRITE_TEST_RUNS, 'TestRun')
-  runNewBambooBuild(@Param('id', ParseIntPipe) id: number, @Req() req: { user?: User }) {
-    return this.service.runNewBambooBuild(id, { id: req.user?.id ?? null, sub: req.user?.auth0Sub ?? null });
-  }
-
-  @Post('test-runs/:id/bamboo/rerun')
-  @RequireScope(Scope.WRITE_TEST_RUNS, 'TestRun')
-  rerunBambooBuild(
-    @Param('id', ParseIntPipe) id: number,
-    @Req() req: { user?: User },
-    @Body() dto?: TriggerExecutionDto,
-  ) {
-    return this.service.rerunBambooBuild(
-      id,
-      { id: req.user?.id ?? null, sub: req.user?.auth0Sub ?? null },
-      dto?.executionId,
-    );
-  }
-
   @Post('test-runs/:id/sync-snapshots')
   @RequireScope(Scope.WRITE_TEST_RUNS, 'TestRun')
   syncSnapshots(
@@ -195,7 +312,16 @@ export class TestRunsController {
 
   @Post('runs/ingest')
   @RequireScope(Scope.EXECUTE_TEST_RUNS, 'TestRun')
-  @UseInterceptors(FileInterceptor('file', { storage: memoryStorage() }))
+  @ApiOperation({
+    summary: 'Ingest automated GitHub test results',
+    description: `Accepts pipeline results for a routed execution. Transport is a reports zip from qaReportsArtifact or multipart file=@reports.zip (JUnit XML is also accepted for the file upload). JUnit identity uses tcRefId="@REF#IDX". A well-formed row token whose index is not a selected child stays unmatched and does not update a sibling. Selected children with no result become skipped; absent (unselected) children are not created. Requires EXECUTE_TEST_RUNS.`,
+  })
+  @ApiConsumes('application/json', 'multipart/form-data')
+  @ApiCreatedResponse({ description: 'Ingest applied to the routed execution' })
+  @ApiBadRequestResponse({ description: 'Missing results, invalid report, or ingest is not allowed for this run' })
+  @UseInterceptors(
+    FileInterceptor('file', { storage: memoryStorage(), limits: { fileSize: MAX_INGEST_UPLOAD_BYTES, files: 1 } }),
+  )
   ingest(
     @Body() dto: IngestTestRunResultsDto,
     @UploadedFile() file: Express.Multer.File | undefined,
@@ -210,31 +336,19 @@ export class TestRunsController {
       : this.service.ingestGithubResults(dto, idempotencyKey);
   }
 
-  @Post('runs/ingest/bamboo')
-  @RequireScope(Scope.EXECUTE_TEST_RUNS, 'TestRun')
-  @UseInterceptors(FileInterceptor('file', { storage: memoryStorage() }))
-  ingestBamboo(
-    @Body() dto: IngestBambooResultsDto,
-    @UploadedFile() file: Express.Multer.File | undefined,
-    @Req() req: { headers: Record<string, string | undefined> },
-  ) {
-    const idempotencyKey = req.headers['x-idempotency-key'];
-    if (dto.qaReportsArtifact) {
-      return this.service.ingestBambooQaArtifact(dto, idempotencyKey);
-    }
-    return file
-      ? this.service.ingestBambooJunitFile(dto, file, idempotencyKey)
-      : this.service.ingestBambooResults(dto, idempotencyKey);
-  }
-
   @Patch('test-run-items/:id')
   @RequireScope(Scope.EXECUTE_TEST_RUNS, 'TestRunItem')
   updateItem(
     @Param('id', ParseIntPipe) id: number,
     @Body() dto: UpdateTestRunItemDto,
-    @Req() req: { user?: User },
+    @Req() req: AuthenticatedRequest,
   ) {
-    return this.service.updateItem(id, dto, { id: req.user?.id ?? null, sub: req.user?.auth0Sub ?? null });
+    return this.service.updateItem(
+      id,
+      dto,
+      { id: req.user?.id ?? null, sub: req.user?.auth0Sub ?? null },
+      { isApiKey: req[API_KEY_AUTH_FLAG] === true },
+    );
   }
 
   @Patch('runs/:runId/items/:itemId')
@@ -243,12 +357,37 @@ export class TestRunsController {
     @Param('runId', ParseIntPipe) runId: number,
     @Param('itemId', ParseIntPipe) itemId: number,
     @Body() dto: UpdateTestRunItemDto,
-    @Req() req: { user?: User },
+    @Req() req: AuthenticatedRequest,
   ) {
-    return this.service.updateItemInRun(runId, itemId, dto, {
-      id: req.user?.id ?? null,
-      sub: req.user?.auth0Sub ?? null,
-    });
+    return this.service.updateItemInRun(
+      runId,
+      itemId,
+      dto,
+      {
+        id: req.user?.id ?? null,
+        sub: req.user?.auth0Sub ?? null,
+      },
+      { isApiKey: req[API_KEY_AUTH_FLAG] === true },
+    );
+  }
+
+  @Patch('test-runs/:runId/executions/:executionId/items/by-tc-ref-id')
+  @RequireScope(Scope.EXECUTE_TEST_RUNS, 'TestRun')
+  updateItemByTcRefId(
+    @Param('runId', ParseIntPipe) runId: number,
+    @Param('executionId', ParseIntPipe) executionId: number,
+    @Body() dto: UpdateTestRunItemByTcRefIdDto,
+    @Req() req: AuthenticatedRequest,
+  ) {
+    const { tcRefId, ...update } = dto;
+    return this.service.updateItemByTcRefId(
+      runId,
+      executionId,
+      tcRefId,
+      update,
+      { id: req.user?.id ?? null, sub: req.user?.auth0Sub ?? null },
+      { isApiKey: req[API_KEY_AUTH_FLAG] === true },
+    );
   }
 
   @Post('test-runs/:id/items')
@@ -277,15 +416,19 @@ export class TestRunsController {
   }
 
   @Post('test-run-items/:id/artifacts')
-  @UseInterceptors(FileInterceptor('file', { storage: memoryStorage(), fileFilter: artifactFileFilter }))
+  @UseInterceptors(
+    FileInterceptor('file', { storage: memoryStorage(), limits: { fileSize: MAX_ARTIFACT_UPLOAD_BYTES, files: 1 } }),
+  )
   @RequireScope(Scope.EXECUTE_TEST_RUNS, 'TestRunItem')
   uploadArtifact(
     @Param('id', ParseIntPipe) id: number,
     @UploadedFile() file: Express.Multer.File,
     @Body('stepIndex') stepIndex?: string,
   ) {
-    if (!file) throw new BadRequestException('No file was uploaded, or the file type is not allowed.');
-    const key = `${uuidv4()}${extname(file.originalname)}`;
+    assertAllowedArtifactUpload(file);
+    // The extension is validated above, so it is safe to carry into the key —
+    // and the serve route reads the served content type back out of it.
+    const key = `${uuidv4()}${extname(file.originalname).toLowerCase()}`;
     return this.service.uploadArtifact(id, file, key, stepIndex != null ? Number(stepIndex) : null);
   }
 
@@ -322,10 +465,20 @@ export class TestRunsController {
   async serveFile(@Param('key') key: string | string[], @Res() res: Response) {
     const objectKey = Array.isArray(key) ? key.join('/') : key;
     const { body, contentLength } = await this.storage.getObjectStream(objectKey);
-    res.setHeader('Content-Type', resolveSafeContentType(objectKey));
+
+    // Content-Type comes from the stored key's extension, never from the
+    // Content-Type the uploader declared — that header is attacker-controlled
+    // and echoing it back would let an attachment execute as a page on this
+    // origin. Anything unrecognised is served as an opaque download.
+    const { contentType, inline } = resolveServedFile(objectKey);
+    const downloadName = await this.service.resolveArtifactDownloadName(objectKey);
+
+    res.setHeader('Content-Type', contentType);
+    res.setHeader('Content-Disposition', contentDispositionHeader(inline, downloadName));
+    // Stops browsers from second-guessing the type we just pinned down.
     res.setHeader('X-Content-Type-Options', 'nosniff');
-    const disposition = isInlineSafeExtension(objectKey) ? 'inline' : 'attachment';
-    res.setHeader('Content-Disposition', `${disposition}; filename="${safeDownloadFilename(objectKey)}"`);
+    // Backstop: if anything ever renders here, it can load nothing and run nothing.
+    res.setHeader('Content-Security-Policy', "default-src 'none'; sandbox");
     if (contentLength) res.setHeader('Content-Length', contentLength);
     res.setHeader('Cache-Control', 'private, max-age=3600');
     body.pipe(res);

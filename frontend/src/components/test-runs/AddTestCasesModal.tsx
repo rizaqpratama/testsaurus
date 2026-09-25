@@ -3,7 +3,7 @@
 import { useEffect, useState, useMemo } from 'react';
 import type { Folder, TestCase, TestRun, TestSuite } from '@/types';
 import { foldersApi } from '@/lib/api/folders';
-import { testCasesApi } from '@/lib/api/test-cases';
+import { listAllByProject } from '@/lib/api/test-cases';
 import { testSuitesApi } from '@/lib/api/test-suites';
 import Spinner from '@/components/ui/Spinner';
 import Button from '@/components/ui/Button';
@@ -46,6 +46,11 @@ export default function AddTestCasesModal({ open, onClose, run, onAdd }: AddTest
   const [loadingInitial, setLoadingInitial] = useState(false);
   const [loadingFolders, setLoadingFolders] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [testCaseLoadStatus, setTestCaseLoadStatus] = useState({
+    loaded: 0,
+    total: 0,
+    complete: true,
+  });
 
   const existingTestCaseIds = useMemo(
     () => run.items.map((i) => i.testCaseId),
@@ -66,15 +71,21 @@ export default function AddTestCasesModal({ open, onClose, run, onAdd }: AddTest
 
     Promise.all([
       suitesFetch,
-      testCasesApi.listByProject(run.projectId, { limit: 1000 }),
+      listAllByProject(run.projectId, { isEmbedded: false }),
     ])
       .then(([suitesData, tcRes]) => {
         setSuites(suitesData);
-        setAllTestCases(tcRes.data.filter((tc) => !tc.isEmbedded));
+        setAllTestCases(tcRes.data);
+        setTestCaseLoadStatus({
+          loaded: tcRes.data.length,
+          total: tcRes.total,
+          complete: tcRes.complete,
+        });
       })
       .catch(() => {
         setSuites([]);
         setAllTestCases([]);
+        setTestCaseLoadStatus({ loaded: 0, total: 0, complete: false });
       })
       .finally(() => setLoadingInitial(false));
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -124,9 +135,9 @@ export default function AddTestCasesModal({ open, onClose, run, onAdd }: AddTest
 
   return (
     <Dialog open={open} onOpenChange={(isOpen) => { if (!isOpen) onClose(); }}>
-      <DialogContent className="sm:max-w-4xl max-h-[90vh] overflow-y-auto" aria-labelledby="add-test-cases-title">
+      <DialogContent className="sm:max-w-4xl max-h-[90vh] overflow-y-auto">
         <DialogHeader>
-          <DialogTitle id="add-test-cases-title">Add test cases to run</DialogTitle>
+          <DialogTitle>Add test cases to run</DialogTitle>
         </DialogHeader>
 
         {/* ── Suite selector (only for runs not locked to a suite) ── */}
@@ -167,6 +178,10 @@ export default function AddTestCasesModal({ open, onClose, run, onAdd }: AddTest
               selected={selected}
               excludedIds={existingTestCaseIds}
               onChange={setSelected}
+              loadStatus={{
+                loading: loadingInitial,
+                ...testCaseLoadStatus,
+              }}
             />
           </div>
         )}

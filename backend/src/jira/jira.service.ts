@@ -405,7 +405,7 @@ export class JiraService {
     const steps: StepWithTable[] = tc?.content ? this.parseStepsWithTables(tc.content) : [];
 
     // Parse stored stepStatuses JSON
-    let stepStatuses: Array<{ index: number; status: string; outlineRow?: number }> = [];
+    let stepStatuses: Array<{ index: number; status: string }> = [];
     if (item.stepStatuses) {
       try { stepStatuses = JSON.parse(item.stepStatuses); } catch { /* ignore */ }
     }
@@ -437,7 +437,7 @@ export class JiraService {
       });
 
       const listItems = steps.map((step, i) => {
-        const stepStatus = stepStatuses.find((s) => s.index === i && s.outlineRow === undefined);
+        const stepStatus = stepStatuses.find((s) => s.index === i);
         const stepSt = stepStatus?.status ?? 'not_executed';
         const icon = statusIconMap[stepSt] ?? '○';
         const color = statusColorMap[stepSt] ?? '#6b778c';

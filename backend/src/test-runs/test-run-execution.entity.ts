@@ -12,7 +12,6 @@ import {
 } from 'typeorm';
 import { TestRun } from './test-run.entity';
 import { TestRunItem } from './test-run-item.entity';
-import { TestRunBambooBuild } from './test-run-bamboo-build.entity';
 import { TestRunStatus, TestRunExecutionTrigger } from '@testsaurus/shared';
 
 @Entity('test_run_executions')
@@ -44,6 +43,25 @@ export class TestRunExecution {
   @Column({ nullable: true })
   commit: string | null;
 
+  @Column({ nullable: true, type: 'int' })
+  configurationVersion: number | null;
+
+  @Column({ nullable: true, type: 'int' })
+  @Index()
+  testSuiteWorkflowId: number | null;
+
+  @Column({ nullable: true })
+  workflowName: string | null;
+
+  @Column({ nullable: true })
+  githubRepoOwner: string | null;
+
+  @Column({ nullable: true })
+  githubRepoName: string | null;
+
+  @Column({ nullable: true })
+  githubWorkflowFile: string | null;
+
   @Column({ nullable: true })
   githubRunId: string | null;
 
@@ -67,9 +85,6 @@ export class TestRunExecution {
 
   @Column({ type: 'timestamp', nullable: true })
   finishedAt: Date | null;
-
-  @OneToOne(() => TestRunBambooBuild, (build) => build.execution, { nullable: true })
-  bambooBuild: TestRunBambooBuild | null;
 
   @OneToMany(() => TestRunItem, (item) => item.execution)
   items: TestRunItem[];

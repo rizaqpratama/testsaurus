@@ -149,6 +149,14 @@ export class ProjectScopeGuard implements CanActivate {
       return f?.projectId ?? null;
     }
 
+    // Nested test-run routes use `:runId` alongside identifiers such as
+    // `:executionId` and `:itemId`. When the required scope is for TestRun,
+    // resolve the owning project from the run itself; treating itemId as a
+    // TestRun id makes API-key authorization fail before the handler runs.
+    if (params.runId && meta.entityType === 'TestRun') {
+      return this.resolveByEntityType(Number(params.runId), meta.entityType);
+    }
+
     const entityId = params.id ?? params.testCaseId ?? params.itemId;
     if (entityId) {
       if (meta.entityType) {

@@ -9,7 +9,14 @@ import type {
   StepStatus,
   ApiResponse,
   PaginatedResponse,
-  OutlineRowExecutionStatus,
+  TestRunAutomationConfiguration,
+  TestCaseSelection,
+  UpdateTestRunAutomationConfigurationPayload,
+  BranchSummary,
+  GithubDispatchSchedule,
+  GithubDispatchScheduleExecution,
+  UpsertGithubDispatchSchedulePayload,
+  UpdateGithubDispatchSchedulePayload,
 } from '@/types';
 
 export interface TestRunFilters {
@@ -46,9 +53,9 @@ export const testRunsApi = {
       name: string;
       description?: string;
       testCaseIds: number[];
+      outlineSelections?: TestCaseSelection[];
       testSuiteId?: number;
       testSuiteWorkflowId?: number;
-      testSuiteBambooPlanId?: number;
       executionMode?: 'manual' | 'automated';
       scope?: 'full' | 'subset';
       scopeFilter?: Record<string, unknown>;
@@ -59,8 +66,19 @@ export const testRunsApi = {
 
   update: (
     id: number,
-    data: { name?: string; description?: string; status?: TestRunStatus },
+    data: { name?: string; description?: string | null; status?: TestRunStatus },
   ) => api.patch<ApiResponse<TestRun>>(`/test-runs/${id}`, data),
+
+  getAutomationConfiguration: (id: number) =>
+    api.get<ApiResponse<TestRunAutomationConfiguration>>(`/test-runs/${id}/automation-configuration`),
+
+  updateAutomationConfiguration: (id: number, data: UpdateTestRunAutomationConfigurationPayload) =>
+    api.patch<ApiResponse<TestRunAutomationConfiguration>>(`/test-runs/${id}/automation-configuration`, data),
+
+  listAutomationConfigurationBranches: (id: number, workflowId: number) =>
+    api.get<ApiResponse<BranchSummary[]>>(
+      `/test-runs/${id}/automation-configuration/branches?workflowId=${encodeURIComponent(workflowId)}`,
+    ),
 
   remove: (id: number) => api.delete<void>(`/test-runs/${id}`),
 
@@ -70,9 +88,24 @@ export const testRunsApi = {
   // Re-dispatches the targeted execution in place (default: current).
   rerunGithub: (id: number, executionId?: number) =>
     api.post<ApiResponse<TestRun>>(`/test-runs/${id}/github/rerun`, executionId ? { executionId } : {}),
-  runNewBambooBuild: (id: number) => api.post<ApiResponse<TestRun>>(`/test-runs/${id}/bamboo/run-new`, {}),
-  rerunBambooBuild: (id: number, executionId?: number) =>
-    api.post<ApiResponse<TestRun>>(`/test-runs/${id}/bamboo/rerun`, executionId ? { executionId } : {}),
+
+  getGithubDispatchSchedule: (id: number) =>
+    api.get<ApiResponse<GithubDispatchSchedule>>(`/test-runs/${id}/github/schedule`),
+
+  upsertGithubDispatchSchedule: (id: number, data: UpsertGithubDispatchSchedulePayload) =>
+    api.put<ApiResponse<GithubDispatchSchedule>>(`/test-runs/${id}/github/schedule`, data),
+
+  updateGithubDispatchSchedule: (id: number, data: UpdateGithubDispatchSchedulePayload) =>
+    api.patch<ApiResponse<GithubDispatchSchedule>>(`/test-runs/${id}/github/schedule`, data),
+
+  deleteGithubDispatchSchedule: (id: number) =>
+    api.delete<void>(`/test-runs/${id}/github/schedule`),
+
+  triggerGithubDispatchSchedule: (id: number) =>
+    api.post<ApiResponse<GithubDispatchScheduleExecution>>(`/test-runs/${id}/github/schedule/trigger`, {}),
+
+  listGithubDispatchScheduleExecutions: (id: number) =>
+    api.get<ApiResponse<GithubDispatchScheduleExecution[]>>(`/test-runs/${id}/github/schedule/executions`),
 
   startExecution: (id: number) =>
     api.post<ApiResponse<TestRun>>(`/test-runs/${id}/executions`, {}),
@@ -98,8 +131,6 @@ export const testRunsApi = {
       assignedTo?: string;
       notes?: string;
       stepStatuses?: StepStatus[];
-      outlineExecutionStatuses?: OutlineRowExecutionStatus[];
-      applyToAllOutlineRows?: boolean;
     },
   ) =>
     api.patch<
@@ -136,6 +167,15 @@ export const testRunsApi = {
       `/test-runs/${id}/items`,
       executionId ? { testCaseIds, executionId } : { testCaseIds },
     ),
+
+  addOutlineExecutionItem: (runId: number, executionId: number, rowRef: string) =>
+    api.post<{ data: { itemId: number } }>(
+      `/test-runs/${runId}/executions/${executionId}/outline-items`,
+      { rowRef },
+    ),
+
+  removeOutlineExecutionItem: (runId: number, executionId: number, itemId: number) =>
+    api.delete<void>(`/test-runs/${runId}/executions/${executionId}/outline-items/${itemId}`),
 
   removeItem: (itemId: number) => api.delete<void>(`/test-run-items/${itemId}`),
 

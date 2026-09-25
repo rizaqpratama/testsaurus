@@ -171,6 +171,29 @@ describe('TestCaseDetail', () => {
     expect(editLink).toBeTruthy();
   });
 
+  it('numbers expanded Scenario Outline rows from zero to match tcRefId suffixes', () => {
+    const outlineTestCase = {
+      ...mockTestCase,
+      refId: 'TC-OUTLINE',
+      content: `Feature: User Login
+
+Scenario Outline: Login as <role>
+  Given I log in as <role>
+  Then I see the <page> page
+
+  Examples:
+    | role  | page      |
+    | admin | dashboard |
+    | user  | home      |`,
+    };
+
+    render(<TestCaseDetail testCase={outlineTestCase} projectId={1} />);
+
+    expect(screen.getByText('#0')).toBeTruthy();
+    expect(screen.getByText('#1')).toBeTruthy();
+    expect(screen.queryByText('#2')).toBeNull();
+  });
+
   describe('split view mode', () => {
     it('hides Edit and the flat actions behind a kebab menu', () => {
       render(<TestCaseDetail testCase={mockTestCase} projectId={1} inSplitView />);

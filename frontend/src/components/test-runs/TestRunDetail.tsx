@@ -9,35 +9,40 @@ import {
   AlertTriangle,
   MoreHorizontal,
 } from 'lucide-react';
-import type { TestRun, TestRunItem, TestRunArtifact, TestRunExecution, ExecutionStatus, TestRunStatus, StepStatus, StepExecutionStatus, Folder, SnapshotStep } from '@/types';
+import type { TestRun, TestRunItem, TestRunArtifact, TestRunExecution, ExecutionStatus, TestRunStatus, StepStatus, StepExecutionStatus, Folder, SnapshotStep, GithubDispatchScheduleExecution } from '@/types';
+import { TEST_RUN_ATTACHMENT_EXTENSIONS, MAX_TEST_RUN_ATTACHMENT_BYTES, formatGithubDispatchScheduleLastFire } from '@testsaurus/shared';
 import { testRunsApi } from '@/lib/api/test-runs';
 import { testCasesApi } from '@/lib/api/test-cases';
 import { usersApi } from '@/lib/api/users';
-import { ApiError } from '@/lib/api/client';
-import { ARTIFACT_ACCEPT_ATTR, validateArtifactFile } from '@/lib/artifact-upload';
 import type { ProjectMember } from '@/lib/api/users';
-import { parseSteps, parseStepsWithTables, colorizeStep, compileScenarioOutline, expandEmbeddedCalls, summarizeItemsExpanded, itemStatusSet } from '@/lib/gherkin';
+import { parseSteps, parseStepsWithTables, colorizeStep, expandEmbeddedCalls, summarizeItemsExpanded, deriveOutlineParentStatus, extractSnapshotContent } from '@/lib/gherkin';
 import type { ExpandedStep } from '@/lib/gherkin';
+import {
+  buildDisplayEntries,
+  executableItems as selectExecutableItems,
+  isOutlineParentItem,
+  itemMatchesFilters,
+  type DisplayEntry,
+} from '@/lib/test-run-items';
 import Button from '@/components/ui/Button';
-import Spinner from '@/components/ui/Spinner';
 import ConfirmDialog from '@/components/ui/ConfirmDialog';
 import JiraCommentModal from './JiraCommentModal';
 import AddTestCasesModal from './AddTestCasesModal';
 import ExecutionHistoryPanel from './ExecutionHistoryPanel';
+import AutomationConfigurationPanel from './AutomationConfigurationPanel';
+import GithubDispatchSchedulePanel from './GithubDispatchSchedulePanel';
+import TestRunPageTabs from './TestRunPageTabs';
+import {
+  AutomatedBuildStatus,
+  AutomatedResultsNotice,
+  AutomatedRunActions,
+  ManualRunActions,
+} from './TestRunModeSections';
+import { getTestRunCapabilities, getTestRunIntegrationProvider } from './test-run-mode';
+import { isAutomatedRunInFlight, useAutomatedRunPolling } from './useAutomatedRunPolling';
 import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 
-
-// Statuses that mean CI still owes us results, so the page keeps polling.
-const IN_FLIGHT_STATUSES = new Set<string>(['pending', 'running', 'ingesting']);
-const POLL_INTERVAL_MS = 10_000;
-
-// The build banner comes and goes as you switch execution tabs. Its slot is
-// always rendered for automated runs and reserves exactly one banner's height,
-// so the content below it stays put instead of jumping.
-const BUILD_BANNER_BOX =
-  'flex flex-wrap items-center gap-2 rounded-[var(--rounded-md)] border border-[var(--hairline)] bg-[var(--canvas-soft)] px-3 py-2 text-[var(--body-sm)] text-[var(--body)]';
-const BUILD_BANNER_SLOT = 'min-h-[2.375rem]';
 
 // Sentinel for the assignee filter: '' means "any", this means "nobody".
 const UNASSIGNED_FILTER = '__unassigned__';
@@ -96,28 +101,29 @@ function runStatusLabel(status: TestRunStatus): string {
   return RUN_STATUS_OPTIONS.find((opt) => opt.value === status)?.label ?? status;
 }
 
-function getIntegrationProvider(run: TestRun): 'github' | 'bamboo' | null {
-  if (run.executionMode !== 'automated') return null;
-  if (run.testSuiteBambooPlanId || run.testSuiteBambooPlan) return 'bamboo';
-  if (run.testSuiteWorkflowId || run.testSuiteWorkflow) return 'github';
-  const provider = (run.scopeFilter as { integrationProvider?: unknown } | null | undefined)?.integrationProvider;
-  if (provider === 'bamboo' || provider === 'github') return provider;
-  return 'github';
-}
-
 function StatusDropdown<T extends string>({
   value,
   options,
+  displayOptions,
   onChange,
   triggerClassName,
   menuClassName,
   optionClassName,
+  disabled = false,
+  disabledTitle,
+  testId,
 }: {
   value: T;
   options: { value: T; label: string; color?: string; icon?: React.ComponentType<{ className?: string }> }[];
+  /** Resolves trigger label/icon when the current value is not in `options` (e.g. locked aggregate statuses). */
+  displayOptions?: { value: T; label: string; color?: string; icon?: React.ComponentType<{ className?: string }> }[];
   onChange: (val: T) => void;
   triggerClassName: string;
   menuClassName?: string;
+  /** Renders the current status as a static badge — used when results are pipeline-owned. */
+  disabled?: boolean;
+  disabledTitle?: string;
+  testId?: string;
   optionClassName?: (opt: { value: T; label: string; color?: string; icon?: React.ComponentType<{ className?: string }> }) => string;
 }) {
   const [open, setOpen] = useState(false);
@@ -134,20 +140,24 @@ function StatusDropdown<T extends string>({
     return () => document.removeEventListener('mousedown', handle);
   }, [open]);
 
-  const selected = options.find((o) => o.value === value);
+  const triggerLookup = displayOptions ?? options;
+  const selected = triggerLookup.find((o) => o.value === value);
   const Icon = selected?.icon;
 
   return (
     <div ref={ref} className="relative">
       <button
         type="button"
-        onClick={() => setOpen((v) => !v)}
-        className={triggerClassName}
+        onClick={() => { if (!disabled) setOpen((v) => !v); }}
+        disabled={disabled}
+        data-testid={testId}
+        title={disabled ? disabledTitle : undefined}
+        className={`${triggerClassName} ${disabled ? '!cursor-default opacity-90' : ''}`}
       >
         {Icon && <Icon className="inline w-3 h-3 mr-1" />}
         {selected?.label ?? value}
       </button>
-      {open && (
+      {open && !disabled && (
         <div className={`absolute right-0 mt-1 z-20 min-w-[140px] rounded-md border border-[var(--border)] bg-[var(--card)] p-1 shadow-lg ${menuClassName ?? ''}`}>
           {options.map((opt) => {
             const OptionIcon = opt.icon;
@@ -172,6 +182,29 @@ function StatusDropdown<T extends string>({
   );
 }
 
+/** `accept` attribute for the file pickers — same list the API enforces. */
+const ATTACHMENT_ACCEPT = TEST_RUN_ATTACHMENT_EXTENSIONS.join(',');
+const ATTACHMENT_MAX_MB = Math.floor(MAX_TEST_RUN_ATTACHMENT_BYTES / 1024 / 1024);
+
+/**
+ * Mirror of the server-side allowlist so a rejected file is caught before it is
+ * uploaded. The API check is the one that counts; this only saves a round trip
+ * and gives a clearer message.
+ */
+function attachmentRejectionReason(file: File): string | null {
+  const dot = file.name.lastIndexOf('.');
+  const ext = dot === -1 ? '' : file.name.slice(dot).toLowerCase();
+  if (!ext || !(TEST_RUN_ATTACHMENT_EXTENSIONS as readonly string[]).includes(ext)) {
+    return `${ext || 'That file type'} is not allowed. Accepted: ${TEST_RUN_ATTACHMENT_EXTENSIONS.join(', ')}`;
+  }
+  if (file.size > MAX_TEST_RUN_ATTACHMENT_BYTES) {
+    return `${file.name} is larger than the ${ATTACHMENT_MAX_MB}MB limit`;
+  }
+  return null;
+}
+
+const LOCKED_RESULT_HINT = 'Results are reported by the automation pipeline and cannot be edited manually';
+
 const STEP_STATUS_BUTTONS: { value: StepExecutionStatus; label: string; active: string; icon: string }[] = [
   { value: 'passed', label: 'Pass', icon: '✓', active: 'bg-[var(--chart-2)]/20 text-[var(--success-ink)] border-[var(--chart-2)]/40' },
   { value: 'failed', label: 'Fail', icon: '✗', active: 'bg-[var(--destructive)]/20 text-[var(--destructive)] border-[var(--destructive)]/40' },
@@ -194,20 +227,11 @@ function parseStepStatuses(raw: string | null): StepStatus[] {
   try { return JSON.parse(raw) as StepStatus[]; } catch { return []; }
 }
 
-function extractSnapshotContent(snapshotSteps: unknown): string {
-  if (!snapshotSteps) return '';
-  if (typeof snapshotSteps === 'string') return snapshotSteps;
-  if (typeof snapshotSteps === 'object') {
-    const candidate = snapshotSteps as { rawContent?: unknown };
-    if (typeof candidate.rawContent === 'string') return candidate.rawContent;
-  }
-  return '';
-}
-
 function deriveManualRunStatusFromItems(items: TestRunItem[]): TestRunStatus {
-  if (!items.length) return 'not_started';
-  const notExecutedCount = items.filter((item) => item.executionStatus === 'not_executed').length;
-  if (notExecutedCount === items.length) return 'not_started';
+  const leaves = selectExecutableItems(items);
+  if (!leaves.length) return 'not_started';
+  const notExecutedCount = leaves.filter((item) => item.executionStatus === 'not_executed').length;
+  if (notExecutedCount === leaves.length) return 'not_started';
   if (notExecutedCount === 0) return 'completed';
   return 'in_progress';
 }
@@ -493,11 +517,12 @@ function AssigneeSelect({
 
 // ─── Item row ─────────────────────────────────────────────────────────────────
 
-export function ItemRow({ runId, item, onUpdate, onDelete, embeddedMap, defaultExpanded = false, hideDelete = false, projectMembers = [], buildQuery = '' }: {
+export function ItemRow({ runId, item, onUpdate, onDelete, embeddedMap, defaultExpanded = false, hideDelete = false, nested = false, projectMembers = [], buildQuery = '', resultsLocked = false }: {
   item: TestRunItem;
   runId: number;
   /** Query string ('?build=N' or '') appended to execution-page links so the selected build survives navigation. */
   buildQuery?: string;
+  nested?: boolean;
   onUpdate: (
     id: number,
     payload: {
@@ -519,6 +544,11 @@ export function ItemRow({ runId, item, onUpdate, onDelete, embeddedMap, defaultE
   defaultExpanded?: boolean;
   hideDelete?: boolean;
   projectMembers?: ProjectMember[];
+  /**
+   * True for automated runs: statuses come back from the CI pipeline, so the
+   * result controls are read-only. Notes, assignee and artifacts stay editable.
+   */
+  resultsLocked?: boolean;
 }) {
   const [expanded, setExpanded] = useState(defaultExpanded);
   const [uploading, setUploading] = useState(false);
@@ -533,6 +563,8 @@ export function ItemRow({ runId, item, onUpdate, onDelete, embeddedMap, defaultE
 
   const tc = item.testCase;
   const displayTitle = item.snapshotTitle || tc?.title || 'Untitled test case';
+  const rowRefId = item.tcRefId ?? tc?.refId ?? null;
+  const isOutlineChild = item.parentOutlineId != null;
 
   const hasSnapshotStepsList = item.snapshotStepsList && item.snapshotStepsList.length > 0;
   const snapshotStepsList = (item.snapshotStepsList ?? []) as SnapshotStep[];
@@ -549,96 +581,28 @@ export function ItemRow({ runId, item, onUpdate, onDelete, embeddedMap, defaultE
     ? snapshotStepsList.map((s) => ({ text: s.text, table: s.table, docString: s.docString }))
     : [];
   const parsedStepsFromContent = displayContent ? parseStepsWithTables(displayContent) : [];
-  // Detect scenario outline from raw content even when snapshotStepsList is
-  // present (which would otherwise leave displayContent empty).
-  const compiledOutline = rawContent ? compileScenarioOutline(rawContent) : null;
-  const expandedScenarioSteps: ExpandedStep[] = compiledOutline
-    ? []
-    : expandEmbeddedCalls(hasSnapshotStepsList ? parsedStepsFromList : parsedStepsFromContent, embeddedMap);
-  const allStepCount = compiledOutline ? 0 : bgSteps.length + expandedScenarioSteps.length;
-
-  const [expandedOutlineRows, setExpandedOutlineRows] = useState<Set<number>>(new Set());
+  const expandedScenarioSteps: ExpandedStep[] = expandEmbeddedCalls(
+    hasSnapshotStepsList ? parsedStepsFromList : parsedStepsFromContent,
+    embeddedMap,
+  );
+  const totalSteps = bgSteps.length + expandedScenarioSteps.length;
 
   const stepStatuses = parseStepStatuses(item.stepStatuses);
-  const outlineExecutionStatuses: { row: number; status: ExecutionStatus }[] = useMemo(() => {
-    if (!Array.isArray(item.outlineExecutionStatuses)) return [];
-    return item.outlineExecutionStatuses
-      .filter((e) => e && typeof e.row === 'number' && typeof e.status === 'string')
-      .map((e) => ({ row: e.row, status: e.status as ExecutionStatus }));
-  }, [item.outlineExecutionStatuses]);
+  const doneCount = stepStatuses.filter((s) => s.status !== 'not_executed').length;
 
-  const expandedOutlineRowsData: ExpandedStep[][] = useMemo(() => {
-    if (!compiledOutline) return [];
-    return compiledOutline.map((row) => expandEmbeddedCalls(parseStepsWithTables(row.steps.join('\n')), embeddedMap));
-  }, [compiledOutline, embeddedMap]);
-  const outlineStepCountPerRow = compiledOutline ? bgSteps.length + (expandedOutlineRowsData[0]?.length ?? 0) : 0;
-  const totalSteps = compiledOutline ? outlineStepCountPerRow * compiledOutline.length : allStepCount;
-
-  const getRowStepStatuses = (rowIdx: number): StepStatus[] => {
-    if (!compiledOutline) return stepStatuses.filter((s) => s.outlineRow === undefined);
-    return stepStatuses.filter((s) => s.outlineRow === rowIdx);
-  };
-  const getRowOverallStatus = (rowIdx: number): ExecutionStatus => {
-    if (!compiledOutline) return item.executionStatus;
-    // Source of truth: per-row outlineExecutionStatuses when present.
-    const explicit = outlineExecutionStatuses.find((e) => e.row === rowIdx);
-    if (explicit) return explicit.status;
-    // Fall back to deriving from per-row step statuses if the user has been
-    // recording individual step results for this row.
-    const rowStepEntries = getRowStepStatuses(rowIdx);
-    if (rowStepEntries.length > 0) {
-      const rowSteps = expandedOutlineRowsData[rowIdx] ?? [];
-      return deriveOverallStatus(rowStepEntries, bgSteps.length + rowSteps.length);
-    }
-    // Last resort: item-level executionStatus (list-view fallback).
-    return item.executionStatus;
-  };
-  const getRowDoneCount = (rowIdx: number): number => {
-    if (!compiledOutline) {
-      return stepStatuses.filter((s) => s.outlineRow === undefined && s.status !== 'not_executed').length;
-    }
-    const rowStatus = getRowOverallStatus(rowIdx);
-    if (rowStatus === 'not_executed') return 0;
-    const stepDone = stepStatuses.filter((s) => s.outlineRow === rowIdx && s.status !== 'not_executed').length;
-    return Math.max(stepDone, 1);
-  };
-  const toggleOutlineRow = (rowIdx: number) => {
-    setExpandedOutlineRows((prev) => {
-      const next = new Set(prev);
-      if (next.has(rowIdx)) next.delete(rowIdx);
-      else next.add(rowIdx);
-      return next;
-    });
-  };
-  const expandAllOutlineRows = () => {
-    if (!compiledOutline) return;
-    setExpandedOutlineRows(new Set(compiledOutline.map((_, i) => i)));
-  };
-  const collapseAllOutlineRows = () => setExpandedOutlineRows(new Set());
-  const allOutlineRowsExpanded = !!compiledOutline && expandedOutlineRows.size === compiledOutline.length;
-
-  const doneCount = compiledOutline
-    ? compiledOutline.filter((_, i) => getRowOverallStatus(i) !== 'not_executed').length
-    : stepStatuses.filter((s) => s.outlineRow === undefined && s.status !== 'not_executed').length;
-
-  const getStepStatus = (index: number, outlineRow?: number): StepExecutionStatus => {
-    const entry = outlineRow !== undefined
-      ? stepStatuses.find((s) => s.index === index && s.outlineRow === outlineRow)
-      : stepStatuses.find((s) => s.index === index && s.outlineRow === undefined);
+  const getStepStatus = (index: number): StepExecutionStatus => {
+    const entry = stepStatuses.find((s) => s.index === index);
     return entry?.status ?? 'not_executed';
   };
 
-  const handleStepStatus = async (index: number, clicked: StepExecutionStatus, outlineRow?: number) => {
-    const current = getStepStatus(index, outlineRow);
+  const handleStepStatus = async (index: number, clicked: StepExecutionStatus) => {
+    if (resultsLocked) return;
+    const current = getStepStatus(index);
     const newStatus: StepExecutionStatus = current === clicked ? 'not_executed' : clicked;
 
-    const updated: StepStatus[] = stepStatuses.filter(
-      outlineRow !== undefined
-        ? (s) => !(s.index === index && s.outlineRow === outlineRow)
-        : (s) => !(s.index === index && s.outlineRow === undefined),
-    );
+    const updated: StepStatus[] = stepStatuses.filter((s) => s.index !== index);
     if (newStatus !== 'not_executed') {
-      updated.push(outlineRow !== undefined ? { index, status: newStatus, outlineRow } : { index, status: newStatus });
+      updated.push({ index, status: newStatus });
     }
 
     try {
@@ -658,81 +622,12 @@ export function ItemRow({ runId, item, onUpdate, onDelete, embeddedMap, defaultE
     } catch {}
   };
 
-  const handleRowStatusChange = async (rowIdx: number, status: ExecutionStatus) => {
-    if (!compiledOutline) return;
-    const rowCount = compiledOutline.length;
-    const map = new Map<number, ExecutionStatus>();
-    for (const entry of outlineExecutionStatuses) map.set(entry.row, entry.status);
-    for (let i = 0; i < rowCount; i++) {
-      if (!map.has(i)) map.set(i, item.executionStatus);
-    }
-    map.set(rowIdx, status);
-    const nextOutlineStatuses = Array.from(map.entries())
-      .sort((a, b) => a[0] - b[0])
-      .map(([row, s]) => {
-        const entry: { row: number; status: ExecutionStatus; name?: string } = { row, status: s };
-        const title = compiledOutline[row]?.title;
-        if (title) entry.name = title;
-        return entry;
-      });
-
-    const prevItem = item.executionStatus;
-    const prevRowStatuses = item.outlineExecutionStatuses ?? null;
-    onUpdate(item.id, {
-      itemPatch: {
-        outlineExecutionStatuses: nextOutlineStatuses,
-      },
-    });
-    try {
-      // Send only `outlineExecutionStatuses` and let the backend auto-compute
-      // the parent (executionStatus) from the per-row statuses:
-      //   - all not_executed                          → no change
-      //   - some touched, some not                    → in_progress
-      //   - all touched, all same status              → that status
-      //   - all touched, mixed (e.g. passed + failed) → completed
-      const res = await testRunsApi.updateItem(runId, item.id, {
-        outlineExecutionStatuses: nextOutlineStatuses,
-      });
-      onUpdate(item.id, {
-        itemPatch: res.data.item,
-        runPatch: {
-          status: res.data.run.status,
-          startedAt: res.data.run.startedAt,
-          finishedAt: res.data.run.finishedAt,
-        },
-        summary: res.data.run.summary,
-        execution: res.data.execution,
-      });
-    } catch {
-      onUpdate(item.id, {
-        itemPatch: { executionStatus: prevItem, outlineExecutionStatuses: prevRowStatuses },
-      });
-    }
-  };
-
 const handleStatusChange = async (status: ExecutionStatus) => {
+    if (resultsLocked) return;
     const prevStatus = item.executionStatus;
-    const isOutline = !!compiledOutline && compiledOutline.length > 1;
-    // Aggregate-only statuses (In progress, Completed) are reserved for the
-    // Scenario Outline parent. Don't propagate them to sub-scenarios.
-    const isAggregate = AGGREGATE_STATUSES.has(status);
-    const nextOutlineStatuses = isOutline && !isAggregate
-      ? (compiledOutline ?? []).map((_, i) => ({ row: i, status }))
-      : null;
-
-    onUpdate(item.id, {
-      itemPatch: {
-        executionStatus: status,
-        ...(nextOutlineStatuses ? { outlineExecutionStatuses: nextOutlineStatuses } : {}),
-      },
-    });
+    onUpdate(item.id, { itemPatch: { executionStatus: status } });
     try {
-      const res = await testRunsApi.updateItem(runId, item.id, {
-        executionStatus: status,
-        ...(nextOutlineStatuses
-          ? { applyToAllOutlineRows: true, outlineExecutionStatuses: nextOutlineStatuses }
-          : {}),
-      });
+      const res = await testRunsApi.updateItem(runId, item.id, { executionStatus: status });
       onUpdate(item.id, {
         itemPatch: res.data.item,
         runPatch: {
@@ -784,8 +679,12 @@ const handleStatusChange = async (status: ExecutionStatus) => {
   }, [item.id, item.notes, onUpdate, runId]);
 
   const doUpload = async (file: File, stepIndex?: number) => {
-    const validationError = validateArtifactFile(file);
-    if (validationError) { setUploadError(validationError); return; }
+    const rejection = attachmentRejectionReason(file);
+    if (rejection) {
+      setUploadError(rejection);
+      setExpanded(true);
+      return;
+    }
     setUploadError(null);
     if (stepIndex !== undefined) setUploadingStepIdx(stepIndex);
     else setUploading(true);
@@ -793,7 +692,10 @@ const handleStatusChange = async (status: ExecutionStatus) => {
       const res = await testRunsApi.uploadArtifact(item.id, file, stepIndex);
       onUpdate(item.id, { itemPatch: { artifacts: [...item.artifacts, res.data] } });
     } catch (err) {
-      setUploadError(err instanceof ApiError ? err.message : 'Upload failed.');
+      // A silent failure here reads as "nothing happened" — say what went wrong.
+      const message = err instanceof Error && err.message ? err.message : 'Upload failed. Please try again.';
+      setUploadError(message);
+      setExpanded(true);
     }
     if (stepIndex !== undefined) setUploadingStepIdx(null);
     else setUploading(false);
@@ -826,10 +728,10 @@ const handleStatusChange = async (status: ExecutionStatus) => {
   const statusOpt = EXEC_OPTIONS.find((o) => o.value === item.executionStatus) ?? EXEC_OPTIONS[0];
   const itemArtifacts = item.artifacts.filter((a) => a.stepIndex === null || a.stepIndex === undefined);
 
-  const renderSteps = (steps: ExpandedStep[], indexOffset: number, isBackground: boolean, outlineRow?: number) => {
+  const renderSteps = (steps: ExpandedStep[], indexOffset: number, isBackground: boolean) => {
     return steps.map((step, i) => {
       const globalIdx = indexOffset + i;
-      const status = getStepStatus(globalIdx, outlineRow);
+      const status = getStepStatus(globalIdx);
       const stepArtifacts = item.artifacts.filter((a) => a.stepIndex === globalIdx);
 
       return (
@@ -857,9 +759,10 @@ const handleStatusChange = async (status: ExecutionStatus) => {
                   <button
                     key={btn.value}
                     type="button"
-                    onClick={() => handleStepStatus(globalIdx, btn.value, outlineRow)}
-                    title={btn.label}
-                    className={`text-xs px-1.5 py-0.5 rounded border transition-colors ${status === btn.value ? btn.active : 'border-[var(--border)] text-[var(--muted-foreground)] hover:border-[var(--ring)]'}`}
+                    onClick={() => handleStepStatus(globalIdx, btn.value)}
+                    disabled={resultsLocked}
+                    title={resultsLocked ? LOCKED_RESULT_HINT : btn.label}
+                    className={`text-xs px-1.5 py-0.5 rounded border transition-colors ${status === btn.value ? btn.active : 'border-[var(--border)] text-[var(--muted-foreground)]'} ${resultsLocked ? 'opacity-50 cursor-default' : status === btn.value ? '' : 'hover:border-[var(--ring)]'}`}
                   >
                     {btn.icon}
                   </button>
@@ -875,7 +778,7 @@ const handleStatusChange = async (status: ExecutionStatus) => {
                 </button>
                 <input
                   type="file"
-                  accept={ARTIFACT_ACCEPT_ATTR}
+                  accept={ATTACHMENT_ACCEPT}
                   className="hidden"
                   ref={(el) => { stepFileRefs.current[globalIdx] = el; }}
                   onChange={handleStepFileChange(globalIdx)}
@@ -897,31 +800,54 @@ const handleStatusChange = async (status: ExecutionStatus) => {
     });
   };
 
+  const queryParts = [
+    item.parentOutlineId != null ? `item=${item.id}` : '',
+    buildQuery ? buildQuery.replace(/^\?/, '') : '',
+  ].filter(Boolean);
+  const queryString = queryParts.length ? `?${queryParts.join('&')}` : '';
+  const executionPageHref = tc
+    ? `/projects/${tc.projectId}/test-runs/${item.testRunId}/test-cases/${tc.id}${queryString}`
+    : null;
+
   return (
-    <div className="border border-[var(--border)] rounded-lg overflow-visible">
+    <div className={`border border-[var(--border)] rounded-lg overflow-visible ${nested ? 'ml-4' : ''}`}>
       {/* Collapsed row */}
       <div className="flex items-center gap-3 px-3 py-2 bg-[var(--card)]">
-        <button type="button" onClick={() => setExpanded((v) => !v)} className="text-[var(--muted-foreground)] hover:text-[var(--foreground)] shrink-0">
+        <button
+          type="button"
+          onClick={() => setExpanded((v) => !v)}
+          aria-expanded={expanded}
+          aria-label={expanded ? `Collapse ${displayTitle}` : `Expand ${displayTitle}`}
+          data-testid={`expand-item-${item.id}`}
+          className="text-[var(--muted-foreground)] hover:text-[var(--foreground)] shrink-0"
+        >
           <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={`transition-transform ${expanded ? 'rotate-90' : ''}`}>
             <polyline points="9 18 15 12 9 6" />
           </svg>
         </button>
         {tc ? (
           <Link href={`/projects/${tc.projectId}/test-cases/${tc.id}`} className="flex items-center gap-2 flex-1 min-w-0 group" title="View test case details">
-            <span className="text-xs font-mono text-[var(--muted-foreground)] shrink-0 group-hover:text-[var(--accent)] transition-colors">{tc.refId}</span>
-            <span className="text-sm text-[var(--foreground)] truncate group-hover:text-[var(--accent)] transition-colors">{displayTitle}</span>
+            {isOutlineChild && rowRefId ? (
+              <>
+                <span className="text-xs font-mono text-[var(--foreground)] shrink-0 group-hover:text-[var(--accent)] transition-colors">{rowRefId}</span>
+                <span className="text-sm text-[var(--muted-foreground)] truncate group-hover:text-[var(--accent)] transition-colors">{displayTitle}</span>
+              </>
+            ) : (
+              <>
+                <span className="text-xs font-mono text-[var(--muted-foreground)] shrink-0 group-hover:text-[var(--accent)] transition-colors">{rowRefId}</span>
+                <span className="text-sm text-[var(--foreground)] truncate group-hover:text-[var(--accent)] transition-colors">{displayTitle}</span>
+              </>
+            )}
           </Link>
         ) : (
           <div className="flex items-center gap-2 flex-1 min-w-0">
-            <span className="text-xs font-mono text-[var(--muted-foreground)] shrink-0">Unknown</span>
-            <span className="text-sm text-[var(--muted-foreground)] truncate">{displayTitle}</span>
+            <span className="text-xs font-mono text-[var(--muted-foreground)] shrink-0">{rowRefId ?? 'Unknown'}</span>
+            <span className={`text-sm truncate ${isOutlineChild ? 'text-[var(--muted-foreground)]' : 'text-[var(--muted-foreground)]'}`}>{displayTitle}</span>
           </div>
         )}
         {totalSteps > 0 && (
-          <span className="hidden sm:inline text-xs text-[var(--muted-foreground)] shrink-0">
-            {compiledOutline
-              ? `${doneCount}/${compiledOutline.length} scenarios`
-              : `${doneCount}/${totalSteps} steps`}
+          <span className="hidden sm:inline text-xs text-[var(--muted-foreground)] shrink-0" data-testid={`step-progress-${item.id}`}>
+            {doneCount > 0 ? `${doneCount}/${totalSteps} steps` : `${totalSteps} steps`}
           </span>
         )}
 
@@ -934,11 +860,18 @@ const handleStatusChange = async (status: ExecutionStatus) => {
 
         <StatusDropdown
           value={item.executionStatus}
-          options={(!!compiledOutline && compiledOutline.length > 1 ? EXEC_OPTIONS : SUB_SCENARIO_EXEC_OPTIONS).map((opt) => ({
+          options={SUB_SCENARIO_EXEC_OPTIONS.map((opt) => ({
+            ...opt,
+            icon: EXEC_STATUS_ICONS[opt.value],
+          }))}
+          displayOptions={EXEC_OPTIONS.map((opt) => ({
             ...opt,
             icon: EXEC_STATUS_ICONS[opt.value],
           }))}
           onChange={handleStatusChange}
+          testId={`item-status-${item.id}`}
+          disabled={resultsLocked}
+          disabledTitle={LOCKED_RESULT_HINT}
           triggerClassName={`rounded-full px-2 py-0.5 text-xs font-medium cursor-pointer flex items-center gap-1 ${statusOpt.color}`}
           optionClassName={(opt) =>
             `w-full rounded px-2 py-1 text-left text-xs flex items-center gap-1 ${opt.value === item.executionStatus ? opt.color : 'text-[var(--foreground)] hover:bg-[var(--surface-300)]'}`
@@ -965,9 +898,9 @@ const handleStatusChange = async (status: ExecutionStatus) => {
           </svg>
           {item.jiraPostedAt && <span>✓</span>}
         </button>
-        {tc && (
+        {tc && executionPageHref && (
           <Link
-            href={`/projects/${tc.projectId}/test-runs/${item.testRunId}/test-cases/${tc.id}${buildQuery}`}
+            href={executionPageHref}
             className="text-[var(--muted-foreground)] hover:text-[var(--accent)] transition-colors shrink-0 px-1"
             title="Open individual execution page"
             aria-label="Open individual execution page"
@@ -991,7 +924,7 @@ const handleStatusChange = async (status: ExecutionStatus) => {
             </svg>
           </button>
         )}
-        <input ref={fileRef} type="file" accept={ARTIFACT_ACCEPT_ATTR} className="hidden" onChange={handleItemFileChange} />
+        <input ref={fileRef} type="file" accept={ATTACHMENT_ACCEPT} className="hidden" onChange={handleItemFileChange} />
       </div>
 
       {jiraModalOpen && (
@@ -1021,152 +954,19 @@ const handleStatusChange = async (status: ExecutionStatus) => {
           {/* Steps section */}
           {(displayContent || bg || hasSnapshotStepsList) && (
             <div className="space-y-1">
-              {/* Collapsible list of expanded scenarios for Scenario Outlines */}
-              {compiledOutline && compiledOutline.length > 0 ? (
-                <div className="space-y-1.5">
-                  <div className="flex items-center gap-2">
-                    <span className="text-[var(--title-sm)] font-semibold leading-[1.4] text-[var(--ink)]">
-                      Scenarios ({compiledOutline.length})
-                    </span>
-                    <span className="flex-1" />
-                    {allOutlineRowsExpanded ? (
-                      <button
-                        type="button"
-                        onClick={collapseAllOutlineRows}
-                        className="text-xs text-[var(--muted-foreground)] hover:text-[var(--foreground)] transition-colors"
-                      >
-                        Collapse all
-                      </button>
-                    ) : (
-                      <button
-                        type="button"
-                        onClick={expandAllOutlineRows}
-                        className="text-xs text-[var(--muted-foreground)] hover:text-[var(--foreground)] transition-colors"
-                      >
-                        Expand all
-                      </button>
-                    )}
-                  </div>
-                  <ul className="space-y-1">
-                    {compiledOutline.map((row, rowIdx) => {
-                      const isOpen = expandedOutlineRows.has(rowIdx);
-                      const rowStatus = getRowOverallStatus(rowIdx);
-                      const rowOpt = EXEC_OPTIONS.find((o) => o.value === rowStatus) ?? EXEC_OPTIONS[0];
-                      const RowIcon = EXEC_STATUS_ICONS[rowStatus];
-                      const rowDataEntries = Object.entries(row.rowData);
-                      const rowStepCount = expandedOutlineRowsData[rowIdx]?.length ?? 0;
-                      const rowTotalSteps = bgSteps.length + rowStepCount;
-                      const rowDoneCount = getRowDoneCount(rowIdx);
-                      return (
-                        <li
-                          key={rowIdx}
-                          className="border border-[var(--border)] rounded-md bg-[var(--card)]"
-                        >
-                          <div className="flex items-stretch gap-0 hover:bg-[var(--surface-300)] transition-colors rounded-md">
-                            <button
-                              type="button"
-                              onClick={() => toggleOutlineRow(rowIdx)}
-                              className="flex items-center gap-2 flex-1 min-w-0 text-left px-2 py-1.5 rounded-l-md"
-                              aria-expanded={isOpen}
-                            >
-                              <svg
-                                xmlns="http://www.w3.org/2000/svg"
-                                width="12"
-                                height="12"
-                                viewBox="0 0 24 24"
-                                fill="none"
-                                stroke="currentColor"
-                                strokeWidth="2"
-                                strokeLinecap="round"
-                                strokeLinejoin="round"
-                                className={`shrink-0 transition-transform text-[var(--muted-foreground)] ${isOpen ? 'rotate-90' : ''}`}
-                              >
-                                <polyline points="9 18 15 12 9 6" />
-                              </svg>
-                              <span className="text-xs font-mono text-[var(--muted-foreground)] shrink-0">
-                                #{rowIdx + 1}
-                              </span>
-                              <span className="text-sm text-[var(--foreground)] truncate flex-1 min-w-0" title={row.title}>
-                                {row.title}
-                              </span>
-                              {rowDataEntries.length > 0 && (
-                                <span className="hidden sm:inline text-xs text-[var(--muted-foreground)] truncate max-w-[200px] shrink-0">
-                                  {rowDataEntries
-                                    .slice(0, 3)
-                                    .map(([k, v]) => `${k}=${v}`)
-                                    .join(', ')}
-                                </span>
-                              )}
-                              <span className="hidden sm:inline text-xs text-[var(--muted-foreground)] shrink-0">
-                                {rowDoneCount}/{rowTotalSteps}
-                              </span>
-                            </button>
-                            <div className="flex items-center pr-2">
-                              <StatusDropdown
-                                value={rowOpt.value}
-                                options={SUB_SCENARIO_EXEC_OPTIONS.map((opt) => ({
-                                  ...opt,
-                                  icon: EXEC_STATUS_ICONS[opt.value],
-                                }))}
-                                onChange={(next) => handleRowStatusChange(rowIdx, next)}
-                                triggerClassName={`rounded-full pl-2 pr-1.5 py-0.5 text-xs font-medium cursor-pointer flex items-center gap-1 border border-[var(--border)] ${rowOpt.color}`}
-                                optionClassName={(opt) =>
-                                  `w-full rounded px-2 py-1 text-left text-xs flex items-center gap-1 ${opt.value === rowOpt.value ? opt.color : 'text-[var(--foreground)] hover:bg-[var(--surface-300)]'}`
-                                }
-                              />
-                            </div>
-                          </div>
-                          {isOpen && (
-                            <div className="border-t border-[var(--border)] p-2 space-y-1 bg-[var(--surface-200)]">
-                              {bg && bgSteps.length > 0 && (
-                                <div className="space-y-0.5">
-                                  <p className="text-xs font-medium text-[var(--thinking)] mb-1">
-                                    Background
-                                    <span className="font-normal text-[var(--thinking)]/70 ml-1">· from {bg.folderName}</span>
-                                  </p>
-                                  {renderSteps(bgSteps, 0, true, rowIdx)}
-                                </div>
-                              )}
-                              {(expandedOutlineRowsData[rowIdx]?.length ?? 0) > 0 && (
-                                <div className="space-y-0.5 mt-1">
-                                  <p className="text-xs font-medium text-[var(--muted-foreground)] mb-1">
-                                    Scenario: {row.title}
-                                  </p>
-                                  {renderSteps(
-                                    expandedOutlineRowsData[rowIdx] ?? [],
-                                    bgSteps.length,
-                                    false,
-                                    rowIdx,
-                                  )}
-                                </div>
-                              )}
-                            </div>
-                          )}
-                        </li>
-                      );
-                    })}
-                  </ul>
+              {bg && bgSteps.length > 0 && (
+                <div className="space-y-0.5">
+                  <p className="text-xs font-medium text-[var(--thinking)] mb-1">
+                    Background
+                    <span className="font-normal text-[var(--thinking)]/70 ml-1">· from {bg.folderName}</span>
+                  </p>
+                  {renderSteps(bgSteps, 0, true)}
                 </div>
-              ) : (
-                <>
-                  {/* Background steps for non-outline scenarios */}
-                  {bg && bgSteps.length > 0 && (
-                    <div className="space-y-0.5">
-                      <p className="text-xs font-medium text-[var(--thinking)] mb-1">
-                        Background
-                        <span className="font-normal text-[var(--thinking)]/70 ml-1">· from {bg.folderName}</span>
-                      </p>
-                      {renderSteps(bgSteps, 0, true)}
-                    </div>
-                  )}
-
-                  {/* Scenario steps for non-outline scenarios */}
-                  {expandedScenarioSteps.length > 0 && (
-                    <div className="space-y-0.5 mt-1">
-                      {renderSteps(expandedScenarioSteps, bgSteps.length, false)}
-                    </div>
-                  )}
-                </>
+              )}
+              {expandedScenarioSteps.length > 0 && (
+                <div className="space-y-0.5 mt-1">
+                  {renderSteps(expandedScenarioSteps, bgSteps.length, false)}
+                </div>
               )}
             </div>
           )}
@@ -1211,7 +1011,19 @@ const handleStatusChange = async (status: ExecutionStatus) => {
                   className={`rounded border-2 border-dashed px-3 py-4 text-center text-xs transition-colors ${dragOver ? 'border-[var(--ring)] bg-[var(--surface-300)] text-[var(--foreground)]' : 'border-[var(--border)] text-[var(--muted-foreground)]'}`}
                 >
                   Drop files here to attach to this execution
+                  <span className="block mt-1 text-[var(--muted-foreground)]">
+                    {TEST_RUN_ATTACHMENT_EXTENSIONS.join(', ')} · up to {ATTACHMENT_MAX_MB}MB
+                  </span>
                 </div>
+                {uploadError && (
+                  <p
+                    className="mt-1 rounded border border-[var(--destructive)]/40 bg-[var(--destructive)]/10 px-2 py-1 text-xs text-[var(--destructive)]"
+                    data-testid="upload-error"
+                    role="alert"
+                  >
+                    {uploadError}
+                  </p>
+                )}
                 {itemArtifacts.length > 0 && (
                   <div className="space-y-1 mt-1">
                     {itemArtifacts.map((a) => <ArtifactRow key={a.id} artifact={a} onDelete={handleDeleteArtifact} />)}
@@ -1226,6 +1038,105 @@ const handleStatusChange = async (status: ExecutionStatus) => {
   );
 }
 
+type ItemUpdateHandler = (
+  id: number,
+  payload: {
+    itemPatch: Partial<TestRunItem>;
+    runPatch?: Partial<Pick<TestRun, 'status' | 'startedAt' | 'finishedAt'>>;
+    summary?: { total: number; executed: number; byExecutionStatus: Record<string, number> };
+    execution?: {
+      id: number;
+      executionIndex: number;
+      status: TestRunStatus;
+      startedAt: string | null;
+      finishedAt: string | null;
+      summary: { total: number; executed: number; byExecutionStatus: Record<string, number> };
+    };
+  },
+) => void;
+
+function OutlineGroupRow({
+  parent,
+  children,
+  runId,
+  onUpdate,
+  embeddedMap,
+  projectMembers,
+  buildQuery,
+  resultsLocked,
+}: {
+  parent: TestRunItem;
+  children: TestRunItem[];
+  runId: number;
+  onUpdate: ItemUpdateHandler;
+  embeddedMap: Map<string, string[]>;
+  projectMembers: ProjectMember[];
+  buildQuery: string;
+  resultsLocked: boolean;
+}) {
+  const [expanded, setExpanded] = useState(true);
+  const tc = parent.testCase;
+  const displayTitle = parent.snapshotTitle || tc?.title || 'Untitled test case';
+  const statusOpt = EXEC_OPTIONS.find((o) => o.value === parent.executionStatus) ?? EXEC_OPTIONS[0];
+  const executedCount = children.filter((child) => child.executionStatus !== 'not_executed').length;
+
+  return (
+    <div className="space-y-1.5" data-testid={`outline-group-${parent.id}`}>
+      <div className="flex items-center gap-3 px-3 py-2 bg-[var(--card)] border border-[var(--border)] rounded-lg">
+        <button
+          type="button"
+          onClick={() => setExpanded((value) => !value)}
+          aria-expanded={expanded}
+          aria-label={expanded ? `Collapse ${displayTitle}` : `Expand ${displayTitle}`}
+          data-testid={`expand-outline-${parent.id}`}
+          className="text-[var(--muted-foreground)] hover:text-[var(--foreground)] shrink-0"
+        >
+          <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={`transition-transform ${expanded ? 'rotate-90' : ''}`}>
+            <polyline points="9 18 15 12 9 6" />
+          </svg>
+        </button>
+        {tc ? (
+          <Link href={`/projects/${tc.projectId}/test-cases/${tc.id}`} className="flex items-center gap-2 flex-1 min-w-0 group" title="View test case details">
+            <span className="text-xs font-mono text-[var(--muted-foreground)] shrink-0 group-hover:text-[var(--accent)] transition-colors">{tc.refId}</span>
+            <span className="text-sm text-[var(--foreground)] truncate group-hover:text-[var(--accent)] transition-colors">{displayTitle}</span>
+          </Link>
+        ) : (
+          <div className="flex items-center gap-2 flex-1 min-w-0">
+            <span className="text-xs font-mono text-[var(--muted-foreground)] shrink-0">Unknown</span>
+            <span className="text-sm text-[var(--muted-foreground)] truncate">{displayTitle}</span>
+          </div>
+        )}
+        <span className="hidden sm:inline text-xs text-[var(--muted-foreground)] shrink-0">
+          {executedCount}/{children.length} scenarios
+        </span>
+        <span className="hidden sm:inline text-xs text-[var(--muted-foreground)] shrink-0">Aggregated</span>
+        <span
+          className={`rounded-full px-2 py-0.5 text-xs font-medium shrink-0 ${statusOpt.color}`}
+          data-testid={`outline-status-${parent.id}`}
+          title="Derived from example rows"
+        >
+          {statusOpt.label}
+        </span>
+      </div>
+      {expanded && children.map((child) => (
+        <ItemRow
+          key={child.id}
+          runId={runId}
+          item={child}
+          onUpdate={onUpdate}
+          onDelete={() => {}}
+          embeddedMap={embeddedMap}
+          nested
+          hideDelete
+          projectMembers={projectMembers}
+          buildQuery={buildQuery}
+          resultsLocked={resultsLocked}
+        />
+      ))}
+    </div>
+  );
+}
+
 // ─── Main component ────────────────────────────────────────────────────────────
 
 export default function TestRunDetail({ run: initialRun }: { run: TestRun }) {
@@ -1233,6 +1144,8 @@ export default function TestRunDetail({ run: initialRun }: { run: TestRun }) {
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const [run, setRun] = useState<TestRun>(initialRun);
+  const capabilities = getTestRunCapabilities(run);
+  const resultsLocked = !capabilities.canEditResults;
   const [selectedExec, setSelectedExec] = useState<TestRunExecution | null>(initialRun.currentExecution ?? null);
   const [historyRefresh, setHistoryRefresh] = useState(0);
   const [startingExecution, setStartingExecution] = useState(false);
@@ -1252,8 +1165,6 @@ export default function TestRunDetail({ run: initialRun }: { run: TestRun }) {
   const [dispatchingGithub, setDispatchingGithub] = useState(false);
   const [rerunningGithub, setRerunningGithub] = useState(false);
   const [githubRerunConfirmOpen, setGithubRerunConfirmOpen] = useState(false);
-  const [triggeringBamboo, setTriggeringBamboo] = useState(false);
-  const [bambooConfirmMode, setBambooConfirmMode] = useState<'run-new' | 'rerun' | null>(null);
   const [syncingSnapshots, setSyncingSnapshots] = useState(false);
   const [syncModeToConfirm, setSyncModeToConfirm] = useState<'all' | 'not_executed_only' | null>(null);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
@@ -1264,6 +1175,7 @@ export default function TestRunDetail({ run: initialRun }: { run: TestRun }) {
   const [statusFilter, setStatusFilter] = useState<Set<string>>(() => new Set());
   const [searchFilter, setSearchFilter] = useState('');
   const [assigneeFilter, setAssigneeFilter] = useState('');
+  const [typeFilter, setTypeFilter] = useState<'all' | 'scenarios' | 'outlines'>('all');
 
   const toggleStatusFilter = useCallback((status: string) => {
     setStatusFilter((prev) => {
@@ -1278,6 +1190,7 @@ export default function TestRunDetail({ run: initialRun }: { run: TestRun }) {
     setStatusFilter(new Set());
     setSearchFilter('');
     setAssigneeFilter('');
+    setTypeFilter('all');
   }, []);
 
   const showErrorToast = (message: string) => {
@@ -1323,7 +1236,7 @@ export default function TestRunDetail({ run: initialRun }: { run: TestRun }) {
       .then((res) => {
         const execution = res.data;
         setSelectedExec(execution);
-        setRun((r) => ({ ...r, items: execution.items ?? [], bambooBuild: execution.bambooBuild ?? null }));
+        setRun((r) => ({ ...r, items: execution.items ?? [] }));
       })
       .catch((e: any) => {
         showErrorToast(e.message || `Failed to load execution #${index}`);
@@ -1339,35 +1252,39 @@ export default function TestRunDetail({ run: initialRun }: { run: TestRun }) {
     updateBuildParam(execution.id === run.currentExecutionId ? null : execution.executionIndex);
   };
 
-  // While an automated build is in flight, re-read the run so the newly opened
-  // execution tab and its status land without a manual reload. Paused while an
-  // older build is on screen so polling never yanks the view back to current.
-  useEffect(() => {
-    if (run.executionMode !== 'automated') return;
-    if (!isCurrentSelected) return;
-    // The execution row is the source of truth: run.status is a denormalized
-    // mirror that can lag behind (it sits at 'created' while the build is
-    // already 'pending'), so gating on it would never start the poll.
-    if (!IN_FLIGHT_STATUSES.has(selectedExec?.status ?? run.status)) return;
+  const pollAutomatedRun = useCallback(async () => {
+    try {
+      const res = await testRunsApi.get(run.id);
+      setRun(res.data);
+      setSelectedExec(res.data.currentExecution ?? null);
+      setHistoryRefresh((n) => n + 1);
+    } catch {
+      // Transient failures are retried on the next polling interval.
+    }
+  }, [run.id]);
 
-    let cancelled = false;
-    const timer = setInterval(async () => {
-      try {
-        const res = await testRunsApi.get(run.id);
-        if (cancelled) return;
-        setRun(res.data);
-        setSelectedExec(res.data.currentExecution ?? null);
-        setHistoryRefresh((n) => n + 1);
-      } catch {
-        // transient; the next tick retries
-      }
-    }, POLL_INTERVAL_MS);
+  const handleScheduleTriggerComplete = useCallback(async (execution: GithubDispatchScheduleExecution) => {
+    const message = formatGithubDispatchScheduleLastFire(execution);
+    if (execution.status === 'failed') {
+      showErrorToast(message);
+      return;
+    }
+    if (execution.result?.skipped) {
+      setToastMessage(message);
+      setTimeout(() => setToastMessage(null), 4000);
+      return;
+    }
+    await pollAutomatedRun();
+    setToastMessage(message);
+    setTimeout(() => setToastMessage(null), 4000);
+  }, [pollAutomatedRun]);
 
-    return () => {
-      cancelled = true;
-      clearInterval(timer);
-    };
-  }, [run.id, run.status, run.executionMode, isCurrentSelected, selectedExec?.status]);
+  useAutomatedRunPolling({
+    enabled: capabilities.canTriggerBuild,
+    status: selectedExec?.status ?? run.status,
+    isCurrentSelected,
+    onPoll: pollAutomatedRun,
+  });
 
   const applyNewCurrentRun = (nextRun: TestRun) => {
     setRun(nextRun);
@@ -1456,6 +1373,33 @@ export default function TestRunDetail({ run: initialRun }: { run: TestRun }) {
     }
   };
 
+  const handleAutomationConfigurationSaved = async () => {
+    const response = await testRunsApi.get(run.id);
+    const refreshed = response.data;
+    if (isCurrentSelected) {
+      setRun(refreshed);
+      setSelectedExec(refreshed.currentExecution ?? null);
+    } else if (selectedExec) {
+      const executionResponse = await testRunsApi.getExecution(run.id, selectedExec.id);
+      const execution = executionResponse.data;
+      setRun((current) => ({
+        ...current,
+        name: refreshed.name,
+        description: refreshed.description,
+        items: execution.items ?? current.items,
+      }));
+      setSelectedExec(execution);
+    } else {
+      setRun((current) => ({
+        ...current,
+        name: refreshed.name,
+        description: refreshed.description,
+      }));
+    }
+    setNameVal(refreshed.name);
+    setHistoryRefresh((value) => value + 1);
+  };
+
   const handleDispatchGithub = async () => {
     setDispatchingGithub(true);
     try {
@@ -1486,28 +1430,6 @@ export default function TestRunDetail({ run: initialRun }: { run: TestRun }) {
     } finally {
       setRerunningGithub(false);
       setGithubRerunConfirmOpen(false);
-    }
-  };
-
-  const handleBambooConfirm = async () => {
-    if (!bambooConfirmMode) return;
-    setTriggeringBamboo(true);
-    try {
-      if (bambooConfirmMode === 'run-new') {
-        // A new build becomes a new execution of THIS run — previous builds stay in history.
-        const res = await testRunsApi.runNewBambooBuild(run.id);
-        applyNewCurrentRun(res.data);
-      } else {
-        const res = await testRunsApi.rerunBambooBuild(run.id, selectedExec?.id);
-        setRun(res.data);
-        setSelectedExec(res.data.currentExecution ?? null);
-        setHistoryRefresh((n) => n + 1);
-      }
-    } catch (e: any) {
-      showErrorToast(e.message || 'Failed to trigger Bamboo build');
-    } finally {
-      setTriggeringBamboo(false);
-      setBambooConfirmMode(null);
     }
   };
 
@@ -1553,7 +1475,18 @@ export default function TestRunDetail({ run: initialRun }: { run: TestRun }) {
       );
     }
     setRun((r) => {
-      const updatedItems = r.items.map((item) => (item.id === itemId ? { ...item, ...payload.itemPatch } : item));
+      let updatedItems = r.items.map((item) => (item.id === itemId ? { ...item, ...payload.itemPatch } : item));
+      const patched = updatedItems.find((item) => item.id === itemId);
+      if (patched?.parentOutlineId != null) {
+        const parentId = patched.parentOutlineId;
+        const siblings = updatedItems.filter((item) => item.parentOutlineId === parentId);
+        const parentIndex = updatedItems.findIndex((item) => item.id === parentId);
+        if (parentIndex >= 0) {
+          updatedItems = updatedItems.map((item, index) => index === parentIndex
+            ? { ...item, executionStatus: deriveOutlineParentStatus(siblings) as ExecutionStatus }
+            : item);
+        }
+      }
       // Edits to a historical build must not move the run-level status — the
       // run mirrors its CURRENT execution only.
       const editingCurrent = !payload.execution || payload.execution.id === (r.currentExecutionId ?? payload.execution.id);
@@ -1580,7 +1513,6 @@ export default function TestRunDetail({ run: initialRun }: { run: TestRun }) {
   // Prefer the execution's own status over the run's denormalized copy, which
   // lags behind for automated builds.
   const effectiveStatus = selectedExec?.status ?? run.status;
-  const githubTriggerBusy = dispatchingGithub || rerunningGithub;
   // The empty build a run is born with. The backend dispatches into it rather
   // than opening a second one, so there is nothing to re-run yet — mirror that
   // here instead of offering a button that would re-run a build that never ran.
@@ -1589,66 +1521,100 @@ export default function TestRunDetail({ run: initialRun }: { run: TestRun }) {
     (selectedExec.status === 'created' || selectedExec.status === 'not_started') &&
     !selectedExec.startedAt &&
     !selectedExec.githubRunId;
-  const isBuildInFlight =
-    run.executionMode === 'automated' && isCurrentSelected && IN_FLIGHT_STATUSES.has(effectiveStatus);
+  const isBuildInFlight = capabilities.canTriggerBuild && isAutomatedRunInFlight(effectiveStatus, isCurrentSelected);
   const effectiveStatusOption = RUN_STATUS_OPTIONS.find((opt) => opt.value === effectiveStatus);
 
   // Assignees actually present on this run — filtering by a project member who
   // owns nothing here would only ever return an empty list.
+  const runExecutableItems = selectExecutableItems(run.items);
   const assigneesInRun = Array.from(
-    new Set(run.items.map((i) => i.assignedTo).filter((a): a is string => !!a && a.trim() !== '')),
+    new Set(runExecutableItems.map((i) => i.assignedTo).filter((a): a is string => !!a && a.trim() !== '')),
   ).sort((a, b) => a.localeCompare(b));
 
   const search = searchFilter.trim().toLowerCase();
-  const filtersActive = statusFilter.size > 0 || search !== '' || assigneeFilter !== '';
-  const filteredItems = filtersActive
-    ? run.items.filter((item) => {
-        if (statusFilter.size > 0) {
-          const statuses = itemStatusSet(item);
-          if (!Array.from(statusFilter).some((s) => statuses.has(s))) return false;
-        }
-        if (assigneeFilter) {
-          const assigned = item.assignedTo?.trim() ?? '';
-          if (assigneeFilter === UNASSIGNED_FILTER ? assigned !== '' : assigned !== assigneeFilter) return false;
-        }
-        if (search) {
-          const title = (item.snapshotTitle || item.testCase?.title || '').toLowerCase();
-          const refId = (item.testCase?.refId ?? '').toLowerCase();
-          if (!title.includes(search) && !refId.includes(search)) return false;
-        }
-        return true;
-      })
-    : run.items;
+  const filtersActive = statusFilter.size > 0 || search !== '' || assigneeFilter !== '' || typeFilter !== 'all';
+  const filterState = {
+    statusFilter,
+    search,
+    assigneeFilter,
+    unassignedSentinel: UNASSIGNED_FILTER,
+  };
 
-  const byFolder = filteredItems.reduce(
-    (acc, item) => {
-      const folderName = item.testCase?.folder?.name ?? 'Uncategorized';
-      const key = String(item.snapshotFolderId ?? item.testCase?.folderId ?? 0);
-      if (!acc[key]) acc[key] = { name: folderName, items: [] };
-      acc[key].items.push(item);
+  const filteredEntries = useMemo((): DisplayEntry[] => {
+    const entries = buildDisplayEntries(run.items);
+    const detailFiltersActive = statusFilter.size > 0 || search !== '' || assigneeFilter !== '';
+    const result: DisplayEntry[] = [];
+    for (const entry of entries) {
+      if (typeFilter === 'scenarios' && entry.kind === 'outline') continue;
+      if (typeFilter === 'outlines' && entry.kind === 'plain') continue;
+      if (!detailFiltersActive) {
+        result.push(entry);
+        continue;
+      }
+      if (entry.kind === 'plain') {
+        if (itemMatchesFilters(entry.item, filterState)) result.push(entry);
+        continue;
+      }
+      const matchingChildren = entry.children.filter((child) => itemMatchesFilters(child, filterState));
+      if (matchingChildren.length > 0) {
+        result.push({ kind: 'outline', parent: entry.parent, children: matchingChildren });
+      }
+    }
+    return result;
+  }, [run.items, statusFilter, search, assigneeFilter, typeFilter]);
+
+  const filteredExecutableCount = useMemo(
+    () => filteredEntries.reduce((count, entry) => count + (entry.kind === 'plain' ? 1 : entry.children.length), 0),
+    [filteredEntries],
+  );
+
+  const byFolder = filteredEntries.reduce(
+    (acc, entry) => {
+      const anchor = entry.kind === 'plain' ? entry.item : entry.parent;
+      const folderName = anchor.testCase?.folder?.name ?? 'Uncategorized';
+      const key = String(anchor.snapshotFolderId ?? anchor.testCase?.folderId ?? 0);
+      if (!acc[key]) acc[key] = { name: folderName, entries: [] as DisplayEntry[] };
+      acc[key].entries.push(entry);
       return acc;
     },
-    {} as Record<string, { name: string; items: TestRunItem[] }>,
+    {} as Record<string, { name: string; entries: DisplayEntry[] }>,
   );
 
   // Count each Examples row of a Scenario Outline as its own scenario, so a
   // run with an outline (2 sub-scenarios) + 1 plain scenario reports `total`
   // and `executed` as 3, not 2.
-  const { total, executed, counts } = summarizeItemsExpanded(run.items);
-  const integrationProvider = getIntegrationProvider(run);
+  const { total, executed, counts } = summarizeItemsExpanded(runExecutableItems);
+  const integrationProvider = getTestRunIntegrationProvider(run);
+  const showSettingsTab = run.executionMode === 'automated';
+  const isSettingsRoute = pathname.endsWith('/settings') || pathname.endsWith('/schedule');
+  const resultsBasePath = `/projects/${run.projectId}/test-runs/${run.id}`;
+
+  useEffect(() => {
+    if (isSettingsRoute && !showSettingsTab) {
+      router.replace(resultsBasePath);
+    }
+  }, [isSettingsRoute, showSettingsTab, resultsBasePath, router]);
+
+  if (isSettingsRoute && !showSettingsTab) {
+    return null;
+  }
 
   return (
     <div className="space-y-6">
       {/* Header */}
       <div className="space-y-3">
         <div className="flex items-center gap-3 flex-wrap">
-          {editingName ? (
+          {editingName && run.executionMode === 'manual' ? (
             <input autoFocus value={nameVal} onChange={(e) => setNameVal(e.target.value)}
               onBlur={handleNameBlur}
               onKeyDown={(e) => { if (e.key === 'Enter') handleNameBlur(); if (e.key === 'Escape') { setNameVal(run.name); setEditingName(false); } }}
-              className="text-2xl font-bold bg-transparent border-b-2 border-[var(--ring)] outline-none text-[var(--foreground)] flex-1" />
+              className="text-2xl font-semibold bg-transparent border-b-2 border-[var(--ring)] outline-none text-[var(--foreground)] flex-1" />
           ) : (
-            <h1 className="text-2xl font-bold text-[var(--foreground)] cursor-pointer hover:opacity-80" onClick={() => setEditingName(true)} title="Click to edit">
+            <h1
+              className={`text-2xl font-semibold text-[var(--foreground)] ${run.executionMode === 'manual' ? 'cursor-pointer hover:opacity-80' : ''}`}
+              onClick={run.executionMode === 'manual' ? () => setEditingName(true) : undefined}
+              title={run.executionMode === 'manual' ? 'Click to edit' : undefined}
+            >
               {run.name}
             </h1>
           )}
@@ -1668,6 +1634,9 @@ export default function TestRunDetail({ run: initialRun }: { run: TestRun }) {
               value={run.status}
               options={statusOptions}
               onChange={handleStatusChange}
+              disabled={!capabilities.canUpdateRunStatus}
+              disabledTitle={LOCKED_RESULT_HINT}
+              testId="run-status"
               triggerClassName="rounded-full px-3 py-1 text-sm font-medium border border-[var(--border)] bg-[var(--card)] text-[var(--foreground)] cursor-pointer"
               menuClassName="left-0"
               optionClassName={(opt) =>
@@ -1679,179 +1648,122 @@ export default function TestRunDetail({ run: initialRun }: { run: TestRun }) {
               {effectiveStatusOption?.label ?? effectiveStatus}
             </span>
           )}
-          {run.executionMode === 'automated' && (
-            integrationProvider === 'bamboo' ? (
-              effectiveStatus === 'pending' ? (
-                <Button type="button" size="xs" onClick={() => setBambooConfirmMode('rerun')} disabled={triggeringBamboo}>
-                  {triggeringBamboo ? 'Running...' : 'Run Build'}
-                </Button>
-              ) : effectiveStatus === 'running' ? (
-                <div className="flex items-center gap-2">
-                  <Button type="button" size="xs" disabled>Run New Build</Button>
-                  <Button type="button" size="xs" variant="secondary" disabled>Re Run Build</Button>
-                </div>
-              ) : (
-                <div className="flex items-center gap-2">
-                  <Button type="button" size="xs" onClick={() => setBambooConfirmMode('run-new')} disabled={triggeringBamboo}>
-                    {triggeringBamboo && bambooConfirmMode === 'run-new' ? 'Running...' : 'Run New Build'}
-                  </Button>
-                  <Button type="button" size="xs" variant="secondary" onClick={() => setBambooConfirmMode('rerun')} disabled={triggeringBamboo || !run.bambooBuild}>
-                    {triggeringBamboo && bambooConfirmMode === 'rerun' ? 'Running...' : 'Re Run Build'}
-                  </Button>
-                </div>
-              )
-            ) : (
-              <div className="flex items-center gap-2">
-                <Button
-                  type="button"
-                  size="xs"
-                  onClick={handleDispatchGithub}
-                  disabled={githubTriggerBusy || effectiveStatus === 'running' || effectiveStatus === 'ingesting'}
-                  data-testid="github-dispatch-btn"
-                >
-                  {dispatchingGithub ? 'Dispatching...' : 'Trigger GitHub Build'}
-                </Button>
-                {/* Nothing to re-run until this build has been dispatched once. */}
-                {!selectedNeverTriggered && (
-                  <Button
-                    type="button"
-                    size="xs"
-                    variant="secondary"
-                    onClick={() => setGithubRerunConfirmOpen(true)}
-                    disabled={githubTriggerBusy || !selectedExec || effectiveStatus === 'running' || effectiveStatus === 'ingesting'}
-                    title={`Re-run Execution #${selectedExec?.executionIndex ?? ''} in place`}
-                    data-testid="github-rerun-btn"
-                  >
-                    {rerunningGithub
-                      ? 'Re-running...'
-                      : `Re Run Build${selectedExec ? ` #${selectedExec.executionIndex}` : ''}`}
-                  </Button>
-                )}
-              </div>
-            )
+          {capabilities.canTriggerBuild && integrationProvider && (
+            <AutomatedRunActions
+              effectiveStatus={effectiveStatus}
+              selectedExecution={selectedExec}
+              selectedNeverTriggered={selectedNeverTriggered}
+              dispatchingGithub={dispatchingGithub}
+              rerunningGithub={rerunningGithub}
+              onDispatchGithub={handleDispatchGithub}
+              onConfirmGithubRerun={() => setGithubRerunConfirmOpen(true)}
+            />
           )}
         </div>
 
         {run.description && <p className="text-sm text-[var(--muted-foreground)]">{run.description}</p>}
 
-        {/* An in-flight build has nothing to show yet — say what is happening so
-            an empty result table does not read as a failure. The slot keeps its
-            height whether or not the banner is showing, so switching between an
-            in-flight build and a finished one does not shift the page. */}
-        {run.executionMode === 'automated' && (
-          <div className={BUILD_BANNER_SLOT} data-testid="build-in-flight-slot">
-            {isBuildInFlight ? (
-              <div
-                className={BUILD_BANNER_BOX}
-                role="status"
-                data-testid="build-in-flight-banner"
-              >
-                <Spinner className="h-4 w-4 text-[var(--muted-foreground)]" />
-                <span>
-                  {effectiveStatus === 'ingesting'
-                    ? `Receiving results for Execution #${selectedExec?.executionIndex ?? ''}…`
-                    : `Execution #${selectedExec?.executionIndex ?? ''} dispatched${integrationProvider === 'bamboo' ? ' to Bamboo' : ' to GitHub'} — waiting for the build to report.`}
-                </span>
-                {selectedExec?.githubWorkflowUrl ? (
-                  <a
-                    href={selectedExec.githubWorkflowUrl}
-                    target="_blank"
-                    rel="noreferrer noopener"
-                    className="font-semibold text-[var(--primary)] hover:underline"
-                  >
-                    View workflow run
-                  </a>
-                ) : integrationProvider !== 'bamboo' ? (
-                  <span className="text-[var(--muted-foreground)]">Linking the workflow run…</span>
-                ) : null}
-                <span className="text-[var(--muted-foreground)]">This page refreshes automatically.</span>
-              </div>
-            ) : null}
-          </div>
+        {showSettingsTab && (
+          <TestRunPageTabs projectId={run.projectId} runId={run.id} />
         )}
 
-        <div className="flex flex-wrap items-center gap-4 text-sm">
-          <span className="text-[var(--muted-foreground)]"><strong>{executed}</strong>/{total} executed</span>
-          {integrationProvider && (
-            <span className="inline-flex items-center rounded-full bg-[var(--surface-400)] px-2 py-0.5 text-xs font-medium text-[var(--muted-foreground)]">
-              Integration: {integrationProvider === 'bamboo' ? 'Bamboo' : 'GitHub'}
-            </span>
-          )}
-          {run.bambooBuild?.buildNumber && (
-            run.bambooBuild.buildUrl ? (
-              <a
-                href={run.bambooBuild.buildUrl}
-                target="_blank"
-                rel="noreferrer noopener"
-                className="inline-flex items-center rounded-full bg-[var(--surface-300)] px-2 py-0.5 text-xs font-medium text-[var(--accent)] hover:underline"
-              >
-                Bamboo #{run.bambooBuild.buildNumber}
-              </a>
-            ) : (
-              <span className="inline-flex items-center rounded-full bg-[var(--surface-300)] px-2 py-0.5 text-xs font-medium text-[var(--muted-foreground)]">
-                Bamboo #{run.bambooBuild.buildNumber}
-              </span>
-            )
-          )}
-          {EXEC_OPTIONS.filter((o) => o.value !== 'not_executed' && counts[o.value]).map((opt) => (
-            <span key={opt.value} className={`inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium ${opt.color}`}>
-              {counts[opt.value]} {opt.label}
-            </span>
-          ))}
-        </div>
+        {!isSettingsRoute && (
+          <>
+            {/* An in-flight build has nothing to show yet — say what is happening so
+                an empty result table does not read as a failure. The slot keeps its
+                height whether or not the banner is showing, so switching between an
+                in-flight build and a finished one does not shift the page. */}
+            {capabilities.canTriggerBuild && integrationProvider && (
+              <AutomatedBuildStatus
+                execution={selectedExec}
+                effectiveStatus={effectiveStatus}
+                inFlight={isBuildInFlight}
+              />
+            )}
 
-        <div className="flex flex-wrap items-center gap-2">
-          <Button
-            type="button"
-            size="xs"
-            variant="secondary"
-            disabled={syncingSnapshots}
-            onClick={() => handleSyncSnapshots('all')}
-          >
-            {syncingSnapshots ? 'Syncing...' : 'Sync All'}
-          </Button>
-          <Button
-            type="button"
-            size="xs"
-            variant="secondary"
-            disabled={syncingSnapshots}
-            onClick={() => handleSyncSnapshots('not_executed_only')}
-          >
-            Sync Not Executed Only
-          </Button>
-          <Button
-            type="button"
-            size="xs"
-            variant="outline"
-            onClick={() => setAddModalOpen(true)}
-            data-testid="add-test-cases-btn"
-          >
-            + Add test cases
-          </Button>
-          {/* Automated runs open a new execution through their trigger button instead. */}
-          {run.executionMode !== 'automated' && (
-            <Button
-              type="button"
-              size="xs"
-              variant="outline"
-              onClick={() => setStartExecConfirmOpen(true)}
-              disabled={startingExecution}
-              data-testid="start-execution-btn"
-            >
-              {startingExecution ? 'Starting…' : 'Start New Execution'}
-            </Button>
-          )}
-        </div>
+            <div className="flex flex-wrap items-center gap-4 text-sm">
+              <span className="text-[var(--muted-foreground)]"><strong>{executed}</strong>/{total} executed</span>
+              {integrationProvider && (
+                <span className="inline-flex items-center rounded-full bg-[var(--surface-400)] px-2 py-0.5 text-xs font-medium text-[var(--muted-foreground)]">
+                  Integration: GitHub
+                </span>
+              )}
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <Button
+                type="button"
+                size="xs"
+                variant="secondary"
+                disabled={syncingSnapshots}
+                onClick={() => handleSyncSnapshots('all')}
+              >
+                {syncingSnapshots ? 'Syncing...' : 'Sync All'}
+              </Button>
+              <Button
+                type="button"
+                size="xs"
+                variant="secondary"
+                disabled={syncingSnapshots}
+                onClick={() => handleSyncSnapshots('not_executed_only')}
+              >
+                Sync Not Executed Only
+              </Button>
+              {run.executionMode === 'manual' && (
+                <Button
+                  type="button"
+                  size="xs"
+                  variant="outline"
+                  onClick={() => setAddModalOpen(true)}
+                  data-testid="add-test-cases-btn"
+                >
+                  + Add test cases
+                </Button>
+              )}
+              {capabilities.canStartExecution && (
+                <ManualRunActions
+                  starting={startingExecution}
+                  onStart={() => setStartExecConfirmOpen(true)}
+                />
+              )}
+            </div>
+          </>
+        )}
       </div>
 
-      <ExecutionHistoryPanel
-        runId={run.id}
-        currentExecutionId={run.currentExecutionId ?? null}
-        selectedExecutionId={selectedExec?.id ?? null}
-        refreshToken={historyRefresh}
-        onSelect={handleSelectExecution}
-      />
+      {isSettingsRoute && showSettingsTab && (
+        <>
+          <AutomationConfigurationPanel
+            run={run}
+            selectedExecution={selectedExec}
+            onSaved={handleAutomationConfigurationSaved}
+            onSuccess={(message) => {
+              setToastMessage(message);
+              setTimeout(() => setToastMessage(null), 3000);
+            }}
+          />
+          {capabilities.canTriggerBuild && integrationProvider && (
+            <GithubDispatchSchedulePanel
+              testRunId={run.id}
+              alwaysExpanded
+              onTriggerComplete={(execution) => void handleScheduleTriggerComplete(execution)}
+            />
+          )}
+        </>
+      )}
 
+      {!isSettingsRoute && (
+        <ExecutionHistoryPanel
+          runId={run.id}
+          currentExecutionId={run.currentExecutionId ?? null}
+          selectedExecutionId={selectedExec?.id ?? null}
+          refreshToken={historyRefresh}
+          onSelect={handleSelectExecution}
+        />
+      )}
+
+      {!isSettingsRoute && (
+      <>
       {/* Result filters — all of them in one bar, so none of it hides in the
           header metadata where it does not read as a control. */}
       <div className="space-y-2" data-testid="result-filters">
@@ -1866,6 +1778,17 @@ export default function TestRunDetail({ run: initialRun }: { run: TestRun }) {
             data-testid="result-search"
             className="w-56 rounded-[var(--rounded-md)] border border-[var(--border)] bg-[var(--card)] px-2 py-1 text-xs text-[var(--foreground)] outline-none focus:border-[var(--ring)]"
           />
+          <select
+            value={typeFilter}
+            onChange={(e) => setTypeFilter(e.target.value as 'all' | 'scenarios' | 'outlines')}
+            aria-label="Filter by scenario type"
+            data-testid="result-type-filter"
+            className="rounded-[var(--rounded-md)] border border-[var(--border)] bg-[var(--card)] px-2 py-1 text-xs text-[var(--foreground)] outline-none focus:border-[var(--ring)]"
+          >
+            <option value="all">All types</option>
+            <option value="scenarios">Scenarios</option>
+            <option value="outlines">Outlines</option>
+          </select>
           {assigneesInRun.length > 0 && (
             <select
               value={assigneeFilter}
@@ -1884,7 +1807,7 @@ export default function TestRunDetail({ run: initialRun }: { run: TestRun }) {
           {filtersActive && (
             <>
               <span className="text-xs text-[var(--muted-foreground)]" data-testid="filter-result-count">
-                {filteredItems.length} of {run.items.length} test cases
+                {filteredExecutableCount} of {runExecutableItems.length} test cases
               </span>
               <Button type="button" size="xs" variant="outline" onClick={clearFilters} data-testid="clear-filters-btn">
                 Clear filters
@@ -1918,7 +1841,9 @@ export default function TestRunDetail({ run: initialRun }: { run: TestRun }) {
         </div>
       </div>
 
-      {filtersActive && filteredItems.length === 0 && (
+      {resultsLocked && <AutomatedResultsNotice />}
+
+      {filtersActive && filteredExecutableCount === 0 && (
         <p className="text-sm text-[var(--muted-foreground)]" data-testid="no-filter-matches">
           No test cases match the current filters.
         </p>
@@ -1929,10 +1854,37 @@ export default function TestRunDetail({ run: initialRun }: { run: TestRun }) {
         <div key={folderId} className="space-y-2">
           <h2 className="text-[var(--caption)] font-semibold text-[var(--ink)]">{group.name}</h2>
           <div className="space-y-1.5">
-            {group.items.map((item) => <ItemRow key={item.id} runId={run.id} item={item} onUpdate={handleItemUpdate} onDelete={handleItemDeleteClick} embeddedMap={embeddedMap} projectMembers={projectMembers} buildQuery={buildQuery} />)}
+            {group.entries.map((entry) => entry.kind === 'plain' ? (
+              <ItemRow
+                key={entry.item.id}
+                runId={run.id}
+                item={entry.item}
+                onUpdate={handleItemUpdate}
+                onDelete={handleItemDeleteClick}
+                hideDelete={run.executionMode === 'automated' || isOutlineParentItem(entry.item)}
+                embeddedMap={embeddedMap}
+                projectMembers={projectMembers}
+                buildQuery={buildQuery}
+                resultsLocked={resultsLocked}
+              />
+            ) : (
+              <OutlineGroupRow
+                key={entry.parent.id}
+                parent={entry.parent}
+                children={entry.children}
+                runId={run.id}
+                onUpdate={handleItemUpdate}
+                embeddedMap={embeddedMap}
+                projectMembers={projectMembers}
+                buildQuery={buildQuery}
+                resultsLocked={resultsLocked}
+              />
+            ))}
           </div>
         </div>
       ))}
+      </>
+      )}
 
       {/* Delete Confirmation */}
       <ConfirmDialog
@@ -1956,20 +1908,9 @@ export default function TestRunDetail({ run: initialRun }: { run: TestRun }) {
       />
 
       <ConfirmDialog
-        open={bambooConfirmMode !== null}
-        title={bambooConfirmMode === 'run-new' ? 'Queue New Bamboo Build' : 'Queue Bamboo Rerun'}
-        description={bambooConfirmMode === 'run-new'
-          ? `This will queue a new Bamboo build as a new execution of this run. Current results are kept as Execution #${selectedExec?.executionIndex ?? ''} in the build history, and the new execution starts with the latest test-case content.`
-          : `This will queue Bamboo again for Execution #${selectedExec?.executionIndex ?? ''}. Its current results will be reset and overwritten by the new build's results.`}
-        confirmLabel={bambooConfirmMode === 'run-new' ? 'Run New Build' : 'Re Run Build'}
-        onConfirm={handleBambooConfirm}
-        onCancel={() => setBambooConfirmMode(null)}
-      />
-
-      <ConfirmDialog
         open={githubRerunConfirmOpen}
         title="Re Run GitHub Build"
-        description={`This will dispatch the workflow again for Execution #${selectedExec?.executionIndex ?? ''} without creating a new execution. Its current results will be reset and overwritten by the new build's results.`}
+        description={`This will dispatch Execution #${selectedExec?.executionIndex ?? ''} again using its original workflow, branch, commit, and test-case snapshot. It does not use the next-execution settings. Its current results will be reset and overwritten.`}
         confirmLabel="Re Run Build"
         onConfirm={handleRerunGithubConfirm}
         onCancel={() => setGithubRerunConfirmOpen(false)}
@@ -1996,12 +1937,14 @@ export default function TestRunDetail({ run: initialRun }: { run: TestRun }) {
         </div>
       )}
 
-      <AddTestCasesModal
-        open={addModalOpen}
-        onClose={() => setAddModalOpen(false)}
-        run={run}
-        onAdd={handleAddItems}
-      />
+      {run.executionMode === 'manual' && (
+        <AddTestCasesModal
+          open={addModalOpen}
+          onClose={() => setAddModalOpen(false)}
+          run={run}
+          onAdd={handleAddItems}
+        />
+      )}
     </div>
   );
 }

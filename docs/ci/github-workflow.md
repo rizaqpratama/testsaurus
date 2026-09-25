@@ -13,8 +13,8 @@ sequenceDiagram
     U->>T: Trigger GitHub Build
     T->>T: POST workflow dispatch, then open a new execution (status pending)
     T->>G: POST /actions/workflows/{file}/dispatches (ref + 5 inputs)
-    G->>G: run tests, write JUnit XML
-    G->>T: POST /api/v1/runs/ingest (X-API-Key, junit.xml)
+    G->>G: run tests, write JUnit XML, zip reports
+    G->>T: POST /api/v1/runs/ingest (X-API-Key, reports.zip)
     T->>U: execution flips to completed / failed
 ```
 
@@ -28,6 +28,56 @@ sequenceDiagram
 Re-run targets whichever build tab is active — with the `#3` tab selected it re-runs execution #3 even
 though #5 is current. The run's own status/branch/commit mirror the *current* execution only, so
 re-running an older build never disturbs them.
+
+## Scheduled GitHub CI dispatch
+
+On an automated test run, **Schedule CI** configures a per-run cron job (`jobType: github-test-run-dispatch`) that calls the same dispatch path as **Trigger GitHub Build**. Each tick
+opens a **new execution on that same run** using the run's latest saved automation configuration
+(workflow, branch, commit, selected cases). Manual **Trigger GitHub Build** and **Re Run Build #n**
+are unchanged.
+
+- **One schedule per test run.** Multiple automated runs in a project can share or differ in cadence.
+- **PAT owner:** cron uses the GitHub PAT of the user who created or last re-enabled the schedule
+  (`actorUserId` in the schedule payload). Missing or revoked PAT fails that tick with a visible error;
+  the schedule stays enabled and retries on the next tick.
+- **Overlap skip:** if the run already has an execution in `pending`, `running`, or `ingesting`, the
+  tick is recorded as skipped rather than double-dispatching.
+- **Delete cleanup:** deleting the test run removes its schedule so nothing fires afterward.
+- **Ops visibility:** schedules appear in `/admin/schedules` (list, history, trigger-now). Edit
+  recurrence on the test-run detail page only.
+
+Executions dispatched by cron use trigger `scheduled` so history can distinguish them from manual
+clicks.
+
+## Google Chat notifications after ingest
+
+In **Project settings → Notifications**, configure one Google Chat Incoming Webhook for the project.
+Then opt in the automated test runs that should notify (default off) from that page. After CI posts
+results to `POST /api/v1/runs/ingest` and Testsaurus finalizes the
+execution, the backend sends a `cardsV2` summary to the project webhook.
+
+- **One webhook per project.** All enabled automated runs in that project share the same Chat space.
+- **Webhook storage:** the URL is encrypted at rest with `INTEGRATION_TOKENS_MASTER_KEY` and is never
+  returned by the API. The UI shows only a space hint such as `spaces/AAAAIGq4m5c`.
+- **When it fires:** after a new ingest completes (`completed` or `failed`) for an enabled automated
+  run. Idempotent ingest replays do not send a second card.
+- **Best effort:** a Chat outage is recorded on the run config (`lastError`) but does not fail ingest.
+- **Not a GitHub workflow step:** keep PR notifications in repo workflows (for example
+  `pr-chat-notifications.yml` in `qa-cs---py`). Do not add a post-CI Chat step to `run-test.yml`.
+
+## Editing the next execution
+
+Open an automated test run and use **Next execution → Edit settings** to change its name,
+description, workflow, branch or tag, optional commit SHA, and selected test cases. The test-run type
+and suite remain fixed. Saving these settings does not modify a dispatched execution or its results.
+
+**Trigger GitHub Build** uses the latest saved configuration and copies it into the new execution.
+**Re Run Build #n** instead uses execution #n's original workflow, repository, branch, commit, and
+test-case snapshot. This makes historical builds reproducible even after the future configuration has
+changed.
+
+The branch field is a searchable suggestion list backed by GitHub, but it also accepts manual input.
+Manual entry is useful for a newly created branch or tag that has not appeared in the API response yet.
 
 ## 1. What Testsaurus sends
 
@@ -47,14 +97,31 @@ with body:
     "testsaurusRunName": "Nightly regression — Execution #2 (Run #55)",
     "testsaurusProjectId": "5",
     "testsaurusSuiteId": "9",
-    "testsaurusTestCases": "POC-3,POC-12,POC-13"
+    "testsaurusTestCases": "POC-3#1,POC-12,POC-13#0"
   }
 }
 ```
 
-`testsaurusTestCases` is the comma-joined `refId` of every test case in the run; cases with a blank
-`refId` are omitted. `testsaurusRunName` is a display label — feed it to the workflow's `run-name:` so
-the Actions list shows which test run and execution each build came from:
+`testsaurusTestCases` is the comma-joined selected reference token list. A regular case uses bare
+`REF`; a partial Scenario Outline uses `REF#IDX`; and an outline with every row selected collapses
+to bare `REF`. Cases with a blank `refId` are omitted. The workflow should derive its marker from
+the REF part while retaining the complete token list for row-aware reporting.
+
+### Examples-row index (`REF#IDX`)
+
+`IDX` is the canonical Examples-row index. Testsaurus and the runner must apply the same
+effective-index rule so `@REF#IDX` identifies the same child in dispatch, live reporting, and JUnit.
+
+1. Traverse every Examples block in source order and assign a global zero-based position to each row.
+2. When a row has an `_idx` column, that explicit value overrides the global position.
+3. Explicit values must be non-negative integers in `0..rowCount-1` and unique within the outline.
+   Invalid or duplicate values are rejected when the outline is expanded.
+4. When only one side has `_idx` and the effective index differs, a well-formed `tcRefId` for that
+   ref is an **index mismatch**: the result stays unmatched, does not fall through to a title-matched
+   sibling, and the selected Testsaurus child becomes `skipped` during final ingest.
+
+`testsaurusRunName` is a display label — feed it to the workflow's `run-name:` so the Actions list
+shows which test run and execution each build came from:
 
 ```yaml
 run-name: ${{ inputs.testsaurusRunName || 'QA Run Test' }}
@@ -64,10 +131,20 @@ For a **new** build the label names the execution the dispatch is about to creat
 it names the execution being re-run. `run-name` is read from the workflow file on the **dispatched
 ref**, so a branch that hasn't received the change keeps showing the plain workflow name.
 
-The dispatch uses the **triggering user's** GitHub PAT (Settings → Integrations), so that PAT needs
-`repo` / `actions:write` on the target repo. A fine-grained PAT must list the automation repo under
-its selected repositories; a classic PAT must be SSO-authorized for the org. Otherwise GitHub reports
-`404 Not Found` on dispatch, exactly as it does for a missing workflow.
+The dispatch and branch picker use the **triggering user's** GitHub PAT (Settings → Integrations).
+
+- **Classic PAT:** enable the single `repo` scope. Classic tokens do not show separate Metadata,
+  Contents, Actions, or Checks permissions; those names exist only in the fine-grained token UI.
+  For a classic token, `repo` covers access to private repository contents, branch discovery,
+  workflow discovery and dispatch, and check-run publishing. Add `read:org` when the configured owner
+  is an organization. The `workflow` scope is not required unless the token itself will add or modify
+  workflow files. If the organization uses SSO, authorize the token for that organization.
+- **Fine-grained PAT:** select the automation repository and grant Metadata read, Contents read,
+  Actions read/write, and Checks read/write. Organization access may also require administrator
+  approval.
+
+Without repository access, GitHub commonly reports `404 Not Found` on dispatch, exactly as it does
+for a missing workflow.
 
 ### Three things that make GitHub reject the dispatch
 
@@ -99,30 +176,59 @@ its selected repositories; a classic PAT must be SSO-authorized for the org. Oth
   this is what keeps a slow job's results off a newer build — and it is what makes **Re Run Build**
   land on the older execution being re-run rather than on the current one.
 
-Two payload flavors:
+Transport is a **reports zip** only. Post it as multipart `file=@reports.zip` with `runId` in the
+query string, or send a `qaReportsArtifact` storage key when the zip is already in object storage.
+The zip must contain at least one JUnit XML file with test results; a zip with no results is
+rejected. Optional Allure `*-result.json` files inside the zip are matched and attached to the same
+items.
 
-| Flavor | Request |
+| Transport | Request |
 |---|---|
-| JUnit XML | multipart with `file=@reports/junit.xml`, plus `runId` in the query — easiest for pytest |
-| JSON | `{ "runId": 55, "results": [{ "title": "...", "status": "passed", "durationMs": 1200 }] }` |
+| Multipart upload | `file=@reports.zip` plus `runId` in the query |
+| Object storage | `qaReportsArtifact` field with the storage key of a reports zip |
 
-Valid statuses: `passed`, `failed`, `skipped`, `error`, `other`.
+Valid result statuses inside the JUnit XML: `passed`, `failed`, `skipped`, `error`, `other`.
 
 ## 3. How results match test cases
 
-For each incoming result, in order:
+For each incoming JUnit `<testcase>`, match in this order:
 
-1. `testCaseId` — exact match against the run's items.
-2. `title` — trimmed, case-insensitive, against the item's snapshot title.
+1. **`tcRefId`** — optional attribute on the testcase, form `@REF#IDX` for an outline child or `@REF`
+   for a regular case. Testsaurus strips the leading `@` before resolving the canonical row token.
+   A valid id directly identifies the selected outline child in the routed execution.
+2. **`testCaseId`** — fallback when `tcRefId` is missing, malformed, foreign, or duplicated in the
+   same ingest. Must identify exactly one leaf item.
+3. **`title`** — resolved child title, trimmed and case-insensitive. Used only when `testCaseId` does
+   not identify one leaf, or when it narrows multiple candidates to one.
 
-Anything unmatched is recorded in `unmatchedTitles` on the ingest record and shown in the UI. Items
-that receive no result at all are marked `skipped`. The execution then flips to `failed` if any item
-failed or errored, otherwise `completed`.
+Fallback rules:
 
-JUnit `<testcase name="...">` gets normalized before matching: a name shaped `test_a_b__c_d` becomes
-`A b - C d`. So for a case titled **Order create - return**, name the test `test_order_create__return`.
-If a name doesn't follow that shape it's matched verbatim — the simplest reliable option is to make
-the pytest-bdd scenario name equal the Testsaurus title exactly.
+- Missing, malformed, foreign, or duplicate `tcRefId` may fall through to `testCaseId`, then title.
+- A well-formed `tcRefId` whose ref is present in the execution but whose index is not a selected
+  child is an **index mismatch** and does **not** fall through.
+- A title-only fallback must identify exactly one leaf item.
+- Unmatched results never update an arbitrary child.
+
+After matching, selected children that receive no result become `skipped`. An unselected row is
+absent from the execution and has no result item. Unmatched titles are recorded on the ingest
+record and shown in the UI. The execution flips to `failed` if any item failed or errored, otherwise
+`completed`. A local runner override parameter is not part of this contract.
+
+### JUnit identity example
+
+```xml
+<testcase name="feed apple" tcRefId="@POC-3#0" time="1.23"/>
+```
+
+Emit `tcRefId` from the complete `testsaurusTestCases` token list the workflow received at dispatch.
+Strip `#IDX` only when building a pytest marker expression; keep the full token when writing JUnit.
+
+### Title fallback detail
+
+When matching falls through to title, `<testcase name="...">` is normalized for pytest-style names:
+a name shaped `test_a_b__c_d` becomes `A b - C d`. For a case titled **Order create - return**, name
+the test `test_order_create__return`. If a name does not follow that shape it is matched verbatim.
+Prefer `tcRefId` over title matching whenever possible.
 
 ## 4. Network reachability
 
@@ -136,7 +242,9 @@ network, and set `TESTSAURUS_URL` as a repo variable accordingly.
 - [ ] Suite → Plans & Workflows: repo name, workflow file path, default branch all match reality
 - [ ] Workflow file merged to the repo's default branch, declaring all five `workflow_dispatch` inputs
 - [ ] `run-name:` and the input declarations present on every branch you dispatch, not just the default one
-- [ ] Triggering user's GitHub PAT set in Settings → Integrations
+- [ ] Triggering user's GitHub PAT set in Settings → Integrations (`repo`, plus `read:org` for an organization, when using a classic PAT)
 - [ ] `TESTSAURUS_URL` variable + `TESTSAURUS_API_KEY` secret in the automation repo
 - [ ] API key minted with `EXECUTE_TEST_RUNS` on the project
-- [ ] Test case `refId`s populated, and test names aligned with the case titles
+- [ ] Test case `refId`s populated
+- [ ] Workflow zips JUnit XML into `reports.zip` and posts it to ingest
+- [ ] Each JUnit `<testcase>` carries `tcRefId="@REF#IDX"` from the dispatch token list

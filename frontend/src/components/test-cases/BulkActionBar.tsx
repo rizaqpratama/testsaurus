@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useCallback } from 'react';
-import { Circle, AlertTriangle, Bot, Wrench, Ban, HelpCircle, Copy } from 'lucide-react';
+import { Circle, AlertTriangle, Bot, Wrench, Timer, Ban, HelpCircle, Copy } from 'lucide-react';
 import Button from '@/components/ui/Button';
 import Modal from '@/components/ui/Modal';
 import ConfirmDialog from '@/components/ui/ConfirmDialog';
@@ -34,6 +34,7 @@ const BULK_COVERAGE_OPTIONS = [
   { value: 'manual', label: 'Manual', icon: Circle },
   { value: 'auto', label: 'Auto', icon: Bot },
   { value: 'modified', label: 'Modified', icon: Wrench },
+  { value: 'stale', label: 'Stale', icon: Timer },
   { value: 'skipped', label: 'Skipped', icon: Ban },
   { value: 'other', label: 'Other', icon: HelpCircle },
 ] as const;

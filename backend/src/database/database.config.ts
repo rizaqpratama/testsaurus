@@ -10,9 +10,12 @@ import { TestRun } from '../test-runs/test-run.entity';
 import { TestRunItem } from '../test-runs/test-run-item.entity';
 import { TestRunArtifact } from '../test-runs/test-run-artifact.entity';
 import { TestRunSnapshot } from '../test-runs/test-run-snapshot.entity';
-import { TestRunBambooBuild } from '../test-runs/test-run-bamboo-build.entity';
 import { TestRunIngest } from '../test-runs/test-run-ingest.entity';
 import { TestRunExecution } from '../test-runs/test-run-execution.entity';
+import { TestRunAutomationConfig } from '../test-runs/test-run-automation-config.entity';
+import { TestRunConfiguredTestCase } from '../test-runs/test-run-configured-test-case.entity';
+import { TestRunNotificationConfig } from '../test-runs/test-run-notification-config.entity';
+import { ProjectGoogleChatNotificationSettings } from '../test-runs/project-google-chat-notification-settings.entity';
 import { User } from '../users/user.entity';
 import { ProjectMember } from '../users/project-member.entity';
 import { Role } from '../roles/role.entity';
@@ -33,9 +36,16 @@ import { ScheduleExecution } from '../scheduler/entities/schedule-execution.enti
 import { TestRunArchivalPolicyEntity } from '../archival/test-run-archival-policy.entity';
 import { TestSuite } from '../test-suites/test-suite.entity';
 import { TestSuiteWorkflow } from '../test-suites/test-suite-workflow.entity';
-import { TestSuiteBambooPlan } from '../test-suites/test-suite-bamboo-plan.entity';
 import { LlmModelCard } from '../llm-model-cards/llm-model-card.entity';
 import { LlmPlatformSettings } from '../llm-model-cards/llm-platform-settings.entity';
+import { ProjectDashboardAutomationTestRun } from '../automation-reporting/project-dashboard-automation-test-run.entity';
+import { ProjectAutomationReportingSettings } from '../automation-reporting/project-automation-reporting-settings.entity';
+import { ProjectAutomationFailureRateSnapshot } from '../automation-reporting/project-automation-failure-rate-snapshot.entity';
+import { ProjectAutomationFailureRateSnapshotSource } from '../automation-reporting/project-automation-failure-rate-source.entity';
+import { AddProjectAutomationFailureRateReporting1761100000000 } from './migrations/1761100000000-AddProjectAutomationFailureRateReporting';
+import { FlattenScenarioOutlineItems1761200000000 } from './migrations/1761200000000-FlattenScenarioOutlineItems';
+import { AddTestRunTcRefIdentity1761200000001 } from './migrations/1761200000001-AddTestRunTcRefIdentity';
+import { AddAutomationConfigOutlineSelections1761200000002 } from './migrations/1761200000002-AddAutomationConfigOutlineSelections';
 
 // Migrations
 import { InitialSchema1704120000000 } from './migrations/1704120000000-InitialSchema';
@@ -79,6 +89,9 @@ import { AddTestCaseSequence1760900000005 } from './migrations/1760900000005-Add
 import { RemoveLlmBaseUrlAndLegacyProviders1760900000006 } from './migrations/1760900000006-RemoveLlmBaseUrlAndLegacyProviders';
 import { DropUserJiraBaseUrl1760900000006 } from './migrations/1760900000006-DropUserJiraBaseUrl';
 import { AddTestRunExecutions1760900000007 } from './migrations/1760900000007-AddTestRunExecutions';
+import { RemoveBambooIntegration1761000000000 } from './migrations/1761000000000-RemoveBambooIntegration';
+import { AddTestRunAutomationConfigurations1761000000001 } from './migrations/1761000000001-AddTestRunAutomationConfigurations';
+import { AddTestRunNotificationConfigs1761300000000 } from './migrations/1761300000000-AddTestRunNotificationConfigs';
 
 export interface DatabaseConnectionConfig {
   host: string;
@@ -98,9 +111,12 @@ export const DATABASE_ENTITIES = [
   TestRunItem,
   TestRunArtifact,
   TestRunSnapshot,
-  TestRunBambooBuild,
   TestRunIngest,
   TestRunExecution,
+  TestRunAutomationConfig,
+  TestRunConfiguredTestCase,
+  TestRunNotificationConfig,
+  ProjectGoogleChatNotificationSettings,
   User,
   ProjectMember,
   Role,
@@ -121,9 +137,12 @@ export const DATABASE_ENTITIES = [
   TestRunArchivalPolicyEntity,
   TestSuite,
   TestSuiteWorkflow,
-  TestSuiteBambooPlan,
   LlmModelCard,
   LlmPlatformSettings,
+  ProjectDashboardAutomationTestRun,
+  ProjectAutomationReportingSettings,
+  ProjectAutomationFailureRateSnapshot,
+  ProjectAutomationFailureRateSnapshotSource,
 ];
 
 export const DATABASE_MIGRATIONS = [
@@ -168,6 +187,13 @@ export const DATABASE_MIGRATIONS = [
   RemoveLlmBaseUrlAndLegacyProviders1760900000006,
   DropUserJiraBaseUrl1760900000006,
   AddTestRunExecutions1760900000007,
+  RemoveBambooIntegration1761000000000,
+  AddTestRunAutomationConfigurations1761000000001,
+  AddProjectAutomationFailureRateReporting1761100000000,
+  FlattenScenarioOutlineItems1761200000000,
+  AddTestRunTcRefIdentity1761200000001,
+  AddAutomationConfigOutlineSelections1761200000002,
+  AddTestRunNotificationConfigs1761300000000,
 ];
 
 export function createDatabaseOptions(

@@ -1,0 +1,128 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import AutomationConfigurationPanel from './AutomationConfigurationPanel';
+
+const { mockGetConfiguration, mockUpdateConfiguration, mockListBranches, mockGetTree, mockListTestCases, mockOnSaved } = vi.hoisted(() => ({
+  mockGetConfiguration: vi.fn(),
+  mockUpdateConfiguration: vi.fn(),
+  mockListBranches: vi.fn(),
+  mockGetTree: vi.fn(),
+  mockListTestCases: vi.fn(),
+  mockOnSaved: vi.fn(),
+}));
+
+vi.mock('@/lib/useProjectScope', () => ({ useHasScope: () => true }));
+vi.mock('@/lib/api/test-runs', () => ({
+  testRunsApi: {
+    getAutomationConfiguration: mockGetConfiguration,
+    updateAutomationConfiguration: mockUpdateConfiguration,
+    listAutomationConfigurationBranches: mockListBranches,
+  },
+}));
+vi.mock('@/lib/api/folders', () => ({ foldersApi: { getTree: mockGetTree } }));
+vi.mock('@/lib/api/test-cases', () => ({ listAllByProject: mockListTestCases }));
+vi.mock('@/components/ui/Dialog', () => ({
+  Dialog: ({ children }: any) => <>{children}</>,
+  DialogContent: ({ children }: any) => <div>{children}</div>,
+  DialogDescription: ({ children }: any) => <p>{children}</p>,
+  DialogFooter: ({ children }: any) => <div>{children}</div>,
+  DialogHeader: ({ children }: any) => <div>{children}</div>,
+  DialogTitle: ({ children }: any) => <h2>{children}</h2>,
+}));
+vi.mock('@/components/ui/Select', () => ({
+  Select: ({ children }: any) => <div>{children}</div>,
+  SelectTrigger: ({ children }: any) => <div>{children}</div>,
+  SelectValue: () => null,
+  SelectContent: ({ children }: any) => <div>{children}</div>,
+  SelectGroup: ({ children }: any) => <div>{children}</div>,
+  SelectItem: ({ children }: any) => <div>{children}</div>,
+}));
+vi.mock('./TestCaseSelector', () => ({
+  default: ({ onChange, onOutlineSelectionsChange }: any) => (
+    <button type="button" data-testid="configure-membership" onClick={() => {
+      onChange([11, 12]);
+      onOutlineSelectionsChange({ 12: [1] });
+    }}>
+      add outline subset
+    </button>
+  ),
+}));
+
+const configuration = {
+  testRunId: 5,
+  version: 3,
+  name: 'Automated run',
+  description: null,
+  testSuiteId: 2,
+  testSuiteName: 'Regression',
+  testSuiteWorkflowId: 7,
+  workflow: { id: 7, name: 'CI', workflowFile: 'ci.yml', githubRepoName: 'repo' },
+  availableWorkflows: [{ id: 7, name: 'CI', workflowFile: 'ci.yml', githubRepoName: 'repo' }],
+  branch: 'main',
+  commit: null,
+  testCaseIds: [10, 11],
+  outlineSelections: [],
+  testCaseCount: 2,
+  executableScenarioCount: 2,
+  updatedAt: '2026-09-23T00:00:00.000Z',
+} as any;
+
+describe('AutomationConfigurationPanel', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockGetConfiguration.mockResolvedValue({ data: configuration });
+    mockUpdateConfiguration.mockResolvedValue({
+      data: { ...configuration, version: 4, testCaseIds: [11, 12], outlineSelections: [{ testCaseId: 12, rowIndexes: [1] }] },
+    });
+    mockListBranches.mockResolvedValue({ data: [{ name: 'main' }] });
+    mockGetTree.mockResolvedValue({ data: [{ id: 1, name: 'Core', children: [] }] });
+    mockListTestCases.mockResolvedValue({ data: [], total: 0, complete: true });
+    mockOnSaved.mockResolvedValue(undefined);
+  });
+
+  afterEach(cleanup);
+
+  it('saves added and removed test cases together with outline row membership for an untriggered draft', async () => {
+    render(
+      <AutomationConfigurationPanel
+        run={{ id: 5, projectId: 9, items: [] } as any}
+        selectedExecution={{ id: 50, status: 'created', startedAt: null, githubRunId: null } as any}
+        onSaved={mockOnSaved}
+        onSuccess={vi.fn()}
+      />,
+    );
+
+    await screen.findByText('Next execution');
+    fireEvent.click(screen.getByText('Edit settings'));
+    await screen.findByTestId('configure-membership');
+    fireEvent.click(screen.getByTestId('configure-membership'));
+    fireEvent.click(screen.getByText('Save next execution'));
+
+    await waitFor(() => expect(mockUpdateConfiguration).toHaveBeenCalledWith(5, expect.objectContaining({
+      expectedVersion: 3,
+      testCaseIds: [11, 12],
+      outlineSelections: [{ testCaseId: 12, rowIndexes: [1] }],
+    })));
+    expect(mockOnSaved).toHaveBeenCalled();
+  });
+
+  it('keeps next-dispatch row membership editable after the current execution completes', async () => {
+    render(
+      <AutomationConfigurationPanel
+        run={{ id: 5, projectId: 9, items: [] } as any}
+        selectedExecution={{ id: 50, status: 'completed', startedAt: '2026-09-22T00:00:00Z', githubRunId: '123' } as any}
+        onSaved={mockOnSaved}
+        onSuccess={vi.fn()}
+      />,
+    );
+
+    await screen.findByText('Next execution');
+    fireEvent.click(screen.getByText('Edit settings'));
+    fireEvent.click(await screen.findByTestId('configure-membership'));
+    fireEvent.click(screen.getByText('Save next execution'));
+
+    await waitFor(() => expect(mockUpdateConfiguration).toHaveBeenCalledWith(5, expect.objectContaining({
+      outlineSelections: [{ testCaseId: 12, rowIndexes: [1] }],
+    })));
+  });
+});

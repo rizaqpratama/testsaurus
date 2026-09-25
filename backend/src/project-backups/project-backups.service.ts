@@ -19,7 +19,10 @@ import { TestSuite } from '../test-suites/test-suite.entity';
 import { TestRun } from '../test-runs/test-run.entity';
 import { TestRunItem } from '../test-runs/test-run-item.entity';
 import { TestRunExecution } from '../test-runs/test-run-execution.entity';
+import { TestRunAutomationConfig } from '../test-runs/test-run-automation-config.entity';
+import { TestRunConfiguredTestCase } from '../test-runs/test-run-configured-test-case.entity';
 import { TestRunArtifact } from '../test-runs/test-run-artifact.entity';
+import { TestSuiteWorkflow } from '../test-suites/test-suite-workflow.entity';
 import { KnowledgeDocument } from '../product-knowledge/knowledge-document.entity';
 import { AiChatSession } from '../ai-chat/ai-chat-session.entity';
 import { AiChatMessage } from '../ai-chat/ai-chat-message.entity';
@@ -33,6 +36,8 @@ import { StorageService } from '../storage/storage.service';
 import { ProductKnowledgeService } from '../product-knowledge/product-knowledge.service';
 import { EmbeddingService } from '../embedding/embedding.service';
 import { normalizeNameLoose } from '../common/normalize-name';
+import { ProjectDashboardAutomationTestRun } from '../automation-reporting/project-dashboard-automation-test-run.entity';
+import { ProjectAutomationReportingSettings } from '../automation-reporting/project-automation-reporting-settings.entity';
 
 const SCHEMA_VERSION = 1;
 const APP_VERSION = '0.2.0';
@@ -50,6 +55,7 @@ type BackupBundle = {
   aiChatFeedback: Record<string, any>[];
   auditLogs: Record<string, any>[];
   members: Record<string, any>[];
+  automationReportingTestRunIds: number[];
   files: Map<string, Buffer>;
 };
 
@@ -245,21 +251,98 @@ export class ProjectBackupsService {
         const runMap = new Map<number, number>();
         const runItemMap = new Map<number, number>();
         for (const run of bundle.testRuns) {
-          const runInserted = await em.insert(TestRun, { name: run.name, description: run.description, status: run.status, projectId });
+          const backedUpAutomation = run.executionMode === 'automated' ? run.automationConfiguration : null;
+          const workflowWhere = backedUpAutomation
+            ? [
+                backedUpAutomation.workflowFile
+                  ? { suiteId: testSuiteId, workflowFile: backedUpAutomation.workflowFile }
+                  : null,
+                backedUpAutomation.workflowName
+                  ? { suiteId: testSuiteId, name: backedUpAutomation.workflowName }
+                  : null,
+              ].filter(Boolean)
+            : [];
+          const targetWorkflow = workflowWhere.length
+            ? await em.getRepository(TestSuiteWorkflow).findOne({
+                where: workflowWhere,
+                order: { isDefault: 'DESC' },
+              })
+            : null;
+          const executionMode = backedUpAutomation && targetWorkflow ? 'automated' : 'manual';
+          if (backedUpAutomation && !targetWorkflow) {
+            warnings.push(`Restored test run "${run.name}" as manual because its GitHub workflow is not configured in the target suite.`);
+          }
+          const runInserted = await em.insert(TestRun, {
+            name: run.name,
+            description: run.description,
+            status: run.status,
+            projectId,
+            executionMode,
+            testSuiteId: executionMode === 'automated' ? testSuiteId : null,
+            testSuiteWorkflowId: targetWorkflow?.id ?? null,
+            scope: run.scope ?? 'full',
+            scopeFilter: run.scopeFilter ?? null,
+            branch: executionMode === 'automated' ? backedUpAutomation.branch : null,
+            commit: executionMode === 'automated' ? backedUpAutomation.commit : null,
+          });
           const newRunId = Number(runInserted.identifiers[0].id);
           runMap.set(run.id, newRunId);
           const executionInserted = await em.insert(TestRunExecution, {
-            testRunId: newRunId, executionIndex: 1, status: run.status, trigger: 'manual',
+            testRunId: newRunId,
+            executionIndex: 1,
+            status: run.status,
+            trigger: executionMode === 'automated' ? (run.currentExecution?.trigger ?? 'legacy') : 'manual',
+            branch: executionMode === 'automated' ? (run.currentExecution?.branch ?? backedUpAutomation.branch) : null,
+            commit: executionMode === 'automated' ? (run.currentExecution?.commit ?? backedUpAutomation.commit) : null,
+            configurationVersion: executionMode === 'automated' ? (run.currentExecution?.configurationVersion ?? backedUpAutomation.version ?? 1) : null,
+            testSuiteWorkflowId: targetWorkflow?.id ?? null,
+            workflowName: executionMode === 'automated' ? (run.currentExecution?.workflowName ?? targetWorkflow?.name) : null,
+            githubRepoOwner: executionMode === 'automated' ? (run.currentExecution?.githubRepoOwner ?? project.githubRepoOwner ?? null) : null,
+            githubRepoName: executionMode === 'automated' ? (run.currentExecution?.githubRepoName ?? targetWorkflow?.githubRepoName ?? null) : null,
+            githubWorkflowFile: executionMode === 'automated' ? (run.currentExecution?.githubWorkflowFile ?? targetWorkflow?.workflowFile ?? null) : null,
           });
           const newExecutionId = Number(executionInserted.identifiers[0].id);
           await em.update(TestRun, newRunId, { currentExecutionId: newExecutionId });
-          for (const item of run.items ?? []) {
+          if (executionMode === 'automated') {
+            await em.insert(TestRunAutomationConfig, {
+              testRunId: newRunId,
+              testSuiteWorkflowId: targetWorkflow!.id,
+              branch: backedUpAutomation.branch,
+              commit: backedUpAutomation.commit ?? null,
+              version: backedUpAutomation.version ?? 1,
+            });
+            const configuredIds = (backedUpAutomation.testCaseIds ?? [])
+              .map((oldId: number) => testCaseMap.get(oldId))
+              .filter((id: number | undefined): id is number => id !== undefined);
+            if (configuredIds.length) {
+              await em.insert(TestRunConfiguredTestCase, configuredIds.map((testCaseId: number) => ({
+                testRunId: newRunId,
+                testCaseId,
+              })));
+            }
+          }
+          const orderedItems = [...(run.items ?? [])].sort(
+            (a, b) => Number(a.parentOutlineId != null) - Number(b.parentOutlineId != null),
+          );
+          for (const item of orderedItems) {
             const caseId = testCaseMap.get(item.testCaseId);
             if (!caseId) continue;
+            const restoredParentId = item.parentOutlineId == null ? null : runItemMap.get(item.parentOutlineId);
+            if (item.parentOutlineId != null && restoredParentId == null) {
+              warnings.push(`Skipped outline row ${item.tcRefId ?? item.id} because its parent could not be restored.`);
+              continue;
+            }
             const itemInserted = await em.insert(TestRunItem, {
               testRunId: newRunId, testRunExecutionId: newExecutionId, testCaseId: caseId, executionStatus: item.executionStatus, assignedTo: item.assignedTo,
               notes: item.notes, stepStatuses: item.stepStatuses,
-              outlineExecutionStatuses: item.outlineExecutionStatuses ?? null,
+              parentOutlineId: restoredParentId,
+              outlineIdx: item.outlineIdx ?? null,
+              tcRefId: item.tcRefId ?? null,
+              snapshotTitle: item.snapshotTitle ?? null,
+              snapshotSteps: item.snapshotSteps ?? null,
+              snapshotStepsList: item.snapshotStepsList ?? null,
+              snapshotTags: item.snapshotTags ?? null,
+              snapshotFolderId: item.snapshotFolderId == null ? null : (folderMap.get(item.snapshotFolderId) ?? null),
               jiraTicketId: item.jiraTicketId,
               jiraCommentId: item.jiraCommentId, jiraPostedAt: item.jiraPostedAt ? new Date(item.jiraPostedAt) : null,
             });
@@ -277,6 +360,16 @@ export class ProjectBackupsService {
               });
             }
           }
+        }
+
+        const restoredSelectionIds = bundle.automationReportingTestRunIds
+          .map((oldId) => runMap.get(oldId))
+          .filter((id): id is number => id !== undefined);
+        if (restoredSelectionIds.length) {
+          const automatedRuns = await em.getRepository(TestRun).find({ where: { id: In(restoredSelectionIds), projectId, executionMode: 'automated' } });
+          await em.insert(ProjectDashboardAutomationTestRun, automatedRuns.map((run) => ({ projectId, testRunId: run.id })));
+          await em.save(ProjectAutomationReportingSettings, { projectId });
+          if (automatedRuns.length !== restoredSelectionIds.length) warnings.push('Some automation reporting selections were skipped because their workflows could not be restored.');
         }
 
         for (const item of bundle.knowledgeDocuments) {
@@ -389,6 +482,7 @@ export class ProjectBackupsService {
     write('data/ai-chat-feedback.json', bundle.aiChatFeedback);
     write('data/audit-logs.json', bundle.auditLogs);
     write('data/project-members.json', bundle.members);
+    write('data/automation-reporting.json', bundle.automationReportingTestRunIds);
     for (const [path, file] of bundle.files.entries()) zip.file(path, file);
     const buffer = await zip.generateAsync({ type: 'nodebuffer', compression: 'DEFLATE' });
     const checksum = createHash('sha256').update(buffer).digest('hex');
@@ -401,17 +495,22 @@ export class ProjectBackupsService {
   private async collectBundle(projectId: number): Promise<BackupBundle> {
     this.logger.log(`Collect bundle start: projectId=${projectId}`);
     const project = await this.getProject(projectId);
-    const [folders, tags, profiles, testCases, testRuns, docs, sessions, feedback, logs, members] = await Promise.all([
+    const [folders, tags, profiles, testCases, testRuns, docs, sessions, feedback, logs, members, reportingSelections] = await Promise.all([
       this.folderRepo.find({ where: { projectId }, order: { position: 'ASC', createdAt: 'ASC' } }),
       this.tagRepo.find({ where: { projectId } }),
       this.profileRepo.find({ where: { projectId }, order: { createdAt: 'ASC' } }),
       this.testCaseRepo.find({ where: { projectId }, relations: ['metadata', 'tags'], order: { createdAt: 'ASC' } }),
-      this.testRunRepo.find({ where: { projectId }, relations: ['items', 'items.artifacts'], order: { createdAt: 'ASC' } }),
+      this.testRunRepo.find({
+        where: { projectId },
+        relations: ['items', 'items.artifacts', 'automationConfig', 'automationConfig.workflow', 'configuredTestCases', 'executions'],
+        order: { createdAt: 'ASC' },
+      }),
       this.knowledgeDocRepo.find({ where: { projectId }, order: { createdAt: 'ASC' } }),
       this.sessionRepo.find({ where: { projectId }, relations: ['messages'], order: { createdAt: 'ASC', messages: { createdAt: 'ASC' } } }),
       this.feedbackRepo.find({ where: { projectId }, order: { createdAt: 'ASC' } }),
       this.auditLogRepo.createQueryBuilder('log').leftJoinAndSelect('log.actor', 'actor').where('log.projectId = :projectId', { projectId }).orderBy('log.createdAt', 'ASC').getMany(),
       this.memberRepo.find({ where: { projectId }, relations: ['user', 'roles'], order: { createdAt: 'ASC' } }),
+      this.dataSource.getRepository(ProjectDashboardAutomationTestRun).find({ where: { projectId } }),
     ]);
 
     const files = new Map<string, Buffer>();
@@ -444,15 +543,44 @@ export class ProjectBackupsService {
 
     const testRunsData = [];
     for (const run of testRuns) {
+      const currentExecution = (run.executions ?? []).find((execution) => execution.id === run.currentExecutionId) ?? null;
       // Phase 1 of execution history: back up only the current execution's items.
       const currentItems = run.currentExecutionId
         ? (run.items ?? []).filter((item) => item.testRunExecutionId === run.currentExecutionId)
         : (run.items ?? []);
       testRunsData.push({
-        id: run.id, name: run.name, description: run.description, status: run.status,
+        id: run.id,
+        name: run.name,
+        description: run.description,
+        status: run.status,
+        executionMode: run.executionMode,
+        scope: run.scope,
+        scopeFilter: run.scopeFilter,
+        currentExecution: currentExecution ? {
+          trigger: currentExecution.trigger,
+          branch: currentExecution.branch,
+          commit: currentExecution.commit,
+          configurationVersion: currentExecution.configurationVersion,
+          workflowName: currentExecution.workflowName,
+          githubRepoOwner: currentExecution.githubRepoOwner,
+          githubRepoName: currentExecution.githubRepoName,
+          githubWorkflowFile: currentExecution.githubWorkflowFile,
+        } : null,
+        automationConfiguration: run.executionMode === 'automated' && run.automationConfig ? {
+          version: run.automationConfig.version,
+          workflowName: run.automationConfig.workflow?.name ?? null,
+          workflowFile: run.automationConfig.workflow?.workflowFile ?? null,
+          branch: run.automationConfig.branch,
+          commit: run.automationConfig.commit,
+          testCaseIds: (run.configuredTestCases ?? []).map((item) => item.testCaseId),
+        } : null,
         items: await Promise.all(currentItems.map(async (item) => ({
           id: item.id, testCaseId: item.testCaseId, executionStatus: item.executionStatus, assignedTo: item.assignedTo,
-          notes: item.notes, stepStatuses: item.stepStatuses, outlineExecutionStatuses: item.outlineExecutionStatuses ?? null,
+          parentOutlineId: item.parentOutlineId, outlineIdx: item.outlineIdx, tcRefId: item.tcRefId,
+          snapshotTitle: item.snapshotTitle, snapshotSteps: item.snapshotSteps,
+          snapshotStepsList: item.snapshotStepsList, snapshotTags: item.snapshotTags,
+          snapshotFolderId: item.snapshotFolderId,
+          notes: item.notes, stepStatuses: item.stepStatuses,
           jiraTicketId: item.jiraTicketId, jiraCommentId: item.jiraCommentId, jiraPostedAt: item.jiraPostedAt,
           artifacts: await Promise.all((item.artifacts ?? []).map(async (artifact) => {
             const stored = await this.storage.getObjectBuffer(artifact.storedName).catch((err: any) => {
@@ -492,6 +620,7 @@ export class ProjectBackupsService {
       aiChatFeedback: feedback.map((item) => ({ id: item.id, messageId: item.messageId, sessionId: item.sessionId, userEmail: usersById.get(item.userId)?.email ?? null, rating: item.rating, payload: item.payload })),
       auditLogs: logs.map((item) => ({ id: item.id, entityType: item.entityType, entityId: item.entityId, action: item.action, actorEmail: item.actorId ? usersById.get(item.actorId)?.email ?? null : null, actorSub: item.actorSub, diff: item.diff })),
       members: members.map((item) => ({ id: item.id, userEmail: item.user?.email ?? null, userName: item.user?.name ?? null, roleNames: (item.roles ?? []).map((role) => role.name) })),
+      automationReportingTestRunIds: reportingSelections.map((item) => item.testRunId),
       files,
     };
     this.logger.log(
@@ -527,6 +656,7 @@ export class ProjectBackupsService {
       aiChatFeedback: await read('data/ai-chat-feedback.json'),
       auditLogs: await read('data/audit-logs.json'),
       members: await read('data/project-members.json'),
+      automationReportingTestRunIds: zip.file('data/automation-reporting.json') ? await read('data/automation-reporting.json') : [],
       files,
     };
   }
@@ -585,6 +715,10 @@ export class ProjectBackupsService {
     await em.query(`DELETE FROM ai_chat_sessions WHERE "projectId" = $1`, [projectId]);
     await em.query(`DELETE FROM generation_profiles WHERE "projectId" = $1`, [projectId]);
     await em.query(`DELETE FROM knowledge_documents WHERE "projectId" = $1`, [projectId]);
+    // Reporting snapshots describe the old target project and intentionally are
+    // not imported from a backup; a restored selection waits for a fresh daily run.
+    await em.query(`DELETE FROM project_automation_failure_rate_snapshots WHERE "projectId" = $1`, [projectId]);
+    await em.query(`DELETE FROM project_automation_reporting_settings WHERE "projectId" = $1`, [projectId]);
     await em.query(`DELETE FROM test_runs WHERE "projectId" = $1`, [projectId]);
     await em.query(`DELETE FROM test_case_tags WHERE "testCaseId" IN (SELECT id FROM test_cases WHERE "projectId" = $1)`, [projectId]);
     await em.query(`DELETE FROM test_cases WHERE "projectId" = $1`, [projectId]);

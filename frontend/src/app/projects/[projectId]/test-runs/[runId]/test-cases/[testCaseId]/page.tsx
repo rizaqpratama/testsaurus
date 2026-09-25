@@ -9,8 +9,18 @@ import { testCasesApi } from '@/lib/api/test-cases';
 import { usersApi } from '@/lib/api/users';
 import type { ProjectMember } from '@/lib/api/users';
 import { parseSteps } from '@/lib/gherkin';
+import { orderedExecutableItems } from '@/lib/test-run-items';
 import Spinner from '@/components/ui/Spinner';
 import { ItemRow } from '@/components/test-runs/TestRunDetail';
+
+function itemHref(projectId: number, runId: number, item: TestRunItem, buildQuery: string): string {
+  const queryParts = [
+    `item=${item.id}`,
+    buildQuery ? buildQuery.replace(/^\?/, '') : '',
+  ].filter(Boolean);
+  const queryString = queryParts.length ? `?${queryParts.join('&')}` : '';
+  return `/projects/${projectId}/test-runs/${runId}/test-cases/${item.testCaseId}${queryString}`;
+}
 
 export default function TestRunTestCaseExecutionPage() {
   const { projectId, runId, testCaseId } = useParams<{ projectId: string; runId: string; testCaseId: string }>();
@@ -18,6 +28,8 @@ export default function TestRunTestCaseExecutionPage() {
   const pid = Number(projectId);
   const rid = Number(runId);
   const currentParamId = Number(testCaseId);
+  const itemParam = searchParams.get('item');
+  const itemId = itemParam && Number.isFinite(Number(itemParam)) ? Number(itemParam) : null;
   const buildParam = searchParams.get('build');
   const buildIndex = buildParam && Number.isFinite(Number(buildParam)) ? Number(buildParam) : null;
   const buildQuery = buildIndex ? `?build=${buildIndex}` : '';
@@ -32,13 +44,12 @@ export default function TestRunTestCaseExecutionPage() {
     const load = async () => {
       const res = await testRunsApi.get(rid);
       let next = res.data;
-      // A ?build= param selects a historical execution: swap in its items.
       if (buildIndex && next.currentExecution?.executionIndex !== buildIndex) {
         const list = await testRunsApi.listExecutions(rid, { index: buildIndex });
         const target = list.data[0];
         if (target) {
           const detail = await testRunsApi.getExecution(rid, target.id);
-          next = { ...next, items: detail.data.items ?? [], bambooBuild: detail.data.bambooBuild ?? null };
+          next = { ...next, items: detail.data.items ?? [] };
         }
       }
       setRun(next);
@@ -59,17 +70,30 @@ export default function TestRunTestCaseExecutionPage() {
   }, [pid]);
 
   const items = run?.items ?? [];
-  const currentIndex = useMemo(() => {
-    const byTestCaseId = items.findIndex((i) => i.testCaseId === currentParamId);
-    if (byTestCaseId !== -1) return byTestCaseId;
-    return items.findIndex((i) => i.id === currentParamId);
-  }, [items, currentParamId]);
-  const currentItem: TestRunItem | null = currentIndex >= 0 ? items[currentIndex] : null;
-  const prevItem = currentIndex > 0 ? items[currentIndex - 1] : null;
-  const nextItem = currentIndex >= 0 && currentIndex < items.length - 1 ? items[currentIndex + 1] : null;
+  const navigationItems = useMemo(() => orderedExecutableItems(items), [items]);
+
+  const currentItem = useMemo(() => {
+    if (itemId != null) {
+      const byId = items.find((item) => item.id === itemId);
+      if (byId) return byId;
+    }
+    const byTestCaseId = items.find((item) => item.testCaseId === currentParamId && item.parentOutlineId == null);
+    if (byTestCaseId && !itemId) return byTestCaseId;
+    const outlineChild = items.find((item) => item.testCaseId === currentParamId && item.parentOutlineId != null);
+    if (outlineChild) return outlineChild;
+    return items.find((item) => item.id === currentParamId) ?? null;
+  }, [items, itemId, currentParamId]);
+
+  const currentIndex = currentItem
+    ? navigationItems.findIndex((item) => item.id === currentItem.id)
+    : -1;
+  const prevItem = currentIndex > 0 ? navigationItems[currentIndex - 1] : null;
+  const nextItem = currentIndex >= 0 && currentIndex < navigationItems.length - 1
+    ? navigationItems[currentIndex + 1]
+    : null;
 
   const handleItemUpdate = (
-    itemId: number,
+    updatedItemId: number,
     payload: {
       itemPatch: Partial<TestRunItem>;
       runPatch?: Partial<Pick<TestRun, 'status' | 'startedAt' | 'finishedAt'>>;
@@ -82,7 +106,7 @@ export default function TestRunTestCaseExecutionPage() {
         status: payload.runPatch?.status ?? prev.status,
         startedAt: payload.runPatch?.startedAt ?? prev.startedAt,
         finishedAt: payload.runPatch?.finishedAt ?? prev.finishedAt,
-        items: prev.items.map((item) => (item.id === itemId ? { ...item, ...payload.itemPatch } : item)),
+        items: prev.items.map((item) => (item.id === updatedItemId ? { ...item, ...payload.itemPatch } : item)),
       };
     });
   };
@@ -94,8 +118,8 @@ export default function TestRunTestCaseExecutionPage() {
   if (error || !run) {
     return (
       <div className="max-w-6xl mx-auto px-6 py-8">
-        <p className="text-sm text-red-600">{error ?? 'Not found.'}</p>
-        <Link href={`/projects/${pid}/test-runs`} className="text-sm text-blue-600 hover:underline mt-2 inline-block">
+        <p className="rounded-[var(--rounded-md)] bg-[var(--destructive)]/10 px-3 py-2 text-sm text-[var(--destructive)]">{error ?? 'Not found.'}</p>
+        <Link href={`/projects/${pid}/test-runs`} className="text-sm text-[var(--accent)] hover:underline mt-2 inline-block">
           ← Back to test runs
         </Link>
       </div>
@@ -105,8 +129,8 @@ export default function TestRunTestCaseExecutionPage() {
   if (!currentItem) {
     return (
       <div className="max-w-6xl mx-auto px-6 py-8">
-        <p className="text-sm text-red-600">Test case execution not found in this test run.</p>
-        <Link href={`/projects/${pid}/test-runs/${rid}`} className="text-sm text-blue-600 hover:underline mt-2 inline-block">
+        <p className="rounded-[var(--rounded-md)] bg-[var(--destructive)]/10 px-3 py-2 text-sm text-[var(--destructive)]">Test case execution not found in this test run.</p>
+        <Link href={`/projects/${pid}/test-runs/${rid}`} className="text-sm text-[var(--accent)] hover:underline mt-2 inline-block">
           ← Back to test run
         </Link>
       </div>
@@ -119,14 +143,14 @@ export default function TestRunTestCaseExecutionPage() {
         <div className="space-y-1">
           <Link
             href={`/projects/${pid}/test-runs/${rid}${buildQuery}`}
-            className="inline-flex items-center gap-1 text-sm text-gray-500 hover:text-gray-700 dark:hover:text-gray-300"
+            className="inline-flex items-center gap-1 text-sm text-[var(--muted-foreground)] hover:text-[var(--foreground)]"
           >
             <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
               <polyline points="15 18 9 12 15 6" />
             </svg>
             Back to Test Run
           </Link>
-          <h1 className="text-xl font-semibold text-gray-900 dark:text-gray-100">
+          <h1 className="text-xl font-semibold text-[var(--foreground)]">
             {run.name}
           </h1>
         </div>
@@ -134,8 +158,8 @@ export default function TestRunTestCaseExecutionPage() {
         <div className="flex items-center gap-2">
           {prevItem ? (
             <Link
-              href={`/projects/${pid}/test-runs/${rid}/test-cases/${prevItem.testCaseId}${buildQuery}`}
-              className="inline-flex items-center gap-1 rounded-md border border-gray-200 dark:border-gray-700 px-3 py-1.5 text-sm text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-800"
+              href={itemHref(pid, rid, prevItem, buildQuery)}
+              className="inline-flex items-center gap-1 rounded-md border border-[var(--border)] px-3 py-1.5 text-sm text-[var(--foreground)] hover:bg-[var(--surface-300)]"
             >
               ← Prev
             </Link>
@@ -143,7 +167,7 @@ export default function TestRunTestCaseExecutionPage() {
             <button
               type="button"
               disabled
-              className="inline-flex items-center gap-1 rounded-md border border-gray-200 dark:border-gray-700 px-3 py-1.5 text-sm text-gray-400 cursor-not-allowed"
+              className="inline-flex items-center gap-1 rounded-md border border-[var(--border)] px-3 py-1.5 text-sm text-[var(--muted-foreground)] cursor-not-allowed"
             >
               ← Prev
             </button>
@@ -151,8 +175,8 @@ export default function TestRunTestCaseExecutionPage() {
 
           {nextItem ? (
             <Link
-              href={`/projects/${pid}/test-runs/${rid}/test-cases/${nextItem.testCaseId}${buildQuery}`}
-              className="inline-flex items-center gap-1 rounded-md border border-gray-200 dark:border-gray-700 px-3 py-1.5 text-sm text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-800"
+              href={itemHref(pid, rid, nextItem, buildQuery)}
+              className="inline-flex items-center gap-1 rounded-md border border-[var(--border)] px-3 py-1.5 text-sm text-[var(--foreground)] hover:bg-[var(--surface-300)]"
             >
               Next →
             </Link>
@@ -160,7 +184,7 @@ export default function TestRunTestCaseExecutionPage() {
             <button
               type="button"
               disabled
-              className="inline-flex items-center gap-1 rounded-md border border-gray-200 dark:border-gray-700 px-3 py-1.5 text-sm text-gray-400 cursor-not-allowed"
+              className="inline-flex items-center gap-1 rounded-md border border-[var(--border)] px-3 py-1.5 text-sm text-[var(--muted-foreground)] cursor-not-allowed"
             >
               Next →
             </button>
@@ -176,10 +200,10 @@ export default function TestRunTestCaseExecutionPage() {
         embeddedMap={embeddedMap}
         defaultExpanded
         hideDelete
+        resultsLocked={run?.executionMode === 'automated'}
         projectMembers={projectMembers}
         buildQuery={buildQuery}
       />
     </div>
   );
 }
-

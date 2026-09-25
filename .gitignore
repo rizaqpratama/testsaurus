@@ -6,8 +6,8 @@ dist/
 .env.local
 backend/data/
 frontend/.next/
-.turbo/
-shared/.turbo/
+# Turbo caches and generated build logs in every workspace
+**/.turbo/
 docs-site/build/
 .playwright-cli/
 .playwright/
@@ -28,3 +28,6 @@ docker-compose*.local.yml
 
 # TypeScript incremental build cache
 *.tsbuildinfo
+
+# Local manual test evidence (upload to PR/issue separately)
+docs/manual-test-screenshots/

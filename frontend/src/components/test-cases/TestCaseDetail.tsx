@@ -34,6 +34,7 @@ const AUTOMATION_COVERAGE_LABELS: Record<string, string> = {
   manual: 'Manual',
   auto: 'Auto',
   modified: 'Modified',
+  stale: 'Stale',
   skipped: 'Skipped',
   other: 'Other',
 };
@@ -42,6 +43,7 @@ const AUTOMATION_COVERAGE_COLORS: Record<string, string> = {
   manual: '#c08532',
   auto: '#1f8a65',
   modified: '#f54e00',
+  stale: '#c45c26',
   skipped: '#a09e96',
   other: '#8d8a7d',
 };
@@ -355,7 +357,7 @@ function ScenarioOutlineExpanded({ scenarios, embeddedMap }: { scenarios: Compil
               <div key={i} className="rounded-lg border border-[var(--border)] overflow-hidden">
                 <div className="flex items-center justify-between px-4 py-2 bg-[var(--surface-500)] dark:bg-[var(--surface-300)] border-b border-[var(--border)]">
                   <span className="text-sm font-medium text-[var(--foreground)]">
-                    <span className="text-[var(--muted-foreground)] font-normal mr-1">#{i + 1}</span>
+                    <span className="text-[var(--muted-foreground)] font-normal mr-1">#{i}</span>
                     {s.title}
                   </span>
                   <div className="flex items-center gap-3">
@@ -545,6 +547,7 @@ const FIELD_LABELS: Record<string, string> = {
   description: 'Description',
   status: 'Status',
   priority: 'Priority',
+  automationTestCoverage: 'Automation coverage',
   content: 'Steps',
   folderId: 'Folder',
   isEmbedded: 'Reusable',
@@ -554,6 +557,9 @@ const FIELD_LABELS: Record<string, string> = {
 function formatFieldValue(field: string, value: any): string {
   if (value === null || value === undefined) return '—';
   if (field === 'content') return '(Gherkin updated)';
+  if (field === 'automationTestCoverage') {
+    return AUTOMATION_COVERAGE_LABELS[String(value)] ?? String(value);
+  }
   if (field === 'isEmbedded') return value ? 'Yes' : 'No';
   if (Array.isArray(value)) return value.length > 0 ? value.join(', ') : '(none)';
   return String(value);
@@ -719,6 +725,7 @@ function ChangeHistoryPanel({ testCaseId, projectId }: { testCaseId: number; pro
               const actor = entry.actor?.name ?? entry.actorSub ?? 'System';
               const changes = entry.diff?.changes as Record<string, { old: any; new: any }> | undefined;
               const changedFields = changes ? Object.keys(changes).filter((k) => k in FIELD_LABELS) : [];
+              const auditReason = typeof entry.diff?.reason === 'string' ? entry.diff.reason : null;
 
               return (
                 <div key={entry.id} className="px-4 py-3 flex gap-3">
@@ -748,6 +755,10 @@ function ChangeHistoryPanel({ testCaseId, projectId }: { testCaseId: number; pro
                     )}
                     {entry.action === 'deleted' && (
                       <p className="text-xs text-[#cf2d56]">Deleted test case</p>
+                    )}
+
+                    {auditReason && (
+                      <p className="text-xs text-[var(--muted-foreground)]">{auditReason}</p>
                     )}
 
                     {entry.action === 'updated' && changedFields.length > 0 && (

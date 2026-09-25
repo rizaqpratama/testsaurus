@@ -36,10 +36,6 @@ export class User {
   @Column({ type: 'text', nullable: true, select: false })
   confluenceToken: string | null;
 
-  /** AES-256-GCM ciphertext (v1:-prefixed) encrypted by IntegrationCredentialsCryptoService. */
-  @Column({ type: 'text', nullable: true, select: false })
-  bambooToken: string | null;
-
   @Column({ nullable: true })
   confluenceBaseUrl: string | null;
 

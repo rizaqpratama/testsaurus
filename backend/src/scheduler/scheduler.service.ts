@@ -9,6 +9,8 @@ import { ScheduleExecution } from './entities/schedule-execution.entity';
 import { CreateScheduleDto } from './dto/create-schedule.dto';
 import { UpdateScheduleDto } from './dto/update-schedule.dto';
 import { ScheduleRunnerService } from './schedule-runner.service';
+import { isAutomationHealthCheckJobType, isGithubTestRunDispatchJobType } from '@testsaurus/shared';
+import { validateAndNormalizeSchedulePayload } from './schedule-payload.validation';
 
 @Injectable()
 export class SchedulerService {
@@ -37,11 +39,12 @@ export class SchedulerService {
 
   async create(dto: CreateScheduleDto): Promise<Schedule> {
     this.validateCron(dto.cronExpression);
+    const payload = validateAndNormalizeSchedulePayload(dto.jobType, dto.payload ?? null);
     const schedule = this.scheduleRepo.create({
       ...dto,
       timezone: dto.timezone ?? 'UTC',
       isEnabled: dto.isEnabled ?? true,
-      payload: dto.payload ?? null,
+      payload,
     });
     const saved = await this.scheduleRepo.save(schedule);
     await this.syncScheduleToCron(saved);
@@ -53,7 +56,20 @@ export class SchedulerService {
     if (dto.cronExpression) {
       this.validateCron(dto.cronExpression);
     }
-    Object.assign(schedule, dto);
+    const jobType = dto.jobType ?? schedule.jobType;
+    const mergedPayload: Record<string, unknown> = dto.payload !== undefined
+      ? { ...(schedule.payload ?? {}), ...dto.payload }
+      : { ...(schedule.payload ?? {}) };
+    if (isGithubTestRunDispatchJobType(jobType) && dto.payload !== undefined && schedule.payload) {
+      mergedPayload.projectId = schedule.payload.projectId;
+      mergedPayload.testRunId = schedule.payload.testRunId;
+    }
+    const payload = dto.payload !== undefined
+      || isAutomationHealthCheckJobType(jobType)
+      || isGithubTestRunDispatchJobType(jobType)
+      ? validateAndNormalizeSchedulePayload(jobType, mergedPayload)
+      : schedule.payload;
+    Object.assign(schedule, dto, { payload });
     const saved = await this.scheduleRepo.save(schedule);
     await this.syncScheduleToCron(saved);
     return saved;

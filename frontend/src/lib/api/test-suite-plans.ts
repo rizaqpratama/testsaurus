@@ -1,5 +1,5 @@
 import { api } from './client';
-import type { ApiResponse, TestSuiteWorkflow, TestSuiteBambooPlan } from '@/types';
+import type { ApiResponse, TestSuiteWorkflow } from '@/types';
 
 export const testSuitePlansApi = {
   listWorkflows: (projectId: number, suiteId: number) =>
@@ -20,23 +20,4 @@ export const testSuitePlansApi = {
 
   deleteWorkflow: (projectId: number, suiteId: number, workflowId: number) =>
     api.delete<void>(`/projects/${projectId}/test-suites/${suiteId}/workflows/${workflowId}`),
-
-  listBambooPlans: (projectId: number, suiteId: number) =>
-    api.get<ApiResponse<TestSuiteBambooPlan[]>>(`/projects/${projectId}/test-suites/${suiteId}/bamboo-plans`),
-
-  createBambooPlan: (
-    projectId: number,
-    suiteId: number,
-    data: { name: string; planKey: string; isDefault?: boolean },
-  ) => api.post<ApiResponse<TestSuiteBambooPlan>>(`/projects/${projectId}/test-suites/${suiteId}/bamboo-plans`, data),
-
-  updateBambooPlan: (
-    projectId: number,
-    suiteId: number,
-    planId: number,
-    data: Partial<{ name: string; planKey: string; isDefault: boolean }>,
-  ) => api.patch<ApiResponse<TestSuiteBambooPlan>>(`/projects/${projectId}/test-suites/${suiteId}/bamboo-plans/${planId}`, data),
-
-  deleteBambooPlan: (projectId: number, suiteId: number, planId: number) =>
-    api.delete<void>(`/projects/${projectId}/test-suites/${suiteId}/bamboo-plans/${planId}`),
 };

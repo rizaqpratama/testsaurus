@@ -3,7 +3,7 @@
 **Path**: `backend/src/test-runs/`  
 **Controller**: `TestRunsController`  
 **Service**: `TestRunsService`  
-**Entities**: `TestRun`, `TestRunItem`, `TestRunArtifact`
+**Entities**: `TestRun`, `TestRunExecution`, `TestRunAutomationConfig`, `TestRunConfiguredTestCase`, `TestRunItem`, `TestRunArtifact`
 
 ---
 
@@ -24,7 +24,6 @@ class TestRun {
   // Suite linkage (automated/GitHub-triggered runs)
   testSuiteId: number | null
   testSuiteWorkflowId: number | null
-  testSuiteBambooPlanId: number | null
   executionMode: 'manual' | 'automated'   // default: manual
   scope: 'full' | 'subset'               // default: full
   scopeFilter: Record<string, unknown> | null  // e.g. { folderIds: [], tagIds: [] }
@@ -42,13 +41,49 @@ class TestRun {
   finishedAt: Date | null
 }
 
+@Entity('test_run_automation_configs')
+class TestRunAutomationConfig {
+  testRunId: number
+  testSuiteWorkflowId: number | null
+  branch: string
+  commit: string | null
+  version: number
+  outlineSelections: Array<{ testCaseId: number; rowIndexes: number[] }>
+}
+
+// The membership used when the next automated execution is created.
+@Entity('test_run_configured_test_cases')
+class TestRunConfiguredTestCase {
+  testRunId: number
+  testCaseId: number
+}
+
+// Every execution stores an immutable copy of the automation settings it used.
+@Entity('test_run_executions')
+class TestRunExecution {
+  configurationVersion: number | null
+  testSuiteWorkflowId: number | null
+  workflowName: string | null
+  githubRepoOwner: string | null
+  githubRepoName: string | null
+  githubWorkflowFile: string | null
+  branch: string | null
+  commit: string | null
+}
+
 @Entity('test_run_items')
 class TestRunItem {
   id: number
   testRunId: number
   testRun: TestRun
+  testRunExecutionId: number
+  parentOutlineId: number | null   // null for regular items and structural outline parents
+  outlineIdx: number | null        // canonical Examples-row index for outline children
+  tcRefId: string | null           // REF for regular items; REF#IDX for outline children; null for parents
   testCaseId: number
   testCase: TestCase
+  snapshotTitle: string | null     // resolved child title for outline rows
+  snapshotSteps: unknown           // resolved child Gherkin for outline rows
   executionStatus: 'not_executed' | 'passed' | 'failed' | 'skipped' | 'error' | 'other'
   assignedTo: string | null   // free-text name/email of assignee
   notes: string | null
@@ -63,7 +98,6 @@ class TestRunItem {
 interface StepStatus {
   index: number;        // merged step index (background steps first, then scenario steps)
   status: 'not_executed' | 'passed' | 'failed' | 'skipped' | 'error' | 'other';
-  outlineRow?: number;  // set for Scenario Outline rows
 }
 
 @Entity('test_run_artifacts')
@@ -85,14 +119,43 @@ class TestRunArtifact {
 | Method | Path | Scope | Description |
 |---|---|---|---|
 | `GET` | `/projects/:projectId/test-runs` | `READ_TEST_RUNS` | List all runs for a project |
-| `POST` | `/projects/:projectId/test-runs` | `WRITE_TEST_RUNS` | Create a new run |
+| `POST` | `/projects/:projectId/test-runs` | `WRITE_TEST_RUNS` | Create a new run; automated runs may include explicit Scenario Outline row selections |
 | `GET` | `/test-runs/:id` | `READ_TEST_RUNS` | Get run with all items, TCs, and artifacts |
-| `PATCH` | `/test-runs/:id` | `WRITE_TEST_RUNS` | Update run name/status |
-| `DELETE` | `/test-runs/:id` | `DELETE_TEST_RUNS` | Delete run + all S3 artifacts |
+| `PATCH` | `/test-runs/:id` | `WRITE_TEST_RUNS` | Update manual run name/description/status; automated status changes are rejected |
+| `GET` | `/test-runs/:id/automation-configuration` | `READ_TEST_RUNS` | Read editable settings and configured cases for the next automated execution |
+| `GET` | `/test-runs/:id/automation-configuration/branches` | `READ_TEST_RUNS` | List GitHub branch suggestions for a workflow; query: `workflowId` |
+| `PATCH` | `/test-runs/:id/automation-configuration` | `WRITE_TEST_RUNS` | Replace next-execution name, description, workflow, branch, commit, and case membership |
+| `POST` | `/test-runs/:runId/executions/:executionId/outline-items` | `WRITE_TEST_RUNS` | Include one immutable Scenario Outline Examples row in an untriggered automated execution; body: `{ rowRef: "REF#IDX" }` |
+| `DELETE` | `/test-runs/:runId/executions/:executionId/outline-items/:itemId` | `WRITE_TEST_RUNS` | Remove one outline child from an untriggered automated execution; the structural parent remains |
+| `POST` | `/test-runs/:id/github/dispatch` | `WRITE_TEST_RUNS` | Dispatch GitHub workflow as a new execution (or fill pristine execution #1) |
+| `POST` | `/test-runs/:id/github/rerun` | `WRITE_TEST_RUNS` | Re-dispatch the selected execution in place |
+| `GET` | `/test-runs/:id/github/schedule` | `READ_TEST_RUNS` | Read the run's GitHub CI dispatch schedule (404 when none) |
+| `PUT` | `/test-runs/:id/github/schedule` | `WRITE_TEST_RUNS` | Create or replace schedule recurrence for an automated run |
+| `PATCH` | `/test-runs/:id/github/schedule` | `WRITE_TEST_RUNS` | Update enable/disable or recurrence; re-enabling sets the current user as PAT owner |
+| `DELETE` | `/test-runs/:id/github/schedule` | `WRITE_TEST_RUNS` | Remove the run's schedule |
+| `POST` | `/test-runs/:id/github/schedule/trigger` | `WRITE_TEST_RUNS` | Run the schedule immediately |
+| `GET` | `/test-runs/:id/github/schedule/executions` | `READ_TEST_RUNS` | List recent schedule execution history for the run |
+| `GET` | `/projects/:id/google-chat-notifications` | `READ_TEST_RUNS` | Read project webhook config and enabled automated test runs |
+| `PUT` | `/projects/:id/google-chat-notifications` | `WRITE_TEST_RUNS` | Save or replace the project Google Chat webhook URL |
+| `PUT` | `/projects/:id/google-chat-notifications/test-runs` | `WRITE_TEST_RUNS` | Replace which automated test runs are enabled for notifications |
+| `DELETE` | `/projects/:id/google-chat-notifications` | `WRITE_TEST_RUNS` | Clear the project webhook (run opt-in flags remain) |
+| `POST` | `/projects/:id/google-chat-notifications/test` | `WRITE_TEST_RUNS` | Send a sample Google Chat card using the project webhook |
+| `DELETE` | `/test-runs/:id` | `DELETE_TEST_RUNS` | Delete run + all S3 artifacts; also removes any GitHub CI dispatch schedule for that run |
 | `PATCH` | `/test-run-items/:id` | `EXECUTE_TEST_RUNS` | Update item status/notes/stepStatuses |
+| `PATCH` | `/test-runs/:runId/executions/:executionId/items/by-tc-ref-id` | `EXECUTE_TEST_RUNS` | API-key live reporting for one selected automated `REF#IDX` child |
 | `POST` | `/test-run-items/:id/artifacts` | `EXECUTE_TEST_RUNS` | Upload a file attachment |
 | `DELETE` | `/test-run-artifacts/:id` | `EXECUTE_TEST_RUNS` | Delete a file attachment |
 | `POST` | `/test-run-items/:id/jira-comment` | `EXECUTE_TEST_RUNS` | Post test result to Jira |
+| `POST` | `/runs/ingest` | `EXECUTE_TEST_RUNS` | Finalize automated CI results from a reports zip (`file=@reports.zip` or `qaReportsArtifact`) |
+
+Pipeline live reporting accepts `{ tcRefId: "@REF#IDX", executionStatus,
+stepStatuses }`. The optional leading `@` is normalized away, and lookup is
+scoped to the explicit run and execution. An absent or deselected row returns
+`404`. Only an API-key caller may write automated result fields, and only on a
+selected outline child. JWT users retain triage-field editing; automated parent
+results remain derived from their children. Automated row membership remains
+editable only through the execution-scoped `outline-items` endpoints while the
+execution is untriggered, and freezes when dispatch begins.
 
 ---
 
@@ -103,8 +166,24 @@ class TestRunArtifact {
 1. Validates `dto.testCaseIds` is non-empty — throws `BadRequestException` otherwise.
 2. Fetches all test cases by ID — throws `NotFoundException` for any missing IDs.
 3. Creates `TestRun` with `status: 'not_started'`.
-4. Bulk-creates `TestRunItem` rows, one per test case, all with `executionStatus: 'not_executed'`.
+4. Expands Scenario Outlines into a structural parent plus executable row children. The legacy
+   `outlineExecutionStatuses` JSON column is retired — each Examples row is now its own child item.
+   Automated callers may provide `outlineSelections: [{ testCaseId, rowIndexes }]`; omitted outlines
+   include every row.
 5. Logs a `created` audit event including `testCaseIds`.
+
+### Scenario Outline item hierarchy
+
+A Scenario Outline expands into:
+
+- **Structural parent** — `parentOutlineId = null`, `tcRefId = null`, holds the source outline
+  snapshot. Not executable; status is derived from its children.
+- **Executable child** — one per selected Examples row: `parentOutlineId` points at the parent,
+  `outlineIdx` is the canonical row index, `tcRefId` is `REF#IDX`, and `snapshotTitle` /
+  `snapshotSteps` hold the resolved child snapshot (a regular `Scenario`, no Examples block).
+
+A regular (non-outline) test case is a single executable item with `tcRefId = REF`.
+`tcRefId` is unique within a test-run execution and is derived from the immutable snapshot ref id.
 
 ### `findOne(id): TestRun`
 
@@ -113,6 +192,59 @@ Returns a deeply-loaded run with:
 - `items → artifacts`
 
 This 4-level folder ancestor chain is needed by `TestRunDetail` to display inherited Background steps.
+
+### Automated-run configuration and execution history
+
+An automated test run has two distinct layers:
+
+- `TestRunAutomationConfig` plus `TestRunConfiguredTestCase` is the editable source for the **next new execution**.
+- `TestRunExecution` and its items are the historical record of a particular dispatch.
+
+The run type and test suite are immutable. A configuration update can change the run name,
+description, workflow, branch/tag, optional commit, selected test cases, and explicit outline row
+membership for the next dispatch through the same `outlineSelections` shape. These selections live
+on `TestRunAutomationConfig`, so editing them never rewrites the current or historical execution. The update uses
+`expectedVersion` optimistic locking; a stale editor receives `409 Conflict` and must reload.
+
+When the current execution is still a pristine, undispatched draft, its rows are synchronized to the
+new configuration so the detail screen does not show a misleading empty build. Once an execution has
+been triggered, its workflow/repository/branch/commit and case membership are never rewritten.
+Triggering a new build snapshots the current configuration into the new execution. Re-running a
+historical execution deliberately dispatches that execution's original snapshot, not today's
+next-execution configuration.
+
+An automated execution draft initially contains every valid Examples row as a child item. Its child
+items are the execution membership: removing a child deselects that row, and adding the same
+`REF#IDX` is idempotent. Parent items remain when empty and contribute zero to summaries. Dispatch
+resolves bare `REF` when all rows are selected, otherwise selected `REF#IDX` tokens, then freezes
+the execution membership before calling GitHub.
+
+Project backups include the next-execution configuration and the current execution snapshot. During
+restore, workflow identity is matched to the target project's default suite by workflow file, then by
+name. If it cannot be matched, the run is restored as manual and a warning is returned rather than
+creating an automated run that cannot dispatch.
+
+### `ingestGithubResults` / zip ingest
+
+`POST /runs/ingest` accepts a reports zip via multipart `file=@reports.zip` or a `qaReportsArtifact`
+storage key. The zip must contain JUnit XML with at least one result; a zip with no results is
+rejected. Optional Allure `*-result.json` files are attached to matched items.
+
+For each JUnit result, match order is:
+
+1. `tcRefId` — optional attribute `@REF#IDX` (leading `@` stripped). A valid id selects that child.
+2. `testCaseId` — when `tcRefId` is missing, malformed, foreign, or duplicated. It must identify one
+   leaf, or title must uniquely disambiguate the candidates.
+3. `title` — resolved child title. A title-only fallback must identify exactly one leaf.
+
+A well-formed `tcRefId` whose ref is in the execution but whose index is not a selected child is an
+index mismatch: unmatched, no title fallback, and the expected selected child becomes `skipped`.
+Unmatched results never update an arbitrary child. Selected children with no result become `skipped`;
+unselected rows are absent and have no result item. Parent outline status is derived from child
+statuses after ingest completes.
+
+See [github-workflow.md](../../ci/github-workflow.md) for the full CI contract, `_idx` effective-index
+rules, and the reference workflow example.
 
 ### `updateItem(id, dto): TestRunItem`
 
@@ -134,7 +266,13 @@ Updates `executionStatus`, `assignedTo`, `notes`, and/or `stepStatuses`. Diffs b
 
 ### `remove(id): void`
 
-Iterates all items and their artifacts, calling `StorageService.delete()` on each S3 object before removing the run from the database.
+Removes any GitHub CI dispatch schedule tied to the run, then iterates all items and their artifacts, calling `StorageService.delete()` on each S3 object before removing the run from the database.
+
+### Scheduled GitHub CI dispatch
+
+Each automated test run may have at most one schedule row (`jobType: github-test-run-dispatch`) managed through `/test-runs/:id/github/schedule`. The domain service compiles friendly recurrence (daily / weekly / specific weekdays + time + timezone) into a cron expression and stores `{ projectId, testRunId, actorUserId, recurrence }` on the schedule payload.
+
+At fire time the executor skips when any execution on that run is `pending`, `running`, or `ingesting`; otherwise it calls `dispatchToGithub` with trigger `scheduled` and the schedule owner's PAT. Failed ticks (for example missing PAT) remain enabled and retry on the next cron tick.
 
 ### `postJiraComment(itemId, dto, actorId): TestRunItem`
 
@@ -156,4 +294,6 @@ Artifacts are stored in S3 with a UUID-based key (set by the controller, prefixe
 
 ## stepStatuses JSON
 
-Step indices are **merged** — background steps come first, then scenario steps. For Scenario Outline test cases, each row of the Examples table maps to a separate `outlineRow` number. The frontend `TestRunDetail` component handles rendering these correctly.
+Step indices are **merged** — background steps come first, then scenario steps. For Scenario Outline
+test cases, each Examples row is a separate child `TestRunItem` with its own `stepStatuses`. The
+frontend `TestRunDetail` component renders parent and child items accordingly.

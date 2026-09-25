@@ -1,5 +1,17 @@
 import { api } from './client';
-import type { Project, ApiResponse, Folder, ProjectStats } from '@/types';
+import type {
+  AutomationFailureRate,
+  AutomationReportingTestRun,
+  Project,
+  ApiResponse,
+  Folder,
+  ProjectStats,
+} from '@/types';
+import type {
+  ProjectGoogleChatNotificationConfig,
+  ReplaceProjectGoogleChatNotificationTestRunsPayload,
+  UpsertProjectGoogleChatNotificationPayload,
+} from '@testsaurus/shared';
 
 export const projectsApi = {
   list: () => api.get<ApiResponse<Project[]>>('/projects'),
@@ -15,4 +27,22 @@ export const projectsApi = {
 
   getStats: (projectId: number) =>
     api.get<ApiResponse<ProjectStats>>(`/projects/${projectId}/stats`),
+
+  getAutomationReportingRuns: (projectId: number) =>
+    api.get<ApiResponse<AutomationReportingTestRun[]>>(`/projects/${projectId}/dashboard-automation-test-runs`),
+  saveAutomationReportingRuns: (projectId: number, testRunIds: number[]) =>
+    api.put<ApiResponse<AutomationReportingTestRun[]>>(`/projects/${projectId}/dashboard-automation-test-runs`, { testRunIds }),
+  getAutomationFailureRate: (projectId: number) =>
+    api.get<ApiResponse<AutomationFailureRate>>(`/projects/${projectId}/automation-failure-rate`),
+
+  getGoogleChatNotifications: (projectId: number) =>
+    api.get<ApiResponse<ProjectGoogleChatNotificationConfig>>(`/projects/${projectId}/google-chat-notifications`),
+  saveGoogleChatWebhook: (projectId: number, data: UpsertProjectGoogleChatNotificationPayload) =>
+    api.put<ApiResponse<ProjectGoogleChatNotificationConfig>>(`/projects/${projectId}/google-chat-notifications`, data),
+  saveGoogleChatNotificationRuns: (projectId: number, data: ReplaceProjectGoogleChatNotificationTestRunsPayload) =>
+    api.put<ApiResponse<ProjectGoogleChatNotificationConfig>>(`/projects/${projectId}/google-chat-notifications/test-runs`, data),
+  clearGoogleChatWebhook: (projectId: number) =>
+    api.delete<void>(`/projects/${projectId}/google-chat-notifications`),
+  testGoogleChatNotifications: (projectId: number) =>
+    api.post<void>(`/projects/${projectId}/google-chat-notifications/test`, {}),
 };

@@ -277,6 +277,7 @@ export interface CompiledScenario {
   title: string;
   steps: string[];
   rowData: Record<string, string>;
+  outlineIdx: number;
 }
 
 /**
@@ -293,39 +294,41 @@ export function compileScenarioOutline(content: string): CompiledScenario[] | nu
   const outlineTitleMatch = lines[outlineIdx].match(/^\s*Scenario Outline\s*:\s*(.+)/i);
   const outlineTitle = outlineTitleMatch ? outlineTitleMatch[1].trim() : 'Scenario';
 
-  const examplesIdx = lines.findIndex((l, i) => i > outlineIdx && /^\s*Examples\s*:/i.test(l));
-  if (examplesIdx === -1) return null;
+  const firstExamplesIdx = lines.findIndex((l, i) => i > outlineIdx && /^\s*Examples\s*:/i.test(l));
+  if (firstExamplesIdx === -1) return null;
 
   // Step lines between outline declaration and Examples:
   const stepLines = lines
-    .slice(outlineIdx + 1, examplesIdx)
+    .slice(outlineIdx + 1, firstExamplesIdx)
     .filter((l) => l.trim().length > 0);
 
   // Parse pipe-delimited rows from the Examples table
   const parseRow = (line: string) =>
     line.split('|').slice(1, -1).map((cell) => cell.trim());
 
-  const tableLines = lines
-    .slice(examplesIdx + 1)
-    .filter((l) => l.trim().startsWith('|'));
+  const rows: Array<{ headers: string[]; values: string[] }> = [];
+  for (let i = firstExamplesIdx; i < lines.length; i++) {
+    if (!/^\s*Examples\s*:/i.test(lines[i])) continue;
+    const tableLines: string[] = [];
+    for (let j = i + 1; j < lines.length && lines[j].trim().startsWith('|'); j++) tableLines.push(lines[j]);
+    if (tableLines.length < 2) continue;
+    const headers = parseRow(tableLines[0]);
+    for (const line of tableLines.slice(1)) rows.push({ headers, values: parseRow(line) });
+    i += tableLines.length;
+  }
+  if (!rows.length) return null;
 
-  if (tableLines.length < 2) return null;
-
-  const headers = parseRow(tableLines[0]);
-  const rows = tableLines.slice(1).map(parseRow);
-
-  return rows.map((row) => {
+  let globalIndex = 0;
+  return rows.map(({ headers, values }) => {
     const rowData: Record<string, string> = {};
-    headers.forEach((h, i) => { rowData[h] = row[i] ?? ''; });
+    headers.forEach((h, i) => { rowData[h] = values[i] ?? ''; });
+    const explicit = rowData._idx;
+    const parsedExplicit = explicit !== undefined && /^\d+$/.test(explicit) ? Number(explicit) : null;
+    const outlineIdx = parsedExplicit ?? globalIndex;
+    globalIndex++;
 
-    const replace = (text: string) =>
-      headers.reduce((t, h) => t.replaceAll(`<${h}>`, rowData[h]), text);
-
-    return {
-      title: replace(outlineTitle),
-      steps: stepLines.map(replace),
-      rowData,
-    };
+    const replace = (text: string) => headers.reduce((t, h) => t.replaceAll(`<${h}>`, rowData[h]), text);
+    return { title: replace(outlineTitle), steps: stepLines.map(replace), rowData, outlineIdx };
   });
 }
 
@@ -559,18 +562,13 @@ export function injectTagsIntoContent(content: string, tags: Tag[]): string {
   return lines.join('\n');
 }
 
-export interface OutlineRowExecutionStatus {
-  row: number;
-  status: string;
-}
-
 export interface ExpandedExecutionSummary {
   total: number;
   executed: number;
   counts: Record<string, number>;
 }
 
-function readSnapshotContent(snapshotSteps: unknown): string {
+export function extractSnapshotContent(snapshotSteps: unknown): string {
   if (!snapshotSteps) return '';
   if (typeof snapshotSteps === 'string') return snapshotSteps;
   if (typeof snapshotSteps === 'object') {
@@ -586,7 +584,7 @@ function readSnapshotContent(snapshotSteps: unknown): string {
  * Mirrors the backend `countExpandedScenarios` helper.
  */
 export function expandItemScenarioCount(snapshotSteps: unknown): number {
-  const content = readSnapshotContent(snapshotSteps);
+  const content = extractSnapshotContent(snapshotSteps);
   if (!content) return 1;
   const compiled = compileScenarioOutline(content);
   return compiled && compiled.length > 0 ? compiled.length : 1;
@@ -595,83 +593,42 @@ export function expandItemScenarioCount(snapshotSteps: unknown): number {
 export interface ItemStepStatus {
   index: number;
   status: string;
-  outlineRow?: number;
 }
 
-/**
- * Derives the status for a single Examples row from an item's data.
- *  - First, consult `outlineExecutionStatuses[rowIdx]`.
- *  - Fall back to deriving from `stepStatuses` for that row (set by the
- *    per-step buttons) so the per-step flow also feeds the aggregate.
- *  - Default to the item-level `executionStatus` (list-view legacy fallback).
- */
+/** Returns the status stored on a flattened executable item. */
 export function deriveItemRowStatus(
   item: {
     executionStatus: string;
-    outlineExecutionStatuses?: OutlineRowExecutionStatus[] | null;
     stepStatuses?: ItemStepStatus[] | string | null;
   },
   rowIdx: number,
 ): string {
-  const rowEntry = item.outlineExecutionStatuses?.find((e) => e.row === rowIdx);
-  if (rowEntry) return rowEntry.status;
-
-  let parsed: ItemStepStatus[] = [];
-  if (Array.isArray(item.stepStatuses)) {
-    parsed = item.stepStatuses;
-  } else if (typeof item.stepStatuses === 'string') {
-    try { parsed = JSON.parse(item.stepStatuses) as ItemStepStatus[]; } catch { parsed = []; }
-  }
-  const rowStepEntries = parsed.filter((s) => s.outlineRow === rowIdx);
-  if (rowStepEntries.length > 0) {
-    const hasFailed = rowStepEntries.some((s) => s.status === 'failed');
-    if (hasFailed) return 'failed';
-    const allPassed = rowStepEntries.every((s) => s.status === 'passed');
-    if (allPassed) return 'passed';
-    const allSkipped = rowStepEntries.every((s) => s.status === 'skipped');
-    if (allSkipped) return 'skipped';
-    const allPassedOrSkipped = rowStepEntries.every(
-      (s) => s.status === 'passed' || s.status === 'skipped',
-    );
-    if (allPassedOrSkipped) return 'passed';
-    const hasAnyTouched = rowStepEntries.some((s) => s.status !== 'not_executed');
-    if (hasAnyTouched) return 'in_progress';
-  }
+  void rowIdx;
   return item.executionStatus;
 }
 
 /**
- * Sums execution status counts across test-run items, treating each item
- * as contributing `expandItemScenarioCount(item.snapshotSteps)` scenarios.
- * For Scenario Outline items, every Examples row is counted individually —
- * the row status is derived from `outlineExecutionStatuses` first, then
- * from the per-step `stepStatuses` for that row, then from the item-level
- * `executionStatus`. This matches the backend `computeExecutionSummary` so
- * totals agree on both sides (a Scenario Outline with 4 Examples rows
- * counts as 4 scenarios, regardless of whether the user changed status
- * via the per-row dropdown or via per-step buttons).
+ * Sums execution status counts across executable items. Scenario Outline
+ * parents are structural source snapshots and contribute zero; each child
+ * row is already a resolved Scenario and contributes exactly one.
  */
 export function summarizeItemsExpanded(
   items: Array<{
     executionStatus: string;
     snapshotSteps?: unknown;
-    outlineExecutionStatuses?: OutlineRowExecutionStatus[] | null;
-    stepStatuses?: ItemStepStatus[] | string | null;
+    parentOutlineId?: number | null;
+    outlineIdx?: number | null;
   }>,
 ): ExpandedExecutionSummary {
   let total = 0;
   const counts: Record<string, number> = {};
   for (const item of items) {
-    const contribution = expandItemScenarioCount(item.snapshotSteps);
-    total += contribution;
-    if (contribution > 1) {
-      for (let i = 0; i < contribution; i++) {
-        const status = deriveItemRowStatus(item, i);
-        counts[status] = (counts[status] ?? 0) + 1;
-      }
-    } else {
-      counts[item.executionStatus] = (counts[item.executionStatus] ?? 0) + contribution;
-    }
+    const isOutlineParent = item.parentOutlineId == null
+      && item.outlineIdx == null
+      && /^\s*Scenario Outline\s*:/im.test(extractSnapshotContent(item.snapshotSteps));
+    if (isOutlineParent) continue;
+    total += 1;
+    counts[item.executionStatus] = (counts[item.executionStatus] ?? 0) + 1;
   }
   const executed = total - (counts.not_executed ?? 0);
   return { total, executed, counts };
@@ -685,14 +642,28 @@ export function summarizeItemsExpanded(
  */
 export function itemStatusSet(item: {
   executionStatus: string;
-  snapshotSteps?: unknown;
-  outlineExecutionStatuses?: OutlineRowExecutionStatus[] | null;
-  stepStatuses?: ItemStepStatus[] | string | null;
 }): Set<string> {
-  const statuses = new Set<string>([item.executionStatus]);
-  const contribution = expandItemScenarioCount(item.snapshotSteps);
-  if (contribution > 1) {
-    for (let i = 0; i < contribution; i++) statuses.add(deriveItemRowStatus(item, i));
+  return new Set<string>([item.executionStatus]);
+}
+
+const TERMINAL_OUTLINE_STATUSES = new Set<string>([
+  'passed', 'failed', 'skipped', 'error', 'other', 'completed',
+]);
+
+/** Mirrors backend deriveOutlineParentStatus for optimistic parent badge updates. */
+export function deriveOutlineParentStatus(
+  children: Array<{ executionStatus: string }>,
+): string {
+  if (!children.length || children.every((child) => child.executionStatus === 'not_executed')) {
+    return 'not_executed';
   }
-  return statuses;
+  if (children.some((child) => child.executionStatus === 'in_progress')) return 'in_progress';
+  const hasUntouched = children.some((child) => child.executionStatus === 'not_executed');
+  if (hasUntouched) return 'in_progress';
+  const statuses = new Set(children.map((child) => child.executionStatus));
+  if (statuses.size === 1) {
+    const status = children[0].executionStatus;
+    return TERMINAL_OUTLINE_STATUSES.has(status) ? status : 'in_progress';
+  }
+  return 'completed';
 }
