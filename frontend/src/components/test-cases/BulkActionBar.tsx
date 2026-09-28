@@ -171,12 +171,12 @@ export default function BulkActionBar({
         await testCasesApi.update(id, { automationTestCoverage: coverageValue });
       }
       setCoveragePickerOpen(false);
-      onClear();
+      markUpdated();
       onRefresh();
     } finally {
       setCoverageSaving(false);
     }
-  }, [coverageValue, selectedIds, onClear, onRefresh]);
+  }, [coverageValue, selectedIds, onRefresh]);
 
   const handleBulkPriorityUpdate = useCallback(async () => {
     if (selectedIds.size === 0) return;
@@ -186,7 +186,7 @@ export default function BulkActionBar({
         await testCasesApi.update(id, { priority: priorityValue });
       }
       setPriorityPickerOpen(false);
-      onClear();
+      markUpdated();
       onRefresh();
     } catch (err) {
       console.error('Bulk priority update failed:', err);
@@ -194,7 +194,7 @@ export default function BulkActionBar({
     } finally {
       setPrioritySaving(false);
     }
-  }, [priorityValue, selectedIds, onClear, onRefresh]);
+  }, [priorityValue, selectedIds, onRefresh]);
 
   const handleBulkStatusUpdate = useCallback(async () => {
     if (selectedIds.size === 0) return;
@@ -205,14 +205,13 @@ export default function BulkActionBar({
       }
       setStatusPickerOpen(false);
       markUpdated();
-      onClear();
       onRefresh();
     } catch (err) {
       console.error('Bulk status update failed:', err);
     } finally {
       setStatusSaving(false);
     }
-  }, [statusValue, selectedIds, onClear, onRefresh]);
+  }, [statusValue, selectedIds, onRefresh]);
 
   const handleMultiMove = useCallback(async (targetFolderId: number) => {
     setMovingSaving(true);
@@ -413,7 +412,6 @@ export default function BulkActionBar({
             onApplied={() => {
               setTagsOpen(false);
               markUpdated();
-              onClear();
               onRefresh();
             }}
           />
