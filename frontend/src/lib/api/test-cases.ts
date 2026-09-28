@@ -170,6 +170,15 @@ export const testCasesApi = {
       `/projects/${projectId}/test-cases/metadata-keys`,
     ),
 
+  /**
+   * Applies one tag operation to every id. The server does it in one
+   * transaction: a failure leaves every selected case unchanged.
+   */
+  applyBulkTags: (
+    projectId: number,
+    data: { testCaseIds: number[]; mode: 'replace' | 'append' | 'remove'; tagIds: number[] },
+  ) => api.post<ApiResponse<{ updated: number }>>(`/projects/${projectId}/test-cases/tags`, data),
+
   delete: (id: number) => api.delete<void>(`/test-cases/${id}`),
 
   getMetadata: (id: number) =>

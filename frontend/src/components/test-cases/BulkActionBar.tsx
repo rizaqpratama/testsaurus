@@ -1,7 +1,7 @@
 'use client';
 
-import { useState, useCallback } from 'react';
-import { Circle, AlertTriangle, Bot, Wrench, Timer, Ban, HelpCircle, Copy } from 'lucide-react';
+import { useState, useCallback, useEffect } from 'react';
+import { Circle, AlertTriangle, Bot, Wrench, Timer, Ban, HelpCircle, Copy, Pencil, Tags, ChevronDown, Check } from 'lucide-react';
 import Button from '@/components/ui/Button';
 import Modal from '@/components/ui/Modal';
 import ConfirmDialog from '@/components/ui/ConfirmDialog';
@@ -16,7 +16,48 @@ import { testCasesApi } from '@/lib/api/test-cases';
 import { PRIORITY_OPTIONS } from '@/lib/priority-options';
 import FolderPicker from '@/components/folders/FolderPicker';
 import BulkDuplicateModal from '@/components/test-cases/BulkDuplicateModal';
+import BulkTagsModal from '@/components/test-cases/BulkTagsModal';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/DropdownMenu';
 import { useAppStore } from '@/store';
+
+const UPDATED_NOTICE_MS = 2000;
+let updatedUntil = 0;
+const updatedListeners = new Set<() => void>();
+
+export function clearBulkUpdatedNotice() {
+  updatedUntil = 0;
+  updatedListeners.forEach((listener) => listener());
+}
+
+function markUpdated() {
+  updatedUntil = Date.now() + UPDATED_NOTICE_MS;
+  updatedListeners.forEach((listener) => listener());
+  window.setTimeout(() => {
+    updatedListeners.forEach((listener) => listener());
+  }, UPDATED_NOTICE_MS);
+}
+
+function useBulkUpdatedNotice() {
+  const [visible, setVisible] = useState(() => Date.now() < updatedUntil);
+  useEffect(() => {
+    const sync = () => setVisible(Date.now() < updatedUntil);
+    updatedListeners.add(sync);
+    sync();
+    return () => {
+      updatedListeners.delete(sync);
+    };
+  }, []);
+  return visible;
+}
+
+function UpdatedNotice() {
+  return (
+    <span className="whitespace-nowrap text-sm font-medium text-[var(--accent)] inline-flex items-center gap-2">
+      <Check className="w-4 h-4 text-[var(--success-ink)]" strokeWidth={2} />
+      Updated!
+    </span>
+  );
+}
 
 const STATUS_OPTIONS = [
   { value: 'draft', label: 'Draft', icon: Circle },
@@ -93,7 +134,8 @@ export default function BulkActionBar({
   const [statusPickerOpen, setStatusPickerOpen] = useState(false);
   const [statusValue, setStatusValue] = useState('draft');
   const [statusSaving, setStatusSaving] = useState(false);
-  const [statusUpdateSuccess, setStatusUpdateSuccess] = useState(false);
+  const [tagsOpen, setTagsOpen] = useState(false);
+  const showUpdated = useBulkUpdatedNotice();
 
   // Only needed so a destination folder created at the root lands in the suite
   // the user is browsing; subfolders inherit theirs from the parent.
@@ -162,9 +204,8 @@ export default function BulkActionBar({
         await testCasesApi.update(id, { status: statusValue as 'draft' | 'active' | 'deprecated' });
       }
       setStatusPickerOpen(false);
+      markUpdated();
       onClear();
-      setStatusUpdateSuccess(true);
-      setTimeout(() => setStatusUpdateSuccess(false), 2000);
       onRefresh();
     } catch (err) {
       console.error('Bulk status update failed:', err);
@@ -191,8 +232,16 @@ export default function BulkActionBar({
     }
   }, [selectedIds, onClear, onRefresh, onBulkMove]);
 
-  // Folders alone are still a selection worth acting on.
-  if (selectedIds.size === 0 && folderCount === 0) return null;
+  // Folders alone are still a selection worth acting on. The confirmation stays
+  // after the selection clears, otherwise the bar unmounts before "Updated!" paints.
+  if (selectedIds.size === 0 && folderCount === 0) {
+    if (!showUpdated) return null;
+    return (
+      <div aria-live="polite" className="sticky bottom-0 z-20 flex items-center gap-2 py-2 pl-3 pr-28 bg-[var(--surface-300)]/85 backdrop-blur-sm border-t border-[var(--border-medium)] rounded-b-lg mt-1 shadow-[0_-8px_20px_rgba(0,0,0,0.08)]">
+        <UpdatedNotice />
+      </div>
+    );
+  }
 
   // Nothing to apply a field edit to when only folders are selected.
   const noTestCases = selectedIds.size === 0;
@@ -207,18 +256,9 @@ export default function BulkActionBar({
 
   return (
     <>
-      <div className="sticky bottom-0 z-20 flex items-center gap-3 px-3 py-2 bg-[var(--surface-300)]/85 backdrop-blur-sm border-t border-[var(--border-medium)] rounded-b-lg mt-1 shadow-[0_-8px_20px_rgba(0,0,0,0.08)]">
-        <span className="text-sm font-medium text-[var(--accent)] flex-1 flex items-center gap-2">
-          {statusUpdateSuccess ? (
-            <>
-              <svg className="w-4 h-4 text-[#1f8a65]" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
-              </svg>
-              Updated!
-            </>
-          ) : (
-            `${countLabel} selected`
-          )}
+      <div className="sticky bottom-0 z-20 flex flex-wrap items-center gap-2 py-2 pl-3 pr-28 bg-[var(--surface-300)]/85 backdrop-blur-sm border-t border-[var(--border-medium)] rounded-b-lg mt-1 shadow-[0_-8px_20px_rgba(0,0,0,0.08)]">
+        <span className="whitespace-nowrap text-sm font-medium text-[var(--accent)] flex items-center gap-2" aria-live="polite">
+          {showUpdated ? <UpdatedNotice /> : `${countLabel} selected`}
         </span>
         {onSelectAll && (
           <button
@@ -249,34 +289,42 @@ export default function BulkActionBar({
           <Copy className="size-3.5" />
           Duplicate…
         </Button>
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button
+              size="xs"
+              variant="outline"
+              disabled={noTestCases}
+              title={noTestCases ? 'Select test cases to edit them' : undefined}
+            >
+              <Pencil className="size-3.5" />
+              Edit
+              <ChevronDown className="size-3" />
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent side="top" align="end">
+            <DropdownMenuItem onSelect={() => setStatusPickerOpen(true)}>
+              <Circle className="size-3.5 text-[var(--muted-foreground)]" />
+              Status
+            </DropdownMenuItem>
+            <DropdownMenuItem onSelect={() => setCoveragePickerOpen(true)}>
+              Coverage
+            </DropdownMenuItem>
+            <DropdownMenuItem onSelect={() => setPriorityPickerOpen(true)}>
+              <AlertTriangle className="size-3.5 text-[var(--muted-foreground)]" />
+              Priority
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
         <Button
           size="xs"
           variant="outline"
           disabled={noTestCases}
-          title={noTestCases ? 'Select test cases to edit their priority' : undefined}
-          onClick={() => setPriorityPickerOpen(true)}
+          title={noTestCases ? 'Select test cases to edit their tags' : undefined}
+          onClick={() => setTagsOpen(true)}
         >
-          <AlertTriangle className="size-3.5" />
-          Priority…
-        </Button>
-        <Button
-          size="xs"
-          variant="outline"
-          disabled={noTestCases}
-          title={noTestCases ? 'Select test cases to edit their coverage' : undefined}
-          onClick={() => setCoveragePickerOpen(true)}
-        >
-          Coverage…
-        </Button>
-        <Button
-          size="xs"
-          variant="outline"
-          disabled={noTestCases}
-          title={noTestCases ? 'Select test cases to edit their status' : undefined}
-          onClick={() => setStatusPickerOpen(true)}
-        >
-          <Circle className="size-3.5" />
-          Status…
+          <Tags className="size-3.5" />
+          Tags
         </Button>
         <Button
           size="xs"
@@ -346,6 +394,27 @@ export default function BulkActionBar({
               // Last, so a caller that navigates away does so after the data
               // behind it has been told to refresh.
               if (complete) onDuplicated?.(targetFolderId);
+            }}
+          />
+        )}
+      </Modal>
+
+      <Modal
+        open={tagsOpen}
+        onClose={() => setTagsOpen(false)}
+        title={`Set tags for ${selectedIds.size} test case${selectedIds.size !== 1 ? 's' : ''}`}
+        className="overflow-visible"
+      >
+        {tagsOpen && (
+          <BulkTagsModal
+            projectId={projectId}
+            selectedIds={selectedIds}
+            onCancel={() => setTagsOpen(false)}
+            onApplied={() => {
+              setTagsOpen(false);
+              markUpdated();
+              onClear();
+              onRefresh();
             }}
           />
         )}

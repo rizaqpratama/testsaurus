@@ -12,6 +12,7 @@ import Button from '@/components/ui/Button';
 import TagSelector from '@/components/ui/TagSelector';
 import MetadataEditor from '@/components/test-cases/MetadataEditor';
 import Spinner from '@/components/ui/Spinner';
+import { TAG_COLORS } from '@/lib/tag-colors';
 
 const GherkinEditor = dynamic(
   () => import('@/components/editor/GherkinEditor'),
@@ -42,8 +43,6 @@ export default function EmbeddedScenarioForm({ projectId, scenario }: EmbeddedSc
     testCasesApi.getSteps(projectId).then((r) => setCompletionSteps(r.data));
     testCasesApi.listEmbedded(projectId).then((r) => setEmbeddedTitles(r.data.map((es) => es.title)));
   }, [projectId]);
-
-  const TAG_COLORS = ['#6366f1', '#ec4899', '#f59e0b', '#10b981', '#3b82f6', '#8b5cf6', '#ef4444', '#14b8a6'];
 
   const handleCreateTag = async (name: string) => {
     const color = TAG_COLORS[tags.length % TAG_COLORS.length];

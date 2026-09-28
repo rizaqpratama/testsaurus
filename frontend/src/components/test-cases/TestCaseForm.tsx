@@ -23,6 +23,7 @@ import { foldersApi } from '@/lib/api/folders';
 import { testSuitesApi } from '@/lib/api/test-suites';
 import { useAppStore } from '@/store';
 import { PRIORITY_OPTIONS } from '@/lib/priority-options';
+import { TAG_COLORS } from '@/lib/tag-colors';
 import type { TestCase, Tag, Folder } from '@/types';
 import Input from '@/components/ui/Input';
 import {
@@ -209,8 +210,6 @@ export default function TestCaseForm({ projectId, testCase, initialFolderId }: T
       setCreatingFolder(false);
     }
   };
-
-  const TAG_COLORS = ['#6366f1', '#ec4899', '#f59e0b', '#10b981', '#3b82f6', '#8b5cf6', '#ef4444', '#14b8a6'];
 
   const selectedStatus = STATUS_OPTIONS.find((o) => o.value === status) ?? STATUS_OPTIONS[0];
   const selectedCoverage = COVERAGE_OPTIONS.find((o) => o.value === automationTestCoverage) ?? COVERAGE_OPTIONS[0];
