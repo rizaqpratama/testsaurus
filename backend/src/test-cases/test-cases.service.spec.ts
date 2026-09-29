@@ -1038,4 +1038,199 @@ describe('TestCasesService', () => {
       expect(entityManager.save).toHaveBeenCalledWith(Project, project);
     });
   });
+
+  describe('applyBulkTags()', () => {
+    const actor = { id: 5, sub: 'auth0|1' };
+    const tag = (id: number, name: string) =>
+      ({ id, name, projectId: 10, color: '#94a3b8' }) as Tag;
+
+    const stubLookups = (cases: TestCase[], tags: Tag[] = []) => {
+      entityManager.find.mockImplementation(async (entity: unknown) => {
+        if (entity === TestCase) return cases;
+        if (entity === Tag) return tags;
+        return [];
+      });
+    };
+
+    it('replaces tags and audits only the cases whose names changed', async () => {
+      const smoke = tag(1, 'smoke');
+      const regression = tag(2, 'regression');
+      const changed = mockTc({ id: 1, projectId: 10, tags: [smoke] });
+      const already = mockTc({ id: 2, projectId: 10, tags: [regression] });
+      stubLookups([changed, already], [regression]);
+
+      const result = await service.applyBulkTags(10, {
+        testCaseIds: [1, 2],
+        mode: 'replace',
+        tagIds: [2],
+      }, actor);
+
+      expect(result).toEqual({ updated: 1 });
+      expect(changed.tags).toEqual([regression]);
+      expect(entityManager.save).toHaveBeenCalledTimes(1);
+      expect(auditLog.log).toHaveBeenCalledTimes(1);
+      expect(auditLog.log).toHaveBeenCalledWith(
+        'TestCase',
+        1,
+        10,
+        'updated',
+        actor,
+        expect.objectContaining({
+          changes: expect.objectContaining({
+            tags: { old: ['smoke'], new: ['regression'] },
+          }),
+        }),
+      );
+      expect(cache.set).toHaveBeenCalledWith('tc:gen:10', expect.any(Number), 3_600_000);
+    });
+
+    it('appends tags the case does not already have', async () => {
+      const smoke = tag(1, 'smoke');
+      const regression = tag(2, 'regression');
+      const tc = mockTc({ id: 1, projectId: 10, tags: [smoke] });
+      stubLookups([tc], [smoke, regression]);
+
+      const result = await service.applyBulkTags(10, {
+        testCaseIds: [1],
+        mode: 'append',
+        tagIds: [1, 2],
+      }, actor);
+
+      expect(result).toEqual({ updated: 1 });
+      expect(tc.tags.map((item) => item.name)).toEqual(['smoke', 'regression']);
+    });
+
+    it('removes only the chosen tags', async () => {
+      const smoke = tag(1, 'smoke');
+      const regression = tag(2, 'regression');
+      const tc = mockTc({ id: 1, projectId: 10, tags: [smoke, regression] });
+      stubLookups([tc], [smoke]);
+
+      const result = await service.applyBulkTags(10, {
+        testCaseIds: [1],
+        mode: 'remove',
+        tagIds: [1],
+      }, actor);
+
+      expect(result).toEqual({ updated: 1 });
+      expect(tc.tags).toEqual([regression]);
+      expect(auditLog.log).toHaveBeenCalledWith(
+        'TestCase',
+        1,
+        10,
+        'updated',
+        actor,
+        expect.objectContaining({
+          changes: expect.objectContaining({
+            tags: { old: ['smoke', 'regression'], new: ['regression'] },
+          }),
+        }),
+      );
+    });
+
+    it('clears tags when replace is given none', async () => {
+      const tc = mockTc({ id: 1, projectId: 10, tags: [tag(1, 'smoke')] });
+      stubLookups([tc]);
+
+      const result = await service.applyBulkTags(10, {
+        testCaseIds: [1],
+        mode: 'replace',
+        tagIds: [],
+      }, actor);
+
+      expect(result).toEqual({ updated: 1 });
+      expect(tc.tags).toEqual([]);
+    });
+
+    it('does not audit when append or remove changes nothing', async () => {
+      const smoke = tag(1, 'smoke');
+      const present = mockTc({ id: 1, projectId: 10, tags: [smoke] });
+      stubLookups([present], [smoke]);
+
+      const appended = await service.applyBulkTags(10, {
+        testCaseIds: [1],
+        mode: 'append',
+        tagIds: [1],
+      }, actor);
+
+      const absent = mockTc({ id: 2, projectId: 10, tags: [smoke] });
+      stubLookups([absent], [tag(2, 'regression')]);
+      const removed = await service.applyBulkTags(10, {
+        testCaseIds: [2],
+        mode: 'remove',
+        tagIds: [2],
+      }, actor);
+
+      expect(appended).toEqual({ updated: 0 });
+      expect(removed).toEqual({ updated: 0 });
+      expect(entityManager.save).not.toHaveBeenCalled();
+      expect(auditLog.log).not.toHaveBeenCalled();
+      expect(cache.set).not.toHaveBeenCalled();
+    });
+
+    it('rejects a foreign test case before writing', async () => {
+      stubLookups([mockTc({ id: 1, projectId: 10, tags: [] })]);
+
+      await expect(service.applyBulkTags(10, {
+        testCaseIds: [1, 99],
+        mode: 'replace',
+        tagIds: [],
+      }, actor)).rejects.toThrow(BadRequestException);
+
+      expect(entityManager.save).not.toHaveBeenCalled();
+      expect(auditLog.log).not.toHaveBeenCalled();
+      expect(cache.set).not.toHaveBeenCalled();
+    });
+
+    it('rejects a foreign tag before writing', async () => {
+      stubLookups([mockTc({ id: 1, projectId: 10, tags: [] })], []);
+
+      await expect(service.applyBulkTags(10, {
+        testCaseIds: [1],
+        mode: 'append',
+        tagIds: [5],
+      }, actor)).rejects.toThrow('One or more tags are not in this project');
+
+      expect(entityManager.save).not.toHaveBeenCalled();
+      expect(auditLog.log).not.toHaveBeenCalled();
+    });
+
+    it('rejects an empty test case list before opening a transaction', async () => {
+      await expect(service.applyBulkTags(10, {
+        testCaseIds: [],
+        mode: 'replace',
+        tagIds: [],
+      }, actor)).rejects.toThrow(BadRequestException);
+
+      expect(dataSource.transaction).not.toHaveBeenCalled();
+    });
+
+    it('treats duplicate ids as one case', async () => {
+      const smoke = tag(1, 'smoke');
+      const tc = mockTc({ id: 1, projectId: 10, tags: [] });
+      stubLookups([tc], [smoke]);
+
+      const result = await service.applyBulkTags(10, {
+        testCaseIds: [1, 1],
+        mode: 'replace',
+        tagIds: [1, 1],
+      }, actor);
+
+      expect(result).toEqual({ updated: 1 });
+    });
+
+    it('does not audit or invalidate caches when the write fails', async () => {
+      stubLookups([mockTc({ id: 1, projectId: 10, tags: [] })], [tag(1, 'smoke')]);
+      entityManager.save.mockRejectedValueOnce(new Error('db down'));
+
+      await expect(service.applyBulkTags(10, {
+        testCaseIds: [1],
+        mode: 'replace',
+        tagIds: [1],
+      }, actor)).rejects.toThrow('db down');
+
+      expect(auditLog.log).not.toHaveBeenCalled();
+      expect(cache.set).not.toHaveBeenCalled();
+    });
+  });
 });

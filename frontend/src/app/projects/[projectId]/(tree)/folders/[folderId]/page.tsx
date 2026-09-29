@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import { foldersApi } from '@/lib/api/folders';
 import { testCasesApi } from '@/lib/api/test-cases';
@@ -26,9 +26,14 @@ export default function FolderDetailPage() {
   const [loading, setLoading] = useState(true);
   // Per visit by design — resets on navigation, no store involvement.
   const [sort, setSort] = useState<TestCaseSort>(DEFAULT_TEST_CASE_SORT);
+  // A refresh of the folder already on screen must not swap in the spinner.
+  // That unmounts FolderDetail and drops a bulk selection mid-edit.
+  const loadedFolderKey = useRef<string | null>(null);
 
   useEffect(() => {
-    setLoading(true);
+    let cancelled = false;
+    const key = `${projectId}:${folderId}`;
+    if (loadedFolderKey.current !== key) setLoading(true);
     Promise.all([
       foldersApi.get(projectId, folderId),
       testCasesApi.listByFolder(folderId, { limit: 500, ...sort }),
@@ -39,13 +44,18 @@ export default function FolderDetailPage() {
       foldersApi.getTree(projectId).catch(() => null),
       foldersApi.getTestCaseCounts(projectId).catch(() => null),
     ]).then(([folderRes, tcRes, treeRes, countsRes]) => {
+      if (cancelled) return;
       setFolder(folderRes.data);
       setTestCases(tcRes.data);
       setTotalCounts(
         treeRes && countsRes ? rollUpFolderCounts(treeRes.data, countsRes.data) : {},
       );
+      loadedFolderKey.current = key;
       setLoading(false);
     });
+    return () => {
+      cancelled = true;
+    };
   }, [projectId, folderId, foldersVersion, sort]);
 
   const handleReorder = async (orderedCases: TestCase[]) => {

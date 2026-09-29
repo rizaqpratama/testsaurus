@@ -22,6 +22,7 @@ import { TestCaseQueryDto } from './dto/test-case-query.dto';
 import { TitleConflictQueryDto } from './dto/title-conflict-query.dto';
 import { DuplicateTestCaseDto } from './dto/duplicate-test-case.dto';
 import { ReorderTestCasesDto } from './dto/reorder-test-cases.dto';
+import { BulkTestCaseTagsDto } from './dto/bulk-test-case-tags.dto';
 import { RequireScope } from '../common/decorators/require-scope.decorator';
 import { Scope } from '../common/scopes';
 import { SuperAdminGuard } from '../common/guards/super-admin.guard';
@@ -126,6 +127,16 @@ export class TestCasesController {
       folderId: body.folderId,
       metadata: body.metadata,
     });
+  }
+
+  @Post('projects/:projectId/test-cases/tags')
+  @RequireScope(Scope.WRITE_TEST_CASES)
+  applyBulkTags(
+    @Param('projectId', ParseIntPipe) projectId: number,
+    @Body() dto: BulkTestCaseTagsDto,
+    @Req() req: { user?: User },
+  ) {
+    return this.service.applyBulkTags(projectId, dto, { id: req.user?.id ?? null, sub: req.user?.auth0Sub ?? null });
   }
 
   @Post('projects/:projectId/test-cases/sync-ref-ids')

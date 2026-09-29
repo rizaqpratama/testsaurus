@@ -217,5 +217,26 @@ describe('FolderDetailPage', () => {
       rerender(<FolderDetailPage />);
       await waitFor(() => expect(mockFoldersGet).toHaveBeenCalledTimes(2));
     });
+
+    it('keeps the folder detail mounted while the same folder refetches', async () => {
+      mockUseAppStore.mockReturnValue(0);
+      const { rerender } = render(<FolderDetailPage />);
+      await screen.findByTestId('folder-detail');
+
+      let resolveList: (value: { data: ReturnType<typeof makeTestCase>[] }) => void = () => {};
+      mockTestCasesListByFolder.mockReturnValue(
+        new Promise((resolve) => {
+          resolveList = resolve;
+        }),
+      );
+      mockUseAppStore.mockReturnValue(1);
+      rerender(<FolderDetailPage />);
+
+      expect(screen.queryByTestId('spinner')).toBeNull();
+      expect(screen.getByTestId('folder-detail')).toBeTruthy();
+
+      resolveList({ data: [makeTestCase(), makeTestCase({ id: 2, title: 'Second' })] });
+      await waitFor(() => expect(screen.getByText('2 test cases')).toBeTruthy());
+    });
   });
 });

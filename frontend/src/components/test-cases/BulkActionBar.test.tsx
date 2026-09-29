@@ -1,13 +1,16 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, cleanup, waitFor, fireEvent } from '@testing-library/react';
-import BulkActionBar from './BulkActionBar';
+import BulkActionBar, { clearBulkUpdatedNotice } from './BulkActionBar';
 
-const { mockGet, mockDuplicate, mockListByFolder, mockGetTree, mockCreateFolder } = vi.hoisted(() => ({
+const { mockGet, mockDuplicate, mockListByFolder, mockGetTree, mockCreateFolder, mockApplyBulkTags, mockListTags, mockUpdate } = vi.hoisted(() => ({
   mockGet: vi.fn(),
   mockDuplicate: vi.fn(),
   mockListByFolder: vi.fn(),
   mockGetTree: vi.fn(),
   mockCreateFolder: vi.fn(),
+  mockApplyBulkTags: vi.fn(),
+  mockListTags: vi.fn(),
+  mockUpdate: vi.fn(),
 }));
 
 vi.mock('@/lib/api/test-cases', () => ({
@@ -15,8 +18,16 @@ vi.mock('@/lib/api/test-cases', () => ({
     get: mockGet,
     duplicate: mockDuplicate,
     listByFolder: mockListByFolder,
-    update: vi.fn(),
+    update: mockUpdate,
     delete: vi.fn(),
+    applyBulkTags: mockApplyBulkTags,
+  },
+}));
+
+vi.mock('@/lib/api/tags', () => ({
+  tagsApi: {
+    listByProject: mockListTags,
+    create: vi.fn(),
   },
 }));
 
@@ -54,12 +65,17 @@ function renderBar(overrides: Partial<React.ComponentProps<typeof BulkActionBar>
 describe('BulkActionBar duplicate', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    clearBulkUpdatedNotice();
     mockGetTree.mockResolvedValue({ data: folderTree });
     mockListByFolder.mockResolvedValue({ data: [] });
     mockDuplicate.mockResolvedValue({ data: { id: 100 } });
     mockGet.mockImplementation((id: number) =>
       Promise.resolve({ data: { id, title: id === 11 ? 'Login flow' : 'Logout flow' } }),
     );
+    mockApplyBulkTags.mockResolvedValue({ data: { updated: 2 } });
+    mockListTags.mockResolvedValue({
+      data: [{ id: 1, name: 'smoke', color: '#1f8a65', projectId: 1 }],
+    });
   });
 
   afterEach(cleanup);
@@ -188,5 +204,171 @@ describe('BulkActionBar duplicate', () => {
     // Nothing landed, so the server's own message stands alone.
     await waitFor(() => expect(screen.getByText('Server exploded')).toBeTruthy());
     expect(onDuplicated).not.toHaveBeenCalled();
+  });
+});
+
+function openEditMenu() {
+  fireEvent.pointerDown(screen.getByRole('button', { name: /Edit/ }), { button: 0, ctrlKey: false });
+}
+
+describe('BulkActionBar field updates', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    clearBulkUpdatedNotice();
+    mockUpdate.mockResolvedValue({ data: {} });
+  });
+
+  afterEach(cleanup);
+
+  async function applyAndKeepSelection(buttonName: string) {
+    const { props } = renderBar();
+    openEditMenu();
+    fireEvent.click(screen.getByRole('menuitem', { name: buttonName }));
+    fireEvent.click(screen.getByRole('button', { name: `Update ${buttonName}` }));
+
+    await waitFor(() => expect(props.onRefresh).toHaveBeenCalled());
+    expect(props.onClear).not.toHaveBeenCalled();
+    expect(screen.getByText('Updated!')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Clear' })).toBeTruthy();
+    return mockUpdate.mock.calls;
+  }
+
+  it('keeps the selection after a status update', async () => {
+    const calls = await applyAndKeepSelection('Status');
+    expect(calls).toEqual([
+      [11, { status: 'draft' }],
+      [12, { status: 'draft' }],
+    ]);
+  });
+
+  it('keeps the selection after a coverage update', async () => {
+    const calls = await applyAndKeepSelection('Coverage');
+    expect(calls).toEqual([
+      [11, { automationTestCoverage: 'manual' }],
+      [12, { automationTestCoverage: 'manual' }],
+    ]);
+  });
+
+  it('keeps the selection after a priority update', async () => {
+    const calls = await applyAndKeepSelection('Priority');
+    expect(calls).toEqual([
+      [11, { priority: 'medium' }],
+      [12, { priority: 'medium' }],
+    ]);
+  });
+});
+
+describe('BulkActionBar edit menu', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    clearBulkUpdatedNotice();
+    mockGetTree.mockResolvedValue({ data: folderTree });
+    mockListByFolder.mockResolvedValue({ data: [] });
+    mockListTags.mockResolvedValue({ data: [] });
+  });
+
+  afterEach(cleanup);
+
+  it('opens the existing status, coverage, and priority modals from Edit', () => {
+    renderBar();
+
+    openEditMenu();
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Status' }));
+    expect(screen.getByRole('heading', { name: 'Set status for 2 test cases' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Close dialog' }));
+
+    openEditMenu();
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Coverage' }));
+    expect(screen.getByRole('heading', { name: 'Set coverage for 2 test cases' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Close dialog' }));
+
+    openEditMenu();
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Priority' }));
+    expect(screen.getByRole('heading', { name: 'Set priority for 2 test cases' })).toBeTruthy();
+  });
+
+  it('disables Edit and Tags when only folders are selected', () => {
+    renderBar({ selectedIds: new Set<number>(), folderCount: 2 });
+    expect((screen.getByRole('button', { name: /Edit/ }) as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByRole('button', { name: /Tags/ }) as HTMLButtonElement).disabled).toBe(true);
+  });
+});
+
+describe('BulkActionBar tags', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    clearBulkUpdatedNotice();
+    mockGetTree.mockResolvedValue({ data: folderTree });
+    mockApplyBulkTags.mockResolvedValue({ data: { updated: 2 } });
+    mockListTags.mockResolvedValue({
+      data: [{ id: 1, name: 'smoke', color: '#1f8a65', projectId: 1 }],
+    });
+  });
+
+  afterEach(cleanup);
+
+  async function openTags() {
+    fireEvent.click(screen.getByRole('button', { name: /Tags/ }));
+    await waitFor(() => expect(screen.getByRole('radio', { name: 'Replace' })).toBeTruthy());
+  }
+
+  it('allows replace with no tags and disables append and remove until a tag is chosen', async () => {
+    renderBar();
+    await openTags();
+
+    expect((screen.getByRole('button', { name: 'Replace tags' }) as HTMLButtonElement).disabled).toBe(false);
+
+    fireEvent.click(screen.getByRole('radio', { name: 'Append' }));
+    expect((screen.getByRole('button', { name: 'Add tags' }) as HTMLButtonElement).disabled).toBe(true);
+
+    fireEvent.click(screen.getByRole('radio', { name: 'Remove' }));
+    expect((screen.getByRole('button', { name: 'Remove tags' }) as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it('sends one bulk request for the chosen mode', async () => {
+    const { props } = renderBar();
+    await openTags();
+
+    fireEvent.click(screen.getByRole('radio', { name: 'Append' }));
+    fireEvent.focus(screen.getByPlaceholderText('Add tags...'));
+    fireEvent.click(screen.getByRole('button', { name: 'smoke' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Add tags' }));
+
+    await waitFor(() =>
+      expect(mockApplyBulkTags).toHaveBeenCalledTimes(1),
+    );
+    expect(mockApplyBulkTags).toHaveBeenCalledWith(1, {
+      testCaseIds: [11, 12],
+      mode: 'append',
+      tagIds: [1],
+    });
+    await waitFor(() => expect(props.onRefresh).toHaveBeenCalled());
+    expect(props.onClear).not.toHaveBeenCalled();
+    expect(screen.getByText('Updated!')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Clear' })).toBeTruthy();
+  });
+
+  it('sends an empty tag list when replace clears tags', async () => {
+    renderBar();
+    await openTags();
+    fireEvent.click(screen.getByRole('button', { name: 'Replace tags' }));
+
+    await waitFor(() =>
+      expect(mockApplyBulkTags).toHaveBeenCalledWith(1, {
+        testCaseIds: [11, 12],
+        mode: 'replace',
+        tagIds: [],
+      }),
+    );
+  });
+
+  it('keeps the modal open when the request fails', async () => {
+    mockApplyBulkTags.mockRejectedValue(new Error('One or more tags are not in this project'));
+    const { props } = renderBar();
+    await openTags();
+    fireEvent.click(screen.getByRole('button', { name: 'Replace tags' }));
+
+    await waitFor(() => expect(screen.getByText('One or more tags are not in this project')).toBeTruthy());
+    expect(props.onClear).not.toHaveBeenCalled();
   });
 });
