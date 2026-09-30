@@ -21,7 +21,7 @@ vi.mock('@/components/ui/Dialog', () => ({
   DialogContent: ({ children }: any) => <div>{children}</div>,
   DialogHeader: ({ children }: any) => <div>{children}</div>,
   DialogTitle: ({ children }: any) => <h2>{children}</h2>,
-  DialogFooter: ({ children }: any) => <div>{children}</div>,
+  DialogFooter: ({ children, ...props }: any) => <div {...props}>{children}</div>,
 }));
 
 beforeEach(() => {
@@ -74,5 +74,12 @@ describe('AddTestCasesModal', () => {
     render(<AddTestCasesModal open onClose={onClose} run={run} onAdd={vi.fn()} />);
     fireEvent.click(await screen.findByTestId('add-test-cases-cancel'));
     expect(onClose).toHaveBeenCalled();
+  });
+
+  it('uses the neutral modal action footer', async () => {
+    render(<AddTestCasesModal open onClose={vi.fn()} run={run} onAdd={vi.fn()} />);
+    const footer = await screen.findByTestId('add-test-cases-footer');
+    expect(footer.className).toContain('bg-[var(--canvas-soft)]');
+    expect(footer.className).toContain('border-[var(--hairline)]');
   });
 });
