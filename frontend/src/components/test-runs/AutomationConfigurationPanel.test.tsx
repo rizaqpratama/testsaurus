@@ -94,8 +94,16 @@ describe('AutomationConfigurationPanel', () => {
 
     await screen.findByText('Next execution');
     fireEvent.click(screen.getByText('Edit settings'));
+    expect(await screen.findByText('Run details')).toBeTruthy();
+    expect(screen.getByText('GitHub execution')).toBeTruthy();
     await screen.findByTestId('configure-membership');
     fireEvent.click(screen.getByTestId('configure-membership'));
+
+    const changeSummary = screen.getByTestId('automation-test-case-change-summary');
+    expect(changeSummary.textContent).toContain('Added1');
+    expect(changeSummary.textContent).toContain('Removed1');
+    expect(changeSummary.textContent).toContain('Final total2');
+
     fireEvent.click(screen.getByText('Save next execution'));
 
     await waitFor(() => expect(mockUpdateConfiguration).toHaveBeenCalledWith(5, expect.objectContaining({

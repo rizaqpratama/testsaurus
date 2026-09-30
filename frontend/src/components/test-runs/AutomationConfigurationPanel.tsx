@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useId, useMemo, useState } from 'react';
-import { Settings2 } from 'lucide-react';
+import { FileText, GitBranch, ListChecks, Minus, Plus, Settings2 } from 'lucide-react';
 import type {
   Folder,
   TestCase,
@@ -86,6 +86,14 @@ export default function AutomationConfigurationPanel({ run, selectedExecution, o
   });
 
   const selectedWorkflow = configuration?.availableWorkflows.find((workflow) => workflow.id === workflowId) ?? null;
+  const draftMembershipChanges = useMemo(() => {
+    const originalIds = new Set(configuration?.testCaseIds ?? []);
+    const draftIds = new Set(selectedTestCaseIds);
+    return {
+      added: selectedTestCaseIds.filter((id) => !originalIds.has(id)).length,
+      removed: [...originalIds].filter((id) => !draftIds.has(id)).length,
+    };
+  }, [configuration?.testCaseIds, selectedTestCaseIds]);
   const configuredIds = useMemo(() => new Set(configuration?.testCaseIds ?? []), [configuration?.testCaseIds]);
   const executionIds = useMemo(() => new Set(run.items.map((item) => item.testCaseId)), [run.items]);
   const addedCount = [...configuredIds].filter((id) => !executionIds.has(id)).length;
@@ -281,50 +289,123 @@ export default function AutomationConfigurationPanel({ run, selectedExecution, o
 
       <Dialog open={open} onOpenChange={handleOpenChange}>
         <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-4xl">
-          <DialogHeader>
-            <DialogTitle>Edit next execution</DialogTitle>
-            <DialogDescription>Update this automated run without rewriting any triggered execution.</DialogDescription>
+          <DialogHeader className="-mx-4 -mt-4 border-b border-[var(--hairline)] bg-[var(--canvas-soft)] px-4 py-4 pr-12">
+            <div className="flex items-start gap-3">
+              <span className="flex size-10 shrink-0 items-center justify-center rounded-[var(--rounded-md)] bg-[var(--accent)] text-[var(--on-primary)]" aria-hidden="true">
+                <Settings2 className="size-5" />
+              </span>
+              <div className="flex flex-col gap-1">
+                <span className="text-[var(--caption-uppercase)] font-semibold uppercase tracking-[0.08em] text-[var(--accent)]">Automated test run</span>
+                <DialogTitle className="text-[var(--title-md)] font-semibold">Edit next execution settings</DialogTitle>
+                <DialogDescription>Configure what the next GitHub workflow dispatch will run.</DialogDescription>
+              </div>
+            </div>
           </DialogHeader>
-          <Alert>
+          <Alert className="border-[var(--accent)]/30 bg-[var(--accent)]/5">
             <AlertTitle>Future configuration</AlertTitle>
             <AlertDescription>A new dispatch uses these settings. Rerunning an existing execution continues to use that execution&apos;s original snapshot.</AlertDescription>
           </Alert>
           <FieldGroup>
-            <Field data-invalid={!name.trim()}>
-              <FieldLabel htmlFor="automation-config-name">Name</FieldLabel>
-              <Input id="automation-config-name" value={name} onChange={(event) => setName(event.target.value)} aria-invalid={!name.trim()} />
-              {!name.trim() && <FieldError>Name is required.</FieldError>}
-            </Field>
-            <Field>
-              <FieldLabel htmlFor="automation-config-description">Description</FieldLabel>
-              <Textarea id="automation-config-description" value={description} onChange={(event) => setDescription(event.target.value)} rows={3} />
-            </Field>
-            <Field data-disabled>
-              <FieldLabel htmlFor="automation-config-suite">Test suite</FieldLabel>
-              <Input id="automation-config-suite" value={configuration.testSuiteName} disabled />
-              <FieldDescription>The suite stays fixed; selected cases within it can change.</FieldDescription>
-            </Field>
-            <Field data-invalid={!workflowId}>
-              <FieldLabel>Workflow</FieldLabel>
-              <Select value={workflowId ? String(workflowId) : ''} onValueChange={handleWorkflowChange}>
-                <SelectTrigger aria-invalid={!workflowId}><SelectValue placeholder="Select workflow" /></SelectTrigger>
-                <SelectContent><SelectGroup>{configuration.availableWorkflows.map((workflow) => <SelectItem key={workflow.id} value={String(workflow.id)}>{workflow.name} ({workflow.workflowFile})</SelectItem>)}</SelectGroup></SelectContent>
-              </Select>
-            </Field>
-            <Field data-invalid={!branch.trim()}>
-              <div className="flex items-center justify-between gap-2"><FieldLabel htmlFor="automation-config-branch">Branch or tag</FieldLabel><Button type="button" variant="ghost" size="xs" disabled={branchesLoading || !workflowId} onClick={() => setBranchRefresh((value) => value + 1)}>Refresh branches</Button></div>
-              <Input id="automation-config-branch" list={branchListId} value={branch} onChange={(event) => setBranch(event.target.value)} placeholder="Select or enter a branch or tag" aria-invalid={!branch.trim()} />
-              <datalist id={branchListId}>{branches.map((name) => <option key={name} value={name} />)}</datalist>
-              {branchesLoading && <FieldDescription>Loading branches from GitHub…</FieldDescription>}
-              {branchesError && <FieldDescription>{branchesError} Manual branch or tag entry is still available.</FieldDescription>}
-              {!branchesLoading && !branchesError && selectedWorkflow?.githubRepoName && <FieldDescription>Suggestions from {selectedWorkflow.githubRepoName}; custom branch and tag names are allowed.</FieldDescription>}
-            </Field>
-            <Field>
-              <FieldLabel htmlFor="automation-config-commit">Commit SHA for check reporting (optional)</FieldLabel>
-              <Input id="automation-config-commit" value={commit} onChange={(event) => setCommit(event.target.value)} placeholder="Leave blank to skip GitHub check reporting" />
-            </Field>
-            <Field data-invalid={selectedTestCaseIds.length === 0}>
-              <FieldLabel>Test cases for next execution ({selectedTestCaseIds.length})</FieldLabel>
+            <section className="rounded-[var(--rounded-lg)] border border-[var(--hairline)] bg-[var(--surface-card)] p-4" aria-labelledby="automation-run-details-heading">
+              <div className="mb-4 flex items-start gap-3 border-b border-[var(--hairline)] pb-3">
+                <FileText className="mt-0.5 size-4 text-[var(--accent)]" aria-hidden="true" />
+                <div>
+                  <h3 id="automation-run-details-heading" className="text-[var(--title-sm)] font-semibold text-[var(--ink)]">Run details</h3>
+                  <p className="text-sm text-[var(--muted-foreground)]">Identify this run and confirm its fixed test suite.</p>
+                </div>
+              </div>
+              <div className="grid gap-4 md:grid-cols-2">
+                <Field data-invalid={!name.trim()}>
+                  <FieldLabel htmlFor="automation-config-name">Name</FieldLabel>
+                  <Input id="automation-config-name" value={name} onChange={(event) => setName(event.target.value)} aria-invalid={!name.trim()} />
+                  {!name.trim() && <FieldError>Name is required.</FieldError>}
+                </Field>
+                <Field data-disabled>
+                  <FieldLabel htmlFor="automation-config-suite">Test suite</FieldLabel>
+                  <Input id="automation-config-suite" value={configuration.testSuiteName} disabled />
+                  <FieldDescription>The suite stays fixed; selected cases within it can change.</FieldDescription>
+                </Field>
+                <Field className="md:col-span-2">
+                  <FieldLabel htmlFor="automation-config-description">Description</FieldLabel>
+                  <Textarea id="automation-config-description" value={description} onChange={(event) => setDescription(event.target.value)} rows={3} />
+                </Field>
+              </div>
+            </section>
+
+            <section className="rounded-[var(--rounded-lg)] border border-[var(--hairline)] bg-[var(--surface-card)] p-4" aria-labelledby="automation-github-heading">
+              <div className="mb-4 flex items-start gap-3 border-b border-[var(--hairline)] pb-3">
+                <GitBranch className="mt-0.5 size-4 text-[var(--accent)]" aria-hidden="true" />
+                <div>
+                  <h3 id="automation-github-heading" className="text-[var(--title-sm)] font-semibold text-[var(--ink)]">GitHub execution</h3>
+                  <p className="text-sm text-[var(--muted-foreground)]">Choose the workflow source used by the next dispatch.</p>
+                </div>
+              </div>
+              <div className="grid gap-4 md:grid-cols-2">
+                <Field data-invalid={!workflowId}>
+                  <FieldLabel>Workflow</FieldLabel>
+                  <Select value={workflowId ? String(workflowId) : ''} onValueChange={handleWorkflowChange}>
+                    <SelectTrigger aria-invalid={!workflowId}><SelectValue placeholder="Select workflow" /></SelectTrigger>
+                    <SelectContent><SelectGroup>{configuration.availableWorkflows.map((workflow) => <SelectItem key={workflow.id} value={String(workflow.id)}>{workflow.name} ({workflow.workflowFile})</SelectItem>)}</SelectGroup></SelectContent>
+                  </Select>
+                </Field>
+                <Field data-invalid={!branch.trim()}>
+                  <div className="flex items-center justify-between gap-2"><FieldLabel htmlFor="automation-config-branch">Branch or tag</FieldLabel><Button type="button" variant="ghost" size="xs" disabled={branchesLoading || !workflowId} onClick={() => setBranchRefresh((value) => value + 1)}>Refresh branches</Button></div>
+                  <Input id="automation-config-branch" list={branchListId} value={branch} onChange={(event) => setBranch(event.target.value)} placeholder="Select or enter a branch or tag" aria-invalid={!branch.trim()} />
+                  <datalist id={branchListId}>{branches.map((branchName) => <option key={branchName} value={branchName} />)}</datalist>
+                  {branchesLoading && <FieldDescription>Loading branches from GitHub…</FieldDescription>}
+                  {branchesError && <FieldDescription>{branchesError} Manual branch or tag entry is still available.</FieldDescription>}
+                  {!branchesLoading && !branchesError && selectedWorkflow?.githubRepoName && <FieldDescription>Suggestions from {selectedWorkflow.githubRepoName}; custom branch and tag names are allowed.</FieldDescription>}
+                </Field>
+                <Field className="md:col-span-2">
+                  <FieldLabel htmlFor="automation-config-commit">Commit SHA for check reporting (optional)</FieldLabel>
+                  <Input id="automation-config-commit" value={commit} onChange={(event) => setCommit(event.target.value)} placeholder="Leave blank to skip GitHub check reporting" />
+                </Field>
+              </div>
+            </section>
+            <Field
+              data-invalid={selectedTestCaseIds.length === 0}
+              className="rounded-[var(--rounded-lg)] border border-[var(--hairline-strong)] bg-[var(--canvas-soft)] p-4"
+            >
+              <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[var(--hairline)] pb-4">
+                <div className="flex items-start gap-3">
+                  <span className="flex size-9 shrink-0 items-center justify-center rounded-[var(--rounded-md)] bg-[var(--surface-card)] text-[var(--ink)]" aria-hidden="true">
+                    <ListChecks className="size-4" />
+                  </span>
+                  <div className="flex flex-col gap-1">
+                    <FieldLabel className="text-[var(--title-sm)]">Test cases for next execution</FieldLabel>
+                    <FieldDescription>
+                      Check a case to add it, or uncheck a selected case to remove it from future dispatches.
+                    </FieldDescription>
+                  </div>
+                </div>
+                <span className="rounded-full border border-[var(--hairline)] bg-[var(--surface-card)] px-3 py-1 text-xs font-semibold text-[var(--ink)]">
+                  {selectedTestCaseIds.length} selected
+                </span>
+              </div>
+
+              <div
+                className="grid gap-2 sm:grid-cols-3"
+                aria-live="polite"
+                aria-label="Pending test case changes"
+                data-testid="automation-test-case-change-summary"
+              >
+                <div className="flex items-center gap-2 rounded-[var(--rounded-md)] border border-[var(--hairline)] bg-[var(--surface-card)] px-3 py-2">
+                  <Plus className="size-4 text-[var(--success-ink)]" aria-hidden="true" />
+                  <span className="text-xs text-[var(--muted-foreground)]">Added</span>
+                  <strong className="ml-auto font-semibold text-[var(--success-ink)]">{draftMembershipChanges.added}</strong>
+                </div>
+                <div className="flex items-center gap-2 rounded-[var(--rounded-md)] border border-[var(--hairline)] bg-[var(--surface-card)] px-3 py-2">
+                  <Minus className="size-4 text-[var(--destructive)]" aria-hidden="true" />
+                  <span className="text-xs text-[var(--muted-foreground)]">Removed</span>
+                  <strong className="ml-auto font-semibold text-[var(--destructive)]">{draftMembershipChanges.removed}</strong>
+                </div>
+                <div className="flex items-center gap-2 rounded-[var(--rounded-md)] border border-[var(--hairline)] bg-[var(--surface-card)] px-3 py-2">
+                  <ListChecks className="size-4 text-[var(--ink)]" aria-hidden="true" />
+                  <span className="text-xs text-[var(--muted-foreground)]">Final total</span>
+                  <strong className="ml-auto font-semibold text-[var(--ink)]">{selectedTestCaseIds.length}</strong>
+                </div>
+              </div>
+
               {loadingOptions ? (
                 <div className="flex min-h-32 items-center justify-center"><Spinner /></div>
               ) : (
@@ -344,16 +425,16 @@ export default function AutomationConfigurationPanel({ run, selectedExecution, o
                 />
               )}
               <FieldDescription>
-                Expand a Scenario Outline to include only the Examples rows needed for the next dispatch. Existing executions are not changed.
+                Expand a Scenario Outline to include only the Examples rows needed. These changes affect the next dispatch only; existing executions are not changed.
               </FieldDescription>
               {selectedTestCaseIds.length === 0 && <FieldError>Select at least one test case.</FieldError>}
             </Field>
           </FieldGroup>
           {error && <Alert variant="destructive"><AlertTitle>{conflict ? 'Configuration changed' : 'Unable to save'}</AlertTitle><AlertDescription>{error}</AlertDescription></Alert>}
           {conflict && <Button type="button" variant="outline" onClick={() => loadConfiguration().then(() => setConflict(false))}>Reload latest settings</Button>}
-          <DialogFooter>
-            <Button type="button" variant="outline" onClick={() => handleOpenChange(false)} disabled={saving}>Cancel</Button>
-            <Button type="button" onClick={handleSave} disabled={saving || !dirty || Boolean(validationError) || loadingOptions}>{saving && <Spinner data-icon="inline-start" />}Save next execution</Button>
+          <DialogFooter className="border-t border-[var(--hairline)] bg-[var(--canvas-soft)]">
+            <Button type="button" variant="outline" className="bg-[var(--surface-card)]" onClick={() => handleOpenChange(false)} disabled={saving}>Cancel</Button>
+            <Button type="button" variant="cta" onClick={handleSave} disabled={saving || !dirty || Boolean(validationError) || loadingOptions}>{saving && <Spinner data-icon="inline-start" />}Save next execution</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
