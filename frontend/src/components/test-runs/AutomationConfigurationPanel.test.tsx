@@ -37,7 +37,7 @@ vi.mock('@/components/ui/Select', () => ({
   SelectGroup: ({ children }: any) => <div>{children}</div>,
   SelectItem: ({ children }: any) => <div>{children}</div>,
 }));
-vi.mock('./TestCaseSelector', () => ({
+vi.mock('@/components/test-cases/TestCaseSelectionExplorer', () => ({
   default: ({ onChange, onOutlineSelectionsChange }: any) => (
     <button type="button" data-testid="configure-membership" onClick={() => {
       onChange([11, 12]);

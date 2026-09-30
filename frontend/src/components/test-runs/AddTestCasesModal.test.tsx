@@ -12,7 +12,7 @@ vi.mock('@/lib/api/folders', () => ({ foldersApi: { getTree: mockFoldersTree } }
 vi.mock('@/lib/api/test-cases', () => ({ listAllByProject: mockListAllByProject }));
 vi.mock('@/lib/api/test-suites', () => ({ testSuitesApi: { list: mockSuitesList } }));
 
-vi.mock('./TestCaseSelector', () => ({
+vi.mock('@/components/test-cases/TestCaseSelectionExplorer', () => ({
   default: ({ onChange }: any) => <button data-testid="selector-pick" onClick={() => onChange([11, 22])}>pick</button>,
 }));
 

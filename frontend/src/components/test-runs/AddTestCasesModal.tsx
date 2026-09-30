@@ -14,7 +14,7 @@ import {
   DialogTitle,
   DialogFooter,
 } from '@/components/ui/Dialog';
-import TestCaseSelector from './TestCaseSelector';
+import TestCaseSelectionExplorer from '@/components/test-cases/TestCaseSelectionExplorer';
 
 interface AddTestCasesModalProps {
   open: boolean;
@@ -172,7 +172,8 @@ export default function AddTestCasesModal({ open, onClose, run, onAdd }: AddTest
                 <Spinner />
               </div>
             )}
-            <TestCaseSelector
+            <TestCaseSelectionExplorer
+              projectId={run.projectId}
               folders={folders}
               testCases={visibleTestCases}
               selected={selected}

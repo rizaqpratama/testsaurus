@@ -37,7 +37,7 @@ import {
 } from '@/components/ui/Select';
 import Spinner from '@/components/ui/Spinner';
 import { Textarea } from '@/components/ui/textarea';
-import TestCaseSelector from './TestCaseSelector';
+import TestCaseSelectionExplorer from '@/components/test-cases/TestCaseSelectionExplorer';
 
 interface Props {
   run: TestRun;
@@ -328,7 +328,8 @@ export default function AutomationConfigurationPanel({ run, selectedExecution, o
               {loadingOptions ? (
                 <div className="flex min-h-32 items-center justify-center"><Spinner /></div>
               ) : (
-                <TestCaseSelector
+                <TestCaseSelectionExplorer
+                  projectId={run.projectId}
                   folders={folders}
                   testCases={testCases}
                   selected={selectedTestCaseIds}
