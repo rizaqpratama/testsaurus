@@ -102,6 +102,37 @@ with body:
 }
 ```
 
+When the automated run selects a Testsaurus job plan, Testsaurus also sends:
+
+```json
+{
+  "testsaurusJobConfig": "<full YAML document>",
+  "testsaurusJobConfigKey": "QAFM-HDFE"
+}
+```
+
+Runs without a plan omit both inputs. GitHub rejects undeclared inputs, so add the two optional
+`workflow_dispatch` fields before selecting a plan in Testsaurus.
+
+The workflow should write the YAML to `job_configs/${testsaurusJobConfigKey}.yaml`, export
+`NV_QA_JOB_CONFIG=${testsaurusJobConfigKey}`, then call `qa-qax-runner-scripts/run.sh` as usual.
+The execution snapshot stores the exact YAML that was dispatched, so **Re Run Build** replays the
+same plan even if the project plan was edited later.
+
+### Job plans
+
+Project settings → Job Plans stores the YAML Testsaurus dispatches. The shape matches `job_configs/DEMO-QAX.yaml` in `qa-qax-automation-poc---py`.
+
+- `id` is the runner project id. Testsaurus also writes it to `NV_QA_PROJECT_ID`.
+- `name` is the plan code and matches the filename stem.
+- Plan `env` holds the default `NV_QA_AUTOMATION_MODE`: `api`, `web`, or `mobile`.
+- A job repeats `NV_QA_AUTOMATION_MODE` only when that job uses a different mode.
+- Each job has `name`, `phase` (`P0`–`P4`, default `P2`), optional `queue`, and `env`.
+
+GitHub secrets and runner vars stay in the workflow. Testsaurus does not store them. `run.sh` still decides when each phase and queue runs.
+
+Dispatch inputs stay `testsaurusJobConfig` and `testsaurusJobConfigKey`.
+
 `testsaurusTestCases` is the comma-joined selected reference token list. A regular case uses bare
 `REF`; a partial Scenario Outline uses `REF#IDX`; and an outline with every row selected collapses
 to bare `REF`. Cases with a blank `refId` are omitted. The workflow should derive its marker from
@@ -150,7 +181,7 @@ for a missing workflow.
 
 | Symptom in Testsaurus | Cause | Fix |
 |---|---|---|
-| `dispatch failed: Unexpected inputs provided` (422) | The workflow doesn't declare every input Testsaurus sends | Declare all five under `workflow_dispatch.inputs`, even unused ones |
+| `dispatch failed: Unexpected inputs provided` (422) | The workflow doesn't declare every input Testsaurus sends | Declare all five core inputs under `workflow_dispatch`, plus `testsaurusJobConfig` and `testsaurusJobConfigKey` when job plans are used |
 | `dispatch failed: Not Found` (404) | The workflow file isn't on the `ref` being dispatched, or the path/repo in the suite mapping is wrong | Match the file path exactly and make sure it exists on that branch |
 | `dispatch failed: ... does not have workflow_dispatch trigger` | `on:` lacks `workflow_dispatch` | Add the trigger, and merge it to the repo's default branch |
 

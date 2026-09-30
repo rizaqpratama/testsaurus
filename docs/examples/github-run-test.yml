@@ -16,6 +16,7 @@ on:
   # Testsaurus dispatches this workflow. GitHub rejects the dispatch with
   # 422 "Unexpected inputs provided" unless EVERY input Testsaurus sends is
   # declared here, so all five must stay listed even if a job ignores some.
+  # When a run selects a Testsaurus job plan, two more optional inputs are sent.
   workflow_dispatch:
     inputs:
       testsaurusRunId:
@@ -38,6 +39,14 @@ on:
         description: Comma-separated test case refIds, e.g. "POC-3#1,POC-12"
         required: false
         type: string
+      testsaurusJobConfig:
+        description: Full Python job_configs YAML from Testsaurus (optional)
+        required: false
+        type: string
+      testsaurusJobConfigKey:
+        description: Filename stem for testsaurusJobConfig, e.g. QAFM-HDFE (optional)
+        required: false
+        type: string
 
 jobs:
   run-tests:
@@ -52,6 +61,18 @@ jobs:
 
       - name: Install dependencies
         run: pip install -r requirements.txt
+
+      # When Testsaurus attached a job plan, materialize it before invoking the runner.
+      - name: Write Testsaurus job config
+        if: ${{ inputs.testsaurusJobConfig != '' && inputs.testsaurusJobConfigKey != '' }}
+        env:
+          TESTSAURUS_JOB_CONFIG: ${{ inputs.testsaurusJobConfig }}
+          TESTSAURUS_JOB_CONFIG_KEY: ${{ inputs.testsaurusJobConfigKey }}
+        run: |
+          set -euo pipefail
+          mkdir -p job_configs
+          printf '%s' "$TESTSAURUS_JOB_CONFIG" > "job_configs/${TESTSAURUS_JOB_CONFIG_KEY}.yaml"
+          echo "NV_QA_JOB_CONFIG=${TESTSAURUS_JOB_CONFIG_KEY}" >> "$GITHUB_ENV"
 
       # Testsaurus sends selected REF/REF#IDX tokens. Translate their REF parts into
       # whatever selector this repo uses — a pytest-bdd tag expression here.

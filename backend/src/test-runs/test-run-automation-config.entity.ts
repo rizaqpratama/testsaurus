@@ -11,6 +11,7 @@ import {
 } from 'typeorm';
 import { TestRun } from './test-run.entity';
 import { TestSuiteWorkflow } from '../test-suites/test-suite-workflow.entity';
+import { ProjectJobPlan } from '../project-job-plans/project-job-plan.entity';
 
 export interface StoredOutlineSelection {
   testCaseId: number;
@@ -45,6 +46,14 @@ export class TestRunAutomationConfig {
 
   @Column({ type: 'jsonb', default: () => "'[]'::jsonb" })
   outlineSelections: StoredOutlineSelection[];
+
+  @Column({ nullable: true, type: 'int' })
+  @Index()
+  jobPlanId: number | null;
+
+  @ManyToOne(() => ProjectJobPlan, { nullable: true, onDelete: 'SET NULL' })
+  @JoinColumn({ name: 'jobPlanId' })
+  jobPlan: ProjectJobPlan | null;
 
   @CreateDateColumn()
   createdAt: Date;

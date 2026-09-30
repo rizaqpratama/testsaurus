@@ -1,3 +1,5 @@
+import type { ProjectJobPlan } from './job-plan';
+
 export interface Project {
   id: number;
   name: string;
@@ -9,6 +11,27 @@ export interface Project {
   createdAt: string | Date;
   updatedAt: string | Date;
 }
+
+export type {
+  JobPlanBranch,
+  JobPlanDialect,
+  JobPlanDocument,
+  JobPlanEnvEntry,
+  JobPlanJob,
+  ProjectJobPlan,
+  CreateProjectJobPlanPayload,
+  UpdateProjectJobPlanPayload,
+  ImportJobPlanPayload,
+  ImportJobPlanResult,
+} from './job-plan';
+
+export {
+  JOB_PLAN_AUTOMATION_MODES,
+  JOB_PLAN_JOB_ENV_SUGGESTIONS,
+  JOB_PLAN_KEY_PATTERN,
+  JOB_PLAN_PHASES,
+  JOB_PLAN_PLAN_ENV_SUGGESTIONS,
+} from './job-plan';
 
 export interface TestSuite {
   id: number;
@@ -218,6 +241,8 @@ export interface TestRunExecution {
   githubWorkflowUrl: string | null;
   githubCheckRunId: string | null;
   githubActorUserId: number | null;
+  jobPlanKey: string | null;
+  jobPlanYaml: string | null;
   createdByUserId: number | null;
   callbackReceivedAt: string | Date | null;
   startedAt: string | Date | null;
@@ -238,6 +263,8 @@ export interface TestRunAutomationConfiguration {
   testSuiteWorkflowId: number | null;
   workflow: TestSuiteWorkflow | null;
   availableWorkflows: TestSuiteWorkflow[];
+  jobPlanId: number | null;
+  availableJobPlans: ProjectJobPlan[];
   branch: string;
   commit: string | null;
   testCaseIds: number[];
@@ -257,6 +284,7 @@ export interface UpdateTestRunAutomationConfigurationPayload {
   name: string;
   description: string | null;
   testSuiteWorkflowId: number;
+  jobPlanId?: number | null;
   branch: string;
   commit: string | null;
   testCaseIds: number[];

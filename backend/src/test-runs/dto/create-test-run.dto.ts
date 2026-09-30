@@ -43,6 +43,11 @@ export class CreateTestRunDto {
   testSuiteWorkflowId?: number;
 
   @IsOptional()
+  @IsInt()
+  @Type(() => Number)
+  jobPlanId?: number | null;
+
+  @IsOptional()
   @IsIn(['manual', 'automated'])
   executionMode?: 'manual' | 'automated';
 

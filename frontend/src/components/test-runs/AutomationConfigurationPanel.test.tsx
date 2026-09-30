@@ -58,6 +58,8 @@ const configuration = {
   testSuiteWorkflowId: 7,
   workflow: { id: 7, name: 'CI', workflowFile: 'ci.yml', githubRepoName: 'repo' },
   availableWorkflows: [{ id: 7, name: 'CI', workflowFile: 'ci.yml', githubRepoName: 'repo' }],
+  jobPlanId: null,
+  availableJobPlans: [{ id: 1, projectId: 1, key: 'QAFM-HDFE', document: { id: '9', name: 'QAFM-HDFE', env: [], branches: [] }, createdAt: '2026-09-23T00:00:00.000Z', updatedAt: '2026-09-23T00:00:00.000Z' }],
   branch: 'main',
   commit: null,
   testCaseIds: [10, 11],

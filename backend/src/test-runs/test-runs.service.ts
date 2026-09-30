@@ -51,6 +51,7 @@ import {
   buildRowTcRefId,
 } from './test-run-reference';
 import { TestRunNotificationService } from './test-run-notification.service';
+import { ProjectJobPlansService } from '../project-job-plans/project-job-plans.service';
 import {
   collectDuplicateTcRefIds,
   matchIngestResult,
@@ -143,6 +144,8 @@ type GithubDispatchContext = {
   testCaseIds: number[];
   testCaseRefs: string[];
   outlineSelections: Array<{ testCaseId: number; rowIndexes: number[] }>;
+  jobPlanKey: string | null;
+  jobPlanYaml: string | null;
 };
 
 type PreparedAutomatedIngest = {
@@ -291,6 +294,7 @@ export class TestRunsService {
     @Optional() private readonly usersService?: UsersService,
     @Optional() @Inject(QA_REPORTS_STORAGE) private readonly qaReportsStorage?: StorageService,
     @Optional() private readonly testRunNotificationService?: TestRunNotificationService,
+    @Optional() private readonly jobPlansService?: ProjectJobPlansService,
   ) {}
 
   /**
@@ -1277,6 +1281,10 @@ export class TestRunsService {
       const workflow = await this.workflowRepo.findOne({ where: { id: testSuiteWorkflowId, suiteId: testSuiteId ?? undefined } });
       if (!workflow) throw new NotFoundException(`Workflow #${testSuiteWorkflowId} not found for selected suite`);
     }
+    let jobPlanId: number | null = dto.jobPlanId ?? null;
+    if (jobPlanId != null) {
+      await this.jobPlansService?.findEntity(projectId, jobPlanId);
+    }
     const run = this.runRepo.create({
       name: dto.name,
       description: dto.description ?? null,
@@ -1307,6 +1315,7 @@ export class TestRunsService {
         commit: dto.commit?.trim() || null,
         version: 1,
         outlineSelections: dto.outlineSelections ?? [],
+        jobPlanId,
       }));
       await this.configuredTestCaseRepo.save(selectedTestCaseIds.map((testCaseId) =>
         this.configuredTestCaseRepo.create({ testRunId: savedRun.id, testCaseId }),
@@ -1411,11 +1420,12 @@ export class TestRunsService {
       throw new BadRequestException('Automated test run has no test suite');
     }
 
-    const [config, suite, workflows, configuredCases] = await Promise.all([
-      this.automationConfigRepo.findOne({ where: { testRunId: id }, relations: ['workflow'] }),
+    const [config, suite, workflows, configuredCases, availableJobPlans] = await Promise.all([
+      this.automationConfigRepo.findOne({ where: { testRunId: id }, relations: ['workflow', 'jobPlan'] }),
       this.testSuiteRepo.findOne({ where: { id: run.testSuiteId, projectId: run.projectId } }),
       this.workflowRepo.find({ where: { suiteId: run.testSuiteId }, order: { isDefault: 'DESC', name: 'ASC' } }),
       this.configuredTestCaseRepo.find({ where: { testRunId: id }, order: { testCaseId: 'ASC' } }),
+      this.jobPlansService?.findAll(run.projectId) ?? Promise.resolve([]),
     ]);
     if (!config) throw new NotFoundException(`Automation configuration for test run #${id} not found`);
     if (!suite) throw new NotFoundException(`Test suite #${run.testSuiteId} not found`);
@@ -1436,6 +1446,8 @@ export class TestRunsService {
       testSuiteWorkflowId: config.testSuiteWorkflowId,
       workflow: config.workflow ?? null,
       availableWorkflows: workflows,
+      jobPlanId: config.jobPlanId ?? null,
+      availableJobPlans,
       branch: config.branch,
       commit: config.commit ?? null,
       testCaseIds: configuredCases.map((item) => item.testCaseId),
@@ -1508,6 +1520,16 @@ export class TestRunsService {
         throw new BadRequestException('Selected workflow must have a GitHub repository and workflow file');
       }
 
+      let jobPlanId: number | null = config.jobPlanId ?? null;
+      if (dto.jobPlanId !== undefined) {
+        if (dto.jobPlanId == null) {
+          jobPlanId = null;
+        } else {
+          await this.jobPlansService?.findEntity(run.projectId, dto.jobPlanId);
+          jobPlanId = dto.jobPlanId;
+        }
+      }
+
       const testCases = await em.find(TestCase, {
         where: { id: In(selectedTestCaseIds) },
         relations: ['folder'],
@@ -1532,6 +1554,7 @@ export class TestRunsService {
         commit: normalizedCommit,
         version: config.version + 1,
         outlineSelections: dto.outlineSelections ?? config.outlineSelections ?? [],
+        jobPlanId,
       });
       await em.delete(TestRunConfiguredTestCase, { testRunId: id });
       await em.insert(TestRunConfiguredTestCase, selectedTestCaseIds.map((testCaseId) => ({
@@ -1957,6 +1980,9 @@ export class TestRunsService {
     const config = execution
       ? null
       : await this.automationConfigRepo.findOne({ where: { testRunId: run.id }, relations: ['workflow'] });
+    const automationConfig = config ?? await this.automationConfigRepo.findOne({
+      where: { testRunId: run.id },
+    });
     if (!execution && !config) {
       throw new BadRequestException('Automation configuration is missing for this test run');
     }
@@ -2007,6 +2033,19 @@ export class TestRunsService {
       throw new BadRequestException('Every configured test case must have a reference ID before dispatch');
     }
 
+    let jobPlanKey: string | null = null;
+    let jobPlanYaml: string | null = null;
+    if (execution?.jobPlanYaml && execution.jobPlanKey) {
+      jobPlanKey = execution.jobPlanKey;
+      jobPlanYaml = execution.jobPlanYaml;
+    } else if (automationConfig?.jobPlanId) {
+      const payload = await this.jobPlansService?.resolveDispatchPayload(run.projectId, automationConfig.jobPlanId);
+      if (payload) {
+        jobPlanKey = payload.key;
+        jobPlanYaml = payload.yaml;
+      }
+    }
+
     return {
       suiteId: suite.id,
       githubToken,
@@ -2021,6 +2060,8 @@ export class TestRunsService {
       testCaseIds,
       testCaseRefs,
       outlineSelections: execution ? [] : config?.outlineSelections ?? [],
+      jobPlanKey,
+      jobPlanYaml,
     };
   }
 
@@ -2234,6 +2275,17 @@ export class TestRunsService {
     executionIndex: number,
   ): Promise<void> {
     const testsaurusTestCases = ctx.testCaseRefs.join(',');
+    const inputs: Record<string, string> = {
+      testsaurusRunId: String(run.id),
+      testsaurusRunName: this.buildGithubRunName(run, executionIndex),
+      testsaurusProjectId: String(run.projectId),
+      testsaurusSuiteId: String(ctx.suiteId),
+      testsaurusTestCases,
+    };
+    if (ctx.jobPlanYaml && ctx.jobPlanKey) {
+      inputs.testsaurusJobConfig = ctx.jobPlanYaml;
+      inputs.testsaurusJobConfigKey = ctx.jobPlanKey;
+    }
     const dispatchResponse = await fetch(
       `https://api.github.com/repos/${ctx.repoOwner}/${ctx.repoName}/actions/workflows/${encodeURIComponent(ctx.workflowPath)}/dispatches`,
       {
@@ -2241,13 +2293,7 @@ export class TestRunsService {
         headers: this.githubService.headers(ctx.githubToken),
         body: JSON.stringify({
           ref: ctx.branch,
-          inputs: {
-            testsaurusRunId: String(run.id),
-            testsaurusRunName: this.buildGithubRunName(run, executionIndex),
-            testsaurusProjectId: String(run.projectId),
-            testsaurusSuiteId: String(ctx.suiteId),
-            testsaurusTestCases,
-          },
+          inputs,
         }),
       },
     );
@@ -2289,6 +2335,8 @@ export class TestRunsService {
         githubRepoOwner: ctx.repoOwner,
         githubRepoName: ctx.repoName,
         githubWorkflowFile: ctx.workflowPath,
+        jobPlanKey: ctx.jobPlanKey,
+        jobPlanYaml: ctx.jobPlanYaml,
         trigger,
         status: 'pending',
         startedAt: new Date(),
@@ -2343,6 +2391,8 @@ export class TestRunsService {
     execution.githubRepoOwner = ctx.repoOwner;
     execution.githubRepoName = ctx.repoName;
     execution.githubWorkflowFile = ctx.workflowPath;
+    execution.jobPlanKey = ctx.jobPlanKey;
+    execution.jobPlanYaml = ctx.jobPlanYaml;
     execution.status = 'pending';
     execution.startedAt = new Date();
     execution.finishedAt = null;

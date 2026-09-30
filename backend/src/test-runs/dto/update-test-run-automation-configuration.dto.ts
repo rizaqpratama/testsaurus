@@ -30,6 +30,12 @@ export class UpdateTestRunAutomationConfigurationDto {
   @Type(() => Number)
   testSuiteWorkflowId: number;
 
+  @IsOptional()
+  @ValidateIf((_object, value) => value !== null)
+  @IsInt()
+  @Type(() => Number)
+  jobPlanId?: number | null;
+
   @IsString()
   @IsNotEmpty()
   branch: string;

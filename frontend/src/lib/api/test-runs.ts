@@ -56,6 +56,7 @@ export const testRunsApi = {
       outlineSelections?: TestCaseSelection[];
       testSuiteId?: number;
       testSuiteWorkflowId?: number;
+      jobPlanId?: number | null;
       executionMode?: 'manual' | 'automated';
       scope?: 'full' | 'subset';
       scopeFilter?: Record<string, unknown>;

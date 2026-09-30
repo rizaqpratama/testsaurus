@@ -1,0 +1,264 @@
+import { BadRequestException } from '@nestjs/common';
+import * as yaml from 'js-yaml';
+import type { JobPlanBranch, JobPlanDocument, JobPlanEnvEntry, JobPlanJob } from '@testsaurus/shared';
+import { JOB_PLAN_KEY_PATTERN } from '@testsaurus/shared';
+
+const MAX_DISPATCH_YAML_CHARS = 50_000;
+
+function parseEnvList(raw: unknown, label: string): JobPlanEnvEntry[] {
+  if (raw == null) return [];
+  if (!Array.isArray(raw)) {
+    throw new BadRequestException(`${label} must be a list of single-key maps`);
+  }
+  const result: JobPlanEnvEntry[] = [];
+  for (const item of raw) {
+    if (!item || typeof item !== 'object' || Array.isArray(item)) {
+      throw new BadRequestException(`Invalid ${label} entry: expected a single-key map`);
+    }
+    const entries = Object.entries(item as Record<string, unknown>);
+    if (entries.length !== 1) {
+      throw new BadRequestException(`Invalid ${label} entry: expected exactly one key per item`);
+    }
+    const [key, value] = entries[0];
+    const trimmedKey = String(key).trim();
+    if (!trimmedKey) {
+      throw new BadRequestException(`${label} entries must not use empty keys`);
+    }
+    result.push({
+      key: trimmedKey,
+      value: value == null ? '' : String(value),
+    });
+  }
+  return result;
+}
+
+function assertUniqueEnvKeys(entries: JobPlanEnvEntry[], label: string): void {
+  const seen = new Set<string>();
+  for (const entry of entries) {
+    if (seen.has(entry.key)) {
+      throw new BadRequestException(`${label} contains duplicate key ${entry.key}`);
+    }
+    seen.add(entry.key);
+  }
+}
+
+function parseJob(raw: unknown): JobPlanJob {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    throw new BadRequestException('Each job_configs entry must be a map');
+  }
+  const job = raw as Record<string, unknown>;
+  const name = String(job.name ?? '').trim();
+  const phase = String(job.phase ?? '').trim() || 'P2';
+  const queue = String(job.queue ?? '').trim();
+  if (!name) throw new BadRequestException('Each job must have a name');
+  const env = parseEnvList(job.env, `job ${name} env`);
+  assertUniqueEnvKeys(env, `job ${name} env`);
+  return queue ? { name, phase, queue, env } : { name, phase, env };
+}
+
+function parseBranches(raw: unknown): JobPlanBranch[] {
+  if (!Array.isArray(raw) || raw.length === 0) {
+    throw new BadRequestException('Job plan YAML must include at least one branch');
+  }
+  const branches = raw.map((entry) => {
+    if (!entry || typeof entry !== 'object' || Array.isArray(entry)) {
+      throw new BadRequestException('Each branch entry must be a map');
+    }
+    const branch = entry as Record<string, unknown>;
+    const branchName = String(branch.branch_name ?? '').trim();
+    if (!branchName) throw new BadRequestException('Each branch must have branch_name');
+    const rawJobs = branch.job_configs;
+    if (!Array.isArray(rawJobs) || rawJobs.length === 0) {
+      throw new BadRequestException(`Branch ${branchName} must contain at least one job`);
+    }
+    const jobs = rawJobs.map(parseJob);
+    const names = new Set<string>();
+    for (const job of jobs) {
+      if (names.has(job.name)) {
+        throw new BadRequestException(`Duplicate job name ${job.name} in branch ${branchName}`);
+      }
+      names.add(job.name);
+    }
+    return { branchName, jobs };
+  });
+  const branchNames = new Set<string>();
+  for (const branch of branches) {
+    if (branchNames.has(branch.branchName)) {
+      throw new BadRequestException(`Duplicate branch name ${branch.branchName}`);
+    }
+    branchNames.add(branch.branchName);
+  }
+  return branches;
+}
+
+function parseRootYaml(source: string): Record<string, unknown> {
+  let data: unknown;
+  try {
+    data = yaml.load(source);
+  } catch (error) {
+    throw new BadRequestException(`Invalid YAML: ${(error as Error).message}`);
+  }
+  if (!data || typeof data !== 'object' || Array.isArray(data)) {
+    throw new BadRequestException('Job plan YAML must be a map');
+  }
+  return data as Record<string, unknown>;
+}
+
+function syncProjectId(env: JobPlanEnvEntry[], projectId: string): JobPlanEnvEntry[] {
+  const index = env.findIndex((entry) => entry.key === 'NV_QA_PROJECT_ID');
+  if (index >= 0) {
+    const next = [...env];
+    next[index] = { key: 'NV_QA_PROJECT_ID', value: projectId };
+    return next;
+  }
+  return [...env, { key: 'NV_QA_PROJECT_ID', value: projectId }];
+}
+
+function parsePythonDocument(root: Record<string, unknown>, expectedKey?: string): JobPlanDocument {
+  if ('project_id' in root) {
+    throw new BadRequestException('Job plan YAML must use id and name. project_id files are not supported');
+  }
+  const id = root.id;
+  const name = String(root.name ?? '').trim();
+  if (id == null || id === '') {
+    throw new BadRequestException('Job plan YAML must include id');
+  }
+  if (!name) {
+    throw new BadRequestException('Job plan YAML must include name');
+  }
+  const projectId = String(id).trim();
+  const env = syncProjectId(parseEnvList(root.env, 'plan env'), projectId);
+  assertUniqueEnvKeys(env, 'plan env');
+  const document: JobPlanDocument = {
+    dialect: 'python',
+    id: projectId,
+    name,
+    env,
+    branches: parseBranches(root.branches),
+  };
+  validateJobPlanDocument(expectedKey ?? name, document);
+  return document;
+}
+
+export function parseJobPlanYaml(source: string, expectedKey?: string): JobPlanDocument {
+  return parsePythonDocument(parseRootYaml(source), expectedKey);
+}
+
+export function validateJobPlanDocument(
+  key: string,
+  document: JobPlanDocument,
+  options: { checkSerializedSize?: boolean } = {},
+): void {
+  const normalizedKey = key.trim();
+  if (!normalizedKey) {
+    throw new BadRequestException('Plan key is required');
+  }
+  if (!JOB_PLAN_KEY_PATTERN.test(normalizedKey)) {
+    throw new BadRequestException('Plan key must be a safe filename stem such as QAFM-HDFE');
+  }
+  if (!document.id?.trim()) {
+    throw new BadRequestException('Project id is required');
+  }
+  if (!document.name?.trim()) {
+    throw new BadRequestException('Plan name is required');
+  }
+  if (document.name.trim() !== normalizedKey) {
+    throw new BadRequestException('Plan name must match the plan key');
+  }
+
+  if (!document.branches.length) {
+    throw new BadRequestException('At least one branch is required');
+  }
+  assertUniqueEnvKeys(document.env, 'plan env');
+  const branchNames = new Set<string>();
+  for (const branch of document.branches) {
+    const branchName = branch.branchName.trim();
+    if (!branchName) throw new BadRequestException('Each branch must have a branch name');
+    if (branchNames.has(branchName)) {
+      throw new BadRequestException(`Duplicate branch name ${branchName}`);
+    }
+    branchNames.add(branchName);
+    if (!branch.jobs.length) {
+      throw new BadRequestException(`Branch ${branchName} must contain at least one job`);
+    }
+    const jobNames = new Set<string>();
+    for (const job of branch.jobs) {
+      if (!job.name.trim()) throw new BadRequestException(`Branch ${branchName} has a job without a name`);
+      if (!job.phase.trim()) throw new BadRequestException(`Job ${job.name} is missing phase`);
+      if (jobNames.has(job.name)) {
+        throw new BadRequestException(`Duplicate job name ${job.name} in branch ${branchName}`);
+      }
+      jobNames.add(job.name);
+      assertUniqueEnvKeys(job.env, `job ${job.name} env`);
+    }
+  }
+  if (options.checkSerializedSize !== false) {
+    const serialized = buildJobPlanYaml(normalizedKey, document);
+    if (serialized.length > MAX_DISPATCH_YAML_CHARS) {
+      throw new BadRequestException(
+        `Serialized job plan exceeds ${MAX_DISPATCH_YAML_CHARS} characters (${serialized.length})`,
+      );
+    }
+  }
+}
+
+function formatScalar(value: string): string {
+  if (/^\d+$/.test(value)) return value;
+  if (value === 'true' || value === 'false') return value;
+  if (/^[A-Za-z0-9._/@()-]+$/.test(value) && !value.includes(' ')) return value;
+  return JSON.stringify(value);
+}
+
+function formatId(value: string): string | number {
+  return /^\d+$/.test(value) ? Number(value) : value;
+}
+
+function buildBranchPayload(document: JobPlanDocument) {
+  return document.branches.map((branch) => ({
+    branch_name: branch.branchName,
+    job_configs: branch.jobs.map((job) => {
+      const queue = job.queue?.trim();
+      return {
+        name: job.name,
+        phase: job.phase.trim() || 'P2',
+        ...(queue ? { queue } : {}),
+        env: job.env.map((entry) => ({ [entry.key]: entry.value })),
+      };
+    }),
+  }));
+}
+
+function buildJobPlanYaml(key: string, document: JobPlanDocument): string {
+  const payload = {
+    id: formatId(document.id.trim()),
+    name: key.trim(),
+    env: document.env.map((entry) => ({ [entry.key]: entry.value })),
+    branches: buildBranchPayload(document),
+  };
+  return yaml.dump(payload, {
+    lineWidth: 120,
+    noRefs: true,
+    quotingType: '"',
+    forceQuotes: false,
+  }).trimEnd();
+}
+
+export function serializeJobPlanYaml(key: string, document: JobPlanDocument): string {
+  validateJobPlanDocument(key, document, { checkSerializedSize: false });
+  const yamlText = buildJobPlanYaml(key, document);
+  if (yamlText.length > MAX_DISPATCH_YAML_CHARS) {
+    throw new BadRequestException(
+      `Serialized job plan exceeds ${MAX_DISPATCH_YAML_CHARS} characters (${yamlText.length})`,
+    );
+  }
+  return yamlText;
+}
+
+export function importJobPlanYaml(source: string, key?: string): { key: string; document: JobPlanDocument } {
+  const provisionalKey = key?.trim();
+  const document = parsePythonDocument(parseRootYaml(source), provisionalKey);
+  const resolvedKey = provisionalKey ?? document.name!.trim();
+  const synced = { ...document, name: resolvedKey, dialect: 'python' as const };
+  validateJobPlanDocument(resolvedKey, synced);
+  return { key: resolvedKey, document: synced };
+}

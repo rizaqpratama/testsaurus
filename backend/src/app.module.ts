@@ -29,6 +29,7 @@ import { QaReportsStorageModule } from './storage/qa-reports-storage.module';
 import { ArchivalModule } from './archival/archival.module';
 import { AutomationReportingModule } from './automation-reporting/automation-reporting.module';
 import { AutomationHealthCheckModule } from './automation-health-check/automation-health-check.module';
+import { ProjectJobPlansModule } from './project-job-plans/project-job-plans.module';
 
 @Module({
   controllers: [AppController],
@@ -61,6 +62,7 @@ import { AutomationHealthCheckModule } from './automation-health-check/automatio
     TagsModule,
     TestRunsModule,
     TestSuitesModule,
+    ProjectJobPlansModule,
     GithubModule,
   ],
 })

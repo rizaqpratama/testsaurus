@@ -2,10 +2,11 @@
 
 import { useEffect, useId, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import type { Folder, TestCase, TestSuite, TestSuiteWorkflow } from '@/types';
 import { testRunsApi } from '@/lib/api/test-runs';
 import { testSuitePlansApi } from '@/lib/api/test-suite-plans';
+import { projectJobPlansApi } from '@/lib/api/project-job-plans';
 import { githubApi } from '@/lib/api/github';
+import type { Folder, ProjectJobPlan, TestCase, TestSuite, TestSuiteWorkflow } from '@/types';
 import { cn } from '@/lib/cn';
 import Button from '@/components/ui/Button';
 import Input from '@/components/ui/Input';
@@ -57,7 +58,9 @@ export default function TestRunForm({
   const [branchRefreshKey, setBranchRefreshKey] = useState(0);
   const [commit, setCommit] = useState('');
   const [workflows, setWorkflows] = useState<TestSuiteWorkflow[]>([]);
+  const [jobPlans, setJobPlans] = useState<ProjectJobPlan[]>([]);
   const [testSuiteWorkflowId, setTestSuiteWorkflowId] = useState<number | undefined>(undefined);
+  const [jobPlanId, setJobPlanId] = useState<number | null>(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -74,6 +77,7 @@ export default function TestRunForm({
     return count + (rows?.length ? (outlineSelections[testCaseId]?.length ?? rows.length) : 1);
   }, 0);
   const plansAndWorkflowsHref = `/projects/${projectId}/settings/plans-workflows`;
+  const jobPlansHref = `/projects/${projectId}/settings/job-plans`;
 
   const detailsBlockedReason = (() => {
     if (!name.trim()) return 'Enter a name for this test run.';
@@ -130,6 +134,17 @@ export default function TestRunForm({
     }
     loadOptions();
   }, [projectId, testSuiteId, executionMode]);
+
+  useEffect(() => {
+    if (executionMode !== 'automated') {
+      setJobPlans([]);
+      setJobPlanId(null);
+      return;
+    }
+    projectJobPlansApi.list(projectId)
+      .then((response) => setJobPlans(response.data))
+      .catch(() => setJobPlans([]));
+  }, [projectId, executionMode]);
 
   useEffect(() => {
     if (!selectedWorkflow) return;
@@ -195,6 +210,7 @@ export default function TestRunForm({
           : undefined,
         testSuiteId,
         testSuiteWorkflowId: executionMode === 'automated' ? testSuiteWorkflowId : undefined,
+        jobPlanId: executionMode === 'automated' ? jobPlanId : undefined,
         executionMode,
         scope: scopeType === 'full' ? 'full' : 'subset',
         scopeFilter,
@@ -375,6 +391,34 @@ export default function TestRunForm({
               Need to update the suite mapping?{' '}
               <a href={plansAndWorkflowsHref} className="font-semibold text-[var(--primary)] hover:underline">
                 Configure GitHub workflows
+              </a>
+              .
+            </p>
+          </div>
+          <div className="space-y-1">
+            <label className="block text-[var(--title-sm)] font-semibold leading-[1.4] text-[var(--ink)]">
+              Job plan (optional)
+            </label>
+            <Select
+              value={jobPlanId == null ? 'none' : String(jobPlanId)}
+              onValueChange={(value) => setJobPlanId(value === 'none' ? null : Number(value))}
+            >
+              <SelectTrigger className="w-full h-9 bg-[var(--card)]">
+                <SelectValue placeholder="Use repo job_configs file" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="none">Use repo job_configs file</SelectItem>
+                {jobPlans.map((plan) => (
+                  <SelectItem key={plan.id} value={String(plan.id)}>
+                    {plan.key}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <p className="text-[var(--body-sm)] text-[var(--muted-foreground)]">
+              Manage Python runner plans in{' '}
+              <a href={jobPlansHref} className="font-semibold text-[var(--primary)] hover:underline">
+                Job Plans settings
               </a>
               .
             </p>

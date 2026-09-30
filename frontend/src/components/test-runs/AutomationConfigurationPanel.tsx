@@ -75,6 +75,7 @@ export default function AutomationConfigurationPanel({ run, selectedExecution, o
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
   const [workflowId, setWorkflowId] = useState<number | null>(null);
+  const [jobPlanId, setJobPlanId] = useState<number | null>(null);
   const [branch, setBranch] = useState('');
   const [commit, setCommit] = useState('');
   const [selectedTestCaseIds, setSelectedTestCaseIds] = useState<number[]>([]);
@@ -115,6 +116,7 @@ export default function AutomationConfigurationPanel({ run, selectedExecution, o
     setName(next.name);
     setDescription(next.description ?? '');
     setWorkflowId(next.testSuiteWorkflowId);
+    setJobPlanId(next.jobPlanId ?? null);
     setBranch(next.branch);
     setCommit(next.commit ?? '');
     setSelectedTestCaseIds(next.testCaseIds);
@@ -180,6 +182,7 @@ export default function AutomationConfigurationPanel({ run, selectedExecution, o
     name.trim() !== configuration!.name ||
     (description.trim() || null) !== configuration!.description ||
     workflowId !== configuration!.testSuiteWorkflowId ||
+    jobPlanId !== (configuration!.jobPlanId ?? null) ||
     branch.trim() !== configuration!.branch ||
     (commit.trim() || null) !== configuration!.commit ||
     selectedTestCaseIds.length !== configuration!.testCaseIds.length ||
@@ -223,6 +226,7 @@ export default function AutomationConfigurationPanel({ run, selectedExecution, o
         name: name.trim(),
         description: description.trim() || null,
         testSuiteWorkflowId: workflowId,
+        jobPlanId,
         branch: branch.trim(),
         commit: commit.trim() || null,
         testCaseIds: selectedTestCaseIds,
@@ -263,6 +267,7 @@ export default function AutomationConfigurationPanel({ run, selectedExecution, o
         <dl className="grid gap-3 text-sm sm:grid-cols-2 lg:grid-cols-3">
           <div><dt className="text-xs text-[var(--muted-foreground)]">Suite</dt><dd className="text-[var(--foreground)]">{configuration.testSuiteName}</dd></div>
           <div><dt className="text-xs text-[var(--muted-foreground)]">Workflow</dt><dd className="text-[var(--foreground)]">{configuration.workflow?.name ?? 'Not configured'}</dd></div>
+          <div><dt className="text-xs text-[var(--muted-foreground)]">Job plan</dt><dd className="text-[var(--foreground)]">{configuration.availableJobPlans.find((plan) => plan.id === configuration.jobPlanId)?.key ?? 'Repo job_configs file'}</dd></div>
           <div><dt className="text-xs text-[var(--muted-foreground)]">Branch or tag</dt><dd className="font-mono text-xs text-[var(--foreground)]">{configuration.branch}</dd></div>
           <div><dt className="text-xs text-[var(--muted-foreground)]">Repository</dt><dd className="text-[var(--foreground)]">{configuration.workflow?.githubRepoName ?? 'Not configured'}</dd></div>
           <div><dt className="text-xs text-[var(--muted-foreground)]">Commit</dt><dd className="font-mono text-xs text-[var(--foreground)]">{configuration.commit ?? 'Branch or tag head'}</dd></div>
@@ -310,6 +315,24 @@ export default function AutomationConfigurationPanel({ run, selectedExecution, o
                 <SelectTrigger aria-invalid={!workflowId}><SelectValue placeholder="Select workflow" /></SelectTrigger>
                 <SelectContent><SelectGroup>{configuration.availableWorkflows.map((workflow) => <SelectItem key={workflow.id} value={String(workflow.id)}>{workflow.name} ({workflow.workflowFile})</SelectItem>)}</SelectGroup></SelectContent>
               </Select>
+            </Field>
+            <Field>
+              <FieldLabel>Job plan</FieldLabel>
+              <Select
+                value={jobPlanId == null ? 'none' : String(jobPlanId)}
+                onValueChange={(value) => setJobPlanId(value === 'none' ? null : Number(value))}
+              >
+                <SelectTrigger><SelectValue placeholder="Use repo job_configs file" /></SelectTrigger>
+                <SelectContent>
+                  <SelectGroup>
+                    <SelectItem value="none">Use repo job_configs file</SelectItem>
+                    {configuration.availableJobPlans.map((plan) => (
+                      <SelectItem key={plan.id} value={String(plan.id)}>{plan.key}</SelectItem>
+                    ))}
+                  </SelectGroup>
+                </SelectContent>
+              </Select>
+              <FieldDescription>Optional. When set, Testsaurus sends this plan YAML on dispatch.</FieldDescription>
             </Field>
             <Field data-invalid={!branch.trim()}>
               <div className="flex items-center justify-between gap-2"><FieldLabel htmlFor="automation-config-branch">Branch or tag</FieldLabel><Button type="button" variant="ghost" size="xs" disabled={branchesLoading || !workflowId} onClick={() => setBranchRefresh((value) => value + 1)}>Refresh branches</Button></div>

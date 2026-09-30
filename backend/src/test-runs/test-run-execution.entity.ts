@@ -74,6 +74,12 @@ export class TestRunExecution {
   @Column({ nullable: true, type: 'int' })
   githubActorUserId: number | null;
 
+  @Column({ nullable: true })
+  jobPlanKey: string | null;
+
+  @Column({ nullable: true, type: 'text' })
+  jobPlanYaml: string | null;
+
   @Column({ nullable: true, type: 'int' })
   createdByUserId: number | null;
 

@@ -42,6 +42,7 @@ import { ProjectDashboardAutomationTestRun } from '../automation-reporting/proje
 import { ProjectAutomationReportingSettings } from '../automation-reporting/project-automation-reporting-settings.entity';
 import { ProjectAutomationFailureRateSnapshot } from '../automation-reporting/project-automation-failure-rate-snapshot.entity';
 import { ProjectAutomationFailureRateSnapshotSource } from '../automation-reporting/project-automation-failure-rate-source.entity';
+import { ProjectJobPlan } from '../project-job-plans/project-job-plan.entity';
 import { AddProjectAutomationFailureRateReporting1761100000000 } from './migrations/1761100000000-AddProjectAutomationFailureRateReporting';
 import { FlattenScenarioOutlineItems1761200000000 } from './migrations/1761200000000-FlattenScenarioOutlineItems';
 import { AddTestRunTcRefIdentity1761200000001 } from './migrations/1761200000001-AddTestRunTcRefIdentity';
@@ -92,6 +93,7 @@ import { AddTestRunExecutions1760900000007 } from './migrations/1760900000007-Ad
 import { RemoveBambooIntegration1761000000000 } from './migrations/1761000000000-RemoveBambooIntegration';
 import { AddTestRunAutomationConfigurations1761000000001 } from './migrations/1761000000001-AddTestRunAutomationConfigurations';
 import { AddTestRunNotificationConfigs1761300000000 } from './migrations/1761300000000-AddTestRunNotificationConfigs';
+import { CreateProjectJobPlans1761400000000 } from './migrations/1761400000000-CreateProjectJobPlans';
 
 export interface DatabaseConnectionConfig {
   host: string;
@@ -143,6 +145,7 @@ export const DATABASE_ENTITIES = [
   ProjectAutomationReportingSettings,
   ProjectAutomationFailureRateSnapshot,
   ProjectAutomationFailureRateSnapshotSource,
+  ProjectJobPlan,
 ];
 
 export const DATABASE_MIGRATIONS = [
@@ -194,6 +197,7 @@ export const DATABASE_MIGRATIONS = [
   AddTestRunTcRefIdentity1761200000001,
   AddAutomationConfigOutlineSelections1761200000002,
   AddTestRunNotificationConfigs1761300000000,
+  CreateProjectJobPlans1761400000000,
 ];
 
 export function createDatabaseOptions(
