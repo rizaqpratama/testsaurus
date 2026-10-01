@@ -5,7 +5,7 @@ import {
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
-import type { JobPlanDocument, ProjectJobPlan as ProjectJobPlanDto } from '@testsaurus/shared';
+import { JOB_PLAN_TESTSAURUS_PLAN_KEY, type JobPlanDocument, type ProjectJobPlan as ProjectJobPlanDto } from '@testsaurus/shared';
 import { ProjectJobPlan } from './project-job-plan.entity';
 import {
   CreateProjectJobPlanDto,
@@ -47,7 +47,7 @@ export class ProjectJobPlansService {
 
   async create(projectId: number, dto: CreateProjectJobPlanDto): Promise<ProjectJobPlanDto> {
     const key = dto.key.trim();
-    const document = this.normalizeDocument(key, dto.document);
+    const document = this.prepareDocument(projectId, key, dto.document);
     await this.assertKeyAvailable(projectId, key);
     const saved = await this.repo.save(this.repo.create({ projectId, key, document }));
     return this.toDto(saved);
@@ -56,9 +56,7 @@ export class ProjectJobPlansService {
   async update(projectId: number, id: number, dto: UpdateProjectJobPlanDto): Promise<ProjectJobPlanDto> {
     const row = await this.findEntity(projectId, id);
     const nextKey = dto.key?.trim() ?? row.key;
-    const nextDocument = dto.document
-      ? this.normalizeDocument(nextKey, dto.document)
-      : this.normalizeDocument(nextKey, row.document);
+    const nextDocument = this.prepareDocument(projectId, nextKey, dto.document ?? row.document);
     if (nextKey !== row.key) {
       await this.assertKeyAvailable(projectId, nextKey, id);
     }
@@ -75,10 +73,11 @@ export class ProjectJobPlansService {
   async import(projectId: number, dto: ImportProjectJobPlanDto): Promise<ProjectJobPlanDto> {
     const parsed = importJobPlanYaml(dto.yaml, dto.key?.trim());
     await this.assertKeyAvailable(projectId, parsed.key);
+    const document = this.prepareDocument(projectId, parsed.key, parsed.document);
     const saved = await this.repo.save(this.repo.create({
       projectId,
       key: parsed.key,
-      document: parsed.document,
+      document,
     }));
     return this.toDto(saved);
   }
@@ -100,9 +99,17 @@ export class ProjectJobPlansService {
     };
   }
 
+  private prepareDocument(projectId: number, key: string, document: JobPlanDocument): JobPlanDocument {
+    const shaped = this.normalizeDocument(key, { ...document, id: String(projectId) });
+    validateJobPlanDocument(key, shaped);
+    return shaped;
+  }
+
   private normalizeDocument(key: string, document: JobPlanDocument): JobPlanDocument {
     const projectId = document.id.trim();
-    const env = document.env.map((entry) => ({ key: entry.key.trim(), value: entry.value ?? '' }));
+    const env = document.env
+      .map((entry) => ({ key: entry.key.trim(), value: entry.value ?? '' }))
+      .filter((entry) => entry.key !== JOB_PLAN_TESTSAURUS_PLAN_KEY);
     const projectIdIndex = env.findIndex((entry) => entry.key === 'NV_QA_PROJECT_ID');
     if (projectIdIndex >= 0) env[projectIdIndex] = { key: 'NV_QA_PROJECT_ID', value: projectId };
     else env.push({ key: 'NV_QA_PROJECT_ID', value: projectId });
@@ -119,12 +126,13 @@ export class ProjectJobPlansService {
             name: job.name.trim(),
             phase: job.phase.trim() || 'P2',
             ...(queue ? { queue } : {}),
-            env: job.env.map((entry) => ({ key: entry.key.trim(), value: entry.value ?? '' })),
+            env: job.env
+              .map((entry) => ({ key: entry.key.trim(), value: entry.value ?? '' }))
+              .filter((entry) => entry.key !== JOB_PLAN_TESTSAURUS_PLAN_KEY),
           };
         }),
       })),
     };
-    validateJobPlanDocument(key, normalized);
     return normalized;
   }
 

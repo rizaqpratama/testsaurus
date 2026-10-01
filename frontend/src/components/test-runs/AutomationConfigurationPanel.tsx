@@ -9,6 +9,7 @@ import type {
   TestRunAutomationConfiguration,
   TestRunExecution,
 } from '@/types';
+import { jobPlanAcceptsBranch } from '@/types';
 import { ApiError } from '@/lib/api/client';
 import { foldersApi } from '@/lib/api/folders';
 import { listAllByProject } from '@/lib/api/test-cases';
@@ -178,6 +179,12 @@ export default function AutomationConfigurationPanel({ run, selectedExecution, o
     return () => { cancelled = true; };
   }, [open, run.id, workflowId, branchRefresh]);
 
+  useEffect(() => {
+    if (!configuration || jobPlanId == null) return;
+    const plan = configuration.availableJobPlans.find((candidate) => candidate.id === jobPlanId);
+    if (plan && !jobPlanAcceptsBranch(plan.document, branch)) setJobPlanId(null);
+  }, [branch, configuration, jobPlanId]);
+
   const dirty = Boolean(configuration) && (
     name.trim() !== configuration!.name ||
     (description.trim() || null) !== configuration!.description ||
@@ -326,13 +333,15 @@ export default function AutomationConfigurationPanel({ run, selectedExecution, o
                 <SelectContent>
                   <SelectGroup>
                     <SelectItem value="none">Use repo job_configs file</SelectItem>
-                    {configuration.availableJobPlans.map((plan) => (
+                    {configuration.availableJobPlans.filter((plan) => jobPlanAcceptsBranch(plan.document, branch)).map((plan) => (
                       <SelectItem key={plan.id} value={String(plan.id)}>{plan.key}</SelectItem>
                     ))}
                   </SelectGroup>
                 </SelectContent>
               </Select>
-              <FieldDescription>Optional. When set, Testsaurus sends this plan YAML on dispatch.</FieldDescription>
+              <FieldDescription>
+                Optional. Only plans for this branch, or plans that include master, are listed. When set, Testsaurus sends this plan YAML on dispatch. Selected cases still filter the run; each job routes via its NV_QA_TAGS.
+              </FieldDescription>
             </Field>
             <Field data-invalid={!branch.trim()}>
               <div className="flex items-center justify-between gap-2"><FieldLabel htmlFor="automation-config-branch">Branch or tag</FieldLabel><Button type="button" variant="ghost" size="xs" disabled={branchesLoading || !workflowId} onClick={() => setBranchRefresh((value) => value + 1)}>Refresh branches</Button></div>

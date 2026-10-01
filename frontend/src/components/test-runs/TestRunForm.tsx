@@ -1,12 +1,13 @@
 'use client';
 
-import { useEffect, useId, useState } from 'react';
+import { useEffect, useId, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { testRunsApi } from '@/lib/api/test-runs';
 import { testSuitePlansApi } from '@/lib/api/test-suite-plans';
 import { projectJobPlansApi } from '@/lib/api/project-job-plans';
 import { githubApi } from '@/lib/api/github';
 import type { Folder, ProjectJobPlan, TestCase, TestSuite, TestSuiteWorkflow } from '@/types';
+import { jobPlanAcceptsBranch } from '@/types';
 import { cn } from '@/lib/cn';
 import Button from '@/components/ui/Button';
 import Input from '@/components/ui/Input';
@@ -78,6 +79,10 @@ export default function TestRunForm({
   }, 0);
   const plansAndWorkflowsHref = `/projects/${projectId}/settings/plans-workflows`;
   const jobPlansHref = `/projects/${projectId}/settings/job-plans`;
+  const eligibleJobPlans = useMemo(
+    () => jobPlans.filter((plan) => jobPlanAcceptsBranch(plan.document, branch)),
+    [jobPlans, branch],
+  );
 
   const detailsBlockedReason = (() => {
     if (!name.trim()) return 'Enter a name for this test run.';
@@ -145,6 +150,12 @@ export default function TestRunForm({
       .then((response) => setJobPlans(response.data))
       .catch(() => setJobPlans([]));
   }, [projectId, executionMode]);
+
+  useEffect(() => {
+    if (jobPlanId != null && !eligibleJobPlans.some((plan) => plan.id === jobPlanId)) {
+      setJobPlanId(null);
+    }
+  }, [eligibleJobPlans, jobPlanId]);
 
   useEffect(() => {
     if (!selectedWorkflow) return;
@@ -408,7 +419,7 @@ export default function TestRunForm({
               </SelectTrigger>
               <SelectContent>
                 <SelectItem value="none">Use repo job_configs file</SelectItem>
-                {jobPlans.map((plan) => (
+                {eligibleJobPlans.map((plan) => (
                   <SelectItem key={plan.id} value={String(plan.id)}>
                     {plan.key}
                   </SelectItem>

@@ -1122,6 +1122,49 @@ describe('TestRunsService', () => {
       expect(jobPlansService.resolveDispatchPayload).toHaveBeenCalledWith(10, 42);
     });
 
+    it('rejects dispatch when the job plan does not accept the run branch', async () => {
+      automationConfigRepo.findOne.mockResolvedValue({
+        testRunId: 1,
+        testSuiteWorkflowId: 3,
+        branch: 'feature/other',
+        commit: null,
+        version: 1,
+        jobPlanId: 42,
+      });
+      jobPlansService.findEntity.mockResolvedValue({
+        id: 42,
+        key: 'DEMO-QAX',
+        document: {
+          id: '4',
+          name: 'DEMO-QAX',
+          env: [],
+          branches: [{ branchName: 'release', jobs: [] }],
+        },
+      });
+      const run = triggeredRun({
+        id: 1,
+        executionMode: 'automated',
+        projectId: 10,
+        testSuiteId: 2,
+        testSuiteWorkflowId: 3,
+        branch: 'feature/other',
+        items: [mockItem({ id: 10, testCaseId: 5, testCase: { refId: 'TC-101' } as any })],
+      } as any);
+      vi.spyOn(service, 'findOne').mockResolvedValue(run);
+      usersService.resolveGithubToken.mockResolvedValue('github-pat');
+      testSuiteRepo.findOne.mockResolvedValue({ id: 2, projectId: 10 } as any);
+      projectRepo.findOne.mockResolvedValue({ id: 10, githubRepoOwner: 'testsaurus' } as any);
+      workflowRepo.findOne.mockResolvedValue({
+        id: 3,
+        suiteId: 2,
+        githubRepoName: 'qa-workflows',
+        defaultBranch: 'main',
+        workflowFile: '.github/workflows/run-tests.yml',
+      } as any);
+
+      await expect(service.dispatchToGithub(1, { id: 7, sub: null })).rejects.toThrow(/cannot run on branch feature\/other/);
+    });
+
     it('re-run sends snapshotted job plan YAML instead of the live plan', async () => {
       const snapshottedYaml = 'id: 9\nname: QAFM-HDFE\nenv: []\nbranches: []\n';
       const targetExecution = mockExecution({

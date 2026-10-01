@@ -31,6 +31,8 @@ export {
   JOB_PLAN_KEY_PATTERN,
   JOB_PLAN_PHASES,
   JOB_PLAN_PLAN_ENV_SUGGESTIONS,
+  JOB_PLAN_TESTSAURUS_PLAN_KEY,
+  jobPlanAcceptsBranch,
 } from './job-plan';
 
 export interface TestSuite {

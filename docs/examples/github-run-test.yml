@@ -62,7 +62,9 @@ jobs:
       - name: Install dependencies
         run: pip install -r requirements.txt
 
-      # When Testsaurus attached a job plan, materialize it before invoking the runner.
+      # Materialize the plan before write_ci_dotenv.py and run.sh. GITHUB_ENV is
+      # visible to later steps. When either input is empty, leave NV_QA_JOB_CONFIG
+      # alone so vars.NV_QA_JOB_CONFIG stays the fallback.
       - name: Write Testsaurus job config
         if: ${{ inputs.testsaurusJobConfig != '' && inputs.testsaurusJobConfigKey != '' }}
         env:
@@ -93,10 +95,23 @@ jobs:
         # Keep going on failure: a failed test still has to be reported back.
         continue-on-error: true
         env:
+          # write_ci_dotenv.py and run.sh read this. The write step above sets
+          # env.NV_QA_JOB_CONFIG; otherwise the repo variable stays in place.
+          NV_QA_JOB_CONFIG: ${{ env.NV_QA_JOB_CONFIG || vars.NV_QA_JOB_CONFIG }}
+          NV_QA_TESTSAURUS_PROJECT_ID: ${{ inputs.testsaurusProjectId }}
+          NV_QA_TESTSAURUS_TEST_CASES: ${{ inputs.testsaurusTestCases }}
+          GITHUB_REF_NAME: ${{ github.ref_name }}
           # Forward the complete token list so the runner can emit tcRefId="@REF#IDX"
           # on each JUnit testcase. Strip #IDX only for the pytest marker above.
           TESTSAURUS_TEST_CASES: ${{ inputs.testsaurusTestCases }}
         run: |
+          if [ -f write_ci_dotenv.py ]; then
+            python write_ci_dotenv.py
+          fi
+          if [ -x run.sh ]; then
+            ./run.sh
+            exit $?
+          fi
           mkdir -p reports
           pytest ${{ steps.selector.outputs.args }} \
             --junitxml=reports/junit.xml

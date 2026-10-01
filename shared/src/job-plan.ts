@@ -1,4 +1,4 @@
-/** DEMO-QAX shape: `id` is the runner project id and matches `NV_QA_PROJECT_ID`. */
+/** DEMO-QAX shape. `id` is the Testsaurus project id and matches `NV_QA_PROJECT_ID`. */
 export type JobPlanDialect = 'python';
 
 export interface JobPlanEnvEntry {
@@ -12,6 +12,10 @@ export interface JobPlanJob {
   phase: string;
   /** Optional ordered group inside a phase, for example "Stage 1". */
   queue?: string;
+  /**
+   * Job env. `NV_QA_TAGS` is the job bucket (legacy BDD tags or ref ids, e.g. `oc and api`
+   * or `POC-1 or POC-2`). Test-run case selection is a separate filter on dispatch.
+   */
   env: JobPlanEnvEntry[];
 }
 
@@ -22,7 +26,7 @@ export interface JobPlanBranch {
 
 export interface JobPlanDocument {
   dialect?: JobPlanDialect;
-  /** Runner project id. Written as YAML `id` and `NV_QA_PROJECT_ID`. */
+  /** Testsaurus project id. Written as YAML `id` and `NV_QA_PROJECT_ID`. */
   id: string;
   /** Plan code. Written as YAML `name` and kept equal to the plan key. */
   name?: string;
@@ -84,3 +88,19 @@ export const JOB_PLAN_JOB_ENV_SUGGESTIONS = [
 export const JOB_PLAN_AUTOMATION_MODES = ['api', 'mobile', 'web'] as const;
 
 export const JOB_PLAN_PHASES = ['P0', 'P1', 'P2', 'P3', 'P4'] as const;
+
+/** Export-only plan env key. Present on dispatched YAML, stripped on import. */
+export const JOB_PLAN_TESTSAURUS_PLAN_KEY = 'NV_QA_TESTSAURUS_PLAN';
+
+/**
+ * A plan can run when the test-run ref equals one of its branches, or when the
+ * plan includes `master`. The runner falls back to master jobs for unknown refs.
+ */
+export function jobPlanAcceptsBranch(document: JobPlanDocument, branch: string): boolean {
+  const requested = branch.trim();
+  if (!requested) return false;
+  const names = document.branches
+    .map((entry) => entry.branchName.trim())
+    .filter((name) => name.length > 0);
+  return names.includes(requested) || names.includes('master');
+}

@@ -39,7 +39,7 @@ import { TestRunConfiguredTestCase } from './test-run-configured-test-case.entit
 import { UpdateTestRunAutomationConfigurationDto } from './dto/update-test-run-automation-configuration.dto';
 import { expandScenarioOutline, parseStepsWithTables, extractRawContent } from '../common/gherkin.utils';
 import { XMLParser } from 'fast-xml-parser';
-import { ExecutionStatus, TestRunAutomationConfiguration, TestRunExecutionTrigger } from '@testsaurus/shared';
+import { ExecutionStatus, JobPlanDocument, TestRunAutomationConfiguration, TestRunExecutionTrigger, jobPlanAcceptsBranch } from '@testsaurus/shared';
 import { assertAllowedArtifactUpload, canonicalArtifactMimeType } from './artifact-file-types';
 import { buildTestRunItemBlueprint } from './test-run-item.factory';
 import {
@@ -1282,9 +1282,9 @@ export class TestRunsService {
       if (!workflow) throw new NotFoundException(`Workflow #${testSuiteWorkflowId} not found for selected suite`);
     }
     let jobPlanId: number | null = dto.jobPlanId ?? null;
-    if (jobPlanId != null) {
-      await this.jobPlansService?.findEntity(projectId, jobPlanId);
-    }
+    const selectedJobPlan = jobPlanId != null
+      ? await this.jobPlansService?.findEntity(projectId, jobPlanId) ?? null
+      : null;
     const run = this.runRepo.create({
       name: dto.name,
       description: dto.description ?? null,
@@ -1308,10 +1308,12 @@ export class TestRunsService {
       : null;
 
     if (dto.executionMode === 'automated') {
+      const automationBranch = dto.branch?.trim() || selectedWorkflow?.defaultBranch?.trim() || 'main';
+      this.assertJobPlanMatchesBranch(selectedJobPlan, automationBranch);
       await this.automationConfigRepo.save(this.automationConfigRepo.create({
         testRunId: savedRun.id,
         testSuiteWorkflowId,
-        branch: dto.branch?.trim() || selectedWorkflow?.defaultBranch?.trim() || 'main',
+        branch: automationBranch,
         commit: dto.commit?.trim() || null,
         version: 1,
         outlineSelections: dto.outlineSelections ?? [],
@@ -1521,14 +1523,19 @@ export class TestRunsService {
       }
 
       let jobPlanId: number | null = config.jobPlanId ?? null;
+      let selectedJobPlan = jobPlanId != null
+        ? await this.jobPlansService?.findEntity(run.projectId, jobPlanId) ?? null
+        : null;
       if (dto.jobPlanId !== undefined) {
         if (dto.jobPlanId == null) {
           jobPlanId = null;
+          selectedJobPlan = null;
         } else {
-          await this.jobPlansService?.findEntity(run.projectId, dto.jobPlanId);
+          selectedJobPlan = await this.jobPlansService?.findEntity(run.projectId, dto.jobPlanId) ?? null;
           jobPlanId = dto.jobPlanId;
         }
       }
+      this.assertJobPlanMatchesBranch(selectedJobPlan, normalizedBranch);
 
       const testCases = await em.find(TestCase, {
         where: { id: In(selectedTestCaseIds) },
@@ -1949,6 +1956,18 @@ export class TestRunsService {
    * Resolves everything a workflow dispatch needs (credentials, repo, workflow,
    * branch) and fails with an actionable message on the first missing piece.
    */
+  private assertJobPlanMatchesBranch(
+    plan: { key: string; document: JobPlanDocument } | null,
+    branch: string,
+  ): void {
+    if (!plan?.document) return;
+    if (!jobPlanAcceptsBranch(plan.document, branch)) {
+      throw new BadRequestException(
+        `Job plan ${plan.key} cannot run on branch ${branch}. Use a plan that lists this branch, or one that includes master.`,
+      );
+    }
+  }
+
   private async resolveGithubDispatchContext(
     run: TestRun,
     actor: AuditActor,
@@ -1997,6 +2016,14 @@ export class TestRunsService {
     }
 
     const branch = (execution?.branch ?? config?.branch ?? selectedWorkflow?.defaultBranch ?? 'main').trim();
+    if (automationConfig?.jobPlanId != null) {
+      try {
+        const selectedJobPlan = await this.jobPlansService?.findEntity(run.projectId, automationConfig.jobPlanId);
+        this.assertJobPlanMatchesBranch(selectedJobPlan ?? null, branch);
+      } catch (error) {
+        if (!(error instanceof NotFoundException)) throw error;
+      }
+    }
     const workflowPath = this.normalizeWorkflowPath(execution?.githubWorkflowFile ?? selectedWorkflow?.workflowFile ?? '');
     if (!workflowPath) {
       throw new BadRequestException('Suite workflow file is required before dispatch');

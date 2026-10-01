@@ -114,8 +114,18 @@ When the automated run selects a Testsaurus job plan, Testsaurus also sends:
 Runs without a plan omit both inputs. GitHub rejects undeclared inputs, so add the two optional
 `workflow_dispatch` fields before selecting a plan in Testsaurus.
 
-The workflow should write the YAML to `job_configs/${testsaurusJobConfigKey}.yaml`, export
-`NV_QA_JOB_CONFIG=${testsaurusJobConfigKey}`, then call `qa-qax-runner-scripts/run.sh` as usual.
+GitHub caps the whole `workflow_dispatch` inputs payload at 65,535 characters. The largest
+committed job config measured (`qa-driver-app---py` `job_configs/QALM-RDLP2E.yaml`, 62 jobs) is
+13,080 bytes, and Testsaurus rejects a plan whose YAML exceeds 50,000 characters, so the full
+document stays inline as `testsaurusJobConfig`. A run with no plan omits both job-plan inputs
+and leaves `vars.NV_QA_JOB_CONFIG` in place.
+
+The write step runs before `write_ci_dotenv.py` and `run.sh`. When both inputs are non-empty it
+writes `job_configs/${testsaurusJobConfigKey}.yaml` and appends
+`NV_QA_JOB_CONFIG=${testsaurusJobConfigKey}` to `$GITHUB_ENV`. The run step then sets
+`NV_QA_JOB_CONFIG: ${{ env.NV_QA_JOB_CONFIG || vars.NV_QA_JOB_CONFIG }}` so `write_ci_dotenv.py`
+sees the written file. When either input is empty, that step does not touch `NV_QA_JOB_CONFIG`.
+
 The execution snapshot stores the exact YAML that was dispatched, so **Re Run Build** replays the
 same plan even if the project plan was edited later.
 
@@ -123,13 +133,25 @@ same plan even if the project plan was edited later.
 
 Project settings → Job Plans stores the YAML Testsaurus dispatches. The shape matches `job_configs/DEMO-QAX.yaml` in `qa-qax-automation-poc---py`.
 
-- `id` is the runner project id. Testsaurus also writes it to `NV_QA_PROJECT_ID`.
+- `id` is the Testsaurus project id. Testsaurus also writes it to `NV_QA_PROJECT_ID`. The runner
+  overwrites `NV_QA_PROJECT_ID` from `inputs.testsaurusProjectId` after the YAML merge.
 - `name` is the plan code and matches the filename stem.
-- Plan `env` holds the default `NV_QA_AUTOMATION_MODE`: `api`, `web`, or `mobile`.
+- Plan `env` holds the default `NV_QA_AUTOMATION_MODE`: `api`, `web`, or `mobile`. Serialized
+  YAML also sets `NV_QA_TESTSAURUS_PLAN=1`. That marker is export-only: import strips it.
 - A job repeats `NV_QA_AUTOMATION_MODE` only when that job uses a different mode.
 - Each job has `name`, `phase` (`P0`–`P4`, default `P2`), optional `queue`, and `env`.
+- Each job's `NV_QA_TAGS` is the job bucket. Values stay pytest-bdd expressions: legacy tags
+  (`oc and api`), ref ids (`POC-1 or POC-2`), or a mix. Testsaurus does not assign cases onto
+  jobs. `testsaurusTestCases` on the test run is a separate filter; the runner intersects both.
+- `branch_name` values are the git refs this plan can run. The test-run branch must match one
+  of them. A plan that includes `master` may still run another ref, because the runner falls
+  back to master jobs.
 
-GitHub secrets and runner vars stay in the workflow. Testsaurus does not store them. `run.sh` still decides when each phase and queue runs.
+GitHub secrets and runner vars stay in the workflow. Testsaurus does not store them. When the
+written file has `NV_QA_TESTSAURUS_PLAN=1`, `run.sh` finishes one phase before starting the next
+(`P0` through `P4`, then any other label in file order). Jobs inside a phase still share
+`MAX_PARALLEL`. Files without the marker keep today's single loop. `queue` is stored and
+round-trips, and `run.sh` does not read it.
 
 Dispatch inputs stay `testsaurusJobConfig` and `testsaurusJobConfigKey`.
 

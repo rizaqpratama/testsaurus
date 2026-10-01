@@ -1,5 +1,6 @@
 import { BadRequestException } from '@nestjs/common';
 import {
+  GITHUB_DISPATCH_INPUTS_MAX_CHARS,
   importJobPlanYaml,
   parseJobPlanYaml,
   serializeJobPlanYaml,
@@ -175,6 +176,30 @@ branches:
     expect(() => validateJobPlanDocument('QAFM-HDFE', document)).toThrow(/must match the plan key/);
   });
 
+  it('rejects an empty env value and a repeated env key', () => {
+    const document: JobPlanDocument = {
+      dialect: 'python',
+      id: '5',
+      name: 'DEMO-QAX',
+      env: [{ key: 'NV_QA_BUILD_NAME', value: 'qa' }],
+      branches: [{
+        branchName: 'master',
+        jobs: [{
+          name: 'Sorting Operator',
+          phase: 'P2',
+          env: [
+            { key: 'NV_QA_TAGS', value: '' },
+            { key: 'NV_QA_TAGS', value: 'web' },
+          ],
+        }],
+      }],
+    };
+    expect(() => validateJobPlanDocument('DEMO-QAX', document)).toThrow(/NV_QA_TAGS needs a value/);
+
+    document.branches[0].jobs[0].env[0].value = 'api';
+    expect(() => validateJobPlanDocument('DEMO-QAX', document)).toThrow(/duplicate key NV_QA_TAGS/);
+  });
+
   it('rejects duplicate job names within a branch', () => {
     expect(() => parseJobPlanYaml(`id: 1
 name: DEMO
@@ -184,9 +209,93 @@ branches:
     job_configs:
       - name: Same Job
         phase: P2
-        env: []
+        env:
+          - NV_QA_TAGS: demo
       - name: Same Job
         phase: P2
-        env: []`, 'DEMO')).toThrow(/Duplicate job name/);
+        env:
+          - NV_QA_TAGS: demo`, 'DEMO')).toThrow(/Duplicate job name/);
+  });
+
+  it('writes the Testsaurus plan marker and strips it on import', () => {
+    const document = parseJobPlanYaml(QAFM_HDFE_FIXTURE, 'QAFM-HDFE');
+    const yaml = serializeJobPlanYaml('QAFM-HDFE', document);
+    expect(yaml).toContain('NV_QA_TESTSAURUS_PLAN: "1"');
+    expect(parseJobPlanYaml(yaml, 'QAFM-HDFE').env.map((entry) => entry.key)).not.toContain('NV_QA_TESTSAURUS_PLAN');
+  });
+
+  it('requires NV_QA_TAGS on every job', () => {
+    const document: JobPlanDocument = {
+      dialect: 'python',
+      id: '4',
+      name: 'DEMO-QAX',
+      env: [{ key: 'NV_QA_PROJECT_ID', value: '4' }],
+      branches: [{
+        branchName: 'master',
+        jobs: [{
+          name: 'Order Create API',
+          phase: 'P0',
+          env: [{ key: 'NV_SYSTEM_ID', value: 'sg' }],
+        }],
+      }],
+    };
+    expect(() => validateJobPlanDocument('DEMO-QAX', document)).toThrow(/needs NV_QA_TAGS/);
+  });
+
+  it('keeps legacy and ref-id NV_QA_TAGS expressions as env', () => {
+    const source = `id: 4
+name: DEMO-QAX
+env: []
+branches:
+  - branch_name: master
+    job_configs:
+      - name: Assigned
+        phase: P2
+        env:
+          - NV_QA_TAGS: POC-1 or POC-2
+      - name: Legacy
+        phase: P2
+        env:
+          - NV_QA_TAGS: oc and POC-1
+`;
+    const imported = importJobPlanYaml(source);
+    expect(imported.document.branches[0].jobs[0].env).toContainEqual({ key: 'NV_QA_TAGS', value: 'POC-1 or POC-2' });
+    expect(imported.document.branches[0].jobs[1].env).toContainEqual({ key: 'NV_QA_TAGS', value: 'oc and POC-1' });
+    const yaml = serializeJobPlanYaml('DEMO-QAX', imported.document);
+    expect(yaml).toContain('POC-1 or POC-2');
+    expect(yaml).toContain('oc and POC-1');
+  });
+
+  it('keeps a 62-job plan inside the dispatch budget', () => {
+    const document: JobPlanDocument = {
+      dialect: 'python',
+      id: '4',
+      name: 'QALM-RDLP2E',
+      env: [
+        { key: 'NV_QA_BUILD_NAME', value: 'qa' },
+        { key: 'NV_QA_PROJECT_ID', value: '4' },
+        { key: 'NV_QA_PARALLEL', value: '1' },
+        { key: 'NV_QA_PRIORITY', value: 'P0 or P1' },
+        { key: 'NV_QA_AUTOMATION_MODE', value: 'mobile' },
+      ],
+      branches: [{
+        branchName: 'master',
+        jobs: Array.from({ length: 62 }, (_, index) => ({
+          name: `Route job ${index + 1} pickup and delivery window`,
+          phase: 'P2',
+          queue: index % 2 === 0 ? 'Stage 1' : 'Stage 2',
+          env: [
+            { key: 'NV_QA_TEST_DATA', value: `qa-config-${index + 1}` },
+            { key: 'NV_QA_TAGS', value: `POC-${index + 1} or POC-${index + 100}` },
+            { key: 'NV_SYSTEM_ID', value: 'sg' },
+            { key: 'MYSQL_ENV', value: 'qa' },
+          ],
+        })),
+      }],
+    };
+    const yaml = serializeJobPlanYaml('QALM-RDLP2E', document);
+    expect(yaml.length).toBeLessThanOrEqual(50_000);
+    expect(yaml.length + 8_000).toBeLessThan(GITHUB_DISPATCH_INPUTS_MAX_CHARS);
+    expect(yaml).toContain('NV_QA_PROJECT_ID: "4"');
   });
 });
