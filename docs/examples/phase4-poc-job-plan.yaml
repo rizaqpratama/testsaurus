@@ -1,0 +1,36 @@
+# Phase 4 POC — Testsaurus job plan (api mode only)
+#
+# Copy into Testsaurus Job Plans (DEMO-QAX) or dispatch as testsaurusJobConfig.
+# Requires matching @POC-* tags in the POC automation repo:
+#   tests/features/api/oc.feature  (@POC-1, @POC-3)
+#
+# Test run: select refIds POC-1 and POC-3 (subset scope).
+# Expected GHA logs: PHASE P0 start → run POC-1 job → PHASE P2 start → run POC-3 job.
+
+id: 5
+name: DEMO-QAX
+env:
+  - NV_QA_TESTSAURUS_PLAN: "1"
+  - NV_QA_AUTOMATION_MODE: api
+  - NV_QA_PROJECT_ID: "5"
+  - NV_QA_BUILD_NAME: qa
+  - NV_QA_PARALLEL: "1"
+  - NV_QA_PRIORITY: "P0 or P1 or P2 or P3"
+  - MYSQL_ENV: qa
+  - MYSQL_HOST: 10.80.0.3
+  - MYSQL_PORT: "6333"
+branches:
+  - branch_name: master
+    job_configs:
+      - name: Phase4 P0 API smoke
+        phase: P0
+        env:
+          - NV_QA_TAGS: POC-1
+          - NV_QA_TEST_DATA: demo
+          - NV_SYSTEM_ID: sg
+      - name: Phase4 P2 API follow-up
+        phase: P2
+        env:
+          - NV_QA_TAGS: POC-3
+          - NV_QA_TEST_DATA: demo
+          - NV_SYSTEM_ID: sg

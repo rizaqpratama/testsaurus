@@ -433,6 +433,11 @@ export default function TestRunForm({
               </a>
               .
             </p>
+            {jobPlanId != null && (
+              <p className="text-[var(--body-sm)] text-[var(--muted-foreground)]">
+                Selected cases filter the plan; each job still routes via its NV_QA_TAGS.
+              </p>
+            )}
           </div>
           <div className="space-y-1">
             <div className="flex items-center justify-between gap-3">

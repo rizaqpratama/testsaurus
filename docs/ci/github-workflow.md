@@ -138,7 +138,9 @@ Project settings → Job Plans stores the YAML Testsaurus dispatches. The shape 
 - `name` is the plan code and matches the filename stem.
 - Plan `env` holds the default `NV_QA_AUTOMATION_MODE`: `api`, `web`, or `mobile`. Serialized
   YAML also sets `NV_QA_TESTSAURUS_PLAN=1`. That marker is export-only: import strips it.
-- A job repeats `NV_QA_AUTOMATION_MODE` only when that job uses a different mode.
+- Each git branch in the plan uses one automation mode. Set it on the branch in Job Plans;
+  all jobs in that branch share it. Legacy YAML may still repeat `NV_QA_AUTOMATION_MODE` on
+  every job when a branch mode differs from the plan default.
 - Each job has `name`, `phase` (`P0`–`P4`, default `P2`), optional `queue`, and `env`.
 - Each job's `NV_QA_TAGS` is the job bucket. Values stay pytest-bdd expressions: legacy tags
   (`oc and api`), ref ids (`POC-1 or POC-2`), or a mix. Testsaurus does not assign cases onto
@@ -148,9 +150,10 @@ Project settings → Job Plans stores the YAML Testsaurus dispatches. The shape 
   back to master jobs.
 
 GitHub secrets and runner vars stay in the workflow. Testsaurus does not store them. When the
-written file has `NV_QA_TESTSAURUS_PLAN=1`, `run.sh` finishes one phase before starting the next
+written file has `NV_QA_TESTSAURUS_PLAN=1`, `run.sh` runs one phase before starting the next
 (`P0` through `P4`, then any other label in file order). Jobs inside a phase still share
-`MAX_PARALLEL`. Files without the marker keep today's single loop. `queue` is stored and
+`MAX_PARALLEL`. If a phase has failing jobs, later phases still run; the workflow exits non-zero
+after Phase D when any job failed. Files without the marker keep today's single loop. `queue` is stored and
 round-trips, and `run.sh` does not read it.
 
 Dispatch inputs stay `testsaurusJobConfig` and `testsaurusJobConfigKey`.

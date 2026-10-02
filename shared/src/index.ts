@@ -13,6 +13,7 @@ export interface Project {
 }
 
 export type {
+  JobPlanAutomationMode,
   JobPlanBranch,
   JobPlanDialect,
   JobPlanDocument,
@@ -26,13 +27,17 @@ export type {
 } from './job-plan';
 
 export {
+  JOB_PLAN_AUTOMATION_MODE_KEY,
   JOB_PLAN_AUTOMATION_MODES,
+  readPlanAutomationMode,
+  isJobPlanAutomationMode,
   JOB_PLAN_JOB_ENV_SUGGESTIONS,
   JOB_PLAN_KEY_PATTERN,
   JOB_PLAN_PHASES,
   JOB_PLAN_PLAN_ENV_SUGGESTIONS,
   JOB_PLAN_TESTSAURUS_PLAN_KEY,
   jobPlanAcceptsBranch,
+  sanitizeJobPlanDocument,
 } from './job-plan';
 
 export interface TestSuite {

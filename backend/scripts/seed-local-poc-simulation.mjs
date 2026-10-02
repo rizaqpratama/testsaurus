@@ -111,6 +111,7 @@ function buildJobPlanDocument() {
     branches: [
       {
         branchName: 'master',
+        automationMode: 'api',
         jobs: [
           {
             name: 'Order Create API',
@@ -128,7 +129,6 @@ function buildJobPlanDocument() {
               { key: 'NV_QA_TEST_DATA', value: 'demo' },
               { key: 'NV_QA_TAGS', value: 'POC-7 or POC-8 or POC-9' },
               { key: 'NV_SYSTEM_ID', value: 'sg' },
-              { key: 'NV_QA_AUTOMATION_MODE', value: 'web' },
             ],
           },
           {
@@ -138,7 +138,6 @@ function buildJobPlanDocument() {
               { key: 'NV_QA_TEST_DATA', value: 'demo' },
               { key: 'NV_QA_TAGS', value: 'POC-4 or POC-5 or POC-6 or POC-10' },
               { key: 'NV_SYSTEM_ID', value: 'sg' },
-              { key: 'NV_QA_AUTOMATION_MODE', value: 'api' },
             ],
           },
         ],

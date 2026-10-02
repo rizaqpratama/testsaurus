@@ -2,11 +2,13 @@ import { Type } from 'class-transformer';
 import {
   ArrayMinSize,
   IsArray,
+  IsIn,
   IsNotEmpty,
   IsOptional,
   IsString,
   ValidateNested,
 } from 'class-validator';
+import { JOB_PLAN_AUTOMATION_MODES, type JobPlanAutomationMode } from '@testsaurus/shared';
 
 export class JobPlanEnvEntryDto {
   @IsString()
@@ -40,6 +42,10 @@ export class JobPlanBranchDto {
   @IsString()
   @IsNotEmpty()
   branchName: string;
+
+  @IsOptional()
+  @IsIn([...JOB_PLAN_AUTOMATION_MODES])
+  automationMode?: JobPlanAutomationMode;
 
   @IsArray()
   @ArrayMinSize(1)

@@ -5,7 +5,12 @@ import {
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
-import { JOB_PLAN_TESTSAURUS_PLAN_KEY, type JobPlanDocument, type ProjectJobPlan as ProjectJobPlanDto } from '@testsaurus/shared';
+import {
+  JOB_PLAN_TESTSAURUS_PLAN_KEY,
+  sanitizeJobPlanDocument,
+  type JobPlanDocument,
+  type ProjectJobPlan as ProjectJobPlanDto,
+} from '@testsaurus/shared';
 import { ProjectJobPlan } from './project-job-plan.entity';
 import {
   CreateProjectJobPlanDto,
@@ -13,6 +18,7 @@ import {
   UpdateProjectJobPlanDto,
 } from './dto/job-plan.dto';
 import {
+  normalizeJobPlanAutomation,
   importJobPlanYaml,
   serializeJobPlanYaml,
   validateJobPlanDocument,
@@ -133,7 +139,7 @@ export class ProjectJobPlansService {
         }),
       })),
     };
-    return normalized;
+    return normalizeJobPlanAutomation(normalized);
   }
 
   private async assertKeyAvailable(projectId: number, key: string, excludeId?: number): Promise<void> {
@@ -148,7 +154,7 @@ export class ProjectJobPlansService {
       id: row.id,
       projectId: row.projectId,
       key: row.key,
-      document: row.document,
+      document: normalizeJobPlanAutomation(sanitizeJobPlanDocument(row.document)),
       createdAt: row.createdAt,
       updatedAt: row.updatedAt,
     };

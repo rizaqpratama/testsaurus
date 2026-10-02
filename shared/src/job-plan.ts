@@ -19,8 +19,14 @@ export interface JobPlanJob {
   env: JobPlanEnvEntry[];
 }
 
+export const JOB_PLAN_AUTOMATION_MODES = ['api', 'mobile', 'web'] as const;
+
+export type JobPlanAutomationMode = typeof JOB_PLAN_AUTOMATION_MODES[number];
+
 export interface JobPlanBranch {
   branchName: string;
+  /** All jobs in this git branch share one runner automation mode. */
+  automationMode?: JobPlanAutomationMode;
   jobs: JobPlanJob[];
 }
 
@@ -85,12 +91,49 @@ export const JOB_PLAN_JOB_ENV_SUGGESTIONS = [
   'NV_SYSTEM_ID',
 ] as const;
 
-export const JOB_PLAN_AUTOMATION_MODES = ['api', 'mobile', 'web'] as const;
-
 export const JOB_PLAN_PHASES = ['P0', 'P1', 'P2', 'P3', 'P4'] as const;
 
 /** Export-only plan env key. Present on dispatched YAML, stripped on import. */
 export const JOB_PLAN_TESTSAURUS_PLAN_KEY = 'NV_QA_TESTSAURUS_PLAN';
+
+export const JOB_PLAN_AUTOMATION_MODE_KEY = 'NV_QA_AUTOMATION_MODE';
+
+export function readPlanAutomationMode(env: JobPlanEnvEntry[]): JobPlanAutomationMode {
+  const value = env.find((entry) => entry.key === JOB_PLAN_AUTOMATION_MODE_KEY)?.value.trim();
+  if (value && (JOB_PLAN_AUTOMATION_MODES as readonly string[]).includes(value)) {
+    return value as JobPlanAutomationMode;
+  }
+  return 'api';
+}
+
+export function isJobPlanAutomationMode(value: string): value is JobPlanAutomationMode {
+  return (JOB_PLAN_AUTOMATION_MODES as readonly string[]).includes(value);
+}
+
+/** Drop legacy JSON fields (e.g. removed `testCaseIds`) from stored plans on read. */
+export function sanitizeJobPlanDocument(document: JobPlanDocument): JobPlanDocument {
+  return {
+    dialect: document.dialect,
+    id: document.id,
+    name: document.name,
+    env: document.env.map((entry) => ({ key: entry.key, value: entry.value ?? '' })),
+    branches: document.branches.map((branch) => ({
+      branchName: branch.branchName,
+      ...(branch.automationMode ? { automationMode: branch.automationMode } : {}),
+      jobs: branch.jobs.map((job) => {
+        const queue = job.queue?.trim();
+        return {
+          name: job.name,
+          phase: job.phase,
+          ...(queue ? { queue } : {}),
+          env: job.env
+            .filter((entry) => entry.key !== JOB_PLAN_AUTOMATION_MODE_KEY)
+            .map((entry) => ({ key: entry.key, value: entry.value ?? '' })),
+        };
+      }),
+    })),
+  };
+}
 
 /**
  * A plan can run when the test-run ref equals one of its branches, or when the

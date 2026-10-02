@@ -1,7 +1,13 @@
 import { BadRequestException } from '@nestjs/common';
 import * as yaml from 'js-yaml';
-import type { JobPlanBranch, JobPlanDocument, JobPlanEnvEntry, JobPlanJob } from '@testsaurus/shared';
-import { JOB_PLAN_KEY_PATTERN, JOB_PLAN_TESTSAURUS_PLAN_KEY } from '@testsaurus/shared';
+import type { JobPlanAutomationMode, JobPlanBranch, JobPlanDocument, JobPlanEnvEntry, JobPlanJob } from '@testsaurus/shared';
+import {
+  isJobPlanAutomationMode,
+  JOB_PLAN_AUTOMATION_MODE_KEY,
+  JOB_PLAN_KEY_PATTERN,
+  JOB_PLAN_TESTSAURUS_PLAN_KEY,
+  readPlanAutomationMode,
+} from '@testsaurus/shared';
 
 /**
  * GitHub's `workflow_dispatch` inputs payload is capped at 65,535 characters
@@ -39,21 +45,108 @@ function parseEnvList(raw: unknown, label: string): JobPlanEnvEntry[] {
   return result;
 }
 
-function assertEnvEntries(entries: JobPlanEnvEntry[], label: string): void {
+function assertEnvKeyStructure(entries: JobPlanEnvEntry[], label: string): void {
   const seen = new Set<string>();
   for (const entry of entries) {
     const key = entry.key.trim();
     if (!key) {
       throw new BadRequestException(`${label} has an empty key`);
     }
-    if (!entry.value.trim()) {
-      throw new BadRequestException(`${label} ${key} needs a value`);
-    }
     if (seen.has(key)) {
       throw new BadRequestException(`${label} contains duplicate key ${key}`);
     }
     seen.add(key);
   }
+}
+
+function assertEnvValuesNonEmpty(
+  entries: JobPlanEnvEntry[],
+  label: string,
+  options: { skipKeys?: ReadonlySet<string> } = {},
+): void {
+  const skipKeys = options.skipKeys ?? new Set<string>();
+  for (const entry of entries) {
+    const key = entry.key.trim();
+    if (skipKeys.has(key)) continue;
+    if (!entry.value.trim()) {
+      throw new BadRequestException(`${label} ${key} needs a value`);
+    }
+  }
+}
+
+function assertEnvEntries(entries: JobPlanEnvEntry[], label: string): void {
+  assertEnvKeyStructure(entries, label);
+  assertEnvValuesNonEmpty(entries, label);
+}
+
+const JOB_ENV_OPTIONAL_VALUE_KEYS = new Set(['NV_QA_TAGS']);
+
+function branchEffectiveAutomationModes(branch: JobPlanBranch, planMode: JobPlanAutomationMode): string[] {
+  const defaultMode = branch.automationMode ?? planMode;
+  return [...new Set(branch.jobs.map((job) => {
+    const override = job.env.find((entry) => entry.key === JOB_PLAN_AUTOMATION_MODE_KEY)?.value.trim();
+    return override || defaultMode;
+  }))];
+}
+
+function normalizeBranchAutomation(branch: JobPlanBranch, planMode: JobPlanAutomationMode): JobPlanBranch {
+  const branchName = branch.branchName.trim() || 'unnamed';
+  const effectiveModes = branchEffectiveAutomationModes(branch, planMode);
+  if (effectiveModes.length > 1) {
+    throw new BadRequestException(
+      `Branch ${branchName} mixes automation modes (${effectiveModes.join(', ')}). Use one mode per branch.`,
+    );
+  }
+
+  const mode = (effectiveModes[0] ?? branch.automationMode ?? planMode) as JobPlanAutomationMode;
+  if (!isJobPlanAutomationMode(mode)) {
+    throw new BadRequestException(`Branch ${branchName} has invalid automation mode ${mode}`);
+  }
+
+  return {
+    branchName: branch.branchName,
+    automationMode: mode,
+    jobs: branch.jobs.map((job) => ({
+      ...job,
+      env: job.env.filter((entry) => entry.key !== JOB_PLAN_AUTOMATION_MODE_KEY),
+    })),
+  };
+}
+
+export function normalizeJobPlanAutomation(document: JobPlanDocument): JobPlanDocument {
+  const planMode = readPlanAutomationMode(document.env);
+  const branches = document.branches.map((branch) => normalizeBranchAutomation(branch, planMode));
+  const env = document.env.filter((entry) => entry.key !== JOB_PLAN_TESTSAURUS_PLAN_KEY);
+  const planModeIndex = env.findIndex((entry) => entry.key === JOB_PLAN_AUTOMATION_MODE_KEY);
+
+  if (branches.length === 1) {
+    const branchMode = branches[0].automationMode ?? planMode;
+    if (planModeIndex >= 0) env[planModeIndex] = { key: JOB_PLAN_AUTOMATION_MODE_KEY, value: branchMode };
+    else env.push({ key: JOB_PLAN_AUTOMATION_MODE_KEY, value: branchMode });
+    return {
+      ...document,
+      env,
+      branches: branches.map((branch) => ({ ...branch, automationMode: branchMode })),
+    };
+  }
+
+  if (planModeIndex < 0) {
+    env.push({ key: JOB_PLAN_AUTOMATION_MODE_KEY, value: planMode });
+  }
+
+  return { ...document, env, branches };
+}
+
+function jobEnvForYaml(
+  job: JobPlanJob,
+  branchMode: JobPlanAutomationMode,
+  planMode: JobPlanAutomationMode,
+): JobPlanEnvEntry[] {
+  const env = job.env.filter((entry) => entry.key !== JOB_PLAN_AUTOMATION_MODE_KEY);
+  if (branchMode !== planMode) {
+    return [...env, { key: JOB_PLAN_AUTOMATION_MODE_KEY, value: branchMode }];
+  }
+  return env;
 }
 
 function parseJob(raw: unknown): JobPlanJob {
@@ -66,7 +159,7 @@ function parseJob(raw: unknown): JobPlanJob {
   const queue = String(job.queue ?? '').trim();
   if (!name) throw new BadRequestException('Each job must have a name');
   const env = parseEnvList(job.env, `job ${name} env`);
-  assertEnvEntries(env, `job ${name} env`);
+  assertEnvKeyStructure(env, `job ${name} env`);
   return queue ? { name, phase, queue, env } : { name, phase, env };
 }
 
@@ -122,7 +215,7 @@ function stripPlanMarker(env: JobPlanEnvEntry[]): JobPlanEnvEntry[] {
   return env.filter((entry) => entry.key !== JOB_PLAN_TESTSAURUS_PLAN_KEY);
 }
 
-function jobHasWork(job: JobPlanJob): boolean {
+function jobHasNvQaTags(job: JobPlanJob): boolean {
   const tags = job.env.find((entry) => entry.key === 'NV_QA_TAGS')?.value.trim() ?? '';
   return tags.length > 0;
 }
@@ -152,13 +245,14 @@ function parsePythonDocument(root: Record<string, unknown>, expectedKey?: string
   const projectId = String(id).trim();
   const env = stripPlanMarker(syncProjectId(parseEnvList(root.env, 'plan env'), projectId));
   assertEnvEntries(env, 'plan env');
-  const document: JobPlanDocument = {
+  const rawDocument: JobPlanDocument = {
     dialect: 'python',
     id: projectId,
     name,
     env,
     branches: parseBranches(root.branches),
   };
+  const document = normalizeJobPlanAutomation(rawDocument);
   validateJobPlanDocument(expectedKey ?? name, document);
   return document;
 }
@@ -172,6 +266,7 @@ export function validateJobPlanDocument(
   document: JobPlanDocument,
   options: { checkSerializedSize?: boolean } = {},
 ): void {
+  document = normalizeJobPlanAutomation(document);
   const normalizedKey = key.trim();
   if (!normalizedKey) {
     throw new BadRequestException('Plan key is required');
@@ -204,6 +299,9 @@ export function validateJobPlanDocument(
     if (!branch.jobs.length) {
       throw new BadRequestException(`Branch ${branchName} must contain at least one job`);
     }
+    if (!branch.automationMode || !isJobPlanAutomationMode(branch.automationMode)) {
+      throw new BadRequestException(`Branch ${branchName} needs an automation mode`);
+    }
     const jobNames = new Set<string>();
     for (const job of branch.jobs) {
       if (!job.name.trim()) throw new BadRequestException(`Branch ${branchName} has a job without a name`);
@@ -212,8 +310,14 @@ export function validateJobPlanDocument(
         throw new BadRequestException(`Duplicate job name ${job.name} in branch ${branchName}`);
       }
       jobNames.add(job.name);
-      assertEnvEntries(job.env, `job ${job.name} env`);
-      if (!jobHasWork(job)) {
+      if (job.env.some((entry) => entry.key === JOB_PLAN_AUTOMATION_MODE_KEY)) {
+        throw new BadRequestException(
+          `Job ${job.name} must not set ${JOB_PLAN_AUTOMATION_MODE_KEY}; set the branch automation mode instead`,
+        );
+      }
+      assertEnvKeyStructure(job.env, `job ${job.name} env`);
+      assertEnvValuesNonEmpty(job.env, `job ${job.name} env`, { skipKeys: JOB_ENV_OPTIONAL_VALUE_KEYS });
+      if (!jobHasNvQaTags(job)) {
         throw new BadRequestException(`Job ${job.name} needs NV_QA_TAGS`);
       }
     }
@@ -240,18 +344,23 @@ function formatId(value: string): string | number {
 }
 
 function buildBranchPayload(document: JobPlanDocument) {
-  return document.branches.map((branch) => ({
-    branch_name: branch.branchName,
-    job_configs: branch.jobs.map((job) => {
-      const queue = job.queue?.trim();
-      return {
-        name: job.name,
-        phase: job.phase.trim() || 'P2',
-        ...(queue ? { queue } : {}),
-        env: job.env.map((entry) => ({ [entry.key]: entry.value })),
-      };
-    }),
-  }));
+  const normalized = normalizeJobPlanAutomation(document);
+  const planMode = readPlanAutomationMode(normalized.env);
+  return normalized.branches.map((branch) => {
+    const branchMode = branch.automationMode ?? planMode;
+    return {
+      branch_name: branch.branchName,
+      job_configs: branch.jobs.map((job) => {
+        const queue = job.queue?.trim();
+        return {
+          name: job.name,
+          phase: job.phase.trim() || 'P2',
+          ...(queue ? { queue } : {}),
+          env: jobEnvForYaml(job, branchMode, planMode).map((entry) => ({ [entry.key]: entry.value })),
+        };
+      }),
+    };
+  });
 }
 
 function buildJobPlanYaml(key: string, document: JobPlanDocument): string {
@@ -274,8 +383,9 @@ function buildJobPlanYaml(key: string, document: JobPlanDocument): string {
 }
 
 export function serializeJobPlanYaml(key: string, document: JobPlanDocument): string {
-  validateJobPlanDocument(key, document, { checkSerializedSize: false });
-  const yamlText = buildJobPlanYaml(key, document);
+  const normalized = normalizeJobPlanAutomation(document);
+  validateJobPlanDocument(key, normalized, { checkSerializedSize: false });
+  const yamlText = buildJobPlanYaml(key, normalized);
   if (yamlText.length > MAX_DISPATCH_YAML_CHARS) {
     throw new BadRequestException(
       `Serialized job plan exceeds ${MAX_DISPATCH_YAML_CHARS} characters (${yamlText.length})`,
@@ -286,9 +396,9 @@ export function serializeJobPlanYaml(key: string, document: JobPlanDocument): st
 
 export function importJobPlanYaml(source: string, key?: string): { key: string; document: JobPlanDocument } {
   const provisionalKey = key?.trim();
-  const document = parsePythonDocument(parseRootYaml(source), provisionalKey);
-  const resolvedKey = provisionalKey ?? document.name!.trim();
-  const synced = { ...document, name: resolvedKey, dialect: 'python' as const };
+  const parsed = parsePythonDocument(parseRootYaml(source), provisionalKey);
+  const resolvedKey = provisionalKey ?? parsed.name!.trim();
+  const synced = normalizeJobPlanAutomation({ ...parsed, name: resolvedKey, dialect: 'python' as const });
   validateJobPlanDocument(resolvedKey, synced);
   return { key: resolvedKey, document: synced };
 }

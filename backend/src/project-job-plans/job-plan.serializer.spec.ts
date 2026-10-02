@@ -2,6 +2,7 @@ import { BadRequestException } from '@nestjs/common';
 import {
   GITHUB_DISPATCH_INPUTS_MAX_CHARS,
   importJobPlanYaml,
+  normalizeJobPlanAutomation,
   parseJobPlanYaml,
   serializeJobPlanYaml,
   validateJobPlanDocument,
@@ -71,7 +72,7 @@ describe('job-plan.serializer', () => {
     expect(() => importJobPlanYaml(OPERATOR_FIXTURE, 'QALM-ROLP1EX')).toThrow(/project_id/);
   });
 
-  it('round-trips a DEMO-QAX plan and keeps a job mode override', () => {
+  it('round-trips a DEMO-QAX plan with one automation mode per branch', () => {
     const source = `id: 5
 name: DEMO-QAX
 env:
@@ -89,20 +90,77 @@ branches:
         phase: P2
         env:
           - NV_QA_TAGS: sorting and web
-          - NV_QA_AUTOMATION_MODE: web
           - NV_SYSTEM_ID: sg
 `;
     const imported = importJobPlanYaml(source);
     expect(imported.key).toBe('DEMO-QAX');
     expect(imported.document.id).toBe('5');
-    expect(imported.document.env.find((entry) => entry.key === 'NV_QA_PROJECT_ID')?.value).toBe('5');
-    expect(imported.document.branches[0].jobs[1].env.find((entry) => entry.key === 'NV_QA_AUTOMATION_MODE')?.value).toBe('web');
+    expect(imported.document.branches[0].automationMode).toBe('api');
+    expect(imported.document.branches[0].jobs.every(
+      (job) => !job.env.some((entry) => entry.key === 'NV_QA_AUTOMATION_MODE'),
+    )).toBe(true);
 
     const yaml = serializeJobPlanYaml('DEMO-QAX', imported.document);
     expect(yaml).toContain('id: 5');
     expect(yaml).toContain('name: DEMO-QAX');
     expect(yaml).not.toContain('project_id');
     expect(importJobPlanYaml(yaml).document).toEqual(imported.document);
+  });
+
+  it('rejects mixed automation modes within one branch', () => {
+    const source = `id: 5
+name: DEMO-QAX
+env:
+  - NV_QA_AUTOMATION_MODE: api
+branches:
+  - branch_name: master
+    job_configs:
+      - name: API job
+        phase: P2
+        env:
+          - NV_QA_TAGS: api
+      - name: Web job
+        phase: P2
+        env:
+          - NV_QA_TAGS: web
+          - NV_QA_AUTOMATION_MODE: web
+`;
+    expect(() => importJobPlanYaml(source)).toThrow(/mixes automation modes/);
+  });
+
+  it('serializes branch mode overrides on every job when the branch differs from plan env', () => {
+    const document = normalizeJobPlanAutomation({
+      dialect: 'python',
+      id: '5',
+      name: 'DEMO-QAX',
+      env: [
+        { key: 'NV_QA_PROJECT_ID', value: '5' },
+        { key: 'NV_QA_AUTOMATION_MODE', value: 'api' },
+      ],
+      branches: [
+        {
+          branchName: 'master',
+          automationMode: 'api',
+          jobs: [{
+            name: 'API job',
+            phase: 'P2',
+            env: [{ key: 'NV_QA_TAGS', value: 'oc and api' }],
+          }],
+        },
+        {
+          branchName: 'web-release',
+          automationMode: 'web',
+          jobs: [{
+            name: 'Web job',
+            phase: 'P2',
+            env: [{ key: 'NV_QA_TAGS', value: 'sorting and web' }],
+          }],
+        },
+      ],
+    });
+    const yaml = serializeJobPlanYaml('DEMO-QAX', document);
+    expect(yaml).toContain('branch_name: web-release');
+    expect(yaml).toContain('NV_QA_AUTOMATION_MODE: web');
   });
 
   it('writes id into NV_QA_PROJECT_ID', () => {
@@ -187,16 +245,16 @@ branches:
         jobs: [{
           name: 'Sorting Operator',
           phase: 'P2',
-          env: [
-            { key: 'NV_QA_TAGS', value: '' },
-            { key: 'NV_QA_TAGS', value: 'web' },
-          ],
+          env: [{ key: 'NV_QA_TAGS', value: '' }],
         }],
       }],
     };
-    expect(() => validateJobPlanDocument('DEMO-QAX', document)).toThrow(/NV_QA_TAGS needs a value/);
+    expect(() => validateJobPlanDocument('DEMO-QAX', document)).toThrow(/needs NV_QA_TAGS/);
 
-    document.branches[0].jobs[0].env[0].value = 'api';
+    document.branches[0].jobs[0].env = [
+      { key: 'NV_QA_TAGS', value: 'api' },
+      { key: 'NV_QA_TAGS', value: 'web' },
+    ];
     expect(() => validateJobPlanDocument('DEMO-QAX', document)).toThrow(/duplicate key NV_QA_TAGS/);
   });
 
