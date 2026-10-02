@@ -149,7 +149,7 @@ Core deliverable for #110: **replace YAML-order batching with phase-gated batche
 
 ### Phase 4 — POC end-to-end with Testsaurus (0.5 day)
 
-**GHA path:** prod Testsaurus + published runner (see [`2026-10-02-issue-110-local-runner-phase4.md`](2026-10-02-issue-110-local-runner-phase4.md) first).
+**Dev E2E path:** Testsaurus dev + POC branch `feat/testsaurus-job-config` (runner pinned to `feat/testsaurus-plan-phases`). Example plan: [`phase4-poc-job-plan.yaml`](../../examples/phase4-poc-job-plan.yaml).
 
 Use existing Testsaurus seed path (`backend/scripts/seed-local-poc-simulation.mjs`) or manual plan:
 
