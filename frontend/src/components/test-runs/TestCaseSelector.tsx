@@ -24,6 +24,10 @@ interface Props {
     total: number;
     complete: boolean;
   };
+  /** The explorer wrapper owns filtering when this legacy tree surface is reused. */
+  hideFilters?: boolean;
+  /** Removes the standalone card shell when composed inside the explorer result card. */
+  embedded?: boolean;
 }
 
 function buildTree(folders: Folder[]): Folder[] {
@@ -292,6 +296,8 @@ export default function TestCaseSelector({
   onOutlineSelectionsChange,
   showOutlineRows = false,
   loadStatus,
+  hideFilters = false,
+  embedded = false,
 }: Props) {
   const [nameQuery, setNameQuery] = useState('');
   const [folderFilter, setFolderFilter] = useState<string>('all');
@@ -480,8 +486,10 @@ export default function TestCaseSelector({
   const selectedVisibleCount = filteredTestCases.filter((tc) => selectedSet.has(tc.id)).length;
 
   return (
-    <div className="overflow-hidden rounded-[var(--rounded-lg)] border border-[var(--hairline)] bg-[var(--surface-card)]">
-      <div className="space-y-2 border-b border-[var(--hairline)] bg-[var(--surface-card)] px-3 py-3">
+    <div className={embedded
+      ? 'overflow-hidden bg-[var(--surface-card)]'
+      : 'overflow-hidden rounded-[var(--rounded-lg)] border border-[var(--hairline)] bg-[var(--surface-card)]'}>
+      {!hideFilters && <div className="space-y-2 border-b border-[var(--hairline)] bg-[var(--surface-card)] px-3 py-3">
         <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
           <input
             type="text"
@@ -596,7 +604,7 @@ export default function TestCaseSelector({
             Clear filters
           </button>
         </div>
-      </div>
+      </div>}
 
       <div className="flex items-center justify-between border-b border-[var(--hairline)] bg-[var(--canvas-soft)] px-3 py-2">
         <span className="text-sm font-medium text-[var(--ink)]">Test Cases</span>

@@ -16,7 +16,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/Select';
-import TestCaseSelector from './TestCaseSelector';
+import TestCaseSelectionExplorer from '@/components/test-cases/TestCaseSelectionExplorer';
 import { compileScenarioOutline } from '@/lib/gherkin';
 
 interface Props {
@@ -487,7 +487,8 @@ export default function TestRunForm({
           <label className="block text-[var(--title-sm)] font-semibold leading-[1.4] text-[var(--ink)]">
             Test Cases <span className="text-[var(--destructive)]">*</span>
           </label>
-          <TestCaseSelector
+          <TestCaseSelectionExplorer
+            projectId={projectId}
             folders={suiteFolders}
             testCases={suiteTestCases}
             selected={selectedIds}
