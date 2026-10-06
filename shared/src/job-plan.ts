@@ -12,9 +12,11 @@ export interface JobPlanJob {
   phase: string;
   /** Optional ordered group inside a phase, for example "Stage 1". */
   queue?: string;
-  /** Testsaurus tags that route selected cases into this job. */
-  tagIds: number[];
-  /** Per-job env (`NV_SYSTEM_ID`, `NV_QA_TEST_DATA`, …). Routing uses `tagIds`, not env. */
+  /** OR groups of AND tag ids. A case routes when it satisfies every tag in any one group. */
+  routingGroups?: number[][];
+  /** Legacy flat tags. Migrated to OR groups on read; not persisted after normalize. */
+  tagIds?: number[];
+  /** Per-job env (`NV_SYSTEM_ID`, `NV_QA_TEST_DATA`, …). Routing uses `routingGroups`, not env. */
   env: JobPlanEnvEntry[];
 }
 
@@ -113,22 +115,24 @@ export function isJobPlanAutomationMode(value: string): value is JobPlanAutomati
   return (JOB_PLAN_AUTOMATION_MODES as readonly string[]).includes(value);
 }
 
-/** Drop legacy JSON fields (e.g. removed `testCaseIds`) from stored plans on read. */
+/** Drop legacy JSON fields and keep exactly one git branch per plan. */
 export function sanitizeJobPlanDocument(document: JobPlanDocument): JobPlanDocument {
+  const branch = selectPrimaryJobPlanBranch(document);
   return {
     dialect: document.dialect,
     id: document.id,
     name: document.name,
     env: document.env.map((entry) => ({ key: entry.key, value: entry.value ?? '' })),
-    branches: document.branches.map((branch) => ({
+    branches: [{
       branchName: branch.branchName,
       ...(branch.automationMode ? { automationMode: branch.automationMode } : {}),
       jobs: branch.jobs.map((job) => {
         const queue = job.queue?.trim();
+        const routingGroups = normalizeJobRoutingGroups(job);
         return {
           name: job.name,
           phase: job.phase,
-          tagIds: [...(job.tagIds ?? [])],
+          routingGroups,
           ...(queue ? { queue } : {}),
           env: job.env
             .filter((entry) => entry.key !== JOB_PLAN_AUTOMATION_MODE_KEY
@@ -136,8 +140,151 @@ export function sanitizeJobPlanDocument(document: JobPlanDocument): JobPlanDocum
             .map((entry) => ({ key: entry.key, value: entry.value ?? '' })),
         };
       }),
-    })),
+    }],
   };
+}
+
+/** Prefer `master`, otherwise the first branch. Used when coalescing legacy multi-branch plans. */
+export function selectPrimaryJobPlanBranch(document: JobPlanDocument): JobPlanBranch {
+  if (!document.branches.length) {
+    return {
+      branchName: 'master',
+      automationMode: readPlanAutomationMode(document.env),
+      jobs: [],
+    };
+  }
+  if (document.branches.length === 1) {
+    return document.branches[0];
+  }
+  const master = document.branches.find((entry) => entry.branchName.trim() === 'master');
+  return master ?? document.branches[0];
+}
+
+export function normalizeJobRoutingGroups(
+  job: { routingGroups?: number[][]; tagIds?: number[] },
+): number[][] {
+  const rawGroups = job.routingGroups;
+  if (Array.isArray(rawGroups)) {
+    const groups = rawGroups
+      .filter((group): group is number[] => Array.isArray(group))
+      .map((group) => [...new Set(
+        group.filter((tagId) => Number.isInteger(tagId) && tagId > 0),
+      )])
+      .filter((group) => group.length > 0);
+    if (groups.length) return groups;
+  }
+
+  const tagIds = job.tagIds ?? [];
+  if (!tagIds.length) return [];
+  return tagIds.map((tagId) => [tagId]);
+}
+
+export function jobHasRoutingGroups(groups: number[][]): boolean {
+  return groups.some((group) => group.length > 0);
+}
+
+export function caseMatchesRoutingGroups(groups: number[][], caseTagIds: number[]): boolean {
+  if (!jobHasRoutingGroups(groups) || !caseTagIds.length) return false;
+  const caseSet = new Set(caseTagIds);
+  return groups.some((group) => group.every((tagId) => caseSet.has(tagId)));
+}
+
+export function flattenRoutingGroupTagIds(groups: number[][]): number[] {
+  return [...new Set(groups.flat())];
+}
+
+export function formatRoutingGroupLabels(
+  groups: number[][],
+  tagNameById?: Record<number, string>,
+): string[] {
+  return groups.map((group) =>
+    group.map((tagId) => tagNameById?.[tagId]?.trim() || `#${tagId}`).join(' + '),
+  );
+}
+
+export interface RoutingGroupIssue {
+  kind: 'redundant-group';
+  groupIndex: number;
+  coveredByGroupIndex: number;
+}
+
+function normalizeRoutingGroupList(groups: number[][]): number[][] {
+  return groups
+    .filter((group): group is number[] => Array.isArray(group))
+    .map((group) => [...new Set(group.filter((tagId) => Number.isInteger(tagId) && tagId > 0))])
+    .filter((group) => group.length > 0);
+}
+
+function routingGroupsEqual(left: number[], right: number[]): boolean {
+  if (left.length !== right.length) return false;
+  const leftSet = new Set(left);
+  return right.every((tagId) => leftSet.has(tagId));
+}
+
+/** True when `inner` is a proper subset of `outer` (every inner tag is in outer, and outer is larger). */
+function isStrictSupersetGroup(outer: number[], inner: number[]): boolean {
+  if (inner.length >= outer.length) return false;
+  const outerSet = new Set(outer);
+  return inner.every((tagId) => outerSet.has(tagId));
+}
+
+export function analyzeRoutingGroups(groups: number[][]): RoutingGroupIssue[] {
+  const normalized = normalizeRoutingGroupList(groups);
+  const issues: RoutingGroupIssue[] = [];
+
+  for (let groupIndex = 0; groupIndex < normalized.length; groupIndex += 1) {
+    for (let coveredByGroupIndex = 0; coveredByGroupIndex < normalized.length; coveredByGroupIndex += 1) {
+      if (groupIndex === coveredByGroupIndex) continue;
+      if (routingGroupsEqual(normalized[groupIndex], normalized[coveredByGroupIndex])) {
+        if (coveredByGroupIndex < groupIndex) {
+          issues.push({ kind: 'redundant-group', groupIndex, coveredByGroupIndex });
+          break;
+        }
+        continue;
+      }
+      if (isStrictSupersetGroup(normalized[groupIndex], normalized[coveredByGroupIndex])) {
+        issues.push({ kind: 'redundant-group', groupIndex, coveredByGroupIndex });
+        break;
+      }
+    }
+  }
+
+  return issues;
+}
+
+/** Subset-minimal groups after removing strict-superset and duplicate redundancies. */
+export function simplifyRoutingGroups(groups: number[][]): number[][] {
+  const normalized = normalizeRoutingGroupList(groups);
+  const kept: number[][] = [];
+
+  for (let groupIndex = 0; groupIndex < normalized.length; groupIndex += 1) {
+    const group = normalized[groupIndex];
+    let redundant = false;
+    for (let otherIndex = 0; otherIndex < normalized.length; otherIndex += 1) {
+      if (groupIndex === otherIndex) continue;
+      const other = normalized[otherIndex];
+      if (routingGroupsEqual(group, other) && otherIndex < groupIndex) {
+        redundant = true;
+        break;
+      }
+      if (isStrictSupersetGroup(group, other)) {
+        redundant = true;
+        break;
+      }
+    }
+    if (!redundant) kept.push(group);
+  }
+
+  return kept;
+}
+
+export function formatEffectiveRoutingSummary(
+  groups: number[][],
+  tagNameById?: Record<number, string>,
+): string {
+  const simplified = simplifyRoutingGroups(groups);
+  if (!simplified.length) return 'No routing tags';
+  return formatRoutingGroupLabels(simplified, tagNameById).join('  or  ');
 }
 
 /**
@@ -157,8 +304,12 @@ export interface ExecutionPlanJob {
   name: string;
   phase: string;
   queue?: string;
+  routingGroups: number[][];
+  routingGroupLabels: string[];
+  /** Flat union of all routing tag ids. */
   routingTagIds: number[];
-  routingTagNames: string[];
+  /** @deprecated Prefer routingGroupLabels. Kept for older execution snapshots. */
+  routingTagNames?: string[];
   /** Present on dispatched snapshots when refs were compiled onto the job. */
   compiledCaseCount?: number;
   automationMode: JobPlanAutomationMode;
@@ -269,11 +420,18 @@ export function buildExecutionPlanSummary(input: {
     const phase = normalizeJobPhase(job.phase);
     const queue = job.queue?.trim();
     const compiledRefs = input.compiledRefsByJobName?.[job.name.trim()];
+    const routingGroups = normalizeJobRoutingGroups(job);
+    const routingTagIds = flattenRoutingGroupTagIds(routingGroups);
     const executionJob: ExecutionPlanJob = {
       name: job.name,
       phase,
-      routingTagIds: [...(job.tagIds ?? [])],
-      routingTagNames: resolveTagNames(job.tagIds ?? [], input.tagNameById),
+      routingGroups,
+      routingGroupLabels: formatRoutingGroupLabels(
+        simplifyRoutingGroups(routingGroups),
+        input.tagNameById,
+      ),
+      routingTagIds,
+      routingTagNames: resolveTagNames(routingTagIds, input.tagNameById),
       automationMode: readJobAutomationMode(job, branch, input.document.env),
       ...(queue ? { queue } : {}),
       ...(compiledRefs != null ? { compiledCaseCount: countCompiledRefTokens(compiledRefs) } : {}),
@@ -310,13 +468,20 @@ export type PlanRoutingIndex =
       previewable: true;
       branchName: string;
       requestedBranch: string;
-      routesByTagId: Record<number, PlanJobRoute[]>;
+      jobs: Array<{ phase: string; name: string; routingGroups: number[][] }>;
     };
 
+/** @deprecated Use caseMatchesRoutingGroups. */
 export function tagsIntersect(left: number[], right: number[]): boolean {
   if (!left.length || !right.length) return false;
   const rightSet = new Set(right);
   return left.some((tagId) => rightSet.has(tagId));
+}
+
+export function resolveExecutionPlanRoutingGroups(job: ExecutionPlanJob): number[][] {
+  if (job.routingGroups?.length) return job.routingGroups;
+  if (job.routingTagIds?.length) return job.routingTagIds.map((tagId) => [tagId]);
+  return [];
 }
 
 export function caseTagIds(testCase: { tags?: { id: number }[] }): number[] {
@@ -326,27 +491,22 @@ export function caseTagIds(testCase: { tags?: { id: number }[] }): number[] {
 export function buildPlanRoutingIndex(summary: ExecutionPlanSummary | null): PlanRoutingIndex | null {
   if (!summary) return null;
 
-  const routesByTagId: Record<number, PlanJobRoute[]> = {};
-  let hasRoutableJob = false;
-
+  const jobs: Array<{ phase: string; name: string; routingGroups: number[][] }> = [];
   for (const phase of summary.phases) {
     for (const job of phase.jobs) {
-      if (!job.routingTagIds.length) return { previewable: false };
-      hasRoutableJob = true;
-      for (const tagId of job.routingTagIds) {
-        if (!routesByTagId[tagId]) routesByTagId[tagId] = [];
-        routesByTagId[tagId].push({ phase: phase.phase, name: job.name });
-      }
+      const routingGroups = resolveExecutionPlanRoutingGroups(job);
+      if (!jobHasRoutingGroups(routingGroups)) return { previewable: false };
+      jobs.push({ phase: phase.phase, name: job.name, routingGroups });
     }
   }
 
-  if (!hasRoutableJob) return { previewable: false };
+  if (!jobs.length) return { previewable: false };
 
   return {
     previewable: true,
     branchName: summary.branchName,
     requestedBranch: summary.requestedBranch,
-    routesByTagId,
+    jobs,
   };
 }
 
@@ -355,17 +515,10 @@ export function planRoutesForCase(
   testCase: { tags?: { id: number }[] },
 ): PlanJobRoute[] {
   if (!index?.previewable) return [];
-  const seen = new Set<string>();
-  const routes: PlanJobRoute[] = [];
-  for (const tag of testCase.tags ?? []) {
-    for (const route of index.routesByTagId[tag.id] ?? []) {
-      const key = `${route.phase}::${route.name}`;
-      if (seen.has(key)) continue;
-      seen.add(key);
-      routes.push(route);
-    }
-  }
-  return routes;
+  const caseIds = caseTagIds(testCase);
+  return index.jobs
+    .filter((job) => caseMatchesRoutingGroups(job.routingGroups, caseIds))
+    .map(({ phase, name }) => ({ phase, name }));
 }
 
 export function summarizePlanRoutingSelection(
@@ -428,16 +581,16 @@ function parseOutlineRefToken(tcRefId: string): { refId: string; outlineIdx: num
 
 /** Compiles comma-separated runner ref tokens for one job from selected executable rows. */
 export function compileJobPlanRefsForJob(
-  jobTagIds: number[],
+  routingGroups: number[][],
   executables: PlanDispatchExecutableRef[],
   outlineSources: PlanDispatchOutlineSource[],
 ): string {
-  if (!jobTagIds.length) return '';
+  if (!jobHasRoutingGroups(routingGroups)) return '';
 
   const sourceRowCount = new Map(outlineSources.map((entry) => [entry.testCaseId, entry.rowCount]));
   const byCase = new Map<number, PlanDispatchExecutableRef[]>();
   for (const row of executables) {
-    if (!tagsIntersect(jobTagIds, row.tagIds)) continue;
+    if (!caseMatchesRoutingGroups(routingGroups, row.tagIds)) continue;
     const group = byCase.get(row.testCaseId) ?? [];
     group.push(row);
     byCase.set(row.testCaseId, group);

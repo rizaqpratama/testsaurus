@@ -10,6 +10,7 @@ import {
   buildExecutionPlanSummary,
   caseTagIds,
   compileJobPlanRefsForJob,
+  normalizeJobRoutingGroups,
   resolveJobPlanBranch,
 } from '@/types';
 import { compileScenarioOutline } from '@/lib/gherkin';
@@ -93,7 +94,7 @@ export function buildDraftExecutionPlan(params: {
   const compiledRefsByJobName: Record<string, string> = {};
   for (const job of branchEntry.jobs) {
     compiledRefsByJobName[job.name.trim()] = compileJobPlanRefsForJob(
-      job.tagIds ?? [],
+      normalizeJobRoutingGroups(job),
       executables,
       outlineSources,
     );

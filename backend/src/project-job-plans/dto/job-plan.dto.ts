@@ -1,6 +1,7 @@
 import { ApiProperty } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
 import {
+  ArrayMaxSize,
   ArrayMinSize,
   IsArray,
   IsIn,
@@ -34,12 +35,17 @@ export class JobPlanJobDto {
   @IsString()
   queue?: string;
 
-  @ApiProperty({ type: [Number], example: [1, 2] })
+  @ApiProperty({ type: 'array', items: { type: 'array', items: { type: 'integer' } }, example: [[1, 2], [3]] })
   @IsArray()
   @ArrayMinSize(1)
+  routingGroups: number[][];
+
+  /** Legacy flat tags accepted on read; normalized to routingGroups before persist. */
+  @IsOptional()
+  @IsArray()
   @IsInt({ each: true })
   @Type(() => Number)
-  tagIds: number[];
+  tagIds?: number[];
 
   @IsArray()
   @ValidateNested({ each: true })
@@ -79,6 +85,7 @@ export class JobPlanDocumentDto {
 
   @IsArray()
   @ArrayMinSize(1)
+  @ArrayMaxSize(1)
   @ValidateNested({ each: true })
   @Type(() => JobPlanBranchDto)
   branches: JobPlanBranchDto[];

@@ -95,8 +95,8 @@ beforeEach(() => {
           branchName: 'develop',
           automationMode: 'api',
           jobs: [
-            { name: 'P0 smoke', phase: 'P0', tagIds: [1], env: [] },
-            { name: 'P2 follow-up', phase: 'P2', tagIds: [2], env: [] },
+            { name: 'P0 smoke', phase: 'P0', routingGroups: [[1]], env: [] },
+            { name: 'P2 follow-up', phase: 'P2', routingGroups: [[2]], env: [] },
           ],
         }],
       },
@@ -113,7 +113,7 @@ beforeEach(() => {
         branches: [{
           branchName: 'develop',
           automationMode: 'api',
-          jobs: [{ name: 'Legacy API', phase: 'P2', tagIds: [], env: [] }],
+          jobs: [{ name: 'Legacy API', phase: 'P2', routingGroups: [], env: [] }],
         }],
       },
       createdAt: '2026-09-23T00:00:00.000Z',

@@ -21,7 +21,7 @@ import {
 } from '@/components/ui/Select';
 import { projectJobPlansApi } from '@/lib/api/project-job-plans';
 import { tagsApi } from '@/lib/api/tags';
-import TagSelector from '@/components/ui/TagSelector';
+import RoutingGroupsEditor from '@/components/projects/RoutingGroupsEditor';
 import { TAG_COLORS } from '@/lib/tag-colors';
 import type {
   JobPlanAutomationMode,
@@ -40,6 +40,9 @@ import {
   JOB_PLAN_PLAN_ENV_SUGGESTIONS,
   JOB_PLAN_LEGACY_TAGS_KEY,
   JOB_PLAN_TESTSAURUS_PLAN_KEY,
+  formatEffectiveRoutingSummary,
+  jobHasRoutingGroups,
+  normalizeJobRoutingGroups,
   sanitizeJobPlanDocument,
 } from '@/types';
 
@@ -125,7 +128,7 @@ function newJob(phase: string): JobPlanJob {
   return {
     name: 'New job',
     phase,
-    tagIds: [],
+    routingGroups: [[]],
     env: defaultJobEnv(),
   };
 }
@@ -487,12 +490,8 @@ function JobEditor({
   const phaseId = useId();
   const queueId = useId();
   const visibleJobEnv = visibleEnv(job.env, JOB_HIDDEN_ENV_KEYS);
-  const selectedTagNames = (job.tagIds ?? [])
-    .map((tagId) => projectTags.find((tag) => tag.id === tagId)?.name)
-    .filter((name): name is string => Boolean(name));
-  const tagsPreview = selectedTagNames.length
-    ? selectedTagNames.join(', ')
-    : 'No routing tags';
+  const tagNameById = Object.fromEntries(projectTags.map((tag) => [tag.id, tag.name]));
+  const tagsPreview = formatEffectiveRoutingSummary(normalizeJobRoutingGroups(job), tagNameById);
   return (
     <div className="rounded-[var(--rounded-md)] border border-[var(--hairline-soft)] bg-[var(--canvas-soft)] p-4">
       <div className="mb-3 flex flex-col gap-3">
@@ -537,20 +536,13 @@ function JobEditor({
         </div>
         <div className="mb-3 flex flex-col gap-1">
           <span className={FIELD_LABEL_CLASS}>Routing tags</span>
-          <TagSelector
+          <RoutingGroupsEditor
+            routingGroups={job.routingGroups ?? normalizeJobRoutingGroups(job)}
             allTags={projectTags}
-            selectedIds={job.tagIds ?? []}
-            onSelect={(tagId) => onChange({
-              ...job,
-              tagIds: [...new Set([...(job.tagIds ?? []), tagId])],
-            })}
-            onDeselect={(tagId) => onChange({
-              ...job,
-              tagIds: (job.tagIds ?? []).filter((candidate) => candidate !== tagId),
-            })}
-            onCreate={onCreateTag}
+            onChange={(routingGroups) => onChange({ ...job, routingGroups })}
+            onCreateTag={onCreateTag}
+            error={tagsError}
           />
-          {tagsError && <p role="alert" className={INLINE_ERROR_CLASS}>{tagsError}</p>}
         </div>
         <div className="flex flex-wrap gap-2">
           <Button type="button" variant="outline" size="sm" disabled={!canMoveEarlier} onClick={onMoveEarlier}>
@@ -628,7 +620,6 @@ function moveJob(branch: JobPlanBranch, job: JobPlanJob, direction: -1 | 1): Job
 function BranchEditor({
   branch,
   onChange,
-  onRemove,
   jobEnvSuggestions,
   projectTags,
   onCreateTag,
@@ -637,7 +628,6 @@ function BranchEditor({
 }: {
   branch: JobPlanBranch;
   onChange: (next: JobPlanBranch) => void;
-  onRemove: () => void;
   jobEnvSuggestions: readonly string[];
   projectTags: Tag[];
   onCreateTag: (name: string) => Promise<Tag>;
@@ -665,7 +655,7 @@ function BranchEditor({
     <section className="flex flex-col gap-4 rounded-[var(--rounded-lg)] border border-[var(--hairline)] bg-[var(--surface-card)] p-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex min-w-0 flex-1 flex-col gap-2">
-          <label htmlFor={branchId} className="text-sm font-semibold text-[var(--ink)]">Branch</label>
+          <label htmlFor={branchId} className="text-sm font-semibold text-[var(--ink)]">Git branch</label>
           <Input
             id={branchId}
             value={branch.branchName}
@@ -698,18 +688,9 @@ function BranchEditor({
             </SelectContent>
           </Select>
           <p className="text-xs text-[var(--muted-foreground)]">
-            All jobs in this branch use the same runner mode.
+            All jobs in this plan use the same runner mode.
           </p>
         </div>
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          aria-label={`Remove branch ${branch.branchName || 'unnamed branch'}`}
-          onClick={onRemove}
-        >
-          Remove branch
-        </Button>
       </div>
 
       {phases.map((phase) => (
@@ -793,15 +774,15 @@ function BranchEditor({
 type FieldErrors = { key?: string };
 
 function documentProblems(document: JobPlanDocument): string | null {
-  for (const branch of document.branches) {
-    if (!branch.branchName.trim()) return 'Each branch needs a name.';
-    if (!branch.jobs.length) return `Branch ${branch.branchName || 'unnamed'} needs a job.`;
-    for (const job of branch.jobs) {
-      if (!(job.tagIds ?? []).length) {
-        return `Job ${job.name || 'unnamed'} needs at least one routing tag.`;
+  const branch = document.branches[0];
+  if (!branch) return 'The plan needs a git branch name.';
+  if (!branch.branchName.trim()) return 'Git branch name is required.';
+  if (!branch.jobs.length) return 'Add at least one job.';
+  for (const job of branch.jobs) {
+      if (!jobHasRoutingGroups(normalizeJobRoutingGroups(job))) {
+        return `Job ${job.name || 'unnamed'} needs at least one routing group with tags.`;
       }
     }
-  }
   return null;
 }
 type PendingLeave =
@@ -870,27 +851,29 @@ export default function ProjectJobPlansSettings({ projectId }: { projectId: numb
 
   const buildDocumentForSave = (key: string, document: JobPlanDocument): JobPlanDocument => {
     const testsaurusProjectId = String(projectId);
-    const branches: JobPlanBranch[] = document.branches.map((branch) => ({
-      ...branch,
-      automationMode: (branch.automationMode ?? (readEnv(document.env, AUTOMATION_MODE_KEY) || 'api')) as JobPlanAutomationMode,
-      jobs: branch.jobs.map((job) => ({
-        ...job,
-        tagIds: [...(job.tagIds ?? [])],
-        env: removeEnv(removeEnv(job.env, AUTOMATION_MODE_KEY), JOB_PLAN_LEGACY_TAGS_KEY),
-      })),
+    const sanitized = sanitizeJobPlanDocument(document);
+    const branch = sanitized.branches[0];
+    const branchMode = (branch.automationMode ?? (readEnv(sanitized.env, AUTOMATION_MODE_KEY) || 'api')) as JobPlanAutomationMode;
+    const jobs = branch.jobs.map((job) => ({
+      ...job,
+      routingGroups: normalizeJobRoutingGroups(job),
+      env: removeEnv(removeEnv(job.env, AUTOMATION_MODE_KEY), JOB_PLAN_LEGACY_TAGS_KEY),
     }));
-    const branchMode = branches.length === 1 ? (branches[0].automationMode ?? 'api') : readEnv(document.env, AUTOMATION_MODE_KEY) || 'api';
     return {
-      ...document,
+      ...sanitized,
       dialect: 'python',
       id: testsaurusProjectId,
       name: key,
       env: writeEnv(
-        writeEnv(document.env, PROJECT_ID_KEY, testsaurusProjectId),
+        writeEnv(sanitized.env, PROJECT_ID_KEY, testsaurusProjectId),
         AUTOMATION_MODE_KEY,
-        branches.length === 1 ? branchMode : (readEnv(document.env, AUTOMATION_MODE_KEY) || 'api'),
+        branchMode,
       ),
-      branches,
+      branches: [{
+        ...branch,
+        automationMode: branchMode,
+        jobs,
+      }],
     };
   };
 
@@ -1007,16 +990,16 @@ export default function ProjectJobPlansSettings({ projectId }: { projectId: numb
       reportError(planError);
       return;
     }
-    if (!document.branches.length) {
-      reportError('At least one branch is required.');
+    if (!document.branches[0]) {
+      reportError('Git branch name is required.');
       return;
     }
+    const branch = document.branches[0];
     const planEnvInvalid = hasEnvIssues(envIssues(visibleEnv(document.env, PLAN_MANAGED_KEYS)));
-    const branchInvalid = document.branches.some((branch) =>
+    const branchInvalid =
       !branch.branchName.trim()
       || !branch.automationMode
-      || branch.jobs.some((job) => !job.name.trim() || hasEnvIssues(envIssues(visibleEnv(job.env, JOB_HIDDEN_ENV_KEYS)))),
-    );
+      || branch.jobs.some((job) => !job.name.trim() || hasEnvIssues(envIssues(visibleEnv(job.env, JOB_HIDDEN_ENV_KEYS))));
     if (planEnvInvalid || branchInvalid) {
       setCheckFields(true);
       setSuccess(null);
@@ -1266,36 +1249,31 @@ export default function ProjectJobPlansSettings({ projectId }: { projectId: numb
               </section>
 
               <p className="text-xs text-[var(--muted-foreground)]">
-                Pick Testsaurus tags on each job. Test run case selection defines which cases this build runs; dispatch compiles matching refs per job.
+                Configure routing groups on each job. Every tag in a group must match; alternate groups are combined with OR. Test run case selection defines build scope; dispatch compiles matching refs per job.
               </p>
 
-              <div className="flex flex-col gap-4">
-                {draftDocument.branches.map((branch, index) => (
-                  <BranchEditor
-                    key={`${branch.branchName}-${index}`}
-                    branch={branch}
-                    jobEnvSuggestions={JOB_PLAN_JOB_ENV_SUGGESTIONS}
-                    projectTags={projectTags}
-                    onCreateTag={handleCreateTag}
-                    nameError={checkFields && !branch.branchName.trim() ? 'Branch name is required.' : undefined}
-                    jobIssues={checkFields ? branch.jobs.map((job) => ({
-                      name: job.name.trim() ? undefined : 'Job name is required.',
-                      tags: (job.tagIds ?? []).length ? undefined : 'Pick at least one routing tag.',
-                      env: envIssues(visibleEnv(job.env, JOB_HIDDEN_ENV_KEYS)),
-                    })) : []}
-                    onChange={(next) => setDraftDocument({
-                      ...draftDocument,
-                      branches: draftDocument.branches.map((candidate, branchIndex) => (
-                        branchIndex === index ? next : candidate
-                      )),
-                    })}
-                    onRemove={() => setDraftDocument({
-                      ...draftDocument,
-                      branches: draftDocument.branches.filter((_, branchIndex) => branchIndex !== index),
-                    })}
-                  />
-                ))}
-              </div>
+              {draftDocument.branches[0] && (
+                <BranchEditor
+                  branch={draftDocument.branches[0]}
+                  jobEnvSuggestions={JOB_PLAN_JOB_ENV_SUGGESTIONS}
+                  projectTags={projectTags}
+                  onCreateTag={handleCreateTag}
+                  nameError={checkFields && !draftDocument.branches[0].branchName.trim()
+                    ? 'Git branch name is required.'
+                    : undefined}
+                  jobIssues={checkFields ? draftDocument.branches[0].jobs.map((job) => ({
+                    name: job.name.trim() ? undefined : 'Job name is required.',
+                    tags: jobHasRoutingGroups(normalizeJobRoutingGroups(job))
+                      ? undefined
+                      : 'Add at least one tag to a routing group.',
+                    env: envIssues(visibleEnv(job.env, JOB_HIDDEN_ENV_KEYS)),
+                  })) : []}
+                  onChange={(next) => setDraftDocument({
+                    ...draftDocument,
+                    branches: [next],
+                  })}
+                />
+              )}
 
               <div className="flex flex-wrap gap-2">
                 <Button type="button" onClick={handleSave} disabled={saving}>
@@ -1306,20 +1284,6 @@ export default function ProjectJobPlansSettings({ projectId }: { projectId: numb
                 </Button>
                 <Button type="button" variant="outline" onClick={handleCopy} disabled={!selectedPlan || isNewDraft || saving}>
                   Copy YAML
-                </Button>
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={() => setDraftDocument({
-                    ...draftDocument,
-                    branches: [...draftDocument.branches, {
-                      branchName: 'master',
-                      automationMode: 'api',
-                      jobs: [newJob('P2')],
-                    }],
-                  })}
-                >
-                  Add branch
                 </Button>
                 {selectedPlan && !isNewDraft && (
                   <Button type="button" variant="outline" onClick={() => setDeleteTarget(selectedPlan.id)}>

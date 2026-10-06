@@ -14,6 +14,8 @@ const sampleSummary: ExecutionPlanSummary = {
       jobs: [{
         name: 'Phase4 P0 API smoke',
         phase: 'P0',
+        routingGroups: [[1]],
+        routingGroupLabels: ['smoke'],
         routingTagIds: [1],
         routingTagNames: ['smoke'],
         compiledCaseCount: 1,
@@ -25,6 +27,8 @@ const sampleSummary: ExecutionPlanSummary = {
       jobs: [{
         name: 'Phase4 P2 API follow-up',
         phase: 'P2',
+        routingGroups: [[2]],
+        routingGroupLabels: ['follow-up'],
         routingTagIds: [2],
         routingTagNames: ['follow-up'],
         automationMode: 'api',
@@ -34,13 +38,14 @@ const sampleSummary: ExecutionPlanSummary = {
 };
 
 describe('ExecutionPlanPanel', () => {
-  it('renders phases in order with routing tags for a preview plan', () => {
+  it('renders phases in order with routing groups for a preview plan', () => {
     render(<ExecutionPlanPanel variant="preview" summary={sampleSummary} />);
 
     expect(screen.getByText('Next execution plan')).toBeTruthy();
     expect(screen.getByTestId('execution-plan-phase-P0')).toBeTruthy();
     expect(screen.getByTestId('execution-plan-phase-P2')).toBeTruthy();
-    expect(screen.getByText('Tags: smoke')).toBeTruthy();
+    expect(screen.getAllByText('Routes:').length).toBeGreaterThan(0);
+    expect(screen.getByText('smoke')).toBeTruthy();
     expect(screen.getByText('1 case compiled for this build')).toBeTruthy();
     expect(screen.getByText(/Phases run sequentially on GitHub/)).toBeTruthy();
   });

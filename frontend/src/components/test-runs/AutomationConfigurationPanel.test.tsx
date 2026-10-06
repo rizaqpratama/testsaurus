@@ -153,8 +153,8 @@ describe('AutomationConfigurationPanel', () => {
               branchName: 'main',
               automationMode: 'api',
               jobs: [
-                { name: 'P0 smoke', phase: 'P0', tagIds: [1], env: [] },
-                { name: 'P2 follow-up', phase: 'P2', tagIds: [2], env: [] },
+                { name: 'P0 smoke', phase: 'P0', routingGroups: [[1]], env: [] },
+                { name: 'P2 follow-up', phase: 'P2', routingGroups: [[2]], env: [] },
               ],
             }],
           },

@@ -78,9 +78,19 @@ export default function ExecutionPlanPanel({
                       <span className="text-xs text-[var(--muted-foreground)]">Queue {job.queue}</span>
                     ) : null}
                   </div>
-                  {job.routingTagNames.length > 0 ? (
+                  {job.routingGroupLabels?.length ? (
+                    <div className="mt-1 text-xs text-[var(--muted-foreground)]">
+                      <span>Routes: </span>
+                      {job.routingGroupLabels.map((label, index) => (
+                        <span key={`${job.name}-route-${index}`}>
+                          {index > 0 ? <span className="text-[var(--muted-foreground)]"> · or · </span> : null}
+                          <span>{label}</span>
+                        </span>
+                      ))}
+                    </div>
+                  ) : job.routingTagNames?.length ? (
                     <p className="mt-1 text-xs text-[var(--muted-foreground)]">
-                      Tags: {job.routingTagNames.join(', ')}
+                      Routes: {job.routingTagNames.join('  or  ')}
                     </p>
                   ) : null}
                   {job.compiledCaseCount != null ? (

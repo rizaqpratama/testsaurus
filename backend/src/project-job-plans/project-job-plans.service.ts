@@ -8,6 +8,7 @@ import { Repository } from 'typeorm';
 import {
   JOB_PLAN_LEGACY_TAGS_KEY,
   JOB_PLAN_TESTSAURUS_PLAN_KEY,
+  normalizeJobRoutingGroups,
   sanitizeJobPlanDocument,
   type JobPlanDocument,
   type ProjectJobPlan as ProjectJobPlanDto,
@@ -153,19 +154,20 @@ export class ProjectJobPlansService {
     const projectIdIndex = env.findIndex((entry) => entry.key === 'NV_QA_PROJECT_ID');
     if (projectIdIndex >= 0) env[projectIdIndex] = { key: 'NV_QA_PROJECT_ID', value: projectId };
     else env.push({ key: 'NV_QA_PROJECT_ID', value: projectId });
-    const normalized: JobPlanDocument = {
+    const normalized: JobPlanDocument = sanitizeJobPlanDocument({
       dialect: 'python',
       id: projectId,
       name: key.trim(),
       env,
       branches: document.branches.map((branch) => ({
         branchName: branch.branchName.trim(),
+        ...(branch.automationMode ? { automationMode: branch.automationMode } : {}),
         jobs: branch.jobs.map((job) => {
           const queue = job.queue?.trim();
           return {
             name: job.name.trim(),
             phase: job.phase.trim() || 'P2',
-            tagIds: [...(job.tagIds ?? [])],
+            routingGroups: normalizeJobRoutingGroups(job),
             ...(queue ? { queue } : {}),
             env: job.env
               .map((entry) => ({ key: entry.key.trim(), value: entry.value ?? '' }))
@@ -174,7 +176,7 @@ export class ProjectJobPlansService {
           };
         }),
       })),
-    };
+    });
     return normalizeJobPlanAutomation(normalized);
   }
 

@@ -27,7 +27,7 @@ const sampleDocument = (): JobPlanDocument => ({
       {
         name: 'Phase4 P0 API smoke',
         phase: 'P0',
-        tagIds: [1],
+        routingGroups: [[1]],
         env: [
           { key: 'NV_QA_TEST_DATA', value: 'demo' },
           { key: 'NV_SYSTEM_ID', value: 'sg' },
@@ -36,7 +36,7 @@ const sampleDocument = (): JobPlanDocument => ({
       {
         name: 'Phase4 P2 API follow-up',
         phase: 'P2',
-        tagIds: [2],
+        routingGroups: [[2]],
         env: [
           { key: 'NV_QA_TEST_DATA', value: 'demo' },
           { key: 'NV_SYSTEM_ID', value: 'sg' },
@@ -54,10 +54,10 @@ describe('job-plan.serializer', () => {
     expect(yaml).not.toContain('NV_QA_TESTSAURUS_REFS');
   });
 
-  it('requires at least one routing tag on every job', () => {
+  it('requires at least one routing group with tags on every job', () => {
     const document = sampleDocument();
-    document.branches[0].jobs[0].tagIds = [];
-    expect(() => validateJobPlanDocument('TESTSAURUS-PLAN-POC', document)).toThrow(/at least one Testsaurus tag/);
+    document.branches[0].jobs[0].routingGroups = [];
+    expect(() => validateJobPlanDocument('TESTSAURUS-PLAN-POC', document)).toThrow(/routing group with tags/);
   });
 
   it('accepts legacy NV_QA_TAGS during import without routing tags', () => {
@@ -76,7 +76,7 @@ branches:
           - NV_SYSTEM_ID: sg
 `;
     const parsed = importJobPlanYaml(source);
-    expect(parsed.document.branches[0].jobs[0].tagIds).toEqual([]);
+    expect(parsed.document.branches[0].jobs[0].routingGroups).toEqual([]);
     expect(() => validateJobPlanDocument('TESTSAURUS-PLAN-POC', parsed.document, {
       requireJobTags: false,
       allowLegacyJobTags: true,

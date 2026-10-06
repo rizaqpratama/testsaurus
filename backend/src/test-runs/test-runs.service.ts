@@ -40,7 +40,7 @@ import { TestRunConfiguredTestCase } from './test-run-configured-test-case.entit
 import { UpdateTestRunAutomationConfigurationDto } from './dto/update-test-run-automation-configuration.dto';
 import { expandScenarioOutline, parseStepsWithTables, extractRawContent } from '../common/gherkin.utils';
 import { XMLParser } from 'fast-xml-parser';
-import { ExecutionStatus, ExecutionPlanSummary, JobPlanDocument, JOB_PLAN_TESTSAURUS_REFS_KEY, TestRunAutomationConfiguration, TestRunExecutionTrigger, applyCompiledRefsToDocument, buildExecutionPlanSummary, compileJobPlanRefsForJob, jobPlanAcceptsBranch, resolveJobPlanBranch, type PlanDispatchExecutableRef, type PlanDispatchOutlineSource } from '@testsaurus/shared';
+import { ExecutionStatus, ExecutionPlanSummary, JobPlanDocument, JOB_PLAN_TESTSAURUS_REFS_KEY, TestRunAutomationConfiguration, TestRunExecutionTrigger, applyCompiledRefsToDocument, buildExecutionPlanSummary, compileJobPlanRefsForJob, jobPlanAcceptsBranch, normalizeJobRoutingGroups, resolveJobPlanBranch, type PlanDispatchExecutableRef, type PlanDispatchOutlineSource } from '@testsaurus/shared';
 import { assertAllowedArtifactUpload, canonicalArtifactMimeType } from './artifact-file-types';
 import { buildTestRunItemBlueprint } from './test-run-item.factory';
 import {
@@ -434,7 +434,11 @@ export class TestRunsService {
     const outlineSources = this.buildPlanDispatchOutlineSources(items);
     const refsByJobName: Record<string, string> = {};
     for (const job of branchEntry.jobs) {
-      refsByJobName[job.name.trim()] = compileJobPlanRefsForJob(job.tagIds ?? [], executables, outlineSources);
+      refsByJobName[job.name.trim()] = compileJobPlanRefsForJob(
+        normalizeJobRoutingGroups(job),
+        executables,
+        outlineSources,
+      );
     }
 
     const compiled = applyCompiledRefsToDocument(document, branchEntry.branchName, refsByJobName);

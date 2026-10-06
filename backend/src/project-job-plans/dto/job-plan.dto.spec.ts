@@ -4,7 +4,7 @@ import { validate } from 'class-validator';
 import { UpdateProjectJobPlanDto } from './job-plan.dto';
 
 describe('JobPlanDocumentDto', () => {
-  it('preserves job tagIds through class-transformer', async () => {
+  it('preserves job routingGroups through class-transformer', async () => {
     const body = plainToInstance(UpdateProjectJobPlanDto, {
       document: {
         id: '4',
@@ -16,7 +16,7 @@ describe('JobPlanDocumentDto', () => {
           jobs: [{
             name: 'Phase4 P0 API smoke',
             phase: 'P0',
-            tagIds: [10, 11],
+            routingGroups: [[10], [11]],
             env: [{ key: 'NV_SYSTEM_ID', value: 'sg' }],
           }],
         }],
@@ -25,10 +25,10 @@ describe('JobPlanDocumentDto', () => {
 
     const errors = await validate(body);
     expect(errors).toEqual([]);
-    expect(body.document?.branches[0].jobs[0].tagIds).toEqual([10, 11]);
+    expect(body.document?.branches[0].jobs[0].routingGroups).toEqual([[10], [11]]);
   });
 
-  it('rejects jobs without tagIds', async () => {
+  it('rejects jobs without routingGroups', async () => {
     const body = plainToInstance(UpdateProjectJobPlanDto, {
       document: {
         id: '4',

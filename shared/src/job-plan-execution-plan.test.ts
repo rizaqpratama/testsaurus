@@ -3,14 +3,16 @@ import {
   applyCompiledRefsToDocument,
   buildExecutionPlanSummary,
   buildPlanRoutingIndex,
+  caseMatchesRoutingGroups,
   compileJobPlanRefsForJob,
+  normalizeJobRoutingGroups,
   planRoutesForCase,
   summarizePlanRoutingSelection,
   JOB_PLAN_TESTSAURUS_PLAN_KEY,
   type JobPlanDocument,
 } from './job-plan';
 
-const tagNameById = { 1: 'smoke', 2: 'follow-up' };
+const tagNameById = { 1: 'smoke', 2: 'follow-up', 10: 'LM', 20: 'Part2' };
 
 const baseDocument = (overrides: Partial<JobPlanDocument> = {}): JobPlanDocument => ({
   id: '5',
@@ -24,19 +26,45 @@ const baseDocument = (overrides: Partial<JobPlanDocument> = {}): JobPlanDocument
         {
           name: 'Phase4 P2 API follow-up',
           phase: 'P2',
-          tagIds: [2],
+          routingGroups: [[2]],
           env: [{ key: 'NV_QA_TEST_DATA', value: 'demo' }],
         },
         {
           name: 'Phase4 P0 API smoke',
           phase: 'P0',
-          tagIds: [1],
+          routingGroups: [[1]],
           env: [{ key: 'NV_QA_TEST_DATA', value: 'demo' }],
         },
       ],
     },
   ],
   ...overrides,
+});
+
+describe('normalizeJobRoutingGroups', () => {
+  it('migrates legacy flat tagIds to OR groups', () => {
+    expect(normalizeJobRoutingGroups({ tagIds: [1, 2] })).toEqual([[1], [2]]);
+    expect(normalizeJobRoutingGroups({ tagIds: [1] })).toEqual([[1]]);
+  });
+
+  it('prefers explicit routingGroups over legacy tagIds', () => {
+    expect(normalizeJobRoutingGroups({
+      routingGroups: [[1, 2]],
+      tagIds: [3],
+    })).toEqual([[1, 2]]);
+  });
+});
+
+describe('caseMatchesRoutingGroups', () => {
+  it('requires all tags in an AND group', () => {
+    expect(caseMatchesRoutingGroups([[10, 20]], [10])).toBe(false);
+    expect(caseMatchesRoutingGroups([[10, 20]], [10, 20])).toBe(true);
+  });
+
+  it('matches when any OR group satisfies', () => {
+    expect(caseMatchesRoutingGroups([[1], [2]], [2])).toBe(true);
+    expect(caseMatchesRoutingGroups([[1], [2]], [3])).toBe(false);
+  });
 });
 
 describe('buildExecutionPlanSummary', () => {
@@ -51,8 +79,8 @@ describe('buildExecutionPlanSummary', () => {
     expect(summary).not.toBeNull();
     expect(summary!.phased).toBe(true);
     expect(summary!.phases.map((phase) => phase.phase)).toEqual(['P0', 'P2']);
-    expect(summary!.phases[0].jobs[0].routingTagNames).toEqual(['smoke']);
-    expect(summary!.phases[1].jobs[0].routingTagNames).toEqual(['follow-up']);
+    expect(summary!.phases[0].jobs[0].routingGroupLabels).toEqual(['smoke']);
+    expect(summary!.phases[1].jobs[0].routingGroupLabels).toEqual(['follow-up']);
   });
 
   it('falls back to master branch jobs for an unknown ref', () => {
@@ -88,7 +116,7 @@ describe('buildExecutionPlanSummary', () => {
         branches: [{
           branchName: 'develop',
           automationMode: 'api',
-          jobs: [{ name: 'Job', phase: 'P2', tagIds: [1], env: [] }],
+          jobs: [{ name: 'Job', phase: 'P2', routingGroups: [[1]], env: [] }],
         }],
       },
       planKey: 'NO-MASTER',
@@ -117,7 +145,7 @@ describe('buildExecutionPlanSummary', () => {
 });
 
 describe('buildPlanRoutingIndex', () => {
-  it('indexes jobs by routing tag ids', () => {
+  it('requires all tags in an AND group before routing a case', () => {
     const summary = buildExecutionPlanSummary({
       document: {
         id: '5',
@@ -130,7 +158,7 @@ describe('buildPlanRoutingIndex', () => {
             {
               name: 'Combined job',
               phase: 'P0',
-              tagIds: [1, 2],
+              routingGroups: [[1, 2]],
               env: [],
             },
           ],
@@ -144,8 +172,10 @@ describe('buildPlanRoutingIndex', () => {
     const index = buildPlanRoutingIndex(summary);
     expect(index?.previewable).toBe(true);
     if (!index || !index.previewable) throw new Error('expected previewable index');
-    expect(index.routesByTagId[1]).toEqual([{ phase: 'P0', name: 'Combined job' }]);
-    expect(index.routesByTagId[2]).toEqual([{ phase: 'P0', name: 'Combined job' }]);
+    expect(planRoutesForCase(index, { tags: [{ id: 1 }] })).toEqual([]);
+    expect(planRoutesForCase(index, { tags: [{ id: 1 }, { id: 2 }] })).toEqual([
+      { phase: 'P0', name: 'Combined job' },
+    ]);
   });
 
   it('marks jobs without tags as opaque', () => {
@@ -154,7 +184,7 @@ describe('buildPlanRoutingIndex', () => {
         branches: [{
           branchName: 'master',
           automationMode: 'api',
-          jobs: [{ name: 'Legacy', phase: 'P2', tagIds: [], env: [] }],
+          jobs: [{ name: 'Legacy', phase: 'P2', routingGroups: [], env: [] }],
         }],
       }),
       planKey: 'DEMO-QAX',
@@ -202,7 +232,7 @@ describe('summarizePlanRoutingSelection', () => {
 });
 
 describe('planRoutesForCase', () => {
-  it('returns all jobs that share a tag with the case', () => {
+  it('returns jobs whose routing groups match the case', () => {
     const summary = buildExecutionPlanSummary({
       document: baseDocument(),
       planKey: 'TESTSAURUS-PLAN-POC',
@@ -225,12 +255,22 @@ describe('compileJobPlanRefsForJob', () => {
     ];
     const outlineSources = [{ testCaseId: 20, rowCount: 2 }];
 
-    expect(compileJobPlanRefsForJob([1], executables, outlineSources)).toBe('POC-1');
-    expect(compileJobPlanRefsForJob([2], executables, outlineSources)).toBe('POC-3#0');
-    expect(compileJobPlanRefsForJob([2], [
+    expect(compileJobPlanRefsForJob([[1]], executables, outlineSources)).toBe('POC-1');
+    expect(compileJobPlanRefsForJob([[2]], executables, outlineSources)).toBe('POC-3#0');
+    expect(compileJobPlanRefsForJob([[2]], [
       { testCaseId: 20, tcRefId: 'POC-3#0', tagIds: [2] },
       { testCaseId: 20, tcRefId: 'POC-3#1', tagIds: [2] },
     ], outlineSources)).toBe('POC-3');
+  });
+
+  it('requires all tags in an AND group before compiling refs', () => {
+    const executables = [
+      { testCaseId: 10, tcRefId: 'POC-1', tagIds: [10] },
+      { testCaseId: 11, tcRefId: 'POC-2', tagIds: [10, 20] },
+    ];
+
+    expect(compileJobPlanRefsForJob([[10, 20]], executables, [])).toBe('POC-2');
+    expect(compileJobPlanRefsForJob([[10, 20]], executables, [])).not.toContain('POC-1');
   });
 });
 

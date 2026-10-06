@@ -2,12 +2,15 @@ import { BadRequestException } from '@nestjs/common';
 import * as yaml from 'js-yaml';
 import type { JobPlanAutomationMode, JobPlanBranch, JobPlanDocument, JobPlanEnvEntry, JobPlanJob } from '@testsaurus/shared';
 import {
+  flattenRoutingGroupTagIds,
   isJobPlanAutomationMode,
+  jobHasRoutingGroups,
   JOB_PLAN_AUTOMATION_MODE_KEY,
   JOB_PLAN_KEY_PATTERN,
   JOB_PLAN_LEGACY_TAGS_KEY,
   JOB_PLAN_TESTSAURUS_PLAN_KEY,
   JOB_PLAN_TESTSAURUS_REFS_KEY,
+  normalizeJobRoutingGroups,
   readPlanAutomationMode,
 } from '@testsaurus/shared';
 
@@ -215,6 +218,22 @@ function parseTagIds(raw: unknown): number[] {
   return tagIds;
 }
 
+function parseRoutingGroups(raw: unknown, legacyTagIds: number[]): number[][] {
+  if (Array.isArray(raw) && raw.length) {
+    const groups: number[][] = [];
+    for (const group of raw) {
+      if (!Array.isArray(group)) {
+        throw new BadRequestException('Job routingGroups must be an array of tag id arrays');
+      }
+      const tagIds = parseTagIds(group);
+      if (tagIds.length) groups.push(tagIds);
+    }
+    if (groups.length) return groups;
+  }
+  if (legacyTagIds.length) return legacyTagIds.map((tagId) => [tagId]);
+  return [];
+}
+
 function parseJob(raw: unknown): JobPlanJob {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
     throw new BadRequestException('Each job_configs entry must be a map');
@@ -228,8 +247,13 @@ function parseJob(raw: unknown): JobPlanJob {
     (entry) => entry.key !== JOB_PLAN_TESTSAURUS_REFS_KEY,
   );
   assertEnvKeyStructure(env, `job ${name} env`);
-  const tagIds = parseTagIds(job.tagIds ?? job.tag_ids);
-  return queue ? { name, phase, queue, tagIds, env } : { name, phase, tagIds, env };
+  const legacyTagIds = job.tagIds != null || job.tag_ids != null
+    ? parseTagIds(job.tagIds ?? job.tag_ids)
+    : [];
+  const routingGroups = parseRoutingGroups(job.routingGroups ?? job.routing_groups, legacyTagIds);
+  return queue
+    ? { name, phase, queue, routingGroups, env }
+    : { name, phase, routingGroups, env };
 }
 
 function parseBranches(raw: unknown): JobPlanBranch[] {
@@ -370,7 +394,10 @@ export function validateJobPlanDocument(
   }
 
   if (!document.branches.length) {
-    throw new BadRequestException('At least one branch is required');
+    throw new BadRequestException('Job plan must contain one branch');
+  }
+  if (document.branches.length !== 1) {
+    throw new BadRequestException('Job plan must contain exactly one branch');
   }
   rejectLegacyTags(document.env, 'plan env');
   assertEnvEntries(document.env, 'plan env');
@@ -408,12 +435,12 @@ export function validateJobPlanDocument(
       }
       assertEnvKeyStructure(job.env, `job ${job.name} env`);
       assertEnvValuesNonEmpty(job.env, `job ${job.name} env`, { skipKeys: DISPATCH_ONLY_JOB_ENV_KEYS });
-      const tagIds = job.tagIds ?? [];
-      if (requireJobTags && !tagIds.length) {
-        throw new BadRequestException(`Job ${job.name} needs at least one Testsaurus tag`);
+      const routingGroups = normalizeJobRoutingGroups(job);
+      if (requireJobTags && !jobHasRoutingGroups(routingGroups)) {
+        throw new BadRequestException(`Job ${job.name} needs at least one routing group with tags`);
       }
       if (options.projectTagIds) {
-        for (const tagId of tagIds) {
+        for (const tagId of flattenRoutingGroupTagIds(routingGroups)) {
           if (!options.projectTagIds.has(tagId)) {
             throw new BadRequestException(`Job ${job.name} references unknown tag #${tagId}`);
           }

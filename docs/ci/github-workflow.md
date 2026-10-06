@@ -141,10 +141,17 @@ Project settings → Job Plans stores the YAML Testsaurus dispatches. The shape 
 - Each git branch in the plan uses one automation mode. Set it on the branch in Job Plans;
   all jobs in that branch share it. Legacy YAML may still repeat `NV_QA_AUTOMATION_MODE` on
   every job when a branch mode differs from the plan default.
-- Each job has `name`, `phase` (`P0`–`P4`, default `P2`), optional `queue`, `tagIds` in the stored
+- Each stored plan has **one git branch** (`branch_name` in YAML). Job Plans edits that branch name
+  and its jobs; legacy multi-branch YAML is coalesced to `master` when present, otherwise the first branch.
+- Each job has `name`, `phase` (`P0`–`P4`, default `P2`), optional `queue`, `routingGroups` in the stored
   Testsaurus JSON, and `env` for runner variables such as `NV_SYSTEM_ID` and `NV_QA_TEST_DATA`.
-- Job routing uses Testsaurus tags on each job. On dispatch, Testsaurus compiles
-  `NV_QA_TESTSAURUS_REFS` per job from `(selected cases) ∩ (cases sharing the job's tags)`.
+- Job routing uses **OR groups of AND tags** on each job. Each inner array requires every listed tag;
+  the job matches when any group matches. Example: `(AutoFDM or AutoMissing) and SG` is stored as
+  `[[autoFdmId, sgId], [autoMissingId, sgId]]`. On dispatch, Testsaurus compiles
+  `NV_QA_TESTSAURUS_REFS` per job from selected cases that satisfy one of the job's groups.
+  The Job Plans editor shows an **Effective routes** line (after collapsing redundant groups) and
+  non-blocking warnings when a group is a strict superset of another. The same tag in multiple
+  groups is normal for `(A or B) and C` — do not treat that as an error.
   `testsaurusTestCases` on the test run stays the whole-run ref list for reporting; the runner
   reads `NV_QA_TESTSAURUS_REFS` when `NV_QA_TESTSAURUS_PLAN=1`. Legacy repo YAML without the
   marker still uses `NV_QA_TAGS` and pytest-bdd expressions.
@@ -160,6 +167,8 @@ after Phase D when any job failed. Files without the marker keep today's single 
 round-trips, and `run.sh` does not read it.
 
 Automated test runs show a read-only **Execution plan** panel with phase order when a Testsaurus job plan is selected (Results tab shows the dispatched snapshot; Settings shows the next-dispatch preview).
+
+Authoring UX for redundant or collapsed groups: see `docs/superpowers/plans/2026-10-06-issue-110-routing-groups-ux-preview.md`.
 
 Dispatch inputs stay `testsaurusJobConfig` and `testsaurusJobConfigKey`.
 
