@@ -27,10 +27,11 @@ vi.mock('./TestCaseSortControl', () => ({
   default: () => <div data-testid="shared-sort" />,
 }));
 vi.mock('@/components/test-runs/TestCaseSelector', () => ({
-  default: ({ testCases, onChange, hideFilters }: any) => (
+  default: ({ testCases, onChange, hideFilters, planRoutingIndex }: any) => (
     <div>
       <span data-testid="visible-ids">{testCases.map((testCase: any) => testCase.id).join(',')}</span>
       <span data-testid="legacy-filters-hidden">{String(hideFilters)}</span>
+      <span data-testid="routing-previewable">{String(planRoutingIndex?.previewable ?? 'none')}</span>
       <button onClick={() => onChange(testCases.map((testCase: any) => testCase.id))}>pick visible</button>
     </div>
   ),
@@ -47,12 +48,21 @@ const props = {
   projectId: 7,
   folders: [{ id: 1, name: 'Auth', parentId: null }],
   testCases: [
-    { id: 11, title: 'Login', folderId: 1 },
-    { id: 22, title: 'Logout', folderId: 1 },
+    { id: 11, refId: 'POC-1', title: 'Login', folderId: 1, tags: [{ id: 10, name: 'smoke', color: 'red' }] },
+    { id: 22, refId: 'POC-2', title: 'Logout', folderId: 1, tags: [{ id: 20, name: 'other', color: 'blue' }] },
   ],
   selected: [],
   onChange: vi.fn(),
 } as any;
+
+const previewableIndex = {
+  previewable: true,
+  branchName: 'master',
+  requestedBranch: 'main',
+  routesByTagId: {
+    10: [{ phase: 'P0', name: 'Smoke' }],
+  },
+} as const;
 
 describe('TestCaseSelectionExplorer', () => {
   it('uses the shared explorer filter and sort controls', () => {
@@ -77,5 +87,23 @@ describe('TestCaseSelectionExplorer', () => {
     render(<TestCaseSelectionExplorer {...props} excludedIds={[22]} />);
     fireEvent.click(screen.getByRole('button', { name: 'pick visible' }));
     expect(props.onChange).toHaveBeenCalledWith([11]);
+  });
+
+  it('shows opaque routing note for jobs without routing tags', () => {
+    render(<TestCaseSelectionExplorer {...props} planRoutingIndex={{ previewable: false }} />);
+    expect(screen.getByTestId('plan-routing-opaque-note')).toBeTruthy();
+    expect(screen.queryByTestId('plan-routing-filter-chips')).toBeNull();
+  });
+
+  it('filters visible cases with routing chips', () => {
+    render(<TestCaseSelectionExplorer {...props} planRoutingIndex={previewableIndex} />);
+    expect(screen.getByTestId('plan-routing-filter-in-plan')).toBeTruthy();
+    expect(screen.getByTestId('visible-ids').textContent).toBe('11,22');
+
+    fireEvent.click(screen.getByTestId('plan-routing-filter-in-plan'));
+    expect(screen.getByTestId('visible-ids').textContent).toBe('11');
+
+    fireEvent.click(screen.getByTestId('plan-routing-filter-not-in-plan'));
+    expect(screen.getByTestId('visible-ids').textContent).toBe('22');
   });
 });

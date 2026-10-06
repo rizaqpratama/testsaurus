@@ -7,7 +7,8 @@ import { testSuitePlansApi } from '@/lib/api/test-suite-plans';
 import { projectJobPlansApi } from '@/lib/api/project-job-plans';
 import { githubApi } from '@/lib/api/github';
 import type { Folder, ProjectJobPlan, TestCase, TestSuite, TestSuiteWorkflow } from '@/types';
-import { jobPlanAcceptsBranch } from '@/types';
+import { jobPlanAcceptsBranch, buildPlanRoutingIndex, summarizePlanRoutingSelection } from '@/types';
+import { buildDraftExecutionPlan, buildTagNameById } from '@/lib/job-plan-preview';
 import { cn } from '@/lib/cn';
 import Button from '@/components/ui/Button';
 import Input from '@/components/ui/Input';
@@ -19,6 +20,7 @@ import {
   SelectValue,
 } from '@/components/ui/Select';
 import TestCaseSelectionExplorer from '@/components/test-cases/TestCaseSelectionExplorer';
+import ExecutionPlanPanel from '@/components/test-runs/ExecutionPlanPanel';
 import { compileScenarioOutline } from '@/lib/gherkin';
 
 interface Props {
@@ -83,6 +85,37 @@ export default function TestRunForm({
     () => jobPlans.filter((plan) => jobPlanAcceptsBranch(plan.document, branch)),
     [jobPlans, branch],
   );
+  const tagNameById = useMemo(() => buildTagNameById(testCases.flatMap((testCase) => testCase.tags ?? [])), [testCases]);
+  const draftExecutionPlan = useMemo(() => {
+    if (jobPlanId == null) return null;
+    const plan = jobPlans.find((candidate) => candidate.id === jobPlanId);
+    if (!plan || !branch.trim()) return null;
+    const selectedTestCaseIds = scopeType === 'full'
+      ? suiteTestCases.map((testCase) => testCase.id)
+      : selectedIds;
+    return buildDraftExecutionPlan({
+      document: plan.document,
+      planKey: plan.key,
+      branch,
+      testCases,
+      selectedTestCaseIds,
+      outlineSelections,
+      tagNameById,
+    });
+  }, [branch, jobPlanId, jobPlans, outlineSelections, scopeType, selectedIds, suiteTestCases, tagNameById, testCases]);
+  const draftPlanRoutingIndex = useMemo(
+    () => buildPlanRoutingIndex(draftExecutionPlan),
+    [draftExecutionPlan],
+  );
+  const routingSelectionSummary = useMemo(() => {
+    if (!draftPlanRoutingIndex?.previewable) return null;
+    const cases = scopeType === 'full'
+      ? suiteTestCases
+      : selectedIds
+        .map((id) => testCases.find((candidate) => candidate.id === id))
+        .filter((candidate): candidate is TestCase => Boolean(candidate));
+    return summarizePlanRoutingSelection(draftPlanRoutingIndex, cases);
+  }, [draftPlanRoutingIndex, scopeType, selectedIds, suiteTestCases, testCases]);
 
   const detailsBlockedReason = (() => {
     if (!name.trim()) return 'Enter a name for this test run.';
@@ -435,9 +468,14 @@ export default function TestRunForm({
             </p>
             {jobPlanId != null && (
               <p className="text-[var(--body-sm)] text-[var(--muted-foreground)]">
-                Selected cases filter the plan; each job still routes via its NV_QA_TAGS.
+                Selected cases filter the plan; each job routes cases that share its Testsaurus tags.
               </p>
             )}
+            <ExecutionPlanPanel
+              variant="preview"
+              summary={draftExecutionPlan}
+              planKey={jobPlanId != null ? jobPlans.find((plan) => plan.id === jobPlanId)?.key ?? null : null}
+            />
           </div>
           <div className="space-y-1">
             <div className="flex items-center justify-between gap-3">
@@ -538,6 +576,11 @@ export default function TestRunForm({
                 Full suite ({suiteTestCases.length})
               </label>
             </div>
+            {jobPlanId != null && scopeType === 'full' && routingSelectionSummary && (
+              <p className="text-xs text-[var(--muted-foreground)]" data-testid="plan-routing-selection-summary">
+                {suiteTestCases.length} test case{suiteTestCases.length === 1 ? '' : 's'} · {routingSelectionSummary.willRun} will run · {routingSelectionSummary.notRouted} selected but not routed by this plan
+              </p>
+            )}
           </div>
         </div>
       )}
@@ -556,10 +599,14 @@ export default function TestRunForm({
             outlineSelections={executionMode === 'automated' ? outlineSelections : undefined}
             onOutlineSelectionsChange={executionMode === 'automated' ? setOutlineSelections : undefined}
             loadStatus={testCaseLoadStatus}
+            planRoutingIndex={jobPlanId != null ? draftPlanRoutingIndex : null}
           />
           {executionMode === 'automated' && selectedIds.length > 0 && (
-            <p className="text-xs text-[var(--muted-foreground)]">
+            <p className="text-xs text-[var(--muted-foreground)]" data-testid="test-run-form-selection-summary">
               {selectedIds.length} test case{selectedIds.length === 1 ? '' : 's'} · {executableScenarioCount} executable scenario{executableScenarioCount === 1 ? '' : 's'}
+              {routingSelectionSummary && (
+                <> · {routingSelectionSummary.willRun} will run · {routingSelectionSummary.notRouted} selected but not routed by this plan</>
+              )}
             </p>
           )}
         </div>

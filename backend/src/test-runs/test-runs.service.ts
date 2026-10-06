@@ -20,6 +20,7 @@ import { TestCase } from '../test-cases/test-case.entity';
 import { TestSuite } from '../test-suites/test-suite.entity';
 import { TestSuiteWorkflow } from '../test-suites/test-suite-workflow.entity';
 import { Project } from '../projects/project.entity';
+import { Tag } from '../tags/tag.entity';
 import { CreateTestRunDto } from './dto/create-test-run.dto';
 import { UpdateTestRunDto } from './dto/update-test-run.dto';
 import { UpdateTestRunItemDto } from './dto/update-test-run-item.dto';
@@ -39,7 +40,7 @@ import { TestRunConfiguredTestCase } from './test-run-configured-test-case.entit
 import { UpdateTestRunAutomationConfigurationDto } from './dto/update-test-run-automation-configuration.dto';
 import { expandScenarioOutline, parseStepsWithTables, extractRawContent } from '../common/gherkin.utils';
 import { XMLParser } from 'fast-xml-parser';
-import { ExecutionStatus, JobPlanDocument, TestRunAutomationConfiguration, TestRunExecutionTrigger, jobPlanAcceptsBranch } from '@testsaurus/shared';
+import { ExecutionStatus, ExecutionPlanSummary, JobPlanDocument, JOB_PLAN_TESTSAURUS_REFS_KEY, TestRunAutomationConfiguration, TestRunExecutionTrigger, applyCompiledRefsToDocument, buildExecutionPlanSummary, compileJobPlanRefsForJob, jobPlanAcceptsBranch, resolveJobPlanBranch, type PlanDispatchExecutableRef, type PlanDispatchOutlineSource } from '@testsaurus/shared';
 import { assertAllowedArtifactUpload, canonicalArtifactMimeType } from './artifact-file-types';
 import { buildTestRunItemBlueprint } from './test-run-item.factory';
 import {
@@ -52,6 +53,7 @@ import {
 } from './test-run-reference';
 import { TestRunNotificationService } from './test-run-notification.service';
 import { ProjectJobPlansService } from '../project-job-plans/project-job-plans.service';
+import { parseJobPlanYaml, serializeJobPlanDispatchYaml } from '../project-job-plans/job-plan.serializer';
 import {
   collectDuplicateTcRefIds,
   matchIngestResult,
@@ -312,7 +314,131 @@ export class TestRunsService {
     if (!execution) {
       throw new NotFoundException(`Execution #${targetId} not found for test run #${run.id}`);
     }
+    await this.attachExecutionPlan(execution, run.projectId);
     return execution;
+  }
+
+  private isDispatchJobPlanYaml(yaml: string): boolean {
+    return /NV_QA_TESTSAURUS_PLAN:\s*["']?1["']?/.test(yaml);
+  }
+
+  private buildExecutionPlanFromSnapshot(
+    yaml: string | null,
+    key: string | null,
+    branch: string | null,
+    storedDocument?: JobPlanDocument | null,
+    tagNameById?: Record<number, string>,
+  ): ExecutionPlanSummary | null {
+    if (!yaml?.trim() || !key?.trim() || !branch?.trim()) return null;
+    try {
+      const parsedYaml = parseJobPlanYaml(yaml, key);
+      const document = storedDocument ?? parsedYaml;
+      const compiledRefsByJobName: Record<string, string> = {};
+      const branchEntry = resolveJobPlanBranch(parsedYaml, branch);
+      if (branchEntry) {
+        for (const job of branchEntry.jobs) {
+          const refs = job.env.find((entry) => entry.key === JOB_PLAN_TESTSAURUS_REFS_KEY)?.value ?? null;
+          if (refs != null) compiledRefsByJobName[job.name.trim()] = refs;
+        }
+      }
+      return buildExecutionPlanSummary({
+        document,
+        planKey: key,
+        branch,
+        phased: this.isDispatchJobPlanYaml(yaml),
+        tagNameById,
+        compiledRefsByJobName,
+      });
+    } catch {
+      return null;
+    }
+  }
+
+  private async enrichExecutionPlan(
+    execution: TestRunExecution,
+    projectId: number,
+  ): Promise<ExecutionPlanSummary | null> {
+    if (!execution.jobPlanYaml?.trim() || !execution.jobPlanKey?.trim() || !execution.branch?.trim()) {
+      return null;
+    }
+
+    const storedDocument = execution.jobPlanKey?.trim()
+      ? await this.jobPlansService?.findDocumentByKey(projectId, execution.jobPlanKey)
+      : null;
+    const tags = await this.dataSource.getRepository(Tag).find({
+      where: { projectId },
+      select: ['id', 'name'],
+    });
+    const tagNameById = Object.fromEntries(tags.map((tag) => [tag.id, tag.name]));
+    return this.buildExecutionPlanFromSnapshot(
+      execution.jobPlanYaml,
+      execution.jobPlanKey,
+      execution.branch,
+      storedDocument ?? undefined,
+      tagNameById,
+    );
+  }
+
+  private async attachExecutionPlan(execution: TestRunExecution, projectId: number): Promise<void> {
+    execution.executionPlan = await this.enrichExecutionPlan(execution, projectId);
+  }
+
+  private snapshotTagIds(item: TestRunItem): number[] {
+    if (!Array.isArray(item.snapshotTags)) return [];
+    return (item.snapshotTags as { id?: unknown }[])
+      .map((tag) => Number(tag.id))
+      .filter((tagId) => Number.isInteger(tagId) && tagId > 0);
+  }
+
+  private buildPlanDispatchExecutables(items: TestRunItem[]): PlanDispatchExecutableRef[] {
+    const tagIdsByCase = new Map<number, number[]>();
+    for (const item of items) {
+      if (!tagIdsByCase.has(item.testCaseId)) {
+        tagIdsByCase.set(item.testCaseId, this.snapshotTagIds(item));
+      }
+    }
+    return items
+      .filter((item) =>
+        item.parentOutlineId != null || !/^\s*Scenario Outline\s*:/im.test(extractRawContent(item.snapshotSteps)),
+      )
+      .map((item) => ({
+        testCaseId: item.testCaseId,
+        tcRefId: item.tcRefId,
+        tagIds: tagIdsByCase.get(item.testCaseId) ?? [],
+      }));
+  }
+
+  private buildPlanDispatchOutlineSources(items: TestRunItem[]): PlanDispatchOutlineSource[] {
+    const sources: PlanDispatchOutlineSource[] = [];
+    for (const item of items) {
+      if (item.parentOutlineId != null) continue;
+      if (!/^\s*Scenario Outline\s*:/im.test(extractRawContent(item.snapshotSteps))) continue;
+      sources.push({
+        testCaseId: item.testCaseId,
+        rowCount: this.sourceOutlineRows(item).rows.length,
+      });
+    }
+    return sources;
+  }
+
+  private compileJobPlanDispatchYaml(
+    key: string,
+    document: JobPlanDocument,
+    branch: string,
+    items: TestRunItem[],
+  ): string {
+    const branchEntry = resolveJobPlanBranch(document, branch);
+    if (!branchEntry) return serializeJobPlanDispatchYaml(key, document);
+
+    const executables = this.buildPlanDispatchExecutables(items);
+    const outlineSources = this.buildPlanDispatchOutlineSources(items);
+    const refsByJobName: Record<string, string> = {};
+    for (const job of branchEntry.jobs) {
+      refsByJobName[job.name.trim()] = compileJobPlanRefsForJob(job.tagIds ?? [], executables, outlineSources);
+    }
+
+    const compiled = applyCompiledRefsToDocument(document, branchEntry.branchName, refsByJobName);
+    return serializeJobPlanDispatchYaml(key, compiled);
   }
 
   /**
@@ -1941,6 +2067,8 @@ export class TestRunsService {
   }
 
   async findExecution(runId: number, executionId: number): Promise<TestRunExecution> {
+    const run = await this.runRepo.findOne({ where: { id: runId }, select: ['id', 'projectId'] });
+    if (!run) throw new NotFoundException(`Test run #${runId} not found`);
     const execution = await this.executionRepo.findOne({
       where: { id: executionId, testRunId: runId },
     });
@@ -1949,6 +2077,7 @@ export class TestRunsService {
     }
     execution.items = await this.loadExecutionItems(execution.id);
     execution.summary = this.computeExecutionSummary(execution.items);
+    await this.attachExecutionPlan(execution, run.projectId);
     return execution;
   }
 
@@ -2069,7 +2198,11 @@ export class TestRunsService {
       const payload = await this.jobPlansService?.resolveDispatchPayload(run.projectId, automationConfig.jobPlanId);
       if (payload) {
         jobPlanKey = payload.key;
-        jobPlanYaml = payload.yaml;
+        if (execution && run.items.length) {
+          jobPlanYaml = this.compileJobPlanDispatchYaml(payload.key, payload.document, branch, run.items);
+        } else {
+          jobPlanYaml = payload.yaml;
+        }
       }
     }
 

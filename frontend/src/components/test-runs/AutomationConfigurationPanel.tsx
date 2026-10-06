@@ -9,7 +9,9 @@ import type {
   TestRunAutomationConfiguration,
   TestRunExecution,
 } from '@/types';
-import { jobPlanAcceptsBranch } from '@/types';
+import { jobPlanAcceptsBranch, buildPlanRoutingIndex, summarizePlanRoutingSelection } from '@/types';
+import { buildDraftExecutionPlan, buildTagNameById } from '@/lib/job-plan-preview';
+import { tagsApi } from '@/lib/api/tags';
 import { ApiError } from '@/lib/api/client';
 import { foldersApi } from '@/lib/api/folders';
 import { listAllByProject } from '@/lib/api/test-cases';
@@ -39,6 +41,7 @@ import {
 import Spinner from '@/components/ui/Spinner';
 import { Textarea } from '@/components/ui/textarea';
 import TestCaseSelectionExplorer from '@/components/test-cases/TestCaseSelectionExplorer';
+import ExecutionPlanPanel from '@/components/test-runs/ExecutionPlanPanel';
 
 interface Props {
   run: TestRun;
@@ -69,6 +72,7 @@ export default function AutomationConfigurationPanel({ run, selectedExecution, o
   const [conflict, setConflict] = useState(false);
   const [folders, setFolders] = useState<Folder[]>([]);
   const [testCases, setTestCases] = useState<TestCase[]>([]);
+  const [configuredPreviewCases, setConfiguredPreviewCases] = useState<TestCase[]>([]);
   const [branches, setBranches] = useState<string[]>([]);
   const [branchesLoading, setBranchesLoading] = useState(false);
   const [branchesError, setBranchesError] = useState<string | null>(null);
@@ -81,6 +85,7 @@ export default function AutomationConfigurationPanel({ run, selectedExecution, o
   const [commit, setCommit] = useState('');
   const [selectedTestCaseIds, setSelectedTestCaseIds] = useState<number[]>([]);
   const [outlineSelections, setOutlineSelections] = useState<Record<number, number[]>>({});
+  const [projectTags, setProjectTags] = useState<Array<{ id: number; name: string }>>([]);
   const [testCaseLoadStatus, setTestCaseLoadStatus] = useState({
     loaded: 0,
     total: 0,
@@ -106,6 +111,48 @@ export default function AutomationConfigurationPanel({ run, selectedExecution, o
   );
   const branchDiffers = Boolean(selectedExecution?.branch && configuration?.branch !== selectedExecution.branch);
   const commitDiffers = Boolean(configuration && (selectedExecution?.commit ?? null) !== configuration.commit);
+  const tagNameById = useMemo(() => buildTagNameById(projectTags), [projectTags]);
+  const configuredExecutionPlan = useMemo(() => {
+    if (!configuration?.jobPlanId) return null;
+    const plan = configuration.availableJobPlans.find((candidate) => candidate.id === configuration.jobPlanId);
+    if (!plan || !configuration.branch.trim()) return null;
+    return buildDraftExecutionPlan({
+      document: plan.document,
+      planKey: plan.key,
+      branch: configuration.branch,
+      testCases: configuredPreviewCases,
+      selectedTestCaseIds: configuration.testCaseIds,
+      outlineSelections: configuration.outlineSelections,
+      tagNameById,
+    });
+  }, [configuredPreviewCases, configuration, tagNameById]);
+  const draftExecutionPlan = useMemo(() => {
+    if (jobPlanId == null || !configuration) return null;
+    const plan = configuration.availableJobPlans.find((candidate) => candidate.id === jobPlanId);
+    if (!plan || !branch.trim()) return null;
+    return buildDraftExecutionPlan({
+      document: plan.document,
+      planKey: plan.key,
+      branch,
+      testCases,
+      selectedTestCaseIds,
+      outlineSelections,
+      tagNameById,
+    });
+  }, [branch, configuration, jobPlanId, outlineSelections, selectedTestCaseIds, tagNameById, testCases]);
+  const draftPlanRoutingIndex = useMemo(
+    () => buildPlanRoutingIndex(draftExecutionPlan),
+    [draftExecutionPlan],
+  );
+  const routingSelectionSummary = useMemo(() => {
+    if (!draftPlanRoutingIndex?.previewable) return null;
+    return summarizePlanRoutingSelection(
+      draftPlanRoutingIndex,
+      selectedTestCaseIds
+        .map((id) => testCases.find((candidate) => candidate.id === id))
+        .filter((candidate): candidate is TestCase => Boolean(candidate)),
+    );
+  }, [draftPlanRoutingIndex, selectedTestCaseIds, testCases]);
   const loadConfiguration = async () => {
     setLoading(true);
     try {
@@ -120,6 +167,32 @@ export default function AutomationConfigurationPanel({ run, selectedExecution, o
     loadConfiguration().catch(() => setError('Failed to load the next-execution configuration.'));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [run.id]);
+
+  useEffect(() => {
+    tagsApi.listByProject(run.projectId)
+      .then((response) => setProjectTags(response.data))
+      .catch(() => setProjectTags([]));
+  }, [run.projectId]);
+
+  useEffect(() => {
+    if (!configuration?.jobPlanId || !configuration.testCaseIds.length) {
+      setConfiguredPreviewCases([]);
+      return;
+    }
+    let cancelled = false;
+    listAllByProject(run.projectId, { isEmbedded: false })
+      .then((response) => {
+        if (cancelled) return;
+        const selected = new Set(configuration.testCaseIds);
+        setConfiguredPreviewCases(response.data.filter((testCase) => selected.has(testCase.id)));
+      })
+      .catch(() => {
+        if (!cancelled) setConfiguredPreviewCases([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [configuration?.jobPlanId, configuration?.testCaseIds, configuration?.version, run.projectId]);
 
   const resetDraft = (next: TestRunAutomationConfiguration) => {
     setName(next.name);
@@ -289,6 +362,11 @@ export default function AutomationConfigurationPanel({ run, selectedExecution, o
           <div><dt className="text-xs text-[var(--muted-foreground)]">Configured test cases</dt><dd className="text-[var(--foreground)]">{configuration.testCaseCount}</dd></div>
           <div><dt className="text-xs text-[var(--muted-foreground)]">Executable scenarios</dt><dd className="text-[var(--foreground)]">{configuration.executableScenarioCount ?? configuration.testCaseCount}</dd></div>
         </dl>
+        <ExecutionPlanPanel
+          variant="preview"
+          summary={configuredExecutionPlan}
+          planKey={configuration.jobPlanId != null ? configuration.availableJobPlans.find((plan) => plan.id === configuration.jobPlanId)?.key ?? null : null}
+        />
         {selectedExecution && (workflowDiffers || branchDiffers || commitDiffers || addedCount > 0 || removedCount > 0) && (
           <p className="rounded-[var(--rounded-md)] bg-[var(--canvas-soft)] px-3 py-2 text-xs text-[var(--muted-foreground)]">
             This configuration differs from Execution #{selectedExecution?.executionIndex ?? ''}:
@@ -377,7 +455,7 @@ export default function AutomationConfigurationPanel({ run, selectedExecution, o
                     </SelectContent>
                   </Select>
                   <FieldDescription>
-                    Optional. Only plans for this branch, or plans that include master, are listed. When set, Testsaurus sends this plan YAML on dispatch. Selected cases still filter the run; each job routes via its NV_QA_TAGS.
+                    Optional. Only plans for this branch, or plans that include master, are listed. When set, Testsaurus sends this plan YAML on dispatch. Selected cases still filter the run; each job routes by Testsaurus tag intersection.
                   </FieldDescription>
                 </Field>
                 <Field data-invalid={!branch.trim()}>
@@ -394,6 +472,11 @@ export default function AutomationConfigurationPanel({ run, selectedExecution, o
                 </Field>
               </div>
             </section>
+            <ExecutionPlanPanel
+              variant="preview"
+              summary={draftExecutionPlan}
+              planKey={jobPlanId != null ? configuration.availableJobPlans.find((plan) => plan.id === jobPlanId)?.key ?? null : null}
+            />
             <Field
               data-invalid={selectedTestCaseIds.length === 0}
               className="rounded-[var(--rounded-lg)] border border-[var(--hairline-strong)] bg-[var(--canvas-soft)] p-4"
@@ -454,7 +537,13 @@ export default function AutomationConfigurationPanel({ run, selectedExecution, o
                     loading: loadingOptions,
                     ...testCaseLoadStatus,
                   }}
+                  planRoutingIndex={jobPlanId != null ? draftPlanRoutingIndex : null}
                 />
+              )}
+              {routingSelectionSummary && (
+                <p className="text-xs text-[var(--muted-foreground)]" data-testid="plan-routing-selection-summary">
+                  {routingSelectionSummary.selected} selected · {routingSelectionSummary.willRun} will run · {routingSelectionSummary.notRouted} selected but not routed by this plan
+                </p>
               )}
               <FieldDescription>
                 Expand a Scenario Outline to include only the Examples rows needed. These changes affect the next dispatch only; existing executions are not changed.

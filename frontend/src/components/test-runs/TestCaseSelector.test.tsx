@@ -204,4 +204,42 @@ describe('TestCaseSelector', () => {
     expect((screen.getByTestId('testcase-selector-row-41-0') as HTMLInputElement).disabled).toBe(true);
     expect((screen.getByTestId('testcase-selector-row-41-1') as HTMLInputElement).disabled).toBe(true);
   });
+
+  it('shows route badges for previewable job plans', () => {
+    renderSelector({
+      embedded: true,
+      hideFilters: true,
+      folders: [{ id: 1, name: 'Auth', parentId: null }],
+      testCases: [{ id: 51, refId: 'POC-1', title: 'Order create', folderId: 1, tags: [{ id: 10, name: 'smoke', color: 'red' }] }],
+      planRoutingIndex: {
+        previewable: true,
+        branchName: 'master',
+        requestedBranch: 'master',
+        routesByTagId: {
+          10: [{ phase: 'P0', name: 'Smoke' }],
+        },
+      },
+    });
+
+    expect(screen.getByTestId('plan-route-badge-51-P0')).toBeTruthy();
+    expect(screen.getByText('P0 · Smoke')).toBeTruthy();
+  });
+
+  it('shows unmatched label when a case shares no job tags', () => {
+    renderSelector({
+      embedded: true,
+      hideFilters: true,
+      planRoutingIndex: {
+        previewable: true,
+        branchName: 'master',
+        requestedBranch: 'master',
+        routesByTagId: {
+          10: [{ phase: 'P0', name: 'Smoke' }],
+        },
+      },
+    });
+
+    expect(screen.getByTestId('plan-route-unmatched-11')).toBeTruthy();
+    expect(screen.getByTestId('plan-route-unmatched-12')).toBeTruthy();
+  });
 });

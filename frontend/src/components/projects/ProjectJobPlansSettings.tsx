@@ -20,18 +20,25 @@ import {
   SelectValue,
 } from '@/components/ui/Select';
 import { projectJobPlansApi } from '@/lib/api/project-job-plans';
+import { tagsApi } from '@/lib/api/tags';
+import TagSelector from '@/components/ui/TagSelector';
+import { TAG_COLORS } from '@/lib/tag-colors';
 import type {
+  JobPlanAutomationMode,
   JobPlanBranch,
   JobPlanDocument,
   JobPlanEnvEntry,
   JobPlanJob,
   ProjectJobPlan,
+  Tag,
 } from '@/types';
 import {
   JOB_PLAN_AUTOMATION_MODES,
   JOB_PLAN_JOB_ENV_SUGGESTIONS,
   JOB_PLAN_PHASES,
+  orderedPhasesFromJobs,
   JOB_PLAN_PLAN_ENV_SUGGESTIONS,
+  JOB_PLAN_LEGACY_TAGS_KEY,
   JOB_PLAN_TESTSAURUS_PLAN_KEY,
   sanitizeJobPlanDocument,
 } from '@/types';
@@ -52,7 +59,7 @@ const FIELD_LABEL_CLASS = 'text-sm font-semibold text-[var(--ink)]';
 
 const PROJECT_ID_KEY = 'NV_QA_PROJECT_ID';
 const AUTOMATION_MODE_KEY = 'NV_QA_AUTOMATION_MODE';
-const TAGS_KEY = 'NV_QA_TAGS';
+const JOB_HIDDEN_ENV_KEYS = [AUTOMATION_MODE_KEY, JOB_PLAN_LEGACY_TAGS_KEY] as const;
 
 const PLAN_MANAGED_KEYS = [PROJECT_ID_KEY, AUTOMATION_MODE_KEY, JOB_PLAN_TESTSAURUS_PLAN_KEY] as const;
 const PLAN_ENV_SUGGESTIONS = JOB_PLAN_PLAN_ENV_SUGGESTIONS.filter(
@@ -111,7 +118,6 @@ function applyVisibleEnv(
 function defaultJobEnv(): JobPlanEnvEntry[] {
   return [
     { key: 'NV_SYSTEM_ID', value: 'sg' },
-    { key: TAGS_KEY, value: '' },
   ];
 }
 
@@ -119,6 +125,7 @@ function newJob(phase: string): JobPlanJob {
   return {
     name: 'New job',
     phase,
+    tagIds: [],
     env: defaultJobEnv(),
   };
 }
@@ -456,7 +463,10 @@ function JobEditor({
   canMoveEarlier,
   canMoveLater,
   jobEnvSuggestions,
+  projectTags,
+  onCreateTag,
   nameError,
+  tagsError,
   envRowIssues = [],
 }: {
   job: JobPlanJob;
@@ -467,14 +477,22 @@ function JobEditor({
   canMoveEarlier: boolean;
   canMoveLater: boolean;
   jobEnvSuggestions: readonly string[];
+  projectTags: Tag[];
+  onCreateTag: (name: string) => Promise<Tag>;
   nameError?: string;
+  tagsError?: string;
   envRowIssues?: EnvIssue[];
 }) {
   const nameId = useId();
   const phaseId = useId();
   const queueId = useId();
-  const visibleJobEnv = visibleEnv(job.env, [AUTOMATION_MODE_KEY]);
-  const tagsPreview = readEnv(job.env, TAGS_KEY).trim() || 'No NV_QA_TAGS';
+  const visibleJobEnv = visibleEnv(job.env, JOB_HIDDEN_ENV_KEYS);
+  const selectedTagNames = (job.tagIds ?? [])
+    .map((tagId) => projectTags.find((tag) => tag.id === tagId)?.name)
+    .filter((name): name is string => Boolean(name));
+  const tagsPreview = selectedTagNames.length
+    ? selectedTagNames.join(', ')
+    : 'No routing tags';
   return (
     <div className="rounded-[var(--rounded-md)] border border-[var(--hairline-soft)] bg-[var(--canvas-soft)] p-4">
       <div className="mb-3 flex flex-col gap-3">
@@ -517,6 +535,23 @@ function JobEditor({
             />
           </div>
         </div>
+        <div className="mb-3 flex flex-col gap-1">
+          <span className={FIELD_LABEL_CLASS}>Routing tags</span>
+          <TagSelector
+            allTags={projectTags}
+            selectedIds={job.tagIds ?? []}
+            onSelect={(tagId) => onChange({
+              ...job,
+              tagIds: [...new Set([...(job.tagIds ?? []), tagId])],
+            })}
+            onDeselect={(tagId) => onChange({
+              ...job,
+              tagIds: (job.tagIds ?? []).filter((candidate) => candidate !== tagId),
+            })}
+            onCreate={onCreateTag}
+          />
+          {tagsError && <p role="alert" className={INLINE_ERROR_CLASS}>{tagsError}</p>}
+        </div>
         <div className="flex flex-wrap gap-2">
           <Button type="button" variant="outline" size="sm" disabled={!canMoveEarlier} onClick={onMoveEarlier}>
             Move earlier
@@ -545,7 +580,7 @@ function JobEditor({
             entries={visibleJobEnv}
             onChange={(env) => onChange({
               ...job,
-              env: applyVisibleEnv(job.env, env, [AUTOMATION_MODE_KEY]),
+              env: applyVisibleEnv(job.env, env, JOB_HIDDEN_ENV_KEYS),
             })}
             suggestions={jobEnvSuggestions}
             issues={envRowIssues}
@@ -558,10 +593,7 @@ function JobEditor({
 }
 
 function orderedPhases(branch: JobPlanBranch): string[] {
-  const present = new Set(branch.jobs.map((job) => job.phase || 'P2'));
-  const known = JOB_PLAN_PHASES.filter((phase) => present.has(phase));
-  const extra = [...present].filter((phase) => !JOB_PLAN_PHASES.includes(phase as typeof JOB_PLAN_PHASES[number]));
-  return [...known, ...extra];
+  return orderedPhasesFromJobs(branch.jobs);
 }
 
 function swapPhase(branch: JobPlanBranch, phase: string, direction: -1 | 1): JobPlanBranch {
@@ -598,6 +630,8 @@ function BranchEditor({
   onChange,
   onRemove,
   jobEnvSuggestions,
+  projectTags,
+  onCreateTag,
   nameError,
   jobIssues = [],
 }: {
@@ -605,8 +639,10 @@ function BranchEditor({
   onChange: (next: JobPlanBranch) => void;
   onRemove: () => void;
   jobEnvSuggestions: readonly string[];
+  projectTags: Tag[];
+  onCreateTag: (name: string) => Promise<Tag>;
   nameError?: string;
-  jobIssues?: { name?: string; env: EnvIssue[] }[];
+  jobIssues?: { name?: string; tags?: string; env: EnvIssue[] }[];
 }) {
   const branchId = useId();
   const branchModeId = useId();
@@ -648,7 +684,7 @@ function BranchEditor({
               automationMode: value as typeof JOB_PLAN_AUTOMATION_MODES[number],
               jobs: branch.jobs.map((job) => ({
                 ...job,
-                env: removeEnv(job.env, AUTOMATION_MODE_KEY),
+                env: removeEnv(removeEnv(job.env, AUTOMATION_MODE_KEY), JOB_PLAN_LEGACY_TAGS_KEY),
               })),
             })}
           >
@@ -720,7 +756,10 @@ function BranchEditor({
                     key={`${phase}-${queue}-${job.name}-${jobIndex}`}
                     job={job}
                     jobEnvSuggestions={jobEnvSuggestions}
+                    projectTags={projectTags}
+                    onCreateTag={onCreateTag}
                     nameError={jobIssues[jobIndex]?.name}
+                    tagsError={jobIssues[jobIndex]?.tags}
                     envRowIssues={jobIssues[jobIndex]?.env}
                     canMoveEarlier={phasePosition > 0}
                     canMoveLater={phasePosition >= 0 && phasePosition < phaseIndexes.length - 1}
@@ -758,8 +797,8 @@ function documentProblems(document: JobPlanDocument): string | null {
     if (!branch.branchName.trim()) return 'Each branch needs a name.';
     if (!branch.jobs.length) return `Branch ${branch.branchName || 'unnamed'} needs a job.`;
     for (const job of branch.jobs) {
-      if (!readEnv(job.env, TAGS_KEY).trim()) {
-        return `Job ${job.name || 'unnamed'} needs NV_QA_TAGS.`;
+      if (!(job.tagIds ?? []).length) {
+        return `Job ${job.name || 'unnamed'} needs at least one routing tag.`;
       }
     }
   }
@@ -772,6 +811,7 @@ type PendingLeave =
 
 export default function ProjectJobPlansSettings({ projectId }: { projectId: number }) {
   const [loading, setLoading] = useState(true);
+  const [projectTags, setProjectTags] = useState<Tag[]>([]);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
@@ -790,13 +830,24 @@ export default function ProjectJobPlansSettings({ projectId }: { projectId: numb
   const [pendingLeave, setPendingLeave] = useState<PendingLeave | null>(null);
   const baselineRef = useRef('');
   const planCodeRef = useRef<HTMLInputElement>(null);
+  const errorBannerRef = useRef<HTMLDivElement>(null);
 
   const selectedPlan = plans.find((plan) => plan.id === selectedId) ?? null;
   const dirty = draftDocument != null && draftSnapshot(draftKey, draftDocument) !== baselineRef.current;
 
+  const handleCreateTag = async (name: string) => {
+    const color = TAG_COLORS[projectTags.length % TAG_COLORS.length];
+    const response = await tagsApi.create(projectId, { name, color });
+    setProjectTags((current) => [...current, response.data]);
+    return response.data;
+  };
+
   const reportError = (message: string) => {
     setSuccess(null);
     setError(message);
+    requestAnimationFrame(() => {
+      errorBannerRef.current?.scrollIntoView({ block: 'nearest' });
+    });
   };
 
   const reportSuccess = (message: string) => {
@@ -819,12 +870,13 @@ export default function ProjectJobPlansSettings({ projectId }: { projectId: numb
 
   const buildDocumentForSave = (key: string, document: JobPlanDocument): JobPlanDocument => {
     const testsaurusProjectId = String(projectId);
-    const branches = document.branches.map((branch) => ({
+    const branches: JobPlanBranch[] = document.branches.map((branch) => ({
       ...branch,
-      automationMode: branch.automationMode ?? (readEnv(document.env, AUTOMATION_MODE_KEY) || 'api'),
+      automationMode: (branch.automationMode ?? (readEnv(document.env, AUTOMATION_MODE_KEY) || 'api')) as JobPlanAutomationMode,
       jobs: branch.jobs.map((job) => ({
         ...job,
-        env: removeEnv(job.env, AUTOMATION_MODE_KEY),
+        tagIds: [...(job.tagIds ?? [])],
+        env: removeEnv(removeEnv(job.env, AUTOMATION_MODE_KEY), JOB_PLAN_LEGACY_TAGS_KEY),
       })),
     }));
     const branchMode = branches.length === 1 ? (branches[0].automationMode ?? 'api') : readEnv(document.env, AUTOMATION_MODE_KEY) || 'api';
@@ -858,6 +910,18 @@ export default function ProjectJobPlansSettings({ projectId }: { projectId: numb
       setLoading(false);
     }
   };
+
+  useEffect(() => {
+    let cancelled = false;
+    tagsApi.listByProject(projectId).then((response) => {
+      if (!cancelled) setProjectTags(response.data);
+    }).catch(() => {
+      if (!cancelled) setProjectTags([]);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [projectId]);
 
   useEffect(() => {
     loadPlans().catch(() => undefined);
@@ -951,7 +1015,7 @@ export default function ProjectJobPlansSettings({ projectId }: { projectId: numb
     const branchInvalid = document.branches.some((branch) =>
       !branch.branchName.trim()
       || !branch.automationMode
-      || branch.jobs.some((job) => !job.name.trim() || hasEnvIssues(envIssues(visibleEnv(job.env, [AUTOMATION_MODE_KEY])))),
+      || branch.jobs.some((job) => !job.name.trim() || hasEnvIssues(envIssues(visibleEnv(job.env, JOB_HIDDEN_ENV_KEYS)))),
     );
     if (planEnvInvalid || branchInvalid) {
       setCheckFields(true);
@@ -1077,7 +1141,7 @@ export default function ProjectJobPlansSettings({ projectId }: { projectId: numb
         <div>
           <h1 className="text-[var(--title-md)] font-semibold text-[var(--ink)]">Job plans</h1>
           <p className="mt-1 max-w-3xl text-sm text-[var(--muted-foreground)]">
-            A job plan is the YAML the runner reads. Set NV_QA_TAGS per job for routing; test run case selection defines build scope. GitHub secrets stay in the workflow.
+            A job plan is the YAML the runner reads. Pick Testsaurus tags on each job for routing; test run case selection defines build scope. GitHub secrets stay in the workflow.
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
@@ -1087,7 +1151,7 @@ export default function ProjectJobPlansSettings({ projectId }: { projectId: numb
       </div>
 
       {error && (
-        <div role="alert" className="rounded-[var(--rounded-md)] border border-[var(--destructive)]/30 bg-[var(--destructive)]/10 px-4 py-3 text-sm text-[var(--destructive)]">
+        <div ref={errorBannerRef} role="alert" className="rounded-[var(--rounded-md)] border border-[var(--destructive)]/30 bg-[var(--destructive)]/10 px-4 py-3 text-sm text-[var(--destructive)]">
           {error}
         </div>
       )}
@@ -1202,7 +1266,7 @@ export default function ProjectJobPlansSettings({ projectId }: { projectId: numb
               </section>
 
               <p className="text-xs text-[var(--muted-foreground)]">
-                Set NV_QA_TAGS on each job (legacy BDD tags or ref ids). Test run case selection defines which cases this build runs; the runner intersects both.
+                Pick Testsaurus tags on each job. Test run case selection defines which cases this build runs; dispatch compiles matching refs per job.
               </p>
 
               <div className="flex flex-col gap-4">
@@ -1211,10 +1275,13 @@ export default function ProjectJobPlansSettings({ projectId }: { projectId: numb
                     key={`${branch.branchName}-${index}`}
                     branch={branch}
                     jobEnvSuggestions={JOB_PLAN_JOB_ENV_SUGGESTIONS}
+                    projectTags={projectTags}
+                    onCreateTag={handleCreateTag}
                     nameError={checkFields && !branch.branchName.trim() ? 'Branch name is required.' : undefined}
                     jobIssues={checkFields ? branch.jobs.map((job) => ({
                       name: job.name.trim() ? undefined : 'Job name is required.',
-                      env: envIssues(visibleEnv(job.env, [AUTOMATION_MODE_KEY])),
+                      tags: (job.tagIds ?? []).length ? undefined : 'Pick at least one routing tag.',
+                      env: envIssues(visibleEnv(job.env, JOB_HIDDEN_ENV_KEYS)),
                     })) : []}
                     onChange={(next) => setDraftDocument({
                       ...draftDocument,
@@ -1279,7 +1346,7 @@ export default function ProjectJobPlansSettings({ projectId }: { projectId: numb
           <DialogHeader>
             <DialogTitle>Import job plan YAML</DialogTitle>
             <DialogDescription>
-              Paste a job plan with id and name. Saving rewrites id to this Testsaurus project. Files that use project_id are rejected.
+              Paste a job plan with id and name. Legacy NV_QA_TAGS rows are ignored on import — pick routing tags in the editor, then save.
             </DialogDescription>
           </DialogHeader>
           {importError && (

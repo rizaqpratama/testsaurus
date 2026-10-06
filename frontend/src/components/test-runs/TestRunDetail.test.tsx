@@ -106,6 +106,8 @@ beforeEach(() => {
       testSuiteWorkflowId: 3,
       workflow: { id: 3, name: 'E2E', githubRepoName: 'automation', workflowFile: '.github/workflows/e2e.yml' },
       availableWorkflows: [],
+      availableJobPlans: [],
+      jobPlanId: null,
       branch: 'main',
       commit: null,
       testCaseIds: [301],
@@ -351,6 +353,34 @@ describe('TestRunDetail automated result locking', () => {
     expect(await screen.findByTestId('automation-configuration-panel')).toBeTruthy();
     expect(screen.getByText('Regression')).toBeTruthy();
     expect(screen.getByText('E2E')).toBeTruthy();
+  });
+
+  it('shows execution plan snapshot on the results tab', () => {
+    const run = {
+      ...makeRun(),
+      executionMode: 'automated',
+      testSuiteWorkflowId: 3,
+      currentExecution: makeExecution({
+        executionIndex: 2,
+        jobPlanKey: 'TESTSAURUS-PLAN-POC',
+        executionPlan: {
+          planKey: 'TESTSAURUS-PLAN-POC',
+          branchName: 'main',
+          requestedBranch: 'main',
+          phased: true,
+          phases: [
+            { phase: 'P0', jobs: [{ name: 'P0 smoke', phase: 'P0', tags: 'POC-1', automationMode: 'api' }] },
+            { phase: 'P2', jobs: [{ name: 'P2 follow-up', phase: 'P2', tags: 'POC-3', automationMode: 'api' }] },
+          ],
+        },
+      }),
+    } as any;
+
+    render(<TestRunDetail run={run} />);
+
+    expect(screen.getByTestId('execution-plan-panel')).toBeTruthy();
+    expect(screen.getByText('Execution plan — Build #2')).toBeTruthy();
+    expect(screen.getByTestId('execution-plan-phase-P0')).toBeTruthy();
   });
 
   it('disables the per-step pass/fail/skip buttons on an automated run', () => {

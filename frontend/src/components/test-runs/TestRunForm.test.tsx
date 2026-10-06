@@ -2,11 +2,12 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, waitFor, cleanup } from '@testing-library/react';
 import TestRunForm from './TestRunForm';
 
-const { mockPush, mockCreate, mockListWorkflows, mockListBranches } = vi.hoisted(() => ({
+const { mockPush, mockCreate, mockListWorkflows, mockListBranches, mockListJobPlans } = vi.hoisted(() => ({
   mockPush: vi.fn(),
   mockCreate: vi.fn(),
   mockListWorkflows: vi.fn(),
   mockListBranches: vi.fn(),
+  mockListJobPlans: vi.fn(),
 }));
 
 vi.mock('next/navigation', () => ({
@@ -27,9 +28,17 @@ vi.mock('@/lib/api/github', () => ({
   githubApi: { listBranches: mockListBranches },
 }));
 
+vi.mock('@/lib/api/project-job-plans', () => ({
+  projectJobPlansApi: { list: mockListJobPlans },
+}));
+
+let selectOnValueChange: ((value: string) => void) | undefined;
 vi.mock('@/components/test-cases/TestCaseSelectionExplorer', () => ({
-  default: ({ onChange, onOutlineSelectionsChange }: any) => (
+  default: ({ onChange, onOutlineSelectionsChange, planRoutingIndex }: any) => (
     <div>
+      <span data-testid="mock-plan-routing-state">
+        {planRoutingIndex == null ? 'none' : planRoutingIndex.previewable ? 'previewable' : 'opaque'}
+      </span>
       <button type="button" data-testid="selector-add" onClick={() => onChange([101, 102])}>select test cases</button>
       {onOutlineSelectionsChange && (
         <button type="button" data-testid="selector-outline" onClick={() => {
@@ -42,11 +51,16 @@ vi.mock('@/components/test-cases/TestCaseSelectionExplorer', () => ({
 }));
 
 vi.mock('@/components/ui/Select', () => ({
-  Select: ({ value, onValueChange, children }: any) => <div data-value={value}>{children}</div>,
+  Select: ({ value, onValueChange, children }: any) => {
+    selectOnValueChange = onValueChange;
+    return <div data-value={value}>{children}</div>;
+  },
   SelectTrigger: ({ children }: any) => <div>{children}</div>,
   SelectValue: ({ placeholder }: any) => <span>{placeholder}</span>,
   SelectContent: ({ children }: any) => <div>{children}</div>,
-  SelectItem: ({ value, children }: any) => <button type="button" onClick={() => {}} data-value={value}>{children}</button>,
+  SelectItem: ({ value, children }: any) => (
+    <button type="button" data-value={value} onClick={() => selectOnValueChange?.(value)}>{children}</button>
+  ),
 }));
 
 beforeEach(() => {
@@ -68,6 +82,44 @@ beforeEach(() => {
       { name: 'feature/login', commitSha: 'def', protected: false },
     ],
   });
+  mockListJobPlans.mockResolvedValue({
+    data: [{
+      id: 11,
+      projectId: 5,
+      key: 'TESTSAURUS-PLAN-POC',
+      document: {
+        id: '5',
+        name: 'TESTSAURUS-PLAN-POC',
+        env: [],
+        branches: [{
+          branchName: 'develop',
+          automationMode: 'api',
+          jobs: [
+            { name: 'P0 smoke', phase: 'P0', tagIds: [1], env: [] },
+            { name: 'P2 follow-up', phase: 'P2', tagIds: [2], env: [] },
+          ],
+        }],
+      },
+      createdAt: '2026-09-23T00:00:00.000Z',
+      updatedAt: '2026-09-23T00:00:00.000Z',
+    }, {
+      id: 12,
+      projectId: 5,
+      key: 'DEMO-QAX',
+      document: {
+        id: '5',
+        name: 'DEMO-QAX',
+        env: [],
+        branches: [{
+          branchName: 'develop',
+          automationMode: 'api',
+          jobs: [{ name: 'Legacy API', phase: 'P2', tagIds: [], env: [] }],
+        }],
+      },
+      createdAt: '2026-09-23T00:00:00.000Z',
+      updatedAt: '2026-09-23T00:00:00.000Z',
+    }],
+  });
 });
 
 afterEach(cleanup);
@@ -75,7 +127,10 @@ afterEach(cleanup);
 const baseProps = {
   projectId: 5,
   folders: [{ id: 1, name: 'Auth', testSuiteId: 10 }],
-  testCases: [{ id: 101, title: 'Login', folderId: 1 }, { id: 102, title: 'Logout', folderId: 1 }],
+  testCases: [
+    { id: 101, refId: 'POC-1', title: 'Login', folderId: 1, tags: [{ id: 1, name: 'smoke', color: 'red' }] },
+    { id: 102, refId: 'POC-2', title: 'Logout', folderId: 1, tags: [{ id: 2, name: 'follow-up', color: 'blue' }] },
+  ],
   testSuites: [{ id: 10, name: 'Suite A', isDefault: true }],
   executionMode: 'manual',
 } as any;
@@ -167,6 +222,41 @@ describe('TestRunForm', () => {
       testCaseIds: [101],
       outlineSelections: [{ testCaseId: 101, rowIndexes: [0, 2] }],
     })));
+  });
+
+  it('shows execution plan preview when a job plan is selected', async () => {
+    render(<TestRunForm {...baseProps} executionMode="automated" />);
+    fireEvent.change(screen.getByTestId('test-run-form-name'), { target: { value: 'Plan Run' } });
+    await waitFor(() => expect(mockListJobPlans).toHaveBeenCalledWith(5));
+    await waitFor(() => expect(screen.getByText('TESTSAURUS-PLAN-POC')).toBeTruthy());
+
+    fireEvent.click(screen.getByText('TESTSAURUS-PLAN-POC'));
+
+    expect(await screen.findByTestId('execution-plan-panel')).toBeTruthy();
+    expect(screen.getByTestId('execution-plan-phase-P0')).toBeTruthy();
+    expect(screen.getByText('Tags: smoke')).toBeTruthy();
+  });
+
+  it('passes previewable routing to case selection for tagged job plans', async () => {
+    render(<TestRunForm {...baseProps} executionMode="automated" />);
+    fireEvent.change(screen.getByTestId('test-run-form-name'), { target: { value: 'Plan Run' } });
+    await waitFor(() => expect(screen.getByText('TESTSAURUS-PLAN-POC')).toBeTruthy());
+    fireEvent.click(screen.getByText('TESTSAURUS-PLAN-POC'));
+    await waitFor(() => expect((screen.getByTestId('test-run-form-next') as HTMLButtonElement).disabled).toBe(false));
+    fireEvent.click(screen.getByTestId('test-run-form-next'));
+
+    expect((await screen.findByTestId('mock-plan-routing-state')).textContent).toBe('previewable');
+  });
+
+  it('passes opaque routing to case selection for jobs without routing tags', async () => {
+    render(<TestRunForm {...baseProps} executionMode="automated" />);
+    fireEvent.change(screen.getByTestId('test-run-form-name'), { target: { value: 'Legacy Plan Run' } });
+    await waitFor(() => expect(screen.getByText('DEMO-QAX')).toBeTruthy());
+    fireEvent.click(screen.getByText('DEMO-QAX'));
+    await waitFor(() => expect((screen.getByTestId('test-run-form-next') as HTMLButtonElement).disabled).toBe(false));
+    fireEvent.click(screen.getByTestId('test-run-form-next'));
+
+    expect((await screen.findByTestId('mock-plan-routing-state')).textContent).toBe('opaque');
   });
 
   it('explains why submit is blocked when the suite has no github workflow', async () => {

@@ -6,11 +6,13 @@ import {
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import {
+  JOB_PLAN_LEGACY_TAGS_KEY,
   JOB_PLAN_TESTSAURUS_PLAN_KEY,
   sanitizeJobPlanDocument,
   type JobPlanDocument,
   type ProjectJobPlan as ProjectJobPlanDto,
 } from '@testsaurus/shared';
+import { Tag } from '../tags/tag.entity';
 import { ProjectJobPlan } from './project-job-plan.entity';
 import {
   CreateProjectJobPlanDto,
@@ -29,6 +31,8 @@ export class ProjectJobPlansService {
   constructor(
     @InjectRepository(ProjectJobPlan)
     private readonly repo: Repository<ProjectJobPlan>,
+    @InjectRepository(Tag)
+    private readonly tagRepo: Repository<Tag>,
   ) {}
 
   async findAll(projectId: number): Promise<ProjectJobPlanDto[]> {
@@ -53,7 +57,7 @@ export class ProjectJobPlansService {
 
   async create(projectId: number, dto: CreateProjectJobPlanDto): Promise<ProjectJobPlanDto> {
     const key = dto.key.trim();
-    const document = this.prepareDocument(projectId, key, dto.document);
+    const document = await this.validatePreparedDocument(projectId, key, dto.document);
     await this.assertKeyAvailable(projectId, key);
     const saved = await this.repo.save(this.repo.create({ projectId, key, document }));
     return this.toDto(saved);
@@ -62,7 +66,7 @@ export class ProjectJobPlansService {
   async update(projectId: number, id: number, dto: UpdateProjectJobPlanDto): Promise<ProjectJobPlanDto> {
     const row = await this.findEntity(projectId, id);
     const nextKey = dto.key?.trim() ?? row.key;
-    const nextDocument = this.prepareDocument(projectId, nextKey, dto.document ?? row.document);
+    const nextDocument = await this.validatePreparedDocument(projectId, nextKey, dto.document ?? row.document);
     if (nextKey !== row.key) {
       await this.assertKeyAvailable(projectId, nextKey, id);
     }
@@ -79,7 +83,9 @@ export class ProjectJobPlansService {
   async import(projectId: number, dto: ImportProjectJobPlanDto): Promise<ProjectJobPlanDto> {
     const parsed = importJobPlanYaml(dto.yaml, dto.key?.trim());
     await this.assertKeyAvailable(projectId, parsed.key);
-    const document = this.prepareDocument(projectId, parsed.key, parsed.document);
+    const document = await this.validatePreparedDocument(projectId, parsed.key, parsed.document, {
+      requireJobTags: false,
+    });
     const saved = await this.repo.save(this.repo.create({
       projectId,
       key: parsed.key,
@@ -96,19 +102,47 @@ export class ProjectJobPlansService {
   async resolveDispatchPayload(
     projectId: number,
     jobPlanId: number | null | undefined,
-  ): Promise<{ key: string; yaml: string } | null> {
+  ): Promise<{ key: string; yaml: string; document: JobPlanDocument } | null> {
     if (!jobPlanId) return null;
     const row = await this.findEntity(projectId, jobPlanId);
+    const document = normalizeJobPlanAutomation(sanitizeJobPlanDocument(row.document));
     return {
       key: row.key,
-      yaml: serializeJobPlanYaml(row.key, row.document),
+      yaml: serializeJobPlanYaml(row.key, document),
+      document,
     };
   }
 
-  private prepareDocument(projectId: number, key: string, document: JobPlanDocument): JobPlanDocument {
-    const shaped = this.normalizeDocument(key, { ...document, id: String(projectId) });
-    validateJobPlanDocument(key, shaped);
+  async findDocumentByKey(projectId: number, key: string): Promise<JobPlanDocument | null> {
+    const normalizedKey = key.trim();
+    if (!normalizedKey) return null;
+    const row = await this.repo.findOne({ where: { projectId, key: normalizedKey } });
+    if (!row) return null;
+    return normalizeJobPlanAutomation(sanitizeJobPlanDocument(row.document));
+  }
+
+  private async projectTagIds(projectId: number): Promise<Set<number>> {
+    const tags = await this.tagRepo.find({ where: { projectId }, select: ['id'] });
+    return new Set(tags.map((tag) => tag.id));
+  }
+
+  private async validatePreparedDocument(
+    projectId: number,
+    key: string,
+    document: JobPlanDocument,
+    options: { requireJobTags?: boolean } = {},
+  ): Promise<JobPlanDocument> {
+    const shaped = this.prepareDocument(projectId, key, document);
+    const projectTagIds = await this.projectTagIds(projectId);
+    validateJobPlanDocument(key, shaped, {
+      projectTagIds,
+      requireJobTags: options.requireJobTags !== false,
+    });
     return shaped;
+  }
+
+  private prepareDocument(projectId: number, key: string, document: JobPlanDocument): JobPlanDocument {
+    return this.normalizeDocument(key, { ...document, id: String(projectId) });
   }
 
   private normalizeDocument(key: string, document: JobPlanDocument): JobPlanDocument {
@@ -131,10 +165,12 @@ export class ProjectJobPlansService {
           return {
             name: job.name.trim(),
             phase: job.phase.trim() || 'P2',
+            tagIds: [...(job.tagIds ?? [])],
             ...(queue ? { queue } : {}),
             env: job.env
               .map((entry) => ({ key: entry.key.trim(), value: entry.value ?? '' }))
-              .filter((entry) => entry.key !== JOB_PLAN_TESTSAURUS_PLAN_KEY),
+              .filter((entry) => entry.key !== JOB_PLAN_TESTSAURUS_PLAN_KEY
+                && entry.key !== JOB_PLAN_LEGACY_TAGS_KEY),
           };
         }),
       })),

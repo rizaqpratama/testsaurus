@@ -1,8 +1,10 @@
+import { ApiProperty } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
 import {
   ArrayMinSize,
   IsArray,
   IsIn,
+  IsInt,
   IsNotEmpty,
   IsOptional,
   IsString,
@@ -31,6 +33,13 @@ export class JobPlanJobDto {
   @IsOptional()
   @IsString()
   queue?: string;
+
+  @ApiProperty({ type: [Number], example: [1, 2] })
+  @IsArray()
+  @ArrayMinSize(1)
+  @IsInt({ each: true })
+  @Type(() => Number)
+  tagIds: number[];
 
   @IsArray()
   @ValidateNested({ each: true })

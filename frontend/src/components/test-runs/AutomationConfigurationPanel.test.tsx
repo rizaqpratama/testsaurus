@@ -22,7 +22,7 @@ vi.mock('@/lib/api/test-runs', () => ({
 vi.mock('@/lib/api/folders', () => ({ foldersApi: { getTree: mockGetTree } }));
 vi.mock('@/lib/api/test-cases', () => ({ listAllByProject: mockListTestCases }));
 vi.mock('@/components/ui/Dialog', () => ({
-  Dialog: ({ children }: any) => <>{children}</>,
+  Dialog: ({ open, children }: any) => (open ? <>{children}</> : null),
   DialogContent: ({ children }: any) => <div>{children}</div>,
   DialogDescription: ({ children }: any) => <p>{children}</p>,
   DialogFooter: ({ children }: any) => <div>{children}</div>,
@@ -134,5 +134,48 @@ describe('AutomationConfigurationPanel', () => {
     await waitFor(() => expect(mockUpdateConfiguration).toHaveBeenCalledWith(5, expect.objectContaining({
       outlineSelections: [{ testCaseId: 12, rowIndexes: [1] }],
     })));
+  });
+
+  it('shows execution plan preview when a job plan is configured', async () => {
+    mockGetConfiguration.mockResolvedValueOnce({
+      data: {
+        ...configuration,
+        jobPlanId: 1,
+        availableJobPlans: [{
+          id: 1,
+          projectId: 1,
+          key: 'TESTSAURUS-PLAN-POC',
+          document: {
+            id: '5',
+            name: 'TESTSAURUS-PLAN-POC',
+            env: [],
+            branches: [{
+              branchName: 'main',
+              automationMode: 'api',
+              jobs: [
+                { name: 'P0 smoke', phase: 'P0', tagIds: [1], env: [] },
+                { name: 'P2 follow-up', phase: 'P2', tagIds: [2], env: [] },
+              ],
+            }],
+          },
+          createdAt: '2026-09-23T00:00:00.000Z',
+          updatedAt: '2026-09-23T00:00:00.000Z',
+        }],
+      },
+    });
+
+    render(
+      <AutomationConfigurationPanel
+        run={{ id: 5, projectId: 9, items: [] } as any}
+        selectedExecution={{ id: 50, status: 'completed', startedAt: '2026-09-22T00:00:00Z', githubRunId: '123' } as any}
+        onSaved={mockOnSaved}
+        onSuccess={vi.fn()}
+      />,
+    );
+
+    expect(await screen.findByTestId('execution-plan-panel')).toBeTruthy();
+    expect(screen.getByTestId('execution-plan-phase-P0')).toBeTruthy();
+    expect(screen.getByTestId('execution-plan-phase-P2')).toBeTruthy();
+    expect(screen.getByText('Tags: #1')).toBeTruthy();
   });
 });

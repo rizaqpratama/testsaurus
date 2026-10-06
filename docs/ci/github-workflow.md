@@ -141,10 +141,13 @@ Project settings → Job Plans stores the YAML Testsaurus dispatches. The shape 
 - Each git branch in the plan uses one automation mode. Set it on the branch in Job Plans;
   all jobs in that branch share it. Legacy YAML may still repeat `NV_QA_AUTOMATION_MODE` on
   every job when a branch mode differs from the plan default.
-- Each job has `name`, `phase` (`P0`–`P4`, default `P2`), optional `queue`, and `env`.
-- Each job's `NV_QA_TAGS` is the job bucket. Values stay pytest-bdd expressions: legacy tags
-  (`oc and api`), ref ids (`POC-1 or POC-2`), or a mix. Testsaurus does not assign cases onto
-  jobs. `testsaurusTestCases` on the test run is a separate filter; the runner intersects both.
+- Each job has `name`, `phase` (`P0`–`P4`, default `P2`), optional `queue`, `tagIds` in the stored
+  Testsaurus JSON, and `env` for runner variables such as `NV_SYSTEM_ID` and `NV_QA_TEST_DATA`.
+- Job routing uses Testsaurus tags on each job. On dispatch, Testsaurus compiles
+  `NV_QA_TESTSAURUS_REFS` per job from `(selected cases) ∩ (cases sharing the job's tags)`.
+  `testsaurusTestCases` on the test run stays the whole-run ref list for reporting; the runner
+  reads `NV_QA_TESTSAURUS_REFS` when `NV_QA_TESTSAURUS_PLAN=1`. Legacy repo YAML without the
+  marker still uses `NV_QA_TAGS` and pytest-bdd expressions.
 - `branch_name` values are the git refs this plan can run. The test-run branch must match one
   of them. A plan that includes `master` may still run another ref, because the runner falls
   back to master jobs.
@@ -155,6 +158,8 @@ written file has `NV_QA_TESTSAURUS_PLAN=1`, `run.sh` runs one phase before start
 `MAX_PARALLEL`. If a phase has failing jobs, later phases still run; the workflow exits non-zero
 after Phase D when any job failed. Files without the marker keep today's single loop. `queue` is stored and
 round-trips, and `run.sh` does not read it.
+
+Automated test runs show a read-only **Execution plan** panel with phase order when a Testsaurus job plan is selected (Results tab shows the dispatched snapshot; Settings shows the next-dispatch preview).
 
 Dispatch inputs stay `testsaurusJobConfig` and `testsaurusJobConfigKey`.
 

@@ -1,4 +1,4 @@
-import type { ProjectJobPlan } from './job-plan';
+import type { ExecutionPlanSummary, ProjectJobPlan } from './job-plan';
 
 export interface Project {
   id: number;
@@ -13,12 +13,19 @@ export interface Project {
 }
 
 export type {
+  ExecutionPlanJob,
+  ExecutionPlanPhase,
+  ExecutionPlanSummary,
+  PlanJobRoute,
+  PlanRoutingIndex,
   JobPlanAutomationMode,
   JobPlanBranch,
   JobPlanDialect,
   JobPlanDocument,
   JobPlanEnvEntry,
   JobPlanJob,
+  PlanDispatchExecutableRef,
+  PlanDispatchOutlineSource,
   ProjectJobPlan,
   CreateProjectJobPlanPayload,
   UpdateProjectJobPlanPayload,
@@ -33,10 +40,26 @@ export {
   isJobPlanAutomationMode,
   JOB_PLAN_JOB_ENV_SUGGESTIONS,
   JOB_PLAN_KEY_PATTERN,
+  JOB_PLAN_LEGACY_TAGS_KEY,
   JOB_PLAN_PHASES,
   JOB_PLAN_PLAN_ENV_SUGGESTIONS,
   JOB_PLAN_TESTSAURUS_PLAN_KEY,
+  JOB_PLAN_TESTSAURUS_REFS_KEY,
+  applyCompiledRefsToDocument,
+  buildExecutionPlanSummary,
+  buildPlanRoutingIndex,
+  caseTagIds,
+  compileJobPlanRefsForJob,
+  countCompiledRefTokens,
+  countPlanRoutingCoverage,
   jobPlanAcceptsBranch,
+  planRoutesForCase,
+  summarizePlanRoutingSelection,
+  tagsIntersect,
+  normalizeJobPhase,
+  orderedPhasesFromJobs,
+  readJobEnvValue,
+  resolveJobPlanBranch,
   sanitizeJobPlanDocument,
 } from './job-plan';
 
@@ -250,6 +273,7 @@ export interface TestRunExecution {
   githubActorUserId: number | null;
   jobPlanKey: string | null;
   jobPlanYaml: string | null;
+  executionPlan?: ExecutionPlanSummary | null;
   createdByUserId: number | null;
   callbackReceivedAt: string | Date | null;
   startedAt: string | Date | null;

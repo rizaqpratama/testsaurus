@@ -1,7 +1,6 @@
 # Issue #110 — Testsaurus job plan designer E2E fixture (api mode only).
 #
-# Canonical git copy: job_configs/TESTSAURUS-PLAN-POC.yaml in qa-qax-automation-poc---py.
-# Import into Testsaurus Job Plans as key TESTSAURUS-PLAN-POC.
+# Example dispatch snapshot after Testsaurus compiles selected cases.
 #
 # Requires matching @POC-* tags in the POC automation repo:
 #   tests/features/api/oc.feature  (@POC-1, @POC-3)
@@ -27,12 +26,12 @@ branches:
       - name: Phase4 P0 API smoke
         phase: P0
         env:
-          - NV_QA_TAGS: POC-1
+          - NV_QA_TESTSAURUS_REFS: POC-1
           - NV_QA_TEST_DATA: demo
           - NV_SYSTEM_ID: sg
       - name: Phase4 P2 API follow-up
         phase: P2
         env:
-          - NV_QA_TAGS: POC-3
+          - NV_QA_TESTSAURUS_REFS: POC-3
           - NV_QA_TEST_DATA: demo
           - NV_SYSTEM_ID: sg

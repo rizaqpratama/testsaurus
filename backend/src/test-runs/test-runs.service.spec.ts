@@ -2699,6 +2699,38 @@ describe('TestRunsService', () => {
       executionRepo.findOne.mockResolvedValueOnce(null);
       await expect(service.findExecution(1, 999)).rejects.toThrow(NotFoundException);
     });
+
+    it('findExecution attaches executionPlan from snapshotted job plan YAML', async () => {
+      const snapshottedYaml = `id: 5
+name: TESTSAURUS-PLAN-POC
+env:
+  - NV_QA_TESTSAURUS_PLAN: "1"
+  - NV_QA_AUTOMATION_MODE: api
+branches:
+  - branch_name: master
+    job_configs:
+      - name: P2 job
+        phase: P2
+        env:
+          - NV_QA_TESTSAURUS_REFS: POC-3
+      - name: P0 job
+        phase: P0
+        env:
+          - NV_QA_TESTSAURUS_REFS: POC-1
+`;
+      executionRepo.findOne.mockResolvedValueOnce(mockExecution({
+        id: 90,
+        branch: 'master',
+        jobPlanKey: 'TESTSAURUS-PLAN-POC',
+        jobPlanYaml: snapshottedYaml,
+      }));
+      itemRepo.find.mockResolvedValue([]);
+
+      const execution = await service.findExecution(1, 90);
+
+      expect(execution.executionPlan?.phased).toBe(true);
+      expect(execution.executionPlan?.phases.map((phase) => phase.phase)).toEqual(['P0', 'P2']);
+    });
   });
 
   describe('item updates on historical executions', () => {

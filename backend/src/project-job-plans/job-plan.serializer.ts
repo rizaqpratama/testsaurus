@@ -5,7 +5,9 @@ import {
   isJobPlanAutomationMode,
   JOB_PLAN_AUTOMATION_MODE_KEY,
   JOB_PLAN_KEY_PATTERN,
+  JOB_PLAN_LEGACY_TAGS_KEY,
   JOB_PLAN_TESTSAURUS_PLAN_KEY,
+  JOB_PLAN_TESTSAURUS_REFS_KEY,
   readPlanAutomationMode,
 } from '@testsaurus/shared';
 
@@ -79,7 +81,9 @@ function assertEnvEntries(entries: JobPlanEnvEntry[], label: string): void {
   assertEnvValuesNonEmpty(entries, label);
 }
 
-const JOB_ENV_OPTIONAL_VALUE_KEYS = new Set(['NV_QA_TAGS']);
+const DISPATCH_ONLY_JOB_ENV_KEYS = new Set([
+  JOB_PLAN_TESTSAURUS_REFS_KEY,
+]);
 
 function branchEffectiveAutomationModes(branch: JobPlanBranch, planMode: JobPlanAutomationMode): string[] {
   const defaultMode = branch.automationMode ?? planMode;
@@ -141,12 +145,74 @@ function jobEnvForYaml(
   job: JobPlanJob,
   branchMode: JobPlanAutomationMode,
   planMode: JobPlanAutomationMode,
+  options: { includeDispatchRefs?: boolean } = {},
 ): JobPlanEnvEntry[] {
-  const env = job.env.filter((entry) => entry.key !== JOB_PLAN_AUTOMATION_MODE_KEY);
+  const env = job.env.filter((entry) =>
+    entry.key !== JOB_PLAN_AUTOMATION_MODE_KEY &&
+    (options.includeDispatchRefs || entry.key !== JOB_PLAN_TESTSAURUS_REFS_KEY),
+  );
   if (branchMode !== planMode) {
     return [...env, { key: JOB_PLAN_AUTOMATION_MODE_KEY, value: branchMode }];
   }
   return env;
+}
+
+function buildBranchPayload(document: JobPlanDocument, options: { includeDispatchRefs?: boolean } = {}) {
+  const normalized = normalizeJobPlanAutomation(document);
+  const planMode = readPlanAutomationMode(normalized.env);
+  return normalized.branches.map((branch) => {
+    const branchMode = branch.automationMode ?? planMode;
+    return {
+      branch_name: branch.branchName,
+      job_configs: branch.jobs.map((job) => {
+        const queue = job.queue?.trim();
+        return {
+          name: job.name,
+          phase: job.phase.trim() || 'P2',
+          ...(queue ? { queue } : {}),
+          env: jobEnvForYaml(job, branchMode, planMode, options).map((entry) => ({ [entry.key]: entry.value })),
+        };
+      }),
+    };
+  });
+}
+
+function buildJobPlanYaml(key: string, document: JobPlanDocument, options: { includeDispatchRefs?: boolean } = {}): string {
+  const env = document.env.filter((entry) => entry.key !== JOB_PLAN_TESTSAURUS_PLAN_KEY);
+  const payload = {
+    id: formatId(document.id.trim()),
+    name: key.trim(),
+    env: [
+      { [JOB_PLAN_TESTSAURUS_PLAN_KEY]: '1' },
+      ...env.map((entry) => ({ [entry.key]: entry.value })),
+    ],
+    branches: buildBranchPayload(document, options),
+  };
+  return yaml.dump(payload, {
+    lineWidth: 120,
+    noRefs: true,
+    quotingType: '"',
+    forceQuotes: false,
+  }).trimEnd();
+}
+
+function parseTagIds(raw: unknown): number[] {
+  if (raw == null) return [];
+  if (!Array.isArray(raw)) {
+    throw new BadRequestException('Job tagIds must be an array of project tag ids');
+  }
+  const tagIds: number[] = [];
+  for (const value of raw) {
+    const tagId = Number(value);
+    if (!Number.isInteger(tagId) || tagId <= 0) {
+      throw new BadRequestException('Job tagIds must contain positive integers');
+    }
+    if (tagIds.includes(tagId)) {
+      throw new BadRequestException('Job tagIds must not contain duplicates');
+    }
+    tagIds.push(tagId);
+  }
+  return tagIds;
 }
 
 function parseJob(raw: unknown): JobPlanJob {
@@ -158,9 +224,12 @@ function parseJob(raw: unknown): JobPlanJob {
   const phase = String(job.phase ?? '').trim() || 'P2';
   const queue = String(job.queue ?? '').trim();
   if (!name) throw new BadRequestException('Each job must have a name');
-  const env = parseEnvList(job.env, `job ${name} env`);
+  const env = parseEnvList(job.env, `job ${name} env`).filter(
+    (entry) => entry.key !== JOB_PLAN_TESTSAURUS_REFS_KEY,
+  );
   assertEnvKeyStructure(env, `job ${name} env`);
-  return queue ? { name, phase, queue, env } : { name, phase, env };
+  const tagIds = parseTagIds(job.tagIds ?? job.tag_ids);
+  return queue ? { name, phase, queue, tagIds, env } : { name, phase, tagIds, env };
 }
 
 function parseBranches(raw: unknown): JobPlanBranch[] {
@@ -215,9 +284,10 @@ function stripPlanMarker(env: JobPlanEnvEntry[]): JobPlanEnvEntry[] {
   return env.filter((entry) => entry.key !== JOB_PLAN_TESTSAURUS_PLAN_KEY);
 }
 
-function jobHasNvQaTags(job: JobPlanJob): boolean {
-  const tags = job.env.find((entry) => entry.key === 'NV_QA_TAGS')?.value.trim() ?? '';
-  return tags.length > 0;
+function rejectLegacyTags(entries: JobPlanEnvEntry[], label: string): void {
+  if (entries.some((entry) => entry.key === JOB_PLAN_LEGACY_TAGS_KEY)) {
+    throw new BadRequestException(`${label} must not include ${JOB_PLAN_LEGACY_TAGS_KEY}`);
+  }
 }
 
 function syncProjectId(env: JobPlanEnvEntry[], projectId: string): JobPlanEnvEntry[] {
@@ -230,7 +300,11 @@ function syncProjectId(env: JobPlanEnvEntry[], projectId: string): JobPlanEnvEnt
   return [...env, { key: 'NV_QA_PROJECT_ID', value: projectId }];
 }
 
-function parsePythonDocument(root: Record<string, unknown>, expectedKey?: string): JobPlanDocument {
+function parsePythonDocument(
+  root: Record<string, unknown>,
+  expectedKey?: string,
+  options: { forImport?: boolean } = {},
+): JobPlanDocument {
   if ('project_id' in root) {
     throw new BadRequestException('Job plan YAML must use id and name. project_id files are not supported');
   }
@@ -244,6 +318,7 @@ function parsePythonDocument(root: Record<string, unknown>, expectedKey?: string
   }
   const projectId = String(id).trim();
   const env = stripPlanMarker(syncProjectId(parseEnvList(root.env, 'plan env'), projectId));
+  rejectLegacyTags(env, 'plan env');
   assertEnvEntries(env, 'plan env');
   const rawDocument: JobPlanDocument = {
     dialect: 'python',
@@ -253,7 +328,10 @@ function parsePythonDocument(root: Record<string, unknown>, expectedKey?: string
     branches: parseBranches(root.branches),
   };
   const document = normalizeJobPlanAutomation(rawDocument);
-  validateJobPlanDocument(expectedKey ?? name, document);
+  validateJobPlanDocument(expectedKey ?? name, document, {
+    requireJobTags: !options.forImport,
+    allowLegacyJobTags: options.forImport === true,
+  });
   return document;
 }
 
@@ -264,8 +342,15 @@ export function parseJobPlanYaml(source: string, expectedKey?: string): JobPlanD
 export function validateJobPlanDocument(
   key: string,
   document: JobPlanDocument,
-  options: { checkSerializedSize?: boolean } = {},
+  options: {
+    checkSerializedSize?: boolean;
+    projectTagIds?: ReadonlySet<number>;
+    requireJobTags?: boolean;
+    allowLegacyJobTags?: boolean;
+  } = {},
 ): void {
+  const requireJobTags = options.requireJobTags !== false;
+  const allowLegacyJobTags = options.allowLegacyJobTags === true;
   document = normalizeJobPlanAutomation(document);
   const normalizedKey = key.trim();
   if (!normalizedKey) {
@@ -287,6 +372,7 @@ export function validateJobPlanDocument(
   if (!document.branches.length) {
     throw new BadRequestException('At least one branch is required');
   }
+  rejectLegacyTags(document.env, 'plan env');
   assertEnvEntries(document.env, 'plan env');
   const branchNames = new Set<string>();
   for (const branch of document.branches) {
@@ -315,10 +401,23 @@ export function validateJobPlanDocument(
           `Job ${job.name} must not set ${JOB_PLAN_AUTOMATION_MODE_KEY}; set the branch automation mode instead`,
         );
       }
+      if (!allowLegacyJobTags && job.env.some((entry) => entry.key === JOB_PLAN_LEGACY_TAGS_KEY)) {
+        throw new BadRequestException(
+          `Job ${job.name} must not set ${JOB_PLAN_LEGACY_TAGS_KEY}; assign Testsaurus tags on the job instead`,
+        );
+      }
       assertEnvKeyStructure(job.env, `job ${job.name} env`);
-      assertEnvValuesNonEmpty(job.env, `job ${job.name} env`, { skipKeys: JOB_ENV_OPTIONAL_VALUE_KEYS });
-      if (!jobHasNvQaTags(job)) {
-        throw new BadRequestException(`Job ${job.name} needs NV_QA_TAGS`);
+      assertEnvValuesNonEmpty(job.env, `job ${job.name} env`, { skipKeys: DISPATCH_ONLY_JOB_ENV_KEYS });
+      const tagIds = job.tagIds ?? [];
+      if (requireJobTags && !tagIds.length) {
+        throw new BadRequestException(`Job ${job.name} needs at least one Testsaurus tag`);
+      }
+      if (options.projectTagIds) {
+        for (const tagId of tagIds) {
+          if (!options.projectTagIds.has(tagId)) {
+            throw new BadRequestException(`Job ${job.name} references unknown tag #${tagId}`);
+          }
+        }
       }
     }
   }
@@ -343,45 +442,6 @@ function formatId(value: string): string | number {
   return /^\d+$/.test(value) ? Number(value) : value;
 }
 
-function buildBranchPayload(document: JobPlanDocument) {
-  const normalized = normalizeJobPlanAutomation(document);
-  const planMode = readPlanAutomationMode(normalized.env);
-  return normalized.branches.map((branch) => {
-    const branchMode = branch.automationMode ?? planMode;
-    return {
-      branch_name: branch.branchName,
-      job_configs: branch.jobs.map((job) => {
-        const queue = job.queue?.trim();
-        return {
-          name: job.name,
-          phase: job.phase.trim() || 'P2',
-          ...(queue ? { queue } : {}),
-          env: jobEnvForYaml(job, branchMode, planMode).map((entry) => ({ [entry.key]: entry.value })),
-        };
-      }),
-    };
-  });
-}
-
-function buildJobPlanYaml(key: string, document: JobPlanDocument): string {
-  const env = document.env.filter((entry) => entry.key !== JOB_PLAN_TESTSAURUS_PLAN_KEY);
-  const payload = {
-    id: formatId(document.id.trim()),
-    name: key.trim(),
-    env: [
-      { [JOB_PLAN_TESTSAURUS_PLAN_KEY]: '1' },
-      ...env.map((entry) => ({ [entry.key]: entry.value })),
-    ],
-    branches: buildBranchPayload(document),
-  };
-  return yaml.dump(payload, {
-    lineWidth: 120,
-    noRefs: true,
-    quotingType: '"',
-    forceQuotes: false,
-  }).trimEnd();
-}
-
 export function serializeJobPlanYaml(key: string, document: JobPlanDocument): string {
   const normalized = normalizeJobPlanAutomation(document);
   validateJobPlanDocument(key, normalized, { checkSerializedSize: false });
@@ -394,11 +454,29 @@ export function serializeJobPlanYaml(key: string, document: JobPlanDocument): st
   return yamlText;
 }
 
+export function serializeJobPlanDispatchYaml(key: string, document: JobPlanDocument): string {
+  const normalized = normalizeJobPlanAutomation(document);
+  validateJobPlanDocument(key, normalized, {
+    checkSerializedSize: false,
+    projectTagIds: undefined,
+  });
+  const yamlText = buildJobPlanYaml(key, normalized, { includeDispatchRefs: true });
+  if (yamlText.length > MAX_DISPATCH_YAML_CHARS) {
+    throw new BadRequestException(
+      `Serialized job plan exceeds ${MAX_DISPATCH_YAML_CHARS} characters (${yamlText.length})`,
+    );
+  }
+  return yamlText;
+}
+
 export function importJobPlanYaml(source: string, key?: string): { key: string; document: JobPlanDocument } {
   const provisionalKey = key?.trim();
-  const parsed = parsePythonDocument(parseRootYaml(source), provisionalKey);
+  const parsed = parsePythonDocument(parseRootYaml(source), provisionalKey, { forImport: true });
   const resolvedKey = provisionalKey ?? parsed.name!.trim();
   const synced = normalizeJobPlanAutomation({ ...parsed, name: resolvedKey, dialect: 'python' as const });
-  validateJobPlanDocument(resolvedKey, synced);
+  validateJobPlanDocument(resolvedKey, synced, {
+    requireJobTags: false,
+    allowLegacyJobTags: true,
+  });
   return { key: resolvedKey, document: synced };
 }
