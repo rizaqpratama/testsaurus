@@ -93,7 +93,7 @@ After removal, **one editor per job bucket**: the `NV_QA_TAGS` env row (typed ma
 
 ### 6. Seed / local scripts
 
-- `backend/scripts/seed-local-poc-simulation.mjs`: write `NV_QA_TAGS` directly on jobs; remove `testCaseIds` / assignment helper if present.
+- Local POC seed script removed; use Job Plans UI or import example YAML for dev E2E.
 
 ### 7. Data migration (stored plans)
 

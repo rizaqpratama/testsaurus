@@ -151,7 +151,7 @@ Core deliverable for #110: **replace YAML-order batching with phase-gated batche
 
 **Dev E2E path:** Testsaurus dev + POC branch `feat/testsaurus-job-config` (runner pinned to `feat/testsaurus-plan-phases`). Example plan: [`phase4-poc-job-plan.yaml`](../../examples/phase4-poc-job-plan.yaml).
 
-Use existing Testsaurus seed path (`backend/scripts/seed-local-poc-simulation.mjs`) or manual plan:
+Use a manual plan in Testsaurus UI (or import [`phase4-poc-job-plan.yaml`](../../examples/phase4-poc-job-plan.yaml)):
 
 - [ ] Plan on project with `P0` + `P2` jobs, distinct `NV_QA_TAGS`.
 - [ ] Test run selects cases spanning both jobs.
