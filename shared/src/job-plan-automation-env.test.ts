@@ -4,6 +4,7 @@ import {
   applyAutomationModeToJobEnv,
   applyAutomationModeToPlanEnv,
   buildPlanEnvForMode,
+  finalizeJobEnvForSave,
   planEnvSuggestionsForMode,
 } from './job-plan';
 
@@ -50,13 +51,50 @@ describe('automation mode env templates', () => {
     ]);
   });
 
-  it('only prepopulates NV_SYSTEM_ID and NV_QA_TEST_DATA on jobs', () => {
-    for (const mode of ['api', 'web', 'mobile'] as const) {
+  it('only prepopulates NV_SYSTEM_ID and NV_QA_TEST_DATA on api and web jobs', () => {
+    for (const mode of ['api', 'web'] as const) {
       expect(applyAutomationModeToJobEnv([], mode).map((entry) => entry.key)).toEqual([
         'NV_SYSTEM_ID',
         'NV_QA_TEST_DATA',
       ]);
     }
+  });
+
+  it('prepopulates mobile farm lease vars on mobile jobs', () => {
+    expect(applyAutomationModeToJobEnv([], 'mobile')).toEqual([
+      { key: 'NV_SYSTEM_ID', value: '' },
+      { key: 'NV_QA_TEST_DATA', value: '' },
+      { key: 'NV_QA_MOBILE_FARM_APP_REF', value: '' },
+      { key: 'NV_QA_MOBILE_FARM_DURATION_SECONDS', value: '' },
+      { key: 'NV_QA_MOBILE_FARM_WAIT_TIMEOUT_SECONDS', value: '' },
+    ]);
+  });
+
+  it('drops empty optional mobile farm vars on save', () => {
+    expect(finalizeJobEnvForSave([
+      { key: 'NV_SYSTEM_ID', value: 'sg' },
+      { key: 'NV_QA_TEST_DATA', value: 'qa-sg-config' },
+      { key: 'NV_QA_MOBILE_FARM_APP_REF', value: '' },
+      { key: 'NV_QA_MOBILE_FARM_DURATION_SECONDS', value: '' },
+      { key: 'NV_QA_MOBILE_FARM_WAIT_TIMEOUT_SECONDS', value: '' },
+    ], 'mobile')).toEqual([
+      { key: 'NV_SYSTEM_ID', value: 'sg' },
+      { key: 'NV_QA_TEST_DATA', value: 'qa-sg-config' },
+    ]);
+
+    expect(finalizeJobEnvForSave([
+      { key: 'NV_SYSTEM_ID', value: 'sg' },
+      { key: 'NV_QA_TEST_DATA', value: 'qa-sg-config' },
+      { key: 'NV_QA_MOBILE_FARM_APP_REF', value: 'nv-driver-app:latest' },
+      { key: 'NV_QA_MOBILE_FARM_DURATION_SECONDS', value: '7500' },
+      { key: 'NV_QA_MOBILE_FARM_WAIT_TIMEOUT_SECONDS', value: '300' },
+    ], 'mobile')).toEqual([
+      { key: 'NV_SYSTEM_ID', value: 'sg' },
+      { key: 'NV_QA_TEST_DATA', value: 'qa-sg-config' },
+      { key: 'NV_QA_MOBILE_FARM_APP_REF', value: 'nv-driver-app:latest' },
+      { key: 'NV_QA_MOBILE_FARM_DURATION_SECONDS', value: '7500' },
+      { key: 'NV_QA_MOBILE_FARM_WAIT_TIMEOUT_SECONDS', value: '300' },
+    ]);
   });
 
   it('drops extra job env rows and preserves the two required keys', () => {
@@ -104,6 +142,8 @@ describe('automation mode env templates', () => {
     expect(next.env.find((entry) => entry.key === 'NV_QA_MOBILE_APP_URL')).toBeTruthy();
     expect(next.branches[0]?.automationMode).toBe('mobile');
     expect(next.branches[0]?.jobs[0]?.env.find((entry) => entry.key === 'NV_QA_TEST_DATA')?.value)
+      .toBe('');
+    expect(next.branches[0]?.jobs[0]?.env.find((entry) => entry.key === 'NV_QA_MOBILE_FARM_APP_REF')?.value)
       .toBe('');
   });
 

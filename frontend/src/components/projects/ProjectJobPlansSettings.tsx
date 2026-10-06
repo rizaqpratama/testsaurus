@@ -41,9 +41,12 @@ import {
   applyAutomationModeToJobEnv,
   applyAutomationModeToPlanEnv,
   buildPlanEnvForMode,
+  finalizeJobEnvForSave,
   formatEffectiveRoutingSummary,
   jobHasRoutingGroups,
   normalizeJobRoutingGroups,
+  JOB_PLAN_REQUIRED_JOB_ENV_KEYS,
+  JOB_PLAN_MOBILE_FARM_JOB_ENV_KEYS,
   readPlanAutomationMode,
   sanitizeJobPlanDocument,
 } from '@/types';
@@ -120,8 +123,21 @@ function applyVisibleEnv(
   return result;
 }
 
-function jobVariablesEnvHint(): string {
-  return 'Set NV_SYSTEM_ID (country) and NV_QA_TEST_DATA (tests/data/*.yaml). Both are required before save.';
+function jobVariablesEnvHint(mode: JobPlanAutomationMode): string {
+  const base = 'Set NV_SYSTEM_ID (country) and NV_QA_TEST_DATA (tests/data/*.yaml). Both are required before save.';
+  if (mode !== 'mobile') return base;
+  return `${base} Mobile farm vars below are optional; set app ref when booking a device (e.g. nv-driver-app:latest).`;
+}
+
+function jobEnvIssues(entries: JobPlanEnvEntry[]): EnvIssue[] {
+  const required = new Set<string>(JOB_PLAN_REQUIRED_JOB_ENV_KEYS);
+  return entries.map((entry) => {
+    const issue: EnvIssue = {};
+    if (required.has(entry.key) && !entry.value.trim()) {
+      issue.value = 'Value is required.';
+    }
+    return issue;
+  });
 }
 
 function automationModeEnvHint(mode: JobPlanAutomationMode): string {
@@ -200,14 +216,17 @@ function EnvRows({
   entries,
   onChange,
   issues = [],
+  optionalKeys = [],
   scrollThreshold = 5,
 }: {
   entries: JobPlanEnvEntry[];
   onChange: (next: JobPlanEnvEntry[]) => void;
   issues?: EnvIssue[];
+  optionalKeys?: readonly string[];
   scrollThreshold?: number;
 }) {
   const scrollable = entries.length >= scrollThreshold;
+  const optional = new Set(optionalKeys);
 
   return (
     <div className="flex flex-col gap-2">
@@ -226,12 +245,18 @@ function EnvRows({
             <tbody>
               {entries.map((entry, index) => {
                 const issue = issues[index];
+                const isOptional = optional.has(entry.key);
                 return (
                   <tr key={entry.key} className="border-b border-[var(--hairline-soft)] align-top last:border-b-0">
                     <td className="px-3 py-2">
-                      <span className="block truncate px-2.5 py-1 font-mono text-[var(--code-size)] text-[var(--ink)]">
-                        {entry.key}
-                      </span>
+                      <div className="flex min-w-0 items-center gap-2 px-2.5 py-1">
+                        <span className="truncate font-mono text-[var(--code-size)] text-[var(--ink)]">
+                          {entry.key}
+                        </span>
+                        {isOptional ? (
+                          <span className="shrink-0 text-xs text-[var(--muted-foreground)]">optional</span>
+                        ) : null}
+                      </div>
                       {issue?.key && <p role="alert" className={FIELD_ERROR_CLASS}>{issue.key}</p>}
                     </td>
                     <td className="px-3 py-2">
@@ -358,7 +383,7 @@ function JobEditor({
         </summary>
         <div className="border-t border-[var(--hairline-soft)] p-3">
           <p className="mb-3 text-xs text-[var(--muted-foreground)]">
-            {jobVariablesEnvHint()}
+            {jobVariablesEnvHint(automationMode)}
           </p>
           <EnvRows
             entries={visibleJobEnv}
@@ -367,6 +392,7 @@ function JobEditor({
               env: applyVisibleEnv(mergedJobEnv, env, JOB_HIDDEN_ENV_KEYS),
             })}
             issues={envRowIssues}
+            optionalKeys={automationMode === 'mobile' ? JOB_PLAN_MOBILE_FARM_JOB_ENV_KEYS : []}
             scrollThreshold={4}
           />
         </div>
@@ -626,7 +652,7 @@ export default function ProjectJobPlansSettings({ projectId }: { projectId: numb
       ...job,
       routingGroups: normalizeJobRoutingGroups(job),
       env: removeEnv(
-        removeEnv(applyAutomationModeToJobEnv(job.env, branchMode), AUTOMATION_MODE_KEY),
+        removeEnv(finalizeJobEnvForSave(job.env, branchMode), AUTOMATION_MODE_KEY),
         JOB_PLAN_LEGACY_TAGS_KEY,
       ),
     }));
@@ -775,7 +801,7 @@ export default function ProjectJobPlansSettings({ projectId }: { projectId: numb
     const branchInvalid =
       !branch.branchName.trim()
       || !automationMode
-      || branch.jobs.some((job) => !job.name.trim() || hasEnvIssues(envIssues(
+      || branch.jobs.some((job) => !job.name.trim() || hasEnvIssues(jobEnvIssues(
         visibleEnv(applyAutomationModeToJobEnv(job.env, automationMode), JOB_HIDDEN_ENV_KEYS),
       )));
     if (planEnvInvalid || branchInvalid) {
@@ -1063,7 +1089,7 @@ export default function ProjectJobPlansSettings({ projectId }: { projectId: numb
                     tags: jobHasRoutingGroups(normalizeJobRoutingGroups(job))
                       ? undefined
                       : 'Add at least one tag to a routing group.',
-                    env: envIssues(visibleEnv(
+                    env: jobEnvIssues(visibleEnv(
                       applyAutomationModeToJobEnv(job.env, readPlanAutomationMode(draftDocument.env)),
                       JOB_HIDDEN_ENV_KEYS,
                     )),

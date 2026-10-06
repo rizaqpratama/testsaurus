@@ -89,6 +89,21 @@ export const JOB_PLAN_PLAN_ENV_SUGGESTIONS = [
 export const JOB_PLAN_JOB_ENV_SUGGESTIONS = [
   'NV_QA_TEST_DATA',
   'NV_SYSTEM_ID',
+  'NV_QA_MOBILE_FARM_APP_REF',
+  'NV_QA_MOBILE_FARM_DURATION_SECONDS',
+  'NV_QA_MOBILE_FARM_WAIT_TIMEOUT_SECONDS',
+] as const;
+
+export const JOB_PLAN_REQUIRED_JOB_ENV_KEYS = [
+  'NV_SYSTEM_ID',
+  'NV_QA_TEST_DATA',
+] as const;
+
+/** Per-job mobile farm lease settings. Optional at save; omit when empty. */
+export const JOB_PLAN_MOBILE_FARM_JOB_ENV_KEYS = [
+  'NV_QA_MOBILE_FARM_APP_REF',
+  'NV_QA_MOBILE_FARM_DURATION_SECONDS',
+  'NV_QA_MOBILE_FARM_WAIT_TIMEOUT_SECONDS',
 ] as const;
 
 export const JOB_PLAN_PHASES = ['P0', 'P1', 'P2', 'P3', 'P4'] as const;
@@ -175,6 +190,9 @@ const JOB_ENV_TEMPLATE_BY_MODE: Record<JobPlanAutomationMode, readonly JobPlanEn
   mobile: [
     { key: 'NV_SYSTEM_ID', value: '' },
     { key: 'NV_QA_TEST_DATA', value: '' },
+    { key: 'NV_QA_MOBILE_FARM_APP_REF', value: '' },
+    { key: 'NV_QA_MOBILE_FARM_DURATION_SECONDS', value: '' },
+    { key: 'NV_QA_MOBILE_FARM_WAIT_TIMEOUT_SECONDS', value: '' },
   ],
 };
 
@@ -232,10 +250,21 @@ export function applyAutomationModeToJobEnv(
   const withoutManaged = env.filter(
     (entry) => entry.key !== JOB_PLAN_AUTOMATION_MODE_KEY && entry.key !== JOB_PLAN_LEGACY_TAGS_KEY,
   );
-  return JOB_ENV_TEMPLATE_BY_MODE[mode].map(({ key }) => {
+  return JOB_ENV_TEMPLATE_BY_MODE[mode].map(({ key, value: templateValue }) => {
     const existing = withoutManaged.find((entry) => entry.key === key);
-    return { key, value: existing?.value ?? '' };
+    return { key, value: existing?.value ?? templateValue };
   });
+}
+
+/** Normalize job env for persistence/YAML export; drop empty optional mobile farm vars. */
+export function finalizeJobEnvForSave(
+  env: JobPlanEnvEntry[],
+  mode: JobPlanAutomationMode,
+): JobPlanEnvEntry[] {
+  const normalized = applyAutomationModeToJobEnv(env, mode);
+  if (mode !== 'mobile') return normalized;
+  const optional = new Set<string>(JOB_PLAN_MOBILE_FARM_JOB_ENV_KEYS);
+  return normalized.filter((entry) => !optional.has(entry.key) || entry.value.trim());
 }
 
 /** Apply plan + job env defaults when automation mode changes on a full document draft. */

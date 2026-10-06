@@ -8,6 +8,7 @@ import {
   JOB_PLAN_AUTOMATION_MODE_KEY,
   JOB_PLAN_KEY_PATTERN,
   JOB_PLAN_LEGACY_TAGS_KEY,
+  JOB_PLAN_MOBILE_FARM_JOB_ENV_KEYS,
   JOB_PLAN_TESTSAURUS_PLAN_KEY,
   JOB_PLAN_TESTSAURUS_REFS_KEY,
   normalizeJobRoutingGroups,
@@ -86,6 +87,7 @@ function assertEnvEntries(entries: JobPlanEnvEntry[], label: string): void {
 
 const DISPATCH_ONLY_JOB_ENV_KEYS = new Set([
   JOB_PLAN_TESTSAURUS_REFS_KEY,
+  ...JOB_PLAN_MOBILE_FARM_JOB_ENV_KEYS,
 ]);
 
 function branchEffectiveAutomationModes(branch: JobPlanBranch, planMode: JobPlanAutomationMode): string[] {
