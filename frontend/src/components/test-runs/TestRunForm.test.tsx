@@ -27,7 +27,7 @@ vi.mock('@/lib/api/github', () => ({
   githubApi: { listBranches: mockListBranches },
 }));
 
-vi.mock('@/components/test-runs/TestCaseSelector', () => ({
+vi.mock('@/components/test-cases/TestCaseSelectionExplorer', () => ({
   default: ({ onChange, onOutlineSelectionsChange }: any) => (
     <div>
       <button type="button" data-testid="selector-add" onClick={() => onChange([101, 102])}>select test cases</button>

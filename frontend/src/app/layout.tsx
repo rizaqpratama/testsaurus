@@ -27,10 +27,12 @@ const inter = Inter({
   display: 'swap',
 });
 
+// Variable cut on purpose. Pinning weight: ['400', '500', '600'] makes Google
+// return a static file per weight and unicode range, and Turbopack in Next 16.3
+// then fails to resolve those files ("next/font/google queries have exactly one entry").
 const jetbrainsMono = JetBrains_Mono({
   subsets: ['latin'],
   variable: '--font-jetbrains-mono',
-  weight: ['400', '500', '600'],
   display: 'swap',
 });
 

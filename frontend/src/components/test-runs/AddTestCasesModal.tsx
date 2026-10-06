@@ -14,7 +14,7 @@ import {
   DialogTitle,
   DialogFooter,
 } from '@/components/ui/Dialog';
-import TestCaseSelector from './TestCaseSelector';
+import TestCaseSelectionExplorer from '@/components/test-cases/TestCaseSelectionExplorer';
 
 interface AddTestCasesModalProps {
   open: boolean;
@@ -172,7 +172,8 @@ export default function AddTestCasesModal({ open, onClose, run, onAdd }: AddTest
                 <Spinner />
               </div>
             )}
-            <TestCaseSelector
+            <TestCaseSelectionExplorer
+              projectId={run.projectId}
               folders={folders}
               testCases={visibleTestCases}
               selected={selected}
@@ -186,9 +187,13 @@ export default function AddTestCasesModal({ open, onClose, run, onAdd }: AddTest
           </div>
         )}
 
-        <DialogFooter>
+        <DialogFooter
+          className="border-t border-[var(--hairline)] bg-[var(--canvas-soft)]"
+          data-testid="add-test-cases-footer"
+        >
           <Button
             variant="outline"
+            className="bg-[var(--surface-card)]"
             onClick={onClose}
             disabled={submitting}
             data-testid="add-test-cases-cancel"
@@ -196,6 +201,7 @@ export default function AddTestCasesModal({ open, onClose, run, onAdd }: AddTest
             Cancel
           </Button>
           <Button
+            variant="cta"
             onClick={handleConfirm}
             disabled={selected.length === 0 || submitting || isLoading}
             data-testid="add-test-cases-confirm"
