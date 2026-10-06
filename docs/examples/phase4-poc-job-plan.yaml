@@ -1,6 +1,8 @@
-# Phase 4 POC — Testsaurus job plan (api mode only)
+# Issue #110 — Testsaurus job plan designer E2E fixture (api mode only).
 #
-# Copy into Testsaurus Job Plans (DEMO-QAX) or dispatch as testsaurusJobConfig.
+# Canonical git copy: job_configs/TESTSAURUS-PLAN-POC.yaml in qa-qax-automation-poc---py.
+# Import into Testsaurus Job Plans as key TESTSAURUS-PLAN-POC.
+#
 # Requires matching @POC-* tags in the POC automation repo:
 #   tests/features/api/oc.feature  (@POC-1, @POC-3)
 #
@@ -8,7 +10,7 @@
 # Expected GHA logs: PHASE P0 start → run POC-1 job → PHASE P2 start → run POC-3 job.
 
 id: 5
-name: DEMO-QAX
+name: TESTSAURUS-PLAN-POC
 env:
   - NV_QA_TESTSAURUS_PLAN: "1"
   - NV_QA_AUTOMATION_MODE: api

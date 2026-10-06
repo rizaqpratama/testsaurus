@@ -131,7 +131,7 @@ same plan even if the project plan was edited later.
 
 ### Job plans
 
-Project settings → Job Plans stores the YAML Testsaurus dispatches. The shape matches `job_configs/DEMO-QAX.yaml` in `qa-qax-automation-poc---py`.
+Project settings → Job Plans stores the YAML Testsaurus dispatches. The shape matches `job_configs/DEMO-QAX.yaml` in `qa-qax-automation-poc---py` (team reference for api / web / mobile). Issue #110 dev E2E uses `job_configs/TESTSAURUS-PLAN-POC.yaml` in the same repo (see `docs/examples/phase4-poc-job-plan.yaml`).
 
 - `id` is the Testsaurus project id. Testsaurus also writes it to `NV_QA_PROJECT_ID`. The runner
   overwrites `NV_QA_PROJECT_ID` from `inputs.testsaurusProjectId` after the YAML merge.
