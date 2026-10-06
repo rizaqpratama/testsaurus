@@ -74,9 +74,6 @@ export default function ExecutionPlanPanel({
                     <span className="inline-flex rounded-full bg-[var(--surface-400)] px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-[var(--muted-foreground)]">
                       {job.automationMode}
                     </span>
-                    {job.queue ? (
-                      <span className="text-xs text-[var(--muted-foreground)]">Queue {job.queue}</span>
-                    ) : null}
                   </div>
                   {job.routingGroupLabels?.length ? (
                     <div className="mt-1 text-xs text-[var(--muted-foreground)]">

@@ -11,7 +11,6 @@ import {
   DialogTitle,
 } from '@/components/ui/Dialog';
 import Input from '@/components/ui/Input';
-import { Textarea } from '@/components/ui/textarea';
 import {
   Select,
   SelectContent,
@@ -34,20 +33,26 @@ import type {
 } from '@/types';
 import {
   JOB_PLAN_AUTOMATION_MODES,
-  JOB_PLAN_JOB_ENV_SUGGESTIONS,
   JOB_PLAN_PHASES,
   orderedPhasesFromJobs,
-  JOB_PLAN_PLAN_ENV_SUGGESTIONS,
   JOB_PLAN_LEGACY_TAGS_KEY,
   JOB_PLAN_TESTSAURUS_PLAN_KEY,
+  applyAutomationModeToDocument,
+  applyAutomationModeToJobEnv,
+  applyAutomationModeToPlanEnv,
+  buildPlanEnvForMode,
   formatEffectiveRoutingSummary,
   jobHasRoutingGroups,
   normalizeJobRoutingGroups,
+  readPlanAutomationMode,
   sanitizeJobPlanDocument,
 } from '@/types';
 
 const INPUT_CLASS =
   'h-[44px] w-full rounded-[var(--rounded-md)] border border-[var(--hairline)] bg-[var(--surface-card)] px-4 py-2 text-[var(--body-md)] text-[var(--ink)] outline-none transition-colors focus-visible:border-[var(--hairline-strong)] focus-visible:ring-3 focus-visible:ring-[var(--hairline)]/70';
+
+const SELECT_TRIGGER_CLASS =
+  `${INPUT_CLASS} data-[size=default]:h-[44px] data-[size=sm]:h-[44px] border-[var(--hairline)] bg-[var(--surface-card)] px-4 text-[var(--body-md)] focus-visible:border-[var(--hairline-strong)] focus-visible:ring-[var(--hairline)]/70 [&_svg]:size-4`;
 
 const ENV_INPUT_CLASS =
   'h-9 w-full min-w-0 rounded-[var(--rounded-sm)] border border-[var(--hairline)] bg-[var(--surface-card)] px-2.5 py-1 font-mono text-[var(--code-size)] text-[var(--ink)] outline-none transition-colors focus-visible:border-[var(--hairline-strong)] focus-visible:ring-2 focus-visible:ring-[var(--hairline)]/70';
@@ -65,9 +70,6 @@ const AUTOMATION_MODE_KEY = 'NV_QA_AUTOMATION_MODE';
 const JOB_HIDDEN_ENV_KEYS = [AUTOMATION_MODE_KEY, JOB_PLAN_LEGACY_TAGS_KEY] as const;
 
 const PLAN_MANAGED_KEYS = [PROJECT_ID_KEY, AUTOMATION_MODE_KEY, JOB_PLAN_TESTSAURUS_PLAN_KEY] as const;
-const PLAN_ENV_SUGGESTIONS = JOB_PLAN_PLAN_ENV_SUGGESTIONS.filter(
-  (key) => key !== PROJECT_ID_KEY && key !== AUTOMATION_MODE_KEY,
-);
 
 function readEnv(entries: JobPlanEnvEntry[], key: string) {
   return entries.find((entry) => entry.key === key)?.value ?? '';
@@ -118,18 +120,31 @@ function applyVisibleEnv(
   return result;
 }
 
-function defaultJobEnv(): JobPlanEnvEntry[] {
-  return [
-    { key: 'NV_SYSTEM_ID', value: 'sg' },
-  ];
+function jobVariablesEnvHint(): string {
+  return 'Set NV_SYSTEM_ID (country) and NV_QA_TEST_DATA (tests/data/*.yaml). Both are required before save.';
 }
 
-function newJob(phase: string): JobPlanJob {
+function automationModeEnvHint(mode: JobPlanAutomationMode): string {
+  switch (mode) {
+    case 'api':
+      return 'API plans use the shared QA defaults below. DB host and credentials come from GitHub Actions vars, not this plan.';
+    case 'web':
+      return 'Web plans use the shared QA defaults below.';
+    case 'mobile':
+      return 'Mobile plans prepopulate Maestro and app artifact vars. Set NV_QA_MOBILE_APP_URL before dispatch.';
+  }
+}
+
+function defaultJobEnv(mode: JobPlanAutomationMode): JobPlanEnvEntry[] {
+  return applyAutomationModeToJobEnv([], mode);
+}
+
+function newJob(phase: string, mode: JobPlanAutomationMode): JobPlanJob {
   return {
     name: 'New job',
     phase,
     routingGroups: [[]],
-    env: defaultJobEnv(),
+    env: defaultJobEnv(mode),
   };
 }
 
@@ -138,17 +153,11 @@ function emptyDocument(projectIdValue: string, key = ''): JobPlanDocument {
     dialect: 'python',
     id: projectIdValue,
     name: key,
-    env: [
-      { key: 'NV_QA_BUILD_NAME', value: 'qa' },
-      { key: PROJECT_ID_KEY, value: projectIdValue },
-      { key: 'NV_QA_PARALLEL', value: '1' },
-      { key: 'NV_QA_PRIORITY', value: 'P0 or P1' },
-      { key: AUTOMATION_MODE_KEY, value: 'api' },
-    ],
+    env: buildPlanEnvForMode('api', projectIdValue),
     branches: [{
       branchName: 'master',
       automationMode: 'api',
-      jobs: [newJob('P2')],
+      jobs: [newJob('P2', 'api')],
     }],
   };
 }
@@ -175,28 +184,6 @@ function hasEnvIssues(issues: EnvIssue[]) {
   return issues.some((issue) => issue.key || issue.value);
 }
 
-function envEntriesToLines(entries: JobPlanEnvEntry[]): string {
-  return entries.map((entry) => `${entry.key}: ${entry.value}`).join('\n');
-}
-
-function parseEnvLines(source: string): { entries: JobPlanEnvEntry[]; error: string | null } {
-  const entries: JobPlanEnvEntry[] = [];
-  const lines = source.split('\n');
-  for (let index = 0; index < lines.length; index += 1) {
-    const trimmed = lines[index].trim();
-    if (!trimmed) continue;
-    const colon = trimmed.indexOf(':');
-    if (colon <= 0) {
-      return { entries: [], error: `Line ${index + 1} must use KEY: value format.` };
-    }
-    entries.push({
-      key: trimmed.slice(0, colon).trim(),
-      value: trimmed.slice(colon + 1).trim(),
-    });
-  }
-  return { entries, error: null };
-}
-
 function downloadYaml(filename: string, yaml: string) {
   const blob = new Blob([yaml], { type: 'application/yaml' });
   const url = URL.createObjectURL(blob);
@@ -209,263 +196,78 @@ function downloadYaml(filename: string, yaml: string) {
   URL.revokeObjectURL(url);
 }
 
-function EnvKeyField({
-  value,
-  suggestions,
-  invalid,
-  onChange,
-}: {
-  value: string;
-  suggestions: readonly string[];
-  invalid?: boolean;
-  onChange: (value: string) => void;
-}) {
-  const [open, setOpen] = useState(false);
-  const containerRef = useRef<HTMLDivElement>(null);
-  const query = value.trim().toLowerCase();
-  const filtered = suggestions.filter((key) => key.toLowerCase().includes(query));
-
-  useEffect(() => {
-    if (!open) return;
-    const onMouseDown = (event: MouseEvent) => {
-      if (containerRef.current && !containerRef.current.contains(event.target as Node)) {
-        setOpen(false);
-      }
-    };
-    document.addEventListener('mousedown', onMouseDown);
-    return () => document.removeEventListener('mousedown', onMouseDown);
-  }, [open]);
-
-  return (
-    <div ref={containerRef} className="relative min-w-0">
-      <Input
-        value={value}
-        title={value}
-        autoComplete="off"
-        spellCheck={false}
-        onChange={(event) => {
-          onChange(event.target.value);
-          setOpen(true);
-        }}
-        onFocus={() => setOpen(true)}
-        aria-label={value ? `${value} key` : 'Env key'}
-        aria-invalid={invalid || undefined}
-        aria-expanded={open}
-        aria-autocomplete="list"
-        className={ENV_INPUT_CLASS}
-      />
-      {open && filtered.length > 0 && (
-        <div className="absolute z-50 mt-1 max-h-48 w-max min-w-full overflow-y-auto rounded-[var(--rounded-md)] border border-[var(--hairline)] bg-[var(--surface-card)] shadow-md">
-          {filtered.map((key) => (
-            <button
-              key={key}
-              type="button"
-              className="block w-full whitespace-nowrap px-3 py-2 text-left text-sm text-[var(--ink)] hover:bg-[var(--canvas-soft)]"
-              onMouseDown={(event) => event.preventDefault()}
-              onClick={() => {
-                onChange(key);
-                setOpen(false);
-              }}
-            >
-              {key}
-            </button>
-          ))}
-        </div>
-      )}
-    </div>
-  );
-}
-
 function EnvRows({
   entries,
   onChange,
-  suggestions,
   issues = [],
-  allowBulkEdit = false,
   scrollThreshold = 5,
 }: {
   entries: JobPlanEnvEntry[];
   onChange: (next: JobPlanEnvEntry[]) => void;
-  suggestions: readonly string[];
   issues?: EnvIssue[];
-  allowBulkEdit?: boolean;
   scrollThreshold?: number;
 }) {
-  const [editMode, setEditMode] = useState<'table' | 'bulk'>('table');
-  const [bulkText, setBulkText] = useState(() => envEntriesToLines(entries));
-  const [bulkError, setBulkError] = useState<string | null>(null);
-
-  useEffect(() => {
-    if (editMode === 'table') {
-      setBulkText(envEntriesToLines(entries));
-    }
-  }, [entries, editMode]);
-
-  const applyBulkText = () => {
-    const parsed = parseEnvLines(bulkText);
-    if (parsed.error) {
-      setBulkError(parsed.error);
-      return false;
-    }
-    setBulkError(null);
-    onChange(parsed.entries);
-    return true;
-  };
-
-  const switchEditMode = (next: 'table' | 'bulk') => {
-    if (next === editMode) return;
-    if (next === 'table' && !applyBulkText()) return;
-    if (next === 'bulk') {
-      setBulkText(envEntriesToLines(entries));
-      setBulkError(null);
-    }
-    setEditMode(next);
-  };
-
   const scrollable = entries.length >= scrollThreshold;
 
   return (
     <div className="flex flex-col gap-2">
-      {allowBulkEdit && (
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <p className="text-xs text-[var(--muted-foreground)]">
-            {editMode === 'bulk'
-              ? 'One KEY: value per line. Values may contain spaces.'
-              : `${entries.length} variable${entries.length === 1 ? '' : 's'}. Scroll when the list is long.`}
-          </p>
-          <div className="flex gap-1 rounded-[var(--rounded-sm)] border border-[var(--hairline)] p-0.5">
-            <Button
-              type="button"
-              variant={editMode === 'table' ? 'default' : 'ghost'}
-              size="sm"
-              onClick={() => switchEditMode('table')}
-            >
-              Table
-            </Button>
-            <Button
-              type="button"
-              variant={editMode === 'bulk' ? 'default' : 'ghost'}
-              size="sm"
-              onClick={() => switchEditMode('bulk')}
-            >
-              Bulk edit
-            </Button>
-          </div>
-        </div>
-      )}
-
-      {editMode === 'bulk' ? (
-        <>
-          <Textarea
-            value={bulkText}
-            onChange={(event) => {
-              setBulkText(event.target.value);
-              setBulkError(null);
-            }}
-            spellCheck={false}
-            rows={Math.min(16, Math.max(6, bulkText.split('\n').length + 1))}
-            className="min-h-40 font-mono text-[var(--code-size)]"
-            aria-label="Environment variables bulk edit"
-          />
-          {bulkError && <p role="alert" className={INLINE_ERROR_CLASS}>{bulkError}</p>}
-          <Button type="button" variant="outline" size="sm" className="self-start" onClick={applyBulkText}>
-            Apply lines
-          </Button>
-        </>
-      ) : (
-        <>
-          <div className={`overflow-x-auto rounded-[var(--rounded-md)] border border-[var(--hairline)] ${scrollable ? 'max-h-72' : ''}`}>
-            <div className={scrollable ? 'max-h-72 overflow-y-auto' : ''}>
-              <table className="w-full min-w-[36rem] border-collapse text-sm">
-                <thead className="sticky top-0 z-10 bg-[var(--surface-card)]">
-                  <tr className="border-b border-[var(--hairline)]">
-                    <th className="px-3 py-2 text-left text-xs font-semibold text-[var(--muted-foreground)]">Key</th>
-                    <th className="px-3 py-2 text-left text-xs font-semibold text-[var(--muted-foreground)]">Value</th>
-                    <th className="w-20 px-2 py-2 text-right text-xs font-semibold text-[var(--muted-foreground)]">
-                      <span className="sr-only">Remove</span>
-                    </th>
+      <p className="text-xs text-[var(--muted-foreground)]">
+        {entries.length} variable{entries.length === 1 ? '' : 's'}. Scroll when the list is long.
+      </p>
+      <div className={`overflow-x-auto rounded-[var(--rounded-md)] border border-[var(--hairline)] ${scrollable ? 'max-h-72' : ''}`}>
+        <div className={scrollable ? 'max-h-72 overflow-y-auto' : ''}>
+          <table className="w-full min-w-[36rem] border-collapse text-sm">
+            <thead className="sticky top-0 z-10 bg-[var(--surface-card)]">
+              <tr className="border-b border-[var(--hairline)]">
+                <th className="px-3 py-2 text-left text-xs font-semibold text-[var(--muted-foreground)]">Key</th>
+                <th className="px-3 py-2 text-left text-xs font-semibold text-[var(--muted-foreground)]">Value</th>
+              </tr>
+            </thead>
+            <tbody>
+              {entries.map((entry, index) => {
+                const issue = issues[index];
+                return (
+                  <tr key={entry.key} className="border-b border-[var(--hairline-soft)] align-top last:border-b-0">
+                    <td className="px-3 py-2">
+                      <span className="block truncate px-2.5 py-1 font-mono text-[var(--code-size)] text-[var(--ink)]">
+                        {entry.key}
+                      </span>
+                      {issue?.key && <p role="alert" className={FIELD_ERROR_CLASS}>{issue.key}</p>}
+                    </td>
+                    <td className="px-3 py-2">
+                      <Input
+                        value={entry.value}
+                        onChange={(event) => {
+                          const next = [...entries];
+                          next[index] = { ...entry, value: event.target.value };
+                          onChange(next);
+                        }}
+                        aria-label={entry.key ? `${entry.key} value` : 'Env value'}
+                        aria-invalid={issue?.value ? true : undefined}
+                        className={ENV_INPUT_CLASS}
+                      />
+                      {issue?.value && <p role="alert" className={FIELD_ERROR_CLASS}>{issue.value}</p>}
+                    </td>
                   </tr>
-                </thead>
-                <tbody>
-                  {entries.map((entry, index) => {
-                    const issue = issues[index];
-                    const available = suggestions.filter((key) => (
-                      key === entry.key || !entries.some((other, otherIndex) => otherIndex !== index && other.key === key)
-                    ));
-                    return (
-                      <tr key={index} className="border-b border-[var(--hairline-soft)] align-top last:border-b-0">
-                        <td className="px-3 py-2">
-                          <EnvKeyField
-                            value={entry.key}
-                            suggestions={available}
-                            invalid={Boolean(issue?.key)}
-                            onChange={(key) => {
-                              const next = [...entries];
-                              next[index] = { ...entry, key };
-                              onChange(next);
-                            }}
-                          />
-                          {issue?.key && <p role="alert" className={FIELD_ERROR_CLASS}>{issue.key}</p>}
-                        </td>
-                        <td className="px-3 py-2">
-                          <Input
-                            value={entry.value}
-                            onChange={(event) => {
-                              const next = [...entries];
-                              next[index] = { ...entry, value: event.target.value };
-                              onChange(next);
-                            }}
-                            aria-label={entry.key ? `${entry.key} value` : 'Env value'}
-                            aria-invalid={issue?.value ? true : undefined}
-                            className={ENV_INPUT_CLASS}
-                          />
-                          {issue?.value && <p role="alert" className={FIELD_ERROR_CLASS}>{issue.value}</p>}
-                        </td>
-                        <td className="px-2 py-2 text-right">
-                          <Button
-                            type="button"
-                            variant="ghost"
-                            size="sm"
-                            aria-label={`Remove ${entry.key || 'env row'}`}
-                            onClick={() => onChange(entries.filter((_, rowIndex) => rowIndex !== index))}
-                          >
-                            Remove
-                          </Button>
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
-          </div>
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            className="self-start"
-            onClick={() => {
-              const unused = suggestions.find((key) => !entries.some((entry) => entry.key === key));
-              onChange([...entries, { key: unused ?? '', value: '' }]);
-            }}
-          >
-            Add env row
-          </Button>
-        </>
-      )}
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      </div>
     </div>
   );
 }
 
 function JobEditor({
   job,
+  automationMode,
   onChange,
   onRemove,
   onMoveEarlier,
   onMoveLater,
   canMoveEarlier,
   canMoveLater,
-  jobEnvSuggestions,
   projectTags,
   onCreateTag,
   nameError,
@@ -473,13 +275,13 @@ function JobEditor({
   envRowIssues = [],
 }: {
   job: JobPlanJob;
+  automationMode: JobPlanAutomationMode;
   onChange: (next: JobPlanJob) => void;
   onRemove: () => void;
   onMoveEarlier: () => void;
   onMoveLater: () => void;
   canMoveEarlier: boolean;
   canMoveLater: boolean;
-  jobEnvSuggestions: readonly string[];
   projectTags: Tag[];
   onCreateTag: (name: string) => Promise<Tag>;
   nameError?: string;
@@ -488,14 +290,14 @@ function JobEditor({
 }) {
   const nameId = useId();
   const phaseId = useId();
-  const queueId = useId();
-  const visibleJobEnv = visibleEnv(job.env, JOB_HIDDEN_ENV_KEYS);
+  const mergedJobEnv = applyAutomationModeToJobEnv(job.env, automationMode);
+  const visibleJobEnv = visibleEnv(mergedJobEnv, JOB_HIDDEN_ENV_KEYS);
   const tagNameById = Object.fromEntries(projectTags.map((tag) => [tag.id, tag.name]));
   const tagsPreview = formatEffectiveRoutingSummary(normalizeJobRoutingGroups(job), tagNameById);
   return (
     <div className="rounded-[var(--rounded-md)] border border-[var(--hairline-soft)] bg-[var(--canvas-soft)] p-4">
       <div className="mb-3 flex flex-col gap-3">
-        <div className="grid gap-3 sm:grid-cols-[minmax(12rem,1.6fr)_7.5rem_minmax(12rem,1fr)]">
+        <div className="grid gap-3 sm:grid-cols-2">
           <div className="flex min-w-0 flex-col gap-1">
             <label htmlFor={nameId} className={FIELD_LABEL_CLASS}>Job name</label>
             <Input
@@ -507,10 +309,10 @@ function JobEditor({
             />
             {nameError && <p role="alert" className={INLINE_ERROR_CLASS}>{nameError}</p>}
           </div>
-          <div className="flex flex-col gap-1">
+          <div className="flex min-w-0 flex-col gap-1">
             <label htmlFor={phaseId} className={FIELD_LABEL_CLASS}>Phase</label>
             <Select value={job.phase || 'P2'} onValueChange={(phase) => onChange({ ...job, phase })}>
-              <SelectTrigger id={phaseId} className={INPUT_CLASS}>
+              <SelectTrigger id={phaseId} className={SELECT_TRIGGER_CLASS}>
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -519,19 +321,6 @@ function JobEditor({
                 ))}
               </SelectContent>
             </Select>
-          </div>
-          <div className="flex min-w-0 flex-col gap-1">
-            <label htmlFor={queueId} className={FIELD_LABEL_CLASS}>Queue</label>
-            <Input
-              id={queueId}
-              value={job.queue ?? ''}
-              onChange={(event) => {
-                const queue = event.target.value;
-                onChange(queue.trim() ? { ...job, queue } : { ...job, queue: undefined });
-              }}
-              placeholder="Optional"
-              className={INPUT_CLASS}
-            />
           </div>
         </div>
         <div className="mb-3 flex flex-col gap-1">
@@ -568,13 +357,15 @@ function JobEditor({
           <span className="mt-0.5 block truncate font-normal text-xs text-[var(--muted-foreground)]">{tagsPreview}</span>
         </summary>
         <div className="border-t border-[var(--hairline-soft)] p-3">
+          <p className="mb-3 text-xs text-[var(--muted-foreground)]">
+            {jobVariablesEnvHint()}
+          </p>
           <EnvRows
             entries={visibleJobEnv}
             onChange={(env) => onChange({
               ...job,
-              env: applyVisibleEnv(job.env, env, JOB_HIDDEN_ENV_KEYS),
+              env: applyVisibleEnv(mergedJobEnv, env, JOB_HIDDEN_ENV_KEYS),
             })}
-            suggestions={jobEnvSuggestions}
             issues={envRowIssues}
             scrollThreshold={4}
           />
@@ -619,78 +410,41 @@ function moveJob(branch: JobPlanBranch, job: JobPlanJob, direction: -1 | 1): Job
 
 function BranchEditor({
   branch,
+  automationMode,
   onChange,
-  jobEnvSuggestions,
   projectTags,
   onCreateTag,
   nameError,
   jobIssues = [],
 }: {
   branch: JobPlanBranch;
+  automationMode: JobPlanAutomationMode;
   onChange: (next: JobPlanBranch) => void;
-  jobEnvSuggestions: readonly string[];
   projectTags: Tag[];
   onCreateTag: (name: string) => Promise<Tag>;
   nameError?: string;
   jobIssues?: { name?: string; tags?: string; env: EnvIssue[] }[];
 }) {
   const branchId = useId();
-  const branchModeId = useId();
-  const branchMode = branch.automationMode ?? 'api';
   const phases = useMemo(() => orderedPhases(branch), [branch]);
-
-  const queuesFor = (phase: string) => {
-    const jobs = branch.jobs.filter((job) => (job.phase || 'P2') === phase);
-    const named = [...new Set(jobs.map((job) => job.queue?.trim()).filter((queue): queue is string => Boolean(queue)))].sort();
-    const hasUngrouped = jobs.some((job) => !job.queue?.trim());
-    return hasUngrouped ? ['', ...named] : named;
-  };
 
   const addJob = (phase: string) => onChange({
     ...branch,
-    jobs: [...branch.jobs, newJob(phase)],
+    jobs: [...branch.jobs, newJob(phase, automationMode)],
   });
 
   return (
     <section className="flex flex-col gap-4 rounded-[var(--rounded-lg)] border border-[var(--hairline)] bg-[var(--surface-card)] p-4">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex min-w-0 flex-1 flex-col gap-2">
-          <label htmlFor={branchId} className="text-sm font-semibold text-[var(--ink)]">Git branch</label>
-          <Input
-            id={branchId}
-            value={branch.branchName}
-            onChange={(event) => onChange({ ...branch, branchName: event.target.value })}
-            aria-invalid={nameError ? true : undefined}
-            className={INPUT_CLASS}
-          />
-          {nameError && <p role="alert" className={INLINE_ERROR_CLASS}>{nameError}</p>}
-        </div>
-        <div className="flex min-w-0 flex-1 flex-col gap-2 sm:max-w-xs">
-          <label htmlFor={branchModeId} className="text-sm font-semibold text-[var(--ink)]">Automation mode</label>
-          <Select
-            value={branchMode}
-            onValueChange={(value) => onChange({
-              ...branch,
-              automationMode: value as typeof JOB_PLAN_AUTOMATION_MODES[number],
-              jobs: branch.jobs.map((job) => ({
-                ...job,
-                env: removeEnv(removeEnv(job.env, AUTOMATION_MODE_KEY), JOB_PLAN_LEGACY_TAGS_KEY),
-              })),
-            })}
-          >
-            <SelectTrigger id={branchModeId} className={INPUT_CLASS}>
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {JOB_PLAN_AUTOMATION_MODES.map((mode) => (
-                <SelectItem key={mode} value={mode}>{mode}</SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-          <p className="text-xs text-[var(--muted-foreground)]">
-            All jobs in this plan use the same runner mode.
-          </p>
-        </div>
+      <div className="flex min-w-0 flex-col gap-2">
+        <label htmlFor={branchId} className={FIELD_LABEL_CLASS}>Git branch</label>
+        <Input
+          id={branchId}
+          value={branch.branchName}
+          onChange={(event) => onChange({ ...branch, branchName: event.target.value })}
+          aria-invalid={nameError ? true : undefined}
+          className={INPUT_CLASS}
+        />
+        {nameError && <p role="alert" className={INLINE_ERROR_CLASS}>{nameError}</p>}
       </div>
 
       {phases.map((phase) => (
@@ -721,44 +475,37 @@ function BranchEditor({
               </Button>
             </div>
           </div>
-          {queuesFor(phase).map((queue) => (
-            <div key={`${phase}-${queue || 'ungrouped'}`} className="flex flex-col gap-3">
-              <p className="text-xs font-semibold uppercase tracking-wide text-[var(--muted-foreground)]">
-                {queue ? `Queue ${queue}` : 'No queue'}
-              </p>
-              {branch.jobs.filter((job) => (job.phase || 'P2') === phase && (job.queue?.trim() || '') === queue).map((job) => {
-                const jobIndex = branch.jobs.indexOf(job);
-                const phaseIndexes = branch.jobs
-                  .map((candidate, index) => ((candidate.phase || 'P2') === phase ? index : -1))
-                  .filter((index) => index >= 0);
-                const phasePosition = phaseIndexes.indexOf(jobIndex);
-                return (
-                  <JobEditor
-                    key={`${phase}-${queue}-${job.name}-${jobIndex}`}
-                    job={job}
-                    jobEnvSuggestions={jobEnvSuggestions}
-                    projectTags={projectTags}
-                    onCreateTag={onCreateTag}
-                    nameError={jobIssues[jobIndex]?.name}
-                    tagsError={jobIssues[jobIndex]?.tags}
-                    envRowIssues={jobIssues[jobIndex]?.env}
-                    canMoveEarlier={phasePosition > 0}
-                    canMoveLater={phasePosition >= 0 && phasePosition < phaseIndexes.length - 1}
-                    onMoveEarlier={() => onChange(moveJob(branch, job, -1))}
-                    onMoveLater={() => onChange(moveJob(branch, job, 1))}
-                    onChange={(next) => onChange({
-                      ...branch,
-                      jobs: branch.jobs.map((candidate) => (candidate === job ? next : candidate)),
-                    })}
-                    onRemove={() => onChange({
-                      ...branch,
-                      jobs: branch.jobs.filter((candidate) => candidate !== job),
-                    })}
-                  />
-                );
-              })}
-            </div>
-          ))}
+          {branch.jobs.filter((job) => (job.phase || 'P2') === phase).map((job) => {
+            const jobIndex = branch.jobs.indexOf(job);
+            const phaseIndexes = branch.jobs
+              .map((candidate, index) => ((candidate.phase || 'P2') === phase ? index : -1))
+              .filter((index) => index >= 0);
+            const phasePosition = phaseIndexes.indexOf(jobIndex);
+            return (
+              <JobEditor
+                key={`${phase}-${job.name}-${jobIndex}`}
+                job={job}
+                automationMode={automationMode}
+                projectTags={projectTags}
+                onCreateTag={onCreateTag}
+                nameError={jobIssues[jobIndex]?.name}
+                tagsError={jobIssues[jobIndex]?.tags}
+                envRowIssues={jobIssues[jobIndex]?.env}
+                canMoveEarlier={phasePosition > 0}
+                canMoveLater={phasePosition >= 0 && phasePosition < phaseIndexes.length - 1}
+                onMoveEarlier={() => onChange(moveJob(branch, job, -1))}
+                onMoveLater={() => onChange(moveJob(branch, job, 1))}
+                onChange={(next) => onChange({
+                  ...branch,
+                  jobs: branch.jobs.map((candidate) => (candidate === job ? next : candidate)),
+                })}
+                onRemove={() => onChange({
+                  ...branch,
+                  jobs: branch.jobs.filter((candidate) => candidate !== job),
+                })}
+              />
+            );
+          })}
         </div>
       ))}
 
@@ -812,9 +559,22 @@ export default function ProjectJobPlansSettings({ projectId }: { projectId: numb
   const baselineRef = useRef('');
   const planCodeRef = useRef<HTMLInputElement>(null);
   const errorBannerRef = useRef<HTMLDivElement>(null);
+  const automationModeId = useId();
 
   const selectedPlan = plans.find((plan) => plan.id === selectedId) ?? null;
   const dirty = draftDocument != null && draftSnapshot(draftKey, draftDocument) !== baselineRef.current;
+  const draftPlanAutomationMode = draftDocument
+    ? readPlanAutomationMode(draftDocument.env)
+    : 'api';
+  const mergedDraftPlanEnv = useMemo(() => {
+    if (!draftDocument) return [];
+    return applyAutomationModeToPlanEnv(
+      draftDocument.env,
+      draftPlanAutomationMode,
+      { projectId: String(projectId) },
+    );
+  }, [draftDocument, draftPlanAutomationMode, projectId]);
+  const visibleDraftPlanEnv = visibleEnv(mergedDraftPlanEnv, PLAN_MANAGED_KEYS);
 
   const handleCreateTag = async (name: string) => {
     const color = TAG_COLORS[projectTags.length % TAG_COLORS.length];
@@ -841,7 +601,11 @@ export default function ProjectJobPlansSettings({ projectId }: { projectId: numb
   };
 
   const applyPlanDraft = (plan: ProjectJobPlan) => {
-    const document = sanitizeJobPlanDocument(JSON.parse(JSON.stringify(plan.document)) as JobPlanDocument);
+    const sanitized = sanitizeJobPlanDocument(JSON.parse(JSON.stringify(plan.document)) as JobPlanDocument);
+    const document = applyAutomationModeToDocument(
+      sanitized,
+      readPlanAutomationMode(sanitized.env),
+    );
     setDraftKey(plan.key);
     setDraftDocument(document);
     rememberBaseline(plan.key, document);
@@ -849,25 +613,36 @@ export default function ProjectJobPlansSettings({ projectId }: { projectId: numb
     setCheckFields(false);
   };
 
+  const handleAutomationModeChange = (mode: JobPlanAutomationMode) => {
+    setDraftDocument((current) => (current ? applyAutomationModeToDocument(current, mode) : current));
+  };
+
   const buildDocumentForSave = (key: string, document: JobPlanDocument): JobPlanDocument => {
     const testsaurusProjectId = String(projectId);
     const sanitized = sanitizeJobPlanDocument(document);
     const branch = sanitized.branches[0];
-    const branchMode = (branch.automationMode ?? (readEnv(sanitized.env, AUTOMATION_MODE_KEY) || 'api')) as JobPlanAutomationMode;
+    const branchMode = readPlanAutomationMode(sanitized.env);
     const jobs = branch.jobs.map((job) => ({
       ...job,
       routingGroups: normalizeJobRoutingGroups(job),
-      env: removeEnv(removeEnv(job.env, AUTOMATION_MODE_KEY), JOB_PLAN_LEGACY_TAGS_KEY),
+      env: removeEnv(
+        removeEnv(applyAutomationModeToJobEnv(job.env, branchMode), AUTOMATION_MODE_KEY),
+        JOB_PLAN_LEGACY_TAGS_KEY,
+      ),
     }));
     return {
       ...sanitized,
       dialect: 'python',
       id: testsaurusProjectId,
       name: key,
-      env: writeEnv(
-        writeEnv(sanitized.env, PROJECT_ID_KEY, testsaurusProjectId),
-        AUTOMATION_MODE_KEY,
+      env: applyAutomationModeToPlanEnv(
+        writeEnv(
+          writeEnv(sanitized.env, PROJECT_ID_KEY, testsaurusProjectId),
+          AUTOMATION_MODE_KEY,
+          branchMode,
+        ),
         branchMode,
+        { projectId: testsaurusProjectId },
       ),
       branches: [{
         ...branch,
@@ -995,11 +770,14 @@ export default function ProjectJobPlansSettings({ projectId }: { projectId: numb
       return;
     }
     const branch = document.branches[0];
+    const automationMode = readPlanAutomationMode(document.env);
     const planEnvInvalid = hasEnvIssues(envIssues(visibleEnv(document.env, PLAN_MANAGED_KEYS)));
     const branchInvalid =
       !branch.branchName.trim()
-      || !branch.automationMode
-      || branch.jobs.some((job) => !job.name.trim() || hasEnvIssues(envIssues(visibleEnv(job.env, JOB_HIDDEN_ENV_KEYS))));
+      || !automationMode
+      || branch.jobs.some((job) => !job.name.trim() || hasEnvIssues(envIssues(
+        visibleEnv(applyAutomationModeToJobEnv(job.env, automationMode), JOB_HIDDEN_ENV_KEYS),
+      )));
     if (planEnvInvalid || branchInvalid) {
       setCheckFields(true);
       setSuccess(null);
@@ -1233,17 +1011,36 @@ export default function ProjectJobPlansSettings({ projectId }: { projectId: numb
               <section className="rounded-[var(--rounded-lg)] border border-[var(--hairline)] bg-[var(--surface-card)] p-4">
                 <h2 className="mb-1 text-sm font-semibold text-[var(--ink)]">Plan env</h2>
                 <p className="mb-3 text-xs text-[var(--muted-foreground)]">
-                  Shared defaults for every job. Use bulk edit for long lists; click Apply lines before save.
+                  Shared defaults for every job. Automation mode is written as NV_QA_AUTOMATION_MODE on save.
+                </p>
+                <div className="mb-3 grid gap-3 sm:grid-cols-3">
+                  <div className="flex min-w-0 flex-col gap-1 sm:max-w-xs">
+                    <label htmlFor={automationModeId} className={FIELD_LABEL_CLASS}>Automation mode</label>
+                    <Select
+                      value={readPlanAutomationMode(draftDocument.env)}
+                      onValueChange={(value) => handleAutomationModeChange(value as JobPlanAutomationMode)}
+                    >
+                      <SelectTrigger id={automationModeId} className={SELECT_TRIGGER_CLASS}>
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {JOB_PLAN_AUTOMATION_MODES.map((mode) => (
+                          <SelectItem key={mode} value={mode}>{mode}</SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                </div>
+                <p className="mb-3 text-xs text-[var(--muted-foreground)]">
+                  {automationModeEnvHint(readPlanAutomationMode(draftDocument.env))}
                 </p>
                 <EnvRows
-                  entries={visibleEnv(draftDocument.env, PLAN_MANAGED_KEYS)}
+                  entries={visibleDraftPlanEnv}
                   onChange={(env) => setDraftDocument({
                     ...draftDocument,
-                    env: applyVisibleEnv(draftDocument.env, env, PLAN_MANAGED_KEYS),
+                    env: applyVisibleEnv(mergedDraftPlanEnv, env, PLAN_MANAGED_KEYS),
                   })}
-                  suggestions={PLAN_ENV_SUGGESTIONS}
-                  issues={checkFields ? envIssues(visibleEnv(draftDocument.env, PLAN_MANAGED_KEYS)) : []}
-                  allowBulkEdit
+                  issues={checkFields ? envIssues(visibleDraftPlanEnv) : []}
                   scrollThreshold={4}
                 />
               </section>
@@ -1255,7 +1052,7 @@ export default function ProjectJobPlansSettings({ projectId }: { projectId: numb
               {draftDocument.branches[0] && (
                 <BranchEditor
                   branch={draftDocument.branches[0]}
-                  jobEnvSuggestions={JOB_PLAN_JOB_ENV_SUGGESTIONS}
+                  automationMode={readPlanAutomationMode(draftDocument.env)}
                   projectTags={projectTags}
                   onCreateTag={handleCreateTag}
                   nameError={checkFields && !draftDocument.branches[0].branchName.trim()
@@ -1266,7 +1063,10 @@ export default function ProjectJobPlansSettings({ projectId }: { projectId: numb
                     tags: jobHasRoutingGroups(normalizeJobRoutingGroups(job))
                       ? undefined
                       : 'Add at least one tag to a routing group.',
-                    env: envIssues(visibleEnv(job.env, JOB_HIDDEN_ENV_KEYS)),
+                    env: envIssues(visibleEnv(
+                      applyAutomationModeToJobEnv(job.env, readPlanAutomationMode(draftDocument.env)),
+                      JOB_HIDDEN_ENV_KEYS,
+                    )),
                   })) : []}
                   onChange={(next) => setDraftDocument({
                     ...draftDocument,

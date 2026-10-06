@@ -115,6 +115,156 @@ export function isJobPlanAutomationMode(value: string): value is JobPlanAutomati
   return (JOB_PLAN_AUTOMATION_MODES as readonly string[]).includes(value);
 }
 
+const PLAN_ENV_KEYS_BY_MODE: Record<JobPlanAutomationMode, readonly string[]> = {
+  api: [
+    'NV_QA_BUILD_NAME',
+    'NV_QA_PARALLEL',
+    'NV_QA_PRIORITY',
+  ],
+  web: [
+    'NV_QA_BUILD_NAME',
+    'NV_QA_PARALLEL',
+    'NV_QA_PRIORITY',
+  ],
+  mobile: [
+    'NV_QA_BUILD_NAME',
+    'NV_QA_PARALLEL',
+    'NV_QA_PRIORITY',
+    'NV_QA_FORCE_RERUN',
+    'NV_QA_MAESTRO_HTML_REPORT',
+    'NV_QA_MOBILE_APP_URL',
+    'NV_QA_MOBILE_APP_KEY',
+    'NV_QA_MAESTRO_OUTPUT_SCRIPT',
+    'NV_QA_MAESTRO_EXPORT_SCRIPT',
+  ],
+};
+
+const PLAN_ENV_TEMPLATE_BY_MODE: Record<JobPlanAutomationMode, readonly JobPlanEnvEntry[]> = {
+  api: [
+    { key: 'NV_QA_BUILD_NAME', value: 'qa' },
+    { key: 'NV_QA_PARALLEL', value: '1' },
+    { key: 'NV_QA_PRIORITY', value: 'P0 or HighPriority' },
+  ],
+  web: [
+    { key: 'NV_QA_BUILD_NAME', value: 'qa' },
+    { key: 'NV_QA_PARALLEL', value: '1' },
+    { key: 'NV_QA_PRIORITY', value: 'P0 or HighPriority' },
+  ],
+  mobile: [
+    { key: 'NV_QA_BUILD_NAME', value: 'qa' },
+    { key: 'NV_QA_PARALLEL', value: '1' },
+    { key: 'NV_QA_PRIORITY', value: 'HighPriority' },
+    { key: 'NV_QA_FORCE_RERUN', value: '1' },
+    { key: 'NV_QA_MAESTRO_HTML_REPORT', value: '0' },
+    { key: 'NV_QA_MOBILE_APP_URL', value: '' },
+    { key: 'NV_QA_MOBILE_APP_KEY', value: 'driver-app' },
+    { key: 'NV_QA_MAESTRO_OUTPUT_SCRIPT', value: 'scripts/output.js' },
+    { key: 'NV_QA_MAESTRO_EXPORT_SCRIPT', value: 'scripts/nvExportOutput.js' },
+  ],
+};
+
+const JOB_ENV_TEMPLATE_BY_MODE: Record<JobPlanAutomationMode, readonly JobPlanEnvEntry[]> = {
+  api: [
+    { key: 'NV_SYSTEM_ID', value: '' },
+    { key: 'NV_QA_TEST_DATA', value: '' },
+  ],
+  web: [
+    { key: 'NV_SYSTEM_ID', value: '' },
+    { key: 'NV_QA_TEST_DATA', value: '' },
+  ],
+  mobile: [
+    { key: 'NV_SYSTEM_ID', value: '' },
+    { key: 'NV_QA_TEST_DATA', value: '' },
+  ],
+};
+
+function upsertEnvEntry(env: JobPlanEnvEntry[], key: string, value: string): JobPlanEnvEntry[] {
+  const index = env.findIndex((entry) => entry.key === key);
+  if (index >= 0) {
+    const next = [...env];
+    next[index] = { key, value };
+    return next;
+  }
+  return [...env, { key, value }];
+}
+
+/** Env keys typically used for the selected runner mode (plan-level defaults). */
+export function planEnvSuggestionsForMode(mode: JobPlanAutomationMode): readonly string[] {
+  return PLAN_ENV_KEYS_BY_MODE[mode];
+}
+
+export function buildPlanEnvForMode(mode: JobPlanAutomationMode, projectId: string): JobPlanEnvEntry[] {
+  return applyAutomationModeToPlanEnv([], mode, { projectId });
+}
+
+export function applyAutomationModeToPlanEnv(
+  env: JobPlanEnvEntry[],
+  mode: JobPlanAutomationMode,
+  options?: { projectId?: string },
+): JobPlanEnvEntry[] {
+  const managed = new Set([
+    JOB_PLAN_AUTOMATION_MODE_KEY,
+    'NV_QA_PROJECT_ID',
+    JOB_PLAN_TESTSAURUS_PLAN_KEY,
+  ]);
+  const editable = env.filter((entry) => !managed.has(entry.key));
+  const normalized = PLAN_ENV_TEMPLATE_BY_MODE[mode].map(({ key, value: templateValue }) => {
+    const existing = editable.find((entry) => entry.key === key);
+    return { key, value: existing?.value ?? templateValue };
+  });
+
+  let next = [...normalized];
+  next = upsertEnvEntry(next, JOB_PLAN_AUTOMATION_MODE_KEY, mode);
+  if (options?.projectId?.trim()) {
+    next = upsertEnvEntry(next, 'NV_QA_PROJECT_ID', options.projectId.trim());
+  }
+  const marker = env.find((entry) => entry.key === JOB_PLAN_TESTSAURUS_PLAN_KEY);
+  if (marker) {
+    next = upsertEnvEntry(next, JOB_PLAN_TESTSAURUS_PLAN_KEY, marker.value);
+  }
+  return next;
+}
+
+export function applyAutomationModeToJobEnv(
+  env: JobPlanEnvEntry[],
+  mode: JobPlanAutomationMode,
+): JobPlanEnvEntry[] {
+  const withoutManaged = env.filter(
+    (entry) => entry.key !== JOB_PLAN_AUTOMATION_MODE_KEY && entry.key !== JOB_PLAN_LEGACY_TAGS_KEY,
+  );
+  return JOB_ENV_TEMPLATE_BY_MODE[mode].map(({ key }) => {
+    const existing = withoutManaged.find((entry) => entry.key === key);
+    return { key, value: existing?.value ?? '' };
+  });
+}
+
+/** Apply plan + job env defaults when automation mode changes on a full document draft. */
+export function applyAutomationModeToDocument(
+  document: JobPlanDocument,
+  mode: JobPlanAutomationMode,
+): JobPlanDocument {
+  const branch = document.branches[0];
+  if (!branch) {
+    return {
+      ...document,
+      env: applyAutomationModeToPlanEnv(document.env, mode, { projectId: document.id }),
+    };
+  }
+
+  return {
+    ...document,
+    env: applyAutomationModeToPlanEnv(document.env, mode, { projectId: document.id }),
+    branches: [{
+      ...branch,
+      automationMode: mode,
+      jobs: branch.jobs.map((job) => ({
+        ...job,
+        env: applyAutomationModeToJobEnv(job.env, mode),
+      })),
+    }],
+  };
+}
+
 /** Drop legacy JSON fields and keep exactly one git branch per plan. */
 export function sanitizeJobPlanDocument(document: JobPlanDocument): JobPlanDocument {
   const branch = selectPrimaryJobPlanBranch(document);
@@ -127,13 +277,11 @@ export function sanitizeJobPlanDocument(document: JobPlanDocument): JobPlanDocum
       branchName: branch.branchName,
       ...(branch.automationMode ? { automationMode: branch.automationMode } : {}),
       jobs: branch.jobs.map((job) => {
-        const queue = job.queue?.trim();
         const routingGroups = normalizeJobRoutingGroups(job);
         return {
           name: job.name,
           phase: job.phase,
           routingGroups,
-          ...(queue ? { queue } : {}),
           env: job.env
             .filter((entry) => entry.key !== JOB_PLAN_AUTOMATION_MODE_KEY
               && entry.key !== JOB_PLAN_LEGACY_TAGS_KEY)
@@ -303,7 +451,6 @@ export function jobPlanAcceptsBranch(document: JobPlanDocument, branch: string):
 export interface ExecutionPlanJob {
   name: string;
   phase: string;
-  queue?: string;
   routingGroups: number[][];
   routingGroupLabels: string[];
   /** Flat union of all routing tag ids. */
@@ -418,10 +565,6 @@ export function buildExecutionPlanSummary(input: {
   const jobsByPhase = new Map<string, ExecutionPlanJob[]>();
   for (const job of branch.jobs) {
     const phase = normalizeJobPhase(job.phase);
-    const queue = job.queue?.trim();
-    const compiledRefs = input.compiledRefsByJobName?.[job.name.trim()];
-    const routingGroups = normalizeJobRoutingGroups(job);
-    const routingTagIds = flattenRoutingGroupTagIds(routingGroups);
     const executionJob: ExecutionPlanJob = {
       name: job.name,
       phase,
@@ -433,7 +576,6 @@ export function buildExecutionPlanSummary(input: {
       routingTagIds,
       routingTagNames: resolveTagNames(routingTagIds, input.tagNameById),
       automationMode: readJobAutomationMode(job, branch, input.document.env),
-      ...(queue ? { queue } : {}),
       ...(compiledRefs != null ? { compiledCaseCount: countCompiledRefTokens(compiledRefs) } : {}),
     };
     const bucket = jobsByPhase.get(phase) ?? [];

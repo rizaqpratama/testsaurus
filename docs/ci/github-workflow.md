@@ -143,7 +143,7 @@ Project settings → Job Plans stores the YAML Testsaurus dispatches. The shape 
   every job when a branch mode differs from the plan default.
 - Each stored plan has **one git branch** (`branch_name` in YAML). Job Plans edits that branch name
   and its jobs; legacy multi-branch YAML is coalesced to `master` when present, otherwise the first branch.
-- Each job has `name`, `phase` (`P0`–`P4`, default `P2`), optional `queue`, `routingGroups` in the stored
+- Each job has `name`, `phase` (`P0`–`P4`, default `P2`), `routingGroups` in the stored
   Testsaurus JSON, and `env` for runner variables such as `NV_SYSTEM_ID` and `NV_QA_TEST_DATA`.
 - Job routing uses **OR groups of AND tags** on each job. Each inner array requires every listed tag;
   the job matches when any group matches. Example: `(AutoFDM or AutoMissing) and SG` is stored as
@@ -163,8 +163,7 @@ GitHub secrets and runner vars stay in the workflow. Testsaurus does not store t
 written file has `NV_QA_TESTSAURUS_PLAN=1`, `run.sh` runs one phase before starting the next
 (`P0` through `P4`, then any other label in file order). Jobs inside a phase still share
 `MAX_PARALLEL`. If a phase has failing jobs, later phases still run; the workflow exits non-zero
-after Phase D when any job failed. Files without the marker keep today's single loop. `queue` is stored and
-round-trips, and `run.sh` does not read it.
+after Phase D when any job failed. Files without the marker keep today's single loop.
 
 Automated test runs show a read-only **Execution plan** panel with phase order when a Testsaurus job plan is selected (Results tab shows the dispatched snapshot; Settings shows the next-dispatch preview).
 
