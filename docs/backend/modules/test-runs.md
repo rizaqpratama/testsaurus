@@ -300,10 +300,9 @@ frontend `TestRunDetail` component renders parent and child items accordingly.
 
 ---
 
-## Job plans (automated runs)
+## Execution layout (automated runs)
 
-When a test run selects a project job plan, dispatch sends the plan YAML plus `testsaurusTestCases`.
-Each job routes via `NV_QA_TAGS`; the test run case list filters build scope. The runner intersects
-both — see [Job Plans UI simplification (issue #110)](../../superpowers/plans/2026-10-01-issue-110-job-plans-ui-simplification.md),
-[Runner execution semantics plan (issue #110)](../../superpowers/plans/2026-10-02-issue-110-runner-execution-semantics.md),
-and [GitHub workflow integration](../../ci/github-workflow.md).
+Each automated test run stores a run-scoped execution layout on
+`test_run_automation_configs.executionLayout`. Dispatch compiles that layout into job-plan YAML
+(`testsaurusJobConfig` / `testsaurusJobConfigKey`) plus `testsaurusTestCases`. Re-dispatches reuse
+the snapshotted YAML on `test_run_executions`. See [GitHub workflow integration](../../ci/github-workflow.md).

@@ -1,4 +1,4 @@
-import type { ExecutionLayout, ExecutionPlanSummary, ProjectJobPlan } from './job-plan';
+import type { ExecutionLayout, ExecutionPlanSummary } from './job-plan';
 
 export interface Project {
   id: number;
@@ -34,11 +34,6 @@ export type {
   PlanDispatchExecutableRef,
   PlanDispatchOutlineSource,
   RoutingGroupIssue,
-  ProjectJobPlan,
-  CreateProjectJobPlanPayload,
-  UpdateProjectJobPlanPayload,
-  ImportJobPlanPayload,
-  ImportJobPlanResult,
 } from './job-plan';
 
 export {

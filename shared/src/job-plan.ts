@@ -41,35 +41,6 @@ export interface JobPlanDocument {
   branches: JobPlanBranch[];
 }
 
-export interface ProjectJobPlan {
-  id: number;
-  projectId: number;
-  key: string;
-  document: JobPlanDocument;
-  createdAt: string | Date;
-  updatedAt: string | Date;
-}
-
-export interface CreateProjectJobPlanPayload {
-  key: string;
-  document: JobPlanDocument;
-}
-
-export interface UpdateProjectJobPlanPayload {
-  key?: string;
-  document?: JobPlanDocument;
-}
-
-export interface ImportJobPlanPayload {
-  yaml: string;
-  key?: string;
-}
-
-export interface ImportJobPlanResult {
-  key: string;
-  document: JobPlanDocument;
-}
-
 export const JOB_PLAN_KEY_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
 
 export const JOB_PLAN_PLAN_ENV_SUGGESTIONS = [
