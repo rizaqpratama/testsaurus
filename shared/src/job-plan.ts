@@ -1275,7 +1275,6 @@ export function groupLayoutValidationIssues(
         kind,
         count: bucket.length,
         message: `${bucket.length} executable scenario${bucket.length === 1 ? '' : 's'} not assigned to any job.`,
-        examples: bucket.slice(0, maxExamples).map((issue) => issue.message),
       });
       continue;
     }

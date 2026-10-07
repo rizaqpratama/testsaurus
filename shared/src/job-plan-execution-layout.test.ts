@@ -187,7 +187,7 @@ describe('groupLayoutValidationIssues', () => {
     const grouped = groupLayoutValidationIssues(issues, { maxExamples: 2 });
     expect(grouped).toHaveLength(1);
     expect(grouped[0].message).toContain('5 executable scenarios');
-    expect(grouped[0].examples).toHaveLength(2);
+    expect(grouped[0].examples).toBeUndefined();
   });
 });
 
