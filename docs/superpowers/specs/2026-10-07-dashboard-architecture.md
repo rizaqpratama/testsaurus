@@ -2,6 +2,12 @@
 
 Status: Architecture for the [merged dashboard plan](../plans/2026-10-07-customizable-project-dashboard.md); implementation pending.
 
+Build these boundaries incrementally using the [implementation flow](../plans/2026-10-07-dashboard-implementation-flow.md): shell first, then complete metric slices. Generic renderers are added when a real metric needs them; provider and renderer fixtures remain confined to tests/previews.
+
+Metric-specific source prerequisites and widget delivery tasks live in the [key metric widget addition plan](../plans/2026-10-07-key-metric-widget-additions.md). Establish domain calculation/import and historical read contracts before enabling a widget; renderers do not supply missing business data.
+
+Test Coverage's confirmed pipeline is project summary function → daily scheduler job → dedicated snapshot table → authorized snapshot reader/metric provider → widget view. Capture includes each project and is independent of dashboard traffic. Formula: auto / all active non-embedded test-case records × 100, using existing `status` and `automationTestCoverage` columns; all automation categories are included in the denominator. Number view uses the latest in-period snapshot; empty population is unavailable. Widget reads never calculate live coverage or fabricate missing history. A project-total snapshot supports project-level history; dimensional filtering and historical contributors require additional stored evidence. A separate automation-qualification function checks continued auto eligibility; its criteria and write policy remain pending. If approved to update classifications, coordinate that domain operation before capture. Test Case Health States independently derives execution health and does not own auto-qualification updates. Neither responsibility belongs in renderers/read providers.
+
 ## Boundaries
 
 Separate metric calculation, widget presentation, dashboard composition, and dashboard access. A dashboard is a collection of widget instances; a widget references a predefined metric and selects a compatible view. Changing views never changes the meaning of the metric.
@@ -18,7 +24,7 @@ flowchart LR
   Metrics --> Domains[Existing domain services and aggregates]
   Batch --> Results[Canonical metric results]
   Results --> Views[View registry and adapters]
-  Views --> Render[Number, pie, donut, bar, table]
+  Views --> Render[Number, pie, donut, bar, table, line]
   Grants[Future dashboard grants] -.-> Access
 ```
 
@@ -71,24 +77,33 @@ Define canonical metric results independently of the chosen renderer:
 - `scalar`: named value, unit, nullable value/availability, optional supporting counts.
 - `category_series`: stable category keys, labels, numeric values, totals/units, optional grouping metadata.
 - `tabular`: typed column schema, bounded rows, pagination metadata.
-- `automation_report`: existing failure-rate counts, availability, calculation timestamp and snapshot identity.
+- `automation_report`: Error Rate using existing calculation counts, availability, calculation timestamp and snapshot identity; product terminology changes, formula does not.
+- `time_series`: ordered persisted calculation points with timestamps, snapshot IDs, nullable values, units, supporting counts, and history completeness/retention metadata. Error Rate points come from saved daily snapshots, not raw execution-period recomputation.
 
 Providers return a shared discriminated union with metric key/version and timestamps. They must not return ApexCharts options, React markup, or make chart-specific queries. A category result supports pie, donut, bar, and table through view adapters. A table represents the same displayed categories and explains any “Other” bucket; full raw detail uses a separately paginated drill-down. This prevents accidental percentage/count or aggregate/detail changes when switching views.
 
 Registry definitions declare `resultKind`, `supportedViews`, `defaultView`, `requiredScopes`, config schema/version, unit/format rules, and optional drill-down capability. Renderer definitions declare compatible result kinds, presentation schema/version, component/adapter, and breakpoint size bounds. Backend rejects unsupported metric/view combinations on save and evaluation; the UI lists only compatible choices. Allow number cards only for explicit scalar results or named scalar fields declared by the metric definition, never an invented reduction of a table.
 
-View keys for the initial renderer set: `number`, `pie`, `donut`, `bar`, `table`. Use these canonical keys consistently in new contracts; the earlier brief's `metric_card`, `donut_chart`, and `bar_chart` are historical labels. Compatibility examples:
+View keys for the initial renderer set: `number`, `pie`, `donut`, `bar`, `table`, `line`. Use these canonical keys consistently in new contracts; the earlier brief's `metric_card`, `donut_chart`, and `bar_chart` are historical labels. Compatibility examples:
 
 | Metric | Views |
 | --- | --- |
 | Test case count | Number |
 | Automation status distribution | Pie, donut, bar, table |
 | Test cases by folder | Bar, table; pie/donut only if its definition explicitly enables meaningful part-to-whole display |
-| Automation failure rate | Number with availability/supporting counts; contributor table is a drill-down, not a second formula |
+| Automation Error Rate (`automation_error_rate`) | Number with availability/supporting counts; line/bar/table for saved calculation history; contributor table is a drill-down, not a second formula |
+
+Error Rate's provider adapts the existing reporting service and persisted daily snapshots while retaining the current formula, IQR filtering, rolling window, cap and schedule. A period selector selects calculation points by `calculatedAt`; it does not recalculate from executions in that period. Use explicit result variants for current report versus history, with compatibility declared per view. Missing days/null values remain gaps/unavailable states. Do not aggregate overlapping snapshots into a period execution rate. Existing `failureRate` fields and reporting paths may remain compatibility identifiers behind the adapter. The confirmed number view shows the latest saved calculation within the selected period and its timestamp, ordered by calculation time then snapshot ID. No calculation in the period yields an unavailable state; a null latest result must not fall back to an older numeric result or a snapshot outside the period.
 
 A widget instance stores `id`, `dashboardId`, `metricKey`, `metricVersion`, `metricConfig`, `viewKey`, `viewConfig`, `viewVersion`, title, enabled state, and responsive layouts. Metric config controls permitted data filters; view config controls presentation such as orientation/legend/formatting. Dashboard storage never contains fetched metric results or bearer credentials.
 
 ## Widget lifecycle and extension rules
+
+Test Execution Summary reuses authorized execution evidence helpers while owning a distinct population contract: all automated project runs by default, or validated selected run IDs stored per widget. Its completed-build count and scenario-category totals are separate counting units; render adapters select named scalar fields/distributions/table variants without changing population. Incomplete executions stay outside finalized totals. It never uses Error Rate selection settings or snapshot calculations. Model bar stacking as a presentation option, not a separate business metric.
+
+Failure Trends shares project-scoped scenario identity, execution evidence selection and exact-build navigation helpers with Health. Its own providers use all qualifying automated results in the selected period (default 30 days), without Health's last-N cap or Error Rate's snapshot/IQR/reporting-selection policy. Register separate daily trend and recurrence-ranking metrics; recurring means at least two failed/error executions. Counts and percentages come from period aggregates, while current Health is separately labeled enrichment. Renderers consume canonical results; neither Health classification nor Error Rate calculation is reused as a trend formula.
+
+Test Case Health States follows a separate pipeline: approved scenario history selector → pure classifier → authorized summary/detail readers → category widget and scenario drill-down. It covers auto-coverage cases, presents state counts and compact outcome chips with exact build links, and never writes coverage classifications. Metric config carries `historyWindowSize` (default 10) and `recencyDays` (default 30); summary/detail share both and one evaluation time. Select latest qualifying automated outcomes per scenario within recency, one final result per execution. Pass rate is passed / (passed + failed + error); skipped/other/not-executed activity is separate. Healthy ≥90%, Flaky ≥50% and <90%, Failing <50%; Unknown with no qualifying recent result. Classify shorter samples and show their size; compare unrounded rates. Remaining identity/partial-execution/filter details live in the metric addition plan. Keep this metric-specific UI outside dashboard composition/grid and separate from snapshot-based coverage/error providers.
 
 - Add: picker selects metric and compatible view; generate a fresh widget ID, validated default config and layout in the local draft. Allow multiple instances of the same metric with different supported filters/views.
 - Change view: keep widget ID, metric/filter identity and result cache; reset incompatible view options, validate new size bounds, and adjust responsive dimensions in the draft. The view adapter handles the same data result; no metric recomputation is required solely for a view change.

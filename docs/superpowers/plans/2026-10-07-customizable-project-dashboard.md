@@ -11,6 +11,8 @@ This document is the implementation entry point for the combined feature. The so
 
 The [dashboard architecture contract](../specs/2026-10-07-dashboard-architecture.md) defines module boundaries, independent metric/view registries, widget lifecycle, and the future same-project sharing extension. Its canonical view keys and data contracts supersede the original brief's chart-specific response shapes.
 
+The [key metric widget addition plan](2026-10-07-key-metric-widget-additions.md) tracks ticket metrics individually, with prerequisite data functions before widget integration. Error Rate decisions are confirmed. Test Coverage uses daily persisted project summaries: auto cases divided by all active, non-embedded cases, with the latest snapshot in the selected period for number view. A separate automation-qualification function checks continued auto eligibility; its criteria and write policy remain pending. Test Case Health States is independent of that function.
+
 ## Repository review: what already exists
 
 | Area | Evidence | Implication |
@@ -36,18 +38,19 @@ The September document proposed error-only reporting over the latest completed e
 - Refresh: existing daily schedule, initially bootstrapped for 00:10 UTC.
 - States: `not_configured`, `awaiting_refresh`, `no_eligible_results`, `ready`, `stale`; overdue means more than 26 hours since calculation, or settings changed after calculation.
 
-These are observed code semantics, not evidence that the statistical policy has been product-approved. Keep them stable for this feature. A latest-execution error-only card would be a separate metric with a distinct name and contract.
+The user confirmed that this metric's product name becomes **Error Rate**, while all existing calculation semantics above remain unchanged, including `failed + error`, the denominator, lookback, result cap, outlier filtering, and daily scheduling. “Failure Rate” above records the existing implementation terminology. Do not reinterpret Error Rate as error-only reporting or introduce a raw selected-period calculation.
 
 ## Product decisions and scope
 
 1. Each project has exactly one shared **Project Default** dashboard maintained by authorized admins. Each user can create multiple named personal dashboards in that project and choose which one to display. No cross-project dashboards or additional shared dashboards in this release.
 2. Project reporting selections remain shared settings. Personal widget edits cannot change them.
-3. Predefined metrics and compatible views: number, pie, donut, bar, table. Users can switch each widget among the views declared by its metric. Metric data/calculation is independent from the selected view. No SQL builder, arbitrary formulas, GraphQL, or new infrastructure.
+3. Predefined metrics and compatible views: number, pie, donut, bar, table, line. Users can switch each widget among the views declared by its metric. Metric data/calculation is independent from the selected view. No SQL builder, arbitrary formulas, GraphQL, or new infrastructure.
 4. Explicit Edit, Save, Cancel, and Reset actions. Resetting a personal dashboard copies the current Project Default after local confirmation; it affects only that personal dashboard. Updating the shared default is a separately labeled admin action.
 5. Drag/resize, add/remove/hide, rename, supported filters, and layout persistence are included. Edits remain local until Save; failed saves retain the draft.
 6. Use existing UI components and ApexCharts. Evaluate `react-grid-layout` during implementation for installed React compatibility, responsive behavior, and accessible alternatives before pinning a version.
 7. Real data only in production. Undefined metrics are deferred or explicitly unavailable; sample fixtures belong in tests and previews.
 8. Existing useful dashboard sections remain available as widgets or in a clearly accessible project overview during rollout. Do not silently discard run summaries, recent activity, status/priority, tags, or workload.
+9. Test Coverage requires a daily project-summary job and dedicated snapshot table using existing infrastructure. This is an explicitly authorized data prerequisite to the widget, an exception to the original brief's blanket exclusion of background precomputation. Widgets read saved summaries only, using existing lifecycle/automation columns and the confirmed formula in the metric addition plan. A separate function checks continued auto eligibility; Test Case Health States does not own coverage-classification changes.
 
 ### Dashboard ownership, selection, and administration
 
@@ -69,7 +72,12 @@ These are observed code semantics, not evidence that the statistical policy has 
 | --- | --- | --- | --- |
 | `test_case_count` | Default metric card | Count project test-case records, including draft, active, deprecated; label states record counting, not outline-row execution counting. | `READ_TEST_CASES` |
 | `automation_status_distribution` | Default donut/bar | Non-deprecated test cases grouped by existing `automationTestCoverage` values. Use explicit groups, including unknown/other; do not imply execution pass rate. | `READ_TEST_CASES` |
-| `automation_failure_rate` | Default metric card | Existing reporting snapshot and formula above; project-wide, no widget-level date/run/tag filters. | `READ_TEST_RUNS` |
+| `automation_error_rate` | Default number; line/bar/table history | Existing daily reporting snapshot and unchanged formula above. Period selects saved calculations by calculation time; project-wide, no raw execution/date/run/tag recalculation. | `READ_TEST_RUNS` |
+| `test_coverage` | Number/distribution/history after snapshot prerequisite | Daily saved auto count / all active non-embedded case records × 100. All automation categories remain in denominator; empty population is unavailable. Number uses latest in-period snapshot. | `READ_TEST_CASES` |
+| `test_case_health_states` | Summary with scenario-detail drill-down after history prerequisite | Auto-case scenarios; counts, state lists, qualifying outcome strips and exact build links. Configurable last-N defaults to 10 within configurable recency default 30 days. Passed / (passed + failed + error); Healthy ≥90%, Flaky ≥50% and <90%, Failing <50%, Unknown with no qualifying recent result. One final outcome per automated execution; show short samples and excluded activity separately. | `READ_TEST_CASES` and `READ_TEST_RUNS` |
+| `failure_trend_over_time` | Line/bar/table after execution analytics prerequisite | All qualifying automated scenario results in selected period (default 30 days); daily failed/error counts and (failed + error)/(passed + failed + error). No last-N cap, Error Rate snapshots or outlier filtering. | `READ_TEST_CASES` and `READ_TEST_RUNS` |
+| `recurring_failure_ranking` | Bar/table with scenario drill-down | At least two failed/error executions in period; rank by count or percentage, show sample size/latest failure/current Health, and link exact builds. Population/dimensional refinements remain in the metric plan. | `READ_TEST_CASES` and `READ_TEST_RUNS` |
+| `test_execution_summary` | Number/bar/donut/table after aggregation prerequisite | All project automated runs by default, optional one/multiple run selection per widget; default last 30 days. Distinct completed build total and executable scenario outcome counts, including skipped/not-executed/other. Incomplete activity separate; exact-build/result drill-down. Independent of Error Rate selections. | `READ_TEST_CASES` and `READ_TEST_RUNS` |
 | `test_cases_by_folder` | Default bar/table | Count direct test-case records by folder, including nested folders and an Unfiled bucket; no descendant rollup. Label “Test Cases by Folder,” not module. | `READ_TEST_CASES` and `READ_FOLDERS` |
 | Existing overview metrics | Preserve | Wrap existing counts/status/priority, recent runs/cases, tags, workload, and pass trend only after defining each source and required scopes. | Per metric, determined before enabling |
 | `unmaintained_test_case_count` | Deferred | Define maintenance threshold, eligible statuses, and what event resets the clock. `updatedAt` alone is not an approved maintenance policy. | TBD |
@@ -77,13 +85,13 @@ These are observed code semantics, not evidence that the statistical policy has 
 | `upcoming_sprint_impact` | Deferred | Define sprint source, project mapping, impact calculation, permissions, and missing-integration behavior. | TBD |
 | `top_failed_search_queries` | Deferred | Define failure signal, query telemetry/retention, aggregation, and visibility of potentially sensitive query text. | TBD |
 
-The initial Project Default contains the four ready metrics above. Each viewer sees data only for permitted metrics; shared widgets outside their scopes show a restricted state. Personal creation/catalog choices contain only permitted metrics. “No data” and “Not permitted” are different from a numeric zero. An empty authorized catalog gets a helpful access state. Deferred metrics stay documented for later delivery and are excluded from the production add-widget picker.
+The initial Project Default contains the original four ready metrics; add Test Coverage once its daily snapshot prerequisite is complete. Each viewer sees data only for permitted metrics; shared widgets outside their scopes show a restricted state. Personal creation/catalog choices contain only permitted metrics. “No data” and “Not permitted” are different from a numeric zero. An empty authorized catalog gets a helpful access state. Deferred metrics stay documented for later delivery and are excluded from the production add-widget picker.
 
 For folder charts, cap plotted rows at 20, use stable ordering (count descending, folder ID tie-break), sum remaining records as “Other folders,” and expose a paginated table for the full breakdown. Confirm any preserved overview widget against its actual semantics: the current folder aggregate covers only direct cases in root folders, and the pass trend is ordered oldest to newest.
 
 ## Automation widget and contributor drill-down
 
-- Show failure rate, failed/error counts, denominator, contributing and selected run counts, and calculation timestamp.
+- Display **Error Rate**, failed/error counts, denominator, contributing and selected run counts, and calculation timestamp. Existing `AutomationFailureRate`, `failureRate`, database tables, and API paths are legacy implementation identifiers; the product rename does not require changing calculation/storage. Implement the new dashboard metric as `automation_error_rate` with an adapter over the existing contract. If public fields/routes are renamed later, use an explicit compatible migration rather than breaking existing consumers.
 - Show the existing availability state and explanation. `not_configured` links to reporting settings when allowed; `awaiting_refresh` explains daily calculation; `no_eligible_results` explains eligibility; `stale` labels the displayed historical value visibly.
 - A widget Refresh re-fetches the report; it does not trigger recalculation. Selection changes retain existing stale/awaiting-refresh behavior.
 - Display a concise methodology explanation (90-day window, up to 30 retained results per run, outlier filtering, excluded statuses). Renaming the card must not hide its metric identity or formula.
@@ -93,6 +101,18 @@ For folder charts, cap plotted rows at 20, use stable ordering (count descending
 - Scope is `READ_TEST_RUNS`; verify snapshot ownership in the route project and current access before returning sources. Return saved run name, execution identity/time, counts, and failure rate. Deleted live runs may leave historical evidence; disable their navigation links and explain that state.
 - Paginate retained execution rows with stable ordering; include run grouping or subtotals. Historical source totals must reconcile with the card, including a stale snapshot whose selections differ from current settings. Distinguish current selection count from selection count at calculation in the detail view.
 - Keep existing snapshot retention. If a requested snapshot expired, show “Report no longer available” and allow reloading the latest report.
+
+### Confirmed Error Rate source and period semantics
+
+- Dashboard values and trends come exclusively from persisted results of the existing daily calculation, not a new query calculating rates from raw test-run items. Drill-down uses saved snapshot source rows. Live entities may be consulted for permitted navigation, not to recompute historical values.
+- Each trend point represents the Error Rate calculated at that snapshot's `calculatedAt`. Its underlying execution population remains the existing rolling 90-day/IQR-filtered/capped population. It is not the error rate of executions occurring on that calendar day.
+- A selected period filters calculation timestamps, not underlying execution timestamps. The same execution can contribute to several daily snapshots; never sum snapshot denominators/numerators into a supposed period execution rate, which would double-count contributions.
+- Add an authorized history read contract under the existing reporting resource, such as `GET /api/v1/projects/:projectId/automation-failure-rate/history?from=...&to=...`. Return saved snapshot IDs, timestamps, stored rates, supporting counts, and retained-history boundaries. Use explicit UTC timestamp bounds `[from, to)` and stable ordering by calculation timestamp and ID. Daily display buckets use UTC consistently; disclose this in date controls.
+- Line/bar/table views render saved history. Missing calculation days remain gaps, not zero or interpolated results. A stored null rate is “No eligible results”; do not manufacture historical availability from today's configuration. Current stale/awaiting-refresh status remains distinct from historical points.
+- Existing retention is approximately 396 days and cleanup occurs during the reporting job. Show unavailable/partial history where the selected range predates retained data; do not backfill earlier days from current test-run data.
+- Changing project reporting selections can change the population between snapshots. Do not label a rate change as proof of a regression under an unchanged population. Saved source rows support contributor inspection, but current storage does not establish a complete historical configuration-change marker.
+- Confirmed number view for a selected period: show the latest saved calculation within that period, with its timestamp. Select by `calculatedAt` descending, then snapshot ID descending as a deterministic tie-break. If no calculation exists in the period, show “No calculation available for this period”; never fall back to a calculation outside the selected range. If the latest calculation has a null rate, show its unavailable state rather than substituting an older numeric result. An optional first-to-last percentage-point change remains a separate, unconfirmed presentation enhancement.
+- History responses and tests must cover missing days, null results, multiple calculations on a day, exclusive end boundary, period outside retention, and snapshot-consistent drill-down. Prefer returning actual calculation points rather than silently inventing one result per day.
 
 ## Persistence and shared contracts
 
@@ -108,7 +128,7 @@ Widget IDs are generated in the client draft so new widgets can be edited before
 
 Define shared discriminated types in `shared/src/dashboard/` exported through `shared/src/index.ts`: dashboard, capabilities, widget, layout per breakpoint, metric catalog, canonical metric results, widget result, automation drill-down. Metric results are independent of renderer types, as specified in the architecture contract. Backend validation follows existing DTO/class-validator conventions. Configuration is metric-specific; reject unknown keys and unsupported filters. Project identity comes from the route, never a filter override.
 
-First release supports no arbitrary filters. Add folder/tag filters only where the implementation defines and tests them; then advertise them in that metric's catalog. Automation reporting stays unfiltered. Do not expose owner/team/date selectors without a real entity and query meaning.
+First release supports no arbitrary filters. Add folder/tag filters only where the implementation defines and tests them; then advertise them in that metric's catalog. Error Rate supports a saved-calculation period selector; its underlying execution population remains unfiltered beyond the existing calculation policy. Do not expose owner/team/execution-date selectors without a real entity and query meaning.
 
 Save the complete widget collection in one transaction, including removals. Use `expectedRevision` for optimistic concurrency; return 409 on stale saves and preserve the draft for recovery. Project-default creation must tolerate simultaneous requests through its partial unique constraint; reset is atomic and revision-checked. Enforce same-project ownership for every dashboard/widget/preference reference. Personal names are unique per owner/project after trimming and case normalization; shared default is identified by kind, not its display name.
 
@@ -170,13 +190,15 @@ Extend `frontend/src/components/projects/` with a `dashboard/` subfolder and use
 
 ## Delivery plan
 
+Execution order is now governed by the [implementation flow](2026-10-07-dashboard-implementation-flow.md): dashboard skeleton, then complete metric slices one at a time, then integrated release checks. The broad phases below remain coverage checklists, not instructions to build every backend before delivering metric UI.
+
 ### Phase 1 — Contract and metric baseline
 
 Files: `shared/src/`, `backend/src/automation-reporting/`, `backend/src/projects/`, existing reporting and dashboard tests.
 
 1. Lock named metric definitions, scopes, canonical result kinds, compatible view keys, versions, limits, and responsive layout contract from this document and the architecture contract. Derive the backend catalog from registered metric definitions and test frontend renderer coverage.
-2. Add regression coverage for actual failure-rate semantics and all availability states before adapting the card.
-3. Add snapshot identity and paginated contributors; verify snapshot ownership, reconciliation, expiration, and deleted-run behavior.
+2. Add regression coverage for unchanged calculation semantics and all availability states before adapting the product label to Error Rate.
+3. Add snapshot identity, saved-calculation history, and paginated contributors; verify period bounds, missing/null history, retention, snapshot ownership, reconciliation, expiration, and deleted-run behavior.
 4. Inventory each existing overview widget and explicitly retain it as a widget or overview section with its required scopes. Do not equate module/folder or error/failure concepts.
 
 Acceptance: real metric sources and contracts are documented and tested; no duplicate reporting calculation; deferred metrics cannot produce production values.
@@ -196,7 +218,7 @@ Acceptance: cross-user/project/widget-ID/preference attacks fail; concurrent sha
 
 Files: existing project page and `ProjectDashboard.tsx`; new `frontend/src/components/projects/dashboard/`; API client; frontend type exports; package manifest/lockfile if a grid dependency is added.
 
-1. Integrate client grid/charts, number/pie/donut/bar/table view registry and adapters, and default widgets behind the existing project route. Adding a metric must not require editing dashboard lifecycle or grid code.
+1. Integrate client grid/charts, number/pie/donut/bar/table/line view registry and adapters, and default widgets behind the existing project route. Error Rate history views use persisted calculation points. Adding a metric must not require editing dashboard lifecycle or grid code.
 2. Add dashboard switcher, create/copy/rename/delete, remembered selection, clearly separated admin default editing, picker/configuration, local drafts, Save/Cancel/Reset, responsive layouts, keyboard alternatives, and independent widget states.
 3. Integrate reporting availability and snapshot contributor detail; link to existing settings without embedding shared-setting edits in the personal widget form.
 4. Preserve overview access and replace inherited design violations in changed UI.
