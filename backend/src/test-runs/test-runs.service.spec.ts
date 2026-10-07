@@ -1186,9 +1186,9 @@ describe('TestRunsService', () => {
         testSuiteWorkflowId: 3,
         branch: 'main',
         items: [
-          mockItem({ id: 10, testCaseId: 5, testCase: { refId: 'TC-101' } as any }),
-          mockItem({ id: 11, testCaseId: 6, testCase: { refId: 'TC-205' } as any }),
-          mockItem({ id: 12, testCaseId: 7, testCase: { refId: 'TC-309' } as any }),
+          dispatchMockItem({ id: 10, testCaseId: 5, tcRefId: 'TC-101', testCase: { refId: 'TC-101' } as any }),
+          dispatchMockItem({ id: 11, testCaseId: 6, tcRefId: 'TC-205', testCase: { refId: 'TC-205' } as any }),
+          dispatchMockItem({ id: 12, testCaseId: 7, tcRefId: 'TC-309', testCase: { refId: 'TC-309' } as any }),
         ],
       } as any);
       const dispatchedRun = mockRun({
@@ -1225,10 +1225,13 @@ describe('TestRunsService', () => {
       await service.dispatchToGithub(1, { id: 7, sub: null });
 
       const [, request] = (global.fetch as any).mock.calls[0];
-      expect(JSON.parse(request.body).inputs).toMatchObject({
+      const inputs = JSON.parse(request.body).inputs;
+      expect(inputs).toMatchObject({
         testsaurusJobConfigKey: 'QAFM-HDFE',
         testsaurusJobConfig: expect.stringContaining('name: QAFM-HDFE'),
       });
+      expect(inputs.testsaurusJobConfig).toContain('NV_QA_TESTSAURUS_REFS');
+      expect(inputs.testsaurusJobConfig).toContain('TC-101,TC-205,TC-309');
     });
 
     it('re-run sends snapshotted job plan YAML instead of the live layout', async () => {

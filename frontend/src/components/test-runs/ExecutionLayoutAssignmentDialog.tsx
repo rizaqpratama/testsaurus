@@ -9,7 +9,13 @@ import {
   removeLayoutSlotsFromJob,
 } from '@/types';
 import type { TestCaseSort } from '@/lib/api/test-cases';
-import { executionLayoutSlotKey, sortLayoutSlots } from '@/lib/execution-layout-assignment';
+import {
+  executionLayoutJobName,
+  executionLayoutSlotKey,
+  formatExecutionLayoutJobLabel,
+  sortLayoutSlots,
+} from '@/lib/execution-layout-assignment';
+import { buildOutlineSelectionList } from '@/lib/execution-layout-selection';
 import Button from '@/components/ui/Button';
 import TestCaseExplorerShell from '@/components/test-cases/TestCaseExplorerShell';
 import { DEFAULT_TEST_CASE_SORT } from '@/components/test-cases/TestCaseSortControl';
@@ -67,10 +73,7 @@ export default function ExecutionLayoutAssignmentDialog({
   const testCaseFilter = useTestCaseFilter(projectId, sort);
 
   const outlineSelectionList = useMemo(
-    () => Object.entries(outlineSelections).map(([testCaseId, rowIndexes]) => ({
-      testCaseId: Number(testCaseId),
-      rowIndexes,
-    })),
+    () => buildOutlineSelectionList(outlineSelections),
     [outlineSelections],
   );
 
@@ -103,7 +106,7 @@ export default function ExecutionLayoutAssignmentDialog({
     setSelectedKeys(new Set());
     selectionAnchorRef.current = null;
     testCaseFilter.clear();
-  }, [open, initialJobIndex]);
+  }, [open, initialJobIndex, testCaseFilter.clear]);
 
   const visibleSlots = useMemo(() => {
     const filtered = allSlots.filter((slot) => {
@@ -198,15 +201,18 @@ export default function ExecutionLayoutAssignmentDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="flex max-h-[90vh] flex-col overflow-hidden sm:max-w-3xl" data-testid="execution-layout-assignment-dialog">
-        <DialogHeader>
+      <DialogContent
+        className="flex max-h-[90vh] min-h-[24rem] flex-col gap-0 overflow-hidden p-0 sm:max-w-3xl"
+        data-testid="execution-layout-assignment-dialog"
+      >
+        <DialogHeader className="shrink-0 px-4 pt-4">
           <DialogTitle>Manage assignments</DialogTitle>
           <DialogDescription>
             Assign executable scenarios to jobs. Unassigned view hides scenarios already placed on other jobs.
           </DialogDescription>
         </DialogHeader>
 
-        <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-hidden">
+        <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-hidden px-4 py-4">
           <div className="grid gap-3 sm:grid-cols-2">
             <label className="flex flex-col gap-1">
               <span className="text-xs font-semibold text-[var(--ink)]">Assign to job</span>
@@ -217,13 +223,25 @@ export default function ExecutionLayoutAssignmentDialog({
                   clearSelection();
                 }}
               >
-                <SelectTrigger data-testid="execution-layout-assignment-job">
-                  <SelectValue />
+                <SelectTrigger
+                  className="w-full min-w-0"
+                  data-testid="execution-layout-assignment-job"
+                  title={activeJob ? executionLayoutJobName(activeJob, activeJobIndex) : undefined}
+                >
+                  <span className="truncate">
+                    {activeJob
+                      ? formatExecutionLayoutJobLabel(activeJob, activeJobIndex)
+                      : 'Select job'}
+                  </span>
                 </SelectTrigger>
                 <SelectContent>
                   {layout.jobs.map((job, jobIndex) => (
-                    <SelectItem key={`${job.name}-${jobIndex}`} value={String(jobIndex)}>
-                      {job.name.trim() || `Job ${jobIndex + 1}`}
+                    <SelectItem
+                      key={jobIndex}
+                      value={String(jobIndex)}
+                      title={executionLayoutJobName(job, jobIndex)}
+                    >
+                      {formatExecutionLayoutJobLabel(job, jobIndex)}
                     </SelectItem>
                   ))}
                 </SelectContent>
@@ -269,7 +287,6 @@ export default function ExecutionLayoutAssignmentDialog({
           <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--muted-foreground)]">
             <span data-testid="execution-layout-assignment-visible-count">
               {visibleSlots.length} scenario{visibleSlots.length === 1 ? '' : 's'} shown
-              {activeJob ? ` · target: ${activeJob.name.trim() || `Job ${activeJobIndex + 1}`}` : ''}
               {selectedKeys.size ? ` · ${selectedKeys.size} selected` : ''}
             </span>
             <div className="flex flex-wrap gap-2">
@@ -322,7 +339,7 @@ export default function ExecutionLayoutAssignmentDialog({
 
           {visibleSlots.length === 0 ? (
             <div
-              className="rounded-[var(--rounded-md)] border border-[var(--hairline)] bg-[var(--canvas-soft)] px-3 py-6 text-center text-sm text-[var(--muted-foreground)]"
+              className="flex flex-1 items-center justify-center rounded-[var(--rounded-md)] border border-[var(--hairline)] bg-[var(--canvas-soft)] px-3 py-6 text-center text-sm text-[var(--muted-foreground)]"
               data-testid="execution-layout-assignment-list"
             >
               {filter === 'unassigned'
@@ -331,6 +348,7 @@ export default function ExecutionLayoutAssignmentDialog({
             </div>
           ) : (
             <ExecutionLayoutAssignmentVirtualList
+              className="min-h-0 flex-1"
               slots={visibleSlots}
               layout={layout}
               testCaseById={testCaseById}
@@ -343,7 +361,10 @@ export default function ExecutionLayoutAssignmentDialog({
           )}
         </div>
 
-        <DialogFooter className="gap-2 sm:justify-between">
+        <DialogFooter
+          className="mt-auto shrink-0 gap-2 !mx-0 !mb-0 border-t border-[var(--hairline)] bg-[var(--canvas-soft)] px-4 py-3 sm:flex-row sm:justify-between"
+          data-testid="execution-layout-assignment-footer"
+        >
           <div className="flex flex-wrap gap-2">
             {filter === 'unassigned' && (
               <Button

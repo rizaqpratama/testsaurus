@@ -6,7 +6,8 @@ import { testRunsApi } from '@/lib/api/test-runs';
 import { testSuitePlansApi } from '@/lib/api/test-suite-plans';
 import { githubApi } from '@/lib/api/github';
 import type { ExecutionLayout, Folder, TestCase, TestSuite, TestSuiteWorkflow } from '@/types';
-import { buildDefaultExecutionLayout, validateExecutionLayoutAgainstSelection } from '@/types';
+import { buildDefaultExecutionLayout } from '@/types';
+import { validateLayoutAgainstCaseSelection } from '@/lib/execution-layout-selection';
 import { buildDraftExecutionPlanFromLayout } from '@/lib/job-plan-preview';
 import { cn } from '@/lib/cn';
 import Button from '@/components/ui/Button';
@@ -63,6 +64,7 @@ export default function TestRunForm({
   const [workflows, setWorkflows] = useState<TestSuiteWorkflow[]>([]);
   const [testSuiteWorkflowId, setTestSuiteWorkflowId] = useState<number | undefined>(undefined);
   const [executionLayout, setExecutionLayout] = useState<ExecutionLayout | null>(null);
+  const [layoutValidationVisible, setLayoutValidationVisible] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -94,26 +96,23 @@ export default function TestRunForm({
   }, [branch, executionLayout, outlineSelections, selectedCaseIds, testCases]);
   const layoutValidationIssues = useMemo(() => {
     if (!executionLayout || !selectedCaseIds.length) return [];
-    const outlineRowCountByCase: Record<number, number> = {};
-    for (const testCaseId of selectedCaseIds) {
-      const testCase = testCases.find((candidate) => candidate.id === testCaseId);
-      const rows = testCase ? compileScenarioOutline(testCase.content ?? '') : null;
-      if (rows?.length) outlineRowCountByCase[testCaseId] = rows.length;
-    }
-    return validateExecutionLayoutAgainstSelection({
+    return validateLayoutAgainstCaseSelection({
       layout: executionLayout,
-      testCaseIds: selectedCaseIds,
-      outlineSelections: Object.entries(outlineSelections).map(([testCaseId, rowIndexes]) => ({
-        testCaseId: Number(testCaseId),
-        rowIndexes,
-      })),
-      outlineRowCountByCase,
+      testCases,
+      selectedTestCaseIds: selectedCaseIds,
+      outlineSelections,
     });
   }, [executionLayout, outlineSelections, selectedCaseIds, testCases]);
 
-  const detailsBlockedReason = (() => {
-    if (!name.trim()) return 'Enter a name for this test run.';
+  const selectionStepBlockedReason = (() => {
     if (!testSuiteId) return 'Select a test suite.';
+    if (scopeType === 'explicit' && selectedIds.length === 0) {
+      return 'Select at least one test case, or choose the full suite.';
+    }
+    return null;
+  })();
+
+  const integrationBlockedReason = (() => {
     if (executionMode !== 'automated') return null;
     if (!testSuiteWorkflowId) {
       return workflows.length === 0
@@ -127,21 +126,32 @@ export default function TestRunForm({
     return null;
   })();
 
-  const selectionBlockedReason =
-    scopeType === 'explicit' && selectedIds.length === 0
-      ? 'Select at least one test case, or choose the full suite.'
-      : null;
+  const detailsStepBlockedReason = (() => {
+    if (!name.trim()) return 'Enter a name for this test run.';
+    if (!testSuiteId) return 'Select a test suite.';
+    return integrationBlockedReason;
+  })();
+
+  const detailsBlockedReason = (() => {
+    if (!name.trim()) return 'Enter a name for this test run.';
+    if (!testSuiteId) return 'Select a test suite.';
+    return integrationBlockedReason;
+  })();
+
+  const selectionBlockedReason = selectionStepBlockedReason;
 
   const layoutBlockedReason = !executionLayout
     ? 'Configure phases and job groups before creating this run.'
     : layoutValidationIssues.length
-      ? 'Fix the phase and job group issues above before creating this run.'
+      ? layoutValidationVisible
+        ? 'Fix the phase and job group issues above before creating this run.'
+        : 'Assign all executable scenarios to jobs and fill required job fields before creating this run.'
       : null;
 
   const currentBlockedReason = (() => {
     if (executionMode !== 'automated') return detailsBlockedReason;
-    if (automationStep === 1) return detailsBlockedReason;
-    if (automationStep === 2) return selectionBlockedReason;
+    if (automationStep === 1) return detailsStepBlockedReason;
+    if (automationStep === 2) return selectionStepBlockedReason;
     return layoutBlockedReason;
   })();
 
@@ -213,6 +223,10 @@ export default function TestRunForm({
 
   const handleCreate = async () => {
     if (executionMode === 'automated' && automationStep !== 3) return;
+    if (executionMode === 'automated' && layoutValidationIssues.length) {
+      setLayoutValidationVisible(true);
+      return;
+    }
     if (!name.trim()) return;
     if (scopeType === 'explicit' && selectedIds.length === 0) {
       setError('Please select at least one test case.');
@@ -257,8 +271,8 @@ export default function TestRunForm({
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (executionMode === 'automated') {
-      if (automationStep === 1 && !detailsBlockedReason) continueToSelection();
-      else if (automationStep === 2 && !selectionBlockedReason) continueToLayout();
+      if (automationStep === 1 && !detailsStepBlockedReason) continueToCases();
+      else if (automationStep === 2 && !selectionStepBlockedReason) continueToLayout();
       return;
     }
     void handleCreate();
@@ -270,16 +284,17 @@ export default function TestRunForm({
     window.setTimeout(() => setAutomationStep(step), 0);
   };
 
-  const continueToSelection = () => {
-    if (detailsBlockedReason) return;
+  const continueToCases = () => {
+    if (detailsStepBlockedReason) return;
     advanceAutomationStep(2);
   };
 
   const continueToLayout = () => {
-    if (selectionBlockedReason) return;
+    if (selectionStepBlockedReason) return;
     if (!executionLayout) {
       setExecutionLayout(buildDefaultExecutionLayout(String(projectId), 'api', 'run-plan'));
     }
+    setLayoutValidationVisible(false);
     advanceAutomationStep(3);
   };
 
@@ -354,7 +369,7 @@ export default function TestRunForm({
         </ol>
       )}
 
-      {(executionMode === 'manual' || automationStep === 1) && (
+      {executionMode === 'manual' && (
         <>
       <div className="space-y-1">
         <label className="block text-[var(--title-sm)] font-semibold leading-[1.4] text-[var(--ink)]">
@@ -433,9 +448,36 @@ export default function TestRunForm({
         </div>
       </div>
       )}
+        </>
+      )}
 
-      {executionMode === 'automated' && (
+      {executionMode === 'automated' && automationStep === 1 && (
         <>
+          <div className="space-y-1">
+            <label className="block text-[var(--title-sm)] font-semibold leading-[1.4] text-[var(--ink)]">
+              Name <span className="text-[var(--destructive)]">*</span>
+            </label>
+            <Input
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              placeholder="e.g. Sprint 12 Regression"
+              required
+              data-testid="test-run-form-name"
+            />
+          </div>
+          <div className="space-y-1">
+            <label className="block text-[var(--title-sm)] font-semibold leading-[1.4] text-[var(--ink)]">
+              Description
+            </label>
+            <textarea
+              value={description}
+              onChange={(e) => setDescription(e.target.value)}
+              placeholder="Optional description…"
+              rows={3}
+              className="w-full resize-none rounded-[var(--rounded-md)] border border-[var(--border)] bg-transparent px-3 py-2 text-sm text-[var(--ink)] outline-none placeholder:text-[var(--muted-foreground)] focus:border-[var(--accent)] focus:ring-2 focus:ring-[var(--accent)]/30"
+              data-testid="test-run-form-description"
+            />
+          </div>
           <div className="space-y-1">
             <label className="block text-[var(--title-sm)] font-semibold leading-[1.4] text-[var(--ink)]">
               Workflow
@@ -532,8 +574,26 @@ export default function TestRunForm({
               placeholder="abc123def"
             />
           </div>
-        </>
-      )}
+          <div className="space-y-1">
+            <label className="block text-[var(--title-sm)] font-semibold leading-[1.4] text-[var(--ink)]">
+              Test Suite
+            </label>
+            <Select
+              value={testSuiteId ? String(testSuiteId) : ''}
+              onValueChange={(v) => setTestSuiteId(v ? Number(v) : undefined)}
+            >
+              <SelectTrigger className="w-full h-9 bg-[var(--card)]">
+                <SelectValue placeholder="Select test suite…" />
+              </SelectTrigger>
+              <SelectContent>
+                {testSuites.map((suite) => (
+                  <SelectItem key={suite.id} value={String(suite.id)}>
+                    {suite.name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
         </>
       )}
 
@@ -542,7 +602,7 @@ export default function TestRunForm({
           <div>
             <h2 className="text-[var(--display-sm)] font-normal text-[var(--ink)]">Choose execution scope</h2>
             <p className="mt-1 text-[var(--body-sm)] text-[var(--muted)]">
-              Select cases from {selectedSuite?.name ?? 'the test suite'} and expand Scenario Outlines to choose individual Examples rows.
+              Select cases from {selectedSuite?.name ?? 'the test suite'} for this automated run.
             </p>
           </div>
           <div className="space-y-1">
@@ -620,11 +680,16 @@ export default function TestRunForm({
             <ExecutionLayoutEditor
               projectId={projectId}
               layout={executionLayout}
-              onChange={setExecutionLayout}
+              onChange={(next) => {
+                setExecutionLayout(next);
+                setLayoutValidationVisible(true);
+              }}
+              onInteract={() => setLayoutValidationVisible(true)}
               testCases={testCases}
               selectedTestCaseIds={selectedCaseIds}
               outlineSelections={outlineSelections}
               showIntro={false}
+              showValidation={layoutValidationVisible}
             />
           )}
           <ExecutionPlanPanel
@@ -655,10 +720,10 @@ export default function TestRunForm({
             variant="cta"
             onClick={(event) => {
               event.preventDefault();
-              continueToSelection();
+              continueToCases();
             }}
-            disabled={detailsBlockedReason !== null}
-            title={detailsBlockedReason ?? undefined}
+            disabled={detailsStepBlockedReason !== null}
+            title={detailsStepBlockedReason ?? undefined}
             data-testid="test-run-form-next"
           >
             Continue to test cases
@@ -671,8 +736,8 @@ export default function TestRunForm({
               event.preventDefault();
               continueToLayout();
             }}
-            disabled={selectionBlockedReason !== null}
-            title={selectionBlockedReason ?? undefined}
+            disabled={selectionStepBlockedReason !== null}
+            title={selectionStepBlockedReason ?? undefined}
             data-testid="test-run-form-next-layout"
           >
             Continue to phases &amp; job groups
@@ -682,7 +747,7 @@ export default function TestRunForm({
           type="button"
           variant="cta"
           onClick={() => void handleCreate()}
-          disabled={saving || currentBlockedReason !== null}
+          disabled={saving || layoutBlockedReason !== null}
           title={currentBlockedReason ?? undefined}
           data-testid="test-run-form-submit"
         >

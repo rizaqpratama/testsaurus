@@ -10,9 +10,9 @@ import type {
   TestRunAutomationConfiguration,
   TestRunExecution,
 } from '@/types';
-import { buildDefaultExecutionLayout, validateExecutionLayoutAgainstSelection } from '@/types';
+import { buildDefaultExecutionLayout } from '@/types';
 import { buildDraftExecutionPlanFromLayout } from '@/lib/job-plan-preview';
-import { compileScenarioOutline } from '@/lib/gherkin';
+import { validateLayoutAgainstCaseSelection } from '@/lib/execution-layout-selection';
 import { ApiError } from '@/lib/api/client';
 import { foldersApi } from '@/lib/api/folders';
 import { listAllByProject } from '@/lib/api/test-cases';
@@ -252,20 +252,11 @@ export default function AutomationConfigurationPanel({ run, selectedExecution, o
   );
   const layoutValidationIssues = useMemo(() => {
     if (!executionLayout || !selectedTestCaseIds.length) return [];
-    const outlineRowCountByCase: Record<number, number> = {};
-    for (const testCaseId of selectedTestCaseIds) {
-      const testCase = testCases.find((candidate) => candidate.id === testCaseId);
-      const rows = testCase ? compileScenarioOutline(testCase.content ?? '') : null;
-      if (rows?.length) outlineRowCountByCase[testCaseId] = rows.length;
-    }
-    return validateExecutionLayoutAgainstSelection({
+    return validateLayoutAgainstCaseSelection({
       layout: executionLayout,
-      testCaseIds: selectedTestCaseIds,
-      outlineSelections: Object.entries(outlineSelections).map(([testCaseId, rowIndexes]) => ({
-        testCaseId: Number(testCaseId),
-        rowIndexes,
-      })),
-      outlineRowCountByCase,
+      testCases,
+      selectedTestCaseIds,
+      outlineSelections,
     });
   }, [executionLayout, outlineSelections, selectedTestCaseIds, testCases]);
 
@@ -444,21 +435,6 @@ export default function AutomationConfigurationPanel({ run, selectedExecution, o
                 </Field>
               </div>
             </section>
-            {executionLayout && (
-              <ExecutionLayoutEditor
-                projectId={run.projectId}
-                layout={executionLayout}
-                onChange={setExecutionLayout}
-                testCases={testCases}
-                selectedTestCaseIds={selectedTestCaseIds}
-                outlineSelections={outlineSelections}
-              />
-            )}
-            <ExecutionPlanPanel
-              variant="preview"
-              summary={draftExecutionPlan}
-              planKey={executionLayout?.planKey ?? null}
-            />
             <Field
               data-invalid={selectedTestCaseIds.length === 0}
               className="rounded-[var(--rounded-lg)] border border-[var(--hairline-strong)] bg-[var(--canvas-soft)] p-4"
@@ -526,6 +502,21 @@ export default function AutomationConfigurationPanel({ run, selectedExecution, o
               </FieldDescription>
               {selectedTestCaseIds.length === 0 && <FieldError>Select at least one test case.</FieldError>}
             </Field>
+            {executionLayout && (
+              <ExecutionLayoutEditor
+                projectId={run.projectId}
+                layout={executionLayout}
+                onChange={setExecutionLayout}
+                testCases={testCases}
+                selectedTestCaseIds={selectedTestCaseIds}
+                outlineSelections={outlineSelections}
+              />
+            )}
+            <ExecutionPlanPanel
+              variant="preview"
+              summary={draftExecutionPlan}
+              planKey={executionLayout?.planKey ?? null}
+            />
           </FieldGroup>
           {error && <Alert variant="destructive"><AlertTitle>{conflict ? 'Configuration changed' : 'Unable to save'}</AlertTitle><AlertDescription>{error}</AlertDescription></Alert>}
           {conflict && <Button type="button" variant="outline" onClick={() => loadConfiguration().then(() => setConflict(false))}>Reload latest settings</Button>}

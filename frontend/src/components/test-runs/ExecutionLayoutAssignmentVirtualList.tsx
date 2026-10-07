@@ -1,14 +1,21 @@
 'use client';
 
+import { useMemo } from 'react';
 import type { CSSProperties } from 'react';
 import type { ExecutionLayout, LayoutSelectionSlot, TestCase } from '@/types';
-import { findLayoutSlotJobIndex, formatLayoutSlotLabel } from '@/types';
-import { executionLayoutSlotKey } from '@/lib/execution-layout-assignment';
+import { findLayoutSlotJobIndex } from '@/types';
+import {
+  buildOutlineRowsByCaseId,
+  executionLayoutSlotKey,
+  formatAssignmentSlotDisplay,
+} from '@/lib/execution-layout-assignment';
 import VirtualizedScrollList from '@/components/ui/VirtualizedScrollList';
+import { cn } from '@/lib/cn';
 
-const ROW_HEIGHT = 56;
+const ROW_HEIGHT = 64;
 
 interface Props {
+  className?: string;
   slots: LayoutSelectionSlot[];
   layout: ExecutionLayout;
   testCaseById: Map<number, TestCase>;
@@ -20,6 +27,7 @@ interface Props {
 }
 
 export default function ExecutionLayoutAssignmentVirtualList({
+  className,
   slots,
   layout,
   testCaseById,
@@ -29,9 +37,15 @@ export default function ExecutionLayoutAssignmentVirtualList({
   showAssignedJob,
   onToggleSlot,
 }: Props) {
+  const outlineRowsByCaseId = useMemo(
+    () => buildOutlineRowsByCaseId(testCaseById.values()),
+    [testCaseById],
+  );
+
   const renderRow = (index: number, style: CSSProperties) => {
     const slot = slots[index];
     const testCase = testCaseById.get(slot.testCaseId);
+    const display = formatAssignmentSlotDisplay(slot, testCase, outlineRowsByCaseId);
     const key = executionLayoutSlotKey(slot);
     const assignedJobIndex = findLayoutSlotJobIndex(
       layout,
@@ -55,13 +69,20 @@ export default function ExecutionLayoutAssignmentVirtualList({
             onChange={(event) => onToggleSlot(index, slot, (event.nativeEvent as MouseEvent).shiftKey)}
             data-testid={`execution-layout-slot-${key}`}
           />
-          <span className="flex min-w-0 flex-col gap-0.5">
-            <span className="font-mono text-xs text-[var(--ink)]">
-              {formatLayoutSlotLabel(slot, testCase?.refId)}
+          <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+            <span className="flex min-w-0 items-baseline gap-2">
+              <span className="shrink-0 font-mono text-xs text-[var(--muted-foreground)]">
+                {display.primary}
+              </span>
+              <span className="min-w-0 truncate text-sm text-[var(--ink)]">
+                {display.secondary}
+              </span>
             </span>
-            <span className="line-clamp-1 text-xs text-[var(--muted-foreground)]">
-              {testCase?.title ?? 'Unknown case'}
-            </span>
+            {display.detail ? (
+              <span className="line-clamp-1 text-xs text-[var(--muted-foreground)]">
+                {display.detail}
+              </span>
+            ) : null}
             {assignedJobName && showAssignedJob && (
               <span className="text-xs text-[var(--muted-foreground)]">Assigned to {assignedJobName}</span>
             )}
@@ -75,7 +96,10 @@ export default function ExecutionLayoutAssignmentVirtualList({
     <VirtualizedScrollList
       count={slots.length}
       estimateSize={ROW_HEIGHT}
-      className="max-h-80 overflow-y-auto rounded-[var(--rounded-md)] border border-[var(--hairline)] bg-[var(--canvas-soft)]"
+      className={cn(
+        'min-h-48 max-h-80 overflow-y-auto rounded-[var(--rounded-md)] border border-[var(--hairline)] bg-[var(--canvas-soft)]',
+        className,
+      )}
       testId="execution-layout-assignment-list"
       virtualListTestId="execution-layout-assignment-virtual-list"
       getItemKey={(index) => executionLayoutSlotKey(slots[index])}

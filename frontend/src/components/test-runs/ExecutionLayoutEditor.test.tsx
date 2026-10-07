@@ -50,6 +50,22 @@ describe('ExecutionLayoutEditor', () => {
     expect(screen.getByTestId('execution-layout-job-0')).toBeTruthy();
   });
 
+  it('hides validation until showValidation is enabled', () => {
+    render(
+      <ExecutionLayoutEditor
+        projectId={5}
+        layout={layout}
+        onChange={vi.fn()}
+        testCases={testCases}
+        selectedTestCaseIds={[10, 20]}
+        outlineSelections={{}}
+        showValidation={false}
+      />,
+    );
+
+    expect(screen.queryByTestId('execution-layout-validation')).toBeNull();
+  });
+
   it('shows aggregated validation instead of one line per unassigned case', () => {
     render(
       <ExecutionLayoutEditor

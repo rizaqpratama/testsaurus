@@ -99,11 +99,15 @@ const baseProps = {
 
 describe('TestRunForm', () => {
   async function goToAutomatedStep2() {
+    fireEvent.change(screen.getByTestId('test-run-form-name'), { target: { value: 'Auto Run' } });
+    await waitFor(() => expect((screen.getByTestId('test-run-form-next') as HTMLButtonElement).disabled).toBe(false));
     fireEvent.click(screen.getByTestId('test-run-form-next'));
-    await waitFor(() => expect(screen.getByTestId('test-run-form-next-layout')).toBeTruthy());
+    await waitFor(() => expect(screen.getByText('Choose execution scope')).toBeTruthy());
   }
 
   async function goToAutomatedStep3() {
+    fireEvent.click(screen.getByDisplayValue('full'));
+    await waitFor(() => expect((screen.getByTestId('test-run-form-next-layout') as HTMLButtonElement).disabled).toBe(false));
     fireEvent.click(screen.getByTestId('test-run-form-next-layout'));
     await waitFor(() => expect(screen.getByText('Phase & job group designer')).toBeTruthy());
   }
@@ -152,11 +156,7 @@ describe('TestRunForm', () => {
     expect(await screen.findByDisplayValue('develop')).toBeTruthy();
     await waitFor(() => expect(mockListBranches).toHaveBeenCalledWith(5, 'automation-repo'));
     expect(document.querySelector('option[value="feature/login"]')).toBeTruthy();
-    await waitFor(() =>
-      expect((screen.getByTestId('test-run-form-next') as HTMLButtonElement).disabled).toBe(false),
-    );
     await goToAutomatedStep2();
-    fireEvent.click(screen.getByDisplayValue('full'));
     await goToAutomatedStep3();
     fireEvent.click(screen.getByTestId('test-run-form-submit'));
 
@@ -174,7 +174,6 @@ describe('TestRunForm', () => {
     await waitFor(() => expect((branchInput as HTMLInputElement).value).toBe('develop'));
     fireEvent.change(branchInput, { target: { value: 'release/v2.0' } });
     await goToAutomatedStep2();
-    fireEvent.click(screen.getByDisplayValue('full'));
     await goToAutomatedStep3();
     fireEvent.click(screen.getByTestId('test-run-form-submit'));
 
@@ -185,11 +184,11 @@ describe('TestRunForm', () => {
 
   it('submits explicit Scenario Outline row membership for an automated run', async () => {
     render(<TestRunForm {...baseProps} executionMode="automated" />);
-    fireEvent.change(screen.getByTestId('test-run-form-name'), { target: { value: 'Outline Run' } });
-    await waitFor(() => expect((screen.getByTestId('test-run-form-next') as HTMLButtonElement).disabled).toBe(false));
     await goToAutomatedStep2();
     fireEvent.click(screen.getByTestId('selector-outline'));
-    await goToAutomatedStep3();
+    await waitFor(() => expect((screen.getByTestId('test-run-form-next-layout') as HTMLButtonElement).disabled).toBe(false));
+    fireEvent.click(screen.getByTestId('test-run-form-next-layout'));
+    await waitFor(() => expect(screen.getByText('Phase & job group designer')).toBeTruthy());
     fireEvent.click(screen.getByTestId('test-run-form-submit'));
 
     await waitFor(() => expect(mockCreate).toHaveBeenCalledWith(5, expect.objectContaining({
@@ -201,8 +200,6 @@ describe('TestRunForm', () => {
 
   it('keeps the phase and job group designer on step 3 only', async () => {
     render(<TestRunForm {...baseProps} executionMode="automated" />);
-    fireEvent.change(screen.getByTestId('test-run-form-name'), { target: { value: 'Auto Run' } });
-    await waitFor(() => expect((screen.getByTestId('test-run-form-next') as HTMLButtonElement).disabled).toBe(false));
     await goToAutomatedStep2();
     fireEvent.click(screen.getByTestId('selector-add'));
 
@@ -215,8 +212,6 @@ describe('TestRunForm', () => {
 
   it('does not create the run when advancing from step 2 to step 3', async () => {
     render(<TestRunForm {...baseProps} executionMode="automated" />);
-    fireEvent.change(screen.getByTestId('test-run-form-name'), { target: { value: 'Auto Run' } });
-    await waitFor(() => expect((screen.getByTestId('test-run-form-next') as HTMLButtonElement).disabled).toBe(false));
     await goToAutomatedStep2();
     fireEvent.click(screen.getByTestId('selector-add'));
 
@@ -226,14 +221,12 @@ describe('TestRunForm', () => {
 
   it('does not create the run when the explorer search submits the form on step 2', async () => {
     render(<TestRunForm {...baseProps} executionMode="automated" />);
-    fireEvent.change(screen.getByTestId('test-run-form-name'), { target: { value: 'Auto Run' } });
-    await waitFor(() => expect((screen.getByTestId('test-run-form-next') as HTMLButtonElement).disabled).toBe(false));
     await goToAutomatedStep2();
     fireEvent.click(screen.getByTestId('selector-add'));
 
     fireEvent.submit(screen.getByTestId('test-run-form'));
     expect(mockCreate).not.toHaveBeenCalled();
-    await waitFor(() => expect(screen.getByText('Phase & job group designer')).toBeTruthy());
+    expect(screen.queryByText('Phase & job group designer')).toBeNull();
   });
 
   it('explains why submit is blocked when the suite has no github workflow', async () => {

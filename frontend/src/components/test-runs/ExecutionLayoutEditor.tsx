@@ -21,9 +21,12 @@ import {
   groupLayoutValidationIssues,
   readPlanAutomationMode,
   summarizeLayoutAssignments,
-  validateExecutionLayoutAgainstSelection,
 } from '@/types';
-import { compileScenarioOutline } from '@/lib/gherkin';
+import {
+  buildOutlineRowCountByCase,
+  buildOutlineSelectionList,
+  validateLayoutAgainstCaseSelection,
+} from '@/lib/execution-layout-selection';
 import Button from '@/components/ui/Button';
 import Input from '@/components/ui/Input';
 import {
@@ -48,6 +51,10 @@ interface Props {
   outlineSelections: Record<number, number[]>;
   /** When false, the step/page wrapper owns the section title. */
   showIntro?: boolean;
+  /** When false, suppress the grouped validation panel until the user attempts to save. */
+  showValidation?: boolean;
+  /** Called when the user opens assignment or otherwise engages with the layout. */
+  onInteract?: () => void;
 }
 
 function writeEnv(entries: JobPlanEnvEntry[], key: string, value: string) {
@@ -65,20 +72,6 @@ function visiblePlanEnv(entries: JobPlanEnvEntry[]) {
   return entries.filter((entry) => !hidden.has(entry.key));
 }
 
-function outlineRowCountByCase(
-  testCases: TestCase[],
-  selectedTestCaseIds: number[],
-): Record<number, number> {
-  const selected = new Set(selectedTestCaseIds);
-  const map: Record<number, number> = {};
-  for (const testCase of testCases) {
-    if (!selected.has(testCase.id)) continue;
-    const rows = compileScenarioOutline(testCase.content ?? '');
-    if (rows?.length) map[testCase.id] = rows.length;
-  }
-  return map;
-}
-
 export default function ExecutionLayoutEditor({
   projectId,
   layout,
@@ -87,20 +80,19 @@ export default function ExecutionLayoutEditor({
   selectedTestCaseIds,
   outlineSelections,
   showIntro = true,
+  showValidation = true,
+  onInteract,
 }: Props) {
   const [assignmentDialogOpen, setAssignmentDialogOpen] = useState(false);
   const [assignmentJobIndex, setAssignmentJobIndex] = useState(0);
 
   const outlineCounts = useMemo(
-    () => outlineRowCountByCase(testCases, selectedTestCaseIds),
+    () => buildOutlineRowCountByCase(testCases, selectedTestCaseIds),
     [testCases, selectedTestCaseIds],
   );
 
   const outlineSelectionList = useMemo(
-    () => Object.entries(outlineSelections).map(([testCaseId, rowIndexes]) => ({
-      testCaseId: Number(testCaseId),
-      rowIndexes,
-    })),
+    () => buildOutlineSelectionList(outlineSelections),
     [outlineSelections],
   );
 
@@ -113,11 +105,11 @@ export default function ExecutionLayoutEditor({
 
   const validationIssues = useMemo(() => {
     if (!selectedTestCaseIds.length) return [];
-    return validateExecutionLayoutAgainstSelection({
+    return validateLayoutAgainstCaseSelection({
       layout,
-      testCaseIds: selectedTestCaseIds,
-      outlineSelections: outlineSelectionList,
-      outlineRowCountByCase: outlineCounts,
+      testCases,
+      selectedTestCaseIds,
+      outlineSelections,
     });
   }, [layout, outlineCounts, outlineSelectionList, selectedTestCaseIds]);
 
@@ -180,6 +172,7 @@ export default function ExecutionLayoutEditor({
   };
 
   const openAssignmentDialog = (jobIndex?: number) => {
+    onInteract?.();
     setAssignmentJobIndex(jobIndex ?? 0);
     setAssignmentDialogOpen(true);
   };
@@ -274,7 +267,7 @@ export default function ExecutionLayoutEditor({
             const missingEnv = jobMissingRequiredEnv(job);
             return (
               <article
-                key={`${job.name}-${jobIndex}`}
+                key={jobIndex}
                 className="rounded-[var(--rounded-md)] border border-[var(--hairline)] bg-[var(--canvas-soft)] p-3"
                 data-testid={`execution-layout-job-${jobIndex}`}
               >
@@ -331,7 +324,7 @@ export default function ExecutionLayoutEditor({
                     .filter((entry) => !JOB_PLAN_MOBILE_FARM_JOB_ENV_KEYS.includes(entry.key as typeof JOB_PLAN_MOBILE_FARM_JOB_ENV_KEYS[number])
                       || mode === 'mobile')
                     .map((entry) => (
-                      <div key={`${job.name}-${entry.key}`} className="grid grid-cols-[minmax(0,1fr)_minmax(0,2fr)] gap-2">
+                      <div key={entry.key} className="grid grid-cols-[minmax(0,1fr)_minmax(0,2fr)] gap-2">
                         <span className="self-center font-mono text-xs text-[var(--muted-foreground)]">
                           {entry.key}
                           {JOB_PLAN_REQUIRED_JOB_ENV_KEYS.includes(entry.key as typeof JOB_PLAN_REQUIRED_JOB_ENV_KEYS[number]) ? ' *' : ''}
@@ -352,7 +345,7 @@ export default function ExecutionLayoutEditor({
           })}
         </div>
 
-        {groupedValidationIssues.length > 0 && (
+        {showValidation && groupedValidationIssues.length > 0 && (
           <div
             className="rounded-[var(--rounded-md)] bg-[var(--destructive)]/10 px-3 py-2 text-xs text-[var(--destructive)]"
             data-testid="execution-layout-validation"

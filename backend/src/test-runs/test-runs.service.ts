@@ -2225,21 +2225,17 @@ export class TestRunsService {
       jobPlanYaml = execution.jobPlanYaml;
     } else if (automationConfig?.executionLayout) {
       jobPlanKey = automationConfig.executionLayout.planKey.trim();
-      if (execution && run.items.length) {
-        jobPlanYaml = this.compileExecutionLayoutDispatchYaml(
-          automationConfig.executionLayout,
-          branch,
-          run.projectId,
-          run.items,
-        );
-      } else {
-        jobPlanYaml = this.compileExecutionLayoutDispatchYaml(
-          automationConfig.executionLayout,
-          branch,
-          run.projectId,
-          [],
+      if (!run.items.length) {
+        throw new BadRequestException(
+          'Test run items are required to compile execution layout refs before dispatch.',
         );
       }
+      jobPlanYaml = this.compileExecutionLayoutDispatchYaml(
+        automationConfig.executionLayout,
+        branch,
+        run.projectId,
+        run.items,
+      );
     } else if (!execution) {
       throw new BadRequestException(
         'Execution layout is required before dispatch. Configure phases and job groups on this test run.',

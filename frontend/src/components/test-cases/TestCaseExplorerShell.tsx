@@ -5,25 +5,13 @@ import TestCaseFilterPanel from '@/components/test-cases/TestCaseFilterPanel';
 import TestCaseSortControl from '@/components/test-cases/TestCaseSortControl';
 import Spinner from '@/components/ui/Spinner';
 import type { TestCaseSort } from '@/lib/api/test-cases';
-import type { TestCaseFilterValue } from '@/components/test-cases/hooks/useTestCaseFilter';
-
-interface FilterState {
-  draft: TestCaseFilterValue;
-  setDraft: (draft: TestCaseFilterValue) => void;
-  apply: () => void;
-  clear: () => void;
-  applied: TestCaseFilterValue | null;
-  loading: boolean;
-  loadedCount: number;
-  total: number;
-  error: string;
-}
+import type { UseTestCaseFilterResult } from '@/components/test-cases/hooks/useTestCaseFilter';
 
 interface Props {
   projectId: number;
   sort: TestCaseSort;
   onSortChange: (sort: TestCaseSort) => void;
-  filter: FilterState;
+  filter: UseTestCaseFilterResult;
   onFilterApply?: () => void;
   onFilterClear?: () => void;
   resultCount?: number;
@@ -44,7 +32,7 @@ function FilterCard({
   projectId: number;
   sort: TestCaseSort;
   onSortChange: (sort: TestCaseSort) => void;
-  filter: FilterState;
+  filter: UseTestCaseFilterResult;
   onFilterApply?: () => void;
   onFilterClear?: () => void;
   includeSortInHeader?: boolean;
@@ -52,9 +40,7 @@ function FilterCard({
   return (
     <div className="rounded-[var(--rounded-lg)] border border-[var(--hairline)] bg-[var(--surface-card)]">
       <div className="flex items-center justify-between gap-2 border-b border-[var(--hairline)] px-3 py-2">
-        <span className={includeSortInHeader
-          ? 'text-xs font-semibold text-[var(--ink)]'
-          : 'text-[var(--caption)] font-semibold text-[var(--ink)]'}>
+        <span className="text-[var(--caption)] font-semibold text-[var(--ink)]">
           Search &amp; {includeSortInHeader ? 'filter' : 'Filter'}
         </span>
         {includeSortInHeader && (
