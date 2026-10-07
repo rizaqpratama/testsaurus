@@ -27,10 +27,9 @@ vi.mock('./TestCaseSortControl', () => ({
   default: () => <div data-testid="shared-sort" />,
 }));
 vi.mock('@/components/test-runs/TestCaseSelector', () => ({
-  default: ({ testCases, onChange, hideFilters }: any) => (
+  default: ({ testCases, onChange }: any) => (
     <div>
       <span data-testid="visible-ids">{testCases.map((testCase: any) => testCase.id).join(',')}</span>
-      <span data-testid="legacy-filters-hidden">{String(hideFilters)}</span>
       <button onClick={() => onChange(testCases.map((testCase: any) => testCase.id))}>pick visible</button>
     </div>
   ),
@@ -60,7 +59,6 @@ describe('TestCaseSelectionExplorer', () => {
     fireEvent.click(screen.getByTestId('shared-filter-apply'));
     expect(filterState.apply).toHaveBeenCalled();
     expect(screen.getByTestId('shared-sort')).toBeTruthy();
-    expect(screen.getByTestId('legacy-filters-hidden').textContent).toBe('true');
   });
 
   it('limits project-wide filter results to the consumer scope', () => {

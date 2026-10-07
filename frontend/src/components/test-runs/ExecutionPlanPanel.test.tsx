@@ -50,11 +50,10 @@ describe('ExecutionPlanPanel', () => {
     expect(screen.getByText(/Phases run sequentially on GitHub/)).toBeTruthy();
   });
 
-  it('shows legacy empty state when no plan is selected', () => {
+  it('shows empty state when no plan is configured', () => {
     render(<ExecutionPlanPanel variant="preview" summary={null} planKey={null} />);
 
-    expect(screen.getByText(/No Testsaurus job plan is selected/)).toBeTruthy();
-    expect(screen.getByText(/YAML list order/)).toBeTruthy();
+    expect(screen.getByText(/Configure phases and job groups on this test run/)).toBeTruthy();
   });
 
   it('labels snapshot builds with execution index', () => {

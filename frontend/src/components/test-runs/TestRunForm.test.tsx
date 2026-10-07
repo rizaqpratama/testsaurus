@@ -27,6 +27,14 @@ vi.mock('@/lib/api/github', () => ({
   githubApi: { listBranches: mockListBranches },
 }));
 
+vi.mock('@/types', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/types')>();
+  return {
+    ...actual,
+    validateExecutionLayoutAgainstSelection: () => [],
+  };
+});
+
 vi.mock('@/components/test-cases/TestCaseSelectionExplorer', () => ({
   default: ({ onChange, onOutlineSelectionsChange }: any) => (
     <div>
@@ -198,11 +206,10 @@ describe('TestRunForm', () => {
     await goToAutomatedStep2();
     fireEvent.click(screen.getByTestId('selector-add'));
 
-    expect(screen.queryByTestId('execution-layout-toggle')).toBeNull();
     expect(screen.getByTestId('test-run-form-next-layout')).toBeTruthy();
 
     await goToAutomatedStep3();
-    expect(screen.getByTestId('execution-layout-toggle')).toBeTruthy();
+    expect(screen.getByText('Plan key')).toBeTruthy();
     expect(screen.getByTestId('test-run-form-layout-context')).toBeTruthy();
   });
 

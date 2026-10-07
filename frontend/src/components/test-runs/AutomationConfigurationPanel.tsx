@@ -10,7 +10,7 @@ import type {
   TestRunAutomationConfiguration,
   TestRunExecution,
 } from '@/types';
-import { validateExecutionLayoutAgainstSelection } from '@/types';
+import { buildDefaultExecutionLayout, validateExecutionLayoutAgainstSelection } from '@/types';
 import { buildDraftExecutionPlanFromLayout } from '@/lib/job-plan-preview';
 import { compileScenarioOutline } from '@/lib/gherkin';
 import { ApiError } from '@/lib/api/client';
@@ -83,7 +83,6 @@ export default function AutomationConfigurationPanel({ run, selectedExecution, o
   const [description, setDescription] = useState('');
   const [workflowId, setWorkflowId] = useState<number | null>(null);
   const [executionLayout, setExecutionLayout] = useState<ExecutionLayout | null>(null);
-  const [useExecutionLayout, setUseExecutionLayout] = useState(false);
   const [branch, setBranch] = useState('');
   const [commit, setCommit] = useState('');
   const [selectedTestCaseIds, setSelectedTestCaseIds] = useState<number[]>([]);
@@ -124,7 +123,7 @@ export default function AutomationConfigurationPanel({ run, selectedExecution, o
     });
   }, [configuredPreviewCases, configuration]);
   const draftExecutionPlan = useMemo(() => {
-    if (!useExecutionLayout || !executionLayout || !branch.trim()) return null;
+    if (!executionLayout || !branch.trim()) return null;
     return buildDraftExecutionPlanFromLayout({
       layout: executionLayout,
       branch,
@@ -132,7 +131,7 @@ export default function AutomationConfigurationPanel({ run, selectedExecution, o
       selectedTestCaseIds,
       outlineSelections,
     });
-  }, [branch, executionLayout, outlineSelections, selectedTestCaseIds, testCases, useExecutionLayout]);
+  }, [branch, executionLayout, outlineSelections, selectedTestCaseIds, testCases]);
   const loadConfiguration = async () => {
     setLoading(true);
     try {
@@ -172,8 +171,9 @@ export default function AutomationConfigurationPanel({ run, selectedExecution, o
     setName(next.name);
     setDescription(next.description ?? '');
     setWorkflowId(next.testSuiteWorkflowId);
-    setExecutionLayout(next.executionLayout ?? null);
-    setUseExecutionLayout(Boolean(next.executionLayout));
+    setExecutionLayout(
+      next.executionLayout ?? buildDefaultExecutionLayout(String(run.projectId), 'api', 'run-plan'),
+    );
     setBranch(next.branch);
     setCommit(next.commit ?? '');
     setSelectedTestCaseIds(next.testCaseIds);
@@ -239,7 +239,6 @@ export default function AutomationConfigurationPanel({ run, selectedExecution, o
     name.trim() !== configuration!.name ||
     (description.trim() || null) !== configuration!.description ||
     workflowId !== configuration!.testSuiteWorkflowId ||
-    useExecutionLayout !== Boolean(configuration!.executionLayout) ||
     JSON.stringify(executionLayout) !== JSON.stringify(configuration!.executionLayout) ||
     branch.trim() !== configuration!.branch ||
     (commit.trim() || null) !== configuration!.commit ||
@@ -252,7 +251,7 @@ export default function AutomationConfigurationPanel({ run, selectedExecution, o
     )
   );
   const layoutValidationIssues = useMemo(() => {
-    if (!useExecutionLayout || !executionLayout || !selectedTestCaseIds.length) return [];
+    if (!executionLayout || !selectedTestCaseIds.length) return [];
     const outlineRowCountByCase: Record<number, number> = {};
     for (const testCaseId of selectedTestCaseIds) {
       const testCase = testCases.find((candidate) => candidate.id === testCaseId);
@@ -268,7 +267,7 @@ export default function AutomationConfigurationPanel({ run, selectedExecution, o
       })),
       outlineRowCountByCase,
     });
-  }, [executionLayout, outlineSelections, selectedTestCaseIds, testCases, useExecutionLayout]);
+  }, [executionLayout, outlineSelections, selectedTestCaseIds, testCases]);
 
   const validationError = !name.trim()
     ? 'Name is required.'
@@ -278,9 +277,11 @@ export default function AutomationConfigurationPanel({ run, selectedExecution, o
         ? 'Branch or tag is required.'
         : selectedTestCaseIds.length === 0
           ? 'Select at least one test case.'
-          : layoutValidationIssues.length
-            ? layoutValidationIssues[0]?.message ?? 'Fix phase and job group assignments before saving.'
-            : null;
+          : !executionLayout
+            ? 'Configure phases and job groups before saving.'
+            : layoutValidationIssues.length
+              ? 'Fix the phase and job group issues above before saving.'
+              : null;
 
   const handleOpenChange = (nextOpen: boolean) => {
     if (!nextOpen && dirty && !window.confirm('Discard unsaved automation configuration changes?')) return;
@@ -305,7 +306,7 @@ export default function AutomationConfigurationPanel({ run, selectedExecution, o
         name: name.trim(),
         description: description.trim() || null,
         testSuiteWorkflowId: workflowId,
-        executionLayout: useExecutionLayout ? executionLayout : null,
+        executionLayout,
         branch: branch.trim(),
         commit: commit.trim() || null,
         testCaseIds: selectedTestCaseIds,
@@ -346,7 +347,7 @@ export default function AutomationConfigurationPanel({ run, selectedExecution, o
         <dl className="grid gap-3 text-sm sm:grid-cols-2 lg:grid-cols-3">
           <div><dt className="text-xs text-[var(--muted-foreground)]">Suite</dt><dd className="text-[var(--foreground)]">{configuration.testSuiteName}</dd></div>
           <div><dt className="text-xs text-[var(--muted-foreground)]">Workflow</dt><dd className="text-[var(--foreground)]">{configuration.workflow?.name ?? 'Not configured'}</dd></div>
-          <div><dt className="text-xs text-[var(--muted-foreground)]">Phases &amp; job groups</dt><dd className="text-[var(--foreground)]">{configuration.executionLayout?.planKey ?? 'Repo job_configs file'}</dd></div>
+          <div><dt className="text-xs text-[var(--muted-foreground)]">Phases &amp; job groups</dt><dd className="text-[var(--foreground)]">{configuration.executionLayout?.planKey ?? 'Not configured'}</dd></div>
           <div><dt className="text-xs text-[var(--muted-foreground)]">Branch or tag</dt><dd className="font-mono text-xs text-[var(--foreground)]">{configuration.branch}</dd></div>
           <div><dt className="text-xs text-[var(--muted-foreground)]">Repository</dt><dd className="text-[var(--foreground)]">{configuration.workflow?.githubRepoName ?? 'Not configured'}</dd></div>
           <div><dt className="text-xs text-[var(--muted-foreground)]">Commit</dt><dd className="font-mono text-xs text-[var(--foreground)]">{configuration.commit ?? 'Branch or tag head'}</dd></div>
@@ -443,20 +444,20 @@ export default function AutomationConfigurationPanel({ run, selectedExecution, o
                 </Field>
               </div>
             </section>
-            <ExecutionLayoutEditor
-              projectId={run.projectId}
-              layout={executionLayout}
-              onChange={setExecutionLayout}
-              testCases={testCases}
-              selectedTestCaseIds={selectedTestCaseIds}
-              outlineSelections={outlineSelections}
-              useLayout={useExecutionLayout}
-              onUseLayoutChange={setUseExecutionLayout}
-            />
+            {executionLayout && (
+              <ExecutionLayoutEditor
+                projectId={run.projectId}
+                layout={executionLayout}
+                onChange={setExecutionLayout}
+                testCases={testCases}
+                selectedTestCaseIds={selectedTestCaseIds}
+                outlineSelections={outlineSelections}
+              />
+            )}
             <ExecutionPlanPanel
               variant="preview"
               summary={draftExecutionPlan}
-              planKey={useExecutionLayout ? executionLayout?.planKey ?? null : null}
+              planKey={executionLayout?.planKey ?? null}
             />
             <Field
               data-invalid={selectedTestCaseIds.length === 0}

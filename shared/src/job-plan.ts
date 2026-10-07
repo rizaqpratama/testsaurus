@@ -1117,6 +1117,250 @@ export function validateExecutionLayoutAgainstSelection(input: {
   return issues;
 }
 
+export interface LayoutAssignmentSummary {
+  selectedSlotCount: number;
+  assignedSlotCount: number;
+  unassignedSlotCount: number;
+  assignedByJob: Array<{ jobIndex: number; jobName: string; count: number }>;
+}
+
+export interface GroupedLayoutValidationIssue {
+  kind: LayoutValidationIssue['kind'];
+  message: string;
+  count?: number;
+  examples?: string[];
+}
+
+function allowedOutlineRowsForCase(
+  testCaseId: number,
+  outlineRowCountByCase: Record<number, number>,
+  outlineSelections: Array<{ testCaseId: number; rowIndexes: number[] }>,
+): number[] | null {
+  const rowCount = outlineRowCountByCase[testCaseId] ?? 0;
+  if (rowCount <= 0) return null;
+  const selection = outlineSelections.find((entry) => entry.testCaseId === testCaseId);
+  return selection?.rowIndexes?.length ? selection.rowIndexes : [...Array(rowCount).keys()];
+}
+
+function removeSlotFromJobAssignments(
+  assignments: JobAssignment[],
+  slot: LayoutSelectionSlot,
+  allowedRows: number[] | null,
+): JobAssignment[] {
+  return assignments.flatMap((assignment) => {
+    if (!assignmentCoversSlot(assignment, slot, allowedRows)) return [assignment];
+    if (slot.outlineIdx == null) return [];
+    const explicit = assignment.rowIndexes?.length
+      ? [...assignment.rowIndexes]
+      : (allowedRows ? [...allowedRows] : []);
+    const nextRows = explicit.filter((index) => index !== slot.outlineIdx);
+    if (!nextRows.length) return [];
+    if (allowedRows && nextRows.length === allowedRows.length) {
+      return [{ testCaseId: assignment.testCaseId }];
+    }
+    return [{ testCaseId: assignment.testCaseId, rowIndexes: nextRows }];
+  });
+}
+
+function addSlotToJobAssignments(
+  assignments: JobAssignment[],
+  slot: LayoutSelectionSlot,
+  allowedRows: number[] | null,
+): JobAssignment[] {
+  const existing = assignments.find((assignment) => assignment.testCaseId === slot.testCaseId);
+  if (slot.outlineIdx == null) {
+    if (existing) return assignments;
+    return [...assignments, { testCaseId: slot.testCaseId }];
+  }
+  const without = assignments.filter((assignment) => assignment.testCaseId !== slot.testCaseId);
+  const currentRows = existing?.rowIndexes?.length
+    ? [...existing.rowIndexes]
+    : (existing && allowedRows ? [...allowedRows] : []);
+  const nextRows = [...new Set([...currentRows, slot.outlineIdx])].sort((left, right) => left - right);
+  if (allowedRows && nextRows.length === allowedRows.length) {
+    return [...without, { testCaseId: slot.testCaseId }];
+  }
+  return [...without, { testCaseId: slot.testCaseId, rowIndexes: nextRows }];
+}
+
+export function formatLayoutSlotLabel(
+  slot: LayoutSelectionSlot,
+  refId?: string | null,
+): string {
+  const base = refId?.trim() || `#${slot.testCaseId}`;
+  return slot.outlineIdx != null ? `${base} · row ${slot.outlineIdx + 1}` : base;
+}
+
+export function findLayoutSlotJobIndex(
+  layout: ExecutionLayout,
+  slot: LayoutSelectionSlot,
+  outlineRowCountByCase: Record<number, number>,
+  outlineSelections: Array<{ testCaseId: number; rowIndexes: number[] }>,
+): number | null {
+  for (let jobIndex = 0; jobIndex < layout.jobs.length; jobIndex += 1) {
+    const allowedRows = allowedOutlineRowsForCase(slot.testCaseId, outlineRowCountByCase, outlineSelections);
+    for (const assignment of layout.jobs[jobIndex].assignments) {
+      if (assignmentCoversSlot(assignment, slot, allowedRows)) return jobIndex;
+    }
+  }
+  return null;
+}
+
+export function summarizeLayoutAssignments(input: {
+  layout: ExecutionLayout;
+  testCaseIds: number[];
+  outlineSelections: Array<{ testCaseId: number; rowIndexes: number[] }>;
+  outlineRowCountByCase: Record<number, number>;
+}): LayoutAssignmentSummary {
+  const slots = buildLayoutSelectionSlots(
+    input.testCaseIds,
+    input.outlineSelections,
+    input.outlineRowCountByCase,
+  );
+  const covered = new Map<string, string>();
+  for (const job of input.layout.jobs) {
+    const jobName = job.name.trim() || job.name;
+    for (const assignment of job.assignments) {
+      const allowedRows = allowedOutlineRowsForCase(
+        assignment.testCaseId,
+        input.outlineRowCountByCase,
+        input.outlineSelections,
+      );
+      for (const slot of slots) {
+        if (!assignmentCoversSlot(assignment, slot, allowedRows)) continue;
+        const key = layoutSlotKey(slot);
+        if (!covered.has(key)) covered.set(key, jobName);
+      }
+    }
+  }
+
+  return {
+    selectedSlotCount: slots.length,
+    assignedSlotCount: covered.size,
+    unassignedSlotCount: slots.length - covered.size,
+    assignedByJob: input.layout.jobs.map((job, jobIndex) => ({
+      jobIndex,
+      jobName: job.name.trim() || job.name,
+      count: slots.filter((slot) => covered.get(layoutSlotKey(slot)) === (job.name.trim() || job.name)).length,
+    })),
+  };
+}
+
+export function groupLayoutValidationIssues(
+  issues: LayoutValidationIssue[],
+  options?: { maxExamples?: number },
+): GroupedLayoutValidationIssue[] {
+  const maxExamples = options?.maxExamples ?? 3;
+  const groupedKinds = new Set<LayoutValidationIssue['kind']>([
+    'unassigned',
+    'duplicate-assignment',
+    'invalid-assignment',
+  ]);
+  const buckets = new Map<LayoutValidationIssue['kind'], LayoutValidationIssue[]>();
+  const result: GroupedLayoutValidationIssue[] = [];
+
+  for (const issue of issues) {
+    if (!groupedKinds.has(issue.kind)) {
+      result.push({ kind: issue.kind, message: issue.message, count: 1 });
+      continue;
+    }
+    const bucket = buckets.get(issue.kind) ?? [];
+    bucket.push(issue);
+    buckets.set(issue.kind, bucket);
+  }
+
+  for (const [kind, bucket] of buckets) {
+    if (kind === 'unassigned') {
+      result.push({
+        kind,
+        count: bucket.length,
+        message: `${bucket.length} executable scenario${bucket.length === 1 ? '' : 's'} not assigned to any job.`,
+        examples: bucket.slice(0, maxExamples).map((issue) => issue.message),
+      });
+      continue;
+    }
+    if (kind === 'duplicate-assignment') {
+      result.push({
+        kind,
+        count: bucket.length,
+        message: `${bucket.length} duplicate assignment${bucket.length === 1 ? '' : 's'} across jobs.`,
+        examples: bucket.slice(0, maxExamples).map((issue) => issue.message),
+      });
+      continue;
+    }
+    result.push({
+      kind,
+      count: bucket.length,
+      message: `${bucket.length} invalid assignment${bucket.length === 1 ? '' : 's'}.`,
+      examples: bucket.slice(0, maxExamples).map((issue) => issue.message),
+    });
+  }
+
+  return result;
+}
+
+export function assignLayoutSlotsToJob(
+  layout: ExecutionLayout,
+  jobIndex: number,
+  slots: LayoutSelectionSlot[],
+  outlineRowCountByCase: Record<number, number>,
+  outlineSelections: Array<{ testCaseId: number; rowIndexes: number[] }>,
+): ExecutionLayout {
+  if (jobIndex < 0 || jobIndex >= layout.jobs.length || !slots.length) return layout;
+  const jobs = layout.jobs.map((job) => ({
+    ...job,
+    assignments: job.assignments.map((assignment) => ({
+      ...assignment,
+      rowIndexes: assignment.rowIndexes ? [...assignment.rowIndexes] : undefined,
+    })),
+  }));
+
+  for (const slot of slots) {
+    const allowedRows = allowedOutlineRowsForCase(slot.testCaseId, outlineRowCountByCase, outlineSelections);
+    for (let index = 0; index < jobs.length; index += 1) {
+      if (index === jobIndex) {
+        jobs[index] = {
+          ...jobs[index],
+          assignments: addSlotToJobAssignments(jobs[index].assignments, slot, allowedRows),
+        };
+      } else {
+        jobs[index] = {
+          ...jobs[index],
+          assignments: removeSlotFromJobAssignments(jobs[index].assignments, slot, allowedRows),
+        };
+      }
+    }
+  }
+
+  return { ...layout, jobs };
+}
+
+export function removeLayoutSlotsFromJob(
+  layout: ExecutionLayout,
+  jobIndex: number,
+  slots: LayoutSelectionSlot[],
+  outlineRowCountByCase: Record<number, number>,
+  outlineSelections: Array<{ testCaseId: number; rowIndexes: number[] }>,
+): ExecutionLayout {
+  if (jobIndex < 0 || jobIndex >= layout.jobs.length || !slots.length) return layout;
+  const jobs = [...layout.jobs];
+  const job = {
+    ...jobs[jobIndex],
+    assignments: jobs[jobIndex].assignments.map((assignment) => ({
+      ...assignment,
+      rowIndexes: assignment.rowIndexes ? [...assignment.rowIndexes] : undefined,
+    })),
+  };
+
+  for (const slot of slots) {
+    const allowedRows = allowedOutlineRowsForCase(slot.testCaseId, outlineRowCountByCase, outlineSelections);
+    job.assignments = removeSlotFromJobAssignments(job.assignments, slot, allowedRows);
+  }
+
+  jobs[jobIndex] = job;
+  return { ...layout, jobs };
+}
+
 /** Compiles comma-separated runner ref tokens for one job from explicit assignments. */
 export function compileLayoutRefsForJob(
   assignments: JobAssignment[],

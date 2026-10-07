@@ -1,7 +1,7 @@
 'use client';
 
 import { describe, expect, it, vi, afterEach } from 'vitest';
-import { render, screen, fireEvent, cleanup } from '@testing-library/react';
+import { render, screen, fireEvent, cleanup, waitFor } from '@testing-library/react';
 import ExecutionLayoutEditor from './ExecutionLayoutEditor';
 import type { TestCase } from '@/types';
 import { buildDefaultExecutionLayout } from '@/types';
@@ -21,42 +21,65 @@ const testCases: TestCase[] = [
   } as TestCase,
 ];
 
+const layout = buildDefaultExecutionLayout('5', 'api', 'run-plan');
+
+vi.mock('./ExecutionLayoutAssignmentDialog', () => ({
+  default: ({ open }: { open: boolean }) => (
+    open ? <div data-testid="execution-layout-assignment-dialog" /> : null
+  ),
+}));
+
 afterEach(cleanup);
 
 describe('ExecutionLayoutEditor', () => {
-  it('renders repo fallback copy when layout mode is off', () => {
+  it('renders compact job cards without per-job case checkbox lists', () => {
     render(
       <ExecutionLayoutEditor
         projectId={5}
-        layout={null}
+        layout={layout}
         onChange={vi.fn()}
         testCases={testCases}
         selectedTestCaseIds={[10, 20]}
         outlineSelections={{}}
-        useLayout={false}
-        onUseLayoutChange={vi.fn()}
       />,
     );
 
-    expect(screen.getByText(/repo job_configs file/i)).toBeTruthy();
+    expect(screen.getByTestId('execution-layout-summary')).toBeTruthy();
+    expect(screen.getByTestId('execution-layout-manage-assignments')).toBeTruthy();
+    expect(screen.queryByText('ASSIGNED CASES')).toBeNull();
+    expect(screen.getByTestId('execution-layout-job-0')).toBeTruthy();
   });
 
-  it('creates a default layout when enabling layout mode', () => {
-    const onChange = vi.fn();
+  it('shows aggregated validation instead of one line per unassigned case', () => {
     render(
       <ExecutionLayoutEditor
         projectId={5}
-        layout={null}
-        onChange={onChange}
+        layout={layout}
+        onChange={vi.fn()}
         testCases={testCases}
-        selectedTestCaseIds={[10]}
+        selectedTestCaseIds={[10, 20]}
         outlineSelections={{}}
-        useLayout={false}
-        onUseLayoutChange={vi.fn()}
       />,
     );
 
-    fireEvent.click(screen.getByTestId('execution-layout-toggle'));
-    expect(onChange).toHaveBeenCalledWith(buildDefaultExecutionLayout('5', 'api', 'run-plan'));
+    const validation = screen.getByTestId('execution-layout-validation');
+    expect(validation.textContent).toContain('executable scenarios not assigned');
+    expect(validation.textContent).not.toContain('POC-1');
+  });
+
+  it('opens the assignment dialog with unassigned-only picker', async () => {
+    render(
+      <ExecutionLayoutEditor
+        projectId={5}
+        layout={layout}
+        onChange={vi.fn()}
+        testCases={testCases}
+        selectedTestCaseIds={[10, 20]}
+        outlineSelections={{}}
+      />,
+    );
+
+    fireEvent.click(screen.getByTestId('execution-layout-manage-job-0'));
+    await waitFor(() => expect(screen.getByTestId('execution-layout-assignment-dialog')).toBeTruthy());
   });
 });

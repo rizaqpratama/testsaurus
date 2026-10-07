@@ -1,10 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import {
+  assignLayoutSlotsToJob,
   buildDefaultExecutionLayout,
   buildExecutionPlanSummaryFromLayout,
   buildLayoutSelectionSlots,
   compileLayoutRefsForJob,
   finalizeExecutionLayoutForSave,
+  findLayoutSlotJobIndex,
+  groupLayoutValidationIssues,
+  removeLayoutSlotsFromJob,
+  summarizeLayoutAssignments,
   validateExecutionLayoutAgainstSelection,
   type ExecutionLayout,
 } from './job-plan';
@@ -130,6 +135,59 @@ describe('buildLayoutSelectionSlots', () => {
       { testCaseId: 10, outlineIdx: 1 },
       { testCaseId: 20, outlineIdx: null },
     ]);
+  });
+});
+
+describe('summarizeLayoutAssignments', () => {
+  it('counts assigned and unassigned executable slots', () => {
+    const layout = baseLayout();
+    layout.jobs[1].assignments = [];
+    const summary = summarizeLayoutAssignments({
+      layout,
+      testCaseIds: [10, 20],
+      outlineSelections: [{ testCaseId: 10, rowIndexes: [0, 1] }],
+      outlineRowCountByCase,
+    });
+    expect(summary.selectedSlotCount).toBe(3);
+    expect(summary.assignedSlotCount).toBe(2);
+    expect(summary.unassignedSlotCount).toBe(1);
+    expect(summary.assignedByJob[0].count).toBe(2);
+  });
+});
+
+describe('assignLayoutSlotsToJob', () => {
+  it('assigns unassigned slots to the target job and hides them from other jobs', () => {
+    const layout = buildDefaultExecutionLayout('5', 'api', 'run-plan');
+    layout.jobs.push({
+      name: 'Job 2',
+      phase: 'P2',
+      env: layout.jobs[0].env,
+      assignments: [],
+    });
+    const slots = buildLayoutSelectionSlots([20], [], { 20: 0 });
+    const next = assignLayoutSlotsToJob(layout, 1, slots, { 20: 0 }, []);
+    expect(findLayoutSlotJobIndex(next, slots[0], { 20: 0 }, [])).toBe(1);
+  });
+
+  it('removes slots from a job', () => {
+    const layout = baseLayout();
+    const slot = { testCaseId: 20, outlineIdx: null };
+    const next = removeLayoutSlotsFromJob(layout, 0, [slot], outlineRowCountByCase, []);
+    expect(findLayoutSlotJobIndex(next, slot, outlineRowCountByCase, [])).toBeNull();
+  });
+});
+
+describe('groupLayoutValidationIssues', () => {
+  it('aggregates unassigned issues for large selections', () => {
+    const issues = Array.from({ length: 5 }, (_, index) => ({
+      kind: 'unassigned' as const,
+      message: `Test case #${index} is selected but not assigned to any job.`,
+      testCaseId: index,
+    }));
+    const grouped = groupLayoutValidationIssues(issues, { maxExamples: 2 });
+    expect(grouped).toHaveLength(1);
+    expect(grouped[0].message).toContain('5 executable scenarios');
+    expect(grouped[0].examples).toHaveLength(2);
   });
 });
 

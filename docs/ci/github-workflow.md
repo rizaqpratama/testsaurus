@@ -138,7 +138,7 @@ Configure phases, jobs, and case assignments on the automated test run itself (*
 - Plan `env` holds runner defaults such as `NV_QA_AUTOMATION_MODE` (`api`, `web`, or `mobile`). Serialized YAML sets `NV_QA_TESTSAURUS_PLAN=1`.
 - Each job has `name`, `phase` (`P0`–`P4`, default `P2`), required job `env` (`NV_SYSTEM_ID`, `NV_QA_TEST_DATA`), and explicit case assignments (`testCaseId` plus optional Scenario Outline row indexes).
 - On dispatch, Testsaurus compiles `NV_QA_TESTSAURUS_REFS` per job from those assignments. `testsaurusTestCases` on the test run stays the whole-run ref list for reporting; the runner reads `NV_QA_TESTSAURUS_REFS` when `NV_QA_TESTSAURUS_PLAN=1`.
-- Runs with no layout omit `testsaurusJobConfig` / `testsaurusJobConfigKey` and use the committed repo `job_configs` file via `vars.NV_QA_JOB_CONFIG` instead.
+- Every automated test run must have an execution layout configured in Testsaurus before save or dispatch. Repo `job_configs` files are no longer used as a fallback.
 
 GitHub secrets and runner vars stay in the workflow. Testsaurus does not store them. When the
 written file has `NV_QA_TESTSAURUS_PLAN=1`, `run.sh` runs one phase before starting the next

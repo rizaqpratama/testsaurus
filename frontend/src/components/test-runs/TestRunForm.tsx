@@ -6,7 +6,7 @@ import { testRunsApi } from '@/lib/api/test-runs';
 import { testSuitePlansApi } from '@/lib/api/test-suite-plans';
 import { githubApi } from '@/lib/api/github';
 import type { ExecutionLayout, Folder, TestCase, TestSuite, TestSuiteWorkflow } from '@/types';
-import { validateExecutionLayoutAgainstSelection } from '@/types';
+import { buildDefaultExecutionLayout, validateExecutionLayoutAgainstSelection } from '@/types';
 import { buildDraftExecutionPlanFromLayout } from '@/lib/job-plan-preview';
 import { cn } from '@/lib/cn';
 import Button from '@/components/ui/Button';
@@ -63,7 +63,6 @@ export default function TestRunForm({
   const [workflows, setWorkflows] = useState<TestSuiteWorkflow[]>([]);
   const [testSuiteWorkflowId, setTestSuiteWorkflowId] = useState<number | undefined>(undefined);
   const [executionLayout, setExecutionLayout] = useState<ExecutionLayout | null>(null);
-  const [useExecutionLayout, setUseExecutionLayout] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -84,7 +83,7 @@ export default function TestRunForm({
     ? suiteTestCases.map((testCase) => testCase.id)
     : selectedIds;
   const draftExecutionPlan = useMemo(() => {
-    if (!useExecutionLayout || !executionLayout || !branch.trim()) return null;
+    if (!executionLayout || !branch.trim()) return null;
     return buildDraftExecutionPlanFromLayout({
       layout: executionLayout,
       branch,
@@ -92,9 +91,9 @@ export default function TestRunForm({
       selectedTestCaseIds: selectedCaseIds,
       outlineSelections,
     });
-  }, [branch, executionLayout, outlineSelections, selectedCaseIds, testCases, useExecutionLayout]);
+  }, [branch, executionLayout, outlineSelections, selectedCaseIds, testCases]);
   const layoutValidationIssues = useMemo(() => {
-    if (!useExecutionLayout || !executionLayout || !selectedCaseIds.length) return [];
+    if (!executionLayout || !selectedCaseIds.length) return [];
     const outlineRowCountByCase: Record<number, number> = {};
     for (const testCaseId of selectedCaseIds) {
       const testCase = testCases.find((candidate) => candidate.id === testCaseId);
@@ -110,7 +109,7 @@ export default function TestRunForm({
       })),
       outlineRowCountByCase,
     });
-  }, [executionLayout, outlineSelections, selectedCaseIds, testCases, useExecutionLayout]);
+  }, [executionLayout, outlineSelections, selectedCaseIds, testCases]);
 
   const detailsBlockedReason = (() => {
     if (!name.trim()) return 'Enter a name for this test run.';
@@ -133,9 +132,10 @@ export default function TestRunForm({
       ? 'Select at least one test case, or choose the full suite.'
       : null;
 
-  const layoutBlockedReason =
-    useExecutionLayout && layoutValidationIssues.length
-      ? layoutValidationIssues[0]?.message ?? 'Fix phase and job group assignments before creating this run.'
+  const layoutBlockedReason = !executionLayout
+    ? 'Configure phases and job groups before creating this run.'
+    : layoutValidationIssues.length
+      ? 'Fix the phase and job group issues above before creating this run.'
       : null;
 
   const currentBlockedReason = (() => {
@@ -240,7 +240,7 @@ export default function TestRunForm({
           : undefined,
         testSuiteId,
         testSuiteWorkflowId: executionMode === 'automated' ? testSuiteWorkflowId : undefined,
-        executionLayout: executionMode === 'automated' && useExecutionLayout ? executionLayout : undefined,
+        executionLayout: executionMode === 'automated' ? executionLayout ?? undefined : undefined,
         executionMode,
         scope: scopeType === 'full' ? 'full' : 'subset',
         scopeFilter,
@@ -277,6 +277,9 @@ export default function TestRunForm({
 
   const continueToLayout = () => {
     if (selectionBlockedReason) return;
+    if (!executionLayout) {
+      setExecutionLayout(buildDefaultExecutionLayout(String(projectId), 'api', 'run-plan'));
+    }
     advanceAutomationStep(3);
   };
 
@@ -600,7 +603,7 @@ export default function TestRunForm({
           <div>
             <h2 className="text-[var(--display-sm)] font-normal text-[var(--ink)]">Phase &amp; job group designer</h2>
             <p className="mt-1 text-[var(--body-sm)] text-[var(--muted)]">
-              Assign selected cases to phased jobs for this GitHub build. Leave off to use the repo job_configs file.
+              Assign selected cases to phased jobs for this GitHub build.
             </p>
           </div>
           <p
@@ -613,28 +616,21 @@ export default function TestRunForm({
             {' · '}
             branch <span className="font-mono">{branch.trim() || 'main'}</span>
           </p>
-          <ExecutionLayoutEditor
-            projectId={projectId}
-            layout={executionLayout}
-            onChange={setExecutionLayout}
-            testCases={testCases}
-            selectedTestCaseIds={selectedCaseIds}
-            outlineSelections={outlineSelections}
-            useLayout={useExecutionLayout}
-            onUseLayoutChange={setUseExecutionLayout}
-            showIntro={false}
-          />
-          {layoutValidationIssues.length > 0 && useExecutionLayout && (
-            <ul className="flex flex-col gap-1 text-xs text-[var(--destructive)]" data-testid="test-run-form-layout-issues">
-              {layoutValidationIssues.map((issue) => (
-                <li key={`${issue.kind}-${issue.message}`}>{issue.message}</li>
-              ))}
-            </ul>
+          {executionLayout && (
+            <ExecutionLayoutEditor
+              projectId={projectId}
+              layout={executionLayout}
+              onChange={setExecutionLayout}
+              testCases={testCases}
+              selectedTestCaseIds={selectedCaseIds}
+              outlineSelections={outlineSelections}
+              showIntro={false}
+            />
           )}
           <ExecutionPlanPanel
             variant="preview"
             summary={draftExecutionPlan}
-            planKey={useExecutionLayout ? executionLayout?.planKey ?? null : null}
+            planKey={executionLayout?.planKey ?? null}
           />
         </div>
       )}

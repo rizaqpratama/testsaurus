@@ -1441,7 +1441,10 @@ export class TestRunsService {
       if (!workflow) throw new NotFoundException(`Workflow #${testSuiteWorkflowId} not found for selected suite`);
     }
     let executionLayout: ExecutionLayout | null = null;
-    if (dto.executionMode === 'automated' && dto.executionLayout) {
+    if (dto.executionMode === 'automated') {
+      if (!dto.executionLayout) {
+        throw new BadRequestException('Execution layout is required for automated test runs');
+      }
       executionLayout = this.validateExecutionLayoutForSave(
         dto.executionLayout as ExecutionLayout,
         projectId,
@@ -1704,15 +1707,16 @@ export class TestRunsService {
       const nextOutlineSelections = dto.outlineSelections ?? config.outlineSelections ?? [];
       let executionLayout: ExecutionLayout | null = config.executionLayout ?? null;
       if (dto.executionLayout !== undefined) {
-        executionLayout = dto.executionLayout == null
-          ? null
-          : this.validateExecutionLayoutForSave(
-            dto.executionLayout as ExecutionLayout,
-            run.projectId,
-            testCases,
-            selectedTestCaseIds,
-            nextOutlineSelections,
-          );
+        if (dto.executionLayout == null) {
+          throw new BadRequestException('Execution layout is required for automated test runs');
+        }
+        executionLayout = this.validateExecutionLayoutForSave(
+          dto.executionLayout as ExecutionLayout,
+          run.projectId,
+          testCases,
+          selectedTestCaseIds,
+          nextOutlineSelections,
+        );
       } else if (executionLayout) {
         executionLayout = this.validateExecutionLayoutForSave(
           executionLayout,
@@ -1721,6 +1725,8 @@ export class TestRunsService {
           selectedTestCaseIds,
           nextOutlineSelections,
         );
+      } else {
+        throw new BadRequestException('Execution layout is required for automated test runs');
       }
 
       await em.update(TestRun, id, { name: normalizedName, description: normalizedDescription });
@@ -2234,6 +2240,10 @@ export class TestRunsService {
           [],
         );
       }
+    } else if (!execution) {
+      throw new BadRequestException(
+        'Execution layout is required before dispatch. Configure phases and job groups on this test run.',
+      );
     }
 
     return {

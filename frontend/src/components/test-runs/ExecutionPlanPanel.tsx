@@ -32,7 +32,7 @@ export default function ExecutionPlanPanel({
           <p className="text-sm text-[var(--muted-foreground)]">
             {planKey
               ? 'This build has no snapshotted job plan yet. Dispatch to GitHub to apply the configured plan.'
-              : 'No Testsaurus job plan is selected. GitHub uses the committed job_configs file from the automation repo; jobs run in YAML list order and phase labels are ignored.'}
+              : 'Configure phases and job groups on this test run before dispatch.'}
           </p>
         </div>
       </section>

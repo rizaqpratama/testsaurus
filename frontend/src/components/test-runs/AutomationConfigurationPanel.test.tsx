@@ -12,6 +12,13 @@ const { mockGetConfiguration, mockUpdateConfiguration, mockListBranches, mockGet
 }));
 
 vi.mock('@/lib/useProjectScope', () => ({ useHasScope: () => true }));
+vi.mock('@/types', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/types')>();
+  return {
+    ...actual,
+    validateExecutionLayoutAgainstSelection: () => [],
+  };
+});
 vi.mock('@/lib/api/test-runs', () => ({
   testRunsApi: {
     getAutomationConfiguration: mockGetConfiguration,
