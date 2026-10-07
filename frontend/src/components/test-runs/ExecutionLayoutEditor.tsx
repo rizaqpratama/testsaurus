@@ -5,6 +5,7 @@ import { ListChecks, Plus, Trash2 } from 'lucide-react';
 import type {
   ExecutionLayout,
   ExecutionLayoutJob,
+  Folder,
   JobPlanAutomationMode,
   JobPlanEnvEntry,
   TestCase,
@@ -46,6 +47,7 @@ interface Props {
   projectId: number;
   layout: ExecutionLayout;
   onChange: (layout: ExecutionLayout) => void;
+  folders: Folder[];
   testCases: TestCase[];
   selectedTestCaseIds: number[];
   outlineSelections: Record<number, number[]>;
@@ -76,6 +78,7 @@ export default function ExecutionLayoutEditor({
   projectId,
   layout,
   onChange,
+  folders,
   testCases,
   selectedTestCaseIds,
   outlineSelections,
@@ -368,6 +371,7 @@ export default function ExecutionLayoutEditor({
         projectId={projectId}
         layout={layout}
         onChange={updateLayout}
+        folders={folders}
         testCases={testCases}
         selectedTestCaseIds={selectedTestCaseIds}
         outlineSelections={outlineSelections}

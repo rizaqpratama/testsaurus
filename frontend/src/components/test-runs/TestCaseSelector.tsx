@@ -6,7 +6,6 @@ import { buildDescendantFolderIdMap } from '@/lib/folder-counts';
 import { compileScenarioOutline } from '@/lib/gherkin';
 import type { CompiledScenario } from '@/lib/gherkin';
 import {
-  TREE_COLLAPSE_THRESHOLD,
   TREE_ROW_HEIGHT,
   buildFolderTree,
   collectExpandableFolderIds,
@@ -72,19 +71,15 @@ export default function TestCaseSelector({
 
   const [expandedFolders, setExpandedFolders] = useState<Set<number>>(new Set());
   const [expandedOutlineCases, setExpandedOutlineCases] = useState<Set<number>>(new Set());
-  const collapseInitializedForCount = useRef<number | null>(null);
+  const expansionInitializedForCount = useRef<number | null>(null);
 
   useEffect(() => {
     const count = visibleTestCases.length;
     if (count === 0) return;
-    if (collapseInitializedForCount.current === count) return;
+    if (expansionInitializedForCount.current === count) return;
 
-    if (count > TREE_COLLAPSE_THRESHOLD) {
-      setExpandedFolders(new Set());
-    } else {
-      setExpandedFolders(new Set(collectExpandableFolderIds(tree, folderIdsWithCases)));
-    }
-    collapseInitializedForCount.current = count;
+    setExpandedFolders(new Set(collectExpandableFolderIds(tree, folderIdsWithCases)));
+    expansionInitializedForCount.current = count;
   }, [folderIdsWithCases, tree, visibleTestCases.length]);
 
   const rows = useMemo(

@@ -6,10 +6,12 @@ import ExecutionLayoutAssignmentDialog from './ExecutionLayoutAssignmentDialog';
 import type { TestCase } from '@/types';
 import { assignLayoutSlotsToJob, buildDefaultExecutionLayout } from '@/types';
 
+const folders = [{ id: 1, name: 'Regression', parentId: null }] as const;
+
 const testCases: TestCase[] = [
-  { id: 10, refId: 'POC-1', title: 'Smoke login', content: 'Scenario: Smoke login' } as TestCase,
-  { id: 20, refId: 'POC-2', title: 'Checkout', content: 'Scenario: Checkout' } as TestCase,
-  { id: 30, refId: 'POC-3', title: 'Payment', content: 'Scenario: Payment' } as TestCase,
+  { id: 10, refId: 'POC-1', title: 'Smoke login', folderId: 1, content: 'Scenario: Smoke login' } as TestCase,
+  { id: 20, refId: 'POC-2', title: 'Checkout', folderId: 1, content: 'Scenario: Checkout' } as TestCase,
+  { id: 30, refId: 'POC-3', title: 'Payment', folderId: 1, content: 'Scenario: Payment' } as TestCase,
 ];
 
 const filterState = {
@@ -39,23 +41,35 @@ vi.mock('@/components/test-cases/TestCaseSortControl', () => ({
   DEFAULT_TEST_CASE_SORT: { sortBy: 'sequence', sortDir: 'asc' },
 }));
 
-vi.mock('./ExecutionLayoutAssignmentVirtualList', () => ({
-  default: ({ slots, onToggleSlot }: {
-    slots: Array<{ testCaseId: number; outlineIdx: number | null }>;
-    onToggleSlot: (index: number, slot: { testCaseId: number; outlineIdx: number | null }, shiftKey: boolean) => void;
-  }) => (
-    <div data-testid="execution-layout-assignment-list">
-      {slots.map((slot, index) => (
-        <input
-          key={`${slot.testCaseId}:${slot.outlineIdx ?? 'scenario'}`}
-          type="checkbox"
-          data-testid={`execution-layout-slot-${slot.testCaseId}:${slot.outlineIdx ?? 'scenario'}`}
-          onChange={(event) => onToggleSlot(index, slot, (event.nativeEvent as MouseEvent).shiftKey)}
-        />
-      ))}
-    </div>
-  ),
-}));
+vi.mock('./ExecutionLayoutAssignmentVirtualList', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('./ExecutionLayoutAssignmentVirtualList')>();
+  return {
+    ...actual,
+    default: ({ slots, onToggleRow }: {
+      slots: Array<{ testCaseId: number; outlineIdx: number | null }>;
+      onToggleRow: (
+        index: number,
+        row: { type: 'slot'; slot: { testCaseId: number; outlineIdx: number | null }; slotIndex: number },
+        shiftKey: boolean,
+      ) => void;
+    }) => (
+      <div data-testid="execution-layout-assignment-list">
+        {slots.map((slot, index) => (
+          <input
+            key={`${slot.testCaseId}:${slot.outlineIdx ?? 'scenario'}`}
+            type="checkbox"
+            data-testid={`execution-layout-slot-${slot.testCaseId}:${slot.outlineIdx ?? 'scenario'}`}
+            onChange={(event) => onToggleRow(
+              index,
+              { type: 'slot', slot, slotIndex: index },
+              (event.nativeEvent as MouseEvent).shiftKey,
+            )}
+          />
+        ))}
+      </div>
+    ),
+  };
+});
 
 vi.mock('@/components/ui/Dialog', () => ({
   Dialog: ({ open, children }: { open: boolean; children: React.ReactNode }) => (open ? <div>{children}</div> : null),
@@ -71,6 +85,9 @@ vi.mock('@/components/ui/Select', () => ({
     <div data-value={value} data-testid="mock-select">
       {children}
       <button type="button" data-testid="mock-select-job-1" onClick={() => onValueChange?.('1')}>pick job 2</button>
+      {value === 'unassigned' && (
+        <button type="button" data-testid="mock-select-filter-all" onClick={() => onValueChange?.('all')}>show all</button>
+      )}
     </div>
   ),
   SelectTrigger: ({ children }: any) => <div>{children}</div>,
@@ -83,13 +100,18 @@ const baseProps = {
   open: true,
   onOpenChange: vi.fn(),
   projectId: 5,
+  folders: folders as any,
   testCases,
   outlineSelections: {},
   outlineRowCountByCase: { 10: 0, 20: 0, 30: 0 },
   initialJobIndex: 0,
 };
 
-afterEach(cleanup);
+afterEach(() => {
+  filterState.applied = null;
+  filterState.results = null;
+  cleanup();
+});
 
 describe('ExecutionLayoutAssignmentDialog', () => {
   it('hides scenarios already assigned to job 1 when picking for job 2', () => {
@@ -171,6 +193,58 @@ describe('ExecutionLayoutAssignmentDialog', () => {
     fireEvent.click(screen.getByTestId('execution-layout-slot-10:scenario'));
     fireEvent.click(screen.getByTestId('execution-layout-slot-30:scenario'), { shiftKey: true });
     expect(screen.getByTestId('execution-layout-assign-selected').textContent).toContain('Assign selected (3)');
+  });
+
+  it('preserves checkbox selection when the show filter changes', () => {
+    const layout = buildDefaultExecutionLayout('5', 'api', 'run-plan');
+
+    render(
+      <ExecutionLayoutAssignmentDialog
+        {...baseProps}
+        layout={layout}
+        onChange={vi.fn()}
+        selectedTestCaseIds={[10, 20, 30]}
+      />,
+    );
+
+    fireEvent.click(screen.getByTestId('execution-layout-slot-10:scenario'));
+    fireEvent.click(screen.getByTestId('execution-layout-slot-20:scenario'));
+    expect(screen.getByTestId('execution-layout-assign-selected').textContent).toContain('Assign selected (2)');
+
+    fireEvent.click(screen.getByTestId('mock-select-filter-all'));
+    expect(screen.getByTestId('execution-layout-assignment-visible-count').textContent).toContain('2 selected');
+  });
+
+  it('preserves checkbox selection when the explorer filter is applied', () => {
+    filterState.applied = null;
+    filterState.results = null;
+    const layout = buildDefaultExecutionLayout('5', 'api', 'run-plan');
+
+    const { rerender } = render(
+      <ExecutionLayoutAssignmentDialog
+        {...baseProps}
+        layout={layout}
+        onChange={vi.fn()}
+        selectedTestCaseIds={[10, 20, 30]}
+      />,
+    );
+
+    fireEvent.click(screen.getByTestId('execution-layout-slot-10:scenario'));
+    fireEvent.click(screen.getByTestId('execution-layout-slot-20:scenario'));
+    expect(screen.getByTestId('execution-layout-assign-selected').textContent).toContain('Assign selected (2)');
+
+    filterState.applied = filterState.draft;
+    filterState.results = [testCases[0]];
+    rerender(
+      <ExecutionLayoutAssignmentDialog
+        {...baseProps}
+        layout={layout}
+        onChange={vi.fn()}
+        selectedTestCaseIds={[10, 20, 30]}
+      />,
+    );
+
+    expect(screen.getByTestId('execution-layout-assign-selected').textContent).toContain('Assign selected (2)');
   });
 
   it('renders explorer-style filter controls', () => {

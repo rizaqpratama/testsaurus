@@ -5,7 +5,7 @@ import { useVirtualizer } from '@tanstack/react-virtual';
 
 export interface VirtualizedScrollListProps {
   count: number;
-  estimateSize?: number;
+  estimateSize?: number | ((index: number) => number);
   overscan?: number;
   className?: string;
   testId?: string;
@@ -28,7 +28,9 @@ export default function VirtualizedScrollList({
   const virtualizer = useVirtualizer({
     count,
     getScrollElement: () => parentRef.current,
-    estimateSize: () => estimateSize,
+    estimateSize: typeof estimateSize === 'function'
+      ? (index) => estimateSize(index)
+      : () => estimateSize,
     overscan,
     getItemKey: getItemKey ? (index) => getItemKey(index) : undefined,
   });

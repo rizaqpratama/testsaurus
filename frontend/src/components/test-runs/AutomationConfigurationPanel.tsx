@@ -507,6 +507,7 @@ export default function AutomationConfigurationPanel({ run, selectedExecution, o
                 projectId={run.projectId}
                 layout={executionLayout}
                 onChange={setExecutionLayout}
+                folders={folders}
                 testCases={testCases}
                 selectedTestCaseIds={selectedTestCaseIds}
                 outlineSelections={outlineSelections}

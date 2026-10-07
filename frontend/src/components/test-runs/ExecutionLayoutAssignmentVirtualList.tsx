@@ -1,9 +1,19 @@
 'use client';
 
-import { useMemo } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { CSSProperties } from 'react';
-import type { ExecutionLayout, LayoutSelectionSlot, TestCase } from '@/types';
+import type { ExecutionLayout, Folder, LayoutSelectionSlot, TestCase } from '@/types';
 import { findLayoutSlotJobIndex } from '@/types';
+import { buildDescendantFolderIdMap } from '@/lib/folder-counts';
+import {
+  ASSIGNMENT_TREE_FOLDER_ROW_HEIGHT,
+  ASSIGNMENT_TREE_ROW_HEIGHT,
+  type AssignmentTreeRow,
+  collectDefaultExpandedAssignmentCases,
+  collectDefaultExpandedAssignmentFolders,
+  flattenAssignmentTreeRows,
+  slotIndicesForAssignmentRow,
+} from '@/lib/assignment-tree-rows';
 import {
   buildOutlineRowsByCaseId,
   executionLayoutSlotKey,
@@ -12,10 +22,9 @@ import {
 import VirtualizedScrollList from '@/components/ui/VirtualizedScrollList';
 import { cn } from '@/lib/cn';
 
-const ROW_HEIGHT = 64;
-
 interface Props {
   className?: string;
+  folders: Folder[];
   slots: LayoutSelectionSlot[];
   layout: ExecutionLayout;
   testCaseById: Map<number, TestCase>;
@@ -23,11 +32,20 @@ interface Props {
   outlineSelectionList: Array<{ testCaseId: number; rowIndexes: number[] }>;
   selectedKeys: Set<string>;
   showAssignedJob: boolean;
-  onToggleSlot: (index: number, slot: LayoutSelectionSlot, shiftKey: boolean) => void;
+  onToggleRow: (rowIndex: number, row: AssignmentTreeRow, shiftKey: boolean) => void;
+  onToggleFolderExpanded: (folderId: number) => void;
+  onToggleCaseExpanded: (testCaseId: number) => void;
+  expandedFolders: Set<number>;
+  expandedCases: Set<number>;
+}
+
+function rowHeight(row: AssignmentTreeRow): number {
+  return row.type === 'folder' ? ASSIGNMENT_TREE_FOLDER_ROW_HEIGHT : ASSIGNMENT_TREE_ROW_HEIGHT;
 }
 
 export default function ExecutionLayoutAssignmentVirtualList({
   className,
+  folders,
   slots,
   layout,
   testCaseById,
@@ -35,21 +53,181 @@ export default function ExecutionLayoutAssignmentVirtualList({
   outlineSelectionList,
   selectedKeys,
   showAssignedJob,
-  onToggleSlot,
+  onToggleRow,
+  onToggleFolderExpanded,
+  onToggleCaseExpanded,
+  expandedFolders,
+  expandedCases,
 }: Props) {
+  const descendantFolderIds = useMemo(() => buildDescendantFolderIdMap(folders), [folders]);
   const outlineRowsByCaseId = useMemo(
     () => buildOutlineRowsByCaseId(testCaseById.values()),
     [testCaseById],
   );
 
+  const rows = useMemo(
+    () => flattenAssignmentTreeRows({
+      folders,
+      slots,
+      testCaseById,
+      expandedFolders,
+      expandedCases,
+      descendantFolderIds,
+    }),
+    [descendantFolderIds, expandedCases, expandedFolders, folders, slots, testCaseById],
+  );
+
+  const isRowFullySelected = (row: AssignmentTreeRow) => {
+    const indices = slotIndicesForAssignmentRow(row);
+    return indices.length > 0 && indices.every((index) => selectedKeys.has(executionLayoutSlotKey(slots[index])));
+  };
+
+  const isRowPartiallySelected = (row: AssignmentTreeRow) => {
+    const indices = slotIndicesForAssignmentRow(row);
+    const selectedCount = indices.filter((index) => selectedKeys.has(executionLayoutSlotKey(slots[index]))).length;
+    return selectedCount > 0 && selectedCount < indices.length;
+  };
+
   const renderRow = (index: number, style: CSSProperties) => {
-    const slot = slots[index];
-    const testCase = testCaseById.get(slot.testCaseId);
-    const display = formatAssignmentSlotDisplay(slot, testCase, outlineRowsByCaseId);
-    const key = executionLayoutSlotKey(slot);
+    const row = rows[index];
+    const fullySelected = isRowFullySelected(row);
+    const partiallySelected = isRowPartiallySelected(row);
+
+    if (row.type === 'folder') {
+      const expanded = expandedFolders.has(row.folderId);
+      const selectedCount = row.slotIndices.filter((slotIndex) =>
+        selectedKeys.has(executionLayoutSlotKey(slots[slotIndex])),
+      ).length;
+
+      return (
+        <div
+          className="flex h-full items-center gap-2 rounded px-2 transition-colors hover:bg-[var(--canvas-soft)]"
+          style={{ ...style, paddingLeft: `${8 + row.depth * 16}px` }}
+        >
+          <button
+            type="button"
+            onClick={() => onToggleFolderExpanded(row.folderId)}
+            className="text-[var(--muted-foreground)] hover:text-[var(--foreground)]"
+            data-testid={`execution-layout-folder-${row.folderId}-toggle`}
+            aria-label={expanded ? 'Collapse folder' : 'Expand folder'}
+          >
+            <svg
+              xmlns="http://www.w3.org/2000/svg"
+              width="12"
+              height="12"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              className={`transition-transform ${expanded ? 'rotate-90' : ''}`}
+            >
+              <polyline points="9 18 15 12 9 6" />
+            </svg>
+          </button>
+          {row.slotIndices.length > 0 && (
+            <input
+              type="checkbox"
+              className="rounded border-[var(--hairline)]"
+              checked={fullySelected}
+              ref={(element) => { if (element) element.indeterminate = partiallySelected; }}
+              onChange={(event) => onToggleRow(index, row, (event.nativeEvent as MouseEvent).shiftKey)}
+              data-testid={`execution-layout-folder-${row.folderId}-checkbox`}
+              aria-label={`Select all scenarios in folder ${row.folderName}`}
+            />
+          )}
+          <span
+            className="flex-1 cursor-pointer select-none text-sm font-medium text-[var(--ink)]"
+            onClick={() => onToggleFolderExpanded(row.folderId)}
+          >
+            {row.folderName}
+          </span>
+          {row.slotIndices.length > 0 && (
+            <span className="text-xs text-[var(--muted-foreground)]">
+              {selectedCount}/{row.slotIndices.length}
+            </span>
+          )}
+        </div>
+      );
+    }
+
+    if (row.type === 'case') {
+      const slot = slots[row.slotIndices[0]];
+      const display = row.showOutlineChildren
+        ? {
+          primary: row.testCase.refId?.trim() || `#${row.testCase.id}`,
+          secondary: row.testCase.title?.trim() || 'Unknown case',
+        }
+        : formatAssignmentSlotDisplay(slot, row.testCase, outlineRowsByCaseId);
+      const assignedJobIndex = !row.showOutlineChildren
+        ? findLayoutSlotJobIndex(
+          layout,
+          slot,
+          outlineRowCountByCase,
+          outlineSelectionList,
+        )
+        : null;
+      const assignedJobName = assignedJobIndex != null
+        ? layout.jobs[assignedJobIndex]?.name.trim()
+        : null;
+
+      return (
+        <div
+          className="flex h-full items-center gap-2 rounded py-1 transition-colors hover:bg-[var(--canvas-soft)]"
+          style={{ ...style, paddingLeft: `${32 + row.depth * 16}px`, paddingRight: '8px' }}
+        >
+          {row.showOutlineChildren && (
+            <button
+              type="button"
+              onClick={() => onToggleCaseExpanded(row.testCase.id)}
+              className="text-[var(--muted-foreground)] hover:text-[var(--foreground)]"
+              aria-label={`${row.outlineExpanded ? 'Collapse' : 'Expand'} rows for ${row.testCase.refId}`}
+              data-testid={`execution-layout-case-${row.testCase.id}-toggle`}
+            >
+              <span className={`inline-block transition-transform ${row.outlineExpanded ? 'rotate-90' : ''}`}>›</span>
+            </button>
+          )}
+          <label className="flex min-w-0 flex-1 cursor-pointer items-start gap-2">
+            <input
+              type="checkbox"
+              className="mt-0.5 rounded border-[var(--hairline)]"
+              checked={fullySelected}
+              ref={(element) => { if (element) element.indeterminate = partiallySelected; }}
+              onChange={(event) => onToggleRow(index, row, (event.nativeEvent as MouseEvent).shiftKey)}
+              data-testid={row.showOutlineChildren
+                ? `execution-layout-case-${row.testCase.id}-checkbox`
+                : `execution-layout-slot-${executionLayoutSlotKey(slot)}`}
+            />
+            <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+              <span className="flex min-w-0 items-baseline gap-2">
+                <span className="shrink-0 font-mono text-xs text-[var(--muted-foreground)]">
+                  {display.primary}
+                </span>
+                <span className="min-w-0 truncate text-sm text-[var(--ink)]">
+                  {display.secondary}
+                </span>
+              </span>
+              {row.showOutlineChildren && (
+                <span className="text-xs text-[var(--muted-foreground)]">
+                  {row.slotIndices.filter((slotIndex) =>
+                    selectedKeys.has(executionLayoutSlotKey(slots[slotIndex])),
+                  ).length}/{row.slotIndices.length} scenarios
+                </span>
+              )}
+              {assignedJobName && showAssignedJob && (
+                <span className="text-xs text-[var(--muted-foreground)]">Assigned to {assignedJobName}</span>
+              )}
+            </span>
+          </label>
+        </div>
+      );
+    }
+
+    const display = formatAssignmentSlotDisplay(row.slot, row.testCase, outlineRowsByCaseId);
     const assignedJobIndex = findLayoutSlotJobIndex(
       layout,
-      slot,
+      row.slot,
       outlineRowCountByCase,
       outlineSelectionList,
     );
@@ -59,15 +237,16 @@ export default function ExecutionLayoutAssignmentVirtualList({
 
     return (
       <div
-        className="h-full border-b border-[var(--hairline)] bg-[var(--surface-card)] px-3 py-2"
-        style={style}
+        className="h-full border-b border-[var(--hairline)]/60 bg-[var(--surface-card)] px-3 py-1.5"
+        style={{ ...style, paddingLeft: `${48 + row.depth * 16}px` }}
       >
         <label className="flex h-full items-start gap-2 text-sm text-[var(--foreground)]">
           <input
             type="checkbox"
-            checked={selectedKeys.has(key)}
-            onChange={(event) => onToggleSlot(index, slot, (event.nativeEvent as MouseEvent).shiftKey)}
-            data-testid={`execution-layout-slot-${key}`}
+            className="mt-0.5 rounded border-[var(--hairline)]"
+            checked={selectedKeys.has(executionLayoutSlotKey(row.slot))}
+            onChange={(event) => onToggleRow(index, row, (event.nativeEvent as MouseEvent).shiftKey)}
+            data-testid={`execution-layout-slot-${executionLayoutSlotKey(row.slot)}`}
           />
           <span className="flex min-w-0 flex-1 flex-col gap-0.5">
             <span className="flex min-w-0 items-baseline gap-2">
@@ -92,18 +271,81 @@ export default function ExecutionLayoutAssignmentVirtualList({
     );
   };
 
+  if (!rows.length && slots.length > 0) {
+    return (
+      <div
+        className={cn(
+          'flex min-h-48 items-center justify-center rounded-[var(--rounded-md)] border border-[var(--hairline)] bg-[var(--canvas-soft)] px-3 py-6 text-center text-sm text-[var(--muted-foreground)]',
+          className,
+        )}
+        data-testid="execution-layout-assignment-list"
+      >
+        Folder structure is unavailable for these scenarios. Check that folders are loaded for this suite.
+      </div>
+    );
+  }
+
   return (
     <VirtualizedScrollList
-      count={slots.length}
-      estimateSize={ROW_HEIGHT}
+      count={rows.length}
+      estimateSize={(index) => rowHeight(rows[index])}
       className={cn(
-        'min-h-48 max-h-80 overflow-y-auto rounded-[var(--rounded-md)] border border-[var(--hairline)] bg-[var(--canvas-soft)]',
+        'overflow-y-auto rounded-[var(--rounded-md)] border border-[var(--hairline)] bg-[var(--canvas-soft)] p-1',
         className,
       )}
       testId="execution-layout-assignment-list"
       virtualListTestId="execution-layout-assignment-virtual-list"
-      getItemKey={(index) => executionLayoutSlotKey(slots[index])}
+      getItemKey={(index) => rows[index].key}
       renderRow={renderRow}
     />
   );
+}
+
+export function useAssignmentTreeExpansion(
+  folders: Folder[],
+  slots: LayoutSelectionSlot[],
+  testCaseById: Map<number, TestCase>,
+  open: boolean,
+) {
+  const [expandedFolders, setExpandedFolders] = useState<Set<number>>(new Set());
+  const [expandedCases, setExpandedCases] = useState<Set<number>>(new Set());
+  const expansionInitialized = useRef(false);
+
+  useEffect(() => {
+    if (!open) {
+      expansionInitialized.current = false;
+      return;
+    }
+    if (!slots.length) return;
+    if (expansionInitialized.current) return;
+
+    setExpandedFolders(collectDefaultExpandedAssignmentFolders(folders, slots, testCaseById));
+    setExpandedCases(collectDefaultExpandedAssignmentCases(slots));
+    expansionInitialized.current = true;
+  }, [open, folders, slots, testCaseById]);
+
+  const toggleFolderExpanded = (folderId: number) => {
+    setExpandedFolders((current) => {
+      const next = new Set(current);
+      if (next.has(folderId)) next.delete(folderId);
+      else next.add(folderId);
+      return next;
+    });
+  };
+
+  const toggleCaseExpanded = (testCaseId: number) => {
+    setExpandedCases((current) => {
+      const next = new Set(current);
+      if (next.has(testCaseId)) next.delete(testCaseId);
+      else next.add(testCaseId);
+      return next;
+    });
+  };
+
+  return {
+    expandedFolders,
+    expandedCases,
+    toggleFolderExpanded,
+    toggleCaseExpanded,
+  };
 }

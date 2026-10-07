@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useRef, useState } from 'react';
-import type { ExecutionLayout, LayoutSelectionSlot, TestCase } from '@/types';
+import type { ExecutionLayout, Folder, LayoutSelectionSlot, TestCase } from '@/types';
 import {
   assignLayoutSlotsToJob,
   buildLayoutSelectionSlots,
@@ -16,6 +16,12 @@ import {
   sortLayoutSlots,
 } from '@/lib/execution-layout-assignment';
 import { buildOutlineSelectionList } from '@/lib/execution-layout-selection';
+import { buildDescendantFolderIdMap } from '@/lib/folder-counts';
+import {
+  flattenAssignmentTreeRows,
+  slotIndicesForAssignmentRow,
+  type AssignmentTreeRow,
+} from '@/lib/assignment-tree-rows';
 import Button from '@/components/ui/Button';
 import TestCaseExplorerShell from '@/components/test-cases/TestCaseExplorerShell';
 import { DEFAULT_TEST_CASE_SORT } from '@/components/test-cases/TestCaseSortControl';
@@ -35,7 +41,9 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/Select';
-import ExecutionLayoutAssignmentVirtualList from '@/components/test-runs/ExecutionLayoutAssignmentVirtualList';
+import ExecutionLayoutAssignmentVirtualList, {
+  useAssignmentTreeExpansion,
+} from '@/components/test-runs/ExecutionLayoutAssignmentVirtualList';
 
 type AssignmentFilter = 'unassigned' | 'assigned-to-job' | 'all';
 
@@ -45,6 +53,7 @@ interface Props {
   projectId: number;
   layout: ExecutionLayout;
   onChange: (layout: ExecutionLayout) => void;
+  folders: Folder[];
   testCases: TestCase[];
   selectedTestCaseIds: number[];
   outlineSelections: Record<number, number[]>;
@@ -58,6 +67,7 @@ export default function ExecutionLayoutAssignmentDialog({
   projectId,
   layout,
   onChange,
+  folders,
   testCases,
   selectedTestCaseIds,
   outlineSelections,
@@ -135,26 +145,61 @@ export default function ExecutionLayoutAssignmentDialog({
     testCaseById,
   ]);
 
-  const toggleSlot = (index: number, slot: LayoutSelectionSlot, shiftKey: boolean) => {
-    const key = executionLayoutSlotKey(slot);
+  const descendantFolderIds = useMemo(() => buildDescendantFolderIdMap(folders), [folders]);
+  const {
+    expandedFolders,
+    expandedCases,
+    toggleFolderExpanded,
+    toggleCaseExpanded,
+  } = useAssignmentTreeExpansion(folders, allSlots, testCaseById, open);
+
+  const treeRows = useMemo(
+    () => flattenAssignmentTreeRows({
+      folders,
+      slots: visibleSlots,
+      testCaseById,
+      expandedFolders,
+      expandedCases,
+      descendantFolderIds,
+    }),
+    [
+      descendantFolderIds,
+      expandedCases,
+      expandedFolders,
+      folders,
+      testCaseById,
+      visibleSlots,
+    ],
+  );
+
+  const slotKeysForIndices = (indices: number[]) => indices.map(
+    (slotIndex) => executionLayoutSlotKey(visibleSlots[slotIndex]),
+  );
+
+  const toggleTreeRow = (rowIndex: number, row: AssignmentTreeRow, shiftKey: boolean) => {
     if (shiftKey && selectionAnchorRef.current != null) {
-      const start = Math.min(selectionAnchorRef.current, index);
-      const end = Math.max(selectionAnchorRef.current, index);
+      const start = Math.min(selectionAnchorRef.current, rowIndex);
+      const end = Math.max(selectionAnchorRef.current, rowIndex);
       setSelectedKeys((current) => {
         const next = new Set(current);
-        for (let rowIndex = start; rowIndex <= end; rowIndex += 1) {
-          next.add(executionLayoutSlotKey(visibleSlots[rowIndex]));
+        for (let index = start; index <= end; index += 1) {
+          slotKeysForIndices(slotIndicesForAssignmentRow(treeRows[index])).forEach((key) => next.add(key));
         }
         return next;
       });
+      selectionAnchorRef.current = rowIndex;
       return;
     }
 
-    selectionAnchorRef.current = index;
+    selectionAnchorRef.current = rowIndex;
+    const keys = slotKeysForIndices(slotIndicesForAssignmentRow(row));
+    const allSelected = keys.length > 0 && keys.every((key) => selectedKeys.has(key));
     setSelectedKeys((current) => {
       const next = new Set(current);
-      if (next.has(key)) next.delete(key);
-      else next.add(key);
+      keys.forEach((key) => {
+        if (allSelected) next.delete(key);
+        else next.add(key);
+      });
       return next;
     });
   };
@@ -169,8 +214,8 @@ export default function ExecutionLayoutAssignmentDialog({
   };
 
   const selectedSlots = useMemo(
-    () => visibleSlots.filter((slot) => selectedKeys.has(executionLayoutSlotKey(slot))),
-    [selectedKeys, visibleSlots],
+    () => allSlots.filter((slot) => selectedKeys.has(executionLayoutSlotKey(slot))),
+    [allSlots, selectedKeys],
   );
 
   const applyAssign = (slots: LayoutSelectionSlot[]) => {
@@ -228,13 +273,9 @@ export default function ExecutionLayoutAssignmentDialog({
                   data-testid="execution-layout-assignment-job"
                   title={activeJob ? executionLayoutJobName(activeJob, activeJobIndex) : undefined}
                 >
-                  <span className="truncate">
-                    {activeJob
-                      ? formatExecutionLayoutJobLabel(activeJob, activeJobIndex)
-                      : 'Select job'}
-                  </span>
+                  <SelectValue placeholder="Select job" />
                 </SelectTrigger>
-                <SelectContent>
+                <SelectContent position="popper" align="start">
                   {layout.jobs.map((job, jobIndex) => (
                     <SelectItem
                       key={jobIndex}
@@ -253,13 +294,13 @@ export default function ExecutionLayoutAssignmentDialog({
                 value={filter}
                 onValueChange={(value) => {
                   setFilter(value as AssignmentFilter);
-                  clearSelection();
+                  selectionAnchorRef.current = null;
                 }}
               >
                 <SelectTrigger data-testid="execution-layout-assignment-filter">
                   <SelectValue />
                 </SelectTrigger>
-                <SelectContent>
+                <SelectContent position="popper" align="start">
                   <SelectItem value="unassigned">Unassigned only</SelectItem>
                   <SelectItem value="assigned-to-job">Assigned to this job</SelectItem>
                   <SelectItem value="all">All selected</SelectItem>
@@ -276,11 +317,11 @@ export default function ExecutionLayoutAssignmentDialog({
             variant="compact"
             onFilterApply={() => {
               testCaseFilter.apply();
-              clearSelection();
+              selectionAnchorRef.current = null;
             }}
             onFilterClear={() => {
               testCaseFilter.clear();
-              clearSelection();
+              selectionAnchorRef.current = null;
             }}
           />
 
@@ -347,8 +388,10 @@ export default function ExecutionLayoutAssignmentDialog({
                 : 'No scenarios match this filter.'}
             </div>
           ) : (
+            <div className="flex min-h-48 flex-1 flex-col overflow-hidden">
             <ExecutionLayoutAssignmentVirtualList
-              className="min-h-0 flex-1"
+              className="h-full min-h-48"
+              folders={folders}
               slots={visibleSlots}
               layout={layout}
               testCaseById={testCaseById}
@@ -356,8 +399,13 @@ export default function ExecutionLayoutAssignmentDialog({
               outlineSelectionList={outlineSelectionList}
               selectedKeys={selectedKeys}
               showAssignedJob={filter === 'all'}
-              onToggleSlot={toggleSlot}
+              expandedFolders={expandedFolders}
+              expandedCases={expandedCases}
+              onToggleFolderExpanded={toggleFolderExpanded}
+              onToggleCaseExpanded={toggleCaseExpanded}
+              onToggleRow={toggleTreeRow}
             />
+            </div>
           )}
         </div>
 

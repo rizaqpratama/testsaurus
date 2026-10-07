@@ -685,6 +685,7 @@ export default function TestRunForm({
                 setLayoutValidationVisible(true);
               }}
               onInteract={() => setLayoutValidationVisible(true)}
+              folders={suiteFolders}
               testCases={testCases}
               selectedTestCaseIds={selectedCaseIds}
               outlineSelections={outlineSelections}

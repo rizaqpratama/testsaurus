@@ -136,6 +136,45 @@ describe('TestCaseSelector', () => {
     expect(screen.getByTestId('testcase-selector-virtual-list')).toBeTruthy();
   });
 
+  it('keeps collapsed folders collapsed when selection changes', () => {
+    const onChange = vi.fn();
+    const { rerender } = render(
+      <TestCaseSelector
+        folders={folders}
+        testCases={testCases}
+        selected={[]}
+        onChange={onChange}
+      />,
+    );
+
+    fireEvent.click(screen.getByTestId('testcase-selector-folder-3-toggle'));
+    expect(screen.queryByText('Resize desktop')).toBeNull();
+
+    rerender(
+      <TestCaseSelector
+        folders={[...folders]}
+        testCases={testCases}
+        selected={[31]}
+        onChange={onChange}
+      />,
+    );
+
+    expect(screen.queryByText('Resize desktop')).toBeNull();
+  });
+
+  it('expands nested folders by default even for large visible sets', () => {
+    const largeSet = Array.from({ length: 120 }, (_, index) => ({
+      id: 1000 + index,
+      refId: `TC-${index + 1}`,
+      title: `Case ${index + 1}`,
+      folderId: 5,
+      tags: [],
+    }));
+    renderSelector({ testCases: largeSet });
+    expect(screen.getByText('Case 1')).toBeTruthy();
+    expect(screen.getByTestId('testcase-selector-folder-5-toggle')).toBeTruthy();
+  });
+
   it('selects all rows by default and supports a partial outline selection', () => {
     render(<OutlineHarness />);
 
