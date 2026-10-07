@@ -3,6 +3,7 @@
 import { describe, expect, it, vi, afterEach } from 'vitest';
 import { render, screen, fireEvent, cleanup } from '@testing-library/react';
 import ExecutionLayoutAssignmentDialog from './ExecutionLayoutAssignmentDialog';
+import type { TestCaseFilterValue } from '@/components/test-cases/hooks/useTestCaseFilter';
 import type { TestCase } from '@/types';
 import { assignLayoutSlotsToJob, buildDefaultExecutionLayout } from '@/types';
 
@@ -17,7 +18,7 @@ const testCases: TestCase[] = [
 const filterState = {
   draft: { q: '', status: [], priority: [], coverage: [], tags: [], metadata: [] },
   setDraft: vi.fn(),
-  applied: null as null,
+  applied: null as TestCaseFilterValue | null,
   apply: vi.fn(),
   clear: vi.fn(),
   results: null as TestCase[] | null,
