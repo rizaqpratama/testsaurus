@@ -1,7 +1,9 @@
+import { Dashboard } from '../dashboards/dashboard.entity';
+import { DashboardBackup, restoreDashboardBackup } from '../dashboards/dashboard-backup';
 import { BadRequestException, Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { createHash, randomUUID } from 'crypto';
-import * as JSZip from 'jszip';
+import JSZip = require('jszip');
 import { extname } from 'path';
 import { DataSource, In, Repository } from 'typeorm';
 import type {
@@ -56,6 +58,7 @@ type BackupBundle = {
   auditLogs: Record<string, any>[];
   members: Record<string, any>[];
   automationReportingTestRunIds: number[];
+  projectDashboard: DashboardBackup | null;
   files: Map<string, Buffer>;
 };
 
@@ -178,7 +181,7 @@ export class ProjectBackupsService {
     return this.buildValidation(projectId, await this.loadBundle(buffer));
   }
 
-  async restore(projectId: number, buffer: Buffer): Promise<ProjectBackupRestoreResult> {
+  async restore(projectId: number, buffer: Buffer, actorUserId: number | null = null): Promise<ProjectBackupRestoreResult> {
     const project = await this.getProject(projectId);
     const bundle = await this.loadBundle(buffer);
     const validation = await this.buildValidation(projectId, bundle);
@@ -362,6 +365,11 @@ export class ProjectBackupsService {
           }
         }
 
+        await em.delete(Dashboard, { projectId, kind: 'project_default' });
+        const restoredDashboard = restoreDashboardBackup(bundle.projectDashboard, { folders: folderMap, tags: tagMap, runs: runMap }, warnings);
+        const restoredDefault = await em.save(Dashboard, em.create(Dashboard, { ...restoredDashboard, projectId, ownerUserId: null, kind: 'project_default', revision: 1 }));
+        await em.save(AuditLog, em.create(AuditLog, { entityType: 'ProjectDashboard', entityId: restoredDefault.id, projectId, action: 'created', actorId: actorUserId, actorSub: null, diff: { restoredFromBackup: true } }));
+
         const restoredSelectionIds = bundle.automationReportingTestRunIds
           .map((oldId) => runMap.get(oldId))
           .filter((id): id is number => id !== undefined);
@@ -440,6 +448,8 @@ export class ProjectBackupsService {
         }
 
         for (const item of bundle.auditLogs) {
+          // Old default IDs have no historical identity in the restored project.
+          if (item.entityType === 'ProjectDashboard') continue;
           const actor = item.actorEmail ? usersByEmail.get(String(item.actorEmail).toLowerCase()) : null;
           await em.insert(AuditLog, {
             entityType: item.entityType,
@@ -483,6 +493,7 @@ export class ProjectBackupsService {
     write('data/audit-logs.json', bundle.auditLogs);
     write('data/project-members.json', bundle.members);
     write('data/automation-reporting.json', bundle.automationReportingTestRunIds);
+    write('data/project-dashboard.json', bundle.projectDashboard);
     for (const [path, file] of bundle.files.entries()) zip.file(path, file);
     const buffer = await zip.generateAsync({ type: 'nodebuffer', compression: 'DEFLATE' });
     const checksum = createHash('sha256').update(buffer).digest('hex');
@@ -495,7 +506,7 @@ export class ProjectBackupsService {
   private async collectBundle(projectId: number): Promise<BackupBundle> {
     this.logger.log(`Collect bundle start: projectId=${projectId}`);
     const project = await this.getProject(projectId);
-    const [folders, tags, profiles, testCases, testRuns, docs, sessions, feedback, logs, members, reportingSelections] = await Promise.all([
+    const [folders, tags, profiles, testCases, testRuns, docs, sessions, feedback, logs, members, reportingSelections, projectDashboard] = await Promise.all([
       this.folderRepo.find({ where: { projectId }, order: { position: 'ASC', createdAt: 'ASC' } }),
       this.tagRepo.find({ where: { projectId } }),
       this.profileRepo.find({ where: { projectId }, order: { createdAt: 'ASC' } }),
@@ -511,6 +522,7 @@ export class ProjectBackupsService {
       this.auditLogRepo.createQueryBuilder('log').leftJoinAndSelect('log.actor', 'actor').where('log.projectId = :projectId', { projectId }).orderBy('log.createdAt', 'ASC').getMany(),
       this.memberRepo.find({ where: { projectId }, relations: ['user', 'roles'], order: { createdAt: 'ASC' } }),
       this.dataSource.getRepository(ProjectDashboardAutomationTestRun).find({ where: { projectId } }),
+      this.dataSource.getRepository(Dashboard).findOne({ where: { projectId, kind: 'project_default' } }),
     ]);
 
     const files = new Map<string, Buffer>();
@@ -621,6 +633,7 @@ export class ProjectBackupsService {
       auditLogs: logs.map((item) => ({ id: item.id, entityType: item.entityType, entityId: item.entityId, action: item.action, actorEmail: item.actorId ? usersById.get(item.actorId)?.email ?? null : null, actorSub: item.actorSub, diff: item.diff })),
       members: members.map((item) => ({ id: item.id, userEmail: item.user?.email ?? null, userName: item.user?.name ?? null, roleNames: (item.roles ?? []).map((role) => role.name) })),
       automationReportingTestRunIds: reportingSelections.map((item) => item.testRunId),
+      projectDashboard: projectDashboard ? { name: projectDashboard.name, schemaVersion: projectDashboard.schemaVersion, widgets: projectDashboard.widgets } : null,
       files,
     };
     this.logger.log(
@@ -657,6 +670,7 @@ export class ProjectBackupsService {
       auditLogs: await read('data/audit-logs.json'),
       members: await read('data/project-members.json'),
       automationReportingTestRunIds: zip.file('data/automation-reporting.json') ? await read('data/automation-reporting.json') : [],
+      projectDashboard: zip.file('data/project-dashboard.json') ? await read('data/project-dashboard.json') : null,
       files,
     };
   }

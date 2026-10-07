@@ -1,6 +1,7 @@
 # Issue #109 — Dashboard Implementation Flow
 
-Status: Planning only. This request creates the implementation sequence; it does not authorize application coding.
+Status: Part 1 implemented on 2026-10-07 after explicit authorization. Parts 2–7 remain planned; implementation stops at each requested boundary.
+Part 1 implementation and verification: [dashboard module](../../backend/modules/dashboards.md).
 Working branch: `issue/109-testsaurus-dashboard`.
 
 References: [product plan](2026-10-07-customizable-project-dashboard.md), [architecture](../specs/2026-10-07-dashboard-architecture.md), [metric addition tasks](2026-10-07-key-metric-widget-additions.md).
