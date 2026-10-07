@@ -453,7 +453,7 @@ export default function ProjectPlansAndWorkflowsSettings({ projectId }: { projec
                     next[idx] = { ...workflow, defaultBranch: e.target.value };
                     setWorkflows(next);
                   }}
-                  placeholder="main"
+                  placeholder="master"
                   className={INPUT_CLASS_NAME}
                 />
                 {manualWorkflowEntry[workflow.id] || !workflow.githubRepoName ? (
@@ -561,7 +561,7 @@ export default function ProjectPlansAndWorkflowsSettings({ projectId }: { projec
               <input
                 value={newWorkflow.defaultBranch}
                 onChange={(e) => setNewWorkflow((current) => ({ ...current, defaultBranch: e.target.value }))}
-                placeholder="main"
+                placeholder="master"
                 className={INPUT_CLASS_NAME}
               />
                 {manualWorkflowEntry['new'] || !newWorkflow.githubRepoName ? (

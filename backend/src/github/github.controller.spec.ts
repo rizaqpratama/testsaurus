@@ -8,7 +8,12 @@ import { UsersService } from '../users/users.service';
 
 describe('GithubController', () => {
   let controller: GithubController;
-  let service: { listRepos: vi.Mock; listWorkflows: vi.Mock; listBranches: vi.Mock };
+  let service: {
+    listRepos: vi.Mock;
+    listWorkflows: vi.Mock;
+    listBranches: vi.Mock;
+    listTestDataProfiles: vi.Mock;
+  };
 
   const mockUser = { id: 1, auth0Sub: 'sub|123' } as User;
   const mockReq = { user: mockUser };
@@ -18,6 +23,7 @@ describe('GithubController', () => {
       listRepos: vi.fn(),
       listWorkflows: vi.fn(),
       listBranches: vi.fn(),
+      listTestDataProfiles: vi.fn(),
     };
 
     const module: TestingModule = await Test.createTestingModule({
@@ -58,6 +64,30 @@ describe('GithubController', () => {
 
       expect(result).toBe(expected);
       expect(service.listWorkflows).toHaveBeenCalledWith(5, 'repo-a', 1);
+    });
+  });
+
+  describe('listTestDataProfiles', () => {
+    it('calls service.listTestDataProfiles with projectId, repoName, ref, and userId', async () => {
+      const expected = [{ name: 'demo', path: 'tests/data/demo.yml' }];
+      service.listTestDataProfiles.mockResolvedValue(expected);
+
+      const result = await controller.listTestDataProfiles(
+        5,
+        { repoName: 'repo-a', ref: 'develop' },
+        mockReq as any,
+      );
+
+      expect(result).toBe(expected);
+      expect(service.listTestDataProfiles).toHaveBeenCalledWith(5, 'repo-a', 1, 'develop');
+    });
+
+    it('defaults ref to master when omitted', async () => {
+      service.listTestDataProfiles.mockResolvedValue([]);
+
+      await controller.listTestDataProfiles(5, { repoName: 'repo-a' }, mockReq as any);
+
+      expect(service.listTestDataProfiles).toHaveBeenCalledWith(5, 'repo-a', 1, 'master');
     });
   });
 

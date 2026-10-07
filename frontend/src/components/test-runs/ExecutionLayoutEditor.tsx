@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { ListChecks, Plus, Trash2 } from 'lucide-react';
 import type {
   ExecutionLayout,
@@ -9,7 +9,9 @@ import type {
   JobPlanAutomationMode,
   JobPlanEnvEntry,
   TestCase,
+  TestDataProfileSummary,
 } from '@/types';
+import { githubApi } from '@/lib/api/github';
 import {
   JOB_PLAN_AUTOMATION_MODES,
   JOB_PLAN_MOBILE_FARM_JOB_ENV_KEYS,
@@ -18,6 +20,8 @@ import {
   JOB_PLAN_TESTSAURUS_PLAN_KEY,
   applyAutomationModeToJobEnv,
   applyAutomationModeToPlanEnv,
+  buildTestDataProfileNameOptions,
+  DEFAULT_GITHUB_BRANCH,
   countLayoutAssignmentSlots,
   groupLayoutValidationIssues,
   readPlanAutomationMode,
@@ -57,7 +61,11 @@ interface Props {
   showValidation?: boolean;
   /** Called when the user opens assignment or otherwise engages with the layout. */
   onInteract?: () => void;
+  githubRepoName?: string | null;
+  branch?: string;
 }
+
+const TEST_DATA_ENV_KEY = 'NV_QA_TEST_DATA';
 
 function writeEnv(entries: JobPlanEnvEntry[], key: string, value: string) {
   const index = entries.findIndex((entry) => entry.key === key);
@@ -74,6 +82,81 @@ function visiblePlanEnv(entries: JobPlanEnvEntry[]) {
   return entries.filter((entry) => !hidden.has(entry.key));
 }
 
+interface TestDataEnvFieldProps {
+  value: string;
+  profiles: TestDataProfileSummary[];
+  loading: boolean;
+  usePicker: boolean;
+  manualEntry: boolean;
+  repoName: string;
+  branchRef: string;
+  onChange: (value: string) => void;
+  onManualEntryChange: (manual: boolean) => void;
+}
+
+function TestDataEnvField({
+  value,
+  profiles,
+  loading,
+  usePicker,
+  manualEntry,
+  repoName,
+  branchRef,
+  onChange,
+  onManualEntryChange,
+}: TestDataEnvFieldProps) {
+  const profileNames = useMemo(
+    () => buildTestDataProfileNameOptions(profiles, value),
+    [profiles, value],
+  );
+
+  const showPicker = usePicker && !manualEntry;
+  const emptyProfileList = !loading && profileNames.length === 0;
+  const selectPlaceholder = loading
+    ? 'Loading profiles…'
+    : emptyProfileList
+      ? `No tests/data/*.yml in ${repoName}@${branchRef}`
+      : 'Select test data profile…';
+
+  return (
+    <div className="flex min-w-0 flex-col gap-1">
+      {showPicker ? (
+        <Select
+          value={value || undefined}
+          onValueChange={onChange}
+          disabled={loading || emptyProfileList}
+        >
+          <SelectTrigger className={ENV_INPUT_CLASS} data-testid="execution-layout-test-data-select">
+            <SelectValue placeholder={selectPlaceholder} />
+          </SelectTrigger>
+          <SelectContent>
+            {profileNames.map((name) => (
+              <SelectItem key={name} value={name}>{name}</SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      ) : (
+        <Input
+          className={ENV_INPUT_CLASS}
+          value={value}
+          onChange={(event) => onChange(event.target.value)}
+          placeholder="demo"
+          data-testid="execution-layout-test-data-input"
+        />
+      )}
+      {usePicker && (
+        <button
+          type="button"
+          className="self-start text-xs text-[var(--muted-foreground)] underline-offset-2 hover:underline"
+          onClick={() => onManualEntryChange(!manualEntry)}
+        >
+          {manualEntry ? 'Choose from repository' : 'Enter manually'}
+        </button>
+      )}
+    </div>
+  );
+}
+
 export default function ExecutionLayoutEditor({
   projectId,
   layout,
@@ -85,9 +168,52 @@ export default function ExecutionLayoutEditor({
   showIntro = true,
   showValidation = true,
   onInteract,
+  githubRepoName,
+  branch,
 }: Props) {
   const [assignmentDialogOpen, setAssignmentDialogOpen] = useState(false);
   const [assignmentJobIndex, setAssignmentJobIndex] = useState(0);
+  const [testDataProfiles, setTestDataProfiles] = useState<TestDataProfileSummary[]>([]);
+  const [testDataProfilesLoading, setTestDataProfilesLoading] = useState(false);
+  const [manualTestDataJobs, setManualTestDataJobs] = useState<Set<number>>(() => new Set());
+
+  const trimmedRepoName = githubRepoName?.trim() ?? '';
+  const branchRef = branch?.trim() || DEFAULT_GITHUB_BRANCH;
+  const canLoadTestDataProfiles = Boolean(trimmedRepoName);
+
+  useEffect(() => {
+    if (!canLoadTestDataProfiles) {
+      setTestDataProfiles([]);
+      setTestDataProfilesLoading(false);
+      return undefined;
+    }
+
+    let cancelled = false;
+    setTestDataProfilesLoading(true);
+    githubApi.listTestDataProfiles(projectId, trimmedRepoName, branchRef)
+      .then((response) => {
+        if (!cancelled) setTestDataProfiles(response.data);
+      })
+      .catch(() => {
+        if (!cancelled) setTestDataProfiles([]);
+      })
+      .finally(() => {
+        if (!cancelled) setTestDataProfilesLoading(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [projectId, trimmedRepoName, branchRef, canLoadTestDataProfiles]);
+
+  const setManualTestDataForJob = (jobIndex: number, manual: boolean) => {
+    setManualTestDataJobs((current) => {
+      const next = new Set(current);
+      if (manual) next.add(jobIndex);
+      else next.delete(jobIndex);
+      return next;
+    });
+  };
 
   const outlineCounts = useMemo(
     () => buildOutlineRowCountByCase(testCases, selectedTestCaseIds),
@@ -332,14 +458,32 @@ export default function ExecutionLayoutEditor({
                           {entry.key}
                           {JOB_PLAN_REQUIRED_JOB_ENV_KEYS.includes(entry.key as typeof JOB_PLAN_REQUIRED_JOB_ENV_KEYS[number]) ? ' *' : ''}
                         </span>
-                        <Input
-                          className={ENV_INPUT_CLASS}
-                          value={entry.value}
-                          onChange={(event) => updateJob(jobIndex, {
-                            ...job,
-                            env: writeEnv(job.env, entry.key, event.target.value),
-                          })}
-                        />
+                        {entry.key === TEST_DATA_ENV_KEY && canLoadTestDataProfiles ? (
+                          <TestDataEnvField
+                            value={entry.value}
+                            profiles={testDataProfiles}
+                            loading={testDataProfilesLoading}
+                            usePicker={canLoadTestDataProfiles}
+                            manualEntry={manualTestDataJobs.has(jobIndex)}
+                            repoName={trimmedRepoName}
+                            branchRef={branchRef}
+                            onChange={(nextValue) => updateJob(jobIndex, {
+                              ...job,
+                              env: writeEnv(job.env, entry.key, nextValue),
+                            })}
+                            onManualEntryChange={(manual) => setManualTestDataForJob(jobIndex, manual)}
+                          />
+                        ) : (
+                          <Input
+                            className={ENV_INPUT_CLASS}
+                            value={entry.value}
+                            onChange={(event) => updateJob(jobIndex, {
+                              ...job,
+                              env: writeEnv(job.env, entry.key, event.target.value),
+                            })}
+                            data-testid={entry.key === TEST_DATA_ENV_KEY ? 'execution-layout-test-data-input' : undefined}
+                          />
+                        )}
                       </div>
                     ))}
                 </div>

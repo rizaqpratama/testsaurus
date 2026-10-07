@@ -142,6 +142,34 @@ export interface BranchSummary {
   protected: boolean;
 }
 
+/** Fallback Git ref when a workflow or run has no branch configured (NV repos use master). */
+export const DEFAULT_GITHUB_BRANCH = 'master';
+
+export interface TestDataProfileSummary {
+  /** Value for NV_QA_TEST_DATA (relative to tests/data, without .yml). */
+  name: string;
+  /** Full repo path, e.g. tests/data/demo.yml */
+  path: string;
+}
+
+export function sortTestDataProfileNames(names: readonly string[]): string[] {
+  return [...names].sort((a, b) => {
+    if (a === 'default') return -1;
+    if (b === 'default') return 1;
+    return a.localeCompare(b);
+  });
+}
+
+export function buildTestDataProfileNameOptions(
+  profiles: readonly TestDataProfileSummary[],
+  currentValue: string,
+): string[] {
+  const names = new Set(profiles.map((profile) => profile.name));
+  const trimmed = currentValue.trim();
+  if (trimmed) names.add(trimmed);
+  return sortTestDataProfileNames([...names]);
+}
+
 export interface Folder {
   id: number;
   name: string;

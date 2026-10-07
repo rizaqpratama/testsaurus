@@ -6,7 +6,7 @@ import { testRunsApi } from '@/lib/api/test-runs';
 import { testSuitePlansApi } from '@/lib/api/test-suite-plans';
 import { githubApi } from '@/lib/api/github';
 import type { ExecutionLayout, Folder, TestCase, TestSuite, TestSuiteWorkflow } from '@/types';
-import { buildDefaultExecutionLayout } from '@/types';
+import { buildDefaultExecutionLayout, DEFAULT_GITHUB_BRANCH } from '@/types';
 import { validateLayoutAgainstCaseSelection } from '@/lib/execution-layout-selection';
 import { buildDraftExecutionPlanFromLayout } from '@/lib/job-plan-preview';
 import { cn } from '@/lib/cn';
@@ -55,7 +55,7 @@ export default function TestRunForm({
   const [scopeType, setScopeType] = useState<'explicit' | 'full'>('explicit');
   const defaultSuiteId = testSuites.find((s) => s.isDefault)?.id;
   const [testSuiteId, setTestSuiteId] = useState<number | undefined>(defaultSuiteId);
-  const [branch, setBranch] = useState('main');
+  const [branch, setBranch] = useState(DEFAULT_GITHUB_BRANCH);
   const [branches, setBranches] = useState<string[]>([]);
   const [branchesLoading, setBranchesLoading] = useState(false);
   const [branchesError, setBranchesError] = useState<string | null>(null);
@@ -188,7 +188,7 @@ export default function TestRunForm({
   useEffect(() => {
     if (executionMode !== 'automated') return;
     if (!selectedWorkflow) return;
-    setBranch(selectedWorkflow.defaultBranch?.trim() || 'main');
+    setBranch(selectedWorkflow.defaultBranch?.trim() || DEFAULT_GITHUB_BRANCH);
   }, [selectedWorkflow?.id, selectedWorkflow?.defaultBranch, executionMode]);
 
   useEffect(() => {
@@ -674,7 +674,7 @@ export default function TestRunForm({
             {' · '}
             {executableScenarioCount} executable scenario{executableScenarioCount === 1 ? '' : 's'}
             {' · '}
-            branch <span className="font-mono">{branch.trim() || 'main'}</span>
+            branch <span className="font-mono">{branch.trim() || DEFAULT_GITHUB_BRANCH}</span>
           </p>
           {executionLayout && (
             <ExecutionLayoutEditor
@@ -691,6 +691,8 @@ export default function TestRunForm({
               outlineSelections={outlineSelections}
               showIntro={false}
               showValidation={layoutValidationVisible}
+              githubRepoName={selectedWorkflow?.githubRepoName}
+              branch={branch}
             />
           )}
           <ExecutionPlanPanel

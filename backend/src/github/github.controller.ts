@@ -10,7 +10,9 @@ import {
 import { GithubService } from './github.service';
 import { ListWorkflowsDto } from './dto/list-workflows.dto';
 import { ListBranchesDto } from './dto/list-branches.dto';
+import { ListTestDataProfilesDto } from './dto/list-test-data-profiles.dto';
 import { RequireScope } from '../common/decorators/require-scope.decorator';
+import { DEFAULT_GITHUB_BRANCH } from '@testsaurus/shared';
 import { Scope } from '../common/scopes';
 import { User } from '../users/user.entity';
 
@@ -58,6 +60,33 @@ export class GithubController {
       const message = err instanceof Error ? err.message : String(err);
       this.logger.error(
         `listWorkflows: projectId=${projectId} userId=${userId} repoName=${dto.repoName} failed — ${message}`,
+      );
+      throw err;
+    }
+  }
+
+  @Get('test-data-profiles')
+  @RequireScope(Scope.READ_FOLDERS)
+  async listTestDataProfiles(
+    @Param('projectId', ParseIntPipe) projectId: number,
+    @Query() dto: ListTestDataProfilesDto,
+    @Req() req: { user: User },
+  ) {
+    const userId = req.user.id;
+    const ref = dto.ref?.trim() || DEFAULT_GITHUB_BRANCH;
+    this.logger.log(
+      `listTestDataProfiles: projectId=${projectId} userId=${userId} repoName=${dto.repoName} ref=${ref}`,
+    );
+    try {
+      const profiles = await this.service.listTestDataProfiles(projectId, dto.repoName, userId, ref);
+      this.logger.log(
+        `listTestDataProfiles: projectId=${projectId} userId=${userId} repoName=${dto.repoName} ref=${ref} returned ${profiles.length} profile(s)`,
+      );
+      return profiles;
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err);
+      this.logger.error(
+        `listTestDataProfiles: projectId=${projectId} userId=${userId} repoName=${dto.repoName} ref=${ref} failed — ${message}`,
       );
       throw err;
     }

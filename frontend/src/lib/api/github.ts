@@ -1,8 +1,10 @@
 import { api, buildQueryString } from './client';
-import type { ApiResponse, BranchSummary, RepoSummary, WorkflowSummary } from '@/types';
+import type { ApiResponse, BranchSummary, RepoSummary, TestDataProfileSummary, WorkflowSummary } from '@/types';
+import { DEFAULT_GITHUB_BRANCH } from '@/types';
 
 const repoCache = new Map<number, RepoSummary[]>();
 const workflowCache = new Map<string, WorkflowSummary[]>();
+const testDataProfileCache = new Map<string, TestDataProfileSummary[]>();
 
 export const githubApi = {
   listRepos: async (projectId: number): Promise<ApiResponse<RepoSummary[]>> => {
@@ -28,8 +30,26 @@ export const githubApi = {
     return api.get<ApiResponse<BranchSummary[]>>(`/projects/${projectId}/github/branches${qs}`);
   },
 
+  listTestDataProfiles: async (
+    projectId: number,
+    repoName: string,
+    ref?: string,
+  ): Promise<ApiResponse<TestDataProfileSummary[]>> => {
+    const branchRef = ref?.trim() || DEFAULT_GITHUB_BRANCH;
+    const key = `${projectId}:${repoName}:${branchRef}`;
+    const cached = testDataProfileCache.get(key);
+    if (cached) return { data: cached } as ApiResponse<TestDataProfileSummary[]>;
+    const qs = buildQueryString({ repoName, ref: branchRef });
+    const res = await api.get<ApiResponse<TestDataProfileSummary[]>>(
+      `/projects/${projectId}/github/test-data-profiles${qs}`,
+    );
+    testDataProfileCache.set(key, res.data);
+    return res;
+  },
+
   refresh: () => {
     repoCache.clear();
     workflowCache.clear();
+    testDataProfileCache.clear();
   },
 };

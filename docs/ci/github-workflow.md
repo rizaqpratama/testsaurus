@@ -91,7 +91,7 @@ with body:
 
 ```json
 {
-  "ref": "<run.branch, else workflow.defaultBranch, else main>",
+  "ref": "<run.branch, else workflow.defaultBranch, else master>",
   "inputs": {
     "testsaurusRunId": "55",
     "testsaurusRunName": "Nightly regression — Execution #2 (Run #55)",
@@ -149,6 +149,7 @@ Configure phases, jobs, and case assignments on the automated test run itself (*
 - `planKey` becomes the YAML `name` and dispatch filename stem (`testsaurusJobConfigKey`). Testsaurus also writes `NV_QA_PROJECT_ID` from the project id.
 - Plan `env` holds runner defaults such as `NV_QA_AUTOMATION_MODE` (`api`, `web`, or `mobile`). Serialized YAML sets `NV_QA_TESTSAURUS_PLAN=1`.
 - Each job has `name`, `phase` (`P0`–`P4`, default `P2`), required job `env` (`NV_SYSTEM_ID`, `NV_QA_TEST_DATA`), and explicit case assignments (`testCaseId` plus optional Scenario Outline row indexes).
+- In the phase & job designer, `NV_QA_TEST_DATA` is shown as a repository picker when the selected workflow has a GitHub repository configured (required before the automated run wizard advances past integration setup). Options come from `tests/data/**/*.yml` on the chosen branch (default `master` when unset). The stored value is the profile stem relative to `tests/data` without the `.yml` suffix (for example `demo` or `sg/foo`). When listing fails or returns no profiles, the picker stays visible but disabled with a message like `No tests/data/*.yml in repo-name@branch`; use **Enter manually** to type a value. Plain text input is used only when the workflow has no repository mapping.
 - On dispatch, Testsaurus compiles `NV_QA_TESTSAURUS_REFS` per job from those assignments. `testsaurusTestCases` on the test run stays the whole-run ref list for reporting; the runner reads `NV_QA_TESTSAURUS_REFS` when `NV_QA_TESTSAURUS_PLAN=1`.
 - Every automated test run must have an execution layout configured in Testsaurus before save or dispatch. Repo `job_configs` files are no longer used as a fallback.
 

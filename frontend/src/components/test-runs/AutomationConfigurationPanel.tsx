@@ -10,7 +10,7 @@ import type {
   TestRunAutomationConfiguration,
   TestRunExecution,
 } from '@/types';
-import { buildDefaultExecutionLayout } from '@/types';
+import { buildDefaultExecutionLayout, DEFAULT_GITHUB_BRANCH } from '@/types';
 import { buildDraftExecutionPlanFromLayout } from '@/lib/job-plan-preview';
 import { validateLayoutAgainstCaseSelection } from '@/lib/execution-layout-selection';
 import { ApiError } from '@/lib/api/client';
@@ -283,7 +283,7 @@ export default function AutomationConfigurationPanel({ run, selectedExecution, o
     const nextId = Number(value);
     setWorkflowId(nextId);
     const workflow = configuration?.availableWorkflows.find((item) => item.id === nextId);
-    setBranch(workflow?.defaultBranch?.trim() || 'main');
+    setBranch(workflow?.defaultBranch?.trim() || DEFAULT_GITHUB_BRANCH);
   };
 
   const handleSave = async () => {
@@ -511,6 +511,8 @@ export default function AutomationConfigurationPanel({ run, selectedExecution, o
                 testCases={testCases}
                 selectedTestCaseIds={selectedTestCaseIds}
                 outlineSelections={outlineSelections}
+                githubRepoName={selectedWorkflow?.githubRepoName}
+                branch={branch}
               />
             )}
             <ExecutionPlanPanel

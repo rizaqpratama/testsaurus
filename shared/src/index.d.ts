@@ -48,6 +48,16 @@ export interface BranchSummary {
     commitSha: string;
     protected: boolean;
 }
+/** Fallback Git ref when a workflow or run has no branch configured (NV repos use master). */
+export declare const DEFAULT_GITHUB_BRANCH: 'master';
+export interface TestDataProfileSummary {
+    /** Value for NV_QA_TEST_DATA (relative to tests/data, without .yml). */
+    name: string;
+    /** Full repo path, e.g. tests/data/demo.yml */
+    path: string;
+}
+export declare function sortTestDataProfileNames(names: readonly string[]): string[];
+export declare function buildTestDataProfileNameOptions(profiles: readonly TestDataProfileSummary[], currentValue: string): string[];
 export interface Folder {
     id: number;
     name: string;
