@@ -10,7 +10,7 @@ import {
 } from '@nestjs/common';
 import * as JSZip from 'jszip';
 import { InjectRepository } from '@nestjs/typeorm';
-import { DataSource, FindOptionsWhere, In, Repository, Between, ILike, LessThanOrEqual, MoreThanOrEqual } from 'typeorm';
+import { DataSource, FindOptionsWhere, In, IsNull, Not, Repository, Between, ILike, LessThanOrEqual, MoreThanOrEqual } from 'typeorm';
 import { TestRun } from './test-run.entity';
 import { TestRunItem } from './test-run-item.entity';
 import { TestRunArtifact } from './test-run-artifact.entity';
@@ -2464,6 +2464,18 @@ export class TestRunsService {
     return `${name} — Execution #${executionIndex} (Run #${run.id})`;
   }
 
+  private buildGithubWorkflowUrl(
+    owner: string | null | undefined,
+    repo: string | null | undefined,
+    runId: string,
+  ): string | null {
+    const normalizedOwner = owner?.trim();
+    const normalizedRepo = repo?.trim();
+    const normalizedRunId = runId.trim();
+    if (!normalizedOwner || !normalizedRepo || !normalizedRunId) return null;
+    return `https://github.com/${normalizedOwner}/${normalizedRepo}/actions/runs/${normalizedRunId}`;
+  }
+
   /** POSTs the workflow_dispatch. Throws before anything is persisted if GitHub rejects it. */
   private async sendGithubDispatch(
     run: TestRun,
@@ -2626,54 +2638,75 @@ export class TestRunsService {
     ctx: GithubDispatchContext,
   ): Promise<void> {
     try {
+      const run = await this.runRepo.findOne({ where: { id: runId } });
+      const execution = await this.executionRepo.findOne({ where: { id: executionId, testRunId: runId } });
+      if (!run || !execution) return;
+      // A newer dispatch may already own this execution's slot, or the ingest may
+      // have landed and finished it — either way, do not overwrite.
+      if (execution.githubRunId || execution.status !== 'pending') return;
+
+      const linkedExecutions = await this.executionRepo.find({
+        where: { testRunId: runId, githubRunId: Not(IsNull()) },
+        select: ['id', 'githubRunId'],
+      });
+      const excludeRunIds = new Set(
+        linkedExecutions
+          .filter((linked) => linked.id !== executionId && linked.githubRunId)
+          .map((linked) => linked.githubRunId!),
+      );
+      const matchCriteria = {
+        expectedDisplayTitle: this.buildGithubRunName(run, execution.executionIndex),
+        notBefore: execution.startedAt ?? new Date(0),
+        excludeRunIds,
+      };
+
       let correlated: { id: number; html_url?: string } | null = null;
       for (let attempt = 0; attempt < GITHUB_CORRELATION_ATTEMPTS; attempt++) {
         if (attempt > 0) await this.wait(GITHUB_CORRELATION_DELAY_MS);
-        correlated = await this.findLatestGithubRun(
+        correlated = await this.findMatchingGithubRun(
           ctx.repoOwner,
           ctx.repoName,
           ctx.workflowPath,
           ctx.branch,
           ctx.githubToken,
+          matchCriteria,
         );
-        if (correlated?.id) break;
+        if (correlated) break;
       }
 
-      const execution = await this.executionRepo.findOne({ where: { id: executionId, testRunId: runId } });
-      if (!execution) return;
-      // A newer dispatch may already own this execution's slot, or the ingest may
-      // have landed and finished it — either way, do not overwrite.
-      if (execution.githubRunId || execution.status !== 'pending') return;
+      const freshExecution = await this.executionRepo.findOne({ where: { id: executionId, testRunId: runId } });
+      if (!freshExecution) return;
+      if (freshExecution.githubRunId || freshExecution.status !== 'pending') return;
 
-      if (correlated?.id) {
-        execution.githubRunId = String(correlated.id);
-        execution.githubWorkflowUrl = correlated.html_url ?? null;
+      if (correlated) {
+        freshExecution.githubRunId = String(correlated.id);
+        freshExecution.githubWorkflowUrl = correlated.html_url ?? null;
       }
 
-      if (execution.commit) {
+      if (freshExecution.commit) {
         const check = await this.createOrUpdateGithubCheck(
           {
             owner: ctx.repoOwner,
             repo: ctx.repoName,
             token: ctx.githubToken,
-            headSha: execution.commit,
+            headSha: freshExecution.commit,
           },
           {
             status: 'in_progress',
-            detailsUrl: execution.githubWorkflowUrl ?? undefined,
+            detailsUrl: freshExecution.githubWorkflowUrl ?? undefined,
             outputTitle: `Testsaurus Run #${runId}`,
             outputSummary: 'Run dispatched from Testsaurus. Waiting for ingest results.',
           },
-          execution.githubCheckRunId ?? undefined,
+          freshExecution.githubCheckRunId ?? undefined,
         );
         if (check?.id) {
-          execution.githubCheckRunId = String(check.id);
+          freshExecution.githubCheckRunId = String(check.id);
         }
       }
 
-      await this.executionRepo.save(execution);
-      const run = await this.runRepo.findOne({ where: { id: runId } });
-      if (run) await this.persistCurrentExecutionMirror(run, execution);
+      await this.executionRepo.save(freshExecution);
+      const freshRun = await this.runRepo.findOne({ where: { id: runId } });
+      if (freshRun) await this.persistCurrentExecutionMirror(freshRun, freshExecution);
     } catch (err) {
       // Best-effort: ingest still resolves the execution by githubRunId sent from
       // the workflow, or falls back to the current build.
@@ -2863,8 +2896,14 @@ export class TestRunsService {
     const failCount = (summary.byExecutionStatus.failed ?? 0) + (summary.byExecutionStatus.error ?? 0);
     const now = new Date();
     execution.status = failCount > 0 ? 'failed' : 'completed';
-    execution.githubRunId = dto.githubRunId ?? execution.githubRunId;
-    execution.githubWorkflowUrl = dto.githubWorkflowUrl ?? execution.githubWorkflowUrl;
+    if (dto.githubRunId) {
+      execution.githubRunId = dto.githubRunId;
+      execution.githubWorkflowUrl = dto.githubWorkflowUrl
+        ?? this.buildGithubWorkflowUrl(execution.githubRepoOwner, execution.githubRepoName, dto.githubRunId)
+        ?? execution.githubWorkflowUrl;
+    } else {
+      execution.githubWorkflowUrl = dto.githubWorkflowUrl ?? execution.githubWorkflowUrl;
+    }
     execution.branch = dto.branch ?? execution.branch;
     execution.commit = dto.commitSha ?? execution.commit;
     execution.startedAt = execution.startedAt ?? now;
@@ -3243,12 +3282,17 @@ export class TestRunsService {
     return `.github/workflows/${value}`;
   }
 
-  private async findLatestGithubRun(
+  private async findMatchingGithubRun(
     owner: string,
     repo: string,
     workflowPath: string,
     branch: string,
     token: string,
+    criteria: {
+      expectedDisplayTitle: string;
+      notBefore: Date;
+      excludeRunIds: ReadonlySet<string>;
+    },
   ): Promise<{ id: number; html_url?: string } | null> {
     const res = await fetch(
       `https://api.github.com/repos/${owner}/${repo}/actions/workflows/${encodeURIComponent(workflowPath)}/runs?event=workflow_dispatch&branch=${encodeURIComponent(branch)}&per_page=5`,
@@ -3257,9 +3301,25 @@ export class TestRunsService {
     if (!res.ok) {
       return null;
     }
-    const data = (await res.json()) as { workflow_runs?: Array<{ id: number; html_url?: string }> };
-    const first = data.workflow_runs?.[0];
-    return first ? { id: first.id, html_url: first.html_url } : null;
+    const data = (await res.json()) as {
+      workflow_runs?: Array<{
+        id: number;
+        html_url?: string;
+        display_title?: string;
+        name?: string;
+        created_at?: string;
+      }>;
+    };
+    const notBeforeMs = criteria.notBefore.getTime();
+    for (const workflowRun of data.workflow_runs ?? []) {
+      const displayTitle = workflowRun.display_title ?? workflowRun.name ?? '';
+      if (displayTitle !== criteria.expectedDisplayTitle) continue;
+      if (criteria.excludeRunIds.has(String(workflowRun.id))) continue;
+      const createdAtMs = workflowRun.created_at ? new Date(workflowRun.created_at).getTime() : Number.NaN;
+      if (!Number.isFinite(createdAtMs) || createdAtMs < notBeforeMs) continue;
+      return { id: workflowRun.id, html_url: workflowRun.html_url };
+    }
+    return null;
   }
 
   async uploadArtifact(
