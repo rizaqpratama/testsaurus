@@ -1,8 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useRef, useState } from 'react';
-import type { Folder, PlanRoutingIndex, TestCase } from '@/types';
-import { planRoutesForCase } from '@/types';
+import type { Folder, TestCase } from '@/types';
 import { buildDescendantFolderIdMap, buildFolderPathLabels } from '@/lib/folder-counts';
 import { compileScenarioOutline } from '@/lib/gherkin';
 import type { CompiledScenario } from '@/lib/gherkin';
@@ -29,11 +28,6 @@ interface Props {
   hideFilters?: boolean;
   /** Removes the standalone card shell when composed inside the explorer result card. */
   embedded?: boolean;
-  planRoutingIndex?: PlanRoutingIndex | null;
-}
-
-function formatPlanRouteLabel(phase: string, name: string): string {
-  return `${phase} · ${name}`;
 }
 
 function buildTree(folders: Folder[]): Folder[] {
@@ -76,7 +70,6 @@ interface FolderGroupProps {
   onToggleTestCase: (testCase: TestCase) => void;
   onToggleOutlineRow: (testCase: TestCase, outlineIdx: number) => void;
   rowSelectionEnabled: boolean;
-  planRoutingIndex?: PlanRoutingIndex | null;
 }
 
 function FolderGroup({
@@ -94,7 +87,6 @@ function FolderGroup({
   onToggleTestCase,
   onToggleOutlineRow,
   rowSelectionEnabled,
-  planRoutingIndex,
 }: FolderGroupProps) {
   const [expanded, setExpanded] = useState(true);
   const folderTcs = testCases.filter((tc) => tc.folderId === folder.id);
@@ -181,7 +173,6 @@ function FolderGroup({
                 rowSelectionEnabled={rowSelectionEnabled}
                 onToggle={() => outlineRows.length && rowSelectionEnabled ? onToggleTestCase(tc) : onToggle(tc.id)}
                 onToggleRow={(outlineIdx) => onToggleOutlineRow(tc, outlineIdx)}
-                planRoutingIndex={planRoutingIndex}
               />
             );
           })}
@@ -202,7 +193,6 @@ function FolderGroup({
               onToggleTestCase={onToggleTestCase}
               onToggleOutlineRow={onToggleOutlineRow}
               rowSelectionEnabled={rowSelectionEnabled}
-              planRoutingIndex={planRoutingIndex}
             />
           ))}
         </div>
@@ -222,7 +212,6 @@ function TestCaseOption({
   rowSelectionEnabled,
   onToggle,
   onToggleRow,
-  planRoutingIndex,
 }: {
   testCase: TestCase;
   depth: number;
@@ -234,10 +223,8 @@ function TestCaseOption({
   rowSelectionEnabled: boolean;
   onToggle: () => void;
   onToggleRow: (outlineIdx: number) => void;
-  planRoutingIndex?: PlanRoutingIndex | null;
 }) {
   const [expanded, setExpanded] = useState(false);
-  const routes = planRoutesForCase(planRoutingIndex, testCase);
   return (
     <div>
       <div
@@ -266,28 +253,6 @@ function TestCaseOption({
           />
           <span className="font-mono text-xs text-[var(--muted-foreground)]">{testCase.refId}</span>
           <span className="min-w-0 flex-1 truncate text-sm text-[var(--ink)]">{testCase.title}</span>
-          {planRoutingIndex?.previewable && (
-            routes.length > 0 ? (
-              <span className="flex shrink-0 flex-wrap justify-end gap-1">
-                {routes.map((route) => (
-                  <span
-                    key={`${route.phase}-${route.name}`}
-                    className="inline-flex rounded-full bg-[var(--surface-400)] px-2 py-0.5 text-[10px] font-semibold text-[var(--muted-foreground)]"
-                    data-testid={`plan-route-badge-${testCase.id}-${route.phase}`}
-                  >
-                    {formatPlanRouteLabel(route.phase, route.name)}
-                  </span>
-                ))}
-              </span>
-            ) : (
-              <span
-                className="shrink-0 text-[10px] font-semibold text-[var(--muted-foreground)]"
-                data-testid={`plan-route-unmatched-${testCase.id}`}
-              >
-                No job in this plan
-              </span>
-            )
-          )}
           {outlineRows.length > 0 && (
             <span className="shrink-0 text-xs text-[var(--muted-foreground)]">{selectedRows.length}/{outlineRows.length} rows</span>
           )}
@@ -333,7 +298,6 @@ export default function TestCaseSelector({
   loadStatus,
   hideFilters = false,
   embedded = false,
-  planRoutingIndex = null,
 }: Props) {
   const [nameQuery, setNameQuery] = useState('');
   const [folderFilter, setFolderFilter] = useState<string>('all');
@@ -681,7 +645,6 @@ export default function TestCaseSelector({
               onToggleTestCase={handleToggleTestCase}
               onToggleOutlineRow={handleToggleOutlineRow}
               rowSelectionEnabled={Boolean(onOutlineSelectionsChange)}
-              planRoutingIndex={planRoutingIndex}
             />
           ))}
         </div>

@@ -11,6 +11,7 @@ import {
   ValidateIf,
 } from 'class-validator';
 import { TestCaseSelectionDto } from './test-case-selection.dto';
+import { ExecutionLayoutDto } from './execution-layout.dto';
 
 export class UpdateTestRunAutomationConfigurationDto {
   @IsInt()
@@ -32,9 +33,9 @@ export class UpdateTestRunAutomationConfigurationDto {
 
   @IsOptional()
   @ValidateIf((_object, value) => value !== null)
-  @IsInt()
-  @Type(() => Number)
-  jobPlanId?: number | null;
+  @ValidateNested()
+  @Type(() => ExecutionLayoutDto)
+  executionLayout?: ExecutionLayoutDto | null;
 
   @IsString()
   @IsNotEmpty()

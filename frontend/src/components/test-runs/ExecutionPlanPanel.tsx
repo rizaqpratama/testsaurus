@@ -75,6 +75,11 @@ export default function ExecutionPlanPanel({
                       {job.automationMode}
                     </span>
                   </div>
+                  {job.assignedCaseCount != null ? (
+                    <p className="mt-1 text-xs text-[var(--muted-foreground)]">
+                      {job.assignedCaseCount} case assignment{job.assignedCaseCount === 1 ? '' : 's'}
+                    </p>
+                  ) : null}
                   {job.routingGroupLabels?.length ? (
                     <div className="mt-1 text-xs text-[var(--muted-foreground)]">
                       <span>Routes: </span>

@@ -1,6 +1,7 @@
 import { IsString, IsNotEmpty, IsOptional, IsArray, IsInt, IsIn, IsObject, ValidateNested } from 'class-validator';
 import { Type } from 'class-transformer';
 import { TestCaseSelectionDto } from './test-case-selection.dto';
+import { ExecutionLayoutDto } from './execution-layout.dto';
 
 export class CreateTestRunDto {
   /**
@@ -43,9 +44,9 @@ export class CreateTestRunDto {
   testSuiteWorkflowId?: number;
 
   @IsOptional()
-  @IsInt()
-  @Type(() => Number)
-  jobPlanId?: number | null;
+  @ValidateNested()
+  @Type(() => ExecutionLayoutDto)
+  executionLayout?: ExecutionLayoutDto | null;
 
   @IsOptional()
   @IsIn(['manual', 'automated'])

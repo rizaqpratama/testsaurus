@@ -42,7 +42,6 @@ import { ProjectDashboardAutomationTestRun } from '../automation-reporting/proje
 import { ProjectAutomationReportingSettings } from '../automation-reporting/project-automation-reporting-settings.entity';
 import { ProjectAutomationFailureRateSnapshot } from '../automation-reporting/project-automation-failure-rate-snapshot.entity';
 import { ProjectAutomationFailureRateSnapshotSource } from '../automation-reporting/project-automation-failure-rate-source.entity';
-import { ProjectJobPlan } from '../project-job-plans/project-job-plan.entity';
 import { AddProjectAutomationFailureRateReporting1761100000000 } from './migrations/1761100000000-AddProjectAutomationFailureRateReporting';
 import { FlattenScenarioOutlineItems1761200000000 } from './migrations/1761200000000-FlattenScenarioOutlineItems';
 import { AddTestRunTcRefIdentity1761200000001 } from './migrations/1761200000001-AddTestRunTcRefIdentity';
@@ -94,6 +93,8 @@ import { RemoveBambooIntegration1761000000000 } from './migrations/1761000000000
 import { AddTestRunAutomationConfigurations1761000000001 } from './migrations/1761000000001-AddTestRunAutomationConfigurations';
 import { AddTestRunNotificationConfigs1761300000000 } from './migrations/1761300000000-AddTestRunNotificationConfigs';
 import { CreateProjectJobPlans1761400000000 } from './migrations/1761400000000-CreateProjectJobPlans';
+import { AddExecutionLayoutToAutomationConfigs1761500000000 } from './migrations/1761500000000-AddExecutionLayoutToAutomationConfigs';
+import { DropProjectJobPlans1761500000001 } from './migrations/1761500000001-DropProjectJobPlans';
 
 export interface DatabaseConnectionConfig {
   host: string;
@@ -145,7 +146,6 @@ export const DATABASE_ENTITIES = [
   ProjectAutomationReportingSettings,
   ProjectAutomationFailureRateSnapshot,
   ProjectAutomationFailureRateSnapshotSource,
-  ProjectJobPlan,
 ];
 
 export const DATABASE_MIGRATIONS = [
@@ -198,6 +198,8 @@ export const DATABASE_MIGRATIONS = [
   AddAutomationConfigOutlineSelections1761200000002,
   AddTestRunNotificationConfigs1761300000000,
   CreateProjectJobPlans1761400000000,
+  AddExecutionLayoutToAutomationConfigs1761500000000,
+  DropProjectJobPlans1761500000001,
 ];
 
 export function createDatabaseOptions(

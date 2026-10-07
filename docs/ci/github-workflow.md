@@ -102,7 +102,7 @@ with body:
 }
 ```
 
-When the automated run selects a Testsaurus job plan, Testsaurus also sends:
+When the automated run configures a Testsaurus execution layout, Testsaurus also sends:
 
 ```json
 {
@@ -111,8 +111,8 @@ When the automated run selects a Testsaurus job plan, Testsaurus also sends:
 }
 ```
 
-Runs without a plan omit both inputs. GitHub rejects undeclared inputs, so add the two optional
-`workflow_dispatch` fields before selecting a plan in Testsaurus.
+Runs without a layout omit both inputs. GitHub rejects undeclared inputs, so add the two optional
+`workflow_dispatch` fields before enabling **Configure on this run** on an automated test run.
 
 GitHub caps the whole `workflow_dispatch` inputs payload at 65,535 characters. The largest
 committed job config measured (`qa-driver-app---py` `job_configs/QALM-RDLP2E.yaml`, 62 jobs) is
@@ -127,37 +127,18 @@ writes `job_configs/${testsaurusJobConfigKey}.yaml` and appends
 sees the written file. When either input is empty, that step does not touch `NV_QA_JOB_CONFIG`.
 
 The execution snapshot stores the exact YAML that was dispatched, so **Re Run Build** replays the
-same plan even if the project plan was edited later.
+same layout even if the next-execution settings changed later.
 
-### Job plans
+### Execution layout (run-scoped job plan)
 
-Project settings → Job Plans stores the YAML Testsaurus dispatches. The shape matches `job_configs/DEMO-QAX.yaml` in `qa-qax-automation-poc---py` (team reference for api / web / mobile). Issue #110 dev E2E uses `job_configs/TESTSAURUS-PLAN-POC.yaml` in the same repo (see `docs/examples/phase4-poc-job-plan.yaml`).
+Configure phases, jobs, and case assignments on the automated test run itself (**Execution layout → Configure on this run**). The dispatched YAML shape still matches `job_configs/DEMO-QAX.yaml` in `qa-qax-automation-poc---py` (team reference for api / web / mobile). Issue #110 dev E2E uses the same contract (see `docs/examples/phase4-poc-job-plan.yaml`).
 
-- `id` is the Testsaurus project id. Testsaurus also writes it to `NV_QA_PROJECT_ID`. The runner
-  overwrites `NV_QA_PROJECT_ID` from `inputs.testsaurusProjectId` after the YAML merge.
-- `name` is the plan code and matches the filename stem.
-- Plan `env` holds the default `NV_QA_AUTOMATION_MODE`: `api`, `web`, or `mobile`. Serialized
-  YAML also sets `NV_QA_TESTSAURUS_PLAN=1`. That marker is export-only: import strips it.
-- Each git branch in the plan uses one automation mode. Set it on the branch in Job Plans;
-  all jobs in that branch share it. Legacy YAML may still repeat `NV_QA_AUTOMATION_MODE` on
-  every job when a branch mode differs from the plan default.
-- Each stored plan has **one git branch** (`branch_name` in YAML). Job Plans edits that branch name
-  and its jobs; legacy multi-branch YAML is coalesced to `master` when present, otherwise the first branch.
-- Each job has `name`, `phase` (`P0`–`P4`, default `P2`), `routingGroups` in the stored
-  Testsaurus JSON, and `env` for runner variables such as `NV_SYSTEM_ID` and `NV_QA_TEST_DATA`.
-- Job routing uses **OR groups of AND tags** on each job. Each inner array requires every listed tag;
-  the job matches when any group matches. Example: `(AutoFDM or AutoMissing) and SG` is stored as
-  `[[autoFdmId, sgId], [autoMissingId, sgId]]`. On dispatch, Testsaurus compiles
-  `NV_QA_TESTSAURUS_REFS` per job from selected cases that satisfy one of the job's groups.
-  The Job Plans editor shows an **Effective routes** line (after collapsing redundant groups) and
-  non-blocking warnings when a group is a strict superset of another. The same tag in multiple
-  groups is normal for `(A or B) and C` — do not treat that as an error.
-  `testsaurusTestCases` on the test run stays the whole-run ref list for reporting; the runner
-  reads `NV_QA_TESTSAURUS_REFS` when `NV_QA_TESTSAURUS_PLAN=1`. Legacy repo YAML without the
-  marker still uses `NV_QA_TAGS` and pytest-bdd expressions.
-- `branch_name` values are the git refs this plan can run. The test-run branch must match one
-  of them. A plan that includes `master` may still run another ref, because the runner falls
-  back to master jobs.
+- Select test cases first. Every selected executable row must be assigned to exactly one job before save or dispatch.
+- `planKey` becomes the YAML `name` and dispatch filename stem (`testsaurusJobConfigKey`). Testsaurus also writes `NV_QA_PROJECT_ID` from the project id.
+- Plan `env` holds runner defaults such as `NV_QA_AUTOMATION_MODE` (`api`, `web`, or `mobile`). Serialized YAML sets `NV_QA_TESTSAURUS_PLAN=1`.
+- Each job has `name`, `phase` (`P0`–`P4`, default `P2`), required job `env` (`NV_SYSTEM_ID`, `NV_QA_TEST_DATA`), and explicit case assignments (`testCaseId` plus optional Scenario Outline row indexes).
+- On dispatch, Testsaurus compiles `NV_QA_TESTSAURUS_REFS` per job from those assignments. `testsaurusTestCases` on the test run stays the whole-run ref list for reporting; the runner reads `NV_QA_TESTSAURUS_REFS` when `NV_QA_TESTSAURUS_PLAN=1`.
+- Runs with no layout omit `testsaurusJobConfig` / `testsaurusJobConfigKey` and use the committed repo `job_configs` file via `vars.NV_QA_JOB_CONFIG` instead.
 
 GitHub secrets and runner vars stay in the workflow. Testsaurus does not store them. When the
 written file has `NV_QA_TESTSAURUS_PLAN=1`, `run.sh` runs one phase before starting the next
@@ -165,9 +146,7 @@ written file has `NV_QA_TESTSAURUS_PLAN=1`, `run.sh` runs one phase before start
 `MAX_PARALLEL`. If a phase has failing jobs, later phases still run; the workflow exits non-zero
 after Phase D when any job failed. Files without the marker keep today's single loop.
 
-Automated test runs show a read-only **Execution plan** panel with phase order when a Testsaurus job plan is selected (Results tab shows the dispatched snapshot; Settings shows the next-dispatch preview).
-
-Authoring UX for redundant or collapsed groups: see `docs/superpowers/plans/2026-10-06-issue-110-routing-groups-ux-preview.md`.
+Automated test runs show a read-only **Execution plan** panel with phase order when a layout is configured (Results tab shows the dispatched snapshot; Settings shows the next-dispatch preview).
 
 Dispatch inputs stay `testsaurusJobConfig` and `testsaurusJobConfigKey`.
 

@@ -1,4 +1,4 @@
-import type { ExecutionPlanSummary, ProjectJobPlan } from './job-plan';
+import type { ExecutionLayout, ExecutionPlanSummary, ProjectJobPlan } from './job-plan';
 
 export interface Project {
   id: number;
@@ -16,6 +16,11 @@ export type {
   ExecutionPlanJob,
   ExecutionPlanPhase,
   ExecutionPlanSummary,
+  ExecutionLayout,
+  ExecutionLayoutJob,
+  JobAssignment,
+  LayoutSelectionSlot,
+  LayoutValidationIssue,
   PlanJobRoute,
   PlanRoutingIndex,
   JobPlanAutomationMode,
@@ -54,6 +59,14 @@ export {
   applyAutomationModeToPlanEnv,
   applyCompiledRefsToDocument,
   buildExecutionPlanSummary,
+  buildExecutionPlanSummaryFromLayout,
+  buildDefaultExecutionLayout,
+  buildLayoutSelectionSlots,
+  compileLayoutRefsForJob,
+  executionLayoutToJobPlanDocument,
+  finalizeExecutionLayoutForSave,
+  validateExecutionLayoutAgainstSelection,
+  countLayoutAssignmentSlots,
   buildPlanEnvForMode,
   buildPlanRoutingIndex,
   caseMatchesRoutingGroups,
@@ -313,8 +326,7 @@ export interface TestRunAutomationConfiguration {
   testSuiteWorkflowId: number | null;
   workflow: TestSuiteWorkflow | null;
   availableWorkflows: TestSuiteWorkflow[];
-  jobPlanId: number | null;
-  availableJobPlans: ProjectJobPlan[];
+  executionLayout: ExecutionLayout | null;
   branch: string;
   commit: string | null;
   testCaseIds: number[];
@@ -334,7 +346,7 @@ export interface UpdateTestRunAutomationConfigurationPayload {
   name: string;
   description: string | null;
   testSuiteWorkflowId: number;
-  jobPlanId?: number | null;
+  executionLayout?: ExecutionLayout | null;
   branch: string;
   commit: string | null;
   testCaseIds: number[];

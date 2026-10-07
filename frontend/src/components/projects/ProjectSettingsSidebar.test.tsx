@@ -35,7 +35,6 @@ describe('ProjectSettingsSidebar', () => {
     expect(screen.getByRole('link', { name: /Archival/i }).getAttribute('href')).toBe('/projects/42/settings/archival');
     expect(screen.getByRole('link', { name: /Notifications/i }).getAttribute('href')).toBe('/projects/42/settings/notifications');
     expect(screen.getByRole('link', { name: /Plans and Workflows/i }).getAttribute('href')).toBe('/projects/42/settings/plans-workflows');
-    expect(screen.getByRole('link', { name: /Job Plans/i }).getAttribute('href')).toBe('/projects/42/settings/job-plans');
   });
 
   it('marks matched pathname link as active', () => {

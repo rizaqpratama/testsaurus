@@ -33,15 +33,6 @@ function PlansIcon() {
   );
 }
 
-function JobPlansIcon() {
-  return (
-    <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.75}>
-      <path strokeLinecap="round" strokeLinejoin="round" d="M6 6h12M6 12h8M6 18h5" />
-      <path strokeLinecap="round" strokeLinejoin="round" d="M17 10v8m-3-3 3 3 3-3" />
-    </svg>
-  );
-}
-
 function ArchivalIcon() {
   return (
     <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.75}>
@@ -96,11 +87,6 @@ const NAV_ITEMS = [
     href: '/projects/[projectId]/settings/plans-workflows',
     label: 'Plans and Workflows',
     icon: <PlansIcon />,
-  },
-  {
-    href: '/projects/[projectId]/settings/job-plans',
-    label: 'Job Plans',
-    icon: <JobPlansIcon />,
   },
 ];
 

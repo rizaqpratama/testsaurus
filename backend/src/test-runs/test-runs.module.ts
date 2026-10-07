@@ -30,7 +30,6 @@ import { TestRunNotificationService } from './test-run-notification.service';
 import { ProjectGoogleChatNotificationService } from './project-google-chat-notification.service';
 import { GoogleChatNotificationService } from './google-chat-notification.service';
 import { ProjectGoogleChatNotificationsController } from './project-google-chat-notifications.controller';
-import { ProjectJobPlansModule } from '../project-job-plans/project-job-plans.module';
 import { IntegrationCredentialsCryptoService } from '../common/crypto/integration-credentials-crypto.service';
 
 @Module({
@@ -59,7 +58,6 @@ import { IntegrationCredentialsCryptoService } from '../common/crypto/integratio
     UsersModule,
     GithubModule,
     SchedulerModule,
-    ProjectJobPlansModule,
   ],
   controllers: [TestRunsController, ProjectGoogleChatNotificationsController],
   providers: [

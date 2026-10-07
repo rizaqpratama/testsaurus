@@ -11,6 +11,7 @@ import type {
   PaginatedResponse,
   TestRunAutomationConfiguration,
   TestCaseSelection,
+  ExecutionLayout,
   UpdateTestRunAutomationConfigurationPayload,
   BranchSummary,
   GithubDispatchSchedule,
@@ -56,7 +57,7 @@ export const testRunsApi = {
       outlineSelections?: TestCaseSelection[];
       testSuiteId?: number;
       testSuiteWorkflowId?: number;
-      jobPlanId?: number | null;
+      executionLayout?: ExecutionLayout | null;
       executionMode?: 'manual' | 'automated';
       scope?: 'full' | 'subset';
       scopeFilter?: Record<string, unknown>;

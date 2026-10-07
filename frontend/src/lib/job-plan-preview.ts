@@ -1,17 +1,12 @@
 import type {
+  ExecutionLayout,
   ExecutionPlanSummary,
-  JobPlanDocument,
-  PlanDispatchExecutableRef,
-  PlanDispatchOutlineSource,
   TestCase,
   TestCaseSelection,
 } from '@/types';
 import {
-  buildExecutionPlanSummary,
-  caseTagIds,
-  compileJobPlanRefsForJob,
-  normalizeJobRoutingGroups,
-  resolveJobPlanBranch,
+  buildExecutionPlanSummaryFromLayout,
+  compileLayoutRefsForJob,
 } from '@/types';
 import { compileScenarioOutline } from '@/lib/gherkin';
 
@@ -35,14 +30,13 @@ function buildDispatchPreviewRows(
   testCases: TestCase[],
   selectedTestCaseIds: number[],
   outlineSelections: Record<number, number[]>,
-): { executables: PlanDispatchExecutableRef[]; outlineSources: PlanDispatchOutlineSource[] } {
+) {
   const selected = new Set(selectedTestCaseIds);
-  const executables: PlanDispatchExecutableRef[] = [];
-  const outlineSources: PlanDispatchOutlineSource[] = [];
+  const executables: Array<{ testCaseId: number; tcRefId: string | null; tagIds: number[] }> = [];
+  const outlineSources: Array<{ testCaseId: number; rowCount: number }> = [];
 
   for (const testCase of testCases) {
     if (!selected.has(testCase.id)) continue;
-    const tagIds = caseTagIds(testCase);
     const outlineRows = compileScenarioOutline(testCase.content ?? '');
     if (outlineRows?.length) {
       outlineSources.push({ testCaseId: testCase.id, rowCount: outlineRows.length });
@@ -52,7 +46,7 @@ function buildDispatchPreviewRows(
         executables.push({
           testCaseId: testCase.id,
           tcRefId: refId ? `${refId}#${index}` : null,
-          tagIds,
+          tagIds: [],
         });
       }
       continue;
@@ -61,29 +55,21 @@ function buildDispatchPreviewRows(
     executables.push({
       testCaseId: testCase.id,
       tcRefId: testCase.refId?.trim() || null,
-      tagIds,
+      tagIds: [],
     });
   }
 
   return { executables, outlineSources };
 }
 
-export function buildTagNameById(tags: ReadonlyArray<{ id: number; name: string }>): Record<number, string> {
-  return Object.fromEntries(tags.map((tag) => [tag.id, tag.name]));
-}
-
-export function buildDraftExecutionPlan(params: {
-  document: JobPlanDocument;
-  planKey: string;
+export function buildDraftExecutionPlanFromLayout(params: {
+  layout: ExecutionLayout;
   branch: string;
   testCases: TestCase[];
   selectedTestCaseIds: number[];
   outlineSelections?: TestCaseSelection[] | Record<number, number[]>;
-  tagNameById: Record<number, string>;
 }): ExecutionPlanSummary | null {
   if (!params.branch.trim()) return null;
-  const branchEntry = resolveJobPlanBranch(params.document, params.branch);
-  if (!branchEntry) return null;
 
   const { executables, outlineSources } = buildDispatchPreviewRows(
     params.testCases,
@@ -92,20 +78,17 @@ export function buildDraftExecutionPlan(params: {
   );
 
   const compiledRefsByJobName: Record<string, string> = {};
-  for (const job of branchEntry.jobs) {
-    compiledRefsByJobName[job.name.trim()] = compileJobPlanRefsForJob(
-      normalizeJobRoutingGroups(job),
+  for (const job of params.layout.jobs) {
+    compiledRefsByJobName[job.name.trim()] = compileLayoutRefsForJob(
+      job.assignments,
       executables,
       outlineSources,
     );
   }
 
-  return buildExecutionPlanSummary({
-    document: params.document,
-    planKey: params.planKey,
+  return buildExecutionPlanSummaryFromLayout({
+    layout: params.layout,
     branch: params.branch,
-    phased: true,
-    tagNameById: params.tagNameById,
     compiledRefsByJobName,
   });
 }

@@ -58,8 +58,7 @@ const configuration = {
   testSuiteWorkflowId: 7,
   workflow: { id: 7, name: 'CI', workflowFile: 'ci.yml', githubRepoName: 'repo' },
   availableWorkflows: [{ id: 7, name: 'CI', workflowFile: 'ci.yml', githubRepoName: 'repo' }],
-  jobPlanId: null,
-  availableJobPlans: [{ id: 1, projectId: 1, key: 'QAFM-HDFE', document: { id: '9', name: 'QAFM-HDFE', env: [], branches: [] }, createdAt: '2026-09-23T00:00:00.000Z', updatedAt: '2026-09-23T00:00:00.000Z' }],
+  executionLayout: null,
   branch: 'main',
   commit: null,
   testCaseIds: [10, 11],
@@ -136,31 +135,45 @@ describe('AutomationConfigurationPanel', () => {
     })));
   });
 
-  it('shows execution plan preview when a job plan is configured', async () => {
+  it('shows execution plan preview when a run layout is configured', async () => {
+    mockListTestCases.mockResolvedValue({
+      data: [
+        { id: 10, refId: 'POC-0', title: 'Case 10', content: 'Scenario: demo' },
+        { id: 11, refId: 'POC-1', title: 'Case 11', content: 'Scenario: demo' },
+      ],
+      total: 2,
+      complete: true,
+    });
     mockGetConfiguration.mockResolvedValueOnce({
       data: {
         ...configuration,
-        jobPlanId: 1,
-        availableJobPlans: [{
-          id: 1,
-          projectId: 1,
-          key: 'TESTSAURUS-PLAN-POC',
-          document: {
-            id: '5',
-            name: 'TESTSAURUS-PLAN-POC',
-            env: [],
-            branches: [{
-              branchName: 'main',
-              automationMode: 'api',
-              jobs: [
-                { name: 'P0 smoke', phase: 'P0', routingGroups: [[1]], env: [] },
-                { name: 'P2 follow-up', phase: 'P2', routingGroups: [[2]], env: [] },
+        executionLayout: {
+          planKey: 'TESTSAURUS-PLAN-POC',
+          planEnv: [
+            { key: 'NV_QA_AUTOMATION_MODE', value: 'api' },
+            { key: 'NV_QA_TESTSAURUS_PLAN', value: '1' },
+          ],
+          jobs: [
+            {
+              name: 'P0 smoke',
+              phase: 'P0',
+              env: [
+                { key: 'NV_SYSTEM_ID', value: 'id' },
+                { key: 'NV_QA_TEST_DATA', value: 'smoke.yaml' },
               ],
-            }],
-          },
-          createdAt: '2026-09-23T00:00:00.000Z',
-          updatedAt: '2026-09-23T00:00:00.000Z',
-        }],
+              assignments: [{ testCaseId: 10 }],
+            },
+            {
+              name: 'P2 follow-up',
+              phase: 'P2',
+              env: [
+                { key: 'NV_SYSTEM_ID', value: 'id' },
+                { key: 'NV_QA_TEST_DATA', value: 'follow.yaml' },
+              ],
+              assignments: [{ testCaseId: 11 }],
+            },
+          ],
+        },
       },
     });
 
@@ -176,6 +189,8 @@ describe('AutomationConfigurationPanel', () => {
     expect(await screen.findByTestId('execution-plan-panel')).toBeTruthy();
     expect(screen.getByTestId('execution-plan-phase-P0')).toBeTruthy();
     expect(screen.getByTestId('execution-plan-phase-P2')).toBeTruthy();
-    expect(screen.getByText('Tags: #1')).toBeTruthy();
+    await waitFor(() => {
+      expect(screen.getAllByText(/1 case assignment/)).toHaveLength(2);
+    });
   });
 });

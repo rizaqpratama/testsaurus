@@ -4,11 +4,10 @@ import { useEffect, useId, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { testRunsApi } from '@/lib/api/test-runs';
 import { testSuitePlansApi } from '@/lib/api/test-suite-plans';
-import { projectJobPlansApi } from '@/lib/api/project-job-plans';
 import { githubApi } from '@/lib/api/github';
-import type { Folder, ProjectJobPlan, TestCase, TestSuite, TestSuiteWorkflow } from '@/types';
-import { jobPlanAcceptsBranch, buildPlanRoutingIndex, summarizePlanRoutingSelection } from '@/types';
-import { buildDraftExecutionPlan, buildTagNameById } from '@/lib/job-plan-preview';
+import type { ExecutionLayout, Folder, TestCase, TestSuite, TestSuiteWorkflow } from '@/types';
+import { validateExecutionLayoutAgainstSelection } from '@/types';
+import { buildDraftExecutionPlanFromLayout } from '@/lib/job-plan-preview';
 import { cn } from '@/lib/cn';
 import Button from '@/components/ui/Button';
 import Input from '@/components/ui/Input';
@@ -21,6 +20,7 @@ import {
 } from '@/components/ui/Select';
 import TestCaseSelectionExplorer from '@/components/test-cases/TestCaseSelectionExplorer';
 import ExecutionPlanPanel from '@/components/test-runs/ExecutionPlanPanel';
+import ExecutionLayoutEditor from '@/components/test-runs/ExecutionLayoutEditor';
 import { compileScenarioOutline } from '@/lib/gherkin';
 
 interface Props {
@@ -50,7 +50,7 @@ export default function TestRunForm({
   const [description, setDescription] = useState('');
   const [selectedIds, setSelectedIds] = useState<number[]>([]);
   const [outlineSelections, setOutlineSelections] = useState<Record<number, number[]>>({});
-  const [automationStep, setAutomationStep] = useState<1 | 2>(1);
+  const [automationStep, setAutomationStep] = useState<1 | 2 | 3>(1);
   const [scopeType, setScopeType] = useState<'explicit' | 'full'>('explicit');
   const defaultSuiteId = testSuites.find((s) => s.isDefault)?.id;
   const [testSuiteId, setTestSuiteId] = useState<number | undefined>(defaultSuiteId);
@@ -61,9 +61,9 @@ export default function TestRunForm({
   const [branchRefreshKey, setBranchRefreshKey] = useState(0);
   const [commit, setCommit] = useState('');
   const [workflows, setWorkflows] = useState<TestSuiteWorkflow[]>([]);
-  const [jobPlans, setJobPlans] = useState<ProjectJobPlan[]>([]);
   const [testSuiteWorkflowId, setTestSuiteWorkflowId] = useState<number | undefined>(undefined);
-  const [jobPlanId, setJobPlanId] = useState<number | null>(null);
+  const [executionLayout, setExecutionLayout] = useState<ExecutionLayout | null>(null);
+  const [useExecutionLayout, setUseExecutionLayout] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -80,42 +80,37 @@ export default function TestRunForm({
     return count + (rows?.length ? (outlineSelections[testCaseId]?.length ?? rows.length) : 1);
   }, 0);
   const plansAndWorkflowsHref = `/projects/${projectId}/settings/plans-workflows`;
-  const jobPlansHref = `/projects/${projectId}/settings/job-plans`;
-  const eligibleJobPlans = useMemo(
-    () => jobPlans.filter((plan) => jobPlanAcceptsBranch(plan.document, branch)),
-    [jobPlans, branch],
-  );
-  const tagNameById = useMemo(() => buildTagNameById(testCases.flatMap((testCase) => testCase.tags ?? [])), [testCases]);
+  const selectedCaseIds = scopeType === 'full'
+    ? suiteTestCases.map((testCase) => testCase.id)
+    : selectedIds;
   const draftExecutionPlan = useMemo(() => {
-    if (jobPlanId == null) return null;
-    const plan = jobPlans.find((candidate) => candidate.id === jobPlanId);
-    if (!plan || !branch.trim()) return null;
-    const selectedTestCaseIds = scopeType === 'full'
-      ? suiteTestCases.map((testCase) => testCase.id)
-      : selectedIds;
-    return buildDraftExecutionPlan({
-      document: plan.document,
-      planKey: plan.key,
+    if (!useExecutionLayout || !executionLayout || !branch.trim()) return null;
+    return buildDraftExecutionPlanFromLayout({
+      layout: executionLayout,
       branch,
       testCases,
-      selectedTestCaseIds,
+      selectedTestCaseIds: selectedCaseIds,
       outlineSelections,
-      tagNameById,
     });
-  }, [branch, jobPlanId, jobPlans, outlineSelections, scopeType, selectedIds, suiteTestCases, tagNameById, testCases]);
-  const draftPlanRoutingIndex = useMemo(
-    () => buildPlanRoutingIndex(draftExecutionPlan),
-    [draftExecutionPlan],
-  );
-  const routingSelectionSummary = useMemo(() => {
-    if (!draftPlanRoutingIndex?.previewable) return null;
-    const cases = scopeType === 'full'
-      ? suiteTestCases
-      : selectedIds
-        .map((id) => testCases.find((candidate) => candidate.id === id))
-        .filter((candidate): candidate is TestCase => Boolean(candidate));
-    return summarizePlanRoutingSelection(draftPlanRoutingIndex, cases);
-  }, [draftPlanRoutingIndex, scopeType, selectedIds, suiteTestCases, testCases]);
+  }, [branch, executionLayout, outlineSelections, selectedCaseIds, testCases, useExecutionLayout]);
+  const layoutValidationIssues = useMemo(() => {
+    if (!useExecutionLayout || !executionLayout || !selectedCaseIds.length) return [];
+    const outlineRowCountByCase: Record<number, number> = {};
+    for (const testCaseId of selectedCaseIds) {
+      const testCase = testCases.find((candidate) => candidate.id === testCaseId);
+      const rows = testCase ? compileScenarioOutline(testCase.content ?? '') : null;
+      if (rows?.length) outlineRowCountByCase[testCaseId] = rows.length;
+    }
+    return validateExecutionLayoutAgainstSelection({
+      layout: executionLayout,
+      testCaseIds: selectedCaseIds,
+      outlineSelections: Object.entries(outlineSelections).map(([testCaseId, rowIndexes]) => ({
+        testCaseId: Number(testCaseId),
+        rowIndexes,
+      })),
+      outlineRowCountByCase,
+    });
+  }, [executionLayout, outlineSelections, selectedCaseIds, testCases, useExecutionLayout]);
 
   const detailsBlockedReason = (() => {
     if (!name.trim()) return 'Enter a name for this test run.';
@@ -138,10 +133,17 @@ export default function TestRunForm({
       ? 'Select at least one test case, or choose the full suite.'
       : null;
 
-  const currentBlockedReason =
-    executionMode === 'automated' && automationStep === 2
-      ? selectionBlockedReason
-      : detailsBlockedReason;
+  const layoutBlockedReason =
+    useExecutionLayout && layoutValidationIssues.length
+      ? layoutValidationIssues[0]?.message ?? 'Fix phase and job group assignments before creating this run.'
+      : null;
+
+  const currentBlockedReason = (() => {
+    if (executionMode !== 'automated') return detailsBlockedReason;
+    if (automationStep === 1) return detailsBlockedReason;
+    if (automationStep === 2) return selectionBlockedReason;
+    return layoutBlockedReason;
+  })();
 
   useEffect(() => {
     const allowedIds = new Set(suiteTestCases.map((tc) => tc.id));
@@ -174,26 +176,10 @@ export default function TestRunForm({
   }, [projectId, testSuiteId, executionMode]);
 
   useEffect(() => {
-    if (executionMode !== 'automated') {
-      setJobPlans([]);
-      setJobPlanId(null);
-      return;
-    }
-    projectJobPlansApi.list(projectId)
-      .then((response) => setJobPlans(response.data))
-      .catch(() => setJobPlans([]));
-  }, [projectId, executionMode]);
-
-  useEffect(() => {
-    if (jobPlanId != null && !eligibleJobPlans.some((plan) => plan.id === jobPlanId)) {
-      setJobPlanId(null);
-    }
-  }, [eligibleJobPlans, jobPlanId]);
-
-  useEffect(() => {
+    if (executionMode !== 'automated') return;
     if (!selectedWorkflow) return;
     setBranch(selectedWorkflow.defaultBranch?.trim() || 'main');
-  }, [selectedWorkflow?.id, selectedWorkflow?.defaultBranch]);
+  }, [selectedWorkflow?.id, selectedWorkflow?.defaultBranch, executionMode]);
 
   useEffect(() => {
     const repoName = selectedWorkflow?.githubRepoName?.trim();
@@ -225,8 +211,8 @@ export default function TestRunForm({
     };
   }, [projectId, executionMode, selectedWorkflow?.githubRepoName, branchRefreshKey]);
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const handleCreate = async () => {
+    if (executionMode === 'automated' && automationStep !== 3) return;
     if (!name.trim()) return;
     if (scopeType === 'explicit' && selectedIds.length === 0) {
       setError('Please select at least one test case.');
@@ -254,7 +240,7 @@ export default function TestRunForm({
           : undefined,
         testSuiteId,
         testSuiteWorkflowId: executionMode === 'automated' ? testSuiteWorkflowId : undefined,
-        jobPlanId: executionMode === 'automated' ? jobPlanId : undefined,
+        executionLayout: executionMode === 'automated' && useExecutionLayout ? executionLayout : undefined,
         executionMode,
         scope: scopeType === 'full' ? 'full' : 'subset',
         scopeFilter,
@@ -268,16 +254,36 @@ export default function TestRunForm({
     }
   };
 
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (executionMode === 'automated') {
+      if (automationStep === 1 && !detailsBlockedReason) continueToSelection();
+      else if (automationStep === 2 && !selectionBlockedReason) continueToLayout();
+      return;
+    }
+    void handleCreate();
+  };
+
+  const advanceAutomationStep = (step: 2 | 3) => {
+    setError(null);
+    // Defer so the Continue click finishes before the primary CTA swaps to Create run.
+    window.setTimeout(() => setAutomationStep(step), 0);
+  };
+
   const continueToSelection = () => {
     if (detailsBlockedReason) return;
-    setError(null);
-    setAutomationStep(2);
+    advanceAutomationStep(2);
+  };
+
+  const continueToLayout = () => {
+    if (selectionBlockedReason) return;
+    advanceAutomationStep(3);
   };
 
   return (
-    <form onSubmit={handleSubmit} className="flex max-w-4xl flex-col gap-5">
+    <form onSubmit={handleSubmit} className="flex max-w-4xl flex-col gap-5" data-testid="test-run-form">
       {executionMode === 'automated' && (
-        <ol className="grid grid-cols-2 overflow-hidden rounded-[var(--rounded-lg)] border border-[var(--hairline)] bg-[var(--surface-card)]" aria-label="Create automated test run progress">
+        <ol className="grid grid-cols-3 overflow-hidden rounded-[var(--rounded-lg)] border border-[var(--hairline)] bg-[var(--surface-card)]" aria-label="Create automated test run progress">
           <li
             className={cn(
               'flex items-center gap-3 px-4 py-3',
@@ -289,7 +295,9 @@ export default function TestRunForm({
               'flex size-7 shrink-0 items-center justify-center rounded-full border text-[var(--caption)] font-semibold',
               automationStep === 1
                 ? 'border-[var(--primary)] bg-[var(--primary)] text-[var(--on-primary)]'
-                : 'border-[var(--hairline-strong)] text-[var(--muted)]',
+                : automationStep > 1
+                  ? 'border-[var(--hairline-strong)] bg-[var(--canvas-soft)] text-[var(--ink)]'
+                  : 'border-[var(--hairline-strong)] text-[var(--muted)]',
             )}>
               1
             </span>
@@ -309,13 +317,35 @@ export default function TestRunForm({
               'flex size-7 shrink-0 items-center justify-center rounded-full border text-[var(--caption)] font-semibold',
               automationStep === 2
                 ? 'border-[var(--primary)] bg-[var(--primary)] text-[var(--on-primary)]'
-                : 'border-[var(--hairline-strong)] text-[var(--muted)]',
+                : automationStep > 2
+                  ? 'border-[var(--hairline-strong)] bg-[var(--canvas-soft)] text-[var(--ink)]'
+                  : 'border-[var(--hairline-strong)] text-[var(--muted)]',
             )}>
               2
             </span>
             <span>
               <span className="block text-[var(--body-sm)] font-semibold text-[var(--ink)]">Test cases</span>
               <span className="block text-[var(--caption)] text-[var(--muted)]">Choose execution scope</span>
+            </span>
+          </li>
+          <li
+            className={cn(
+              'flex items-center gap-3 border-l border-[var(--hairline)] px-4 py-3',
+              automationStep === 3 && 'bg-[var(--canvas-soft)]',
+            )}
+            aria-current={automationStep === 3 ? 'step' : undefined}
+          >
+            <span className={cn(
+              'flex size-7 shrink-0 items-center justify-center rounded-full border text-[var(--caption)] font-semibold',
+              automationStep === 3
+                ? 'border-[var(--primary)] bg-[var(--primary)] text-[var(--on-primary)]'
+                : 'border-[var(--hairline-strong)] text-[var(--muted)]',
+            )}>
+              3
+            </span>
+            <span>
+              <span className="block text-[var(--body-sm)] font-semibold text-[var(--ink)]">Phases &amp; job groups</span>
+              <span className="block text-[var(--caption)] text-[var(--muted)]">Design run phases and CI jobs</span>
             </span>
           </li>
         </ol>
@@ -440,44 +470,6 @@ export default function TestRunForm({
             </p>
           </div>
           <div className="space-y-1">
-            <label className="block text-[var(--title-sm)] font-semibold leading-[1.4] text-[var(--ink)]">
-              Job plan (optional)
-            </label>
-            <Select
-              value={jobPlanId == null ? 'none' : String(jobPlanId)}
-              onValueChange={(value) => setJobPlanId(value === 'none' ? null : Number(value))}
-            >
-              <SelectTrigger className="w-full h-9 bg-[var(--card)]">
-                <SelectValue placeholder="Use repo job_configs file" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="none">Use repo job_configs file</SelectItem>
-                {eligibleJobPlans.map((plan) => (
-                  <SelectItem key={plan.id} value={String(plan.id)}>
-                    {plan.key}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-            <p className="text-[var(--body-sm)] text-[var(--muted-foreground)]">
-              Manage Python runner plans in{' '}
-              <a href={jobPlansHref} className="font-semibold text-[var(--primary)] hover:underline">
-                Job Plans settings
-              </a>
-              .
-            </p>
-            {jobPlanId != null && (
-              <p className="text-[var(--body-sm)] text-[var(--muted-foreground)]">
-                Selected cases filter the plan; each job routes cases that share its Testsaurus tags.
-              </p>
-            )}
-            <ExecutionPlanPanel
-              variant="preview"
-              summary={draftExecutionPlan}
-              planKey={jobPlanId != null ? jobPlans.find((plan) => plan.id === jobPlanId)?.key ?? null : null}
-            />
-          </div>
-          <div className="space-y-1">
             <div className="flex items-center justify-between gap-3">
               <label className="block text-[var(--title-sm)] font-semibold leading-[1.4] text-[var(--ink)]">
                 Branch
@@ -576,11 +568,6 @@ export default function TestRunForm({
                 Full suite ({suiteTestCases.length})
               </label>
             </div>
-            {jobPlanId != null && scopeType === 'full' && routingSelectionSummary && (
-              <p className="text-xs text-[var(--muted-foreground)]" data-testid="plan-routing-selection-summary">
-                {suiteTestCases.length} test case{suiteTestCases.length === 1 ? '' : 's'} · {routingSelectionSummary.willRun} will run · {routingSelectionSummary.notRouted} selected but not routed by this plan
-              </p>
-            )}
           </div>
         </div>
       )}
@@ -599,16 +586,56 @@ export default function TestRunForm({
             outlineSelections={executionMode === 'automated' ? outlineSelections : undefined}
             onOutlineSelectionsChange={executionMode === 'automated' ? setOutlineSelections : undefined}
             loadStatus={testCaseLoadStatus}
-            planRoutingIndex={jobPlanId != null ? draftPlanRoutingIndex : null}
           />
           {executionMode === 'automated' && selectedIds.length > 0 && (
             <p className="text-xs text-[var(--muted-foreground)]" data-testid="test-run-form-selection-summary">
               {selectedIds.length} test case{selectedIds.length === 1 ? '' : 's'} · {executableScenarioCount} executable scenario{executableScenarioCount === 1 ? '' : 's'}
-              {routingSelectionSummary && (
-                <> · {routingSelectionSummary.willRun} will run · {routingSelectionSummary.notRouted} selected but not routed by this plan</>
-              )}
             </p>
           )}
+        </div>
+      )}
+
+      {executionMode === 'automated' && automationStep === 3 && (
+        <div className="flex flex-col gap-5">
+          <div>
+            <h2 className="text-[var(--display-sm)] font-normal text-[var(--ink)]">Phase &amp; job group designer</h2>
+            <p className="mt-1 text-[var(--body-sm)] text-[var(--muted)]">
+              Assign selected cases to phased jobs for this GitHub build. Leave off to use the repo job_configs file.
+            </p>
+          </div>
+          <p
+            className="rounded-[var(--rounded-md)] bg-[var(--canvas-soft)] px-3 py-2 text-xs text-[var(--muted-foreground)]"
+            data-testid="test-run-form-layout-context"
+          >
+            {selectedCaseIds.length} test case{selectedCaseIds.length === 1 ? '' : 's'}
+            {' · '}
+            {executableScenarioCount} executable scenario{executableScenarioCount === 1 ? '' : 's'}
+            {' · '}
+            branch <span className="font-mono">{branch.trim() || 'main'}</span>
+          </p>
+          <ExecutionLayoutEditor
+            projectId={projectId}
+            layout={executionLayout}
+            onChange={setExecutionLayout}
+            testCases={testCases}
+            selectedTestCaseIds={selectedCaseIds}
+            outlineSelections={outlineSelections}
+            useLayout={useExecutionLayout}
+            onUseLayoutChange={setUseExecutionLayout}
+            showIntro={false}
+          />
+          {layoutValidationIssues.length > 0 && useExecutionLayout && (
+            <ul className="flex flex-col gap-1 text-xs text-[var(--destructive)]" data-testid="test-run-form-layout-issues">
+              {layoutValidationIssues.map((issue) => (
+                <li key={`${issue.kind}-${issue.message}`}>{issue.message}</li>
+              ))}
+            </ul>
+          )}
+          <ExecutionPlanPanel
+            variant="preview"
+            summary={draftExecutionPlan}
+            planKey={useExecutionLayout ? executionLayout?.planKey ?? null : null}
+          />
         </div>
       )}
 
@@ -630,13 +657,43 @@ export default function TestRunForm({
           <Button
             type="button"
             variant="cta"
-            onClick={continueToSelection}
+            onClick={(event) => {
+              event.preventDefault();
+              continueToSelection();
+            }}
             disabled={detailsBlockedReason !== null}
             title={detailsBlockedReason ?? undefined}
             data-testid="test-run-form-next"
           >
             Continue to test cases
           </Button>
+        ) : executionMode === 'automated' && automationStep === 2 ? (
+          <Button
+            type="button"
+            variant="cta"
+            onClick={(event) => {
+              event.preventDefault();
+              continueToLayout();
+            }}
+            disabled={selectionBlockedReason !== null}
+            title={selectionBlockedReason ?? undefined}
+            data-testid="test-run-form-next-layout"
+          >
+            Continue to phases &amp; job groups
+          </Button>
+        ) : executionMode === 'automated' && automationStep === 3 ? (
+        <Button
+          type="button"
+          variant="cta"
+          onClick={() => void handleCreate()}
+          disabled={saving || currentBlockedReason !== null}
+          title={currentBlockedReason ?? undefined}
+          data-testid="test-run-form-submit"
+        >
+          {saving ? 'Creating…' : scopeType === 'explicit'
+            ? `Create run · ${executableScenarioCount} scenario${executableScenarioCount === 1 ? '' : 's'}`
+            : 'Create Test Run'}
+        </Button>
         ) : (
         <Button
           type="submit"
@@ -645,9 +702,7 @@ export default function TestRunForm({
           title={currentBlockedReason ?? undefined}
           data-testid="test-run-form-submit"
         >
-          {saving ? 'Creating…' : executionMode === 'automated' && scopeType === 'explicit'
-            ? `Create run · ${executableScenarioCount} scenario${executableScenarioCount === 1 ? '' : 's'}`
-            : 'Create Test Run'}
+          {saving ? 'Creating…' : 'Create Test Run'}
         </Button>
         )}
         {executionMode === 'automated' && automationStep === 2 && (
@@ -657,6 +712,19 @@ export default function TestRunForm({
             onClick={() => {
               setError(null);
               setAutomationStep(1);
+            }}
+            data-testid="test-run-form-back"
+          >
+            Back
+          </Button>
+        )}
+        {executionMode === 'automated' && automationStep === 3 && (
+          <Button
+            type="button"
+            variant="outline"
+            onClick={() => {
+              setError(null);
+              setAutomationStep(2);
             }}
             data-testid="test-run-form-back"
           >

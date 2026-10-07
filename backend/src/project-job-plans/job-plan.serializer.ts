@@ -483,11 +483,16 @@ export function serializeJobPlanYaml(key: string, document: JobPlanDocument): st
   return yamlText;
 }
 
-export function serializeJobPlanDispatchYaml(key: string, document: JobPlanDocument): string {
+export function serializeJobPlanDispatchYaml(
+  key: string,
+  document: JobPlanDocument,
+  options: { requireJobTags?: boolean } = {},
+): string {
   const normalized = normalizeJobPlanAutomation(document);
   validateJobPlanDocument(key, normalized, {
     checkSerializedSize: false,
     projectTagIds: undefined,
+    requireJobTags: options.requireJobTags,
   });
   const yamlText = buildJobPlanYaml(key, normalized, { includeDispatchRefs: true });
   if (yamlText.length > MAX_DISPATCH_YAML_CHARS) {

@@ -480,15 +480,55 @@ export function jobPlanAcceptsBranch(document: JobPlanDocument, branch: string):
 export interface ExecutionPlanJob {
   name: string;
   phase: string;
-  routingGroups: number[][];
-  routingGroupLabels: string[];
+  routingGroups?: number[][];
+  routingGroupLabels?: string[];
   /** Flat union of all routing tag ids. */
-  routingTagIds: number[];
+  routingTagIds?: number[];
   /** @deprecated Prefer routingGroupLabels. Kept for older execution snapshots. */
   routingTagNames?: string[];
+  /** Selected assignments before dispatch (run-scoped layout). */
+  assignedCaseCount?: number;
   /** Present on dispatched snapshots when refs were compiled onto the job. */
   compiledCaseCount?: number;
   automationMode: JobPlanAutomationMode;
+}
+
+export interface JobAssignment {
+  testCaseId: number;
+  /** Omitted or empty means all selected rows for that case. */
+  rowIndexes?: number[];
+}
+
+export interface ExecutionLayoutJob {
+  name: string;
+  phase: string;
+  env: JobPlanEnvEntry[];
+  assignments: JobAssignment[];
+}
+
+export interface ExecutionLayout {
+  planKey: string;
+  planEnv: JobPlanEnvEntry[];
+  jobs: ExecutionLayoutJob[];
+}
+
+export interface LayoutSelectionSlot {
+  testCaseId: number;
+  outlineIdx: number | null;
+}
+
+export interface LayoutValidationIssue {
+  kind:
+    | 'invalid-plan-key'
+    | 'no-jobs'
+    | 'duplicate-job-name'
+    | 'invalid-assignment'
+    | 'duplicate-assignment'
+    | 'unassigned'
+    | 'missing-job-env';
+  message: string;
+  jobName?: string;
+  testCaseId?: number;
 }
 
 export interface ExecutionPlanPhase {
@@ -594,6 +634,9 @@ export function buildExecutionPlanSummary(input: {
   const jobsByPhase = new Map<string, ExecutionPlanJob[]>();
   for (const job of branch.jobs) {
     const phase = normalizeJobPhase(job.phase);
+    const routingGroups = normalizeJobRoutingGroups(job);
+    const routingTagIds = flattenRoutingGroupTagIds(routingGroups);
+    const compiledRefs = input.compiledRefsByJobName?.[job.name.trim()];
     const executionJob: ExecutionPlanJob = {
       name: job.name,
       phase,
@@ -826,5 +869,360 @@ export function applyCompiledRefsToDocument(
         }),
       };
     }),
+  };
+}
+
+export function buildDefaultExecutionLayout(
+  projectId: string,
+  mode: JobPlanAutomationMode = 'api',
+  planKey = 'run-plan',
+): ExecutionLayout {
+  const planEnv = applyAutomationModeToPlanEnv([], mode, { projectId });
+  planEnv.push({ key: JOB_PLAN_TESTSAURUS_PLAN_KEY, value: '1' });
+  return {
+    planKey,
+    planEnv,
+    jobs: [{
+      name: 'Job 1',
+      phase: 'P2',
+      env: applyAutomationModeToJobEnv([], mode),
+      assignments: [],
+    }],
+  };
+}
+
+export function finalizeExecutionLayoutForSave(
+  layout: ExecutionLayout,
+  projectId: string,
+  mode: JobPlanAutomationMode,
+): ExecutionLayout {
+  const planEnv = applyAutomationModeToPlanEnv(layout.planEnv, mode, { projectId });
+  const hasMarker = planEnv.some((entry) => entry.key === JOB_PLAN_TESTSAURUS_PLAN_KEY);
+  const nextPlanEnv = hasMarker
+    ? planEnv
+    : [...planEnv, { key: JOB_PLAN_TESTSAURUS_PLAN_KEY, value: '1' }];
+  return {
+    planKey: layout.planKey.trim(),
+    planEnv: nextPlanEnv,
+    jobs: layout.jobs.map((job) => ({
+      ...job,
+      name: job.name.trim(),
+      phase: normalizeJobPhase(job.phase),
+      env: finalizeJobEnvForSave(job.env, mode),
+      assignments: job.assignments.map((assignment) => ({
+        testCaseId: assignment.testCaseId,
+        ...(assignment.rowIndexes?.length ? { rowIndexes: [...assignment.rowIndexes] } : {}),
+      })),
+    })),
+  };
+}
+
+export function executionLayoutToJobPlanDocument(
+  layout: ExecutionLayout,
+  projectId: string,
+  branch: string,
+): JobPlanDocument {
+  const mode = readPlanAutomationMode(layout.planEnv);
+  return {
+    dialect: 'python',
+    id: projectId,
+    name: layout.planKey.trim(),
+    env: layout.planEnv.map((entry) => ({ key: entry.key, value: entry.value ?? '' })),
+    branches: [{
+      branchName: branch.trim() || 'master',
+      automationMode: mode,
+      jobs: layout.jobs.map((job) => ({
+        name: job.name.trim(),
+        phase: normalizeJobPhase(job.phase),
+        env: job.env
+          .filter((entry) => entry.key !== JOB_PLAN_AUTOMATION_MODE_KEY
+            && entry.key !== JOB_PLAN_LEGACY_TAGS_KEY)
+          .map((entry) => ({ key: entry.key, value: entry.value ?? '' })),
+      })),
+    }],
+  };
+}
+
+export function buildLayoutSelectionSlots(
+  testCaseIds: number[],
+  outlineSelections: Array<{ testCaseId: number; rowIndexes: number[] }>,
+  outlineRowCountByCase: Record<number, number>,
+): LayoutSelectionSlot[] {
+  const selected = new Set(testCaseIds);
+  const slots: LayoutSelectionSlot[] = [];
+  for (const testCaseId of testCaseIds) {
+    if (!selected.has(testCaseId)) continue;
+    const rowCount = outlineRowCountByCase[testCaseId] ?? 0;
+    if (rowCount > 0) {
+      const selection = outlineSelections.find((entry) => entry.testCaseId === testCaseId);
+      const indexes = selection?.rowIndexes?.length
+        ? selection.rowIndexes
+        : [...Array(rowCount).keys()];
+      for (const outlineIdx of indexes) {
+        slots.push({ testCaseId, outlineIdx });
+      }
+      continue;
+    }
+    slots.push({ testCaseId, outlineIdx: null });
+  }
+  return slots;
+}
+
+function layoutSlotKey(slot: LayoutSelectionSlot): string {
+  return `${slot.testCaseId}:${slot.outlineIdx ?? 'scenario'}`;
+}
+
+function assignmentCoversSlot(
+  assignment: JobAssignment,
+  slot: LayoutSelectionSlot,
+  allowedRowIndexes: number[] | null,
+): boolean {
+  if (assignment.testCaseId !== slot.testCaseId) return false;
+  if (slot.outlineIdx == null) return true;
+  const explicit = assignment.rowIndexes;
+  if (explicit?.length) return explicit.includes(slot.outlineIdx);
+  if (allowedRowIndexes?.length) return allowedRowIndexes.includes(slot.outlineIdx);
+  return true;
+}
+
+export function countLayoutAssignmentSlots(
+  assignments: JobAssignment[],
+  outlineRowCountByCase: Record<number, number>,
+  outlineSelections: Array<{ testCaseId: number; rowIndexes: number[] }>,
+): number {
+  let count = 0;
+  for (const assignment of assignments) {
+    const rowCount = outlineRowCountByCase[assignment.testCaseId] ?? 0;
+    if (rowCount > 0) {
+      const selection = outlineSelections.find((entry) => entry.testCaseId === assignment.testCaseId);
+      const allowed = selection?.rowIndexes?.length ? selection.rowIndexes : [...Array(rowCount).keys()];
+      if (assignment.rowIndexes?.length) {
+        count += assignment.rowIndexes.filter((index) => allowed.includes(index)).length;
+      } else {
+        count += allowed.length;
+      }
+      continue;
+    }
+    count += 1;
+  }
+  return count;
+}
+
+export function validateExecutionLayoutAgainstSelection(input: {
+  layout: ExecutionLayout;
+  testCaseIds: number[];
+  outlineSelections: Array<{ testCaseId: number; rowIndexes: number[] }>;
+  outlineRowCountByCase: Record<number, number>;
+}): LayoutValidationIssue[] {
+  const issues: LayoutValidationIssue[] = [];
+  const { layout, testCaseIds, outlineSelections, outlineRowCountByCase } = input;
+  const planKey = layout.planKey.trim();
+  if (!planKey || !JOB_PLAN_KEY_PATTERN.test(planKey)) {
+    issues.push({ kind: 'invalid-plan-key', message: 'Plan key is required and must match the job plan key pattern.' });
+  }
+  if (!layout.jobs.length) {
+    issues.push({ kind: 'no-jobs', message: 'At least one job is required.' });
+  }
+
+  const jobNames = new Set<string>();
+  for (const job of layout.jobs) {
+    const name = job.name.trim();
+    if (!name) {
+      issues.push({ kind: 'duplicate-job-name', message: 'Every job must have a name.', jobName: job.name });
+      continue;
+    }
+    if (jobNames.has(name)) {
+      issues.push({ kind: 'duplicate-job-name', message: `Job name "${name}" is duplicated.`, jobName: name });
+    }
+    jobNames.add(name);
+
+    const mode = readPlanAutomationMode(layout.planEnv);
+    for (const requiredKey of JOB_PLAN_REQUIRED_JOB_ENV_KEYS) {
+      const value = job.env.find((entry) => entry.key === requiredKey)?.value.trim();
+      if (!value) {
+        issues.push({
+          kind: 'missing-job-env',
+          message: `${name}: ${requiredKey} is required.`,
+          jobName: name,
+        });
+      }
+    }
+    void mode;
+  }
+
+  const selectedIds = new Set(testCaseIds);
+  const slots = buildLayoutSelectionSlots(testCaseIds, outlineSelections, outlineRowCountByCase);
+  const covered = new Map<string, string>();
+
+  for (const job of layout.jobs) {
+    const jobName = job.name.trim();
+    for (const assignment of job.assignments) {
+      if (!selectedIds.has(assignment.testCaseId)) {
+        issues.push({
+          kind: 'invalid-assignment',
+          message: `Job "${jobName}" assigns test case #${assignment.testCaseId}, which is not selected.`,
+          jobName,
+          testCaseId: assignment.testCaseId,
+        });
+        continue;
+      }
+
+      const rowCount = outlineRowCountByCase[assignment.testCaseId] ?? 0;
+      const selection = outlineSelections.find((entry) => entry.testCaseId === assignment.testCaseId);
+      const allowedRows = rowCount > 0
+        ? (selection?.rowIndexes?.length ? selection.rowIndexes : [...Array(rowCount).keys()])
+        : null;
+
+      if (assignment.rowIndexes?.length && rowCount > 0) {
+        for (const index of assignment.rowIndexes) {
+          if (!allowedRows?.includes(index)) {
+            issues.push({
+              kind: 'invalid-assignment',
+              message: `Job "${jobName}" assigns outline row ${index} for test case #${assignment.testCaseId}, which is not selected.`,
+              jobName,
+              testCaseId: assignment.testCaseId,
+            });
+          }
+        }
+      }
+
+      for (const slot of slots) {
+        if (!assignmentCoversSlot(assignment, slot, allowedRows)) continue;
+        const key = layoutSlotKey(slot);
+        const previous = covered.get(key);
+        if (previous) {
+          issues.push({
+            kind: 'duplicate-assignment',
+            message: `Test case #${slot.testCaseId}${slot.outlineIdx != null ? ` row ${slot.outlineIdx}` : ''} is assigned to both "${previous}" and "${jobName}".`,
+            jobName,
+            testCaseId: slot.testCaseId,
+          });
+        } else {
+          covered.set(key, jobName);
+        }
+      }
+    }
+  }
+
+  for (const slot of slots) {
+    if (!covered.has(layoutSlotKey(slot))) {
+      issues.push({
+        kind: 'unassigned',
+        message: `Test case #${slot.testCaseId}${slot.outlineIdx != null ? ` row ${slot.outlineIdx}` : ''} is selected but not assigned to any job.`,
+        testCaseId: slot.testCaseId,
+      });
+    }
+  }
+
+  return issues;
+}
+
+/** Compiles comma-separated runner ref tokens for one job from explicit assignments. */
+export function compileLayoutRefsForJob(
+  assignments: JobAssignment[],
+  executables: PlanDispatchExecutableRef[],
+  outlineSources: PlanDispatchOutlineSource[],
+): string {
+  if (!assignments.length) return '';
+
+  const assignmentByCase = new Map<number, JobAssignment>();
+  for (const assignment of assignments) {
+    assignmentByCase.set(assignment.testCaseId, assignment);
+  }
+
+  const byCase = new Map<number, PlanDispatchExecutableRef[]>();
+  for (const row of executables) {
+    const assignment = assignmentByCase.get(row.testCaseId);
+    if (!assignment) continue;
+    if (assignment.rowIndexes?.length) {
+      const parsed = row.tcRefId ? parseOutlineRefToken(row.tcRefId) : null;
+      if (parsed?.outlineIdx != null && !assignment.rowIndexes.includes(parsed.outlineIdx)) continue;
+    }
+    const group = byCase.get(row.testCaseId) ?? [];
+    group.push(row);
+    byCase.set(row.testCaseId, group);
+  }
+
+  const refs: string[] = [];
+  for (const group of byCase.values()) {
+    const outlineRows = group.filter((row) => {
+      const parsed = row.tcRefId ? parseOutlineRefToken(row.tcRefId) : null;
+      return parsed?.outlineIdx != null;
+    });
+    if (!outlineRows.length) {
+      const ref = group.find((row) => row.tcRefId)?.tcRefId;
+      if (ref) refs.push(ref);
+      continue;
+    }
+
+    const testCaseId = group[0].testCaseId;
+    const assignment = assignmentByCase.get(testCaseId);
+    const selectedIndexes = new Set(
+      outlineRows
+        .map((row) => (row.tcRefId ? parseOutlineRefToken(row.tcRefId).outlineIdx : null))
+        .filter((value): value is number => value != null),
+    );
+    const sourceRows = outlineSources.find((entry) => entry.testCaseId === testCaseId)?.rowCount ?? 0;
+    const allRowsSelected = sourceRows > 0 &&
+      sourceRows === selectedIndexes.size &&
+      [...selectedIndexes].every((index) => index >= 0 && index < sourceRows) &&
+      (!assignment?.rowIndexes?.length || assignment.rowIndexes.length === sourceRows);
+    if (allRowsSelected) {
+      const firstChild = outlineRows.find((row) => row.tcRefId);
+      const ref = firstChild ? parseOutlineRefToken(firstChild.tcRefId!).refId : null;
+      if (ref) refs.push(ref);
+    } else {
+      refs.push(...outlineRows.map((row) => row.tcRefId).filter((ref): ref is string => Boolean(ref)));
+    }
+  }
+
+  return [...new Set(refs)].join(',');
+}
+
+export function buildExecutionPlanSummaryFromLayout(input: {
+  layout: ExecutionLayout;
+  branch: string;
+  compiledRefsByJobName?: Record<string, string>;
+}): ExecutionPlanSummary | null {
+  const requestedBranch = input.branch.trim();
+  if (!requestedBranch) return null;
+  const planKey = input.layout.planKey.trim();
+  if (!planKey) return null;
+
+  const mode = readPlanAutomationMode(input.layout.planEnv);
+  const jobsByPhase = new Map<string, ExecutionPlanJob[]>();
+  for (const job of input.layout.jobs) {
+    const phase = normalizeJobPhase(job.phase);
+    const name = job.name.trim();
+    const compiledRefs = input.compiledRefsByJobName?.[name];
+    const executionJob: ExecutionPlanJob = {
+      name,
+      phase,
+      automationMode: mode,
+      assignedCaseCount: job.assignments.length,
+      ...(compiledRefs != null ? { compiledCaseCount: countCompiledRefTokens(compiledRefs) } : {}),
+    };
+    const bucket = jobsByPhase.get(phase) ?? [];
+    bucket.push(executionJob);
+    jobsByPhase.set(phase, bucket);
+  }
+
+  const layoutJobs = input.layout.jobs.map((job) => ({
+    name: job.name,
+    phase: job.phase,
+  } as JobPlanJob));
+  const phases = orderedPhasesFromJobs(layoutJobs)
+    .map((phase) => ({
+      phase,
+      jobs: jobsByPhase.get(phase) ?? [],
+    }))
+    .filter((entry) => entry.jobs.length > 0);
+
+  return {
+    planKey,
+    branchName: requestedBranch,
+    requestedBranch,
+    phased: isTestsaurusPhasedPlan(input.layout.planEnv),
+    phases,
   };
 }
