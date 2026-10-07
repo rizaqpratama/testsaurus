@@ -1279,9 +1279,11 @@ export function assignLayoutSlotsToJob(
   if (jobIndex < 0 || jobIndex >= layout.jobs.length || !slots.length) return layout;
   const jobs = layout.jobs.map((job) => ({
     ...job,
-    assignments: job.assignments.map((assignment) => ({
-      ...assignment,
-      rowIndexes: assignment.rowIndexes ? [...assignment.rowIndexes] : undefined,
+    assignments: job.assignments.map((assignment): JobAssignment => ({
+      testCaseId: assignment.testCaseId,
+      ...(assignment.rowIndexes?.length
+        ? { rowIndexes: [...assignment.rowIndexes] }
+        : {}),
     })),
   }));
 
@@ -1316,9 +1318,11 @@ export function removeLayoutSlotsFromJob(
   const jobs = [...layout.jobs];
   const job = {
     ...jobs[jobIndex],
-    assignments: jobs[jobIndex].assignments.map((assignment) => ({
-      ...assignment,
-      rowIndexes: assignment.rowIndexes ? [...assignment.rowIndexes] : undefined,
+    assignments: jobs[jobIndex].assignments.map((assignment): JobAssignment => ({
+      testCaseId: assignment.testCaseId,
+      ...(assignment.rowIndexes?.length
+        ? { rowIndexes: [...assignment.rowIndexes] }
+        : {}),
     })),
   };
 
