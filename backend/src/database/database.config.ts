@@ -92,6 +92,7 @@ import { AddTestRunExecutions1760900000007 } from './migrations/1760900000007-Ad
 import { RemoveBambooIntegration1761000000000 } from './migrations/1761000000000-RemoveBambooIntegration';
 import { AddTestRunAutomationConfigurations1761000000001 } from './migrations/1761000000001-AddTestRunAutomationConfigurations';
 import { AddTestRunNotificationConfigs1761300000000 } from './migrations/1761300000000-AddTestRunNotificationConfigs';
+import { AddRunScopedExecutionLayout1761500000000 } from './migrations/1761500000000-AddRunScopedExecutionLayout';
 
 export interface DatabaseConnectionConfig {
   host: string;
@@ -194,6 +195,7 @@ export const DATABASE_MIGRATIONS = [
   AddTestRunTcRefIdentity1761200000001,
   AddAutomationConfigOutlineSelections1761200000002,
   AddTestRunNotificationConfigs1761300000000,
+  AddRunScopedExecutionLayout1761500000000,
 ];
 
 export function createDatabaseOptions(

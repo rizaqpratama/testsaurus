@@ -30,6 +30,7 @@ import JiraCommentModal from './JiraCommentModal';
 import AddTestCasesModal from './AddTestCasesModal';
 import ExecutionHistoryPanel from './ExecutionHistoryPanel';
 import AutomationConfigurationPanel from './AutomationConfigurationPanel';
+import ExecutionPlanPanel from './ExecutionPlanPanel';
 import GithubDispatchSchedulePanel from './GithubDispatchSchedulePanel';
 import TestRunPageTabs from './TestRunPageTabs';
 import {
@@ -1678,6 +1679,15 @@ export default function TestRunDetail({ run: initialRun }: { run: TestRun }) {
                 execution={selectedExec}
                 effectiveStatus={effectiveStatus}
                 inFlight={isBuildInFlight}
+              />
+            )}
+
+            {capabilities.canTriggerBuild && (
+              <ExecutionPlanPanel
+                variant="snapshot"
+                summary={selectedExec?.executionPlan ?? null}
+                planKey={selectedExec?.jobPlanKey}
+                executionIndex={selectedExec?.executionIndex}
               />
             )}
 

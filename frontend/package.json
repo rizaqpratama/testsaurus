@@ -24,6 +24,7 @@
     "@lezer/highlight": "^1.2.1",
     "@scalar/nextjs-api-reference": "^0.10.19",
     "@tailwindcss/typography": "^0.5.19",
+    "@tanstack/react-virtual": "^3.14.13",
     "apexcharts": "^5.3.5",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",

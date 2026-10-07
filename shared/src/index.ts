@@ -1,3 +1,5 @@
+import type { ExecutionLayout, ExecutionPlanSummary } from './job-plan';
+
 export interface Project {
   id: number;
   name: string;
@@ -9,6 +11,92 @@ export interface Project {
   createdAt: string | Date;
   updatedAt: string | Date;
 }
+
+export type {
+  ExecutionPlanJob,
+  ExecutionPlanPhase,
+  ExecutionPlanSummary,
+  ExecutionLayout,
+  ExecutionLayoutJob,
+  JobAssignment,
+  LayoutAssignmentSummary,
+  LayoutSelectionSlot,
+  GroupedLayoutValidationIssue,
+  LayoutValidationIssue,
+  PlanJobRoute,
+  PlanRoutingIndex,
+  JobPlanAutomationMode,
+  JobPlanBranch,
+  JobPlanDialect,
+  JobPlanDocument,
+  JobPlanEnvEntry,
+  JobPlanJob,
+  PlanDispatchExecutableRef,
+  PlanDispatchOutlineSource,
+  RoutingGroupIssue,
+} from './job-plan';
+
+export {
+  JOB_PLAN_AUTOMATION_MODE_KEY,
+  JOB_PLAN_AUTOMATION_MODES,
+  readPlanAutomationMode,
+  isJobPlanAutomationMode,
+  JOB_PLAN_JOB_ENV_SUGGESTIONS,
+  JOB_PLAN_KEY_PATTERN,
+  JOB_PLAN_LEGACY_TAGS_KEY,
+  JOB_PLAN_MOBILE_FARM_JOB_ENV_KEYS,
+  JOB_PLAN_PHASES,
+  JOB_PLAN_PLAN_ENV_SUGGESTIONS,
+  JOB_PLAN_REQUIRED_JOB_ENV_KEYS,
+  JOB_PLAN_TESTSAURUS_PLAN_KEY,
+  JOB_PLAN_TESTSAURUS_REFS_KEY,
+  analyzeRoutingGroups,
+  applyAutomationModeToDocument,
+  applyAutomationModeToJobEnv,
+  applyAutomationModeToPlanEnv,
+  applyCompiledRefsToDocument,
+  buildExecutionPlanSummary,
+  buildExecutionPlanSummaryFromLayout,
+  buildDefaultExecutionLayout,
+  assignLayoutSlotsToJob,
+  buildLayoutSelectionSlots,
+  compileLayoutRefsForJob,
+  findLayoutSlotJobIndex,
+  formatLayoutSlotLabel,
+  groupLayoutValidationIssues,
+  removeLayoutSlotsFromJob,
+  summarizeLayoutAssignments,
+  executionLayoutToJobPlanDocument,
+  finalizeExecutionLayoutForSave,
+  validateExecutionLayoutAgainstSelection,
+  countLayoutAssignmentSlots,
+  buildPlanEnvForMode,
+  buildPlanRoutingIndex,
+  caseMatchesRoutingGroups,
+  caseTagIds,
+  compileJobPlanRefsForJob,
+  countCompiledRefTokens,
+  countPlanRoutingCoverage,
+  finalizeJobEnvForSave,
+  flattenRoutingGroupTagIds,
+  formatEffectiveRoutingSummary,
+  formatRoutingGroupLabels,
+  jobHasRoutingGroups,
+  jobPlanAcceptsBranch,
+  normalizeJobRoutingGroups,
+  planEnvSuggestionsForMode,
+  planRoutesForCase,
+  resolveExecutionPlanRoutingGroups,
+  selectPrimaryJobPlanBranch,
+  simplifyRoutingGroups,
+  summarizePlanRoutingSelection,
+  tagsIntersect,
+  normalizeJobPhase,
+  orderedPhasesFromJobs,
+  readJobEnvValue,
+  resolveJobPlanBranch,
+  sanitizeJobPlanDocument,
+} from './job-plan';
 
 export interface TestSuite {
   id: number;
@@ -218,6 +306,9 @@ export interface TestRunExecution {
   githubWorkflowUrl: string | null;
   githubCheckRunId: string | null;
   githubActorUserId: number | null;
+  jobPlanKey: string | null;
+  jobPlanYaml: string | null;
+  executionPlan?: ExecutionPlanSummary | null;
   createdByUserId: number | null;
   callbackReceivedAt: string | Date | null;
   startedAt: string | Date | null;
@@ -238,6 +329,7 @@ export interface TestRunAutomationConfiguration {
   testSuiteWorkflowId: number | null;
   workflow: TestSuiteWorkflow | null;
   availableWorkflows: TestSuiteWorkflow[];
+  executionLayout: ExecutionLayout | null;
   branch: string;
   commit: string | null;
   testCaseIds: number[];
@@ -257,6 +349,7 @@ export interface UpdateTestRunAutomationConfigurationPayload {
   name: string;
   description: string | null;
   testSuiteWorkflowId: number;
+  executionLayout?: ExecutionLayout | null;
   branch: string;
   commit: string | null;
   testCaseIds: number[];

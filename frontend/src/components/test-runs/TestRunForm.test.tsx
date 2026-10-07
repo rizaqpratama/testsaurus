@@ -27,6 +27,14 @@ vi.mock('@/lib/api/github', () => ({
   githubApi: { listBranches: mockListBranches },
 }));
 
+vi.mock('@/types', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/types')>();
+  return {
+    ...actual,
+    validateExecutionLayoutAgainstSelection: () => [],
+  };
+});
+
 vi.mock('@/components/test-cases/TestCaseSelectionExplorer', () => ({
   default: ({ onChange, onOutlineSelectionsChange }: any) => (
     <div>
@@ -41,12 +49,18 @@ vi.mock('@/components/test-cases/TestCaseSelectionExplorer', () => ({
   ),
 }));
 
+let selectOnValueChange: ((value: string) => void) | undefined;
 vi.mock('@/components/ui/Select', () => ({
-  Select: ({ value, onValueChange, children }: any) => <div data-value={value}>{children}</div>,
+  Select: ({ value, onValueChange, children }: any) => {
+    selectOnValueChange = onValueChange;
+    return <div data-value={value}>{children}</div>;
+  },
   SelectTrigger: ({ children }: any) => <div>{children}</div>,
   SelectValue: ({ placeholder }: any) => <span>{placeholder}</span>,
   SelectContent: ({ children }: any) => <div>{children}</div>,
-  SelectItem: ({ value, children }: any) => <button type="button" onClick={() => {}} data-value={value}>{children}</button>,
+  SelectItem: ({ value, children }: any) => (
+    <button type="button" data-value={value} onClick={() => selectOnValueChange?.(value)}>{children}</button>
+  ),
 }));
 
 beforeEach(() => {
@@ -75,12 +89,29 @@ afterEach(cleanup);
 const baseProps = {
   projectId: 5,
   folders: [{ id: 1, name: 'Auth', testSuiteId: 10 }],
-  testCases: [{ id: 101, title: 'Login', folderId: 1 }, { id: 102, title: 'Logout', folderId: 1 }],
+  testCases: [
+    { id: 101, refId: 'POC-1', title: 'Login', folderId: 1, tags: [{ id: 1, name: 'smoke', color: 'red' }] },
+    { id: 102, refId: 'POC-2', title: 'Logout', folderId: 1, tags: [{ id: 2, name: 'follow-up', color: 'blue' }] },
+  ],
   testSuites: [{ id: 10, name: 'Suite A', isDefault: true }],
   executionMode: 'manual',
 } as any;
 
 describe('TestRunForm', () => {
+  async function goToAutomatedStep2() {
+    fireEvent.change(screen.getByTestId('test-run-form-name'), { target: { value: 'Auto Run' } });
+    await waitFor(() => expect((screen.getByTestId('test-run-form-next') as HTMLButtonElement).disabled).toBe(false));
+    fireEvent.click(screen.getByTestId('test-run-form-next'));
+    await waitFor(() => expect(screen.getByText('Choose execution scope')).toBeTruthy());
+  }
+
+  async function goToAutomatedStep3() {
+    fireEvent.click(screen.getByDisplayValue('full'));
+    await waitFor(() => expect((screen.getByTestId('test-run-form-next-layout') as HTMLButtonElement).disabled).toBe(false));
+    fireEvent.click(screen.getByTestId('test-run-form-next-layout'));
+    await waitFor(() => expect(screen.getByText('Phase & job group designer')).toBeTruthy());
+  }
+
   it('blocks submit on explicit scope with no selected cases', async () => {
     render(<TestRunForm {...baseProps} />);
     fireEvent.change(screen.getByTestId('test-run-form-name'), { target: { value: 'Run 1' } });
@@ -125,11 +156,8 @@ describe('TestRunForm', () => {
     expect(await screen.findByDisplayValue('develop')).toBeTruthy();
     await waitFor(() => expect(mockListBranches).toHaveBeenCalledWith(5, 'automation-repo'));
     expect(document.querySelector('option[value="feature/login"]')).toBeTruthy();
-    await waitFor(() =>
-      expect((screen.getByTestId('test-run-form-next') as HTMLButtonElement).disabled).toBe(false),
-    );
-    fireEvent.click(screen.getByTestId('test-run-form-next'));
-    fireEvent.click(screen.getByDisplayValue('full'));
+    await goToAutomatedStep2();
+    await goToAutomatedStep3();
     fireEvent.click(screen.getByTestId('test-run-form-submit'));
 
     await waitFor(() => expect(mockCreate).toHaveBeenCalled());
@@ -145,8 +173,8 @@ describe('TestRunForm', () => {
     const branchInput = await screen.findByTestId('test-run-form-branch');
     await waitFor(() => expect((branchInput as HTMLInputElement).value).toBe('develop'));
     fireEvent.change(branchInput, { target: { value: 'release/v2.0' } });
-    fireEvent.click(screen.getByTestId('test-run-form-next'));
-    fireEvent.click(screen.getByDisplayValue('full'));
+    await goToAutomatedStep2();
+    await goToAutomatedStep3();
     fireEvent.click(screen.getByTestId('test-run-form-submit'));
 
     await waitFor(() => expect(mockCreate).toHaveBeenCalledWith(5, expect.objectContaining({
@@ -156,10 +184,11 @@ describe('TestRunForm', () => {
 
   it('submits explicit Scenario Outline row membership for an automated run', async () => {
     render(<TestRunForm {...baseProps} executionMode="automated" />);
-    fireEvent.change(screen.getByTestId('test-run-form-name'), { target: { value: 'Outline Run' } });
-    await waitFor(() => expect((screen.getByTestId('test-run-form-next') as HTMLButtonElement).disabled).toBe(false));
-    fireEvent.click(screen.getByTestId('test-run-form-next'));
+    await goToAutomatedStep2();
     fireEvent.click(screen.getByTestId('selector-outline'));
+    await waitFor(() => expect((screen.getByTestId('test-run-form-next-layout') as HTMLButtonElement).disabled).toBe(false));
+    fireEvent.click(screen.getByTestId('test-run-form-next-layout'));
+    await waitFor(() => expect(screen.getByText('Phase & job group designer')).toBeTruthy());
     fireEvent.click(screen.getByTestId('test-run-form-submit'));
 
     await waitFor(() => expect(mockCreate).toHaveBeenCalledWith(5, expect.objectContaining({
@@ -167,6 +196,37 @@ describe('TestRunForm', () => {
       testCaseIds: [101],
       outlineSelections: [{ testCaseId: 101, rowIndexes: [0, 2] }],
     })));
+  });
+
+  it('keeps the phase and job group designer on step 3 only', async () => {
+    render(<TestRunForm {...baseProps} executionMode="automated" />);
+    await goToAutomatedStep2();
+    fireEvent.click(screen.getByTestId('selector-add'));
+
+    expect(screen.getByTestId('test-run-form-next-layout')).toBeTruthy();
+
+    await goToAutomatedStep3();
+    expect(screen.getByText('Plan key')).toBeTruthy();
+    expect(screen.getByTestId('test-run-form-layout-context')).toBeTruthy();
+  });
+
+  it('does not create the run when advancing from step 2 to step 3', async () => {
+    render(<TestRunForm {...baseProps} executionMode="automated" />);
+    await goToAutomatedStep2();
+    fireEvent.click(screen.getByTestId('selector-add'));
+
+    await goToAutomatedStep3();
+    expect(mockCreate).not.toHaveBeenCalled();
+  });
+
+  it('does not create the run when the explorer search submits the form on step 2', async () => {
+    render(<TestRunForm {...baseProps} executionMode="automated" />);
+    await goToAutomatedStep2();
+    fireEvent.click(screen.getByTestId('selector-add'));
+
+    fireEvent.submit(screen.getByTestId('test-run-form'));
+    expect(mockCreate).not.toHaveBeenCalled();
+    expect(screen.queryByText('Phase & job group designer')).toBeNull();
   });
 
   it('explains why submit is blocked when the suite has no github workflow', async () => {

@@ -12,6 +12,13 @@ const { mockGetConfiguration, mockUpdateConfiguration, mockListBranches, mockGet
 }));
 
 vi.mock('@/lib/useProjectScope', () => ({ useHasScope: () => true }));
+vi.mock('@/types', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/types')>();
+  return {
+    ...actual,
+    validateExecutionLayoutAgainstSelection: () => [],
+  };
+});
 vi.mock('@/lib/api/test-runs', () => ({
   testRunsApi: {
     getAutomationConfiguration: mockGetConfiguration,
@@ -22,7 +29,7 @@ vi.mock('@/lib/api/test-runs', () => ({
 vi.mock('@/lib/api/folders', () => ({ foldersApi: { getTree: mockGetTree } }));
 vi.mock('@/lib/api/test-cases', () => ({ listAllByProject: mockListTestCases }));
 vi.mock('@/components/ui/Dialog', () => ({
-  Dialog: ({ children }: any) => <>{children}</>,
+  Dialog: ({ open, children }: any) => (open ? <>{children}</> : null),
   DialogContent: ({ children }: any) => <div>{children}</div>,
   DialogDescription: ({ children }: any) => <p>{children}</p>,
   DialogFooter: ({ children }: any) => <div>{children}</div>,
@@ -58,6 +65,7 @@ const configuration = {
   testSuiteWorkflowId: 7,
   workflow: { id: 7, name: 'CI', workflowFile: 'ci.yml', githubRepoName: 'repo' },
   availableWorkflows: [{ id: 7, name: 'CI', workflowFile: 'ci.yml', githubRepoName: 'repo' }],
+  executionLayout: null,
   branch: 'main',
   commit: null,
   testCaseIds: [10, 11],
@@ -132,5 +140,64 @@ describe('AutomationConfigurationPanel', () => {
     await waitFor(() => expect(mockUpdateConfiguration).toHaveBeenCalledWith(5, expect.objectContaining({
       outlineSelections: [{ testCaseId: 12, rowIndexes: [1] }],
     })));
+  });
+
+  it('shows execution plan preview when a run layout is configured', async () => {
+    mockListTestCases.mockResolvedValue({
+      data: [
+        { id: 10, refId: 'POC-0', title: 'Case 10', content: 'Scenario: demo' },
+        { id: 11, refId: 'POC-1', title: 'Case 11', content: 'Scenario: demo' },
+      ],
+      total: 2,
+      complete: true,
+    });
+    mockGetConfiguration.mockResolvedValueOnce({
+      data: {
+        ...configuration,
+        executionLayout: {
+          planKey: 'TESTSAURUS-PLAN-POC',
+          planEnv: [
+            { key: 'NV_QA_AUTOMATION_MODE', value: 'api' },
+            { key: 'NV_QA_TESTSAURUS_PLAN', value: '1' },
+          ],
+          jobs: [
+            {
+              name: 'P0 smoke',
+              phase: 'P0',
+              env: [
+                { key: 'NV_SYSTEM_ID', value: 'id' },
+                { key: 'NV_QA_TEST_DATA', value: 'smoke.yaml' },
+              ],
+              assignments: [{ testCaseId: 10 }],
+            },
+            {
+              name: 'P2 follow-up',
+              phase: 'P2',
+              env: [
+                { key: 'NV_SYSTEM_ID', value: 'id' },
+                { key: 'NV_QA_TEST_DATA', value: 'follow.yaml' },
+              ],
+              assignments: [{ testCaseId: 11 }],
+            },
+          ],
+        },
+      },
+    });
+
+    render(
+      <AutomationConfigurationPanel
+        run={{ id: 5, projectId: 9, items: [] } as any}
+        selectedExecution={{ id: 50, status: 'completed', startedAt: '2026-09-22T00:00:00Z', githubRunId: '123' } as any}
+        onSaved={mockOnSaved}
+        onSuccess={vi.fn()}
+      />,
+    );
+
+    expect(await screen.findByTestId('execution-plan-panel')).toBeTruthy();
+    expect(screen.getByTestId('execution-plan-phase-P0')).toBeTruthy();
+    expect(screen.getByTestId('execution-plan-phase-P2')).toBeTruthy();
+    await waitFor(() => {
+      expect(screen.getAllByText(/1 case assignment/)).toHaveLength(2);
+    });
   });
 });

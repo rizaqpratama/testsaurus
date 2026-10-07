@@ -16,6 +16,7 @@ on:
   # Testsaurus dispatches this workflow. GitHub rejects the dispatch with
   # 422 "Unexpected inputs provided" unless EVERY input Testsaurus sends is
   # declared here, so all five must stay listed even if a job ignores some.
+  # When a run selects a Testsaurus job plan, two more optional inputs are sent.
   workflow_dispatch:
     inputs:
       testsaurusRunId:
@@ -38,6 +39,14 @@ on:
         description: Comma-separated test case refIds, e.g. "POC-3#1,POC-12"
         required: false
         type: string
+      testsaurusJobConfig:
+        description: Full Python job_configs YAML from Testsaurus (optional)
+        required: false
+        type: string
+      testsaurusJobConfigKey:
+        description: Execution layout planKey from Testsaurus (filename stem for testsaurusJobConfig)
+        required: false
+        type: string
 
 jobs:
   run-tests:
@@ -52,6 +61,25 @@ jobs:
 
       - name: Install dependencies
         run: pip install -r requirements.txt
+
+      # Materialize the plan before write_ci_dotenv.py and run.sh. GITHUB_ENV is
+      # visible to later steps. When either input is empty, leave NV_QA_JOB_CONFIG
+      # alone so vars.NV_QA_JOB_CONFIG stays the fallback.
+      - name: Write Testsaurus job config
+        if: ${{ inputs.testsaurusJobConfig != '' && inputs.testsaurusJobConfigKey != '' }}
+        env:
+          TESTSAURUS_JOB_CONFIG: ${{ inputs.testsaurusJobConfig }}
+          TESTSAURUS_JOB_CONFIG_KEY: ${{ inputs.testsaurusJobConfigKey }}
+        run: |
+          set -euo pipefail
+          mkdir -p job_configs
+          printf '%s' "$TESTSAURUS_JOB_CONFIG" > "job_configs/${TESTSAURUS_JOB_CONFIG_KEY}.yaml"
+          echo "NV_QA_JOB_CONFIG=${TESTSAURUS_JOB_CONFIG_KEY}" >> "$GITHUB_ENV"
+
+      - name: Warn when using deprecated repo job config
+        if: ${{ inputs.testsaurusJobConfig == '' || inputs.testsaurusJobConfigKey == '' }}
+        run: |
+          echo "::warning::Using repo job_configs via vars.NV_QA_JOB_CONFIG. Testsaurus runs should send testsaurusJobConfig. See job_configs/README.md in the automation repo."
 
       # Testsaurus sends selected REF/REF#IDX tokens. Translate their REF parts into
       # whatever selector this repo uses — a pytest-bdd tag expression here.
@@ -72,10 +100,23 @@ jobs:
         # Keep going on failure: a failed test still has to be reported back.
         continue-on-error: true
         env:
+          # write_ci_dotenv.py and run.sh read this. The write step above sets
+          # env.NV_QA_JOB_CONFIG; otherwise the repo variable stays in place.
+          NV_QA_JOB_CONFIG: ${{ env.NV_QA_JOB_CONFIG || vars.NV_QA_JOB_CONFIG }}
+          NV_QA_TESTSAURUS_PROJECT_ID: ${{ inputs.testsaurusProjectId }}
+          NV_QA_TESTSAURUS_TEST_CASES: ${{ inputs.testsaurusTestCases }}
+          GITHUB_REF_NAME: ${{ github.ref_name }}
           # Forward the complete token list so the runner can emit tcRefId="@REF#IDX"
           # on each JUnit testcase. Strip #IDX only for the pytest marker above.
           TESTSAURUS_TEST_CASES: ${{ inputs.testsaurusTestCases }}
         run: |
+          if [ -f write_ci_dotenv.py ]; then
+            python write_ci_dotenv.py
+          fi
+          if [ -x run.sh ]; then
+            ./run.sh
+            exit $?
+          fi
           mkdir -p reports
           pytest ${{ steps.selector.outputs.args }} \
             --junitxml=reports/junit.xml

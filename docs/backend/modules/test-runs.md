@@ -297,3 +297,12 @@ Artifacts are stored in S3 with a UUID-based key (set by the controller, prefixe
 Step indices are **merged** — background steps come first, then scenario steps. For Scenario Outline
 test cases, each Examples row is a separate child `TestRunItem` with its own `stepStatuses`. The
 frontend `TestRunDetail` component renders parent and child items accordingly.
+
+---
+
+## Execution layout (automated runs)
+
+Each automated test run stores a run-scoped execution layout on
+`test_run_automation_configs.executionLayout`. Dispatch compiles that layout into job-plan YAML
+(`testsaurusJobConfig` / `testsaurusJobConfigKey`) plus `testsaurusTestCases`. Re-dispatches reuse
+the snapshotted YAML on `test_run_executions`. See [GitHub workflow integration](../../ci/github-workflow.md).

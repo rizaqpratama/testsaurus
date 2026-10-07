@@ -3,6 +3,18 @@ import { render, screen, fireEvent, cleanup } from '@testing-library/react';
 import { useState } from 'react';
 import TestCaseSelector from './TestCaseSelector';
 
+vi.mock('@tanstack/react-virtual', () => ({
+  useVirtualizer: ({ count }: { count: number }) => ({
+    getTotalSize: () => count * 40,
+    getVirtualItems: () => Array.from({ length: count }, (_, index) => ({
+      index,
+      start: index * 40,
+      size: 40,
+      key: index,
+    })),
+  }),
+}));
+
 afterEach(cleanup);
 
 const folders = [
@@ -58,28 +70,6 @@ describe('TestCaseSelector', () => {
     );
   }
 
-  it('filters by name query', () => {
-    renderSelector();
-    fireEvent.change(screen.getByTestId('testcase-selector-name-filter'), { target: { value: 'Checkout' } });
-    expect(screen.getByText('Checkout pay')).toBeTruthy();
-    expect(screen.queryByText('Login success')).toBeNull();
-  });
-
-  it('filters by folder', () => {
-    renderSelector();
-    fireEvent.change(screen.getByTestId('testcase-selector-folder-filter'), { target: { value: '2' } });
-    expect(screen.getByText('Checkout pay')).toBeTruthy();
-    expect(screen.queryByText('Login success')).toBeNull();
-  });
-
-  it('clear filters resets filtered state', () => {
-    renderSelector();
-    fireEvent.change(screen.getByTestId('testcase-selector-name-filter'), { target: { value: 'Checkout' } });
-    fireEvent.click(screen.getByTestId('testcase-selector-clear-filters'));
-    expect(screen.getByText('Login success')).toBeTruthy();
-    expect(screen.getByText('Checkout pay')).toBeTruthy();
-  });
-
   it('select visible triggers onChange with visible ids', () => {
     const { onChange } = renderSelector();
     fireEvent.click(screen.getByTestId('testcase-selector-toggle-visible'));
@@ -97,28 +87,14 @@ describe('TestCaseSelector', () => {
     expect(screen.queryByText('Checkout pay')).toBeNull();
   });
 
-  it('filters by parent folder including descendant cases', () => {
-    renderSelector();
-    fireEvent.change(screen.getByTestId('testcase-selector-folder-filter'), { target: { value: '3' } });
-    expect(screen.getByText('Resize desktop')).toBeTruthy();
-    expect(screen.queryByText('Login success')).toBeNull();
-  });
-
-  it('shows folder paths in the folder dropdown', () => {
-    renderSelector();
-    const option = screen.getByRole('option', { name: 'Api / Auto Resize / Auto Resize VN' });
-    expect(option).toBeTruthy();
-  });
-
   it('parent folder checkbox selects descendant cases', () => {
     const { onChange } = renderSelector();
     fireEvent.click(screen.getByTestId('testcase-selector-folder-3-checkbox'));
     expect(onChange).toHaveBeenCalledWith([31]);
   });
 
-  it('select visible includes descendant cases when parent folder is filtered', () => {
-    const { onChange } = renderSelector();
-    fireEvent.change(screen.getByTestId('testcase-selector-folder-filter'), { target: { value: '3' } });
+  it('select visible includes only the scoped cases passed in', () => {
+    const { onChange } = renderSelector({ testCases: [testCases[3]] });
     fireEvent.click(screen.getByTestId('testcase-selector-toggle-visible'));
     expect(onChange).toHaveBeenCalledWith([31]);
   });
@@ -139,22 +115,64 @@ describe('TestCaseSelector', () => {
     expect(screen.getByText(/0 of 0 loaded/i)).toBeTruthy();
   });
 
-  it('hides folder branches with no matching cases when name filter is active', () => {
-    renderSelector();
-    fireEvent.change(screen.getByTestId('testcase-selector-name-filter'), { target: { value: 'Resize desktop' } });
+  it('hides folder branches with no matching cases when the scope is narrowed', () => {
+    renderSelector({ testCases: [testCases[3]] });
     expect(screen.getByText('Resize desktop')).toBeTruthy();
     expect(screen.queryByTestId('testcase-selector-folder-1-toggle')).toBeNull();
     expect(screen.queryByTestId('testcase-selector-folder-2-toggle')).toBeNull();
     expect(screen.getByTestId('testcase-selector-folder-3-toggle')).toBeTruthy();
   });
 
-  it('hides unrelated folder branches when folder filter is active', () => {
-    renderSelector();
-    fireEvent.change(screen.getByTestId('testcase-selector-folder-filter'), { target: { value: '2' } });
+  it('hides unrelated folder branches when only a folder scope is passed in', () => {
+    renderSelector({ testCases: [testCases[2]] });
     expect(screen.getByText('Checkout pay')).toBeTruthy();
     expect(screen.queryByTestId('testcase-selector-folder-1-toggle')).toBeNull();
     expect(screen.queryByTestId('testcase-selector-folder-3-toggle')).toBeNull();
     expect(screen.getByTestId('testcase-selector-folder-2-toggle')).toBeTruthy();
+  });
+
+  it('renders a virtualized list container', () => {
+    renderSelector();
+    expect(screen.getByTestId('testcase-selector-virtual-list')).toBeTruthy();
+  });
+
+  it('keeps collapsed folders collapsed when selection changes', () => {
+    const onChange = vi.fn();
+    const { rerender } = render(
+      <TestCaseSelector
+        folders={folders}
+        testCases={testCases}
+        selected={[]}
+        onChange={onChange}
+      />,
+    );
+
+    fireEvent.click(screen.getByTestId('testcase-selector-folder-3-toggle'));
+    expect(screen.queryByText('Resize desktop')).toBeNull();
+
+    rerender(
+      <TestCaseSelector
+        folders={[...folders]}
+        testCases={testCases}
+        selected={[31]}
+        onChange={onChange}
+      />,
+    );
+
+    expect(screen.queryByText('Resize desktop')).toBeNull();
+  });
+
+  it('expands nested folders by default even for large visible sets', () => {
+    const largeSet = Array.from({ length: 120 }, (_, index) => ({
+      id: 1000 + index,
+      refId: `TC-${index + 1}`,
+      title: `Case ${index + 1}`,
+      folderId: 5,
+      tags: [],
+    }));
+    renderSelector({ testCases: largeSet });
+    expect(screen.getByText('Case 1')).toBeTruthy();
+    expect(screen.getByTestId('testcase-selector-folder-5-toggle')).toBeTruthy();
   });
 
   it('selects all rows by default and supports a partial outline selection', () => {
@@ -181,13 +199,6 @@ describe('TestCaseSelector', () => {
 
     expect((screen.getByTestId('testcase-selector-tc-41') as HTMLInputElement).checked).toBe(false);
     expect(screen.getByText('0/2 rows')).toBeTruthy();
-  });
-
-  it('finds an outline by its complete row reference', () => {
-    render(<OutlineHarness />);
-    fireEvent.change(screen.getByTestId('testcase-selector-name-filter'), { target: { value: 'POC-16#1' } });
-    expect(screen.getByText('Login by role')).toBeTruthy();
-    expect(screen.queryByText('Checkout pay')).toBeNull();
   });
 
   it('keeps the outline tree expandable when row membership is read-only', () => {

@@ -62,6 +62,26 @@ const triggeredRun = (overrides: Partial<TestRun> = {}): TestRun =>
 const mockItem = (overrides: Partial<TestRunItem> = {}): TestRunItem =>
   ({ id: 1, testRunId: 1, testRunExecutionId: 100, testCaseId: 5, parentOutlineId: null, outlineIdx: null, tcRefId: 'REF-5', executionStatus: 'not_executed', assignedTo: null, notes: null, stepStatuses: null, jiraTicketId: null, jiraCommentId: null, jiraPostedAt: null, artifacts: [], createdAt: FIXED_DATE, updatedAt: FIXED_DATE, ...overrides } as TestRunItem);
 
+const mockExecutionLayout = (
+  assignments: Array<{ testCaseId: number; rowIndexes?: number[] }> = [{ testCaseId: 5 }],
+) => ({
+  planKey: 'QAFM-HDFE',
+  planEnv: [
+    { key: 'NV_QA_AUTOMATION_MODE', value: 'api' },
+    { key: 'NV_QA_TESTSAURUS_PLAN', value: '1' },
+    { key: 'NV_QA_PROJECT_ID', value: '10' },
+  ],
+  jobs: [{
+    name: 'All cases',
+    phase: 'P2',
+    env: [
+      { key: 'NV_SYSTEM_ID', value: 'id' },
+      { key: 'NV_QA_TEST_DATA', value: 'all.yaml' },
+    ],
+    assignments,
+  }],
+});
+
 const makeRepo = () => {
     const qb = {
       select: vi.fn().mockReturnThis(),
@@ -200,6 +220,7 @@ describe('TestRunsService', () => {
       branch: 'main',
       commit: null,
       version: 1,
+      executionLayout: mockExecutionLayout(),
     });
     configuredTestCaseRepo.find.mockResolvedValue([{ testRunId: 1, testCaseId: 5 }]);
     testCaseRepo.find.mockResolvedValue([{ id: 5, refId: 'TC-101', tags: [] }]);
@@ -367,6 +388,16 @@ describe('TestRunsService', () => {
       expect(result.items).toBeDefined();
     });
 
+    it('requires execution layout for automated runs', async () => {
+      testCaseRepo.findByIds.mockResolvedValue([{ id: 1, title: 'TC 1', content: 'Feature: A', tags: [], folderId: 10 }]);
+
+      await expect(service.create(10, {
+        name: 'Automated run',
+        testCaseIds: [1],
+        executionMode: 'automated',
+      } as any, { id: null, sub: null })).rejects.toThrow('Execution layout is required');
+    });
+
     it('creates only the selected Scenario Outline children', async () => {
       testCaseRepo.findByIds.mockResolvedValue([{
         id: 1,
@@ -386,6 +417,23 @@ describe('TestRunsService', () => {
         testCaseIds: [1],
         executionMode: 'automated',
         outlineSelections: [{ testCaseId: 1, rowIndexes: [0, 2] }],
+        executionLayout: {
+          planKey: 'run-plan',
+          planEnv: [
+            { key: 'NV_QA_AUTOMATION_MODE', value: 'api' },
+            { key: 'NV_QA_TESTSAURUS_PLAN', value: '1' },
+            { key: 'NV_QA_PROJECT_ID', value: '10' },
+          ],
+          jobs: [{
+            name: 'All cases',
+            phase: 'P2',
+            env: [
+              { key: 'NV_SYSTEM_ID', value: 'id' },
+              { key: 'NV_QA_TEST_DATA', value: 'all.yaml' },
+            ],
+            assignments: [{ testCaseId: 1, rowIndexes: [0, 2] }],
+          }],
+        },
       } as any, { id: null, sub: null });
 
       const childSave = itemRepo.save.mock.calls.find(([value]) => Array.isArray(value));
@@ -790,7 +838,14 @@ describe('TestRunsService', () => {
       vi.spyOn(service as any, 'synchronizePristineAutomatedExecution').mockResolvedValue(undefined);
       em.findOne.mockImplementation(async (entity: any) => {
         if (entity === TestRun) return run;
-        if (entity === TestRunAutomationConfig) return { testRunId: 1, version: 1 };
+        if (entity === TestRunAutomationConfig) {
+          return {
+            testRunId: 1,
+            version: 1,
+            executionLayout: mockExecutionLayout([{ testCaseId: 5 }]),
+            outlineSelections: [],
+          };
+        }
         if (entity === TestSuiteWorkflow) {
           return { id: 4, suiteId: 2, githubRepoName: 'automation', workflowFile: '.github/workflows/e2e.yml' };
         }
@@ -816,6 +871,10 @@ describe('TestRunsService', () => {
         commit: ' abc123 ',
         testCaseIds: [6, 7, 7],
         outlineSelections: [{ testCaseId: 6, rowIndexes: [1] }],
+        executionLayout: mockExecutionLayout([
+          { testCaseId: 6, rowIndexes: [1] },
+          { testCaseId: 7 },
+        ]),
       });
 
       expect(result).toBe(afterConfiguration);
@@ -971,7 +1030,16 @@ describe('TestRunsService', () => {
       } as any);
       const updatedRun = mockRun({ ...run, status: 'pending', startedAt: FIXED_DATE } as any);
       automationConfigRepo.findOne.mockResolvedValue({
-        testRunId: 1, testSuiteWorkflowId: 3, branch: 'feature/dispatch', commit: null, version: 1,
+        testRunId: 1,
+        testSuiteWorkflowId: 3,
+        branch: 'feature/dispatch',
+        commit: null,
+        version: 1,
+        executionLayout: mockExecutionLayout([
+          { testCaseId: 5 },
+          { testCaseId: 6 },
+          { testCaseId: 7 },
+        ]),
       });
       configuredTestCaseRepo.find.mockResolvedValue([
         { testRunId: 1, testCaseId: 5 },
@@ -1034,15 +1102,192 @@ describe('TestRunsService', () => {
         }),
       );
       const [, request] = (global.fetch as any).mock.calls[0];
-      expect(JSON.parse(request.body)).toEqual({
-        ref: 'feature/dispatch',
-        inputs: {
-          testsaurusRunId: '1',
-          testsaurusRunName: 'Run — Execution #2 (Run #1)',
-          testsaurusProjectId: '10',
-          testsaurusSuiteId: '2',
-          testsaurusTestCases: 'TC-101,TC-205,TC-309',
+      expect(JSON.parse(request.body).inputs).toMatchObject({
+        testsaurusRunId: '1',
+        testsaurusRunName: 'Run — Execution #2 (Run #1)',
+        testsaurusProjectId: '10',
+        testsaurusSuiteId: '2',
+        testsaurusTestCases: 'TC-101,TC-205,TC-309',
+        testsaurusJobConfigKey: 'QAFM-HDFE',
+        testsaurusJobConfig: expect.stringContaining('name: QAFM-HDFE'),
+      });
+    });
+
+    it('rejects dispatch when automation config has no execution layout', async () => {
+      const run = triggeredRun({
+        id: 1,
+        executionMode: 'automated',
+        projectId: 10,
+        testSuiteId: 2,
+        testSuiteWorkflowId: 3,
+        branch: 'feature/dispatch',
+        items: [dispatchMockItem({ id: 10, testCaseId: 5, testCase: { refId: 'TC-101' } as any })],
+      } as any);
+      automationConfigRepo.findOne.mockResolvedValue({
+        testRunId: 1,
+        testSuiteWorkflowId: 3,
+        branch: 'feature/dispatch',
+        commit: null,
+        version: 1,
+      });
+      configuredTestCaseRepo.find.mockResolvedValue([{ testRunId: 1, testCaseId: 5 }]);
+      testCaseRepo.find.mockResolvedValue([{ id: 5, refId: 'TC-101' }]);
+      vi.spyOn(service, 'findOne').mockResolvedValue(run);
+      usersService.resolveGithubToken.mockResolvedValue('github-pat');
+      testSuiteRepo.findOne.mockResolvedValue({ id: 2, projectId: 10 } as any);
+      projectRepo.findOne.mockResolvedValue({ id: 10, githubRepoOwner: 'testsaurus' } as any);
+      workflowRepo.findOne.mockResolvedValue({
+        id: 3,
+        suiteId: 2,
+        githubRepoName: 'qa-workflows',
+        defaultBranch: 'main',
+        workflowFile: '.github/workflows/run-tests.yml',
+      } as any);
+
+      await expect(service.dispatchToGithub(1, { id: 7, sub: null }))
+        .rejects.toThrow('Execution layout is required before dispatch');
+    });
+
+    it('includes execution layout inputs when automation config stores a layout', async () => {
+      automationConfigRepo.findOne.mockResolvedValue({
+        testRunId: 1,
+        testSuiteWorkflowId: 3,
+        branch: 'main',
+        commit: null,
+        version: 1,
+        executionLayout: {
+          planKey: 'QAFM-HDFE',
+          planEnv: [
+            { key: 'NV_QA_AUTOMATION_MODE', value: 'api' },
+            { key: 'NV_QA_TESTSAURUS_PLAN', value: '1' },
+            { key: 'NV_QA_PROJECT_ID', value: '10' },
+          ],
+          jobs: [{
+            name: 'All cases',
+            phase: 'P2',
+            env: [
+              { key: 'NV_SYSTEM_ID', value: 'id' },
+              { key: 'NV_QA_TEST_DATA', value: 'all.yaml' },
+            ],
+            assignments: [
+              { testCaseId: 5 },
+              { testCaseId: 6 },
+              { testCaseId: 7 },
+            ],
+          }],
         },
+      });
+
+      const run = triggeredRun({
+        id: 1,
+        executionMode: 'automated',
+        projectId: 10,
+        testSuiteId: 2,
+        testSuiteWorkflowId: 3,
+        branch: 'main',
+        items: [
+          dispatchMockItem({ id: 10, testCaseId: 5, tcRefId: 'TC-101', testCase: { refId: 'TC-101' } as any }),
+          dispatchMockItem({ id: 11, testCaseId: 6, tcRefId: 'TC-205', testCase: { refId: 'TC-205' } as any }),
+          dispatchMockItem({ id: 12, testCaseId: 7, tcRefId: 'TC-309', testCase: { refId: 'TC-309' } as any }),
+        ],
+      } as any);
+      const dispatchedRun = mockRun({
+        ...run,
+        currentExecutionId: 101,
+        currentExecution: mockExecution({ id: 101, executionIndex: 2, status: 'created' }),
+      } as any);
+      const updatedRun = mockRun({ ...dispatchedRun, status: 'pending', startedAt: FIXED_DATE } as any);
+      vi.spyOn(service, 'findOne')
+        .mockResolvedValueOnce(run)
+        .mockResolvedValueOnce(dispatchedRun)
+        .mockResolvedValueOnce(updatedRun)
+        .mockResolvedValue(updatedRun);
+      vi.spyOn(service as any, 'findLatestGithubRun').mockResolvedValue(null);
+      mockDispatchFreezeTransaction(dispatchedRun);
+      usersService.resolveGithubToken.mockResolvedValue('github-pat');
+      testSuiteRepo.findOne.mockResolvedValue({ id: 2, projectId: 10 } as any);
+      projectRepo.findOne.mockResolvedValue({ id: 10, githubRepoOwner: 'testsaurus' } as any);
+      workflowRepo.findOne.mockResolvedValue({
+        id: 3,
+        suiteId: 2,
+        githubRepoName: 'qa-workflows',
+        defaultBranch: 'main',
+        workflowFile: '.github/workflows/run-tests.yml',
+      } as any);
+      configuredTestCaseRepo.find.mockResolvedValue([5, 6, 7].map((testCaseId) => ({ testRunId: 1, testCaseId })));
+      testCaseRepo.find.mockResolvedValue([
+        { id: 5, refId: 'TC-101' },
+        { id: 6, refId: 'TC-205' },
+        { id: 7, refId: 'TC-309' },
+      ]);
+      global.fetch = vi.fn().mockResolvedValue({ ok: true } as any);
+
+      await service.dispatchToGithub(1, { id: 7, sub: null });
+
+      const [, request] = (global.fetch as any).mock.calls[0];
+      const inputs = JSON.parse(request.body).inputs;
+      expect(inputs).toMatchObject({
+        testsaurusJobConfigKey: 'QAFM-HDFE',
+        testsaurusJobConfig: expect.stringContaining('name: QAFM-HDFE'),
+      });
+      expect(inputs.testsaurusJobConfig).toContain('NV_QA_TESTSAURUS_REFS');
+      expect(inputs.testsaurusJobConfig).toContain('TC-101,TC-205,TC-309');
+    });
+
+    it('re-run sends snapshotted job plan YAML instead of the live layout', async () => {
+      const snapshottedYaml = 'id: 9\nname: QAFM-HDFE\nenv: []\nbranches: []\n';
+      const targetExecution = mockExecution({
+        id: 100,
+        executionIndex: 3,
+        status: 'failed',
+        jobPlanKey: 'QAFM-HDFE',
+        jobPlanYaml: snapshottedYaml,
+      });
+      const run = mockRun({
+        id: 1,
+        executionMode: 'automated',
+        projectId: 10,
+        testSuiteId: 2,
+        testSuiteWorkflowId: 3,
+        branch: 'main',
+        currentExecutionId: 100,
+        currentExecution: targetExecution,
+        items: [mockItem({ id: 10, testCaseId: 5, testCase: { refId: 'TC-101' } as any })],
+      } as any);
+      automationConfigRepo.findOne.mockResolvedValue({
+        testRunId: 1,
+        testSuiteWorkflowId: 3,
+        branch: 'main',
+        commit: null,
+        version: 2,
+        executionLayout: {
+          planKey: 'NEW-LAYOUT',
+          planEnv: [{ key: 'NV_QA_TESTSAURUS_PLAN', value: '1' }],
+          jobs: [],
+        },
+      });
+      vi.spyOn(service, 'findOne').mockResolvedValue(run);
+      vi.spyOn(service as any, 'findLatestGithubRun').mockResolvedValue(null);
+      vi.spyOn(service as any, 'resetExecutionItems').mockResolvedValue([]);
+      usersService.resolveGithubToken.mockResolvedValue('github-pat');
+      testSuiteRepo.findOne.mockResolvedValue({ id: 2, projectId: 10 } as any);
+      projectRepo.findOne.mockResolvedValue({ id: 10, githubRepoOwner: 'testsaurus' } as any);
+      workflowRepo.findOne.mockResolvedValue({
+        id: 3,
+        suiteId: 2,
+        githubRepoName: 'qa-workflows',
+        defaultBranch: 'main',
+        workflowFile: '.github/workflows/run-tests.yml',
+      } as any);
+      runRepo.save.mockImplementation(async (value: any) => value);
+      global.fetch = vi.fn().mockResolvedValue({ ok: true } as any);
+
+      await service.rerunGithubBuild(1, { id: 7, sub: null }, 100);
+
+      const [, request] = (global.fetch as any).mock.calls[0];
+      expect(JSON.parse(request.body).inputs).toMatchObject({
+        testsaurusJobConfigKey: 'QAFM-HDFE',
+        testsaurusJobConfig: snapshottedYaml,
       });
     });
 
@@ -1198,6 +1443,7 @@ describe('TestRunsService', () => {
         branch: 'main',
         commit: null,
         version: 1,
+        executionLayout: mockExecutionLayout([{ testCaseId: 5, rowIndexes: [0] }]),
       });
       configuredTestCaseRepo.find.mockResolvedValue([{ testRunId: 56, testCaseId: 5 }]);
       testCaseRepo.find.mockResolvedValue([{ id: 5, refId: 'FEED-1', content: outlineContent }]);
@@ -2516,8 +2762,10 @@ describe('TestRunsService', () => {
     });
 
     it('findExecution returns the full execution with items and 404s across runs', async () => {
+      runRepo.findOne.mockResolvedValue({ id: 1, projectId: 10 });
       executionRepo.findOne.mockResolvedValueOnce(mockExecution({ id: 90 }));
       itemRepo.find.mockResolvedValue([mockItem({ testRunExecutionId: 90 })]);
+      vi.spyOn(service as any, 'attachExecutionPlan').mockResolvedValue(undefined);
 
       const execution = await service.findExecution(1, 90);
       expect(execution.items).toHaveLength(1);
@@ -2525,6 +2773,49 @@ describe('TestRunsService', () => {
 
       executionRepo.findOne.mockResolvedValueOnce(null);
       await expect(service.findExecution(1, 999)).rejects.toThrow(NotFoundException);
+    });
+
+    it('findExecution attaches executionPlan from snapshotted job plan YAML', async () => {
+      const snapshottedYaml = `id: 5
+name: TESTSAURUS-PLAN-POC
+env:
+  - NV_QA_TESTSAURUS_PLAN: "1"
+  - NV_QA_AUTOMATION_MODE: api
+branches:
+  - branch_name: master
+    job_configs:
+      - name: P2 job
+        phase: P2
+        env:
+          - NV_QA_TESTSAURUS_REFS: POC-3
+      - name: P0 job
+        phase: P0
+        env:
+          - NV_QA_TESTSAURUS_REFS: POC-1
+`;
+      runRepo.findOne.mockResolvedValue({ id: 1, projectId: 10 });
+      executionRepo.findOne.mockResolvedValueOnce(mockExecution({
+        id: 90,
+        branch: 'master',
+        jobPlanKey: 'TESTSAURUS-PLAN-POC',
+        jobPlanYaml: snapshottedYaml,
+      }));
+      itemRepo.find.mockResolvedValue([]);
+      vi.spyOn(service as any, 'enrichExecutionPlan').mockResolvedValue({
+        planKey: 'TESTSAURUS-PLAN-POC',
+        branchName: 'master',
+        requestedBranch: 'master',
+        phased: true,
+        phases: [
+          { phase: 'P0', jobs: [{ name: 'P0 job', phase: 'P0', automationMode: 'api', compiledCaseCount: 1 }] },
+          { phase: 'P2', jobs: [{ name: 'P2 job', phase: 'P2', automationMode: 'api', compiledCaseCount: 1 }] },
+        ],
+      });
+
+      const execution = await service.findExecution(1, 90);
+
+      expect(execution.executionPlan?.phased).toBe(true);
+      expect(execution.executionPlan?.phases.map((phase) => phase.phase)).toEqual(['P0', 'P2']);
     });
   });
 

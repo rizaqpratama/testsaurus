@@ -20,6 +20,7 @@ import { TestCase } from '../test-cases/test-case.entity';
 import { TestSuite } from '../test-suites/test-suite.entity';
 import { TestSuiteWorkflow } from '../test-suites/test-suite-workflow.entity';
 import { Project } from '../projects/project.entity';
+import { Tag } from '../tags/tag.entity';
 import { CreateTestRunDto } from './dto/create-test-run.dto';
 import { UpdateTestRunDto } from './dto/update-test-run.dto';
 import { UpdateTestRunItemDto } from './dto/update-test-run-item.dto';
@@ -39,7 +40,7 @@ import { TestRunConfiguredTestCase } from './test-run-configured-test-case.entit
 import { UpdateTestRunAutomationConfigurationDto } from './dto/update-test-run-automation-configuration.dto';
 import { expandScenarioOutline, parseStepsWithTables, extractRawContent } from '../common/gherkin.utils';
 import { XMLParser } from 'fast-xml-parser';
-import { ExecutionStatus, TestRunAutomationConfiguration, TestRunExecutionTrigger } from '@testsaurus/shared';
+import { ExecutionStatus, ExecutionPlanSummary, JobPlanDocument, JOB_PLAN_TESTSAURUS_REFS_KEY, TestRunAutomationConfiguration, TestRunExecutionTrigger, applyCompiledRefsToDocument, buildExecutionPlanSummary, compileLayoutRefsForJob, executionLayoutToJobPlanDocument, finalizeExecutionLayoutForSave, readPlanAutomationMode, resolveJobPlanBranch, validateExecutionLayoutAgainstSelection, type ExecutionLayout, type PlanDispatchExecutableRef, type PlanDispatchOutlineSource } from '@testsaurus/shared';
 import { assertAllowedArtifactUpload, canonicalArtifactMimeType } from './artifact-file-types';
 import { buildTestRunItemBlueprint } from './test-run-item.factory';
 import {
@@ -51,6 +52,7 @@ import {
   buildRowTcRefId,
 } from './test-run-reference';
 import { TestRunNotificationService } from './test-run-notification.service';
+import { parseJobPlanYaml, serializeJobPlanDispatchYaml } from '../project-job-plans/job-plan.serializer';
 import {
   collectDuplicateTcRefIds,
   matchIngestResult,
@@ -143,6 +145,8 @@ type GithubDispatchContext = {
   testCaseIds: number[];
   testCaseRefs: string[];
   outlineSelections: Array<{ testCaseId: number; rowIndexes: number[] }>;
+  jobPlanKey: string | null;
+  jobPlanYaml: string | null;
 };
 
 type PreparedAutomatedIngest = {
@@ -308,7 +312,166 @@ export class TestRunsService {
     if (!execution) {
       throw new NotFoundException(`Execution #${targetId} not found for test run #${run.id}`);
     }
+    await this.attachExecutionPlan(execution, run.projectId);
     return execution;
+  }
+
+  private isDispatchJobPlanYaml(yaml: string): boolean {
+    return /NV_QA_TESTSAURUS_PLAN:\s*["']?1["']?/.test(yaml);
+  }
+
+  private buildExecutionPlanFromSnapshot(
+    yaml: string | null,
+    key: string | null,
+    branch: string | null,
+    storedDocument?: JobPlanDocument | null,
+    tagNameById?: Record<number, string>,
+  ): ExecutionPlanSummary | null {
+    if (!yaml?.trim() || !key?.trim() || !branch?.trim()) return null;
+    try {
+      const parsedYaml = parseJobPlanYaml(yaml, key);
+      const document = storedDocument ?? parsedYaml;
+      const compiledRefsByJobName: Record<string, string> = {};
+      const branchEntry = resolveJobPlanBranch(parsedYaml, branch);
+      if (branchEntry) {
+        for (const job of branchEntry.jobs) {
+          const refs = job.env.find((entry) => entry.key === JOB_PLAN_TESTSAURUS_REFS_KEY)?.value ?? null;
+          if (refs != null) compiledRefsByJobName[job.name.trim()] = refs;
+        }
+      }
+      return buildExecutionPlanSummary({
+        document,
+        planKey: key,
+        branch,
+        phased: this.isDispatchJobPlanYaml(yaml),
+        tagNameById,
+        compiledRefsByJobName,
+      });
+    } catch {
+      return null;
+    }
+  }
+
+  private async enrichExecutionPlan(
+    execution: TestRunExecution,
+    projectId: number,
+  ): Promise<ExecutionPlanSummary | null> {
+    if (!execution.jobPlanYaml?.trim() || !execution.jobPlanKey?.trim() || !execution.branch?.trim()) {
+      return null;
+    }
+
+    const tags = await this.dataSource.getRepository(Tag).find({
+      where: { projectId },
+      select: ['id', 'name'],
+    });
+    const tagNameById = Object.fromEntries(tags.map((tag) => [tag.id, tag.name]));
+    return this.buildExecutionPlanFromSnapshot(
+      execution.jobPlanYaml,
+      execution.jobPlanKey,
+      execution.branch,
+      undefined,
+      tagNameById,
+    );
+  }
+
+  private async attachExecutionPlan(execution: TestRunExecution, projectId: number): Promise<void> {
+    execution.executionPlan = await this.enrichExecutionPlan(execution, projectId);
+  }
+
+  private snapshotTagIds(item: TestRunItem): number[] {
+    if (!Array.isArray(item.snapshotTags)) return [];
+    return (item.snapshotTags as { id?: unknown }[])
+      .map((tag) => Number(tag.id))
+      .filter((tagId) => Number.isInteger(tagId) && tagId > 0);
+  }
+
+  private buildPlanDispatchExecutables(items: TestRunItem[]): PlanDispatchExecutableRef[] {
+    const tagIdsByCase = new Map<number, number[]>();
+    for (const item of items) {
+      if (!tagIdsByCase.has(item.testCaseId)) {
+        tagIdsByCase.set(item.testCaseId, this.snapshotTagIds(item));
+      }
+    }
+    return items
+      .filter((item) =>
+        item.parentOutlineId != null || !/^\s*Scenario Outline\s*:/im.test(extractRawContent(item.snapshotSteps)),
+      )
+      .map((item) => ({
+        testCaseId: item.testCaseId,
+        tcRefId: item.tcRefId,
+        tagIds: tagIdsByCase.get(item.testCaseId) ?? [],
+      }));
+  }
+
+  private buildPlanDispatchOutlineSources(items: TestRunItem[]): PlanDispatchOutlineSource[] {
+    const sources: PlanDispatchOutlineSource[] = [];
+    for (const item of items) {
+      if (item.parentOutlineId != null) continue;
+      if (!/^\s*Scenario Outline\s*:/im.test(extractRawContent(item.snapshotSteps))) continue;
+      sources.push({
+        testCaseId: item.testCaseId,
+        rowCount: this.sourceOutlineRows(item).rows.length,
+      });
+    }
+    return sources;
+  }
+
+  private compileExecutionLayoutDispatchYaml(
+    layout: ExecutionLayout,
+    branch: string,
+    projectId: number,
+    items: TestRunItem[],
+  ): string {
+    const finalized = finalizeExecutionLayoutForSave(
+      layout,
+      String(projectId),
+      readPlanAutomationMode(layout.planEnv),
+    );
+    const document = executionLayoutToJobPlanDocument(finalized, String(projectId), branch);
+    const branchEntry = resolveJobPlanBranch(document, branch);
+    if (!branchEntry) return serializeJobPlanDispatchYaml(finalized.planKey, document);
+
+    const executables = this.buildPlanDispatchExecutables(items);
+    const outlineSources = this.buildPlanDispatchOutlineSources(items);
+    const refsByJobName: Record<string, string> = {};
+    for (const job of finalized.jobs) {
+      refsByJobName[job.name.trim()] = compileLayoutRefsForJob(
+        job.assignments,
+        executables,
+        outlineSources,
+      );
+    }
+
+    const compiled = applyCompiledRefsToDocument(document, branchEntry.branchName, refsByJobName);
+    return serializeJobPlanDispatchYaml(finalized.planKey, compiled, { requireJobTags: false });
+  }
+
+  private validateExecutionLayoutForSave(
+    layout: ExecutionLayout,
+    projectId: number,
+    testCases: TestCase[],
+    testCaseIds: number[],
+    outlineSelections: Array<{ testCaseId: number; rowIndexes: number[] }>,
+  ): ExecutionLayout {
+    const outlineRowCountByCase: Record<number, number> = {};
+    for (const testCase of testCases) {
+      const expanded = expandScenarioOutline(testCase.content ?? '');
+      if (expanded?.rows.length) outlineRowCountByCase[testCase.id] = expanded.rows.length;
+    }
+    const issues = validateExecutionLayoutAgainstSelection({
+      layout,
+      testCaseIds,
+      outlineSelections,
+      outlineRowCountByCase,
+    });
+    if (issues.length) {
+      throw new BadRequestException(issues.map((issue) => issue.message).join(' '));
+    }
+    return finalizeExecutionLayoutForSave(
+      layout,
+      String(projectId),
+      readPlanAutomationMode(layout.planEnv),
+    );
   }
 
   /**
@@ -1277,6 +1440,19 @@ export class TestRunsService {
       const workflow = await this.workflowRepo.findOne({ where: { id: testSuiteWorkflowId, suiteId: testSuiteId ?? undefined } });
       if (!workflow) throw new NotFoundException(`Workflow #${testSuiteWorkflowId} not found for selected suite`);
     }
+    let executionLayout: ExecutionLayout | null = null;
+    if (dto.executionMode === 'automated') {
+      if (!dto.executionLayout) {
+        throw new BadRequestException('Execution layout is required for automated test runs');
+      }
+      executionLayout = this.validateExecutionLayoutForSave(
+        dto.executionLayout as ExecutionLayout,
+        projectId,
+        testCases,
+        selectedTestCaseIds,
+        dto.outlineSelections ?? [],
+      );
+    }
     const run = this.runRepo.create({
       name: dto.name,
       description: dto.description ?? null,
@@ -1300,13 +1476,15 @@ export class TestRunsService {
       : null;
 
     if (dto.executionMode === 'automated') {
+      const automationBranch = dto.branch?.trim() || selectedWorkflow?.defaultBranch?.trim() || 'main';
       await this.automationConfigRepo.save(this.automationConfigRepo.create({
         testRunId: savedRun.id,
         testSuiteWorkflowId,
-        branch: dto.branch?.trim() || selectedWorkflow?.defaultBranch?.trim() || 'main',
+        branch: automationBranch,
         commit: dto.commit?.trim() || null,
         version: 1,
         outlineSelections: dto.outlineSelections ?? [],
+        executionLayout,
       }));
       await this.configuredTestCaseRepo.save(selectedTestCaseIds.map((testCaseId) =>
         this.configuredTestCaseRepo.create({ testRunId: savedRun.id, testCaseId }),
@@ -1436,6 +1614,7 @@ export class TestRunsService {
       testSuiteWorkflowId: config.testSuiteWorkflowId,
       workflow: config.workflow ?? null,
       availableWorkflows: workflows,
+      executionLayout: config.executionLayout ?? null,
       branch: config.branch,
       commit: config.commit ?? null,
       testCaseIds: configuredCases.map((item) => item.testCaseId),
@@ -1525,13 +1704,39 @@ export class TestRunsService {
       }
       this.validateOutlineSelections(testCases, dto.outlineSelections);
 
+      const nextOutlineSelections = dto.outlineSelections ?? config.outlineSelections ?? [];
+      let executionLayout: ExecutionLayout | null = config.executionLayout ?? null;
+      if (dto.executionLayout !== undefined) {
+        if (dto.executionLayout == null) {
+          throw new BadRequestException('Execution layout is required for automated test runs');
+        }
+        executionLayout = this.validateExecutionLayoutForSave(
+          dto.executionLayout as ExecutionLayout,
+          run.projectId,
+          testCases,
+          selectedTestCaseIds,
+          nextOutlineSelections,
+        );
+      } else if (executionLayout) {
+        executionLayout = this.validateExecutionLayoutForSave(
+          executionLayout,
+          run.projectId,
+          testCases,
+          selectedTestCaseIds,
+          nextOutlineSelections,
+        );
+      } else {
+        throw new BadRequestException('Execution layout is required for automated test runs');
+      }
+
       await em.update(TestRun, id, { name: normalizedName, description: normalizedDescription });
       await em.update(TestRunAutomationConfig, { testRunId: id }, {
         testSuiteWorkflowId: workflow.id,
         branch: normalizedBranch,
         commit: normalizedCommit,
         version: config.version + 1,
-        outlineSelections: dto.outlineSelections ?? config.outlineSelections ?? [],
+        outlineSelections: nextOutlineSelections,
+        executionLayout,
       });
       await em.delete(TestRunConfiguredTestCase, { testRunId: id });
       await em.insert(TestRunConfiguredTestCase, selectedTestCaseIds.map((testCaseId) => ({
@@ -1911,6 +2116,8 @@ export class TestRunsService {
   }
 
   async findExecution(runId: number, executionId: number): Promise<TestRunExecution> {
+    const run = await this.runRepo.findOne({ where: { id: runId }, select: ['id', 'projectId'] });
+    if (!run) throw new NotFoundException(`Test run #${runId} not found`);
     const execution = await this.executionRepo.findOne({
       where: { id: executionId, testRunId: runId },
     });
@@ -1919,6 +2126,7 @@ export class TestRunsService {
     }
     execution.items = await this.loadExecutionItems(execution.id);
     execution.summary = this.computeExecutionSummary(execution.items);
+    await this.attachExecutionPlan(execution, run.projectId);
     return execution;
   }
 
@@ -1957,6 +2165,9 @@ export class TestRunsService {
     const config = execution
       ? null
       : await this.automationConfigRepo.findOne({ where: { testRunId: run.id }, relations: ['workflow'] });
+    const automationConfig = config ?? await this.automationConfigRepo.findOne({
+      where: { testRunId: run.id },
+    });
     if (!execution && !config) {
       throw new BadRequestException('Automation configuration is missing for this test run');
     }
@@ -2007,6 +2218,30 @@ export class TestRunsService {
       throw new BadRequestException('Every configured test case must have a reference ID before dispatch');
     }
 
+    let jobPlanKey: string | null = null;
+    let jobPlanYaml: string | null = null;
+    if (execution?.jobPlanYaml && execution.jobPlanKey) {
+      jobPlanKey = execution.jobPlanKey;
+      jobPlanYaml = execution.jobPlanYaml;
+    } else if (automationConfig?.executionLayout) {
+      jobPlanKey = automationConfig.executionLayout.planKey.trim();
+      if (!run.items.length) {
+        throw new BadRequestException(
+          'Test run items are required to compile execution layout refs before dispatch.',
+        );
+      }
+      jobPlanYaml = this.compileExecutionLayoutDispatchYaml(
+        automationConfig.executionLayout,
+        branch,
+        run.projectId,
+        run.items,
+      );
+    } else if (!execution) {
+      throw new BadRequestException(
+        'Execution layout is required before dispatch. Configure phases and job groups on this test run.',
+      );
+    }
+
     return {
       suiteId: suite.id,
       githubToken,
@@ -2021,6 +2256,8 @@ export class TestRunsService {
       testCaseIds,
       testCaseRefs,
       outlineSelections: execution ? [] : config?.outlineSelections ?? [],
+      jobPlanKey,
+      jobPlanYaml,
     };
   }
 
@@ -2234,6 +2471,17 @@ export class TestRunsService {
     executionIndex: number,
   ): Promise<void> {
     const testsaurusTestCases = ctx.testCaseRefs.join(',');
+    const inputs: Record<string, string> = {
+      testsaurusRunId: String(run.id),
+      testsaurusRunName: this.buildGithubRunName(run, executionIndex),
+      testsaurusProjectId: String(run.projectId),
+      testsaurusSuiteId: String(ctx.suiteId),
+      testsaurusTestCases,
+    };
+    if (ctx.jobPlanYaml && ctx.jobPlanKey) {
+      inputs.testsaurusJobConfig = ctx.jobPlanYaml;
+      inputs.testsaurusJobConfigKey = ctx.jobPlanKey;
+    }
     const dispatchResponse = await fetch(
       `https://api.github.com/repos/${ctx.repoOwner}/${ctx.repoName}/actions/workflows/${encodeURIComponent(ctx.workflowPath)}/dispatches`,
       {
@@ -2241,13 +2489,7 @@ export class TestRunsService {
         headers: this.githubService.headers(ctx.githubToken),
         body: JSON.stringify({
           ref: ctx.branch,
-          inputs: {
-            testsaurusRunId: String(run.id),
-            testsaurusRunName: this.buildGithubRunName(run, executionIndex),
-            testsaurusProjectId: String(run.projectId),
-            testsaurusSuiteId: String(ctx.suiteId),
-            testsaurusTestCases,
-          },
+          inputs,
         }),
       },
     );
@@ -2289,6 +2531,8 @@ export class TestRunsService {
         githubRepoOwner: ctx.repoOwner,
         githubRepoName: ctx.repoName,
         githubWorkflowFile: ctx.workflowPath,
+        jobPlanKey: ctx.jobPlanKey,
+        jobPlanYaml: ctx.jobPlanYaml,
         trigger,
         status: 'pending',
         startedAt: new Date(),
@@ -2343,6 +2587,8 @@ export class TestRunsService {
     execution.githubRepoOwner = ctx.repoOwner;
     execution.githubRepoName = ctx.repoName;
     execution.githubWorkflowFile = ctx.workflowPath;
+    execution.jobPlanKey = ctx.jobPlanKey;
+    execution.jobPlanYaml = ctx.jobPlanYaml;
     execution.status = 'pending';
     execution.startedAt = new Date();
     execution.finishedAt = null;
