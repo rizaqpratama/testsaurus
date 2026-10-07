@@ -44,7 +44,7 @@ on:
         required: false
         type: string
       testsaurusJobConfigKey:
-        description: Filename stem for testsaurusJobConfig, e.g. QAFM-HDFE (optional)
+        description: Execution layout planKey from Testsaurus (filename stem for testsaurusJobConfig)
         required: false
         type: string
 
@@ -75,6 +75,11 @@ jobs:
           mkdir -p job_configs
           printf '%s' "$TESTSAURUS_JOB_CONFIG" > "job_configs/${TESTSAURUS_JOB_CONFIG_KEY}.yaml"
           echo "NV_QA_JOB_CONFIG=${TESTSAURUS_JOB_CONFIG_KEY}" >> "$GITHUB_ENV"
+
+      - name: Warn when using deprecated repo job config
+        if: ${{ inputs.testsaurusJobConfig == '' || inputs.testsaurusJobConfigKey == '' }}
+        run: |
+          echo "::warning::Using repo job_configs via vars.NV_QA_JOB_CONFIG. Testsaurus runs should send testsaurusJobConfig. See job_configs/README.md in the automation repo."
 
       # Testsaurus sends selected REF/REF#IDX tokens. Translate their REF parts into
       # whatever selector this repo uses — a pytest-bdd tag expression here.

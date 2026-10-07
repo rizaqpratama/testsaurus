@@ -1,6 +1,7 @@
-# Issue #110 — Testsaurus job plan designer E2E fixture (api mode only).
+# Issue #110 — example dispatch snapshot (api mode only).
 #
-# Example dispatch snapshot after Testsaurus compiles selected cases.
+# Authored in Testsaurus as execution layout on the test run (not committed to the automation repo).
+# `planKey` below is illustrative; your run uses whatever key you configure (e.g. run-plan).
 #
 # Requires matching @POC-* tags in the POC automation repo:
 #   tests/features/api/oc.feature  (@POC-1, @POC-3)
@@ -9,7 +10,7 @@
 # Expected GHA logs: PHASE P0 start → run POC-1 job → PHASE P2 start → run POC-3 job.
 
 id: 5
-name: TESTSAURUS-PLAN-POC
+name: run-plan
 env:
   - NV_QA_TESTSAURUS_PLAN: "1"
   - NV_QA_AUTOMATION_MODE: api

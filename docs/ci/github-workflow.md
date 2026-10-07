@@ -129,9 +129,21 @@ sees the written file. When either input is empty, that step does not touch `NV_
 The execution snapshot stores the exact YAML that was dispatched, so **Re Run Build** replays the
 same layout even if the next-execution settings changed later.
 
+### Deprecation: repo `job_configs/` authoring
+
+Committed `job_configs/*.yaml` in automation repos is **deprecated** as the configuration source for Testsaurus-driven runs.
+
+| Concern | Testsaurus path | Legacy path (deprecated) |
+|---------|-----------------|---------------------------|
+| Authoring | Execution layout on the automated test run | Edit YAML in Git |
+| Storage | Testsaurus DB + execution snapshot | Committed file |
+| CI pickup | `testsaurusJobConfig` → workflow writes ephemeral `job_configs/${planKey}.yaml` | `vars.NV_QA_JOB_CONFIG` |
+
+YAML remains the **wire format** the runner consumes; Testsaurus generates it at dispatch. Reference copies (for example `DEMO-QAX.yaml` in the POC repo) document api/web/mobile shape only. Automation workflows should log a warning when `testsaurusJobConfig` is omitted and `vars.NV_QA_JOB_CONFIG` is used.
+
 ### Execution layout (run-scoped job plan)
 
-Configure phases, jobs, and case assignments on the automated test run itself (**Execution layout → Configure on this run**). The dispatched YAML shape still matches `job_configs/DEMO-QAX.yaml` in `qa-qax-automation-poc---py` (team reference for api / web / mobile). Issue #110 dev E2E uses the same contract (see `docs/examples/phase4-poc-job-plan.yaml`).
+Configure phases, jobs, and case assignments on the automated test run itself (**Execution layout → Configure on this run**). The dispatched YAML shape matches the POC reference catalog (`job_configs/DEMO-QAX.yaml` — shape only, not dispatch key). See `docs/examples/phase4-poc-job-plan.yaml` for a compiled dispatch example.
 
 - Select test cases first. Every selected executable row must be assigned to exactly one job before save or dispatch.
 - `planKey` becomes the YAML `name` and dispatch filename stem (`testsaurusJobConfigKey`). Testsaurus also writes `NV_QA_PROJECT_ID` from the project id.
