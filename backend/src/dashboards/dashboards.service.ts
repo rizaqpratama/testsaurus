@@ -44,7 +44,7 @@ export class DashboardsService {
           kind: 'project_default',
           name: 'Project Default',
           normalizedName: 'project default',
-          widgets: [],
+          widgets: this.registry.starterWidgets(),
           revision: 1,
           schemaVersion: 1,
         }),
@@ -227,7 +227,8 @@ export class DashboardsService {
           throw new BadRequestException('Unsupported default schema');
         const permitted = source
           ? await this.registry.copy(source.widgets, projectId, a)
-          : [];
+          : this.registry.starterWidgets();
+        if (!source) await this.registry.validateSave(permitted, [], projectId, a);
         omittedWidgetCount = (source?.widgets.length ?? 0) - permitted.length;
         d.widgets = this.clone(permitted);
       } else {

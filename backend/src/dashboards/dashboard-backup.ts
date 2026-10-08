@@ -16,13 +16,14 @@ export function restoreDashboardBackup(
     runs: Map<number, number>;
   },
   warnings: string[],
+  starterWidgets: DashboardWidget[] = [],
 ) {
   if (!input)
     return {
       name: 'Project Default',
       normalizedName: 'project default',
       schemaVersion: 1,
-      widgets: [] as DashboardWidget[],
+      widgets: starterWidgets.map(w => ({ ...w, id:randomUUID() })),
     };
   if (
     typeof input.name !== 'string' ||

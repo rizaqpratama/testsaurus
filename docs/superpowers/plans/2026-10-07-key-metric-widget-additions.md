@@ -1,6 +1,6 @@
 # Issue #109 — Key Metric Widget Addition Plan
 
-Status: Planning only; no application implementation authorized in the current discussion.
+Status: Error Rate (Part 2) implemented after explicit authorization on 2026-10-07. The other metric slices remain planned. See [implementation flow](2026-10-07-dashboard-implementation-flow.md) and [module documentation](../../backend/modules/dashboards.md).
 
 Parent: [Customizable project dashboard](2026-10-07-customizable-project-dashboard.md).
 Architecture: [Metric providers, results, views, and access](../specs/2026-10-07-dashboard-architecture.md).
@@ -33,7 +33,7 @@ All five ticket metrics are expanded below. Confirmed metric contracts are separ
 - Preserve existing selected automated runs, 90-day lookback, completed-result eligibility, IQR filtering, up to 30 retained results per run, weighted counts, rounding, scheduler and retention. Do not adjust calculation logic in this addition.
 - Dashboard source: saved daily calculation results. No new rate calculation from raw test-run items.
 - Selected period filters snapshot `calculatedAt`, not execution times. Bounds are UTC `[from, to)`.
-- Number view: latest calculation within the selected period and its timestamp. Tie-break equal timestamps by snapshot ID. No point means unavailable; a null latest point stays unavailable. Never substitute an older numeric point or an out-of-period snapshot.
+- Number view: always the latest saved project calculation and its timestamp, independent of the selected period. Tie-break equal timestamps by snapshot ID. No saved calculation means unavailable; a null latest calculation stays unavailable without substituting an older numeric point. Period selection applies only to line/bar/table views.
 - Line/bar/table views show saved calculation history. Gaps/null points do not become zero. A point is the rolling rate calculated that day, not a rate limited to that day's executions.
 - Do not sum overlapping snapshot counts or average snapshot rates into a new period execution rate. Optional first/last percentage-point comparison is not yet approved.
 - Keep legacy API/storage identifiers compatible behind the metric adapter; the label change does not require breaking `AutomationFailureRate`, `failureRate`, or existing reporting paths.
@@ -47,7 +47,7 @@ Reuse `backend/src/automation-reporting/automation-reporting.service.ts`, the sn
 Files: automation reporting service/DTOs/controller; `shared/src/dashboard/`; existing shared reporting contract.
 
 1. Add a history reader taking authorized project ID and validated period bounds, returning saved snapshot points in deterministic order plus retained-history boundaries and gaps/completeness metadata. Bound the maximum query range to retained history or return explicit partial-history metadata; validate request size.
-2. Add a latest-in-period reader selecting the actual latest snapshot before interpreting null rate. Reuse this function for number view so graph/table/number cannot disagree about the population.
+2. Return both latest-in-period and latest-overall snapshots before interpreting null rates. Number uses latest-overall; line/bar/table use selected-period points. Keep their counts and snapshot identities independent.
 3. Add numeric snapshot identity to the latest/current reporting response as a backward-compatible extension.
 4. Add a paginated saved-contributor reader bound to a snapshot owned by the route project. Read stored source counts; use live run/execution lookup only for navigation availability.
 5. Define current report versus historical point states separately. Historical selected-run counts are saved counts; current settings counts must not overwrite them. Today's no-selection state does not erase retained historical snapshots.
@@ -66,14 +66,14 @@ Files: dashboard metric registry/provider; shared result contracts; frontend gen
 4. Add snapshot-bound contributor drill-down from both number and trend points. Distinguish missing/deleted live details from available saved evidence.
 5. Explain rolling methodology, gaps, retention, stale current report, and population changes after project selection edits. Refresh re-fetches saved results, never recalculates them.
 
-Acceptance: view switching preserves the metric definition; number view agrees with the final in-range point; no forbidden raw-data fallback or silent missing-data zero.
+Acceptance: view switching preserves the metric definition; number view always agrees with the latest overall saved snapshot regardless of period; no forbidden raw-data fallback or silent missing-data zero.
 
 ### E3 — Verification
 
 - Regression tests lock existing formula/IQR/lookback/cap/rounding behavior.
 - Read tests cover period bounds, equal timestamps, missing days, multiple calculations per day, null latest result, no in-range calculation, retention limits, current selection changes, and historical counts.
 - Authorization tests cover foreign project/snapshot, revoked membership, missing scope and restricted API keys.
-- UI tests cover latest-in-period, timestamp, line/bar/table gaps, period switching, no data, stale state, snapshot drill-down, and obsolete-response isolation.
+- UI tests cover latest-overall Number independent of period, timestamp, line/bar/table gaps, period switching, no data, stale state, snapshot drill-down, and obsolete-response isolation.
 - Run affected suites/typechecks during implementation; document baseline failures separately.
 
 ## 2. Test Coverage
@@ -85,7 +85,7 @@ Acceptance: view switching preserves the metric definition; number view agrees w
 - All Test Coverage widget values and trends read these saved snapshots. No live test-case aggregate or raw test-run query is used as a widget fallback.
 - The daily job owns collection/calculation; the metric provider owns authorized snapshot reads; the renderer owns presentation. Reuse existing scheduler infrastructure.
 - Historical points represent the saved project summary at capture time. Missing days and periods before collection began remain unavailable/gaps; do not reconstruct them from today's state.
-- Daily clock time/timezone, retention, storage precision and contributor detail storage remain open.
+- Part 3 uses a 01:00 UTC daily capture, four-decimal stored percentage, and project-total category counts. There is no automatic retention cleanup or dated contributor storage.
 
 ### Confirmed definition and formula
 
@@ -99,7 +99,7 @@ Test Coverage measures the percentage of eligible active project test-case recor
 - Denominator: all eligible records across auto/manual/modified/stale/skipped/other. Skipped and other remain included so reclassification cannot artificially raise coverage by reducing the denominator.
 - Count each source test-case record once. A Scenario Outline counts once, regardless of example-row count. If the separate automation-qualification function uses row-level evidence, it must define how that evidence maps to the source record's automation classification.
 - Zero eligible cases yields a null percentage and “No eligible test cases,” not 0%. Unknown/invalid legacy categories are included in the eligible total and separately flagged for data quality; never counted as auto.
-- Save eligible total, category counts, numerator/denominator, nullable percentage, definition version and calculation timestamp in each daily project snapshot. Store approved precision and round only for display; precision remains to be selected.
+- Save eligible total, category counts, numerator/denominator, nullable percentage, definition version and calculation timestamp in each daily project snapshot. Store percentage to four decimal places and round to one decimal only for display.
 - Number view shows the latest snapshot within the selected period, with timestamp; no in-period snapshot is unavailable and a null latest result stays unavailable. Trends use saved snapshots; percentage changes are expressed in percentage points (60% to 65% is +5 percentage points).
 
 ### Separate automation-qualification function
@@ -110,16 +110,16 @@ Keep lifecycle `status`, automation classification and derived execution health 
 
 If the separate qualification function is approved to update automation classifications, coordinate it before daily coverage capture and preserve earlier snapshots. Qualification evaluation → authorized/audited classification update → daily coverage snapshot → coverage widget. Its criteria, update policy, dependency timing and failure handling remain pending; do not make coverage delivery depend on the Test Case Health States widget.
 
-### Decisions required before implementation
+### Part 3 implementation decisions and future extensions
 
-The formula, population, snapshot approach and latest-in-period number view are confirmed. The following implementation details still need decisions:
+The formula, population, snapshot approach and latest-in-period number view are confirmed. Part 3 chose the following bounded implementation; future extensions still need their own decisions:
 
 | Decision | Options / implication |
 | --- | --- |
-| Precision | Stored decimal precision and displayed rounding; retain numerator/denominator for verification. |
-| Daily scheduling | Clock time/timezone, retention and freshness expectations; coordinate with approved automation-qualification updates. |
-| Filters | Project-wide baseline or supported folder/tag/suite/branch/environment dimensions; historical filtering requires stored evidence for those dimensions. |
-| Drill-down | Persist dated case/category membership if historical contributor detail is required; daily aggregate alone cannot reproduce it. |
+| Precision | Store numeric(7,4), display one decimal, retain numerator/denominator and category counts. |
+| Daily scheduling | Capture at 01:00 UTC after the existing 00:20 UTC automation health check; preserve the first successful daily capture. No automatic retention pruning until policy is agreed. |
+| Filters | Project-wide baseline only. Historical folder/tag/suite/branch/environment filtering needs dated dimension evidence. |
+| Drill-down | No historical case list in Part 3. Dated case/category membership must be stored before that can be offered. |
 | Automation-qualification integration | Separate function's criteria for remaining auto, scenario-to-source rollup, category transitions, automatic versus recommended updates, and failure handling. Test Case Health States is independent. |
 
 ### Existing evidence and limitations

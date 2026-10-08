@@ -1,3 +1,5 @@
+import CanonicalWidgetView from './views/CanonicalWidgetView';
+import SnapshotPeriodEditor from './metrics/SnapshotPeriodEditor';
 import type { ComponentType } from 'react';
 import type {
   DashboardWidget,
@@ -6,12 +8,20 @@ import type {
 } from '@testsaurus/shared';
 export interface WidgetViewProps {
   widget: DashboardWidget;
+  projectId: number;
   data: WidgetData;
 }
 /** Metric slices install real renderers here. Missing renderers preserve saved configuration. */
 export const widgetViews: Partial<
   Record<WidgetViewKey, ComponentType<WidgetViewProps>>
-> = {};
+> = {
+  number: CanonicalWidgetView,
+  line: CanonicalWidgetView,
+  bar: CanonicalWidgetView,
+  table: CanonicalWidgetView,
+  pie: CanonicalWidgetView,
+  donut: CanonicalWidgetView,
+};
 
 export interface MetricConfigEditorProps {
   config: Record<string, unknown>;
@@ -22,4 +32,7 @@ export interface MetricConfigEditorProps {
 export const metricConfigEditors: Record<
   string,
   ComponentType<MetricConfigEditorProps>
-> = {};
+> = {
+  automation_error_rate: SnapshotPeriodEditor,
+  test_coverage: (props) => <SnapshotPeriodEditor {...props} metric="coverage" />,
+};

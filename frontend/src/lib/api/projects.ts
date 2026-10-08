@@ -8,12 +8,17 @@ import type {
   ProjectStats,
 } from '@/types';
 import type {
+  ErrorRateHistory,
+  ErrorRateContributors,
   ProjectGoogleChatNotificationConfig,
   ReplaceProjectGoogleChatNotificationTestRunsPayload,
   UpsertProjectGoogleChatNotificationPayload,
 } from '@testsaurus/shared';
 
 export const projectsApi = {
+  getErrorRateHistory: (projectId: number, from: string, to: string, signal?: AbortSignal) => api.get<ApiResponse<ErrorRateHistory>>(`/projects/${projectId}/automation-failure-rate/history?${new URLSearchParams({from,to})}`, {signal}),
+  getErrorRateContributors: (projectId: number, snapshotId: number, page = 1, signal?: AbortSignal) => api.get<ApiResponse<ErrorRateContributors>>(`/projects/${projectId}/automation-failure-rate/snapshots/${snapshotId}/contributors?page=${page}&limit=20`, {signal}),
+
   list: () => api.get<ApiResponse<Project[]>>('/projects'),
   get: (id: number) => api.get<ApiResponse<Project>>(`/projects/${id}`),
   create: (data: Partial<Project>) =>

@@ -69,7 +69,7 @@ export class AutomationReportingService {
   async quality(projectId: number): Promise<AutomationFailureRate> {
     const selections = await this.selectionRepo.find({ where: { projectId }, order: { createdAt: 'DESC' } });
     if (!selections.length) return this.empty('not_configured', 0, 'Select automated test runs in Automation Reporting settings.');
-    const latest = await this.snapshotRepo.findOne({ where: { projectId }, order: { calculatedAt: 'DESC' } });
+    const latest = await this.snapshotRepo.findOne({ where: { projectId }, order: { calculatedAt: 'DESC', id: 'DESC' } });
     if (!latest) return this.empty('awaiting_refresh', selections.length, 'The first report will be calculated during the next daily refresh.');
     const settings = await this.settingsRepo.findOne({ where: { projectId } });
     const changedAfterSnapshot = !!settings && settings.updatedAt > latest.calculatedAt;
@@ -77,6 +77,7 @@ export class AutomationReportingService {
     const availability = changedAfterSnapshot || overdue ? 'stale' : latest.contributingRunCount ? 'ready' : 'no_eligible_results';
     return {
       availability,
+      snapshotId: latest.id,
       selectedRunCount: selections.length,
       contributingRunCount: latest.contributingRunCount,
       executedCount: latest.executedCount,
@@ -148,6 +149,6 @@ export class AutomationReportingService {
   }
 
   private empty(availability: 'not_configured' | 'awaiting_refresh', selectedRunCount: number, message: string): AutomationFailureRate {
-    return { availability, selectedRunCount, contributingRunCount: 0, executedCount: 0, failedCount: 0, errorCount: 0, failureRate: null, calculatedAt: null, message };
+    return { availability, snapshotId: null, selectedRunCount, contributingRunCount: 0, executedCount: 0, failedCount: 0, errorCount: 0, failureRate: null, calculatedAt: null, message };
   }
 }

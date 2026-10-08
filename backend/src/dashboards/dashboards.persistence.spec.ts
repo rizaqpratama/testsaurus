@@ -1,3 +1,4 @@
+import { ErrorRateMetric } from './metrics/error-rate.metric';
 import { randomUUID } from 'crypto';
 import { DataSource, EntitySchema } from 'typeorm';
 import { Project } from '../projects/project.entity';
@@ -278,6 +279,49 @@ describe.skipIf(!process.env.DASHBOARD_TEST_POSTGRES)(
           .getRepository(Dashboard)
           .count({ where: { projectId: 1, ownerUserId: 1, kind: 'personal' } }),
       ).toBe(20);
+    });
+    it('adds released starters only for new defaults or an authorized explicit restore', async () => {
+      const registry = new WidgetRegistry(policy);
+      const reader = { history: vi.fn() };
+      new ErrorRateMetric(registry, reader as any).onModuleInit();
+      const metricsService = new DashboardsService(db, policy, registry);
+      const existing = (await metricsService.list(1, owner)).dashboards[0];
+      expect(existing.widgets).toEqual([]);
+      await expect(
+        metricsService.save(
+          1,
+          existing.id,
+          admin,
+          { expectedRevision: existing.revision, name: '', widgets: [] },
+          true,
+        ),
+      ).rejects.toThrow('restricted');
+      const allowed = {
+        ...admin,
+        scopes: new Set([
+          Scope.MANAGE_PROJECT_DASHBOARDS,
+          Scope.READ_TEST_RUNS,
+        ]),
+      };
+      const restored = await metricsService.save(
+        1,
+        existing.id,
+        allowed,
+        { expectedRevision: existing.revision, name: '', widgets: [] },
+        true,
+      );
+      expect(restored.widgets[0].metricKey).toBe('automation_error_rate');
+      const fresh = (await metricsService.list(2, other)).dashboards[0];
+      expect(fresh.widgets[0].metricKey).toBe('automation_error_rate');
+      const copy = await metricsService.create(
+        2,
+        other,
+        'Restricted copy',
+        fresh.id,
+      );
+      expect(copy.widgets).toEqual([]);
+      expect(copy.omittedWidgetCount).toBe(1);
+      expect(reader.history).not.toHaveBeenCalled();
     });
     it('cascades deletion and supports reversible migration', async () => {
       const d = await service.create(2, other, 'Cascade');

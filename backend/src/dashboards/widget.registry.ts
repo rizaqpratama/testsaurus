@@ -1,3 +1,4 @@
+import { randomUUID } from 'crypto';
 import { validateWidgetStructure } from './widget-validation';
 import { BadRequestException, Injectable } from '@nestjs/common';
 import type {
@@ -18,7 +19,7 @@ export interface MetricDefinition {
     projectId: number,
   ): Promise<WidgetData>;
 }
-/** Providers register here as their metric slice ships. The production skeleton has no providers. */
+/** Providers register here as their metric slice ships. Only completed metric slices register providers. */
 @Injectable()
 export class WidgetRegistry {
   private readonly definitions = new Map<string, MetricDefinition>();
@@ -27,6 +28,9 @@ export class WidgetRegistry {
     if (this.definitions.has(def.catalog.metricKey))
       throw new Error('Duplicate dashboard metric');
     this.definitions.set(def.catalog.metricKey, def);
+  }
+  starterWidgets(): DashboardWidget[] {
+    return [...this.definitions.values()].map(def => ({...JSON.parse(JSON.stringify(def.catalog.defaultWidget)), id:randomUUID()}));
   }
   catalog(a: DashboardAccess) {
     return [...this.definitions.values()]

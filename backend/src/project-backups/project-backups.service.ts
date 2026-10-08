@@ -1,3 +1,4 @@
+import { WidgetRegistry } from '../dashboards/widget.registry';
 import { Dashboard } from '../dashboards/dashboard.entity';
 import { DashboardBackup, restoreDashboardBackup } from '../dashboards/dashboard-backup';
 import { BadRequestException, Injectable, Logger, NotFoundException } from '@nestjs/common';
@@ -85,6 +86,7 @@ export class ProjectBackupsService {
     private readonly storage: StorageService,
     private readonly knowledgeService: ProductKnowledgeService,
     private readonly embeddingService: EmbeddingService,
+    private readonly widgetRegistry: WidgetRegistry,
   ) {}
 
   async list(projectId: number): Promise<ProjectBackupRecord[]> {
@@ -366,7 +368,7 @@ export class ProjectBackupsService {
         }
 
         await em.delete(Dashboard, { projectId, kind: 'project_default' });
-        const restoredDashboard = restoreDashboardBackup(bundle.projectDashboard, { folders: folderMap, tags: tagMap, runs: runMap }, warnings);
+        const restoredDashboard = restoreDashboardBackup(bundle.projectDashboard, { folders: folderMap, tags: tagMap, runs: runMap }, warnings, this.widgetRegistry.starterWidgets());
         const restoredDefault = await em.save(Dashboard, em.create(Dashboard, { ...restoredDashboard, projectId, ownerUserId: null, kind: 'project_default', revision: 1 }));
         await em.save(AuditLog, em.create(AuditLog, { entityType: 'ProjectDashboard', entityId: restoredDefault.id, projectId, action: 'created', actorId: actorUserId, actorSub: null, diff: { restoredFromBackup: true } }));
 

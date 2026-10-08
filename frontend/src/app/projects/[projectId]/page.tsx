@@ -1,8 +1,6 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import Link from 'next/link';
-import Button from '@/components/ui/Button';
 import { useParams } from 'next/navigation';
 import type { AutomationFailureRate, Project, ProjectStats } from '@/types';
 import { projectsApi } from '@/lib/api/projects';
@@ -40,5 +38,5 @@ export default function ProjectPage() {
     return <div className="flex justify-center py-16"><Spinner /></div>;
   }
 
-  return <><div className="mx-auto flex max-w-6xl justify-end px-6 pt-4"><Button asChild variant="outline"><Link href={`/projects/${pid}/dashboard`}>Open dashboards</Link></Button></div><ProjectDashboard project={project} stats={stats} failureRate={failureRate} /></>;
+  return <ProjectDashboard project={project} stats={stats} failureRate={failureRate} />;
 }

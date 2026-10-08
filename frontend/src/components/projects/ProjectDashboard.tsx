@@ -126,7 +126,7 @@ export default function ProjectDashboard({ project, stats, failureRate }: Props)
         <Card>
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div>
-              <SectionTitle>Automation Failure Rate</SectionTitle>
+              <SectionTitle>Error Rate</SectionTitle>
               {failureRate.failureRate === null ? (
                 <p className="text-sm text-[var(--muted-foreground)]">{failureRate.message ?? 'No eligible automated execution results yet.'}</p>
               ) : (

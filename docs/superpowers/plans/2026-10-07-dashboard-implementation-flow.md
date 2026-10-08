@@ -1,7 +1,7 @@
 # Issue #109 — Dashboard Implementation Flow
 
-Status: Part 1 implemented on 2026-10-07 after explicit authorization. Parts 2–7 remain planned; implementation stops at each requested boundary.
-Part 1 implementation and verification: [dashboard module](../../backend/modules/dashboards.md).
+Status: Parts 1 and 2 implemented on 2026-10-07 after explicit authorization. Parts 3–7 remain planned; implementation stops at each requested boundary.
+Parts 1–2 implementation and verification: [dashboard module](../../backend/modules/dashboards.md).
 Working branch: `issue/109-testsaurus-dashboard`.
 
 References: [product plan](2026-10-07-customizable-project-dashboard.md), [architecture](../specs/2026-10-07-dashboard-architecture.md), [metric addition tasks](2026-10-07-key-metric-widget-additions.md).
@@ -57,7 +57,7 @@ Use metric tasks **E1 → E2 → E3** from the metric addition plan.
 - Add snapshot identity, latest-in-period/history readers and saved-contributor drill-down.
 - Keep the existing daily calculation, selected runs, denominator, IQR filtering, lookback/cap, scheduler and retention unchanged.
 - Register `automation_error_rate`; add number/line/bar/table views and compatible generic renderers as needed.
-- Add period controls, latest-in-period number display, timestamp, null/gap/retention states and exact snapshot contributors.
+- Add period controls, latest-overall number display independent of the selected period, timestamp, null/gap/retention states and exact snapshot contributors.
 - Exercise real add/hide/remove/copy/rename/view-switch/save/reload through the skeleton with this provider.
 
 Checks: unchanged-calculation regression tests, saved-value consistency, period boundaries/null latest result, chart gaps, contributor reconciliation and permissions.
@@ -65,6 +65,8 @@ Checks: unchanged-calculation regression tests, saved-value consistency, period 
 Completion gate: one complete real metric works end to end, including widget lifecycle and persisted view/config choices. No raw execution-period fallback.
 
 ## Part 3 — Test Coverage widget and daily source
+
+Implementation status: completed on the issue branch. The production module, snapshot migration, scheduled capture, snapshot-only reader, widget views, and focused persistence/UI tests are in place. The new default widget appears when an administrator explicitly resets a project default or adds it from the catalog; existing saved defaults are preserved.
 
 Use metric tasks **C1 → C2 → C3 → C4**.
 

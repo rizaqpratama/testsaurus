@@ -1,6 +1,15 @@
 'use client';
-import { useCallback, useEffect, useRef, useState } from 'react';
-import Link from 'next/link';
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useId,
+  useRef,
+  useState,
+} from 'react';
+import { projectsApi } from '@/lib/api/projects';
+import DashboardSidebarControls from './DashboardSidebarControls';
+import { usePublishDashboardSidebar } from './DashboardSidebarProvider';
 import type {
   DashboardList,
   DashboardWidget,
@@ -16,19 +25,14 @@ import { Field, FieldGroup, FieldLabel } from '@/components/ui/Field';
 import EmptyState from '@/components/ui/EmptyState';
 import Spinner from '@/components/ui/Spinner';
 import Modal from '@/components/ui/Modal';
-import {
-  Select,
-  SelectContent,
-  SelectGroup,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/Select';
 import WidgetGrid from './WidgetGrid';
 const message = (e: unknown) =>
   e instanceof Error ? e.message : 'Unable to complete dashboard action.';
 function DashboardSession({ projectId }: { projectId: number }) {
   const userId = useAppStore((s) => s.currentUser?.id);
+  const publishSidebar = usePublishDashboardSidebar();
+  const sidebarOwner = useId();
+  const [projectName, setProjectName] = useState<string | null>(null);
   const [list, setList] = useState<DashboardList | null>(null);
   const [selected, setSelected] = useState<number | null>(null);
   const [catalog, setCatalog] = useState<WidgetCatalogEntry[]>([]);
@@ -44,6 +48,7 @@ function DashboardSession({ projectId }: { projectId: number }) {
   const [newName, setNewName] = useState('');
   const [confirm, setConfirm] = useState<'delete' | 'reset' | null>(null);
   const [pendingSwitch, setPendingSwitch] = useState<number | null>(null);
+  const [newWidgetId, setNewWidgetId] = useState<string | null>(null);
   const alive = useRef(true);
   const current = list?.dashboards.find((d) => d.id === selected) ?? null;
   const shown = draft ?? current;
@@ -62,6 +67,15 @@ function DashboardSession({ projectId }: { projectId: number }) {
     setDraft(null);
     setError('');
     setCatalog([]);
+    projectsApi
+      .list()
+      .then((r) => {
+        if (active)
+          setProjectName(r.data.find((p) => p.id === projectId)?.name ?? null);
+      })
+      .catch(() => {
+        if (active) setProjectName(null);
+      });
     dashboardsApi
       .list(projectId, controller.signal)
       .then((r) => {
@@ -211,11 +225,58 @@ function DashboardSession({ projectId }: { projectId: number }) {
         0,
         ...draft.widgets.map((x) => x.layouts[bp].y + x.layouts[bp].h),
       );
+    const id = crypto.randomUUID();
     setDraft({
       ...draft,
-      widgets: [...draft.widgets, { ...w, id: crypto.randomUUID() }],
+      widgets: [...draft.widgets, { ...w, id }],
     });
+    setNewWidgetId(id);
   };
+  const sidebarControls = list
+    ? {
+        list,
+        selected,
+        current,
+        busy,
+        editing: !!draft,
+        onSelect: (id: number) => {
+          if (id === selected) return;
+          if (dirty) setPendingSwitch(id);
+          else void action(() => switchTo(id));
+        },
+        onNew: () => {
+          setNewName('');
+          setCreateMode('empty');
+        },
+        onCopy: () => {
+          setNewName(`${current?.name ?? ''} copy`.slice(0, 80));
+          setCreateMode('copy');
+        },
+        onEdit: () => {
+          if (current?.capabilities.canEdit) setDraft(structuredClone(current));
+        },
+        onDelete: () => setConfirm('delete'),
+      }
+    : null;
+  useLayoutEffect(() => {
+    publishSidebar(
+      sidebarOwner,
+      sidebarControls
+        ? {
+            projectId,
+            userId,
+            expanded: <DashboardSidebarControls {...sidebarControls} />,
+            collapsed: (
+              <DashboardSidebarControls {...sidebarControls} compact />
+            ),
+          }
+        : null,
+    );
+  });
+  useEffect(
+    () => () => publishSidebar(sidebarOwner, null),
+    [publishSidebar, sidebarOwner],
+  );
   if (!list)
     return (
       <div className="mx-auto flex max-w-6xl flex-col gap-4 p-6">
@@ -236,17 +297,20 @@ function DashboardSession({ projectId }: { projectId: number }) {
       className="mx-auto flex max-w-6xl flex-col gap-6 p-6 text-[var(--foreground)]"
       aria-busy={busy}
     >
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-normal">Project dashboards</h1>
+      <header className="flex flex-col gap-1">
+        <h1 className="text-2xl font-normal">
+          {projectName ? `${projectName} Dashboards` : 'Dashboards'}
+        </h1>
+        {shown && (
           <p className="text-sm text-[var(--muted-foreground)]">
-            Choose the project default or one of your private dashboards.
+            {shown.name} ·{' '}
+            {shown.kind === 'personal'
+              ? 'Private dashboard'
+              : 'Shared project default'}
+            {draft ? ' · Editing' : ''}
           </p>
-        </div>
-        <Button asChild variant="outline">
-          <Link href={`/projects/${projectId}`}>Project overview</Link>
-        </Button>
-      </div>
+        )}
+      </header>
       {error && !createMode && !confirm && pendingSwitch === null && (
         <p
           role="alert"
@@ -260,81 +324,6 @@ function DashboardSession({ projectId }: { projectId: number }) {
           {notice}
         </p>
       )}
-      <div className="flex flex-wrap items-end gap-3">
-        <Field className="min-w-64 flex-1">
-          <FieldLabel htmlFor="dashboard-select">Dashboard</FieldLabel>
-          <Select
-            value={String(selected)}
-            disabled={busy}
-            onValueChange={(v) => {
-              const id = Number(v);
-              if (dirty) setPendingSwitch(id);
-              else void action(() => switchTo(id));
-            }}
-          >
-            <SelectTrigger id="dashboard-select">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectGroup>
-                {list.dashboards.map((d) => (
-                  <SelectItem key={d.id} value={String(d.id)}>
-                    {d.name} · {d.kind === 'personal' ? 'Private' : 'Shared'}
-                  </SelectItem>
-                ))}
-              </SelectGroup>
-            </SelectContent>
-          </Select>
-        </Field>
-        <Button
-          disabled={
-            busy ||
-            !!draft ||
-            list.dashboards.filter((d) => d.kind === 'personal').length >= 20
-          }
-          onClick={() => {
-            setNewName('');
-            setCreateMode('empty');
-          }}
-        >
-          New dashboard
-        </Button>
-        <Button
-          variant="outline"
-          disabled={
-            busy ||
-            !!draft ||
-            !current?.capabilities.canCopy ||
-            list.dashboards.filter((d) => d.kind === 'personal').length >= 20
-          }
-          onClick={() => {
-            setNewName(`${current?.name ?? ''} copy`.slice(0, 80));
-            setCreateMode('copy');
-          }}
-        >
-          Copy dashboard
-        </Button>
-        {!draft && current?.capabilities.canEdit && (
-          <Button
-            variant="outline"
-            disabled={busy}
-            onClick={() => setDraft(structuredClone(current))}
-          >
-            {current.kind === 'project_default'
-              ? 'Edit shared default'
-              : 'Edit dashboard'}
-          </Button>
-        )}
-        {!draft && current?.capabilities.canDelete && (
-          <Button
-            variant="destructive"
-            disabled={busy}
-            onClick={() => setConfirm('delete')}
-          >
-            Delete dashboard
-          </Button>
-        )}
-      </div>
       {shown?.schemaVersion !== 1 && (
         <p role="status">
           This dashboard uses an unsupported version. Its configuration is
@@ -421,8 +410,8 @@ function DashboardSession({ projectId }: { projectId: number }) {
             </div>
           ) : (
             <p className="text-sm text-[var(--muted-foreground)]">
-              No widgets are available yet. You can save an empty dashboard and
-              add widgets when they become available.
+              No widgets are available with your current project permissions.
+              You can still save an empty dashboard.
             </p>
           )}
         </div>
@@ -436,13 +425,14 @@ function DashboardSession({ projectId }: { projectId: number }) {
             catalog={catalog}
             results={results}
             loading={loadingData}
+            newWidgetId={newWidgetId}
             onChange={(widgets) => draft && setDraft({ ...draft, widgets })}
             onRetry={() => setRetry((x) => x + 1)}
           />
         ) : (
           <EmptyState
             title="This dashboard is empty"
-            description="Widgets will be available as the dashboard metrics are released. Your existing metrics remain in Project overview."
+            description="Edit your dashboard to add available widgets. Existing metrics also remain in Project overview."
           />
         ))}
       <Modal
@@ -522,7 +512,7 @@ function DashboardSession({ projectId }: { projectId: number }) {
           {confirm === 'delete'
             ? 'This deletes your personal dashboard and returns to Project Default.'
             : current?.kind === 'project_default'
-              ? 'This replaces the shared default with the current starter layout, which is empty. Personal dashboards stay independent.'
+              ? 'This replaces the shared default with the current starter widgets. Personal dashboards stay independent.'
               : 'This replaces your saved dashboard and draft with a copy of the current project default.'}
         </p>
         <div className="flex justify-end gap-2">
