@@ -3,7 +3,7 @@
 import { describe, expect, it, vi, afterEach } from 'vitest';
 import { render, screen, fireEvent, cleanup, waitFor } from '@testing-library/react';
 import ExecutionLayoutEditor from './ExecutionLayoutEditor';
-import type { TestCase } from '@/types';
+import type { JobPlanEnvEntry, TestCase } from '@/types';
 import { buildDefaultExecutionLayout } from '@/types';
 
 const testCases: TestCase[] = [
@@ -318,7 +318,7 @@ describe('ExecutionLayoutEditor', () => {
 
     expect(onChange).toHaveBeenCalled();
     const nextLayout = onChange.mock.calls.at(-1)?.[0];
-    expect(nextLayout.jobs[0].env.find((entry) => entry.key === 'NV_QA_TEST_DATA')?.value).toBe('demo');
+    expect(nextLayout.jobs[0].env.find((entry: JobPlanEnvEntry) => entry.key === 'NV_QA_TEST_DATA')?.value).toBe('demo');
   });
 
   it('only switches manual entry for the job that requested it', async () => {
