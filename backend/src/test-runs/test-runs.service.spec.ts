@@ -60,7 +60,7 @@ const triggeredRun = (overrides: Partial<TestRun> = {}): TestRun =>
   });
 
 const mockItem = (overrides: Partial<TestRunItem> = {}): TestRunItem =>
-  ({ id: 1, testRunId: 1, testRunExecutionId: 100, testCaseId: 5, parentOutlineId: null, outlineIdx: null, tcRefId: 'REF-5', executionStatus: 'not_executed', assignedTo: null, notes: null, stepStatuses: null, jiraTicketId: null, jiraCommentId: null, jiraPostedAt: null, artifacts: [], createdAt: FIXED_DATE, updatedAt: FIXED_DATE, ...overrides } as TestRunItem);
+  ({ id: 1, testRunId: 1, testRunExecutionId: 100, testCaseId: 5, parentOutlineId: null, outlineIdx: null, tcRefId: 'REF-5', executionStatus: 'not_executed', assignedTo: null, notes: null, stepStatuses: null, snapshotBackground: null, jiraTicketId: null, jiraCommentId: null, jiraPostedAt: null, artifacts: [], createdAt: FIXED_DATE, updatedAt: FIXED_DATE, ...overrides } as TestRunItem);
 
 const mockExecutionLayout = (
   assignments: Array<{ testCaseId: number; rowIndexes?: number[] }> = [{ testCaseId: 5 }],
@@ -365,14 +365,21 @@ describe('TestRunsService', () => {
     });
 
     it('throws NotFoundException when any testCaseId is invalid', async () => {
-      testCaseRepo.findByIds.mockResolvedValue([{ id: 1 }]);
+      testCaseRepo.find.mockResolvedValue([{ id: 1 }]);
 
       await expect(service.create(10, { name: 'Run', testCaseIds: [1, 999] } as any, { id: null, sub: null })).rejects.toThrow(NotFoundException);
     });
 
     it('creates run with items in not_executed status', async () => {
-      testCaseRepo.findByIds.mockResolvedValue([
-        { id: 1, title: 'TC 1', content: 'Feature: A', tags: [], folderId: 10 },
+      testCaseRepo.find.mockResolvedValue([
+        {
+          id: 1,
+          title: 'TC 1',
+          content: 'Feature: A',
+          tags: [],
+          folderId: 10,
+          folder: { background: null, parent: { background: 'Background:\n  Given execution background', parent: null } },
+        },
         { id: 2, title: 'TC 2', content: 'Feature: B', tags: [], folderId: 10 },
       ]);
       runRepo.save.mockImplementation((r) => Promise.resolve({ ...r, id: 1 }));
@@ -385,11 +392,17 @@ describe('TestRunsService', () => {
       const result = await service.create(10, { name: 'Run', testCaseIds: [1, 2] } as any, { id: null, sub: null });
 
       expect(snapshotRepo.save).toHaveBeenCalled();
+      expect(snapshotRepo.save).toHaveBeenCalledWith(expect.arrayContaining([
+        expect.objectContaining({ snapshotBackground: 'Background:\n  Given execution background' }),
+      ]));
+      expect(itemRepo.save.mock.calls.flatMap(([value]) => Array.isArray(value) ? value : [value])).toEqual(expect.arrayContaining([
+        expect.objectContaining({ snapshotBackground: 'Background:\n  Given execution background' }),
+      ]));
       expect(result.items).toBeDefined();
     });
 
     it('requires execution layout for automated runs', async () => {
-      testCaseRepo.findByIds.mockResolvedValue([{ id: 1, title: 'TC 1', content: 'Feature: A', tags: [], folderId: 10 }]);
+      testCaseRepo.find.mockResolvedValue([{ id: 1, title: 'TC 1', content: 'Feature: A', tags: [], folderId: 10 }]);
 
       await expect(service.create(10, {
         name: 'Automated run',
@@ -399,7 +412,7 @@ describe('TestRunsService', () => {
     });
 
     it('creates only the selected Scenario Outline children', async () => {
-      testCaseRepo.findByIds.mockResolvedValue([{
+      testCaseRepo.find.mockResolvedValue([{
         id: 1,
         refId: 'POC-16',
         title: 'Login by role',
@@ -442,7 +455,7 @@ describe('TestRunsService', () => {
     });
 
     it('rejects an unavailable Scenario Outline row during creation', async () => {
-      testCaseRepo.findByIds.mockResolvedValue([{
+      testCaseRepo.find.mockResolvedValue([{
         id: 1,
         refId: 'POC-16',
         title: 'Login by role',
@@ -2166,7 +2179,13 @@ describe('TestRunsService', () => {
       ingestRepo.findOne.mockResolvedValue(null);
       itemRepo.save.mockImplementation(async (items) => items);
       itemRepo.find.mockResolvedValue([
-        mockItem({ id: 10, testCaseId: 5, snapshotTitle: 'Login works', executionStatus: 'passed' } as any),
+        mockItem({
+          id: 10,
+          testCaseId: 5,
+          snapshotTitle: 'Login works',
+          executionStatus: 'passed',
+          snapshotStepsList: [{ index: 0, text: 'Given I log in' }],
+        } as any),
       ]);
       ingestRepo.save.mockResolvedValue({ id: 1 });
       artifactRepo.save.mockImplementation(async (artifact) => artifact);
@@ -2186,6 +2205,7 @@ describe('TestRunsService', () => {
         steps: [
           {
             name: 'Given I log in',
+            status: 'passed',
             attachments: [
               { name: 'Screenshot', source: 'attachment.png', type: 'image/png' },
             ],
@@ -2215,10 +2235,74 @@ describe('TestRunsService', () => {
         testRunItemId: 10,
         originalName: 'Screenshot',
         mimeType: 'image/png',
-        stepIndex: null,
+        stepIndex: 0,
+        stepKey: 'given i log in#0',
       }));
+      const savedItems = itemRepo.save.mock.calls.flatMap(([items]) => Array.isArray(items) ? items : [items]);
+      expect(JSON.parse(savedItems.find((item: any) => item.id === 10)?.stepStatuses ?? '[]')).toEqual([
+        expect.objectContaining({ index: 0, status: 'passed', stepKey: 'given i log in#0' }),
+      ]);
       expect(publishGithubCheckSpy).toHaveBeenCalled();
       expect(result.status).toBe('completed');
+    });
+
+    it('routes parent-tagged outline attachments to the uniquely matched child item', async () => {
+      const child0 = mockItem({
+        id: 11,
+        parentOutlineId: 10,
+        outlineIdx: 0,
+        tcRefId: 'TC-1642#0',
+        snapshotTitle: 'Case Number text 1',
+        snapshotStepsList: [{ index: 0, text: 'Given I verify the field' }],
+      });
+      const child1 = mockItem({
+        id: 12,
+        parentOutlineId: 10,
+        outlineIdx: 1,
+        tcRefId: 'TC-1642#1',
+        snapshotTitle: 'Case Number numeric 10',
+        snapshotStepsList: [{ index: 0, text: 'Given I verify the field' }],
+      });
+      const zip = new JSZip();
+      zip.file('reports/junit.xml', `<?xml version="1.0" encoding="UTF-8"?>
+<testsuites><testsuite name="suite">
+  <testcase name="test_field_types[Case Number-text-1]" tcRefId="TC-1642#0" />
+  <testcase name="test_field_types[Case Number-numeric-10]" tcRefId="TC-1642#1" />
+</testsuite></testsuites>`);
+      zip.file('allure/results/attachment.png', Buffer.from('png-bytes'));
+      zip.file('allure/results/outline-result.json', JSON.stringify({
+        name: 'Verify field types',
+        labels: [{ name: 'tag', value: 'TC-1642' }],
+        parameters: [
+          { name: 'Field', value: 'Case Number' },
+          { name: 'Type', value: 'numeric' },
+          { name: 'Expected', value: '10' },
+        ],
+        steps: [{
+          name: 'Given I verify the field',
+          status: 'passed',
+          attachments: [{ name: 'Screenshot', source: 'attachment.png', type: 'image/png' }],
+        }],
+      }));
+      const parsed = await (service as any).parseReportsZip(await zip.generateAsync({ type: 'nodebuffer' }));
+      artifactRepo.findOne.mockResolvedValue(null);
+      artifactRepo.save.mockImplementation(async (artifact) => artifact);
+      storage.upload.mockResolvedValue(undefined);
+
+      await (service as any).attachAllureArtifactsToRun(
+        mockRun({ id: 1, items: [child0, child1] }),
+        parsed.allureTasks,
+        parsed.zipByBasename,
+        'outline-attachment-test',
+      );
+
+      expect(parsed.allureTasks[0].outlineParameters).toEqual(['Case Number', 'numeric', '10']);
+      expect(artifactRepo.save).toHaveBeenCalledWith(expect.objectContaining({
+        testRunItemId: child1.id,
+        stepIndex: 0,
+        stepKey: 'given i verify the field#0',
+      }));
+      expect(artifactRepo.save).not.toHaveBeenCalledWith(expect.objectContaining({ testRunItemId: child0.id }));
     });
 
     it('retries GitHub QA artifact ingest with the same idempotency key after a mid-attachment failure', async () => {
@@ -2242,7 +2326,13 @@ describe('TestRunsService', () => {
       ingestRepo.findOne.mockResolvedValue(null);
       itemRepo.save.mockImplementation(async (items) => items);
       itemRepo.find.mockResolvedValue([
-        mockItem({ id: 10, testCaseId: 5, snapshotTitle: 'Login works', executionStatus: 'passed' } as any),
+        mockItem({
+          id: 10,
+          testCaseId: 5,
+          snapshotTitle: 'Login works',
+          executionStatus: 'passed',
+          snapshotStepsList: [{ index: 0, text: 'Given I log in' }],
+        } as any),
       ]);
       vi.spyOn(service as any, 'publishGithubCheck').mockResolvedValue(undefined);
 
@@ -2257,6 +2347,7 @@ describe('TestRunsService', () => {
       zip.file('allure/results/second.png', Buffer.from('second-image'));
       zip.file('allure/results/test-result.json', JSON.stringify({
         name: 'Login works',
+        steps: [{ name: 'Given I log in', status: 'passed' }],
         attachments: [
           { name: 'First screenshot', source: 'first.png', type: 'image/png' },
           { name: 'Second screenshot', source: 'second.png', type: 'image/png' },
@@ -2305,6 +2396,11 @@ describe('TestRunsService', () => {
       expect(artifactRepo.save.mock.calls.filter(([artifact]) => artifact.originalName === 'Second screenshot')).toHaveLength(2);
       expect(storage.upload.mock.calls.filter(([, key]) => String(key).includes('first.png'))).toHaveLength(1);
       expect(storage.upload.mock.calls.filter(([, key]) => String(key).includes('second.png'))).toHaveLength(2);
+      const lastSavedItems = itemRepo.save.mock.calls.flatMap(([items]) => Array.isArray(items) ? items : [items]);
+      const lastSavedItem = [...lastSavedItems].reverse().find((item: any) => item.id === 10);
+      expect(JSON.parse(lastSavedItem?.stepStatuses ?? '[]')).toEqual([
+        expect.objectContaining({ status: 'passed', stepKey: 'given i log in#0' }),
+      ]);
       expect(result.id).toBe(1);
     });
 
@@ -2360,6 +2456,143 @@ describe('TestRunsService', () => {
       vi.spyOn(service as any, 'publishGithubCheck').mockResolvedValue(undefined);
       return run;
     };
+
+    it('maps exact duplicate/background step names by occurrence and leaves ambiguous or unknown evidence unreported', () => {
+      const item = mockItem({
+        snapshotStepsList: [
+          { index: 0, text: 'When I click save' },
+          { index: 1, text: 'When I click save' },
+          { index: 2, text: 'Then I finish' },
+          { index: 3, text: 'Then I wait' },
+        ],
+        snapshotBackground: 'Background:\n  Given I prepare',
+        testCase: {
+          folder: { background: 'Background:\n  Given I prepare changed after execution', parent: null },
+        } as any,
+      } as any);
+      const evidence = [
+        { name: 'Given I prepare', status: 'passed', path: ['Given I prepare'] },
+        { name: 'When I click save', status: 'passed', path: ['When I click save'] },
+        { name: 'When I click save', status: 'failed', path: ['When I click save'] },
+        { name: 'Then I finish', status: 'broken', path: ['Then I finish'] },
+        { name: 'Then I wait', status: 'unknown', path: ['Then I wait'] },
+        { name: 'unmapped embedded detail', status: 'passed', path: ['When I call embedded case', 'unmapped embedded detail'] },
+      ];
+
+      const mapped = (service as any).mapAllureStepEvidence(item, evidence);
+
+      expect(mapped.statuses.map((step: any) => [step.index, step.status])).toEqual([
+        [0, 'passed'],
+        [1, 'passed'],
+        [2, 'failed'],
+        [3, 'failed'],
+        [4, 'error'],
+      ]);
+      expect(mapped.statuses[0].stepKey).toBe('given i prepare#0');
+      expect(mapped.statuses[0].index).toBe(0); // background identity
+      expect(mapped.statuses[1].stepKey).toBe('when i click save#0');
+      expect(mapped.statuses[2].stepKey).toBe('when i click save#1');
+      expect(mapped.statuses[3].allureStatus).toBe('broken');
+      expect(mapped.statuses[4].allureStatus).toBe('unknown');
+      expect(mapped.unmatched.map((step: any) => step.name)).toEqual(['unmapped embedded detail']);
+    });
+
+    it('maps legacy raw-content snapshots when the parsed step list is absent', () => {
+      const item = mockItem({
+        snapshotSteps: { rawContent: 'Scenario: Legacy snapshot\n  Given the saved step' },
+        snapshotStepsList: null,
+        snapshotBackground: 'Background:\n  Given frozen background',
+        testCase: {
+          content: 'Scenario: edited current case\n  Given a different step',
+          folder: { background: 'Background:\n  Given changed background', parent: null },
+        } as any,
+      } as any);
+
+      const mapped = (service as any).mapAllureStepEvidence(item, [
+        { name: 'Given frozen background', status: 'passed', path: ['Given frozen background'] },
+        { name: 'Given the saved step', status: 'failed', path: ['Given the saved step'] },
+      ]);
+
+      expect(mapped.statuses.map((step: any) => [step.index, step.status])).toEqual([
+        [0, 'passed'],
+        [1, 'failed'],
+      ]);
+      expect(mapped.unmatched).toEqual([]);
+    });
+
+    it('maps nested Allure evidence onto the displayed steps of an embedded scenario', () => {
+      const item = mockItem({
+        snapshotStepsList: [{ index: 0, text: 'When call("Save form")' }],
+      } as any);
+      const mapped = (service as any).mapAllureStepEvidence(
+        item,
+        [{ name: 'Given I submit the form', status: 'passed', path: ['When call("Save form")', 'Given I submit the form'] }],
+        new Map([['save form', ['Given I submit the form']]]),
+      );
+
+      expect(mapped.statuses).toEqual([
+        expect.objectContaining({ index: 0, status: 'passed', stepKey: 'given i submit the form#0' }),
+      ]);
+      expect(mapped.unmatched).toEqual([]);
+    });
+
+    it('reads a unique test-case reference tag from an Allure result without treating ordinary tags as identity', () => {
+      expect((service as any).extractAllureIdentity({
+        labels: [
+          { name: 'tag', value: 'TC-31201' },
+          { name: 'tag', value: 'web' },
+          { name: 'tag', value: 'previous_cases' },
+        ],
+      })).toEqual({ tcRefId: 'TC-31201', testCaseId: undefined });
+      expect((service as any).extractAllureIdentity({
+        labels: [{ name: 'tag', value: 'P0' }, { name: 'tag', value: 'web' }],
+      })).toEqual({ tcRefId: undefined, testCaseId: undefined });
+    });
+
+    it('associates parent Allure outline results by unique reported parameter values, not result order', () => {
+      const junit = [
+        { tcRefId: '@TC-1642#0', title: 'test_verify_field_types_have_correct_operators[Case Number-numeric-2]', status: 'passed' },
+        { tcRefId: '@TC-1642#1', title: 'test_verify_field_types_have_correct_operators[Subject-text-4]', status: 'passed' },
+      ];
+      const allure = [
+        { tcRefId: 'TC-1642', title: 'Verify field types have correct operators', outlineParameters: ['Subject', 'text', '4'], allureSteps: [{ name: 'step subject', status: 'passed', path: ['step subject'] }] },
+        { tcRefId: 'TC-1642', title: 'Verify field types have correct operators', outlineParameters: ['Case Number', 'numeric', '2'], allureSteps: [{ name: 'step case number', status: 'failed', path: ['step case number'] }] },
+      ];
+
+      expect((service as any).mergeAllureStepEvidence(junit, allure).map((row: any) => row.allureSteps?.[0]?.name)).toEqual([
+        'step case number',
+        'step subject',
+      ]);
+    });
+
+    it('leaves outline evidence unmatched when parameter values do not uniquely identify a JUnit child', () => {
+      const junit = [
+        { tcRefId: '@TC-1642#0', title: 'test_verify_field_types_have_correct_operators[Subject-text-4]', status: 'passed' },
+        { tcRefId: '@TC-1642#1', title: 'test_verify_field_types_have_correct_operators[Subject-text-4]', status: 'passed' },
+      ];
+      const allure = [{
+        tcRefId: 'TC-1642',
+        title: 'Verify field types have correct operators',
+        outlineParameters: ['Subject', 'text', '4'],
+        allureSteps: [{ name: 'step subject', status: 'passed', path: ['step subject'] }],
+      }];
+
+      expect((service as any).mergeAllureStepEvidence(junit, allure).every((row: any) => !row.allureSteps)).toBe(true);
+    });
+
+    it('does not match outline parameter values by substring', () => {
+      const junit = [
+        { tcRefId: '@TC-1642#0', title: 'test_verify_field_types[Case-10]', status: 'passed' },
+      ];
+      const allure = [{
+        tcRefId: 'TC-1642',
+        title: 'Verify field types',
+        outlineParameters: ['1'],
+        allureSteps: [{ name: 'must remain unmatched', status: 'passed', path: ['must remain unmatched'] }],
+      }];
+
+      expect((service as any).mergeAllureStepEvidence(junit, allure)[0].allureSteps).toBeUndefined();
+    });
 
     it('parses JUnit tcRefId from the testcase attribute', () => {
       const results = (service as any).parseJunitXml(Buffer.from(`<?xml version="1.0" encoding="UTF-8"?>
@@ -2615,8 +2848,20 @@ describe('TestRunsService', () => {
       zip.file('allure/results/test-result.json', JSON.stringify({
         name: 'feed banana',
         labels: [{ name: 'tcRefId', value: '@POC-3#0' }],
-        attachments: [{ name: 'Screenshot', source: 'attachment.png', type: 'image/png' }],
+        steps: [
+          {
+            name: 'Given I feed apple',
+            status: 'failed',
+            statusDetails: { message: 'expected apple' },
+            attachments: [{ name: 'Screenshot', source: 'attachment.png', type: 'image/png' }],
+          },
+          { name: 'Then apple is visible', status: 'skipped' },
+        ],
       }));
+      child0.snapshotStepsList = [
+        { index: 0, text: 'Given I feed apple' },
+        { index: 1, text: 'Then apple is visible' },
+      ];
       artifactRepo.findOne.mockResolvedValue(null);
       artifactRepo.save.mockImplementation(async (artifact) => artifact);
       storage.upload.mockResolvedValue(undefined);
@@ -2632,9 +2877,15 @@ describe('TestRunsService', () => {
 
       expect(child0.executionStatus).toBe('passed');
       expect(child1.executionStatus).toBe('skipped');
+      expect(JSON.parse(child0.stepStatuses ?? '[]')).toEqual([
+        expect.objectContaining({ index: 0, status: 'failed', message: 'expected apple' }),
+        expect.objectContaining({ index: 1, status: 'skipped' }),
+      ]);
       expect(artifactRepo.save).toHaveBeenCalledWith(expect.objectContaining({
         testRunItemId: 11,
         originalName: 'Screenshot',
+        stepIndex: 0,
+        stepKey: 'given i feed apple#0',
       }));
     });
 

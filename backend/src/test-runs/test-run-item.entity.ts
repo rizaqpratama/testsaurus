@@ -89,6 +89,9 @@ export class TestRunItem {
   @Column({ type: 'jsonb', nullable: true })
   snapshotStepsList: SnapshotStep[] | null;
 
+  @Column({ type: 'text', nullable: true })
+  snapshotBackground: string | null;
+
   @Column({ type: 'jsonb', nullable: true })
   snapshotTags: unknown;
 

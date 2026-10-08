@@ -45,6 +45,9 @@ export class TestRunSnapshot {
   @Column({ type: 'jsonb', nullable: true })
   snapshotSteps: unknown;
 
+  @Column({ type: 'text', nullable: true })
+  snapshotBackground: string | null;
+
   @Column({ type: 'jsonb', nullable: true })
   snapshotTags: unknown;
 

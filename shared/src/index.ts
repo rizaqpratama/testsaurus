@@ -283,7 +283,17 @@ export const TEST_RUN_STATUSES = [
 export type TestRunStatus = (typeof TEST_RUN_STATUSES)[number];
 export type TestRunExecutionMode = 'manual' | 'automated';
 export type ExecutionStatus = 'not_executed' | 'in_progress' | 'completed' | 'passed' | 'failed' | 'skipped' | 'error' | 'other';
-export type StepExecutionStatus = 'not_executed' | 'passed' | 'failed' | 'skipped';
+export type StepExecutionStatus = 'not_executed' | 'passed' | 'failed' | 'skipped' | 'error';
+
+/** Canonical name normalization used to associate reported evidence with a step. */
+export function normalizeStepEvidenceName(name: string): string {
+  return name.trim().replace(/\s+/g, ' ').toLocaleLowerCase();
+}
+
+/** Stable occurrence key shared by ZIP ingestion and the execution UI. */
+export function buildStepEvidenceKey(name: string, occurrence: number): string {
+  return `${normalizeStepEvidenceName(name)}#${occurrence}`;
+}
 
 export interface SnapshotStep {
   index: number;
@@ -295,6 +305,12 @@ export interface SnapshotStep {
 export interface StepStatus {
   index: number;
   status: StepExecutionStatus;
+  stepKey?: string;
+  stepName?: string;
+  message?: string;
+  trace?: string;
+  allureStatus?: string;
+  stepIdentityCount?: number;
 }
 
 export interface TestRunArtifact {
@@ -305,6 +321,8 @@ export interface TestRunArtifact {
   mimeType: string;
   size: number;
   stepIndex: number | null;
+  stepKey?: string | null;
+  stepIdentityCount?: number | null;
   createdAt: string | Date;
 }
 
@@ -396,12 +414,15 @@ export interface TestRunItem {
   snapshotTitle?: string | null;
   snapshotSteps?: unknown;
   snapshotStepsList?: SnapshotStep[] | null;
+  snapshotBackground?: string | null;
   snapshotTags?: unknown;
   snapshotFolderId?: number | null;
   executionStatus: ExecutionStatus;
   assignedTo: string | null;
   notes: string | null;
   stepStatuses: string | null;
+  errorLog?: string | null;
+  errorStack?: string | null;
   jiraTicketId: string | null;
   jiraCommentId: string | null;
   jiraPostedAt: string | null;
