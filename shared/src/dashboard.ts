@@ -38,7 +38,8 @@ export type WidgetData =
       report: import('./index').AutomationFailureRate;
       history?: import('./error-rate').ErrorRateHistory;
     }
-  | { kind: 'test_coverage'; history: import('./test-coverage').TestCoverageHistory };
+  | { kind: 'test_coverage'; history: import('./test-coverage').TestCoverageHistory }
+  | { kind: 'test_case_health'; summary: import('./test-case-health').TestCaseHealthSummary };
 export type WidgetResult =
   | { status: 'ready'; data: WidgetData; fetchedAt: string }
   | {

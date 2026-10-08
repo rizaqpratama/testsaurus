@@ -1,6 +1,6 @@
 # Issue #109 — Dashboard Implementation Flow
 
-Status: Parts 1 and 2 implemented on 2026-10-07 after explicit authorization. Parts 3–7 remain planned; implementation stops at each requested boundary.
+Status: Parts 1–4 are implemented and committed on the issue branch. Parts 5–7 remain planned; implementation stops at each requested boundary.
 Parts 1–2 implementation and verification: [dashboard module](../../backend/modules/dashboards.md).
 Working branch: `issue/109-testsaurus-dashboard`.
 
@@ -83,6 +83,8 @@ Checks: confirmed formula/category populations, empty population, outline record
 Completion gate: daily project coverage is captured independently of dashboard traffic, and all widget values/history come from its table. New installation has clearly labeled unavailable history until genuine captures exist.
 
 ## Part 4 — Test Case Health States widget
+
+Implementation status: current active, non-embedded auto cases are expanded into executable scenarios; completed automated build outcomes are classified with configurable latest-N/recency rules. The widget includes bar/pie/donut/table summaries and a searchable, paginated state drill-down with exact build links. The reader uses a repeatable-read evaluation, current row-content matching for outlines, and separate counts for excluded outcomes. It distinguishes never-run, no-recent, only-excluded, and missing-identity Unknown reasons where retained history allows.
 
 Use metric tasks **H1 → H2 → H3 → H4**.
 

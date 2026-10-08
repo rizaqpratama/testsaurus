@@ -3,6 +3,7 @@ import type { WidgetViewProps } from '../view-registry';
 import { NumberValue, NumericSeries, DataTable } from './NumericViews';
 import ErrorRateView from '../metrics/ErrorRateView';
 import CoverageView from '../metrics/CoverageView';
+import HealthView from '../metrics/HealthView';
 /** Canonical result adapters keep view choice separate from the metric's query and definition. */
 export default function CanonicalWidgetView({
   widget,
@@ -19,6 +20,8 @@ export default function CanonicalWidgetView({
     );
   if (data.kind === 'test_coverage')
     return <CoverageView projectId={projectId} history={data.history} widget={widget} />;
+  if (data.kind === 'test_case_health')
+    return <HealthView projectId={projectId} summary={data.summary} widget={widget} />;
   if (data.kind === 'scalar' && widget.viewKey === 'number')
     return <NumberValue value={data.value} unit={data.unit} />;
   if (data.kind === 'tabular' && widget.viewKey === 'table')

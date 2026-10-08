@@ -1,4 +1,4 @@
-# Project dashboards — Parts 1 and 2
+# Project dashboards — Parts 1–4
 
 Implemented for issue #109 on `issue/109-testsaurus-dashboard`.
 
@@ -36,7 +36,7 @@ All paths are under `/api/v1/projects/:projectId`, authenticated through the exi
 | DELETE | `/dashboards/:dashboardId?expectedRevision=N` | Owner-only personal delete; shared deletion refused |
 | POST | `/dashboards/:dashboardId/reset` | Revision-checked reset: personal copies current default, shared restores starter |
 | PUT | `/dashboard-preference` | `{ dashboardId }`; accessibility checked before saving |
-| GET | `/dashboard/widget-catalog` | Permitted implemented metrics, currently empty |
+| GET | `/dashboard/widget-catalog` | Permitted implemented metrics: Error Rate, Test Coverage, and Test Case Health |
 | POST | `/dashboard/widgets/data` | `{ widgets }`, maximum 30, per-ID results; malformed envelopes return 400 |
 
 ## Verification
@@ -47,7 +47,7 @@ The opt-in `dashboards.persistence.spec.ts` uses a dedicated disposable PostgreS
 
 Backend/frontend/shared typechecks, backend build, and frontend webpack production build passed. The normal Turbopack build could not complete in this environment because its local worker port was denied. The webpack build reports existing shared-package export warnings in unrelated application areas. The configured frontend lint command (`next lint`) is incompatible with the installed Next.js version. The MCP workspace typecheck exhausted the default heap and its increased-heap retry was stopped after stalling. No deployment or browser E2E run is claimed.
 
-Next bounded slice: Part 3 — Test Coverage and its daily snapshot source.
+Part 1 was committed separately. The verification notes above describe its original release boundary; Parts 2–4 are documented below.
 
 ## Part 2 — Error Rate
 
@@ -64,7 +64,7 @@ Both require the existing `READ_TEST_RUNS` guard and project/API-key restriction
 
 The number view always uses the latest saved project calculation (`latestOverall`), independently of the selected period, including null. It never substitutes an older numeric calculation. Period controls apply only to line/bar/table views, which use in-period points. Current selection/status metadata stays separate from saved historical selected-run counts. Multiple calculations on the same UTC day are retained; equal timestamps are ordered by snapshot ID. Missing UTC dates add null chart gaps and explicit unavailable table rows, never zero points. Each real point retains its snapshot ID and saved counts for exact evidence navigation.
 
-Saved widget config is `{ period: { kind: 'last_days', days: 30 } }`, or `{ period: { kind: 'custom', from: '...Z', to: '...Z' } }`. Users can choose a saved default period for line/bar/table views in Edit mode; Number ignores it. **Change viewing period** makes a temporary authorized provider request without writing dashboard configuration. Refresh reads saved calculations; it does not run the daily job. Separate widgets retain independent periods/views.
+Saved widget config is `{ period: { kind: 'last_days', days: 30 } }`, or `{ period: { kind: 'custom', from: '...Z', to: '...Z' } }`. Users choose a saved default period in widget settings during Edit mode; Number ignores it. Refresh reads saved calculations; it does not run the daily job. Separate widgets retain independent periods/views.
 
 Evidence keeps saved run names, build numbers, timestamps, counts, and rates after live-run deletion. A same-project live lookup only controls navigation to `?build=<executionIndex>` and optional safe GitHub links. Incomplete contributor evidence is labeled separately; it does not replace or manufacture the saved metric value. No new snapshot table, migration, calculation endpoint, or scheduler is introduced.
 
@@ -90,4 +90,14 @@ The page title is `<project name> Dashboards`, followed by the selected dashboar
 
 Definition version 1 counts each `test_cases` source record once when `status = active` and `isEmbedded = false`. Numerator is `automationTestCoverage = auto`; denominator includes all eligible categories, including skipped, other, and unrecognized legacy values. An outline is one source record. The daily snapshot stores all category counts, the auto/eligible counts, a percentage at four decimal places, calculation time, UTC capture date, and source/version. Zero eligible cases store a null percentage and `no_eligible_cases`. The existing project-overview statistic retains its legacy definition.
 
-`test_coverage` requires `READ_TEST_CASES`. Its provider reads only saved snapshots of the widget's definition version within the configured UTC period, so later formula versions cannot silently join the same trend. Number, pie, and donut use the latest snapshot in that period; line and bar show saved percentage history; table and the chart details show saved counts and category breakdowns. Viewers can inspect a temporary period without changing dashboard configuration. Missing days and periods before collection began remain explicit gaps. Historical case contributors, tag/suite/branch/environment filters, and live case drill-down are not offered because project-total snapshots do not store dated membership or dimension evidence.
+`test_coverage` requires `READ_TEST_CASES`. Its provider reads only saved snapshots of the widget's definition version within the configured UTC period, so later formula versions cannot silently join the same trend. Number, pie, and donut use the latest snapshot in that period; line and bar show saved percentage history; table shows saved counts and category breakdowns. Users set the period in widget settings during Edit mode. Missing days and periods before collection began remain explicit gaps. Historical case contributors, tag/suite/branch/environment filters, and live case drill-down are not offered because project-total snapshots do not store dated membership or dimension evidence.
+
+## Test Case Health (Part 4)
+
+`test_case_health_states` is a current derived metric requiring both `READ_TEST_CASES` and `READ_TEST_RUNS`. It does not update coverage categories or use Error Rate snapshots. The population is active, non-embedded cases whose coverage category is `auto`, expanded into normal scenarios or outline row children. Missing canonical references remain Unknown. An outline row's saved content must match its current expanded content before its history is reused, preventing reordered examples from borrowing another row's outcomes.
+
+The default config examines up to 10 qualifying results per scenario from the last 30 days; the limits are 1–50 results and 1–365 days. The reader first restricts to completed/failed automated builds with a finish time, then selects the latest qualifying passed/failed/error item results per current scenario. Skipped, not-executed and other statuses do not affect the pass-rate denominator and are counted separately. Pass rates ≥90% are Healthy, ≥50% and <90% Flaky, below 50% Failing, and no qualifying recent result Unknown. The latest result never overrides the percentage band. Unknown reasons distinguish never-run, no-recent, only-excluded and missing-identity cases where retained results permit.
+
+The widget offers bar, pie, donut and table summary views. Selecting a state opens a searchable, paginated scenario list with sample counts, recent outcome chips and links to `/projects/:projectId/test-runs/:runId?build=:executionIndex`. The separate detail endpoint is `GET /api/v1/projects/:projectId/dashboard/test-case-health/scenarios`; it checks both scopes before reading, accepts validated state/search/page/config/evaluation time, and returns the current summary alongside that page. Summary and detail use one repeatable-read evaluation per request; the dialog warns when counts change between requests. Health is current rather than a historical snapshot, so a changed case or retained build can alter a later view.
+
+The query uses SQL window ranking after current scenario identity matching, and migration `1761600000000-IndexTestCaseHealthEvidence.ts` adds targeted case/execution indexes. The opt-in `HEALTH_TEST_POSTGRES=1` persistence spec requires only the dedicated disposable PostgreSQL fixture at `127.0.0.1:35441` (`health_test` database). It covers period and terminal filtering, project isolation, excluded statuses, and build ordering. Unit tests cover boundaries, short samples, outline population and all-scope catalog gating; the frontend test covers state navigation and exact build links. Realistic-history profiling and browser E2E remain part of integrated release review.

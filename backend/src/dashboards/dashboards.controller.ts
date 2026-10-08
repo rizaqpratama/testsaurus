@@ -26,6 +26,10 @@ import {
 } from './dashboard-access.policy';
 import { DashboardsService } from './dashboards.service';
 import { WidgetRegistry } from './widget.registry';
+import { TestCaseHealthService, parseHealthConfig } from './metrics/test-case-health.service';
+import { ForbiddenException } from '@nestjs/common';
+import { Scope } from '../common/scopes';
+import type { TestCaseHealthState } from '@testsaurus/shared';
 class CreateDashboardDto {
   @IsString() @MaxLength(80) name: string;
   @IsOptional() @IsInt() @Min(1) sourceDashboardId?: number;
@@ -50,6 +54,7 @@ export class DashboardsController {
     private readonly service: DashboardsService,
     private readonly policy: DashboardAccessPolicy,
     private readonly registry: WidgetRegistry,
+    private readonly health: TestCaseHealthService,
   ) {}
   @Get('dashboards')
   @ApiOperation({
@@ -158,5 +163,24 @@ export class DashboardsController {
       p,
       await this.policy.resolve(req, p),
     );
+  }
+
+  @Get('dashboard/test-case-health/scenarios')
+  async healthScenarios(
+    @Param('projectId', ParseIntPipe) p: number,
+    @Req() req: DashboardRequest,
+    @Query('state') state: TestCaseHealthState,
+    @Query('search') search = '',
+    @Query('page') page = '1',
+    @Query('limit') limit = '20',
+    @Query('historyWindowSize') historyWindowSize = '10',
+    @Query('recencyDays') recencyDays = '30',
+    @Query('evaluatedAt') evaluatedAt?: string,
+  ) {
+    const access = await this.policy.resolve(req, p);
+    if (!this.policy.permits(access, [Scope.READ_TEST_CASES, Scope.READ_TEST_RUNS]))
+      throw new ForbiddenException('Test Case Health requires test case and test run access');
+    const config = parseHealthConfig({ historyWindowSize: Number(historyWindowSize), recencyDays: Number(recencyDays) });
+    return this.health.page(p, config, state, search, Number(page), Number(limit), evaluatedAt);
   }
 }

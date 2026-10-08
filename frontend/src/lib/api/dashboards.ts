@@ -7,6 +7,9 @@ import type {
   DashboardWidget,
   WidgetCatalogEntry,
   WidgetResult,
+  TestCaseHealthConfig,
+  TestCaseHealthPage,
+  TestCaseHealthState,
 } from '@testsaurus/shared';
 const base = (projectId: number) => `/projects/${projectId}`;
 export const dashboardsApi = {
@@ -45,4 +48,26 @@ export const dashboardsApi = {
       { widgets },
       { signal },
     ),
+  healthScenarios: (p: number, options: {
+    config: TestCaseHealthConfig;
+    state: TestCaseHealthState;
+    search: string;
+    page: number;
+    limit: number;
+    evaluatedAt: string;
+  }, signal?: AbortSignal) => {
+    const query = new URLSearchParams({
+      state: options.state,
+      search: options.search,
+      page: String(options.page),
+      limit: String(options.limit),
+      historyWindowSize: String(options.config.historyWindowSize),
+      recencyDays: String(options.config.recencyDays),
+      evaluatedAt: options.evaluatedAt,
+    });
+    return api.get<ApiResponse<TestCaseHealthPage>>(
+      `${base(p)}/dashboard/test-case-health/scenarios?${query}`,
+      { signal },
+    );
+  },
 };
