@@ -59,7 +59,7 @@ class Project {
 
 ### `getStats(projectId): StatsResult`
 
-Returns a comprehensive snapshot of the project, cached for 5 minutes. The result contains:
+Returns current project overview statistics on every request. These aggregates are not cached, so case edits, scheduled auto-to-stale changes, and run ingestion appear on the next page load. `calculatedAt` records when the read completed. The result contains:
 
 | Key | Description |
 |---|---|
@@ -68,16 +68,21 @@ Returns a comprehensive snapshot of the project, cached for 5 minutes. The resul
 | `testCases.byPriority` | Count by `low`, `medium`, `high`, `critical` |
 | `testCases.recentlyAdded` | Last 5 test cases by `createdAt DESC` |
 | `testRuns.total` | Total test run count |
-| `testRuns.byStatus` | Count by `not_started`, `in_progress`, `completed` |
+| `testRuns.byStatus` | Counts across all run statuses, including failed, pending, partial, and timed out |
 | `testRuns.recent` | Last 5 runs with pass/fail/skip/error counts |
-| `testRuns.passRateTrend` | Up to 5 completed runs (ASC) with pass rate % |
-| `coverage.coveredTcCount` | Active TCs that appear in at least one run item |
-| `coverage.activeTcCount` | Active TC count |
+| `testRuns.passRateTrend` | Latest 5 completed/failed executions with non-null completion time, displayed oldest to newest by completion time |
+| `coverage.eligibleCount` | Active, non-embedded test-case records across every automation category |
+| `coverage.autoCount` | Eligible records currently marked auto |
+| `coverage.coveragePercent` | Auto / eligible × 100; null when no eligible cases |
 | `tags` | Top 8 tags by usage count |
 | `folderBreakdown` | Root folders with their direct test case count |
 | `teamWorkload` | Users with assigned items in in-progress runs |
 
-All aggregations are performed in a single `Promise.all` with 10 parallel raw SQL queries.
+Coverage uses the same source selector and summary function as daily coverage snapshots. Draft, deprecated, and embedded cases are excluded; stale counts as non-automated, like manual. Skipped, other, and unknown categories remain in the denominator. Each source record, including a Scenario Outline, counts once. Overview coverage is live; dashboard coverage history remains based on immutable daily snapshots.
+
+Pass rate is passed / (passed + failed + error) × 100, excluding skipped, other, and unexecuted outcomes. Outline parents with example children are rollups and are excluded to avoid counting results twice. The latest execution stays unavailable when it has no qualifying outcomes; the overview never substitutes an older percentage. The trend carries execution IDs and completion timestamps, so reruns of the same run remain distinct.
+
+All aggregations are performed in a single `Promise.all` with 10 parallel queries.
 
 ---
 
@@ -86,7 +91,6 @@ All aggregations are performed in a single `Promise.all` with 10 parallel raw SQ
 ```
 projects:gen            — epoch timestamp, bumped on any project mutation
 projects:user:{id}:v{gen}  — per-user project list, valid for 5 min
-stats:{projectId}       — project dashboard stats, valid for 5 min
 ```
 
 The `v{gen}` suffix pattern means the old cached entry is simply abandoned (not evicted) when the generation bumps — the in-memory cache will eventually GC it.

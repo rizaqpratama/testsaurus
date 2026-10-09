@@ -5,7 +5,7 @@ export interface CoverageAnalysisTotals {
   active: number;
   covered: number;
   uncovered: number;
-  coveragePercent: number;
+  coveragePercent: number | null;
 }
 
 export interface CoverageGap {

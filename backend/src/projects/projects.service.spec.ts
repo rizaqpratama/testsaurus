@@ -5,6 +5,7 @@ import { CACHE_MANAGER } from '@nestjs/cache-manager';
 import { ProjectsService } from './projects.service';
 import { Project } from './project.entity';
 import { TestCase } from '../test-cases/test-case.entity';
+import { TestRunExecution } from '../test-runs/test-run-execution.entity';
 import { TestRun } from '../test-runs/test-run.entity';
 import { TestRunItem } from '../test-runs/test-run-item.entity';
 import { Tag } from '../tags/tag.entity';
@@ -31,6 +32,8 @@ const makeMockRepo = () => ({
     leftJoin: vi.fn().mockReturnThis(),
     orderBy: vi.fn().mockReturnThis(),
     groupBy: vi.fn().mockReturnThis(),
+    addGroupBy: vi.fn().mockReturnThis(),
+    addOrderBy: vi.fn().mockReturnThis(),
     where: vi.fn().mockReturnThis(),
     andWhere: vi.fn().mockReturnThis(),
     select: vi.fn().mockReturnThis(),
@@ -47,6 +50,7 @@ describe('ProjectsService', () => {
   let projectRepo: ReturnType<typeof makeMockRepo>;
   let tcRepo: ReturnType<typeof makeMockRepo>;
   let runRepo: ReturnType<typeof makeMockRepo>;
+  let executionRepo: ReturnType<typeof makeMockRepo>;
   let runItemRepo: ReturnType<typeof makeMockRepo>;
   let tagRepo: ReturnType<typeof makeMockRepo>;
   let folderRepo: ReturnType<typeof makeMockRepo>;
@@ -57,6 +61,8 @@ describe('ProjectsService', () => {
     projectRepo = makeMockRepo();
     tcRepo = makeMockRepo();
     runRepo = makeMockRepo();
+    executionRepo = makeMockRepo();
+    tcRepo.find.mockResolvedValue([]);
     runItemRepo = makeMockRepo();
     tagRepo = makeMockRepo();
     folderRepo = makeMockRepo();
@@ -73,6 +79,7 @@ describe('ProjectsService', () => {
         { provide: getRepositoryToken(Project), useValue: projectRepo },
         { provide: getRepositoryToken(TestCase), useValue: tcRepo },
         { provide: getRepositoryToken(TestRun), useValue: runRepo },
+        { provide: getRepositoryToken(TestRunExecution), useValue: executionRepo },
         { provide: getRepositoryToken(TestRunItem), useValue: runItemRepo },
         { provide: getRepositoryToken(Tag), useValue: tagRepo },
         { provide: getRepositoryToken(Folder), useValue: folderRepo },
@@ -255,13 +262,62 @@ describe('ProjectsService', () => {
   });
 
   describe('getStats()', () => {
-    it('returns cached stats when available', async () => {
-      const cached = { testCases: { total: 5 }, testRuns: { total: 2 } } as any;
-      cache.get.mockResolvedValueOnce(cached);
-
+    it('reads fresh statistics even when the former stats cache contains stale results', async () => {
+      cache.get.mockResolvedValue({ testCases: { total: 999 } });
+      projectRepo.findOne.mockResolvedValue(mockProject());
       const result = await service.getStats(10);
+      expect(result.testCases.total).toBe(0);
+      expect(cache.get).not.toHaveBeenCalled();
+      expect(cache.set).not.toHaveBeenCalled();
+      expect(result.calculatedAt).toEqual(expect.any(String));
+    });
 
-      expect(result).toEqual(cached);
+    it('treats stale like manual and includes every eligible coverage category', async () => {
+      projectRepo.findOne.mockResolvedValue(mockProject());
+      const builders = [tcRepo.createQueryBuilder(), tcRepo.createQueryBuilder(), tcRepo.createQueryBuilder()];
+      builders[2].getRawMany.mockResolvedValue([
+        { category: 'auto', count: '40' }, { category: 'stale', count: '84' }, { category: 'manual', count: '1' },
+      ]);
+      tcRepo.createQueryBuilder.mockReturnValueOnce(builders[0]).mockReturnValueOnce(builders[1]).mockReturnValueOnce(builders[2]);
+      const result = await service.getStats(10);
+      expect(result.coverage).toMatchObject({ autoCount: 40, staleCount: 84, manualCount: 1, eligibleCount: 125, coveragePercent: 32 });
+      expect(builders[2].andWhere).toHaveBeenCalledWith('tc.status = :status', { status: 'active' });
+      expect(builders[2].andWhere).toHaveBeenCalledWith('tc.isEmbedded = false');
+    });
+
+    it('reports unavailable coverage for an empty eligible population', async () => {
+      projectRepo.findOne.mockResolvedValue(mockProject());
+      expect((await service.getStats(10)).coverage).toMatchObject({ eligibleCount: 0, autoCount: 0, coveragePercent: null });
+    });
+
+    it('counts failed, pending, partial, and timed-out runs in the total', async () => {
+      projectRepo.findOne.mockResolvedValue(mockProject());
+      const qb = runRepo.createQueryBuilder();
+      qb.getRawMany.mockResolvedValueOnce([
+        { status: 'failed', count: '1' }, { status: 'pending', count: '2' },
+        { status: 'partial', count: '3' }, { status: 'timed_out', count: '4' },
+        { status: 'completed', count: '5' },
+      ]).mockResolvedValue([]);
+      runRepo.createQueryBuilder.mockReturnValue(qb);
+      expect((await service.getStats(10)).testRuns).toMatchObject({
+        total: 15, byStatus: { failed: 1, pending: 2, partial: 3, timed_out: 4, completed: 5 },
+      });
+    });
+
+    it('uses execution completion order and passed/failed/error outcomes for pass rate', async () => {
+      projectRepo.findOne.mockResolvedValue(mockProject());
+      const qb = executionRepo.createQueryBuilder();
+      qb.getRawMany.mockResolvedValue([
+        { id: '2', executionId: '22', name: 'Latest', createdAt: fixedDate, finishedAt: fixedDate, passCount: '0', failCount: '0', errorCount: '0' },
+        { id: '1', executionId: '21', name: 'Previous', createdAt: fixedDate, finishedAt: fixedDate, passCount: '8', failCount: '1', errorCount: '1' },
+      ]);
+      executionRepo.createQueryBuilder.mockReturnValue(qb);
+      const trend = (await service.getStats(10)).testRuns.passRateTrend;
+      expect(trend.map(x => x.executionId)).toEqual([21, 22]);
+      expect(trend[0]).toMatchObject({ passRate: 80, executedCount: 10 });
+      expect(trend[1].passRate).toBeNull();
+      expect(qb.orderBy).toHaveBeenCalledWith('e.finishedAt', 'DESC');
+      expect(qb.limit).toHaveBeenCalledWith(5);
     });
 
     it('calls findOne to verify project exists before computing stats', async () => {
