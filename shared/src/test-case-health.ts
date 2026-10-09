@@ -19,6 +19,7 @@ export interface TestCaseHealthScenario {
   key: string;
   testCaseId: number;
   tcRefId: string | null;
+  sourceFingerprint: string;
   title: string;
   state: TestCaseHealthState;
   reason: 'observed' | 'never_run' | 'no_recent_results' | 'only_excluded_results' | 'identity_missing';

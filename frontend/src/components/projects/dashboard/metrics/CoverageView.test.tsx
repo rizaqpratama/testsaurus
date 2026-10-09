@@ -127,7 +127,7 @@ describe('Saved Test Coverage views', () => {
       const chart = screen.getByRole('img', {
         name: new RegExp(`${view === 'pie' ? 'Pie' : 'Donut'} chart`),
       });
-      expect(chart.querySelectorAll('circle')).toHaveLength(2);
+      expect(chart.querySelectorAll('title')).toHaveLength(2);
       expect(screen.getByText('Auto 2')).toBeTruthy();
       expect(screen.getByText('Manual 1')).toBeTruthy();
       expect(screen.queryByText('Category counts')).toBeNull();

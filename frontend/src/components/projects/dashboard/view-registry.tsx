@@ -1,6 +1,7 @@
 import CanonicalWidgetView from './views/CanonicalWidgetView';
 import SnapshotPeriodEditor from './metrics/SnapshotPeriodEditor';
 import HealthConfigEditor from './metrics/HealthConfigEditor';
+import FailureTrendConfigEditor from './metrics/FailureTrendConfigEditor';
 import type { ComponentType } from 'react';
 import type {
   DashboardWidget,
@@ -37,4 +38,6 @@ export const metricConfigEditors: Record<
   automation_error_rate: SnapshotPeriodEditor,
   test_coverage: (props) => <SnapshotPeriodEditor {...props} metric="coverage" />,
   test_case_health_states: HealthConfigEditor,
+  failure_trend_over_time: FailureTrendConfigEditor,
+  recurring_failure_ranking: (props) => <FailureTrendConfigEditor {...props} ranking />,
 };

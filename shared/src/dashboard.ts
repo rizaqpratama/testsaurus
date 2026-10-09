@@ -39,7 +39,9 @@ export type WidgetData =
       history?: import('./error-rate').ErrorRateHistory;
     }
   | { kind: 'test_coverage'; history: import('./test-coverage').TestCoverageHistory }
-  | { kind: 'test_case_health'; summary: import('./test-case-health').TestCaseHealthSummary };
+  | { kind: 'test_case_health'; summary: import('./test-case-health').TestCaseHealthSummary }
+  | { kind: 'failure_trend'; series: import('./failure-trends').FailureTrendSeries }
+  | { kind: 'recurring_failures'; ranking: import('./failure-trends').RecurringFailureRanking };
 export type WidgetResult =
   | { status: 'ready'; data: WidgetData; fetchedAt: string }
   | {

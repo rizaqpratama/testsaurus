@@ -26,6 +26,9 @@ import EmptyState from '@/components/ui/EmptyState';
 import Spinner from '@/components/ui/Spinner';
 import Modal from '@/components/ui/Modal';
 import WidgetGrid from './WidgetGrid';
+import DashboardEditToolbar from './DashboardEditToolbar';
+import DashboardWidgetPicker from './DashboardWidgetPicker';
+import { useDashboardDraft } from './useDashboardDraft';
 const message = (e: unknown) =>
   e instanceof Error ? e.message : 'Unable to complete dashboard action.';
 function DashboardSession({ projectId }: { projectId: number }) {
@@ -37,7 +40,8 @@ function DashboardSession({ projectId }: { projectId: number }) {
   const [selected, setSelected] = useState<number | null>(null);
   const [catalog, setCatalog] = useState<WidgetCatalogEntry[]>([]);
   const [catalogError, setCatalogError] = useState('');
-  const [draft, setDraft] = useState<ProjectDashboardDefinition | null>(null);
+  const { draft, setDraft, undo, redo, canUndo, canRedo, finishNameEdit } = useDashboardDraft();
+  const [pickerOpen, setPickerOpen] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [busy, setBusy] = useState(false);
@@ -53,6 +57,18 @@ function DashboardSession({ projectId }: { projectId: number }) {
   const current = list?.dashboards.find((d) => d.id === selected) ?? null;
   const shown = draft ?? current;
   const dirty = !!draft && JSON.stringify(draft) !== JSON.stringify(current);
+  useEffect(() => {
+    if (!draft) { setPickerOpen(false); return; }
+    const shortcut = (event: KeyboardEvent) => {
+      if (busy || (!event.metaKey && !event.ctrlKey) || event.key.toLowerCase() !== 'z') return;
+      const target = event.target;
+      if (target instanceof HTMLElement && target.closest('input, textarea, select, [contenteditable="true"], [role="textbox"]')) return;
+      event.preventDefault();
+      if (event.shiftKey) redo(); else undo();
+    };
+    window.addEventListener('keydown', shortcut);
+    return () => window.removeEventListener('keydown', shortcut);
+  }, [draft, busy, undo, redo]);
   const load = useCallback(async () => {
     const response = await dashboardsApi.list(projectId);
     if (!alive.current) return;
@@ -330,92 +346,31 @@ function DashboardSession({ projectId }: { projectId: number }) {
           preserved.
         </p>
       )}
-      {draft && (
-        <div className="flex flex-col gap-4 rounded-lg border border-[var(--border)] p-4">
-          {draft.kind === 'project_default' && (
-            <p className="text-sm">
-              You are editing the shared project default. Saved changes are
-              visible to project members.
-            </p>
-          )}
-          <Field>
-            <FieldLabel htmlFor="dashboard-name">Dashboard name</FieldLabel>
-            <Input
-              id="dashboard-name"
-              value={draft.name}
-              maxLength={80}
-              disabled={busy}
-              onChange={(e) => setDraft({ ...draft, name: e.target.value })}
-            />
-          </Field>
-          <div className="flex flex-wrap gap-2">
-            <Button
-              variant="cta"
-              disabled={busy || !draft.name.trim()}
-              onClick={() => action(save)}
-            >
-              Save
-            </Button>
-            <Button
-              variant="outline"
-              disabled={busy}
-              onClick={() => {
-                setDraft(null);
-                setError('');
-              }}
-            >
-              Cancel
-            </Button>
-            <Button
-              variant="outline"
-              disabled={busy}
-              onClick={() => setConfirm('reset')}
-            >
-              {draft.kind === 'personal'
-                ? 'Reset to Project Default'
-                : 'Restore starter layout'}
-            </Button>
-            <Button
-              variant="outline"
-              disabled={busy}
-              onClick={() =>
-                action(async () => {
-                  const r = await dashboardsApi.list(projectId);
-                  if (alive.current) {
-                    setList(r.data);
-                    setDraft(null);
-                  }
-                })
-              }
-            >
-              Discard draft and reload
-            </Button>
-          </div>
-          {catalogError ? (
-            <p role="alert">
-              Widget catalog could not be loaded: {catalogError}
-            </p>
-          ) : catalog.length ? (
-            <div className="flex flex-wrap gap-2" aria-label="Widget picker">
-              {catalog.map((c) => (
-                <Button
-                  key={c.metricKey}
-                  variant="outline"
-                  disabled={busy || draft.widgets.length >= 30}
-                  onClick={() => add(c)}
-                >
-                  Add {c.label}
-                </Button>
-              ))}
-            </div>
-          ) : (
-            <p className="text-sm text-[var(--muted-foreground)]">
-              No widgets are available with your current project permissions.
-              You can still save an empty dashboard.
-            </p>
-          )}
-        </div>
-      )}
+      {draft && <>
+        <DashboardEditToolbar
+          name={draft.name}
+          shared={draft.kind === 'project_default'}
+          dirty={dirty}
+          busy={busy}
+          canUndo={canUndo}
+          canRedo={canRedo}
+          onNameChange={(name) => setDraft({ ...draft, name })}
+          onNameBlur={finishNameEdit}
+          onAdd={() => setPickerOpen(true)}
+          onUndo={undo}
+          onRedo={redo}
+          onSave={() => void action(save)}
+          onCancel={() => { setDraft(null); setError(''); }}
+          onReset={() => setConfirm('reset')}
+          onReload={() => void action(async () => {
+            const response = await dashboardsApi.list(projectId);
+            if (alive.current) { setList(response.data); setDraft(null); }
+          })}
+        />
+        {draft.kind === 'project_default' && <p className="text-xs text-[var(--muted-foreground)]">Saved changes are visible to project members.</p>}
+        {!catalogError && !catalog.length && <p className="text-sm text-[var(--muted-foreground)]">No widgets are available with your current project permissions. You can still save an empty dashboard.</p>}
+        <DashboardWidgetPicker open={pickerOpen && !busy} onOpenChange={setPickerOpen} catalog={catalog} error={catalogError} count={draft.widgets.length} onAdd={add} />
+      </>}
       {shown?.schemaVersion === 1 &&
         (shown.widgets.length ? (
           <WidgetGrid

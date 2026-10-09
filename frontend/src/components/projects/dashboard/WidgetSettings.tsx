@@ -63,7 +63,7 @@ export default function WidgetSettings({
               onValueChange={(v) =>
                 update({
                   viewKey: v as DashboardWidget['viewKey'],
-                  viewConfig: {},
+                  viewConfig: widget.viewConfig,
                 })
               }
             >
@@ -81,12 +81,37 @@ export default function WidgetSettings({
               </SelectContent>
             </Select>
           </Field>
+          {['line', 'bar', 'pie', 'donut'].includes(widget.viewKey) && (
+            <Field>
+              <FieldLabel htmlFor={`chart-label-${widget.id}`}>Values on chart</FieldLabel>
+              <Select
+                value={String(widget.viewConfig.chartLabelMode ?? 'none')}
+                onValueChange={(chartLabelMode) => update({ viewConfig: { ...widget.viewConfig, chartLabelMode } })}
+              >
+                <SelectTrigger id={`chart-label-${widget.id}`}><SelectValue /></SelectTrigger>
+                <SelectContent><SelectGroup>
+                  <SelectItem value="none">Hide values</SelectItem>
+                  <SelectItem value="number">Number</SelectItem>
+                  <SelectItem value="percentage">Percentage</SelectItem>
+                </SelectGroup></SelectContent>
+              </Select>
+            </Field>
+          )}
           {ConfigEditor && (
             <ConfigEditor
               projectId={projectId}
               config={widget.metricConfig}
               onChange={(metricConfig) => update({ metricConfig })}
             />
+          )}
+          {widget.viewKey !== 'table' && (widget.metricKey === 'failure_trend_over_time' || widget.metricKey === 'recurring_failure_ranking') && (
+            <Field>
+              <FieldLabel htmlFor={`measure-${widget.id}`}>Chart value</FieldLabel>
+              <select id={`measure-${widget.id}`} className="w-full rounded-md border border-[var(--border)] bg-[var(--background)] px-3 py-2 text-sm" value={String(widget.viewConfig.measure ?? (widget.metricKey === 'failure_trend_over_time' ? 'failure_percentage' : 'failure_count'))} onChange={(event) => update({ viewConfig: { ...widget.viewConfig, measure: event.target.value } })}>
+                <option value="failure_percentage">Failure percentage</option>
+                <option value="failure_count">Failed + error count</option>
+              </select>
+            </Field>
           )}
           <p className="text-sm">
             Position and size in {breakpoint} grid blocks

@@ -1,4 +1,5 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
+import { createHash } from 'crypto';
 import { DataSource } from 'typeorm';
 import {
   TEST_CASE_HEALTH_DEFAULTS,
@@ -15,6 +16,7 @@ import {
 import { expandScenarioOutline, ScenarioOutlineExpansionError } from '../../common/gherkin.utils';
 import { buildRowTcRefId, normalizeSourceRefId } from '../../test-runs/test-run-reference';
 import { TestCase } from '../../test-cases/test-case.entity';
+import { TERMINAL_AUTOMATED_EXECUTION_SQL } from './scenario-execution-policy';
 
 type SourceCase = Pick<TestCase, 'id' | 'refId' | 'title' | 'content'>;
 type HistoryRow = {
@@ -82,6 +84,7 @@ function sourceScenarios(testCases: SourceCase[]): TestCaseHealthScenario[] {
       key: row.key,
       testCaseId: testCase.id,
       tcRefId: row.tcRefId,
+      sourceFingerprint: row.rawContent ? createHash('md5').update(row.rawContent).digest('hex') : 'normal',
       title: row.title,
       state: 'unknown',
       reason: row.tcRefId ? 'never_run' : 'identity_missing',
@@ -137,8 +140,7 @@ export class TestCaseHealthService {
           JOIN test_cases tc ON tc.id = item."testCaseId" AND tc."projectId" = run."projectId"
           WHERE run."projectId" = $1 AND tc."automationTestCoverage" = 'auto'
             AND tc.status = 'active' AND tc."isEmbedded" = false
-            AND run."executionMode" = 'automated'
-            AND execution.status IN ('completed', 'failed')
+            AND ${TERMINAL_AUTOMATED_EXECUTION_SQL}
             AND execution."finishedAt" >= $2 AND execution."finishedAt" <= $3
             AND item."tcRefId" IS NOT NULL
         )
@@ -185,8 +187,8 @@ export class TestCaseHealthService {
             AND (candidate."rawContent" IS NULL OR item."snapshotSteps"->>'rawContent' = candidate."rawContent")
           JOIN test_run_executions execution ON execution.id = item."testRunExecutionId"
           JOIN test_runs run ON run.id = execution."testRunId" AND run.id = item."testRunId"
-          WHERE run."projectId" = $1 AND run."executionMode" = 'automated'
-            AND execution.status IN ('completed', 'failed') AND execution."finishedAt" <= $3
+          WHERE run."projectId" = $1 AND ${TERMINAL_AUTOMATED_EXECUTION_SQL}
+            AND execution."finishedAt" <= $3
           ORDER BY item."testCaseId", item."tcRefId", execution."finishedAt" DESC, execution.id DESC
         `, [projectId, identities, at]);
         const seen = new Map(prior.map((row) => [`${row.testCaseId}:${row.tcRefId}`, row]));
@@ -212,6 +214,10 @@ export class TestCaseHealthService {
   async summary(projectId: number, config: TestCaseHealthConfig): Promise<TestCaseHealthSummary> {
     const at = new Date();
     return this.summaryFor(await this.calculate(projectId, config, at), config, at);
+  }
+
+  async currentStates(projectId: number): Promise<TestCaseHealthScenario[]> {
+    return this.calculate(projectId, TEST_CASE_HEALTH_DEFAULTS, new Date());
   }
 
   async page(projectId: number, config: TestCaseHealthConfig, state: TestCaseHealthState, search: string, page: number, limit: number, evaluatedAt?: string): Promise<TestCaseHealthPage> {

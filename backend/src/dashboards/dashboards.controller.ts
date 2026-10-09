@@ -30,6 +30,8 @@ import { TestCaseHealthService, parseHealthConfig } from './metrics/test-case-he
 import { ForbiddenException } from '@nestjs/common';
 import { Scope } from '../common/scopes';
 import type { TestCaseHealthState } from '@testsaurus/shared';
+import { FailureTrendsService } from './metrics/failure-trends.service';
+import type { ExecutionPeriod } from '@testsaurus/shared';
 class CreateDashboardDto {
   @IsString() @MaxLength(80) name: string;
   @IsOptional() @IsInt() @Min(1) sourceDashboardId?: number;
@@ -55,6 +57,7 @@ export class DashboardsController {
     private readonly policy: DashboardAccessPolicy,
     private readonly registry: WidgetRegistry,
     private readonly health: TestCaseHealthService,
+    private readonly trends: FailureTrendsService,
   ) {}
   @Get('dashboards')
   @ApiOperation({
@@ -182,5 +185,32 @@ export class DashboardsController {
       throw new ForbiddenException('Test Case Health requires test case and test run access');
     const config = parseHealthConfig({ historyWindowSize: Number(historyWindowSize), recencyDays: Number(recencyDays) });
     return this.health.page(p, config, state, search, Number(page), Number(limit), evaluatedAt);
+  }
+
+  private async requireFailureTrendAccess(req: DashboardRequest, projectId: number) {
+    const access = await this.policy.resolve(req, projectId);
+    if (!this.policy.permits(access, [Scope.READ_TEST_CASES, Scope.READ_TEST_RUNS]))
+      throw new ForbiddenException('Failure Trends requires test case and test run access');
+  }
+
+  @Get('dashboard/failure-trends/ranking')
+  async failureRanking(
+    @Param('projectId', ParseIntPipe) p: number, @Req() req: DashboardRequest,
+    @Query('from') from: string, @Query('to') to: string,
+    @Query('sortBy') sortBy = 'failure_count', @Query('page') page = '1', @Query('limit') limit = '20',
+  ) {
+    await this.requireFailureTrendAccess(req, p);
+    return this.trends.ranking(p, { kind: 'custom', from, to } as ExecutionPeriod, sortBy as 'failure_count' | 'failure_percentage', Number(page), Number(limit));
+  }
+
+  @Get('dashboard/failure-trends/contributors')
+  async failureContributors(
+    @Param('projectId', ParseIntPipe) p: number, @Req() req: DashboardRequest,
+    @Query('from') from: string, @Query('to') to: string,
+    @Query('day') day?: string, @Query('scenarioKey') scenarioKey?: string,
+    @Query('page') page = '1', @Query('limit') limit = '20',
+  ) {
+    await this.requireFailureTrendAccess(req, p);
+    return this.trends.contributors(p, { from, to }, day ?? null, scenarioKey ?? null, Number(page), Number(limit));
   }
 }

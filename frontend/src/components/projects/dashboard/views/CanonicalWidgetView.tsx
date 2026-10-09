@@ -4,6 +4,8 @@ import { NumberValue, NumericSeries, DataTable } from './NumericViews';
 import ErrorRateView from '../metrics/ErrorRateView';
 import CoverageView from '../metrics/CoverageView';
 import HealthView from '../metrics/HealthView';
+import { FailureTrendView, RecurringFailuresView } from '../metrics/FailureTrendsView';
+import { chartLabelMode } from './chart-labels';
 /** Canonical result adapters keep view choice separate from the metric's query and definition. */
 export default function CanonicalWidgetView({
   widget,
@@ -22,6 +24,10 @@ export default function CanonicalWidgetView({
     return <CoverageView projectId={projectId} history={data.history} widget={widget} />;
   if (data.kind === 'test_case_health')
     return <HealthView projectId={projectId} summary={data.summary} widget={widget} />;
+  if (data.kind === 'failure_trend')
+    return <FailureTrendView projectId={projectId} series={data.series} widget={widget} />;
+  if (data.kind === 'recurring_failures')
+    return <RecurringFailuresView projectId={projectId} ranking={data.ranking} widget={widget} />;
   if (data.kind === 'scalar' && widget.viewKey === 'number')
     return <NumberValue value={data.value} unit={data.unit} />;
   if (data.kind === 'tabular' && widget.viewKey === 'table')
@@ -52,6 +58,7 @@ export default function CanonicalWidgetView({
           from={data.points[0].at}
           to={data.points[data.points.length - 1].at}
           variant={widget.viewKey}
+          labelMode={chartLabelMode(widget)}
         />
       );
   }

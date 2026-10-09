@@ -6,6 +6,7 @@ import type {
   TestCoverageSnapshot,
   TestCoverageCategory,
 } from '@testsaurus/shared';
+import MetricSummary, { metricPeriod } from '../views/MetricSummary';
 import Button from '@/components/ui/Button';
 import {
   DataTable,
@@ -13,6 +14,8 @@ import {
   NumericSeries,
   type SeriesPoint,
 } from '../views/NumericViews';
+import DistributionChart from '../views/DistributionChart';
+import { chartLabelMode, type ChartLabelMode } from '../views/chart-labels';
 
 const CATEGORY_LABELS: Record<TestCoverageCategory, string> = {
   auto: 'Auto',
@@ -57,9 +60,11 @@ function categoryTable(snapshot: TestCoverageSnapshot) {
 function CategoryChart({
   snapshot,
   donut,
+  labelMode,
 }: {
   snapshot: TestCoverageSnapshot;
   donut: boolean;
+  labelMode: ChartLabelMode;
 }) {
   if (!snapshot.eligibleCount)
     return (
@@ -68,53 +73,15 @@ function CategoryChart({
         reason="No eligible test cases on this capture day."
       />
     );
-  let offset = 0;
-  const segments = CATEGORIES.map((category, index) => {
-    const count = snapshot.categoryCounts[category];
-    const length = (count / snapshot.eligibleCount) * 100;
-    const segment = count ? (
-      <circle
-        key={category}
-        cx="50"
-        cy="50"
-        r="25"
-        fill="none"
-        stroke={CATEGORY_COLORS[index]}
-        strokeWidth={donut ? 14 : 50}
-        strokeDasharray={`${length} ${100 - length}`}
-        strokeDashoffset={-offset}
-        pathLength="100"
-        transform="rotate(-90 50 50)"
-      >
-        <title>
-          {CATEGORY_LABELS[category]}: {count} test cases
-        </title>
-      </circle>
-    ) : null;
-    offset += length;
-    return segment;
-  });
   return (
-    <div className="flex h-full min-h-0 flex-col items-center gap-2">
-      <svg
-        viewBox="0 0 100 100"
-        className="min-h-0 w-full flex-1"
-        role="img"
-        aria-label={`${donut ? 'Donut' : 'Pie'} chart of saved automation categories. Auto: ${snapshot.autoCount} of ${snapshot.eligibleCount} eligible test cases.`}
-      >
-        {segments}
-        {donut && (
-          <text
-            x="50"
-            y="53"
-            textAnchor="middle"
-            fontSize="10"
-            fill="var(--foreground)"
-          >
-            {snapshot.coveragePercent?.toFixed(1)}%
-          </text>
-        )}
-      </svg>
+    <div className="flex min-h-0 flex-1 flex-col items-center gap-3">
+      <DistributionChart
+        segments={CATEGORIES.map((category, index) => ({ key: category, label: CATEGORY_LABELS[category], count: snapshot.categoryCounts[category], color: CATEGORY_COLORS[index] }))}
+        donut={donut}
+        labelMode={labelMode}
+        centerLabel="test cases"
+        ariaLabel={`${donut ? 'Donut' : 'Pie'} chart of saved automation categories. Auto: ${snapshot.autoCount} of ${snapshot.eligibleCount} eligible test cases.`}
+      />
       <div
         className="flex flex-wrap justify-center gap-x-3 gap-y-1 text-xs text-[var(--muted-foreground)]"
         aria-label="Coverage categories"
@@ -180,6 +147,8 @@ export function coverageRows(history: TestCoverageHistory): SeriesPoint[] {
   const rows: SeriesPoint[] = history.points.map((point) => ({
     at: point.calculatedAt,
     value: point.coveragePercent,
+    count: point.autoCount,
+    percentage: point.coveragePercent,
     label: `${point.captureDate}: ${point.coveragePercent === null ? 'no eligible test cases' : `${point.coveragePercent}%`} (${point.autoCount}/${point.eligibleCount})`,
   }));
   const start = new Date(history.period.from).getTime();
@@ -198,9 +167,11 @@ export function coverageRows(history: TestCoverageHistory): SeriesPoint[] {
 function CoverageWidget({
   history,
   view,
+  labelMode,
 }: {
   history: TestCoverageHistory;
   view: DashboardWidget['viewKey'];
+  labelMode: ChartLabelMode;
 }) {
   const [page, setPage] = useState(1);
   useEffect(() => setPage(1), [history]);
@@ -259,9 +230,11 @@ function CoverageWidget({
   );
   return (
     <div className="flex h-full min-h-0 flex-col gap-3">
+      <MetricSummary title="Test cases marked as automated" context={view === 'number' || view === 'pie' || view === 'donut' ? 'Automation coverage · not a test pass rate' : `${metricPeriod(history.period)} · automation coverage`} />
       {view === 'number' && (
         <div className="flex min-h-0 flex-1 flex-col items-center gap-1">
           <NumberValue value={latest?.coveragePercent ?? null} unit="%" />
+          {latest && latest.eligibleCount > 0 && <p className="text-center text-sm tabular-nums">{latest.autoCount.toLocaleString()} of {latest.eligibleCount.toLocaleString()} eligible test cases automated</p>}
           <p
             className="text-center text-xs text-[var(--muted-foreground)]"
             title={
@@ -294,7 +267,7 @@ function CoverageWidget({
       )}
       {(view === 'pie' || view === 'donut') &&
         (latest ? (
-          <CategoryChart snapshot={latest} donut={view === 'donut'} />
+          <CategoryChart snapshot={latest} donut={view === 'donut'} labelMode={labelMode} />
         ) : (
           <EmptyCategoryChart
             donut={view === 'donut'}
@@ -311,6 +284,7 @@ function CoverageWidget({
               variant={view}
               unit="%"
               domain={[0, 100]}
+              labelMode={labelMode}
               ariaLabel={`${view === 'line' ? 'Line' : 'Bar'} chart of saved daily test coverage. Missing snapshots and empty populations have gaps.`}
             />
             <p className="flex items-center gap-2 text-xs text-[var(--muted-foreground)]">
@@ -360,5 +334,5 @@ export default function CoverageView({
   widget: DashboardWidget;
   history: TestCoverageHistory;
 }) {
-  return <CoverageWidget history={history} view={widget.viewKey} />;
+  return <CoverageWidget history={history} view={widget.viewKey} labelMode={chartLabelMode(widget)} />;
 }

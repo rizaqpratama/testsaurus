@@ -104,6 +104,26 @@ beforeEach(() => {
 });
 afterEach(cleanup);
 describe('DashboardWorkspace', () => {
+  it('groups name typing into one undo step and clears redo after a new edit', async () => {
+    render(<DashboardHarness projectId={1} />);
+    fireEvent.click(await screen.findByText('Edit dashboard'));
+    const input = screen.getByLabelText('Dashboard name') as HTMLInputElement;
+    fireEvent.change(input, { target: { value: 'M' } });
+    fireEvent.change(input, { target: { value: 'My dashboard' } });
+    fireEvent.blur(input);
+    fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
+    expect(input.value).toBe('Personal 2');
+    expect((screen.getByRole('button', { name: 'Undo' }) as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(screen.getByRole('button', { name: 'Redo' }));
+    expect(input.value).toBe('My dashboard');
+    fireEvent.keyDown(window, { key: 'z', ctrlKey: true });
+    expect(input.value).toBe('Personal 2');
+    fireEvent.change(input, { target: { value: 'Another name' } });
+    expect((screen.getByRole('button', { name: 'Redo' }) as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(screen.queryByRole('region', { name: 'Dashboard editing' })).toBeNull();
+    expect(api.save).not.toHaveBeenCalled();
+  });
   it('restores remembered selection, keeps overview accessible, and publishes no fake metrics', async () => {
     render(<DashboardHarness projectId={1} />);
     await screen.findByText('Edit dashboard');
@@ -244,14 +264,20 @@ describe('Widget draft fixtures (not production metrics)', () => {
     api.data.mockResolvedValue({ data: {} } as any);
     render(<DashboardHarness projectId={1} />);
     fireEvent.click(await screen.findByText('Edit dashboard'));
+    fireEvent.click(screen.getByRole('button', { name: 'Add widget' }));
     fireEvent.click(screen.getByText('Add Fixture'));
     expect(screen.getByRole('dialog', { name: 'Widget settings' })).toBeTruthy();
     fireEvent.click(screen.getByText('Done'));
+    fireEvent.click(screen.getByRole('button', { name: 'Add widget' }));
     fireEvent.click(screen.getByText('Add Fixture'));
     fireEvent.click(screen.getByText('Done'));
     expect(
       screen.getAllByRole('button', { name: 'Configure Fixture' }),
     ).toHaveLength(2);
+    fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
+    expect(screen.getAllByRole('button', { name: 'Configure Fixture' })).toHaveLength(1);
+    fireEvent.click(screen.getByRole('button', { name: 'Redo' }));
+    expect(screen.getAllByRole('button', { name: 'Configure Fixture' })).toHaveLength(2);
     fireEvent.click(
       screen.getAllByRole('button', { name: 'Configure Fixture' })[0],
     );
@@ -359,6 +385,7 @@ describe('Released Error Rate widget lifecycle', () => {
     );
     const page = render(<DashboardHarness projectId={1} />);
     fireEvent.click(await screen.findByText('Edit dashboard'));
+    fireEvent.click(screen.getByRole('button', { name: 'Add widget' }));
     fireEvent.click(screen.getByText('Add Error Rate'));
     expect(screen.getByRole('dialog', { name: 'Widget settings' })).toBeTruthy();
     fireEvent.change(screen.getByLabelText('View'), {
@@ -405,13 +432,10 @@ describe('Released Error Rate widget lifecycle', () => {
     page.unmount();
     const reloaded = render(<DashboardHarness projectId={1} />);
     await screen.findByRole('group', { name: /Line chart/ });
-    expect(
-      screen.getByRole('region', { name: 'Reliability trend' }).style
-        .gridColumn,
-    ).toBe('3 / span 5');
-    expect(
-      screen.getByRole('region', { name: 'Reliability trend' }).style.gridRow,
-    ).toBe('4 / span 6');
+    const trend = screen.getByRole('region', { name: 'Reliability trend' });
+    expect(trend.style.transform).toBe(`translate3d(${2 * ((window.innerWidth + 16) / 12)}px, 264px, 0)`);
+    expect(trend.style.height).toBe('512px');
+    expect(parseFloat(trend.style.width)).toBeCloseTo(5 * ((window.innerWidth + 16) / 12) - 16);
     fireEvent.click(screen.getByText('Edit dashboard'));
     fireEvent.click(
       screen.getByRole('button', { name: 'Configure Reliability trend' }),

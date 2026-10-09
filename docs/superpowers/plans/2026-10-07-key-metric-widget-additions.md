@@ -1,6 +1,6 @@
 # Issue #109 — Key Metric Widget Addition Plan
 
-Status: Error Rate (Part 2), Test Coverage (Part 3), and Test Case Health (Part 4) are implemented and committed. Failure Trends and Test Execution Summary remain planned. See [implementation flow](2026-10-07-dashboard-implementation-flow.md) and [module documentation](../../backend/modules/dashboards.md).
+Status: Error Rate (Part 2), Test Coverage (Part 3), and Test Case Health (Part 4) are implemented and committed. Failure Trends (Part 5) is implemented; Test Execution Summary remains planned. See [implementation flow](2026-10-07-dashboard-implementation-flow.md) and [module documentation](../../backend/modules/dashboards.md).
 
 Parent: [Customizable project dashboard](2026-10-07-customizable-project-dashboard.md).
 Architecture: [Metric providers, results, views, and access](../specs/2026-10-07-dashboard-architecture.md).

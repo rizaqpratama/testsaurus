@@ -1,6 +1,6 @@
 'use client';
-import { useEffect, useRef, useState } from 'react';
-import { ArrowDownRight, GripVertical, Settings2 } from 'lucide-react';
+import { memo, useEffect, useRef, useState } from 'react';
+import { ArrowDownRight, Settings2 } from 'lucide-react';
 import type {
   DashboardBreakpoint,
   DashboardWidget,
@@ -8,15 +8,19 @@ import type {
   WidgetResult,
 } from '@testsaurus/shared';
 import Button from '@/components/ui/Button';
+import { cn } from '@/lib/cn';
 import { columns } from './layout';
-import { widgetViews } from './view-registry';
+import { widgetViews, type WidgetViewProps } from './view-registry';
 import WidgetSettings from './WidgetSettings';
 import {
   GRID_GAP,
-  GRID_ROW_HEIGHT,
   gridPitch,
   useGridInteraction,
 } from './useGridInteraction';
+const StableWidgetView = memo(function StableWidgetView(props: WidgetViewProps) {
+  const View = widgetViews[props.widget.viewKey];
+  return View ? <View {...props} /> : null;
+});
 export default function WidgetGrid({
   widgets,
   projectId,
@@ -91,11 +95,14 @@ export default function WidgetGrid({
   const displayed = preview?.widgets ?? widgets;
   const selected = widgets.find((w) => w.id === settingsId);
   const pitch = gridPitch(width, bp);
+  const target = preview?.widgets.find((widget) => widget.id === preview.id)?.layouts[bp];
+  const visible = displayed.filter((widget) => editing || !widget.hidden);
+  const rows = Math.max(editing ? 4 : 0, ...visible.map((widget) => widget.layouts[bp].y + widget.layouts[bp].h));
   return (
     <div className="flex flex-col gap-3">
       {editing && (
         <p className="text-xs text-[var(--muted-foreground)]">
-          Drag the Move handle to reposition a widget; drag its lower-right
+          Drag a widget header to reposition it; drag its lower-right
           corner to resize. Widgets snap to {columns[bp]} columns in the {bp}{' '}
           grid. Use widget settings for keyboard position and size controls,
           then Save the dashboard.
@@ -103,73 +110,77 @@ export default function WidgetGrid({
       )}
       <div
         ref={ref}
-        className="grid gap-4"
+        className="relative"
         data-testid="widget-grid"
         style={{
-          gridTemplateColumns: `repeat(${columns[bp]}, minmax(0,1fr))`,
-          gridAutoRows: `${GRID_ROW_HEIGHT}px`,
-          gap: GRID_GAP,
           minHeight: editing ? 4 * pitch.y - GRID_GAP : undefined,
+          height: Math.max(0, rows * pitch.y - GRID_GAP),
           backgroundImage: editing
             ? 'linear-gradient(to right, var(--border) 1px, transparent 1px), linear-gradient(to bottom, var(--border) 1px, transparent 1px)'
             : undefined,
           backgroundSize: editing ? `${pitch.x}px ${pitch.y}px` : undefined,
         }}
       >
+        {preview && target && <div
+          data-testid="widget-drop-placeholder"
+          aria-hidden="true"
+          className="pointer-events-none absolute rounded-lg border-2 border-dashed border-[var(--primary)] bg-[var(--primary)]/10"
+          style={{ left: target.x * pitch.x, top: target.y * pitch.y, width: target.w * pitch.x - GRID_GAP, height: target.h * pitch.y - GRID_GAP }}
+        />}
         {displayed
           .filter((w) => editing || !w.hidden)
           .map((w) => {
-            const layout = w.layouts[bp],
+            const active = preview?.id === w.id;
+            const original = widgets.find((widget) => widget.id === w.id) ?? w;
+            const targetLayout = w.layouts[bp];
+            const layout = active ? original.layouts[bp] : w.layouts[bp],
               result = results[w.id],
               View = widgetViews[w.viewKey];
-            const active = preview?.id === w.id;
             return (
               <section
                 key={w.id}
                 data-widget-id={w.id}
                 aria-label={w.title || w.metricKey}
-                className="relative flex min-h-0 min-w-0 flex-col overflow-hidden gap-3 rounded-lg border border-[var(--border)] bg-[var(--surface-card)] p-4"
+                className="absolute flex min-h-0 min-w-0 flex-col overflow-hidden gap-3 rounded-lg border border-[var(--border)] bg-[var(--surface-card)] p-4 motion-safe:transition-transform motion-safe:duration-150"
                 style={{
-                  gridColumn: `${layout.x + 1} / span ${layout.w}`,
-                  gridRow: `${layout.y + 1} / span ${layout.h}`,
-                  outline: active ? '2px solid var(--accent)' : undefined,
+                  left: 0,
+                  top: 0,
+                  width: layout.w * pitch.x - GRID_GAP,
+                  height: layout.h * pitch.y - GRID_GAP,
+                  transform: `translate3d(${layout.x * pitch.x}px, ${layout.y * pitch.y}px, 0)`,
+                  transitionDuration: active || !editing ? '0ms' : undefined,
+                  willChange: active ? 'transform' : undefined,
+                  outline: active ? '2px solid var(--primary)' : undefined,
                   outlineOffset: active ? 2 : undefined,
                   zIndex: active ? 1 : undefined,
                 }}
               >
-                <div className="flex min-w-0 items-center gap-2">
+                <div
+                  className={cn('flex min-w-0 items-center gap-2', editing && !lockedIds.has(w.id) && 'min-h-11 cursor-grab active:cursor-grabbing')}
+                  style={{ touchAction: editing && !lockedIds.has(w.id) ? 'none' : undefined }}
+                  title={editing && !lockedIds.has(w.id) ? 'Drag header to move this widget' : undefined}
+                  onPointerDown={(event) => {
+                    if ((event.target as Element).closest('button, a, input, select, textarea, [role="button"]')) return;
+                    start(event, w, 'move');
+                  }}
+                >
                   <h2 className="min-w-0 flex-1 truncate text-sm font-semibold">
                     {w.title || w.metricKey}
                     {w.hidden ? ' (hidden)' : ''}
                   </h2>
                   {editing && (
-                    <>
-                      {!lockedIds.has(w.id) && (
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          className="cursor-grab active:cursor-grabbing"
-                          style={{ touchAction: 'none' }}
-                          aria-label={`Move ${w.title}`}
-                          onPointerDown={(e) => start(e, w, 'move')}
-                          onClick={e => { if(e.detail === 0) setSettingsId(w.id); }}
-                        >
-                          <GripVertical data-icon="inline-start" />
-                          Move
-                        </Button>
-                      )}
                       <Button
                         variant="outline"
                         size="icon-sm"
+                        className="size-11"
                         aria-label={`Configure ${w.title}`}
                         onClick={() => setSettingsId(w.id)}
                       >
                         <Settings2 />
                       </Button>
-                    </>
                   )}
                 </div>
-                <div className="min-h-0 flex-1 overflow-auto">
+                <div data-widget-content className="min-h-0 flex-1 overflow-auto">
                   {w.hidden ? (
                     <p className="text-sm text-[var(--muted-foreground)]">
                       Hidden widget. Show it from widget settings.
@@ -178,9 +189,9 @@ export default function WidgetGrid({
                     <p role="status">Loading widget…</p>
                   ) : result?.status === 'ready' ? (
                     View ? (
-                      <View
+                      <StableWidgetView
                         projectId={projectId}
-                        widget={w}
+                        widget={original}
                         data={result.data}
                       />
                     ) : (
@@ -200,16 +211,16 @@ export default function WidgetGrid({
                   )}
                 </div>
                 {editing && (
-                  <div className="flex shrink-0 items-center justify-between gap-2 pr-6 text-xs text-[var(--muted-foreground)]">
+                  <div className="flex min-h-7 shrink-0 items-center justify-between gap-2 pr-12 text-xs text-[var(--muted-foreground)]">
                     <span>
-                      {layout.w} × {layout.h} blocks · Column {layout.x + 1},
-                      row {layout.y + 1}
+                      {targetLayout.w} × {targetLayout.h} blocks · Column {targetLayout.x + 1},
+                      row {targetLayout.y + 1}
                     </span>
                     {!lockedIds.has(w.id) && (
                       <Button
                         variant="outline"
                         size="icon-xs"
-                        className="absolute bottom-1 right-1 cursor-nwse-resize"
+                        className="absolute bottom-0 right-0 size-11 cursor-nwse-resize"
                         style={{ touchAction: 'none' }}
                         aria-label={`Resize ${w.title}`}
                         onPointerDown={(e) => start(e, w, 'resize')}

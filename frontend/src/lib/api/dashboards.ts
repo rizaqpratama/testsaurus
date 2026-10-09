@@ -10,6 +10,10 @@ import type {
   TestCaseHealthConfig,
   TestCaseHealthPage,
   TestCaseHealthState,
+  ExecutionPeriodBounds,
+  FailureRankingSort,
+  FailureTrendContributors,
+  RecurringFailureRanking,
 } from '@testsaurus/shared';
 const base = (projectId: number) => `/projects/${projectId}`;
 export const dashboardsApi = {
@@ -69,5 +73,13 @@ export const dashboardsApi = {
       `${base(p)}/dashboard/test-case-health/scenarios?${query}`,
       { signal },
     );
+  },
+  failureRanking: (p: number, options: { period: ExecutionPeriodBounds; sortBy: FailureRankingSort; page: number; limit: number }, signal?: AbortSignal) => {
+    const query = new URLSearchParams({ ...options.period, sortBy: options.sortBy, page: String(options.page), limit: String(options.limit) });
+    return api.get<ApiResponse<RecurringFailureRanking>>(`${base(p)}/dashboard/failure-trends/ranking?${query}`, { signal });
+  },
+  failureContributors: (p: number, options: { period: ExecutionPeriodBounds; day?: string; scenarioKey?: string; page: number; limit: number }, signal?: AbortSignal) => {
+    const query = new URLSearchParams({ ...options.period, ...(options.day ? { day: options.day } : {}), ...(options.scenarioKey ? { scenarioKey: options.scenarioKey } : {}), page: String(options.page), limit: String(options.limit) });
+    return api.get<ApiResponse<FailureTrendContributors>>(`${base(p)}/dashboard/failure-trends/contributors?${query}`, { signal });
   },
 };

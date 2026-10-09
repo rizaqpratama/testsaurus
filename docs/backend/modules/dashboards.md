@@ -1,4 +1,4 @@
-# Project dashboards — Parts 1–4
+# Project dashboards — Parts 1–5
 
 Implemented for issue #109 on `issue/109-testsaurus-dashboard`.
 
@@ -6,7 +6,7 @@ Implemented for issue #109 on `issue/109-testsaurus-dashboard`.
 
 The project sidebar’s Dashboard item opens `/projects/[projectId]/dashboard` in both expanded and collapsed navigation. The overview remains the project landing page and retains the existing reports. The new shell supports an empty project default, up to 20 named private dashboards per user/project, remembered selection, independent copies, rename through Edit, Save/Cancel, reset, and deletion with default fallback.
 
-The production catalog now includes **Error Rate** (`automation_error_rate`), requiring `READ_TEST_RUNS`, with number/line/bar/table views. No sample metric values appear in production. Existing saved defaults stay unchanged; new project defaults and explicit Restore starter layout include Error Rate. To add it to an existing empty default, an authorized admin can edit and add the widget or restore the starter. Private dashboards can add it independently.
+The production catalog includes Error Rate, Test Coverage, Test Case Health, Failure Trend Over Time, and Recurring Failures, with scopes and views documented below. No sample metric values appear in production. Existing saved defaults stay unchanged; new project defaults and explicit Restore starter layout include released metrics. An authorized admin can add them to an existing default or restore the starter. Private dashboards can add permitted metrics independently.
 
 Shared-default editing requires `MANAGE_PROJECT_DASHBOARDS`. A new built-in **Dashboard Admin** role contains only that scope; explicitly assign it alongside the appropriate content role. Existing Member/Tester roles are not silently granted management permission. Super-admin JWT access follows the existing policy; API keys always honor their embedded project restrictions and scopes. Admin status does not expose another user's private dashboards.
 
@@ -36,7 +36,7 @@ All paths are under `/api/v1/projects/:projectId`, authenticated through the exi
 | DELETE | `/dashboards/:dashboardId?expectedRevision=N` | Owner-only personal delete; shared deletion refused |
 | POST | `/dashboards/:dashboardId/reset` | Revision-checked reset: personal copies current default, shared restores starter |
 | PUT | `/dashboard-preference` | `{ dashboardId }`; accessibility checked before saving |
-| GET | `/dashboard/widget-catalog` | Permitted implemented metrics: Error Rate, Test Coverage, and Test Case Health |
+| GET | `/dashboard/widget-catalog` | Permitted implemented metrics, currently the first five dashboard metrics |
 | POST | `/dashboard/widgets/data` | `{ widgets }`, maximum 30, per-ID results; malformed envelopes return 400 |
 
 ## Verification
@@ -72,7 +72,7 @@ Part 2 validation adds calculation and scheduler regression tests, saved-read bo
 
 ## Mouse grid editing
 
-In Edit mode, drag the widget's Move handle or its bottom-right resize handle. Live previews snap to uniform grid blocks, show dimensions and position, and settle collisions without overlap. Only release updates the draft; Escape or pointer cancellation restores the original layout. Save persists the draft and Cancel restores the saved dashboard. Read mode has no positioning handles.
+In Edit mode, drag the widget's header or its bottom-right resize handle. Live previews snap to uniform grid blocks, show dimensions and position, and settle collisions without overlap. Only release updates the draft; Escape or pointer cancellation restores the original layout. Save persists the draft and Cancel restores the saved dashboard. Read mode has no positioning handles.
 
 Rows are fixed at 72 pixels with 16-pixel gaps; column width follows the measured dashboard container. Desktop/tablet/mobile retain independent 12/6/1-column layouts. Pointer offsets are relative to the grid so page or container scrolling is accounted for. Restricted/unavailable widgets act as fixed obstacles and retain unchanged configuration. Widgets display their data in a scrollable body rather than expanding grid rows.
 
@@ -101,3 +101,13 @@ The default config examines up to 10 qualifying results per scenario from the la
 The widget offers bar, pie, donut and table summary views. Selecting a state opens a searchable, paginated scenario list with sample counts, recent outcome chips and links to `/projects/:projectId/test-runs/:runId?build=:executionIndex`. The separate detail endpoint is `GET /api/v1/projects/:projectId/dashboard/test-case-health/scenarios`; it checks both scopes before reading, accepts validated state/search/page/config/evaluation time, and returns the current summary alongside that page. Summary and detail use one repeatable-read evaluation per request; the dialog warns when counts change between requests. Health is current rather than a historical snapshot, so a changed case or retained build can alter a later view.
 
 The query uses SQL window ranking after current scenario identity matching, and migration `1761600000000-IndexTestCaseHealthEvidence.ts` adds targeted case/execution indexes. The opt-in `HEALTH_TEST_POSTGRES=1` persistence spec requires only the dedicated disposable PostgreSQL fixture at `127.0.0.1:35441` (`health_test` database). It covers period and terminal filtering, project isolation, excluded statuses, and build ordering. Unit tests cover boundaries, short samples, outline population and all-scope catalog gating; the frontend test covers state navigation and exact build links. Realistic-history profiling and browser E2E remain part of integrated release review.
+
+## Failure Trends (Part 5)
+
+Two metrics are now registered: `failure_trend_over_time` (line/bar/table) and `recurring_failure_ranking` (bar/table). Both require `READ_TEST_CASES` and `READ_TEST_RUNS`. They read completed/failed automated build executions directly in the selected UTC `[from, to)` period, defaulting to the last 30 days and limited to 366 days. They use every final passed/failed/error scenario item in that period, regardless of current automation coverage category; skipped, not-executed and other statuses do not enter the denominator. This source does not read Error Rate snapshots, reporting selections, IQR-filtered calculations or Health's last-N window.
+
+The daily trend stores no new snapshot. It returns UTC day buckets with passed, failed, error and qualifying counts; `failurePercentage = (failed + error) / (passed + failed + error) × 100`. A bucket with no qualifying result has zero observed counts and a null percentage. The widget can plot failure percentage or failed+error count, and the table shows both counts and percentage. Clicking a nonempty day opens paginated contributing items and exact build links.
+
+Recurring ranking groups by case ID, canonical `tcRefId`, and an outline row-content fingerprint. A scenario needs at least two failed/error executions in the period. Ranking by failure count or percentage has stable count/rate and identity tie-breaks, then pagination; each row includes the full qualifying sample size, original failed/error split, latest failure time and separately labeled current Health State. A changed or inapplicable current Health identity is `not_applicable`, never interpreted as a historical Health result. Clicking a row opens all its selected-period passed/failed/error contributors with exact build and available HTTPS external links. Results lacking a reliable canonical reference are excluded and counted separately, while structural outline parents are never counted.
+
+The authorized detail routes are `GET /api/v1/projects/:projectId/dashboard/failure-trends/ranking` and `/contributors`; both enforce current project/API-key access and both read scopes. `FailureTrendsService` runs set-based PostgreSQL aggregates and paginated reads in repeatable-read transactions. Shared terminal-build eligibility is in `scenario-execution-policy.ts` for use by Health and future execution metrics. The opt-in `FAILURE_TRENDS_TEST_POSTGRES=1` suite uses only a disposable `trends_test` database on `127.0.0.1:35442`. It verifies no last-ten cap, zero/null days, recurrence and sorting, outline parent exclusion, isolation and detail reconciliation. Realistic-history query profiling and browser E2E remain integrated release checks.

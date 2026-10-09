@@ -1,6 +1,6 @@
 # Issue #109 — Dashboard Implementation Flow
 
-Status: Parts 1–4 are implemented and committed on the issue branch. Parts 5–7 remain planned; implementation stops at each requested boundary.
+Status: Parts 1–5 are implemented on the issue branch; Parts 6–7 remain planned. Implementation stops at each requested boundary.
 Parts 1–2 implementation and verification: [dashboard module](../../backend/modules/dashboards.md).
 Working branch: `issue/109-testsaurus-dashboard`.
 
@@ -99,6 +99,8 @@ Checks: 90/50 boundaries, 30-day filtering before last-N, short samples, exclude
 Completion gate: users can identify scenario states, inspect recent evidence and open the matching builds without reviewing each run individually. Shared query helpers are reusable without baking in Health's population/window.
 
 ## Part 5 — Failure Trends widgets
+
+Implementation status: Part 5 adds daily Failure Trend and Recurring Failures widgets, period/sort/display settings, authorized paginated contributor reads, and current Health enrichment. The source is completed automated scenario outcomes in UTC `[from, to)` across all current coverage categories, grouped by canonical scenario reference and outline-content fingerprint. Missing canonical identities are excluded and counted separately.
 
 Use metric tasks **F1 → F2 → F3**.
 

@@ -1,18 +1,23 @@
 'use client';
 import { useEffect, useState } from 'react';
+import Link from 'next/link';
 import type { ErrorRateHistory, WidgetViewKey } from '@testsaurus/shared';
 import Button from '@/components/ui/Button';
 import { NumberValue, NumericSeries, DataTable } from '../views/NumericViews';
 import { calculationRows, calculationSeries } from './error-rate-presentation';
 import ErrorRateContributorDialog from './ErrorRateContributors';
+import MetricSummary, { metricPeriod } from '../views/MetricSummary';
+import type { ChartLabelMode } from '../views/chart-labels';
 export default function ErrorRateWidget({
   projectId,
   history,
   view,
+  labelMode = 'none',
 }: {
   projectId: number;
   history: ErrorRateHistory;
   view: WidgetViewKey;
+  labelMode?: ChartLabelMode;
 }) {
   const [selected, setSelected] = useState<number | null>(null);
   const [page, setPage] = useState(1);
@@ -103,6 +108,10 @@ export default function ErrorRateWidget({
   );
   return (
     <div className="flex h-full min-h-0 flex-col gap-3">
+      <MetricSummary
+        title="Failed or errored automated results"
+        context={view === 'number' ? 'Latest saved calculation · lower is better' : `${metricPeriod(history.period)} · lower is better`}
+      />
       {view === 'number' ? (
         <div className="flex min-h-0 flex-1 flex-col items-center gap-1">
           <NumberValue
@@ -113,6 +122,10 @@ export default function ErrorRateWidget({
               latest ? `View calculation #${latest.snapshotId}` : undefined
             }
           />
+          {latest && latest.executedCount > 0 && <p className="text-center text-sm tabular-nums">
+            {(latest.failedCount + latest.errorCount).toLocaleString()} of {latest.executedCount.toLocaleString()} executed results failed or errored
+          </p>}
+          {!latest && history.current.availability === 'not_configured' && <Link href={`/projects/${projectId}/settings/automation-reporting`} className="rounded-sm text-center text-sm text-[var(--primary)] underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-[var(--primary)]">Select automated runs in reporting settings →</Link>}
           <p
             className="text-center text-xs text-[var(--muted-foreground)]"
             title={latest?.calculatedAt}
@@ -143,6 +156,7 @@ export default function ErrorRateWidget({
               unit="%"
               domain={[0, 100]}
               onSelect={setSelected}
+              labelMode={labelMode}
             />
             <p className="flex items-center gap-2 text-xs text-[var(--muted-foreground)]">
               <span

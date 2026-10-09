@@ -25,6 +25,8 @@ export function calculationSeries(history: ErrorRateHistory): SeriesPoint[] {
   return calculationRows(history).map((row) => ({
     at: row.at,
     value: row.snapshot?.failureRate ?? null,
+    count: row.snapshot ? row.snapshot.failedCount + row.snapshot.errorCount : undefined,
+    percentage: row.snapshot?.failureRate,
     id: row.snapshot?.snapshotId,
     label: row.snapshot
       ? `Calculation #${row.snapshot.snapshotId}, ${row.at}, ${row.snapshot.failureRate === null ? 'unavailable' : `${row.snapshot.failureRate}%`}`
