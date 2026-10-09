@@ -7,8 +7,11 @@ import {
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
+import { DEFAULT_GITHUB_BRANCH, sortTestDataProfileNames, type TestDataProfileSummary } from '@testsaurus/shared';
 import { Project } from '../projects/project.entity';
 import { UsersService } from '../users/users.service';
+
+const TEST_DATA_YML_PATTERN = /^tests\/data\/(.+)\.yml$/;
 
 @Injectable()
 export class GithubService {
@@ -94,6 +97,80 @@ export class GithubService {
     return branches;
   }
 
+  async listTestDataProfiles(
+    projectId: number,
+    repoName: string,
+    userId: number,
+    ref?: string,
+  ): Promise<TestDataProfileSummary[]> {
+    const branchRef = ref?.trim() || DEFAULT_GITHUB_BRANCH;
+
+    try {
+      const { owner, token } = await this.resolve(projectId, userId);
+      const repoBase = `https://api.github.com/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repoName)}`;
+
+      let commitSha: string;
+      try {
+        const commitRes = await this.ghFetch(token, `${repoBase}/commits/${encodeURIComponent(branchRef)}`);
+        const commitData = (await commitRes.json()) as { sha?: string };
+        commitSha = commitData.sha?.trim() ?? '';
+        if (!commitSha) {
+          return [];
+        }
+      } catch (err) {
+        if (err instanceof NotFoundException) {
+          return [];
+        }
+        throw err;
+      }
+
+      let treeEntries: GithubTreeEntryPayload[];
+      try {
+        const treeRes = await this.ghFetch(
+          token,
+          `${repoBase}/git/trees/${encodeURIComponent(commitSha)}?recursive=1`,
+        );
+        const treeData = (await treeRes.json()) as { tree?: GithubTreeEntryPayload[] };
+        treeEntries = treeData.tree ?? [];
+      } catch (err) {
+        if (err instanceof NotFoundException) {
+          return [];
+        }
+        throw err;
+      }
+
+      const profiles = treeEntries
+        .filter((entry) => entry.type === 'blob' && typeof entry.path === 'string')
+        .map((entry) => this.mapTestDataProfile(entry.path!))
+        .filter((profile): profile is TestDataProfileSummary => profile !== null);
+
+      profiles.sort((left, right) => {
+        const [first] = sortTestDataProfileNames([left.name, right.name]);
+        if (first === left.name) return -1;
+        if (first === right.name) return 1;
+        return left.name.localeCompare(right.name);
+      });
+
+      return profiles;
+    } catch (err) {
+      if (err instanceof BadRequestException || err instanceof NotFoundException) {
+        return [];
+      }
+      throw err;
+    }
+  }
+
+  private mapTestDataProfile(path: string): TestDataProfileSummary | null {
+    const match = TEST_DATA_YML_PATTERN.exec(path);
+    if (!match) return null;
+
+    const relativeStem = match[1];
+    const basename = relativeStem.split('/').pop() ?? relativeStem;
+    if (basename === 'config') return null;
+
+    return { name: relativeStem, path };
+  }
+
   private mapRepo(r: GithubRepoPayload): { name: string; fullName: string; owner: string; private: boolean } {
     return { name: r.name, fullName: r.full_name, owner: r.owner.login, private: r.private };
   }
@@ -163,4 +240,9 @@ type GithubBranchPayload = {
   name: string;
   commit: { sha: string };
   protected: boolean;
+};
+
+type GithubTreeEntryPayload = {
+  path?: string;
+  type?: string;
 };

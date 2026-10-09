@@ -28,7 +28,7 @@ export default function ProjectPage() {
 
   if (error) {
     return (
-      <div className="flex justify-center py-16 text-sm text-red-600">
+      <div className="flex justify-center py-16 text-sm text-[var(--destructive)]">
         Failed to load project dashboard.
       </div>
     );

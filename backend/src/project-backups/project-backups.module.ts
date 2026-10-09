@@ -1,3 +1,4 @@
+import { DashboardsModule } from '../dashboards/dashboards.module';
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { ProjectBackup } from './project-backup.entity';
@@ -32,6 +33,7 @@ import { ProjectAutomationReportingSettings } from '../automation-reporting/proj
 
 @Module({
   imports: [
+    DashboardsModule,
     TypeOrmModule.forFeature([
       ProjectBackup,
       Project,

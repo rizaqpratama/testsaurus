@@ -283,4 +283,107 @@ describe('GithubService', () => {
       await expect(service.listBranches(1, 'missing', 1)).rejects.toThrow(NotFoundException);
     });
   });
+
+  describe('listTestDataProfiles()', () => {
+    beforeEach(() => {
+      usersService.resolveGithubToken.mockResolvedValue('ghp_test');
+      projectRepo.findOne.mockResolvedValue({ id: 1, githubRepoOwner: 'my-org' });
+    });
+
+    it('maps flat and nested yml profiles and excludes config.yml', async () => {
+      mockFetchSequence(
+        { ok: true, json: async () => ({ sha: 'commit-sha' }) },
+        {
+          ok: true,
+          json: async () => ({
+            tree: [
+              { path: 'tests/data/config.yml', type: 'blob' },
+              { path: 'tests/data/default.yml', type: 'blob' },
+              { path: 'tests/data/demo.yml', type: 'blob' },
+              { path: 'tests/data/sg/foo.yml', type: 'blob' },
+              { path: 'tests/data/images/ticket.png', type: 'blob' },
+              { path: 'README.md', type: 'blob' },
+              { path: 'tests/data/kml', type: 'tree' },
+            ],
+          }),
+        },
+      );
+
+      const result = await service.listTestDataProfiles(1, 'repo-a', 1, 'master');
+
+      expect(result).toEqual([
+        { name: 'default', path: 'tests/data/default.yml' },
+        { name: 'demo', path: 'tests/data/demo.yml' },
+        { name: 'sg/foo', path: 'tests/data/sg/foo.yml' },
+      ]);
+    });
+
+    it('defaults ref to master when omitted', async () => {
+      const fetchMock = mockFetchSequence(
+        { ok: true, json: async () => ({ sha: 'commit-sha' }) },
+        { ok: true, json: async () => ({ tree: [] }) },
+      );
+
+      await service.listTestDataProfiles(1, 'repo-a', 1);
+
+      expect(fetchMock).toHaveBeenNthCalledWith(
+        1,
+        'https://api.github.com/repos/my-org/repo-a/commits/master',
+        expect.any(Object),
+      );
+    });
+
+    it('returns empty array when ref commit is not found', async () => {
+      mockFetchSequence({ ok: false, status: 404, text: async () => 'Not Found' });
+
+      const result = await service.listTestDataProfiles(1, 'repo-a', 1, 'missing-branch');
+      expect(result).toEqual([]);
+    });
+
+    it('returns empty array when git tree is not found', async () => {
+      mockFetchSequence(
+        { ok: true, json: async () => ({ sha: 'commit-sha' }) },
+        { ok: false, status: 404, text: async () => 'Not Found' },
+      );
+
+      const result = await service.listTestDataProfiles(1, 'repo-a', 1, 'main');
+      expect(result).toEqual([]);
+    });
+
+    it('returns empty array when tree has no tests/data yml files', async () => {
+      mockFetchSequence(
+        { ok: true, json: async () => ({ sha: 'commit-sha' }) },
+        { ok: true, json: async () => ({ tree: [{ path: 'src/main.ts', type: 'blob' }] }) },
+      );
+
+      const result = await service.listTestDataProfiles(1, 'repo-a', 1, 'main');
+      expect(result).toEqual([]);
+    });
+
+    it('returns empty array when PAT is missing', async () => {
+      usersService.resolveGithubToken.mockResolvedValue(null);
+
+      const result = await service.listTestDataProfiles(1, 'repo-a', 1);
+      expect(result).toEqual([]);
+    });
+
+    it('sorts default profile first', async () => {
+      mockFetchSequence(
+        { ok: true, json: async () => ({ sha: 'commit-sha' }) },
+        {
+          ok: true,
+          json: async () => ({
+            tree: [
+              { path: 'tests/data/zebra.yml', type: 'blob' },
+              { path: 'tests/data/default.yml', type: 'blob' },
+              { path: 'tests/data/alpha.yml', type: 'blob' },
+            ],
+          }),
+        },
+      );
+
+      const result = await service.listTestDataProfiles(1, 'repo-a', 1, 'main');
+      expect(result.map((profile) => profile.name)).toEqual(['default', 'alpha', 'zebra']);
+    });
+  });
 });

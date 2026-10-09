@@ -1,3 +1,4 @@
+import { DashboardSidebarProvider } from '@/components/projects/dashboard/DashboardSidebarProvider';
 import type { Metadata } from 'next';
 import { Inter, JetBrains_Mono } from 'next/font/google';
 import './globals.css';
@@ -70,6 +71,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
             picture={user.picture}
           />
         )}
+        <DashboardSidebarProvider>
         <div className="flex h-screen overflow-hidden">
           <Sidebar />
           <div className="flex flex-col flex-1 min-w-0 overflow-hidden">
@@ -84,6 +86,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
             </ContentArea>
           </div>
         </div>
+        </DashboardSidebarProvider>
         <GlobalModals />
         {user && <AiAssistantPanelLoader />}
       </body>

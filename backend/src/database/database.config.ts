@@ -1,3 +1,8 @@
+import { Dashboard, DashboardPreference } from '../dashboards/dashboard.entity';
+import { CreateDashboards1761400000000 } from './migrations/1761400000000-CreateDashboards';
+import { ProjectTestCoverageSnapshot } from '../coverage-reporting/project-test-coverage-snapshot.entity';
+import { CreateTestCoverageSnapshots1761500000000 } from './migrations/1761500000000-CreateTestCoverageSnapshots';
+import { IndexTestCaseHealthEvidence1761600000000 } from './migrations/1761600000000-IndexTestCaseHealthEvidence';
 import type { DataSourceOptions } from 'typeorm';
 
 // entities
@@ -92,6 +97,10 @@ import { AddTestRunExecutions1760900000007 } from './migrations/1760900000007-Ad
 import { RemoveBambooIntegration1761000000000 } from './migrations/1761000000000-RemoveBambooIntegration';
 import { AddTestRunAutomationConfigurations1761000000001 } from './migrations/1761000000001-AddTestRunAutomationConfigurations';
 import { AddTestRunNotificationConfigs1761300000000 } from './migrations/1761300000000-AddTestRunNotificationConfigs';
+import { AddRunScopedExecutionLayout1761500000000 } from './migrations/1761500000000-AddRunScopedExecutionLayout';
+import { AddStepIdentityToTestRunArtifacts1791417600000 } from './migrations/1791417600000-AddStepIdentityToTestRunArtifacts';
+import { AddSnapshotBackgroundToTestRuns1791504000000 } from './migrations/1791504000000-AddSnapshotBackgroundToTestRuns';
+import { NormalizeTestRunStepStatuses1791600000000 } from './migrations/1791600000000-NormalizeTestRunStepStatuses';
 
 export interface DatabaseConnectionConfig {
   host: string;
@@ -102,6 +111,7 @@ export interface DatabaseConnectionConfig {
 }
 
 export const DATABASE_ENTITIES = [
+  Dashboard, DashboardPreference, ProjectTestCoverageSnapshot,
   Project,
   Folder,
   TestCase,
@@ -146,6 +156,9 @@ export const DATABASE_ENTITIES = [
 ];
 
 export const DATABASE_MIGRATIONS = [
+  CreateDashboards1761400000000,
+  CreateTestCoverageSnapshots1761500000000,
+  IndexTestCaseHealthEvidence1761600000000,
   InitialSchema1704120000000,
   AddPromptTemplatesAndApiKeys1704175800000,
   AddPromptBlockPosition1704175900000,
@@ -194,6 +207,10 @@ export const DATABASE_MIGRATIONS = [
   AddTestRunTcRefIdentity1761200000001,
   AddAutomationConfigOutlineSelections1761200000002,
   AddTestRunNotificationConfigs1761300000000,
+  AddRunScopedExecutionLayout1761500000000,
+  AddStepIdentityToTestRunArtifacts1791417600000,
+  AddSnapshotBackgroundToTestRuns1791504000000,
+  NormalizeTestRunStepStatuses1791600000000,
 ];
 
 export function createDatabaseOptions(

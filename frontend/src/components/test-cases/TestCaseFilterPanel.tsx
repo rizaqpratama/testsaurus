@@ -115,12 +115,16 @@ export default function TestCaseFilterPanel({
             value={draft.q}
             onChange={(e) => onDraftChange({ ...draft, q: e.target.value })}
             onKeyDown={(e) => {
-              if (e.key === 'Enter') onApply();
+              if (e.key === 'Enter') {
+                e.preventDefault();
+                onApply();
+              }
             }}
             className="w-full pl-7 pr-2 py-1 text-sm bg-[var(--surface-200)] border border-[var(--border)] rounded-md text-[var(--foreground)] placeholder:text-[var(--muted-foreground)] focus:outline-none focus:ring-1 focus:ring-[var(--accent)] focus:border-[var(--accent)]"
           />
         </div>
         <Button
+          type="button"
           size="sm"
           variant="cta"
           onClick={onApply}
@@ -130,7 +134,7 @@ export default function TestCaseFilterPanel({
           Search
         </Button>
         {isApplied && (
-          <Button size="sm" variant="outline" onClick={onClear} disabled={loading}>
+          <Button type="button" size="sm" variant="outline" onClick={onClear} disabled={loading}>
             Clear
           </Button>
         )}

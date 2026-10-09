@@ -1,3 +1,4 @@
+import { AutomationReportingReader } from './automation-reporting-reader.service';
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { AuditLogModule } from '../audit-log/audit-log.module';
@@ -15,9 +16,26 @@ import { ProjectAutomationReportingSettings } from './project-automation-reporti
 import { ProjectDashboardAutomationTestRun } from './project-dashboard-automation-test-run.entity';
 
 @Module({
-  imports: [TypeOrmModule.forFeature([ProjectDashboardAutomationTestRun, ProjectAutomationReportingSettings, ProjectAutomationFailureRateSnapshot, ProjectAutomationFailureRateSnapshotSource, TestRun, TestRunExecution, TestRunItem]), AuditLogModule, SchedulerModule],
+  imports: [
+    TypeOrmModule.forFeature([
+      ProjectDashboardAutomationTestRun,
+      ProjectAutomationReportingSettings,
+      ProjectAutomationFailureRateSnapshot,
+      ProjectAutomationFailureRateSnapshotSource,
+      TestRun,
+      TestRunExecution,
+      TestRunItem,
+    ]),
+    AuditLogModule,
+    SchedulerModule,
+  ],
   controllers: [AutomationReportingController],
-  providers: [AutomationReportingService, AutomationReportingExecutor, AutomationReportingScheduleBootstrapService],
-  exports: [AutomationReportingService],
+  providers: [
+    AutomationReportingReader,
+    AutomationReportingService,
+    AutomationReportingExecutor,
+    AutomationReportingScheduleBootstrapService,
+  ],
+  exports: [AutomationReportingService, AutomationReportingReader],
 })
 export class AutomationReportingModule {}

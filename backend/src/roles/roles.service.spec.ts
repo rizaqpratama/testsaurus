@@ -147,14 +147,16 @@ describe('RolesService', () => {
   });
 
   describe('onModuleInit()', () => {
-    it('seeds Member and Tester roles if not present', async () => {
+    it('seeds content roles and a separate Dashboard Admin role if not present', async () => {
       repo.findOne.mockResolvedValue(null);
       repo.save.mockResolvedValue({});
 
       await service.onModuleInit();
 
-      // Called twice: once for Member, once for Tester
-      expect(repo.save).toHaveBeenCalledTimes(2);
+      // Dashboard management is provisioned explicitly, separate from content access.
+      expect(repo.save).toHaveBeenCalledTimes(3);
+      expect(repo.save.mock.calls.find(([r]) => r.name === 'Member')?.[0].scopes).not.toContain(Scope.MANAGE_PROJECT_DASHBOARDS);
+      expect(repo.save.mock.calls.find(([r]) => r.name === 'Dashboard Admin')?.[0].scopes).toEqual([Scope.MANAGE_PROJECT_DASHBOARDS]);
     });
 
     it('skips seed when role already exists', async () => {

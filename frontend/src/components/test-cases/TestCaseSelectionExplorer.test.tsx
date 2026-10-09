@@ -26,12 +26,11 @@ vi.mock('./TestCaseSortControl', () => ({
   DEFAULT_TEST_CASE_SORT: { sortBy: 'sequence', sortDir: 'asc' },
   default: () => <div data-testid="shared-sort" />,
 }));
-vi.mock('@/components/test-runs/TestCaseSelector', () => ({
-  default: ({ testCases, onChange, hideFilters }: any) => (
+vi.mock('./TestCaseSelectionTree', () => ({
+  default: ({ filteredTestCases, onChange }: any) => (
     <div>
-      <span data-testid="visible-ids">{testCases.map((testCase: any) => testCase.id).join(',')}</span>
-      <span data-testid="legacy-filters-hidden">{String(hideFilters)}</span>
-      <button onClick={() => onChange(testCases.map((testCase: any) => testCase.id))}>pick visible</button>
+      <span data-testid="visible-ids">{filteredTestCases?.map((testCase: any) => testCase.id).join(',') ?? 'lazy'}</span>
+      <button onClick={() => onChange(filteredTestCases?.map((testCase: any) => testCase.id) ?? [])}>pick visible</button>
     </div>
   ),
 }));
@@ -46,10 +45,7 @@ afterEach(() => {
 const props = {
   projectId: 7,
   folders: [{ id: 1, name: 'Auth', parentId: null }],
-  testCases: [
-    { id: 11, title: 'Login', folderId: 1 },
-    { id: 22, title: 'Logout', folderId: 1 },
-  ],
+  counts: { 1: 2 },
   selected: [],
   onChange: vi.fn(),
 } as any;
@@ -60,7 +56,6 @@ describe('TestCaseSelectionExplorer', () => {
     fireEvent.click(screen.getByTestId('shared-filter-apply'));
     expect(filterState.apply).toHaveBeenCalled();
     expect(screen.getByTestId('shared-sort')).toBeTruthy();
-    expect(screen.getByTestId('legacy-filters-hidden').textContent).toBe('true');
   });
 
   it('limits project-wide filter results to the consumer scope', () => {
@@ -74,6 +69,11 @@ describe('TestCaseSelectionExplorer', () => {
   });
 
   it('removes excluded cases before folder or select-all behavior can see them', () => {
+    filterState.applied = { ...filterState.draft, q: 'log' };
+    filterState.results = [
+      { id: 11, title: 'Login', folderId: 1 },
+      { id: 22, title: 'Logout', folderId: 1 },
+    ];
     render(<TestCaseSelectionExplorer {...props} excludedIds={[22]} />);
     fireEvent.click(screen.getByRole('button', { name: 'pick visible' }));
     expect(props.onChange).toHaveBeenCalledWith([11]);

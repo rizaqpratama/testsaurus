@@ -1,5 +1,7 @@
 # Codex Prompt: REST-first Customizable Dashboard for Testsaurus
 
+> Historical source brief. For new dashboard work, use the [merged project dashboard plan and review](../docs/superpowers/plans/2026-10-07-customizable-project-dashboard.md). It reconciles this idea with current project scoping, authorization, real metric sources, and the implemented automation failure-rate report.
+
 ## Task
 
 Implement a REST-first customizable dashboard for Testsaurus.

@@ -7,6 +7,7 @@ import {
   ParseIntPipe,
   Post,
   Res,
+  Req,
   UploadedFile,
   UseGuards,
   UseInterceptors,
@@ -18,6 +19,7 @@ import { ProjectBackupsService } from './project-backups.service';
 import { AuthGuard } from '../common/guards/auth.guard';
 import { ProjectScopeGuard } from '../common/guards/project-scope.guard';
 import { RequireScope } from '../common/decorators/require-scope.decorator';
+import { User } from '../users/user.entity';
 import { Scope } from '../common/scopes';
 
 @Controller('projects/:projectId')
@@ -77,10 +79,11 @@ export class ProjectBackupsController {
   @UseInterceptors(FileInterceptor('file', { storage: memoryStorage() }))
   @RequireScope(Scope.RESTORE_PROJECT_BACKUPS)
   restore(
+    @Req() req: { user: User },
     @Param('projectId', ParseIntPipe) projectId: number,
     @UploadedFile() file?: Express.Multer.File,
   ) {
     if (!file) throw new BadRequestException('Backup ZIP file is required');
-    return this.service.restore(projectId, file.buffer);
+    return this.service.restore(projectId, file.buffer, req.user?.id ?? null);
   }
 }

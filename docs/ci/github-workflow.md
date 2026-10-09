@@ -91,7 +91,7 @@ with body:
 
 ```json
 {
-  "ref": "<run.branch, else workflow.defaultBranch, else main>",
+  "ref": "<run.branch, else workflow.defaultBranch, else master>",
   "inputs": {
     "testsaurusRunId": "55",
     "testsaurusRunName": "Nightly regression — Execution #2 (Run #55)",
@@ -101,6 +101,67 @@ with body:
   }
 }
 ```
+
+When the automated run configures a Testsaurus execution layout, Testsaurus also sends:
+
+```json
+{
+  "testsaurusJobConfig": "<full YAML document>",
+  "testsaurusJobConfigKey": "QAFM-HDFE"
+}
+```
+
+Runs without a layout omit both inputs. GitHub rejects undeclared inputs, so add the two optional
+`workflow_dispatch` fields before enabling **Configure on this run** on an automated test run.
+
+GitHub caps the whole `workflow_dispatch` inputs payload at 65,535 characters. The largest
+committed job config measured (`qa-driver-app---py` `job_configs/QALM-RDLP2E.yaml`, 62 jobs) is
+13,080 bytes, and Testsaurus rejects a plan whose YAML exceeds 50,000 characters, so the full
+document stays inline as `testsaurusJobConfig`. A run with no plan omits both job-plan inputs
+and leaves `vars.NV_QA_JOB_CONFIG` in place.
+
+The write step runs before `write_ci_dotenv.py` and `run.sh`. When both inputs are non-empty it
+writes `job_configs/${testsaurusJobConfigKey}.yaml` and appends
+`NV_QA_JOB_CONFIG=${testsaurusJobConfigKey}` to `$GITHUB_ENV`. The run step then sets
+`NV_QA_JOB_CONFIG: ${{ env.NV_QA_JOB_CONFIG || vars.NV_QA_JOB_CONFIG }}` so `write_ci_dotenv.py`
+sees the written file. When either input is empty, that step does not touch `NV_QA_JOB_CONFIG`.
+
+The execution snapshot stores the exact YAML that was dispatched, so **Re Run Build** replays the
+same layout even if the next-execution settings changed later.
+
+### Deprecation: repo `job_configs/` authoring
+
+Committed `job_configs/*.yaml` in automation repos is **deprecated** as the configuration source for Testsaurus-driven runs.
+
+| Concern | Testsaurus path | Legacy path (deprecated) |
+|---------|-----------------|---------------------------|
+| Authoring | Execution layout on the automated test run | Edit YAML in Git |
+| Storage | Testsaurus DB + execution snapshot | Committed file |
+| CI pickup | `testsaurusJobConfig` → workflow writes ephemeral `job_configs/${planKey}.yaml` | `vars.NV_QA_JOB_CONFIG` |
+
+YAML remains the **wire format** the runner consumes; Testsaurus generates it at dispatch. Reference copies (for example `DEMO-QAX.yaml` in the POC repo) document api/web/mobile shape only. Automation workflows should log a warning when `testsaurusJobConfig` is omitted and `vars.NV_QA_JOB_CONFIG` is used.
+
+### Execution layout (run-scoped job plan)
+
+Configure phases, jobs, and case assignments on the automated test run itself (**Execution layout → Configure on this run**). The dispatched YAML shape matches the POC reference catalog (`job_configs/DEMO-QAX.yaml` — shape only, not dispatch key). See `docs/examples/phase4-poc-job-plan.yaml` for a compiled dispatch example.
+
+- Select test cases first. Every selected executable row must be assigned to exactly one job before save or dispatch.
+- `planKey` becomes the YAML `name` and dispatch filename stem (`testsaurusJobConfigKey`). Testsaurus also writes `NV_QA_PROJECT_ID` from the project id.
+- Plan `env` holds runner defaults such as `NV_QA_AUTOMATION_MODE` (`api`, `web`, or `mobile`). Serialized YAML sets `NV_QA_TESTSAURUS_PLAN=1`.
+- Each job has `name`, `phase` (`P0`–`P4`, default `P2`), required job `env` (`NV_SYSTEM_ID`, `NV_QA_TEST_DATA`), and explicit case assignments (`testCaseId` plus optional Scenario Outline row indexes).
+- In the phase & job designer, `NV_QA_TEST_DATA` is shown as a repository picker when the selected workflow has a GitHub repository configured (required before the automated run wizard advances past integration setup). Options come from `tests/data/**/*.yml` on the chosen branch (default `master` when unset). The stored value is the profile stem relative to `tests/data` without the `.yml` suffix (for example `demo` or `sg/foo`). When listing fails or returns no profiles, the picker stays visible but disabled with a message like `No tests/data/*.yml in repo-name@branch`; use **Enter manually** to type a value. Plain text input is used only when the workflow has no repository mapping.
+- On dispatch, Testsaurus compiles `NV_QA_TESTSAURUS_REFS` per job from those assignments. `testsaurusTestCases` on the test run stays the whole-run ref list for reporting; the runner reads `NV_QA_TESTSAURUS_REFS` when `NV_QA_TESTSAURUS_PLAN=1`.
+- Every automated test run must have an execution layout configured in Testsaurus before save or dispatch. Repo `job_configs` files are no longer used as a fallback.
+
+GitHub secrets and runner vars stay in the workflow. Testsaurus does not store them. When the
+written file has `NV_QA_TESTSAURUS_PLAN=1`, `run.sh` runs one phase before starting the next
+(`P0` through `P4`, then any other label in file order). Jobs inside a phase still share
+`MAX_PARALLEL`. If a phase has failing jobs, later phases still run; the workflow exits non-zero
+after Phase D when any job failed. Files without the marker keep today's single loop.
+
+Automated test runs show a read-only **Execution plan** panel with phase order when a layout is configured (Results tab shows the dispatched snapshot; Settings shows the next-dispatch preview).
+
+Dispatch inputs stay `testsaurusJobConfig` and `testsaurusJobConfigKey`.
 
 `testsaurusTestCases` is the comma-joined selected reference token list. A regular case uses bare
 `REF`; a partial Scenario Outline uses `REF#IDX`; and an outline with every row selected collapses
@@ -150,7 +211,7 @@ for a missing workflow.
 
 | Symptom in Testsaurus | Cause | Fix |
 |---|---|---|
-| `dispatch failed: Unexpected inputs provided` (422) | The workflow doesn't declare every input Testsaurus sends | Declare all five under `workflow_dispatch.inputs`, even unused ones |
+| `dispatch failed: Unexpected inputs provided` (422) | The workflow doesn't declare every input Testsaurus sends | Declare all five core inputs under `workflow_dispatch`, plus `testsaurusJobConfig` and `testsaurusJobConfigKey` when job plans are used |
 | `dispatch failed: Not Found` (404) | The workflow file isn't on the `ref` being dispatched, or the path/repo in the suite mapping is wrong | Match the file path exactly and make sure it exists on that branch |
 | `dispatch failed: ... does not have workflow_dispatch trigger` | `on:` lacks `workflow_dispatch` | Add the trigger, and merge it to the repo's default branch |
 

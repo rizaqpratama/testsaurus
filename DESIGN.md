@@ -26,6 +26,7 @@ colors:
   timeline-done: "#c08532"
   semantic-error: "#cf2d56"
   semantic-success: "#1f8a65"
+  semantic-warning: "#eab308"
 
 typography:
   display-mega:
@@ -349,6 +350,7 @@ The brand's strongest visual signature is the **AI-timeline pill palette**: five
 ### Semantic
 - **Success** (`{colors.semantic-success}` — #1f8a65): Confirmation indicators.
 - **Error** (`{colors.semantic-error}` — #cf2d56): Validation errors.
+- **Warning** (`{colors.semantic-warning}` — #eab308): Yellow status indicators such as Flaky; use labels alongside color.
 
 ## Typography
 

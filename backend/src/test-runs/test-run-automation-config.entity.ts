@@ -11,6 +11,7 @@ import {
 } from 'typeorm';
 import { TestRun } from './test-run.entity';
 import { TestSuiteWorkflow } from '../test-suites/test-suite-workflow.entity';
+import type { ExecutionLayout } from '@testsaurus/shared';
 
 export interface StoredOutlineSelection {
   testCaseId: number;
@@ -45,6 +46,9 @@ export class TestRunAutomationConfig {
 
   @Column({ type: 'jsonb', default: () => "'[]'::jsonb" })
   outlineSelections: StoredOutlineSelection[];
+
+  @Column({ type: 'jsonb', nullable: true })
+  executionLayout: ExecutionLayout | null;
 
   @CreateDateColumn()
   createdAt: Date;

@@ -1,17 +1,21 @@
 'use client';
 
-import { useEffect, useId, useMemo, useState } from 'react';
+import { useCallback, useEffect, useId, useMemo, useState } from 'react';
 import { FileText, GitBranch, ListChecks, Minus, Plus, Settings2 } from 'lucide-react';
 import type {
+  ExecutionLayout,
   Folder,
   TestCase,
   TestRun,
   TestRunAutomationConfiguration,
   TestRunExecution,
 } from '@/types';
+import { buildDefaultExecutionLayout, DEFAULT_GITHUB_BRANCH } from '@/types';
+import { buildDraftExecutionPlanFromLayout } from '@/lib/job-plan-preview';
+import { validateLayoutAgainstCaseSelection } from '@/lib/execution-layout-selection';
 import { ApiError } from '@/lib/api/client';
 import { foldersApi } from '@/lib/api/folders';
-import { listAllByProject } from '@/lib/api/test-cases';
+import { testCasesApi } from '@/lib/api/test-cases';
 import { testRunsApi } from '@/lib/api/test-runs';
 import { Scope } from '@/lib/scopes';
 import { useHasScope } from '@/lib/useProjectScope';
@@ -38,6 +42,8 @@ import {
 import Spinner from '@/components/ui/Spinner';
 import { Textarea } from '@/components/ui/textarea';
 import TestCaseSelectionExplorer from '@/components/test-cases/TestCaseSelectionExplorer';
+import ExecutionPlanPanel from '@/components/test-runs/ExecutionPlanPanel';
+import ExecutionLayoutEditor from '@/components/test-runs/ExecutionLayoutEditor';
 
 interface Props {
   run: TestRun;
@@ -56,6 +62,17 @@ function flattenFolders(nodes: Folder[]): Folder[] {
   return result;
 }
 
+async function loadCasesByIds(ids: number[]): Promise<TestCase[]> {
+  const uniqueIds = [...new Set(ids)];
+  const cases: TestCase[] = [];
+  for (let start = 0; start < uniqueIds.length; start += 20) {
+    const batch = uniqueIds.slice(start, start + 20);
+    const response = await Promise.all(batch.map((id) => testCasesApi.get(id)));
+    cases.push(...response.map((entry) => entry.data));
+  }
+  return cases;
+}
+
 export default function AutomationConfigurationPanel({ run, selectedExecution, onSaved, onSuccess }: Props) {
   const canEdit = useHasScope(Scope.WRITE_TEST_RUNS);
   const branchListId = useId();
@@ -67,7 +84,9 @@ export default function AutomationConfigurationPanel({ run, selectedExecution, o
   const [error, setError] = useState<string | null>(null);
   const [conflict, setConflict] = useState(false);
   const [folders, setFolders] = useState<Folder[]>([]);
+  const [folderCounts, setFolderCounts] = useState<Record<number, number>>({});
   const [testCases, setTestCases] = useState<TestCase[]>([]);
+  const [configuredPreviewCases, setConfiguredPreviewCases] = useState<TestCase[]>([]);
   const [branches, setBranches] = useState<string[]>([]);
   const [branchesLoading, setBranchesLoading] = useState(false);
   const [branchesError, setBranchesError] = useState<string | null>(null);
@@ -75,15 +94,19 @@ export default function AutomationConfigurationPanel({ run, selectedExecution, o
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
   const [workflowId, setWorkflowId] = useState<number | null>(null);
+  const [executionLayout, setExecutionLayout] = useState<ExecutionLayout | null>(null);
   const [branch, setBranch] = useState('');
   const [commit, setCommit] = useState('');
   const [selectedTestCaseIds, setSelectedTestCaseIds] = useState<number[]>([]);
   const [outlineSelections, setOutlineSelections] = useState<Record<number, number[]>>({});
-  const [testCaseLoadStatus, setTestCaseLoadStatus] = useState({
-    loaded: 0,
-    total: 0,
-    complete: true,
-  });
+  const mergeLoadedTestCases = useCallback((cases: TestCase[]) => {
+    if (!cases.length) return;
+    setTestCases((current) => {
+      const byId = new Map(current.map((testCase) => [testCase.id, testCase]));
+      cases.forEach((testCase) => byId.set(testCase.id, testCase));
+      return [...byId.values()];
+    });
+  }, []);
 
   const selectedWorkflow = configuration?.availableWorkflows.find((workflow) => workflow.id === workflowId) ?? null;
   const draftMembershipChanges = useMemo(() => {
@@ -104,6 +127,26 @@ export default function AutomationConfigurationPanel({ run, selectedExecution, o
   );
   const branchDiffers = Boolean(selectedExecution?.branch && configuration?.branch !== selectedExecution.branch);
   const commitDiffers = Boolean(configuration && (selectedExecution?.commit ?? null) !== configuration.commit);
+  const configuredExecutionPlan = useMemo(() => {
+    if (!configuration?.executionLayout || !configuration.branch.trim()) return null;
+    return buildDraftExecutionPlanFromLayout({
+      layout: configuration.executionLayout,
+      branch: configuration.branch,
+      testCases: configuredPreviewCases,
+      selectedTestCaseIds: configuration.testCaseIds,
+      outlineSelections: configuration.outlineSelections,
+    });
+  }, [configuredPreviewCases, configuration]);
+  const draftExecutionPlan = useMemo(() => {
+    if (!executionLayout || !branch.trim()) return null;
+    return buildDraftExecutionPlanFromLayout({
+      layout: executionLayout,
+      branch,
+      testCases,
+      selectedTestCaseIds,
+      outlineSelections,
+    });
+  }, [branch, executionLayout, outlineSelections, selectedTestCaseIds, testCases]);
   const loadConfiguration = async () => {
     setLoading(true);
     try {
@@ -119,10 +162,33 @@ export default function AutomationConfigurationPanel({ run, selectedExecution, o
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [run.id]);
 
+  useEffect(() => {
+    if (open) return;
+    if (!configuration?.executionLayout || !configuration.testCaseIds.length) {
+      setConfiguredPreviewCases([]);
+      return;
+    }
+    let cancelled = false;
+    loadCasesByIds(configuration.testCaseIds)
+      .then((cases) => {
+        if (cancelled) return;
+        setConfiguredPreviewCases(cases);
+      })
+      .catch(() => {
+        if (!cancelled) setConfiguredPreviewCases([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [configuration?.executionLayout, configuration?.testCaseIds, configuration?.version, open, run.projectId]);
+
   const resetDraft = (next: TestRunAutomationConfiguration) => {
     setName(next.name);
     setDescription(next.description ?? '');
     setWorkflowId(next.testSuiteWorkflowId);
+    setExecutionLayout(
+      next.executionLayout ?? buildDefaultExecutionLayout(String(run.projectId), 'api', 'run-plan'),
+    );
     setBranch(next.branch);
     setCommit(next.commit ?? '');
     setSelectedTestCaseIds(next.testCaseIds);
@@ -139,26 +205,19 @@ export default function AutomationConfigurationPanel({ run, selectedExecution, o
     setLoadingOptions(true);
     Promise.all([
       foldersApi.getTree(run.projectId, configuration.testSuiteId),
-      listAllByProject(run.projectId, { isEmbedded: false }),
+      foldersApi.getTestCaseCounts(run.projectId),
+      loadCasesByIds(configuration.testCaseIds),
     ])
-      .then(([folderResponse, testCaseResponse]) => {
+      .then(([folderResponse, countResponse, caseResponse]) => {
         const flattened = flattenFolders(folderResponse.data);
-        const folderIds = new Set(flattened.map((folder) => folder.id));
         setFolders(flattened);
-        setTestCases(
-          testCaseResponse.data.filter(
-            (testCase) => testCase.folderId != null && folderIds.has(testCase.folderId),
-          ),
-        );
-        setTestCaseLoadStatus({
-          loaded: testCaseResponse.data.length,
-          total: testCaseResponse.total,
-          complete: testCaseResponse.complete,
-        });
+        setFolderCounts(countResponse.data);
+        setTestCases(caseResponse);
+        setConfiguredPreviewCases(caseResponse);
       })
       .catch(() => {
         setError('Failed to load test cases for this suite.');
-        setTestCaseLoadStatus({ loaded: 0, total: 0, complete: false });
+        setFolderCounts({});
       })
       .finally(() => setLoadingOptions(false));
   }, [open, configuration, run.projectId]);
@@ -188,6 +247,7 @@ export default function AutomationConfigurationPanel({ run, selectedExecution, o
     name.trim() !== configuration!.name ||
     (description.trim() || null) !== configuration!.description ||
     workflowId !== configuration!.testSuiteWorkflowId ||
+    JSON.stringify(executionLayout) !== JSON.stringify(configuration!.executionLayout) ||
     branch.trim() !== configuration!.branch ||
     (commit.trim() || null) !== configuration!.commit ||
     selectedTestCaseIds.length !== configuration!.testCaseIds.length ||
@@ -198,6 +258,16 @@ export default function AutomationConfigurationPanel({ run, selectedExecution, o
         .sort(([a], [b]) => Number(a) - Number(b)),
     )
   );
+  const layoutValidationIssues = useMemo(() => {
+    if (!executionLayout || !selectedTestCaseIds.length) return [];
+    return validateLayoutAgainstCaseSelection({
+      layout: executionLayout,
+      testCases,
+      selectedTestCaseIds,
+      outlineSelections,
+    });
+  }, [executionLayout, outlineSelections, selectedTestCaseIds, testCases]);
+
   const validationError = !name.trim()
     ? 'Name is required.'
     : !workflowId
@@ -206,7 +276,11 @@ export default function AutomationConfigurationPanel({ run, selectedExecution, o
         ? 'Branch or tag is required.'
         : selectedTestCaseIds.length === 0
           ? 'Select at least one test case.'
-          : null;
+          : !executionLayout
+            ? 'Configure phases and job groups before saving.'
+            : layoutValidationIssues.length
+              ? 'Fix the phase and job group issues above before saving.'
+              : null;
 
   const handleOpenChange = (nextOpen: boolean) => {
     if (!nextOpen && dirty && !window.confirm('Discard unsaved automation configuration changes?')) return;
@@ -217,7 +291,7 @@ export default function AutomationConfigurationPanel({ run, selectedExecution, o
     const nextId = Number(value);
     setWorkflowId(nextId);
     const workflow = configuration?.availableWorkflows.find((item) => item.id === nextId);
-    setBranch(workflow?.defaultBranch?.trim() || 'main');
+    setBranch(workflow?.defaultBranch?.trim() || DEFAULT_GITHUB_BRANCH);
   };
 
   const handleSave = async () => {
@@ -231,6 +305,7 @@ export default function AutomationConfigurationPanel({ run, selectedExecution, o
         name: name.trim(),
         description: description.trim() || null,
         testSuiteWorkflowId: workflowId,
+        executionLayout,
         branch: branch.trim(),
         commit: commit.trim() || null,
         testCaseIds: selectedTestCaseIds,
@@ -271,12 +346,18 @@ export default function AutomationConfigurationPanel({ run, selectedExecution, o
         <dl className="grid gap-3 text-sm sm:grid-cols-2 lg:grid-cols-3">
           <div><dt className="text-xs text-[var(--muted-foreground)]">Suite</dt><dd className="text-[var(--foreground)]">{configuration.testSuiteName}</dd></div>
           <div><dt className="text-xs text-[var(--muted-foreground)]">Workflow</dt><dd className="text-[var(--foreground)]">{configuration.workflow?.name ?? 'Not configured'}</dd></div>
+          <div><dt className="text-xs text-[var(--muted-foreground)]">Phases &amp; job groups</dt><dd className="text-[var(--foreground)]">{configuration.executionLayout?.planKey ?? 'Not configured'}</dd></div>
           <div><dt className="text-xs text-[var(--muted-foreground)]">Branch or tag</dt><dd className="font-mono text-xs text-[var(--foreground)]">{configuration.branch}</dd></div>
           <div><dt className="text-xs text-[var(--muted-foreground)]">Repository</dt><dd className="text-[var(--foreground)]">{configuration.workflow?.githubRepoName ?? 'Not configured'}</dd></div>
           <div><dt className="text-xs text-[var(--muted-foreground)]">Commit</dt><dd className="font-mono text-xs text-[var(--foreground)]">{configuration.commit ?? 'Branch or tag head'}</dd></div>
           <div><dt className="text-xs text-[var(--muted-foreground)]">Configured test cases</dt><dd className="text-[var(--foreground)]">{configuration.testCaseCount}</dd></div>
           <div><dt className="text-xs text-[var(--muted-foreground)]">Executable scenarios</dt><dd className="text-[var(--foreground)]">{configuration.executableScenarioCount ?? configuration.testCaseCount}</dd></div>
         </dl>
+        <ExecutionPlanPanel
+          variant="preview"
+          summary={configuredExecutionPlan}
+          planKey={configuration.executionLayout?.planKey ?? null}
+        />
         {selectedExecution && (workflowDiffers || branchDiffers || commitDiffers || addedCount > 0 || removedCount > 0) && (
           <p className="rounded-[var(--rounded-md)] bg-[var(--canvas-soft)] px-3 py-2 text-xs text-[var(--muted-foreground)]">
             This configuration differs from Execution #{selectedExecution?.executionIndex ?? ''}:
@@ -412,16 +493,13 @@ export default function AutomationConfigurationPanel({ run, selectedExecution, o
                 <TestCaseSelectionExplorer
                   projectId={run.projectId}
                   folders={folders}
-                  testCases={testCases}
+                  counts={folderCounts}
                   selected={selectedTestCaseIds}
                   onChange={setSelectedTestCaseIds}
+                  onLoadedCasesChange={mergeLoadedTestCases}
                   outlineSelections={outlineSelections}
                   onOutlineSelectionsChange={setOutlineSelections}
                   showOutlineRows
-                  loadStatus={{
-                    loading: loadingOptions,
-                    ...testCaseLoadStatus,
-                  }}
                 />
               )}
               <FieldDescription>
@@ -429,6 +507,24 @@ export default function AutomationConfigurationPanel({ run, selectedExecution, o
               </FieldDescription>
               {selectedTestCaseIds.length === 0 && <FieldError>Select at least one test case.</FieldError>}
             </Field>
+            {executionLayout && (
+              <ExecutionLayoutEditor
+                projectId={run.projectId}
+                layout={executionLayout}
+                onChange={setExecutionLayout}
+                folders={folders}
+                testCases={testCases}
+                selectedTestCaseIds={selectedTestCaseIds}
+                outlineSelections={outlineSelections}
+                githubRepoName={selectedWorkflow?.githubRepoName}
+                branch={branch}
+              />
+            )}
+            <ExecutionPlanPanel
+              variant="preview"
+              summary={draftExecutionPlan}
+              planKey={executionLayout?.planKey ?? null}
+            />
           </FieldGroup>
           {error && <Alert variant="destructive"><AlertTitle>{conflict ? 'Configuration changed' : 'Unable to save'}</AlertTitle><AlertDescription>{error}</AlertDescription></Alert>}
           {conflict && <Button type="button" variant="outline" onClick={() => loadConfiguration().then(() => setConflict(false))}>Reload latest settings</Button>}

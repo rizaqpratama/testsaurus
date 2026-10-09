@@ -2,16 +2,25 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import AutomationConfigurationPanel from './AutomationConfigurationPanel';
 
-const { mockGetConfiguration, mockUpdateConfiguration, mockListBranches, mockGetTree, mockListTestCases, mockOnSaved } = vi.hoisted(() => ({
+const { mockGetConfiguration, mockUpdateConfiguration, mockListBranches, mockGetTree, mockGetTestCaseCounts, mockListTestCases, mockGetTestCase, mockOnSaved } = vi.hoisted(() => ({
   mockGetConfiguration: vi.fn(),
   mockUpdateConfiguration: vi.fn(),
   mockListBranches: vi.fn(),
   mockGetTree: vi.fn(),
+  mockGetTestCaseCounts: vi.fn(),
   mockListTestCases: vi.fn(),
+  mockGetTestCase: vi.fn(),
   mockOnSaved: vi.fn(),
 }));
 
 vi.mock('@/lib/useProjectScope', () => ({ useHasScope: () => true }));
+vi.mock('@/types', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/types')>();
+  return {
+    ...actual,
+    validateExecutionLayoutAgainstSelection: () => [],
+  };
+});
 vi.mock('@/lib/api/test-runs', () => ({
   testRunsApi: {
     getAutomationConfiguration: mockGetConfiguration,
@@ -19,10 +28,11 @@ vi.mock('@/lib/api/test-runs', () => ({
     listAutomationConfigurationBranches: mockListBranches,
   },
 }));
-vi.mock('@/lib/api/folders', () => ({ foldersApi: { getTree: mockGetTree } }));
-vi.mock('@/lib/api/test-cases', () => ({ listAllByProject: mockListTestCases }));
+vi.mock('@/lib/api/folders', () => ({ foldersApi: { getTree: mockGetTree, getTestCaseCounts: mockGetTestCaseCounts } }));
+vi.mock('@/lib/api/test-cases', () => ({ listAllByProject: mockListTestCases, testCasesApi: { get: mockGetTestCase } }));
+vi.mock('@/lib/api/github', () => ({ githubApi: { listTestDataProfiles: vi.fn().mockResolvedValue({ data: [] }) } }));
 vi.mock('@/components/ui/Dialog', () => ({
-  Dialog: ({ children }: any) => <>{children}</>,
+  Dialog: ({ open, children }: any) => (open ? <>{children}</> : null),
   DialogContent: ({ children }: any) => <div>{children}</div>,
   DialogDescription: ({ children }: any) => <p>{children}</p>,
   DialogFooter: ({ children }: any) => <div>{children}</div>,
@@ -58,6 +68,7 @@ const configuration = {
   testSuiteWorkflowId: 7,
   workflow: { id: 7, name: 'CI', workflowFile: 'ci.yml', githubRepoName: 'repo' },
   availableWorkflows: [{ id: 7, name: 'CI', workflowFile: 'ci.yml', githubRepoName: 'repo' }],
+  executionLayout: null,
   branch: 'main',
   commit: null,
   testCaseIds: [10, 11],
@@ -76,7 +87,9 @@ describe('AutomationConfigurationPanel', () => {
     });
     mockListBranches.mockResolvedValue({ data: [{ name: 'main' }] });
     mockGetTree.mockResolvedValue({ data: [{ id: 1, name: 'Core', children: [] }] });
+    mockGetTestCaseCounts.mockResolvedValue({ data: { 1: 2 } });
     mockListTestCases.mockResolvedValue({ data: [], total: 0, complete: true });
+    mockGetTestCase.mockImplementation(async (id: number) => ({ data: { id, refId: `POC-${id}`, title: `Case ${id}`, content: 'Scenario: demo', folderId: 1 } }));
     mockOnSaved.mockResolvedValue(undefined);
   });
 
@@ -95,6 +108,8 @@ describe('AutomationConfigurationPanel', () => {
     await screen.findByText('Next execution');
     fireEvent.click(screen.getByText('Edit settings'));
     expect(await screen.findByText('Run details')).toBeTruthy();
+    await waitFor(() => expect(mockGetTestCase.mock.calls.map(([id]) => id)).toEqual([10, 11]));
+    expect(mockListTestCases).not.toHaveBeenCalled();
     expect(screen.getByText('GitHub execution')).toBeTruthy();
     await screen.findByTestId('configure-membership');
     fireEvent.click(screen.getByTestId('configure-membership'));
@@ -132,5 +147,57 @@ describe('AutomationConfigurationPanel', () => {
     await waitFor(() => expect(mockUpdateConfiguration).toHaveBeenCalledWith(5, expect.objectContaining({
       outlineSelections: [{ testCaseId: 12, rowIndexes: [1] }],
     })));
+  });
+
+  it('shows execution plan preview when a run layout is configured', async () => {
+    mockGetTestCase.mockImplementation(async (id: number) => ({ data: { id, refId: `POC-${id - 10}`, title: `Case ${id}`, content: 'Scenario: demo', folderId: 1 } }));
+    mockGetConfiguration.mockResolvedValueOnce({
+      data: {
+        ...configuration,
+        executionLayout: {
+          planKey: 'TESTSAURUS-PLAN-POC',
+          planEnv: [
+            { key: 'NV_QA_AUTOMATION_MODE', value: 'api' },
+            { key: 'NV_QA_TESTSAURUS_PLAN', value: '1' },
+          ],
+          jobs: [
+            {
+              name: 'P0 smoke',
+              phase: 'P0',
+              env: [
+                { key: 'NV_SYSTEM_ID', value: 'id' },
+                { key: 'NV_QA_TEST_DATA', value: 'smoke.yaml' },
+              ],
+              assignments: [{ testCaseId: 10 }],
+            },
+            {
+              name: 'P2 follow-up',
+              phase: 'P2',
+              env: [
+                { key: 'NV_SYSTEM_ID', value: 'id' },
+                { key: 'NV_QA_TEST_DATA', value: 'follow.yaml' },
+              ],
+              assignments: [{ testCaseId: 11 }],
+            },
+          ],
+        },
+      },
+    });
+
+    render(
+      <AutomationConfigurationPanel
+        run={{ id: 5, projectId: 9, items: [] } as any}
+        selectedExecution={{ id: 50, status: 'completed', startedAt: '2026-09-22T00:00:00Z', githubRunId: '123' } as any}
+        onSaved={mockOnSaved}
+        onSuccess={vi.fn()}
+      />,
+    );
+
+    expect(await screen.findByTestId('execution-plan-panel')).toBeTruthy();
+    expect(screen.getByTestId('execution-plan-phase-P0')).toBeTruthy();
+    expect(screen.getByTestId('execution-plan-phase-P2')).toBeTruthy();
+    await waitFor(() => {
+      expect(screen.getAllByText(/1 case assignment/)).toHaveLength(2);
+    });
   });
 });
