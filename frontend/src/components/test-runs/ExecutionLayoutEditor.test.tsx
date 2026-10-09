@@ -136,7 +136,7 @@ describe('ExecutionLayoutEditor', () => {
     expect(mockListTestDataProfiles).not.toHaveBeenCalled();
   });
 
-  it('supports creating, renaming, and reordering phases', () => {
+  it('supports creating, renaming, and reordering custom phases after standard phases', () => {
     const onChange = vi.fn();
     function Harness() {
       const [current, setCurrent] = useState(layout);
@@ -151,8 +151,12 @@ describe('ExecutionLayoutEditor', () => {
 
     fireEvent.change(screen.getByTestId(`execution-layout-phase-name-${newPhase.id}`), { target: { value: 'Regression' } });
     expect(onChange.mock.lastCall?.[0].phases[1].name).toBe('Regression');
-    fireEvent.click(screen.getByRole('button', { name: 'Move Regression up' }));
-    expect(onChange.mock.lastCall?.[0].phases.map((phase: { name: string }) => phase.name)).toEqual(['Regression', 'P2']);
+    expect(screen.queryByRole('button', { name: 'Move P2 down' })).toBeNull();
+    expect((screen.getByRole('button', { name: 'Move Regression up' }) as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(screen.getByTestId('execution-layout-add-phase'));
+    const lastPhase = onChange.mock.lastCall?.[0].phases[2];
+    fireEvent.click(screen.getByRole('button', { name: `Move ${lastPhase.name} up` }));
+    expect(onChange.mock.lastCall?.[0].phases.map((phase: { name: string }) => phase.name)).toEqual(['P2', lastPhase.name, 'Regression']);
   });
 
   it('adds jobs to a phase and reorders jobs within that phase', () => {

@@ -1,6 +1,7 @@
 'use client';
 
 import type { ExecutionPlanSummary } from '@/types';
+import { orderPhasesForExecution, PHASE_EXECUTION_HELP } from '@/lib/job-plan-phase-order';
 
 interface ExecutionPlanPanelProps {
   summary: ExecutionPlanSummary | null;
@@ -60,7 +61,9 @@ export default function ExecutionPlanPanel({
       </div>
 
       <div className="flex flex-col gap-4">
-        {summary.phases.map((phase) => (
+        {(summary.phased
+          ? orderPhasesForExecution(summary.phases, (phase) => phase.phase)
+          : summary.phases).map((phase) => (
           <div key={phase.phase} className="flex flex-col gap-2" data-testid={`execution-plan-phase-${phase.phase}`}>
             <h3 className="text-sm font-semibold text-[var(--ink)]">Phase {phase.phase}</h3>
             <ul className="flex flex-col gap-2">
@@ -109,7 +112,7 @@ export default function ExecutionPlanPanel({
 
       <p className="rounded-[var(--rounded-md)] bg-[var(--canvas-soft)] px-3 py-2 text-xs text-[var(--muted-foreground)]">
         {summary.phased
-          ? 'Phases run sequentially in configured order. Jobs within a phase may run in parallel.'
+          ? PHASE_EXECUTION_HELP
           : 'Jobs run in YAML list order as one batch (legacy). Phase labels are shown for reference only.'}
       </p>
     </section>

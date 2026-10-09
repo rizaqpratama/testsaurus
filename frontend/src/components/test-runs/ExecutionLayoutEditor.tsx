@@ -13,6 +13,7 @@ import type {
   TestDataProfileSummary,
 } from '@/types';
 import { githubApi } from '@/lib/api/github';
+import { isStandardJobPhase, orderPhasesForExecution, PHASE_EXECUTION_HELP } from '@/lib/job-plan-phase-order';
 import {
   JOB_PLAN_AUTOMATION_MODES,
   JOB_PLAN_MOBILE_FARM_JOB_ENV_KEYS,
@@ -216,7 +217,13 @@ export default function ExecutionLayoutEditor({
     });
   };
 
-  const currentLayout = useMemo(() => normalizeExecutionLayout(layout), [layout]);
+  const currentLayout = useMemo(() => {
+    const normalized = normalizeExecutionLayout(layout);
+    return {
+      ...normalized,
+      phases: orderPhasesForExecution(normalized.phases ?? [], (phase) => phase.name),
+    };
+  }, [layout]);
 
   const outlineCounts = useMemo(
     () => buildOutlineRowCountByCase(testCases, selectedTestCaseIds),
@@ -327,6 +334,7 @@ export default function ExecutionLayoutEditor({
     const target = index + offset;
     if (target < 0 || target >= currentLayout.phases!.length) return;
     const phases = [...currentLayout.phases!];
+    if (isStandardJobPhase(phases[index].name) || isStandardJobPhase(phases[target].name)) return;
     [phases[index], phases[target]] = [phases[target], phases[index]];
     updateLayout({ ...currentLayout, phases });
   };
@@ -434,6 +442,7 @@ export default function ExecutionLayoutEditor({
         </div>
 
         <div className="flex flex-col gap-2" data-testid="execution-layout-phases">
+          <p className="text-xs text-[var(--muted-foreground)]">{PHASE_EXECUTION_HELP}</p>
           {currentLayout.phases!.map((phase, phaseIndex) => {
             const phaseJobs = currentLayout.jobs.filter((job) => job.phaseId === phase.id);
             return (
@@ -445,12 +454,16 @@ export default function ExecutionLayoutEditor({
                   data-testid={`execution-layout-phase-name-${phase.id}`}
                 />
                 <span className="text-xs text-[var(--muted-foreground)]">{phaseJobs.length} job{phaseJobs.length === 1 ? '' : 's'}</span>
-                <Button type="button" variant="ghost" size="xs" disabled={phaseIndex === 0} onClick={() => movePhase(phaseIndex, -1)} aria-label={`Move ${phase.name} up`}>
-                  <ArrowUp className="size-4" />
-                </Button>
-                <Button type="button" variant="ghost" size="xs" disabled={phaseIndex === currentLayout.phases!.length - 1} onClick={() => movePhase(phaseIndex, 1)} aria-label={`Move ${phase.name} down`}>
-                  <ArrowDown className="size-4" />
-                </Button>
+                {!isStandardJobPhase(phase.name) && (
+                  <>
+                    <Button type="button" variant="ghost" size="xs" disabled={phaseIndex === 0 || isStandardJobPhase(currentLayout.phases![phaseIndex - 1].name)} onClick={() => movePhase(phaseIndex, -1)} aria-label={`Move ${phase.name} up`}>
+                      <ArrowUp data-icon="inline-start" />
+                    </Button>
+                    <Button type="button" variant="ghost" size="xs" disabled={phaseIndex === currentLayout.phases!.length - 1} onClick={() => movePhase(phaseIndex, 1)} aria-label={`Move ${phase.name} down`}>
+                      <ArrowDown data-icon="inline-start" />
+                    </Button>
+                  </>
+                )}
                 <Button type="button" variant="ghost" size="xs" disabled={phaseJobs.length > 0 || currentLayout.phases!.length <= 1} onClick={() => removePhase(phase.id)} aria-label={`Remove ${phase.name}`}>
                   <Trash2 className="size-4 text-[var(--destructive)]" />
                 </Button>
