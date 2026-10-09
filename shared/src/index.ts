@@ -477,6 +477,7 @@ export interface AutomationReportingTestRun {
 }
 
 export interface AutomationFailureRate {
+  snapshotId?: number | null;
   availability: AutomationFailureRateAvailability;
   selectedRunCount: number;
   contributingRunCount: number;
@@ -878,3 +879,9 @@ export const MAX_TEST_RUN_ATTACHMENT_BYTES = 25 * 1024 * 1024;
 export * from './automation-health-check';
 export * from './github-test-run-dispatch';
 export * from './test-run-notifications';
+export * from './dashboard';
+
+export * from './error-rate';
+export * from './test-coverage';
+export * from './test-case-health';
+export * from './failure-trends';

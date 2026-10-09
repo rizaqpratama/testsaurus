@@ -1,6 +1,8 @@
 'use client';
 
-import { useState, useEffect, useRef } from 'react';
+import { DashboardSidebarSlot } from '@/components/projects/dashboard/DashboardSidebarProvider';
+
+import { useState, useEffect, useId, useRef } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { FolderOpen, Gauge, LayoutDashboard, Menu, PanelLeftClose } from 'lucide-react';
@@ -25,7 +27,7 @@ function IconProjects({ className }: { className?: string }) {
   return <FolderOpen className={className} />;
 }
 
-function IconDashboardSoon({ className }: { className?: string }) {
+function IconDashboardMetrics({ className }: { className?: string }) {
   return <Gauge className={className} />;
 }
 
@@ -95,7 +97,7 @@ function IconChevron({ className }: { className?: string }) {
 
 // ─── Nav item ─────────────────────────────────────────────────────────────────
 
-function NavItem({
+export function NavItem({
   href,
   icon,
   label,
@@ -103,6 +105,7 @@ function NavItem({
   disabled,
   badge,
   children,
+  defaultExpanded = true,
 }: {
   href: string;
   icon: React.ReactNode;
@@ -111,8 +114,10 @@ function NavItem({
   disabled?: boolean;
   badge?: string;
   children?: React.ReactNode;
+  defaultExpanded?: boolean;
 }) {
-  const [expanded, setExpanded] = useState(true);
+  const [expanded, setExpanded] = useState(defaultExpanded);
+  const childId = useId();
   const hasChildren = !!children;
 
   return (
@@ -127,14 +132,6 @@ function NavItem({
             : 'text-[var(--muted-foreground)] hover:bg-[var(--secondary)] hover:text-[var(--foreground)] cursor-pointer',
         )}
       >
-        {hasChildren && (
-          <button
-            onClick={() => setExpanded((v) => !v)}
-            className="text-[var(--muted-foreground)] shrink-0 -ml-1"
-          >
-            <IconChevron className={cn('w-3 h-3 transition-transform', expanded && 'rotate-90')} />
-          </button>
-        )}
         <span className={cn('shrink-0', isActive ? 'text-[var(--accent)]' : disabled ? 'text-[var(--muted-foreground)]' : 'text-[var(--muted-foreground)]')}>
           {icon}
         </span>
@@ -150,9 +147,23 @@ function NavItem({
             {badge}
           </span>
         )}
+        {hasChildren && (
+          <button
+            type="button"
+            aria-label={`${expanded ? 'Collapse' : 'Expand'} ${label} options`}
+            aria-expanded={expanded}
+            aria-controls={childId}
+            onClick={() => setExpanded((v) => !v)}
+            className="shrink-0 rounded-sm p-1 text-[var(--muted-foreground)] hover:text-[var(--foreground)] focus-visible:outline-2 focus-visible:outline-[var(--accent)]"
+          >
+            <IconChevron className={cn('size-3 transition-transform', expanded && 'rotate-90')} />
+          </button>
+        )}
       </div>
-      {hasChildren && expanded && (
-        <div className="mt-0.5">{children}</div>
+      {hasChildren && (
+        <div id={childId} hidden={!expanded} className="mt-0.5">
+          {children}
+        </div>
       )}
     </div>
   );
@@ -184,6 +195,7 @@ function ProjectNav({ project, isSuperAdmin }: {
   const { openModal } = useAppStore();
   const canWriteTestCases = useHasScope(Scope.WRITE_TEST_CASES);
   const isOverview = pathname === `/projects/${project.id}`;
+  const isDashboard = pathname === `/projects/${project.id}/dashboard`;
   const isProjects = pathname === '/projects';
   const isTestCases = pathname.includes('/test-cases');
   const isTestRuns = pathname.includes('/test-runs');
@@ -209,12 +221,15 @@ function ProjectNav({ project, isSuperAdmin }: {
         isActive={isProjects}
       />
       <NavItem
+        key={`dashboard-${project.id}`}
         href={`/projects/${project.id}/dashboard`}
-        icon={<IconDashboardSoon className="w-4 h-4" />}
+        icon={<IconDashboardMetrics className="w-4 h-4" />}
         label="Dashboard"
-        disabled
-        badge="soon"
-      />
+        isActive={isDashboard}
+        defaultExpanded={false}
+      >
+        {isDashboard && <DashboardSidebarSlot projectId={project.id} />}
+      </NavItem>
 
       <NavSectionLabel label="Test Design" />
       <NavItem
@@ -487,6 +502,7 @@ export default function Sidebar() {
     setCurrentProjectScopes,
   } = useAppStore();
   const router = useRouter();
+  const pathname = usePathname();
 
   const isSuperAdmin = currentUser?.isSuperAdmin ?? false;
 
@@ -524,9 +540,13 @@ export default function Sidebar() {
         {activeProject && (
           <>
             <div className="w-px h-4 bg-[var(--border)]" />
-            <Link href={`/projects/${activeProject.id}`} title="Dashboard">
+            <Link href={`/projects/${activeProject.id}`} title="Overview" aria-label="Overview">
               <IconDashboard className="w-5 h-5 text-[var(--muted-foreground)] hover:text-[var(--accent)]" />
             </Link>
+            <Link href={`/projects/${activeProject.id}/dashboard`} title="Dashboard" aria-label="Dashboard">
+              <IconDashboardMetrics className="size-5 text-[var(--muted-foreground)] hover:text-[var(--accent)]" />
+            </Link>
+            {pathname === `/projects/${activeProject.id}/dashboard` && <DashboardSidebarSlot projectId={activeProject.id} compact />}
             <Link href={`/projects/${activeProject.id}/test-cases`} title="Test Cases">
               <IconTestCases className="w-5 h-5 text-[var(--muted-foreground)] hover:text-[var(--accent)]" />
             </Link>

@@ -149,9 +149,9 @@ function parseSSEEvent<T>(raw: string): { type: string; data: T } | null {
 }
 
 export const api = {
-  get: <T>(path: string) => request<T>(path),
-  post: <T>(path: string, body: unknown) =>
-    request<T>(path, { method: 'POST', body: JSON.stringify(body) }),
+  get: <T>(path: string, options?: Pick<RequestInit, 'signal'>) => request<T>(path, options),
+  post: <T>(path: string, body: unknown, options?: Pick<RequestInit, 'signal'>) =>
+    request<T>(path, { method: 'POST', body: JSON.stringify(body), ...options }),
   postForm: <T>(path: string, body: FormData) =>
     request<T>(path, { method: 'POST', body }),
   patch: <T>(path: string, body: unknown) =>

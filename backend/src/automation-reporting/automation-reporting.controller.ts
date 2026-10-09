@@ -1,4 +1,15 @@
-import { Body, Controller, Get, Param, ParseIntPipe, Put, Req, UseGuards } from '@nestjs/common';
+import { AutomationReportingReader } from './automation-reporting-reader.service';
+import {
+  Body,
+  Controller,
+  Get,
+  Param,
+  ParseIntPipe,
+  Put,
+  Req,
+  UseGuards,
+  Query,
+} from '@nestjs/common';
 import { AuthGuard } from '../common/guards/auth.guard';
 import { ProjectScopeGuard } from '../common/guards/project-scope.guard';
 import { RequireScope } from '../common/decorators/require-scope.decorator';
@@ -9,13 +20,54 @@ import { ReplaceDashboardAutomationTestRunsDto } from './dto/replace-dashboard-a
 @Controller('projects/:projectId')
 @UseGuards(AuthGuard, ProjectScopeGuard)
 export class AutomationReportingController {
-  constructor(private readonly service: AutomationReportingService) {}
-  @Get('dashboard-automation-test-runs') @RequireScope(Scope.READ_TEST_RUNS)
-  selections(@Param('projectId', ParseIntPipe) projectId: number) { return this.service.selections(projectId); }
-  @Put('dashboard-automation-test-runs') @RequireScope(Scope.WRITE_TEST_RUNS)
-  replace(@Param('projectId', ParseIntPipe) projectId: number, @Body() dto: ReplaceDashboardAutomationTestRunsDto, @Req() req: any) {
-    return this.service.replaceSelections(projectId, dto.testRunIds, { id: req.user?.id ?? null, sub: req.user?.auth0Sub ?? null });
+  constructor(
+    private readonly service: AutomationReportingService,
+    private readonly reader: AutomationReportingReader,
+  ) {}
+  @Get('dashboard-automation-test-runs')
+  @RequireScope(Scope.READ_TEST_RUNS)
+  selections(@Param('projectId', ParseIntPipe) projectId: number) {
+    return this.service.selections(projectId);
   }
-  @Get('automation-failure-rate') @RequireScope(Scope.READ_TEST_RUNS)
-  quality(@Param('projectId', ParseIntPipe) projectId: number) { return this.service.quality(projectId); }
+  @Put('dashboard-automation-test-runs')
+  @RequireScope(Scope.WRITE_TEST_RUNS)
+  replace(
+    @Param('projectId', ParseIntPipe) projectId: number,
+    @Body() dto: ReplaceDashboardAutomationTestRunsDto,
+    @Req() req: any,
+  ) {
+    return this.service.replaceSelections(projectId, dto.testRunIds, {
+      id: req.user?.id ?? null,
+      sub: req.user?.auth0Sub ?? null,
+    });
+  }
+  @Get('automation-failure-rate')
+  @RequireScope(Scope.READ_TEST_RUNS)
+  quality(@Param('projectId', ParseIntPipe) projectId: number) {
+    return this.service.quality(projectId);
+  }
+  @Get('automation-failure-rate/history')
+  @RequireScope(Scope.READ_TEST_RUNS)
+  history(
+    @Param('projectId', ParseIntPipe) projectId: number,
+    @Query('from') from: string,
+    @Query('to') to: string,
+  ) {
+    return this.reader.history(projectId, { from, to });
+  }
+  @Get('automation-failure-rate/snapshots/:snapshotId/contributors')
+  @RequireScope(Scope.READ_TEST_RUNS)
+  contributors(
+    @Param('projectId', ParseIntPipe) projectId: number,
+    @Param('snapshotId', ParseIntPipe) snapshotId: number,
+    @Query('page') page?: string,
+    @Query('limit') limit?: string,
+  ) {
+    return this.reader.contributors(
+      projectId,
+      snapshotId,
+      page === undefined ? 1 : Number(page),
+      limit === undefined ? 20 : Number(limit),
+    );
+  }
 }

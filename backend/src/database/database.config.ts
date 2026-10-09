@@ -1,3 +1,8 @@
+import { Dashboard, DashboardPreference } from '../dashboards/dashboard.entity';
+import { CreateDashboards1761400000000 } from './migrations/1761400000000-CreateDashboards';
+import { ProjectTestCoverageSnapshot } from '../coverage-reporting/project-test-coverage-snapshot.entity';
+import { CreateTestCoverageSnapshots1761500000000 } from './migrations/1761500000000-CreateTestCoverageSnapshots';
+import { IndexTestCaseHealthEvidence1761600000000 } from './migrations/1761600000000-IndexTestCaseHealthEvidence';
 import type { DataSourceOptions } from 'typeorm';
 
 // entities
@@ -103,6 +108,7 @@ export interface DatabaseConnectionConfig {
 }
 
 export const DATABASE_ENTITIES = [
+  Dashboard, DashboardPreference, ProjectTestCoverageSnapshot,
   Project,
   Folder,
   TestCase,
@@ -147,6 +153,9 @@ export const DATABASE_ENTITIES = [
 ];
 
 export const DATABASE_MIGRATIONS = [
+  CreateDashboards1761400000000,
+  CreateTestCoverageSnapshots1761500000000,
+  IndexTestCaseHealthEvidence1761600000000,
   InitialSchema1704120000000,
   AddPromptTemplatesAndApiKeys1704175800000,
   AddPromptBlockPosition1704175900000,

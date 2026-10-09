@@ -20,6 +20,7 @@ export enum Scope {
   WRITE_EMBEDDED_SCENARIOS  = 'WRITE_EMBEDDED_SCENARIOS',
   DELETE_EMBEDDED_SCENARIOS = 'DELETE_EMBEDDED_SCENARIOS',
 
+  MANAGE_PROJECT_DASHBOARDS = 'MANAGE_PROJECT_DASHBOARDS',
   MANAGE_PROJECT_BACKUPS    = 'MANAGE_PROJECT_BACKUPS',
   RESTORE_PROJECT_BACKUPS   = 'RESTORE_PROJECT_BACKUPS',
   MANAGE_TEST_RUN_ARCHIVAL  = 'MANAGE_TEST_RUN_ARCHIVAL',
@@ -32,6 +33,7 @@ export enum Scope {
 export const ALL_SCOPES = Object.values(Scope);
 
 export const SCOPE_GROUPS: Array<{ label: string; scopes: Scope[] }> = [
+  { label: 'Project Dashboards', scopes: [Scope.MANAGE_PROJECT_DASHBOARDS] },
   {
     label: 'Test Cases',
     scopes: [Scope.READ_TEST_CASES, Scope.WRITE_TEST_CASES, Scope.DELETE_TEST_CASES],

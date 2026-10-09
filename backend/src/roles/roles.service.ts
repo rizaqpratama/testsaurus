@@ -28,7 +28,13 @@ export class RolesService implements OnModuleInit {
     {
       name: 'Member',
       description: 'Full access to create, edit, and delete project content',
-      scopes: ALL_SCOPES,
+      scopes: ALL_SCOPES.filter(scope => scope !== Scope.MANAGE_PROJECT_DASHBOARDS),
+      isSystem: true,
+    },
+    {
+      name: 'Dashboard Admin',
+      description: 'Maintains the shared project dashboard; assign alongside a content role',
+      scopes: [Scope.MANAGE_PROJECT_DASHBOARDS],
       isSystem: true,
     },
     {

@@ -8,7 +8,7 @@ import {
 } from 'typeorm';
 import { User } from '../users/user.entity';
 
-export type AuditEntityType = 'TestCase' | 'Folder' | 'TestRun' | 'TestRunItem' | 'ProjectAutomationReporting';
+export type AuditEntityType = 'TestCase' | 'Folder' | 'TestRun' | 'TestRunItem' | 'ProjectAutomationReporting' | 'ProjectDashboard';
 export type AuditAction = 'created' | 'updated' | 'deleted';
 
 @Entity('audit_logs')

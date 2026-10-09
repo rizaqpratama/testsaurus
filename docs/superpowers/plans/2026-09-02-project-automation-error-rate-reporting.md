@@ -1,5 +1,7 @@
 # Project Automation Error-Rate Reporting Plan
 
+> Historical proposal. The implementation now uses daily Automation Failure Rate snapshots (`failed + error`), rather than the latest-execution error-only calculation proposed below. For dashboard integration, use the [merged project dashboard plan and review](2026-10-07-customizable-project-dashboard.md), which records the current semantics and combined delivery plan.
+
 ## Purpose
 
 Prepare each project to report an automation error rate on a future project dashboard. The setting lets project users select the automated test runs that contribute to that metric.

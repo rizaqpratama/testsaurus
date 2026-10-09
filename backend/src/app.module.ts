@@ -1,3 +1,4 @@
+import { DashboardsModule } from './dashboards/dashboards.module';
 import { Module } from '@nestjs/common';
 import { AppController } from './app.controller';
 import { ConfigModule } from '@nestjs/config';
@@ -37,6 +38,7 @@ import { AutomationHealthCheckModule } from './automation-health-check/automatio
     CacheModule.register({ isGlobal: true }),
     QaReportsStorageModule,
     DatabaseModule,
+    DashboardsModule,
     GuardsModule,
     AuditLogModule,
     RolesModule,
