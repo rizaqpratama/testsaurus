@@ -5,7 +5,6 @@ import { ArrowDown, ArrowUp, ListChecks, Plus, Trash2 } from 'lucide-react';
 import type {
   ExecutionLayout,
   ExecutionLayoutJob,
-  ExecutionLayoutPhase,
   Folder,
   JobPlanAutomationMode,
   JobPlanEnvEntry,
@@ -13,9 +12,10 @@ import type {
   TestDataProfileSummary,
 } from '@/types';
 import { githubApi } from '@/lib/api/github';
-import { isStandardJobPhase, orderPhasesForExecution, PHASE_EXECUTION_HELP } from '@/lib/job-plan-phase-order';
+import { isStandardJobPhase, normalizeJobLayoutForEditor, PHASE_EXECUTION_HELP } from '@/lib/job-plan-phase-order';
 import {
   JOB_PLAN_AUTOMATION_MODES,
+  JOB_PLAN_PHASES,
   JOB_PLAN_MOBILE_FARM_JOB_ENV_KEYS,
   JOB_PLAN_REQUIRED_JOB_ENV_KEYS,
   JOB_PLAN_TESTSAURUS_PLAN_KEY,
@@ -39,6 +39,7 @@ import Input from '@/components/ui/Input';
 import {
   Select,
   SelectContent,
+  SelectGroup,
   SelectItem,
   SelectTrigger,
   SelectValue,
@@ -217,13 +218,17 @@ export default function ExecutionLayoutEditor({
     });
   };
 
-  const currentLayout = useMemo(() => {
-    const normalized = normalizeExecutionLayout(layout);
-    return {
-      ...normalized,
-      phases: orderPhasesForExecution(normalized.phases ?? [], (phase) => phase.name),
-    };
-  }, [layout]);
+  const currentLayout = useMemo(() => normalizeJobLayoutForEditor(layout), [layout]);
+
+  useEffect(() => {
+    const phaseCount = normalizeExecutionLayout(layout).phases?.length ?? 0;
+    if (phaseCount > (currentLayout.phases?.length ?? 0)) onChange(currentLayout);
+  }, [layout, currentLayout, onChange]);
+
+  const phaseNames = [
+    ...JOB_PLAN_PHASES,
+    ...(currentLayout.phases ?? []).filter((phase) => !isStandardJobPhase(phase.name)).map((phase) => phase.name),
+  ];
 
   const outlineCounts = useMemo(
     () => buildOutlineRowCountByCase(testCases, selectedTestCaseIds),
@@ -261,7 +266,7 @@ export default function ExecutionLayoutEditor({
 
   const updateLayout = (next: ExecutionLayout) => {
     onChange({
-      ...normalizeExecutionLayout(next),
+      ...normalizeJobLayoutForEditor(next),
       planEnv: applyAutomationModeToPlanEnv(next.planEnv, readPlanAutomationMode(next.planEnv), {
         projectId: String(projectId),
       }).concat(
@@ -290,10 +295,14 @@ export default function ExecutionLayoutEditor({
     updateLayout({ ...currentLayout, jobs });
   };
 
-  const addJob = (phase: ExecutionLayoutPhase) => {
-    const nextIndex = currentLayout.jobs.length + 1;
+  const addJob = () => {
+    let nextIndex = currentLayout.jobs.length + 1;
+    while (currentLayout.jobs.some((job) => job.name.trim() === `Job ${nextIndex}`)) nextIndex++;
+    const existingPhase = currentLayout.phases!.find((phase) => phase.name === 'P2');
+    const phase = existingPhase ?? { id: `phase-${Date.now()}-P2`, name: 'P2' };
     updateLayout({
       ...currentLayout,
+      phases: existingPhase ? currentLayout.phases : [...currentLayout.phases!, phase],
       jobs: [
         ...currentLayout.jobs,
         {
@@ -313,37 +322,6 @@ export default function ExecutionLayoutEditor({
     updateLayout({ ...currentLayout, jobs: currentLayout.jobs.filter((_, jobIndex) => jobIndex !== index) });
   };
 
-  const addPhase = () => {
-    const nextNumber = currentLayout.phases!.length + 1;
-    const phase = { id: `phase-${Date.now()}-${nextNumber}`, name: `Phase ${nextNumber}` };
-    updateLayout({ ...currentLayout, phases: [...currentLayout.phases!, phase] });
-  };
-
-  const updatePhase = (index: number, name: string) => {
-    const phases = [...currentLayout.phases!];
-    const phase = phases[index];
-    phases[index] = { ...phase, name };
-    updateLayout({
-      ...currentLayout,
-      phases,
-      jobs: currentLayout.jobs.map((job) => job.phaseId === phase.id ? { ...job, phase: name } : job),
-    });
-  };
-
-  const movePhase = (index: number, offset: -1 | 1) => {
-    const target = index + offset;
-    if (target < 0 || target >= currentLayout.phases!.length) return;
-    const phases = [...currentLayout.phases!];
-    if (isStandardJobPhase(phases[index].name) || isStandardJobPhase(phases[target].name)) return;
-    [phases[index], phases[target]] = [phases[target], phases[index]];
-    updateLayout({ ...currentLayout, phases });
-  };
-
-  const removePhase = (phaseId: string) => {
-    if (currentLayout.phases!.length <= 1 || currentLayout.jobs.some((job) => job.phaseId === phaseId)) return;
-    updateLayout({ ...currentLayout, phases: currentLayout.phases!.filter((phase) => phase.id !== phaseId) });
-  };
-
   const moveJob = (index: number, offset: -1 | 1) => {
     const job = currentLayout.jobs[index];
     const phaseJobs = currentLayout.jobs
@@ -357,11 +335,18 @@ export default function ExecutionLayoutEditor({
     updateLayout({ ...currentLayout, jobs });
   };
 
-  const moveJobToPhase = (jobIndex: number, phaseId: string) => {
+  const moveJobToPhase = (jobIndex: number, phaseName: string) => {
     const job = currentLayout.jobs[jobIndex];
-    const phase = currentLayout.phases!.find((candidate) => candidate.id === phaseId);
-    if (!phase) return;
-    updateJob(jobIndex, { ...job, phaseId, phase: phase.name });
+    const existingPhase = currentLayout.phases!.find((candidate) => candidate.name === phaseName);
+    if (!existingPhase && !isStandardJobPhase(phaseName)) return;
+    const phase = existingPhase ?? { id: `phase-${Date.now()}-${phaseName}`, name: phaseName };
+    updateLayout({
+      ...currentLayout,
+      phases: existingPhase ? currentLayout.phases : [...currentLayout.phases!, phase],
+      jobs: currentLayout.jobs.map((candidate, index) => index === jobIndex
+        ? { ...job, phaseId: phase.id, phase: phase.name }
+        : candidate),
+    });
   };
 
   const openAssignmentDialog = (jobIndex?: number) => {
@@ -435,58 +420,24 @@ export default function ExecutionLayoutEditor({
         <ExecutionLayoutSummary summary={assignmentSummary} />
 
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <span className="text-sm font-semibold text-[var(--ink)]">Phases</span>
-          <Button type="button" variant="outline" size="xs" onClick={addPhase} data-testid="execution-layout-add-phase">
-            <Plus data-icon="inline-start" />Add phase
-          </Button>
-        </div>
-
-        <div className="flex flex-col gap-2" data-testid="execution-layout-phases">
-          <p className="text-xs text-[var(--muted-foreground)]">{PHASE_EXECUTION_HELP}</p>
-          {currentLayout.phases!.map((phase, phaseIndex) => {
-            const phaseJobs = currentLayout.jobs.filter((job) => job.phaseId === phase.id);
-            return (
-              <div key={phase.id} className="flex flex-wrap items-center gap-2 rounded-[var(--rounded-md)] border border-[var(--hairline)] bg-[var(--canvas-soft)] p-2" data-testid={`execution-layout-phase-${phase.id}`}>
-                <Input
-                  value={phase.name}
-                  onChange={(event) => updatePhase(phaseIndex, event.target.value)}
-                  aria-label={`Phase ${phaseIndex + 1} name`}
-                  data-testid={`execution-layout-phase-name-${phase.id}`}
-                />
-                <span className="text-xs text-[var(--muted-foreground)]">{phaseJobs.length} job{phaseJobs.length === 1 ? '' : 's'}</span>
-                {!isStandardJobPhase(phase.name) && (
-                  <>
-                    <Button type="button" variant="ghost" size="xs" disabled={phaseIndex === 0 || isStandardJobPhase(currentLayout.phases![phaseIndex - 1].name)} onClick={() => movePhase(phaseIndex, -1)} aria-label={`Move ${phase.name} up`}>
-                      <ArrowUp data-icon="inline-start" />
-                    </Button>
-                    <Button type="button" variant="ghost" size="xs" disabled={phaseIndex === currentLayout.phases!.length - 1} onClick={() => movePhase(phaseIndex, 1)} aria-label={`Move ${phase.name} down`}>
-                      <ArrowDown data-icon="inline-start" />
-                    </Button>
-                  </>
-                )}
-                <Button type="button" variant="ghost" size="xs" disabled={phaseJobs.length > 0 || currentLayout.phases!.length <= 1} onClick={() => removePhase(phase.id)} aria-label={`Remove ${phase.name}`}>
-                  <Trash2 className="size-4 text-[var(--destructive)]" />
-                </Button>
-                <Button type="button" variant="outline" size="xs" onClick={() => addJob(phase)} data-testid={`execution-layout-add-job-${phase.id}`}>
-                  <Plus data-icon="inline-start" />Add job
-                </Button>
-              </div>
-            );
-          })}
-        </div>
-
-        <div className="flex flex-wrap items-center justify-between gap-2">
           <span className="text-sm font-semibold text-[var(--ink)]">Jobs</span>
-          <Button type="button" variant="outline" size="xs" onClick={() => openAssignmentDialog()} data-testid="execution-layout-manage-assignments">
-            <ListChecks data-icon="inline-start" />Manage assignments
-          </Button>
+          <div className="flex flex-wrap gap-2">
+            <Button type="button" variant="outline" size="xs" onClick={addJob} data-testid="execution-layout-add-job">
+              <Plus data-icon="inline-start" />Add job
+            </Button>
+            <Button type="button" variant="outline" size="xs" onClick={() => openAssignmentDialog()} data-testid="execution-layout-manage-assignments">
+              <ListChecks data-icon="inline-start" />Manage assignments
+            </Button>
+          </div>
         </div>
+        <p className="text-xs text-[var(--muted-foreground)]">{PHASE_EXECUTION_HELP}</p>
 
         <div className="flex flex-col gap-3">
           {currentLayout.phases!.map((phase) => {
             const phaseJobs = currentLayout.jobs
               .map((job, jobIndex) => ({ job, jobIndex }))
               .filter(({ job }) => job.phaseId === phase.id);
+            if (!phaseJobs.length) return null;
             return (
               <section key={phase.id} className="flex flex-col gap-2" data-testid={`execution-layout-phase-jobs-${phase.id}`}>
                 <h4 className="text-xs font-semibold text-[var(--muted-foreground)]">{phase.name} jobs</h4>
@@ -506,14 +457,16 @@ export default function ExecutionLayoutEditor({
                     placeholder="Job name"
                   />
                   <Select
-                    value={job.phaseId}
+                    value={job.phase}
                     onValueChange={(value) => moveJobToPhase(jobIndex, value)}
                   >
                     <SelectTrigger aria-label={`Phase for ${job.name}`}><SelectValue /></SelectTrigger>
                     <SelectContent>
-                      {currentLayout.phases!.map((candidate) => (
-                        <SelectItem key={candidate.id} value={candidate.id}>{candidate.name}</SelectItem>
-                      ))}
+                      <SelectGroup>
+                        {phaseNames.map((name) => (
+                          <SelectItem key={name} value={name}>{name}</SelectItem>
+                        ))}
+                      </SelectGroup>
                     </SelectContent>
                   </Select>
                   <Button type="button" variant="ghost" size="xs" disabled={siblingPosition <= 0} onClick={() => moveJob(jobIndex, -1)} aria-label={`Move ${job.name} up in ${phase.name}`}>
