@@ -17,6 +17,16 @@ import { TestSuite } from '../test-suites/test-suite.entity';
 import { CreateProjectDto } from './dto/create-project.dto';
 import { UpdateProjectDto } from './dto/update-project.dto';
 import { User } from '../users/user.entity';
+import { TestRunExecution } from '../test-runs/test-run-execution.entity';
+import { TEST_RUN_STATUSES, type ProjectStats, type TestRunStatus } from '@testsaurus/shared';
+import { eligibleCoverageQuery, summarizeCoverage } from '../coverage-reporting/coverage-summary';
+
+// Outline parents summarize their example children and are not separate results.
+const LEAF_RESULT_SQL = `NOT EXISTS (
+  SELECT 1 FROM test_run_items child
+  WHERE child."parentOutlineId" = item.id
+    AND child."testRunExecutionId" = item."testRunExecutionId"
+)`;
 
 @Injectable()
 export class ProjectsService {
@@ -36,6 +46,8 @@ export class ProjectsService {
     @InjectRepository(TestSuite)
     private readonly suiteRepo: Repository<TestSuite>,
     @Inject(CACHE_MANAGER) private readonly cache: Cache,
+    @InjectRepository(TestRunExecution)
+    private readonly executionRepo: Repository<TestRunExecution>,
   ) {}
 
   async findAll(user: User): Promise<Project[]> {
@@ -123,11 +135,9 @@ export class ProjectsService {
     await this.bumpProjectsGen();
   }
 
-  async getStats(projectId: number) {
-    const cacheKey = `stats:${projectId}`;
-    const hit = await this.cache.get(cacheKey);
-    if (hit) return hit;
-
+  async getStats(projectId: number): Promise<ProjectStats> {
+    // Read on each page load so case edits, scheduled reclassification, and run
+    // ingestion cannot leave a stale overview behind a separate stats cache.
     await this.findOne(projectId);
 
     const [
@@ -136,7 +146,7 @@ export class ProjectsService {
       recentTcs,
       runByStatusRaw,
       recentRunsRaw,
-      completedRunsRaw,
+      finishedExecutionsRaw,
       coverageByAutomationRaw,
       tagsRaw,
       folderBreakdownRaw,
@@ -175,7 +185,7 @@ export class ProjectsService {
 
       this.runRepo
         .createQueryBuilder('r')
-        .leftJoin('r.items', 'item', 'item.testRunExecutionId = r.currentExecutionId')
+        .leftJoin('r.items', 'item', `item.testRunExecutionId = r.currentExecutionId AND ${LEAF_RESULT_SQL}`)
         .select('r.id', 'id')
         .addSelect('r.name', 'name')
         .addSelect('r.status', 'status')
@@ -191,38 +201,39 @@ export class ProjectsService {
         .limit(5)
         .getRawMany(),
 
-      // ASC so the frontend trend chart shows oldest → newest left to right
-      this.runRepo
-        .createQueryBuilder('r')
-        .leftJoin('r.items', 'item', 'item.testRunExecutionId = r.currentExecutionId')
+      // Select the latest five finished executions first; reverse for the chart later.
+      // A parent outline is a rollup, so count its example outcomes only.
+      this.executionRepo
+        .createQueryBuilder('e')
+        .innerJoin('e.testRun', 'r')
+        .leftJoin('e.items', 'item', LEAF_RESULT_SQL)
         .select('r.id', 'id')
+        .addSelect('e.id', 'executionId')
         .addSelect('r.name', 'name')
-        .addSelect('r.createdAt', 'createdAt')
-        .addSelect('COUNT(item.id)', 'itemCount')
+        .addSelect('e.createdAt', 'createdAt')
+        .addSelect('e.finishedAt', 'finishedAt')
         .addSelect(`SUM(CASE WHEN item.executionStatus = 'passed' THEN 1 ELSE 0 END)`, 'passCount')
+        .addSelect(`SUM(CASE WHEN item.executionStatus = 'failed' THEN 1 ELSE 0 END)`, 'failCount')
+        .addSelect(`SUM(CASE WHEN item.executionStatus = 'error' THEN 1 ELSE 0 END)`, 'errorCount')
         .where('r.projectId = :projectId', { projectId })
-        .andWhere('r.status = :completed', { completed: 'completed' })
-        .groupBy('r.id')
-        .orderBy('r.createdAt', 'ASC')
+        .andWhere('e.status IN (:...statuses)', { statuses: ['completed', 'failed'] })
+        .andWhere('e.finishedAt IS NOT NULL')
+        .groupBy('e.id')
+        .addGroupBy('r.id')
+        .orderBy('e.finishedAt', 'DESC')
+        .addOrderBy('e.id', 'DESC')
         .limit(5)
         .getRawMany(),
 
-      this.tcRepo
-        .createQueryBuilder('tc')
-        .select('tc.automationTestCoverage', 'coverage')
-        .addSelect('COUNT(*)', 'count')
-        .where('tc.projectId = :projectId', { projectId })
-        .andWhere('tc.status != :deprecated', { deprecated: 'deprecated' })
-        .groupBy('tc.automationTestCoverage')
-        .getRawMany(),
+      eligibleCoverageQuery(this.tcRepo, projectId).getRawMany(),
 
       this.tagRepo
         .createQueryBuilder('tag')
-        .leftJoin('test_case_tags', 'tct', 'tct.tagId = tag.id')
+        .leftJoin('test_case_tags', 'tct', 'tct."tagId" = tag.id')
         .select('tag.id', 'id')
         .addSelect('tag.name', 'name')
         .addSelect('tag.color', 'color')
-        .addSelect('COUNT(tct.testCaseId)', 'count')
+        .addSelect('COUNT(tct."testCaseId")', 'count')
         .where('tag.projectId = :projectId', { projectId })
         .groupBy('tag.id')
         .orderBy('count', 'DESC')
@@ -265,35 +276,36 @@ export class ProjectsService {
     const tcByPriority = { low: 0, medium: 0, high: 0, critical: 0 };
     tcByPriorityRaw.forEach((r) => { tcByPriority[r.priority] = Number(r.count); });
 
-    const coverageByAutomation = {
-      auto: 0,
-      manual: 0,
-      modified: 0,
-      stale: 0,
-      skipped: 0,
-      other: 0,
-    };
-    coverageByAutomationRaw.forEach((r) => {
-      const key = String(r.coverage ?? 'manual').toLowerCase();
+    const coverageSummary = summarizeCoverage(coverageByAutomationRaw);
+    const categories = coverageSummary.categoryCounts;
+    const runByStatus = Object.fromEntries(TEST_RUN_STATUSES.map((status) => [status, 0])) as Record<TestRunStatus, number>;
+    let runTotal = 0;
+    runByStatusRaw.forEach((r) => {
       const count = Number(r.count);
-      if (key in coverageByAutomation) {
-        coverageByAutomation[key as keyof typeof coverageByAutomation] = count;
-      } else {
-        coverageByAutomation.other += count;
-      }
+      runByStatus[r.status as TestRunStatus] = count;
+      runTotal += count;
     });
+    const passRateTrend = finishedExecutionsRaw.map((r) => {
+      const passCount = Number(r.passCount);
+      const failCount = Number(r.failCount);
+      const errorCount = Number(r.errorCount);
+      const executedCount = passCount + failCount + errorCount;
+      return {
+        id: Number(r.id),
+        executionId: Number(r.executionId),
+        name: r.name,
+        createdAt: r.createdAt,
+        finishedAt: r.finishedAt,
+        passCount,
+        failCount,
+        errorCount,
+        executedCount,
+        passRate: executedCount > 0 ? Number(((passCount / executedCount) * 100).toFixed(4)) : null,
+      };
+    }).reverse();
 
-    const coveredTcCount = coverageByAutomation.auto;
-    const denominatorTcCount = coverageByAutomation.manual + coverageByAutomation.modified;
-    const coveragePercent = denominatorTcCount > 0
-      ? Math.round((coveredTcCount / denominatorTcCount) * 100)
-      : 0;
-
-    const runByStatus = { not_started: 0, in_progress: 0, completed: 0 };
-    runByStatusRaw.forEach((r) => { runByStatus[r.status] = Number(r.count); });
-    const runTotal = runByStatus.not_started + runByStatus.in_progress + runByStatus.completed;
-
-    const result = {
+    const result: ProjectStats = {
+      calculatedAt: new Date().toISOString(),
       testCases: {
         total: tcTotal,
         byStatus: tcByStatus,
@@ -314,25 +326,18 @@ export class ProjectsService {
           skipCount: Number(r.skipCount),
           errorCount: Number(r.errorCount),
         })),
-        passRateTrend: completedRunsRaw.map((r) => ({
-          id: r.id,
-          name: r.name,
-          createdAt: r.createdAt,
-          passRate: Number(r.itemCount) > 0
-            ? Math.round((Number(r.passCount) / Number(r.itemCount)) * 100)
-            : 0,
-        })),
+        passRateTrend,
       },
       coverage: {
-        coveredTcCount,
-        activeTcCount: denominatorTcCount,
-        autoCount: coverageByAutomation.auto,
-        manualCount: coverageByAutomation.manual,
-        modifiedCount: coverageByAutomation.modified,
-        staleCount: coverageByAutomation.stale,
-        skippedCount: coverageByAutomation.skipped,
-        otherCount: coverageByAutomation.other,
-        coveragePercent,
+        eligibleCount: coverageSummary.eligibleCount,
+        autoCount: categories.auto,
+        manualCount: categories.manual,
+        modifiedCount: categories.modified,
+        staleCount: categories.stale,
+        skippedCount: categories.skipped,
+        otherCount: categories.other,
+        unknownCount: categories.unknown,
+        coveragePercent: coverageSummary.coveragePercent === null ? null : Number(coverageSummary.coveragePercent),
       },
       tags: tagsRaw.map((t) => ({
         id: t.id,
@@ -352,7 +357,6 @@ export class ProjectsService {
       })),
     };
 
-    await this.cache.set(cacheKey, result, 300_000);
     return result;
   }
 

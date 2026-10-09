@@ -17,6 +17,7 @@ import Input from '@/components/ui/Input';
 import {
   Select,
   SelectContent,
+  SelectGroup,
   SelectItem,
   SelectTrigger,
   SelectValue,
@@ -534,21 +535,45 @@ export default function TestRunForm({
           </div>
           <div className="space-y-1">
             <label className="block text-[var(--title-sm)] font-semibold leading-[1.4] text-[var(--ink)]">
+              Test Suite
+            </label>
+            <Select
+              value={testSuiteId ? String(testSuiteId) : ''}
+              onValueChange={(v) => setTestSuiteId(v ? Number(v) : undefined)}
+            >
+              <SelectTrigger aria-label="Test Suite" className="w-full h-9 bg-[var(--card)]">
+                <SelectValue placeholder="Select test suite…" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectGroup>
+                  {testSuites.map((suite) => (
+                    <SelectItem key={suite.id} value={String(suite.id)}>
+                      {suite.name}
+                    </SelectItem>
+                  ))}
+                </SelectGroup>
+              </SelectContent>
+            </Select>
+          </div>
+          <div className="space-y-1">
+            <label className="block text-[var(--title-sm)] font-semibold leading-[1.4] text-[var(--ink)]">
               Workflow
             </label>
             <Select
               value={testSuiteWorkflowId ? String(testSuiteWorkflowId) : ''}
               onValueChange={(v) => setTestSuiteWorkflowId(v ? Number(v) : undefined)}
             >
-              <SelectTrigger className="w-full h-9 bg-[var(--card)]">
+              <SelectTrigger aria-label="Workflow" className="w-full h-9 bg-[var(--card)]">
                 <SelectValue placeholder="Select workflow…" />
               </SelectTrigger>
               <SelectContent>
-                {workflows.map((workflow) => (
-                  <SelectItem key={workflow.id} value={String(workflow.id)}>
-                    {workflow.name} ({workflow.workflowFile})
-                  </SelectItem>
-                ))}
+                <SelectGroup>
+                  {workflows.map((workflow) => (
+                    <SelectItem key={workflow.id} value={String(workflow.id)}>
+                      {workflow.name} ({workflow.workflowFile})
+                    </SelectItem>
+                  ))}
+                </SelectGroup>
               </SelectContent>
             </Select>
             {workflows.length === 0 && (
@@ -627,26 +652,6 @@ export default function TestRunForm({
               onChange={(e) => setCommit(e.target.value)}
               placeholder="abc123def"
             />
-          </div>
-          <div className="space-y-1">
-            <label className="block text-[var(--title-sm)] font-semibold leading-[1.4] text-[var(--ink)]">
-              Test Suite
-            </label>
-            <Select
-              value={testSuiteId ? String(testSuiteId) : ''}
-              onValueChange={(v) => setTestSuiteId(v ? Number(v) : undefined)}
-            >
-              <SelectTrigger className="w-full h-9 bg-[var(--card)]">
-                <SelectValue placeholder="Select test suite…" />
-              </SelectTrigger>
-              <SelectContent>
-                {testSuites.map((suite) => (
-                  <SelectItem key={suite.id} value={String(suite.id)}>
-                    {suite.name}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
           </div>
         </>
       )}

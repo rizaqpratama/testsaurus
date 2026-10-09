@@ -50,7 +50,7 @@ function StatCard({ label, value, sub }: { label: string; value: string | number
   return (
     <div className="rounded-lg border border-[var(--border)] bg-[var(--card)] p-4">
       <p className="text-[var(--caption)] font-semibold text-[var(--ink)]">{label}</p>
-      <p className="mt-1 text-2xl font-bold text-[var(--foreground)]">{value}</p>
+      <p className="mt-1 text-2xl font-semibold text-[var(--foreground)]">{value}</p>
       {sub && <p className="text-xs text-[var(--muted-foreground)] mt-0.5 opacity-60">{sub}</p>}
     </div>
   );
@@ -96,10 +96,13 @@ interface Props {
 export default function ProjectDashboard({ project, stats, failureRate }: Props) {
   const { testCases: tc, testRuns: tr, coverage, tags, folderBreakdown, teamWorkload } = stats;
 
-  // Pass rate from latest completed run
-  const latestCompleted = tr.passRateTrend[0];
-  const passRateDisplay = latestCompleted ? `${latestCompleted.passRate}%` : '—';
-  const passRateSub = latestCompleted ? `from "${latestCompleted.name}"` : 'no completed runs';
+  const latestFinished = tr.passRateTrend.at(-1);
+  const passRateDisplay = latestFinished?.passRate != null ? `${latestFinished.passRate.toFixed(1)}%` : '—';
+  const passRateSub = latestFinished
+    ? latestFinished.passRate === null
+      ? `No passed, failed, or error outcomes in "${latestFinished.name}".`
+      : `from "${latestFinished.name}" · ${latestFinished.passCount}/${latestFinished.executedCount} executed outcomes`
+    : 'No completed or failed executions.';
 
   const activePct = tc.total > 0 ? Math.round((tc.byStatus.active / tc.total) * 100) : 0;
 
@@ -108,11 +111,15 @@ export default function ProjectDashboard({ project, stats, failureRate }: Props)
 
       {/* Header */}
       <div>
-        <h1 className="text-2xl font-bold text-[var(--foreground)]">{project.name}</h1>
+        <h1 className="text-2xl font-semibold text-[var(--foreground)]">{project.name}</h1>
         {project.description && (
           <p className="text-sm text-[var(--muted-foreground)] mt-1">{project.description}</p>
         )}
       </div>
+
+      <p className="text-xs text-[var(--muted-foreground)]">
+        Overview calculated {new Date(stats.calculatedAt).toLocaleString()}. Refresh to load current counts.
+      </p>
 
       {/* Row 1 — Stat cards */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
@@ -121,6 +128,11 @@ export default function ProjectDashboard({ project, stats, failureRate }: Props)
         <StatCard label="Total Test Runs" value={tr.total} />
         <StatCard label="Pass Rate" value={passRateDisplay} sub={passRateSub} />
       </div>
+      {latestFinished && (
+        <p className="text-xs text-[var(--muted-foreground)]">
+          Latest completed or failed execution finished {new Date(latestFinished.finishedAt).toLocaleString()}. Pass rate excludes skipped and unexecuted outcomes.
+        </p>
+      )}
 
       {failureRate && (
         <Card>
@@ -152,7 +164,7 @@ export default function ProjectDashboard({ project, stats, failureRate }: Props)
           const segments = [
             { label: 'Active', count: tc.byStatus.active, total: tc.total, color: 'bg-[var(--chart-2)]' },
             { label: 'Draft', count: tc.byStatus.draft, total: tc.total, color: 'bg-[var(--surface-400)]' },
-            { label: 'Deprecated', count: tc.byStatus.deprecated, total: tc.total, color: 'bg-[#cf2d56]/40' },
+            { label: 'Deprecated', count: tc.byStatus.deprecated, total: tc.total, color: 'bg-[var(--destructive)]/40' },
           ];
           return (
             <Card>
@@ -176,7 +188,7 @@ export default function ProjectDashboard({ project, stats, failureRate }: Props)
         {/* TC by Priority */}
         {(() => {
           const segments = [
-            { label: 'Critical', count: tc.byPriority.critical, total: tc.total, color: 'bg-[#cf2d56]' },
+            { label: 'Critical', count: tc.byPriority.critical, total: tc.total, color: 'bg-[var(--destructive)]' },
             { label: 'High', count: tc.byPriority.high, total: tc.total, color: 'bg-[var(--chart-1)]' },
             { label: 'Medium', count: tc.byPriority.medium, total: tc.total, color: 'bg-[var(--chart-4)]' },
             { label: 'Low', count: tc.byPriority.low, total: tc.total, color: 'bg-[var(--surface-400)]' },
@@ -203,25 +215,32 @@ export default function ProjectDashboard({ project, stats, failureRate }: Props)
         {/* Test Coverage */}
         <Card>
           <SectionTitle>Test Coverage</SectionTitle>
-          {coverage.activeTcCount === 0 ? (
-            <p className="text-xs text-[var(--muted-foreground)] opacity-60">No manual or modified test cases.</p>
+          {coverage.coveragePercent === null ? (
+            <p className="text-xs text-[var(--muted-foreground)] opacity-60">No eligible test cases.</p>
           ) : (
             <>
               <div className="flex items-end justify-between mb-2">
-                <span className="text-2xl font-bold text-[var(--foreground)]">
-                  {coverage.coveragePercent}%
+                <span className="text-2xl font-semibold text-[var(--foreground)]">
+                  {coverage.coveragePercent.toFixed(1)}%
                 </span>
                 <span className="text-xs text-[var(--muted-foreground)] opacity-60">
-                  {coverage.coveredTcCount}/{coverage.activeTcCount} (auto / manual+modified)
+                  {coverage.autoCount.toLocaleString()} of {coverage.eligibleCount.toLocaleString()} eligible cases automated
                 </span>
               </div>
-              <div className="h-2 w-full overflow-hidden rounded-full bg-[var(--surface-400)]">
+              <div
+                role="progressbar"
+                aria-label="Automation test coverage"
+                aria-valuemin={0}
+                aria-valuemax={100}
+                aria-valuenow={coverage.coveragePercent}
+                className="h-2 w-full overflow-hidden rounded-full bg-[var(--surface-400)]"
+              >
                 <div
                   className="h-full bg-[var(--accent)] transition-all"
-                  style={{ width: `${coverage.coveragePercent}%` }}
+                  style={{ width: `${Math.min(100, Math.max(0, coverage.coveragePercent))}%` }}
                 />
               </div>
-              <p className="text-xs text-[var(--muted-foreground)] mt-2 opacity-60">Deprecated and skipped test cases are excluded from coverage %.</p>
+              <p className="text-xs text-[var(--muted-foreground)] mt-2 opacity-60">Active, non-embedded cases only. Stale counts as non-automated, like manual; skipped and other cases remain in the total.</p>
             </>
           )}
         </Card>
@@ -282,12 +301,12 @@ export default function ProjectDashboard({ project, stats, failureRate }: Props)
                     {total > 0 && (
                       <div className="flex h-1.5 w-full overflow-hidden rounded-full bg-[var(--surface-400)]">
                         <div className="bg-[var(--chart-2)]" style={{ width: `${passW}%` }} />
-                        <div className="bg-[#cf2d56]" style={{ width: `${failW}%` }} />
+                        <div className="bg-[var(--destructive)]" style={{ width: `${failW}%` }} />
                         <div className="bg-[var(--chart-4)]" style={{ width: `${skipW}%` }} />
                         <div className="bg-[var(--chart-1)]" style={{ width: `${errW}%` }} />
                       </div>
                     )}
-                    <p className="text-xs text-[var(--muted-foreground)] mt-1 opacity-60">{total} TCs · {new Date(run.createdAt).toLocaleDateString()}</p>
+                    <p className="text-xs text-[var(--muted-foreground)] mt-1 opacity-60">{total} results · {new Date(run.createdAt).toLocaleDateString()}</p>
                   </Link>
                 );
               })}
@@ -338,17 +357,17 @@ export default function ProjectDashboard({ project, stats, failureRate }: Props)
       {/* Row 5 — Pass Rate Trend */}
       {tr.passRateTrend.length > 0 && (
         <div>
-          <SectionTitle>Pass Rate Trend (Last {tr.passRateTrend.length} Completed Runs)</SectionTitle>
+          <SectionTitle>Pass Rate Trend (Last {tr.passRateTrend.length} Finished Executions)</SectionTitle>
           <Card>
             <div className="flex items-end gap-3 h-20">
               {tr.passRateTrend.map((run) => (
-                <div key={run.id} className="flex-1 flex flex-col items-center gap-1">
-                  <span className="text-xs font-medium text-[var(--foreground)]">{run.passRate}%</span>
+                <div key={run.executionId} className="flex-1 flex flex-col items-center gap-1">
+                  <span className="text-xs font-medium text-[var(--foreground)]">{run.passRate === null ? '—' : `${run.passRate.toFixed(1)}%`}</span>
                   <div className="w-full flex items-end" style={{ height: '48px' }}>
                     <div
                       className="w-full rounded-t bg-[var(--chart-2)]"
-                      style={{ height: `${run.passRate}%` }}
-                      title={`${run.name}: ${run.passRate}%`}
+                      style={{ height: `${run.passRate ?? 0}%` }}
+                      title={`${run.name}: ${run.passRate === null ? 'No qualifying outcomes' : `${run.passRate.toFixed(1)}%`}`}
                     />
                   </div>
                   <span className="text-xs text-[var(--muted-foreground)] opacity-60 text-center truncate w-full" title={run.name}>

@@ -22,6 +22,12 @@ describe('Test Coverage source summary', () => {
       categoryCounts: { auto: 2, manual: 1, skipped: 1, unknown: 1 },
     });
   });
+  it('counts stale like manual and reaches 100% when every eligible case is auto', () => {
+    expect(summarizeCoverage([{ category: 'auto', count: 40 }, { category: 'stale', count: 84 }, { category: 'manual', count: 1 }]))
+      .toMatchObject({ eligibleCount: 125, coveragePercent: '32.0000' });
+    expect(summarizeCoverage([{ category: 'auto', count: 5 }]))
+      .toMatchObject({ eligibleCount: 5, coveragePercent: '100.0000' });
+  });
   it('preserves the empty-population state', () => {
     expect(summarizeCoverage([])).toMatchObject({
       eligibleCount: 0,

@@ -490,6 +490,7 @@ export interface AutomatedTestRun extends TestRunBase {
 export type TestRun = ManualTestRun | AutomatedTestRun;
 
 export interface ProjectStats {
+  calculatedAt: string;
   testCases: {
     total: number;
     byStatus: { draft: number; active: number; deprecated: number };
@@ -514,18 +515,21 @@ export interface ProjectStats {
       id: number; name: string; status: TestRunStatus; createdAt: string | Date;
       itemCount: number; passCount: number; failCount: number; skipCount: number; errorCount: number;
     }[];
-    passRateTrend: { id: number; name: string; createdAt: string | Date; passRate: number }[];
+    passRateTrend: {
+      id: number; executionId: number; name: string; createdAt: string | Date; finishedAt: string | Date;
+      passCount: number; failCount: number; errorCount: number; executedCount: number; passRate: number | null;
+    }[];
   };
   coverage: {
-    coveredTcCount: number;
-    activeTcCount: number;
+    eligibleCount: number;
     autoCount: number;
     manualCount: number;
     modifiedCount: number;
     staleCount: number;
     skippedCount: number;
     otherCount: number;
-    coveragePercent: number;
+    unknownCount: number;
+    coveragePercent: number | null;
   };
   tags: { id: number; name: string; color: string; count: number }[];
   folderBreakdown: { id: number; name: string; testCaseCount: number }[];
