@@ -17,23 +17,32 @@ export class NormalizeTestRunStepStatuses1791600000000 implements MigrationInter
         LOOP
           BEGIN
             normalized := (legacy.value #>> '{}')::jsonb;
-          EXCEPTION WHEN others THEN
-            RAISE EXCEPTION 'Cannot normalize stepStatuses for test run item %: string is not valid JSON', legacy.id;
+          EXCEPTION
+            WHEN invalid_text_representation OR untranslatable_character OR numeric_value_out_of_range THEN
+              -- Preserve values that cannot be represented as jsonb. Other
+              -- database errors must still fail the migration.
+              RAISE WARNING 'Skipping stepStatuses normalization for test run item %: string cannot be decoded as jsonb (%)', legacy.id, SQLSTATE;
+              CONTINUE;
           END;
 
           IF jsonb_typeof(normalized) IS DISTINCT FROM 'array' THEN
-            RAISE EXCEPTION 'Cannot normalize stepStatuses for test run item %: value is not a JSON array', legacy.id;
+            RAISE WARNING 'Skipping stepStatuses normalization for test run item %: value is not a JSON array', legacy.id;
+            CONTINUE;
           END IF;
 
+          -- Do not overwrite results changed since the cursor selected them.
           UPDATE "test_run_items"
           SET "stepStatuses" = normalized
-          WHERE id = legacy.id;
+          WHERE id = legacy.id AND "stepStatuses" = legacy.value;
         END LOOP;
       END $$;
     `);
   }
 
   async down(queryRunner: QueryRunner): Promise<void> {
+    // The older frontend expects JSON-encoded strings, including for rows
+    // created after up(). Restore reader compatibility without changing the
+    // array contents; this does not restore each row's original representation.
     await queryRunner.query(`
       UPDATE "test_run_items"
       SET "stepStatuses" = to_jsonb("stepStatuses"::text)

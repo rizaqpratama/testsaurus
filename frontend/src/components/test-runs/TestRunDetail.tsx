@@ -32,6 +32,7 @@ import ExecutionHistoryPanel from './ExecutionHistoryPanel';
 import AutomationConfigurationPanel from './AutomationConfigurationPanel';
 import ExecutionPlanPanel from './ExecutionPlanPanel';
 import GithubDispatchSchedulePanel from './GithubDispatchSchedulePanel';
+import ExecutionFailureDetails from './ExecutionFailureDetails';
 import TestRunPageTabs from './TestRunPageTabs';
 import {
   AutomatedBuildStatus,
@@ -819,13 +820,8 @@ const handleStatusChange = async (status: ExecutionStatus) => {
             {step.docString && (
               <DocStringBlock content={step.docString.content} mediaType={step.docString.mediaType} />
             )}
-            {evidence?.message && <p className="pl-2 text-xs text-[var(--destructive)] whitespace-pre-wrap">{evidence.message}</p>}
-            {evidence?.trace && (
-              <details className="pl-2 text-xs text-[var(--muted-foreground)]">
-                <summary className="cursor-pointer">Show stack trace</summary>
-                <pre className="mt-1 max-h-64 overflow-auto whitespace-pre-wrap font-mono">{evidence.trace}</pre>
-              </details>
-            )}
+            <ExecutionFailureDetails message={evidence?.message} trace={evidence?.trace}
+              className="pl-2" summaryClassName="text-[var(--destructive)]" />
             {stepArtifacts.length > 0 && (
               <div className="pl-2 space-y-0.5">
                 {stepArtifacts.map((a) => <ArtifactRow key={a.id} artifact={a} onDelete={handleDeleteArtifact} />)}
@@ -1008,24 +1004,18 @@ const handleStatusChange = async (status: ExecutionStatus) => {
             </div>
           )}
 
-          {/* Notes */}
+          {/* Execution details */}
           {(item.errorLog || item.errorStack || unmatchedStepEvidence.length > 0) && (
             <div className="rounded border border-[var(--border)] bg-[var(--card)] p-2 space-y-1" data-testid={`scenario-error-${item.id}`}>
               <p className="text-xs font-medium text-[var(--foreground)]">Execution details</p>
-              {item.errorLog && <p className="text-xs whitespace-pre-wrap text-[var(--foreground)]">{item.errorLog}</p>}
+              <ExecutionFailureDetails message={item.errorLog} trace={item.errorStack} />
               {unmatchedStepEvidence.map((step, index) => (
                 <div key={`${step.stepKey}-${index}`} className="text-xs whitespace-pre-wrap text-[var(--muted-foreground)]">
                   <p>{step.allureStatus ?? step.status}: {step.stepName}</p>
-                  {step.message && <p>{step.message}</p>}
-                  {step.trace && <details><summary className="cursor-pointer">Show stack trace</summary><pre className="mt-1 max-h-64 overflow-auto whitespace-pre-wrap font-mono">{step.trace}</pre></details>}
+                  <ExecutionFailureDetails message={step.message} trace={step.trace}
+                    summaryClassName="text-[var(--muted-foreground)]" />
                 </div>
               ))}
-              {item.errorStack && (
-                <details className="text-xs text-[var(--muted-foreground)]">
-                  <summary className="cursor-pointer">Show stack trace</summary>
-                  <pre className="mt-1 max-h-64 overflow-auto whitespace-pre-wrap font-mono">{item.errorStack}</pre>
-                </details>
-              )}
             </div>
           )}
 

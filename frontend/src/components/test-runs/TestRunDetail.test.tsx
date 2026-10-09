@@ -128,6 +128,59 @@ beforeEach(() => {
 
 afterEach(cleanup);
 
+describe('TestRunDetail failure details', () => {
+  it.each(['manual', 'automated'])('summarizes %s scenario failures while preserving the full diagnostics', (executionMode) => {
+    const run = makeRun();
+    run.executionMode = executionMode;
+    const summary = 'AssertionError: Expected "Oct 08" but received "Oct 8"';
+    const diagnostic = `${summary}&#10;assert actual == expected\nfixture setup\nsteps.py:145`;
+    Object.assign(run.items[0], { executionStatus: 'failed', errorLog: diagnostic, errorStack: diagnostic });
+    render(<TestRunDetail run={run} />);
+    fireEvent.click(screen.getByTestId('expand-item-10'));
+
+    const panel = screen.getByTestId('scenario-error-10');
+    expect(within(panel).getByText(summary)).toBeTruthy();
+    expect(panel.querySelectorAll('p')).toHaveLength(2);
+    expect(panel.querySelector('details')?.open).toBe(false);
+    expect(panel.querySelector('pre')?.textContent).toBe(diagnostic.replace('&#10;', '\n'));
+    expect(mockUpdateItem).not.toHaveBeenCalled();
+  });
+
+  it('uses compact summaries for matched and unmatched imported step failures', () => {
+    const run = makeRun();
+    run.executionMode = 'automated';
+    run.items[0].stepStatuses = [
+      {
+        index: 0, status: 'failed', stepKey: 'given user logs in#0',
+        stepName: 'Given user logs in', stepIdentityCount: 1,
+        message: 'AssertionError: matched failure\nmatched debug log',
+        trace: 'AssertionError: matched failure\nmatched stack frames',
+      },
+      {
+        index: 1, status: 'failed', stepKey: 'when missing step#0',
+        stepName: 'When missing step', stepIdentityCount: 1,
+        message: 'AssertionError: unmatched failure\nunmatched debug log',
+        trace: 'AssertionError: unmatched failure\nunmatched stack frames',
+      },
+    ];
+    const { container } = render(<TestRunDetail run={run} />);
+    fireEvent.click(screen.getByTestId('expand-item-10'));
+
+    expect(screen.getByText('AssertionError: matched failure')).toBeTruthy();
+    const unmatchedPanel = screen.getByTestId('scenario-error-10');
+    expect(within(unmatchedPanel).getByText('AssertionError: unmatched failure')).toBeTruthy();
+    const traces = [...container.querySelectorAll('details')];
+    expect(traces).toHaveLength(2);
+    expect(traces.every((trace) => !trace.open)).toBe(true);
+    expect(traces[0].querySelector('pre')?.textContent).toContain('matched debug log');
+    expect(traces[0].querySelector('pre')?.textContent).toContain('matched stack frames');
+    expect(traces[1].querySelector('pre')?.textContent).toContain('unmatched debug log');
+    expect(traces[1].querySelector('pre')?.textContent).toContain('unmatched stack frames');
+    expect((screen.getByTestId('step-status-10-0-failed') as HTMLButtonElement).disabled).toBe(true);
+    expect(mockUpdateItem).not.toHaveBeenCalled();
+  });
+});
+
 function makeRun() {
   return {
     id: 1,
