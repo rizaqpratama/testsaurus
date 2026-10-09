@@ -6,6 +6,23 @@ import type { TestCase } from '@/types';
 
 export const FOLDER_LOAD_LIMIT = 1000;
 
+async function fetchAllCasesInFolder(folderId: number, sort?: TestCaseSort): Promise<TestCase[]> {
+  const all: TestCase[] = [];
+  let page = 1;
+  let pageCount = 1;
+  do {
+    const response = await testCasesApi.listByFolder(folderId, {
+      page,
+      limit: FOLDER_LOAD_LIMIT,
+      ...sort,
+    });
+    all.push(...response.data);
+    pageCount = response.meta?.pages ?? 1;
+    page += 1;
+  } while (page <= pageCount);
+  return all;
+}
+
 export interface UseFolderTestCasesResult {
   counts: Record<number, number>;
   loadedTests: Map<number, TestCase[]>;
@@ -60,10 +77,9 @@ export function useFolderTestCases(
       next.delete(folderId);
       return next;
     });
-    return testCasesApi
-      .listByFolder(folderId, { limit: FOLDER_LOAD_LIMIT, ...sortRef.current })
-      .then((res) => {
-        setLoadedTests((prev) => new Map(prev).set(folderId, res.data));
+    return fetchAllCasesInFolder(folderId, sortRef.current)
+      .then((tests) => {
+        setLoadedTests((prev) => new Map(prev).set(folderId, tests));
       })
       .catch(() => {
         setFailedFolderIds((prev) => new Set(prev).add(folderId));
@@ -93,13 +109,17 @@ export function useFolderTestCases(
         for (const id of missing) next.add(id);
         return next;
       });
+      setFailedFolderIds((prev) => {
+        const next = new Set(prev);
+        for (const id of missing) next.delete(id);
+        return next;
+      });
 
       // Settled, not all: one unreachable folder must not sink the whole selection.
       const fetched = await Promise.all(
         missing.map((id) =>
-          testCasesApi
-            .listByFolder(id, { limit: FOLDER_LOAD_LIMIT, ...sortRef.current })
-            .then((res) => ({ id, tests: res.data as TestCase[] }))
+          fetchAllCasesInFolder(id, sortRef.current)
+            .then((tests) => ({ id, tests }))
             .catch(() => ({ id, tests: null })),
         ),
       );

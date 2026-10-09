@@ -2,6 +2,7 @@
 
 import { describe, expect, it, vi, afterEach } from 'vitest';
 import { render, screen, fireEvent, cleanup, waitFor } from '@testing-library/react';
+import { useState } from 'react';
 import ExecutionLayoutEditor from './ExecutionLayoutEditor';
 import type { JobPlanEnvEntry, TestCase } from '@/types';
 import { buildDefaultExecutionLayout } from '@/types';
@@ -133,6 +134,40 @@ describe('ExecutionLayoutEditor', () => {
     expect(screen.getByTestId('execution-layout-test-data-input')).toBeTruthy();
     expect(screen.queryByTestId('execution-layout-test-data-select')).toBeNull();
     expect(mockListTestDataProfiles).not.toHaveBeenCalled();
+  });
+
+  it('supports creating, renaming, and reordering phases', () => {
+    const onChange = vi.fn();
+    function Harness() {
+      const [current, setCurrent] = useState(layout);
+      return <ExecutionLayoutEditor projectId={5} layout={current} onChange={(next) => { onChange(next); setCurrent(next); }} folders={[]} testCases={testCases} selectedTestCaseIds={[10, 20]} outlineSelections={{}} showValidation={false} />;
+    }
+    render(<Harness />);
+
+    fireEvent.click(screen.getByTestId('execution-layout-add-phase'));
+    const added = onChange.mock.lastCall?.[0];
+    expect(added.phases).toHaveLength(2);
+    const newPhase = added.phases[1];
+
+    fireEvent.change(screen.getByTestId(`execution-layout-phase-name-${newPhase.id}`), { target: { value: 'Regression' } });
+    expect(onChange.mock.lastCall?.[0].phases[1].name).toBe('Regression');
+    fireEvent.click(screen.getByRole('button', { name: 'Move Regression up' }));
+    expect(onChange.mock.lastCall?.[0].phases.map((phase: { name: string }) => phase.name)).toEqual(['Regression', 'P2']);
+  });
+
+  it('adds jobs to a phase and reorders jobs within that phase', () => {
+    const onChange = vi.fn();
+    function Harness() {
+      const [current, setCurrent] = useState(layout);
+      return <ExecutionLayoutEditor projectId={5} layout={current} onChange={(next) => { onChange(next); setCurrent(next); }} folders={[]} testCases={testCases} selectedTestCaseIds={[10, 20]} outlineSelections={{}} showValidation={false} />;
+    }
+    render(<Harness />);
+
+    fireEvent.click(screen.getByTestId('execution-layout-add-job-phase-1'));
+    fireEvent.click(screen.getByTestId('execution-layout-add-job-phase-1'));
+    expect(onChange.mock.lastCall?.[0].jobs).toHaveLength(3);
+    fireEvent.click(screen.getByRole('button', { name: 'Move Job 3 up in P2' }));
+    expect(onChange.mock.lastCall?.[0].jobs.map((job: { name: string }) => job.name)).toEqual(['Job 1', 'Job 3', 'Job 2']);
   });
 
   it('loads test data profiles from GitHub and renders a select', async () => {

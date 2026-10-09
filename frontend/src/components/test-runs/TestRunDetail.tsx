@@ -10,7 +10,7 @@ import {
   MoreHorizontal,
 } from 'lucide-react';
 import type { TestRun, TestRunItem, TestRunArtifact, TestRunExecution, ExecutionStatus, TestRunStatus, StepStatus, StepExecutionStatus, Folder, SnapshotStep, GithubDispatchScheduleExecution } from '@/types';
-import { TEST_RUN_ATTACHMENT_EXTENSIONS, MAX_TEST_RUN_ATTACHMENT_BYTES, buildStepEvidenceKey, formatGithubDispatchScheduleLastFire, normalizeStepEvidenceName } from '@testsaurus/shared';
+import { TEST_RUN_ATTACHMENT_EXTENSIONS, MAX_TEST_RUN_ATTACHMENT_BYTES, buildStepEvidenceKey, formatGithubDispatchScheduleLastFire, normalizeStepEvidenceName, parseStepStatuses } from '@testsaurus/shared';
 import { testRunsApi } from '@/lib/api/test-runs';
 import { testCasesApi } from '@/lib/api/test-cases';
 import { usersApi } from '@/lib/api/users';
@@ -221,11 +221,6 @@ function nearestBackground(folder: Folder | undefined): { background: string; fo
     f = f.parent;
   }
   return null;
-}
-
-function parseStepStatuses(raw: string | null): StepStatus[] {
-  if (!raw) return [];
-  try { return JSON.parse(raw) as StepStatus[]; } catch { return []; }
 }
 
 function deriveManualRunStatusFromItems(items: TestRunItem[]): TestRunStatus {
@@ -792,6 +787,7 @@ const handleStatusChange = async (status: ExecutionStatus) => {
                 {STEP_STATUS_BUTTONS.map((btn) => (
                   <button
                     key={btn.value}
+                    data-testid={`step-status-${item.id}-${globalIdx}-${btn.value}`}
                     type="button"
                     onClick={() => handleStepStatus(globalIdx, btn.value)}
                     disabled={resultsLocked}

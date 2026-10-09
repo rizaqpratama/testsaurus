@@ -1,7 +1,8 @@
 'use client';
 
 import { useState } from 'react';
-import type { TestRunItem, StepStatus, SnapshotStep } from '@/types';
+import type { TestRunItem, SnapshotStep } from '@/types';
+import { parseStepStatuses } from '@testsaurus/shared';
 import { testRunsApi } from '@/lib/api/test-runs';
 import { extractSnapshotContent, parseStepsWithTables } from '@/lib/gherkin';
 
@@ -13,11 +14,6 @@ const STATUS_ICON: Record<string, string> = {
   other: '?',
   not_executed: '○',
 };
-
-function parseStepStatuses(raw: string | null): StepStatus[] {
-  if (!raw) return [];
-  try { return JSON.parse(raw) as StepStatus[]; } catch { return []; }
-}
 
 function buildPreviewText(item: TestRunItem): string {
   const tc = item.testCase;

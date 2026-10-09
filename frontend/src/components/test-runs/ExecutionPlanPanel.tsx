@@ -109,7 +109,7 @@ export default function ExecutionPlanPanel({
 
       <p className="rounded-[var(--rounded-md)] bg-[var(--canvas-soft)] px-3 py-2 text-xs text-[var(--muted-foreground)]">
         {summary.phased
-          ? 'Phases run sequentially on GitHub (P0 through P4, then any extra labels). Jobs within a phase may run in parallel.'
+          ? 'Phases run sequentially in configured order. Jobs within a phase may run in parallel.'
           : 'Jobs run in YAML list order as one batch (legacy). Phase labels are shown for reference only.'}
       </p>
     </section>

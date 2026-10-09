@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useId, useMemo, useState } from 'react';
+import { useCallback, useEffect, useId, useMemo, useState } from 'react';
 import { FileText, GitBranch, ListChecks, Minus, Plus, Settings2 } from 'lucide-react';
 import type {
   ExecutionLayout,
@@ -15,7 +15,7 @@ import { buildDraftExecutionPlanFromLayout } from '@/lib/job-plan-preview';
 import { validateLayoutAgainstCaseSelection } from '@/lib/execution-layout-selection';
 import { ApiError } from '@/lib/api/client';
 import { foldersApi } from '@/lib/api/folders';
-import { listAllByProject } from '@/lib/api/test-cases';
+import { testCasesApi } from '@/lib/api/test-cases';
 import { testRunsApi } from '@/lib/api/test-runs';
 import { Scope } from '@/lib/scopes';
 import { useHasScope } from '@/lib/useProjectScope';
@@ -62,6 +62,17 @@ function flattenFolders(nodes: Folder[]): Folder[] {
   return result;
 }
 
+async function loadCasesByIds(ids: number[]): Promise<TestCase[]> {
+  const uniqueIds = [...new Set(ids)];
+  const cases: TestCase[] = [];
+  for (let start = 0; start < uniqueIds.length; start += 20) {
+    const batch = uniqueIds.slice(start, start + 20);
+    const response = await Promise.all(batch.map((id) => testCasesApi.get(id)));
+    cases.push(...response.map((entry) => entry.data));
+  }
+  return cases;
+}
+
 export default function AutomationConfigurationPanel({ run, selectedExecution, onSaved, onSuccess }: Props) {
   const canEdit = useHasScope(Scope.WRITE_TEST_RUNS);
   const branchListId = useId();
@@ -73,6 +84,7 @@ export default function AutomationConfigurationPanel({ run, selectedExecution, o
   const [error, setError] = useState<string | null>(null);
   const [conflict, setConflict] = useState(false);
   const [folders, setFolders] = useState<Folder[]>([]);
+  const [folderCounts, setFolderCounts] = useState<Record<number, number>>({});
   const [testCases, setTestCases] = useState<TestCase[]>([]);
   const [configuredPreviewCases, setConfiguredPreviewCases] = useState<TestCase[]>([]);
   const [branches, setBranches] = useState<string[]>([]);
@@ -87,11 +99,14 @@ export default function AutomationConfigurationPanel({ run, selectedExecution, o
   const [commit, setCommit] = useState('');
   const [selectedTestCaseIds, setSelectedTestCaseIds] = useState<number[]>([]);
   const [outlineSelections, setOutlineSelections] = useState<Record<number, number[]>>({});
-  const [testCaseLoadStatus, setTestCaseLoadStatus] = useState({
-    loaded: 0,
-    total: 0,
-    complete: true,
-  });
+  const mergeLoadedTestCases = useCallback((cases: TestCase[]) => {
+    if (!cases.length) return;
+    setTestCases((current) => {
+      const byId = new Map(current.map((testCase) => [testCase.id, testCase]));
+      cases.forEach((testCase) => byId.set(testCase.id, testCase));
+      return [...byId.values()];
+    });
+  }, []);
 
   const selectedWorkflow = configuration?.availableWorkflows.find((workflow) => workflow.id === workflowId) ?? null;
   const draftMembershipChanges = useMemo(() => {
@@ -148,16 +163,16 @@ export default function AutomationConfigurationPanel({ run, selectedExecution, o
   }, [run.id]);
 
   useEffect(() => {
+    if (open) return;
     if (!configuration?.executionLayout || !configuration.testCaseIds.length) {
       setConfiguredPreviewCases([]);
       return;
     }
     let cancelled = false;
-    listAllByProject(run.projectId, { isEmbedded: false })
-      .then((response) => {
+    loadCasesByIds(configuration.testCaseIds)
+      .then((cases) => {
         if (cancelled) return;
-        const selected = new Set(configuration.testCaseIds);
-        setConfiguredPreviewCases(response.data.filter((testCase) => selected.has(testCase.id)));
+        setConfiguredPreviewCases(cases);
       })
       .catch(() => {
         if (!cancelled) setConfiguredPreviewCases([]);
@@ -165,7 +180,7 @@ export default function AutomationConfigurationPanel({ run, selectedExecution, o
     return () => {
       cancelled = true;
     };
-  }, [configuration?.executionLayout, configuration?.testCaseIds, configuration?.version, run.projectId]);
+  }, [configuration?.executionLayout, configuration?.testCaseIds, configuration?.version, open, run.projectId]);
 
   const resetDraft = (next: TestRunAutomationConfiguration) => {
     setName(next.name);
@@ -190,26 +205,19 @@ export default function AutomationConfigurationPanel({ run, selectedExecution, o
     setLoadingOptions(true);
     Promise.all([
       foldersApi.getTree(run.projectId, configuration.testSuiteId),
-      listAllByProject(run.projectId, { isEmbedded: false }),
+      foldersApi.getTestCaseCounts(run.projectId),
+      loadCasesByIds(configuration.testCaseIds),
     ])
-      .then(([folderResponse, testCaseResponse]) => {
+      .then(([folderResponse, countResponse, caseResponse]) => {
         const flattened = flattenFolders(folderResponse.data);
-        const folderIds = new Set(flattened.map((folder) => folder.id));
         setFolders(flattened);
-        setTestCases(
-          testCaseResponse.data.filter(
-            (testCase) => testCase.folderId != null && folderIds.has(testCase.folderId),
-          ),
-        );
-        setTestCaseLoadStatus({
-          loaded: testCaseResponse.data.length,
-          total: testCaseResponse.total,
-          complete: testCaseResponse.complete,
-        });
+        setFolderCounts(countResponse.data);
+        setTestCases(caseResponse);
+        setConfiguredPreviewCases(caseResponse);
       })
       .catch(() => {
         setError('Failed to load test cases for this suite.');
-        setTestCaseLoadStatus({ loaded: 0, total: 0, complete: false });
+        setFolderCounts({});
       })
       .finally(() => setLoadingOptions(false));
   }, [open, configuration, run.projectId]);
@@ -485,16 +493,13 @@ export default function AutomationConfigurationPanel({ run, selectedExecution, o
                 <TestCaseSelectionExplorer
                   projectId={run.projectId}
                   folders={folders}
-                  testCases={testCases}
+                  counts={folderCounts}
                   selected={selectedTestCaseIds}
                   onChange={setSelectedTestCaseIds}
+                  onLoadedCasesChange={mergeLoadedTestCases}
                   outlineSelections={outlineSelections}
                   onOutlineSelectionsChange={setOutlineSelections}
                   showOutlineRows
-                  loadStatus={{
-                    loading: loadingOptions,
-                    ...testCaseLoadStatus,
-                  }}
                 />
               )}
               <FieldDescription>

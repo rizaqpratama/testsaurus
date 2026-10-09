@@ -1,10 +1,11 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
-import { ListChecks, Plus, Trash2 } from 'lucide-react';
+import { ArrowDown, ArrowUp, ListChecks, Plus, Trash2 } from 'lucide-react';
 import type {
   ExecutionLayout,
   ExecutionLayoutJob,
+  ExecutionLayoutPhase,
   Folder,
   JobPlanAutomationMode,
   JobPlanEnvEntry,
@@ -15,7 +16,6 @@ import { githubApi } from '@/lib/api/github';
 import {
   JOB_PLAN_AUTOMATION_MODES,
   JOB_PLAN_MOBILE_FARM_JOB_ENV_KEYS,
-  JOB_PLAN_PHASES,
   JOB_PLAN_REQUIRED_JOB_ENV_KEYS,
   JOB_PLAN_TESTSAURUS_PLAN_KEY,
   applyAutomationModeToJobEnv,
@@ -25,6 +25,7 @@ import {
   countLayoutAssignmentSlots,
   groupLayoutValidationIssues,
   readPlanAutomationMode,
+  normalizeExecutionLayout,
   summarizeLayoutAssignments,
 } from '@/types';
 import {
@@ -175,7 +176,7 @@ export default function ExecutionLayoutEditor({
   const [assignmentJobIndex, setAssignmentJobIndex] = useState(0);
   const [testDataProfiles, setTestDataProfiles] = useState<TestDataProfileSummary[]>([]);
   const [testDataProfilesLoading, setTestDataProfilesLoading] = useState(false);
-  const [manualTestDataJobs, setManualTestDataJobs] = useState<Set<number>>(() => new Set());
+  const [manualTestDataJobs, setManualTestDataJobs] = useState<Set<string>>(() => new Set());
 
   const trimmedRepoName = githubRepoName?.trim() ?? '';
   const branchRef = branch?.trim() || DEFAULT_GITHUB_BRANCH;
@@ -206,14 +207,16 @@ export default function ExecutionLayoutEditor({
     };
   }, [projectId, trimmedRepoName, branchRef, canLoadTestDataProfiles]);
 
-  const setManualTestDataForJob = (jobIndex: number, manual: boolean) => {
+  const setManualTestDataForJob = (jobId: string, manual: boolean) => {
     setManualTestDataJobs((current) => {
       const next = new Set(current);
-      if (manual) next.add(jobIndex);
-      else next.delete(jobIndex);
+      if (manual) next.add(jobId);
+      else next.delete(jobId);
       return next;
     });
   };
+
+  const currentLayout = useMemo(() => normalizeExecutionLayout(layout), [layout]);
 
   const outlineCounts = useMemo(
     () => buildOutlineRowCountByCase(testCases, selectedTestCaseIds),
@@ -247,11 +250,11 @@ export default function ExecutionLayoutEditor({
     [validationIssues],
   );
 
-  const mode = readPlanAutomationMode(layout.planEnv);
+  const mode = readPlanAutomationMode(currentLayout.planEnv);
 
   const updateLayout = (next: ExecutionLayout) => {
     onChange({
-      ...next,
+      ...normalizeExecutionLayout(next),
       planEnv: applyAutomationModeToPlanEnv(next.planEnv, readPlanAutomationMode(next.planEnv), {
         projectId: String(projectId),
       }).concat(
@@ -264,10 +267,10 @@ export default function ExecutionLayoutEditor({
 
   const setMode = (nextMode: JobPlanAutomationMode) => {
     updateLayout({
-      ...layout,
-      planEnv: applyAutomationModeToPlanEnv(layout.planEnv, nextMode, { projectId: String(projectId) })
+      ...currentLayout,
+      planEnv: applyAutomationModeToPlanEnv(currentLayout.planEnv, nextMode, { projectId: String(projectId) })
         .concat([{ key: JOB_PLAN_TESTSAURUS_PLAN_KEY, value: '1' }]),
-      jobs: layout.jobs.map((job) => ({
+      jobs: currentLayout.jobs.map((job) => ({
         ...job,
         env: applyAutomationModeToJobEnv(job.env, nextMode),
       })),
@@ -275,19 +278,22 @@ export default function ExecutionLayoutEditor({
   };
 
   const updateJob = (index: number, job: ExecutionLayoutJob) => {
-    const jobs = [...layout.jobs];
+    const jobs = [...currentLayout.jobs];
     jobs[index] = job;
-    updateLayout({ ...layout, jobs });
+    updateLayout({ ...currentLayout, jobs });
   };
 
-  const addJob = () => {
+  const addJob = (phase: ExecutionLayoutPhase) => {
+    const nextIndex = currentLayout.jobs.length + 1;
     updateLayout({
-      ...layout,
+      ...currentLayout,
       jobs: [
-        ...layout.jobs,
+        ...currentLayout.jobs,
         {
-          name: `Job ${layout.jobs.length + 1}`,
-          phase: 'P2',
+          id: `job-${Date.now()}-${nextIndex}`,
+          name: `Job ${nextIndex}`,
+          phaseId: phase.id,
+          phase: phase.name,
           env: applyAutomationModeToJobEnv([], mode),
           assignments: [],
         },
@@ -296,8 +302,58 @@ export default function ExecutionLayoutEditor({
   };
 
   const removeJob = (index: number) => {
-    if (layout.jobs.length <= 1) return;
-    updateLayout({ ...layout, jobs: layout.jobs.filter((_, jobIndex) => jobIndex !== index) });
+    if (currentLayout.jobs.length <= 1) return;
+    updateLayout({ ...currentLayout, jobs: currentLayout.jobs.filter((_, jobIndex) => jobIndex !== index) });
+  };
+
+  const addPhase = () => {
+    const nextNumber = currentLayout.phases!.length + 1;
+    const phase = { id: `phase-${Date.now()}-${nextNumber}`, name: `Phase ${nextNumber}` };
+    updateLayout({ ...currentLayout, phases: [...currentLayout.phases!, phase] });
+  };
+
+  const updatePhase = (index: number, name: string) => {
+    const phases = [...currentLayout.phases!];
+    const phase = phases[index];
+    phases[index] = { ...phase, name };
+    updateLayout({
+      ...currentLayout,
+      phases,
+      jobs: currentLayout.jobs.map((job) => job.phaseId === phase.id ? { ...job, phase: name } : job),
+    });
+  };
+
+  const movePhase = (index: number, offset: -1 | 1) => {
+    const target = index + offset;
+    if (target < 0 || target >= currentLayout.phases!.length) return;
+    const phases = [...currentLayout.phases!];
+    [phases[index], phases[target]] = [phases[target], phases[index]];
+    updateLayout({ ...currentLayout, phases });
+  };
+
+  const removePhase = (phaseId: string) => {
+    if (currentLayout.phases!.length <= 1 || currentLayout.jobs.some((job) => job.phaseId === phaseId)) return;
+    updateLayout({ ...currentLayout, phases: currentLayout.phases!.filter((phase) => phase.id !== phaseId) });
+  };
+
+  const moveJob = (index: number, offset: -1 | 1) => {
+    const job = currentLayout.jobs[index];
+    const phaseJobs = currentLayout.jobs
+      .map((candidate, jobIndex) => ({ candidate, jobIndex }))
+      .filter(({ candidate }) => candidate.phaseId === job.phaseId);
+    const phasePosition = phaseJobs.findIndex(({ jobIndex }) => jobIndex === index);
+    const target = phaseJobs[phasePosition + offset];
+    if (!target) return;
+    const jobs = [...currentLayout.jobs];
+    [jobs[index], jobs[target.jobIndex]] = [jobs[target.jobIndex], jobs[index]];
+    updateLayout({ ...currentLayout, jobs });
+  };
+
+  const moveJobToPhase = (jobIndex: number, phaseId: string) => {
+    const job = currentLayout.jobs[jobIndex];
+    const phase = currentLayout.phases!.find((candidate) => candidate.id === phaseId);
+    if (!phase) return;
+    updateJob(jobIndex, { ...job, phaseId, phase: phase.name });
   };
 
   const openAssignmentDialog = (jobIndex?: number) => {
@@ -331,8 +387,8 @@ export default function ExecutionLayoutEditor({
           <label className="flex flex-col gap-1">
             <span className="text-sm font-semibold text-[var(--ink)]">Plan key</span>
             <Input
-              value={layout.planKey}
-              onChange={(event) => updateLayout({ ...layout, planKey: event.target.value })}
+              value={currentLayout.planKey}
+              onChange={(event) => updateLayout({ ...currentLayout, planKey: event.target.value })}
               placeholder="regression-api"
             />
           </label>
@@ -352,15 +408,15 @@ export default function ExecutionLayoutEditor({
         <div className="flex flex-col gap-2">
           <span className="text-sm font-semibold text-[var(--ink)]">Plan environment</span>
           <div className="grid gap-2">
-            {visiblePlanEnv(layout.planEnv).map((entry) => (
+            {visiblePlanEnv(currentLayout.planEnv).map((entry) => (
               <div key={entry.key} className="grid grid-cols-[minmax(0,1fr)_minmax(0,2fr)] gap-2">
                 <span className="self-center font-mono text-xs text-[var(--muted-foreground)]">{entry.key}</span>
                 <Input
                   className={ENV_INPUT_CLASS}
                   value={entry.value}
                   onChange={(event) => updateLayout({
-                    ...layout,
-                    planEnv: writeEnv(layout.planEnv, entry.key, event.target.value),
+                    ...currentLayout,
+                    planEnv: writeEnv(currentLayout.planEnv, entry.key, event.target.value),
                   })}
                 />
               </div>
@@ -371,57 +427,93 @@ export default function ExecutionLayoutEditor({
         <ExecutionLayoutSummary summary={assignmentSummary} />
 
         <div className="flex flex-wrap items-center justify-between gap-2">
+          <span className="text-sm font-semibold text-[var(--ink)]">Phases</span>
+          <Button type="button" variant="outline" size="xs" onClick={addPhase} data-testid="execution-layout-add-phase">
+            <Plus data-icon="inline-start" />Add phase
+          </Button>
+        </div>
+
+        <div className="flex flex-col gap-2" data-testid="execution-layout-phases">
+          {currentLayout.phases!.map((phase, phaseIndex) => {
+            const phaseJobs = currentLayout.jobs.filter((job) => job.phaseId === phase.id);
+            return (
+              <div key={phase.id} className="flex flex-wrap items-center gap-2 rounded-[var(--rounded-md)] border border-[var(--hairline)] bg-[var(--canvas-soft)] p-2" data-testid={`execution-layout-phase-${phase.id}`}>
+                <Input
+                  value={phase.name}
+                  onChange={(event) => updatePhase(phaseIndex, event.target.value)}
+                  aria-label={`Phase ${phaseIndex + 1} name`}
+                  data-testid={`execution-layout-phase-name-${phase.id}`}
+                />
+                <span className="text-xs text-[var(--muted-foreground)]">{phaseJobs.length} job{phaseJobs.length === 1 ? '' : 's'}</span>
+                <Button type="button" variant="ghost" size="xs" disabled={phaseIndex === 0} onClick={() => movePhase(phaseIndex, -1)} aria-label={`Move ${phase.name} up`}>
+                  <ArrowUp className="size-4" />
+                </Button>
+                <Button type="button" variant="ghost" size="xs" disabled={phaseIndex === currentLayout.phases!.length - 1} onClick={() => movePhase(phaseIndex, 1)} aria-label={`Move ${phase.name} down`}>
+                  <ArrowDown className="size-4" />
+                </Button>
+                <Button type="button" variant="ghost" size="xs" disabled={phaseJobs.length > 0 || currentLayout.phases!.length <= 1} onClick={() => removePhase(phase.id)} aria-label={`Remove ${phase.name}`}>
+                  <Trash2 className="size-4 text-[var(--destructive)]" />
+                </Button>
+                <Button type="button" variant="outline" size="xs" onClick={() => addJob(phase)} data-testid={`execution-layout-add-job-${phase.id}`}>
+                  <Plus data-icon="inline-start" />Add job
+                </Button>
+              </div>
+            );
+          })}
+        </div>
+
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <span className="text-sm font-semibold text-[var(--ink)]">Jobs</span>
-          <div className="flex flex-wrap gap-2">
-            <Button
-              type="button"
-              variant="outline"
-              size="xs"
-              onClick={() => openAssignmentDialog()}
-              data-testid="execution-layout-manage-assignments"
-            >
-              <ListChecks data-icon="inline-start" />
-              Manage assignments
-            </Button>
-            <Button type="button" variant="outline" size="xs" onClick={addJob}>
-              <Plus data-icon="inline-start" />
-              Add job
-            </Button>
-          </div>
+          <Button type="button" variant="outline" size="xs" onClick={() => openAssignmentDialog()} data-testid="execution-layout-manage-assignments">
+            <ListChecks data-icon="inline-start" />Manage assignments
+          </Button>
         </div>
 
         <div className="flex flex-col gap-3">
-          {layout.jobs.map((job, jobIndex) => {
-            const assignedCount = jobAssignmentCount(job);
-            const missingEnv = jobMissingRequiredEnv(job);
+          {currentLayout.phases!.map((phase) => {
+            const phaseJobs = currentLayout.jobs
+              .map((job, jobIndex) => ({ job, jobIndex }))
+              .filter(({ job }) => job.phaseId === phase.id);
+            return (
+              <section key={phase.id} className="flex flex-col gap-2" data-testid={`execution-layout-phase-jobs-${phase.id}`}>
+                <h4 className="text-xs font-semibold text-[var(--muted-foreground)]">{phase.name} jobs</h4>
+                {phaseJobs.map(({ job, jobIndex }, siblingPosition) => {
+                  const assignedCount = jobAssignmentCount(job);
+                  const missingEnv = jobMissingRequiredEnv(job);
             return (
               <article
-                key={jobIndex}
+                key={job.id ?? jobIndex}
                 className="rounded-[var(--rounded-md)] border border-[var(--hairline)] bg-[var(--canvas-soft)] p-3"
                 data-testid={`execution-layout-job-${jobIndex}`}
               >
-                <div className="mb-3 grid gap-3 md:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_auto]">
+                <div className="mb-3 grid gap-3 md:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_auto_auto_auto]">
                   <Input
                     value={job.name}
                     onChange={(event) => updateJob(jobIndex, { ...job, name: event.target.value })}
                     placeholder="Job name"
                   />
                   <Select
-                    value={job.phase}
-                    onValueChange={(value) => updateJob(jobIndex, { ...job, phase: value })}
+                    value={job.phaseId}
+                    onValueChange={(value) => moveJobToPhase(jobIndex, value)}
                   >
-                    <SelectTrigger><SelectValue /></SelectTrigger>
+                    <SelectTrigger aria-label={`Phase for ${job.name}`}><SelectValue /></SelectTrigger>
                     <SelectContent>
-                      {JOB_PLAN_PHASES.map((phase) => (
-                        <SelectItem key={phase} value={phase}>{phase}</SelectItem>
+                      {currentLayout.phases!.map((candidate) => (
+                        <SelectItem key={candidate.id} value={candidate.id}>{candidate.name}</SelectItem>
                       ))}
                     </SelectContent>
                   </Select>
+                  <Button type="button" variant="ghost" size="xs" disabled={siblingPosition <= 0} onClick={() => moveJob(jobIndex, -1)} aria-label={`Move ${job.name} up in ${phase.name}`}>
+                    <ArrowUp className="size-4" />
+                  </Button>
+                  <Button type="button" variant="ghost" size="xs" disabled={siblingPosition === phaseJobs.length - 1} onClick={() => moveJob(jobIndex, 1)} aria-label={`Move ${job.name} down in ${phase.name}`}>
+                    <ArrowDown className="size-4" />
+                  </Button>
                   <Button
                     type="button"
                     variant="ghost"
                     size="xs"
-                    disabled={layout.jobs.length <= 1}
+                    disabled={currentLayout.jobs.length <= 1}
                     onClick={() => removeJob(jobIndex)}
                     aria-label={`Remove ${job.name}`}
                   >
@@ -464,14 +556,14 @@ export default function ExecutionLayoutEditor({
                             profiles={testDataProfiles}
                             loading={testDataProfilesLoading}
                             usePicker={canLoadTestDataProfiles}
-                            manualEntry={manualTestDataJobs.has(jobIndex)}
+                            manualEntry={manualTestDataJobs.has(job.id ?? String(jobIndex))}
                             repoName={trimmedRepoName}
                             branchRef={branchRef}
                             onChange={(nextValue) => updateJob(jobIndex, {
                               ...job,
                               env: writeEnv(job.env, entry.key, nextValue),
                             })}
-                            onManualEntryChange={(manual) => setManualTestDataForJob(jobIndex, manual)}
+                            onManualEntryChange={(manual) => setManualTestDataForJob(job.id ?? String(jobIndex), manual)}
                           />
                         ) : (
                           <Input
@@ -488,6 +580,9 @@ export default function ExecutionLayoutEditor({
                     ))}
                 </div>
               </article>
+            );
+                })}
+              </section>
             );
           })}
         </div>
@@ -513,7 +608,7 @@ export default function ExecutionLayoutEditor({
         open={assignmentDialogOpen}
         onOpenChange={setAssignmentDialogOpen}
         projectId={projectId}
-        layout={layout}
+        layout={currentLayout}
         onChange={updateLayout}
         folders={folders}
         testCases={testCases}

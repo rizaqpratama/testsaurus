@@ -2,11 +2,13 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, waitFor, cleanup } from '@testing-library/react';
 import TestRunForm from './TestRunForm';
 
-const { mockPush, mockCreate, mockListWorkflows, mockListBranches } = vi.hoisted(() => ({
+const { mockPush, mockCreate, mockListWorkflows, mockListBranches, mockListAllByProject, mockListTestDataProfiles } = vi.hoisted(() => ({
   mockPush: vi.fn(),
   mockCreate: vi.fn(),
   mockListWorkflows: vi.fn(),
   mockListBranches: vi.fn(),
+  mockListAllByProject: vi.fn(),
+  mockListTestDataProfiles: vi.fn(),
 }));
 
 vi.mock('next/navigation', () => ({
@@ -24,7 +26,15 @@ vi.mock('@/lib/api/test-suite-plans', () => ({
 }));
 
 vi.mock('@/lib/api/github', () => ({
-  githubApi: { listBranches: mockListBranches },
+  githubApi: {
+    listBranches: mockListBranches,
+    listTestDataProfiles: mockListTestDataProfiles,
+  },
+}));
+
+vi.mock('@/lib/api/test-cases', () => ({
+  listAllByProject: mockListAllByProject,
+  testCasesApi: { get: vi.fn() },
 }));
 
 vi.mock('@/types', async (importOriginal) => {
@@ -82,6 +92,16 @@ beforeEach(() => {
       { name: 'feature/login', commitSha: 'def', protected: false },
     ],
   });
+  mockListTestDataProfiles.mockResolvedValue({ data: [] });
+  mockListAllByProject.mockResolvedValue({
+    data: [
+      { id: 101, refId: 'POC-1', title: 'Login', folderId: 1 },
+      { id: 102, refId: 'POC-2', title: 'Logout', folderId: 1 },
+      { id: 103, refId: 'POC-3', title: 'Other suite', folderId: 2 },
+    ],
+    total: 3,
+    complete: true,
+  });
 });
 
 afterEach(cleanup);
@@ -102,11 +122,11 @@ describe('TestRunForm', () => {
     fireEvent.change(screen.getByTestId('test-run-form-name'), { target: { value: 'Auto Run' } });
     await waitFor(() => expect((screen.getByTestId('test-run-form-next') as HTMLButtonElement).disabled).toBe(false));
     fireEvent.click(screen.getByTestId('test-run-form-next'));
-    await waitFor(() => expect(screen.getByText('Choose execution scope')).toBeTruthy());
+    await screen.findByRole('radio', { name: /Selected test cases/ });
   }
 
   async function goToAutomatedStep3() {
-    fireEvent.click(screen.getByDisplayValue('full'));
+    fireEvent.click(await screen.findByRole('radio', { name: /Full suite/ }));
     await waitFor(() => expect((screen.getByTestId('test-run-form-next-layout') as HTMLButtonElement).disabled).toBe(false));
     fireEvent.click(screen.getByTestId('test-run-form-next-layout'));
     await waitFor(() => expect(screen.getByText('Phase & job group designer')).toBeTruthy());
@@ -165,6 +185,24 @@ describe('TestRunForm', () => {
       executionMode: 'automated',
       branch: 'develop',
     }));
+  });
+
+  it('resolves full-suite cases only when advancing to layout and reuses them at submit', async () => {
+    render(<TestRunForm {...baseProps} executionMode="automated" />);
+    fireEvent.change(screen.getByTestId('test-run-form-name'), { target: { value: 'Full suite' } });
+    await goToAutomatedStep2();
+    expect(mockListAllByProject).not.toHaveBeenCalled();
+
+    await goToAutomatedStep3();
+    expect(mockListAllByProject).toHaveBeenCalledTimes(1);
+    expect(mockListAllByProject).toHaveBeenCalledWith(5, { isEmbedded: false });
+
+    fireEvent.click(screen.getByTestId('test-run-form-submit'));
+    await waitFor(() => expect(mockCreate).toHaveBeenCalledWith(5, expect.objectContaining({
+      testCaseIds: [101, 102],
+      scope: 'full',
+    })));
+    expect(mockListAllByProject).toHaveBeenCalledTimes(1);
   });
 
   it('accepts a manually entered branch or tag', async () => {

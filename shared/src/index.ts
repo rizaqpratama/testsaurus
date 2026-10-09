@@ -18,6 +18,7 @@ export type {
   ExecutionPlanSummary,
   ExecutionLayout,
   ExecutionLayoutJob,
+  ExecutionLayoutPhase,
   JobAssignment,
   LayoutAssignmentSummary,
   LayoutSelectionSlot,
@@ -68,6 +69,8 @@ export {
   summarizeLayoutAssignments,
   executionLayoutToJobPlanDocument,
   finalizeExecutionLayoutForSave,
+  normalizeExecutionLayout,
+  executionLayoutPhaseName,
   validateExecutionLayoutAgainstSelection,
   countLayoutAssignmentSlots,
   buildPlanEnvForMode,
@@ -313,6 +316,24 @@ export interface StepStatus {
   stepIdentityCount?: number;
 }
 
+/** Read canonical JSONB arrays and legacy rows containing a JSON-encoded array. */
+export function parseStepStatuses(value: unknown): StepStatus[] {
+  let parsed = value;
+  if (typeof value === 'string') {
+    try {
+      parsed = JSON.parse(value);
+    } catch {
+      return [];
+    }
+  }
+  if (!Array.isArray(parsed)) return [];
+  return parsed.filter((entry): entry is StepStatus =>
+    !!entry && typeof entry === 'object' &&
+    typeof (entry as StepStatus).index === 'number' &&
+    typeof (entry as StepStatus).status === 'string',
+  );
+}
+
 export interface TestRunArtifact {
   id: number;
   testRunItemId: number;
@@ -420,7 +441,7 @@ export interface TestRunItem {
   executionStatus: ExecutionStatus;
   assignedTo: string | null;
   notes: string | null;
-  stepStatuses: string | null;
+  stepStatuses: StepStatus[] | null;
   errorLog?: string | null;
   errorStack?: string | null;
   jiraTicketId: string | null;

@@ -2,13 +2,14 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, waitFor, cleanup } from '@testing-library/react';
 import AddTestCasesModal from './AddTestCasesModal';
 
-const { mockFoldersTree, mockListAllByProject, mockSuitesList } = vi.hoisted(() => ({
+const { mockFoldersTree, mockGetTestCaseCounts, mockListAllByProject, mockSuitesList } = vi.hoisted(() => ({
   mockFoldersTree: vi.fn(),
+  mockGetTestCaseCounts: vi.fn(),
   mockListAllByProject: vi.fn(),
   mockSuitesList: vi.fn(),
 }));
 
-vi.mock('@/lib/api/folders', () => ({ foldersApi: { getTree: mockFoldersTree } }));
+vi.mock('@/lib/api/folders', () => ({ foldersApi: { getTree: mockFoldersTree, getTestCaseCounts: mockGetTestCaseCounts } }));
 vi.mock('@/lib/api/test-cases', () => ({ listAllByProject: mockListAllByProject }));
 vi.mock('@/lib/api/test-suites', () => ({ testSuitesApi: { list: mockSuitesList } }));
 
@@ -33,6 +34,7 @@ beforeEach(() => {
     complete: true,
   });
   mockFoldersTree.mockResolvedValue({ data: [{ id: 1, name: 'A' }, { id: 2, name: 'B' }] });
+  mockGetTestCaseCounts.mockResolvedValue({ data: { 1: 1, 2: 1 } });
 });
 
 afterEach(cleanup);
@@ -45,10 +47,11 @@ const run = {
 } as any;
 
 describe('AddTestCasesModal', () => {
-  it('loads suites and test cases when opened', async () => {
+  it('loads suite and folder metadata without eagerly loading all test cases', async () => {
     render(<AddTestCasesModal open onClose={vi.fn()} run={run} onAdd={vi.fn()} />);
-    await waitFor(() => expect(mockListAllByProject).toHaveBeenCalledWith(3, { isEmbedded: false }));
+    await waitFor(() => expect(mockGetTestCaseCounts).toHaveBeenCalledWith(3));
     expect(mockSuitesList).toHaveBeenCalledWith(3);
+    expect(mockListAllByProject).not.toHaveBeenCalled();
   });
 
   it('confirm is disabled initially', async () => {

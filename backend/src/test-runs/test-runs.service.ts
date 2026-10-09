@@ -40,7 +40,7 @@ import { TestRunConfiguredTestCase } from './test-run-configured-test-case.entit
 import { UpdateTestRunAutomationConfigurationDto } from './dto/update-test-run-automation-configuration.dto';
 import { expandScenarioOutline, parseStepsWithTables, extractRawContent } from '../common/gherkin.utils';
 import { XMLParser } from 'fast-xml-parser';
-import { DEFAULT_GITHUB_BRANCH, ExecutionStatus, ExecutionPlanSummary, JobPlanDocument, JOB_PLAN_TESTSAURUS_REFS_KEY, TestRunAutomationConfiguration, TestRunExecutionTrigger, applyCompiledRefsToDocument, buildExecutionPlanSummary, buildStepEvidenceKey, compileLayoutRefsForJob, executionLayoutToJobPlanDocument, finalizeExecutionLayoutForSave, normalizeStepEvidenceName, readPlanAutomationMode, resolveJobPlanBranch, validateExecutionLayoutAgainstSelection, type ExecutionLayout, type PlanDispatchExecutableRef, type PlanDispatchOutlineSource } from '@testsaurus/shared';
+import { DEFAULT_GITHUB_BRANCH, ExecutionStatus, ExecutionPlanSummary, JobPlanDocument, JOB_PLAN_TESTSAURUS_REFS_KEY, TestRunAutomationConfiguration, TestRunExecutionTrigger, applyCompiledRefsToDocument, buildExecutionPlanSummary, buildStepEvidenceKey, compileLayoutRefsForJob, executionLayoutToJobPlanDocument, finalizeExecutionLayoutForSave, normalizeStepEvidenceName, readPlanAutomationMode, resolveJobPlanBranch, validateExecutionLayoutAgainstSelection, type ExecutionLayout, type PlanDispatchExecutableRef, type PlanDispatchOutlineSource, type StepStatus } from '@testsaurus/shared';
 import { assertAllowedArtifactUpload, canonicalArtifactMimeType } from './artifact-file-types';
 import { buildTestRunItemBlueprint } from './test-run-item.factory';
 import {
@@ -1543,7 +1543,7 @@ export class TestRunsService {
         ? this.mapAllureStepEvidence(item, result.allureSteps, allureEmbeddedMap)
         : null;
       if (mappedSteps) {
-        item.stepStatuses = JSON.stringify(mappedSteps.statuses);
+        item.stepStatuses = mappedSteps.statuses as StepStatus[];
       } else {
         item.stepStatuses = null;
       }
@@ -3319,7 +3319,7 @@ export class TestRunsService {
         if (!dto.stepStatuses.every(isStepStatusRecord)) {
           throw new BadRequestException('stepStatuses must be an array of step status records');
         }
-        item.stepStatuses = JSON.stringify(dto.stepStatuses);
+        item.stepStatuses = dto.stepStatuses as StepStatus[];
       } else if (typeof dto.stepStatuses === 'string') {
         let parsed: unknown;
         try {
@@ -3330,7 +3330,7 @@ export class TestRunsService {
         if (!Array.isArray(parsed) || !parsed.every(isStepStatusRecord)) {
           throw new BadRequestException('stepStatuses must be a JSON array of step status records');
         }
-        item.stepStatuses = dto.stepStatuses;
+        item.stepStatuses = parsed as StepStatus[];
       }
     }
 

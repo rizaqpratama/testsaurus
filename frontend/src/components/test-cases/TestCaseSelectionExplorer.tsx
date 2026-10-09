@@ -3,8 +3,7 @@
 import { useMemo, useState } from 'react';
 import type { Folder, TestCase } from '@/types';
 import type { TestCaseSort } from '@/lib/api/test-cases';
-import { sortTestCases } from '@/lib/test-case-sort';
-import TestCaseSelector from '@/components/test-runs/TestCaseSelector';
+import TestCaseSelectionTree from './TestCaseSelectionTree';
 import TestCaseExplorerShell from './TestCaseExplorerShell';
 import { DEFAULT_TEST_CASE_SORT } from './TestCaseSortControl';
 import { useTestCaseFilter } from './hooks/useTestCaseFilter';
@@ -12,19 +11,14 @@ import { useTestCaseFilter } from './hooks/useTestCaseFilter';
 interface Props {
   projectId: number;
   folders: Folder[];
-  testCases: TestCase[];
+  counts: Record<number, number>;
   selected: number[];
   excludedIds?: number[];
   onChange: (ids: number[]) => void;
   outlineSelections?: Record<number, number[]>;
   onOutlineSelectionsChange?: (selections: Record<number, number[]>) => void;
   showOutlineRows?: boolean;
-  loadStatus?: {
-    loading?: boolean;
-    loaded: number;
-    total: number;
-    complete: boolean;
-  };
+  onLoadedCasesChange?: (cases: TestCase[]) => void;
 }
 
 /**
@@ -37,27 +31,26 @@ interface Props {
 export default function TestCaseSelectionExplorer({
   projectId,
   folders,
-  testCases,
+  counts,
   selected,
   excludedIds,
   onChange,
   outlineSelections,
   onOutlineSelectionsChange,
   showOutlineRows = false,
-  loadStatus,
+  onLoadedCasesChange,
 }: Props) {
   const [sort, setSort] = useState<TestCaseSort>(DEFAULT_TEST_CASE_SORT);
   const filter = useTestCaseFilter(projectId, sort);
-  const allowedIds = useMemo(() => new Set(testCases.map((testCase) => testCase.id)), [testCases]);
+  const allowedFolderIds = useMemo(() => new Set(folders.map((folder) => folder.id)), [folders]);
   const excluded = useMemo(() => new Set(excludedIds ?? []), [excludedIds]);
 
   const visibleTestCases = useMemo(() => {
-    const source = filter.applied === null ? testCases : (filter.results ?? []);
-    return sortTestCases(
-      source.filter((testCase) => allowedIds.has(testCase.id) && !excluded.has(testCase.id)),
-      sort,
+    if (filter.applied === null) return null;
+    return (filter.results ?? []).filter((testCase) =>
+      testCase.folderId != null && allowedFolderIds.has(testCase.folderId) && !excluded.has(testCase.id),
     );
-  }, [allowedIds, excluded, filter.applied, filter.results, sort, testCases]);
+  }, [allowedFolderIds, excluded, filter.applied, filter.results]);
 
   return (
     <TestCaseExplorerShell
@@ -66,20 +59,22 @@ export default function TestCaseSelectionExplorer({
       sort={sort}
       onSortChange={setSort}
       filter={filter}
-      resultCount={visibleTestCases.length}
+      resultCount={visibleTestCases?.length}
       variant="split"
     >
-      <TestCaseSelector
+      <TestCaseSelectionTree
+        projectId={projectId}
         folders={folders}
-        testCases={visibleTestCases}
+        counts={counts}
+        sort={sort}
+        filteredTestCases={visibleTestCases}
         selected={selected}
         excludedIds={excludedIds}
         onChange={onChange}
         outlineSelections={outlineSelections}
         onOutlineSelectionsChange={onOutlineSelectionsChange}
         showOutlineRows={showOutlineRows}
-        loadStatus={loadStatus}
-        embedded
+        onLoadedCasesChange={onLoadedCasesChange}
       />
     </TestCaseExplorerShell>
   );

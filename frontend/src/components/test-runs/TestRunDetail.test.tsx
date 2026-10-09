@@ -398,6 +398,48 @@ describe('TestRunDetail automated result locking', () => {
     expect(mockUpdateItem).not.toHaveBeenCalled();
   });
 
+  it.each([
+    ['JSONB array', [
+      { index: 0, status: 'passed' },
+      { index: 1, status: 'failed' },
+      { index: 2, status: 'skipped' },
+    ]],
+    ['legacy JSON string', JSON.stringify([
+      { index: 0, status: 'passed' },
+      { index: 1, status: 'failed' },
+      { index: 2, status: 'skipped' },
+    ])],
+  ])('renders imported step outcomes from %s', (_shape, stepStatuses) => {
+    const run = {
+      ...makeAutomatedRun(),
+      items: [{
+        ...makeRun().items[0],
+        executionStatus: 'failed',
+        stepStatuses,
+        testCase: {
+          folder: { name: 'Core' },
+          folderId: 1,
+          title: 'Login',
+          refId: 'TC-1',
+          projectId: 7,
+          id: 1,
+          content: 'Given user logs in\nWhen user waits\nThen user sees home',
+        },
+      }],
+    } as any;
+    render(<TestRunDetail run={run} />);
+
+    fireEvent.click(screen.getByTestId('expand-item-10'));
+
+    const passed = screen.getByTestId('step-status-10-0-passed') as HTMLButtonElement;
+    const failed = screen.getByTestId('step-status-10-1-failed') as HTMLButtonElement;
+    const skipped = screen.getByTestId('step-status-10-2-skipped') as HTMLButtonElement;
+    expect(passed.className).toContain('text-[var(--success-ink)]');
+    expect(failed.className).toContain('text-[var(--destructive)]');
+    expect(skipped.className).toContain('text-[var(--gold)]');
+    expect([passed, failed, skipped].every((button) => button.disabled)).toBe(true);
+  });
+
   it('leaves the result controls enabled and the notice hidden on a manual run', () => {
     render(<TestRunDetail run={makeRun()} />);
 

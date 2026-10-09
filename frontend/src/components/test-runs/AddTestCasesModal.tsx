@@ -1,9 +1,8 @@
 'use client';
 
 import { useEffect, useState, useMemo } from 'react';
-import type { Folder, TestCase, TestRun, TestSuite } from '@/types';
+import type { Folder, TestRun, TestSuite } from '@/types';
 import { foldersApi } from '@/lib/api/folders';
-import { listAllByProject } from '@/lib/api/test-cases';
 import { testSuitesApi } from '@/lib/api/test-suites';
 import Spinner from '@/components/ui/Spinner';
 import Button from '@/components/ui/Button';
@@ -40,24 +39,19 @@ export default function AddTestCasesModal({ open, onClose, run, onAdd }: AddTest
 
   const [suites, setSuites] = useState<TestSuite[]>([]);
   const [selectedSuiteId, setSelectedSuiteId] = useState<number | 'all'>('all');
-  const [allTestCases, setAllTestCases] = useState<TestCase[]>([]);
   const [folders, setFolders] = useState<Folder[]>([]);
+  const [folderCounts, setFolderCounts] = useState<Record<number, number>>({});
   const [selected, setSelected] = useState<number[]>([]);
   const [loadingInitial, setLoadingInitial] = useState(false);
   const [loadingFolders, setLoadingFolders] = useState(false);
   const [submitting, setSubmitting] = useState(false);
-  const [testCaseLoadStatus, setTestCaseLoadStatus] = useState({
-    loaded: 0,
-    total: 0,
-    complete: true,
-  });
 
   const existingTestCaseIds = useMemo(
     () => run.items.map((i) => i.testCaseId),
     [run.items],
   );
 
-  // ── Phase 1: on open — fetch suites (if needed) + all test cases ──────────
+  // ── Phase 1: on open — fetch suite options only ───────────────────────────
   useEffect(() => {
     if (!open) return;
 
@@ -69,23 +63,12 @@ export default function AddTestCasesModal({ open, onClose, run, onAdd }: AddTest
       ? Promise.resolve<TestSuite[]>([])
       : testSuitesApi.list(run.projectId).then((r) => r.data);
 
-    Promise.all([
-      suitesFetch,
-      listAllByProject(run.projectId, { isEmbedded: false }),
-    ])
-      .then(([suitesData, tcRes]) => {
+    suitesFetch
+      .then((suitesData) => {
         setSuites(suitesData);
-        setAllTestCases(tcRes.data);
-        setTestCaseLoadStatus({
-          loaded: tcRes.data.length,
-          total: tcRes.total,
-          complete: tcRes.complete,
-        });
       })
       .catch(() => {
         setSuites([]);
-        setAllTestCases([]);
-        setTestCaseLoadStatus({ loaded: 0, total: 0, complete: false });
       })
       .finally(() => setLoadingInitial(false));
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -103,22 +86,21 @@ export default function AddTestCasesModal({ open, onClose, run, onAdd }: AddTest
         ? undefined
         : (selectedSuiteId as number);
 
-    foldersApi
-      .getTree(run.projectId, suiteId)
-      .then((r) => setFolders(flattenFolders(r.data)))
-      .catch(() => setFolders([]))
+    Promise.all([
+      foldersApi.getTree(run.projectId, suiteId),
+      foldersApi.getTestCaseCounts(run.projectId),
+    ])
+      .then(([treeResponse, countResponse]) => {
+        setFolders(flattenFolders(treeResponse.data));
+        setFolderCounts(countResponse.data);
+      })
+      .catch(() => {
+        setFolders([]);
+        setFolderCounts({});
+      })
       .finally(() => setLoadingFolders(false));
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, selectedSuiteId, loadingInitial]);
-
-  // ── Client-side: filter test cases to those in the fetched folder set ──────
-  const visibleTestCases = useMemo(() => {
-    if (selectedSuiteId === 'all') return allTestCases;
-    const folderIds = new Set(folders.map((f) => f.id));
-    return allTestCases.filter(
-      (tc) => tc.folderId != null && folderIds.has(tc.folderId),
-    );
-  }, [allTestCases, folders, selectedSuiteId]);
 
   const handleConfirm = async () => {
     if (selected.length === 0) return;
@@ -175,14 +157,10 @@ export default function AddTestCasesModal({ open, onClose, run, onAdd }: AddTest
             <TestCaseSelectionExplorer
               projectId={run.projectId}
               folders={folders}
-              testCases={visibleTestCases}
+              counts={folderCounts}
               selected={selected}
               excludedIds={existingTestCaseIds}
               onChange={setSelected}
-              loadStatus={{
-                loading: loadingInitial,
-                ...testCaseLoadStatus,
-              }}
             />
           </div>
         )}

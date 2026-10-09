@@ -518,8 +518,27 @@ describe('TestRunsService', () => {
       );
 
       expect(result.executionStatus).toBe('passed');
-      expect(result.stepStatuses).toBe('[{"index":0,"status":"passed"}]');
+      expect(result.stepStatuses).toEqual([{ index: 0, status: 'passed' }]);
       expect(parent.executionStatus).toBe('passed');
+    });
+
+    it('normalizes legacy JSON-string step statuses to arrays when updating an item', async () => {
+      const item = mockItem({ testCase: { projectId: 10 } as any });
+      itemRepo.findOne.mockResolvedValue(item);
+      itemRepo.find.mockResolvedValue([item]);
+      itemRepo.save.mockImplementation(async (value: any) => value);
+      runRepo.findOne.mockResolvedValue(mockRun({ executionMode: 'manual', status: 'in_progress' } as any));
+
+      const result = await service.updateItem(
+        item.id,
+        { stepStatuses: JSON.stringify([{ index: 0, status: 'passed' }]) },
+        { id: null, sub: null },
+      );
+
+      expect(result.stepStatuses).toEqual([{ index: 0, status: 'passed' }]);
+      expect(itemRepo.save).toHaveBeenCalledWith(expect.objectContaining({
+        stepStatuses: [{ index: 0, status: 'passed' }],
+      }));
     });
 
     it('rejects an API-key result write to an automated structural parent', async () => {
@@ -2239,7 +2258,7 @@ describe('TestRunsService', () => {
         stepKey: 'given i log in#0',
       }));
       const savedItems = itemRepo.save.mock.calls.flatMap(([items]) => Array.isArray(items) ? items : [items]);
-      expect(JSON.parse(savedItems.find((item: any) => item.id === 10)?.stepStatuses ?? '[]')).toEqual([
+      expect(savedItems.find((item: any) => item.id === 10)?.stepStatuses).toEqual([
         expect.objectContaining({ index: 0, status: 'passed', stepKey: 'given i log in#0' }),
       ]);
       expect(publishGithubCheckSpy).toHaveBeenCalled();
@@ -2398,7 +2417,7 @@ describe('TestRunsService', () => {
       expect(storage.upload.mock.calls.filter(([, key]) => String(key).includes('second.png'))).toHaveLength(2);
       const lastSavedItems = itemRepo.save.mock.calls.flatMap(([items]) => Array.isArray(items) ? items : [items]);
       const lastSavedItem = [...lastSavedItems].reverse().find((item: any) => item.id === 10);
-      expect(JSON.parse(lastSavedItem?.stepStatuses ?? '[]')).toEqual([
+      expect(lastSavedItem?.stepStatuses).toEqual([
         expect.objectContaining({ status: 'passed', stepKey: 'given i log in#0' }),
       ]);
       expect(result.id).toBe(1);
@@ -2877,7 +2896,7 @@ describe('TestRunsService', () => {
 
       expect(child0.executionStatus).toBe('passed');
       expect(child1.executionStatus).toBe('skipped');
-      expect(JSON.parse(child0.stepStatuses ?? '[]')).toEqual([
+      expect(child0.stepStatuses).toEqual([
         expect.objectContaining({ index: 0, status: 'failed', message: 'expected apple' }),
         expect.objectContaining({ index: 1, status: 'skipped' }),
       ]);
