@@ -2,9 +2,11 @@
 
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import type { Folder, TestCase } from '@/types';
-import { buildDescendantFolderIdMap } from '@/lib/folder-counts';
+import { buildDescendantFolderIdMap, rollUpFolderCounts } from '@/lib/folder-counts';
 import { compileScenarioOutline } from '@/lib/gherkin';
 import type { CompiledScenario } from '@/lib/gherkin';
+import { useFolderTestCases } from './hooks/useFolderTestCases';
+import type { TestCaseSort } from '@/lib/api/test-cases';
 import {
   TREE_ROW_HEIGHT,
   buildFolderTree,
@@ -14,37 +16,66 @@ import {
 import VirtualizedScrollList from '@/components/ui/VirtualizedScrollList';
 
 interface Props {
+  projectId: number;
   folders: Folder[];
-  testCases: TestCase[];
+  counts: Record<number, number>;
+  sort: TestCaseSort;
+  filteredTestCases: TestCase[] | null;
   selected: number[];
   excludedIds?: number[];
   onChange: (ids: number[]) => void;
   outlineSelections?: Record<number, number[]>;
   onOutlineSelectionsChange?: (selections: Record<number, number[]>) => void;
   showOutlineRows?: boolean;
-  loadStatus?: {
-    loading?: boolean;
-    loaded: number;
-    total: number;
-    complete: boolean;
-  };
-  embedded?: boolean;
+  onLoadedCasesChange?: (cases: TestCase[]) => void;
 }
 
-export default function TestCaseSelector({
+export default function TestCaseSelectionTree({
+  projectId,
   folders,
-  testCases,
+  counts,
+  sort,
+  filteredTestCases,
   selected,
   excludedIds,
   onChange,
   outlineSelections,
   onOutlineSelectionsChange,
   showOutlineRows = false,
-  loadStatus,
-  embedded = false,
+  onLoadedCasesChange,
 }: Props) {
-  const selectedSet = useMemo(() => new Set(selected), [selected]);
+  const { counts: liveCounts, loadedTests, loadingFolderIds, failedFolderIds, loadFolder, loadFolders } =
+    useFolderTestCases(projectId, counts, sort);
+  const loadedCases = useMemo(() => [...loadedTests.values()].flat(), [loadedTests]);
   const tree = useMemo(() => buildFolderTree(folders), [folders]);
+  const folderIds = useMemo(() => new Set(folders.map((folder) => folder.id)), [folders]);
+  const suiteLoadedCases = useMemo(
+    () => loadedCases.filter((testCase) => testCase.folderId != null && folderIds.has(testCase.folderId)),
+    [folderIds, loadedCases],
+  );
+  const availableCases = useMemo(() => {
+    const byId = new Map(suiteLoadedCases.map((testCase) => [testCase.id, testCase]));
+    filteredTestCases?.forEach((testCase) => byId.set(testCase.id, testCase));
+    return [...byId.values()];
+  }, [filteredTestCases, suiteLoadedCases]);
+  const testCases = filteredTestCases ?? suiteLoadedCases;
+  const filteredMode = filteredTestCases !== null;
+  const directVisibleCounts = useMemo(() => {
+    if (!filteredMode) return liveCounts;
+    const result: Record<number, number> = {};
+    testCases.forEach((testCase) => {
+      if (testCase.folderId != null) result[testCase.folderId] = (result[testCase.folderId] ?? 0) + 1;
+    });
+    return result;
+  }, [filteredMode, liveCounts, testCases]);
+  const totalVisibleCounts = useMemo(
+    () => rollUpFolderCounts(tree, directVisibleCounts),
+    [directVisibleCounts, tree],
+  );
+  const [selectionError, setSelectionError] = useState('');
+  useEffect(() => onLoadedCasesChange?.(availableCases), [availableCases, onLoadedCasesChange]);
+
+  const selectedSet = useMemo(() => new Set(selected), [selected]);
   const descendantFolderIds = useMemo(() => buildDescendantFolderIdMap(folders), [folders]);
   const visibleTestCases = useMemo(
     () => testCases.filter((testCase) => !excludedIds?.includes(testCase.id)),
@@ -62,25 +93,27 @@ export default function TestCaseSelector({
   }, [onOutlineSelectionsChange, showOutlineRows, visibleTestCases]);
   const folderIdsWithCases = useMemo(() => {
     const ids = new Set<number>();
-    visibleTestCases.forEach((testCase) => {
-      if (testCase.folderId != null) ids.add(testCase.folderId);
+    Object.entries(totalVisibleCounts).forEach(([id, count]) => {
+      if (count > 0) ids.add(Number(id));
     });
     return ids;
-  }, [visibleTestCases]);
+  }, [totalVisibleCounts]);
   const rowSelectionEnabled = Boolean(onOutlineSelectionsChange);
 
   const [expandedFolders, setExpandedFolders] = useState<Set<number>>(new Set());
   const [expandedOutlineCases, setExpandedOutlineCases] = useState<Set<number>>(new Set());
-  const expansionInitializedForCount = useRef<number | null>(null);
+  const expansionInitializedForFolders = useRef<string | null>(null);
 
   useEffect(() => {
-    const count = visibleTestCases.length;
-    if (count === 0) return;
-    if (expansionInitializedForCount.current === count) return;
+    const key = folders.map((folder) => folder.id).join(',');
+    if (!key || expansionInitializedForFolders.current === key) return;
+    setExpandedFolders(new Set());
+    expansionInitializedForFolders.current = key;
+  }, [folders]);
 
-    setExpandedFolders(new Set(collectExpandableFolderIds(tree, folderIdsWithCases)));
-    expansionInitializedForCount.current = count;
-  }, [folderIdsWithCases, tree, visibleTestCases.length]);
+  useEffect(() => {
+    if (filteredMode) setExpandedFolders(new Set(collectExpandableFolderIds(tree, folderIdsWithCases)));
+  }, [filteredMode, folderIdsWithCases, tree]);
 
   const rows = useMemo(
     () => flattenTestCaseTreeRows({
@@ -149,13 +182,36 @@ export default function TestCaseSelector({
     onChange(Array.from(nextSelected));
   };
 
-  const handleToggleFolder = (ids: number[]) => {
-    const allSelected = ids.every((id) => selectedSet.has(id));
+  const handleToggleFolder = async (folderId: number) => {
+    setSelectionError('');
+    let selectableIds = filteredMode
+      ? visibleTestCases
+          .filter((testCase) => testCase.folderId != null && (descendantFolderIds.get(folderId)?.has(testCase.folderId) ?? false))
+          .map((testCase) => testCase.id)
+      : [];
+    if (!filteredMode) {
+      const descendantIds = [...(descendantFolderIds.get(folderId) ?? new Set([folderId]))];
+      const loaded = await loadFolders(descendantIds);
+      const failedIds = descendantIds.filter((id) => !loaded.has(id));
+      if (failedIds.length) {
+        setSelectionError('Could not load every case in this folder. Retry the selection after the failed folders finish loading.');
+        return;
+      }
+      const allCases = descendantIds.flatMap((id) => loaded.get(id) ?? []);
+      const expectedCount = descendantIds.reduce((count, id) => count + (liveCounts[id] ?? 0), 0);
+      if (allCases.length !== expectedCount) {
+        setSelectionError('The folder did not return all of its cases. Retry before selecting it.');
+        return;
+      }
+      selectableIds = allCases.map((testCase) => testCase.id).filter((id) => !excludedIds?.includes(id));
+    }
+
+    const allSelected = selectableIds.length > 0 && selectableIds.every((id) => selectedSet.has(id));
     const next = new Set(selectedSet);
-    ids.forEach((id) => (allSelected ? next.delete(id) : next.add(id)));
+    selectableIds.forEach((id) => (allSelected ? next.delete(id) : next.add(id)));
     if (onOutlineSelectionsChange) {
       const nextOutlines = { ...(outlineSelections ?? {}) };
-      ids.forEach((id) => {
+      selectableIds.forEach((id) => {
         const outlineRows = outlineRowsById.get(id);
         if (!outlineRows?.length) return;
         if (allSelected) delete nextOutlines[id];
@@ -190,12 +246,16 @@ export default function TestCaseSelector({
   };
 
   const toggleFolderExpanded = (folderId: number) => {
+    const willExpand = !expandedFolders.has(folderId);
     setExpandedFolders((current) => {
       const next = new Set(current);
       if (next.has(folderId)) next.delete(folderId);
       else next.add(folderId);
       return next;
     });
+    if (willExpand && !filteredMode && !loadedTests.has(folderId)) {
+      void loadFolder(folderId);
+    }
   };
 
   const toggleOutlineExpanded = (testCaseId: number) => {
@@ -208,13 +268,17 @@ export default function TestCaseSelector({
   };
 
   const selectedVisibleCount = visibleTestCases.filter((testCase) => selectedSet.has(testCase.id)).length;
+  const loadingCount = loadingFolderIds.size;
 
   const renderRow = (index: number, style: CSSProperties) => {
     const row = rows[index];
     if (row.type === 'folder') {
-      const allChecked = row.caseIds.length > 0 && row.caseIds.every((id) => selectedSet.has(id));
+      const expectedCount = totalVisibleCounts[row.folderId] ?? 0;
+      const allChecked = expectedCount > 0 && row.caseIds.length === expectedCount && row.caseIds.every((id) => selectedSet.has(id));
       const someChecked = row.caseIds.some((id) => selectedSet.has(id));
       const expanded = expandedFolders.has(row.folderId);
+      const loading = loadingFolderIds.has(row.folderId);
+      const failed = failedFolderIds.has(row.folderId);
 
       return (
         <div
@@ -243,13 +307,14 @@ export default function TestCaseSelector({
               <polyline points="9 18 15 12 9 6" />
             </svg>
           </button>
-          {row.caseIds.length > 0 && (
+          {expectedCount > 0 && (
             <input
               type="checkbox"
               className="rounded border-[var(--hairline)]"
               checked={allChecked}
-              ref={(element) => { if (element) element.indeterminate = someChecked && !allChecked; }}
-              onChange={() => handleToggleFolder(row.caseIds)}
+              ref={(element) => { if (element) element.indeterminate = (someChecked || (selected.some((id) => row.caseIds.includes(id)))) && !allChecked; }}
+              onChange={() => void handleToggleFolder(row.folderId)}
+              disabled={loading}
               data-testid={`testcase-selector-folder-${row.folderId}-checkbox`}
               aria-label={`Select all in folder ${row.folderName}`}
             />
@@ -260,10 +325,16 @@ export default function TestCaseSelector({
           >
             {row.folderName}
           </span>
-          {row.caseIds.length > 0 && (
+          {expectedCount > 0 && (
             <span className="text-xs text-[var(--muted-foreground)]">
-              {row.caseIds.filter((id) => selectedSet.has(id)).length}/{row.caseIds.length}
+              {row.caseIds.filter((id) => selectedSet.has(id)).length}/{expectedCount}
             </span>
+          )}
+          {loading && <span className="text-xs text-[var(--muted-foreground)]">Loading…</span>}
+          {failed && (
+            <button type="button" onClick={() => void loadFolder(row.folderId)} className="text-xs text-[var(--destructive)] underline">
+              Retry
+            </button>
           )}
         </div>
       );
@@ -349,9 +420,7 @@ export default function TestCaseSelector({
   };
 
   return (
-    <div className={embedded
-      ? 'overflow-hidden bg-[var(--surface-card)]'
-      : 'overflow-hidden rounded-[var(--rounded-lg)] border border-[var(--hairline)] bg-[var(--surface-card)]'}>
+    <div className="overflow-hidden rounded-[var(--rounded-lg)] border border-[var(--hairline)] bg-[var(--surface-card)]">
       <div className="flex items-center justify-between border-b border-[var(--hairline)] bg-[var(--canvas-soft)] px-3 py-2">
         <span className="text-sm font-medium text-[var(--ink)]">Test Cases</span>
         <button
@@ -366,9 +435,7 @@ export default function TestCaseSelector({
         </button>
       </div>
 
-      {loadStatus?.loading ? (
-        <div className="p-4 text-center text-sm text-[var(--muted-foreground)]">Loading test cases…</div>
-      ) : visibleTestCases.length === 0 ? (
+      {rows.length === 0 ? (
         <div className="p-4 text-center text-sm text-[var(--muted-foreground)]">
           No test cases match the current filters.
         </div>
@@ -384,17 +451,15 @@ export default function TestCaseSelector({
         />
       )}
 
-      {loadStatus && !loadStatus.loading && !loadStatus.complete && (
+      {(selectionError || failedFolderIds.size > 0) && (
         <div className="border-t border-[var(--hairline)] bg-[var(--destructive)]/10 px-3 py-2 text-xs text-[var(--destructive)]">
-          {loadStatus.loaded === 0 && loadStatus.total === 0
-            ? 'Failed to load test cases. Some cases may be missing from this picker.'
-            : `Loaded ${loadStatus.loaded} of ${loadStatus.total} project test cases. Some cases may be missing from this picker.`}
+          {selectionError || 'Some folders could not be loaded. Use Retry on a folder before selecting its cases.'}
         </div>
       )}
 
       <div className="border-t border-[var(--hairline)] bg-[var(--canvas-soft)] px-3 py-2 text-xs text-[var(--muted-foreground)]">
         {selected.length} selected · {selectedVisibleCount} of {visibleTestCases.length} visible
-        {loadStatus && !loadStatus.loading ? ` · ${loadStatus.loaded} of ${loadStatus.total} loaded` : ''}
+        {loadingCount ? ` · Loading ${loadingCount} folder${loadingCount === 1 ? '' : 's'}` : ''}
       </div>
     </div>
   );

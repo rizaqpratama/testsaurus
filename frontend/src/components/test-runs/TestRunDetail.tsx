@@ -10,7 +10,7 @@ import {
   MoreHorizontal,
 } from 'lucide-react';
 import type { TestRun, TestRunItem, TestRunArtifact, TestRunExecution, ExecutionStatus, TestRunStatus, StepStatus, StepExecutionStatus, Folder, SnapshotStep, GithubDispatchScheduleExecution } from '@/types';
-import { TEST_RUN_ATTACHMENT_EXTENSIONS, MAX_TEST_RUN_ATTACHMENT_BYTES, formatGithubDispatchScheduleLastFire } from '@testsaurus/shared';
+import { TEST_RUN_ATTACHMENT_EXTENSIONS, MAX_TEST_RUN_ATTACHMENT_BYTES, buildStepEvidenceKey, formatGithubDispatchScheduleLastFire, normalizeStepEvidenceName, parseStepStatuses } from '@testsaurus/shared';
 import { testRunsApi } from '@/lib/api/test-runs';
 import { testCasesApi } from '@/lib/api/test-cases';
 import { usersApi } from '@/lib/api/users';
@@ -32,6 +32,7 @@ import ExecutionHistoryPanel from './ExecutionHistoryPanel';
 import AutomationConfigurationPanel from './AutomationConfigurationPanel';
 import ExecutionPlanPanel from './ExecutionPlanPanel';
 import GithubDispatchSchedulePanel from './GithubDispatchSchedulePanel';
+import ExecutionFailureDetails from './ExecutionFailureDetails';
 import TestRunPageTabs from './TestRunPageTabs';
 import {
   AutomatedBuildStatus,
@@ -71,7 +72,7 @@ const EXEC_OPTIONS: { value: ExecutionStatus; label: string; color: string }[] =
   { value: 'passed', label: 'Passed', color: 'bg-[var(--chart-2)]/20 text-[var(--success-ink)]' },
   { value: 'failed', label: 'Failed', color: 'bg-[var(--destructive)]/20 text-[var(--destructive)]' },
   { value: 'skipped', label: 'Skipped', color: 'bg-[var(--gold)]/20 text-[var(--gold)]' },
-  { value: 'error', label: 'Error', color: 'bg-[var(--thinking)]/30 text-[var(--thinking)]' },
+  { value: 'error', label: 'Error', color: 'bg-[var(--destructive)]/10 text-[var(--destructive)]' },
   { value: 'other', label: 'Other', color: 'bg-[var(--chart-3)]/20 text-[var(--chart-3)]' },
 ];
 
@@ -221,11 +222,6 @@ function nearestBackground(folder: Folder | undefined): { background: string; fo
     f = f.parent;
   }
   return null;
-}
-
-function parseStepStatuses(raw: string | null): StepStatus[] {
-  if (!raw) return [];
-  try { return JSON.parse(raw) as StepStatus[]; } catch { return []; }
 }
 
 function deriveManualRunStatusFromItems(items: TestRunItem[]): TestRunStatus {
@@ -575,7 +571,12 @@ export function ItemRow({ runId, item, onUpdate, onDelete, embeddedMap, defaultE
   const displayContent = hasSnapshotStepsList ? '' : snapshotContent;
 
   const folder = tc?.folder;
-  const bg = nearestBackground(folder ?? undefined);
+  const currentBackground = nearestBackground(folder ?? undefined);
+  const bg = item.snapshotBackground
+    ? { background: item.snapshotBackground, folderName: currentBackground?.folderName ?? 'execution snapshot' }
+    : !resultsLocked
+      ? currentBackground
+      : null;
   const bgSteps: ExpandedStep[] = bg ? parseStepsWithTables(bg.background).map((s) => ({ text: s.text, table: s.table, docString: s.docString })) : [];
 
   const parsedStepsFromList: ExpandedStep[] = hasSnapshotStepsList
@@ -590,11 +591,29 @@ export function ItemRow({ runId, item, onUpdate, onDelete, embeddedMap, defaultE
 
   const stepStatuses = parseStepStatuses(item.stepStatuses);
   const doneCount = stepStatuses.filter((s) => s.status !== 'not_executed').length;
+  const displayedSteps = [...bgSteps, ...expandedScenarioSteps];
+  const displayedStepKeys: string[] = [];
+  const displayedOccurrences = new Map<string, number>();
+  const displayedNameCounts = new Map<string, number>();
+  for (const step of displayedSteps) {
+    const normalized = normalizeStepEvidenceName(step.text);
+    const occurrence = displayedOccurrences.get(normalized) ?? 0;
+    displayedOccurrences.set(normalized, occurrence + 1);
+    displayedNameCounts.set(normalized, (displayedNameCounts.get(normalized) ?? 0) + 1);
+    displayedStepKeys.push(buildStepEvidenceKey(step.text, occurrence));
+  }
+
+  const evidenceStillMatches = (entry: StepStatus) => !!entry.stepKey &&
+    entry.stepIdentityCount === displayedNameCounts.get(normalizeStepEvidenceName(entry.stepName ?? ''));
 
   const getStepStatus = (index: number): StepExecutionStatus => {
-    const entry = stepStatuses.find((s) => s.index === index);
+    const entry = stepStatuses.find((s) => evidenceStillMatches(s) && s.stepKey === displayedStepKeys[index])
+      ?? stepStatuses.find((s) => !s.stepKey && s.index === index);
     return entry?.status ?? 'not_executed';
   };
+
+  const getStepEvidence = (index: number) => stepStatuses.find((s) => evidenceStillMatches(s) && s.stepKey === displayedStepKeys[index]);
+  const unmatchedStepEvidence = stepStatuses.filter((s) => s.stepKey && !evidenceStillMatches(s));
 
   const handleStepStatus = async (index: number, clicked: StepExecutionStatus) => {
     if (resultsLocked) return;
@@ -727,13 +746,21 @@ const handleStatusChange = async (status: ExecutionStatus) => {
   };
 
   const statusOpt = EXEC_OPTIONS.find((o) => o.value === item.executionStatus) ?? EXEC_OPTIONS[0];
-  const itemArtifacts = item.artifacts.filter((a) => a.stepIndex === null || a.stepIndex === undefined);
+  const artifactEvidenceStillMatches = (artifact: TestRunArtifact) => {
+    if (!artifact.stepKey) return false;
+    const name = artifact.stepKey.slice(0, artifact.stepKey.lastIndexOf('#'));
+    return artifact.stepIdentityCount === displayedNameCounts.get(name);
+  };
+  const itemArtifacts = item.artifacts.filter((a) => a.stepIndex === null || a.stepIndex === undefined || (a.stepKey && !artifactEvidenceStillMatches(a)));
 
   const renderSteps = (steps: ExpandedStep[], indexOffset: number, isBackground: boolean) => {
     return steps.map((step, i) => {
       const globalIdx = indexOffset + i;
       const status = getStepStatus(globalIdx);
-      const stepArtifacts = item.artifacts.filter((a) => a.stepIndex === globalIdx);
+      const evidence = getStepEvidence(globalIdx);
+      const stepArtifacts = item.artifacts.filter((a) => a.stepKey
+        ? artifactEvidenceStillMatches(a) && a.stepKey === displayedStepKeys[globalIdx]
+        : a.stepIndex === globalIdx);
 
       return (
         <div
@@ -748,6 +775,7 @@ const handleStatusChange = async (status: ExecutionStatus) => {
             dragOverStepIdx === globalIdx ? 'ring-1 ring-inset ring-[var(--ring)] !bg-[var(--surface-300)]' :
             status === 'passed' ? 'border-l-2 border-l-[var(--chart-2)]' :
             status === 'failed' ? 'border-l-2 border-l-[var(--destructive)]' :
+            status === 'error' ? 'border-l-2 border-l-[var(--destructive)]' :
             status === 'skipped' ? 'border-l-2 border-l-[var(--gold)]' :
             'border-l-2 border-l-transparent'
           }`}>
@@ -756,9 +784,11 @@ const handleStatusChange = async (status: ExecutionStatus) => {
                 <StepLine step={step.text} />
               </code>
               <div className="flex items-center gap-1 shrink-0">
+                {status === 'error' && <span className="rounded bg-[var(--destructive)]/10 px-1 text-xs text-[var(--destructive)]">Error</span>}
                 {STEP_STATUS_BUTTONS.map((btn) => (
                   <button
                     key={btn.value}
+                    data-testid={`step-status-${item.id}-${globalIdx}-${btn.value}`}
                     type="button"
                     onClick={() => handleStepStatus(globalIdx, btn.value)}
                     disabled={resultsLocked}
@@ -790,6 +820,8 @@ const handleStatusChange = async (status: ExecutionStatus) => {
             {step.docString && (
               <DocStringBlock content={step.docString.content} mediaType={step.docString.mediaType} />
             )}
+            <ExecutionFailureDetails message={evidence?.message} trace={evidence?.trace}
+              className="pl-2" summaryClassName="text-[var(--destructive)]" />
             {stepArtifacts.length > 0 && (
               <div className="pl-2 space-y-0.5">
                 {stepArtifacts.map((a) => <ArtifactRow key={a.id} artifact={a} onDelete={handleDeleteArtifact} />)}
@@ -969,6 +1001,21 @@ const handleStatusChange = async (status: ExecutionStatus) => {
                   {renderSteps(expandedScenarioSteps, bgSteps.length, false)}
                 </div>
               )}
+            </div>
+          )}
+
+          {/* Execution details */}
+          {(item.errorLog || item.errorStack || unmatchedStepEvidence.length > 0) && (
+            <div className="rounded border border-[var(--border)] bg-[var(--card)] p-2 space-y-1" data-testid={`scenario-error-${item.id}`}>
+              <p className="text-xs font-medium text-[var(--foreground)]">Execution details</p>
+              <ExecutionFailureDetails message={item.errorLog} trace={item.errorStack} />
+              {unmatchedStepEvidence.map((step, index) => (
+                <div key={`${step.stepKey}-${index}`} className="text-xs whitespace-pre-wrap text-[var(--muted-foreground)]">
+                  <p>{step.allureStatus ?? step.status}: {step.stepName}</p>
+                  <ExecutionFailureDetails message={step.message} trace={step.trace}
+                    summaryClassName="text-[var(--muted-foreground)]" />
+                </div>
+              ))}
             </div>
           )}
 

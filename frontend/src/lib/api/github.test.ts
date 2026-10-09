@@ -46,6 +46,30 @@ describe('githubApi', () => {
     expect(mockApi.get).toHaveBeenCalledWith('/projects/5/github/branches?repoName=repo-a');
   });
 
+  it('listTestDataProfiles calls GET /projects/:id/github/test-data-profiles with repo and ref', async () => {
+    mockApi.get.mockResolvedValue({ data: [{ name: 'demo', path: 'tests/data/demo.yml' }] });
+    await githubApi.listTestDataProfiles(5, 'repo-a', 'feat/login');
+    expect(mockApi.get).toHaveBeenCalledWith(
+      '/projects/5/github/test-data-profiles?repoName=repo-a&ref=feat%2Flogin',
+    );
+  });
+
+  it('defaults ref to master for test data profiles when omitted', async () => {
+    mockApi.get.mockResolvedValue({ data: [] });
+    await githubApi.listTestDataProfiles(5, 'repo-a');
+    expect(mockApi.get).toHaveBeenCalledWith('/projects/5/github/test-data-profiles?repoName=repo-a&ref=master');
+  });
+
+  it('caches test data profiles per projectId+repoName+ref', async () => {
+    mockApi.get.mockResolvedValue({ data: [] });
+
+    await githubApi.listTestDataProfiles(5, 'repo-a', 'main');
+    await githubApi.listTestDataProfiles(5, 'repo-a', 'main');
+    await githubApi.listTestDataProfiles(5, 'repo-a', 'develop');
+
+    expect(mockApi.get).toHaveBeenCalledTimes(2);
+  });
+
   it('caches repos on second call without re-fetching', async () => {
     mockApi.get.mockResolvedValue({ data: [{ name: 'repo-a', fullName: 'my-org/repo-a', owner: 'my-org', private: false }] });
 
@@ -75,7 +99,14 @@ describe('githubApi', () => {
 
     await githubApi.listRepos(5);
     await githubApi.listWorkflows(5, 'repo-a');
+    await githubApi.listTestDataProfiles(5, 'repo-a', 'main');
 
-    expect(mockApi.get).toHaveBeenCalledTimes(4);
+    githubApi.refresh();
+
+    await githubApi.listRepos(5);
+    await githubApi.listWorkflows(5, 'repo-a');
+    await githubApi.listTestDataProfiles(5, 'repo-a', 'main');
+
+    expect(mockApi.get).toHaveBeenCalledTimes(8);
   });
 });

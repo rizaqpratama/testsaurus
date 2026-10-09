@@ -1,6 +1,7 @@
 import { Injectable, Logger, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import type { TestRunItem } from '../test-runs/test-run-item.entity';
+import { parseStepStatuses } from '@testsaurus/shared';
 
 interface StepWithTable {
   text: string;
@@ -303,10 +304,7 @@ export class JiraService {
 
     const steps: StepWithTable[] = tc?.content ? this.parseStepsWithTables(tc.content) : [];
 
-    let stepStatuses: Array<{ index: number; status: string }> = [];
-    if (item.stepStatuses) {
-      try { stepStatuses = JSON.parse(item.stepStatuses); } catch { /* ignore */ }
-    }
+    const stepStatuses = parseStepStatuses(item.stepStatuses);
 
     const lines: string[] = [];
     lines.push(`*${refId} — ${title}*`);
@@ -405,10 +403,7 @@ export class JiraService {
     const steps: StepWithTable[] = tc?.content ? this.parseStepsWithTables(tc.content) : [];
 
     // Parse stored stepStatuses JSON
-    let stepStatuses: Array<{ index: number; status: string }> = [];
-    if (item.stepStatuses) {
-      try { stepStatuses = JSON.parse(item.stepStatuses); } catch { /* ignore */ }
-    }
+    const stepStatuses = parseStepStatuses(item.stepStatuses);
 
     const content: object[] = [];
 

@@ -30,7 +30,7 @@ export class TestSuiteWorkflow {
   @Column({ nullable: true })
   githubRepoName: string | null;
 
-  @Column({ nullable: true, default: 'main' })
+  @Column({ nullable: true, default: 'master' })
   defaultBranch: string | null;
 
   @Column({ default: false })

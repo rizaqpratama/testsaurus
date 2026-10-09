@@ -6,6 +6,8 @@ import {
   buildLayoutSelectionSlots,
   compileLayoutRefsForJob,
   finalizeExecutionLayoutForSave,
+  executionLayoutToJobPlanDocument,
+  normalizeExecutionLayout,
   findLayoutSlotJobIndex,
   groupLayoutValidationIssues,
   removeLayoutSlotsFromJob,
@@ -89,6 +91,28 @@ describe('validateExecutionLayoutAgainstSelection', () => {
     });
     expect(issues.some((issue) => issue.kind === 'invalid-assignment')).toBe(true);
   });
+
+  it('rejects empty phases and empty jobs with explicit validation issues', () => {
+    const layout = normalizeExecutionLayout(baseLayout());
+    const emptyPhase = { id: 'phase-empty', name: 'Empty phase' };
+    layout.phases!.push(emptyPhase);
+    layout.jobs.push({
+      id: 'job-empty',
+      name: 'Empty job',
+      phaseId: layout.phases![0].id,
+      phase: layout.phases![0].name,
+      env: [],
+      assignments: [],
+    });
+    const issues = validateExecutionLayoutAgainstSelection({
+      layout,
+      testCaseIds: [10, 20],
+      outlineSelections: [{ testCaseId: 10, rowIndexes: [0, 1] }],
+      outlineRowCountByCase,
+    });
+    expect(issues.some((issue) => issue.kind === 'empty-phase' && issue.message.includes('Empty phase'))).toBe(true);
+    expect(issues.some((issue) => issue.kind === 'empty-job' && issue.jobName === 'Empty job')).toBe(true);
+  });
 });
 
 describe('compileLayoutRefsForJob', () => {
@@ -122,6 +146,35 @@ describe('buildExecutionPlanSummaryFromLayout', () => {
     expect(summary?.phases.map((phase) => phase.phase)).toEqual(['P0', 'P2']);
     expect(summary?.phases[0].jobs[0].compiledCaseCount).toBe(2);
     expect(summary?.phases[1].jobs[0].assignedCaseCount).toBe(1);
+  });
+
+  it('preserves configured phase and job order through summaries and dispatch documents', () => {
+    const layout: ExecutionLayout = {
+      planKey: 'ordered-plan',
+      planEnv: [{ key: 'NV_QA_TESTSAURUS_PLAN', value: '1' }],
+      phases: [
+        { id: 'phase-regression', name: 'Regression' },
+        { id: 'phase-smoke', name: 'Smoke' },
+      ],
+      jobs: [
+        { id: 'job-smoke-2', name: 'Smoke 2', phaseId: 'phase-smoke', phase: 'Smoke', env: [], assignments: [] },
+        { id: 'job-regression', name: 'Regression 1', phaseId: 'phase-regression', phase: 'Regression', env: [], assignments: [] },
+        { id: 'job-smoke-1', name: 'Smoke 1', phaseId: 'phase-smoke', phase: 'Smoke', env: [], assignments: [] },
+      ],
+    };
+    const summary = buildExecutionPlanSummaryFromLayout({ layout, branch: 'master' });
+    expect(summary?.phases.map((phase) => phase.phase)).toEqual(['Regression', 'Smoke']);
+    expect(summary?.phases[1].jobs.map((job) => job.name)).toEqual(['Smoke 2', 'Smoke 1']);
+
+    const document = executionLayoutToJobPlanDocument(layout, '5', 'master');
+    expect(document.branches[0].jobs.map((job) => job.name)).toEqual(['Regression 1', 'Smoke 2', 'Smoke 1']);
+    expect(document.branches[0].jobs.map((job) => job.phase)).toEqual(['Regression', 'Smoke', 'Smoke']);
+  });
+
+  it('normalizes legacy job phase labels into an ordered editable phase list', () => {
+    const normalized = normalizeExecutionLayout(baseLayout());
+    expect(normalized.phases?.map((phase) => phase.name)).toEqual(['P0', 'P2']);
+    expect(normalized.jobs.every((job) => Boolean(job.phaseId && job.id))).toBe(true);
   });
 });
 

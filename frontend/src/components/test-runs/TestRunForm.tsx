@@ -1,12 +1,14 @@
 'use client';
 
-import { useEffect, useId, useMemo, useState } from 'react';
+import { useCallback, useEffect, useId, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { testRunsApi } from '@/lib/api/test-runs';
 import { testSuitePlansApi } from '@/lib/api/test-suite-plans';
+import { foldersApi } from '@/lib/api/folders';
+import { listAllByProject, testCasesApi } from '@/lib/api/test-cases';
 import { githubApi } from '@/lib/api/github';
 import type { ExecutionLayout, Folder, TestCase, TestSuite, TestSuiteWorkflow } from '@/types';
-import { buildDefaultExecutionLayout } from '@/types';
+import { buildDefaultExecutionLayout, DEFAULT_GITHUB_BRANCH } from '@/types';
 import { validateLayoutAgainstCaseSelection } from '@/lib/execution-layout-selection';
 import { buildDraftExecutionPlanFromLayout } from '@/lib/job-plan-preview';
 import { cn } from '@/lib/cn';
@@ -27,35 +29,34 @@ import { compileScenarioOutline } from '@/lib/gherkin';
 interface Props {
   projectId: number;
   folders: Folder[];
-  testCases: TestCase[];
+  folderCounts?: Record<number, number>;
+  testCases?: TestCase[];
   testSuites: TestSuite[];
   executionMode: 'manual' | 'automated';
-  testCaseLoadStatus?: {
-    loaded: number;
-    total: number;
-    complete: boolean;
-  };
 }
 
 export default function TestRunForm({
   projectId,
   folders,
-  testCases,
+  folderCounts = {},
+  testCases: initialTestCases = [],
   testSuites,
   executionMode,
-  testCaseLoadStatus,
 }: Props) {
   const router = useRouter();
   const branchListId = useId();
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
   const [selectedIds, setSelectedIds] = useState<number[]>([]);
+  const [fullSuiteCaseIds, setFullSuiteCaseIds] = useState<number[]>([]);
+  const [fullSuiteResolved, setFullSuiteResolved] = useState(false);
+  const [testCases, setTestCases] = useState<TestCase[]>(initialTestCases);
   const [outlineSelections, setOutlineSelections] = useState<Record<number, number[]>>({});
   const [automationStep, setAutomationStep] = useState<1 | 2 | 3>(1);
   const [scopeType, setScopeType] = useState<'explicit' | 'full'>('explicit');
   const defaultSuiteId = testSuites.find((s) => s.isDefault)?.id;
   const [testSuiteId, setTestSuiteId] = useState<number | undefined>(defaultSuiteId);
-  const [branch, setBranch] = useState('main');
+  const [branch, setBranch] = useState(DEFAULT_GITHUB_BRANCH);
   const [branches, setBranches] = useState<string[]>([]);
   const [branchesLoading, setBranchesLoading] = useState(false);
   const [branchesError, setBranchesError] = useState<string | null>(null);
@@ -68,22 +69,21 @@ export default function TestRunForm({
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const suiteFolderIds = new Set(
-    folders.filter((folder) => folder.testSuiteId === testSuiteId).map((folder) => folder.id),
+  const suiteFolders = useMemo(
+    () => folders.filter((folder) => folder.testSuiteId === testSuiteId),
+    [folders, testSuiteId],
   );
-  const suiteTestCases = testCases.filter((tc) => tc.folderId != null && suiteFolderIds.has(tc.folderId));
-  const suiteFolders = folders.filter((folder) => folder.testSuiteId === testSuiteId);
+  const suiteFolderIds = useMemo(() => new Set(suiteFolders.map((folder) => folder.id)), [suiteFolders]);
+  const suiteTestCaseCount = suiteFolders.reduce((total, folder) => total + (folderCounts[folder.id] ?? 0), 0);
   const selectedSuite = testSuites.find((suite) => suite.id === testSuiteId);
   const selectedWorkflow = workflows.find((workflow) => workflow.id === testSuiteWorkflowId);
-  const executableScenarioCount = selectedIds.reduce((count, testCaseId) => {
+  const selectedCaseIds = scopeType === 'full' ? fullSuiteCaseIds : selectedIds;
+  const executableScenarioCount = selectedCaseIds.reduce((count, testCaseId) => {
     const testCase = testCases.find((candidate) => candidate.id === testCaseId);
     const rows = testCase ? compileScenarioOutline(testCase.content ?? '') : null;
     return count + (rows?.length ? (outlineSelections[testCaseId]?.length ?? rows.length) : 1);
   }, 0);
   const plansAndWorkflowsHref = `/projects/${projectId}/settings/plans-workflows`;
-  const selectedCaseIds = scopeType === 'full'
-    ? suiteTestCases.map((testCase) => testCase.id)
-    : selectedIds;
   const draftExecutionPlan = useMemo(() => {
     if (!executionLayout || !branch.trim()) return null;
     return buildDraftExecutionPlanFromLayout({
@@ -156,12 +156,47 @@ export default function TestRunForm({
   })();
 
   useEffect(() => {
-    const allowedIds = new Set(suiteTestCases.map((tc) => tc.id));
-    setSelectedIds((prev) => prev.filter((id) => allowedIds.has(id)));
-    setOutlineSelections((prev) => Object.fromEntries(
-      Object.entries(prev).filter(([id]) => allowedIds.has(Number(id))),
+    setSelectedIds([]);
+    setFullSuiteCaseIds([]);
+    setFullSuiteResolved(false);
+    setOutlineSelections({});
+    setTestCases(initialTestCases.filter((testCase) =>
+      testCase.folderId != null && folders.some((folder) => folder.id === testCase.folderId && folder.testSuiteId === testSuiteId),
     ));
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [testSuiteId]);
+
+  const mergeLoadedCases = useCallback((cases: TestCase[]) => {
+    if (!cases.length) return;
+    setTestCases((current) => {
+      const byId = new Map(current.map((testCase) => [testCase.id, testCase]));
+      if (cases.every((testCase) => byId.get(testCase.id) === testCase)) return current;
+      cases.forEach((testCase) => byId.set(testCase.id, testCase));
+      return [...byId.values()];
+    });
+  }, []);
+
+  const fetchCaseDetails = async (ids: number[]): Promise<TestCase[]> => {
+    const existing = new Map(testCases.map((testCase) => [testCase.id, testCase]));
+    const missing = ids.filter((id) => !existing.has(id));
+    const fetched = await Promise.all(missing.map((id) => testCasesApi.get(id).then((response) => response.data)));
+    fetched.forEach((testCase) => existing.set(testCase.id, testCase));
+    const resolved = ids.flatMap((id) => existing.has(id) ? [existing.get(id)!] : []);
+    mergeLoadedCases(resolved);
+    return resolved;
+  };
+
+  const fetchFullSuiteCaseDetails = async (): Promise<TestCase[]> => {
+    const response = await listAllByProject(projectId, { isEmbedded: false });
+    if (!response.complete) throw new Error('Could not load the complete suite membership. Try again.');
+    const selected = response.data.filter((testCase) =>
+      testCase.folderId != null && suiteFolderIds.has(testCase.folderId),
+    );
+    mergeLoadedCases(selected);
+    setFullSuiteCaseIds(selected.map((testCase) => testCase.id));
+    setFullSuiteResolved(true);
+    return selected;
+  };
 
   useEffect(() => {
     async function loadOptions() {
@@ -188,7 +223,7 @@ export default function TestRunForm({
   useEffect(() => {
     if (executionMode !== 'automated') return;
     if (!selectedWorkflow) return;
-    setBranch(selectedWorkflow.defaultBranch?.trim() || 'main');
+    setBranch(selectedWorkflow.defaultBranch?.trim() || DEFAULT_GITHUB_BRANCH);
   }, [selectedWorkflow?.id, selectedWorkflow?.defaultBranch, executionMode]);
 
   useEffect(() => {
@@ -235,6 +270,11 @@ export default function TestRunForm({
     setSaving(true);
     setError(null);
     try {
+      let submitCaseIds = selectedIds;
+      if (scopeType === 'full') {
+        const fullSuiteCases = fullSuiteResolved ? null : await fetchFullSuiteCaseDetails();
+        submitCaseIds = fullSuiteCases?.map((testCase) => testCase.id) ?? fullSuiteCaseIds;
+      }
       const baseScopeFilter = scopeType === 'full'
         ? {}
         : { testCaseIds: selectedIds };
@@ -246,7 +286,7 @@ export default function TestRunForm({
       const res = await testRunsApi.create(projectId, {
         name: name.trim(),
         description: description.trim() || undefined,
-        testCaseIds: scopeType === 'full' ? suiteTestCases.map((tc) => tc.id) : selectedIds,
+        testCaseIds: submitCaseIds,
         outlineSelections: executionMode === 'automated' && scopeType === 'explicit'
           ? Object.entries(outlineSelections)
               .filter(([testCaseId]) => selectedIds.includes(Number(testCaseId)))
@@ -289,8 +329,22 @@ export default function TestRunForm({
     advanceAutomationStep(2);
   };
 
-  const continueToLayout = () => {
+  const continueToLayout = async () => {
     if (selectionStepBlockedReason) return;
+    setSaving(true);
+    setError(null);
+    try {
+      if (scopeType === 'full') {
+        await fetchFullSuiteCaseDetails();
+      } else {
+        await fetchCaseDetails(selectedIds);
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to load selected test cases.');
+      setSaving(false);
+      return;
+    }
+    setSaving(false);
     if (!executionLayout) {
       setExecutionLayout(buildDefaultExecutionLayout(String(projectId), 'api', 'run-plan'));
     }
@@ -628,7 +682,7 @@ export default function TestRunForm({
                   checked={scopeType === 'full'}
                   onChange={() => setScopeType('full')}
                 />
-                Full suite ({suiteTestCases.length})
+                Full suite ({suiteTestCaseCount})
               </label>
             </div>
           </div>
@@ -643,19 +697,23 @@ export default function TestRunForm({
           <TestCaseSelectionExplorer
             projectId={projectId}
             folders={suiteFolders}
-            testCases={suiteTestCases}
+            counts={folderCounts}
             selected={selectedIds}
             onChange={setSelectedIds}
+            onLoadedCasesChange={mergeLoadedCases}
             outlineSelections={executionMode === 'automated' ? outlineSelections : undefined}
             onOutlineSelectionsChange={executionMode === 'automated' ? setOutlineSelections : undefined}
-            loadStatus={testCaseLoadStatus}
           />
-          {executionMode === 'automated' && selectedIds.length > 0 && (
-            <p className="text-xs text-[var(--muted-foreground)]" data-testid="test-run-form-selection-summary">
-              {selectedIds.length} test case{selectedIds.length === 1 ? '' : 's'} · {executableScenarioCount} executable scenario{executableScenarioCount === 1 ? '' : 's'}
-            </p>
-          )}
         </div>
+      )}
+
+      {executionMode === 'automated' && automationStep === 2 && (selectedIds.length > 0 || scopeType === 'full') && (
+        <p className="text-xs text-[var(--muted-foreground)]" data-testid="test-run-form-selection-summary">
+          {scopeType === 'full' ? suiteTestCaseCount : selectedIds.length} test case{(scopeType === 'full' ? suiteTestCaseCount : selectedIds.length) === 1 ? '' : 's'}
+          {scopeType === 'full' && fullSuiteCaseIds.length === 0
+            ? ''
+            : ` · ${executableScenarioCount} executable scenario${executableScenarioCount === 1 ? '' : 's'}`}
+        </p>
       )}
 
       {executionMode === 'automated' && automationStep === 3 && (
@@ -674,7 +732,7 @@ export default function TestRunForm({
             {' · '}
             {executableScenarioCount} executable scenario{executableScenarioCount === 1 ? '' : 's'}
             {' · '}
-            branch <span className="font-mono">{branch.trim() || 'main'}</span>
+            branch <span className="font-mono">{branch.trim() || DEFAULT_GITHUB_BRANCH}</span>
           </p>
           {executionLayout && (
             <ExecutionLayoutEditor
@@ -691,6 +749,8 @@ export default function TestRunForm({
               outlineSelections={outlineSelections}
               showIntro={false}
               showValidation={layoutValidationVisible}
+              githubRepoName={selectedWorkflow?.githubRepoName}
+              branch={branch}
             />
           )}
           <ExecutionPlanPanel

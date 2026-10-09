@@ -10,7 +10,7 @@ import {
 } from '@nestjs/common';
 import * as JSZip from 'jszip';
 import { InjectRepository } from '@nestjs/typeorm';
-import { DataSource, FindOptionsWhere, In, Repository, Between, ILike, LessThanOrEqual, MoreThanOrEqual } from 'typeorm';
+import { DataSource, FindOptionsWhere, In, IsNull, Not, Repository, Between, ILike, LessThanOrEqual, MoreThanOrEqual } from 'typeorm';
 import { TestRun } from './test-run.entity';
 import { TestRunItem } from './test-run-item.entity';
 import { TestRunArtifact } from './test-run-artifact.entity';
@@ -40,7 +40,7 @@ import { TestRunConfiguredTestCase } from './test-run-configured-test-case.entit
 import { UpdateTestRunAutomationConfigurationDto } from './dto/update-test-run-automation-configuration.dto';
 import { expandScenarioOutline, parseStepsWithTables, extractRawContent } from '../common/gherkin.utils';
 import { XMLParser } from 'fast-xml-parser';
-import { ExecutionStatus, ExecutionPlanSummary, JobPlanDocument, JOB_PLAN_TESTSAURUS_REFS_KEY, TestRunAutomationConfiguration, TestRunExecutionTrigger, applyCompiledRefsToDocument, buildExecutionPlanSummary, compileLayoutRefsForJob, executionLayoutToJobPlanDocument, finalizeExecutionLayoutForSave, readPlanAutomationMode, resolveJobPlanBranch, validateExecutionLayoutAgainstSelection, type ExecutionLayout, type PlanDispatchExecutableRef, type PlanDispatchOutlineSource } from '@testsaurus/shared';
+import { DEFAULT_GITHUB_BRANCH, ExecutionStatus, ExecutionPlanSummary, JobPlanDocument, JOB_PLAN_TESTSAURUS_REFS_KEY, TestRunAutomationConfiguration, TestRunExecutionTrigger, applyCompiledRefsToDocument, buildExecutionPlanSummary, buildStepEvidenceKey, compileLayoutRefsForJob, executionLayoutToJobPlanDocument, finalizeExecutionLayoutForSave, normalizeStepEvidenceName, readPlanAutomationMode, resolveJobPlanBranch, validateExecutionLayoutAgainstSelection, type ExecutionLayout, type PlanDispatchExecutableRef, type PlanDispatchOutlineSource, type StepStatus } from '@testsaurus/shared';
 import { assertAllowedArtifactUpload, canonicalArtifactMimeType } from './artifact-file-types';
 import { buildTestRunItemBlueprint } from './test-run-item.factory';
 import {
@@ -67,6 +67,16 @@ type NormalizedIngestResult = {
   durationMs?: number;
   errorLog?: string;
   errorStack?: string;
+  allureSteps?: AllureStepEvidence[];
+  outlineParameters?: string[];
+};
+
+type AllureStepEvidence = {
+  name: string;
+  status: string;
+  message?: string;
+  trace?: string;
+  path: string[];
 };
 
 type TestRunExecutionSummary = {
@@ -130,6 +140,13 @@ export function countExecutableScenarios(testCases: Array<Pick<TestCase, 'conten
 // correlation retries instead of giving up after one look.
 const GITHUB_CORRELATION_ATTEMPTS = 4;
 const GITHUB_CORRELATION_DELAY_MS = 2_000;
+const TEST_CASE_SNAPSHOT_RELATIONS = [
+  'tags',
+  'folder',
+  'folder.parent',
+  'folder.parent.parent',
+  'folder.parent.parent.parent',
+];
 
 type GithubDispatchContext = {
   suiteId: number;
@@ -156,6 +173,7 @@ type PreparedAutomatedIngest = {
   idempotencyKey?: string;
   summary?: TestRunExecutionSummary;
   unmatchedTitles?: string[];
+  allureEmbeddedMap?: Map<string, string[]>;
 };
 
 type FinalizedAutomatedIngest = {
@@ -165,9 +183,13 @@ type FinalizedAutomatedIngest = {
 
 type AllureAttachmentTask = {
   tcRefId?: string;
+  resolvedTcRefId?: string;
   testCaseId?: number;
   itemTitle: string;
-  stepName?: string;
+  outlineParameters?: string[];
+  stepPath?: string[];
+  stepOccurrence?: number;
+  stepOccurrenceCount?: number;
   source: string;
   displayName: string;
   mimeType: string;
@@ -175,9 +197,21 @@ type AllureAttachmentTask = {
 
 type ParsedReportsZip = {
   junitResults: NormalizedIngestResult[];
+  allureResults: NormalizedIngestResult[];
   allureTasks: AllureAttachmentTask[];
   zipByBasename: Map<string, ZipFileEntry>;
 };
+
+function allureStepStatus(status: string): 'passed' | 'failed' | 'skipped' | 'error' | null {
+  switch (status.toLowerCase()) {
+    case 'passed': return 'passed';
+    case 'failed':
+    case 'broken': return 'failed'; // Allure uses broken for an execution error; it is still a failing step.
+    case 'skipped': return 'skipped';
+    case 'unknown': return 'error'; // Unknown is visible as an error and never presented as success.
+    default: return null;
+  }
+}
 
 type ArtifactCapableIngestDto = {
   runId: number;
@@ -238,6 +272,15 @@ function snapshotTestRunItem(item: TestRunItem): Record<string, any> {
     outlineIdx: item.outlineIdx ?? null,
     tcRefId: item.tcRefId ?? null,
   };
+}
+
+function getSnapshotBackground(testCase: TestCase): string | null {
+  let folder = testCase.folder;
+  while (folder) {
+    if (typeof folder.background === 'string' && folder.background.trim()) return folder.background;
+    folder = folder.parent;
+  }
+  return null;
 }
 
 function isStepStatusRecord(value: unknown): value is { index: number; status: string } {
@@ -617,6 +660,7 @@ export class TestRunsService {
           testRunSnapshotId: snapshot.id,
           snapshotTags: snapshot.snapshotTags,
           snapshotFolderId: snapshot.snapshotFolderId,
+          snapshotBackground: snapshot.snapshotBackground ?? null,
           executionStatus: 'not_executed',
           assignedTo: null,
           notes: null,
@@ -641,6 +685,7 @@ export class TestRunsService {
         testRunSnapshotId: matchingParent.testRunSnapshotId,
         snapshotTags: matchingParent.snapshotTags,
         snapshotFolderId: matchingParent.snapshotFolderId,
+        snapshotBackground: matchingParent.snapshotBackground ?? null,
         executionStatus: 'not_executed',
         assignedTo: null,
         notes: null,
@@ -960,6 +1005,7 @@ export class TestRunsService {
   private extractAllureIdentity(data: Record<string, unknown>): { tcRefId?: string; testCaseId?: number } {
     let tcRefId: string | undefined;
     let testCaseId: number | undefined;
+    const taggedRefs = new Set<string>();
     for (const entry of [
       ...this.asArray(data.labels as unknown),
       ...this.asArray(data.parameters as unknown),
@@ -968,15 +1014,25 @@ export class TestRunsService {
       if (item?.name === 'tcRefId' && typeof item.value === 'string' && item.value.trim()) {
         tcRefId = item.value.trim();
       }
+      if (
+        item?.name === 'tag' &&
+        typeof item.value === 'string' &&
+        /^(?:@)?[A-Z][A-Z0-9]*(?:-[A-Z0-9]+)*-\d+(?:#\d+)?$/i.test(item.value.trim()) &&
+        tryNormalizeTcRefId(item.value)
+      ) {
+        taggedRefs.add(item.value.trim());
+      }
       if (item?.name === 'testCaseId') {
         testCaseId = this.parseOptionalInt(item.value) ?? testCaseId;
       }
     }
+    if (!tcRefId && taggedRefs.size === 1) tcRefId = [...taggedRefs][0];
     return { tcRefId, testCaseId };
   }
 
-  private extractAllureAttachmentTasks(jsonBuffers: Buffer[]): AllureAttachmentTask[] {
+  private parseAllureResults(jsonBuffers: Buffer[]): { results: NormalizedIngestResult[]; tasks: AllureAttachmentTask[] } {
     const tasks: AllureAttachmentTask[] = [];
+    const results: NormalizedIngestResult[] = [];
     for (const buf of jsonBuffers) {
       let data: Record<string, unknown>;
       try {
@@ -988,31 +1044,207 @@ export class TestRunsService {
       const itemTitle = typeof data.name === 'string' ? data.name.trim() : '';
       if (!itemTitle) continue;
       const identity = this.extractAllureIdentity(data);
+      const outlineParameters = this.asArray(data.parameters as unknown)
+        .map((value) => value as Record<string, unknown>)
+        .filter((value) => !['nv_context', 'tcRefId', 'testCaseId'].includes(String(value?.name)) && typeof value?.value === 'string')
+        .map((value) => (value.value as string).trim())
+        .filter((value) => value.length > 0 && value.length <= 200);
+      const outcome = typeof data.status === 'string' ? data.status : 'unknown';
+      const result: NormalizedIngestResult = {
+        ...identity,
+        title: itemTitle,
+        outlineParameters,
+        status: allureStepStatus(outcome) ?? 'other',
+        errorLog: typeof data.statusDetails === 'object' && data.statusDetails && typeof (data.statusDetails as any).message === 'string'
+          ? (data.statusDetails as any).message : undefined,
+        errorStack: typeof data.statusDetails === 'object' && data.statusDetails && typeof (data.statusDetails as any).trace === 'string'
+          ? (data.statusDetails as any).trace : undefined,
+        allureSteps: [],
+      };
+      const occurrences = new Map<string, number>();
+      const resultTaskOffset = tasks.length;
+
+      const visit = (stepValue: unknown, parentPath: string[] = []) => {
+        for (const stepValueEntry of this.asArray(stepValue)) {
+          const step = stepValueEntry as Record<string, unknown>;
+          if (!step || typeof step.name !== 'string' || !step.name.trim()) continue;
+          const name = step.name.trim();
+          const normalizedName = normalizeStepEvidenceName(name);
+          const stepOccurrence = occurrences.get(normalizedName) ?? 0;
+          occurrences.set(normalizedName, stepOccurrence + 1);
+          const path = [...parentPath, name];
+          const stepStatus = typeof step.status === 'string' ? step.status : 'unknown';
+          const statusDetails = step.statusDetails as Record<string, unknown> | undefined;
+          result.allureSteps!.push({
+            name,
+            status: stepStatus,
+            message: typeof statusDetails?.message === 'string' ? statusDetails.message : undefined,
+            trace: typeof statusDetails?.trace === 'string' ? statusDetails.trace : undefined,
+            path,
+          });
+          for (const att of this.asArray(step.attachments as unknown)) {
+            const a = att as Record<string, unknown>;
+            if (typeof a.source === 'string' && typeof a.type === 'string') {
+              tasks.push({ ...identity, itemTitle, outlineParameters, stepPath: path, stepOccurrence, source: a.source, displayName: String(a.name ?? a.source), mimeType: a.type });
+            }
+          }
+          visit(step.steps, path);
+        }
+      };
+      visit(data.steps);
+      const stepCounts = new Map<string, number>();
+      for (const step of result.allureSteps!) {
+        const key = normalizeStepEvidenceName(step.name);
+        stepCounts.set(key, (stepCounts.get(key) ?? 0) + 1);
+      }
+      for (const task of tasks.slice(resultTaskOffset)) {
+        const stepName = task.stepPath?.[task.stepPath.length - 1];
+        if (stepName) task.stepOccurrenceCount = stepCounts.get(normalizeStepEvidenceName(stepName));
+      }
+      results.push(result);
 
       for (const att of this.asArray(data.attachments as unknown)) {
         const a = att as Record<string, unknown>;
         if (typeof a.source === 'string' && typeof a.type === 'string')
-          tasks.push({ ...identity, itemTitle, source: a.source, displayName: String(a.name ?? a.source), mimeType: a.type });
+          tasks.push({ ...identity, itemTitle, outlineParameters, source: a.source, displayName: String(a.name ?? a.source), mimeType: a.type });
       }
 
-      for (const step of this.asArray(data.steps as unknown)) {
-        const s = step as Record<string, unknown>;
-        const stepName = typeof s.name === 'string' ? s.name.trim() : undefined;
-        for (const att of this.asArray(s.attachments as unknown)) {
-          const a = att as Record<string, unknown>;
-          if (typeof a.source === 'string' && typeof a.type === 'string')
-            tasks.push({
-              ...identity,
-              itemTitle,
-              stepName: stepName || undefined,
-              source: a.source,
-              displayName: String(a.name ?? a.source),
-              mimeType: a.type,
-            });
-        }
-      }
     }
-    return tasks;
+    return { results, tasks };
+  }
+
+  private resolveOutlineChildByParameters<T extends { tcRefId?: string; title?: string; snapshotTitle?: string | null; testCase?: { title?: string | null } | null }>(
+    parentRefId: string | undefined,
+    parameters: string[] | undefined,
+    candidates: T[],
+  ): T | null {
+    const normalizedParentRef = tryNormalizeTcRefId(parentRefId);
+    if (!normalizedParentRef || /#\d+$/.test(normalizedParentRef) || !parameters?.length) return null;
+    const expectedRowId = normalizeStepEvidenceName(parameters.join('-'));
+    const matches = candidates.filter((candidate) => {
+      const childRef = tryNormalizeTcRefId(candidate.tcRefId);
+      const candidateTitle = candidate.title ?? candidate.snapshotTitle ?? candidate.testCase?.title ?? '';
+      if (!childRef || childRef.replace(/#\d+$/, '') !== normalizedParentRef || !/#\d+$/.test(childRef) || !candidateTitle) return false;
+      const rowId = candidateTitle.match(/\[([^\[\]]*)\]\s*$/)?.[1];
+      return rowId !== undefined && normalizeStepEvidenceName(rowId) === expectedRowId;
+    });
+    return matches.length === 1 ? matches[0] : null;
+  }
+
+  private mergeAllureStepEvidence(
+    junitResults: NormalizedIngestResult[],
+    allureResults: NormalizedIngestResult[],
+  ): NormalizedIngestResult[] {
+    const outlineTargets = new Map<NormalizedIngestResult, NormalizedIngestResult>();
+    for (const allure of allureResults) {
+      const target = this.resolveOutlineChildByParameters(allure.tcRefId, allure.outlineParameters, junitResults);
+      if (target) outlineTargets.set(allure, target);
+    }
+    const identityMatches = (left: NormalizedIngestResult, right: NormalizedIngestResult) => {
+      const leftRef = tryNormalizeTcRefId(left.tcRefId);
+      const rightRef = tryNormalizeTcRefId(right.tcRefId);
+      if (leftRef && rightRef) return leftRef === rightRef || outlineTargets.get(right) === left;
+      if (left.testCaseId && right.testCaseId) return left.testCaseId === right.testCaseId;
+      return !!left.title && !!right.title && normalizeStepEvidenceName(left.title) === normalizeStepEvidenceName(right.title);
+    };
+    return junitResults.map((result) => {
+      const matches = allureResults.filter((allure) => identityMatches(result, allure));
+      if (matches.length !== 1) return result;
+      return {
+        ...result,
+        errorLog: result.errorLog ?? matches[0].errorLog,
+        errorStack: result.errorStack ?? matches[0].errorStack,
+        allureSteps: matches[0].allureSteps ?? [],
+      };
+    });
+  }
+
+  private getSnapshotStepCandidates(
+    item: TestRunItem,
+    embeddedMap: Map<string, string[]> = new Map(),
+  ): Array<{ index: number; text: string }> {
+    const backgroundSteps = item.snapshotBackground
+      ? parseStepsWithTables(item.snapshotBackground)
+      : [];
+    const expandEmbedded = (steps: Array<{ text: string }>, seen = new Set<string>(), depth = 10): Array<{ text: string }> => {
+      if (depth <= 0) return steps;
+      const expanded: Array<{ text: string }> = [];
+      for (const step of steps) {
+        const call = step.text.match(/^\s*(?:Given|When|Then|And|But)\s+call\s*\(\s*"([^"]+)"\s*\)/i);
+        const calledName = call?.[1];
+        const key = calledName?.toLocaleLowerCase();
+        const embedded = key ? embeddedMap.get(key) : undefined;
+        if (!calledName || !embedded || seen.has(key!)) {
+          expanded.push(step);
+          continue;
+        }
+        const nextSeen = new Set(seen);
+        nextSeen.add(key!);
+        expanded.push(...expandEmbedded(embedded.map((text) => ({ text })), nextSeen, depth - 1));
+      }
+      return expanded;
+    };
+    const frozenScenarioSteps = item.snapshotStepsList?.length
+      ? item.snapshotStepsList
+      : parseStepsWithTables(extractRawContent(item.snapshotSteps));
+    const scenarioSteps = expandEmbedded(frozenScenarioSteps);
+    return [
+      ...backgroundSteps.map((step, index) => ({ index, text: step.text })),
+      ...scenarioSteps.map((step, index) => ({ index: backgroundSteps.length + index, text: step.text })),
+    ];
+  }
+
+  private mapAllureStepEvidence(
+    item: TestRunItem,
+    evidence: AllureStepEvidence[],
+    embeddedMap: Map<string, string[]> = new Map(),
+  ): {
+    statuses: Array<{ index: number; status: string; stepKey: string; stepName: string; stepIdentityCount: number; message?: string; trace?: string; allureStatus: string }>;
+    unmatched: AllureStepEvidence[];
+  } {
+    const candidates = this.getSnapshotStepCandidates(item, embeddedMap);
+    const reportCounts = new Map<string, number>();
+    for (const step of evidence) {
+      const key = normalizeStepEvidenceName(step.name);
+      reportCounts.set(key, (reportCounts.get(key) ?? 0) + 1);
+    }
+    const candidateByName = new Map<string, Array<{ index: number; text: string }>>();
+    for (const candidate of candidates) {
+      const key = normalizeStepEvidenceName(candidate.text);
+      candidateByName.set(key, [...(candidateByName.get(key) ?? []), candidate]);
+    }
+    const occurrences = new Map<string, number>();
+    const statuses: Array<{ index: number; status: string; stepKey: string; stepName: string; stepIdentityCount: number; message?: string; trace?: string; allureStatus: string }> = [];
+    const unmatched: AllureStepEvidence[] = [];
+    for (const step of evidence) {
+      const key = normalizeStepEvidenceName(step.name);
+      const occurrence = occurrences.get(key) ?? 0;
+      occurrences.set(key, occurrence + 1);
+      const matches = candidateByName.get(key) ?? [];
+      // Text is the identity evidence. Duplicate names are only assigned by
+      // occurrence when the report and frozen snapshot contain the same count.
+      const index = matches.length === 1 && reportCounts.get(key) === 1
+        ? matches[0].index
+        : matches.length > 1 && matches.length === reportCounts.get(key)
+          ? matches[occurrence]?.index
+          : undefined;
+      const status = allureStepStatus(step.status);
+      if (index === undefined || !status) {
+        unmatched.push(step);
+        continue;
+      }
+      statuses.push({
+        index,
+        status,
+        stepKey: buildStepEvidenceKey(step.name, occurrence),
+        stepName: step.name,
+        stepIdentityCount: reportCounts.get(key) ?? 1,
+        message: step.message,
+        trace: step.trace,
+        allureStatus: step.status,
+      });
+    }
+    return { statuses, unmatched };
   }
 
   private isZipIngestFile(file: Express.Multer.File): boolean {
@@ -1068,6 +1300,7 @@ export class TestRunsService {
     zipByBasename: Map<string, ZipFileEntry>,
     idempotencyKey: string,
     duplicateTcRefIds: Set<string> = new Set(),
+    embeddedMap: Map<string, string[]> = new Map(),
   ): Promise<void> {
     const executableItems = run.items.filter((item) => item.tcRefId != null);
     this.logger.log(
@@ -1075,16 +1308,26 @@ export class TestRunsService {
     );
 
     for (const [taskIdx, task] of tasks.entries()) {
-      const match = matchIngestResult(
-        { tcRefId: task.tcRefId, testCaseId: task.testCaseId, title: task.itemTitle },
-        executableItems,
-        duplicateTcRefIds,
-      );
+      const normalizedTaskRef = tryNormalizeTcRefId(task.resolvedTcRefId ?? task.tcRefId);
+      const hasOutlineChildren = !!normalizedTaskRef && !/#\d+$/.test(normalizedTaskRef) && executableItems.some((candidate) => {
+        const childRef = tryNormalizeTcRefId(candidate.tcRefId);
+        return !!childRef && childRef.replace(/#\d+$/, '') === normalizedTaskRef && /#\d+$/.test(childRef);
+      });
+      const outlineItem = hasOutlineChildren
+        ? this.resolveOutlineChildByParameters(task.tcRefId, task.outlineParameters, executableItems)
+        : null;
+      const match = hasOutlineChildren
+        ? { item: outlineItem, reason: outlineItem ? 'outline parameters' : 'outline parameters did not uniquely identify a child' }
+        : matchIngestResult(
+          { tcRefId: task.resolvedTcRefId ?? task.tcRefId, testCaseId: task.testCaseId, title: task.itemTitle },
+          executableItems,
+          duplicateTcRefIds,
+        );
       const item = match.item as TestRunItem | null;
       if (!item) {
         this.logger.warn(
           `attachAllureArtifactsToRun run#${run.id} NO MATCH allure task[${taskIdx}] itemTitle="${task.itemTitle}"` +
-          (task.stepName ? ` (step="${task.stepName}")` : ''),
+          (task.stepPath?.length ? ` (step="${task.stepPath.join(' > ')}")` : ''),
         );
         continue;
       }
@@ -1093,10 +1336,19 @@ export class TestRunsService {
       );
 
       let stepIndex: number | null = null;
-      if (task.stepName && item.snapshotStepsList?.length) {
-        const needle = task.stepName.toLowerCase();
-        const matched = item.snapshotStepsList.find((s) => s.text.trim().toLowerCase() === needle);
-        stepIndex = matched?.index ?? null;
+      let stepKey: string | null = null;
+      let stepIdentityCount: number | null = null;
+      const attachedStepName = task.stepPath?.[task.stepPath.length - 1];
+      if (attachedStepName) {
+        const candidates = this.getSnapshotStepCandidates(item, embeddedMap).filter(
+          (step) => normalizeStepEvidenceName(step.text) === normalizeStepEvidenceName(attachedStepName),
+        );
+        const occurrence = task.stepOccurrence ?? 0;
+        if (task.stepOccurrenceCount === candidates.length && candidates[occurrence]) {
+          stepIndex = candidates[occurrence].index;
+          stepKey = buildStepEvidenceKey(attachedStepName, occurrence);
+          stepIdentityCount = task.stepOccurrenceCount!;
+        }
       }
 
       const zipEntry = zipByBasename.get(task.source);
@@ -1120,6 +1372,8 @@ export class TestRunsService {
           mimeType: task.mimeType,
           size: fileBuffer.length,
           stepIndex,
+          stepKey,
+          stepIdentityCount,
         }),
       );
     }
@@ -1145,10 +1399,16 @@ export class TestRunsService {
         allureBuffers.push(await file.async('nodebuffer'));
       }
     }
+    const parsedAllure = this.parseAllureResults(allureBuffers);
+    const allureTasks = parsedAllure.tasks.map((task) => {
+      const child = this.resolveOutlineChildByParameters(task.tcRefId, task.outlineParameters, junitResults);
+      return child?.tcRefId ? { ...task, resolvedTcRefId: child.tcRefId } : task;
+    });
     return {
-      junitResults,
-      allureTasks: this.extractAllureAttachmentTasks(allureBuffers),
+      allureResults: parsedAllure.results,
+      allureTasks,
       zipByBasename,
+      junitResults: this.mergeAllureStepEvidence(junitResults, parsedAllure.results),
     };
   }
 
@@ -1174,6 +1434,7 @@ export class TestRunsService {
       parsed.zipByBasename,
       finalized.prepared.idempotencyKey!,
       collectDuplicateTcRefIds(parsed.junitResults),
+      finalized.prepared.allureEmbeddedMap,
     );
     await this.persistIngestRecord(finalized.prepared, finalized.run.id);
     await this.dispatchIngestNotification(finalized);
@@ -1240,6 +1501,24 @@ export class TestRunsService {
       run.currentExecution = execution;
     }
 
+    const embeddedCases = params.results.some((result) => result.allureSteps?.length)
+      ? await this.testCaseRepo.find({
+        where: { projectId: run.projectId, isEmbedded: true },
+        select: ['title', 'content'],
+      })
+      : [];
+    const allureEmbeddedMap = new Map<string, string[]>();
+    const embeddedByTitle = new Map<string, TestCase[]>();
+    for (const testCase of Array.isArray(embeddedCases) ? embeddedCases : []) {
+      if (!testCase || typeof testCase.title !== 'string') continue;
+      const key = testCase.title.toLocaleLowerCase();
+      embeddedByTitle.set(key, [...(embeddedByTitle.get(key) ?? []), testCase]);
+    }
+    for (const [title, matches] of embeddedByTitle) {
+      if (matches.length !== 1) continue;
+      allureEmbeddedMap.set(title, parseStepsWithTables(matches[0].content ?? '').map((step) => step.text));
+    }
+
     const executableItems = run.items.filter((item) => item.tcRefId != null);
     const duplicateTcRefIds = collectDuplicateTcRefIds(params.results);
     const matched = new Set<number>();
@@ -1260,8 +1539,22 @@ export class TestRunsService {
       );
       item.executionStatus = result.status;
       item.duration = result.durationMs ?? item.duration;
-      item.errorLog = result.errorLog ?? null;
-      item.errorStack = result.errorStack ?? null;
+      const mappedSteps = result.allureSteps?.length
+        ? this.mapAllureStepEvidence(item, result.allureSteps, allureEmbeddedMap)
+        : null;
+      if (mappedSteps) {
+        item.stepStatuses = mappedSteps.statuses as StepStatus[];
+      } else {
+        item.stepStatuses = null;
+      }
+      const unmatchedDetails = mappedSteps?.unmatched.length
+        ? mappedSteps.unmatched.map((step) => `${step.status.toUpperCase()}: ${step.name}${step.message ? `\n${step.message}` : ''}${step.trace ? `\n${step.trace}` : ''}`).join('\n\n')
+        : undefined;
+      item.errorLog = [result.errorLog, unmatchedDetails ? `Allure steps without a reliable step match:\n${unmatchedDetails}` : undefined]
+        .filter((value): value is string => !!value?.trim()).join('\n\n') || null;
+      item.errorStack = result.errorStack ?? (mappedSteps?.unmatched.some((step) => step.trace)
+        ? mappedSteps.unmatched.map((step) => step.trace).filter(Boolean).join('\n\n')
+        : null);
       matched.add(item.id);
     }
 
@@ -1291,7 +1584,7 @@ export class TestRunsService {
       ].map((title) => title.trim()).filter((title) => title.length > 0)),
     );
 
-    return { run, execution, idempotencyKey, summary, unmatchedTitles };
+    return { run, execution, idempotencyKey, summary, unmatchedTitles, allureEmbeddedMap };
   }
 
   async findByProject(projectId: number, query?: QueryTestRunDto): Promise<{ data: TestRun[]; meta: { page: number; limit: number; total: number; pages: number } }> {
@@ -1416,7 +1709,7 @@ export class TestRunsService {
     }
 
     const selectedTestCaseIds = [...new Set(dto.testCaseIds)];
-    const testCases = await this.testCaseRepo.findByIds(selectedTestCaseIds);
+    const testCases = await this.testCaseRepo.find({ where: { id: In(selectedTestCaseIds) }, relations: TEST_CASE_SNAPSHOT_RELATIONS });
     const validIds = new Set(testCases.map((tc) => tc.id));
     const invalid = selectedTestCaseIds.filter((id) => !validIds.has(id));
     if (invalid.length) {
@@ -1476,7 +1769,7 @@ export class TestRunsService {
       : null;
 
     if (dto.executionMode === 'automated') {
-      const automationBranch = dto.branch?.trim() || selectedWorkflow?.defaultBranch?.trim() || 'main';
+      const automationBranch = dto.branch?.trim() || selectedWorkflow?.defaultBranch?.trim() || DEFAULT_GITHUB_BRANCH;
       await this.automationConfigRepo.save(this.automationConfigRepo.create({
         testRunId: savedRun.id,
         testSuiteWorkflowId,
@@ -1519,6 +1812,7 @@ export class TestRunsService {
         snapshotRefId: normalizeSourceRefId(tc.refId),
         snapshotTitle: tc.title,
         snapshotSteps: { rawContent: tc.content ?? '' },
+        snapshotBackground: getSnapshotBackground(tc),
         snapshotTags: (tc.tags ?? []).map((tag) => ({ id: tag.id, name: tag.name, color: tag.color })),
         snapshotFolderId: tc.folderId ?? null,
       }),
@@ -1689,7 +1983,7 @@ export class TestRunsService {
 
       const testCases = await em.find(TestCase, {
         where: { id: In(selectedTestCaseIds) },
-        relations: ['folder'],
+        relations: TEST_CASE_SNAPSHOT_RELATIONS,
       });
       const foundIds = new Set(testCases.map((testCase) => testCase.id));
       const missingIds = selectedTestCaseIds.filter((testCaseId) => !foundIds.has(testCaseId));
@@ -1800,7 +2094,7 @@ export class TestRunsService {
 
     if (!testCaseIds.length) return run;
 
-    const testCases = await this.testCaseRepo.find({ where: { id: In(testCaseIds) }, relations: ['tags'] });
+    const testCases = await this.testCaseRepo.find({ where: { id: In(testCaseIds) }, relations: TEST_CASE_SNAPSHOT_RELATIONS });
     let syncedItemCount = 0;
 
     for (const tc of testCases) {
@@ -1809,6 +2103,7 @@ export class TestRunsService {
         snapshotRefId: normalizeSourceRefId(tc.refId),
         snapshotTitle: tc.title,
         snapshotSteps: { rawContent: tc.content ?? '' },
+        snapshotBackground: getSnapshotBackground(tc),
         snapshotTags: (tc.tags ?? []).map((tag) => ({ id: tag.id, name: tag.name, color: tag.color })),
         snapshotFolderId: tc.folderId ?? null,
       };
@@ -1841,6 +2136,7 @@ export class TestRunsService {
         snapshotStepsList: source.snapshotStepsList,
         snapshotTags: source.snapshotTags,
         snapshotFolderId: source.snapshotFolderId,
+        snapshotBackground: source.snapshotBackground ?? null,
         outlineIdx: source.outlineIdx ?? null,
         tcRefId: source.tcRefId ?? null,
       });
@@ -2032,7 +2328,7 @@ export class TestRunsService {
         }),
       );
       const testCases = caseIds.length
-        ? await em.find(TestCase, { where: { id: In(caseIds) }, relations: ['tags'] })
+        ? await em.find(TestCase, { where: { id: In(caseIds) }, relations: TEST_CASE_SNAPSHOT_RELATIONS })
         : [];
 
       const snapshots = testCases.map((tc) =>
@@ -2043,6 +2339,7 @@ export class TestRunsService {
           snapshotRefId: normalizeSourceRefId(tc.refId),
           snapshotTitle: tc.title,
           snapshotSteps: { rawContent: tc.content ?? '' },
+          snapshotBackground: getSnapshotBackground(tc),
           snapshotTags: (tc.tags ?? []).map((tag) => ({ id: tag.id, name: tag.name, color: tag.color })),
           snapshotFolderId: tc.folderId ?? null,
         }),
@@ -2181,7 +2478,7 @@ export class TestRunsService {
       throw new BadRequestException('Workflow GitHub repository is not configured');
     }
 
-    const branch = (execution?.branch ?? config?.branch ?? selectedWorkflow?.defaultBranch ?? 'main').trim();
+    const branch = (execution?.branch ?? config?.branch ?? selectedWorkflow?.defaultBranch ?? DEFAULT_GITHUB_BRANCH).trim();
     const workflowPath = this.normalizeWorkflowPath(execution?.githubWorkflowFile ?? selectedWorkflow?.workflowFile ?? '');
     if (!workflowPath) {
       throw new BadRequestException('Suite workflow file is required before dispatch');
@@ -2354,7 +2651,7 @@ export class TestRunsService {
       (captured?.outlineSelections ?? config?.outlineSelections ?? [])
         .map((selection) => [selection.testCaseId, new Set(selection.rowIndexes)]),
     );
-    const testCases = await this.testCaseRepo.find({ where: { id: In(configuredIds) }, relations: ['tags'] });
+    const testCases = await this.testCaseRepo.find({ where: { id: In(configuredIds) }, relations: TEST_CASE_SNAPSHOT_RELATIONS });
     const testCaseById = new Map(testCases.map((testCase) => [testCase.id, testCase]));
     const configuredSet = new Set(configuredIds);
     const removedItems = run.items.filter((item) => !configuredSet.has(item.testCaseId));
@@ -2377,6 +2674,7 @@ export class TestRunsService {
           snapshotRefId: normalizeSourceRefId(testCase.refId),
           snapshotTitle: testCase.title,
           snapshotSteps: { rawContent: testCase.content ?? '' },
+          snapshotBackground: getSnapshotBackground(testCase),
           snapshotTags: (testCase.tags ?? []).map((tag) => ({ id: tag.id, name: tag.name, color: tag.color })),
           snapshotFolderId: testCase.folderId ?? null,
         };
@@ -2406,6 +2704,7 @@ export class TestRunsService {
           snapshotStepsList: source.snapshotStepsList,
           snapshotTags: source.snapshotTags,
           snapshotFolderId: source.snapshotFolderId,
+          snapshotBackground: source.snapshotBackground ?? null,
           outlineIdx: source.outlineIdx ?? null,
           tcRefId: source.tcRefId ?? null,
         });
@@ -2462,6 +2761,18 @@ export class TestRunsService {
   private buildGithubRunName(run: TestRun, executionIndex: number): string {
     const name = (run.name ?? '').trim().slice(0, 80) || `Test run #${run.id}`;
     return `${name} — Execution #${executionIndex} (Run #${run.id})`;
+  }
+
+  private buildGithubWorkflowUrl(
+    owner: string | null | undefined,
+    repo: string | null | undefined,
+    runId: string,
+  ): string | null {
+    const normalizedOwner = owner?.trim();
+    const normalizedRepo = repo?.trim();
+    const normalizedRunId = runId.trim();
+    if (!normalizedOwner || !normalizedRepo || !normalizedRunId) return null;
+    return `https://github.com/${normalizedOwner}/${normalizedRepo}/actions/runs/${normalizedRunId}`;
   }
 
   /** POSTs the workflow_dispatch. Throws before anything is persisted if GitHub rejects it. */
@@ -2626,54 +2937,75 @@ export class TestRunsService {
     ctx: GithubDispatchContext,
   ): Promise<void> {
     try {
+      const run = await this.runRepo.findOne({ where: { id: runId } });
+      const execution = await this.executionRepo.findOne({ where: { id: executionId, testRunId: runId } });
+      if (!run || !execution) return;
+      // A newer dispatch may already own this execution's slot, or the ingest may
+      // have landed and finished it — either way, do not overwrite.
+      if (execution.githubRunId || execution.status !== 'pending') return;
+
+      const linkedExecutions = await this.executionRepo.find({
+        where: { testRunId: runId, githubRunId: Not(IsNull()) },
+        select: ['id', 'githubRunId'],
+      });
+      const excludeRunIds = new Set(
+        linkedExecutions
+          .filter((linked) => linked.id !== executionId && linked.githubRunId)
+          .map((linked) => linked.githubRunId!),
+      );
+      const matchCriteria = {
+        expectedDisplayTitle: this.buildGithubRunName(run, execution.executionIndex),
+        notBefore: execution.startedAt ?? new Date(0),
+        excludeRunIds,
+      };
+
       let correlated: { id: number; html_url?: string } | null = null;
       for (let attempt = 0; attempt < GITHUB_CORRELATION_ATTEMPTS; attempt++) {
         if (attempt > 0) await this.wait(GITHUB_CORRELATION_DELAY_MS);
-        correlated = await this.findLatestGithubRun(
+        correlated = await this.findMatchingGithubRun(
           ctx.repoOwner,
           ctx.repoName,
           ctx.workflowPath,
           ctx.branch,
           ctx.githubToken,
+          matchCriteria,
         );
-        if (correlated?.id) break;
+        if (correlated) break;
       }
 
-      const execution = await this.executionRepo.findOne({ where: { id: executionId, testRunId: runId } });
-      if (!execution) return;
-      // A newer dispatch may already own this execution's slot, or the ingest may
-      // have landed and finished it — either way, do not overwrite.
-      if (execution.githubRunId || execution.status !== 'pending') return;
+      const freshExecution = await this.executionRepo.findOne({ where: { id: executionId, testRunId: runId } });
+      if (!freshExecution) return;
+      if (freshExecution.githubRunId || freshExecution.status !== 'pending') return;
 
-      if (correlated?.id) {
-        execution.githubRunId = String(correlated.id);
-        execution.githubWorkflowUrl = correlated.html_url ?? null;
+      if (correlated) {
+        freshExecution.githubRunId = String(correlated.id);
+        freshExecution.githubWorkflowUrl = correlated.html_url ?? null;
       }
 
-      if (execution.commit) {
+      if (freshExecution.commit) {
         const check = await this.createOrUpdateGithubCheck(
           {
             owner: ctx.repoOwner,
             repo: ctx.repoName,
             token: ctx.githubToken,
-            headSha: execution.commit,
+            headSha: freshExecution.commit,
           },
           {
             status: 'in_progress',
-            detailsUrl: execution.githubWorkflowUrl ?? undefined,
+            detailsUrl: freshExecution.githubWorkflowUrl ?? undefined,
             outputTitle: `Testsaurus Run #${runId}`,
             outputSummary: 'Run dispatched from Testsaurus. Waiting for ingest results.',
           },
-          execution.githubCheckRunId ?? undefined,
+          freshExecution.githubCheckRunId ?? undefined,
         );
         if (check?.id) {
-          execution.githubCheckRunId = String(check.id);
+          freshExecution.githubCheckRunId = String(check.id);
         }
       }
 
-      await this.executionRepo.save(execution);
-      const run = await this.runRepo.findOne({ where: { id: runId } });
-      if (run) await this.persistCurrentExecutionMirror(run, execution);
+      await this.executionRepo.save(freshExecution);
+      const freshRun = await this.runRepo.findOne({ where: { id: runId } });
+      if (freshRun) await this.persistCurrentExecutionMirror(freshRun, freshExecution);
     } catch (err) {
       // Best-effort: ingest still resolves the execution by githubRunId sent from
       // the workflow, or falls back to the current build.
@@ -2863,8 +3195,14 @@ export class TestRunsService {
     const failCount = (summary.byExecutionStatus.failed ?? 0) + (summary.byExecutionStatus.error ?? 0);
     const now = new Date();
     execution.status = failCount > 0 ? 'failed' : 'completed';
-    execution.githubRunId = dto.githubRunId ?? execution.githubRunId;
-    execution.githubWorkflowUrl = dto.githubWorkflowUrl ?? execution.githubWorkflowUrl;
+    if (dto.githubRunId) {
+      execution.githubRunId = dto.githubRunId;
+      execution.githubWorkflowUrl = dto.githubWorkflowUrl
+        ?? this.buildGithubWorkflowUrl(execution.githubRepoOwner, execution.githubRepoName, dto.githubRunId)
+        ?? execution.githubWorkflowUrl;
+    } else {
+      execution.githubWorkflowUrl = dto.githubWorkflowUrl ?? execution.githubWorkflowUrl;
+    }
     execution.branch = dto.branch ?? execution.branch;
     execution.commit = dto.commitSha ?? execution.commit;
     execution.startedAt = execution.startedAt ?? now;
@@ -2981,7 +3319,7 @@ export class TestRunsService {
         if (!dto.stepStatuses.every(isStepStatusRecord)) {
           throw new BadRequestException('stepStatuses must be an array of step status records');
         }
-        item.stepStatuses = JSON.stringify(dto.stepStatuses);
+        item.stepStatuses = dto.stepStatuses as StepStatus[];
       } else if (typeof dto.stepStatuses === 'string') {
         let parsed: unknown;
         try {
@@ -2992,7 +3330,7 @@ export class TestRunsService {
         if (!Array.isArray(parsed) || !parsed.every(isStepStatusRecord)) {
           throw new BadRequestException('stepStatuses must be a JSON array of step status records');
         }
-        item.stepStatuses = dto.stepStatuses;
+        item.stepStatuses = parsed as StepStatus[];
       }
     }
 
@@ -3243,12 +3581,17 @@ export class TestRunsService {
     return `.github/workflows/${value}`;
   }
 
-  private async findLatestGithubRun(
+  private async findMatchingGithubRun(
     owner: string,
     repo: string,
     workflowPath: string,
     branch: string,
     token: string,
+    criteria: {
+      expectedDisplayTitle: string;
+      notBefore: Date;
+      excludeRunIds: ReadonlySet<string>;
+    },
   ): Promise<{ id: number; html_url?: string } | null> {
     const res = await fetch(
       `https://api.github.com/repos/${owner}/${repo}/actions/workflows/${encodeURIComponent(workflowPath)}/runs?event=workflow_dispatch&branch=${encodeURIComponent(branch)}&per_page=5`,
@@ -3257,9 +3600,25 @@ export class TestRunsService {
     if (!res.ok) {
       return null;
     }
-    const data = (await res.json()) as { workflow_runs?: Array<{ id: number; html_url?: string }> };
-    const first = data.workflow_runs?.[0];
-    return first ? { id: first.id, html_url: first.html_url } : null;
+    const data = (await res.json()) as {
+      workflow_runs?: Array<{
+        id: number;
+        html_url?: string;
+        display_title?: string;
+        name?: string;
+        created_at?: string;
+      }>;
+    };
+    const notBeforeMs = criteria.notBefore.getTime();
+    for (const workflowRun of data.workflow_runs ?? []) {
+      const displayTitle = workflowRun.display_title ?? workflowRun.name ?? '';
+      if (displayTitle !== criteria.expectedDisplayTitle) continue;
+      if (criteria.excludeRunIds.has(String(workflowRun.id))) continue;
+      const createdAtMs = workflowRun.created_at ? new Date(workflowRun.created_at).getTime() : Number.NaN;
+      if (!Number.isFinite(createdAtMs) || createdAtMs < notBeforeMs) continue;
+      return { id: workflowRun.id, html_url: workflowRun.html_url };
+    }
+    return null;
   }
 
   async uploadArtifact(
@@ -3377,7 +3736,7 @@ export class TestRunsService {
     }
     
     // Check if test cases exist and belong to the same project
-    const testCases = await this.testCaseRepo.find({ where: { id: In(testCaseIds) }, relations: ['tags'] });
+    const testCases = await this.testCaseRepo.find({ where: { id: In(testCaseIds) }, relations: TEST_CASE_SNAPSHOT_RELATIONS });
     const validIds = new Set(testCases.map((tc) => tc.id));
     const invalid = testCaseIds.filter((id) => !validIds.has(id));
     if (invalid.length) {
@@ -3405,6 +3764,7 @@ export class TestRunsService {
       snapshotRefId: normalizeSourceRefId(tc.refId),
       snapshotTitle: tc.title,
       snapshotSteps: { rawContent: tc.content ?? '' },
+      snapshotBackground: getSnapshotBackground(tc),
       snapshotTags: (tc.tags ?? []).map((tag) => ({ id: tag.id, name: tag.name, color: tag.color })),
       snapshotFolderId: tc.folderId ?? null,
     })));

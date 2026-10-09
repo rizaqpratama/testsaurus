@@ -24,6 +24,11 @@ export class JobAssignmentDto {
 }
 
 export class ExecutionLayoutJobDto {
+  @IsOptional()
+  @IsString()
+  @IsNotEmpty()
+  id?: string;
+
   @IsString()
   @IsNotEmpty()
   name: string;
@@ -31,6 +36,11 @@ export class ExecutionLayoutJobDto {
   @IsString()
   @IsNotEmpty()
   phase: string;
+
+  @IsOptional()
+  @IsString()
+  @IsNotEmpty()
+  phaseId?: string;
 
   @IsArray()
   @ValidateNested({ each: true })
@@ -41,6 +51,16 @@ export class ExecutionLayoutJobDto {
   @ValidateNested({ each: true })
   @Type(() => JobAssignmentDto)
   assignments: JobAssignmentDto[];
+}
+
+export class ExecutionLayoutPhaseDto {
+  @IsString()
+  @IsNotEmpty()
+  id: string;
+
+  @IsString()
+  @IsNotEmpty()
+  name: string;
 }
 
 export class JobPlanEnvEntryDto {
@@ -61,6 +81,12 @@ export class ExecutionLayoutDto {
   @ValidateNested({ each: true })
   @Type(() => JobPlanEnvEntryDto)
   planEnv: JobPlanEnvEntryDto[];
+
+  @IsOptional()
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => ExecutionLayoutPhaseDto)
+  phases?: ExecutionLayoutPhaseDto[];
 
   @IsArray()
   @ArrayMinSize(1)

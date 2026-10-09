@@ -98,6 +98,9 @@ import { RemoveBambooIntegration1761000000000 } from './migrations/1761000000000
 import { AddTestRunAutomationConfigurations1761000000001 } from './migrations/1761000000001-AddTestRunAutomationConfigurations';
 import { AddTestRunNotificationConfigs1761300000000 } from './migrations/1761300000000-AddTestRunNotificationConfigs';
 import { AddRunScopedExecutionLayout1761500000000 } from './migrations/1761500000000-AddRunScopedExecutionLayout';
+import { AddStepIdentityToTestRunArtifacts1791417600000 } from './migrations/1791417600000-AddStepIdentityToTestRunArtifacts';
+import { AddSnapshotBackgroundToTestRuns1791504000000 } from './migrations/1791504000000-AddSnapshotBackgroundToTestRuns';
+import { NormalizeTestRunStepStatuses1791600000000 } from './migrations/1791600000000-NormalizeTestRunStepStatuses';
 
 export interface DatabaseConnectionConfig {
   host: string;
@@ -205,6 +208,9 @@ export const DATABASE_MIGRATIONS = [
   AddAutomationConfigOutlineSelections1761200000002,
   AddTestRunNotificationConfigs1761300000000,
   AddRunScopedExecutionLayout1761500000000,
+  AddStepIdentityToTestRunArtifacts1791417600000,
+  AddSnapshotBackgroundToTestRuns1791504000000,
+  NormalizeTestRunStepStatuses1791600000000,
 ];
 
 export function createDatabaseOptions(

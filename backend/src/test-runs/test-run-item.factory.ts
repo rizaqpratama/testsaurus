@@ -32,6 +32,7 @@ export function buildTestRunItemBlueprint(
     testRunSnapshotId: snapshot.id,
     snapshotTags: snapshot.snapshotTags,
     snapshotFolderId: snapshot.snapshotFolderId,
+    snapshotBackground: snapshot.snapshotBackground ?? null,
     executionStatus: 'not_executed',
     assignedTo: null,
     notes: null,

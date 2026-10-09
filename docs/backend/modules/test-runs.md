@@ -84,10 +84,11 @@ class TestRunItem {
   testCase: TestCase
   snapshotTitle: string | null     // resolved child title for outline rows
   snapshotSteps: unknown           // resolved child Gherkin for outline rows
+  snapshotBackground: string | null // frozen background; also stored on TestRunSnapshot
   executionStatus: 'not_executed' | 'passed' | 'failed' | 'skipped' | 'error' | 'other'
   assignedTo: string | null   // free-text name/email of assignee
   notes: string | null
-  stepStatuses: StepStatus[] | null   // JSON column
+  stepStatuses: StepStatus[] | null   // canonical JSONB array; legacy encoded strings remain readable
   jiraTicketId: string | null
   jiraCommentId: string | null
   jiraPostedAt: Date | null
@@ -97,7 +98,13 @@ class TestRunItem {
 // stepStatuses JSON shape
 interface StepStatus {
   index: number;        // merged step index (background steps first, then scenario steps)
-  status: 'not_executed' | 'passed' | 'failed' | 'skipped' | 'error' | 'other';
+  status: 'not_executed' | 'passed' | 'failed' | 'skipped' | 'error';
+  stepKey?: string;              // normalized name + occurrence
+  stepName?: string;
+  stepIdentityCount?: number;    // reported count for this normalized name
+  message?: string;
+  trace?: string;
+  allureStatus?: string;
 }
 
 @Entity('test_run_artifacts')
@@ -109,6 +116,8 @@ class TestRunArtifact {
   mimeType: string
   size: number            // bytes
   stepIndex: number | null  // null = run-level, number = attached to specific step
+  stepKey: string | null    // stable reported step identity
+  stepIdentityCount: number | null // reported count for duplicate-name matching
 }
 ```
 
@@ -297,6 +306,27 @@ Artifacts are stored in S3 with a UUID-based key (set by the controller, prefixe
 Step indices are **merged** — background steps come first, then scenario steps. For Scenario Outline
 test cases, each Examples row is a separate child `TestRunItem` with its own `stepStatuses`. The
 frontend `TestRunDetail` component renders parent and child items accordingly.
+
+New writes persist JSONB arrays. The shared reader also accepts historical JSON-encoded strings;
+malformed or non-array values produce no reported step outcomes. The normalization migration
+converts encoded arrays, preserves undecodable and non-array values, and emits PostgreSQL warnings
+with the affected item IDs. It preserves array entries and failure details without repairing them.
+Its downgrade converts all arrays to encoded strings for the older frontend's reader, including
+arrays written after the migration. This preserves content rather than each row's original shape.
+
+`snapshotBackground` is nullable on both `test_run_snapshots` and `test_run_items`. Historical
+backgrounds are not backfilled from current test cases because those may have changed since the
+execution. When no frozen evidence exists, background outcomes remain unreported.
+
+Migration integration checks use a dedicated connection with a restricted `pg_temp` search path
+and transaction-scoped temporary tables. They do not run application startup migrations. Run them
+against a local PostgreSQL server with:
+
+```bash
+MIGRATION_TEST_DATABASE_URL='<local PostgreSQL URL>' npm run test:backend -- src/database/migrations/test-run-migrations.postgres.spec.ts
+```
+
+Without this explicit URL, the PostgreSQL integration suite is skipped.
 
 ---
 

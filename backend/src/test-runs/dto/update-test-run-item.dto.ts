@@ -1,6 +1,7 @@
 import { IsString, IsOptional, IsIn } from 'class-validator';
 import { Transform } from 'class-transformer';
 import { ApiPropertyOptional } from '@nestjs/swagger';
+import type { StepStatus } from '@testsaurus/shared';
 
 export class UpdateTestRunItemDto {
   @ApiPropertyOptional({
@@ -43,5 +44,5 @@ export class UpdateTestRunItemDto {
     return undefined;
   })
   @IsOptional()
-  stepStatuses?: string | Array<{ index: number; status: string }>;
+  stepStatuses?: string | StepStatus[];
 }

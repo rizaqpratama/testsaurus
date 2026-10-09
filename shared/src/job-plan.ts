@@ -471,15 +471,27 @@ export interface JobAssignment {
 }
 
 export interface ExecutionLayoutJob {
+  /** Stable identity used by the editor while jobs move between phases. */
+  id?: string;
   name: string;
+  /** Stable phase reference for layouts created with the phase editor. */
+  phaseId?: string;
+  /** Legacy phase label retained for old saved layouts and YAML imports. */
   phase: string;
   env: JobPlanEnvEntry[];
   assignments: JobAssignment[];
 }
 
+export interface ExecutionLayoutPhase {
+  id: string;
+  name: string;
+}
+
 export interface ExecutionLayout {
   planKey: string;
   planEnv: JobPlanEnvEntry[];
+  /** Ordered phase list. Missing on legacy saved layouts. */
+  phases?: ExecutionLayoutPhase[];
   jobs: ExecutionLayoutJob[];
 }
 
@@ -492,6 +504,10 @@ export interface LayoutValidationIssue {
   kind:
     | 'invalid-plan-key'
     | 'no-jobs'
+    | 'no-phases'
+    | 'empty-phase'
+    | 'empty-job'
+    | 'invalid-phase'
     | 'duplicate-job-name'
     | 'invalid-assignment'
     | 'duplicate-assignment'
@@ -522,13 +538,60 @@ export function normalizeJobPhase(phase?: string): string {
   return value || DEFAULT_JOB_PHASE;
 }
 
-export function orderedPhasesFromJobs(jobs: JobPlanJob[]): string[] {
+export function orderedPhasesFromJobs(jobs: JobPlanJob[], preserveInputOrder = false): string[] {
   const present = new Set(jobs.map((job) => normalizeJobPhase(job.phase)));
+  if (preserveInputOrder) return [...present];
   const known = JOB_PLAN_PHASES.filter((phase) => present.has(phase));
   const extra = [...present].filter(
     (phase) => !JOB_PLAN_PHASES.includes(phase as (typeof JOB_PLAN_PHASES)[number]),
   );
   return [...known, ...extra];
+}
+
+function legacyPhaseId(name: string): string {
+  return `legacy:${encodeURIComponent(name)}`;
+}
+
+/** Normalize older layouts that stored phase labels directly on jobs. */
+export function normalizeExecutionLayout(layout: ExecutionLayout): ExecutionLayout {
+  const legacyNames = orderedPhasesFromJobs(layout.jobs);
+  const phases = layout.phases?.length
+    ? layout.phases.map((phase) => ({ id: phase.id, name: phase.name.trim() }))
+    : legacyNames.map((name) => ({ id: legacyPhaseId(name), name }));
+  const phasesById = new Map(phases.map((phase) => [phase.id, phase]));
+  const phasesByName = new Map(phases.map((phase) => [phase.name, phase]));
+  const nextPhases = [...phases];
+  const jobs = layout.jobs.map((job, index) => {
+    const phase = (job.phaseId && phasesById.get(job.phaseId))
+      ?? phasesByName.get(normalizeJobPhase(job.phase));
+    const id = job.id?.trim() || `legacy-job:${index}:${encodeURIComponent(job.name.trim())}`;
+    if (phase) return { ...job, id, phase: phase.name, phaseId: phase.id };
+
+    const name = normalizeJobPhase(job.phase);
+    const added = { id: legacyPhaseId(name), name };
+    nextPhases.push(added);
+    phasesById.set(added.id, added);
+    phasesByName.set(added.name, added);
+    return { ...job, id, phase: name, phaseId: added.id };
+  });
+  return { ...layout, phases: nextPhases, jobs };
+}
+
+export function executionLayoutPhaseName(layout: ExecutionLayout, job: ExecutionLayoutJob): string {
+  return layout.phases?.find((phase) => phase.id === job.phaseId)?.name ?? normalizeJobPhase(job.phase);
+}
+
+function orderedExecutionLayoutJobs(layout: ExecutionLayout): ExecutionLayoutJob[] {
+  const normalized = normalizeExecutionLayout(layout);
+  const phaseIndex = new Map((normalized.phases ?? []).map((phase, index) => [phase.id, index]));
+  return normalized.jobs
+    .map((job, originalIndex) => ({ job, originalIndex }))
+    .sort((left, right) =>
+      (phaseIndex.get(left.job.phaseId ?? '') ?? Number.MAX_SAFE_INTEGER)
+        - (phaseIndex.get(right.job.phaseId ?? '') ?? Number.MAX_SAFE_INTEGER)
+      || left.originalIndex - right.originalIndex,
+    )
+    .map(({ job }) => job);
 }
 
 export function resolveJobPlanBranch(
@@ -626,7 +689,7 @@ export function buildExecutionPlanSummary(input: {
     jobsByPhase.set(phase, bucket);
   }
 
-  const phases = orderedPhasesFromJobs(branch.jobs)
+  const phases = orderedPhasesFromJobs(branch.jobs, isTestsaurusPhasedPlan(input.document.env))
     .map((phase) => ({
       phase,
       jobs: jobsByPhase.get(phase) ?? [],
@@ -853,8 +916,10 @@ export function buildDefaultExecutionLayout(
   return {
     planKey,
     planEnv,
+    phases: [{ id: 'phase-1', name: 'P2' }],
     jobs: [{
       name: 'Job 1',
+      phaseId: 'phase-1',
       phase: 'P2',
       env: applyAutomationModeToJobEnv([], mode),
       assignments: [],
@@ -867,6 +932,9 @@ export function finalizeExecutionLayoutForSave(
   projectId: string,
   mode: JobPlanAutomationMode,
 ): ExecutionLayout {
+  const normalized = normalizeExecutionLayout(layout);
+  const phases = normalized.phases ?? [];
+  const phaseNameById = new Map(phases.map((phase) => [phase.id, phase.name]));
   const planEnv = applyAutomationModeToPlanEnv(layout.planEnv, mode, { projectId });
   const hasMarker = planEnv.some((entry) => entry.key === JOB_PLAN_TESTSAURUS_PLAN_KEY);
   const nextPlanEnv = hasMarker
@@ -875,10 +943,11 @@ export function finalizeExecutionLayoutForSave(
   return {
     planKey: layout.planKey.trim(),
     planEnv: nextPlanEnv,
-    jobs: layout.jobs.map((job) => ({
+    phases: phases.map((phase) => ({ ...phase })),
+    jobs: orderedExecutionLayoutJobs(normalized).map((job) => ({
       ...job,
       name: job.name.trim(),
-      phase: normalizeJobPhase(job.phase),
+      phase: phaseNameById.get(job.phaseId ?? '') ?? normalizeJobPhase(job.phase),
       env: finalizeJobEnvForSave(job.env, mode),
       assignments: job.assignments.map((assignment) => ({
         testCaseId: assignment.testCaseId,
@@ -893,6 +962,7 @@ export function executionLayoutToJobPlanDocument(
   projectId: string,
   branch: string,
 ): JobPlanDocument {
+  const normalized = normalizeExecutionLayout(layout);
   const mode = readPlanAutomationMode(layout.planEnv);
   return {
     dialect: 'python',
@@ -902,9 +972,9 @@ export function executionLayoutToJobPlanDocument(
     branches: [{
       branchName: branch.trim() || 'master',
       automationMode: mode,
-      jobs: layout.jobs.map((job) => ({
+      jobs: orderedExecutionLayoutJobs(normalized).map((job) => ({
         name: job.name.trim(),
-        phase: normalizeJobPhase(job.phase),
+        phase: executionLayoutPhaseName(normalized, job),
         env: job.env
           .filter((entry) => entry.key !== JOB_PLAN_AUTOMATION_MODE_KEY
             && entry.key !== JOB_PLAN_LEGACY_TAGS_KEY)
@@ -995,8 +1065,31 @@ export function validateExecutionLayoutAgainstSelection(input: {
     issues.push({ kind: 'no-jobs', message: 'At least one job is required.' });
   }
 
+  const normalized = normalizeExecutionLayout(layout);
+  const phases = normalized.phases ?? [];
+  if (!phases.length) {
+    issues.push({ kind: 'no-phases', message: 'At least one phase is required.' });
+  }
+  const phaseIds = new Set<string>();
+  const phaseNames = new Set<string>();
+  for (const phase of phases) {
+    const name = phase.name.trim();
+    if (!phase.id.trim() || !name) {
+      issues.push({ kind: 'invalid-phase', message: 'Every phase must have an id and a name.' });
+      continue;
+    }
+    if (phaseIds.has(phase.id) || phaseNames.has(name.toLowerCase())) {
+      issues.push({ kind: 'invalid-phase', message: `Phase name "${name}" is duplicated.` });
+    }
+    phaseIds.add(phase.id);
+    phaseNames.add(name.toLowerCase());
+    if (!normalized.jobs.some((job) => job.phaseId === phase.id)) {
+      issues.push({ kind: 'empty-phase', message: `Phase "${name}" has no jobs.` });
+    }
+  }
+
   const jobNames = new Set<string>();
-  for (const job of layout.jobs) {
+  for (const job of normalized.jobs) {
     const name = job.name.trim();
     if (!name) {
       issues.push({ kind: 'duplicate-job-name', message: 'Every job must have a name.', jobName: job.name });
@@ -1006,6 +1099,13 @@ export function validateExecutionLayoutAgainstSelection(input: {
       issues.push({ kind: 'duplicate-job-name', message: `Job name "${name}" is duplicated.`, jobName: name });
     }
     jobNames.add(name);
+
+    if (!job.phaseId || !phaseIds.has(job.phaseId)) {
+      issues.push({ kind: 'invalid-phase', message: `Job "${name}" must belong to a configured phase.`, jobName: name });
+    }
+    if (!job.assignments.length) {
+      issues.push({ kind: 'empty-job', message: `Job "${name}" has no scenario assignments.`, jobName: name });
+    }
 
     const mode = readPlanAutomationMode(layout.planEnv);
     for (const requiredKey of JOB_PLAN_REQUIRED_JOB_ENV_KEYS) {
@@ -1025,7 +1125,7 @@ export function validateExecutionLayoutAgainstSelection(input: {
   const slots = buildLayoutSelectionSlots(testCaseIds, outlineSelections, outlineRowCountByCase);
   const covered = new Map<string, string>();
 
-  for (const job of layout.jobs) {
+  for (const job of normalized.jobs) {
     const jobName = job.name.trim();
     for (const assignment of job.assignments) {
       if (!selectedIds.has(assignment.testCaseId)) {
@@ -1407,10 +1507,11 @@ export function buildExecutionPlanSummaryFromLayout(input: {
   const planKey = input.layout.planKey.trim();
   if (!planKey) return null;
 
-  const mode = readPlanAutomationMode(input.layout.planEnv);
+  const layout = normalizeExecutionLayout(input.layout);
+  const mode = readPlanAutomationMode(layout.planEnv);
   const jobsByPhase = new Map<string, ExecutionPlanJob[]>();
-  for (const job of input.layout.jobs) {
-    const phase = normalizeJobPhase(job.phase);
+  for (const job of orderedExecutionLayoutJobs(layout)) {
+    const phase = executionLayoutPhaseName(layout, job);
     const name = job.name.trim();
     const compiledRefs = input.compiledRefsByJobName?.[name];
     const executionJob: ExecutionPlanJob = {
@@ -1425,14 +1526,10 @@ export function buildExecutionPlanSummaryFromLayout(input: {
     jobsByPhase.set(phase, bucket);
   }
 
-  const layoutJobs = input.layout.jobs.map((job) => ({
-    name: job.name,
-    phase: job.phase,
-  } as JobPlanJob));
-  const phases = orderedPhasesFromJobs(layoutJobs)
+  const phases = (layout.phases ?? [])
     .map((phase) => ({
-      phase,
-      jobs: jobsByPhase.get(phase) ?? [],
+      phase: phase.name,
+      jobs: jobsByPhase.get(phase.name) ?? [],
     }))
     .filter((entry) => entry.jobs.length > 0);
 

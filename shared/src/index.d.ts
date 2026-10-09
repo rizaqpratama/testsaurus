@@ -1,3 +1,4 @@
+import type { ExecutionLayout, ExecutionPlanSummary } from './job-plan';
 export interface Project {
     id: number;
     name: string;
@@ -9,6 +10,8 @@ export interface Project {
     createdAt: string | Date;
     updatedAt: string | Date;
 }
+export type { ExecutionPlanJob, ExecutionPlanPhase, ExecutionPlanSummary, ExecutionLayout, ExecutionLayoutJob, ExecutionLayoutPhase, JobAssignment, LayoutAssignmentSummary, LayoutSelectionSlot, GroupedLayoutValidationIssue, LayoutValidationIssue, PlanJobRoute, PlanRoutingIndex, JobPlanAutomationMode, JobPlanBranch, JobPlanDialect, JobPlanDocument, JobPlanEnvEntry, JobPlanJob, PlanDispatchExecutableRef, PlanDispatchOutlineSource, RoutingGroupIssue, } from './job-plan';
+export { JOB_PLAN_AUTOMATION_MODE_KEY, JOB_PLAN_AUTOMATION_MODES, readPlanAutomationMode, isJobPlanAutomationMode, JOB_PLAN_JOB_ENV_SUGGESTIONS, JOB_PLAN_KEY_PATTERN, JOB_PLAN_LEGACY_TAGS_KEY, JOB_PLAN_MOBILE_FARM_JOB_ENV_KEYS, JOB_PLAN_PHASES, JOB_PLAN_PLAN_ENV_SUGGESTIONS, JOB_PLAN_REQUIRED_JOB_ENV_KEYS, JOB_PLAN_TESTSAURUS_PLAN_KEY, JOB_PLAN_TESTSAURUS_REFS_KEY, analyzeRoutingGroups, applyAutomationModeToDocument, applyAutomationModeToJobEnv, applyAutomationModeToPlanEnv, applyCompiledRefsToDocument, buildExecutionPlanSummary, buildExecutionPlanSummaryFromLayout, buildDefaultExecutionLayout, assignLayoutSlotsToJob, buildLayoutSelectionSlots, compileLayoutRefsForJob, findLayoutSlotJobIndex, formatLayoutSlotLabel, groupLayoutValidationIssues, removeLayoutSlotsFromJob, summarizeLayoutAssignments, executionLayoutToJobPlanDocument, finalizeExecutionLayoutForSave, normalizeExecutionLayout, executionLayoutPhaseName, validateExecutionLayoutAgainstSelection, countLayoutAssignmentSlots, buildPlanEnvForMode, buildPlanRoutingIndex, caseMatchesRoutingGroups, caseTagIds, compileJobPlanRefsForJob, countCompiledRefTokens, countPlanRoutingCoverage, finalizeJobEnvForSave, flattenRoutingGroupTagIds, formatEffectiveRoutingSummary, formatRoutingGroupLabels, jobHasRoutingGroups, jobPlanAcceptsBranch, normalizeJobRoutingGroups, planEnvSuggestionsForMode, planRoutesForCase, resolveExecutionPlanRoutingGroups, selectPrimaryJobPlanBranch, simplifyRoutingGroups, summarizePlanRoutingSelection, tagsIntersect, normalizeJobPhase, orderedPhasesFromJobs, readJobEnvValue, resolveJobPlanBranch, sanitizeJobPlanDocument, } from './job-plan';
 export interface TestSuite {
     id: number;
     name: string;
@@ -48,6 +51,16 @@ export interface BranchSummary {
     commitSha: string;
     protected: boolean;
 }
+/** Fallback Git ref when a workflow or run has no branch configured (NV repos use master). */
+export declare const DEFAULT_GITHUB_BRANCH = "master";
+export interface TestDataProfileSummary {
+    /** Value for NV_QA_TEST_DATA (relative to tests/data, without .yml). */
+    name: string;
+    /** Full repo path, e.g. tests/data/demo.yml */
+    path: string;
+}
+export declare function sortTestDataProfileNames(names: readonly string[]): string[];
+export declare function buildTestDataProfileNameOptions(profiles: readonly TestDataProfileSummary[], currentValue: string): string[];
 export interface Folder {
     id: number;
     name: string;
@@ -75,7 +88,7 @@ export interface MetadataItem {
 }
 export declare const TEST_CASE_STATUSES: readonly ["draft", "active", "deprecated"];
 export declare const TEST_CASE_PRIORITIES: readonly ["low", "medium", "high", "critical"];
-export declare const TEST_CASE_AUTOMATION_COVERAGES: readonly ["manual", "auto", "modified", "skipped", "other"];
+export declare const TEST_CASE_AUTOMATION_COVERAGES: readonly ["manual", "auto", "modified", "stale", "skipped", "other"];
 export type TestCaseStatus = (typeof TEST_CASE_STATUSES)[number];
 export type TestCasePriority = (typeof TEST_CASE_PRIORITIES)[number];
 export type TestCaseAutomationCoverage = (typeof TEST_CASE_AUTOMATION_COVERAGES)[number];
@@ -130,7 +143,11 @@ export declare const TEST_RUN_STATUSES: readonly ["not_started", "in_progress", 
 export type TestRunStatus = (typeof TEST_RUN_STATUSES)[number];
 export type TestRunExecutionMode = 'manual' | 'automated';
 export type ExecutionStatus = 'not_executed' | 'in_progress' | 'completed' | 'passed' | 'failed' | 'skipped' | 'error' | 'other';
-export type StepExecutionStatus = 'not_executed' | 'passed' | 'failed' | 'skipped';
+export type StepExecutionStatus = 'not_executed' | 'passed' | 'failed' | 'skipped' | 'error';
+/** Canonical name normalization used to associate reported evidence with a step. */
+export declare function normalizeStepEvidenceName(name: string): string;
+/** Stable occurrence key shared by ZIP ingestion and the execution UI. */
+export declare function buildStepEvidenceKey(name: string, occurrence: number): string;
 export interface SnapshotStep {
     index: number;
     text: string;
@@ -144,7 +161,15 @@ export interface SnapshotStep {
 export interface StepStatus {
     index: number;
     status: StepExecutionStatus;
+    stepKey?: string;
+    stepName?: string;
+    message?: string;
+    trace?: string;
+    allureStatus?: string;
+    stepIdentityCount?: number;
 }
+/** Read canonical JSONB arrays and legacy rows containing a JSON-encoded array. */
+export declare function parseStepStatuses(value: unknown): StepStatus[];
 export interface TestRunArtifact {
     id: number;
     testRunItemId: number;
@@ -153,9 +178,11 @@ export interface TestRunArtifact {
     mimeType: string;
     size: number;
     stepIndex: number | null;
+    stepKey?: string | null;
+    stepIdentityCount?: number | null;
     createdAt: string | Date;
 }
-export type TestRunExecutionTrigger = 'manual' | 'github' | 'legacy';
+export type TestRunExecutionTrigger = 'manual' | 'github' | 'legacy' | 'scheduled';
 export interface TestRunExecutionSummary {
     total: number;
     executed: number;
@@ -169,10 +196,19 @@ export interface TestRunExecution {
     trigger: TestRunExecutionTrigger;
     branch: string | null;
     commit: string | null;
+    configurationVersion: number | null;
+    testSuiteWorkflowId: number | null;
+    workflowName: string | null;
+    githubRepoOwner: string | null;
+    githubRepoName: string | null;
+    githubWorkflowFile: string | null;
     githubRunId: string | null;
     githubWorkflowUrl: string | null;
     githubCheckRunId: string | null;
     githubActorUserId: number | null;
+    jobPlanKey: string | null;
+    jobPlanYaml: string | null;
+    executionPlan?: ExecutionPlanSummary | null;
     createdByUserId: number | null;
     callbackReceivedAt: string | Date | null;
     startedAt: string | Date | null;
@@ -182,24 +218,61 @@ export interface TestRunExecution {
     createdAt: string | Date;
     updatedAt: string | Date;
 }
+export interface TestRunAutomationConfiguration {
+    testRunId: number;
+    version: number;
+    name: string;
+    description: string | null;
+    testSuiteId: number;
+    testSuiteName: string;
+    testSuiteWorkflowId: number | null;
+    workflow: TestSuiteWorkflow | null;
+    availableWorkflows: TestSuiteWorkflow[];
+    executionLayout: ExecutionLayout | null;
+    branch: string;
+    commit: string | null;
+    testCaseIds: number[];
+    outlineSelections: TestCaseSelection[];
+    testCaseCount: number;
+    executableScenarioCount: number;
+    updatedAt: string | Date;
+}
+export interface TestCaseSelection {
+    testCaseId: number;
+    rowIndexes: number[];
+}
+export interface UpdateTestRunAutomationConfigurationPayload {
+    expectedVersion: number;
+    name: string;
+    description: string | null;
+    testSuiteWorkflowId: number;
+    executionLayout?: ExecutionLayout | null;
+    branch: string;
+    commit: string | null;
+    testCaseIds: number[];
+    outlineSelections?: TestCaseSelection[];
+}
 export interface TestRunItem {
     id: number;
     testRunId: number;
     testRunExecutionId?: number;
-    testCaseId: number;
     parentOutlineId: number | null;
     outlineIdx: number | null;
     tcRefId: string | null;
+    testCaseId: number;
     testRunSnapshotId?: number | null;
     snapshotTitle?: string | null;
     snapshotSteps?: unknown;
     snapshotStepsList?: SnapshotStep[] | null;
+    snapshotBackground?: string | null;
     snapshotTags?: unknown;
     snapshotFolderId?: number | null;
     executionStatus: ExecutionStatus;
     assignedTo: string | null;
     notes: string | null;
-    stepStatuses: string | null;
+    stepStatuses: StepStatus[] | null;
+    errorLog?: string | null;
+    errorStack?: string | null;
     jiraTicketId: string | null;
     jiraCommentId: string | null;
     jiraPostedAt: string | null;
@@ -294,6 +367,7 @@ export interface ProjectStats {
         autoCount: number;
         manualCount: number;
         modifiedCount: number;
+        staleCount: number;
         skippedCount: number;
         otherCount: number;
         coveragePercent: number;
@@ -670,4 +744,6 @@ export interface CucumberMigrationState {
 export declare const TEST_RUN_ATTACHMENT_EXTENSIONS: readonly [".csv", ".gif", ".jpeg", ".jpg", ".json", ".log", ".pdf", ".png", ".txt", ".webp", ".xml", ".zip"];
 /** Per-file cap for a manually attached artifact. */
 export declare const MAX_TEST_RUN_ATTACHMENT_BYTES: number;
-export {};
+export * from './automation-health-check';
+export * from './github-test-run-dispatch';
+export * from './test-run-notifications';

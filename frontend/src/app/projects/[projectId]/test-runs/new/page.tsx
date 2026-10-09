@@ -2,9 +2,8 @@
 
 import { useEffect, useState } from 'react';
 import { useParams } from 'next/navigation';
-import type { Folder, TestCase, TestSuite } from '@/types';
+import type { Folder, TestSuite } from '@/types';
 import { foldersApi } from '@/lib/api/folders';
-import { listAllByProject } from '@/lib/api/test-cases';
 import { testSuitesApi } from '@/lib/api/test-suites';
 import Spinner from '@/components/ui/Spinner';
 import Button from '@/components/ui/Button';
@@ -18,22 +17,17 @@ export default function NewTestRunPage() {
   const pid = Number(projectId);
 
   const [folders, setFolders] = useState<Folder[]>([]);
-  const [testCases, setTestCases] = useState<TestCase[]>([]);
+  const [folderCounts, setFolderCounts] = useState<Record<number, number>>({});
   const [testSuites, setTestSuites] = useState<TestSuite[]>([]);
   const [loading, setLoading] = useState(true);
-  const [testCaseLoadStatus, setTestCaseLoadStatus] = useState({
-    loaded: 0,
-    total: 0,
-    complete: true,
-  });
   const [executionMode, setExecutionMode] = useState<TestRunExecutionMode | null>(null);
 
   useEffect(() => {
     Promise.all([
       foldersApi.getTree(pid),
-      listAllByProject(pid, { isEmbedded: false }),
+      foldersApi.getTestCaseCounts(pid),
       testSuitesApi.list(pid),
-    ]).then(([foldersRes, tcRes, suitesRes]) => {
+    ]).then(([foldersRes, countsRes, suitesRes]) => {
       // Flatten the folder tree into a flat list for the selector
       const flat: Folder[] = [];
       const flatten = (nodes: Folder[]) => {
@@ -44,18 +38,12 @@ export default function NewTestRunPage() {
       };
       flatten(foldersRes.data);
       setFolders(flat);
-      setTestCases(tcRes.data);
-      setTestCaseLoadStatus({
-        loaded: tcRes.data.length,
-        total: tcRes.total,
-        complete: tcRes.complete,
-      });
+      setFolderCounts(countsRes.data);
       setTestSuites(suitesRes.data);
     }).catch(() => {
       setFolders([]);
-      setTestCases([]);
+      setFolderCounts({});
       setTestSuites([]);
-      setTestCaseLoadStatus({ loaded: 0, total: 0, complete: false });
     }).finally(() => setLoading(false));
   }, [pid]);
 
@@ -90,10 +78,9 @@ export default function NewTestRunPage() {
         <TestRunForm
           projectId={pid}
           folders={folders}
-          testCases={testCases}
+          folderCounts={folderCounts}
           testSuites={testSuites}
           executionMode={executionMode}
-          testCaseLoadStatus={testCaseLoadStatus}
         />
       ) : (
         <TestRunTypePicker onSelect={setExecutionMode} />
