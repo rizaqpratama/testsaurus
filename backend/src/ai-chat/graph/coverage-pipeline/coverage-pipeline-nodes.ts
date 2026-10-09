@@ -3,6 +3,7 @@ import { DataSource } from 'typeorm';
 import { LlmModelCardsService } from '../../../llm-model-cards/llm-model-cards.service';
 import { LlmChatModelFactory } from '../../../llm-model-cards/llm-chat-model.factory';
 import { EmbeddingService } from '../../../embedding/embedding.service';
+import { summarizeCoverage } from '../../../coverage-reporting/coverage-summary';
 
 export interface CoveragePipelineServices {
   dataSource: DataSource;
@@ -89,31 +90,29 @@ export async function fetchCoverageNode(
   if (coverageScope?.tagIds?.length) {
     params.push(coverageScope.tagIds);
     baseWhere.push(
-      `EXISTS (SELECT 1 FROM test_case_tags_tag tct WHERE tct."testCaseId" = tc."id" AND tct."tagId" = ANY($${params.length}::int[]))`,
+      `EXISTS (SELECT 1 FROM test_case_tags tct WHERE tct."testCaseId" = tc."id" AND tct."tagId" = ANY($${params.length}::int[]))`,
     );
   }
 
   const whereSql = baseWhere.join(' AND ');
 
-  let totals: CoverageAnalysisTotals;
+  let totals: CoverageAnalysisTotals | undefined;
   try {
-    const [totalsRow] = await services.dataSource.query(
-      `SELECT
-        COUNT(*)::int AS active,
-        COUNT(*) FILTER (WHERE tc."automationTestCoverage" IN ('auto', 'modified'))::int AS covered
-      FROM test_cases tc
-      WHERE ${whereSql}`,
+    const rows = await services.dataSource.query(
+      `SELECT tc."automationTestCoverage" AS category, COUNT(*)::int AS count
+       FROM test_cases tc WHERE ${whereSql}
+       GROUP BY tc."automationTestCoverage"`,
       params,
     );
-
-    const active = Number(totalsRow?.active ?? 0);
-    const covered = Number(totalsRow?.covered ?? 0);
-    const uncovered = Math.max(0, active - covered);
-    const coveragePercent = active > 0 ? Number(((covered / active) * 100).toFixed(2)) : 0;
-
-    totals = { active, covered, uncovered, coveragePercent };
+    const summary = summarizeCoverage(rows);
+    totals = {
+      active: summary.eligibleCount,
+      covered: summary.autoCount,
+      uncovered: summary.eligibleCount - summary.autoCount,
+      coveragePercent: summary.coveragePercent === null ? null : Number(summary.coveragePercent),
+    };
   } catch {
-    totals = { active: 0, covered: 0, uncovered: 0, coveragePercent: 0 };
+    totals = undefined;
   }
 
   let refs: { id: number; refId: string; title: string }[] = [];
@@ -132,16 +131,16 @@ export async function fetchCoverageNode(
     refs = [];
   }
 
-  const gaps: CoverageGap[] = [
+  const gaps: CoverageGap[] = totals && totals.active > 0 ? [
     {
       type: 'coverage',
       label: 'Uncovered active test cases',
       count: totals.uncovered,
       recommendation: totals.uncovered > 0
-        ? 'Prioritize converting high-value manual cases to automated/modified coverage.'
+        ? 'Prioritize automating high-value manual, modified, or stale cases.'
         : 'Coverage target met for current active scope.',
     },
-  ];
+  ] : [];
 
   return {
     coverageTotals: totals,
@@ -160,6 +159,10 @@ export async function summarizeCoverageNode(
 ): Promise<Partial<CoveragePipelineState>> {
   if (!state.coverageTotals) {
     return { coverageSummary: 'No coverage data available.' };
+  }
+
+  if (state.coverageTotals.coveragePercent === null) {
+    return { coverageSummary: 'No eligible active, non-embedded test cases in this scope.' };
   }
 
   if (!(await services.llmModelCards.isChatLlmAvailable())) {

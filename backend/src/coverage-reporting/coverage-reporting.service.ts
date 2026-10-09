@@ -1,47 +1,13 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { DataSource, Repository } from 'typeorm';
-import {
-  TEST_COVERAGE_CATEGORIES,
-  TEST_COVERAGE_DEFINITION_VERSION,
-  type TestCoverageCounts,
-} from '@testsaurus/shared';
+import { TEST_COVERAGE_DEFINITION_VERSION } from '@testsaurus/shared';
 import { Project } from '../projects/project.entity';
 import { TestCase } from '../test-cases/test-case.entity';
 import { ProjectTestCoverageSnapshot as Snapshot } from './project-test-coverage-snapshot.entity';
+import { eligibleCoverageQuery, summarizeCoverage } from './coverage-summary';
 
-export function summarizeCoverage(
-  rows: Array<{ category: string | null; count: string | number }>,
-) {
-  const categoryCounts = Object.fromEntries(
-    TEST_COVERAGE_CATEGORIES.map((category) => [category, 0]),
-  ) as TestCoverageCounts;
-  for (const row of rows) {
-    const category = (TEST_COVERAGE_CATEGORIES as readonly string[]).includes(
-      row.category ?? '',
-    )
-      ? (row.category as keyof TestCoverageCounts)
-      : 'unknown';
-    categoryCounts[category] += Number(row.count);
-  }
-  const eligibleCount = Object.values(categoryCounts).reduce(
-    (a, b) => a + b,
-    0,
-  );
-  const autoCount = categoryCounts.auto;
-  return {
-    categoryCounts,
-    eligibleCount,
-    autoCount,
-    coveragePercent: eligibleCount
-      ? ((autoCount / eligibleCount) * 100).toFixed(4)
-      : null,
-    availability: eligibleCount
-      ? ('ready' as const)
-      : ('no_eligible_cases' as const),
-    complete: true,
-  };
-}
+export { summarizeCoverage } from './coverage-summary';
 
 @Injectable()
 export class CoverageReportingService {
@@ -68,15 +34,7 @@ export class CoverageReportingService {
         return 'existing';
       // One grouped statement sees a consistent source population. A scenario outline
       // is one source TestCase row, irrespective of its example rows.
-      const rows = await manager
-        .getRepository(TestCase)
-        .createQueryBuilder('tc')
-        .select('tc.automationTestCoverage', 'category')
-        .addSelect('COUNT(tc.id)', 'count')
-        .where('tc.projectId = :projectId', { projectId })
-        .andWhere('tc.status = :status', { status: 'active' })
-        .andWhere('tc.isEmbedded = false')
-        .groupBy('tc.automationTestCoverage')
+      const rows = await eligibleCoverageQuery(manager.getRepository(TestCase), projectId)
         .getRawMany<{ category: string | null; count: string }>();
       await snapshots.insert({
         projectId,

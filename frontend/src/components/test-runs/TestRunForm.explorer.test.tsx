@@ -61,7 +61,7 @@ describe('TestRunForm with the real selection explorer', () => {
     fireEvent.change(screen.getByTestId('test-run-form-name'), { target: { value: 'Regression run' } });
     if (executionMode === 'automated') {
       await waitFor(() => expect(screen.queryByText(/No GitHub workflows configured/)).toBeNull());
-      const workflowPicker = screen.getAllByRole('combobox').find((element) => element.tagName === 'BUTTON');
+      const workflowPicker = screen.getByRole('combobox', { name: 'Workflow' });
       fireEvent.keyDown(workflowPicker!, { key: 'Enter' });
       fireEvent.click(await screen.findByRole('option', { name: 'CI (ci.yml)' }));
       await waitFor(() => {

@@ -39,15 +39,16 @@ const sampleSummary: ExecutionPlanSummary = {
 
 describe('ExecutionPlanPanel', () => {
   it('renders phases in order with routing groups for a preview plan', () => {
-    render(<ExecutionPlanPanel variant="preview" summary={sampleSummary} />);
+    render(<ExecutionPlanPanel variant="preview" summary={{ ...sampleSummary, phases: [...sampleSummary.phases].reverse() }} />);
 
     expect(screen.getByText('Next execution plan')).toBeTruthy();
     expect(screen.getByTestId('execution-plan-phase-P0')).toBeTruthy();
     expect(screen.getByTestId('execution-plan-phase-P2')).toBeTruthy();
+    expect(screen.getByTestId('execution-plan-phase-P0').nextElementSibling).toBe(screen.getByTestId('execution-plan-phase-P2'));
     expect(screen.getAllByText('Routes:').length).toBeGreaterThan(0);
     expect(screen.getByText('smoke')).toBeTruthy();
     expect(screen.getByText('1 case compiled for this build')).toBeTruthy();
-    expect(screen.getByText(/Phases run sequentially on GitHub/)).toBeTruthy();
+    expect(screen.getByText(/Phases run sequentially from P0 to P4/)).toBeTruthy();
   });
 
   it('shows empty state when no plan is configured', () => {
