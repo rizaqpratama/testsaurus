@@ -7,9 +7,26 @@ export class NormalizeTestRunStepStatuses1791600000000 implements MigrationInter
     await queryRunner.query(`
       DO $$
       DECLARE
+        column_type regtype;
         legacy RECORD;
         normalized jsonb;
       BEGIN
+        SELECT atttypid::regtype INTO column_type
+        FROM pg_attribute
+        WHERE attrelid = '"test_run_items"'::regclass
+          AND attname = 'stepStatuses' AND NOT attisdropped;
+
+        IF column_type = 'text'::regtype THEN
+          -- Older deployments used a text column. Wrapping its contents first
+          -- preserves SQL NULL and undecodable evidence; the loop below only
+          -- promotes valid encoded arrays to reported step outcomes.
+          ALTER TABLE "test_run_items"
+            ALTER COLUMN "stepStatuses" TYPE jsonb
+            USING to_jsonb("stepStatuses");
+        ELSIF column_type IS DISTINCT FROM 'jsonb'::regtype THEN
+          RAISE EXCEPTION 'Unsupported test_run_items.stepStatuses column type: %', column_type;
+        END IF;
+
         FOR legacy IN
           SELECT id, "stepStatuses" AS value
           FROM "test_run_items"
@@ -40,13 +57,30 @@ export class NormalizeTestRunStepStatuses1791600000000 implements MigrationInter
   }
 
   async down(queryRunner: QueryRunner): Promise<void> {
-    // The older frontend expects JSON-encoded strings, including for rows
-    // created after up(). Restore reader compatibility without changing the
-    // array contents; this does not restore each row's original representation.
+    // The older entity and frontend expect text containing JSON. Restore that
+    // schema as well as reader compatibility, including for new arrays. Other
+    // JSONB values retain their contents, not necessarily their original shape.
     await queryRunner.query(`
-      UPDATE "test_run_items"
-      SET "stepStatuses" = to_jsonb("stepStatuses"::text)
-      WHERE jsonb_typeof("stepStatuses") = 'array'
+      DO $$
+      DECLARE
+        column_type regtype;
+      BEGIN
+        SELECT atttypid::regtype INTO column_type
+        FROM pg_attribute
+        WHERE attrelid = '"test_run_items"'::regclass
+          AND attname = 'stepStatuses' AND NOT attisdropped;
+
+        IF column_type = 'jsonb'::regtype THEN
+          ALTER TABLE "test_run_items"
+            ALTER COLUMN "stepStatuses" TYPE text
+            USING CASE
+              WHEN jsonb_typeof("stepStatuses") = 'string' THEN "stepStatuses" #>> '{}'
+              ELSE "stepStatuses"::text
+            END;
+        ELSIF column_type IS DISTINCT FROM 'text'::regtype THEN
+          RAISE EXCEPTION 'Unsupported test_run_items.stepStatuses column type: %', column_type;
+        END IF;
+      END $$;
     `);
   }
 }

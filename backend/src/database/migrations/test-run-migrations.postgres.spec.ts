@@ -90,7 +90,7 @@ describePostgres('test run migrations (PostgreSQL)', () => {
   });
 
   async function readRows() {
-    return runner.query(`SELECT id, "stepStatuses", jsonb_typeof("stepStatuses") AS type,
+    return runner.query(`SELECT id, "stepStatuses", jsonb_typeof(to_jsonb("stepStatuses")) AS type,
       "executionStatus", "errorLog", "errorStack", notes FROM test_run_items ORDER BY id`);
   }
 
@@ -98,6 +98,18 @@ describePostgres('test run migrations (PostgreSQL)', () => {
     return runner.query(`SELECT attname AS name, format_type(atttypid, atttypmod) AS type,
       NOT attnotnull AS nullable FROM pg_attribute
       WHERE attrelid = $1::regclass AND attnum > 0 AND NOT attisdropped ORDER BY attnum`, [table]);
+  }
+
+  async function useLegacyTextColumn() {
+    await runner.query(`ALTER TABLE test_run_items ALTER COLUMN "stepStatuses" TYPE text USING CASE
+      WHEN jsonb_typeof("stepStatuses") = 'string' THEN "stepStatuses" #>> '{}'
+      ELSE "stepStatuses"::text END`);
+  }
+
+  function decodeContents(row: { stepStatuses: unknown; type: string | null }) {
+    if (row.type !== 'string') return row.stepStatuses;
+    try { return JSON.parse(row.stepStatuses as string); }
+    catch { return row.stepStatuses; }
   }
 
   it('normalizes encoded arrays, preserves other values, and reports skipped IDs', async () => {
@@ -124,21 +136,75 @@ describePostgres('test run migrations (PostgreSQL)', () => {
     await runner.query('INSERT INTO test_run_items (id, "stepStatuses") VALUES (99, $1::jsonb)', [JSON.stringify(statuses)]);
     const normalized = await readRows();
     await migration.down(runner);
+    expect(await readColumns('test_run_items')).toContainEqual({ name: 'stepStatuses', type: 'text', nullable: true });
     const downgraded = await readRows();
     for (const [index, row] of normalized.entries()) {
-      if (row.type === 'array') {
+      if (row.type === 'string' || row.type === null) {
+        expect(downgraded[index]).toEqual(row);
+      } else {
         expect(downgraded[index].type).toBe('string');
         // This is the reader used by the previous frontend release.
         expect(JSON.parse(downgraded[index].stepStatuses)).toEqual(row.stepStatuses);
-        expect({ ...downgraded[index], stepStatuses: row.stepStatuses, type: 'array' }).toEqual(row);
-      } else {
-        expect(downgraded[index]).toEqual(row);
+        expect({ ...downgraded[index], stepStatuses: row.stepStatuses, type: row.type }).toEqual(row);
       }
     }
     await migration.down(runner);
     expect(await readRows()).toEqual(downgraded);
     await migration.up(runner);
-    expect(await readRows()).toEqual(normalized);
+    const upgraded = await readRows();
+    for (const [index, row] of normalized.entries()) {
+      expect(decodeContents(upgraded[index])).toEqual(decodeContents(row));
+      if (row.type === 'array') expect(upgraded[index]).toEqual(row);
+    }
+  });
+
+  it('converts a legacy text column, preserving invalid evidence and unrelated fields', async () => {
+    await useLegacyTextColumn();
+    const before = await readRows();
+    await migration.up(runner);
+    expect(await readColumns('test_run_items')).toContainEqual({ name: 'stepStatuses', type: 'jsonb', nullable: true });
+    const after = await readRows();
+    for (const [index, fixture] of fixtures.entries()) {
+      const array = fixture.type === 'array' || 'normalized' in fixture;
+      const expected = array ? JSON.parse(before[index].stepStatuses) : before[index].stepStatuses;
+      expect(after[index]).toEqual({
+        ...before[index], stepStatuses: expected,
+        type: array ? 'array' : before[index].type,
+      });
+      if (!array && expected !== null) {
+        expect(warnings.some((message) => message.includes(`test run item ${fixture.id}:`))).toBe(true);
+      }
+    }
+    await migration.up(runner);
+    expect(await readRows()).toEqual(after);
+  });
+
+  it('round-trips text evidence and supports legacy writes after downgrade', async () => {
+    await useLegacyTextColumn();
+    const before = await readRows();
+    await migration.up(runner);
+    const normalized = await readRows();
+    await migration.down(runner);
+    const downgraded = await readRows();
+    for (const [index, row] of before.entries()) {
+      expect(decodeContents(downgraded[index])).toEqual(decodeContents(row));
+      expect({ ...downgraded[index], stepStatuses: row.stepStatuses }).toEqual(row);
+    }
+    await runner.query('INSERT INTO test_run_items (id, "stepStatuses") VALUES (99, $1)', [JSON.stringify(statuses)]);
+    const written = (await readRows()).find((row) => row.id === 99);
+    expect(written.type).toBe('string');
+    expect(JSON.parse(written.stepStatuses)).toEqual(statuses);
+    await migration.down(runner);
+    expect((await readRows()).find((row) => row.id === 99)).toEqual(written);
+    await migration.up(runner);
+    const upgraded = await readRows();
+    expect(upgraded.filter((row) => row.id !== 99)).toEqual(normalized);
+    expect(upgraded.find((row) => row.id === 99)).toMatchObject({ stepStatuses: statuses, type: 'array' });
+  });
+
+  it('rejects unsupported column types rather than silently skipping schema drift', async () => {
+    await runner.query('ALTER TABLE test_run_items ALTER COLUMN "stepStatuses" TYPE varchar');
+    await expect(migration.up(runner)).rejects.toThrow('Unsupported test_run_items.stepStatuses column type');
   });
 
   it('propagates unexpected write errors', async () => {

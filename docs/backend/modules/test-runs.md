@@ -309,10 +309,18 @@ frontend `TestRunDetail` component renders parent and child items accordingly.
 
 New writes persist JSONB arrays. The shared reader also accepts historical JSON-encoded strings;
 malformed or non-array values produce no reported step outcomes. The normalization migration
-converts encoded arrays, preserves undecodable and non-array values, and emits PostgreSQL warnings
-with the affected item IDs. It preserves array entries and failure details without repairing them.
-Its downgrade converts all arrays to encoded strings for the older frontend's reader, including
-arrays written after the migration. This preserves content rather than each row's original shape.
+supports both the legacy `text` column and the `jsonb` column used by fresh installations. It
+converts legacy text to JSONB strings before decoding arrays, so malformed values do not prevent
+startup or lose their contents. It preserves undecodable and non-array values and emits PostgreSQL
+warnings with the affected item IDs. Array entries and failure details are not repaired or discarded.
+Its downgrade restores a `text` column for the older entity and frontend, including arrays written
+after the migration. This preserves content rather than each row's original JSONB representation.
+
+The migration retains its existing name so deployments where it failed can retry it during startup.
+Deployments where it already completed on a JSONB column do not need to rerun it. PostgreSQL
+integration checks cover both initial column types, invalid evidence, repeated execution, and
+legacy writes after downgrade. A manual text-to-JSONB conversion can unblock startup when every
+stored value is valid JSON; the migration performs the conversion without that assumption.
 
 `snapshotBackground` is nullable on both `test_run_snapshots` and `test_run_items`. Historical
 backgrounds are not backfilled from current test cases because those may have changed since the
