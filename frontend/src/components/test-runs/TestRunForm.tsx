@@ -69,10 +69,11 @@ export default function TestRunForm({
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const suiteFolderIds = new Set(
-    folders.filter((folder) => folder.testSuiteId === testSuiteId).map((folder) => folder.id),
+  const suiteFolders = useMemo(
+    () => folders.filter((folder) => folder.testSuiteId === testSuiteId),
+    [folders, testSuiteId],
   );
-  const suiteFolders = folders.filter((folder) => folder.testSuiteId === testSuiteId);
+  const suiteFolderIds = useMemo(() => new Set(suiteFolders.map((folder) => folder.id)), [suiteFolders]);
   const suiteTestCaseCount = suiteFolders.reduce((total, folder) => total + (folderCounts[folder.id] ?? 0), 0);
   const selectedSuite = testSuites.find((suite) => suite.id === testSuiteId);
   const selectedWorkflow = workflows.find((workflow) => workflow.id === testSuiteWorkflowId);
@@ -169,6 +170,7 @@ export default function TestRunForm({
     if (!cases.length) return;
     setTestCases((current) => {
       const byId = new Map(current.map((testCase) => [testCase.id, testCase]));
+      if (cases.every((testCase) => byId.get(testCase.id) === testCase)) return current;
       cases.forEach((testCase) => byId.set(testCase.id, testCase));
       return [...byId.values()];
     });
