@@ -63,7 +63,7 @@ describe('GithubController', () => {
       const result = await controller.listWorkflows(5, { repoName: 'repo-a' }, mockReq as any);
 
       expect(result).toBe(expected);
-      expect(service.listWorkflows).toHaveBeenCalledWith(5, 'repo-a', 1, 'master');
+      expect(service.listWorkflows).toHaveBeenCalledWith(5, 'repo-a', 1, undefined);
     });
   });
 

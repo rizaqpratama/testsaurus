@@ -49,20 +49,21 @@ export class GithubController {
     @Req() req: { user: User },
   ) {
     const userId = req.user.id;
-    const ref = dto.ref?.trim() || DEFAULT_GITHUB_BRANCH;
+    const ref = dto.ref?.trim() || undefined;
+    const refLabel = ref ?? 'default';
     this.logger.log(
-      `listWorkflows: projectId=${projectId} userId=${userId} repoName=${dto.repoName} ref=${ref}`,
+      `listWorkflows: projectId=${projectId} userId=${userId} repoName=${dto.repoName} ref=${refLabel}`,
     );
     try {
       const workflows = await this.service.listWorkflows(projectId, dto.repoName, userId, ref);
       this.logger.log(
-        `listWorkflows: projectId=${projectId} userId=${userId} repoName=${dto.repoName} ref=${ref} returned ${workflows.length} workflow(s)`,
+        `listWorkflows: projectId=${projectId} userId=${userId} repoName=${dto.repoName} ref=${refLabel} returned ${workflows.length} workflow(s)`,
       );
       return workflows;
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
       this.logger.error(
-        `listWorkflows: projectId=${projectId} userId=${userId} repoName=${dto.repoName} ref=${ref} failed — ${message}`,
+        `listWorkflows: projectId=${projectId} userId=${userId} repoName=${dto.repoName} ref=${refLabel} failed — ${message}`,
       );
       throw err;
     }

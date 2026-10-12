@@ -10,7 +10,6 @@ import { projectsApi } from '@/lib/api/projects';
 import { testSuitesApi } from '@/lib/api/test-suites';
 import { testSuitePlansApi } from '@/lib/api/test-suite-plans';
 import type { Project, RepoSummary, TestSuite, TestSuiteWorkflow, WorkflowSummary } from '@/types';
-import { DEFAULT_GITHUB_BRANCH } from '@/types';
 
 type WorkflowDraft = { name: string; workflowFile: string; githubRepoName: string; defaultBranch: string; isDefault: boolean };
 
@@ -119,8 +118,8 @@ export default function ProjectPlansAndWorkflowsSettings({ projectId }: { projec
   }, [projectId, project?.githubRepoOwner]);
 
   function workflowOptionsKey(repoName: string, branch?: string) {
-    const ref = branch?.trim() || DEFAULT_GITHUB_BRANCH;
-    return `${projectId}:${repoName}:${ref}`;
+    const ref = branch?.trim();
+    return ref ? `${projectId}:${repoName}:${ref}` : `${projectId}:${repoName}:default`;
   }
 
   async function fetchWorkflowsForRepo(repoName: string, branch?: string) {
@@ -621,6 +620,16 @@ export default function ProjectPlansAndWorkflowsSettings({ projectId }: { projec
                       <SelectValue placeholder="Select workflow file…" />
                     </SelectTrigger>
                     <SelectContent>
+                      {(workflowOptions[workflowOptionsKey(newWorkflow.githubRepoName, newWorkflow.defaultBranch)] ?? []).length === 0
+                        && workflowsLoadingKey !== workflowOptionsKey(newWorkflow.githubRepoName, newWorkflow.defaultBranch)
+                        ? (
+                          <p className="px-2 py-1.5 text-[var(--caption)] text-[var(--muted)]">
+                            {workflowsErrorKey === workflowOptionsKey(newWorkflow.githubRepoName, newWorkflow.defaultBranch)
+                              ? 'Could not load workflow files. Check your PAT and try Refresh.'
+                              : 'No workflow files found for this repository and branch.'}
+                          </p>
+                        )
+                        : null}
                       {(workflowOptions[workflowOptionsKey(newWorkflow.githubRepoName, newWorkflow.defaultBranch)] ?? []).map((w) => (
                         <SelectItem key={w.path} value={w.path}>{w.name} ({w.path})</SelectItem>
                       ))}

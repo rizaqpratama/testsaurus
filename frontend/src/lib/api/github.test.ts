@@ -40,10 +40,10 @@ describe('githubApi', () => {
     expect(mockApi.get).toHaveBeenCalledWith('/projects/5/github/workflows?repoName=repo-a&ref=develop');
   });
 
-  it('defaults ref to master for workflows when omitted', async () => {
+  it('omits ref for workflows when branch is not set', async () => {
     mockApi.get.mockResolvedValue({ data: [] });
     await githubApi.listWorkflows(5, 'repo-a');
-    expect(mockApi.get).toHaveBeenCalledWith('/projects/5/github/workflows?repoName=repo-a&ref=master');
+    expect(mockApi.get).toHaveBeenCalledWith('/projects/5/github/workflows?repoName=repo-a');
   });
 
   it('listBranches calls GET /projects/:id/github/branches with repoName query param', async () => {

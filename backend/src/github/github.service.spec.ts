@@ -181,21 +181,15 @@ describe('GithubService', () => {
       projectRepo.findOne.mockResolvedValue({ id: 1, githubRepoOwner: 'my-org' });
     });
 
-    it('lists workflow yaml files from the git tree at ref', async () => {
-      mockFetchSequence(
-        { ok: true, json: async () => ({ sha: 'commit-sha' }) },
-        {
-          ok: true,
-          json: async () => ({
-            tree: [
-              { path: '.github/workflows/ci.yml', type: 'blob' },
-              { path: '.github/workflows/release.yaml', type: 'blob' },
-              { path: 'dynamic/dependabot/update-graph', type: 'blob' },
-              { path: 'README.md', type: 'blob' },
-            ],
-          }),
-        },
-      );
+    it('lists workflow yaml files from .github/workflows at ref', async () => {
+      mockFetchSequence({
+        ok: true,
+        json: async () => ([
+          { path: '.github/workflows/ci.yml', type: 'file' },
+          { path: '.github/workflows/release.yaml', type: 'file' },
+          { path: '.github/workflows/README.md', type: 'file' },
+        ]),
+      });
 
       const result = await service.listWorkflows(1, 'repo-a', 1, 'develop');
 
@@ -205,22 +199,27 @@ describe('GithubService', () => {
       ]);
     });
 
-    it('defaults ref to master when omitted', async () => {
+    it('uses the repository default branch when ref is omitted', async () => {
       const fetchMock = mockFetchSequence(
-        { ok: true, json: async () => ({ sha: 'commit-sha' }) },
-        { ok: true, json: async () => ({ tree: [] }) },
+        { ok: true, json: async () => ({ default_branch: 'main' }) },
+        { ok: true, json: async () => [] },
       );
 
       await service.listWorkflows(1, 'repo-a', 1);
 
       expect(fetchMock).toHaveBeenNthCalledWith(
         1,
-        'https://api.github.com/repos/my-org/repo-a/commits/master',
+        'https://api.github.com/repos/my-org/repo-a',
+        expect.any(Object),
+      );
+      expect(fetchMock).toHaveBeenNthCalledWith(
+        2,
+        'https://api.github.com/repos/my-org/repo-a/contents/.github/workflows?ref=main',
         expect.any(Object),
       );
     });
 
-    it('returns empty array when ref commit is not found', async () => {
+    it('returns empty array when the workflows directory is missing', async () => {
       mockFetchSequence({ ok: false, status: 404, text: async () => 'Not Found' });
 
       const result = await service.listWorkflows(1, 'repo-a', 1, 'missing-branch');
@@ -228,16 +227,15 @@ describe('GithubService', () => {
     });
 
     it('encodes owner and repo name in the URL', async () => {
-      const fetchMock = mockFetchSequence(
-        { ok: true, json: async () => ({ sha: 'commit-sha' }) },
-        { ok: true, json: async () => ({ tree: [] }) },
-      );
+      const fetchMock = mockFetchSequence({
+        ok: true,
+        json: async () => ([{ path: '.github/workflows/ci.yml', type: 'file' }]),
+      });
 
       await service.listWorkflows(1, 'repo with spaces', 1, 'main');
 
-      expect(fetchMock).toHaveBeenNthCalledWith(
-        1,
-        'https://api.github.com/repos/my-org/repo%20with%20spaces/commits/main',
+      expect(fetchMock).toHaveBeenCalledWith(
+        'https://api.github.com/repos/my-org/repo%20with%20spaces/contents/.github/workflows?ref=main',
         expect.objectContaining({ headers: expect.objectContaining({ Authorization: 'Bearer ghp_test' }) }),
       );
     });

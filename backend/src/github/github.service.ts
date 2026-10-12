@@ -65,51 +65,61 @@ export class GithubService {
     userId: number,
     ref?: string,
   ): Promise<Array<{ id: number; name: string; path: string; state: string }>> {
-    const branchRef = ref?.trim() || DEFAULT_GITHUB_BRANCH;
-
     try {
       const { owner, token } = await this.resolve(projectId, userId);
       const repoBase = `https://api.github.com/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repoName)}`;
-
-      let commitSha: string;
-      try {
-        const commitRes = await this.ghFetch(token, `${repoBase}/commits/${encodeURIComponent(branchRef)}`);
-        const commitData = (await commitRes.json()) as { sha?: string };
-        commitSha = commitData.sha?.trim() ?? '';
-        if (!commitSha) {
-          return [];
-        }
-      } catch (err) {
-        if (err instanceof NotFoundException) {
-          return [];
-        }
-        throw err;
-      }
-
-      let treeEntries: GithubTreeEntryPayload[];
-      try {
-        const treeRes = await this.ghFetch(
-          token,
-          `${repoBase}/git/trees/${encodeURIComponent(commitSha)}?recursive=1`,
-        );
-        const treeData = (await treeRes.json()) as { tree?: GithubTreeEntryPayload[] };
-        treeEntries = treeData.tree ?? [];
-      } catch (err) {
-        if (err instanceof NotFoundException) {
-          return [];
-        }
-        throw err;
-      }
-
-      const workflows = treeEntries
-        .filter((entry) => entry.type === 'blob' && typeof entry.path === 'string')
-        .map((entry) => this.mapWorkflowFile(entry.path!))
-        .filter((workflow): workflow is { id: number; name: string; path: string; state: string } => workflow !== null);
-
+      const branchRef = await this.resolveWorkflowListingRef(token, repoBase, ref);
+      const workflows = await this.listWorkflowFilesAtRef(token, repoBase, branchRef);
       workflows.sort((left, right) => left.path.localeCompare(right.path));
       return workflows;
     } catch (err) {
       if (err instanceof BadRequestException || err instanceof NotFoundException) {
+        return [];
+      }
+      throw err;
+    }
+  }
+
+  private async resolveWorkflowListingRef(
+    token: string,
+    repoBase: string,
+    ref?: string,
+  ): Promise<string> {
+    const trimmed = ref?.trim();
+    if (trimmed) return trimmed;
+
+    try {
+      const repoRes = await this.ghFetch(token, repoBase);
+      const repo = (await repoRes.json()) as { default_branch?: string };
+      const defaultBranch = repo.default_branch?.trim();
+      if (defaultBranch) return defaultBranch;
+    } catch (err) {
+      if (!(err instanceof NotFoundException)) {
+        throw err;
+      }
+    }
+
+    return DEFAULT_GITHUB_BRANCH;
+  }
+
+  private async listWorkflowFilesAtRef(
+    token: string,
+    repoBase: string,
+    branchRef: string,
+  ): Promise<Array<{ id: number; name: string; path: string; state: string }>> {
+    try {
+      const contentsRes = await this.ghFetch(
+        token,
+        `${repoBase}/contents/.github/workflows?ref=${encodeURIComponent(branchRef)}`,
+      );
+      const payload = (await contentsRes.json()) as GithubContentsPayload | GithubContentsPayload[];
+      const entries = Array.isArray(payload) ? payload : [payload];
+      return entries
+        .filter((entry) => entry.type === 'file' && typeof entry.path === 'string')
+        .map((entry) => this.mapWorkflowFile(entry.path))
+        .filter((workflow): workflow is { id: number; name: string; path: string; state: string } => workflow !== null);
+    } catch (err) {
+      if (err instanceof NotFoundException) {
         return [];
       }
       throw err;
@@ -305,4 +315,9 @@ type GithubBranchPayload = {
 type GithubTreeEntryPayload = {
   path?: string;
   type?: string;
+};
+
+type GithubContentsPayload = {
+  path: string;
+  type: 'file' | 'dir' | 'symlink' | 'submodule';
 };
