@@ -180,7 +180,10 @@ describe('ProjectPlansAndWorkflowsSettings', () => {
 
     fireEvent.change(repoSelect, { target: { value: 'repo-a' } });
 
-    await waitFor(() => expect(mockListGithubWorkflows).toHaveBeenCalledWith(5, 'repo-a'));
+    await waitFor(() => {
+      expect(mockListGithubWorkflows).toHaveBeenCalled();
+      expect(mockListGithubWorkflows.mock.calls.some((call) => call[0] === 5 && call[1] === 'repo-a')).toBe(true);
+    });
 
     const updatedSelects = await screen.findAllByTestId('select');
     const workflowSelect = updatedSelects.find((s) => (s as HTMLSelectElement).innerHTML.includes('.github/workflows/ci.yml'));

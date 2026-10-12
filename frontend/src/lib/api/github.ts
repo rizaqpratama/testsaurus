@@ -15,11 +15,16 @@ export const githubApi = {
     return res;
   },
 
-  listWorkflows: async (projectId: number, repoName: string): Promise<ApiResponse<WorkflowSummary[]>> => {
-    const key = `${projectId}:${repoName}`;
+  listWorkflows: async (
+    projectId: number,
+    repoName: string,
+    ref?: string,
+  ): Promise<ApiResponse<WorkflowSummary[]>> => {
+    const branchRef = ref?.trim() || DEFAULT_GITHUB_BRANCH;
+    const key = `${projectId}:${repoName}:${branchRef}`;
     const cached = workflowCache.get(key);
     if (cached) return { data: cached } as ApiResponse<WorkflowSummary[]>;
-    const qs = buildQueryString({ repoName });
+    const qs = buildQueryString({ repoName, ref: branchRef });
     const res = await api.get<ApiResponse<WorkflowSummary[]>>(`/projects/${projectId}/github/workflows${qs}`);
     workflowCache.set(key, res.data);
     return res;

@@ -17,6 +17,7 @@ import {
   JOB_PLAN_AUTOMATION_MODES,
   JOB_PLAN_PHASES,
   JOB_PLAN_MOBILE_FARM_JOB_ENV_KEYS,
+  JOB_PLAN_OPTIONAL_PLAN_ENV_KEYS,
   JOB_PLAN_REQUIRED_JOB_ENV_KEYS,
   JOB_PLAN_TESTSAURUS_PLAN_KEY,
   applyAutomationModeToJobEnv,
@@ -403,7 +404,12 @@ export default function ExecutionLayoutEditor({
           <div className="grid gap-2">
             {visiblePlanEnv(currentLayout.planEnv).map((entry) => (
               <div key={entry.key} className="grid grid-cols-[minmax(0,1fr)_minmax(0,2fr)] gap-2">
-                <span className="self-center font-mono text-xs text-[var(--muted-foreground)]">{entry.key}</span>
+                <span className="self-center font-mono text-xs text-[var(--muted-foreground)]">
+                  {entry.key}
+                  {JOB_PLAN_OPTIONAL_PLAN_ENV_KEYS.includes(entry.key as typeof JOB_PLAN_OPTIONAL_PLAN_ENV_KEYS[number])
+                    ? ' (optional)'
+                    : ''}
+                </span>
                 <Input
                   className={ENV_INPUT_CLASS}
                   value={entry.value}

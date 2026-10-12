@@ -10,6 +10,7 @@ import { projectsApi } from '@/lib/api/projects';
 import { testSuitesApi } from '@/lib/api/test-suites';
 import { testSuitePlansApi } from '@/lib/api/test-suite-plans';
 import type { Project, RepoSummary, TestSuite, TestSuiteWorkflow, WorkflowSummary } from '@/types';
+import { DEFAULT_GITHUB_BRANCH } from '@/types';
 
 type WorkflowDraft = { name: string; workflowFile: string; githubRepoName: string; defaultBranch: string; isDefault: boolean };
 
@@ -117,15 +118,20 @@ export default function ProjectPlansAndWorkflowsSettings({ projectId }: { projec
     return () => { cancelled = true; };
   }, [projectId, project?.githubRepoOwner]);
 
-  async function fetchWorkflowsForRepo(repoName: string) {
+  function workflowOptionsKey(repoName: string, branch?: string) {
+    const ref = branch?.trim() || DEFAULT_GITHUB_BRANCH;
+    return `${projectId}:${repoName}:${ref}`;
+  }
+
+  async function fetchWorkflowsForRepo(repoName: string, branch?: string) {
     if (!repoName) return;
-    const key = `${projectId}:${repoName}`;
+    const key = workflowOptionsKey(repoName, branch);
     setWorkflowsLoadingKey(key);
     setWorkflowsErrorKey(null);
     try {
-      const res = await githubApi.listWorkflows(projectId, repoName);
+      const res = await githubApi.listWorkflows(projectId, repoName, branch);
       setWorkflowOptions((prev) => ({ ...prev, [key]: res.data }));
-    } catch (e: unknown) {
+    } catch {
       setWorkflowsErrorKey(key);
     } finally {
       setWorkflowsLoadingKey(null);
@@ -169,6 +175,18 @@ export default function ProjectPlansAndWorkflowsSettings({ projectId }: { projec
 
     loadSuitePlans();
   }, [projectId, suiteId]);
+
+  useEffect(() => {
+    const seen = new Set<string>();
+    for (const workflow of workflows) {
+      const repoName = workflow.githubRepoName?.trim();
+      if (!repoName) continue;
+      const key = workflowOptionsKey(repoName, workflow.defaultBranch);
+      if (seen.has(key)) continue;
+      seen.add(key);
+      void fetchWorkflowsForRepo(repoName, workflow.defaultBranch);
+    }
+  }, [projectId, workflows]);
 
   async function refreshSelectedSuiteData() {
     if (!suiteId) return;
@@ -432,7 +450,7 @@ export default function ProjectPlansAndWorkflowsSettings({ projectId }: { projec
                       const next = [...workflows];
                       next[idx] = { ...workflow, githubRepoName: v };
                       setWorkflows(next);
-                      fetchWorkflowsForRepo(v);
+                      fetchWorkflowsForRepo(v, workflow.defaultBranch);
                     }}
                     disabled={reposLoading}
                   >
@@ -449,9 +467,13 @@ export default function ProjectPlansAndWorkflowsSettings({ projectId }: { projec
                 <input
                   value={workflow.defaultBranch ?? ''}
                   onChange={(e) => {
+                    const branch = e.target.value;
                     const next = [...workflows];
-                    next[idx] = { ...workflow, defaultBranch: e.target.value };
+                    next[idx] = { ...workflow, defaultBranch: branch };
                     setWorkflows(next);
+                    if (workflow.githubRepoName?.trim()) {
+                      fetchWorkflowsForRepo(workflow.githubRepoName, branch);
+                    }
                   }}
                   placeholder="master"
                   className={INPUT_CLASS_NAME}
@@ -475,13 +497,17 @@ export default function ProjectPlansAndWorkflowsSettings({ projectId }: { projec
                       next[idx] = { ...workflow, workflowFile: v };
                       setWorkflows(next);
                     }}
-                    disabled={workflowsLoadingKey === `${projectId}:${workflow.githubRepoName}` || !!reposError || !hasOwner}
+                    disabled={
+                      workflowsLoadingKey === workflowOptionsKey(workflow.githubRepoName ?? '', workflow.defaultBranch)
+                      || !!reposError
+                      || !hasOwner
+                    }
                   >
                     <SelectTrigger className={INPUT_CLASS_NAME}>
                       <SelectValue placeholder="Select workflow file…" />
                     </SelectTrigger>
                     <SelectContent>
-                      {(workflowOptions[`${projectId}:${workflow.githubRepoName}`] ?? []).map((w) => (
+                      {(workflowOptions[workflowOptionsKey(workflow.githubRepoName ?? '', workflow.defaultBranch)] ?? []).map((w) => (
                         <SelectItem key={w.path} value={w.path}>{w.name} ({w.path})</SelectItem>
                       ))}
                     </SelectContent>
@@ -543,8 +569,10 @@ export default function ProjectPlansAndWorkflowsSettings({ projectId }: { projec
                   <Select
                     value={newWorkflow.githubRepoName}
                     onValueChange={(v) => {
-                      setNewWorkflow((current) => ({ ...current, githubRepoName: v }));
-                      fetchWorkflowsForRepo(v);
+                      setNewWorkflow((current) => {
+                        fetchWorkflowsForRepo(v, current.defaultBranch);
+                        return { ...current, githubRepoName: v };
+                      });
                     }}
                     disabled={reposLoading}
                   >
@@ -560,7 +588,15 @@ export default function ProjectPlansAndWorkflowsSettings({ projectId }: { projec
                 )}
               <input
                 value={newWorkflow.defaultBranch}
-                onChange={(e) => setNewWorkflow((current) => ({ ...current, defaultBranch: e.target.value }))}
+                onChange={(e) => {
+                  const branch = e.target.value;
+                  setNewWorkflow((current) => {
+                    if (current.githubRepoName.trim()) {
+                      fetchWorkflowsForRepo(current.githubRepoName, branch);
+                    }
+                    return { ...current, defaultBranch: branch };
+                  });
+                }}
                 placeholder="master"
                 className={INPUT_CLASS_NAME}
               />
@@ -575,13 +611,17 @@ export default function ProjectPlansAndWorkflowsSettings({ projectId }: { projec
                   <Select
                     value={newWorkflow.workflowFile}
                     onValueChange={(v) => setNewWorkflow((current) => ({ ...current, workflowFile: v }))}
-                    disabled={workflowsLoadingKey === `${projectId}:${newWorkflow.githubRepoName}` || !!reposError || !hasOwner}
+                    disabled={
+                      workflowsLoadingKey === workflowOptionsKey(newWorkflow.githubRepoName, newWorkflow.defaultBranch)
+                      || !!reposError
+                      || !hasOwner
+                    }
                   >
                     <SelectTrigger className={INPUT_CLASS_NAME}>
                       <SelectValue placeholder="Select workflow file…" />
                     </SelectTrigger>
                     <SelectContent>
-                      {(workflowOptions[`${projectId}:${newWorkflow.githubRepoName}`] ?? []).map((w) => (
+                      {(workflowOptions[workflowOptionsKey(newWorkflow.githubRepoName, newWorkflow.defaultBranch)] ?? []).map((w) => (
                         <SelectItem key={w.path} value={w.path}>{w.name} ({w.path})</SelectItem>
                       ))}
                     </SelectContent>

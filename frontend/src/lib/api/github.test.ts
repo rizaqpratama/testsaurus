@@ -34,10 +34,16 @@ describe('githubApi', () => {
     expect(mockApi.get).toHaveBeenCalledWith('/projects/5/github/repos');
   });
 
-  it('listWorkflows calls GET /projects/:id/github/workflows with repoName query param', async () => {
+  it('listWorkflows calls GET /projects/:id/github/workflows with repoName and ref', async () => {
+    mockApi.get.mockResolvedValue({ data: [] });
+    await githubApi.listWorkflows(5, 'repo-a', 'develop');
+    expect(mockApi.get).toHaveBeenCalledWith('/projects/5/github/workflows?repoName=repo-a&ref=develop');
+  });
+
+  it('defaults ref to master for workflows when omitted', async () => {
     mockApi.get.mockResolvedValue({ data: [] });
     await githubApi.listWorkflows(5, 'repo-a');
-    expect(mockApi.get).toHaveBeenCalledWith('/projects/5/github/workflows?repoName=repo-a');
+    expect(mockApi.get).toHaveBeenCalledWith('/projects/5/github/workflows?repoName=repo-a&ref=master');
   });
 
   it('listBranches calls GET /projects/:id/github/branches with repoName query param', async () => {
@@ -79,14 +85,15 @@ describe('githubApi', () => {
     expect(mockApi.get).toHaveBeenCalledTimes(1);
   });
 
-  it('caches workflows per projectId+repoName', async () => {
+  it('caches workflows per projectId+repoName+ref', async () => {
     mockApi.get.mockResolvedValue({ data: [] });
 
-    await githubApi.listWorkflows(5, 'repo-a');
-    await githubApi.listWorkflows(5, 'repo-a');
-    await githubApi.listWorkflows(5, 'repo-b');
+    await githubApi.listWorkflows(5, 'repo-a', 'main');
+    await githubApi.listWorkflows(5, 'repo-a', 'main');
+    await githubApi.listWorkflows(5, 'repo-a', 'develop');
+    await githubApi.listWorkflows(5, 'repo-b', 'main');
 
-    expect(mockApi.get).toHaveBeenCalledTimes(2);
+    expect(mockApi.get).toHaveBeenCalledTimes(3);
   });
 
   it('refresh() clears both caches', async () => {

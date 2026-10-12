@@ -254,4 +254,13 @@ describe('finalizeExecutionLayoutForSave', () => {
     expect(layout.planEnv.some((entry) => entry.key === 'NV_QA_TESTSAURUS_PLAN' && entry.value === '1')).toBe(true);
     expect(layout.jobs[0].env.some((entry) => entry.key === 'NV_SYSTEM_ID')).toBe(true);
   });
+
+  it('omits empty NV_QA_MOBILE_APP_URL for mobile mode', () => {
+    const layout = finalizeExecutionLayoutForSave(
+      buildDefaultExecutionLayout('5', 'mobile', 'run-plan'),
+      '5',
+      'mobile',
+    );
+    expect(layout.planEnv.find((entry) => entry.key === 'NV_QA_MOBILE_APP_URL')).toBeUndefined();
+  });
 });

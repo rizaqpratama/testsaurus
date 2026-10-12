@@ -9,6 +9,7 @@ import {
   JOB_PLAN_KEY_PATTERN,
   JOB_PLAN_LEGACY_TAGS_KEY,
   JOB_PLAN_MOBILE_FARM_JOB_ENV_KEYS,
+  JOB_PLAN_OPTIONAL_PLAN_ENV_KEYS,
   JOB_PLAN_TESTSAURUS_PLAN_KEY,
   JOB_PLAN_TESTSAURUS_REFS_KEY,
   normalizeJobRoutingGroups,
@@ -80,9 +81,19 @@ function assertEnvValuesNonEmpty(
   }
 }
 
-function assertEnvEntries(entries: JobPlanEnvEntry[], label: string): void {
+const OPTIONAL_PLAN_ENV_KEYS = new Set<string>(JOB_PLAN_OPTIONAL_PLAN_ENV_KEYS);
+
+function assertEnvEntries(
+  entries: JobPlanEnvEntry[],
+  label: string,
+  options: { skipEmptyValueKeys?: ReadonlySet<string> } = {},
+): void {
   assertEnvKeyStructure(entries, label);
-  assertEnvValuesNonEmpty(entries, label);
+  assertEnvValuesNonEmpty(entries, label, { skipKeys: options.skipEmptyValueKeys });
+}
+
+function assertPlanEnvEntries(entries: JobPlanEnvEntry[]): void {
+  assertEnvEntries(entries, 'plan env', { skipEmptyValueKeys: OPTIONAL_PLAN_ENV_KEYS });
 }
 
 const DISPATCH_ONLY_JOB_ENV_KEYS = new Set([
@@ -345,7 +356,7 @@ function parsePythonDocument(
   const projectId = String(id).trim();
   const env = stripPlanMarker(syncProjectId(parseEnvList(root.env, 'plan env'), projectId));
   rejectLegacyTags(env, 'plan env');
-  assertEnvEntries(env, 'plan env');
+  assertPlanEnvEntries(env);
   const rawDocument: JobPlanDocument = {
     dialect: 'python',
     id: projectId,
@@ -402,7 +413,7 @@ export function validateJobPlanDocument(
     throw new BadRequestException('Job plan must contain exactly one branch');
   }
   rejectLegacyTags(document.env, 'plan env');
-  assertEnvEntries(document.env, 'plan env');
+  assertPlanEnvEntries(document.env);
   const branchNames = new Set<string>();
   for (const branch of document.branches) {
     const branchName = branch.branchName.trim();
