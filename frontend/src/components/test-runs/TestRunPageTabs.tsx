@@ -14,9 +14,15 @@ export default function TestRunPageTabs({
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const isSettings = pathname.endsWith('/settings') || pathname.endsWith('/schedule');
-  const query = searchParams.toString();
+  const isRepairLab = searchParams.get('view') === 'repair-lab';
+  const resultsParams = new URLSearchParams(searchParams.toString());
+  resultsParams.delete('view');
+  const query = resultsParams.toString();
   const resultsHref = `/projects/${projectId}/test-runs/${runId}${query ? `?${query}` : ''}`;
   const settingsHref = `/projects/${projectId}/test-runs/${runId}/settings`;
+  const repairParams = new URLSearchParams(resultsParams);
+  repairParams.set('view', 'repair-lab');
+  const repairHref = `/projects/${projectId}/test-runs/${runId}?${repairParams.toString()}`;
 
   const tabClass = (active: boolean) =>
     cn(
@@ -34,8 +40,8 @@ export default function TestRunPageTabs({
     >
       <Link
         href={resultsHref}
-        className={tabClass(!isSettings)}
-        aria-current={!isSettings ? 'page' : undefined}
+        className={tabClass(!isSettings && !isRepairLab)}
+        aria-current={!isSettings && !isRepairLab ? 'page' : undefined}
         data-testid="test-run-tab-results"
       >
         Results
@@ -47,6 +53,14 @@ export default function TestRunPageTabs({
         data-testid="test-run-tab-settings"
       >
         Settings
+      </Link>
+      <Link
+        href={repairHref}
+        className={tabClass(isRepairLab)}
+        aria-current={isRepairLab ? 'page' : undefined}
+        data-testid="test-run-tab-repair-lab"
+      >
+        Repair lab
       </Link>
     </nav>
   );

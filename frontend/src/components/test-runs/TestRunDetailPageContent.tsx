@@ -1,15 +1,17 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { useParams } from 'next/navigation';
+import { useParams, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import type { TestRun } from '@/types';
 import { testRunsApi } from '@/lib/api/test-runs';
 import Spinner from '@/components/ui/Spinner';
 import TestRunDetail from '@/components/test-runs/TestRunDetail';
+import AutomatedRepairLab from '@/components/test-runs/AutomatedRepairLab';
 
 export default function TestRunDetailPageContent() {
   const { projectId, runId } = useParams<{ projectId: string; runId: string }>();
+  const searchParams = useSearchParams();
   const pid = Number(projectId);
   const rid = Number(runId);
 
@@ -51,7 +53,11 @@ export default function TestRunDetailPageContent() {
         </svg>
         Test Runs
       </Link>
-      <TestRunDetail run={run} />
+      {searchParams.get('view') === 'repair-lab' && run.executionMode === 'automated' ? (
+        <AutomatedRepairLab run={run} />
+      ) : (
+        <TestRunDetail run={run} />
+      )}
     </div>
   );
 }

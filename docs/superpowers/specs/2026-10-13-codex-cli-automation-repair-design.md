@@ -2,7 +2,7 @@
 
 **Date:** 2026-10-13
 
-**Status:** Proposed design; implementation and deployment are follow-up work.
+**Status:** Clickable UI prototype implemented; live worker implementation and deployment remain follow-up work.
 
 **First repository:** [`ninja-van/qa-cs---py`](https://github.com/ninja-van/qa-cs---py)
 
@@ -163,6 +163,12 @@ A draft PR includes the source execution, root-cause evidence, patch scope, base
 Read operations require project run-read access. Add explicit repair-management and repair-execution scopes, mirrored in backend/frontend enums and supported in role provisioning. Workflow-write permission alone should not silently grant code-repair/publishing access. Scheduled work rechecks the policy owner's authorization.
 
 Frontend implementation must read `DESIGN.md` and use the existing design tokens. Keep CLI credentials and deployment administration out of normal test-run UI; display worker readiness and actionable login/environment failures instead.
+
+### Current prototype
+
+The PR adds a **Repair lab** tab to automated test runs at `?view=repair-lab`. It uses failed cases already present in the loaded run, with the three screenshot cases as sample data when no failures are available. Users can select cases and step through a timed preview of context gathering, checkout, reproduction, code inspection, patching, and validation. The page also shows an illustrative patch, worker log, and draft-PR preview.
+
+This is a front-end simulation only. It uses the existing test-run read, makes no repair API calls, and does not launch Codex, run tests, change a repository, or create a branch or PR. The live worker and setup flow remain future implementation work.
 
 ## Implementation sequence and acceptance
 
