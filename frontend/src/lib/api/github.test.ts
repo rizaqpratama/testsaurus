@@ -66,12 +66,21 @@ describe('githubApi', () => {
     expect(mockApi.get).toHaveBeenCalledWith('/projects/5/github/test-data-profiles?repoName=repo-a&ref=master');
   });
 
-  it('caches test data profiles per projectId+repoName+ref', async () => {
-    mockApi.get.mockResolvedValue({ data: [] });
+  it('caches non-empty test data profiles per projectId+repoName+ref', async () => {
+    mockApi.get.mockResolvedValue({ data: [{ name: 'demo', path: 'tests/data/demo.yml' }] });
 
     await githubApi.listTestDataProfiles(5, 'repo-a', 'main');
     await githubApi.listTestDataProfiles(5, 'repo-a', 'main');
     await githubApi.listTestDataProfiles(5, 'repo-a', 'develop');
+
+    expect(mockApi.get).toHaveBeenCalledTimes(2);
+  });
+
+  it('does not cache empty test data profile lists', async () => {
+    mockApi.get.mockResolvedValue({ data: [] });
+
+    await githubApi.listTestDataProfiles(5, 'repo-a', 'main');
+    await githubApi.listTestDataProfiles(5, 'repo-a', 'main');
 
     expect(mockApi.get).toHaveBeenCalledTimes(2);
   });
@@ -85,8 +94,10 @@ describe('githubApi', () => {
     expect(mockApi.get).toHaveBeenCalledTimes(1);
   });
 
-  it('caches workflows per projectId+repoName+ref', async () => {
-    mockApi.get.mockResolvedValue({ data: [] });
+  it('caches non-empty workflows per projectId+repoName+ref', async () => {
+    mockApi.get.mockResolvedValue({
+      data: [{ id: 1, name: 'ci', path: '.github/workflows/ci.yml', state: 'active' }],
+    });
 
     await githubApi.listWorkflows(5, 'repo-a', 'main');
     await githubApi.listWorkflows(5, 'repo-a', 'main');
@@ -94,6 +105,15 @@ describe('githubApi', () => {
     await githubApi.listWorkflows(5, 'repo-b', 'main');
 
     expect(mockApi.get).toHaveBeenCalledTimes(3);
+  });
+
+  it('does not cache empty workflow lists', async () => {
+    mockApi.get.mockResolvedValue({ data: [] });
+
+    await githubApi.listWorkflows(5, 'repo-a', 'main');
+    await githubApi.listWorkflows(5, 'repo-a', 'main');
+
+    expect(mockApi.get).toHaveBeenCalledTimes(2);
   });
 
   it('refresh() clears both caches', async () => {

@@ -226,6 +226,13 @@ describe('GithubService', () => {
       expect(result).toEqual([]);
     });
 
+    it('throws BadRequestException when PAT is not configured', async () => {
+      usersService.resolveGithubToken.mockResolvedValue(null);
+
+      await expect(service.listWorkflows(1, 'repo-a', 1)).rejects.toThrow(BadRequestException);
+      await expect(service.listWorkflows(1, 'repo-a', 1)).rejects.toThrow('GitHub PAT not configured');
+    });
+
     it('encodes owner and repo name in the URL', async () => {
       const fetchMock = mockFetchSequence({
         ok: true,
@@ -377,11 +384,11 @@ describe('GithubService', () => {
       expect(result).toEqual([]);
     });
 
-    it('returns empty array when PAT is missing', async () => {
+    it('throws BadRequestException when PAT is not configured', async () => {
       usersService.resolveGithubToken.mockResolvedValue(null);
 
-      const result = await service.listTestDataProfiles(1, 'repo-a', 1);
-      expect(result).toEqual([]);
+      await expect(service.listTestDataProfiles(1, 'repo-a', 1)).rejects.toThrow(BadRequestException);
+      await expect(service.listTestDataProfiles(1, 'repo-a', 1)).rejects.toThrow('GitHub PAT not configured');
     });
 
     it('sorts default profile first', async () => {

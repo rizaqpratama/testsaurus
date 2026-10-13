@@ -149,8 +149,8 @@ describe('ProjectPlansAndWorkflowsSettings', () => {
     await screen.findByText('GitHub Workflows');
     fireEvent.click(screen.getByRole('button', { name: 'Add Workflow' }));
 
-    const error = await screen.findByText('Workflow name and file are required.');
-    expect(error.closest('[aria-live="polite"]')).toBeTruthy();
+    const error = await screen.findByText('Workflow name and workflow file are required.');
+    expect(error.closest('[role="alert"]')).toBeTruthy();
   });
 
   it('uses canonical input styling for editable workflow fields', async () => {

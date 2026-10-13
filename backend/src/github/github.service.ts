@@ -65,19 +65,12 @@ export class GithubService {
     userId: number,
     ref?: string,
   ): Promise<Array<{ id: number; name: string; path: string; state: string }>> {
-    try {
-      const { owner, token } = await this.resolve(projectId, userId);
-      const repoBase = `https://api.github.com/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repoName)}`;
-      const branchRef = await this.resolveWorkflowListingRef(token, repoBase, ref);
-      const workflows = await this.listWorkflowFilesAtRef(token, repoBase, branchRef);
-      workflows.sort((left, right) => left.path.localeCompare(right.path));
-      return workflows;
-    } catch (err) {
-      if (err instanceof BadRequestException || err instanceof NotFoundException) {
-        return [];
-      }
-      throw err;
-    }
+    const { owner, token } = await this.resolve(projectId, userId);
+    const repoBase = `https://api.github.com/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repoName)}`;
+    const branchRef = await this.resolveWorkflowListingRef(token, repoBase, ref);
+    const workflows = await this.listWorkflowFilesAtRef(token, repoBase, branchRef);
+    workflows.sort((left, right) => left.path.localeCompare(right.path));
+    return workflows;
   }
 
   private async resolveWorkflowListingRef(
@@ -159,59 +152,52 @@ export class GithubService {
   ): Promise<TestDataProfileSummary[]> {
     const branchRef = ref?.trim() || DEFAULT_GITHUB_BRANCH;
 
+    const { owner, token } = await this.resolve(projectId, userId);
+    const repoBase = `https://api.github.com/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repoName)}`;
+
+    let commitSha: string;
     try {
-      const { owner, token } = await this.resolve(projectId, userId);
-      const repoBase = `https://api.github.com/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repoName)}`;
-
-      let commitSha: string;
-      try {
-        const commitRes = await this.ghFetch(token, `${repoBase}/commits/${encodeURIComponent(branchRef)}`);
-        const commitData = (await commitRes.json()) as { sha?: string };
-        commitSha = commitData.sha?.trim() ?? '';
-        if (!commitSha) {
-          return [];
-        }
-      } catch (err) {
-        if (err instanceof NotFoundException) {
-          return [];
-        }
-        throw err;
+      const commitRes = await this.ghFetch(token, `${repoBase}/commits/${encodeURIComponent(branchRef)}`);
+      const commitData = (await commitRes.json()) as { sha?: string };
+      commitSha = commitData.sha?.trim() ?? '';
+      if (!commitSha) {
+        return [];
       }
-
-      let treeEntries: GithubTreeEntryPayload[];
-      try {
-        const treeRes = await this.ghFetch(
-          token,
-          `${repoBase}/git/trees/${encodeURIComponent(commitSha)}?recursive=1`,
-        );
-        const treeData = (await treeRes.json()) as { tree?: GithubTreeEntryPayload[] };
-        treeEntries = treeData.tree ?? [];
-      } catch (err) {
-        if (err instanceof NotFoundException) {
-          return [];
-        }
-        throw err;
-      }
-
-      const profiles = treeEntries
-        .filter((entry) => entry.type === 'blob' && typeof entry.path === 'string')
-        .map((entry) => this.mapTestDataProfile(entry.path!))
-        .filter((profile): profile is TestDataProfileSummary => profile !== null);
-
-      profiles.sort((left, right) => {
-        const [first] = sortTestDataProfileNames([left.name, right.name]);
-        if (first === left.name) return -1;
-        if (first === right.name) return 1;
-        return left.name.localeCompare(right.name);
-      });
-
-      return profiles;
     } catch (err) {
-      if (err instanceof BadRequestException || err instanceof NotFoundException) {
+      if (err instanceof NotFoundException) {
         return [];
       }
       throw err;
     }
+
+    let treeEntries: GithubTreeEntryPayload[];
+    try {
+      const treeRes = await this.ghFetch(
+        token,
+        `${repoBase}/git/trees/${encodeURIComponent(commitSha)}?recursive=1`,
+      );
+      const treeData = (await treeRes.json()) as { tree?: GithubTreeEntryPayload[] };
+      treeEntries = treeData.tree ?? [];
+    } catch (err) {
+      if (err instanceof NotFoundException) {
+        return [];
+      }
+      throw err;
+    }
+
+    const profiles = treeEntries
+      .filter((entry) => entry.type === 'blob' && typeof entry.path === 'string')
+      .map((entry) => this.mapTestDataProfile(entry.path!))
+      .filter((profile): profile is TestDataProfileSummary => profile !== null);
+
+    profiles.sort((left, right) => {
+      const [first] = sortTestDataProfileNames([left.name, right.name]);
+      if (first === left.name) return -1;
+      if (first === right.name) return 1;
+      return left.name.localeCompare(right.name);
+    });
+
+    return profiles;
   }
 
   private mapWorkflowFile(path: string): { id: number; name: string; path: string; state: string } | null {

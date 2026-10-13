@@ -11,6 +11,7 @@ import type {
   TestCase,
   TestDataProfileSummary,
 } from '@/types';
+import { ApiError } from '@/lib/api/client';
 import { githubApi } from '@/lib/api/github';
 import { isStandardJobPhase, normalizeJobLayoutForEditor, PHASE_EXECUTION_HELP } from '@/lib/job-plan-phase-order';
 import {
@@ -96,6 +97,7 @@ interface TestDataEnvFieldProps {
   branchRef: string;
   onChange: (value: string) => void;
   onManualEntryChange: (manual: boolean) => void;
+  loadErrorMessage?: string | null;
 }
 
 function TestDataEnvField({
@@ -108,6 +110,7 @@ function TestDataEnvField({
   branchRef,
   onChange,
   onManualEntryChange,
+  loadErrorMessage,
 }: TestDataEnvFieldProps) {
   const profileNames = useMemo(
     () => buildTestDataProfileNameOptions(profiles, value),
@@ -115,12 +118,15 @@ function TestDataEnvField({
   );
 
   const showPicker = usePicker && !manualEntry;
-  const emptyProfileList = !loading && profileNames.length === 0;
+  const loadFailed = Boolean(loadErrorMessage?.trim());
+  const emptyProfileList = !loading && !loadFailed && profileNames.length === 0;
   const selectPlaceholder = loading
     ? 'Loading profiles…'
-    : emptyProfileList
-      ? `No tests/data/*.yml in ${repoName}@${branchRef}`
-      : 'Select test data profile…';
+    : loadFailed
+      ? 'Could not load test data profiles'
+      : emptyProfileList
+        ? `No tests/data/*.yml in ${repoName}@${branchRef}`
+        : 'Select test data profile…';
 
   return (
     <div className="flex min-w-0 flex-col gap-1">
@@ -128,12 +134,12 @@ function TestDataEnvField({
         <Select
           value={value || undefined}
           onValueChange={onChange}
-          disabled={loading || emptyProfileList}
+          disabled={loading || emptyProfileList || loadFailed}
         >
           <SelectTrigger className={ENV_INPUT_CLASS} data-testid="execution-layout-test-data-select">
             <SelectValue placeholder={selectPlaceholder} />
           </SelectTrigger>
-          <SelectContent>
+          <SelectContent position="popper" className="max-h-72 min-w-[var(--radix-select-trigger-width)]">
             {profileNames.map((name) => (
               <SelectItem key={name} value={name}>{name}</SelectItem>
             ))}
@@ -148,6 +154,11 @@ function TestDataEnvField({
           data-testid="execution-layout-test-data-input"
         />
       )}
+      {loadFailed ? (
+        <p className="text-xs text-[var(--destructive)]" role="alert">
+          {loadErrorMessage}
+        </p>
+      ) : null}
       {usePicker && (
         <button
           type="button"
@@ -179,6 +190,7 @@ export default function ExecutionLayoutEditor({
   const [assignmentJobIndex, setAssignmentJobIndex] = useState(0);
   const [testDataProfiles, setTestDataProfiles] = useState<TestDataProfileSummary[]>([]);
   const [testDataProfilesLoading, setTestDataProfilesLoading] = useState(false);
+  const [testDataProfilesError, setTestDataProfilesError] = useState<string | null>(null);
   const [manualTestDataJobs, setManualTestDataJobs] = useState<Set<string>>(() => new Set());
 
   const trimmedRepoName = githubRepoName?.trim() ?? '';
@@ -189,17 +201,24 @@ export default function ExecutionLayoutEditor({
     if (!canLoadTestDataProfiles) {
       setTestDataProfiles([]);
       setTestDataProfilesLoading(false);
+      setTestDataProfilesError(null);
       return undefined;
     }
 
     let cancelled = false;
     setTestDataProfilesLoading(true);
+    setTestDataProfilesError(null);
     githubApi.listTestDataProfiles(projectId, trimmedRepoName, branchRef)
       .then((response) => {
         if (!cancelled) setTestDataProfiles(response.data);
       })
-      .catch(() => {
-        if (!cancelled) setTestDataProfiles([]);
+      .catch((error: unknown) => {
+        if (!cancelled) {
+          setTestDataProfiles([]);
+          setTestDataProfilesError(
+            error instanceof ApiError ? error.message : 'Failed to load test data profiles.',
+          );
+        }
       })
       .finally(() => {
         if (!cancelled) setTestDataProfilesLoading(false);
@@ -536,6 +555,7 @@ export default function ExecutionLayoutEditor({
                               env: writeEnv(job.env, entry.key, nextValue),
                             })}
                             onManualEntryChange={(manual) => setManualTestDataForJob(job.id ?? String(jobIndex), manual)}
+                            loadErrorMessage={testDataProfilesError}
                           />
                         ) : (
                           <Input

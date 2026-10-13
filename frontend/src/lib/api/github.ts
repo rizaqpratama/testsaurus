@@ -6,6 +6,12 @@ const repoCache = new Map<number, RepoSummary[]>();
 const workflowCache = new Map<string, WorkflowSummary[]>();
 const testDataProfileCache = new Map<string, TestDataProfileSummary[]>();
 
+function cacheListResult<T>(cache: Map<string, T[]>, key: string, data: T[]) {
+  if (data.length > 0) {
+    cache.set(key, data);
+  }
+}
+
 export const githubApi = {
   listRepos: async (projectId: number): Promise<ApiResponse<RepoSummary[]>> => {
     const cached = repoCache.get(projectId);
@@ -28,7 +34,7 @@ export const githubApi = {
     if (cached) return { data: cached } as ApiResponse<WorkflowSummary[]>;
     const qs = buildQueryString({ repoName, ...(branchRef ? { ref: branchRef } : {}) });
     const res = await api.get<ApiResponse<WorkflowSummary[]>>(`/projects/${projectId}/github/workflows${qs}`);
-    workflowCache.set(key, res.data);
+    cacheListResult(workflowCache, key, res.data);
     return res;
   },
 
@@ -50,7 +56,7 @@ export const githubApi = {
     const res = await api.get<ApiResponse<TestDataProfileSummary[]>>(
       `/projects/${projectId}/github/test-data-profiles${qs}`,
     );
-    testDataProfileCache.set(key, res.data);
+    cacheListResult(testDataProfileCache, key, res.data);
     return res;
   },
 
