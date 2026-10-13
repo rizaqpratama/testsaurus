@@ -8,6 +8,14 @@ import { AutomationRepairJobEvent } from './automation-repair-job-event.entity';
 import { AutomationRepairsController, AutomationRepairsWorkerController } from './automation-repairs.controller';
 import { AutomationRepairsService } from './automation-repairs.service';
 import { AutomationRepairWorkerTokenGuard } from './automation-repair-worker-token.guard';
+import { GithubModule } from '../github/github.module';
+import { Project } from '../projects/project.entity';
+import { IntegrationCredentialsCryptoService } from '../common/crypto/integration-credentials-crypto.service';
+import { AutomationRepairSettingsEntity, AutomationRepairWorker } from './automation-repair-settings.entity';
+import { AutomationRepairSettingsService } from './automation-repair-settings.service';
+import { AutomationRepairSettingsController } from './automation-repair-settings.controller';
+import { AutomationRepairGithubClient } from './automation-repair-github.client';
+import { AutomationRepairPublisherService } from './automation-repair-publisher.service';
 
 @Module({
   imports: [TypeOrmModule.forFeature([
@@ -16,8 +24,11 @@ import { AutomationRepairWorkerTokenGuard } from './automation-repair-worker-tok
     TestRunItem,
     AutomationRepairJob,
     AutomationRepairJobEvent,
-  ])],
-  controllers: [AutomationRepairsController, AutomationRepairsWorkerController],
-  providers: [AutomationRepairsService, AutomationRepairWorkerTokenGuard],
+    AutomationRepairSettingsEntity,
+    AutomationRepairWorker,
+    Project,
+  ]), GithubModule],
+  controllers: [AutomationRepairsController, AutomationRepairsWorkerController, AutomationRepairSettingsController],
+  providers: [AutomationRepairsService, AutomationRepairWorkerTokenGuard, AutomationRepairSettingsService, AutomationRepairGithubClient, AutomationRepairPublisherService, IntegrationCredentialsCryptoService],
 })
 export class AutomationRepairsModule {}

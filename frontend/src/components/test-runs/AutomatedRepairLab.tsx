@@ -7,7 +7,7 @@ import { AlertCircle, ArrowLeft, Check, CircleDot, Clock3, Code2, GitBranch, Loa
 import type { TestRun, TestRunExecution, TestRunItem } from '@/types';
 import { Badge } from '@/components/ui/Badge';
 import Button from '@/components/ui/Button';
-import { automationRepairsApi, type AutomationRepairJob } from '@/lib/api/automation-repairs';
+import { automationRepairsApi, type AutomationRepairJob, type AutomationRepairSettings } from '@/lib/api/automation-repairs';
 import { testRunsApi } from '@/lib/api/test-runs';
 import TestRunPageTabs from './TestRunPageTabs';
 
@@ -83,21 +83,37 @@ export default function AutomatedRepairLab({ run }: { run: TestRun }) {
   const [selectedJob, setSelectedJob] = useState<AutomationRepairJob | null>(null);
   const [loadingJobs, setLoadingJobs] = useState(true);
   const [queueing, setQueueing] = useState(false);
+  const [publishing, setPublishing] = useState(false);
+  const [settings, setSettings] = useState<AutomationRepairSettings | null>(null);
+  const [settingsError, setSettingsError] = useState<string | null>(null);
   const [localSimulationStage, setLocalSimulationStage] = useState<LocalSimulationStage>('idle');
   const [localSimulationCaseRefs, setLocalSimulationCaseRefs] = useState<string[]>([]);
   const [error, setError] = useState<string | null>(null);
   const executionId = execution?.id;
   const baseCommit = execution?.commit;
   const hasExactCommit = Boolean(baseCommit && /^[a-f\d]{40,64}$/i.test(baseCommit));
+  const canResolveCommitFromRun = Boolean(execution?.githubRunId);
   const queueUnavailableReason = !executionId
     ? 'Select an execution before queueing a repair.'
-    : !hasExactCommit
-      ? 'This execution has no exact Git commit SHA recorded. Configure the workflow to report the full commit SHA, then rerun it.'
-      : null;
+    : settingsError ?? (!settings ? 'Loading repair settings…' : !settings.enabled ? 'Repairs are disabled in project settings.' : null)
+      ?? (settings?.sourceMode === 'execution_commit' && !hasExactCommit && !canResolveCommitFromRun
+      ? 'This execution has no exact Git commit SHA or linked GitHub Actions run to resolve one from.'
+      : null);
   const cases = useMemo(() => buildFailedCases(executionItems), [executionItems]);
-  const activeJobs = jobs.some((job) => job.status === 'queued' || job.status === 'running');
+  const activeJobs = jobs.some((job) => job.status === 'queued' || job.status === 'running' || job.publicationStatus === 'pending' || job.publicationStatus === 'publishing');
   const localSimulationInProgress = ['queued', 'preparing', 'investigating'].includes(localSimulationStage);
   const showLocalSimulation = process.env.NODE_ENV !== 'production';
+
+  useEffect(() => {
+    let cancelled = false;
+    setSettings(null); setSettingsError(null);
+    automationRepairsApi.settings(run.projectId).then((response) => {
+      if (!cancelled) setSettings(response.data);
+    }).catch((failure) => {
+      if (!cancelled) setSettingsError(failure instanceof Error ? failure.message : 'Could not load repair settings');
+    });
+    return () => { cancelled = true; };
+  }, [run.projectId]);
 
   useEffect(() => {
     const index = Number(buildParam);
@@ -197,7 +213,7 @@ export default function AutomatedRepairLab({ run }: { run: TestRun }) {
   };
 
   const queueRepair = async () => {
-    if (!executionId || selectedIds.length === 0 || queueing) return;
+    if (!executionId || selectedIds.length === 0 || queueing || queueUnavailableReason) return;
     setQueueing(true);
     setError(null);
     try {
@@ -210,6 +226,17 @@ export default function AutomatedRepairLab({ run }: { run: TestRun }) {
     } finally {
       setQueueing(false);
     }
+  };
+
+  const publishRepair = async () => {
+    if (!selectedJob || publishing) return;
+    setPublishing(true); setError(null);
+    try {
+      await automationRepairsApi.publish(run.id, selectedJob.id);
+      await refreshJobs();
+    } catch (failure) {
+      setError(failure instanceof Error ? failure.message : 'Could not queue draft PR publication');
+    } finally { setPublishing(false); }
   };
 
   const runLocalSimulation = () => {
@@ -245,17 +272,17 @@ export default function AutomatedRepairLab({ run }: { run: TestRun }) {
           <GitBranch aria-hidden="true" className="size-3.5" />
           <span className="font-mono">{execution?.branch ?? run.branch ?? 'branch not recorded'}</span>
           <span aria-hidden="true">·</span>
-          <span className="font-mono">{baseCommit?.slice(0, 12) ?? 'commit not recorded'}</span>
+          <span className="font-mono">{hasExactCommit ? baseCommit?.slice(0, 12) : canResolveCommitFromRun ? 'resolve from GitHub run' : 'commit not recorded'}</span>
         </div>
       </header>
 
       <div className="flex items-start gap-3 rounded-[var(--rounded-md)] border border-[var(--chart-4)]/30 bg-[var(--chart-4)]/10 p-4">
         <AlertCircle aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-[var(--chart-4)]" />
         <p className="text-sm text-[var(--foreground)]">
-          Jobs use the recorded repository commit and leave the original test result unchanged. The current worker proposes a patch only; it does not run the QA scenario or open a pull request, so every patch is marked unvalidated.
+          Jobs use the revision selected in project settings. The worker proposes automation patches; QA scenarios are not run, so patches and draft PRs are marked unvalidated.
         </p>
       </div>
-      <p className="-mt-4 text-xs text-[var(--muted-foreground)]">The first worker is limited to <span className="font-mono">ninja-van/qa-cs---py</span> and accepts up to 20 failed cases per job.</p>
+      <p className="-mt-4 text-xs text-[var(--muted-foreground)]">The first worker is limited to <span className="font-mono">ninja-van/qa-cs---py</span> and accepts up to 20 failed cases per job. <Link href={`/projects/${run.projectId}/settings/repair-agent`} className="underline underline-offset-2">Configure repair agent</Link></p>
 
       <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1.2fr)_minmax(320px,0.8fr)]">
         <section className="rounded-[var(--rounded-lg)] border border-[var(--hairline)] bg-[var(--surface-card)]">
@@ -299,6 +326,8 @@ export default function AutomatedRepairLab({ run }: { run: TestRun }) {
             <div className="min-w-0 flex-1">
               <div className="flex items-center gap-2 text-xs text-[var(--muted-foreground)]"><span className="flex size-6 items-center justify-center rounded-full bg-[var(--surface-300)]"><Sparkles aria-hidden="true" className="size-3.5 text-[var(--accent)]" /></span>Codex CLI · account login</div>
               {queueUnavailableReason && <p role="status" className="mt-2 text-xs text-[var(--chart-4)]">{queueUnavailableReason}</p>}
+              {!queueUnavailableReason && settings?.sourceMode === 'latest_branch' && <p className="mt-2 text-xs text-[var(--muted-foreground)]">The worker will fetch {settings.baseBranch} and record its SHA automatically.</p>}
+              {!queueUnavailableReason && settings?.sourceMode === 'execution_commit' && !hasExactCommit && canResolveCommitFromRun && <p role="status" className="mt-2 text-xs text-[var(--muted-foreground)]">Testsaurus will resolve the exact commit from this execution’s GitHub Actions run before queueing.</p>}
               {error && <p role="alert" className="mt-2 rounded-[var(--rounded-md)] border border-[var(--destructive)]/30 bg-[var(--destructive)]/10 p-2 text-xs text-[var(--destructive)]">{error}</p>}
             </div>
             <div className="flex flex-wrap justify-end gap-2">
@@ -306,7 +335,7 @@ export default function AutomatedRepairLab({ run }: { run: TestRun }) {
                 {localSimulationInProgress ? <LoaderCircle aria-hidden="true" className="animate-spin" data-icon="inline-start" /> : <RefreshCw aria-hidden="true" data-icon="inline-start" />}
                 {localSimulationStage === 'complete' ? 'Run simulation again' : localSimulationInProgress ? 'Simulating…' : 'Run local simulation'}
               </Button>}
-              <Button type="button" variant="cta" disabled={!executionId || !hasExactCommit || !selectedIds.length || queueing || loadingJobs} onClick={queueRepair} data-testid="queue-repair-button">
+              <Button type="button" variant="cta" disabled={Boolean(queueUnavailableReason) || !selectedIds.length || queueing || loadingJobs} onClick={queueRepair} data-testid="queue-repair-button">
                 {queueing ? <LoaderCircle aria-hidden="true" className="animate-spin" data-icon="inline-start" /> : <Sparkles aria-hidden="true" data-icon="inline-start" />}
                 {queueing ? 'Queuing…' : 'Queue repair'}
               </Button>
@@ -359,7 +388,7 @@ export default function AutomatedRepairLab({ run }: { run: TestRun }) {
           {selectedJob && (
             <section className="min-w-0 rounded-[var(--rounded-lg)] border border-[var(--hairline)] bg-[var(--surface-card)]">
               <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[var(--hairline)] p-4 sm:p-5">
-                <div><h2 className="text-base font-semibold text-[var(--foreground)]">Repair #{selectedJob.id}</h2><p className="mt-1 font-mono text-xs text-[var(--muted-foreground)]">{selectedJob.repositoryOwner}/{selectedJob.repositoryName} · {selectedJob.sourceCommit.slice(0, 12)}</p></div>
+                <div><h2 className="text-base font-semibold text-[var(--foreground)]">Repair #{selectedJob.id}</h2><p className="mt-1 font-mono text-xs text-[var(--muted-foreground)]">{selectedJob.repositoryOwner}/{selectedJob.repositoryName} · {selectedJob.sourceCommit?.slice(0, 12) ?? 'awaiting checkout'}</p></div>
                 <Badge className={statusClass(selectedJob.status)}>{statusLabel(selectedJob)}</Badge>
               </div>
               <div className="flex flex-col gap-4 p-4 sm:p-5">
@@ -367,6 +396,14 @@ export default function AutomatedRepairLab({ run }: { run: TestRun }) {
                 {selectedJob.status === 'queued' && <p className="rounded-[var(--rounded-md)] border border-[var(--hairline)] bg-[var(--canvas-soft)] p-3 text-xs text-[var(--muted-foreground)]">The job stays queued until the separate Docker worker is running, has a Codex account session, and can read the target repository.</p>}
                 {selectedJob.result && <div><h3 className="mb-1 text-xs font-semibold text-[var(--foreground)]">Validation</h3><p className="text-xs text-[var(--muted-foreground)]">Not run. A QA environment and exact scenario selector have not been provisioned.</p></div>}
                 {selectedJob.result?.changedPaths?.length ? <div><h3 className="mb-1 text-xs font-semibold text-[var(--foreground)]">Changed files</h3><ul className="list-inside list-disc text-xs text-[var(--muted-foreground)]">{selectedJob.result.changedPaths.map((path) => <li key={path} className="font-mono">{path}</li>)}</ul></div> : null}
+                {selectedJob.status === 'patch_ready' && <div className="flex flex-col gap-2 rounded-[var(--rounded-md)] border border-[var(--hairline)] p-3">
+                  <h3 className="text-xs font-semibold text-[var(--foreground)]">Draft PR publishing</h3>
+                  {selectedJob.pullRequestUrl ? <a href={selectedJob.pullRequestUrl} target="_blank" rel="noopener noreferrer" className="text-sm text-[var(--foreground)] underline underline-offset-2">Open draft PR</a> : <>
+                    {['pending', 'publishing'].includes(selectedJob.publicationStatus ?? '') ? <p role="status" className="text-xs text-[var(--muted-foreground)]">Publishing draft PR in the background…</p> : <Button type="button" variant="outline" disabled={publishing || !settings?.enabled || !settings?.publisherTokenConfigured} onClick={publishRepair}>{publishing ? 'Queuing…' : selectedJob.publicationStatus === 'failed' ? 'Retry draft PR' : 'Create draft PR'}</Button>}
+                    {!settings?.publisherTokenConfigured && <p className="text-xs text-[var(--muted-foreground)]">Save a GitHub publishing credential in <Link href={`/projects/${run.projectId}/settings/repair-agent`} className="underline">repair agent settings</Link>.</p>}
+                  </>}
+                  {selectedJob.publicationError && <p role="alert" className="text-xs text-[var(--destructive)]">{selectedJob.publicationError}</p>}
+                </div>}
                 {selectedJob.patchDiff && <div><h3 className="mb-2 flex items-center gap-1.5 text-xs font-semibold text-[var(--foreground)]"><Code2 aria-hidden="true" className="size-3.5" />Proposed diff · unvalidated</h3><pre className="max-h-[480px] overflow-auto whitespace-pre rounded-[var(--rounded-md)] border border-[var(--hairline)] bg-[var(--canvas-soft)] p-3 font-mono text-[11px] leading-relaxed text-[var(--foreground)]">{selectedJob.patchDiff}</pre></div>}
                 {selectedJob.events?.length ? <div><h3 className="mb-2 text-xs font-semibold text-[var(--foreground)]">Activity</h3><ol className="flex flex-col gap-2">{selectedJob.events.map((event) => <li key={event.id} className="flex items-start gap-2 text-xs"><span className="mt-1 size-1.5 shrink-0 rounded-full bg-[var(--accent)]" /><span className="min-w-0 flex-1 text-[var(--muted-foreground)]">{event.message}</span><time className="shrink-0 text-[var(--muted-foreground)]">{new Date(event.createdAt).toLocaleTimeString()}</time></li>)}</ol></div> : null}
               </div>

@@ -1,0 +1,50 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { ConfigService } from '@nestjs/config';
+import { IntegrationCredentialsCryptoService } from '../common/crypto/integration-credentials-crypto.service';
+import { AutomationRepairSettingsService, validRepairBranch } from './automation-repair-settings.service';
+import { AutomationRepairSettingsEntity } from './automation-repair-settings.entity';
+
+describe('AutomationRepairSettingsService', () => {
+  let stored: AutomationRepairSettingsEntity | null;
+  let service: AutomationRepairSettingsService;
+  let verify: ReturnType<typeof vi.fn>;
+  const behavior = { enabled: true, baseBranch: 'master', sourceMode: 'latest_branch' as const, autoPublishDraft: false };
+  beforeEach(() => {
+    stored = null;
+    const query = { addSelect: vi.fn().mockReturnThis(), where: vi.fn().mockReturnThis(), getOne: vi.fn(async () => stored ? { ...stored } : null) };
+    const repo = { createQueryBuilder: vi.fn(() => query), create: vi.fn((v) => ({ ...v })), save: vi.fn(async (v) => { stored = { ...v }; return v; }) };
+    verify = vi.fn().mockResolvedValue({ permissions: { push: true } });
+    const crypto = new IntegrationCredentialsCryptoService(new ConfigService({ INTEGRATION_TOKENS_MASTER_KEY: Buffer.alloc(32, 7).toString('base64') }));
+    service = new AutomationRepairSettingsService(repo as never, { findOne: vi.fn().mockResolvedValue({ lastSeenAt: new Date() }) } as never,
+      { existsBy: vi.fn().mockResolvedValue(true) } as never, crypto, { request: verify } as never);
+  });
+  it('encrypts the credential at rest and never returns it in public settings', async () => {
+    const result = await service.update(1, { ...behavior, publisherToken: 'test-publishing-token', autoPublishDraft: true });
+    expect(stored!.publisherToken).toMatch(/^v1:/);
+    expect(stored!.publisherToken).not.toContain('test-publishing-token');
+    expect(JSON.stringify(result)).not.toContain('test-publishing-token');
+    expect(result).toMatchObject({ publisherTokenConfigured: true, workerOnline: true });
+    expect(await service.publisherToken(1)).toBe('test-publishing-token');
+    expect(verify).toHaveBeenCalledWith('test-publishing-token', '');
+  });
+  it('preserves the encrypted credential when omitted and explicitly removes it', async () => {
+    await service.update(1, { ...behavior, publisherToken: 'test-publishing-token' });
+    const encrypted = stored!.publisherToken;
+    await service.update(1, { ...behavior, baseBranch: 'develop' });
+    expect(stored!.publisherToken).toBe(encrypted);
+    await service.update(1, { ...behavior, clearPublisherToken: true });
+    expect(await service.publisherToken(1)).toBeNull();
+  });
+  it('requires a credential for automatic publishing', async () => {
+    await expect(service.update(1, { ...behavior, autoPublishDraft: true })).rejects.toThrow(/credential/);
+    expect(stored).toBeNull();
+  });
+  it('does not save a credential whose repository access cannot be verified', async () => {
+    verify.mockRejectedValue(new Error('upstream secret response'));
+    await expect(service.update(1, { ...behavior, publisherToken: 'test-publishing-token' })).rejects.toThrow(/could not be verified/);
+    expect(stored).toBeNull();
+  });
+  it.each(['../master', 'master..bad', '-master', 'master//bad', 'master.lock', 'foo/.hidden', 'master;echo'])('rejects unsafe branch %s', (branch) => {
+    expect(validRepairBranch(branch)).toBe(false);
+  });
+});

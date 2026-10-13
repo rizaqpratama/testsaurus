@@ -104,6 +104,8 @@ import { NormalizeTestRunStepStatuses1791600000000 } from './migrations/17916000
 import { AutomationRepairJob } from '../automation-repairs/automation-repair-job.entity';
 import { AutomationRepairJobEvent } from '../automation-repairs/automation-repair-job-event.entity';
 import { CreateAutomationRepairJobs1791700000000 } from './migrations/1791700000000-CreateAutomationRepairJobs';
+import { AutomationRepairSettingsEntity, AutomationRepairWorker } from '../automation-repairs/automation-repair-settings.entity';
+import { ConfigureAutomationRepairs1791800000000 } from './migrations/1791800000000-ConfigureAutomationRepairs';
 
 export interface DatabaseConnectionConfig {
   host: string;
@@ -158,6 +160,8 @@ export const DATABASE_ENTITIES = [
   ProjectAutomationFailureRateSnapshotSource,
   AutomationRepairJob,
   AutomationRepairJobEvent,
+  AutomationRepairSettingsEntity,
+  AutomationRepairWorker,
 ];
 
 export const DATABASE_MIGRATIONS = [
@@ -217,6 +221,7 @@ export const DATABASE_MIGRATIONS = [
   AddSnapshotBackgroundToTestRuns1791504000000,
   NormalizeTestRunStepStatuses1791600000000,
   CreateAutomationRepairJobs1791700000000,
+  ConfigureAutomationRepairs1791800000000,
 ];
 
 export function createDatabaseOptions(

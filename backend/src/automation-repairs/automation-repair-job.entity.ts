@@ -6,6 +6,7 @@ import {
   PrimaryGeneratedColumn,
   UpdateDateColumn,
 } from 'typeorm';
+import type { AutomationRepairPublicationStatus, AutomationRepairSourceMode } from '@testsaurus/shared';
 
 export type AutomationRepairJobStatus =
   | 'queued'
@@ -74,8 +75,23 @@ export class AutomationRepairJob {
   @Column({ type: 'varchar', length: 255 })
   repositoryName: string;
 
-  @Column({ type: 'varchar', length: 200 })
-  sourceCommit: string;
+  @Column({ type: 'varchar', length: 200, nullable: true })
+  sourceCommit: string | null;
+
+  @Column({ type: 'varchar', length: 32, default: 'execution_commit' })
+  sourceMode: AutomationRepairSourceMode;
+
+  @Column({ type: 'varchar', length: 200, nullable: true })
+  executionCommit: string | null;
+
+  @Column({ type: 'varchar', length: 32, default: 'off' })
+  publicationStatus: AutomationRepairPublicationStatus;
+
+  @Column({ type: 'text', nullable: true }) publicationError: string | null;
+  @Column({ type: 'text', nullable: true }) pullRequestUrl: string | null;
+  @Column({ type: 'varchar', length: 200, nullable: true }) publicationCommit: string | null;
+  @Column({ type: 'varchar', length: 64, nullable: true }) publicationLeaseToken: string | null;
+  @Column({ type: 'timestamp', nullable: true }) publicationLeaseExpiresAt: Date | null;
 
   @Column({ type: 'varchar', length: 255, nullable: true })
   sourceBranch: string | null;

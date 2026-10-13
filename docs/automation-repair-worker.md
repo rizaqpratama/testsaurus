@@ -4,36 +4,71 @@ The repair worker is an optional Docker Compose service that runs alongside Test
 
 ## Current live milestone
 
-The UI can create a durable repair job from failed cases in an automated execution. The worker claims the job, checks out the exact recorded commit, gives Codex CLI a clean copy of the automation repository and selected failure evidence, and returns a diagnosis and proposed diff. Evidence includes the case snapshots, step statuses, redacted error text, and attachment metadata; binary attachment contents are not included yet. The candidate process runs as a separate unprivileged user without Git metadata or the worker/GitHub tokens. The worker accepts changes only under `src/` and `tests/`.
+The UI can create a durable repair job from failed cases in an automated execution. The worker claims the job, fetches the configured base branch (or the failed execution commit when selected) and records the exact checkout SHA, gives Codex CLI a clean copy of the automation repository and selected failure evidence, and returns a diagnosis and proposed diff. Evidence includes the case snapshots, step statuses, redacted error text, and attachment metadata; binary attachment contents are not included yet. The candidate process runs as a separate unprivileged user without Git metadata or the worker/GitHub tokens. The worker accepts changes only under `src/` and `tests/`.
 
-This milestone does not reproduce or validate the case, push a branch, or open a pull request. Jobs with a patch are marked **Patch ready — unvalidated**. Do not treat that status as a successful fix. QA endpoint/data profiles, exact case selection, and a trusted PR publisher are follow-up provisioning and implementation work.
+This worker does not reproduce or validate the QA case. Jobs with a patch are marked **Patch ready — unvalidated**. Testsaurus can publish the patch as a draft PR using a separate encrypted publishing credential; publishing does not imply a successful fix. QA endpoint/data profiles and exact scenario selection still need provisioning.
 
 ## Provisioning on the VPS
 
 1. Configure `AUTOMATION_REPAIR_WORKER_TOKEN` in the Testsaurus backend environment and restart the backend. Generate a unique high-entropy value for this service; it is not a model API key.
-2. Create a read-only GitHub token that can clone `ninja-van/qa-cs---py`. Do not give this token write or workflow permissions.
-3. Copy `.env.repair-worker.example` to `.env.repair-worker` on the VPS. Set the public Testsaurus API base URL, the same worker token, the read-only GitHub token, and review the pinned `CODEX_CLI_VERSION` before building.
-4. Build and start the separate service:
+2. Create a fine-grained GitHub token for `ninja-van/qa-cs---py` with only **Contents: read-only** permission. The worker cannot reuse credentials saved on the host machine, and this repository requires authentication when cloned from Docker. Do not give the token write or workflow permissions.
+3. Copy `.env.repair-worker.example` to `.env.repair-worker` on the VPS. Set the Testsaurus API base URL, the same worker token, and the read-only GitHub token; review the pinned `CODEX_CLI_VERSION` before building.
+4. Build the worker image:
 
    ```sh
-   docker compose --env-file .env.repair-worker -f docker-compose.repair-worker.yml up -d --build
+   docker compose --env-file .env.repair-worker -f docker-compose.repair-worker.yml build repair-worker
    ```
 
 5. Sign the Codex CLI in once using the service's persistent volume. Use the account/device login flow supported by the installed CLI version; no `OPENAI_API_KEY` is configured for the agent:
 
    ```sh
-   docker compose --env-file .env.repair-worker -f docker-compose.repair-worker.yml exec repair-worker gosu codex codex login --device-auth
+   docker compose --env-file .env.repair-worker -f docker-compose.repair-worker.yml run --rm -it repair-worker gosu codex codex login --device-auth
    ```
 
-   If the VPS cannot complete device login, seed the dedicated volume from a trusted machine using a secure operator process. Never copy the account cache into the application container or repository.
-6. Check `docker compose ... logs -f repair-worker`. The worker polls the queue and remains idle when no eligible jobs exist.
+   Complete device sign-in yourself using the instructions printed in that terminal. Do not share its device code or copy the account cache into the application container or repository.
+6. Verify the runtime before starting the polling service:
 
-The worker only claims `ninja-van/qa-cs---py` jobs with a complete commit SHA. It does not mount the Testsaurus repository, database credentials, MinIO credentials, Docker socket, application `.env`, or QA environment credentials. Its candidate process can access the Codex account cache needed to run Codex; use a trusted private repository and restrict access to the worker host.
+   ```sh
+   docker compose --env-file .env.repair-worker -f docker-compose.repair-worker.yml run --rm repair-worker node /app/worker.mjs --check-runtime
+   ```
 
-The image includes `bubblewrap` for Codex's Linux workspace sandbox. The VPS must permit the user namespace setup that sandbox uses; if Codex logs a sandbox initialization warning, fix the host's user-namespace/AppArmor configuration before running jobs. Do not switch the worker to full-access mode to bypass a sandbox setup problem.
+   This checks Git, the stored Codex session, allowed writes in a disposable candidate workspace, denied writes outside it, and the absence of worker credentials and effective capabilities in the sandbox. The same preflight runs on every worker startup; failed preflight prevents queue claims.
+7. Start the service and watch its logs:
+
+   ```sh
+   docker compose --env-file .env.repair-worker -f docker-compose.repair-worker.yml up -d
+   docker compose --env-file .env.repair-worker -f docker-compose.repair-worker.yml logs -f repair-worker
+   ```
+
+   The worker polls the queue and remains idle when no eligible jobs exist. `restart: unless-stopped` brings it back after a host reboot. Preserve the named `repair_codex_auth` volume across container replacements: ordinary rebuilds/restarts do not require another sign-in. Sign in again when the session expires or is revoked, the volume is deleted, or the worker moves to a new host. Rotate expired GitHub tokens in `.env.repair-worker` and recreate the service with `up -d` to apply them.
+
+The worker only claims `ninja-van/qa-cs---py` jobs. Latest-branch jobs receive their SHA after checkout; execution-commit jobs require a complete SHA before queueing. It does not mount the Testsaurus repository, database credentials, MinIO credentials, Docker socket, application `.env`, or QA environment credentials. Its candidate process can access the Codex account cache needed to run Codex; use a trusted private repository and restrict access to the worker host.
+
+The image includes `bubblewrap` for Codex's Linux workspace sandbox. Compose uses a syscall allowlist that permits its unprivileged namespace setup; source and license attribution are in `repair-worker/THIRD_PARTY.md`. The trusted wrapper retains only the capabilities needed to prepare/clean up files and switch users. The Codex subprocess has no effective capabilities. Privileged mode, SYS_ADMIN, and unconfined seccomp are not enabled.
+
+Some VPS hosts also restrict user namespaces through AppArmor or kernel settings. If preflight fails there, configure a host-specific AppArmor profile that permits the worker's nested namespaces, then rerun preflight. The upstream [Codex Security container guidance](https://github.com/openai/codex-security/blob/main/docker/README.md#sandbox-and-lifecycle) describes scoped AppArmor setup. Do not disable Codex's sandbox or use full-access mode to bypass a host restriction.
 
 ## Local setup
 
-Run the backend with `AUTOMATION_REPAIR_WORKER_TOKEN` set. Copy the example environment file, set `TESTSAURUS_REPAIR_API_URL=http://host.docker.internal:3001/api/v1`, use a read-only GitHub token and a pinned Codex CLI version, then start the repair-worker Compose file. Sign in to Codex in its named volume before queuing a job.
+Run the backend with `AUTOMATION_REPAIR_WORKER_TOKEN` set. Copy the example environment file, set `TESTSAURUS_REPAIR_API_URL=http://host.docker.internal:3001/api/v1`, set a fine-grained GitHub token limited to `ninja-van/qa-cs---py` with **Contents: read-only**, and review the pinned Codex CLI version. Sign in to Codex in its named volume before queuing a job. Credentials saved on the host are not passed into the isolated worker container.
 
-Without a running worker, jobs remain queued. Without GitHub access or a Codex account session, the worker reports the setup failure on the job. The current worker does not consume LLM provider API keys or use Testsaurus' model-card system.
+Without a running worker, jobs remain queued. A missing Codex session or failed sandbox preflight prevents worker startup and is reported in its logs. A failed GitHub clone is reported on the claimed job. The current worker does not consume LLM provider API keys or use Testsaurus' model-card system.
+
+## Configuration in Testsaurus
+
+Open **Project Settings → Repair agent** (`/projects/<id>/settings/repair-agent`). Project members with test-run write permission can configure:
+
+- Whether this project accepts repair jobs.
+- The base branch, initially `master`.
+- **Latest base branch** (default): fetch current code and pin its actual SHA. Older failures can already be fixed; the agent should avoid unnecessary changes.
+- **Failed execution commit**: repair the original revision. The execution must record a full SHA or link to an accessible Actions run.
+- Whether new patch-ready jobs automatically queue a draft PR.
+- A separate fine-grained GitHub publishing token with **Contents: read/write** and **Pull requests: read/write**, restricted to `ninja-van/qa-cs---py`. Complete any required organization approval.
+
+The publishing token is encrypted with AES-256-GCM using the existing `INTEGRATION_TOKENS_MASTER_KEY` backend configuration. Preserve that key across VPS deployments and database restores. The API returns only whether a token is configured; leaving the password field empty preserves it, and the remove checkbox clears it. The token is never sent to the Docker worker or Codex. The worker's separate read-only token remains configured in its environment.
+
+The page reports worker online status from queue polling and job heartbeats. Closing the page does not stop processing. The application does not start Docker or perform Codex account sign-in: provision the independent service once using the commands above.
+
+The backend checks the proposed text patch against the pinned Git tree and publishes only files under `src/` or `tests/`. It creates `testsaurus/repair-<job-id>` and a draft PR targeting the job's saved base branch. It never force-updates an existing branch. Publication failures retain the patch; use **Retry draft PR** in Repair Lab after fixing the credential or permissions. Retries reuse the saved commit, branch, and PR where present.
+
+Automatic publication applies when a new job completes. For an existing patch-ready job, use **Create draft PR** in Repair Lab after saving a publishing credential. Draft descriptions disclose that QA validation has not run. The publisher runs in the Testsaurus backend on a five-second interval; the Codex agent remains in its separate background Docker service.

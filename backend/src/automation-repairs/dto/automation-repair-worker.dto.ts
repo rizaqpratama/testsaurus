@@ -1,4 +1,4 @@
-import { IsIn, IsOptional, IsString, MaxLength } from 'class-validator';
+import { IsIn, IsOptional, IsString, Matches, MaxLength } from 'class-validator';
 import type { AutomationRepairPhase, AutomationRepairJobStatus } from '../automation-repair-job.entity';
 
 export class ClaimAutomationRepairJobDto {
@@ -24,6 +24,11 @@ export class HeartbeatAutomationRepairJobDto {
   @IsString()
   @MaxLength(1000)
   message?: string;
+
+  @IsOptional()
+  @IsString()
+  @Matches(/^[a-f\d]{40,64}$/i)
+  resolvedCommit?: string;
 }
 
 export class CompleteAutomationRepairJobDto {

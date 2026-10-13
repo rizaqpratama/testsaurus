@@ -284,6 +284,64 @@ describe('GithubService', () => {
     });
   });
 
+  describe('getWorkflowRunHeadSha()', () => {
+    beforeEach(() => {
+      usersService.resolveGithubToken.mockResolvedValue('ghp_test');
+      projectRepo.findOne.mockResolvedValue({ id: 1, githubRepoOwner: 'ninja-van' });
+    });
+
+    it('returns the immutable head SHA from the recorded Actions run', async () => {
+      const headSha = 'a'.repeat(40);
+      const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue({
+        ok: true,
+        json: async () => ({
+          head_sha: headSha,
+          head_repository: { full_name: 'ninja-van/qa-cs---py' },
+        }),
+      } as any);
+
+      await expect(service.getWorkflowRunHeadSha(1, 'qa-cs---py', '37268418449', 7)).resolves.toBe(headSha);
+      expect(fetchMock).toHaveBeenCalledWith(
+        'https://api.github.com/repos/ninja-van/qa-cs---py/actions/runs/37268418449',
+        expect.objectContaining({ headers: expect.objectContaining({ Authorization: 'Bearer ghp_test' }) }),
+      );
+    });
+
+    it('rejects a run from a different repository', async () => {
+      vi.spyOn(globalThis, 'fetch').mockResolvedValue({
+        ok: true,
+        json: async () => ({ head_sha: 'a'.repeat(40), head_repository: { full_name: 'someone/fork' } }),
+      } as any);
+
+      await expect(service.getWorkflowRunHeadSha(1, 'qa-cs---py', '123', 7)).rejects.toThrow(
+        'different repository',
+      );
+    });
+
+    it('rejects workflow metadata without a full SHA', async () => {
+      vi.spyOn(globalThis, 'fetch').mockResolvedValue({
+        ok: true,
+        json: async () => ({ head_sha: 'abc123', head_repository: { full_name: 'ninja-van/qa-cs---py' } }),
+      } as any);
+
+      await expect(service.getWorkflowRunHeadSha(1, 'qa-cs---py', '123', 7)).rejects.toThrow(
+        'full commit SHA',
+      );
+    });
+
+    it('explains that the linked token must be able to read the Actions run', async () => {
+      vi.spyOn(globalThis, 'fetch').mockResolvedValue({
+        ok: false,
+        status: 404,
+        text: async () => 'Not Found',
+      } as any);
+
+      await expect(service.getWorkflowRunHeadSha(1, 'qa-cs---py', '123', 7)).rejects.toThrow(
+        'linked GitHub token can read Actions runs',
+      );
+    });
+  });
+
   describe('listTestDataProfiles()', () => {
     beforeEach(() => {
       usersService.resolveGithubToken.mockResolvedValue('ghp_test');

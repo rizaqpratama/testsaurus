@@ -97,6 +97,46 @@ export class GithubService {
     return branches;
   }
 
+  async getWorkflowRunHeadSha(
+    projectId: number,
+    repoName: string,
+    runId: string,
+    userId: number,
+  ): Promise<string> {
+    const normalizedRunId = runId.trim();
+    if (!/^\d+$/.test(normalizedRunId)) {
+      throw new BadRequestException('The recorded GitHub Actions run ID is invalid.');
+    }
+
+    const { owner, token } = await this.resolve(projectId, userId);
+    const url = `https://api.github.com/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repoName)}/actions/runs/${encodeURIComponent(normalizedRunId)}`;
+    const response = await fetch(url, { headers: this.headers(token) });
+    if (response.status === 404) {
+      throw new NotFoundException(
+        'GitHub could not access the recorded Actions run. Verify the run ID and that the linked GitHub token can read Actions runs in this repository.',
+      );
+    }
+    if (!response.ok) return this.mapGithubError(response);
+
+    const run = await response.json() as {
+      head_sha?: unknown;
+      head_repository?: { full_name?: unknown } | null;
+    };
+    const expectedRepository = `${owner}/${repoName}`.toLowerCase();
+    const sourceRepository = typeof run.head_repository?.full_name === 'string'
+      ? run.head_repository.full_name.toLowerCase()
+      : null;
+    if (sourceRepository && sourceRepository !== expectedRepository) {
+      throw new BadRequestException('The recorded GitHub Actions run came from a different repository.');
+    }
+
+    const sha = typeof run.head_sha === 'string' ? run.head_sha.trim() : '';
+    if (!/^[a-f\d]{40,64}$/i.test(sha)) {
+      throw new BadRequestException('GitHub did not return a full commit SHA for the recorded workflow run.');
+    }
+    return sha;
+  }
+
   async listTestDataProfiles(
     projectId: number,
     repoName: string,

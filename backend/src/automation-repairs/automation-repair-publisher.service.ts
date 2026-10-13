@@ -1,0 +1,179 @@
+import { BadRequestException, Injectable } from '@nestjs/common';
+import { Interval } from '@nestjs/schedule';
+import { InjectRepository } from '@nestjs/typeorm';
+import { DataSource, Repository } from 'typeorm';
+import { randomUUID } from 'node:crypto';
+import { applyPatch, parsePatch } from 'diff';
+import { AutomationRepairJob } from './automation-repair-job.entity';
+import { AutomationRepairJobEvent } from './automation-repair-job-event.entity';
+import { AutomationRepairSettingsService, validRepairBranch } from './automation-repair-settings.service';
+import { AutomationRepairGithubClient, REPAIR_REPOSITORY } from './automation-repair-github.client';
+import { ConfigService } from '@nestjs/config';
+
+export function parseRepairPatch(patch: string) {
+  if (!patch || Buffer.byteLength(patch) > 280_000) throw new Error('The patch is empty or exceeds the publication limit');
+  if (/^(?:GIT binary patch|Binary files |rename |copy |old mode |new mode )/m.test(patch)
+    || /^(?:new file mode|deleted file mode) (?!100644$)/m.test(patch)) {
+    throw new Error('Only ordinary text-file edits may be published');
+  }
+  if (/\b(?:github_pat_[A-Za-z0-9_]+|gh[pousr]_[A-Za-z0-9_]{20,}|sk-[A-Za-z0-9_-]{20,}|AKIA[0-9A-Z]{16})\b/.test(patch)) {
+    throw new Error('The patch contains a possible credential and needs human review');
+  }
+  let parts: ReturnType<typeof parsePatch>;
+  try { parts = parsePatch(patch); } catch { throw new Error('The patch is not a valid unified text diff'); }
+  if (!parts.length || parts.length > 20) throw new Error('Publish between 1 and 20 changed files per repair');
+  const paths = new Set<string>();
+  const changes = parts.map((part) => {
+    const oldPath = part.oldFileName === '/dev/null' ? null : part.oldFileName?.replace(/^a\//, '');
+    const newPath = part.newFileName === '/dev/null' ? null : part.newFileName?.replace(/^b\//, '');
+    const path = newPath ?? oldPath;
+    if (!path || !/^(src|tests)\/[A-Za-z0-9_./-]+$/.test(path) || path.length > 250
+      || path.split('/').some((p) => p === '.' || p === '..' || p.startsWith('.env') || /^(secrets|credentials|\.secrets)$/.test(p))
+      || /\.(pem|key|p12|pfx)$/i.test(path) || (oldPath && newPath && oldPath !== newPath)
+      || paths.has(path) || !part.hunks.length) throw new Error('The patch contains an unsupported or disallowed file path');
+    paths.add(path);
+    return { path, oldPath, newPath, patch: part };
+  });
+  const headers = [...patch.matchAll(/^diff --git a\/(\S+) b\/(\S+)$/gm)];
+  if (headers.length !== changes.length || headers.some((m) => m[1] !== m[2] || !paths.has(m[2]))) {
+    throw new Error('The patch file headers do not match its changes');
+  }
+  return changes;
+}
+
+@Injectable()
+export class AutomationRepairPublisherService {
+  private busy = false;
+  constructor(
+    private readonly dataSource: DataSource,
+    @InjectRepository(AutomationRepairJob) private readonly jobs: Repository<AutomationRepairJob>,
+    @InjectRepository(AutomationRepairJobEvent) private readonly events: Repository<AutomationRepairJobEvent>,
+    private readonly settings: AutomationRepairSettingsService,
+    private readonly github: AutomationRepairGithubClient,
+    private readonly config: ConfigService,
+  ) {}
+
+  async queueForRun(runId: number, jobId: number): Promise<void> {
+    const job = await this.jobs.findOneBy({ id: jobId, testRunId: runId });
+    if (!job || job.status !== 'patch_ready' || !job.patchDiff || !job.sourceCommit) throw new BadRequestException('Only completed patch-ready jobs can be published');
+    const settings = await this.settings.get(job.projectId);
+    if (!settings.enabled || !settings.publisherTokenConfigured) throw new BadRequestException('Enable repairs and save a publishing credential in project settings first');
+    try { parseRepairPatch(job.patchDiff); } catch (error) { throw new BadRequestException(error instanceof Error ? error.message : 'Invalid patch'); }
+    const result = await this.jobs.createQueryBuilder().update().set({ publicationStatus: 'pending', publicationError: null })
+      .where('id = :id AND "publicationStatus" IN (:...statuses)', { id: job.id, statuses: ['off', 'failed'] }).execute();
+    if (result.affected) await this.events.insert({ jobId, phase: 'finished', message: 'Draft PR publication queued' });
+  }
+
+  @Interval(5000)
+  async publishPending(): Promise<void> {
+    if (this.busy) return;
+    this.busy = true;
+    try {
+      const job = await this.dataSource.transaction(async (manager) => {
+        const repo = manager.getRepository(AutomationRepairJob);
+        const next = await repo.createQueryBuilder('job').setLock('pessimistic_write').setOnLocked('skip_locked')
+          .where('job.status = :ready', { ready: 'patch_ready' })
+          .andWhere('(job.publicationStatus = :pending OR (job.publicationStatus = :publishing AND job.publicationLeaseExpiresAt < :now))', {
+            pending: 'pending', publishing: 'publishing', now: new Date(),
+          }).orderBy('job.createdAt', 'ASC').getOne();
+        if (!next) return null;
+        next.publicationStatus = 'publishing';
+        next.publicationLeaseToken = randomUUID();
+        next.publicationLeaseExpiresAt = new Date(Date.now() + 10 * 60_000);
+        return repo.save(next);
+      });
+      if (job) await this.publish(job);
+    } finally { this.busy = false; }
+  }
+
+  private async publish(job: AutomationRepairJob): Promise<void> {
+    let token: string | null = null;
+    try {
+      const settings = await this.settings.get(job.projectId);
+      token = await this.settings.publisherToken(job.projectId);
+      if (!settings.enabled || !token) throw new Error('Project repairs are disabled or the publishing credential has been removed');
+      if (`${job.repositoryOwner}/${job.repositoryName}` !== REPAIR_REPOSITORY || !/^[a-f\d]{40,64}$/i.test(job.sourceCommit ?? '')) {
+        throw new Error('The repair repository or pinned commit is invalid');
+      }
+      const base = job.sourceBranch ?? settings.baseBranch;
+      if (!validRepairBranch(base)) throw new Error('The PR base branch is invalid');
+      const changes = parseRepairPatch(job.patchDiff ?? '');
+      if (job.patchDiff!.includes(token)) throw new Error('The patch contains the publishing credential and cannot be published');
+      const request = async <T>(path: string, method = 'GET', body?: unknown): Promise<T> => {
+        const result = await this.github.request<T>(token!, path, method, body);
+        if (!result) throw new Error('GitHub returned an empty response');
+        return result;
+      };
+      const branch = `testsaurus/repair-${job.id}`;
+      let commit = job.publicationCommit;
+      if (!commit) {
+        const parent = await request<{ tree: { sha: string } }>(`/git/commits/${job.sourceCommit}`);
+        const tree = await request<{ truncated: boolean; tree: Array<{ path: string; mode: string; type: string; sha: string }> }>(`/git/trees/${parent.tree.sha}?recursive=1`);
+        if (tree.truncated) throw new Error('The source tree is too large for safe publication');
+        const entries = new Map(tree.tree.map((entry) => [entry.path, entry]));
+        const updates: Array<{ path: string; mode: string; type: string; sha: string | null }> = [];
+        for (const change of changes) {
+          const entry = entries.get(change.path);
+          if (change.oldPath && (!entry || entry.type !== 'blob' || !['100644', '100755'].includes(entry.mode))) throw new Error(`Source file is missing or unsupported: ${change.path}`);
+          if (!change.oldPath && entry) throw new Error(`New file already exists: ${change.path}`);
+          let original = '';
+          if (entry) {
+            const blob = await request<{ content: string; encoding: string; size: number }>(`/git/blobs/${entry.sha}`);
+            if (blob.encoding !== 'base64' || blob.size > 1_000_000) throw new Error(`Source file is too large or unsupported: ${change.path}`);
+            original = Buffer.from(blob.content, 'base64').toString('utf8');
+            if (original.includes('\0')) throw new Error('Binary files cannot be published');
+          }
+          const updated = applyPatch(original, change.patch, { fuzzFactor: 0, autoConvertLineEndings: false });
+          if (updated === false) throw new Error(`The patch does not apply to its pinned source: ${change.path}`);
+          if (!change.newPath && updated !== '') throw new Error('A deleted-file patch must remove all source content');
+          const blob = change.newPath ? await request<{ sha: string }>('/git/blobs', 'POST', { content: updated, encoding: 'utf-8' }) : null;
+          updates.push({ path: change.path, mode: entry?.mode ?? '100644', type: 'blob', sha: blob?.sha ?? null });
+        }
+        const newTree = await request<{ sha: string }>('/git/trees', 'POST', { base_tree: parent.tree.sha, tree: updates });
+        const created = await request<{ sha: string }>('/git/commits', 'POST', {
+          message: `Testsaurus repair #${job.id}: automation candidate`, tree: newTree.sha, parents: [job.sourceCommit],
+        });
+        commit = created.sha;
+        const saved = await this.jobs.update({ id: job.id, publicationLeaseToken: job.publicationLeaseToken! }, { publicationCommit: commit });
+        if (!saved.affected) throw new Error('Publication lease was lost before branch creation');
+      }
+      const ref = await this.github.request<{ object: { sha: string } }>(token, `/git/ref/heads/${branch}`, 'GET', undefined, true);
+      if (ref && ref.object.sha !== commit) throw new Error('The repair branch was changed externally; it will not be overwritten');
+      if (!ref) await request('/git/refs', 'POST', { ref: `refs/heads/${branch}`, sha: commit });
+      const prs = await request<Array<{ html_url: string }>>(`/pulls?state=all&head=${encodeURIComponent(`${job.repositoryOwner}:${branch}`)}&base=${encodeURIComponent(base)}`);
+      const pr = prs[0] ?? await request<{ html_url: string }>('/pulls', 'POST', {
+        title: `Testsaurus repair #${job.id}: ${safeText(job.failures[0]?.title ?? 'automation failure').slice(0, 160)}`,
+        head: branch, base, draft: true, body: this.prBody(job),
+      });
+      if (!/^https:\/\/github\.com\/ninja-van\/qa-cs---py\/pull\/\d+$/.test(pr.html_url)) throw new Error('GitHub returned an unexpected PR URL');
+      const saved = await this.jobs.update({ id: job.id, publicationLeaseToken: job.publicationLeaseToken! }, {
+        publicationStatus: 'published', pullRequestUrl: pr.html_url, publicationError: null,
+        publicationLeaseToken: null, publicationLeaseExpiresAt: null,
+      });
+      if (saved.affected) await this.events.insert({ jobId: job.id, phase: 'finished', message: 'Draft PR created; QA validation has not run' });
+    } catch (error) {
+      let message = error instanceof Error ? error.message : 'Draft PR publication failed';
+      if (token) message = message.split(token).join('[REDACTED]');
+      const saved = await this.jobs.update({ id: job.id, publicationLeaseToken: job.publicationLeaseToken! }, {
+        publicationStatus: 'failed', publicationError: message.slice(0, 1000),
+        publicationLeaseToken: null, publicationLeaseExpiresAt: null,
+      });
+      if (saved.affected) await this.events.insert({ jobId: job.id, phase: 'finished', message: 'Draft PR publication failed; the proposed patch is retained for retry' });
+    }
+  }
+
+  private prBody(job: AutomationRepairJob): string {
+    const origin = this.config.get<string>('FRONTEND_URL')?.replace(/\/$/, '');
+    const link = origin ? `${origin}/projects/${job.projectId}/test-runs/${job.testRunId}?view=repair-lab` : null;
+    return [
+      `Automation repair candidate for ${job.failures.map((f) => safeText(f.refId)).join(', ')}.`,
+      `Repair baseline: \`${job.sourceCommit}\` on \`${safeText(job.sourceBranch ?? 'master')}\`.`,
+      `Failed execution SHA: ${job.executionCommit ? `\`${job.executionCommit}\`` : 'not recorded'}.`,
+      'QA scenarios and project tests were not run by this worker. This draft is unvalidated.',
+      safeText(job.diagnosis ?? 'Review the proposed automation change.').slice(0, 3000),
+      link ? `[Testsaurus repair job #${job.id}](${link})` : `Testsaurus repair job #${job.id}`,
+    ].join('\n\n');
+  }
+}
+
+function safeText(value: string): string { return value.replace(/@/g, '@\u200b').replace(/[\r\n]+/g, ' '); }

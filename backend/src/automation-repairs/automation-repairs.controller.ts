@@ -17,10 +17,11 @@ import { AutomationRepairsService } from './automation-repairs.service';
 import { CreateAutomationRepairJobDto } from './dto/create-automation-repair-job.dto';
 import { ClaimAutomationRepairJobDto, CompleteAutomationRepairJobDto, HeartbeatAutomationRepairJobDto } from './dto/automation-repair-worker.dto';
 import { AutomationRepairWorkerTokenGuard } from './automation-repair-worker-token.guard';
+import { AutomationRepairPublisherService } from './automation-repair-publisher.service';
 
 @Controller('test-runs/:runId/automation-repairs')
 export class AutomationRepairsController {
-  constructor(private readonly repairs: AutomationRepairsService) {}
+  constructor(private readonly repairs: AutomationRepairsService, private readonly publisher: AutomationRepairPublisherService) {}
 
   @Get()
   @RequireScope(Scope.READ_TEST_RUNS, 'TestRun')
@@ -48,6 +49,13 @@ export class AutomationRepairsController {
     @Param('runId', ParseIntPipe) runId: number,
     @Param('jobId', ParseIntPipe) jobId: number,
   ) {
+    return this.repairs.getForRun(runId, jobId);
+  }
+
+  @Post(':jobId/publish')
+  @RequireScope(Scope.WRITE_TEST_RUNS, 'TestRun')
+  async publish(@Param('runId', ParseIntPipe) runId: number, @Param('jobId', ParseIntPipe) jobId: number) {
+    await this.publisher.queueForRun(runId, jobId);
     return this.repairs.getForRun(runId, jobId);
   }
 }

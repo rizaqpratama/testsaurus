@@ -1,0 +1,34 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import ProjectRepairAgentSettings from './ProjectRepairAgentSettings';
+const { getSettings, updateSettings } = vi.hoisted(() => ({ getSettings: vi.fn(), updateSettings: vi.fn() }));
+vi.mock('@/lib/api/automation-repairs', () => ({ automationRepairsApi: { settings: getSettings, updateSettings } }));
+const config = { projectId: 1, repository: 'ninja-van/qa-cs---py', enabled: true, baseBranch: 'master', sourceMode: 'latest_branch', autoPublishDraft: false,
+  publisherTokenConfigured: true, encryptionReady: true, workerOnline: true, workerLastSeenAt: null };
+describe('ProjectRepairAgentSettings', () => {
+  beforeEach(() => { vi.clearAllMocks(); getSettings.mockResolvedValue({ data: config }); updateSettings.mockResolvedValue({ data: config }); });
+  afterEach(cleanup);
+  it('shows worker status and preserves a credential when the password is blank', async () => {
+    render(<ProjectRepairAgentSettings projectId={1} />);
+    expect(await screen.findByText('Online')).toBeTruthy();
+    expect((screen.getByLabelText('GitHub publishing token') as HTMLInputElement).value).toBe('');
+    fireEvent.change(screen.getByLabelText('Base branch'), { target: { value: 'develop' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save repair settings' }));
+    await waitFor(() => expect(updateSettings).toHaveBeenCalledWith(1, { enabled: true, baseBranch: 'develop', sourceMode: 'latest_branch', autoPublishDraft: false }));
+  });
+  it('sends a new publishing token on save and clears the input afterwards', async () => {
+    render(<ProjectRepairAgentSettings projectId={1} />);
+    const token = await screen.findByLabelText('GitHub publishing token');
+    fireEvent.change(token, { target: { value: 'new-test-token' } });
+    fireEvent.click(screen.getByLabelText('Automatically create draft PRs'));
+    fireEvent.click(screen.getByRole('button', { name: 'Save repair settings' }));
+    await waitFor(() => expect(updateSettings).toHaveBeenCalledWith(1, expect.objectContaining({ autoPublishDraft: true, publisherToken: 'new-test-token' })));
+    await waitFor(() => expect((token as HTMLInputElement).value).toBe(''));
+  });
+  it('explicitly removes the credential without enabling automatic publishing', async () => {
+    render(<ProjectRepairAgentSettings projectId={1} />);
+    fireEvent.click(await screen.findByLabelText('Remove the saved publishing credential when saving'));
+    fireEvent.click(screen.getByRole('button', { name: 'Save repair settings' }));
+    await waitFor(() => expect(updateSettings).toHaveBeenCalledWith(1, expect.objectContaining({ clearPublisherToken: true, autoPublishDraft: false })));
+  });
+});

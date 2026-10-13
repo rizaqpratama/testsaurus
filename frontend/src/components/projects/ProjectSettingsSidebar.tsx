@@ -84,6 +84,11 @@ const NAV_ITEMS = [
     icon: <NotificationsIcon />,
   },
   {
+    href: '/projects/[projectId]/settings/repair-agent',
+    label: 'Repair agent',
+    icon: <PlansIcon />,
+  },
+  {
     href: '/projects/[projectId]/settings/plans-workflows',
     label: 'Plans and Workflows',
     icon: <PlansIcon />,

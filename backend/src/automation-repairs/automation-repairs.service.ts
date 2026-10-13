@@ -19,6 +19,8 @@ import {
 import { AutomationRepairJobEvent } from './automation-repair-job-event.entity';
 import { CreateAutomationRepairJobDto } from './dto/create-automation-repair-job.dto';
 import { ClaimAutomationRepairJobDto, CompleteAutomationRepairJobDto, HeartbeatAutomationRepairJobDto } from './dto/automation-repair-worker.dto';
+import { GithubService } from '../github/github.service';
+import { AutomationRepairSettingsService } from './automation-repair-settings.service';
 
 const LEASE_MS = 90_000;
 const TARGET_REPOSITORY = 'ninja-van/qa-cs---py';
@@ -28,11 +30,13 @@ const MAX_FAILURE_TEXT = 12_000;
 export class AutomationRepairsService {
   constructor(
     private readonly dataSource: DataSource,
+    private readonly githubService: GithubService,
     @InjectRepository(TestRun) private readonly runs: Repository<TestRun>,
     @InjectRepository(TestRunExecution) private readonly executions: Repository<TestRunExecution>,
     @InjectRepository(TestRunItem) private readonly items: Repository<TestRunItem>,
     @InjectRepository(AutomationRepairJob) private readonly jobs: Repository<AutomationRepairJob>,
     @InjectRepository(AutomationRepairJobEvent) private readonly events: Repository<AutomationRepairJobEvent>,
+    private readonly settings: AutomationRepairSettingsService,
   ) {}
 
   async listForRun(runId: number, executionId?: number) {
@@ -61,8 +65,20 @@ export class AutomationRepairsService {
     if (`${execution.githubRepoOwner}/${execution.githubRepoName}` !== TARGET_REPOSITORY) {
       throw new BadRequestException(`The first repair worker is limited to ${TARGET_REPOSITORY}`);
     }
-    if (!execution.commit || !/^[a-f\d]{40,64}$/i.test(execution.commit)) {
-      throw new BadRequestException('The execution must have an exact Git commit SHA before a repair can be queued');
+    const config = await this.settings.get(run.projectId);
+    if (!config.enabled) throw new BadRequestException('Repair jobs are disabled in project settings');
+    const executionCommit = execution.commit && /^[a-f\d]{40,64}$/i.test(execution.commit) ? execution.commit : null;
+    const sourceCommit = config.sourceMode === 'latest_branch' ? null : executionCommit
+      ?? (execution.githubRunId
+        ? await this.githubService.getWorkflowRunHeadSha(
+          run.projectId,
+          execution.githubRepoName,
+          execution.githubRunId,
+          userId,
+        )
+        : null);
+    if (config.sourceMode === 'execution_commit' && !sourceCommit) {
+      throw new BadRequestException('The execution has no exact commit SHA or linked GitHub Actions run to resolve one from');
     }
 
     const itemIds = [...new Set(dto.itemIds)].sort((a, b) => a - b);
@@ -100,7 +116,7 @@ export class AutomationRepairsService {
     }));
 
     const dedupeKey = createHash('sha256')
-      .update(`${run.projectId}:${runId}:${execution.id}:${itemIds.join(',')}`)
+      .update(`${run.projectId}:${runId}:${execution.id}:${itemIds.join(',')}:${config.sourceMode}:${config.baseBranch}:${sourceCommit ?? 'latest'}`)
       .digest('hex');
     const insert = await this.jobs.createQueryBuilder()
       .insert()
@@ -112,8 +128,10 @@ export class AutomationRepairsService {
         dedupeKey,
         repositoryOwner: execution.githubRepoOwner,
         repositoryName: execution.githubRepoName,
-        sourceCommit: execution.commit,
-        sourceBranch: execution.branch,
+        sourceCommit,
+        sourceMode: config.sourceMode,
+        executionCommit: executionCommit ?? (config.sourceMode === 'execution_commit' ? sourceCommit : null),
+        sourceBranch: config.baseBranch,
         workflowFile: execution.githubWorkflowFile,
         jobPlanYaml: execution.jobPlanYaml,
         failures,
@@ -149,6 +167,7 @@ export class AutomationRepairsService {
     if (dto.allowedRepository !== TARGET_REPOSITORY) {
       throw new BadRequestException('This worker is not registered for the requested repository');
     }
+    await this.settings.recordWorker(dto.workerId);
     return this.dataSource.transaction(async (manager) => {
       const repository = manager.getRepository(AutomationRepairJob);
       const now = new Date();
@@ -163,6 +182,7 @@ export class AutomationRepairsService {
           owner: 'ninja-van',
           name: 'qa-cs---py',
         })
+        .andWhere('NOT EXISTS (SELECT 1 FROM automation_repair_settings s WHERE s."projectId" = job."projectId" AND s.enabled = false)')
         .orderBy('job.createdAt', 'ASC')
         .getOne();
       if (!job) return null;
@@ -187,6 +207,8 @@ export class AutomationRepairsService {
         attemptCount: job.attemptCount,
         repository: `${job.repositoryOwner}/${job.repositoryName}`,
         sourceCommit: job.sourceCommit,
+        sourceMode: job.sourceMode,
+        executionCommit: job.executionCommit,
         sourceBranch: job.sourceBranch,
         failures: job.failures,
       };
@@ -195,16 +217,26 @@ export class AutomationRepairsService {
 
   async heartbeat(jobId: number, dto: HeartbeatAutomationRepairJobDto) {
     const job = await this.requireLease(jobId, dto.leaseToken);
+    if (job.workerId) await this.settings.recordWorker(job.workerId);
     const now = new Date();
-    job.phase = dto.phase;
-    job.statusMessage = redact(dto.message ?? phaseMessage(dto.phase));
-    job.heartbeatAt = now;
-    job.leaseExpiresAt = new Date(now.getTime() + LEASE_MS);
-    await this.jobs.save(job);
+    if (dto.resolvedCommit) {
+      if (dto.phase !== 'preparing') throw new BadRequestException('Checkout SHA can only be reported during preparation');
+      if (job.sourceCommit && job.sourceCommit.toLowerCase() !== dto.resolvedCommit.toLowerCase()) {
+        throw new ConflictException('The checkout SHA does not match the pinned repair revision');
+      }
+    }
+    const leaseExpiresAt = new Date(now.getTime() + LEASE_MS);
+    await this.jobs.update(job.id, {
+      phase: dto.phase,
+      statusMessage: redact(dto.message ?? phaseMessage(dto.phase)),
+      heartbeatAt: now,
+      leaseExpiresAt,
+      ...(dto.resolvedCommit ? { sourceCommit: dto.resolvedCommit } : {}),
+    });
     if (dto.message) {
       await this.events.insert({ jobId, phase: dto.phase, message: redact(dto.message) ?? phaseMessage(dto.phase) });
     }
-    return { ok: true, leaseExpiresAt: job.leaseExpiresAt };
+    return { ok: true, leaseExpiresAt };
   }
 
   async complete(jobId: number, dto: CompleteAutomationRepairJobDto) {
@@ -212,11 +244,13 @@ export class AutomationRepairsService {
     if (dto.status === 'patch_ready' && !dto.patchDiff?.trim()) {
       throw new BadRequestException('A patch-ready job must include a non-empty patch');
     }
+    if (dto.status === 'patch_ready' && !job.sourceCommit) throw new BadRequestException('Report the checked-out commit before submitting a patch');
+    const config = await this.settings.get(job.projectId);
     const now = new Date();
     job.status = dto.status;
     job.phase = 'finished';
     job.statusMessage = dto.status === 'patch_ready'
-      ? 'Codex prepared an unvalidated patch; QA validation and PR publishing are not configured'
+      ? 'Codex prepared an unvalidated patch for review'
       : dto.status === 'needs_human'
         ? 'Codex could not prepare a patch that is ready for review'
         : 'The repair worker could not complete this job';
@@ -232,6 +266,7 @@ export class AutomationRepairsService {
     job.leaseExpiresAt = null;
     job.heartbeatAt = now;
     job.finishedAt = now;
+    job.publicationStatus = dto.status === 'patch_ready' && config.enabled && config.autoPublishDraft && config.publisherTokenConfigured ? 'pending' : 'off';
     await this.jobs.save(job);
     await this.events.insert({ jobId, phase: 'finished', message: job.statusMessage });
     return this.getForRun(job.testRunId, job.id, true);
@@ -250,7 +285,7 @@ export class AutomationRepairsService {
   }
 
   private toPublicJob(job: AutomationRepairJob, includePatch: boolean) {
-    const { leaseToken: _leaseToken, ...publicJob } = job;
+    const { leaseToken: _leaseToken, publicationLeaseToken: _publicationLeaseToken, ...publicJob } = job;
     return includePatch ? publicJob : { ...publicJob, patchDiff: undefined };
   }
 }
@@ -262,6 +297,7 @@ function redact(value: string | null | undefined): string | null {
     .replace(/(authorization\s*[:=]\s*bearer\s+)[^\s"']+/gi, '$1[REDACTED]')
     .replace(/((?:api[_-]?key|access[_-]?token|refresh[_-]?token|password|secret)\s*[:=]\s*)[^\s"']+/gi, '$1[REDACTED]')
     .replace(/(gh[pousr]_[A-Za-z0-9_]{20,})/g, '[REDACTED_GITHUB_TOKEN]')
+    .replace(/\bgithub_pat_[A-Za-z0-9_]+/g, '[REDACTED_GITHUB_TOKEN]')
     .replace(/\bsk-[A-Za-z0-9_-]{20,}/g, '[REDACTED_API_KEY]')
     .replace(/\bAKIA[0-9A-Z]{16}\b/g, '[REDACTED_AWS_KEY]');
 }
@@ -287,7 +323,7 @@ function extractChangedPaths(patch: string): string[] {
 
 function phaseMessage(phase: AutomationRepairPhase): string {
   switch (phase) {
-    case 'preparing': return 'Preparing a clean checkout at the failed execution commit';
+    case 'preparing': return 'Preparing a clean checkout at the selected repair revision';
     case 'investigating': return 'Codex is investigating the selected failure evidence';
     case 'proposing_patch': return 'Codex is preparing a code change for review';
     case 'queued': return 'Waiting for the repair worker';
