@@ -68,8 +68,15 @@ export default function AutomatedRepairLab({ run }: { run: TestRun }) {
   const [loadingJobs, setLoadingJobs] = useState(true);
   const [queueing, setQueueing] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const cases = useMemo(() => buildFailedCases(executionItems), [executionItems]);
   const executionId = execution?.id;
+  const baseCommit = execution?.commit;
+  const hasExactCommit = Boolean(baseCommit && /^[a-f\d]{40,64}$/i.test(baseCommit));
+  const queueUnavailableReason = !executionId
+    ? 'Select an execution before queueing a repair.'
+    : !hasExactCommit
+      ? 'This execution has no exact Git commit SHA recorded. Configure the workflow to report the full commit SHA, then rerun it.'
+      : null;
+  const cases = useMemo(() => buildFailedCases(executionItems), [executionItems]);
   const activeJobs = jobs.some((job) => job.status === 'queued' || job.status === 'running');
 
   useEffect(() => {
@@ -171,8 +178,6 @@ export default function AutomatedRepairLab({ run }: { run: TestRun }) {
     }
   };
 
-  const baseCommit = execution?.commit ?? run.commit;
-
   if (loadingExecution) {
     return <section className="flex flex-col gap-6" aria-label="Automation repair agent"><TestRunPageTabs projectId={run.projectId} runId={run.id} /><p className="text-sm text-[var(--muted-foreground)]">Loading execution #{buildParam}…</p></section>;
   }
@@ -211,8 +216,6 @@ export default function AutomatedRepairLab({ run }: { run: TestRun }) {
         </p>
       </div>
       <p className="-mt-4 text-xs text-[var(--muted-foreground)]">The first worker is limited to <span className="font-mono">ninja-van/qa-cs---py</span> and accepts up to 20 failed cases per job.</p>
-
-      {error && <p role="alert" className="rounded-[var(--rounded-md)] border border-[var(--destructive)]/30 bg-[var(--destructive)]/10 p-3 text-sm text-[var(--destructive)]">{error}</p>}
 
       <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1.2fr)_minmax(320px,0.8fr)]">
         <section className="rounded-[var(--rounded-lg)] border border-[var(--hairline)] bg-[var(--surface-card)]">
@@ -253,8 +256,12 @@ export default function AutomatedRepairLab({ run }: { run: TestRun }) {
           </div>
 
           <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[var(--hairline)] p-4 sm:px-5">
-            <div className="flex items-center gap-2 text-xs text-[var(--muted-foreground)]"><span className="flex size-6 items-center justify-center rounded-full bg-[var(--surface-300)]"><Sparkles aria-hidden="true" className="size-3.5 text-[var(--accent)]" /></span>Codex CLI · account login</div>
-            <Button type="button" variant="cta" disabled={!executionId || !selectedIds.length || queueing || loadingJobs} onClick={queueRepair} data-testid="queue-repair-button">
+            <div className="min-w-0 flex-1">
+              <div className="flex items-center gap-2 text-xs text-[var(--muted-foreground)]"><span className="flex size-6 items-center justify-center rounded-full bg-[var(--surface-300)]"><Sparkles aria-hidden="true" className="size-3.5 text-[var(--accent)]" /></span>Codex CLI · account login</div>
+              {queueUnavailableReason && <p role="status" className="mt-2 text-xs text-[var(--chart-4)]">{queueUnavailableReason}</p>}
+              {error && <p role="alert" className="mt-2 rounded-[var(--rounded-md)] border border-[var(--destructive)]/30 bg-[var(--destructive)]/10 p-2 text-xs text-[var(--destructive)]">{error}</p>}
+            </div>
+            <Button type="button" variant="cta" disabled={!executionId || !hasExactCommit || !selectedIds.length || queueing || loadingJobs} onClick={queueRepair} data-testid="queue-repair-button">
               {queueing ? <LoaderCircle aria-hidden="true" className="animate-spin" data-icon="inline-start" /> : <Sparkles aria-hidden="true" data-icon="inline-start" />}
               {queueing ? 'Queuing…' : 'Queue repair'}
             </Button>
