@@ -224,7 +224,7 @@ export default function ProjectPlansAndWorkflowsSettings({ projectId }: { projec
     return () => { cancelled = true; };
   }, [projectId, project?.githubRepoOwner]);
 
-  function workflowOptionsKey(repoName: string, branch?: string) {
+  function workflowOptionsKey(repoName: string, branch?: string | null) {
     const ref = branch?.trim();
     return ref ? `${projectId}:${repoName}:${ref}` : `${projectId}:${repoName}:default`;
   }
@@ -240,7 +240,7 @@ export default function ProjectPlansAndWorkflowsSettings({ projectId }: { projec
     setWorkflowFormError(null);
   }
 
-  async function fetchWorkflowsForRepo(repoName: string, branch?: string) {
+  async function fetchWorkflowsForRepo(repoName: string, branch?: string | null) {
     if (!repoName) return;
     const key = workflowOptionsKey(repoName, branch);
     setWorkflowsLoadingKey(key);

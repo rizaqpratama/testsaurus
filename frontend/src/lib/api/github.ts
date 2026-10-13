@@ -24,7 +24,7 @@ export const githubApi = {
   listWorkflows: async (
     projectId: number,
     repoName: string,
-    ref?: string,
+    ref?: string | null,
   ): Promise<ApiResponse<WorkflowSummary[]>> => {
     const branchRef = ref?.trim();
     const key = branchRef
