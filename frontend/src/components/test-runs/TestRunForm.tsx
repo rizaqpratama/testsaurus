@@ -14,6 +14,7 @@ import { buildDraftExecutionPlanFromLayout } from '@/lib/job-plan-preview';
 import { cn } from '@/lib/cn';
 import Button from '@/components/ui/Button';
 import Input from '@/components/ui/Input';
+import { Field, FieldContent, FieldDescription, FieldLabel } from '@/components/ui/Field';
 import {
   Select,
   SelectContent,
@@ -63,6 +64,7 @@ export default function TestRunForm({
   const [branchesError, setBranchesError] = useState<string | null>(null);
   const [branchRefreshKey, setBranchRefreshKey] = useState(0);
   const [commit, setCommit] = useState('');
+  const [repairAgentEnabled, setRepairAgentEnabled] = useState(false);
   const [workflows, setWorkflows] = useState<TestSuiteWorkflow[]>([]);
   const [testSuiteWorkflowId, setTestSuiteWorkflowId] = useState<number | undefined>(undefined);
   const [executionLayout, setExecutionLayout] = useState<ExecutionLayout | null>(null);
@@ -297,6 +299,7 @@ export default function TestRunForm({
         testSuiteWorkflowId: executionMode === 'automated' ? testSuiteWorkflowId : undefined,
         executionLayout: executionMode === 'automated' ? executionLayout ?? undefined : undefined,
         executionMode,
+        repairAgentEnabled: executionMode === 'automated' && repairAgentEnabled,
         scope: scopeType === 'full' ? 'full' : 'subset',
         scopeFilter,
         branch: executionMode === 'automated' ? branch.trim() || 'master' : undefined,
@@ -654,6 +657,13 @@ export default function TestRunForm({
             />
           </div>
         </>
+      )}
+
+      {executionMode === 'automated' && automationStep === 1 && (
+        <Field orientation="horizontal">
+          <input id="create-run-repair-agent" type="checkbox" checked={repairAgentEnabled} onChange={(event) => setRepairAgentEnabled(event.target.checked)} disabled={saving} className="size-4 accent-[var(--primary)]" />
+          <FieldContent><FieldLabel htmlFor="create-run-repair-agent">Enable repair agent</FieldLabel><FieldDescription>Allow Codex repair jobs for failed executions of this run. Off by default. Uses the selected workflow repository and the project’s repair settings.</FieldDescription></FieldContent>
+        </Field>
       )}
 
       {executionMode === 'automated' && automationStep === 2 && (

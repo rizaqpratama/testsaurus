@@ -6,6 +6,8 @@ describe('AutomationRepairsService', () => {
   let githubService: { getWorkflowRunHeadSha: ReturnType<typeof vi.fn> };
   let settings: { get: ReturnType<typeof vi.fn>; recordWorker: ReturnType<typeof vi.fn> };
   let claimQuery: { andWhere: ReturnType<typeof vi.fn> };
+  let job: Record<string, unknown>;
+  let updateJob: ReturnType<typeof vi.fn>;
   let run: Record<string, unknown>;
   let execution: Record<string, unknown>;
   let capturedValues: Record<string, unknown> | null;
@@ -16,7 +18,7 @@ describe('AutomationRepairsService', () => {
     capturedValues = null;
     settings = { get: vi.fn().mockResolvedValue({ enabled: true, baseBranch: 'master', sourceMode: 'execution_commit' }), recordWorker: vi.fn() };
 
-    run = { id: 116, projectId: 1, executionMode: 'automated' };
+    run = { id: 116, projectId: 1, executionMode: 'automated', repairAgentEnabled: true };
     execution = {
       id: 155,
       testRunId: 116,
@@ -44,7 +46,7 @@ describe('AutomationRepairsService', () => {
       stepStatuses: [],
       artifacts: [],
     };
-    const job = { id: 700, leaseToken: null, status: 'queued', sourceCommit: headSha };
+    job = { id: 700, leaseToken: null, status: 'queued', sourceCommit: headSha };
     const queryBuilder = {
       insert: vi.fn().mockReturnThis(),
       values: vi.fn((values: Record<string, unknown>) => { capturedValues = values; return queryBuilder; }),
@@ -54,7 +56,10 @@ describe('AutomationRepairsService', () => {
     const runs = { findOne: vi.fn().mockResolvedValue(run) };
     const executions = { findOne: vi.fn().mockResolvedValue(execution) };
     const items = { find: vi.fn().mockResolvedValue([item]) };
+    updateJob = vi.fn().mockResolvedValue({ affected: 1 });
     const jobs = {
+      findOneBy: vi.fn(async () => job),
+      update: updateJob,
       createQueryBuilder: vi.fn().mockReturnValue(queryBuilder),
       findOneByOrFail: vi.fn().mockResolvedValue(job),
       findOne: vi.fn().mockResolvedValue(job),
@@ -119,6 +124,7 @@ describe('AutomationRepairsService', () => {
   it('lets a general worker poll all workflow repositories', async () => {
     expect(await service.claim({ workerId: 'general-worker', allowedRepositories: [] })).toBeNull();
     expect(settings.recordWorker).toHaveBeenCalledWith('general-worker', null);
+    expect(claimQuery.andWhere).toHaveBeenCalledWith(expect.stringContaining('r."repairAgentEnabled" = true'));
     expect(claimQuery.andWhere).toHaveBeenCalledWith('1=1', { repositories: undefined });
   });
   it('filters claims to an explicitly advertised repository list', async () => {
@@ -133,9 +139,17 @@ describe('AutomationRepairsService', () => {
     await expect(service.claim({ workerId: 'worker', allowedRepositories: ['https://example.com/repo'] })).rejects.toThrow(/Invalid worker/);
     expect(settings.recordWorker).not.toHaveBeenCalled();
   });
-  it('does not queue jobs for a disabled project', async () => {
-    settings.get.mockResolvedValue({ enabled: false });
-    await expect(service.createForExecution(116, 7, { executionId: 155, itemIds: [901] })).rejects.toThrow(/disabled/);
+  it('cancels an active repair on heartbeat after its run opts out', async () => {
+    run.repairAgentEnabled = false;
+    Object.assign(job, { status: 'running', testRunId: 116, leaseToken: 'lease', leaseExpiresAt: new Date(Date.now() + 60_000) });
+    await expect(service.heartbeat(700, { leaseToken: 'lease', phase: 'investigating' })).rejects.toThrow(/turned off/);
+    expect(updateJob).toHaveBeenCalledWith({ id: 700, leaseToken: 'lease' }, expect.objectContaining({ status: 'cancelled', leaseToken: null }));
+  });
+
+  it('rejects repairs until the run explicitly opts in', async () => {
+    run.repairAgentEnabled = false;
+    await expect(service.createForExecution(116, 7, { executionId: 155, itemIds: [901] })).rejects.toThrow(/off for this test run/);
     expect(capturedValues).toBeNull();
   });
+
 });

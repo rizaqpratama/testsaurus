@@ -108,6 +108,8 @@ describe('AutomationConfigurationPanel', () => {
     await screen.findByText('Next execution');
     fireEvent.click(screen.getByText('Edit settings'));
     expect(await screen.findByText('Run details')).toBeTruthy();
+    expect((screen.getByLabelText('Enable repair agent') as HTMLInputElement).checked).toBe(false);
+    fireEvent.click(screen.getByLabelText('Enable repair agent'));
     await waitFor(() => expect(mockGetTestCase.mock.calls.map(([id]) => id)).toEqual([10, 11]));
     expect(mockListTestCases).not.toHaveBeenCalled();
     expect(screen.getByText('GitHub execution')).toBeTruthy();
@@ -123,6 +125,7 @@ describe('AutomationConfigurationPanel', () => {
 
     await waitFor(() => expect(mockUpdateConfiguration).toHaveBeenCalledWith(5, expect.objectContaining({
       expectedVersion: 3,
+      repairAgentEnabled: true,
       testCaseIds: [11, 12],
       outlineSelections: [{ testCaseId: 12, rowIndexes: [1] }],
     })));

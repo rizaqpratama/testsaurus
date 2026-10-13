@@ -25,6 +25,7 @@ const run = {
   projectId: 1,
   name: 'Regression',
   executionMode: 'automated',
+  repairAgentEnabled: true,
   commit: null,
   currentExecution: {
     id: 601,
@@ -49,6 +50,14 @@ describe('AutomatedRepairLab', () => {
   });
 
   afterEach(cleanup);
+
+  it('prevents repair requests until this run opts in and links to its settings', async () => {
+    render(<AutomatedRepairLab run={{ ...run, repairAgentEnabled: false }} />);
+    expect(await screen.findByText(/Repair agent is off for this run/)).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'Edit test run' }).getAttribute('href')).toBe('/projects/1/test-runs/116/settings');
+    fireEvent.click(screen.getByTestId('queue-repair-button'));
+    expect(mockCreate).not.toHaveBeenCalled();
+  });
 
   it('explains that a full source commit is required and prevents an unusable repair request', async () => {
     render(<AutomatedRepairLab run={run} />);

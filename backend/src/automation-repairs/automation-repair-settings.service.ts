@@ -50,7 +50,6 @@ export class AutomationRepairSettingsService {
 
     return {
       projectId, repositories,
-      enabled: config?.enabled ?? true,
       baseBranch: config?.baseBranch ?? '',
       sourceMode: config?.sourceMode ?? 'latest_branch',
       autoPublishDraft: config?.autoPublishDraft ?? false,
@@ -79,7 +78,6 @@ export class AutomationRepairSettingsService {
     }
     if (dto.clearPublisherToken) config.publisherToken = null;
     if (dto.autoPublishDraft && !config.publisherToken) throw new BadRequestException('Save a GitHub publishing credential before enabling automatic draft PRs');
-    config.enabled = dto.enabled;
     config.baseBranch = dto.baseBranch;
     config.sourceMode = dto.sourceMode;
     config.autoPublishDraft = dto.autoPublishDraft;

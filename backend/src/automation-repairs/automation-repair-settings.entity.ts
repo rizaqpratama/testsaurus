@@ -4,7 +4,6 @@ import type { AutomationRepairSourceMode } from '@testsaurus/shared';
 @Entity('automation_repair_settings')
 export class AutomationRepairSettingsEntity {
   @PrimaryColumn({ type: 'int' }) projectId: number;
-  @Column({ default: true }) enabled: boolean;
   @Column({ type: 'varchar', length: 255, default: '' }) baseBranch: string;
   @Column({ type: 'varchar', length: 32, default: 'latest_branch' }) sourceMode: AutomationRepairSourceMode;
   @Column({ default: false }) autoPublishDraft: boolean;

@@ -56,6 +56,9 @@ export class TestRun {
   @Column({ default: 'manual' })
   executionMode: 'manual' | 'automated';
 
+  @Column({ default: false })
+  repairAgentEnabled: boolean;
+
   @Column({ default: 'full' })
   scope: 'full' | 'subset';
 

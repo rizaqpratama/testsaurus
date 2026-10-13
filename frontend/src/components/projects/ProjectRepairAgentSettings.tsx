@@ -48,7 +48,7 @@ export default function ProjectRepairAgentSettings({ projectId }: { projectId: n
     setSaving(true); setError(null); setSaved(false);
     try {
       const response = await automationRepairsApi.updateSettings(projectId, {
-        enabled: settings.enabled, baseBranch: settings.baseBranch,
+        baseBranch: settings.baseBranch,
         sourceMode: settings.sourceMode, autoPublishDraft: settings.autoPublishDraft,
         ...(token.trim() ? { publisherToken: token.trim() } : {}),
         ...(clearToken ? { clearPublisherToken: true } : {}),
@@ -70,12 +70,9 @@ export default function ProjectRepairAgentSettings({ projectId }: { projectId: n
     </Alert>
     <form onSubmit={save} className="flex flex-col gap-6">
       <FieldSet disabled={saving}>
-        <FieldLegend>Repair behavior</FieldLegend>
+        <FieldLegend>Shared repair behavior</FieldLegend>
         <FieldGroup>
-          <Field orientation="horizontal">
-            <input id="repairs-enabled" type="checkbox" checked={settings.enabled} onChange={(e) => change('enabled', e.target.checked)} className="size-4 accent-[var(--primary)]" />
-            <FieldContent><FieldLabel htmlFor="repairs-enabled">Allow repair jobs</FieldLabel><FieldDescription>When disabled, new repairs cannot be queued and the worker will not claim this project’s queued jobs.</FieldDescription></FieldContent>
-          </Field>
+          <FieldDescription>Repair is off by default. Enable it when creating or editing each automated test run; these shared settings do not activate any run.</FieldDescription>
           <Field><FieldLabel>Repositories</FieldLabel><FieldDescription>Each repair uses the repository recorded by the failed execution’s workflow. If the execution has no repository recorded, latest-branch repair uses the test run’s configured workflow.</FieldDescription><div className="flex flex-wrap gap-2">{settings.repositories?.length ? settings.repositories.map((repository) => <Badge key={repository} variant="outline">{repository}</Badge>) : <p className="text-sm text-[var(--muted-foreground)]">No workflow repositories configured yet.</p>}</div><FieldDescription>Configure repositories in <Link href={`/projects/${projectId}/settings/plans-workflows`} className="underline underline-offset-2">Plans and Workflows</Link> and choose the workflow in the test run settings.</FieldDescription></Field>
           <Field><FieldLabel htmlFor="repair-base-branch">Base branch</FieldLabel><Input id="repair-base-branch" value={settings.baseBranch} onChange={(e) => change('baseBranch', e.target.value)} placeholder="Use the test run’s workflow branch" maxLength={255} /><FieldDescription>Optional override for new jobs. Leave blank to use each execution’s workflow branch. Existing jobs keep their recorded branch.</FieldDescription></Field>
           <Field>

@@ -2,6 +2,7 @@ import { Type } from 'class-transformer';
 import {
   ArrayNotEmpty,
   IsArray,
+  IsBoolean,
   IsInt,
   IsNotEmpty,
   IsOptional,
@@ -14,6 +15,9 @@ import { TestCaseSelectionDto } from './test-case-selection.dto';
 import { ExecutionLayoutDto } from './execution-layout.dto';
 
 export class UpdateTestRunAutomationConfigurationDto {
+  @ValidateIf((_object, value) => value !== undefined) @IsBoolean()
+  repairAgentEnabled?: boolean;
+
   @IsInt()
   @Min(1)
   @Type(() => Number)

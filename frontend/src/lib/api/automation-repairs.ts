@@ -44,7 +44,7 @@ interface ApiEnvelope<T> { data: T; }
 
 export const automationRepairsApi = {
   settings: (projectId: number) => api.get<ApiEnvelope<AutomationRepairSettings>>(`/projects/${projectId}/automation-repair-settings`),
-  updateSettings: (projectId: number, data: Pick<AutomationRepairSettings, 'enabled' | 'baseBranch' | 'sourceMode' | 'autoPublishDraft'> & { publisherToken?: string; clearPublisherToken?: boolean }) =>
+  updateSettings: (projectId: number, data: Pick<AutomationRepairSettings, 'baseBranch' | 'sourceMode' | 'autoPublishDraft'> & { publisherToken?: string; clearPublisherToken?: boolean }) =>
     api.put<ApiEnvelope<AutomationRepairSettings>>(`/projects/${projectId}/automation-repair-settings`, data),
   publish: (runId: number, jobId: number) => api.post<ApiEnvelope<AutomationRepairJob>>(`/test-runs/${runId}/automation-repairs/${jobId}/publish`, {}),
   list: (runId: number, executionId: number) =>

@@ -23,10 +23,12 @@ describe('repair patch publication', () => {
   let failPrResponse: boolean;
   let changedBranch: boolean;
   let original: string;
+  let runEnabled: boolean;
   beforeEach(() => {
     job = { id: 1, projectId: 1, testRunId: 116, status: 'patch_ready', sourceCommit: 'a'.repeat(40), sourceBranch: 'master',
       repositoryOwner: 'ninja-van', repositoryName: 'qa-cs---py', patchDiff: patch, failures: [{ refId: 'TC-1', title: 'Date formatting' }],
       publicationStatus: 'pending', publicationLeaseToken: 'lease', publicationCommit: null } as AutomationRepairJob;
+    runEnabled = true;
     branchExists = false; prExists = false; failPrResponse = false; changedBranch = false; original = 'old\n';
     request = vi.fn(async (_token, repository, path, method, body) => {
       if (path.startsWith('/git/commits/')) return { tree: { sha: 'old-tree' } };
@@ -45,15 +47,29 @@ describe('repair patch publication', () => {
       }
       throw new Error(`Unexpected request ${path}`);
     });
-    const jobs = { update: vi.fn(async (_where, values) => { Object.assign(job, values); return { affected: 1 }; }) };
+    const jobs = { findOneBy: vi.fn(async () => job), update: vi.fn(async (_where, values) => { Object.assign(job, values); return { affected: 1 }; }) };
     const dataSource = { transaction: vi.fn(async (callback) => callback({ getRepository: () => ({
       createQueryBuilder: () => ({ setLock() { return this; }, setOnLocked() { return this; }, where() { return this; }, andWhere() { return this; }, orderBy() { return this; }, getOne: async () => job }),
       save: async (next) => next,
     }) })) };
     service = new AutomationRepairPublisherService(dataSource as never, jobs as never, { insert: vi.fn() } as never,
       { get: vi.fn().mockResolvedValue({ enabled: true, baseBranch: 'master' }), publisherToken: vi.fn().mockResolvedValue('publisher-secret') } as never,
-      { request } as never, { get: vi.fn().mockReturnValue('http://localhost:3000') } as never);
+      { request } as never, { get: vi.fn().mockReturnValue('http://localhost:3000') } as never,
+      { findOneBy: vi.fn(async () => ({ repairAgentEnabled: runEnabled })) } as never);
   });
+  it('rejects manual publication requests for a run that has not opted in', async () => {
+    runEnabled = false;
+    await expect(service.queueForRun(116, 1)).rejects.toThrow(/off for this test run/);
+    expect(request).not.toHaveBeenCalled();
+  });
+
+  it('does not publish when the run has not opted in', async () => {
+    runEnabled = false;
+    await service.publishPending();
+    expect(job.publicationStatus).toBe('failed');
+    expect(request).not.toHaveBeenCalled();
+  });
+
   it('creates a draft PR from the pinned commit with validation clearly disclosed', async () => {
     await service.publishPending();
     expect(request).toHaveBeenCalledWith('publisher-secret', 'ninja-van/qa-cs---py', '/git/blobs', 'POST', { content: 'new\n', encoding: 'utf-8' });

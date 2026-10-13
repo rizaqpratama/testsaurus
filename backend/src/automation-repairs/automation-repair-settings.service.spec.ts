@@ -30,6 +30,7 @@ describe('AutomationRepairSettingsService', () => {
     expect(stored!.publisherToken).toMatch(/^v1:/);
     expect(stored!.publisherToken).not.toContain('test-publishing-token');
     expect(JSON.stringify(result)).not.toContain('test-publishing-token');
+    expect(result).not.toHaveProperty('enabled');
     expect(result).toMatchObject({ publisherTokenConfigured: true, workerOnline: true });
     expect(await service.publisherToken(1)).toBe('test-publishing-token');
     expect(verify).toHaveBeenCalledWith('test-publishing-token');

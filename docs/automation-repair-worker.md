@@ -4,7 +4,7 @@ The repair worker is an optional Docker Compose service that runs alongside Test
 
 ## Current live milestone
 
-The UI can create a durable repair job from failed cases in an automated execution. The worker claims the job, fetches the configured base branch (or the failed execution commit when selected) and records the exact checkout SHA, gives Codex CLI a clean copy of the automation repository and selected failure evidence, and returns a diagnosis and proposed diff. Evidence includes the case snapshots, step statuses, redacted error text, and attachment metadata; binary attachment contents are not included yet. The candidate process runs as a separate unprivileged user without Git metadata or the worker/GitHub tokens. The worker accepts changes only under `src/` and `tests/`.
+After opting in on the test run, the UI can create a durable repair job from failed cases in an automated execution. The worker claims the job, fetches the configured base branch (or the failed execution commit when selected) and records the exact checkout SHA, gives Codex CLI a clean copy of the automation repository and selected failure evidence, and returns a diagnosis and proposed diff. Evidence includes the case snapshots, step statuses, redacted error text, and attachment metadata; binary attachment contents are not included yet. The candidate process runs as a separate unprivileged user without Git metadata or the worker/GitHub tokens. The worker accepts changes only under `src/` and `tests/`.
 
 This worker does not reproduce or validate the QA case. Jobs with a patch are marked **Patch ready — unvalidated**. Testsaurus can publish the patch as a draft PR using a separate encrypted publishing credential; publishing does not imply a successful fix. QA endpoint/data profiles and exact scenario selection still need provisioning.
 
@@ -58,7 +58,6 @@ Without a running worker, jobs remain queued. A missing Codex session or failed 
 
 Open **Project Settings → Repair agent** (`/projects/<id>/settings/repair-agent`). Project members with test-run write permission can configure:
 
-- Whether this project accepts repair jobs.
 - An optional base-branch override. Leave it blank to inherit each execution’s workflow branch. Previously saved explicit overrides are preserved.
 - **Latest base branch** (default): fetch current code and pin its actual SHA. Older failures can already be fixed; the agent should avoid unnecessary changes.
 - **Failed execution commit**: repair the original revision. The execution must record a full SHA or link to an accessible Actions run.
@@ -80,3 +79,11 @@ Repository configuration stays in **Plans and Workflows** and each test run's se
 A repair job snapshots the failed execution's owner/repository and branch. Later workflow edits never redirect that job to another repository. In latest-branch mode only, an execution without repository metadata can use the test run's configured workflow and the project's GitHub owner. Commit-based mode requires recorded repository provenance to avoid applying a historical SHA to a newly configured repository. The publisher always uses the repository and branch saved on the job.
 
 Publishing credentials remain encrypted per project. You can enter the same PAT value that you use in profile integrations, but there is no automatic fallback to a user's personal credential. The saved token must cover every repository you want to publish to; token validity is checked when saving and repository access is checked during publication. The worker's separate read token must likewise cover repositories it clones. A classic `repo` token includes write access and cannot replace a fine-grained read-only token with equivalent least privilege.
+
+### Opt in per test run
+
+Repair is **off by default** for new and existing test runs. While creating an automated run, check **Enable repair agent** in Run details. For an existing run, open **Settings → Edit settings**, choose **Enable repair agent**, and save. Manual runs cannot opt in.
+
+Project-level credentials, base-branch overrides, and automatic publishing behavior do not enable any test run. Enable or disable repairs only on the individual test run. Once a run is enabled, use **Queue repair** for its selected failed cases; opting in itself does not dispatch a job.
+
+Turning a run off prevents new queue requests and worker claims, pauses queued jobs and draft PR publication, and stops an active Codex repair on its next heartbeat. Completed patches and published PR links remain in the history. Re-enabling permits paused queued jobs and pending publication to resume. The API persists this choice as `repairAgentEnabled` on the test run; omitted creation values default to false, and omitted update values preserve the stored choice.

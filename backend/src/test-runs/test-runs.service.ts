@@ -248,6 +248,7 @@ function snapshotTestRun(run: TestRun): Record<string, any> {
     testSuiteId: run.testSuiteId ?? null,
     testSuiteWorkflowId: run.testSuiteWorkflowId ?? null,
     executionMode: run.executionMode,
+    repairAgentEnabled: run.repairAgentEnabled ?? false,
     scope: run.scope,
     scopeFilter: run.scopeFilter ?? null,
     branch: run.branch ?? null,
@@ -1704,6 +1705,7 @@ export class TestRunsService {
   }
 
   async create(projectId: number, dto: CreateTestRunDto, actor: AuditActor = { id: null, sub: null }): Promise<TestRun> {
+    if (dto.repairAgentEnabled && dto.executionMode !== 'automated') throw new BadRequestException('Repair agent is only available for automated test runs');
     if (!dto.testCaseIds?.length) {
       throw new BadRequestException('At least one test case must be selected');
     }
@@ -1754,6 +1756,7 @@ export class TestRunsService {
       testSuiteId,
       testSuiteWorkflowId,
       executionMode: dto.executionMode ?? 'manual',
+      repairAgentEnabled: dto.repairAgentEnabled ?? false,
       scope: dto.scope ?? 'subset',
       scopeFilter: dto.scopeFilter ?? null,
       branch: dto.branch ?? null,
@@ -1853,6 +1856,10 @@ export class TestRunsService {
     if (run.executionMode === 'automated' && (dto.name !== undefined || dto.description !== undefined)) {
       throw new BadRequestException('Update automated run metadata through the automation configuration endpoint');
     }
+    if (dto.repairAgentEnabled !== undefined) {
+      if (dto.repairAgentEnabled && run.executionMode !== 'automated') throw new BadRequestException('Repair agent is only available for automated test runs');
+      run.repairAgentEnabled = dto.repairAgentEnabled;
+    }
     if (dto.name !== undefined) {
       const name = dto.name.trim();
       if (!name) throw new BadRequestException('Test run name is required');
@@ -1900,6 +1907,7 @@ export class TestRunsService {
 
     return {
       testRunId: id,
+      repairAgentEnabled: run.repairAgentEnabled ?? false,
       version: config.version,
       name: run.name,
       description: run.description ?? null,
@@ -2023,7 +2031,9 @@ export class TestRunsService {
         throw new BadRequestException('Execution layout is required for automated test runs');
       }
 
-      await em.update(TestRun, id, { name: normalizedName, description: normalizedDescription });
+      await em.update(TestRun, id, { name: normalizedName, description: normalizedDescription,
+        ...(dto.repairAgentEnabled !== undefined ? { repairAgentEnabled: dto.repairAgentEnabled } : {}),
+      });
       await em.update(TestRunAutomationConfig, { testRunId: id }, {
         testSuiteWorkflowId: workflow.id,
         branch: normalizedBranch,
@@ -2046,8 +2056,8 @@ export class TestRunsService {
       action: 'automation_configuration_updated',
       configurationVersion: { before: before.version, after: after.version },
       changes: computeDiff(
-        { name: before.name, description: before.description, workflowId: before.testSuiteWorkflowId, branch: before.branch, commit: before.commit },
-        { name: after.name, description: after.description, workflowId: after.testSuiteWorkflowId, branch: after.branch, commit: after.commit },
+        { name: before.name, repairAgentEnabled: before.repairAgentEnabled ?? false, description: before.description, workflowId: before.testSuiteWorkflowId, branch: before.branch, commit: before.commit },
+        { name: after.name, repairAgentEnabled: after.repairAgentEnabled ?? false, description: after.description, workflowId: after.testSuiteWorkflowId, branch: after.branch, commit: after.commit },
       ),
       addedTestCaseIds: after.testCaseIds.filter((testCaseId) => !previousIds.has(testCaseId)),
       removedTestCaseIds: before.testCaseIds.filter((testCaseId) => !nextIds.has(testCaseId)),

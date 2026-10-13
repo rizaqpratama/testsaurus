@@ -56,11 +56,11 @@ export class AutomationRepairsService {
     const run = await this.runs.findOne({ where: { id: runId }, relations: ['project', 'automationConfig', 'automationConfig.workflow', 'testSuiteWorkflow'] });
     if (!run) throw new NotFoundException('Test run not found');
     if (run.executionMode !== 'automated') throw new BadRequestException('Repair jobs require an automated test run');
+    if (!run.repairAgentEnabled) throw new BadRequestException('Repair agent is off for this test run. Enable it in the test run settings.');
 
     const execution = await this.executions.findOne({ where: { id: dto.executionId, testRunId: runId } });
     if (!execution) throw new NotFoundException('Execution not found in this test run');
     const config = await this.settings.get(run.projectId);
-    if (!config.enabled) throw new BadRequestException('Repair jobs are disabled in project settings');
     const workflow = run.automationConfig?.workflow ?? run.testSuiteWorkflow;
     // Preserve execution provenance when the run's workflow has since changed.
     const recordedRepository = Boolean(execution.githubRepoOwner && execution.githubRepoName);
@@ -187,7 +187,7 @@ export class AutomationRepairsService {
           { queued: 'queued', running: 'running', now },
         )
         .andWhere(allowedRepositories ? `LOWER(job."repositoryOwner" || '/' || job."repositoryName") IN (:...repositories)` : '1=1', { repositories: allowedRepositories?.map((repo) => repo.toLowerCase()) })
-        .andWhere('NOT EXISTS (SELECT 1 FROM automation_repair_settings s WHERE s."projectId" = job."projectId" AND s.enabled = false)')
+        .andWhere('EXISTS (SELECT 1 FROM test_runs r WHERE r.id = job."testRunId" AND r."repairAgentEnabled" = true)')
         .orderBy('job.createdAt', 'ASC')
         .getOne();
       if (!job) return null;
@@ -271,7 +271,7 @@ export class AutomationRepairsService {
     job.leaseExpiresAt = null;
     job.heartbeatAt = now;
     job.finishedAt = now;
-    job.publicationStatus = dto.status === 'patch_ready' && config.enabled && config.autoPublishDraft && config.publisherTokenConfigured ? 'pending' : 'off';
+    job.publicationStatus = dto.status === 'patch_ready' && config.autoPublishDraft && config.publisherTokenConfigured ? 'pending' : 'off';
     await this.jobs.save(job);
     await this.events.insert({ jobId, phase: 'finished', message: job.statusMessage });
     return this.getForRun(job.testRunId, job.id, true);
@@ -285,6 +285,13 @@ export class AutomationRepairsService {
     }
     if (job.leaseExpiresAt && job.leaseExpiresAt.getTime() < Date.now()) {
       throw new ConflictException('Repair worker lease expired');
+    }
+    const run = await this.runs.findOne({ where: { id: job.testRunId } });
+    if (!run?.repairAgentEnabled) {
+      await this.jobs.update({ id: job.id, leaseToken: token }, { status: 'cancelled', phase: 'finished',
+        statusMessage: 'Repair cancelled because the agent was turned off for this test run', finishedAt: new Date(), leaseToken: null, leaseExpiresAt: null });
+      await this.events.insert({ jobId: job.id, phase: 'finished', message: 'Repair stopped after the agent was turned off for this test run' });
+      throw new ConflictException('Repair agent was turned off for this test run');
     }
     return job;
   }

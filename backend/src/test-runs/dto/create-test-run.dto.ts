@@ -1,9 +1,11 @@
-import { IsString, IsNotEmpty, IsOptional, IsArray, IsInt, IsIn, IsObject, ValidateNested } from 'class-validator';
+import { ValidateIf, IsBoolean, IsString, IsNotEmpty, IsOptional, IsArray, IsInt, IsIn, IsObject, ValidateNested } from 'class-validator';
 import { Type } from 'class-transformer';
 import { TestCaseSelectionDto } from './test-case-selection.dto';
 import { ExecutionLayoutDto } from './execution-layout.dto';
 
 export class CreateTestRunDto {
+  @ValidateIf((_object, value) => value !== undefined) @IsBoolean()
+  repairAgentEnabled?: boolean;
   /**
    * @example "Pre-release Regression Alpha"
    */

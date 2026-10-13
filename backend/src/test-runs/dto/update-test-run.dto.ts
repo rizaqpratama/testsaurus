@@ -1,6 +1,8 @@
-import { IsString, IsOptional, IsIn, ValidateIf } from 'class-validator';
+import { IsBoolean, IsString, IsOptional, IsIn, ValidateIf } from 'class-validator';
 
 export class UpdateTestRunDto {
+  @ValidateIf((_object, value) => value !== undefined) @IsBoolean()
+  repairAgentEnabled?: boolean;
   @IsString()
   @IsOptional()
   name?: string;

@@ -399,6 +399,12 @@ describe('TestRunsService', () => {
         expect.objectContaining({ snapshotBackground: 'Background:\n  Given execution background' }),
       ]));
       expect(result.items).toBeDefined();
+      expect(runRepo.create).toHaveBeenCalledWith(expect.objectContaining({ repairAgentEnabled: false }));
+    });
+
+    it('rejects repair opt-in for a manual run', async () => {
+      await expect(service.create(10, { name: 'Manual', testCaseIds: [1], repairAgentEnabled: true })).rejects.toThrow(/only available for automated/);
+      expect(runRepo.save).not.toHaveBeenCalled();
     });
 
     it('requires execution layout for automated runs', async () => {
@@ -427,6 +433,7 @@ describe('TestRunsService', () => {
 
       await service.create(10, {
         name: 'Outline subset',
+        repairAgentEnabled: true,
         testCaseIds: [1],
         executionMode: 'automated',
         outlineSelections: [{ testCaseId: 1, rowIndexes: [0, 2] }],
@@ -449,6 +456,7 @@ describe('TestRunsService', () => {
         },
       } as any, { id: null, sub: null });
 
+      expect(runRepo.create).toHaveBeenCalledWith(expect.objectContaining({ repairAgentEnabled: true }));
       const childSave = itemRepo.save.mock.calls.find(([value]) => Array.isArray(value));
       expect(childSave?.[0]).toHaveLength(2);
       expect(childSave?.[0].map((item: any) => item.tcRefId)).toEqual(['POC-16#0', 'POC-16#2']);
@@ -850,7 +858,7 @@ describe('TestRunsService', () => {
       updatedAt: FIXED_DATE,
     } as any;
 
-    it('updates only future automation settings and increments their version', async () => {
+    it.each([undefined, false, true])('saves future automation settings and repair opt-in %s', async (repairAgentEnabled) => {
       const run = mockRun({ executionMode: 'automated', testSuiteId: 2 });
       const afterConfiguration = {
         ...beforeConfiguration,
@@ -895,6 +903,7 @@ describe('TestRunsService', () => {
       ]);
 
       const result = await service.updateAutomationConfiguration(1, {
+        ...(repairAgentEnabled !== undefined ? { repairAgentEnabled } : {}),
         expectedVersion: 1,
         name: ' Nightly regression ',
         description: ' Runs on release candidates ',
@@ -911,6 +920,7 @@ describe('TestRunsService', () => {
 
       expect(result).toBe(afterConfiguration);
       expect(em.update).toHaveBeenCalledWith(TestRun, 1, {
+        ...(repairAgentEnabled !== undefined ? { repairAgentEnabled } : {}),
         name: 'Nightly regression',
         description: 'Runs on release candidates',
       });

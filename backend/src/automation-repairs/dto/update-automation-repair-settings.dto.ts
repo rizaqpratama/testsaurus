@@ -2,7 +2,6 @@ import { IsBoolean, IsIn, IsOptional, IsString, Matches, MaxLength, MinLength } 
 import type { AutomationRepairSourceMode } from '@testsaurus/shared';
 
 export class UpdateAutomationRepairSettingsDto {
-  @IsBoolean() enabled: boolean;
   @IsString() @MaxLength(255)
   @Matches(/^(?:[A-Za-z0-9][A-Za-z0-9._/-]*)?$/)
   baseBranch: string;

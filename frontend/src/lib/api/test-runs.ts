@@ -59,6 +59,7 @@ export const testRunsApi = {
       testSuiteWorkflowId?: number;
       executionLayout?: ExecutionLayout | null;
       executionMode?: 'manual' | 'automated';
+      repairAgentEnabled?: boolean;
       scope?: 'full' | 'subset';
       scopeFilter?: Record<string, unknown>;
       branch?: string;
@@ -68,7 +69,7 @@ export const testRunsApi = {
 
   update: (
     id: number,
-    data: { name?: string; description?: string | null; status?: TestRunStatus },
+    data: { name?: string; description?: string | null; status?: TestRunStatus; repairAgentEnabled?: boolean },
   ) => api.patch<ApiResponse<TestRun>>(`/test-runs/${id}`, data),
 
   getAutomationConfiguration: (id: number) =>

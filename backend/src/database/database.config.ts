@@ -105,6 +105,8 @@ import { AutomationRepairJob } from '../automation-repairs/automation-repair-job
 import { AutomationRepairJobEvent } from '../automation-repairs/automation-repair-job-event.entity';
 import { CreateAutomationRepairJobs1791700000000 } from './migrations/1791700000000-CreateAutomationRepairJobs';
 import { AutomationRepairSettingsEntity, AutomationRepairWorker } from '../automation-repairs/automation-repair-settings.entity';
+import { RemoveProjectRepairPause1791830000000 } from './migrations/1791830000000-RemoveProjectRepairPause';
+import { OptInRepairPerTestRun1791820000000 } from './migrations/1791820000000-OptInRepairPerTestRun';
 import { UseWorkflowRepairRepositories1791810000000 } from './migrations/1791810000000-UseWorkflowRepairRepositories';
 import { ConfigureAutomationRepairs1791800000000 } from './migrations/1791800000000-ConfigureAutomationRepairs';
 
@@ -224,6 +226,8 @@ export const DATABASE_MIGRATIONS = [
   CreateAutomationRepairJobs1791700000000,
   ConfigureAutomationRepairs1791800000000,
   UseWorkflowRepairRepositories1791810000000,
+  OptInRepairPerTestRun1791820000000,
+  RemoveProjectRepairPause1791830000000,
 ];
 
 export function createDatabaseOptions(

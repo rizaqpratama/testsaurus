@@ -68,6 +68,7 @@ vi.mock('@/components/ui/Select', () => ({
   SelectTrigger: ({ children }: any) => <div>{children}</div>,
   SelectValue: ({ placeholder }: any) => <span>{placeholder}</span>,
   SelectContent: ({ children }: any) => <div>{children}</div>,
+  SelectGroup: ({ children }: any) => <div>{children}</div>,
   SelectItem: ({ value, children }: any) => (
     <button type="button" data-value={value} onClick={() => selectOnValueChange?.(value)}>{children}</button>
   ),
@@ -148,6 +149,7 @@ describe('TestRunForm', () => {
 
     await waitFor(() => expect(mockCreate).toHaveBeenCalled());
     expect(mockCreate).toHaveBeenCalledWith(5, expect.objectContaining({
+      repairAgentEnabled: false,
       name: 'Run 1',
       executionMode: 'manual',
       testCaseIds: [101, 102],
@@ -167,6 +169,17 @@ describe('TestRunForm', () => {
 
     const link = await screen.findByRole('link', { name: 'Configure GitHub workflows' });
     expect(link.getAttribute('href')).toBe('/projects/5/settings/plans-workflows');
+  });
+
+  it('defaults repairs off and submits explicit opt-in on creation', async () => {
+    render(<TestRunForm {...baseProps} executionMode="automated" />);
+    const toggle = screen.getByLabelText('Enable repair agent') as HTMLInputElement;
+    expect(toggle.checked).toBe(false);
+    fireEvent.click(toggle);
+    await goToAutomatedStep2();
+    await goToAutomatedStep3();
+    fireEvent.click(screen.getByTestId('test-run-form-submit'));
+    await waitFor(() => expect(mockCreate).toHaveBeenCalledWith(5, expect.objectContaining({ repairAgentEnabled: true })));
   });
 
   it('loads branch suggestions and defaults to the workflow branch', async () => {

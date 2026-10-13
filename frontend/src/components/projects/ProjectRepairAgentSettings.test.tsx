@@ -3,7 +3,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import ProjectRepairAgentSettings from './ProjectRepairAgentSettings';
 const { getSettings, updateSettings } = vi.hoisted(() => ({ getSettings: vi.fn(), updateSettings: vi.fn() }));
 vi.mock('@/lib/api/automation-repairs', () => ({ automationRepairsApi: { settings: getSettings, updateSettings } }));
-const config = { projectId: 1, repositories: ['ninja-van/qa-cs---py', 'other-team/qa-orders'], enabled: true, baseBranch: 'master', sourceMode: 'latest_branch', autoPublishDraft: false,
+const config = { projectId: 1, repositories: ['ninja-van/qa-cs---py', 'other-team/qa-orders'], baseBranch: 'master', sourceMode: 'latest_branch', autoPublishDraft: false,
   publisherTokenConfigured: true, encryptionReady: true, workerOnline: true, workerLastSeenAt: null };
 describe('ProjectRepairAgentSettings', () => {
   beforeEach(() => { vi.clearAllMocks(); getSettings.mockResolvedValue({ data: config }); updateSettings.mockResolvedValue({ data: config }); });
@@ -11,10 +11,13 @@ describe('ProjectRepairAgentSettings', () => {
   it('shows worker status and preserves a credential when the password is blank', async () => {
     render(<ProjectRepairAgentSettings projectId={1} />);
     expect(await screen.findByText('Online')).toBeTruthy();
+    expect(screen.queryByLabelText('Pause repairs for this project')).toBeNull();
+    expect(screen.queryByLabelText('Allow repair jobs')).toBeNull();
+    expect(screen.getByText(/these shared settings do not activate any run/)).toBeTruthy();
     expect((screen.getByLabelText('GitHub publishing token') as HTMLInputElement).value).toBe('');
     fireEvent.change(screen.getByLabelText('Base branch'), { target: { value: 'develop' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save repair settings' }));
-    await waitFor(() => expect(updateSettings).toHaveBeenCalledWith(1, { enabled: true, baseBranch: 'develop', sourceMode: 'latest_branch', autoPublishDraft: false }));
+    await waitFor(() => expect(updateSettings).toHaveBeenCalledWith(1, { baseBranch: 'develop', sourceMode: 'latest_branch', autoPublishDraft: false }));
   });
   it('lists workflow repositories and saves a blank branch override', async () => {
     render(<ProjectRepairAgentSettings projectId={1} />);

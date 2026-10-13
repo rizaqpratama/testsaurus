@@ -387,6 +387,7 @@ export interface TestRunExecution {
 }
 
 export interface TestRunAutomationConfiguration {
+  repairAgentEnabled?: boolean;
   testRunId: number;
   version: number;
   name: string;
@@ -412,6 +413,7 @@ export interface TestCaseSelection {
 }
 
 export interface UpdateTestRunAutomationConfigurationPayload {
+  repairAgentEnabled?: boolean;
   expectedVersion: number;
   name: string;
   description: string | null;
@@ -454,6 +456,7 @@ export interface TestRunItem {
 }
 
 interface TestRunBase {
+  repairAgentEnabled?: boolean;
   id: number;
   name: string;
   description: string | null;
@@ -965,7 +968,6 @@ export type AutomationRepairPublicationStatus = 'off' | 'pending' | 'publishing'
 export interface AutomationRepairSettings {
   projectId: number;
   repositories: string[];
-  enabled: boolean;
   baseBranch: string;
   sourceMode: AutomationRepairSourceMode;
   autoPublishDraft: boolean;

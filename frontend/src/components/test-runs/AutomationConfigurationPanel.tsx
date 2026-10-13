@@ -29,7 +29,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/Dialog';
-import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from '@/components/ui/Field';
+import { Field, FieldContent, FieldDescription, FieldError, FieldGroup, FieldLabel } from '@/components/ui/Field';
 import { Input } from '@/components/ui/Input';
 import {
   Select,
@@ -97,6 +97,7 @@ export default function AutomationConfigurationPanel({ run, selectedExecution, o
   const [executionLayout, setExecutionLayout] = useState<ExecutionLayout | null>(null);
   const [branch, setBranch] = useState('');
   const [commit, setCommit] = useState('');
+  const [repairAgentEnabled, setRepairAgentEnabled] = useState(false);
   const [selectedTestCaseIds, setSelectedTestCaseIds] = useState<number[]>([]);
   const [outlineSelections, setOutlineSelections] = useState<Record<number, number[]>>({});
   const mergeLoadedTestCases = useCallback((cases: TestCase[]) => {
@@ -184,6 +185,7 @@ export default function AutomationConfigurationPanel({ run, selectedExecution, o
 
   const resetDraft = (next: TestRunAutomationConfiguration) => {
     setName(next.name);
+    setRepairAgentEnabled(Boolean(next.repairAgentEnabled));
     setDescription(next.description ?? '');
     setWorkflowId(next.testSuiteWorkflowId);
     setExecutionLayout(
@@ -244,6 +246,7 @@ export default function AutomationConfigurationPanel({ run, selectedExecution, o
   }, [open, run.id, workflowId, branchRefresh]);
 
   const dirty = Boolean(configuration) && (
+    repairAgentEnabled !== Boolean(configuration!.repairAgentEnabled) ||
     name.trim() !== configuration!.name ||
     (description.trim() || null) !== configuration!.description ||
     workflowId !== configuration!.testSuiteWorkflowId ||
@@ -302,6 +305,7 @@ export default function AutomationConfigurationPanel({ run, selectedExecution, o
     try {
       const response = await testRunsApi.updateAutomationConfiguration(run.id, {
         expectedVersion: configuration.version,
+        repairAgentEnabled,
         name: name.trim(),
         description: description.trim() || null,
         testSuiteWorkflowId: workflowId,
@@ -349,6 +353,7 @@ export default function AutomationConfigurationPanel({ run, selectedExecution, o
           <div><dt className="text-xs text-[var(--muted-foreground)]">Phases &amp; job groups</dt><dd className="text-[var(--foreground)]">{configuration.executionLayout?.planKey ?? 'Not configured'}</dd></div>
           <div><dt className="text-xs text-[var(--muted-foreground)]">Branch or tag</dt><dd className="font-mono text-xs text-[var(--foreground)]">{configuration.branch}</dd></div>
           <div><dt className="text-xs text-[var(--muted-foreground)]">Repository</dt><dd className="text-[var(--foreground)]">{configuration.workflow?.githubRepoName ?? 'Not configured'}</dd></div>
+          <div><dt className="text-xs text-[var(--muted-foreground)]">Repair agent</dt><dd className="text-xs text-[var(--foreground)]">{configuration.repairAgentEnabled ? 'Enabled for this run' : 'Off'}</dd></div>
           <div><dt className="text-xs text-[var(--muted-foreground)]">Commit</dt><dd className="font-mono text-xs text-[var(--foreground)]">{configuration.commit ?? 'Branch or tag head'}</dd></div>
           <div><dt className="text-xs text-[var(--muted-foreground)]">Configured test cases</dt><dd className="text-[var(--foreground)]">{configuration.testCaseCount}</dd></div>
           <div><dt className="text-xs text-[var(--muted-foreground)]">Executable scenarios</dt><dd className="text-[var(--foreground)]">{configuration.executableScenarioCount ?? configuration.testCaseCount}</dd></div>
@@ -387,6 +392,10 @@ export default function AutomationConfigurationPanel({ run, selectedExecution, o
             <AlertDescription>A new dispatch uses these settings. Rerunning an existing execution continues to use that execution&apos;s original snapshot.</AlertDescription>
           </Alert>
           <FieldGroup>
+            <Field orientation="horizontal">
+              <input id="edit-run-repair-agent" type="checkbox" checked={repairAgentEnabled} onChange={(event) => setRepairAgentEnabled(event.target.checked)} disabled={saving} className="size-4 accent-[var(--primary)]" />
+              <FieldContent><FieldLabel htmlFor="edit-run-repair-agent">Enable repair agent</FieldLabel><FieldDescription>Allow repair jobs for failed executions of this run. Turning this off pauses queued jobs and draft PR publication; an active repair stops on its next heartbeat.</FieldDescription></FieldContent>
+            </Field>
             <section className="rounded-[var(--rounded-lg)] border border-[var(--hairline)] bg-[var(--surface-card)] p-4" aria-labelledby="automation-run-details-heading">
               <div className="mb-4 flex items-start gap-3 border-b border-[var(--hairline)] pb-3">
                 <FileText className="mt-0.5 size-4 text-[var(--accent)]" aria-hidden="true" />

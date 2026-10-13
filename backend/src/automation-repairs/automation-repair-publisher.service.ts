@@ -4,6 +4,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { DataSource, Repository } from 'typeorm';
 import { randomUUID } from 'node:crypto';
 import { applyPatch, parsePatch } from 'diff';
+import { TestRun } from '../test-runs/test-run.entity';
 import { AutomationRepairJob } from './automation-repair-job.entity';
 import { AutomationRepairJobEvent } from './automation-repair-job-event.entity';
 import { AutomationRepairSettingsService, validRepairBranch } from './automation-repair-settings.service';
@@ -52,13 +53,16 @@ export class AutomationRepairPublisherService {
     private readonly settings: AutomationRepairSettingsService,
     private readonly github: AutomationRepairGithubClient,
     private readonly config: ConfigService,
+    @InjectRepository(TestRun) private readonly runs: Repository<TestRun>,
   ) {}
 
   async queueForRun(runId: number, jobId: number): Promise<void> {
     const job = await this.jobs.findOneBy({ id: jobId, testRunId: runId });
     if (!job || job.status !== 'patch_ready' || !job.patchDiff || !job.sourceCommit) throw new BadRequestException('Only completed patch-ready jobs can be published');
+    const run = await this.runs.findOneBy({ id: job.testRunId });
+    if (!run?.repairAgentEnabled) throw new BadRequestException('Repair agent is off for this test run');
     const settings = await this.settings.get(job.projectId);
-    if (!settings.enabled || !settings.publisherTokenConfigured) throw new BadRequestException('Enable repairs and save a publishing credential in project settings first');
+    if (!settings.publisherTokenConfigured) throw new BadRequestException('Save a publishing credential in project settings first');
     try { parseRepairPatch(job.patchDiff); } catch (error) { throw new BadRequestException(error instanceof Error ? error.message : 'Invalid patch'); }
     const result = await this.jobs.createQueryBuilder().update().set({ publicationStatus: 'pending', publicationError: null })
       .where('id = :id AND "publicationStatus" IN (:...statuses)', { id: job.id, statuses: ['off', 'failed'] }).execute();
@@ -74,6 +78,7 @@ export class AutomationRepairPublisherService {
         const repo = manager.getRepository(AutomationRepairJob);
         const next = await repo.createQueryBuilder('job').setLock('pessimistic_write').setOnLocked('skip_locked')
           .where('job.status = :ready', { ready: 'patch_ready' })
+          .andWhere('EXISTS (SELECT 1 FROM test_runs r WHERE r.id = job."testRunId" AND r."repairAgentEnabled" = true)')
           .andWhere('(job.publicationStatus = :pending OR (job.publicationStatus = :publishing AND job.publicationLeaseExpiresAt < :now))', {
             pending: 'pending', publishing: 'publishing', now: new Date(),
           }).orderBy('job.createdAt', 'ASC').getOne();
@@ -90,9 +95,11 @@ export class AutomationRepairPublisherService {
   private async publish(job: AutomationRepairJob): Promise<void> {
     let token: string | null = null;
     try {
+      const run = await this.runs.findOneBy({ id: job.testRunId });
+      if (!run?.repairAgentEnabled) throw new Error('Repair agent was turned off for this test run');
       const settings = await this.settings.get(job.projectId);
       token = await this.settings.publisherToken(job.projectId);
-      if (!settings.enabled || !token) throw new Error('Project repairs are disabled or the publishing credential has been removed');
+      if (!token) throw new Error('The publishing credential has been removed');
       const repository = `${job.repositoryOwner}/${job.repositoryName}`;
       if (!validRepairRepository(repository) || !/^[a-f\d]{40,64}$/i.test(job.sourceCommit ?? '')) {
         throw new Error('The repair repository or pinned commit is invalid');
@@ -139,6 +146,7 @@ export class AutomationRepairPublisherService {
         const saved = await this.jobs.update({ id: job.id, publicationLeaseToken: job.publicationLeaseToken! }, { publicationCommit: commit });
         if (!saved.affected) throw new Error('Publication lease was lost before branch creation');
       }
+      if (!(await this.runs.findOneBy({ id: job.testRunId }))?.repairAgentEnabled) throw new Error('Repair agent was turned off before publication');
       const ref = await this.github.request<{ object: { sha: string } }>(token, repository, `/git/ref/heads/${branch}`, 'GET', undefined, true);
       if (ref && ref.object.sha !== commit) throw new Error('The repair branch was changed externally; it will not be overwritten');
       if (!ref) await request('/git/refs', 'POST', { ref: `refs/heads/${branch}`, sha: commit });
