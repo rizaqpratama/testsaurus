@@ -70,6 +70,11 @@ export const JOB_PLAN_REQUIRED_JOB_ENV_KEYS = [
   'NV_QA_TEST_DATA',
 ] as const;
 
+/** Plan-level env keys that may be left empty (omitted from saved YAML when blank). */
+export const JOB_PLAN_OPTIONAL_PLAN_ENV_KEYS = [
+  'NV_QA_MOBILE_APP_URL',
+] as const;
+
 /** Per-job mobile farm lease settings. Optional at save; omit when empty. */
 export const JOB_PLAN_MOBILE_FARM_JOB_ENV_KEYS = [
   'NV_QA_MOBILE_FARM_APP_REF',
@@ -235,6 +240,16 @@ export function finalizeJobEnvForSave(
   const normalized = applyAutomationModeToJobEnv(env, mode);
   if (mode !== 'mobile') return normalized;
   const optional = new Set<string>(JOB_PLAN_MOBILE_FARM_JOB_ENV_KEYS);
+  return normalized.filter((entry) => !optional.has(entry.key) || entry.value.trim());
+}
+
+export function finalizePlanEnvForSave(
+  env: JobPlanEnvEntry[],
+  mode: JobPlanAutomationMode,
+  projectId: string,
+): JobPlanEnvEntry[] {
+  const optional = new Set<string>(JOB_PLAN_OPTIONAL_PLAN_ENV_KEYS);
+  const normalized = applyAutomationModeToPlanEnv(env, mode, { projectId });
   return normalized.filter((entry) => !optional.has(entry.key) || entry.value.trim());
 }
 
@@ -935,7 +950,7 @@ export function finalizeExecutionLayoutForSave(
   const normalized = normalizeExecutionLayout(layout);
   const phases = normalized.phases ?? [];
   const phaseNameById = new Map(phases.map((phase) => [phase.id, phase.name]));
-  const planEnv = applyAutomationModeToPlanEnv(layout.planEnv, mode, { projectId });
+  const planEnv = finalizePlanEnvForSave(layout.planEnv, mode, projectId);
   const hasMarker = planEnv.some((entry) => entry.key === JOB_PLAN_TESTSAURUS_PLAN_KEY);
   const nextPlanEnv = hasMarker
     ? planEnv
