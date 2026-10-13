@@ -964,7 +964,7 @@ export type AutomationRepairPublicationStatus = 'off' | 'pending' | 'publishing'
 
 export interface AutomationRepairSettings {
   projectId: number;
-  repository: string;
+  repositories: string[];
   enabled: boolean;
   baseBranch: string;
   sourceMode: AutomationRepairSourceMode;

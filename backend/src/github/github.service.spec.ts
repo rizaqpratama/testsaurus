@@ -290,6 +290,12 @@ describe('GithubService', () => {
       projectRepo.findOne.mockResolvedValue({ id: 1, githubRepoOwner: 'ninja-van' });
     });
 
+    it('resolves the execution repository owner even when the project owner has changed', async () => {
+      const mockFetch = mockFetchSequence({ ok: true, status: 200, json: async () => ({ head_sha: 'a'.repeat(40), head_repository: { full_name: 'old-owner/qa-orders' } }) });
+      await expect(service.getWorkflowRunHeadSha(1, 'qa-orders', '123', 7, 'old-owner')).resolves.toBe('a'.repeat(40));
+      expect(mockFetch).toHaveBeenCalledWith('https://api.github.com/repos/old-owner/qa-orders/actions/runs/123', expect.any(Object));
+    });
+
     it('returns the immutable head SHA from the recorded Actions run', async () => {
       const headSha = 'a'.repeat(40);
       const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue({

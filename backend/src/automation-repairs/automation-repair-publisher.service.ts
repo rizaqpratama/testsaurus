@@ -7,7 +7,8 @@ import { applyPatch, parsePatch } from 'diff';
 import { AutomationRepairJob } from './automation-repair-job.entity';
 import { AutomationRepairJobEvent } from './automation-repair-job-event.entity';
 import { AutomationRepairSettingsService, validRepairBranch } from './automation-repair-settings.service';
-import { AutomationRepairGithubClient, REPAIR_REPOSITORY } from './automation-repair-github.client';
+import { AutomationRepairGithubClient } from './automation-repair-github.client';
+import { validRepairRepository } from './automation-repair-repository';
 import { ConfigService } from '@nestjs/config';
 
 export function parseRepairPatch(patch: string) {
@@ -92,7 +93,8 @@ export class AutomationRepairPublisherService {
       const settings = await this.settings.get(job.projectId);
       token = await this.settings.publisherToken(job.projectId);
       if (!settings.enabled || !token) throw new Error('Project repairs are disabled or the publishing credential has been removed');
-      if (`${job.repositoryOwner}/${job.repositoryName}` !== REPAIR_REPOSITORY || !/^[a-f\d]{40,64}$/i.test(job.sourceCommit ?? '')) {
+      const repository = `${job.repositoryOwner}/${job.repositoryName}`;
+      if (!validRepairRepository(repository) || !/^[a-f\d]{40,64}$/i.test(job.sourceCommit ?? '')) {
         throw new Error('The repair repository or pinned commit is invalid');
       }
       const base = job.sourceBranch ?? settings.baseBranch;
@@ -100,7 +102,7 @@ export class AutomationRepairPublisherService {
       const changes = parseRepairPatch(job.patchDiff ?? '');
       if (job.patchDiff!.includes(token)) throw new Error('The patch contains the publishing credential and cannot be published');
       const request = async <T>(path: string, method = 'GET', body?: unknown): Promise<T> => {
-        const result = await this.github.request<T>(token!, path, method, body);
+        const result = await this.github.request<T>(token!, repository, path, method, body);
         if (!result) throw new Error('GitHub returned an empty response');
         return result;
       };
@@ -137,7 +139,7 @@ export class AutomationRepairPublisherService {
         const saved = await this.jobs.update({ id: job.id, publicationLeaseToken: job.publicationLeaseToken! }, { publicationCommit: commit });
         if (!saved.affected) throw new Error('Publication lease was lost before branch creation');
       }
-      const ref = await this.github.request<{ object: { sha: string } }>(token, `/git/ref/heads/${branch}`, 'GET', undefined, true);
+      const ref = await this.github.request<{ object: { sha: string } }>(token, repository, `/git/ref/heads/${branch}`, 'GET', undefined, true);
       if (ref && ref.object.sha !== commit) throw new Error('The repair branch was changed externally; it will not be overwritten');
       if (!ref) await request('/git/refs', 'POST', { ref: `refs/heads/${branch}`, sha: commit });
       const prs = await request<Array<{ html_url: string }>>(`/pulls?state=all&head=${encodeURIComponent(`${job.repositoryOwner}:${branch}`)}&base=${encodeURIComponent(base)}`);
@@ -145,7 +147,10 @@ export class AutomationRepairPublisherService {
         title: `Testsaurus repair #${job.id}: ${safeText(job.failures[0]?.title ?? 'automation failure').slice(0, 160)}`,
         head: branch, base, draft: true, body: this.prBody(job),
       });
-      if (!/^https:\/\/github\.com\/ninja-van\/qa-cs---py\/pull\/\d+$/.test(pr.html_url)) throw new Error('GitHub returned an unexpected PR URL');
+      const prUrl = new URL(pr.html_url);
+      if (prUrl.origin !== 'https://github.com' || prUrl.username || prUrl.password || prUrl.search || prUrl.hash
+        || !prUrl.pathname.toLowerCase().startsWith(`/${repository.toLowerCase()}/pull/`)
+        || !/^\d+$/.test(prUrl.pathname.slice(`/${repository}/pull/`.length))) throw new Error('GitHub returned an unexpected PR URL');
       const saved = await this.jobs.update({ id: job.id, publicationLeaseToken: job.publicationLeaseToken! }, {
         publicationStatus: 'published', pullRequestUrl: pr.html_url, publicationError: null,
         publicationLeaseToken: null, publicationLeaseExpiresAt: null,

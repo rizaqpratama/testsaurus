@@ -11,7 +11,7 @@ This worker does not reproduce or validate the QA case. Jobs with a patch are ma
 ## Provisioning on the VPS
 
 1. Configure `AUTOMATION_REPAIR_WORKER_TOKEN` in the Testsaurus backend environment and restart the backend. Generate a unique high-entropy value for this service; it is not a model API key.
-2. Create a fine-grained GitHub token for `ninja-van/qa-cs---py` with only **Contents: read-only** permission. The worker cannot reuse credentials saved on the host machine, and this repository requires authentication when cloned from Docker. Do not give the token write or workflow permissions.
+2. Create a fine-grained GitHub token covering the QA repositories configured in your workflows, with only **Contents: read-only** permission. The worker cannot reuse credentials saved on the host machine, and private repositories require authentication when cloned from Docker. Do not give the token write or workflow permissions.
 3. Copy `.env.repair-worker.example` to `.env.repair-worker` on the VPS. Set the Testsaurus API base URL, the same worker token, and the read-only GitHub token; review the pinned `CODEX_CLI_VERSION` before building.
 4. Build the worker image:
 
@@ -42,7 +42,7 @@ This worker does not reproduce or validate the QA case. Jobs with a patch are ma
 
    The worker polls the queue and remains idle when no eligible jobs exist. `restart: unless-stopped` brings it back after a host reboot. Preserve the named `repair_codex_auth` volume across container replacements: ordinary rebuilds/restarts do not require another sign-in. Sign in again when the session expires or is revoked, the volume is deleted, or the worker moves to a new host. Rotate expired GitHub tokens in `.env.repair-worker` and recreate the service with `up -d` to apply them.
 
-The worker only claims `ninja-van/qa-cs---py` jobs. Latest-branch jobs receive their SHA after checkout; execution-commit jobs require a complete SHA before queueing. It does not mount the Testsaurus repository, database credentials, MinIO credentials, Docker socket, application `.env`, or QA environment credentials. Its candidate process can access the Codex account cache needed to run Codex; use a trusted private repository and restrict access to the worker host.
+The worker accepts repositories derived from test-run workflows and execution snapshots. Optionally restrict its capability with a comma-separated `REPAIR_ALLOWED_REPOSITORIES=owner/repo,owner/other-repo` environment value. Leave it empty to accept any workflow-derived repository that its read token can access. Latest-branch jobs receive their SHA after checkout; execution-commit jobs require a complete SHA before queueing. It does not mount the Testsaurus repository, database credentials, MinIO credentials, Docker socket, application `.env`, or QA environment credentials. Its candidate process can access the Codex account cache needed to run Codex; use a trusted private repository and restrict access to the worker host.
 
 The image includes `bubblewrap` for Codex's Linux workspace sandbox. Compose uses a syscall allowlist that permits its unprivileged namespace setup; source and license attribution are in `repair-worker/THIRD_PARTY.md`. The trusted wrapper retains only the capabilities needed to prepare/clean up files and switch users. The Codex subprocess has no effective capabilities. Privileged mode, SYS_ADMIN, and unconfined seccomp are not enabled.
 
@@ -50,7 +50,7 @@ Some VPS hosts also restrict user namespaces through AppArmor or kernel settings
 
 ## Local setup
 
-Run the backend with `AUTOMATION_REPAIR_WORKER_TOKEN` set. Copy the example environment file, set `TESTSAURUS_REPAIR_API_URL=http://host.docker.internal:3001/api/v1`, set a fine-grained GitHub token limited to `ninja-van/qa-cs---py` with **Contents: read-only**, and review the pinned Codex CLI version. Sign in to Codex in its named volume before queuing a job. Credentials saved on the host are not passed into the isolated worker container.
+Run the backend with `AUTOMATION_REPAIR_WORKER_TOKEN` set. Copy the example environment file, set `TESTSAURUS_REPAIR_API_URL=http://host.docker.internal:3001/api/v1`, set a fine-grained GitHub token covering the configured QA repositories with **Contents: read-only**, and review the pinned Codex CLI version. Sign in to Codex in its named volume before queuing a job. Credentials saved on the host are not passed into the isolated worker container.
 
 Without a running worker, jobs remain queued. A missing Codex session or failed sandbox preflight prevents worker startup and is reported in its logs. A failed GitHub clone is reported on the claimed job. The current worker does not consume LLM provider API keys or use Testsaurus' model-card system.
 
@@ -59,11 +59,11 @@ Without a running worker, jobs remain queued. A missing Codex session or failed 
 Open **Project Settings → Repair agent** (`/projects/<id>/settings/repair-agent`). Project members with test-run write permission can configure:
 
 - Whether this project accepts repair jobs.
-- The base branch, initially `master`.
+- An optional base-branch override. Leave it blank to inherit each execution’s workflow branch. Previously saved explicit overrides are preserved.
 - **Latest base branch** (default): fetch current code and pin its actual SHA. Older failures can already be fixed; the agent should avoid unnecessary changes.
 - **Failed execution commit**: repair the original revision. The execution must record a full SHA or link to an accessible Actions run.
 - Whether new patch-ready jobs automatically queue a draft PR.
-- A separate fine-grained GitHub publishing token with **Contents: read/write** and **Pull requests: read/write**, restricted to `ninja-van/qa-cs---py`. Complete any required organization approval.
+- A separate GitHub publishing token (fine-grained tokens need **Contents: read/write** and **Pull requests: read/write**) covering the configured workflow repositories. A classic PAT with `repo` scope also supports publishing. Complete any required organization approval.
 
 The publishing token is encrypted with AES-256-GCM using the existing `INTEGRATION_TOKENS_MASTER_KEY` backend configuration. Preserve that key across VPS deployments and database restores. The API returns only whether a token is configured; leaving the password field empty preserves it, and the remove checkbox clears it. The token is never sent to the Docker worker or Codex. The worker's separate read-only token remains configured in its environment.
 
@@ -72,3 +72,11 @@ The page reports worker online status from queue polling and job heartbeats. Clo
 The backend checks the proposed text patch against the pinned Git tree and publishes only files under `src/` or `tests/`. It creates `testsaurus/repair-<job-id>` and a draft PR targeting the job's saved base branch. It never force-updates an existing branch. Publication failures retain the patch; use **Retry draft PR** in Repair Lab after fixing the credential or permissions. Retries reuse the saved commit, branch, and PR where present.
 
 Automatic publication applies when a new job completes. For an existing patch-ready job, use **Create draft PR** in Repair Lab after saving a publishing credential. Draft descriptions disclose that QA validation has not run. The publisher runs in the Testsaurus backend on a five-second interval; the Codex agent remains in its separate background Docker service.
+
+### Repository selection
+
+Repository configuration stays in **Plans and Workflows** and each test run's selected workflow. Repair settings show those repositories together with repositories recorded by earlier executions. There is no second repository field to keep in sync.
+
+A repair job snapshots the failed execution's owner/repository and branch. Later workflow edits never redirect that job to another repository. In latest-branch mode only, an execution without repository metadata can use the test run's configured workflow and the project's GitHub owner. Commit-based mode requires recorded repository provenance to avoid applying a historical SHA to a newly configured repository. The publisher always uses the repository and branch saved on the job.
+
+Publishing credentials remain encrypted per project. You can enter the same PAT value that you use in profile integrations, but there is no automatic fallback to a user's personal credential. The saved token must cover every repository you want to publish to; token validity is checked when saving and repository access is checked during publication. The worker's separate read token must likewise cover repositories it clones. A classic `repo` token includes write access and cannot replace a fine-grained read-only token with equivalent least privilege.

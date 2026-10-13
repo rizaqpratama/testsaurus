@@ -105,6 +105,7 @@ import { AutomationRepairJob } from '../automation-repairs/automation-repair-job
 import { AutomationRepairJobEvent } from '../automation-repairs/automation-repair-job-event.entity';
 import { CreateAutomationRepairJobs1791700000000 } from './migrations/1791700000000-CreateAutomationRepairJobs';
 import { AutomationRepairSettingsEntity, AutomationRepairWorker } from '../automation-repairs/automation-repair-settings.entity';
+import { UseWorkflowRepairRepositories1791810000000 } from './migrations/1791810000000-UseWorkflowRepairRepositories';
 import { ConfigureAutomationRepairs1791800000000 } from './migrations/1791800000000-ConfigureAutomationRepairs';
 
 export interface DatabaseConnectionConfig {
@@ -222,6 +223,7 @@ export const DATABASE_MIGRATIONS = [
   NormalizeTestRunStepStatuses1791600000000,
   CreateAutomationRepairJobs1791700000000,
   ConfigureAutomationRepairs1791800000000,
+  UseWorkflowRepairRepositories1791810000000,
 ];
 
 export function createDatabaseOptions(

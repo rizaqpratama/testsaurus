@@ -270,7 +270,7 @@ export default function AutomatedRepairLab({ run }: { run: TestRun }) {
         </div>
         <div className="flex flex-wrap items-center gap-2 text-xs text-[var(--muted-foreground)]">
           <GitBranch aria-hidden="true" className="size-3.5" />
-          <span className="font-mono">{execution?.branch ?? run.branch ?? 'branch not recorded'}</span>
+          <span className="font-mono">{execution?.githubRepoOwner && execution.githubRepoName ? `${execution.githubRepoOwner}/${execution.githubRepoName} · ` : ''}{settings?.baseBranch || execution?.branch || run.branch || 'branch not recorded'}</span>
           <span aria-hidden="true">·</span>
           <span className="font-mono">{hasExactCommit ? baseCommit?.slice(0, 12) : canResolveCommitFromRun ? 'resolve from GitHub run' : 'commit not recorded'}</span>
         </div>
@@ -282,7 +282,7 @@ export default function AutomatedRepairLab({ run }: { run: TestRun }) {
           Jobs use the revision selected in project settings. The worker proposes automation patches; QA scenarios are not run, so patches and draft PRs are marked unvalidated.
         </p>
       </div>
-      <p className="-mt-4 text-xs text-[var(--muted-foreground)]">The first worker is limited to <span className="font-mono">ninja-van/qa-cs---py</span> and accepts up to 20 failed cases per job. <Link href={`/projects/${run.projectId}/settings/repair-agent`} className="underline underline-offset-2">Configure repair agent</Link></p>
+      <p className="-mt-4 text-xs text-[var(--muted-foreground)]">Repairs use the repository from this execution’s workflow and accept up to 20 failed cases per job. <Link href={`/projects/${run.projectId}/settings/repair-agent`} className="underline underline-offset-2">Configure repair agent</Link></p>
 
       <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1.2fr)_minmax(320px,0.8fr)]">
         <section className="rounded-[var(--rounded-lg)] border border-[var(--hairline)] bg-[var(--surface-card)]">
@@ -326,7 +326,7 @@ export default function AutomatedRepairLab({ run }: { run: TestRun }) {
             <div className="min-w-0 flex-1">
               <div className="flex items-center gap-2 text-xs text-[var(--muted-foreground)]"><span className="flex size-6 items-center justify-center rounded-full bg-[var(--surface-300)]"><Sparkles aria-hidden="true" className="size-3.5 text-[var(--accent)]" /></span>Codex CLI · account login</div>
               {queueUnavailableReason && <p role="status" className="mt-2 text-xs text-[var(--chart-4)]">{queueUnavailableReason}</p>}
-              {!queueUnavailableReason && settings?.sourceMode === 'latest_branch' && <p className="mt-2 text-xs text-[var(--muted-foreground)]">The worker will fetch {settings.baseBranch} and record its SHA automatically.</p>}
+              {!queueUnavailableReason && settings?.sourceMode === 'latest_branch' && <p className="mt-2 text-xs text-[var(--muted-foreground)]">The worker will fetch {settings.baseBranch || execution?.branch || run.branch || 'the workflow branch'} and record its SHA automatically.</p>}
               {!queueUnavailableReason && settings?.sourceMode === 'execution_commit' && !hasExactCommit && canResolveCommitFromRun && <p role="status" className="mt-2 text-xs text-[var(--muted-foreground)]">Testsaurus will resolve the exact commit from this execution’s GitHub Actions run before queueing.</p>}
               {error && <p role="alert" className="mt-2 rounded-[var(--rounded-md)] border border-[var(--destructive)]/30 bg-[var(--destructive)]/10 p-2 text-xs text-[var(--destructive)]">{error}</p>}
             </div>

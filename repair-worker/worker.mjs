@@ -6,7 +6,9 @@ import { dirname, join, resolve, sep } from 'node:path';
 const API_URL = required('TESTSAURUS_REPAIR_API_URL').replace(/\/$/, '');
 const WORKER_TOKEN = required('AUTOMATION_REPAIR_WORKER_TOKEN');
 const GITHUB_READ_TOKEN = required('REPAIR_GITHUB_READ_TOKEN');
-const ALLOWED_REPOSITORY = process.env.REPAIR_ALLOWED_REPOSITORY || 'ninja-van/qa-cs---py';
+const ALLOWED_REPOSITORIES = (process.env.REPAIR_ALLOWED_REPOSITORIES || process.env.REPAIR_ALLOWED_REPOSITORY || '')
+  .split(',').map((repo) => repo.trim()).filter((repo) => repo && repo !== '*');
+if (ALLOWED_REPOSITORIES.some((repo) => !validRepository(repo))) throw new Error('Invalid repository in worker allowlist');
 const WORKER_ID = process.env.REPAIR_WORKER_ID || `repair-worker-${randomUUID()}`;
 const WORK_ROOT = process.env.REPAIR_WORK_ROOT || '/work';
 const MAX_PATCH_BYTES = 280_000;
@@ -33,13 +35,13 @@ if (process.argv.includes('--check-runtime')) {
   console.log('Runtime checks passed: Git, Codex login, sandbox workspace writes, outside-write denial, and credential isolation.');
   process.exit(0);
 }
-console.log(`Repair worker ${WORKER_ID} ready for ${ALLOWED_REPOSITORY}; Codex account auth is read from its dedicated volume.`);
+console.log(`Repair worker ${WORKER_ID} ready for ${ALLOWED_REPOSITORIES.join(', ') || 'workflow repositories'}; Codex account auth is read from its dedicated volume.`);
 
 while (!stopping) {
   try {
     const job = await api('/automation-repairs/worker/claim', {
       workerId: WORKER_ID,
-      allowedRepository: ALLOWED_REPOSITORY,
+      allowedRepositories: ALLOWED_REPOSITORIES,
     });
     if (!job?.id) {
       await delay(5000);
@@ -112,7 +114,7 @@ async function processJob(job) {
   }, 20_000);
 
   try {
-    if (job.repository !== ALLOWED_REPOSITORY) throw new Error(`Repository ${job.repository} is outside the worker allowlist`);
+    if (!validRepository(job.repository) || (ALLOWED_REPOSITORIES.length && !ALLOWED_REPOSITORIES.some((allowed) => allowed.toLowerCase() === job.repository.toLowerCase()))) throw new Error('The job repository is invalid or outside the worker allowlist');
     if (job.sourceMode !== 'latest_branch' && !/^[a-f\d]{40,64}$/i.test(job.sourceCommit || '')) throw new Error('The execution has no exact commit SHA for execution-commit mode');
 
     await updatePhase(job, 'preparing', 'Checking out the selected repair baseline', lease);
@@ -483,3 +485,9 @@ function redact(value) {
 }
 
 function delay(ms) { return new Promise((resolvePromise) => setTimeout(resolvePromise, ms)); }
+
+function validRepository(repository) {
+  const parts = repository.split('/');
+  return parts.length === 2 && /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?$/.test(parts[0])
+    && /^[A-Za-z0-9_.-]{1,100}$/.test(parts[1]) && !['.', '..'].includes(parts[1]) && !parts[1].endsWith('.git');
+}

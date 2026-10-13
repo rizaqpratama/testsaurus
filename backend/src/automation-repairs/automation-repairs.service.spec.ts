@@ -4,17 +4,20 @@ import { AutomationRepairsService } from './automation-repairs.service';
 describe('AutomationRepairsService', () => {
   let service: AutomationRepairsService;
   let githubService: { getWorkflowRunHeadSha: ReturnType<typeof vi.fn> };
-  let settings: { get: ReturnType<typeof vi.fn> };
+  let settings: { get: ReturnType<typeof vi.fn>; recordWorker: ReturnType<typeof vi.fn> };
+  let claimQuery: { andWhere: ReturnType<typeof vi.fn> };
+  let run: Record<string, unknown>;
+  let execution: Record<string, unknown>;
   let capturedValues: Record<string, unknown> | null;
 
   beforeEach(() => {
     const headSha = 'b'.repeat(40);
     githubService = { getWorkflowRunHeadSha: vi.fn().mockResolvedValue(headSha) };
     capturedValues = null;
-    settings = { get: vi.fn().mockResolvedValue({ enabled: true, baseBranch: 'master', sourceMode: 'execution_commit' }) };
+    settings = { get: vi.fn().mockResolvedValue({ enabled: true, baseBranch: 'master', sourceMode: 'execution_commit' }), recordWorker: vi.fn() };
 
-    const run = { id: 116, projectId: 1, executionMode: 'automated' };
-    const execution = {
+    run = { id: 116, projectId: 1, executionMode: 'automated' };
+    execution = {
       id: 155,
       testRunId: 116,
       githubRepoOwner: 'ninja-van',
@@ -61,8 +64,10 @@ describe('AutomationRepairsService', () => {
       find: vi.fn().mockResolvedValue([]),
     };
 
+    claimQuery = { setLock: vi.fn().mockReturnThis(), setOnLocked: vi.fn().mockReturnThis(), where: vi.fn().mockReturnThis(),
+      andWhere: vi.fn().mockReturnThis(), orderBy: vi.fn().mockReturnThis(), getOne: vi.fn().mockResolvedValue(null) } as typeof claimQuery;
     service = new AutomationRepairsService(
-      {} as never,
+      { transaction: vi.fn(async (callback) => callback({ getRepository: () => ({ createQueryBuilder: () => claimQuery }) })) } as never,
       githubService as never,
       runs as never,
       executions as never,
@@ -76,7 +81,7 @@ describe('AutomationRepairsService', () => {
   it('resolves a missing execution SHA from its linked Actions run and stores it on the job', async () => {
     await service.createForExecution(116, 7, { executionId: 155, itemIds: [901] });
 
-    expect(githubService.getWorkflowRunHeadSha).toHaveBeenCalledWith(1, 'qa-cs---py', '37268418449', 7);
+    expect(githubService.getWorkflowRunHeadSha).toHaveBeenCalledWith(1, 'qa-cs---py', '37268418449', 7, 'ninja-van');
     expect(capturedValues?.sourceCommit).toBe('b'.repeat(40));
   });
   it('queues the latest branch without a failed execution SHA or GitHub lookup', async () => {
@@ -86,6 +91,48 @@ describe('AutomationRepairsService', () => {
     expect(githubService.getWorkflowRunHeadSha).not.toHaveBeenCalled();
   });
 
+  it('inherits a second repository and its main branch from the execution workflow', async () => {
+    execution.githubRepoOwner = 'other-team'; execution.githubRepoName = 'qa-billing'; execution.branch = 'main';
+    settings.get.mockResolvedValue({ enabled: true, baseBranch: '', sourceMode: 'latest_branch' });
+    await service.createForExecution(116, 7, { executionId: 155, itemIds: [901] });
+    expect(capturedValues).toMatchObject({ repositoryOwner: 'other-team', repositoryName: 'qa-billing', sourceBranch: 'main' });
+  });
+  it('uses configured workflow context for a latest-branch execution with missing repository metadata', async () => {
+    execution.githubRepoOwner = null; execution.githubRepoName = null; execution.branch = null;
+    run.project = { githubRepoOwner: 'qa-team' };
+    run.automationConfig = { branch: 'develop', workflow: { githubRepoName: 'qa-orders', workflowFile: 'orders.yml' } };
+    settings.get.mockResolvedValue({ enabled: true, baseBranch: '', sourceMode: 'latest_branch' });
+    await service.createForExecution(116, 7, { executionId: 155, itemIds: [901] });
+    expect(capturedValues).toMatchObject({ repositoryOwner: 'qa-team', repositoryName: 'qa-orders', sourceBranch: 'develop' });
+  });
+  it('preserves execution repository context after a workflow changes', async () => {
+    run.project = { githubRepoOwner: 'new-team' };
+    run.automationConfig = { branch: 'main', workflow: { githubRepoName: 'qa-new' } };
+    settings.get.mockResolvedValue({ enabled: true, baseBranch: '', sourceMode: 'latest_branch' });
+    await service.createForExecution(116, 7, { executionId: 155, itemIds: [901] });
+    expect(capturedValues).toMatchObject({ repositoryOwner: 'ninja-van', repositoryName: 'qa-cs---py', sourceBranch: 'master' });
+  });
+  it('does not guess the repository for a historical commit', async () => {
+    execution.githubRepoOwner = null; execution.githubRepoName = null;
+    await expect(service.createForExecution(116, 7, { executionId: 155, itemIds: [901] })).rejects.toThrow(/repository recorded/);
+  });
+  it('lets a general worker poll all workflow repositories', async () => {
+    expect(await service.claim({ workerId: 'general-worker', allowedRepositories: [] })).toBeNull();
+    expect(settings.recordWorker).toHaveBeenCalledWith('general-worker', null);
+    expect(claimQuery.andWhere).toHaveBeenCalledWith('1=1', { repositories: undefined });
+  });
+  it('filters claims to an explicitly advertised repository list', async () => {
+    await service.claim({ workerId: 'restricted-worker', allowedRepositories: ['QA-Team/qa-orders', 'other-team/qa-billing'] });
+    expect(claimQuery.andWhere).toHaveBeenCalledWith(expect.stringContaining('IN (:...repositories)'), { repositories: ['qa-team/qa-orders', 'other-team/qa-billing'] });
+  });
+  it('preserves the capability of a legacy single-repository worker', async () => {
+    await service.claim({ workerId: 'legacy-worker', allowedRepository: 'ninja-van/qa-cs---py' });
+    expect(settings.recordWorker).toHaveBeenCalledWith('legacy-worker', ['ninja-van/qa-cs---py']);
+  });
+  it('rejects malformed worker repository capabilities before querying jobs', async () => {
+    await expect(service.claim({ workerId: 'worker', allowedRepositories: ['https://example.com/repo'] })).rejects.toThrow(/Invalid worker/);
+    expect(settings.recordWorker).not.toHaveBeenCalled();
+  });
   it('does not queue jobs for a disabled project', async () => {
     settings.get.mockResolvedValue({ enabled: false });
     await expect(service.createForExecution(116, 7, { executionId: 155, itemIds: [901] })).rejects.toThrow(/disabled/);

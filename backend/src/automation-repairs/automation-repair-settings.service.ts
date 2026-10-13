@@ -2,11 +2,14 @@ import { BadRequestException, Injectable, NotFoundException } from '@nestjs/comm
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import type { AutomationRepairSettings } from '@testsaurus/shared';
+import { TestSuiteWorkflow } from '../test-suites/test-suite-workflow.entity';
+import { TestRunExecution } from '../test-runs/test-run-execution.entity';
+import { validRepairRepository } from './automation-repair-repository';
 import { Project } from '../projects/project.entity';
 import { IntegrationCredentialsCryptoService } from '../common/crypto/integration-credentials-crypto.service';
 import { AutomationRepairSettingsEntity, AutomationRepairWorker } from './automation-repair-settings.entity';
 import { UpdateAutomationRepairSettingsDto } from './dto/update-automation-repair-settings.dto';
-import { AutomationRepairGithubClient, REPAIR_REPOSITORY } from './automation-repair-github.client';
+import { AutomationRepairGithubClient } from './automation-repair-github.client';
 
 export function validRepairBranch(branch: string): boolean {
   return /^[A-Za-z0-9][A-Za-z0-9._/-]{0,254}$/.test(branch)
@@ -23,16 +26,32 @@ export class AutomationRepairSettingsService {
     @InjectRepository(Project) private readonly projects: Repository<Project>,
     private readonly crypto: IntegrationCredentialsCryptoService,
     private readonly github: AutomationRepairGithubClient,
+    @InjectRepository(TestSuiteWorkflow) private readonly workflows: Repository<TestSuiteWorkflow>,
+    @InjectRepository(TestRunExecution) private readonly executions: Repository<TestRunExecution>,
   ) {}
 
   async get(projectId: number): Promise<AutomationRepairSettings> {
-    if (!await this.projects.existsBy({ id: projectId })) throw new NotFoundException('Project not found');
-    const config = await this.getStored(projectId);
-    const worker = await this.workers.findOne({ where: { repository: REPAIR_REPOSITORY }, order: { lastSeenAt: 'DESC' } });
+    const project = await this.projects.findOneBy({ id: projectId });
+    if (!project) throw new NotFoundException('Project not found');
+    const [config, workflows, executionRepos, workers] = await Promise.all([
+      this.getStored(projectId),
+      this.workflows.find({ where: { suite: { projectId } } }),
+      this.executions.createQueryBuilder('execution').innerJoin('execution.testRun', 'run')
+        .select('execution.githubRepoOwner', 'owner').addSelect('execution.githubRepoName', 'name')
+        .where('run.projectId = :projectId', { projectId }).distinct(true).getRawMany<{ owner: string; name: string }>(),
+      this.workers.find({ order: { lastSeenAt: 'DESC' } }),
+    ]);
+    const repositories = [...new Set([
+      ...workflows.filter((workflow) => project.githubRepoOwner && workflow.githubRepoName).map((workflow) => `${project.githubRepoOwner}/${workflow.githubRepoName}`),
+      ...executionRepos.filter((repo) => repo.owner && repo.name).map((repo) => `${repo.owner}/${repo.name}`),
+    ].filter(validRepairRepository))].sort();
+    const worker = workers.find((candidate) => candidate.allowedRepositories === null
+      || repositories.length === 0 || candidate.allowedRepositories?.some((allowed) => repositories.some((repo) => repo.toLowerCase() === allowed.toLowerCase())));
+
     return {
-      projectId, repository: REPAIR_REPOSITORY,
+      projectId, repositories,
       enabled: config?.enabled ?? true,
-      baseBranch: config?.baseBranch ?? 'master',
+      baseBranch: config?.baseBranch ?? '',
       sourceMode: config?.sourceMode ?? 'latest_branch',
       autoPublishDraft: config?.autoPublishDraft ?? false,
       publisherTokenConfigured: Boolean(config?.publisherToken),
@@ -44,7 +63,7 @@ export class AutomationRepairSettingsService {
 
   async update(projectId: number, dto: UpdateAutomationRepairSettingsDto): Promise<AutomationRepairSettings> {
     await this.get(projectId);
-    if (!validRepairBranch(dto.baseBranch)) throw new BadRequestException('Enter a valid Git branch name');
+    if (dto.baseBranch && !validRepairBranch(dto.baseBranch)) throw new BadRequestException('Enter a valid Git branch name');
     if (dto.clearPublisherToken && dto.publisherToken) throw new BadRequestException('Cannot replace and remove the publishing credential together');
     const config = await this.getStored(projectId) ?? this.settings.create({ projectId, publisherToken: null });
     if (dto.publisherToken !== undefined) {
@@ -52,9 +71,9 @@ export class AutomationRepairSettingsService {
       const token = dto.publisherToken.trim();
       if (!token || /\s/.test(token)) throw new BadRequestException('Enter a valid GitHub token');
       try {
-        await this.github.request(token, '');
+        await this.github.verifyToken(token);
       } catch {
-        throw new BadRequestException('GitHub repository access could not be verified. Check the token and organization approval.');
+        throw new BadRequestException('GitHub token could not be verified. Check the token and its expiry. Repository access is checked when publishing.');
       }
       config.publisherToken = this.crypto.encrypt('github_repair', token);
     }
@@ -73,8 +92,13 @@ export class AutomationRepairSettingsService {
     return config?.publisherToken ? this.crypto.decrypt('github_repair', config.publisherToken) : null;
   }
 
-  async recordWorker(workerId: string): Promise<void> {
-    await this.workers.upsert({ workerId, repository: REPAIR_REPOSITORY, lastSeenAt: new Date() }, ['workerId']);
+  async recordWorker(workerId: string, allowedRepositories?: string[] | null): Promise<void> {
+    if (allowedRepositories === undefined) {
+      await this.workers.update({ workerId }, { lastSeenAt: new Date() });
+      return;
+    }
+    const capability = { allowedRepositories, repository: allowedRepositories?.length === 1 ? allowedRepositories[0] : '*' };
+    await this.workers.upsert({ workerId, lastSeenAt: new Date(), ...capability }, ['workerId']);
   }
 
   private getStored(projectId: number) {

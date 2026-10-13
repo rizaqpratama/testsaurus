@@ -1,4 +1,4 @@
-import { IsIn, IsOptional, IsString, Matches, MaxLength } from 'class-validator';
+import { ArrayMaxSize, IsArray, IsIn, IsOptional, IsString, Matches, MaxLength } from 'class-validator';
 import type { AutomationRepairPhase, AutomationRepairJobStatus } from '../automation-repair-job.entity';
 
 export class ClaimAutomationRepairJobDto {
@@ -6,10 +6,14 @@ export class ClaimAutomationRepairJobDto {
   @MaxLength(255)
   workerId: string;
 
-  @IsString()
-  @MaxLength(1000)
-  @IsIn(['ninja-van/qa-cs---py'])
-  allowedRepository: string;
+  // Compatibility for workers deployed before multi-repository support.
+  @IsOptional() @IsString() @MaxLength(150)
+  allowedRepository?: string;
+
+  @IsOptional() @IsArray() @ArrayMaxSize(100)
+  @IsString({ each: true }) @MaxLength(150, { each: true })
+  allowedRepositories?: string[];
+
 }
 
 export class HeartbeatAutomationRepairJobDto {

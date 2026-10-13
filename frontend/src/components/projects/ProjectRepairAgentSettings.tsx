@@ -1,5 +1,6 @@
 'use client';
 
+import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { automationRepairsApi, type AutomationRepairSettings, type AutomationRepairSourceMode } from '@/lib/api/automation-repairs';
 import Button from '@/components/ui/Button';
@@ -75,8 +76,8 @@ export default function ProjectRepairAgentSettings({ projectId }: { projectId: n
             <input id="repairs-enabled" type="checkbox" checked={settings.enabled} onChange={(e) => change('enabled', e.target.checked)} className="size-4 accent-[var(--primary)]" />
             <FieldContent><FieldLabel htmlFor="repairs-enabled">Allow repair jobs</FieldLabel><FieldDescription>When disabled, new repairs cannot be queued and the worker will not claim this project’s queued jobs.</FieldDescription></FieldContent>
           </Field>
-          <Field><FieldLabel htmlFor="repair-repository">Repository</FieldLabel><Input id="repair-repository" value={settings.repository} readOnly /><FieldDescription>This first worker supports ninja-van/qa-cs---py.</FieldDescription></Field>
-          <Field><FieldLabel htmlFor="repair-base-branch">Base branch</FieldLabel><Input id="repair-base-branch" value={settings.baseBranch} onChange={(e) => change('baseBranch', e.target.value)} required maxLength={255} /><FieldDescription>New repair branches and draft PRs target this branch.</FieldDescription></Field>
+          <Field><FieldLabel>Repositories</FieldLabel><FieldDescription>Each repair uses the repository recorded by the failed execution’s workflow. If the execution has no repository recorded, latest-branch repair uses the test run’s configured workflow.</FieldDescription><div className="flex flex-wrap gap-2">{settings.repositories?.length ? settings.repositories.map((repository) => <Badge key={repository} variant="outline">{repository}</Badge>) : <p className="text-sm text-[var(--muted-foreground)]">No workflow repositories configured yet.</p>}</div><FieldDescription>Configure repositories in <Link href={`/projects/${projectId}/settings/plans-workflows`} className="underline underline-offset-2">Plans and Workflows</Link> and choose the workflow in the test run settings.</FieldDescription></Field>
+          <Field><FieldLabel htmlFor="repair-base-branch">Base branch</FieldLabel><Input id="repair-base-branch" value={settings.baseBranch} onChange={(e) => change('baseBranch', e.target.value)} placeholder="Use the test run’s workflow branch" maxLength={255} /><FieldDescription>Optional override for new jobs. Leave blank to use each execution’s workflow branch. Existing jobs keep their recorded branch.</FieldDescription></Field>
           <Field>
             <FieldLabel htmlFor="repair-source-mode">Revision to repair</FieldLabel>
             <Select value={settings.sourceMode} onValueChange={(value) => change('sourceMode', value as AutomationRepairSourceMode)}>
@@ -96,8 +97,8 @@ export default function ProjectRepairAgentSettings({ projectId }: { projectId: n
           </Field>
           <Field>
             <FieldLabel htmlFor="repair-publisher-token">GitHub publishing token</FieldLabel>
-            <Input id="repair-publisher-token" type="password" autoComplete="new-password" value={token} disabled={!settings.encryptionReady || clearToken} onChange={(e) => { setToken(e.target.value); setSaved(false); }} placeholder={settings.publisherTokenConfigured ? 'Leave blank to keep the saved credential' : 'Fine-grained GitHub token'} />
-            <FieldDescription>{settings.publisherTokenConfigured ? 'A credential is saved. It is encrypted and never returned to this page.' : 'No publishing credential is saved.'} Limit it to this repository with Contents and Pull requests read/write. It stays in the backend and is not sent to Codex.</FieldDescription>
+            <Input id="repair-publisher-token" type="password" autoComplete="new-password" value={token} disabled={!settings.encryptionReady || clearToken} onChange={(e) => { setToken(e.target.value); setSaved(false); }} placeholder={settings.publisherTokenConfigured ? 'Leave blank to keep the saved credential' : 'GitHub personal access token'} />
+            <FieldDescription>{settings.publisherTokenConfigured ? 'A credential is saved. It is encrypted and never returned to this page.' : 'No publishing credential is saved.'} Use a token covering the workflow repositories: fine-grained Contents and Pull requests read/write, or classic repo scope. It stays in the backend and is not sent to Codex.</FieldDescription>
           </Field>
           {settings.publisherTokenConfigured && <Field orientation="horizontal"><input id="repair-clear-token" type="checkbox" checked={clearToken} onChange={(e) => { setClearToken(e.target.checked); setToken(''); setSaved(false); if (e.target.checked) change('autoPublishDraft', false); }} className="size-4 accent-[var(--primary)]" /><FieldLabel htmlFor="repair-clear-token">Remove the saved publishing credential when saving</FieldLabel></Field>}
         </FieldGroup>

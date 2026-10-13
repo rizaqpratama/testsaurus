@@ -20,10 +20,10 @@ import { AutomationRepairJobEvent } from './automation-repair-job-event.entity';
 import { CreateAutomationRepairJobDto } from './dto/create-automation-repair-job.dto';
 import { ClaimAutomationRepairJobDto, CompleteAutomationRepairJobDto, HeartbeatAutomationRepairJobDto } from './dto/automation-repair-worker.dto';
 import { GithubService } from '../github/github.service';
-import { AutomationRepairSettingsService } from './automation-repair-settings.service';
+import { validRepairRepository } from './automation-repair-repository';
+import { validRepairBranch, AutomationRepairSettingsService } from './automation-repair-settings.service';
 
 const LEASE_MS = 90_000;
-const TARGET_REPOSITORY = 'ninja-van/qa-cs---py';
 const MAX_FAILURE_TEXT = 12_000;
 
 @Injectable()
@@ -53,28 +53,36 @@ export class AutomationRepairsService {
     userId: number,
     dto: CreateAutomationRepairJobDto,
   ) {
-    const run = await this.runs.findOne({ where: { id: runId } });
+    const run = await this.runs.findOne({ where: { id: runId }, relations: ['project', 'automationConfig', 'automationConfig.workflow', 'testSuiteWorkflow'] });
     if (!run) throw new NotFoundException('Test run not found');
     if (run.executionMode !== 'automated') throw new BadRequestException('Repair jobs require an automated test run');
 
     const execution = await this.executions.findOne({ where: { id: dto.executionId, testRunId: runId } });
     if (!execution) throw new NotFoundException('Execution not found in this test run');
-    if (!execution.githubRepoOwner || !execution.githubRepoName) {
-      throw new BadRequestException('This execution has no GitHub repository recorded');
-    }
-    if (`${execution.githubRepoOwner}/${execution.githubRepoName}` !== TARGET_REPOSITORY) {
-      throw new BadRequestException(`The first repair worker is limited to ${TARGET_REPOSITORY}`);
-    }
     const config = await this.settings.get(run.projectId);
     if (!config.enabled) throw new BadRequestException('Repair jobs are disabled in project settings');
+    const workflow = run.automationConfig?.workflow ?? run.testSuiteWorkflow;
+    // Preserve execution provenance when the run's workflow has since changed.
+    const recordedRepository = Boolean(execution.githubRepoOwner && execution.githubRepoName);
+    if (!recordedRepository && config.sourceMode === 'execution_commit') {
+      throw new BadRequestException('Commit-based repair requires the repository recorded on the execution. Use latest-branch repair for workflow-derived context.');
+    }
+    const repositoryOwner = recordedRepository ? execution.githubRepoOwner! : run.project?.githubRepoOwner;
+    const repositoryName = recordedRepository ? execution.githubRepoName! : workflow?.githubRepoName;
+    if (!repositoryOwner || !repositoryName || !validRepairRepository(`${repositoryOwner}/${repositoryName}`)) {
+      throw new BadRequestException('This execution has no valid GitHub repository. Configure a workflow on the test run.');
+    }
+    const sourceBranch = config.baseBranch || execution.branch || run.automationConfig?.branch || run.branch || workflow?.defaultBranch;
+    if (!sourceBranch || !validRepairBranch(sourceBranch)) throw new BadRequestException('The execution has no valid workflow branch. Set a repair base branch in project settings.');
     const executionCommit = execution.commit && /^[a-f\d]{40,64}$/i.test(execution.commit) ? execution.commit : null;
     const sourceCommit = config.sourceMode === 'latest_branch' ? null : executionCommit
       ?? (execution.githubRunId
         ? await this.githubService.getWorkflowRunHeadSha(
           run.projectId,
-          execution.githubRepoName,
+          repositoryName,
           execution.githubRunId,
           userId,
+          repositoryOwner,
         )
         : null);
     if (config.sourceMode === 'execution_commit' && !sourceCommit) {
@@ -116,7 +124,7 @@ export class AutomationRepairsService {
     }));
 
     const dedupeKey = createHash('sha256')
-      .update(`${run.projectId}:${runId}:${execution.id}:${itemIds.join(',')}:${config.sourceMode}:${config.baseBranch}:${sourceCommit ?? 'latest'}`)
+      .update(`${run.projectId}:${runId}:${execution.id}:${itemIds.join(',')}:${repositoryOwner}/${repositoryName}:${config.sourceMode}:${sourceBranch}:${sourceCommit ?? 'latest'}`)
       .digest('hex');
     const insert = await this.jobs.createQueryBuilder()
       .insert()
@@ -126,13 +134,13 @@ export class AutomationRepairsService {
         executionId: execution.id,
         createdByUserId: userId,
         dedupeKey,
-        repositoryOwner: execution.githubRepoOwner,
-        repositoryName: execution.githubRepoName,
+        repositoryOwner,
+        repositoryName,
         sourceCommit,
         sourceMode: config.sourceMode,
         executionCommit: executionCommit ?? (config.sourceMode === 'execution_commit' ? sourceCommit : null),
-        sourceBranch: config.baseBranch,
-        workflowFile: execution.githubWorkflowFile,
+        sourceBranch,
+        workflowFile: execution.githubWorkflowFile ?? workflow?.workflowFile,
         jobPlanYaml: execution.jobPlanYaml,
         failures,
         status: 'queued',
@@ -164,10 +172,10 @@ export class AutomationRepairsService {
   }
 
   async claim(dto: ClaimAutomationRepairJobDto) {
-    if (dto.allowedRepository !== TARGET_REPOSITORY) {
-      throw new BadRequestException('This worker is not registered for the requested repository');
-    }
-    await this.settings.recordWorker(dto.workerId);
+    if (dto.allowedRepository && dto.allowedRepositories !== undefined) throw new BadRequestException('Specify one repository capability format');
+    const allowedRepositories = dto.allowedRepository ? [dto.allowedRepository] : dto.allowedRepositories?.length ? dto.allowedRepositories : null;
+    if (allowedRepositories?.some((repo) => !validRepairRepository(repo))) throw new BadRequestException('Invalid worker repository capability');
+    await this.settings.recordWorker(dto.workerId, allowedRepositories);
     return this.dataSource.transaction(async (manager) => {
       const repository = manager.getRepository(AutomationRepairJob);
       const now = new Date();
@@ -178,10 +186,7 @@ export class AutomationRepairsService {
           '(job.status = :queued OR (job.status = :running AND job.leaseExpiresAt < :now))',
           { queued: 'queued', running: 'running', now },
         )
-        .andWhere('job.repositoryOwner = :owner AND job.repositoryName = :name', {
-          owner: 'ninja-van',
-          name: 'qa-cs---py',
-        })
+        .andWhere(allowedRepositories ? `LOWER(job."repositoryOwner" || '/' || job."repositoryName") IN (:...repositories)` : '1=1', { repositories: allowedRepositories?.map((repo) => repo.toLowerCase()) })
         .andWhere('NOT EXISTS (SELECT 1 FROM automation_repair_settings s WHERE s."projectId" = job."projectId" AND s.enabled = false)')
         .orderBy('job.createdAt', 'ASC')
         .getOne();

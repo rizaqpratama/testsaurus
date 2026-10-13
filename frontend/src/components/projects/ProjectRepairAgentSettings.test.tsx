@@ -3,7 +3,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import ProjectRepairAgentSettings from './ProjectRepairAgentSettings';
 const { getSettings, updateSettings } = vi.hoisted(() => ({ getSettings: vi.fn(), updateSettings: vi.fn() }));
 vi.mock('@/lib/api/automation-repairs', () => ({ automationRepairsApi: { settings: getSettings, updateSettings } }));
-const config = { projectId: 1, repository: 'ninja-van/qa-cs---py', enabled: true, baseBranch: 'master', sourceMode: 'latest_branch', autoPublishDraft: false,
+const config = { projectId: 1, repositories: ['ninja-van/qa-cs---py', 'other-team/qa-orders'], enabled: true, baseBranch: 'master', sourceMode: 'latest_branch', autoPublishDraft: false,
   publisherTokenConfigured: true, encryptionReady: true, workerOnline: true, workerLastSeenAt: null };
 describe('ProjectRepairAgentSettings', () => {
   beforeEach(() => { vi.clearAllMocks(); getSettings.mockResolvedValue({ data: config }); updateSettings.mockResolvedValue({ data: config }); });
@@ -16,6 +16,15 @@ describe('ProjectRepairAgentSettings', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Save repair settings' }));
     await waitFor(() => expect(updateSettings).toHaveBeenCalledWith(1, { enabled: true, baseBranch: 'develop', sourceMode: 'latest_branch', autoPublishDraft: false }));
   });
+  it('lists workflow repositories and saves a blank branch override', async () => {
+    render(<ProjectRepairAgentSettings projectId={1} />);
+    expect(await screen.findByText('other-team/qa-orders')).toBeTruthy();
+    expect(screen.queryByLabelText('Repository')).toBeNull();
+    fireEvent.change(screen.getByLabelText('Base branch'), { target: { value: '' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save repair settings' }));
+    await waitFor(() => expect(updateSettings).toHaveBeenCalledWith(1, expect.objectContaining({ baseBranch: '' })));
+  });
+
   it('sends a new publishing token on save and clears the input afterwards', async () => {
     render(<ProjectRepairAgentSettings projectId={1} />);
     const token = await screen.findByLabelText('GitHub publishing token');

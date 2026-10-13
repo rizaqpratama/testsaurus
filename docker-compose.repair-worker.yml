@@ -12,8 +12,8 @@ services:
     environment:
       TESTSAURUS_REPAIR_API_URL: ${TESTSAURUS_REPAIR_API_URL:?Set the public Testsaurus API base URL ending in /api/v1}
       AUTOMATION_REPAIR_WORKER_TOKEN: ${AUTOMATION_REPAIR_WORKER_TOKEN:?Set the worker token to the same value used by the backend}
-      REPAIR_GITHUB_READ_TOKEN: ${REPAIR_GITHUB_READ_TOKEN:?Set a read-only token for ninja-van/qa-cs---py}
-      REPAIR_ALLOWED_REPOSITORY: ninja-van/qa-cs---py
+      REPAIR_GITHUB_READ_TOKEN: ${REPAIR_GITHUB_READ_TOKEN:?Set a repository read token for the configured QA repositories}
+      REPAIR_ALLOWED_REPOSITORIES: ${REPAIR_ALLOWED_REPOSITORIES:-}
     volumes:
       - repair_codex_auth:/home/codex/.codex
       - repair_work:/work

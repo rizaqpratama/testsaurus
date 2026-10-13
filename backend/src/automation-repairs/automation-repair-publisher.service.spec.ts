@@ -28,7 +28,7 @@ describe('repair patch publication', () => {
       repositoryOwner: 'ninja-van', repositoryName: 'qa-cs---py', patchDiff: patch, failures: [{ refId: 'TC-1', title: 'Date formatting' }],
       publicationStatus: 'pending', publicationLeaseToken: 'lease', publicationCommit: null } as AutomationRepairJob;
     branchExists = false; prExists = false; failPrResponse = false; changedBranch = false; original = 'old\n';
-    request = vi.fn(async (_token, path, method, body) => {
+    request = vi.fn(async (_token, repository, path, method, body) => {
       if (path.startsWith('/git/commits/')) return { tree: { sha: 'old-tree' } };
       if (path.startsWith('/git/trees/')) return { truncated: false, tree: [{ path: 'tests/date.py', mode: '100644', type: 'blob', sha: 'old-blob' }] };
       if (path === '/git/blobs/old-blob') return { encoding: 'base64', size: original.length, content: Buffer.from(original).toString('base64') };
@@ -37,11 +37,11 @@ describe('repair patch publication', () => {
       if (path === '/git/commits') return { sha: 'new-commit' };
       if (path.startsWith('/git/ref/heads/')) return branchExists ? { object: { sha: changedBranch ? 'foreign-commit' : 'new-commit' } } : null;
       if (path === '/git/refs') { branchExists = true; return {}; }
-      if (path.startsWith('/pulls?')) return prExists ? [{ html_url: 'https://github.com/ninja-van/qa-cs---py/pull/12' }] : [];
+      if (path.startsWith('/pulls?')) return prExists ? [{ html_url: `https://github.com/${repository}/pull/12` }] : [];
       if (path === '/pulls' && method === 'POST') {
         prExists = true;
         if (failPrResponse) throw new Error('Response lost after PR creation');
-        return { html_url: 'https://github.com/ninja-van/qa-cs---py/pull/12' };
+        return { html_url: `https://github.com/${repository}/pull/12` };
       }
       throw new Error(`Unexpected request ${path}`);
     });
@@ -56,11 +56,20 @@ describe('repair patch publication', () => {
   });
   it('creates a draft PR from the pinned commit with validation clearly disclosed', async () => {
     await service.publishPending();
-    expect(request).toHaveBeenCalledWith('publisher-secret', '/git/blobs', 'POST', { content: 'new\n', encoding: 'utf-8' });
-    expect(request).toHaveBeenCalledWith('publisher-secret', '/git/commits', 'POST', expect.objectContaining({ parents: ['a'.repeat(40)] }));
-    expect(request).toHaveBeenCalledWith('publisher-secret', '/pulls', 'POST', expect.objectContaining({ draft: true, base: 'master', body: expect.stringContaining('unvalidated') }));
+    expect(request).toHaveBeenCalledWith('publisher-secret', 'ninja-van/qa-cs---py', '/git/blobs', 'POST', { content: 'new\n', encoding: 'utf-8' });
+    expect(request).toHaveBeenCalledWith('publisher-secret', 'ninja-van/qa-cs---py', '/git/commits', 'POST', expect.objectContaining({ parents: ['a'.repeat(40)] }));
+    expect(request).toHaveBeenCalledWith('publisher-secret', 'ninja-van/qa-cs---py', '/pulls', 'POST', expect.objectContaining({ draft: true, base: 'master', body: expect.stringContaining('unvalidated') }));
     expect(job.publicationStatus).toBe('published');
   });
+  it('publishes to another job repository without using the initial repository', async () => {
+    job.repositoryOwner = 'other-team'; job.repositoryName = 'qa-billing'; job.sourceBranch = 'main';
+    await service.publishPending();
+    expect(job.publicationStatus).toBe('published');
+    expect(job.pullRequestUrl).toBe('https://github.com/other-team/qa-billing/pull/12');
+    expect(request.mock.calls.every((call) => call[1] === 'other-team/qa-billing')).toBe(true);
+    expect(request).toHaveBeenCalledWith('publisher-secret', 'other-team/qa-billing', '/pulls', 'POST', expect.objectContaining({ base: 'main' }));
+  });
+
   it('reuses a created commit, branch and PR after a lost response', async () => {
     failPrResponse = true;
     await service.publishPending();
@@ -69,9 +78,9 @@ describe('repair patch publication', () => {
     job.publicationStatus = 'pending';
     await service.publishPending();
     expect(job.publicationStatus).toBe('published');
-    expect(request.mock.calls.filter((call) => call[1] === '/git/commits')).toHaveLength(1);
-    expect(request.mock.calls.filter((call) => call[1] === '/git/refs')).toHaveLength(1);
-    expect(request.mock.calls.filter((call) => call[1] === '/pulls')).toHaveLength(1);
+    expect(request.mock.calls.filter((call) => call[2] === '/git/commits')).toHaveLength(1);
+    expect(request.mock.calls.filter((call) => call[2] === '/git/refs')).toHaveLength(1);
+    expect(request.mock.calls.filter((call) => call[2] === '/pulls')).toHaveLength(1);
   });
   it('retains the patch and refuses to overwrite an externally changed branch', async () => {
     job.publicationCommit = 'new-commit'; branchExists = true; changedBranch = true;
@@ -79,13 +88,13 @@ describe('repair patch publication', () => {
     expect(job.publicationStatus).toBe('failed');
     expect(job.publicationError).toMatch(/will not be overwritten/);
     expect(job.patchDiff).toBe(patch);
-    expect(request.mock.calls.some((call) => call[2] === 'POST')).toBe(false);
+    expect(request.mock.calls.some((call) => call[3] === 'POST')).toBe(false);
   });
   it('does not publish a patch that fails to apply to the pinned source', async () => {
     original = 'different\n';
     await service.publishPending();
     expect(job.publicationStatus).toBe('failed');
     expect(job.publicationError).toMatch(/does not apply/);
-    expect(request.mock.calls.some((call) => call[2] === 'POST')).toBe(false);
+    expect(request.mock.calls.some((call) => call[3] === 'POST')).toBe(false);
   });
 });

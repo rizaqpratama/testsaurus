@@ -102,13 +102,18 @@ export class GithubService {
     repoName: string,
     runId: string,
     userId: number,
+    recordedOwner?: string,
   ): Promise<string> {
     const normalizedRunId = runId.trim();
     if (!/^\d+$/.test(normalizedRunId)) {
       throw new BadRequestException('The recorded GitHub Actions run ID is invalid.');
     }
 
-    const { owner, token } = await this.resolve(projectId, userId);
+    if (recordedOwner !== undefined && !/^[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?$/.test(recordedOwner)) {
+      throw new BadRequestException('The recorded GitHub repository owner is invalid.');
+    }
+    const { owner: configuredOwner, token } = await this.resolve(projectId, userId);
+    const owner = recordedOwner ?? configuredOwner;
     const url = `https://api.github.com/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repoName)}/actions/runs/${encodeURIComponent(normalizedRunId)}`;
     const response = await fetch(url, { headers: this.headers(token) });
     if (response.status === 404) {
