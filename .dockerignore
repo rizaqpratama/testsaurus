@@ -1,0 +1,12 @@
+.git
+.env
+.env.*
+node_modules
+**/node_modules
+**/.next
+**/dist
+**/.turbo
+.worktrees
+graphify-out
+reports
+coverage

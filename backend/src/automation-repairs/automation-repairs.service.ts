@@ -1,0 +1,296 @@
+import {
+  BadRequestException,
+  ConflictException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
+import { InjectRepository } from '@nestjs/typeorm';
+import { createHash, randomUUID } from 'node:crypto';
+import { DataSource, In, Repository } from 'typeorm';
+import { TestRun } from '../test-runs/test-run.entity';
+import { TestRunExecution } from '../test-runs/test-run-execution.entity';
+import { TestRunItem } from '../test-runs/test-run-item.entity';
+import {
+  AutomationRepairFailureSnapshot,
+  AutomationRepairJob,
+  AutomationRepairJobStatus,
+  AutomationRepairPhase,
+} from './automation-repair-job.entity';
+import { AutomationRepairJobEvent } from './automation-repair-job-event.entity';
+import { CreateAutomationRepairJobDto } from './dto/create-automation-repair-job.dto';
+import { ClaimAutomationRepairJobDto, CompleteAutomationRepairJobDto, HeartbeatAutomationRepairJobDto } from './dto/automation-repair-worker.dto';
+
+const LEASE_MS = 90_000;
+const TARGET_REPOSITORY = 'ninja-van/qa-cs---py';
+const MAX_FAILURE_TEXT = 12_000;
+
+@Injectable()
+export class AutomationRepairsService {
+  constructor(
+    private readonly dataSource: DataSource,
+    @InjectRepository(TestRun) private readonly runs: Repository<TestRun>,
+    @InjectRepository(TestRunExecution) private readonly executions: Repository<TestRunExecution>,
+    @InjectRepository(TestRunItem) private readonly items: Repository<TestRunItem>,
+    @InjectRepository(AutomationRepairJob) private readonly jobs: Repository<AutomationRepairJob>,
+    @InjectRepository(AutomationRepairJobEvent) private readonly events: Repository<AutomationRepairJobEvent>,
+  ) {}
+
+  async listForRun(runId: number, executionId?: number) {
+    const jobs = await this.jobs.find({
+      where: { testRunId: runId, ...(executionId ? { executionId } : {}) },
+      order: { createdAt: 'DESC' },
+      take: 50,
+    });
+    return jobs.map((job) => this.toPublicJob(job, false));
+  }
+
+  async createForExecution(
+    runId: number,
+    userId: number,
+    dto: CreateAutomationRepairJobDto,
+  ) {
+    const run = await this.runs.findOne({ where: { id: runId } });
+    if (!run) throw new NotFoundException('Test run not found');
+    if (run.executionMode !== 'automated') throw new BadRequestException('Repair jobs require an automated test run');
+
+    const execution = await this.executions.findOne({ where: { id: dto.executionId, testRunId: runId } });
+    if (!execution) throw new NotFoundException('Execution not found in this test run');
+    if (!execution.githubRepoOwner || !execution.githubRepoName) {
+      throw new BadRequestException('This execution has no GitHub repository recorded');
+    }
+    if (`${execution.githubRepoOwner}/${execution.githubRepoName}` !== TARGET_REPOSITORY) {
+      throw new BadRequestException(`The first repair worker is limited to ${TARGET_REPOSITORY}`);
+    }
+    if (!execution.commit || !/^[a-f\d]{40,64}$/i.test(execution.commit)) {
+      throw new BadRequestException('The execution must have an exact Git commit SHA before a repair can be queued');
+    }
+
+    const itemIds = [...new Set(dto.itemIds)].sort((a, b) => a - b);
+    const selected = await this.items.find({
+      where: { id: In(itemIds), testRunId: runId, testRunExecutionId: execution.id },
+      relations: ['artifacts'],
+    });
+    selected.sort((left, right) => left.id - right.id);
+    if (selected.length !== itemIds.length) {
+      throw new BadRequestException('One or more selected cases do not belong to this execution');
+    }
+    if (selected.some((item) => item.executionStatus !== 'failed' && item.executionStatus !== 'error')) {
+      throw new BadRequestException('Only failed or errored cases can be sent to repair');
+    }
+
+    const failures: AutomationRepairFailureSnapshot[] = selected.map((item) => ({
+      itemId: item.id,
+      refId: item.tcRefId ?? `CASE-${item.testCaseId}`,
+      title: item.snapshotTitle ?? 'Failed scenario',
+      outlineIndex: item.outlineIdx,
+      steps: redactUnknown(item.snapshotStepsList ?? item.snapshotSteps),
+      background: redact(item.snapshotBackground),
+      tags: redactUnknown(item.snapshotTags),
+      errorLog: redact(item.errorLog),
+      errorStack: redact(item.errorStack),
+      stepStatuses: redactUnknown(item.stepStatuses),
+      attachments: redactUnknown((item.artifacts ?? []).map((artifact) => ({
+        id: artifact.id,
+        name: artifact.originalName,
+        mimeType: artifact.mimeType,
+        size: artifact.size,
+        stepIndex: artifact.stepIndex,
+        stepKey: artifact.stepKey,
+      }))),
+    }));
+
+    const dedupeKey = createHash('sha256')
+      .update(`${run.projectId}:${runId}:${execution.id}:${itemIds.join(',')}`)
+      .digest('hex');
+    const insert = await this.jobs.createQueryBuilder()
+      .insert()
+      .values({
+        projectId: run.projectId,
+        testRunId: runId,
+        executionId: execution.id,
+        createdByUserId: userId,
+        dedupeKey,
+        repositoryOwner: execution.githubRepoOwner,
+        repositoryName: execution.githubRepoName,
+        sourceCommit: execution.commit,
+        sourceBranch: execution.branch,
+        workflowFile: execution.githubWorkflowFile,
+        jobPlanYaml: execution.jobPlanYaml,
+        failures,
+        status: 'queued',
+        phase: 'queued',
+        statusMessage: 'Waiting for the repair worker',
+      })
+      .orIgnore()
+      .execute();
+
+    const insertedId = insert.identifiers[0]?.id as number | undefined;
+    const job = insertedId
+      ? await this.jobs.findOneByOrFail({ id: insertedId })
+      : await this.jobs.findOne({
+        where: { dedupeKey, status: In(['queued', 'running']) },
+        order: { createdAt: 'DESC' },
+      });
+    if (!job) throw new ConflictException('A matching repair job could not be found after queueing');
+    if (insert.identifiers.length > 0) {
+      await this.events.insert({ jobId: job.id, phase: 'queued', message: 'Repair job queued from a failed test execution' });
+    }
+    return this.getForRun(runId, job.id, true);
+  }
+
+  async getForRun(runId: number, jobId: number, includePatch = true) {
+    const job = await this.jobs.findOne({ where: { id: jobId, testRunId: runId } });
+    if (!job) throw new NotFoundException('Repair job not found');
+    const events = await this.events.find({ where: { jobId }, order: { createdAt: 'ASC' } });
+    return { ...this.toPublicJob(job, includePatch), events };
+  }
+
+  async claim(dto: ClaimAutomationRepairJobDto) {
+    if (dto.allowedRepository !== TARGET_REPOSITORY) {
+      throw new BadRequestException('This worker is not registered for the requested repository');
+    }
+    return this.dataSource.transaction(async (manager) => {
+      const repository = manager.getRepository(AutomationRepairJob);
+      const now = new Date();
+      const job = await repository.createQueryBuilder('job')
+        .setLock('pessimistic_write')
+        .setOnLocked('skip_locked')
+        .where(
+          '(job.status = :queued OR (job.status = :running AND job.leaseExpiresAt < :now))',
+          { queued: 'queued', running: 'running', now },
+        )
+        .andWhere('job.repositoryOwner = :owner AND job.repositoryName = :name', {
+          owner: 'ninja-van',
+          name: 'qa-cs---py',
+        })
+        .orderBy('job.createdAt', 'ASC')
+        .getOne();
+      if (!job) return null;
+
+      job.status = 'running';
+      job.phase = 'preparing';
+      job.statusMessage = 'Worker claimed the job and is preparing an isolated checkout';
+      job.workerId = dto.workerId;
+      job.leaseToken = randomUUID();
+      job.leaseExpiresAt = new Date(now.getTime() + LEASE_MS);
+      job.heartbeatAt = now;
+      job.attemptCount += 1;
+      await repository.save(job);
+      await manager.getRepository(AutomationRepairJobEvent).insert({
+        jobId: job.id,
+        phase: 'preparing',
+        message: 'Repair worker claimed the job',
+      });
+      return {
+        id: job.id,
+        leaseToken: job.leaseToken,
+        attemptCount: job.attemptCount,
+        repository: `${job.repositoryOwner}/${job.repositoryName}`,
+        sourceCommit: job.sourceCommit,
+        sourceBranch: job.sourceBranch,
+        failures: job.failures,
+      };
+    });
+  }
+
+  async heartbeat(jobId: number, dto: HeartbeatAutomationRepairJobDto) {
+    const job = await this.requireLease(jobId, dto.leaseToken);
+    const now = new Date();
+    job.phase = dto.phase;
+    job.statusMessage = redact(dto.message ?? phaseMessage(dto.phase));
+    job.heartbeatAt = now;
+    job.leaseExpiresAt = new Date(now.getTime() + LEASE_MS);
+    await this.jobs.save(job);
+    if (dto.message) {
+      await this.events.insert({ jobId, phase: dto.phase, message: redact(dto.message) ?? phaseMessage(dto.phase) });
+    }
+    return { ok: true, leaseExpiresAt: job.leaseExpiresAt };
+  }
+
+  async complete(jobId: number, dto: CompleteAutomationRepairJobDto) {
+    const job = await this.requireLease(jobId, dto.leaseToken);
+    if (dto.status === 'patch_ready' && !dto.patchDiff?.trim()) {
+      throw new BadRequestException('A patch-ready job must include a non-empty patch');
+    }
+    const now = new Date();
+    job.status = dto.status;
+    job.phase = 'finished';
+    job.statusMessage = dto.status === 'patch_ready'
+      ? 'Codex prepared an unvalidated patch; QA validation and PR publishing are not configured'
+      : dto.status === 'needs_human'
+        ? 'Codex could not prepare a patch that is ready for review'
+        : 'The repair worker could not complete this job';
+    job.diagnosis = redact(dto.diagnosis) ?? '';
+    job.patchDiff = dto.patchDiff ?? null;
+    job.result = {
+      report: redact(dto.report ?? dto.diagnosis) ?? '',
+      validation: 'not_run',
+      changedPaths: extractChangedPaths(dto.patchDiff ?? ''),
+    };
+    job.errorMessage = dto.status === 'failed' ? job.diagnosis : null;
+    job.leaseToken = null;
+    job.leaseExpiresAt = null;
+    job.heartbeatAt = now;
+    job.finishedAt = now;
+    await this.jobs.save(job);
+    await this.events.insert({ jobId, phase: 'finished', message: job.statusMessage });
+    return this.getForRun(job.testRunId, job.id, true);
+  }
+
+  private async requireLease(jobId: number, token: string) {
+    const job = await this.jobs.findOneBy({ id: jobId });
+    if (!job) throw new NotFoundException('Repair job not found');
+    if (job.status !== 'running' || !job.leaseToken || job.leaseToken !== token) {
+      throw new ConflictException('Repair worker lease is missing, expired, or no longer owns this job');
+    }
+    if (job.leaseExpiresAt && job.leaseExpiresAt.getTime() < Date.now()) {
+      throw new ConflictException('Repair worker lease expired');
+    }
+    return job;
+  }
+
+  private toPublicJob(job: AutomationRepairJob, includePatch: boolean) {
+    const { leaseToken: _leaseToken, ...publicJob } = job;
+    return includePatch ? publicJob : { ...publicJob, patchDiff: undefined };
+  }
+}
+
+function redact(value: string | null | undefined): string | null {
+  if (!value) return null;
+  return value
+    .slice(0, MAX_FAILURE_TEXT)
+    .replace(/(authorization\s*[:=]\s*bearer\s+)[^\s"']+/gi, '$1[REDACTED]')
+    .replace(/((?:api[_-]?key|access[_-]?token|refresh[_-]?token|password|secret)\s*[:=]\s*)[^\s"']+/gi, '$1[REDACTED]')
+    .replace(/(gh[pousr]_[A-Za-z0-9_]{20,})/g, '[REDACTED_GITHUB_TOKEN]')
+    .replace(/\bsk-[A-Za-z0-9_-]{20,}/g, '[REDACTED_API_KEY]')
+    .replace(/\bAKIA[0-9A-Z]{16}\b/g, '[REDACTED_AWS_KEY]');
+}
+
+function redactUnknown(value: unknown, depth = 0): unknown {
+  if (typeof value === 'string') return redact(value);
+  if (Array.isArray(value)) return depth >= 8 ? '[TRUNCATED]' : value.slice(0, 200).map((entry) => redactUnknown(entry, depth + 1));
+  if (value && typeof value === 'object') {
+    if (depth >= 8) return '[TRUNCATED]';
+    return Object.fromEntries(Object.entries(value).slice(0, 200).map(([key, entry]) => [key, redactUnknown(entry, depth + 1)]));
+  }
+  return value;
+}
+
+function extractChangedPaths(patch: string): string[] {
+  const paths = new Set<string>();
+  for (const line of patch.split('\n')) {
+    const match = line.match(/^diff --git a\/(.+) b\/(.+)$/);
+    if (match) paths.add(match[2]);
+  }
+  return [...paths].slice(0, 200);
+}
+
+function phaseMessage(phase: AutomationRepairPhase): string {
+  switch (phase) {
+    case 'preparing': return 'Preparing a clean checkout at the failed execution commit';
+    case 'investigating': return 'Codex is investigating the selected failure evidence';
+    case 'proposing_patch': return 'Codex is preparing a code change for review';
+    case 'queued': return 'Waiting for the repair worker';
+    case 'finished': return 'Repair job finished';
+  }
+}

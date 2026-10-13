@@ -1,0 +1,136 @@
+import {
+  Column,
+  CreateDateColumn,
+  Entity,
+  Index,
+  PrimaryGeneratedColumn,
+  UpdateDateColumn,
+} from 'typeorm';
+
+export type AutomationRepairJobStatus =
+  | 'queued'
+  | 'running'
+  | 'patch_ready'
+  | 'needs_human'
+  | 'failed'
+  | 'cancelled';
+
+export type AutomationRepairPhase =
+  | 'queued'
+  | 'preparing'
+  | 'investigating'
+  | 'proposing_patch'
+  | 'finished';
+
+export interface AutomationRepairFailureSnapshot {
+  itemId: number;
+  refId: string;
+  title: string;
+  outlineIndex: number | null;
+  steps: unknown;
+  background: string | null;
+  tags: unknown;
+  errorLog: string | null;
+  errorStack: string | null;
+  stepStatuses: unknown;
+  attachments: unknown;
+}
+
+export interface AutomationRepairResult {
+  report: string;
+  validation: 'not_run';
+  changedPaths: string[];
+}
+
+@Entity('automation_repair_jobs')
+@Index(['projectId', 'testRunId', 'executionId', 'createdAt'])
+@Index(['status', 'createdAt'])
+@Index('UQ_automation_repair_active_dedupe', ['dedupeKey'], {
+  unique: true,
+  where: `"status" IN ('queued', 'running')`,
+})
+export class AutomationRepairJob {
+  @PrimaryGeneratedColumn()
+  id: number;
+
+  @Column({ type: 'int' })
+  projectId: number;
+
+  @Column({ type: 'int' })
+  testRunId: number;
+
+  @Column({ type: 'int' })
+  executionId: number;
+
+  @Column({ type: 'int' })
+  createdByUserId: number;
+
+  @Column({ type: 'varchar', length: 255 })
+  dedupeKey: string;
+
+  @Column({ type: 'varchar', length: 255 })
+  repositoryOwner: string;
+
+  @Column({ type: 'varchar', length: 255 })
+  repositoryName: string;
+
+  @Column({ type: 'varchar', length: 200 })
+  sourceCommit: string;
+
+  @Column({ type: 'varchar', length: 255, nullable: true })
+  sourceBranch: string | null;
+
+  @Column({ type: 'varchar', length: 500, nullable: true })
+  workflowFile: string | null;
+
+  @Column({ type: 'text', nullable: true })
+  jobPlanYaml: string | null;
+
+  @Column({ type: 'jsonb' })
+  failures: AutomationRepairFailureSnapshot[];
+
+  @Column({ type: 'varchar', length: 32, default: 'queued' })
+  status: AutomationRepairJobStatus;
+
+  @Column({ type: 'varchar', length: 32, default: 'queued' })
+  phase: AutomationRepairPhase;
+
+  @Column({ type: 'text', nullable: true })
+  statusMessage: string | null;
+
+  @Column({ type: 'varchar', length: 255, nullable: true })
+  workerId: string | null;
+
+  @Column({ type: 'varchar', length: 64, nullable: true })
+  leaseToken: string | null;
+
+  @Column({ type: 'timestamp', nullable: true })
+  leaseExpiresAt: Date | null;
+
+  @Column({ type: 'timestamp', nullable: true })
+  heartbeatAt: Date | null;
+
+  @Column({ type: 'int', default: 0 })
+  attemptCount: number;
+
+  @Column({ type: 'text', nullable: true })
+  diagnosis: string | null;
+
+  @Column({ type: 'text', nullable: true })
+  patchDiff: string | null;
+
+  @Column({ type: 'jsonb', nullable: true })
+  result: AutomationRepairResult | null;
+
+  @Column({ type: 'text', nullable: true })
+  errorMessage: string | null;
+
+  @CreateDateColumn({ type: 'timestamp' })
+  createdAt: Date;
+
+  @UpdateDateColumn({ type: 'timestamp' })
+  updatedAt: Date;
+
+  @Column({ type: 'timestamp', nullable: true })
+  finishedAt: Date | null;
+}

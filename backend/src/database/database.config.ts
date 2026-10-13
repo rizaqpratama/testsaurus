@@ -101,6 +101,9 @@ import { AddRunScopedExecutionLayout1761500000000 } from './migrations/176150000
 import { AddStepIdentityToTestRunArtifacts1791417600000 } from './migrations/1791417600000-AddStepIdentityToTestRunArtifacts';
 import { AddSnapshotBackgroundToTestRuns1791504000000 } from './migrations/1791504000000-AddSnapshotBackgroundToTestRuns';
 import { NormalizeTestRunStepStatuses1791600000000 } from './migrations/1791600000000-NormalizeTestRunStepStatuses';
+import { AutomationRepairJob } from '../automation-repairs/automation-repair-job.entity';
+import { AutomationRepairJobEvent } from '../automation-repairs/automation-repair-job-event.entity';
+import { CreateAutomationRepairJobs1791700000000 } from './migrations/1791700000000-CreateAutomationRepairJobs';
 
 export interface DatabaseConnectionConfig {
   host: string;
@@ -153,6 +156,8 @@ export const DATABASE_ENTITIES = [
   ProjectAutomationReportingSettings,
   ProjectAutomationFailureRateSnapshot,
   ProjectAutomationFailureRateSnapshotSource,
+  AutomationRepairJob,
+  AutomationRepairJobEvent,
 ];
 
 export const DATABASE_MIGRATIONS = [
@@ -211,6 +216,7 @@ export const DATABASE_MIGRATIONS = [
   AddStepIdentityToTestRunArtifacts1791417600000,
   AddSnapshotBackgroundToTestRuns1791504000000,
   NormalizeTestRunStepStatuses1791600000000,
+  CreateAutomationRepairJobs1791700000000,
 ];
 
 export function createDatabaseOptions(

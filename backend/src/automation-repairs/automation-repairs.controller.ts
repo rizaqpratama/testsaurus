@@ -1,0 +1,81 @@
+import {
+  Body,
+  Controller,
+  Get,
+  Param,
+  ParseIntPipe,
+  Post,
+  Query,
+  Req,
+  UseGuards,
+} from '@nestjs/common';
+import { Scope } from '../common/scopes';
+import { RequireScope } from '../common/decorators/require-scope.decorator';
+import { SkipAuth } from '../common/decorators/skip-auth.decorator';
+import { User } from '../users/user.entity';
+import { AutomationRepairsService } from './automation-repairs.service';
+import { CreateAutomationRepairJobDto } from './dto/create-automation-repair-job.dto';
+import { ClaimAutomationRepairJobDto, CompleteAutomationRepairJobDto, HeartbeatAutomationRepairJobDto } from './dto/automation-repair-worker.dto';
+import { AutomationRepairWorkerTokenGuard } from './automation-repair-worker-token.guard';
+
+@Controller('test-runs/:runId/automation-repairs')
+export class AutomationRepairsController {
+  constructor(private readonly repairs: AutomationRepairsService) {}
+
+  @Get()
+  @RequireScope(Scope.READ_TEST_RUNS, 'TestRun')
+  list(
+    @Param('runId', ParseIntPipe) runId: number,
+    @Query('executionId') executionId?: string,
+  ) {
+    const parsedExecutionId = executionId ? Number(executionId) : undefined;
+    return this.repairs.listForRun(runId, parsedExecutionId && Number.isInteger(parsedExecutionId) ? parsedExecutionId : undefined);
+  }
+
+  @Post()
+  @RequireScope(Scope.WRITE_TEST_RUNS, 'TestRun')
+  create(
+    @Param('runId', ParseIntPipe) runId: number,
+    @Body() dto: CreateAutomationRepairJobDto,
+    @Req() request: { user: User },
+  ) {
+    return this.repairs.createForExecution(runId, request.user.id, dto);
+  }
+
+  @Get(':jobId')
+  @RequireScope(Scope.READ_TEST_RUNS, 'TestRun')
+  get(
+    @Param('runId', ParseIntPipe) runId: number,
+    @Param('jobId', ParseIntPipe) jobId: number,
+  ) {
+    return this.repairs.getForRun(runId, jobId);
+  }
+}
+
+@Controller('automation-repairs/worker')
+@SkipAuth()
+@UseGuards(AutomationRepairWorkerTokenGuard)
+export class AutomationRepairsWorkerController {
+  constructor(private readonly repairs: AutomationRepairsService) {}
+
+  @Post('claim')
+  claim(@Body() dto: ClaimAutomationRepairJobDto) {
+    return this.repairs.claim(dto);
+  }
+
+  @Post('jobs/:jobId/heartbeat')
+  heartbeat(
+    @Param('jobId', ParseIntPipe) jobId: number,
+    @Body() dto: HeartbeatAutomationRepairJobDto,
+  ) {
+    return this.repairs.heartbeat(jobId, dto);
+  }
+
+  @Post('jobs/:jobId/complete')
+  complete(
+    @Param('jobId', ParseIntPipe) jobId: number,
+    @Body() dto: CompleteAutomationRepairJobDto,
+  ) {
+    return this.repairs.complete(jobId, dto);
+  }
+}

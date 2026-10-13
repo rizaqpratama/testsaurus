@@ -1,0 +1,38 @@
+# Independent repair worker stack. It has no shared network with Testsaurus,
+# PostgreSQL, or object storage; it talks to the backend through its public API.
+name: ${REPAIR_WORKER_STACK_NAME:-testsaurus-repair-worker}
+
+services:
+  repair-worker:
+    build:
+      context: .
+      dockerfile: repair-worker/Dockerfile
+      args:
+        CODEX_CLI_VERSION: ${CODEX_CLI_VERSION:-0.130.0}
+    environment:
+      TESTSAURUS_REPAIR_API_URL: ${TESTSAURUS_REPAIR_API_URL:?Set the public Testsaurus API base URL ending in /api/v1}
+      AUTOMATION_REPAIR_WORKER_TOKEN: ${AUTOMATION_REPAIR_WORKER_TOKEN:?Set the worker token to the same value used by the backend}
+      REPAIR_GITHUB_READ_TOKEN: ${REPAIR_GITHUB_READ_TOKEN:?Set a read-only token for ninja-van/qa-cs---py}
+      REPAIR_ALLOWED_REPOSITORY: ninja-van/qa-cs---py
+    volumes:
+      - repair_codex_auth:/home/codex/.codex
+      - repair_work:/work
+    init: true
+    restart: unless-stopped
+    read_only: true
+    tmpfs:
+      - /tmp:size=256m,mode=1777
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - NET_RAW
+      - SYS_ADMIN
+    mem_limit: 4g
+    cpus: 2
+    pids_limit: 512
+    extra_hosts:
+      - host.docker.internal:host-gateway
+
+volumes:
+  repair_codex_auth:
+  repair_work:

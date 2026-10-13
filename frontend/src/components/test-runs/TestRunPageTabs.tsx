@@ -60,7 +60,7 @@ export default function TestRunPageTabs({
         aria-current={isRepairLab ? 'page' : undefined}
         data-testid="test-run-tab-repair-lab"
       >
-        Repair lab
+        Repair agent
       </Link>
     </nav>
   );
