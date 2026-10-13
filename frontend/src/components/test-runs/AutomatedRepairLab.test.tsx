@@ -57,4 +57,14 @@ describe('AutomatedRepairLab', () => {
     fireEvent.click(queueButton);
     expect(mockCreate).not.toHaveBeenCalled();
   });
+
+  it('runs the local demo without creating a backend repair job', async () => {
+    render(<AutomatedRepairLab run={run} />);
+
+    fireEvent.click(await screen.findByTestId('simulate-repair-button'));
+    expect(await screen.findByTestId('local-repair-simulation')).toBeTruthy();
+    expect(await screen.findByText(/This previews the job stages in your browser/i)).toBeTruthy();
+    await waitFor(() => expect(screen.getByTestId('local-simulation-status').textContent).toMatch(/Local simulation complete/i), { timeout: 5000 });
+    expect(mockCreate).not.toHaveBeenCalled();
+  });
 });

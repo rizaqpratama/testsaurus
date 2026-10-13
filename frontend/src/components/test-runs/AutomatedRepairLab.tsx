@@ -18,6 +18,22 @@ type RepairCase = {
   error: string;
 };
 
+type LocalSimulationStage = 'idle' | 'queued' | 'preparing' | 'investigating' | 'complete';
+
+const LOCAL_SIMULATION_STAGES: Exclude<LocalSimulationStage, 'idle'>[] = [
+  'queued',
+  'preparing',
+  'investigating',
+  'complete',
+];
+
+const LOCAL_SIMULATION_LABELS: Record<Exclude<LocalSimulationStage, 'idle'>, string> = {
+  queued: 'Selected failures captured in this browser',
+  preparing: 'Repository checkout skipped in local demo',
+  investigating: 'Codex CLI skipped in local demo',
+  complete: 'Demo finished; no repair job or code change was created',
+};
+
 function buildFailedCases(items: TestRunItem[]): RepairCase[] {
   return items
     .filter((item) => item.executionStatus === 'failed' || item.executionStatus === 'error')
@@ -67,6 +83,8 @@ export default function AutomatedRepairLab({ run }: { run: TestRun }) {
   const [selectedJob, setSelectedJob] = useState<AutomationRepairJob | null>(null);
   const [loadingJobs, setLoadingJobs] = useState(true);
   const [queueing, setQueueing] = useState(false);
+  const [localSimulationStage, setLocalSimulationStage] = useState<LocalSimulationStage>('idle');
+  const [localSimulationCaseRefs, setLocalSimulationCaseRefs] = useState<string[]>([]);
   const [error, setError] = useState<string | null>(null);
   const executionId = execution?.id;
   const baseCommit = execution?.commit;
@@ -78,6 +96,8 @@ export default function AutomatedRepairLab({ run }: { run: TestRun }) {
       : null;
   const cases = useMemo(() => buildFailedCases(executionItems), [executionItems]);
   const activeJobs = jobs.some((job) => job.status === 'queued' || job.status === 'running');
+  const localSimulationInProgress = ['queued', 'preparing', 'investigating'].includes(localSimulationStage);
+  const showLocalSimulation = process.env.NODE_ENV !== 'production';
 
   useEffect(() => {
     const index = Number(buildParam);
@@ -116,7 +136,21 @@ export default function AutomatedRepairLab({ run }: { run: TestRun }) {
   useEffect(() => {
     setSelectedJobId(null);
     setSelectedJob(null);
+    setLocalSimulationStage('idle');
+    setLocalSimulationCaseRefs([]);
   }, [executionId]);
+
+  useEffect(() => {
+    const nextStage: Partial<Record<LocalSimulationStage, LocalSimulationStage>> = {
+      queued: 'preparing',
+      preparing: 'investigating',
+      investigating: 'complete',
+    };
+    const next = nextStage[localSimulationStage];
+    if (!next) return;
+    const timer = window.setTimeout(() => setLocalSimulationStage(next), 650);
+    return () => window.clearTimeout(timer);
+  }, [localSimulationStage]);
 
   const refreshJobs = useCallback(async () => {
     if (!executionId) {
@@ -176,6 +210,12 @@ export default function AutomatedRepairLab({ run }: { run: TestRun }) {
     } finally {
       setQueueing(false);
     }
+  };
+
+  const runLocalSimulation = () => {
+    if (selectedIds.length === 0 || localSimulationInProgress) return;
+    setLocalSimulationCaseRefs(cases.filter((item) => selectedIds.includes(item.id)).map((item) => item.ref));
+    setLocalSimulationStage('queued');
   };
 
   if (loadingExecution) {
@@ -261,14 +301,46 @@ export default function AutomatedRepairLab({ run }: { run: TestRun }) {
               {queueUnavailableReason && <p role="status" className="mt-2 text-xs text-[var(--chart-4)]">{queueUnavailableReason}</p>}
               {error && <p role="alert" className="mt-2 rounded-[var(--rounded-md)] border border-[var(--destructive)]/30 bg-[var(--destructive)]/10 p-2 text-xs text-[var(--destructive)]">{error}</p>}
             </div>
-            <Button type="button" variant="cta" disabled={!executionId || !hasExactCommit || !selectedIds.length || queueing || loadingJobs} onClick={queueRepair} data-testid="queue-repair-button">
-              {queueing ? <LoaderCircle aria-hidden="true" className="animate-spin" data-icon="inline-start" /> : <Sparkles aria-hidden="true" data-icon="inline-start" />}
-              {queueing ? 'Queuing…' : 'Queue repair'}
-            </Button>
+            <div className="flex flex-wrap justify-end gap-2">
+              {showLocalSimulation && <Button type="button" variant="outline" disabled={!selectedIds.length || localSimulationInProgress} onClick={runLocalSimulation} data-testid="simulate-repair-button">
+                {localSimulationInProgress ? <LoaderCircle aria-hidden="true" className="animate-spin" data-icon="inline-start" /> : <RefreshCw aria-hidden="true" data-icon="inline-start" />}
+                {localSimulationStage === 'complete' ? 'Run simulation again' : localSimulationInProgress ? 'Simulating…' : 'Run local simulation'}
+              </Button>}
+              <Button type="button" variant="cta" disabled={!executionId || !hasExactCommit || !selectedIds.length || queueing || loadingJobs} onClick={queueRepair} data-testid="queue-repair-button">
+                {queueing ? <LoaderCircle aria-hidden="true" className="animate-spin" data-icon="inline-start" /> : <Sparkles aria-hidden="true" data-icon="inline-start" />}
+                {queueing ? 'Queuing…' : 'Queue repair'}
+              </Button>
+            </div>
           </div>
         </section>
 
         <div className="flex min-w-0 flex-col gap-5">
+          {localSimulationStage !== 'idle' && (
+            <section className="rounded-[var(--rounded-lg)] border border-[var(--chart-4)]/30 bg-[var(--surface-card)]" aria-label="Local repair simulation" data-testid="local-repair-simulation">
+              <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[var(--hairline)] p-4 sm:p-5">
+                <div><h2 className="text-base font-semibold text-[var(--foreground)]">Local simulation</h2><p className="mt-1 text-xs text-[var(--muted-foreground)]">{localSimulationCaseRefs.length} selected failure{localSimulationCaseRefs.length === 1 ? '' : 's'} · {localSimulationCaseRefs.join(', ')}</p></div>
+                <Badge variant="outline">Demo only</Badge>
+              </div>
+              <div className="p-4 sm:p-5">
+                <p className="mb-3 text-xs text-[var(--muted-foreground)]">This previews the job stages in your browser. It does not call GitHub, Codex CLI, or the repair API, and it creates no patch.</p>
+                <p role="status" data-testid="local-simulation-status" className="mb-3 text-xs text-[var(--foreground)]">
+                  {localSimulationStage === 'complete' ? 'Local simulation complete. No repair job was created.' : `Local simulation ${localSimulationStage}…`}
+                </p>
+                <ol className="flex flex-col gap-2" aria-live="polite">
+                  {LOCAL_SIMULATION_STAGES.map((stage) => {
+                    const stageIndex = LOCAL_SIMULATION_STAGES.indexOf(stage);
+                    const activeIndex = LOCAL_SIMULATION_STAGES.indexOf(localSimulationStage as Exclude<LocalSimulationStage, 'idle'>);
+                    const done = stageIndex < activeIndex || localSimulationStage === 'complete';
+                    const current = stage === localSimulationStage;
+                    return <li key={stage} className="flex items-center gap-2 text-xs">
+                      {done ? <Check aria-hidden="true" className="size-3.5 text-[var(--success-ink)]" /> : current ? <LoaderCircle aria-hidden="true" className="size-3.5 animate-spin text-[var(--accent)]" /> : <CircleDot aria-hidden="true" className="size-3.5 text-[var(--muted-foreground)]" />}
+                      <span className={current || done ? 'text-[var(--foreground)]' : 'text-[var(--muted-foreground)]'}>{LOCAL_SIMULATION_LABELS[stage]}</span>
+                    </li>;
+                  })}
+                </ol>
+              </div>
+            </section>
+          )}
           <section className="rounded-[var(--rounded-lg)] border border-[var(--hairline)] bg-[var(--surface-card)]">
             <div className="flex items-center justify-between gap-3 border-b border-[var(--hairline)] p-4 sm:p-5">
               <div><h2 className="text-base font-semibold text-[var(--foreground)]">Repair jobs</h2><p className="mt-1 text-xs text-[var(--muted-foreground)]">Persisted in Testsaurus; progress refreshes automatically.</p></div>
