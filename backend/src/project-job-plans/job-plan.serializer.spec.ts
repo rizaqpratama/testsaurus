@@ -126,4 +126,38 @@ branches:
       (job) => !job.env.some((entry) => entry.key === 'NV_QA_AUTOMATION_MODE'),
     )).toBe(true);
   });
+
+  it('allows empty NV_QA_MOBILE_APP_URL in mobile plan env', () => {
+    const document: JobPlanDocument = {
+      ...sampleDocument(),
+      name: 'mobile-plan',
+      env: [
+        { key: 'NV_QA_BUILD_NAME', value: 'qa' },
+        { key: 'NV_QA_PROJECT_ID', value: '5' },
+        { key: 'NV_QA_PARALLEL', value: '2' },
+        { key: 'NV_QA_PRIORITY', value: 'HighPriority' },
+        { key: 'NV_QA_FORCE_RERUN', value: '1' },
+        { key: 'NV_QA_MAESTRO_HTML_REPORT', value: '0' },
+        { key: 'NV_QA_MOBILE_APP_URL', value: '' },
+        { key: 'NV_QA_MOBILE_APP_KEY', value: 'mart-app' },
+        { key: 'NV_QA_MAESTRO_OUTPUT_SCRIPT', value: 'scripts/output.js' },
+        { key: 'NV_QA_MAESTRO_EXPORT_SCRIPT', value: 'scripts/nvExportOutput.js' },
+        { key: 'NV_QA_AUTOMATION_MODE', value: 'mobile' },
+      ],
+      branches: [{
+        branchName: 'master',
+        automationMode: 'mobile',
+        jobs: [{
+          name: 'Mobile job',
+          phase: 'P2',
+          routingGroups: [[1]],
+          env: [
+            { key: 'NV_QA_TEST_DATA', value: 'demo' },
+            { key: 'NV_SYSTEM_ID', value: 'sg' },
+          ],
+        }],
+      }],
+    };
+    expect(() => validateJobPlanDocument('mobile-plan', document, { requireJobTags: false })).not.toThrow();
+  });
 });

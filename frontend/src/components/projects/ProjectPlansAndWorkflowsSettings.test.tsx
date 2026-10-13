@@ -149,8 +149,8 @@ describe('ProjectPlansAndWorkflowsSettings', () => {
     await screen.findByText('GitHub Workflows');
     fireEvent.click(screen.getByRole('button', { name: 'Add Workflow' }));
 
-    const error = await screen.findByText('Workflow name and file are required.');
-    expect(error.closest('[aria-live="polite"]')).toBeTruthy();
+    const error = await screen.findByText('Workflow name and workflow file are required.');
+    expect(error.closest('[role="alert"]')).toBeTruthy();
   });
 
   it('uses canonical input styling for editable workflow fields', async () => {
@@ -180,7 +180,10 @@ describe('ProjectPlansAndWorkflowsSettings', () => {
 
     fireEvent.change(repoSelect, { target: { value: 'repo-a' } });
 
-    await waitFor(() => expect(mockListGithubWorkflows).toHaveBeenCalledWith(5, 'repo-a'));
+    await waitFor(() => {
+      expect(mockListGithubWorkflows).toHaveBeenCalled();
+      expect(mockListGithubWorkflows.mock.calls.some((call) => call[0] === 5 && call[1] === 'repo-a')).toBe(true);
+    });
 
     const updatedSelects = await screen.findAllByTestId('select');
     const workflowSelect = updatedSelects.find((s) => (s as HTMLSelectElement).innerHTML.includes('.github/workflows/ci.yml'));

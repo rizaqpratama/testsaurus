@@ -5,6 +5,7 @@ import {
   applyAutomationModeToPlanEnv,
   buildPlanEnvForMode,
   finalizeJobEnvForSave,
+  finalizePlanEnvForSave,
   planEnvSuggestionsForMode,
 } from './job-plan';
 
@@ -145,6 +146,26 @@ describe('automation mode env templates', () => {
       .toBe('');
     expect(next.branches[0]?.jobs[0]?.env.find((entry) => entry.key === 'NV_QA_MOBILE_FARM_APP_REF')?.value)
       .toBe('');
+  });
+
+  it('drops empty optional mobile plan env keys on finalize', () => {
+    const env = finalizePlanEnvForSave(
+      applyAutomationModeToPlanEnv([], 'mobile', { projectId: '5' }),
+      'mobile',
+      '5',
+    );
+    expect(env.find((entry) => entry.key === 'NV_QA_MOBILE_APP_URL')).toBeUndefined();
+    expect(env.find((entry) => entry.key === 'NV_QA_MOBILE_APP_KEY')?.value).toBe('driver-app');
+  });
+
+  it('keeps NV_QA_MOBILE_APP_URL when set', () => {
+    const env = finalizePlanEnvForSave(
+      [{ key: 'NV_QA_MOBILE_APP_URL', value: 'https://example.com/app.apk' }],
+      'mobile',
+      '5',
+    );
+    expect(env.find((entry) => entry.key === 'NV_QA_MOBILE_APP_URL')?.value)
+      .toBe('https://example.com/app.apk');
   });
 
   it('lists mode-specific plan env suggestions', () => {
