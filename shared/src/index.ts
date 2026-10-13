@@ -962,17 +962,5 @@ export * from './error-rate';
 export * from './test-coverage';
 export * from './test-case-health';
 export * from './failure-trends';
-export type AutomationRepairSourceMode = 'latest_branch' | 'execution_commit';
-export type AutomationRepairPublicationStatus = 'off' | 'pending' | 'publishing' | 'published' | 'failed';
-
-export interface AutomationRepairSettings {
-  projectId: number;
-  repositories: string[];
-  baseBranch: string;
-  sourceMode: AutomationRepairSourceMode;
-  autoPublishDraft: boolean;
-  publisherTokenConfigured: boolean;
-  encryptionReady: boolean;
-  workerOnline: boolean;
-  workerLastSeenAt: string | null;
-}
+export * from './automation-repair-types';
+export * from './automation-repair-policy';

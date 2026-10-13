@@ -7,6 +7,8 @@ import { AutomationRepairJob } from './automation-repair-job.entity';
 import { AutomationRepairJobEvent } from './automation-repair-job-event.entity';
 import { AutomationRepairsController, AutomationRepairsWorkerController } from './automation-repairs.controller';
 import { AutomationRepairsService } from './automation-repairs.service';
+import { AutomationRepairAttempt } from './automation-repair-attempt.entity';
+import { AutomationRepairWorkerPolicy } from './automation-repair-worker-policy';
 import { AutomationRepairWorkerTokenGuard } from './automation-repair-worker-token.guard';
 import { GithubModule } from '../github/github.module';
 import { TestSuiteWorkflow } from '../test-suites/test-suite-workflow.entity';
@@ -24,6 +26,7 @@ import { AutomationRepairPublisherService } from './automation-repair-publisher.
     TestRunExecution,
     TestRunItem,
     AutomationRepairJob,
+    AutomationRepairAttempt,
     AutomationRepairJobEvent,
     AutomationRepairSettingsEntity,
     AutomationRepairWorker,
@@ -31,6 +34,6 @@ import { AutomationRepairPublisherService } from './automation-repair-publisher.
     TestSuiteWorkflow,
   ]), GithubModule],
   controllers: [AutomationRepairsController, AutomationRepairsWorkerController, AutomationRepairSettingsController],
-  providers: [AutomationRepairsService, AutomationRepairWorkerTokenGuard, AutomationRepairSettingsService, AutomationRepairGithubClient, AutomationRepairPublisherService, IntegrationCredentialsCryptoService],
+  providers: [AutomationRepairWorkerPolicy, AutomationRepairsService, AutomationRepairWorkerTokenGuard, AutomationRepairSettingsService, AutomationRepairGithubClient, AutomationRepairPublisherService, IntegrationCredentialsCryptoService],
 })
 export class AutomationRepairsModule {}

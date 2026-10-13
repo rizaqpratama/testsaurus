@@ -10,7 +10,7 @@ This worker does not reproduce or validate the QA case. Jobs with a patch are ma
 
 ## Provisioning on the VPS
 
-1. Configure `AUTOMATION_REPAIR_WORKER_TOKEN` in the Testsaurus backend environment and restart the backend. Generate a unique high-entropy value for this service; it is not a model API key.
+1. Configure `AUTOMATION_REPAIR_WORKER_TOKEN`, `AUTOMATION_REPAIR_WORKER_PROJECT_IDS` (comma-separated project IDs), and `AUTOMATION_REPAIR_WORKER_REPOSITORIES` (comma-separated `owner/repo` pairs, or `*` for workflow repositories within those assigned projects) in the Testsaurus backend environment and restart the backend. Missing assignments prevent queue claims. Generate a unique high-entropy value for this service; it is not a model API key.
 2. Create a fine-grained GitHub token covering the QA repositories configured in your workflows, with only **Contents: read-only** permission. The worker cannot reuse credentials saved on the host machine, and private repositories require authentication when cloned from Docker. Do not give the token write or workflow permissions.
 3. Copy `.env.repair-worker.example` to `.env.repair-worker` on the VPS. Set the Testsaurus API base URL, the same worker token, and the read-only GitHub token; review the pinned `CODEX_CLI_VERSION` before building.
 4. Build the worker image:
@@ -40,9 +40,9 @@ This worker does not reproduce or validate the QA case. Jobs with a patch are ma
    docker compose --env-file .env.repair-worker -f docker-compose.repair-worker.yml logs -f repair-worker
    ```
 
-   The worker polls the queue and remains idle when no eligible jobs exist. `restart: unless-stopped` brings it back after a host reboot. Preserve the named `repair_codex_auth` volume across container replacements: ordinary rebuilds/restarts do not require another sign-in. Sign in again when the session expires or is revoked, the volume is deleted, or the worker moves to a new host. Rotate expired GitHub tokens in `.env.repair-worker` and recreate the service with `up -d` to apply them.
+   The worker polls the queue and remains idle when no eligible jobs exist. `restart: unless-stopped` brings it back after a host reboot. The daemon holds an exclusive lock in its Codex auth volume so another daemon using that account cache cannot claim jobs concurrently. Preserve the named `repair_codex_auth` volume across container replacements: ordinary rebuilds/restarts do not require another sign-in. Sign in again when the session expires or is revoked, the volume is deleted, or the worker moves to a new host. Rotate expired GitHub tokens in `.env.repair-worker` and recreate the service with `up -d` to apply them.
 
-The worker accepts repositories derived from test-run workflows and execution snapshots. Optionally restrict its capability with a comma-separated `REPAIR_ALLOWED_REPOSITORIES=owner/repo,owner/other-repo` environment value. Leave it empty to accept any workflow-derived repository that its read token can access. Latest-branch jobs receive their SHA after checkout; execution-commit jobs require a complete SHA before queueing. It does not mount the Testsaurus repository, database credentials, MinIO credentials, Docker socket, application `.env`, or QA environment credentials. Its candidate process can access the Codex account cache needed to run Codex; use a trusted private repository and restrict access to the worker host.
+The worker accepts repositories derived from test-run workflows and execution snapshots. Optionally restrict its capability with a comma-separated `REPAIR_ALLOWED_REPOSITORIES=owner/repo,owner/other-repo` environment value. Leave it empty to accept workflow-derived repositories within the backend’s assigned projects/repositories. The worker-advertised list can narrow the server assignment, never expand it. Latest-branch jobs receive their SHA after checkout; execution-commit jobs require a complete SHA before queueing. It does not mount the Testsaurus repository, database credentials, MinIO credentials, Docker socket, application `.env`, or QA environment credentials. Its candidate process can access the Codex account cache needed to run Codex; use a trusted private repository and restrict access to the worker host.
 
 The image includes `bubblewrap` for Codex's Linux workspace sandbox. Compose uses a syscall allowlist that permits its unprivileged namespace setup; source and license attribution are in `repair-worker/THIRD_PARTY.md`. The trusted wrapper retains only the capabilities needed to prepare/clean up files and switch users. The Codex subprocess has no effective capabilities. Privileged mode, SYS_ADMIN, and unconfined seccomp are not enabled.
 
@@ -50,7 +50,7 @@ Some VPS hosts also restrict user namespaces through AppArmor or kernel settings
 
 ## Local setup
 
-Run the backend with `AUTOMATION_REPAIR_WORKER_TOKEN` set. Copy the example environment file, set `TESTSAURUS_REPAIR_API_URL=http://host.docker.internal:3001/api/v1`, set a fine-grained GitHub token covering the configured QA repositories with **Contents: read-only**, and review the pinned Codex CLI version. Sign in to Codex in its named volume before queuing a job. Credentials saved on the host are not passed into the isolated worker container.
+Run the backend with `AUTOMATION_REPAIR_WORKER_TOKEN` and its server-side project/repository assignments set. For project 1, use `AUTOMATION_REPAIR_WORKER_PROJECT_IDS=1` and `AUTOMATION_REPAIR_WORKER_REPOSITORIES=*`. Copy the example environment file, set `TESTSAURUS_REPAIR_API_URL=http://host.docker.internal:3001/api/v1`, set a fine-grained GitHub token covering the configured QA repositories with **Contents: read-only**, and review the pinned Codex CLI version. Sign in to Codex in its named volume before queuing a job. Credentials saved on the host are not passed into the isolated worker container.
 
 Without a running worker, jobs remain queued. A missing Codex session or failed sandbox preflight prevents worker startup and is reported in its logs. A failed GitHub clone is reported on the claimed job. The current worker does not consume LLM provider API keys or use Testsaurus' model-card system.
 
@@ -87,3 +87,11 @@ Repair is **off by default** for new and existing test runs. While creating an a
 Project-level credentials, base-branch overrides, and automatic publishing behavior do not enable any test run. Enable or disable repairs only on the individual test run. Once a run is enabled, use **Queue repair** for its selected failed cases; opting in itself does not dispatch a job.
 
 Turning a run off prevents new queue requests and worker claims, pauses queued jobs and draft PR publication, and stops an active Codex repair on its next heartbeat. Completed patches and published PR links remain in the history. Re-enabling permits paused queued jobs and pending publication to resume. The API persists this choice as `repairAgentEnabled` on the test run; omitted creation values default to false, and omitted update values preserve the stored choice.
+
+### Repair history and retries
+
+Repeated queue requests for the same execution, selected cases, and source configuration return the existing repair, including after it finishes. To investigate again after a failed, cancelled, or needs-human result, use **Retry investigation**. This reuses the job and records another attempt without deleting earlier diagnoses, patches, or runtime metadata. Patch-ready and published jobs are not investigation-retry candidates; draft publication has its own retry action.
+
+Each new attempt records the worker, pinned source SHA, runtime image, Node/Git/Codex versions, Codex session ID when reported, and proposed failure classification. Imported legacy attempts leave unknown metadata blank. Lease ownership and expiry are checked atomically when updating a job, so an old worker cannot complete a replacement worker’s attempt.
+
+Before publishing, the backend verifies that the saved base branch still points to the checkout SHA. If it advanced, publication stops and retains the patch for review. An existing PR from a previously successful publishing attempt is recovered without duplicating it. These draft PRs remain unvalidated; this milestone does not run the QA suite.

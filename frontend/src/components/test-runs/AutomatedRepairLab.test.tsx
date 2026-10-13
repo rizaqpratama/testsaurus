@@ -3,16 +3,17 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import type { TestRun } from '@/types';
 import AutomatedRepairLab from './AutomatedRepairLab';
 
-const { mockList, mockGet, mockCreate, mockSettings, mockPublish } = vi.hoisted(() => ({
+const { mockList, mockGet, mockCreate, mockSettings, mockPublish, mockRetry } = vi.hoisted(() => ({
   mockList: vi.fn(),
   mockGet: vi.fn(),
   mockCreate: vi.fn(),
   mockSettings: vi.fn(),
   mockPublish: vi.fn(),
+  mockRetry: vi.fn(),
 }));
 
 vi.mock('@/lib/api/automation-repairs', () => ({
-  automationRepairsApi: { list: mockList, get: mockGet, create: mockCreate, settings: mockSettings, publish: mockPublish },
+  automationRepairsApi: { list: mockList, get: mockGet, create: mockCreate, settings: mockSettings, publish: mockPublish, retry: mockRetry },
 }));
 vi.mock('@/lib/api/test-runs', () => ({ testRunsApi: {} }));
 vi.mock('next/navigation', () => ({
@@ -107,6 +108,63 @@ describe('AutomatedRepairLab', () => {
     render(<AutomatedRepairLab run={run} />);
     fireEvent.click(await screen.findByRole('button', { name: 'Retry draft PR' }));
     await waitFor(() => expect(mockPublish).toHaveBeenCalledWith(116, 91));
+  });
+
+  it('retries a failed investigation and keeps the retry on the same job', async () => {
+    const job = {
+      id: 91,
+      status: 'failed',
+      phase: 'finished',
+      repositoryOwner: 'ninja-van',
+      repositoryName: 'qa-cs---py',
+      sourceCommit: 'a'.repeat(40),
+      createdAt: '2026-10-13T00:00:00Z',
+      diagnosis: 'Codex session expired',
+      attempts: [],
+    };
+    mockList.mockResolvedValue({ data: [job] });
+    mockGet.mockResolvedValue({ data: job });
+    mockRetry.mockResolvedValue({ data: { ...job, status: 'queued', diagnosis: null } });
+    render(<AutomatedRepairLab run={run} />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Retry investigation' }));
+    await waitFor(() => expect(mockRetry).toHaveBeenCalledWith(116, 91));
+  });
+
+  it('shows persisted attempt history, runtime metadata, and classification', async () => {
+    const job = {
+      id: 91,
+      status: 'failed',
+      phase: 'finished',
+      repositoryOwner: 'ninja-van',
+      repositoryName: 'qa-cs---py',
+      sourceCommit: 'a'.repeat(40),
+      createdAt: '2026-10-13T00:00:00Z',
+      diagnosis: 'Failure could not be reproduced',
+      result: { report: 'report', validation: 'not_run', changedPaths: [], proposedClassification: 'not_reproduced' },
+      attempts: [{
+        id: 1,
+        jobId: 91,
+        attemptNumber: 1,
+        workerId: 'repair-worker-1',
+        startedAt: '2026-10-13T00:00:00Z',
+        finishedAt: '2026-10-13T00:01:00Z',
+        status: 'failed',
+        phase: 'finished',
+        sourceCommit: 'a'.repeat(40),
+        runtimeMetadata: { codexVersion: '1.2.3', nodeVersion: '24.0.0' },
+        sessionId: 'session-1',
+        diagnosis: 'Failure could not be reproduced',
+        patchDiff: null,
+        result: { report: 'report', validation: 'not_run', changedPaths: [], proposedClassification: 'not_reproduced' },
+      }],
+    };
+    mockList.mockResolvedValue({ data: [job] });
+    mockGet.mockResolvedValue({ data: job });
+    render(<AutomatedRepairLab run={run} />);
+    expect(await screen.findByRole('heading', { name: 'Investigation attempts' })).toBeTruthy();
+    expect(screen.getByText('repair-worker-1')).toBeTruthy();
+    expect(screen.getByText('Codex Version:')).toBeTruthy();
+    expect(screen.getAllByText('not reproduced').length).toBeGreaterThan(0);
   });
 
   it('runs the local demo without creating a backend repair job', async () => {

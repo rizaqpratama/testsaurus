@@ -1,5 +1,28 @@
-import { ArrayMaxSize, IsArray, IsIn, IsOptional, IsString, Matches, MaxLength } from 'class-validator';
+import { Type } from 'class-transformer';
+import { ArrayMaxSize, IsArray, IsIn, IsObject, IsOptional, IsString, Matches, MaxLength, ValidateNested } from 'class-validator';
 import type { AutomationRepairPhase, AutomationRepairJobStatus } from '../automation-repair-job.entity';
+
+export class AutomationRepairRuntimeMetadataDto {
+  @IsOptional()
+  @IsString()
+  @MaxLength(100)
+  codexVersion?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(100)
+  nodeVersion?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(100)
+  gitVersion?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(255)
+  runtimeImage?: string;
+}
 
 export class ClaimAutomationRepairJobDto {
   @IsString()
@@ -14,6 +37,11 @@ export class ClaimAutomationRepairJobDto {
   @IsString({ each: true }) @MaxLength(150, { each: true })
   allowedRepositories?: string[];
 
+  @IsOptional()
+  @IsObject()
+  @ValidateNested()
+  @Type(() => AutomationRepairRuntimeMetadataDto)
+  runtimeMetadata?: AutomationRepairRuntimeMetadataDto;
 }
 
 export class HeartbeatAutomationRepairJobDto {
@@ -56,4 +84,13 @@ export class CompleteAutomationRepairJobDto {
   @IsString()
   @MaxLength(50000)
   report?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(200)
+  sessionId?: string;
+
+  @IsOptional()
+  @IsIn(['automation_defect', 'suspected_application_bug', 'environment_or_data', 'not_reproduced', 'unknown'])
+  proposedClassification?: 'automation_defect' | 'suspected_application_bug' | 'environment_or_data' | 'not_reproduced' | 'unknown';
 }

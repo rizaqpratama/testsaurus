@@ -8,48 +8,13 @@ import {
 } from 'typeorm';
 import type { AutomationRepairPublicationStatus, AutomationRepairSourceMode } from '@testsaurus/shared';
 
-export type AutomationRepairJobStatus =
-  | 'queued'
-  | 'running'
-  | 'patch_ready'
-  | 'needs_human'
-  | 'failed'
-  | 'cancelled';
-
-export type AutomationRepairPhase =
-  | 'queued'
-  | 'preparing'
-  | 'investigating'
-  | 'proposing_patch'
-  | 'finished';
-
-export interface AutomationRepairFailureSnapshot {
-  itemId: number;
-  refId: string;
-  title: string;
-  outlineIndex: number | null;
-  steps: unknown;
-  background: string | null;
-  tags: unknown;
-  errorLog: string | null;
-  errorStack: string | null;
-  stepStatuses: unknown;
-  attachments: unknown;
-}
-
-export interface AutomationRepairResult {
-  report: string;
-  validation: 'not_run';
-  changedPaths: string[];
-}
+import type { AutomationRepairJobStatus, AutomationRepairPhase, AutomationRepairFailureSnapshot, AutomationRepairResult } from '@testsaurus/shared';
+export type { AutomationRepairJobStatus, AutomationRepairPhase, AutomationRepairFailureSnapshot, AutomationRepairResult } from '@testsaurus/shared';
 
 @Entity('automation_repair_jobs')
 @Index(['projectId', 'testRunId', 'executionId', 'createdAt'])
 @Index(['status', 'createdAt'])
-@Index('UQ_automation_repair_active_dedupe', ['dedupeKey'], {
-  unique: true,
-  where: `"status" IN ('queued', 'running')`,
-})
+@Index('UQ_automation_repair_dedupe', ['dedupeKey'], { unique: true })
 export class AutomationRepairJob {
   @PrimaryGeneratedColumn()
   id: number;

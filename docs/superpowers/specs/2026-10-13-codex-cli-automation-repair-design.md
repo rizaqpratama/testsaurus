@@ -2,9 +2,9 @@
 
 **Date:** 2026-10-13
 
-**Status:** Manual durable job queue, Codex CLI worker service, and live job UI implemented. QA reproduction/validation, draft PR publication, and daily scheduling remain follow-up work.
+**Status:** Manual durable job queue, Codex CLI worker service, live job UI, workflow-derived multi-repository support, per-test-run opt-in, encrypted publishing credentials, and unvalidated draft PR publication are implemented. QA reproduction/validation and daily scheduling remain follow-up work.
 
-**First repository:** [`ninja-van/qa-cs---py`](https://github.com/ninja-van/qa-cs---py)
+**Initial repository:** [`ninja-van/qa-cs---py`](https://github.com/ninja-van/qa-cs---py). Repairs now use the repository recorded by each test-run workflow, so one worker can serve multiple QA repositories.
 
 **Scope:** Automation code repairs, with Codex CLI running on the Testsaurus VPS.
 
@@ -20,9 +20,9 @@ The CLI still communicates with hosted models. Account authentication changes cr
 
 ## Proposed MVP
 
-Start with a manual **Investigate failure** action on an automated execution, then enable daily scanning through the existing scheduler. Both entry points create the same durable repair job. Process one job at a time with one dedicated Codex login on one trusted runner.
+The implemented checkpoint starts with a manual **Queue repair** action on an automated execution. A future daily scanner will create the same durable repair job through the existing scheduler. The worker processes one job at a time with one dedicated Codex login on one trusted runner.
 
-A successful repair produces a verified patch and a draft PR. Human review and merge are required. An unsuccessful attempt produces a diagnosis and its evidence, rather than a change made solely to obtain a green result.
+The current worker produces an unvalidated patch candidate and diagnosis; when project settings permit it, Testsaurus can create an explicitly unvalidated draft PR. Human review and merge are required. QA reproduction and validation are future work, so the system does not claim a successful repair or change code solely to obtain a green result.
 
 Keep the original failed execution and its artifacts intact. Save reproduction and validation results under the repair attempt; do not use the existing in-place GitHub rerun operation, which resets historical results. If verification is reported as a Testsaurus execution, create a separate execution explicitly linked to the repair attempt.
 
@@ -105,7 +105,7 @@ Backend module: `backend/src/automation-repairs/`. The worker is a separate Comp
 
 - **RepairPolicy:** project, eligible test runs/repository, credential owner, environment profile, runtime image, daily cadence/timezone, enable flag, allowed paths, and attempt limits.
 - **RepairJob:** source run/execution, affected item identities including outline rows, immutable evidence manifest, automation SHA, policy version, failure fingerprint, status, and timestamps.
-- **RepairAttempt:** job, attempt number, worker/lease, phase, CLI/runtime versions, agent session ID, diagnosis, patch artifact, verification records, PR URL, and outcome.
+- **RepairAttempt:** job, attempt number, worker/lease, phase, CLI/runtime versions, agent session ID, diagnosis, patch artifact, verification records, and outcome. The current checkpoint persists attempt history and leaves unavailable runtime, session, and validation metadata null.
 
 Proposed active phases: `queued -> preparing -> reproducing -> investigating -> validating -> publishing`.
 
@@ -156,9 +156,10 @@ A draft PR includes the source execution, root-cause evidence, patch scope, base
 ## API and UI
 
 - Manual create/list/detail operations are implemented under `/test-runs/:runId/automation-repairs`; reads use `READ_TEST_RUNS`, and job creation uses `WRITE_TEST_RUNS`.
-- Worker claim/heartbeat/complete operations use a separate `AUTOMATION_REPAIR_WORKER_TOKEN`, not a model API key or user API key.
+- Worker claim/heartbeat/complete operations use a separate `AUTOMATION_REPAIR_WORKER_TOKEN`, not a model API key or user API key. Claims include the worker's repository capability and attempt runtime metadata; the backend must enforce the capability assignment and lease fencing before production rollout.
 - The page shows live persisted job status, diagnosis, event history, and a proposed diff. It no longer uses sample cases or simulated phases.
-- Project repair configuration, daily recurrence, cancellation/retry controls, validation evidence, and PR publication remain follow-up work.
+- Project repair settings hold the optional base-branch override, latest-branch versus failed-commit mode, automatic draft publication behavior, and an encrypted GitHub publishing credential. Repair itself is opted into per automated test run and is off by default for new and existing runs; there is no project-wide pause switch.
+- The page exposes unvalidated patch status and draft PR links. QA reproduction/validation evidence, daily recurrence, and full cancellation/retry controls remain follow-up work.
 
 The manual MVP reuses `READ_TEST_RUNS` for reads and `WRITE_TEST_RUNS` for queue creation. Before enabling scheduled repairs or PR publishing, add explicit repair-management and repair-execution scopes, mirror them in backend/frontend enums, and support them in role provisioning. Scheduled work must recheck the policy owner's authorization.
 
@@ -168,14 +169,14 @@ Frontend implementation must read `DESIGN.md` and use the existing design tokens
 
 The **Repair agent** tab remains at `?view=repair-lab`. It uses failed cases from the selected execution, lets users queue one or more cases, and displays persisted job status, activity, diagnosis, and the worker's proposed diff.
 
-The worker is a separate Compose service and has no Docker socket or database/storage network access. It checks out the exact source SHA, gives Codex a copy without `.git` or GitHub credentials, permits changes only under `src/` and `tests/`, and returns an unvalidated patch. QA test profiles and exact scenario selection are not provisioned, so it does not claim reproduction/validation and does not publish a branch or PR. See `docs/automation-repair-worker.md` for VPS setup.
+The worker is a separate Compose service and has no Docker socket or database/storage network access. It checks out the selected workflow repository, pins the fetched SHA for latest-branch repairs (or uses the recorded execution SHA), gives Codex a copy without `.git` or GitHub credentials, permits changes only under `src/` and `tests/`, and returns an unvalidated patch. QA test profiles and exact scenario selection are not provisioned, so it does not claim reproduction/validation. Testsaurus may publish that candidate through its separate encrypted publisher as an explicitly unvalidated draft PR. See `docs/automation-repair-worker.md` for VPS setup.
 
 ## Implementation sequence and acceptance
 
 1. **VPS preflight:** confirm private package/QA connectivity, account login persistence, exact case selection, and runs without framework LLM credentials. Do not run the screenshot cases against a live environment until that profile is configured.
-2. **Manual investigation slice (implemented):** persisted repair jobs, lease/fencing token, project-scoped user API, worker API, separate Codex CLI service, bounded patch capture, and live UI.
-3. **Validation and review flow:** QA profile, exact scenario selector, baseline and patched reproduction, trusted draft PR publisher, idempotent recovery, and cancellation.
-4. **Daily operation:** scheduler enqueueing, recurrence deduplication, daily watermark, authentication/usage pause handling, and artifact retention.
+2. **Manual investigation slice (implemented):** persisted repair jobs and attempts, project-scoped user API, per-run opt-in, workflow-derived repositories, worker API with runtime metadata, separate Codex CLI service, bounded patch capture, live UI, and encrypted unvalidated draft PR publication.
+3. **Validation and review flow (follow-up):** QA profile, exact scenario selector, baseline and patched reproduction, validation evidence, base-branch drift revalidation, idempotent recovery hardening, and cancellation.
+4. **Daily operation (follow-up):** scheduler enqueueing, recurrence deduplication, daily watermark, authentication/usage pause handling, and artifact retention.
 
 Required checks include cross-project authorization, simultaneous enqueue/claim, stale-worker completion rejection, cancellation that kills the process tree, credential/log redaction, exact outline selection, zero-test rejection, unchanged source execution, behavior-preserving patch validation, and duplicate-PR recovery. Exercise subprocess handling with a fake CLI before spending account allowance. A real smoke test uses a disposable branch and an explicitly configured QA profile.
 

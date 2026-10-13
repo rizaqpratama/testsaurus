@@ -9,10 +9,12 @@ describe('AutomationRepairSettingsService', () => {
   let service: AutomationRepairSettingsService;
   let workflows: Array<{ githubRepoName: string | null }>;
   let executionRepos: Array<{ owner: string | null; name: string | null }>;
+  let servesProject: ReturnType<typeof vi.fn>;
   let verify: ReturnType<typeof vi.fn>;
   const behavior = { enabled: true, baseBranch: 'master', sourceMode: 'latest_branch' as const, autoPublishDraft: false };
   beforeEach(() => {
     stored = null;
+    servesProject = vi.fn().mockReturnValue(true);
     workflows = [{ githubRepoName: 'qa-cs---py' }, { githubRepoName: 'qa-billing' }, { githubRepoName: null }];
     executionRepos = [{ owner: 'legacy-org', name: 'qa-old' }, { owner: null, name: null }];
     const query = { addSelect: vi.fn().mockReturnThis(), where: vi.fn().mockReturnThis(), getOne: vi.fn(async () => stored ? { ...stored } : null) };
@@ -23,7 +25,7 @@ describe('AutomationRepairSettingsService', () => {
       where: vi.fn().mockReturnThis(), distinct: vi.fn().mockReturnThis(), getRawMany: vi.fn(async () => executionRepos) };
     service = new AutomationRepairSettingsService(repo as never, { find: vi.fn().mockResolvedValue([{ lastSeenAt: new Date(), allowedRepositories: null }]) } as never,
       { findOneBy: vi.fn().mockResolvedValue({ id: 1, githubRepoOwner: 'ninja-van' }) } as never, crypto, { verifyToken: verify } as never,
-      { find: vi.fn(async () => workflows) } as never, { createQueryBuilder: vi.fn(() => executionQuery) } as never);
+      { find: vi.fn(async () => workflows) } as never, { createQueryBuilder: vi.fn(() => executionQuery) } as never, { servesProject } as never);
   });
   it('encrypts the credential at rest and never returns it in public settings', async () => {
     const result = await service.update(1, { ...behavior, publisherToken: 'test-publishing-token', autoPublishDraft: true });
@@ -34,6 +36,10 @@ describe('AutomationRepairSettingsService', () => {
     expect(result).toMatchObject({ publisherTokenConfigured: true, workerOnline: true });
     expect(await service.publisherToken(1)).toBe('test-publishing-token');
     expect(verify).toHaveBeenCalledWith('test-publishing-token');
+  });
+  it('does not advertise a worker assigned to a different project', async () => {
+    servesProject.mockReturnValue(false);
+    expect(await service.get(2)).toMatchObject({ workerOnline: false, workerLastSeenAt: null });
   });
   it('lists workflow and execution repositories without inventing names from missing metadata', async () => {
     const result = await service.get(1);

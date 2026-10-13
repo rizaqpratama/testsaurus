@@ -23,11 +23,13 @@ describe('repair patch publication', () => {
   let failPrResponse: boolean;
   let changedBranch: boolean;
   let original: string;
+  let baseMoved: boolean;
   let runEnabled: boolean;
   beforeEach(() => {
     job = { id: 1, projectId: 1, testRunId: 116, status: 'patch_ready', sourceCommit: 'a'.repeat(40), sourceBranch: 'master',
       repositoryOwner: 'ninja-van', repositoryName: 'qa-cs---py', patchDiff: patch, failures: [{ refId: 'TC-1', title: 'Date formatting' }],
       publicationStatus: 'pending', publicationLeaseToken: 'lease', publicationCommit: null } as AutomationRepairJob;
+    baseMoved = false;
     runEnabled = true;
     branchExists = false; prExists = false; failPrResponse = false; changedBranch = false; original = 'old\n';
     request = vi.fn(async (_token, repository, path, method, body) => {
@@ -37,13 +39,14 @@ describe('repair patch publication', () => {
       if (path === '/git/blobs') return { sha: 'new-blob' };
       if (path === '/git/trees') return { sha: 'new-tree' };
       if (path === '/git/commits') return { sha: 'new-commit' };
+      if (path === `/git/ref/heads/${job.sourceBranch}`) return { object: { sha: baseMoved ? 'b'.repeat(40) : job.sourceCommit } };
       if (path.startsWith('/git/ref/heads/')) return branchExists ? { object: { sha: changedBranch ? 'foreign-commit' : 'new-commit' } } : null;
       if (path === '/git/refs') { branchExists = true; return {}; }
-      if (path.startsWith('/pulls?')) return prExists ? [{ html_url: `https://github.com/${repository}/pull/12` }] : [];
+      if (path.startsWith('/pulls?')) return prExists ? [{ html_url: `https://github.com/${repository}/pull/12`, head: { sha: 'new-commit' } }] : [];
       if (path === '/pulls' && method === 'POST') {
         prExists = true;
         if (failPrResponse) throw new Error('Response lost after PR creation');
-        return { html_url: `https://github.com/${repository}/pull/12` };
+        return { html_url: `https://github.com/${repository}/pull/12`, head: { sha: 'new-commit' } };
       }
       throw new Error(`Unexpected request ${path}`);
     });
@@ -77,6 +80,14 @@ describe('repair patch publication', () => {
     expect(request).toHaveBeenCalledWith('publisher-secret', 'ninja-van/qa-cs---py', '/pulls', 'POST', expect.objectContaining({ draft: true, base: 'master', body: expect.stringContaining('unvalidated') }));
     expect(job.publicationStatus).toBe('published');
   });
+  it('retains the patch without creating a branch or PR when the base advanced', async () => {
+    baseMoved = true;
+    await service.publishPending();
+    expect(job.publicationStatus).toBe('failed');
+    expect(job.publicationError).toMatch(/base branch changed/);
+    expect(request.mock.calls.some((call) => call[3] === 'POST')).toBe(false);
+  });
+
   it('publishes to another job repository without using the initial repository', async () => {
     job.repositoryOwner = 'other-team'; job.repositoryName = 'qa-billing'; job.sourceBranch = 'main';
     await service.publishPending();

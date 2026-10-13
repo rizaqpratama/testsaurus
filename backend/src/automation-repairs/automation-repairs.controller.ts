@@ -52,6 +52,12 @@ export class AutomationRepairsController {
     return this.repairs.getForRun(runId, jobId);
   }
 
+  @Post(':jobId/retry')
+  @RequireScope(Scope.WRITE_TEST_RUNS, 'TestRun')
+  retry(@Param('runId', ParseIntPipe) runId: number, @Param('jobId', ParseIntPipe) jobId: number) {
+    return this.repairs.retryForRun(runId, jobId);
+  }
+
   @Post(':jobId/publish')
   @RequireScope(Scope.WRITE_TEST_RUNS, 'TestRun')
   async publish(@Param('runId', ParseIntPipe) runId: number, @Param('jobId', ParseIntPipe) jobId: number) {

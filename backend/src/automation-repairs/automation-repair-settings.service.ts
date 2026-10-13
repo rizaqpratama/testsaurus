@@ -9,6 +9,7 @@ import { Project } from '../projects/project.entity';
 import { IntegrationCredentialsCryptoService } from '../common/crypto/integration-credentials-crypto.service';
 import { AutomationRepairSettingsEntity, AutomationRepairWorker } from './automation-repair-settings.entity';
 import { UpdateAutomationRepairSettingsDto } from './dto/update-automation-repair-settings.dto';
+import { AutomationRepairWorkerPolicy } from './automation-repair-worker-policy';
 import { AutomationRepairGithubClient } from './automation-repair-github.client';
 
 export function validRepairBranch(branch: string): boolean {
@@ -28,6 +29,7 @@ export class AutomationRepairSettingsService {
     private readonly github: AutomationRepairGithubClient,
     @InjectRepository(TestSuiteWorkflow) private readonly workflows: Repository<TestSuiteWorkflow>,
     @InjectRepository(TestRunExecution) private readonly executions: Repository<TestRunExecution>,
+    private readonly workerPolicy: AutomationRepairWorkerPolicy,
   ) {}
 
   async get(projectId: number): Promise<AutomationRepairSettings> {
@@ -45,8 +47,8 @@ export class AutomationRepairSettingsService {
       ...workflows.filter((workflow) => project.githubRepoOwner && workflow.githubRepoName).map((workflow) => `${project.githubRepoOwner}/${workflow.githubRepoName}`),
       ...executionRepos.filter((repo) => repo.owner && repo.name).map((repo) => `${repo.owner}/${repo.name}`),
     ].filter(validRepairRepository))].sort();
-    const worker = workers.find((candidate) => candidate.allowedRepositories === null
-      || repositories.length === 0 || candidate.allowedRepositories?.some((allowed) => repositories.some((repo) => repo.toLowerCase() === allowed.toLowerCase())));
+    const worker = this.workerPolicy.servesProject(projectId, repositories) ? workers.find((candidate) => candidate.allowedRepositories === null
+      || repositories.length === 0 || candidate.allowedRepositories?.some((allowed) => repositories.some((repo) => repo.toLowerCase() === allowed.toLowerCase()))) : undefined;
 
     return {
       projectId, repositories,

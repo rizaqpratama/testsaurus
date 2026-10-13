@@ -105,6 +105,9 @@ import { AutomationRepairJob } from '../automation-repairs/automation-repair-job
 import { AutomationRepairJobEvent } from '../automation-repairs/automation-repair-job-event.entity';
 import { CreateAutomationRepairJobs1791700000000 } from './migrations/1791700000000-CreateAutomationRepairJobs';
 import { AutomationRepairSettingsEntity, AutomationRepairWorker } from '../automation-repairs/automation-repair-settings.entity';
+import { AutomationRepairAttempt } from '../automation-repairs/automation-repair-attempt.entity';
+import { RecordAutomationRepairAttempts1791840000000 } from './migrations/1791840000000-RecordAutomationRepairAttempts';
+import { DeduplicateRepairJobs1791850000000 } from './migrations/1791850000000-DeduplicateRepairJobs';
 import { RemoveProjectRepairPause1791830000000 } from './migrations/1791830000000-RemoveProjectRepairPause';
 import { OptInRepairPerTestRun1791820000000 } from './migrations/1791820000000-OptInRepairPerTestRun';
 import { UseWorkflowRepairRepositories1791810000000 } from './migrations/1791810000000-UseWorkflowRepairRepositories';
@@ -162,6 +165,7 @@ export const DATABASE_ENTITIES = [
   ProjectAutomationFailureRateSnapshot,
   ProjectAutomationFailureRateSnapshotSource,
   AutomationRepairJob,
+  AutomationRepairAttempt,
   AutomationRepairJobEvent,
   AutomationRepairSettingsEntity,
   AutomationRepairWorker,
@@ -228,6 +232,8 @@ export const DATABASE_MIGRATIONS = [
   UseWorkflowRepairRepositories1791810000000,
   OptInRepairPerTestRun1791820000000,
   RemoveProjectRepairPause1791830000000,
+  RecordAutomationRepairAttempts1791840000000,
+  DeduplicateRepairJobs1791850000000,
 ];
 
 export function createDatabaseOptions(

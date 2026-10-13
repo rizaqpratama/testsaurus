@@ -1,4 +1,6 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { type Mock, beforeEach, describe, expect, it, vi } from 'vitest';
+import { AutomationRepairJob } from './automation-repair-job.entity';
+import { AutomationRepairAttempt } from './automation-repair-attempt.entity';
 import { AutomationRepairsService } from './automation-repairs.service';
 
 describe('AutomationRepairsService', () => {
@@ -7,15 +9,21 @@ describe('AutomationRepairsService', () => {
   let settings: { get: ReturnType<typeof vi.fn>; recordWorker: ReturnType<typeof vi.fn> };
   let claimQuery: { andWhere: ReturnType<typeof vi.fn> };
   let job: Record<string, unknown>;
-  let updateJob: ReturnType<typeof vi.fn>;
+  let updateJob: Mock;
   let run: Record<string, unknown>;
   let execution: Record<string, unknown>;
+  let jobs: Record<string, Mock>;
+  let events: Record<string, Mock>;
+  let attempts: Record<string, Mock>;
+  let assignment: { projectIds: number[]; repositories: string[] | null };
+  let claimJobs: Record<string, Mock>;
   let capturedValues: Record<string, unknown> | null;
 
   beforeEach(() => {
     const headSha = 'b'.repeat(40);
     githubService = { getWorkflowRunHeadSha: vi.fn().mockResolvedValue(headSha) };
     capturedValues = null;
+    assignment = { projectIds: [1], repositories: null };
     settings = { get: vi.fn().mockResolvedValue({ enabled: true, baseBranch: 'master', sourceMode: 'execution_commit' }), recordWorker: vi.fn() };
 
     run = { id: 116, projectId: 1, executionMode: 'automated', repairAgentEnabled: true };
@@ -57,22 +65,24 @@ describe('AutomationRepairsService', () => {
     const executions = { findOne: vi.fn().mockResolvedValue(execution) };
     const items = { find: vi.fn().mockResolvedValue([item]) };
     updateJob = vi.fn().mockResolvedValue({ affected: 1 });
-    const jobs = {
-      findOneBy: vi.fn(async () => job),
+    jobs = {
+      findOneBy: vi.fn(async () => ({ ...job })),
       update: updateJob,
       createQueryBuilder: vi.fn().mockReturnValue(queryBuilder),
       findOneByOrFail: vi.fn().mockResolvedValue(job),
       findOne: vi.fn().mockResolvedValue(job),
     };
-    const events = {
+    events = {
       insert: vi.fn().mockResolvedValue(undefined),
       find: vi.fn().mockResolvedValue([]),
     };
 
     claimQuery = { setLock: vi.fn().mockReturnThis(), setOnLocked: vi.fn().mockReturnThis(), where: vi.fn().mockReturnThis(),
       andWhere: vi.fn().mockReturnThis(), orderBy: vi.fn().mockReturnThis(), getOne: vi.fn().mockResolvedValue(null) } as typeof claimQuery;
+    attempts = { find: vi.fn().mockResolvedValue([]), update: vi.fn(), insert: vi.fn() };
+    claimJobs = { createQueryBuilder: vi.fn(() => claimQuery), save: vi.fn(async (value) => value) };
     service = new AutomationRepairsService(
-      { transaction: vi.fn(async (callback) => callback({ getRepository: () => ({ createQueryBuilder: () => claimQuery }) })) } as never,
+      { transaction: vi.fn(async (callback) => callback({ getRepository: (entity: unknown) => entity === AutomationRepairJob ? { ...claimJobs, ...jobs, createQueryBuilder: (...args: unknown[]) => args[0] === 'job' ? claimQuery : jobs.createQueryBuilder() } : entity === AutomationRepairAttempt ? attempts : events })) } as never,
       githubService as never,
       runs as never,
       executions as never,
@@ -80,6 +90,8 @@ describe('AutomationRepairsService', () => {
       jobs as never,
       events as never,
       settings as never,
+      { assignment: vi.fn(() => assignment), assertJob: vi.fn() } as never,
+      attempts as never,
     );
   });
 
@@ -127,6 +139,12 @@ describe('AutomationRepairsService', () => {
     expect(claimQuery.andWhere).toHaveBeenCalledWith(expect.stringContaining('r."repairAgentEnabled" = true'));
     expect(claimQuery.andWhere).toHaveBeenCalledWith('1=1', { repositories: undefined });
   });
+  it('does not let a worker expand the server repository assignment', async () => {
+    assignment = { projectIds: [1], repositories: ['qa-team/qa-orders'] };
+    await service.claim({ workerId: 'worker', allowedRepositories: [] });
+    expect(settings.recordWorker).toHaveBeenCalledWith('worker', ['qa-team/qa-orders']);
+    await expect(service.claim({ workerId: 'worker', allowedRepositories: ['other-team/qa-billing'] })).rejects.toThrow(/no overlap/);
+  });
   it('filters claims to an explicitly advertised repository list', async () => {
     await service.claim({ workerId: 'restricted-worker', allowedRepositories: ['QA-Team/qa-orders', 'other-team/qa-billing'] });
     expect(claimQuery.andWhere).toHaveBeenCalledWith(expect.stringContaining('IN (:...repositories)'), { repositories: ['qa-team/qa-orders', 'other-team/qa-billing'] });
@@ -143,7 +161,70 @@ describe('AutomationRepairsService', () => {
     run.repairAgentEnabled = false;
     Object.assign(job, { status: 'running', testRunId: 116, leaseToken: 'lease', leaseExpiresAt: new Date(Date.now() + 60_000) });
     await expect(service.heartbeat(700, { leaseToken: 'lease', phase: 'investigating' })).rejects.toThrow(/turned off/);
-    expect(updateJob).toHaveBeenCalledWith({ id: 700, leaseToken: 'lease' }, expect.objectContaining({ status: 'cancelled', leaseToken: null }));
+    expect(updateJob).toHaveBeenCalledWith({ id: 700, status: 'running', leaseToken: 'lease' }, expect.objectContaining({ status: 'cancelled', leaseToken: null }));
+  });
+
+  it('rejects a running job with no lease expiry', async () => {
+    Object.assign(job, { status: 'running', leaseToken: 'lease', leaseExpiresAt: null });
+    await expect(service.heartbeat(700, { leaseToken: 'lease', phase: 'investigating' })).rejects.toThrow(/expired/);
+    expect(updateJob).not.toHaveBeenCalled();
+  });
+  it('persists completion classification and session on the same attempt', async () => {
+    Object.assign(job, { status: 'running', projectId: 1, testRunId: 116, attemptCount: 2, leaseToken: 'lease', leaseExpiresAt: new Date(Date.now() + 60000) });
+    await service.complete(700, { leaseToken: 'lease', status: 'needs_human', diagnosis: 'Application behavior changed', proposedClassification: 'suspected_application_bug', sessionId: 'session-2' });
+    expect(attempts.update).toHaveBeenCalledWith({ jobId: 700, attemptNumber: 2 }, expect.objectContaining({ status: 'needs_human', sessionId: 'session-2', result: expect.objectContaining({ validation: 'not_run', proposedClassification: 'suspected_application_bug' }) }));
+  });
+  it('rejects a late heartbeat instead of writing over a reclaimed lease', async () => {
+    Object.assign(job, { status: 'running', testRunId: 116, leaseToken: 'lease', leaseExpiresAt: new Date(Date.now() + 60_000) });
+    updateJob.mockResolvedValue({ affected: 0 });
+    await expect(service.heartbeat(700, { leaseToken: 'lease', phase: 'investigating' })).rejects.toThrow(/lost before the heartbeat/);
+    expect(updateJob).toHaveBeenCalledWith(expect.objectContaining({ leaseToken: 'lease', status: 'running', leaseExpiresAt: expect.objectContaining({ _type: 'moreThan' }) }), expect.any(Object));
+  });
+  it('rejects completion when its lease is lost during configuration lookup', async () => {
+    Object.assign(job, { status: 'running', testRunId: 116, projectId: 1, leaseToken: 'lease', leaseExpiresAt: new Date(Date.now() + 60_000) });
+    settings.get.mockResolvedValue({ autoPublishDraft: false });
+    updateJob.mockResolvedValue({ affected: 0 });
+    await expect(service.complete(700, { leaseToken: 'lease', status: 'failed', diagnosis: 'old worker' })).rejects.toThrow(/lost before completion/);
+    expect(updateJob).toHaveBeenCalledWith(expect.objectContaining({ leaseToken: 'lease', status: 'running' }), expect.objectContaining({ status: 'failed' }));
+    expect(job.status).toBe('running');
+  });
+
+  it('retains the terminal job instead of queueing duplicate work', async () => {
+    Object.assign(job, { status: 'patch_ready', testRunId: 116, dedupeKey: 'same-key' });
+    jobs.createQueryBuilder().execute.mockResolvedValue({ identifiers: [] });
+    const result = await service.createForExecution(116, 7, { executionId: 155, itemIds: [901] });
+    expect(result.id).toBe(700);
+    expect(result.status).toBe('patch_ready');
+    expect(jobs.findOne).toHaveBeenCalledWith(expect.objectContaining({ where: { dedupeKey: expect.any(String) } }));
+    expect(events.insert).not.toHaveBeenCalled();
+  });
+  it('explicitly retries the same failed job without erasing its attempts', async () => {
+    Object.assign(job, { status: 'failed', testRunId: 116, attemptCount: 2 });
+    attempts.find.mockResolvedValue([{ attemptNumber: 1 }, { attemptNumber: 2 }]);
+    const result = await service.retryForRun(116, 700);
+    expect(result.attempts).toHaveLength(2);
+    expect(updateJob.mock.calls[0][1]).not.toHaveProperty('attemptCount');
+    expect(attempts.update).not.toHaveBeenCalled();
+  });
+  it('cannot retry a patch-ready job and create a second investigation', async () => {
+    updateJob.mockResolvedValue({ affected: 0 });
+    await expect(service.retryForRun(116, 700)).rejects.toThrow(/Only unsuccessful/);
+    expect(events.insert).not.toHaveBeenCalled();
+  });
+  it('records a new attempt with runtime metadata and workflow context on claim', async () => {
+    Object.assign(job, { status: 'queued', attemptCount: 0, repositoryOwner: 'ninja-van', repositoryName: 'qa-cs---py', workflowFile: 'tests.yml', jobPlanYaml: 'plan: test' });
+    (claimQuery as unknown as { getOne: ReturnType<typeof vi.fn> }).getOne.mockResolvedValue(job);
+    const result = await service.claim({ workerId: 'worker', runtimeMetadata: { codexVersion: 'codex-cli 0.130.0', nodeVersion: 'v24' } });
+    expect(result).toMatchObject({ attemptCount: 1, workflowFile: 'tests.yml', jobPlanYaml: 'plan: test' });
+    expect(attempts.insert).toHaveBeenCalledWith(expect.objectContaining({ jobId: 700, attemptNumber: 1, runtimeMetadata: { codexVersion: 'codex-cli 0.130.0', nodeVersion: 'v24' } }));
+    expect(claimQuery.andWhere).toHaveBeenCalledWith('job.projectId IN (:...projectIds)', { projectIds: [1] });
+  });
+  it('closes an expired attempt before recording its replacement', async () => {
+    Object.assign(job, { status: 'running', attemptCount: 2 });
+    (claimQuery as unknown as { getOne: ReturnType<typeof vi.fn> }).getOne.mockResolvedValue(job);
+    await service.claim({ workerId: 'new-worker' });
+    expect(attempts.update).toHaveBeenCalledWith({ jobId: 700, attemptNumber: 2 }, expect.objectContaining({ status: 'failed' }));
+    expect(attempts.insert).toHaveBeenCalledWith(expect.objectContaining({ attemptNumber: 3 }));
   });
 
   it('rejects repairs until the run explicitly opts in', async () => {

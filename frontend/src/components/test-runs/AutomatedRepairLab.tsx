@@ -3,36 +3,18 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
-import { AlertCircle, ArrowLeft, Check, CircleDot, Clock3, Code2, GitBranch, LoaderCircle, RefreshCw, Sparkles } from 'lucide-react';
+import { AlertCircle, ArrowLeft, Check, GitBranch, LoaderCircle, Sparkles } from 'lucide-react';
 import type { TestRun, TestRunExecution, TestRunItem } from '@/types';
 import { Badge } from '@/components/ui/Badge';
 import Button from '@/components/ui/Button';
 import { automationRepairsApi, type AutomationRepairJob, type AutomationRepairSettings } from '@/lib/api/automation-repairs';
 import { testRunsApi } from '@/lib/api/test-runs';
 import TestRunPageTabs from './TestRunPageTabs';
-
-type RepairCase = {
-  id: number;
-  ref: string;
-  title: string;
-  error: string;
-};
-
-type LocalSimulationStage = 'idle' | 'queued' | 'preparing' | 'investigating' | 'complete';
-
-const LOCAL_SIMULATION_STAGES: Exclude<LocalSimulationStage, 'idle'>[] = [
-  'queued',
-  'preparing',
-  'investigating',
-  'complete',
-];
-
-const LOCAL_SIMULATION_LABELS: Record<Exclude<LocalSimulationStage, 'idle'>, string> = {
-  queued: 'Selected failures captured in this browser',
-  preparing: 'Repository checkout skipped in local demo',
-  investigating: 'Codex CLI skipped in local demo',
-  complete: 'Demo finished; no repair job or code change was created',
-};
+import { AutomatedRepairJobDetail } from './AutomatedRepairJobDetail';
+import { AutomatedRepairJobList } from './AutomatedRepairJobList';
+import { AutomatedRepairSimulationControls, AutomatedRepairSimulationPanel } from './AutomatedRepairSimulation';
+import type { RepairCase } from './AutomatedRepairLab.types';
+import { useAutomatedRepairSimulation } from './useAutomatedRepairSimulation';
 
 function buildFailedCases(items: TestRunItem[]): RepairCase[] {
   return items
@@ -49,27 +31,6 @@ function buildFailedCases(items: TestRunItem[]): RepairCase[] {
     });
 }
 
-function statusLabel(job: AutomationRepairJob): string {
-  if (job.status === 'queued') return 'Waiting for worker';
-  if (job.status === 'running') return job.statusMessage || job.phase.replaceAll('_', ' ');
-  if (job.status === 'patch_ready') return 'Patch ready · unvalidated';
-  if (job.status === 'needs_human') return 'Needs human review';
-  if (job.status === 'cancelled') return 'Cancelled';
-  return 'Failed';
-}
-
-function statusClass(status: AutomationRepairJob['status']): string {
-  if (status === 'patch_ready') return 'border-[var(--chart-2)]/30 bg-[var(--chart-2)]/10 text-[var(--success-ink)]';
-  if (status === 'running') return 'border-[var(--accent)]/30 bg-[var(--accent)]/10 text-[var(--foreground)]';
-  if (status === 'failed' || status === 'needs_human') return 'border-[var(--destructive)]/30 bg-[var(--destructive)]/10 text-[var(--destructive)]';
-  return 'border-[var(--hairline)] bg-[var(--canvas-soft)] text-[var(--muted-foreground)]';
-}
-
-function dateLabel(value: string): string {
-  const date = new Date(value);
-  return Number.isNaN(date.valueOf()) ? value : date.toLocaleString();
-}
-
 export default function AutomatedRepairLab({ run }: { run: TestRun }) {
   const searchParams = useSearchParams();
   const buildParam = searchParams.get('build');
@@ -84,10 +45,9 @@ export default function AutomatedRepairLab({ run }: { run: TestRun }) {
   const [loadingJobs, setLoadingJobs] = useState(true);
   const [queueing, setQueueing] = useState(false);
   const [publishing, setPublishing] = useState(false);
+  const [retrying, setRetrying] = useState(false);
   const [settings, setSettings] = useState<AutomationRepairSettings | null>(null);
   const [settingsError, setSettingsError] = useState<string | null>(null);
-  const [localSimulationStage, setLocalSimulationStage] = useState<LocalSimulationStage>('idle');
-  const [localSimulationCaseRefs, setLocalSimulationCaseRefs] = useState<string[]>([]);
   const [error, setError] = useState<string | null>(null);
   const executionId = execution?.id;
   const baseCommit = execution?.commit;
@@ -102,8 +62,8 @@ export default function AutomatedRepairLab({ run }: { run: TestRun }) {
       : null);
   const cases = useMemo(() => buildFailedCases(executionItems), [executionItems]);
   const activeJobs = jobs.some((job) => job.status === 'running' || (run.repairAgentEnabled && (job.status === 'queued' || job.publicationStatus === 'pending' || job.publicationStatus === 'publishing')));
-  const localSimulationInProgress = ['queued', 'preparing', 'investigating'].includes(localSimulationStage);
   const showLocalSimulation = process.env.NODE_ENV !== 'production';
+  const localSimulation = useAutomatedRepairSimulation(cases, selectedIds, executionId);
 
   useEffect(() => {
     let cancelled = false;
@@ -153,21 +113,7 @@ export default function AutomatedRepairLab({ run }: { run: TestRun }) {
   useEffect(() => {
     setSelectedJobId(null);
     setSelectedJob(null);
-    setLocalSimulationStage('idle');
-    setLocalSimulationCaseRefs([]);
   }, [executionId]);
-
-  useEffect(() => {
-    const nextStage: Partial<Record<LocalSimulationStage, LocalSimulationStage>> = {
-      queued: 'preparing',
-      preparing: 'investigating',
-      investigating: 'complete',
-    };
-    const next = nextStage[localSimulationStage];
-    if (!next) return;
-    const timer = window.setTimeout(() => setLocalSimulationStage(next), 650);
-    return () => window.clearTimeout(timer);
-  }, [localSimulationStage]);
 
   const refreshJobs = useCallback(async () => {
     if (!executionId) {
@@ -240,11 +186,18 @@ export default function AutomatedRepairLab({ run }: { run: TestRun }) {
     } finally { setPublishing(false); }
   };
 
-  const runLocalSimulation = () => {
-    if (selectedIds.length === 0 || localSimulationInProgress) return;
-    setLocalSimulationCaseRefs(cases.filter((item) => selectedIds.includes(item.id)).map((item) => item.ref));
-    setLocalSimulationStage('queued');
+  const retryRepair = async () => {
+    if (!selectedJob || retrying || !run.repairAgentEnabled || !['failed', 'needs_human', 'cancelled'].includes(selectedJob.status)) return;
+    setRetrying(true); setError(null);
+    try {
+      const response = await automationRepairsApi.retry(run.id, selectedJob.id);
+      setSelectedJob(response.data);
+      await refreshJobs();
+    } catch (failure) {
+      setError(failure instanceof Error ? failure.message : 'Could not retry the repair investigation');
+    } finally { setRetrying(false); }
   };
+
 
   if (loadingExecution) {
     return <section className="flex flex-col gap-6" aria-label="Automation repair agent"><TestRunPageTabs projectId={run.projectId} runId={run.id} /><p className="text-sm text-[var(--muted-foreground)]">Loading execution #{buildParam}…</p></section>;
@@ -332,10 +285,7 @@ export default function AutomatedRepairLab({ run }: { run: TestRun }) {
               {error && <p role="alert" className="mt-2 rounded-[var(--rounded-md)] border border-[var(--destructive)]/30 bg-[var(--destructive)]/10 p-2 text-xs text-[var(--destructive)]">{error}</p>}
             </div>
             <div className="flex flex-wrap justify-end gap-2">
-              {showLocalSimulation && <Button type="button" variant="outline" disabled={!selectedIds.length || localSimulationInProgress} onClick={runLocalSimulation} data-testid="simulate-repair-button">
-                {localSimulationInProgress ? <LoaderCircle aria-hidden="true" className="animate-spin" data-icon="inline-start" /> : <RefreshCw aria-hidden="true" data-icon="inline-start" />}
-                {localSimulationStage === 'complete' ? 'Run simulation again' : localSimulationInProgress ? 'Simulating…' : 'Run local simulation'}
-              </Button>}
+              {showLocalSimulation && <AutomatedRepairSimulationControls stage={localSimulation.stage} disabled={!selectedIds.length} onRun={localSimulation.run} />}
               <Button type="button" variant="cta" disabled={Boolean(queueUnavailableReason) || !selectedIds.length || queueing || loadingJobs} onClick={queueRepair} data-testid="queue-repair-button">
                 {queueing ? <LoaderCircle aria-hidden="true" className="animate-spin" data-icon="inline-start" /> : <Sparkles aria-hidden="true" data-icon="inline-start" />}
                 {queueing ? 'Queuing…' : 'Queue repair'}
@@ -345,71 +295,9 @@ export default function AutomatedRepairLab({ run }: { run: TestRun }) {
         </section>
 
         <div className="flex min-w-0 flex-col gap-5">
-          {localSimulationStage !== 'idle' && (
-            <section className="rounded-[var(--rounded-lg)] border border-[var(--chart-4)]/30 bg-[var(--surface-card)]" aria-label="Local repair simulation" data-testid="local-repair-simulation">
-              <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[var(--hairline)] p-4 sm:p-5">
-                <div><h2 className="text-base font-semibold text-[var(--foreground)]">Local simulation</h2><p className="mt-1 text-xs text-[var(--muted-foreground)]">{localSimulationCaseRefs.length} selected failure{localSimulationCaseRefs.length === 1 ? '' : 's'} · {localSimulationCaseRefs.join(', ')}</p></div>
-                <Badge variant="outline">Demo only</Badge>
-              </div>
-              <div className="p-4 sm:p-5">
-                <p className="mb-3 text-xs text-[var(--muted-foreground)]">This previews the job stages in your browser. It does not call GitHub, Codex CLI, or the repair API, and it creates no patch.</p>
-                <p role="status" data-testid="local-simulation-status" className="mb-3 text-xs text-[var(--foreground)]">
-                  {localSimulationStage === 'complete' ? 'Local simulation complete. No repair job was created.' : `Local simulation ${localSimulationStage}…`}
-                </p>
-                <ol className="flex flex-col gap-2" aria-live="polite">
-                  {LOCAL_SIMULATION_STAGES.map((stage) => {
-                    const stageIndex = LOCAL_SIMULATION_STAGES.indexOf(stage);
-                    const activeIndex = LOCAL_SIMULATION_STAGES.indexOf(localSimulationStage as Exclude<LocalSimulationStage, 'idle'>);
-                    const done = stageIndex < activeIndex || localSimulationStage === 'complete';
-                    const current = stage === localSimulationStage;
-                    return <li key={stage} className="flex items-center gap-2 text-xs">
-                      {done ? <Check aria-hidden="true" className="size-3.5 text-[var(--success-ink)]" /> : current ? <LoaderCircle aria-hidden="true" className="size-3.5 animate-spin text-[var(--accent)]" /> : <CircleDot aria-hidden="true" className="size-3.5 text-[var(--muted-foreground)]" />}
-                      <span className={current || done ? 'text-[var(--foreground)]' : 'text-[var(--muted-foreground)]'}>{LOCAL_SIMULATION_LABELS[stage]}</span>
-                    </li>;
-                  })}
-                </ol>
-              </div>
-            </section>
-          )}
-          <section className="rounded-[var(--rounded-lg)] border border-[var(--hairline)] bg-[var(--surface-card)]">
-            <div className="flex items-center justify-between gap-3 border-b border-[var(--hairline)] p-4 sm:p-5">
-              <div><h2 className="text-base font-semibold text-[var(--foreground)]">Repair jobs</h2><p className="mt-1 text-xs text-[var(--muted-foreground)]">Persisted in Testsaurus; progress refreshes automatically.</p></div>
-              <button type="button" className="rounded-[var(--rounded-sm)] p-2 text-[var(--muted-foreground)] hover:bg-[var(--canvas-soft)] hover:text-[var(--foreground)]" onClick={() => void refreshJobs()} aria-label="Refresh repair jobs"><RefreshCw aria-hidden="true" className="size-4" /></button>
-            </div>
-            <div className="flex flex-col gap-2 p-4 sm:p-5">
-              {loadingJobs ? <p className="text-sm text-[var(--muted-foreground)]">Loading repair jobs…</p> : jobs.length === 0 ? <p className="text-sm text-[var(--muted-foreground)]">No repair jobs have been created for this execution.</p> : jobs.map((job) => (
-                <button key={job.id} type="button" onClick={() => setSelectedJobId(job.id)} className={`flex w-full items-start gap-3 rounded-[var(--rounded-md)] border p-3 text-left ${selectedJobId === job.id ? 'border-[var(--accent)]/40 bg-[var(--accent)]/5' : 'border-[var(--hairline)] hover:bg-[var(--canvas-soft)]'}`}>
-                  {job.status === 'running' ? <LoaderCircle aria-hidden="true" className="mt-0.5 size-4 shrink-0 animate-spin text-[var(--accent)]" /> : job.status === 'queued' ? <Clock3 aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-[var(--muted-foreground)]" /> : <CircleDot aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-[var(--muted-foreground)]" />}
-                  <span className="min-w-0 flex-1"><span className="flex flex-wrap items-center justify-between gap-2"><span className="text-sm font-medium text-[var(--foreground)]">Repair #{job.id}</span><Badge className={statusClass(job.status)}>{statusLabel(job)}</Badge></span><span className="mt-1 block text-xs text-[var(--muted-foreground)]">{dateLabel(job.createdAt)} · attempt {job.attemptCount || 0}</span></span>
-                </button>
-              ))}
-            </div>
-          </section>
-
-          {selectedJob && (
-            <section className="min-w-0 rounded-[var(--rounded-lg)] border border-[var(--hairline)] bg-[var(--surface-card)]">
-              <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[var(--hairline)] p-4 sm:p-5">
-                <div><h2 className="text-base font-semibold text-[var(--foreground)]">Repair #{selectedJob.id}</h2><p className="mt-1 font-mono text-xs text-[var(--muted-foreground)]">{selectedJob.repositoryOwner}/{selectedJob.repositoryName} · {selectedJob.sourceCommit?.slice(0, 12) ?? 'awaiting checkout'}</p></div>
-                <Badge className={statusClass(selectedJob.status)}>{statusLabel(selectedJob)}</Badge>
-              </div>
-              <div className="flex flex-col gap-4 p-4 sm:p-5">
-                <p className="text-sm text-[var(--foreground)]">{selectedJob.diagnosis ?? selectedJob.statusMessage ?? 'Waiting for the VPS repair worker.'}</p>
-                {selectedJob.status === 'queued' && <p className="rounded-[var(--rounded-md)] border border-[var(--hairline)] bg-[var(--canvas-soft)] p-3 text-xs text-[var(--muted-foreground)]">The job stays queued until the separate Docker worker is running, has a Codex account session, and can read the target repository.</p>}
-                {selectedJob.result && <div><h3 className="mb-1 text-xs font-semibold text-[var(--foreground)]">Validation</h3><p className="text-xs text-[var(--muted-foreground)]">Not run. A QA environment and exact scenario selector have not been provisioned.</p></div>}
-                {selectedJob.result?.changedPaths?.length ? <div><h3 className="mb-1 text-xs font-semibold text-[var(--foreground)]">Changed files</h3><ul className="list-inside list-disc text-xs text-[var(--muted-foreground)]">{selectedJob.result.changedPaths.map((path) => <li key={path} className="font-mono">{path}</li>)}</ul></div> : null}
-                {selectedJob.status === 'patch_ready' && <div className="flex flex-col gap-2 rounded-[var(--rounded-md)] border border-[var(--hairline)] p-3">
-                  <h3 className="text-xs font-semibold text-[var(--foreground)]">Draft PR publishing</h3>
-                  {selectedJob.pullRequestUrl ? <a href={selectedJob.pullRequestUrl} target="_blank" rel="noopener noreferrer" className="text-sm text-[var(--foreground)] underline underline-offset-2">Open draft PR</a> : <>
-                    {['pending', 'publishing'].includes(selectedJob.publicationStatus ?? '') ? <p role="status" className="text-xs text-[var(--muted-foreground)]">{run.repairAgentEnabled ? 'Publishing draft PR in the background…' : 'Draft PR publication is paused while the repair agent is off for this run.'}</p> : <Button type="button" variant="outline" disabled={publishing || !run.repairAgentEnabled || !settings?.publisherTokenConfigured} onClick={publishRepair}>{publishing ? 'Queuing…' : selectedJob.publicationStatus === 'failed' ? 'Retry draft PR' : 'Create draft PR'}</Button>}
-                    {!settings?.publisherTokenConfigured && <p className="text-xs text-[var(--muted-foreground)]">Save a GitHub publishing credential in <Link href={`/projects/${run.projectId}/settings/repair-agent`} className="underline">repair agent settings</Link>.</p>}
-                  </>}
-                  {selectedJob.publicationError && <p role="alert" className="text-xs text-[var(--destructive)]">{selectedJob.publicationError}</p>}
-                </div>}
-                {selectedJob.patchDiff && <div><h3 className="mb-2 flex items-center gap-1.5 text-xs font-semibold text-[var(--foreground)]"><Code2 aria-hidden="true" className="size-3.5" />Proposed diff · unvalidated</h3><pre className="max-h-[480px] overflow-auto whitespace-pre rounded-[var(--rounded-md)] border border-[var(--hairline)] bg-[var(--canvas-soft)] p-3 font-mono text-[11px] leading-relaxed text-[var(--foreground)]">{selectedJob.patchDiff}</pre></div>}
-                {selectedJob.events?.length ? <div><h3 className="mb-2 text-xs font-semibold text-[var(--foreground)]">Activity</h3><ol className="flex flex-col gap-2">{selectedJob.events.map((event) => <li key={event.id} className="flex items-start gap-2 text-xs"><span className="mt-1 size-1.5 shrink-0 rounded-full bg-[var(--accent)]" /><span className="min-w-0 flex-1 text-[var(--muted-foreground)]">{event.message}</span><time className="shrink-0 text-[var(--muted-foreground)]">{new Date(event.createdAt).toLocaleTimeString()}</time></li>)}</ol></div> : null}
-              </div>
-            </section>
-          )}
+          <AutomatedRepairSimulationPanel stage={localSimulation.stage} caseRefs={localSimulation.caseRefs} />
+          <AutomatedRepairJobList jobs={jobs} loading={loadingJobs} selectedJobId={selectedJobId} onSelect={setSelectedJobId} onRefresh={() => void refreshJobs()} />
+          <AutomatedRepairJobDetail run={run} job={selectedJob} settings={settings} publishing={publishing} retrying={retrying} onPublish={() => void publishRepair()} onRetry={() => void retryRepair()} />
         </div>
       </div>
     </section>

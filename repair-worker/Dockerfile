@@ -1,9 +1,9 @@
-FROM node:24-bookworm-slim
+FROM node:24-bookworm-slim@sha256:d6aa754f16b3197301076f047b5def2f02ea1dbbc2ca920407d46d7ec7f87b20
 
 ARG CODEX_CLI_VERSION
 RUN test -n "$CODEX_CLI_VERSION" \
   && apt-get update \
-  && apt-get install -y --no-install-recommends bubblewrap ca-certificates git gosu \
+  && apt-get install -y --no-install-recommends bubblewrap ca-certificates git gosu util-linux \
   && rm -rf /var/lib/apt/lists/* \
   && npm install --global "@openai/codex@${CODEX_CLI_VERSION}" \
   && useradd --uid 10001 --create-home --shell /usr/sbin/nologin codex \
@@ -11,8 +11,10 @@ RUN test -n "$CODEX_CLI_VERSION" \
   && chown -R codex:codex /home/codex
 
 WORKDIR /app
-COPY repair-worker/worker.mjs ./worker.mjs
+COPY repair-worker/worker.mjs repair-worker/process-runner.mjs ./
+COPY shared/src/automation-repair-policy.ts ./automation-repair-policy.mts
 RUN chmod 0555 /app/worker.mjs
 
+ENV REPAIR_RUNTIME_IMAGE=node:24-bookworm-slim@sha256:d6aa754f16b3197301076f047b5def2f02ea1dbbc2ca920407d46d7ec7f87b20
 ENV CODEX_HOME=/home/codex/.codex
-CMD ["node", "/app/worker.mjs"]
+CMD ["flock", "--no-fork", "--nonblock", "/home/codex/.codex/.repair-worker.lock", "node", "/app/worker.mjs"]

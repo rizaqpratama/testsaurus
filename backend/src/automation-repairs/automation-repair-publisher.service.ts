@@ -1,7 +1,7 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
 import { Interval } from '@nestjs/schedule';
 import { InjectRepository } from '@nestjs/typeorm';
-import { DataSource, Repository } from 'typeorm';
+import { DataSource, MoreThan, Repository } from 'typeorm';
 import { randomUUID } from 'node:crypto';
 import { applyPatch, parsePatch } from 'diff';
 import { TestRun } from '../test-runs/test-run.entity';
@@ -10,6 +10,7 @@ import { AutomationRepairJobEvent } from './automation-repair-job-event.entity';
 import { AutomationRepairSettingsService, validRepairBranch } from './automation-repair-settings.service';
 import { AutomationRepairGithubClient } from './automation-repair-github.client';
 import { validRepairRepository } from './automation-repair-repository';
+import { redactRepairText } from '@testsaurus/shared';
 import { ConfigService } from '@nestjs/config';
 
 export function parseRepairPatch(patch: string) {
@@ -109,12 +110,23 @@ export class AutomationRepairPublisherService {
       const changes = parseRepairPatch(job.patchDiff ?? '');
       if (job.patchDiff!.includes(token)) throw new Error('The patch contains the publishing credential and cannot be published');
       const request = async <T>(path: string, method = 'GET', body?: unknown): Promise<T> => {
+        await this.renewLease(job);
+        if (method !== 'GET' && !(await this.runs.findOneBy({ id: job.testRunId }))?.repairAgentEnabled) throw new Error('Repair agent was turned off before publication');
         const result = await this.github.request<T>(token!, repository, path, method, body);
         if (!result) throw new Error('GitHub returned an empty response');
         return result;
       };
       const branch = `testsaurus/repair-${job.id}`;
       let commit = job.publicationCommit;
+      if (commit) {
+        const existing = await request<Array<{ html_url: string; head: { sha: string } }>>(`/pulls?state=all&head=${encodeURIComponent(`${job.repositoryOwner}:${branch}`)}&base=${encodeURIComponent(base)}`);
+        if (existing[0]) {
+          if (existing[0].head?.sha !== commit) throw new Error('The existing repair PR was changed externally');
+          await this.markPublished(job, existing[0].html_url);
+          return;
+        }
+      }
+      await this.assertBaseUnchanged(request, base, job.sourceCommit!);
       if (!commit) {
         const parent = await request<{ tree: { sha: string } }>(`/git/commits/${job.sourceCommit}`);
         const tree = await request<{ truncated: boolean; tree: Array<{ path: string; mode: string; type: string; sha: string }> }>(`/git/trees/${parent.tree.sha}?recursive=1`);
@@ -143,36 +155,59 @@ export class AutomationRepairPublisherService {
           message: `Testsaurus repair #${job.id}: automation candidate`, tree: newTree.sha, parents: [job.sourceCommit],
         });
         commit = created.sha;
-        const saved = await this.jobs.update({ id: job.id, publicationLeaseToken: job.publicationLeaseToken! }, { publicationCommit: commit });
+        const saved = await this.jobs.update({ id: job.id, publicationLeaseToken: job.publicationLeaseToken!, publicationStatus: 'publishing', publicationLeaseExpiresAt: MoreThan(new Date()) }, { publicationCommit: commit });
         if (!saved.affected) throw new Error('Publication lease was lost before branch creation');
       }
       if (!(await this.runs.findOneBy({ id: job.testRunId }))?.repairAgentEnabled) throw new Error('Repair agent was turned off before publication');
+      await this.renewLease(job);
       const ref = await this.github.request<{ object: { sha: string } }>(token, repository, `/git/ref/heads/${branch}`, 'GET', undefined, true);
       if (ref && ref.object.sha !== commit) throw new Error('The repair branch was changed externally; it will not be overwritten');
       if (!ref) await request('/git/refs', 'POST', { ref: `refs/heads/${branch}`, sha: commit });
       const prs = await request<Array<{ html_url: string }>>(`/pulls?state=all&head=${encodeURIComponent(`${job.repositoryOwner}:${branch}`)}&base=${encodeURIComponent(base)}`);
+      if (!prs[0]) await this.assertBaseUnchanged(request, base, job.sourceCommit!);
       const pr = prs[0] ?? await request<{ html_url: string }>('/pulls', 'POST', {
         title: `Testsaurus repair #${job.id}: ${safeText(job.failures[0]?.title ?? 'automation failure').slice(0, 160)}`,
         head: branch, base, draft: true, body: this.prBody(job),
       });
-      const prUrl = new URL(pr.html_url);
-      if (prUrl.origin !== 'https://github.com' || prUrl.username || prUrl.password || prUrl.search || prUrl.hash
-        || !prUrl.pathname.toLowerCase().startsWith(`/${repository.toLowerCase()}/pull/`)
-        || !/^\d+$/.test(prUrl.pathname.slice(`/${repository}/pull/`.length))) throw new Error('GitHub returned an unexpected PR URL');
-      const saved = await this.jobs.update({ id: job.id, publicationLeaseToken: job.publicationLeaseToken! }, {
-        publicationStatus: 'published', pullRequestUrl: pr.html_url, publicationError: null,
-        publicationLeaseToken: null, publicationLeaseExpiresAt: null,
-      });
-      if (saved.affected) await this.events.insert({ jobId: job.id, phase: 'finished', message: 'Draft PR created; QA validation has not run' });
+      await this.markPublished(job, pr.html_url);
     } catch (error) {
       let message = error instanceof Error ? error.message : 'Draft PR publication failed';
-      if (token) message = message.split(token).join('[REDACTED]');
+      message = redactRepairText(message, 1000, token ? [token] : []);
       const saved = await this.jobs.update({ id: job.id, publicationLeaseToken: job.publicationLeaseToken! }, {
         publicationStatus: 'failed', publicationError: message.slice(0, 1000),
         publicationLeaseToken: null, publicationLeaseExpiresAt: null,
       });
       if (saved.affected) await this.events.insert({ jobId: job.id, phase: 'finished', message: 'Draft PR publication failed; the proposed patch is retained for retry' });
     }
+  }
+
+  private async renewLease(job: AutomationRepairJob): Promise<void> {
+    const updated = await this.jobs.update({ id: job.id, publicationStatus: 'publishing',
+      publicationLeaseToken: job.publicationLeaseToken!, publicationLeaseExpiresAt: MoreThan(new Date()) },
+    { publicationLeaseExpiresAt: new Date(Date.now() + 10 * 60_000) });
+    if (!updated.affected) throw new Error('Publication lease was lost; no further GitHub operation will be attempted');
+  }
+
+  private async assertBaseUnchanged(request: <T>(path: string, method?: string, body?: unknown) => Promise<T>, base: string, sourceCommit: string): Promise<void> {
+    const current = await request<{ object: { sha: string } }>(`/git/ref/heads/${encodeURIComponent(base)}`);
+    if (current.object.sha.toLowerCase() !== sourceCommit.toLowerCase()) {
+      throw new Error('The base branch changed after investigation. The unvalidated patch is retained for human review; it will not be moved to newer code automatically.');
+    }
+  }
+
+  private async markPublished(job: AutomationRepairJob, url: string): Promise<void> {
+    const repository = `${job.repositoryOwner}/${job.repositoryName}`;
+    const prUrl = new URL(url);
+    if (prUrl.origin !== 'https://github.com' || prUrl.username || prUrl.password || prUrl.search || prUrl.hash
+      || !prUrl.pathname.toLowerCase().startsWith(`/${repository.toLowerCase()}/pull/`)
+      || !/^\d+$/.test(prUrl.pathname.slice(`/${repository}/pull/`.length))) throw new Error('GitHub returned an unexpected PR URL');
+    const saved = await this.jobs.update({ id: job.id, publicationLeaseToken: job.publicationLeaseToken!,
+      publicationLeaseExpiresAt: MoreThan(new Date()), publicationStatus: 'publishing' }, {
+      publicationStatus: 'published', pullRequestUrl: url, publicationError: null,
+      publicationLeaseToken: null, publicationLeaseExpiresAt: null,
+    });
+    if (!saved.affected) throw new Error('Publication lease was lost before saving the PR result');
+    await this.events.insert({ jobId: job.id, phase: 'finished', message: 'Draft PR available; QA validation has not run' });
   }
 
   private prBody(job: AutomationRepairJob): string {
