@@ -50,6 +50,7 @@ export default function ProjectRepairAgentSettings({ projectId }: { projectId: n
       const response = await automationRepairsApi.updateSettings(projectId, {
         baseBranch: settings.baseBranch,
         sourceMode: settings.sourceMode, autoPublishDraft: settings.autoPublishDraft,
+        queueMode: settings.queueMode ?? 'manual', dailyTime: settings.dailyTime ?? '02:00', timeZone: settings.timeZone ?? 'UTC',
         ...(token.trim() ? { publisherToken: token.trim() } : {}),
         ...(clearToken ? { clearPublisherToken: true } : {}),
       });
@@ -83,6 +84,21 @@ export default function ProjectRepairAgentSettings({ projectId }: { projectId: n
             </Select>
             <FieldDescription>{settings.sourceMode === 'latest_branch' ? 'Fetch the latest branch and record its SHA automatically. The failed run does not need a commit SHA.' : 'Use the commit recorded by the failed execution. A full SHA or accessible linked GitHub Actions run is required.'}</FieldDescription>
           </Field>
+        </FieldGroup>
+      </FieldSet>
+      <FieldSet disabled={saving}>
+        <FieldLegend>Daily repair queue</FieldLegend>
+        <FieldGroup>
+          <Field orientation="horizontal">
+            <input id="repair-daily-enabled" type="checkbox" checked={settings.queueMode === 'daily'} onChange={(e) => change('queueMode', e.target.checked ? 'daily' : 'manual')} className="size-4 accent-[var(--primary)]" />
+            <FieldContent><FieldLabel htmlFor="repair-daily-enabled">Automatically queue repairs daily</FieldLabel><FieldDescription>At the selected time, classify failures from each opted-in run’s latest execution after reports finish importing. Original test results are preserved; retry recommendations never rerun tests.</FieldDescription></FieldContent>
+          </Field>
+          {settings.queueMode === 'daily' && <>
+            <Field><FieldLabel htmlFor="repair-daily-time">Daily time</FieldLabel><Input id="repair-daily-time" type="time" value={settings.dailyTime ?? '02:00'} onChange={(e) => change('dailyTime', e.target.value)} required /></Field>
+            <Field><FieldLabel htmlFor="repair-timezone">Timezone</FieldLabel><Input id="repair-timezone" value={settings.timeZone ?? 'UTC'} onChange={(e) => change('timeZone', e.target.value)} placeholder="Asia/Jakarta" maxLength={100} required /><FieldDescription>Use an IANA timezone such as Asia/Jakarta. Only executions finished within the last 24 hours with imported reports are eligible.</FieldDescription></Field>
+            {settings.nextScheduledAt && <FieldDescription>Next queue: {new Date(settings.nextScheduledAt).toLocaleString('en-GB', { timeZone: settings.timeZone ?? 'UTC' })} ({settings.timeZone}).</FieldDescription>}
+            {settings.scheduleError && <Alert variant="destructive"><AlertTitle>Last schedule needs attention</AlertTitle><AlertDescription>{settings.scheduleError}</AlertDescription></Alert>}
+          </>}
         </FieldGroup>
       </FieldSet>
       <FieldSet disabled={saving}>

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { applyRepairTriageGate, parseRepairTriage, permitsAutomationRepair, type AutomationRepairTriage } from '@testsaurus/shared';
 
-const triage: AutomationRepairTriage = { cause: 'automation_defect', action: 'repair', repeatability: 'unknown', confidence: 'high',
+const triage: AutomationRepairTriage = { baselineState: 'defect_present', cause: 'automation_defect', action: 'repair', repeatability: 'unknown', confidence: 'high',
   reasoning: 'The recorded DOM and selector disagree', evidence: ['TC-1, failed step 3, tests/page.py'], limitations: [] };
 
 describe('repair triage policy', () => {

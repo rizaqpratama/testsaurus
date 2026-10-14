@@ -1,7 +1,11 @@
-import { ArrayMaxSize, ArrayMinSize, IsArray, IsInt, Min } from 'class-validator';
+import { ArrayMaxSize, ArrayMinSize, IsArray, IsInt, Min, IsOptional, IsIn, IsString, MaxLength } from 'class-validator';
+import type { AutomationRepairSourceMode } from '@testsaurus/shared';
 import { Type } from 'class-transformer';
 
 export class CreateAutomationRepairJobDto {
+  @IsOptional() @IsIn(['latest_branch', 'execution_commit']) sourceMode?: AutomationRepairSourceMode;
+  @IsOptional() @IsString() @MaxLength(255) baseBranch?: string;
+
   @Type(() => Number)
   @IsInt()
   @Min(1)

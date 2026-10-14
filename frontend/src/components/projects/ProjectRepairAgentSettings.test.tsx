@@ -17,7 +17,17 @@ describe('ProjectRepairAgentSettings', () => {
     expect((screen.getByLabelText('GitHub publishing token') as HTMLInputElement).value).toBe('');
     fireEvent.change(screen.getByLabelText('Base branch'), { target: { value: 'develop' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save repair settings' }));
-    await waitFor(() => expect(updateSettings).toHaveBeenCalledWith(1, { baseBranch: 'develop', sourceMode: 'latest_branch', autoPublishDraft: false }));
+    await waitFor(() => expect(updateSettings).toHaveBeenCalledWith(1, { baseBranch: 'develop', sourceMode: 'latest_branch', autoPublishDraft: false, queueMode: 'manual', dailyTime: '02:00', timeZone: 'UTC' }));
+  });
+  it('leaves daily queue disabled by default and saves an explicit time and timezone when enabled', async () => {
+    render(<ProjectRepairAgentSettings projectId={1} />);
+    const toggle = await screen.findByLabelText('Automatically queue repairs daily');
+    expect((toggle as HTMLInputElement).checked).toBe(false);
+    fireEvent.click(toggle);
+    fireEvent.change(screen.getByLabelText('Daily time'), { target: { value: '04:00' } });
+    fireEvent.change(screen.getByLabelText('Timezone'), { target: { value: 'Asia/Jakarta' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save repair settings' }));
+    await waitFor(() => expect(updateSettings).toHaveBeenCalledWith(1, expect.objectContaining({ queueMode: 'daily', dailyTime: '04:00', timeZone: 'Asia/Jakarta' })));
   });
   it('lists workflow repositories and saves a blank branch override', async () => {
     render(<ProjectRepairAgentSettings projectId={1} />);

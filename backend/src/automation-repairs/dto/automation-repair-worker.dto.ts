@@ -1,4 +1,4 @@
-import { REPAIR_TRIAGE_CAUSES, REPAIR_TRIAGE_REPEATABILITY, REPAIR_TRIAGE_ACTIONS, REPAIR_TRIAGE_CONFIDENCE, type AutomationRepairTriage } from '@testsaurus/shared';
+import { REPAIR_BASELINE_STATES, REPAIR_TRIAGE_CAUSES, REPAIR_TRIAGE_REPEATABILITY, REPAIR_TRIAGE_ACTIONS, REPAIR_TRIAGE_CONFIDENCE, type AutomationRepairTriage } from '@testsaurus/shared';
 import { Type } from 'class-transformer';
 import { ArrayMaxSize, IsArray, IsIn, IsNotEmpty, IsObject, IsOptional, IsString, Matches, MaxLength, ValidateNested } from 'class-validator';
 import type { AutomationRepairPhase, AutomationRepairJobStatus } from '../automation-repair-job.entity';
@@ -97,6 +97,7 @@ export class CompleteAutomationRepairJobDto {
 }
 
 export class AutomationRepairTriageDto {
+  @IsOptional() @IsIn(REPAIR_BASELINE_STATES) baselineState?: AutomationRepairTriage['baselineState'];
   @IsIn(REPAIR_TRIAGE_CAUSES) cause: AutomationRepairTriage['cause'];
   @IsIn(REPAIR_TRIAGE_REPEATABILITY) repeatability: AutomationRepairTriage['repeatability'];
   @IsIn(REPAIR_TRIAGE_ACTIONS) action: AutomationRepairTriage['action'];

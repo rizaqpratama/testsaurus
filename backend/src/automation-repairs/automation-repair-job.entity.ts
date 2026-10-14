@@ -94,6 +94,8 @@ export class AutomationRepairJob {
   @Column({ type: 'int', default: 0 })
   attemptCount: number;
 
+  @Column({ type: 'int', default: 0 }) recoveryCount: number;
+
   @Column({ type: 'text', nullable: true })
   diagnosis: string | null;
 

@@ -7,6 +7,12 @@ export interface AutomationRepairSettings {
   baseBranch: string;
   sourceMode: AutomationRepairSourceMode;
   autoPublishDraft: boolean;
+  queueMode?: 'manual' | 'daily';
+  dailyTime?: string;
+  timeZone?: string;
+  nextScheduledAt?: string | null;
+  lastScheduledAt?: string | null;
+  scheduleError?: string | null;
   publisherTokenConfigured: boolean;
   encryptionReady: boolean;
   workerOnline: boolean;
@@ -112,6 +118,7 @@ export interface AutomationRepairJobView {
   phase: AutomationRepairPhase;
   statusMessage: string | null;
   attemptCount: number;
+  recoveryCount?: number;
   diagnosis: string | null;
   patchDiff?: string | null;
   result: AutomationRepairResult | null;
@@ -125,9 +132,10 @@ export interface AutomationRepairJobView {
 
 /** A recommendation based on recorded evidence; no scenario rerun is performed. */
 export interface AutomationRepairTriage {
+  baselineState?: 'defect_present' | 'already_fixed' | 'unknown';
   cause: 'automation_defect' | 'api_or_application' | 'environment' | 'test_data' | 'unknown';
   repeatability: 'suspected_intermittent' | 'consistent_failure' | 'unknown';
-  action: 'retry' | 'repair' | 'investigate' | 'insufficient_evidence';
+  action: 'retry' | 'repair' | 'investigate' | 'insufficient_evidence' | 'already_fixed';
   confidence: 'low' | 'medium' | 'high';
   reasoning: string;
   sessionId?: string | null;

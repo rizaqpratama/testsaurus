@@ -4,7 +4,7 @@ import { AutomationRepairAttempt } from './automation-repair-attempt.entity';
 import type { AutomationRepairTriage } from '@testsaurus/shared';
 import { AutomationRepairsService } from './automation-repairs.service';
 
-const repairTriage: AutomationRepairTriage = { cause: 'automation_defect', repeatability: 'unknown', action: 'repair', confidence: 'high', reasoning: 'The selector does not match the recorded DOM', evidence: ['TC-1: selector mismatch'], limitations: [] };
+const repairTriage: AutomationRepairTriage = { baselineState: 'defect_present', cause: 'automation_defect', repeatability: 'unknown', action: 'repair', confidence: 'high', reasoning: 'The selector does not match the recorded DOM', evidence: ['TC-1: selector mismatch'], limitations: [] };
 
 describe('AutomationRepairsService', () => {
   let service: AutomationRepairsService;
@@ -102,6 +102,29 @@ describe('AutomationRepairsService', () => {
   function runningForTriage() {
     Object.assign(job, { status: 'running', projectId: 1, testRunId: 116, attemptCount: 1, triage: null, leaseToken: 'lease', leaseExpiresAt: new Date(Date.now() + 60000) });
   }
+  it('stops an already-fixed baseline even when the model requests repair', async () => {
+    runningForTriage();
+    const decision = await service.submitTriage(700, { leaseToken: 'lease', triage: { ...repairTriage, baselineState: 'already_fixed' } });
+    expect(decision).toMatchObject({ decision: 'stop', triage: { action: 'already_fixed' } });
+    expect(updateJob.mock.calls[0][1]).toMatchObject({ status: 'triaged', publicationStatus: 'off', leaseToken: null });
+  });
+  it('requires confirmation that the defect remains in the selected baseline', async () => {
+    runningForTriage();
+    expect(await service.submitTriage(700, { leaseToken: 'lease', triage: { ...repairTriage, baselineState: 'unknown' } })).toMatchObject({ decision: 'stop', triage: { action: 'investigate' } });
+  });
+  it('limits automatic expired-lease recoveries and preserves explicit retry', async () => {
+    Object.assign(job, { status: 'running', attemptCount: 3, recoveryCount: 2 });
+    (claimQuery as unknown as { getOne: ReturnType<typeof vi.fn> }).getOne.mockResolvedValue(job);
+    expect(await service.claim({ workerId: 'worker' })).toBeNull();
+    expect(claimJobs.save).toHaveBeenCalledWith(expect.objectContaining({ status: 'failed', publicationStatus: 'off', leaseToken: null }));
+    expect(attempts.insert).not.toHaveBeenCalled();
+  });
+  it('supports a job-specific failing commit and separate PR base without changing project defaults', async () => {
+    settings.get.mockResolvedValue({ baseBranch: 'master', sourceMode: 'latest_branch' });
+    execution.commit = 'd'.repeat(40);
+    await service.createForExecution(116, 5, { executionId: 155, itemIds: [901], sourceMode: 'execution_commit', baseBranch: 'codex/repair-check' });
+    expect(capturedValues).toMatchObject({ sourceMode: 'execution_commit', sourceCommit: 'd'.repeat(40), sourceBranch: 'codex/repair-check' });
+  });
   it('records retry reasoning and finishes without a patch or publication', async () => {
     runningForTriage();
     const triage = { ...repairTriage, cause: 'environment' as const, repeatability: 'suspected_intermittent' as const, action: 'retry' as const };

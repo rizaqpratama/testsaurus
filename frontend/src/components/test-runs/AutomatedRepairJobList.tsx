@@ -7,7 +7,7 @@ import type { AutomationRepairJob } from '@/lib/api/automation-repairs';
 export function repairStatusLabel(job: AutomationRepairJob): string {
   if (job.status === 'queued') return 'Waiting for worker';
   if (job.status === 'running') return job.statusMessage || job.phase.replaceAll('_', ' ');
-  if (job.status === 'triaged') return job.triage?.action === 'retry' ? 'Retry recommended' : job.triage?.action === 'investigate' ? 'Investigation recommended' : 'More evidence needed';
+  if (job.status === 'triaged') return job.triage?.action === 'already_fixed' ? 'Already fixed in baseline' : job.triage?.action === 'retry' ? 'Retry recommended' : job.triage?.action === 'investigate' ? 'Investigation recommended' : 'More evidence needed';
   if (job.status === 'patch_ready') return 'Patch ready · unvalidated';
   if (job.status === 'needs_human') return 'Needs human review';
   if (job.status === 'cancelled') return 'Cancelled';

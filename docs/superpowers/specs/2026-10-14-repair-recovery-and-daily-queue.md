@@ -1,0 +1,9 @@
+# Repair recovery, baseline resolution and daily queue
+
+Repair scheduling is opt-in at project level and remains constrained by each test run's repair opt-in. The project stores HH:mm, IANA timezone, next/last scheduled timestamps, the configuring user and the last error. The background scanner uses a per-project PostgreSQL advisory lock and takes only each run's current fully ingested failed execution from the previous 24 hours. Running or non-ingested results are skipped. The existing job dedupe key remains authoritative; batches contain at most 20 failed leaf cases. Daily schedules stay off until explicitly enabled, and retry recommendations never rerun QA scenarios.
+
+The worker lease is five minutes, renewed through a serialized request queue. Transient outages are retried only before the last confirmed expiry; lost ownership cancels the process. Two automatic recoveries are allowed before terminal failure. Explicit recovery resets that budget without removing historical attempts. Host sleep remains an interruption; an always-running host is required for unattended processing.
+
+Triage separately evaluates the selected source baseline. A structured `baselineState` is `defect_present`, `already_fixed`, or `unknown`. Only a high-confidence, evidence-backed automation defect with `defect_present` can pass the edit/publication gate. Confirmed fixes finish as `triaged` with action `already_fixed`; an uncertain comparison goes to investigation. The failure record stays immutable and source inspection is not QA validation.
+
+Per-job baseline controls allow a historical failing execution commit and a separate PR base branch. SHA selection is limited to execution provenance. The publisher retains its exact-base check; the live verification uses a branch created at the failing commit, leaving master untouched.

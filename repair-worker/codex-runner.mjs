@@ -1,4 +1,9 @@
+import { join } from 'node:path';
 import { lstat, readFile } from 'node:fs/promises';
+
+export function codexReportPath(cwd, triage = false) {
+  return join(cwd, '.repair-output', triage ? 'triage.json' : 'repair.json');
+}
 
 /** Read-only triage and patch generation use distinct sandbox/report contracts. */
 export async function executeCodex({ run, runnerArgs, cwd, prompt, reportPath, schemaPath, sandbox, timeoutMs, images = [], parseReport }) {

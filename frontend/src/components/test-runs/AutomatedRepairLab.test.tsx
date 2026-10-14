@@ -117,7 +117,7 @@ describe('AutomatedRepairLab', () => {
 
   it('queues a publication retry for a retained patch', async () => {
     mockSettings.mockResolvedValue({ data: { enabled: true, sourceMode: 'latest_branch', publisherTokenConfigured: true } });
-    const job = { id: 91, triage: { cause: 'automation_defect', action: 'repair', repeatability: 'unknown', confidence: 'high', reasoning: 'Selector mismatch', evidence: ['TC-1'], limitations: [] }, status: 'patch_ready', sourceCommit: 'a'.repeat(40), createdAt: '2026-10-13T00:00:00Z', publicationStatus: 'failed', publicationError: 'Permission missing' };
+    const job = { id: 91, triage: { baselineState: 'defect_present', cause: 'automation_defect', action: 'repair', repeatability: 'unknown', confidence: 'high', reasoning: 'Selector mismatch', evidence: ['TC-1'], limitations: [] }, status: 'patch_ready', sourceCommit: 'a'.repeat(40), createdAt: '2026-10-13T00:00:00Z', publicationStatus: 'failed', publicationError: 'Permission missing' };
     mockList.mockResolvedValue({ data: [job] });
     mockGet.mockResolvedValue({ data: job });
     mockPublish.mockResolvedValue({ data: job });

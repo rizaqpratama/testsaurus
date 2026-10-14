@@ -1,3 +1,4 @@
+import { nextRepairSchedule } from './automation-repair-schedule';
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
@@ -55,6 +56,9 @@ export class AutomationRepairSettingsService {
       baseBranch: config?.baseBranch ?? '',
       sourceMode: config?.sourceMode ?? 'latest_branch',
       autoPublishDraft: config?.autoPublishDraft ?? false,
+      queueMode: config?.queueMode ?? 'manual', dailyTime: config?.dailyTime ?? '02:00', timeZone: config?.timeZone ?? 'UTC',
+      nextScheduledAt: config?.nextScheduledAt?.toISOString() ?? null,
+      lastScheduledAt: config?.lastScheduledAt?.toISOString() ?? null, scheduleError: config?.scheduleError ?? null,
       publisherTokenConfigured: Boolean(config?.publisherToken),
       encryptionReady: this.crypto.isReady(),
       workerOnline: Boolean(worker && Date.now() - worker.lastSeenAt.getTime() < 30_000),
@@ -62,7 +66,7 @@ export class AutomationRepairSettingsService {
     };
   }
 
-  async update(projectId: number, dto: UpdateAutomationRepairSettingsDto): Promise<AutomationRepairSettings> {
+  async update(projectId: number, dto: UpdateAutomationRepairSettingsDto, userId?: number): Promise<AutomationRepairSettings> {
     await this.get(projectId);
     if (dto.baseBranch && !validRepairBranch(dto.baseBranch)) throw new BadRequestException('Enter a valid Git branch name');
     if (dto.clearPublisherToken && dto.publisherToken) throw new BadRequestException('Cannot replace and remove the publishing credential together');
@@ -80,6 +84,19 @@ export class AutomationRepairSettingsService {
     }
     if (dto.clearPublisherToken) config.publisherToken = null;
     if (dto.autoPublishDraft && !config.publisherToken) throw new BadRequestException('Save a GitHub publishing credential before enabling automatic draft PRs');
+    const queueMode = dto.queueMode ?? config.queueMode ?? 'manual';
+    const dailyTime = dto.dailyTime ?? config.dailyTime ?? '02:00';
+    const timeZone = dto.timeZone ?? config.timeZone ?? 'UTC';
+    let next: Date;
+    try { next = nextRepairSchedule(dailyTime, timeZone, new Date()); }
+    catch { throw new BadRequestException('Enter a valid daily time and IANA timezone, for example 02:00 and Asia/Jakarta'); }
+    if (queueMode === 'daily' && !userId && !config.scheduledByUserId) throw new BadRequestException('A schedule owner is required');
+    if (queueMode !== config.queueMode || dailyTime !== config.dailyTime || timeZone !== config.timeZone || !config.nextScheduledAt) {
+      config.nextScheduledAt = queueMode === 'daily' ? next : null;
+      config.scheduleError = null;
+    }
+    if (queueMode === 'daily' && userId) config.scheduledByUserId = userId;
+    Object.assign(config, { queueMode, dailyTime, timeZone });
     config.baseBranch = dto.baseBranch;
     config.sourceMode = dto.sourceMode;
     config.autoPublishDraft = dto.autoPublishDraft;

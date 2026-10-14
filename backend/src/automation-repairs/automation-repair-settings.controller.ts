@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Param, ParseIntPipe, Put, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, Param, ParseIntPipe, Put, Req, UseGuards } from '@nestjs/common';
 import { AuthGuard } from '../common/guards/auth.guard';
 import { ProjectScopeGuard } from '../common/guards/project-scope.guard';
 import { RequireScope } from '../common/decorators/require-scope.decorator';
@@ -15,7 +15,7 @@ export class AutomationRepairSettingsController {
   get(@Param('projectId', ParseIntPipe) projectId: number) { return this.settings.get(projectId); }
   @Put()
   @RequireScope(Scope.WRITE_TEST_RUNS)
-  update(@Param('projectId', ParseIntPipe) projectId: number, @Body() dto: UpdateAutomationRepairSettingsDto) {
-    return this.settings.update(projectId, dto);
+  update(@Param('projectId', ParseIntPipe) projectId: number, @Body() dto: UpdateAutomationRepairSettingsDto, @Req() request: { user: { id: number } }) {
+    return this.settings.update(projectId, dto, request.user.id);
   }
 }

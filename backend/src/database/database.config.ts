@@ -1,3 +1,4 @@
+import { ScheduleAndRecoverAutomationRepairs1791870000000 } from './migrations/1791870000000-ScheduleAndRecoverAutomationRepairs';
 import { Dashboard, DashboardPreference } from '../dashboards/dashboard.entity';
 import { CreateDashboards1761400000000 } from './migrations/1761400000000-CreateDashboards';
 import { ProjectTestCoverageSnapshot } from '../coverage-reporting/project-test-coverage-snapshot.entity';
@@ -236,6 +237,7 @@ export const DATABASE_MIGRATIONS = [
   RecordAutomationRepairAttempts1791840000000,
   DeduplicateRepairJobs1791850000000,
   TriageAutomationRepairs1791860000000,
+  ScheduleAndRecoverAutomationRepairs1791870000000,
 ];
 
 export function createDatabaseOptions(

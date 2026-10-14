@@ -27,6 +27,22 @@ describe('AutomationRepairSettingsService', () => {
       { findOneBy: vi.fn().mockResolvedValue({ id: 1, githubRepoOwner: 'ninja-van' }) } as never, crypto, { verifyToken: verify } as never,
       { find: vi.fn(async () => workflows) } as never, { createQueryBuilder: vi.fn(() => executionQuery) } as never, { servesProject } as never);
   });
+  it('keeps scheduling off by default and requires an owner for daily queueing', async () => {
+    expect((await service.get(1)).queueMode).toBe('manual');
+    await expect(service.update(1, { ...behavior, queueMode: 'daily' })).rejects.toThrow(/owner/);
+    const result = await service.update(1, { ...behavior, queueMode: 'daily', dailyTime: '04:00', timeZone: 'Asia/Jakarta' }, 5);
+    expect(result).toMatchObject({ queueMode: 'daily', dailyTime: '04:00', timeZone: 'Asia/Jakarta', nextScheduledAt: expect.any(String) });
+    expect(stored!.scheduledByUserId).toBe(5);
+  });
+  it('rejects unknown timezones and preserves an existing daily schedule on unrelated changes', async () => {
+    await expect(service.update(1, { ...behavior, timeZone: 'bad-zone' })).rejects.toThrow(/timezone/);
+    await service.update(1, { ...behavior, queueMode: 'daily' }, 5);
+    const next = stored!.nextScheduledAt;
+    await service.update(1, { ...behavior, queueMode: 'daily', baseBranch: 'develop' }, 5);
+    expect(stored!.nextScheduledAt).toEqual(next);
+    await service.update(1, { ...behavior, queueMode: 'manual' }, 5);
+    expect(stored!.nextScheduledAt).toBeNull();
+  });
   it('encrypts the credential at rest and never returns it in public settings', async () => {
     const result = await service.update(1, { ...behavior, publisherToken: 'test-publishing-token', autoPublishDraft: true });
     expect(stored!.publisherToken).toMatch(/^v1:/);

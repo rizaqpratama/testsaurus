@@ -54,7 +54,7 @@ describePostgres('triage persistence and fencing (PostgreSQL)', () => {
     await expect(service.submitTriage(-700, { leaseToken: 'lease', triage })).rejects.toThrow(/no longer owns/);
   });
   it('allows a separate repair completion after persisted automation triage', async () => {
-    const accepted = { ...triage, cause: 'automation_defect' as const, repeatability: 'unknown' as const, action: 'repair' as const, confidence: 'high' as const };
+    const accepted = { ...triage, baselineState: 'defect_present' as const, cause: 'automation_defect' as const, repeatability: 'unknown' as const, action: 'repair' as const, confidence: 'high' as const };
     expect(await service.submitTriage(-700, { leaseToken: 'lease', triage: accepted, sessionId: 'triage-session' })).toMatchObject({ decision: 'repair' });
     await service.heartbeat(-700, { leaseToken: 'lease', phase: 'proposing_patch' });
     const diff = 'diff --git a/tests/step.py b/tests/step.py\n--- a/tests/step.py\n+++ b/tests/step.py\n@@ -1 +1 @@\n-old\n+new\n';

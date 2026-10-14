@@ -7,6 +7,8 @@ import { AlertCircle, ArrowLeft, Check, GitBranch, LoaderCircle, Sparkles } from
 import type { TestRun, TestRunExecution, TestRunItem } from '@/types';
 import { Badge } from '@/components/ui/Badge';
 import Button from '@/components/ui/Button';
+import Input from '@/components/ui/Input';
+import { Field, FieldLabel, FieldDescription, FieldSet, FieldLegend, FieldGroup } from '@/components/ui/Field';
 import { automationRepairsApi, type AutomationRepairJob, type AutomationRepairSettings } from '@/lib/api/automation-repairs';
 import { testRunsApi } from '@/lib/api/test-runs';
 import TestRunPageTabs from './TestRunPageTabs';
@@ -43,12 +45,15 @@ export default function AutomatedRepairLab({ run }: { run: TestRun }) {
   const [selectedJobId, setSelectedJobId] = useState<number | null>(null);
   const [selectedJob, setSelectedJob] = useState<AutomationRepairJob | null>(null);
   const [loadingJobs, setLoadingJobs] = useState(true);
+  const [jobSourceMode, setJobSourceMode] = useState<'execution_commit' | 'latest_branch' | undefined>();
+  const [baseBranchOverride, setBaseBranchOverride] = useState('');
   const [queueing, setQueueing] = useState(false);
   const [publishing, setPublishing] = useState(false);
   const [retrying, setRetrying] = useState(false);
   const [settings, setSettings] = useState<AutomationRepairSettings | null>(null);
   const [settingsError, setSettingsError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const useExecutionCommit = (jobSourceMode ?? settings?.sourceMode) === 'execution_commit';
   const executionId = execution?.id;
   const baseCommit = execution?.commit;
   const hasExactCommit = Boolean(baseCommit && /^[a-f\d]{40,64}$/i.test(baseCommit));
@@ -57,7 +62,7 @@ export default function AutomatedRepairLab({ run }: { run: TestRun }) {
     ? 'Select an execution before queueing a repair.'
     : !run.repairAgentEnabled ? 'Repair agent is off for this run. Enable it in the test run settings.'
     : settingsError ?? (!settings ? 'Loading repair settings…' : null)
-      ?? (settings?.sourceMode === 'execution_commit' && !hasExactCommit && !canResolveCommitFromRun
+      ?? (useExecutionCommit && !hasExactCommit && !canResolveCommitFromRun
       ? 'This execution has no exact Git commit SHA or linked GitHub Actions run to resolve one from.'
       : null);
   const cases = useMemo(() => buildFailedCases(executionItems), [executionItems]);
@@ -164,7 +169,7 @@ export default function AutomatedRepairLab({ run }: { run: TestRun }) {
     setQueueing(true);
     setError(null);
     try {
-      const response = await automationRepairsApi.create(run.id, { executionId, itemIds: selectedIds });
+      const response = await automationRepairsApi.create(run.id, { executionId, itemIds: selectedIds, ...(jobSourceMode ? { sourceMode: jobSourceMode } : {}), ...(baseBranchOverride.trim() ? { baseBranch: baseBranchOverride.trim() } : {}) });
       setSelectedJobId(response.data.id);
       setSelectedJob(response.data);
       await refreshJobs();
@@ -276,12 +281,19 @@ export default function AutomatedRepairLab({ run }: { run: TestRun }) {
             })}
           </div>
 
+          <FieldSet disabled={queueing} className="px-4 pb-4 sm:px-5">
+            <FieldLegend>Repair baseline for this job</FieldLegend>
+            <FieldGroup>
+              <Field orientation="horizontal"><input id="repair-execution-baseline" type="checkbox" checked={useExecutionCommit} onChange={(e) => setJobSourceMode(e.target.checked ? 'execution_commit' : 'latest_branch')} className="size-4 accent-[var(--primary)]" /><FieldLabel htmlFor="repair-execution-baseline">Use the exact failing execution commit</FieldLabel></Field>
+              <Field><FieldLabel htmlFor="repair-job-base">PR base branch override</FieldLabel><Input id="repair-job-base" value={baseBranchOverride} onChange={(e) => setBaseBranchOverride(e.target.value)} placeholder="Use project or workflow branch" maxLength={255} /><FieldDescription>For a local historical-commit check, choose a separate branch pointing at that commit. The publisher requires the target branch to match the inspected baseline.</FieldDescription></Field>
+            </FieldGroup>
+          </FieldSet>
           <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[var(--hairline)] p-4 sm:px-5">
             <div className="min-w-0 flex-1">
               <div className="flex items-center gap-2 text-xs text-[var(--muted-foreground)]"><span className="flex size-6 items-center justify-center rounded-full bg-[var(--surface-300)]"><Sparkles aria-hidden="true" className="size-3.5 text-[var(--accent)]" /></span>Codex CLI · account login</div>
               {queueUnavailableReason && <p role="status" className="mt-2 text-xs text-[var(--chart-4)]">{queueUnavailableReason}{!run.repairAgentEnabled && <> <Link href={`/projects/${run.projectId}/test-runs/${run.id}/settings`} className="underline underline-offset-2">Edit test run</Link></>}</p>}
-              {!queueUnavailableReason && settings?.sourceMode === 'latest_branch' && <p className="mt-2 text-xs text-[var(--muted-foreground)]">The worker will fetch {settings.baseBranch || execution?.branch || run.branch || 'the workflow branch'} and record its SHA automatically.</p>}
-              {!queueUnavailableReason && settings?.sourceMode === 'execution_commit' && !hasExactCommit && canResolveCommitFromRun && <p role="status" className="mt-2 text-xs text-[var(--muted-foreground)]">Testsaurus will resolve the exact commit from this execution’s GitHub Actions run before queueing.</p>}
+              {!queueUnavailableReason && !useExecutionCommit && <p className="mt-2 text-xs text-[var(--muted-foreground)]">The worker will fetch {baseBranchOverride.trim() || settings?.baseBranch || execution?.branch || run.branch || 'the workflow branch'} and record its SHA automatically.</p>}
+              {!queueUnavailableReason && useExecutionCommit && !hasExactCommit && canResolveCommitFromRun && <p role="status" className="mt-2 text-xs text-[var(--muted-foreground)]">Testsaurus will resolve the exact commit from this execution’s GitHub Actions run before queueing.</p>}
               {error && <p role="alert" className="mt-2 rounded-[var(--rounded-md)] border border-[var(--destructive)]/30 bg-[var(--destructive)]/10 p-2 text-xs text-[var(--destructive)]">{error}</p>}
             </div>
             <div className="flex flex-wrap justify-end gap-2">

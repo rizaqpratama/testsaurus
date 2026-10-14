@@ -26,7 +26,8 @@ import { AutomationRepairWorkerPolicy } from './automation-repair-worker-policy'
 import { validRepairRepository } from './automation-repair-repository';
 import { validRepairBranch, AutomationRepairSettingsService } from './automation-repair-settings.service';
 
-const LEASE_MS = 90_000;
+const LEASE_MS = 300_000;
+const MAX_AUTOMATIC_RECOVERIES = 2;
 const MAX_FAILURE_TEXT = 12_000;
 
 @Injectable()
@@ -66,10 +67,11 @@ export class AutomationRepairsService {
     const execution = await this.executions.findOne({ where: { id: dto.executionId, testRunId: runId } });
     if (!execution) throw new NotFoundException('Execution not found in this test run');
     const config = await this.settings.get(run.projectId);
+    const sourceMode = dto.sourceMode ?? config.sourceMode;
     const workflow = run.automationConfig?.workflow ?? run.testSuiteWorkflow;
     // Preserve execution provenance when the run's workflow has since changed.
     const recordedRepository = Boolean(execution.githubRepoOwner && execution.githubRepoName);
-    if (!recordedRepository && config.sourceMode === 'execution_commit') {
+    if (!recordedRepository && sourceMode === 'execution_commit') {
       throw new BadRequestException('Commit-based repair requires the repository recorded on the execution. Use latest-branch repair for workflow-derived context.');
     }
     const repositoryOwner = recordedRepository ? execution.githubRepoOwner! : run.project?.githubRepoOwner;
@@ -77,10 +79,10 @@ export class AutomationRepairsService {
     if (!repositoryOwner || !repositoryName || !validRepairRepository(`${repositoryOwner}/${repositoryName}`)) {
       throw new BadRequestException('This execution has no valid GitHub repository. Configure a workflow on the test run.');
     }
-    const sourceBranch = config.baseBranch || execution.branch || run.automationConfig?.branch || run.branch || workflow?.defaultBranch;
+    const sourceBranch = dto.baseBranch || config.baseBranch || execution.branch || run.automationConfig?.branch || run.branch || workflow?.defaultBranch;
     if (!sourceBranch || !validRepairBranch(sourceBranch)) throw new BadRequestException('The execution has no valid workflow branch. Set a repair base branch in project settings.');
     const executionCommit = execution.commit && /^[a-f\d]{40,64}$/i.test(execution.commit) ? execution.commit : null;
-    const sourceCommit = config.sourceMode === 'latest_branch' ? null : executionCommit
+    const sourceCommit = sourceMode === 'latest_branch' ? null : executionCommit
       ?? (execution.githubRunId
         ? await this.githubService.getWorkflowRunHeadSha(
           run.projectId,
@@ -90,11 +92,12 @@ export class AutomationRepairsService {
           repositoryOwner,
         )
         : null);
-    if (config.sourceMode === 'execution_commit' && !sourceCommit) {
+    if (sourceMode === 'execution_commit' && !sourceCommit) {
       throw new BadRequestException('The execution has no exact commit SHA or linked GitHub Actions run to resolve one from');
     }
 
     const itemIds = [...new Set(dto.itemIds)].sort((a, b) => a - b);
+    if (!itemIds.length || itemIds.length > 20) throw new BadRequestException('Select between 1 and 20 failing cases per job');
     const selected = await this.items.find({
       where: { id: In(itemIds), testRunId: runId, testRunExecutionId: execution.id },
       relations: ['artifacts'],
@@ -129,7 +132,7 @@ export class AutomationRepairsService {
     }));
 
     const dedupeKey = createHash('sha256')
-      .update(`${run.projectId}:${runId}:${execution.id}:${itemIds.join(',')}:${repositoryOwner}/${repositoryName}:${config.sourceMode}:${sourceBranch}:${sourceCommit ?? 'latest'}`)
+      .update(`${run.projectId}:${runId}:${execution.id}:${itemIds.join(',')}:${repositoryOwner}/${repositoryName}:${sourceMode}:${sourceBranch}:${sourceCommit ?? 'latest'}`)
       .digest('hex');
     const insert = await this.jobs.createQueryBuilder()
       .insert()
@@ -142,8 +145,8 @@ export class AutomationRepairsService {
         repositoryOwner,
         repositoryName,
         sourceCommit,
-        sourceMode: config.sourceMode,
-        executionCommit: executionCommit ?? (config.sourceMode === 'execution_commit' ? sourceCommit : null),
+        sourceMode: sourceMode,
+        executionCommit: executionCommit ?? (sourceMode === 'execution_commit' ? sourceCommit : null),
         sourceBranch,
         workflowFile: execution.githubWorkflowFile ?? workflow?.workflowFile,
         jobPlanYaml: redactRepairText(execution.jobPlanYaml ?? '', 30_000) || null,
@@ -184,7 +187,7 @@ export class AutomationRepairsService {
     const run = await this.runs.findOne({ where: { id: runId } });
     if (!run?.repairAgentEnabled) throw new BadRequestException('Enable repair agent for this run before retrying');
     const updated = await this.jobs.update({ id: jobId, testRunId: runId, status: In(['failed', 'needs_human', 'cancelled']) }, {
-      status: 'queued', phase: 'queued', statusMessage: 'Waiting for the repair worker to start a new attempt',
+      status: 'queued', phase: 'queued', recoveryCount: 0, statusMessage: 'Waiting for the repair worker to start a new attempt',
       workerId: null, leaseToken: null, leaseExpiresAt: null, finishedAt: null, diagnosis: null, patchDiff: null,
       result: null, triage: null, errorMessage: null, publicationStatus: 'off', publicationError: null,
     });
@@ -220,6 +223,16 @@ export class AutomationRepairsService {
         .getOne();
       if (!job) return null;
 
+      if (job.status === 'running' && (job.recoveryCount ?? 0) >= MAX_AUTOMATIC_RECOVERIES) {
+        const diagnosis = 'Worker lease expired after two automatic recoveries. Automatic retries stopped; review the worker before explicitly retrying.';
+        await manager.getRepository(AutomationRepairAttempt).update({ jobId: job.id, attemptNumber: job.attemptCount }, { status: 'failed', phase: 'finished', finishedAt: now, diagnosis });
+        Object.assign(job, { status: 'failed', phase: 'finished', statusMessage: diagnosis, diagnosis, errorMessage: diagnosis,
+          leaseToken: null, leaseExpiresAt: null, finishedAt: now, publicationStatus: 'off' });
+        await repository.save(job);
+        await manager.getRepository(AutomationRepairJobEvent).insert({ jobId: job.id, phase: 'finished', message: diagnosis });
+        return null;
+      }
+      if (job.status === 'running') job.recoveryCount = (job.recoveryCount ?? 0) + 1;
       if (job.status === 'running' && job.attemptCount > 0) {
         await manager.getRepository(AutomationRepairAttempt).update({ jobId: job.id, attemptNumber: job.attemptCount }, {
           status: 'failed', phase: 'finished', finishedAt: now, diagnosis: 'Worker lease expired before this attempt completed',
@@ -258,6 +271,7 @@ export class AutomationRepairsService {
         workflowFile: job.workflowFile,
         jobPlanYaml: job.jobPlanYaml,
         triageRequired: true,
+        leaseDurationMs: LEASE_MS,
       };
     });
   }
@@ -358,6 +372,7 @@ export class AutomationRepairsService {
     const repair = permitsAutomationRepair(triage);
     const now = new Date();
     const message = repair ? 'Triage identified an automation defect; code repair is authorized'
+      : triage.action === 'already_fixed' ? 'Already fixed in the selected baseline; no patch or PR is needed'
       : triage.action === 'retry' ? 'Retry recommended with reasoning; no scenario rerun was started'
       : triage.action === 'investigate' ? 'Investigation recommended; no automation edits were made'
       : 'More evidence is needed; no automation edits were made';
