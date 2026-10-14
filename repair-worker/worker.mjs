@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { createWorkerLease } from './lease.mjs';
+import { readCodexSessionUsage } from './codex-usage.mjs';
 import { codexReportPath, executeCodex } from './codex-runner.mjs';
 import { REPAIR_TRIAGE_SCHEMA, parseRepairTriage, permitsAutomationRepair } from './automation-repair-triage.mts';
 import { createProcessRunner } from './process-runner.mjs';
@@ -48,7 +49,7 @@ if (process.argv.includes('--check-runtime')) {
   console.log('Runtime checks passed: Git, Codex login, sandbox workspace writes, read-only triage write denial, outside-write denial, and credential isolation.');
   process.exit(0);
 }
-console.log(`Repair worker ${WORKER_ID} ready for ${ALLOWED_REPOSITORIES.join(', ') || 'workflow repositories'}; Codex account auth is read from its dedicated volume.`);
+console.log(`Repair worker ${WORKER_ID} ready for ${ALLOWED_REPOSITORIES.join(', ') || 'workflow repositories'}; model gpt-6-luna with max reasoning; Codex account auth is read from its dedicated volume.`);
 
 while (!stopping) {
   try {
@@ -94,7 +95,7 @@ async function verifyRuntime() {
     ]);
     if (control.exitCode !== 0) throw new Error('Sandbox preflight could not prepare its writable control directory');
     const sandbox = await run('gosu', [
-      ...CODEX_RUNNER_ARGS, 'sandbox', 'linux', '-c', 'sandbox_mode="workspace-write"', '--',
+      ...CODEX_RUNNER_ARGS, 'sandbox', '-c', 'sandbox_mode="workspace-write"', '--',
       '/bin/sh', '-c', `set -eu
 printf allowed > inside.txt
 if (printf denied > "$1/blocked.txt") 2>/dev/null; then
@@ -105,20 +106,21 @@ test -z "\${AUTOMATION_REPAIR_WORKER_TOKEN:-}"
 grep -q '^CapEff:[[:space:]]*0000000000000000$' /proc/self/status`,
       'sh', outside,
     ], { cwd: candidate });
-    const readOnly = await run('gosu', [
-      ...CODEX_RUNNER_ARGS, 'sandbox', 'linux', '-c', 'sandbox_mode="read-only"', '--',
-      '/bin/sh', '-c', 'test -r inside.txt; if (printf denied > triage-write.txt) 2>/dev/null; then exit 1; fi',
-    ], { cwd: candidate });
-    if (readOnly.exitCode !== 0) throw new Error('Read-only triage sandbox preflight failed; no job was claimed');
     if (sandbox.exitCode !== 0) {
       throw new Error(`Codex sandbox preflight failed; no job was claimed. ${safeError(sandbox.stderr)}`);
     }
+    const readOnly = await run('gosu', [
+      ...CODEX_RUNNER_ARGS, 'sandbox', '-c', 'sandbox_mode="read-only"', '--',
+      '/bin/sh', '-c', 'test -r inside.txt; if (printf denied > triage-write.txt) 2>/dev/null; then exit 1; fi',
+    ], { cwd: candidate });
+    if (readOnly.exitCode !== 0) throw new Error(`Read-only triage sandbox preflight failed; no job was claimed. ${safeError(readOnly.stderr)}`);
   } finally {
     await rm(probe, { recursive: true, force: true });
   }
 }
 
 async function processJob(job) {
+  job.usage = {};
   const jobRoot = await mkdtemp(join(WORK_ROOT, `job-${job.id}-`));
   await chmod(jobRoot, 0o711);
   const trustedCheckout = join(jobRoot, 'trusted');
@@ -159,7 +161,8 @@ async function processJob(job) {
     const images = await prepareEvidence(candidate, evidence);
     const triageSchemaPath = join(jobRoot, 'triage.schema.json');
     await writeFile(triageSchemaPath, JSON.stringify(REPAIR_TRIAGE_SCHEMA), { mode: 0o444 });
-    const triageResult = await runCodex(candidate, buildTriagePrompt(job, evidence), codexReportPath(candidate, true), triageSchemaPath, { triage: true, images });
+    job.usage.triage = null;
+    const triageResult = await runCodex(candidate, buildTriagePrompt(job, evidence), codexReportPath(candidate, true), triageSchemaPath, { triage: true, images, onUsage: (usage) => { job.usage.triage = usage; } });
     if (lease.lost) throw new Error('The worker lease was lost during classification');
     if (triageResult.exitCode !== 0) throw new Error(`Read-only triage failed with Codex exit status ${triageResult.exitCode}. ${triageResult.errorSummary || 'Check the worker account login and usage allowance.'}`);
     if ((await findChangedPaths(trustedCheckout, candidate)).length) throw new Error('Read-only triage changed repository files; no repair was accepted');
@@ -167,7 +170,7 @@ async function processJob(job) {
       : job.executionCommit.toLowerCase() !== job.sourceCommit.toLowerCase() ? ['The checked-out code differs from the failed execution commit; the failure may describe older code.'] : [];
     triageResult.structured.limitations = [...new Set([...(evidence.limitations ?? []), ...sourceLimitations, ...triageResult.structured.limitations])].slice(0, 30);
     const decision = await api(`/automation-repairs/worker/jobs/${job.id}/triage`, {
-      leaseToken: job.leaseToken, triage: triageResult.structured, sessionId: triageResult.sessionId,
+      leaseToken: job.leaseToken, triage: triageResult.structured, sessionId: triageResult.sessionId, usage: job.usage,
     });
     if (decision.decision !== 'repair') { lease.finished = true; return; }
     if (!permitsAutomationRepair(decision.triage)) throw new Error('The triage decision did not authorize code repair');
@@ -178,7 +181,8 @@ async function processJob(job) {
     const schemaPath = join(jobRoot, 'report.schema.json');
     await writeFile(schemaPath, JSON.stringify(REPORT_SCHEMA), { mode: 0o444 });
     const prompt = buildPrompt(job);
-    const codexResult = await runCodex(candidate, prompt, reportPath, schemaPath);
+    job.usage.repair = null;
+    const codexResult = await runCodex(candidate, prompt, reportPath, schemaPath, { onUsage: (usage) => { job.usage.repair = usage; } });
     if (lease.lost) throw new Error('The worker lease was lost while Codex was running');
 
     if (codexResult.structured?.classification !== 'automation_defect') {
@@ -336,9 +340,9 @@ ${failureEvidence}
 Return the required structured JSON diagnosis with a proposed classification, evidence, attempted commands, and limitations. If you propose a code change, preserve the existing scenario intent and assertions. Do not include secrets in your report.`;
 }
 
-async function runCodex(cwd, prompt, reportPath, schemaPath, { triage = false, images = [] } = {}) {
+async function runCodex(cwd, prompt, reportPath, schemaPath, { triage = false, images = [], onUsage } = {}) {
   const result = await executeCodex({ run, runnerArgs: CODEX_RUNNER_ARGS, cwd, prompt, reportPath, schemaPath,
-    sandbox: triage ? 'read-only' : 'workspace-write', timeoutMs: CODEX_TIMEOUT_MS, images,
+    sandbox: triage ? 'read-only' : 'workspace-write', timeoutMs: CODEX_TIMEOUT_MS, images, onUsage, resolveSessionUsage: (sessionId) => readCodexSessionUsage('/home/codex/.codex', sessionId),
     parseReport: triage ? parseRepairTriage : (structured) => {
       if (!structured || !REPORT_SCHEMA.properties.classification.enum.includes(structured.classification)
         || typeof structured.diagnosis !== 'string'
@@ -496,6 +500,7 @@ async function finish(job, result) {
   await api(`/automation-repairs/worker/jobs/${job.id}/complete`, {
     leaseToken: job.leaseToken,
     ...result,
+    usage: job.usage,
   });
   console.log(`Repair job ${job.id}: ${result.status}`);
 }

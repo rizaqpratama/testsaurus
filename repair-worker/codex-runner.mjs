@@ -1,3 +1,4 @@
+import { createCodexEventCollector } from './codex-usage.mjs';
 import { join } from 'node:path';
 import { lstat, readFile } from 'node:fs/promises';
 
@@ -6,11 +7,23 @@ export function codexReportPath(cwd, triage = false) {
 }
 
 /** Read-only triage and patch generation use distinct sandbox/report contracts. */
-export async function executeCodex({ run, runnerArgs, cwd, prompt, reportPath, schemaPath, sandbox, timeoutMs, images = [], parseReport }) {
-  const args = ['--ask-for-approval', 'never', 'exec', '--json', '--sandbox', sandbox,
+export async function executeCodex({ run, runnerArgs, cwd, prompt, reportPath, schemaPath, sandbox, timeoutMs, images = [], parseReport, onUsage, resolveSessionUsage }) {
+  const args = ['--ask-for-approval', 'never', 'exec', '--json', '--model', 'gpt-6-luna', '-c', 'model_reasoning_effort="max"', '--sandbox', sandbox,
     '--skip-git-repo-check', '--output-schema', schemaPath, '--output-last-message', reportPath,
     ...images.flatMap((path) => ['--image', path]), '-'];
-  const result = await run('gosu', [...runnerArgs, ...args], { cwd, timeoutMs, captureLimit: 500_000, input: prompt });
+  const metrics = createCodexEventCollector();
+  let streamed = false, result, usage = null;
+  try {
+    result = await run('gosu', [...runnerArgs, ...args], { cwd, timeoutMs, captureLimit: 500_000, input: prompt,
+      onStdout: (chunk) => { streamed = true; metrics.push(chunk); },
+    });
+    if (!streamed) metrics.push(result.stdout);
+  } finally {
+    metrics.end();
+    const session = await resolveSessionUsage?.(metrics.sessionId);
+    usage = metrics.usage ? { ...metrics.usage, ...(session?.model ? { model: session.model } : {}), ...(session?.reasoningEffort ? { reasoningEffort: session.reasoningEffort } : {}), ...(session?.usage?.maxContextTokens !== undefined ? { maxContextTokens: session.usage.maxContextTokens } : {}) } : session?.usage ?? null;
+    onUsage?.(usage);
+  }
   let report = '';
   try {
     const file = await lstat(reportPath);
@@ -20,8 +33,5 @@ export async function executeCodex({ run, runnerArgs, cwd, prompt, reportPath, s
   let structured = null;
   try { structured = parseReport(JSON.parse(report)); } catch {}
   if (result.exitCode === 0 && !structured) throw new Error('Codex returned an invalid structured report; no code change was accepted');
-  const sessionId = result.stdout.split('\n').flatMap((line) => {
-    try { const event = JSON.parse(line); return event.type === 'thread.started' && typeof event.thread_id === 'string' ? [event.thread_id.slice(0, 200)] : []; } catch { return []; }
-  })[0] ?? null;
-  return { ...result, report, structured, sessionId };
+  return { ...result, report, structured, sessionId: metrics.sessionId, usage };
 }

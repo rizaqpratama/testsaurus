@@ -117,3 +117,35 @@ Triage explicitly records whether the defect remains in the checked-out baseline
 For a local historical-commit check, select **Use the exact failing execution commit** in the repair lab. A job-specific PR base override can point to a separate branch at that commit. The request accepts `sourceMode: "execution_commit"` and `baseBranch`; its SHA comes from the selected execution, not an arbitrary caller-supplied revision. The publisher still requires the PR base to match the inspected SHA and refuses to move a patch onto changed code. Normal project defaults are preserved.
 
 Job directories are deleted after the terminal result is persisted. Cleanup errors are now logged. Abrupt termination can still leave abandoned directories; no retention janitor is implemented yet.
+
+### Token usage and estimated cost
+
+New workers capture Codex `turn.completed` token counters for classification and
+patch generation. Usage is persisted in the existing result JSON on the job and
+its attempt; no database migration is needed. The UI totals attempt snapshots
+once, including previous worker retries, and marks incomplete coverage as a
+partial estimate. Cached input is a subset of input and is not added to the total
+again. Metrics still survive bounded command-log truncation and invalid reports.
+
+The worker reads only session metrics from its dedicated Codex session logs to
+identify the model, recover interrupted usage where available, and find the
+maximum context size. Tokens and model metadata are retained; raw session
+contents and authentication files are not copied into Testsaurus. Lease loss can
+prevent final metrics from being persisted; any already submitted classification
+usage remains on the attempt.
+
+The displayed USD amount is an **API-equivalent estimate**, not a ChatGPT account
+charge. Standard prices were checked on 14 October 2026 for GPT-6 Luna, GPT-5.5, GPT-5.4, and
+GPT-5.3-Codex. Documented long-context adjustments apply when recorded context
+sizes cross the threshold. Unknown models use explicitly labelled GPT-5.5
+reference pricing. Speed-mode premiums, tools, and infrastructure are excluded.
+The rate table lives in `frontend/src/lib/repair-usage.ts` and must be updated when
+pricing changes. Older jobs with no recoverable token counters do not show a
+fabricated dollar amount; queued/running jobs show that usage is being collected.
+
+The repair worker pins `gpt-6-luna` with `model_reasoning_effort="max"` for both
+classification and patch generation. The Docker stack pins Codex CLI 0.162.1;
+older 0.130.0 workers cannot parse max reasoning. Rebuild the worker image after
+updating its version. Historical jobs retain their recorded model and pricing.
+GPT-6 Luna API-equivalent estimates exclude cache-write charges, which the CLI
+usage counters do not identify separately.

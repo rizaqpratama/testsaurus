@@ -236,7 +236,7 @@ function parseRoutingGroups(raw: unknown, legacyTagIds: number[]): number[][] {
   return [];
 }
 
-function parseJob(raw: unknown): JobPlanJob {
+function parseJob(raw: unknown, options: { includeDispatchRefs?: boolean } = {}): JobPlanJob {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
     throw new BadRequestException('Each job_configs entry must be a map');
   }
@@ -246,7 +246,7 @@ function parseJob(raw: unknown): JobPlanJob {
   const queue = String(job.queue ?? '').trim();
   if (!name) throw new BadRequestException('Each job must have a name');
   const env = parseEnvList(job.env, `job ${name} env`).filter(
-    (entry) => entry.key !== JOB_PLAN_TESTSAURUS_REFS_KEY,
+    (entry) => options.includeDispatchRefs || entry.key !== JOB_PLAN_TESTSAURUS_REFS_KEY,
   );
   assertEnvKeyStructure(env, `job ${name} env`);
   const legacyTagIds = job.tagIds != null || job.tag_ids != null
@@ -258,7 +258,7 @@ function parseJob(raw: unknown): JobPlanJob {
     : { name, phase, routingGroups, env };
 }
 
-function parseBranches(raw: unknown): JobPlanBranch[] {
+function parseBranches(raw: unknown, options: { includeDispatchRefs?: boolean } = {}): JobPlanBranch[] {
   if (!Array.isArray(raw) || raw.length === 0) {
     throw new BadRequestException('Job plan YAML must include at least one branch');
   }
@@ -273,7 +273,7 @@ function parseBranches(raw: unknown): JobPlanBranch[] {
     if (!Array.isArray(rawJobs) || rawJobs.length === 0) {
       throw new BadRequestException(`Branch ${branchName} must contain at least one job`);
     }
-    const jobs = rawJobs.map(parseJob);
+    const jobs = rawJobs.map((job) => parseJob(job, options));
     const names = new Set<string>();
     for (const job of jobs) {
       if (names.has(job.name)) {
@@ -329,7 +329,7 @@ function syncProjectId(env: JobPlanEnvEntry[], projectId: string): JobPlanEnvEnt
 function parsePythonDocument(
   root: Record<string, unknown>,
   expectedKey?: string,
-  options: { forImport?: boolean } = {},
+  options: { forImport?: boolean; forDispatch?: boolean } = {},
 ): JobPlanDocument {
   if ('project_id' in root) {
     throw new BadRequestException('Job plan YAML must use id and name. project_id files are not supported');
@@ -351,11 +351,11 @@ function parsePythonDocument(
     id: projectId,
     name,
     env,
-    branches: parseBranches(root.branches),
+    branches: parseBranches(root.branches, { includeDispatchRefs: options.forDispatch }),
   };
   const document = normalizeJobPlanAutomation(rawDocument);
   validateJobPlanDocument(expectedKey ?? name, document, {
-    requireJobTags: !options.forImport,
+    requireJobTags: !options.forImport && !options.forDispatch,
     allowLegacyJobTags: options.forImport === true,
   });
   return document;
@@ -363,6 +363,11 @@ function parsePythonDocument(
 
 export function parseJobPlanYaml(source: string, expectedKey?: string): JobPlanDocument {
   return parsePythonDocument(parseRootYaml(source), expectedKey);
+}
+
+/** Dispatch snapshots use compiled case refs rather than editable tag-routing groups. */
+export function parseJobPlanDispatchYaml(source: string, expectedKey?: string): JobPlanDocument {
+  return parsePythonDocument(parseRootYaml(source), expectedKey, { forDispatch: true });
 }
 
 export function validateJobPlanDocument(

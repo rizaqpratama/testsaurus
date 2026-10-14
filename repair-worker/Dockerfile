@@ -11,7 +11,7 @@ RUN test -n "$CODEX_CLI_VERSION" \
   && chown -R codex:codex /home/codex
 
 WORKDIR /app
-COPY repair-worker/worker.mjs repair-worker/process-runner.mjs repair-worker/codex-runner.mjs repair-worker/lease.mjs ./
+COPY repair-worker/worker.mjs repair-worker/process-runner.mjs repair-worker/codex-runner.mjs repair-worker/codex-usage.mjs repair-worker/lease.mjs ./
 COPY shared/src/automation-repair-policy.ts ./automation-repair-policy.mts
 COPY shared/src/automation-repair-triage.ts ./automation-repair-triage.mts
 RUN chmod 0555 /app/worker.mjs

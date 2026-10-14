@@ -60,7 +60,7 @@ describe('AutomatedRepairLab', () => {
     mockGet.mockResolvedValue({ data: classified });
     render(<AutomatedRepairLab run={run} />);
     expect(await screen.findByRole('region', { name: 'Failure classification' })).toBeTruthy();
-    expect(screen.getByText(/transient connection reset/)).toBeTruthy();
+    expect(screen.getAllByText(/transient connection reset/).length).toBeGreaterThan(0);
     expect(screen.getByText(/Recommendation only/)).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Retry investigation' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Create draft PR' })).toBeNull();
@@ -177,19 +177,72 @@ describe('AutomatedRepairLab', () => {
     mockList.mockResolvedValue({ data: [job] });
     mockGet.mockResolvedValue({ data: job });
     render(<AutomatedRepairLab run={run} />);
-    expect(await screen.findByRole('heading', { name: 'Investigation attempts' })).toBeTruthy();
+    const history = (await screen.findByText('Investigation attempts')).closest('details');
+    expect(history?.hasAttribute('open')).toBe(false);
+    fireEvent.click(screen.getByText('Investigation attempts'));
+    fireEvent.click(screen.getByText('Worker details'));
     expect(screen.getByText('repair-worker-1')).toBeTruthy();
     expect(screen.getByText('Codex Version:')).toBeTruthy();
     expect(screen.getAllByText('not reproduced').length).toBeGreaterThan(0);
   });
 
-  it('runs the local demo without creating a backend repair job', async () => {
+  it('puts the published draft and QA next step ahead of old failed worker attempts', async () => {
+    const job = { id: 94, status: 'patch_ready', phase: 'finished', attemptCount: 2, createdAt: '2026-10-13',
+      sourceBranch: 'repair-baseline', sourceCommit: 'a'.repeat(40), executionCommit: 'b'.repeat(40),
+      pullRequestUrl: 'https://github.com/example/qa/pull/16', publicationStatus: 'published',
+      attempts: [{ id: 1, jobId: 94, attemptNumber: 1, status: 'failed', phase: 'finished', diagnosis: 'Lease expired' }],
+    };
+    mockList.mockResolvedValue({ data: [job] });
+    mockGet.mockResolvedValue({ data: job });
     render(<AutomatedRepairLab run={run} />);
-
-    fireEvent.click(await screen.findByTestId('simulate-repair-button'));
-    expect(await screen.findByTestId('local-repair-simulation')).toBeTruthy();
-    expect(await screen.findByText(/This previews the job stages in your browser/i)).toBeTruthy();
-    await waitFor(() => expect(screen.getByTestId('local-simulation-status').textContent).toMatch(/Local simulation complete/i), { timeout: 5000 });
-    expect(mockCreate).not.toHaveBeenCalled();
+    expect(await screen.findByRole('heading', { name: 'Draft PR ready for QA' })).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'Open draft PR' }).getAttribute('href')).toBe(job.pullRequestUrl);
+    expect(screen.getByText(/Check out the PR branch, run the failed scenarios/)).toBeTruthy();
+    expect(screen.getByText('Lease expired').closest('details')?.hasAttribute('open')).toBe(false);
+    expect(screen.getByText(/repair-baseline/).textContent).toContain('aaaaaaaaaaaa');
+    expect(screen.getByText('bbbbbbbbbbbb')).toBeTruthy();
+    expect(mockPublish).not.toHaveBeenCalled();
   });
+
+  it('explains an already fixed baseline without offering a new patch or publication', async () => {
+    const job = { id: 95, status: 'triaged', phase: 'finished', createdAt: '2026-10-13',
+      triage: { baselineState: 'already_fixed', cause: 'automation_defect', repeatability: 'unknown',
+        action: 'already_fixed', confidence: 'high', reasoning: 'The country selector guard is present.', evidence: [], limitations: [] },
+    };
+    mockList.mockResolvedValue({ data: [job] });
+    mockGet.mockResolvedValue({ data: job });
+    render(<AutomatedRepairLab run={run} />);
+    expect(await screen.findByRole('heading', { name: 'No new fix needed' })).toBeTruthy();
+    expect(screen.getByText(/original failed execution is preserved/)).toBeTruthy();
+    expect(screen.queryByRole('link', { name: 'Open draft PR' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Create draft PR' })).toBeNull();
+  });
+
+  it('keeps full failure logs collapsed and uses a labelled case checkbox', async () => {
+    const failingRun = { ...run, currentExecution: { ...run.currentExecution, items: [{ id: 1, executionStatus: 'failed', tcRefId: 'TC-1', snapshotTitle: 'A failed scenario', errorLog: 'TimeoutError: selector missing&#10;Long stack trace' }] } } as TestRun;
+    render(<AutomatedRepairLab run={failingRun} />);
+    await screen.findByText(/no exact Git commit SHA/);
+    const details = screen.getByText('Failure details · TC-1').closest('details');
+    expect(details?.hasAttribute('open')).toBe(false);
+    expect(details?.querySelector('pre')?.textContent).toBe('TimeoutError: selector missing\nLong stack trace');
+    const checkbox = screen.getByRole('checkbox', { name: /TC-1 A failed scenario/ }) as HTMLInputElement;
+    expect(checkbox.checked).toBe(true);
+    fireEvent.click(checkbox);
+    expect(checkbox.checked).toBe(false);
+  });
+
+  it('shows estimated cost and token usage rather than a billing-unavailable message', async () => {
+    const job = { id: 96, status: 'triaged', phase: 'finished', createdAt: '2026-10-13', result: { usage: { triage: { inputTokens: 1_000_000, cachedInputTokens: 800_000, outputTokens: 100_000, model: 'gpt-5.5', maxContextTokens: 50_000 } } } };
+    mockList.mockResolvedValue({ data: [job] });
+    mockGet.mockResolvedValue({ data: job });
+    render(<AutomatedRepairLab run={run} />);
+    expect(await screen.findByRole('region', { name: 'Usage and estimated cost' })).toBeTruthy();
+    expect(screen.getByRole('region', { name: 'Usage and estimated cost' }).querySelector('dd')?.textContent).toBe('$4.40');
+    expect(screen.getByText('Input tokens')).toBeTruthy();
+    expect(screen.getByText('GPT-5.5')).toBeTruthy();
+    expect(screen.queryByText(/gpt-5.5 standard API pricing/)).toBeNull();
+    expect(screen.getByText(/Estimated from recorded token usage and published model rates/)).toBeTruthy();
+    expect(screen.queryByText(/not reported/i)).toBeNull();
+  });
+
 });

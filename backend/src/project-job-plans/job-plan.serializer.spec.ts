@@ -2,6 +2,8 @@ import {
   GITHUB_DISPATCH_INPUTS_MAX_CHARS,
   importJobPlanYaml,
   normalizeJobPlanAutomation,
+  parseJobPlanDispatchYaml,
+  parseJobPlanYaml,
   serializeJobPlanDispatchYaml,
   serializeJobPlanYaml,
   validateJobPlanDocument,
@@ -105,6 +107,34 @@ branches:
     expect(yaml).toContain('NV_QA_TESTSAURUS_REFS: POC-1');
     expect(yaml).toContain('NV_QA_TESTSAURUS_REFS: POC-3#0');
     expect(yaml).not.toContain('NV_QA_TAGS');
+  });
+
+  it('reads assignment-based dispatch snapshots and preserves per-job compiled refs', () => {
+    const document = sampleDocument();
+    for (const job of document.branches[0].jobs) job.routingGroups = [];
+    const compiled = applyCompiledRefsToDocument(document, 'master', {
+      'Phase4 P0 API smoke': 'POC-1,POC-2',
+      'Phase4 P2 API follow-up': 'POC-3#0',
+    });
+    const yaml = serializeJobPlanDispatchYaml('TESTSAURUS-PLAN-POC', compiled, { requireJobTags: false });
+
+    const parsed = parseJobPlanDispatchYaml(yaml, 'TESTSAURUS-PLAN-POC');
+
+    expect(parsed.branches[0].jobs.map((job) =>
+      job.env.find((entry) => entry.key === 'NV_QA_TESTSAURUS_REFS')?.value,
+    )).toEqual(['POC-1,POC-2', 'POC-3#0']);
+    expect(() => parseJobPlanYaml(yaml, 'TESTSAURUS-PLAN-POC')).toThrow(/routing group with tags/);
+    expect(() => parseJobPlanDispatchYaml(yaml, 'another-plan')).toThrow(/name must match/);
+  });
+
+  it('preserves empty compiled refs for jobs with no assigned cases in a dispatch', () => {
+    const compiled = applyCompiledRefsToDocument(sampleDocument(), 'master', {
+      'Phase4 P0 API smoke': '',
+      'Phase4 P2 API follow-up': 'POC-3',
+    });
+    const parsed = parseJobPlanDispatchYaml(serializeJobPlanDispatchYaml('TESTSAURUS-PLAN-POC', compiled));
+
+    expect(parsed.branches[0].jobs[0].env).toContainEqual({ key: 'NV_QA_TESTSAURUS_REFS', value: '' });
   });
 
   it('rejects duplicate env keys on a job', () => {

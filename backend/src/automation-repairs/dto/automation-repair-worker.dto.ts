@@ -1,7 +1,21 @@
-import { REPAIR_BASELINE_STATES, REPAIR_TRIAGE_CAUSES, REPAIR_TRIAGE_REPEATABILITY, REPAIR_TRIAGE_ACTIONS, REPAIR_TRIAGE_CONFIDENCE, type AutomationRepairTriage } from '@testsaurus/shared';
+import { REPAIR_BASELINE_STATES, REPAIR_TRIAGE_CAUSES, REPAIR_TRIAGE_REPEATABILITY, REPAIR_TRIAGE_ACTIONS, REPAIR_TRIAGE_CONFIDENCE, type AutomationRepairTriage, type AutomationRepairTokenUsage } from '@testsaurus/shared';
 import { Type } from 'class-transformer';
-import { ArrayMaxSize, IsArray, IsIn, IsNotEmpty, IsObject, IsOptional, IsString, Matches, MaxLength, ValidateNested } from 'class-validator';
+import { ArrayMaxSize, IsArray, IsIn, IsInt, Min, Max, IsNotEmpty, IsObject, IsOptional, IsString, Matches, MaxLength, ValidateNested } from 'class-validator';
 import type { AutomationRepairPhase, AutomationRepairJobStatus } from '../automation-repair-job.entity';
+
+export class AutomationRepairTokenUsageDto {
+  @IsInt() @Min(0) @Max(Number.MAX_SAFE_INTEGER) inputTokens: number;
+  @IsInt() @Min(0) @Max(Number.MAX_SAFE_INTEGER) cachedInputTokens: number;
+  @IsInt() @Min(0) @Max(Number.MAX_SAFE_INTEGER) outputTokens: number;
+  @IsOptional() @IsString() @MaxLength(100) model?: string;
+  @IsOptional() @IsIn(['none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max', 'ultra']) reasoningEffort?: AutomationRepairTokenUsage['reasoningEffort'];
+  @IsOptional() @IsInt() @Min(0) @Max(Number.MAX_SAFE_INTEGER) maxContextTokens?: number;
+}
+
+export class AutomationRepairUsageDto {
+  @IsOptional() @IsObject() @ValidateNested() @Type(() => AutomationRepairTokenUsageDto) triage?: AutomationRepairTokenUsageDto | null;
+  @IsOptional() @IsObject() @ValidateNested() @Type(() => AutomationRepairTokenUsageDto) repair?: AutomationRepairTokenUsageDto | null;
+}
 
 export class AutomationRepairRuntimeMetadataDto {
   @IsOptional()
@@ -65,6 +79,7 @@ export class HeartbeatAutomationRepairJobDto {
 }
 
 export class CompleteAutomationRepairJobDto {
+  @IsOptional() @IsObject() @ValidateNested() @Type(() => AutomationRepairUsageDto) usage?: AutomationRepairUsageDto;
   @IsString()
   @MaxLength(64)
   leaseToken: string;
@@ -108,6 +123,7 @@ export class AutomationRepairTriageDto {
 }
 
 export class SubmitAutomationRepairTriageDto {
+  @IsOptional() @IsObject() @ValidateNested() @Type(() => AutomationRepairUsageDto) usage?: AutomationRepairUsageDto;
   @IsString() @MaxLength(64) leaseToken: string;
   @IsObject() @ValidateNested() @Type(() => AutomationRepairTriageDto) triage: AutomationRepairTriageDto;
   @IsOptional() @IsString() @MaxLength(200) sessionId?: string;

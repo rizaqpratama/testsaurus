@@ -5,7 +5,7 @@ export function createProcessRunner({ terminationGraceMs = 5000 } = {}) {
   let active = null;
   function killGroup(child, signal) { try { process.kill(-child.pid, signal); } catch {} }
   function stop() { active?.terminate(); }
-  async function run(command, args, { cwd, env, timeoutMs = 30000, captureLimit = 100000, input } = {}) {
+  async function run(command, args, { cwd, env, timeoutMs = 30000, captureLimit = 100000, input, onStdout } = {}) {
     return new Promise((resolve, reject) => {
       const child = spawn(command, args, { cwd, env: env ?? process.env, stdio: [input === undefined ? 'ignore' : 'pipe', 'pipe', 'pipe'], detached: true });
       let killTimer;
@@ -24,7 +24,7 @@ export function createProcessRunner({ terminationGraceMs = 5000 } = {}) {
         if (remaining) target.push(chunk.subarray(0, remaining));
         outputBytes += chunk.length;
       }
-      child.stdout.on('data', (chunk) => collect(out, chunk));
+      child.stdout.on('data', (chunk) => { onStdout?.(chunk); collect(out, chunk); });
       child.stderr.on('data', (chunk) => collect(err, chunk));
       if (input !== undefined) { child.stdin.on('error', () => {}); child.stdin.end(input); }
       const timer = setTimeout(() => { timedOut = true; handle.terminate(); }, timeoutMs);

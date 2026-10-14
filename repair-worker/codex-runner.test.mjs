@@ -19,6 +19,8 @@ test('triage uses read-only sandbox and stdin, with attached images and structur
     runnerArgs: ['codex', 'env', '-i', 'codex'], cwd, prompt: 'Failure evidence', reportPath, schemaPath: join(cwd, 'schema.json'),
     sandbox: 'read-only', timeoutMs: 100, images: [join(cwd, 'screenshot.png')], parseReport: (value) => { if (!value.reasoning) throw new Error(); return value; } });
   assert.equal(call[1][call[1].indexOf('--sandbox') + 1], 'read-only');
+  assert.equal(call[1][call[1].indexOf('--model') + 1], 'gpt-6-luna');
+  assert.equal(call[1][call[1].indexOf('-c') + 1], 'model_reasoning_effort="max"');
   assert.equal(call[1][call[1].indexOf('--image') + 1], join(cwd, 'screenshot.png'));
   assert.equal(call[2].input, 'Failure evidence');
   assert.equal(call[1].includes('Failure evidence'), false);
@@ -45,10 +47,38 @@ test('the repair report uses the prepared output directory and is readable after
   await mkdir(join(cwd, '.repair-output'));
   const reportPath = codexReportPath(cwd);
   const runner = createProcessRunner();
-  const result = await executeCodex({ run: async (_, args, opts) => runner.run(process.execPath,
-    ['-e', 'require("fs").writeFileSync(process.argv[1], JSON.stringify({ diagnosis: "Fixed selector" }))', args[args.indexOf('--output-last-message') + 1]], opts),
+  const result = await executeCodex({ run: async (_, args, opts) => {
+    assert.equal(args[args.indexOf('--model') + 1], 'gpt-6-luna');
+    assert.equal(args[args.indexOf('-c') + 1], 'model_reasoning_effort="max"');
+    return runner.run(process.execPath,
+    ['-e', 'require("fs").writeFileSync(process.argv[1], JSON.stringify({ diagnosis: "Fixed selector" }))', args[args.indexOf('--output-last-message') + 1]], opts); },
     runnerArgs: [], cwd, prompt: '', reportPath, schemaPath: join(cwd, 'schema.json'), sandbox: 'workspace-write', timeoutMs: 1000,
     parseReport: (value) => { if (!value.diagnosis) throw new Error('Invalid'); return value; } });
   assert.equal(result.structured.diagnosis, 'Fixed selector');
   assert.equal(reportPath, join(cwd, '.repair-output', 'repair.json'));
+}));
+
+test('usage survives truncated logs and invalid reports, without counting the captured stdout twice', async () => fixture(async (cwd) => {
+  const reportPath = join(cwd, 'report.json');
+  await writeFile(reportPath, '{}');
+  let usage;
+  await assert.rejects(executeCodex({ run: async (_, __, options) => {
+    const events = '{"type":"turn.completed","usage":{"input_tokens":1000,"cached_input_tokens":900,"output_tokens":100}}\n';
+    options.onStdout(Buffer.from('x'.repeat(600_000) + '\n' + events));
+    return { exitCode: 0, stdout: events, stderr: '', truncated: true };
+  }, runnerArgs: [], cwd, prompt: '', reportPath, schemaPath: 'schema', sandbox: 'read-only', parseReport: () => { throw new Error('invalid'); }, onUsage: (value) => { usage = value; } }), /invalid structured report/);
+  assert.deepEqual(usage, { inputTokens: 1000, cachedInputTokens: 900, outputTokens: 100 });
+}));
+
+test('an interrupted process can recover measured usage from its own session before reporting failure', async () => fixture(async (cwd) => {
+  let usage;
+  const expected = { inputTokens: 1000, cachedInputTokens: 800, outputTokens: 100, model: 'gpt-5.5' };
+  await assert.rejects(executeCodex({ run: async (_, __, options) => {
+    options.onStdout('{"type":"thread.started","thread_id":"own-session"}\n');
+    throw new Error('gosu timed out');
+  }, runnerArgs: [], cwd, prompt: '', reportPath: join(cwd, 'report.json'), schemaPath: 'schema', sandbox: 'read-only', parseReport: (value) => value,
+    resolveSessionUsage: async (sessionId) => { assert.equal(sessionId, 'own-session'); return { model: 'gpt-5.5', usage: expected }; },
+    onUsage: (value) => { usage = value; },
+  }), /timed out/);
+  assert.deepEqual(usage, expected);
 }));

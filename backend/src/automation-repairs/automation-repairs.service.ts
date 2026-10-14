@@ -239,6 +239,7 @@ export class AutomationRepairsService {
         });
       }
       job.triage = null;
+      job.result = null;
       job.status = 'running';
       job.phase = 'preparing';
       job.statusMessage = 'Worker claimed the job and is preparing an isolated checkout';
@@ -330,7 +331,12 @@ export class AutomationRepairsService {
         : 'The repair worker could not complete this job';
     job.diagnosis = redact(dto.diagnosis) ?? '';
     job.patchDiff = dto.patchDiff ?? null;
+    const usage = { ...job.result?.usage, ...dto.usage };
+    for (const phase of Object.values(usage)) {
+      if (phase && phase.cachedInputTokens > phase.inputTokens) throw new BadRequestException('Cached tokens cannot exceed input tokens');
+    }
     job.result = {
+      ...(Object.keys(usage).length ? { usage } : {}),
       report: redact(dto.report ?? dto.diagnosis) ?? '',
       validation: 'not_run',
       changedPaths: extractChangedPaths(dto.patchDiff ?? ''),
@@ -376,12 +382,13 @@ export class AutomationRepairsService {
       : triage.action === 'retry' ? 'Retry recommended with reasoning; no scenario rerun was started'
       : triage.action === 'investigate' ? 'Investigation recommended; no automation edits were made'
       : 'More evidence is needed; no automation edits were made';
-    const result = { report: triage.reasoning, validation: 'not_run' as const, changedPaths: [], triage };
+    if (dto.usage && Object.values(dto.usage).some((usage) => usage && usage.cachedInputTokens > usage.inputTokens)) throw new BadRequestException('Cached tokens cannot exceed input tokens');
+    const result = { ...(dto.usage ? { usage: dto.usage } : {}), report: triage.reasoning, validation: 'not_run' as const, changedPaths: [], triage };
     await this.dataSource.transaction(async (manager) => {
       const updated = await manager.getRepository(AutomationRepairJob).update({ id: jobId, status: 'running', leaseToken: dto.leaseToken,
         leaseExpiresAt: MoreThan(now), triage: IsNull() }, {
-        triage, phase: repair ? 'investigating' : 'finished', statusMessage: message,
-        ...(repair ? {} : { status: 'triaged', result, diagnosis: triage.reasoning, finishedAt: now, leaseToken: null, leaseExpiresAt: null, publicationStatus: 'off' }),
+        triage, result, phase: repair ? 'investigating' : 'finished', statusMessage: message,
+        ...(repair ? {} : { status: 'triaged', diagnosis: triage.reasoning, finishedAt: now, leaseToken: null, leaseExpiresAt: null, publicationStatus: 'off' }),
       });
       if (!updated.affected) throw new ConflictException('The triage attempt lost its worker lease or was already classified');
       await manager.getRepository(AutomationRepairAttempt).update({ jobId, attemptNumber: job.attemptCount }, {

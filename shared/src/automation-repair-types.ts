@@ -50,7 +50,24 @@ export interface AutomationRepairFailureSnapshot {
   attachments: unknown;
 }
 
+/** Cached input is a subset of input, not additional tokens. */
+export interface AutomationRepairTokenUsage {
+  inputTokens: number;
+  cachedInputTokens: number;
+  outputTokens: number;
+  model?: string;
+  reasoningEffort?: 'none' | 'minimal' | 'low' | 'medium' | 'high' | 'xhigh' | 'max' | 'ultra';
+  maxContextTokens?: number;
+}
+
+/** An omitted phase was not run; null means its usage could not be captured. */
+export interface AutomationRepairUsage {
+  triage?: AutomationRepairTokenUsage | null;
+  repair?: AutomationRepairTokenUsage | null;
+}
+
 export interface AutomationRepairResult {
+  usage?: AutomationRepairUsage;
   report: string;
   validation: 'not_run';
   changedPaths: string[];

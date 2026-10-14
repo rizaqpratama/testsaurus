@@ -4,5 +4,3 @@ export type RepairCase = {
   title: string;
   error: string;
 };
-
-export type LocalSimulationStage = 'idle' | 'queued' | 'preparing' | 'investigating' | 'complete';

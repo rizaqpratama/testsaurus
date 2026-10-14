@@ -52,7 +52,7 @@ import {
   buildRowTcRefId,
 } from './test-run-reference';
 import { TestRunNotificationService } from './test-run-notification.service';
-import { parseJobPlanYaml, serializeJobPlanDispatchYaml } from '../project-job-plans/job-plan.serializer';
+import { parseJobPlanDispatchYaml, serializeJobPlanDispatchYaml } from '../project-job-plans/job-plan.serializer';
 import {
   collectDuplicateTcRefIds,
   matchIngestResult,
@@ -373,7 +373,7 @@ export class TestRunsService {
   ): ExecutionPlanSummary | null {
     if (!yaml?.trim() || !key?.trim() || !branch?.trim()) return null;
     try {
-      const parsedYaml = parseJobPlanYaml(yaml, key);
+      const parsedYaml = parseJobPlanDispatchYaml(yaml, key);
       const document = storedDocument ?? parsedYaml;
       const compiledRefsByJobName: Record<string, string> = {};
       const branchEntry = resolveJobPlanBranch(parsedYaml, branch);

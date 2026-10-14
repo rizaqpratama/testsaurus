@@ -2,6 +2,7 @@
 
 import type { AutomationRepairTriage } from '@testsaurus/shared';
 import { Badge } from '@/components/ui/Badge';
+import { RepairDisclosure } from './RepairDisclosure';
 
 const CAUSES: Record<AutomationRepairTriage['cause'], string> = {
   automation_defect: 'Automation defect', api_or_application: 'API or application flow',
@@ -23,11 +24,14 @@ export function AutomatedRepairTriage({ triage }: { triage: AutomationRepairTria
       <div><dt className="text-[var(--muted-foreground)]">Selected baseline</dt><dd className="mt-1 text-[var(--foreground)]">{triage.baselineState === 'defect_present' ? 'Defect remains in source' : triage.baselineState === 'already_fixed' ? 'Source fix already present' : 'Not established'}</dd></div>
       <div><dt className="text-[var(--muted-foreground)]">Agent confidence</dt><dd className="mt-1 capitalize text-[var(--foreground)]">{triage.confidence}</dd></div>
     </dl>
-    <p className="mt-3 whitespace-pre-wrap text-sm text-[var(--foreground)]">{triage.reasoning}</p>
-    {triage.action === 'already_fixed' && <p role="status" className="mt-3 text-xs text-[var(--muted-foreground)]">The original failed execution is preserved. No code edit or PR was created, and no QA rerun was performed.</p>}
+    <p className="mt-3 line-clamp-3 break-words text-sm leading-relaxed text-[var(--foreground)]">{triage.reasoning}</p>
+    <div className="mt-3">
+      <RepairDisclosure title="Analysis and evidence" count={triage.evidence.length}>
+        <p className="whitespace-pre-wrap break-words text-sm leading-relaxed text-[var(--foreground)]">{triage.reasoning}</p>
+        {triage.evidence.length > 0 && <div className="mt-4"><h4 className="text-xs font-semibold text-[var(--foreground)]">Supporting evidence</h4><ul className="mt-2 list-inside list-disc space-y-2 break-words text-xs leading-relaxed text-[var(--muted-foreground)]">{triage.evidence.map((item, index) => <li key={index}>{item}</li>)}</ul></div>}
+        {triage.limitations.length > 0 && <div className="mt-4"><h4 className="text-xs font-semibold text-[var(--foreground)]">Limitations</h4><ul className="mt-2 list-inside list-disc space-y-2 break-words text-xs leading-relaxed text-[var(--muted-foreground)]">{triage.limitations.map((item, index) => <li key={index}>{item}</li>)}</ul></div>}
+      </RepairDisclosure>
+    </div>
     {triage.action === 'retry' && <p role="status" className="mt-3 text-xs text-[var(--muted-foreground)]">Recommendation only. No scenario rerun or retry has been started, and the original failure remains recorded.</p>}
-    <p className="mt-3 text-xs text-[var(--muted-foreground)]">Classification is based on recorded evidence. No scenario reproduction or QA validation was performed.</p>
-    {triage.evidence.length > 0 && <div className="mt-3"><h4 className="text-xs font-semibold text-[var(--foreground)]">Supporting evidence</h4><ul className="mt-1 list-inside list-disc space-y-1 text-xs text-[var(--muted-foreground)]">{triage.evidence.map((item, index) => <li key={index}>{item}</li>)}</ul></div>}
-    {triage.limitations.length > 0 && <div className="mt-3"><h4 className="text-xs font-semibold text-[var(--foreground)]">Limitations</h4><ul className="mt-1 list-inside list-disc space-y-1 text-xs text-[var(--muted-foreground)]">{triage.limitations.map((item, index) => <li key={index}>{item}</li>)}</ul></div>}
   </section>;
 }

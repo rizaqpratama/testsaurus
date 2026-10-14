@@ -4,7 +4,9 @@ import { createProcessRunner } from './process-runner.mjs';
 
 test('preserves partial output and reports overflow instead of silently dropping a diff', async () => {
   const { run } = createProcessRunner();
-  const result = await run(process.execPath, ['-e', 'process.stdout.write("abcdefghij")'], { captureLimit: 5 });
+  let streamed = '';
+  const result = await run(process.execPath, ['-e', 'process.stdout.write("abcdefghij")'], { captureLimit: 5, onStdout: (chunk) => { streamed += chunk; } });
+  assert.equal(streamed, 'abcdefghij');
   assert.equal(result.stdout, 'abcde');
   assert.equal(result.truncated, true);
 });

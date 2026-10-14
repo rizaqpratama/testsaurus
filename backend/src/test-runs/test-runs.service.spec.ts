@@ -3276,21 +3276,13 @@ branches:
         jobPlanYaml: snapshottedYaml,
       }));
       itemRepo.find.mockResolvedValue([]);
-      vi.spyOn(service as any, 'enrichExecutionPlan').mockResolvedValue({
-        planKey: 'TESTSAURUS-PLAN-POC',
-        branchName: 'master',
-        requestedBranch: 'master',
-        phased: true,
-        phases: [
-          { phase: 'P0', jobs: [{ name: 'P0 job', phase: 'P0', automationMode: 'api', compiledCaseCount: 1 }] },
-          { phase: 'P2', jobs: [{ name: 'P2 job', phase: 'P2', automationMode: 'api', compiledCaseCount: 1 }] },
-        ],
-      });
+      Object.assign(dataSource, { getRepository: vi.fn().mockReturnValue({ find: vi.fn().mockResolvedValue([]) }) });
 
       const execution = await service.findExecution(1, 90);
 
       expect(execution.executionPlan?.phased).toBe(true);
       expect(execution.executionPlan?.phases.map((phase) => phase.phase)).toEqual(['P0', 'P2']);
+      expect(execution.executionPlan?.phases.flatMap((phase) => phase.jobs.map((job) => job.compiledCaseCount))).toEqual([1, 1]);
     });
   });
 

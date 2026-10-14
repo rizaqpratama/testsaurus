@@ -248,6 +248,21 @@ describe('AutomationRepairsService', () => {
     await service.complete(700, { leaseToken: 'lease', status: 'needs_human', diagnosis: 'Application behavior changed', proposedClassification: 'suspected_application_bug', sessionId: 'session-2' });
     expect(attempts.update).toHaveBeenCalledWith({ jobId: 700, attemptNumber: 2 }, expect.objectContaining({ status: 'needs_human', sessionId: 'session-2', result: expect.objectContaining({ validation: 'not_run', proposedClassification: 'suspected_application_bug' }) }));
   });
+  it('persists triage usage while repair is running and merges it into completion', async () => {
+    runningForTriage();
+    const triage = { inputTokens: 1000, cachedInputTokens: 800, outputTokens: 100, model: 'gpt-5.5' };
+    const repair = { inputTokens: 2000, cachedInputTokens: 1000, outputTokens: 300, model: 'gpt-5.5' };
+    await service.submitTriage(700, { leaseToken: 'lease', triage: repairTriage, usage: { triage } });
+    expect(updateJob.mock.calls[0][1]).toMatchObject({ result: { usage: { triage } } });
+    Object.assign(job, { triage: repairTriage, result: { usage: { triage } } });
+    await service.complete(700, { leaseToken: 'lease', status: 'failed', diagnosis: 'Interrupted', usage: { repair } });
+    expect(attempts.update).toHaveBeenLastCalledWith({ jobId: 700, attemptNumber: 1 }, expect.objectContaining({ result: expect.objectContaining({ usage: { triage, repair } }) }));
+  });
+  it('rejects impossible cached token counts before saving usage', async () => {
+    runningForTriage();
+    await expect(service.submitTriage(700, { leaseToken: 'lease', triage: repairTriage, usage: { triage: { inputTokens: 1, cachedInputTokens: 2, outputTokens: 0 } } })).rejects.toThrow(/Cached tokens/);
+    expect(updateJob).not.toHaveBeenCalled();
+  });
   it('rejects a late heartbeat instead of writing over a reclaimed lease', async () => {
     Object.assign(job, { status: 'running', testRunId: 116, leaseToken: 'lease', leaseExpiresAt: new Date(Date.now() + 60_000) });
     updateJob.mockResolvedValue({ affected: 0 });
