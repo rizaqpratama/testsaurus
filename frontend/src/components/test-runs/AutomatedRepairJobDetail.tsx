@@ -1,5 +1,7 @@
 'use client';
 
+import { permitsAutomationRepair } from '@testsaurus/shared';
+import { AutomatedRepairTriage } from './AutomatedRepairTriage';
 import { Code2 } from 'lucide-react';
 import Link from 'next/link';
 import type { TestRun } from '@/types';
@@ -33,9 +35,10 @@ export function AutomatedRepairJobDetail({
         <Badge className={repairStatusClass(job.status)}>{repairStatusLabel(job)}</Badge>
       </div>
       <div className="flex flex-col gap-4 p-4 sm:p-5">
+        {job.triage && <AutomatedRepairTriage triage={job.triage} />}
         <p className="text-sm text-[var(--foreground)]">{job.diagnosis ?? job.statusMessage ?? 'Waiting for the VPS repair worker.'}</p>
         {job.status === 'queued' && <p className="rounded-[var(--rounded-md)] border border-[var(--hairline)] bg-[var(--canvas-soft)] p-3 text-xs text-[var(--muted-foreground)]">The job stays queued until the separate Docker worker is running, has a Codex account session, and can read the target repository.</p>}
-        {job.result && <div><h3 className="mb-1 text-xs font-semibold text-[var(--foreground)]">Validation</h3><p className="text-xs text-[var(--muted-foreground)]">Not run. A QA environment and exact scenario selector have not been provisioned.</p></div>}
+        {job.result && <div><h3 className="mb-1 text-xs font-semibold text-[var(--foreground)]">Validation</h3><p className="text-xs text-[var(--muted-foreground)]">No scenario rerun or QA validation was performed.</p></div>}
         {job.result?.changedPaths?.length ? <div><h3 className="mb-1 text-xs font-semibold text-[var(--foreground)]">Changed files</h3><ul className="list-inside list-disc text-xs text-[var(--muted-foreground)]">{job.result.changedPaths.map((path) => <li key={path} className="font-mono">{path}</li>)}</ul></div> : null}
         {job.result?.proposedClassification && <div><h3 className="mb-1 text-xs font-semibold text-[var(--foreground)]">Classification</h3><p className="text-xs text-[var(--muted-foreground)]">{formatClassification(job.result.proposedClassification)}</p></div>}
         {job.attempts?.length ? <section className="rounded-[var(--rounded-md)] border border-[var(--hairline)] p-3" aria-label="Repair attempt history">
@@ -56,14 +59,15 @@ export function AutomatedRepairJobDetail({
             </li>)}
           </ol>
         </section> : null}
-        {canRetryRepair(run, job) && <div className="flex flex-wrap items-center justify-between gap-3 rounded-[var(--rounded-md)] border border-[var(--hairline)] p-3">
+        {job.status !== 'triaged' && canRetryRepair(run, job) && <div className="flex flex-wrap items-center justify-between gap-3 rounded-[var(--rounded-md)] border border-[var(--hairline)] p-3">
           <div><h3 className="text-xs font-semibold text-[var(--foreground)]">Try investigation again</h3><p className="mt-1 text-xs text-[var(--muted-foreground)]">Start a new worker attempt for this job. Any patch remains unvalidated.</p></div>
           <Button type="button" variant="outline" disabled={retrying} onClick={onRetry}>{retrying ? 'Retrying…' : 'Retry investigation'}</Button>
         </div>}
         {job.status === 'patch_ready' && <div className="flex flex-col gap-2 rounded-[var(--rounded-md)] border border-[var(--hairline)] p-3">
           <h3 className="text-xs font-semibold text-[var(--foreground)]">Draft PR publishing</h3>
           {job.pullRequestUrl ? <a href={job.pullRequestUrl} target="_blank" rel="noopener noreferrer" className="text-sm text-[var(--foreground)] underline underline-offset-2">Open draft PR</a> : <>
-            {['pending', 'publishing'].includes(job.publicationStatus ?? '') ? <p role="status" className="text-xs text-[var(--muted-foreground)]">{run.repairAgentEnabled ? 'Publishing draft PR in the background…' : 'Draft PR publication is paused while the repair agent is off for this run.'}</p> : <Button type="button" variant="outline" disabled={publishing || !run.repairAgentEnabled || !settings?.publisherTokenConfigured} onClick={onPublish}>{publishing ? 'Queuing…' : job.publicationStatus === 'failed' ? 'Retry draft PR' : 'Create draft PR'}</Button>}
+            {['pending', 'publishing'].includes(job.publicationStatus ?? '') ? <p role="status" className="text-xs text-[var(--muted-foreground)]">{run.repairAgentEnabled ? 'Publishing draft PR in the background…' : 'Draft PR publication is paused while the repair agent is off for this run.'}</p> : <Button type="button" variant="outline" disabled={publishing || !run.repairAgentEnabled || !settings?.publisherTokenConfigured || !permitsAutomationRepair(job.triage)} onClick={onPublish}>{publishing ? 'Queuing…' : job.publicationStatus === 'failed' ? 'Retry draft PR' : 'Create draft PR'}</Button>}
+            {!permitsAutomationRepair(job.triage) && <p className="text-xs text-[var(--muted-foreground)]">Publishing requires a triage decision that authorizes an automation repair. Older patches remain available for review.</p>}
             {!settings?.publisherTokenConfigured && <p className="text-xs text-[var(--muted-foreground)]">Save a GitHub publishing credential in <Link href={`/projects/${run.projectId}/settings/repair-agent`} className="underline">repair agent settings</Link>.</p>}
           </>}
           {job.publicationError && <p role="alert" className="text-xs text-[var(--destructive)]">{job.publicationError}</p>}

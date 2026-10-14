@@ -16,6 +16,7 @@ export interface AutomationRepairSettings {
 export type AutomationRepairJobStatus =
   | 'queued'
   | 'running'
+  | 'triaged'
   | 'patch_ready'
   | 'needs_human'
   | 'failed'
@@ -24,6 +25,7 @@ export type AutomationRepairJobStatus =
 export type AutomationRepairPhase =
   | 'queued'
   | 'preparing'
+  | 'triaging'
   | 'investigating'
   | 'proposing_patch'
   | 'finished';
@@ -47,6 +49,7 @@ export interface AutomationRepairResult {
   validation: 'not_run';
   changedPaths: string[];
   proposedClassification?: AutomationRepairClassification;
+  triage?: AutomationRepairTriage;
 }
 
 export type AutomationRepairClassification =
@@ -96,6 +99,7 @@ export interface AutomationRepairJobView {
   testRunId: number;
   executionId: number;
   sourceCommit: string | null;
+  triage?: AutomationRepairTriage | null;
   sourceBranch: string | null;
   sourceMode?: AutomationRepairSourceMode;
   executionCommit?: string | null;
@@ -117,4 +121,27 @@ export interface AutomationRepairJobView {
   updatedAt: string | Date;
   finishedAt: string | Date | null;
   events?: AutomationRepairEvent[];
+}
+
+/** A recommendation based on recorded evidence; no scenario rerun is performed. */
+export interface AutomationRepairTriage {
+  cause: 'automation_defect' | 'api_or_application' | 'environment' | 'test_data' | 'unknown';
+  repeatability: 'suspected_intermittent' | 'consistent_failure' | 'unknown';
+  action: 'retry' | 'repair' | 'investigate' | 'insufficient_evidence';
+  confidence: 'low' | 'medium' | 'high';
+  reasoning: string;
+  sessionId?: string | null;
+  evidence: string[];
+  limitations: string[];
+}
+
+export interface AutomationRepairEvidenceBundle {
+  executionContext: { executionId: number; commit: string | null; repository: string | null; configurationVersion: number | null; planDigest: string | null } | null;
+  history: Array<{
+    executionId: number; refId: string; status: string; commit: string | null;
+    repository: string | null; configurationVersion: number | null; planDigest: string | null;
+    errorLog: string | null; errorStack: string | null; recordedAt: string;
+  }>;
+  attachments: Array<{ id: number; itemId: number; name: string; mimeType: string; content: string; encoding: 'utf8' | 'base64' }>;
+  limitations: string[];
 }

@@ -1,7 +1,10 @@
 import { type Mock, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AutomationRepairJob } from './automation-repair-job.entity';
 import { AutomationRepairAttempt } from './automation-repair-attempt.entity';
+import type { AutomationRepairTriage } from '@testsaurus/shared';
 import { AutomationRepairsService } from './automation-repairs.service';
+
+const repairTriage: AutomationRepairTriage = { cause: 'automation_defect', repeatability: 'unknown', action: 'repair', confidence: 'high', reasoning: 'The selector does not match the recorded DOM', evidence: ['TC-1: selector mismatch'], limitations: [] };
 
 describe('AutomationRepairsService', () => {
   let service: AutomationRepairsService;
@@ -54,7 +57,7 @@ describe('AutomationRepairsService', () => {
       stepStatuses: [],
       artifacts: [],
     };
-    job = { id: 700, leaseToken: null, status: 'queued', sourceCommit: headSha };
+    job = { id: 700, leaseToken: null, status: 'queued', sourceCommit: headSha, triage: repairTriage };
     const queryBuilder = {
       insert: vi.fn().mockReturnThis(),
       values: vi.fn((values: Record<string, unknown>) => { capturedValues = values; return queryBuilder; }),
@@ -93,6 +96,54 @@ describe('AutomationRepairsService', () => {
       { assignment: vi.fn(() => assignment), assertJob: vi.fn() } as never,
       attempts as never,
     );
+  });
+
+
+  function runningForTriage() {
+    Object.assign(job, { status: 'running', projectId: 1, testRunId: 116, attemptCount: 1, triage: null, leaseToken: 'lease', leaseExpiresAt: new Date(Date.now() + 60000) });
+  }
+  it('records retry reasoning and finishes without a patch or publication', async () => {
+    runningForTriage();
+    const triage = { ...repairTriage, cause: 'environment' as const, repeatability: 'suspected_intermittent' as const, action: 'retry' as const };
+    expect(await service.submitTriage(700, { leaseToken: 'lease', triage })).toMatchObject({ decision: 'stop', triage: { action: 'retry' } });
+    expect(updateJob).toHaveBeenCalledWith(expect.objectContaining({ leaseToken: 'lease', triage: expect.objectContaining({ _type: 'isNull' }) }), expect.objectContaining({ status: 'triaged', publicationStatus: 'off', leaseToken: null }));
+    expect(attempts.update).toHaveBeenCalledWith({ jobId: 700, attemptNumber: 1 }, expect.objectContaining({ status: 'triaged', result: expect.objectContaining({ changedPaths: [], triage: expect.objectContaining({ action: 'retry' }) }) }));
+    expect(githubService.getWorkflowRunHeadSha).not.toHaveBeenCalled();
+  });
+  it.each(['api_or_application', 'environment', 'test_data', 'unknown'] as const)('blocks a repair recommendation for cause %s', async (cause) => {
+    runningForTriage();
+    expect(await service.submitTriage(700, { leaseToken: 'lease', triage: { ...repairTriage, cause } })).toMatchObject({ decision: 'stop', triage: { action: 'investigate' } });
+  });
+  it('authorizes code repair only after a supported automation diagnosis', async () => {
+    runningForTriage();
+    expect(await service.submitTriage(700, { leaseToken: 'lease', triage: repairTriage, sessionId: 'triage-session' })).toMatchObject({ decision: 'repair' });
+    expect(updateJob.mock.calls[0][1]).not.toHaveProperty('leaseToken');
+    expect(attempts.update).toHaveBeenCalledWith({ jobId: 700, attemptNumber: 1 }, expect.objectContaining({ sessionId: 'triage-session', phase: 'investigating' }));
+  });
+  it('rejects a patch when code inspection contradicts the automation diagnosis', async () => {
+    runningForTriage(); job.triage = repairTriage;
+    await expect(service.complete(700, { leaseToken: 'lease', status: 'patch_ready', diagnosis: 'Application bug', patchDiff: 'patch', proposedClassification: 'suspected_application_bug' })).rejects.toThrow(/still identify an automation defect/);
+    expect(updateJob).not.toHaveBeenCalled();
+  });
+  it('rejects a stale triage submission without recording a decision', async () => {
+    runningForTriage(); updateJob.mockResolvedValue({ affected: 0 });
+    await expect(service.submitTriage(700, { leaseToken: 'lease', triage: repairTriage })).rejects.toThrow(/lost its worker lease/);
+    expect(attempts.update).not.toHaveBeenCalled();
+  });
+  it('rejects malformed triage reports', async () => {
+    runningForTriage();
+    await expect(service.submitTriage(700, { leaseToken: 'lease', triage: { ...repairTriage, reasoning: '' } })).rejects.toThrow(/Invalid triage/);
+    expect(updateJob).not.toHaveBeenCalled();
+  });
+  it('blocks code-edit phases before the read-only classification', async () => {
+    runningForTriage();
+    await expect(service.heartbeat(700, { leaseToken: 'lease', phase: 'proposing_patch' })).rejects.toThrow(/triage/);
+    expect(updateJob).not.toHaveBeenCalled();
+  });
+  it('blocks patch submission before classification even if a worker bypasses the phase gate', async () => {
+    runningForTriage();
+    await expect(service.complete(700, { leaseToken: 'lease', status: 'patch_ready', diagnosis: 'fix', patchDiff: 'patch' })).rejects.toThrow(/Triage/);
+    expect(updateJob).not.toHaveBeenCalled();
   });
 
   it('resolves a missing execution SHA from its linked Actions run and stores it on the job', async () => {

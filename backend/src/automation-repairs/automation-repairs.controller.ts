@@ -1,3 +1,4 @@
+import { AutomationRepairEvidenceService } from './automation-repair-evidence.service';
 import {
   Body,
   Controller,
@@ -15,7 +16,7 @@ import { SkipAuth } from '../common/decorators/skip-auth.decorator';
 import { User } from '../users/user.entity';
 import { AutomationRepairsService } from './automation-repairs.service';
 import { CreateAutomationRepairJobDto } from './dto/create-automation-repair-job.dto';
-import { ClaimAutomationRepairJobDto, CompleteAutomationRepairJobDto, HeartbeatAutomationRepairJobDto } from './dto/automation-repair-worker.dto';
+import { ClaimAutomationRepairJobDto, CompleteAutomationRepairJobDto, HeartbeatAutomationRepairJobDto, SubmitAutomationRepairTriageDto, AutomationRepairEvidenceDto } from './dto/automation-repair-worker.dto';
 import { AutomationRepairWorkerTokenGuard } from './automation-repair-worker-token.guard';
 import { AutomationRepairPublisherService } from './automation-repair-publisher.service';
 
@@ -70,7 +71,7 @@ export class AutomationRepairsController {
 @SkipAuth()
 @UseGuards(AutomationRepairWorkerTokenGuard)
 export class AutomationRepairsWorkerController {
-  constructor(private readonly repairs: AutomationRepairsService) {}
+  constructor(private readonly repairs: AutomationRepairsService, private readonly evidence: AutomationRepairEvidenceService) {}
 
   @Post('claim')
   claim(@Body() dto: ClaimAutomationRepairJobDto) {
@@ -83,6 +84,16 @@ export class AutomationRepairsWorkerController {
     @Body() dto: HeartbeatAutomationRepairJobDto,
   ) {
     return this.repairs.heartbeat(jobId, dto);
+  }
+
+  @Post('jobs/:jobId/evidence')
+  async collectEvidence(@Param('jobId', ParseIntPipe) jobId: number, @Body() dto: AutomationRepairEvidenceDto) {
+    return this.evidence.collect(await this.repairs.jobForWorkerEvidence(jobId, dto.leaseToken));
+  }
+
+  @Post('jobs/:jobId/triage')
+  triage(@Param('jobId', ParseIntPipe) jobId: number, @Body() dto: SubmitAutomationRepairTriageDto) {
+    return this.repairs.submitTriage(jobId, dto);
   }
 
   @Post('jobs/:jobId/complete')

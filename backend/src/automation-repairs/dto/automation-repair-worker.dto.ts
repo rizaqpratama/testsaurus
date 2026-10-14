@@ -1,5 +1,6 @@
+import { REPAIR_TRIAGE_CAUSES, REPAIR_TRIAGE_REPEATABILITY, REPAIR_TRIAGE_ACTIONS, REPAIR_TRIAGE_CONFIDENCE, type AutomationRepairTriage } from '@testsaurus/shared';
 import { Type } from 'class-transformer';
-import { ArrayMaxSize, IsArray, IsIn, IsObject, IsOptional, IsString, Matches, MaxLength, ValidateNested } from 'class-validator';
+import { ArrayMaxSize, IsArray, IsIn, IsNotEmpty, IsObject, IsOptional, IsString, Matches, MaxLength, ValidateNested } from 'class-validator';
 import type { AutomationRepairPhase, AutomationRepairJobStatus } from '../automation-repair-job.entity';
 
 export class AutomationRepairRuntimeMetadataDto {
@@ -49,7 +50,7 @@ export class HeartbeatAutomationRepairJobDto {
   @MaxLength(64)
   leaseToken: string;
 
-  @IsIn(['preparing', 'investigating', 'proposing_patch'])
+  @IsIn(['preparing', 'triaging', 'investigating', 'proposing_patch'])
   phase: Exclude<AutomationRepairPhase, 'queued' | 'finished'>;
 
   @IsOptional()
@@ -93,4 +94,24 @@ export class CompleteAutomationRepairJobDto {
   @IsOptional()
   @IsIn(['automation_defect', 'suspected_application_bug', 'environment_or_data', 'not_reproduced', 'unknown'])
   proposedClassification?: 'automation_defect' | 'suspected_application_bug' | 'environment_or_data' | 'not_reproduced' | 'unknown';
+}
+
+export class AutomationRepairTriageDto {
+  @IsIn(REPAIR_TRIAGE_CAUSES) cause: AutomationRepairTriage['cause'];
+  @IsIn(REPAIR_TRIAGE_REPEATABILITY) repeatability: AutomationRepairTriage['repeatability'];
+  @IsIn(REPAIR_TRIAGE_ACTIONS) action: AutomationRepairTriage['action'];
+  @IsIn(REPAIR_TRIAGE_CONFIDENCE) confidence: AutomationRepairTriage['confidence'];
+  @IsString() @IsNotEmpty() @MaxLength(12000) reasoning: string;
+  @IsArray() @ArrayMaxSize(30) @IsString({ each: true }) @MaxLength(2000, { each: true }) evidence: string[];
+  @IsArray() @ArrayMaxSize(30) @IsString({ each: true }) @MaxLength(2000, { each: true }) limitations: string[];
+}
+
+export class SubmitAutomationRepairTriageDto {
+  @IsString() @MaxLength(64) leaseToken: string;
+  @IsObject() @ValidateNested() @Type(() => AutomationRepairTriageDto) triage: AutomationRepairTriageDto;
+  @IsOptional() @IsString() @MaxLength(200) sessionId?: string;
+}
+
+export class AutomationRepairEvidenceDto {
+  @IsString() @MaxLength(64) leaseToken: string;
 }

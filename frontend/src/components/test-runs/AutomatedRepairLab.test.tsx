@@ -52,6 +52,22 @@ describe('AutomatedRepairLab', () => {
 
   afterEach(cleanup);
 
+  it('shows retry reasoning without a scenario retry or publishing action', async () => {
+    const classified = { id: 93, status: 'triaged', phase: 'finished', attemptCount: 1, createdAt: '2026-10-13', events: [],
+      triage: { cause: 'environment', repeatability: 'suspected_intermittent', action: 'retry', confidence: 'medium',
+        reasoning: 'The failure log shows a transient connection reset before the first assertion.', evidence: ['TC-1, failed step 1'], limitations: ['No scenario rerun was performed.'] } };
+    mockList.mockResolvedValue({ data: [classified] });
+    mockGet.mockResolvedValue({ data: classified });
+    render(<AutomatedRepairLab run={run} />);
+    expect(await screen.findByRole('region', { name: 'Failure classification' })).toBeTruthy();
+    expect(screen.getByText(/transient connection reset/)).toBeTruthy();
+    expect(screen.getByText(/Recommendation only/)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Retry investigation' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Create draft PR' })).toBeNull();
+    expect(mockPublish).not.toHaveBeenCalled();
+    expect(mockRetry).not.toHaveBeenCalled();
+  });
+
   it('prevents repair requests until this run opts in and links to its settings', async () => {
     render(<AutomatedRepairLab run={{ ...run, repairAgentEnabled: false }} />);
     expect(await screen.findByText(/Repair agent is off for this run/)).toBeTruthy();
@@ -101,7 +117,7 @@ describe('AutomatedRepairLab', () => {
 
   it('queues a publication retry for a retained patch', async () => {
     mockSettings.mockResolvedValue({ data: { enabled: true, sourceMode: 'latest_branch', publisherTokenConfigured: true } });
-    const job = { id: 91, status: 'patch_ready', sourceCommit: 'a'.repeat(40), createdAt: '2026-10-13T00:00:00Z', publicationStatus: 'failed', publicationError: 'Permission missing' };
+    const job = { id: 91, triage: { cause: 'automation_defect', action: 'repair', repeatability: 'unknown', confidence: 'high', reasoning: 'Selector mismatch', evidence: ['TC-1'], limitations: [] }, status: 'patch_ready', sourceCommit: 'a'.repeat(40), createdAt: '2026-10-13T00:00:00Z', publicationStatus: 'failed', publicationError: 'Permission missing' };
     mockList.mockResolvedValue({ data: [job] });
     mockGet.mockResolvedValue({ data: job });
     mockPublish.mockResolvedValue({ data: job });

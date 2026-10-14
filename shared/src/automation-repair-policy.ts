@@ -25,7 +25,12 @@ export function redactRepairText(value: string, maxLength = 12000, secrets: stri
     `$1${REDACTED}`,
   );
   text = text.replace(
-    /((?:api[_-]?key|access[_-]?token|refresh[_-]?token|password|secret)\s*[:=]\s*)(?:"[^"]*"|'[^']*'|[^\s"']+)/gi,
+    /((?:["']?(?:api[_-]?key|access[_-]?token|refresh[_-]?token|password|secret)["']?)\s*[:=]\s*)(?:"[^"]*"|'[^']*'|[^\s"']+)/gi,
+    `$1${REDACTED}`,
+  );
+
+  text = text.replace(
+    /((?:["'](?:authorization|cookie|set-cookie)["'])\s*[:=]\s*)(?:"[^"]*"|'[^']*'|[^\s"']+)/gi,
     `$1${REDACTED}`,
   );
 

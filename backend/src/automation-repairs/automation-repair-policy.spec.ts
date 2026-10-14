@@ -10,6 +10,7 @@ describe('shared repair policy', () => {
   });
   it('removes quoted assignments and known tokens before truncation', () => {
     expect(redactRepairText('password="two words" access_token=\'secret value\' authorization: bearer abc')).toBe('password=[REDACTED] access_token=[REDACTED] authorization: bearer [REDACTED]');
+    expect(redactRepairText('{"password":"two words","Authorization":"Bearer session-token"}')).toBe('{"password":[REDACTED],"Authorization":[REDACTED]}');
     expect(redactRepairText('prefix ' + 'x'.repeat(100), 30, ['x'.repeat(100)])).toBe('prefix [REDACTED]');
   });
 });

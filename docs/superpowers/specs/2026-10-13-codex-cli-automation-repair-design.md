@@ -22,7 +22,7 @@ The CLI still communicates with hosted models. Account authentication changes cr
 
 The implemented checkpoint starts with a manual **Queue repair** action on an automated execution. A future daily scanner will create the same durable repair job through the existing scheduler. The worker processes one job at a time with one dedicated Codex login on one trusted runner.
 
-The current worker produces an unvalidated patch candidate and diagnosis; when project settings permit it, Testsaurus can create an explicitly unvalidated draft PR. Human review and merge are required. QA reproduction and validation are future work, so the system does not claim a successful repair or change code solely to obtain a green result.
+The current worker first classifies failures in a read-only stage. Retry recommendations contain reasoning only, without a scenario rerun or dispatch. Only a supported automation-defect decision permits an unvalidated patch candidate; when project settings permit it, Testsaurus can create an explicitly unvalidated draft PR. Human review and merge are required. QA reproduction and validation are future work, so the system does not claim a successful repair or change code solely to obtain a green result.
 
 Keep the original failed execution and its artifacts intact. Save reproduction and validation results under the repair attempt; do not use the existing in-place GitHub rerun operation, which resets historical results. If verification is reported as a Testsaurus execution, create a separate execution explicitly linked to the repair attempt.
 
@@ -107,7 +107,7 @@ Backend module: `backend/src/automation-repairs/`. The worker is a separate Comp
 - **RepairJob:** source run/execution, affected item identities including outline rows, immutable evidence manifest, automation SHA, policy version, failure fingerprint, status, and timestamps.
 - **RepairAttempt:** job, attempt number, worker/lease, phase, CLI/runtime versions, agent session ID, diagnosis, patch artifact, verification records, and outcome. The current checkpoint persists attempt history and leaves unavailable runtime, session, and validation metadata null.
 
-Proposed active phases: `queued -> preparing -> reproducing -> investigating -> validating -> publishing`.
+Current phases: `queued -> preparing -> triaging -> investigating -> proposing_patch -> finished`. Retry, investigation, and insufficient-evidence decisions finish after triage without edits. Reproduction and validation phases remain follow-ups.
 
 Terminal outcomes: `pr_ready`, `no_change`, `needs_human`, `failed`, `cancelled`, or `timed_out`. Authentication/usage pauses must be visible with a reason and a resume condition; do not retry them in a tight loop.
 
@@ -201,3 +201,5 @@ These details are not established by repository access. The feature must surface
 - [Target workflow at reviewed commit](https://github.com/ninja-van/qa-cs---py/blob/456e25f63f2b977993d80ea0c202dd614681a2d7/.github/workflows/run-test.yml)
 - [Target dependency configuration](https://github.com/ninja-van/qa-cs---py/blob/456e25f63f2b977993d80ea0c202dd614681a2d7/pyproject.toml)
 - [Target agent guidance](https://github.com/ninja-van/qa-cs---py/blob/456e25f63f2b977993d80ea0c202dd614681a2d7/CLAUDE.md)
+
+The accepted read-only classification scope and retry-as-reasoning behavior are specified in `docs/superpowers/specs/2026-10-13-automation-failure-triage-design.md`.

@@ -6,7 +6,7 @@ import {
   PrimaryGeneratedColumn,
   UpdateDateColumn,
 } from 'typeorm';
-import type { AutomationRepairPublicationStatus, AutomationRepairSourceMode } from '@testsaurus/shared';
+import type { AutomationRepairTriage, AutomationRepairPublicationStatus, AutomationRepairSourceMode } from '@testsaurus/shared';
 
 import type { AutomationRepairJobStatus, AutomationRepairPhase, AutomationRepairFailureSnapshot, AutomationRepairResult } from '@testsaurus/shared';
 export type { AutomationRepairJobStatus, AutomationRepairPhase, AutomationRepairFailureSnapshot, AutomationRepairResult } from '@testsaurus/shared';
@@ -99,6 +99,9 @@ export class AutomationRepairJob {
 
   @Column({ type: 'text', nullable: true })
   patchDiff: string | null;
+
+  @Column({ type: 'jsonb', nullable: true })
+  triage: AutomationRepairTriage | null;
 
   @Column({ type: 'jsonb', nullable: true })
   result: AutomationRepairResult | null;

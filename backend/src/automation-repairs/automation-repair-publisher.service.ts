@@ -10,7 +10,7 @@ import { AutomationRepairJobEvent } from './automation-repair-job-event.entity';
 import { AutomationRepairSettingsService, validRepairBranch } from './automation-repair-settings.service';
 import { AutomationRepairGithubClient } from './automation-repair-github.client';
 import { validRepairRepository } from './automation-repair-repository';
-import { redactRepairText } from '@testsaurus/shared';
+import { permitsAutomationRepair, redactRepairText } from '@testsaurus/shared';
 import { ConfigService } from '@nestjs/config';
 
 export function parseRepairPatch(patch: string) {
@@ -60,6 +60,7 @@ export class AutomationRepairPublisherService {
   async queueForRun(runId: number, jobId: number): Promise<void> {
     const job = await this.jobs.findOneBy({ id: jobId, testRunId: runId });
     if (!job || job.status !== 'patch_ready' || !job.patchDiff || !job.sourceCommit) throw new BadRequestException('Only completed patch-ready jobs can be published');
+    if (!permitsAutomationRepair(job.triage)) throw new BadRequestException('Read-only triage must authorize automation repair before PR publication');
     const run = await this.runs.findOneBy({ id: job.testRunId });
     if (!run?.repairAgentEnabled) throw new BadRequestException('Repair agent is off for this test run');
     const settings = await this.settings.get(job.projectId);
@@ -96,6 +97,7 @@ export class AutomationRepairPublisherService {
   private async publish(job: AutomationRepairJob): Promise<void> {
     let token: string | null = null;
     try {
+      if (!permitsAutomationRepair(job.triage)) throw new Error('Triage has not authorized automation repair or PR publication');
       const run = await this.runs.findOneBy({ id: job.testRunId });
       if (!run?.repairAgentEnabled) throw new Error('Repair agent was turned off for this test run');
       const settings = await this.settings.get(job.projectId);
@@ -217,6 +219,7 @@ export class AutomationRepairPublisherService {
       `Automation repair candidate for ${job.failures.map((f) => safeText(f.refId)).join(', ')}.`,
       `Repair baseline: \`${job.sourceCommit}\` on \`${safeText(job.sourceBranch ?? 'master')}\`.`,
       `Failed execution SHA: ${job.executionCommit ? `\`${job.executionCommit}\`` : 'not recorded'}.`,
+      job.triage ? `Triage: ${safeText(job.triage.reasoning).slice(0, 1500)}` : '',
       'QA scenarios and project tests were not run by this worker. This draft is unvalidated.',
       safeText(job.diagnosis ?? 'Review the proposed automation change.').slice(0, 3000),
       link ? `[Testsaurus repair job #${job.id}](${link})` : `Testsaurus repair job #${job.id}`,

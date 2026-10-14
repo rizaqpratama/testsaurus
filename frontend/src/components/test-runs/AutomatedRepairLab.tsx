@@ -220,7 +220,7 @@ export default function AutomatedRepairLab({ run }: { run: TestRun }) {
             <h1 className="text-2xl font-semibold tracking-tight text-[var(--foreground)]">Automation repair agent</h1>
             <Badge variant="outline">Live job flow</Badge>
           </div>
-          <p className="mt-1 max-w-2xl text-sm text-[var(--muted-foreground)]">Queue failed automation cases for Codex CLI on the separate VPS worker.</p>
+          <p className="mt-1 max-w-2xl text-sm text-[var(--muted-foreground)]">Classify failed scenarios first, then repair only an identified automation defect.</p>
         </div>
         <div className="flex flex-wrap items-center gap-2 text-xs text-[var(--muted-foreground)]">
           <GitBranch aria-hidden="true" className="size-3.5" />
@@ -233,7 +233,7 @@ export default function AutomatedRepairLab({ run }: { run: TestRun }) {
       <div className="flex items-start gap-3 rounded-[var(--rounded-md)] border border-[var(--chart-4)]/30 bg-[var(--chart-4)]/10 p-4">
         <AlertCircle aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-[var(--chart-4)]" />
         <p className="text-sm text-[var(--foreground)]">
-          Jobs use the revision selected in project settings. The worker proposes automation patches; QA scenarios are not run, so patches and draft PRs are marked unvalidated.
+          Read-only triage reviews recorded evidence before any code edits. Retry recommendations include reasoning and do not start a rerun. Automation patches and draft PRs remain unvalidated.
         </p>
       </div>
       <p className="-mt-4 text-xs text-[var(--muted-foreground)]">Repairs use the repository from this execution’s workflow and accept up to 20 failed cases per job. <Link href={`/projects/${run.projectId}/settings/repair-agent`} className="underline underline-offset-2">Configure repair agent</Link></p>
@@ -288,7 +288,7 @@ export default function AutomatedRepairLab({ run }: { run: TestRun }) {
               {showLocalSimulation && <AutomatedRepairSimulationControls stage={localSimulation.stage} disabled={!selectedIds.length} onRun={localSimulation.run} />}
               <Button type="button" variant="cta" disabled={Boolean(queueUnavailableReason) || !selectedIds.length || queueing || loadingJobs} onClick={queueRepair} data-testid="queue-repair-button">
                 {queueing ? <LoaderCircle aria-hidden="true" className="animate-spin" data-icon="inline-start" /> : <Sparkles aria-hidden="true" data-icon="inline-start" />}
-                {queueing ? 'Queuing…' : 'Queue repair'}
+                {queueing ? 'Queuing…' : 'Classify failures'}
               </Button>
             </div>
           </div>

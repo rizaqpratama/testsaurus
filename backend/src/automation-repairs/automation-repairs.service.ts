@@ -6,7 +6,7 @@ import {
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { createHash, randomUUID } from 'node:crypto';
-import { DataSource, In, MoreThan, Raw, Repository } from 'typeorm';
+import { DataSource, In, IsNull, MoreThan, Raw, Repository } from 'typeorm';
 import { TestRun } from '../test-runs/test-run.entity';
 import { TestRunExecution } from '../test-runs/test-run-execution.entity';
 import { TestRunItem } from '../test-runs/test-run-item.entity';
@@ -18,8 +18,8 @@ import {
 } from './automation-repair-job.entity';
 import { AutomationRepairJobEvent } from './automation-repair-job-event.entity';
 import { CreateAutomationRepairJobDto } from './dto/create-automation-repair-job.dto';
-import { ClaimAutomationRepairJobDto, CompleteAutomationRepairJobDto, HeartbeatAutomationRepairJobDto } from './dto/automation-repair-worker.dto';
-import { redactRepairText } from '@testsaurus/shared';
+import { ClaimAutomationRepairJobDto, CompleteAutomationRepairJobDto, HeartbeatAutomationRepairJobDto, SubmitAutomationRepairTriageDto } from './dto/automation-repair-worker.dto';
+import { applyRepairTriageGate, permitsAutomationRepair, redactRepairText, type AutomationRepairTriage } from '@testsaurus/shared';
 import { GithubService } from '../github/github.service';
 import { AutomationRepairAttempt } from './automation-repair-attempt.entity';
 import { AutomationRepairWorkerPolicy } from './automation-repair-worker-policy';
@@ -150,6 +150,7 @@ export class AutomationRepairsService {
         failures,
         status: 'queued',
         phase: 'queued',
+        triage: null,
         statusMessage: 'Waiting for the repair worker',
       })
       .orIgnore()
@@ -185,7 +186,7 @@ export class AutomationRepairsService {
     const updated = await this.jobs.update({ id: jobId, testRunId: runId, status: In(['failed', 'needs_human', 'cancelled']) }, {
       status: 'queued', phase: 'queued', statusMessage: 'Waiting for the repair worker to start a new attempt',
       workerId: null, leaseToken: null, leaseExpiresAt: null, finishedAt: null, diagnosis: null, patchDiff: null,
-      result: null, errorMessage: null, publicationStatus: 'off', publicationError: null,
+      result: null, triage: null, errorMessage: null, publicationStatus: 'off', publicationError: null,
     });
     if (!updated.affected) throw new ConflictException('Only unsuccessful or cancelled investigations can be retried');
     await this.events.insert({ jobId, phase: 'queued', message: 'Explicit investigation retry queued; previous attempt history retained' });
@@ -224,6 +225,7 @@ export class AutomationRepairsService {
           status: 'failed', phase: 'finished', finishedAt: now, diagnosis: 'Worker lease expired before this attempt completed',
         });
       }
+      job.triage = null;
       job.status = 'running';
       job.phase = 'preparing';
       job.statusMessage = 'Worker claimed the job and is preparing an isolated checkout';
@@ -255,6 +257,7 @@ export class AutomationRepairsService {
         failures: job.failures,
         workflowFile: job.workflowFile,
         jobPlanYaml: job.jobPlanYaml,
+        triageRequired: true,
       };
     });
   }
@@ -263,6 +266,9 @@ export class AutomationRepairsService {
     const job = await this.requireLease(jobId, dto.leaseToken);
     if (job.workerId) await this.settings.recordWorker(job.workerId);
     const now = new Date();
+    if (['investigating', 'proposing_patch'].includes(dto.phase) && !permitsAutomationRepair(job.triage)) {
+      throw new ConflictException('Read-only triage must authorize automation repair before code investigation or edits');
+    }
     if (dto.resolvedCommit) {
       if (dto.phase !== 'preparing') throw new BadRequestException('Checkout SHA can only be reported during preparation');
       if (job.sourceCommit && job.sourceCommit.toLowerCase() !== dto.resolvedCommit.toLowerCase()) {
@@ -291,9 +297,13 @@ export class AutomationRepairsService {
 
   async complete(jobId: number, dto: CompleteAutomationRepairJobDto) {
     const job = await this.requireLease(jobId, dto.leaseToken);
+    if (!permitsAutomationRepair(job.triage) && (dto.status !== 'failed' || dto.patchDiff)) {
+      throw new ConflictException('Triage has not authorized automation repair or a patch');
+    }
     if (dto.status === 'patch_ready' && !dto.patchDiff?.trim()) {
       throw new BadRequestException('A patch-ready job must include a non-empty patch');
     }
+    if (dto.status === 'patch_ready' && dto.proposedClassification !== 'automation_defect') throw new BadRequestException('The repair report must still identify an automation defect to accept a patch');
     if (dto.status === 'patch_ready' && !job.sourceCommit) throw new BadRequestException('Report the checked-out commit before submitting a patch');
     const config = await this.settings.get(job.projectId);
     const now = new Date();
@@ -311,6 +321,7 @@ export class AutomationRepairsService {
       validation: 'not_run',
       changedPaths: extractChangedPaths(dto.patchDiff ?? ''),
       proposedClassification: dto.proposedClassification ?? 'unknown',
+      ...(job.triage ? { triage: job.triage } : {}),
     };
     job.errorMessage = dto.status === 'failed' ? job.diagnosis : null;
     job.leaseToken = null;
@@ -331,6 +342,40 @@ export class AutomationRepairsService {
       await manager.getRepository(AutomationRepairJobEvent).insert({ jobId, phase: 'finished', message: job.statusMessage });
     });
     return this.getForRun(job.testRunId, job.id, true);
+  }
+
+  async jobForWorkerEvidence(jobId: number, leaseToken: string) {
+    return this.requireLease(jobId, leaseToken);
+  }
+
+  async submitTriage(jobId: number, dto: SubmitAutomationRepairTriageDto) {
+    const job = await this.requireLease(jobId, dto.leaseToken);
+    if (job.triage) throw new ConflictException('Triage was already submitted for this attempt');
+    let triage: AutomationRepairTriage;
+    try { triage = applyRepairTriageGate(redactUnknown(dto.triage)); }
+    catch { throw new BadRequestException('Invalid triage report'); }
+    triage.sessionId = redact(dto.sessionId);
+    const repair = permitsAutomationRepair(triage);
+    const now = new Date();
+    const message = repair ? 'Triage identified an automation defect; code repair is authorized'
+      : triage.action === 'retry' ? 'Retry recommended with reasoning; no scenario rerun was started'
+      : triage.action === 'investigate' ? 'Investigation recommended; no automation edits were made'
+      : 'More evidence is needed; no automation edits were made';
+    const result = { report: triage.reasoning, validation: 'not_run' as const, changedPaths: [], triage };
+    await this.dataSource.transaction(async (manager) => {
+      const updated = await manager.getRepository(AutomationRepairJob).update({ id: jobId, status: 'running', leaseToken: dto.leaseToken,
+        leaseExpiresAt: MoreThan(now), triage: IsNull() }, {
+        triage, phase: repair ? 'investigating' : 'finished', statusMessage: message,
+        ...(repair ? {} : { status: 'triaged', result, diagnosis: triage.reasoning, finishedAt: now, leaseToken: null, leaseExpiresAt: null, publicationStatus: 'off' }),
+      });
+      if (!updated.affected) throw new ConflictException('The triage attempt lost its worker lease or was already classified');
+      await manager.getRepository(AutomationRepairAttempt).update({ jobId, attemptNumber: job.attemptCount }, {
+        result, sessionId: redact(dto.sessionId), phase: repair ? 'investigating' : 'finished', diagnosis: triage.reasoning,
+        ...(repair ? {} : { status: 'triaged', finishedAt: now }),
+      });
+      await manager.getRepository(AutomationRepairJobEvent).insert({ jobId, phase: repair ? 'investigating' : 'finished', message });
+    });
+    return { decision: repair ? 'repair' : 'stop', triage };
   }
 
   private async requireLease(jobId: number, token: string) {
@@ -390,6 +435,7 @@ function extractChangedPaths(patch: string): string[] {
 function phaseMessage(phase: AutomationRepairPhase): string {
   switch (phase) {
     case 'preparing': return 'Preparing a clean checkout at the selected repair revision';
+    case 'triaging': return 'Classifying recorded failure evidence before any code edits';
     case 'investigating': return 'Codex is investigating the selected failure evidence';
     case 'proposing_patch': return 'Codex is preparing a code change for review';
     case 'queued': return 'Waiting for the repair worker';

@@ -1,3 +1,6 @@
+import { AutomationRepairEvidenceService } from './automation-repair-evidence.service';
+import { StorageModule } from '../storage/storage.module';
+import { TestRunArtifact } from '../test-runs/test-run-artifact.entity';
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { TestRun } from '../test-runs/test-run.entity';
@@ -25,6 +28,7 @@ import { AutomationRepairPublisherService } from './automation-repair-publisher.
     TestRun,
     TestRunExecution,
     TestRunItem,
+    TestRunArtifact,
     AutomationRepairJob,
     AutomationRepairAttempt,
     AutomationRepairJobEvent,
@@ -32,8 +36,8 @@ import { AutomationRepairPublisherService } from './automation-repair-publisher.
     AutomationRepairWorker,
     Project,
     TestSuiteWorkflow,
-  ]), GithubModule],
+  ]), GithubModule, StorageModule],
   controllers: [AutomationRepairsController, AutomationRepairsWorkerController, AutomationRepairSettingsController],
-  providers: [AutomationRepairWorkerPolicy, AutomationRepairsService, AutomationRepairWorkerTokenGuard, AutomationRepairSettingsService, AutomationRepairGithubClient, AutomationRepairPublisherService, IntegrationCredentialsCryptoService],
+  providers: [AutomationRepairEvidenceService, AutomationRepairWorkerPolicy, AutomationRepairsService, AutomationRepairWorkerTokenGuard, AutomationRepairSettingsService, AutomationRepairGithubClient, AutomationRepairPublisherService, IntegrationCredentialsCryptoService],
 })
 export class AutomationRepairsModule {}

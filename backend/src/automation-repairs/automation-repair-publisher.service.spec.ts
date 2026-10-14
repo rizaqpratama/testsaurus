@@ -28,6 +28,7 @@ describe('repair patch publication', () => {
   beforeEach(() => {
     job = { id: 1, projectId: 1, testRunId: 116, status: 'patch_ready', sourceCommit: 'a'.repeat(40), sourceBranch: 'master',
       repositoryOwner: 'ninja-van', repositoryName: 'qa-cs---py', patchDiff: patch, failures: [{ refId: 'TC-1', title: 'Date formatting' }],
+      triage: { cause: 'automation_defect', action: 'repair', repeatability: 'unknown', confidence: 'high', reasoning: 'Wrong selector', evidence: ['tests/date.py'], limitations: [] },
       publicationStatus: 'pending', publicationLeaseToken: 'lease', publicationCommit: null } as AutomationRepairJob;
     baseMoved = false;
     runEnabled = true;
@@ -60,6 +61,14 @@ describe('repair patch publication', () => {
       { request } as never, { get: vi.fn().mockReturnValue('http://localhost:3000') } as never,
       { findOneBy: vi.fn(async () => ({ repairAgentEnabled: runEnabled })) } as never);
   });
+  it('cannot publish without an accepted automation triage', async () => {
+    job.triage = null;
+    await expect(service.queueForRun(116, 1)).rejects.toThrow(/triage/);
+    await service.publishPending();
+    expect(job.publicationStatus).toBe('failed');
+    expect(request).not.toHaveBeenCalled();
+  });
+
   it('rejects manual publication requests for a run that has not opted in', async () => {
     runEnabled = false;
     await expect(service.queueForRun(116, 1)).rejects.toThrow(/off for this test run/);

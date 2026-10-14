@@ -964,3 +964,4 @@ export * from './test-case-health';
 export * from './failure-trends';
 export * from './automation-repair-types';
 export * from './automation-repair-policy';
+export * from './automation-repair-triage';
