@@ -31,7 +31,11 @@ export async function executeCodex({ run, runnerArgs, cwd, prompt, reportPath, s
     report = await readFile(reportPath, 'utf8');
   } catch (error) { if (error.code !== 'ENOENT') throw error; }
   let structured = null;
-  try { structured = parseReport(JSON.parse(report)); } catch {}
-  if (result.exitCode === 0 && !structured) throw new Error('Codex returned an invalid structured report; no code change was accepted');
+  let validationReason = '';
+  try { structured = parseReport(JSON.parse(report)); } catch (error) {
+    // Only expose our fixed validator messages, never model-controlled report content.
+    if (error.message === 'Invalid case assessment: at most 10 expectation citations are allowed per case') validationReason = ` (${error.message})`;
+  }
+  if (result.exitCode === 0 && !structured) throw new Error(`Codex returned an invalid structured report${validationReason}; no code change was accepted`);
   return { ...result, report, structured, sessionId: metrics.sessionId, usage };
 }

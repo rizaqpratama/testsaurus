@@ -42,6 +42,15 @@ test('missing output from a failed process remains a failure without a fabricate
   assert.equal(result.structured, null);
 }));
 
+test('bounded validator diagnostics remain useful without exposing model report content', async () => fixture(async (cwd) => {
+  const reportPath = join(cwd, 'report.json');
+  await writeFile(reportPath, '{}');
+  const execute = (message) => executeCodex({ run: async () => ({ exitCode: 0, stdout: '', stderr: '' }), runnerArgs: [], cwd,
+    reportPath, schemaPath: 'schema', sandbox: 'read-only', prompt: '', parseReport: () => { throw new Error(message); } });
+  await assert.rejects(execute('Invalid case assessment: at most 10 expectation citations are allowed per case'), /at most 10 expectation citations/);
+  await assert.rejects(execute('secret from report'), error => !error.message.includes('secret from report') && error.message.includes('invalid structured report'));
+}));
+
 
 test('the repair report uses the prepared output directory and is readable after the CLI exits', async () => fixture(async (cwd) => {
   await mkdir(join(cwd, '.repair-output'));
