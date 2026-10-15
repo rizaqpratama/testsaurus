@@ -22,6 +22,8 @@ interface Props {
   sort: TestCaseSort;
   filteredTestCases: TestCase[] | null;
   selected: number[];
+  /** Case membership for selection indicators; does not imply complete folder contents. */
+  knownTestCases?: Array<Pick<TestCase, 'id' | 'folderId'>>;
   excludedIds?: number[];
   onChange: (ids: number[]) => void;
   outlineSelections?: Record<number, number[]>;
@@ -37,6 +39,7 @@ export default function TestCaseSelectionTree({
   sort,
   filteredTestCases,
   selected,
+  knownTestCases,
   excludedIds,
   onChange,
   outlineSelections,
@@ -81,6 +84,22 @@ export default function TestCaseSelectionTree({
     () => testCases.filter((testCase) => !excludedIds?.includes(testCase.id)),
     [testCases, excludedIds],
   );
+  const selectedFolderCounts = useMemo(() => {
+    // Selection membership is independent of lazy browsing. In filtered mode,
+    // only matching cases contribute; otherwise loaded metadata overrides seeds.
+    const byId = new Map((filteredTestCases ?? knownTestCases ?? []).map((testCase) => [testCase.id, testCase]));
+    if (!filteredMode) loadedCases.forEach((testCase) => byId.set(testCase.id, testCase));
+    const excluded = new Set(excludedIds);
+    const direct: Record<number, number> = {};
+    byId.forEach((testCase) => {
+      if (
+        testCase.folderId == null || !folderIds.has(testCase.folderId) ||
+        !selectedSet.has(testCase.id) || excluded.has(testCase.id)
+      ) return;
+      direct[testCase.folderId] = (direct[testCase.folderId] ?? 0) + 1;
+    });
+    return rollUpFolderCounts(tree, direct);
+  }, [excludedIds, filteredMode, filteredTestCases, folderIds, knownTestCases, loadedCases, selectedSet, tree]);
   const outlineRowsById = useMemo(() => {
     if (!showOutlineRows && !onOutlineSelectionsChange) {
       return new Map<number, CompiledScenario[]>();
@@ -274,8 +293,9 @@ export default function TestCaseSelectionTree({
     const row = rows[index];
     if (row.type === 'folder') {
       const expectedCount = totalVisibleCounts[row.folderId] ?? 0;
-      const allChecked = expectedCount > 0 && row.caseIds.length === expectedCount && row.caseIds.every((id) => selectedSet.has(id));
-      const someChecked = row.caseIds.some((id) => selectedSet.has(id));
+      const selectedCount = selectedFolderCounts[row.folderId] ?? 0;
+      const allChecked = expectedCount > 0 && selectedCount === expectedCount;
+      const someChecked = selectedCount > 0 && !allChecked;
       const expanded = expandedFolders.has(row.folderId);
       const loading = loadingFolderIds.has(row.folderId);
       const failed = failedFolderIds.has(row.folderId);
@@ -312,7 +332,7 @@ export default function TestCaseSelectionTree({
               type="checkbox"
               className="rounded border-[var(--hairline)]"
               checked={allChecked}
-              ref={(element) => { if (element) element.indeterminate = (someChecked || (selected.some((id) => row.caseIds.includes(id)))) && !allChecked; }}
+              ref={(element) => { if (element) element.indeterminate = someChecked; }}
               onChange={() => void handleToggleFolder(row.folderId)}
               disabled={loading}
               data-testid={`testcase-selector-folder-${row.folderId}-checkbox`}
@@ -327,7 +347,7 @@ export default function TestCaseSelectionTree({
           </span>
           {expectedCount > 0 && (
             <span className="text-xs text-[var(--muted-foreground)]">
-              {row.caseIds.filter((id) => selectedSet.has(id)).length}/{expectedCount}
+              {selectedCount}/{expectedCount}
             </span>
           )}
           {loading && <span className="text-xs text-[var(--muted-foreground)]">Loading…</span>}

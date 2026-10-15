@@ -53,7 +53,7 @@ describe('useFolderTestCases', () => {
       await result.current.loadFolder(10);
     });
 
-    expect(mockListByFolder).toHaveBeenCalledWith(10, { limit: 1000 });
+    expect(mockListByFolder).toHaveBeenCalledWith(10, { page: 1, limit: 1000 });
     expect(result.current.loadedTests.get(10)).toEqual([mockTc(1, 10)]);
     expect(result.current.loadingFolderIds.has(10)).toBe(false);
   });
@@ -110,8 +110,8 @@ describe('useFolderTestCases', () => {
     });
 
     expect(mockGetTestCaseCounts).toHaveBeenCalledWith(1);
-    expect(mockListByFolder).toHaveBeenCalledWith(10, { limit: 1000 });
-    expect(mockListByFolder).toHaveBeenCalledWith(20, { limit: 1000 });
+    expect(mockListByFolder).toHaveBeenCalledWith(10, { page: 1, limit: 1000 });
+    expect(mockListByFolder).toHaveBeenCalledWith(20, { page: 1, limit: 1000 });
     expect(result.current.counts).toEqual({ 10: 2, 20: 1 });
   });
 
@@ -134,8 +134,8 @@ describe('useFolderTestCases', () => {
 
       // 10 was already loaded, so only the two new ones are fetched…
       expect(mockListByFolder).toHaveBeenCalledTimes(2);
-      expect(mockListByFolder).toHaveBeenCalledWith(20, { limit: 1000 });
-      expect(mockListByFolder).toHaveBeenCalledWith(30, { limit: 1000 });
+      expect(mockListByFolder).toHaveBeenCalledWith(20, { page: 1, limit: 1000 });
+      expect(mockListByFolder).toHaveBeenCalledWith(30, { page: 1, limit: 1000 });
       // …but the caller still gets all three back, which is the point: the
       // selection is built from this map, not from state on a later render.
       expect([...merged!.keys()].sort((a, b) => a - b)).toEqual([10, 20, 30]);
