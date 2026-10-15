@@ -28,7 +28,7 @@ describe('repair patch publication', () => {
   beforeEach(() => {
     job = { id: 1, projectId: 1, testRunId: 116, status: 'patch_ready', sourceCommit: 'a'.repeat(40), sourceBranch: 'master',
       repositoryOwner: 'ninja-van', repositoryName: 'qa-cs---py', patchDiff: patch, failures: [{ refId: 'TC-1', title: 'Date formatting' }],
-      triage: { baselineState: 'defect_present', cause: 'automation_defect', action: 'repair', repeatability: 'unknown', confidence: 'high', reasoning: 'Wrong selector', evidence: ['tests/date.py'], limitations: [] },
+      triage: { protocolVersion: 2, evidenceValidated: true, cases: [{}], baselineState: 'defect_present', cause: 'automation_defect', action: 'repair', repeatability: 'unknown', confidence: 'high', reasoning: 'Wrong selector', evidence: ['tests/date.py'], limitations: [] },
       publicationStatus: 'pending', publicationLeaseToken: 'lease', publicationCommit: null } as AutomationRepairJob;
     baseMoved = false;
     runEnabled = true;
@@ -52,14 +52,14 @@ describe('repair patch publication', () => {
       throw new Error(`Unexpected request ${path}`);
     });
     const jobs = { findOneBy: vi.fn(async () => job), update: vi.fn(async (_where, values) => { Object.assign(job, values); return { affected: 1 }; }) };
-    const dataSource = { transaction: vi.fn(async (callback) => callback({ getRepository: () => ({
+    const dataSource = { getRepository: () => ({ update: vi.fn() }), transaction: vi.fn(async (callback) => callback({ getRepository: () => ({
       createQueryBuilder: () => ({ setLock() { return this; }, setOnLocked() { return this; }, where() { return this; }, andWhere() { return this; }, orderBy() { return this; }, getOne: async () => job }),
       save: async (next) => next,
     }) })) };
     service = new AutomationRepairPublisherService(dataSource as never, jobs as never, { insert: vi.fn() } as never,
       { get: vi.fn().mockResolvedValue({ enabled: true, baseBranch: 'master' }), publisherToken: vi.fn().mockResolvedValue('publisher-secret') } as never,
-      { request } as never, { get: vi.fn().mockReturnValue('http://localhost:3000') } as never,
-      { findOneBy: vi.fn(async () => ({ repairAgentEnabled: runEnabled })) } as never);
+      { request } as never, { get: vi.fn((key) => key === 'AUTOMATION_REPAIR_EVIDENCE_RELEASE_READY' ? 'true' : 'http://localhost:3000') } as never,
+      { findOneBy: vi.fn(async () => ({ repairAgentEnabled: runEnabled })) } as never, { check: vi.fn().mockResolvedValue([]) } as never);
   });
   it('cannot publish without an accepted automation triage', async () => {
     job.triage = null;
