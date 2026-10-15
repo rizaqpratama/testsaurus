@@ -19,6 +19,10 @@ export type { AutomationRepairClassification, AutomationRepairAttemptRuntimeMeta
 @Entity('automation_repair_attempts')
 @Index('UQ_automation_repair_attempt_job_number', ['jobId', 'attemptNumber'], { unique: true })
 export class AutomationRepairAttempt {
+  @Column({ type: 'jsonb', nullable: true }) decisionContext: import('@testsaurus/shared').RepairDecisionContext | null;
+  @Column({ type: 'jsonb', nullable: true }) revision: import('@testsaurus/shared').RepairRevision | null;
+
+  @Column({ type: 'varchar', nullable: true }) publicationCommit: string | null;
   @PrimaryGeneratedColumn()
   id: number;
 

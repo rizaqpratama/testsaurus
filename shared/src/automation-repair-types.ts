@@ -1,7 +1,9 @@
+import type { RepairCaseAssessment, RepairDecisionContext, RepairReview, RepairRevision } from './automation-repair-decisions';
 export type AutomationRepairSourceMode = 'latest_branch' | 'execution_commit';
 export type AutomationRepairPublicationStatus = 'off' | 'pending' | 'publishing' | 'published' | 'failed';
 
 export interface AutomationRepairSettings {
+  evidenceProtocolReady?: boolean;
   projectId: number;
   repositories: string[];
   baseBranch: string;
@@ -92,6 +94,9 @@ export interface AutomationRepairAttemptRuntimeMetadata {
 export type AutomationRepairAttemptResult = AutomationRepairResult;
 
 export interface AutomationRepairAttemptView {
+  decisionContext?: RepairDecisionContext | null;
+  revision?: RepairRevision | null;
+  publicationCommit?: string | null;
   id: number;
   jobId: number;
   attemptNumber: number;
@@ -117,6 +122,14 @@ export interface AutomationRepairEvent {
 
 /** Public job shape returned by the automation-repair API. */
 export interface AutomationRepairJobView {
+  failures?: AutomationRepairFailureSnapshot[];
+  proposalDigest?: string;
+  decisionContext?: RepairDecisionContext | null;
+  revision?: RepairRevision | null;
+  reviews?: RepairReview[];
+  publicationCommit?: string | null;
+  publicationBlocked?: boolean;
+  parentJobId?: number | null;
   id: number;
   projectId: number;
   testRunId: number;
@@ -149,6 +162,9 @@ export interface AutomationRepairJobView {
 
 /** A recommendation based on recorded evidence; no scenario rerun is performed. */
 export interface AutomationRepairTriage {
+  protocolVersion?: 2;
+  evidenceValidated?: boolean;
+  cases?: RepairCaseAssessment[];
   baselineState?: 'defect_present' | 'already_fixed' | 'unknown';
   cause: 'automation_defect' | 'api_or_application' | 'environment' | 'test_data' | 'unknown';
   repeatability: 'suspected_intermittent' | 'consistent_failure' | 'unknown';
@@ -161,6 +177,7 @@ export interface AutomationRepairTriage {
 }
 
 export interface AutomationRepairEvidenceBundle {
+  decisionContext?: RepairDecisionContext | null;
   executionContext: { executionId: number; commit: string | null; repository: string | null; configurationVersion: number | null; planDigest: string | null } | null;
   history: Array<{
     executionId: number; refId: string; status: string; commit: string | null;

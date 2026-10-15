@@ -1,3 +1,5 @@
+import { RepairDecisionsAndReviews1791980000000 } from './migrations/1791980000000-RepairDecisionsAndReviews';
+import { AutomationRepairReview, AutomationRepairExpectation } from '../automation-repairs/automation-repair-review.entity';
 import { ScheduleAndRecoverAutomationRepairs1791870000000 } from './migrations/1791870000000-ScheduleAndRecoverAutomationRepairs';
 import { Dashboard, DashboardPreference } from '../dashboards/dashboard.entity';
 import { CreateDashboards1761400000000 } from './migrations/1761400000000-CreateDashboards';
@@ -124,6 +126,7 @@ export interface DatabaseConnectionConfig {
 }
 
 export const DATABASE_ENTITIES = [
+  AutomationRepairReview, AutomationRepairExpectation,
   Dashboard, DashboardPreference, ProjectTestCoverageSnapshot,
   Project,
   Folder,
@@ -238,6 +241,7 @@ export const DATABASE_MIGRATIONS = [
   DeduplicateRepairJobs1791850000000,
   TriageAutomationRepairs1791860000000,
   ScheduleAndRecoverAutomationRepairs1791870000000,
+  RepairDecisionsAndReviews1791980000000,
 ];
 
 export function createDatabaseOptions(

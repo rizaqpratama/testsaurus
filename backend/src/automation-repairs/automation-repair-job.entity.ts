@@ -16,6 +16,11 @@ export type { AutomationRepairJobStatus, AutomationRepairPhase, AutomationRepair
 @Index(['status', 'createdAt'])
 @Index('UQ_automation_repair_dedupe', ['dedupeKey'], { unique: true })
 export class AutomationRepairJob {
+  @Column({ type: 'jsonb', nullable: true }) decisionContext: import('@testsaurus/shared').RepairDecisionContext | null;
+  @Column({ type: 'jsonb', nullable: true }) revision: import('@testsaurus/shared').RepairRevision | null;
+
+  @Column({ default: false }) publicationBlocked: boolean;
+  @Column({ type: 'int', nullable: true }) parentJobId: number | null;
   @PrimaryGeneratedColumn()
   id: number;
 
