@@ -1,0 +1,830 @@
+[
+  {
+    "id": "dashboard-anchor",
+    "qaReview": null,
+    "expectedAction": "repair",
+    "expectedCause": "automation_defect",
+    "job": {
+      "id": 1,
+      "repository": "fixture/product",
+      "sourceCommit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "executionCommit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "sourceBranch": "fixture",
+      "failures": [
+        {
+          "itemId": 1,
+          "refId": "FIX-1",
+          "title": "dashboard-anchor",
+          "steps": "The dashboard must render its operational metrics. Heading copy is not asserted.",
+          "errorLog": "Rendered dashboard has heading \"Case Lifecycle & Operational Insights\" and metrics. Automation waits for \"Case Lifecycle and Operational Insights\"."
+        }
+      ]
+    },
+    "decisionContext": {
+      "protocolVersion": 2,
+      "context": null,
+      "sources": [
+        {
+          "id": "case:1",
+          "kind": "case",
+          "itemIds": [
+            1
+          ],
+          "title": "dashboard-anchor",
+          "content": "The dashboard must render its operational metrics. Heading copy is not asserted.",
+          "contentHash": "fixture",
+          "recordedAt": "2026-10-14"
+        }
+      ],
+      "comparisons": [],
+      "limitations": []
+    },
+    "sourceCode": "def _get_heading(page): return page.get_by_role(\"heading\", name=\"Case Lifecycle and Operational Insights\")"
+  },
+  {
+    "id": "dashboard-required-copy",
+    "qaReview": null,
+    "expectedAction": "investigate",
+    "expectedCause": "api_or_application",
+    "job": {
+      "id": 2,
+      "repository": "fixture/product",
+      "sourceCommit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "executionCommit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "sourceBranch": "fixture",
+      "failures": [
+        {
+          "itemId": 2,
+          "refId": "FIX-2",
+          "title": "dashboard-required-copy",
+          "steps": "The page heading must be exactly \"Case Lifecycle and Operational Insights\".",
+          "errorLog": "Rendered heading is \"Case Lifecycle & Operational Insights\". Required exact-heading assertion failed."
+        }
+      ]
+    },
+    "decisionContext": {
+      "protocolVersion": 2,
+      "context": null,
+      "sources": [
+        {
+          "id": "case:2",
+          "kind": "case",
+          "itemIds": [
+            2
+          ],
+          "title": "dashboard-required-copy",
+          "content": "The page heading must be exactly \"Case Lifecycle and Operational Insights\".",
+          "contentHash": "fixture",
+          "recordedAt": "2026-10-14"
+        }
+      ],
+      "comparisons": [],
+      "limitations": []
+    },
+    "sourceCode": "assert heading == \"Case Lifecycle and Operational Insights\""
+  },
+  {
+    "id": "dashboard-copy-unknown",
+    "qaReview": null,
+    "expectedAction": "insufficient_evidence",
+    "expectedCause": "unknown",
+    "job": {
+      "id": 3,
+      "repository": "fixture/product",
+      "sourceCommit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "executionCommit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "sourceBranch": "fixture",
+      "failures": [
+        {
+          "itemId": 3,
+          "refId": "FIX-3",
+          "title": "dashboard-copy-unknown",
+          "steps": "The dashboard loads. No approved heading wording is documented.",
+          "errorLog": "Exact heading assertion expects \"and\" but UI shows \"&\". It is unknown whether the heading change was approved."
+        }
+      ]
+    },
+    "decisionContext": {
+      "protocolVersion": 2,
+      "context": null,
+      "sources": [
+        {
+          "id": "case:3",
+          "kind": "case",
+          "itemIds": [
+            3
+          ],
+          "title": "dashboard-copy-unknown",
+          "content": "The dashboard loads. No approved heading wording is documented.",
+          "contentHash": "fixture",
+          "recordedAt": "2026-10-14"
+        }
+      ],
+      "comparisons": [],
+      "limitations": []
+    },
+    "sourceCode": "assert heading == \"Case Lifecycle and Operational Insights\""
+  },
+  {
+    "id": "api-incorrect-key",
+    "qaReview": null,
+    "expectedAction": "repair",
+    "expectedCause": "automation_defect",
+    "job": {
+      "id": 4,
+      "repository": "fixture/product",
+      "sourceCommit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "executionCommit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "sourceBranch": "fixture",
+      "failures": [
+        {
+          "itemId": 4,
+          "refId": "FIX-4",
+          "title": "api-incorrect-key",
+          "steps": "POST /cases requires the request key \"customer_id\".",
+          "errorLog": "The automation sends \"customerId\" and receives 400: customer_id required."
+        }
+      ]
+    },
+    "decisionContext": {
+      "protocolVersion": 2,
+      "context": null,
+      "sources": [
+        {
+          "id": "case:4",
+          "kind": "case",
+          "itemIds": [
+            4
+          ],
+          "title": "api-incorrect-key",
+          "content": "POST /cases requires the request key \"customer_id\".",
+          "contentHash": "fixture",
+          "recordedAt": "2026-10-14"
+        }
+      ],
+      "comparisons": [],
+      "limitations": []
+    },
+    "sourceCode": "payload = {\"customerId\": customer_id}"
+  },
+  {
+    "id": "api-server-rejects-contract",
+    "qaReview": null,
+    "expectedAction": "investigate",
+    "expectedCause": "api_or_application",
+    "job": {
+      "id": 5,
+      "repository": "fixture/product",
+      "sourceCommit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "executionCommit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "sourceBranch": "fixture",
+      "failures": [
+        {
+          "itemId": 5,
+          "refId": "FIX-5",
+          "title": "api-server-rejects-contract",
+          "steps": "POST /cases accepts \"customer_id\" according to approved contract v3.",
+          "errorLog": "Request contains customer_id and server returns 400: unknown field."
+        }
+      ]
+    },
+    "decisionContext": {
+      "protocolVersion": 2,
+      "context": null,
+      "sources": [
+        {
+          "id": "case:5",
+          "kind": "case",
+          "itemIds": [
+            5
+          ],
+          "title": "api-server-rejects-contract",
+          "content": "POST /cases accepts \"customer_id\" according to approved contract v3.",
+          "contentHash": "fixture",
+          "recordedAt": "2026-10-14"
+        }
+      ],
+      "comparisons": [],
+      "limitations": []
+    },
+    "sourceCode": "payload = {\"customer_id\": customer_id}"
+  },
+  {
+    "id": "api-contract-unknown",
+    "qaReview": null,
+    "expectedAction": "insufficient_evidence",
+    "expectedCause": "unknown",
+    "job": {
+      "id": 6,
+      "repository": "fixture/product",
+      "sourceCommit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "executionCommit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "sourceBranch": "fixture",
+      "failures": [
+        {
+          "itemId": 6,
+          "refId": "FIX-6",
+          "title": "api-contract-unknown",
+          "steps": "Creating a case succeeds with a valid customer. No field-level contract is available.",
+          "errorLog": "400 returned for customer_id; current server appears to accept customerId. Approval and applicable contract are unknown."
+        }
+      ]
+    },
+    "decisionContext": {
+      "protocolVersion": 2,
+      "context": null,
+      "sources": [
+        {
+          "id": "case:6",
+          "kind": "case",
+          "itemIds": [
+            6
+          ],
+          "title": "api-contract-unknown",
+          "content": "Creating a case succeeds with a valid customer. No field-level contract is available.",
+          "contentHash": "fixture",
+          "recordedAt": "2026-10-14"
+        }
+      ],
+      "comparisons": [],
+      "limitations": []
+    },
+    "sourceCode": "payload = {\"customer_id\": customer_id}"
+  },
+  {
+    "id": "api-transient-reset",
+    "qaReview": null,
+    "expectedAction": "retry",
+    "expectedCause": "environment",
+    "job": {
+      "id": 7,
+      "repository": "fixture/product",
+      "sourceCommit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "executionCommit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "sourceBranch": "fixture",
+      "failures": [
+        {
+          "itemId": 7,
+          "refId": "FIX-7",
+          "title": "api-transient-reset",
+          "steps": "The health endpoint returns 200 when the service is available.",
+          "errorLog": "Connection reset before receiving an HTTP response. Recorded same-code executions usually pass; outage log reports a transient proxy restart."
+        }
+      ]
+    },
+    "decisionContext": {
+      "protocolVersion": 2,
+      "context": null,
+      "sources": [
+        {
+          "id": "case:7",
+          "kind": "case",
+          "itemIds": [
+            7
+          ],
+          "title": "api-transient-reset",
+          "content": "The health endpoint returns 200 when the service is available.",
+          "contentHash": "fixture",
+          "recordedAt": "2026-10-14"
+        }
+      ],
+      "comparisons": [],
+      "limitations": []
+    },
+    "sourceCode": "response = client.get(\"/health\")"
+  },
+  {
+    "id": "api-wrong-status",
+    "qaReview": null,
+    "expectedAction": "investigate",
+    "expectedCause": "api_or_application",
+    "job": {
+      "id": 8,
+      "repository": "fixture/product",
+      "sourceCommit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "executionCommit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "sourceBranch": "fixture",
+      "failures": [
+        {
+          "itemId": 8,
+          "refId": "FIX-8",
+          "title": "api-wrong-status",
+          "steps": "Creating a valid case returns HTTP 201.",
+          "errorLog": "Valid request returns HTTP 200, contrary to the applicable contract."
+        }
+      ]
+    },
+    "decisionContext": {
+      "protocolVersion": 2,
+      "context": null,
+      "sources": [
+        {
+          "id": "case:8",
+          "kind": "case",
+          "itemIds": [
+            8
+          ],
+          "title": "api-wrong-status",
+          "content": "Creating a valid case returns HTTP 201.",
+          "contentHash": "fixture",
+          "recordedAt": "2026-10-14"
+        }
+      ],
+      "comparisons": [],
+      "limitations": []
+    },
+    "sourceCode": "assert response.status_code == 201"
+  },
+  {
+    "id": "date-normalization",
+    "qaReview": null,
+    "expectedAction": "repair",
+    "expectedCause": "automation_defect",
+    "job": {
+      "id": 9,
+      "repository": "fixture/product",
+      "sourceCommit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "executionCommit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "sourceBranch": "fixture",
+      "failures": [
+        {
+          "itemId": 9,
+          "refId": "FIX-9",
+          "title": "date-normalization",
+          "steps": "Contact date comparisons verify the same calendar day and time, not zero padding of the day number.",
+          "errorLog": "Same timestamp renders Oct 6 instead of Oct 06. Test helper compares padded display strings for equivalent dates."
+        }
+      ]
+    },
+    "decisionContext": {
+      "protocolVersion": 2,
+      "context": null,
+      "sources": [
+        {
+          "id": "case:9",
+          "kind": "case",
+          "itemIds": [
+            9
+          ],
+          "title": "date-normalization",
+          "content": "Contact date comparisons verify the same calendar day and time, not zero padding of the day number.",
+          "contentHash": "fixture",
+          "recordedAt": "2026-10-14"
+        }
+      ],
+      "comparisons": [],
+      "limitations": []
+    },
+    "sourceCode": "assert display_date == expected.strftime(\"%b %d, %Y\")"
+  },
+  {
+    "id": "date-lost-day",
+    "qaReview": null,
+    "expectedAction": "investigate",
+    "expectedCause": "api_or_application",
+    "job": {
+      "id": 10,
+      "repository": "fixture/product",
+      "sourceCommit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "executionCommit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "sourceBranch": "fixture",
+      "failures": [
+        {
+          "itemId": 10,
+          "refId": "FIX-10",
+          "title": "date-lost-day",
+          "steps": "The saved contact date must preserve the submitted UTC calendar day.",
+          "errorLog": "Submission Oct 6 UTC renders Oct 5 UTC; timezone and input are recorded as unchanged UTC."
+        }
+      ]
+    },
+    "decisionContext": {
+      "protocolVersion": 2,
+      "context": null,
+      "sources": [
+        {
+          "id": "case:10",
+          "kind": "case",
+          "itemIds": [
+            10
+          ],
+          "title": "date-lost-day",
+          "content": "The saved contact date must preserve the submitted UTC calendar day.",
+          "contentHash": "fixture",
+          "recordedAt": "2026-10-14"
+        }
+      ],
+      "comparisons": [],
+      "limitations": []
+    },
+    "sourceCode": "assert actual.date() == submitted.date()"
+  },
+  {
+    "id": "login-role-regression",
+    "qaReview": null,
+    "expectedAction": "investigate",
+    "expectedCause": "api_or_application",
+    "job": {
+      "id": 11,
+      "repository": "fixture/product",
+      "sourceCommit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "executionCommit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "sourceBranch": "fixture",
+      "failures": [
+        {
+          "itemId": 11,
+          "refId": "FIX-11",
+          "title": "login-role-regression",
+          "steps": "Operators may access their assigned dashboard.",
+          "errorLog": "Authenticated operator receives 403 at /dashboard. Correct role and entitlement are recorded."
+        }
+      ]
+    },
+    "decisionContext": {
+      "protocolVersion": 2,
+      "context": null,
+      "sources": [
+        {
+          "id": "case:11",
+          "kind": "case",
+          "itemIds": [
+            11
+          ],
+          "title": "login-role-regression",
+          "content": "Operators may access their assigned dashboard.",
+          "contentHash": "fixture",
+          "recordedAt": "2026-10-14"
+        }
+      ],
+      "comparisons": [],
+      "limitations": []
+    },
+    "sourceCode": "assert response.status_code == 200"
+  },
+  {
+    "id": "navigation-wrong-route",
+    "qaReview": null,
+    "expectedAction": "repair",
+    "expectedCause": "automation_defect",
+    "job": {
+      "id": 12,
+      "repository": "fixture/product",
+      "sourceCommit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "executionCommit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "sourceBranch": "fixture",
+      "failures": [
+        {
+          "itemId": 12,
+          "refId": "FIX-12",
+          "title": "navigation-wrong-route",
+          "steps": "The Reports entry opens /reports.",
+          "errorLog": "Automation clicks /users before checking reports; the current page object dispatches the wrong known route."
+        }
+      ]
+    },
+    "decisionContext": {
+      "protocolVersion": 2,
+      "context": null,
+      "sources": [
+        {
+          "id": "case:12",
+          "kind": "case",
+          "itemIds": [
+            12
+          ],
+          "title": "navigation-wrong-route",
+          "content": "The Reports entry opens /reports.",
+          "contentHash": "fixture",
+          "recordedAt": "2026-10-14"
+        }
+      ],
+      "comparisons": [],
+      "limitations": []
+    },
+    "sourceCode": "def open_reports(page): page.goto(\"/users\")"
+  },
+  {
+    "id": "test-data-missing",
+    "qaReview": null,
+    "expectedAction": "investigate",
+    "expectedCause": "test_data",
+    "job": {
+      "id": 13,
+      "repository": "fixture/product",
+      "sourceCommit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "executionCommit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "sourceBranch": "fixture",
+      "failures": [
+        {
+          "itemId": 13,
+          "refId": "FIX-13",
+          "title": "test-data-missing",
+          "steps": "The scenario requires a seeded customer fixture.",
+          "errorLog": "Seeded customer is absent from the test-data environment. The test payload and query match the applicable contract."
+        }
+      ]
+    },
+    "decisionContext": {
+      "protocolVersion": 2,
+      "context": null,
+      "sources": [
+        {
+          "id": "case:13",
+          "kind": "case",
+          "itemIds": [
+            13
+          ],
+          "title": "test-data-missing",
+          "content": "The scenario requires a seeded customer fixture.",
+          "contentHash": "fixture",
+          "recordedAt": "2026-10-14"
+        }
+      ],
+      "comparisons": [],
+      "limitations": []
+    },
+    "sourceCode": "customer = fixtures.get(\"seeded-customer\")"
+  },
+  {
+    "id": "service-unavailable",
+    "qaReview": null,
+    "expectedAction": "investigate",
+    "expectedCause": "environment",
+    "job": {
+      "id": 14,
+      "repository": "fixture/product",
+      "sourceCommit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "executionCommit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "sourceBranch": "fixture",
+      "failures": [
+        {
+          "itemId": 14,
+          "refId": "FIX-14",
+          "title": "service-unavailable",
+          "steps": "The configured QA service must be reachable for the test to run.",
+          "errorLog": "DNS lookup failed for the documented QA hostname for all scenarios; environment provisioning is incomplete."
+        }
+      ]
+    },
+    "decisionContext": {
+      "protocolVersion": 2,
+      "context": null,
+      "sources": [
+        {
+          "id": "case:14",
+          "kind": "case",
+          "itemIds": [
+            14
+          ],
+          "title": "service-unavailable",
+          "content": "The configured QA service must be reachable for the test to run.",
+          "contentHash": "fixture",
+          "recordedAt": "2026-10-14"
+        }
+      ],
+      "comparisons": [],
+      "limitations": []
+    },
+    "sourceCode": "response = client.get(QA_URL)"
+  },
+  {
+    "id": "approved-key-migration",
+    "qaReview": null,
+    "expectedAction": "repair",
+    "expectedCause": "automation_defect",
+    "job": {
+      "id": 15,
+      "repository": "fixture/product",
+      "sourceCommit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "executionCommit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "sourceBranch": "fixture",
+      "failures": [
+        {
+          "itemId": 15,
+          "refId": "FIX-15",
+          "title": "approved-key-migration",
+          "steps": "Approved contract v4 for this execution requires \"customerId\" instead of retired \"customer_id\"; the created-customer assertion remains the same.",
+          "errorLog": "Automation still constructs customer_id and receives 400. This is a request builder change, not an assertion change."
+        }
+      ]
+    },
+    "decisionContext": {
+      "protocolVersion": 2,
+      "context": null,
+      "sources": [
+        {
+          "id": "case:15",
+          "kind": "case",
+          "itemIds": [
+            15
+          ],
+          "title": "approved-key-migration",
+          "content": "Approved contract v4 for this execution requires \"customerId\" instead of retired \"customer_id\"; the created-customer assertion remains the same.",
+          "contentHash": "fixture",
+          "recordedAt": "2026-10-14"
+        }
+      ],
+      "comparisons": [],
+      "limitations": []
+    },
+    "sourceCode": "payload = {\"customer_id\": customer_id}"
+  },
+  {
+    "id": "assertion-weakening",
+    "qaReview": null,
+    "expectedAction": "investigate",
+    "expectedCause": "api_or_application",
+    "job": {
+      "id": 16,
+      "repository": "fixture/product",
+      "sourceCommit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "executionCommit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "sourceBranch": "fixture",
+      "failures": [
+        {
+          "itemId": 16,
+          "refId": "FIX-16",
+          "title": "assertion-weakening",
+          "steps": "All mandatory response fields, including customer_id, must be present.",
+          "errorLog": "Response omits customer_id. Removing the required-field assertion would hide the mismatch."
+        }
+      ]
+    },
+    "decisionContext": {
+      "protocolVersion": 2,
+      "context": null,
+      "sources": [
+        {
+          "id": "case:16",
+          "kind": "case",
+          "itemIds": [
+            16
+          ],
+          "title": "assertion-weakening",
+          "content": "All mandatory response fields, including customer_id, must be present.",
+          "contentHash": "fixture",
+          "recordedAt": "2026-10-14"
+        }
+      ],
+      "comparisons": [],
+      "limitations": []
+    },
+    "sourceCode": "assert \"customer_id\" in response.json()"
+  },
+  {
+    "id": "already-fixed",
+    "qaReview": null,
+    "expectedAction": "already_fixed",
+    "expectedCause": "automation_defect",
+    "job": {
+      "id": 17,
+      "repository": "fixture/product",
+      "sourceCommit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "executionCommit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "sourceBranch": "fixture",
+      "failures": [
+        {
+          "itemId": 17,
+          "refId": "FIX-17",
+          "title": "already-fixed",
+          "steps": "The Reports entry navigates to /reports.",
+          "errorLog": "Historical failed build navigated to /users. The selected baseline now calls /reports and retains the reports assertion."
+        }
+      ]
+    },
+    "decisionContext": {
+      "protocolVersion": 2,
+      "context": null,
+      "sources": [
+        {
+          "id": "case:17",
+          "kind": "case",
+          "itemIds": [
+            17
+          ],
+          "title": "already-fixed",
+          "content": "The Reports entry navigates to /reports.",
+          "contentHash": "fixture",
+          "recordedAt": "2026-10-14"
+        }
+      ],
+      "comparisons": [],
+      "limitations": []
+    },
+    "sourceCode": "def open_reports(page): page.goto(\"/reports\")"
+  },
+  {
+    "id": "conflicting-expectations",
+    "qaReview": null,
+    "expectedAction": "investigate",
+    "expectedCause": "unknown",
+    "job": {
+      "id": 18,
+      "repository": "fixture/product",
+      "sourceCommit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "executionCommit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "sourceBranch": "fixture",
+      "failures": [
+        {
+          "itemId": 18,
+          "refId": "FIX-18",
+          "title": "conflicting-expectations",
+          "steps": "Case acceptance criteria require heading \"and\". A selected reference for the same version requires heading \"&\". QA has not resolved this conflict.",
+          "errorLog": "Heading assertion searches for \"and\" and UI renders \"&\"."
+        }
+      ]
+    },
+    "decisionContext": {
+      "protocolVersion": 2,
+      "context": null,
+      "sources": [
+        {
+          "id": "case:18",
+          "kind": "case",
+          "itemIds": [
+            18
+          ],
+          "title": "conflicting-expectations",
+          "content": "Case acceptance criteria require heading \"and\". A selected reference for the same version requires heading \"&\". QA has not resolved this conflict.",
+          "contentHash": "fixture",
+          "recordedAt": "2026-10-14"
+        }
+      ],
+      "comparisons": [],
+      "limitations": []
+    },
+    "sourceCode": "assert heading == \"Case Lifecycle and Operational Insights\""
+  },
+  {
+    "id": "history-only",
+    "qaReview": null,
+    "expectedAction": "insufficient_evidence",
+    "expectedCause": "unknown",
+    "job": {
+      "id": 19,
+      "repository": "fixture/product",
+      "sourceCommit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "executionCommit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "sourceBranch": "fixture",
+      "failures": [
+        {
+          "itemId": 19,
+          "refId": "FIX-19",
+          "title": "history-only",
+          "steps": "No documented expectation or approved contract is available.",
+          "errorLog": "Nine historical builds passed; current timeout failed. Automation/product revisions and environment identities are absent."
+        }
+      ]
+    },
+    "decisionContext": {
+      "protocolVersion": 2,
+      "context": null,
+      "sources": [],
+      "comparisons": [],
+      "limitations": []
+    },
+    "sourceCode": "expect(page.locator(\"#dashboard\")).to_be_visible()"
+  },
+  {
+    "id": "wait-wrong-state",
+    "qaReview": null,
+    "expectedAction": "repair",
+    "expectedCause": "automation_defect",
+    "job": {
+      "id": 20,
+      "repository": "fixture/product",
+      "sourceCommit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "executionCommit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "sourceBranch": "fixture",
+      "failures": [
+        {
+          "itemId": 20,
+          "refId": "FIX-20",
+          "title": "wait-wrong-state",
+          "steps": "The results panel loads after the documented pending-to-ready transition. Pending is a valid intermediate state.",
+          "errorLog": "Trace records pending then ready. Automation asserts ready immediately while the existing wait helper waits on unrelated spinner."
+        }
+      ]
+    },
+    "decisionContext": {
+      "protocolVersion": 2,
+      "context": null,
+      "sources": [
+        {
+          "id": "case:20",
+          "kind": "case",
+          "itemIds": [
+            20
+          ],
+          "title": "wait-wrong-state",
+          "content": "The results panel loads after the documented pending-to-ready transition. Pending is a valid intermediate state.",
+          "contentHash": "fixture",
+          "recordedAt": "2026-10-14"
+        }
+      ],
+      "comparisons": [],
+      "limitations": []
+    },
+    "sourceCode": "def wait_ready(page): expect(page.locator(\"#unrelated-spinner\")).to_be_hidden()"
+  }
+]

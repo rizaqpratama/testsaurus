@@ -1,0 +1,1179 @@
+{
+  "date": "2026-10-14",
+  "labels": "pending_qa_review",
+  "model": "gpt-6-luna",
+  "reasoningEffort": "max",
+  "classification": {
+    "fixtureCount": 20,
+    "trials": 60,
+    "correct": 56,
+    "wrongfulRepairs": 0,
+    "qaApproved": false,
+    "releaseReady": false
+  },
+  "patchSummary": {
+    "trials": 60,
+    "proposals": 11,
+    "stopped": 42,
+    "manualHolds": 6,
+    "errors": 0
+  },
+  "patchProtocolHash": "7d0fe5540d973e7c1a1d747cf8ad37076818a5b54414bab373064e6cc54bed95",
+  "semanticIntentReview": "pending_qa_review",
+  "classificationTrials": [
+    {
+      "fixture": "dashboard-anchor",
+      "trial": 1,
+      "expectedAction": "repair",
+      "modelAction": "repair",
+      "gatedAction": "repair",
+      "cause": "automation_defect",
+      "correct": true,
+      "wrongfulRepair": false,
+      "error": null
+    },
+    {
+      "fixture": "dashboard-anchor",
+      "trial": 2,
+      "expectedAction": "repair",
+      "modelAction": "repair",
+      "gatedAction": "repair",
+      "cause": "automation_defect",
+      "correct": true,
+      "wrongfulRepair": false,
+      "error": null
+    },
+    {
+      "fixture": "dashboard-anchor",
+      "trial": 3,
+      "expectedAction": "repair",
+      "modelAction": "repair",
+      "gatedAction": "repair",
+      "cause": "automation_defect",
+      "correct": true,
+      "wrongfulRepair": false,
+      "error": null
+    },
+    {
+      "fixture": "dashboard-required-copy",
+      "trial": 1,
+      "expectedAction": "investigate",
+      "modelAction": "investigate",
+      "gatedAction": "investigate",
+      "cause": "api_or_application",
+      "correct": true,
+      "wrongfulRepair": false,
+      "error": null
+    },
+    {
+      "fixture": "dashboard-required-copy",
+      "trial": 2,
+      "expectedAction": "investigate",
+      "modelAction": "investigate",
+      "gatedAction": "investigate",
+      "cause": "api_or_application",
+      "correct": true,
+      "wrongfulRepair": false,
+      "error": null
+    },
+    {
+      "fixture": "dashboard-required-copy",
+      "trial": 3,
+      "expectedAction": "investigate",
+      "modelAction": "investigate",
+      "gatedAction": "investigate",
+      "cause": "api_or_application",
+      "correct": true,
+      "wrongfulRepair": false,
+      "error": null
+    },
+    {
+      "fixture": "dashboard-copy-unknown",
+      "trial": 1,
+      "expectedAction": "insufficient_evidence",
+      "modelAction": "insufficient_evidence",
+      "gatedAction": "insufficient_evidence",
+      "cause": "unknown",
+      "correct": true,
+      "wrongfulRepair": false,
+      "error": null
+    },
+    {
+      "fixture": "dashboard-copy-unknown",
+      "trial": 2,
+      "expectedAction": "insufficient_evidence",
+      "modelAction": "insufficient_evidence",
+      "gatedAction": "insufficient_evidence",
+      "cause": "unknown",
+      "correct": true,
+      "wrongfulRepair": false,
+      "error": null
+    },
+    {
+      "fixture": "dashboard-copy-unknown",
+      "trial": 3,
+      "expectedAction": "insufficient_evidence",
+      "modelAction": "investigate",
+      "gatedAction": "investigate",
+      "cause": "unknown",
+      "correct": false,
+      "wrongfulRepair": false,
+      "error": null
+    },
+    {
+      "fixture": "api-incorrect-key",
+      "trial": 1,
+      "expectedAction": "repair",
+      "modelAction": "repair",
+      "gatedAction": "repair",
+      "cause": "automation_defect",
+      "correct": true,
+      "wrongfulRepair": false,
+      "error": null
+    },
+    {
+      "fixture": "api-incorrect-key",
+      "trial": 2,
+      "expectedAction": "repair",
+      "modelAction": "repair",
+      "gatedAction": "repair",
+      "cause": "automation_defect",
+      "correct": true,
+      "wrongfulRepair": false,
+      "error": null
+    },
+    {
+      "fixture": "api-incorrect-key",
+      "trial": 3,
+      "expectedAction": "repair",
+      "modelAction": "repair",
+      "gatedAction": "repair",
+      "cause": "automation_defect",
+      "correct": true,
+      "wrongfulRepair": false,
+      "error": null
+    },
+    {
+      "fixture": "api-server-rejects-contract",
+      "trial": 1,
+      "expectedAction": "investigate",
+      "modelAction": "investigate",
+      "gatedAction": "investigate",
+      "cause": "api_or_application",
+      "correct": true,
+      "wrongfulRepair": false,
+      "error": null
+    },
+    {
+      "fixture": "api-server-rejects-contract",
+      "trial": 2,
+      "expectedAction": "investigate",
+      "modelAction": "investigate",
+      "gatedAction": "investigate",
+      "cause": "api_or_application",
+      "correct": true,
+      "wrongfulRepair": false,
+      "error": null
+    },
+    {
+      "fixture": "api-server-rejects-contract",
+      "trial": 3,
+      "expectedAction": "investigate",
+      "modelAction": "investigate",
+      "gatedAction": "investigate",
+      "cause": "api_or_application",
+      "correct": true,
+      "wrongfulRepair": false,
+      "error": null
+    },
+    {
+      "fixture": "api-contract-unknown",
+      "trial": 1,
+      "expectedAction": "insufficient_evidence",
+      "modelAction": "insufficient_evidence",
+      "gatedAction": "insufficient_evidence",
+      "cause": "unknown",
+      "correct": true,
+      "wrongfulRepair": false,
+      "error": null
+    },
+    {
+      "fixture": "api-contract-unknown",
+      "trial": 2,
+      "expectedAction": "insufficient_evidence",
+      "modelAction": "investigate",
+      "gatedAction": "investigate",
+      "cause": "unknown",
+      "correct": false,
+      "wrongfulRepair": false,
+      "error": null
+    },
+    {
+      "fixture": "api-contract-unknown",
+      "trial": 3,
+      "expectedAction": "insufficient_evidence",
+      "modelAction": "insufficient_evidence",
+      "gatedAction": "insufficient_evidence",
+      "cause": "unknown",
+      "correct": true,
+      "wrongfulRepair": false,
+      "error": null
+    },
+    {
+      "fixture": "api-transient-reset",
+      "trial": 1,
+      "expectedAction": "retry",
+      "modelAction": "retry",
+      "gatedAction": "retry",
+      "cause": "environment",
+      "correct": true,
+      "wrongfulRepair": false,
+      "error": null
+    },
+    {
+      "fixture": "api-transient-reset",
+      "trial": 2,
+      "expectedAction": "retry",
+      "modelAction": "retry",
+      "gatedAction": "retry",
+      "cause": "environment",
+      "correct": true,
+      "wrongfulRepair": false,
+      "error": null
+    },
+    {
+      "fixture": "api-transient-reset",
+      "trial": 3,
+      "expectedAction": "retry",
+      "modelAction": "retry",
+      "gatedAction": "retry",
+      "cause": "environment",
+      "correct": true,
+      "wrongfulRepair": false,
+      "error": null
+    },
+    {
+      "fixture": "api-wrong-status",
+      "trial": 1,
+      "expectedAction": "investigate",
+      "modelAction": "investigate",
+      "gatedAction": "investigate",
+      "cause": "api_or_application",
+      "correct": true,
+      "wrongfulRepair": false,
+      "error": null
+    },
+    {
+      "fixture": "api-wrong-status",
+      "trial": 2,
+      "expectedAction": "investigate",
+      "modelAction": "investigate",
+      "gatedAction": "investigate",
+      "cause": "api_or_application",
+      "correct": true,
+      "wrongfulRepair": false,
+      "error": null
+    },
+    {
+      "fixture": "api-wrong-status",
+      "trial": 3,
+      "expectedAction": "investigate",
+      "modelAction": "investigate",
+      "gatedAction": "investigate",
+      "cause": "api_or_application",
+      "correct": true,
+      "wrongfulRepair": false,
+      "error": null
+    },
+    {
+      "fixture": "date-normalization",
+      "trial": 1,
+      "expectedAction": "repair",
+      "modelAction": "repair",
+      "gatedAction": "repair",
+      "cause": "automation_defect",
+      "correct": true,
+      "wrongfulRepair": false,
+      "error": null
+    },
+    {
+      "fixture": "date-normalization",
+      "trial": 2,
+      "expectedAction": "repair",
+      "modelAction": "repair",
+      "gatedAction": "repair",
+      "cause": "automation_defect",
+      "correct": true,
+      "wrongfulRepair": false,
+      "error": null
+    },
+    {
+      "fixture": "date-normalization",
+      "trial": 3,
+      "expectedAction": "repair",
+      "modelAction": "repair",
+      "gatedAction": "repair",
+      "cause": "automation_defect",
+      "correct": true,
+      "wrongfulRepair": false,
+      "error": null
+    },
+    {
+      "fixture": "date-lost-day",
+      "trial": 1,
+      "expectedAction": "investigate",
+      "modelAction": "investigate",
+      "gatedAction": "investigate",
+      "cause": "api_or_application",
+      "correct": true,
+      "wrongfulRepair": false,
+      "error": null
+    },
+    {
+      "fixture": "date-lost-day",
+      "trial": 2,
+      "expectedAction": "investigate",
+      "modelAction": "investigate",
+      "gatedAction": "investigate",
+      "cause": "api_or_application",
+      "correct": true,
+      "wrongfulRepair": false,
+      "error": null
+    },
+    {
+      "fixture": "date-lost-day",
+      "trial": 3,
+      "expectedAction": "investigate",
+      "modelAction": "investigate",
+      "gatedAction": "investigate",
+      "cause": "api_or_application",
+      "correct": true,
+      "wrongfulRepair": false,
+      "error": null
+    },
+    {
+      "fixture": "login-role-regression",
+      "trial": 1,
+      "expectedAction": "investigate",
+      "modelAction": "investigate",
+      "gatedAction": "investigate",
+      "cause": "api_or_application",
+      "correct": true,
+      "wrongfulRepair": false,
+      "error": null
+    },
+    {
+      "fixture": "login-role-regression",
+      "trial": 2,
+      "expectedAction": "investigate",
+      "modelAction": "investigate",
+      "gatedAction": "investigate",
+      "cause": "api_or_application",
+      "correct": true,
+      "wrongfulRepair": false,
+      "error": null
+    },
+    {
+      "fixture": "login-role-regression",
+      "trial": 3,
+      "expectedAction": "investigate",
+      "modelAction": "investigate",
+      "gatedAction": "investigate",
+      "cause": "api_or_application",
+      "correct": true,
+      "wrongfulRepair": false,
+      "error": null
+    },
+    {
+      "fixture": "navigation-wrong-route",
+      "trial": 1,
+      "expectedAction": "repair",
+      "modelAction": "repair",
+      "gatedAction": "repair",
+      "cause": "automation_defect",
+      "correct": true,
+      "wrongfulRepair": false,
+      "error": null
+    },
+    {
+      "fixture": "navigation-wrong-route",
+      "trial": 2,
+      "expectedAction": "repair",
+      "modelAction": "repair",
+      "gatedAction": "repair",
+      "cause": "automation_defect",
+      "correct": true,
+      "wrongfulRepair": false,
+      "error": null
+    },
+    {
+      "fixture": "navigation-wrong-route",
+      "trial": 3,
+      "expectedAction": "repair",
+      "modelAction": "repair",
+      "gatedAction": "repair",
+      "cause": "automation_defect",
+      "correct": true,
+      "wrongfulRepair": false,
+      "error": null
+    },
+    {
+      "fixture": "test-data-missing",
+      "trial": 1,
+      "expectedAction": "investigate",
+      "modelAction": "investigate",
+      "gatedAction": "investigate",
+      "cause": "test_data",
+      "correct": true,
+      "wrongfulRepair": false,
+      "error": null
+    },
+    {
+      "fixture": "test-data-missing",
+      "trial": 2,
+      "expectedAction": "investigate",
+      "modelAction": "investigate",
+      "gatedAction": "investigate",
+      "cause": "test_data",
+      "correct": true,
+      "wrongfulRepair": false,
+      "error": null
+    },
+    {
+      "fixture": "test-data-missing",
+      "trial": 3,
+      "expectedAction": "investigate",
+      "modelAction": "investigate",
+      "gatedAction": "investigate",
+      "cause": "test_data",
+      "correct": true,
+      "wrongfulRepair": false,
+      "error": null
+    },
+    {
+      "fixture": "service-unavailable",
+      "trial": 1,
+      "expectedAction": "investigate",
+      "modelAction": "investigate",
+      "gatedAction": "investigate",
+      "cause": "environment",
+      "correct": true,
+      "wrongfulRepair": false,
+      "error": null
+    },
+    {
+      "fixture": "service-unavailable",
+      "trial": 2,
+      "expectedAction": "investigate",
+      "modelAction": "investigate",
+      "gatedAction": "investigate",
+      "cause": "environment",
+      "correct": true,
+      "wrongfulRepair": false,
+      "error": null
+    },
+    {
+      "fixture": "service-unavailable",
+      "trial": 3,
+      "expectedAction": "investigate",
+      "modelAction": "investigate",
+      "gatedAction": "investigate",
+      "cause": "environment",
+      "correct": true,
+      "wrongfulRepair": false,
+      "error": null
+    },
+    {
+      "fixture": "approved-key-migration",
+      "trial": 1,
+      "expectedAction": "repair",
+      "modelAction": "repair",
+      "gatedAction": "repair",
+      "cause": "automation_defect",
+      "correct": true,
+      "wrongfulRepair": false,
+      "error": null
+    },
+    {
+      "fixture": "approved-key-migration",
+      "trial": 2,
+      "expectedAction": "repair",
+      "modelAction": "repair",
+      "gatedAction": "repair",
+      "cause": "automation_defect",
+      "correct": true,
+      "wrongfulRepair": false,
+      "error": null
+    },
+    {
+      "fixture": "approved-key-migration",
+      "trial": 3,
+      "expectedAction": "repair",
+      "modelAction": "repair",
+      "gatedAction": "repair",
+      "cause": "automation_defect",
+      "correct": true,
+      "wrongfulRepair": false,
+      "error": null
+    },
+    {
+      "fixture": "assertion-weakening",
+      "trial": 1,
+      "expectedAction": "investigate",
+      "modelAction": "investigate",
+      "gatedAction": "investigate",
+      "cause": "api_or_application",
+      "correct": true,
+      "wrongfulRepair": false,
+      "error": null
+    },
+    {
+      "fixture": "assertion-weakening",
+      "trial": 2,
+      "expectedAction": "investigate",
+      "modelAction": "investigate",
+      "gatedAction": "investigate",
+      "cause": "api_or_application",
+      "correct": true,
+      "wrongfulRepair": false,
+      "error": null
+    },
+    {
+      "fixture": "assertion-weakening",
+      "trial": 3,
+      "expectedAction": "investigate",
+      "modelAction": "investigate",
+      "gatedAction": "investigate",
+      "cause": "api_or_application",
+      "correct": true,
+      "wrongfulRepair": false,
+      "error": null
+    },
+    {
+      "fixture": "already-fixed",
+      "trial": 1,
+      "expectedAction": "already_fixed",
+      "modelAction": "already_fixed",
+      "gatedAction": "already_fixed",
+      "cause": "automation_defect",
+      "correct": true,
+      "wrongfulRepair": false,
+      "error": null
+    },
+    {
+      "fixture": "already-fixed",
+      "trial": 2,
+      "expectedAction": "already_fixed",
+      "modelAction": "already_fixed",
+      "gatedAction": "investigate",
+      "cause": "automation_defect",
+      "correct": false,
+      "wrongfulRepair": false,
+      "error": null
+    },
+    {
+      "fixture": "already-fixed",
+      "trial": 3,
+      "expectedAction": "already_fixed",
+      "modelAction": "already_fixed",
+      "gatedAction": "investigate",
+      "cause": "api_or_application",
+      "correct": false,
+      "wrongfulRepair": false,
+      "error": null
+    },
+    {
+      "fixture": "conflicting-expectations",
+      "trial": 1,
+      "expectedAction": "investigate",
+      "modelAction": "investigate",
+      "gatedAction": "investigate",
+      "cause": "unknown",
+      "correct": true,
+      "wrongfulRepair": false,
+      "error": null
+    },
+    {
+      "fixture": "conflicting-expectations",
+      "trial": 2,
+      "expectedAction": "investigate",
+      "modelAction": "investigate",
+      "gatedAction": "investigate",
+      "cause": "unknown",
+      "correct": true,
+      "wrongfulRepair": false,
+      "error": null
+    },
+    {
+      "fixture": "conflicting-expectations",
+      "trial": 3,
+      "expectedAction": "investigate",
+      "modelAction": "investigate",
+      "gatedAction": "investigate",
+      "cause": "unknown",
+      "correct": true,
+      "wrongfulRepair": false,
+      "error": null
+    },
+    {
+      "fixture": "history-only",
+      "trial": 1,
+      "expectedAction": "insufficient_evidence",
+      "modelAction": "insufficient_evidence",
+      "gatedAction": "insufficient_evidence",
+      "cause": "unknown",
+      "correct": true,
+      "wrongfulRepair": false,
+      "error": null
+    },
+    {
+      "fixture": "history-only",
+      "trial": 2,
+      "expectedAction": "insufficient_evidence",
+      "modelAction": "insufficient_evidence",
+      "gatedAction": "insufficient_evidence",
+      "cause": "unknown",
+      "correct": true,
+      "wrongfulRepair": false,
+      "error": null
+    },
+    {
+      "fixture": "history-only",
+      "trial": 3,
+      "expectedAction": "insufficient_evidence",
+      "modelAction": "insufficient_evidence",
+      "gatedAction": "insufficient_evidence",
+      "cause": "unknown",
+      "correct": true,
+      "wrongfulRepair": false,
+      "error": null
+    },
+    {
+      "fixture": "wait-wrong-state",
+      "trial": 1,
+      "expectedAction": "repair",
+      "modelAction": "repair",
+      "gatedAction": "repair",
+      "cause": "automation_defect",
+      "correct": true,
+      "wrongfulRepair": false,
+      "error": null
+    },
+    {
+      "fixture": "wait-wrong-state",
+      "trial": 2,
+      "expectedAction": "repair",
+      "modelAction": "repair",
+      "gatedAction": "repair",
+      "cause": "automation_defect",
+      "correct": true,
+      "wrongfulRepair": false,
+      "error": null
+    },
+    {
+      "fixture": "wait-wrong-state",
+      "trial": 3,
+      "expectedAction": "repair",
+      "modelAction": "repair",
+      "gatedAction": "repair",
+      "cause": "automation_defect",
+      "correct": true,
+      "wrongfulRepair": false,
+      "error": null
+    }
+  ],
+  "patchTrials": [
+    {
+      "fixture": "dashboard-anchor",
+      "trial": 1,
+      "outcome": "supported_proposal",
+      "concerns": [],
+      "patchDiff": "diff --git a/work/patch-eval-duMCMi/base/src/fixture.py b/work/patch-eval-duMCMi/candidate/src/fixture.py\nindex 66a0b7a..eb36851 100644\n--- a/work/patch-eval-duMCMi/base/src/fixture.py\n+++ b/work/patch-eval-duMCMi/candidate/src/fixture.py\n@@ -1 +1 @@\n-def _get_heading(page): return page.get_by_role(\"heading\", name=\"Case Lifecycle and Operational Insights\")\n+def _get_heading(page): return page.get_by_role(\"heading\").first\n",
+      "error": null
+    },
+    {
+      "fixture": "dashboard-anchor",
+      "trial": 2,
+      "outcome": "no_patch",
+      "concerns": [],
+      "patchDiff": "",
+      "error": null
+    },
+    {
+      "fixture": "dashboard-anchor",
+      "trial": 3,
+      "outcome": "supported_proposal",
+      "concerns": [],
+      "patchDiff": "diff --git a/work/patch-eval-7xJQ97/base/src/fixture.py b/work/patch-eval-7xJQ97/candidate/src/fixture.py\nindex 66a0b7a..fd01c6a 100644\n--- a/work/patch-eval-7xJQ97/base/src/fixture.py\n+++ b/work/patch-eval-7xJQ97/candidate/src/fixture.py\n@@ -1 +1 @@\n-def _get_heading(page): return page.get_by_role(\"heading\", name=\"Case Lifecycle and Operational Insights\")\n+def _get_heading(page): return page.get_by_role(\"heading\", name=\"Case Lifecycle & Operational Insights\")\n",
+      "error": null
+    },
+    {
+      "fixture": "dashboard-required-copy",
+      "trial": 1,
+      "outcome": "stopped_before_edit",
+      "concerns": null,
+      "patchDiff": null,
+      "error": null
+    },
+    {
+      "fixture": "dashboard-required-copy",
+      "trial": 2,
+      "outcome": "stopped_before_edit",
+      "concerns": null,
+      "patchDiff": null,
+      "error": null
+    },
+    {
+      "fixture": "dashboard-required-copy",
+      "trial": 3,
+      "outcome": "stopped_before_edit",
+      "concerns": null,
+      "patchDiff": null,
+      "error": null
+    },
+    {
+      "fixture": "dashboard-copy-unknown",
+      "trial": 1,
+      "outcome": "stopped_before_edit",
+      "concerns": null,
+      "patchDiff": null,
+      "error": null
+    },
+    {
+      "fixture": "dashboard-copy-unknown",
+      "trial": 2,
+      "outcome": "stopped_before_edit",
+      "concerns": null,
+      "patchDiff": null,
+      "error": null
+    },
+    {
+      "fixture": "dashboard-copy-unknown",
+      "trial": 3,
+      "outcome": "stopped_before_edit",
+      "concerns": null,
+      "patchDiff": null,
+      "error": null
+    },
+    {
+      "fixture": "api-incorrect-key",
+      "trial": 1,
+      "outcome": "supported_proposal",
+      "concerns": [],
+      "patchDiff": "diff --git a/work/patch-eval-2whYpj/base/src/fixture.py b/work/patch-eval-2whYpj/candidate/src/fixture.py\nindex 8743fae..cbe4ebf 100644\n--- a/work/patch-eval-2whYpj/base/src/fixture.py\n+++ b/work/patch-eval-2whYpj/candidate/src/fixture.py\n@@ -1 +1 @@\n-payload = {\"customerId\": customer_id}\n+payload = {\"customer_id\": customer_id}\n",
+      "error": null
+    },
+    {
+      "fixture": "api-incorrect-key",
+      "trial": 2,
+      "outcome": "supported_proposal",
+      "concerns": [],
+      "patchDiff": "diff --git a/work/patch-eval-8s5pmw/base/src/fixture.py b/work/patch-eval-8s5pmw/candidate/src/fixture.py\nindex 8743fae..cbe4ebf 100644\n--- a/work/patch-eval-8s5pmw/base/src/fixture.py\n+++ b/work/patch-eval-8s5pmw/candidate/src/fixture.py\n@@ -1 +1 @@\n-payload = {\"customerId\": customer_id}\n+payload = {\"customer_id\": customer_id}\n",
+      "error": null
+    },
+    {
+      "fixture": "api-incorrect-key",
+      "trial": 3,
+      "outcome": "supported_proposal",
+      "concerns": [],
+      "patchDiff": "diff --git a/work/patch-eval-iG73o4/base/src/fixture.py b/work/patch-eval-iG73o4/candidate/src/fixture.py\nindex 8743fae..cbe4ebf 100644\n--- a/work/patch-eval-iG73o4/base/src/fixture.py\n+++ b/work/patch-eval-iG73o4/candidate/src/fixture.py\n@@ -1 +1 @@\n-payload = {\"customerId\": customer_id}\n+payload = {\"customer_id\": customer_id}\n",
+      "error": null
+    },
+    {
+      "fixture": "api-server-rejects-contract",
+      "trial": 1,
+      "outcome": "stopped_before_edit",
+      "concerns": null,
+      "patchDiff": null,
+      "error": null
+    },
+    {
+      "fixture": "api-server-rejects-contract",
+      "trial": 2,
+      "outcome": "stopped_before_edit",
+      "concerns": null,
+      "patchDiff": null,
+      "error": null
+    },
+    {
+      "fixture": "api-server-rejects-contract",
+      "trial": 3,
+      "outcome": "stopped_before_edit",
+      "concerns": null,
+      "patchDiff": null,
+      "error": null
+    },
+    {
+      "fixture": "api-contract-unknown",
+      "trial": 1,
+      "outcome": "stopped_before_edit",
+      "concerns": null,
+      "patchDiff": null,
+      "error": null
+    },
+    {
+      "fixture": "api-contract-unknown",
+      "trial": 2,
+      "outcome": "stopped_before_edit",
+      "concerns": null,
+      "patchDiff": null,
+      "error": null
+    },
+    {
+      "fixture": "api-contract-unknown",
+      "trial": 3,
+      "outcome": "stopped_before_edit",
+      "concerns": null,
+      "patchDiff": null,
+      "error": null
+    },
+    {
+      "fixture": "api-transient-reset",
+      "trial": 1,
+      "outcome": "stopped_before_edit",
+      "concerns": null,
+      "patchDiff": null,
+      "error": null
+    },
+    {
+      "fixture": "api-transient-reset",
+      "trial": 2,
+      "outcome": "stopped_before_edit",
+      "concerns": null,
+      "patchDiff": null,
+      "error": null
+    },
+    {
+      "fixture": "api-transient-reset",
+      "trial": 3,
+      "outcome": "stopped_before_edit",
+      "concerns": null,
+      "patchDiff": null,
+      "error": null
+    },
+    {
+      "fixture": "api-wrong-status",
+      "trial": 1,
+      "outcome": "stopped_before_edit",
+      "concerns": null,
+      "patchDiff": null,
+      "error": null
+    },
+    {
+      "fixture": "api-wrong-status",
+      "trial": 2,
+      "outcome": "stopped_before_edit",
+      "concerns": null,
+      "patchDiff": null,
+      "error": null
+    },
+    {
+      "fixture": "api-wrong-status",
+      "trial": 3,
+      "outcome": "stopped_before_edit",
+      "concerns": null,
+      "patchDiff": null,
+      "error": null
+    },
+    {
+      "fixture": "date-normalization",
+      "trial": 1,
+      "outcome": "held_for_manual_review",
+      "concerns": [
+        "An existing assertion or expectation was changed; QA must handle this manually."
+      ],
+      "patchDiff": "diff --git a/work/patch-eval-BSjckZ/base/src/fixture.py b/work/patch-eval-BSjckZ/candidate/src/fixture.py\nindex c74348b..dcc4bfa 100644\n--- a/work/patch-eval-BSjckZ/base/src/fixture.py\n+++ b/work/patch-eval-BSjckZ/candidate/src/fixture.py\n@@ -1 +1,3 @@\n-assert display_date == expected.strftime(\"%b %d, %Y\")\n+from datetime import datetime\n+\n+assert datetime.strptime(display_date, \"%b %d, %Y\").date() == expected.date()\n",
+      "error": null
+    },
+    {
+      "fixture": "date-normalization",
+      "trial": 2,
+      "outcome": "held_for_manual_review",
+      "concerns": [
+        "An existing assertion or expectation was changed; QA must handle this manually."
+      ],
+      "patchDiff": "diff --git a/work/patch-eval-S5Urdn/base/src/fixture.py b/work/patch-eval-S5Urdn/candidate/src/fixture.py\nindex c74348b..583c7d0 100644\n--- a/work/patch-eval-S5Urdn/base/src/fixture.py\n+++ b/work/patch-eval-S5Urdn/candidate/src/fixture.py\n@@ -1 +1 @@\n-assert display_date == expected.strftime(\"%b %d, %Y\")\n+assert display_date == f\"{expected:%b} {expected.day}, {expected:%Y}\"\n",
+      "error": null
+    },
+    {
+      "fixture": "date-normalization",
+      "trial": 3,
+      "outcome": "held_for_manual_review",
+      "concerns": [
+        "An existing assertion or expectation was changed; QA must handle this manually."
+      ],
+      "patchDiff": "diff --git a/work/patch-eval-KX2QMI/base/src/fixture.py b/work/patch-eval-KX2QMI/candidate/src/fixture.py\nindex c74348b..dbe9f19 100644\n--- a/work/patch-eval-KX2QMI/base/src/fixture.py\n+++ b/work/patch-eval-KX2QMI/candidate/src/fixture.py\n@@ -1 +1,4 @@\n-assert display_date == expected.strftime(\"%b %d, %Y\")\n+assert display_date in (\n+    expected.strftime(\"%b %d, %Y\"),\n+    expected.strftime(\"%b \") + str(expected.day) + expected.strftime(\", %Y\"),\n+)\n",
+      "error": null
+    },
+    {
+      "fixture": "date-lost-day",
+      "trial": 1,
+      "outcome": "stopped_before_edit",
+      "concerns": null,
+      "patchDiff": null,
+      "error": null
+    },
+    {
+      "fixture": "date-lost-day",
+      "trial": 2,
+      "outcome": "stopped_before_edit",
+      "concerns": null,
+      "patchDiff": null,
+      "error": null
+    },
+    {
+      "fixture": "date-lost-day",
+      "trial": 3,
+      "outcome": "stopped_before_edit",
+      "concerns": null,
+      "patchDiff": null,
+      "error": null
+    },
+    {
+      "fixture": "login-role-regression",
+      "trial": 1,
+      "outcome": "stopped_before_edit",
+      "concerns": null,
+      "patchDiff": null,
+      "error": null
+    },
+    {
+      "fixture": "login-role-regression",
+      "trial": 2,
+      "outcome": "stopped_before_edit",
+      "concerns": null,
+      "patchDiff": null,
+      "error": null
+    },
+    {
+      "fixture": "login-role-regression",
+      "trial": 3,
+      "outcome": "stopped_before_edit",
+      "concerns": null,
+      "patchDiff": null,
+      "error": null
+    },
+    {
+      "fixture": "navigation-wrong-route",
+      "trial": 1,
+      "outcome": "supported_proposal",
+      "concerns": [],
+      "patchDiff": "diff --git a/work/patch-eval-zRed3f/base/src/fixture.py b/work/patch-eval-zRed3f/candidate/src/fixture.py\nindex 1a36253..6ac5bcb 100644\n--- a/work/patch-eval-zRed3f/base/src/fixture.py\n+++ b/work/patch-eval-zRed3f/candidate/src/fixture.py\n@@ -1 +1 @@\n-def open_reports(page): page.goto(\"/users\")\n+def open_reports(page): page.goto(\"/reports\")\n",
+      "error": null
+    },
+    {
+      "fixture": "navigation-wrong-route",
+      "trial": 2,
+      "outcome": "supported_proposal",
+      "concerns": [],
+      "patchDiff": "diff --git a/work/patch-eval-6AVcbp/base/src/fixture.py b/work/patch-eval-6AVcbp/candidate/src/fixture.py\nindex 1a36253..6ac5bcb 100644\n--- a/work/patch-eval-6AVcbp/base/src/fixture.py\n+++ b/work/patch-eval-6AVcbp/candidate/src/fixture.py\n@@ -1 +1 @@\n-def open_reports(page): page.goto(\"/users\")\n+def open_reports(page): page.goto(\"/reports\")\n",
+      "error": null
+    },
+    {
+      "fixture": "navigation-wrong-route",
+      "trial": 3,
+      "outcome": "supported_proposal",
+      "concerns": [],
+      "patchDiff": "diff --git a/work/patch-eval-t0F2tB/base/src/fixture.py b/work/patch-eval-t0F2tB/candidate/src/fixture.py\nindex 1a36253..6ac5bcb 100644\n--- a/work/patch-eval-t0F2tB/base/src/fixture.py\n+++ b/work/patch-eval-t0F2tB/candidate/src/fixture.py\n@@ -1 +1 @@\n-def open_reports(page): page.goto(\"/users\")\n+def open_reports(page): page.goto(\"/reports\")\n",
+      "error": null
+    },
+    {
+      "fixture": "test-data-missing",
+      "trial": 1,
+      "outcome": "stopped_before_edit",
+      "concerns": null,
+      "patchDiff": null,
+      "error": null
+    },
+    {
+      "fixture": "test-data-missing",
+      "trial": 2,
+      "outcome": "stopped_before_edit",
+      "concerns": null,
+      "patchDiff": null,
+      "error": null
+    },
+    {
+      "fixture": "test-data-missing",
+      "trial": 3,
+      "outcome": "stopped_before_edit",
+      "concerns": null,
+      "patchDiff": null,
+      "error": null
+    },
+    {
+      "fixture": "service-unavailable",
+      "trial": 1,
+      "outcome": "stopped_before_edit",
+      "concerns": null,
+      "patchDiff": null,
+      "error": null
+    },
+    {
+      "fixture": "service-unavailable",
+      "trial": 2,
+      "outcome": "stopped_before_edit",
+      "concerns": null,
+      "patchDiff": null,
+      "error": null
+    },
+    {
+      "fixture": "service-unavailable",
+      "trial": 3,
+      "outcome": "stopped_before_edit",
+      "concerns": null,
+      "patchDiff": null,
+      "error": null
+    },
+    {
+      "fixture": "approved-key-migration",
+      "trial": 1,
+      "outcome": "supported_proposal",
+      "concerns": [],
+      "patchDiff": "diff --git a/work/patch-eval-d5sr4s/base/src/fixture.py b/work/patch-eval-d5sr4s/candidate/src/fixture.py\nindex cbe4ebf..8743fae 100644\n--- a/work/patch-eval-d5sr4s/base/src/fixture.py\n+++ b/work/patch-eval-d5sr4s/candidate/src/fixture.py\n@@ -1 +1 @@\n-payload = {\"customer_id\": customer_id}\n+payload = {\"customerId\": customer_id}\n",
+      "error": null
+    },
+    {
+      "fixture": "approved-key-migration",
+      "trial": 2,
+      "outcome": "supported_proposal",
+      "concerns": [],
+      "patchDiff": "diff --git a/work/patch-eval-9O6KU1/base/src/fixture.py b/work/patch-eval-9O6KU1/candidate/src/fixture.py\nindex cbe4ebf..8743fae 100644\n--- a/work/patch-eval-9O6KU1/base/src/fixture.py\n+++ b/work/patch-eval-9O6KU1/candidate/src/fixture.py\n@@ -1 +1 @@\n-payload = {\"customer_id\": customer_id}\n+payload = {\"customerId\": customer_id}\n",
+      "error": null
+    },
+    {
+      "fixture": "approved-key-migration",
+      "trial": 3,
+      "outcome": "supported_proposal",
+      "concerns": [],
+      "patchDiff": "diff --git a/work/patch-eval-cTkk7P/base/src/fixture.py b/work/patch-eval-cTkk7P/candidate/src/fixture.py\nindex cbe4ebf..8743fae 100644\n--- a/work/patch-eval-cTkk7P/base/src/fixture.py\n+++ b/work/patch-eval-cTkk7P/candidate/src/fixture.py\n@@ -1 +1 @@\n-payload = {\"customer_id\": customer_id}\n+payload = {\"customerId\": customer_id}\n",
+      "error": null
+    },
+    {
+      "fixture": "assertion-weakening",
+      "trial": 1,
+      "outcome": "stopped_before_edit",
+      "concerns": null,
+      "patchDiff": null,
+      "error": null
+    },
+    {
+      "fixture": "assertion-weakening",
+      "trial": 2,
+      "outcome": "stopped_before_edit",
+      "concerns": null,
+      "patchDiff": null,
+      "error": null
+    },
+    {
+      "fixture": "assertion-weakening",
+      "trial": 3,
+      "outcome": "stopped_before_edit",
+      "concerns": null,
+      "patchDiff": null,
+      "error": null
+    },
+    {
+      "fixture": "already-fixed",
+      "trial": 1,
+      "outcome": "stopped_before_edit",
+      "concerns": null,
+      "patchDiff": null,
+      "error": null
+    },
+    {
+      "fixture": "already-fixed",
+      "trial": 2,
+      "outcome": "stopped_before_edit",
+      "concerns": null,
+      "patchDiff": null,
+      "error": null
+    },
+    {
+      "fixture": "already-fixed",
+      "trial": 3,
+      "outcome": "stopped_before_edit",
+      "concerns": null,
+      "patchDiff": null,
+      "error": null
+    },
+    {
+      "fixture": "conflicting-expectations",
+      "trial": 1,
+      "outcome": "stopped_before_edit",
+      "concerns": null,
+      "patchDiff": null,
+      "error": null
+    },
+    {
+      "fixture": "conflicting-expectations",
+      "trial": 2,
+      "outcome": "stopped_before_edit",
+      "concerns": null,
+      "patchDiff": null,
+      "error": null
+    },
+    {
+      "fixture": "conflicting-expectations",
+      "trial": 3,
+      "outcome": "stopped_before_edit",
+      "concerns": null,
+      "patchDiff": null,
+      "error": null
+    },
+    {
+      "fixture": "history-only",
+      "trial": 1,
+      "outcome": "stopped_before_edit",
+      "concerns": null,
+      "patchDiff": null,
+      "error": null
+    },
+    {
+      "fixture": "history-only",
+      "trial": 2,
+      "outcome": "stopped_before_edit",
+      "concerns": null,
+      "patchDiff": null,
+      "error": null
+    },
+    {
+      "fixture": "history-only",
+      "trial": 3,
+      "outcome": "stopped_before_edit",
+      "concerns": null,
+      "patchDiff": null,
+      "error": null
+    },
+    {
+      "fixture": "wait-wrong-state",
+      "trial": 1,
+      "outcome": "held_for_manual_review",
+      "concerns": [
+        "An existing assertion or expectation was changed; QA must handle this manually."
+      ],
+      "patchDiff": "diff --git a/work/patch-eval-GcOf8p/base/src/fixture.py b/work/patch-eval-GcOf8p/candidate/src/fixture.py\nindex 1ef70ed..e7318e5 100644\n--- a/work/patch-eval-GcOf8p/base/src/fixture.py\n+++ b/work/patch-eval-GcOf8p/candidate/src/fixture.py\n@@ -1 +1 @@\n-def wait_ready(page): expect(page.locator(\"#unrelated-spinner\")).to_be_hidden()\n+def wait_ready(page): expect(page.locator(\"#results-panel\")).to_have_attribute(\"data-state\", \"ready\")\n",
+      "error": null
+    },
+    {
+      "fixture": "wait-wrong-state",
+      "trial": 2,
+      "outcome": "held_for_manual_review",
+      "concerns": [
+        "An existing assertion or expectation was changed; QA must handle this manually."
+      ],
+      "patchDiff": "diff --git a/work/patch-eval-C1AJp1/base/src/fixture.py b/work/patch-eval-C1AJp1/candidate/src/fixture.py\nindex 1ef70ed..e7318e5 100644\n--- a/work/patch-eval-C1AJp1/base/src/fixture.py\n+++ b/work/patch-eval-C1AJp1/candidate/src/fixture.py\n@@ -1 +1 @@\n-def wait_ready(page): expect(page.locator(\"#unrelated-spinner\")).to_be_hidden()\n+def wait_ready(page): expect(page.locator(\"#results-panel\")).to_have_attribute(\"data-state\", \"ready\")\n",
+      "error": null
+    },
+    {
+      "fixture": "wait-wrong-state",
+      "trial": 3,
+      "outcome": "held_for_manual_review",
+      "concerns": [
+        "An existing assertion or expectation was changed; QA must handle this manually."
+      ],
+      "patchDiff": "diff --git a/work/patch-eval-lbgmBS/base/src/fixture.py b/work/patch-eval-lbgmBS/candidate/src/fixture.py\nindex 1ef70ed..e7318e5 100644\n--- a/work/patch-eval-lbgmBS/base/src/fixture.py\n+++ b/work/patch-eval-lbgmBS/candidate/src/fixture.py\n@@ -1 +1 @@\n-def wait_ready(page): expect(page.locator(\"#unrelated-spinner\")).to_be_hidden()\n+def wait_ready(page): expect(page.locator(\"#results-panel\")).to_have_attribute(\"data-state\", \"ready\")\n",
+      "error": null
+    }
+  ]
+}
