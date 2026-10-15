@@ -1,3 +1,5 @@
+import { AutomationRepairReviewService } from './automation-repair-review.service';
+import { RepairReviewDto, RepairClarificationDto, ReviseRepairDto, FollowUpRepairDto } from './dto/automation-repair-review.dto';
 import { AutomationRepairEvidenceService } from './automation-repair-evidence.service';
 import {
   Body,
@@ -22,7 +24,20 @@ import { AutomationRepairPublisherService } from './automation-repair-publisher.
 
 @Controller('test-runs/:runId/automation-repairs')
 export class AutomationRepairsController {
-  constructor(private readonly repairs: AutomationRepairsService, private readonly publisher: AutomationRepairPublisherService) {}
+  constructor(private readonly repairs: AutomationRepairsService, private readonly publisher: AutomationRepairPublisherService, private readonly reviews: AutomationRepairReviewService) {}
+
+  @Post(':jobId/reviews')
+  @RequireScope(Scope.WRITE_TEST_RUNS, 'TestRun')
+  review(@Param('runId', ParseIntPipe) runId: number, @Param('jobId', ParseIntPipe) jobId: number, @Body() dto: RepairReviewDto, @Req() req: { user: User }) { return this.reviews.review(runId, jobId, req.user.id, dto); }
+  @Post(':jobId/clarifications')
+  @RequireScope(Scope.WRITE_TEST_RUNS, 'TestRun')
+  clarify(@Param('runId', ParseIntPipe) runId: number, @Param('jobId', ParseIntPipe) jobId: number, @Body() dto: RepairClarificationDto, @Req() req: { user: User }) { return this.reviews.clarify(runId, jobId, req.user.id, dto); }
+  @Post(':jobId/revise')
+  @RequireScope(Scope.WRITE_TEST_RUNS, 'TestRun')
+  revise(@Param('runId', ParseIntPipe) runId: number, @Param('jobId', ParseIntPipe) jobId: number, @Body() dto: ReviseRepairDto) { return this.reviews.revise(runId, jobId, dto.reviewId); }
+  @Post(':jobId/follow-up')
+  @RequireScope(Scope.WRITE_TEST_RUNS, 'TestRun')
+  followUp(@Param('runId', ParseIntPipe) runId: number, @Param('jobId', ParseIntPipe) jobId: number, @Body() dto: FollowUpRepairDto, @Req() req: { user: User }) { return this.reviews.followUp(runId, jobId, req.user.id, dto); }
 
   @Get()
   @RequireScope(Scope.READ_TEST_RUNS, 'TestRun')
