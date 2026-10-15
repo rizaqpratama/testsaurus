@@ -10,7 +10,7 @@ export function repairStatusLabel(job: AutomationRepairJob): string {
   if (job.status === 'queued') return 'Waiting for worker';
   if (job.status === 'running') return job.phase.replaceAll('_', ' ');
   if (job.status === 'triaged') return job.triage?.action === 'already_fixed' ? 'Already fixed' : job.triage?.action === 'retry' ? 'Retry recommended' : job.triage?.action === 'investigate' ? 'Needs investigation' : 'More evidence needed';
-  if (job.status === 'patch_ready') return job.pullRequestUrl ? 'Draft PR ready' : 'Patch ready';
+  if (job.status === 'patch_ready') return job.pullRequestUrl && job.publicationStatus === 'published' ? 'Draft PR ready' : 'Patch ready';
   if (job.status === 'needs_human') return 'Needs human review';
   if (job.status === 'cancelled') return 'Cancelled';
   return 'Investigation failed';

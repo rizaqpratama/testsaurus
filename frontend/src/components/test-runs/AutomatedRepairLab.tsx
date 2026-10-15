@@ -232,7 +232,7 @@ export default function AutomatedRepairLab({ run }: { run: TestRun }) {
       {error && <p role="alert" className="rounded-[var(--rounded-md)] border border-[var(--destructive)]/30 bg-[var(--destructive)]/10 p-3 text-sm text-[var(--destructive)]">{error}</p>}
       <div className="flex min-w-0 flex-col gap-4">
         <AutomatedRepairJobList jobs={jobs} loading={loadingJobs} selectedJobId={selectedJobId} onSelect={setSelectedJobId} onRefresh={() => void refreshJobs()} />
-        <AutomatedRepairJobDetail key={selectedJob?.id} run={run} job={selectedJob} settings={settings} publishing={publishing} retrying={retrying} onPublish={() => void publishRepair()} onRetry={() => void retryRepair()} />
+        <AutomatedRepairJobDetail key={selectedJob?.id} run={run} job={selectedJob} settings={settings} onChanged={(updated) => { setSelectedJobId(updated.id); setSelectedJob(updated); void refreshJobs(); }} publishing={publishing} retrying={retrying} onPublish={() => void publishRepair()} onRetry={() => void retryRepair()} />
       </div>
       <section className="min-w-0 rounded-[var(--rounded-lg)] border border-[var(--hairline)] bg-[var(--surface-card)]" aria-label="New investigation" id="classify-failures">
         <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[var(--hairline)] p-4 sm:p-5">
