@@ -4,7 +4,9 @@ import { AutomationRepairAttempt } from './automation-repair-attempt.entity';
 import type { AutomationRepairTriage } from '@testsaurus/shared';
 import { AutomationRepairsService } from './automation-repairs.service';
 
-const repairTriage: AutomationRepairTriage = { baselineState: 'defect_present', cause: 'automation_defect', repeatability: 'unknown', action: 'repair', confidence: 'high', reasoning: 'The selector does not match the recorded DOM', evidence: ['TC-1: selector mismatch'], limitations: [] };
+const caseAssessment = { itemId: 901, expectedBehavior: 'Dashboard loads', observedBehavior: 'Locator not found', expectationCitations: [{ sourceId: 'case:901', quote: 'Dashboard loads' }], whyAutomationIsWrong: 'The assertion remains intact; the navigation locator uses the wrong anchor', intentImpact: 'preserves' as const, baselineState: 'defect_present' as const, cause: 'automation_defect' as const, action: 'repair' as const, confidence: 'high' as const, repeatability: 'unknown' as const, evidence: ['Recorded DOM shows the expected dashboard'], limitations: [] };
+const decisionContext = { protocolVersion: 2 as const, context: null, sources: [{ id: 'case:901', kind: 'case' as const, itemIds: [901], title: 'TC-1', content: 'Dashboard loads', contentHash: 'test', recordedAt: '2026-10-14' }], comparisons: [], limitations: [] };
+const repairTriage: AutomationRepairTriage = { protocolVersion: 2, evidenceValidated: true, cases: [caseAssessment], baselineState: 'defect_present', cause: 'automation_defect', repeatability: 'unknown', action: 'repair', confidence: 'high', reasoning: 'The selector does not match the recorded DOM', evidence: ['TC-1: selector mismatch'], limitations: [] };
 
 describe('AutomationRepairsService', () => {
   let service: AutomationRepairsService;
@@ -57,7 +59,7 @@ describe('AutomationRepairsService', () => {
       stepStatuses: [],
       artifacts: [],
     };
-    job = { id: 700, leaseToken: null, status: 'queued', sourceCommit: headSha, triage: repairTriage };
+    job = { failures: [{ itemId: 901 }], decisionContext, id: 700, leaseToken: null, status: 'queued', sourceCommit: headSha, triage: repairTriage };
     const queryBuilder = {
       insert: vi.fn().mockReturnThis(),
       values: vi.fn((values: Record<string, unknown>) => { capturedValues = values; return queryBuilder; }),
@@ -85,7 +87,7 @@ describe('AutomationRepairsService', () => {
     attempts = { find: vi.fn().mockResolvedValue([]), update: vi.fn(), insert: vi.fn() };
     claimJobs = { createQueryBuilder: vi.fn(() => claimQuery), save: vi.fn(async (value) => value) };
     service = new AutomationRepairsService(
-      { transaction: vi.fn(async (callback) => callback({ getRepository: (entity: unknown) => entity === AutomationRepairJob ? { ...claimJobs, ...jobs, createQueryBuilder: (...args: unknown[]) => args[0] === 'job' ? claimQuery : jobs.createQueryBuilder() } : entity === AutomationRepairAttempt ? attempts : events })) } as never,
+      { getRepository: () => ({ find: vi.fn().mockResolvedValue([]) }), transaction: vi.fn(async (callback) => callback({ getRepository: (entity: unknown) => entity === AutomationRepairJob ? { ...claimJobs, ...jobs, createQueryBuilder: (...args: unknown[]) => args[0] === 'job' ? claimQuery : jobs.createQueryBuilder() } : entity === AutomationRepairAttempt ? attempts : events })) } as never,
       githubService as never,
       runs as never,
       executions as never,
@@ -95,6 +97,7 @@ describe('AutomationRepairsService', () => {
       settings as never,
       { assignment: vi.fn(() => assignment), assertJob: vi.fn() } as never,
       attempts as never,
+      { build: vi.fn().mockResolvedValue(decisionContext), check: vi.fn().mockResolvedValue([]) } as never,
     );
   });
 
@@ -102,9 +105,9 @@ describe('AutomationRepairsService', () => {
   function runningForTriage() {
     Object.assign(job, { status: 'running', projectId: 1, testRunId: 116, attemptCount: 1, triage: null, leaseToken: 'lease', leaseExpiresAt: new Date(Date.now() + 60000) });
   }
-  it('stops an already-fixed baseline even when the model requests repair', async () => {
+  it('stops an already-fixed baseline when every case supports the conclusion', async () => {
     runningForTriage();
-    const decision = await service.submitTriage(700, { leaseToken: 'lease', triage: { ...repairTriage, baselineState: 'already_fixed' } });
+    const decision = await service.submitTriage(700, { leaseToken: 'lease', triage: { ...repairTriage, baselineState: 'already_fixed', action: 'already_fixed', cases: [{ ...caseAssessment, baselineState: 'already_fixed', action: 'already_fixed' }] } });
     expect(decision).toMatchObject({ decision: 'stop', triage: { action: 'already_fixed' } });
     expect(updateJob.mock.calls[0][1]).toMatchObject({ status: 'triaged', publicationStatus: 'off', leaseToken: null });
   });
@@ -115,7 +118,7 @@ describe('AutomationRepairsService', () => {
   it('limits automatic expired-lease recoveries and preserves explicit retry', async () => {
     Object.assign(job, { status: 'running', attemptCount: 3, recoveryCount: 2 });
     (claimQuery as unknown as { getOne: ReturnType<typeof vi.fn> }).getOne.mockResolvedValue(job);
-    expect(await service.claim({ workerId: 'worker' })).toBeNull();
+    expect(await service.claim({ protocolVersion: 2, workerId: 'worker' })).toBeNull();
     expect(claimJobs.save).toHaveBeenCalledWith(expect.objectContaining({ status: 'failed', publicationStatus: 'off', leaseToken: null }));
     expect(attempts.insert).not.toHaveBeenCalled();
   });
@@ -127,7 +130,7 @@ describe('AutomationRepairsService', () => {
   });
   it('records retry reasoning and finishes without a patch or publication', async () => {
     runningForTriage();
-    const triage = { ...repairTriage, cause: 'environment' as const, repeatability: 'suspected_intermittent' as const, action: 'retry' as const };
+    const triage = { ...repairTriage, cause: 'environment' as const, repeatability: 'suspected_intermittent' as const, action: 'retry' as const, cases: [{ ...caseAssessment, cause: 'environment' as const, repeatability: 'suspected_intermittent' as const, action: 'retry' as const }] };
     expect(await service.submitTriage(700, { leaseToken: 'lease', triage })).toMatchObject({ decision: 'stop', triage: { action: 'retry' } });
     expect(updateJob).toHaveBeenCalledWith(expect.objectContaining({ leaseToken: 'lease', triage: expect.objectContaining({ _type: 'isNull' }) }), expect.objectContaining({ status: 'triaged', publicationStatus: 'off', leaseToken: null }));
     expect(attempts.update).toHaveBeenCalledWith({ jobId: 700, attemptNumber: 1 }, expect.objectContaining({ status: 'triaged', result: expect.objectContaining({ changedPaths: [], triage: expect.objectContaining({ action: 'retry' }) }) }));
@@ -208,27 +211,27 @@ describe('AutomationRepairsService', () => {
     await expect(service.createForExecution(116, 7, { executionId: 155, itemIds: [901] })).rejects.toThrow(/repository recorded/);
   });
   it('lets a general worker poll all workflow repositories', async () => {
-    expect(await service.claim({ workerId: 'general-worker', allowedRepositories: [] })).toBeNull();
+    expect(await service.claim({ protocolVersion: 2, workerId: 'general-worker', allowedRepositories: [] })).toBeNull();
     expect(settings.recordWorker).toHaveBeenCalledWith('general-worker', null);
     expect(claimQuery.andWhere).toHaveBeenCalledWith(expect.stringContaining('r."repairAgentEnabled" = true'));
     expect(claimQuery.andWhere).toHaveBeenCalledWith('1=1', { repositories: undefined });
   });
   it('does not let a worker expand the server repository assignment', async () => {
     assignment = { projectIds: [1], repositories: ['qa-team/qa-orders'] };
-    await service.claim({ workerId: 'worker', allowedRepositories: [] });
+    await service.claim({ protocolVersion: 2, workerId: 'worker', allowedRepositories: [] });
     expect(settings.recordWorker).toHaveBeenCalledWith('worker', ['qa-team/qa-orders']);
-    await expect(service.claim({ workerId: 'worker', allowedRepositories: ['other-team/qa-billing'] })).rejects.toThrow(/no overlap/);
+    await expect(service.claim({ protocolVersion: 2, workerId: 'worker', allowedRepositories: ['other-team/qa-billing'] })).rejects.toThrow(/no overlap/);
   });
   it('filters claims to an explicitly advertised repository list', async () => {
-    await service.claim({ workerId: 'restricted-worker', allowedRepositories: ['QA-Team/qa-orders', 'other-team/qa-billing'] });
+    await service.claim({ protocolVersion: 2, workerId: 'restricted-worker', allowedRepositories: ['QA-Team/qa-orders', 'other-team/qa-billing'] });
     expect(claimQuery.andWhere).toHaveBeenCalledWith(expect.stringContaining('IN (:...repositories)'), { repositories: ['qa-team/qa-orders', 'other-team/qa-billing'] });
   });
   it('preserves the capability of a legacy single-repository worker', async () => {
-    await service.claim({ workerId: 'legacy-worker', allowedRepository: 'ninja-van/qa-cs---py' });
+    await service.claim({ protocolVersion: 2, workerId: 'legacy-worker', allowedRepository: 'ninja-van/qa-cs---py' });
     expect(settings.recordWorker).toHaveBeenCalledWith('legacy-worker', ['ninja-van/qa-cs---py']);
   });
   it('rejects malformed worker repository capabilities before querying jobs', async () => {
-    await expect(service.claim({ workerId: 'worker', allowedRepositories: ['https://example.com/repo'] })).rejects.toThrow(/Invalid worker/);
+    await expect(service.claim({ protocolVersion: 2, workerId: 'worker', allowedRepositories: ['https://example.com/repo'] })).rejects.toThrow(/Invalid worker/);
     expect(settings.recordWorker).not.toHaveBeenCalled();
   });
   it('cancels an active repair on heartbeat after its run opts out', async () => {
@@ -303,7 +306,7 @@ describe('AutomationRepairsService', () => {
   it('records a new attempt with runtime metadata and workflow context on claim', async () => {
     Object.assign(job, { status: 'queued', attemptCount: 0, repositoryOwner: 'ninja-van', repositoryName: 'qa-cs---py', workflowFile: 'tests.yml', jobPlanYaml: 'plan: test' });
     (claimQuery as unknown as { getOne: ReturnType<typeof vi.fn> }).getOne.mockResolvedValue(job);
-    const result = await service.claim({ workerId: 'worker', runtimeMetadata: { codexVersion: 'codex-cli 0.130.0', nodeVersion: 'v24' } });
+    const result = await service.claim({ protocolVersion: 2, workerId: 'worker', runtimeMetadata: { codexVersion: 'codex-cli 0.130.0', nodeVersion: 'v24' } });
     expect(result).toMatchObject({ attemptCount: 1, workflowFile: 'tests.yml', jobPlanYaml: 'plan: test' });
     expect(attempts.insert).toHaveBeenCalledWith(expect.objectContaining({ jobId: 700, attemptNumber: 1, runtimeMetadata: { codexVersion: 'codex-cli 0.130.0', nodeVersion: 'v24' } }));
     expect(claimQuery.andWhere).toHaveBeenCalledWith('job.projectId IN (:...projectIds)', { projectIds: [1] });
@@ -311,7 +314,7 @@ describe('AutomationRepairsService', () => {
   it('closes an expired attempt before recording its replacement', async () => {
     Object.assign(job, { status: 'running', attemptCount: 2 });
     (claimQuery as unknown as { getOne: ReturnType<typeof vi.fn> }).getOne.mockResolvedValue(job);
-    await service.claim({ workerId: 'new-worker' });
+    await service.claim({ protocolVersion: 2, workerId: 'new-worker' });
     expect(attempts.update).toHaveBeenCalledWith({ jobId: 700, attemptNumber: 2 }, expect.objectContaining({ status: 'failed' }));
     expect(attempts.insert).toHaveBeenCalledWith(expect.objectContaining({ attemptNumber: 3 }));
   });

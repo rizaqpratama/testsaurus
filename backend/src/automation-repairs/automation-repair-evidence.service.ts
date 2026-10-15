@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { In, Not, Repository } from 'typeorm';
+import { In, Not, LessThan, IsNull, Repository } from 'typeorm';
 import { createHash } from 'node:crypto';
 import { redactRepairText, type AutomationRepairEvidenceBundle } from '@testsaurus/shared';
 import { TestRunExecution } from '../test-runs/test-run-execution.entity';
@@ -24,7 +24,7 @@ export class AutomationRepairEvidenceService {
   ) {}
 
   async collect(job: AutomationRepairJob): Promise<AutomationRepairEvidenceBundle> {
-    const bundle: AutomationRepairEvidenceBundle = { executionContext: null, history: [], attachments: [], limitations: [] };
+    const bundle: AutomationRepairEvidenceBundle = { decisionContext: job.decisionContext, executionContext: null, history: [], attachments: [], limitations: [] };
     const execution = await this.executions.findOneBy({ id: job.executionId, testRunId: job.testRunId });
     if (execution) bundle.executionContext = { executionId: execution.id, commit: execution.commit,
       repository: execution.githubRepoOwner && execution.githubRepoName ? `${execution.githubRepoOwner}/${execution.githubRepoName}` : null,
@@ -33,7 +33,7 @@ export class AutomationRepairEvidenceService {
     else bundle.limitations.push('The failed execution context is unavailable; historical context equivalence cannot be established.');
     const refs = job.failures.map((failure) => failure.refId);
     const history = await this.items.find({ where: { testRunId: job.testRunId, tcRefId: In(refs), testRunExecutionId: Not(job.executionId), executionStatus: In(['passed', 'failed', 'error']),
-      execution: { githubRepoOwner: job.repositoryOwner, githubRepoName: job.repositoryName } },
+      execution: { githubRepoOwner: job.repositoryOwner, githubRepoName: job.repositoryName, executionIndex: LessThan(execution?.executionIndex ?? 0), finishedAt: Not(IsNull()) } },
       relations: ['execution'], order: { createdAt: 'DESC', id: 'DESC' }, take: 30 });
     if (history.length === 30) bundle.limitations.push('History was limited to the 30 most recent matching scenario results.');
     bundle.history = history.map((item) => ({

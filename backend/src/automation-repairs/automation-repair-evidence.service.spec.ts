@@ -19,7 +19,7 @@ describe('repair evidence collection', () => {
   });
   it('scopes attachments to the selected execution and redacts their text', async () => {
     const bundle = await service.collect(job);
-    expect(items.find).toHaveBeenCalledWith(expect.objectContaining({ where: expect.objectContaining({ execution: { githubRepoOwner: 'qa', githubRepoName: 'tests' } }) }));
+    expect(items.find).toHaveBeenCalledWith(expect.objectContaining({ where: expect.objectContaining({ execution: expect.objectContaining({ githubRepoOwner: 'qa', githubRepoName: 'tests', executionIndex: expect.objectContaining({ _type: 'lessThan' }), finishedAt: expect.objectContaining({ _type: 'not' }) }) }) }));
     expect(artifacts.find).toHaveBeenCalledWith(expect.objectContaining({ where: expect.objectContaining({ testRunItem: { testRunId: 116, testRunExecutionId: 155 } }) }));
     expect(bundle.attachments[0]).toMatchObject({ itemId: 901, content: 'password=[REDACTED]', encoding: 'utf8' });
     expect(JSON.stringify(bundle)).not.toContain('private-key');

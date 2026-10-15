@@ -19,8 +19,10 @@ import {
 import { AutomationRepairJobEvent } from './automation-repair-job-event.entity';
 import { CreateAutomationRepairJobDto } from './dto/create-automation-repair-job.dto';
 import { ClaimAutomationRepairJobDto, CompleteAutomationRepairJobDto, HeartbeatAutomationRepairJobDto, SubmitAutomationRepairTriageDto } from './dto/automation-repair-worker.dto';
-import { applyRepairTriageGate, permitsAutomationRepair, redactRepairText, type AutomationRepairTriage } from '@testsaurus/shared';
+import { parseRepairTriage, validateRepairAssessments, repairPatchIntentConcerns, permitsAutomationRepair, redactRepairText, type AutomationRepairTriage } from '@testsaurus/shared';
 import { GithubService } from '../github/github.service';
+import { AutomationRepairContextService, boundRepairSources, repairHash } from './automation-repair-context.service';
+import { AutomationRepairReview } from './automation-repair-review.entity';
 import { AutomationRepairAttempt } from './automation-repair-attempt.entity';
 import { AutomationRepairWorkerPolicy } from './automation-repair-worker-policy';
 import { validRepairRepository } from './automation-repair-repository';
@@ -43,6 +45,7 @@ export class AutomationRepairsService {
     private readonly settings: AutomationRepairSettingsService,
     private readonly workerPolicy: AutomationRepairWorkerPolicy,
     @InjectRepository(AutomationRepairAttempt) private readonly attempts: Repository<AutomationRepairAttempt>,
+    private readonly contexts: AutomationRepairContextService,
   ) {}
 
   async listForRun(runId: number, executionId?: number) {
@@ -58,6 +61,7 @@ export class AutomationRepairsService {
     runId: number,
     userId: number,
     dto: CreateAutomationRepairJobDto,
+    parentJobId?: number,
   ) {
     const run = await this.runs.findOne({ where: { id: runId }, relations: ['project', 'automationConfig', 'automationConfig.workflow', 'testSuiteWorkflow'] });
     if (!run) throw new NotFoundException('Test run not found');
@@ -131,12 +135,21 @@ export class AutomationRepairsService {
       }))),
     }));
 
+    const decisionContext = await this.contexts.build(run, execution, failures, `${repositoryOwner}/${repositoryName}`);
+    if (parentJobId) {
+      const parent = await this.jobs.findOneBy({ id: parentJobId, testRunId: runId, executionId: execution.id });
+      if (!parent) throw new BadRequestException('Follow-up source does not belong to this execution');
+      if ((parent.decisionContext?.context?.revision ?? 'none') === (decisionContext.context?.revision ?? 'none')) {
+        decisionContext.sources.push(...(parent.decisionContext?.sources ?? []).filter(source => source.kind === 'clarification' && source.itemIds.some(id => itemIds.includes(id))).map(source => ({ ...source, itemIds: source.itemIds.filter(id => itemIds.includes(id)) })));
+      }
+    }
     const dedupeKey = createHash('sha256')
-      .update(`${run.projectId}:${runId}:${execution.id}:${itemIds.join(',')}:${repositoryOwner}/${repositoryName}:${sourceMode}:${sourceBranch}:${sourceCommit ?? 'latest'}`)
+      .update(`${run.projectId}:${runId}:${execution.id}:${itemIds.join(',')}:${repositoryOwner}/${repositoryName}:${sourceMode}:${sourceBranch}:${sourceCommit ?? 'latest'}:${decisionContext.context?.revision ?? 'none'}:${parentJobId ?? ''}:${repairHash(decisionContext.sources.map(source => [source.id, source.contentHash]))}`)
       .digest('hex');
     const insert = await this.jobs.createQueryBuilder()
       .insert()
       .values({
+        decisionContext: boundRepairSources(decisionContext), parentJobId: parentJobId ?? null,
         projectId: run.projectId,
         testRunId: runId,
         executionId: execution.id,
@@ -178,7 +191,8 @@ export class AutomationRepairsService {
     if (!job) throw new NotFoundException('Repair job not found');
     const events = await this.events.find({ where: { jobId }, order: { createdAt: 'ASC' } });
     const attempts = await this.attempts.find({ where: { jobId }, order: { attemptNumber: 'ASC' } });
-    return { ...this.toPublicJob(job, includePatch), events, attempts };
+    const reviews = await this.dataSource.getRepository(AutomationRepairReview).find({ where: { jobId }, order: { id: 'ASC' } });
+    return { ...this.toPublicJob(job, includePatch), events, attempts, reviews, proposalDigest: repairHash(job.patchDiff ?? '') };
   }
 
   async retryForRun(runId: number, jobId: number) {
@@ -186,6 +200,7 @@ export class AutomationRepairsService {
     if (!job) throw new NotFoundException('Repair job not found');
     const run = await this.runs.findOne({ where: { id: runId } });
     if (!run?.repairAgentEnabled) throw new BadRequestException('Enable repair agent for this run before retrying');
+    if (!job.decisionContext) throw new BadRequestException('Start a new investigation to use evidence-based triage for this legacy job');
     const updated = await this.jobs.update({ id: jobId, testRunId: runId, status: In(['failed', 'needs_human', 'cancelled']) }, {
       status: 'queued', phase: 'queued', recoveryCount: 0, statusMessage: 'Waiting for the repair worker to start a new attempt',
       workerId: null, leaseToken: null, leaseExpiresAt: null, finishedAt: null, diagnosis: null, patchDiff: null,
@@ -197,6 +212,7 @@ export class AutomationRepairsService {
   }
 
   async claim(dto: ClaimAutomationRepairJobDto) {
+    if (dto.protocolVersion !== 2) throw new BadRequestException('Deploy the evidence-based protocol v2 worker before claiming jobs');
     if (dto.allowedRepository && dto.allowedRepositories !== undefined) throw new BadRequestException('Specify one repository capability format');
     const allowedRepositories = dto.allowedRepository ? [dto.allowedRepository] : dto.allowedRepositories?.length ? dto.allowedRepositories : null;
     if (allowedRepositories?.some((repo) => !validRepairRepository(repo))) throw new BadRequestException('Invalid worker repository capability');
@@ -222,6 +238,12 @@ export class AutomationRepairsService {
         .orderBy('job.createdAt', 'ASC')
         .getOne();
       if (!job) return null;
+      const stale = job.decisionContext ? await this.contexts.check(job.decisionContext.context, job.projectId, `${job.repositoryOwner}/${job.repositoryName}`) : ['Start a new investigation to use evidence-based triage for this legacy job'];
+      if (stale.length) {
+        if (job.status === 'running' && job.attemptCount > 0) await manager.getRepository(AutomationRepairAttempt).update({ jobId: job.id, attemptNumber: job.attemptCount }, { status: 'needs_human', phase: 'finished', finishedAt: now, diagnosis: stale.join(' ') });
+        await repository.update(job.id, { status: 'needs_human', phase: 'finished', statusMessage: stale.join(' '), leaseToken: null, leaseExpiresAt: null, publicationStatus: 'off', finishedAt: now });
+        return null;
+      }
 
       if (job.status === 'running' && (job.recoveryCount ?? 0) >= MAX_AUTOMATIC_RECOVERIES) {
         const diagnosis = 'Worker lease expired after two automatic recoveries. Automatic retries stopped; review the worker before explicitly retrying.';
@@ -252,6 +274,7 @@ export class AutomationRepairsService {
       await manager.getRepository(AutomationRepairAttempt).insert({
         jobId: job.id, attemptNumber: job.attemptCount, workerId: job.workerId, startedAt: now,
         status: 'running', phase: 'preparing', sourceCommit: job.sourceCommit,
+        decisionContext: job.decisionContext, revision: job.revision,
         runtimeMetadata: dto.runtimeMetadata ? redactUnknown(dto.runtimeMetadata) : null,
       });
       await manager.getRepository(AutomationRepairJobEvent).insert({
@@ -271,6 +294,7 @@ export class AutomationRepairsService {
         failures: job.failures,
         workflowFile: job.workflowFile,
         jobPlanYaml: job.jobPlanYaml,
+        protocolVersion: 2, decisionContext: job.decisionContext, revision: job.revision,
         triageRequired: true,
         leaseDurationMs: LEASE_MS,
       };
@@ -320,6 +344,8 @@ export class AutomationRepairsService {
     }
     if (dto.status === 'patch_ready' && dto.proposedClassification !== 'automation_defect') throw new BadRequestException('The repair report must still identify an automation defect to accept a patch');
     if (dto.status === 'patch_ready' && !job.sourceCommit) throw new BadRequestException('Report the checked-out commit before submitting a patch');
+    const concerns = repairPatchIntentConcerns(dto.patchDiff ?? '');
+    if (dto.status === 'patch_ready' && concerns.length) { dto = { ...dto, status: 'needs_human', diagnosis: concerns.join(' ') }; }
     const config = await this.settings.get(job.projectId);
     const now = new Date();
     job.status = dto.status;
@@ -348,7 +374,7 @@ export class AutomationRepairsService {
     job.leaseExpiresAt = null;
     job.heartbeatAt = now;
     job.finishedAt = now;
-    job.publicationStatus = dto.status === 'patch_ready' && config.autoPublishDraft && config.publisherTokenConfigured ? 'pending' : 'off';
+    job.publicationStatus = !job.publicationBlocked && dto.status === 'patch_ready' && config.evidenceProtocolReady === true && config.autoPublishDraft && config.publisherTokenConfigured ? 'pending' : 'off';
     await this.dataSource.transaction(async (manager) => {
       const updated = await manager.getRepository(AutomationRepairJob).update({ id: job.id, status: 'running', leaseToken: dto.leaseToken, leaseExpiresAt: MoreThan(now) }, {
         status: job.status, phase: job.phase, statusMessage: job.statusMessage, diagnosis: job.diagnosis, patchDiff: job.patchDiff,
@@ -372,8 +398,12 @@ export class AutomationRepairsService {
     const job = await this.requireLease(jobId, dto.leaseToken);
     if (job.triage) throw new ConflictException('Triage was already submitted for this attempt');
     let triage: AutomationRepairTriage;
-    try { triage = applyRepairTriageGate(redactUnknown(dto.triage)); }
-    catch { throw new BadRequestException('Invalid triage report'); }
+    try {
+      if (!job.decisionContext) throw new Error('Legacy job needs a new investigation');
+      const stale = await this.contexts.check(job.decisionContext.context, job.projectId, `${job.repositoryOwner}/${job.repositoryName}`);
+      triage = validateRepairAssessments(parseRepairTriage(redactUnknown(dto.triage)), job.failures.map(f => f.itemId), { ...job.decisionContext, limitations: [...job.decisionContext.limitations, ...stale] });
+    }
+    catch (error) { throw new BadRequestException(redactRepairText(`Invalid triage report: ${error instanceof Error ? error.message : 'Malformed assessment'}`, 1000)); }
     triage.sessionId = redact(dto.sessionId);
     const repair = permitsAutomationRepair(triage);
     const now = new Date();
@@ -426,7 +456,7 @@ export class AutomationRepairsService {
 
   private toPublicJob(job: AutomationRepairJob, includePatch: boolean) {
     const { leaseToken: _leaseToken, publicationLeaseToken: _publicationLeaseToken, ...publicJob } = job;
-    return includePatch ? publicJob : { ...publicJob, patchDiff: undefined };
+    return includePatch ? publicJob : { ...publicJob, patchDiff: undefined, failures: undefined, decisionContext: undefined, revision: undefined, triage: publicJob.triage ? { ...publicJob.triage, cases: undefined } : null };
   }
 }
 
@@ -436,7 +466,7 @@ function redact(value: string | null | undefined): string | null {
 }
 
 function redactUnknown(value: unknown, depth = 0): unknown {
-  if (typeof value === 'string') return redact(value);
+  if (typeof value === 'string') return value === '' ? '' : redact(value);
   if (Array.isArray(value)) return depth >= 8 ? '[TRUNCATED]' : value.slice(0, 200).map((entry) => redactUnknown(entry, depth + 1));
   if (value && typeof value === 'object') {
     if (depth >= 8) return '[TRUNCATED]';

@@ -40,6 +40,7 @@ export class AutomationRepairRuntimeMetadataDto {
 }
 
 export class ClaimAutomationRepairJobDto {
+  @IsOptional() @IsIn([2]) protocolVersion?: 2;
   @IsString()
   @MaxLength(255)
   workerId: string;
@@ -112,6 +113,8 @@ export class CompleteAutomationRepairJobDto {
 }
 
 export class AutomationRepairTriageDto {
+  @IsOptional() @IsIn([2]) protocolVersion?: 2;
+  @IsOptional() @IsArray() @ArrayMaxSize(20) cases?: import('@testsaurus/shared').RepairCaseAssessment[];
   @IsOptional() @IsIn(REPAIR_BASELINE_STATES) baselineState?: AutomationRepairTriage['baselineState'];
   @IsIn(REPAIR_TRIAGE_CAUSES) cause: AutomationRepairTriage['cause'];
   @IsIn(REPAIR_TRIAGE_REPEATABILITY) repeatability: AutomationRepairTriage['repeatability'];
