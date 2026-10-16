@@ -34,8 +34,8 @@ describePostgres('triage persistence and fencing (PostgreSQL)', () => {
       VALUES (-700, 1, 116, 155, 1, 'triage-fixture', 'qa', 'tests', $1, '[]', 'running', 'triaging', 1, 'lease', NOW() + INTERVAL '1 minute')`, ['a'.repeat(40)]);
     await runner.query(`INSERT INTO automation_repair_attempts ("jobId", "attemptNumber", status, phase, "startedAt") VALUES (-700, 1, 'running', 'triaging', NOW())`);
     service = new AutomationRepairsService({ transaction: (callback) => runner.manager.transaction(callback) } as never,
-      {} as never, { findOne: vi.fn().mockResolvedValue({ repairAgentEnabled: true }) } as never, {} as never, {} as never,
-      runner.manager.getRepository(AutomationRepairJob), runner.manager.getRepository(AutomationRepairJobEvent), { get: vi.fn().mockResolvedValue({ autoPublishDraft: false }) } as never,
+      {} as never, { findOne: vi.fn().mockResolvedValue({ repairAgentEnabled: true }) } as never, { findOne: vi.fn().mockResolvedValue({ executionIndex: 9 }) } as never, {} as never,
+      runner.manager.getRepository(AutomationRepairJob), runner.manager.getRepository(AutomationRepairJobEvent), { get: vi.fn().mockResolvedValue({ publishingConfigured: false }) } as never,
       { assertJob: vi.fn() } as never, runner.manager.getRepository(AutomationRepairAttempt));
   });
   afterEach(async () => {
@@ -59,7 +59,7 @@ describePostgres('triage persistence and fencing (PostgreSQL)', () => {
     await service.heartbeat(-700, { leaseToken: 'lease', phase: 'proposing_patch' });
     const diff = 'diff --git a/tests/step.py b/tests/step.py\n--- a/tests/step.py\n+++ b/tests/step.py\n@@ -1 +1 @@\n-old\n+new\n';
     const completed = await service.complete(-700, { leaseToken: 'lease', status: 'patch_ready', diagnosis: 'Automation patch prepared', patchDiff: diff, proposedClassification: 'automation_defect', sessionId: 'patch-session' });
-    expect(completed).toMatchObject({ status: 'patch_ready', publicationStatus: 'off', triage: { sessionId: 'triage-session' } });
+    expect(completed).toMatchObject({ status: 'patch_ready', publicationStatus: 'pending', triage: { sessionId: 'triage-session' } });
     expect(completed.attempts[0]).toMatchObject({ status: 'patch_ready', sessionId: 'patch-session', result: { triage: { sessionId: 'triage-session' }, validation: 'not_run' } });
   });
   it('rolls back the job decision if its attempt history cannot be saved', async () => {

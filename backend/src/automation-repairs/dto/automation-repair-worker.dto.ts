@@ -40,6 +40,7 @@ export class AutomationRepairRuntimeMetadataDto {
 }
 
 export class ClaimAutomationRepairJobDto {
+  @IsOptional() @IsInt() @Min(1) @Max(2) protocolVersion?: number;
   @IsString()
   @MaxLength(255)
   workerId: string;
@@ -79,6 +80,7 @@ export class HeartbeatAutomationRepairJobDto {
 }
 
 export class CompleteAutomationRepairJobDto {
+  @IsOptional() @IsString() @IsNotEmpty() @MaxLength(240) changeSummary?: string;
   @IsOptional() @IsObject() @ValidateNested() @Type(() => AutomationRepairUsageDto) usage?: AutomationRepairUsageDto;
   @IsString()
   @MaxLength(64)
@@ -111,7 +113,15 @@ export class CompleteAutomationRepairJobDto {
   proposedClassification?: 'automation_defect' | 'suspected_application_bug' | 'environment_or_data' | 'not_reproduced' | 'unknown';
 }
 
+export class AutomationRepairSourceReferenceDto {
+  @IsString() @MaxLength(250) path: string;
+  @IsInt() @Min(1) @Max(1000000) line: number;
+}
+
 export class AutomationRepairTriageDto {
+  @IsOptional() @IsString() @IsNotEmpty() @MaxLength(100) headline?: string;
+  @IsOptional() @IsString() @IsNotEmpty() @MaxLength(240) summary?: string;
+  @IsOptional() @IsArray() @ArrayMaxSize(10) @ValidateNested({ each: true }) @Type(() => AutomationRepairSourceReferenceDto) sourceReferences?: AutomationRepairSourceReferenceDto[];
   @IsOptional() @IsIn(REPAIR_BASELINE_STATES) baselineState?: AutomationRepairTriage['baselineState'];
   @IsIn(REPAIR_TRIAGE_CAUSES) cause: AutomationRepairTriage['cause'];
   @IsIn(REPAIR_TRIAGE_REPEATABILITY) repeatability: AutomationRepairTriage['repeatability'];

@@ -4,10 +4,6 @@ import { validRepairRepository } from './automation-repair-repository';
 
 @Injectable()
 export class AutomationRepairGithubClient {
-  async verifyToken(token: string): Promise<void> {
-    await this.send(token, '/user');
-  }
-
   async request<T>(token: string, repository: string, path: string, method = 'GET', body?: unknown, allowMissing = false): Promise<T | null> {
     if (!validRepairRepository(repository) || (path && !path.startsWith('/'))) throw new Error('Invalid GitHub repair repository or API path');
     return this.send<T>(token, `/repos/${repository}${path}`, method, body, allowMissing);

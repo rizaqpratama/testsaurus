@@ -1,3 +1,7 @@
+import { RetainHistoricalBuildCoverage1791910000000 } from './migrations/1791910000000-RetainHistoricalBuildCoverage';
+import { OneRepairInvestigationPerBuild1791900000000 } from './migrations/1791900000000-OneRepairInvestigationPerBuild';
+import { ReserveRepairCasesPerBuild1791890000000 } from './migrations/1791890000000-ReserveRepairCasesPerBuild';
+import { UsePlatformRepairPublishing1791880000000 } from './migrations/1791880000000-UsePlatformRepairPublishing';
 import { ScheduleAndRecoverAutomationRepairs1791870000000 } from './migrations/1791870000000-ScheduleAndRecoverAutomationRepairs';
 import { Dashboard, DashboardPreference } from '../dashboards/dashboard.entity';
 import { CreateDashboards1761400000000 } from './migrations/1761400000000-CreateDashboards';
@@ -238,6 +242,10 @@ export const DATABASE_MIGRATIONS = [
   DeduplicateRepairJobs1791850000000,
   TriageAutomationRepairs1791860000000,
   ScheduleAndRecoverAutomationRepairs1791870000000,
+  UsePlatformRepairPublishing1791880000000,
+  ReserveRepairCasesPerBuild1791890000000,
+  OneRepairInvestigationPerBuild1791900000000,
+  RetainHistoricalBuildCoverage1791910000000,
 ];
 
 export function createDatabaseOptions(

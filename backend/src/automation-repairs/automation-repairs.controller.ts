@@ -1,3 +1,4 @@
+import { RepairBuildBatchDto, RepairBuildCheckpointDto } from './dto/automation-repair-build.dto';
 import { AutomationRepairEvidenceService } from './automation-repair-evidence.service';
 import {
   Body,
@@ -49,8 +50,9 @@ export class AutomationRepairsController {
   get(
     @Param('runId', ParseIntPipe) runId: number,
     @Param('jobId', ParseIntPipe) jobId: number,
+    @Query('offset') offset?: string,
   ) {
-    return this.repairs.getForRun(runId, jobId);
+    return this.repairs.getForRun(runId, jobId, Math.max(0, Math.floor(Number(offset) || 0)));
   }
 
   @Post(':jobId/retry')
@@ -77,6 +79,16 @@ export class AutomationRepairsWorkerController {
   claim(@Body() dto: ClaimAutomationRepairJobDto) {
     return this.repairs.claim(dto);
   }
+
+  @Post('jobs/:jobId/batch')
+  async batch(@Param('jobId', ParseIntPipe) id: number, @Body() dto: RepairBuildBatchDto) {
+    const job = await this.repairs.batchForWorker(id, dto);
+    return { failures: job.failures, evidence: await this.evidence.collect(job) };
+  }
+  @Post('jobs/:jobId/checkpoint')
+  checkpoint(@Param('jobId', ParseIntPipe) id: number, @Body() dto: RepairBuildCheckpointDto) { return this.repairs.checkpointBuild(id, dto); }
+  @Post('jobs/:jobId/finish-build')
+  finishBuild(@Param('jobId', ParseIntPipe) id: number, @Body() dto: AutomationRepairEvidenceDto) { return this.repairs.finishBuild(id, dto.leaseToken); }
 
   @Post('jobs/:jobId/heartbeat')
   heartbeat(

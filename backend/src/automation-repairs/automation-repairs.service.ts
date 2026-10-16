@@ -1,3 +1,5 @@
+import { acceptBuildCheckpoint, buildUsage } from './automation-repair-build';
+import { RepairBuildBatchDto, RepairBuildCheckpointDto } from './dto/automation-repair-build.dto';
 import {
   BadRequestException,
   ConflictException,
@@ -6,7 +8,7 @@ import {
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { createHash, randomUUID } from 'node:crypto';
-import { DataSource, In, IsNull, MoreThan, Raw, Repository } from 'typeorm';
+import { DataSource, In, IsNull, Not, MoreThan, Raw, Repository, type EntityManager } from 'typeorm';
 import { TestRun } from '../test-runs/test-run.entity';
 import { TestRunExecution } from '../test-runs/test-run-execution.entity';
 import { TestRunItem } from '../test-runs/test-run-item.entity';
@@ -19,7 +21,7 @@ import {
 import { AutomationRepairJobEvent } from './automation-repair-job-event.entity';
 import { CreateAutomationRepairJobDto } from './dto/create-automation-repair-job.dto';
 import { ClaimAutomationRepairJobDto, CompleteAutomationRepairJobDto, HeartbeatAutomationRepairJobDto, SubmitAutomationRepairTriageDto } from './dto/automation-repair-worker.dto';
-import { applyRepairTriageGate, permitsAutomationRepair, redactRepairText, type AutomationRepairTriage } from '@testsaurus/shared';
+import { applyRepairTriageGate, permitsAutomationRepair, redactRepairText, type AutomationRepairTriage, type AutomationRepairCaseReservation, newRepairBuild, repairBuildProgress, buildDiagnosisComplete, buildWorkComplete, buildAllowsPublication, repairEligibleIds, normalizeCaseFindings, type RepairBuildState } from '@testsaurus/shared';
 import { GithubService } from '../github/github.service';
 import { AutomationRepairAttempt } from './automation-repair-attempt.entity';
 import { AutomationRepairWorkerPolicy } from './automation-repair-worker-policy';
@@ -47,25 +49,40 @@ export class AutomationRepairsService {
 
   async listForRun(runId: number, executionId?: number) {
     const jobs = await this.jobs.find({
-      where: { testRunId: runId, ...(executionId ? { executionId } : {}) },
+      where: { testRunId: runId, archivedToJobId: IsNull(), ...(executionId ? { executionId } : {}) },
       order: { createdAt: 'DESC' },
       take: 50,
     });
-    return jobs.map((job) => this.toPublicJob(job, false));
+    return jobs.map((job) => this.toPublicJob(job));
   }
 
   async createForExecution(
     runId: number,
     userId: number,
     dto: CreateAutomationRepairJobDto,
+    trigger: 'manual' | 'ingest' = 'manual',
+    ingestManager?: EntityManager,
   ) {
-    const run = await this.runs.findOne({ where: { id: runId }, relations: ['project', 'automationConfig', 'automationConfig.workflow', 'testSuiteWorkflow'] });
+    const runs = ingestManager?.getRepository(TestRun) ?? this.runs;
+    const executions = ingestManager?.getRepository(TestRunExecution) ?? this.executions;
+    const items = ingestManager?.getRepository(TestRunItem) ?? this.items;
+    const jobRepo = ingestManager?.getRepository(AutomationRepairJob) ?? this.jobs;
+    const run = await runs.findOne({ where: { id: runId }, relations: ['project', 'automationConfig', 'automationConfig.workflow', 'testSuiteWorkflow'] });
     if (!run) throw new NotFoundException('Test run not found');
     if (run.executionMode !== 'automated') throw new BadRequestException('Repair jobs require an automated test run');
+    const existing = await jobRepo.findOne({ where: { testRunId: runId, executionId: dto.executionId, archivedToJobId: IsNull() } });
+    if (existing) return this.getForRun(runId, existing.id, 0, ingestManager);
     if (!run.repairAgentEnabled) throw new BadRequestException('Repair agent is off for this test run. Enable it in the test run settings.');
-
-    const execution = await this.executions.findOne({ where: { id: dto.executionId, testRunId: runId } });
+    if (dto.itemIds !== undefined) throw new BadRequestException('Investigate the complete build; case selection is no longer supported');
+    const execution = await executions.findOne({ where: { id: dto.executionId, testRunId: runId } });
     if (!execution) throw new NotFoundException('Execution not found in this test run');
+    if (!['failed', 'completed'].includes(execution.status) || !execution.finishedAt || !execution.repairReportsReadyAt) throw new BadRequestException('Wait for the build and its final results/evidence upload to complete');
+    const failures = await items.find({ where: { testRunId: runId, testRunExecutionId: execution.id, executionStatus: In(['failed', 'error']) }, relations: ['artifacts'], order: { id: 'ASC' } });
+    const children = await items.find({ where: { testRunId: runId, testRunExecutionId: execution.id, parentOutlineId: Not(IsNull()) }, select: ['parentOutlineId'] });
+    const parents = new Set(children.map((entry) => entry.parentOutlineId).filter(Boolean));
+    const selected = failures.filter((entry) => !parents.has(entry.id));
+    selected.sort((left, right) => left.id - right.id);
+    if (!selected.length) throw new BadRequestException('This build has no failed cases to investigate');
     const config = await this.settings.get(run.projectId);
     const sourceMode = dto.sourceMode ?? config.sourceMode;
     const workflow = run.automationConfig?.workflow ?? run.testSuiteWorkflow;
@@ -96,104 +113,102 @@ export class AutomationRepairsService {
       throw new BadRequestException('The execution has no exact commit SHA or linked GitHub Actions run to resolve one from');
     }
 
-    const itemIds = [...new Set(dto.itemIds)].sort((a, b) => a - b);
-    if (!itemIds.length || itemIds.length > 20) throw new BadRequestException('Select between 1 and 20 failing cases per job');
-    const selected = await this.items.find({
-      where: { id: In(itemIds), testRunId: runId, testRunExecutionId: execution.id },
-      relations: ['artifacts'],
-    });
-    selected.sort((left, right) => left.id - right.id);
-    if (selected.length !== itemIds.length) {
-      throw new BadRequestException('One or more selected cases do not belong to this execution');
-    }
-    if (selected.some((item) => item.executionStatus !== 'failed' && item.executionStatus !== 'error')) {
-      throw new BadRequestException('Only failed or errored cases can be sent to repair');
-    }
+    const queue = async (manager: EntityManager) => {
+      const locked = await manager.query('SELECT id FROM test_run_executions WHERE id = $1 AND "testRunId" = $2 FOR UPDATE', [execution.id, runId]);
+      if (!locked.length) throw new NotFoundException('Execution not found in this test run');
+      const jobRepository = manager.getRepository(AutomationRepairJob);
+      const existing = await jobRepository.findOne({ where: { executionId: execution.id, testRunId: runId, archivedToJobId: IsNull() } });
+      if (existing) return existing.id;
+      const eventRepository = manager.getRepository(AutomationRepairJobEvent);
+      const failures: AutomationRepairFailureSnapshot[] = selected.map((item) => ({
+        itemId: item.id,
+        testCaseId: item.testCaseId,
+        refId: redact(item.tcRefId) ?? `CASE-${item.testCaseId}`,
+        title: redact(item.snapshotTitle) ?? 'Failed scenario',
+        outlineIndex: item.outlineIdx,
+        steps: redactUnknown(item.snapshotStepsList ?? item.snapshotSteps),
+        background: redact(item.snapshotBackground),
+        tags: redactUnknown(item.snapshotTags),
+        errorLog: redact(item.errorLog),
+        errorStack: redact(item.errorStack),
+        stepStatuses: redactUnknown(item.stepStatuses),
+        attachments: redactUnknown((item.artifacts ?? []).map((artifact) => ({
+          id: artifact.id,
+          name: artifact.originalName,
+          mimeType: artifact.mimeType,
+          size: artifact.size,
+          stepIndex: artifact.stepIndex,
+          stepKey: artifact.stepKey,
+        }))),
+      }));
 
-    const failures: AutomationRepairFailureSnapshot[] = selected.map((item) => ({
-      itemId: item.id,
-      refId: redact(item.tcRefId) ?? `CASE-${item.testCaseId}`,
-      title: redact(item.snapshotTitle) ?? 'Failed scenario',
-      outlineIndex: item.outlineIdx,
-      steps: redactUnknown(item.snapshotStepsList ?? item.snapshotSteps),
-      background: redact(item.snapshotBackground),
-      tags: redactUnknown(item.snapshotTags),
-      errorLog: redact(item.errorLog),
-      errorStack: redact(item.errorStack),
-      stepStatuses: redactUnknown(item.stepStatuses),
-      attachments: redactUnknown((item.artifacts ?? []).map((artifact) => ({
-        id: artifact.id,
-        name: artifact.originalName,
-        mimeType: artifact.mimeType,
-        size: artifact.size,
-        stepIndex: artifact.stepIndex,
-        stepKey: artifact.stepKey,
-      }))),
-    }));
+      const dedupeKey = createHash('sha256')
+        .update(`${run.projectId}:${runId}:${execution.id}:${selected.map((item) => item.id).join(',')}:${repositoryOwner}/${repositoryName}:${sourceMode}:${sourceBranch}:${sourceCommit ?? 'latest'}`)
+        .digest('hex');
+      const insert = await jobRepository.createQueryBuilder()
+        .insert()
+        .values({
+          protocolVersion: 2, trigger, buildState: newRepairBuild(selected.map((item) => item.id)),
+          projectId: run.projectId,
+          testRunId: runId,
+          executionId: execution.id,
+          createdByUserId: userId,
+          dedupeKey,
+          repositoryOwner,
+          repositoryName,
+          sourceCommit,
+          sourceMode: sourceMode,
+          executionCommit: executionCommit ?? (sourceMode === 'execution_commit' ? sourceCommit : null),
+          sourceBranch,
+          workflowFile: execution.githubWorkflowFile ?? workflow?.workflowFile,
+          jobPlanYaml: redactRepairText(execution.jobPlanYaml ?? '', 30_000) || null,
+          failures,
+          status: 'queued',
+          phase: 'queued',
+          triage: null,
+          statusMessage: 'Waiting for the repair worker',
+        })
+        .execute();
 
-    const dedupeKey = createHash('sha256')
-      .update(`${run.projectId}:${runId}:${execution.id}:${itemIds.join(',')}:${repositoryOwner}/${repositoryName}:${sourceMode}:${sourceBranch}:${sourceCommit ?? 'latest'}`)
-      .digest('hex');
-    const insert = await this.jobs.createQueryBuilder()
-      .insert()
-      .values({
-        projectId: run.projectId,
-        testRunId: runId,
-        executionId: execution.id,
-        createdByUserId: userId,
-        dedupeKey,
-        repositoryOwner,
-        repositoryName,
-        sourceCommit,
-        sourceMode: sourceMode,
-        executionCommit: executionCommit ?? (sourceMode === 'execution_commit' ? sourceCommit : null),
-        sourceBranch,
-        workflowFile: execution.githubWorkflowFile ?? workflow?.workflowFile,
-        jobPlanYaml: redactRepairText(execution.jobPlanYaml ?? '', 30_000) || null,
-        failures,
-        status: 'queued',
-        phase: 'queued',
-        triage: null,
-        statusMessage: 'Waiting for the repair worker',
-      })
-      .orIgnore()
-      .execute();
-
-    const insertedId = insert.identifiers[0]?.id as number | undefined;
-    const job = insertedId
-      ? await this.jobs.findOneByOrFail({ id: insertedId })
-      : await this.jobs.findOne({
-        where: { dedupeKey },
-        order: { createdAt: 'DESC' },
-      });
-    if (!job) throw new ConflictException('A matching repair job could not be found after queueing');
-    if (insertedId) {
-      await this.events.insert({ jobId: job.id, phase: 'queued', message: 'Repair job queued from a failed test execution' });
-    }
-    return this.getForRun(runId, job.id, true);
+      const insertedId = insert.identifiers[0]?.id as number | undefined;
+      if (!insertedId) throw new ConflictException('The investigation could not be queued');
+      const job = await jobRepository.findOneByOrFail({ id: insertedId });
+      await eventRepository.insert({ jobId: job.id, phase: 'queued', message: 'Complete build investigation queued' });
+      return job.id;
+    };
+    const id = ingestManager ? await queue(ingestManager) : await this.dataSource.transaction(queue);
+    return this.getForRun(runId, id, 0, ingestManager);
   }
 
-  async getForRun(runId: number, jobId: number, includePatch = true) {
-    const job = await this.jobs.findOne({ where: { id: jobId, testRunId: runId } });
+  async getForRun(runId: number, jobId: number, offset = 0, manager?: EntityManager) {
+    const jobRepo = manager?.getRepository(AutomationRepairJob) ?? this.jobs;
+    const job = await jobRepo.findOne({ where: { id: jobId, testRunId: runId } });
     if (!job) throw new NotFoundException('Repair job not found');
-    const events = await this.events.find({ where: { jobId }, order: { createdAt: 'ASC' } });
-    const attempts = await this.attempts.find({ where: { jobId }, order: { attemptNumber: 'ASC' } });
-    return { ...this.toPublicJob(job, includePatch), events, attempts };
+    if (job.archivedToJobId) return this.getForRun(runId, job.archivedToJobId, offset, manager);
+    const historicalJobs = job.protocolVersion === 1 ? await jobRepo.find({ where: { testRunId: runId, archivedToJobId: job.id }, select: ['id','status','diagnosis'], order: { id: 'ASC' } }) : [];
+    const events = await (manager?.getRepository(AutomationRepairJobEvent) ?? this.events).find({ where: { jobId }, order: { createdAt: 'ASC' } });
+    const attempts = await (manager?.getRepository(AutomationRepairAttempt) ?? this.attempts).find({ where: { jobId }, order: { attemptNumber: 'ASC' } });
+    const execution = await (manager?.getRepository(TestRunExecution) ?? this.executions).findOne({ where: { id: job.executionId, testRunId: runId } });
+    const savedCases = (job.failures ?? []).slice(offset, offset + 50);
+    const records = savedCases.length ? await (manager?.getRepository(TestRunItem) ?? this.items).find({ where: { id: In(savedCases.map((item) => item.itemId)), testRunId: runId, testRunExecutionId: job.executionId }, relations: ['artifacts'] }) : [];
+    const executionIndex = execution?.executionIndex ?? null;
+    const cases = this.publicCases({ ...job, failures: savedCases }).map((entry) => {
+      const item = records.find((record) => record.id === entry.itemId);
+      const testCaseId = item?.testCaseId ?? savedCases.find((saved) => saved.itemId === entry.itemId)?.testCaseId;
+      const query = new URLSearchParams({ build: String(executionIndex), repairJob: String(job.id), item: String(entry.itemId) });
+      return { ...entry, resultsPath: executionIndex && testCaseId ? `/projects/${job.projectId}/test-runs/${runId}/test-cases/${testCaseId}?${query}` : null,
+        artifacts: entry.artifacts.map((artifact) => {
+          const current = item?.artifacts?.find((record) => record.id === artifact.id);
+          return { ...artifact, path: current ? `/api/artifacts/${current.storedName.split('/').map(encodeURIComponent).join('/')}` : null };
+        }) };
+    });
+    return { ...this.toPublicJob(job), executionIndex, cases, historicalJobs, caseOffset: offset, hasMoreCases: offset + cases.length < (job.failures?.length ?? 0), events, attempts: attempts.map(({ patchDiff: _patchDiff, ...attempt }) => attempt) };
   }
 
   async retryForRun(runId: number, jobId: number) {
     const job = await this.jobs.findOneBy({ id: jobId, testRunId: runId });
     if (!job) throw new NotFoundException('Repair job not found');
-    const run = await this.runs.findOne({ where: { id: runId } });
-    if (!run?.repairAgentEnabled) throw new BadRequestException('Enable repair agent for this run before retrying');
-    const updated = await this.jobs.update({ id: jobId, testRunId: runId, status: In(['failed', 'needs_human', 'cancelled']) }, {
-      status: 'queued', phase: 'queued', recoveryCount: 0, statusMessage: 'Waiting for the repair worker to start a new attempt',
-      workerId: null, leaseToken: null, leaseExpiresAt: null, finishedAt: null, diagnosis: null, patchDiff: null,
-      result: null, triage: null, errorMessage: null, publicationStatus: 'off', publicationError: null,
-    });
-    if (!updated.affected) throw new ConflictException('Only unsuccessful or cancelled investigations can be retried');
-    await this.events.insert({ jobId, phase: 'queued', message: 'Explicit investigation retry queued; previous attempt history retained' });
-    return this.getForRun(runId, jobId);
+    throw new ConflictException('Each failed case can be investigated once per build. Use the saved report or local-agent prompt, or investigate a new build.');
   }
 
   async claim(dto: ClaimAutomationRepairJobDto) {
@@ -216,6 +231,7 @@ export class AutomationRepairsService {
           '(job.status = :queued OR (job.status = :running AND (job.leaseExpiresAt < :now OR job.leaseExpiresAt IS NULL)))',
           { queued: 'queued', running: 'running', now },
         )
+        .andWhere('job."archivedToJobId" IS NULL AND job."protocolVersion" <= :protocol', { protocol: dto.protocolVersion ?? 1 })
         .andWhere('job.projectId IN (:...projectIds)', { projectIds: assignment.projectIds })
         .andWhere(effectiveRepositories ? `LOWER(job."repositoryOwner" || '/' || job."repositoryName") IN (:...repositories)` : '1=1', { repositories: effectiveRepositories?.map((repo) => repo.toLowerCase()) })
         .andWhere('EXISTS (SELECT 1 FROM test_runs r WHERE r.id = job."testRunId" AND r."repairAgentEnabled" = true)')
@@ -224,7 +240,7 @@ export class AutomationRepairsService {
       if (!job) return null;
 
       if (job.status === 'running' && (job.recoveryCount ?? 0) >= MAX_AUTOMATIC_RECOVERIES) {
-        const diagnosis = 'Worker lease expired after two automatic recoveries. Automatic retries stopped; review the worker before explicitly retrying.';
+        const diagnosis = 'Worker lease expired after two automatic recoveries. Automatic recovery stopped; review the worker and use the saved report or local-agent prompt.';
         await manager.getRepository(AutomationRepairAttempt).update({ jobId: job.id, attemptNumber: job.attemptCount }, { status: 'failed', phase: 'finished', finishedAt: now, diagnosis });
         Object.assign(job, { status: 'failed', phase: 'finished', statusMessage: diagnosis, diagnosis, errorMessage: diagnosis,
           leaseToken: null, leaseExpiresAt: null, finishedAt: now, publicationStatus: 'off' });
@@ -238,8 +254,8 @@ export class AutomationRepairsService {
           status: 'failed', phase: 'finished', finishedAt: now, diagnosis: 'Worker lease expired before this attempt completed',
         });
       }
-      job.triage = null;
-      job.result = null;
+      if (job.protocolVersion !== 2) { job.triage = null; job.result = null; }
+      if (job.protocolVersion === 2 && job.buildState && !job.buildState.startedAt) job.buildState.startedAt = now.toISOString();
       job.status = 'running';
       job.phase = 'preparing';
       job.statusMessage = 'Worker claimed the job and is preparing an isolated checkout';
@@ -268,7 +284,10 @@ export class AutomationRepairsService {
         sourceMode: job.sourceMode,
         executionCommit: job.executionCommit,
         sourceBranch: job.sourceBranch,
-        failures: job.failures,
+        protocolVersion: job.protocolVersion,
+        buildState: job.buildState,
+        checkpointPatch: job.protocolVersion === 2 ? job.patchDiff : undefined,
+        failures: job.protocolVersion === 2 ? [] : job.failures,
         workflowFile: job.workflowFile,
         jobPlanYaml: job.jobPlanYaml,
         triageRequired: true,
@@ -277,11 +296,53 @@ export class AutomationRepairsService {
     });
   }
 
+  async batchForWorker(jobId: number, dto: RepairBuildBatchDto) {
+    const job = await this.requireLease(jobId, dto.leaseToken);
+    const batch = job.buildState?.batches[dto.batchIndex];
+    if (job.protocolVersion !== 2 || !batch) throw new BadRequestException('Unknown build batch');
+    return { ...job, failures: job.failures.filter((entry) => batch.itemIds.includes(entry.itemId)) };
+  }
+
+  async checkpointBuild(jobId: number, dto: RepairBuildCheckpointDto) {
+    const current = await this.requireLease(jobId, dto.leaseToken);
+    if (!current.sourceCommit) throw new BadRequestException('Pin the checked-out revision before submitting build findings');
+    return this.dataSource.transaction(async (manager) => {
+      const repo = manager.getRepository(AutomationRepairJob);
+      const job = await repo.createQueryBuilder('job').setLock('pessimistic_write').where('job.id = :id', { id: jobId }).getOne();
+      if (!job || job.status !== 'running' || job.leaseToken !== dto.leaseToken || !job.leaseExpiresAt || job.leaseExpiresAt <= new Date() || job.archivedToJobId) throw new ConflictException('Build checkpoint lost its worker lease');
+      const accepted = acceptBuildCheckpoint(job, dto);
+      const result = { ...job.result, report: 'Build investigation in progress', changedPaths: extractChangedPaths(accepted.patchDiff ?? ''), validation: 'not_run' as const, usage: buildUsage(accepted.state) };
+      const updated = await repo.update({ id: job.id, status: 'running', leaseToken: dto.leaseToken, leaseExpiresAt: MoreThan(new Date()) }, { buildState: accepted.state, patchDiff: accepted.patchDiff, result });
+      if (!updated.affected) throw new ConflictException('Build checkpoint lost its worker lease before persistence');
+      await manager.getRepository(AutomationRepairAttempt).update({ jobId, attemptNumber: current.attemptCount }, { result: { ...result, usage: buildUsage(accepted.state, current.attemptCount) }, patchDiff: accepted.patchDiff });
+      return { buildState: accepted.state };
+    });
+  }
+
+  async finishBuild(jobId: number, leaseToken: string) {
+    const job = await this.requireLease(jobId, leaseToken);
+    if (job.protocolVersion !== 2 || !job.buildState || !buildWorkComplete(job.buildState)) throw new ConflictException('Every failure needs a recorded outcome before the build can finish');
+    const progress = repairBuildProgress(job.buildState);
+    const publishedCandidate = buildAllowsPublication(job.buildState) && Boolean(job.patchDiff);
+    if (publishedCandidate && !job.sourceCommit) throw new BadRequestException('Pin the build source revision before publication');
+    const diagnosis = `${progress.reviewed} of ${progress.total} failures reviewed; ${progress.prepared} automation changes prepared; ${progress.needsAction} need other action. Validation has not been run.`;
+    const status = publishedCandidate ? 'patch_ready' as const : 'triaged' as const;
+    const now = new Date();
+    const result = { report: diagnosis, validation: 'not_run' as const, changedPaths: extractChangedPaths(job.patchDiff ?? ''), usage: buildUsage(job.buildState), changeSummary: progress.prepared ? `${progress.prepared} automation cases addressed in one cumulative patch.` : undefined };
+    await this.dataSource.transaction(async (manager) => {
+      const updated = await manager.getRepository(AutomationRepairJob).update({ id: jobId, status: 'running', leaseToken, leaseExpiresAt: MoreThan(now) }, { status, phase: 'finished', diagnosis, statusMessage: diagnosis, result, finishedAt: now, publicationStatus: publishedCandidate ? 'pending' : 'off', leaseToken: null, leaseExpiresAt: null });
+      if (!updated.affected) throw new ConflictException('Build completion lost its worker lease');
+      await manager.getRepository(AutomationRepairAttempt).update({ jobId, attemptNumber: job.attemptCount }, { status, phase: 'finished', diagnosis, result: { ...result, usage: buildUsage(job.buildState!, job.attemptCount) }, finishedAt: now, patchDiff: job.patchDiff });
+      await manager.getRepository(AutomationRepairJobEvent).insert({ jobId, phase: 'finished', message: diagnosis });
+    });
+    return { ok: true };
+  }
+
   async heartbeat(jobId: number, dto: HeartbeatAutomationRepairJobDto) {
     const job = await this.requireLease(jobId, dto.leaseToken);
     if (job.workerId) await this.settings.recordWorker(job.workerId);
     const now = new Date();
-    if (['investigating', 'proposing_patch'].includes(dto.phase) && !permitsAutomationRepair(job.triage)) {
+    if (['investigating', 'proposing_patch'].includes(dto.phase) && !(job.protocolVersion === 2 ? job.buildState && buildDiagnosisComplete(job.buildState) && job.buildState.batches.some((batch) => repairEligibleIds(batch).length) : permitsAutomationRepair(job.triage))) {
       throw new ConflictException('Read-only triage must authorize automation repair before code investigation or edits');
     }
     if (dto.resolvedCommit) {
@@ -312,7 +373,8 @@ export class AutomationRepairsService {
 
   async complete(jobId: number, dto: CompleteAutomationRepairJobDto) {
     const job = await this.requireLease(jobId, dto.leaseToken);
-    if (!permitsAutomationRepair(job.triage) && (dto.status !== 'failed' || dto.patchDiff)) {
+    if (job.protocolVersion === 2 && (dto.status !== 'failed' || dto.patchDiff)) throw new ConflictException('Build workers must use accepted checkpoints and build completion');
+    if (job.protocolVersion !== 2 && !permitsAutomationRepair(job.triage) && (dto.status !== 'failed' || dto.patchDiff)) {
       throw new ConflictException('Triage has not authorized automation repair or a patch');
     }
     if (dto.status === 'patch_ready' && !dto.patchDiff?.trim()) {
@@ -320,17 +382,16 @@ export class AutomationRepairsService {
     }
     if (dto.status === 'patch_ready' && dto.proposedClassification !== 'automation_defect') throw new BadRequestException('The repair report must still identify an automation defect to accept a patch');
     if (dto.status === 'patch_ready' && !job.sourceCommit) throw new BadRequestException('Report the checked-out commit before submitting a patch');
-    const config = await this.settings.get(job.projectId);
     const now = new Date();
     job.status = dto.status;
     job.phase = 'finished';
     job.statusMessage = dto.status === 'patch_ready'
-      ? 'Codex prepared an unvalidated patch for review'
+      ? 'Automation fix prepared; draft PR publication queued'
       : dto.status === 'needs_human'
         ? 'Codex could not prepare a patch that is ready for review'
         : 'The repair worker could not complete this job';
     job.diagnosis = redact(dto.diagnosis) ?? '';
-    job.patchDiff = dto.patchDiff ?? null;
+    job.patchDiff = job.protocolVersion === 2 ? job.patchDiff : dto.patchDiff ?? null;
     const usage = { ...job.result?.usage, ...dto.usage };
     for (const phase of Object.values(usage)) {
       if (phase && phase.cachedInputTokens > phase.inputTokens) throw new BadRequestException('Cached tokens cannot exceed input tokens');
@@ -339,7 +400,8 @@ export class AutomationRepairsService {
       ...(Object.keys(usage).length ? { usage } : {}),
       report: redact(dto.report ?? dto.diagnosis) ?? '',
       validation: 'not_run',
-      changedPaths: extractChangedPaths(dto.patchDiff ?? ''),
+      ...(dto.status === 'patch_ready' && dto.changeSummary?.trim() ? { changeSummary: redactRepairText(dto.changeSummary.trim(), 240) } : {}),
+      changedPaths: extractChangedPaths(job.patchDiff ?? ''),
       proposedClassification: dto.proposedClassification ?? 'unknown',
       ...(job.triage ? { triage: job.triage } : {}),
     };
@@ -348,20 +410,21 @@ export class AutomationRepairsService {
     job.leaseExpiresAt = null;
     job.heartbeatAt = now;
     job.finishedAt = now;
-    job.publicationStatus = dto.status === 'patch_ready' && config.autoPublishDraft && config.publisherTokenConfigured ? 'pending' : 'off';
+    job.publicationStatus = dto.status === 'patch_ready' ? 'pending' : 'off';
+    job.publicationError = null;
     await this.dataSource.transaction(async (manager) => {
       const updated = await manager.getRepository(AutomationRepairJob).update({ id: job.id, status: 'running', leaseToken: dto.leaseToken, leaseExpiresAt: MoreThan(now) }, {
         status: job.status, phase: job.phase, statusMessage: job.statusMessage, diagnosis: job.diagnosis, patchDiff: job.patchDiff,
         result: job.result, errorMessage: job.errorMessage, leaseToken: null, leaseExpiresAt: null, heartbeatAt: now,
-        finishedAt: now, publicationStatus: job.publicationStatus,
+        finishedAt: now, publicationStatus: job.publicationStatus, publicationError: null,
       });
       if (!updated.affected) throw new ConflictException('Repair worker lease was lost before completion');
       await manager.getRepository(AutomationRepairAttempt).update({ jobId, attemptNumber: job.attemptCount }, { status: job.status, phase: 'finished', finishedAt: now,
-        sourceCommit: job.sourceCommit, sessionId: redact(dto.sessionId), diagnosis: job.diagnosis, patchDiff: job.patchDiff, result: job.result,
+        sourceCommit: job.sourceCommit, sessionId: redact(dto.sessionId), diagnosis: job.diagnosis, patchDiff: job.patchDiff, result: job.protocolVersion === 2 && job.buildState ? { ...job.result!, usage: buildUsage(job.buildState, job.attemptCount) } : job.result,
       });
       await manager.getRepository(AutomationRepairJobEvent).insert({ jobId, phase: 'finished', message: job.statusMessage });
     });
-    return this.getForRun(job.testRunId, job.id, true);
+    return this.getForRun(job.testRunId, job.id);
   }
 
   async jobForWorkerEvidence(jobId: number, leaseToken: string) {
@@ -370,6 +433,7 @@ export class AutomationRepairsService {
 
   async submitTriage(jobId: number, dto: SubmitAutomationRepairTriageDto) {
     const job = await this.requireLease(jobId, dto.leaseToken);
+    if (job.protocolVersion === 2) throw new ConflictException('Use per-case build triage checkpoints');
     if (job.triage) throw new ConflictException('Triage was already submitted for this attempt');
     let triage: AutomationRepairTriage;
     try { triage = applyRepairTriageGate(redactUnknown(dto.triage)); }
@@ -403,6 +467,7 @@ export class AutomationRepairsService {
   private async requireLease(jobId: number, token: string) {
     const job = await this.jobs.findOneBy({ id: jobId });
     if (!job) throw new NotFoundException('Repair job not found');
+    if (job.archivedToJobId) throw new ConflictException('Historical duplicate investigation is archived');
     this.workerPolicy.assertJob(job);
     if (job.status !== 'running' || !job.leaseToken || job.leaseToken !== token) {
       throw new ConflictException('Repair worker lease is missing, expired, or no longer owns this job');
@@ -424,9 +489,22 @@ export class AutomationRepairsService {
     return job;
   }
 
-  private toPublicJob(job: AutomationRepairJob, includePatch: boolean) {
-    const { leaseToken: _leaseToken, publicationLeaseToken: _publicationLeaseToken, ...publicJob } = job;
-    return includePatch ? publicJob : { ...publicJob, patchDiff: undefined };
+  private publicCases(job: AutomationRepairJob) {
+    return (job.failures ?? []).map((failure) => ({
+      itemId: failure.itemId, refId: redactRepairText(failure.refId, 100), title: redactRepairText(failure.title, 200),
+      outlineIndex: failure.outlineIndex, background: failure.background ? redactRepairText(failure.background, 2000) : null,
+      steps: redactUnknown(failure.steps), errorLog: failure.errorLog ? redactRepairText(failure.errorLog.replace(/&#(?:10|x0*a);/gi, '\n'), 2000) : null,
+      finding: job.buildState?.batches.flatMap((batch) => batch.findings).find((entry) => entry.itemId === failure.itemId)?.triage,
+      preparation: job.buildState?.batches.flatMap((batch) => batch.outcomes).find((entry) => entry.itemId === failure.itemId),
+      historicalFinding: job.protocolVersion !== 2,
+      historicalInvestigationId: job.protocolVersion !== 2 ? failure.legacyJobId ?? job.id : undefined,
+      artifacts: (Array.isArray(failure.attachments) ? failure.attachments : []).slice(0, 20).filter((artifact): artifact is { id: number; name: string; mimeType: string } => Boolean(artifact && Number.isInteger(artifact.id) && typeof artifact.name === 'string' && typeof artifact.mimeType === 'string')).map((artifact) => ({ id: artifact.id, name: redactRepairText(artifact.name, 200), mimeType: artifact.mimeType, path: null as string | null })),
+    }));
+  }
+
+  private toPublicJob(job: AutomationRepairJob) {
+    const { leaseToken: _leaseToken, publicationLeaseToken: _publicationLeaseToken, patchDiff: _patchDiff, buildState: _buildState, failures: _failures, ...publicJob } = job;
+    return { ...publicJob, caseCount: job.failures?.length ?? 0, ...(job.buildState ? { progress: repairBuildProgress(job.buildState) } : {}), cases: this.publicCases({ ...job, failures: (job.failures ?? []).slice(0, 50) }) };
   }
 }
 

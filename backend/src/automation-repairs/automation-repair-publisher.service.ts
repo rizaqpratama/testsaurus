@@ -1,4 +1,4 @@
-import { BadRequestException, Injectable } from '@nestjs/common';
+import { BadRequestException, Injectable, Logger } from '@nestjs/common';
 import { Interval } from '@nestjs/schedule';
 import { InjectRepository } from '@nestjs/typeorm';
 import { DataSource, MoreThan, Repository } from 'typeorm';
@@ -10,8 +10,9 @@ import { AutomationRepairJobEvent } from './automation-repair-job-event.entity';
 import { AutomationRepairSettingsService, validRepairBranch } from './automation-repair-settings.service';
 import { AutomationRepairGithubClient } from './automation-repair-github.client';
 import { validRepairRepository } from './automation-repair-repository';
-import { permitsAutomationRepair, redactRepairText } from '@testsaurus/shared';
+import { permitsAutomationRepair, redactRepairText, buildAllowsPublication } from '@testsaurus/shared';
 import { ConfigService } from '@nestjs/config';
+import { AutomationRepairPublishingCredentials } from './automation-repair-publishing-credentials.service';
 
 export function parseRepairPatch(patch: string) {
   if (!patch || Buffer.byteLength(patch) > 280_000) throw new Error('The patch is empty or exceeds the publication limit');
@@ -47,6 +48,7 @@ export function parseRepairPatch(patch: string) {
 @Injectable()
 export class AutomationRepairPublisherService {
   private busy = false;
+  private readonly logger = new Logger(AutomationRepairPublisherService.name);
   constructor(
     private readonly dataSource: DataSource,
     @InjectRepository(AutomationRepairJob) private readonly jobs: Repository<AutomationRepairJob>,
@@ -55,16 +57,17 @@ export class AutomationRepairPublisherService {
     private readonly github: AutomationRepairGithubClient,
     private readonly config: ConfigService,
     @InjectRepository(TestRun) private readonly runs: Repository<TestRun>,
+    private readonly publishingCredentials: AutomationRepairPublishingCredentials,
   ) {}
 
   async queueForRun(runId: number, jobId: number): Promise<void> {
     const job = await this.jobs.findOneBy({ id: jobId, testRunId: runId });
-    if (!job || job.status !== 'patch_ready' || !job.patchDiff || !job.sourceCommit) throw new BadRequestException('Only completed patch-ready jobs can be published');
-    if (!permitsAutomationRepair(job.triage)) throw new BadRequestException('Read-only triage must authorize automation repair before PR publication');
+    if (!job || job.archivedToJobId || job.status !== 'patch_ready' || !job.patchDiff || !job.sourceCommit) throw new BadRequestException('Only completed patch-ready jobs can be published');
+    if (!(job.protocolVersion === 2 ? job.buildState && buildAllowsPublication(job.buildState) : permitsAutomationRepair(job.triage))) throw new BadRequestException('Read-only triage must authorize automation repair before PR publication');
     const run = await this.runs.findOneBy({ id: job.testRunId });
     if (!run?.repairAgentEnabled) throw new BadRequestException('Repair agent is off for this test run');
     const settings = await this.settings.get(job.projectId);
-    if (!settings.publisherTokenConfigured) throw new BadRequestException('Save a publishing credential in project settings first');
+    if (!settings.publishingConfigured) throw new BadRequestException('Draft PR publishing is not configured. Ask the platform administrator to configure GitHub publishing.');
     try { parseRepairPatch(job.patchDiff); } catch (error) { throw new BadRequestException(error instanceof Error ? error.message : 'Invalid patch'); }
     const result = await this.jobs.createQueryBuilder().update().set({ publicationStatus: 'pending', publicationError: null })
       .where('id = :id AND "publicationStatus" IN (:...statuses)', { id: job.id, statuses: ['off', 'failed'] }).execute();
@@ -79,7 +82,7 @@ export class AutomationRepairPublisherService {
       const job = await this.dataSource.transaction(async (manager) => {
         const repo = manager.getRepository(AutomationRepairJob);
         const next = await repo.createQueryBuilder('job').setLock('pessimistic_write').setOnLocked('skip_locked')
-          .where('job.status = :ready', { ready: 'patch_ready' })
+          .where('job.status = :ready AND job."archivedToJobId" IS NULL', { ready: 'patch_ready' })
           .andWhere('EXISTS (SELECT 1 FROM test_runs r WHERE r.id = job."testRunId" AND r."repairAgentEnabled" = true)')
           .andWhere('(job.publicationStatus = :pending OR (job.publicationStatus = :publishing AND job.publicationLeaseExpiresAt < :now))', {
             pending: 'pending', publishing: 'publishing', now: new Date(),
@@ -90,23 +93,26 @@ export class AutomationRepairPublisherService {
         next.publicationLeaseExpiresAt = new Date(Date.now() + 10 * 60_000);
         return repo.save(next);
       });
-      if (job) await this.publish(job);
+      if (job) {
+        this.logger.log(`Repair job ${job.id}: draft PR publication started`);
+        await this.publish(job);
+      }
     } finally { this.busy = false; }
   }
 
   private async publish(job: AutomationRepairJob): Promise<void> {
     let token: string | null = null;
+    if (job.archivedToJobId) return;
     try {
-      if (!permitsAutomationRepair(job.triage)) throw new Error('Triage has not authorized automation repair or PR publication');
+      if (!(job.protocolVersion === 2 ? job.buildState && buildAllowsPublication(job.buildState) : permitsAutomationRepair(job.triage))) throw new Error('Triage has not authorized automation repair or PR publication');
       const run = await this.runs.findOneBy({ id: job.testRunId });
       if (!run?.repairAgentEnabled) throw new Error('Repair agent was turned off for this test run');
       const settings = await this.settings.get(job.projectId);
-      token = await this.settings.publisherToken(job.projectId);
-      if (!token) throw new Error('The publishing credential has been removed');
       const repository = `${job.repositoryOwner}/${job.repositoryName}`;
       if (!validRepairRepository(repository) || !/^[a-f\d]{40,64}$/i.test(job.sourceCommit ?? '')) {
         throw new Error('The repair repository or pinned commit is invalid');
       }
+      token = await this.publishingCredentials.tokenForRepository(repository);
       const base = job.sourceBranch ?? settings.baseBranch;
       if (!validRepairBranch(base)) throw new Error('The PR base branch is invalid');
       const changes = parseRepairPatch(job.patchDiff ?? '');
@@ -179,7 +185,10 @@ export class AutomationRepairPublisherService {
         publicationStatus: 'failed', publicationError: message.slice(0, 1000),
         publicationLeaseToken: null, publicationLeaseExpiresAt: null,
       });
-      if (saved.affected) await this.events.insert({ jobId: job.id, phase: 'finished', message: 'Draft PR publication failed; the proposed patch is retained for retry' });
+      if (saved.affected) {
+        await this.events.insert({ jobId: job.id, phase: 'finished', message: 'Draft PR publication failed; the proposed patch is retained for retry' });
+        this.logger.warn(`Repair job ${job.id}: draft PR publication failed; see Repair Lab for details; patch retained`);
+      }
     }
   }
 
@@ -210,15 +219,17 @@ export class AutomationRepairPublisherService {
     });
     if (!saved.affected) throw new Error('Publication lease was lost before saving the PR result');
     await this.events.insert({ jobId: job.id, phase: 'finished', message: 'Draft PR available; QA validation has not run' });
+    this.logger.log(`Repair job ${job.id}: draft PR published: ${url}; validation not run`);
   }
 
   private prBody(job: AutomationRepairJob): string {
     const origin = this.config.get<string>('FRONTEND_URL')?.replace(/\/$/, '');
     const link = origin ? `${origin}/projects/${job.projectId}/test-runs/${job.testRunId}?view=repair-lab` : null;
     return [
-      `Automation repair candidate for ${job.failures.map((f) => safeText(f.refId)).join(', ')}.`,
+      `Automation repair candidate for ${job.failures.length} failed cases: ${job.failures.slice(0,100).map((f) => safeText(f.refId).slice(0,100)).join(', ')}${job.failures.length > 100 ? `; ${job.failures.length - 100} more in the build report` : ''}.`,
       `Repair baseline: \`${job.sourceCommit}\` on \`${safeText(job.sourceBranch ?? 'master')}\`.`,
       `Failed execution SHA: ${job.executionCommit ? `\`${job.executionCommit}\`` : 'not recorded'}.`,
+      job.buildState ? job.buildState.batches.flatMap((batch) => batch.findings.map((finding) => { const outcome = batch.outcomes.find((entry) => entry.itemId === finding.itemId); const failure = job.failures.find((entry) => entry.itemId === finding.itemId); return `${safeText(failure?.refId ?? String(finding.itemId))}: ${safeText(outcome?.summary ?? finding.triage.summary ?? finding.triage.reasoning).slice(0, 240)} (${outcome?.status ?? finding.triage.action})`; })).slice(0,100).join('\n') + (job.failures.length > 100 ? '\nAdditional outcomes are in the complete build report.' : '') : '',
       job.triage ? `Triage: ${safeText(job.triage.reasoning).slice(0, 1500)}` : '',
       'QA scenarios and project tests were not run by this worker. This draft is unvalidated.',
       safeText(job.diagnosis ?? 'Review the proposed automation change.').slice(0, 3000),

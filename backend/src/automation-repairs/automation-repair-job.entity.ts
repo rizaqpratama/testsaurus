@@ -14,8 +14,14 @@ export type { AutomationRepairJobStatus, AutomationRepairPhase, AutomationRepair
 @Entity('automation_repair_jobs')
 @Index(['projectId', 'testRunId', 'executionId', 'createdAt'])
 @Index(['status', 'createdAt'])
+@Index('UQ_repair_execution', ['executionId'], { unique: true, where: '"archivedToJobId" IS NULL' })
 @Index('UQ_automation_repair_dedupe', ['dedupeKey'], { unique: true })
 export class AutomationRepairJob {
+  @Column({ type: 'int', default: 1 }) protocolVersion: number;
+  @Column({ type: 'int', nullable: true }) archivedToJobId: number | null;
+  @Column({ type: 'varchar', length: 16, default: 'manual' }) trigger: 'manual' | 'ingest';
+  @Column({ type: 'jsonb', nullable: true }) buildState: import('@testsaurus/shared').RepairBuildState | null;
+
   @PrimaryGeneratedColumn()
   id: number;
 

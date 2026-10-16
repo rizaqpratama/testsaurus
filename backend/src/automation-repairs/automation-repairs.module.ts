@@ -1,5 +1,4 @@
 import { UsersModule } from '../users/users.module';
-import { AutomationRepairSchedulerService } from './automation-repair-scheduler.service';
 import { AutomationRepairEvidenceService } from './automation-repair-evidence.service';
 import { StorageModule } from '../storage/storage.module';
 import { TestRunArtifact } from '../test-runs/test-run-artifact.entity';
@@ -18,7 +17,7 @@ import { AutomationRepairWorkerTokenGuard } from './automation-repair-worker-tok
 import { GithubModule } from '../github/github.module';
 import { TestSuiteWorkflow } from '../test-suites/test-suite-workflow.entity';
 import { Project } from '../projects/project.entity';
-import { IntegrationCredentialsCryptoService } from '../common/crypto/integration-credentials-crypto.service';
+import { AutomationRepairPublishingCredentials } from './automation-repair-publishing-credentials.service';
 import { AutomationRepairSettingsEntity, AutomationRepairWorker } from './automation-repair-settings.entity';
 import { AutomationRepairSettingsService } from './automation-repair-settings.service';
 import { AutomationRepairSettingsController } from './automation-repair-settings.controller';
@@ -39,7 +38,8 @@ import { AutomationRepairPublisherService } from './automation-repair-publisher.
     Project,
     TestSuiteWorkflow,
   ]), GithubModule, StorageModule, UsersModule],
+  exports: [AutomationRepairsService],
   controllers: [AutomationRepairsController, AutomationRepairsWorkerController, AutomationRepairSettingsController],
-  providers: [AutomationRepairSchedulerService, AutomationRepairEvidenceService, AutomationRepairWorkerPolicy, AutomationRepairsService, AutomationRepairWorkerTokenGuard, AutomationRepairSettingsService, AutomationRepairGithubClient, AutomationRepairPublisherService, IntegrationCredentialsCryptoService],
+  providers: [ AutomationRepairEvidenceService, AutomationRepairWorkerPolicy, AutomationRepairsService, AutomationRepairWorkerTokenGuard, AutomationRepairSettingsService, AutomationRepairGithubClient, AutomationRepairPublisherService, AutomationRepairPublishingCredentials],
 })
 export class AutomationRepairsModule {}

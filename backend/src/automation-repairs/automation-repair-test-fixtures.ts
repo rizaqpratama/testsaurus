@@ -1,0 +1,2 @@
+import type { AutomationRepairTriage } from '@testsaurus/shared';
+export const triage: AutomationRepairTriage = { headline: 'Selector mismatch',summary: 'The recorded selector does not match the page.',sourceReferences: [], baselineState: 'defect_present',cause: 'automation_defect',action: 'repair',repeatability: 'unknown',confidence: 'high',reasoning: 'The source selector disagrees with recorded DOM evidence.',evidence: ['TC-1: recorded DOM'],limitations: [] };

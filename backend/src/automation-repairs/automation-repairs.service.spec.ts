@@ -12,6 +12,7 @@ describe('AutomationRepairsService', () => {
   let settings: { get: ReturnType<typeof vi.fn>; recordWorker: ReturnType<typeof vi.fn> };
   let claimQuery: { andWhere: ReturnType<typeof vi.fn> };
   let job: Record<string, unknown>;
+  let items: { find: ReturnType<typeof vi.fn> };
   let updateJob: Mock;
   let run: Record<string, unknown>;
   let execution: Record<string, unknown>;
@@ -20,6 +21,7 @@ describe('AutomationRepairsService', () => {
   let attempts: Record<string, Mock>;
   let assignment: { projectIds: number[]; repositories: string[] | null };
   let claimJobs: Record<string, Mock>;
+  let transactionQuery: Mock;
   let capturedValues: Record<string, unknown> | null;
 
   beforeEach(() => {
@@ -31,7 +33,7 @@ describe('AutomationRepairsService', () => {
 
     run = { id: 116, projectId: 1, executionMode: 'automated', repairAgentEnabled: true };
     execution = {
-      id: 155,
+      id: 155, status: 'failed', finishedAt: new Date(), repairReportsReadyAt: new Date(),
       testRunId: 116,
       githubRepoOwner: 'ninja-van',
       githubRepoName: 'qa-cs---py',
@@ -66,14 +68,14 @@ describe('AutomationRepairsService', () => {
     };
     const runs = { findOne: vi.fn().mockResolvedValue(run) };
     const executions = { findOne: vi.fn().mockResolvedValue(execution) };
-    const items = { find: vi.fn().mockResolvedValue([item]) };
+    items = { find: vi.fn().mockResolvedValue([item]) };
     updateJob = vi.fn().mockResolvedValue({ affected: 1 });
     jobs = {
       findOneBy: vi.fn(async () => ({ ...job })),
       update: updateJob,
       createQueryBuilder: vi.fn().mockReturnValue(queryBuilder),
       findOneByOrFail: vi.fn().mockResolvedValue(job),
-      findOne: vi.fn().mockResolvedValue(job),
+      findOne: vi.fn(async (options) => options?.where?.id ? job : null),
     };
     events = {
       insert: vi.fn().mockResolvedValue(undefined),
@@ -84,8 +86,9 @@ describe('AutomationRepairsService', () => {
       andWhere: vi.fn().mockReturnThis(), orderBy: vi.fn().mockReturnThis(), getOne: vi.fn().mockResolvedValue(null) } as typeof claimQuery;
     attempts = { find: vi.fn().mockResolvedValue([]), update: vi.fn(), insert: vi.fn() };
     claimJobs = { createQueryBuilder: vi.fn(() => claimQuery), save: vi.fn(async (value) => value) };
+    transactionQuery = vi.fn(async (sql: string) => sql.startsWith('SELECT id FROM test_run_executions') ? [{ id: 155 }] : []);
     service = new AutomationRepairsService(
-      { transaction: vi.fn(async (callback) => callback({ getRepository: (entity: unknown) => entity === AutomationRepairJob ? { ...claimJobs, ...jobs, createQueryBuilder: (...args: unknown[]) => args[0] === 'job' ? claimQuery : jobs.createQueryBuilder() } : entity === AutomationRepairAttempt ? attempts : events })) } as never,
+      { query: (...args: unknown[]) => transactionQuery(...args), transaction: vi.fn(async (callback) => callback({ query: transactionQuery, getRepository: (entity: unknown) => entity === AutomationRepairJob ? { ...claimJobs, ...jobs, createQueryBuilder: (...args: unknown[]) => args[0] === 'job' ? claimQuery : jobs.createQueryBuilder() } : entity === AutomationRepairAttempt ? attempts : events })) } as never,
       githubService as never,
       runs as never,
       executions as never,
@@ -112,7 +115,7 @@ describe('AutomationRepairsService', () => {
     runningForTriage();
     expect(await service.submitTriage(700, { leaseToken: 'lease', triage: { ...repairTriage, baselineState: 'unknown' } })).toMatchObject({ decision: 'stop', triage: { action: 'investigate' } });
   });
-  it('limits automatic expired-lease recoveries and preserves explicit retry', async () => {
+  it('limits automatic expired-lease recovery within the existing job', async () => {
     Object.assign(job, { status: 'running', attemptCount: 3, recoveryCount: 2 });
     (claimQuery as unknown as { getOne: ReturnType<typeof vi.fn> }).getOne.mockResolvedValue(job);
     expect(await service.claim({ workerId: 'worker' })).toBeNull();
@@ -122,7 +125,7 @@ describe('AutomationRepairsService', () => {
   it('supports a job-specific failing commit and separate PR base without changing project defaults', async () => {
     settings.get.mockResolvedValue({ baseBranch: 'master', sourceMode: 'latest_branch' });
     execution.commit = 'd'.repeat(40);
-    await service.createForExecution(116, 5, { executionId: 155, itemIds: [901], sourceMode: 'execution_commit', baseBranch: 'codex/repair-check' });
+    await service.createForExecution(116, 5, { executionId: 155, sourceMode: 'execution_commit', baseBranch: 'codex/repair-check' });
     expect(capturedValues).toMatchObject({ sourceMode: 'execution_commit', sourceCommit: 'd'.repeat(40), sourceBranch: 'codex/repair-check' });
   });
   it('records retry reasoning and finishes without a patch or publication', async () => {
@@ -170,14 +173,14 @@ describe('AutomationRepairsService', () => {
   });
 
   it('resolves a missing execution SHA from its linked Actions run and stores it on the job', async () => {
-    await service.createForExecution(116, 7, { executionId: 155, itemIds: [901] });
+    await service.createForExecution(116, 7, { executionId: 155 });
 
     expect(githubService.getWorkflowRunHeadSha).toHaveBeenCalledWith(1, 'qa-cs---py', '37268418449', 7, 'ninja-van');
     expect(capturedValues?.sourceCommit).toBe('b'.repeat(40));
   });
   it('queues the latest branch without a failed execution SHA or GitHub lookup', async () => {
     settings.get.mockResolvedValue({ enabled: true, baseBranch: 'develop', sourceMode: 'latest_branch' });
-    await service.createForExecution(116, 7, { executionId: 155, itemIds: [901] });
+    await service.createForExecution(116, 7, { executionId: 155 });
     expect(capturedValues).toMatchObject({ sourceCommit: null, sourceBranch: 'develop', sourceMode: 'latest_branch' });
     expect(githubService.getWorkflowRunHeadSha).not.toHaveBeenCalled();
   });
@@ -185,7 +188,7 @@ describe('AutomationRepairsService', () => {
   it('inherits a second repository and its main branch from the execution workflow', async () => {
     execution.githubRepoOwner = 'other-team'; execution.githubRepoName = 'qa-billing'; execution.branch = 'main';
     settings.get.mockResolvedValue({ enabled: true, baseBranch: '', sourceMode: 'latest_branch' });
-    await service.createForExecution(116, 7, { executionId: 155, itemIds: [901] });
+    await service.createForExecution(116, 7, { executionId: 155 });
     expect(capturedValues).toMatchObject({ repositoryOwner: 'other-team', repositoryName: 'qa-billing', sourceBranch: 'main' });
   });
   it('uses configured workflow context for a latest-branch execution with missing repository metadata', async () => {
@@ -193,19 +196,19 @@ describe('AutomationRepairsService', () => {
     run.project = { githubRepoOwner: 'qa-team' };
     run.automationConfig = { branch: 'develop', workflow: { githubRepoName: 'qa-orders', workflowFile: 'orders.yml' } };
     settings.get.mockResolvedValue({ enabled: true, baseBranch: '', sourceMode: 'latest_branch' });
-    await service.createForExecution(116, 7, { executionId: 155, itemIds: [901] });
+    await service.createForExecution(116, 7, { executionId: 155 });
     expect(capturedValues).toMatchObject({ repositoryOwner: 'qa-team', repositoryName: 'qa-orders', sourceBranch: 'develop' });
   });
   it('preserves execution repository context after a workflow changes', async () => {
     run.project = { githubRepoOwner: 'new-team' };
     run.automationConfig = { branch: 'main', workflow: { githubRepoName: 'qa-new' } };
     settings.get.mockResolvedValue({ enabled: true, baseBranch: '', sourceMode: 'latest_branch' });
-    await service.createForExecution(116, 7, { executionId: 155, itemIds: [901] });
+    await service.createForExecution(116, 7, { executionId: 155 });
     expect(capturedValues).toMatchObject({ repositoryOwner: 'ninja-van', repositoryName: 'qa-cs---py', sourceBranch: 'master' });
   });
   it('does not guess the repository for a historical commit', async () => {
     execution.githubRepoOwner = null; execution.githubRepoName = null;
-    await expect(service.createForExecution(116, 7, { executionId: 155, itemIds: [901] })).rejects.toThrow(/repository recorded/);
+    await expect(service.createForExecution(116, 7, { executionId: 155 })).rejects.toThrow(/repository recorded/);
   });
   it('lets a general worker poll all workflow repositories', async () => {
     expect(await service.claim({ workerId: 'general-worker', allowedRepositories: [] })).toBeNull();
@@ -269,35 +272,67 @@ describe('AutomationRepairsService', () => {
     await expect(service.heartbeat(700, { leaseToken: 'lease', phase: 'investigating' })).rejects.toThrow(/lost before the heartbeat/);
     expect(updateJob).toHaveBeenCalledWith(expect.objectContaining({ leaseToken: 'lease', status: 'running', leaseExpiresAt: expect.objectContaining({ _type: 'moreThan' }) }), expect.any(Object));
   });
-  it('rejects completion when its lease is lost during configuration lookup', async () => {
+  it('rejects completion when its lease is lost before persistence', async () => {
     Object.assign(job, { status: 'running', testRunId: 116, projectId: 1, leaseToken: 'lease', leaseExpiresAt: new Date(Date.now() + 60_000) });
-    settings.get.mockResolvedValue({ autoPublishDraft: false });
     updateJob.mockResolvedValue({ affected: 0 });
     await expect(service.complete(700, { leaseToken: 'lease', status: 'failed', diagnosis: 'old worker' })).rejects.toThrow(/lost before completion/);
     expect(updateJob).toHaveBeenCalledWith(expect.objectContaining({ leaseToken: 'lease', status: 'running' }), expect.objectContaining({ status: 'failed' }));
     expect(job.status).toBe('running');
   });
 
-  it('retains the terminal job instead of queueing duplicate work', async () => {
-    Object.assign(job, { status: 'patch_ready', testRunId: 116, dedupeKey: 'same-key' });
-    jobs.createQueryBuilder().execute.mockResolvedValue({ identifiers: [] });
-    const result = await service.createForExecution(116, 7, { executionId: 155, itemIds: [901] });
-    expect(result.id).toBe(700);
-    expect(result.status).toBe('patch_ready');
-    expect(jobs.findOne).toHaveBeenCalledWith(expect.objectContaining({ where: { dedupeKey: expect.any(String) } }));
-    expect(events.insert).not.toHaveBeenCalled();
+  it('automatically queues every accepted fix for publication even when publishing is unconfigured', async () => {
+    runningForTriage();
+    job.triage = repairTriage;
+    settings.get.mockResolvedValue({ publishingConfigured: false });
+    await service.complete(700, { leaseToken: 'lease', status: 'patch_ready', diagnosis: 'Selector fix', patchDiff: 'internal patch', changeSummary: 'Reused heading constant', proposedClassification: 'automation_defect' });
+    expect(updateJob).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ status: 'patch_ready', publicationStatus: 'pending', publicationError: null, patchDiff: 'internal patch' }));
   });
-  it('explicitly retries the same failed job without erasing its attempts', async () => {
-    Object.assign(job, { status: 'failed', testRunId: 116, attemptCount: 2 });
-    attempts.find.mockResolvedValue([{ attemptNumber: 1 }, { attemptNumber: 2 }]);
-    const result = await service.retryForRun(116, 700);
-    expect(result.attempts).toHaveLength(2);
-    expect(updateJob.mock.calls[0][1]).not.toHaveProperty('attemptCount');
+  it.each(['failed', 'needs_human'] as const)('does not publish a %s investigation', async (status) => {
+    runningForTriage();
+    job.triage = repairTriage;
+    await service.complete(700, { leaseToken: 'lease', status, diagnosis: 'No fix' });
+    expect(updateJob).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ publicationStatus: 'off' }));
+  });
+  it('links only saved attachments belonging to the original execution and case', async () => {
+    execution.executionIndex = 9;
+    Object.assign(job, { projectId: 1, testRunId: 116, executionId: 155, failures: [{ itemId: 901, refId: 'TC-1', title: 'Dashboard', outlineIndex: null, steps: [], background: null, errorLog: 'password=private', attachments: [{ id: 5, name: 'Screenshot', mimeType: 'image/png' }, { id: 7, name: 'Deleted', mimeType: 'text/plain' }] }] });
+    items.find.mockResolvedValue([{ id: 901, testCaseId: 44, artifacts: [{ id: 5, storedName: 'shot.png' }, { id: 6, storedName: 'unrelated.txt' }] }]);
+    const detail = await service.getForRun(116, 700);
+    expect(detail.executionIndex).toBe(9);
+    expect(detail.cases[0].resultsPath).toContain('/test-cases/44?build=9&repairJob=700&item=901');
+    expect(detail.cases[0].artifacts).toEqual([{ id: 5, name: 'Screenshot', mimeType: 'image/png', path: '/api/artifacts/shot.png' }, { id: 7, name: 'Deleted', mimeType: 'text/plain', path: null }]);
+    expect(detail.cases[0].errorLog).not.toContain('private');
+    expect(items.find).toHaveBeenCalledWith(expect.objectContaining({ where: expect.objectContaining({ testRunId: 116, testRunExecutionId: 155 }) }));
+  });
+
+  it('keeps job and attempt diffs internal in public detail and list responses', async () => {
+    job.patchDiff = 'internal job patch';
+    job.leaseToken = 'internal lease';
+    job.publicationLeaseToken = 'internal publisher lease';
+    attempts.find.mockResolvedValue([{ attemptNumber: 1, diagnosis: 'Fix identified', patchDiff: 'internal attempt patch' }]);
+    jobs.find = vi.fn().mockResolvedValue([job]);
+    const detail = await service.getForRun(116, 700);
+    expect(detail).not.toHaveProperty('patchDiff');
+    expect(detail).not.toHaveProperty('leaseToken');
+    expect(detail).not.toHaveProperty('publicationLeaseToken');
+    expect(detail.attempts[0]).not.toHaveProperty('patchDiff');
+    expect(detail.attempts[0].diagnosis).toBe('Fix identified');
+    expect((await service.listForRun(116))[0]).not.toHaveProperty('patchDiff');
+    expect(job.patchDiff).toBe('internal job patch');
+  });
+
+  it('returns the existing build investigation regardless of baseline changes', async () => {
+    Object.assign(job, { status: 'patch_ready', testRunId: 116 });
+    jobs.findOne.mockResolvedValue(job);
+    expect(await service.createForExecution(116,7,{ executionId: 155, baseBranch: 'another-branch' })).toMatchObject({ id: 700 });
+    expect(jobs.createQueryBuilder).not.toHaveBeenCalled();
+    expect(githubService.getWorkflowRunHeadSha).not.toHaveBeenCalled();
+  });
+  it.each(['failed', 'needs_human', 'cancelled', 'triaged', 'patch_ready', 'running', 'queued'])('rejects explicit investigation retry for %s without erasing history', async (status) => {
+    Object.assign(job, { status, testRunId: 116 });
+    await expect(service.retryForRun(116, 700)).rejects.toThrow(/once per build/);
+    expect(updateJob).not.toHaveBeenCalled();
     expect(attempts.update).not.toHaveBeenCalled();
-  });
-  it('cannot retry a patch-ready job and create a second investigation', async () => {
-    updateJob.mockResolvedValue({ affected: 0 });
-    await expect(service.retryForRun(116, 700)).rejects.toThrow(/Only unsuccessful/);
     expect(events.insert).not.toHaveBeenCalled();
   });
   it('records a new attempt with runtime metadata and workflow context on claim', async () => {
@@ -318,7 +353,7 @@ describe('AutomationRepairsService', () => {
 
   it('rejects repairs until the run explicitly opts in', async () => {
     run.repairAgentEnabled = false;
-    await expect(service.createForExecution(116, 7, { executionId: 155, itemIds: [901] })).rejects.toThrow(/off for this test run/);
+    await expect(service.createForExecution(116, 7, { executionId: 155 })).rejects.toThrow(/off for this test run/);
     expect(capturedValues).toBeNull();
   });
 

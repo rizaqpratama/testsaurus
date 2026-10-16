@@ -1,4 +1,5 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { type Mock, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { Logger } from '@nestjs/common';
 import { AutomationRepairPublisherService, parseRepairPatch } from './automation-repair-publisher.service';
 import { AutomationRepairJob } from './automation-repair-job.entity';
 
@@ -25,11 +26,15 @@ describe('repair patch publication', () => {
   let original: string;
   let baseMoved: boolean;
   let runEnabled: boolean;
+  let credentials: { isConfigured: Mock<() => boolean>; tokenForRepository: Mock<(repository: string) => Promise<string>> };
   beforeEach(() => {
+    vi.spyOn(Logger.prototype, 'log').mockImplementation(() => {});
+    vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => {});
     job = { id: 1, projectId: 1, testRunId: 116, status: 'patch_ready', sourceCommit: 'a'.repeat(40), sourceBranch: 'master',
       repositoryOwner: 'ninja-van', repositoryName: 'qa-cs---py', patchDiff: patch, failures: [{ refId: 'TC-1', title: 'Date formatting' }],
       triage: { baselineState: 'defect_present', cause: 'automation_defect', action: 'repair', repeatability: 'unknown', confidence: 'high', reasoning: 'Wrong selector', evidence: ['tests/date.py'], limitations: [] },
       publicationStatus: 'pending', publicationLeaseToken: 'lease', publicationCommit: null } as AutomationRepairJob;
+    credentials = { isConfigured: vi.fn().mockReturnValue(true), tokenForRepository: vi.fn().mockResolvedValue('publisher-secret') };
     baseMoved = false;
     runEnabled = true;
     branchExists = false; prExists = false; failPrResponse = false; changedBranch = false; original = 'old\n';
@@ -57,10 +62,29 @@ describe('repair patch publication', () => {
       save: async (next) => next,
     }) })) };
     service = new AutomationRepairPublisherService(dataSource as never, jobs as never, { insert: vi.fn() } as never,
-      { get: vi.fn().mockResolvedValue({ enabled: true, baseBranch: 'master' }), publisherToken: vi.fn().mockResolvedValue('publisher-secret') } as never,
+      { get: vi.fn(async () => ({ baseBranch: 'master', publishingConfigured: credentials.isConfigured() })) } as never,
       { request } as never, { get: vi.fn().mockReturnValue('http://localhost:3000') } as never,
-      { findOneBy: vi.fn(async () => ({ repairAgentEnabled: runEnabled })) } as never);
+      { findOneBy: vi.fn(async () => ({ repairAgentEnabled: runEnabled })) } as never, credentials as never);
   });
+  it('retains the fix when platform publishing is unavailable and retries with the platform identity', async () => {
+    credentials.tokenForRepository.mockRejectedValueOnce(new Error('Draft PR publishing is not configured'));
+    await service.publishPending();
+    expect(job.publicationStatus).toBe('failed');
+    expect(job.publicationError).toMatch(/not configured/);
+    expect(job.patchDiff).toBe(patch);
+    expect(request).not.toHaveBeenCalled();
+    job.publicationStatus = 'pending';
+    await service.publishPending();
+    expect(job.publicationStatus).toBe('published');
+    expect(credentials.tokenForRepository).toHaveBeenCalledWith('ninja-van/qa-cs---py');
+  });
+
+  it('rejects a publication retry when platform publishing is not configured', async () => {
+    credentials.isConfigured.mockReturnValue(false);
+    await expect(service.queueForRun(116, 1)).rejects.toThrow(/platform administrator/);
+    expect(request).not.toHaveBeenCalled();
+  });
+
   it('cannot publish without an accepted automation triage', async () => {
     job.triage = null;
     await expect(service.queueForRun(116, 1)).rejects.toThrow(/triage/);
@@ -88,6 +112,18 @@ describe('repair patch publication', () => {
     expect(request).toHaveBeenCalledWith('publisher-secret', 'ninja-van/qa-cs---py', '/git/commits', 'POST', expect.objectContaining({ parents: ['a'.repeat(40)] }));
     expect(request).toHaveBeenCalledWith('publisher-secret', 'ninja-van/qa-cs---py', '/pulls', 'POST', expect.objectContaining({ draft: true, base: 'master', body: expect.stringContaining('unvalidated') }));
     expect(job.publicationStatus).toBe('published');
+    expect(Logger.prototype.log).toHaveBeenCalledWith('Repair job 1: draft PR publication started');
+    expect(Logger.prototype.log).toHaveBeenCalledWith('Repair job 1: draft PR published: https://github.com/ninja-van/qa-cs---py/pull/12; validation not run');
+  });
+  afterEach(() => vi.restoreAllMocks());
+
+  it('logs publication failure without dumping GitHub responses or credentials', async () => {
+    request.mockRejectedValueOnce(new Error('publisher-secret Authorization: Bearer private-token'));
+    await service.publishPending();
+    expect(job.publicationStatus).toBe('failed');
+    expect(Logger.prototype.warn).toHaveBeenCalledWith('Repair job 1: draft PR publication failed; see Repair Lab for details; patch retained');
+    expect(JSON.stringify(vi.mocked(Logger.prototype.warn).mock.calls)).not.toMatch(/publisher-secret|private-token/);
+    expect(Logger.prototype.log).not.toHaveBeenCalledWith(expect.stringContaining('draft PR published:'));
   });
   it('retains the patch without creating a branch or PR when the base advanced', async () => {
     baseMoved = true;

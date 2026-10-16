@@ -8,7 +8,7 @@ import {
 import { Injectable, Logger, ServiceUnavailableException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 
-export type IntegrationId = 'jira' | 'confluence' | 'cucumber' | 'github' | 'github_repair' | 'google_chat';
+export type IntegrationId = 'jira' | 'confluence' | 'cucumber' | 'github' | 'google_chat';
 
 const VERSION_PREFIX = 'v1:';
 const INFO_PREFIX = 'testsaurus-integration-';

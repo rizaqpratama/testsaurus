@@ -95,6 +95,9 @@ export class TestRunExecution {
   @OneToMany(() => TestRunItem, (item) => item.execution)
   items: TestRunItem[];
 
+  @Column({ type: 'timestamp', nullable: true })
+  repairReportsReadyAt: Date | null;
+
   // Computed by the service for list/detail responses; not a column.
   summary?: { total: number; executed: number; byExecutionStatus: Record<string, number> };
   executionPlan?: ExecutionPlanSummary | null;
