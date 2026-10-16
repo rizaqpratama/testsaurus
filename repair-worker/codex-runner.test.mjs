@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { createProcessRunner } from './process-runner.mjs';
 import { codexReportPath, executeCodex } from './codex-runner.mjs';
+import { createRepairActivityLog } from './activity-log.mjs';
 
 async function fixture(callback) {
   const cwd = await mkdtemp(join(tmpdir(), 'repair-codex-test-'));
@@ -81,4 +82,20 @@ test('an interrupted process can recover measured usage from its own session bef
     onUsage: (value) => { usage = value; },
   }), /timed out/);
   assert.deepEqual(usage, expected);
+}));
+
+test('forwards debug activity while Codex is running, without replaying captured stdout', async () => fixture(async (cwd) => {
+  const lines = [];
+  const activity = createRepairActivityLog({ jobId: 13, enabled: true, write: (line) => lines.push(line) }).codex('triage', 1);
+  const reportPath = join(cwd, 'report.json');
+  await writeFile(reportPath, '{}');
+  await executeCodex({ run: async (_, __, options) => {
+    const event = '{"type":"item.completed","item":{"id":"item_1","type":"reasoning","text":"Reading the source"}}\n';
+    options.onStdout(event.slice(0, 30)); options.onStdout(event.slice(30));
+    assert.equal(lines.length, 1, 'progress is visible before the process returns');
+    return { exitCode: 0, stdout: event, stderr: '' };
+  }, runnerArgs: [], cwd, prompt: 'private input prompt', reportPath, schemaPath: 'schema', sandbox: 'read-only', parseReport: (value) => value, onEvent: activity.event });
+  assert.equal(lines.length, 1);
+  assert.match(lines[0], /Reading the source/);
+  assert.doesNotMatch(lines[0], /private input prompt/);
 }));

@@ -10,7 +10,7 @@ export function normalizeTokenUsage(value) {
 }
 
 /** Parse metrics before the bounded command log fills; never retain command contents. */
-export function createCodexEventCollector() {
+export function createCodexEventCollector({ onEvent } = {}) {
   let pending = '', dropping = false, sessionId = null, usage = null;
   function line(text) {
     try {
@@ -21,6 +21,7 @@ export function createCodexEventCollector() {
         const sum = Object.fromEntries(Object.entries(next).map(([key, value]) => [key, value + (usage?.[key] ?? 0)]));
         if (Object.values(sum).every(Number.isSafeInteger)) usage = sum;
       }
+      onEvent?.(event);
     } catch {}
   }
   return {

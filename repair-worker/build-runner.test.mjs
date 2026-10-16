@@ -1,0 +1,133 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { runBuildInvestigation, parseCaseTriages } from "./build-runner.mjs";
+function fixture(count) {
+  const batches = [];
+  for (let offset = 0; offset < count; offset += 20)
+    batches.push({
+      index: batches.length,
+      itemIds: Array.from(
+        { length: Math.min(20, count - offset) },
+        (_, i) => offset + i + 1,
+      ),
+      findings: [],
+      outcomes: [],
+      repaired: false,
+    });
+  return { revision: 0, batches };
+}
+function adapters(initial) {
+  let saved = structuredClone(initial);
+  const calls = { diagnose: [], prepare: [], finish: 0, restore: [] };
+  return {
+    calls,
+    get saved() {
+      return saved;
+    },
+    options: {
+      state: saved,
+      patch: null,
+      canRepair: (t) => t.cause === "automation_defect",
+      assertBudget() {},
+      async load(index) {
+        return { index };
+      },
+      async diagnose(batch) {
+        calls.diagnose.push(batch.itemIds);
+        return {
+          findings: batch.itemIds.map((itemId) => ({
+            itemId,
+            triage: { cause: itemId % 2 ? "automation_defect" : "environment" },
+          })),
+        };
+      },
+      async prepare(batch, input, eligible) {
+        calls.prepare.push(eligible.map((e) => e.itemId));
+        return {
+          outcomes: eligible.map((e) => ({
+            itemId: e.itemId,
+            status: "prepared",
+            summary: "Actual selector edit",
+          })),
+          patchDiff: `cumulative-through-${batch.index}`,
+        };
+      },
+      async restore(patch) {
+        calls.restore.push(patch);
+      },
+      async checkpoint(body) {
+        assert.equal(body.revision, saved.revision);
+        const batch = saved.batches[body.batchIndex];
+        if (body.stage === "triage") {
+          batch.findings = body.findings;
+          batch.repaired = !batch.findings.some(
+            (e) => e.triage.cause === "automation_defect",
+          );
+        } else {
+          batch.repaired = true;
+          batch.outcomes = body.outcomes;
+        }
+        saved = { ...saved, revision: saved.revision + 1 };
+        return { buildState: structuredClone(saved) };
+      },
+      async finish() {
+        calls.finish++;
+      },
+    },
+  };
+}
+for (const count of [18, 45])
+  test(`${count} failures use one finish and bounded internal batches with independent causes`, async () => {
+    const f = adapters(fixture(count));
+    await runBuildInvestigation(f.options);
+    assert.equal(f.calls.finish, 1);
+    assert.equal(f.calls.diagnose.flat().length, count);
+    assert.deepEqual(
+      f.calls.diagnose.map((c) => c.length),
+      count === 18 ? [18] : [20, 20, 5],
+    );
+    assert(f.calls.prepare.flat().every((id) => id % 2));
+    assert.equal(f.calls.prepare.flat().length, Math.ceil(count / 2));
+  });
+test("resumes persisted findings/repairs without replaying completed work", async () => {
+  const f = adapters(fixture(45));
+  const original = f.options.checkpoint;
+  let delivered = 0;
+  f.options.checkpoint = async (body) => {
+    const result = await original(body);
+    if (++delivered === 4)
+      throw new Error("response lost after durable checkpoint");
+    return result;
+  };
+  await assert.rejects(runBuildInvestigation(f.options), /response lost/);
+  const resumed = adapters(f.saved);
+  resumed.options.patch = "saved-cumulative-patch";
+  await runBuildInvestigation(resumed.options);
+  assert.equal(resumed.calls.diagnose.length, 0);
+  assert.equal(resumed.calls.prepare.length, 2);
+  assert.deepEqual(resumed.calls.restore, ["saved-cumulative-patch"]);
+  assert.equal(resumed.calls.finish, 1);
+});
+test("refuses incomplete/duplicate/foreign per-case model findings", () => {
+  for (const ids of [[1], [1, 1], [1, 3]])
+    assert.throws(() =>
+      parseCaseTriages(
+        { findings: ids.map((itemId) => ({ itemId, triage: {} })) },
+        [1, 2],
+        (v) => v,
+      ),
+    );
+  assert.equal(
+    parseCaseTriages(
+      {
+        findings: [1, 2].map((itemId) => ({
+          itemId,
+          triage: { cause: "unknown" },
+        })),
+      },
+      [1, 2],
+      (v) => v,
+    ).findings.length,
+    2,
+  );
+});

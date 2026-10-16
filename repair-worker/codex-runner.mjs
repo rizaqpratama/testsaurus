@@ -7,11 +7,11 @@ export function codexReportPath(cwd, triage = false) {
 }
 
 /** Read-only triage and patch generation use distinct sandbox/report contracts. */
-export async function executeCodex({ run, runnerArgs, cwd, prompt, reportPath, schemaPath, sandbox, timeoutMs, images = [], parseReport, onUsage, resolveSessionUsage }) {
+export async function executeCodex({ run, runnerArgs, cwd, prompt, reportPath, schemaPath, sandbox, timeoutMs, images = [], parseReport, onUsage, onEvent, resolveSessionUsage }) {
   const args = ['--ask-for-approval', 'never', 'exec', '--json', '--model', 'gpt-6-luna', '-c', 'model_reasoning_effort="max"', '--sandbox', sandbox,
     '--skip-git-repo-check', '--output-schema', schemaPath, '--output-last-message', reportPath,
     ...images.flatMap((path) => ['--image', path]), '-'];
-  const metrics = createCodexEventCollector();
+  const metrics = createCodexEventCollector({ onEvent });
   let streamed = false, result, usage = null;
   try {
     result = await run('gosu', [...runnerArgs, ...args], { cwd, timeoutMs, captureLimit: 500_000, input: prompt,

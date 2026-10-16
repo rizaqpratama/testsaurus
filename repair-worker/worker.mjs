@@ -1,3 +1,7 @@
+import { createHash } from 'node:crypto';
+import { createRepairActivityLog } from './activity-log.mjs';
+import { runBuildInvestigation, caseTriageSchema, parseCaseTriages } from './build-runner.mjs';
+import { REPAIR_REPORT_SCHEMA as REPORT_SCHEMA, parseRepairReport, verifiedSourceReferences } from './repair-report.mjs';
 import { randomUUID } from 'node:crypto';
 import { createWorkerLease } from './lease.mjs';
 import { readCodexSessionUsage } from './codex-usage.mjs';
@@ -16,15 +20,8 @@ const ALLOWED_REPOSITORIES = (process.env.REPAIR_ALLOWED_REPOSITORIES || process
 if (ALLOWED_REPOSITORIES.some((repo) => !validRepository(repo))) throw new Error('Invalid repository in worker allowlist');
 const WORKER_ID = process.env.REPAIR_WORKER_ID || `repair-worker-${randomUUID()}`;
 const WORK_ROOT = process.env.REPAIR_WORK_ROOT || '/work';
-const REPORT_SCHEMA = {
-  type: 'object', additionalProperties: false,
-  properties: {
-    classification: { type: 'string', enum: ['automation_defect', 'suspected_application_bug', 'environment_or_data', 'not_reproduced', 'unknown'] },
-    diagnosis: { type: 'string' }, evidence: { type: 'array', items: { type: 'string' } },
-    attemptedCommands: { type: 'array', items: { type: 'string' } }, limitations: { type: 'array', items: { type: 'string' } },
-  }, required: ['classification', 'diagnosis', 'evidence', 'attemptedCommands', 'limitations'],
-};
 const MAX_PATCH_BYTES = 280_000;
+const DEBUG = process.env.REPAIR_DEBUG === 'true';
 const CODEX_TIMEOUT_MS = Number(process.env.REPAIR_CODEX_TIMEOUT_MS || 20 * 60 * 1000);
 const SKIP_NAMES = new Set(['.git', '.venv', 'venv', 'nv_reports', '.auth', '.codex', '.repair-output', '.repair-evidence', 'node_modules', '__pycache__', 'secrets', '.secrets', 'credentials']);
 const ALLOWED_ROOTS = new Set(['src', 'tests']);
@@ -49,12 +46,13 @@ if (process.argv.includes('--check-runtime')) {
   console.log('Runtime checks passed: Git, Codex login, sandbox workspace writes, read-only triage write denial, outside-write denial, and credential isolation.');
   process.exit(0);
 }
-console.log(`Repair worker ${WORKER_ID} ready for ${ALLOWED_REPOSITORIES.join(', ') || 'workflow repositories'}; model gpt-6-luna with max reasoning; Codex account auth is read from its dedicated volume.`);
+console.log(`Repair worker ${WORKER_ID} ready for ${ALLOWED_REPOSITORIES.join(', ') || 'workflow repositories'}; model gpt-6-luna with max reasoning; Codex account auth is read from its dedicated volume. Debug activity ${DEBUG ? 'enabled' : 'disabled'}.`);
 
 while (!stopping) {
   try {
     const job = await api('/automation-repairs/worker/claim', {
       workerId: WORKER_ID,
+      protocolVersion: 2,
       allowedRepositories: ALLOWED_REPOSITORIES,
       runtimeMetadata,
     });
@@ -121,6 +119,7 @@ grep -q '^CapEff:[[:space:]]*0000000000000000$' /proc/self/status`,
 
 async function processJob(job) {
   job.usage = {};
+  job.activity = createRepairActivityLog({ jobId: job.id, enabled: DEBUG, redact: (value) => redact(value, 500_000) });
   const jobRoot = await mkdtemp(join(WORK_ROOT, `job-${job.id}-`));
   await chmod(jobRoot, 0o711);
   const trustedCheckout = join(jobRoot, 'trusted');
@@ -149,6 +148,7 @@ async function processJob(job) {
     await chmod(trustedCheckout, 0o700);
     await copyCandidate(trustedCheckout, candidate);
 
+    if (job.protocolVersion === 2) { await processBuild(job, jobRoot, trustedCheckout, candidate, lease); return; }
     if (job.triageRequired !== true) throw new Error('The backend does not support the required read-only triage protocol');
     await updatePhase(job, 'triaging', 'Classifying the failure before any code edits', lease);
     let evidence;
@@ -162,13 +162,14 @@ async function processJob(job) {
     const triageSchemaPath = join(jobRoot, 'triage.schema.json');
     await writeFile(triageSchemaPath, JSON.stringify(REPAIR_TRIAGE_SCHEMA), { mode: 0o444 });
     job.usage.triage = null;
-    const triageResult = await runCodex(candidate, buildTriagePrompt(job, evidence), codexReportPath(candidate, true), triageSchemaPath, { triage: true, images, onUsage: (usage) => { job.usage.triage = usage; } });
+    const triageResult = await runCodex(candidate, buildTriagePrompt(job, evidence), codexReportPath(candidate, true), triageSchemaPath, { activity: job.activity.codex('triage'), triage: true, images, onUsage: (usage) => { job.usage.triage = usage; } });
     if (lease.lost) throw new Error('The worker lease was lost during classification');
     if (triageResult.exitCode !== 0) throw new Error(`Read-only triage failed with Codex exit status ${triageResult.exitCode}. ${triageResult.errorSummary || 'Check the worker account login and usage allowance.'}`);
     if ((await findChangedPaths(trustedCheckout, candidate)).length) throw new Error('Read-only triage changed repository files; no repair was accepted');
     const sourceLimitations = !job.executionCommit ? ['The failed execution commit was not recorded; equivalence with the checked-out code is unknown.']
       : job.executionCommit.toLowerCase() !== job.sourceCommit.toLowerCase() ? ['The checked-out code differs from the failed execution commit; the failure may describe older code.'] : [];
     triageResult.structured.limitations = [...new Set([...(evidence.limitations ?? []), ...sourceLimitations, ...triageResult.structured.limitations])].slice(0, 30);
+    triageResult.structured.sourceReferences = await verifiedSourceReferences(trustedCheckout, triageResult.structured.sourceReferences);
     const decision = await api(`/automation-repairs/worker/jobs/${job.id}/triage`, {
       leaseToken: job.leaseToken, triage: triageResult.structured, sessionId: triageResult.sessionId, usage: job.usage,
     });
@@ -182,7 +183,7 @@ async function processJob(job) {
     await writeFile(schemaPath, JSON.stringify(REPORT_SCHEMA), { mode: 0o444 });
     const prompt = buildPrompt(job);
     job.usage.repair = null;
-    const codexResult = await runCodex(candidate, prompt, reportPath, schemaPath, { onUsage: (usage) => { job.usage.repair = usage; } });
+    const codexResult = await runCodex(candidate, prompt, reportPath, schemaPath, { activity: job.activity.codex('repair'), onUsage: (usage) => { job.usage.repair = usage; } });
     if (lease.lost) throw new Error('The worker lease was lost while Codex was running');
 
     if (codexResult.structured?.classification !== 'automation_defect') {
@@ -238,11 +239,16 @@ async function processJob(job) {
         ? 'Codex prepared a patch at the recorded repair baseline. The patch has not been run against the QA environment and is unvalidated.'
         : `Codex exited with status ${codexResult.exitCode}; the proposed patch needs human review and was not validated.`,
       patchDiff,
+      changeSummary: codexResult.exitCode === 0 ? codexResult.structured?.changeSummary : undefined,
       report: codexResult.report,
       sessionId: codexResult.sessionId,
       proposedClassification: codexResult.proposedClassification,
     });
   } catch (error) {
+    if (job.protocolVersion === 2 && (error.status >= 500 || ['TimeoutError','AbortError'].includes(error.name) || (error.name === 'TypeError' && /fetch|network/i.test(error.message)))) {
+      console.error(`Build ${job.id}: API delivery interrupted; saved checkpoints will resume after the current lease expires.`);
+      return;
+    }
     const diagnosis = lease.lost
       ? 'The worker lost its lease before the repair could finish. A later worker may retry from a fresh checkout.'
       : safeError(error);
@@ -254,6 +260,79 @@ async function processJob(job) {
     lease.renewals.close();
     await rm(jobRoot, { recursive: true, force: true }).catch((error) => console.error(`Repair job ${job.id} cleanup failed: ${safeError(error)}`));
   }
+}
+
+async function processBuild(job, jobRoot, trusted, candidate, lease) {
+  if (!job.buildState?.batches?.length) throw new Error('Build checkpoint protocol is missing');
+  const totalMs = Number(process.env.REPAIR_BUILD_TIMEOUT_MS || 60 * 60 * 1000);
+  if (!Number.isSafeInteger(totalMs) || totalMs < 1000) throw new Error('Invalid build time budget');
+  const started = job.buildState.startedAt ? Date.parse(job.buildState.startedAt) : Date.now();
+  if (!Number.isFinite(started)) throw new Error('Invalid build checkpoint start time');
+  const remaining = () => Math.max(1, Math.min(CODEX_TIMEOUT_MS, totalMs - (Date.now() - started)));
+  const assertBudget = () => { if (lease.lost) throw new Error('Build lease was lost'); if (Date.now() - started >= totalMs) throw new Error('Build investigation reached its time budget; pending cases remain unprocessed.'); };
+  if (job.checkpointPatch && createHash('sha256').update(job.checkpointPatch).digest('hex') !== job.buildState.patchChecksum) throw new Error('Saved build patch checksum mismatch');
+  let cumulativePatch = job.checkpointPatch ?? null;
+  const restore = async (patch) => {
+    assertGitSuccess('reset', await run('git', ['reset', '--hard', 'HEAD'], { cwd: trusted }));
+    assertGitSuccess('clean', await run('git', ['clean', '-fd'], { cwd: trusted }));
+    if (patch) assertGitSuccess('restore checkpoint', await run('git', ['apply', '--whitespace=nowarn', '-'], { cwd: trusted, input: patch }));
+    await rm(candidate, { recursive: true, force: true });
+    await copyCandidate(trusted, candidate);
+  };
+  await runBuildInvestigation({ state: job.buildState, patch: cumulativePatch, canRepair: permitsAutomationRepair, assertBudget, restore,
+    load: (batchIndex) => api(`/automation-repairs/worker/jobs/${job.id}/batch`, { leaseToken: job.leaseToken, batchIndex }),
+    diagnose: async (batch, input) => {
+      await updatePhase(job, 'triaging', `Reviewing build failures, group ${batch.index + 1} of ${job.buildState.batches.length}`, lease);
+      const images = await prepareEvidence(candidate, input.evidence);
+      const schema = join(jobRoot, `cases-${batch.index}.schema.json`);
+      await writeFile(schema, JSON.stringify(caseTriageSchema(REPAIR_TRIAGE_SCHEMA)), { mode: 0o444 });
+      let usage = null;
+      const prompt = buildTriagePrompt({ ...job, failures: input.failures }, input.evidence)
+        + '\nReturn findings: exactly one {itemId, triage} per saved failure item. Each triage is independent: mixed causes must not block diagnosis of other cases or authorize edits for non-automation cases. Do not omit, merge, or invent item IDs.';
+      const result = await runCodex(candidate, prompt, codexReportPath(candidate, true), schema, { activity: job.activity.codex('triage', batch.index + 1), triage: true, images, timeoutMs: remaining(), onUsage: (value) => { usage = value; }, parseReport: (value) => parseCaseTriages(value, batch.itemIds, parseRepairTriage) });
+      assertBudget();
+      if (result.exitCode !== 0 || (await findChangedPaths(trusted, candidate)).length) throw new Error('Read-only build diagnosis did not complete safely');
+      for (const finding of result.structured.findings) {
+        finding.triage.sourceReferences = await verifiedSourceReferences(trusted, finding.triage.sourceReferences);
+        const limits = [...(input.evidence.limitations ?? [])];
+        if (!job.executionCommit || job.executionCommit.toLowerCase() !== job.sourceCommit.toLowerCase()) limits.push('The inspected baseline is not confirmed equivalent to the failed execution revision.');
+        finding.triage.limitations = [...new Set([...finding.triage.limitations, ...limits])].slice(0,30);
+      }
+      return { findings: result.structured.findings, usage: { triage: usage } };
+    },
+    prepare: async (batch, input, eligible) => {
+      await updatePhase(job, 'investigating', `Preparing automation changes for group ${batch.index + 1}`, lease);
+      const ids = eligible.map((entry) => entry.itemId);
+      const scoped = { ...job, failures: input.failures.filter((entry) => ids.includes(entry.itemId)), triage: eligible.map((entry) => entry.triage) };
+      const schema = join(jobRoot, `repair-${batch.index}.schema.json`);
+      const outcomeSchema = { type: 'array', minItems: 1, maxItems: 20, items: { type: 'object', additionalProperties: false, properties: { itemId: { type: 'integer' }, status: { type: 'string', enum: ['prepared','no_change','blocked'] }, summary: { type: 'string', minLength: 1, maxLength: 240 } }, required: ['itemId','status','summary'] } };
+      await writeFile(schema, JSON.stringify({ ...REPORT_SCHEMA, properties: { ...REPORT_SCHEMA.properties, outcomes: outcomeSchema }, required: [...REPORT_SCHEMA.required, 'outcomes'] }), { mode: 0o444 });
+      let usage = null;
+      const result = await runCodex(candidate, buildPrompt(scoped) + '\nEarlier accepted changes for this build are already in this workspace. Preserve them, including shared helper fixes. Return outcomes: exactly one {itemId, status, summary} for each supplied eligible case, describing the actual change or blocker for that case. Preserve expectation/assertion intent. Do not change unrelated cases. If safe changes cannot be made, explain the blocker.', codexReportPath(candidate), schema, { activity: job.activity.codex('repair', batch.index + 1), timeoutMs: remaining(), onUsage: (value) => { usage = value; }, parseReport: (value) => { parseRepairReport(value); if (!Array.isArray(value.outcomes) || value.outcomes.length !== ids.length || new Set(value.outcomes.map((entry) => entry.itemId)).size !== ids.length || value.outcomes.some((entry) => !ids.includes(entry.itemId) || !['prepared','no_change','blocked'].includes(entry.status) || !entry.summary?.trim() || entry.summary.length > 240)) throw new Error('Invalid per-case repair outcomes'); return value; } });
+      assertBudget();
+      const changed = await findChangedPaths(trusted, candidate);
+      if (result.exitCode !== 0 || result.structured?.classification !== 'automation_defect' || changed.some((path) => !isAllowedPath(path))) {
+        await restore(cumulativePatch);
+        return { outcomes: ids.map((itemId) => ({ itemId, status: 'blocked', summary: 'No new patch accepted: the repair could not safely confirm or prepare the automation change.' })), usage: { repair: usage } };
+      }
+      if (!changed.length) return { outcomes: result.structured.outcomes.map((entry) => ({ ...entry, status: entry.status === 'prepared' ? 'no_change' : entry.status, summary: redactRepairText(entry.summary,240) })), usage: { repair: usage } };
+      if (!result.structured.outcomes.some((entry) => entry.status === 'prepared')) { await restore(cumulativePatch); return { outcomes: result.structured.outcomes, usage: { repair: usage } }; }
+      await applyCandidateChanges(trusted, candidate, changed);
+      const previousPaths = [...(cumulativePatch ?? '').matchAll(/^diff --git a\/(.+) b\/(.+)$/gm)].map((entry) => entry[2]);
+      const patchDiff = await collectPatch(trusted, [...new Set([...previousPaths, ...changed])]);
+      if (Buffer.byteLength(patchDiff) > MAX_PATCH_BYTES) throw new Error('The cumulative build patch exceeds the review limit');
+      cumulativePatch = patchDiff;
+      return { patchDiff, outcomes: result.structured.outcomes.map((entry) => ({ ...entry, summary: redactRepairText(entry.summary,240) })), usage: { repair: usage } };
+    },
+    checkpoint: async (body) => { assertBudget(); const saved = await api(`/automation-repairs/worker/jobs/${job.id}/checkpoint`, { leaseToken: job.leaseToken, ...body }); job.buildState = saved.buildState; job.activity.message(`Accepted ${body.stage} checkpoint for group ${body.batchIndex + 1}/${saved.buildState.batches.length}`); return saved; },
+    finish: async () => { if (lease.lost) throw new Error('Build lease was lost'); await api(`/automation-repairs/worker/jobs/${job.id}/finish-build`, { leaseToken: job.leaseToken }); lease.finished = true;
+      const batches = job.buildState.batches;
+      const reviewed = batches.reduce((sum, batch) => sum + batch.findings.length, 0);
+      const prepared = batches.flatMap((batch) => batch.outcomes).filter((entry) => entry.status === 'prepared').length;
+      job.activity.message(`Investigation finished; ${reviewed} cases reviewed; ${prepared} changes prepared; validation not run`);
+      job.activity.message(prepared && cumulativePatch ? 'Draft PR publication handed to backend; publication result appears in backend logs and Repair Lab' : 'No draft PR queued: no eligible code change prepared');
+    },
+  });
 }
 
 async function cloneAtCommit(job, checkoutPath) {
@@ -337,21 +416,26 @@ ${JSON.stringify({ workflowFile: job.workflowFile, jobPlanYaml: job.jobPlanYaml 
 Selected failed cases and evidence (JSON data):
 ${failureEvidence}
 
-Return the required structured JSON diagnosis with a proposed classification, evidence, attempted commands, and limitations. If you propose a code change, preserve the existing scenario intent and assertions. Do not include secrets in your report.`;
+Return the required structured JSON diagnosis with a proposed classification, evidence, attempted commands, and limitations. Include changeSummary: one sentence, at most 240 characters, describing only the edits you actually made (or explicitly that no edit was made). If you propose a code change, preserve the existing scenario intent and assertions. Do not include secrets in your report.`;
 }
 
-async function runCodex(cwd, prompt, reportPath, schemaPath, { triage = false, images = [], onUsage } = {}) {
-  const result = await executeCodex({ run, runnerArgs: CODEX_RUNNER_ARGS, cwd, prompt, reportPath, schemaPath,
-    sandbox: triage ? 'read-only' : 'workspace-write', timeoutMs: CODEX_TIMEOUT_MS, images, onUsage, resolveSessionUsage: (sessionId) => readCodexSessionUsage('/home/codex/.codex', sessionId),
-    parseReport: triage ? parseRepairTriage : (structured) => {
-      if (!structured || !REPORT_SCHEMA.properties.classification.enum.includes(structured.classification)
-        || typeof structured.diagnosis !== 'string'
-        || !['evidence', 'attemptedCommands', 'limitations'].every((key) => Array.isArray(structured[key]) && structured[key].every((item) => typeof item === 'string'))) throw new Error('Invalid repair report');
-      return structured;
-    },
-  });
-  return { ...result, proposedClassification: result.structured?.classification ?? 'unknown',
-    report: redact(result.report).slice(0, 30000), errorSummary: redact(result.stderr).slice(-5000) };
+async function runCodex(cwd, prompt, reportPath, schemaPath, { triage = false, images = [], onUsage, activity, parseReport, timeoutMs = CODEX_TIMEOUT_MS } = {}) {
+  let measuredUsage = null;
+  activity?.started();
+  try {
+    const result = await executeCodex({ run, runnerArgs: CODEX_RUNNER_ARGS, cwd, prompt, reportPath, schemaPath,
+      sandbox: triage ? 'read-only' : 'workspace-write', timeoutMs, images, onEvent: activity?.event,
+      onUsage: (usage) => { measuredUsage = usage; onUsage?.(usage); },
+      resolveSessionUsage: (sessionId) => readCodexSessionUsage('/home/codex/.codex', sessionId),
+      parseReport: parseReport ?? (triage ? parseRepairTriage : parseRepairReport),
+    });
+    activity?.completed({ exitCode: result.exitCode, usage: measuredUsage });
+    return { ...result, proposedClassification: result.structured?.classification ?? 'unknown',
+      report: redact(result.report).slice(0, 30000), errorSummary: redact(result.stderr).slice(-5000) };
+  } catch (error) {
+    activity?.completed({ usage: measuredUsage });
+    throw error;
+  }
 }
 
 async function prepareEvidence(candidate, evidence) {
@@ -394,7 +478,7 @@ ${JSON.stringify({ workflowFile: job.workflowFile, jobPlanYaml: job.jobPlanYaml,
 Recorded history, text attachments, image references, and missing-evidence limitations (JSON):
 ${JSON.stringify(evidence)}
 
-Cite case references, failed steps, attachment IDs, relevant source paths, and execution IDs in your reasoning. Do not include secrets.`;
+Include a headline of at most 100 characters naming the failure, and summary of at most 240 characters explaining the observed cause. Keep uncertainty explicit. Include sourceReferences as exact baseline file paths and line numbers supporting your finding (or an empty array). Cite case references, failed steps, attachment IDs, relevant source paths, and execution IDs in your reasoning. Do not include secrets.`;
 }
 
 async function findChangedPaths(base, candidate) {

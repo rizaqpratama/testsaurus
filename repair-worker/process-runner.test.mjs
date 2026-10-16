@@ -22,8 +22,8 @@ test('forces a subprocess that ignores SIGTERM to stop', async () => {
 });
 test('explicit cancellation forces a resistant subprocess to stop', async () => {
   const runner = createProcessRunner({ terminationGraceMs: 30 });
-  const pending = runner.run(process.execPath, ['-e', 'process.on("SIGTERM",()=>{}); setInterval(()=>{},1000)']);
-  const stop = setTimeout(() => runner.stop(), 150);
+  const pending = runner.run(process.execPath, ['-e', 'process.on("SIGTERM",()=>{}); console.log("ready"); setInterval(()=>{},1000)'], {
+    onStdout: (chunk) => { if (chunk.toString().includes('ready')) runner.stop(); },
+  });
   await assert.rejects(pending, /SIGKILL/);
-  clearTimeout(stop);
 });
