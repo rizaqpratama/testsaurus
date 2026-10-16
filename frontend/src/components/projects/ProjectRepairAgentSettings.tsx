@@ -13,21 +13,19 @@ import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectVa
 
 export default function ProjectRepairAgentSettings({ projectId }: { projectId: number }) {
   const [settings, setSettings] = useState<AutomationRepairSettings | null>(null);
-  const [token, setToken] = useState('');
-  const [clearToken, setClearToken] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
-    setSettings(null); setToken(''); setClearToken(false); setError(null);
+    setSettings(null); setError(null);
     const load = async (initial: boolean) => {
       try {
         const response = await automationRepairsApi.settings(projectId);
         if (cancelled) return;
         if (initial) setSettings(response.data);
-        else setSettings((current) => current ? { ...current, workerOnline: response.data.workerOnline, workerLastSeenAt: response.data.workerLastSeenAt } : current);
+        else setSettings((current) => current ? { ...current, workerOnline: response.data.workerOnline, workerLastSeenAt: response.data.workerLastSeenAt, publishingConfigured: response.data.publishingConfigured } : current);
       } catch (failure) {
         if (!cancelled && initial) setError(failure instanceof Error ? failure.message : 'Could not load repair settings');
       }
@@ -49,12 +47,9 @@ export default function ProjectRepairAgentSettings({ projectId }: { projectId: n
     try {
       const response = await automationRepairsApi.updateSettings(projectId, {
         baseBranch: settings.baseBranch,
-        sourceMode: settings.sourceMode, autoPublishDraft: settings.autoPublishDraft,
-        queueMode: settings.queueMode ?? 'manual', dailyTime: settings.dailyTime ?? '02:00', timeZone: settings.timeZone ?? 'UTC',
-        ...(token.trim() ? { publisherToken: token.trim() } : {}),
-        ...(clearToken ? { clearPublisherToken: true } : {}),
+        sourceMode: settings.sourceMode,
       });
-      setSettings(response.data); setToken(''); setClearToken(false); setSaved(true);
+      setSettings(response.data); setSaved(true);
     } catch (failure) { setError(failure instanceof Error ? failure.message : 'Could not save repair settings'); }
     finally { setSaving(false); }
   }
@@ -86,37 +81,14 @@ export default function ProjectRepairAgentSettings({ projectId }: { projectId: n
           </Field>
         </FieldGroup>
       </FieldSet>
-      <FieldSet disabled={saving}>
-        <FieldLegend>Daily repair queue</FieldLegend>
-        <FieldGroup>
-          <Field orientation="horizontal">
-            <input id="repair-daily-enabled" type="checkbox" checked={settings.queueMode === 'daily'} onChange={(e) => change('queueMode', e.target.checked ? 'daily' : 'manual')} className="size-4 accent-[var(--primary)]" />
-            <FieldContent><FieldLabel htmlFor="repair-daily-enabled">Automatically queue repairs daily</FieldLabel><FieldDescription>At the selected time, classify failures from each opted-in run’s latest execution after reports finish importing. Original test results are preserved; retry recommendations never rerun tests.</FieldDescription></FieldContent>
-          </Field>
-          {settings.queueMode === 'daily' && <>
-            <Field><FieldLabel htmlFor="repair-daily-time">Daily time</FieldLabel><Input id="repair-daily-time" type="time" value={settings.dailyTime ?? '02:00'} onChange={(e) => change('dailyTime', e.target.value)} required /></Field>
-            <Field><FieldLabel htmlFor="repair-timezone">Timezone</FieldLabel><Input id="repair-timezone" value={settings.timeZone ?? 'UTC'} onChange={(e) => change('timeZone', e.target.value)} placeholder="Asia/Jakarta" maxLength={100} required /><FieldDescription>Use an IANA timezone such as Asia/Jakarta. Only executions finished within the last 24 hours with imported reports are eligible.</FieldDescription></Field>
-            {settings.nextScheduledAt && <FieldDescription>Next queue: {new Date(settings.nextScheduledAt).toLocaleString('en-GB', { timeZone: settings.timeZone ?? 'UTC' })} ({settings.timeZone}).</FieldDescription>}
-            {settings.scheduleError && <Alert variant="destructive"><AlertTitle>Last schedule needs attention</AlertTitle><AlertDescription>{settings.scheduleError}</AlertDescription></Alert>}
-          </>}
-        </FieldGroup>
-      </FieldSet>
-      <FieldSet disabled={saving}>
-        <FieldLegend>Draft PR publishing</FieldLegend>
-        <FieldGroup>
-          <Field orientation="horizontal">
-            <input id="repair-auto-publish" type="checkbox" checked={settings.autoPublishDraft} onChange={(e) => change('autoPublishDraft', e.target.checked)} className="size-4 accent-[var(--primary)]" />
-            <FieldContent><FieldLabel htmlFor="repair-auto-publish">Automatically create draft PRs</FieldLabel><FieldDescription>Publish accepted patches from new repair jobs. Drafts include the failure context and remain explicitly unvalidated.</FieldDescription></FieldContent>
-          </Field>
-          <Field>
-            <FieldLabel htmlFor="repair-publisher-token">GitHub publishing token</FieldLabel>
-            <Input id="repair-publisher-token" type="password" autoComplete="new-password" value={token} disabled={!settings.encryptionReady || clearToken} onChange={(e) => { setToken(e.target.value); setSaved(false); }} placeholder={settings.publisherTokenConfigured ? 'Leave blank to keep the saved credential' : 'GitHub personal access token'} />
-            <FieldDescription>{settings.publisherTokenConfigured ? 'A credential is saved. It is encrypted and never returned to this page.' : 'No publishing credential is saved.'} Use a token covering the workflow repositories: fine-grained Contents and Pull requests read/write, or classic repo scope. It stays in the backend and is not sent to Codex.</FieldDescription>
-          </Field>
-          {settings.publisherTokenConfigured && <Field orientation="horizontal"><input id="repair-clear-token" type="checkbox" checked={clearToken} onChange={(e) => { setClearToken(e.target.checked); setToken(''); setSaved(false); if (e.target.checked) change('autoPublishDraft', false); }} className="size-4 accent-[var(--primary)]" /><FieldLabel htmlFor="repair-clear-token">Remove the saved publishing credential when saving</FieldLabel></Field>}
-        </FieldGroup>
-      </FieldSet>
-      {!settings.encryptionReady && <Alert variant="destructive"><AlertTitle>Credential storage is unavailable</AlertTitle><AlertDescription>Configure INTEGRATION_TOKENS_MASTER_KEY on the backend before saving a publishing credential.</AlertDescription></Alert>}
+      <Alert><AlertTitle>{settings.autoQueueEnabled ? 'Automatic build investigation enabled' : 'Automatic build investigation off'}</AlertTitle><AlertDescription>{settings.autoQueueEnabled ? 'After final results and evidence are uploaded, opted-in runs queue one investigation for the whole build.' : 'Use Investigate this build in Repair Lab for local testing. Automatic triggering is enabled separately at deployment.'}</AlertDescription></Alert>
+      <Alert variant={settings.publishingConfigured ? 'default' : 'destructive'}>
+        <AlertTitle>{settings.publishingConfigured ? 'Draft PR publishing configured' : 'Draft PR publishing unavailable'}</AlertTitle>
+        <AlertDescription>
+          <p>Repairs that produce a code fix automatically create a draft PR. Review the changes and validate the failed scenarios in GitHub before merging.</p>
+          <p>{settings.publishingConfigured ? 'Publishing uses the platform GitHub account. No personal token is needed here.' : 'Ask the platform administrator to configure GitHub publishing. Investigations can continue, but code fixes cannot be published until setup is complete.'}</p>
+        </AlertDescription>
+      </Alert>
       {error && <Alert variant="destructive"><AlertTitle>Could not save settings</AlertTitle><AlertDescription>{error}</AlertDescription></Alert>}
       {saved && <p role="status" className="text-sm text-[var(--body)]">Repair settings saved. New jobs use this configuration.</p>}
       <div><Button type="submit" variant="cta" disabled={saving}>{saving ? 'Saving…' : 'Save repair settings'}</Button></div>

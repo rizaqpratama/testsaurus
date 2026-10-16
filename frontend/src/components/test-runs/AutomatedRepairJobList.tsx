@@ -2,6 +2,7 @@
 
 import { CircleDot, Clock3, LoaderCircle, RefreshCw } from 'lucide-react';
 import Button from '@/components/ui/Button';
+import { repairTitle } from '@/lib/repair-handoff';
 import { cn } from '@/lib/cn';
 import { Badge } from '@/components/ui/Badge';
 import type { AutomationRepairJob } from '@/lib/api/automation-repairs';
@@ -9,23 +10,25 @@ import type { AutomationRepairJob } from '@/lib/api/automation-repairs';
 export function repairStatusLabel(job: AutomationRepairJob): string {
   if (job.status === 'queued') return 'Waiting for worker';
   if (job.status === 'running') return job.phase.replaceAll('_', ' ');
+  if (job.status === 'triaged' && job.protocolVersion === 2) return 'Investigation complete';
   if (job.status === 'triaged') return job.triage?.action === 'already_fixed' ? 'Already fixed' : job.triage?.action === 'retry' ? 'Retry recommended' : job.triage?.action === 'investigate' ? 'Needs investigation' : 'More evidence needed';
-  if (job.status === 'patch_ready') return job.pullRequestUrl ? 'Draft PR ready' : 'Patch ready';
+  if (job.status === 'patch_ready') return job.pullRequestUrl ? 'Draft PR ready' : job.publicationStatus === 'failed' ? 'Publishing failed' : ['pending', 'publishing'].includes(job.publicationStatus ?? '') ? 'Creating draft PR' : 'PR not published';
   if (job.status === 'needs_human') return 'Needs human review';
   if (job.status === 'cancelled') return 'Cancelled';
   return 'Investigation failed';
 }
 
-export function repairStatusClass(status: AutomationRepairJob['status']): string {
-  if (status === 'patch_ready') return 'border-[var(--success-ink)]/30 bg-[var(--success-ink)]/10 text-[var(--success-ink)]';
+export function repairStatusClass(status: AutomationRepairJob['status'], publication?: AutomationRepairJob['publicationStatus']): string {
+  if (status === 'failed' || publication === 'failed') return 'border-[var(--destructive)]/30 bg-[var(--destructive)]/10 text-[var(--destructive)]';
+  if (status === 'patch_ready' && (publication === 'off' || !publication)) return 'border-[var(--semantic-warning)]/40 bg-[var(--semantic-warning)]/10 text-[var(--foreground)]';
   if (status === 'running') return 'border-[var(--accent)]/30 bg-[var(--accent)]/10 text-[var(--foreground)]';
-  if (status === 'failed' || status === 'needs_human') return 'border-[var(--destructive)]/30 bg-[var(--destructive)]/10 text-[var(--destructive)]';
+  if (status === 'needs_human') return 'border-[var(--destructive)]/30 bg-[var(--destructive)]/10 text-[var(--destructive)]';
   return 'border-[var(--hairline)] bg-[var(--canvas-soft)] text-[var(--muted-foreground)]';
 }
 
 function dateLabel(value: string | Date): string {
   const date = new Date(value);
-  return Number.isNaN(date.valueOf()) ? String(value) : date.toLocaleString();
+  return Number.isNaN(date.valueOf()) ? String(value) : new Intl.DateTimeFormat(undefined, { year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }).format(date);
 }
 
 export function AutomatedRepairJobList({
@@ -49,9 +52,9 @@ export function AutomatedRepairJobList({
       </div>
       <div className="grid max-h-80 gap-2 overflow-y-auto p-4 sm:grid-cols-2 sm:p-5 lg:grid-cols-3">
         {loading && jobs.length === 0 ? <p className="text-sm text-[var(--muted-foreground)]">Loading repair jobs…</p> : jobs.length === 0 ? <p className="text-sm text-[var(--muted-foreground)]">No repair jobs have been created for this execution.</p> : jobs.map((job) => (
-          <button key={job.id} type="button" onClick={() => onSelect(job.id)} aria-pressed={selectedJobId === job.id} className={cn("flex w-full items-start gap-3 rounded-[var(--rounded-md)] border p-3 text-left outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]", selectedJobId === job.id ? "border-[var(--primary)] bg-[var(--canvas-soft)] ring-1 ring-[var(--primary)]" : "border-[var(--hairline)] hover:bg-[var(--canvas-soft)]")}>
+          <button key={job.id} type="button" onClick={() => onSelect(job.id)} aria-pressed={selectedJobId === job.id} aria-label={`Repair #${job.id} ${repairStatusLabel(job)}: ${repairTitle(job)}`} className={cn("flex w-full items-start gap-3 rounded-[var(--rounded-md)] border p-3 text-left outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]", selectedJobId === job.id ? "border-[var(--primary)] bg-[var(--canvas-soft)] ring-1 ring-[var(--primary)]" : "border-[var(--hairline)] hover:bg-[var(--canvas-soft)]")}>
             {job.status === 'running' ? <LoaderCircle aria-hidden="true" className="mt-0.5 size-4 shrink-0 animate-spin motion-reduce:animate-none text-[var(--accent)]" /> : job.status === 'queued' ? <Clock3 aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-[var(--muted-foreground)]" /> : <CircleDot aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-[var(--muted-foreground)]" />}
-            <span className="min-w-0 flex-1"><span className="flex flex-wrap items-center justify-between gap-2"><span className="text-sm font-medium text-[var(--foreground)]">Repair #{job.id}</span><Badge className={repairStatusClass(job.status)}>{repairStatusLabel(job)}</Badge></span><span className="mt-1 block text-xs text-[var(--muted-foreground)]">{dateLabel(job.createdAt)} · {job.attemptCount || 0} {job.attemptCount === 1 ? 'attempt' : 'attempts'}</span></span>
+            <span className="min-w-0 flex-1"><span className="flex flex-wrap items-center justify-between gap-2"><span className="min-w-0 break-words text-sm font-medium text-[var(--foreground)]">{repairTitle(job)}</span><Badge className={repairStatusClass(job.status, job.publicationStatus)}>{repairStatusLabel(job)}</Badge></span><span className="mt-1 block text-xs text-[var(--muted-foreground)]">Repair #{job.id} · {job.cases?.length ?? 0} cases · {dateLabel(job.createdAt)}</span></span>
           </button>
         ))}
       </div>

@@ -1,129 +1,472 @@
-'use client';
+"use client";
+import { BuildRepairCaseOutcomes } from "./BuildRepairCaseOutcomes";
 
-import { permitsAutomationRepair } from '@testsaurus/shared';
-import { AutomatedRepairUsage } from './AutomatedRepairUsage';
-import { AutomatedRepairTriage } from './AutomatedRepairTriage';
-import { ExternalLink } from 'lucide-react';
-import { RepairDisclosure } from './RepairDisclosure';
-import Link from 'next/link';
-import type { TestRun } from '@/types';
-import { Badge } from '@/components/ui/Badge';
-import Button from '@/components/ui/Button';
-import type { AutomationRepairJob, AutomationRepairSettings } from '@/lib/api/automation-repairs';
-import { repairStatusClass, repairStatusLabel } from './AutomatedRepairJobList';
+import { useRef } from "react";
+import {
+  permitsAutomationRepair,
+  validRepairSourceReference,
+} from "@testsaurus/shared";
+import { ExternalLink } from "lucide-react";
+import Link from "next/link";
+import type { TestRun } from "@/types";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Badge } from "@/components/ui/Badge";
+import Button from "@/components/ui/Button";
+import type {
+  AutomationRepairJob,
+  AutomationRepairSettings,
+} from "@/lib/api/automation-repairs";
+import {
+  relatedRepairs,
+  repairFinding,
+  repairNextAction,
+  repairReportPath,
+  repairTitle,
+  safeRepairArtifactPath,
+  safeRepairPrUrl,
+} from "@/lib/repair-handoff";
+import { AutomatedRepairUsage } from "./AutomatedRepairUsage";
+import { AutomatedRepairTriage } from "./AutomatedRepairTriage";
+import { RepairDisclosure } from "./RepairDisclosure";
+import { RepairAgentPrompt } from "./RepairAgentPrompt";
+import { repairStatusClass, repairStatusLabel } from "./AutomatedRepairJobList";
 
 export function AutomatedRepairJobDetail({
   run,
   job,
+  jobs = [],
   settings,
   publishing,
-  retrying,
+  canManage = true,
   onPublish,
-  onRetry,
 }: {
   run: TestRun;
   job: AutomationRepairJob | null;
+  jobs?: AutomationRepairJob[];
   settings: AutomationRepairSettings | null;
   publishing: boolean;
-  retrying: boolean;
+  canManage?: boolean;
   onPublish: () => void;
-  onRetry: () => void;
 }) {
+  const evidence = useRef<HTMLDetailsElement>(null);
   if (!job) return null;
-  const outcome = jobOutcome(job);
+  const pr = safeRepairPrUrl(job);
+  const publishingPending = ["pending", "publishing"].includes(
+    job.publicationStatus ?? "",
+  );
+  const related = relatedRepairs(job, jobs);
+  const relatedPr = related.find((entry) => safeRepairPrUrl(entry.job));
+  const showEvidence = () => {
+    if (evidence.current) {
+      evidence.current.open = true;
+      evidence.current.querySelector("summary")?.focus();
+      evidence.current.scrollIntoView({
+        block: "nearest",
+        behavior: "instant",
+      });
+    }
+  };
   return (
-    <section className="min-w-0 rounded-[var(--rounded-lg)] border border-[var(--hairline)] bg-[var(--surface-card)]">
-      <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[var(--hairline)] p-4 sm:p-5">
-        <div><h2 className="text-base font-semibold text-[var(--foreground)]">Repair #{job.id}</h2><p className="mt-1 break-words font-mono text-xs text-[var(--muted-foreground)]">{job.repositoryOwner}/{job.repositoryName} · {job.sourceCommit?.slice(0, 12) ?? 'awaiting checkout'}</p></div>
-        <Badge className={repairStatusClass(job.status)}>{repairStatusLabel(job)}</Badge>
-      </div>
-      <div className="flex flex-col gap-4 p-4 sm:p-5">
-        <section aria-label="Job outcome" aria-live="polite" className="rounded-[var(--rounded-md)] bg-[var(--canvas-soft)] p-4">
-          <h3 className="text-lg font-semibold text-[var(--foreground)]">{outcome.title}</h3>
-          <p className="mt-1 break-words text-sm leading-relaxed text-[var(--muted-foreground)]">{outcome.description}</p>
+    <section
+      aria-label="Selected repair report"
+      className="min-w-0 rounded-[var(--rounded-lg)] border border-[var(--hairline)] bg-[var(--surface-card)] p-4 text-[var(--foreground)] sm:p-5"
+    >
+      <div className="flex flex-col gap-4">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div className="min-w-0">
+            <h2 className="break-words text-lg font-semibold">
+              {repairTitle(job)}
+            </h2>
+            <p className="mt-1 text-xs text-[var(--muted-foreground)]">
+              Repair #{job.id} · {job.caseCount ?? job.cases?.length ?? "Unknown number of"}{" "}
+              affected {job.cases?.length === 1 ? "case" : "cases"}
+            </p>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <Badge
+              className={repairStatusClass(job.status, job.publicationStatus)}
+            >
+              {repairStatusLabel(job)}
+            </Badge>
+            <Badge variant="outline">Not validated</Badge>
+          </div>
+        </div>
+        <section
+          aria-label="Job outcome"
+          aria-live="polite"
+          className="flex flex-col gap-2"
+        >
+          <p className="text-sm leading-relaxed">{repairFinding(job)}</p>
+          {job.result?.changeSummary && (
+            <p className="text-sm leading-relaxed">
+              <span className="font-medium">Prepared change: </span>
+              {job.result.changeSummary}
+            </p>
+          )}
         </section>
-        {job.status === 'patch_ready' && <div className="flex flex-col items-start gap-3 rounded-[var(--rounded-md)] border border-[var(--hairline)] p-3">
-          <h3 className="text-xs font-semibold text-[var(--foreground)]">Review the proposed fix</h3>
-          {job.pullRequestUrl ? <Button variant="cta" asChild><a href={job.pullRequestUrl} target="_blank" rel="noopener noreferrer">Open draft PR<ExternalLink aria-hidden="true" data-icon="inline-end" /></a></Button> : <>
-            {['pending', 'publishing'].includes(job.publicationStatus ?? '') ? <p role="status" className="text-xs text-[var(--muted-foreground)]">{run.repairAgentEnabled ? 'Publishing draft PR in the background…' : 'Draft PR publication is paused while the repair agent is off for this run.'}</p> : <Button type="button" variant="outline" disabled={publishing || !run.repairAgentEnabled || !settings?.publisherTokenConfigured || !permitsAutomationRepair(job.triage)} onClick={onPublish}>{publishing ? 'Queuing…' : job.publicationStatus === 'failed' ? 'Retry draft PR' : 'Create draft PR'}</Button>}
-            {!permitsAutomationRepair(job.triage) && <p className="text-xs text-[var(--muted-foreground)]">Publishing requires a triage decision that authorizes an automation repair. Older patches remain available for review.</p>}
-            {!settings?.publisherTokenConfigured && <p className="text-xs text-[var(--muted-foreground)]">Save a GitHub publishing credential in <Link href={`/projects/${run.projectId}/settings/repair-agent`} className="underline">repair agent settings</Link>.</p>}
-          </>}
-          <p className="text-sm leading-relaxed text-[var(--muted-foreground)]">QA validation is still needed. Check out the PR branch, run the failed scenarios, and review the diff before merging.</p>
-          {job.publicationError && <p role="alert" className="text-xs text-[var(--destructive)]">{job.publicationError}</p>}
-        </div>}
-        {job.status === 'queued' && settings?.workerOnline === false && <p className="text-sm text-[var(--muted-foreground)]">The worker is offline. Start the repair worker service to process this queue. <Link href={`/projects/${run.projectId}/settings/repair-agent`} className="underline underline-offset-2">Check worker settings</Link></p>}
-        <AutomatedRepairUsage job={job} />
-        <dl className="grid gap-3 text-xs sm:grid-cols-2">
-          <div><dt className="text-[var(--muted-foreground)]">Inspected baseline</dt><dd className="mt-1 break-words font-mono text-[var(--foreground)]" title={job.sourceCommit ?? undefined}>{job.sourceBranch ?? 'branch not recorded'} · {job.sourceCommit?.slice(0, 12) ?? 'awaiting checkout'}</dd></div>
-          <div><dt className="text-[var(--muted-foreground)]">Failed execution revision</dt><dd className="mt-1 break-words font-mono text-[var(--foreground)]" title={job.executionCommit ?? undefined}>{job.executionCommit?.slice(0, 12) ?? 'not recorded'}</dd></div>
-        </dl>
-        {job.status === 'failed' && job.triage && (job.errorMessage || job.diagnosis) && <p role="alert" className="whitespace-pre-wrap break-words rounded-[var(--rounded-md)] bg-[var(--destructive)]/10 p-3 text-sm text-[var(--destructive)]">{job.errorMessage || job.diagnosis}</p>}
-        {job.triage && <AutomatedRepairTriage triage={job.triage} />}
-        {job.status !== 'failed' && job.triage && job.diagnosis && job.diagnosis.trim() !== job.triage.reasoning.trim() && <RepairDisclosure title="Worker report"><p className="whitespace-pre-wrap break-words text-sm leading-relaxed text-[var(--foreground)]">{job.diagnosis}</p></RepairDisclosure>}
-        {!job.triage && <p className="whitespace-pre-wrap break-words text-sm text-[var(--foreground)]">{job.diagnosis ?? job.errorMessage ?? job.statusMessage ?? 'Waiting for the repair worker.'}</p>}
-        {job.result?.changedPaths?.length ? <div><h3 className="mb-1 text-xs font-semibold text-[var(--foreground)]">Changed files</h3><ul className="list-inside list-disc text-xs text-[var(--muted-foreground)]">{job.result.changedPaths.map((path) => <li key={path} className="break-words font-mono">{path}</li>)}</ul></div> : null}
-        {job.result?.proposedClassification && <div><h3 className="mb-1 text-xs font-semibold text-[var(--foreground)]">Classification</h3><p className="text-xs text-[var(--muted-foreground)]">{formatClassification(job.result.proposedClassification)}</p></div>}
-        {job.attempts?.length ? <RepairDisclosure title="Investigation attempts" count={job.attempts.length}>
-          <ol className="flex flex-col gap-3">
-            {job.attempts.map((attempt) => <li key={attempt.id ?? `${attempt.jobId}-${attempt.attemptNumber}`} className="rounded-[var(--rounded-sm)] border border-[var(--hairline)] bg-[var(--canvas-soft)] p-3">
-              <div className="flex flex-wrap items-center justify-between gap-2"><span className="text-xs font-semibold text-[var(--foreground)]">Attempt #{attempt.attemptNumber}</span><Badge className={repairStatusClass(attempt.status)}>{formatAttemptStatus(attempt.status, attempt.phase)}</Badge></div>
-              <p className="mt-2 text-xs text-[var(--muted-foreground)]">Started {formatDate(attempt.startedAt)} · {attempt.finishedAt ? `Finished ${formatDate(attempt.finishedAt)}` : 'In progress'}</p>
-              <div className="mt-2"><RepairDisclosure title="Worker details"><dl className="mt-2 grid gap-x-4 gap-y-1 text-xs text-[var(--muted-foreground)] sm:grid-cols-2">
-                <div><dt className="inline">Worker: </dt><dd className="inline break-all font-mono">{attempt.workerId ?? 'unknown'}</dd></div>
-                <div><dt className="inline">Source: </dt><dd className="inline break-all font-mono">{attempt.sourceCommit?.slice(0, 12) ?? 'awaiting checkout'}</dd></div>
-                <div><dt className="inline">Started: </dt><dd className="inline">{formatDate(attempt.startedAt)}</dd></div>
-                <div><dt className="inline">Finished: </dt><dd className="inline">{attempt.finishedAt ? formatDate(attempt.finishedAt) : 'in progress'}</dd></div>
-                {attempt.sessionId && <div><dt className="inline">Session: </dt><dd className="inline break-all font-mono">{attempt.sessionId}</dd></div>}
-              </dl>
-              {attempt.runtimeMetadata && <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-[var(--muted-foreground)]">{Object.entries(attempt.runtimeMetadata).filter(([, value]) => value).map(([key, value]) => <span key={key} className="min-w-0 break-words"><span className="font-medium">{formatMetadataKey(key)}:</span> {value}</span>)}</div>}
-              </RepairDisclosure></div>
-              {attempt.result?.proposedClassification && <p className="mt-2 text-xs text-[var(--muted-foreground)]">Classification: {formatClassification(attempt.result.proposedClassification)}</p>}
-              {attempt.diagnosis && <p className="mt-2 whitespace-pre-wrap break-words text-xs text-[var(--muted-foreground)]">{attempt.diagnosis}</p>}
-            </li>)}
-          </ol>
-        </RepairDisclosure> : null}
-        {job.status !== 'triaged' && canRetryRepair(run, job) && <div className="flex flex-wrap items-center justify-between gap-3 rounded-[var(--rounded-md)] border border-[var(--hairline)] p-3">
-          <div><h3 className="text-xs font-semibold text-[var(--foreground)]">Try investigation again</h3><p className="mt-1 text-xs text-[var(--muted-foreground)]">Start a new worker attempt for this job. Any patch remains unvalidated.</p></div>
-          <Button type="button" variant="outline" disabled={retrying} onClick={onRetry}>{retrying ? 'Retrying…' : 'Retry investigation'}</Button>
-        </div>}
-        {job.patchDiff && <RepairDisclosure title="Proposed diff · needs QA" count={job.result?.changedPaths?.length}><pre className="max-h-[480px] overflow-auto whitespace-pre rounded-[var(--rounded-md)] bg-[var(--canvas-soft)] p-3 font-mono text-xs leading-relaxed text-[var(--foreground)]">{job.patchDiff}</pre></RepairDisclosure>}
-        {job.events?.length ? <RepairDisclosure title="Activity" count={job.events.length}><ol className="flex flex-col gap-2">{job.events.map((event) => <li key={event.id} className="flex items-start gap-2 text-xs"><span className="mt-1 size-1.5 shrink-0 rounded-full bg-[var(--accent)]" /><span className="min-w-0 flex-1 break-words text-[var(--muted-foreground)]">{event.message}</span><time className="shrink-0 text-[var(--muted-foreground)]">{new Date(event.createdAt).toLocaleTimeString()}</time></li>)}</ol></RepairDisclosure> : null}
+        {job.protocolVersion !== 2 && job.cases?.length ? (
+          <div
+            className="flex flex-wrap gap-x-4 gap-y-2 text-sm"
+            aria-label="Affected cases"
+          >
+            {job.cases.slice(0, 3).map((item) => (
+              <span key={item.itemId} className="min-w-0 break-words">
+                {item.resultsPath ? (
+                  <Link
+                    className="underline underline-offset-2"
+                    href={item.resultsPath}
+                  >
+                    {item.refId} · {item.title}
+                  </Link>
+                ) : (
+                  `${item.refId} · ${item.title}`
+                )}
+              </span>
+            ))}
+            {job.cases.length > 3 && (
+              <span className="text-[var(--muted-foreground)]">
+                +{job.cases.length - 3} more in evidence
+              </span>
+            )}
+          </div>
+        ) : null}
+        <p className="text-sm text-[var(--muted-foreground)]">
+          {!pr && relatedPr
+            ? "Check the related PR’s case coverage before continuing with this repair."
+            : repairNextAction(job)}
+        </p>
+        {!pr && relatedPr && (
+          <p className="text-sm">
+            <Link
+              href={repairReportPath({
+                ...relatedPr.job,
+                executionIndex: job.executionIndex,
+              })}
+              className="underline underline-offset-2"
+            >
+              Repair #{relatedPr.job.id} has a recorded PR
+            </Link>{" "}
+            ·{" "}
+            {relatedPr.exactCases
+              ? "Same cases; fixes may differ"
+              : `${relatedPr.overlap} shared cases; coverage differs`}
+          </p>
+        )}
+        <div className="flex flex-wrap items-center gap-2">
+          {pr && (
+            <Button variant="cta" asChild>
+              <a href={pr} target="_blank" rel="noopener noreferrer">
+                View draft PR
+                <ExternalLink data-icon="inline-end" aria-hidden="true" />
+              </a>
+            </Button>
+          )}
+          {job.status === "patch_ready" && !pr && !publishingPending && (
+            <Button
+              type="button"
+              variant="cta"
+              disabled={
+                !canManage || publishing ||
+                !run.repairAgentEnabled ||
+                !settings?.publishingConfigured ||
+                !(job.protocolVersion === 2 ? job.progress?.complete && job.progress.prepared > 0 : permitsAutomationRepair(job.triage))
+              }
+              onClick={onPublish}
+            >
+              {publishing
+                ? "Queuing…"
+                : job.publicationStatus === "failed"
+                  ? "Retry draft PR"
+                  : "Publish saved fix"}
+            </Button>
+          )}
+          <Button type="button" variant="outline" onClick={showEvidence}>
+            View evidence
+          </Button>
+        </div>
+        {job.status === "patch_ready" && !pr && publishingPending && (
+          <p role="status" className="text-sm text-[var(--muted-foreground)]">
+            {run.repairAgentEnabled
+              ? "Publishing draft PR in the background…"
+              : "Draft PR publication is paused while the repair agent is off for this run."}
+          </p>
+        )}
+        {job.status === "patch_ready" &&
+          !pr &&
+          settings?.publishingConfigured === false && (
+            <Alert variant="destructive">
+              <AlertTitle>Draft PR publishing unavailable</AlertTitle>
+              <AlertDescription>
+                Ask the platform administrator to configure GitHub publishing,
+                then retry. The generated fix is retained.
+              </AlertDescription>
+            </Alert>
+          )}
+        {job.publicationError && (
+          <Alert variant="destructive">
+            <AlertTitle>Draft PR publication failed</AlertTitle>
+            <AlertDescription>{job.publicationError}</AlertDescription>
+          </Alert>
+        )}
+        {!run.repairAgentEnabled && !pr && (
+          <p className="text-sm text-[var(--muted-foreground)]">
+            Repair is off for this run. Enable it in run settings to resume
+            processing.
+          </p>
+        )}
+        {job.status === "queued" && settings?.workerOnline === false && (
+          <p className="text-sm text-[var(--muted-foreground)]">
+            Worker offline. Start the worker service to process this queue.
+          </p>
+        )}
+        {job.progress && <p className="text-sm text-[var(--muted-foreground)]">{job.progress.reviewed} of {job.progress.total} reviewed · {job.progress.prepared} prepared · {job.progress.needsAction} need action{!job.progress.complete && ["failed","cancelled"].includes(job.status) ? " · Incomplete investigation" : ""}</p>}
+        <RepairAgentPrompt key={job.id} job={job} />
+        <BuildRepairCaseOutcomes job={job} />
+        <RepairDisclosure title="Evidence and analysis" detailsRef={evidence}>
+          <div className="flex flex-col gap-5">
+            {job.triage ? (
+              <AutomatedRepairTriage triage={job.triage} />
+            ) : (
+              <p className="whitespace-pre-wrap break-words text-sm">
+                {job.errorMessage ??
+                  job.diagnosis ??
+                  "No diagnosis has been recorded."}
+              </p>
+            )}
+            {job.result?.changeSummary && (
+              <div>
+                <h3 className="mb-2 text-sm font-semibold">Prepared change</h3>
+                <p className="text-sm">{job.result.changeSummary}</p>
+              </div>
+            )}
+            {job.protocolVersion !== 2 && job.cases?.map((item) => (
+              <div key={item.itemId} className="flex flex-col gap-2">
+                <h3 className="text-sm font-semibold">
+                  {item.resultsPath ? (
+                    <Link
+                      href={item.resultsPath}
+                      className="underline underline-offset-2"
+                    >
+                      {item.refId} · {item.title}
+                    </Link>
+                  ) : (
+                    `${item.refId} · ${item.title}`
+                  )}
+                </h3>
+                {item.errorLog && (
+                  <p className="whitespace-pre-wrap break-words text-sm">
+                    {item.errorLog}
+                  </p>
+                )}
+                <ul className="flex flex-col gap-2 text-sm">
+                  {item.artifacts.map((artifact) => (
+                    <li key={artifact.id}>
+                      {safeRepairArtifactPath(artifact.path) ? (
+                        <a
+                          href={artifact.path!}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="underline underline-offset-2"
+                        >
+                          {artifact.mimeType.startsWith("image/")
+                            ? "View screenshot"
+                            : "View evidence"}{" "}
+                          · {artifact.name}
+                        </a>
+                      ) : (
+                        <span className="text-[var(--muted-foreground)]">
+                          {artifact.name} · unavailable
+                        </span>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ))}
+            {job.triage?.sourceReferences
+              ?.filter(validRepairSourceReference)
+              .map(
+                (ref) =>
+                  /^[a-f\d]{40,64}$/i.test(job.sourceCommit ?? "") && (
+                    <a
+                      key={`${ref.path}:${ref.line}`}
+                      className="break-words text-sm underline underline-offset-2"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      href={`https://github.com/${job.repositoryOwner}/${job.repositoryName}/blob/${job.sourceCommit}/${ref.path}#L${ref.line}`}
+                    >
+                      {ref.path}:{ref.line} · inspected source
+                    </a>
+                  ),
+              )}
+          </div>
+        </RepairDisclosure>
+        {job.historicalJobs?.length ? <RepairDisclosure title="Historical investigations"><div className="flex flex-col gap-3">{job.historicalJobs.map((entry) => <div key={entry.id}><p className="text-sm font-medium">Investigation #{entry.id} · {entry.status}</p><p className="text-sm text-[var(--muted-foreground)]">{entry.diagnosis ?? 'No recorded diagnosis.'}</p></div>)}</div></RepairDisclosure> : null}
+        <RepairDisclosure title="Technical details">
+          <div className="flex flex-col gap-4">
+            <dl className="grid gap-3 text-sm sm:grid-cols-2">
+              <div>
+                <dt className="text-[var(--muted-foreground)]">
+                  Inspected baseline
+                </dt>
+                <dd className="break-words font-mono text-xs">
+                  {job.sourceBranch ?? "Not recorded"} ·{" "}
+                  {job.sourceCommit ?? "Awaiting checkout"}
+                </dd>
+              </div>
+              <div>
+                <dt className="text-[var(--muted-foreground)]">
+                  Failed execution revision
+                </dt>
+                <dd className="break-words font-mono text-xs">
+                  {job.executionCommit ?? "Not recorded"}
+                </dd>
+              </div>
+            </dl>
+            <AutomatedRepairUsage job={job} />
+            {job.result?.proposedClassification && (
+              <p className="text-sm">
+                Report classification:{" "}
+                {job.result.proposedClassification.replaceAll("_", " ")}
+              </p>
+            )}
+            {job.result?.changedPaths?.length ? (
+              <div>
+                <h3 className="text-sm font-semibold">Changed files</h3>
+                <ul className="mt-2 flex flex-col gap-1 text-sm">
+                  {job.result.changedPaths.map((path) => (
+                    <li key={path} className="break-words font-mono text-xs">
+                      {path}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ) : null}
+            {job.diagnosis && (
+              <div>
+                <h3 className="mb-2 text-sm font-semibold">Worker outcome</h3>
+                <p className="whitespace-pre-wrap break-words text-sm">
+                  {job.diagnosis}
+                </p>
+              </div>
+            )}
+          </div>
+        </RepairDisclosure>
+        <RepairDisclosure title="History" count={job.attempts?.length}>
+          <div className="flex flex-col gap-4">
+            {related.length > 0 && (
+              <div>
+                <h3 className="text-sm font-semibold">
+                  Related investigations
+                </h3>
+                <p className="mt-1 text-xs text-[var(--muted-foreground)]">
+                  Shared cases do not establish equivalent fixes or PR coverage.
+                </p>
+                <ul className="mt-2 flex flex-col gap-2 text-sm">
+                  {related.map(({ job: other, exactCases, overlap }) => (
+                    <li key={other.id}>
+                      <Link
+                        href={repairReportPath({
+                          ...other,
+                          executionIndex: job.executionIndex,
+                        })}
+                        className="underline underline-offset-2"
+                      >
+                        Repair #{other.id}
+                      </Link>{" "}
+                      · {exactCases ? "Same cases" : `${overlap} shared cases`}{" "}
+                      ·{" "}
+                      {other.sourceCommit === job.sourceCommit
+                        ? "Same baseline"
+                        : "Different or unknown baseline"}{" "}
+                      · {repairStatusLabel(other)}
+                      {safeRepairPrUrl(other) && (
+                        <>
+                          {" "}
+                          ·{" "}
+                          <a
+                            className="underline underline-offset-2"
+                            href={safeRepairPrUrl(other)!}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                          >
+                            View recorded PR
+                          </a>
+                        </>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+            <ol className="flex flex-col gap-3">
+              {job.attempts?.map((attempt) => (
+                <li
+                  key={attempt.id ?? attempt.attemptNumber}
+                  className="text-sm"
+                >
+                  <p className="font-medium">
+                    <span>Attempt #{attempt.attemptNumber}</span> ·{" "}
+                    {attempt.status.replaceAll("_", " ")}
+                  </p>
+                  <p className="mt-1 text-xs text-[var(--muted-foreground)]">
+                    {attempt.startedAt
+                      ? new Date(attempt.startedAt).toLocaleString()
+                      : "Start not recorded"}{" "}
+                    ·{" "}
+                    {attempt.finishedAt
+                      ? new Date(attempt.finishedAt).toLocaleString()
+                      : "Not finished"}
+                  </p>
+                  <RepairDisclosure title="Worker details">
+                    <dl className="flex flex-col gap-2 text-xs text-[var(--muted-foreground)]">
+                      <div>
+                        <dt>Worker</dt>
+                        <dd>{attempt.workerId ?? "Not recorded"}</dd>
+                      </div>
+                      <div>
+                        <dt>Source</dt>
+                        <dd className="break-words font-mono">
+                          {attempt.sourceCommit ?? "Not recorded"}
+                        </dd>
+                      </div>
+                      <div>
+                        <dt>Session</dt>
+                        <dd>{attempt.sessionId ?? "Not recorded"}</dd>
+                      </div>
+                      {Object.entries(attempt.runtimeMetadata ?? {}).map(
+                        ([key, value]) => (
+                          <div key={key}>
+                            <dt>{key}</dt>
+                            <dd>{value}</dd>
+                          </div>
+                        ),
+                      )}
+                    </dl>
+                  </RepairDisclosure>
+                  {attempt.diagnosis && (
+                    <p className="mt-2 whitespace-pre-wrap break-words">
+                      {attempt.diagnosis}
+                    </p>
+                  )}
+                </li>
+              ))}
+            </ol>
+            <RepairDisclosure title="Activity" count={job.events?.length}>
+              <ol className="flex flex-col gap-2 text-sm">
+                {job.events?.map((event) => (
+                  <li key={event.id} className="break-words">
+                    {event.message}{" "}
+                    <time className="text-xs text-[var(--muted-foreground)]">
+                      {new Date(event.createdAt).toLocaleString()}
+                    </time>
+                  </li>
+                ))}
+              </ol>
+            </RepairDisclosure>
+          </div>
+        </RepairDisclosure>
       </div>
     </section>
   );
-}
-
-function canRetryRepair(run: TestRun, job: AutomationRepairJob): boolean {
-  return run.repairAgentEnabled === true && ['failed', 'needs_human', 'cancelled'].includes(job.status);
-}
-
-function formatDate(value: string | Date | null): string {
-  if (!value) return 'not recorded';
-  const date = new Date(value);
-  return Number.isNaN(date.valueOf()) ? String(value) : date.toLocaleString();
-}
-
-function formatClassification(value: string): string {
-  return value.replaceAll('_', ' ');
-}
-
-function formatAttemptStatus(status: AutomationRepairJob['status'], phase: AutomationRepairJob['phase']): string {
-  if (status === 'running') return phase.replaceAll('_', ' ');
-  return status.replaceAll('_', ' ');
-}
-
-function formatMetadataKey(value: string): string {
-  return value.replace(/([A-Z])/g, ' $1').replace(/^./, (character) => character.toUpperCase());
-}
-
-function jobOutcome(job: AutomationRepairJob): { title: string; description: string } {
-  if (job.status === 'queued') return { title: 'Waiting for worker', description: 'This job is queued. The background worker will pick it up when it is available.' };
-  if (job.status === 'running') return { title: 'Investigation in progress', description: job.statusMessage ?? 'The agent is reviewing the source and recorded failure evidence. Progress updates automatically.' };
-  if (job.status === 'patch_ready') return { title: job.pullRequestUrl ? 'Draft PR ready for QA' : 'Proposed fix ready', description: 'The agent prepared an automation change. It has not run the scenarios or validated the fix.' };
-  if (job.status === 'triaged' && job.triage?.action === 'already_fixed') return { title: 'No new fix needed', description: 'The source fix is already present in the inspected baseline. No patch or PR was created. The original failed execution is preserved; QA can rerun the scenario to confirm.' };
-  if (job.status === 'triaged' && job.triage?.action === 'retry') return { title: 'Retry recommended', description: 'Review the reasoning below before deciding whether to rerun the scenario. The agent has not started a retry.' };
-  if (job.status === 'triaged') return { title: 'Further investigation needed', description: 'The evidence does not justify an automation fix. Review the classification and share the evidence with the team responsible for the application, environment, or test data.' };
-  if (job.status === 'cancelled') return { title: 'Investigation cancelled', description: 'Review the activity history before starting another investigation.' };
-  return { title: 'Investigation stopped', description: 'The worker could not complete this job. Review the reason below; an investigation retry starts a new worker attempt, without rerunning the test.' };
 }

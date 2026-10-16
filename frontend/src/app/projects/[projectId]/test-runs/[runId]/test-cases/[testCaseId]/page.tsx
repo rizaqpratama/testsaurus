@@ -33,6 +33,8 @@ export default function TestRunTestCaseExecutionPage() {
   const buildParam = searchParams.get('build');
   const buildIndex = buildParam && Number.isFinite(Number(buildParam)) ? Number(buildParam) : null;
   const buildQuery = buildIndex ? `?build=${buildIndex}` : '';
+  const repairJob = searchParams.get('repairJob');
+  const repairReturn = repairJob && /^[1-9]\d*$/.test(repairJob) ? `?view=repair-lab&repairJob=${repairJob}${buildIndex ? `&build=${buildIndex}` : ''}` : buildQuery;
 
   const [run, setRun] = useState<TestRun | null>(null);
   const [loading, setLoading] = useState(true);
@@ -142,13 +144,13 @@ export default function TestRunTestCaseExecutionPage() {
       <div className="flex items-center justify-between gap-3 flex-wrap">
         <div className="space-y-1">
           <Link
-            href={`/projects/${pid}/test-runs/${rid}${buildQuery}`}
+            href={`/projects/${pid}/test-runs/${rid}${repairReturn}`}
             className="inline-flex items-center gap-1 text-sm text-[var(--muted-foreground)] hover:text-[var(--foreground)]"
           >
             <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
               <polyline points="15 18 9 12 15 6" />
             </svg>
-            Back to Test Run
+            {repairJob ? 'Back to repair report' : 'Back to Test Run'}
           </Link>
           <h1 className="text-xl font-semibold text-[var(--foreground)]">
             {run.name}

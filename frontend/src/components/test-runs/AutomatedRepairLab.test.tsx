@@ -1,248 +1,78 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { afterEach,beforeEach,describe,it,expect,vi } from 'vitest';
+import { cleanup,render,screen,fireEvent,waitFor } from '@testing-library/react';
 import type { TestRun } from '@/types';
 import AutomatedRepairLab from './AutomatedRepairLab';
-
-const { mockList, mockGet, mockCreate, mockSettings, mockPublish, mockRetry } = vi.hoisted(() => ({
-  mockList: vi.fn(),
-  mockGet: vi.fn(),
-  mockCreate: vi.fn(),
-  mockSettings: vi.fn(),
-  mockPublish: vi.fn(),
-  mockRetry: vi.fn(),
-}));
-
-vi.mock('@/lib/api/automation-repairs', () => ({
-  automationRepairsApi: { list: mockList, get: mockGet, create: mockCreate, settings: mockSettings, publish: mockPublish, retry: mockRetry },
-}));
-vi.mock('@/lib/api/test-runs', () => ({ testRunsApi: {} }));
-vi.mock('next/navigation', () => ({
-  useSearchParams: () => new URLSearchParams('view=repair-lab'),
-  usePathname: () => '/projects/1/test-runs/116',
-}));
-
-const run = {
-  id: 116,
-  projectId: 1,
-  name: 'Regression',
-  executionMode: 'automated',
-  repairAgentEnabled: true,
-  commit: null,
-  currentExecution: {
-    id: 601,
-    executionIndex: 6,
-    branch: 'master',
-    commit: null,
-    items: [{
-      id: 1,
-      executionStatus: 'failed',
-      tcRefId: 'TC-1',
-      snapshotTitle: 'A failed scenario',
-      errorLog: 'AssertionError',
-    }],
-  },
-} as unknown as TestRun;
-
-describe('AutomatedRepairLab', () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
-    mockSettings.mockResolvedValue({ data: { enabled: true, sourceMode: 'execution_commit', baseBranch: 'master' } });
-    mockList.mockResolvedValue({ data: [] });
-  });
-
-  afterEach(cleanup);
-
-  it('shows retry reasoning without a scenario retry or publishing action', async () => {
-    const classified = { id: 93, status: 'triaged', phase: 'finished', attemptCount: 1, createdAt: '2026-10-13', events: [],
-      triage: { cause: 'environment', repeatability: 'suspected_intermittent', action: 'retry', confidence: 'medium',
-        reasoning: 'The failure log shows a transient connection reset before the first assertion.', evidence: ['TC-1, failed step 1'], limitations: ['No scenario rerun was performed.'] } };
-    mockList.mockResolvedValue({ data: [classified] });
-    mockGet.mockResolvedValue({ data: classified });
-    render(<AutomatedRepairLab run={run} />);
-    expect(await screen.findByRole('region', { name: 'Failure classification' })).toBeTruthy();
-    expect(screen.getAllByText(/transient connection reset/).length).toBeGreaterThan(0);
-    expect(screen.getByText(/Recommendation only/)).toBeTruthy();
-    expect(screen.queryByRole('button', { name: 'Retry investigation' })).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Create draft PR' })).toBeNull();
-    expect(mockPublish).not.toHaveBeenCalled();
-    expect(mockRetry).not.toHaveBeenCalled();
-  });
-
-  it('prevents repair requests until this run opts in and links to its settings', async () => {
-    render(<AutomatedRepairLab run={{ ...run, repairAgentEnabled: false }} />);
-    expect(await screen.findByText(/Repair agent is off for this run/)).toBeTruthy();
-    expect(screen.getByRole('link', { name: 'Edit test run' }).getAttribute('href')).toBe('/projects/1/test-runs/116/settings');
-    fireEvent.click(screen.getByTestId('queue-repair-button'));
-    expect(mockCreate).not.toHaveBeenCalled();
-  });
-
-  it('explains that a full source commit is required and prevents an unusable repair request', async () => {
-    render(<AutomatedRepairLab run={run} />);
-
-    const queueButton = await screen.findByTestId('queue-repair-button');
-    expect((await screen.findByRole('status')).textContent).toMatch(/no exact Git commit SHA or linked GitHub Actions run/i);
-    await waitFor(() => expect(queueButton.hasAttribute('disabled')).toBe(true));
-
-    fireEvent.click(queueButton);
-    expect(mockCreate).not.toHaveBeenCalled();
-  });
-
-  it('allows a real queue request when the linked Actions run can supply the exact source SHA', async () => {
-    const runWithActionsRun = {
-      ...run,
-      currentExecution: { ...run.currentExecution, githubRunId: '12345' },
-    } as TestRun;
-    mockCreate.mockResolvedValue({ data: { id: 91, status: 'queued' } });
-
-    render(<AutomatedRepairLab run={runWithActionsRun} />);
-
-    const queueButton = await screen.findByTestId('queue-repair-button');
-    await waitFor(() => expect(queueButton.hasAttribute('disabled')).toBe(false));
-    expect(screen.getByText(/resolve the exact commit from this execution’s GitHub Actions run/i)).toBeTruthy();
-
-    fireEvent.click(queueButton);
-    await waitFor(() => expect(mockCreate).toHaveBeenCalledWith(116, { executionId: 601, itemIds: [1] }));
-  });
-
-  it('queues the latest branch without a historical execution SHA', async () => {
-    mockSettings.mockResolvedValue({ data: { enabled: true, sourceMode: 'latest_branch', baseBranch: 'master' } });
-    mockCreate.mockResolvedValue({ data: { id: 92, status: 'queued' } });
-    render(<AutomatedRepairLab run={run} />);
-    const button = screen.getByTestId('queue-repair-button');
-    await waitFor(() => expect(button.hasAttribute('disabled')).toBe(false));
-    expect(screen.getByText(/fetch master and record its SHA/)).toBeTruthy();
-    fireEvent.click(button);
-    await waitFor(() => expect(mockCreate).toHaveBeenCalledWith(116, { executionId: 601, itemIds: [1] }));
-  });
-
-  it('queues a publication retry for a retained patch', async () => {
-    mockSettings.mockResolvedValue({ data: { enabled: true, sourceMode: 'latest_branch', publisherTokenConfigured: true } });
-    const job = { id: 91, triage: { baselineState: 'defect_present', cause: 'automation_defect', action: 'repair', repeatability: 'unknown', confidence: 'high', reasoning: 'Selector mismatch', evidence: ['TC-1'], limitations: [] }, status: 'patch_ready', sourceCommit: 'a'.repeat(40), createdAt: '2026-10-13T00:00:00Z', publicationStatus: 'failed', publicationError: 'Permission missing' };
-    mockList.mockResolvedValue({ data: [job] });
-    mockGet.mockResolvedValue({ data: job });
-    mockPublish.mockResolvedValue({ data: job });
-    render(<AutomatedRepairLab run={run} />);
-    fireEvent.click(await screen.findByRole('button', { name: 'Retry draft PR' }));
-    await waitFor(() => expect(mockPublish).toHaveBeenCalledWith(116, 91));
-  });
-
-  it('retries a failed investigation and keeps the retry on the same job', async () => {
-    const job = {
-      id: 91,
-      status: 'failed',
-      phase: 'finished',
-      repositoryOwner: 'ninja-van',
-      repositoryName: 'qa-cs---py',
-      sourceCommit: 'a'.repeat(40),
-      createdAt: '2026-10-13T00:00:00Z',
-      diagnosis: 'Codex session expired',
-      attempts: [],
-    };
-    mockList.mockResolvedValue({ data: [job] });
-    mockGet.mockResolvedValue({ data: job });
-    mockRetry.mockResolvedValue({ data: { ...job, status: 'queued', diagnosis: null } });
-    render(<AutomatedRepairLab run={run} />);
-    fireEvent.click(await screen.findByRole('button', { name: 'Retry investigation' }));
-    await waitFor(() => expect(mockRetry).toHaveBeenCalledWith(116, 91));
-  });
-
-  it('shows persisted attempt history, runtime metadata, and classification', async () => {
-    const job = {
-      id: 91,
-      status: 'failed',
-      phase: 'finished',
-      repositoryOwner: 'ninja-van',
-      repositoryName: 'qa-cs---py',
-      sourceCommit: 'a'.repeat(40),
-      createdAt: '2026-10-13T00:00:00Z',
-      diagnosis: 'Failure could not be reproduced',
-      result: { report: 'report', validation: 'not_run', changedPaths: [], proposedClassification: 'not_reproduced' },
-      attempts: [{
-        id: 1,
-        jobId: 91,
-        attemptNumber: 1,
-        workerId: 'repair-worker-1',
-        startedAt: '2026-10-13T00:00:00Z',
-        finishedAt: '2026-10-13T00:01:00Z',
-        status: 'failed',
-        phase: 'finished',
-        sourceCommit: 'a'.repeat(40),
-        runtimeMetadata: { codexVersion: '1.2.3', nodeVersion: '24.0.0' },
-        sessionId: 'session-1',
-        diagnosis: 'Failure could not be reproduced',
-        patchDiff: null,
-        result: { report: 'report', validation: 'not_run', changedPaths: [], proposedClassification: 'not_reproduced' },
-      }],
-    };
-    mockList.mockResolvedValue({ data: [job] });
-    mockGet.mockResolvedValue({ data: job });
-    render(<AutomatedRepairLab run={run} />);
-    const history = (await screen.findByText('Investigation attempts')).closest('details');
-    expect(history?.hasAttribute('open')).toBe(false);
-    fireEvent.click(screen.getByText('Investigation attempts'));
-    fireEvent.click(screen.getByText('Worker details'));
-    expect(screen.getByText('repair-worker-1')).toBeTruthy();
-    expect(screen.getByText('Codex Version:')).toBeTruthy();
-    expect(screen.getAllByText('not reproduced').length).toBeGreaterThan(0);
-  });
-
-  it('puts the published draft and QA next step ahead of old failed worker attempts', async () => {
-    const job = { id: 94, status: 'patch_ready', phase: 'finished', attemptCount: 2, createdAt: '2026-10-13',
-      sourceBranch: 'repair-baseline', sourceCommit: 'a'.repeat(40), executionCommit: 'b'.repeat(40),
-      pullRequestUrl: 'https://github.com/example/qa/pull/16', publicationStatus: 'published',
-      attempts: [{ id: 1, jobId: 94, attemptNumber: 1, status: 'failed', phase: 'finished', diagnosis: 'Lease expired' }],
-    };
-    mockList.mockResolvedValue({ data: [job] });
-    mockGet.mockResolvedValue({ data: job });
-    render(<AutomatedRepairLab run={run} />);
-    expect(await screen.findByRole('heading', { name: 'Draft PR ready for QA' })).toBeTruthy();
-    expect(screen.getByRole('link', { name: 'Open draft PR' }).getAttribute('href')).toBe(job.pullRequestUrl);
-    expect(screen.getByText(/Check out the PR branch, run the failed scenarios/)).toBeTruthy();
-    expect(screen.getByText('Lease expired').closest('details')?.hasAttribute('open')).toBe(false);
-    expect(screen.getByText(/repair-baseline/).textContent).toContain('aaaaaaaaaaaa');
-    expect(screen.getByText('bbbbbbbbbbbb')).toBeTruthy();
-    expect(mockPublish).not.toHaveBeenCalled();
-  });
-
-  it('explains an already fixed baseline without offering a new patch or publication', async () => {
-    const job = { id: 95, status: 'triaged', phase: 'finished', createdAt: '2026-10-13',
-      triage: { baselineState: 'already_fixed', cause: 'automation_defect', repeatability: 'unknown',
-        action: 'already_fixed', confidence: 'high', reasoning: 'The country selector guard is present.', evidence: [], limitations: [] },
-    };
-    mockList.mockResolvedValue({ data: [job] });
-    mockGet.mockResolvedValue({ data: job });
-    render(<AutomatedRepairLab run={run} />);
-    expect(await screen.findByRole('heading', { name: 'No new fix needed' })).toBeTruthy();
-    expect(screen.getByText(/original failed execution is preserved/)).toBeTruthy();
-    expect(screen.queryByRole('link', { name: 'Open draft PR' })).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Create draft PR' })).toBeNull();
-  });
-
-  it('keeps full failure logs collapsed and uses a labelled case checkbox', async () => {
-    const failingRun = { ...run, currentExecution: { ...run.currentExecution, items: [{ id: 1, executionStatus: 'failed', tcRefId: 'TC-1', snapshotTitle: 'A failed scenario', errorLog: 'TimeoutError: selector missing&#10;Long stack trace' }] } } as TestRun;
-    render(<AutomatedRepairLab run={failingRun} />);
-    await screen.findByText(/no exact Git commit SHA/);
-    const details = screen.getByText('Failure details · TC-1').closest('details');
-    expect(details?.hasAttribute('open')).toBe(false);
-    expect(details?.querySelector('pre')?.textContent).toBe('TimeoutError: selector missing\nLong stack trace');
-    const checkbox = screen.getByRole('checkbox', { name: /TC-1 A failed scenario/ }) as HTMLInputElement;
-    expect(checkbox.checked).toBe(true);
-    fireEvent.click(checkbox);
-    expect(checkbox.checked).toBe(false);
-  });
-
-  it('shows estimated cost and token usage rather than a billing-unavailable message', async () => {
-    const job = { id: 96, status: 'triaged', phase: 'finished', createdAt: '2026-10-13', result: { usage: { triage: { inputTokens: 1_000_000, cachedInputTokens: 800_000, outputTokens: 100_000, model: 'gpt-5.5', maxContextTokens: 50_000 } } } };
-    mockList.mockResolvedValue({ data: [job] });
-    mockGet.mockResolvedValue({ data: job });
-    render(<AutomatedRepairLab run={run} />);
-    expect(await screen.findByRole('region', { name: 'Usage and estimated cost' })).toBeTruthy();
-    expect(screen.getByRole('region', { name: 'Usage and estimated cost' }).querySelector('dd')?.textContent).toBe('$4.40');
-    expect(screen.getByText('Input tokens')).toBeTruthy();
-    expect(screen.getByText('GPT-5.5')).toBeTruthy();
-    expect(screen.queryByText(/gpt-5.5 standard API pricing/)).toBeNull();
-    expect(screen.getByText(/Estimated from recorded token usage and published model rates/)).toBeTruthy();
-    expect(screen.queryByText(/not reported/i)).toBeNull();
-  });
-
+const mocks=vi.hoisted(()=>({list:vi.fn(),get:vi.fn(),create:vi.fn(),settings:vi.fn(),publish:vi.fn(),replace:vi.fn(),scope:vi.fn(),listExecutions:vi.fn(),getExecution:vi.fn(),navigation:{query:'view=repair-lab'}}));
+vi.mock('@/lib/api/automation-repairs',()=>({automationRepairsApi:mocks}));
+vi.mock('@/lib/useProjectScope',()=>({useHasScope:mocks.scope}));
+vi.mock('next/navigation',()=>({useSearchParams:()=>new URLSearchParams(mocks.navigation.query),useRouter:()=>({replace:mocks.replace}),usePathname:()=>'/projects/1/test-runs/116'}));
+vi.mock('@/lib/api/test-runs',()=>({testRunsApi:{listExecutions:mocks.listExecutions,getExecution:mocks.getExecution}}));
+const run={id:116,projectId:1,name:'Regression',repairAgentEnabled:true,currentExecution:{id:601,executionIndex:6,status:'failed',repairReportsReadyAt:'2026-10-16T00:00:00Z',summary:{total:18,executed:18,byExecutionStatus:{failed:18}},items:[]}} as unknown as TestRun;
+const report={id:91,projectId:1,testRunId:116,executionId:601,executionIndex:6,protocolVersion:2,status:'triaged',phase:'finished',createdAt:'2026-10-16',repositoryOwner:'team',repositoryName:'tests',caseCount:18,cases:[],progress:{total:18,reviewed:18,prepared:0,needsAction:18,unprocessed:0,complete:true}};
+describe('one build repair report',()=>{
+ beforeEach(()=>{vi.clearAllMocks();mocks.navigation.query='view=repair-lab';mocks.scope.mockReturnValue(true);mocks.settings.mockResolvedValue({data:{autoQueueEnabled:false,workerOnline:true}});mocks.list.mockResolvedValue({data:[]});mocks.get.mockResolvedValue({data:report});});
+ afterEach(cleanup);
+ it('manually queues the complete build without case selection or scheduling',async()=>{
+  mocks.create.mockResolvedValue({data:report});render(<AutomatedRepairLab run={run}/>);
+  const button=await screen.findByRole('button',{name:'Investigate this build'});await waitFor(()=>expect(button.hasAttribute('disabled')).toBe(false));
+  expect(screen.queryByRole('checkbox')).toBeNull();expect(screen.getByText(/Automatic triggering is off/)).toBeTruthy();
+  fireEvent.click(button);await waitFor(()=>expect(mocks.create).toHaveBeenCalledWith(116,{executionId:601}));
+  expect(await screen.findByRole('heading',{name:'Build #6 investigation'})).toBeTruthy();expect(screen.queryByRole('heading',{name:'Repair history'})).toBeNull();
+ });
+ it('shows the existing investigation instead of offering a second queue action',async()=>{
+  mocks.list.mockResolvedValue({data:[report]});render(<AutomatedRepairLab run={run}/>);
+  expect(await screen.findByRole('heading',{name:'Build #6 investigation'})).toBeTruthy();expect(screen.queryByRole('button',{name:'Investigate this build'})).toBeNull();
+  expect(screen.getByRole('button',{name:'Refresh report'})).toBeTruthy();
+ });
+ it('counts current-build failures from the run detail response without a build query',async()=>{
+  const input={...run,currentExecution:{...run.currentExecution,summary:undefined,items:undefined},items:[
+   {id:1,tcRefId:'TC-1',executionStatus:'passed'},
+   {id:2,tcRefId:'TC-2#0',executionStatus:'error'},
+   {id:3,tcRefId:null,executionStatus:'error'},
+  ]};
+  render(<AutomatedRepairLab run={input as unknown as TestRun}/>);
+  const button=await screen.findByRole('button',{name:'Investigate this build'});
+  await waitFor(()=>expect(button.hasAttribute('disabled')).toBe(false));
+  expect(screen.getByText(/1 failed\/error cases/)).toBeTruthy();
+  expect(screen.queryByRole('heading',{name:'No repair needed'})).toBeNull();
+  expect(mocks.create).not.toHaveBeenCalled();
+ });
+ it('does not use current-build failures for a selected historical passing build',async()=>{
+  mocks.navigation.query='view=repair-lab&build=5';
+  mocks.listExecutions.mockResolvedValue({data:[{id:600}]});
+  mocks.getExecution.mockResolvedValue({data:{id:600,executionIndex:5,status:'completed',repairReportsReadyAt:'2026-10-16T00:00:00Z',items:[{id:4,tcRefId:'TC-4',executionStatus:'passed'}]}});
+  render(<AutomatedRepairLab run={{...run,items:[{id:2,tcRefId:'TC-2',executionStatus:'error'}]} as unknown as TestRun}/>);
+  expect(await screen.findByRole('heading',{name:'No repair needed'})).toBeTruthy();
+  expect(screen.getByRole('button',{name:'Investigate this build'}).hasAttribute('disabled')).toBe(true);
+  expect(mocks.create).not.toHaveBeenCalled();
+ });
+ it.each(['not-ready','opted-out','permission'])('blocks the manual action when %s',async(mode)=>{
+  if(mode==='permission')mocks.scope.mockReturnValue(false);
+  const input=mode==='not-ready'?{...run,currentExecution:{...run.currentExecution,repairReportsReadyAt:null}}:mode==='opted-out'?{...run,repairAgentEnabled:false}:run;
+  render(<AutomatedRepairLab run={input as TestRun}/>);const button=await screen.findByRole('button',{name:'Investigate this build'});
+  expect(button.hasAttribute('disabled')).toBe(true);fireEvent.click(button);expect(mocks.create).not.toHaveBeenCalled();
+ });
+ it('prevents duplicate clicks while the queue request is in flight',async()=>{
+  let finish:(value:unknown)=>void=()=>{};mocks.create.mockImplementation(()=>new Promise(resolve=>{finish=resolve;}));render(<AutomatedRepairLab run={run}/>);
+  const button=await screen.findByRole('button',{name:'Investigate this build'});await waitFor(()=>expect(button.hasAttribute('disabled')).toBe(false));
+  fireEvent.click(button);fireEvent.click(button);expect(mocks.create).toHaveBeenCalledTimes(1);finish({data:report});await screen.findByRole('heading',{name:'Build #6 investigation'});
+ });
+ it('redirects an old duplicate link to the canonical report',async()=>{
+  mocks.navigation.query='view=repair-lab&repairJob=11';mocks.list.mockResolvedValue({data:[report]});render(<AutomatedRepairLab run={run}/>);
+  expect(await screen.findByRole('heading',{name:'Build #6 investigation'})).toBeTruthy();expect(mocks.replace).toHaveBeenCalledWith(expect.stringContaining('repairJob=91'),{scroll:false});
+ });
+ it('keeps disclosures open during a report refresh',async()=>{
+  mocks.list.mockResolvedValue({data:[report]});render(<AutomatedRepairLab run={run}/>);fireEvent.click(await screen.findByRole('button',{name:'View evidence'}));
+  const details=screen.getByText('Evidence and analysis').closest('details');expect(details?.open).toBe(true);
+  fireEvent.click(screen.getByRole('button',{name:'Refresh report'}));await waitFor(()=>expect(mocks.get).toHaveBeenCalledTimes(2));expect(details?.open).toBe(true);
+ });
+ it('loads additional case outcomes without changing the investigation',async()=>{
+  mocks.list.mockResolvedValue({data:[report]});mocks.get.mockImplementation(async(_run:number,_id:number,offset=0)=>({data:{...report,hasMoreCases:!offset,cases:offset?[{itemId:51,refId:'TC-51',title:'Remaining case',artifacts:[]}]:Array.from({length:50},(_,i)=>({itemId:i+1,refId:`TC-${i+1}`,title:`Case ${i+1}`,artifacts:[]})),caseCount:51}}));
+  render(<AutomatedRepairLab run={run}/>);fireEvent.click(await screen.findByRole('button',{name:'Load more case outcomes'}));await waitFor(()=>expect(mocks.get).toHaveBeenCalledWith(116,91,50));
+  await waitFor(()=>expect(screen.queryByRole('button',{name:'Load more case outcomes'})).toBeNull());expect(mocks.create).not.toHaveBeenCalled();
+ });
+ it('does not claim passing builds need repair',async()=>{
+  render(<AutomatedRepairLab run={{...run,currentExecution:{...run.currentExecution,status:'completed',summary:{total:18,executed:18,byExecutionStatus:{passed:18}}}} as TestRun}/>);
+  expect(await screen.findByRole('heading',{name:'No repair needed'})).toBeTruthy();expect(screen.getByRole('button',{name:'Investigate this build'}).hasAttribute('disabled')).toBe(true);
+ });
 });
