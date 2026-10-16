@@ -1,3 +1,4 @@
+import { AutomationRepairsModule } from '../automation-repairs/automation-repairs.module';
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { TestRun } from './test-run.entity';
@@ -57,6 +58,7 @@ import { IntegrationCredentialsCryptoService } from '../common/crypto/integratio
     JiraModule,
     UsersModule,
     GithubModule,
+    AutomationRepairsModule,
     SchedulerModule,
   ],
   controllers: [TestRunsController, ProjectGoogleChatNotificationsController],

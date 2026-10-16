@@ -1,6 +1,6 @@
-import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { IsArray, IsIn, IsInt, IsNotEmpty, IsOptional, IsString, ValidateNested } from 'class-validator';
-import { Type } from 'class-transformer';
+import { ApiHideProperty, ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { IsBoolean, IsArray, IsIn, IsInt, IsNotEmpty, IsOptional, IsString, ValidateNested } from 'class-validator';
+import { Type, Transform } from 'class-transformer';
 
 export class IngestTestResultDto {
   @ApiPropertyOptional({
@@ -54,6 +54,12 @@ export class IngestTestResultDto {
 }
 
 export class IngestTestRunResultsDto {
+  // Set internally by the authenticated controller, never accepted from payloads.
+  @ApiHideProperty() repairActorUserId?: number;
+  @ApiPropertyOptional({ description: 'True for the final complete build report (default). Sharded uploads must use false until the final complete report.', default: true })
+  @IsOptional() @Transform(({ value }) => value === 'false' ? false : value === 'true' ? true : value) @IsBoolean()
+  finalReport?: boolean;
+
   @ApiProperty({ example: 15 })
   @Type(() => Number)
   @IsInt()

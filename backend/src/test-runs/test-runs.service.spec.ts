@@ -1,3 +1,4 @@
+import { afterEach } from 'vitest';
 import { Test, TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { NotFoundException, BadRequestException, ConflictException, ForbiddenException } from '@nestjs/common';
@@ -113,6 +114,7 @@ const makeRepo = () => {
   };
 
 const makeEntityManager = () => ({
+  getRepository: vi.fn(),
   findOne: vi.fn(),
   find: vi.fn().mockResolvedValue([]),
   save: vi.fn(async (value: any) =>
@@ -207,6 +209,8 @@ describe('TestRunsService', () => {
     automationConfigRepo = makeRepo();
     configuredTestCaseRepo = makeRepo();
     em = makeEntityManager();
+    const originalGet = em.getRepository;
+    em.getRepository = vi.fn((entity: unknown) => entity === TestRunIngest ? ingestRepo : entity === TestRunExecution ? executionRepo : originalGet(entity));
     dataSource = { transaction: vi.fn(async (cb: any) => cb(em)) };
     // Sensible defaults so the execution-scoped read paths work out of the box.
     executionRepo.findOne.mockImplementation(async ({ where }: any = {}) =>
@@ -3303,4 +3307,39 @@ branches:
       expect(result.run.status).toBe('completed');
     });
   });
+  describe('final-ingest build repair trigger', () => {
+    afterEach(() => vi.unstubAllEnvs());
+    const payload = (finalReport = true) => ({ idempotencyKey: 'final-repair-build', finalReport, repairActorUserId: 5,
+      run: { id: 1, repairAgentEnabled: true }, execution: { id: 100 }, summary: { byExecutionStatus: { failed: 18 } } });
+    it('records readiness with automatic queue off and does not create a job', async () => {
+      vi.stubEnv('AUTOMATION_REPAIR_AUTO_QUEUE_ENABLED','false');
+      const create = vi.fn();Object.assign(service,{repairs:{createForExecution:create}});
+      await (service as any).persistIngestRecord(payload(),1);
+      expect(ingestRepo.save).toHaveBeenCalledWith(expect.objectContaining({idempotencyKey:'final-repair-build'}));
+      expect(executionRepo.update).toHaveBeenCalledWith(100,{repairReportsReadyAt:expect.any(Date)});
+      expect(create).not.toHaveBeenCalled();
+    });
+    it('queues the entire final build in the same transaction when explicitly enabled', async () => {
+      vi.stubEnv('AUTOMATION_REPAIR_AUTO_QUEUE_ENABLED','true');
+      const create = vi.fn();Object.assign(service,{repairs:{createForExecution:create}});
+      await (service as any).persistIngestRecord(payload(),1);
+      expect(create).toHaveBeenCalledWith(1,5,{executionId:100},'ingest',em);
+    });
+    it('never queues a partial shard, a passing build, an opted-out run or an old duplicate delivery', async () => {
+      vi.stubEnv('AUTOMATION_REPAIR_AUTO_QUEUE_ENABLED','true');
+      const create = vi.fn();Object.assign(service,{repairs:{createForExecution:create}});
+      await (service as any).persistIngestRecord(payload(false),1);
+      expect(executionRepo.update).not.toHaveBeenCalled();
+      await (service as any).persistIngestRecord({...payload(),summary:{byExecutionStatus:{passed:18}}},1);
+      await (service as any).persistIngestRecord({...payload(),run:{id:1,repairAgentEnabled:false}},1);
+      await (service as any).persistIngestRecord({...payload(),existingRun:{id:1}},1);
+      expect(create).not.toHaveBeenCalled();
+    });
+    it('rejects the final acknowledgement when its transactional queue handoff fails', async () => {
+      vi.stubEnv('AUTOMATION_REPAIR_AUTO_QUEUE_ENABLED','true');
+      const create = vi.fn().mockRejectedValue(new Error('queue transaction failed'));Object.assign(service,{repairs:{createForExecution:create}});
+      await expect((service as any).persistIngestRecord(payload(),1)).rejects.toThrow(/queue transaction failed/);
+    });
+  });
+
 });

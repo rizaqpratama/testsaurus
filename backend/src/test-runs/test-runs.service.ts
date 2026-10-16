@@ -1,3 +1,4 @@
+import { AutomationRepairsService } from '../automation-repairs/automation-repairs.service';
 import {
   Injectable,
   NotFoundException,
@@ -167,6 +168,8 @@ type GithubDispatchContext = {
 };
 
 type PreparedAutomatedIngest = {
+  finalReport?: boolean;
+  repairActorUserId?: number;
   existingRun?: TestRun;
   run?: TestRun;
   execution?: TestRunExecution;
@@ -339,6 +342,7 @@ export class TestRunsService {
     @Optional() private readonly usersService?: UsersService,
     @Optional() @Inject(QA_REPORTS_STORAGE) private readonly qaReportsStorage?: StorageService,
     @Optional() private readonly testRunNotificationService?: TestRunNotificationService,
+    @Optional() private readonly repairs?: AutomationRepairsService,
   ) {}
 
   /**
@@ -1287,12 +1291,21 @@ export class TestRunsService {
     if (!prepared.idempotencyKey || prepared.existingRun) {
       return;
     }
-    await this.ingestRepo.save(this.ingestRepo.create({
-      idempotencyKey: prepared.idempotencyKey,
-      testRunId,
+    const record = { idempotencyKey: prepared.idempotencyKey, testRunId,
       testRunExecutionId: prepared.execution?.id ?? null,
-      unmatchedTitles: prepared.unmatchedTitles?.length ? prepared.unmatchedTitles : null,
-    }));
+      unmatchedTitles: prepared.unmatchedTitles?.length ? prepared.unmatchedTitles : null };
+    // Evidence uploads have completed before this boundary. Record readiness and
+    // optional build queue atomically, so a crash cannot acknowledge a lost repair.
+    await this.dataSource.transaction(async (manager) => {
+      await manager.getRepository(TestRunIngest).save(manager.getRepository(TestRunIngest).create(record));
+      if (prepared.execution && prepared.finalReport !== false) {
+        await manager.getRepository(TestRunExecution).update(prepared.execution.id, { repairReportsReadyAt: new Date() });
+        if (process.env.AUTOMATION_REPAIR_AUTO_QUEUE_ENABLED === 'true' && prepared.run?.repairAgentEnabled && ((prepared.summary?.byExecutionStatus.failed ?? 0) + (prepared.summary?.byExecutionStatus.error ?? 0) > 0)) {
+          if (!prepared.repairActorUserId || !this.repairs) throw new BadRequestException('Authenticated ingestion identity is required to queue a build repair');
+          await this.repairs.createForExecution(testRunId, prepared.repairActorUserId, { executionId: prepared.execution.id }, 'ingest', manager);
+        }
+      }
+    });
   }
 
   private async attachAllureArtifactsToRun(
@@ -3169,7 +3182,7 @@ export class TestRunsService {
 
   private async dispatchIngestNotification(finalized: FinalizedAutomatedIngest): Promise<void> {
     const { run, prepared } = finalized;
-    if (prepared.existingRun || !prepared.execution || !prepared.summary) {
+    if (prepared.finalReport === false || prepared.existingRun || !prepared.execution || !prepared.summary) {
       return;
     }
 
@@ -3199,6 +3212,8 @@ export class TestRunsService {
       return { run: prepared.existingRun, prepared };
     }
 
+    prepared.finalReport = dto.finalReport;
+    prepared.repairActorUserId = dto.repairActorUserId;
     const run = prepared.run!;
     const execution = prepared.execution!;
     const summary = prepared.summary!;

@@ -325,9 +325,10 @@ export class TestRunsController {
   ingest(
     @Body() dto: IngestTestRunResultsDto,
     @UploadedFile() file: Express.Multer.File | undefined,
-    @Req() req: { headers: Record<string, string | undefined> },
+    @Req() req: { headers: Record<string, string | undefined>; user?: { id: number } },
   ) {
     const idempotencyKey = req.headers['x-idempotency-key'];
+    dto.repairActorUserId = req.user?.id;
     if (dto.qaReportsArtifact) {
       return this.service.ingestGithubQaArtifact(dto, idempotencyKey);
     }
