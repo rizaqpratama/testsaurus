@@ -1,8 +1,3 @@
-import { AutomationRepairContextController } from './automation-repair-context.controller';
-import { ProductKnowledgeModule } from '../product-knowledge/product-knowledge.module';
-import { AutomationRepairContextService } from './automation-repair-context.service';
-import { AutomationRepairReviewService } from './automation-repair-review.service';
-import { AutomationRepairReview, AutomationRepairExpectation } from './automation-repair-review.entity';
 import { UsersModule } from '../users/users.module';
 import { AutomationRepairSchedulerService } from './automation-repair-scheduler.service';
 import { AutomationRepairEvidenceService } from './automation-repair-evidence.service';
@@ -32,7 +27,6 @@ import { AutomationRepairPublisherService } from './automation-repair-publisher.
 
 @Module({
   imports: [TypeOrmModule.forFeature([
-    AutomationRepairReview, AutomationRepairExpectation,
     TestRun,
     TestRunExecution,
     TestRunItem,
@@ -44,8 +38,8 @@ import { AutomationRepairPublisherService } from './automation-repair-publisher.
     AutomationRepairWorker,
     Project,
     TestSuiteWorkflow,
-  ]), ProductKnowledgeModule, GithubModule, StorageModule, UsersModule],
-  controllers: [AutomationRepairContextController, AutomationRepairsController, AutomationRepairsWorkerController, AutomationRepairSettingsController],
-  providers: [AutomationRepairContextService, AutomationRepairReviewService, AutomationRepairSchedulerService, AutomationRepairEvidenceService, AutomationRepairWorkerPolicy, AutomationRepairsService, AutomationRepairWorkerTokenGuard, AutomationRepairSettingsService, AutomationRepairGithubClient, AutomationRepairPublisherService, IntegrationCredentialsCryptoService],
+  ]), GithubModule, StorageModule, UsersModule],
+  controllers: [AutomationRepairsController, AutomationRepairsWorkerController, AutomationRepairSettingsController],
+  providers: [AutomationRepairSchedulerService, AutomationRepairEvidenceService, AutomationRepairWorkerPolicy, AutomationRepairsService, AutomationRepairWorkerTokenGuard, AutomationRepairSettingsService, AutomationRepairGithubClient, AutomationRepairPublisherService, IntegrationCredentialsCryptoService],
 })
 export class AutomationRepairsModule {}

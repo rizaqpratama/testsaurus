@@ -456,7 +456,6 @@ export interface TestRunItem {
 }
 
 interface TestRunBase {
-  repairContext?: import('./automation-repair-decisions').RepairContext | null;
   repairAgentEnabled?: boolean;
   id: number;
   name: string;
@@ -966,5 +965,3 @@ export * from './failure-trends';
 export * from './automation-repair-types';
 export * from './automation-repair-policy';
 export * from './automation-repair-triage';
-
-export * from './automation-repair-decisions';

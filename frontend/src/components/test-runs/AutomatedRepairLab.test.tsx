@@ -117,7 +117,7 @@ describe('AutomatedRepairLab', () => {
 
   it('queues a publication retry for a retained patch', async () => {
     mockSettings.mockResolvedValue({ data: { enabled: true, sourceMode: 'latest_branch', publisherTokenConfigured: true } });
-    const job = { id: 91, triage: { protocolVersion: 2, evidenceValidated: true, cases: [{ itemId: 1, repeatability: 'unknown', baselineState: 'defect_present', confidence: 'high', action: 'repair', cause: 'automation_defect', expectedBehavior: 'Loads', observedBehavior: 'Missing anchor', whyAutomationIsWrong: 'Anchor mismatch', intentImpact: 'preserves', expectationCitations: [], evidence: [], limitations: [] }], baselineState: 'defect_present', cause: 'automation_defect', action: 'repair', repeatability: 'unknown', confidence: 'high', reasoning: 'Selector mismatch', evidence: ['TC-1'], limitations: [] }, status: 'patch_ready', sourceCommit: 'a'.repeat(40), createdAt: '2026-10-13T00:00:00Z', publicationStatus: 'failed', publicationError: 'Permission missing' };
+    const job = { id: 91, triage: { baselineState: 'defect_present', cause: 'automation_defect', action: 'repair', repeatability: 'unknown', confidence: 'high', reasoning: 'Selector mismatch', evidence: ['TC-1'], limitations: [] }, status: 'patch_ready', sourceCommit: 'a'.repeat(40), createdAt: '2026-10-13T00:00:00Z', publicationStatus: 'failed', publicationError: 'Permission missing' };
     mockList.mockResolvedValue({ data: [job] });
     mockGet.mockResolvedValue({ data: job });
     mockPublish.mockResolvedValue({ data: job });
@@ -129,7 +129,6 @@ describe('AutomatedRepairLab', () => {
   it('retries a failed investigation and keeps the retry on the same job', async () => {
     const job = {
       id: 91,
-      decisionContext: { protocolVersion: 2, sources: [], comparisons: [] },
       status: 'failed',
       phase: 'finished',
       repositoryOwner: 'ninja-van',
@@ -150,7 +149,6 @@ describe('AutomatedRepairLab', () => {
   it('shows persisted attempt history, runtime metadata, and classification', async () => {
     const job = {
       id: 91,
-      decisionContext: { protocolVersion: 2, sources: [], comparisons: [] },
       status: 'failed',
       phase: 'finished',
       repositoryOwner: 'ninja-van',
@@ -188,17 +186,6 @@ describe('AutomatedRepairLab', () => {
     expect(screen.getAllByText('not reproduced').length).toBeGreaterThan(0);
   });
 
-  it('keeps an unpublished revision separate from its existing PR', async () => {
-    const job = { id: 95, status: 'patch_ready', phase: 'finished', attemptCount: 2, createdAt: '2026-10-14', publicationStatus: 'off', pullRequestUrl: 'https://github.com/example/qa/pull/16', patchDiff: 'new cumulative proposal', triage: { protocolVersion: 2, evidenceValidated: true, cases: [{ itemId: 1, repeatability: 'unknown', baselineState: 'defect_present', confidence: 'high', action: 'repair', cause: 'automation_defect', expectedBehavior: 'Loads', observedBehavior: 'Missing anchor', whyAutomationIsWrong: 'Anchor mismatch', intentImpact: 'preserves', expectationCitations: [], evidence: [], limitations: [] }], baselineState: 'defect_present', cause: 'automation_defect', action: 'repair', repeatability: 'unknown', confidence: 'high', reasoning: 'Selector mismatch', evidence: [], limitations: [] } };
-    mockList.mockResolvedValue({ data: [job] }); mockGet.mockResolvedValue({ data: job });
-    mockSettings.mockResolvedValue({ data: { publisherTokenConfigured: true, evidenceProtocolReady: true } });
-    render(<AutomatedRepairLab run={run} />);
-    expect(await screen.findByRole('heading', { name: 'Proposed fix ready' })).toBeTruthy();
-    expect(screen.getByRole('link', { name: /Existing PR.*previous proposal/ }).getAttribute('href')).toBe(job.pullRequestUrl);
-    expect(screen.queryByRole('link', { name: 'Open draft PR' })).toBeNull();
-    expect(screen.getByRole('button', { name: 'Update existing draft PR' })).toBeTruthy();
-  });
-
   it('puts the published draft and QA next step ahead of old failed worker attempts', async () => {
     const job = { id: 94, status: 'patch_ready', phase: 'finished', attemptCount: 2, createdAt: '2026-10-13',
       sourceBranch: 'repair-baseline', sourceCommit: 'a'.repeat(40), executionCommit: 'b'.repeat(40),
@@ -219,7 +206,7 @@ describe('AutomatedRepairLab', () => {
 
   it('explains an already fixed baseline without offering a new patch or publication', async () => {
     const job = { id: 95, status: 'triaged', phase: 'finished', createdAt: '2026-10-13',
-      triage: { protocolVersion: 2, evidenceValidated: true, cases: [{ itemId: 1, repeatability: 'unknown', baselineState: 'defect_present', confidence: 'high', action: 'repair', cause: 'automation_defect', expectedBehavior: 'Loads', observedBehavior: 'Missing anchor', whyAutomationIsWrong: 'Anchor mismatch', intentImpact: 'preserves', expectationCitations: [], evidence: [], limitations: [] }], baselineState: 'already_fixed', cause: 'automation_defect', repeatability: 'unknown',
+      triage: { baselineState: 'already_fixed', cause: 'automation_defect', repeatability: 'unknown',
         action: 'already_fixed', confidence: 'high', reasoning: 'The country selector guard is present.', evidence: [], limitations: [] },
     };
     mockList.mockResolvedValue({ data: [job] });

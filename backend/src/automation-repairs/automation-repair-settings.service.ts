@@ -52,7 +52,7 @@ export class AutomationRepairSettingsService {
       || repositories.length === 0 || candidate.allowedRepositories?.some((allowed) => repositories.some((repo) => repo.toLowerCase() === allowed.toLowerCase()))) : undefined;
 
     return {
-      projectId, repositories, evidenceProtocolReady: process.env.AUTOMATION_REPAIR_EVIDENCE_RELEASE_READY === 'true',
+      projectId, repositories,
       baseBranch: config?.baseBranch ?? '',
       sourceMode: config?.sourceMode ?? 'latest_branch',
       autoPublishDraft: config?.autoPublishDraft ?? false,

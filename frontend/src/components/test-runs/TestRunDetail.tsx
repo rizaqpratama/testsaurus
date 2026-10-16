@@ -29,7 +29,6 @@ import ConfirmDialog from '@/components/ui/ConfirmDialog';
 import JiraCommentModal from './JiraCommentModal';
 import AddTestCasesModal from './AddTestCasesModal';
 import ExecutionHistoryPanel from './ExecutionHistoryPanel';
-import { RepairContextSettings } from './RepairContextSettings';
 import AutomationConfigurationPanel from './AutomationConfigurationPanel';
 import ExecutionPlanPanel from './ExecutionPlanPanel';
 import GithubDispatchSchedulePanel from './GithubDispatchSchedulePanel';
@@ -1800,7 +1799,6 @@ export default function TestRunDetail({ run: initialRun }: { run: TestRun }) {
               setTimeout(() => setToastMessage(null), 3000);
             }}
           />
-          <RepairContextSettings run={run} />
           {capabilities.canTriggerBuild && integrationProvider && (
             <GithubDispatchSchedulePanel
               testRunId={run.id}

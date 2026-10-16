@@ -20,9 +20,6 @@ import { TestRunConfiguredTestCase } from './test-run-configured-test-case.entit
 
 @Entity('test_runs')
 export class TestRun {
-  @Column({ type: 'jsonb', nullable: true })
-  repairContext: import('@testsaurus/shared').RepairContext | null;
-
   @PrimaryGeneratedColumn()
   id: number;
 
