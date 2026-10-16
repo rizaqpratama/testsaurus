@@ -6,15 +6,14 @@ export interface AutomationRepairSettings {
   repositories: string[];
   baseBranch: string;
   sourceMode: AutomationRepairSourceMode;
-  autoPublishDraft: boolean;
-  queueMode?: 'manual' | 'daily';
+  autoQueueEnabled?: boolean;
+  queueMode?: 'manual' | 'daily'; // Legacy settings, no longer used to schedule work.
   dailyTime?: string;
   timeZone?: string;
   nextScheduledAt?: string | null;
   lastScheduledAt?: string | null;
   scheduleError?: string | null;
-  publisherTokenConfigured: boolean;
-  encryptionReady: boolean;
+  publishingConfigured: boolean;
   workerOnline: boolean;
   workerLastSeenAt: string | null;
 }
@@ -38,6 +37,8 @@ export type AutomationRepairPhase =
 
 export interface AutomationRepairFailureSnapshot {
   itemId: number;
+  testCaseId?: number;
+  legacyJobId?: number;
   refId: string;
   title: string;
   outlineIndex: number | null;
@@ -66,7 +67,27 @@ export interface AutomationRepairUsage {
   repair?: AutomationRepairTokenUsage | null;
 }
 
+export interface AutomationRepairSourceReference { path: string; line: number }
+
+export interface AutomationRepairCaseView {
+  itemId: number;
+  refId: string;
+  title: string;
+  outlineIndex: number | null;
+  background: string | null;
+  steps: unknown;
+  errorLog: string | null;
+  finding?: AutomationRepairTriage;
+  preparation?: { status: 'prepared' | 'no_change' | 'blocked'; summary: string };
+  historicalFinding?: boolean;
+  historicalInvestigationId?: number;
+  resultsPath?: string | null;
+  artifacts: Array<{ id: number; name: string; mimeType: string; path: string | null }>;
+}
+
 export interface AutomationRepairResult {
+  changeSummary?: string;
+
   usage?: AutomationRepairUsage;
   report: string;
   validation: 'not_run';
@@ -104,7 +125,6 @@ export interface AutomationRepairAttemptView {
   runtimeMetadata: AutomationRepairAttemptRuntimeMetadata | null;
   sessionId: string | null;
   diagnosis: string | null;
-  patchDiff: string | null;
   result: AutomationRepairAttemptResult | null;
 }
 
@@ -116,12 +136,29 @@ export interface AutomationRepairEvent {
 }
 
 /** Public job shape returned by the automation-repair API. */
+export interface AutomationRepairCaseReservation {
+  itemId: number;
+  jobId: number;
+}
+
 export interface AutomationRepairJobView {
+  protocolVersion?: number;
+  trigger?: 'manual' | 'ingest';
+  canonicalJobId?: number;
+  historicalJobs?: Array<{ id: number; status: AutomationRepairJobStatus; diagnosis: string | null }>;
+  caseCount?: number;
+  caseOffset?: number;
+  hasMoreCases?: boolean;
+  progress?: ReturnType<typeof import('./automation-repair-build').repairBuildProgress>;
+  queueOutcome?: { created: boolean; skippedCases: AutomationRepairCaseReservation[] };
   id: number;
   projectId: number;
   testRunId: number;
   executionId: number;
   sourceCommit: string | null;
+  executionIndex?: number | null;
+  publicationCommit?: string | null;
+  cases?: AutomationRepairCaseView[];
   triage?: AutomationRepairTriage | null;
   sourceBranch: string | null;
   sourceMode?: AutomationRepairSourceMode;
@@ -137,7 +174,6 @@ export interface AutomationRepairJobView {
   attemptCount: number;
   recoveryCount?: number;
   diagnosis: string | null;
-  patchDiff?: string | null;
   result: AutomationRepairResult | null;
   attempts?: AutomationRepairAttemptView[];
   errorMessage: string | null;
@@ -149,6 +185,9 @@ export interface AutomationRepairJobView {
 
 /** A recommendation based on recorded evidence; no scenario rerun is performed. */
 export interface AutomationRepairTriage {
+  headline?: string;
+  summary?: string;
+  sourceReferences?: AutomationRepairSourceReference[];
   baselineState?: 'defect_present' | 'already_fixed' | 'unknown';
   cause: 'automation_defect' | 'api_or_application' | 'environment' | 'test_data' | 'unknown';
   repeatability: 'suspected_intermittent' | 'consistent_failure' | 'unknown';

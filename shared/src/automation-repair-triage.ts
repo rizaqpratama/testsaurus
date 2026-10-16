@@ -8,6 +8,9 @@ export const REPAIR_TRIAGE_CONFIDENCE = ['low', 'medium', 'high'] as const;
 export const REPAIR_TRIAGE_SCHEMA = {
   type: 'object', additionalProperties: false,
   properties: {
+    headline: { type: 'string', minLength: 1, maxLength: 100 },
+    summary: { type: 'string', minLength: 1, maxLength: 240 },
+    sourceReferences: { type: 'array', maxItems: 10, items: { type: 'object', additionalProperties: false, properties: { path: { type: 'string', maxLength: 250 }, line: { type: 'integer', minimum: 1 } }, required: ['path', 'line'] } },
     baselineState: { type: 'string', enum: REPAIR_BASELINE_STATES },
     cause: { type: 'string', enum: REPAIR_TRIAGE_CAUSES },
     repeatability: { type: 'string', enum: REPAIR_TRIAGE_REPEATABILITY },
@@ -16,7 +19,7 @@ export const REPAIR_TRIAGE_SCHEMA = {
     reasoning: { type: 'string' },
     evidence: { type: 'array', items: { type: 'string' } },
     limitations: { type: 'array', items: { type: 'string' } },
-  }, required: ['baselineState', 'cause', 'repeatability', 'action', 'confidence', 'reasoning', 'evidence', 'limitations'],
+  }, required: ['headline', 'summary', 'sourceReferences', 'baselineState', 'cause', 'repeatability', 'action', 'confidence', 'reasoning', 'evidence', 'limitations'],
 };
 
 export function parseRepairTriage(value: unknown): AutomationRepairTriage {
@@ -27,12 +30,15 @@ export function parseRepairTriage(value: unknown): AutomationRepairTriage {
     || !REPAIR_TRIAGE_REPEATABILITY.includes(triage.repeatability)
     || !REPAIR_TRIAGE_ACTIONS.includes(triage.action)
     || !REPAIR_TRIAGE_CONFIDENCE.includes(triage.confidence)
+    || (triage.headline !== undefined && (typeof triage.headline !== 'string' || !triage.headline.trim() || triage.headline.length > 100))
+    || (triage.summary !== undefined && (typeof triage.summary !== 'string' || !triage.summary.trim() || triage.summary.length > 240))
+    || (triage.sourceReferences !== undefined && (!Array.isArray(triage.sourceReferences) || triage.sourceReferences.length > 10 || !triage.sourceReferences.every(validRepairSourceReference)))
     || typeof triage.reasoning !== 'string' || !triage.reasoning.trim() || triage.reasoning.length > 12000
     || !['evidence', 'limitations'].every((key) => {
       const items = triage[key as 'evidence' | 'limitations'];
       return Array.isArray(items) && items.length <= 30 && items.every((item) => typeof item === 'string' && item.length <= 2000);
     })) throw new Error('The triage report is invalid');
-  return { baselineState: triage.baselineState ?? 'unknown', cause: triage.cause, repeatability: triage.repeatability, action: triage.action,
+  return { ...(triage.headline ? { headline: triage.headline.trim() } : {}), ...(triage.summary ? { summary: triage.summary.trim() } : {}), ...(triage.sourceReferences ? { sourceReferences: triage.sourceReferences.map(({ path, line }) => ({ path, line })) } : {}), baselineState: triage.baselineState ?? 'unknown', cause: triage.cause, repeatability: triage.repeatability, action: triage.action,
     confidence: triage.confidence, reasoning: triage.reasoning, evidence: [...triage.evidence], limitations: [...triage.limitations] };
 }
 
@@ -54,4 +60,11 @@ export function applyRepairTriageGate(value: unknown): AutomationRepairTriage {
     triage.limitations = [...triage.limitations, 'Code edits require a high-confidence automation defect supported by evidence, without a suspected intermittent failure, and confirmation that the defect remains in the selected baseline.'].slice(-30);
   }
   return triage;
+}
+
+export function validRepairSourceReference(value: unknown): value is { path: string; line: number } {
+  const ref = value as { path: string; line: number };
+  return Boolean(ref && typeof ref.path === 'string' && /^(src|tests)\/[A-Za-z0-9_./-]{1,245}$/.test(ref.path)
+    && !ref.path.split('/').some((part) => !part || part.startsWith('.') || /^(secrets|credentials)$/.test(part))
+    && Number.isSafeInteger(ref.line) && ref.line > 0 && ref.line <= 1000000);
 }

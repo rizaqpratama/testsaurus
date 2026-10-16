@@ -356,6 +356,7 @@ export interface TestRunExecutionSummary {
 }
 
 export interface TestRunExecution {
+  repairReportsReadyAt?: string | null;
   id: number;
   testRunId: number;
   executionIndex: number;
@@ -965,3 +966,5 @@ export * from './failure-trends';
 export * from './automation-repair-types';
 export * from './automation-repair-policy';
 export * from './automation-repair-triage';
+
+export * from './automation-repair-build';
