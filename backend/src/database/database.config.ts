@@ -1,3 +1,4 @@
+import { RequireManualRepairPublication1791920000000 } from './migrations/1791920000000-RequireManualRepairPublication';
 import { RetainHistoricalBuildCoverage1791910000000 } from './migrations/1791910000000-RetainHistoricalBuildCoverage';
 import { OneRepairInvestigationPerBuild1791900000000 } from './migrations/1791900000000-OneRepairInvestigationPerBuild';
 import { ReserveRepairCasesPerBuild1791890000000 } from './migrations/1791890000000-ReserveRepairCasesPerBuild';
@@ -246,6 +247,7 @@ export const DATABASE_MIGRATIONS = [
   ReserveRepairCasesPerBuild1791890000000,
   OneRepairInvestigationPerBuild1791900000000,
   RetainHistoricalBuildCoverage1791910000000,
+  RequireManualRepairPublication1791920000000,
 ];
 
 export function createDatabaseOptions(

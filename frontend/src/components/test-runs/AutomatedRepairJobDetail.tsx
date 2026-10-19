@@ -177,7 +177,7 @@ export function AutomatedRepairJobDetail({
                 ? "Queuing…"
                 : job.publicationStatus === "failed"
                   ? "Retry draft PR"
-                  : "Publish saved fix"}
+                  : "Create draft PR"}
             </Button>
           )}
           <Button type="button" variant="outline" onClick={showEvidence}>

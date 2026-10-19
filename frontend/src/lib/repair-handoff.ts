@@ -44,7 +44,7 @@ export function repairNextAction(job: Job): string {
       ? "Resolve the publishing error, then retry publication."
       : ["pending", "publishing"].includes(job.publicationStatus ?? "")
         ? "Wait for draft PR publication; the fix has not been validated."
-        : "Publish this saved fix to continue QA review.";
+        : "Review the case outcomes and prepared changes, then create a draft PR when ready.";
   if (job.status === "queued" || job.status === "running")
     return "Progress updates automatically. The original test results are preserved.";
   if (job.status === "failed")

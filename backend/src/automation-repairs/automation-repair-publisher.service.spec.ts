@@ -13,6 +13,7 @@ describe('repair patch publication', () => {
     patch.replaceAll('tests/date.py', 'tests/secrets/token.py'),
     patch + '\nGIT binary patch\n',
     patch.replace('+new', '+github_pat_abcdefghijklmnopqrstuv'),
+    patch.replace('+new', '+crsr_example_abcdefghijklmnopqrstuv'),
     patch.replace('b/tests/date.py\nindex', 'b/tests/other.py\nindex'),
   ])('rejects unsafe patch input', (value) => { expect(() => parseRepairPatch(value)).toThrow(); });
 
@@ -33,7 +34,7 @@ describe('repair patch publication', () => {
     job = { id: 1, projectId: 1, testRunId: 116, status: 'patch_ready', sourceCommit: 'a'.repeat(40), sourceBranch: 'master',
       repositoryOwner: 'ninja-van', repositoryName: 'qa-cs---py', patchDiff: patch, failures: [{ refId: 'TC-1', title: 'Date formatting' }],
       triage: { baselineState: 'defect_present', cause: 'automation_defect', action: 'repair', repeatability: 'unknown', confidence: 'high', reasoning: 'Wrong selector', evidence: ['tests/date.py'], limitations: [] },
-      publicationStatus: 'pending', publicationLeaseToken: 'lease', publicationCommit: null } as AutomationRepairJob;
+      publicationStatus: 'pending', publicationRequestedAt: new Date(), publicationLeaseToken: 'lease', publicationCommit: null } as AutomationRepairJob;
     credentials = { isConfigured: vi.fn().mockReturnValue(true), tokenForRepository: vi.fn().mockResolvedValue('publisher-secret') };
     baseMoved = false;
     runEnabled = true;
@@ -56,7 +57,7 @@ describe('repair patch publication', () => {
       }
       throw new Error(`Unexpected request ${path}`);
     });
-    const jobs = { findOneBy: vi.fn(async () => job), update: vi.fn(async (_where, values) => { Object.assign(job, values); return { affected: 1 }; }) };
+    const jobs = { createQueryBuilder: () => ({ update() { return this; }, set(values: Partial<AutomationRepairJob>) { this.values = values; return this; }, values: {} as Partial<AutomationRepairJob>, where(_sql: string, params: { statuses: string[] }) { this.statuses = params.statuses; return this; }, statuses: [] as string[], async execute() { if (!this.statuses.includes(job.publicationStatus)) return { affected: 0 }; Object.assign(job, this.values); return { affected: 1 }; } }), findOneBy: vi.fn(async () => job), update: vi.fn(async (_where, values) => { Object.assign(job, values); return { affected: 1 }; }) };
     const dataSource = { transaction: vi.fn(async (callback) => callback({ getRepository: () => ({
       createQueryBuilder: () => ({ setLock() { return this; }, setOnLocked() { return this; }, where() { return this; }, andWhere() { return this; }, orderBy() { return this; }, getOne: async () => job }),
       save: async (next) => next,
@@ -66,6 +67,30 @@ describe('repair patch publication', () => {
       { request } as never, { get: vi.fn().mockReturnValue('http://localhost:3000') } as never,
       { findOneBy: vi.fn(async () => ({ repairAgentEnabled: runEnabled })) } as never, credentials as never);
   });
+  it('does not publish old automatically queued work without an explicit request', async () => {
+    job.publicationRequestedAt = null;
+    await service.publishPending();
+    expect(request).not.toHaveBeenCalled();
+    expect(job.publicationStatus).toBe('pending');
+  });
+
+  it('only an explicit request authorizes publication and repeated requests are idempotent', async () => {
+    job.publicationRequestedAt = null; job.publicationStatus = 'off';
+    await service.publishPending(); expect(request).not.toHaveBeenCalled();
+    await service.queueForRun(116, 1);
+    expect(job.publicationRequestedAt).toBeInstanceOf(Date); expect(job.publicationStatus).toBe('pending');
+    const requested = job.publicationRequestedAt;
+    await service.queueForRun(116, 1); expect(job.publicationRequestedAt).toBe(requested);
+    await service.publishPending(); await service.publishPending();
+    expect(request.mock.calls.filter((call) => call[2] === '/pulls')).toHaveLength(1);
+  });
+
+  it('rejects a diagnosis-only result with no prepared patch', async () => {
+    job.status = 'triaged'; job.patchDiff = null;
+    await expect(service.queueForRun(116, 1)).rejects.toThrow(/patch-ready/);
+    expect(request).not.toHaveBeenCalled();
+  });
+
   it('retains the fix when platform publishing is unavailable and retries with the platform identity', async () => {
     credentials.tokenForRepository.mockRejectedValueOnce(new Error('Draft PR publishing is not configured'));
     await service.publishPending();

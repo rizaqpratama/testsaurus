@@ -58,6 +58,7 @@ export class AutomationRepairJob {
   @Column({ type: 'varchar', length: 32, default: 'off' })
   publicationStatus: AutomationRepairPublicationStatus;
 
+  @Column({ type: 'timestamp', nullable: true }) publicationRequestedAt: Date | null;
   @Column({ type: 'text', nullable: true }) publicationError: string | null;
   @Column({ type: 'text', nullable: true }) pullRequestUrl: string | null;
   @Column({ type: 'varchar', length: 200, nullable: true }) publicationCommit: string | null;

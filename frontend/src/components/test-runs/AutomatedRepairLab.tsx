@@ -248,7 +248,7 @@ export default function AutomatedRepairLab({ run }: { run: TestRun }) {
       setError(
         failure instanceof Error
           ? failure.message
-          : "Could not retry publication",
+          : "Could not request draft PR creation",
       );
     } finally {
       setPublishing(false);

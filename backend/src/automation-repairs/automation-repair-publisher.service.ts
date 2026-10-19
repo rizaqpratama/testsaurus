@@ -20,7 +20,7 @@ export function parseRepairPatch(patch: string) {
     || /^(?:new file mode|deleted file mode) (?!100644$)/m.test(patch)) {
     throw new Error('Only ordinary text-file edits may be published');
   }
-  if (/\b(?:github_pat_[A-Za-z0-9_]+|gh[pousr]_[A-Za-z0-9_]{20,}|sk-[A-Za-z0-9_-]{20,}|AKIA[0-9A-Z]{16})\b/.test(patch)) {
+  if (/\b(?:crsr_[A-Za-z0-9_-]{10,}|github_pat_[A-Za-z0-9_]+|gh[pousr]_[A-Za-z0-9_]{20,}|sk-[A-Za-z0-9_-]{20,}|AKIA[0-9A-Z]{16})\b/.test(patch)) {
     throw new Error('The patch contains a possible credential and needs human review');
   }
   let parts: ReturnType<typeof parsePatch>;
@@ -69,7 +69,7 @@ export class AutomationRepairPublisherService {
     const settings = await this.settings.get(job.projectId);
     if (!settings.publishingConfigured) throw new BadRequestException('Draft PR publishing is not configured. Ask the platform administrator to configure GitHub publishing.');
     try { parseRepairPatch(job.patchDiff); } catch (error) { throw new BadRequestException(error instanceof Error ? error.message : 'Invalid patch'); }
-    const result = await this.jobs.createQueryBuilder().update().set({ publicationStatus: 'pending', publicationError: null })
+    const result = await this.jobs.createQueryBuilder().update().set({ publicationStatus: 'pending', publicationError: null, publicationRequestedAt: new Date() })
       .where('id = :id AND "publicationStatus" IN (:...statuses)', { id: job.id, statuses: ['off', 'failed'] }).execute();
     if (result.affected) await this.events.insert({ jobId, phase: 'finished', message: 'Draft PR publication queued' });
   }
@@ -83,11 +83,12 @@ export class AutomationRepairPublisherService {
         const repo = manager.getRepository(AutomationRepairJob);
         const next = await repo.createQueryBuilder('job').setLock('pessimistic_write').setOnLocked('skip_locked')
           .where('job.status = :ready AND job."archivedToJobId" IS NULL', { ready: 'patch_ready' })
+          .andWhere('job."publicationRequestedAt" IS NOT NULL')
           .andWhere('EXISTS (SELECT 1 FROM test_runs r WHERE r.id = job."testRunId" AND r."repairAgentEnabled" = true)')
           .andWhere('(job.publicationStatus = :pending OR (job.publicationStatus = :publishing AND job.publicationLeaseExpiresAt < :now))', {
             pending: 'pending', publishing: 'publishing', now: new Date(),
           }).orderBy('job.createdAt', 'ASC').getOne();
-        if (!next) return null;
+        if (!next || !next.publicationRequestedAt) return null;
         next.publicationStatus = 'publishing';
         next.publicationLeaseToken = randomUUID();
         next.publicationLeaseExpiresAt = new Date(Date.now() + 10 * 60_000);
@@ -102,7 +103,7 @@ export class AutomationRepairPublisherService {
 
   private async publish(job: AutomationRepairJob): Promise<void> {
     let token: string | null = null;
-    if (job.archivedToJobId) return;
+    if (job.archivedToJobId || !job.publicationRequestedAt) return;
     try {
       if (!(job.protocolVersion === 2 ? job.buildState && buildAllowsPublication(job.buildState) : permitsAutomationRepair(job.triage))) throw new Error('Triage has not authorized automation repair or PR publication');
       const run = await this.runs.findOneBy({ id: job.testRunId });

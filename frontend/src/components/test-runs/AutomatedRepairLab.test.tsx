@@ -75,4 +75,18 @@ describe('one build repair report',()=>{
   render(<AutomatedRepairLab run={{...run,currentExecution:{...run.currentExecution,status:'completed',summary:{total:18,executed:18,byExecutionStatus:{passed:18}}}} as TestRun}/>);
   expect(await screen.findByRole('heading',{name:'No repair needed'})).toBeTruthy();expect(screen.getByRole('button',{name:'Investigate this build'}).hasAttribute('disabled')).toBe(true);
  });
+ it('creates a PR only on an explicit click and prevents duplicate in-flight requests',async()=>{
+  const saved={...report,status:'patch_ready',publicationStatus:'off',progress:{...report.progress,prepared:1,needsAction:17}};
+  mocks.list.mockResolvedValue({data:[saved]});mocks.get.mockResolvedValue({data:saved});
+  mocks.settings.mockResolvedValue({data:{publishingConfigured:true,workerOnline:true}});
+  let finish:(value:unknown)=>void=()=>{};mocks.publish.mockImplementation(()=>new Promise(resolve=>{finish=resolve;}));
+  render(<AutomatedRepairLab run={run}/>);
+  const button=await screen.findByRole('button',{name:'Create draft PR'});
+  await waitFor(()=>expect(button.hasAttribute('disabled')).toBe(false));
+  fireEvent.click(screen.getByRole('button',{name:'Refresh report'}));
+  await waitFor(()=>expect(mocks.get).toHaveBeenCalledTimes(2));expect(mocks.publish).not.toHaveBeenCalled();
+  fireEvent.click(button);fireEvent.click(button);expect(mocks.publish).toHaveBeenCalledTimes(1);expect(mocks.publish).toHaveBeenCalledWith(116,91);
+  finish({data:saved});await waitFor(()=>expect(screen.queryByRole('button',{name:'Queuing…'})).toBeNull());
+ });
+
 });

@@ -330,7 +330,7 @@ export class AutomationRepairsService {
     const now = new Date();
     const result = { report: diagnosis, validation: 'not_run' as const, changedPaths: extractChangedPaths(job.patchDiff ?? ''), usage: buildUsage(job.buildState), changeSummary: progress.prepared ? `${progress.prepared} automation cases addressed in one cumulative patch.` : undefined };
     await this.dataSource.transaction(async (manager) => {
-      const updated = await manager.getRepository(AutomationRepairJob).update({ id: jobId, status: 'running', leaseToken, leaseExpiresAt: MoreThan(now) }, { status, phase: 'finished', diagnosis, statusMessage: diagnosis, result, finishedAt: now, publicationStatus: publishedCandidate ? 'pending' : 'off', leaseToken: null, leaseExpiresAt: null });
+      const updated = await manager.getRepository(AutomationRepairJob).update({ id: jobId, status: 'running', leaseToken, leaseExpiresAt: MoreThan(now) }, { status, phase: 'finished', diagnosis, statusMessage: diagnosis, result, finishedAt: now, publicationStatus: 'off', publicationRequestedAt: null, leaseToken: null, leaseExpiresAt: null });
       if (!updated.affected) throw new ConflictException('Build completion lost its worker lease');
       await manager.getRepository(AutomationRepairAttempt).update({ jobId, attemptNumber: job.attemptCount }, { status, phase: 'finished', diagnosis, result: { ...result, usage: buildUsage(job.buildState!, job.attemptCount) }, finishedAt: now, patchDiff: job.patchDiff });
       await manager.getRepository(AutomationRepairJobEvent).insert({ jobId, phase: 'finished', message: diagnosis });
@@ -408,13 +408,14 @@ export class AutomationRepairsService {
     job.leaseExpiresAt = null;
     job.heartbeatAt = now;
     job.finishedAt = now;
-    job.publicationStatus = dto.status === 'patch_ready' ? 'pending' : 'off';
+    job.publicationStatus = 'off';
+    job.publicationRequestedAt = null;
     job.publicationError = null;
     await this.dataSource.transaction(async (manager) => {
       const updated = await manager.getRepository(AutomationRepairJob).update({ id: job.id, status: 'running', leaseToken: dto.leaseToken, leaseExpiresAt: MoreThan(now) }, {
         status: job.status, phase: job.phase, statusMessage: job.statusMessage, diagnosis: job.diagnosis, patchDiff: job.patchDiff,
         result: job.result, errorMessage: job.errorMessage, leaseToken: null, leaseExpiresAt: null, heartbeatAt: now,
-        finishedAt: now, publicationStatus: job.publicationStatus, publicationError: null,
+        finishedAt: now, publicationStatus: job.publicationStatus, publicationRequestedAt: null, publicationError: null,
       });
       if (!updated.affected) throw new ConflictException('Repair worker lease was lost before completion');
       await manager.getRepository(AutomationRepairAttempt).update({ jobId, attemptNumber: job.attemptCount }, { status: job.status, phase: 'finished', finishedAt: now,

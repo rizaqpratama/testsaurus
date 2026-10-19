@@ -285,7 +285,7 @@ describe('AutomationRepairsService', () => {
     job.triage = repairTriage;
     settings.get.mockResolvedValue({ publishingConfigured: false });
     await service.complete(700, { leaseToken: 'lease', status: 'patch_ready', diagnosis: 'Selector fix', patchDiff: 'internal patch', changeSummary: 'Reused heading constant', proposedClassification: 'automation_defect' });
-    expect(updateJob).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ status: 'patch_ready', publicationStatus: 'pending', publicationError: null, patchDiff: 'internal patch' }));
+    expect(updateJob).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ status: 'patch_ready', publicationStatus: 'off', publicationRequestedAt: null, publicationError: null, patchDiff: 'internal patch' }));
   });
   it.each(['failed', 'needs_human'] as const)('does not publish a %s investigation', async (status) => {
     runningForTriage();

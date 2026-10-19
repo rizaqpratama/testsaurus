@@ -13,18 +13,18 @@ const job: AutomationRepairJob = {
   triage: { baselineState: 'defect_present', cause: 'automation_defect', action: 'repair', repeatability: 'unknown', confidence: 'high', reasoning: 'The selector is outdated.', evidence: ['tests/login.py'], limitations: [] },
 };
 
-function show(overrides: Partial<AutomationRepairJob> = {}, configured = true, enabled = true) {
+function show(overrides: Partial<AutomationRepairJob> = {}, configured = true, enabled = true, canManage = true) {
   const onPublish = vi.fn();
   render(<AutomatedRepairJobDetail run={{ projectId: 1, repairAgentEnabled: enabled } as TestRun}
     job={{ ...job, ...overrides }} settings={{ publishingConfigured: configured } as AutomationRepairSettings}
-    publishing={false} onPublish={onPublish} />);
+    publishing={false} onPublish={onPublish} canManage={canManage} />);
   return onPublish;
 }
 
 describe('draft PR repair outcomes', () => {
   afterEach(cleanup);
 
-  it('shows automatic publishing progress without an initial publish step or diff viewer', () => {
+  it('shows background progress after publication was requested', () => {
     show({ patchDiff: 'raw internal diff' } as Partial<AutomationRepairJob>);
     expect(screen.getAllByRole('status').map((element) => element.textContent).join(' ')).toContain('Publishing draft PR');
     expect(screen.queryByRole('button', { name: /draft PR/ })).toBeNull();
@@ -60,10 +60,29 @@ describe('draft PR repair outcomes', () => {
     expect(screen.getAllByRole('status').map((element) => element.textContent).join(' ')).toContain('paused');
   });
 
-  it('offers publication recovery for a legacy unpublished fix', () => {
-    show({ publicationStatus: 'off' });
-    expect(screen.getByText('Publish this saved fix to continue QA review.')).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Publish saved fix' }).hasAttribute('disabled')).toBe(false);
+  it('offers explicit PR creation after review of a saved fix', () => {
+    const publish = show({ publicationStatus: 'off' });
+    expect(screen.getByText('Review the case outcomes and prepared changes, then create a draft PR when ready.')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Create draft PR' }).hasAttribute('disabled')).toBe(false);
+    expect(publish).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Create draft PR' }));
+    expect(publish).toHaveBeenCalledOnce();
+  });
+  it('offers no PR action for a completed diagnosis without changes', () => {
+    show({ status: 'triaged', publicationStatus: 'off', triage: null });
     expect(screen.queryByRole('button', { name: 'Create draft PR' })).toBeNull();
   });
+
+  it('requires complete build coverage and at least one prepared change', () => {
+    show({ protocolVersion: 2, publicationStatus: 'off', progress: { total: 2, reviewed: 2, prepared: 0, needsAction: 2, unprocessed: 0, complete: true } });
+    expect(screen.getByRole('button', { name: 'Create draft PR' }).hasAttribute('disabled')).toBe(true);
+  });
+
+  it('blocks PR creation for a user without test-run write permission', () => {
+    const publish = show({ publicationStatus: 'off' }, true, true, false);
+    const button = screen.getByRole('button', { name: 'Create draft PR' });
+    expect(button.hasAttribute('disabled')).toBe(true);
+    fireEvent.click(button); expect(publish).not.toHaveBeenCalled();
+  });
+
 });

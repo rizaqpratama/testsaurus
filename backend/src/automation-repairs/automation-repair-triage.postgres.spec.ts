@@ -59,7 +59,7 @@ describePostgres('triage persistence and fencing (PostgreSQL)', () => {
     await service.heartbeat(-700, { leaseToken: 'lease', phase: 'proposing_patch' });
     const diff = 'diff --git a/tests/step.py b/tests/step.py\n--- a/tests/step.py\n+++ b/tests/step.py\n@@ -1 +1 @@\n-old\n+new\n';
     const completed = await service.complete(-700, { leaseToken: 'lease', status: 'patch_ready', diagnosis: 'Automation patch prepared', patchDiff: diff, proposedClassification: 'automation_defect', sessionId: 'patch-session' });
-    expect(completed).toMatchObject({ status: 'patch_ready', publicationStatus: 'pending', triage: { sessionId: 'triage-session' } });
+    expect(completed).toMatchObject({ status: 'patch_ready', publicationStatus: 'off', publicationRequestedAt: null, triage: { sessionId: 'triage-session' } });
     expect(completed.attempts[0]).toMatchObject({ status: 'patch_ready', sessionId: 'patch-session', result: { triage: { sessionId: 'triage-session' }, validation: 'not_run' } });
   });
   it('rolls back the job decision if its attempt history cannot be saved', async () => {

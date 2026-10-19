@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { randomUUID } from 'node:crypto';
 import { DataSource, type FindOperator } from 'typeorm';
+import { AutomationRepairPublisherService } from './automation-repair-publisher.service';
 import { AutomationRepairsService } from './automation-repairs.service';
 import { AutomationRepairJob } from './automation-repair-job.entity';
 import { AutomationRepairAttempt } from './automation-repair-attempt.entity';
@@ -97,9 +98,21 @@ postgres('one investigation per build (PostgreSQL)', () => {
     }
     await service.finishBuild(first.id,claim!.leaseToken!);
     const saved = await jobs().findOneByOrFail({ id: first.id });
-    expect(saved).toMatchObject({ status: 'patch_ready', publicationStatus: 'pending', patchDiff });
+    expect(saved).toMatchObject({ status: 'patch_ready', publicationStatus: 'off', publicationRequestedAt: null, patchDiff });
     expect((await service.getForRun(116,first.id)).progress).toMatchObject({ total: 45,reviewed:45,prepared:23,needsAction:22,complete:true });
     expect(saved.result!.usage).toMatchObject({ triage: { inputTokens:30 },repair: { inputTokens:15 } });
+    const credentials = { tokenForRepository: vi.fn().mockRejectedValue(new Error('Synthetic publisher: no external GitHub call')) };
+    const publisher = new AutomationRepairPublisherService(source, jobs(), source.getRepository(AutomationRepairJobEvent),
+      { get: vi.fn().mockResolvedValue({ publishingConfigured: true }) } as never, {} as never, {} as never,
+      { findOneBy: vi.fn().mockResolvedValue({ repairAgentEnabled: true }) } as never, credentials as never);
+    await publisher.publishPending();
+    expect(credentials.tokenForRepository).not.toHaveBeenCalled();
+    await publisher.queueForRun(116, first.id);
+    expect(await jobs().findOneByOrFail({ id: first.id })).toMatchObject({ publicationStatus: 'pending', publicationRequestedAt: expect.any(Date) });
+    await publisher.publishPending();
+    expect(credentials.tokenForRepository).toHaveBeenCalledOnce();
+    expect(await jobs().findOneByOrFail({ id: first.id })).toMatchObject({ publicationStatus: 'failed', patchDiff });
+
     await expect(service.finishBuild(first.id,claim!.leaseToken!)).rejects.toThrow();
     expect(await jobs().count()).toBe(1);
   });
