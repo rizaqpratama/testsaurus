@@ -1,38 +1,38 @@
-# Codex automation repair worker
+# Cursor automation repair worker
 
-The repair worker is an optional Docker Compose service that runs alongside Testsaurus. It is a separate Compose project, has no network attachment to the application/database/object-storage stacks, and calls only the Testsaurus API. It receives a dedicated worker token and a read-only GitHub token. Its Codex CLI account cache is held in a separate named volume.
+The repair worker is an optional Docker Compose service that runs alongside Testsaurus. It is a separate Compose project, has no network attachment to the application/database/object-storage stacks, and calls only the Testsaurus API. It receives a dedicated worker token and a read-only GitHub token. Its Cursor User API key is configured as `CURSOR_API_KEY` in the private `.env.repair-worker` file; browser login is not used by the updated worker. Composer 2.5 (`composer-2.5`) is the default for both classification and patch generation; `REPAIR_CURSOR_MODEL` can select an explicitly available account model. There is no automatic model or provider fallback.
 
 ## Current behavior
 
-After opting in on the test run, the UI can create a durable repair job from failed cases in an automated execution. The worker claims the job, fetches the configured base branch (or the failed execution commit when selected) and records the exact checkout SHA, gives Codex CLI a clean copy of the automation repository and selected failure evidence, and first performs read-only classification. Only a supported automation-defect decision permits a separate code-repair pass. Evidence includes case snapshots, step statuses, redacted errors, up to 30 recent matching scenario results, bounded text attachment contents, and up to six PNG/JPEG/WebP screenshots. Unsupported or unreadable attachments are listed as limitations. Historical results include repository, commit, configuration version, and execution-plan digest so results from different contexts are not mistaken for controlled retries. The candidate process runs as a separate unprivileged user without Git metadata or the worker/GitHub tokens. The worker accepts changes only under `src/` and `tests/`.
+After opting in on the test run, the UI can create a durable repair job from failed cases in an automated execution. The worker claims the job, fetches the configured base branch (or the failed execution commit when selected) and records the exact checkout SHA, gives Cursor CLI a clean copy of the automation repository and selected failure evidence, and first performs read-only classification. Only a supported automation-defect decision permits a separate code-repair pass. Evidence includes case snapshots, step statuses, redacted errors, up to 30 recent matching scenario results, bounded text attachment contents, and up to six PNG/JPEG/WebP screenshots. Unsupported or unreadable attachments are listed as limitations. Historical results include repository, commit, configuration version, and execution-plan digest so results from different contexts are not mistaken for controlled retries. The candidate process runs as a separate unprivileged user without Git metadata or the worker/GitHub tokens. The worker accepts changes only under `src/` and `tests/`.
 
-This worker does not reproduce or validate the QA case. Accepted fixes automatically queue a draft PR using the backend’s platform GitHub identity. Testsaurus shows publishing progress, errors/retry, and the draft PR link; code changes are reviewed in GitHub. Publishing does not imply a successful fix. QA endpoint/data profiles and exact scenario selection still need provisioning.
+This worker does not reproduce or validate the QA case. Accepted fixes remain saved for review. A user with test-run write permission clicks **Create draft PR** to request publication using the backend’s platform GitHub identity. Testsaurus shows publishing progress, errors/retry, and the draft PR link; code changes are reviewed in GitHub. Publishing does not imply a successful fix. QA endpoint/data profiles and exact scenario selection still need provisioning.
 
 ## Provisioning on the VPS
 
 1. Configure `AUTOMATION_REPAIR_WORKER_TOKEN`, `AUTOMATION_REPAIR_WORKER_PROJECT_IDS` (comma-separated project IDs), and `AUTOMATION_REPAIR_WORKER_REPOSITORIES` (comma-separated `owner/repo` pairs, or `*` for workflow repositories within those assigned projects) in the Testsaurus backend environment and restart the backend. Configure `AUTOMATION_REPAIR_GITHUB_TOKEN` in the backend environment for draft PR publishing (see below). Missing assignments prevent queue claims. Generate a unique high-entropy value for this service; it is not a model API key.
 2. Create a fine-grained GitHub token covering the QA repositories configured in your workflows, with only **Contents: read-only** permission. The worker cannot reuse credentials saved on the host machine, and private repositories require authentication when cloned from Docker. Do not give the token write or workflow permissions.
-3. Copy `.env.repair-worker.example` to `.env.repair-worker` on the VPS. Set the Testsaurus API base URL, the same worker token, and the read-only GitHub token; review the pinned `CODEX_CLI_VERSION` before building.
+3. Copy `.env.repair-worker.example` to `.env.repair-worker` on the VPS. Set the Testsaurus API base URL, the same worker token, and the read-only GitHub token; review the pinned `CURSOR_CLI_VERSION` before building.
 4. Build the worker image:
 
    ```sh
    docker compose --env-file .env.repair-worker -f docker-compose.repair-worker.yml build repair-worker
    ```
 
-5. Sign the Codex CLI in once using the service's persistent volume. Use the account/device login flow supported by the installed CLI version; no `OPENAI_API_KEY` is configured for the agent:
+5. Generate a Cursor User API key in the company-funded account and set it in the private `.env.repair-worker` file:
 
-   ```sh
-   docker compose --env-file .env.repair-worker -f docker-compose.repair-worker.yml run --rm -it repair-worker gosu codex codex login --device-auth
+   ```dotenv
+   CURSOR_API_KEY=your_cursor_user_api_key
    ```
 
-   Complete device sign-in yourself using the instructions printed in that terminal. Do not share its device code or copy the account cache into the application container or repository.
+   Keep the file owner-readable/writable only (`chmod 600 .env.repair-worker`). Put the real key only in this private file; `.env.repair-worker.example` is a committed template with an empty placeholder. Compose passes `CURSOR_API_KEY` to the trusted worker, which supplies a sanitized environment to Cursor; the key is never put in command arguments or prompts. The `.env` file is ignored by Git and Docker build contexts and is not mounted into the candidate sandbox. No browser or model-provider API key is required. An empty, malformed, or rejected key prevents startup; saved browser sessions are not a fallback. No separate secret file or Docker secret mount is needed.
 6. Verify the runtime before starting the polling service:
 
    ```sh
    docker compose --env-file .env.repair-worker -f docker-compose.repair-worker.yml run --rm repair-worker node /app/worker.mjs --check-runtime
    ```
 
-   This checks Git, the stored Codex session, allowed writes in a disposable candidate workspace, denied writes outside it, and the absence of worker credentials and effective capabilities in the sandbox. The same preflight runs on every worker startup; failed preflight prevents queue claims.
+   This checks Git, Cursor API key authentication and Composer model access, allowed writes in a disposable candidate workspace, denied writes outside it, and the absence of worker credentials and effective capabilities in the sandbox. The same preflight runs on every worker startup; failed preflight prevents queue claims.
 7. Start the service and watch its logs:
 
    ```sh
@@ -40,19 +40,63 @@ This worker does not reproduce or validate the QA case. Accepted fixes automatic
    docker compose --env-file .env.repair-worker -f docker-compose.repair-worker.yml logs -f repair-worker
    ```
 
-   The worker polls the queue and remains idle when no eligible jobs exist. `restart: unless-stopped` brings it back after a host reboot. The daemon holds an exclusive lock in its Codex auth volume so another daemon using that account cache cannot claim jobs concurrently. Preserve the named `repair_codex_auth` volume across container replacements: ordinary rebuilds/restarts do not require another sign-in. Sign in again when the session expires or is revoked, the volume is deleted, or the worker moves to a new host. Rotate expired GitHub tokens in `.env.repair-worker` and recreate the service with `up -d` to apply them.
+   The worker polls the queue and remains idle when no eligible jobs exist. `restart: unless-stopped` brings it back after a host reboot. The daemon holds an exclusive lock at `/work/.repair-worker.lock` on the persistent work volume. Cursor model/session settings and caches are temporary; browser auth/settings volumes are not mounted. For key rotation, stop the worker after active work finishes, update `CURSOR_API_KEY` in `.env.repair-worker`, preserve mode `600`, rerun preflight, then recreate the service with `up -d`. Rotate expired GitHub tokens in `.env.repair-worker` and recreate the service to apply them.
 
-The worker accepts repositories derived from test-run workflows and execution snapshots. Optionally restrict its capability with a comma-separated `REPAIR_ALLOWED_REPOSITORIES=owner/repo,owner/other-repo` environment value. Leave it empty to accept workflow-derived repositories within the backend’s assigned projects/repositories. The worker-advertised list can narrow the server assignment, never expand it. Latest-branch jobs receive their SHA after checkout; execution-commit jobs require a complete SHA before queueing. It does not mount the Testsaurus repository, database credentials, MinIO credentials, Docker socket, application `.env`, or QA environment credentials. Its candidate process can access the Codex account cache needed to run Codex; use a trusted private repository and restrict access to the worker host.
+The worker accepts repositories derived from test-run workflows and execution snapshots. Optionally restrict its capability with a comma-separated `REPAIR_ALLOWED_REPOSITORIES=owner/repo,owner/other-repo` environment value. Leave it empty to accept workflow-derived repositories within the backend’s assigned projects/repositories. The worker-advertised list can narrow the server assignment, never expand it. Latest-branch jobs receive their SHA after checkout; execution-commit jobs require a complete SHA before queueing. It does not mount the Testsaurus repository, database credentials, MinIO credentials, Docker socket, application `.env`, or QA environment credentials. Its Cursor process receives the API key needed to authenticate; use a trusted private repository and restrict access to the worker host.
 
-The image includes `bubblewrap` for Codex's Linux workspace sandbox. Compose uses a syscall allowlist that permits its unprivileged namespace setup; source and license attribution are in `repair-worker/THIRD_PARTY.md`. The trusted wrapper retains only the capabilities needed to prepare/clean up files and switch users. The Codex subprocess has no effective capabilities. Privileged mode, SYS_ADMIN, and unconfined seccomp are not enabled.
+The image pins Cursor CLI `2026.10.16-e3cb207`, verifies the Linux arm64/x64
+archive against `repair-worker/cursor-checksums.txt`, and disables CLI auto-update.
+Update the version and reviewed checksums together, rebuild, and rerun preflight
+when upgrading. The checksums are recorded from the official release downloads;
+this is a repository integrity pin, not a claim of a vendor signature.
 
-Some VPS hosts also restrict user namespaces through AppArmor or kernel settings. If preflight fails there, configure a host-specific AppArmor profile that permits the worker's nested namespaces, then rerun preflight. The upstream [Codex Security container guidance](https://github.com/openai/codex-security/blob/main/docker/README.md#sandbox-and-lifecycle) describes scoped AppArmor setup. Do not disable Codex's sandbox or use full-access mode to bypass a host restriction.
+The worker encloses the entire Cursor process in `bubblewrap`, covering native
+file tools as well as shell commands. Triage mounts the candidate read-only;
+repair mounts it writable. Only system runtime files, the candidate, its trusted
+read-only project policy, are mounted. Cursor receives its own API key through its environment. Trusted checkouts,
+worker and GitHub tokens are absent. Cursor's own shell sandbox remains enabled,
+with network-deny policy for shell tools. The outer process needs network access
+for Cursor authentication/inference. The Cursor process necessarily has its own API key; use a trusted private
+repository and restrict access to the worker host. Worker and clone credentials
+remain outside the candidate environment.
+
+Repository `.cursor`, `.claude`, `.agents`, `.codex`, and MCP configuration are
+excluded from candidates. Worker policy denies MCP and web-fetch tools and does
+not automatically approve servers. The wrapper builds fresh CLI settings and never inherits browser billing-team
+selection or account tool configuration. The key determines the account identity. Project permission and sandbox policy files are mounted
+read-only at the candidate's `.cursor` directory. CLI-managed model/session settings
+and generated sandbox policies are writable only in the call's private `/tmp`. Root `AGENTS.md`/`CLAUDE.md` remain project context.
+
+Compose retains the syscall allowlist needed for unprivileged namespaces;
+attribution remains in `repair-worker/THIRD_PARTY.md`. The trusted wrapper retains
+only file-preparation/user-switch capabilities; the agent has none. No privileged
+mode, SYS_ADMIN, unconfined seccomp, or disabled agent sandbox is used. Host
+AppArmor/kernel restrictions must permit this namespace setup. A failed preflight
+prevents claims; resolve the host policy instead of removing isolation.
+
+To check isolation without Cursor account access or API calls, run:
+
+```sh
+docker compose --env-file .env.repair-worker -f docker-compose.repair-worker.yml run --rm repair-worker node /app/worker.mjs --check-isolation
+```
+
+Isolation preflight checks direct Node file operations and the real Cursor nested
+shell sandbox, requiring a success marker from the probe itself as well as the
+CLI exit code. It also denies access to the root wrapper through `/proc`.
+
+The full `--check-runtime` additionally verifies the exact CLI version and
+authenticated model availability. The pinned CLI's `status` command checks saved
+browser tokens, so it is not an API-key check. The worker instead requires a
+successful remote `--list-models` request and an exact configured model match.
+Cursor credentials stay in memory for each invocation; no browser credential
+cache is read or written. A missing/rejected key or an unavailable model fails startup. Do not use the worker as a billing fallback to a
+personal account: check the selected team and allowance during provisioning.
 
 ## Local setup
 
-Run the backend with `AUTOMATION_REPAIR_WORKER_TOKEN` and its server-side project/repository assignments set. For project 1, use `AUTOMATION_REPAIR_WORKER_PROJECT_IDS=1` and `AUTOMATION_REPAIR_WORKER_REPOSITORIES=*`. Copy the example environment file, set `TESTSAURUS_REPAIR_API_URL=http://host.docker.internal:3001/api/v1`, set a fine-grained GitHub token covering the configured QA repositories with **Contents: read-only**, and review the pinned Codex CLI version. Sign in to Codex in its named volume before queuing a job. Credentials saved on the host are not passed into the isolated worker container.
+Run the backend with `AUTOMATION_REPAIR_WORKER_TOKEN` and its server-side project/repository assignments set. For project 1, use `AUTOMATION_REPAIR_WORKER_PROJECT_IDS=1` and `AUTOMATION_REPAIR_WORKER_REPOSITORIES=*`. Copy the example environment file, set `TESTSAURUS_REPAIR_API_URL=http://host.docker.internal:3001/api/v1`, set a fine-grained GitHub token covering the configured QA repositories with **Contents: read-only**, and review the pinned Cursor CLI version. Set `CURSOR_API_KEY` in the private worker environment file and pass runtime preflight before queuing a job. Credentials saved on the host are not passed into the isolated worker container.
 
-Without a running worker, jobs remain queued. A missing Codex session or failed sandbox preflight prevents worker startup and is reported in its logs. A failed GitHub clone is reported on the claimed job. The current worker does not consume LLM provider API keys or use Testsaurus' model-card system.
+Without a running worker, jobs remain queued. A missing Cursor session or failed sandbox preflight prevents worker startup and is reported in its logs. A failed GitHub clone is reported on the claimed job. The current worker does not consume LLM provider API keys or use Testsaurus' model-card system.
 
 ## Configuration in Testsaurus
 
@@ -62,21 +106,23 @@ Open **Project Settings → Repair agent** (`/projects/<id>/settings/repair-agen
 - **Latest base branch** (default): fetch current code and pin its actual SHA. Older failures can already be fixed; the agent should avoid unnecessary changes.
 - **Failed execution commit**: repair the original revision. The execution must record a full SHA or link to an accessible Actions run.
 
-Draft PR publishing is standard for every accepted code fix. There is no project PAT input or publishing opt-out; the page shows whether the platform publishing credential is configured. This status checks local configuration only; repository permissions are checked when publishing.
+Draft PR creation requires an explicit user request for a completed eligible fix. There is no project PAT input; the page shows whether the platform publishing credential is configured. This status checks local configuration only; repository permissions are checked when publishing.
 
 ### Platform publishing identity
 
-Set `AUTOMATION_REPAIR_GITHUB_TOKEN` in the **backend** environment (`backend/.env` for local development, root `.env` for Docker Compose). For now this is the operator’s GitHub token covering the workflow repositories, with **Contents: read/write** and **Pull requests: read/write**. Complete any organization approval and restart/recreate the backend after changing it. The token is never returned by the settings API, stored per project, or sent to the Docker worker or Codex. The worker’s separate read-only cloning token stays in its own environment.
+Set `AUTOMATION_REPAIR_GITHUB_TOKEN` in the **backend** environment (`backend/.env` for local development, root `.env` for Docker Compose). For now this is the operator’s GitHub token covering the workflow repositories, with **Contents: read/write** and **Pull requests: read/write**. Complete any organization approval and restart/recreate the backend after changing it. The token is never returned by the settings API, stored per project, or sent to the Docker worker or Cursor. The worker’s separate read-only cloning token stays in its own environment.
 
 Credential resolution is isolated in `AutomationRepairPublishingCredentials.tokenForRepository(repository)`. A future GitHub App can replace this implementation with repository installation-token resolution; App authentication is not implemented yet. There is no fallback to user integration credentials.
 
 Run database migrations before starting the updated backend. `UsePlatformRepairPublishing1791880000000` drops the old project `publisherToken` and `autoPublishDraft` columns. Configure the backend token first; previously stored project credentials are discarded, and rolling back the migration cannot recover them. Other integrations still use `INTEGRATION_TOKENS_MASTER_KEY`; this change does not remove that configuration.
 
-The page reports worker online status from queue polling and job heartbeats. Closing the page does not stop processing. The application does not start Docker or perform Codex account sign-in: provision the independent service once using the commands above.
+The page reports worker online status from queue polling and job heartbeats. Closing the page does not stop processing. The application does not start Docker or perform Cursor account sign-in: provision the independent service once using the commands above.
 
 The backend checks the proposed text patch against the pinned Git tree and publishes only files under `src/` or `tests/`. It creates `testsaurus/repair-<job-id>` and a draft PR targeting the job's saved base branch. It never force-updates an existing branch. Publication failures retain the patch; use **Retry draft PR** in Repair Lab after the administrator fixes platform configuration or permissions. No new AI investigation is needed. Retries reuse the saved commit, branch, and PR where present.
 
-Every newly accepted fix queues publication, even if publishing is not configured yet. Missing configuration becomes a visible publishing failure and retains the fix internally for retry. Non-repair triage outcomes create no PR. Existing unpublished repairs retain a **Retry draft PR** action; they are not bulk-published during migration. Public job and attempt responses do not include patch diffs. Draft descriptions disclose that QA validation has not run. The publisher runs in the Testsaurus backend on a five-second interval; the Codex agent remains in its separate background Docker service.
+Every newly accepted fix stays `patch_ready` with publication `off` until a user reviews the case outcomes and clicks **Create draft PR**. The button requires test-run write permission, a completed eligible patch, an enabled repair agent, and configured publishing. Diagnosis-only outcomes cannot create PRs. The existing scoped publish endpoint records a publication-request timestamp and queues background publication; repeated clicks do not create duplicate PRs. Failed requests retain **Retry draft PR**.
+
+Deploy the manual-publication database migration with the old backend publisher stopped. It preserves patches, saved publication commits, and published PRs; old unpublished automatic queue entries return to `off` and require a fresh click. The publisher also requires the explicit request marker when claiming or resuming work. Public job and attempt responses do not include patch diffs. Draft descriptions disclose that QA validation has not run. The publisher runs in the backend on a five-second interval to process user requests; the Cursor agent remains in its separate Docker service.
 
 ### Repository selection
 
@@ -92,7 +138,7 @@ Repair is **off by default** for new and existing test runs. While creating an a
 
 Platform publishing configuration and project base-branch overrides do not enable any test run. Enable or disable repairs only on the individual test run. Once a run is enabled, use **Queue repair** for its selected failed cases; opting in itself does not dispatch a job.
 
-Turning a run off prevents new queue requests and worker claims, pauses queued jobs and draft PR publication, and stops an active Codex repair on its next heartbeat. Completed patches and published PR links remain in the history. Re-enabling permits paused queued jobs and pending publication to resume. The API persists this choice as `repairAgentEnabled` on the test run; omitted creation values default to false, and omitted update values preserve the stored choice.
+Turning a run off prevents new queue requests and worker claims, pauses queued jobs and draft PR publication, and stops an active Cursor repair on its next heartbeat. Completed patches and published PR links remain in the history. Re-enabling permits paused queued jobs and pending publication to resume. The API persists this choice as `repairAgentEnabled` on the test run; omitted creation values default to false, and omitted update values preserve the stored choice.
 
 ### One investigation per build
 
@@ -129,7 +175,7 @@ no longer appear as separate report cards.
 
 A **Retry recommended** decision contains reasoning only. It finishes the investigation without running or dispatching any scenario, changing the original result, preparing a patch, or publishing a PR. Application/API, environment/data, and insufficient-evidence decisions also stop before editing.
 
-Code repair requires a high-confidence automation defect with cited evidence and no suspected intermittent failure. The backend enforces that decision for edit phases, patch completion, and PR publication. The worker uses a separate `read-only` Codex sandbox for triage, verifies that repository files were unchanged, persists the decision, and only then enters the existing workspace-write repair stage. A repair report that contradicts the automation diagnosis is sent for human review without accepting a patch. Accepted patches and PRs remain unvalidated; this change does not provision QA reproduction.
+Code repair requires a high-confidence automation defect with cited evidence and no suspected intermittent failure. The backend enforces that decision for edit phases, patch completion, and PR publication. The worker uses a separate read-only candidate mount for triage, verifies that repository files were unchanged, persists the decision, and only then enters the existing workspace-write repair stage. A repair report that contradicts the automation diagnosis is sent for human review without accepting a patch. Accepted patches and PRs remain unvalidated; this change does not provision QA reproduction.
 
 Deploy the backend migration and rebuilt worker together. Workers predating this protocol cannot submit new patches without triage. Legacy patches and published PR links remain available in history; unpublished legacy patches do not bypass the new publishing gate. No new model API key or GitHub workflow permission is required for classification.
 
@@ -168,7 +214,7 @@ docker compose --env-file .env.repair-worker -f docker-compose.repair-worker.yml
 
 The five-minute lease and two automatic lease recoveries remain bounded within the
 same investigation. `REPAIR_BUILD_TIMEOUT_MS` defaults to 3600000 from first claim
-(including recovery elapsed time); `REPAIR_CODEX_TIMEOUT_MS` defaults to 1200000 per
+(including recovery elapsed time); `REPAIR_AGENT_TIMEOUT_MS` defaults to 1200000 per
 model call, capped by the remaining build budget. These are execution limits, not
 trigger delays. Missing usage from unaccepted interrupted work remains unknown.
 A sleeping laptop cannot renew leases; keep it awake during local testing.
@@ -184,13 +230,11 @@ docker compose --env-file .env.repair-worker -f docker-compose.repair-worker.yml
 docker compose --env-file .env.repair-worker -f docker-compose.repair-worker.yml logs -f repair-worker
 ```
 
-Debug mode forwards Codex's public JSONL progress/reasoning summaries when emitted,
-command start/finish with exit status, changed file paths, tool names, and plan
-progress while the process runs. Each line identifies the repair job, stage/group,
-and elapsed time. This is emitted activity, not a full internal thought trace.
-It never reads reasoning/session transcripts or authentication files. Raw command
-output, tool arguments/results, patches, prompts, and final structured report JSON
-are omitted. Known credentials, common token/header values, URL credentials/query
+Debug mode forwards only bounded public tool names and start/completion status
+from Cursor's JSONL stream. Assistant messages, prompts, raw shell arguments,
+command output, tool results, patches, and final report JSON are omitted. Lifecycle
+logs identify the repair job, stage/group, elapsed time, and explicit usage
+availability. Known credentials, common token/header values, URL credentials/query
 strings, and terminal control characters are removed before bounded output.
 
 Detailed activity is capped at 300 events / 128 KB per job across all batches;
@@ -198,46 +242,83 @@ individual messages are capped at 1,600 characters. One notice marks truncation.
 Lifecycle logs continue after the cap, and log failures cannot fail model execution.
 Keep detailed logs within the operator environment: source paths and short model
 messages can still contain repository context. Docker's normal log retention applies;
-no additional session transcript or downloadable trace is created.
+no downloadable trace is created. Cursor data/compile caches and any CLI-local session data are ephemeral under `/tmp`; the private worker environment file and work volume persist.
 
-Both debug and normal mode print Codex start/end, measured usage, accepted build
-checkpoints, and investigation completion. The worker logs the handoff for publishing;
+Both debug and normal mode print Cursor start/end, explicit usage availability, accepted build
+checkpoints, and investigation completion. The worker saves completed patch candidates for user review;
 **draft PR publication start/success/failure appears in backend logs**, because the
 backend owns publishing. It does not add polling to the worker. Existing completed
 jobs are not replayed or retroactively logged. Set `REPAIR_DEBUG=false` and recreate
 the worker to return to concise logs.
 
-### Token usage and estimated cost
+### Structured reports, token usage, and cost
 
-New workers capture Codex `turn.completed` token counters for classification and
-patch generation. Usage is persisted in the existing result JSON on the job and
-its attempt; no database migration is needed. The UI totals attempt snapshots
-once, including previous worker retries, and marks incomplete coverage as a
-partial estimate. Cached input is a subset of input and is not added to the total
-again. Metrics still survive bounded command-log truncation and invalid reports.
+Cursor runs in headless `stream-json` mode. The trusted wrapper accepts only one
+successful terminal result. Because the pinned CLI includes progress commentary
+in that result, the wrapper uses the last complete assistant message only when
+it is also the terminal result's suffix and follows the last tool call. It parses
+that text (or a terminal containing only JSON) as one JSON object, validates the
+full supplied JSON Schema using pinned Ajv, then applies existing semantic and
+per-case coverage checks. Intermediate assistant/tool messages cannot authorize a
+report. Malformed, duplicate, incomplete, oversized, or failed output cannot
+authorize a patch. Report/schema rules and backend edit/publication gates retain
+their existing meaning. Prepared screenshots are referenced by local paths in the
+prompt; the agent must disclose unreadable evidence.
 
-The worker reads only session metrics from its dedicated Codex session logs to
-identify the model, recover interrupted usage where available, and find the
-maximum context size. Tokens and model metadata are retained; raw session
-contents and authentication files are not copied into Testsaurus. Lease loss can
-prevent final metrics from being persisted; any already submitted classification
-usage remains on the attempt.
+The pinned CLI emits optional usage counters on its unique successful terminal
+result (`inputTokens`, `outputTokens`, `cacheReadTokens`,
+`cacheWriteTokens`). Its `inputTokens` field is fresh input: the CLI derives it
+from upstream total input by subtracting cache reads and writes, then sums
+later continuation turns before emitting the result. The worker normalizes this
+into the Testsaurus inclusive contract: `inputTokens = freshInput +
+cacheRead + cacheWrite`, `cachedInputTokens = cacheRead`, `outputTokens` as
+reported, and cache-write tokens retained separately. Counters that are
+missing, invalid, duplicated, conflicting, or truncated keep phase usage
+unknown; unknown counters never become fabricated zero usage, and private
+session transcripts or account billing data are not scraped. Usage failures
+never weaken or bypass report validation or repair eligibility.
 
-The displayed USD amount is an **API-equivalent estimate**, not a ChatGPT account
-charge. Standard prices were checked on 14 October 2026 for GPT-6 Luna, GPT-5.5, GPT-5.4, and
-GPT-5.3-Codex. Documented long-context adjustments apply when recorded context
-sizes cross the threshold. Unknown models use explicitly labelled GPT-5.5
-reference pricing. Speed-mode premiums, tools, and infrastructure are excluded.
-The rate table lives in `frontend/src/lib/repair-usage.ts` and must be updated when
-pricing changes. Older jobs with no recoverable token counters do not show a
-fabricated dollar amount; queued/running jobs show that usage is being collected.
+Recorded Cursor usage carries accounting metadata
+(`source: cursor_terminal`, `coverage: partial`) because the public contract
+does not establish billing coverage for every retry or subagent. The UI labels
+these estimates as CLI-reported usage, marks them partial, and prices only
+verified exact Composer 2.5 identifiers (fresh input $0.50, cache read $0.20,
+output $2.50 per million tokens, checked 19 October 2026). Composer Fast and
+any other unverified model stay unpriced. Nonzero cache-write tokens have no
+established Composer rate and make a row explicitly unpriced instead of
+inheriting a convenient rate. Cursor calls never inherit other agents'
+published rates, and aggregated batches with differing models stay unpriced.
+Historical coding-agent token and API-equivalent estimates remain readable;
+mixed attempts retain known historical cost and mark coverage partial.
+Subscription billing and funded allowances are managed by the company account,
+outside these reference estimates.
 
-The repair worker pins `gpt-6-luna` with `model_reasoning_effort="max"` for both
-classification and patch generation. The Docker stack pins Codex CLI 0.162.1;
-older 0.130.0 workers cannot parse max reasoning. Rebuild the worker image after
-updating its version. Historical jobs retain their recorded model and pricing.
-GPT-6 Luna API-equivalent estimates exclude cache-write charges, which the CLI
-usage counters do not identify separately.
+Runtime metadata records `agentProvider=cursor`, the pinned `cursorVersion`, and
+`requestedModel`. The default is Composer 2.5, without a Codex-specific reasoning
+override. The selected model must appear in the authenticated account's model
+list; no paid-model fallback occurs. An actual resolved model is not inferred from
+the requested ID. New metadata is additive; old `codexVersion` records remain.
+
+`REPAIR_AGENT_TIMEOUT_MS` replaces `REPAIR_CODEX_TIMEOUT_MS` with the same default
+1,200,000 ms. The old environment name is accepted during transition when the new
+name is unset. `REPAIR_BUILD_TIMEOUT_MS` and lease/recovery policy are unchanged.
+
+### Cutover and rollback
+
+Deploy backend metadata validation and compatible UI before the Cursor worker.
+Keep auto-queue and per-run opt-ins at their existing values. Drain the old worker,
+then stop it before starting the replacement. Never run two repair daemons
+concurrently during the transition. Preserve
+the old worker image/configuration and original `repair_codex_auth` volume. Do not
+run `docker compose down -v` as part of cutover.
+
+Configure the Cursor API key, run both preflights, and smoke-test a new disposable execution
+before enabling normal polling. Check findings, source SHA, checkpoints, allowed
+patch paths, and explicit user-requested backend draft PR publication. Completed builds cannot
+be reinvestigated for testing. To roll back, stop Cursor completely, restore the
+previous worker image/Compose configuration and Codex volume, and allow existing
+lease recovery to resume accepted checkpoints. Keep the manual-publication backend/UI and request gate;
+do not reset database state, reopen completed jobs, or delete published PRs.
 
 
 ## QA handoff in Repair Lab
@@ -261,3 +342,13 @@ produce these fields for future jobs. The backend accepts older workers without
 these optional fields; old reports use case titles and status-based summaries,
 with their full original reasoning retained under Evidence and analysis. No
 migration, model call, or re-investigation is performed to summarize old jobs.
+
+### Transition from a browser-authenticated Cursor worker
+
+Fill `CURSOR_API_KEY` in `.env.repair-worker`, finish any active repair, and stop the existing worker before
+recreating it with the new Compose definition. Preserve old `repair_cursor_auth`
+and `repair_cursor_settings` volumes, but do not attach them to the API-key
+worker. The old browser-authenticated image may remain running during key
+provisioning; rebuilding the new image alone does not switch the existing
+container. Confirm the runtime log says **Cursor API key authentication is
+configured** after cutover.
