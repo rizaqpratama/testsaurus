@@ -81,6 +81,17 @@ Default local URLs:
 
 ## Backend
 
+### Architecture migration
+
+The [approved backend architecture standard](docs/architecture/testsaurus-backend-architecture-standard.md)
+is authoritative despite its current status field. Follow the
+[backend architecture conventions](docs/architecture/backend-architecture-conventions.md)
+for the five context skeletons, vertical slices, ownership map, public contracts,
+transaction preservation, and cross-cutting decision gates. ARCH-01 adds the
+foundation; existing flat modules remain active until their owning migration.
+Do not treat the skeleton as permission to migrate unrelated operations or bypass
+another context's public contracts.
+
 ### Global behavior
 
 - API prefix: `/api/v1`
