@@ -1,7 +1,6 @@
 {
   "name": "@testsaurus/mcp-server",
   "version": "1.0.0",
-  "private": false,
   "description": "MCP server for Testsaurus backend tools",
   "main": "./dist/index.js",
   "bin": {

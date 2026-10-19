@@ -1,4 +1,5 @@
 node_modules/
+**/.yarn/install-state.gz
 dist/
 .next/
 *.sqlite
@@ -13,6 +14,7 @@ docs-site/build/
 .playwright/
 .DS_Store
 reports/
+db-backups/
 
 # Local git worktrees (agent-managed, not part of repo)
 .worktrees/
