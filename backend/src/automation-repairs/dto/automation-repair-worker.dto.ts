@@ -1,15 +1,26 @@
-import { REPAIR_BASELINE_STATES, REPAIR_TRIAGE_CAUSES, REPAIR_TRIAGE_REPEATABILITY, REPAIR_TRIAGE_ACTIONS, REPAIR_TRIAGE_CONFIDENCE, type AutomationRepairTriage, type AutomationRepairTokenUsage } from '@testsaurus/shared';
+import { REPAIR_BASELINE_STATES, REPAIR_TRIAGE_CAUSES, REPAIR_TRIAGE_REPEATABILITY, REPAIR_TRIAGE_ACTIONS, REPAIR_TRIAGE_CONFIDENCE, type AutomationRepairTriage, type AutomationRepairTokenUsage, type AutomationRepairUsageAccounting } from '@testsaurus/shared';
 import { Type } from 'class-transformer';
-import { ArrayMaxSize, IsArray, IsIn, IsInt, Min, Max, IsNotEmpty, IsObject, IsOptional, IsString, Matches, MaxLength, ValidateNested } from 'class-validator';
+import { ArrayMaxSize, IsArray, IsBoolean, IsIn, IsInt, Min, Max, IsNotEmpty, IsObject, IsOptional, IsString, Matches, MaxLength, ValidateNested } from 'class-validator';
 import type { AutomationRepairPhase, AutomationRepairJobStatus } from '../automation-repair-job.entity';
+
+const USAGE_ACCOUNTING_SOURCES = ['cursor_terminal', 'codex_session'] as const;
+const USAGE_ACCOUNTING_COVERAGES = ['partial', 'unknown'] as const;
+
+export class AutomationRepairUsageAccountingDto {
+  @IsOptional() @IsIn(USAGE_ACCOUNTING_SOURCES) source?: AutomationRepairUsageAccounting['source'];
+  @IsOptional() @IsIn(USAGE_ACCOUNTING_COVERAGES) coverage?: AutomationRepairUsageAccounting['coverage'];
+}
 
 export class AutomationRepairTokenUsageDto {
   @IsInt() @Min(0) @Max(Number.MAX_SAFE_INTEGER) inputTokens: number;
   @IsInt() @Min(0) @Max(Number.MAX_SAFE_INTEGER) cachedInputTokens: number;
   @IsInt() @Min(0) @Max(Number.MAX_SAFE_INTEGER) outputTokens: number;
+  @IsOptional() @IsInt() @Min(0) @Max(Number.MAX_SAFE_INTEGER) cacheWriteTokens?: number;
   @IsOptional() @IsString() @MaxLength(100) model?: string;
+  @IsOptional() @IsBoolean() modelUncertain?: boolean;
   @IsOptional() @IsIn(['none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max', 'ultra']) reasoningEffort?: AutomationRepairTokenUsage['reasoningEffort'];
   @IsOptional() @IsInt() @Min(0) @Max(Number.MAX_SAFE_INTEGER) maxContextTokens?: number;
+  @IsOptional() @IsObject() @ValidateNested() @Type(() => AutomationRepairUsageAccountingDto) accounting?: AutomationRepairUsageAccountingDto;
 }
 
 export class AutomationRepairUsageDto {

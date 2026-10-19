@@ -1,4 +1,4 @@
-import { acceptBuildCheckpoint, buildUsage } from './automation-repair-build';
+import { acceptBuildCheckpoint, buildUsage, hasInvalidRepairUsage } from './automation-repair-build';
 import { RepairBuildBatchDto, RepairBuildCheckpointDto } from './dto/automation-repair-build.dto';
 import {
   BadRequestException,
@@ -386,16 +386,14 @@ export class AutomationRepairsService {
     job.status = dto.status;
     job.phase = 'finished';
     job.statusMessage = dto.status === 'patch_ready'
-      ? 'Automation fix prepared; draft PR publication queued'
+      ? 'Automation fix prepared; review the outcomes and create a draft PR when ready'
       : dto.status === 'needs_human'
-        ? 'Codex could not prepare a patch that is ready for review'
+        ? 'The repair agent could not prepare a patch that is ready for review'
         : 'The repair worker could not complete this job';
     job.diagnosis = redact(dto.diagnosis) ?? '';
     job.patchDiff = job.protocolVersion === 2 ? job.patchDiff : dto.patchDiff ?? null;
     const usage = { ...job.result?.usage, ...dto.usage };
-    for (const phase of Object.values(usage)) {
-      if (phase && phase.cachedInputTokens > phase.inputTokens) throw new BadRequestException('Cached tokens cannot exceed input tokens');
-    }
+    if (hasInvalidRepairUsage(usage)) throw new BadRequestException('Cached tokens cannot exceed input tokens');
     job.result = {
       ...(Object.keys(usage).length ? { usage } : {}),
       report: redact(dto.report ?? dto.diagnosis) ?? '',
@@ -446,7 +444,7 @@ export class AutomationRepairsService {
       : triage.action === 'retry' ? 'Retry recommended with reasoning; no scenario rerun was started'
       : triage.action === 'investigate' ? 'Investigation recommended; no automation edits were made'
       : 'More evidence is needed; no automation edits were made';
-    if (dto.usage && Object.values(dto.usage).some((usage) => usage && usage.cachedInputTokens > usage.inputTokens)) throw new BadRequestException('Cached tokens cannot exceed input tokens');
+    if (dto.usage && hasInvalidRepairUsage(dto.usage)) throw new BadRequestException('Cached tokens cannot exceed input tokens');
     const result = { ...(dto.usage ? { usage: dto.usage } : {}), report: triage.reasoning, validation: 'not_run' as const, changedPaths: [], triage };
     await this.dataSource.transaction(async (manager) => {
       const updated = await manager.getRepository(AutomationRepairJob).update({ id: jobId, status: 'running', leaseToken: dto.leaseToken,

@@ -51,14 +51,30 @@ export interface AutomationRepairFailureSnapshot {
   attachments: unknown;
 }
 
-/** Cached input is a subset of input, not additional tokens. */
+/** Provenance of a recorded token measurement and how much of the work it covers. */
+export interface AutomationRepairUsageAccounting {
+  /** Where the counters were read from; merged totals may lose a single source. */
+  source?: 'cursor_terminal' | 'codex_session';
+  /** Terminal counters are an accounting subset: coverage is partial or unknown, never invoice-complete. */
+  coverage?: 'partial' | 'unknown';
+}
+
+/**
+ * Cached input is a subset of input, not additional tokens. Inclusive input
+ * covers fresh, cache-read, and cache-write tokens; cache-write tokens are
+ * retained separately because no Composer cache-write rate is established.
+ */
 export interface AutomationRepairTokenUsage {
   inputTokens: number;
   cachedInputTokens: number;
   outputTokens: number;
+  cacheWriteTokens?: number;
   model?: string;
+  /** Aggregated batches reported differing models; pricing must stay unknown rather than using one rate. */
+  modelUncertain?: boolean;
   reasoningEffort?: 'none' | 'minimal' | 'low' | 'medium' | 'high' | 'xhigh' | 'max' | 'ultra';
   maxContextTokens?: number;
+  accounting?: AutomationRepairUsageAccounting;
 }
 
 /** An omitted phase was not run; null means its usage could not be captured. */

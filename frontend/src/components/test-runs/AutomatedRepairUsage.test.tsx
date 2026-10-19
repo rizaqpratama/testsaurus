@@ -1,0 +1,49 @@
+import { afterEach, describe, expect, it } from 'vitest';
+import { cleanup, render, screen } from '@testing-library/react';
+import type { AutomationRepairJob } from '@/lib/api/automation-repairs';
+import { AutomatedRepairUsage } from './AutomatedRepairUsage';
+
+afterEach(cleanup);
+
+describe('repair usage availability', () => {
+  it('shows unavailable usage for a completed Cursor attempt rather than zero cost', () => {
+    const job = { status: 'triaged', attempts: [{ attemptNumber: 1, runtimeMetadata: { agentProvider: 'cursor' }, result: { usage: { triage: null } } }] } as AutomationRepairJob;
+    render(<AutomatedRepairUsage job={job} />);
+    expect(screen.getByRole('status').textContent).toContain('unavailable for this Cursor investigation');
+    expect(screen.queryByText('$0.00')).toBeNull();
+  });
+  it('retains measured historical estimates', () => {
+    const job = { status: 'triaged', attempts: [{ attemptNumber: 1, runtimeMetadata: { codexVersion: 'old' }, result: { usage: { triage: { inputTokens: 1000, cachedInputTokens: 800, outputTokens: 100, model: 'gpt-5.5' } } } }] } as AutomationRepairJob;
+    render(<AutomatedRepairUsage job={job} />);
+    expect(screen.getByText('Estimated cost')).toBeTruthy();
+    expect(screen.getByText('$0.0044')).toBeTruthy();
+  });
+  it('shows measured Composer 2.5 tokens with an estimate, cache writes, and Cursor pricing', () => {
+    const usage = { inputTokens: 18_025, cachedInputTokens: 12_511, outputTokens: 123, cacheWriteTokens: 0, model: 'composer-2.5', accounting: { source: 'cursor_terminal', coverage: 'partial' } };
+    const job = { status: 'triaged', attempts: [{ attemptNumber: 1, runtimeMetadata: { agentProvider: 'cursor', requestedModel: 'composer-2.5' }, result: { usage: { triage: usage } } }] } as unknown as AutomationRepairJob;
+    render(<AutomatedRepairUsage job={job} />);
+    expect(screen.getByText('Partial estimated cost')).toBeTruthy();
+    expect(screen.getByText('$0.0056')).toBeTruthy();
+    expect(screen.getByRole('region', { name: 'Usage and estimated cost' }).textContent)
+      .toContain('Input: 18,025 · Cached: 12,511 · Output: 123 tokens · Cache writes: 0');
+    expect(screen.getByText(/Composer 2\.5/)).toBeTruthy();
+    expect(screen.getByText(/As of 19 Oct 2026/)).toBeTruthy();
+    expect(screen.getByText('Cursor pricing')).toBeTruthy();
+    expect(screen.queryByText('OpenAI pricing')).toBeNull();
+    expect(screen.getAllByText(/CLI-reported/).length).toBeGreaterThan(0);
+  });
+  it('keeps measured usage from another agent\'s models unpriced rather than inheriting rates', () => {
+    const job = { status: 'triaged', attempts: [{ attemptNumber: 1, runtimeMetadata: { agentProvider: 'cursor' }, result: { usage: { triage: { inputTokens: 1000, cachedInputTokens: 0, outputTokens: 100, model: 'account-model' } } } }] } as AutomationRepairJob;
+    render(<AutomatedRepairUsage job={job} />);
+    expect(screen.getByText(/Cost unavailable: no verified rate for account-model/i)).toBeTruthy();
+    expect(screen.queryByText('$0.00')).toBeNull();
+  });
+  it('marks unpriced cache-write tokens without selling a partial estimate as a cost', () => {
+    const usage = { inputTokens: 18_115, cachedInputTokens: 12_511, outputTokens: 123, cacheWriteTokens: 90, model: 'composer-2.5' };
+    const job = { status: 'triaged', attempts: [{ attemptNumber: 1, runtimeMetadata: { agentProvider: 'cursor' }, result: { usage: { triage: usage } } }] } as unknown as AutomationRepairJob;
+    render(<AutomatedRepairUsage job={job} />);
+    expect(screen.getAllByText('Cost unavailable').length).toBeGreaterThan(0);
+    expect(screen.getByText(/90 cache-write tokens have no established Composer rate/)).toBeTruthy();
+    expect(screen.getByRole('region', { name: 'Usage and estimated cost' }).textContent).toContain('Cache writes: 90');
+  });
+});

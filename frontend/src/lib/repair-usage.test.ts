@@ -1,11 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import type { AutomationRepairJobView } from '@testsaurus/shared';
-import { estimateRepairTokens, summarizeRepairUsage } from './repair-usage';
+import type { AutomationRepairJobView, AutomationRepairTokenUsage } from '@testsaurus/shared';
+import { estimateRepairTokens, summarizeRepairUsage, type RepairUsageEstimate } from './repair-usage';
 
 describe('repair cost estimate', () => {
-  it('prices GPT-6 Luna without falling back to GPT-5.5 reference rates', () => {
+  // Live read-only API-key probe recorded 2026-10-19 (inclusive input 18,025).
+  const probeFields = { inputTokens: 18_025, cachedInputTokens: 12_511, outputTokens: 123, cacheWriteTokens: 0 };
+  it('prices legacy model rates without falling back to unrelated reference rates', () => {
     const estimate = estimateRepairTokens({ inputTokens: 1_000_000, cachedInputTokens: 800_000, outputTokens: 100_000, model: 'gpt-6-luna', maxContextTokens: 50_000 });
-    expect(estimate).toMatchObject({ reference: false, pricingModel: 'gpt-6-luna' });
+    expect(estimate).toMatchObject({ reference: false, pricingModel: 'gpt-6-luna', source: 'openai' });
     expect(estimate.usd).toBeCloseTo(0.078);
   });
   it('uses cached pricing for the cached subset and retains long-context adjustments', () => {
@@ -13,6 +15,35 @@ describe('repair cost estimate', () => {
     expect(estimateRepairTokens(usage).usd).toBeCloseTo(0.0044);
     expect(estimateRepairTokens({ ...usage, maxContextTokens: 300_000 }).usd).toBeCloseTo(0.0073);
     expect(estimateRepairTokens({ ...usage, inputTokens: 1_000_000, maxContextTokens: 50_000 }).longContext).toBe(false);
+  });
+  it('prices the live Composer 2.5 probe with Cursor rates and links Cursor pricing', () => {
+    const estimate = estimateRepairTokens({ ...probeFields, model: 'composer-2.5' }, 'cursor');
+    expect(estimate.usd).toBeCloseTo(0.0055667, 10);
+    expect(estimate).toMatchObject({ pricingModel: 'composer-2.5', reference: false, longContext: false, source: 'cursor' });
+    expect(estimateRepairTokens({ ...probeFields, model: 'Composer 2.5' }, undefined).source).toBe('cursor');
+    expect(estimateRepairTokens({ ...probeFields, model: 'Composer 2.5' }, undefined).usd).toBeCloseTo(0.0055667, 10);
+  });
+  it('keeps unverified Composer variants, missing cache writes, and mixed models unpriced', () => {
+    const unpriced: Partial<RepairUsageEstimate> = { usd: null, source: 'cursor' };
+    for (const usage of [
+      { ...probeFields, model: 'composer-2.5-fast' },
+      { ...probeFields, cacheWriteTokens: 90 },
+      { ...probeFields, model: 'some-account-model' },
+      { ...probeFields, modelUncertain: true },
+      { ...probeFields, cacheWriteTokens: undefined },
+      { ...probeFields, model: undefined },
+    ] as AutomationRepairTokenUsage[]) {
+      expect(estimateRepairTokens(usage, 'cursor')).toMatchObject(unpriced);
+    }
+    expect(estimateRepairTokens({ ...probeFields, cacheWriteTokens: 90, model: 'composer-2.5' }, 'cursor').unpricedCacheWrite).toBe(90);
+  });
+  it('never prices a call with another agent\'s rates', () => {
+    expect(estimateRepairTokens({ ...probeFields, model: 'gpt-5.5' }, 'cursor').usd).toBeNull();
+    expect(estimateRepairTokens({ ...probeFields, model: 'composer-2.5' }, 'codex').usd).toBeNull();
+    expect(estimateRepairTokens({ ...probeFields, model: 'gpt-5.5' }, 'codex').source).toBe('openai');
+  });
+  it('marks an unknown legacy model as reference pricing rather than claiming it is the actual model', () => {
+    expect(estimateRepairTokens({ inputTokens: 1000, cachedInputTokens: 0, outputTokens: 100, model: 'other-model' })).toMatchObject({ reference: true, pricingModel: 'gpt-5.5', source: 'openai' });
   });
   it('includes previous attempts without adding the duplicate job result', () => {
     const phase = { inputTokens: 1000, cachedInputTokens: 800, outputTokens: 100, model: 'gpt-5.5' };
@@ -34,7 +65,28 @@ describe('repair cost estimate', () => {
     expect(result.rows).toHaveLength(1);
     expect(summarizeRepairUsage({ result: null } as AutomationRepairJobView).rows).toHaveLength(0);
   });
-  it('marks an unknown model as reference pricing rather than claiming it is the actual model', () => {
-    expect(estimateRepairTokens({ inputTokens: 1000, cachedInputTokens: 0, outputTokens: 100, model: 'other-model' })).toMatchObject({ reference: true, pricingModel: 'gpt-5.5' });
+  it('keeps Cursor terminal accounting explicitly partial and only prices verified Composer calls', () => {
+    const total = summarizeRepairUsage({ attempts: [{
+      attemptNumber: 1,
+      runtimeMetadata: { agentProvider: 'cursor', requestedModel: 'composer-2.5' },
+      result: { usage: { triage: { ...probeFields, model: 'composer-2.5', accounting: { source: 'cursor_terminal', coverage: 'partial' } } } },
+    }] } as AutomationRepairJobView);
+    expect(total.usd).toBeCloseTo(0.0055667, 10);
+    expect(total).toMatchObject({ hasCursor: true, incomplete: true });
+    for (const usage of [
+      { ...probeFields, model: 'some-account-model' },
+      { ...probeFields, modelUncertain: true },
+    ] as AutomationRepairTokenUsage[]) expect(estimateRepairTokens(usage, 'cursor').usd).toBeNull();
+  });
+  it('preserves known historical cost in mixed attempts and marks Cursor-derived cost incomplete', () => {
+    const usage = { inputTokens: 1000, cachedInputTokens: 800, outputTokens: 100, model: 'gpt-5.5' };
+    const total = summarizeRepairUsage({ attempts: [
+      { attemptNumber: 1, runtimeMetadata: { codexVersion: 'old' }, result: { usage: { triage: usage } } },
+      { attemptNumber: 2, runtimeMetadata: { agentProvider: 'cursor' }, result: { usage: { triage: usage } } },
+    ] } as AutomationRepairJobView);
+    expect(total.usd).toBeCloseTo(0.0044);
+    expect(total.incomplete).toBe(true);
+    expect(total.rows[1].usd).toBeNull();
+    expect(total.inputTokens).toBe(2000);
   });
 });

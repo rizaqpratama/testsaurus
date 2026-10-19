@@ -1,9 +1,11 @@
 import { describe,it,expect } from 'vitest';
-import { newRepairBuild, repairBuildProgress } from '@testsaurus/shared';
-import { acceptBuildCheckpoint } from './automation-repair-build';
+import { newRepairBuild, repairBuildProgress, type AutomationRepairTokenUsage, type RepairBuildState } from '@testsaurus/shared';
+import { acceptBuildCheckpoint, buildUsage, hasInvalidRepairUsage } from './automation-repair-build';
 import { triage } from './automation-repair-test-fixtures';
 import type { AutomationRepairJob } from './automation-repair-job.entity';
 const job = () => ({ protocolVersion: 2,buildState:newRepairBuild([1,2,3]),patchDiff:null } as AutomationRepairJob);
+const probe: AutomationRepairTokenUsage = { inputTokens: 18_025, cachedInputTokens: 12_511, outputTokens: 123, cacheWriteTokens: 0,
+  model: 'composer-2.5', accounting: { source: 'cursor_terminal', coverage: 'partial' } };
 describe('build checkpoint gates', () => {
   it('requires one finding for each exact saved item, with no duplicate or foreign IDs', () => {
     for (const ids of [[1,2],[1,1,3],[1,2,4]]) expect(() => acceptBuildCheckpoint(job(),{ leaseToken:'lease',stage:'triage',revision:0,batchIndex:0, findings: ids.map((itemId)=>({itemId,triage})) })).toThrow(/Every case/);
@@ -21,4 +23,51 @@ describe('build checkpoint gates', () => {
     expect(()=>acceptBuildCheckpoint(saved,{leaseToken:'lease',stage:'repair',revision:1,batchIndex:0,outcomes})).toThrow(/requires a cumulative/);
     expect(()=>acceptBuildCheckpoint(saved,{leaseToken:'lease',stage:'repair',revision:1,batchIndex:0,outcomes,patchDiff:'diff --git a/.env b/.env\n--- a/.env\n+++ b/.env\n@@ -1 +1 @@\n-a\n+b\n'})).toThrow(/Invalid cumulative/);
   });
+  it('rejects unsafe sums and cache-write subsets at checkpoints', () => {
+    for (const usage of [
+      { triage: { ...probe, inputTokens: 12_000 } },
+      { triage: { ...probe, cacheWriteTokens: -1 } },
+      { triage: { ...probe, inputTokens: Number.MAX_SAFE_INTEGER, cacheWriteTokens: Number.MAX_SAFE_INTEGER } },
+      { triage: { ...probe, modelUncertain: 'yes' as unknown as boolean } },
+    ]) expect(()=>acceptBuildCheckpoint(job(),{leaseToken:'lease',stage:'triage',revision:0,batchIndex:0,findings:[1,2,3].map(itemId=>({itemId,triage})),usage})).toThrow(/Invalid token usage/);
+    expect(()=>acceptBuildCheckpoint(job(),{leaseToken:'lease',stage:'triage',revision:0,batchIndex:0,findings:[1,2,3].map(itemId=>({itemId,triage})),usage:{triage:probe}})).not.toThrow();
+  });
+  it('keeps legacy payloads compatible and shares the same guard with service validation', () => {
+    expect(hasInvalidRepairUsage({ triage: { inputTokens: 100, cachedInputTokens: 50, outputTokens: 10, model: 'gpt-6-luna' } })).toBe(false);
+    for (const bad of [
+      { triage: { inputTokens: 1.5, cachedInputTokens: 0, outputTokens: 10 } },
+      { triage: { inputTokens: 100, cachedInputTokens: 200, outputTokens: 10 } },
+      { triage: { inputTokens: 100, cachedInputTokens: 50, outputTokens: 10, cacheWriteTokens: 60 } },
+    ]) expect(hasInvalidRepairUsage(bad)).toBe(true);
+  });
+  it('sums measured batches, marks mixed coverage partial, and retains a shared model', () => {
+    const second: AutomationRepairTokenUsage = { ...probe, inputTokens: 100, cachedInputTokens: 0, outputTokens: 10, accounting: { source: 'cursor_terminal', coverage: 'partial' } };
+    const totals = buildUsage(twoBatches([probe, second]));
+    expect(totals.triage).toMatchObject({ inputTokens: 18_125, cachedInputTokens: 12_511, outputTokens: 133, cacheWriteTokens: 0, model: 'composer-2.5' });
+    expect(totals.triage!.accounting).toMatchObject({ source: 'cursor_terminal', coverage: 'partial' });
+    expect(totals.repair).toBeUndefined();
+  });
+  it('propagates unmeasured batch coverage and conflicting models as partial rather than silent totals', () => {
+    const otherModel: AutomationRepairTokenUsage = { inputTokens: 100, cachedInputTokens: 0, outputTokens: 10, model: 'gpt-6-luna' };
+    expect(buildUsage(twoBatches([otherModel, null])).triage).toMatchObject({ inputTokens: 100, accounting: { coverage: 'partial' } });
+    const mixed = buildUsage(twoBatches([otherModel, probe])).triage!;
+    expect(mixed.model).toBeUndefined();
+    expect(mixed.modelUncertain).toBe(true);
+    expect(mixed.inputTokens).toBe(18_125);
+  });
+  it('sums cache writes only when every measured batch reported them', () => {
+    const withWrite: AutomationRepairTokenUsage = { inputTokens: 300, cachedInputTokens: 100, outputTokens: 10, cacheWriteTokens: 20 };
+    const withoutWrite: AutomationRepairTokenUsage = { inputTokens: 300, cachedInputTokens: 100, outputTokens: 10 };
+    expect(buildUsage(twoBatches([withWrite, withWrite])).triage).toMatchObject({ inputTokens: 600, cacheWriteTokens: 40 });
+    expect(buildUsage(twoBatches([withWrite, withoutWrite])).triage).toMatchObject({ inputTokens: 600 });
+    expect(buildUsage(twoBatches([withWrite, withoutWrite])).triage!.cacheWriteTokens).toBeUndefined();
+  });
 });
+
+/** Two triage batches attributed to attempt 1, for direct aggregation checks. */
+function twoBatches(usage: Array<AutomationRepairTokenUsage | null>) {
+  return { revision: 2, patchChecksum: null, batches: usage.map((batchUsage, index) => ({
+    index, itemIds: [index + 1], findings: [], outcomes: [], repaired: false,
+    triageUsage: { triage: batchUsage }, triageAttempt: 1,
+  })) } as unknown as RepairBuildState;
+}
