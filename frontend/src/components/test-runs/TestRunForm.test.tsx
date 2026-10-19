@@ -46,8 +46,14 @@ vi.mock('@/types', async (importOriginal) => {
 });
 
 vi.mock('@/components/test-cases/TestCaseSelectionExplorer', () => ({
-  default: ({ onChange, onOutlineSelectionsChange }: any) => (
+  default: ({ knownTestCases, selected, onLoadedCasesChange, onChange, onOutlineSelectionsChange }: any) => (
     <div>
+      <span data-testid="selector-known-membership">{JSON.stringify(knownTestCases?.map(({ id, folderId }: any) => ({ id, folderId })))}</span>
+      <span data-testid="selector-selected-ids">{selected.join(',')}</span>
+      <button type="button" data-testid="selector-load-and-select" onClick={() => {
+        onLoadedCasesChange([{ id: 101, title: 'Loaded case', refId: 'POC-1', folderId: 1, content: 'Scenario: demo' }]);
+        onChange([101]);
+      }}>load and select a case</button>
       <button type="button" data-testid="selector-add" onClick={() => onChange([101, 102])}>select test cases</button>
       {onOutlineSelectionsChange && (
         <button type="button" data-testid="selector-outline" onClick={() => {
@@ -247,6 +253,20 @@ describe('TestRunForm', () => {
       testCaseIds: [101],
       outlineSelections: [{ testCaseId: 101, rowIndexes: [0, 2] }],
     })));
+  });
+
+  it('passes retained case metadata back to the selector after revisiting the selection step', async () => {
+    render(<TestRunForm {...baseProps} testCases={[]} executionMode="automated" />);
+    await goToAutomatedStep2();
+    expect(screen.getByTestId('selector-known-membership').textContent).toBe('[]');
+    fireEvent.click(screen.getByTestId('selector-load-and-select'));
+    fireEvent.click(screen.getByTestId('test-run-form-next-layout'));
+    await screen.findByText('Phase & job group designer');
+    expect(screen.queryByTestId('selector-known-membership')).toBeNull();
+    fireEvent.click(screen.getByTestId('test-run-form-back'));
+    expect((await screen.findByTestId('selector-known-membership')).textContent).toBe(JSON.stringify([{ id: 101, folderId: 1 }]));
+    expect(screen.getByTestId('selector-selected-ids').textContent).toBe('101');
+    expect(mockListAllByProject).not.toHaveBeenCalled();
   });
 
   it('keeps the phase and job group designer on step 3 only', async () => {

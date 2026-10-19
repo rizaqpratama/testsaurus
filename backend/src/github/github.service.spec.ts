@@ -181,44 +181,68 @@ describe('GithubService', () => {
       projectRepo.findOne.mockResolvedValue({ id: 1, githubRepoOwner: 'my-org' });
     });
 
-    it('maps workflow fields correctly', async () => {
-      vi.spyOn(globalThis, 'fetch').mockResolvedValue({
+    it('lists workflow yaml files from .github/workflows at ref', async () => {
+      mockFetchSequence({
         ok: true,
-        json: async () => ({
-          workflows: [
-            { id: 101, name: 'CI', path: '.github/workflows/ci.yml', state: 'active' },
-            { id: 102, name: 'Release', path: '.github/workflows/release.yml', state: 'disabled_manually' },
-          ],
-        }),
-      } as any);
+        json: async () => ([
+          { path: '.github/workflows/ci.yml', type: 'file' },
+          { path: '.github/workflows/release.yaml', type: 'file' },
+          { path: '.github/workflows/README.md', type: 'file' },
+        ]),
+      });
 
-      const result = await service.listWorkflows(1, 'repo-a', 1);
+      const result = await service.listWorkflows(1, 'repo-a', 1, 'develop');
 
-      expect(result).toHaveLength(2);
-      expect(result[0]).toEqual({ id: 101, name: 'CI', path: '.github/workflows/ci.yml', state: 'active' });
-      expect(result[1]).toEqual({ id: 102, name: 'Release', path: '.github/workflows/release.yml', state: 'disabled_manually' });
+      expect(result).toEqual([
+        expect.objectContaining({ name: 'ci', path: '.github/workflows/ci.yml', state: 'active' }),
+        expect.objectContaining({ name: 'release', path: '.github/workflows/release.yaml', state: 'active' }),
+      ]);
     });
 
-    it('returns empty array when workflows property is absent', async () => {
-      vi.spyOn(globalThis, 'fetch').mockResolvedValue({ ok: true, json: async () => ({}) } as any);
+    it('uses the repository default branch when ref is omitted', async () => {
+      const fetchMock = mockFetchSequence(
+        { ok: true, json: async () => ({ default_branch: 'main' }) },
+        { ok: true, json: async () => [] },
+      );
 
-      const result = await service.listWorkflows(1, 'repo-a', 1);
+      await service.listWorkflows(1, 'repo-a', 1);
+
+      expect(fetchMock).toHaveBeenNthCalledWith(
+        1,
+        'https://api.github.com/repos/my-org/repo-a',
+        expect.any(Object),
+      );
+      expect(fetchMock).toHaveBeenNthCalledWith(
+        2,
+        'https://api.github.com/repos/my-org/repo-a/contents/.github/workflows?ref=main',
+        expect.any(Object),
+      );
+    });
+
+    it('returns empty array when the workflows directory is missing', async () => {
+      mockFetchSequence({ ok: false, status: 404, text: async () => 'Not Found' });
+
+      const result = await service.listWorkflows(1, 'repo-a', 1, 'missing-branch');
       expect(result).toEqual([]);
     });
 
-    it('throws NotFoundException on GitHub 404', async () => {
-      vi.spyOn(globalThis, 'fetch').mockResolvedValue({ ok: false, status: 404, text: async () => 'Not Found' } as any);
+    it('throws BadRequestException when PAT is not configured', async () => {
+      usersService.resolveGithubToken.mockResolvedValue(null);
 
-      await expect(service.listWorkflows(1, 'missing-repo', 1)).rejects.toThrow(NotFoundException);
+      await expect(service.listWorkflows(1, 'repo-a', 1)).rejects.toThrow(BadRequestException);
+      await expect(service.listWorkflows(1, 'repo-a', 1)).rejects.toThrow('GitHub PAT not configured');
     });
 
     it('encodes owner and repo name in the URL', async () => {
-      const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue({ ok: true, json: async () => ({ workflows: [] }) } as any);
+      const fetchMock = mockFetchSequence({
+        ok: true,
+        json: async () => ([{ path: '.github/workflows/ci.yml', type: 'file' }]),
+      });
 
-      await service.listWorkflows(1, 'repo with spaces', 1);
+      await service.listWorkflows(1, 'repo with spaces', 1, 'main');
 
       expect(fetchMock).toHaveBeenCalledWith(
-        'https://api.github.com/repos/my-org/repo%20with%20spaces/actions/workflows',
+        'https://api.github.com/repos/my-org/repo%20with%20spaces/contents/.github/workflows?ref=main',
         expect.objectContaining({ headers: expect.objectContaining({ Authorization: 'Bearer ghp_test' }) }),
       );
     });
@@ -424,11 +448,11 @@ describe('GithubService', () => {
       expect(result).toEqual([]);
     });
 
-    it('returns empty array when PAT is missing', async () => {
+    it('throws BadRequestException when PAT is not configured', async () => {
       usersService.resolveGithubToken.mockResolvedValue(null);
 
-      const result = await service.listTestDataProfiles(1, 'repo-a', 1);
-      expect(result).toEqual([]);
+      await expect(service.listTestDataProfiles(1, 'repo-a', 1)).rejects.toThrow(BadRequestException);
+      await expect(service.listTestDataProfiles(1, 'repo-a', 1)).rejects.toThrow('GitHub PAT not configured');
     });
 
     it('sorts default profile first', async () => {

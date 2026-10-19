@@ -504,6 +504,7 @@ export default function AutomationConfigurationPanel({ run, selectedExecution, o
                   folders={folders}
                   counts={folderCounts}
                   selected={selectedTestCaseIds}
+                  knownTestCases={testCases}
                   onChange={setSelectedTestCaseIds}
                   onLoadedCasesChange={mergeLoadedTestCases}
                   outlineSelections={outlineSelections}

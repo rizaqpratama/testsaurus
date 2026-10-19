@@ -48,13 +48,17 @@ vi.mock('@/components/ui/Select', () => ({
   SelectItem: ({ children }: any) => <div>{children}</div>,
 }));
 vi.mock('@/components/test-cases/TestCaseSelectionExplorer', () => ({
-  default: ({ onChange, onOutlineSelectionsChange }: any) => (
-    <button type="button" data-testid="configure-membership" onClick={() => {
-      onChange([11, 12]);
-      onOutlineSelectionsChange({ 12: [1] });
-    }}>
-      add outline subset
-    </button>
+  default: ({ knownTestCases, selected, onChange, onOutlineSelectionsChange }: any) => (
+    <>
+      <span data-testid="configure-known-membership">{JSON.stringify(knownTestCases?.map(({ id, folderId }: any) => ({ id, folderId })))}</span>
+      <span data-testid="configure-selected-ids">{selected.join(',')}</span>
+      <button type="button" data-testid="configure-membership" onClick={() => {
+        onChange([11, 12]);
+        onOutlineSelectionsChange({ 12: [1] });
+      }}>
+        add outline subset
+      </button>
+    </>
   ),
 }));
 
@@ -114,6 +118,10 @@ describe('AutomationConfigurationPanel', () => {
     expect(mockListTestCases).not.toHaveBeenCalled();
     expect(screen.getByText('GitHub execution')).toBeTruthy();
     await screen.findByTestId('configure-membership');
+    expect(screen.getByTestId('configure-known-membership').textContent).toBe(JSON.stringify([
+      { id: 10, folderId: 1 }, { id: 11, folderId: 1 },
+    ]));
+    expect(screen.getByTestId('configure-selected-ids').textContent).toBe('10,11');
     fireEvent.click(screen.getByTestId('configure-membership'));
 
     const changeSummary = screen.getByTestId('automation-test-case-change-summary');

@@ -12,6 +12,7 @@ import { Project } from '../projects/project.entity';
 import { UsersService } from '../users/users.service';
 
 const TEST_DATA_YML_PATTERN = /^tests\/data\/(.+)\.yml$/;
+const GITHUB_WORKFLOW_FILE_PATTERN = /^\.github\/workflows\/[^/]+\.(ya?ml)$/i;
 
 @Injectable()
 export class GithubService {
@@ -62,14 +63,60 @@ export class GithubService {
     projectId: number,
     repoName: string,
     userId: number,
+    ref?: string,
   ): Promise<Array<{ id: number; name: string; path: string; state: string }>> {
     const { owner, token } = await this.resolve(projectId, userId);
-    const res = await this.ghFetch(
-      token,
-      `https://api.github.com/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repoName)}/actions/workflows`,
-    );
-    const data = (await res.json()) as { workflows?: Array<{ id: number; name: string; path: string; state: string }> };
-    return (data.workflows ?? []).map((w) => ({ id: w.id, name: w.name, path: w.path, state: w.state }));
+    const repoBase = `https://api.github.com/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repoName)}`;
+    const branchRef = await this.resolveWorkflowListingRef(token, repoBase, ref);
+    const workflows = await this.listWorkflowFilesAtRef(token, repoBase, branchRef);
+    workflows.sort((left, right) => left.path.localeCompare(right.path));
+    return workflows;
+  }
+
+  private async resolveWorkflowListingRef(
+    token: string,
+    repoBase: string,
+    ref?: string,
+  ): Promise<string> {
+    const trimmed = ref?.trim();
+    if (trimmed) return trimmed;
+
+    try {
+      const repoRes = await this.ghFetch(token, repoBase);
+      const repo = (await repoRes.json()) as { default_branch?: string };
+      const defaultBranch = repo.default_branch?.trim();
+      if (defaultBranch) return defaultBranch;
+    } catch (err) {
+      if (!(err instanceof NotFoundException)) {
+        throw err;
+      }
+    }
+
+    return DEFAULT_GITHUB_BRANCH;
+  }
+
+  private async listWorkflowFilesAtRef(
+    token: string,
+    repoBase: string,
+    branchRef: string,
+  ): Promise<Array<{ id: number; name: string; path: string; state: string }>> {
+    try {
+      const contentsRes = await this.ghFetch(
+        token,
+        `${repoBase}/contents/.github/workflows?ref=${encodeURIComponent(branchRef)}`,
+      );
+      const payload = (await contentsRes.json()) as GithubContentsPayload | GithubContentsPayload[];
+      const entries = Array.isArray(payload) ? payload : [payload];
+      return entries
+        .filter((entry) => entry.type === 'file' && typeof entry.path === 'string')
+        .map((entry) => this.mapWorkflowFile(entry.path))
+        .filter((workflow): workflow is { id: number; name: string; path: string; state: string } => workflow !== null);
+    } catch (err) {
+      if (err instanceof NotFoundException) {
+        return [];
+      }
+      throw err;
+    }
   }
 
   async listBranches(
@@ -150,59 +197,68 @@ export class GithubService {
   ): Promise<TestDataProfileSummary[]> {
     const branchRef = ref?.trim() || DEFAULT_GITHUB_BRANCH;
 
+    const { owner, token } = await this.resolve(projectId, userId);
+    const repoBase = `https://api.github.com/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repoName)}`;
+
+    let commitSha: string;
     try {
-      const { owner, token } = await this.resolve(projectId, userId);
-      const repoBase = `https://api.github.com/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repoName)}`;
-
-      let commitSha: string;
-      try {
-        const commitRes = await this.ghFetch(token, `${repoBase}/commits/${encodeURIComponent(branchRef)}`);
-        const commitData = (await commitRes.json()) as { sha?: string };
-        commitSha = commitData.sha?.trim() ?? '';
-        if (!commitSha) {
-          return [];
-        }
-      } catch (err) {
-        if (err instanceof NotFoundException) {
-          return [];
-        }
-        throw err;
+      const commitRes = await this.ghFetch(token, `${repoBase}/commits/${encodeURIComponent(branchRef)}`);
+      const commitData = (await commitRes.json()) as { sha?: string };
+      commitSha = commitData.sha?.trim() ?? '';
+      if (!commitSha) {
+        return [];
       }
-
-      let treeEntries: GithubTreeEntryPayload[];
-      try {
-        const treeRes = await this.ghFetch(
-          token,
-          `${repoBase}/git/trees/${encodeURIComponent(commitSha)}?recursive=1`,
-        );
-        const treeData = (await treeRes.json()) as { tree?: GithubTreeEntryPayload[] };
-        treeEntries = treeData.tree ?? [];
-      } catch (err) {
-        if (err instanceof NotFoundException) {
-          return [];
-        }
-        throw err;
-      }
-
-      const profiles = treeEntries
-        .filter((entry) => entry.type === 'blob' && typeof entry.path === 'string')
-        .map((entry) => this.mapTestDataProfile(entry.path!))
-        .filter((profile): profile is TestDataProfileSummary => profile !== null);
-
-      profiles.sort((left, right) => {
-        const [first] = sortTestDataProfileNames([left.name, right.name]);
-        if (first === left.name) return -1;
-        if (first === right.name) return 1;
-        return left.name.localeCompare(right.name);
-      });
-
-      return profiles;
     } catch (err) {
-      if (err instanceof BadRequestException || err instanceof NotFoundException) {
+      if (err instanceof NotFoundException) {
         return [];
       }
       throw err;
     }
+
+    let treeEntries: GithubTreeEntryPayload[];
+    try {
+      const treeRes = await this.ghFetch(
+        token,
+        `${repoBase}/git/trees/${encodeURIComponent(commitSha)}?recursive=1`,
+      );
+      const treeData = (await treeRes.json()) as { tree?: GithubTreeEntryPayload[] };
+      treeEntries = treeData.tree ?? [];
+    } catch (err) {
+      if (err instanceof NotFoundException) {
+        return [];
+      }
+      throw err;
+    }
+
+    const profiles = treeEntries
+      .filter((entry) => entry.type === 'blob' && typeof entry.path === 'string')
+      .map((entry) => this.mapTestDataProfile(entry.path!))
+      .filter((profile): profile is TestDataProfileSummary => profile !== null);
+
+    profiles.sort((left, right) => {
+      const [first] = sortTestDataProfileNames([left.name, right.name]);
+      if (first === left.name) return -1;
+      if (first === right.name) return 1;
+      return left.name.localeCompare(right.name);
+    });
+
+    return profiles;
+  }
+
+  private mapWorkflowFile(path: string): { id: number; name: string; path: string; state: string } | null {
+    if (!GITHUB_WORKFLOW_FILE_PATTERN.test(path)) return null;
+
+    const fileName = path.split('/').pop() ?? path;
+    const name = fileName.replace(/\.(ya?ml)$/i, '');
+    return { id: this.syntheticWorkflowId(path), name, path, state: 'active' };
+  }
+
+  private syntheticWorkflowId(path: string): number {
+    let hash = 0;
+    for (let index = 0; index < path.length; index += 1) {
+      hash = (Math.imul(31, hash) + path.charCodeAt(index)) | 0;
+    }
+    return Math.abs(hash);
   }
 
   private mapTestDataProfile(path: string): TestDataProfileSummary | null {
@@ -290,4 +346,9 @@ type GithubBranchPayload = {
 type GithubTreeEntryPayload = {
   path?: string;
   type?: string;
+};
+
+type GithubContentsPayload = {
+  path: string;
+  type: 'file' | 'dir' | 'symlink' | 'submodule';
 };
