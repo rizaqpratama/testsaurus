@@ -18,6 +18,11 @@ export class AutomationRepairUsageDto {
 }
 
 export class AutomationRepairRuntimeMetadataDto {
+  @IsOptional() @IsIn(['cursor', 'codex']) agentProvider?: 'cursor' | 'codex';
+  @IsOptional() @IsString() @MaxLength(100) cursorVersion?: string;
+  @IsOptional() @IsString() @MaxLength(100) requestedModel?: string;
+  @IsOptional() @IsString() @MaxLength(100) resolvedModel?: string;
+
   @IsOptional()
   @IsString()
   @MaxLength(100)

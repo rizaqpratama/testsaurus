@@ -662,7 +662,7 @@ export default function TestRunForm({
       {executionMode === 'automated' && automationStep === 1 && (
         <Field orientation="horizontal">
           <input id="create-run-repair-agent" type="checkbox" checked={repairAgentEnabled} onChange={(event) => setRepairAgentEnabled(event.target.checked)} disabled={saving} className="size-4 accent-[var(--primary)]" />
-          <FieldContent><FieldLabel htmlFor="create-run-repair-agent">Enable repair agent</FieldLabel><FieldDescription>Allow Codex repair jobs for failed executions of this run. Off by default. Uses the selected workflow repository and the project’s repair settings.</FieldDescription></FieldContent>
+          <FieldContent><FieldLabel htmlFor="create-run-repair-agent">Enable repair agent</FieldLabel><FieldDescription>Allow repair agent jobs for failed executions of this run. Off by default. Uses the selected workflow repository and the project’s repair settings.</FieldDescription></FieldContent>
         </Field>
       )}
 

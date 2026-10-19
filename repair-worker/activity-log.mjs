@@ -33,23 +33,15 @@ export function createRepairActivityLog({ jobId, enabled = false, redact = Strin
   }
   return {
     message: (text) => output('worker', text),
-    codex(stage, batch) {
+    agent(stage, batch) {
       const label = batch == null ? stage : `${stage} group ${batch}`;
       return {
-        started: () => output(label, 'Codex started'),
-        completed: ({ exitCode, usage } = {}) => output(label, `Codex finished; exit=${exitCode ?? 'interrupted'}${usage ? `; tokens input=${usage.inputTokens}, cached=${usage.cachedInputTokens}, output=${usage.outputTokens}` : '; usage unavailable'}`),
+        started: () => output(label, 'Cursor started'),
+        completed: ({ exitCode, usage } = {}) => output(label, `Cursor finished; exit=${exitCode ?? 'interrupted'}${usage ? `; tokens input=${usage.inputTokens}, cached=${usage.cachedInputTokens}, output=${usage.outputTokens}` : '; usage unavailable'}`),
         event: enabled ? (event) => {
-          const item = event.item;
-          if (event.type === 'item.started' && item?.type === 'command_execution') output(label, `Command started: ${item.command ?? '(unnamed)'}`, true);
-          if (event.type === 'item.completed') {
-            if (item?.type === 'reasoning') output(label, `Summary: ${item.text ?? ''}`, true);
-            else if (item?.type === 'agent_message') output(label, /^[\s]*[\[{]/.test(item.text ?? '') ? 'Structured report emitted' : `Progress: ${item.text ?? ''}`, true);
-            else if (item?.type === 'command_execution') output(label, `Command finished; exit=${item.exit_code ?? 'unknown'}: ${item.command ?? '(unnamed)'}`, true);
-            else if (item?.type === 'file_change') output(label, `File changes: ${(item.changes ?? []).slice(0, 20).map((change) => `${change.kind}: ${change.path}`).join(', ')}`, true);
-            else if (item?.type === 'mcp_tool_call') output(label, `Tool finished: ${item.server ?? ''}/${item.tool ?? ''}; status=${item.status ?? 'unknown'}`, true);
-            else if (item?.type === 'todo_list') output(label, `Plan progress: ${(item.items ?? []).filter((task) => task.completed).length}/${item.items?.length ?? 0}`, true);
-          }
-          if (['error', 'turn.failed'].includes(event.type)) output(label, `Codex error: ${event.error?.message ?? event.message ?? 'unspecified'}`, true);
+          if (event.kind === 'tool') output(label, `Tool ${event.status}: ${event.tool}`, true);
+          if (event.kind === 'progress') output(label, `Progress: ${event.text ?? ''}`, true);
+          if (event.kind === 'error') output(label, `Cursor error: ${event.text ?? 'unspecified'}`, true);
         } : undefined,
       };
     },

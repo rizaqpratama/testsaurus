@@ -8,17 +8,18 @@ services:
       context: .
       dockerfile: repair-worker/Dockerfile
       args:
-        CODEX_CLI_VERSION: ${CODEX_CLI_VERSION:-0.162.1}
+        CURSOR_CLI_VERSION: ${CURSOR_CLI_VERSION:-2026.10.16-e3cb207}
     environment:
       TESTSAURUS_REPAIR_API_URL: ${TESTSAURUS_REPAIR_API_URL:?Set the public Testsaurus API base URL ending in /api/v1}
       AUTOMATION_REPAIR_WORKER_TOKEN: ${AUTOMATION_REPAIR_WORKER_TOKEN:?Set the worker token to the same value used by the backend}
       REPAIR_GITHUB_READ_TOKEN: ${REPAIR_GITHUB_READ_TOKEN:?Set a repository read token for the configured QA repositories}
       REPAIR_BUILD_TIMEOUT_MS: ${REPAIR_BUILD_TIMEOUT_MS:-3600000}
-      REPAIR_CODEX_TIMEOUT_MS: ${REPAIR_CODEX_TIMEOUT_MS:-1200000}
+      REPAIR_AGENT_TIMEOUT_MS: ${REPAIR_AGENT_TIMEOUT_MS:-${REPAIR_CODEX_TIMEOUT_MS:-1200000}}
+      CURSOR_API_KEY: ${CURSOR_API_KEY:-}
+      REPAIR_CURSOR_MODEL: ${REPAIR_CURSOR_MODEL:-composer-2.5}
       REPAIR_DEBUG: ${REPAIR_DEBUG:-false}
       REPAIR_ALLOWED_REPOSITORIES: ${REPAIR_ALLOWED_REPOSITORIES:-}
     volumes:
-      - repair_codex_auth:/home/codex/.codex
       - repair_work:/work
     init: true
     restart: unless-stopped
@@ -30,7 +31,7 @@ services:
       - seccomp=./repair-worker/seccomp.json
     cap_drop:
       - ALL
-    # The trusted wrapper prepares files, then drops to the Codex user.
+    # The trusted wrapper prepares files, then drops to the agent user.
     cap_add:
       - CHOWN
       - DAC_OVERRIDE
@@ -44,5 +45,4 @@ services:
       - host.docker.internal:host-gateway
 
 volumes:
-  repair_codex_auth:
   repair_work:

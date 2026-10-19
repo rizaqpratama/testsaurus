@@ -34,8 +34,8 @@ export function redactRepairText(value: string, maxLength = 12000, secrets: stri
     `$1${REDACTED}`,
   );
 
-  // Common GitHub, OpenAI, and AWS token formats in free-form logs/diffs.
-  text = text.replace(/\b(?:gh[pousr]_[A-Za-z0-9_]{20,}|github_pat_[A-Za-z0-9_]+|sk-[A-Za-z0-9_-]{20,}|AKIA[0-9A-Z]{16})\b/g, REDACTED);
+  // Common Cursor, GitHub, OpenAI, and AWS token formats in free-form logs/diffs.
+  text = text.replace(/\b(?:crsr_[A-Za-z0-9_-]{10,}|gh[pousr]_[A-Za-z0-9_]{20,}|github_pat_[A-Za-z0-9_]+|sk-[A-Za-z0-9_-]{20,}|AKIA[0-9A-Z]{16})\b/g, REDACTED);
 
   const limit = Math.max(0, Math.floor(maxLength));
   return text.slice(0, limit);

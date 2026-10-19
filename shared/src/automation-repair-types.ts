@@ -104,6 +104,10 @@ export type AutomationRepairClassification =
   | 'unknown';
 
 export interface AutomationRepairAttemptRuntimeMetadata {
+  agentProvider?: 'cursor' | 'codex';
+  cursorVersion?: string | null;
+  requestedModel?: string | null;
+  resolvedModel?: string | null;
   codexVersion?: string | null;
   nodeVersion?: string | null;
   gitVersion?: string | null;

@@ -61,7 +61,7 @@ export default function ProjectRepairAgentSettings({ projectId }: { projectId: n
       <AlertTitle className="flex items-center justify-between gap-3">Background worker <Badge variant="outline">{settings.workerOnline ? 'Online' : 'Offline'}</Badge></AlertTitle>
       <AlertDescription>
         <p>The worker processes queued repairs on your server. Closing Testsaurus does not stop it.</p>
-        <p>{settings.workerLastSeenAt ? `Last seen ${new Date(settings.workerLastSeenAt).toLocaleString()}.` : 'No worker has connected yet. Start the repair-worker Docker service and complete Codex sign-in on the server.'}</p>
+        <p>{settings.workerLastSeenAt ? `Last seen ${new Date(settings.workerLastSeenAt).toLocaleString()}.` : 'No worker has connected yet. Start the repair-worker Docker service and configure the Cursor API key on the server.'}</p>
       </AlertDescription>
     </Alert>
     <form onSubmit={save} className="flex flex-col gap-6">

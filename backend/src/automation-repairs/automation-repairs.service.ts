@@ -536,8 +536,8 @@ function phaseMessage(phase: AutomationRepairPhase): string {
   switch (phase) {
     case 'preparing': return 'Preparing a clean checkout at the selected repair revision';
     case 'triaging': return 'Classifying recorded failure evidence before any code edits';
-    case 'investigating': return 'Codex is investigating the selected failure evidence';
-    case 'proposing_patch': return 'Codex is preparing a code change for review';
+    case 'investigating': return 'The repair agent is investigating the selected failure evidence';
+    case 'proposing_patch': return 'The repair agent is preparing a code change for review';
     case 'queued': return 'Waiting for the repair worker';
     case 'finished': return 'Repair job finished';
   }

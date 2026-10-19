@@ -32,3 +32,9 @@ docker-compose*.local.yml
 # Local manual test evidence (upload to PR/issue separately)
 docs/manual-test-screenshots/
 .env.repair-worker
+
+# Local Cursor credential file
+.secrets/
+
+# Local Codex CLI session artifacts
+.codex/

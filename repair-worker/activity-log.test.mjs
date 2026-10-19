@@ -1,14 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createRepairActivityLog } from './activity-log.mjs';
-import { createCodexEventCollector } from './codex-usage.mjs';
+import { createCursorEventCollector } from './cursor-events.mjs';
 import { redactRepairText } from '../shared/src/automation-repair-policy.ts';
 
-const completed = (type, fields) => ({ type: 'item.completed', item: { type, ...fields } });
+const completed = (_, fields) => ({ kind: 'progress', text: fields.text ?? '' });
 function fixture(options = {}) {
   const lines = [];
   const log = createRepairActivityLog({ jobId: 13, enabled: true, redact: (text) => redactRepairText(text, 500_000, ['worker-secret', 'reader-secret']), write: (line) => lines.push(line), ...options });
-  return { lines, log, activity: log.codex('repair', 2) };
+  return { lines, log, activity: log.agent('repair', 2) };
 }
 
 test('debug off retains lifecycle messages without any model activity', () => {
@@ -16,24 +16,17 @@ test('debug off retains lifecycle messages without any model activity', () => {
   assert.equal(activity.event, undefined);
   activity.started(); activity.completed({ exitCode: 0 }); log.message('Investigation finished');
   assert.equal(lines.length, 3);
-  assert.match(lines[0], /\[repair 13\]\[repair group 2\].*Codex started/);
+  assert.match(lines[0], /\[repair 13\]\[repair group 2\].*Cursor started/);
   assert.match(lines[2], /Investigation finished/);
 });
 
-test('logs emitted summaries and tool metadata, never raw command output or tool arguments', () => {
+test('logs normalized tool metadata without raw command arguments or results', () => {
   const { activity, lines } = fixture();
-  activity.event(completed('reasoning', { text: 'Checking the login helper' }));
-  activity.event({ type: 'item.started', item: { type: 'command_execution', command: 'rg "login" tests', aggregated_output: 'private response body' } });
-  activity.event(completed('command_execution', { command: 'rg "login" tests', exit_code: 0, aggregated_output: 'private response body' }));
-  activity.event(completed('file_change', { changes: [{ kind: 'update', path: 'tests/login.py', diff: 'private diff' }] }));
-  activity.event(completed('mcp_tool_call', { server: 'files', tool: 'read', arguments: { password: 'private tool input' }, result: 'private tool output' }));
-  activity.event(completed('agent_message', { text: '{"diagnosis":"private structured final report"}' }));
-  activity.event({ type: 'response_item', payload: { type: 'reasoning', encrypted_content: 'private encrypted payload' } });
-  assert.match(lines.join('\n'), /Summary: Checking the login helper/);
-  assert.match(lines.join('\n'), /Command finished; exit=0/);
-  assert.match(lines.join('\n'), /update: tests\/login.py/);
-  assert.match(lines.join('\n'), /Tool finished: files\/read/);
-  assert.match(lines.join('\n'), /Structured report emitted/);
+  activity.event({ kind: 'tool', tool: 'shellToolCall', status: 'started', args: 'private arguments' });
+  activity.event({ kind: 'tool', tool: 'writeToolCall', status: 'completed', result: 'private output' });
+  activity.event({ type: 'assistant', message: 'private final report' });
+  assert.match(lines.join('\n'), /Tool started: shellToolCall/);
+  assert.match(lines.join('\n'), /Tool completed: writeToolCall/);
   assert.doesNotMatch(lines.join('\n'), /private/);
 });
 
@@ -56,7 +49,7 @@ test('redacts credentials before truncation, strips signed URLs and terminal con
 test('caps activity per job across stages and keeps completion visible afterwards', () => {
   const { log, activity, lines } = fixture({ maxEvents: 2 });
   activity.event(completed('reasoning', { text: 'one' }));
-  log.codex('triage', 3).event(completed('reasoning', { text: 'two' }));
+  log.agent('triage', 3).event(completed('reasoning', { text: 'two' }));
   for (let n = 0; n < 5; n++) activity.event(completed('reasoning', { text: 'suppressed' }));
   log.message('Investigation finished');
   assert.equal(lines.length, 4);
@@ -73,16 +66,18 @@ test('bounds individual lines and the total debug byte budget', () => {
   assert.ok(debug.reduce((sum, line) => sum + Buffer.byteLength(line), 0) <= 600);
 });
 
-test('split JSONL events redact complete values and preserve measured usage even when logging fails', () => {
+test('split public events stay bounded when logging fails; usage remains unavailable', () => {
   const { activity, lines } = fixture();
-  const collector = createCodexEventCollector({ onEvent: activity.event });
-  const event = JSON.stringify(completed('reasoning', { text: 'worker-secret' })) + '\n';
+  const collector = createCursorEventCollector({ onEvent: activity.event });
+  const event = JSON.stringify({ type: 'tool_call', subtype: 'started', tool_call: { shellToolCall: { args: { command: 'worker-secret' } } } }) + '\n';
   collector.push(event.slice(0, 65)); collector.push(event.slice(65)); collector.end();
   assert.doesNotMatch(lines.join('\n'), /worker-secret/);
-  assert.match(lines.join('\n'), /REDACTED/);
-  const broken = createCodexEventCollector({ onEvent: () => { throw Error('sink unavailable'); } });
-  broken.push('{"type":"turn.completed","usage":{"input_tokens":10,"cached_input_tokens":5,"output_tokens":2}}\n'); broken.end();
-  assert.deepEqual(broken.usage, { inputTokens: 10, cachedInputTokens: 5, outputTokens: 2 });
+  assert.match(lines.join('\n'), /shellToolCall/);
+  assert.equal(collector.usage, null);
   const { activity: sink } = fixture({ write: () => { throw Error('sink unavailable'); } });
-  assert.doesNotThrow(() => { sink.started(); sink.event(completed('reasoning', { text: 'summary' })); sink.completed(); });
+  assert.doesNotThrow(() => { sink.started(); sink.event({ kind: 'progress', text: 'summary' }); sink.completed(); });
+});
+
+test('redacts a Cursor key even in unlabelled diagnostic output', () => {
+  assert.equal(redactRepairText('value crsr_synthetic_abcdefghijklmnop end'), 'value [REDACTED] end');
 });
