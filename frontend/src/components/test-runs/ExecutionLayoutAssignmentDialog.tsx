@@ -214,9 +214,20 @@ export default function ExecutionLayoutAssignmentDialog({
   };
 
   const selectedSlots = useMemo(
-    () => allSlots.filter((slot) => selectedKeys.has(executionLayoutSlotKey(slot))),
-    [allSlots, selectedKeys],
+    () => allSlots.filter((slot) => (
+      selectedKeys.has(executionLayoutSlotKey(slot)) && allowedCaseIds.has(slot.testCaseId)
+    )),
+    [allSlots, allowedCaseIds, selectedKeys],
   );
+  const activeJob = layout.jobs[activeJobIndex];
+  const activeJobLabel = activeJob ? formatExecutionLayoutJobLabel(activeJob, activeJobIndex) : 'this job';
+  const scopeHelper = filter === 'unassigned'
+    ? `Checking scenarios stages them for assignment to ${activeJobLabel}.`
+    : filter === 'assigned-to-job'
+      ? `Checking scenarios stages them for removal from ${activeJobLabel}.`
+      : 'Browse every selected scenario with its assigned job. Switch the Show filter to stage assignments or removals.';
+  const emptyState = visibleSlots.length === 0;
+  const searchApplied = Boolean(testCaseFilter.applied);
 
   const applyAssign = (slots: LayoutSelectionSlot[]) => {
     if (!slots.length) return;
@@ -241,8 +252,6 @@ export default function ExecutionLayoutAssignmentDialog({
     ));
     clearSelection();
   };
-
-  const activeJob = layout.jobs[activeJobIndex];
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -288,25 +297,34 @@ export default function ExecutionLayoutAssignmentDialog({
                 </SelectContent>
               </Select>
             </label>
-            <label className="flex flex-col gap-1">
-              <span className="text-xs font-semibold text-[var(--ink)]">Show</span>
-              <Select
-                value={filter}
-                onValueChange={(value) => {
-                  setFilter(value as AssignmentFilter);
-                  selectionAnchorRef.current = null;
-                }}
+            <div className="flex flex-col gap-1">
+              <label className="flex flex-col gap-1">
+                <span className="text-xs font-semibold text-[var(--ink)]">Show</span>
+                <Select
+                  value={filter}
+                  onValueChange={(value) => {
+                    setFilter(value as AssignmentFilter);
+                    clearSelection();
+                  }}
+                >
+                  <SelectTrigger data-testid="execution-layout-assignment-filter">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent position="popper" align="start">
+                    <SelectItem value="unassigned">Unassigned only</SelectItem>
+                    <SelectItem value="assigned-to-job">Assigned to this job</SelectItem>
+                    <SelectItem value="all">All scenarios</SelectItem>
+                  </SelectContent>
+                </Select>
+              </label>
+              <span
+                className="text-xs text-[var(--muted-foreground)]"
+                data-testid="execution-layout-assignment-scope-helper"
+                aria-live="polite"
               >
-                <SelectTrigger data-testid="execution-layout-assignment-filter">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent position="popper" align="start">
-                  <SelectItem value="unassigned">Unassigned only</SelectItem>
-                  <SelectItem value="assigned-to-job">Assigned to this job</SelectItem>
-                  <SelectItem value="all">All selected</SelectItem>
-                </SelectContent>
-              </Select>
-            </label>
+                {scopeHelper}
+              </span>
+            </div>
           </div>
 
           <TestCaseExplorerShell
@@ -328,7 +346,7 @@ export default function ExecutionLayoutAssignmentDialog({
           <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--muted-foreground)]">
             <span data-testid="execution-layout-assignment-visible-count">
               {visibleSlots.length} scenario{visibleSlots.length === 1 ? '' : 's'} shown
-              {selectedKeys.size ? ` · ${selectedKeys.size} selected` : ''}
+              {selectedSlots.length ? ` · ${selectedSlots.length} selected` : ''}
             </span>
             <div className="flex flex-wrap gap-2">
               <Button
@@ -345,7 +363,7 @@ export default function ExecutionLayoutAssignmentDialog({
                 type="button"
                 variant="ghost"
                 size="xs"
-                disabled={!selectedKeys.size}
+                disabled={!selectedSlots.length}
                 onClick={clearSelection}
                 data-testid="execution-layout-clear-selection"
               >
@@ -360,7 +378,7 @@ export default function ExecutionLayoutAssignmentDialog({
                   onClick={() => applyAssign(visibleSlots)}
                   data-testid="execution-layout-assign-visible"
                 >
-                  Assign all shown
+                  Assign all {visibleSlots.length} shown
                 </Button>
               )}
               {filter === 'assigned-to-job' && (
@@ -372,20 +390,54 @@ export default function ExecutionLayoutAssignmentDialog({
                   onClick={() => applyRemove(visibleSlots)}
                   data-testid="execution-layout-remove-visible"
                 >
-                  Remove all shown
+                  Remove all {visibleSlots.length} shown
                 </Button>
               )}
             </div>
           </div>
 
-          {visibleSlots.length === 0 ? (
+          {emptyState ? (
             <div
-              className="flex flex-1 items-center justify-center rounded-[var(--rounded-md)] border border-[var(--hairline)] bg-[var(--canvas-soft)] px-3 py-6 text-center text-sm text-[var(--muted-foreground)]"
+              className="flex flex-1 flex-col items-center justify-center gap-2 rounded-[var(--rounded-md)] border border-[var(--hairline)] bg-[var(--canvas-soft)] px-3 py-6 text-center text-sm text-[var(--muted-foreground)]"
               data-testid="execution-layout-assignment-list"
             >
-              {filter === 'unassigned'
-                ? 'Every selected scenario is already assigned to a job.'
-                : 'No scenarios match this filter.'}
+              <span>
+                {searchApplied
+                  ? 'No scenarios match the current search filter.'
+                  : filter === 'unassigned'
+                    ? 'Every selected scenario is already assigned to a job.'
+                    : 'No scenarios match this filter.'}
+              </span>
+              <div className="flex flex-wrap justify-center gap-2">
+                {searchApplied && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="xs"
+                    onClick={() => {
+                      testCaseFilter.clear();
+                      selectionAnchorRef.current = null;
+                    }}
+                    data-testid="execution-layout-clear-search-filter"
+                  >
+                    Clear search filter
+                  </Button>
+                )}
+                {filter !== 'all' && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="xs"
+                    onClick={() => {
+                      setFilter('all');
+                      clearSelection();
+                    }}
+                    data-testid="execution-layout-show-all-scenarios"
+                  >
+                    Show all scenarios
+                  </Button>
+                )}
+              </div>
             </div>
           ) : (
             <div className="flex min-h-48 flex-1 flex-col overflow-hidden">
