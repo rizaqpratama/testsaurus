@@ -27,9 +27,11 @@ vi.mock('./TestCaseSortControl', () => ({
   default: () => <div data-testid="shared-sort" />,
 }));
 vi.mock('./TestCaseSelectionTree', () => ({
-  default: ({ filteredTestCases, onChange }: any) => (
+  default: ({ filteredTestCases, knownTestCases, selected, onChange }: any) => (
     <div>
       <span data-testid="visible-ids">{filteredTestCases?.map((testCase: any) => testCase.id).join(',') ?? 'lazy'}</span>
+      <span data-testid="known-membership">{JSON.stringify(knownTestCases)}</span>
+      <span data-testid="selected-ids">{selected.join(',')}</span>
       <button onClick={() => onChange(filteredTestCases?.map((testCase: any) => testCase.id) ?? [])}>pick visible</button>
     </div>
   ),
@@ -51,6 +53,14 @@ const props = {
 } as any;
 
 describe('TestCaseSelectionExplorer', () => {
+  it('forwards known folder membership and selected IDs without populating browsing results', () => {
+    const knownTestCases = [{ id: 11, folderId: 1 }];
+    render(<TestCaseSelectionExplorer {...props} selected={[11]} knownTestCases={knownTestCases} />);
+    expect(screen.getByTestId('known-membership').textContent).toBe(JSON.stringify(knownTestCases));
+    expect(screen.getByTestId('selected-ids').textContent).toBe('11');
+    expect(screen.getByTestId('visible-ids').textContent).toBe('lazy');
+  });
+
   it('uses the shared explorer filter and sort controls', () => {
     render(<TestCaseSelectionExplorer {...props} />);
     fireEvent.click(screen.getByTestId('shared-filter-apply'));
