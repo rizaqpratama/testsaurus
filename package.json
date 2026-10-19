@@ -20,6 +20,8 @@
     "dev:docs": "npm run dev --workspace=fumadocs",
     "dev:fumadocs": "npm run dev --workspace=fumadocs",
     "build:backend": "npm run build --workspace=backend",
+    "manual-ingest": "node scripts/manual-ingest.mjs",
+    "test:manual-ingest": "node --test scripts/manual-ingest.test.mjs",
     "build:frontend": "npm run build --workspace=frontend",
     "build:fumadocs": "npm run build --workspace=fumadocs",
     "test:backend": "npm run test --workspace=backend",

@@ -1470,11 +1470,14 @@ export class TestRunsService {
     return this.completeGithubZipIngest(dto, await this.parseReportsZip(buffer), idempotencyKeyHeader);
   }
 
-  /** Routes GitHub ingest to its matching execution, falling back to current. */
+  /** Explicit targets are fenced to the run; otherwise preserve CI routing. */
   private async resolveIngestExecution(
     run: TestRun,
-    hints: { githubRunId?: string },
+    hints: { executionId?: number; githubRunId?: string },
   ): Promise<TestRunExecution> {
+    if (hints.executionId != null) {
+      return this.getExecutionOrCurrent(run, hints.executionId);
+    }
     if (hints.githubRunId) {
       const execution = await this.executionRepo.findOne({
         where: { testRunId: run.id, githubRunId: hints.githubRunId },
@@ -1487,6 +1490,7 @@ export class TestRunsService {
   private async prepareAutomatedIngest(
     params: {
       runId: number;
+      executionId?: number;
       results: NormalizedIngestResult[];
       unmatchedTitles?: string[];
       idempotencyKey?: string;
@@ -1501,6 +1505,12 @@ export class TestRunsService {
 
     const existingIngest = await this.ingestRepo.findOne({ where: { idempotencyKey } });
     if (existingIngest) {
+      if (params.executionId != null && (
+        existingIngest.testRunId !== params.runId ||
+        existingIngest.testRunExecutionId !== params.executionId
+      )) {
+        throw new ConflictException('Idempotency key belongs to a different execution');
+      }
       return { existingRun: await this.findOne(existingIngest.testRunId), idempotencyKey };
     }
 
@@ -2399,7 +2409,9 @@ export class TestRunsService {
       return execution.id;
     });
 
-    const result = await this.findOne(runId);
+    // A concurrent build can become current after the transaction commits.
+    // Return the execution this request created so callers can safely target it.
+    const result = await this.findOne(runId, execId);
     this.auditLog?.log('TestRun', runId, result.projectId, 'updated', actor, {
       action: 'execution_started',
       executionId: execId,
@@ -3203,6 +3215,7 @@ export class TestRunsService {
     }
     const prepared = await this.prepareAutomatedIngest({
       runId: dto.runId,
+      executionId: dto.executionId,
       idempotencyKey: dto.idempotencyKey,
       results: dto.results,
       unmatchedTitles: dto.unmatchedTitles,

@@ -1,5 +1,5 @@
 import { ApiHideProperty, ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { IsBoolean, IsArray, IsIn, IsInt, IsNotEmpty, IsOptional, IsString, ValidateNested } from 'class-validator';
+import { IsBoolean, IsArray, IsIn, IsInt, IsNotEmpty, IsOptional, IsString, Max, Min, ValidateNested } from 'class-validator';
 import { Type, Transform } from 'class-transformer';
 
 export class IngestTestResultDto {
@@ -64,6 +64,14 @@ export class IngestTestRunResultsDto {
   @Type(() => Number)
   @IsInt()
   runId: number;
+
+  @ApiPropertyOptional({ description: 'Explicit execution target belonging to runId. Takes precedence over GitHub-run and current-execution routing.', example: 100 })
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(Number.MAX_SAFE_INTEGER)
+  executionId?: number;
 
   @ApiPropertyOptional()
   @IsOptional()

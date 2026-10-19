@@ -2057,6 +2057,77 @@ describe('TestRunsService', () => {
   });
 
   describe('GitHub ingest', () => {
+    it('pins uploaded results to the explicit execution even after current advances', async () => {
+      const target = mockExecution({ id: 100, executionIndex: 1 });
+      const newer = mockExecution({ id: 101, executionIndex: 2 });
+      const targetItem = mockItem({ id: 10, testRunExecutionId: 100, snapshotTitle: 'Login works' });
+      const newerItem = mockItem({ id: 11, testRunExecutionId: 101, snapshotTitle: 'Login works' });
+      const run = mockRun({ executionMode: 'automated', currentExecutionId: newer.id, currentExecution: newer, items: [newerItem] });
+      vi.spyOn(service, 'findOne').mockResolvedValue(run);
+      ingestRepo.findOne.mockResolvedValue(null);
+      executionRepo.findOne.mockImplementation(async ({ where }: any) => where.id === 100 && where.testRunId === 1 ? target : null);
+      itemRepo.find.mockResolvedValue([targetItem]);
+      itemRepo.save.mockImplementation(async (items) => items);
+      vi.spyOn(service as any, 'publishGithubCheck').mockResolvedValue(undefined);
+      const persist = vi.spyOn(service as any, 'persistIngestRecord').mockResolvedValue(undefined);
+
+      await service.ingestGithubJunitFile({ runId: 1, executionId: 100, githubRunId: 'old-ci', idempotencyKey: 'pinned-upload' }, {
+        originalname: 'junit.xml', mimetype: 'application/xml',
+        buffer: Buffer.from('<testsuite><testcase name="Login works"><failure message="failed"/></testcase></testsuite>'),
+      } as Express.Multer.File);
+
+      expect(executionRepo.findOne).toHaveBeenCalledWith({ where: { id: 100, testRunId: 1 } });
+      expect(executionRepo.findOne.mock.calls.some(([arg]) => arg.where.githubRunId)).toBe(false);
+      expect(targetItem.executionStatus).toBe('failed');
+      expect(newerItem.executionStatus).toBe('not_executed');
+      expect(executionRepo.save).toHaveBeenCalledWith(expect.objectContaining({ id: 100, status: 'failed' }));
+      expect(persist).toHaveBeenCalledWith(expect.objectContaining({ execution: expect.objectContaining({ id: 100 }) }), 1);
+      expect(runRepo.update).not.toHaveBeenCalled();
+    });
+
+    it.each([999, 200])('rejects missing or foreign execution %s without falling back to current or GitHub routing', async (executionId) => {
+      vi.spyOn(service, 'findOne').mockResolvedValue(mockRun({ executionMode: 'automated' }));
+      ingestRepo.findOne.mockResolvedValue(null);
+      // Execution 200 exists on another run; the fenced lookup must not return it.
+      executionRepo.findOne.mockImplementation(async ({ where }: any) => where.id === 200 && where.testRunId === 2 ? mockExecution({ id: 200, testRunId: 2 }) : null);
+      await expect(service.ingestGithubResults({
+        runId: 1, executionId, githubRunId: 'matches-current', idempotencyKey: `invalid-${executionId}`,
+        results: [{ title: 'Login works', status: 'failed' }],
+      })).rejects.toThrow(NotFoundException);
+      expect(executionRepo.findOne).toHaveBeenCalledTimes(1);
+      expect(executionRepo.findOne).toHaveBeenCalledWith({ where: { id: executionId, testRunId: 1 } });
+      expect(itemRepo.save).not.toHaveBeenCalled();
+      expect(executionRepo.save).not.toHaveBeenCalled();
+    });
+
+    it('preserves GitHub matching and current-execution fallback for callers without executionId', async () => {
+      const run = mockRun();
+      const matching = mockExecution({ id: 90, githubRunId: 'ci-90' });
+      executionRepo.findOne.mockResolvedValueOnce(matching);
+      expect(await (service as any).resolveIngestExecution(run, { githubRunId: 'ci-90' })).toBe(matching);
+      executionRepo.findOne.mockResolvedValueOnce(null).mockResolvedValueOnce(run.currentExecution);
+      expect(await (service as any).resolveIngestExecution(run, { githubRunId: 'unlinked' })).toBe(run.currentExecution);
+      expect(executionRepo.findOne).toHaveBeenLastCalledWith({ where: { id: 100, testRunId: 1 } });
+    });
+
+    it('rejects reuse of an idempotency key from a different explicit execution', async () => {
+      ingestRepo.findOne.mockResolvedValue({ testRunId: 1, testRunExecutionId: 99 });
+      await expect(service.ingestGithubResults({ runId: 1, executionId: 100, idempotencyKey: 'reused', results: [{ title: 'Login', status: 'failed' }] }))
+        .rejects.toThrow(ConflictException);
+      expect(itemRepo.save).not.toHaveBeenCalled();
+      expect(executionRepo.save).not.toHaveBeenCalled();
+    });
+
+    it('keeps replay of the same explicit execution idempotent', async () => {
+      const run = mockRun({ executionMode: 'automated' });
+      ingestRepo.findOne.mockResolvedValue({ testRunId: 1, testRunExecutionId: 100 });
+      vi.spyOn(service, 'findOne').mockResolvedValue(run);
+      expect(await service.ingestGithubResults({ runId: 1, executionId: 100, idempotencyKey: 'same-target', results: [{ title: 'Login', status: 'failed' }] })).toBe(run);
+      expect(itemRepo.save).not.toHaveBeenCalled();
+      expect(executionRepo.save).not.toHaveBeenCalled();
+      expect(ingestRepo.save).not.toHaveBeenCalled();
+    });
+
     it('derives githubWorkflowUrl from githubRunId when ingest omits the URL', async () => {
       const execution = mockExecution({
         id: 100,
@@ -3154,6 +3225,20 @@ describe('TestRunsService', () => {
   });
 
   describe('startNewExecution()', () => {
+    it('returns the execution it created when another build becomes current before the response', async () => {
+      em.findOne.mockResolvedValue(mockRun({ executionMode: 'manual' }));
+      em.find.mockImplementation(async (entity: any) => entity === TestRunItem ? [mockItem()]
+        : entity === TestCase ? [{ id: 5, title: 'Login', content: 'Given login', tags: [] }] : []);
+      em.save.mockImplementation(async (value: any) => Array.isArray(value)
+        ? value.map((entry: any) => ({ id: 500, ...entry })) : { id: 101, ...value });
+      runRepo.findOne.mockResolvedValue(mockRun({ currentExecutionId: 102 }));
+      executionRepo.findOne.mockImplementation(async ({ where }: any) => mockExecution({ id: where.id, executionIndex: where.id === 101 ? 2 : 3 }));
+      const result = await service.startNewExecution(1);
+      expect(result.currentExecution?.id).toBe(101);
+      expect(executionRepo.findOne).toHaveBeenCalledWith({ where: { id: 101, testRunId: 1 } });
+      expect(auditLog.log).toHaveBeenCalledWith('TestRun', 1, 10, 'updated', expect.anything(), expect.objectContaining({ executionId: 101, executionIndex: 2 }));
+    });
+
     it('claims the next index, clones membership with refreshed content, and flips currentExecutionId', async () => {
       em.findOne.mockResolvedValue(mockRun({ executionMode: 'manual', currentExecutionId: 100 }));
       em.find.mockImplementation(async (entity: any) => {
