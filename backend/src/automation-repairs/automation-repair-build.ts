@@ -184,8 +184,18 @@ export function hasInvalidRepairUsage(usage?: RepairUsageLike | null): boolean {
 function mergeBatchUsage(
   previous: AutomationRepairTokenUsage,
   next: AutomationRepairTokenUsage,
-): AutomationRepairTokenUsage {
-  const uncertain = Boolean(previous.modelUncertain || next.modelUncertain || (previous.model && next.model && previous.model !== next.model));
+): AutomationRepairTokenUsage | null {
+  const uncertain = Boolean(
+    previous.modelUncertain || next.modelUncertain ||
+    !previous.model || !next.model || previous.model !== next.model,
+  );
+  const inputTokens = previous.inputTokens + next.inputTokens;
+  const cachedInputTokens = previous.cachedInputTokens + next.cachedInputTokens;
+  const outputTokens = previous.outputTokens + next.outputTokens;
+  // Usage is optional: an unrepresentable total becomes unavailable without
+  // preventing an otherwise valid repair checkpoint from being accepted.
+  if (![inputTokens, cachedInputTokens, outputTokens].every(Number.isSafeInteger))
+    return null;
   const cacheWrites =
     previous.cacheWriteTokens === undefined || next.cacheWriteTokens === undefined
       ? undefined
@@ -193,10 +203,9 @@ function mergeBatchUsage(
         ? previous.cacheWriteTokens + next.cacheWriteTokens
         : undefined;
   return {
-    inputTokens: previous.inputTokens + next.inputTokens,
-    cachedInputTokens:
-      previous.cachedInputTokens + next.cachedInputTokens,
-    outputTokens: previous.outputTokens + next.outputTokens,
+    inputTokens,
+    cachedInputTokens,
+    outputTokens,
     ...(cacheWrites === undefined ? {} : { cacheWriteTokens: cacheWrites }),
     ...(uncertain ? { modelUncertain: true } : { ...(previous.model || next.model ? { model: previous.model ?? next.model } : {}) }),
     maxContextTokens: Math.max(
@@ -230,6 +239,7 @@ export function buildUsage(
 ): AutomationRepairUsage {
   const result: AutomationRepairUsage = {};
   const missing = new Set<"triage" | "repair">();
+  const overflowed = new Set<"triage" | "repair">();
   for (const batch of state.batches)
     for (const usage of [
       attemptNumber === undefined || batch.triageAttempt === attemptNumber
@@ -240,7 +250,7 @@ export function buildUsage(
         : undefined,
     ])
       for (const phase of ["triage", "repair"] as const) {
-        if (!usage || !(phase in usage)) continue;
+        if (!usage || !(phase in usage) || overflowed.has(phase)) continue;
         const value = usage[phase];
         if (!value) {
           if (!(phase in result)) result[phase] = null;
@@ -254,6 +264,7 @@ export function buildUsage(
           previous && previous !== null
             ? mergeBatchUsage(previous, value)
             : { ...value };
+        if (result[phase] === null) overflowed.add(phase);
       }
   // Totals sharing a phase with unmeasured batches keep their summed counts but
   // are explicitly marked partial accounting coverage.

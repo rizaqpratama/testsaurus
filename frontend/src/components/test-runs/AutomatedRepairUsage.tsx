@@ -12,7 +12,15 @@ const effortName = (value: string) => value === 'xhigh' ? 'Extra high' : value.c
 export function AutomatedRepairUsage({ job }: { job: AutomationRepairJob }) {
   const usage = summarizeRepairUsage(job);
   const pending = job.status === 'queued' || job.status === 'running';
-  if (!usage.rows.length) return pending || usage.hasCursor ? <p role="status" className="text-xs text-[var(--muted-foreground)]">{pending ? 'Token usage will be shown when available…' : 'Token usage and cost are unavailable for this Cursor investigation.'}</p> : null;
+  if (!usage.rows.length) {
+    const requestedModels = (job.attempts ?? []).flatMap((attempt) => attempt.runtimeMetadata?.requestedModel
+      ? [{ attempt: attempt.attemptNumber, model: attempt.runtimeMetadata.requestedModel }] : []);
+    if (!pending && !usage.hasCursor && !requestedModels.length) return null;
+    return <div className="space-y-1 text-xs text-[var(--muted-foreground)]">
+      <p role="status">{pending ? 'Token usage will be shown when available…' : usage.hasCursor ? 'Token usage and cost are unavailable for this Cursor investigation.' : 'Token usage and cost are unavailable for this investigation.'}</p>
+      {requestedModels.map(({ attempt, model }) => <p key={attempt}>Attempt {attempt} · Requested model: {modelName(model)} · Confirmed model unavailable</p>)}
+    </div>;
+  }
   const sources = [...new Set(usage.rows.map((row) => row.source))];
   return <section aria-label="Usage and estimated cost" className="rounded-[var(--rounded-md)] border border-[var(--hairline)] p-4">
     <dl className="grid grid-cols-2 gap-4 sm:grid-cols-4">
@@ -27,11 +35,11 @@ export function AutomatedRepairUsage({ job }: { job: AutomationRepairJob }) {
       <ul className="space-y-3">{usage.rows.map((row) => <li key={`${row.attempt}-${row.phase}`} className="text-xs text-[var(--muted-foreground)]">
         <div className="flex flex-wrap justify-between gap-2"><span className="font-medium text-[var(--foreground)]">Attempt {row.attempt} · {row.phase === 'triage' ? 'Classify failures' : 'Prepare fix'}</span><span className="tabular-nums text-[var(--foreground)]">{row.usd === null ? 'Cost unavailable' : `Estimated ${money(row.usd)}`}</span></div>
         <p className="mt-1">Input: {tokens(row.usage.inputTokens)} · Cached: {tokens(row.usage.cachedInputTokens)} · Output: {tokens(row.usage.outputTokens)} tokens{row.usage.cacheWriteTokens === undefined ? '' : ` · Cache writes: ${tokens(row.usage.cacheWriteTokens)}`}</p>
-        <p className="mt-2 font-medium text-[var(--foreground)]">{modelName(row.usage.model ?? row.pricingModel)}{row.usage.modelUncertain ? ' · model varied between batches' : row.usage.reasoningEffort ? ` · ${effortName(row.usage.reasoningEffort)} reasoning` : ''}</p>
+        <p className="mt-2 font-medium text-[var(--foreground)]">{modelName(row.usage.model ?? row.pricingModel)}{row.usage.modelUncertain ? ' · batch models differ or are unknown' : row.usage.reasoningEffort ? ` · ${effortName(row.usage.reasoningEffort)} reasoning` : ''}</p>
         <p className="mt-1">{row.usd === null
           ? row.unpricedCacheWrite
             ? `Cost unavailable: ${tokens(row.unpricedCacheWrite)} cache-write tokens have no established Composer rate.`
-            : row.usage.modelUncertain ? 'Cost unavailable: batches reported different models; no single rate applies.'
+            : row.usage.modelUncertain ? 'Cost unavailable: batch models differ or are unknown; no single rate applies.'
               : row.usage.model ? `Cost unavailable: no verified rate for ${modelName(row.usage.model)} in this estimate.`
                 : 'Cost unavailable: the reported model is unknown.'
           : <>{row.reference ? `Estimate uses ${modelName(row.pricingModel)} reference rates` : 'Estimated at published model rates'}{row.longContext ? ' · Long context' : ''} · As of {REPAIR_PRICING_SOURCES[row.source].asOf}</>}</p>

@@ -62,6 +62,24 @@ describe('build checkpoint gates', () => {
     expect(buildUsage(twoBatches([withWrite, withoutWrite])).triage).toMatchObject({ inputTokens: 600 });
     expect(buildUsage(twoBatches([withWrite, withoutWrite])).triage!.cacheWriteTokens).toBeUndefined();
   });
+  it('does not apply a known model to batches whose model is unknown, in either order', () => {
+    const unknown = { ...probe, model: undefined };
+    for (const batches of [[probe, unknown], [unknown, probe], [unknown, unknown, probe]]) {
+      const total = buildUsage(twoBatches(batches)).triage!;
+      expect(total.model).toBeUndefined();
+      expect(total.modelUncertain).toBe(true);
+      expect(total.inputTokens).toBe(probe.inputTokens * batches.length);
+    }
+  });
+  it.each(['inputTokens', 'cachedInputTokens', 'outputTokens'] as const)(
+    'keeps %s overflow unavailable even when a later batch has valid usage', (counter) => {
+      const large = { ...probe, inputTokens: Number.MAX_SAFE_INTEGER, [counter]: Number.MAX_SAFE_INTEGER };
+      expect(buildUsage(twoBatches([large, large, probe])).triage).toBeNull();
+      const atLimit = { ...probe, inputTokens: Number.MAX_SAFE_INTEGER, cachedInputTokens: 0, outputTokens: 0 };
+      const zero = { ...probe, inputTokens: 0, cachedInputTokens: 0, outputTokens: 0 };
+      expect(buildUsage(twoBatches([atLimit, zero])).triage?.inputTokens).toBe(Number.MAX_SAFE_INTEGER);
+    },
+  );
 });
 
 /** Two triage batches attributed to attempt 1, for direct aggregation checks. */

@@ -18,6 +18,27 @@ describe('repair usage availability', () => {
     expect(screen.getByText('Estimated cost')).toBeTruthy();
     expect(screen.getByText('$0.0044')).toBeTruthy();
   });
+  it.each(['queued', 'running', 'triaged'] as const)('shows requested models without inventing confirmed models or costs while %s', (status) => {
+    const job = { status, attempts: [
+      { attemptNumber: 1, runtimeMetadata: { agentProvider: 'cursor', requestedModel: 'composer-2.5' }, result: { usage: { triage: null } } },
+      { attemptNumber: 2, runtimeMetadata: { agentProvider: 'cursor', requestedModel: 'composer-2.5-fast' }, result: null },
+    ] } as AutomationRepairJob;
+    render(<AutomatedRepairUsage job={job} />);
+    expect(screen.getByText('Attempt 1 · Requested model: Composer 2.5 · Confirmed model unavailable')).toBeTruthy();
+    expect(screen.getByText('Attempt 2 · Requested model: composer-2.5-fast · Confirmed model unavailable')).toBeTruthy();
+    expect(screen.queryByText('$0.00')).toBeNull();
+  });
+  it('does not show an OpenAI price or link for source-only Cursor usage', () => {
+    const job = { status: 'triaged', attemptCount: 1, result: { usage: { triage: {
+      inputTokens: 1000, cachedInputTokens: 0, outputTokens: 100,
+      accounting: { source: 'cursor_terminal', coverage: 'partial' },
+    } } } } as AutomationRepairJob;
+    render(<AutomatedRepairUsage job={job} />);
+    expect(screen.getByText('Cost unavailable: the reported model is unknown.')).toBeTruthy();
+    expect(screen.getByText('Cursor pricing')).toBeTruthy();
+    expect(screen.queryByText('OpenAI pricing')).toBeNull();
+    expect(screen.queryByText(/GPT-5.5/)).toBeNull();
+  });
   it('shows measured Composer 2.5 tokens with an estimate, cache writes, and Cursor pricing', () => {
     const usage = { inputTokens: 18_025, cachedInputTokens: 12_511, outputTokens: 123, cacheWriteTokens: 0, model: 'composer-2.5', accounting: { source: 'cursor_terminal', coverage: 'partial' } };
     const job = { status: 'triaged', attempts: [{ attemptNumber: 1, runtimeMetadata: { agentProvider: 'cursor', requestedModel: 'composer-2.5' }, result: { usage: { triage: usage } } }] } as unknown as AutomationRepairJob;

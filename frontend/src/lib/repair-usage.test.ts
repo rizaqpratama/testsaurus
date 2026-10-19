@@ -45,6 +45,20 @@ describe('repair cost estimate', () => {
   it('marks an unknown legacy model as reference pricing rather than claiming it is the actual model', () => {
     expect(estimateRepairTokens({ inputTokens: 1000, cachedInputTokens: 0, outputTokens: 100, model: 'other-model' })).toMatchObject({ reference: true, pricingModel: 'gpt-5.5', source: 'openai' });
   });
+  it('uses Cursor terminal provenance when attempt metadata is missing or conflicting', () => {
+    const accounting = { source: 'cursor_terminal', coverage: 'partial' } as const;
+    for (const model of [undefined, 'account-model', 'gpt-5.5']) {
+      const usage = { ...probeFields, model, accounting };
+      expect(estimateRepairTokens(usage)).toMatchObject({ usd: null, reference: false, source: 'cursor' });
+      expect(estimateRepairTokens(usage, 'codex')).toMatchObject({ usd: null, source: 'cursor' });
+      for (const attempts of [undefined, []]) {
+        const total = summarizeRepairUsage({ attemptCount: 1, attempts, result: { usage: { triage: usage } } } as AutomationRepairJobView);
+        expect(total).toMatchObject({ hasCursor: true, incomplete: true, usd: null });
+        expect(total.rows[0]).toMatchObject({ usd: null, source: 'cursor', reference: false });
+      }
+    }
+    expect(estimateRepairTokens({ ...probeFields, model: 'composer-2.5', accounting }).usd).toBeCloseTo(0.0055667, 10);
+  });
   it('includes previous attempts without adding the duplicate job result', () => {
     const phase = { inputTokens: 1000, cachedInputTokens: 800, outputTokens: 100, model: 'gpt-5.5' };
     const job = { result: { usage: { triage: phase, repair: phase } }, attempts: [

@@ -70,7 +70,7 @@ export interface AutomationRepairTokenUsage {
   outputTokens: number;
   cacheWriteTokens?: number;
   model?: string;
-  /** Aggregated batches reported differing models; pricing must stay unknown rather than using one rate. */
+  /** Aggregated batches reported differing or unknown models; no single rate can price the total. */
   modelUncertain?: boolean;
   reasoningEffort?: 'none' | 'minimal' | 'low' | 'medium' | 'high' | 'xhigh' | 'max' | 'ultra';
   maxContextTokens?: number;

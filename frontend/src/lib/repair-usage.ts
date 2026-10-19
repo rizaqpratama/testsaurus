@@ -64,8 +64,10 @@ export function estimateRepairTokens(usage: AutomationRepairTokenUsage, agentPro
   const model = usage.model ?? '';
   const key = modelKey(model);
   const rates = key === undefined ? undefined : MODEL_RATES[key];
-  const agentSource = agentProvider === undefined ? undefined : AGENT_SOURCES[agentProvider];
-  const source = rates?.source ?? agentSource ?? (/^composer/i.test(model) ? 'cursor' : 'openai');
+  // Terminal provenance survives even when attempt metadata was not retained.
+  const agentSource = usage.accounting?.source === 'cursor_terminal'
+    ? 'cursor' : agentProvider === undefined ? undefined : AGENT_SOURCES[agentProvider];
+  const source = agentSource ?? rates?.source ?? (/^composer/i.test(model) ? 'cursor' : 'openai');
   // Aggregation that saw differing models must not price with any single rate,
   // and no agent inherits another agent's published rates.
   if (usage.modelUncertain || (agentSource !== undefined && rates !== undefined && agentSource !== rates.source)) {
