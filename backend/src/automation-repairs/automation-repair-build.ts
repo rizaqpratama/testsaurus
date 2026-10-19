@@ -71,6 +71,8 @@ export function acceptBuildCheckpoint(
     batch.triageAttempt = job.attemptCount;
     if (!repairEligibleIds(batch).length) batch.repaired = true;
   } else {
+    if (state.stage === 'review')
+      throw new ConflictException('QA must request a draft PR before preparing code changes');
     if (
       !buildDiagnosisComplete(state) ||
       batch.repaired ||
@@ -240,7 +242,7 @@ export function buildUsage(
   const result: AutomationRepairUsage = {};
   const missing = new Set<"triage" | "repair">();
   const overflowed = new Set<"triage" | "repair">();
-  for (const batch of state.batches)
+  for (const batch of [...(state.reviewedBatches ?? []), ...state.batches])
     for (const usage of [
       attemptNumber === undefined || batch.triageAttempt === attemptNumber
         ? batch.triageUsage

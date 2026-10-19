@@ -40,6 +40,10 @@ export function repairFinding(job: Job): string {
 export function repairNextAction(job: Job): string {
   if (job.pullRequestUrl)
     return "Review the PR, then rerun the affected scenarios using its branch.";
+  if (job.repairRequested && ['queued', 'running'].includes(job.status))
+    return 'The agent is preparing your requested fix and draft PR. It will report a blocker if no safe automation change can be made.';
+  if (job.status === 'triaged' && job.protocolVersion === 2 && !job.repairRequested)
+    return 'Review the findings, then choose Create draft PR to ask the agent to prepare the fix and open a draft PR.';
   if (job.status === "patch_ready")
     return job.publicationStatus === "failed"
       ? "Resolve the publishing error, then retry publication."

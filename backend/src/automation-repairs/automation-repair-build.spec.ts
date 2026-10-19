@@ -3,10 +3,24 @@ import { newRepairBuild, repairBuildProgress, type AutomationRepairTokenUsage, t
 import { acceptBuildCheckpoint, buildUsage, hasInvalidRepairUsage } from './automation-repair-build';
 import { triage } from './automation-repair-test-fixtures';
 import type { AutomationRepairJob } from './automation-repair-job.entity';
-const job = () => ({ protocolVersion: 2,buildState:newRepairBuild([1,2,3]),patchDiff:null } as AutomationRepairJob);
+const job = () => ({ protocolVersion: 2,buildState:{...newRepairBuild([1,2,3]),stage:'repair'},patchDiff:null } as AutomationRepairJob);
 const probe: AutomationRepairTokenUsage = { inputTokens: 18_025, cachedInputTokens: 12_511, outputTokens: 123, cacheWriteTokens: 0,
   model: 'composer-2.5', accounting: { source: 'cursor_terminal', coverage: 'partial' } };
 describe('build checkpoint gates', () => {
+  it('makes a complete summary reviewable but rejects code preparation before QA requests it', () => {
+    const saved = job(); saved.buildState!.stage = 'review';
+    saved.buildState = acceptBuildCheckpoint(saved,{leaseToken:'lease',stage:'triage',revision:0,batchIndex:0,findings:[1,2,3].map(itemId=>({itemId,triage}))}).state;
+    expect(repairBuildProgress(saved.buildState)).toMatchObject({ reviewed: 3, prepared: 0, complete: true });
+    expect(()=>acceptBuildCheckpoint(saved,{leaseToken:'lease',stage:'repair',revision:1,batchIndex:0,outcomes:[1,2,3].map(itemId=>({itemId,status:'blocked',summary:'No edit'}))})).toThrow(/QA must request/);
+  });
+  it('preserves review usage alongside the requested preparation pass without duplicating attempts', () => {
+    const reviewed = twoBatches([probe]).batches;
+    const current = twoBatches([probe]); current.batches[0].triageAttempt = 2;
+    current.reviewedBatches = reviewed;
+    expect(buildUsage(current).triage?.inputTokens).toBe(probe.inputTokens * 2);
+    expect(buildUsage(current,1).triage?.inputTokens).toBe(probe.inputTokens);
+    expect(buildUsage(current,2).triage?.inputTokens).toBe(probe.inputTokens);
+  });
   it('requires one finding for each exact saved item, with no duplicate or foreign IDs', () => {
     for (const ids of [[1,2],[1,1,3],[1,2,4]]) expect(() => acceptBuildCheckpoint(job(),{ leaseToken:'lease',stage:'triage',revision:0,batchIndex:0, findings: ids.map((itemId)=>({itemId,triage})) })).toThrow(/Every case/);
   });

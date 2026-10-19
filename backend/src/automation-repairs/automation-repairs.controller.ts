@@ -64,7 +64,8 @@ export class AutomationRepairsController {
   @Post(':jobId/publish')
   @RequireScope(Scope.WRITE_TEST_RUNS, 'TestRun')
   async publish(@Param('runId', ParseIntPipe) runId: number, @Param('jobId', ParseIntPipe) jobId: number) {
-    await this.publisher.queueForRun(runId, jobId);
+    if (!await this.repairs.requestFixForRun(runId, jobId))
+      await this.publisher.queueForRun(runId, jobId);
     return this.repairs.getForRun(runId, jobId);
   }
 }

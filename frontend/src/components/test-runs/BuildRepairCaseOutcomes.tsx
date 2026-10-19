@@ -11,6 +11,7 @@ import { safeRepairArtifactPath } from "@/lib/repair-handoff";
 
 function group(
   item: NonNullable<AutomationRepairJobView["cases"]>[number],
+  repairRequested = false,
 ): string {
   if (item.historicalFinding) return "Historical findings";
   if (item.preparation?.status === "prepared")
@@ -19,13 +20,13 @@ function group(
   if (item.finding.action === "already_fixed")
     return "Already fixed in the inspected source";
   if (item.finding.action === "repair" && !item.preparation)
-    return "Awaiting automation repair";
+    return repairRequested ? "Awaiting automation repair" : "Automation fix recommended";
   return "Needs other action";
 }
 export function BuildRepairCaseOutcomes({ job }: { job: AutomationRepairJob }) {
   const groups = new Map<string, NonNullable<AutomationRepairJob["cases"]>>();
   for (const item of job.cases ?? []) {
-    const name = group(item);
+    const name = group(item, job.repairRequested);
     groups.set(name, [...(groups.get(name) ?? []), item]);
   }
   return (

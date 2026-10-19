@@ -211,6 +211,41 @@ export class AutomationRepairsService {
     throw new ConflictException('Each failed case can be investigated once per build. Use the saved report or local-agent prompt, or investigate a new build.');
   }
 
+  /** Returns true when the QA request queues preparation, false for an existing patch. */
+  async requestFixForRun(runId: number, jobId: number): Promise<boolean> {
+    return this.dataSource.transaction(async (manager) => {
+      const repo = manager.getRepository(AutomationRepairJob);
+      const job = await repo.createQueryBuilder('job').setLock('pessimistic_write')
+        .where('job.id = :id AND job."testRunId" = :runId', { id: jobId, runId }).getOne();
+      if (!job || job.archivedToJobId) throw new NotFoundException('Repair job not found');
+      if (job.status === 'patch_ready') return false;
+      // Duplicate clicks, including a finished blocked preparation, cannot create
+      // another attempt or erase the recorded QA request.
+      if (job.buildState?.stage === 'repair') return true;
+      if (job.protocolVersion !== 2 || job.status !== 'triaged' || !job.buildState || !buildDiagnosisComplete(job.buildState))
+        throw new ConflictException('Wait for the complete investigation summary before requesting a draft PR');
+      const run = await this.runs.findOne({ where: { id: runId } });
+      if (!run?.repairAgentEnabled) throw new BadRequestException('Repair agent is off for this test run');
+      const config = await this.settings.get(job.projectId);
+      if (!config.publishingConfigured) throw new BadRequestException('Draft PR publishing is not configured. Ask the platform administrator to configure GitHub publishing.');
+      if (!job.sourceCommit) throw new BadRequestException('The reviewed source revision must be recorded before preparing a fix');
+      const now = new Date();
+      job.buildState = {
+        ...newRepairBuild(job.failures.map((failure) => failure.itemId)),
+        stage: 'repair', reviewedBatches: structuredClone(job.buildState.batches),
+        revision: job.buildState.revision + 1,
+      };
+      job.status = 'queued'; job.phase = 'queued'; job.finishedAt = null;
+      job.statusMessage = 'QA requested fix preparation and a draft PR';
+      job.publicationRequestedAt = now; job.publicationStatus = 'off'; job.publicationError = null;
+      job.recoveryCount = 0; job.errorMessage = null;
+      job.leaseToken = null; job.leaseExpiresAt = null;
+      await repo.save(job);
+      await manager.getRepository(AutomationRepairJobEvent).insert({ jobId, phase: 'queued', message: job.statusMessage });
+      return true;
+    });
+  }
+
   async claim(dto: ClaimAutomationRepairJobDto) {
     if (dto.allowedRepository && dto.allowedRepositories !== undefined) throw new BadRequestException('Specify one repository capability format');
     const allowedRepositories = dto.allowedRepository ? [dto.allowedRepository] : dto.allowedRepositories?.length ? dto.allowedRepositories : null;
@@ -321,16 +356,25 @@ export class AutomationRepairsService {
 
   async finishBuild(jobId: number, leaseToken: string) {
     const job = await this.requireLease(jobId, leaseToken);
-    if (job.protocolVersion !== 2 || !job.buildState || !buildWorkComplete(job.buildState)) throw new ConflictException('Every failure needs a recorded outcome before the build can finish');
+    const review = job.buildState?.stage === 'review';
+    if (job.protocolVersion !== 2 || !job.buildState || !(review ? buildDiagnosisComplete(job.buildState) : buildWorkComplete(job.buildState))) throw new ConflictException('Every failure needs a recorded outcome before the build can finish');
     const progress = repairBuildProgress(job.buildState);
     const publishedCandidate = buildAllowsPublication(job.buildState) && Boolean(job.patchDiff);
     if (publishedCandidate && !job.sourceCommit) throw new BadRequestException('Pin the build source revision before publication');
-    const diagnosis = `${progress.reviewed} of ${progress.total} failures reviewed; ${progress.prepared} automation changes prepared; ${progress.needsAction} need other action. Validation has not been run.`;
-    const status = publishedCandidate ? 'patch_ready' as const : 'triaged' as const;
+    const requested = job.buildState.stage === 'repair' && Boolean(job.publicationRequestedAt);
+    const blocked = requested && !publishedCandidate;
+    const diagnosis = review
+      ? `${progress.reviewed} of ${progress.total} failures reviewed. Ready for QA review; request a draft PR to prepare code changes. Validation has not been run.`
+      : `${progress.reviewed} of ${progress.total} failures reviewed; ${progress.prepared} automation changes prepared; ${progress.needsAction} need other action. ${blocked ? 'No safe automation fix was prepared; no PR was created. ' : ''}Validation has not been run.`;
+    const status = publishedCandidate ? 'patch_ready' as const : blocked ? 'needs_human' as const : 'triaged' as const;
     const now = new Date();
     const result = { report: diagnosis, validation: 'not_run' as const, changedPaths: extractChangedPaths(job.patchDiff ?? ''), usage: buildUsage(job.buildState), changeSummary: progress.prepared ? `${progress.prepared} automation cases addressed in one cumulative patch.` : undefined };
     await this.dataSource.transaction(async (manager) => {
-      const updated = await manager.getRepository(AutomationRepairJob).update({ id: jobId, status: 'running', leaseToken, leaseExpiresAt: MoreThan(now) }, { status, phase: 'finished', diagnosis, statusMessage: diagnosis, result, finishedAt: now, publicationStatus: 'off', publicationRequestedAt: null, leaseToken: null, leaseExpiresAt: null });
+      const updated = await manager.getRepository(AutomationRepairJob).update({ id: jobId, status: 'running', leaseToken, leaseExpiresAt: MoreThan(now) }, { status, phase: 'finished', diagnosis, statusMessage: diagnosis, result, finishedAt: now,
+        publicationStatus: requested && publishedCandidate ? 'pending' : blocked ? 'failed' : 'off',
+        publicationRequestedAt: requested ? job.publicationRequestedAt : null,
+        publicationError: blocked ? 'No safe automation fix was prepared. Review the updated case findings and blockers; no PR was created.' : null,
+        leaseToken: null, leaseExpiresAt: null });
       if (!updated.affected) throw new ConflictException('Build completion lost its worker lease');
       await manager.getRepository(AutomationRepairAttempt).update({ jobId, attemptNumber: job.attemptCount }, { status, phase: 'finished', diagnosis, result: { ...result, usage: buildUsage(job.buildState!, job.attemptCount) }, finishedAt: now, patchDiff: job.patchDiff });
       await manager.getRepository(AutomationRepairJobEvent).insert({ jobId, phase: 'finished', message: diagnosis });
@@ -342,7 +386,7 @@ export class AutomationRepairsService {
     const job = await this.requireLease(jobId, dto.leaseToken);
     if (job.workerId) await this.settings.recordWorker(job.workerId);
     const now = new Date();
-    if (['investigating', 'proposing_patch'].includes(dto.phase) && !(job.protocolVersion === 2 ? job.buildState && buildDiagnosisComplete(job.buildState) && job.buildState.batches.some((batch) => repairEligibleIds(batch).length) : permitsAutomationRepair(job.triage))) {
+    if (['investigating', 'proposing_patch'].includes(dto.phase) && !(job.protocolVersion === 2 ? job.buildState && job.buildState.stage !== 'review' && buildDiagnosisComplete(job.buildState) && job.buildState.batches.some((batch) => repairEligibleIds(batch).length) : permitsAutomationRepair(job.triage))) {
       throw new ConflictException('Read-only triage must authorize automation repair before code investigation or edits');
     }
     if (dto.resolvedCommit) {
@@ -493,7 +537,7 @@ export class AutomationRepairsService {
       itemId: failure.itemId, refId: redactRepairText(failure.refId, 100), title: redactRepairText(failure.title, 200),
       outlineIndex: failure.outlineIndex, background: failure.background ? redactRepairText(failure.background, 2000) : null,
       steps: redactUnknown(failure.steps), errorLog: failure.errorLog ? redactRepairText(failure.errorLog.replace(/&#(?:10|x0*a);/gi, '\n'), 2000) : null,
-      finding: job.buildState?.batches.flatMap((batch) => batch.findings).find((entry) => entry.itemId === failure.itemId)?.triage,
+      finding: [...(job.buildState?.batches ?? []), ...(job.buildState?.reviewedBatches ?? [])].flatMap((batch) => batch.findings).find((entry) => entry.itemId === failure.itemId)?.triage,
       preparation: job.buildState?.batches.flatMap((batch) => batch.outcomes).find((entry) => entry.itemId === failure.itemId),
       historicalFinding: job.protocolVersion !== 2,
       historicalInvestigationId: job.protocolVersion !== 2 ? failure.legacyJobId ?? job.id : undefined,
@@ -503,7 +547,7 @@ export class AutomationRepairsService {
 
   private toPublicJob(job: AutomationRepairJob) {
     const { leaseToken: _leaseToken, publicationLeaseToken: _publicationLeaseToken, patchDiff: _patchDiff, buildState: _buildState, failures: _failures, ...publicJob } = job;
-    return { ...publicJob, caseCount: job.failures?.length ?? 0, ...(job.buildState ? { progress: repairBuildProgress(job.buildState) } : {}), cases: this.publicCases({ ...job, failures: (job.failures ?? []).slice(0, 50) }) };
+    return { ...publicJob, repairRequested: job.buildState?.stage === 'repair', caseCount: job.failures?.length ?? 0, ...(job.buildState ? { progress: repairBuildProgress(job.buildState) } : {}), cases: this.publicCases({ ...job, failures: (job.failures ?? []).slice(0, 50) }) };
   }
 }
 

@@ -28,6 +28,9 @@ export interface RepairBuildBatch {
   repairUsage?: AutomationRepairUsage;
 }
 export interface RepairBuildState {
+  /** Review never authorizes edits; repair is set only by QA's PR request. */
+  stage?: 'review' | 'repair';
+  reviewedBatches?: RepairBuildBatch[];
   startedAt?: string;
   revision: number;
   batches: RepairBuildBatch[];
@@ -45,7 +48,7 @@ export function newRepairBuild(itemIds: number[]): RepairBuildState {
       outcomes: [],
       repaired: false,
     });
-  return { revision: 0, batches, patchChecksum: null };
+  return { stage: 'review', revision: 0, batches, patchChecksum: null };
 }
 export function normalizeCaseFindings(
   value: RepairCaseFinding[],
@@ -100,11 +103,12 @@ export function repairBuildProgress(state: RepairBuildState) {
         .length +
       outcomes.filter((entry) => entry.status !== "prepared").length,
     unprocessed: total - findings.length,
-    complete: buildWorkComplete(state),
+    complete: state.stage === 'review' ? buildDiagnosisComplete(state) : buildWorkComplete(state),
   };
 }
 export function buildAllowsPublication(state: RepairBuildState): boolean {
   return (
+    state.stage !== 'review' &&
     buildWorkComplete(state) &&
     state.batches.some((batch) =>
       batch.outcomes.some(

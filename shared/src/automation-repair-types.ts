@@ -162,6 +162,8 @@ export interface AutomationRepairCaseReservation {
 }
 
 export interface AutomationRepairJobView {
+  /** QA has explicitly requested fix preparation and draft PR publication. */
+  repairRequested?: boolean;
   protocolVersion?: number;
   trigger?: 'manual' | 'ingest';
   canonicalJobId?: number;

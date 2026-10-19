@@ -72,6 +72,20 @@ describe('draft PR repair outcomes', () => {
     show({ status: 'triaged', publicationStatus: 'off', triage: null });
     expect(screen.queryByRole('button', { name: 'Create draft PR' })).toBeNull();
   });
+  it('lets QA request fix preparation and a draft PR from a review-ready build with zero prepared changes', () => {
+    const publish=show({status:'triaged',protocolVersion:2,publicationStatus:'off',triage:null,
+      progress:{total:2,reviewed:2,prepared:0,needsAction:2,unprocessed:0,complete:true}});
+    expect(screen.getByText('Ready for QA review')).toBeTruthy();
+    const button=screen.getByRole('button',{name:'Create draft PR'});
+    expect(button.hasAttribute('disabled')).toBe(false);
+    expect(publish).not.toHaveBeenCalled();
+    fireEvent.click(button);expect(publish).toHaveBeenCalledOnce();
+  });
+  it('shows requested preparation progress and prevents a second request', () => {
+    show({status:'running',protocolVersion:2,repairRequested:true,publicationStatus:'off'});
+    expect(screen.getByText('Preparing draft PR')).toBeTruthy();
+    expect(screen.queryByRole('button',{name:'Create draft PR'})).toBeNull();
+  });
   it('requires complete build coverage and at least one prepared change', () => {
     show({ protocolVersion: 2, publicationStatus: 'off', progress: { total: 2, reviewed: 2, prepared: 0, needsAction: 2, unprocessed: 0, complete: true } });
     expect(screen.getByRole('button', { name: 'Create draft PR' }).hasAttribute('disabled')).toBe(true);

@@ -89,6 +89,20 @@ for (const count of [18, 45])
     assert(f.calls.prepare.flat().every((id) => id % 2));
     assert.equal(f.calls.prepare.flat().length, Math.ceil(count / 2));
   });
+test('initial review diagnoses every failure but never invokes code preparation or patch restoration', async () => {
+  const f = adapters({ ...fixture(45), stage: 'review' });
+  await runBuildInvestigation(f.options);
+  assert.equal(f.calls.diagnose.flat().length, 45);
+  assert.deepEqual(f.calls.prepare, []);
+  assert.deepEqual(f.calls.restore, []);
+  assert.equal(f.calls.finish, 1);
+});
+test('the requested repair pass prepares only newly authorized automation cases', async () => {
+  const f = adapters({ ...fixture(2), stage: 'repair' });
+  await runBuildInvestigation(f.options);
+  assert.deepEqual(f.calls.prepare, [[1]]);
+  assert.equal(f.calls.finish, 1);
+});
 test("resumes persisted findings/repairs without replaying completed work", async () => {
   const f = adapters(fixture(45));
   const original = f.options.checkpoint;

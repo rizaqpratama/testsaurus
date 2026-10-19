@@ -8,12 +8,12 @@ import { Badge } from '@/components/ui/Badge';
 import type { AutomationRepairJob } from '@/lib/api/automation-repairs';
 
 export function repairStatusLabel(job: AutomationRepairJob): string {
-  if (job.status === 'queued') return 'Waiting for worker';
-  if (job.status === 'running') return job.phase.replaceAll('_', ' ');
-  if (job.status === 'triaged' && job.protocolVersion === 2) return 'Investigation complete';
+  if (job.status === 'queued') return job.repairRequested ? 'Draft PR requested' : 'Waiting for worker';
+  if (job.status === 'running') return job.repairRequested ? 'Preparing draft PR' : job.phase.replaceAll('_', ' ');
+  if (job.status === 'triaged' && job.protocolVersion === 2) return 'Ready for QA review';
   if (job.status === 'triaged') return job.triage?.action === 'already_fixed' ? 'Already fixed' : job.triage?.action === 'retry' ? 'Retry recommended' : job.triage?.action === 'investigate' ? 'Needs investigation' : 'More evidence needed';
   if (job.status === 'patch_ready') return job.pullRequestUrl ? 'Draft PR ready' : job.publicationStatus === 'failed' ? 'Publishing failed' : ['pending', 'publishing'].includes(job.publicationStatus ?? '') ? 'Creating draft PR' : 'Ready for review';
-  if (job.status === 'needs_human') return 'Needs human review';
+  if (job.status === 'needs_human') return job.repairRequested ? 'No PR prepared' : 'Needs human review';
   if (job.status === 'cancelled') return 'Cancelled';
   return 'Investigation failed';
 }

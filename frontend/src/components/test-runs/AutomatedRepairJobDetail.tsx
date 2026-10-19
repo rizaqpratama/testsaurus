@@ -51,6 +51,9 @@ export function AutomatedRepairJobDetail({
   const evidence = useRef<HTMLDetailsElement>(null);
   if (!job) return null;
   const pr = safeRepairPrUrl(job);
+  const reviewReady = job.protocolVersion === 2 && job.status === 'triaged'
+    && job.progress?.complete !== false && !job.repairRequested;
+  const canRequestPr = reviewReady || job.status === 'patch_ready';
   const publishingPending = ["pending", "publishing"].includes(
     job.publicationStatus ?? "",
   );
@@ -161,7 +164,7 @@ export function AutomatedRepairJobDetail({
               </a>
             </Button>
           )}
-          {job.status === "patch_ready" && !pr && !publishingPending && (
+          {canRequestPr && !pr && !publishingPending && (
             <Button
               type="button"
               variant="cta"
@@ -169,7 +172,7 @@ export function AutomatedRepairJobDetail({
                 !canManage || publishing ||
                 !run.repairAgentEnabled ||
                 !settings?.publishingConfigured ||
-                !(job.protocolVersion === 2 ? job.progress?.complete && job.progress.prepared > 0 : permitsAutomationRepair(job.triage))
+                (!reviewReady && !(job.protocolVersion === 2 ? job.progress?.complete && job.progress.prepared > 0 : permitsAutomationRepair(job.triage)))
               }
               onClick={onPublish}
             >
@@ -191,7 +194,7 @@ export function AutomatedRepairJobDetail({
               : "Draft PR publication is paused while the repair agent is off for this run."}
           </p>
         )}
-        {job.status === "patch_ready" &&
+        {canRequestPr &&
           !pr &&
           settings?.publishingConfigured === false && (
             <Alert variant="destructive">

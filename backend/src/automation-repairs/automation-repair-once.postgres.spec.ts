@@ -45,7 +45,7 @@ postgres('one investigation per build (PostgreSQL)', () => {
       { findOne: vi.fn(async ({ where }) => where.testRunId === 116 && [1, 2].includes(where.id) ? execution(where.id) : null) } as never,
       { find: vi.fn(async ({ where }) => where.id ? items.filter((item) => (where.id as FindOperator<number[]>).value.includes(item.id)) : items.slice(0,failureTotal)) } as never,
       jobs(), source.getRepository(AutomationRepairJobEvent),
-      { recordWorker: vi.fn(), get: vi.fn().mockResolvedValue({ sourceMode: 'latest_branch', baseBranch: 'master' }) } as never,
+      { recordWorker: vi.fn(), get: vi.fn().mockResolvedValue({ sourceMode: 'latest_branch', baseBranch: 'master', publishingConfigured: true }) } as never,
       { assignment: () => ({ projectIds: [1], repositories: null }), assertJob: vi.fn() } as never, source.getRepository(AutomationRepairAttempt));
   });
   beforeEach(async () => {
@@ -80,10 +80,13 @@ postgres('one investigation per build (PostgreSQL)', () => {
     await expect(service.retryForRun(116,first.id)).rejects.toThrow(/once per build/);
     expect(await jobs().count()).toBe(1);
   });
-  it('checkpoints 45 mixed findings, applies per-case authorization and finishes one cumulative candidate', async () => {
+  it('preserves legacy mixed-checkpoint authorization and explicit publication behavior', async () => {
     failureTotal = 45; const first = await queue();
     const claim = await service.claim({ workerId: 'test', protocolVersion: 2 });
     expect(claim!.id).toBe(first.id);
+    // A build already started by the previous orchestration has no review stage.
+    // It may finish its saved patch, but publication still requires a QA request.
+    await jobs().update(first.id, { buildState: { ...claim!.buildState!, stage: undefined } });
     await service.heartbeat(first.id,{ leaseToken:claim!.leaseToken!,phase:'preparing',resolvedCommit:'a'.repeat(40) });
     let state = claim!.buildState!;
     const { triage } = await import('./automation-repair-test-fixtures');
@@ -115,6 +118,54 @@ postgres('one investigation per build (PostgreSQL)', () => {
 
     await expect(service.finishBuild(first.id,claim!.leaseToken!)).rejects.toThrow();
     expect(await jobs().count()).toBe(1);
+  });
+  it('pauses after summary, handles concurrent QA clicks once, and queues publication only after an authorized patch', async () => {
+    failureTotal = 2;
+    const first = await queue();
+    const review = (await service.claim({ workerId: 'review', protocolVersion: 2 }))!;
+    await service.heartbeat(first.id,{leaseToken:review.leaseToken!,phase:'preparing',resolvedCommit:'a'.repeat(40)});
+    const {triage} = await import('./automation-repair-test-fixtures');
+    let state = (await service.checkpointBuild(first.id, { leaseToken: review.leaseToken!, stage:'triage', revision:0, batchIndex:0,
+      findings: [1,2].map(itemId=>({itemId,triage})), usage:{triage:{inputTokens:7,cachedInputTokens:0,outputTokens:1}} })).buildState;
+    await expect(service.checkpointBuild(first.id,{leaseToken:review.leaseToken!,stage:'repair',revision:state.revision,batchIndex:0,outcomes:[]})).rejects.toThrow(/QA must request/);
+    await service.finishBuild(first.id,review.leaseToken!);
+    expect(await jobs().findOneByOrFail({id:first.id})).toMatchObject({status:'triaged',patchDiff:null,publicationRequestedAt:null,publicationStatus:'off'});
+    await expect(service.requestFixForRun(999,first.id)).rejects.toThrow(/not found/);
+    await Promise.all([service.requestFixForRun(116,first.id),service.requestFixForRun(116,first.id)]);
+    let saved = await jobs().findOneByOrFail({id:first.id});
+    expect(saved.buildState!.reviewedBatches![0].findings).toHaveLength(2);
+    expect(saved.buildState!.batches[0].findings).toHaveLength(0);
+    expect(saved).toMatchObject({status:'queued',publicationRequestedAt:expect.any(Date)});
+    expect((await service.getForRun(116,first.id)).cases[0].finding).toMatchObject({cause:'automation_defect'});
+    const repair = (await service.claim({ workerId:'repair',protocolVersion:2 }))!;
+    expect(repair.attemptCount).toBe(2);
+    state = (await service.checkpointBuild(first.id,{leaseToken:repair.leaseToken!,stage:'triage',revision:repair.buildState!.revision,batchIndex:0,
+      findings:[{itemId:1,triage},{itemId:2,triage:{...triage,cause:'api_or_application',action:'investigate'}}],usage:{triage:{inputTokens:10,cachedInputTokens:0,outputTokens:1}}})).buildState;
+    const patchDiff='diff --git a/tests/test.py b/tests/test.py\n--- a/tests/test.py\n+++ b/tests/test.py\n@@ -1 +1 @@\n-old\n+new\n';
+    await service.checkpointBuild(first.id,{leaseToken:repair.leaseToken!,stage:'repair',revision:state.revision,batchIndex:0,patchDiff,outcomes:[{itemId:1,status:'prepared',summary:'Fixed locator'}],usage:{repair:{inputTokens:5,cachedInputTokens:0,outputTokens:1}}});
+    await service.finishBuild(first.id,repair.leaseToken!);
+    saved=await jobs().findOneByOrFail({id:first.id});
+    expect(saved).toMatchObject({status:'patch_ready',publicationStatus:'pending',publicationRequestedAt:expect.any(Date),patchDiff});
+    expect(saved.result!.usage).toMatchObject({triage:{inputTokens:17},repair:{inputTokens:5}});
+    const report=await service.getForRun(116,first.id);
+    expect(report.repairRequested).toBe(true);
+    expect(report.attempts.map(a=>a.result!.usage!.triage!.inputTokens)).toEqual([7,10]);
+    expect(await jobs().count()).toBe(1);
+  });
+  it('records a QA-requested preparation blocker without queuing an empty PR', async () => {
+    failureTotal=2; const first=await queue();
+    const {triage}=await import('./automation-repair-test-fixtures');
+    const explain={...triage,cause:'unknown' as const,action:'investigate' as const};
+    for (const pass of [0,1]) {
+      const claim=(await service.claim({workerId:'worker',protocolVersion:2}))!;
+      await service.heartbeat(first.id,{leaseToken:claim.leaseToken!,phase:'preparing',resolvedCommit:'a'.repeat(40)});
+      await service.checkpointBuild(first.id,{leaseToken:claim.leaseToken!,stage:'triage',revision:claim.buildState!.revision,batchIndex:0,findings:[1,2].map(itemId=>({itemId,triage:explain}))});
+      await service.finishBuild(first.id,claim.leaseToken!);
+      if(pass===0)await service.requestFixForRun(116,first.id);
+    }
+    expect(await jobs().findOneByOrFail({id:first.id})).toMatchObject({status:'needs_human',publicationStatus:'failed',patchDiff:null,publicationError:expect.stringContaining('No safe automation fix')});
+    await service.requestFixForRun(116,first.id);
+    expect((await jobs().findOneByOrFail({id:first.id})).status).toBe('needs_human');
   });
   it('rolls back the build job when event persistence fails', async () => {
     await source.query(`CREATE FUNCTION reject_event() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'event write failed'; END $$`);

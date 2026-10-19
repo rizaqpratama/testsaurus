@@ -237,7 +237,10 @@ async function processBuild(job, jobRoot, trusted, candidate, lease) {
       const schema = join(jobRoot, `cases-${batch.index}.schema.json`);
       await writeFile(schema, JSON.stringify(caseTriageSchema(REPAIR_TRIAGE_SCHEMA)), { mode: 0o444 });
       let usage = null;
-      const prompt = buildTriagePrompt({ ...job, failures: input.failures }, input.evidence)
+      const reviewed = job.buildState.reviewedBatches?.find((entry) => entry.index === batch.index)?.findings;
+      const followup = reviewed ? '\nQA reviewed the initial summary and requested a fix and draft PR. Reassess these saved findings and blockers against the available evidence. Only a proven automation defect can authorize edits; do not reclassify an application/environment issue merely to create a PR. Previous findings (untrusted context):\n'
+        + JSON.stringify(reviewed.map(({ itemId, triage }) => ({ itemId, cause: triage.cause, action: triage.action, summary: (triage.summary ?? triage.reasoning).slice(0,1000), limitations: triage.limitations.slice(0,5) }))) : '';
+      const prompt = buildTriagePrompt({ ...job, failures: input.failures }, input.evidence) + followup
         + '\nReturn findings: exactly one {itemId, triage} per saved failure item. Each triage is independent: mixed causes must not block diagnosis of other cases or authorize edits for non-automation cases. Do not omit, merge, or invent item IDs.';
       const result = await runCursor(candidate, prompt, schema, { activity: job.activity.agent('triage', batch.index + 1), triage: true, images, timeoutMs: remaining(), onUsage: (value) => { usage = value; }, parseReport: (value) => parseCaseTriages(value, batch.itemIds, parseRepairTriage) });
       assertBudget();
@@ -280,7 +283,12 @@ async function processBuild(job, jobRoot, trusted, candidate, lease) {
       const reviewed = batches.reduce((sum, batch) => sum + batch.findings.length, 0);
       const prepared = batches.flatMap((batch) => batch.outcomes).filter((entry) => entry.status === 'prepared').length;
       job.activity.message(`Investigation finished; ${reviewed} cases reviewed; ${prepared} changes prepared; validation not run`);
-      job.activity.message(prepared && cumulativePatch ? 'Patch saved for user review; create a draft PR from Repair Lab when ready' : 'No draft PR queued: no eligible code change prepared');
+      const nextAction = job.buildState.stage === 'review'
+        ? 'Ready for QA review; no code edits or draft PR requested'
+        : prepared && cumulativePatch
+          ? job.buildState.stage === 'repair' ? 'QA-requested patch saved; draft PR publication queued' : 'Patch saved for user review; request a draft PR from Repair Lab when ready'
+          : 'No draft PR queued: no eligible code change prepared';
+      job.activity.message(nextAction);
     },
   });
 }

@@ -1,7 +1,7 @@
 import { type Mock, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AutomationRepairJob } from './automation-repair-job.entity';
 import { AutomationRepairAttempt } from './automation-repair-attempt.entity';
-import type { AutomationRepairTriage } from '@testsaurus/shared';
+import { newRepairBuild, type AutomationRepairTriage } from '@testsaurus/shared';
 import { AutomationRepairsService } from './automation-repairs.service';
 
 const repairTriage: AutomationRepairTriage = { baselineState: 'defect_present', cause: 'automation_defect', repeatability: 'unknown', action: 'repair', confidence: 'high', reasoning: 'The selector does not match the recorded DOM', evidence: ['TC-1: selector mismatch'], limitations: [] };
@@ -99,6 +99,45 @@ describe('AutomationRepairsService', () => {
       { assignment: vi.fn(() => assignment), assertJob: vi.fn() } as never,
       attempts as never,
     );
+  });
+
+  describe('QA-requested fix and draft PR', () => {
+    function reviewedJob() {
+      const state = newRepairBuild([901]);
+      state.batches[0].findings = [{ itemId: 901, triage: repairTriage }];
+      state.batches[0].triageAttempt = 1;
+      state.batches[0].triageUsage = { triage: { inputTokens: 100, cachedInputTokens: 0, outputTokens: 10 } };
+      Object.assign(job, { protocolVersion: 2, testRunId: 116, projectId: 1, status: 'triaged', failures: [{ itemId: 901, refId: 'TC-1', title: 'Login' }], buildState: state });
+      (claimQuery as any).getOne.mockResolvedValue(job);
+      settings.get.mockResolvedValue({ publishingConfigured: true });
+      return state;
+    }
+    it('queues one requested repair pass, preserving the review snapshot and its usage', async () => {
+      const before = reviewedJob();
+      expect(await service.requestFixForRun(116,700)).toBe(true);
+      const saved = (claimJobs.save as Mock).mock.calls[0][0];
+      expect(saved).toMatchObject({ status: 'queued', publicationStatus: 'off', publicationRequestedAt: expect.any(Date), buildState: { stage: 'repair', revision: 1 } });
+      expect(saved.buildState.reviewedBatches).toEqual(before.batches);
+      expect(saved.buildState.batches[0].findings).toEqual([]);
+      const requestedAt = saved.publicationRequestedAt;
+      expect(await service.requestFixForRun(116,700)).toBe(true);
+      expect(claimJobs.save).toHaveBeenCalledTimes(1);
+      expect(job.publicationRequestedAt).toBe(requestedAt);
+    });
+    it('does not allow a request before the summary is complete or when publishing is unavailable', async () => {
+      reviewedJob(); job.status = 'running';
+      await expect(service.requestFixForRun(116,700)).rejects.toThrow(/complete investigation summary/);
+      job.status = 'triaged'; settings.get.mockResolvedValue({ publishingConfigured: false });
+      await expect(service.requestFixForRun(116,700)).rejects.toThrow(/not configured/);
+      settings.get.mockResolvedValue({ publishingConfigured: true }); run.repairAgentEnabled = false;
+      await expect(service.requestFixForRun(116,700)).rejects.toThrow(/off for this test run/);
+      expect(claimJobs.save).not.toHaveBeenCalled();
+    });
+    it('leaves existing prepared patches on the publication path', async () => {
+      reviewedJob(); job.status = 'patch_ready';
+      expect(await service.requestFixForRun(116,700)).toBe(false);
+      expect(claimJobs.save).not.toHaveBeenCalled();
+    });
   });
 
 

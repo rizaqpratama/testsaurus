@@ -26,6 +26,12 @@ export async function runBuildInvestigation({
     });
     current = saved.buildState;
   }
+  // The first pass ends at a reviewable summary. Only a QA-requested repair
+  // stage may restore a patch or invoke an editing agent.
+  if (current.stage === 'review') {
+    await finish();
+    return current;
+  }
   // Diagnosis always sees the untouched baseline. Only now restore accepted edits.
   await restore(patch);
   for (const batch of current.batches) {
