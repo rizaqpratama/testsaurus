@@ -6,7 +6,6 @@ import type {
   AutomationRepairJobView,
 } from "@/lib/api/automation-repairs";
 import { RepairDisclosure } from "./RepairDisclosure";
-import { RepairAgentPrompt } from "./RepairAgentPrompt";
 import { AutomatedRepairTriage } from "./AutomatedRepairTriage";
 import { safeRepairArtifactPath } from "@/lib/repair-handoff";
 
@@ -69,10 +68,10 @@ export function BuildRepairCaseOutcomes({ job }: { job: AutomationRepairJob }) {
                       : item.finding
                         ? item.finding.reasoning.slice(0, 240)
                         : ["failed", "cancelled"].includes(job.status)
-                          ? "Not reviewed before the investigation stopped. Use the saved evidence or local-agent prompt."
+                          ? "Not reviewed before the investigation stopped. Review the evidence or continue investigation locally."
                           : "Waiting for the worker to review this case.")}
                 </p>
-                <RepairDisclosure title={`Evidence and prompt · ${item.refId}`}>
+                <RepairDisclosure title={`Evidence and analysis · ${item.refId}`}>
                   <div className="flex flex-col gap-3">
                     {item.finding && (
                       <AutomatedRepairTriage triage={item.finding} />
@@ -120,10 +119,6 @@ export function BuildRepairCaseOutcomes({ job }: { job: AutomationRepairJob }) {
                         </p>
                       ),
                     )}
-                    <RepairAgentPrompt
-                      job={{ ...job, cases: [item], caseCount: 1 }}
-                      label="Copy case prompt"
-                    />
                   </div>
                 </RepairDisclosure>
               </article>

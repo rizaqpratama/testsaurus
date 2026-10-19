@@ -220,7 +220,6 @@ export function AutomatedRepairJobDetail({
           </p>
         )}
         {job.progress && <p className="text-sm text-[var(--muted-foreground)]">{job.progress.reviewed} of {job.progress.total} reviewed · {job.progress.prepared} prepared · {job.progress.needsAction} need action{!job.progress.complete && ["failed","cancelled"].includes(job.status) ? " · Incomplete investigation" : ""}</p>}
-        <RepairAgentPrompt key={job.id} job={job} />
         <BuildRepairCaseOutcomes job={job} />
         <RepairDisclosure title="Evidence and analysis" detailsRef={evidence}>
           <div className="flex flex-col gap-5">
@@ -302,6 +301,7 @@ export function AutomatedRepairJobDetail({
           </div>
         </RepairDisclosure>
         {job.historicalJobs?.length ? <RepairDisclosure title="Historical investigations"><div className="flex flex-col gap-3">{job.historicalJobs.map((entry) => <div key={entry.id}><p className="text-sm font-medium">Investigation #{entry.id} · {entry.status}</p><p className="text-sm text-[var(--muted-foreground)]">{entry.diagnosis ?? 'No recorded diagnosis.'}</p></div>)}</div></RepairDisclosure> : null}
+        <RepairAgentPrompt key={job.id} job={job} />
         <RepairDisclosure title="Technical details">
           <div className="flex flex-col gap-4">
             <dl className="grid gap-3 text-sm sm:grid-cols-2">

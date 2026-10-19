@@ -72,7 +72,6 @@ describe('draft PR repair outcomes', () => {
     show({ status: 'triaged', publicationStatus: 'off', triage: null });
     expect(screen.queryByRole('button', { name: 'Create draft PR' })).toBeNull();
   });
-
   it('requires complete build coverage and at least one prepared change', () => {
     show({ protocolVersion: 2, publicationStatus: 'off', progress: { total: 2, reviewed: 2, prepared: 0, needsAction: 2, unprocessed: 0, complete: true } });
     expect(screen.getByRole('button', { name: 'Create draft PR' }).hasAttribute('disabled')).toBe(true);
@@ -83,6 +82,14 @@ describe('draft PR repair outcomes', () => {
     const button = screen.getByRole('button', { name: 'Create draft PR' });
     expect(button.hasAttribute('disabled')).toBe(true);
     fireEvent.click(button); expect(publish).not.toHaveBeenCalled();
+  });
+
+  it.each(['queued', 'running'] as const)('keeps evidence available but hides prompt handoffs while %s', (status) => {
+    show({ status, publicationStatus: 'off' });
+    expect(screen.getByRole('button', { name: 'View evidence' })).toBeTruthy();
+    expect(screen.queryByText('Continue investigation locally')).toBeNull();
+    expect(screen.queryByText('Validate locally')).toBeNull();
+    expect(screen.queryByText('Preview updated prompt')).toBeNull();
   });
 
 });
