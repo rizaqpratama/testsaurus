@@ -1,4 +1,5 @@
 import { acceptBuildCheckpoint, buildUsage, hasInvalidRepairUsage } from './automation-repair-build';
+import { rankRepairEvidenceForCase } from './automation-repair-evidence-selection';
 import { RepairBuildBatchDto, RepairBuildCheckpointDto } from './dto/automation-repair-build.dto';
 import {
   BadRequestException,
@@ -533,7 +534,11 @@ export class AutomationRepairsService {
   }
 
   private publicCases(job: AutomationRepairJob) {
-    return (job.failures ?? []).map((failure) => ({
+    return (job.failures ?? []).map((failure) => {
+      const artifacts = (Array.isArray(failure.attachments) ? failure.attachments : [])
+        .filter((artifact): artifact is { id: number; name: string; mimeType: string; size?: number; stepIndex?: number | null; stepKey?: string | null } => Boolean(artifact && Number.isInteger(artifact.id) && typeof artifact.name === 'string' && typeof artifact.mimeType === 'string'))
+        .map((artifact) => ({ ...artifact, originalName: artifact.name, testRunItemId: failure.itemId, size: artifact.size ?? 0 }));
+      return {
       itemId: failure.itemId, refId: redactRepairText(failure.refId, 100), title: redactRepairText(failure.title, 200),
       outlineIndex: failure.outlineIndex, background: failure.background ? redactRepairText(failure.background, 2000) : null,
       steps: redactUnknown(failure.steps), errorLog: failure.errorLog ? redactRepairText(failure.errorLog.replace(/&#(?:10|x0*a);/gi, '\n'), 2000) : null,
@@ -541,8 +546,9 @@ export class AutomationRepairsService {
       preparation: job.buildState?.batches.flatMap((batch) => batch.outcomes).find((entry) => entry.itemId === failure.itemId),
       historicalFinding: job.protocolVersion !== 2,
       historicalInvestigationId: job.protocolVersion !== 2 ? failure.legacyJobId ?? job.id : undefined,
-      artifacts: (Array.isArray(failure.attachments) ? failure.attachments : []).slice(0, 20).filter((artifact): artifact is { id: number; name: string; mimeType: string } => Boolean(artifact && Number.isInteger(artifact.id) && typeof artifact.name === 'string' && typeof artifact.mimeType === 'string')).map((artifact) => ({ id: artifact.id, name: redactRepairText(artifact.name, 200), mimeType: artifact.mimeType, path: null as string | null })),
-    }));
+      artifacts: rankRepairEvidenceForCase(failure, artifacts).slice(0, 20).map((artifact) => ({ id: artifact.id, name: redactRepairText(artifact.name, 200), mimeType: artifact.mimeType, path: null as string | null })),
+    };
+    });
   }
 
   private toPublicJob(job: AutomationRepairJob) {

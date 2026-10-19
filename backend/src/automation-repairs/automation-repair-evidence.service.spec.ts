@@ -50,4 +50,20 @@ describe('repair evidence collection', () => {
     expect(storage.getObjectStream).not.toHaveBeenCalled();
     expect(bundle.limitations).toContain('Attachment #9 was not loaded: unsupported format or evidence size limit.');
   });
+  it('loads recent failure screenshots from both cases before setup images or earlier global IDs', async () => {
+    const failures=[{itemId:901,refId:'TC-1'},{itemId:902,refId:'TC-2'}];
+    const records=[...Array.from({length:25},(_,i)=>({id:i+1,testRunItemId:901,originalName:'setup screenshot',storedName:`image-${i+1}`,mimeType:'image/png',size:8})),
+      {id:22899,testRunItemId:902,originalName:'failure screenshot',storedName:'failure-image',mimeType:'image/png',size:8}];
+    artifacts.find.mockImplementation(async ({where})=>records.filter(a=>a.testRunItemId===where.testRunItemId));
+    storage.getObjectStream.mockImplementation(async()=>({body:Readable.from([Buffer.from([137,80,78,71,13,10,26,10])])}));
+    const bundle=await service.collect({...job,failures} as AutomationRepairJob);
+    expect(bundle.attachments.map(a=>a.id).slice(0,2)).toEqual([25,22899]);
+    expect(bundle.attachments).toHaveLength(6);
+    expect(artifacts.find).toHaveBeenCalledWith(expect.objectContaining({where:expect.objectContaining({testRunItemId:902,testRunItem:{testRunId:116,testRunExecutionId:155}}),take:101}));
+  });
+  it('loads and redacts CSV assertion data and keeps byte-stream limits intact', async () => {
+    artifacts.find.mockResolvedValue([{id:10,testRunItemId:901,originalName:'Data table',storedName:'csv',mimeType:'text/csv',size:40,stepIndex:8}]);
+    const bundle=await service.collect({...job,failures:[{...job.failures[0],stepStatuses:[{index:8,status:'failed'}]}]} as AutomationRepairJob);
+    expect(bundle.attachments[0]).toMatchObject({mimeType:'text/csv',encoding:'utf8',content:'password=[REDACTED]'});
+  });
 });

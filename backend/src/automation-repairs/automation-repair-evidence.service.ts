@@ -8,11 +8,10 @@ import { TestRunItem } from '../test-runs/test-run-item.entity';
 import { TestRunArtifact } from '../test-runs/test-run-artifact.entity';
 import { StorageService } from '../storage/storage.service';
 import { AutomationRepairJob } from './automation-repair-job.entity';
+import { EVIDENCE_IMAGE_TYPES as IMAGE_TYPES, EVIDENCE_TEXT_TYPES as TEXT_TYPES, REPAIR_EVIDENCE_LIMITS, selectRepairEvidenceAttachments } from './automation-repair-evidence-selection';
 
-const TEXT_TYPES = new Set(['text/plain', 'application/json', 'application/xml', 'text/xml']);
-const IMAGE_TYPES = new Set(['image/png', 'image/jpeg', 'image/webp']);
-const MAX_ATTACHMENT_BYTES = 2_000_000;
-const MAX_TOTAL_BYTES = 8_000_000;
+const MAX_ATTACHMENT_BYTES = REPAIR_EVIDENCE_LIMITS.attachmentBytes;
+const MAX_TOTAL_BYTES = REPAIR_EVIDENCE_LIMITS.totalBytes;
 
 @Injectable()
 export class AutomationRepairEvidenceService {
@@ -48,14 +47,21 @@ export class AutomationRepairEvidenceService {
     }));
     bundle.limitations.push('History includes only this repository’s recorded results; runs without repository provenance are excluded.');
     bundle.limitations.push('Historical results may use different code, data, or environment state. No scenario rerun has been performed.');
-    const itemIds = job.failures.map((failure) => failure.itemId);
-    const records = await this.artifacts.find({ where: { testRunItemId: In(itemIds), testRunItem: { testRunId: job.testRunId, testRunExecutionId: job.executionId } },
-      order: { id: 'ASC' }, take: 21 });
-    if (records.length > 20) bundle.limitations.push('Only the first 20 attachments were considered.');
+    const groups = await Promise.all(job.failures.map(async (failure) => {
+      const records = await this.artifacts.find({ where: { testRunItemId: failure.itemId, testRunItem: { testRunId: job.testRunId, testRunExecutionId: job.executionId } },
+        order: { id: 'DESC' }, take: REPAIR_EVIDENCE_LIMITS.metadataPerCase + 1 });
+      if (records.length > REPAIR_EVIDENCE_LIMITS.metadataPerCase)
+        bundle.limitations.push(`Case ${failure.refId}: attachment metadata was limited to the ${REPAIR_EVIDENCE_LIMITS.metadataPerCase} most recent records.`);
+      return records.slice(0, REPAIR_EVIDENCE_LIMITS.metadataPerCase);
+    }));
+    const records = selectRepairEvidenceAttachments(job.failures, groups);
+    if (groups.flat().length > records.length) bundle.limitations.push('Evidence loading is limited to 20 attachments and six screenshots. Failed-step evidence and recent screenshots are prioritized across cases; unlinked screenshots are not confirmed failure-step matches.');
+    for (const artifact of groups.flat().filter((record) => (!IMAGE_TYPES.has(record.mimeType) && !TEXT_TYPES.has(record.mimeType)) || record.size > MAX_ATTACHMENT_BYTES).slice(0, 20))
+      bundle.limitations.push(`Attachment #${artifact.id} was not loaded: unsupported format or evidence size limit.`);
     let totalBytes = 0;
     let images = 0;
     let textCharacters = 0;
-    for (const artifact of records.slice(0, 20)) {
+    for (const artifact of records) {
       const image = IMAGE_TYPES.has(artifact.mimeType);
       if ((!image && !TEXT_TYPES.has(artifact.mimeType)) || artifact.size > MAX_ATTACHMENT_BYTES || totalBytes + artifact.size > MAX_TOTAL_BYTES || (image && images >= 6)) {
         bundle.limitations.push(`Attachment #${artifact.id} was not loaded: unsupported format or evidence size limit.`);

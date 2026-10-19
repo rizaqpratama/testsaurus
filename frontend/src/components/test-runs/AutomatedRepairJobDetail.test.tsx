@@ -86,6 +86,13 @@ describe('draft PR repair outcomes', () => {
     expect(screen.getByText('Preparing draft PR')).toBeTruthy();
     expect(screen.queryByRole('button',{name:'Create draft PR'})).toBeNull();
   });
+  it('distinguishes a blocked fix from a failed attempt to publish a patch', () => {
+    show({status:'needs_human',protocolVersion:2,repairRequested:true,publicationStatus:'failed',publicationError:'No safe automation fix was prepared.'});
+    expect(screen.getByText('Fix preparation blocked')).toBeTruthy();
+    expect(screen.queryByText('Draft PR publication failed')).toBeNull();
+    expect(screen.queryByRole('button',{name:'Retry draft PR'})).toBeNull();
+  });
+
   it('requires complete build coverage and at least one prepared change', () => {
     show({ protocolVersion: 2, publicationStatus: 'off', progress: { total: 2, reviewed: 2, prepared: 0, needsAction: 2, unprocessed: 0, complete: true } });
     expect(screen.getByRole('button', { name: 'Create draft PR' }).hasAttribute('disabled')).toBe(true);

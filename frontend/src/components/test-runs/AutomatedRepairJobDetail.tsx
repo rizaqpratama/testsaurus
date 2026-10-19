@@ -207,7 +207,7 @@ export function AutomatedRepairJobDetail({
           )}
         {job.publicationError && (
           <Alert variant="destructive">
-            <AlertTitle>Draft PR publication failed</AlertTitle>
+            <AlertTitle>{job.repairRequested && job.status === 'needs_human' ? 'Fix preparation blocked' : 'Draft PR publication failed'}</AlertTitle>
             <AlertDescription>{job.publicationError}</AlertDescription>
           </Alert>
         )}
