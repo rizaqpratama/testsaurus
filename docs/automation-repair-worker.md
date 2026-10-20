@@ -116,7 +116,9 @@ Set `AUTOMATION_REPAIR_GITHUB_TOKEN` in the **backend** environment (`backend/.e
 
 Credential resolution is isolated in `AutomationRepairPublishingCredentials.tokenForRepository(repository)`. A future GitHub App can replace this implementation with repository installation-token resolution; App authentication is not implemented yet. There is no fallback to user integration credentials.
 
-Run database migrations before starting the updated backend. `UsePlatformRepairPublishing1791880000000` drops the old project `publisherToken` and `autoPublishDraft` columns. Configure the backend token first; previously stored project credentials are discarded, and rolling back the migration cannot recover them. Other integrations still use `INTEGRATION_TOKENS_MASTER_KEY`; this change does not remove that configuration.
+For the first deployment from `dev`, run the registered database migrations before starting repair workers. `CreateAutomationRepairJobs1791700000000` creates the complete repair schema, with publication off and per-run repair opt-in disabled by default. It adds report readiness to existing completed/failed executions that already have ingested reports and preserves the test evidence. Project publishing tokens and automatic-publication settings are never created. Configure the backend token before requesting PRs. Other integrations still use `INTEGRATION_TOKENS_MASTER_KEY`; this change does not remove that configuration.
+
+The repair feature has not shipped, so its intermediate migrations were consolidated into that original migration identity. **Deployment prerequisite:** start from `dev` with no repair migrations applied, or use a local database that completed the entire experimental sequence through `RequireManualRepairPublication1791920000000`. A fully migrated local database skips this migration during normal startup; its rows, extra legacy objects, and migration ledger are not rewritten. Such databases must not use the consolidated migration sources to roll back their old sequence. Use the original sources for rollback, or reset a disposable local database after preserving anything needed. A database with only part of the old sequence applied needs separate reconciliation before using this version; migration-name matching does not detect that incomplete schema. Do not remove ledger rows and rerun schema creation against existing repair tables. Fresh deployment and rollback are tested in isolated schemas.
 
 The page reports worker online status from queue polling and job heartbeats. Closing the page does not stop processing. The application does not start Docker or perform Cursor account sign-in: provision the independent service once using the commands above.
 
@@ -124,7 +126,7 @@ The backend checks the proposed text patch against the pinned Git tree and publi
 
 Completed diagnosis reports are ready for QA review. **Create draft PR** requires test-run write permission, a complete summary, an enabled repair agent, and configured publishing. The scoped endpoint records QA's request and queues one fix-preparation pass while preserving the reviewed findings and token measurements. Repeated clicks do not create additional passes. An eligible prepared patch atomically becomes `patch_ready` with publication `pending`; it can only be published with the explicit request marker. A blocked preparation records `needs_human` and its blocker, with no PR. Existing saved patches still support direct publication; publisher failures retain **Retry draft PR** without another model call.
 
-Deploy the manual-publication database migration with the old backend publisher stopped. It preserves patches, saved publication commits, and published PRs; old unpublished automatic queue entries return to `off` and require a fresh click. The publisher also requires the explicit request marker when claiming or resuming work. Public job and attempt responses do not include patch diffs. Draft descriptions disclose that QA validation has not run. The publisher runs in the backend on a five-second interval to process user requests; the Cursor agent remains in its separate Docker service.
+The publisher requires the explicit request marker when claiming or resuming work. Public job and attempt responses do not include patch diffs. Draft descriptions disclose that QA validation has not run. The publisher runs in the backend on a five-second interval to process user requests; the Cursor agent remains in its separate Docker service.
 
 ### Repository selection
 
@@ -141,6 +143,8 @@ Repair is **off by default** for new and existing test runs. While creating an a
 Platform publishing configuration and project base-branch overrides do not enable any test run. Enable or disable repairs only on the individual test run. Once a run is enabled, use **Queue repair** for its selected failed cases; opting in itself does not dispatch a job.
 
 Turning a run off prevents new queue requests and worker claims, pauses queued jobs and draft PR publication, and stops an active Cursor repair on its next heartbeat. Completed patches and published PR links remain in the history. Re-enabling permits paused queued jobs and pending publication to resume. The API persists this choice as `repairAgentEnabled` on the test run; omitted creation values default to false, and omitted update values preserve the stored choice.
+
+An active investigation stopped by opting out becomes cancelled and cannot resume after re-enabling. Its saved findings remain available for review and local investigation; a fresh investigation needs a new build.
 
 ### One investigation per build
 
