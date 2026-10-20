@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { createRepairTraceRecorder } from './automation-repair-trace.mts';
+import { createRepairTraceLog } from './execution-trace.mjs';
 import { createRepairActivityLog } from './activity-log.mjs';
 import { runBuildInvestigation, caseTriageSchema, parseCaseTriages } from './build-runner.mjs';
 import { REPAIR_REPORT_SCHEMA as REPORT_SCHEMA, parseRepairReport, verifiedSourceReferences } from './repair-report.mjs';
@@ -71,7 +71,7 @@ while (!stopping) {
 
 async function processJob(job) {
   job.usage = {};
-  job.trace = createRepairTraceRecorder({ enabled: DEBUG, secrets: [WORKER_TOKEN, GITHUB_READ_TOKEN, CURSOR_API_KEY] });
+  job.trace = createRepairTraceLog({ jobId: job.id, attemptNumber: job.attemptCount, enabled: DEBUG, secrets: [WORKER_TOKEN, GITHUB_READ_TOKEN, CURSOR_API_KEY] });
   job.activity = createRepairActivityLog({ jobId: job.id, enabled: DEBUG, redact: (value) => redact(value, 500_000) });
   const jobRoot = await mkdtemp(join(WORK_ROOT, `job-${job.id}-`));
   await chmod(jobRoot, 0o711);
@@ -385,30 +385,23 @@ async function runCursor(cwd, prompt, schemaPath, { job, group, evidence, triage
   let measuredUsage = null;
   const trace = job?.trace?.begin({ phase: triage ? 'triage' : 'repair', group, requestedModel: CURSOR_MODEL,
     evidence: [...(evidence?.imageAttachments ?? []), ...(evidence?.attachments ?? [])].map(({ id,itemId,name,mimeType }) => ({ id,itemId,name,mimeType: mimeType ?? 'application/octet-stream' })) });
-  const saveTrace = async () => {
-    if (!DEBUG || !job) return;
-    try { await api(`/automation-repairs/worker/jobs/${job.id}/trace`, { leaseToken: job.leaseToken, trace: job.trace.snapshot() }); }
-    catch { job.activity.message('Execution trace could not be saved; repair processing continues.'); }
-  };
   activity?.started();
   try {
     const policyPath = await prepareCursorPolicy(dirname(cwd), triage);
     const result = await executeCursor({ run, runnerArgs: cursorSandboxArgs({ cwd, policyPath, triage }), cwd, prompt, schemaPath, model: CURSOR_MODEL, triage,
       timeoutMs, images, env: cursorEnvironment(true, CURSOR_API_KEY),
-      onInput: async (input) => { trace?.input(input); await saveTrace(); },
-      onEvent: (event) => { activity?.event?.(event); trace?.event(event); },
+      onInput: (input) => trace?.input(input),
+      onEvent: (event) => { if (event.kind !== 'tool') activity?.event?.(event); trace?.event(event); },
       onModel: (model) => trace?.model(model),
       onUsage: (usage) => { measuredUsage = usage; onUsage?.(usage); },
       parseReport: parseReport ?? (triage ? parseRepairTriage : parseRepairReport),
     });
     trace?.finish({ exitCode: result.exitCode, structured: result.structured });
-    await saveTrace();
     activity?.completed({ exitCode: result.exitCode, usage: measuredUsage });
     return { ...result, proposedClassification: result.structured?.classification ?? 'unknown',
       report: redact(result.report).slice(0, 30000), errorSummary: redact(result.stderr).slice(-5000) };
   } catch (error) {
     trace?.finish({ failed: true });
-    await saveTrace();
     activity?.completed({ usage: measuredUsage });
     throw error;
   }
