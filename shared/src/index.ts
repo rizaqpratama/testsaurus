@@ -970,4 +970,3 @@ export * from './automation-repair-policy';
 export * from './automation-repair-triage';
 
 export * from './automation-repair-build';
-export * from './automation-repair-trace';

@@ -1,5 +1,4 @@
 "use client";
-import { RepairExecutionTrace } from './RepairExecutionTrace';
 import { BuildRepairCaseOutcomes } from "./BuildRepairCaseOutcomes";
 
 import { useRef } from "react";
@@ -306,7 +305,6 @@ export function AutomatedRepairJobDetail({
         </RepairDisclosure>
         {job.historicalJobs?.length ? <RepairDisclosure title="Historical investigations"><div className="flex flex-col gap-3">{job.historicalJobs.map((entry) => <div key={entry.id}><p className="text-sm font-medium">Investigation #{entry.id} · {entry.status}</p><p className="text-sm text-[var(--muted-foreground)]">{entry.diagnosis ?? 'No recorded diagnosis.'}</p></div>)}</div></RepairDisclosure> : null}
         <RepairAgentPrompt key={job.id} job={job} />
-        {canManage && <RepairExecutionTrace key={`${job.testRunId}:${job.id}`} runId={job.testRunId} jobId={job.id} />}
         <RepairDisclosure title="Technical details">
           <div className="flex flex-col gap-4">
             <dl className="grid gap-3 text-sm sm:grid-cols-2">

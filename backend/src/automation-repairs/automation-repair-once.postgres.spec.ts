@@ -196,25 +196,4 @@ postgres('one investigation per build (PostgreSQL)', () => {
     expect(report).toMatchObject({status:'triaged',publicationStatus:'off',progress:{reviewed:45,complete:true}});
   });
 
-  it('persists redacted traces in the leased attempt without leaking into report responses', async () => {
-    const first = await queue();
-    const claimed = await service.claim({ workerId:'trace-test',protocolVersion:2,runtimeMetadata:{agentProvider:'cursor',requestedModel:'composer-2.5'} });
-    expect(claimed!.id).toBe(first.id);
-    const { createRepairTraceRecorder } = await import('@testsaurus/shared');
-    const recorder = createRepairTraceRecorder({enabled:true});
-    const call=recorder.begin({phase:'triage',group:1,requestedModel:'composer-2.5'})!;
-    call.input('Classify failure. password=synthetic-password');
-    expect(await service.saveTrace(first.id,claimed!.leaseToken!,recorder.snapshot())).toEqual({saved:true});
-    call.finish({exitCode:0,structured:{reasoning:'Recorded screenshot and selector disagree'}});
-    await service.saveTrace(first.id,claimed!.leaseToken!,recorder.snapshot());
-    const trace=await service.traceForRun(116,first.id);
-    expect(trace[0].trace!.calls[0]).toMatchObject({outcome:'completed',promptPreview:'Classify failure. password=[REDACTED]'});
-    expect(trace[0].trace!.calls[0].explanation).toContain('screenshot and selector');
-    const normal=await service.getForRun(116,first.id);
-    expect(normal.attempts[0].runtimeMetadata).toEqual({agentProvider:'cursor',requestedModel:'composer-2.5'});
-    await expect(service.traceForRun(999,first.id)).rejects.toThrow(/not found/);
-    await jobs().update(first.id,{leaseExpiresAt:new Date(0)});
-    await expect(service.saveTrace(first.id,claimed!.leaseToken!,recorder.snapshot())).rejects.toThrow(/lease/);
-  });
-
 });

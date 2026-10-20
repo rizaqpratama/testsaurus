@@ -1,4 +1,4 @@
-import type { ApiResponse, RepairTraceAttempt, AutomationRepairJobView, AutomationRepairSettings } from '@testsaurus/shared';
+import type { ApiResponse, AutomationRepairJobView, AutomationRepairSettings } from '@testsaurus/shared';
 import { api } from './client';
 
 export type {
@@ -22,7 +22,6 @@ export type AutomationRepairJob = AutomationRepairJobView;
 export type AutomationRepairStatus = AutomationRepairJobView['status'];
 
 export const automationRepairsApi = {
-  trace: (runId: number, jobId: number) => api.get<ApiResponse<RepairTraceAttempt[]>>(`/test-runs/${runId}/automation-repairs/${jobId}/trace`),
   settings: (projectId: number) => api.get<ApiResponse<AutomationRepairSettings>>(`/projects/${projectId}/automation-repair-settings`),
   updateSettings: (projectId: number, data: Pick<AutomationRepairSettings, 'baseBranch' | 'sourceMode'>) =>
     api.put<ApiResponse<AutomationRepairSettings>>(`/projects/${projectId}/automation-repair-settings`, data),

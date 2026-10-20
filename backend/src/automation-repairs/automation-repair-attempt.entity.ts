@@ -13,7 +13,7 @@ import type {
 } from './automation-repair-job.entity';
 import { AutomationRepairJob } from './automation-repair-job.entity';
 
-import type { AutomationRepairAttemptRuntimeMetadata, AutomationRepairAttemptResult, RepairExecutionTrace } from '@testsaurus/shared';
+import type { AutomationRepairAttemptRuntimeMetadata, AutomationRepairAttemptResult } from '@testsaurus/shared';
 export type { AutomationRepairClassification, AutomationRepairAttemptRuntimeMetadata, AutomationRepairAttemptResult } from '@testsaurus/shared';
 
 @Entity('automation_repair_attempts')
@@ -50,8 +50,9 @@ export class AutomationRepairAttempt {
   @Column({ type: 'varchar', length: 200, nullable: true })
   sourceCommit: string | null;
 
+  // Historical debugTrace values are private; new diagnostics live in worker logs.
   @Column({ type: 'jsonb', nullable: true })
-  runtimeMetadata: (AutomationRepairAttemptRuntimeMetadata & { debugTrace?: RepairExecutionTrace }) | null;
+  runtimeMetadata: (AutomationRepairAttemptRuntimeMetadata & { debugTrace?: unknown }) | null;
 
   @Column({ type: 'varchar', length: 200, nullable: true })
   sessionId: string | null;

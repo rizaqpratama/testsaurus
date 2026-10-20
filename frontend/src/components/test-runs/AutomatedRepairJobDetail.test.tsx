@@ -24,8 +24,8 @@ function show(overrides: Partial<AutomationRepairJob> = {}, configured = true, e
 describe('draft PR repair outcomes', () => {
   afterEach(cleanup);
 
-  it('restricts execution trace controls to users who can manage the test run', () => {
-    show({},true,true,false);
+  it('keeps operator execution traces out of the repair report', () => {
+    show({},true,true,true);
     expect(screen.queryByText('Execution trace')).toBeNull();
     expect(screen.queryByRole('button',{name:'Load trace'})).toBeNull();
   });
