@@ -1,3 +1,4 @@
+import { sanitizeRepairExecutionTrace, type RepairTraceAttempt } from '@testsaurus/shared';
 import { acceptBuildCheckpoint, buildUsage, hasInvalidRepairUsage } from './automation-repair-build';
 import { rankRepairEvidenceForCase } from './automation-repair-evidence-selection';
 import { RepairBuildBatchDto, RepairBuildCheckpointDto } from './dto/automation-repair-build.dto';
@@ -203,7 +204,41 @@ export class AutomationRepairsService {
           return { ...artifact, path: current ? `/api/artifacts/${current.storedName.split('/').map(encodeURIComponent).join('/')}` : null };
         }) };
     });
-    return { ...this.toPublicJob(job), executionIndex, cases, historicalJobs, caseOffset: offset, hasMoreCases: offset + cases.length < (job.failures?.length ?? 0), events, attempts: attempts.map(({ patchDiff: _patchDiff, ...attempt }) => attempt) };
+    return { ...this.toPublicJob(job), executionIndex, cases, historicalJobs, caseOffset: offset, hasMoreCases: offset + cases.length < (job.failures?.length ?? 0), events, attempts: attempts.map(({ patchDiff: _patchDiff, runtimeMetadata, ...attempt }) => {
+      const { debugTrace: _debugTrace, ...metadata } = runtimeMetadata ?? {};
+      return { ...attempt, runtimeMetadata: runtimeMetadata ? metadata : null };
+    }) };
+  }
+
+  async traceForRun(runId: number, jobId: number): Promise<RepairTraceAttempt[]> {
+    const job = await this.jobs.findOne({ where: { id: jobId, testRunId: runId } });
+    if (!job) throw new NotFoundException('Repair job not found');
+    const attempts = await this.attempts.find({ where: { jobId }, order: { attemptNumber: 'ASC' }, select: ['attemptNumber','runtimeMetadata'] });
+    return attempts.map((attempt) => {
+      let trace: RepairTraceAttempt['trace'] = null;
+      try { if (attempt.runtimeMetadata?.debugTrace) trace = sanitizeRepairExecutionTrace(attempt.runtimeMetadata.debugTrace); }
+      catch { /* Legacy or corrupt diagnostics must not affect the report. */ }
+      return { attemptNumber: attempt.attemptNumber, trace };
+    });
+  }
+
+  async saveTrace(jobId: number, leaseToken: string, value: unknown) {
+    let trace;
+    try { trace = sanitizeRepairExecutionTrace(value, [process.env.AUTOMATION_REPAIR_WORKER_TOKEN, process.env.REPAIR_GITHUB_READ_TOKEN, process.env.CURSOR_API_KEY].filter((s): s is string => Boolean(s))); }
+    catch { throw new BadRequestException('Invalid or oversized execution trace'); }
+    await this.requireLease(jobId,leaseToken);
+    return this.dataSource.transaction(async (manager) => {
+      const job = await manager.getRepository(AutomationRepairJob).createQueryBuilder('job').setLock('pessimistic_write')
+        .where('job.id = :id', { id:jobId }).getOne();
+      if (!job || job.status !== 'running' || job.leaseToken !== leaseToken || !job.leaseExpiresAt || job.leaseExpiresAt.getTime() <= Date.now())
+        throw new ConflictException('Execution trace lost its worker lease');
+      this.workerPolicy.assertJob(job);
+      const repo = manager.getRepository(AutomationRepairAttempt);
+      const attempt = await repo.findOneBy({ jobId, attemptNumber: job.attemptCount });
+      if (!attempt) throw new ConflictException('Repair attempt not found');
+      await repo.update({ id:attempt.id }, { runtimeMetadata: { ...attempt.runtimeMetadata, debugTrace:trace } });
+      return { saved:true };
+    });
   }
 
   async retryForRun(runId: number, jobId: number) {

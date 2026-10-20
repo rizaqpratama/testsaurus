@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { createRepairTraceRecorder } from './automation-repair-trace.mts';
 import { createRepairActivityLog } from './activity-log.mjs';
 import { runBuildInvestigation, caseTriageSchema, parseCaseTriages } from './build-runner.mjs';
 import { REPAIR_REPORT_SCHEMA as REPORT_SCHEMA, parseRepairReport, verifiedSourceReferences } from './repair-report.mjs';
@@ -70,6 +71,7 @@ while (!stopping) {
 
 async function processJob(job) {
   job.usage = {};
+  job.trace = createRepairTraceRecorder({ enabled: DEBUG, secrets: [WORKER_TOKEN, GITHUB_READ_TOKEN, CURSOR_API_KEY] });
   job.activity = createRepairActivityLog({ jobId: job.id, enabled: DEBUG, redact: (value) => redact(value, 500_000) });
   const jobRoot = await mkdtemp(join(WORK_ROOT, `job-${job.id}-`));
   await chmod(jobRoot, 0o711);
@@ -113,7 +115,7 @@ async function processJob(job) {
     const triageSchemaPath = join(jobRoot, 'triage.schema.json');
     await writeFile(triageSchemaPath, JSON.stringify(REPAIR_TRIAGE_SCHEMA), { mode: 0o444 });
     job.usage.triage = null;
-    const triageResult = await runCursor(candidate, buildTriagePrompt(job, evidence), triageSchemaPath, { activity: job.activity.agent('triage'), triage: true, images, onUsage: (usage) => { job.usage.triage = usage; } });
+    const triageResult = await runCursor(candidate, buildTriagePrompt(job, evidence), triageSchemaPath, { job, evidence, activity: job.activity.agent('triage'), triage: true, images, onUsage: (usage) => { job.usage.triage = usage; } });
     if (lease.lost) throw new Error('The worker lease was lost during classification');
     if (triageResult.exitCode !== 0) throw new Error(`Read-only triage failed with Cursor exit status ${triageResult.exitCode}. ${triageResult.errorSummary || 'Check the Cursor API key and account usage allowance.'}`);
     if ((await findChangedPaths(trustedCheckout, candidate)).length) throw new Error('Read-only triage changed repository files; no repair was accepted');
@@ -133,7 +135,7 @@ async function processJob(job) {
     await writeFile(schemaPath, JSON.stringify(REPORT_SCHEMA), { mode: 0o444 });
     const prompt = buildPrompt(job);
     job.usage.repair = null;
-    const agentResult = await runCursor(candidate, prompt, schemaPath, { activity: job.activity.agent('repair'), onUsage: (usage) => { job.usage.repair = usage; } });
+    const agentResult = await runCursor(candidate, prompt, schemaPath, { job, activity: job.activity.agent('repair'), onUsage: (usage) => { job.usage.repair = usage; } });
     if (lease.lost) throw new Error('The worker lease was lost while Cursor was running');
 
     if (agentResult.structured?.classification !== 'automation_defect') {
@@ -242,7 +244,7 @@ async function processBuild(job, jobRoot, trusted, candidate, lease) {
         + JSON.stringify(reviewed.map(({ itemId, triage }) => ({ itemId, cause: triage.cause, action: triage.action, summary: (triage.summary ?? triage.reasoning).slice(0,1000), limitations: triage.limitations.slice(0,5) }))) : '';
       const prompt = buildTriagePrompt({ ...job, failures: input.failures }, input.evidence) + followup
         + '\nReturn findings: exactly one {itemId, triage} per saved failure item. Each triage is independent: mixed causes must not block diagnosis of other cases or authorize edits for non-automation cases. Do not omit, merge, or invent item IDs.';
-      const result = await runCursor(candidate, prompt, schema, { activity: job.activity.agent('triage', batch.index + 1), triage: true, images, timeoutMs: remaining(), onUsage: (value) => { usage = value; }, parseReport: (value) => parseCaseTriages(value, batch.itemIds, parseRepairTriage) });
+      const result = await runCursor(candidate, prompt, schema, { job, group: batch.index + 1, evidence: input.evidence, activity: job.activity.agent('triage', batch.index + 1), triage: true, images, timeoutMs: remaining(), onUsage: (value) => { usage = value; }, parseReport: (value) => parseCaseTriages(value, batch.itemIds, parseRepairTriage) });
       assertBudget();
       if (result.exitCode !== 0 || (await findChangedPaths(trusted, candidate)).length) throw new Error('Read-only build diagnosis did not complete safely');
       for (const finding of result.structured.findings) {
@@ -261,7 +263,7 @@ async function processBuild(job, jobRoot, trusted, candidate, lease) {
       const outcomeSchema = { type: 'array', minItems: 1, maxItems: 20, items: { type: 'object', additionalProperties: false, properties: { itemId: { type: 'integer' }, status: { type: 'string', enum: ['prepared','no_change','blocked'] }, summary: { type: 'string', minLength: 1, maxLength: 240 } }, required: ['itemId','status','summary'] } };
       await writeFile(schema, JSON.stringify({ ...REPORT_SCHEMA, properties: { ...REPORT_SCHEMA.properties, outcomes: outcomeSchema }, required: [...REPORT_SCHEMA.required, 'outcomes'] }), { mode: 0o444 });
       let usage = null;
-      const result = await runCursor(candidate, buildPrompt(scoped) + '\nEarlier accepted changes for this build are already in this workspace. Preserve them, including shared helper fixes. Return outcomes: exactly one {itemId, status, summary} for each supplied eligible case, describing the actual change or blocker for that case. Preserve expectation/assertion intent. Do not change unrelated cases. If safe changes cannot be made, explain the blocker.', schema, { activity: job.activity.agent('repair', batch.index + 1), timeoutMs: remaining(), onUsage: (value) => { usage = value; }, parseReport: (value) => { parseRepairReport(value); if (!Array.isArray(value.outcomes) || value.outcomes.length !== ids.length || new Set(value.outcomes.map((entry) => entry.itemId)).size !== ids.length || value.outcomes.some((entry) => !ids.includes(entry.itemId) || !['prepared','no_change','blocked'].includes(entry.status) || !entry.summary?.trim() || entry.summary.length > 240)) throw new Error('Invalid per-case repair outcomes'); return value; } });
+      const result = await runCursor(candidate, buildPrompt(scoped) + '\nEarlier accepted changes for this build are already in this workspace. Preserve them, including shared helper fixes. Return outcomes: exactly one {itemId, status, summary} for each supplied eligible case, describing the actual change or blocker for that case. Preserve expectation/assertion intent. Do not change unrelated cases. If safe changes cannot be made, explain the blocker.', schema, { job, group: batch.index + 1, activity: job.activity.agent('repair', batch.index + 1), timeoutMs: remaining(), onUsage: (value) => { usage = value; }, parseReport: (value) => { parseRepairReport(value); if (!Array.isArray(value.outcomes) || value.outcomes.length !== ids.length || new Set(value.outcomes.map((entry) => entry.itemId)).size !== ids.length || value.outcomes.some((entry) => !ids.includes(entry.itemId) || !['prepared','no_change','blocked'].includes(entry.status) || !entry.summary?.trim() || entry.summary.length > 240)) throw new Error('Invalid per-case repair outcomes'); return value; } });
       assertBudget();
       const changed = await findChangedPaths(trusted, candidate);
       if (result.exitCode !== 0 || result.structured?.classification !== 'automation_defect' || changed.some((path) => !isAllowedPath(path))) {
@@ -379,20 +381,34 @@ ${failureEvidence}
 Return the required structured JSON diagnosis with a proposed classification, evidence, attempted commands, and limitations. Include changeSummary: one sentence, at most 240 characters, describing only the edits you actually made (or explicitly that no edit was made). If you propose a code change, preserve the existing scenario intent and assertions. Do not include secrets in your report.`;
 }
 
-async function runCursor(cwd, prompt, schemaPath, { triage = false, images = [], onUsage, activity, parseReport, timeoutMs = AGENT_TIMEOUT_MS } = {}) {
+async function runCursor(cwd, prompt, schemaPath, { job, group, evidence, triage = false, images = [], onUsage, activity, parseReport, timeoutMs = AGENT_TIMEOUT_MS } = {}) {
   let measuredUsage = null;
+  const trace = job?.trace?.begin({ phase: triage ? 'triage' : 'repair', group, requestedModel: CURSOR_MODEL,
+    evidence: [...(evidence?.imageAttachments ?? []), ...(evidence?.attachments ?? [])].map(({ id,itemId,name,mimeType }) => ({ id,itemId,name,mimeType: mimeType ?? 'application/octet-stream' })) });
+  const saveTrace = async () => {
+    if (!DEBUG || !job) return;
+    try { await api(`/automation-repairs/worker/jobs/${job.id}/trace`, { leaseToken: job.leaseToken, trace: job.trace.snapshot() }); }
+    catch { job.activity.message('Execution trace could not be saved; repair processing continues.'); }
+  };
   activity?.started();
   try {
     const policyPath = await prepareCursorPolicy(dirname(cwd), triage);
     const result = await executeCursor({ run, runnerArgs: cursorSandboxArgs({ cwd, policyPath, triage }), cwd, prompt, schemaPath, model: CURSOR_MODEL, triage,
-      timeoutMs, images, env: cursorEnvironment(true, CURSOR_API_KEY), onEvent: activity?.event,
+      timeoutMs, images, env: cursorEnvironment(true, CURSOR_API_KEY),
+      onInput: async (input) => { trace?.input(input); await saveTrace(); },
+      onEvent: (event) => { activity?.event?.(event); trace?.event(event); },
+      onModel: (model) => trace?.model(model),
       onUsage: (usage) => { measuredUsage = usage; onUsage?.(usage); },
       parseReport: parseReport ?? (triage ? parseRepairTriage : parseRepairReport),
     });
+    trace?.finish({ exitCode: result.exitCode, structured: result.structured });
+    await saveTrace();
     activity?.completed({ exitCode: result.exitCode, usage: measuredUsage });
     return { ...result, proposedClassification: result.structured?.classification ?? 'unknown',
       report: redact(result.report).slice(0, 30000), errorSummary: redact(result.stderr).slice(-5000) };
   } catch (error) {
+    trace?.finish({ failed: true });
+    await saveTrace();
     activity?.completed({ usage: measuredUsage });
     throw error;
   }
@@ -413,9 +429,9 @@ async function prepareEvidence(candidate, evidence) {
       if (bytes.length > 2000000) throw new Error('Evidence attachment exceeds its size limit');
       await writeFile(path, bytes, { mode: 0o444 });
       images.push(path);
-      imageAttachments.push({ id: attachment.id, itemId: attachment.itemId, name: attachment.name, path });
+      imageAttachments.push({ id: attachment.id, itemId: attachment.itemId, name: attachment.name, mimeType: attachment.mimeType, path });
     } else if (attachment.encoding === 'utf8') {
-      text.push({ id: attachment.id, itemId: attachment.itemId, name: attachment.name, content: redact(attachment.content, 64000) });
+      text.push({ id: attachment.id, itemId: attachment.itemId, name: attachment.name, mimeType: attachment.mimeType, content: redact(attachment.content, 64000) });
     }
   }
   evidence.attachments = text;

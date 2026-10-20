@@ -139,3 +139,18 @@ test('a report containing the configured credential cannot be persisted', () => 
   await assert.rejects(executeCursor({ ...options, env: { CURSOR_API_KEY: 'synthetic-secret' },
     run: async () => ({ exitCode: 0, stdout: terminal({ ...triage, reasoning: 'synthetic-secret' }), stderr: '' }) }), /invalid structured report/);
 }));
+
+test('diagnostics receive the actual assembled input including schema and image references', () => fixture(async (options) => {
+  let preview, actual;
+  const result = await executeCursor({ ...options, images: ['/work/evidence.png'], onInput: (value) => { preview = value; },
+    run: async (_, __, call) => { actual = call.input; return { exitCode: 0, stdout: terminal(triage) }; } });
+  assert.equal(preview, actual);
+  assert.match(preview, /\/work\/evidence.png/);
+  assert.match(preview, /JSON Schema/);
+  assert.deepEqual(result.structured, triage);
+}));
+test('a broken optional prompt observer cannot change the repair result', () => fixture(async (options) => {
+  const result = await executeCursor({ ...options, onInput: () => { throw new Error('trace unavailable'); },
+    run: async () => ({ exitCode: 0, stdout: terminal(triage) }) });
+  assert.deepEqual(result.structured, triage);
+}));

@@ -1,6 +1,6 @@
 import 'reflect-metadata';
 import { describe, expect, it, vi } from 'vitest';
-import { AutomationRepairsController } from './automation-repairs.controller';
+import { AutomationRepairsController, AutomationRepairsWorkerController } from './automation-repairs.controller';
 import { REQUIRED_SCOPE_KEY } from '../common/decorators/require-scope.decorator';
 import { Scope } from '../common/scopes';
 
@@ -17,5 +17,19 @@ describe('QA draft PR request', () => {
   it('requires test-run write scope for QA approval', () => {
     const scope = Reflect.getMetadata(REQUIRED_SCOPE_KEY,AutomationRepairsController.prototype.publish);
     expect(scope).toMatchObject({ scopes:[Scope.WRITE_TEST_RUNS] });
+  });
+});
+
+describe('execution trace access', () => {
+  it('requires test-run write permission and forwards exact run/job identifiers', () => {
+    const repairs={traceForRun:vi.fn()};
+    new AutomationRepairsController(repairs as never,{} as never).trace(134,20);
+    expect(repairs.traceForRun).toHaveBeenCalledWith(134,20);
+    expect(Reflect.getMetadata(REQUIRED_SCOPE_KEY,AutomationRepairsController.prototype.trace)).toMatchObject({scopes:[Scope.WRITE_TEST_RUNS]});
+  });
+  it('passes the worker lease token and trace to the lease-fenced service', () => {
+    const repairs={saveTrace:vi.fn()};const trace={version:1,calls:[],omittedCalls:0};
+    new AutomationRepairsWorkerController(repairs as never,{} as never).trace(20,{leaseToken:'lease',trace});
+    expect(repairs.saveTrace).toHaveBeenCalledWith(20,'lease',trace);
   });
 });

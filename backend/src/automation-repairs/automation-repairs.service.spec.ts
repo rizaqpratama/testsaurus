@@ -1,7 +1,7 @@
 import { type Mock, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AutomationRepairJob } from './automation-repair-job.entity';
 import { AutomationRepairAttempt } from './automation-repair-attempt.entity';
-import { newRepairBuild, type AutomationRepairTriage } from '@testsaurus/shared';
+import { createRepairTraceRecorder, newRepairBuild, type AutomationRepairTriage } from '@testsaurus/shared';
 import { AutomationRepairsService } from './automation-repairs.service';
 
 const repairTriage: AutomationRepairTriage = { baselineState: 'defect_present', cause: 'automation_defect', repeatability: 'unknown', action: 'repair', confidence: 'high', reasoning: 'The selector does not match the recorded DOM', evidence: ['TC-1: selector mismatch'], limitations: [] };
@@ -84,7 +84,7 @@ describe('AutomationRepairsService', () => {
 
     claimQuery = { setLock: vi.fn().mockReturnThis(), setOnLocked: vi.fn().mockReturnThis(), where: vi.fn().mockReturnThis(),
       andWhere: vi.fn().mockReturnThis(), orderBy: vi.fn().mockReturnThis(), getOne: vi.fn().mockResolvedValue(null) } as typeof claimQuery;
-    attempts = { find: vi.fn().mockResolvedValue([]), update: vi.fn(), insert: vi.fn() };
+    attempts = { find: vi.fn().mockResolvedValue([]), findOneBy: vi.fn(), update: vi.fn(), insert: vi.fn() };
     claimJobs = { createQueryBuilder: vi.fn(() => claimQuery), save: vi.fn(async (value) => value) };
     transactionQuery = vi.fn(async (sql: string) => sql.startsWith('SELECT id FROM test_run_executions') ? [{ id: 155 }] : []);
     service = new AutomationRepairsService(
@@ -99,6 +99,53 @@ describe('AutomationRepairsService', () => {
       { assignment: vi.fn(() => assignment), assertJob: vi.fn() } as never,
       attempts as never,
     );
+  });
+
+  describe('restricted execution trace', () => {
+    function trace() {
+      const recorder = createRepairTraceRecorder({ enabled:true });
+      recorder.begin({ phase:'triage',requestedModel:'composer-2.5' })!.input('Review the recorded failure');
+      return recorder.snapshot();
+    }
+    function running() {
+      Object.assign(job,{testRunId:116,projectId:1,status:'running',leaseToken:'lease',leaseExpiresAt:new Date(Date.now()+60000),attemptCount:2,failures:[]});
+      (claimQuery as any).getOne.mockResolvedValue(job);
+      attempts.findOneBy.mockResolvedValue({id:44,runtimeMetadata:{requestedModel:'composer-2.5'}});
+    }
+    it('saves only to the current leased attempt, preserving runtime metadata', async () => {
+      running();
+      expect(await service.saveTrace(700,'lease',trace())).toEqual({saved:true});
+      expect(attempts.findOneBy).toHaveBeenCalledWith({jobId:700,attemptNumber:2});
+      expect(attempts.update).toHaveBeenCalledWith({id:44},{runtimeMetadata:{requestedModel:'composer-2.5',debugTrace:expect.objectContaining({version:1})}});
+    });
+    it('rejects expired or replaced leases and malformed traces', async () => {
+      running(); job.leaseToken='replacement';
+      await expect(service.saveTrace(700,'lease',trace())).rejects.toThrow(/lease/);
+      job.leaseToken='lease'; job.leaseExpiresAt=new Date(0);
+      await expect(service.saveTrace(700,'lease',trace())).rejects.toThrow(/lease/);
+      await expect(service.saveTrace(700,'lease',{version:1,calls:[],omittedCalls:-1})).rejects.toThrow(/Invalid/);
+      expect(attempts.update).not.toHaveBeenCalled();
+    });
+    it('rechecks ownership after acquiring the transaction lock', async () => {
+      running(); (claimQuery as any).getOne.mockResolvedValue({...job,leaseToken:'replaced-after-check'});
+      await expect(service.saveTrace(700,'lease',trace())).rejects.toThrow(/lease/);
+      expect(attempts.update).not.toHaveBeenCalled();
+    });
+    it('scopes trace reads to the exact run and never exposes trace on ordinary reports', async () => {
+      running();
+      attempts.find.mockResolvedValue([{attemptNumber:2,runtimeMetadata:{requestedModel:'composer-2.5',debugTrace:trace()},patchDiff:'internal'}]);
+      const report=await service.getForRun(116,700);
+      expect(report.attempts[0].runtimeMetadata).toEqual({requestedModel:'composer-2.5'});
+      expect(report.attempts[0]).not.toHaveProperty('patchDiff');
+      expect((await service.traceForRun(116,700))[0].trace?.calls[0].promptPreview).toBe('Review the recorded failure');
+      expect(jobs.findOne).toHaveBeenLastCalledWith({where:{id:700,testRunId:116}});
+      jobs.findOne.mockResolvedValue(null);
+      await expect(service.traceForRun(117,700)).rejects.toThrow(/not found/);
+    });
+    it('retains old attempts without traces and ignores corrupt diagnostics', async () => {
+      running(); attempts.find.mockResolvedValue([{attemptNumber:1,runtimeMetadata:null},{attemptNumber:2,runtimeMetadata:{debugTrace:{version:999}}}]);
+      expect(await service.traceForRun(116,700)).toEqual([{attemptNumber:1,trace:null},{attemptNumber:2,trace:null}]);
+    });
   });
 
   describe('QA-requested fix and draft PR', () => {

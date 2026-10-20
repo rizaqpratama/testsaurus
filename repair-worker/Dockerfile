@@ -18,6 +18,7 @@ RUN npm ci --omit=dev --ignore-scripts
 COPY repair-worker/build-runner.mjs repair-worker/worker.mjs repair-worker/process-runner.mjs repair-worker/cursor-runner.mjs repair-worker/cursor-events.mjs repair-worker/cursor-usage.mjs repair-worker/cursor-runtime.mjs repair-worker/activity-log.mjs repair-worker/lease.mjs repair-worker/repair-report.mjs ./
 COPY shared/src/automation-repair-policy.ts ./automation-repair-policy.mts
 COPY shared/src/automation-repair-triage.ts ./automation-repair-triage.mts
+COPY shared/src/automation-repair-trace.ts ./automation-repair-trace.mts
 RUN chmod 0555 /app/worker.mjs
 
 ENV REPAIR_RUNTIME_IMAGE=node:24-bookworm-slim@sha256:d6aa754f16b3197301076f047b5def2f02ea1dbbc2ca920407d46d7ec7f87b20

@@ -158,3 +158,9 @@ export class SubmitAutomationRepairTriageDto {
 export class AutomationRepairEvidenceDto {
   @IsString() @MaxLength(64) leaseToken: string;
 }
+
+/** The service validates the bounded, allowlisted trace shape before saving. */
+export class SaveAutomationRepairTraceDto {
+  @IsString() @MaxLength(64) leaseToken: string;
+  @IsObject() trace: object;
+}

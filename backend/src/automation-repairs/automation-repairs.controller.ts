@@ -4,6 +4,7 @@ import {
   Body,
   Controller,
   Get,
+  Header,
   Param,
   ParseIntPipe,
   Post,
@@ -17,7 +18,7 @@ import { SkipAuth } from '../common/decorators/skip-auth.decorator';
 import { User } from '../users/user.entity';
 import { AutomationRepairsService } from './automation-repairs.service';
 import { CreateAutomationRepairJobDto } from './dto/create-automation-repair-job.dto';
-import { ClaimAutomationRepairJobDto, CompleteAutomationRepairJobDto, HeartbeatAutomationRepairJobDto, SubmitAutomationRepairTriageDto, AutomationRepairEvidenceDto } from './dto/automation-repair-worker.dto';
+import { SaveAutomationRepairTraceDto, ClaimAutomationRepairJobDto, CompleteAutomationRepairJobDto, HeartbeatAutomationRepairJobDto, SubmitAutomationRepairTriageDto, AutomationRepairEvidenceDto } from './dto/automation-repair-worker.dto';
 import { AutomationRepairWorkerTokenGuard } from './automation-repair-worker-token.guard';
 import { AutomationRepairPublisherService } from './automation-repair-publisher.service';
 
@@ -55,6 +56,13 @@ export class AutomationRepairsController {
     return this.repairs.getForRun(runId, jobId, Math.max(0, Math.floor(Number(offset) || 0)));
   }
 
+  @Get(':jobId/trace')
+  @Header('Cache-Control', 'no-store')
+  @RequireScope(Scope.WRITE_TEST_RUNS, 'TestRun')
+  trace(@Param('runId', ParseIntPipe) runId: number, @Param('jobId', ParseIntPipe) jobId: number) {
+    return this.repairs.traceForRun(runId,jobId);
+  }
+
   @Post(':jobId/retry')
   @RequireScope(Scope.WRITE_TEST_RUNS, 'TestRun')
   retry(@Param('runId', ParseIntPipe) runId: number, @Param('jobId', ParseIntPipe) jobId: number) {
@@ -90,6 +98,11 @@ export class AutomationRepairsWorkerController {
   checkpoint(@Param('jobId', ParseIntPipe) id: number, @Body() dto: RepairBuildCheckpointDto) { return this.repairs.checkpointBuild(id, dto); }
   @Post('jobs/:jobId/finish-build')
   finishBuild(@Param('jobId', ParseIntPipe) id: number, @Body() dto: AutomationRepairEvidenceDto) { return this.repairs.finishBuild(id, dto.leaseToken); }
+
+  @Post('jobs/:jobId/trace')
+  trace(@Param('jobId', ParseIntPipe) jobId: number, @Body() dto: SaveAutomationRepairTraceDto) {
+    return this.repairs.saveTrace(jobId,dto.leaseToken,dto.trace);
+  }
 
   @Post('jobs/:jobId/heartbeat')
   heartbeat(
