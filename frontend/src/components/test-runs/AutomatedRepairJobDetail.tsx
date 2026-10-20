@@ -211,10 +211,16 @@ export function AutomatedRepairJobDetail({
             <AlertDescription>{job.publicationError}</AlertDescription>
           </Alert>
         )}
-        {!run.repairAgentEnabled && !pr && (
+        {job.status === 'cancelled' && !pr ? (
           <p className="text-sm text-[var(--muted-foreground)]">
-            Repair is off for this run. Enable it in run settings to resume
-            processing.
+            This investigation was cancelled and cannot resume. Review its saved
+            findings or continue locally. Use a new build for a new investigation.
+          </p>
+        ) : !run.repairAgentEnabled && !pr && (
+          <p className="text-sm text-[var(--muted-foreground)]">
+            Repair is off for this run. Enable it in run settings to resume queued
+            investigations or pending PR publication. Cancelled investigations
+            cannot resume.
           </p>
         )}
         {job.status === "queued" && settings?.workerOnline === false && (

@@ -64,6 +64,21 @@ describe('draft PR repair outcomes', () => {
   it('keeps publication paused when the run opts out', () => {
     show({}, true, false);
     expect(screen.getAllByRole('status').map((element) => element.textContent).join(' ')).toContain('paused');
+    expect(screen.getByText(/resume queued investigations or pending PR publication/)).toBeTruthy();
+  });
+
+  it.each([false, true])('never promises to resume a cancelled investigation (enabled=%s)', (enabled) => {
+    show({ status: 'cancelled', publicationStatus: 'off' }, true, enabled);
+    expect(screen.getByText(/This investigation was cancelled and cannot resume/)).toBeTruthy();
+    expect(screen.getByText(/Use a new build for a new investigation/)).toBeTruthy();
+    expect(screen.queryByText(/Enable it in run settings to resume/)).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Create draft PR' })).toBeNull();
+  });
+
+  it('explains that a queued investigation resumes after re-enabling', () => {
+    show({ status: 'queued', publicationStatus: 'off' }, true, false);
+    expect(screen.getByText(/resume queued investigations or pending PR publication/)).toBeTruthy();
+    expect(screen.queryByText(/This investigation was cancelled/)).toBeNull();
   });
 
   it('offers explicit PR creation after review of a saved fix', () => {
