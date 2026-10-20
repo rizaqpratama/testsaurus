@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { createRepairTraceLog } from './execution-trace.mjs';
 import { createRepairActivityLog } from './activity-log.mjs';
 import { runBuildInvestigation, caseTriageSchema, parseCaseTriages } from './build-runner.mjs';
+import { prepareEvidence } from './evidence.mjs';
 import { REPAIR_REPORT_SCHEMA as REPORT_SCHEMA, parseRepairReport, verifiedSourceReferences } from './repair-report.mjs';
 import { randomUUID } from 'node:crypto';
 import { createWorkerLease } from './lease.mjs';
@@ -111,7 +112,7 @@ async function processJob(job) {
       // Missing attachment contents must be visible to the classifier, never implied present.
       evidence = { history: [], attachments: [], limitations: ['Recorded attachment contents and execution history could not be loaded. Classify only from the supplied case snapshots and logs.'] };
     }
-    const images = await prepareEvidence(candidate, evidence);
+    const images = await prepareEvidence(candidate, evidence, redact);
     const triageSchemaPath = join(jobRoot, 'triage.schema.json');
     await writeFile(triageSchemaPath, JSON.stringify(REPAIR_TRIAGE_SCHEMA), { mode: 0o444 });
     job.usage.triage = null;
@@ -235,7 +236,7 @@ async function processBuild(job, jobRoot, trusted, candidate, lease) {
     load: (batchIndex) => api(`/automation-repairs/worker/jobs/${job.id}/batch`, { leaseToken: job.leaseToken, batchIndex }),
     diagnose: async (batch, input) => {
       await updatePhase(job, 'triaging', `Reviewing build failures, group ${batch.index + 1} of ${job.buildState.batches.length}`, lease);
-      const images = await prepareEvidence(candidate, input.evidence);
+      const images = await prepareEvidence(candidate, input.evidence, redact);
       const schema = join(jobRoot, `cases-${batch.index}.schema.json`);
       await writeFile(schema, JSON.stringify(caseTriageSchema(REPAIR_TRIAGE_SCHEMA)), { mode: 0o444 });
       let usage = null;
@@ -405,31 +406,6 @@ async function runCursor(cwd, prompt, schemaPath, { job, group, evidence, triage
     activity?.completed({ usage: measuredUsage });
     throw error;
   }
-}
-
-async function prepareEvidence(candidate, evidence) {
-  const directory = join(candidate, '.repair-evidence');
-  await mkdir(directory, { mode: 0o755 });
-  const images = [];
-  const text = [];
-  const imageAttachments = [];
-  for (const attachment of (evidence.attachments ?? []).slice(0, 20)) {
-    if (!Number.isInteger(attachment.id) || !Number.isInteger(attachment.itemId)) throw new Error('Invalid attachment identity');
-    const imageExtension = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp' }[attachment.mimeType];
-    if (attachment.encoding === 'base64' && imageExtension && images.length < 6) {
-      const path = join(directory, `attachment-${attachment.id}.${imageExtension}`);
-      const bytes = Buffer.from(attachment.content, 'base64');
-      if (bytes.length > 2000000) throw new Error('Evidence attachment exceeds its size limit');
-      await writeFile(path, bytes, { mode: 0o444 });
-      images.push(path);
-      imageAttachments.push({ id: attachment.id, itemId: attachment.itemId, name: attachment.name, mimeType: attachment.mimeType, path });
-    } else if (attachment.encoding === 'utf8') {
-      text.push({ id: attachment.id, itemId: attachment.itemId, name: attachment.name, mimeType: attachment.mimeType, content: redact(attachment.content, 64000) });
-    }
-  }
-  evidence.attachments = text;
-  evidence.imageAttachments = imageAttachments;
-  return images;
 }
 
 function buildTriagePrompt(job, evidence) {

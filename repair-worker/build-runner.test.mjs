@@ -1,6 +1,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { runBuildInvestigation, parseCaseTriages } from "./build-runner.mjs";
+import { prepareEvidence } from './evidence.mjs';
+import { mkdtemp, readFile, readdir, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 function fixture(count) {
   const batches = [];
   for (let offset = 0; offset < count; offset += 20)
@@ -96,6 +100,33 @@ test('initial review diagnoses every failure but never invokes code preparation 
   assert.deepEqual(f.calls.prepare, []);
   assert.deepEqual(f.calls.restore, []);
   assert.equal(f.calls.finish, 1);
+});
+test('45-case review prepares real filesystem evidence for all three batches without stale attachments', async () => {
+  const candidate = await mkdtemp(join(tmpdir(), 'repair-batch-evidence-'));
+  try {
+    const f = adapters({ ...fixture(45), stage: 'review' });
+    const diagnose = f.options.diagnose;
+    f.options.diagnose = async (batch, input) => {
+      const bytes = Buffer.from(`image for group ${batch.index}`);
+      const evidence = { attachments: [{ id: batch.index + 1, itemId: batch.itemIds[0],
+        name: 'failure.png', mimeType: 'image/png', encoding: 'base64', content: bytes.toString('base64') },
+      { id: batch.index + 100, itemId: batch.itemIds[0], name: 'log.txt', mimeType: 'text/plain',
+        encoding: 'utf8', content: 'private-test-value' }] };
+      const paths = await prepareEvidence(candidate, evidence, (value) => value.replace('private-test-value', '[REDACTED]'));
+      assert.deepEqual(await readFile(paths[0]), bytes);
+      assert.deepEqual(await readdir(join(candidate, '.repair-evidence')), [`attachment-${batch.index + 1}.png`]);
+      assert.equal(evidence.attachments[0].content, '[REDACTED]');
+      assert.deepEqual(evidence.imageAttachments.map(({ itemId }) => itemId), [batch.itemIds[0]]);
+      return diagnose(batch, input);
+    };
+    await runBuildInvestigation(f.options);
+    assert.deepEqual(f.calls.diagnose.map((ids) => ids.length), [20, 20, 5]);
+    assert.equal(f.calls.finish, 1);
+    assert.deepEqual(f.calls.prepare, []);
+    // An empty later batch must also remove the previous screenshots.
+    assert.deepEqual(await prepareEvidence(candidate, { attachments: [] }, String), []);
+    assert.deepEqual(await readdir(join(candidate, '.repair-evidence')), []);
+  } finally { await rm(candidate, { recursive: true, force: true }); }
 });
 test('the requested repair pass prepares only newly authorized automation cases', async () => {
   const f = adapters({ ...fixture(2), stage: 'repair' });
