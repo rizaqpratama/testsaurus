@@ -4,6 +4,22 @@ import { acceptBuildCheckpoint, buildUsage, hasInvalidRepairUsage } from './auto
 import { triage } from './automation-repair-test-fixtures';
 import type { AutomationRepairJob } from './automation-repair-job.entity';
 const job = () => ({ protocolVersion: 2,buildState:{...newRepairBuild([1,2,3]),stage:'repair'},patchDiff:null } as AutomationRepairJob);
+describe('per-execution investigation limit',()=>{
+  it('selects only the first 20 saved failures and explicitly accounts for the remainder',()=>{
+    const state=newRepairBuild(Array.from({length:60},(_,index)=>index+1));
+    expect(state.batches).toHaveLength(1);
+    expect(state.batches[0].itemIds).toEqual(Array.from({length:20},(_,index)=>index+1));
+    expect(state.excludedItemIds).toHaveLength(40);
+    expect(repairBuildProgress(state)).toMatchObject({total:20,totalFailures:60,excluded:40,caseLimit:20,reviewed:0,complete:false});
+    state.batches[0].findings=state.batches[0].itemIds.map(itemId=>({itemId,triage}));
+    expect(repairBuildProgress(state)).toMatchObject({reviewed:20,unprocessed:0,complete:true,excluded:40});
+  });
+  it('never admits an excluded case through a selected-case checkpoint',()=>{
+    const capped={protocolVersion:2,buildState:newRepairBuild(Array.from({length:21},(_,i)=>i+1)),patchDiff:null} as AutomationRepairJob;
+    expect(()=>acceptBuildCheckpoint(capped,{leaseToken:'lease',stage:'triage',revision:0,batchIndex:0,
+      findings:Array.from({length:20},(_,i)=>({itemId:i+2,triage}))})).toThrow(/Every case/);
+  });
+});
 const probe: AutomationRepairTokenUsage = { inputTokens: 18_025, cachedInputTokens: 12_511, outputTokens: 123, cacheWriteTokens: 0,
   model: 'composer-2.5', accounting: { source: 'cursor_terminal', coverage: 'partial' } };
 describe('build checkpoint gates', () => {

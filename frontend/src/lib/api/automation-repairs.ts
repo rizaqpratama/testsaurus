@@ -1,4 +1,4 @@
-import type { ApiResponse, AutomationRepairJobView, AutomationRepairSettings } from '@testsaurus/shared';
+import type { ApiResponse, AutomationRepairJobView, AutomationRepairSettings, InvestigationOverview } from '@testsaurus/shared';
 import { api } from './client';
 
 export type {
@@ -22,6 +22,7 @@ export type AutomationRepairJob = AutomationRepairJobView;
 export type AutomationRepairStatus = AutomationRepairJobView['status'];
 
 export const automationRepairsApi = {
+  overview:(projectId:number,mode:'live'|'snapshot',date:string,page=1)=>api.get<ApiResponse<InvestigationOverview>>(`/projects/${projectId}/automation-repair-overview?${new URLSearchParams({mode,date,page:String(page)})}`),
   settings: (projectId: number) => api.get<ApiResponse<AutomationRepairSettings>>(`/projects/${projectId}/automation-repair-settings`),
   updateSettings: (projectId: number, data: Pick<AutomationRepairSettings, 'baseBranch' | 'sourceMode'>) =>
     api.put<ApiResponse<AutomationRepairSettings>>(`/projects/${projectId}/automation-repair-settings`, data),

@@ -1,28 +1,26 @@
 FROM node:24-bookworm-slim@sha256:d6aa754f16b3197301076f047b5def2f02ea1dbbc2ca920407d46d7ec7f87b20
 
-ARG CURSOR_CLI_VERSION=2026.10.16-e3cb207
-COPY repair-worker/cursor-checksums.txt /tmp/cursor-checksums.txt
-COPY repair-worker/install-cursor.sh /tmp/install-cursor.sh
 RUN apt-get update \
-  && apt-get install -y --no-install-recommends bubblewrap ca-certificates curl git gosu util-linux \
+  && apt-get install -y --no-install-recommends bubblewrap ca-certificates git gosu ripgrep util-linux \
   && rm -rf /var/lib/apt/lists/* \
-  && sh /tmp/install-cursor.sh "$CURSOR_CLI_VERSION" \
-  && rm /tmp/install-cursor.sh \
   && useradd --uid 10001 --create-home --shell /usr/sbin/nologin repair-agent \
-  && mkdir -p /home/repair-agent/.config/cursor /home/repair-agent/.cursor /work \
-  && chown -R repair-agent:repair-agent /home/repair-agent
-
+  && mkdir -p /work /opt/opencode
 WORKDIR /app
 COPY repair-worker/package.json repair-worker/package-lock.json ./
-RUN npm ci --omit=dev --ignore-scripts
-COPY repair-worker/build-runner.mjs repair-worker/worker.mjs repair-worker/evidence.mjs repair-worker/process-runner.mjs repair-worker/cursor-runner.mjs repair-worker/cursor-events.mjs repair-worker/cursor-usage.mjs repair-worker/cursor-runtime.mjs repair-worker/activity-log.mjs repair-worker/execution-trace.mjs repair-worker/lease.mjs repair-worker/repair-report.mjs ./
+RUN npm ci --omit=dev --ignore-scripts \
+  && node -e 'const fs=require("node:fs"); const name=process.arch==="x64"?"opencode-linux-x64-baseline":"opencode-linux-arm64"; fs.symlinkSync(`/app/node_modules/${name}/bin/opencode`,"/opt/opencode/opencode")'
+COPY repair-worker/worker.mjs repair-worker/build-runner.mjs repair-worker/evidence.mjs \
+  repair-worker/process-runner.mjs repair-worker/activity-log.mjs repair-worker/execution-trace.mjs \
+  repair-worker/lease.mjs repair-worker/repair-report.mjs repair-worker/workspace-checkpoint.mjs \
+  repair-worker/opencode-bootstrap.mjs repair-worker/opencode-events.mjs repair-worker/opencode-plugin.mjs \
+  repair-worker/opencode-preflight.mjs repair-worker/opencode-provider.mjs repair-worker/opencode-runner.mjs \
+  repair-worker/opencode-runtime.mjs repair-worker/opencode-smoke.mjs repair-worker/provider-failure.mjs \
+  repair-worker/provider-policy.mjs repair-worker/provider-usage.mjs ./
+COPY repair-worker/pool.mjs repair-worker/provider-coordinator.mjs repair-worker/provider-permit.mjs ./
+COPY repair-worker/opencode-shell.sh ./
+RUN chmod 0555 /app/opencode-shell.sh
 COPY shared/src/automation-repair-policy.ts ./automation-repair-policy.mts
 COPY shared/src/automation-repair-triage.ts ./automation-repair-triage.mts
-RUN chmod 0555 /app/worker.mjs
-
-ENV REPAIR_RUNTIME_IMAGE=node:24-bookworm-slim@sha256:d6aa754f16b3197301076f047b5def2f02ea1dbbc2ca920407d46d7ec7f87b20
-ENV CURSOR_CLI_VERSION=${CURSOR_CLI_VERSION}
-ENV REPAIR_CURSOR_MODEL=composer-2.5
+ENV REPAIR_RUNTIME_IMAGE=testsaurus-opencode-1.19.3-cursor-provider-0.8.3
 ENV HOME=/home/repair-agent
-ENV CURSOR_AGENT_DISABLE_DEBUG_LOG=1
-CMD ["flock", "--no-fork", "--nonblock", "/work/.repair-worker.lock", "node", "/app/worker.mjs"]
+CMD ["flock", "--no-fork", "--nonblock", "/work/.repair-worker.lock", "node", "/app/pool.mjs"]

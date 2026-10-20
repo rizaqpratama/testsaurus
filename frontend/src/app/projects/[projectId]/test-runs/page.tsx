@@ -119,12 +119,15 @@ export default function TestRunsPage() {
           <h1 className="text-lg font-semibold text-[var(--foreground)]">Test Runs</h1>
           <p className="text-sm text-[var(--muted-foreground)] mt-0.5">{total} run{total !== 1 ? 's' : ''}</p>
         </div>
+        <div className="flex items-center gap-2">
+        <Button size="sm" variant="outline" asChild><Link href={`/projects/${pid}/test-runs/investigations`}>Investigations</Link></Button>
         <Link href={`/projects/${pid}/test-runs/new`}>
           <Button size="sm" variant="cta">
             <Plus className="size-3.5" />
             New Test Run
           </Button>
         </Link>
+        </div>
       </div>
 
       <div className="rounded-lg border border-[var(--border)] bg-[var(--card)] p-3">

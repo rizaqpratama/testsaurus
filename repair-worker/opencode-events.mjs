@@ -1,0 +1,77 @@
+import { decodeFailure } from './provider-failure.mjs';
+import { StringDecoder } from 'node:string_decoder';
+import { resolve } from 'node:path';
+
+export function createOpenCodeCollector({ provider, model, onEvent, images = [], cwd = '/' } = {}) {
+  let pending = '', bytes = 0, invalid = null, failure = null, sessionId = null, final = null, text = '';
+  let usage = null, usageInvalid = false;
+  let terminalSeen = false;
+  let finishReason = null;
+  const reject = reason => { invalid ??= reason; };
+  const decoder = new StringDecoder('utf8');
+  const textParts = new Set();
+  function consume(line) {
+    if (!line.trim()) return;
+    let event; try { event = JSON.parse(line); } catch { reject('malformed_event'); return; }
+    if (!event || typeof event !== 'object' || Array.isArray(event)) { reject('malformed_event'); return; }
+    if (event.type === 'repair_provider_usage') {
+      const value = event.usage;
+      if (event.provider !== provider || event.model !== model || !value
+        || !['inputTokens','outputTokens','cachedInputTokens','cacheWriteTokens'].every(k => Number.isSafeInteger(value[k]) && value[k] >= 0)
+        || value.cachedInputTokens + value.cacheWriteTokens > value.inputTokens) { usageInvalid = true; return; }
+      usage ??= { inputTokens: 0, outputTokens: 0, cachedInputTokens: 0, cacheWriteTokens: 0, model,
+        accounting: { source: 'opencode_provider', coverage: 'partial' } };
+      for (const key of ['inputTokens','outputTokens','cachedInputTokens','cacheWriteTokens']) {
+        usage[key] += value[key]; if (!Number.isSafeInteger(usage[key])) usageInvalid = true;
+      }
+      return;
+    }
+    if (event.sessionID) {
+      if(typeof event.sessionID!=='string' || !/^[a-zA-Z0-9_-]{1,200}$/.test(event.sessionID)){reject('invalid_session');return;}
+      if (sessionId && sessionId !== event.sessionID) { reject('mixed_sessions'); return; }
+      sessionId = event.sessionID;
+    }
+    const part = event.part;
+    if (terminalSeen && ['step_start','text','tool_use','step_finish'].includes(event.type)) reject('events_after_completion');
+    if (event.type === 'step_start') { text = ''; final = null; textParts.clear(); }
+    if (event.type === 'text' && typeof part?.text === 'string') {
+      if (textParts.has(part.id)) { reject('duplicate_text'); return; }
+      textParts.add(part.id); text += part.text;
+      if (text.length > 100_000) { reject('report_too_large'); text = text.slice(0,100_001); }
+    }
+    if (event.type === 'step_finish') finishReason = ['stop','length','tool-calls','content-filter','error','other','unknown'].includes(part?.reason) ? part.reason : 'unknown';
+    if (event.type === 'step_finish' && part?.reason === 'stop') {
+      terminalSeen = true;
+      if (final !== null) reject('duplicate_completion');
+      final = text;
+    }
+    if (event.type === 'error') {
+      failure = decodeFailure(event.error?.data?.responseHeaders?.['x-testsaurus-failure']) ?? { kind: 'unknown' };
+      onEvent?.({ kind: 'error', text: `Provider ended: ${failure.kind}` });
+    }
+    if (event.type === 'tool_use' && /^[a-zA-Z0-9_]{1,80}$/.test(part?.tool ?? '')) {
+      const path=part.state?.input?.filePath;
+      const imageRead=part.tool==='read' && part.state?.status==='completed' && typeof path==='string'
+        && images.some(image=>resolve(cwd,image)===resolve(cwd,path));
+      onEvent?.({ kind: 'tool', tool: part.tool, status: part.state?.status === 'completed' ? 'completed' : 'failed',
+        ...(imageRead?{evidenceImageRead:true}:{}) });
+    }
+  }
+  return {
+    push(chunk) {
+      pending += decoder.write(Buffer.isBuffer(chunk) ? chunk : Buffer.from(String(chunk)));
+      let newline;
+      while ((newline = pending.indexOf('\n')) >= 0) {
+        const line = pending.slice(0,newline); pending = pending.slice(newline+1);
+        bytes = Buffer.byteLength(line); if (bytes > 600_000) reject('event_too_large'); else consume(line);
+      }
+      if (pending.length > 600_000) { pending = ''; reject('event_too_large'); }
+    },
+    end() { pending+=decoder.end();if (pending.trim()) { reject('truncated_event'); pending = ''; } },
+    get report() { return invalid || failure || !final?.trim() ? null : final; },
+    get diagnostics() { return { reason: invalid ?? (!terminalSeen ? (finishReason === 'length' ? 'output_limit' : 'missing_completion') : !final?.trim() ? 'empty_report' : null), finishReason, reportCharacters: text.length }; },
+    get failure() { return failure; },
+    get usage() { return usageInvalid ? null : usage; },
+    get sessionId() { return sessionId; },
+  };
+}

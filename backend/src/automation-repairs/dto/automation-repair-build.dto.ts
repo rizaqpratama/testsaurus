@@ -11,6 +11,7 @@ import {
   MaxLength,
   Min,
   ValidateNested,
+  IsUUID,
 } from "class-validator";
 import {
   AutomationRepairTriageDto,
@@ -34,6 +35,7 @@ class CaseOutcomeDto {
   @IsString() @MaxLength(240) summary: string;
 }
 export class RepairBuildCheckpointDto extends RepairBuildBatchDto {
+  @IsOptional() @IsUUID() executionId?: string;
   @IsInt() @Min(0) @Max(Number.MAX_SAFE_INTEGER) revision: number;
   @IsIn(["triage", "repair"]) stage: "triage" | "repair";
   @IsOptional()

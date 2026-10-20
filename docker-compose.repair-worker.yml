@@ -7,8 +7,6 @@ services:
     build:
       context: .
       dockerfile: repair-worker/Dockerfile
-      args:
-        CURSOR_CLI_VERSION: ${CURSOR_CLI_VERSION:-2026.10.16-e3cb207}
     environment:
       TESTSAURUS_REPAIR_API_URL: ${TESTSAURUS_REPAIR_API_URL:?Set the public Testsaurus API base URL ending in /api/v1}
       AUTOMATION_REPAIR_WORKER_TOKEN: ${AUTOMATION_REPAIR_WORKER_TOKEN:?Set the worker token to the same value used by the backend}
@@ -17,15 +15,24 @@ services:
       REPAIR_AGENT_TIMEOUT_MS: ${REPAIR_AGENT_TIMEOUT_MS:-${REPAIR_CODEX_TIMEOUT_MS:-1200000}}
       CURSOR_API_KEY: ${CURSOR_API_KEY:-}
       REPAIR_CURSOR_MODEL: ${REPAIR_CURSOR_MODEL:-composer-2.5}
+      REPAIR_GEMINI_FALLBACK_ENABLED: ${REPAIR_GEMINI_FALLBACK_ENABLED:-true}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      REPAIR_GEMINI_MODEL: ${REPAIR_GEMINI_MODEL:-gemini-2.5-flash-lite}
+      REPAIR_FALLBACK_MIN_REMAINING_MS: ${REPAIR_FALLBACK_MIN_REMAINING_MS:-60000}
       REPAIR_DEBUG: ${REPAIR_DEBUG:-false}
       REPAIR_ALLOWED_REPOSITORIES: ${REPAIR_ALLOWED_REPOSITORIES:-}
+      REPAIR_WORKER_CONCURRENCY: ${REPAIR_WORKER_CONCURRENCY:-2}
+      REPAIR_CURSOR_CONCURRENCY: ${REPAIR_CURSOR_CONCURRENCY:-${REPAIR_WORKER_CONCURRENCY:-2}}
+      REPAIR_GEMINI_CONCURRENCY: ${REPAIR_GEMINI_CONCURRENCY:-1}
+      REPAIR_PROVIDER_COOLDOWN_MS: ${REPAIR_PROVIDER_COOLDOWN_MS:-60000}
     volumes:
       - repair_work:/work
     init: true
     restart: unless-stopped
+    stop_grace_period: 30s
     read_only: true
     tmpfs:
-      - /tmp:size=256m,mode=1777
+      - /tmp:size=512m,mode=1777
     security_opt:
       - no-new-privileges:true
       - seccomp=./repair-worker/seccomp.json
@@ -33,6 +40,7 @@ services:
       - ALL
     # The trusted wrapper prepares files, then drops to the agent user.
     cap_add:
+      - KILL
       - CHOWN
       - DAC_OVERRIDE
       - FOWNER

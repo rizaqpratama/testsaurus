@@ -54,7 +54,7 @@ export interface AutomationRepairFailureSnapshot {
 /** Provenance of a recorded token measurement and how much of the work it covers. */
 export interface AutomationRepairUsageAccounting {
   /** Where the counters were read from; merged totals may lose a single source. */
-  source?: 'cursor_terminal' | 'codex_session';
+  source?: 'cursor_terminal' | 'codex_session' | 'opencode_provider';
   /** Terminal counters are an accounting subset: coverage is partial or unknown, never invoice-complete. */
   coverage?: 'partial' | 'unknown';
 }
@@ -86,6 +86,7 @@ export interface AutomationRepairUsage {
 export interface AutomationRepairSourceReference { path: string; line: number }
 
 export interface AutomationRepairCaseView {
+  investigationStatus?: 'selected' | 'excluded_by_limit';
   itemId: number;
   refId: string;
   title: string;
@@ -102,6 +103,7 @@ export interface AutomationRepairCaseView {
 }
 
 export interface AutomationRepairResult {
+  investigationCoverage?: {selected:number;reviewed:number;excluded:number;totalFailures:number;caseLimit?:number};
   changeSummary?: string;
 
   usage?: AutomationRepairUsage;
@@ -120,6 +122,16 @@ export type AutomationRepairClassification =
   | 'unknown';
 
 export interface AutomationRepairAttemptRuntimeMetadata {
+  harness?: 'opencode';
+  opencodeVersion?: string;
+  cursorProviderVersion?: string;
+  primaryProvider?: 'cursor';
+  fallbackModel?: string | null;
+  primaryAvailable?: boolean;
+  primarySupportsImages?: boolean;
+  policyFingerprint?: string;
+  executions?: AutomationRepairProviderExecution[];
+  providerSelection?: Partial<Record<'triage' | 'repair','google'>>;
   agentProvider?: 'cursor' | 'codex';
   cursorVersion?: string | null;
   requestedModel?: string | null;
@@ -128,6 +140,23 @@ export interface AutomationRepairAttemptRuntimeMetadata {
   nodeVersion?: string | null;
   gitVersion?: string | null;
   runtimeImage?: string | null;
+}
+
+/** A provider invocation, distinct from a leased worker attempt or a model step. */
+export interface AutomationRepairProviderExecution {
+  id: string;
+  phase: 'triage' | 'repair';
+  batch: number;
+  sequence: number;
+  provider: 'cursor' | 'google';
+  requestedModel: string;
+  resolvedModel?: string;
+  status: 'started' | 'completed' | 'failed' | 'interrupted';
+  startedAt: string;
+  finishedAt?: string;
+  sessionId?: string;
+  failureKind?: 'quota' | 'rate_limit' | 'transient' | 'auth' | 'model' | 'protocol' | 'cancelled' | 'unknown';
+  usage: AutomationRepairTokenUsage | null;
 }
 
 export type AutomationRepairAttemptResult = AutomationRepairResult;

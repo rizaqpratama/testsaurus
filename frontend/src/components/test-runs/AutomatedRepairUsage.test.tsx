@@ -6,6 +6,17 @@ import { AutomatedRepairUsage } from './AutomatedRepairUsage';
 afterEach(cleanup);
 
 describe('repair usage availability', () => {
+  it('labels OpenCode provider usage and keeps unverified Gemini pricing unavailable',()=>{
+    const usage={inputTokens:500,cachedInputTokens:0,cacheWriteTokens:0,outputTokens:20,model:'gemini-fixture'};
+    const job={status:'triaged',attempts:[{attemptNumber:1,runtimeMetadata:{harness:'opencode',primaryProvider:'cursor',executions:[
+      {id:'google-call',provider:'google',requestedModel:'gemini-fixture',phase:'triage',batch:0,sequence:2,
+        status:'completed',startedAt:'2026-10-20T00:00:00Z',usage}]}}]} as AutomationRepairJob;
+    render(<AutomatedRepairUsage job={job}/>);
+    expect(screen.getByText(/OpenCode · Google Gemini · completed/)).toBeTruthy();
+    expect(screen.getAllByText(/provider-reported/).length).toBeGreaterThan(0);
+    expect(screen.getByText('Gemini pricing')).toBeTruthy();
+    expect(screen.queryByText('OpenAI pricing')).toBeNull();expect(screen.queryByText('$0.00')).toBeNull();
+  });
   it('shows unavailable usage for a completed Cursor attempt rather than zero cost', () => {
     const job = { status: 'triaged', attempts: [{ attemptNumber: 1, runtimeMetadata: { agentProvider: 'cursor' }, result: { usage: { triage: null } } }] } as AutomationRepairJob;
     render(<AutomatedRepairUsage job={job} />);

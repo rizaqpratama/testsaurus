@@ -1,4 +1,5 @@
 import type { ExecutionLayout, ExecutionPlanSummary } from './job-plan';
+export * from './automation-repair-overview';
 
 export interface Project {
   id: number;

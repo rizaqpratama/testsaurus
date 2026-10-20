@@ -13,6 +13,7 @@ function group(
   item: NonNullable<AutomationRepairJobView["cases"]>[number],
   repairRequested = false,
 ): string {
+  if (item.investigationStatus === 'excluded_by_limit') return 'Not investigated—case limit reached';
   if (item.historicalFinding) return "Historical findings";
   if (item.preparation?.status === "prepared")
     return "Automation changes prepared";
@@ -62,7 +63,7 @@ export function BuildRepairCaseOutcomes({ job }: { job: AutomationRepairJob }) {
                   )}
                 </h4>
                 <p className="text-sm text-[var(--muted-foreground)]">
-                  {item.preparation?.summary ??
+                  {item.investigationStatus === 'excluded_by_limit' ? `Not investigated because this execution reached its ${job.progress?.caseLimit ?? 20}-case limit. No automatic follow-up is queued.` : item.preparation?.summary ??
                     item.finding?.summary ??
                     (item.historicalFinding
                       ? `Saved in historical investigation #${item.historicalInvestigationId ?? job.id}. Individual findings were not recorded; PR coverage may differ.`

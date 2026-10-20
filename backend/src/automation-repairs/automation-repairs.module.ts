@@ -1,4 +1,6 @@
 import { UsersModule } from '../users/users.module';
+import {AutomationRepairOverviewService} from './automation-repair-overview.service';
+import {AutomationRepairOverviewController} from './automation-repair-overview.controller';
 import { AutomationRepairEvidenceService } from './automation-repair-evidence.service';
 import { StorageModule } from '../storage/storage.module';
 import { TestRunArtifact } from '../test-runs/test-run-artifact.entity';
@@ -39,7 +41,7 @@ import { AutomationRepairPublisherService } from './automation-repair-publisher.
     TestSuiteWorkflow,
   ]), GithubModule, StorageModule, UsersModule],
   exports: [AutomationRepairsService],
-  controllers: [AutomationRepairsController, AutomationRepairsWorkerController, AutomationRepairSettingsController],
-  providers: [ AutomationRepairEvidenceService, AutomationRepairWorkerPolicy, AutomationRepairsService, AutomationRepairWorkerTokenGuard, AutomationRepairSettingsService, AutomationRepairGithubClient, AutomationRepairPublisherService, AutomationRepairPublishingCredentials],
+  controllers: [AutomationRepairsController, AutomationRepairsWorkerController, AutomationRepairSettingsController,AutomationRepairOverviewController],
+  providers: [ AutomationRepairOverviewService,AutomationRepairEvidenceService, AutomationRepairWorkerPolicy, AutomationRepairsService, AutomationRepairWorkerTokenGuard, AutomationRepairSettingsService, AutomationRepairGithubClient, AutomationRepairPublisherService, AutomationRepairPublishingCredentials],
 })
 export class AutomationRepairsModule {}

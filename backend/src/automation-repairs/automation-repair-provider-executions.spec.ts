@@ -1,0 +1,86 @@
+import { describe, it, expect, vi } from 'vitest';
+import type { AutomationRepairProviderExecution } from '@testsaurus/shared';
+import { upsertProviderExecution, assertCheckpointExecution } from './automation-repair-provider-executions';
+import { AutomationRepairsService } from './automation-repairs.service';
+import { AutomationRepairJob } from './automation-repair-job.entity';
+import { AutomationRepairAttempt } from './automation-repair-attempt.entity';
+import { AutomationRepairsWorkerController } from './automation-repairs.controller';
+import { GUARDS_METADATA } from '@nestjs/common/constants';
+import { AutomationRepairWorkerTokenGuard } from './automation-repair-worker-token.guard';
+
+const started: AutomationRepairProviderExecution & {status:'started'}={id:'759d4e9a-1a4b-4fde-87e7-53b9d50aa414',phase:'triage',batch:0,sequence:1,
+  provider:'cursor',requestedModel:'composer-2.5',status:'started',startedAt:'2026-10-20T00:00:00Z',usage:null};
+const failed: AutomationRepairProviderExecution & {status:'failed'}={...started,status:'failed',finishedAt:'2026-10-20T00:00:01Z',failureKind:'quota',
+  usage:{inputTokens:50,cachedInputTokens:20,outputTokens:3}};
+
+describe('provider execution lifecycle',()=>{
+  it('links accepted checkpoints to the right completed provider call',()=>{
+    expect(()=>assertCheckpointExecution([{...failed,status:'completed'}],failed.id,'triage',0,false)).not.toThrow();
+    expect(()=>assertCheckpointExecution([failed],failed.id,'triage',0,false)).toThrow('successful');
+    expect(()=>assertCheckpointExecution([failed],failed.id,'repair',0,true)).toThrow('batch');
+    expect(()=>assertCheckpointExecution([{...failed,phase:'repair'}],failed.id,'repair',0,true)).toThrow('successful');
+    expect(()=>assertCheckpointExecution([{...failed,phase:'repair'}],failed.id,'repair',0,false)).not.toThrow();
+  });
+  it('deduplicates start/finish responses without losing failed-provider usage',()=>{
+    const first=upsertProviderExecution([],started,1);
+    expect(upsertProviderExecution(first,started,1)).toBe(first);
+    const complete=upsertProviderExecution(first,failed,1);
+    expect(upsertProviderExecution(complete,failed,1)).toBe(complete);
+    expect(upsertProviderExecution(complete,started,1)).toBe(complete);
+    expect(complete).toEqual([failed]);
+  });
+  it('rejects unstarted completion, changing identity, conflicting completion and duplicate sequence',()=>{
+    expect(()=>upsertProviderExecution([],failed,1)).toThrow('not started');
+    expect(()=>upsertProviderExecution([started],{...failed,provider:'google'},1)).toThrow('identity');
+    expect(()=>upsertProviderExecution([failed],{...failed,usage:null},1)).toThrow('differently');
+    expect(()=>upsertProviderExecution([started],{...started,id:'another-id'},1)).toThrow('sequence');
+  });
+  it('bounds batch sequences and rejects impossible accounting',()=>{
+    expect(()=>upsertProviderExecution([],{...started,batch:1},1)).toThrow('batch');
+    expect(()=>upsertProviderExecution([],{...started,sequence:4},1)).toThrow('sequence');
+    expect(()=>upsertProviderExecution([started],{...failed,usage:{inputTokens:1,cachedInputTokens:2,outputTokens:0}},1)).toThrow('usage');
+  });
+});
+
+function fixture({leased=true}={}) {
+  const job={id:1,testRunId:2,attemptCount:1,status:'running',phase:'triaging',leaseToken:leased?'lease':'other',
+    leaseExpiresAt:new Date(Date.now()+60000),buildState:{batches:[{}],providerSelection:{}},archivedToJobId:null};
+  const attempt={id:9,runtimeMetadata:{harness:'opencode',requestedModel:'composer-2.5',fallbackModel:'gemini-fixture',executions:[]}};
+  const qb={setLock:vi.fn().mockReturnThis(),where:vi.fn().mockReturnThis(),getOne:vi.fn(async()=>job)};
+  const jobs={findOneBy:vi.fn(async()=>job),createQueryBuilder:vi.fn(()=>qb),update:vi.fn(async()=>({affected:1}))};
+  const attempts={findOneBy:vi.fn(async()=>attempt),update:vi.fn()};
+  const events={insert:vi.fn()};
+  const transaction=vi.fn(async cb=>cb({getRepository:(entity:unknown)=>entity===AutomationRepairJob?jobs:entity===AutomationRepairAttempt?attempts:events}));
+  const service=new AutomationRepairsService({transaction} as never,{} as never,{findOne:async()=>({repairAgentEnabled:true})} as never,
+    {} as never,{} as never,jobs as never,events as never,{} as never,{assertJob:vi.fn()} as never,attempts as never);
+  return {service,job,attempt,attempts,events,transaction};
+}
+describe('lease-fenced execution persistence',()=>{
+  it('persists failed primary and selects Gemini idempotently before admitting its execution',async()=>{
+    const f=fixture();
+    await f.service.recordProviderExecution(1,{leaseToken:'lease',execution:started});
+    await f.service.recordProviderExecution(1,{leaseToken:'lease',execution:failed});
+    await f.service.recordProviderExecution(1,{leaseToken:'lease',selectFallbackFor:'triage'});
+    await f.service.recordProviderExecution(1,{leaseToken:'lease',selectFallbackFor:'triage'});
+    expect(f.job.buildState.providerSelection).toEqual({triage:'google'});
+    expect(f.events.insert).toHaveBeenCalledTimes(1);
+    await f.service.recordProviderExecution(1,{leaseToken:'lease',execution:{...started,id:'759d4e9a-1a4b-4fde-87e7-53b9d50aa415',sequence:2,provider:'google',requestedModel:'gemini-fixture'}});
+  });
+  it('rejects unsupported fallback, different models and premature code preparation',async()=>{
+    const f=fixture();
+    await expect(f.service.recordProviderExecution(1,{leaseToken:'lease',selectFallbackFor:'triage'})).rejects.toThrow('authorizes');
+    await expect(f.service.recordProviderExecution(1,{leaseToken:'lease',execution:{...started,provider:'google',requestedModel:'gemini-fixture'}})).rejects.toThrow('not selected');
+    await expect(f.service.recordProviderExecution(1,{leaseToken:'lease',execution:{...started,requestedModel:'other'}})).rejects.toThrow('configuration');
+    await expect(f.service.recordProviderExecution(1,{leaseToken:'lease',execution:{...started,phase:'repair'}})).rejects.toThrow('not authorized');
+  });
+  it('rejects lost leases before accessing execution state',async()=>{
+    const f=fixture({leased:false});
+    await expect(f.service.recordProviderExecution(1,{leaseToken:'lease',execution:started})).rejects.toThrow('lease');
+    expect(f.transaction).not.toHaveBeenCalled();
+  });
+  it('advertises capability without weakening the controller worker guard',()=>{
+    const c=new AutomationRepairsWorkerController({} as never,{} as never);
+    expect(c.capabilities()).toMatchObject({providerExecutionVersion:1,providerFallback:true,harnesses:['opencode']});
+    expect(Reflect.getMetadata(GUARDS_METADATA,AutomationRepairsWorkerController)).toContain(AutomationRepairWorkerTokenGuard);
+  });
+});

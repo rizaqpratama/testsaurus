@@ -1,9 +1,9 @@
 import { REPAIR_BASELINE_STATES, REPAIR_TRIAGE_CAUSES, REPAIR_TRIAGE_REPEATABILITY, REPAIR_TRIAGE_ACTIONS, REPAIR_TRIAGE_CONFIDENCE, type AutomationRepairTriage, type AutomationRepairTokenUsage, type AutomationRepairUsageAccounting } from '@testsaurus/shared';
 import { Type } from 'class-transformer';
-import { ArrayMaxSize, IsArray, IsBoolean, IsIn, IsInt, Min, Max, IsNotEmpty, IsObject, IsOptional, IsString, Matches, MaxLength, ValidateNested } from 'class-validator';
+import { ArrayMaxSize, IsArray, IsBoolean, IsIn, IsInt, Min, Max, IsNotEmpty, IsObject, IsOptional, IsString, IsUUID, IsISO8601, Matches, MaxLength, ValidateNested } from 'class-validator';
 import type { AutomationRepairPhase, AutomationRepairJobStatus } from '../automation-repair-job.entity';
 
-const USAGE_ACCOUNTING_SOURCES = ['cursor_terminal', 'codex_session'] as const;
+const USAGE_ACCOUNTING_SOURCES = ['cursor_terminal', 'codex_session', 'opencode_provider'] as const;
 const USAGE_ACCOUNTING_COVERAGES = ['partial', 'unknown'] as const;
 
 export class AutomationRepairUsageAccountingDto {
@@ -29,6 +29,14 @@ export class AutomationRepairUsageDto {
 }
 
 export class AutomationRepairRuntimeMetadataDto {
+  @IsOptional() @IsIn(['opencode']) harness?: 'opencode';
+  @IsOptional() @IsString() @MaxLength(100) opencodeVersion?: string;
+  @IsOptional() @IsString() @MaxLength(100) cursorProviderVersion?: string;
+  @IsOptional() @IsIn(['cursor']) primaryProvider?: 'cursor';
+  @IsOptional() @IsString() @MaxLength(100) fallbackModel?: string;
+  @IsOptional() @IsBoolean() primaryAvailable?: boolean;
+  @IsOptional() @IsBoolean() primarySupportsImages?: boolean;
+  @IsOptional() @IsString() @MaxLength(64) policyFingerprint?: string;
   @IsOptional() @IsIn(['cursor', 'codex']) agentProvider?: 'cursor' | 'codex';
   @IsOptional() @IsString() @MaxLength(100) cursorVersion?: string;
   @IsOptional() @IsString() @MaxLength(100) requestedModel?: string;
@@ -53,6 +61,27 @@ export class AutomationRepairRuntimeMetadataDto {
   @IsString()
   @MaxLength(255)
   runtimeImage?: string;
+}
+
+export class AutomationRepairProviderExecutionDto {
+  @IsUUID() id: string;
+  @IsIn(['triage','repair']) phase: 'triage' | 'repair';
+  @IsInt() @Min(0) batch: number;
+  @IsInt() @Min(1) @Max(3) sequence: number;
+  @IsIn(['cursor','google']) provider: 'cursor' | 'google';
+  @IsString() @Matches(/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,99}$/) requestedModel: string;
+  @IsOptional() @IsString() @MaxLength(100) resolvedModel?: string;
+  @IsIn(['started','completed','failed']) status: 'started' | 'completed' | 'failed';
+  @IsISO8601() startedAt: string;
+  @IsOptional() @IsISO8601() finishedAt?: string;
+  @IsOptional() @IsString() @MaxLength(200) sessionId?: string;
+  @IsOptional() @IsIn(['quota','rate_limit','transient','auth','model','protocol','cancelled','unknown']) failureKind?: 'quota' | 'rate_limit' | 'transient' | 'auth' | 'model' | 'protocol' | 'cancelled' | 'unknown';
+  @IsOptional() @IsObject() @ValidateNested() @Type(()=>AutomationRepairTokenUsageDto) usage?: AutomationRepairTokenUsageDto | null;
+}
+export class RecordAutomationRepairExecutionDto {
+  @IsString() @MaxLength(64) leaseToken: string;
+  @IsOptional() @IsObject() @ValidateNested() @Type(()=>AutomationRepairProviderExecutionDto) execution?: AutomationRepairProviderExecutionDto;
+  @IsOptional() @IsIn(['triage','repair']) selectFallbackFor?: 'triage' | 'repair';
 }
 
 export class ClaimAutomationRepairJobDto {

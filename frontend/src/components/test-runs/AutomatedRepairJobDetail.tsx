@@ -229,6 +229,9 @@ export function AutomatedRepairJobDetail({
           </p>
         )}
         {job.progress && <p className="text-sm text-[var(--muted-foreground)]">{job.progress.reviewed} of {job.progress.total} reviewed · {job.progress.prepared} prepared · {job.progress.needsAction} need action{!job.progress.complete && ["failed","cancelled"].includes(job.status) ? " · Incomplete investigation" : ""}</p>}
+        {Boolean(job.progress?.excluded) && <p role="status" className="text-sm text-[var(--muted-foreground)]">
+          {job.progress!.reviewed} of {job.progress!.totalFailures} failures investigated. {job.progress!.excluded} not investigated—{job.progress!.caseLimit}-case limit reached. Additional cases will not be processed automatically.
+        </p>}
         <BuildRepairCaseOutcomes job={job} />
         <RepairDisclosure title="Evidence and analysis" detailsRef={evidence}>
           <div className="flex flex-col gap-5">
@@ -443,15 +446,23 @@ export function AutomatedRepairJobDetail({
                         <dt>Session</dt>
                         <dd>{attempt.sessionId ?? "Not recorded"}</dd>
                       </div>
-                      {Object.entries(attempt.runtimeMetadata ?? {}).map(
+                      {Object.entries(attempt.runtimeMetadata ?? {}).filter(([key])=>key!=='executions').map(
                         ([key, value]) => (
                           <div key={key}>
                             <dt>{key}</dt>
-                            <dd>{value}</dd>
+                            <dd>{value == null ? 'Not recorded' : typeof value==='object' ? JSON.stringify(value) : String(value)}</dd>
                           </div>
                         ),
                       )}
                     </dl>
+                    {attempt.runtimeMetadata?.executions?.length ? <ul aria-label="Provider executions" className="mt-3 space-y-2 text-xs">
+                      {attempt.runtimeMetadata.executions.map(execution=><li key={execution.id}>
+                        OpenCode · {execution.provider === 'google' ? 'Google Gemini' : 'Cursor'} · Requested model: {execution.requestedModel}
+                        {' · '}{execution.phase} group {execution.batch+1} · {execution.status}
+                        {execution.failureKind ? ` · ${execution.failureKind}` : ''}
+                        {execution.usage ? '' : ' · Usage unavailable'}
+                      </li>)}
+                    </ul> : null}
                   </RepairDisclosure>
                   {attempt.diagnosis && (
                     <p className="mt-2 whitespace-pre-wrap break-words">

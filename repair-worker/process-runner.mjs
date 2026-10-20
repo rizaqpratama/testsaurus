@@ -36,7 +36,7 @@ export function createProcessRunner({ terminationGraceMs = 5000 } = {}) {
       child.on('error', (error) => { cleanup(); reject(error); });
       child.on('close', (code, signal) => {
         cleanup();
-        if (timedOut) return reject(new Error(`${command} timed out after ${timeoutMs} ms`));
+        if (timedOut) return reject(Object.assign(new Error(`${command} timed out after ${timeoutMs} ms`),{code:'PROCESS_TIMEOUT'}));
         if (signal && signal !== 'SIGTERM') return reject(new Error(`${command} was stopped by ${signal}`));
         resolve({ exitCode: code ?? 1, stdout: Buffer.concat(out).toString('utf8'), stderr: Buffer.concat(err).toString('utf8'), truncated: overflow });
       });

@@ -1,4 +1,5 @@
 import { acceptBuildCheckpoint, buildUsage, hasInvalidRepairUsage } from './automation-repair-build';
+import { upsertProviderExecution, assertCheckpointExecution } from './automation-repair-provider-executions';
 import { rankRepairEvidenceForCase } from './automation-repair-evidence-selection';
 import { RepairBuildBatchDto, RepairBuildCheckpointDto } from './dto/automation-repair-build.dto';
 import {
@@ -21,7 +22,7 @@ import {
 } from './automation-repair-job.entity';
 import { AutomationRepairJobEvent } from './automation-repair-job-event.entity';
 import { CreateAutomationRepairJobDto } from './dto/create-automation-repair-job.dto';
-import { ClaimAutomationRepairJobDto, CompleteAutomationRepairJobDto, HeartbeatAutomationRepairJobDto, SubmitAutomationRepairTriageDto } from './dto/automation-repair-worker.dto';
+import { ClaimAutomationRepairJobDto, CompleteAutomationRepairJobDto, HeartbeatAutomationRepairJobDto, SubmitAutomationRepairTriageDto, RecordAutomationRepairExecutionDto } from './dto/automation-repair-worker.dto';
 import { applyRepairTriageGate, permitsAutomationRepair, redactRepairText, type AutomationRepairTriage, type AutomationRepairCaseReservation, newRepairBuild, repairBuildProgress, buildDiagnosisComplete, buildWorkComplete, buildAllowsPublication, repairEligibleIds, normalizeCaseFindings, type RepairBuildState } from '@testsaurus/shared';
 import { GithubService } from '../github/github.service';
 import { AutomationRepairAttempt } from './automation-repair-attempt.entity';
@@ -205,14 +206,39 @@ export class AutomationRepairsService {
     });
     return { ...this.toPublicJob(job), executionIndex, cases, historicalJobs, caseOffset: offset, hasMoreCases: offset + cases.length < (job.failures?.length ?? 0), events, attempts: attempts.map(({ patchDiff: _patchDiff, runtimeMetadata, ...attempt }) => {
       const { debugTrace: _debugTrace, ...metadata } = runtimeMetadata ?? {};
-      return { ...attempt, runtimeMetadata: runtimeMetadata ? metadata : null };
+      return { ...attempt, runtimeMetadata: runtimeMetadata ? { ...metadata,
+        ...(metadata.executions ? { executions: metadata.executions.map(record=>record.status==='started' && attempt.status!=='running'
+          ? {...record,status:'interrupted' as const} : record) } : {}) } : null };
     }) };
   }
 
   async retryForRun(runId: number, jobId: number) {
-    const job = await this.jobs.findOneBy({ id: jobId, testRunId: runId });
-    if (!job) throw new NotFoundException('Repair job not found');
-    throw new ConflictException('Each failed case can be investigated once per build. Use the saved report or local-agent prompt, or investigate a new build.');
+    return this.dataSource.transaction(async manager => {
+      const repo=manager.getRepository(AutomationRepairJob);
+      const job=await repo.createQueryBuilder('job').setLock('pessimistic_write')
+        .where('job.id = :id AND job."testRunId" = :runId',{id:jobId,runId}).getOne();
+      if(!job || job.archivedToJobId)throw new NotFoundException('Repair job not found');
+      const state=job.buildState;
+      // A report that was never accepted can be retried explicitly. Completed
+      // findings, editing/publication work, and every historical attempt survive.
+      if(job.status!=='failed' || job.protocolVersion!==2 || state?.stage!=='review'
+        || !state.batches.length || state.batches.some(batch=>batch.findings.length || batch.outcomes.length || batch.repaired)
+        || state.reviewedBatches?.some(batch=>batch.findings.length) || state.patchChecksum || job.patchDiff
+        || job.triage || job.publicationRequestedAt || job.pullRequestUrl || job.publicationStatus!=='off'
+        || !job.errorMessage?.startsWith('OpenCode returned an invalid structured report')) {
+        throw new ConflictException('Each failed case can be investigated once per build. Only a failed report with no accepted findings or changes can be retried.');
+      }
+      const run=await this.runs.findOne({where:{id:runId}});
+      if(!run?.repairAgentEnabled)throw new BadRequestException('Repair agent is off for this test run');
+      this.workerPolicy.assertJob(job);
+      job.buildState={...state,startedAt:undefined,providerSelection:undefined};
+      Object.assign(job,{status:'queued',phase:'queued',finishedAt:null,errorMessage:null,diagnosis:null,result:null,
+        leaseToken:null,leaseExpiresAt:null,heartbeatAt:null,workerId:null,recoveryCount:0,
+        statusMessage:'QA requested another attempt after report validation failed; no findings had been accepted'});
+      await repo.save(job);
+      await manager.getRepository(AutomationRepairJobEvent).insert({jobId,phase:'queued',message:job.statusMessage});
+      return {id:job.id,status:job.status};
+    });
   }
 
   /** Returns true when the QA request queues preparation, false for an existing patch. */
@@ -275,12 +301,14 @@ export class AutomationRepairsService {
         .andWhere(effectiveRepositories ? `LOWER(job."repositoryOwner" || '/' || job."repositoryName") IN (:...repositories)` : '1=1', { repositories: effectiveRepositories?.map((repo) => repo.toLowerCase()) })
         .andWhere('EXISTS (SELECT 1 FROM test_runs r WHERE r.id = job."testRunId" AND r."repairAgentEnabled" = true)')
         .orderBy('job.createdAt', 'ASC')
+        .addOrderBy('job.id','ASC')
+        .limit(1)
         .getOne();
       if (!job) return null;
 
       if (job.status === 'running' && (job.recoveryCount ?? 0) >= MAX_AUTOMATIC_RECOVERIES) {
         const diagnosis = 'Worker lease expired after two automatic recoveries. Automatic recovery stopped; review the worker and use the saved report or local-agent prompt.';
-        await manager.getRepository(AutomationRepairAttempt).update({ jobId: job.id, attemptNumber: job.attemptCount }, { status: 'failed', phase: 'finished', finishedAt: now, diagnosis });
+        await this.finalizeExpiredAttempt(manager, job.id, job.attemptCount, now, diagnosis);
         Object.assign(job, { status: 'failed', phase: 'finished', statusMessage: diagnosis, diagnosis, errorMessage: diagnosis,
           leaseToken: null, leaseExpiresAt: null, finishedAt: now, publicationStatus: 'off' });
         await repository.save(job);
@@ -289,11 +317,13 @@ export class AutomationRepairsService {
       }
       if (job.status === 'running') job.recoveryCount = (job.recoveryCount ?? 0) + 1;
       if (job.status === 'running' && job.attemptCount > 0) {
-        await manager.getRepository(AutomationRepairAttempt).update({ jobId: job.id, attemptNumber: job.attemptCount }, {
-          status: 'failed', phase: 'finished', finishedAt: now, diagnosis: 'Worker lease expired before this attempt completed',
-        });
+        await this.finalizeExpiredAttempt(manager, job.id, job.attemptCount, now, 'Worker lease expired before this attempt completed');
       }
       if (job.protocolVersion !== 2) { job.triage = null; job.result = null; }
+      if (job.protocolVersion === 2 && job.attemptCount === 0 && job.buildState?.stage === 'review'
+        && job.buildState.caseLimit === undefined && !job.buildState.batches.some(batch=>batch.findings.length || batch.outcomes.length)) {
+        job.buildState = newRepairBuild(job.failures.map(failure=>failure.itemId));
+      }
       if (job.protocolVersion === 2 && job.buildState && !job.buildState.startedAt) job.buildState.startedAt = now.toISOString();
       job.status = 'running';
       job.phase = 'preparing';
@@ -335,11 +365,69 @@ export class AutomationRepairsService {
     });
   }
 
+  private async finalizeExpiredAttempt(manager: EntityManager, jobId: number, attemptNumber: number, now: Date, diagnosis: string) {
+    const repository = manager.getRepository(AutomationRepairAttempt);
+    const attempt = await repository.findOne({ where: { jobId, attemptNumber } });
+    const executions = attempt?.runtimeMetadata?.executions;
+    const runtimeMetadata = executions?.some(execution => execution.status === 'started')
+      ? {
+          ...attempt.runtimeMetadata,
+          executions: executions.map(execution => execution.status === 'started'
+            ? { ...execution, status: 'interrupted' as const, finishedAt: now.toISOString(), usage: null }
+            : execution),
+        }
+      : undefined;
+    await repository.update({ jobId, attemptNumber }, {
+      status: 'failed', phase: 'finished', finishedAt: now, diagnosis,
+      ...(runtimeMetadata ? { runtimeMetadata } : {}),
+    });
+  }
+
   async batchForWorker(jobId: number, dto: RepairBuildBatchDto) {
     const job = await this.requireLease(jobId, dto.leaseToken);
     const batch = job.buildState?.batches[dto.batchIndex];
     if (job.protocolVersion !== 2 || !batch) throw new BadRequestException('Unknown build batch');
     return { ...job, failures: job.failures.filter((entry) => batch.itemIds.includes(entry.itemId)) };
+  }
+
+  async recordProviderExecution(jobId: number, dto: RecordAutomationRepairExecutionDto) {
+    await this.requireLease(jobId,dto.leaseToken);
+    if (Boolean(dto.execution) === Boolean(dto.selectFallbackFor)) throw new BadRequestException('Submit an execution or a fallback selection');
+    return this.dataSource.transaction(async manager=>{
+      const jobs=manager.getRepository(AutomationRepairJob);
+      const job=await jobs.createQueryBuilder('job').setLock('pessimistic_write').where('job.id = :id',{id:jobId}).getOne();
+      if (!job || job.status!=='running' || job.leaseToken!==dto.leaseToken || !job.leaseExpiresAt || job.leaseExpiresAt<=new Date() || job.archivedToJobId)
+        throw new ConflictException('Provider execution lost its worker lease');
+      const attempts=manager.getRepository(AutomationRepairAttempt);
+      const attempt=await attempts.findOneBy({jobId,attemptNumber:job.attemptCount});
+      if (!attempt || attempt.runtimeMetadata?.harness!=='opencode') throw new ConflictException('Attempt does not support provider execution records');
+      const metadata=attempt.runtimeMetadata;
+      const records=metadata.executions ?? [];
+      if (dto.execution) {
+        const value={...dto.execution,usage:dto.execution.usage ?? null};
+        const expected=value.provider==='cursor' ? metadata.requestedModel : metadata.fallbackModel;
+        if (!expected || value.requestedModel!==expected) throw new BadRequestException('Provider execution differs from the attempt configuration');
+        if (value.provider==='google' && metadata.providerSelection?.[value.phase]!=='google' && job.buildState?.providerSelection?.[value.phase]!=='google') throw new ConflictException('Fallback provider was not selected');
+        if (value.phase==='repair' && !['investigating','proposing_patch'].includes(job.phase)) throw new ConflictException('Code repair is not authorized in this phase');
+        metadata.executions=upsertProviderExecution(records,value,job.buildState?.batches.length ?? 1);
+        await attempts.update({id:attempt.id},{runtimeMetadata:metadata});
+      } else {
+        const phase=dto.selectFallbackFor!;
+        if(metadata.providerSelection?.[phase]==='google' || job.buildState?.providerSelection?.[phase]==='google') return {ok:true};
+        const prior=[...records].reverse().find(record=>record.phase===phase);
+        if (!metadata.fallbackModel || prior?.provider!=='cursor' || prior.status!=='failed' || !['quota','rate_limit','transient'].includes(prior.failureKind ?? ''))
+          throw new ConflictException('No provider failure authorizes fallback');
+        if (job.buildState) {
+          job.buildState.providerSelection={...job.buildState.providerSelection,[phase]:'google'};
+          await jobs.update({id:job.id},{buildState:job.buildState});
+        }
+        metadata.providerSelection={...metadata.providerSelection,[phase]:'google'};
+        await attempts.update({id:attempt.id},{runtimeMetadata:metadata});
+        const message=`Cursor unavailable (${prior.failureKind}); continued with Gemini for ${phase}`;
+        await manager.getRepository(AutomationRepairJobEvent).insert({jobId,phase:job.phase,message});
+      }
+      return {ok:true};
+    });
   }
 
   async checkpointBuild(jobId: number, dto: RepairBuildCheckpointDto) {
@@ -349,7 +437,13 @@ export class AutomationRepairsService {
       const repo = manager.getRepository(AutomationRepairJob);
       const job = await repo.createQueryBuilder('job').setLock('pessimistic_write').where('job.id = :id', { id: jobId }).getOne();
       if (!job || job.status !== 'running' || job.leaseToken !== dto.leaseToken || !job.leaseExpiresAt || job.leaseExpiresAt <= new Date() || job.archivedToJobId) throw new ConflictException('Build checkpoint lost its worker lease');
+      if (dto.executionId) {
+        const attempt=await manager.getRepository(AutomationRepairAttempt).findOneBy({jobId,attemptNumber:current.attemptCount});
+        assertCheckpointExecution(attempt?.runtimeMetadata?.executions ?? [],dto.executionId,dto.stage,dto.batchIndex,
+          Boolean(dto.outcomes?.some(outcome=>outcome.status==='prepared')));
+      }
       const accepted = acceptBuildCheckpoint(job, dto);
+      if(dto.executionId) accepted.state.batches[dto.batchIndex][dto.stage==='triage'?'triageExecutionId':'repairExecutionId']=dto.executionId;
       const result = { ...job.result, report: 'Build investigation in progress', changedPaths: extractChangedPaths(accepted.patchDiff ?? ''), validation: 'not_run' as const, usage: buildUsage(accepted.state) };
       const updated = await repo.update({ id: job.id, status: 'running', leaseToken: dto.leaseToken, leaseExpiresAt: MoreThan(new Date()) }, { buildState: accepted.state, patchDiff: accepted.patchDiff, result });
       if (!updated.affected) throw new ConflictException('Build checkpoint lost its worker lease before persistence');
@@ -367,12 +461,14 @@ export class AutomationRepairsService {
     if (publishedCandidate && !job.sourceCommit) throw new BadRequestException('Pin the build source revision before publication');
     const requested = job.buildState.stage === 'repair' && Boolean(job.publicationRequestedAt);
     const blocked = requested && !publishedCandidate;
+    const coverage = progress.excluded ? `${progress.excluded} failures were not investigated because the ${progress.caseLimit}-case limit was reached. ` : '';
     const diagnosis = review
-      ? `${progress.reviewed} of ${progress.total} failures reviewed. Ready for QA review; request a draft PR to prepare code changes. Validation has not been run.`
-      : `${progress.reviewed} of ${progress.total} failures reviewed; ${progress.prepared} automation changes prepared; ${progress.needsAction} need other action. ${blocked ? 'No safe automation fix was prepared; no PR was created. ' : ''}Validation has not been run.`;
+      ? `${progress.reviewed} of ${progress.totalFailures ?? progress.total} failures reviewed. ${coverage}Ready for QA review; request a draft PR to prepare code changes. Validation has not been run.`
+      : `${progress.reviewed} of ${progress.totalFailures ?? progress.total} failures reviewed; ${progress.prepared} automation changes prepared; ${progress.needsAction} need other action. ${coverage}${blocked ? 'No safe automation fix was prepared; no PR was created. ' : ''}Validation has not been run.`;
     const status = publishedCandidate ? 'patch_ready' as const : blocked ? 'needs_human' as const : 'triaged' as const;
     const now = new Date();
-    const result = { report: diagnosis, validation: 'not_run' as const, changedPaths: extractChangedPaths(job.patchDiff ?? ''), usage: buildUsage(job.buildState), changeSummary: progress.prepared ? `${progress.prepared} automation cases addressed in one cumulative patch.` : undefined };
+    const result = { report: diagnosis, validation: 'not_run' as const, changedPaths: extractChangedPaths(job.patchDiff ?? ''), usage: buildUsage(job.buildState), changeSummary: progress.prepared ? `${progress.prepared} automation cases addressed in one cumulative patch.` : undefined,
+      investigationCoverage:{selected:progress.total,reviewed:progress.reviewed,excluded:progress.excluded??0,totalFailures:progress.totalFailures??progress.total,caseLimit:progress.caseLimit} };
     await this.dataSource.transaction(async (manager) => {
       const updated = await manager.getRepository(AutomationRepairJob).update({ id: jobId, status: 'running', leaseToken, leaseExpiresAt: MoreThan(now) }, { status, phase: 'finished', diagnosis, statusMessage: diagnosis, result, finishedAt: now,
         publicationStatus: requested && publishedCandidate ? 'pending' : blocked ? 'failed' : 'off',
@@ -538,14 +634,16 @@ export class AutomationRepairsService {
 
   private publicCases(job: AutomationRepairJob) {
     return (job.failures ?? []).map((failure) => {
+      const excluded = job.buildState?.excludedItemIds?.includes(failure.itemId) === true;
       const artifacts = (Array.isArray(failure.attachments) ? failure.attachments : [])
         .filter((artifact): artifact is { id: number; name: string; mimeType: string; size?: number; stepIndex?: number | null; stepKey?: string | null } => Boolean(artifact && Number.isInteger(artifact.id) && typeof artifact.name === 'string' && typeof artifact.mimeType === 'string'))
         .map((artifact) => ({ ...artifact, originalName: artifact.name, testRunItemId: failure.itemId, size: artifact.size ?? 0 }));
       return {
+      ...(job.buildState?.caseLimit !== undefined ? {investigationStatus:excluded ? 'excluded_by_limit' as const : 'selected' as const} : {}),
       itemId: failure.itemId, refId: redactRepairText(failure.refId, 100), title: redactRepairText(failure.title, 200),
       outlineIndex: failure.outlineIndex, background: failure.background ? redactRepairText(failure.background, 2000) : null,
       steps: redactUnknown(failure.steps), errorLog: failure.errorLog ? redactRepairText(failure.errorLog.replace(/&#(?:10|x0*a);/gi, '\n'), 2000) : null,
-      finding: [...(job.buildState?.batches ?? []), ...(job.buildState?.reviewedBatches ?? [])].flatMap((batch) => batch.findings).find((entry) => entry.itemId === failure.itemId)?.triage,
+      finding: excluded ? undefined : [...(job.buildState?.batches ?? []), ...(job.buildState?.reviewedBatches ?? [])].flatMap((batch) => batch.findings).find((entry) => entry.itemId === failure.itemId)?.triage,
       preparation: job.buildState?.batches.flatMap((batch) => batch.outcomes).find((entry) => entry.itemId === failure.itemId),
       historicalFinding: job.protocolVersion !== 2,
       historicalInvestigationId: job.protocolVersion !== 2 ? failure.legacyJobId ?? job.id : undefined,

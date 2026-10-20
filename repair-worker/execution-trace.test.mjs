@@ -75,3 +75,10 @@ test('redacts credential-shaped tool names and never fails a repair when logging
  const broken=fixture({write:()=>{throw Error('unavailable log sink');}}).log;
  assert.doesNotThrow(()=>{const c=broken.begin(args);c.input('input');c.model('composer-2.5');c.event({kind:'tool',tool:'readToolCall',status:'started'});c.finish({exitCode:0,structured:{diagnosis:'test'}});});
 });
+test('saves bounded report-validation metadata after the normal trace budget is exhausted',()=>{
+ const {log,lines}=fixture({maxBytes:1000});const call=log.begin(args);call.input('x'.repeat(LIMITS.prompt));
+ call.event({kind:'report_validation',reason:'schema_validation',finishReason:'stop',reportCharacters:1234,report:'PRIVATE REPORT',error:'PRIVATE PARSER ERROR'});
+ const diagnostic=records(lines).find(value=>value.event==='report_validation');
+ assert.equal(diagnostic.reason,'schema_validation');assert.equal(diagnostic.reportCharacters,1234);
+ assert.doesNotMatch(lines.join(''),/PRIVATE/);
+});

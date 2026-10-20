@@ -6,6 +6,14 @@ import { AutomationRepairsService } from './automation-repairs.service';
 import { AutomationRepairJob } from './automation-repair-job.entity';
 import { AutomationRepairAttempt } from './automation-repair-attempt.entity';
 import { AutomationRepairJobEvent } from './automation-repair-job-event.entity';
+import { newRepairBuild } from '@testsaurus/shared';
+
+function legacyBuild(count:number) {
+  const state=newRepairBuild(Array.from({length:count},(_,i)=>i+1));
+  delete state.caseLimit;delete state.excludedItemIds;delete state.stage;
+  state.batches=Array.from({length:Math.ceil(count/20)},(_,index)=>({index,itemIds:Array.from({length:Math.min(20,count-index*20)},(_,i)=>index*20+i+1),findings:[],outcomes:[],repaired:false}));
+  return state;
+}
 
 
 const databaseUrl = process.env.REPAIR_TEST_DATABASE_URL;
@@ -58,14 +66,24 @@ postgres('one investigation per build (PostgreSQL)', () => {
   });
 
   const queue = (executionId = 1, baseBranch = 'master') => service.createForExecution(116, 1, { executionId, baseBranch });
-  it.each([18,45,60])('queues all %s failures in one investigation, including concurrent triggers and later baseline changes', async (count) => {
+  it('lets two workers claim different jobs concurrently with independent leases',async()=>{
+    const first=await queue(1),second=await queue(2);
+    const claims=await Promise.all(['slot-one','slot-two'].map(workerId=>service.claim({workerId,protocolVersion:2})));
+    expect(claims.every(Boolean)).toBe(true);
+    expect(new Set(claims.map(job=>job!.id))).toEqual(new Set([first.id,second.id]));
+    expect(claims[0]!.leaseToken).not.toBe(claims[1]!.leaseToken);
+  });
+  it.each([18,45,60])('caps investigation work while retaining all %s failure snapshots and deduplicating concurrent triggers', async (count) => {
     failureTotal = count;
     const result = await Promise.all([queue(),queue(1,'another-branch')]);
     expect(result[0].id).toBe(result[1].id);
     expect(await jobs().count()).toBe(1);
     const saved = await jobs().findOneByOrFail({ id: result[0].id });
     expect(saved.failures).toHaveLength(count);
-    expect(saved.buildState!.batches.map((batch) => batch.itemIds.length)).toEqual(count === 18 ? [18] : count === 45 ? [20,20,5] : [20,20,20]);
+    expect(saved.buildState!.batches.map((batch) => batch.itemIds.length)).toEqual([Math.min(count,20)]);
+    expect(saved.buildState!.excludedItemIds).toHaveLength(Math.max(0,count-20));
+    expect(result[0].progress).toMatchObject({total:Math.min(count,20),totalFailures:count,excluded:Math.max(0,count-20)});
+    expect(result[0].cases.filter(item=>item.investigationStatus==='excluded_by_limit')).toHaveLength(Math.max(0,Math.min(count,50)-20));
     expect(result[0].cases).toHaveLength(Math.min(count,50));
     if (count === 60) {
       expect((await service.getForRun(116,result[0].id,50)).cases).toHaveLength(10);
@@ -80,8 +98,34 @@ postgres('one investigation per build (PostgreSQL)', () => {
     await expect(service.retryForRun(116,first.id)).rejects.toThrow(/once per build/);
     expect(await jobs().count()).toBe(1);
   });
+  it('serializes explicit retry of an unaccepted report and retains the prior attempt',async()=>{
+    const first=await queue();
+    const claimed=(await service.claim({workerId:'first-worker',protocolVersion:2}))!;
+    const diagnosis='OpenCode returned an invalid structured report; no code change was accepted';
+    await service.complete(claimed.id,{leaseToken:claimed.leaseToken!,status:'failed',diagnosis,report:''});
+    const results=await Promise.allSettled([service.retryForRun(116,first.id),service.retryForRun(116,first.id)]);
+    expect(results.filter(result=>result.status==='fulfilled')).toHaveLength(1);
+    expect(await jobs().findOneByOrFail({id:first.id})).toMatchObject({status:'queued',attemptCount:1,errorMessage:null,publicationRequestedAt:null});
+    const next=(await service.claim({workerId:'replacement-worker',protocolVersion:2}))!;
+    expect(next.id).toBe(first.id);expect(next.leaseToken).not.toBe(claimed.leaseToken);
+    expect((await source.getRepository(AutomationRepairAttempt).find({order:{attemptNumber:'ASC'}})).map(attempt=>({number:attempt.attemptNumber,status:attempt.status,diagnosis:attempt.diagnosis})))
+      .toEqual([{number:1,status:'failed',diagnosis},{number:2,status:'running',diagnosis:null}]);
+    await expect(service.heartbeat(first.id,{leaseToken:claimed.leaseToken!,phase:'triaging'})).rejects.toThrow();
+  });
+  it.each(['findings','patch','publication','other_error'] as const)('rejects report retry with %s already present',async kind=>{
+    const first=await queue();const saved=await jobs().findOneByOrFail({id:first.id});
+    saved.status='failed';saved.errorMessage='OpenCode returned an invalid structured report [json_syntax]; no code change was accepted';
+    if(kind==='findings'){const {triage}=await import('./automation-repair-test-fixtures');saved.buildState!.batches[0].findings=[{itemId:1,triage}];}
+    if(kind==='patch')saved.patchDiff='existing patch';
+    if(kind==='publication')saved.publicationRequestedAt=new Date();
+    if(kind==='other_error')saved.errorMessage='An unrelated failure';
+    await jobs().save(saved);
+    await expect(service.retryForRun(116,first.id)).rejects.toThrow(/once per build/);
+    expect((await jobs().findOneByOrFail({id:first.id})).status).toBe('failed');
+  });
   it('preserves legacy mixed-checkpoint authorization and explicit publication behavior', async () => {
     failureTotal = 45; const first = await queue();
+    await jobs().update(first.id,{buildState:legacyBuild(45)});
     const claim = await service.claim({ workerId: 'test', protocolVersion: 2 });
     expect(claim!.id).toBe(first.id);
     // A build already started by the previous orchestration has no review stage.
@@ -176,6 +220,7 @@ postgres('one investigation per build (PostgreSQL)', () => {
   });
   it('fences old workers and resumes checkpoints under a new lease without double-counting usage', async () => {
     failureTotal=45; const first=await queue();
+    await jobs().update(first.id,{buildState:legacyBuild(45)});
     expect(await service.claim({workerId:'old',protocolVersion:1})).toBeNull();
     const claim=await service.claim({workerId:'v2',protocolVersion:2});
     await service.heartbeat(first.id,{leaseToken:claim!.leaseToken!,phase:'preparing',resolvedCommit:'b'.repeat(40)});

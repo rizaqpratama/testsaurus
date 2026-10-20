@@ -10,7 +10,11 @@ describe('repair triage policy', () => {
     expect(parseRepairTriage(enriched)).toMatchObject(enriched);
     expect(permitsAutomationRepair(applyRepairTriageGate(enriched))).toBe(true);
     expect(() => parseRepairTriage({ ...enriched, summary: 'x'.repeat(241) })).toThrow();
-    expect(() => parseRepairTriage({ ...enriched, sourceReferences: [{ path: '../secret', line: 1 }] })).toThrow();
+    expect(parseRepairTriage({ ...enriched, sourceReferences: [
+      { path: '../secret', line: 1 },
+      { path: 'docs/repair-pr-smoke-test.md', line: 14 },
+      { path: 'src/page.py', line: 8 },
+    ] }).sourceReferences).toEqual([{ path: 'src/page.py', line: 8 }]);
     expect(parseRepairTriage(triage)).not.toHaveProperty('summary');
   });
   it('authorizes only supported automation repairs', () => {

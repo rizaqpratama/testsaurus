@@ -23,6 +23,7 @@ export async function runBuildInvestigation({
       revision: current.revision,
       findings: result.findings,
       usage: result.usage,
+      ...(result.executionId ? { executionId: result.executionId } : {}),
     });
     current = saved.buildState;
   }
@@ -83,7 +84,7 @@ export function parseCaseTriages(value, itemIds, parseTriage) {
     new Set(findings.map((entry) => entry.itemId)).size !== itemIds.length ||
     findings.some((entry) => !itemIds.includes(entry.itemId))
   )
-    throw new Error("Every saved case needs exactly one finding");
+    throw Object.assign(new Error("Every saved case needs exactly one finding"), {code:'REPAIR_CASE_COVERAGE'});
   return {
     findings: findings.map(({ itemId, triage }) => ({
       itemId,

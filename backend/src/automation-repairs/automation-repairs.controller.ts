@@ -17,7 +17,7 @@ import { SkipAuth } from '../common/decorators/skip-auth.decorator';
 import { User } from '../users/user.entity';
 import { AutomationRepairsService } from './automation-repairs.service';
 import { CreateAutomationRepairJobDto } from './dto/create-automation-repair-job.dto';
-import { ClaimAutomationRepairJobDto, CompleteAutomationRepairJobDto, HeartbeatAutomationRepairJobDto, SubmitAutomationRepairTriageDto, AutomationRepairEvidenceDto } from './dto/automation-repair-worker.dto';
+import { ClaimAutomationRepairJobDto, CompleteAutomationRepairJobDto, HeartbeatAutomationRepairJobDto, SubmitAutomationRepairTriageDto, AutomationRepairEvidenceDto, RecordAutomationRepairExecutionDto } from './dto/automation-repair-worker.dto';
 import { AutomationRepairWorkerTokenGuard } from './automation-repair-worker-token.guard';
 import { AutomationRepairPublisherService } from './automation-repair-publisher.service';
 
@@ -75,6 +75,14 @@ export class AutomationRepairsController {
 @UseGuards(AutomationRepairWorkerTokenGuard)
 export class AutomationRepairsWorkerController {
   constructor(private readonly repairs: AutomationRepairsService, private readonly evidence: AutomationRepairEvidenceService) {}
+
+  @Post('capabilities')
+  capabilities() { return { providerExecutionVersion: 1, harnesses: ['opencode'], providerFallback: true }; }
+
+  @Post('jobs/:jobId/executions')
+  execution(@Param('jobId', ParseIntPipe) id: number, @Body() dto: RecordAutomationRepairExecutionDto) {
+    return this.repairs.recordProviderExecution(id,dto);
+  }
 
   @Post('claim')
   claim(@Body() dto: ClaimAutomationRepairJobDto) {

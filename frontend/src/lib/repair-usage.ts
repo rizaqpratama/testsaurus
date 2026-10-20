@@ -9,6 +9,7 @@ import type { AutomationRepairJobView, AutomationRepairTokenUsage } from '@tests
 export const REPAIR_PRICING_SOURCES = {
   openai: { label: 'OpenAI pricing', link: 'https://developers.openai.com/api/docs/pricing', asOf: '14 Oct 2026' },
   cursor: { label: 'Cursor pricing', link: 'https://cursor.com/docs/models-and-pricing', asOf: '19 Oct 2026' },
+  google: { label: 'Gemini pricing', link: 'https://ai.google.dev/gemini-api/docs/pricing', asOf: 'Model rates not configured' },
 } as const;
 
 export type AgentPricingSource = keyof typeof REPAIR_PRICING_SOURCES;
@@ -54,13 +55,13 @@ export type RepairUsageEstimate = {
   unpricedCacheWrite?: number;
 };
 
-const AGENT_SOURCES: Record<'cursor' | 'codex', AgentPricingSource> = { cursor: 'cursor', codex: 'openai' };
+const AGENT_SOURCES: Record<'cursor' | 'codex' | 'google', AgentPricingSource> = { cursor: 'cursor', codex: 'openai', google: 'google' };
 
 const unpriced = (usage: AutomationRepairTokenUsage, source: AgentPricingSource): RepairUsageEstimate => ({
   usd: null, pricingModel: usage.model ?? 'Unknown model', reference: false, longContext: false, source,
 });
 
-export function estimateRepairTokens(usage: AutomationRepairTokenUsage, agentProvider?: 'cursor' | 'codex'): RepairUsageEstimate {
+export function estimateRepairTokens(usage: AutomationRepairTokenUsage, agentProvider?: 'cursor' | 'codex' | 'google'): RepairUsageEstimate {
   const model = usage.model ?? '';
   const key = modelKey(model);
   const rates = key === undefined ? undefined : MODEL_RATES[key];
@@ -68,6 +69,7 @@ export function estimateRepairTokens(usage: AutomationRepairTokenUsage, agentPro
   const agentSource = usage.accounting?.source === 'cursor_terminal'
     ? 'cursor' : agentProvider === undefined ? undefined : AGENT_SOURCES[agentProvider];
   const source = agentSource ?? rates?.source ?? (/^composer/i.test(model) ? 'cursor' : 'openai');
+  if (agentSource === 'google') return unpriced(usage,'google');
   // Aggregation that saw differing models must not price with any single rate,
   // and no agent inherits another agent's published rates.
   if (usage.modelUncertain || (agentSource !== undefined && rates !== undefined && agentSource !== rates.source)) {
@@ -131,6 +133,9 @@ export type RepairUsageRow = {
   attempt: number;
   phase: string;
   usage: AutomationRepairTokenUsage;
+  executionId?: string;
+  provider?: 'cursor' | 'google';
+  executionStatus?: string;
 } & RepairUsageEstimate;
 
 export function summarizeRepairUsage(job: AutomationRepairJobView) {
@@ -139,9 +144,25 @@ export function summarizeRepairUsage(job: AutomationRepairJobView) {
   const rows: RepairUsageRow[] = [];
   let incomplete = false;
   const hasCursor = attempts.some((attempt) => attempt.runtimeMetadata?.agentProvider === 'cursor'
+    || attempt.runtimeMetadata?.primaryProvider === 'cursor'
     || Boolean(attempt.runtimeMetadata?.cursorVersion)
     || Object.values(attempt.result?.usage ?? {}).some((tokens) => tokens?.accounting?.source === 'cursor_terminal'));
   for (const attempt of attempts) {
+    const executions=attempt.runtimeMetadata?.executions;
+    if (attempt.runtimeMetadata?.harness==='opencode') {
+      if (!executions?.length) incomplete=true;
+      const seen=new Set<string>();
+      for (const execution of executions ?? []) {
+        if (seen.has(execution.id)) continue;
+        seen.add(execution.id);
+        if (!execution.usage) { incomplete=true;continue; }
+        const cost=estimateRepairTokens(execution.usage,execution.provider);
+        incomplete=true; // Provider counters never claim full invoice coverage.
+        rows.push({attempt:attempt.attemptNumber,phase:execution.phase,usage:execution.usage,...cost,
+          executionId:execution.id,provider:execution.provider,executionStatus:execution.status});
+      }
+      continue; // Checkpoint totals duplicate the execution ledger.
+    }
     const usage = attempt.result?.usage;
     if (!usage || Object.keys(usage).length === 0) { incomplete = true; continue; }
     for (const [phase, tokens] of Object.entries(usage)) {

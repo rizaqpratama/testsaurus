@@ -5,6 +5,7 @@ import { AutomationRepairJob } from './automation-repair-job.entity';
 import { AutomationRepairAttempt } from './automation-repair-attempt.entity';
 import { AutomationRepairJobEvent } from './automation-repair-job-event.entity';
 import type { AutomationRepairTriage } from '@testsaurus/shared';
+import type { AutomationRepairProviderExecutionDto } from './dto/automation-repair-worker.dto';
 
 // Requires an initialized Testsaurus database; fixtures remain in pg_temp and are rolled back.
 const databaseUrl = process.env.REPAIR_TEST_DATABASE_URL;
@@ -68,5 +69,25 @@ describePostgres('triage persistence and fencing (PostgreSQL)', () => {
     await expect(service.submitTriage(-700, { leaseToken: 'lease', triage })).rejects.toThrow(/attempt write failed/);
     expect(await runner.manager.getRepository(AutomationRepairJob).findOneByOrFail({ id: -700 })).toMatchObject({ status: 'running', triage: null, leaseToken: 'lease' });
     expect(await runner.manager.getRepository(AutomationRepairJobEvent).count()).toBe(0);
+  });
+  it('persists fallback selection and both provider executions idempotently in JSONB', async () => {
+    const attempts=runner.manager.getRepository(AutomationRepairAttempt);
+    await attempts.update({jobId:-700},{runtimeMetadata:{harness:'opencode',requestedModel:'composer-2.5',fallbackModel:'gemini-2.5-flash-lite'}});
+    const started: AutomationRepairProviderExecutionDto={id:'bc6d67ce-684d-4d6c-9ed7-64629a819950',phase:'triage',batch:0,sequence:1,
+      provider:'cursor',requestedModel:'composer-2.5',status:'started',startedAt:new Date().toISOString(),usage:null};
+    const failed: AutomationRepairProviderExecutionDto={...started,status:'failed',finishedAt:new Date().toISOString(),failureKind:'quota',
+      usage:{inputTokens:8,cachedInputTokens:0,outputTokens:1,model:'composer-2.5',accounting:{source:'opencode_provider',coverage:'partial'}}};
+    const record=(execution:AutomationRepairProviderExecutionDto)=>service.recordProviderExecution(-700,{leaseToken:'lease',execution});
+    await record(started);await record(failed);await record(failed);
+    await service.recordProviderExecution(-700,{leaseToken:'lease',selectFallbackFor:'triage'});
+    await service.recordProviderExecution(-700,{leaseToken:'lease',selectFallbackFor:'triage'});
+    const fallback: AutomationRepairProviderExecutionDto={...started,id:'ebd307de-ad7d-4b72-a677-6b714251ec99',sequence:2,provider:'google',requestedModel:'gemini-2.5-flash-lite'};
+    const completed: AutomationRepairProviderExecutionDto={...fallback,status:'completed',finishedAt:new Date().toISOString(),
+      usage:{inputTokens:12,cachedInputTokens:0,outputTokens:2,model:'gemini-2.5-flash-lite',accounting:{source:'opencode_provider',coverage:'partial'}}};
+    await record(fallback);await record(completed);await record(fallback);
+    expect((await attempts.findOneByOrFail({jobId:-700})).runtimeMetadata).toMatchObject({providerSelection:{triage:'google'},executions:[failed,completed]});
+    expect(await runner.manager.getRepository(AutomationRepairJobEvent).count()).toBe(1);
+    await runner.manager.getRepository(AutomationRepairJob).update({id:-700},{leaseToken:'different'});
+    await expect(record(completed)).rejects.toThrow(/lease/);
   });
 });

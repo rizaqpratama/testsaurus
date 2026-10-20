@@ -83,8 +83,8 @@ describe('AutomationRepairsService', () => {
     };
 
     claimQuery = { setLock: vi.fn().mockReturnThis(), setOnLocked: vi.fn().mockReturnThis(), where: vi.fn().mockReturnThis(),
-      andWhere: vi.fn().mockReturnThis(), orderBy: vi.fn().mockReturnThis(), getOne: vi.fn().mockResolvedValue(null) } as typeof claimQuery;
-    attempts = { find: vi.fn().mockResolvedValue([]), update: vi.fn(), insert: vi.fn() };
+      andWhere: vi.fn().mockReturnThis(), orderBy: vi.fn().mockReturnThis(), addOrderBy: vi.fn().mockReturnThis(), limit: vi.fn().mockReturnThis(), getOne: vi.fn().mockResolvedValue(null) } as typeof claimQuery;
+    attempts = { find: vi.fn().mockResolvedValue([]), findOne: vi.fn().mockResolvedValue(null), update: vi.fn(), insert: vi.fn() };
     claimJobs = { createQueryBuilder: vi.fn(() => claimQuery), save: vi.fn(async (value) => value) };
     transactionQuery = vi.fn(async (sql: string) => sql.startsWith('SELECT id FROM test_run_executions') ? [{ id: 155 }] : []);
     service = new AutomationRepairsService(
@@ -165,9 +165,13 @@ describe('AutomationRepairsService', () => {
   });
   it('limits automatic expired-lease recovery within the existing job', async () => {
     Object.assign(job, { status: 'running', attemptCount: 3, recoveryCount: 2 });
+    attempts.findOne.mockResolvedValue({ runtimeMetadata: { executions: [
+      { id: 'expired', phase: 'triage', batch: 0, sequence: 1, provider: 'cursor', requestedModel: 'composer-2.5', status: 'started', startedAt: '2026-10-20T00:00:00.000Z', usage: null },
+    ] } });
     (claimQuery as unknown as { getOne: ReturnType<typeof vi.fn> }).getOne.mockResolvedValue(job);
     expect(await service.claim({ workerId: 'worker' })).toBeNull();
     expect(claimJobs.save).toHaveBeenCalledWith(expect.objectContaining({ status: 'failed', publicationStatus: 'off', leaseToken: null }));
+    expect(attempts.update).toHaveBeenCalledWith({ jobId: 700, attemptNumber: 3 }, expect.objectContaining({ runtimeMetadata: expect.objectContaining({ executions: [expect.objectContaining({ status: 'interrupted', usage: null })] }) }));
     expect(attempts.insert).not.toHaveBeenCalled();
   });
   it('supports a job-specific failing commit and separate PR base without changing project defaults', async () => {
@@ -378,10 +382,23 @@ describe('AutomationRepairsService', () => {
   });
   it.each(['failed', 'needs_human', 'cancelled', 'triaged', 'patch_ready', 'running', 'queued'])('rejects explicit investigation retry for %s without erasing history', async (status) => {
     Object.assign(job, { status, testRunId: 116 });
+    (claimQuery as any).getOne.mockResolvedValue(job);
     await expect(service.retryForRun(116, 700)).rejects.toThrow(/once per build/);
     expect(updateJob).not.toHaveBeenCalled();
     expect(attempts.update).not.toHaveBeenCalled();
     expect(events.insert).not.toHaveBeenCalled();
+  });
+  it('requeues an unaccepted report explicitly while preserving attempt history and selected cases',async()=>{
+    const state={...newRepairBuild([901]),startedAt:new Date().toISOString(),providerSelection:{triage:'google' as const}};
+    Object.assign(job,{status:'failed',protocolVersion:2,testRunId:116,buildState:state,patchDiff:null,triage:null,
+      publicationStatus:'off',publicationRequestedAt:null,errorMessage:'OpenCode returned an invalid structured report; no code change was accepted',attemptCount:1});
+    (claimQuery as any).getOne.mockResolvedValue(job);
+    expect(await service.retryForRun(116,700)).toEqual({id:700,status:'queued'});
+    expect(job).toMatchObject({attemptCount:1,buildState:{caseLimit:20,batches:state.batches},errorMessage:null,publicationRequestedAt:null});
+    expect((job.buildState as any).startedAt).toBeUndefined();
+    expect((job.buildState as any).providerSelection).toBeUndefined();
+    expect(attempts.update).not.toHaveBeenCalled();
+    await expect(service.retryForRun(116,700)).rejects.toThrow(/once per build/);
   });
   it('records a new attempt with runtime metadata and workflow context on claim', async () => {
     Object.assign(job, { status: 'queued', attemptCount: 0, repositoryOwner: 'ninja-van', repositoryName: 'qa-cs---py', workflowFile: 'tests.yml', jobPlanYaml: 'plan: test' });
@@ -397,6 +414,24 @@ describe('AutomationRepairsService', () => {
     await service.claim({ workerId: 'new-worker' });
     expect(attempts.update).toHaveBeenCalledWith({ jobId: 700, attemptNumber: 2 }, expect.objectContaining({ status: 'failed' }));
     expect(attempts.insert).toHaveBeenCalledWith(expect.objectContaining({ attemptNumber: 3 }));
+  });
+  it('marks unfinished provider calls interrupted with unknown usage during lease recovery', async () => {
+    Object.assign(job, { status: 'running', attemptCount: 2 });
+    (claimQuery as unknown as { getOne: ReturnType<typeof vi.fn> }).getOne.mockResolvedValue(job);
+    attempts.findOne.mockResolvedValue({ runtimeMetadata: {
+      harness: 'opencode',
+      executions: [
+        { id: 'started', phase: 'triage', batch: 0, sequence: 1, provider: 'cursor', requestedModel: 'composer-2.5', status: 'started', startedAt: '2026-10-20T00:00:00.000Z', usage: null },
+        { id: 'completed', phase: 'triage', batch: 0, sequence: 2, provider: 'google', requestedModel: 'gemini-2.5-flash-lite', status: 'completed', startedAt: '2026-10-20T00:00:01.000Z', finishedAt: '2026-10-20T00:00:02.000Z', usage: { inputTokens: 1, cachedInputTokens: 0, outputTokens: 1 } },
+      ],
+    } });
+    await service.claim({ workerId: 'new-worker' });
+    expect(attempts.update).toHaveBeenCalledWith({ jobId: 700, attemptNumber: 2 }, expect.objectContaining({
+      runtimeMetadata: expect.objectContaining({ executions: [
+        expect.objectContaining({ id: 'started', status: 'interrupted', usage: null, finishedAt: expect.any(String) }),
+        expect.objectContaining({ id: 'completed', status: 'completed' }),
+      ] }),
+    }));
   });
 
   it('rejects repairs until the run explicitly opts in', async () => {

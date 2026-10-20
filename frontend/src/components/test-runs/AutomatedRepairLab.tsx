@@ -375,9 +375,9 @@ export default function AutomatedRepairLab({ run }: { run: TestRun }) {
               : "Investigate this build"}
           </h2>
           <p className="text-sm text-[var(--muted-foreground)]">
-            {failureCount} failed/error cases. One investigation includes every
-            failure and produces one report. Cases are grouped internally when
-            needed.
+            {failureCount} failed/error cases. One investigation reviews up to 20
+            failing cases in saved case order and produces one report. Remaining
+            failures are marked uninvestigated and are not processed automatically.
           </p>
           {!settings?.autoQueueEnabled && (
             <p className="text-sm text-[var(--muted-foreground)]">

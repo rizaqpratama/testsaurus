@@ -1,0 +1,40 @@
+import {afterAll,afterEach,beforeAll,beforeEach,describe,it,expect,vi} from 'vitest';
+import {DataSource,type QueryRunner} from 'typeorm';
+import {AutomationRepairOverviewService} from './automation-repair-overview.service';
+const databaseUrl=process.env.REPAIR_TEST_DATABASE_URL;
+(databaseUrl?describe:describe.skip)('investigation cutoff query (PostgreSQL)',()=>{
+  let source:DataSource,runner:QueryRunner,service:AutomationRepairOverviewService;
+  beforeAll(async()=>{source=new DataSource({type:'postgres',url:databaseUrl});await source.initialize()});
+  beforeEach(async()=>{
+    runner=source.createQueryRunner();await runner.connect();await runner.startTransaction();await runner.query('SET LOCAL search_path=pg_temp');
+    await runner.query(`CREATE TEMP TABLE test_runs(id int,name text,"projectId" int,"executionMode" text,"repairAgentEnabled" bool);
+      CREATE TEMP TABLE test_run_executions(id int,"testRunId" int,"executionIndex" int,"createdAt" timestamp,"startedAt" timestamp,"finishedAt" timestamp,"repairReportsReadyAt" timestamp);
+      CREATE TEMP TABLE test_run_items(id int,"testRunExecutionId" int,"executionStatus" text,"parentOutlineId" int);
+      CREATE TEMP TABLE automation_repair_jobs(id int,"executionId" int,"testRunId" int,"archivedToJobId" int,"createdAt" timestamp,"updatedAt" timestamp,"finishedAt" timestamp,status text,"buildState" jsonb,failures jsonb);
+      CREATE TEMP TABLE automation_repair_attempts(id int,"jobId" int,"startedAt" timestamp,"finishedAt" timestamp,"attemptNumber" int,status text,result jsonb);
+      INSERT INTO test_runs VALUES(1,'First',7,'automated',true),(2,'Second',7,'automated',true),(3,'Third',7,'automated',true),(4,'Retry after cutoff',7,'automated',true),(99,'Other project',8,'automated',true);
+      INSERT INTO test_run_executions VALUES(10,1,1,'2026-10-20 01:00','2026-10-20 01:00','2026-10-20 01:30','2026-10-20 01:31'),(20,2,1,'2026-10-20 02:10','2026-10-20 02:10',NULL,NULL),(30,3,1,'2026-10-18 01:00','2026-10-18 01:00','2026-10-20 03:00','2026-10-20 03:01'),(40,4,1,'2026-10-20 01:10','2026-10-20 01:10','2026-10-20 01:20','2026-10-20 01:21');
+      INSERT INTO test_run_items SELECT n,10,'failed',NULL FROM generate_series(1,60)n;
+      INSERT INTO test_run_items VALUES(61,40,'failed',NULL);
+      INSERT INTO automation_repair_jobs VALUES(5,10,1,NULL,'2026-10-20 01:32','2026-10-20 02:30','2026-10-20 02:30','triaged',NULL,'[]'),(6,30,3,NULL,'2026-10-19 01:32','2026-10-20 03:00',NULL,'queued','{"batches":[]}','[]'),(7,40,4,NULL,'2026-10-20 01:22','2026-10-20 03:00',NULL,'queued','{"batches":[]}','[]');
+      INSERT INTO automation_repair_attempts VALUES(1,5,'2026-10-20 01:33','2026-10-20 02:30',1,'triaged','{"investigationCoverage":{"selected":20,"reviewed":20,"excluded":40}}'),(2,6,'2026-10-20 01:33','2026-10-20 01:45',1,'failed',NULL),(3,7,'2026-10-20 01:23','2026-10-20 01:24',1,'failed',NULL);`);
+    service=new AutomationRepairOverviewService({query:(sql:string,parameters:unknown[])=>runner.query(sql,parameters)} as never);
+    vi.useFakeTimers({toFake:['Date']});vi.setSystemTime(new Date('2026-10-20T03:00:00Z'));
+  });
+  afterEach(async()=>{vi.useRealTimers();await runner.rollbackTransaction();await runner.release()});
+  afterAll(async()=>{await source.destroy()});
+  it('does not show post-cutoff completion, future coverage, or another project',async()=>{
+    const snapshot=await service.get(7,'snapshot','2026-10-20');
+    expect(snapshot.total).toBe(4);
+    const snapshotRows=new Map(snapshot.rows.map(row=>[row.testRunId,row]));
+    expect(snapshotRows.get(1)).toMatchObject({state:'investigating',reviewed:0,excluded:0,coverageKnown:false});
+    expect(snapshotRows.get(2)).toMatchObject({state:'no_execution',executionId:null});
+    expect(snapshotRows.get(3)).toMatchObject({executionId:30,state:'regression_running'});
+    expect(snapshotRows.get(4)).toMatchObject({executionId:40,state:'failed'});
+    const live=await service.get(7,'live');
+    const liveRows=new Map(live.rows.map(row=>[row.testRunId,row]));
+    expect(liveRows.get(1)).toMatchObject({state:'ready',reviewed:20,selected:20,excluded:40,failures:60,coverageKnown:true});
+    expect(liveRows.get(2)).toMatchObject({state:'regression_running',failures:0});
+    expect(liveRows.get(4)).toMatchObject({state:'queued',executionId:40});
+  });
+});

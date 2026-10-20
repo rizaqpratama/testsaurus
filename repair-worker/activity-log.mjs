@@ -1,5 +1,5 @@
 /** Only public CLI progress events are logged; session transcripts are never read. */
-export function createRepairActivityLog({ jobId, enabled = false, redact = String, write = console.log, now = Date.now, maxEvents = 300, maxBytes = 128_000, maxLine = 1600 }) {
+export function createRepairActivityLog({ jobId, enabled = false, agentName = 'Cursor', redact = String, write = console.log, now = Date.now, maxEvents = 300, maxBytes = 128_000, maxLine = 1600 }) {
   const started = now();
   let events = 0, bytes = 0, limited = false;
   function clean(value) {
@@ -36,12 +36,12 @@ export function createRepairActivityLog({ jobId, enabled = false, redact = Strin
     agent(stage, batch) {
       const label = batch == null ? stage : `${stage} group ${batch}`;
       return {
-        started: () => output(label, 'Cursor started'),
-        completed: ({ exitCode, usage } = {}) => output(label, `Cursor finished; exit=${exitCode ?? 'interrupted'}${usage ? `; tokens input=${usage.inputTokens}, cached=${usage.cachedInputTokens}, output=${usage.outputTokens}` : '; usage unavailable'}`),
+        started: () => output(label, `${agentName} started`),
+        completed: ({ exitCode, usage } = {}) => output(label, `${agentName} finished; exit=${exitCode ?? 'interrupted'}${usage ? `; tokens input=${usage.inputTokens}, cached=${usage.cachedInputTokens}, output=${usage.outputTokens}` : '; usage unavailable'}`),
         event: enabled ? (event) => {
           if (event.kind === 'tool') output(label, `Tool ${event.status}: ${event.tool}`, true);
           if (event.kind === 'progress') output(label, `Progress: ${event.text ?? ''}`, true);
-          if (event.kind === 'error') output(label, `Cursor error: ${event.text ?? 'unspecified'}`, true);
+          if (event.kind === 'error') output(label, `${agentName} error: ${event.text ?? 'unspecified'}`, true);
         } : undefined,
       };
     },

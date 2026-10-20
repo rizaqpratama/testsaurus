@@ -16,9 +16,9 @@ export const REPAIR_TRIAGE_SCHEMA = {
     repeatability: { type: 'string', enum: REPAIR_TRIAGE_REPEATABILITY },
     action: { type: 'string', enum: REPAIR_TRIAGE_ACTIONS },
     confidence: { type: 'string', enum: REPAIR_TRIAGE_CONFIDENCE },
-    reasoning: { type: 'string' },
-    evidence: { type: 'array', items: { type: 'string' } },
-    limitations: { type: 'array', items: { type: 'string' } },
+    reasoning: { type: 'string', minLength: 1, maxLength: 12000 },
+    evidence: { type: 'array', maxItems: 30, items: { type: 'string', maxLength: 2000 } },
+    limitations: { type: 'array', maxItems: 30, items: { type: 'string', maxLength: 2000 } },
   }, required: ['headline', 'summary', 'sourceReferences', 'baselineState', 'cause', 'repeatability', 'action', 'confidence', 'reasoning', 'evidence', 'limitations'],
 };
 
@@ -32,13 +32,13 @@ export function parseRepairTriage(value: unknown): AutomationRepairTriage {
     || !REPAIR_TRIAGE_CONFIDENCE.includes(triage.confidence)
     || (triage.headline !== undefined && (typeof triage.headline !== 'string' || !triage.headline.trim() || triage.headline.length > 100))
     || (triage.summary !== undefined && (typeof triage.summary !== 'string' || !triage.summary.trim() || triage.summary.length > 240))
-    || (triage.sourceReferences !== undefined && (!Array.isArray(triage.sourceReferences) || triage.sourceReferences.length > 10 || !triage.sourceReferences.every(validRepairSourceReference)))
+    || (triage.sourceReferences !== undefined && (!Array.isArray(triage.sourceReferences) || triage.sourceReferences.length > 10))
     || typeof triage.reasoning !== 'string' || !triage.reasoning.trim() || triage.reasoning.length > 12000
     || !['evidence', 'limitations'].every((key) => {
       const items = triage[key as 'evidence' | 'limitations'];
       return Array.isArray(items) && items.length <= 30 && items.every((item) => typeof item === 'string' && item.length <= 2000);
     })) throw new Error('The triage report is invalid');
-  return { ...(triage.headline ? { headline: triage.headline.trim() } : {}), ...(triage.summary ? { summary: triage.summary.trim() } : {}), ...(triage.sourceReferences ? { sourceReferences: triage.sourceReferences.map(({ path, line }) => ({ path, line })) } : {}), baselineState: triage.baselineState ?? 'unknown', cause: triage.cause, repeatability: triage.repeatability, action: triage.action,
+  return { ...(triage.headline ? { headline: triage.headline.trim() } : {}), ...(triage.summary ? { summary: triage.summary.trim() } : {}), ...(triage.sourceReferences ? { sourceReferences: triage.sourceReferences.filter(validRepairSourceReference).map(({ path, line }) => ({ path, line })) } : {}), baselineState: triage.baselineState ?? 'unknown', cause: triage.cause, repeatability: triage.repeatability, action: triage.action,
     confidence: triage.confidence, reasoning: triage.reasoning, evidence: [...triage.evidence], limitations: [...triage.limitations] };
 }
 

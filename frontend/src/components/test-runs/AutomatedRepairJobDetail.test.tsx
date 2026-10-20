@@ -23,6 +23,22 @@ function show(overrides: Partial<AutomationRepairJob> = {}, configured = true, e
 
 describe('draft PR repair outcomes', () => {
   afterEach(cleanup);
+  it('shows capped coverage without implying overflow cases are still queued',()=>{
+    show({protocolVersion:2,status:'triaged',publicationStatus:'off',progress:{total:20,totalFailures:60,excluded:40,caseLimit:20,reviewed:20,prepared:0,needsAction:20,unprocessed:0,complete:true},
+      cases:[{itemId:21,refId:'TC-21',title:'Overflow failure',investigationStatus:'excluded_by_limit',outlineIndex:null,background:null,steps:[],errorLog:null,artifacts:[]}]});
+    expect(screen.getByText(/20 of 60 failures investigated/)).toBeTruthy();
+    expect(screen.getByText(/Not investigated—case limit reached/)).toBeTruthy();
+    expect(screen.queryByText(/Not yet reviewed/)).toBeNull();
+  });
+
+  it('renders structured provider execution metadata without treating objects as React children',()=>{
+    show({attempts:[{id:1,jobId:91,attemptNumber:1,workerId:'worker',startedAt:null,finishedAt:null,status:'triaged',phase:'finished',
+      sourceCommit:null,sessionId:null,diagnosis:null,result:null,runtimeMetadata:{harness:'opencode',providerSelection:{triage:'google'},
+        executions:[{id:'execution',phase:'triage',batch:0,sequence:2,provider:'google',requestedModel:'gemini-fixture',status:'completed',
+          startedAt:'2026-10-20T00:00:00Z',usage:null}]}}]});
+    expect(screen.getByText(/OpenCode · Google Gemini · Requested model: gemini-fixture/)).toBeTruthy();
+    expect(screen.getByText(/Usage unavailable/)).toBeTruthy();
+  });
 
   it('keeps operator execution traces out of the repair report', () => {
     show({},true,true,true);

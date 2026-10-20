@@ -26,8 +26,15 @@ export interface RepairBuildBatch {
   repairAttempt?: number;
   triageUsage?: AutomationRepairUsage;
   repairUsage?: AutomationRepairUsage;
+  triageExecutionId?: string;
+  repairExecutionId?: string;
 }
 export interface RepairBuildState {
+  /** Absent on historical uncapped investigations. */
+  caseLimit?: number;
+  excludedItemIds?: number[];
+  /** Sticky availability fallback, reset when QA requests a new preparation pass. */
+  providerSelection?: Partial<Record<'triage' | 'repair', 'google'>>;
   /** Review never authorizes edits; repair is set only by QA's PR request. */
   stage?: 'review' | 'repair';
   reviewedBatches?: RepairBuildBatch[];
@@ -36,19 +43,22 @@ export interface RepairBuildState {
   batches: RepairBuildBatch[];
   patchChecksum: string | null;
 }
+export const REPAIR_INVESTIGATION_CASE_LIMIT = 20;
 export function newRepairBuild(itemIds: number[]): RepairBuildState {
   if (!itemIds.length || new Set(itemIds).size !== itemIds.length)
     throw new Error("A build requires unique failure items");
+  const selected = itemIds.slice(0, REPAIR_INVESTIGATION_CASE_LIMIT);
   const batches: RepairBuildBatch[] = [];
-  for (let offset = 0; offset < itemIds.length; offset += 20)
+  for (let offset = 0; offset < selected.length; offset += 20)
     batches.push({
       index: batches.length,
-      itemIds: itemIds.slice(offset, offset + 20),
+      itemIds: selected.slice(offset, offset + 20),
       findings: [],
       outcomes: [],
       repaired: false,
     });
-  return { stage: 'review', revision: 0, batches, patchChecksum: null };
+  return { stage: 'review', caseLimit: REPAIR_INVESTIGATION_CASE_LIMIT,
+    excludedItemIds: itemIds.slice(REPAIR_INVESTIGATION_CASE_LIMIT), revision: 0, batches, patchChecksum: null };
 }
 export function normalizeCaseFindings(
   value: RepairCaseFinding[],
@@ -84,7 +94,18 @@ export function buildWorkComplete(state: RepairBuildState): boolean {
     )
   );
 }
-export function repairBuildProgress(state: RepairBuildState) {
+export interface RepairBuildProgress {
+  total: number;
+  reviewed: number;
+  prepared: number;
+  needsAction: number;
+  unprocessed: number;
+  complete: boolean;
+  caseLimit?: number;
+  totalFailures?: number;
+  excluded?: number;
+}
+export function repairBuildProgress(state: RepairBuildState): RepairBuildProgress {
   const findings = state.batches.flatMap((batch) => batch.findings);
   const outcomes = state.batches.flatMap((batch) => batch.outcomes);
   const total = state.batches.reduce(
@@ -96,6 +117,7 @@ export function repairBuildProgress(state: RepairBuildState) {
   ).length;
   return {
     total,
+    ...(state.caseLimit !== undefined ? {caseLimit:state.caseLimit,totalFailures:total+(state.excludedItemIds?.length ?? 0),excluded:state.excludedItemIds?.length ?? 0} : {}),
     reviewed: findings.length,
     prepared,
     needsAction:

@@ -1,0 +1,80 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { runWithProviderFallback } from './provider-policy.mjs';
+import { classifyProviderError, encodeFailure, decodeFailure } from './provider-failure.mjs';
+
+const configuration = { primary:{provider:'cursor',model:'composer-2.5'},fallback:{provider:'google',model:'fixture-gemini'},minRemainingMs:60_000 };
+const ok={structured:{safe:true},usage:null};
+async function fixture(results,{remaining=200_000,selection={},stopAfter,advance=0}={}) {
+  let time=0,restored=0,active=true;
+  const calls=[],records=[],switches=[],sleeps=[];
+  const result=await runWithProviderFallback({configuration,selection,phase:'triage',deadline:remaining,
+    now:()=>time,assertActive(){if(!active)throw new Error('lost lease')},
+    restore:async()=>{restored++}, record:async record=>records.push(record),
+    sleep:async ms=>{sleeps.push(ms);time+=ms},onSwitch:async event=>switches.push(event),
+    execute:async(route,budget)=>{calls.push({route,budget});time+=Array.isArray(advance)?advance[calls.length-1] ?? 0:advance;if(calls.length===stopAfter)active=false;
+      const value=results.shift(); if(value instanceof Error)throw value; return value;}});
+  return {result,calls,records,switches,sleeps,restored,selection};
+}
+test('healthy Composer never invokes Gemini',async()=>{
+  const value=await fixture([ok]); assert.equal(value.calls.length,1);assert.equal(value.calls[0].budget,120_000);
+  assert.equal(value.records[1].status,'completed');assert.equal(value.restored,0);
+});
+test('quota falls back once, restoring before Gemini and retaining both executions',async()=>{
+  const value=await fixture([{failure:{kind:'quota'},usage:{inputTokens:4}},ok]);
+  assert.deepEqual(value.calls.map(c=>c.route.provider),['cursor','google']);assert.equal(value.restored,1);
+  assert.equal(value.records[1].usage.inputTokens,4);assert.equal(value.selection.triage,'google');
+});
+test('transient failure retries primary once, then switches without resetting time budget',async()=>{
+  const fail={failure:{kind:'transient'}};
+  const value=await fixture([fail,fail,ok]);
+  assert.deepEqual(value.calls.map(c=>c.route.provider),['cursor','cursor','google']);
+  assert.deepEqual(value.sleeps,[1000]);assert.equal(value.calls[1].budget,119_000);assert.equal(value.calls[2].budget,199_000);
+  assert.equal(value.restored,2);assert.equal(new Set(value.records.map(r=>r.id)).size,3);
+});
+test('long Retry-After switches without sleeping',async()=>{
+  const value=await fixture([{failure:{kind:'rate_limit',retryAfterMs:15_001}},ok]);
+  assert.deepEqual(value.calls.map(c=>c.route.provider),['cursor','google']);assert.equal(value.sleeps.length,0);
+});
+for(const kind of ['auth','model','protocol','cancelled','unknown'])test(`${kind} never authorizes fallback`,async()=>{
+  const result={failure:{kind}};const value=await fixture([result]);assert.deepEqual(value.result.failure,result.failure);assert.equal(value.calls.length,1);
+});
+test('invalid report failure is recorded and never retried',async()=>{
+  await assert.rejects(fixture([new Error('invalid report')]),/invalid report/);
+});
+test('failed report execution retains its safe session and observed usage without authorizing fallback',async()=>{
+  const records=[];let calls=0;
+  await assert.rejects(runWithProviderFallback({configuration,selection:{},phase:'triage',deadline:200_000,now:()=>0,
+    assertActive(){},restore:async()=>{},onSwitch:async()=>assert.fail('Report validation is not provider unavailability'),
+    record:async value=>records.push(value),execute:async()=>{calls++;throw Object.assign(new Error('invalid report'),{repairSessionId:'session-safe',repairUsage:{inputTokens:5}})}}),/invalid report/);
+  assert.equal(calls,1);assert.equal(records[1].sessionId,'session-safe');assert.equal(records[1].usage.inputTokens,5);
+});
+test('lease cancellation wins over fallback',async()=>{
+  await assert.rejects(fixture([{failure:{kind:'quota'}}],{stopAfter:1}),/lost lease/);
+});
+test('insufficient reserve prevents fallback and does not invent a new deadline',async()=>{
+  const value=await fixture([{failure:{kind:'quota'}}],{remaining:50_000});assert.equal(value.calls.length,1);
+});
+test('recovered phase stays on Gemini and Gemini failure never switches back',async()=>{
+  const value=await fixture([{failure:{kind:'transient'}}],{selection:{triage:'google'}});
+  assert.equal(value.calls.length,1);assert.equal(value.calls[0].route.provider,'google');
+});
+test('a trusted primary time-slice expiry uses the reserved fallback time without another primary retry',async()=>{
+  const timeout=Object.assign(new Error('primary slice expired'),{code:'PROCESS_TIMEOUT',repairUsage:{inputTokens:9}});
+  const value=await fixture([timeout,ok],{advance:[120_000,1000]});
+  assert.deepEqual(value.calls.map(c=>c.route.provider),['cursor','google']);
+  assert.equal(value.calls[1].budget,80_000);assert.equal(value.records[1].failureKind,'transient');
+  assert.equal(value.records[1].usage.inputTokens,9);assert.equal(value.sleeps.length,0);
+});
+test('total deadline expiry never starts another provider',async()=>{
+  await assert.rejects(fixture([Object.assign(new Error('total expired'),{code:'PROCESS_TIMEOUT'})],{advance:200_000}),/time budget/);
+});
+test('failure classification follows structured causes and does not inspect messages',()=>{
+  assert.deepEqual(classifyProviderError(new Error('quota exceeded 429 timeout')), {kind:'unknown'});
+  assert.equal(classifyProviderError({statusCode:400,cause:{origin:'server',transient:true,statusCode:503}}).kind,'transient');
+  assert.equal(classifyProviderError({statusCode:400,cause:{origin:'auth',statusCode:401}}).kind,'auth');
+  assert.equal(classifyProviderError({statusCode:429,responseHeaders:{'retry-after':'90'}}).retryAfterMs,15_001);
+  assert.equal(classifyProviderError({code:'insufficient_quota'}).kind,'quota');
+  assert.deepEqual(decodeFailure(encodeFailure({kind:'rate_limit',retryAfterMs:1000})),{kind:'rate_limit',retryAfterMs:1000});
+  assert.equal(decodeFailure('invalid'),null);
+});

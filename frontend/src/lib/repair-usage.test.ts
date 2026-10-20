@@ -3,6 +3,18 @@ import type { AutomationRepairJobView, AutomationRepairTokenUsage } from '@tests
 import { estimateRepairTokens, summarizeRepairUsage, type RepairUsageEstimate } from './repair-usage';
 
 describe('repair cost estimate', () => {
+  it('uses the execution ledger once and never prices Gemini with a legacy reference model',()=>{
+    const usage={inputTokens:50,cachedInputTokens:20,cacheWriteTokens:0,outputTokens:5,model:'composer-2.5'};
+    const execution={id:'first',phase:'triage',batch:0,sequence:1,provider:'cursor',requestedModel:'composer-2.5',status:'failed',
+      startedAt:'2026-10-20T00:00:00Z',usage};
+    const job={attempts:[{attemptNumber:1,runtimeMetadata:{harness:'opencode',primaryProvider:'cursor',executions:[
+      execution,execution,{...execution,id:'second',provider:'google',status:'completed',usage:{...usage,model:'gemini-fixture'}},
+      {...execution,id:'third',usage:null,status:'interrupted'}]},result:{usage:{triage:usage}}}]} as AutomationRepairJobView;
+    const result=summarizeRepairUsage(job);
+    expect(result.rows).toHaveLength(2);expect(result.inputTokens).toBe(100);expect(result.incomplete).toBe(true);
+    expect(result.rows[1]).toMatchObject({usd:null,source:'google',reference:false});
+    expect(estimateRepairTokens({...usage,model:'unknown-gemini'},'google')).toMatchObject({usd:null,source:'google',reference:false});
+  });
   // Live read-only API-key probe recorded 2026-10-19 (inclusive input 18,025).
   const probeFields = { inputTokens: 18_025, cachedInputTokens: 12_511, outputTokens: 123, cacheWriteTokens: 0 };
   it('prices legacy model rates without falling back to unrelated reference rates', () => {

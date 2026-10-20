@@ -69,6 +69,10 @@ export function createRepairTraceLog({ jobId, attemptNumber, enabled = false, se
         input(value) { chunks('prompt',value,REPAIR_TRACE_LIMITS.prompt); },
         model(value) { confirmedModel = clean(value,100); emit('model',{...context,confirmedModel}); },
         event(value) {
+          if(value.kind==='report_validation') {
+            emit('report_validation',{...context,reason:clean(value.reason,80),finishReason:clean(value.finishReason,30),reportCharacters:Number.isSafeInteger(value.reportCharacters)?value.reportCharacters:0},true);
+            return;
+          }
           if (value.kind!=='tool' || !/^[a-zA-Z0-9_]{1,80}$/.test(value.tool ?? '') || !['started','completed'].includes(value.status)) return;
           if (tools >= REPAIR_TRACE_LIMITS.tools) { toolsOmitted++; return; }
           tools++;

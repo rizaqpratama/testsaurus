@@ -1,10 +1,21 @@
-# Cursor automation repair worker
+# OpenCode automation repair worker
 
-The repair worker is an optional Docker Compose service that runs alongside Testsaurus. It is a separate Compose project, has no network attachment to the application/database/object-storage stacks, and calls only the Testsaurus API. It receives a dedicated worker token and a read-only GitHub token. Its Cursor User API key is configured as `CURSOR_API_KEY` in the private `.env.repair-worker` file; browser login is not used by the updated worker. Composer 2.5 (`composer-2.5`) is the default for both classification and patch generation; `REPAIR_CURSOR_MODEL` can select an explicitly available account model. There is no automatic model or provider fallback.
+The repair worker runs OpenCode as its sole agent harness. OpenCode executes the
+file, search, edit and shell tools for every provider. Cursor `composer-2.5` is the
+primary reasoning backend through `cursor-opencode-provider`; Google Gemini is an
+availability fallback. The image does not install or invoke Cursor CLI or a
+separate Cursor SDK agent. Provider selection and patch acceptance belong to the
+trusted Testsaurus wrapper.
+
+The service is a separate Compose project without attachment to the application's
+private networks. It calls the Testsaurus API, reads configured GitHub repositories,
+and authenticates to the selected model service. The backend remains the sole
+publisher. API keys live in the private `.env.repair-worker` file.
 
 ## Current behavior
 
-After opting in on the test run, the UI can create a durable repair job from failed cases in an automated execution. The worker claims the job, fetches the configured base branch (or the failed execution commit when selected) and records the exact checkout SHA, gives Cursor CLI a clean copy of the automation repository and selected failure evidence, and first performs read-only classification. Only a supported automation-defect decision permits a separate code-repair pass. Evidence includes case snapshots, step statuses, redacted errors, up to 30 recent matching scenario results, bounded text attachment contents, and up to six PNG/JPEG/WebP screenshots. Unsupported or unreadable attachments are listed as limitations. Historical results include repository, commit, configuration version, and execution-plan digest so results from different contexts are not mistaken for controlled retries. The candidate process runs as a separate unprivileged user without Git metadata or the worker/GitHub tokens. The worker accepts changes only under `src/` and `tests/`.
+
+After opting in on the test run, the UI can create a durable repair job from failed cases in an automated execution. The worker claims the job, fetches the configured base branch (or the failed execution commit when selected) and records the exact checkout SHA, gives OpenCode a clean copy of the automation repository and selected failure evidence, and first performs read-only classification. Only a supported automation-defect decision permits a separate code-repair pass. Evidence includes case snapshots, step statuses, redacted errors, up to 30 recent matching scenario results, bounded text attachment contents, and up to six PNG/JPEG/WebP screenshots. Unsupported or unreadable attachments are listed as limitations. Historical results include repository, commit, configuration version, and execution-plan digest so results from different contexts are not mistaken for controlled retries. The candidate process runs as a separate unprivileged user without Git metadata or the worker/GitHub tokens. The worker accepts changes only under `src/` and `tests/`.
 
 New build investigations stop after read-only diagnosis and show **Ready for QA review**. No code changes are prepared in this initial pass. A user with test-run write permission reviews the summary and clicks **Create draft PR** to request fix preparation and publication using the backend’s platform GitHub identity. The worker reassesses the saved findings and blockers and prepares only safe automation fixes. If an eligible patch results, the backend queues its draft PR; otherwise the report explains why no PR was prepared. Existing saved patches can still be published directly. This worker does not reproduce or validate the QA case. QA endpoint/data profiles and exact scenario selection still need provisioning.
 
@@ -12,93 +23,167 @@ Local-agent prompts are available in one collapsed **Continue investigation loca
 
 ## Provisioning on the VPS
 
-1. Configure `AUTOMATION_REPAIR_WORKER_TOKEN`, `AUTOMATION_REPAIR_WORKER_PROJECT_IDS` (comma-separated project IDs), and `AUTOMATION_REPAIR_WORKER_REPOSITORIES` (comma-separated `owner/repo` pairs, or `*` for workflow repositories within those assigned projects) in the Testsaurus backend environment and restart the backend. Configure `AUTOMATION_REPAIR_GITHUB_TOKEN` in the backend environment for draft PR publishing (see below). Missing assignments prevent queue claims. Generate a unique high-entropy value for this service; it is not a model API key.
-2. Create a fine-grained GitHub token covering the QA repositories configured in your workflows, with only **Contents: read-only** permission. The worker cannot reuse credentials saved on the host machine, and private repositories require authentication when cloned from Docker. Do not give the token write or workflow permissions.
-3. Copy `.env.repair-worker.example` to `.env.repair-worker` on the VPS. Set the Testsaurus API base URL, the same worker token, and the read-only GitHub token; review the pinned `CURSOR_CLI_VERSION` before building.
-4. Build the worker image:
+### Continuous investigations and worker slots
+
+Investigations are event-driven: when an opted-in automated execution finishes
+and its final evidence is ready, the backend can enqueue its investigation. This
+works for CI, manual and scheduled regressions throughout the day. The backend
+flag `AUTOMATION_REPAIR_AUTO_QUEUE_ENABLED=true` enables this trigger; the run's
+repair opt-in and server-side worker project/repository assignments still apply.
+Manual investigations remain available while automatic triggering is off.
+
+The image starts a supervised pool of two independent worker processes by
+default. Set `REPAIR_WORKER_CONCURRENCY` between 1 and 16 to change active slots;
+it does not limit the number of runs in the durable PostgreSQL queue. Each slot
+has a unique worker ID and `/work/slot-N` workspace, its own process runner, lease,
+provider sessions and cancellation boundary. Claims use `FOR UPDATE SKIP LOCKED`
+with a one-row limit. Shutdown drains signals to all slots with a 30-second
+container grace period. An unexpected slot exit restarts with bounded backoff;
+existing lease recovery determines whether its job can resume.
+
+`REPAIR_CURSOR_CONCURRENCY` defaults to the slot count;
+`REPAIR_GEMINI_CONCURRENCY` defaults to 1. Both must be within the slot count.
+The trusted supervisor coordinates admission over IPC. An observed quota/rate
+failure starts a shared provider cooldown (`REPAIR_PROVIDER_COOLDOWN_MS`, default
+60000), preventing other slots from repeatedly calling that unavailable route.
+Existing typed fallback rules still decide whether Google can continue a phase.
+These controls apply within one pool. Multiple deployments sharing an API key
+would need shared admission across deployments. Use the slot setting rather
+than Compose replicas sharing the same work volume: its pool lock intentionally
+prevents a second supervisor. Increase container memory/CPU alongside capacity
+based on measurements; this Compose profile retains its existing resource cap.
+
+The project Test Runs page links to **Investigations**. Its live view shows the
+latest execution per currently opted-in run in the last 24 hours, also retaining
+older unfinished executions. The **09:00 WIB snapshot** uses the 24-hour window
+ending at 09:00 Asia/Jakarta on the selected date. Saved execution/attempt times
+prevent post-cutoff completions from appearing ready at the cutoff. New completed
+attempts retain coverage counts; unavailable historical coverage is identified.
+Report links open current reports. This is a read-only review view, not a cron
+trigger or processing deadline. No execution received is neutral and does not
+infer lateness or require a configured team schedule.
+
+1. Deploy the compatible backend and UI first. The backend must expose the
+   worker-token-guarded `POST /automation-repairs/worker/capabilities` and
+   `/jobs/:jobId/executions` routes. The worker refuses to claim jobs when its
+   execution accounting capability is absent.
+2. Keep the backend's worker token, assigned projects/repositories and platform
+   GitHub publishing identity configured as before. Give the worker a separate
+   fine-grained GitHub token with **Contents: read-only**.
+3. Copy the env template for a new deployment, or update the existing private
+   env file in place. Set the API URL, worker token, GitHub read token and:
+
+   ```dotenv
+   CURSOR_API_KEY=your_cursor_user_api_key
+   REPAIR_CURSOR_MODEL=composer-2.5
+   REPAIR_GEMINI_FALLBACK_ENABLED=true
+   GEMINI_API_KEY=your_google_api_key
+   REPAIR_GEMINI_MODEL=gemini-2.5-flash-lite
+   REPAIR_FALLBACK_MIN_REMAINING_MS=60000
+   ```
+
+   Gemini defaults to `gemini-2.5-flash-lite`, the lowest-cost compatible stable model
+   verified on 20 October 2026. Override it with an exact verified model id if needed.
+   A missing Google key or inaccessible configured model fails
+   readiness when fallback is enabled. Setting the flag to `false` explicitly
+   permits a primary-only deployment; missing credentials never disable fallback
+   silently. Both keys must belong to the intended funded accounts. No browser
+   session, host auth volume or Testsaurus model-card key is inherited.
+4. Keep `.env.repair-worker` mode `600`. It is ignored by Git/Docker build contexts
+   and is not mounted into the agent sandbox. Build the pinned runtime:
 
    ```sh
    docker compose --env-file .env.repair-worker -f docker-compose.repair-worker.yml build repair-worker
    ```
 
-5. Generate a Cursor User API key in the company-funded account and set it in the private `.env.repair-worker` file:
-
-   ```dotenv
-   CURSOR_API_KEY=your_cursor_user_api_key
-   ```
-
-   Keep the file owner-readable/writable only (`chmod 600 .env.repair-worker`). Put the real key only in this private file; `.env.repair-worker.example` is a committed template with an empty placeholder. Compose passes `CURSOR_API_KEY` to the trusted worker, which supplies a sanitized environment to Cursor; the key is never put in command arguments or prompts. The `.env` file is ignored by Git and Docker build contexts and is not mounted into the candidate sandbox. No browser or model-provider API key is required. An empty, malformed, or rejected key prevents startup; saved browser sessions are not a fallback. No separate secret file or Docker secret mount is needed.
-6. Verify the runtime before starting the polling service:
+5. Run both readiness checks before starting polling:
 
    ```sh
+   docker compose --env-file .env.repair-worker -f docker-compose.repair-worker.yml run --rm repair-worker node /app/worker.mjs --check-isolation
    docker compose --env-file .env.repair-worker -f docker-compose.repair-worker.yml run --rm repair-worker node /app/worker.mjs --check-runtime
    ```
 
-   This checks Git, Cursor API key authentication and Composer model access, allowed writes in a disposable candidate workspace, denied writes outside it, and the absence of worker credentials and effective capabilities in the sandbox. The same preflight runs on every worker startup; failed preflight prevents queue claims.
-7. Start the service and watch its logs:
+   Isolation is account-free. Runtime checks verify pinned OpenCode, source/tool
+   isolation, live configured model access, and backend compatibility. Invalid
+   credentials/models stop startup. If the primary is transiently unavailable,
+   at least one configured route must still be usable before claims begin.
+6. Drain and stop the previous daemon, then start one replacement:
 
    ```sh
    docker compose --env-file .env.repair-worker -f docker-compose.repair-worker.yml up -d
    docker compose --env-file .env.repair-worker -f docker-compose.repair-worker.yml logs -f repair-worker
    ```
 
-   The worker polls the queue and remains idle when no eligible jobs exist. `restart: unless-stopped` brings it back after a host reboot. The daemon holds an exclusive lock at `/work/.repair-worker.lock` on the persistent work volume. Cursor model/session settings and caches are temporary; browser auth/settings volumes are not mounted. For key rotation, stop the worker after active work finishes, update `CURSOR_API_KEY` in `.env.repair-worker`, preserve mode `600`, rerun preflight, then recreate the service with `up -d`. Rotate expired GitHub tokens in `.env.repair-worker` and recreate the service to apply them.
+   The worker retains its exclusive `/work/.repair-worker.lock`, lease renewal,
+   persistent accepted checkpoints and restart policy. Rotate credentials only
+   after active work finishes, then rerun readiness and recreate the service.
 
-The worker accepts repositories derived from test-run workflows and execution snapshots. Optionally restrict its capability with a comma-separated `REPAIR_ALLOWED_REPOSITORIES=owner/repo,owner/other-repo` environment value. Leave it empty to accept workflow-derived repositories within the backend’s assigned projects/repositories. The worker-advertised list can narrow the server assignment, never expand it. Latest-branch jobs receive their SHA after checkout; execution-commit jobs require a complete SHA before queueing. It does not mount the Testsaurus repository, database credentials, MinIO credentials, Docker socket, application `.env`, or QA environment credentials. Its Cursor process receives the API key needed to authenticate; use a trusted private repository and restrict access to the worker host.
+The image pins OpenCode `1.19.3`, the community Cursor protocol provider `0.8.3`,
+Google AI SDK `3.0.73`, and dependencies in `repair-worker/package-lock.json`.
+Package lifecycle scripts, runtime dependency installation and auto-updates are
+not part of provisioning. Provider/config dependencies are installed at build
+and reused from the immutable image.
 
-The image pins Cursor CLI `2026.10.16-e3cb207`, verifies the Linux arm64/x64
-archive against `repair-worker/cursor-checksums.txt`, and disables CLI auto-update.
-Update the version and reviewed checksums together, rebuild, and rerun preflight
-when upgrading. The checksums are recorded from the official release downloads;
-this is a repository integrity pin, not a claim of a vendor signature.
+The whole OpenCode process runs as UID 10001 inside Bubblewrap. Diagnosis source
+is mounted read-only; preparation receives a writable candidate and later passes
+existing allowed-diff checks. Managed config and binaries remain read-only;
+sessions and caches use per-invocation `/tmp`. Agent commands run through a nested
+network-isolated shell using util-linux `unshare`, with provider auth removed and
+zero effective capabilities. Repeated/concurrent shell probes run at startup. OpenCode's
+model process retains the network/auth it needs; this does not claim to isolate
+the active model credential from every process in the agent namespace.
 
-The worker encloses the entire Cursor process in `bubblewrap`, covering native
-file tools as well as shell commands. Triage mounts the candidate read-only;
-repair mounts it writable. Only system runtime files, the candidate, its trusted
-read-only project policy, are mounted. Cursor receives its own API key through its environment. Trusted checkouts,
-worker and GitHub tokens are absent. Cursor's own shell sandbox remains enabled,
-with network-deny policy for shell tools. The outer process needs network access
-for Cursor authentication/inference. The Cursor process necessarily has its own API key; use a trusted private
-repository and restrict access to the worker host. Worker and clone credentials
-remain outside the candidate environment.
+Composer stays primary when its catalog reports no image support. Its invocations
+hide the screenshot directory behind an empty read-only mount, accept text input
+only, and save an explicit screenshot limitation in every finding. The original
+images remain available to Gemini if an availability failure triggers fallback;
+image support alone never changes the provider.
 
-Repository `.cursor`, `.claude`, `.agents`, `.codex`, and MCP configuration are
-excluded from candidates. Worker policy denies MCP and web-fetch tools and does
-not automatically approve servers. The wrapper builds fresh CLI settings and never inherits browser billing-team
-selection or account tool configuration. The key determines the account identity. Project permission and sandbox policy files are mounted
-read-only at the candidate's `.cursor` directory. CLI-managed model/session settings
-and generated sandbox policies are writable only in the call's private `/tmp`. Root `AGENTS.md`/`CLAUDE.md` remain project context.
+The worker suppresses repository OpenCode config, plugins, MCP, `.env` autoload,
+external skills, LSP/formatters and hidden model tasks. No Docker socket, app env,
+QA credentials or private host settings are mounted. Keep the existing seccomp
+profile and limited wrapper capabilities; do not weaken a failed preflight.
 
-Compose retains the syscall allowlist needed for unprivileged namespaces;
-attribution remains in `repair-worker/THIRD_PARTY.md`. The trusted wrapper retains
-only file-preparation/user-switch capabilities; the agent has none. No privileged
-mode, SYS_ADMIN, unconfined seccomp, or disabled agent sandbox is used. Host
-AppArmor/kernel restrictions must permit this namespace setup. A failed preflight
-prevents claims; resolve the host policy instead of removing isolation.
+## Provider fallback policy
 
-To check isolation without Cursor account access or API calls, run:
+Start each diagnosis/preparation phase with Composer. Recognized quota exhaustion
+switches to Gemini; transient provider/network failures get one short primary
+retry before switching. A rate limit honors Retry-After up to 15 seconds when
+budget permits; longer waits switch immediately. Each logical batch call has at
+most two primary invocations and one Gemini invocation under one absolute
+call/build deadline. The worker reserves 60 seconds for fallback by default, plus bounded kill/recording
+overhead. A known primary time-slice expiry may use that reserve; total deadline
+expiration never starts another model.
+Gemini stays selected for remaining groups in that phase, including lease
+recovery. A new phase tries Composer again.
 
-```sh
-docker compose --env-file .env.repair-worker -f docker-compose.repair-worker.yml run --rm repair-worker node /app/worker.mjs --check-isolation
-```
+Invalid keys/models, malformed reports, context errors, unsafe changes, lease
+loss, opt-out, shutdown and total deadline expiration do not authorize fallback.
+Unknown process failures do not become speculative availability errors. If Gemini
+fails, the call stops without switching back or selecting another provider.
 
-Isolation preflight checks direct Node file operations and the real Cursor nested
-shell sandbox, requiring a success marker from the probe itself as well as the
-CLI exit code. It also denies access to the root wrapper through `/proc`.
-
-The full `--check-runtime` additionally verifies the exact CLI version and
-authenticated model availability. The pinned CLI's `status` command checks saved
-browser tokens, so it is not an API-key check. The worker instead requires a
-successful remote `--list-models` request and an exact configured model match.
-Cursor credentials stay in memory for each invocation; no browser credential
-cache is read or written. A missing/rejected key or an unavailable model fails startup. Do not use the worker as a billing fallback to a
-personal account: check the selected team and allowance during provisioning.
+Before a retry/switch the worker reaps the prior process tree, discards partial
+edits and untracked files, restores a private pre-call snapshot including accepted
+earlier fixes and prepared evidence, and starts a fresh OpenCode session.
+Provider failure records and measured usage are retained even if the next call
+fails. No failed transcript or unvalidated finding is handed to Gemini.
 
 ## Local setup
 
-Run the backend with `AUTOMATION_REPAIR_WORKER_TOKEN` and its server-side project/repository assignments set. For project 1, use `AUTOMATION_REPAIR_WORKER_PROJECT_IDS=1` and `AUTOMATION_REPAIR_WORKER_REPOSITORIES=*`. Copy the example environment file, set `TESTSAURUS_REPAIR_API_URL=http://host.docker.internal:3001/api/v1`, set a fine-grained GitHub token covering the configured QA repositories with **Contents: read-only**, and review the pinned Cursor CLI version. Set `CURSOR_API_KEY` in the private worker environment file and pass runtime preflight before queuing a job. Credentials saved on the host are not passed into the isolated worker container.
+Run a compatible backend with its worker assignment/token configured. Set
+`TESTSAURUS_REPAIR_API_URL=http://host.docker.internal:3001/api/v1` for a local
+backend, configure both provider routes, and pass readiness before polling.
+Without a worker, jobs remain queued. Readiness never claims an investigation.
+This worker's provider credentials remain separate from backend model cards.
 
-Without a running worker, jobs remain queued. A missing Cursor session or failed sandbox preflight prevents worker startup and is reported in its logs. A failed GitHub clone is reported on the claimed job. The current worker does not consume LLM provider API keys or use Testsaurus' model-card system.
+An explicit paid compatibility smoke uses only a disposable fixture and never
+claims a real job:
+
+```sh
+docker compose --env-file .env.repair-worker -f docker-compose.repair-worker.yml run --rm repair-worker node /app/opencode-smoke.mjs cursor composer-2.5
+# Replace the final argument with the verified Google model id.
+docker compose --env-file .env.repair-worker -f docker-compose.repair-worker.yml run --rm repair-worker node /app/opencode-smoke.mjs google your_verified_model_id
+```
 
 ## Configuration in Testsaurus
 
@@ -126,7 +211,7 @@ The backend checks the proposed text patch against the pinned Git tree and publi
 
 Completed diagnosis reports are ready for QA review. **Create draft PR** requires test-run write permission, a complete summary, an enabled repair agent, and configured publishing. The scoped endpoint records QA's request and queues one fix-preparation pass while preserving the reviewed findings and token measurements. Repeated clicks do not create additional passes. An eligible prepared patch atomically becomes `patch_ready` with publication `pending`; it can only be published with the explicit request marker. A blocked preparation records `needs_human` and its blocker, with no PR. Existing saved patches still support direct publication; publisher failures retain **Retry draft PR** without another model call.
 
-The publisher requires the explicit request marker when claiming or resuming work. Public job and attempt responses do not include patch diffs. Draft descriptions disclose that QA validation has not run. The publisher runs in the backend on a five-second interval to process user requests; the Cursor agent remains in its separate Docker service.
+The publisher requires the explicit request marker when claiming or resuming work. Public job and attempt responses do not include patch diffs. Draft descriptions disclose that QA validation has not run. The publisher runs in the backend on a five-second interval to process user requests; the OpenCode agent remains in its separate Docker service.
 
 ### Repository selection
 
@@ -142,29 +227,36 @@ Repair is **off by default** for new and existing test runs. While creating an a
 
 Platform publishing configuration and project base-branch overrides do not enable any test run. Enable or disable repairs only on the individual test run. Once a run is enabled, use **Queue repair** for its selected failed cases; opting in itself does not dispatch a job.
 
-Turning a run off prevents new queue requests and worker claims, pauses queued jobs and draft PR publication, and stops an active Cursor repair on its next heartbeat. Completed patches and published PR links remain in the history. Re-enabling permits paused queued jobs and pending publication to resume. The API persists this choice as `repairAgentEnabled` on the test run; omitted creation values default to false, and omitted update values preserve the stored choice.
+Turning a run off prevents new queue requests and worker claims, pauses queued jobs and draft PR publication, and stops an active OpenCode repair on its next heartbeat. Completed patches and published PR links remain in the history. Re-enabling permits paused queued jobs and pending publication to resume. The API persists this choice as `repairAgentEnabled` on the test run; omitted creation values default to false, and omitted update values preserve the stored choice.
 
 An active investigation stopped by opting out becomes cancelled and cannot resume after re-enabling. Its saved findings remain available for review and local investigation; a fresh investigation needs a new build.
 
 ### One investigation per build
 
-Repair Lab has one report per execution. **Investigate this build** automatically
-includes every failed/error leaf case, including outline examples; there is no
-case picker. Completed results and the final reports/evidence upload are required.
+Repair Lab has one report per execution. **Investigate this build** selects up to
+20 failed/error leaf cases, including outline examples, in stable saved item
+order. There is no case picker. Remaining failures are retained in the report
+and explicitly marked **Not investigated—case limit reached**. They never create
+an automatic second batch or another investigation for that execution. Completed
+results and the final reports/evidence upload are required.
 Repeated manual or automatic requests return the same investigation, even if the
 branch/settings changed. A new execution can be investigated again, including
-when its SHA is unchanged. The old investigation-retry endpoint returns a conflict.
+when its SHA is unchanged. The investigation-retry endpoint permits an explicit
+retry of a failed OpenCode report only when no findings, outcomes, patch or
+publication request were accepted. It retains attempt history and the selected
+cases. Completed/partially accepted investigations and other failures still
+return a conflict; there is no automatic report retry.
 
-Builds above 20 failures use internal groups of at most 20. The worker diagnoses
-each case independently against the same pinned source, then prepares eligible
+The 20-case limit applies to the total selected cases, rather than a batch size.
+The worker diagnoses each selected case independently against the same pinned source, then prepares eligible
 automation changes sequentially in one workspace after QA requests a draft PR. Environment/application/data
 findings do not authorize edits. Accepted checkpoints retain case findings,
 cumulative patch checksum, progress, and per-attempt usage. Lease recovery resumes
 pending work without repeating completed batches or counting accepted tokens twice.
 These internal groups never become separate report cards or PRs.
 
-There is at most one combined draft PR for accepted automation changes. Every case
-has its own finding/preparation outcome; unresolved cases stay explicit. A failed
+There is at most one combined draft PR for accepted automation changes. Every
+selected case has its own finding/preparation outcome; excluded cases and unresolved cases stay explicit. A failed
 or interrupted investigation remains incomplete with unprocessed cases visible.
 Publication retry reuses the saved patch/PR without calling the model. Source
 advancement and external branch changes still block publication. Nothing here
@@ -256,7 +348,7 @@ number, phase (`triage`/`repair`) and group where applicable. Events include:
   so case evidence cannot forge a log line.
 - `tool`: live tool name, start/completion status and elapsed time. No arguments,
   tool results or raw command output.
-- `model`: confirmed model when supplied by Cursor.
+- `model`: confirmed model only when independently supplied by the provider.
 - `complete`: exit status, outcome, requested/confirmed model, elapsed time and
   omitted tool count.
 - `explanation`: allowlisted final diagnostic fields from the structured model
@@ -270,7 +362,7 @@ characters, 6,000 explanation characters and 20 evidence references per call.
 Text is split into chunks of at most 1,200 characters. Trace detail has a 128KB
 per-attempt byte budget; small completion records and one limit notice continue
 when the budget is exhausted. Normal lifecycle logs remain available with debug
-off, including Cursor start/end, usage availability and accepted checkpoints.
+off, including OpenCode start/end, usage availability and accepted checkpoints.
 Logging failures cannot reject a repair or trigger another model call.
 
 Known worker credentials, common token/header/password formats, JWTs, URL
@@ -284,78 +376,64 @@ API responses and is not deleted by this change.
 
 **Draft PR publication start/success/failure appears in backend logs**, because
 the backend owns publishing. Set `REPAIR_DEBUG=false` and recreate the idle worker
-to return to concise lifecycle logs. Cursor session/cache data remains ephemeral;
+to return to concise lifecycle logs. OpenCode session/cache data remains ephemeral;
 no private session transcript is read.
 
 ### Structured reports, token usage, and cost
 
-Cursor runs in headless `stream-json` mode. The trusted wrapper accepts only one
-successful terminal result. Because the pinned CLI includes progress commentary
-in that result, the wrapper uses the last complete assistant message only when
-it is also the terminal result's suffix and follows the last tool call. It parses
-that text (or a terminal containing only JSON) as one JSON object, validates the
-full supplied JSON Schema using pinned Ajv, then applies existing semantic and
-per-case coverage checks. Intermediate assistant/tool messages cannot authorize a
-report. Malformed, duplicate, incomplete, oversized, or failed output cannot
-authorize a patch. Report/schema rules and backend edit/publication gates retain
-their existing meaning. Prepared screenshots are referenced by local paths in the
-prompt; the agent must disclose unreadable evidence.
+OpenCode runs headlessly with JSON events. The wrapper accepts JSON text only
+from the final completed `stop` step (optionally wrapped in one complete JSON
+Markdown fence), validates the exact schema with Ajv, then
+applies existing domain and case-coverage checks. Tool/intermediate output,
+malformed, duplicate, truncated or failed streams cannot authorize a patch.
+Screenshots remain local evidence files; unreadable evidence must be disclosed.
 
-The pinned CLI emits optional usage counters on its unique successful terminal
-result (`inputTokens`, `outputTokens`, `cacheReadTokens`,
-`cacheWriteTokens`). Its `inputTokens` field is fresh input: the CLI derives it
-from upstream total input by subtracting cache reads and writes, then sums
-later continuation turns before emitting the result. The worker normalizes this
-into the Testsaurus inclusive contract: `inputTokens = freshInput +
-cacheRead + cacheWrite`, `cachedInputTokens = cacheRead`, `outputTokens` as
-reported, and cache-write tokens retained separately. Counters that are
-missing, invalid, duplicated, conflicting, or truncated keep phase usage
-unknown; unknown counters never become fabricated zero usage, and private
-session transcripts or account billing data are not scraped. Usage failures
-never weaken or bypass report validation or repair eligibility.
+Invalid reports retain a fixed diagnostic category in the saved failure message:
+stream corruption/incomplete completion, output limit, JSON syntax, schema
+constraint, case coverage, domain validation or credential rejection. Schema
+errors identify a bounded field path/constraint; model output, unexpected property
+values and parser exception text are not saved. The safe session ID and observed
+usage remain in the failed provider execution. Formatting failures do not trigger
+availability fallback to Gemini.
 
-Recorded Cursor usage carries accounting metadata
-(`source: cursor_terminal`, `coverage: partial`) because the public contract
-does not establish billing coverage for every retry or subagent. The UI labels
-these estimates as CLI-reported usage, marks them partial, and prices only
-verified exact Composer 2.5 identifiers (fresh input $0.50, cache read $0.20,
-output $2.50 per million tokens, checked 19 October 2026). Composer Fast and
-any other unverified model stay unpriced. Nonzero cache-write tokens have no
-established Composer rate and make a row explicitly unpriced instead of
-inheriting a convenient rate. Cursor calls never inherit other agents'
-published rates, and aggregated batches with differing models stay unpriced.
-Historical coding-agent token and API-equivalent estimates remain readable;
-mixed attempts retain known historical cost and mark coverage partial.
-Subscription billing and funded allowances are managed by the company account,
-outside these reference estimates.
+Every invocation has a lease-fenced, idempotent execution record in the attempt's
+JSON runtime metadata: provider, requested/resolved model, phase/group, sequence,
+status, times, normalized failure, session id and observed counters. Interrupted
+started records display unknown usage. No raw prompt, transcript, tool arguments
+or results are persisted in this ledger; opt-in detail stays in Docker logs.
+Execution ids are deduplicated; checkpoint aggregates are not counted again.
 
-Runtime metadata records `agentProvider=cursor`, the pinned `cursorVersion`, and
-`requestedModel`. The default is Composer 2.5, without a Codex-specific reasoning
-override. The selected model must appear in the authenticated account's model
-list; no paid-model fallback occurs. An actual resolved model is not inferred from
-the requested ID. New metadata is additive; old `codexVersion` records remain.
+Cursor's OpenCode display counters can represent synthetic context occupancy.
+The adapter instead uses the provider's raw TurnEnded counters: inclusive input,
+cache-read/write subsets, and output including reasoning. Google uses its SDK
+response counters. Missing/invalid counters remain unknown and never become a
+fabricated zero. Both carry `source: opencode_provider`, `coverage: partial`.
 
-`REPAIR_AGENT_TIMEOUT_MS` replaces `REPAIR_CODEX_TIMEOUT_MS` with the same default
-1,200,000 ms. The old environment name is accepted during transition when the new
-name is unset. `REPAIR_BUILD_TIMEOUT_MS` and lease/recovery policy are unchanged.
+The UI includes failed-provider work and shows provider/model rows. Verified
+Composer rates remain reference estimates; Google/unknown model rates remain
+unpriced until separately verified. Mixed aggregates never inherit one model's
+rate. Historical Cursor CLI/Codex data retains its existing interpretation.
+Requested model ids are never presented as independently confirmed resolutions.
+
+Runtime metadata records `harness=opencode`, exact OpenCode/provider versions,
+primary/fallback model ids and a non-secret policy fingerprint. The existing
+`REPAIR_AGENT_TIMEOUT_MS` (default 1,200,000) and
+`REPAIR_BUILD_TIMEOUT_MS` (default 3,600,000) remain the overall budgets; retries
+and fallback do not restart them. The legacy timeout env alias is still accepted.
 
 ### Cutover and rollback
 
-Deploy backend metadata validation and compatible UI before the Cursor worker.
-Keep auto-queue and per-run opt-ins at their existing values. Drain the old worker,
-then stop it before starting the replacement. Never run two repair daemons
-concurrently during the transition. Preserve
-the old worker image/configuration and original `repair_codex_auth` volume. Do not
-run `docker compose down -v` as part of cutover.
+Deploy backend/UI compatibility before switching the worker. Preserve opt-ins,
+queue state, existing reports, checkpoints and publication markers. Drain the old
+worker and keep only one queue consumer during cutover. Build/readiness checks do
+not replace the running daemon automatically.
 
-Configure the Cursor API key, run both preflights, and smoke-test a new disposable execution
-before enabling normal polling. Check findings, source SHA, checkpoints, allowed
-patch paths, and explicit user-requested backend draft PR publication. Completed builds cannot
-be reinvestigated for testing. To roll back, stop Cursor completely, restore the
-previous worker image/Compose configuration and Codex volume, and allow existing
-lease recovery to resume accepted checkpoints. Keep the manual-publication backend/UI and request gate;
-do not reset database state, reopen completed jobs, or delete published PRs.
-
+Keep the previous direct-Cursor image and its Compose configuration. Rollback
+means stopping OpenCode and deploying that prior image/configuration, never
+changing harness implicitly within an investigation. Preserve the work volume
+and let lease recovery resume accepted groups. Do not delete database records,
+reopen completed jobs, remove PRs or run `docker compose down -v` for rollback.
+The backend QA-request marker and publisher authorization remain enforced.
 
 ## QA handoff in Repair Lab
 
@@ -378,13 +456,3 @@ produce these fields for future jobs. The backend accepts older workers without
 these optional fields; old reports use case titles and status-based summaries,
 with their full original reasoning retained under Evidence and analysis. No
 migration, model call, or re-investigation is performed to summarize old jobs.
-
-### Transition from a browser-authenticated Cursor worker
-
-Fill `CURSOR_API_KEY` in `.env.repair-worker`, finish any active repair, and stop the existing worker before
-recreating it with the new Compose definition. Preserve old `repair_cursor_auth`
-and `repair_cursor_settings` volumes, but do not attach them to the API-key
-worker. The old browser-authenticated image may remain running during key
-provisioning; rebuilding the new image alone does not switch the existing
-container. Confirm the runtime log says **Cursor API key authentication is
-configured** after cutover.
