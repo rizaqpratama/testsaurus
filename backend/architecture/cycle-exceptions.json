@@ -1,0 +1,865 @@
+{
+  "exceptions": [
+    {
+      "cycle": [
+        "identity",
+        "test-management",
+        "platform",
+        "test-execution",
+        "identity"
+      ],
+      "ownerIssues": [
+        "ARCH-03",
+        "ARCH-04",
+        "ARCH-05",
+        "ARCH-07"
+      ],
+      "reason": "Pre-existing legacy cross-owner imports form this dependency cycle in the ARCH-02 baseline.",
+      "removalCondition": "Remove after the participating legacy imports migrate to public contracts and the owner graph is acyclic."
+    },
+    {
+      "cycle": [
+        "identity",
+        "test-management",
+        "platform",
+        "identity"
+      ],
+      "ownerIssues": [
+        "ARCH-03",
+        "ARCH-04",
+        "ARCH-07"
+      ],
+      "reason": "Pre-existing legacy cross-owner imports form this dependency cycle in the ARCH-02 baseline.",
+      "removalCondition": "Remove after the participating legacy imports migrate to public contracts and the owner graph is acyclic."
+    },
+    {
+      "cycle": [
+        "identity",
+        "test-management",
+        "platform",
+        "intelligence",
+        "identity"
+      ],
+      "ownerIssues": [
+        "ARCH-03",
+        "ARCH-04",
+        "ARCH-06",
+        "ARCH-07"
+      ],
+      "reason": "Pre-existing legacy cross-owner imports form this dependency cycle in the ARCH-02 baseline.",
+      "removalCondition": "Remove after the participating legacy imports migrate to public contracts and the owner graph is acyclic."
+    },
+    {
+      "cycle": [
+        "identity",
+        "test-management",
+        "identity"
+      ],
+      "ownerIssues": [
+        "ARCH-03",
+        "ARCH-04"
+      ],
+      "reason": "Pre-existing legacy cross-owner imports form this dependency cycle in the ARCH-02 baseline.",
+      "removalCondition": "Remove after the participating legacy imports migrate to public contracts and the owner graph is acyclic."
+    },
+    {
+      "cycle": [
+        "identity",
+        "test-management",
+        "test-execution",
+        "platform",
+        "identity"
+      ],
+      "ownerIssues": [
+        "ARCH-03",
+        "ARCH-04",
+        "ARCH-05",
+        "ARCH-07"
+      ],
+      "reason": "Pre-existing legacy cross-owner imports form this dependency cycle in the ARCH-02 baseline.",
+      "removalCondition": "Remove after the participating legacy imports migrate to public contracts and the owner graph is acyclic."
+    },
+    {
+      "cycle": [
+        "identity",
+        "test-management",
+        "test-execution",
+        "platform",
+        "intelligence",
+        "identity"
+      ],
+      "ownerIssues": [
+        "ARCH-03",
+        "ARCH-04",
+        "ARCH-05",
+        "ARCH-06",
+        "ARCH-07"
+      ],
+      "reason": "Pre-existing legacy cross-owner imports form this dependency cycle in the ARCH-02 baseline.",
+      "removalCondition": "Remove after the participating legacy imports migrate to public contracts and the owner graph is acyclic."
+    },
+    {
+      "cycle": [
+        "identity",
+        "test-management",
+        "test-execution",
+        "identity"
+      ],
+      "ownerIssues": [
+        "ARCH-03",
+        "ARCH-04",
+        "ARCH-05"
+      ],
+      "reason": "Pre-existing legacy cross-owner imports form this dependency cycle in the ARCH-02 baseline.",
+      "removalCondition": "Remove after the participating legacy imports migrate to public contracts and the owner graph is acyclic."
+    },
+    {
+      "cycle": [
+        "identity",
+        "test-management",
+        "intelligence",
+        "identity"
+      ],
+      "ownerIssues": [
+        "ARCH-03",
+        "ARCH-04",
+        "ARCH-06"
+      ],
+      "reason": "Pre-existing legacy cross-owner imports form this dependency cycle in the ARCH-02 baseline.",
+      "removalCondition": "Remove after the participating legacy imports migrate to public contracts and the owner graph is acyclic."
+    },
+    {
+      "cycle": [
+        "identity",
+        "test-management",
+        "intelligence",
+        "platform",
+        "test-execution",
+        "identity"
+      ],
+      "ownerIssues": [
+        "ARCH-03",
+        "ARCH-04",
+        "ARCH-05",
+        "ARCH-06",
+        "ARCH-07"
+      ],
+      "reason": "Pre-existing legacy cross-owner imports form this dependency cycle in the ARCH-02 baseline.",
+      "removalCondition": "Remove after the participating legacy imports migrate to public contracts and the owner graph is acyclic."
+    },
+    {
+      "cycle": [
+        "identity",
+        "test-management",
+        "intelligence",
+        "platform",
+        "identity"
+      ],
+      "ownerIssues": [
+        "ARCH-03",
+        "ARCH-04",
+        "ARCH-06",
+        "ARCH-07"
+      ],
+      "reason": "Pre-existing legacy cross-owner imports form this dependency cycle in the ARCH-02 baseline.",
+      "removalCondition": "Remove after the participating legacy imports migrate to public contracts and the owner graph is acyclic."
+    },
+    {
+      "cycle": [
+        "identity",
+        "test-execution",
+        "platform",
+        "test-management",
+        "identity"
+      ],
+      "ownerIssues": [
+        "ARCH-03",
+        "ARCH-04",
+        "ARCH-05",
+        "ARCH-07"
+      ],
+      "reason": "Pre-existing legacy cross-owner imports form this dependency cycle in the ARCH-02 baseline.",
+      "removalCondition": "Remove after the participating legacy imports migrate to public contracts and the owner graph is acyclic."
+    },
+    {
+      "cycle": [
+        "identity",
+        "test-execution",
+        "platform",
+        "test-management",
+        "intelligence",
+        "identity"
+      ],
+      "ownerIssues": [
+        "ARCH-03",
+        "ARCH-04",
+        "ARCH-05",
+        "ARCH-06",
+        "ARCH-07"
+      ],
+      "reason": "Pre-existing legacy cross-owner imports form this dependency cycle in the ARCH-02 baseline.",
+      "removalCondition": "Remove after the participating legacy imports migrate to public contracts and the owner graph is acyclic."
+    },
+    {
+      "cycle": [
+        "identity",
+        "test-execution",
+        "platform",
+        "identity"
+      ],
+      "ownerIssues": [
+        "ARCH-03",
+        "ARCH-05",
+        "ARCH-07"
+      ],
+      "reason": "Pre-existing legacy cross-owner imports form this dependency cycle in the ARCH-02 baseline.",
+      "removalCondition": "Remove after the participating legacy imports migrate to public contracts and the owner graph is acyclic."
+    },
+    {
+      "cycle": [
+        "identity",
+        "test-execution",
+        "platform",
+        "intelligence",
+        "test-management",
+        "identity"
+      ],
+      "ownerIssues": [
+        "ARCH-03",
+        "ARCH-04",
+        "ARCH-05",
+        "ARCH-06",
+        "ARCH-07"
+      ],
+      "reason": "Pre-existing legacy cross-owner imports form this dependency cycle in the ARCH-02 baseline.",
+      "removalCondition": "Remove after the participating legacy imports migrate to public contracts and the owner graph is acyclic."
+    },
+    {
+      "cycle": [
+        "identity",
+        "test-execution",
+        "platform",
+        "intelligence",
+        "identity"
+      ],
+      "ownerIssues": [
+        "ARCH-03",
+        "ARCH-05",
+        "ARCH-06",
+        "ARCH-07"
+      ],
+      "reason": "Pre-existing legacy cross-owner imports form this dependency cycle in the ARCH-02 baseline.",
+      "removalCondition": "Remove after the participating legacy imports migrate to public contracts and the owner graph is acyclic."
+    },
+    {
+      "cycle": [
+        "identity",
+        "test-execution",
+        "identity"
+      ],
+      "ownerIssues": [
+        "ARCH-03",
+        "ARCH-05"
+      ],
+      "reason": "Pre-existing legacy cross-owner imports form this dependency cycle in the ARCH-02 baseline.",
+      "removalCondition": "Remove after the participating legacy imports migrate to public contracts and the owner graph is acyclic."
+    },
+    {
+      "cycle": [
+        "identity",
+        "test-execution",
+        "test-management",
+        "platform",
+        "identity"
+      ],
+      "ownerIssues": [
+        "ARCH-03",
+        "ARCH-04",
+        "ARCH-05",
+        "ARCH-07"
+      ],
+      "reason": "Pre-existing legacy cross-owner imports form this dependency cycle in the ARCH-02 baseline.",
+      "removalCondition": "Remove after the participating legacy imports migrate to public contracts and the owner graph is acyclic."
+    },
+    {
+      "cycle": [
+        "identity",
+        "test-execution",
+        "test-management",
+        "platform",
+        "intelligence",
+        "identity"
+      ],
+      "ownerIssues": [
+        "ARCH-03",
+        "ARCH-04",
+        "ARCH-05",
+        "ARCH-06",
+        "ARCH-07"
+      ],
+      "reason": "Pre-existing legacy cross-owner imports form this dependency cycle in the ARCH-02 baseline.",
+      "removalCondition": "Remove after the participating legacy imports migrate to public contracts and the owner graph is acyclic."
+    },
+    {
+      "cycle": [
+        "identity",
+        "test-execution",
+        "test-management",
+        "identity"
+      ],
+      "ownerIssues": [
+        "ARCH-03",
+        "ARCH-04",
+        "ARCH-05"
+      ],
+      "reason": "Pre-existing legacy cross-owner imports form this dependency cycle in the ARCH-02 baseline.",
+      "removalCondition": "Remove after the participating legacy imports migrate to public contracts and the owner graph is acyclic."
+    },
+    {
+      "cycle": [
+        "identity",
+        "test-execution",
+        "test-management",
+        "intelligence",
+        "identity"
+      ],
+      "ownerIssues": [
+        "ARCH-03",
+        "ARCH-04",
+        "ARCH-05",
+        "ARCH-06"
+      ],
+      "reason": "Pre-existing legacy cross-owner imports form this dependency cycle in the ARCH-02 baseline.",
+      "removalCondition": "Remove after the participating legacy imports migrate to public contracts and the owner graph is acyclic."
+    },
+    {
+      "cycle": [
+        "identity",
+        "test-execution",
+        "test-management",
+        "intelligence",
+        "platform",
+        "identity"
+      ],
+      "ownerIssues": [
+        "ARCH-03",
+        "ARCH-04",
+        "ARCH-05",
+        "ARCH-06",
+        "ARCH-07"
+      ],
+      "reason": "Pre-existing legacy cross-owner imports form this dependency cycle in the ARCH-02 baseline.",
+      "removalCondition": "Remove after the participating legacy imports migrate to public contracts and the owner graph is acyclic."
+    },
+    {
+      "cycle": [
+        "identity",
+        "intelligence",
+        "test-management",
+        "platform",
+        "test-execution",
+        "identity"
+      ],
+      "ownerIssues": [
+        "ARCH-03",
+        "ARCH-04",
+        "ARCH-05",
+        "ARCH-06",
+        "ARCH-07"
+      ],
+      "reason": "Pre-existing legacy cross-owner imports form this dependency cycle in the ARCH-02 baseline.",
+      "removalCondition": "Remove after the participating legacy imports migrate to public contracts and the owner graph is acyclic."
+    },
+    {
+      "cycle": [
+        "identity",
+        "intelligence",
+        "test-management",
+        "platform",
+        "identity"
+      ],
+      "ownerIssues": [
+        "ARCH-03",
+        "ARCH-04",
+        "ARCH-06",
+        "ARCH-07"
+      ],
+      "reason": "Pre-existing legacy cross-owner imports form this dependency cycle in the ARCH-02 baseline.",
+      "removalCondition": "Remove after the participating legacy imports migrate to public contracts and the owner graph is acyclic."
+    },
+    {
+      "cycle": [
+        "identity",
+        "intelligence",
+        "test-management",
+        "identity"
+      ],
+      "ownerIssues": [
+        "ARCH-03",
+        "ARCH-04",
+        "ARCH-06"
+      ],
+      "reason": "Pre-existing legacy cross-owner imports form this dependency cycle in the ARCH-02 baseline.",
+      "removalCondition": "Remove after the participating legacy imports migrate to public contracts and the owner graph is acyclic."
+    },
+    {
+      "cycle": [
+        "identity",
+        "intelligence",
+        "test-management",
+        "test-execution",
+        "platform",
+        "identity"
+      ],
+      "ownerIssues": [
+        "ARCH-03",
+        "ARCH-04",
+        "ARCH-05",
+        "ARCH-06",
+        "ARCH-07"
+      ],
+      "reason": "Pre-existing legacy cross-owner imports form this dependency cycle in the ARCH-02 baseline.",
+      "removalCondition": "Remove after the participating legacy imports migrate to public contracts and the owner graph is acyclic."
+    },
+    {
+      "cycle": [
+        "identity",
+        "intelligence",
+        "test-management",
+        "test-execution",
+        "identity"
+      ],
+      "ownerIssues": [
+        "ARCH-03",
+        "ARCH-04",
+        "ARCH-05",
+        "ARCH-06"
+      ],
+      "reason": "Pre-existing legacy cross-owner imports form this dependency cycle in the ARCH-02 baseline.",
+      "removalCondition": "Remove after the participating legacy imports migrate to public contracts and the owner graph is acyclic."
+    },
+    {
+      "cycle": [
+        "identity",
+        "intelligence",
+        "identity"
+      ],
+      "ownerIssues": [
+        "ARCH-03",
+        "ARCH-06"
+      ],
+      "reason": "Pre-existing legacy cross-owner imports form this dependency cycle in the ARCH-02 baseline.",
+      "removalCondition": "Remove after the participating legacy imports migrate to public contracts and the owner graph is acyclic."
+    },
+    {
+      "cycle": [
+        "identity",
+        "intelligence",
+        "platform",
+        "test-management",
+        "identity"
+      ],
+      "ownerIssues": [
+        "ARCH-03",
+        "ARCH-04",
+        "ARCH-06",
+        "ARCH-07"
+      ],
+      "reason": "Pre-existing legacy cross-owner imports form this dependency cycle in the ARCH-02 baseline.",
+      "removalCondition": "Remove after the participating legacy imports migrate to public contracts and the owner graph is acyclic."
+    },
+    {
+      "cycle": [
+        "identity",
+        "intelligence",
+        "platform",
+        "test-management",
+        "test-execution",
+        "identity"
+      ],
+      "ownerIssues": [
+        "ARCH-03",
+        "ARCH-04",
+        "ARCH-05",
+        "ARCH-06",
+        "ARCH-07"
+      ],
+      "reason": "Pre-existing legacy cross-owner imports form this dependency cycle in the ARCH-02 baseline.",
+      "removalCondition": "Remove after the participating legacy imports migrate to public contracts and the owner graph is acyclic."
+    },
+    {
+      "cycle": [
+        "identity",
+        "intelligence",
+        "platform",
+        "test-execution",
+        "identity"
+      ],
+      "ownerIssues": [
+        "ARCH-03",
+        "ARCH-05",
+        "ARCH-06",
+        "ARCH-07"
+      ],
+      "reason": "Pre-existing legacy cross-owner imports form this dependency cycle in the ARCH-02 baseline.",
+      "removalCondition": "Remove after the participating legacy imports migrate to public contracts and the owner graph is acyclic."
+    },
+    {
+      "cycle": [
+        "identity",
+        "intelligence",
+        "platform",
+        "test-execution",
+        "test-management",
+        "identity"
+      ],
+      "ownerIssues": [
+        "ARCH-03",
+        "ARCH-04",
+        "ARCH-05",
+        "ARCH-06",
+        "ARCH-07"
+      ],
+      "reason": "Pre-existing legacy cross-owner imports form this dependency cycle in the ARCH-02 baseline.",
+      "removalCondition": "Remove after the participating legacy imports migrate to public contracts and the owner graph is acyclic."
+    },
+    {
+      "cycle": [
+        "identity",
+        "intelligence",
+        "platform",
+        "identity"
+      ],
+      "ownerIssues": [
+        "ARCH-03",
+        "ARCH-06",
+        "ARCH-07"
+      ],
+      "reason": "Pre-existing legacy cross-owner imports form this dependency cycle in the ARCH-02 baseline.",
+      "removalCondition": "Remove after the participating legacy imports migrate to public contracts and the owner graph is acyclic."
+    },
+    {
+      "cycle": [
+        "identity",
+        "platform",
+        "test-management",
+        "identity"
+      ],
+      "ownerIssues": [
+        "ARCH-03",
+        "ARCH-04",
+        "ARCH-07"
+      ],
+      "reason": "Pre-existing legacy cross-owner imports form this dependency cycle in the ARCH-02 baseline.",
+      "removalCondition": "Remove after the participating legacy imports migrate to public contracts and the owner graph is acyclic."
+    },
+    {
+      "cycle": [
+        "identity",
+        "platform",
+        "test-management",
+        "test-execution",
+        "identity"
+      ],
+      "ownerIssues": [
+        "ARCH-03",
+        "ARCH-04",
+        "ARCH-05",
+        "ARCH-07"
+      ],
+      "reason": "Pre-existing legacy cross-owner imports form this dependency cycle in the ARCH-02 baseline.",
+      "removalCondition": "Remove after the participating legacy imports migrate to public contracts and the owner graph is acyclic."
+    },
+    {
+      "cycle": [
+        "identity",
+        "platform",
+        "test-management",
+        "intelligence",
+        "identity"
+      ],
+      "ownerIssues": [
+        "ARCH-03",
+        "ARCH-04",
+        "ARCH-06",
+        "ARCH-07"
+      ],
+      "reason": "Pre-existing legacy cross-owner imports form this dependency cycle in the ARCH-02 baseline.",
+      "removalCondition": "Remove after the participating legacy imports migrate to public contracts and the owner graph is acyclic."
+    },
+    {
+      "cycle": [
+        "identity",
+        "platform",
+        "test-execution",
+        "identity"
+      ],
+      "ownerIssues": [
+        "ARCH-03",
+        "ARCH-05",
+        "ARCH-07"
+      ],
+      "reason": "Pre-existing legacy cross-owner imports form this dependency cycle in the ARCH-02 baseline.",
+      "removalCondition": "Remove after the participating legacy imports migrate to public contracts and the owner graph is acyclic."
+    },
+    {
+      "cycle": [
+        "identity",
+        "platform",
+        "test-execution",
+        "test-management",
+        "identity"
+      ],
+      "ownerIssues": [
+        "ARCH-03",
+        "ARCH-04",
+        "ARCH-05",
+        "ARCH-07"
+      ],
+      "reason": "Pre-existing legacy cross-owner imports form this dependency cycle in the ARCH-02 baseline.",
+      "removalCondition": "Remove after the participating legacy imports migrate to public contracts and the owner graph is acyclic."
+    },
+    {
+      "cycle": [
+        "identity",
+        "platform",
+        "test-execution",
+        "test-management",
+        "intelligence",
+        "identity"
+      ],
+      "ownerIssues": [
+        "ARCH-03",
+        "ARCH-04",
+        "ARCH-05",
+        "ARCH-06",
+        "ARCH-07"
+      ],
+      "reason": "Pre-existing legacy cross-owner imports form this dependency cycle in the ARCH-02 baseline.",
+      "removalCondition": "Remove after the participating legacy imports migrate to public contracts and the owner graph is acyclic."
+    },
+    {
+      "cycle": [
+        "identity",
+        "platform",
+        "identity"
+      ],
+      "ownerIssues": [
+        "ARCH-03",
+        "ARCH-07"
+      ],
+      "reason": "Pre-existing legacy cross-owner imports form this dependency cycle in the ARCH-02 baseline.",
+      "removalCondition": "Remove after the participating legacy imports migrate to public contracts and the owner graph is acyclic."
+    },
+    {
+      "cycle": [
+        "identity",
+        "platform",
+        "intelligence",
+        "test-management",
+        "identity"
+      ],
+      "ownerIssues": [
+        "ARCH-03",
+        "ARCH-04",
+        "ARCH-06",
+        "ARCH-07"
+      ],
+      "reason": "Pre-existing legacy cross-owner imports form this dependency cycle in the ARCH-02 baseline.",
+      "removalCondition": "Remove after the participating legacy imports migrate to public contracts and the owner graph is acyclic."
+    },
+    {
+      "cycle": [
+        "identity",
+        "platform",
+        "intelligence",
+        "test-management",
+        "test-execution",
+        "identity"
+      ],
+      "ownerIssues": [
+        "ARCH-03",
+        "ARCH-04",
+        "ARCH-05",
+        "ARCH-06",
+        "ARCH-07"
+      ],
+      "reason": "Pre-existing legacy cross-owner imports form this dependency cycle in the ARCH-02 baseline.",
+      "removalCondition": "Remove after the participating legacy imports migrate to public contracts and the owner graph is acyclic."
+    },
+    {
+      "cycle": [
+        "identity",
+        "platform",
+        "intelligence",
+        "identity"
+      ],
+      "ownerIssues": [
+        "ARCH-03",
+        "ARCH-06",
+        "ARCH-07"
+      ],
+      "reason": "Pre-existing legacy cross-owner imports form this dependency cycle in the ARCH-02 baseline.",
+      "removalCondition": "Remove after the participating legacy imports migrate to public contracts and the owner graph is acyclic."
+    },
+    {
+      "cycle": [
+        "test-management",
+        "platform",
+        "test-management"
+      ],
+      "ownerIssues": [
+        "ARCH-04",
+        "ARCH-07"
+      ],
+      "reason": "Pre-existing legacy cross-owner imports form this dependency cycle in the ARCH-02 baseline.",
+      "removalCondition": "Remove after the participating legacy imports migrate to public contracts and the owner graph is acyclic."
+    },
+    {
+      "cycle": [
+        "test-management",
+        "platform",
+        "test-execution",
+        "test-management"
+      ],
+      "ownerIssues": [
+        "ARCH-04",
+        "ARCH-05",
+        "ARCH-07"
+      ],
+      "reason": "Pre-existing legacy cross-owner imports form this dependency cycle in the ARCH-02 baseline.",
+      "removalCondition": "Remove after the participating legacy imports migrate to public contracts and the owner graph is acyclic."
+    },
+    {
+      "cycle": [
+        "test-management",
+        "platform",
+        "intelligence",
+        "test-management"
+      ],
+      "ownerIssues": [
+        "ARCH-04",
+        "ARCH-06",
+        "ARCH-07"
+      ],
+      "reason": "Pre-existing legacy cross-owner imports form this dependency cycle in the ARCH-02 baseline.",
+      "removalCondition": "Remove after the participating legacy imports migrate to public contracts and the owner graph is acyclic."
+    },
+    {
+      "cycle": [
+        "test-management",
+        "test-execution",
+        "platform",
+        "test-management"
+      ],
+      "ownerIssues": [
+        "ARCH-04",
+        "ARCH-05",
+        "ARCH-07"
+      ],
+      "reason": "Pre-existing legacy cross-owner imports form this dependency cycle in the ARCH-02 baseline.",
+      "removalCondition": "Remove after the participating legacy imports migrate to public contracts and the owner graph is acyclic."
+    },
+    {
+      "cycle": [
+        "test-management",
+        "test-execution",
+        "platform",
+        "intelligence",
+        "test-management"
+      ],
+      "ownerIssues": [
+        "ARCH-04",
+        "ARCH-05",
+        "ARCH-06",
+        "ARCH-07"
+      ],
+      "reason": "Pre-existing legacy cross-owner imports form this dependency cycle in the ARCH-02 baseline.",
+      "removalCondition": "Remove after the participating legacy imports migrate to public contracts and the owner graph is acyclic."
+    },
+    {
+      "cycle": [
+        "test-management",
+        "test-execution",
+        "test-management"
+      ],
+      "ownerIssues": [
+        "ARCH-04",
+        "ARCH-05"
+      ],
+      "reason": "Pre-existing legacy cross-owner imports form this dependency cycle in the ARCH-02 baseline.",
+      "removalCondition": "Remove after the participating legacy imports migrate to public contracts and the owner graph is acyclic."
+    },
+    {
+      "cycle": [
+        "test-management",
+        "intelligence",
+        "test-management"
+      ],
+      "ownerIssues": [
+        "ARCH-04",
+        "ARCH-06"
+      ],
+      "reason": "Pre-existing legacy cross-owner imports form this dependency cycle in the ARCH-02 baseline.",
+      "removalCondition": "Remove after the participating legacy imports migrate to public contracts and the owner graph is acyclic."
+    },
+    {
+      "cycle": [
+        "test-management",
+        "intelligence",
+        "platform",
+        "test-management"
+      ],
+      "ownerIssues": [
+        "ARCH-04",
+        "ARCH-06",
+        "ARCH-07"
+      ],
+      "reason": "Pre-existing legacy cross-owner imports form this dependency cycle in the ARCH-02 baseline.",
+      "removalCondition": "Remove after the participating legacy imports migrate to public contracts and the owner graph is acyclic."
+    },
+    {
+      "cycle": [
+        "test-management",
+        "intelligence",
+        "platform",
+        "test-execution",
+        "test-management"
+      ],
+      "ownerIssues": [
+        "ARCH-04",
+        "ARCH-05",
+        "ARCH-06",
+        "ARCH-07"
+      ],
+      "reason": "Pre-existing legacy cross-owner imports form this dependency cycle in the ARCH-02 baseline.",
+      "removalCondition": "Remove after the participating legacy imports migrate to public contracts and the owner graph is acyclic."
+    },
+    {
+      "cycle": [
+        "test-execution",
+        "platform",
+        "test-execution"
+      ],
+      "ownerIssues": [
+        "ARCH-05",
+        "ARCH-07"
+      ],
+      "reason": "Pre-existing legacy cross-owner imports form this dependency cycle in the ARCH-02 baseline.",
+      "removalCondition": "Remove after the participating legacy imports migrate to public contracts and the owner graph is acyclic."
+    },
+    {
+      "cycle": [
+        "intelligence",
+        "platform",
+        "intelligence"
+      ],
+      "ownerIssues": [
+        "ARCH-06",
+        "ARCH-07"
+      ],
+      "reason": "Pre-existing legacy cross-owner imports form this dependency cycle in the ARCH-02 baseline.",
+      "removalCondition": "Remove after the participating legacy imports migrate to public contracts and the owner graph is acyclic."
+    }
+  ]
+}
