@@ -24,6 +24,12 @@ function show(overrides: Partial<AutomationRepairJob> = {}, configured = true, e
 describe('draft PR repair outcomes', () => {
   afterEach(cleanup);
 
+  it('restricts execution trace controls to users who can manage the test run', () => {
+    show({},true,true,false);
+    expect(screen.queryByText('Execution trace')).toBeNull();
+    expect(screen.queryByRole('button',{name:'Load trace'})).toBeNull();
+  });
+
   it('shows background progress after publication was requested', () => {
     show({ patchDiff: 'raw internal diff' } as Partial<AutomationRepairJob>);
     expect(screen.getAllByRole('status').map((element) => element.textContent).join(' ')).toContain('Publishing draft PR');
