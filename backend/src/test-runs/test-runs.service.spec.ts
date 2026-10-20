@@ -2128,6 +2128,25 @@ describe('TestRunsService', () => {
       expect(ingestRepo.save).not.toHaveBeenCalled();
     });
 
+    it.each([100, undefined])('hydrates an ingest replay from its saved execution after a newer build becomes current (explicit=%s)', async (executionId) => {
+      const current = mockRun({ executionMode: 'automated', currentExecutionId: 101,
+        currentExecution: mockExecution({ id: 101 }) });
+      const original = mockRun({ ...current, currentExecution: mockExecution({ id: 100 }) });
+      ingestRepo.findOne.mockResolvedValue({ testRunId: 1, testRunExecutionId: 100 });
+      const find = vi.spyOn(service, 'findOne').mockImplementation(async (_id, targetId) => targetId === 100 ? original : current);
+
+      const replay = await service.ingestGithubResults({ runId: 1, executionId, idempotencyKey: 'saved-build',
+        results: [{ title: 'Login', status: 'failed' }] });
+
+      expect(replay.currentExecution.id).toBe(100);
+      expect(find).toHaveBeenCalledWith(1, 100);
+      expect(current.currentExecution.id).toBe(101);
+      expect(itemRepo.save).not.toHaveBeenCalled();
+      expect(executionRepo.save).not.toHaveBeenCalled();
+      expect(ingestRepo.save).not.toHaveBeenCalled();
+      expect(runRepo.update).not.toHaveBeenCalled();
+    });
+
     it('derives githubWorkflowUrl from githubRunId when ingest omits the URL', async () => {
       const execution = mockExecution({
         id: 100,

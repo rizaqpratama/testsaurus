@@ -1511,7 +1511,7 @@ export class TestRunsService {
       )) {
         throw new ConflictException('Idempotency key belongs to a different execution');
       }
-      return { existingRun: await this.findOne(existingIngest.testRunId), idempotencyKey };
+      return { existingRun: await this.findOne(existingIngest.testRunId, existingIngest.testRunExecutionId ?? undefined), idempotencyKey };
     }
 
     const run = await this.findOne(params.runId);
