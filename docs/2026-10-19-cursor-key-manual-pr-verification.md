@@ -1,5 +1,7 @@
 # Cursor API key and manual PR verification — 19 October 2026
 
+Historical verification record: the unpublished repair migration sequence mentioned below was consolidated on 20 October 2026. See the current [deployment guide](./automation-repair-worker.md#platform-publishing-identity) for first-deployment and existing-local-database prerequisites.
+
 ## Implemented behavior
 
 The worker reads `CURSOR_API_KEY` from the private `.env.repair-worker` through
@@ -21,9 +23,11 @@ queues publication. The backend publisher requires this request marker, retains
 lease and base-SHA checks, and reuses existing commits/branches/PRs on retries.
 No prepared changes means no PR action. QA validation remains `not_run`.
 
-Migration `RequireManualRepairPublication1791920000000` adds the request marker
-and resets old unpublished automatic queue entries to `off`, preserving saved
-patches, publication commits, and existing published PRs.
+At the time of this verification, the former migration
+`RequireManualRepairPublication1791920000000` added the request marker and reset
+old unpublished automatic queue entries to `off`, preserving saved patches,
+publication commits, and existing published PRs. Its schema change is now part
+of the consolidated first-deployment migration; the class and legacy reset are removed.
 
 ## Validation
 

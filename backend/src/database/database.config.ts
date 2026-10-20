@@ -1,9 +1,3 @@
-import { RequireManualRepairPublication1791920000000 } from './migrations/1791920000000-RequireManualRepairPublication';
-import { RetainHistoricalBuildCoverage1791910000000 } from './migrations/1791910000000-RetainHistoricalBuildCoverage';
-import { OneRepairInvestigationPerBuild1791900000000 } from './migrations/1791900000000-OneRepairInvestigationPerBuild';
-import { ReserveRepairCasesPerBuild1791890000000 } from './migrations/1791890000000-ReserveRepairCasesPerBuild';
-import { UsePlatformRepairPublishing1791880000000 } from './migrations/1791880000000-UsePlatformRepairPublishing';
-import { ScheduleAndRecoverAutomationRepairs1791870000000 } from './migrations/1791870000000-ScheduleAndRecoverAutomationRepairs';
 import { Dashboard, DashboardPreference } from '../dashboards/dashboard.entity';
 import { CreateDashboards1761400000000 } from './migrations/1761400000000-CreateDashboards';
 import { ProjectTestCoverageSnapshot } from '../coverage-reporting/project-test-coverage-snapshot.entity';
@@ -112,13 +106,6 @@ import { AutomationRepairJobEvent } from '../automation-repairs/automation-repai
 import { CreateAutomationRepairJobs1791700000000 } from './migrations/1791700000000-CreateAutomationRepairJobs';
 import { AutomationRepairSettingsEntity, AutomationRepairWorker } from '../automation-repairs/automation-repair-settings.entity';
 import { AutomationRepairAttempt } from '../automation-repairs/automation-repair-attempt.entity';
-import { RecordAutomationRepairAttempts1791840000000 } from './migrations/1791840000000-RecordAutomationRepairAttempts';
-import { TriageAutomationRepairs1791860000000 } from './migrations/1791860000000-TriageAutomationRepairs';
-import { DeduplicateRepairJobs1791850000000 } from './migrations/1791850000000-DeduplicateRepairJobs';
-import { RemoveProjectRepairPause1791830000000 } from './migrations/1791830000000-RemoveProjectRepairPause';
-import { OptInRepairPerTestRun1791820000000 } from './migrations/1791820000000-OptInRepairPerTestRun';
-import { UseWorkflowRepairRepositories1791810000000 } from './migrations/1791810000000-UseWorkflowRepairRepositories';
-import { ConfigureAutomationRepairs1791800000000 } from './migrations/1791800000000-ConfigureAutomationRepairs';
 
 export interface DatabaseConnectionConfig {
   host: string;
@@ -235,19 +222,6 @@ export const DATABASE_MIGRATIONS = [
   AddSnapshotBackgroundToTestRuns1791504000000,
   NormalizeTestRunStepStatuses1791600000000,
   CreateAutomationRepairJobs1791700000000,
-  ConfigureAutomationRepairs1791800000000,
-  UseWorkflowRepairRepositories1791810000000,
-  OptInRepairPerTestRun1791820000000,
-  RemoveProjectRepairPause1791830000000,
-  RecordAutomationRepairAttempts1791840000000,
-  DeduplicateRepairJobs1791850000000,
-  TriageAutomationRepairs1791860000000,
-  ScheduleAndRecoverAutomationRepairs1791870000000,
-  UsePlatformRepairPublishing1791880000000,
-  ReserveRepairCasesPerBuild1791890000000,
-  OneRepairInvestigationPerBuild1791900000000,
-  RetainHistoricalBuildCoverage1791910000000,
-  RequireManualRepairPublication1791920000000,
 ];
 
 export function createDatabaseOptions(
