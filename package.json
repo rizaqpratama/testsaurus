@@ -22,8 +22,6 @@
     "build:backend": "npm run build --workspace=backend",
     "manual-ingest": "node scripts/manual-ingest.mjs",
     "test:manual-ingest": "node --test scripts/manual-ingest.test.mjs",
-    "db:refresh": "sh scripts/refresh-local-db.sh",
-    "test:db:refresh": "node --test scripts/refresh-local-db.test.mjs",
     "build:frontend": "npm run build --workspace=frontend",
     "build:fumadocs": "npm run build --workspace=fumadocs",
     "test:backend": "npm run test --workspace=backend",

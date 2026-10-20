@@ -21,8 +21,9 @@ Three confirmed findings, all fixed:
 3. The investigation overview error banner lacked the documented destructive
    border tokens. The canonical border styling is now applied.
 
-The database script is tested with isolated fake clients, never a real database.
-An explicit PG_BIN_DIR can select installed clients or the isolated test stubs.
+The database script was tested locally with isolated fake clients, never a real
+database. After clarification, the helper and its tests are kept local and are
+not distributed with this branch; their review results below are historical.
 
 ## Spec
 
