@@ -234,7 +234,7 @@ docker compose --env-file .env.repair-worker -f docker-compose.repair-worker.yml
 
 Debug mode forwards only bounded public tool names and start/completion status
 from Cursor's JSONL stream. Assistant messages, prompts, raw shell arguments,
-command output, tool results, patches, and final report JSON are omitted. Lifecycle
+command output, tool results, patches, and final report JSON are omitted from Docker logs. Lifecycle
 logs identify the repair job, stage/group, elapsed time, and explicit usage
 availability. Known credentials, common token/header values, URL credentials/query
 strings, and terminal control characters are removed before bounded output.
@@ -252,6 +252,39 @@ checkpoints, and investigation completion. The worker saves completed patch cand
 backend owns publishing. It does not add polling to the worker. Existing completed
 jobs are not replayed or retroactively logged. Set `REPAIR_DEBUG=false` and recreate
 the worker to return to concise logs.
+
+### Redacted execution trace in Repair Lab
+
+With `REPAIR_DEBUG=true`, future Cursor calls also save operator diagnostics.
+Open a build repair report, expand **Execution trace**, and click **Load trace**.
+Users need test-run write permission; the trace is fetched separately and is not
+included in ordinary job/attempt responses. The endpoint disables HTTP caching.
+Use **Refresh trace** after a call finishes to see its tool activity and final
+explanation. An old investigation has no trace and cannot be reconstructed.
+
+Each captured call includes its phase/group, timestamps, requested and confirmed
+model when available, exit status, a preview of the actual assembled worker input
+(including schema/image references when within the limit), selected attachment
+IDs/names, tool names/start/completion, and allowlisted final diagnostic fields.
+The final explanation is Cursor's structured output before subsequent worker and
+backend checks; the recorded case outcome remains authoritative. This is separate
+from **Copy updated prompt**, which prepares a local investigation handoff.
+
+Known worker credentials, common token/header/password formats, JWTs, URL
+credentials/query strings/fragments and image data URLs are redacted before
+truncation. Tool arguments/results, raw shell output, diffs, intermediate assistant
+messages and private model reasoning are not captured. Redaction is best effort;
+restricted operators should still treat prompt/evidence previews as repository
+context, not material intended for public sharing.
+
+Limits per attempt: six calls, 60 tool events per call, 16,000 prompt characters,
+6,000 final-explanation characters and 20 evidence references per call. Truncation
+and omissions are visible. Start and completion snapshots are saved outside the
+agent workspace in the existing attempt runtime-metadata JSON, with the same
+retention as the attempt; no schema migration is needed. Worker writes are fenced
+by the current lease and assigned project/repository. Failed diagnostic delivery
+is logged without rejecting a repair. Disabling debug stops future capture but
+does not remove previously saved traces. No extra model call is needed.
 
 ### Structured reports, token usage, and cost
 
