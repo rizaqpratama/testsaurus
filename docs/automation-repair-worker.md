@@ -221,70 +221,67 @@ model call, capped by the remaining build budget. These are execution limits, no
 trigger delays. Missing usage from unaccepted interrupted work remains unknown.
 A sleeping laptop cannot renew leases; keep it awake during local testing.
 
-### Live activity logs for debugging
+### Debug diagnostics in worker logs
 
-Set `REPAIR_DEBUG=true` in the worker's `.env.repair-worker`, then rebuild and
-recreate the worker. The default is `false`; it does not change repair eligibility,
-sandbox permissions, prompts, or the model. Watch the output with:
+Set `REPAIR_DEBUG=true` in `.env.repair-worker`, then rebuild and recreate the
+worker when no repair is running. The default is `false`. This setting does not
+change prompts, model selection, repair eligibility or sandbox permissions.
 
 ```bash
 docker compose --env-file .env.repair-worker -f docker-compose.repair-worker.yml up -d --build repair-worker
 docker compose --env-file .env.repair-worker -f docker-compose.repair-worker.yml logs -f repair-worker
 ```
 
-Debug mode forwards only bounded public tool names and start/completion status
-from Cursor's JSONL stream. Assistant messages, prompts, raw shell arguments,
-command output, tool results, patches, and final report JSON are omitted from Docker logs. Lifecycle
-logs identify the repair job, stage/group, elapsed time, and explicit usage
-availability. Known credentials, common token/header values, URL credentials/query
-strings, and terminal control characters are removed before bounded output.
+Debug diagnostics are written only to worker stdout. There is no Repair Lab trace
+viewer, trace endpoint, or new database trace storage. Find one job with its
+`[repair <id>][trace]` prefix, for example:
 
-Detailed activity is capped at 300 events / 128 KB per job across all batches;
-individual messages are capped at 1,600 characters. One notice marks truncation.
-Lifecycle logs continue after the cap, and log failures cannot fail model execution.
-Keep detailed logs within the operator environment: source paths and short model
-messages can still contain repository context. Docker's normal log retention applies;
-no downloadable trace is created. Cursor data/compile caches and any CLI-local session data are ephemeral under `/tmp`; the private worker environment file and work volume persist.
+```bash
+docker compose --env-file .env.repair-worker -f docker-compose.repair-worker.yml logs -f repair-worker | rg --line-buffered '\[repair 21\]'
+```
 
-Both debug and normal mode print Cursor start/end, explicit usage availability, accepted build
-checkpoints, and investigation completion. The worker saves completed patch candidates for user review;
-**draft PR publication start/success/failure appears in backend logs**, because the
-backend owns publishing. It does not add polling to the worker. Existing completed
-jobs are not replayed or retroactively logged. Set `REPAIR_DEBUG=false` and recreate
-the worker to return to concise logs.
+Each trace line contains one JSON object with timestamp, attempt number, call
+number, phase (`triage`/`repair`) and group where applicable. Events include:
 
-### Redacted execution trace in Repair Lab
+- `start`: requested model.
+- `evidence_summary` / `evidence`: selected attachment IDs, case item IDs, names
+  and MIME types; no image bytes.
+- `prompt`: redacted preview of the actual assembled input, including schema and
+  image references when within the limit. `part` and `parts` identify ordered
+  chunks; `truncated` identifies a shortened preview. Newlines are JSON-escaped
+  so case evidence cannot forge a log line.
+- `tool`: live tool name, start/completion status and elapsed time. No arguments,
+  tool results or raw command output.
+- `model`: confirmed model when supplied by Cursor.
+- `complete`: exit status, outcome, requested/confirmed model, elapsed time and
+  omitted tool count.
+- `explanation`: allowlisted final diagnostic fields from the structured model
+  output, also chunked. This precedes subsequent worker/backend checks; the saved
+  case outcome remains authoritative. Intermediate messages and private model
+  reasoning are not captured.
+- `limit`: an explicit notice when capture reaches its call or byte budget.
 
-With `REPAIR_DEBUG=true`, future Cursor calls also save operator diagnostics.
-Open a build repair report, expand **Execution trace**, and click **Load trace**.
-Users need test-run write permission; the trace is fetched separately and is not
-included in ordinary job/attempt responses. The endpoint disables HTTP caching.
-Use **Refresh trace** after a call finishes to see its tool activity and final
-explanation. An old investigation has no trace and cannot be reconstructed.
-
-Each captured call includes its phase/group, timestamps, requested and confirmed
-model when available, exit status, a preview of the actual assembled worker input
-(including schema/image references when within the limit), selected attachment
-IDs/names, tool names/start/completion, and allowlisted final diagnostic fields.
-The final explanation is Cursor's structured output before subsequent worker and
-backend checks; the recorded case outcome remains authoritative. This is separate
-from **Copy updated prompt**, which prepares a local investigation handoff.
+Capture is limited to six calls per attempt, 60 tool events per call, 16,000 prompt
+characters, 6,000 explanation characters and 20 evidence references per call.
+Text is split into chunks of at most 1,200 characters. Trace detail has a 128KB
+per-attempt byte budget; small completion records and one limit notice continue
+when the budget is exhausted. Normal lifecycle logs remain available with debug
+off, including Cursor start/end, usage availability and accepted checkpoints.
+Logging failures cannot reject a repair or trigger another model call.
 
 Known worker credentials, common token/header/password formats, JWTs, URL
 credentials/query strings/fragments and image data URLs are redacted before
-truncation. Tool arguments/results, raw shell output, diffs, intermediate assistant
-messages and private model reasoning are not captured. Redaction is best effort;
-restricted operators should still treat prompt/evidence previews as repository
-context, not material intended for public sharing.
+truncation. Raw tool arguments/results, diffs and shell output are not captured.
+Redaction is best effort; keep repository/evidence context in operator logs.
+Docker's configured retention governs availability; container recreation discards
+local history unless collected externally. Existing completed jobs cannot be
+retroactively logged. Previously stored trace metadata remains hidden from normal
+API responses and is not deleted by this change.
 
-Limits per attempt: six calls, 60 tool events per call, 16,000 prompt characters,
-6,000 final-explanation characters and 20 evidence references per call. Truncation
-and omissions are visible. Start and completion snapshots are saved outside the
-agent workspace in the existing attempt runtime-metadata JSON, with the same
-retention as the attempt; no schema migration is needed. Worker writes are fenced
-by the current lease and assigned project/repository. Failed diagnostic delivery
-is logged without rejecting a repair. Disabling debug stops future capture but
-does not remove previously saved traces. No extra model call is needed.
+**Draft PR publication start/success/failure appears in backend logs**, because
+the backend owns publishing. Set `REPAIR_DEBUG=false` and recreate the idle worker
+to return to concise lifecycle logs. Cursor session/cache data remains ephemeral;
+no private session transcript is read.
 
 ### Structured reports, token usage, and cost
 

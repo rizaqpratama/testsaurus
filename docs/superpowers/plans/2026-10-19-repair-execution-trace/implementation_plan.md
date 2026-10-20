@@ -1,5 +1,7 @@
 # Redacted repair execution trace
 
+Superseded by the user-approved log-only diagnostics plan on 20 October 2026.
+
 RequestFeedback = false
 
 Status: implemented and verified locally; approved by the user’s “Yes let’s do it”.
