@@ -45,6 +45,11 @@ import { ProjectAutomationReportingSettings } from '../automation-reporting/proj
 const SCHEMA_VERSION = 1;
 const APP_VERSION = '0.2.0';
 
+type BackedUpTestRun = Record<string, any> & {
+  /** Absent in older schema-version-1 backups; restore as opted out. */
+  repairAgentEnabled?: boolean;
+};
+
 type BackupBundle = {
   manifest: ProjectBackupManifest;
   project: Record<string, any>;
@@ -52,7 +57,7 @@ type BackupBundle = {
   tags: Record<string, any>[];
   generationProfiles: Record<string, any>[];
   testCases: Record<string, any>[];
-  testRuns: Record<string, any>[];
+  testRuns: BackedUpTestRun[];
   knowledgeDocuments: Record<string, any>[];
   aiChatSessions: Record<string, any>[];
   aiChatFeedback: Record<string, any>[];
@@ -283,6 +288,7 @@ export class ProjectBackupsService {
             status: run.status,
             projectId,
             executionMode,
+            repairAgentEnabled: executionMode === 'automated' && run.repairAgentEnabled === true,
             testSuiteId: executionMode === 'automated' ? testSuiteId : null,
             testSuiteWorkflowId: targetWorkflow?.id ?? null,
             scope: run.scope ?? 'full',
@@ -568,6 +574,7 @@ export class ProjectBackupsService {
         description: run.description,
         status: run.status,
         executionMode: run.executionMode,
+        repairAgentEnabled: run.executionMode === 'automated' && run.repairAgentEnabled === true,
         scope: run.scope,
         scopeFilter: run.scopeFilter,
         currentExecution: currentExecution ? {

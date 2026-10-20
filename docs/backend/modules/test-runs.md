@@ -233,6 +233,10 @@ restore, workflow identity is matched to the target project's default suite by w
 name. If it cannot be matched, the run is restored as manual and a warning is returned rather than
 creating an automated run that cannot dispatch.
 
+The backup also preserves `repairAgentEnabled` for automated runs. Older backups without this
+optional field restore with repairs off, and any run restored as manual remains opted out even if
+the backup enabled repairs.
+
 ### `ingestGithubResults` / zip ingest
 
 `POST /runs/ingest` accepts a reports zip via multipart `file=@reports.zip` or a `qaReportsArtifact`
