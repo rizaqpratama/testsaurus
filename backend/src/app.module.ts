@@ -30,10 +30,21 @@ import { QaReportsStorageModule } from './storage/qa-reports-storage.module';
 import { ArchivalModule } from './archival/archival.module';
 import { AutomationReportingModule } from './automation-reporting/automation-reporting.module';
 import { AutomationHealthCheckModule } from './automation-health-check/automation-health-check.module';
+import { PlatformModule } from './platform/platform.module';
+import { IdentityModule } from './identity/identity.module';
+import { TestManagementModule } from './test-management/test-management.module';
+import { TestExecutionModule } from './test-execution/test-execution.module';
+import { IntelligenceModule } from './intelligence/intelligence.module';
 
 @Module({
   controllers: [AppController],
   imports: [
+    // ARCH-01 foundation: legacy wiring stays until the owning context migrates.
+    PlatformModule,
+    IdentityModule,
+    TestManagementModule,
+    TestExecutionModule,
+    IntelligenceModule,
     ConfigModule.forRoot({ isGlobal: true }),
     CacheModule.register({ isGlobal: true }),
     QaReportsStorageModule,
