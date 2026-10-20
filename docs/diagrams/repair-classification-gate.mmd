@@ -1,0 +1,11 @@
+flowchart TD
+    A["One finding per failed case<br/>Backend validates and normalizes the result"] --> B["ALL repair conditions are required<br/>Cause: automation_defect; action: repair<br/>Baseline: defect_present; confidence: high<br/>Non-empty reasoning and cited evidence<br/>Repeatability is not suspected_intermittent"]
+    B --> C{"Repair-eligible<br/>finding?"}
+    C -->|"Yes"| D["Eligible for fix preparation<br/>Still requires QA's Create draft PR request"]
+    C -->|"No"| E["No automatic code edit<br/>Keep or normalize a non-editing recommendation:<br/>retry, investigate, insufficient_evidence or already_fixed"]
+    classDef decision fill:#fff3d6,stroke:#9b711e,color:#493714
+    classDef eligible fill:#e7f5ef,stroke:#327452,color:#193e2d
+    classDef evidence fill:#eef4ff,stroke:#4261a3,color:#17233b
+    class C decision
+    class D eligible
+    class A,B evidence

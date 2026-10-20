@@ -1,0 +1,23 @@
+{
+  "theme": "neutral",
+  "flowchart": {
+    "htmlLabels": true,
+    "curve": "linear",
+    "nodeSpacing": 35,
+    "rankSpacing": 40,
+    "wrappingWidth": 460
+  },
+  "themeVariables": {
+    "fontFamily": "Arial, Helvetica, sans-serif",
+    "fontSize": "17px",
+    "noteBkgColor": "#fff3d6",
+    "noteTextColor": "#493714",
+    "noteBorderColor": "#9b711e"
+  },
+  "sequence": {
+    "mirrorActors": false,
+    "wrap": true,
+    "noteMargin": 15
+  },
+  "markdownAutoWrap": false
+}

@@ -1,0 +1,28 @@
+sequenceDiagram
+    participant CI as CI / report replay
+    participant API as Testsaurus backend
+    participant Worker as Cursor worker
+    actor QA as QA
+    participant GH as GitHub
+
+    CI->>API: Ingest results and evidence for a completed build
+    Note over API,Worker: Repair enabled and evidence ready<br/>Manual trigger or auto-queue<br/>One investigation per build
+    Worker->>API: Poll and claim queued investigation
+    API-->>Worker: Failure snapshots and source settings
+    Note over Worker: Pin source SHA<br/>Composer 2.5<br/>Read-only diagnosis<br/>Groups of up to 20
+    Worker->>API: Save findings, evidence and limitations
+    API->>QA: Ready for QA review
+    Note over Worker,QA: No code edits and no PR<br/>before QA requests preparation
+    QA->>API: Click Create draft PR
+    Worker->>API: Claim QA-requested preparation
+    API-->>Worker: Saved findings and pinned source SHA
+    Note over Worker: Reassess findings<br/>Eligible fixes only
+    Worker->>API: Return cumulative patch or blockers
+    alt Safe patch passes publication checks
+        API->>GH: Publish one combined draft PR
+        GH-->>API: Draft PR link
+        API-->>QA: Review the proposed fix with developers
+    else No safe patch prepared
+        API-->>QA: Fix preparation blocked, findings retained, no PR
+    end
+    Note over API,GH: Publication failure: retain patch and retry without another AI call<br/>QA scenarios are not rerun, validation remains a separate step
