@@ -956,6 +956,7 @@ export * from './automation-health-check';
 export * from './github-test-run-dispatch';
 export * from './test-run-notifications';
 export * from './dashboard';
+export * from './test-case-filter';
 
 export * from './error-rate';
 export * from './test-coverage';

@@ -2,6 +2,7 @@ import { AutomationReportingModule } from '../automation-reporting/automation-re
 import { ErrorRateMetric } from './metrics/error-rate.metric';
 import { TestCoverageMetric } from './metrics/test-coverage.metric';
 import { TestCaseHealthMetric } from './metrics/test-case-health.metric';
+import { TestCaseFilterPieMetric } from './metrics/test-case-filter-pie.metric';
 import { TestCaseHealthService } from './metrics/test-case-health.service';
 import { FailureTrendsMetric } from './metrics/failure-trends.metric';
 import { FailureTrendsService } from './metrics/failure-trends.service';
@@ -15,7 +16,7 @@ import { WidgetRegistry } from './widget.registry';
 @Module({
   imports: [UsersModule, AutomationReportingModule, CoverageReportingModule],
   controllers: [DashboardsController],
-  providers: [ErrorRateMetric, TestCoverageMetric, TestCaseHealthMetric, TestCaseHealthService, FailureTrendsMetric, FailureTrendsService, DashboardsService, DashboardAccessPolicy, WidgetRegistry],
+  providers: [ErrorRateMetric, TestCoverageMetric, TestCaseHealthMetric, TestCaseFilterPieMetric, TestCaseHealthService, FailureTrendsMetric, FailureTrendsService, DashboardsService, DashboardAccessPolicy, WidgetRegistry],
   exports: [WidgetRegistry, DashboardAccessPolicy],
 })
 export class DashboardsModule {}

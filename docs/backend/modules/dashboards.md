@@ -6,7 +6,7 @@ Implemented for issue #109 on `issue/109-testsaurus-dashboard`.
 
 The project sidebar’s Dashboard item opens `/projects/[projectId]/dashboard` in both expanded and collapsed navigation. The overview remains the project landing page and retains the existing reports. The new shell supports an empty project default, up to 20 named private dashboards per user/project, remembered selection, independent copies, rename through Edit, Save/Cancel, reset, and deletion with default fallback.
 
-The production catalog includes Error Rate, Test Coverage, Test Case Health, Failure Trend Over Time, and Recurring Failures, with scopes and views documented below. No sample metric values appear in production. Existing saved defaults stay unchanged; new project defaults and explicit Restore starter layout include released metrics. An authorized admin can add them to an existing default or restore the starter. Private dashboards can add permitted metrics independently.
+The production catalog includes Error Rate, Test Coverage, Test Case Health, Failure Trend Over Time, Recurring Failures, and Pie Chart, with scopes and views documented below. No sample metric values appear in production. Existing saved defaults stay unchanged; new project defaults and explicit Restore starter layout include released starter metrics. Pie Chart is available in the catalog but excluded from automatic starters. An authorized admin can add permitted metrics to an existing default or restore the starter. Private dashboards can add permitted metrics independently.
 
 Shared-default editing requires `MANAGE_PROJECT_DASHBOARDS`. A new built-in **Dashboard Admin** role contains only that scope; explicitly assign it alongside the appropriate content role. Existing Member/Tester roles are not silently granted management permission. Super-admin JWT access follows the existing policy; API keys always honor their embedded project restrictions and scopes. Admin status does not expose another user's private dashboards.
 
@@ -36,10 +36,12 @@ All paths are under `/api/v1/projects/:projectId`, authenticated through the exi
 | DELETE | `/dashboards/:dashboardId?expectedRevision=N` | Owner-only personal delete; shared deletion refused |
 | POST | `/dashboards/:dashboardId/reset` | Revision-checked reset: personal copies current default, shared restores starter |
 | PUT | `/dashboard-preference` | `{ dashboardId }`; accessibility checked before saving |
-| GET | `/dashboard/widget-catalog` | Permitted implemented metrics, currently the first five dashboard metrics |
+| GET | `/dashboard/widget-catalog` | Permitted implemented metrics, including Pie Chart |
 | POST | `/dashboard/widgets/data` | `{ widgets }`, maximum 30, per-ID results; malformed envelopes return 400 |
 
 ## Verification
+
+Issue #159 adds backend/shared Pie Chart support. Its focused dashboard/search suite passes 96 tests, including PostgreSQL filter semantics, snapshot consistency, save/copy/reset, and backup compatibility. Shared build, backend typecheck, and backend build pass. Frontend segment editing/rendering is tracked separately in #160.
 
 Focused tests cover membership revocation, API-key allowlists/scopes, private ownership, shared management permissions, catalog filtering, batch isolation/deduplication, restricted config preservation, backup export/old archives/reference remapping, multiple dashboard selection, draft cancel/conflict/switch choices, repeated widget instances, and breakpoint independence/collision handling.
 
@@ -111,3 +113,17 @@ The daily trend stores no new snapshot. It returns UTC day buckets with passed, 
 Recurring ranking groups by case ID, canonical `tcRefId`, and an outline row-content fingerprint. A scenario needs at least two failed/error executions in the period. Ranking by failure count or percentage has stable count/rate and identity tie-breaks, then pagination; each row includes the full qualifying sample size, original failed/error split, latest failure time and separately labeled current Health State. A changed or inapplicable current Health identity is `not_applicable`, never interpreted as a historical Health result. Clicking a row opens all its selected-period passed/failed/error contributors with exact build and available HTTPS external links. Results lacking a reliable canonical reference are excluded and counted separately, while structural outline parents are never counted.
 
 The authorized detail routes are `GET /api/v1/projects/:projectId/dashboard/failure-trends/ranking` and `/contributors`; both enforce current project/API-key access and both read scopes. `FailureTrendsService` runs set-based PostgreSQL aggregates and paginated reads in repeatable-read transactions. Shared terminal-build eligibility is in `scenario-execution-policy.ts` for use by Health and future execution metrics. The opt-in `FAILURE_TRENDS_TEST_POSTGRES=1` suite uses only a disposable `trends_test` database on `127.0.0.1:35442`. It verifies no last-ten cap, zero/null days, recurrence and sorting, outline parent exclusion, isolation and detail reconciliation. Realistic-history query profiling and browser E2E remain integrated release checks.
+
+## Filter-based Pie Chart (#159)
+
+`test_case_filter_pie`, version 1, is labeled **Pie Chart**, requires `READ_TEST_CASES`, and offers the `pie` view. It uses the existing catalog, widget data, and dashboard save endpoints, with no migration. The segment editor and chart UI are tracked in #160.
+
+Configuration is `{ segments: [{ id, label, filter }] }` with 1–10 segments. IDs are unique, nonblank strings of at most 80 characters with no surrounding whitespace; retain them when renaming or reordering. Names must be nonblank and at most 80 characters. Shared exports in `shared/src/test-case-filter.ts` provide `TestCaseFilterValue` (the existing picker shape), `TestCaseFilter` (optional groups), `TestCaseFilterPieSegment`, and `TestCaseFilterPieConfig`.
+
+Filters accept `q`, `status`, `priority`, `coverage`, `tags`, and `metadata: [{ key, value }]`. Enum groups and tags use OR within a group; groups and metadata pairs combine with AND. Tags match case-insensitively; metadata keys match exactly and values use case-insensitive substring matching. Keyword search retains the existing multi-field and fuzzy matching. Empty or omitted groups do not narrow results; `{}` counts every current test case in the route project, including draft, deprecated, embedded, and all coverage categories. Invalid shapes, unsupported enums, and unknown fields (including project overrides) are rejected before saving or querying.
+
+The provider maps `coverage` to `automationTestCoverage` and executes only `buildSearchSql(...).countSql` for each segment in one repeatable-read transaction. It returns ordered `category_series` categories with segment IDs as keys, labels as names, and record counts as values. Zero matches produce zero. Counts are independent: overlapping records count once per matching segment; no deduplication or automatic Other category is applied.
+
+The registry's internal `includeInStarter: false` option excludes this metric from new defaults, shared starter resets, and starter fallback for old backups. Existing metrics retain their starter behavior. Saved Pie Charts still survive save/copy, personal reset from a configured default, and backup round trips. Tag names and metadata text require no reference remapping.
+
+`FILTER_PIE_TEST_POSTGRES=1` enables `test-case-filter-pie.persistence.spec.ts` against the same disposable `dashboard_test` fixture on `127.0.0.1:35439` used by `DASHBOARD_TEST_POSTGRES=1`. Tests cover single/combined filters, fuzzy search, duplicate tag/metadata matches, empty/zero counts, project isolation, and concurrent changes between segment reads. Never use an application database for these fixtures.
