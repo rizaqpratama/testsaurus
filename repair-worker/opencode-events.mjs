@@ -1,4 +1,4 @@
-import { decodeFailure } from './provider-failure.mjs';
+import { classifyProviderError, decodeFailure } from './provider-failure.mjs';
 import { StringDecoder } from 'node:string_decoder';
 import { resolve } from 'node:path';
 
@@ -39,15 +39,35 @@ export function createOpenCodeCollector({ provider, model, onEvent, images = [],
       textParts.add(part.id); text += part.text;
       if (text.length > 100_000) { reject('report_too_large'); text = text.slice(0,100_001); }
     }
-    if (event.type === 'step_finish') finishReason = ['stop','length','tool-calls','content-filter','error','other','unknown'].includes(part?.reason) ? part.reason : 'unknown';
+    if (event.type === 'step_finish') {
+      finishReason = ['stop','length','tool-calls','content-filter','error','other','unknown'].includes(part?.reason) ? part.reason : 'unknown';
+      const tokens = part?.tokens, cache = tokens?.cache;
+      if (provider === 'opencode' && tokens && Number.isSafeInteger(tokens.input) && tokens.input >= 0
+        && Number.isSafeInteger(tokens.output) && tokens.output >= 0
+        && Number.isSafeInteger(cache?.read ?? 0) && (cache?.read ?? 0) >= 0
+        && Number.isSafeInteger(cache?.write ?? 0) && (cache?.write ?? 0) >= 0
+        && (cache?.read ?? 0) + (cache?.write ?? 0) <= tokens.input) {
+        usage ??= { inputTokens: 0, outputTokens: 0, cachedInputTokens: 0, cacheWriteTokens: 0, model,
+          accounting: { source: 'opencode_provider', coverage: 'partial' } };
+        usage.inputTokens += tokens.input;
+        usage.outputTokens += tokens.output;
+        usage.cachedInputTokens += cache?.read ?? 0;
+        usage.cacheWriteTokens += cache?.write ?? 0;
+        if (![usage.inputTokens, usage.outputTokens, usage.cachedInputTokens, usage.cacheWriteTokens].every(Number.isSafeInteger)) usageInvalid = true;
+      } else if (provider === 'opencode' && tokens) usageInvalid = true;
+    }
     if (event.type === 'step_finish' && part?.reason === 'stop') {
       terminalSeen = true;
       if (final !== null) reject('duplicate_completion');
       final = text;
     }
     if (event.type === 'error') {
-      failure = decodeFailure(event.error?.data?.responseHeaders?.['x-testsaurus-failure']) ?? { kind: 'unknown' };
-      onEvent?.({ kind: 'error', text: `Provider ended: ${failure.kind}` });
+      failure = decodeFailure(event.error?.data?.responseHeaders?.['x-testsaurus-failure'])
+        ?? classifyProviderError(event.error);
+      const detail = [failure.status && `HTTP ${failure.status}`, failure.errorType, failure.errorMessage,
+        failure.requestId && `request ${failure.requestId}`, failure.cfRay && `Cloudflare ${failure.cfRay}`,
+        Number.isSafeInteger(failure.retryAfterMs) && `retry after ${failure.retryAfterMs}ms`].filter(Boolean).join(' · ');
+      onEvent?.({ kind: 'error', text: `Provider ended: ${failure.kind}${detail ? ` (${detail})` : ''}` });
     }
     if (event.type === 'tool_use' && /^[a-zA-Z0-9_]{1,80}$/.test(part?.tool ?? '')) {
       const path=part.state?.input?.filePath;

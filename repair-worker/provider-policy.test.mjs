@@ -96,6 +96,15 @@ test('failure classification follows structured causes and does not inspect mess
   assert.deepEqual(decodeFailure(encodeFailure({kind:'rate_limit',retryAfterMs:1000})),{kind:'rate_limit',retryAfterMs:1000});
   assert.equal(decodeFailure('invalid'),null);
 });
+test('provider diagnostics preserve safe upstream metadata without retaining arbitrary messages',()=>{
+  const failure=classifyProviderError({data:{statusCode:429,responseBody:JSON.stringify({error:{type:'server_error',message:'Upstream request failed: Endpoint is unavailable.'}}),
+    responseHeaders:{'retry-after':'12','x-request-id':'request-456','cf-ray':'diagnostic-123-PDX','authorization':'secret'}}});
+  assert.deepEqual(failure,{kind:'rate_limit',retryAfterMs:12_000,status:429,errorType:'server_error',
+    errorMessage:'Upstream request failed: Endpoint is unavailable.',requestId:'request-456',cfRay:'diagnostic-123-PDX'});
+  const encoded=encodeFailure(failure);
+  assert.deepEqual(decodeFailure(encoded),failure);
+  assert.equal(JSON.stringify(classifyProviderError(new Error('secret prompt and quota exceeded'))).includes('secret prompt'),false);
+});
 
 const ordered={...configuration,primary:{provider:'opencode',model:'deepseek-v4.1-flash-free'},secondary:{provider:'deepseek',model:'deepseek-flash'}};
 test('ordered chain retries each primary once, restores workspaces and records all five executions',async()=>{

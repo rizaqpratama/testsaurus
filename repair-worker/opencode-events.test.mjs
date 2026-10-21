@@ -17,6 +17,17 @@ test('typed adapter failure overrides even valid JSON and exit-success-like stre
   collector.push(line({type:'error',error:{data:{responseHeaders:{'x-testsaurus-failure':encodeFailure({kind:'quota'})}}}}));
   collector.end();assert.equal(collector.report,null);assert.equal(collector.failure.kind,'quota');
 });
+test('native OpenCode provider errors retain bounded request diagnostics in activity events',()=>{
+  const activity=[];const collector=createOpenCodeCollector({onEvent:event=>activity.push(event)});
+  collector.push(line({type:'error',error:{name:'APIError',data:{statusCode:429,
+    responseBody:JSON.stringify({error:{type:'server_error',message:'Upstream request failed: Endpoint is unavailable.'}}),
+    responseHeaders:{'cf-ray':'ray-123-PDX','x-request-id':'request-123','retry-after':'10'}}}}));
+  collector.end();
+  assert.deepEqual(collector.failure,{kind:'rate_limit',retryAfterMs:10_000,status:429,errorType:'server_error',
+    errorMessage:'Upstream request failed: Endpoint is unavailable.',requestId:'request-123',cfRay:'ray-123-PDX'});
+  assert.match(activity[0].text,/HTTP 429.*Endpoint is unavailable.*Cloudflare ray-123-PDX.*retry after 10000ms/);
+  assert.doesNotMatch(activity[0].text,/authorization|secret/i);
+});
 test('truncated streams, duplicate final, malformed JSON and mixed sessions fail closed',()=>{
   for(const output of [text({safe:true})+finish+finish,text({safe:true})+finish.slice(0,-1),
     text({safe:true})+finish+'not json\n',text({safe:true})+line({type:'step_finish',sessionID:'other',part:{reason:'stop'}})]){
@@ -37,6 +48,14 @@ test('sums actual provider counters and rejects a cross-provider measurement',()
   const event={type:'repair_provider_usage',provider:'google',model:'fixture',usage:{inputTokens:50,cachedInputTokens:20,cacheWriteTokens:0,outputTokens:5}};
   collector.push(line(event)+line(event));collector.end();assert.equal(collector.usage.inputTokens,100);
   collector.push(line({...event,provider:'cursor'}));assert.equal(collector.usage,null);
+});
+test('collects native OpenCode token counters across tool steps',()=>{
+  const collector=createOpenCodeCollector({provider:'opencode',model:'deepseek-v4.1-flash-free'});
+  collector.push(line({type:'step_finish',part:{reason:'tool-calls',tokens:{input:100,output:20,cache:{read:30,write:0}}}}));
+  collector.push(line({type:'step_finish',part:{reason:'stop',tokens:{input:80,output:10,cache:{read:20,write:5}}}}));
+  collector.end();
+  assert.deepEqual(collector.usage,{inputTokens:180,outputTokens:30,cachedInputTokens:50,cacheWriteTokens:5,
+    model:'deepseek-v4.1-flash-free',accounting:{source:'opencode_provider',coverage:'partial'}});
 });
 test('diagnostics distinguish bounded stream failures without retaining event contents',()=>{
   for(const [output,reason] of [

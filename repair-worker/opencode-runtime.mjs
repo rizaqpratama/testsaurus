@@ -68,7 +68,7 @@ export async function prepareOpenCodePolicy(parent, { provider, model, triage = 
   const config = { $schema: 'https://opencode.ai/config.json', model: `${provider}/${model}`,
     shell: '/app/opencode-shell.sh',
     enabled_providers: [provider], plugin: provider === 'cursor' ? ['file:///app/opencode-plugin.mjs'] : [],
-    provider: { [provider]: { npm: 'file:///app/opencode-provider.mjs',
+    provider: { [provider]: { ...(provider === 'opencode' ? {} : { npm: 'file:///app/opencode-provider.mjs' }),
       models: { [model]: { name: model, tool_call: true, attachment: supportsImages,
         ...(provider==='opencode'?{cost:{input:0,output:0,cache_read:0,cache_write:0}}:{}),
         limit: { context: 200_000, output: 32_000 }, modalities: { input: supportsImages ? ['text','image'] : ['text'], output: ['text'] } } } } },

@@ -90,3 +90,16 @@ test('free primary uses only the public OpenCode credential and direct secondary
   assert.throws(()=>readAgentConfiguration({...env,DEEPSEEK_API_KEY:''}),/DEEPSEEK_API_KEY/);
   assert.throws(()=>readAgentConfiguration({...env,REPAIR_PRIMARY_PROVIDER:'arbitrary'}),/PRIMARY_PROVIDER/);
 });
+test('OpenCode free model resolves through the pinned CLI built-in provider',async()=>{
+  const root=await mkdtemp(join(tmpdir(),'opencode-free-policy-'));
+  try {
+    const path=await prepareOpenCodePolicy(root,{provider:'opencode',model:'deepseek-v4.1-flash-free',triage:true});
+    const policy=JSON.parse(await readFile(join(path,'opencode.json'),'utf8'));
+    assert.equal(policy.provider.opencode.npm,undefined);
+    assert.deepEqual(policy.enabled_providers,['opencode']);
+    assert.equal(policy.model,'opencode/deepseek-v4.1-flash-free');
+    assert.equal(policy.provider.opencode.models['deepseek-v4.1-flash-free'].tool_call,true);
+    assert.equal(policy.permission.edit,'deny');
+    await chmod(path,0o755);
+  } finally {await rm(root,{recursive:true,force:true})}
+});

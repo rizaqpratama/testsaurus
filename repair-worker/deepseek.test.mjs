@@ -72,19 +72,6 @@ test('DeepSeek quota errors use the existing typed fallback channel without leak
   });
 });
 
-test('OpenCode free adapter pins its free model and never forwards the direct API key to the gateway',async()=>{
-  let request;
-  const provider=createRepairProvider({name:'opencode',apiKey:'direct-secret-must-not-leak',baseURL:'https://untrusted.invalid',fetch:async(url,options)=>{
-    request={url,options,body:JSON.parse(options.body)};return stream();
-  }});
-  for await(const _ of (await provider.languageModel('deepseek-v4.1-flash-free').doStream({prompt,tools,headers:{'x-opencode-session':'real-session-fixture'}})).stream){}
-  assert.equal(request.url,'https://opencode.ai/inference/openai/v1/chat/completions');
-  assert.equal(new Headers(request.options.headers).get('authorization'),'Bearer public');
-  assert.equal(new Headers(request.options.headers).get('x-opencode-session'),'real-session-fixture');
-  assert.equal(request.body.model,'deepseek-v4.1-flash-free');
-  assert.throws(()=>provider.languageModel('deepseek-v4.1-flash'),/Unsupported OpenCode/);
-});
-
 test('OpenCode public model preflight requires the exact free model without forwarding credentials',async()=>{
   const result=await checkOpenCodeFreeModel('deepseek-v4.1-flash-free',async(url,options)=>{
     assert.equal(url,'https://opencode.ai/inference/v1/models');assert.equal(options.headers,undefined);
