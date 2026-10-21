@@ -3,6 +3,7 @@ import { createGoogleGenerativeAI } from '@ai-sdk/google';
 import { createDeepSeek } from '@ai-sdk/deepseek';
 import { DEEPSEEK_API_BASE, DEEPSEEK_MODEL } from './deepseek.mjs';
 import { APICallError } from '@ai-sdk/provider';
+import { randomUUID } from 'node:crypto';
 import { classifyProviderError, encodeFailure } from './provider-failure.mjs';
 
 function terminalError(error) {
@@ -22,6 +23,8 @@ function usageFor(provider, model, part) {
   if (![inputTokens, outputTokens, cachedInputTokens, cacheWriteTokens].every(v => Number.isSafeInteger(v) && v >= 0)
     || cachedInputTokens + cacheWriteTokens > inputTokens) return null;
   return { inputTokens, outputTokens, cachedInputTokens, cacheWriteTokens, model,
+    ...(provider !== 'cursor' && Number.isSafeInteger(part.usage?.outputTokens?.reasoning) ? { reasoningTokens: part.usage.outputTokens.reasoning } : {}),
+    ...(provider !== 'cursor' && Number.isSafeInteger(part.usage?.outputTokens?.text) ? { textOutputTokens: part.usage.outputTokens.text } : {}),
     accounting: { source: 'opencode_provider', coverage: 'partial' } };
 }
 
@@ -35,13 +38,20 @@ export function createRepairProvider(options) {
   return { languageModel(model) {
     if (provider === 'deepseek' && model !== DEEPSEEK_MODEL) throw new Error('Unsupported DeepSeek repair model');
     const original = sdk.languageModel(model);
-    return wrapRepairModel(original, { provider, model });
+    return wrapRepairModel(original, { provider, model, maxToolTurns: options.repairMaxToolTurns });
   } };
 }
 
-export function wrapRepairModel(original, { provider, model, write = emit }) {
+export function wrapRepairModel(original, { provider, model, write = emit, maxToolTurns = 100 }) {
+    if (!Number.isSafeInteger(maxToolTurns) || maxToolTurns < 1 || maxToolTurns > 100) throw new Error('Invalid provider tool budget');
+    let requests = 0;
     return new Proxy(original, { get(target, property) {
       if (property === 'doStream') return async (input) => {
+        const requestId = randomUUID();
+        write({ type: 'repair_provider_request', provider, model, requestId });
+        if (requests++ >= maxToolTurns) input = { ...input, tools: [], toolChoice: { type: 'none' },
+          prompt: [...(input.prompt ?? []), { role: 'user', content: [{ type: 'text',
+            text: 'The investigation budget is exhausted. Return the exact required JSON now, covering every supplied case. State unresolved evidence as limitations and use conservative actions. Do not request more tools.' }] }] };
         try {
           const result = await target.doStream(input);
           const reader = result.stream.getReader();
@@ -60,7 +70,7 @@ export function wrapRepairModel(original, { provider, model, write = emit }) {
                 }
                 if (part.type === 'finish') {
                   const usage = usageFor(provider, model, part);
-                  if (usage) write({ type: 'repair_provider_usage', provider, model, usage });
+                  if (usage) write({ type: 'repair_provider_usage', provider, model, requestId, usage });
                 }
                 controller.enqueue(part);
               } catch (error) {

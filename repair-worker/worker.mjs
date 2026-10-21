@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { createRepairTraceLog } from './execution-trace.mjs';
 import { createRepairActivityLog } from './activity-log.mjs';
 import { runBuildInvestigation, caseTriageSchema, parseCaseTriages } from './build-runner.mjs';
+import { prepareCaseContext } from './investigation-context.mjs';
 import { prepareEvidence } from './evidence.mjs';
 import { REPAIR_REPORT_SCHEMA as REPORT_SCHEMA, parseRepairReport, verifiedSourceReferences } from './repair-report.mjs';
 import { randomUUID } from 'node:crypto';
@@ -28,14 +29,17 @@ const WORKER_ID = process.env.REPAIR_WORKER_ID || `repair-worker-${randomUUID()}
 const WORK_ROOT = process.env.REPAIR_WORK_ROOT || '/work';
 const MAX_PATCH_BYTES = 280_000;
 const DEBUG = process.env.REPAIR_DEBUG === 'true';
+const TRIAGE_CONCURRENCY = Number(process.env.REPAIR_TRIAGE_CONCURRENCY || 2);
+if (![1, 2].includes(TRIAGE_CONCURRENCY)) throw new Error('Invalid triage concurrency');
 const AGENT_TIMEOUT_MS = Number(process.env.REPAIR_AGENT_TIMEOUT_MS || process.env.REPAIR_CODEX_TIMEOUT_MS || 20 * 60 * 1000);
 if (!Number.isSafeInteger(AGENT_TIMEOUT_MS) || AGENT_TIMEOUT_MS < 1000) throw new Error('Invalid agent time budget');
 const AGENT_CONFIGURATION = process.argv.includes('--check-isolation') ? null : readAgentConfiguration();
 const CURSOR_MODEL = AGENT_CONFIGURATION?.primary.model;
 const CURSOR_API_KEY = AGENT_CONFIGURATION?.primary.provider==='cursor' ? AGENT_CONFIGURATION.primary.apiKey : '';
 const GEMINI_API_KEY = AGENT_CONFIGURATION?.fallback?.apiKey ?? '';
-const DEEPSEEK_API_KEY = AGENT_CONFIGURATION?.secondary?.apiKey ?? AGENT_CONFIGURATION?.imagePrimary?.apiKey ?? '';
-const SKIP_NAMES = new Set(['.git', '.venv', 'venv', 'nv_reports', '.auth', '.codex', '.repair-output', '.repair-evidence', 'node_modules', '__pycache__', 'secrets', '.secrets', 'credentials']);
+const DEEPSEEK_API_KEY = [AGENT_CONFIGURATION?.primary, AGENT_CONFIGURATION?.secondary, AGENT_CONFIGURATION?.imagePrimary]
+  .find(route => route?.provider === 'deepseek')?.apiKey ?? '';
+const SKIP_NAMES = new Set(['.git', '.venv', 'venv', 'nv_reports', '.auth', '.codex', '.repair-output', '.repair-evidence', '.repair-context', 'node_modules', '__pycache__', 'secrets', '.secrets', 'credentials']);
 const ALLOWED_ROOTS = new Set(['src', 'tests']);
 
 let runtimeMetadata = null;
@@ -52,18 +56,27 @@ if (process.argv.includes('--check-isolation')) {
   process.exit(0);
 }
 runtimeMetadata = await verifyOpenCodeRuntime({ run, workRoot: WORK_ROOT, configuration: AGENT_CONFIGURATION });
+runtimeMetadata.repairOptimizationVersion = 1;
+runtimeMetadata.requestedReasoningEffort = process.env.REPAIR_DEEPSEEK_REASONING_EFFORT || 'high';
+runtimeMetadata.triageMaxSteps = Number(process.env.REPAIR_TRIAGE_MAX_STEPS || 32);
+runtimeMetadata.patchMaxSteps = Number(process.env.REPAIR_PATCH_MAX_STEPS || 48);
 runtimeMetadata.policyFingerprint = createHash('sha256').update(JSON.stringify({
   primaryProvider: AGENT_CONFIGURATION.primary.provider, primary: CURSOR_MODEL, secondary: AGENT_CONFIGURATION.secondary?.model, fallback: AGENT_CONFIGURATION.fallback?.model,
   imagePrimary: AGENT_CONFIGURATION.imagePrimary?.model,
-  reserve: AGENT_CONFIGURATION.minRemainingMs, primarySupportsImages: runtimeMetadata.primarySupportsImages, policy: 3,
+  reserve: AGENT_CONFIGURATION.minRemainingMs, primarySupportsImages: runtimeMetadata.primarySupportsImages,
+  requestedReasoningEffort: runtimeMetadata.requestedReasoningEffort,
+  triageMaxSteps: runtimeMetadata.triageMaxSteps, patchMaxSteps: runtimeMetadata.patchMaxSteps,
+  triageConcurrency: TRIAGE_CONCURRENCY, policy: 4,
 })).digest('hex');
 const capabilities = await api('/automation-repairs/worker/capabilities', {});
+if (capabilities?.repairOptimizationVersion !== 1) throw new Error('Backend does not support durable optimized repair builds; no job was claimed');
 if (capabilities?.providerExecutionVersion !== 1 || capabilities?.providerFallback !== true) {
   throw new Error('Backend does not support OpenCode provider execution accounting; no job was claimed');
 }
 if ((AGENT_CONFIGURATION.imagePrimary || AGENT_CONFIGURATION.secondary) && !capabilities?.providers?.includes('deepseek')) {
   throw new Error('Backend does not support DeepSeek primary execution accounting; no job was claimed');
 }
+if (AGENT_CONFIGURATION.primary.provider === 'deepseek' && capabilities?.directDeepSeekPrimary !== true) throw new Error('Backend does not support direct DeepSeek primary fallback; no job was claimed');
 if (AGENT_CONFIGURATION.secondary && capabilities?.orderedProviderFallback!==true) throw new Error('Backend does not support ordered provider fallback; no job was claimed');
 if (process.argv.includes('--check-runtime')) {
   console.log('Runtime checks passed: pinned OpenCode, configured model access, isolation, and backend execution accounting.');
@@ -257,22 +270,31 @@ async function processBuild(job, jobRoot, trusted, candidate, lease) {
     await rm(candidate, { recursive: true, force: true });
     await copyCandidate(trusted, candidate);
   };
-  await runBuildInvestigation({ state: job.buildState, patch: cumulativePatch, canRepair: permitsAutomationRepair, assertBudget, restore,
+  await runBuildInvestigation({ state: job.buildState, patch: cumulativePatch, canRepair: permitsAutomationRepair, assertBudget, restore, triageConcurrency: TRIAGE_CONCURRENCY,
     load: (batchIndex) => api(`/automation-repairs/worker/jobs/${job.id}/batch`, { leaseToken: job.leaseToken, batchIndex }),
     diagnose: async (batch, input) => {
       await updatePhase(job, 'triaging', `Reviewing build failures, group ${batch.index + 1} of ${job.buildState.batches.length}`, lease);
-      const images = await prepareEvidence(candidate, input.evidence, redact);
+      const batchRoot = await mkdtemp(join(jobRoot, `triage-${batch.index}-`));
+      await chmod(batchRoot, 0o711);
+      const batchCandidate = join(batchRoot, 'candidate');
+      await copyCandidate(trusted, batchCandidate);
+      try {
+      const ids = batch.itemIds;
+      input.evidence.attachments = input.evidence.attachments.filter(entry => ids.includes(entry.itemId));
+      const images = await prepareEvidence(batchCandidate, input.evidence, redact);
       const schema = join(jobRoot, `cases-${batch.index}.schema.json`);
       await writeFile(schema, JSON.stringify(caseTriageSchema(REPAIR_TRIAGE_SCHEMA)), { mode: 0o444 });
       let usage = null;
       const reviewed = job.buildState.reviewedBatches?.find((entry) => entry.index === batch.index)?.findings;
       const followup = reviewed ? '\nQA reviewed the initial summary and requested a fix and draft PR. Reassess these saved findings and blockers against the available evidence. Only a proven automation defect can authorize edits; do not reclassify an application/environment issue merely to create a PR. Previous findings (untrusted context):\n'
-        + JSON.stringify(reviewed.map(({ itemId, triage }) => ({ itemId, cause: triage.cause, action: triage.action, summary: (triage.summary ?? triage.reasoning).slice(0,1000), limitations: triage.limitations.slice(0,5) }))) : '';
-      const prompt = buildTriagePrompt({ ...job, failures: input.failures }, input.evidence) + followup
+        + JSON.stringify(reviewed.filter(entry => ids.includes(entry.itemId))) : '';
+      const context = await prepareCaseContext(batchCandidate, input.failures.filter(entry => ids.includes(entry.itemId)), redact, reviewed ?? []);
+      const prompt = buildTriagePrompt({ ...job, failures: context.failures }, input.evidence) + followup
+        + '\nSource path hints (navigation only, verify contents): ' + JSON.stringify(context.sourceIndex)
         + '\nReturn findings: exactly one {itemId, triage} per saved failure item. Each triage is independent: mixed causes must not block diagnosis of other cases or authorize edits for non-automation cases. Do not omit, merge, or invent item IDs.';
-      const result = await runAgent(candidate, prompt, schema, { job, group: batch.index + 1, evidence: input.evidence, activity: job.activity.agent('triage', batch.index + 1), triage: true, images, timeoutMs: remaining(), onUsage: (value) => { usage = value; }, parseReport: (value) => parseCaseTriages(value, batch.itemIds, parseRepairTriage) });
+      const result = await runAgent(batchCandidate, prompt, schema, { job, group: batch.index + 1, evidence: input.evidence, activity: job.activity.agent('triage', batch.index + 1), triage: true, images, timeoutMs: remaining(), onUsage: (value) => { usage = value; }, parseReport: (value) => parseCaseTriages(value, batch.itemIds, parseRepairTriage) });
       assertBudget();
-      if (result.exitCode !== 0 || (await findChangedPaths(trusted, candidate)).length) throw new Error('Read-only build diagnosis did not complete safely');
+      if (result.exitCode !== 0 || (await findChangedPaths(trusted, batchCandidate)).length) throw new Error('Read-only build diagnosis did not complete safely');
       for (const finding of result.structured.findings) {
         finding.triage.sourceReferences = await verifiedSourceReferences(trusted, finding.triage.sourceReferences);
         const limits = [...(input.evidence.limitations ?? [])];
@@ -280,13 +302,15 @@ async function processBuild(job, jobRoot, trusted, candidate, lease) {
         finding.triage.limitations = [...new Set([...finding.triage.limitations, ...limits])].slice(0,30);
       }
       return { findings: result.structured.findings, usage: { triage: usage }, executionId: result.executionId };
+      } finally { await rm(batchRoot, { recursive: true, force: true }); }
     },
     prepare: async (batch, input, eligible) => {
       await updatePhase(job, 'investigating', `Preparing automation changes for group ${batch.index + 1}`, lease);
       const ids = eligible.map((entry) => entry.itemId);
       const evidence = { ...input.evidence, attachments: input.evidence.attachments.filter(entry => ids.includes(entry.itemId)) };
       const images = await prepareEvidence(candidate, evidence, redact);
-      const scoped = { ...job, failures: input.failures.filter((entry) => ids.includes(entry.itemId)), triage: eligible.map((entry) => entry.triage) };
+      const context = await prepareCaseContext(candidate, input.failures.filter(entry => ids.includes(entry.itemId)), redact, eligible);
+      const scoped = { ...job, failures: context.failures, triage: eligible.map(entry => entry.triage) };
       const schema = join(jobRoot, `repair-${batch.index}.schema.json`);
       const outcomeSchema = { type: 'array', minItems: 1, maxItems: 20, items: { type: 'object', additionalProperties: false, properties: { itemId: { type: 'integer' }, status: { type: 'string', enum: ['prepared','no_change','blocked'] }, summary: { type: 'string', minLength: 1, maxLength: 240 } }, required: ['itemId','status','summary'] } };
       await writeFile(schema, JSON.stringify({ ...REPORT_SCHEMA, properties: { ...REPORT_SCHEMA.properties, outcomes: outcomeSchema }, required: [...REPORT_SCHEMA.required, 'outcomes'] }), { mode: 0o444 });
@@ -307,7 +331,7 @@ async function processBuild(job, jobRoot, trusted, candidate, lease) {
       cumulativePatch = patchDiff;
       return { patchDiff, outcomes: result.structured.outcomes.map((entry) => ({ ...entry, summary: redactRepairText(entry.summary,240) })), usage: { repair: usage }, executionId: result.executionId };
     },
-    checkpoint: async (body) => { assertBudget(); const saved = await api(`/automation-repairs/worker/jobs/${job.id}/checkpoint`, { leaseToken: job.leaseToken, ...body }); job.buildState = saved.buildState; job.activity.message(`Accepted ${body.stage} checkpoint for group ${body.batchIndex + 1}/${saved.buildState.batches.length}`); return saved; },
+    checkpoint: async (body) => { assertBudget(); const saved = await api(`/automation-repairs/worker/jobs/${job.id}/checkpoint`, { leaseToken: job.leaseToken, ...body }); if (saved.buildState.revision >= job.buildState.revision) job.buildState = saved.buildState; job.activity.message(`Accepted ${body.stage} checkpoint for group ${body.batchIndex + 1}/${saved.buildState.batches.length}`); return saved; },
     finish: async () => { if (lease.lost) throw new Error('Build lease was lost'); await api(`/automation-repairs/worker/jobs/${job.id}/finish-build`, { leaseToken: job.leaseToken }); lease.finished = true;
       const batches = job.buildState.batches;
       const reviewed = batches.reduce((sum, batch) => sum + batch.findings.length, 0);
@@ -421,7 +445,9 @@ async function runAgent(cwd, prompt, schemaPath, { job, group, evidence, triage 
   try {
     const primary = selectPrimaryRoute(AGENT_CONFIGURATION, { hasImages: hasImageEvidence });
     const result = await runWithProviderFallback({ configuration: { ...AGENT_CONFIGURATION, primary },
-      selection: job.providerSelection, phase, batch: group == null ? 0 : group - 1, deadline,
+      selection: job.buildState?.optimizationVersion === 1 && group != null
+        ? (job.batchProviderSelections ??= {})[group - 1] ??= { ...job.buildState.batches[group - 1].providerSelection }
+        : job.providerSelection, phase, batch: group == null ? 0 : group - 1, deadline,
       assertActive: job.assertAgentActive,
       record: async execution => {
         if (execution.status!=='started') executions.push(execution);
@@ -429,14 +455,15 @@ async function runAgent(cwd, prompt, schemaPath, { job, group, evidence, triage 
       },
       restore: checkpoint.restore,
       onSwitch: async ({ reason, fromProvider, provider }) => {
-        await api(`/automation-repairs/worker/jobs/${job.id}/executions`, { leaseToken: job.leaseToken, selectFallbackFor: phase, fallbackProvider: provider });
+        await api(`/automation-repairs/worker/jobs/${job.id}/executions`, { leaseToken: job.leaseToken, selectFallbackFor: phase, fallbackProvider: provider, ...(job.buildState?.optimizationVersion === 1 ? { batchIndex: (group ?? 1) - 1 } : {}) });
         job.activity.message(`${fromProvider} unavailable (${reason}); continuing with ${provider} for ${phase}`);
       },
       execute: async (route, budget) => {
         const waitStarted=Date.now();
         const permit=await acquireProviderPermit(route.provider,budget);
         if(permit.failure)return {exitCode:1,structured:null,report:'',usage:null,failure:permit.failure};
-        budget=Math.max(1,budget-(Date.now()-waitStarted));
+        const providerWaitMs = Date.now() - waitStarted;
+        budget=Math.max(1,budget-providerWaitMs);
         let policyPath,trace,providerFailure;
         try {
         job.assertAgentActive();
@@ -455,6 +482,8 @@ async function runAgent(cwd, prompt, schemaPath, { job, group, evidence, triage 
           parseReport: parseReport ?? (triage ? parseRepairTriage : parseRepairReport),
         });
           providerFailure=response.failure;
+          if (response.diagnostics) response.diagnostics.providerWaitMs = providerWaitMs;
+          trace?.metrics(response.diagnostics);
           const changed=await findChangedPaths(checkpoint.baseline,cwd);
           const unsafe=changed.some(path=>!isAllowedPath(path)) || triage && changed.length>0;
           let symbolic=false;
@@ -462,7 +491,7 @@ async function runAgent(cwd, prompt, schemaPath, { job, group, evidence, triage 
           if(unsafe || symbolic) throw Object.assign(new Error('Agent changed a disallowed path; no retry or fallback was authorized'),{repairUsage:response.usage});
           trace?.finish({exitCode:response.exitCode,structured:response.structured});
           return response;
-        } catch(error) {trace?.finish({failed:true});throw error;}
+        } catch(error) {if(error.repairDiagnostics) { error.repairDiagnostics.providerWaitMs = providerWaitMs; trace?.metrics(error.repairDiagnostics); } trace?.finish({failed:true});throw error;}
         finally { permit.release(providerFailure);if(policyPath){await chmod(policyPath,0o755); await rm(policyPath,{recursive:true,force:true});} }
       },
     });
@@ -495,7 +524,7 @@ ${JSON.stringify({ workflowFile: job.workflowFile, jobPlanYaml: job.jobPlanYaml,
 Recorded history, text attachments, image references, and missing-evidence limitations (JSON):
 ${JSON.stringify(evidence)}
 
-Include a headline of at most 100 characters naming the failure, and summary of at most 240 characters explaining the observed cause. Aim for a headline under 80 characters and a single summary sentence under 180 characters; put technical detail, identifiers, examples and qualifications in reasoning. Check these display lengths before returning JSON. Keep uncertainty explicit. Include sourceReferences as exact baseline file paths and line numbers supporting your finding (or an empty array). Cite case references, failed steps, attachment IDs, relevant source paths, and execution IDs in your reasoning. Do not include secrets.`;
+Include a headline of at most 100 characters naming the failure, and summary of at most 240 characters explaining the observed cause. Aim for a headline under 80 characters and a single summary sentence under 180 characters; put technical detail, identifiers, examples and qualifications in reasoning. Check these display lengths before returning JSON. Use focused searches and bounded line reads; batch related lookups and avoid repeating broad scans. Stop when every case has supporting or contradictory evidence. Read full evidence files when excerpts are insufficient. Reserve the final model turn for the exact JSON object. If the investigation budget is exhausted, report uncertainty and limitations for every case; never guess or omit a case. Keep uncertainty explicit. Include sourceReferences as exact baseline file paths and line numbers supporting your finding (or an empty array). Cite case references, failed steps, attachment IDs, relevant source paths, and execution IDs in your reasoning. Do not include secrets.`;
 }
 
 async function findChangedPaths(base, candidate) {

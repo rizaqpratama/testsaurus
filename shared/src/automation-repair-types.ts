@@ -68,6 +68,11 @@ export interface AutomationRepairTokenUsage {
   inputTokens: number;
   cachedInputTokens: number;
   outputTokens: number;
+  /** Optional breakdowns; both are subsets of inclusive output. */
+  reasoningTokens?: number;
+  textOutputTokens?: number;
+  /** Number of measured model requests, not tool invocations. */
+  requestCount?: number;
   cacheWriteTokens?: number;
   model?: string;
   /** Aggregated batches reported differing or unknown models; no single rate can price the total. */
@@ -122,10 +127,14 @@ export type AutomationRepairClassification =
   | 'unknown';
 
 export interface AutomationRepairAttemptRuntimeMetadata {
+  repairOptimizationVersion?: 1;
+  requestedReasoningEffort?: 'low' | 'high' | 'max';
+  triageMaxSteps?: number;
+  patchMaxSteps?: number;
   harness?: 'opencode';
   opencodeVersion?: string;
   cursorProviderVersion?: string;
-  primaryProvider?: 'cursor' | 'opencode';
+  primaryProvider?: 'cursor' | 'opencode' | 'deepseek';
   fallbackModel?: string | null;
   secondaryModel?: string | null;
   imagePrimaryModel?: string | null;
@@ -133,7 +142,7 @@ export interface AutomationRepairAttemptRuntimeMetadata {
   primarySupportsImages?: boolean;
   policyFingerprint?: string;
   executions?: AutomationRepairProviderExecution[];
-  providerSelection?: Partial<Record<'triage' | 'repair','google' | 'deepseek'>>;
+  providerSelection?: Partial<Record<'triage' | 'repair','google' | 'deepseek' | 'opencode'>>;
   agentProvider?: 'cursor' | 'codex';
   cursorVersion?: string | null;
   requestedModel?: string | null;
@@ -159,6 +168,15 @@ export interface AutomationRepairProviderExecution {
   sessionId?: string;
   failureKind?: 'quota' | 'rate_limit' | 'transient' | 'auth' | 'model' | 'protocol' | 'cancelled' | 'unknown';
   usage: AutomationRepairTokenUsage | null;
+  diagnostics?: AutomationRepairExecutionDiagnostics;
+}
+
+export interface AutomationRepairExecutionDiagnostics {
+  requestCount: number;
+  toolCount: number;
+  promptCharacters: number;
+  providerWaitMs: number;
+  durationMs: number;
 }
 
 export type AutomationRepairAttemptResult = AutomationRepairResult;
@@ -259,6 +277,6 @@ export interface AutomationRepairEvidenceBundle {
     repository: string | null; configurationVersion: number | null; planDigest: string | null;
     errorLog: string | null; errorStack: string | null; recordedAt: string;
   }>;
-  attachments: Array<{ id: number; itemId: number; name: string; mimeType: string; content: string; encoding: 'utf8' | 'base64' }>;
+  attachments: Array<{ id: number; itemId: number; name: string; mimeType: string; content: string; fullContent?: string; encoding: 'utf8' | 'base64' }>;
   limitations: string[];
 }

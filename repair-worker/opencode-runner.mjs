@@ -54,6 +54,8 @@ export async function executeOpenCode({ run, runnerArgs, cwd, prompt, schemaPath
   const validate = new Ajv({ strict: true, allErrors: true }).compile(schema);
   const input = `${prompt}\n\n${unsupportedImages ? `${UNSUPPORTED_IMAGE_LIMITATION} Screenshot files are hidden. Use source, text evidence and history only. Do not decode, reconstruct or claim to see screenshot contents. Include this limitation in every finding.\n\n` : images.length ? `Read these evidence images with the image/file tool. If unreadable, say so in limitations:\n${images.join('\n')}\n\n` : ''}Return ONLY one JSON object matching this exact JSON Schema. No Markdown fences or commentary outside the object. Do not write a report file.\n${JSON.stringify(schema)}`;
   const collector = createOpenCodeCollector({ provider, model, onEvent, images: unsupportedImages ? [] : images, cwd });
+  const started = Date.now();
+  const diagnostics = () => ({ ...collector.metrics, promptCharacters: input.length, providerWaitMs: 0, durationMs: Date.now() - started });
   let streamed = false, result;
   try {
     try { await onInput?.(input); } catch { /* Optional diagnostics. */ }
@@ -63,19 +65,21 @@ export async function executeOpenCode({ run, runnerArgs, cwd, prompt, schemaPath
     if (!streamed && result.stdout) collector.push(result.stdout);
   } catch (error) {
     error.repairUsage = collector.usage;
+    error.repairDiagnostics = diagnostics();
     error.repairSessionId = secrets.filter(Boolean).some(secret=>collector.sessionId?.includes(secret)) ? null : collector.sessionId;
     throw error;
   } finally { collector.end(); onUsage?.(collector.usage); }
   const base = { ...result, exitCode: collector.failure && result.exitCode===0 ? 1 : result.exitCode,
     report: '', structured: null, sessionId: collector.sessionId,
     usage: collector.usage, failure: collector.failure };
+  base.diagnostics = diagnostics();
   const invalidReport=(reason,detail='')=>{
     if(secrets.filter(Boolean).some(secret=>detail.includes(secret)))detail='[redacted]';
     const diagnostics={...collector.diagnostics,reason};
     const safeSession=secrets.filter(Boolean).some(secret=>base.sessionId?.includes(secret)) ? null : base.sessionId;
     onEvent?.({kind:'report_validation',...diagnostics});
     return Object.assign(new Error(`OpenCode returned an invalid structured report [${reason}]${detail ? `: ${detail}` : ''}; no code change was accepted`),
-      {code:'REPAIR_REPORT_INVALID',repairUsage:collector.usage,repairSessionId:safeSession,repairReportDiagnostics:diagnostics});
+      {code:'REPAIR_REPORT_INVALID',repairUsage:collector.usage,repairSessionId:safeSession,repairReportDiagnostics:diagnostics,repairDiagnostics:base.diagnostics});
   };
   if (secrets.filter(Boolean).some(secret=>base.sessionId?.includes(secret))) throw invalidReport('credential_in_session');
   if (result.exitCode !== 0 || collector.failure) return base;

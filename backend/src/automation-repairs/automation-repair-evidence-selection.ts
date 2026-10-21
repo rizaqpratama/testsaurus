@@ -55,3 +55,11 @@ export function selectRepairEvidenceAttachments<T extends RepairEvidenceArtifact
   const text = roundRobin(ranked.map((list) => list.filter((record) => EVIDENCE_TEXT_TYPES.has(record.mimeType))), REPAIR_EVIDENCE_LIMITS.attachments - images.length);
   return [...images, ...text];
 }
+
+/** Reserve bytes for every represented case and text artifact before loading. */
+export function repairTextBudgets(records: RepairEvidenceArtifact[], total = 200_000): Map<number, number> {
+  const text = records.filter(record => EVIDENCE_TEXT_TYPES.has(record.mimeType));
+  const cases = new Set(text.map(record => record.testRunItemId));
+  return new Map(text.map(record => [record.id, Math.min(64_000,
+    Math.floor(total / Math.max(1, cases.size) / text.filter(other => other.testRunItemId === record.testRunItemId).length))]));
+}

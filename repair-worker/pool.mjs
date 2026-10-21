@@ -9,7 +9,9 @@ import {createProviderCoordinator} from './provider-coordinator.mjs';
 export function readPoolConfiguration(env=process.env) {
   const number=(name,fallback,max)=>{const value=Number(env[name]||fallback);if(!Number.isSafeInteger(value)||value<1||value>max)throw new Error(`Invalid ${name}`);return value;};
   const width=number('REPAIR_WORKER_CONCURRENCY',2,16);
-  return {width,limits:{opencode:number('REPAIR_OPENCODE_CONCURRENCY',1,width),cursor:number('REPAIR_CURSOR_CONCURRENCY',width,width),google:number('REPAIR_GEMINI_CONCURRENCY',1,width),deepseek:number('REPAIR_DEEPSEEK_CONCURRENCY',1,width)},
+  const triage=number('REPAIR_TRIAGE_CONCURRENCY',2,2);
+  const providerMax=width*triage;
+  return {width,limits:{opencode:number('REPAIR_OPENCODE_CONCURRENCY',2,providerMax),cursor:number('REPAIR_CURSOR_CONCURRENCY',width,providerMax),google:number('REPAIR_GEMINI_CONCURRENCY',1,providerMax),deepseek:number('REPAIR_DEEPSEEK_CONCURRENCY',2,providerMax)},
     cooldownMs:number('REPAIR_PROVIDER_COOLDOWN_MS',60_000,300_000)};
 }
 

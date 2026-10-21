@@ -10,23 +10,33 @@ export async function runBuildInvestigation({
   checkpoint,
   finish,
   assertBudget,
+  triageConcurrency = 1,
 }) {
   let current = state;
-  for (const batch of current.batches) {
-    if (batch.findings.length) continue;
-    assertBudget();
-    const input = await load(batch.index);
-    const result = await diagnose(batch, input);
-    const saved = await checkpoint({
-      stage: "triage",
-      batchIndex: batch.index,
-      revision: current.revision,
-      findings: result.findings,
-      usage: result.usage,
-      ...(result.executionId ? { executionId: result.executionId } : {}),
-    });
-    current = saved.buildState;
+  if (!Number.isSafeInteger(triageConcurrency) || triageConcurrency < 1 || triageConcurrency > 2) throw new Error('Invalid triage concurrency');
+  const pending = current.batches.filter(batch => batch.findings.length < batch.itemIds.length);
+  let next = 0, failure;
+  async function diagnoseNext() {
+    while (!failure && next < pending.length) {
+      const batch = pending[next++];
+      try {
+        assertBudget();
+        const input = await load(batch.index);
+        const itemIds = batch.itemIds.filter(id => !batch.findings.some(finding => finding.itemId === id));
+        const result = await diagnose({ ...batch, itemIds }, input);
+        const saved = await checkpoint({
+          stage: 'triage', batchIndex: batch.index, revision: current.revision,
+          findings: result.findings, usage: result.usage,
+          ...(input.evidenceSha256 ? { evidenceSha256: input.evidenceSha256 } : {}),
+          ...(result.executionId ? { executionId: result.executionId } : {}),
+        });
+        if (saved.buildState.revision >= current.revision) current = saved.buildState;
+      } catch (error) { failure ??= error; }
+    }
   }
+  // Successful siblings checkpoint immediately, even if an earlier batch fails.
+  await Promise.all(Array.from({ length: state.optimizationVersion === 1 ? triageConcurrency : 1 }, diagnoseNext));
+  if (failure) throw failure;
   // The first pass ends at a reviewable summary. Only a QA-requested repair
   // stage may restore a patch or invoke an editing agent.
   if (current.stage === 'review') {

@@ -54,7 +54,7 @@ test('collects native OpenCode token counters across tool steps',()=>{
   collector.push(line({type:'step_finish',part:{reason:'tool-calls',tokens:{input:100,output:20,cache:{read:30,write:0}}}}));
   collector.push(line({type:'step_finish',part:{reason:'stop',tokens:{input:80,output:10,cache:{read:20,write:5}}}}));
   collector.end();
-  assert.deepEqual(collector.usage,{inputTokens:180,outputTokens:30,cachedInputTokens:50,cacheWriteTokens:5,
+  assert.deepEqual(collector.usage,{inputTokens:235,outputTokens:30,cachedInputTokens:50,cacheWriteTokens:5,maxContextTokens:130,requestCount:2,textOutputTokens:30,
     model:'deepseek-v4.1-flash-free',accounting:{source:'opencode_provider',coverage:'partial'}});
 });
 test('diagnostics distinguish bounded stream failures without retaining event contents',()=>{

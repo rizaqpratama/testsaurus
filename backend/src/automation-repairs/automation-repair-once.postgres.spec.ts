@@ -10,7 +10,7 @@ import { newRepairBuild, REPAIR_INVESTIGATION_BATCH_SIZE, REPAIR_INVESTIGATION_C
 
 function legacyBuild(count:number) {
   const state=newRepairBuild(Array.from({length:count},(_,i)=>i+1));
-  delete state.caseLimit;delete state.excludedItemIds;delete state.stage;
+  delete state.optimizationVersion;delete state.caseLimit;delete state.excludedItemIds;delete state.stage;
   state.batches=Array.from({length:Math.ceil(count/20)},(_,index)=>({index,itemIds:Array.from({length:Math.min(20,count-index*20)},(_,i)=>index*20+i+1),findings:[],outcomes:[],repaired:false}));
   return state;
 }
@@ -65,7 +65,14 @@ postgres('one investigation per build (PostgreSQL)', () => {
     if (admin?.isInitialized) { await admin.query(`DROP SCHEMA IF EXISTS ${schema} CASCADE`); await admin.destroy(); }
   });
 
-  const queue = (executionId = 1, baseBranch = 'master') => service.createForExecution(116, 1, { executionId, baseBranch });
+  // Legacy checkpoint/recovery coverage; optimized concurrency is exercised separately.
+  const queue = async (executionId = 1, baseBranch = 'master') => {
+    const result = await service.createForExecution(116, 1, { executionId, baseBranch });
+    const saved = await jobs().findOneByOrFail({id:result.id});
+    delete saved.buildState!.optimizationVersion;
+    await jobs().update(saved.id,{buildState:saved.buildState});
+    return result;
+  };
   it('lets two workers claim different jobs concurrently with independent leases',async()=>{
     const first=await queue(1),second=await queue(2);
     const claims=await Promise.all(['slot-one','slot-two'].map(workerId=>service.claim({workerId,protocolVersion:2})));
@@ -262,4 +269,40 @@ postgres('one investigation per build (PostgreSQL)', () => {
     expect(report).toMatchObject({status:'triaged',publicationStatus:'off',progress:{reviewed:45,complete:true}});
   });
 
+  it('fences old workers and persists concurrent optimized checkpoints exactly once (PostgreSQL)',async()=>{
+    failureTotal=20;
+    const created=await service.createForExecution(116,1,{executionId:1,baseBranch:'master'});
+    expect(await service.claim({workerId:'old-worker',protocolVersion:2})).toBeNull();
+    const claim=(await service.claim({workerId:'optimized-worker',protocolVersion:2,runtimeMetadata:{repairOptimizationVersion:1}}))!;
+    await service.heartbeat(created.id,{leaseToken:claim.leaseToken!,phase:'preparing',resolvedCommit:'a'.repeat(40)});
+    const saved=await jobs().findOneByOrFail({id:created.id});
+    const {repairEvidenceScope}=await import('./automation-repair-evidence-snapshot.service');
+    for(const batch of saved.buildState!.batches)batch.evidenceSnapshot={version:1,key:`fixture-${batch.index}`,
+      sha256:'b'.repeat(64),scopeHash:repairEvidenceScope(saved,batch.itemIds),sourceCommit:saved.sourceCommit!,createdAt:new Date().toISOString()};
+    await jobs().update(saved.id,{buildState:saved.buildState});
+    const {triage}=await import('./automation-repair-test-fixtures');
+    const bodies=[...saved.buildState!.batches].reverse().map(batch=>({leaseToken:claim.leaseToken!,stage:'triage' as const,
+      batchIndex:batch.index,revision:0,evidenceSha256:'b'.repeat(64),
+      findings:batch.itemIds.map(itemId=>({itemId,triage:{...triage,action:'investigate' as const}})),
+      usage:{triage:{inputTokens:1000,cachedInputTokens:900,outputTokens:20}}}));
+    await Promise.all(bodies.map(body=>service.checkpointBuild(saved.id,body)));
+    await service.checkpointBuild(saved.id,bodies[0]);
+    const complete=await jobs().findOneByOrFail({id:saved.id});
+    expect(complete.buildState!.revision).toBe(4);
+    expect(complete.buildState!.batches.flatMap(batch=>batch.findings)).toHaveLength(20);
+    expect(complete.result!.usage!.triage!.inputTokens).toBe(4000);
+    await jobs().update(saved.id,{leaseExpiresAt:new Date(Date.now()-1000)});
+    const recovered=(await service.claim({workerId:'replacement',protocolVersion:2,runtimeMetadata:{repairOptimizationVersion:1}}))!;
+    expect(recovered.buildState!.batches.every(batch=>batch.findings.length===5)).toBe(true);
+    await expect(service.checkpointBuild(saved.id,bodies[0])).rejects.toThrow(/lease/);
+  });
+  it('does not upgrade an old worker to optimization semantics during legacy batch migration',async()=>{
+    const created=await queue();const saved=await jobs().findOneByOrFail({id:created.id});
+    delete saved.buildState!.caseLimit;delete saved.buildState!.excludedItemIds;
+    await jobs().update(saved.id,{buildState:saved.buildState});
+    const claim=(await service.claim({workerId:'legacy-worker',protocolVersion:2}))!;
+    expect(claim.buildState!.optimizationVersion).toBeUndefined();
+    expect(claim.buildState!.caseLimit).toBe(20);
+    expect(claim.buildState!.batches.every(batch=>batch.itemIds.length<=5)).toBe(true);
+  });
 });

@@ -15,6 +15,9 @@ export class AutomationRepairTokenUsageDto {
   @IsInt() @Min(0) @Max(Number.MAX_SAFE_INTEGER) inputTokens: number;
   @IsInt() @Min(0) @Max(Number.MAX_SAFE_INTEGER) cachedInputTokens: number;
   @IsInt() @Min(0) @Max(Number.MAX_SAFE_INTEGER) outputTokens: number;
+  @IsOptional() @IsInt() @Min(0) @Max(Number.MAX_SAFE_INTEGER) reasoningTokens?: number;
+  @IsOptional() @IsInt() @Min(0) @Max(Number.MAX_SAFE_INTEGER) textOutputTokens?: number;
+  @IsOptional() @IsInt() @Min(0) @Max(Number.MAX_SAFE_INTEGER) requestCount?: number;
   @IsOptional() @IsInt() @Min(0) @Max(Number.MAX_SAFE_INTEGER) cacheWriteTokens?: number;
   @IsOptional() @IsString() @MaxLength(100) model?: string;
   @IsOptional() @IsBoolean() modelUncertain?: boolean;
@@ -29,12 +32,16 @@ export class AutomationRepairUsageDto {
 }
 
 export class AutomationRepairRuntimeMetadataDto {
+  @IsOptional() @IsIn([1]) repairOptimizationVersion?: 1;
+  @IsOptional() @IsIn(['low','high','max']) requestedReasoningEffort?: 'low' | 'high' | 'max';
+  @IsOptional() @IsInt() @Min(4) @Max(100) triageMaxSteps?: number;
+  @IsOptional() @IsInt() @Min(4) @Max(100) patchMaxSteps?: number;
   @IsOptional() @IsIn(['opencode']) harness?: 'opencode';
   @IsOptional() @IsString() @MaxLength(100) opencodeVersion?: string;
   @IsOptional() @IsString() @MaxLength(100) cursorProviderVersion?: string;
-  @IsOptional() @IsIn(['cursor','opencode']) primaryProvider?: 'cursor' | 'opencode';
+  @IsOptional() @IsIn(['cursor','opencode','deepseek']) primaryProvider?: 'cursor' | 'opencode' | 'deepseek';
   @IsOptional() @IsString() @MaxLength(100) fallbackModel?: string;
-  @IsOptional() @IsIn(['deepseek-flash']) secondaryModel?: string;
+  @IsOptional() @IsIn(['deepseek-flash','deepseek-v4.1-flash-free']) secondaryModel?: string;
   @IsOptional() @IsIn(['deepseek-flash']) imagePrimaryModel?: string;
   @IsOptional() @IsBoolean() primaryAvailable?: boolean;
   @IsOptional() @IsBoolean() primarySupportsImages?: boolean;
@@ -65,6 +72,13 @@ export class AutomationRepairRuntimeMetadataDto {
   runtimeImage?: string;
 }
 
+export class AutomationRepairExecutionDiagnosticsDto {
+  @IsInt() @Min(0) @Max(Number.MAX_SAFE_INTEGER) requestCount: number;
+  @IsInt() @Min(0) @Max(Number.MAX_SAFE_INTEGER) toolCount: number;
+  @IsInt() @Min(0) @Max(Number.MAX_SAFE_INTEGER) promptCharacters: number;
+  @IsInt() @Min(0) @Max(Number.MAX_SAFE_INTEGER) providerWaitMs: number;
+  @IsInt() @Min(0) @Max(Number.MAX_SAFE_INTEGER) durationMs: number;
+}
 export class AutomationRepairProviderExecutionDto {
   @IsUUID() id: string;
   @IsIn(['triage','repair']) phase: 'triage' | 'repair';
@@ -79,12 +93,14 @@ export class AutomationRepairProviderExecutionDto {
   @IsOptional() @IsString() @MaxLength(200) sessionId?: string;
   @IsOptional() @IsIn(['quota','rate_limit','transient','auth','model','protocol','cancelled','unknown']) failureKind?: 'quota' | 'rate_limit' | 'transient' | 'auth' | 'model' | 'protocol' | 'cancelled' | 'unknown';
   @IsOptional() @IsObject() @ValidateNested() @Type(()=>AutomationRepairTokenUsageDto) usage?: AutomationRepairTokenUsageDto | null;
+  @IsOptional() @IsObject() @ValidateNested() @Type(()=>AutomationRepairExecutionDiagnosticsDto) diagnostics?: AutomationRepairExecutionDiagnosticsDto;
 }
 export class RecordAutomationRepairExecutionDto {
   @IsString() @MaxLength(64) leaseToken: string;
   @IsOptional() @IsObject() @ValidateNested() @Type(()=>AutomationRepairProviderExecutionDto) execution?: AutomationRepairProviderExecutionDto;
-  @IsOptional() @IsIn(['deepseek','google']) fallbackProvider?: 'deepseek' | 'google';
+  @IsOptional() @IsIn(['deepseek','google','opencode']) fallbackProvider?: 'deepseek' | 'google' | 'opencode';
   @IsOptional() @IsIn(['triage','repair']) selectFallbackFor?: 'triage' | 'repair';
+  @IsOptional() @IsInt() @Min(0) batchIndex?: number;
 }
 
 export class ClaimAutomationRepairJobDto {

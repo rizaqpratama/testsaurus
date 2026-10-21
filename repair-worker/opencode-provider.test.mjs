@@ -11,8 +11,9 @@ test('exposes original tool calls but records raw Cursor counters rather than sy
   const events=[];
   const wrapped=wrapRepairModel({doStream:async()=>({stream:ReadableStream.from(parts)})},{provider,model,write:event=>events.push(event)});
   const result=await wrapped.doStream({});const observed=[];for await(const part of result.stream)observed.push(part);
-  assert.equal(observed[0],parts[0]);assert.equal(events.length,1);
-  assert.deepEqual(events[0].usage,{inputTokens:500,outputTokens:20,cachedInputTokens:300,cacheWriteTokens:0,model,
+  assert.equal(observed[0],parts[0]);assert.equal(events.filter(event=>event.type==='repair_provider_usage').length,1);
+  const usage = events.find(event=>event.type==='repair_provider_usage');
+  assert.deepEqual(usage.usage,{inputTokens:500,outputTokens:20,cachedInputTokens:300,cacheWriteTokens:0,model,
     accounting:{source:'opencode_provider',coverage:'partial'}});
 });
 test('missing Cursor raw counters never become zero usage from occupancy',async()=>{
@@ -20,7 +21,7 @@ test('missing Cursor raw counters never become zero usage from occupancy',async(
   const wrapped=wrapRepairModel({doStream:async()=>({stream:ReadableStream.from([{type:'finish',usage:{inputTokens:{total:90},outputTokens:{total:1}}}])})},
     {provider,model,write:event=>events.push(event)});
   for await(const _ of (await wrapped.doStream({})).stream){}
-  assert.equal(events.length,0);
+  assert.equal(events.filter(event=>event.type==='repair_provider_usage').length,0);
 });
 test('provider errors become structured nonretryable OpenCode envelopes',async()=>{
   for(const thrown of [true,false]) {

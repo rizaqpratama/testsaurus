@@ -28,13 +28,27 @@ export interface RepairBuildBatch {
   repairUsage?: AutomationRepairUsage;
   triageExecutionId?: string;
   repairExecutionId?: string;
+  evidenceSnapshot?: RepairEvidenceSnapshot;
+  triageCheckpointHash?: string;
+  providerSelection?: RepairBuildState['providerSelection'];
+  reusedFindings?: Array<{ itemId: number; fromAttempt?: number; fromExecutionId?: string; evidenceSha256: string }>;
+}
+export interface RepairEvidenceSnapshot {
+  version: 1;
+  key: string;
+  sha256: string;
+  scopeHash: string;
+  sourceCommit: string;
+  createdAt: string;
 }
 export interface RepairBuildState {
+  /** Enables immutable evidence, partial revalidation and independent triage checkpoints. */
+  optimizationVersion?: 1;
   /** Absent on historical uncapped investigations. */
   caseLimit?: number;
   excludedItemIds?: number[];
   /** Sticky availability fallback, reset when QA requests a new preparation pass. */
-  providerSelection?: Partial<Record<'triage' | 'repair', 'google' | 'deepseek'>>;
+  providerSelection?: Partial<Record<'triage' | 'repair', 'google' | 'deepseek' | 'opencode'>>;
   /** Review never authorizes edits; repair is set only by QA's PR request. */
   stage?: 'review' | 'repair';
   reviewedBatches?: RepairBuildBatch[];
@@ -58,7 +72,7 @@ export function newRepairBuild(itemIds: number[]): RepairBuildState {
       outcomes: [],
       repaired: false,
     });
-  return { stage: 'review', caseLimit: REPAIR_INVESTIGATION_CASE_LIMIT,
+  return { optimizationVersion: 1, stage: 'review', caseLimit: REPAIR_INVESTIGATION_CASE_LIMIT,
     excludedItemIds: itemIds.slice(REPAIR_INVESTIGATION_CASE_LIMIT), revision: 0, batches, patchChecksum: null };
 }
 export function normalizeCaseFindings(

@@ -1,10 +1,10 @@
 import { spawn } from 'node:child_process';
 
-/** One process tree per worker, with bounded output and forced cancellation. */
+/** Every active process tree is cancelled, including parallel triage batches. */
 export function createProcessRunner({ terminationGraceMs = 5000 } = {}) {
-  let active = null;
+  const active = new Set();
   function killGroup(child, signal) { try { process.kill(-child.pid, signal); } catch {} }
-  function stop() { active?.terminate(); }
+  function stop() { for (const handle of active) handle.terminate(); }
   async function run(command, args, { cwd, env, timeoutMs = 30000, captureLimit = 100000, input, onStdout } = {}) {
     return new Promise((resolve, reject) => {
       const child = spawn(command, args, { cwd, env: env ?? process.env, stdio: [input === undefined ? 'ignore' : 'pipe', 'pipe', 'pipe'], detached: true });
@@ -14,7 +14,7 @@ export function createProcessRunner({ terminationGraceMs = 5000 } = {}) {
         killGroup(child, 'SIGTERM');
         killTimer ??= setTimeout(() => killGroup(child, 'SIGKILL'), terminationGraceMs);
       } };
-      active = handle;
+      active.add(handle);
       let outputBytes = 0;
       let overflow = false;
       const out = [], err = [];
@@ -31,7 +31,7 @@ export function createProcessRunner({ terminationGraceMs = 5000 } = {}) {
       function cleanup() {
         clearTimeout(timer); clearTimeout(killTimer);
         killGroup(child, 'SIGKILL'); // Do not retain background descendants after the command ends.
-        if (active === handle) active = null;
+        active.delete(handle);
       }
       child.on('error', (error) => { cleanup(); reject(error); });
       child.on('close', (code, signal) => {

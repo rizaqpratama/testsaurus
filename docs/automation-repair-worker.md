@@ -1,13 +1,76 @@
 # OpenCode automation repair worker
 
+## Bounded investigation and evidence reuse
+
+New builds carry `optimizationVersion: 1`. Workers advertise
+`repairOptimizationVersion: 1`; older workers cannot claim these builds. Historical
+builds without this marker keep sequential triage and full Draft PR reassessment.
+
+Each batch freezes a redacted evidence bundle in object storage. Its checksum,
+baseline SHA, selection/prompt contract version and case/context fingerprint are
+stored in the build checkpoint. Uploads happen before a lease-fenced transaction
+publishes the pointer. Retries and worker recovery read the same verified bytes.
+An uncertain transaction response never deletes an object that may be referenced.
+Unreferenced uploads can be collected by an operator's storage lifecycle policy;
+snapshot objects referenced by retained repair jobs must remain available.
+
+Text loading reserves a budget for every represented case and attachment. Prompts
+contain short excerpts and identities; full loaded redacted text, case snapshots
+and history remain in read-only `.repair-context` files. Screenshots remain in
+the separately masked `.repair-evidence` directory. Repository guidance remains
+untrusted, and no evidence excerpt implies that omitted bytes were inspected.
+
+Draft PR requests preserve the original findings and usage. With a matching
+snapshot/baseline/contract, non-repair findings are reused with origin metadata.
+Every previously repair-eligible case receives fresh read-only revalidation with
+the full original finding. A changed or missing fingerprint requires reassessment;
+corrupt/unavailable saved evidence fails closed. Reused findings do not copy usage
+into the new attempt. Contradictions can withdraw permission to prepare a patch.
+
+`REPAIR_TRIAGE_CONCURRENCY` is 1 or 2 (default 2). Each active batch has a separate
+candidate, policy, evidence directory, fallback selection and retry checkpoint.
+Results checkpoint immediately and may finish out of order. Exact checkpoint
+replays are idempotent; conflicting replays and stale leases are rejected. On a
+failure, already-running sibling batches are awaited so their successful results
+can persist. Unfinished batches resume; accepted ones do not rerun. Patch
+preparation remains sequential against the cumulative checksum-verified patch.
+The stage's original time budget continues across automatic recovery.
+
+Provider admission limits remain pool-wide; the example allows two DeepSeek and
+two OpenCode requests concurrently. Setting a provider limit to 1 serializes its
+requests even when two triage batches are ready. `REPAIR_TRIAGE_MAX_STEPS` defaults
+to 32 and `REPAIR_PATCH_MAX_STEPS` to 48. Managed tools allow at most 120 calls per
+session and bound textual output to 8,000 characters with an explicit omission
+notice. Custom providers reserve a tool-free request for the final JSON report.
+Unknown evidence must produce conservative per-case findings, never invented
+certainty or omitted cases. The 20-case total and five-case batch size remain.
+
+`REPAIR_DEEPSEEK_REASONING_EFFORT` is explicit (`low`, `high`, or `max`, default
+`high`). Compare decision quality on frozen evidence before changing this default.
+
+Usage is inclusive of cached input and reasoning output. Native OpenCode counters
+are normalized from their separate uncached/cache and text/reasoning fields.
+Request IDs deduplicate custom-provider measurements; execution IDs deduplicate
+execution aggregation. Optional reasoning/text/request breakdowns remain unknown
+when not measured. Per-execution numeric diagnostics persist request/tool counts,
+prompt characters, provider-capacity wait and elapsed time without arguments,
+tool outputs or credentials. Trace metrics and completion survive detail limits.
+Job totals include initial review and fix preparation; attempt totals include only
+that attempt. Coverage stays partial, including for interrupted streams.
+
+The candidate image includes `node /app/opencode-offline-smoke.mjs`, an account-free
+integration fixture for the pinned CLI, real read tool, managed output-budget
+plugin, provider-stream accounting and final structured response. Run it in the
+same disposable hardened container as the isolation probe with network disabled.
+It does not claim real-model decision quality or a measured speedup on repair 10.
+
 The repair worker runs OpenCode as its sole agent harness. OpenCode executes the
-file, search, edit and shell tools for every provider. Cursor `composer-2.5` is the
-primary reasoning backend for text-only tasks through `cursor-opencode-provider`.
-An optional DeepSeek V4.1 Flash primary handles tasks with screenshot evidence;
-Google Gemini is the availability fallback for either primary.
-Alternatively, `REPAIR_PRIMARY_PROVIDER=opencode` selects the ordered OpenCode
-free → direct DeepSeek → Gemini chain described below. The supplied env template
-selects this chain; the runtime default when the setting is absent is Cursor.
+file, search, edit and shell tools for every provider. The supplied environment
+template selects OpenCode free DeepSeek → direct DeepSeek → Gemini for both text
+and screenshot evidence with `REPAIR_PRIMARY_PROVIDER=opencode`.
+`REPAIR_PRIMARY_PROVIDER=deepseek` selects direct DeepSeek → free DeepSeek → Gemini.
+The compatibility default when the setting is absent remains Cursor
+`composer-2.5`, with optional DeepSeek screenshot routing and Gemini fallback.
 The image does not install or invoke Cursor CLI or a
 separate Cursor SDK agent. Provider selection and patch acceptance belong to the
 trusted Testsaurus wrapper.
@@ -19,7 +82,7 @@ publisher. API keys live in the private `.env.repair-worker` file.
 
 ## DeepSeek primary for screenshots
 
-To add a second primary, set these values in the private worker env file:
+In Cursor compatibility mode (`REPAIR_PRIMARY_PROVIDER=cursor`), add a screenshot primary with these values in the private worker env file:
 
 ```dotenv
 REPAIR_DEEPSEEK_ENABLED=true
@@ -536,16 +599,16 @@ with their full original reasoning retained under Evidence and analysis. No
 migration, model call, or re-investigation is performed to summarize old jobs.
 
 
-### Ordered OpenCode free / direct DeepSeek chain
+### Ordered direct / OpenCode free DeepSeek chain
 
-Set `REPAIR_PRIMARY_PROVIDER=opencode` to use the following order for both text and image evidence:
+The supplied template sets `REPAIR_PRIMARY_PROVIDER=opencode` for both text and image evidence:
 
-1. OpenCode `deepseek-v4.1-flash-free`, through the actual pinned OpenCode harness using the official public credential.
+1. OpenCode `deepseek-v4.1-flash-free`, through the pinned OpenCode harness using the official public credential.
 2. Direct DeepSeek `deepseek-flash`, with `DEEPSEEK_API_KEY`.
 3. Gemini (`REPAIR_GEMINI_MODEL`, default `gemini-2.5-flash-lite`), with `GEMINI_API_KEY`.
 
-Cursor credentials are not required or preflighted in this mode. The compatibility default remains `REPAIR_PRIMARY_PROVIDER=cursor`; its optional image primary remains controlled by `REPAIR_DEEPSEEK_ENABLED`. Free mode always requires the direct DeepSeek secondary key. Gemini can still be disabled explicitly, leaving the two DeepSeek routes.
+Set `REPAIR_PRIMARY_PROVIDER=deepseek` to reverse the first two providers. Cursor credentials are not required or preflighted in either mode. The compatibility default remains `REPAIR_PRIMARY_PROVIDER=cursor`; its optional image primary is controlled by `REPAIR_DEEPSEEK_ENABLED`. Both ordered modes require the direct DeepSeek key. Gemini can be disabled explicitly, leaving the two DeepSeek routes.
 
-Each non-final provider gets at most one short retry for rate limits/transient errors; quota errors advance immediately. Each switch restores the pre-call workspace. Time is reserved for every remaining provider. Selection advances in order and persists per phase across batches; it never resets to the free provider midway through that phase. Invalid reports, authentication errors, unsafe changes, and lost leases do not authorize fallback. Up to five executions per batch/phase are retained, with separate provider identity and usage. The backend advertises `orderedProviderFallback` before this worker may claim jobs.
+Each non-final provider gets at most one short retry for rate limits/transient errors; quota errors advance immediately. Each switch restores the pre-call workspace. Time is reserved for every remaining provider. Selection advances in order and persists per phase across batches. Invalid reports, authentication errors, unsafe changes, and lost leases do not authorize fallback. Up to five executions per batch/phase are retained, with separate provider identity and usage. The backend must advertise `orderedProviderFallback`; direct-first mode additionally requires `directDeepSeekPrimary` before the worker may claim jobs. Deploy the updated backend before rebuilding/restarting a worker with direct-first configuration. No database migration is required.
 
-`REPAIR_OPENCODE_CONCURRENCY` defaults to 1 independently of the direct DeepSeek and Gemini concurrency limits. Pool cooldowns also distinguish the free endpoint from the paid API. Free availability is temporary and rate limited; a successful model catalog check is not proof of inference availability. Only the exact free model identifier receives a zero price estimate. Direct DeepSeek and Gemini remain unpriced until reference rates are configured.
+`REPAIR_OPENCODE_CONCURRENCY` defaults to 1 independently of the direct DeepSeek and Gemini concurrency limits. Pool cooldowns distinguish the free endpoint from the paid API. Free availability is temporary and rate limited; a successful model catalog check is not proof of inference availability. Only the exact free model identifier receives a zero price estimate. Direct DeepSeek and Gemini remain unpriced until reference rates are configured.

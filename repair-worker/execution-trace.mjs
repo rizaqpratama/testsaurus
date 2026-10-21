@@ -47,11 +47,13 @@ export function createRepairTraceLog({ jobId, attemptNumber, enabled = false, se
   return {
     begin({ phase, group, requestedModel, evidence = [] }) {
       if (!enabled) return undefined;
-      if (calls >= REPAIR_TRACE_LIMITS.calls) {
-        if (!callLimitReported) { callLimitReported = true; emit('limit',{reason:'call_limit',message:'Further calls omitted from trace capture; lifecycle logs continue.'},true); }
-        return undefined;
-      }
       const call = ++calls, started = now();
+      const captureDetails = call <= REPAIR_TRACE_LIMITS.calls;
+      if (!captureDetails && !callLimitReported) {
+        callLimitReported = true;
+        emit('limit',{reason:'call_limit',message:'Further call details omitted; metrics and completion continue.'},true);
+      }
+      const detail = (event, fields) => { if (captureDetails) emit(event, fields); };
       const context = { call, phase, ...(group === undefined ? {} : { group }) };
       const model = clean(requestedModel,100);
       let confirmedModel, tools = 0, toolsOmitted = 0;
@@ -59,13 +61,19 @@ export function createRepairTraceLog({ jobId, attemptNumber, enabled = false, se
         const safe = redactRepairTraceText(String(value ?? ''),secrets);
         const preview = safe.slice(0,max);
         const parts = Math.max(1,Math.ceil(preview.length / REPAIR_TRACE_LIMITS.chunk));
-        for (let index = 0; index < parts; index++) emit(event,{...context,part:index+1,parts,truncated:safe.length>max,text:preview.slice(index*REPAIR_TRACE_LIMITS.chunk,(index+1)*REPAIR_TRACE_LIMITS.chunk)});
+        for (let index = 0; index < parts; index++) detail(event,{...context,part:index+1,parts,truncated:safe.length>max,text:preview.slice(index*REPAIR_TRACE_LIMITS.chunk,(index+1)*REPAIR_TRACE_LIMITS.chunk)});
       }
-      emit('start',{...context,requestedModel:model});
+      detail('start',{...context,requestedModel:model});
       const selected = evidence.slice(0,REPAIR_TRACE_LIMITS.evidence).filter((e) => Number.isSafeInteger(e.id) && e.id>0 && Number.isSafeInteger(e.itemId) && e.itemId>0);
-      emit('evidence_summary',{...context,count:selected.length,omitted:Math.max(0,evidence.length-selected.length)});
-      for (const e of selected) emit('evidence',{...context,id:e.id,itemId:e.itemId,name:clean(e.name,255),mimeType:clean(e.mimeType,100)});
+      detail('evidence_summary',{...context,count:selected.length,omitted:Math.max(0,evidence.length-selected.length)});
+      for (const e of selected) detail('evidence',{...context,id:e.id,itemId:e.itemId,name:clean(e.name,255),mimeType:clean(e.mimeType,100)});
       return {
+        metrics(value) {
+          if (!value) return;
+          const metrics = Object.fromEntries(['requestCount','toolCount','promptCharacters','providerWaitMs','durationMs']
+            .filter(key => Number.isSafeInteger(value[key]) && value[key] >= 0).map(key => [key, value[key]]));
+          emit('metrics', { ...context, ...metrics }, true);
+        },
         input(value) { chunks('prompt',value,REPAIR_TRACE_LIMITS.prompt); },
         model(value) { confirmedModel = clean(value,100); emit('model',{...context,confirmedModel}); },
         event(value) {
@@ -84,7 +92,7 @@ export function createRepairTraceLog({ jobId, attemptNumber, enabled = false, se
           if (value.kind!=='tool' || !/^[a-zA-Z0-9_]{1,80}$/.test(value.tool ?? '') || !['started','completed'].includes(value.status)) return;
           if (tools >= REPAIR_TRACE_LIMITS.tools) { toolsOmitted++; return; }
           tools++;
-          emit('tool',{...context,elapsedMs:Math.max(0,now()-started),tool:clean(value.tool,80)===value.tool ? value.tool : 'redactedTool',status:value.status});
+          detail('tool',{...context,elapsedMs:Math.max(0,now()-started),tool:clean(value.tool,80)===value.tool ? value.tool : 'redactedTool',status:value.status});
         },
         finish({exitCode,structured,failed = false}) {
           const outcome = failed ? 'interrupted' : exitCode===0 && structured ? 'completed' : 'failed';

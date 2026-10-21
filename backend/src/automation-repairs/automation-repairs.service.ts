@@ -1,3 +1,4 @@
+import { prepareRepairPass } from './automation-repair-revalidation';
 import { acceptBuildCheckpoint, buildUsage, hasInvalidRepairUsage } from './automation-repair-build';
 import { upsertProviderExecution, assertCheckpointExecution } from './automation-repair-provider-executions';
 import { rankRepairEvidenceForCase } from './automation-repair-evidence-selection';
@@ -280,11 +281,7 @@ export class AutomationRepairsService {
       if (!config.publishingConfigured) throw new BadRequestException('Draft PR publishing is not configured. Ask the platform administrator to configure GitHub publishing.');
       if (!job.sourceCommit) throw new BadRequestException('The reviewed source revision must be recorded before preparing a fix');
       const now = new Date();
-      job.buildState = {
-        ...newRepairBuild(job.failures.map((failure) => failure.itemId)),
-        stage: 'repair', reviewedBatches: structuredClone(job.buildState.batches),
-        revision: job.buildState.revision + 1,
-      };
+      job.buildState = prepareRepairPass(job);
       job.status = 'queued'; job.phase = 'queued'; job.finishedAt = null;
       job.statusMessage = 'QA requested fix preparation and a draft PR';
       job.publicationRequestedAt = now; job.publicationStatus = 'off'; job.publicationError = null;
@@ -317,6 +314,7 @@ export class AutomationRepairsService {
           { queued: 'queued', running: 'running', now },
         )
         .andWhere('job."archivedToJobId" IS NULL AND job."protocolVersion" <= :protocol', { protocol: dto.protocolVersion ?? 1 })
+        .andWhere("COALESCE((job.\"buildState\"->>'optimizationVersion')::int, 0) <= :optimization", { optimization: dto.runtimeMetadata?.repairOptimizationVersion ?? 0 })
         .andWhere('job.projectId IN (:...projectIds)', { projectIds: assignment.projectIds })
         .andWhere(effectiveRepositories ? `LOWER(job."repositoryOwner" || '/' || job."repositoryName") IN (:...repositories)` : '1=1', { repositories: effectiveRepositories?.map((repo) => repo.toLowerCase()) })
         .andWhere('EXISTS (SELECT 1 FROM test_runs r WHERE r.id = job."testRunId" AND r."repairAgentEnabled" = true)')
@@ -343,6 +341,7 @@ export class AutomationRepairsService {
       if (job.protocolVersion === 2 && job.attemptCount === 0 && job.buildState?.stage === 'review'
         && job.buildState.caseLimit === undefined && !job.buildState.batches.some(batch=>batch.findings.length || batch.outcomes.length)) {
         job.buildState = newRepairBuild(job.failures.map(failure=>failure.itemId));
+        if (dto.runtimeMetadata?.repairOptimizationVersion !== 1) delete job.buildState.optimizationVersion;
       }
       if (job.protocolVersion === 2 && job.buildState && !job.buildState.startedAt) job.buildState.startedAt = now.toISOString();
       job.status = 'running';
@@ -423,13 +422,16 @@ export class AutomationRepairsService {
       if (!attempt || attempt.runtimeMetadata?.harness!=='opencode') throw new ConflictException('Attempt does not support provider execution records');
       const metadata=attempt.runtimeMetadata;
       const records=metadata.executions ?? [];
+      const primaryProvider=metadata.primaryProvider ?? 'cursor';
+      const secondaryProvider=metadata.secondaryModel ? primaryProvider === 'deepseek' ? 'opencode' : 'deepseek' : null;
       if (dto.execution) {
         const value={...dto.execution,usage:dto.execution.usage ?? null};
-        const primaryProvider=metadata.primaryProvider ?? 'cursor';
-        const expected=value.provider===primaryProvider ? metadata.requestedModel : value.provider==='deepseek' ? metadata.secondaryModel ?? metadata.imagePrimaryModel : value.provider==='google' ? metadata.fallbackModel : null;
+        const expected=value.provider===primaryProvider ? metadata.requestedModel : value.provider===secondaryProvider ? metadata.secondaryModel : value.provider==='deepseek' ? metadata.imagePrimaryModel : value.provider==='google' ? metadata.fallbackModel : null;
         if (!expected || value.requestedModel!==expected) throw new BadRequestException('Provider execution differs from the attempt configuration');
-        const selected=metadata.providerSelection?.[value.phase] ?? job.buildState?.providerSelection?.[value.phase];
-        if (value.provider==='google' || value.provider==='deepseek' && metadata.secondaryModel) {
+        const selected=job.buildState?.optimizationVersion === 1
+          ? job.buildState.batches[value.batch]?.providerSelection?.[value.phase]
+          : metadata.providerSelection?.[value.phase] ?? job.buildState?.providerSelection?.[value.phase];
+        if (value.provider==='google' || value.provider===secondaryProvider) {
           if (selected!==value.provider) throw new ConflictException('Fallback provider was not selected');
         } else if (value.status==='started' && selected) throw new ConflictException('Provider selection has already advanced');
         if (value.phase==='repair' && !['investigating','proposing_patch'].includes(job.phase)) throw new ConflictException('Code repair is not authorized in this phase');
@@ -438,16 +440,21 @@ export class AutomationRepairsService {
       } else {
         const phase=dto.selectFallbackFor!;
         const target=dto.fallbackProvider ?? 'google';
-        if ((metadata.providerSelection?.[phase] ?? job.buildState?.providerSelection?.[phase])===target) return {ok:true};
-        const prior=[...records].reverse().find(record=>record.phase===phase);
-        const next=prior?.provider==='opencode' && metadata.secondaryModel ? 'deepseek' : ['cursor','deepseek'].includes(prior?.provider ?? '') && metadata.fallbackModel ? 'google' : null;
+        const independent = job.buildState?.optimizationVersion === 1;
+        const batch = independent && dto.batchIndex !== undefined ? job.buildState!.batches[dto.batchIndex] : undefined;
+        if (independent && !batch) throw new BadRequestException('Fallback requires a valid batch');
+        if ((independent ? batch?.providerSelection?.[phase] : metadata.providerSelection?.[phase] ?? job.buildState?.providerSelection?.[phase])===target) return {ok:true};
+        const prior=[...records].reverse().find(record=>record.phase===phase && (!independent || record.batch===dto.batchIndex));
+        const next=prior?.provider===primaryProvider && secondaryProvider ? secondaryProvider
+          : [primaryProvider,secondaryProvider,...(metadata.imagePrimaryModel ? ['deepseek'] : [])].includes(prior?.provider ?? '') && metadata.fallbackModel ? 'google' : null;
         if (target!==next || prior?.status!=='failed' || !['quota','rate_limit','transient'].includes(prior.failureKind ?? ''))
           throw new ConflictException('No provider failure authorizes fallback');
         if (job.buildState) {
-          job.buildState.providerSelection={...job.buildState.providerSelection,[phase]:target};
+          if (batch) batch.providerSelection={...batch.providerSelection,[phase]:target};
+          else job.buildState.providerSelection={...job.buildState.providerSelection,[phase]:target};
           await jobs.update({id:job.id},{buildState:job.buildState});
         }
-        metadata.providerSelection={...metadata.providerSelection,[phase]:target};
+        if (!independent) metadata.providerSelection={...metadata.providerSelection,[phase]:target};
         await attempts.update({id:attempt.id},{runtimeMetadata:metadata});
         const message=`${prior.provider==='deepseek'?'DeepSeek':prior.provider==='cursor'?'Cursor':'OpenCode Free'} unavailable (${prior.failureKind}); continued with ${target} for ${phase}`;
         await manager.getRepository(AutomationRepairJobEvent).insert({jobId,phase:job.phase,message});
@@ -464,6 +471,8 @@ export class AutomationRepairsService {
       const job = await repo.createQueryBuilder('job').setLock('pessimistic_write').where('job.id = :id', { id: jobId }).getOne();
       if (!job || job.status !== 'running' || job.leaseToken !== dto.leaseToken || !job.leaseExpiresAt || job.leaseExpiresAt <= new Date() || job.archivedToJobId) throw new ConflictException('Build checkpoint lost its worker lease');
       const attempt=await manager.getRepository(AutomationRepairAttempt).findOneBy({jobId,attemptNumber:current.attemptCount});
+      if (job.buildState?.optimizationVersion === 1 && !job.buildState.batches[dto.batchIndex]?.evidenceSnapshot)
+        throw new ConflictException('Collect durable batch evidence before checkpointing');
       if (attempt?.runtimeMetadata?.harness === 'opencode' && !dto.executionId)
         throw new ConflictException('OpenCode checkpoints must reference a provider execution');
       if (dto.executionId) {

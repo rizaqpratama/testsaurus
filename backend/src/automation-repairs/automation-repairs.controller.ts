@@ -1,4 +1,5 @@
 import { RepairBuildBatchDto, RepairBuildCheckpointDto } from './dto/automation-repair-build.dto';
+import { AutomationRepairEvidenceSnapshotService } from './automation-repair-evidence-snapshot.service';
 import { AutomationRepairEvidenceService } from './automation-repair-evidence.service';
 import {
   Body,
@@ -74,10 +75,10 @@ export class AutomationRepairsController {
 @SkipAuth()
 @UseGuards(AutomationRepairWorkerTokenGuard)
 export class AutomationRepairsWorkerController {
-  constructor(private readonly repairs: AutomationRepairsService, private readonly evidence: AutomationRepairEvidenceService) {}
+  constructor(private readonly repairs: AutomationRepairsService, private readonly evidence: AutomationRepairEvidenceService, private readonly snapshots: AutomationRepairEvidenceSnapshotService) {}
 
   @Post('capabilities')
-  capabilities() { return { providerExecutionVersion: 1, harnesses: ['opencode'], providers: ['cursor', 'google', 'deepseek', 'opencode'], providerFallback: true, orderedProviderFallback: true }; }
+  capabilities() { return { repairOptimizationVersion: 1, providerExecutionVersion: 1, harnesses: ['opencode'], providers: ['cursor', 'google', 'deepseek', 'opencode'], providerFallback: true, orderedProviderFallback: true, directDeepSeekPrimary: true }; }
 
   @Post('jobs/:jobId/executions')
   execution(@Param('jobId', ParseIntPipe) id: number, @Body() dto: RecordAutomationRepairExecutionDto) {
@@ -92,7 +93,10 @@ export class AutomationRepairsWorkerController {
   @Post('jobs/:jobId/batch')
   async batch(@Param('jobId', ParseIntPipe) id: number, @Body() dto: RepairBuildBatchDto) {
     const job = await this.repairs.batchForWorker(id, dto);
-    return { failures: job.failures, evidence: await this.evidence.collect(job) };
+    const snapshot = await this.snapshots.collect(job, dto.batchIndex);
+    const batch = job.buildState!.batches[dto.batchIndex];
+    const pending = batch.itemIds.filter(itemId => !batch.findings.some(finding => finding.itemId === itemId));
+    return { failures: job.failures, triageItemIds: pending, ...snapshot };
   }
   @Post('jobs/:jobId/checkpoint')
   checkpoint(@Param('jobId', ParseIntPipe) id: number, @Body() dto: RepairBuildCheckpointDto) { return this.repairs.checkpointBuild(id, dto); }

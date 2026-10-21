@@ -26,8 +26,11 @@ test('DeepSeek uses the managed vision policy without Cursor plugins or embedded
   try {
     const path=await prepareOpenCodePolicy(root,{provider:'deepseek',model:'deepseek-flash',triage:true});
     const policy=JSON.parse(await readFile(join(path,'opencode.json'),'utf8'));
-    assert.equal(policy.model,'deepseek/deepseek-flash');assert.deepEqual(policy.plugin,[]);
+    assert.equal(policy.model,'deepseek/deepseek-flash');assert.deepEqual(policy.plugin,['file:///app/opencode-budget-plugin.mjs']);
     assert.equal(policy.permission.edit,'deny');
+    assert.equal(policy.agent.repair.steps,32);
+    assert.equal(policy.provider.deepseek.options.repairMaxToolTurns,31);
+    assert.equal(policy.provider.deepseek.models['deepseek-flash'].options.reasoningEffort,'high');
     assert.deepEqual(policy.provider.deepseek.models['deepseek-flash'].modalities.input,['text','image']);
     assert.equal(policy.provider.deepseek.npm,'file:///app/opencode-provider.mjs');
     await chmod(path,0o755);
@@ -59,7 +62,7 @@ test('managed policy denies alternate tools/agents and configures the network-is
   try {
     const path=await prepareOpenCodePolicy(root,{provider:'google',model:'fixture',triage:true});
     const policy=JSON.parse(await readFile(join(path,'opencode.json'),'utf8'));
-    assert.deepEqual(policy.enabled_providers,['google']);assert.deepEqual(policy.plugin,[]);
+    assert.deepEqual(policy.enabled_providers,['google']);assert.deepEqual(policy.plugin,['file:///app/opencode-budget-plugin.mjs']);
     assert.equal(policy.permission.edit,'deny');assert.equal(policy.permission['*'],'deny');
     assert.equal(policy.shell,'/app/opencode-shell.sh');assert.equal(policy.agent.plan.disable,true);
     assert.equal(policy.agent.title.disable,true);assert.equal(policy.lsp,false);assert.equal(policy.formatter,false);
@@ -102,4 +105,20 @@ test('OpenCode free model resolves through the pinned CLI built-in provider',asy
     assert.equal(policy.permission.edit,'deny');
     await chmod(path,0o755);
   } finally {await rm(root,{recursive:true,force:true})}
+});
+
+
+test('direct primary handles text and images with isolated credentials and free secondary',()=>{
+  const env={REPAIR_PRIMARY_PROVIDER:'deepseek',DEEPSEEK_API_KEY:'direct-secret',GEMINI_API_KEY:'gemini-secret'};
+  const config=readAgentConfiguration(env);
+  assert.deepEqual([config.primary.provider,config.secondary.provider,config.fallback.provider],['deepseek','opencode','google']);
+  assert.equal(config.primary.model,'deepseek-flash');
+  assert.equal(config.secondary.model,'deepseek-v4.1-flash-free');
+  assert.equal(config.secondary.apiKey,'public');assert.equal(config.imagePrimary,null);
+  for(const hasImages of [false,true]) assert.equal(selectPrimaryRoute(config,{hasImages}).provider,'deepseek');
+  assert.deepEqual(JSON.parse(openCodeEnvironment(config.primary).OPENCODE_AUTH_CONTENT),{deepseek:{type:'api',key:'direct-secret'}});
+  assert.deepEqual(JSON.parse(openCodeEnvironment(config.secondary).OPENCODE_AUTH_CONTENT),{opencode:{type:'api',key:'public'}});
+  assert.throws(()=>readAgentConfiguration({...env,DEEPSEEK_API_KEY:''}),/DEEPSEEK_API_KEY/);
+  const withoutGemini=readAgentConfiguration({...env,REPAIR_GEMINI_FALLBACK_ENABLED:'false',GEMINI_API_KEY:''});
+  assert.equal(withoutGemini.secondary.provider,'opencode');assert.equal(withoutGemini.fallback,null);
 });

@@ -8,7 +8,7 @@ import { TestRunItem } from '../test-runs/test-run-item.entity';
 import { TestRunArtifact } from '../test-runs/test-run-artifact.entity';
 import { StorageService } from '../storage/storage.service';
 import { AutomationRepairJob } from './automation-repair-job.entity';
-import { EVIDENCE_IMAGE_TYPES as IMAGE_TYPES, EVIDENCE_TEXT_TYPES as TEXT_TYPES, REPAIR_EVIDENCE_LIMITS, selectRepairEvidenceAttachments } from './automation-repair-evidence-selection';
+import { EVIDENCE_IMAGE_TYPES as IMAGE_TYPES, EVIDENCE_TEXT_TYPES as TEXT_TYPES, REPAIR_EVIDENCE_LIMITS, selectRepairEvidenceAttachments, repairTextBudgets } from './automation-repair-evidence-selection';
 
 const MAX_ATTACHMENT_BYTES = REPAIR_EVIDENCE_LIMITS.attachmentBytes;
 const MAX_TOTAL_BYTES = REPAIR_EVIDENCE_LIMITS.totalBytes;
@@ -55,6 +55,7 @@ export class AutomationRepairEvidenceService {
       return records.slice(0, REPAIR_EVIDENCE_LIMITS.metadataPerCase);
     }));
     const records = selectRepairEvidenceAttachments(job.failures, groups);
+    const budgets = repairTextBudgets(records);
     if (groups.flat().length > records.length) bundle.limitations.push('Evidence loading is limited to 20 attachments and six screenshots. Failed-step evidence and recent screenshots are prioritized across cases; unlinked screenshots are not confirmed failure-step matches.');
     for (const artifact of groups.flat().filter((record) => (!IMAGE_TYPES.has(record.mimeType) && !TEXT_TYPES.has(record.mimeType)) || record.size > MAX_ATTACHMENT_BYTES).slice(0, 20))
       bundle.limitations.push(`Attachment #${artifact.id} was not loaded: unsupported format or evidence size limit.`);
@@ -84,12 +85,13 @@ export class AutomationRepairEvidenceService {
         totalBytes += size;
         if (image) images += 1;
         const redactedText = image ? '' : redactRepairText(content.toString('utf8'), MAX_ATTACHMENT_BYTES);
-        const text = redactedText.slice(0, Math.min(64000, 200000 - textCharacters));
+        const text = redactedText.slice(0, budgets.get(artifact.id) ?? 0);
         if (!image) {
           textCharacters += text.length;
           if (text.length < redactedText.length) bundle.limitations.push(`Attachment #${artifact.id} text was truncated to the evidence budget.`);
         }
         bundle.attachments.push({ id: artifact.id, itemId: artifact.testRunItemId, name: redactRepairText(artifact.originalName, 255), mimeType: artifact.mimeType,
+          ...(!image && job.buildState?.optimizationVersion === 1 ? { fullContent: redactedText } : {}),
           content: image ? content.toString('base64') : text, encoding: image ? 'base64' : 'utf8' });
       } catch {
         bundle.limitations.push(`Attachment #${artifact.id} could not be read. Its contents were not used for classification.`);

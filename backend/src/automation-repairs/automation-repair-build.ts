@@ -21,17 +21,27 @@ export function acceptBuildCheckpoint(
   if (job.protocolVersion !== 2 || !job.buildState)
     throw new ConflictException("This job does not support build checkpoints");
   const state: RepairBuildState = structuredClone(job.buildState);
-  if (state.revision !== dto.revision)
+  const independent = state.optimizationVersion === 1 && dto.stage === 'triage';
+  if (!independent && state.revision !== dto.revision)
     throw new ConflictException("Stale build checkpoint");
   const batch = state.batches[dto.batchIndex];
   if (!batch || batch.index !== dto.batchIndex)
     throw new BadRequestException("Unknown batch");
+  const checkpointHash = createHash('sha256').update(JSON.stringify({ findings: dto.findings,
+    usage: dto.usage, executionId: dto.executionId, evidenceSha256: dto.evidenceSha256 }, (_key, value) =>
+    value && typeof value === 'object' && !Array.isArray(value) ? Object.fromEntries(Object.entries(value).sort(([a], [b]) => a.localeCompare(b))) : value)).digest('hex');
+  if (independent && batch.triageCheckpointHash) {
+    if (batch.triageCheckpointHash === checkpointHash) return { state, patchDiff: job.patchDiff, complete: buildWorkComplete(state) };
+    throw new ConflictException('Batch checkpoint already accepted differently');
+  }
   if (dto.usage && hasInvalidRepairUsage(dto.usage))
     throw new BadRequestException("Invalid token usage");
   let patchDiff = job.patchDiff;
   if (dto.stage === "triage") {
+    if (independent && batch.evidenceSnapshot && dto.evidenceSha256 !== batch.evidenceSnapshot.sha256)
+      throw new ConflictException('Checkpoint does not match saved evidence');
     if (
-      batch.findings.length ||
+      (!independent && batch.findings.length) ||
       dto.patchDiff !== undefined ||
       dto.outcomes !== undefined
     )
@@ -39,13 +49,14 @@ export function acceptBuildCheckpoint(
         "This batch is already diagnosed or includes premature edits",
       );
     if (
-      state.batches
+      !independent && state.batches
         .slice(0, dto.batchIndex)
         .some((entry) => !entry.findings.length)
     )
       throw new ConflictException("Diagnose batches in order");
     try {
-      batch.findings = normalizeCaseFindings(dto.findings!, batch.itemIds).map(
+      const pendingIds = batch.itemIds.filter(itemId => !batch.findings.some(finding => finding.itemId === itemId));
+      const findings = normalizeCaseFindings(dto.findings!, independent ? pendingIds : batch.itemIds).map(
         ({ itemId, triage }) => ({
           itemId,
           triage: {
@@ -62,6 +73,7 @@ export function acceptBuildCheckpoint(
           },
         }),
       );
+      batch.findings = [...batch.findings, ...findings].sort((a, b) => batch.itemIds.indexOf(a.itemId) - batch.itemIds.indexOf(b.itemId));
     } catch {
       throw new BadRequestException(
         "Every case needs one valid finding matching its saved item ID",
@@ -69,6 +81,7 @@ export function acceptBuildCheckpoint(
     }
     batch.triageUsage = dto.usage;
     batch.triageAttempt = job.attemptCount;
+    if (independent) batch.triageCheckpointHash = checkpointHash;
     if (!repairEligibleIds(batch).length) batch.repaired = true;
   } else {
     if (state.stage === 'review')
@@ -150,6 +163,10 @@ interface RepairTokenUsageLike {
   outputTokens: number;
   cacheWriteTokens?: number;
   modelUncertain?: unknown;
+  reasoningTokens?: number;
+  textOutputTokens?: number;
+  requestCount?: number;
+  maxContextTokens?: number;
 }
 
 /** One validation for checkpoints, legacy completion, and triage submissions. */
@@ -164,9 +181,12 @@ export function hasInvalidRepairUsage(usage?: RepairUsageLike | null): boolean {
       ...(value.cacheWriteTokens === undefined
         ? []
         : [value.cacheWriteTokens]),
+      ...[value.reasoningTokens, value.textOutputTokens, value.requestCount, value.maxContextTokens].filter((n): n is number => n !== undefined),
     ];
     if (counts.some((count) => !Number.isSafeInteger(count) || count < 0))
       return true;
+    if ((value.reasoningTokens ?? 0) + (value.textOutputTokens ?? 0) > value.outputTokens) return true;
+    if ((value.maxContextTokens ?? 0) > value.inputTokens) return true;
     // Cache reads and writes are subsets of inclusive input.
     if (
       value.cachedInputTokens + (value.cacheWriteTokens ?? 0) >
@@ -208,6 +228,10 @@ function mergeBatchUsage(
     inputTokens,
     cachedInputTokens,
     outputTokens,
+    ...Object.fromEntries(['reasoningTokens', 'textOutputTokens', 'requestCount'].flatMap(key => {
+      const a = previous[key as keyof AutomationRepairTokenUsage], b = next[key as keyof AutomationRepairTokenUsage];
+      return typeof a === 'number' && typeof b === 'number' && Number.isSafeInteger(a + b) ? [[key, a + b]] : [];
+    })),
     ...(cacheWrites === undefined ? {} : { cacheWriteTokens: cacheWrites }),
     ...(uncertain ? { modelUncertain: true } : { ...(previous.model || next.model ? { model: previous.model ?? next.model } : {}) }),
     maxContextTokens: Math.max(

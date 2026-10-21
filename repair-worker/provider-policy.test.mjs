@@ -128,3 +128,25 @@ test('quota advances immediately through both DeepSeek routes',async()=>{
   const value=await fixture([{failure:{kind:'quota'}},{failure:{kind:'quota'}},ok],{config:ordered});
   assert.deepEqual(value.calls.map(call=>call.route.provider),['opencode','deepseek','google']);assert.equal(value.sleeps.length,0);
 });
+
+
+const directFirst={...ordered,primary:ordered.secondary,secondary:ordered.primary};
+test('healthy direct primary completes without calling the free endpoint',async()=>{
+  const value=await fixture([ok],{config:directFirst});
+  assert.deepEqual(value.calls.map(call=>call.route.provider),['deepseek']);
+});
+test('direct-first fallback retries, rolls back, and persists the free selection across batches',async()=>{
+  const failure={failure:{kind:'rate_limit'}};
+  const value=await fixture([failure,failure,ok],{config:directFirst,remaining:400_000});
+  assert.deepEqual(value.calls.map(call=>call.route.provider),['deepseek','deepseek','opencode']);
+  assert.equal(value.restored,2);assert.equal(value.selection.triage,'opencode');
+  const recovered=await fixture([ok],{config:directFirst,selection:value.selection});
+  assert.deepEqual(recovered.calls.map(call=>call.route.provider),['opencode']);
+});
+test('direct-first chain reserves time for free DeepSeek and Gemini after timeouts',async()=>{
+  const timeout=Object.assign(new Error('slice'),{code:'PROCESS_TIMEOUT'});
+  const value=await fixture([timeout,timeout,ok],{config:directFirst,remaining:400_000,advance:[240_000,80_000,1000]});
+  assert.deepEqual(value.calls.map(call=>call.route.provider),['deepseek','opencode','google']);
+  assert.deepEqual(value.calls.map(call=>call.budget),[240_000,80_000,80_000]);
+  assert.equal(value.restored,2);assert.equal(value.selection.triage,'google');
+});

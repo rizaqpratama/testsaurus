@@ -75,6 +75,18 @@ test('redacts credential-shaped tool names and never fails a repair when logging
  const broken=fixture({write:()=>{throw Error('unavailable log sink');}}).log;
  assert.doesNotThrow(()=>{const c=broken.begin(args);c.input('input');c.model('composer-2.5');c.event({kind:'tool',tool:'readToolCall',status:'started'});c.finish({exitCode:0,structured:{diagnosis:'test'}});});
 });
+test('retains numeric metrics and completion after call and byte detail budgets',()=>{
+ const {log,lines}=fixture({maxBytes:1});
+ for(let i=0;i<LIMITS.calls+2;i++){
+  const call=log.begin(args);
+  call.metrics({requestCount:3,toolCount:7,promptCharacters:1200,providerWaitMs:4,durationMs:99,private:'SECRET'});
+  call.finish({exitCode:0,structured:{}});
+ }
+ const data=records(lines);
+ assert.equal(data.filter(e=>e.event==='metrics').length,LIMITS.calls+2);
+ assert.equal(data.filter(e=>e.event==='complete').length,LIMITS.calls+2);
+ assert.doesNotMatch(lines.join(''),/SECRET/);
+});
 test('saves bounded report-validation metadata after the normal trace budget is exhausted',()=>{
  const {log,lines}=fixture({maxBytes:1000});const call=log.begin(args);call.input('x'.repeat(LIMITS.prompt));
  call.event({kind:'report_validation',reason:'schema_validation',finishReason:'stop',reportCharacters:1234,report:'PRIVATE REPORT',error:'PRIVATE PARSER ERROR'});

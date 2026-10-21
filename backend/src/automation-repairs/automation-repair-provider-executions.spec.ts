@@ -46,7 +46,7 @@ describe('provider execution lifecycle',()=>{
 function fixture({leased=true}={}) {
   const job={id:1,testRunId:2,attemptCount:1,status:'running',phase:'triaging',leaseToken:leased?'lease':'other',
     leaseExpiresAt:new Date(Date.now()+60000),protocolVersion:2,sourceCommit:'a'.repeat(40),patchDiff:null,
-    failures:[{itemId:1}],buildState:newRepairBuild([1]),archivedToJobId:null};
+    failures:[{itemId:1}],buildState:{...newRepairBuild([1]),optimizationVersion:undefined},archivedToJobId:null};
   const attempt={id:9,runtimeMetadata:{harness:'opencode',requestedModel:'composer-2.5',fallbackModel:'gemini-fixture',imagePrimaryModel:undefined as string|undefined,executions:[]}};
   const qb={setLock:vi.fn().mockReturnThis(),where:vi.fn().mockReturnThis(),getOne:vi.fn(async()=>job)};
   const jobs={findOneBy:vi.fn(async()=>job),createQueryBuilder:vi.fn(()=>qb),update:vi.fn(async()=>({affected:1}))};
@@ -58,6 +58,19 @@ function fixture({leased=true}={}) {
   return {service,job,attempt,attempts,events,transaction};
 }
 describe('lease-fenced execution persistence',()=>{
+  it('isolates fallback selection from another concurrently active triage batch',async()=>{
+    const f=fixture();
+    Object.assign(f.job.buildState,{optimizationVersion:1,batches:newRepairBuild([1,2,3,4,5,6]).batches});
+    await f.service.recordProviderExecution(1,{leaseToken:'lease',execution:started});
+    await f.service.recordProviderExecution(1,{leaseToken:'lease',execution:failed});
+    const sibling={...started,id:'759d4e9a-1a4b-4fde-87e7-53b9d50aa499',batch:1};
+    await f.service.recordProviderExecution(1,{leaseToken:'lease',execution:sibling});
+    await f.service.recordProviderExecution(1,{leaseToken:'lease',selectFallbackFor:'triage',batchIndex:0});
+    expect(f.job.buildState.batches[0].providerSelection).toEqual({triage:'google'});
+    expect(f.job.buildState.batches[1].providerSelection).toBeUndefined();
+    expect(f.job.buildState.providerSelection).toBeUndefined();
+    await expect(f.service.recordProviderExecution(1,{leaseToken:'lease',selectFallbackFor:'triage',batchIndex:1})).rejects.toThrow(/authorizes/);
+  });
   it('requires OpenCode checkpoints to reference an accepted execution while preserving legacy omission',async()=>{
     const f=fixture();
     await expect(f.service.checkpointBuild(1,{leaseToken:'lease',stage:'triage',batchIndex:0,revision:0,
@@ -103,21 +116,29 @@ describe('lease-fenced execution persistence',()=>{
     await expect(f.service.recordProviderExecution(1,{leaseToken:'lease',execution:{...started,requestedModel:'other'}})).rejects.toThrow('configuration');
     await expect(f.service.recordProviderExecution(1,{leaseToken:'lease',execution:{...started,phase:'repair'}})).rejects.toThrow('not authorized');
   });
-  it('persists the ordered free, direct DeepSeek, Gemini chain and rejects skipping',async()=>{
+  it.each(['opencode','deepseek'] as const)('persists the ordered %s primary chain and rejects skipping or returning to primary',async(primaryProvider)=>{
     const f=fixture();
-    Object.assign(f.attempt.runtimeMetadata,{primaryProvider:'opencode',requestedModel:'deepseek-v4.1-flash-free',secondaryModel:'deepseek-flash'});
-    const free={...started,provider:'opencode' as const,requestedModel:'deepseek-v4.1-flash-free'};
-    await f.service.recordProviderExecution(1,{leaseToken:'lease',execution:free});
-    await f.service.recordProviderExecution(1,{leaseToken:'lease',execution:{...free,status:'failed',finishedAt:failed.finishedAt,failureKind:'rate_limit'}});
+    const secondaryProvider: 'opencode' | 'deepseek'=primaryProvider==='deepseek'?'opencode':'deepseek';
+    const requestedModel=primaryProvider==='deepseek'?'deepseek-flash':'deepseek-v4.1-flash-free';
+    const secondaryModel=secondaryProvider==='deepseek'?'deepseek-flash':'deepseek-v4.1-flash-free';
+    Object.assign(f.attempt.runtimeMetadata,{primaryProvider,requestedModel,secondaryModel});
+    const primary={...started,provider:primaryProvider,requestedModel};
+    const secondary={...started,id:'759d4e9a-1a4b-4fde-87e7-53b9d50aa415',sequence:3,provider:secondaryProvider,requestedModel:secondaryModel};
+    await expect(f.service.recordProviderExecution(1,{leaseToken:'lease',execution:secondary})).rejects.toThrow('not selected');
+    await f.service.recordProviderExecution(1,{leaseToken:'lease',execution:primary});
+    await f.service.recordProviderExecution(1,{leaseToken:'lease',execution:{...primary,status:'failed',finishedAt:failed.finishedAt,failureKind:'rate_limit'}});
     await expect(f.service.recordProviderExecution(1,{leaseToken:'lease',selectFallbackFor:'triage'})).rejects.toThrow('authorizes');
-    await f.service.recordProviderExecution(1,{leaseToken:'lease',selectFallbackFor:'triage',fallbackProvider:'deepseek'});
-    expect(f.job.buildState.providerSelection).toEqual({triage:'deepseek'});
-    const direct={...started,id:'759d4e9a-1a4b-4fde-87e7-53b9d50aa415',sequence:3,provider:'deepseek' as const,requestedModel:'deepseek-flash'};
-    await f.service.recordProviderExecution(1,{leaseToken:'lease',execution:direct});
-    await f.service.recordProviderExecution(1,{leaseToken:'lease',execution:{...direct,status:'failed',finishedAt:failed.finishedAt,failureKind:'quota'}});
+    await f.service.recordProviderExecution(1,{leaseToken:'lease',selectFallbackFor:'triage',fallbackProvider:secondaryProvider});
+    await f.service.recordProviderExecution(1,{leaseToken:'lease',selectFallbackFor:'triage',fallbackProvider:secondaryProvider});
+    expect(f.events.insert).toHaveBeenCalledTimes(1);
+    expect(f.job.buildState.providerSelection).toEqual({triage:secondaryProvider});
+    await expect(f.service.recordProviderExecution(1,{leaseToken:'lease',execution:{...secondary,requestedModel:'other-model'}})).rejects.toThrow('configuration');
+    await f.service.recordProviderExecution(1,{leaseToken:'lease',execution:secondary});
+    await f.service.recordProviderExecution(1,{leaseToken:'lease',execution:{...secondary,status:'failed',finishedAt:failed.finishedAt,failureKind:'quota'}});
     await f.service.recordProviderExecution(1,{leaseToken:'lease',selectFallbackFor:'triage'});
     expect(f.job.buildState.providerSelection).toEqual({triage:'google'});
-    await expect(f.service.recordProviderExecution(1,{leaseToken:'lease',execution:{...free,id:'759d4e9a-1a4b-4fde-87e7-53b9d50aa416',sequence:4}})).rejects.toThrow('advanced');
+    await expect(f.service.recordProviderExecution(1,{leaseToken:'lease',execution:{...primary,id:'759d4e9a-1a4b-4fde-87e7-53b9d50aa416',sequence:4}})).rejects.toThrow('advanced');
+    await f.service.recordProviderExecution(1,{leaseToken:'lease',execution:{...started,id:'759d4e9a-1a4b-4fde-87e7-53b9d50aa416',sequence:4,provider:'google',requestedModel:'gemini-fixture'}});
   });
   it('rejects lost leases before accessing execution state',async()=>{
     const f=fixture({leased:false});
@@ -125,8 +146,8 @@ describe('lease-fenced execution persistence',()=>{
     expect(f.transaction).not.toHaveBeenCalled();
   });
   it('advertises capability without weakening the controller worker guard',()=>{
-    const c=new AutomationRepairsWorkerController({} as never,{} as never);
-    expect(c.capabilities()).toMatchObject({providerExecutionVersion:1,providerFallback:true,harnesses:['opencode'],providers:['cursor','google','deepseek','opencode'],orderedProviderFallback:true});
+    const c=new AutomationRepairsWorkerController({} as never,{} as never,{} as never);
+    expect(c.capabilities()).toMatchObject({providerExecutionVersion:1,providerFallback:true,harnesses:['opencode'],providers:['cursor','google','deepseek','opencode'],orderedProviderFallback:true,directDeepSeekPrimary:true});
     expect(Reflect.getMetadata(GUARDS_METADATA,AutomationRepairsWorkerController)).toContain(AutomationRepairWorkerTokenGuard);
   });
 });

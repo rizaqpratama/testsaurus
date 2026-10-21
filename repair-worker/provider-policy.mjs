@@ -34,6 +34,7 @@ export async function runWithProviderFallback({ configuration, selection, phase,
     const failure = result?.failure;
     await record({ ...execution, status: thrown ? 'failed' : result?.structured ? 'completed' : 'failed',
       finishedAt: new Date(now()).toISOString(), usage: result?.usage ?? thrown?.repairUsage ?? null,
+      ...((result?.diagnostics ?? thrown?.repairDiagnostics) ? { diagnostics: result?.diagnostics ?? thrown.repairDiagnostics } : {}),
       ...((result?.sessionId ?? thrown?.repairSessionId) ? {sessionId:result?.sessionId ?? thrown.repairSessionId} : {}),
       ...(failure ? {failureKind:failure.kind} : {}) });
     assertActive();

@@ -3,7 +3,7 @@ import { newRepairBuild, REPAIR_INVESTIGATION_BATCH_SIZE, REPAIR_INVESTIGATION_C
 import { acceptBuildCheckpoint, buildUsage, hasInvalidRepairUsage } from './automation-repair-build';
 import { triage } from './automation-repair-test-fixtures';
 import type { AutomationRepairJob } from './automation-repair-job.entity';
-const job = () => ({ protocolVersion: 2,buildState:{...newRepairBuild([1,2,3]),stage:'repair'},patchDiff:null } as AutomationRepairJob);
+const job = () => ({ protocolVersion: 2,buildState:{...newRepairBuild([1,2,3]),optimizationVersion:undefined,stage:'repair'},patchDiff:null } as AutomationRepairJob);
 describe('per-execution investigation limit',()=>{
   it('selects only the first 20 saved failures and explicitly accounts for the remainder',()=>{
     const state=newRepairBuild(Array.from({length:60},(_,index)=>index+1));
