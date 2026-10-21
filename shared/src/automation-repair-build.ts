@@ -44,15 +44,16 @@ export interface RepairBuildState {
   patchChecksum: string | null;
 }
 export const REPAIR_INVESTIGATION_CASE_LIMIT = 20;
+export const REPAIR_INVESTIGATION_BATCH_SIZE = 5;
 export function newRepairBuild(itemIds: number[]): RepairBuildState {
   if (!itemIds.length || new Set(itemIds).size !== itemIds.length)
     throw new Error("A build requires unique failure items");
   const selected = itemIds.slice(0, REPAIR_INVESTIGATION_CASE_LIMIT);
   const batches: RepairBuildBatch[] = [];
-  for (let offset = 0; offset < selected.length; offset += 20)
+  for (let offset = 0; offset < selected.length; offset += REPAIR_INVESTIGATION_BATCH_SIZE)
     batches.push({
       index: batches.length,
-      itemIds: selected.slice(offset, offset + 20),
+      itemIds: selected.slice(offset, offset + REPAIR_INVESTIGATION_BATCH_SIZE),
       findings: [],
       outcomes: [],
       repaired: false,

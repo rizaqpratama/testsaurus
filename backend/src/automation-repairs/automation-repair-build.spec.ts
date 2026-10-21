@@ -1,5 +1,5 @@
 import { describe,it,expect } from 'vitest';
-import { newRepairBuild, repairBuildProgress, type AutomationRepairTokenUsage, type RepairBuildState } from '@testsaurus/shared';
+import { newRepairBuild, REPAIR_INVESTIGATION_BATCH_SIZE, REPAIR_INVESTIGATION_CASE_LIMIT, repairBuildProgress, type AutomationRepairTokenUsage, type RepairBuildState } from '@testsaurus/shared';
 import { acceptBuildCheckpoint, buildUsage, hasInvalidRepairUsage } from './automation-repair-build';
 import { triage } from './automation-repair-test-fixtures';
 import type { AutomationRepairJob } from './automation-repair-job.entity';
@@ -7,11 +7,13 @@ const job = () => ({ protocolVersion: 2,buildState:{...newRepairBuild([1,2,3]),s
 describe('per-execution investigation limit',()=>{
   it('selects only the first 20 saved failures and explicitly accounts for the remainder',()=>{
     const state=newRepairBuild(Array.from({length:60},(_,index)=>index+1));
-    expect(state.batches).toHaveLength(1);
-    expect(state.batches[0].itemIds).toEqual(Array.from({length:20},(_,index)=>index+1));
+    expect(REPAIR_INVESTIGATION_CASE_LIMIT).toBe(20);
+    expect(REPAIR_INVESTIGATION_BATCH_SIZE).toBe(5);
+    expect(state.batches.map(batch=>batch.itemIds.length)).toEqual([5,5,5,5]);
+    expect(state.batches.flatMap(batch=>batch.itemIds)).toEqual(Array.from({length:20},(_,index)=>index+1));
     expect(state.excludedItemIds).toHaveLength(40);
     expect(repairBuildProgress(state)).toMatchObject({total:20,totalFailures:60,excluded:40,caseLimit:20,reviewed:0,complete:false});
-    state.batches[0].findings=state.batches[0].itemIds.map(itemId=>({itemId,triage}));
+    for (const batch of state.batches) batch.findings=batch.itemIds.map(itemId=>({itemId,triage}));
     expect(repairBuildProgress(state)).toMatchObject({reviewed:20,unprocessed:0,complete:true,excluded:40});
   });
   it('never admits an excluded case through a selected-case checkpoint',()=>{
