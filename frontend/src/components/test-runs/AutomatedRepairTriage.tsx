@@ -1,7 +1,6 @@
 "use client";
 
 import type { AutomationRepairTriage } from "@/types";
-import { RepairDisclosure } from "./RepairDisclosure";
 
 const CAUSES: Record<AutomationRepairTriage["cause"], string> = {
   automation_defect: "Automation defect",
@@ -14,17 +13,15 @@ const CAUSES: Record<AutomationRepairTriage["cause"], string> = {
 /** Rendered inside the report’s evidence disclosure, never repeated in the handoff. */
 export function AutomatedRepairTriage({
   triage,
-  compact = false,
 }: {
   triage: AutomationRepairTriage;
-  compact?: boolean;
 }) {
   return (
     <section
       aria-label="Failure classification"
       className="flex flex-col gap-4"
     >
-      {!compact && <h3 className="text-sm font-semibold">Initial investigation</h3>}
+      <h5 className="text-sm font-semibold">Recorded analysis</h5>
       <dl className="grid gap-3 text-sm sm:grid-cols-2">
         <div>
           <dt className="text-[var(--body)]">Suspected cause</dt>
@@ -57,13 +54,9 @@ export function AutomatedRepairTriage({
           </dd>
         </div>
       </dl>
-      {compact ? (
-        <RepairDisclosure title="Agent analysis">
-          <p className="whitespace-pre-wrap break-words text-sm leading-relaxed">{triage.reasoning}</p>
-        </RepairDisclosure>
-      ) : <p className="whitespace-pre-wrap break-words text-sm leading-relaxed">{triage.reasoning}</p>}
+      <p className="whitespace-pre-wrap break-words text-sm leading-relaxed">{triage.reasoning}</p>
       {triage.evidence.length > 0 && (
-        <RepairDisclosure title="Supporting evidence" count={triage.evidence.length}>
+        <section className="flex flex-col gap-2"><h6 className="text-sm font-semibold">Supporting evidence</h6>
           <ul className="flex list-inside list-disc flex-col gap-2 text-sm leading-relaxed">
             {triage.evidence.map((item, index) => (
               <li key={index} className="break-words">
@@ -71,10 +64,10 @@ export function AutomatedRepairTriage({
               </li>
             ))}
           </ul>
-        </RepairDisclosure>
+        </section>
       )}
       {triage.limitations.length > 0 && (
-        <RepairDisclosure title="Limitations" count={triage.limitations.length}>
+        <section className="flex flex-col gap-2"><h6 className="text-sm font-semibold">Limitations</h6>
           <ul className="flex list-inside list-disc flex-col gap-2 text-sm leading-relaxed text-[var(--body)]">
             {triage.limitations.map((item, index) => (
               <li key={index} className="break-words">
@@ -82,7 +75,7 @@ export function AutomatedRepairTriage({
               </li>
             ))}
           </ul>
-        </RepairDisclosure>
+        </section>
       )}
     </section>
   );

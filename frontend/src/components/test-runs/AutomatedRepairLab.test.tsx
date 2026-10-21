@@ -17,11 +17,11 @@ describe('one build repair report',()=>{
   const button=await screen.findByRole('button',{name:'Investigate this build'});await waitFor(()=>expect(button.hasAttribute('disabled')).toBe(false));
   expect(screen.queryByRole('checkbox')).toBeNull();expect(screen.getByText(/Automatic triggering is off/)).toBeTruthy();
   fireEvent.click(button);await waitFor(()=>expect(mocks.create).toHaveBeenCalledWith(116,{executionId:601}));
-  expect(await screen.findByRole('heading',{name:'Build #6 investigation'})).toBeTruthy();expect(screen.queryByRole('heading',{name:'Repair history'})).toBeNull();
+  expect(await screen.findByRole('region',{name:'Selected repair report'})).toBeTruthy();expect(screen.queryByRole('heading',{name:'Repair history'})).toBeNull();
  });
  it('shows the existing investigation instead of offering a second queue action',async()=>{
   mocks.list.mockResolvedValue({data:[report]});render(<AutomatedRepairLab run={run}/>);
-  expect(await screen.findByRole('heading',{name:'Build #6 investigation'})).toBeTruthy();expect(screen.queryByRole('button',{name:'Investigate this build'})).toBeNull();
+  expect(await screen.findByRole('region',{name:'Selected repair report'})).toBeTruthy();expect(screen.queryByRole('button',{name:'Investigate this build'})).toBeNull();
   expect(screen.getByRole('button',{name:'Refresh report'})).toBeTruthy();
  });
  it('counts current-build failures from the run detail response without a build query',async()=>{
@@ -55,15 +55,15 @@ describe('one build repair report',()=>{
  it('prevents duplicate clicks while the queue request is in flight',async()=>{
   let finish:(value:unknown)=>void=()=>{};mocks.create.mockImplementation(()=>new Promise(resolve=>{finish=resolve;}));render(<AutomatedRepairLab run={run}/>);
   const button=await screen.findByRole('button',{name:'Investigate this build'});await waitFor(()=>expect(button.hasAttribute('disabled')).toBe(false));
-  fireEvent.click(button);fireEvent.click(button);expect(mocks.create).toHaveBeenCalledTimes(1);finish({data:report});await screen.findByRole('heading',{name:'Build #6 investigation'});
+  fireEvent.click(button);fireEvent.click(button);expect(mocks.create).toHaveBeenCalledTimes(1);finish({data:report});await screen.findByRole('region',{name:'Selected repair report'});
  });
  it('redirects an old duplicate link to the canonical report',async()=>{
   mocks.navigation.query='view=repair-lab&repairJob=11';mocks.list.mockResolvedValue({data:[report]});render(<AutomatedRepairLab run={run}/>);
-  expect(await screen.findByRole('heading',{name:'Build #6 investigation'})).toBeTruthy();expect(mocks.replace).toHaveBeenCalledWith(expect.stringContaining('repairJob=91'),{scroll:false});
+  expect(await screen.findByRole('region',{name:'Selected repair report'})).toBeTruthy();expect(mocks.replace).toHaveBeenCalledWith(expect.stringContaining('repairJob=91'),{scroll:false});
  });
  it('keeps disclosures open during a report refresh',async()=>{
-  mocks.list.mockResolvedValue({data:[report]});render(<AutomatedRepairLab run={run}/>);fireEvent.click(await screen.findByRole('button',{name:'View evidence'}));
-  const details=screen.getByText('Evidence and analysis').closest('details');expect(details?.open).toBe(true);
+  mocks.list.mockResolvedValue({data:[report]});render(<AutomatedRepairLab run={run}/>);fireEvent.click(await screen.findByText('Investigation details'));
+  const details=screen.getByText('Investigation details').closest('details');expect(details?.open).toBe(true);
   fireEvent.click(screen.getByRole('button',{name:'Refresh report'}));await waitFor(()=>expect(mocks.get).toHaveBeenCalledTimes(2));expect(details?.open).toBe(true);
  });
  it('loads additional case outcomes without changing the investigation',async()=>{

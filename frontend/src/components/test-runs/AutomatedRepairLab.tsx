@@ -302,9 +302,9 @@ export default function AutomatedRepairLab({ run }: { run: TestRun }) {
         </Link>
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
-            <h1 className="text-[var(--display-sm)] font-normal tracking-tight">Build repair report</h1>
+            <h1 className="text-[var(--display-sm)] font-normal tracking-tight">Build #{execution?.executionIndex ?? "…"} repair report</h1>
             <p className="mt-1 text-sm text-[var(--muted-foreground)]">
-              {run.name} · Build #{execution?.executionIndex ?? "…"}
+              {run.name}{job ? ` · Repair #${job.id}` : ""}
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
@@ -321,16 +321,16 @@ export default function AutomatedRepairLab({ run }: { run: TestRun }) {
           </div>
         </div>
         <div className="flex flex-wrap gap-2">
-          <Badge variant="outline">
+          {!job && <Badge variant="outline">
             {!settings ? "Loading trigger mode…" : settings.autoQueueEnabled
               ? "Automatic trigger enabled"
               : "Manual trigger · automatic off"}
-          </Badge>
-          <Badge variant="outline">
+          </Badge>}
+          {!job && <Badge variant="outline">
             {run.repairAgentEnabled
               ? "Enabled for this run"
               : "Off for this run"}
-          </Badge>
+          </Badge>}
         </div>
       </header>
       {error && (

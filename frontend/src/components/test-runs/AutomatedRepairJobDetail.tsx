@@ -1,45 +1,32 @@
 "use client";
-import { BuildRepairCaseOutcomes } from "./BuildRepairCaseOutcomes";
 
 import { useRef } from "react";
-import {
-  permitsAutomationRepair,
-  validRepairSourceReference,
-} from "@/types";
-import { ArrowDown, ExternalLink, ShieldAlert } from "lucide-react";
+import { permitsAutomationRepair, type TestRun } from "@/types";
+import { ArrowDown, ExternalLink } from "lucide-react";
 import Link from "next/link";
-import type { TestRun } from "@/types";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/Badge";
 import Button from "@/components/ui/Button";
-import type {
-  AutomationRepairJob,
-  AutomationRepairSettings,
-} from "@/lib/api/automation-repairs";
+import type { AutomationRepairJob, AutomationRepairSettings } from "@/lib/api/automation-repairs";
 import {
-  relatedRepairs,
-  automationFixRecommendedCount,
-  repairFinding,
-  repairNextAction,
-  repairReportPath,
-  repairTitle,
-  safeRepairArtifactPath,
-  safeRepairPrUrl,
+  relatedRepairs, automationFixRecommendedCount, repairFinding, repairHandoffMode,
+  repairNextAction, repairReportPath, repairTitle, safeRepairPrUrl,
 } from "@/lib/repair-handoff";
+import { repairCaseSources, type RepairCase } from "@/lib/repair-case-presentation";
+import { BuildRepairCaseOutcomes } from "./BuildRepairCaseOutcomes";
 import { AutomatedRepairUsage } from "./AutomatedRepairUsage";
 import { AutomatedRepairTriage } from "./AutomatedRepairTriage";
 import { RepairDisclosure } from "./RepairDisclosure";
 import { RepairAgentPrompt } from "./RepairAgentPrompt";
 import { repairStatusClass, repairStatusLabel } from "./AutomatedRepairJobList";
 
+function RepairSourceReferences({ item, job }: { item: Pick<RepairCase, "finding">; job: AutomationRepairJob }) {
+  const sources = repairCaseSources(item, job);
+  return sources.length ? <ul className="flex flex-col gap-2">{sources.map((source) => <li key={`${source.path}:${source.line}`}><a href={source.href} target="_blank" rel="noopener noreferrer" className="break-words text-xs underline underline-offset-4 hover:text-[var(--primary)]">{source.path}:{source.line} · inspected source</a></li>)}</ul> : null;
+}
+
 export function AutomatedRepairJobDetail({
-  run,
-  job,
-  jobs = [],
-  settings,
-  publishing,
-  canManage = true,
-  onPublish,
+  run, job, jobs = [], settings, publishing, canManage = true, onPublish,
 }: {
   run: TestRun;
   job: AutomationRepairJob | null;
@@ -49,317 +36,96 @@ export function AutomatedRepairJobDetail({
   canManage?: boolean;
   onPublish: () => void;
 }) {
-  const evidence = useRef<HTMLDetailsElement>(null);
-  const cases = useRef<HTMLDivElement>(null);
-  const validation = useRef<HTMLDivElement>(null);
+  const handoff = useRef<HTMLDivElement>(null);
   if (!job) return null;
   const pr = safeRepairPrUrl(job);
-  const reviewReady = job.protocolVersion === 2 && job.status === 'triaged'
-    && job.progress?.complete !== false && !job.repairRequested
-    && (automationFixRecommendedCount(job) ?? 0) > 0;
-  const canRequestPr = reviewReady || job.status === 'patch_ready';
-  const publishingPending = ["pending", "publishing"].includes(
-    job.publicationStatus ?? "",
-  );
+  const recommended = automationFixRecommendedCount(job);
+  const reviewReady = job.protocolVersion === 2 && job.status === "triaged"
+    && job.progress?.complete !== false && !job.repairRequested && (recommended ?? 0) > 0;
+  const canRequestPr = reviewReady || job.status === "patch_ready";
+  const publishingPending = ["pending", "publishing"].includes(job.publicationStatus ?? "");
+  const mode = repairHandoffMode(job);
   const related = relatedRepairs(job, jobs);
   const relatedPr = related.find((entry) => safeRepairPrUrl(entry.job));
-  const showEvidence = () => {
-    if (job.protocolVersion === 2 && job.cases?.length) {
-      cases.current?.focus();
-      cases.current?.scrollIntoView({ block: "start", behavior: "instant" });
-      return;
-    }
-    if (evidence.current) {
-      evidence.current.open = true;
-      evidence.current.querySelector("summary")?.focus();
-      evidence.current.scrollIntoView({
-        block: "nearest",
-        behavior: "instant",
-      });
+  const showHandoff = () => {
+    const details = handoff.current?.querySelector("details");
+    if (details) {
+      details.open = true;
+      details.querySelector("summary")?.focus();
+      details.scrollIntoView({ block: "nearest", behavior: "instant" });
     }
   };
+  const summaryTitle = job.status === "queued" ? "Waiting for worker"
+    : job.status === "running" ? (job.repairRequested ? "Preparing automation changes" : "Investigation in progress")
+    : job.status === "failed" ? "Investigation could not finish"
+    : job.status === "cancelled" ? "Investigation cancelled"
+    : job.status === "needs_human" && job.repairRequested ? "No safe fix prepared"
+    : job.status === "patch_ready" && job.progress?.prepared
+      ? `${job.progress.prepared} ${job.progress.prepared === 1 ? "case has" : "cases have"} changes ready for review`
+    : job.status === "triaged" && job.protocolVersion === 2 && !job.repairRequested && recommended !== undefined
+      ? recommended ? `${recommended} automation ${recommended === 1 ? "fix" : "fixes"} recommended` : "No automation fix recommended"
+    : repairTitle(job);
+
   return (
-    <section
-      aria-label="Selected repair report"
-      className="min-w-0 rounded-[var(--rounded-lg)] border border-[var(--hairline)] bg-[var(--surface-card)] p-4 text-[var(--foreground)] sm:p-5"
-    >
-      <div className="flex flex-col gap-4">
+    <section aria-label="Selected repair report" className="flex min-w-0 flex-col gap-6 text-[var(--foreground)]">
+      <div className="flex flex-col gap-4 rounded-[var(--rounded-lg)] border border-[var(--hairline)] bg-[var(--surface-card)] p-4 sm:p-5">
         <div className="flex flex-wrap items-start justify-between gap-3">
-          <div className="min-w-0">
-            <h2 className="break-words text-lg font-semibold">
-              {repairTitle(job)}
-            </h2>
-            <p className="mt-1 text-xs text-[var(--muted-foreground)]">
-              Repair #{job.id} · {job.caseCount ?? job.cases?.length ?? "Unknown number of"}{" "}
-              affected {job.cases?.length === 1 ? "case" : "cases"}
+          <div className="min-w-0 flex-1">
+            <h2 className="break-words text-lg font-semibold">{summaryTitle}</h2>
+            <p aria-live="polite" className="mt-1 text-sm text-[var(--body)]">
+              {job.progress
+                ? `${job.progress.reviewed} of ${job.progress.totalFailures ?? job.progress.total} failures reviewed · ${job.progress.needsAction} need other action`
+                : repairFinding(job)}
             </p>
           </div>
           <div className="flex flex-wrap gap-2">
-            <Badge
-              className={repairStatusClass(job.status, job.publicationStatus)}
-            >
-              {repairStatusLabel(job)}
-            </Badge>
-            <Badge variant="outline"><ShieldAlert aria-hidden="true" />Not validated</Badge>
+            <Badge className={repairStatusClass(job.status, job.publicationStatus)}>{repairStatusLabel(job)}</Badge>
+            {(pr || job.status === "patch_ready") && <Badge variant="outline">Not validated</Badge>}
           </div>
         </div>
-        <section
-          aria-label="Job outcome"
-          aria-live="polite"
-          className="flex flex-col gap-2"
-        >
-          {!(job.progress && job.status === "patch_ready") && <p className="text-sm leading-relaxed">{repairFinding(job)}</p>}
-          {job.result?.changeSummary && (
-            <p className="text-sm leading-relaxed">
-              <span className="font-medium">Prepared change: </span>
-              {job.result.changeSummary}
-            </p>
-          )}
-        </section>
-        {job.progress && (
-          <dl aria-label="Investigation progress" className="grid grid-cols-2 gap-3 rounded-[var(--rounded-md)] bg-[var(--canvas-soft)] p-4 sm:grid-cols-4">
-            {[
-              ["Reviewed", `${job.progress.reviewed} / ${job.progress.total}`],
-              ["Changes prepared", job.progress.prepared],
-              ["Need other action", job.progress.needsAction],
-              ["Not reviewed", (job.progress.unprocessed ?? 0) + (job.progress.excluded ?? 0)],
-            ].map(([label, value]) => (
-              <div key={label} className="flex flex-col gap-1">
-                <dt className="text-xs text-[var(--body)]">{label}</dt>
-                <dd className="text-2xl tabular-nums tracking-tight">{value}</dd>
-              </div>
-            ))}
-          </dl>
-        )}
-        {job.protocolVersion !== 2 && job.cases?.length ? (
-          <div
-            className="flex flex-wrap gap-x-4 gap-y-2 text-sm"
-            aria-label="Affected cases"
-          >
-            {job.cases.slice(0, 3).map((item) => (
-              <span key={item.itemId} className="min-w-0 break-words">
-                {item.resultsPath ? (
-                  <Link
-                    className="underline underline-offset-2"
-                    href={item.resultsPath}
-                  >
-                    {item.refId} · {item.title}
-                  </Link>
-                ) : (
-                  `${item.refId} · ${item.title}`
-                )}
-              </span>
-            ))}
-            {job.cases.length > 3 && (
-              <span className="text-[var(--muted-foreground)]">
-                +{job.cases.length - 3} more in evidence
-              </span>
-            )}
-          </div>
-        ) : null}
-        {!pr && <p className="text-sm text-[var(--muted-foreground)]">
-          {!pr && relatedPr
-            ? "Check the related PR’s case coverage before continuing with this repair."
-            : repairNextAction(job)}
+        {Boolean(job.progress?.excluded) && <p role="status" className="text-sm text-[var(--body)]">
+          {job.progress!.excluded} not investigated—{job.progress!.caseLimit}-case limit reached. Additional cases will not be processed automatically.
         </p>}
-        {!pr && relatedPr && (
-          <p className="text-sm">
-            <Link
-              href={repairReportPath({
-                ...relatedPr.job,
-                executionIndex: job.executionIndex,
-              })}
-              className="underline underline-offset-2"
-            >
-              Repair #{relatedPr.job.id} has a recorded PR
-            </Link>{" "}
-            ·{" "}
-            {relatedPr.exactCases
-              ? "Same cases; fixes may differ"
-              : `${relatedPr.overlap} shared cases; coverage differs`}
-          </p>
-        )}
+        {job.progress && job.progress.complete === false && ["failed", "cancelled"].includes(job.status) && <p className="text-sm text-[var(--body)]">Incomplete investigation. Some cases were not reviewed before the investigation stopped.</p>}
         <div className="flex flex-wrap items-center gap-2">
-          {pr && (
-            <Button variant="cta" asChild>
-              <a href={pr} target="_blank" rel="noopener noreferrer">
-                View draft PR
-                <ExternalLink data-icon="inline-end" aria-hidden="true" />
-              </a>
-            </Button>
-          )}
+          {pr && <Button variant="cta" asChild><a href={pr} target="_blank" rel="noopener noreferrer">Review draft PR<ExternalLink data-icon="inline-end" aria-hidden="true" /></a></Button>}
           {canRequestPr && !pr && !publishingPending && (
-            <Button
-              type="button"
-              variant="cta"
-              disabled={
-                !canManage || publishing ||
-                !run.repairAgentEnabled ||
-                !settings?.publishingConfigured ||
-                (!reviewReady && !(job.protocolVersion === 2 ? job.progress?.complete && job.progress.prepared > 0 : permitsAutomationRepair(job.triage)))
-              }
-              onClick={onPublish}
-            >
-              {publishing
-                ? "Queuing…"
-                : job.publicationStatus === "failed"
-                  ? "Retry draft PR"
-                  : "Create draft PR"}
+            <Button type="button" variant="cta" disabled={
+              !canManage || publishing || !run.repairAgentEnabled || !settings?.publishingConfigured ||
+              (!reviewReady && !(job.protocolVersion === 2 ? job.progress?.complete && job.progress.prepared > 0 : permitsAutomationRepair(job.triage)))
+            } onClick={onPublish}>
+              {publishing ? "Queuing…" : job.publicationStatus === "failed" ? "Retry draft PR" : "Create draft PR"}
             </Button>
           )}
-          <Button type="button" variant="outline" onClick={showEvidence}>
-            View evidence
-          </Button>
-          {pr && (
-            <Button type="button" variant="outline" onClick={() => {
-              const details = validation.current?.querySelector("details");
-              if (details) {
-                details.open = true;
-                details.querySelector("summary")?.focus();
-                details.scrollIntoView({ block: "nearest", behavior: "instant" });
-              }
-            }}>
-              Validate locally<ArrowDown data-icon="inline-end" aria-hidden="true" />
+          {mode && (!publishingPending || pr) && (
+            <Button type="button" variant={!pr && !canRequestPr ? "cta" : "outline"} onClick={showHandoff}>
+              {mode === "validate" ? "Validate locally" : "Continue locally"}<ArrowDown data-icon="inline-end" aria-hidden="true" />
             </Button>
           )}
         </div>
-        {pr && (
-          <Alert role="status">
-            <AlertTitle><span className="flex items-center gap-2"><ShieldAlert aria-hidden="true" className="size-4 shrink-0" />Prepared changes still need validation</span></AlertTitle>
-            <AlertDescription>Review the draft PR, then rerun the affected scenarios on its branch. Agent confidence does not confirm that a test passes.</AlertDescription>
-          </Alert>
-        )}
-        {job.status === "patch_ready" && !pr && publishingPending && (
-          <p role="status" className="text-sm text-[var(--muted-foreground)]">
-            {run.repairAgentEnabled
-              ? "Publishing draft PR in the background…"
-              : "Draft PR publication is paused while the repair agent is off for this run."}
-          </p>
-        )}
-        {canRequestPr &&
-          !pr &&
-          settings?.publishingConfigured === false && (
-            <Alert variant="destructive">
-              <AlertTitle>Draft PR publishing unavailable</AlertTitle>
-              <AlertDescription>
-                Ask the platform administrator to configure GitHub publishing,
-                then retry. The generated fix is retained.
-              </AlertDescription>
-            </Alert>
-          )}
-        {job.publicationError && (
-          <Alert variant="destructive">
-            <AlertTitle>{job.repairRequested && job.status === 'needs_human' ? 'Fix preparation blocked' : 'Draft PR publication failed'}</AlertTitle>
-            <AlertDescription>{job.publicationError}</AlertDescription>
-          </Alert>
-        )}
-        {job.status === 'cancelled' && !pr ? (
-          <p className="text-sm text-[var(--muted-foreground)]">
-            This investigation was cancelled and cannot resume. Review its saved
-            findings or continue locally. Use a new build for a new investigation.
-          </p>
-        ) : !run.repairAgentEnabled && !pr && (
-          <p className="text-sm text-[var(--muted-foreground)]">
-            Repair is off for this run. Enable it in run settings to resume queued
-            investigations or pending PR publication. Cancelled investigations
-            cannot resume.
-          </p>
-        )}
-        {job.status === "queued" && settings?.workerOnline === false && (
-          <p className="text-sm text-[var(--muted-foreground)]">
-            Worker offline. Start the worker service to process this queue.
-          </p>
-        )}
-        {job.progress && !job.progress.complete && ["failed", "cancelled"].includes(job.status) && <p className="text-sm text-[var(--body)]">Incomplete investigation. Some cases were not reviewed before the investigation stopped.</p>}
-        {Boolean(job.progress?.excluded) && <p role="status" className="text-sm text-[var(--muted-foreground)]">
-          {job.progress!.reviewed} of {job.progress!.totalFailures} failures investigated. {job.progress!.excluded} not investigated—{job.progress!.caseLimit}-case limit reached. Additional cases will not be processed automatically.
+        {!job.publicationError && <p className="text-sm text-[var(--body)]">{!pr && relatedPr ? "Check the related PR’s case coverage before continuing with this repair." : repairNextAction(job)}</p>}
+        {!pr && relatedPr && <p className="text-sm"><Link href={repairReportPath({ ...relatedPr.job, executionIndex: job.executionIndex })} className="underline underline-offset-2">Repair #{relatedPr.job.id} has a recorded PR</Link> · {relatedPr.exactCases ? "Same cases; fixes may differ" : `${relatedPr.overlap} shared cases; coverage differs`}</p>}
+        {job.status === "patch_ready" && !pr && publishingPending && <p role="status" className="text-sm text-[var(--body)]">
+          {run.repairAgentEnabled ? "Publishing draft PR in the background…" : "Draft PR publication is paused while the repair agent is off for this run."}
         </p>}
-        <div ref={cases} tabIndex={-1} className="scroll-mt-6 outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]">
-          <BuildRepairCaseOutcomes job={job} />
-        </div>
-        <RepairDisclosure title={job.protocolVersion === 2 && job.cases?.length ? "Build summary" : "Evidence and analysis"} detailsRef={evidence}>
-          <div className="flex flex-col gap-5">
-            {job.triage ? (
-              <AutomatedRepairTriage triage={job.triage} />
-            ) : (
-              <p className="whitespace-pre-wrap break-words text-sm">
-                {job.errorMessage ??
-                  job.diagnosis ??
-                  "No diagnosis has been recorded."}
-              </p>
-            )}
-            {job.result?.changeSummary && (
-              <div>
-                <h3 className="mb-2 text-sm font-semibold">Prepared change</h3>
-                <p className="text-sm">{job.result.changeSummary}</p>
-              </div>
-            )}
-            {job.protocolVersion !== 2 && job.cases?.map((item) => (
-              <div key={item.itemId} className="flex flex-col gap-2">
-                <h3 className="text-sm font-semibold">
-                  {item.resultsPath ? (
-                    <Link
-                      href={item.resultsPath}
-                      className="underline underline-offset-2"
-                    >
-                      {item.refId} · {item.title}
-                    </Link>
-                  ) : (
-                    `${item.refId} · ${item.title}`
-                  )}
-                </h3>
-                {item.errorLog && (
-                  <p className="whitespace-pre-wrap break-words text-sm">
-                    {item.errorLog}
-                  </p>
-                )}
-                <ul className="flex flex-col gap-2 text-sm">
-                  {item.artifacts.map((artifact) => (
-                    <li key={artifact.id}>
-                      {safeRepairArtifactPath(artifact.path) ? (
-                        <a
-                          href={artifact.path!}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="underline underline-offset-2"
-                        >
-                          {artifact.mimeType.startsWith("image/")
-                            ? "View screenshot"
-                            : "View evidence"}{" "}
-                          · {artifact.name}
-                        </a>
-                      ) : (
-                        <span className="text-[var(--muted-foreground)]">
-                          {artifact.name} · unavailable
-                        </span>
-                      )}
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            ))}
-            {job.triage?.sourceReferences
-              ?.filter(validRepairSourceReference)
-              .map(
-                (ref) =>
-                  /^[a-f\d]{40,64}$/i.test(job.sourceCommit ?? "") && (
-                    <a
-                      key={`${ref.path}:${ref.line}`}
-                      className="break-words text-sm underline underline-offset-2"
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      href={`https://github.com/${job.repositoryOwner}/${job.repositoryName}/blob/${job.sourceCommit}/${ref.path}#L${ref.line}`}
-                    >
-                      {ref.path}:{ref.line} · inspected source
-                    </a>
-                  ),
-              )}
-          </div>
-        </RepairDisclosure>
-        {job.historicalJobs?.length ? <RepairDisclosure title="Historical investigations"><div className="flex flex-col gap-3">{job.historicalJobs.map((entry) => <div key={entry.id}><p className="text-sm font-medium">Investigation #{entry.id} · {entry.status}</p><p className="text-sm text-[var(--muted-foreground)]">{entry.diagnosis ?? 'No recorded diagnosis.'}</p></div>)}</div></RepairDisclosure> : null}
-        <div ref={validation} className="scroll-mt-6"><RepairAgentPrompt key={job.id} job={job} /></div>
-        <RepairDisclosure title="Technical details">
+        {canRequestPr && !pr && settings?.publishingConfigured === false ? (
+          <Alert variant="destructive"><AlertTitle>Draft PR publishing unavailable</AlertTitle><AlertDescription>Ask the platform administrator to configure GitHub publishing, then retry. The generated fix is retained.{job.publicationError && <p>{job.publicationError}</p>}</AlertDescription></Alert>
+        ) : job.publicationError ? (
+          <Alert variant="destructive"><AlertTitle>{job.repairRequested && job.status === "needs_human" ? "Fix preparation blocked" : "Draft PR publication failed"}</AlertTitle><AlertDescription>{job.publicationError}</AlertDescription></Alert>
+        ) : null}
+        {job.status === "cancelled" && !pr ? <p className="text-sm text-[var(--body)]">This investigation was cancelled and cannot resume. Review its saved findings or continue locally. Use a new build for a new investigation.</p>
+          : !run.repairAgentEnabled && !pr && <p className="text-sm text-[var(--body)]">Repair is off for this run. Enable it in run settings to resume queued investigations or pending PR publication. Cancelled investigations cannot resume.</p>}
+        {job.status === "queued" && settings?.workerOnline === false && <p className="text-sm text-[var(--body)]">Worker offline. Start the worker service to process this queue.</p>}
+      </div>
+      <BuildRepairCaseOutcomes job={job} />
+      <div ref={handoff} className="scroll-mt-6"><RepairAgentPrompt key={job.id} job={job} /></div>
+      <div className="flex flex-col gap-4">
+        <RepairDisclosure title="Investigation details">
           <div className="flex flex-col gap-4">
+            {job.triage && <AutomatedRepairTriage triage={job.triage} />}
+            {job.triage && <RepairSourceReferences item={{ finding: job.triage }} job={job} />}
+            {job.errorMessage && job.errorMessage !== job.publicationError && <p className="whitespace-pre-wrap break-words text-sm">{job.errorMessage}</p>}
+            {job.historicalJobs?.length ? <RepairDisclosure title="Historical investigations"><div className="flex flex-col gap-3">{job.historicalJobs.map((entry) => <div key={entry.id}><p className="text-sm font-medium">Investigation #{entry.id} · {entry.status}</p><p className="whitespace-pre-wrap break-words text-sm text-[var(--body)]">{entry.diagnosis ?? 'No recorded diagnosis.'}</p></div>)}</div></RepairDisclosure> : null}
             <dl className="grid gap-3 text-sm sm:grid-cols-2">
               <div>
                 <dt className="text-[var(--muted-foreground)]">
@@ -380,6 +146,7 @@ export function AutomatedRepairJobDetail({
               </div>
             </dl>
             <AutomatedRepairUsage job={job} />
+            {job.result?.changeSummary && <div className="flex flex-col gap-2"><h3 className="text-sm font-semibold">Prepared change</h3><p className="whitespace-pre-wrap break-words text-sm">{job.result.changeSummary}</p></div>}
             {job.result?.proposedClassification && (
               <p className="text-sm">
                 Report classification:{" "}
@@ -398,7 +165,7 @@ export function AutomatedRepairJobDetail({
                 </ul>
               </div>
             ) : null}
-            {job.diagnosis && (
+            {job.diagnosis && job.diagnosis !== repairFinding(job) && (
               <div>
                 <h3 className="mb-2 text-sm font-semibold">Worker outcome</h3>
                 <p className="whitespace-pre-wrap break-words text-sm">
@@ -407,7 +174,6 @@ export function AutomatedRepairJobDetail({
               </div>
             )}
           </div>
-        </RepairDisclosure>
         <RepairDisclosure title="History" count={job.attempts?.length}>
           <div className="flex flex-col gap-4">
             {related.length > 0 && (
@@ -529,6 +295,7 @@ export function AutomatedRepairJobDetail({
               </ol>
             </RepairDisclosure>
           </div>
+        </RepairDisclosure>
         </RepairDisclosure>
       </div>
     </section>

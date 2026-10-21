@@ -3,59 +3,80 @@ import { cleanup, render, screen, fireEvent, within } from "@testing-library/rea
 import { BuildRepairCaseOutcomes } from "./BuildRepairCaseOutcomes";
 import type { AutomationRepairJob } from "@/lib/api/automation-repairs";
 
-const finding = { cause: "environment" as const, baselineState: "unknown" as const, action: "investigate" as const, repeatability: "unknown" as const, confidence: "medium" as const, summary: "The recorded environment was unavailable.", reasoning: "An environment issue is suspected.", evidence: ["Recorded request failed"], limitations: ["No rerun performed"] };
-const cases = Array.from({ length: 45 }, (_, i) => ({ itemId: i + 1, refId: `TC-${i + 1}`, title: `Scenario ${i + 1}`, outlineIndex: null, steps: [], background: null, errorLog: `Recorded failure ${i + 1}`, finding, artifacts: [], ...(i < 20 ? { preparation: { itemId: i + 1, status: "prepared" as const, summary: "Adjusted the automation locator." } } : {}) }));
+const finding = { cause: "environment" as const, baselineState: "unknown" as const, action: "investigate" as const, repeatability: "unknown" as const, confidence: "medium" as const, summary: "The environment was unavailable.", reasoning: "Full investigation reasoning", evidence: ["First evidence", "Second evidence", "Third evidence"], limitations: ["No rerun performed"] };
+const cases = Array.from({ length: 45 }, (_, i) => ({ itemId: i + 1, refId: `TC-${i + 1}`, title: `Scenario ${i + 1}`, outlineIndex: null, steps: [], background: null, errorLog: `Raw failure ${i + 1}`, finding, artifacts: [{ id: i, name: "Raw attachment", mimeType: "text/plain", path: "/api/artifacts/log" }], resultsPath: `/projects/1/test-runs/116/test-cases/${i + 1}?build=5&item=${i + 1}`, ...(i < 20 ? { preparation: { status: "prepared" as const, summary: "Adjusted the automation locator." } } : {}) }));
 const job = { id: 1, projectId: 1, testRunId: 116, protocolVersion: 2, caseCount: 45, cases } as unknown as AutomationRepairJob;
+const row = (id: number) => screen.getByRole("button", { name: new RegExp(`^TC-${id} Scenario ${id} `) });
 
-describe("repair case browser", () => {
+describe("repair action queue", () => {
   afterEach(cleanup);
-  it("prioritizes a case needing action and renders only its evidence", () => {
+  it("opens a case needing action and keeps raw execution evidence in the test result", () => {
     render(<BuildRepairCaseOutcomes job={job} />);
     const detail = screen.getByRole("article", { name: "Finding for TC-21" });
-    expect(within(detail).getByText("Scenario 21")).toBeTruthy();
-    expect(within(detail).getByText("Recorded failure 21").closest("details")?.open).toBe(false);
-    expect(screen.queryByText("Recorded failure 1")).toBeNull();
-    expect(screen.getByText("Supporting evidence").closest("details")?.open).toBe(false);
-    expect(screen.queryByText("Copy case prompt")).toBeNull();
+    expect(row(21).getAttribute("aria-expanded")).toBe("true");
+    expect(within(detail).getByRole("link", { name: "Open test result" }).getAttribute("href")).toContain("?build=5&item=21");
+    expect(screen.queryByText("Raw failure 21")).toBeNull();
+    expect(screen.queryByText("Raw attachment")).toBeNull();
+    expect(screen.queryByText("Screenshots and attachments")).toBeNull();
+    expect(within(detail).getByText("Full analysis").closest("details")?.open).toBe(false);
   });
-  it("selects a case and preserves it when the report refreshes", () => {
-    const view = render(<BuildRepairCaseOutcomes job={job} />);
-    fireEvent.click(screen.getByRole("button", { name: /TC-45 Scenario 45/ }));
-    expect(screen.getByRole("article", { name: "Finding for TC-45" })).toBeTruthy();
-    view.rerender(<BuildRepairCaseOutcomes job={{ ...job, cases: [...cases] }} />);
-    expect(screen.getByRole("article", { name: "Finding for TC-45" })).toBeTruthy();
-  });
-  it("combines outcome filtering and search", () => {
+  it("allows one expanded case or all cases collapsed", () => {
     render(<BuildRepairCaseOutcomes job={job} />);
-    fireEvent.change(screen.getByLabelText("Outcome"), { target: { value: "Automation changes prepared" } });
+    fireEvent.click(row(45));
+    expect(screen.getAllByRole("article")).toHaveLength(1);
+    expect(row(21).getAttribute("aria-expanded")).toBe("false");
+    fireEvent.click(row(45));
+    expect(screen.queryByRole("article")).toBeNull();
+  });
+  it("preserves case expansion and full analysis through a background refresh", () => {
+    const view = render(<BuildRepairCaseOutcomes job={job} />);
+    fireEvent.click(row(45));
+    const panel = screen.getByRole("article", { name: "Finding for TC-45" });
+    fireEvent.click(within(panel).getByText("Full analysis"));
+    view.rerender(<BuildRepairCaseOutcomes job={{ ...job, cases: [...cases] }} />);
+    expect(row(45).getAttribute("aria-expanded")).toBe("true");
+    expect(within(panel).getByText("Full analysis").closest("details")?.open).toBe(true);
+    expect(within(panel).getByText("Third evidence")).toBeTruthy();
+    expect(within(panel).getByText("No rerun performed")).toBeTruthy();
+  });
+  it("combines filtering and search without opening an unrelated case", () => {
+    render(<BuildRepairCaseOutcomes job={job} />);
+    fireEvent.change(screen.getByLabelText("Outcome"), { target: { value: "Change prepared" } });
     expect(screen.getByRole("status").textContent).toContain("20 of 45");
+    expect(screen.queryByRole("article")).toBeNull();
     fireEvent.change(screen.getByLabelText("Search cases"), { target: { value: "TC-12" } });
     expect(screen.getByRole("status").textContent).toContain("1 of 45");
-    expect(screen.getByRole("article", { name: "Finding for TC-12" })).toBeTruthy();
-    expect(screen.queryByRole("button", { name: /TC-21 Scenario/ })).toBeNull();
+    fireEvent.click(row(12));
+    const detail = screen.getByRole("article", { name: "Finding for TC-12" });
+    expect(within(detail).getByText("The environment was unavailable.")).toBeTruthy();
+    expect(within(detail).getByRole("heading", { name: "Proposed change" })).toBeTruthy();
+    expect(within(detail).getByText("Adjusted the automation locator.")).toBeTruthy();
   });
-  it("recovers from empty results without showing stale evidence", () => {
+  it("recovers from empty results without unexpectedly opening a case", () => {
     render(<BuildRepairCaseOutcomes job={job} />);
     fireEvent.change(screen.getByLabelText("Search cases"), { target: { value: "missing case" } });
     expect(screen.getByText("No matching cases")).toBeTruthy();
-    expect(screen.queryByRole("article")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Clear filters" }));
     expect(screen.getByRole("status").textContent).toContain("45 of 45");
+    expect(screen.queryByRole("article")).toBeNull();
   });
-  it("does not invent findings for historical reports", () => {
-    render(<BuildRepairCaseOutcomes job={{ id: 10, protocolVersion: 1, cases: [{ itemId: 1, refId: "TC-1", title: "Scenario", artifacts: [], historicalFinding: true, historicalInvestigationId: 12 }] } as unknown as AutomationRepairJob} />);
+  it("hides a single-option outcome filter and tolerates background outcome changes", () => {
+    const view = render(<BuildRepairCaseOutcomes job={{ ...job, cases: cases.slice(0, 2) }} />);
+    expect(screen.queryByLabelText("Outcome")).toBeNull();
+    view.rerender(<BuildRepairCaseOutcomes job={{ ...job, cases: [cases[20]] }} />);
+    expect(screen.getByRole("status").textContent).toContain("1 of 1");
+    expect(row(21)).toBeTruthy();
+  });
+  it("does not invent findings for migrated historical reports", () => {
+    render(<BuildRepairCaseOutcomes job={{ ...job, protocolVersion: 1, cases: [{ ...cases[0], finding: undefined, preparation: undefined, historicalFinding: true, historicalInvestigationId: 12 }] }} />);
     expect(screen.getByText(/not a new full-build review/)).toBeTruthy();
     expect(screen.getByText(/historical investigation #12/)).toBeTruthy();
-    expect(screen.queryByText("Agent analysis")).toBeNull();
+    expect(screen.queryByText("Full analysis")).toBeNull();
   });
-  it("explains that filtering covers loaded cases only", () => {
-    render(<BuildRepairCaseOutcomes job={{ ...job, caseCount: 70, hasMoreCases: true }} />);
+  it("explains loaded-case limits and missing result links", () => {
+    render(<BuildRepairCaseOutcomes job={{ ...job, cases: [{ ...cases[20], resultsPath: null }], hasMoreCases: true }} />);
     expect(screen.getByText(/Search and filters apply to loaded cases/)).toBeTruthy();
-  });
-  it("retains artifact URL checks", () => {
-    const selected = { ...cases[20], artifacts: [{ id: 1, path: "javascript:alert(1)", name: "Unsafe attachment", mimeType: "text/plain" }] };
-    render(<BuildRepairCaseOutcomes job={{ ...job, cases: [selected] }} />);
-    expect(screen.getByText("Unsafe attachment · unavailable")).toBeTruthy();
-    expect(screen.queryByRole("link", { name: /Unsafe attachment/ })).toBeNull();
+    expect(screen.getByText("Execution details are unavailable for this saved case.")).toBeTruthy();
+    expect(screen.queryByRole("link", { name: "Open test result" })).toBeNull();
   });
 });

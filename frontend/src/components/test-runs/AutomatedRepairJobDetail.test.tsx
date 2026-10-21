@@ -26,8 +26,8 @@ describe('draft PR repair outcomes', () => {
   it('shows capped coverage without implying overflow cases are still queued',()=>{
     show({protocolVersion:2,status:'triaged',publicationStatus:'off',progress:{total:20,totalFailures:60,excluded:40,caseLimit:20,reviewed:20,prepared:0,needsAction:20,unprocessed:0,complete:true},
       cases:[{itemId:21,refId:'TC-21',title:'Overflow failure',investigationStatus:'excluded_by_limit',outlineIndex:null,background:null,steps:[],errorLog:null,artifacts:[]}]});
-    expect(screen.getByText(/20 of 60 failures investigated/)).toBeTruthy();
-    expect(screen.getByRole("article", { name: "Finding for TC-21" }).textContent).toContain("Not investigated—case limit reached");
+    expect(screen.getByText(/20 of 60 failures reviewed/)).toBeTruthy();
+    expect(screen.getByRole("article", { name: "Finding for TC-21" }).textContent).toContain("No automatic follow-up");
     expect(screen.queryByText(/Not yet reviewed/)).toBeNull();
   });
 
@@ -57,7 +57,7 @@ describe('draft PR repair outcomes', () => {
 
   it('links QA directly to the draft PR', () => {
     show({ publicationStatus: 'published', pullRequestUrl: 'https://github.com/team/tests/pull/12' });
-    expect(screen.getByRole('link', { name: 'View draft PR' }).getAttribute('href')).toBe('https://github.com/team/tests/pull/12');
+    expect(screen.getByRole('link', { name: 'Review draft PR' }).getAttribute('href')).toBe('https://github.com/team/tests/pull/12');
     expect(screen.queryByRole('button', { name: 'Retry draft PR' })).toBeNull();
   });
 
@@ -67,7 +67,7 @@ describe('draft PR repair outcomes', () => {
     expect(disclosure?.open).toBe(false);
     fireEvent.click(screen.getByRole('button', { name: /^Validate locally$/ }));
     expect(disclosure?.open).toBe(true);
-    expect(screen.getByText('Prepared changes still need validation')).toBeTruthy();
+    expect(screen.getByText('Not validated')).toBeTruthy();
   });
 
   it('retries publication without offering a new investigation', () => {
@@ -135,7 +135,8 @@ describe('draft PR repair outcomes', () => {
     expect(screen.queryByRole('button',{name:/draft PR/})).toBeNull();
     expect(screen.queryByText(/choose Create draft PR/)).toBeNull();
     expect(screen.queryByText('Fix preparation blocked')).toBeNull();
-    expect(screen.getByRole('button',{name:'View evidence'})).toBeTruthy();
+    expect(screen.getByRole('heading',{name:'Case outcomes'})).toBeTruthy();
+    expect(screen.queryByRole('button',{name:'View evidence'})).toBeNull();
     expect(publish).not.toHaveBeenCalled();
   });
   it('uses the server recommendation count even when eligible case details are not loaded', () => {
@@ -174,7 +175,7 @@ describe('draft PR repair outcomes', () => {
 
   it.each(['queued', 'running'] as const)('keeps evidence available but hides prompt handoffs while %s', (status) => {
     show({ status, publicationStatus: 'off' });
-    expect(screen.getByRole('button', { name: 'View evidence' })).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'Case outcomes' })).toBeTruthy();
     expect(screen.queryByText('Continue investigation locally')).toBeNull();
     expect(screen.queryByText('Validate locally')).toBeNull();
     expect(screen.queryByText('Preview updated prompt')).toBeNull();
