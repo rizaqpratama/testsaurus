@@ -1,5 +1,6 @@
 import { chmod, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
+import { DEEPSEEK_MODEL, OPENCODE_FREE_MODEL } from './deepseek.mjs';
 
 export const AGENT_USER = 'repair-agent';
 export const OPENCODE_VERSION = '1.19.3';
@@ -18,8 +19,16 @@ export function readModelKey(name, value = process.env[name]) {
 export function readAgentConfiguration(env = process.env) {
   const enabled = env.REPAIR_GEMINI_FALLBACK_ENABLED ?? 'true';
   if (!['true','false'].includes(enabled)) throw new Error('Invalid REPAIR_GEMINI_FALLBACK_ENABLED');
-  const primary = { provider: 'cursor', model: env.REPAIR_CURSOR_MODEL || DEFAULT_CURSOR_MODEL,
+  const primaryProvider = env.REPAIR_PRIMARY_PROVIDER ?? 'cursor';
+  if (!['cursor','opencode'].includes(primaryProvider)) throw new Error('Invalid REPAIR_PRIMARY_PROVIDER');
+  const primary = primaryProvider==='opencode' ? {provider:'opencode',model:OPENCODE_FREE_MODEL,apiKey:'public'} : { provider: 'cursor', model: env.REPAIR_CURSOR_MODEL || DEFAULT_CURSOR_MODEL,
     apiKey: readModelKey('CURSOR_API_KEY', env.CURSOR_API_KEY) };
+  const deepseekEnabled = env.REPAIR_DEEPSEEK_ENABLED ?? 'false';
+  if (!['true','false'].includes(deepseekEnabled)) throw new Error('Invalid REPAIR_DEEPSEEK_ENABLED');
+  const secondary = primaryProvider==='opencode' ? {provider:'deepseek',model:DEEPSEEK_MODEL,apiKey:readModelKey('DEEPSEEK_API_KEY',env.DEEPSEEK_API_KEY)} : null;
+  const imagePrimary = primaryProvider==='cursor' && deepseekEnabled === 'true'
+    ? { provider: 'deepseek', model: DEEPSEEK_MODEL, apiKey: readModelKey('DEEPSEEK_API_KEY', env.DEEPSEEK_API_KEY) }
+    : null;
   const fallback = enabled === 'true' ? { provider: 'google', model: env.REPAIR_GEMINI_MODEL || DEFAULT_GEMINI_MODEL,
     apiKey: readModelKey('GEMINI_API_KEY', env.GEMINI_API_KEY) } : null;
   for (const route of [primary,fallback].filter(Boolean)) {
@@ -27,7 +36,12 @@ export function readAgentConfiguration(env = process.env) {
   }
   const minRemainingMs = Number(env.REPAIR_FALLBACK_MIN_REMAINING_MS || 60_000);
   if (!Number.isSafeInteger(minRemainingMs) || minRemainingMs < 1000 || minRemainingMs > 600_000) throw new Error('Invalid fallback time reserve');
-  return { primary, fallback, minRemainingMs };
+  return { primary, secondary, imagePrimary, fallback, minRemainingMs };
+}
+
+/** Choose a capable primary before availability fallback; never route by model output. */
+export function selectPrimaryRoute(configuration, { hasImages = false } = {}) {
+  return hasImages && configuration.imagePrimary ? configuration.imagePrimary : configuration.primary;
 }
 
 export function openCodeEnvironment({ provider, apiKey } = {}) {
@@ -56,6 +70,7 @@ export async function prepareOpenCodePolicy(parent, { provider, model, triage = 
     enabled_providers: [provider], plugin: provider === 'cursor' ? ['file:///app/opencode-plugin.mjs'] : [],
     provider: { [provider]: { npm: 'file:///app/opencode-provider.mjs',
       models: { [model]: { name: model, tool_call: true, attachment: supportsImages,
+        ...(provider==='opencode'?{cost:{input:0,output:0,cache_read:0,cache_write:0}}:{}),
         limit: { context: 200_000, output: 32_000 }, modalities: { input: supportsImages ? ['text','image'] : ['text'], output: ['text'] } } } } },
     autoupdate: false, share: 'disabled', snapshot: false, formatter: false, lsp: false,
     compaction: { auto: false, prune: false }, permission,
@@ -161,7 +176,7 @@ export async function verifyOpenCodeRuntime({ run, workRoot, configuration }) {
   if (git.exitCode !== 0 || version.exitCode !== 0 || version.stdout.trim() !== OPENCODE_VERSION) throw new Error('Pinned OpenCode/Git preflight failed');
   await verifyOpenCodeIsolation({ run, workRoot });
   const routes = [];
-  for (const route of [configuration.primary,configuration.fallback].filter(Boolean)) {
+  for (const route of [configuration.primary,configuration.secondary,configuration.imagePrimary,configuration.fallback].filter(Boolean)) {
     const result = await run('/usr/local/bin/node', ['/app/opencode-preflight.mjs',route.provider,route.model],
       { env: openCodeEnvironment(route), timeoutMs: 60_000 });
     let data; try { data = JSON.parse(result.stdout); } catch { throw new Error('Invalid provider preflight response'); }
@@ -170,8 +185,11 @@ export async function verifyOpenCodeRuntime({ run, workRoot, configuration }) {
   }
   if (!routes.some(route => route.available)) throw new Error('No repair provider is available; no job was claimed');
   return { harness: 'opencode', opencodeVersion: OPENCODE_VERSION, cursorProviderVersion: CURSOR_PROVIDER_VERSION,
-    primaryProvider: 'cursor', requestedModel: configuration.primary.model,
-    fallbackModel: configuration.fallback?.model ?? null, gitVersion: git.stdout.trim().slice(0,100),
+    primaryProvider: configuration.primary.provider,
+    secondaryModel: configuration.secondary?.model ?? null, requestedModel: configuration.primary.model,
+    fallbackModel: configuration.fallback?.model ?? null,
+    imagePrimaryModel: configuration.imagePrimary?.model ?? null,
+    gitVersion: git.stdout.trim().slice(0,100),
     nodeVersion: process.version, runtimeImage: process.env.REPAIR_RUNTIME_IMAGE || 'unknown',
     primaryAvailable: routes[0].available, primarySupportsImages: routes[0].supportsImages };
 }

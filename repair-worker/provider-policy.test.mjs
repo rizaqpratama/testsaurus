@@ -5,10 +5,10 @@ import { classifyProviderError, encodeFailure, decodeFailure } from './provider-
 
 const configuration = { primary:{provider:'cursor',model:'composer-2.5'},fallback:{provider:'google',model:'fixture-gemini'},minRemainingMs:60_000 };
 const ok={structured:{safe:true},usage:null};
-async function fixture(results,{remaining=200_000,selection={},stopAfter,advance=0}={}) {
+async function fixture(results,{remaining=200_000,selection={},stopAfter,advance=0,config=configuration}={}) {
   let time=0,restored=0,active=true;
   const calls=[],records=[],switches=[],sleeps=[];
-  const result=await runWithProviderFallback({configuration,selection,phase:'triage',deadline:remaining,
+  const result=await runWithProviderFallback({configuration:config,selection,phase:'triage',deadline:remaining,
     now:()=>time,assertActive(){if(!active)throw new Error('lost lease')},
     restore:async()=>{restored++}, record:async record=>records.push(record),
     sleep:async ms=>{sleeps.push(ms);time+=ms},onSwitch:async event=>switches.push(event),
@@ -19,6 +19,24 @@ async function fixture(results,{remaining=200_000,selection={},stopAfter,advance
 test('healthy Composer never invokes Gemini',async()=>{
   const value=await fixture([ok]); assert.equal(value.calls.length,1);assert.equal(value.calls[0].budget,120_000);
   assert.equal(value.records[1].status,'completed');assert.equal(value.restored,0);
+});
+
+test('DeepSeek vision primary retains bounded retries, workspace rollback and Gemini fallback',async()=>{
+  const config={...configuration,primary:{provider:'deepseek',model:'deepseek-flash'}};
+  const value=await fixture([{failure:{kind:'transient'}},{failure:{kind:'transient'}},ok],{config});
+  assert.deepEqual(value.calls.map(call=>call.route.provider),['deepseek','deepseek','google']);
+  assert.equal(value.restored,2);assert.equal(value.calls[0].budget,120_000);
+  assert.equal(value.selection.triage,'google');assert.equal(value.switches[0].fromProvider,'deepseek');
+  const recovered=await fixture([ok],{config,selection:value.selection});
+  assert.deepEqual(recovered.calls.map(call=>call.route.provider),['google']);
+});
+
+test('DeepSeek primary time-slice expiry preserves the reserved Gemini budget',async()=>{
+  const config={...configuration,primary:{provider:'deepseek',model:'deepseek-flash'}};
+  const timeout=Object.assign(new Error('primary slice expired'),{code:'PROCESS_TIMEOUT'});
+  const value=await fixture([timeout,ok],{config,advance:[120_000,1000]});
+  assert.deepEqual(value.calls.map(call=>call.route.provider),['deepseek','google']);
+  assert.equal(value.calls[1].budget,80_000);
 });
 test('quota falls back once, restoring before Gemini and retaining both executions',async()=>{
   const value=await fixture([{failure:{kind:'quota'},usage:{inputTokens:4}},ok]);
@@ -77,4 +95,27 @@ test('failure classification follows structured causes and does not inspect mess
   assert.equal(classifyProviderError({code:'insufficient_quota'}).kind,'quota');
   assert.deepEqual(decodeFailure(encodeFailure({kind:'rate_limit',retryAfterMs:1000})),{kind:'rate_limit',retryAfterMs:1000});
   assert.equal(decodeFailure('invalid'),null);
+});
+
+const ordered={...configuration,primary:{provider:'opencode',model:'deepseek-v4.1-flash-free'},secondary:{provider:'deepseek',model:'deepseek-flash'}};
+test('ordered chain retries each primary once, restores workspaces and records all five executions',async()=>{
+  const fail={failure:{kind:'rate_limit'}};
+  const value=await fixture([fail,fail,fail,fail,ok],{config:ordered,remaining:400_000});
+  assert.deepEqual(value.calls.map(call=>call.route.provider),['opencode','opencode','deepseek','deepseek','google']);
+  assert.equal(value.restored,4);assert.equal(value.records.length,10);
+  assert.deepEqual(value.switches.map(x=>[x.fromProvider,x.provider]),[['opencode','deepseek'],['deepseek','google']]);
+  assert.equal(value.selection.triage,'google');
+});
+test('direct DeepSeek selection persists across batches without returning to free primary',async()=>{
+  const value=await fixture([ok],{config:ordered,selection:{triage:'deepseek'}});
+  assert.deepEqual(value.calls.map(call=>call.route.provider),['deepseek']);
+});
+test('time slices preserve a useful budget for both downstream providers',async()=>{
+  const timeout=Object.assign(new Error('slice'),{code:'PROCESS_TIMEOUT'});
+  const value=await fixture([timeout,timeout,ok],{config:ordered,remaining:400_000,advance:[240_000,80_000,1000]});
+  assert.deepEqual(value.calls.map(call=>call.budget),[240_000,80_000,80_000]);
+});
+test('quota advances immediately through both DeepSeek routes',async()=>{
+  const value=await fixture([{failure:{kind:'quota'}},{failure:{kind:'quota'}},ok],{config:ordered});
+  assert.deepEqual(value.calls.map(call=>call.route.provider),['opencode','deepseek','google']);assert.equal(value.sleeps.length,0);
 });

@@ -17,10 +17,41 @@ export function withUnsupportedImageLimitation(value) {
   return Array.isArray(value.findings) ? {...value,findings:value.findings.map(entry=>({...entry,triage:add(entry.triage)}))} : add(value);
 }
 
+/** Display prose may be shortened; decisions and supporting detail must survive intact. */
+function boundTriageDisplayText(value, schema, errors) {
+  const changes = [];
+  const normalized = structuredClone(value);
+  for (const error of errors) {
+    if (error.keyword !== 'maxLength') return null;
+    const path = error.instancePath;
+    const match = /^(?:\/findings\/(\d+)\/triage)?\/(headline|summary)$/.exec(path);
+    if (!match) return null;
+    const field = match[2];
+    const holder = match[1] === undefined ? normalized : normalized.findings[Number(match[1])].triage;
+    const properties = match[1] === undefined ? schema.properties : schema.properties.findings.items.properties.triage.properties;
+    const limit = properties[field]?.maxLength;
+    const reasoningLimit = properties.reasoning?.maxLength;
+    if (limit !== (field === 'headline' ? 100 : 240) || !Number.isSafeInteger(reasoningLimit)
+      || typeof holder.reasoning !== 'string' || !holder.reasoning.trim()) return null;
+    const original = holder[field];
+    if (!original.trim()) return null;
+    const reasoning = `${holder.reasoning}\n\nFull ${field} (display shortened): ${original}`;
+    // Never discard substantive text or make an already oversized reasoning field fit.
+    if (reasoning.length > reasoningLimit) return null;
+    let prefix = original.slice(0, limit - 1).replace(/[\uD800-\uDBFF]$/, '').trimEnd();
+    const boundary = prefix.search(/\s+\S*$/u);
+    if (boundary >= limit * 0.6) prefix = prefix.slice(0, boundary);
+    holder[field] = `${prefix}…`;
+    holder.reasoning = reasoning;
+    changes.push({ path, originalLength: original.length, displayLength: holder[field].length });
+  }
+  return changes.length ? { value: normalized, changes } : null;
+}
+
 export async function executeOpenCode({ run, runnerArgs, cwd, prompt, schemaPath, timeoutMs,
   provider, model, env, images = [], unsupportedImages = false, parseReport, onUsage, onEvent, onInput, secrets = [] }) {
   const schema = JSON.parse(await readFile(schemaPath, 'utf8'));
-  const validate = new Ajv({ strict: true, allErrors: false }).compile(schema);
+  const validate = new Ajv({ strict: true, allErrors: true }).compile(schema);
   const input = `${prompt}\n\n${unsupportedImages ? `${UNSUPPORTED_IMAGE_LIMITATION} Screenshot files are hidden. Use source, text evidence and history only. Do not decode, reconstruct or claim to see screenshot contents. Include this limitation in every finding.\n\n` : images.length ? `Read these evidence images with the image/file tool. If unreadable, say so in limitations:\n${images.join('\n')}\n\n` : ''}Return ONLY one JSON object matching this exact JSON Schema. No Markdown fences or commentary outside the object. Do not write a report file.\n${JSON.stringify(schema)}`;
   const collector = createOpenCodeCollector({ provider, model, onEvent, images: unsupportedImages ? [] : images, cwd });
   let streamed = false, result;
@@ -60,10 +91,18 @@ export async function executeOpenCode({ run, runnerArgs, cwd, prompt, schemaPath
   let value;
   try { value=JSON.parse(fenced ? fenced[1] : trimmed); }
   catch { throw invalidReport('json_syntax'); }
-  if(!validate(value))throw invalidReport('schema_validation',schemaDiagnostic(validate.errors));
+  let displayChanges;
+  if (!validate(value)) {
+    const normalized = boundTriageDisplayText(value, schema, validate.errors);
+    if (!normalized) throw invalidReport('schema_validation', schemaDiagnostic(validate.errors));
+    value = normalized.value;
+    if (!validate(value)) throw invalidReport('schema_validation', schemaDiagnostic(validate.errors));
+    displayChanges = normalized.changes;
+  }
   try {
     structured = parseReport(value);
     if(unsupportedImages) structured=withUnsupportedImageLimitation(structured);
   } catch(error) { throw invalidReport(error?.code==='REPAIR_CASE_COVERAGE' ? 'case_coverage' : 'domain_validation'); }
+  if (displayChanges) onEvent?.({ kind: 'report_display_normalized', changes: displayChanges });
   return { ...base, report: JSON.stringify(structured), structured };
 }

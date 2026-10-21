@@ -15,12 +15,12 @@ COPY repair-worker/worker.mjs repair-worker/build-runner.mjs repair-worker/evide
   repair-worker/opencode-bootstrap.mjs repair-worker/opencode-events.mjs repair-worker/opencode-plugin.mjs \
   repair-worker/opencode-preflight.mjs repair-worker/opencode-provider.mjs repair-worker/opencode-runner.mjs \
   repair-worker/opencode-runtime.mjs repair-worker/opencode-smoke.mjs repair-worker/provider-failure.mjs \
-  repair-worker/provider-policy.mjs repair-worker/provider-usage.mjs ./
+  repair-worker/provider-policy.mjs repair-worker/provider-usage.mjs repair-worker/deepseek.mjs ./
 COPY repair-worker/pool.mjs repair-worker/provider-coordinator.mjs repair-worker/provider-permit.mjs ./
 COPY repair-worker/opencode-shell.sh ./
 RUN chmod 0555 /app/opencode-shell.sh
 COPY shared/src/automation-repair-policy.ts ./automation-repair-policy.mts
 COPY shared/src/automation-repair-triage.ts ./automation-repair-triage.mts
-ENV REPAIR_RUNTIME_IMAGE=testsaurus-opencode-1.19.3-cursor-provider-0.8.3
+ENV REPAIR_RUNTIME_IMAGE=testsaurus-opencode-1.19.3-free-deepseek-chain-v1
 ENV HOME=/home/repair-agent
 CMD ["flock", "--no-fork", "--nonblock", "/work/.repair-worker.lock", "node", "/app/pool.mjs"]

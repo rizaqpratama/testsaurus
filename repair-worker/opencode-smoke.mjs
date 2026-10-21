@@ -7,8 +7,8 @@ import { executeOpenCode, UNSUPPORTED_IMAGE_LIMITATION } from './opencode-runner
 import { prepareOpenCodePolicy, openCodeSandboxArgs, openCodeEnvironment, readModelKey, AGENT_USER } from './opencode-runtime.mjs';
 
 const [provider, model] = process.argv.slice(2);
-if (!['cursor','google'].includes(provider) || !/^[a-zA-Z0-9._-]+$/.test(model ?? '')) throw new Error('Supply provider and exact model');
-const apiKey = readModelKey(provider === 'cursor' ? 'CURSOR_API_KEY' : 'GEMINI_API_KEY');
+if (!['cursor','google','deepseek','opencode'].includes(provider) || !/^[a-zA-Z0-9._-]+$/.test(model ?? '')) throw new Error('Supply provider and exact model');
+const apiKey = provider==='opencode'?'public':readModelKey({cursor:'CURSOR_API_KEY',google:'GEMINI_API_KEY',deepseek:'DEEPSEEK_API_KEY'}[provider]);
 const {run,stop}=createProcessRunner();
 process.on('SIGTERM',stop); process.on('SIGINT',stop);
 const root=await mkdtemp('/work/opencode-smoke-');await chmod(root,0o711);

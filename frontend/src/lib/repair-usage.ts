@@ -10,6 +10,8 @@ export const REPAIR_PRICING_SOURCES = {
   openai: { label: 'OpenAI pricing', link: 'https://developers.openai.com/api/docs/pricing', asOf: '14 Oct 2026' },
   cursor: { label: 'Cursor pricing', link: 'https://cursor.com/docs/models-and-pricing', asOf: '19 Oct 2026' },
   google: { label: 'Gemini pricing', link: 'https://ai.google.dev/gemini-api/docs/pricing', asOf: 'Model rates not configured' },
+  opencode: { label: 'OpenCode free models', link: 'https://opencode.ai/v2/docs/console/models/', asOf: '21 Oct 2026' },
+  deepseek: { label: 'DeepSeek pricing', link: 'https://api-docs.deepseek.com/quick_start/pricing', asOf: 'Model rates not configured' },
 } as const;
 
 export type AgentPricingSource = keyof typeof REPAIR_PRICING_SOURCES;
@@ -55,13 +57,13 @@ export type RepairUsageEstimate = {
   unpricedCacheWrite?: number;
 };
 
-const AGENT_SOURCES: Record<'cursor' | 'codex' | 'google', AgentPricingSource> = { cursor: 'cursor', codex: 'openai', google: 'google' };
+const AGENT_SOURCES: Record<'cursor' | 'codex' | 'google' | 'deepseek' | 'opencode', AgentPricingSource> = { cursor: 'cursor', codex: 'openai', google: 'google', deepseek: 'deepseek', opencode:'opencode' };
 
 const unpriced = (usage: AutomationRepairTokenUsage, source: AgentPricingSource): RepairUsageEstimate => ({
   usd: null, pricingModel: usage.model ?? 'Unknown model', reference: false, longContext: false, source,
 });
 
-export function estimateRepairTokens(usage: AutomationRepairTokenUsage, agentProvider?: 'cursor' | 'codex' | 'google'): RepairUsageEstimate {
+export function estimateRepairTokens(usage: AutomationRepairTokenUsage, agentProvider?: 'cursor' | 'codex' | 'google' | 'deepseek' | 'opencode'): RepairUsageEstimate {
   const model = usage.model ?? '';
   const key = modelKey(model);
   const rates = key === undefined ? undefined : MODEL_RATES[key];
@@ -69,7 +71,9 @@ export function estimateRepairTokens(usage: AutomationRepairTokenUsage, agentPro
   const agentSource = usage.accounting?.source === 'cursor_terminal'
     ? 'cursor' : agentProvider === undefined ? undefined : AGENT_SOURCES[agentProvider];
   const source = agentSource ?? rates?.source ?? (/^composer/i.test(model) ? 'cursor' : 'openai');
-  if (agentSource === 'google') return unpriced(usage,'google');
+  if (agentSource==='opencode') return model==='deepseek-v4.1-flash-free' && !usage.modelUncertain
+    ? {usd:0,pricingModel:model,reference:false,longContext:false,source:'opencode'} : unpriced(usage,'opencode');
+  if (agentSource === 'google' || agentSource === 'deepseek') return unpriced(usage,agentSource);
   // Aggregation that saw differing models must not price with any single rate,
   // and no agent inherits another agent's published rates.
   if (usage.modelUncertain || (agentSource !== undefined && rates !== undefined && agentSource !== rates.source)) {
@@ -134,7 +138,7 @@ export type RepairUsageRow = {
   phase: string;
   usage: AutomationRepairTokenUsage;
   executionId?: string;
-  provider?: 'cursor' | 'google';
+  provider?: 'cursor' | 'google' | 'deepseek' | 'opencode';
   executionStatus?: string;
 } & RepairUsageEstimate;
 

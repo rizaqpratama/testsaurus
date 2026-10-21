@@ -1,11 +1,13 @@
 import { exchangeApiKey } from 'cursor-opencode-provider/auth';
 import { fetchModels } from 'cursor-opencode-provider/models';
 import { classifyProviderError } from './provider-failure.mjs';
+import { checkDeepSeekModel, checkOpenCodeFreeModel } from './deepseek.mjs';
 
 const [provider,model] = process.argv.slice(2);
 try {
   const auth = JSON.parse(process.env.OPENCODE_AUTH_CONTENT ?? '{}')[provider]
-    ?? {key:process.env[provider==='cursor'?'CURSOR_API_KEY':'GEMINI_API_KEY']};
+    ?? {key:process.env[{cursor:'CURSOR_API_KEY',google:'GEMINI_API_KEY',deepseek:'DEEPSEEK_API_KEY'}[provider]]};
+  if (provider === 'opencode') {console.log(JSON.stringify(await checkOpenCodeFreeModel(model)));process.exit(0);}
   if (!auth?.key) throw Object.assign(new Error('Missing credential'),{statusCode:401});
   let available, supportsImages;
   if (provider === 'cursor') {
@@ -14,6 +16,9 @@ try {
     supportsImages = entry?.supportsImages === true;
     available = Boolean(entry && entry.supportsAgent!==false && entry.supportsNonMaxMode!==false
       && (!entry.variants.length || entry.variants.some(variant=>!variant.isMaxMode && !variant.parameterValues.some(parameter=>parameter.id==='fast'&&parameter.value==='true'))));
+  } else if (provider === 'deepseek') {
+    const result = await checkDeepSeekModel(auth.key, model);
+    console.log(JSON.stringify(result)); process.exit(0);
   } else if (provider === 'google') {
     if (model==='--list-models') {
       const models=[];let token;

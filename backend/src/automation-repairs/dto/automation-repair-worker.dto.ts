@@ -32,8 +32,10 @@ export class AutomationRepairRuntimeMetadataDto {
   @IsOptional() @IsIn(['opencode']) harness?: 'opencode';
   @IsOptional() @IsString() @MaxLength(100) opencodeVersion?: string;
   @IsOptional() @IsString() @MaxLength(100) cursorProviderVersion?: string;
-  @IsOptional() @IsIn(['cursor']) primaryProvider?: 'cursor';
+  @IsOptional() @IsIn(['cursor','opencode']) primaryProvider?: 'cursor' | 'opencode';
   @IsOptional() @IsString() @MaxLength(100) fallbackModel?: string;
+  @IsOptional() @IsIn(['deepseek-flash']) secondaryModel?: string;
+  @IsOptional() @IsIn(['deepseek-flash']) imagePrimaryModel?: string;
   @IsOptional() @IsBoolean() primaryAvailable?: boolean;
   @IsOptional() @IsBoolean() primarySupportsImages?: boolean;
   @IsOptional() @IsString() @MaxLength(64) policyFingerprint?: string;
@@ -67,8 +69,8 @@ export class AutomationRepairProviderExecutionDto {
   @IsUUID() id: string;
   @IsIn(['triage','repair']) phase: 'triage' | 'repair';
   @IsInt() @Min(0) batch: number;
-  @IsInt() @Min(1) @Max(3) sequence: number;
-  @IsIn(['cursor','google']) provider: 'cursor' | 'google';
+  @IsInt() @Min(1) @Max(5) sequence: number;
+  @IsIn(['cursor','google','deepseek','opencode']) provider: 'cursor' | 'google' | 'deepseek' | 'opencode';
   @IsString() @Matches(/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,99}$/) requestedModel: string;
   @IsOptional() @IsString() @MaxLength(100) resolvedModel?: string;
   @IsIn(['started','completed','failed']) status: 'started' | 'completed' | 'failed';
@@ -81,6 +83,7 @@ export class AutomationRepairProviderExecutionDto {
 export class RecordAutomationRepairExecutionDto {
   @IsString() @MaxLength(64) leaseToken: string;
   @IsOptional() @IsObject() @ValidateNested() @Type(()=>AutomationRepairProviderExecutionDto) execution?: AutomationRepairProviderExecutionDto;
+  @IsOptional() @IsIn(['deepseek','google']) fallbackProvider?: 'deepseek' | 'google';
   @IsOptional() @IsIn(['triage','repair']) selectFallbackFor?: 'triage' | 'repair';
 }
 

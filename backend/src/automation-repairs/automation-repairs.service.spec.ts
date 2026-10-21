@@ -400,6 +400,46 @@ describe('AutomationRepairsService', () => {
     expect(attempts.update).not.toHaveBeenCalled();
     await expect(service.retryForRun(116,700)).rejects.toThrow(/once per build/);
   });
+  function failedPreparation() {
+    const review=newRepairBuild([901,902]);
+    review.batches[0].findings=[{itemId:902,triage:repairTriage},{itemId:901,triage:repairTriage}];
+    const state={...newRepairBuild([901,902]),stage:'repair' as const,reviewedBatches:structuredClone(review.batches),
+      startedAt:new Date().toISOString(),providerSelection:{triage:'google' as const}};
+    Object.assign(job,{status:'failed',protocolVersion:2,testRunId:116,projectId:1,buildState:state,patchDiff:null,triage:null,
+      publicationStatus:'off',publicationRequestedAt:null,pullRequestUrl:null,errorMessage:'OpenCode returned an invalid structured report [schema_validation]',attemptCount:2});
+    (claimQuery as any).getOne.mockResolvedValue(job);
+    settings.get.mockResolvedValue({publishingConfigured:true});
+    return state;
+  }
+  it('requeues failed preparation reassessment with the original review, source and attempt history intact',async()=>{
+    const state=failedPreparation();const sourceCommit=job.sourceCommit;
+    expect(await service.retryForRun(116,700)).toEqual({id:700,status:'queued'});
+    expect(job).toMatchObject({attemptCount:2,sourceCommit,publicationRequestedAt:expect.any(Date),
+      buildState:{stage:'repair',reviewedBatches:state.reviewedBatches,batches:state.batches}});
+    expect((job.buildState as any).startedAt).toBeUndefined();
+    expect((job.buildState as any).providerSelection).toBeUndefined();
+    expect(attempts.update).not.toHaveBeenCalled();
+    await expect(service.retryForRun(116,700)).rejects.toThrow(/once per build/);
+  });
+  it.each(['accepted finding','prepared outcome','patch','publication','incomplete review','foreign review case','missing source'])('rejects preparation retry with %s',async reason=>{
+    const state=failedPreparation();
+    if(reason==='accepted finding')state.batches[0].findings=[{itemId:901,triage:repairTriage}];
+    if(reason==='prepared outcome')state.batches[0].outcomes=[{itemId:901,status:'prepared',summary:'A fix'}];
+    if(reason==='patch')job.patchDiff='saved patch';
+    if(reason==='publication')job.publicationCommit='saved commit';
+    if(reason==='incomplete review')state.reviewedBatches[0].findings=[];
+    if(reason==='foreign review case')state.reviewedBatches[0].findings[0].itemId=999;
+    if(reason==='missing source')job.sourceCommit=null;
+    await expect(service.retryForRun(116,700)).rejects.toThrow(/once per build/);
+    expect(claimJobs.save).not.toHaveBeenCalled();expect(attempts.update).not.toHaveBeenCalled();
+  });
+  it('refuses preparation retry when publishing or the run is disabled',async()=>{
+    failedPreparation();settings.get.mockResolvedValue({publishingConfigured:false});
+    await expect(service.retryForRun(116,700)).rejects.toThrow(/not configured/);
+    settings.get.mockResolvedValue({publishingConfigured:true});run.repairAgentEnabled=false;
+    await expect(service.retryForRun(116,700)).rejects.toThrow(/off for this test run/);
+    expect(claimJobs.save).not.toHaveBeenCalled();
+  });
   it('records a new attempt with runtime metadata and workflow context on claim', async () => {
     Object.assign(job, { status: 'queued', attemptCount: 0, repositoryOwner: 'ninja-van', repositoryName: 'qa-cs---py', workflowFile: 'tests.yml', jobPlanYaml: 'plan: test' });
     (claimQuery as unknown as { getOne: ReturnType<typeof vi.fn> }).getOne.mockResolvedValue(job);

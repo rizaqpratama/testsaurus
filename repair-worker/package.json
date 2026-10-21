@@ -10,6 +10,7 @@
     "test": "node --test *.test.mjs"
   },
   "dependencies": {
+    "@ai-sdk/deepseek": "2.0.76",
     "@ai-sdk/google": "3.0.73",
     "@ai-sdk/provider": "3.0.16",
     "@opencode-ai/plugin": "1.19.3",

@@ -4,7 +4,9 @@ import { randomUUID } from 'node:crypto';
 export async function runWithProviderFallback({ configuration, selection, phase, batch = 0,
   deadline, execute, restore, record, onSwitch, assertActive, now = Date.now,
   sleep = ms => new Promise(resolve=>setTimeout(resolve,ms)) }) {
-  let route = selection[phase] === 'google' ? configuration.fallback : configuration.primary;
+  const chain=[configuration.primary,configuration.secondary,configuration.fallback].filter(Boolean);
+  let routeIndex=selection[phase] ? chain.findIndex(route=>route.provider===selection[phase]) : 0;
+  let route=chain[routeIndex];
   if (!route) throw new Error('Selected fallback is not configured');
   let retried = false, sequence = 0;
   while (true) {
@@ -19,8 +21,8 @@ export async function runWithProviderFallback({ configuration, selection, phase,
     await record(execution);
     let result, thrown, primarySliceExpired=false;
     // Keep provider fallback time plus bounded kill/persistence overhead.
-    const reserve = route.provider === 'cursor' && configuration.fallback && remaining > configuration.minRemainingMs+20_000
-      ? configuration.minRemainingMs+20_000 : 0;
+    const reserve = routeIndex<chain.length-1 && remaining > configuration.minRemainingMs+20_000
+      ? Math.min(remaining-1,(chain.length-routeIndex-1)*(configuration.minRemainingMs+20_000)) : 0;
     try { result = await execute(route,Math.max(1,deadline-now()-reserve)); }
     catch(error) {
       if(error.code==='PROCESS_TIMEOUT' && reserve>0 && now()<deadline) {
@@ -39,15 +41,17 @@ export async function runWithProviderFallback({ configuration, selection, phase,
     if (thrown) throw thrown;
     const finished={...result,executionId:execution.id};
     if (result?.structured || !failure || !['quota','rate_limit','transient'].includes(failure.kind)) return finished;
-    if (route.provider === 'google' || !configuration.fallback) return finished;
+    if (routeIndex>=chain.length-1) return finished;
     const left = deadline-now();
     const retryDelay = failure.retryAfterMs ?? 1000;
-    if (!primarySliceExpired && !retried && failure.kind !== 'quota' && retryDelay <= 15_000 && left-retryDelay > configuration.minRemainingMs+20_000) {
+    if (!primarySliceExpired && !retried && failure.kind !== 'quota' && retryDelay <= 15_000 && left-retryDelay > (chain.length-routeIndex-1)*(configuration.minRemainingMs+20_000)) {
       retried = true; await sleep(retryDelay); continue;
     }
     if (left < configuration.minRemainingMs) return finished;
-    route = configuration.fallback;
-    selection[phase] = 'google';
-    await onSwitch({ phase, provider:'google',reason:failure.kind });
+    const fromProvider=route.provider;
+    route=chain[++routeIndex];
+    retried=false;
+    selection[phase]=route.provider;
+    await onSwitch({phase,provider:route.provider,fromProvider,reason:failure.kind});
   }
 }

@@ -5,6 +5,8 @@ import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { executeOpenCode, withUnsupportedImageLimitation, UNSUPPORTED_IMAGE_LIMITATION } from './opencode-runner.mjs';
 import { encodeFailure } from './provider-failure.mjs';
+import { REPAIR_TRIAGE_SCHEMA, parseRepairTriage, permitsAutomationRepair } from '../shared/src/automation-repair-triage.ts';
+import { caseTriageSchema, parseCaseTriages } from './build-runner.mjs';
 
 const event=value=>JSON.stringify({sessionID:'session-fixture',...value})+'\n';
 const terminal=value=>event({type:'step_start'})+event({type:'text',part:{id:'text',text:JSON.stringify(value)}})+event({type:'step_finish',part:{reason:'stop'}});
@@ -91,4 +93,58 @@ test('schema diagnostics identify the constraint and required field without echo
 test('per-case coverage failures remain distinguishable without trusting the parser message',()=>fixture(async options=>{
   await assert.rejects(executeOpenCode({...options,parseReport:()=>{throw Object.assign(new Error('PRIVATE PARSER MESSAGE'),{code:'REPAIR_CASE_COVERAGE'})},
     run:async()=>({exitCode:0,stdout:terminal({diagnosis:'valid'})})}),error=>error.message.includes('[case_coverage]')&&!error.message.includes('PRIVATE'));
+}));
+
+const triage={headline:'A recorded automation failure',summary:'The locator is stale.',sourceReferences:[],baselineState:'defect_present',
+  cause:'automation_defect',repeatability:'consistent_failure',action:'repair',confidence:'high',
+  reasoning:'The recorded source and failure evidence support this finding.',evidence:['Source reference'],limitations:[]};
+const longSummary='The selected automation locator no longer matches the recorded page and the failure occurs before the intended assertion. '.repeat(3);
+
+for (const provider of ['cursor','deepseek']) test(`${provider}: an oversized display summary preserves the full finding without failing the build`,()=>fixture(async options=>{
+  await writeFile(options.schemaPath,JSON.stringify(caseTriageSchema(REPAIR_TRIAGE_SCHEMA)));
+  const input={findings:[{itemId:1,triage:{...triage,summary:longSummary}},{itemId:2,triage:{...triage,cause:'environment',action:'investigate'}}]};
+  const events=[];let calls=0;
+  const result=await executeOpenCode({...options,provider,onEvent:value=>events.push(value),
+    parseReport:value=>parseCaseTriages(value,[1,2],parseRepairTriage),run:async()=>{calls++;return {exitCode:0,stdout:terminal(input)};}});
+  const first=result.structured.findings[0].triage;
+  assert.ok(first.summary.length<=240);assert.ok(first.summary.endsWith('…'));
+  assert.ok(first.reasoning.startsWith(triage.reasoning));assert.ok(first.reasoning.includes(longSummary));
+  for(const field of ['cause','repeatability','action','baselineState','confidence','evidence','limitations','sourceReferences'])assert.deepEqual(first[field],triage[field]);
+  assert.equal(permitsAutomationRepair(first),true);assert.equal(permitsAutomationRepair(result.structured.findings[1].triage),false);
+  assert.equal(calls,1);assert.deepEqual(JSON.parse(result.report),result.structured);
+  assert.deepEqual(events.at(-1),{kind:'report_display_normalized',changes:[{path:'/findings/0/triage/summary',originalLength:longSummary.length,displayLength:first.summary.length}]});
+}));
+
+test('legacy triage also bounds headline/summary, retaining Unicode without splitting surrogate pairs',()=>fixture(async options=>{
+  await writeFile(options.schemaPath,JSON.stringify(REPAIR_TRIAGE_SCHEMA));
+  const headline='Observed failure with '+ '😀'.repeat(100),summary='😀'.repeat(250);
+  const result=await executeOpenCode({...options,parseReport:parseRepairTriage,run:async()=>({exitCode:0,stdout:terminal({...triage,headline,summary})})});
+  assert.ok(result.structured.headline.length<=100);assert.ok(result.structured.summary.length<=240);
+  assert.equal(result.structured.headline.isWellFormed(),true);assert.equal(result.structured.summary.isWellFormed(),true);
+  assert.ok(result.structured.reasoning.includes(headline));assert.ok(result.structured.reasoning.includes(summary));
+}));
+
+for(const [name,changed] of [
+  ['unknown classification',{cause:'invented'}],
+  ['unknown field',{extra:'PRIVATE MODEL VALUE'}],
+  ['oversized reasoning',{reasoning:'r'.repeat(12001)}],
+  ['no room to retain original wording',{reasoning:'r'.repeat(11990)}],
+  ['blank reasoning',{reasoning:' '}],
+  ['blank summary',{summary:' '.repeat(241)}],
+  ['oversized evidence',{evidence:['e'.repeat(2001)]}],
+  ['credential in text beyond the displayed prefix',{summary:longSummary+'secret-in-environment'}],
+])test(`display normalization still rejects ${name}`,()=>fixture(async options=>{
+  await writeFile(options.schemaPath,JSON.stringify(caseTriageSchema(REPAIR_TRIAGE_SCHEMA)));
+  const input={findings:[{itemId:1,triage:{...triage,summary:longSummary,...changed}}]};
+  const events=[];
+  await assert.rejects(executeOpenCode({...options,onEvent:value=>events.push(value),
+    parseReport:value=>parseCaseTriages(value,[1],parseRepairTriage),run:async()=>({exitCode:0,stdout:terminal(input)})}),/invalid structured report/);
+  assert.equal(events.some(event=>event.kind==='report_display_normalized'),false);
+}));
+
+test('display normalization cannot conceal wrong or duplicate case IDs',()=>fixture(async options=>{
+  await writeFile(options.schemaPath,JSON.stringify(caseTriageSchema(REPAIR_TRIAGE_SCHEMA)));
+  const input={findings:[{itemId:99,triage:{...triage,summary:longSummary}}]};
+  await assert.rejects(executeOpenCode({...options,parseReport:value=>parseCaseTriages(value,[1],parseRepairTriage),
+    run:async()=>({exitCode:0,stdout:terminal(input)})}),/case_coverage/);
 }));

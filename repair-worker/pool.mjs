@@ -9,7 +9,7 @@ import {createProviderCoordinator} from './provider-coordinator.mjs';
 export function readPoolConfiguration(env=process.env) {
   const number=(name,fallback,max)=>{const value=Number(env[name]||fallback);if(!Number.isSafeInteger(value)||value<1||value>max)throw new Error(`Invalid ${name}`);return value;};
   const width=number('REPAIR_WORKER_CONCURRENCY',2,16);
-  return {width,limits:{cursor:number('REPAIR_CURSOR_CONCURRENCY',width,width),google:number('REPAIR_GEMINI_CONCURRENCY',1,width)},
+  return {width,limits:{opencode:number('REPAIR_OPENCODE_CONCURRENCY',1,width),cursor:number('REPAIR_CURSOR_CONCURRENCY',width,width),google:number('REPAIR_GEMINI_CONCURRENCY',1,width),deepseek:number('REPAIR_DEEPSEEK_CONCURRENCY',1,width)},
     cooldownMs:number('REPAIR_PROVIDER_COOLDOWN_MS',60_000,300_000)};
 }
 
@@ -40,7 +40,7 @@ export async function runWorkerPool({configuration,root='/work',workerFile='/app
   }
   for(const slot of slots)await mkdir(join(root,`slot-${slot.id}`),{recursive:true,mode:0o711});
   for(const slot of slots)launch(slot);
-  write(`Repair pool started: ${configuration.width} isolated slots; Cursor concurrency ${configuration.limits.cursor}; Gemini concurrency ${configuration.limits.google}`);
+  write(`Repair pool started: ${configuration.width} isolated slots; OpenCode free concurrency ${configuration.limits.opencode}; DeepSeek concurrency ${configuration.limits.deepseek}; Cursor concurrency ${configuration.limits.cursor}; Gemini concurrency ${configuration.limits.google}`);
   return {done,stop(){
     if(stopping)return;stopping=true;
     for(const slot of slots){clearTimeout(slot.timer);if(slot.child)try{process.kill(-slot.child.pid,'SIGTERM')}catch{}}

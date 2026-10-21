@@ -42,6 +42,7 @@ export function createRepairActivityLog({ jobId, enabled = false, agentName = 'C
           if (event.kind === 'tool') output(label, `Tool ${event.status}: ${event.tool}`, true);
           if (event.kind === 'progress') output(label, `Progress: ${event.text ?? ''}`, true);
           if (event.kind === 'error') output(label, `${agentName} error: ${event.text ?? 'unspecified'}`, true);
+          if (event.kind === 'report_display_normalized') output(label, 'Shortened display text; full wording retained in detailed reasoning.', true);
         } : undefined,
       };
     },

@@ -7,7 +7,7 @@ const canonical = (value: unknown): string => JSON.stringify(value, (_key, item)
   ? Object.fromEntries(Object.entries(item).sort(([a],[b])=>a.localeCompare(b))) : item);
 
 export function upsertProviderExecution(records: AutomationRepairProviderExecution[], value: AutomationRepairProviderExecution, batchCount: number) {
-  if (value.batch >= batchCount || value.batch < 0 || value.sequence > 3 || value.sequence < 1)
+  if (value.batch >= batchCount || value.batch < 0 || value.sequence > 5 || value.sequence < 1)
     throw new BadRequestException('Unknown provider execution batch or sequence');
   if (hasInvalidRepairUsage({ triage: value.usage })) throw new BadRequestException('Invalid provider execution usage');
   if (value.status === 'started' ? Boolean(value.finishedAt) || value.usage != null : !value.finishedAt || Date.parse(value.finishedAt) < Date.parse(value.startedAt))
@@ -15,7 +15,7 @@ export function upsertProviderExecution(records: AutomationRepairProviderExecuti
   const index = records.findIndex(record=>record.id===value.id);
   if (index < 0) {
     if (value.status !== 'started') throw new ConflictException('Provider execution was not started');
-    if (records.length >= Math.min(10_000,batchCount*6)) throw new BadRequestException('Provider execution limit reached');
+    if (records.length >= Math.min(10_000,batchCount*10)) throw new BadRequestException('Provider execution limit reached');
     if (records.some(record=>record.phase===value.phase && record.batch===value.batch && record.sequence===value.sequence))
       throw new ConflictException('Provider execution sequence already exists');
     return [...records,value];

@@ -16,7 +16,7 @@ export function createProviderCoordinator({limits,cooldownMs=60_000,now=Date.now
   }
   return {
     request(slot,message,reply) {
-      if(!['cursor','google'].includes(message.provider)||typeof message.id!=='string'||message.id.length>100)return;
+      if(!['cursor','google','deepseek','opencode'].includes(message.provider)||!Number.isSafeInteger(limits[message.provider])||limits[message.provider]<1||typeof message.id!=='string'||message.id.length>100)return;
       if(active.has(key(slot,message.id))||waiting.some(item=>key(item.slot,item.id)===key(slot,message.id)))return;
       waiting.push({slot,id:message.id,provider:message.provider,reply});drain();
     },

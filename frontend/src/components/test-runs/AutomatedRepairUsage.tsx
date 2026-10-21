@@ -36,7 +36,7 @@ export function AutomatedRepairUsage({ job }: { job: AutomationRepairJob }) {
       <ul className="space-y-3">{usage.rows.map((row) => <li key={row.executionId ?? `${row.attempt}-${row.phase}`} className="text-xs text-[var(--muted-foreground)]">
         <div className="flex flex-wrap justify-between gap-2"><span className="font-medium text-[var(--foreground)]">Attempt {row.attempt} · {row.phase === 'triage' ? 'Classify failures' : 'Prepare fix'}</span><span className="tabular-nums text-[var(--foreground)]">{row.usd === null ? 'Cost unavailable' : `Estimated ${money(row.usd)}`}</span></div>
         <p className="mt-1">Input: {tokens(row.usage.inputTokens)} · Cached: {tokens(row.usage.cachedInputTokens)} · Output: {tokens(row.usage.outputTokens)} tokens{row.usage.cacheWriteTokens === undefined ? '' : ` · Cache writes: ${tokens(row.usage.cacheWriteTokens)}`}</p>
-        {row.provider && <p className="mt-1">OpenCode · {row.provider === 'google' ? 'Google Gemini' : 'Cursor'} · {row.executionStatus}</p>}
+        {row.provider && <p className="mt-1">OpenCode · {row.provider === 'google' ? 'Google Gemini' : row.provider === 'deepseek' ? 'DeepSeek' : row.provider === 'opencode' ? 'OpenCode Free' : 'Cursor'} · {row.executionStatus}</p>}
         <p className="mt-2 font-medium text-[var(--foreground)]">{modelName(row.usage.model ?? row.pricingModel)}{row.usage.modelUncertain ? ' · batch models differ or are unknown' : row.usage.reasoningEffort ? ` · ${effortName(row.usage.reasoningEffort)} reasoning` : ''}</p>
         <p className="mt-1">{row.usd === null
           ? row.unpricedCacheWrite

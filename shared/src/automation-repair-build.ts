@@ -34,7 +34,7 @@ export interface RepairBuildState {
   caseLimit?: number;
   excludedItemIds?: number[];
   /** Sticky availability fallback, reset when QA requests a new preparation pass. */
-  providerSelection?: Partial<Record<'triage' | 'repair', 'google'>>;
+  providerSelection?: Partial<Record<'triage' | 'repair', 'google' | 'deepseek'>>;
   /** Review never authorizes edits; repair is set only by QA's PR request. */
   stage?: 'review' | 'repair';
   reviewedBatches?: RepairBuildBatch[];

@@ -77,7 +77,7 @@ export class AutomationRepairsWorkerController {
   constructor(private readonly repairs: AutomationRepairsService, private readonly evidence: AutomationRepairEvidenceService) {}
 
   @Post('capabilities')
-  capabilities() { return { providerExecutionVersion: 1, harnesses: ['opencode'], providerFallback: true }; }
+  capabilities() { return { providerExecutionVersion: 1, harnesses: ['opencode'], providers: ['cursor', 'google', 'deepseek', 'opencode'], providerFallback: true, orderedProviderFallback: true }; }
 
   @Post('jobs/:jobId/executions')
   execution(@Param('jobId', ParseIntPipe) id: number, @Body() dto: RecordAutomationRepairExecutionDto) {

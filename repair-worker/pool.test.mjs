@@ -6,6 +6,8 @@ import {runWorkerPool,readPoolConfiguration} from './pool.mjs';
 test('pool configuration bounds active workers without limiting the number of queued runs',()=>{
   assert.equal(readPoolConfiguration({}).width,2);
   assert.equal(readPoolConfiguration({REPAIR_WORKER_CONCURRENCY:'4'}).limits.cursor,4);
+  assert.equal(readPoolConfiguration({}).limits.deepseek,1);
+  assert.throws(()=>readPoolConfiguration({REPAIR_DEEPSEEK_CONCURRENCY:'3'}));
   for(const value of ['0','-1','1.5','17'])assert.throws(()=>readPoolConfiguration({REPAIR_WORKER_CONCURRENCY:value}));
   assert.throws(()=>readPoolConfiguration({REPAIR_GEMINI_CONCURRENCY:'3'}));
 });

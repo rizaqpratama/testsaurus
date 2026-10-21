@@ -6,6 +6,18 @@ import { AutomatedRepairUsage } from './AutomatedRepairUsage';
 afterEach(cleanup);
 
 describe('repair usage availability', () => {
+  it('labels DeepSeek executions and keeps unconfigured pricing unavailable', () => {
+    const job={status:'triaged',attempts:[{attemptNumber:1,runtimeMetadata:{harness:'opencode',executions:[
+      {id:'deepseek-execution',provider:'deepseek',phase:'triage',status:'completed',requestedModel:'deepseek-flash',
+        usage:{inputTokens:100,cachedInputTokens:40,outputTokens:12,model:'deepseek-flash'}},
+    ]}}]} as AutomationRepairJob;
+    render(<AutomatedRepairUsage job={job}/>);
+    expect(screen.getByText('OpenCode · DeepSeek · completed')).toBeTruthy();
+    expect(screen.getByText('DeepSeek pricing')).toBeTruthy();
+    expect(screen.queryByText('OpenAI pricing')).toBeNull();
+    expect(screen.queryByText('Cursor pricing')).toBeNull();
+    expect(screen.getByText('Cost unavailable: no verified rate for deepseek-flash in this estimate.')).toBeTruthy();
+  });
   it('labels OpenCode provider usage and keeps unverified Gemini pricing unavailable',()=>{
     const usage={inputTokens:500,cachedInputTokens:0,cacheWriteTokens:0,outputTokens:20,model:'gemini-fixture'};
     const job={status:'triaged',attempts:[{attemptNumber:1,runtimeMetadata:{harness:'opencode',primaryProvider:'cursor',executions:[

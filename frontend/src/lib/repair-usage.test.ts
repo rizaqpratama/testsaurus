@@ -3,6 +3,13 @@ import type { AutomationRepairJobView, AutomationRepairTokenUsage } from '@tests
 import { estimateRepairTokens, summarizeRepairUsage, type RepairUsageEstimate } from './repair-usage';
 
 describe('repair cost estimate', () => {
+  it('prices only the exact OpenCode free model as free and keeps direct API usage separate',()=>{
+    const usage={inputTokens:100,cachedInputTokens:40,outputTokens:20,model:'deepseek-v4.1-flash-free'};
+    expect(estimateRepairTokens(usage,'opencode')).toMatchObject({usd:0,source:'opencode',reference:false});
+    expect(estimateRepairTokens({...usage,model:'deepseek-v4.1-flash'},'opencode')).toMatchObject({usd:null});
+    expect(estimateRepairTokens({...usage,model:'deepseek-flash'},'deepseek')).toMatchObject({usd:null,source:'deepseek'});
+    expect(estimateRepairTokens({...usage,modelUncertain:true},'opencode')).toMatchObject({usd:null});
+  });
   it('uses the execution ledger once and never prices Gemini with a legacy reference model',()=>{
     const usage={inputTokens:50,cachedInputTokens:20,cacheWriteTokens:0,outputTokens:5,model:'composer-2.5'};
     const execution={id:'first',phase:'triage',batch:0,sequence:1,provider:'cursor',requestedModel:'composer-2.5',status:'failed',

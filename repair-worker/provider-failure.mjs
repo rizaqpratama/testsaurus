@@ -15,7 +15,7 @@ export function classifyProviderError(error) {
     if (item.origin === 'local-cancel' || item.name === 'AbortError') return { kind: 'cancelled' };
     if (item.origin === 'auth' || item.kind === 'rejected' || item.kind === 'policy' || [401,403].includes(status)
       || ['unauthenticated','permission_denied'].includes(code)) return { kind: 'auth' };
-    if (['quota_exceeded','usage_limit_exceeded','insufficient_quota'].includes(code)) kind = 'quota';
+    if (status === 402 || ['quota_exceeded','usage_limit_exceeded','insufficient_quota'].includes(code)) kind = 'quota';
     else if (status === 429 || code === 'resource_exhausted' || code === 8) kind = kind === 'quota' ? kind : 'rate_limit';
     else if ([400,404,422].includes(status) || ['not_found','invalid_argument'].includes(code)) {
       // Cursor's host-facing wrapper caps transient status below 500; inspect its cause instead.

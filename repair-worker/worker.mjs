@@ -11,7 +11,7 @@ import { acquireProviderPermit } from './provider-permit.mjs';
 import { runWithProviderFallback } from './provider-policy.mjs';
 import { aggregateProviderUsage } from './provider-usage.mjs';
 import { createWorkspaceCheckpoint } from './workspace-checkpoint.mjs';
-import { AGENT_USER, openCodeEnvironment, readAgentConfiguration, REPOSITORY_AGENT_CONFIG, prepareOpenCodePolicy, openCodeSandboxArgs, verifyOpenCodeRuntime, verifyOpenCodeIsolation } from './opencode-runtime.mjs';
+import { AGENT_USER, openCodeEnvironment, readAgentConfiguration, selectPrimaryRoute, REPOSITORY_AGENT_CONFIG, prepareOpenCodePolicy, openCodeSandboxArgs, verifyOpenCodeRuntime, verifyOpenCodeIsolation } from './opencode-runtime.mjs';
 import { REPAIR_TRIAGE_SCHEMA, parseRepairTriage, permitsAutomationRepair } from './automation-repair-triage.mts';
 import { createProcessRunner } from './process-runner.mjs';
 import { validRepairRepository as validRepository, redactRepairText } from './automation-repair-policy.mts';
@@ -32,8 +32,9 @@ const AGENT_TIMEOUT_MS = Number(process.env.REPAIR_AGENT_TIMEOUT_MS || process.e
 if (!Number.isSafeInteger(AGENT_TIMEOUT_MS) || AGENT_TIMEOUT_MS < 1000) throw new Error('Invalid agent time budget');
 const AGENT_CONFIGURATION = process.argv.includes('--check-isolation') ? null : readAgentConfiguration();
 const CURSOR_MODEL = AGENT_CONFIGURATION?.primary.model;
-const CURSOR_API_KEY = AGENT_CONFIGURATION?.primary.apiKey ?? '';
+const CURSOR_API_KEY = AGENT_CONFIGURATION?.primary.provider==='cursor' ? AGENT_CONFIGURATION.primary.apiKey : '';
 const GEMINI_API_KEY = AGENT_CONFIGURATION?.fallback?.apiKey ?? '';
+const DEEPSEEK_API_KEY = AGENT_CONFIGURATION?.secondary?.apiKey ?? AGENT_CONFIGURATION?.imagePrimary?.apiKey ?? '';
 const SKIP_NAMES = new Set(['.git', '.venv', 'venv', 'nv_reports', '.auth', '.codex', '.repair-output', '.repair-evidence', 'node_modules', '__pycache__', 'secrets', '.secrets', 'credentials']);
 const ALLOWED_ROOTS = new Set(['src', 'tests']);
 
@@ -52,18 +53,23 @@ if (process.argv.includes('--check-isolation')) {
 }
 runtimeMetadata = await verifyOpenCodeRuntime({ run, workRoot: WORK_ROOT, configuration: AGENT_CONFIGURATION });
 runtimeMetadata.policyFingerprint = createHash('sha256').update(JSON.stringify({
-  primary: CURSOR_MODEL, fallback: AGENT_CONFIGURATION.fallback?.model,
-  reserve: AGENT_CONFIGURATION.minRemainingMs, primarySupportsImages: runtimeMetadata.primarySupportsImages, policy: 2,
+  primaryProvider: AGENT_CONFIGURATION.primary.provider, primary: CURSOR_MODEL, secondary: AGENT_CONFIGURATION.secondary?.model, fallback: AGENT_CONFIGURATION.fallback?.model,
+  imagePrimary: AGENT_CONFIGURATION.imagePrimary?.model,
+  reserve: AGENT_CONFIGURATION.minRemainingMs, primarySupportsImages: runtimeMetadata.primarySupportsImages, policy: 3,
 })).digest('hex');
 const capabilities = await api('/automation-repairs/worker/capabilities', {});
 if (capabilities?.providerExecutionVersion !== 1 || capabilities?.providerFallback !== true) {
   throw new Error('Backend does not support OpenCode provider execution accounting; no job was claimed');
 }
+if ((AGENT_CONFIGURATION.imagePrimary || AGENT_CONFIGURATION.secondary) && !capabilities?.providers?.includes('deepseek')) {
+  throw new Error('Backend does not support DeepSeek primary execution accounting; no job was claimed');
+}
+if (AGENT_CONFIGURATION.secondary && capabilities?.orderedProviderFallback!==true) throw new Error('Backend does not support ordered provider fallback; no job was claimed');
 if (process.argv.includes('--check-runtime')) {
   console.log('Runtime checks passed: pinned OpenCode, configured model access, isolation, and backend execution accounting.');
   process.exit(0);
 }
-console.log(`Repair worker ${WORKER_ID} ready for ${ALLOWED_REPOSITORIES.join(', ') || 'workflow repositories'}; OpenCode with Cursor ${CURSOR_MODEL} primary; Gemini fallback ${AGENT_CONFIGURATION.fallback ? 'configured' : 'disabled'}. Debug activity ${DEBUG ? 'enabled' : 'disabled'}.`);
+console.log(`Repair worker ${WORKER_ID} ready for ${ALLOWED_REPOSITORIES.join(', ') || 'workflow repositories'}; OpenCode primary ${AGENT_CONFIGURATION.primary.provider}/${CURSOR_MODEL}; secondary ${AGENT_CONFIGURATION.secondary?.model ?? 'disabled'}; image primary ${AGENT_CONFIGURATION.imagePrimary?.model ?? 'primary'}; Gemini fallback ${AGENT_CONFIGURATION.fallback ? 'configured' : 'disabled'}. Debug activity ${DEBUG ? 'enabled' : 'disabled'}.`);
 
 while (!stopping) {
   try {
@@ -87,7 +93,7 @@ while (!stopping) {
 
 async function processJob(job) {
   job.usage = {};
-  job.trace = createRepairTraceLog({ jobId: job.id, attemptNumber: job.attemptCount, enabled: DEBUG, secrets: [WORKER_TOKEN, GITHUB_READ_TOKEN, CURSOR_API_KEY, GEMINI_API_KEY] });
+  job.trace = createRepairTraceLog({ jobId: job.id, attemptNumber: job.attemptCount, enabled: DEBUG, secrets: [WORKER_TOKEN, GITHUB_READ_TOKEN, CURSOR_API_KEY, GEMINI_API_KEY, DEEPSEEK_API_KEY] });
   job.activity = createRepairActivityLog({ jobId: job.id, enabled: DEBUG, agentName: 'OpenCode', redact: (value) => redact(value, 500_000) });
   const jobRoot = await mkdtemp(join(WORK_ROOT, `job-${job.id}-`));
   await chmod(jobRoot, 0o711);
@@ -155,7 +161,7 @@ async function processJob(job) {
     await writeFile(schemaPath, JSON.stringify(REPORT_SCHEMA), { mode: 0o444 });
     const prompt = buildPrompt(job);
     job.usage.repair = null;
-    const agentResult = await runAgent(candidate, prompt, schemaPath, { job, activity: job.activity.agent('repair'), onUsage: (usage) => { job.usage.repair = usage; } });
+    const agentResult = await runAgent(candidate, prompt, schemaPath, { job, evidence, images, activity: job.activity.agent('repair'), onUsage: (usage) => { job.usage.repair = usage; } });
     if (lease.lost) throw new Error('The worker lease was lost while OpenCode was running');
 
     if (agentResult.structured?.classification !== 'automation_defect') {
@@ -278,12 +284,14 @@ async function processBuild(job, jobRoot, trusted, candidate, lease) {
     prepare: async (batch, input, eligible) => {
       await updatePhase(job, 'investigating', `Preparing automation changes for group ${batch.index + 1}`, lease);
       const ids = eligible.map((entry) => entry.itemId);
+      const evidence = { ...input.evidence, attachments: input.evidence.attachments.filter(entry => ids.includes(entry.itemId)) };
+      const images = await prepareEvidence(candidate, evidence, redact);
       const scoped = { ...job, failures: input.failures.filter((entry) => ids.includes(entry.itemId)), triage: eligible.map((entry) => entry.triage) };
       const schema = join(jobRoot, `repair-${batch.index}.schema.json`);
       const outcomeSchema = { type: 'array', minItems: 1, maxItems: 20, items: { type: 'object', additionalProperties: false, properties: { itemId: { type: 'integer' }, status: { type: 'string', enum: ['prepared','no_change','blocked'] }, summary: { type: 'string', minLength: 1, maxLength: 240 } }, required: ['itemId','status','summary'] } };
       await writeFile(schema, JSON.stringify({ ...REPORT_SCHEMA, properties: { ...REPORT_SCHEMA.properties, outcomes: outcomeSchema }, required: [...REPORT_SCHEMA.required, 'outcomes'] }), { mode: 0o444 });
       let usage = null;
-      const result = await runAgent(candidate, buildPrompt(scoped) + '\nEarlier accepted changes for this build are already in this workspace. Preserve them, including shared helper fixes. Return outcomes: exactly one {itemId, status, summary} for each supplied eligible case, describing the actual change or blocker for that case. Preserve expectation/assertion intent. Do not change unrelated cases. If safe changes cannot be made, explain the blocker.', schema, { job, group: batch.index + 1, activity: job.activity.agent('repair', batch.index + 1), timeoutMs: remaining(), onUsage: (value) => { usage = value; }, parseReport: (value) => { parseRepairReport(value); if (!Array.isArray(value.outcomes) || value.outcomes.length !== ids.length || new Set(value.outcomes.map((entry) => entry.itemId)).size !== ids.length || value.outcomes.some((entry) => !ids.includes(entry.itemId) || !['prepared','no_change','blocked'].includes(entry.status) || !entry.summary?.trim() || entry.summary.length > 240)) throw new Error('Invalid per-case repair outcomes'); return value; } });
+      const result = await runAgent(candidate, buildPrompt(scoped) + '\nEarlier accepted changes for this build are already in this workspace. Preserve them, including shared helper fixes. Return outcomes: exactly one {itemId, status, summary} for each supplied eligible case, describing the actual change or blocker for that case. Preserve expectation/assertion intent. Do not change unrelated cases. If safe changes cannot be made, explain the blocker.', schema, { job, group: batch.index + 1, evidence, images, activity: job.activity.agent('repair', batch.index + 1), timeoutMs: remaining(), onUsage: (value) => { usage = value; }, parseReport: (value) => { parseRepairReport(value); if (!Array.isArray(value.outcomes) || value.outcomes.length !== ids.length || new Set(value.outcomes.map((entry) => entry.itemId)).size !== ids.length || value.outcomes.some((entry) => !ids.includes(entry.itemId) || !['prepared','no_change','blocked'].includes(entry.status) || !entry.summary?.trim() || entry.summary.length > 240)) throw new Error('Invalid per-case repair outcomes'); return value; } });
       assertBudget();
       const changed = await findChangedPaths(trusted, candidate);
       if (result.exitCode !== 0 || result.structured?.classification !== 'automation_defect' || changed.some((path) => !isAllowedPath(path))) {
@@ -411,7 +419,8 @@ async function runAgent(cwd, prompt, schemaPath, { job, group, evidence, triage 
   });
   activity?.started();
   try {
-    const result = await runWithProviderFallback({ configuration: AGENT_CONFIGURATION,
+    const primary = selectPrimaryRoute(AGENT_CONFIGURATION, { hasImages: hasImageEvidence });
+    const result = await runWithProviderFallback({ configuration: { ...AGENT_CONFIGURATION, primary },
       selection: job.providerSelection, phase, batch: group == null ? 0 : group - 1, deadline,
       assertActive: job.assertAgentActive,
       record: async execution => {
@@ -419,9 +428,9 @@ async function runAgent(cwd, prompt, schemaPath, { job, group, evidence, triage 
         await api(`/automation-repairs/worker/jobs/${job.id}/executions`, { leaseToken: job.leaseToken, execution });
       },
       restore: checkpoint.restore,
-      onSwitch: async ({ reason }) => {
-        await api(`/automation-repairs/worker/jobs/${job.id}/executions`, { leaseToken: job.leaseToken, selectFallbackFor: phase });
-        job.activity.message(`Cursor unavailable (${reason}); continuing with Gemini for ${phase}`);
+      onSwitch: async ({ reason, fromProvider, provider }) => {
+        await api(`/automation-repairs/worker/jobs/${job.id}/executions`, { leaseToken: job.leaseToken, selectFallbackFor: phase, fallbackProvider: provider });
+        job.activity.message(`${fromProvider} unavailable (${reason}); continuing with ${provider} for ${phase}`);
       },
       execute: async (route, budget) => {
         const waitStarted=Date.now();
@@ -439,7 +448,7 @@ async function runAgent(cwd, prompt, schemaPath, { job, group, evidence, triage 
             .map(({id,itemId,name,mimeType})=>({id,itemId,name,mimeType:mimeType ?? 'application/octet-stream'}))});
         const response=await executeOpenCode({ run, runnerArgs: openCodeSandboxArgs({ cwd, policyPath, triage, hideEvidenceImages:unsupportedImages }), cwd, prompt, schemaPath,
           provider: route.provider, model: route.model, timeoutMs: budget, images: supportsImages ? images : [], unsupportedImages, env: openCodeEnvironment(route),
-          secrets: [WORKER_TOKEN, GITHUB_READ_TOKEN, CURSOR_API_KEY, GEMINI_API_KEY],
+          secrets: [WORKER_TOKEN, GITHUB_READ_TOKEN, CURSOR_API_KEY, GEMINI_API_KEY, DEEPSEEK_API_KEY],
           onInput: input => trace?.input(input),
           onEvent: event => { activity?.event?.(event); trace?.event(event); },
           onUsage: usage => { measuredUsage = usage; },
@@ -486,7 +495,7 @@ ${JSON.stringify({ workflowFile: job.workflowFile, jobPlanYaml: job.jobPlanYaml,
 Recorded history, text attachments, image references, and missing-evidence limitations (JSON):
 ${JSON.stringify(evidence)}
 
-Include a headline of at most 100 characters naming the failure, and summary of at most 240 characters explaining the observed cause. Keep uncertainty explicit. Include sourceReferences as exact baseline file paths and line numbers supporting your finding (or an empty array). Cite case references, failed steps, attachment IDs, relevant source paths, and execution IDs in your reasoning. Do not include secrets.`;
+Include a headline of at most 100 characters naming the failure, and summary of at most 240 characters explaining the observed cause. Aim for a headline under 80 characters and a single summary sentence under 180 characters; put technical detail, identifiers, examples and qualifications in reasoning. Check these display lengths before returning JSON. Keep uncertainty explicit. Include sourceReferences as exact baseline file paths and line numbers supporting your finding (or an empty array). Cite case references, failed steps, attachment IDs, relevant source paths, and execution IDs in your reasoning. Do not include secrets.`;
 }
 
 async function findChangedPaths(base, candidate) {
@@ -579,7 +588,7 @@ async function collectPatch(base, paths) {
   });
   assertGitSuccess('diff', result);
   if (result.truncated) throw new Error('The proposed diff exceeds the worker capture limit');
-  if ([CURSOR_API_KEY,GEMINI_API_KEY].filter(Boolean).some(key=>result.stdout.includes(key)) || /\bcrsr_[A-Za-z0-9_-]{10,}\b/.test(result.stdout)) throw new Error('The proposed diff contains a possible model credential; no patch was accepted');
+  if ([CURSOR_API_KEY,GEMINI_API_KEY,DEEPSEEK_API_KEY].filter(Boolean).some(key=>result.stdout.includes(key)) || /\bcrsr_[A-Za-z0-9_-]{10,}\b/.test(result.stdout)) throw new Error('The proposed diff contains a possible model credential; no patch was accepted');
   return result.stdout;
 }
 
@@ -628,7 +637,7 @@ function safeError(error) {
 }
 
 function redact(value, limit = 30_000) {
-  return redactRepairText(String(value || ''), limit, [WORKER_TOKEN, GITHUB_READ_TOKEN, CURSOR_API_KEY, GEMINI_API_KEY]);
+  return redactRepairText(String(value || ''), limit, [WORKER_TOKEN, GITHUB_READ_TOKEN, CURSOR_API_KEY, GEMINI_API_KEY, DEEPSEEK_API_KEY]);
 }
 
 function delay(ms) { return new Promise((resolvePromise) => setTimeout(resolvePromise, ms)); }

@@ -3,7 +3,36 @@ import assert from 'node:assert/strict';
 import { mkdtemp,readFile,rm,chmod } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
-import { readAgentConfiguration,openCodeEnvironment,openCodeSandboxArgs,prepareOpenCodePolicy,REPOSITORY_AGENT_CONFIG } from './opencode-runtime.mjs';
+import { readAgentConfiguration,selectPrimaryRoute,openCodeEnvironment,openCodeSandboxArgs,prepareOpenCodePolicy,REPOSITORY_AGENT_CONFIG } from './opencode-runtime.mjs';
+
+test('DeepSeek is opt-in, requires its own key, and is primary only for image evidence',()=>{
+  const env={CURSOR_API_KEY:'synthetic-cursor',GEMINI_API_KEY:'synthetic-google'};
+  const original=readAgentConfiguration({...env,DEEPSEEK_API_KEY:'unused-key'});
+  assert.equal(original.imagePrimary,null);
+  assert.equal(selectPrimaryRoute(original,{hasImages:true}).provider,'cursor');
+  assert.throws(()=>readAgentConfiguration({...env,REPAIR_DEEPSEEK_ENABLED:'yes'}),/REPAIR_DEEPSEEK_ENABLED/);
+  assert.throws(()=>readAgentConfiguration({...env,REPAIR_DEEPSEEK_ENABLED:'true'}),/DEEPSEEK_API_KEY/);
+  const config=readAgentConfiguration({...env,REPAIR_DEEPSEEK_ENABLED:'true',DEEPSEEK_API_KEY:'synthetic-deepseek'});
+  assert.equal(selectPrimaryRoute(config,{hasImages:false}).provider,'cursor');
+  assert.equal(selectPrimaryRoute(config,{hasImages:true}).provider,'deepseek');
+  assert.equal(config.imagePrimary.model,'deepseek-flash');
+  const isolated=openCodeEnvironment(config.imagePrimary);
+  assert.deepEqual(JSON.parse(isolated.OPENCODE_AUTH_CONTENT),{deepseek:{type:'api',key:'synthetic-deepseek'}});
+  assert.equal(isolated.CURSOR_API_KEY,undefined);assert.equal(isolated.GEMINI_API_KEY,undefined);
+});
+
+test('DeepSeek uses the managed vision policy without Cursor plugins or embedded keys',async()=>{
+  const root=await mkdtemp(join(tmpdir(),'deepseek-policy-'));
+  try {
+    const path=await prepareOpenCodePolicy(root,{provider:'deepseek',model:'deepseek-flash',triage:true});
+    const policy=JSON.parse(await readFile(join(path,'opencode.json'),'utf8'));
+    assert.equal(policy.model,'deepseek/deepseek-flash');assert.deepEqual(policy.plugin,[]);
+    assert.equal(policy.permission.edit,'deny');
+    assert.deepEqual(policy.provider.deepseek.models['deepseek-flash'].modalities.input,['text','image']);
+    assert.equal(policy.provider.deepseek.npm,'file:///app/opencode-provider.mjs');
+    await chmod(path,0o755);
+  } finally {await rm(root,{recursive:true,force:true})}
+});
 
 test('fallback defaults to the pinned low-cost model, requires a key, and permits explicit model overrides',()=>{
   assert.throws(()=>readAgentConfiguration({CURSOR_API_KEY:'synthetic-cursor'}),/GEMINI_API_KEY/);
@@ -50,4 +79,14 @@ test('text-only primary policy hides screenshots without changing the underlying
     assert.equal(args[masked-1],'--tmpfs');assert.equal(args[masked+1],'--remount-ro');
     await chmod(path,0o755);
   } finally {await rm(root,{recursive:true,force:true})}
+});
+
+test('free primary uses only the public OpenCode credential and direct secondary requires its own key',()=>{
+  const env={REPAIR_PRIMARY_PROVIDER:'opencode',DEEPSEEK_API_KEY:'direct-secret',GEMINI_API_KEY:'gemini-secret'};
+  const config=readAgentConfiguration(env);
+  assert.equal(config.primary.provider,'opencode');assert.equal(config.primary.model,'deepseek-v4.1-flash-free');
+  assert.equal(config.primary.apiKey,'public');assert.equal(config.secondary.apiKey,'direct-secret');assert.equal(config.imagePrimary,null);
+  assert.equal(selectPrimaryRoute(config,{hasImages:true}).provider,'opencode');
+  assert.throws(()=>readAgentConfiguration({...env,DEEPSEEK_API_KEY:''}),/DEEPSEEK_API_KEY/);
+  assert.throws(()=>readAgentConfiguration({...env,REPAIR_PRIMARY_PROVIDER:'arbitrary'}),/PRIMARY_PROVIDER/);
 });

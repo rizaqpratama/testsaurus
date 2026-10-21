@@ -2,8 +2,10 @@
 
 The repair worker runs OpenCode as its sole agent harness. OpenCode executes the
 file, search, edit and shell tools for every provider. Cursor `composer-2.5` is the
-primary reasoning backend through `cursor-opencode-provider`; Google Gemini is an
-availability fallback. The image does not install or invoke Cursor CLI or a
+primary reasoning backend for text-only tasks through `cursor-opencode-provider`.
+An optional DeepSeek V4.1 Flash primary handles tasks with screenshot evidence;
+Google Gemini is the availability fallback for either primary.
+The image does not install or invoke Cursor CLI or a
 separate Cursor SDK agent. Provider selection and patch acceptance belong to the
 trusted Testsaurus wrapper.
 
@@ -11,6 +13,57 @@ The service is a separate Compose project without attachment to the application'
 private networks. It calls the Testsaurus API, reads configured GitHub repositories,
 and authenticates to the selected model service. The backend remains the sole
 publisher. API keys live in the private `.env.repair-worker` file.
+
+## DeepSeek primary for screenshots
+
+To add a second primary, set these values in the private worker env file:
+
+```dotenv
+REPAIR_DEEPSEEK_ENABLED=true
+DEEPSEEK_API_KEY=your_deepseek_api_key
+REPAIR_DEEPSEEK_CONCURRENCY=1
+```
+
+The official API ID is `deepseek-flash`, currently serving V4.1 Flash. The
+adapter is pinned to `https://api.deepseek.com`; custom API endpoints and legacy
+model aliases are not accepted. See the official [vision guide](https://api-docs.deepseek.com/guides/vision/)
+and [release announcement](https://www.deepseek.com/en/news/deepseek-v4-1-flash/).
+The SDK is pinned to `@ai-sdk/deepseek` 2.0.76, which implements the v3 language
+model interface used by the pinned OpenCode harness, including image content,
+thinking/tool history, and usage counters.
+
+Routing happens before the agent starts: tasks with loaded screenshot evidence
+use DeepSeek; text-only tasks use Cursor. Both read-only diagnosis and
+QA-requested fix preparation receive their scoped screenshots. If DeepSeek is
+disabled, the existing Cursor path remains, with an explicit limitation when
+Cursor cannot inspect images. Enabling DeepSeek requires its key; a missing key
+never silently disables the route.
+
+Both primaries use the same OpenCode harness, report schemas, sandbox, patch
+acceptance rules and bounded Gemini fallback policy. DeepSeek quota failures
+(including HTTP 402 insufficient balance), rate limits and transient failures
+can authorize fallback. Invalid credentials, invalid output, disallowed edits
+and cancellation cannot. Before a retry or fallback, the candidate workspace
+is restored to its pre-call checkpoint. Availability fallback remains sticky
+per phase and survives worker recovery. Provider concurrency and cooldowns are
+coordinated across the pool independently for Cursor, DeepSeek and Google.
+
+Deploy the updated backend before enabling DeepSeek. Its worker capabilities
+must advertise `deepseek`, and its DTOs must accept `imagePrimaryModel` and
+DeepSeek execution records. The worker fails readiness against an older backend.
+Rebuild the worker image, run isolation/runtime checks below, then restart it.
+No database migration is required: provider records live in existing JSON fields.
+The UI labels DeepSeek executions and shows observed token usage; cost remains
+unavailable until verified DeepSeek rates are configured.
+
+The disposable provider smoke can exercise real image reading and tools without
+claiming an application job. It makes paid model calls; supply the private env
+file and the same hardening used for existing provider smokes:
+
+```sh
+docker compose --env-file .env.repair-worker -f docker-compose.repair-worker.yml run --rm \
+  -e REPAIR_SMOKE_IMAGE=true repair-worker node /app/opencode-smoke.mjs deepseek deepseek-flash
+```
 
 ## Current behavior
 
@@ -133,11 +186,12 @@ zero effective capabilities. Repeated/concurrent shell probes run at startup. Op
 model process retains the network/auth it needs; this does not claim to isolate
 the active model credential from every process in the agent namespace.
 
-Composer stays primary when its catalog reports no image support. Its invocations
+When DeepSeek image routing is disabled, Composer stays primary even when its
+catalog reports no image support. Its invocations
 hide the screenshot directory behind an empty read-only mount, accept text input
 only, and save an explicit screenshot limitation in every finding. The original
 images remain available to Gemini if an availability failure triggers fallback;
-image support alone never changes the provider.
+image support alone never changes the provider in this legacy routing mode.
 
 The worker suppresses repository OpenCode config, plugins, MCP, `.env` autoload,
 external skills, LSP/formatters and hidden model tasks. No Docker socket, app env,
@@ -146,8 +200,9 @@ profile and limited wrapper capabilities; do not weaken a failed preflight.
 
 ## Provider fallback policy
 
-Start each diagnosis/preparation phase with Composer. Recognized quota exhaustion
-switches to Gemini; transient provider/network failures get one short primary
+Select Composer for text-only work, or DeepSeek for loaded screenshots when its
+image route is enabled. Recognized quota exhaustion switches the selected primary
+to Gemini; transient provider/network failures get one short primary
 retry before switching. A rate limit honors Retry-After up to 15 seconds when
 budget permits; longer waits switch immediately. Each logical batch call has at
 most two primary invocations and one Gemini invocation under one absolute
@@ -155,12 +210,32 @@ call/build deadline. The worker reserves 60 seconds for fallback by default, plu
 overhead. A known primary time-slice expiry may use that reserve; total deadline
 expiration never starts another model.
 Gemini stays selected for remaining groups in that phase, including lease
-recovery. A new phase tries Composer again.
+recovery. A new phase selects its primary again according to the available evidence.
 
 Invalid keys/models, malformed reports, context errors, unsafe changes, lease
 loss, opt-out, shutdown and total deadline expiration do not authorize fallback.
 Unknown process failures do not become speculative availability errors. If Gemini
 fails, the call stops without switching back or selecting another provider.
+
+Triage display text has one bounded formatting exception: if the only schema
+violations are a headline over 100 characters or summary over 240 characters,
+the wrapper shortens that display text with an ellipsis and appends its full
+original wording to the same finding's reasoning. It then revalidates the full
+schema and domain rules, including exact case coverage. This also applies to
+the read-only reassessment inside QA-requested fix preparation. If preserving
+the wording would exceed the reasoning budget, the report is still rejected.
+Classifications, recommendations, confidence, baseline state and evidence are
+never rewritten. Other schema failures and credentials remain rejected, and
+this normalization never triggers a model retry or provider fallback. Debug logs
+record only the normalized field paths and lengths for this event.
+
+An explicit `POST /test-runs/:runId/automation-repairs/:jobId/retry` can requeue
+a failed structured report with no accepted work in its current pass. For
+QA-requested preparation, it preserves the complete original review and pinned
+source, renews the draft-PR request, and starts a new attempt under the same job.
+Accepted current-pass findings, outcomes, patches, or publication work prevent
+this retry. Repair opt-in, worker assignments, publishing configuration and the
+route's test-run write permission still apply. Earlier attempts remain intact.
 
 Before a retry/switch the worker reaps the prior process tree, discards partial
 edits and untracked files, restores a private pre-call snapshot including accepted
@@ -456,3 +531,18 @@ produce these fields for future jobs. The backend accepts older workers without
 these optional fields; old reports use case titles and status-based summaries,
 with their full original reasoning retained under Evidence and analysis. No
 migration, model call, or re-investigation is performed to summarize old jobs.
+
+
+### Ordered OpenCode free / direct DeepSeek chain
+
+Set `REPAIR_PRIMARY_PROVIDER=opencode` to use the following order for both text and image evidence:
+
+1. OpenCode `deepseek-v4.1-flash-free`, through the actual pinned OpenCode harness using the official public credential.
+2. Direct DeepSeek `deepseek-flash`, with `DEEPSEEK_API_KEY`.
+3. Gemini (`REPAIR_GEMINI_MODEL`, default `gemini-2.5-flash-lite`), with `GEMINI_API_KEY`.
+
+Cursor credentials are not required or preflighted in this mode. The compatibility default remains `REPAIR_PRIMARY_PROVIDER=cursor`; its optional image primary remains controlled by `REPAIR_DEEPSEEK_ENABLED`. Free mode always requires the direct DeepSeek secondary key. Gemini can still be disabled explicitly, leaving the two DeepSeek routes.
+
+Each non-final provider gets at most one short retry for rate limits/transient errors; quota errors advance immediately. Each switch restores the pre-call workspace. Time is reserved for every remaining provider. Selection advances in order and persists per phase across batches; it never resets to the free provider midway through that phase. Invalid reports, authentication errors, unsafe changes, and lost leases do not authorize fallback. Up to five executions per batch/phase are retained, with separate provider identity and usage. The backend advertises `orderedProviderFallback` before this worker may claim jobs.
+
+`REPAIR_OPENCODE_CONCURRENCY` defaults to 1 independently of the direct DeepSeek and Gemini concurrency limits. Pool cooldowns also distinguish the free endpoint from the paid API. Free availability is temporary and rate limited; a successful model catalog check is not proof of inference availability. Only the exact free model identifier receives a zero price estimate. Direct DeepSeek and Gemini remain unpriced until reference rates are configured.

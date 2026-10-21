@@ -82,3 +82,14 @@ test('saves bounded report-validation metadata after the normal trace budget is 
  assert.equal(diagnostic.reason,'schema_validation');assert.equal(diagnostic.reportCharacters,1234);
  assert.doesNotMatch(lines.join(''),/PRIVATE/);
 });
+
+test('display normalization diagnostics retain only field paths and lengths, without model wording',()=>{
+ const {log,lines}=fixture();const call=log.begin(args);
+ call.event({kind:'report_display_normalized',changes:[
+  {path:'/findings/0/triage/summary',originalLength:340,displayLength:239,text:'PRIVATE SUMMARY'},
+  {path:'/unexpected/private',originalLength:400,displayLength:240},
+ ]});
+ const diagnostic=records(lines).find(value=>value.event==='report_display_normalized');
+ assert.deepEqual(diagnostic.changes,[{path:'/findings/0/triage/summary',originalLength:340,displayLength:239}]);
+ assert.doesNotMatch(lines.join(''),/PRIVATE SUMMARY|unexpected/);
+});

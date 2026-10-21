@@ -457,7 +457,7 @@ export function AutomatedRepairJobDetail({
                     </dl>
                     {attempt.runtimeMetadata?.executions?.length ? <ul aria-label="Provider executions" className="mt-3 space-y-2 text-xs">
                       {attempt.runtimeMetadata.executions.map(execution=><li key={execution.id}>
-                        OpenCode · {execution.provider === 'google' ? 'Google Gemini' : 'Cursor'} · Requested model: {execution.requestedModel}
+                        OpenCode · {execution.provider === 'google' ? 'Google Gemini' : execution.provider === 'deepseek' ? 'DeepSeek' : execution.provider === 'opencode' ? 'OpenCode Free' : 'Cursor'} · Requested model: {execution.requestedModel}
                         {' · '}{execution.phase} group {execution.batch+1} · {execution.status}
                         {execution.failureKind ? ` · ${execution.failureKind}` : ''}
                         {execution.usage ? '' : ' · Usage unavailable'}

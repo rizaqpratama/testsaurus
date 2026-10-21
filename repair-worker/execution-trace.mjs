@@ -69,6 +69,14 @@ export function createRepairTraceLog({ jobId, attemptNumber, enabled = false, se
         input(value) { chunks('prompt',value,REPAIR_TRACE_LIMITS.prompt); },
         model(value) { confirmedModel = clean(value,100); emit('model',{...context,confirmedModel}); },
         event(value) {
+          if (value.kind === 'report_display_normalized') {
+            const changes = (value.changes ?? []).slice(0,40).filter(change =>
+              /^(?:\/findings\/\d+\/triage)?\/(headline|summary)$/.test(change.path ?? '')
+              && Number.isSafeInteger(change.originalLength) && Number.isSafeInteger(change.displayLength))
+              .map(({path,originalLength,displayLength}) => ({path,originalLength,displayLength}));
+            emit('report_display_normalized',{...context,changes},true);
+            return;
+          }
           if(value.kind==='report_validation') {
             emit('report_validation',{...context,reason:clean(value.reason,80),finishReason:clean(value.finishReason,30),reportCharacters:Number.isSafeInteger(value.reportCharacters)?value.reportCharacters:0},true);
             return;

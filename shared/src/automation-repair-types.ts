@@ -125,13 +125,15 @@ export interface AutomationRepairAttemptRuntimeMetadata {
   harness?: 'opencode';
   opencodeVersion?: string;
   cursorProviderVersion?: string;
-  primaryProvider?: 'cursor';
+  primaryProvider?: 'cursor' | 'opencode';
   fallbackModel?: string | null;
+  secondaryModel?: string | null;
+  imagePrimaryModel?: string | null;
   primaryAvailable?: boolean;
   primarySupportsImages?: boolean;
   policyFingerprint?: string;
   executions?: AutomationRepairProviderExecution[];
-  providerSelection?: Partial<Record<'triage' | 'repair','google'>>;
+  providerSelection?: Partial<Record<'triage' | 'repair','google' | 'deepseek'>>;
   agentProvider?: 'cursor' | 'codex';
   cursorVersion?: string | null;
   requestedModel?: string | null;
@@ -148,7 +150,7 @@ export interface AutomationRepairProviderExecution {
   phase: 'triage' | 'repair';
   batch: number;
   sequence: number;
-  provider: 'cursor' | 'google';
+  provider: 'cursor' | 'google' | 'deepseek' | 'opencode';
   requestedModel: string;
   resolvedModel?: string;
   status: 'started' | 'completed' | 'failed' | 'interrupted';

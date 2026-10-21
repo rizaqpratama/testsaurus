@@ -1,5 +1,7 @@
 import { createCursor } from 'cursor-opencode-provider';
 import { createGoogleGenerativeAI } from '@ai-sdk/google';
+import { createDeepSeek } from '@ai-sdk/deepseek';
+import { DEEPSEEK_API_BASE, DEEPSEEK_MODEL, OPENCODE_FREE_MODEL, OPENCODE_FREE_API_BASE } from './deepseek.mjs';
 import { APICallError } from '@ai-sdk/provider';
 import { classifyProviderError, encodeFailure } from './provider-failure.mjs';
 
@@ -26,10 +28,13 @@ function usageFor(provider, model, part) {
 /** AI SDK provider consumed by OpenCode. It never runs a local Cursor agent. */
 export function createRepairProvider(options) {
   const provider = options.name;
-  if (!['cursor', 'google'].includes(provider)) throw new Error('Unsupported repair provider');
+  if (!['cursor', 'google', 'deepseek', 'opencode'].includes(provider)) throw new Error('Unsupported repair provider');
   const sdk = provider === 'cursor' ? createCursor({ ...options, retry: { maxAttempts: 1 } })
-    : createGoogleGenerativeAI(options);
+    : ['deepseek','opencode'].includes(provider) ? createDeepSeek({ apiKey: provider==='opencode'?'public':options.apiKey, baseURL: provider==='opencode'?OPENCODE_FREE_API_BASE:DEEPSEEK_API_BASE, fetch: options.fetch })
+      : createGoogleGenerativeAI(options);
   return { languageModel(model) {
+    if (provider === 'opencode' && model !== OPENCODE_FREE_MODEL) throw new Error('Unsupported OpenCode free repair model');
+    if (provider === 'deepseek' && model !== DEEPSEEK_MODEL) throw new Error('Unsupported DeepSeek repair model');
     const original = sdk.languageModel(model);
     return wrapRepairModel(original, { provider, model });
   } };

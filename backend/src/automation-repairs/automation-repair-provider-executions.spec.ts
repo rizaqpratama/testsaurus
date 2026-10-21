@@ -37,7 +37,7 @@ describe('provider execution lifecycle',()=>{
   });
   it('bounds batch sequences and rejects impossible accounting',()=>{
     expect(()=>upsertProviderExecution([],{...started,batch:1},1)).toThrow('batch');
-    expect(()=>upsertProviderExecution([],{...started,sequence:4},1)).toThrow('sequence');
+    expect(()=>upsertProviderExecution([],{...started,sequence:6},1)).toThrow('sequence');
     expect(()=>upsertProviderExecution([started],{...failed,usage:{inputTokens:1,cachedInputTokens:2,outputTokens:0}},1)).toThrow('usage');
   });
 });
@@ -45,7 +45,7 @@ describe('provider execution lifecycle',()=>{
 function fixture({leased=true}={}) {
   const job={id:1,testRunId:2,attemptCount:1,status:'running',phase:'triaging',leaseToken:leased?'lease':'other',
     leaseExpiresAt:new Date(Date.now()+60000),buildState:{batches:[{}],providerSelection:{}},archivedToJobId:null};
-  const attempt={id:9,runtimeMetadata:{harness:'opencode',requestedModel:'composer-2.5',fallbackModel:'gemini-fixture',executions:[]}};
+  const attempt={id:9,runtimeMetadata:{harness:'opencode',requestedModel:'composer-2.5',fallbackModel:'gemini-fixture',imagePrimaryModel:undefined as string|undefined,executions:[]}};
   const qb={setLock:vi.fn().mockReturnThis(),where:vi.fn().mockReturnThis(),getOne:vi.fn(async()=>job)};
   const jobs={findOneBy:vi.fn(async()=>job),createQueryBuilder:vi.fn(()=>qb),update:vi.fn(async()=>({affected:1}))};
   const attempts={findOneBy:vi.fn(async()=>attempt),update:vi.fn()};
@@ -56,6 +56,24 @@ function fixture({leased=true}={}) {
   return {service,job,attempt,attempts,events,transaction};
 }
 describe('lease-fenced execution persistence',()=>{
+  it('records DeepSeek as a separate primary and authorizes fallback only after its availability failure',async()=>{
+    const f=fixture();f.attempt.runtimeMetadata.imagePrimaryModel='deepseek-flash';
+    const vision={...started,provider:'deepseek' as const,requestedModel:'deepseek-flash'};
+    await f.service.recordProviderExecution(1,{leaseToken:'lease',execution:vision});
+    await expect(f.service.recordProviderExecution(1,{leaseToken:'lease',selectFallbackFor:'triage'})).rejects.toThrow('authorizes');
+    await f.service.recordProviderExecution(1,{leaseToken:'lease',execution:{...failed,provider:'deepseek',requestedModel:'deepseek-flash'}});
+    await f.service.recordProviderExecution(1,{leaseToken:'lease',selectFallbackFor:'triage'});
+    expect(f.job.buildState.providerSelection).toEqual({triage:'google'});
+    expect(f.events.insert).toHaveBeenCalledWith(expect.objectContaining({message:expect.stringContaining('DeepSeek unavailable')}));
+    await f.service.recordProviderExecution(1,{leaseToken:'lease',execution:{...started,id:'759d4e9a-1a4b-4fde-87e7-53b9d50aa415',sequence:2,provider:'google',requestedModel:'gemini-fixture'}});
+  });
+  it('rejects DeepSeek unless declared by the worker and rejects different image primary models',async()=>{
+    const f=fixture();
+    const vision={...started,provider:'deepseek' as const,requestedModel:'deepseek-flash'};
+    await expect(f.service.recordProviderExecution(1,{leaseToken:'lease',execution:vision})).rejects.toThrow('configuration');
+    f.attempt.runtimeMetadata.imagePrimaryModel='deepseek-flash';
+    await expect(f.service.recordProviderExecution(1,{leaseToken:'lease',execution:{...vision,requestedModel:'other-model'}})).rejects.toThrow('configuration');
+  });
   it('persists failed primary and selects Gemini idempotently before admitting its execution',async()=>{
     const f=fixture();
     await f.service.recordProviderExecution(1,{leaseToken:'lease',execution:started});
@@ -73,6 +91,22 @@ describe('lease-fenced execution persistence',()=>{
     await expect(f.service.recordProviderExecution(1,{leaseToken:'lease',execution:{...started,requestedModel:'other'}})).rejects.toThrow('configuration');
     await expect(f.service.recordProviderExecution(1,{leaseToken:'lease',execution:{...started,phase:'repair'}})).rejects.toThrow('not authorized');
   });
+  it('persists the ordered free, direct DeepSeek, Gemini chain and rejects skipping',async()=>{
+    const f=fixture();
+    Object.assign(f.attempt.runtimeMetadata,{primaryProvider:'opencode',requestedModel:'deepseek-v4.1-flash-free',secondaryModel:'deepseek-flash'});
+    const free={...started,provider:'opencode' as const,requestedModel:'deepseek-v4.1-flash-free'};
+    await f.service.recordProviderExecution(1,{leaseToken:'lease',execution:free});
+    await f.service.recordProviderExecution(1,{leaseToken:'lease',execution:{...free,status:'failed',finishedAt:failed.finishedAt,failureKind:'rate_limit'}});
+    await expect(f.service.recordProviderExecution(1,{leaseToken:'lease',selectFallbackFor:'triage'})).rejects.toThrow('authorizes');
+    await f.service.recordProviderExecution(1,{leaseToken:'lease',selectFallbackFor:'triage',fallbackProvider:'deepseek'});
+    expect(f.job.buildState.providerSelection).toEqual({triage:'deepseek'});
+    const direct={...started,id:'759d4e9a-1a4b-4fde-87e7-53b9d50aa415',sequence:3,provider:'deepseek' as const,requestedModel:'deepseek-flash'};
+    await f.service.recordProviderExecution(1,{leaseToken:'lease',execution:direct});
+    await f.service.recordProviderExecution(1,{leaseToken:'lease',execution:{...direct,status:'failed',finishedAt:failed.finishedAt,failureKind:'quota'}});
+    await f.service.recordProviderExecution(1,{leaseToken:'lease',selectFallbackFor:'triage'});
+    expect(f.job.buildState.providerSelection).toEqual({triage:'google'});
+    await expect(f.service.recordProviderExecution(1,{leaseToken:'lease',execution:{...free,id:'759d4e9a-1a4b-4fde-87e7-53b9d50aa416',sequence:4}})).rejects.toThrow('advanced');
+  });
   it('rejects lost leases before accessing execution state',async()=>{
     const f=fixture({leased:false});
     await expect(f.service.recordProviderExecution(1,{leaseToken:'lease',execution:started})).rejects.toThrow('lease');
@@ -80,7 +114,7 @@ describe('lease-fenced execution persistence',()=>{
   });
   it('advertises capability without weakening the controller worker guard',()=>{
     const c=new AutomationRepairsWorkerController({} as never,{} as never);
-    expect(c.capabilities()).toMatchObject({providerExecutionVersion:1,providerFallback:true,harnesses:['opencode']});
+    expect(c.capabilities()).toMatchObject({providerExecutionVersion:1,providerFallback:true,harnesses:['opencode'],providers:['cursor','google','deepseek','opencode'],orderedProviderFallback:true});
     expect(Reflect.getMetadata(GUARDS_METADATA,AutomationRepairsWorkerController)).toContain(AutomationRepairWorkerTokenGuard);
   });
 });

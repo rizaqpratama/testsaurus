@@ -219,22 +219,40 @@ export class AutomationRepairsService {
         .where('job.id = :id AND job."testRunId" = :runId',{id:jobId,runId}).getOne();
       if(!job || job.archivedToJobId)throw new NotFoundException('Repair job not found');
       const state=job.buildState;
-      // A report that was never accepted can be retried explicitly. Completed
-      // findings, editing/publication work, and every historical attempt survive.
-      if(job.status!=='failed' || job.protocolVersion!==2 || state?.stage!=='review'
+      const preparation=state?.stage==='repair';
+      const reviewed=state?.reviewedBatches;
+      const reviewedComplete=Boolean(preparation && reviewed?.length
+        && reviewed.length===state.batches.length
+        && reviewed.every((batch,index)=>batch.index===state.batches[index].index
+          && batch.itemIds.length===state.batches[index].itemIds.length
+          && batch.itemIds.every((id,itemIndex)=>id===state.batches[index].itemIds[itemIndex])
+          && batch.findings.length===batch.itemIds.length
+          && new Set(batch.findings.map(finding=>finding.itemId)).size===batch.itemIds.length
+          && batch.findings.every(finding=>batch.itemIds.includes(finding.itemId))));
+      // Retry only an unaccepted report. Failed preparation reassessment keeps
+      // the original QA review, but cannot replay accepted findings, edits or
+      // publication in the current pass.
+      if(job.status!=='failed' || job.protocolVersion!==2 || (!preparation && state?.stage!=='review')
         || !state.batches.length || state.batches.some(batch=>batch.findings.length || batch.outcomes.length || batch.repaired)
-        || state.reviewedBatches?.some(batch=>batch.findings.length) || state.patchChecksum || job.patchDiff
+        || (preparation ? !reviewedComplete || !job.sourceCommit : state.reviewedBatches?.some(batch=>batch.findings.length))
+        || state.patchChecksum || job.patchDiff
         || job.triage || job.publicationRequestedAt || job.pullRequestUrl || job.publicationStatus!=='off'
+        || job.publicationCommit || job.publicationLeaseToken
         || !job.errorMessage?.startsWith('OpenCode returned an invalid structured report')) {
         throw new ConflictException('Each failed case can be investigated once per build. Only a failed report with no accepted findings or changes can be retried.');
       }
       const run=await this.runs.findOne({where:{id:runId}});
       if(!run?.repairAgentEnabled)throw new BadRequestException('Repair agent is off for this test run');
       this.workerPolicy.assertJob(job);
+      if(preparation && !(await this.settings.get(job.projectId)).publishingConfigured)
+        throw new BadRequestException('Draft PR publishing is not configured. Ask the platform administrator to configure GitHub publishing.');
       job.buildState={...state,startedAt:undefined,providerSelection:undefined};
       Object.assign(job,{status:'queued',phase:'queued',finishedAt:null,errorMessage:null,diagnosis:null,result:null,
         leaseToken:null,leaseExpiresAt:null,heartbeatAt:null,workerId:null,recoveryCount:0,
-        statusMessage:'QA requested another attempt after report validation failed; no findings had been accepted'});
+        publicationRequestedAt:preparation ? new Date() : null,publicationError:null,
+        statusMessage:preparation
+          ? 'QA requested another fix preparation attempt after report validation failed; the original review is preserved'
+          : 'QA requested another attempt after report validation failed; no findings had been accepted'});
       await repo.save(job);
       await manager.getRepository(AutomationRepairJobEvent).insert({jobId,phase:'queued',message:job.statusMessage});
       return {id:job.id,status:job.status};
@@ -405,25 +423,31 @@ export class AutomationRepairsService {
       const records=metadata.executions ?? [];
       if (dto.execution) {
         const value={...dto.execution,usage:dto.execution.usage ?? null};
-        const expected=value.provider==='cursor' ? metadata.requestedModel : metadata.fallbackModel;
+        const primaryProvider=metadata.primaryProvider ?? 'cursor';
+        const expected=value.provider===primaryProvider ? metadata.requestedModel : value.provider==='deepseek' ? metadata.secondaryModel ?? metadata.imagePrimaryModel : value.provider==='google' ? metadata.fallbackModel : null;
         if (!expected || value.requestedModel!==expected) throw new BadRequestException('Provider execution differs from the attempt configuration');
-        if (value.provider==='google' && metadata.providerSelection?.[value.phase]!=='google' && job.buildState?.providerSelection?.[value.phase]!=='google') throw new ConflictException('Fallback provider was not selected');
+        const selected=metadata.providerSelection?.[value.phase] ?? job.buildState?.providerSelection?.[value.phase];
+        if (value.provider==='google' || value.provider==='deepseek' && metadata.secondaryModel) {
+          if (selected!==value.provider) throw new ConflictException('Fallback provider was not selected');
+        } else if (value.status==='started' && selected) throw new ConflictException('Provider selection has already advanced');
         if (value.phase==='repair' && !['investigating','proposing_patch'].includes(job.phase)) throw new ConflictException('Code repair is not authorized in this phase');
         metadata.executions=upsertProviderExecution(records,value,job.buildState?.batches.length ?? 1);
         await attempts.update({id:attempt.id},{runtimeMetadata:metadata});
       } else {
         const phase=dto.selectFallbackFor!;
-        if(metadata.providerSelection?.[phase]==='google' || job.buildState?.providerSelection?.[phase]==='google') return {ok:true};
+        const target=dto.fallbackProvider ?? 'google';
+        if ((metadata.providerSelection?.[phase] ?? job.buildState?.providerSelection?.[phase])===target) return {ok:true};
         const prior=[...records].reverse().find(record=>record.phase===phase);
-        if (!metadata.fallbackModel || prior?.provider!=='cursor' || prior.status!=='failed' || !['quota','rate_limit','transient'].includes(prior.failureKind ?? ''))
+        const next=prior?.provider==='opencode' && metadata.secondaryModel ? 'deepseek' : ['cursor','deepseek'].includes(prior?.provider ?? '') && metadata.fallbackModel ? 'google' : null;
+        if (target!==next || prior?.status!=='failed' || !['quota','rate_limit','transient'].includes(prior.failureKind ?? ''))
           throw new ConflictException('No provider failure authorizes fallback');
         if (job.buildState) {
-          job.buildState.providerSelection={...job.buildState.providerSelection,[phase]:'google'};
+          job.buildState.providerSelection={...job.buildState.providerSelection,[phase]:target};
           await jobs.update({id:job.id},{buildState:job.buildState});
         }
-        metadata.providerSelection={...metadata.providerSelection,[phase]:'google'};
+        metadata.providerSelection={...metadata.providerSelection,[phase]:target};
         await attempts.update({id:attempt.id},{runtimeMetadata:metadata});
-        const message=`Cursor unavailable (${prior.failureKind}); continued with Gemini for ${phase}`;
+        const message=`${prior.provider==='deepseek'?'DeepSeek':prior.provider==='cursor'?'Cursor':'OpenCode Free'} unavailable (${prior.failureKind}); continued with ${target} for ${phase}`;
         await manager.getRepository(AutomationRepairJobEvent).insert({jobId,phase:job.phase,message});
       }
       return {ok:true};

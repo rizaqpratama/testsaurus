@@ -41,6 +41,7 @@ describe('repair usage payload validation', () => {
     for (const runtimeMetadata of [
       { agentProvider: 'cursor', cursorVersion: '2026.10.16-e3cb207', requestedModel: 'composer-2.5' },
       { codexVersion: 'codex-cli 0.162.1' },
+      { harness: 'opencode', requestedModel: 'composer-2.5', imagePrimaryModel: 'deepseek-flash' },
     ]) {
       const dto = plainToInstance(ClaimAutomationRepairJobDto, { workerId: 'worker', protocolVersion: 2, runtimeMetadata });
       expect(await validate(dto, { whitelist: true, forbidNonWhitelisted: true })).toHaveLength(0);
