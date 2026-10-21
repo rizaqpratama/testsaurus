@@ -66,17 +66,7 @@ export function AutomatedRepairTriage({
           </ul>
         </section>
       )}
-      {triage.limitations.length > 0 && (
-        <section className="flex flex-col gap-2"><h6 className="text-sm font-semibold">Limitations</h6>
-          <ul className="flex list-inside list-disc flex-col gap-2 text-sm leading-relaxed text-[var(--body)]">
-            {triage.limitations.map((item, index) => (
-              <li key={index} className="break-words">
-                {item}
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
+
     </section>
   );
 }

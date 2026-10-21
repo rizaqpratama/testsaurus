@@ -47,8 +47,9 @@ describe('repair usage availability', () => {
       { attemptNumber: 2, runtimeMetadata: { agentProvider: 'cursor', requestedModel: 'composer-2.5-fast' }, result: null },
     ] } as AutomationRepairJob;
     render(<AutomatedRepairUsage job={job} />);
-    expect(screen.getByText('Attempt 1 · Requested model: Composer 2.5 · Confirmed model unavailable')).toBeTruthy();
-    expect(screen.getByText('Attempt 2 · Requested model: composer-2.5-fast · Confirmed model unavailable')).toBeTruthy();
+    expect(screen.queryByText(/Attempt 1 · Requested model/)).toBeNull();
+    expect(screen.queryByText(/Attempt 2 · Requested model/)).toBeNull();
+    expect(screen.getByRole('status').textContent).toMatch(/Token usage/);
     expect(screen.queryByText('$0.00')).toBeNull();
   });
   it('does not show an OpenAI price or link for source-only Cursor usage', () => {

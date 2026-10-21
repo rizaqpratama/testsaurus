@@ -36,8 +36,10 @@ describe('draft PR repair outcomes', () => {
       sourceCommit:null,sessionId:null,diagnosis:null,result:null,runtimeMetadata:{harness:'opencode',providerSelection:{triage:'google'},
         executions:[{id:'execution',phase:'triage',batch:0,sequence:2,provider:'google',requestedModel:'gemini-fixture',status:'completed',
           startedAt:'2026-10-20T00:00:00Z',usage:null}]}}]});
-    expect(screen.getByText(/OpenCode · Google Gemini · Requested model: gemini-fixture/)).toBeTruthy();
-    expect(screen.getByText(/Usage unavailable/)).toBeTruthy();
+    expect(screen.getByText('worker')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Copy diagnostics for attempt #1' })).toBeTruthy();
+    expect(screen.queryByText('providerSelection')).toBeNull();
+    expect(screen.queryByText(/Requested model: gemini-fixture/)).toBeNull();
   });
 
   it('keeps operator execution traces out of the repair report', () => {

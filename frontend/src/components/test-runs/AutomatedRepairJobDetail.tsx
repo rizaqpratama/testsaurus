@@ -15,6 +15,7 @@ import {
 import { repairCaseSources, type RepairCase } from "@/lib/repair-case-presentation";
 import { BuildRepairCaseOutcomes } from "./BuildRepairCaseOutcomes";
 import { AutomatedRepairUsage } from "./AutomatedRepairUsage";
+import { RepairAttemptHistory } from "./RepairAttemptHistory";
 import { AutomatedRepairTriage } from "./AutomatedRepairTriage";
 import { RepairDisclosure } from "./RepairDisclosure";
 import { RepairAgentPrompt } from "./RepairAgentPrompt";
@@ -221,79 +222,7 @@ export function AutomatedRepairJobDetail({
                 </ul>
               </div>
             )}
-            <ol className="flex flex-col gap-3">
-              {job.attempts?.map((attempt) => (
-                <li
-                  key={attempt.id ?? attempt.attemptNumber}
-                  className="text-sm"
-                >
-                  <p className="font-medium">
-                    <span>Attempt #{attempt.attemptNumber}</span> ·{" "}
-                    {attempt.status.replaceAll("_", " ")}
-                  </p>
-                  <p className="mt-1 text-xs text-[var(--muted-foreground)]">
-                    {attempt.startedAt
-                      ? new Date(attempt.startedAt).toLocaleString()
-                      : "Start not recorded"}{" "}
-                    ·{" "}
-                    {attempt.finishedAt
-                      ? new Date(attempt.finishedAt).toLocaleString()
-                      : "Not finished"}
-                  </p>
-                  <RepairDisclosure title="Worker details">
-                    <dl className="grid gap-3 text-xs text-[var(--body)] sm:grid-cols-2 [&_dd]:break-words">
-                      <div>
-                        <dt>Worker</dt>
-                        <dd>{attempt.workerId ?? "Not recorded"}</dd>
-                      </div>
-                      <div>
-                        <dt>Source</dt>
-                        <dd className="break-words">
-                          {attempt.sourceCommit ?? "Not recorded"}
-                        </dd>
-                      </div>
-                      <div>
-                        <dt>Session</dt>
-                        <dd>{attempt.sessionId ?? "Not recorded"}</dd>
-                      </div>
-                      {Object.entries(attempt.runtimeMetadata ?? {}).filter(([key])=>key!=='executions').map(
-                        ([key, value]) => (
-                          <div key={key}>
-                            <dt>{key}</dt>
-                            <dd>{value == null ? 'Not recorded' : typeof value==='object' ? JSON.stringify(value) : String(value)}</dd>
-                          </div>
-                        ),
-                      )}
-                    </dl>
-                    {attempt.runtimeMetadata?.executions?.length ? <ul aria-label="Provider executions" className="mt-3 flex flex-col gap-2 text-xs">
-                      {attempt.runtimeMetadata.executions.map(execution=><li key={execution.id}>
-                        OpenCode · {execution.provider === 'google' ? 'Google Gemini' : execution.provider === 'deepseek' ? 'DeepSeek' : execution.provider === 'opencode' ? 'OpenCode Free' : 'Cursor'} · Requested model: {execution.requestedModel}
-                        {' · '}{execution.phase} group {execution.batch+1} · {execution.status}
-                        {execution.failureKind ? ` · ${execution.failureKind}` : ''}
-                        {execution.usage ? '' : ' · Usage unavailable'}
-                      </li>)}
-                    </ul> : null}
-                  </RepairDisclosure>
-                  {attempt.diagnosis && (
-                    <p className="mt-2 whitespace-pre-wrap break-words">
-                      {attempt.diagnosis}
-                    </p>
-                  )}
-                </li>
-              ))}
-            </ol>
-            <RepairDisclosure title="Activity" count={job.events?.length}>
-              <ol className="flex flex-col gap-2 text-sm">
-                {job.events?.map((event) => (
-                  <li key={event.id} className="break-words">
-                    {event.message}{" "}
-                    <time className="text-xs text-[var(--muted-foreground)]">
-                      {new Date(event.createdAt).toLocaleString()}
-                    </time>
-                  </li>
-                ))}
-              </ol>
-            </RepairDisclosure>
+            <RepairAttemptHistory job={job} />
           </div>
         </RepairDisclosure>
         </RepairDisclosure>

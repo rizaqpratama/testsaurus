@@ -17,9 +17,8 @@ export function AutomatedRepairUsage({ job }: { job: AutomationRepairJob }) {
     const requestedModels = (job.attempts ?? []).flatMap((attempt) => attempt.runtimeMetadata?.requestedModel
       ? [{ attempt: attempt.attemptNumber, model: attempt.runtimeMetadata.requestedModel }] : []);
     if (!pending && !usage.hasCursor && !requestedModels.length) return null;
-    return <div className="space-y-1 text-xs text-[var(--muted-foreground)]">
+    return <div className="text-xs text-[var(--body)]">
       <p role="status">{pending ? 'Token usage will be shown when available…' : openCode ? 'Token usage and cost are unavailable for this OpenCode investigation.' : usage.hasCursor ? 'Token usage and cost are unavailable for this Cursor investigation.' : 'Token usage and cost are unavailable for this investigation.'}</p>
-      {requestedModels.map(({ attempt, model }) => <p key={attempt}>Attempt {attempt} · Requested model: {modelName(model)} · Confirmed model unavailable</p>)}
     </div>;
   }
   const sources = [...new Set(usage.rows.map((row) => row.source))];

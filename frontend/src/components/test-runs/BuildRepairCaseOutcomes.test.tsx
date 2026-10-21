@@ -37,7 +37,7 @@ describe("repair action queue", () => {
     expect(row(45).getAttribute("aria-expanded")).toBe("true");
     expect(within(panel).getByText("Full analysis").closest("details")?.open).toBe(true);
     expect(within(panel).getByText("Third evidence")).toBeTruthy();
-    expect(within(panel).getByText("No rerun performed")).toBeTruthy();
+    expect(within(panel).queryByText("No rerun performed")).toBeNull();
   });
   it("combines filtering and search without opening an unrelated case", () => {
     render(<BuildRepairCaseOutcomes job={job} />);
