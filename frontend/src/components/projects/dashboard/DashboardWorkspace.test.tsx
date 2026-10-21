@@ -115,6 +115,7 @@ describe('DashboardWorkspace', () => {
     const main = within(await screen.findByRole('main'));
     expect(main.queryByRole('region', { name: 'Dashboard editing' })).toBeNull();
     expect(main.getAllByRole('button', { name: 'Edit dashboard' })).toHaveLength(1);
+    expect(main.queryByRole('button', { name: 'Add widget' })).toBeNull();
     fireEvent.click(main.getByRole('button', { name: 'Edit dashboard' }));
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(screen.getByRole('region', { name: 'Dashboard editing' })).toBeTruthy();
@@ -574,14 +575,14 @@ describe('Filter-based Pie Chart lifecycle', () => {
     }])) }) as any);
   });
 
-  it('configures from view mode before inserting, cancels without a draft, and inserts as one undoable operation', async () => {
+  it('configures in edit mode before inserting, cancels without changing the draft, and inserts as one undoable operation', async () => {
     render(<DashboardHarness projectId={1} />);
-    fireEvent.click(await screen.findByRole('button', { name: 'Add widget' }));
+    await editDashboard();
+    fireEvent.click(screen.getByRole('button', { name: 'Add widget' }));
     fireEvent.click(screen.getByRole('button', { name: 'Add Pie Chart' }));
-    expect(screen.queryByRole('region', { name: 'Dashboard editing' })).toBeNull();
     expect(api.data).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
-    expect(screen.queryByRole('region', { name: 'Dashboard editing' })).toBeNull();
+    expect(screen.getByText('No changes')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Add widget' }));
     fireEvent.click(screen.getByRole('button', { name: 'Add Pie Chart' }));
     fireEvent.change(screen.getByLabelText('Widget title'), { target: { value: 'My distribution' } });

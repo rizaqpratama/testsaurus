@@ -27,7 +27,6 @@ import DashboardEditToolbar from './DashboardEditToolbar';
 import DashboardWidgetPicker from './DashboardWidgetPicker';
 import FilterPieCreateDialog, { type FilterPieConfiguration } from './metrics/FilterPieCreateDialog';
 import { FILTER_PIE_METRIC } from './metrics/filter-pie';
-import { Plus } from 'lucide-react';
 import { useDashboardDraft } from './useDashboardDraft';
 const message = (e: unknown) =>
   e instanceof Error ? e.message : 'Unable to complete dashboard action.';
@@ -315,10 +314,7 @@ function DashboardSession({ projectId }: { projectId: number }) {
             </p>
           )}
         </div>
-        <div className="flex flex-wrap items-center gap-2">
-          {!draft && canEdit && <Button variant="outline" disabled={busy} onClick={() => setPickerOpen(true)}><Plus data-icon="inline-start" />Add widget</Button>}
-          {headerControls && <DashboardHeaderControls {...headerControls} />}
-        </div>
+        {headerControls && <DashboardHeaderControls {...headerControls} />}
       </header>
       {error && !createMode && !confirm && pendingSwitch === null && (
         <p
