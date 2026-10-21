@@ -272,6 +272,8 @@ export class AutomationRepairsService {
       if (job.buildState?.stage === 'repair') return true;
       if (job.protocolVersion !== 2 || job.status !== 'triaged' || !job.buildState || !buildDiagnosisComplete(job.buildState))
         throw new ConflictException('Wait for the complete investigation summary before requesting a draft PR');
+      if (!job.buildState.batches.some((batch) => repairEligibleIds(batch).length > 0))
+        throw new ConflictException('No automation fix was recommended by the completed investigation. Review the case findings and evidence for next actions.');
       const run = await this.runs.findOne({ where: { id: runId } });
       if (!run?.repairAgentEnabled) throw new BadRequestException('Repair agent is off for this test run');
       const config = await this.settings.get(job.projectId);

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { AutomationRepairJobView as Job } from '@testsaurus/shared';
-import { buildRepairAgentPrompt, relatedRepairs, repairFinding, repairHandoffMode, repairReportPath } from './repair-handoff';
+import { automationFixRecommendedCount, buildRepairAgentPrompt, relatedRepairs, repairFinding, repairHandoffMode, repairNextAction, repairReportPath } from './repair-handoff';
 
 const job = { id: 10, projectId: 1, testRunId: 116, executionId: 165, executionIndex: 9, repositoryOwner: 'team', repositoryName: 'qa',
   sourceBranch: 'fix/dashboard', sourceCommit: 'a'.repeat(40), executionCommit: 'b'.repeat(40), publicationCommit: 'c'.repeat(40),
@@ -9,6 +9,23 @@ const job = { id: 10, projectId: 1, testRunId: 116, executionId: 165, executionI
     resultsPath: '/projects/1/test-runs/116/test-cases/44?build=9&item=1&repairJob=10', artifacts: [{ id: 4, name: 'Screenshot', mimeType: 'image/png', path: '/api/artifacts/screenshot.png' }] }] } as Job;
 
 describe('local-agent handoff', () => {
+  it('keeps recommendation counts distinct from prepared changes and avoids PR instructions for zero eligible fixes', () => {
+    const reviewed={...job,status:'triaged' as const,protocolVersion:2,pullRequestUrl:null,repairRequested:false,
+      progress:{total:2,reviewed:2,recommended:0,prepared:0,needsAction:2,unprocessed:0,complete:true}};
+    expect(repairFinding(reviewed)).toContain('No automation fix recommended');
+    expect(repairNextAction(reviewed)).not.toContain('Create draft PR');
+    const eligible={...reviewed,progress:{...reviewed.progress,recommended:1,needsAction:1}};
+    expect(repairFinding(eligible)).toContain('1 automation fix recommended');
+    expect(repairFinding(eligible)).not.toContain('changes prepared');
+    expect(repairNextAction(eligible)).toContain('Create draft PR');
+  });
+  it('only infers a zero recommendation count from older responses when all reviewed findings are loaded', () => {
+    const reviewed={...job,progress:{total:2,reviewed:2,prepared:0,needsAction:2,unprocessed:0,complete:true},
+      cases:[{...job.cases![0],finding:{baselineState:'unknown',cause:'unknown',action:'investigate',repeatability:'unknown',confidence:'medium',reasoning:'Need evidence',evidence:[],limitations:[]} as NonNullable<Job['cases']>[number]['finding']}]};
+    expect(automationFixRecommendedCount(reviewed)).toBeUndefined();
+    expect(automationFixRecommendedCount({...reviewed,progress:{...reviewed.progress,reviewed:1}})).toBe(0);
+    expect(automationFixRecommendedCount({...reviewed,progress:{...reviewed.progress,recommended:1}})).toBe(1);
+  });
   it('carries the selected job’s revisions, exact scenarios, PR and accessible evidence', () => {
     const prompt = buildRepairAgentPrompt(job, 'http://localhost:3000');
     for (const expected of ['TC-1', 'open dashboard', 'selector not found', 'pull/17', 'a'.repeat(40), 'b'.repeat(40), 'c'.repeat(40), '/api/artifacts/screenshot.png', 'repairJob=10', 'No saved case diagnosis', 'Do not change code']) expect(prompt).toContain(expected);

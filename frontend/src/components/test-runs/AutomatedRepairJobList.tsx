@@ -2,15 +2,16 @@
 
 import { CircleDot, Clock3, LoaderCircle, RefreshCw } from 'lucide-react';
 import Button from '@/components/ui/Button';
-import { repairTitle } from '@/lib/repair-handoff';
 import { cn } from '@/lib/cn';
 import { Badge } from '@/components/ui/Badge';
 import type { AutomationRepairJob } from '@/lib/api/automation-repairs';
+import { automationFixRecommendedCount, repairTitle } from '@/lib/repair-handoff';
 
 export function repairStatusLabel(job: AutomationRepairJob): string {
   if (job.status === 'queued') return job.repairRequested ? 'Draft PR requested' : 'Waiting for worker';
   if (job.status === 'running') return job.repairRequested ? 'Preparing draft PR' : job.phase.replaceAll('_', ' ');
-  if (job.status === 'triaged' && job.protocolVersion === 2) return 'Ready for QA review';
+  if (job.status === 'triaged' && job.protocolVersion === 2)
+    return !job.repairRequested && job.progress?.complete !== false && automationFixRecommendedCount(job) === 0 ? 'Investigation complete' : 'Ready for QA review';
   if (job.status === 'triaged') return job.triage?.action === 'already_fixed' ? 'Already fixed' : job.triage?.action === 'retry' ? 'Retry recommended' : job.triage?.action === 'investigate' ? 'Needs investigation' : 'More evidence needed';
   if (job.status === 'patch_ready') return job.pullRequestUrl ? 'Draft PR ready' : job.publicationStatus === 'failed' ? 'Publishing failed' : ['pending', 'publishing'].includes(job.publicationStatus ?? '') ? 'Creating draft PR' : 'Ready for review';
   if (job.status === 'needs_human') return job.repairRequested ? 'No PR prepared' : 'Needs human review';

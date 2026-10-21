@@ -98,6 +98,8 @@ export function buildWorkComplete(state: RepairBuildState): boolean {
 export interface RepairBuildProgress {
   total: number;
   reviewed: number;
+  /** Cases whose accepted findings pass the automation repair gate. */
+  recommended?: number;
   prepared: number;
   needsAction: number;
   unprocessed: number;
@@ -120,6 +122,7 @@ export function repairBuildProgress(state: RepairBuildState): RepairBuildProgres
     total,
     ...(state.caseLimit !== undefined ? {caseLimit:state.caseLimit,totalFailures:total+(state.excludedItemIds?.length ?? 0),excluded:state.excludedItemIds?.length ?? 0} : {}),
     reviewed: findings.length,
+    recommended: findings.filter((entry) => permitsAutomationRepair(entry.triage)).length,
     prepared,
     needsAction:
       findings.filter((entry) => !permitsAutomationRepair(entry.triage))

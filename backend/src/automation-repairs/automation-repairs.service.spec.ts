@@ -133,6 +133,21 @@ describe('AutomationRepairsService', () => {
       expect(claimJobs.save).toHaveBeenCalledTimes(1);
       expect(job.publicationRequestedAt).toBe(requestedAt);
     });
+    it.each([
+      { cause: 'api_or_application', action: 'investigate' },
+      { cause: 'environment', action: 'retry' },
+      { baselineState: 'already_fixed', action: 'already_fixed' },
+      { confidence: 'medium' },
+      { repeatability: 'suspected_intermittent' },
+    ] as Partial<AutomationRepairTriage>[])('rejects an empty preparation request for ineligible findings %j without changing the review', async (finding) => {
+      const state=reviewedJob();
+      state.batches[0].findings[0].triage={...repairTriage,...finding};
+      const before=structuredClone(job);
+      await expect(service.requestFixForRun(116,700)).rejects.toThrow('No automation fix was recommended');
+      expect(job).toEqual(before);
+      expect(claimJobs.save).not.toHaveBeenCalled();
+      expect(settings.get).not.toHaveBeenCalled();
+    });
     it('does not allow a request before the summary is complete or when publishing is unavailable', async () => {
       reviewedJob(); job.status = 'running';
       await expect(service.requestFixForRun(116,700)).rejects.toThrow(/complete investigation summary/);

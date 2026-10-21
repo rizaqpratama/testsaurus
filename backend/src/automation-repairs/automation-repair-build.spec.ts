@@ -28,7 +28,7 @@ describe('build checkpoint gates', () => {
   it('makes a complete summary reviewable but rejects code preparation before QA requests it', () => {
     const saved = job(); saved.buildState!.stage = 'review';
     saved.buildState = acceptBuildCheckpoint(saved,{leaseToken:'lease',stage:'triage',revision:0,batchIndex:0,findings:[1,2,3].map(itemId=>({itemId,triage}))}).state;
-    expect(repairBuildProgress(saved.buildState)).toMatchObject({ reviewed: 3, prepared: 0, complete: true });
+    expect(repairBuildProgress(saved.buildState)).toMatchObject({ reviewed: 3, recommended: 3, prepared: 0, complete: true });
     expect(()=>acceptBuildCheckpoint(saved,{leaseToken:'lease',stage:'repair',revision:1,batchIndex:0,outcomes:[1,2,3].map(itemId=>({itemId,status:'blocked',summary:'No edit'}))})).toThrow(/QA must request/);
   });
   it('preserves review usage alongside the requested preparation pass without duplicating attempts', () => {
@@ -47,7 +47,7 @@ describe('build checkpoint gates', () => {
     const saved = job(); saved.buildState = acceptBuildCheckpoint(saved,{leaseToken:'lease',stage:'triage',revision:0,batchIndex:0,findings:[1,2,3].map(itemId=>({itemId,triage:{...triage,cause:itemId===2?'environment':'automation_defect'}}))}).state;
     expect(()=>acceptBuildCheckpoint(saved,{leaseToken:'lease',stage:'triage',revision:0,batchIndex:0,findings:[]})).toThrow(/Stale/);
     expect(()=>acceptBuildCheckpoint(saved,{leaseToken:'lease',stage:'repair',revision:1,batchIndex:0,outcomes:[1,2,3].map(itemId=>({itemId,status:'blocked',summary:'No edit'}))})).toThrow(/authorized/);
-    expect(repairBuildProgress(saved.buildState)).toMatchObject({reviewed:3,needsAction:1,prepared:0,complete:false});
+    expect(repairBuildProgress(saved.buildState)).toMatchObject({reviewed:3,recommended:2,needsAction:1,prepared:0,complete:false});
   });
   it('rejects disallowed patches and prepared outcomes without an actual patch', () => {
     const saved = job();saved.buildState = acceptBuildCheckpoint(saved,{leaseToken:'lease',stage:'triage',revision:0,batchIndex:0,findings:[1,2,3].map(itemId=>({itemId,triage}))}).state;

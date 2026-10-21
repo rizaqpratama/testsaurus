@@ -1,9 +1,20 @@
 import {
   redactRepairText,
+  permitsAutomationRepair,
   validRepairSourceReference,
   validRepairRepository,
   type AutomationRepairJobView as Job,
 } from "@testsaurus/shared";
+
+/** Use the server aggregate so paginated cases cannot hide an eligible fix. */
+export function automationFixRecommendedCount(job: Job): number | undefined {
+  if (job.progress?.recommended !== undefined) return job.progress.recommended;
+  // Compatibility for older API responses, only when every reviewed finding is loaded.
+  const findings = job.cases?.filter((item) => item.finding && !item.historicalFinding);
+  if (findings && job.progress && findings.length === job.progress.reviewed)
+    return findings.filter((item) => permitsAutomationRepair(item.finding)).length;
+  return undefined;
+}
 
 export function repairTitle(job: Job): string {
   if (job.protocolVersion === 2) return `Build #${job.executionIndex ?? '?'} investigation`;
@@ -20,7 +31,13 @@ export function repairFinding(job: Job): string {
       return "The agent’s analysis could not be processed. No repair was published.";
     return "The investigation could not finish. Details are available below.";
   }
-  if (job.progress) return `${job.progress.reviewed} of ${job.progress.total} failures reviewed. ${job.progress.prepared} automation changes prepared; ${job.progress.needsAction} need other action.`;
+  if (job.progress) {
+    if (job.status === 'triaged' && job.protocolVersion === 2 && !job.repairRequested) {
+      const recommended = automationFixRecommendedCount(job);
+      if (recommended !== undefined) return `${job.progress.reviewed} of ${job.progress.total} failures reviewed. ${recommended === 0 ? 'No automation fix recommended' : `${recommended} automation ${recommended === 1 ? 'fix' : 'fixes'} recommended`}; ${job.progress.needsAction} need other action.`;
+    }
+    return `${job.progress.reviewed} of ${job.progress.total} failures reviewed. ${job.progress.prepared} automation changes prepared; ${job.progress.needsAction} need other action.`;
+  }
   if (job.triage?.summary) return job.triage.summary;
   if (job.status === "queued") return "Waiting for the background worker.";
   if (job.status === "running")
@@ -43,7 +60,9 @@ export function repairNextAction(job: Job): string {
   if (job.repairRequested && ['queued', 'running'].includes(job.status))
     return 'The agent is preparing your requested fix and draft PR. It will report a blocker if no safe automation change can be made.';
   if (job.status === 'triaged' && job.protocolVersion === 2 && !job.repairRequested)
-    return 'Review the findings, then choose Create draft PR to ask the agent to prepare the fix and open a draft PR.';
+    return job.progress?.complete !== false && (automationFixRecommendedCount(job) ?? 0) > 0
+      ? 'Review the findings, then choose Create draft PR to ask the agent to prepare the fix and open a draft PR.'
+      : 'Review the case findings and evidence for next actions. Continue locally if further investigation is needed.';
   if (job.status === "patch_ready")
     return job.publicationStatus === "failed"
       ? "Resolve the publishing error, then retry publication."

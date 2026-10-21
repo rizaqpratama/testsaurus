@@ -109,14 +109,35 @@ describe('draft PR repair outcomes', () => {
     show({ status: 'triaged', publicationStatus: 'off', triage: null });
     expect(screen.queryByRole('button', { name: 'Create draft PR' })).toBeNull();
   });
-  it('lets QA request fix preparation and a draft PR from a review-ready build with zero prepared changes', () => {
+  it('lets QA request a draft PR when completed triage recommends an automation fix', () => {
     const publish=show({status:'triaged',protocolVersion:2,publicationStatus:'off',triage:null,
-      progress:{total:2,reviewed:2,prepared:0,needsAction:2,unprocessed:0,complete:true}});
+      progress:{total:2,reviewed:2,recommended:1,prepared:0,needsAction:1,unprocessed:0,complete:true}});
     expect(screen.getByText('Ready for QA review')).toBeTruthy();
     const button=screen.getByRole('button',{name:'Create draft PR'});
     expect(button.hasAttribute('disabled')).toBe(false);
     expect(publish).not.toHaveBeenCalled();
     fireEvent.click(button);expect(publish).toHaveBeenCalledOnce();
+  });
+  it('finishes a zero-recommendation review without offering or encouraging PR preparation', () => {
+    const publish=show({status:'triaged',protocolVersion:2,publicationStatus:'off',triage:null,
+      progress:{total:11,reviewed:11,recommended:0,prepared:0,needsAction:11,unprocessed:0,complete:true}});
+    expect(screen.getByText('Investigation complete')).toBeTruthy();
+    expect(screen.getByText(/No automation fix recommended/)).toBeTruthy();
+    expect(screen.queryByRole('button',{name:/draft PR/})).toBeNull();
+    expect(screen.queryByText(/choose Create draft PR/)).toBeNull();
+    expect(screen.queryByText('Fix preparation blocked')).toBeNull();
+    expect(screen.getByRole('button',{name:'View evidence'})).toBeTruthy();
+    expect(publish).not.toHaveBeenCalled();
+  });
+  it('uses the server recommendation count even when eligible case details are not loaded', () => {
+    show({status:'triaged',protocolVersion:2,publicationStatus:'off',triage:null,cases:[],caseCount:60,
+      progress:{total:20,reviewed:20,recommended:1,prepared:0,needsAction:19,unprocessed:0,complete:true}});
+    expect(screen.getByRole('button',{name:'Create draft PR'}).hasAttribute('disabled')).toBe(false);
+  });
+  it('hides PR preparation until the investigation has finished even with a recommendation', () => {
+    show({status:'triaged',protocolVersion:2,publicationStatus:'off',triage:null,
+      progress:{total:2,reviewed:1,recommended:1,prepared:0,needsAction:0,unprocessed:1,complete:false}});
+    expect(screen.queryByRole('button',{name:'Create draft PR'})).toBeNull();
   });
   it('shows requested preparation progress and prevents a second request', () => {
     show({status:'running',protocolVersion:2,repairRequested:true,publicationStatus:'off'});

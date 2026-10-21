@@ -18,6 +18,7 @@ import type {
 } from "@/lib/api/automation-repairs";
 import {
   relatedRepairs,
+  automationFixRecommendedCount,
   repairFinding,
   repairNextAction,
   repairReportPath,
@@ -52,7 +53,8 @@ export function AutomatedRepairJobDetail({
   if (!job) return null;
   const pr = safeRepairPrUrl(job);
   const reviewReady = job.protocolVersion === 2 && job.status === 'triaged'
-    && job.progress?.complete !== false && !job.repairRequested;
+    && job.progress?.complete !== false && !job.repairRequested
+    && (automationFixRecommendedCount(job) ?? 0) > 0;
   const canRequestPr = reviewReady || job.status === 'patch_ready';
   const publishingPending = ["pending", "publishing"].includes(
     job.publicationStatus ?? "",
