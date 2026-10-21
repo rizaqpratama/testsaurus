@@ -2580,6 +2580,171 @@ describe('TestRunsService', () => {
       return run;
     };
 
+    it('ingests Allure ref-tagged failures when JUnit has no refs and scenario titles have changed', async () => {
+      const items = [0, 1].map((index) => mockItem({
+        id: 10 + index,
+        testCaseId: 5 + index,
+        tcRefId: `CASE-${index + 1}`,
+        snapshotTitle: `Original scenario ${index}`,
+        snapshotStepsList: [{ index: 0, text: 'When I submit' }],
+      }));
+      stubOutlineIngest(items);
+      const zip = new JSZip();
+      zip.file('reports/junit.xml', `<testsuite>
+        <testcase name="test_unrelated_python_name"><failure message="failed" /></testcase>
+        <testcase name="test_another_python_name"><failure message="failed" /></testcase>
+      </testsuite>`);
+      // Reverse order and use identical renamed titles: only refs identify the cases.
+      for (const index of [1, 0]) {
+        zip.file(`allure/${index}-result.json`, JSON.stringify({
+          name: 'Renamed scenario',
+          status: 'failed',
+          start: 1000,
+          stop: 2500,
+          labels: [{ name: 'tag', value: `CASE-${index + 1}` }, { name: 'tag', value: 'HighPriority' }],
+          statusDetails: { message: `Failure ${index}`, trace: `Trace ${index}` },
+          steps: [{ name: 'When I submit', status: 'failed' }],
+        }));
+      }
+
+      await service.ingestGithubJunitFile(
+        { runId: 1, idempotencyKey: 'ref-tagged-failures' },
+        { originalname: 'reports.zip', mimetype: 'application/zip', buffer: await zip.generateAsync({ type: 'nodebuffer' }) } as Express.Multer.File,
+      );
+
+      expect(items.map((item) => item.executionStatus)).toEqual(['failed', 'failed']);
+      expect(items.map((item) => item.errorLog)).toEqual(['Failure 0', 'Failure 1']);
+      expect(items.map((item) => item.duration)).toEqual([1500, 1500]);
+      expect(items.every((item) => item.stepStatuses?.[0]?.status === 'failed')).toBe(true);
+      expect(executionRepo.save).toHaveBeenCalledWith(expect.objectContaining({ status: 'failed' }));
+    });
+
+    it('preserves JUnit outcomes for refs already reported and adds only missing Allure refs', () => {
+      const results = (service as any).mergeAllureStepEvidence([
+        { tcRefId: '@CASE-1', title: 'Old title', status: 'failed', errorLog: 'JUnit failure' },
+      ], [
+        { tcRefId: 'CASE-1', title: 'New title', status: 'passed', allureSteps: [] },
+        { tcRefId: 'CASE-2', title: 'Another new title', status: 'failed', errorLog: 'Allure failure' },
+        { title: 'No reliable identity', status: 'failed' },
+      ]);
+
+      expect(results).toEqual([
+        expect.objectContaining({ tcRefId: '@CASE-1', status: 'failed', errorLog: 'JUnit failure' }),
+        expect.objectContaining({ tcRefId: 'CASE-2', status: 'failed', errorLog: 'Allure failure' }),
+      ]);
+    });
+
+    it('carries an Allure ref onto a legacy JUnit match without replacing the JUnit outcome', () => {
+      const results = (service as any).mergeAllureStepEvidence([
+        { title: 'Legacy title', status: 'failed' },
+      ], [{ tcRefId: '@CASE-1', title: 'Legacy title', status: 'passed' }]);
+
+      expect(results).toEqual([expect.objectContaining({ tcRefId: 'CASE-1', status: 'failed' })]);
+    });
+
+    it('does not add ambiguous Allure tags or parent-only outline refs as standalone results', async () => {
+      const zip = new JSZip();
+      zip.file('allure/ambiguous-result.json', JSON.stringify({
+        name: 'Renamed scenario', status: 'failed',
+        labels: [{ name: 'tag', value: 'CASE-1' }, { name: 'tag', value: 'CASE-2' }],
+      }));
+      zip.file('allure/outline-result.json', JSON.stringify({
+        name: 'Outline scenario', status: 'failed',
+        labels: [{ name: 'tag', value: 'CASE-3' }],
+        parameters: [{ name: 'fruit', value: 'apple' }],
+      }));
+
+      const parsed = await (service as any).parseReportsZip(await zip.generateAsync({ type: 'nodebuffer' }));
+      expect(parsed.junitResults).toEqual([]);
+    });
+
+    const ingestOutlineZip = async (results: Array<Record<string, unknown>>) => {
+      const zip = new JSZip();
+      zip.file('reports/junit.xml', '<testsuite><testcase name="test_renamed_outline"><failure message="failed" /></testcase></testsuite>');
+      results.forEach((result, index) => zip.file(`allure/${index}-result.json`, JSON.stringify(result)));
+      zip.file('allure/evidence.txt', 'row evidence');
+      await service.ingestGithubJunitFile(
+        { runId: 1, idempotencyKey: 'outline-ref-results' },
+        { originalname: 'reports.zip', mimetype: 'application/zip', buffer: await zip.generateAsync({ type: 'nodebuffer' }) } as Express.Multer.File,
+      );
+    };
+
+    it('ingests reordered explicit outline row refs independently of names and leaves missing rows skipped', async () => {
+      const { items, parent, child0, child1, child2 } = outlineItems();
+      stubOutlineIngest(items);
+      await ingestOutlineZip([
+        { name: 'Renamed outline', status: 'failed', labels: [{ name: 'tcRefId', value: '@POC-3#2' }] },
+        { name: 'Renamed outline', status: 'passed', labels: [{ name: 'tag', value: 'POC-3#0' }] },
+      ]);
+
+      expect([child0, child1, child2].map((item) => item.executionStatus)).toEqual(['passed', 'skipped', 'failed']);
+      expect(parent.executionStatus).toBe('completed');
+      expect(executionRepo.save).toHaveBeenCalledWith(expect.objectContaining({ status: 'failed' }));
+    });
+
+    it('does not apply an unselected outline row result to a selected sibling with the same title', async () => {
+      const { parent, child1 } = outlineItems();
+      child1.snapshotTitle = 'Same title';
+      stubOutlineIngest([parent, child1]);
+      await ingestOutlineZip([
+        { name: 'Same title', status: 'failed', labels: [{ name: 'tcRefId', value: 'POC-3#0' }] },
+      ]);
+
+      expect(child1.executionStatus).toBe('skipped');
+      expect(itemRepo.save.mock.calls.flatMap(([rows]) => Array.isArray(rows) ? rows : [rows])
+        .some((item: TestRunItem) => item.tcRefId === 'POC-3#0')).toBe(false);
+    });
+
+    it('resolves parent-tagged Allure rows by frozen example values and explicit indices, including attachments', async () => {
+      const { parent, child0, child1, child2 } = outlineItems();
+      parent.snapshotSteps = { rawContent: `Scenario Outline: Old name <fruit>
+  Given I feed <fruit>
+  Examples:
+    | fruit  | count | _idx |
+    | apple  | 1     | 2    |
+    | banana | 2     | 0    |
+  Examples: more
+    | fruit  | count | _idx |
+    | cherry | 3     | 1    |` };
+      // The unselected row must not be mistaken for either selected child.
+      stubOutlineIngest([parent, child0, child2]);
+      artifactRepo.findOne.mockResolvedValue(null);
+      artifactRepo.save.mockImplementation(async (artifact) => artifact);
+      storage.upload.mockResolvedValue(undefined);
+      await ingestOutlineZip([
+        { name: 'New name', status: 'failed', labels: [{ name: 'tag', value: 'POC-3' }],
+          parameters: [{ name: 'count', value: '1' }, { name: 'fruit', value: 'apple' }],
+          attachments: [{ name: 'Evidence', source: 'evidence.txt', type: 'text/plain' }] },
+        { name: 'New name', status: 'passed', labels: [{ name: 'tag', value: 'POC-3' }],
+          parameters: [{ name: 'fruit', value: 'banana' }, { name: 'count', value: '2' }] },
+        { name: 'New name', status: 'failed', labels: [{ name: 'tag', value: 'POC-3' }],
+          parameters: [{ name: 'fruit', value: 'cherry' }, { name: 'count', value: '3' }] },
+      ]);
+
+      expect(child0.executionStatus).toBe('passed');
+      expect(child2.executionStatus).toBe('failed');
+      expect(child1.executionStatus).toBe('not_executed');
+      expect(parent.executionStatus).toBe('completed');
+      expect(executionRepo.save).toHaveBeenCalledWith(expect.objectContaining({ status: 'failed' }));
+      expect(artifactRepo.save).toHaveBeenCalledWith(expect.objectContaining({ testRunItemId: child2.id }));
+    });
+
+    it('does not guess between duplicate example rows even when only one is selected', async () => {
+      const { parent, child1 } = outlineItems();
+      parent.snapshotSteps = { rawContent: `Scenario Outline: row <fruit>
+  Given I feed <fruit>
+  Examples:
+    | fruit |
+    | apple |
+    | apple |` };
+      stubOutlineIngest([parent, child1]);
+      await ingestOutlineZip([
+        { name: 'Renamed row', status: 'failed', labels: [{ name: 'tag', value: 'POC-3' }],
+          parameters: [{ name: 'fruit', value: 'apple' }] },
+      ]);
+      expect(child1.executionStatus).toBe('skipped');
+    });
+
     it('maps exact duplicate/background step names by occurrence and leaves ambiguous or unknown evidence unreported', () => {
       const item = mockItem({
         snapshotStepsList: [

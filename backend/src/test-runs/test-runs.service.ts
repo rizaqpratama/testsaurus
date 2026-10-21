@@ -70,6 +70,7 @@ type NormalizedIngestResult = {
   errorStack?: string;
   allureSteps?: AllureStepEvidence[];
   outlineParameters?: string[];
+  outlineParameterValues?: Record<string, string>;
 };
 
 type AllureStepEvidence = {
@@ -190,6 +191,7 @@ type AllureAttachmentTask = {
   testCaseId?: number;
   itemTitle: string;
   outlineParameters?: string[];
+  outlineParameterValues?: Record<string, string>;
   stepPath?: string[];
   stepOccurrence?: number;
   stepOccurrenceCount?: number;
@@ -1054,12 +1056,21 @@ export class TestRunsService {
         .filter((value) => !['nv_context', 'tcRefId', 'testCaseId'].includes(String(value?.name)) && typeof value?.value === 'string')
         .map((value) => (value.value as string).trim())
         .filter((value) => value.length > 0 && value.length <= 200);
+      const outlineParameterValues = Object.fromEntries(this.asArray(data.parameters as unknown)
+        .map((value) => value as Record<string, unknown>)
+        .filter((value) => typeof value?.name === 'string' && typeof value.value === 'string'
+          && !['nv_context', 'tcRefId', 'testCaseId'].includes(value.name))
+        .map((value) => [value.name as string, value.value as string]));
       const outcome = typeof data.status === 'string' ? data.status : 'unknown';
       const result: NormalizedIngestResult = {
         ...identity,
         title: itemTitle,
         outlineParameters,
+        outlineParameterValues,
         status: allureStepStatus(outcome) ?? 'other',
+        durationMs: typeof data.start === 'number' && typeof data.stop === 'number' &&
+          Number.isFinite(data.start) && Number.isFinite(data.stop) && data.stop >= data.start
+          ? Math.round(data.stop - data.start) : undefined,
         errorLog: typeof data.statusDetails === 'object' && data.statusDetails && typeof (data.statusDetails as any).message === 'string'
           ? (data.statusDetails as any).message : undefined,
         errorStack: typeof data.statusDetails === 'object' && data.statusDetails && typeof (data.statusDetails as any).trace === 'string'
@@ -1090,7 +1101,7 @@ export class TestRunsService {
           for (const att of this.asArray(step.attachments as unknown)) {
             const a = att as Record<string, unknown>;
             if (typeof a.source === 'string' && typeof a.type === 'string') {
-              tasks.push({ ...identity, itemTitle, outlineParameters, stepPath: path, stepOccurrence, source: a.source, displayName: String(a.name ?? a.source), mimeType: a.type });
+              tasks.push({ ...identity, itemTitle, outlineParameters, outlineParameterValues, stepPath: path, stepOccurrence, source: a.source, displayName: String(a.name ?? a.source), mimeType: a.type });
             }
           }
           visit(step.steps, path);
@@ -1111,7 +1122,7 @@ export class TestRunsService {
       for (const att of this.asArray(data.attachments as unknown)) {
         const a = att as Record<string, unknown>;
         if (typeof a.source === 'string' && typeof a.type === 'string')
-          tasks.push({ ...identity, itemTitle, outlineParameters, source: a.source, displayName: String(a.name ?? a.source), mimeType: a.type });
+          tasks.push({ ...identity, itemTitle, outlineParameters, outlineParameterValues, source: a.source, displayName: String(a.name ?? a.source), mimeType: a.type });
       }
 
     }
@@ -1136,6 +1147,35 @@ export class TestRunsService {
     return matches.length === 1 ? matches[0] : null;
   }
 
+  private resolveOutlineChildFromSnapshot(
+    parentRefId: string | undefined,
+    values: Record<string, string> | undefined,
+    items: TestRunItem[],
+  ): TestRunItem | null {
+    const ref = tryNormalizeTcRefId(parentRefId);
+    if (!ref || parseTcRefId(ref).outlineIdx != null || !values || !Object.keys(values).length) return null;
+    const children = items.filter((item) => item.parentOutlineId != null && item.tcRefId &&
+      parseTcRefId(item.tcRefId).refId === ref);
+    const parentIds = new Set(children.map((item) => item.parentOutlineId));
+    const matches: Array<{ parentId: number; outlineIdx: number }> = [];
+    for (const parent of items.filter((item) => parentIds.has(item.id))) {
+      const expanded = expandScenarioOutline(extractRawContent(parent.snapshotSteps));
+      for (const row of expanded?.rows ?? []) {
+        const expected = Object.entries(row.exampleValues);
+        if (expected.length && expected.every(([key, value]) => values[key] === value) &&
+          (values._idx === undefined || values._idx === String(row.outlineIdx))) {
+          matches.push({ parentId: parent.id, outlineIdx: row.outlineIdx });
+        }
+      }
+    }
+    // Check the entire frozen table before filtering to selected rows: duplicate
+    // values must not redirect an unselected row's result to its selected sibling.
+    if (matches.length !== 1) return null;
+    const selected = children.filter((item) => item.parentOutlineId === matches[0].parentId &&
+      item.outlineIdx === matches[0].outlineIdx);
+    return selected.length === 1 ? selected[0] : null;
+  }
+
   private mergeAllureStepEvidence(
     junitResults: NormalizedIngestResult[],
     allureResults: NormalizedIngestResult[],
@@ -1152,16 +1192,33 @@ export class TestRunsService {
       if (left.testCaseId && right.testCaseId) return left.testCaseId === right.testCaseId;
       return !!left.title && !!right.title && normalizeStepEvidenceName(left.title) === normalizeStepEvidenceName(right.title);
     };
-    return junitResults.map((result) => {
+    const standaloneRef = (result: NormalizedIngestResult): string | null => {
+      const ref = tryNormalizeTcRefId(result.tcRefId);
+      // A parent tag plus parameters cannot identify an outline row on its own.
+      if (ref && (result.outlineParameters?.length || Object.keys(result.outlineParameterValues ?? {}).length) &&
+        parseTcRefId(ref).outlineIdx == null) return null;
+      return ref;
+    };
+    const merged = junitResults.map((result) => {
       const matches = allureResults.filter((allure) => identityMatches(result, allure));
       if (matches.length !== 1) return result;
+      const ref = tryNormalizeTcRefId(result.tcRefId) ?? standaloneRef(matches[0]);
       return {
         ...result,
+        ...(ref && !tryNormalizeTcRefId(result.tcRefId) ? { tcRefId: ref } : {}),
         errorLog: result.errorLog ?? matches[0].errorLog,
         errorStack: result.errorStack ?? matches[0].errorStack,
         allureSteps: matches[0].allureSteps ?? [],
       };
     });
+    const reportedRefs = new Set(merged.map((result) => tryNormalizeTcRefId(result.tcRefId)).filter(Boolean));
+    // Pytest JUnit may omit refs and use function names unrelated to saved titles.
+    // Allure's explicit refs/reference tags can report these outcomes directly.
+    const missingRefResults = allureResults.filter((result) => {
+      const ref = standaloneRef(result);
+      return ref != null && !reportedRefs.has(ref) && !outlineTargets.has(result);
+    });
+    return [...merged, ...missingRefResults];
   }
 
   private getSnapshotStepCandidates(
@@ -1327,8 +1384,14 @@ export class TestRunsService {
         const childRef = tryNormalizeTcRefId(candidate.tcRefId);
         return !!childRef && childRef.replace(/#\d+$/, '') === normalizedTaskRef && /#\d+$/.test(childRef);
       });
+      const hasFrozenOutline = hasOutlineChildren && run.items.some((parent) => parent.tcRefId == null &&
+        /^\s*Scenario Outline\s*:/im.test(extractRawContent(parent.snapshotSteps)) &&
+        executableItems.some((child) => child.parentOutlineId === parent.id &&
+          child.tcRefId && parseTcRefId(child.tcRefId).refId === normalizedTaskRef));
       const outlineItem = hasOutlineChildren
-        ? this.resolveOutlineChildByParameters(task.tcRefId, task.outlineParameters, executableItems)
+        ? (hasFrozenOutline
+            ? this.resolveOutlineChildFromSnapshot(task.tcRefId, task.outlineParameterValues, run.items)
+            : this.resolveOutlineChildByParameters(task.tcRefId, task.outlineParameters, executableItems))
         : null;
       const match = hasOutlineChildren
         ? { item: outlineItem, reason: outlineItem ? 'outline parameters' : 'outline parameters did not uniquely identify a child' }
@@ -1431,13 +1494,19 @@ export class TestRunsService {
     parsed: ParsedReportsZip,
     idempotencyKeyHeader?: string,
   ): Promise<TestRun> {
-    if (!parsed.junitResults.length) {
+    const allureOutlineResults = parsed.allureResults.filter((result) => {
+      const ref = tryNormalizeTcRefId(result.tcRefId);
+      return ref != null && parseTcRefId(ref).outlineIdx == null &&
+        Object.keys(result.outlineParameterValues ?? {}).length > 0;
+    });
+    if (!parsed.junitResults.length && !allureOutlineResults.length) {
       throw new BadRequestException('No test results found in the artifact zip');
     }
 
     const finalized = await this.finalizeGithubResults({
       ...dto,
       results: parsed.junitResults,
+      allureOutlineResults,
     }, idempotencyKeyHeader);
     if (finalized.prepared.existingRun) {
       return finalized.run;
@@ -1492,6 +1561,7 @@ export class TestRunsService {
       runId: number;
       executionId?: number;
       results: NormalizedIngestResult[];
+      allureOutlineResults?: NormalizedIngestResult[];
       unmatchedTitles?: string[];
       idempotencyKey?: string;
       githubRunId?: string;
@@ -1544,10 +1614,17 @@ export class TestRunsService {
     }
 
     const executableItems = run.items.filter((item) => item.tcRefId != null);
-    const duplicateTcRefIds = collectDuplicateTcRefIds(params.results);
+    const reportedRefs = new Set(params.results.map((result) => tryNormalizeTcRefId(result.tcRefId)).filter(Boolean));
+    const resolvedOutlines = (params.allureOutlineResults ?? []).flatMap((result) => {
+      const child = this.resolveOutlineChildFromSnapshot(result.tcRefId, result.outlineParameterValues, run.items);
+      return child?.tcRefId && !reportedRefs.has(child.tcRefId)
+        ? [{ ...result, tcRefId: child.tcRefId }] : [];
+    });
+    const results = [...params.results, ...resolvedOutlines];
+    const duplicateTcRefIds = collectDuplicateTcRefIds(results);
     const matched = new Set<number>();
     const unmatchedFromResults: string[] = [];
-    for (const result of params.results) {
+    for (const result of results) {
       const match = matchIngestResult(result, executableItems, duplicateTcRefIds);
       const item = match.item as TestRunItem | null;
       if (!item) {
@@ -3207,7 +3284,7 @@ export class TestRunsService {
   }
 
   private async finalizeGithubResults(
-    dto: IngestTestRunResultsDto,
+    dto: IngestTestRunResultsDto & { allureOutlineResults?: NormalizedIngestResult[] },
     idempotencyKeyHeader?: string,
   ): Promise<FinalizedAutomatedIngest> {
     if (!dto.results?.length) {
@@ -3218,6 +3295,7 @@ export class TestRunsService {
       executionId: dto.executionId,
       idempotencyKey: dto.idempotencyKey,
       results: dto.results,
+      allureOutlineResults: dto.allureOutlineResults,
       unmatchedTitles: dto.unmatchedTitles,
       githubRunId: dto.githubRunId,
     }, idempotencyKeyHeader);

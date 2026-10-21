@@ -54,6 +54,7 @@ describe('expandScenarioOutline', () => {
 
     expect(expanded?.rows.map((row) => row.outlineIdx)).toEqual([1, 0]);
     expect(expanded?.rows.map((row) => row.sourcePosition)).toEqual([0, 1]);
+    expect(expanded?.rows.map((row) => row.exampleValues)).toEqual([{ value: 'one' }, { value: 'two' }]);
   });
 
   it.each([

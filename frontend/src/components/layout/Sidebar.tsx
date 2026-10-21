@@ -1,7 +1,5 @@
 'use client';
 
-import { DashboardSidebarSlot } from '@/components/projects/dashboard/DashboardSidebarProvider';
-
 import { useState, useEffect, useId, useRef } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
@@ -226,10 +224,7 @@ function ProjectNav({ project, isSuperAdmin }: {
         icon={<IconDashboardMetrics className="w-4 h-4" />}
         label="Dashboard"
         isActive={isDashboard}
-        defaultExpanded={false}
-      >
-        {isDashboard && <DashboardSidebarSlot projectId={project.id} />}
-      </NavItem>
+      />
 
       <NavSectionLabel label="Test Design" />
       <NavItem
@@ -546,7 +541,6 @@ export default function Sidebar() {
             <Link href={`/projects/${activeProject.id}/dashboard`} title="Dashboard" aria-label="Dashboard">
               <IconDashboardMetrics className="size-5 text-[var(--muted-foreground)] hover:text-[var(--accent)]" />
             </Link>
-            {pathname === `/projects/${activeProject.id}/dashboard` && <DashboardSidebarSlot projectId={activeProject.id} compact />}
             <Link href={`/projects/${activeProject.id}/test-cases`} title="Test Cases">
               <IconTestCases className="w-5 h-5 text-[var(--muted-foreground)] hover:text-[var(--accent)]" />
             </Link>

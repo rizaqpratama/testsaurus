@@ -17,6 +17,12 @@ On first load (or when clicking the **Testsaurus** logo), you land on the Projec
 
 Click any project card to enter that project's workspace. You can also click **New Project** to create a new project.
 
+### Customizable Dashboards
+
+Open **Dashboards** in project navigation to view a personal dashboard or the shared project default. If you can edit the selected dashboard, choose **Edit dashboard** in the page header to open the dashboard editor and start a draft. Choose **Add widget** in the editing toolbar to open the widget picker. Use the dashboard selector in the header to switch dashboards. The **Dashboard actions** (•••) menu beside it contains **New dashboard**, **Copy dashboard**, and, for dashboards you own, **Delete dashboard**. These actions are available outside edit mode; switching with unsaved changes prompts you to save or discard the draft.
+
+Closing the picker adds nothing. Use **Save** to persist your draft or **Cancel** to discard it; **Undo** and **Redo** work on draft changes. Each dashboard supports up to 30 widgets, including hidden widgets. Read-only dashboards and unsupported dashboard versions do not offer the header edit action.
+
 ### The Project Dashboard
 Each project has its own **Dashboard** that provides a bird's-eye view of project health:
 
