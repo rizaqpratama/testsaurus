@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { RefreshCw } from "lucide-react";
+import { ArrowLeft, RefreshCw, Settings2 } from "lucide-react";
 import type { TestRun, TestRunExecution } from "@/types";
 import Button from "@/components/ui/Button";
 import { Badge } from "@/components/ui/Badge";
@@ -34,6 +34,7 @@ export default function AutomatedRepairLab({ run }: { run: TestRun }) {
     null,
   );
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
   const [queueing, setQueueing] = useState(false);
   const [publishing, setPublishing] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
@@ -102,6 +103,7 @@ export default function AutomatedRepairLab({ run }: { run: TestRun }) {
       if (!loadingExecution) setLoading(false);
       return;
     }
+    setRefreshing(true);
     try {
       const list = await automationRepairsApi.list(run.id, execution.id);
       const id = requested ?? list.data[0]?.id;
@@ -153,7 +155,10 @@ export default function AutomatedRepairLab({ run }: { run: TestRun }) {
             : "Could not load build investigation",
         );
     } finally {
-      if (version === request.current) setLoading(false);
+      if (version === request.current) {
+        setLoading(false);
+        setRefreshing(false);
+      }
     }
   }, [run.id, execution?.id, loadingExecution, requested]);
 
@@ -290,22 +295,30 @@ export default function AutomatedRepairLab({ run }: { run: TestRun }) {
       <header className="flex flex-col gap-3">
         <Link
           href={`/projects/${run.projectId}/test-runs/${run.id}${build ? `?build=${encodeURIComponent(build)}` : ""}`}
-          className="w-fit text-sm text-[var(--muted-foreground)] underline underline-offset-2"
+          className="flex w-fit items-center gap-1 text-sm text-[var(--body)] hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--ring)]"
         >
+          <ArrowLeft aria-hidden="true" className="size-4" />
           Back to results
         </Link>
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
-            <h1 className="text-lg font-semibold">Build repair report</h1>
+            <h1 className="text-[var(--display-sm)] font-normal tracking-tight">Build repair report</h1>
             <p className="mt-1 text-sm text-[var(--muted-foreground)]">
               {run.name} · Build #{execution?.executionIndex ?? "…"}
             </p>
           </div>
+          <div className="flex flex-wrap items-center gap-2">
+          {job && <Button variant="outline" disabled={refreshing} onClick={() => void refresh()}>
+            <RefreshCw data-icon="inline-start" aria-hidden="true" className={refreshing ? "animate-spin motion-reduce:animate-none" : undefined} />
+            {refreshing ? "Refreshing…" : "Refresh report"}
+          </Button>}
           <Button variant="outline" asChild>
             <Link href={`/projects/${run.projectId}/settings/repair-agent`}>
+              <Settings2 data-icon="inline-start" aria-hidden="true" />
               Repair settings
             </Link>
           </Button>
+          </div>
         </div>
         <div className="flex flex-wrap gap-2">
           <Badge variant="outline">
@@ -342,19 +355,13 @@ export default function AutomatedRepairLab({ run }: { run: TestRun }) {
         </p>
       ) : job ? (
         <>
-          <div>
-            <Button variant="outline" onClick={() => void refresh()}>
-              <RefreshCw data-icon="inline-start" aria-hidden="true" />
-              Refresh report
-            </Button>
-          </div>
           <AutomatedRepairJobDetail
             key={job.id}
             run={run}
             job={job}
             settings={settings}
             publishing={publishing}
-          canManage={canWrite}
+            canManage={canWrite}
             onPublish={() => void publish()}
           />
           {job.hasMoreCases && (

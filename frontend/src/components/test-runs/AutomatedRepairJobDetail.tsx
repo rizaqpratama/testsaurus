@@ -6,7 +6,7 @@ import {
   permitsAutomationRepair,
   validRepairSourceReference,
 } from "@/types";
-import { ExternalLink } from "lucide-react";
+import { ArrowDown, ExternalLink, ShieldAlert } from "lucide-react";
 import Link from "next/link";
 import type { TestRun } from "@/types";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
@@ -50,6 +50,8 @@ export function AutomatedRepairJobDetail({
   onPublish: () => void;
 }) {
   const evidence = useRef<HTMLDetailsElement>(null);
+  const cases = useRef<HTMLDivElement>(null);
+  const validation = useRef<HTMLDivElement>(null);
   if (!job) return null;
   const pr = safeRepairPrUrl(job);
   const reviewReady = job.protocolVersion === 2 && job.status === 'triaged'
@@ -62,6 +64,11 @@ export function AutomatedRepairJobDetail({
   const related = relatedRepairs(job, jobs);
   const relatedPr = related.find((entry) => safeRepairPrUrl(entry.job));
   const showEvidence = () => {
+    if (job.protocolVersion === 2 && job.cases?.length) {
+      cases.current?.focus();
+      cases.current?.scrollIntoView({ block: "start", behavior: "instant" });
+      return;
+    }
     if (evidence.current) {
       evidence.current.open = true;
       evidence.current.querySelector("summary")?.focus();
@@ -93,7 +100,7 @@ export function AutomatedRepairJobDetail({
             >
               {repairStatusLabel(job)}
             </Badge>
-            <Badge variant="outline">Not validated</Badge>
+            <Badge variant="outline"><ShieldAlert aria-hidden="true" />Not validated</Badge>
           </div>
         </div>
         <section
@@ -101,7 +108,7 @@ export function AutomatedRepairJobDetail({
           aria-live="polite"
           className="flex flex-col gap-2"
         >
-          <p className="text-sm leading-relaxed">{repairFinding(job)}</p>
+          {!(job.progress && job.status === "patch_ready") && <p className="text-sm leading-relaxed">{repairFinding(job)}</p>}
           {job.result?.changeSummary && (
             <p className="text-sm leading-relaxed">
               <span className="font-medium">Prepared change: </span>
@@ -109,6 +116,21 @@ export function AutomatedRepairJobDetail({
             </p>
           )}
         </section>
+        {job.progress && (
+          <dl aria-label="Investigation progress" className="grid grid-cols-2 gap-3 rounded-[var(--rounded-md)] bg-[var(--canvas-soft)] p-4 sm:grid-cols-4">
+            {[
+              ["Reviewed", `${job.progress.reviewed} / ${job.progress.total}`],
+              ["Changes prepared", job.progress.prepared],
+              ["Need other action", job.progress.needsAction],
+              ["Not reviewed", (job.progress.unprocessed ?? 0) + (job.progress.excluded ?? 0)],
+            ].map(([label, value]) => (
+              <div key={label} className="flex flex-col gap-1">
+                <dt className="text-xs text-[var(--body)]">{label}</dt>
+                <dd className="text-2xl tabular-nums tracking-tight">{value}</dd>
+              </div>
+            ))}
+          </dl>
+        )}
         {job.protocolVersion !== 2 && job.cases?.length ? (
           <div
             className="flex flex-wrap gap-x-4 gap-y-2 text-sm"
@@ -135,11 +157,11 @@ export function AutomatedRepairJobDetail({
             )}
           </div>
         ) : null}
-        <p className="text-sm text-[var(--muted-foreground)]">
+        {!pr && <p className="text-sm text-[var(--muted-foreground)]">
           {!pr && relatedPr
             ? "Check the related PR’s case coverage before continuing with this repair."
             : repairNextAction(job)}
-        </p>
+        </p>}
         {!pr && relatedPr && (
           <p className="text-sm">
             <Link
@@ -188,7 +210,25 @@ export function AutomatedRepairJobDetail({
           <Button type="button" variant="outline" onClick={showEvidence}>
             View evidence
           </Button>
+          {pr && (
+            <Button type="button" variant="outline" onClick={() => {
+              const details = validation.current?.querySelector("details");
+              if (details) {
+                details.open = true;
+                details.querySelector("summary")?.focus();
+                details.scrollIntoView({ block: "nearest", behavior: "instant" });
+              }
+            }}>
+              Validate locally<ArrowDown data-icon="inline-end" aria-hidden="true" />
+            </Button>
+          )}
         </div>
+        {pr && (
+          <Alert role="status">
+            <AlertTitle><span className="flex items-center gap-2"><ShieldAlert aria-hidden="true" className="size-4 shrink-0" />Prepared changes still need validation</span></AlertTitle>
+            <AlertDescription>Review the draft PR, then rerun the affected scenarios on its branch. Agent confidence does not confirm that a test passes.</AlertDescription>
+          </Alert>
+        )}
         {job.status === "patch_ready" && !pr && publishingPending && (
           <p role="status" className="text-sm text-[var(--muted-foreground)]">
             {run.repairAgentEnabled
@@ -230,12 +270,14 @@ export function AutomatedRepairJobDetail({
             Worker offline. Start the worker service to process this queue.
           </p>
         )}
-        {job.progress && <p className="text-sm text-[var(--muted-foreground)]">{job.progress.reviewed} of {job.progress.total} reviewed · {job.progress.prepared} prepared · {job.progress.needsAction} need action{!job.progress.complete && ["failed","cancelled"].includes(job.status) ? " · Incomplete investigation" : ""}</p>}
+        {job.progress && !job.progress.complete && ["failed", "cancelled"].includes(job.status) && <p className="text-sm text-[var(--body)]">Incomplete investigation. Some cases were not reviewed before the investigation stopped.</p>}
         {Boolean(job.progress?.excluded) && <p role="status" className="text-sm text-[var(--muted-foreground)]">
           {job.progress!.reviewed} of {job.progress!.totalFailures} failures investigated. {job.progress!.excluded} not investigated—{job.progress!.caseLimit}-case limit reached. Additional cases will not be processed automatically.
         </p>}
-        <BuildRepairCaseOutcomes job={job} />
-        <RepairDisclosure title="Evidence and analysis" detailsRef={evidence}>
+        <div ref={cases} tabIndex={-1} className="scroll-mt-6 outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]">
+          <BuildRepairCaseOutcomes job={job} />
+        </div>
+        <RepairDisclosure title={job.protocolVersion === 2 && job.cases?.length ? "Build summary" : "Evidence and analysis"} detailsRef={evidence}>
           <div className="flex flex-col gap-5">
             {job.triage ? (
               <AutomatedRepairTriage triage={job.triage} />
@@ -315,7 +357,7 @@ export function AutomatedRepairJobDetail({
           </div>
         </RepairDisclosure>
         {job.historicalJobs?.length ? <RepairDisclosure title="Historical investigations"><div className="flex flex-col gap-3">{job.historicalJobs.map((entry) => <div key={entry.id}><p className="text-sm font-medium">Investigation #{entry.id} · {entry.status}</p><p className="text-sm text-[var(--muted-foreground)]">{entry.diagnosis ?? 'No recorded diagnosis.'}</p></div>)}</div></RepairDisclosure> : null}
-        <RepairAgentPrompt key={job.id} job={job} />
+        <div ref={validation} className="scroll-mt-6"><RepairAgentPrompt key={job.id} job={job} /></div>
         <RepairDisclosure title="Technical details">
           <div className="flex flex-col gap-4">
             <dl className="grid gap-3 text-sm sm:grid-cols-2">
@@ -433,7 +475,7 @@ export function AutomatedRepairJobDetail({
                       : "Not finished"}
                   </p>
                   <RepairDisclosure title="Worker details">
-                    <dl className="flex flex-col gap-2 text-xs text-[var(--muted-foreground)]">
+                    <dl className="grid gap-3 text-xs text-[var(--body)] sm:grid-cols-2 [&_dd]:break-words">
                       <div>
                         <dt>Worker</dt>
                         <dd>{attempt.workerId ?? "Not recorded"}</dd>
@@ -457,7 +499,7 @@ export function AutomatedRepairJobDetail({
                         ),
                       )}
                     </dl>
-                    {attempt.runtimeMetadata?.executions?.length ? <ul aria-label="Provider executions" className="mt-3 space-y-2 text-xs">
+                    {attempt.runtimeMetadata?.executions?.length ? <ul aria-label="Provider executions" className="mt-3 flex flex-col gap-2 text-xs">
                       {attempt.runtimeMetadata.executions.map(execution=><li key={execution.id}>
                         OpenCode · {execution.provider === 'google' ? 'Google Gemini' : execution.provider === 'deepseek' ? 'DeepSeek' : execution.provider === 'opencode' ? 'OpenCode Free' : 'Cursor'} · Requested model: {execution.requestedModel}
                         {' · '}{execution.phase} group {execution.batch+1} · {execution.status}
