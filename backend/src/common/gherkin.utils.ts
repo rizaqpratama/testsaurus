@@ -85,6 +85,7 @@ export interface ExamplesTable {
 export interface ExpandedOutlineRow {
   outlineIdx: number;
   sourcePosition: number;
+  exampleValues: Record<string, string>;
   title: string;
   rawContent: string;
   steps: SnapshotStep[];
@@ -235,6 +236,7 @@ export function expandScenarioOutline(
       rows.push({
         outlineIdx,
         sourcePosition,
+        exampleValues: Object.fromEntries(values),
         title: heading?.[1]?.trim() ?? substitutePlaceholders(scenario.name, values, options.legacyPlaceholderAliases === true),
         rawContent,
         steps: parseStepsWithTables(rawContent),
