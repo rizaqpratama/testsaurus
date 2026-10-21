@@ -115,6 +115,7 @@ describe('DashboardWorkspace', () => {
     const main = within(await screen.findByRole('main'));
     expect(main.queryByRole('region', { name: 'Dashboard editing' })).toBeNull();
     expect(main.getAllByRole('button', { name: 'Edit dashboard' })).toHaveLength(1);
+    expect(main.queryByRole('button', { name: 'Add widget' })).toBeNull();
     fireEvent.click(main.getByRole('button', { name: 'Edit dashboard' }));
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(screen.getByRole('region', { name: 'Dashboard editing' })).toBeTruthy();
@@ -553,5 +554,100 @@ describe('Released Error Rate widget lifecycle', () => {
     fireEvent.click(screen.getByText('Remove widget'));
     fireEvent.click(screen.getByText('Save'));
     await waitFor(() => expect(saved.widgets).toHaveLength(0));
+  });
+});
+
+
+describe('Filter-based Pie Chart lifecycle', () => {
+  const entry = {
+    metricKey: 'test_case_filter_pie', metricVersion: 1, label: 'Pie Chart', requiredScopes: ['READ_TEST_CASES'], views: ['pie'],
+    defaultWidget: {
+      metricKey: 'test_case_filter_pie', metricVersion: 1,
+      metricConfig: { segments: [{ id: 'all', label: 'All test cases', filter: {} }] },
+      viewKey: 'pie', viewVersion: 1, viewConfig: {}, title: 'Pie Chart', hidden: false,
+      layouts: { desktop: { x: 0, y: 0, w: 6, h: 4 }, tablet: { x: 0, y: 0, w: 6, h: 4 }, mobile: { x: 0, y: 0, w: 1, h: 4 } },
+    },
+  };
+  beforeEach(() => {
+    api.catalog.mockResolvedValue({ data: [entry] } as any);
+    api.data.mockImplementation(async (_project, widgets) => ({ data: Object.fromEntries(widgets.map(w => [w.id, {
+      status: 'ready', fetchedAt: new Date().toISOString(), data: { kind: 'category_series', categories: (w.metricConfig.segments as any[]).map(s => ({ key: s.id, label: s.label, value: 10 })) },
+    }])) }) as any);
+  });
+
+  it('configures in edit mode before inserting, cancels without changing the draft, and inserts as one undoable operation', async () => {
+    render(<DashboardHarness projectId={1} />);
+    await editDashboard();
+    fireEvent.click(screen.getByRole('button', { name: 'Add widget' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Add Pie Chart' }));
+    expect(api.data).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(screen.getByText('No changes')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Add widget' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Add Pie Chart' }));
+    fireEvent.change(screen.getByLabelText('Widget title'), { target: { value: 'My distribution' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Add widget' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Configure My distribution' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
+    expect(screen.queryByRole('button', { name: 'Configure My distribution' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Redo' }));
+    expect(screen.getByRole('button', { name: 'Configure My distribution' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(screen.queryByRole('button', { name: 'Configure My distribution' })).toBeNull();
+    expect(api.save).not.toHaveBeenCalled();
+  });
+
+  it('stages valid settings, cancels invalid edits, saves/reloads stable IDs and preserves layout, visibility and removal', async () => {
+    let saved: any = definition(2);
+    api.list.mockImplementation(async () => ({ data: { dashboards: [saved], selectedDashboardId: 2 } }) as any);
+    api.save.mockImplementation(async (_p, _id, body) => {
+      saved = { ...saved, ...structuredClone(body), revision: saved.revision + 1 };
+      return { data: saved } as any;
+    });
+    const page = render(<DashboardHarness projectId={1} />);
+    await editDashboard();
+    fireEvent.click(screen.getByRole('button', { name: 'Add widget' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Add Pie Chart' }));
+    fireEvent.change(screen.getByLabelText('Segment 1 name'), { target: { value: 'Smoke cases' } });
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Add widget' }));
+    await waitFor(() => expect(api.data).toHaveBeenCalled());
+    const inserted = (api.data.mock.calls.at(-1)![1][0].metricConfig.segments as any[])[0];
+    fireEvent.click(screen.getByRole('button', { name: 'Configure Pie Chart' }));
+    fireEvent.change(screen.getByLabelText('Segment 1 name'), { target: { value: '' } });
+    expect((screen.getByRole('button', { name: 'Apply changes' }) as HTMLButtonElement).disabled).toBe(true);
+    expect(document.querySelector('[data-widget-id]')?.textContent).toContain('Smoke cases');
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Cancel' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Configure Pie Chart' }));
+    expect((screen.getByLabelText('Segment 1 name') as HTMLInputElement).value).toBe('Smoke cases');
+    fireEvent.change(screen.getByLabelText('Segment 1 name'), { target: { value: 'Critical cases' } });
+    fireEvent.change(screen.getByLabelText('Column'), { target: { value: '3' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Apply changes' }));
+    await waitFor(() => expect(screen.getByRole('region', { name: 'Pie Chart' }).textContent).toContain('Critical cases'));
+    fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
+    await waitFor(() => expect(screen.getByRole('region', { name: 'Pie Chart' }).textContent).toContain('Smoke cases'));
+    fireEvent.click(screen.getByRole('button', { name: 'Redo' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Save' })).toBeNull());
+    expect(saved.widgets[0].metricConfig.segments[0]).toEqual({ ...inserted, label: 'Critical cases' });
+    expect(saved.widgets[0].layouts.desktop.x).toBe(2);
+    const id = saved.widgets[0].id;
+    page.unmount();
+    render(<DashboardHarness projectId={1} />);
+    await screen.findByText('Critical cases');
+    await editDashboard();
+    fireEvent.click(screen.getByRole('button', { name: 'Configure Pie Chart' }));
+    expect((screen.getByLabelText('Segment 1 name') as HTMLInputElement).value).toBe('Critical cases');
+    fireEvent.click(screen.getByRole('button', { name: 'Hide' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Apply changes' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(saved.widgets[0].hidden).toBe(true));
+    expect(saved.widgets[0].id).toBe(id);
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Save' })).toBeNull());
+    await editDashboard();
+    fireEvent.click(screen.getByRole('button', { name: 'Configure Pie Chart' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Remove widget' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(saved.widgets).toEqual([]));
   });
 });

@@ -13,6 +13,8 @@ import {
 } from './dashboard-access.policy';
 export interface MetricDefinition {
   catalog: WidgetCatalogEntry;
+  /** Opt out of automatic starters without hiding the metric from the catalog. */
+  includeInStarter?: boolean;
   validate(config: Record<string, unknown>, projectId: number): Promise<void>;
   evaluate(
     config: Record<string, unknown>,
@@ -30,7 +32,9 @@ export class WidgetRegistry {
     this.definitions.set(def.catalog.metricKey, def);
   }
   starterWidgets(): DashboardWidget[] {
-    return [...this.definitions.values()].map(def => ({...JSON.parse(JSON.stringify(def.catalog.defaultWidget)), id:randomUUID()}));
+    return [...this.definitions.values()]
+      .filter((def) => def.includeInStarter !== false)
+      .map(def => ({...JSON.parse(JSON.stringify(def.catalog.defaultWidget)), id:randomUUID()}));
   }
   catalog(a: DashboardAccess) {
     return [...this.definitions.values()]

@@ -768,9 +768,20 @@ export class TestCasesService {
       const testCases = await em.find(TestCase, {
         where: { projectId },
         select: ['id', 'refId'],
+        order: { id: 'ASC' },
       });
 
-      const targetRefIds = new Set<string>();
+      // Reserve existing owners before planning any rewrites. Otherwise an
+      // old-prefix claimant encountered first can steal an already-synced ref.
+      // Sort locally too so duplicate claimants have a stable winner.
+      testCases.sort((a, b) => a.id - b.id);
+      const targetFor = (tc: { id: number; refId: string | null }) => {
+        const suffix = tc.refId?.match(/-(\d+)$/);
+        return `${prefix}-${suffix ? Number(suffix[1]) : tc.id}`;
+      };
+      const targetRefIds = new Set(testCases
+        .filter((tc) => tc.refId === targetFor(tc))
+        .map((tc) => tc.refId!));
       const planned: { id: number; from: string | null; to: string; num: number }[] = [];
       const conflicts: { id: number; refId: string | null; target: string; reason: string }[] = [];
       let alreadySynced = 0;

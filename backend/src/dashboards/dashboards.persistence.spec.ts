@@ -1,4 +1,5 @@
 import { ErrorRateMetric } from './metrics/error-rate.metric';
+import { TestCaseFilterPieMetric } from './metrics/test-case-filter-pie.metric';
 import { randomUUID } from 'crypto';
 import { DataSource, EntitySchema } from 'typeorm';
 import { Project } from '../projects/project.entity';
@@ -284,6 +285,7 @@ describe.skipIf(!process.env.DASHBOARD_TEST_POSTGRES)(
       const registry = new WidgetRegistry(policy);
       const reader = { history: vi.fn() };
       new ErrorRateMetric(registry, reader as any).onModuleInit();
+      new TestCaseFilterPieMetric(registry, db).onModuleInit();
       const metricsService = new DashboardsService(db, policy, registry);
       const existing = (await metricsService.list(1, owner)).dashboards[0];
       expect(existing.widgets).toEqual([]);
@@ -311,8 +313,10 @@ describe.skipIf(!process.env.DASHBOARD_TEST_POSTGRES)(
         true,
       );
       expect(restored.widgets[0].metricKey).toBe('automation_error_rate');
+      expect(restored.widgets).toHaveLength(1);
       const fresh = (await metricsService.list(2, other)).dashboards[0];
       expect(fresh.widgets[0].metricKey).toBe('automation_error_rate');
+      expect(fresh.widgets).toHaveLength(1);
       const copy = await metricsService.create(
         2,
         other,
@@ -322,6 +326,30 @@ describe.skipIf(!process.env.DASHBOARD_TEST_POSTGRES)(
       expect(copy.widgets).toEqual([]);
       expect(copy.omittedWidgetCount).toBe(1);
       expect(reader.history).not.toHaveBeenCalled();
+    });
+    it('saves and copies Pie Chart configuration; personal resets follow the default and shared resets exclude pie', async () => {
+      const registry = new WidgetRegistry(policy);
+      new TestCaseFilterPieMetric(registry, db).onModuleInit();
+      const pieService = new DashboardsService(db, policy, registry);
+      const allowed = { ...admin, userId: 2, scopes: new Set([Scope.MANAGE_PROJECT_DASHBOARDS, Scope.READ_TEST_CASES]) };
+      const def = (await pieService.list(1, allowed)).dashboards[0];
+      const widget = { ...registry.catalog(allowed)[0].defaultWidget, id: randomUUID() };
+      const saved = await pieService.save(1, def.id, allowed, {
+        expectedRevision: def.revision, name: def.name, widgets: [widget],
+      });
+      const copy = await pieService.create(1, allowed, 'Pie copy', def.id);
+      expect(copy.widgets[0].id).not.toBe(widget.id);
+      expect(copy.widgets[0].metricConfig).toEqual(widget.metricConfig);
+      const resetCopy = await pieService.save(1, copy.id, allowed, {
+        expectedRevision: copy.revision, name: '', widgets: [],
+      }, true);
+      expect(resetCopy.widgets[0].metricKey).toBe('test_case_filter_pie');
+      expect(resetCopy.widgets[0].id).not.toBe(copy.widgets[0].id);
+      const restored = await pieService.save(1, def.id, allowed, {
+        expectedRevision: saved.revision, name: '', widgets: [],
+      }, true);
+      expect(restored.widgets).toEqual([]);
+      expect((await pieService.get(1, copy.id, allowed)).widgets).toHaveLength(1);
     });
     it('cascades deletion and supports reversible migration', async () => {
       const d = await service.create(2, other, 'Cascade');

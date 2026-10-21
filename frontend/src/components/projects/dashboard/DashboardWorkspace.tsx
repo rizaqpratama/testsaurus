@@ -25,6 +25,8 @@ import Modal from '@/components/ui/Modal';
 import WidgetGrid from './WidgetGrid';
 import DashboardEditToolbar from './DashboardEditToolbar';
 import DashboardWidgetPicker from './DashboardWidgetPicker';
+import FilterPieCreateDialog, { type FilterPieConfiguration } from './metrics/FilterPieCreateDialog';
+import { FILTER_PIE_METRIC } from './metrics/filter-pie';
 import { useDashboardDraft } from './useDashboardDraft';
 const message = (e: unknown) =>
   e instanceof Error ? e.message : 'Unable to complete dashboard action.';
@@ -37,6 +39,7 @@ function DashboardSession({ projectId }: { projectId: number }) {
   const [catalogError, setCatalogError] = useState('');
   const { draft, setDraft, undo, redo, canUndo, canRedo, finishNameEdit } = useDashboardDraft();
   const [pickerOpen, setPickerOpen] = useState(false);
+  const [pendingPie, setPendingPie] = useState<WidgetCatalogEntry | null>(null);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [busy, setBusy] = useState(false);
@@ -63,7 +66,7 @@ function DashboardSession({ projectId }: { projectId: number }) {
     const shortcut = (event: KeyboardEvent) => {
       if (busy || (!event.metaKey && !event.ctrlKey) || event.key.toLowerCase() !== 'z') return;
       const target = event.target;
-      if (target instanceof HTMLElement && target.closest('input, textarea, select, [contenteditable="true"], [role="textbox"]')) return;
+      if (target instanceof HTMLElement && target.closest('input, textarea, select, [contenteditable="true"], [role="textbox"], [role="dialog"]')) return;
       event.preventDefault();
       if (event.shiftKey) redo(); else undo();
     };
@@ -234,20 +237,23 @@ function DashboardSession({ projectId }: { projectId: number }) {
       setPendingSwitch(null);
     }
   };
-  const add = (entry: WidgetCatalogEntry) => {
-    if (!draft || draft.widgets.length >= 30) return;
-    const w = structuredClone(entry.defaultWidget);
+  const add = (entry: WidgetCatalogEntry, configuration?: FilterPieConfiguration) => {
+    const base = draft ?? current;
+    if (!base || !canEdit || busy || base.widgets.length >= 30) return;
+    const w = { ...structuredClone(entry.defaultWidget), ...configuration };
     for (const bp of ['desktop', 'tablet', 'mobile'] as const)
       w.layouts[bp].y = Math.max(
         0,
-        ...draft.widgets.map((x) => x.layouts[bp].y + x.layouts[bp].h),
+        ...base.widgets.map((x) => x.layouts[bp].y + x.layouts[bp].h),
       );
     const id = crypto.randomUUID();
+    if (!draft) setDraft(structuredClone(base));
     setDraft({
-      ...draft,
-      widgets: [...draft.widgets, { ...w, id }],
+      ...base,
+      widgets: [...base.widgets, { ...w, id }],
     });
-    setNewWidgetId(id);
+    setNewWidgetId(configuration ? null : id);
+    setPendingPie(null);
   };
   const headerControls = list
     ? {
@@ -352,8 +358,11 @@ function DashboardSession({ projectId }: { projectId: number }) {
         />
         {draft.kind === 'project_default' && <p className="text-xs text-[var(--muted-foreground)]">Saved changes are visible to project members.</p>}
         {!catalogError && !catalog.length && <p className="text-sm text-[var(--muted-foreground)]">No widgets are available with your current project permissions. You can still save an empty dashboard.</p>}
-        <DashboardWidgetPicker open={pickerOpen && !busy} onOpenChange={setPickerOpen} catalog={catalog} error={catalogError} count={draft.widgets.length} onAdd={add} />
       </>}
+      {canEdit && <DashboardWidgetPicker open={pickerOpen && !busy} onOpenChange={setPickerOpen} catalog={catalog} error={catalogError} count={shown?.widgets.length ?? 0}
+        onAdd={entry => { if (entry.metricKey === FILTER_PIE_METRIC) setPendingPie(entry); else add(entry); }} />}
+      {pendingPie && canEdit && <FilterPieCreateDialog projectId={projectId} count={shown?.widgets.length ?? 0}
+        onClose={() => setPendingPie(null)} onAdd={configuration => add(pendingPie, configuration)} />}
       {shown?.schemaVersion === 1 &&
         (shown.widgets.length ? (
           <WidgetGrid

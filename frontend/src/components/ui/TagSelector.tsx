@@ -53,7 +53,9 @@ export default function TagSelector({ allTags, selectedIds, onSelect, onDeselect
         toggleTag(filtered[0]);
       }
     }
-    if (e.key === 'Escape') {
+    if (e.key === 'Escape' && open) {
+      e.preventDefault();
+      e.stopPropagation();
       setOpen(false);
       setQuery('');
     }
@@ -100,6 +102,7 @@ export default function TagSelector({ allTags, selectedIds, onSelect, onDeselect
         ))}
 
         <input
+          aria-label="Tags"
           ref={inputRef}
           type="text"
           value={query}
