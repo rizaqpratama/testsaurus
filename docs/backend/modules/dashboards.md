@@ -41,7 +41,7 @@ All paths are under `/api/v1/projects/:projectId`, authenticated through the exi
 
 ## Verification
 
-Issue #159 adds backend/shared Pie Chart support. Its focused dashboard/search suite passes 96 tests, including PostgreSQL filter semantics, snapshot consistency, save/copy/reset, and backup compatibility. Shared build, backend typecheck, and backend build pass. Frontend segment editing/rendering is tracked separately in #160.
+Issue #159 adds backend/shared Pie Chart support. Its focused dashboard/search suite passes 96 tests, including PostgreSQL filter semantics, snapshot consistency, save/copy/reset, and backup compatibility. Shared build, backend typecheck, and backend build pass. Frontend segment editing/rendering is implemented in #160 (see below).
 
 Focused tests cover membership revocation, API-key allowlists/scopes, private ownership, shared management permissions, catalog filtering, batch isolation/deduplication, restricted config preservation, backup export/old archives/reference remapping, multiple dashboard selection, draft cancel/conflict/switch choices, repeated widget instances, and breakpoint independence/collision handling.
 
@@ -116,7 +116,7 @@ The authorized detail routes are `GET /api/v1/projects/:projectId/dashboard/fail
 
 ## Filter-based Pie Chart (#159)
 
-`test_case_filter_pie`, version 1, is labeled **Pie Chart**, requires `READ_TEST_CASES`, and offers the `pie` view. It uses the existing catalog, widget data, and dashboard save endpoints, with no migration. The segment editor and chart UI are tracked in #160.
+`test_case_filter_pie`, version 1, is labeled **Pie Chart**, requires `READ_TEST_CASES`, and offers the `pie` view. It uses the existing catalog, widget data, and dashboard save endpoints, with no migration. The segment editor and chart UI are described in the #160 section below.
 
 Configuration is `{ segments: [{ id, label, filter }] }` with 1–10 segments. IDs are unique, nonblank strings of at most 80 characters with no surrounding whitespace; retain them when renaming or reordering. Names must be nonblank and at most 80 characters. Shared exports in `shared/src/test-case-filter.ts` provide `TestCaseFilterValue` (the existing picker shape), `TestCaseFilter` (optional groups), `TestCaseFilterPieSegment`, and `TestCaseFilterPieConfig`.
 
@@ -127,3 +127,17 @@ The provider maps `coverage` to `automationTestCoverage` and executes only `buil
 The registry's internal `includeInStarter: false` option excludes this metric from new defaults, shared starter resets, and starter fallback for old backups. Existing metrics retain their starter behavior. Saved Pie Charts still survive save/copy, personal reset from a configured default, and backup round trips. Tag names and metadata text require no reference remapping.
 
 `FILTER_PIE_TEST_POSTGRES=1` enables `test-case-filter-pie.persistence.spec.ts` against the same disposable `dashboard_test` fixture on `127.0.0.1:35439` used by `DASHBOARD_TEST_POSTGRES=1`. Tests cover single/combined filters, fuzzy search, duplicate tag/metadata matches, empty/zero counts, project isolation, and concurrent changes between segment reads. Never use an application database for these fixtures.
+
+## Pie Chart editor and rendering (#160)
+
+Add widget is available from editable dashboard view mode and the edit toolbar. Selecting **Pie Chart** opens a configuration dialog with title **Pie Chart** and one **Segment 1**. The dialog uses the existing Radix dialog, field, input, and button components, a scrollable body, and a persistent action footer. Segment cards use automatic chart-token colors, a name field, a compact filter summary, expandable controls, and removal. Names allow 1–80 characters and the title allows 1–120; the editor supports 1–10 segments and keeps generated IDs stable through edits and removals. Adding a segment focuses its name; removing one focuses a neighboring segment.
+
+`TestCaseFilterControls` extracts search text, enum pills, project tag suggestions, and metadata key/value suggestions from the existing explorer panel. It runs no search and has no Search/Clear actions; the explorer panel retains those actions through a wrapper. Each segment owns its own filters. The editor uses neutral, theme-aware filter selections, preserves saved tag names if project suggestions change, and uses the shared `TestCaseFilterValue` definition. Existing hook-based type imports remain valid through a re-export.
+
+Closing configuration by Cancel, Escape, or the close button inserts nothing. **Add widget** inserts the complete configuration as one undoable dashboard operation, starting an edit draft if entered from view mode. It enforces the same 30-widget limit, including hidden widgets. Widget settings expose the same segment editor and stage changes locally until **Apply changes**; incomplete names cannot replace the existing widget configuration. Standard chart-value options, geometry, visibility, and removal remain available. Dashboard Save persists the draft; Cancel discards it, and revision conflicts retain the draft.
+
+The `category_series` adapter uses the existing `DistributionChart`, preserving configured order and showing segment names, counts, percentages, and the sum of counts. Zero-count segments stay in the legend. An all-zero result shows an empty state; a single matching segment renders a full circle. Ten automatic colors derive from existing chart tokens and theme foreground, without a color picker or charting dependency.
+
+Verification: 102 focused frontend tests pass across dashboard creation/editing/cancellation, independent filters, validation, undo/redo, save/reload, visibility/removal, chart edge cases, and existing explorer/assignment flows. Backend dashboard/search regressions pass (81 tests; opt-in PostgreSQL tests were previously run for #159). Shared build, shared typecheck, and backend typecheck pass. Chrome component review used local fixture data at desktop and 375px mobile widths in both themes, including keyboard focus and Escape cancellation. This is component/browser verification, not a full authenticated deployment E2E run.
+
+Workspace limits: frontend typechecking reports existing Auth0 type incompatibilities between the root and frontend Next.js installations in `src/lib/auth0.ts` and `src/proxy.ts`; no errors remain in the changed UI files. MCP typechecking exhausts its default heap; an 8 GiB retry was stopped after more than five minutes without a result. A broader frontend run passed 250 tests and surfaced eight ProjectTree fixture failures; all eight were reproduced against the committed baseline, outside the focused passing suites.
