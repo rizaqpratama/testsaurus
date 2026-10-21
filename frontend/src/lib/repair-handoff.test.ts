@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { AutomationRepairJobView as Job } from '@testsaurus/shared';
+import type { AutomationRepairJobView as Job } from '@/types';
 import { automationFixRecommendedCount, buildRepairAgentPrompt, relatedRepairs, repairFinding, repairHandoffMode, repairNextAction, repairReportPath } from './repair-handoff';
 
 const job = { id: 10, projectId: 1, testRunId: 116, executionId: 165, executionIndex: 9, repositoryOwner: 'team', repositoryName: 'qa',

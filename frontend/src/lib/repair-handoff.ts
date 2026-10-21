@@ -4,7 +4,7 @@ import {
   validRepairSourceReference,
   validRepairRepository,
   type AutomationRepairJobView as Job,
-} from "@testsaurus/shared";
+} from "@/types";
 
 /** Use the server aggregate so paginated cases cannot hide an eligible fix. */
 export function automationFixRecommendedCount(job: Job): number | undefined {

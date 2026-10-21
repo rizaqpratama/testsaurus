@@ -1,4 +1,4 @@
-import type { ApiResponse, AutomationRepairJobView, AutomationRepairSettings, InvestigationOverview } from '@testsaurus/shared';
+import type { ApiResponse, AutomationRepairJobView, AutomationRepairSettings, InvestigationOverview } from '@/types';
 import { api } from './client';
 
 export type {
@@ -15,7 +15,7 @@ export type {
   AutomationRepairResult,
   AutomationRepairSettings,
   AutomationRepairSourceMode,
-} from '@testsaurus/shared';
+} from '@/types';
 
 // Preserve the existing frontend name while the shared package owns the API contract.
 export type AutomationRepairJob = AutomationRepairJobView;

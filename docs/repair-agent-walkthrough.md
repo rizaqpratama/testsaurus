@@ -1,10 +1,10 @@
 # Repair agent: from failed build to a QA-requested draft PR
 
-Testsaurus turns recorded test failures into a reviewable investigation. QA decides whether to request a fix; Cursor prepares eligible automation changes, and the backend publishes a draft PR only when a usable patch passes its checks.
+Testsaurus turns recorded test failures into a reviewable investigation. QA decides whether to request a fix; the OpenCode worker prepares eligible automation changes, and the backend publishes a draft PR only when a usable patch passes its checks.
 
 ## A short presentation script
 
-> When a regression build fails, we ingest its results and evidence into Testsaurus. Cursor inspects the recorded failures and repository code, then explains each case without editing anything. QA reviews that summary. If QA clicks **Create draft PR**, the agent reassesses the findings and prepares only supported automation fixes. The backend checks the patch and opens one combined draft PR. Application, environment, data and uncertain issues stay visible for investigation. The proposed fix still needs QA and developer validation.
+> When a regression build fails, we ingest its results and evidence into Testsaurus. The agent inspects the recorded failures and repository code, then explains each case without editing anything. QA reviews that summary. If QA clicks **Create draft PR**, the agent reassesses the findings and prepares only supported automation fixes. The backend checks the patch and opens one combined draft PR. Application, environment, data and uncertain issues stay visible for investigation. The proposed fix still needs QA and developer validation.
 
 ## End-to-end flow
 
@@ -14,9 +14,9 @@ Testsaurus turns recorded test failures into a reviewable investigation. QA deci
 
 1. **Capture a complete build.** CI or the local replay script ingests JUnit results and Allure evidence against a specific execution. A completed/failed build, final report readiness, failed/error cases and per-run repair opt-in are required before investigation. Local replay uses the same ingest and repair APIs.
 2. **Queue one investigation.** QA can use **Investigate this build**. Final ingest can also queue it when the backend auto-queue switch is explicitly enabled; that switch is off by default. Duplicate requests return the existing investigation. A new build may have a new investigation even at the same commit.
-3. **Investigate without edits.** The Docker worker checks out and records an exact source SHA. The default is the latest selected branch; execution-commit mode can inspect the failing revision instead. Cursor CLI uses the configured Cursor API key and Composer 2.5 by default. Every failure receives an independent finding, in groups of at most 20.
+3. **Investigate without edits.** The Docker worker checks out and records an exact source SHA. The default is the latest selected branch; execution-commit mode can inspect the failing revision instead. OpenCode owns the agent loop and tools. Provider configuration selects either Cursor Composer 2.5 (with optional DeepSeek for images) or the ordered OpenCode free → direct DeepSeek → Gemini chain. New investigations select at most 20 failed cases and diagnose them in groups of five; additional failures remain visible as not investigated. Each selected case receives an independent finding.
 4. **Stop for QA review.** Repair Lab shows each case's summary, suspected cause, evidence, limitations and recommended action. No source patch or PR is prepared in this first pass, including when a case looks repairable.
-5. **QA requests preparation.** A user with test-run write permission clicks **Create draft PR** after reviewing the report. Publishing must be configured and repairs enabled. The backend records this intent and queues a second pass under the same investigation. The original review remains available. The second pass rechecks the evidence at the pinned SHA, so the classification can change if inspection contradicts it.
+5. **QA requests preparation.** A user with test-run write permission clicks **Create draft PR** after reviewing the report. Publishing must be configured, repairs enabled, and at least one reviewed finding must be repair-eligible. The backend records this intent and queues a second pass under the same investigation. The original review remains available. The second pass rechecks the evidence at the pinned SHA, so the classification can change if inspection contradicts it.
 6. **Prepare and publish conditionally.** Only eligible cases enter code preparation. Accepted changes accumulate in one patch. If no safe change can be prepared, the outcome is **Fix preparation blocked**, with reasons and no PR. Otherwise, the backend validates and publishes at most one combined draft PR using its own GitHub publishing credential.
 
 The backend checks supported text diffs and paths under `src/` or `tests/`, applies the patch to its pinned source, and blocks publication when the base branch has advanced or an existing repair branch was changed externally. A publication failure retains the patch for **Retry draft PR**, without another AI investigation.
@@ -91,7 +91,7 @@ If case A produces an accepted patch and publishing checks pass, one draft PR co
 
 - This feature investigates recorded failures and prepares proposed automation fixes. It does not rerun QA scenarios, dispatch validation workflows, or mark a repair verified. Draft PRs say validation has not run.
 - Original test results and attachments remain the record of what actually happened. AI findings do not turn failed tests into passes.
-- Cursor runs in an isolated workspace. The backend keeps the publishing credential; the agent does not receive it. Read-only diagnosis and repair editing use different workspace permissions.
+- OpenCode runs in an isolated workspace. The backend keeps the publishing credential; the agent does not receive it. Read-only diagnosis and repair editing use different workspace permissions.
 - Checkpoints and leases retain accepted progress through bounded worker recovery. Internal batches are parts of one build report and one potential PR.
 - Reported tokens and reference cost estimates may be partial or unavailable. They are not the company subscription invoice. Debug diagnostics live in worker logs when enabled.
 

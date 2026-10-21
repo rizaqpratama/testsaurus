@@ -296,7 +296,7 @@ export default function AutomatedRepairLab({ run }: { run: TestRun }) {
         </Link>
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
-            <h1 className="text-2xl font-semibold">Build repair report</h1>
+            <h1 className="text-lg font-semibold">Build repair report</h1>
             <p className="mt-1 text-sm text-[var(--muted-foreground)]">
               {run.name} · Build #{execution?.executionIndex ?? "…"}
             </p>

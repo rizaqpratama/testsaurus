@@ -5,6 +5,9 @@ file, search, edit and shell tools for every provider. Cursor `composer-2.5` is 
 primary reasoning backend for text-only tasks through `cursor-opencode-provider`.
 An optional DeepSeek V4.1 Flash primary handles tasks with screenshot evidence;
 Google Gemini is the availability fallback for either primary.
+Alternatively, `REPAIR_PRIMARY_PROVIDER=opencode` selects the ordered OpenCode
+free → direct DeepSeek → Gemini chain described below. The supplied env template
+selects this chain; the runtime default when the setting is absent is Cursor.
 The image does not install or invoke Cursor CLI or a
 separate Cursor SDK agent. Provider selection and patch acceptance belong to the
 trusted Testsaurus wrapper.

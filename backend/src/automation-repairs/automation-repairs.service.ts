@@ -463,8 +463,10 @@ export class AutomationRepairsService {
       const repo = manager.getRepository(AutomationRepairJob);
       const job = await repo.createQueryBuilder('job').setLock('pessimistic_write').where('job.id = :id', { id: jobId }).getOne();
       if (!job || job.status !== 'running' || job.leaseToken !== dto.leaseToken || !job.leaseExpiresAt || job.leaseExpiresAt <= new Date() || job.archivedToJobId) throw new ConflictException('Build checkpoint lost its worker lease');
+      const attempt=await manager.getRepository(AutomationRepairAttempt).findOneBy({jobId,attemptNumber:current.attemptCount});
+      if (attempt?.runtimeMetadata?.harness === 'opencode' && !dto.executionId)
+        throw new ConflictException('OpenCode checkpoints must reference a provider execution');
       if (dto.executionId) {
-        const attempt=await manager.getRepository(AutomationRepairAttempt).findOneBy({jobId,attemptNumber:current.attemptCount});
         assertCheckpointExecution(attempt?.runtimeMetadata?.executions ?? [],dto.executionId,dto.stage,dto.batchIndex,
           Boolean(dto.outcomes?.some(outcome=>outcome.status==='prepared')));
       }

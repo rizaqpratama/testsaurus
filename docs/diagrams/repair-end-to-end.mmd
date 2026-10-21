@@ -1,7 +1,7 @@
 sequenceDiagram
     participant CI as CI / report replay
     participant API as Testsaurus backend
-    participant Worker as Cursor worker
+    participant Worker as Repair worker
     actor QA as QA
     participant GH as GitHub
 
@@ -9,7 +9,7 @@ sequenceDiagram
     Note over API,Worker: Repair enabled and evidence ready<br/>Manual trigger or auto-queue<br/>One investigation per build
     Worker->>API: Poll and claim queued investigation
     API-->>Worker: Failure snapshots and source settings
-    Note over Worker: Pin source SHA<br/>Composer 2.5<br/>Read-only diagnosis<br/>Groups of up to 20
+    Note over Worker: Pin source SHA<br/>OpenCode<br/>Read-only diagnosis<br/>5/group; 20/build
     Worker->>API: Save findings, evidence and limitations
     API->>QA: Ready for QA review
     Note over Worker,QA: No code edits and no PR<br/>before QA requests preparation

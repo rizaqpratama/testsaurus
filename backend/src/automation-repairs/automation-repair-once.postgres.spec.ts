@@ -6,7 +6,7 @@ import { AutomationRepairsService } from './automation-repairs.service';
 import { AutomationRepairJob } from './automation-repair-job.entity';
 import { AutomationRepairAttempt } from './automation-repair-attempt.entity';
 import { AutomationRepairJobEvent } from './automation-repair-job-event.entity';
-import { newRepairBuild } from '@testsaurus/shared';
+import { newRepairBuild, REPAIR_INVESTIGATION_BATCH_SIZE, REPAIR_INVESTIGATION_CASE_LIMIT } from '@testsaurus/shared';
 
 function legacyBuild(count:number) {
   const state=newRepairBuild(Array.from({length:count},(_,i)=>i+1));
@@ -80,10 +80,14 @@ postgres('one investigation per build (PostgreSQL)', () => {
     expect(await jobs().count()).toBe(1);
     const saved = await jobs().findOneByOrFail({ id: result[0].id });
     expect(saved.failures).toHaveLength(count);
-    expect(saved.buildState!.batches.map((batch) => batch.itemIds.length)).toEqual([Math.min(count,20)]);
-    expect(saved.buildState!.excludedItemIds).toHaveLength(Math.max(0,count-20));
-    expect(result[0].progress).toMatchObject({total:Math.min(count,20),totalFailures:count,excluded:Math.max(0,count-20)});
-    expect(result[0].cases.filter(item=>item.investigationStatus==='excluded_by_limit')).toHaveLength(Math.max(0,Math.min(count,50)-20));
+    const selected = Math.min(count, REPAIR_INVESTIGATION_CASE_LIMIT);
+    expect(saved.buildState!.batches.map((batch) => batch.itemIds.length)).toEqual(
+      Array.from({ length: Math.ceil(selected / REPAIR_INVESTIGATION_BATCH_SIZE) }, (_, index) =>
+        Math.min(REPAIR_INVESTIGATION_BATCH_SIZE, selected - index * REPAIR_INVESTIGATION_BATCH_SIZE)),
+    );
+    expect(saved.buildState!.excludedItemIds).toHaveLength(Math.max(0,count-REPAIR_INVESTIGATION_CASE_LIMIT));
+    expect(result[0].progress).toMatchObject({total:selected,totalFailures:count,excluded:Math.max(0,count-REPAIR_INVESTIGATION_CASE_LIMIT)});
+    expect(result[0].cases.filter(item=>item.investigationStatus==='excluded_by_limit')).toHaveLength(Math.max(0,Math.min(count,50)-REPAIR_INVESTIGATION_CASE_LIMIT));
     expect(result[0].cases).toHaveLength(Math.min(count,50));
     if (count === 60) {
       expect((await service.getForRun(116,result[0].id,50)).cases).toHaveLength(10);
@@ -200,16 +204,33 @@ postgres('one investigation per build (PostgreSQL)', () => {
     failureTotal=2; const first=await queue();
     const {triage}=await import('./automation-repair-test-fixtures');
     const explain={...triage,cause:'unknown' as const,action:'investigate' as const};
-    for (const pass of [0,1]) {
-      const claim=(await service.claim({workerId:'worker',protocolVersion:2}))!;
-      await service.heartbeat(first.id,{leaseToken:claim.leaseToken!,phase:'preparing',resolvedCommit:'a'.repeat(40)});
-      await service.checkpointBuild(first.id,{leaseToken:claim.leaseToken!,stage:'triage',revision:claim.buildState!.revision,batchIndex:0,findings:[1,2].map(itemId=>({itemId,triage:explain}))});
-      await service.finishBuild(first.id,claim.leaseToken!);
-      if(pass===0)await service.requestFixForRun(116,first.id);
-    }
+    const reviewClaim=(await service.claim({workerId:'review',protocolVersion:2}))!;
+    await service.heartbeat(first.id,{leaseToken:reviewClaim.leaseToken!,phase:'preparing',resolvedCommit:'a'.repeat(40)});
+    await service.checkpointBuild(first.id,{leaseToken:reviewClaim.leaseToken!,stage:'triage',revision:reviewClaim.buildState!.revision,batchIndex:0,
+      findings:[{itemId:1,triage},{itemId:2,triage:explain}]});
+    await service.finishBuild(first.id,reviewClaim.leaseToken!);
+    await service.requestFixForRun(116,first.id);
+
+    const repairClaim=(await service.claim({workerId:'repair',protocolVersion:2}))!;
+    await service.heartbeat(first.id,{leaseToken:repairClaim.leaseToken!,phase:'preparing',resolvedCommit:'a'.repeat(40)});
+    await service.checkpointBuild(first.id,{leaseToken:repairClaim.leaseToken!,stage:'triage',revision:repairClaim.buildState!.revision,batchIndex:0,
+      findings:[1,2].map(itemId=>({itemId,triage:explain}))});
+    await service.finishBuild(first.id,repairClaim.leaseToken!);
     expect(await jobs().findOneByOrFail({id:first.id})).toMatchObject({status:'needs_human',publicationStatus:'failed',patchDiff:null,publicationError:expect.stringContaining('No safe automation fix')});
     await service.requestFixForRun(116,first.id);
     expect((await jobs().findOneByOrFail({id:first.id})).status).toBe('needs_human');
+  });
+  it('rejects a draft PR request when the initial review has no eligible automation fix', async () => {
+    failureTotal=2; const first=await queue();
+    const {triage}=await import('./automation-repair-test-fixtures');
+    const explain={...triage,cause:'unknown' as const,action:'investigate' as const};
+    const claim=(await service.claim({workerId:'worker',protocolVersion:2}))!;
+    await service.heartbeat(first.id,{leaseToken:claim.leaseToken!,phase:'preparing',resolvedCommit:'a'.repeat(40)});
+    await service.checkpointBuild(first.id,{leaseToken:claim.leaseToken!,stage:'triage',revision:claim.buildState!.revision,batchIndex:0,
+      findings:[1,2].map(itemId=>({itemId,triage:explain}))});
+    await service.finishBuild(first.id,claim.leaseToken!);
+    await expect(service.requestFixForRun(116,first.id)).rejects.toThrow(/No automation fix/);
+    expect(await jobs().findOneByOrFail({id:first.id})).toMatchObject({status:'triaged',publicationStatus:'off',publicationRequestedAt:null,patchDiff:null});
   });
   it('rolls back the build job when event persistence fails', async () => {
     await source.query(`CREATE FUNCTION reject_event() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'event write failed'; END $$`);

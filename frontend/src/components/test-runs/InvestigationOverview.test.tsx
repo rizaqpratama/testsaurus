@@ -1,6 +1,6 @@
 import {afterEach,describe,it,expect,vi} from 'vitest';
 import {cleanup,render,screen,fireEvent,waitFor} from '@testing-library/react';
-import type {InvestigationOverview as Overview} from '@testsaurus/shared';
+import type {InvestigationOverview as Overview} from '@/types';
 import InvestigationOverview from './InvestigationOverview';
 import {automationRepairsApi} from '@/lib/api/automation-repairs';
 vi.mock('@/lib/api/automation-repairs',()=>({automationRepairsApi:{overview:vi.fn()}}));

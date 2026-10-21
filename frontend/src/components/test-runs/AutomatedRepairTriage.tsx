@@ -1,6 +1,6 @@
 "use client";
 
-import type { AutomationRepairTriage } from "@testsaurus/shared";
+import type { AutomationRepairTriage } from "@/types";
 
 const CAUSES: Record<AutomationRepairTriage["cause"], string> = {
   automation_defect: "Automation defect",

@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import type { AutomationRepairProviderExecution } from '@testsaurus/shared';
+import { newRepairBuild, type AutomationRepairProviderExecution } from '@testsaurus/shared';
 import { upsertProviderExecution, assertCheckpointExecution } from './automation-repair-provider-executions';
 import { AutomationRepairsService } from './automation-repairs.service';
 import { AutomationRepairJob } from './automation-repair-job.entity';
@@ -7,6 +7,7 @@ import { AutomationRepairAttempt } from './automation-repair-attempt.entity';
 import { AutomationRepairsWorkerController } from './automation-repairs.controller';
 import { GUARDS_METADATA } from '@nestjs/common/constants';
 import { AutomationRepairWorkerTokenGuard } from './automation-repair-worker-token.guard';
+import { triage } from './automation-repair-test-fixtures';
 
 const started: AutomationRepairProviderExecution & {status:'started'}={id:'759d4e9a-1a4b-4fde-87e7-53b9d50aa414',phase:'triage',batch:0,sequence:1,
   provider:'cursor',requestedModel:'composer-2.5',status:'started',startedAt:'2026-10-20T00:00:00Z',usage:null};
@@ -44,7 +45,8 @@ describe('provider execution lifecycle',()=>{
 
 function fixture({leased=true}={}) {
   const job={id:1,testRunId:2,attemptCount:1,status:'running',phase:'triaging',leaseToken:leased?'lease':'other',
-    leaseExpiresAt:new Date(Date.now()+60000),buildState:{batches:[{}],providerSelection:{}},archivedToJobId:null};
+    leaseExpiresAt:new Date(Date.now()+60000),protocolVersion:2,sourceCommit:'a'.repeat(40),patchDiff:null,
+    failures:[{itemId:1}],buildState:newRepairBuild([1]),archivedToJobId:null};
   const attempt={id:9,runtimeMetadata:{harness:'opencode',requestedModel:'composer-2.5',fallbackModel:'gemini-fixture',imagePrimaryModel:undefined as string|undefined,executions:[]}};
   const qb={setLock:vi.fn().mockReturnThis(),where:vi.fn().mockReturnThis(),getOne:vi.fn(async()=>job)};
   const jobs={findOneBy:vi.fn(async()=>job),createQueryBuilder:vi.fn(()=>qb),update:vi.fn(async()=>({affected:1}))};
@@ -56,6 +58,16 @@ function fixture({leased=true}={}) {
   return {service,job,attempt,attempts,events,transaction};
 }
 describe('lease-fenced execution persistence',()=>{
+  it('requires OpenCode checkpoints to reference an accepted execution while preserving legacy omission',async()=>{
+    const f=fixture();
+    await expect(f.service.checkpointBuild(1,{leaseToken:'lease',stage:'triage',batchIndex:0,revision:0,
+      findings:[{itemId:1,triage}],usage:{triage:{inputTokens:1,cachedInputTokens:0,outputTokens:1}}})).rejects.toThrow(/must reference a provider execution/);
+
+    f.attempt.runtimeMetadata.harness=undefined;
+    await expect(f.service.checkpointBuild(1,{leaseToken:'lease',stage:'triage',batchIndex:0,revision:0,
+      findings:[{itemId:1,triage}],usage:{triage:{inputTokens:1,cachedInputTokens:0,outputTokens:1}}})).resolves.toMatchObject({buildState:{revision:1}});
+  });
+
   it('records DeepSeek as a separate primary and authorizes fallback only after its availability failure',async()=>{
     const f=fixture();f.attempt.runtimeMetadata.imagePrimaryModel='deepseek-flash';
     const vision={...started,provider:'deepseek' as const,requestedModel:'deepseek-flash'};

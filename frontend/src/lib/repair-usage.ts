@@ -1,4 +1,4 @@
-import type { AutomationRepairJobView, AutomationRepairTokenUsage } from '@testsaurus/shared';
+import type { AutomationRepairJobView, AutomationRepairTokenUsage } from '@/types';
 
 // Published USD API-equivalent rates per 1M tokens. These are reference
 // estimates only; they do not represent charges against an account

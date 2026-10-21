@@ -1,5 +1,5 @@
 "use client";
-import { validRepairSourceReference } from "@testsaurus/shared";
+import { validRepairSourceReference } from "@/types";
 import Link from "next/link";
 import type {
   AutomationRepairJob,

@@ -28,6 +28,9 @@ describePostgres('first repair deployment (PostgreSQL)', () => {
     await runner.connect();
     await runner.startTransaction();
     schema = `repair_migration_${randomUUID().replaceAll('-', '')}`;
+    // TypeORM resolves unqualified migration ledgers from its configured schema,
+    // independently of the transaction's search_path.
+    source.setOptions({ schema });
     // Never use the application's public tables or migration ledger.
     await runner.query(`CREATE SCHEMA "${schema}"`);
     await runner.query(`SET LOCAL search_path = "${schema}"`);
@@ -45,6 +48,7 @@ describePostgres('first repair deployment (PostgreSQL)', () => {
   afterEach(async () => {
     if (runner?.isTransactionActive) await runner.rollbackTransaction();
     await runner?.release();
+    source.setOptions({ schema: undefined });
   });
   afterAll(async () => { if (source?.isInitialized) await source.destroy(); });
 

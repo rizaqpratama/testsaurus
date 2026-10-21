@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { AutomationRepairJobView, AutomationRepairTokenUsage } from '@testsaurus/shared';
+import type { AutomationRepairJobView, AutomationRepairTokenUsage } from '@/types';
 import { estimateRepairTokens, summarizeRepairUsage, type RepairUsageEstimate } from './repair-usage';
 
 describe('repair cost estimate', () => {

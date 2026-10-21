@@ -5,7 +5,7 @@ import { useRef } from "react";
 import {
   permitsAutomationRepair,
   validRepairSourceReference,
-} from "@testsaurus/shared";
+} from "@/types";
 import { ExternalLink } from "lucide-react";
 import Link from "next/link";
 import type { TestRun } from "@/types";
@@ -323,7 +323,7 @@ export function AutomatedRepairJobDetail({
                 <dt className="text-[var(--muted-foreground)]">
                   Inspected baseline
                 </dt>
-                <dd className="break-words font-mono text-xs">
+                <dd className="break-words text-xs">
                   {job.sourceBranch ?? "Not recorded"} ·{" "}
                   {job.sourceCommit ?? "Awaiting checkout"}
                 </dd>
@@ -332,7 +332,7 @@ export function AutomatedRepairJobDetail({
                 <dt className="text-[var(--muted-foreground)]">
                   Failed execution revision
                 </dt>
-                <dd className="break-words font-mono text-xs">
+                <dd className="break-words text-xs">
                   {job.executionCommit ?? "Not recorded"}
                 </dd>
               </div>
@@ -349,7 +349,7 @@ export function AutomatedRepairJobDetail({
                 <h3 className="text-sm font-semibold">Changed files</h3>
                 <ul className="mt-2 flex flex-col gap-1 text-sm">
                   {job.result.changedPaths.map((path) => (
-                    <li key={path} className="break-words font-mono text-xs">
+                    <li key={path} className="break-words text-xs">
                       {path}
                     </li>
                   ))}
@@ -440,7 +440,7 @@ export function AutomatedRepairJobDetail({
                       </div>
                       <div>
                         <dt>Source</dt>
-                        <dd className="break-words font-mono">
+                        <dd className="break-words">
                           {attempt.sourceCommit ?? "Not recorded"}
                         </dd>
                       </div>

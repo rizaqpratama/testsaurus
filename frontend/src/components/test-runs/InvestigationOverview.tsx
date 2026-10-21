@@ -1,7 +1,7 @@
 'use client';
 import {useEffect,useState} from 'react';
 import Link from 'next/link';
-import type {InvestigationOverview as Overview,InvestigationOverviewState} from '@testsaurus/shared';
+import type {InvestigationOverview as Overview,InvestigationOverviewState} from '@/types';
 import {automationRepairsApi} from '@/lib/api/automation-repairs';
 import Button from '@/components/ui/Button';
 import Input from '@/components/ui/Input';
