@@ -940,6 +940,29 @@ describe('TestCasesService', () => {
   });
 
   describe('syncRefIds()', () => {
+    it.each([false, true])('preserves target owners regardless of input order (reversed: %s)', async (reversed) => {
+      entityManager.findOne.mockResolvedValue({ id: 10, tcPrefix: 'PI', nextRefNumber: 2000 });
+      const cases = [{ id: 1660, refId: 'TC-1660' }, { id: 2000, refId: 'PI-1660' }, { id: 2001, refId: 'TC-2001' }];
+      entityManager.find.mockResolvedValueOnce(reversed ? [...cases].reverse() : cases).mockResolvedValueOnce([]);
+      const result = await service.syncRefIds(10);
+      expect(result).toEqual({ projectId: 10, refIdPrefix: 'PI', total: 3, updated: 1, alreadySynced: 1,
+        conflicts: [{ id: 1660, refId: 'TC-1660', target: 'PI-1660', reason: 'duplicate ref number within project' }] });
+      expect(entityManager.update).toHaveBeenCalledTimes(2);
+      expect(entityManager.update).toHaveBeenCalledWith(TestCase, { id: 2001 }, { refId: 'PI-2001' });
+      expect(entityManager.update).not.toHaveBeenCalledWith(TestCase, { id: 1660 }, expect.anything());
+      expect(entityManager.update).not.toHaveBeenCalledWith(TestCase, { id: 2000 }, expect.anything());
+    });
+
+    it.each([false, true])('chooses duplicate claimants deterministically (reversed: %s)', async (reversed) => {
+      entityManager.findOne.mockResolvedValue({ id: 10, tcPrefix: 'PI', nextRefNumber: 10 });
+      const cases = [{ id: 1, refId: 'OLD-8' }, { id: 2, refId: 'TC-8' }];
+      entityManager.find.mockResolvedValueOnce(reversed ? [...cases].reverse() : cases).mockResolvedValueOnce([]);
+      const result = await service.syncRefIds(10);
+      expect(result.updated).toBe(1);
+      expect(result.conflicts).toEqual([{ id: 2, refId: 'TC-8', target: 'PI-8', reason: 'duplicate ref number within project' }]);
+      expect(entityManager.update).toHaveBeenCalledWith(TestCase, { id: 1 }, { refId: 'PI-8' });
+    });
+
     it('throws NotFoundException when project not found', async () => {
       entityManager.findOne.mockResolvedValue(null);
 

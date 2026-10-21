@@ -65,6 +65,7 @@ Extra columns managed by raw SQL (EmbeddingService):
 | `DELETE` | `/test-cases/:testCaseId/tags/:tagId` | `WRITE_TEST_CASES` | Remove a tag |
 | `GET` | `/test-cases/:id/similar` | `READ_TEST_CASES` | Find semantically similar TCs |
 | `POST` | `/projects/:projectId/test-cases/search-semantic` | `READ_TEST_CASES` | Semantic search by text query |
+| `POST` | `/projects/:projectId/test-cases/sync-ref-ids` | `WRITE_TEST_CASES` | Synchronize existing references to the saved prefix; report skipped conflicts |
 | `POST` | `/projects/:projectId/test-cases/reembed` | SuperAdmin | Reembed all TCs in a project |
 | `GET` | `/projects/:projectId/steps` | `READ_TEST_CASES` | Unique Gherkin steps for autocomplete |
 
@@ -78,6 +79,14 @@ Extra columns managed by raw SQL (EmbeddingService):
 ---
 
 ## Service Logic
+
+### `syncRefIds(projectId)`
+
+Uses the saved project prefix (or `TC`) and preserves numeric suffixes, falling back to the case id when no numeric suffix exists. Locks the project for the transaction. Reserves already-synchronized references before planning updates, then considers remaining cases by ascending id so the same duplicate claimant wins regardless of retrieval order. Existing owners are preserved. In-project duplicates and references owned by another project are skipped and returned in `conflicts`; other cases update together. The response includes `projectId`, `refIdPrefix`, `total`, `updated`, `alreadySynced`, and `conflicts` (`id`, `refId`, `target`, `reason`). Updated references invalidate the test-case cache and receive audit entries.
+
+General Settings confirms prefix changes when the user clicks Save General Settings. The dialog previews the old/new prefix and explains that the change applies only to Testsaurus test cases: reference IDs in automation code must be updated manually. Cancel makes no API calls. Proceed first saves settings, then synchronizes the project's references. Changes to other settings with an unchanged prefix save normally. Prefix changes require test-case write permission. An inline report in the General card distinguishes full success, partial success with skipped-case links, and failure after the prefix was saved. Sync failures can be retried without re-saving the project. There is no separate synchronization section.
+
+Issue #176 regression tests cover both input orders for an old-prefix claimant and an existing owner, deterministic duplicate claimants, normal updates, external conflicts, and the settings interaction. These reproduce the confirmed planning defect; the cause of the reported production 500 still requires the production stack trace.
 
 ### `search(query, currentUser): PaginatedResult`
 
