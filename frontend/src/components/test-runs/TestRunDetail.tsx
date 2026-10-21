@@ -1255,6 +1255,7 @@ export default function TestRunDetail({ run: initialRun }: { run: TestRun }) {
     const params = new URLSearchParams(searchParams.toString());
     if (index) params.set('build', String(index));
     else params.delete('build');
+    params.delete('repairJob');
     const qs = params.toString();
     router.push(qs ? `${pathname}?${qs}` : pathname);
   }, [pathname, router, searchParams]);

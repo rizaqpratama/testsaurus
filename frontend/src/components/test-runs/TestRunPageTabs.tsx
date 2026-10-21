@@ -17,6 +17,9 @@ export default function TestRunPageTabs({
   const isRepairLab = searchParams.get('view') === 'repair-lab';
   const resultsParams = new URLSearchParams(searchParams.toString());
   resultsParams.delete('view');
+  // A repair report belongs to one execution. Results navigation keeps the
+  // selected build, but the report selection must be resolved again there.
+  resultsParams.delete('repairJob');
   const query = resultsParams.toString();
   const resultsHref = `/projects/${projectId}/test-runs/${runId}${query ? `?${query}` : ''}`;
   const settingsHref = `/projects/${projectId}/test-runs/${runId}/settings`;
