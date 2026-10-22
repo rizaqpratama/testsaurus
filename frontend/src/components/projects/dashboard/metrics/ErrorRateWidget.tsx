@@ -125,7 +125,7 @@ export default function ErrorRateWidget({
           {latest && latest.executedCount > 0 && <p className="text-center text-sm tabular-nums">
             {(latest.failedCount + latest.errorCount).toLocaleString()} of {latest.executedCount.toLocaleString()} executed results failed or errored
           </p>}
-          {!latest && history.current.availability === 'not_configured' && <Link href={`/projects/${projectId}/settings/automation-reporting`} className="rounded-sm text-center text-sm text-[var(--primary)] underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-[var(--primary)]">Select automated runs in reporting settings →</Link>}
+          {!latest && history.current.availability === 'not_configured' && <Link href={`/projects/${projectId}/settings/automation-reporting`} className="rounded-sm text-center text-sm text-[var(--primary)] underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-[var(--primary)]">Select runs in Test Runs Measurement →</Link>}
           <p
             className="text-center text-xs text-[var(--muted-foreground)]"
             title={latest?.calculatedAt}

@@ -53,6 +53,8 @@ vi.mock('next/navigation', () => ({
   useSearchParams: () => new URLSearchParams(navState.search),
 }));
 
+vi.mock('@/lib/api/projects', () => ({ projectsApi: { getAutomationReportingRuns: vi.fn().mockResolvedValue({ data: [] }) } }));
+
 vi.mock('@/lib/api/test-cases', () => ({ testCasesApi: { listEmbedded: mockListEmbedded } }));
 vi.mock('@/lib/api/users', () => ({ usersApi: { getProjectMembers: mockGetProjectMembers } }));
 vi.mock('@/lib/useProjectScope', () => ({
@@ -381,10 +383,11 @@ describe('TestRunDetail automated result locking', () => {
     return { ...makeRun(), executionMode: 'automated' } as any;
   }
 
-  it('shows the locked notice and disables the item status dropdown on an automated run', () => {
+  it('keeps automated item statuses locked without the redundant notice', () => {
     render(<TestRunDetail run={makeAutomatedRun()} />);
 
-    expect(screen.getByTestId('results-locked-notice')).toBeTruthy();
+    expect(screen.queryByTestId('results-locked-notice')).toBeNull();
+    expect(screen.queryByText(/Results on this run are reported by the automation pipeline/)).toBeNull();
     const statusTrigger = screen.getByTestId('item-status-10') as HTMLButtonElement;
     expect(statusTrigger.disabled).toBe(true);
 
@@ -407,7 +410,7 @@ describe('TestRunDetail automated result locking', () => {
     expect(screen.getByText('E2E')).toBeTruthy();
   });
 
-  it('shows execution plan snapshot on the results tab', () => {
+  it('keeps plan configuration and integration metadata off the results tab', () => {
     const run = {
       ...makeRun(),
       executionMode: 'automated',
@@ -430,9 +433,9 @@ describe('TestRunDetail automated result locking', () => {
 
     render(<TestRunDetail run={run} />);
 
-    expect(screen.getByTestId('execution-plan-panel')).toBeTruthy();
-    expect(screen.getByText('Execution plan — Build #2')).toBeTruthy();
-    expect(screen.getByTestId('execution-plan-phase-P0')).toBeTruthy();
+    expect(screen.queryByTestId('execution-plan-panel')).toBeNull();
+    expect(screen.queryByText('Integration: GitHub')).toBeNull();
+    expect(screen.getByRole('region', { name: 'Build controls' })).toBeTruthy();
   });
 
   it('disables the per-step pass/fail/skip buttons on an automated run', () => {
@@ -507,9 +510,9 @@ describe('TestRunDetail automated result locking', () => {
 
     unmount();
     render(<TestRunDetail run={makeAutomatedRun()} />);
-    const automatedStatus = screen.getByTestId('run-status') as HTMLButtonElement;
-    expect(automatedStatus.disabled).toBe(true);
-    expect(automatedStatus.title).toMatch(/reported by the automation pipeline/i);
+    const automatedStatus = screen.getByTestId('run-status');
+    expect(automatedStatus.tagName).toBe('SPAN');
+    expect(automatedStatus.getAttribute('role')).toBe('status');
   });
 });
 
@@ -606,11 +609,11 @@ describe('TestRunDetail filters', () => {
 });
 
 describe('TestRunDetail', () => {
-  it('renders summary and grouped folder heading', () => {
+  it('renders results and grouped folder heading without the redundant executed summary', () => {
     render(<TestRunDetail run={makeRun()} />);
     expect(screen.getByText('Run A')).toBeTruthy();
     expect(screen.getByText('Core')).toBeTruthy();
-    expect(screen.getAllByText((_, el) => (el?.textContent ?? '').includes('/1 executed')).length).toBeGreaterThan(0);
+    expect(screen.queryByText(/\/1 executed/)).toBeNull();
   });
 
   it('shows the complete tcRefId for a Scenario Outline child item', () => {
@@ -647,10 +650,11 @@ describe('TestRunDetail', () => {
     await waitFor(() => expect(mockSyncSnapshots).toHaveBeenCalledWith(1, 'not_executed_only', 100));
   });
 
-  it('shows automated integration info', () => {
+  it('keeps GitHub build actions available without the integration badge', () => {
     const automated = { ...makeRun(), executionMode: 'automated', scopeFilter: { integrationProvider: 'github' } } as any;
     render(<TestRunDetail run={automated} />);
-    expect(screen.getByText('Integration: GitHub')).toBeTruthy();
+    expect(screen.queryByText('Integration: GitHub')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Trigger GitHub Build' })).toBeTruthy();
   });
 
   it('shows Results and Settings tabs on automated runs', () => {
@@ -677,13 +681,16 @@ describe('TestRunDetail', () => {
     expect(screen.queryByTestId('automation-configuration-panel')).toBeNull();
   });
 
-  it('does not render results or settings on the review route', () => {
+  it.each(['manual', 'automated'])('does not render results, measurement, or build/settings controls on the %s review route', (executionMode) => {
     navState.pathname = '/projects/7/test-runs/1/review';
-    render(<TestRunDetail run={makeRun()} />);
+    render(<TestRunDetail run={{ ...makeRun(), executionMode, scopeFilter: { integrationProvider: 'github' } } as any} />);
     expect(screen.queryByTestId('result-filters')).toBeNull();
     expect(screen.queryByTestId('automation-configuration-panel')).toBeNull();
     expect(screen.queryByTestId('github-dispatch-schedule-panel')).toBeNull();
     expect(screen.queryByText('Sync All')).toBeNull();
+    expect(screen.queryByRole('region', { name: 'Build controls' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Is measured' })).toBeNull();
+    expect(screen.getByTestId('test-run-tab-review').getAttribute('aria-current')).toBe('page');
   });
 
   it('renders next execution and schedule on the settings route', async () => {
@@ -693,7 +700,14 @@ describe('TestRunDetail', () => {
 
     expect(await screen.findByTestId('github-dispatch-schedule-panel')).toBeTruthy();
     expect(screen.getByTestId('automation-configuration-panel')).toBeTruthy();
+    expect(screen.getByRole('group', { name: 'GitHub build actions' })).toBeTruthy();
     expect(screen.queryByTestId('result-filters')).toBeNull();
+    const controls = within(screen.getByRole('region', { name: 'Build controls' }));
+    expect(controls.getAllByRole('button')).toHaveLength(1);
+    expect(controls.getByRole('button', { name: 'Trigger GitHub Build' })).toBeTruthy();
+    expect(controls.queryByTestId('execution-badge')).toBeNull();
+    expect(controls.queryByRole('status')).toBeNull();
+    expect(controls.queryByRole('link')).toBeNull();
   });
 
   it('github dispatch opens a new execution and swaps to it', async () => {
@@ -715,7 +729,7 @@ describe('TestRunDetail', () => {
     fireEvent.click(screen.getByText('Trigger GitHub Build'));
 
     await waitFor(() => expect(mockDispatchGithub).toHaveBeenCalledWith(1));
-    await waitFor(() => expect(screen.getByTestId('execution-badge').textContent).toContain('Execution #2'));
+    await waitFor(() => expect(screen.getByTestId('execution-badge').textContent).toContain('Build #2'));
   });
 
   it('hides the rerun button until the first build has been dispatched', async () => {
@@ -780,7 +794,10 @@ describe('TestRunDetail', () => {
     } as any;
     render(<TestRunDetail run={automated} />);
 
-    fireEvent.click(await screen.findByTestId('github-rerun-btn'));
+    const rerun = await screen.findByRole('button', { name: 'Re-run Build #3' });
+    fireEvent.click(rerun);
+    expect(await screen.findByText('Re-run Build #3', { selector: 'p' })).toBeTruthy();
+    expect(screen.getByText(/original workflow, branch, commit, and test-case snapshot/)).toBeTruthy();
     fireEvent.click(await screen.findByText('confirm'));
 
     await waitFor(() => expect(mockRerunGithub).toHaveBeenCalledWith(1, 100));
@@ -789,7 +806,7 @@ describe('TestRunDetail', () => {
     expect(mockStartExecution).not.toHaveBeenCalled();
   });
 
-  it('explains an in-flight build and links the workflow once correlation lands', async () => {
+  it('shows progress in the status pill and links the workflow once correlation lands', async () => {
     const pending = {
       ...makeRun(),
       executionMode: 'automated',
@@ -800,10 +817,11 @@ describe('TestRunDetail', () => {
     } as any;
     render(<TestRunDetail run={pending} />);
 
-    const banner = screen.getByTestId('build-in-flight-banner');
-    expect(banner.textContent).toContain('Execution #2 dispatched to GitHub');
-    expect(banner.textContent).toContain('Linking the workflow run…');
-    expect(banner.textContent).toContain('This page refreshes automatically.');
+    const status = screen.getByTestId('run-status');
+    expect(status.textContent).toBe('Waiting for GitHub results');
+    expect(status.title).toContain('This page refreshes automatically.');
+    expect(screen.queryByTestId('build-in-flight-banner')).toBeNull();
+    expect(screen.queryByRole('link', { name: 'View workflow run' })).toBeNull();
 
     // Correlation lands on a later poll — the component seeds from the prop on
     // mount, so re-render fresh rather than rerender().
@@ -824,9 +842,13 @@ describe('TestRunDetail', () => {
 
     const link = await screen.findByRole('link', { name: 'View workflow run' });
     expect(link.getAttribute('href')).toBe('https://github.com/ninja-van/repo/actions/runs/42');
+    const controls = screen.getByRole('region', { name: 'Build controls' });
+    expect(controls.contains(link)).toBe(true);
+    expect(controls.contains(screen.getByTestId('run-status'))).toBe(true);
+    expect(controls.contains(screen.getByRole('button', { name: 'Trigger GitHub Build' }))).toBe(true);
   });
 
-  it('keeps the banner slot reserved for a finished build so the layout does not shift', async () => {
+  it('leaves no empty banner or plan space for a finished build', async () => {
     const finished = {
       ...makeRun(),
       executionMode: 'automated',
@@ -838,9 +860,8 @@ describe('TestRunDetail', () => {
     render(<TestRunDetail run={finished} />);
 
     expect(screen.queryByTestId('build-in-flight-banner')).toBeNull();
-    const slot = screen.getByTestId('build-in-flight-slot');
-    expect(slot.className).toContain('min-h-');
-    expect(slot.textContent).toBe('');
+    expect(screen.queryByTestId('build-in-flight-slot')).toBeNull();
+    expect(screen.getByTestId('execution-badge').textContent).toContain('Build #2');
   });
 
   it('treats the execution status as authoritative when run.status lags behind', async () => {
@@ -865,7 +886,7 @@ describe('TestRunDetail', () => {
       } as any;
       render(<TestRunDetail run={lagging} />);
 
-      expect(screen.getByTestId('build-in-flight-banner')).toBeTruthy();
+      expect(screen.getByTestId('run-status').textContent).toBe('Waiting for GitHub results');
       await vi.advanceTimersByTimeAsync(10_000);
       await waitFor(() => expect(mockGet).toHaveBeenCalledWith(1));
     } finally {
@@ -895,6 +916,7 @@ describe('TestRunDetail', () => {
           name: 'Run A',
           status: 'completed',
           executionMode: 'automated',
+          scopeFilter: { integrationProvider: 'github' },
           projectId: 7,
           items: [],
           currentExecutionId: 101,
@@ -914,6 +936,11 @@ describe('TestRunDetail', () => {
       expect(mockGet).not.toHaveBeenCalled();
       await vi.advanceTimersByTimeAsync(10_000);
       await waitFor(() => expect(mockGet).toHaveBeenCalledWith(1));
+
+      expect(screen.queryByTestId('build-in-flight-banner')).toBeNull();
+      expect(screen.queryByTestId('build-in-flight-slot')).toBeNull();
+      expect(screen.getByTestId('run-status').textContent).toBe('Completed');
+      expect(screen.getByTestId('execution-badge').textContent).toContain('Build #2');
 
       // Settled build → polling stops.
       const callsAfterSettle = mockGet.mock.calls.length;
@@ -1314,4 +1341,22 @@ describe('TestRunDetail UX polish', () => {
     expect(screen.getByTestId('outline-group-20')).toBeTruthy();
   });
 
+});
+
+describe('TestRunDetail measurement placement', () => {
+  it('omits measurement for manual runs', () => {
+    render(<TestRunDetail run={makeRun()} />);
+    expect(screen.queryByRole('button', { name: 'Is measured' })).toBeNull();
+  });
+
+  it('keeps measurement available when viewing a historical automated build', async () => {
+    navState.search = 'build=1';
+    mockListExecutions.mockResolvedValue({ data: [makeExecution({ id: 99, executionIndex: 1 })], meta: { page: 1, limit: 5, total: 2, pages: 1 } });
+    mockGetExecution.mockResolvedValue({ data: makeExecution({ id: 99, executionIndex: 1, status: 'completed' }) });
+    render(<TestRunDetail run={{ ...makeRun(), executionMode: 'automated', currentExecutionId: 100, currentExecution: makeExecution({ executionIndex: 2 }) } as any} />);
+    await waitFor(() => expect(screen.getByTestId('execution-badge').textContent).toContain('(history)'));
+    const star = screen.getByRole('button', { name: 'Is measured' });
+    expect(star).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'Run A' }).parentElement?.contains(star)).toBe(true);
+  });
 });

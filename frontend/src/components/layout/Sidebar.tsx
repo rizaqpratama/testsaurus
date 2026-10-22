@@ -11,6 +11,7 @@ import { usersApi } from '@/lib/api/users';
 import { useHasScope } from '@/lib/useProjectScope';
 import { Scope } from '@/lib/scopes';
 import type { Project } from '@/types';
+import { allowAppNavigation } from '@/lib/navigation-guard';
 import { cn } from '@/lib/cn';
 import pkg from '../../../../package.json';
 const testsaurusVersion = pkg.version;
@@ -598,7 +599,7 @@ export default function Sidebar() {
         <ProjectPicker
           projects={projects}
           activeProjectId={activeProjectId}
-          onSelect={(id) => { setActiveProject(id); router.push(`/projects/${id}`); }}
+          onSelect={(id) => { if (allowAppNavigation(`/projects/${id}`)) { setActiveProject(id); router.push(`/projects/${id}`); } }}
           onNew={() => openModal('create-project')}
           isSuperAdmin={isSuperAdmin}
         />

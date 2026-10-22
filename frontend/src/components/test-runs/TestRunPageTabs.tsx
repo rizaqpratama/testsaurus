@@ -20,7 +20,7 @@ export default function TestRunPageTabs({
   const isReview = pathname === `${base}/review`;
   const resultsParams = new URLSearchParams(searchParams.toString());
   if (isReview) {
-    for (const key of ['q', 'page', 'limit']) resultsParams.delete(key);
+    for (const key of ['q', 'page', 'limit', 'status', 'priority', 'automationTestCoverage', 'tags', 'metadata']) resultsParams.delete(key);
   }
   const query = resultsParams.toString();
   const resultsHref = `/projects/${projectId}/test-runs/${runId}${query ? `?${query}` : ''}`;

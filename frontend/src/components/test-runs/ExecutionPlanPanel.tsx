@@ -74,7 +74,7 @@ export default function ExecutionPlanPanel({
                 >
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="text-sm font-semibold text-[var(--foreground)]">{job.name}</span>
-                    <span className="inline-flex rounded-full bg-[var(--surface-400)] px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-[var(--muted-foreground)]">
+                    <span className="inline-flex rounded-full border border-[var(--border-medium)] bg-[var(--surface-400)] px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-[var(--muted-foreground)]">
                       {job.automationMode}
                     </span>
                   </div>

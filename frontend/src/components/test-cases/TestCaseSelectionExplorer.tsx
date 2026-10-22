@@ -14,7 +14,10 @@ interface Props {
   counts: Record<number, number>;
   selected: number[];
   /** Case membership for selection indicators; does not imply complete folder contents. */
-  knownTestCases?: Array<Pick<TestCase, 'id' | 'folderId'>>;
+  knownTestCases?: Array<Pick<TestCase, 'id' | 'folderId'> & Partial<Pick<TestCase, 'content'>>>;
+  disabled?: boolean;
+  caseAnnotations?: Record<number, string>;
+  rowAnnotations?: Record<string, string>;
   excludedIds?: number[];
   onChange: (ids: number[]) => void;
   outlineSelections?: Record<number, number[]>;
@@ -36,6 +39,9 @@ export default function TestCaseSelectionExplorer({
   counts,
   selected,
   knownTestCases,
+  disabled = false,
+  caseAnnotations,
+  rowAnnotations,
   excludedIds,
   onChange,
   outlineSelections,
@@ -73,6 +79,9 @@ export default function TestCaseSelectionExplorer({
         filteredTestCases={visibleTestCases}
         selected={selected}
         knownTestCases={knownTestCases}
+        disabled={disabled}
+        caseAnnotations={caseAnnotations}
+        rowAnnotations={rowAnnotations}
         excludedIds={excludedIds}
         onChange={onChange}
         outlineSelections={outlineSelections}

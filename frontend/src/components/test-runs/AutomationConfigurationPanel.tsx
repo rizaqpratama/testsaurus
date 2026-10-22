@@ -1,5 +1,6 @@
 'use client';
 
+import Link from 'next/link';
 import { useCallback, useEffect, useId, useMemo, useState } from 'react';
 import { FileText, GitBranch, ListChecks, Minus, Plus, Settings2 } from 'lucide-react';
 import type {
@@ -13,9 +14,9 @@ import type {
 import { buildDefaultExecutionLayout, DEFAULT_GITHUB_BRANCH } from '@/types';
 import { buildDraftExecutionPlanFromLayout } from '@/lib/job-plan-preview';
 import { validateLayoutAgainstCaseSelection } from '@/lib/execution-layout-selection';
+import { flattenFolders, loadCasesByIds } from '@/lib/test-run-configuration';
 import { ApiError } from '@/lib/api/client';
 import { foldersApi } from '@/lib/api/folders';
-import { testCasesApi } from '@/lib/api/test-cases';
 import { testRunsApi } from '@/lib/api/test-runs';
 import { Scope } from '@/lib/scopes';
 import { useHasScope } from '@/lib/useProjectScope';
@@ -50,27 +51,6 @@ interface Props {
   selectedExecution: TestRunExecution | null;
   onSaved: () => Promise<void>;
   onSuccess: (message: string) => void;
-}
-
-function flattenFolders(nodes: Folder[]): Folder[] {
-  const result: Folder[] = [];
-  const visit = (items: Folder[]) => items.forEach((item) => {
-    result.push(item);
-    if (item.children?.length) visit(item.children);
-  });
-  visit(nodes);
-  return result;
-}
-
-async function loadCasesByIds(ids: number[]): Promise<TestCase[]> {
-  const uniqueIds = [...new Set(ids)];
-  const cases: TestCase[] = [];
-  for (let start = 0; start < uniqueIds.length; start += 20) {
-    const batch = uniqueIds.slice(start, start + 20);
-    const response = await Promise.all(batch.map((id) => testCasesApi.get(id)));
-    cases.push(...response.map((entry) => entry.data));
-  }
-  return cases;
 }
 
 export default function AutomationConfigurationPanel({ run, selectedExecution, onSaved, onSuccess }: Props) {
@@ -353,6 +333,19 @@ export default function AutomationConfigurationPanel({ run, selectedExecution, o
           <div><dt className="text-xs text-[var(--muted-foreground)]">Configured test cases</dt><dd className="text-[var(--foreground)]">{configuration.testCaseCount}</dd></div>
           <div><dt className="text-xs text-[var(--muted-foreground)]">Executable scenarios</dt><dd className="text-[var(--foreground)]">{configuration.executableScenarioCount ?? configuration.testCaseCount}</dd></div>
         </dl>
+        <section className="flex flex-col gap-3" aria-label="Jobs">
+          <h3 className="text-sm font-semibold text-[var(--ink)]">Jobs</h3>
+          {configuration.executionLayout?.jobs.length ? configuration.executionLayout.jobs.map((job) => (
+            <article key={job.id ?? job.name} className="flex flex-wrap items-center justify-between gap-3 rounded-[var(--rounded-md)] border border-[var(--hairline)] bg-[var(--canvas-soft)] p-3">
+              <div className="flex min-w-0 flex-col gap-1">
+                <h4 className="break-words text-sm font-semibold text-[var(--ink)]">{job.name}</h4>
+                <p className="text-xs text-[var(--muted-foreground)]">{job.phase} · {job.assignments.length} assigned test case{job.assignments.length === 1 ? '' : 's'}</p>
+                <p className="text-xs text-[var(--muted-foreground)]">Test data: {job.env.find((entry) => entry.key === 'NV_QA_TEST_DATA')?.value || 'Not configured'}</p>
+              </div>
+              {job.id ? <Button asChild variant="outline" size="sm"><Link href={`/projects/${run.projectId}/test-runs/${run.id}/settings/jobs/${encodeURIComponent(job.id)}`}>{canEdit ? 'Configure job' : 'View job'}</Link></Button> : <span className="text-xs text-[var(--muted-foreground)]">Save the run settings to create a job link.</span>}
+            </article>
+          )) : <p className="text-sm text-[var(--muted-foreground)]">No jobs configured. Use Edit settings to create the execution layout.</p>}
+        </section>
         <ExecutionPlanPanel
           variant="preview"
           summary={configuredExecutionPlan}
