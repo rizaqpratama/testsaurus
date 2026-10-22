@@ -13,7 +13,7 @@ export default function TestRunPageTabs({
 }) {
   const pathname = usePathname();
   const searchParams = useSearchParams();
-  const isSettings = pathname.endsWith('/settings') || pathname.endsWith('/schedule');
+  const isSettings = pathname.includes(`/test-runs/${runId}/settings/`) || pathname.endsWith('/settings') || pathname.endsWith('/schedule');
   const query = searchParams.toString();
   const resultsHref = `/projects/${projectId}/test-runs/${runId}${query ? `?${query}` : ''}`;
   const settingsHref = `/projects/${projectId}/test-runs/${runId}/settings`;

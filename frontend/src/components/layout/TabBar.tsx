@@ -5,6 +5,7 @@ import { useEffect } from 'react';
 import { FileText, Folder, X } from 'lucide-react';
 import Button from '@/components/ui/Button';
 import { useAppStore } from '@/store';
+import { allowAppNavigation } from '@/lib/navigation-guard';
 import { cn } from '@/lib/cn';
 
 function getTabIcon(type: string) {
@@ -51,7 +52,7 @@ export default function TabBar() {
                   ? 'bg-[var(--background)] border-[var(--border)] text-[var(--foreground)]'
                   : 'bg-transparent border-transparent text-[var(--muted-foreground)] hover:bg-[var(--surface-200)]/60 hover:text-[var(--foreground)]',
               )}
-              onClick={() => router.push(tab.path)}
+              onClick={() => { if (allowAppNavigation(tab.path)) router.push(tab.path); }}
               data-testid={`tab-${tab.id}`}
             >
               <span className={cn('text-[var(--muted-foreground)]', isActive && 'text-[#f54e00]')}>

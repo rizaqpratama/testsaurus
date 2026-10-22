@@ -23,7 +23,6 @@ import {
   JOB_PLAN_TESTSAURUS_PLAN_KEY,
   applyAutomationModeToJobEnv,
   applyAutomationModeToPlanEnv,
-  buildTestDataProfileNameOptions,
   DEFAULT_GITHUB_BRANCH,
   countLayoutAssignmentSlots,
   groupLayoutValidationIssues,
@@ -47,10 +46,9 @@ import {
   SelectValue,
 } from '@/components/ui/Select';
 import ExecutionLayoutAssignmentDialog from '@/components/test-runs/ExecutionLayoutAssignmentDialog';
+import { ENV_INPUT_CLASS, TestDataEnvField, writeEnv } from './ExecutionJobEnvironment';
 import ExecutionLayoutSummary from '@/components/test-runs/ExecutionLayoutSummary';
 
-const ENV_INPUT_CLASS =
-  'h-9 w-full min-w-0 rounded-[var(--rounded-sm)] border border-[var(--hairline)] bg-[var(--surface-card)] px-2.5 py-1 font-mono text-[var(--code-size)] text-[var(--ink)] outline-none transition-colors focus-visible:border-[var(--hairline-strong)] focus-visible:ring-2 focus-visible:ring-[var(--hairline)]/70';
 
 interface Props {
   projectId: number;
@@ -72,104 +70,10 @@ interface Props {
 
 const TEST_DATA_ENV_KEY = 'NV_QA_TEST_DATA';
 
-function writeEnv(entries: JobPlanEnvEntry[], key: string, value: string) {
-  const index = entries.findIndex((entry) => entry.key === key);
-  if (index >= 0) {
-    const next = [...entries];
-    next[index] = { key, value };
-    return next;
-  }
-  return [...entries, { key, value }];
-}
 
 function visiblePlanEnv(entries: JobPlanEnvEntry[]) {
   const hidden = new Set(['NV_QA_PROJECT_ID', 'NV_QA_AUTOMATION_MODE', JOB_PLAN_TESTSAURUS_PLAN_KEY]);
   return entries.filter((entry) => !hidden.has(entry.key));
-}
-
-interface TestDataEnvFieldProps {
-  value: string;
-  profiles: TestDataProfileSummary[];
-  loading: boolean;
-  usePicker: boolean;
-  manualEntry: boolean;
-  repoName: string;
-  branchRef: string;
-  onChange: (value: string) => void;
-  onManualEntryChange: (manual: boolean) => void;
-  loadErrorMessage?: string | null;
-}
-
-function TestDataEnvField({
-  value,
-  profiles,
-  loading,
-  usePicker,
-  manualEntry,
-  repoName,
-  branchRef,
-  onChange,
-  onManualEntryChange,
-  loadErrorMessage,
-}: TestDataEnvFieldProps) {
-  const profileNames = useMemo(
-    () => buildTestDataProfileNameOptions(profiles, value),
-    [profiles, value],
-  );
-
-  const showPicker = usePicker && !manualEntry;
-  const loadFailed = Boolean(loadErrorMessage?.trim());
-  const emptyProfileList = !loading && !loadFailed && profileNames.length === 0;
-  const selectPlaceholder = loading
-    ? 'Loading profiles…'
-    : loadFailed
-      ? 'Could not load test data profiles'
-      : emptyProfileList
-        ? `No tests/data/*.yml in ${repoName}@${branchRef}`
-        : 'Select test data profile…';
-
-  return (
-    <div className="flex min-w-0 flex-col gap-1">
-      {showPicker ? (
-        <Select
-          value={value || undefined}
-          onValueChange={onChange}
-          disabled={loading || emptyProfileList || loadFailed}
-        >
-          <SelectTrigger className={ENV_INPUT_CLASS} data-testid="execution-layout-test-data-select">
-            <SelectValue placeholder={selectPlaceholder} />
-          </SelectTrigger>
-          <SelectContent position="popper" className="max-h-72 min-w-[var(--radix-select-trigger-width)]">
-            {profileNames.map((name) => (
-              <SelectItem key={name} value={name}>{name}</SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-      ) : (
-        <Input
-          className={ENV_INPUT_CLASS}
-          value={value}
-          onChange={(event) => onChange(event.target.value)}
-          placeholder="demo"
-          data-testid="execution-layout-test-data-input"
-        />
-      )}
-      {loadFailed ? (
-        <p className="text-xs text-[var(--destructive)]" role="alert">
-          {loadErrorMessage}
-        </p>
-      ) : null}
-      {usePicker && (
-        <button
-          type="button"
-          className="self-start text-xs text-[var(--muted-foreground)] underline-offset-2 hover:underline"
-          onClick={() => onManualEntryChange(!manualEntry)}
-        >
-          {manualEntry ? 'Choose from repository' : 'Enter manually'}
-        </button>
-      )}
-    </div>
-  );
 }
 
 export default function ExecutionLayoutEditor({

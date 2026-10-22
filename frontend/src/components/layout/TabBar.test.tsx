@@ -130,3 +130,14 @@ describe('TabBar', () => {
     });
   });
 });
+
+it('respects a pending editor navigation veto when selecting another app tab', () => {
+  setStore({ tabs: [{ id: 'job-target', title: 'Other case', type: 'test-case', path: '/projects/1/test-cases/20' } as AppTab] });
+  const veto = (event: Event) => event.preventDefault();
+  window.addEventListener('testsaurus:before-navigation', veto);
+  try {
+    render(<TabBar />);
+    fireEvent.click(screen.getByTestId('tab-job-target'));
+    expect(mockPush).not.toHaveBeenCalled();
+  } finally { window.removeEventListener('testsaurus:before-navigation', veto); }
+});

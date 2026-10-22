@@ -65,15 +65,30 @@ describe('GitHub build action group', () => {
   });
 });
 
-describe('Build progress space', () => {
-  it('mounts progress only in flight and removes it when switching back to a finished build', () => {
-    const view = render(<AutomatedBuildStatus execution={execution} effectiveStatus="completed" inFlight={false} />);
-    expect(view.container.childElementCount).toBe(0);
-    view.rerender(<AutomatedBuildStatus execution={{ ...execution, githubWorkflowUrl: 'https://github.com/example/actions/runs/1' }} effectiveStatus="ingesting" inFlight />);
-    expect(screen.getByRole('status').textContent).toContain('Receiving results for Execution #3');
-    expect(screen.getByRole('status').textContent).toContain('This page refreshes automatically.');
-    expect(screen.getByRole('link', { name: 'View workflow run' }).getAttribute('href')).toBe('https://github.com/example/actions/runs/1');
-    view.rerender(<AutomatedBuildStatus execution={execution} effectiveStatus="completed" inFlight={false} />);
-    expect(view.container.childElementCount).toBe(0);
+describe('Automated status pill', () => {
+  it.each([
+    ['pending', 'Waiting for GitHub results'],
+    ['running', 'Running'],
+    ['ingesting', 'Receiving results'],
+  ] as const)('shows %s progress in the status label without a banner', (effectiveStatus, label) => {
+    render(<AutomatedBuildStatus execution={execution} effectiveStatus={effectiveStatus} inFlight fallbackLabel="Pending" />);
+    expect(screen.getByRole('status').textContent).toBe(label);
+    expect(screen.getByRole('status').title).toContain('refreshes automatically');
+    expect(screen.getByRole('status').querySelector('svg')).toBeTruthy();
+    expect(screen.queryByTestId('build-in-flight-banner')).toBeNull();
+    expect(screen.queryByRole('link')).toBeNull();
+  });
+
+  it('keeps the selected workflow link available after completion', () => {
+    const selected = { ...execution, githubWorkflowUrl: 'https://github.com/example/actions/runs/1' };
+    const view = render(<AutomatedBuildStatus execution={selected} effectiveStatus="ingesting" inFlight fallbackLabel="Ingesting" />);
+    expect(screen.getByRole('link', { name: 'View workflow run' }).getAttribute('href')).toBe(selected.githubWorkflowUrl);
+    view.rerender(<AutomatedBuildStatus execution={selected} effectiveStatus="completed" inFlight={false} fallbackLabel="Completed" />);
+    expect(screen.getByRole('status').textContent).toBe('Completed');
+    expect(screen.getByRole('status').querySelector('svg')).toBeNull();
+    expect(screen.getByRole('link', { name: 'View workflow run' }).getAttribute('href')).toBe(selected.githubWorkflowUrl);
+    view.rerender(<AutomatedBuildStatus execution={{ ...selected, githubWorkflowUrl: 'https://github.com/example/actions/runs/2' }} effectiveStatus="failed" inFlight={false} fallbackLabel="Failed" />);
+    expect(screen.getByRole('status').textContent).toBe('Failed');
+    expect(screen.getByRole('link', { name: 'View workflow run' }).getAttribute('href')).toContain('/runs/2');
   });
 });

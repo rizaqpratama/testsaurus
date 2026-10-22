@@ -379,3 +379,51 @@ MEASUREMENT_TEST_POSTGRES=1 npm run test --workspace=backend -- src/automation-r
 ```
 
 This fixture truncates its own tables; use only a disposable test database.
+
+## Shareable job settings
+
+Run settings list saved jobs directly. Each job opens at
+`/projects/:projectId/test-runs/:runId/settings/jobs/:jobId`, using the persisted
+`ExecutionLayoutJob.id`. Job pages hide the Results/Settings tabs and provide a
+back link plus a job selector for direct navigation between saved jobs. Switching
+jobs protects unsaved drafts, and route segments are decoded once so legacy IDs
+containing encoded names resolve correctly.
+Missing/deleted jobs and project/run mismatches show an explicit unavailable state.
+
+The job page edits name, phase, environment/test-data settings, and scenario
+membership together. It uses the shared suite explorer with saved cases and
+Scenario Outline rows checked on load. Known case content seeds collapsed-folder
+full/partial indicators; filtering does not clear hidden membership. Other jobs'
+assignments are labelled, and taking their scenarios requires confirmation.
+Unchecking a scenario removes it from next-execution run membership unless another
+job still uses it. Other jobs and unrelated run configuration are preserved.
+
+Save uses the existing `PATCH /test-runs/:id/automation-configuration` contract,
+including `expectedVersion`. A 409 retains the draft and requires explicitly
+reloading the latest settings. Layout validation still enforces required job
+environment, nonempty jobs, complete assignment, and no duplicate assignments.
+Readers see disabled editing controls. The page verifies project/run ownership,
+and existing `READ_TEST_RUNS`/`WRITE_TEST_RUNS` API guards remain authoritative.
+Links, app tab/project navigation, browser history and page unload protect unsaved
+drafts; Cancel never writes. Saved changes apply only to future new builds, while
+historical execution snapshots and reruns retain their original configuration.
+
+The automated results page groups build identity, status, workflow link and actions
+in a toolbar below the Results/Settings tabs. Active status labels show waiting,
+running or receiving results while polling continues; the workflow link remains
+available after completion. Settings shows only the new-build trigger in this
+toolbar. Results omit the execution-plan block and redundant executed/integration
+summary; job configuration remains in settings.
+
+`PersistExecutionLayoutJobIds1791700000000` backfills missing or duplicate job IDs
+in next-execution configuration, preserving existing unique IDs and all execution
+snapshots. A changed configuration increments its version so a pre-deployment
+editor cannot overwrite the migrated identities. Subsequent saves retain IDs
+through rename, phase changes and reordering. Rollback retains these data-only
+identities to keep saved links valid.
+
+Migration regression tests use temporary tables in a disposable PostgreSQL DB:
+
+```bash
+MIGRATION_TEST_DATABASE_URL=postgres://... npm run test --workspace=backend -- src/database/migrations/job-identities.postgres.spec.ts
+```

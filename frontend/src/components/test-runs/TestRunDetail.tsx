@@ -30,7 +30,6 @@ import JiraCommentModal from './JiraCommentModal';
 import AddTestCasesModal from './AddTestCasesModal';
 import ExecutionHistoryPanel from './ExecutionHistoryPanel';
 import AutomationConfigurationPanel from './AutomationConfigurationPanel';
-import ExecutionPlanPanel from './ExecutionPlanPanel';
 import GithubDispatchSchedulePanel from './GithubDispatchSchedulePanel';
 import ExecutionFailureDetails from './ExecutionFailureDetails';
 import TestRunMeasurement from './TestRunMeasurement';
@@ -1628,13 +1627,11 @@ export default function TestRunDetail({ run: initialRun }: { run: TestRun }) {
     {} as Record<string, { name: string; entries: DisplayEntry[] }>,
   );
 
-  // Count each Examples row of a Scenario Outline as its own scenario, so a
-  // run with an outline (2 sub-scenarios) + 1 plain scenario reports `total`
-  // and `executed` as 3, not 2.
-  const { total, executed, counts } = summarizeItemsExpanded(runExecutableItems);
+  // Count each outline row as its own scenario for the result filters.
+  const { counts } = summarizeItemsExpanded(runExecutableItems);
   const integrationProvider = getTestRunIntegrationProvider(run);
   const showSettingsTab = run.executionMode === 'automated';
-  const isSettingsRoute = pathname.endsWith('/settings') || pathname.endsWith('/schedule');
+  const isSettingsRoute = pathname.includes(`/test-runs/${run.id}/settings/`) || pathname.endsWith('/settings') || pathname.endsWith('/schedule');
   const resultsBasePath = `/projects/${run.projectId}/test-runs/${run.id}`;
 
   useEffect(() => {
@@ -1672,7 +1669,7 @@ export default function TestRunDetail({ run: initialRun }: { run: TestRun }) {
                 <TestRunMeasurement key={`${run.projectId}:${run.id}`} projectId={run.projectId} runId={run.id} />
               )}
             </div>
-            {selectedExec && (
+            {run.executionMode === 'manual' && selectedExec && (
               <span
                 className={`inline-flex items-center gap-1 rounded-full border border-[var(--border-medium)] px-2.5 py-0.5 text-xs font-medium ${
                   isCurrentSelected ? 'bg-[var(--surface-400)] text-[var(--muted-foreground)]' : 'bg-[var(--accent)]/10 text-[var(--accent)]'
@@ -1683,7 +1680,7 @@ export default function TestRunDetail({ run: initialRun }: { run: TestRun }) {
                 {!isCurrentSelected && ' (history)'}
               </span>
             )}
-            {isCurrentSelected ? (
+            {run.executionMode === 'manual' && (isCurrentSelected ? (
               <StatusDropdown
                 value={run.status}
                 options={statusOptions}
@@ -1701,19 +1698,9 @@ export default function TestRunDetail({ run: initialRun }: { run: TestRun }) {
               <span className="rounded-full px-3 py-1 text-sm font-medium border border-[var(--border)] bg-[var(--card)] text-[var(--foreground)]">
                 {effectiveStatusOption?.label ?? effectiveStatus}
               </span>
-            )}
+            ))}
           </div>
-          {capabilities.canTriggerBuild && integrationProvider && (
-            <AutomatedRunActions
-              effectiveStatus={effectiveStatus}
-              selectedExecution={selectedExec}
-              selectedNeverTriggered={selectedNeverTriggered}
-              dispatchingGithub={dispatchingGithub}
-              rerunningGithub={rerunningGithub}
-              onDispatchGithub={handleDispatchGithub}
-              onConfirmGithubRerun={() => setGithubRerunConfirmOpen(true)}
-            />
-          )}
+
         </div>
 
         {run.description && <p className="text-sm text-[var(--muted-foreground)]">{run.description}</p>}
@@ -1722,36 +1709,36 @@ export default function TestRunDetail({ run: initialRun }: { run: TestRun }) {
           <TestRunPageTabs projectId={run.projectId} runId={run.id} />
         )}
 
-        {!isSettingsRoute && (
-          <>
-            {/* Show progress only while waiting for results; finished builds
-                start directly with their execution plan. */}
-            {capabilities.canTriggerBuild && integrationProvider && (
+        {run.executionMode === 'automated' && (
+          <section aria-label="Build controls" className={`flex flex-col gap-4 rounded-[var(--rounded-lg)] border border-[var(--border-medium)] bg-[var(--canvas-soft)] p-4 lg:flex-row lg:items-center ${isSettingsRoute ? 'lg:justify-end' : 'lg:justify-between'}`}>
+            {!isSettingsRoute && <div className="flex min-w-0 flex-wrap items-center gap-3">
+              <span data-testid="execution-badge" className="text-sm font-semibold text-[var(--foreground)]">
+                {selectedExec ? `Build #${selectedExec.executionIndex}${isCurrentSelected ? '' : ' (history)'}` : 'Build'}
+              </span>
               <AutomatedBuildStatus
                 execution={selectedExec}
                 effectiveStatus={effectiveStatus}
                 inFlight={isBuildInFlight}
+                fallbackLabel={effectiveStatusOption?.label ?? effectiveStatus}
+              />
+            </div>}
+            {capabilities.canTriggerBuild && integrationProvider && (
+              <AutomatedRunActions
+                effectiveStatus={effectiveStatus}
+                selectedExecution={selectedExec}
+                selectedNeverTriggered={selectedNeverTriggered}
+                dispatchingGithub={dispatchingGithub}
+                rerunningGithub={rerunningGithub}
+                onDispatchGithub={handleDispatchGithub}
+                onConfirmGithubRerun={() => setGithubRerunConfirmOpen(true)}
+                showRerun={!isSettingsRoute}
               />
             )}
+          </section>
+        )}
 
-            {capabilities.canTriggerBuild && (
-              <ExecutionPlanPanel
-                variant="snapshot"
-                summary={selectedExec?.executionPlan ?? null}
-                planKey={selectedExec?.jobPlanKey}
-                executionIndex={selectedExec?.executionIndex}
-              />
-            )}
-
-            <div className="flex flex-wrap items-center gap-4 text-sm">
-              <span className="text-[var(--muted-foreground)]"><strong>{executed}</strong>/{total} executed</span>
-              {integrationProvider && (
-                <span className="inline-flex items-center rounded-full border border-[var(--border-medium)] bg-[var(--surface-400)] px-2 py-0.5 text-xs font-medium text-[var(--muted-foreground)]">
-                  Integration: GitHub
-                </span>
-              )}
-            </div>
-
+        {!isSettingsRoute && (
+          <>
             <div className="flex flex-wrap items-center gap-2">
               <Button
                 type="button"
