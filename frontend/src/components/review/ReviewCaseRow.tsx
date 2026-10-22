@@ -15,12 +15,12 @@ function RunLinks({ projectId, runs }: { projectId: number; runs: ReviewRun[] })
     <li key={run.id} className="flex flex-col">
       {index > 0 && <Separator className="h-px w-full" />}
       <div className="flex flex-wrap items-center gap-x-4 gap-y-1 py-2 text-sm">
-        <Link className="min-w-40 flex-1 break-words text-[var(--foreground)] hover:underline" href={`/projects/${projectId}/test-runs/${run.id}`}>{run.name}</Link>
+        <Link className="min-w-40 flex-1 break-words text-[var(--foreground)] underline underline-offset-4" href={`/projects/${projectId}/test-runs/${run.id}`}>{run.name}</Link>
         <span className="text-xs text-[var(--muted-foreground)]">
           Branch: {run.branch ?? 'Not configured'}
           {run.outlineRowIndexes && ` · Outline rows: ${run.outlineRowIndexes.map((index) => index + 1).join(', ')}`}
         </span>
-        <Link className="text-xs text-[var(--foreground)] hover:underline" href={`/projects/${projectId}/test-runs/${run.id}/settings`}>Run configuration</Link>
+        <Link className="text-xs text-[var(--foreground)] underline underline-offset-4" href={`/projects/${projectId}/test-runs/${run.id}/settings`}>View run settings <span aria-hidden="true">→</span></Link>
       </div>
     </li>
   ))}</ul>;

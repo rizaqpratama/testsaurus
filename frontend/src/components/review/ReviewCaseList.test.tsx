@@ -175,11 +175,17 @@ describe('Review case list', () => {
     const runToggle = screen.getByRole('button', { name: `Inspect 1 ${queue === 'stale' ? 'automated' : 'measured'} run for TC-1` });
     expect(runToggle.className).toContain('text-[var(--foreground)]');
     expect(runToggle.className).not.toContain('text-[var(--accent)]');
+    expect(runToggle.getAttribute('aria-expanded')).toBe('false');
+    expect(runToggle.getAttribute('href')).toBeNull();
     fireEvent.click(runToggle);
+    expect(runToggle.getAttribute('aria-expanded')).toBe('true');
     const details = screen.getByRole('region', { name: 'Affected runs for TC-1' });
     for (const link of within(details).getAllByRole('link')) {
       expect(link.className).toContain('text-[var(--foreground)]');
+      expect(link.classList.contains('underline')).toBe(true);
     }
+    expect(within(details).getByRole('link', { name: 'View run settings' }).getAttribute('href')).toBe('/projects/1/test-runs/10/settings');
+    expect(within(details).queryByText('Run configuration')).toBeNull();
   });
 
   it.each([
@@ -488,7 +494,7 @@ describe('Review case list', () => {
     for (const [index, entry] of entries.entries()) {
       expect(within(entry).getByRole('link', { name: affectedRuns[index].name })).toBeTruthy();
       expect(within(entry).getByText(`Branch: ${affectedRuns[index].branch}`)).toBeTruthy();
-      expect(within(entry).getByRole('link', { name: 'Run configuration' }).getAttribute('href')).toBe(`/projects/1/test-runs/${affectedRuns[index].id}/settings`);
+      expect(within(entry).getByRole('link', { name: 'View run settings' }).getAttribute('href')).toBe(`/projects/1/test-runs/${affectedRuns[index].id}/settings`);
     }
   });
 
