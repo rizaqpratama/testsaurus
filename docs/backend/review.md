@@ -1,0 +1,51 @@
+# Review anomalies
+
+Issues #181–#183 share `backend/src/review/` and types in `shared/src/review.ts`.
+
+## Membership and coverage
+
+- Automated runs use saved next-execution membership in `test_run_configured_test_cases`, including before dispatch. Execution history, jobs and outline examples never multiply source-case entries.
+- Per-run manual Review uses distinct source cases in the run's **current** execution only.
+- Coverage always comes from the current source case. No source-status restriction applies.
+- The workspace stale queue includes `stale` cases configured in any automated run, measured or not. Manual-only and history-only membership do not qualify.
+- Duplicate-measured-run detection requires more than one distinct configured automated run selected in `project_dashboard_automation_test_runs`. Coverage, branches and disjoint outline subsets do not exempt a case.
+
+## API
+
+All paths below are relative to `/api/v1/projects/:projectId`.
+
+| Method | Path | Purpose |
+| --- | --- | --- |
+| GET | `/test-runs/:runId/review` | Current stale source cases for a run |
+| GET | `/review-anomaly/stale` | Workspace stale queue |
+| GET | `/review-anomaly/multiple-measured-runs` | Duplicate measured membership |
+| GET | `/review-anomaly/:queue/cases/:caseId/runs` | Full affected-run list |
+| POST | `/review-anomaly/stale/promote` | Explicit source coverage promotion |
+
+Read routes require **both** `READ_TEST_CASES` and `READ_TEST_RUNS`. Promotion additionally requires `WRITE_TEST_CASES`. The existing guard checks project membership and API-key project boundaries. Every query also enforces project identity on cases, runs and measurement selections; per-run and full-run-list endpoints reject mismatched URL resources.
+
+Read queries accept `page` (1-based), `limit` (default/max **100**) and case-list `q` (literal title/reference substring, max 200 characters). Totals count source cases, not outline rows. Ordering is case title then ID, or run name then ID. Reads use a repeatable-read snapshot for consistent totals, page rows and context. Responses follow the normal `{ data, meta }` convention. Workspace rows preview three runs; the run-list endpoint paginates every affected run. Branch and selected zero-based outline-row indexes come from current automation configuration.
+
+Promotion accepts `{ "ids": [1, 2] }`, with 1–100 submitted IDs, deduplicated server-side. Each case has its own transaction and returns `success`, `skipped` with an eligibility reason, or `failed` with retry guidance. Source rows are locked before checking current coverage; qualifying membership and run rows are held with shared locks through commit. Concurrent removal cannot invalidate a checked membership before the write, and concurrent/repeated promotions cannot create duplicate transitions. Coverage and actor-attributed `stale → auto` audit diffs commit atomically. Failures roll back only the affected case. Normal case-cache generation and audit-actor cache invalidation follow successful writes. No execution or daily snapshot data is modified.
+
+## Frontend
+
+- Run Review: `/projects/:projectId/test-runs/:runId/review`.
+- Workspace sidebar: **Workspace → Review Anomaly**.
+- Workspace tabs: `/review-anomaly/stale` and `/review-anomaly/multiple-measured-runs`.
+- Case pages use a fixed 100 rows, with only the visible range (for example, `1–100 of 252 cases`) and Previous/Next controls. Selection is explicitly page-scoped and clears on page/search changes. Promotion refreshes eligibility/counts and retains per-case unresolved outcomes for retry. The duplicate tab and per-run surface are read-only. The backend retains its bounded `limit` parameter for API consumers; frontend shared links ignore legacy page-size values.
+- Search (`q`) and page are URL-backed, so refresh, shared links and browser back/forward restore the same review query. Default values and legacy `limit` parameters are omitted from generated URLs. Out-of-range pages are replaced with the last available page after refreshed eligibility changes; unrelated parameters such as `executionId` are preserved, but review filters do not spill into Results links.
+- Compact desktop tables show source cases, coverage and affected-run counts. Expanding a count reveals run/branch/outline/configuration links; a bounded preview still offers a paginated full run list. Manual empty states refer to current execution membership, not saved automated configuration.
+
+## Validation
+
+```bash
+npm run test --workspace=backend -- src/review/review.controller.spec.ts src/common/guards/project-scope.guard.spec.ts
+npm run test --workspace=frontend -- src/components/review src/components/test-runs/TestRunPageTabs.test.tsx src/components/test-runs/TestRunDetail.test.tsx
+
+# Point only at an isolated PostgreSQL instance. Tests create and remove their
+# own uniquely named schema; they never modify application tables.
+REVIEW_TEST_POSTGRES=postgresql://postgres@127.0.0.1:35441/postgres npm run test --workspace=backend -- src/review/review.persistence.spec.ts
+```
+
+PostgreSQL tests cover 501-case pagination, manual/current versus historical membership, outline deduplication, branch/subset-independent measured detection, project isolation, complete run discovery, explicit promotion, repeated/concurrent requests, membership-removal races and transactional audit failure/partial retry.
