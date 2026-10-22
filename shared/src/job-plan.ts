@@ -524,6 +524,7 @@ export interface LayoutValidationIssue {
     | 'empty-job'
     | 'invalid-phase'
     | 'duplicate-job-name'
+    | 'duplicate-job-id'
     | 'invalid-assignment'
     | 'duplicate-assignment'
     | 'unassigned'
@@ -1104,7 +1105,10 @@ export function validateExecutionLayoutAgainstSelection(input: {
   }
 
   const jobNames = new Set<string>();
+  const jobIds = new Set<string>();
   for (const job of normalized.jobs) {
+    if (jobIds.has(job.id!)) issues.push({ kind: 'duplicate-job-id', message: `Job identity "${job.id}" is duplicated.`, jobName: job.name });
+    jobIds.add(job.id!);
     const name = job.name.trim();
     if (!name) {
       issues.push({ kind: 'duplicate-job-name', message: 'Every job must have a name.', jobName: job.name });

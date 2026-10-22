@@ -154,7 +154,7 @@ export default function ExecutionHistoryPanel({
                   <Icon className={`w-3.5 h-3.5 shrink-0 ${iconClass}`} />
                   <span>#{execution.executionIndex}</span>
                   {isCurrent && (
-                    <span className="text-[10px] font-medium uppercase tracking-wide rounded-full bg-[var(--surface-400)] px-1.5 py-0.5 text-[var(--muted-foreground)]">
+                    <span className="text-[10px] font-medium uppercase tracking-wide rounded-full border border-[var(--border-medium)] bg-[var(--surface-400)] px-1.5 py-0.5 text-[var(--muted-foreground)]">
                       current
                     </span>
                   )}

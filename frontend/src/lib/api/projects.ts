@@ -37,6 +37,8 @@ export const projectsApi = {
     api.get<ApiResponse<AutomationReportingTestRun[]>>(`/projects/${projectId}/dashboard-automation-test-runs`),
   saveAutomationReportingRuns: (projectId: number, testRunIds: number[]) =>
     api.put<ApiResponse<AutomationReportingTestRun[]>>(`/projects/${projectId}/dashboard-automation-test-runs`, { testRunIds }),
+  updateAutomationReportingRuns: (projectId: number, addTestRunIds: number[], removeTestRunIds: number[]) =>
+    api.patch<ApiResponse<AutomationReportingTestRun[]>>(`/projects/${projectId}/dashboard-automation-test-runs`, { addTestRunIds, removeTestRunIds }),
   getAutomationFailureRate: (projectId: number) =>
     api.get<ApiResponse<AutomationFailureRate>>(`/projects/${projectId}/automation-failure-rate`),
 

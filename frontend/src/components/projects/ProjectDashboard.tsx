@@ -150,7 +150,7 @@ export default function ProjectDashboard({ project, stats, failureRate }: Props)
               {failureRate.calculatedAt && <p className="mt-2 text-xs text-[var(--muted-foreground)]">Calculated {new Date(failureRate.calculatedAt).toLocaleString()}.</p>}
             </div>
             <Link href={`/projects/${project.id}/settings/automation-reporting`} className="text-xs text-[var(--accent)] hover:underline">
-              Configure reporting →
+              Test Runs Measurement →
             </Link>
           </div>
           {failureRate.availability === 'stale' && <p className="mt-3 rounded-md bg-[var(--destructive)]/10 px-3 py-2 text-xs text-[var(--destructive)]">{failureRate.message}</p>}

@@ -75,7 +75,7 @@ const NAV_ITEMS = [
   },
   {
     href: '/projects/[projectId]/settings/automation-reporting',
-    label: 'Automation Reporting',
+    label: 'Test Runs Measurement',
     icon: <ReportingIcon />,
   },
   {

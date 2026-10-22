@@ -208,4 +208,16 @@ describe('AutomationConfigurationPanel', () => {
       expect(screen.getAllByText(/1 case assignment/)).toHaveLength(2);
     });
   });
+
+  it('lists saved jobs and deep links without opening Edit settings', async () => {
+    const next = { ...configuration, executionLayout: { planKey: 'nightly', planEnv: [], jobs: [
+      { id: 'job:stable/alpha', name: 'Checkout', phase: 'P2', env: [{ key: 'NV_QA_TEST_DATA', value: 'demo' }], assignments: [{ testCaseId: 10 }, { testCaseId: 11, rowIndexes: [1] }] },
+    ] } };
+    mockGetConfiguration.mockResolvedValue({ data: next });
+    render(<AutomationConfigurationPanel run={{ id: 5, projectId: 9, items: [] } as any} selectedExecution={null} onSaved={vi.fn()} onSuccess={vi.fn()} />);
+    expect(await screen.findByRole('heading', { name: 'Checkout' })).toBeTruthy();
+    expect(screen.getByText('P2 · 2 assigned test cases')).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'Configure job' }).getAttribute('href')).toBe('/projects/9/test-runs/5/settings/jobs/job%3Astable%2Falpha');
+  });
+
 });

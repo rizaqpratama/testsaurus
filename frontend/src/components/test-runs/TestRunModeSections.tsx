@@ -3,6 +3,7 @@
 import type { TestRunExecution, TestRunStatus } from '@/types';
 import Button from '@/components/ui/Button';
 import Spinner from '@/components/ui/Spinner';
+import { ExternalLink, Play, RotateCcw } from 'lucide-react';
 
 interface AutomatedRunActionsProps {
   effectiveStatus: TestRunStatus;
@@ -12,6 +13,7 @@ interface AutomatedRunActionsProps {
   rerunningGithub: boolean;
   onDispatchGithub: () => void;
   onConfirmGithubRerun: () => void;
+  showRerun?: boolean;
 }
 
 export function AutomatedRunActions({
@@ -22,30 +24,35 @@ export function AutomatedRunActions({
   rerunningGithub,
   onDispatchGithub,
   onConfirmGithubRerun,
+  showRerun = true,
 }: AutomatedRunActionsProps) {
   const githubTriggerBusy = dispatchingGithub || rerunningGithub;
   return (
-    <div className="flex items-center gap-2">
+    <div role="group" aria-label="GitHub build actions" className="flex w-full flex-wrap items-center gap-2 lg:w-auto lg:shrink-0 lg:justify-end">
       <Button
         type="button"
-        size="xs"
+        size="lg"
+        variant="cta"
         onClick={onDispatchGithub}
         disabled={githubTriggerBusy || effectiveStatus === 'running' || effectiveStatus === 'ingesting'}
         data-testid="github-dispatch-btn"
       >
+        <Play className="h-4 w-4 shrink-0" aria-hidden="true" />
         {dispatchingGithub ? 'Dispatching...' : 'Trigger GitHub Build'}
       </Button>
-      {!selectedNeverTriggered && (
+      {showRerun && selectedExecution && !selectedNeverTriggered && (
         <Button
           type="button"
-          size="xs"
+          size="lg"
           variant="secondary"
+          className="border-[var(--border-medium)]"
           onClick={onConfirmGithubRerun}
-          disabled={githubTriggerBusy || !selectedExecution || effectiveStatus === 'running' || effectiveStatus === 'ingesting'}
-          title={`Re-run Execution #${selectedExecution?.executionIndex ?? ''} in place`}
+          disabled={githubTriggerBusy || effectiveStatus === 'running' || effectiveStatus === 'ingesting'}
+          title={`Re-run Build #${selectedExecution.executionIndex} using its original snapshot`}
           data-testid="github-rerun-btn"
         >
-          {rerunningGithub ? 'Re-running...' : `Re Run Build${selectedExecution ? ` #${selectedExecution.executionIndex}` : ''}`}
+          <RotateCcw className="h-4 w-4 shrink-0" aria-hidden="true" />
+          {rerunningGithub ? 'Re-running...' : `Re-run Build #${selectedExecution.executionIndex}`}
         </Button>
       )}
     </div>
@@ -56,39 +63,39 @@ export function AutomatedBuildStatus({
   execution,
   effectiveStatus,
   inFlight,
+  fallbackLabel,
 }: {
   execution: TestRunExecution | null;
   effectiveStatus: TestRunStatus;
   inFlight: boolean;
+  fallbackLabel: string;
 }) {
+  const label = effectiveStatus === 'pending' ? 'Waiting for GitHub results'
+    : effectiveStatus === 'running' ? 'Running'
+    : effectiveStatus === 'ingesting' ? 'Receiving results'
+    : fallbackLabel;
+
   return (
-    <div className="min-h-[2.375rem]" data-testid="build-in-flight-slot">
-      {inFlight && (
-        <div
-          className="flex flex-wrap items-center gap-2 rounded-[var(--rounded-md)] border border-[var(--hairline)] bg-[var(--canvas-soft)] px-3 py-2 text-[var(--body-sm)] text-[var(--body)]"
-          role="status"
-          data-testid="build-in-flight-banner"
+    <div className="flex max-w-full flex-wrap items-center gap-x-3 gap-y-2">
+      <span
+        role="status"
+        data-testid="run-status"
+        title={inFlight ? 'Waiting for GitHub to report. This page refreshes automatically.' : undefined}
+        className="inline-flex items-center gap-2 rounded-full border border-[var(--border-medium)] bg-[var(--card)] px-3 py-1 text-sm font-medium text-[var(--foreground)]"
+      >
+        {inFlight && <Spinner className="h-3.5 w-3.5 shrink-0 text-[var(--muted-foreground)]" />}
+        {label}
+      </span>
+      {execution?.githubWorkflowUrl && (
+        <a
+          href={execution.githubWorkflowUrl}
+          target="_blank"
+          rel="noreferrer noopener"
+          className="inline-flex items-center gap-1 whitespace-nowrap rounded-sm py-1 text-xs text-[var(--primary)] underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ring)]"
         >
-          <Spinner className="h-4 w-4 text-[var(--muted-foreground)]" />
-          <span>
-            {effectiveStatus === 'ingesting'
-              ? `Receiving results for Execution #${execution?.executionIndex ?? ''}…`
-              : `Execution #${execution?.executionIndex ?? ''} dispatched to GitHub — waiting for the build to report.`}
-          </span>
-          {execution?.githubWorkflowUrl ? (
-            <a
-              href={execution.githubWorkflowUrl}
-              target="_blank"
-              rel="noreferrer noopener"
-              className="font-semibold text-[var(--primary)] hover:underline"
-            >
-              View workflow run
-            </a>
-          ) : (
-            <span className="text-[var(--muted-foreground)]">Linking the workflow run…</span>
-          )}
-          <span className="text-[var(--muted-foreground)]">This page refreshes automatically.</span>
-        </div>
+          View workflow run
+          <ExternalLink className="h-3 w-3" aria-hidden="true" />
+        </a>
       )}
     </div>
   );
@@ -112,17 +119,5 @@ export function ManualRunActions({
     >
       {starting ? 'Starting…' : 'Start New Execution'}
     </Button>
-  );
-}
-
-export function AutomatedResultsNotice() {
-  return (
-    <p
-      className="rounded-[var(--rounded-md)] border border-[var(--border)] bg-[var(--surface-200)] px-3 py-2 text-xs text-[var(--muted-foreground)]"
-      data-testid="results-locked-notice"
-    >
-      Results on this run are reported by the automation pipeline and cannot be edited by hand. Notes,
-      assignees and attachments are still yours to change.
-    </p>
   );
 }
