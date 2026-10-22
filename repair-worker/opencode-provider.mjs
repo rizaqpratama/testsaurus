@@ -5,6 +5,7 @@ import { DEEPSEEK_API_BASE, DEEPSEEK_MODEL } from './deepseek.mjs';
 import { APICallError } from '@ai-sdk/provider';
 import { randomUUID } from 'node:crypto';
 import { classifyProviderError, encodeFailure } from './provider-failure.mjs';
+import { finalReportMessages } from './opencode-final-turn.mjs';
 
 function terminalError(error) {
   // OpenCode 1.19 retries even nonretryable 5xx and message patterns. A fixed
@@ -47,11 +48,11 @@ export function wrapRepairModel(original, { provider, model, write = emit, maxTo
     let requests = 0;
     return new Proxy(original, { get(target, property) {
       if (property === 'doStream') return async (input) => {
+        if (requests > maxToolTurns) throw terminalError(new Error('Repair final report request already consumed'));
         const requestId = randomUUID();
         write({ type: 'repair_provider_request', provider, model, requestId });
         if (requests++ >= maxToolTurns) input = { ...input, tools: [], toolChoice: { type: 'none' },
-          prompt: [...(input.prompt ?? []), { role: 'user', content: [{ type: 'text',
-            text: 'The investigation budget is exhausted. Return the exact required JSON now, covering every supplied case. State unresolved evidence as limitations and use conservative actions. Do not request more tools.' }] }] };
+          prompt: finalReportMessages(input.prompt ?? [], true) };
         try {
           const result = await target.doStream(input);
           const reader = result.stream.getReader();

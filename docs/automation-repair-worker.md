@@ -537,6 +537,22 @@ values and parser exception text are not saved. The safe session ID and observed
 usage remain in the failed provider execution. Formatting failures do not trigger
 availability fallback to Gemini.
 
+At the configured step limit, OpenCode 1.19.3 appends a prose-summary instruction
+that conflicts with the report schema. The managed provider guards replace only
+that trailing harness instruction on the final request, retaining the original
+task, schema and evidence history. Native OpenCode uses an auth-plugin fetch hook
+on its existing SDK and endpoint; custom providers use the model wrapper. Both
+reserve one tool-free JSON request within the configured step budget and block
+further model requests. Native tools are also rejected after finalization starts.
+Strict JSON, schema, credential and per-case coverage validation still apply.
+This prevents the known instruction conflict; it cannot guarantee model compliance.
+
+`opencode-final-turn-smoke.mjs --baseline` reproduces the conflict offline with
+the pinned CLI and built-in OpenCode SDK. Without `--baseline`, it checks a valid
+five-case report at the step limit. `opencode-offline-smoke.mjs` checks the custom
+provider at the same limit, including bounded tool output and usage accounting.
+These probes use synthetic responses and credentials, with networking disabled.
+
 Every invocation has a lease-fenced, idempotent execution record in the attempt's
 JSON runtime metadata: provider, requested/resolved model, phase/group, sequence,
 status, times, normalized failure, session id and observed counters. Interrupted

@@ -16,7 +16,9 @@ COPY repair-worker/worker.mjs repair-worker/build-runner.mjs repair-worker/evide
   repair-worker/opencode-preflight.mjs repair-worker/opencode-provider.mjs repair-worker/opencode-runner.mjs \
   repair-worker/opencode-runtime.mjs repair-worker/opencode-smoke.mjs repair-worker/provider-failure.mjs \
   repair-worker/provider-policy.mjs repair-worker/provider-usage.mjs repair-worker/deepseek.mjs ./
-COPY repair-worker/pool.mjs repair-worker/provider-coordinator.mjs repair-worker/provider-permit.mjs repair-worker/opencode-budget-plugin.mjs repair-worker/opencode-offline-smoke.mjs ./
+COPY repair-worker/pool.mjs repair-worker/provider-coordinator.mjs repair-worker/provider-permit.mjs \
+  repair-worker/opencode-budget-plugin.mjs repair-worker/opencode-final-turn.mjs \
+  repair-worker/opencode-offline-smoke.mjs repair-worker/opencode-final-turn-smoke.mjs ./
 COPY repair-worker/opencode-shell.sh ./
 RUN chmod 0555 /app/opencode-shell.sh
 COPY shared/src/automation-repair-policy.ts ./automation-repair-policy.mts
